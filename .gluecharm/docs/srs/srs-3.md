@@ -225,7 +225,7 @@ Operational learnings: the installed "Penpot Wizard" on the test account loaded 
 | ID | Criterion | Status |
 |----|-----------|--------|
 | **AC-1** | `run-script` executes a script that creates a board with ≥10 children using returned IDs, in one agent step, with correct result in Penpot. | Pending |
-| **AC-2** | On a benchmark task (e.g. "create a pricing card grid with 30+ shapes"), code mode reduces **LLM round trips** and **total wall time** by an agreed factor (target ≥ 3×) and prompt-token usage by an agreed factor versus classic mode, with equal or better success rate over N runs. | Pending |
+| **AC-2** | On a benchmark task (e.g. "create a pricing card grid with 30+ shapes"), code mode reduces **LLM round trips** and **total wall time** by an agreed factor (target ≥ 3×) and prompt-token usage by an agreed factor versus classic mode, with equal or better success rate over N runs. | **Partially met** (live run 2026-12-18, see §16.7): efficiency target met on 2 of 3 tasks; success rate NOT yet equal or better |
 | **AC-3** | Scripts attempting `fetch`, `localStorage`, `document`, `globalThis.constructor` escapes, or reading API keys fail without side effects. | Pending |
 | **AC-4** | A script with an infinite loop is terminated within the timeout; a script allocating beyond the memory limit is terminated; the app remains responsive. | Pending |
 | **AC-5** | One script = one undo step in Penpot (verified manually and by test where feasible), including when the script throws. | Pending |
@@ -372,3 +372,22 @@ Source: the WP-1.10 security suite (`src/security/__tests__/`) and a run of the 
 - **Unhandled rejections.** Promises the host hands to scripts are marked handled, and scripts get a per-run frozen `Promise` subclass whose instances are marked handled, so fire-and-forget rejections and post-run microtask loops do not surface as host unhandled rejections. `api` has a null prototype.
 - **Residual risks.** (1) Intrinsics outside the list stay mutable (Penpot-endowed host objects such as console, timers, structuredClone, atob/btoa, the `penpot` object graph) and new globals can still be added to the global object. (2) If the plugin realm shares its intrinsics with Penpot's own application code, the freeze also applies to Penpot; to be confirmed in the real-Penpot run. (3) A rejection of a script's own `async` function is created by the language from the intrinsic Promise and can still surface as an unhandled rejection (console noise; the run result is unaffected). (4) A tool that creates several shapes per call can overshoot `maxCreatedShapes` by that call's extra shapes. (5) QuickJS `MemoryLimit` is still recognised from the error text (a script can make a failure read as MemoryLimit; only the hint changes). (6) Under Node the plugin engine still shares the test realm (FN_CTOR rows).
 - **Formal models.** No Quint invariant changed. The runner now matches the models more closely: a failed run is a failed run whatever was thrown (`rollbackSound`), and late api shapes land inside the undo block (`noLateShapes`). `npm run test:formal` passes (3 000 samples × 20 steps for `srs3_code_mode`, 5 000 × 25 for `srs3_hardening` and `srs3_orchestration`; bounded evidence, not proof).
+
+### 16.7 AC-2 benchmark, first live run (2026-12-18)
+
+Harness: `npm run benchmark` (`scripts/benchmarkCodeMode.js`, `src/codeMode/benchmark/`): real AI SDK `ToolLoopAgent` against an in-memory fake Penpot host, three tasks, a classic arm (all 23 scriptable tools) and a code-only arm (`run-script` + `describe-api`). Model gpt-4o-mini, 3 runs per cell, spend about 0.49 USD. Raw numbers are in git-ignored `benchmark-results/`.
+
+| Task | Round trips classic / code | Input tokens ratio | Wall time ratio | Pass classic | Pass code |
+|---|---|---|---|---|---|
+| pricing-card-grid (31 shapes) | 16.0 / 2.0 (8.0x) | 96.8x | 6.8x | 0/3 | 0/3 |
+| mobile-todo-screen | 9.0 / 2.0 (4.5x) | 53.4x | 4.9x | 0/3 | 0/3 |
+| icon-grid (41 shapes) | 4.0 / 2.0 (2.0x) | 23.3x | 6.6x | 2/3 | 0/3 |
+
+A smaller gpt-4.1-mini code-arm run (2 runs per task, 0.06 USD) passed 1 of 6.
+
+Reading:
+- **Efficiency target (>= 3x round trips, wall time, prompt tokens): met** for two tasks; icon-grid is 2.0x in round trips because the classic arm also finishes in few calls there. Token and wall-time ratios are far above 3x everywhere.
+- **Success rate: not equal or better.** With one `run-script` call and no verification step, gpt-4o-mini mostly fails the strict structural checks (labels given as text content but not named `Label n`, children not appended to the board, duplicate boards after a retry). Classic also fails most checks, so the comparison is weak, but code mode is behind on icon-grid. This is model and prompt quality, not engine failure (0 script errors).
+- **Finding, classic arm:** with all 23 classic tools OpenAI's Responses API returned an empty "incomplete" response (0 tokens) when `strict` was left unset; the benchmark now sets `strict: false` on tools. The classic tool definitions alone are about 35k tokens per request, which is the main saving of code mode.
+- **Not done:** prompt tuning for the success rate (naming rule, verify-then-fix loop, rollback on retry), more runs and a stronger model. AC-2 stays open until the success rate is equal or better.
+
