@@ -402,3 +402,12 @@ Small fixes taken from the process and agent analyses of the gallery runs (artif
 - **Agents:** per-agent step limit through `stopWhen: stepCountIs(agent.maxSteps ?? 20)`.
 - **Not yet verified live:** the effect of these changes on run time, call count and success rate needs new E2E runs (key budget exhausted). Formal models are unchanged (no lifecycle or hardening behaviour changed).
 
+### 16.9 Code execution for every agent (2026-12-19)
+
+- Every predefined agent other than Drawer (PenpotWizard, WebProjectsDirector, Designer, Planner, ComponentBuilder, Modifier, Illustrator, Prototyper) now has `executionMode: 'hybrid'` (FR-7.2): it keeps all its classic tools and also gets `run-script` and `describe-api`. Drawer stays in `code` mode.
+- Default `codeMode` config: engine `auto`, surface `both`, all scriptable tools. Image, RAG, icon and agent tools stay classic calls and never enter scripts (NFR-1, unchanged).
+- With no script engine available, each agent falls back to its classic tools with the FR-7.3 notice (unchanged behaviour, now applying to every agent).
+- Cost: hybrid adds the code-mode prompt block and two tool schemas to every request of these agents.
+- Test: `src/assets/__tests__/agentsCodeTools.test.js` (every agent gets the code tools; hybrid agents keep every classic tool; fallback without an engine).
+- Formal verification: no new model needed. Only agent configuration changed; the mode resolution (FR-7.1 to FR-7.3) and the script lifecycle and limits are covered by the existing SRS-3 models, which are unchanged. Not formalized: whether models use scripts well in practice (needs live runs).
+

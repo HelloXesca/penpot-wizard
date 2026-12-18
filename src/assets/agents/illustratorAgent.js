@@ -4,6 +4,7 @@
  */
 export const illustratorAgent = {
   id: 'illustrator',
+  executionMode: 'hybrid', // classic tools plus run-script/describe-api (SRS-3 FR-7.2)
   name: 'Illustrator',
   icon: 'PhotoIcon',
   description:

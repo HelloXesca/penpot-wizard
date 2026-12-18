@@ -5,6 +5,7 @@
  */
 export const modifierAgent = {
   id: 'modifier',
+  executionMode: 'hybrid', // classic tools plus run-script/describe-api (SRS-3 FR-7.2)
   name: 'Modifier',
   icon: 'AdjustmentsHorizontalIcon',
   delegates: false,
