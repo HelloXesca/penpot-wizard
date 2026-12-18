@@ -6,6 +6,10 @@ import {
   PlusIcon,
   MagnifyingGlassIcon,
   XMarkIcon,
+  WrenchScrewdriverIcon,
+  DocumentTextIcon,
+  CodeBracketIcon,
+  Squares2X2Icon,
 } from "@heroicons/react/24/outline";
 import { $userSelectableTools } from "@/stores/toolsStore";
 import { toJSONSchema } from "zod";
@@ -13,6 +17,7 @@ import SchemaVisor from "@/components/LeftSidebar/AgentsList/SchemaVisor/SchemaV
 import {
   CATEGORY_ORDER,
   CATEGORY_LABELS,
+  CATEGORY_ICONS,
   getToolCategory,
   summarize,
   matchesQuery,
@@ -116,7 +121,12 @@ function Tools() {
 
       {/* Tools List */}
       <div className={styles.section}>
-        <h3 className={styles.sectionTitle}>Existing Tools</h3>
+        <h3 className={`${styles.sectionTitle} ${styles.sectionTitleWithIcon}`}>
+          <span className={styles.titleIcon}>
+            <WrenchScrewdriverIcon className={styles.titleIconSvg} aria-hidden />
+          </span>
+          Existing Tools
+        </h3>
         <p className={styles.sectionDescription}>
           What your agents can do in Penpot. Search by name or by what you want
           to do, or pick a category.
@@ -151,9 +161,12 @@ function Tools() {
             aria-pressed={category === "all"}
             onClick={() => setCategory("all")}
           >
+            <Squares2X2Icon className={styles.chipIcon} aria-hidden />
             All <span className={styles.chipCount}>{entries.length}</span>
           </button>
-          {CATEGORY_ORDER.filter((key) => categoryCounts[key]).map((key) => (
+          {CATEGORY_ORDER.filter((key) => categoryCounts[key]).map((key) => {
+            const CatIcon = CATEGORY_ICONS[key];
+            return (
             <button
               key={key}
               type="button"
@@ -161,10 +174,12 @@ function Tools() {
               aria-pressed={category === key}
               onClick={() => setCategory(category === key ? "all" : key)}
             >
+              <CatIcon className={styles.chipIcon} aria-hidden />
               {CATEGORY_LABELS[key]}{" "}
               <span className={styles.chipCount}>{categoryCounts[key]}</span>
             </button>
-          ))}
+            );
+          })}
         </div>
 
         <p className={styles.resultCount} role="status" aria-live="polite">
@@ -186,9 +201,12 @@ function Tools() {
           </div>
         ) : (
           <div className={styles.groups}>
-            {groups.map(({ key, items }) => (
+            {groups.map(({ key, items }) => {
+              const GroupIcon = CATEGORY_ICONS[key];
+              return (
               <section key={key} className={styles.group} aria-labelledby={`tools-group-${key}`}>
                 <h4 className={styles.groupTitle} id={`tools-group-${key}`}>
+                  <GroupIcon className={styles.groupIcon} aria-hidden />
                   {CATEGORY_LABELS[key]}
                   <span className={styles.groupCount}>{items.length}</span>
                 </h4>
@@ -203,6 +221,9 @@ function Tools() {
                           onClick={() => toggleTool(tool.id)}
                           aria-expanded={open}
                         >
+                          <span className={styles.toolIcon}>
+                            <GroupIcon className={styles.toolIconSvg} aria-hidden />
+                          </span>
                           <div className={styles.toolInfo}>
                             <div className={styles.toolNameRow}>
                               <span className={styles.toolName}>{tool.name}</span>
@@ -222,14 +243,18 @@ function Tools() {
                         {open && (
                           <div className={styles.toolContent}>
                             <div className={styles.toolDescription}>
-                              <strong>Description</strong>
+                              <strong className={styles.fieldTitle}>
+                                <DocumentTextIcon className={styles.fieldIcon} aria-hidden /> Description
+                              </strong>
                             </div>
                             <div className={styles.toolDescriptionText}>
                               {tool.description}
                             </div>
                             {tool.inputSchema && (
                               <div className={styles.toolCode}>
-                                <strong>Input schema</strong>
+                                <strong className={styles.fieldTitle}>
+                                  <CodeBracketIcon className={styles.fieldIcon} aria-hidden /> Input schema
+                                </strong>
                                 <SchemaVisor schema={toolSchemas[tool.id]} />
                               </div>
                             )}
@@ -240,7 +265,8 @@ function Tools() {
                   })}
                 </div>
               </section>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

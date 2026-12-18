@@ -1,5 +1,20 @@
 // Groups the tool registry into categories people can scan and filter by.
 // Scriptable tools carry a `group`; the others are grouped by id.
+import {
+  CommandLineIcon,
+  EyeIcon,
+  SquaresPlusIcon,
+  PencilSquareIcon,
+  Square3Stack3DIcon,
+  ViewColumnsIcon,
+  ArrowsUpDownIcon,
+  CursorArrowRaysIcon,
+  PlayCircleIcon,
+  SwatchIcon,
+  PhotoIcon,
+  BookOpenIcon,
+  WrenchScrewdriverIcon,
+} from '@heroicons/react/24/outline';
 
 export const CATEGORY_ORDER = [
   'code',
@@ -31,6 +46,22 @@ export const CATEGORY_LABELS = {
   media: 'Images & icons',
   knowledge: 'Knowledge',
   other: 'Other',
+};
+
+export const CATEGORY_ICONS = {
+  code: CommandLineIcon,
+  query: EyeIcon,
+  shapes: SquaresPlusIcon,
+  modify: PencilSquareIcon,
+  compound: Square3Stack3DIcon,
+  layout: ViewColumnsIcon,
+  reorder: ArrowsUpDownIcon,
+  interactions: CursorArrowRaysIcon,
+  flows: PlayCircleIcon,
+  tokens: SwatchIcon,
+  media: PhotoIcon,
+  knowledge: BookOpenIcon,
+  other: WrenchScrewdriverIcon,
 };
 
 const CODE_IDS = new Set(['run-script', 'describe-api']);
