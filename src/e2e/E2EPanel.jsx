@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { runScript } from '@/codeMode/runScript.js'
 import { createCommandChannel } from './commandChannel.js'
 import { createNewConversation, sendUserMessage } from '@/stores/conversationActionsStore.js'
+import { ToolLoopAgent } from 'ai'
+import { $agentsData, buildAgentRuntime } from '@/stores/agentsStore.js'
+import { createModelInstance } from '@/utils/modelUtils'
 import { $activeConversationMessages } from '@/stores/activeConversationStore.js'
 import { CHECKS, GROUPS, listCorpus, checkIdsForName, checksFor, runChecks, createContext, formatText, titleFor, summarize } from './suite.js'
 
@@ -113,12 +116,20 @@ export default function E2EPanel() {
     }
   }, [])
   // Drives the real chat agent (production path: store -> ToolLoopAgent -> tools / run-script).
-  const agentRun = useCallback(async ({ prompt, agentId }) => {
+  const agentRun = useCallback(async ({ prompt, agentId, executionMode }) => {
     if (busyRef.current) return null
     busyRef.current = true
     setRunning('agent-run')
     const started = Date.now()
     try {
+      if (executionMode) {
+        // E2E override of the agent's execution mode (tools | hybrid | code) on the production runtime builder.
+        const data = $agentsData.get()
+        const base = data.find((a) => a.id === agentId)
+        const { tools, instructions } = buildAgentRuntime({ ...base, executionMode }, { engineAvailable: true })
+        const instance = new ToolLoopAgent({ model: createModelInstance(), instructions, tools })
+        $agentsData.set(data.map((a) => (a.id === agentId ? { ...a, executionMode, instance } : a)))
+      }
       await createNewConversation(agentId)
       const before = $activeConversationMessages.get().length
       await sendUserMessage(prompt)

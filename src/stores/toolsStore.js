@@ -32,6 +32,8 @@ const initializeTool = async (toolDef) => {
     description: toolDef.description,
     inputSchema: toolDef.inputSchema,
     execute: toolDef.function,
+    // OpenAI Responses API: an unset `strict` means strict-mode schemas, which return empty/500 responses with large tool sets.
+    strict: false,
   });
 
   return {

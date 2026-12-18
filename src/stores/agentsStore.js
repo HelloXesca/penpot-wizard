@@ -73,6 +73,7 @@ export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
         description: def.description,
         inputSchema: def.inputSchema,
         execute: def.function,
+        strict: false,
       });
     }
     const config = resolveCodeModeConfig(agent.codeMode);

@@ -60,7 +60,7 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
       return post(r ? { commandId: id, adhoc: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'agent-run') {
-      const r = await handlers.agentRun({ prompt: String(args?.prompt ?? ''), agentId: String(args?.agentId || 'drawer') });
+      const r = await handlers.agentRun({ prompt: String(args?.prompt ?? ''), agentId: String(args?.agentId || 'drawer'), executionMode: args?.executionMode ? String(args.executionMode) : undefined });
       return post(r ? { commandId: id, agentRun: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'list-corpus') return post({ commandId: id, corpus: handlers.listCorpus() });
