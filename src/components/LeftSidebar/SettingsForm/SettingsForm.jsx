@@ -1,6 +1,16 @@
 import { useStore } from "@nanostores/react";
 import { useEffect, useState } from "react";
-import { CheckCircleIcon, ChevronDownIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
+import {
+  CheckCircleIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ServerStackIcon,
+  KeyIcon,
+  CubeIcon,
+  PencilSquareIcon,
+  ChatBubbleLeftRightIcon,
+  PhotoIcon,
+} from "@heroicons/react/24/outline";
 import {
   $primaryProvider,
   $imageProviderOverride,
@@ -18,7 +28,7 @@ import {
 } from "@/stores/settingsStore";
 import ModelCombobox from "./ModelCombobox";
 import KeyField from "./KeyField";
-import { PROVIDER_INFO, otherProvider } from "./providerInfo";
+import { PROVIDER_INFO, CAPABILITY_ICONS, otherProvider } from "./providerInfo";
 import styles from "./SettingsForm.module.css";
 
 const STEPS = ["Provider", "Key", "Models"];
@@ -65,7 +75,7 @@ function SettingsForm() {
 
       <section className={styles.section} aria-labelledby="setup-provider-title">
         <h4 id="setup-provider-title" className={styles.stepTitle}>
-          <span className={styles.stepBadge}>1</span> Where should your AI run?
+          <StepIcon Icon={ServerStackIcon} /> Where should your AI run?
         </h4>
         <ProviderCards value={primary} onChange={choosePrimaryProvider} />
       </section>
@@ -73,7 +83,7 @@ function SettingsForm() {
       {primary && (
         <section className={styles.section} aria-labelledby="setup-key-title">
           <h4 id="setup-key-title" className={styles.stepTitle}>
-            <span className={styles.stepBadge}>2</span> Add your {PROVIDER_INFO[primary].name} key
+            <StepIcon Icon={KeyIcon} /> Add your {PROVIDER_INFO[primary].name} key
           </h4>
           <KeyField provider={primary} />
         </section>
@@ -82,7 +92,7 @@ function SettingsForm() {
       {primary && keyStatus[primary] === "valid" && (
         <section className={styles.section} aria-labelledby="setup-models-title">
           <h4 id="setup-models-title" className={styles.stepTitle}>
-            <span className={styles.stepBadge}>3</span> Models
+            <StepIcon Icon={CubeIcon} /> Models
           </h4>
           <p className={styles.sectionDescription}>
             We picked the cheapest current model for each job. Change them any time.
@@ -132,12 +142,21 @@ function ProviderCards({ value, onChange }) {
             onClick={() => onChange(p)}
             onKeyDown={(e) => onKeyDown(e, index)}
           >
-            <span className={styles.providerName}>{info.name}</span>
+            <span className={styles.providerHead}>
+              <span className={styles.providerIcon}><info.Icon className={styles.icon} aria-hidden /></span>
+              <span className={styles.providerName}>{info.name}</span>
+              {selected && <CheckCircleIcon className={styles.providerCheck} aria-hidden />}
+            </span>
             <span className={styles.providerPitch}>{info.pitch}</span>
             <span className={styles.capabilities}>
-              {info.capabilities.map((c) => (
-                <span key={c} className={styles.capability}>{c}</span>
-              ))}
+              {info.capabilities.map((c) => {
+                const CapIcon = CAPABILITY_ICONS[c];
+                return (
+                  <span key={c} className={styles.capability}>
+                    <CapIcon className={styles.chipIcon} aria-hidden /> {c}
+                  </span>
+                );
+              })}
             </span>
           </button>
         );
@@ -146,8 +165,22 @@ function ProviderCards({ value, onChange }) {
   );
 }
 
+function StepIcon({ Icon }) {
+  return (
+    <span className={styles.stepIcon}>
+      <Icon className={styles.icon} aria-hidden />
+    </span>
+  );
+}
+
 function ProviderTag({ provider }) {
-  return <span className={styles.providerTag}>{PROVIDER_INFO[provider]?.name}</span>;
+  const info = PROVIDER_INFO[provider];
+  if (!info) return null;
+  return (
+    <span className={styles.providerTag}>
+      <info.Icon className={styles.chipIcon} aria-hidden /> {info.name}
+    </span>
+  );
 }
 
 function TextModelRow() {
@@ -157,7 +190,9 @@ function TextModelRow() {
   return (
     <div className={styles.modelRow}>
       <div className={styles.modelRowHeader}>
-        <label htmlFor="language-model" className={styles.label}>Text</label>
+        <label htmlFor="language-model" className={styles.rowLabel}>
+          <ChatBubbleLeftRightIcon className={styles.icon} aria-hidden /> Text
+        </label>
         <ProviderTag provider={primary} />
       </div>
       <ModelCombobox
@@ -187,7 +222,9 @@ function ImageModelRow() {
   return (
     <div className={styles.modelRow}>
       <div className={styles.modelRowHeader}>
-        <label htmlFor="image-model" className={styles.label}>Images</label>
+        <label htmlFor="image-model" className={styles.rowLabel}>
+          <PhotoIcon className={styles.icon} aria-hidden /> Images
+        </label>
         <ProviderTag provider={imageProvider} />
         <span className={styles.optionalTag}>Optional</span>
       </div>
@@ -262,15 +299,15 @@ function Summary({ onEdit }) {
           <CheckCircleIcon className={styles.readyIcon} aria-hidden /> AI setup
         </h3>
         <button type="button" className={styles.secondaryButton} onClick={onEdit}>
-          Edit
+          <PencilSquareIcon className={styles.icon} aria-hidden /> Edit
         </button>
       </div>
       <dl className={styles.summaryList}>
-        <dt>Provider</dt>
-        <dd>{PROVIDER_INFO[primary]?.name}</dd>
-        <dt>Text</dt>
+        <dt><ServerStackIcon className={styles.icon} aria-hidden /> Provider</dt>
+        <dd><ProviderTag provider={primary} /></dd>
+        <dt><ChatBubbleLeftRightIcon className={styles.icon} aria-hidden /> Text</dt>
         <dd className={styles.mono}>{text}</dd>
-        <dt>Images</dt>
+        <dt><PhotoIcon className={styles.icon} aria-hidden /> Images</dt>
         <dd>
           {image ? (
             <>

@@ -1,6 +1,14 @@
 import { useStore } from "@nanostores/react";
 import { useState } from "react";
-import { EyeIcon, EyeSlashIcon, CheckCircleIcon, ExclamationCircleIcon } from "@heroicons/react/24/outline";
+import {
+  EyeIcon,
+  EyeSlashIcon,
+  CheckCircleIcon,
+  ExclamationCircleIcon,
+  ArrowPathIcon,
+  LockClosedIcon,
+  ArrowTopRightOnSquareIcon,
+} from "@heroicons/react/24/outline";
 import {
   $openaiApiKey,
   $openrouterApiKey,
@@ -68,7 +76,11 @@ export default function KeyField({ provider }) {
       </div>
 
       <div id={statusId} className={styles.keyStatus} role="status" aria-live="polite">
-        {status === "checking" && <span className={styles.statusChecking}>Checking the key…</span>}
+        {status === "checking" && (
+          <span className={styles.statusChecking}>
+            <ArrowPathIcon className={`${styles.statusIcon} ${styles.spin}`} aria-hidden /> Checking the key…
+          </span>
+        )}
         {status === "valid" && (
           <span className={styles.statusValid}>
             <CheckCircleIcon className={styles.statusIcon} aria-hidden /> Key verified
@@ -86,13 +98,15 @@ export default function KeyField({ provider }) {
           <span className={styles.statusHint}>
             Paste a key and it is checked straight away.{" "}
             <a href={info.keyUrl} target="_blank" rel="noopener noreferrer" className={styles.link}>
-              Get a {info.name} key
+              Get your {info.name} key
+              <ArrowTopRightOnSquareIcon className={styles.linkIcon} aria-hidden />
+              <span className={styles.srOnly}> (opens in a new tab)</span>
             </a>
           </span>
         )}
       </div>
       <p className={styles.privacyNote}>
-        Your key stays in this browser and is only sent to {info.name}.
+        <LockClosedIcon className={styles.statusIcon} aria-hidden /> Your key stays in this browser and is only sent to {info.name}.
       </p>
     </div>
   );
