@@ -17,7 +17,7 @@ import { CATEGORY_ICONS, getToolCategory } from '@/components/LeftSidebar/Tools/
 import styles from '../ChatMessages.module.css'
 import ScriptCallDetails from './ScriptCallDetails'
 import PreviewImage from './PreviewImage'
-import { normalizeScriptOutput } from './scriptCallHelpers'
+import { normalizeScriptOutput, scriptIntent } from './scriptCallHelpers'
 
 /**
  * Filters output to only include success, payload, and error fields
@@ -133,6 +133,7 @@ function ToolCallDetails({ toolCall, isNested = false }) {
     filteredOutput.success === false
   const isScript = toolCall.toolName === 'run-script'
   const scriptOutput = isScript ? normalizeScriptOutput(toolCall.output) : null
+  const intent = isScript ? scriptIntent(toolCall.input) : null
   const effectiveState =
     toolCall.state === 'success' && (isOutputFailure || (scriptOutput && !scriptOutput.success))
       ? 'error'
@@ -175,6 +176,14 @@ function ToolCallDetails({ toolCall, isNested = false }) {
           />
           <CallIcon className={styles.toolCallKindIcon} aria-hidden />
           <span className={styles.toolCallName}>{toolCall.toolName}</span>
+          {intent && (
+            <span
+              className={`${styles.toolCallIntent} ${intent.source === 'fallback' ? styles.toolCallIntentFallback : ''}`}
+              title={intent.text}
+            >
+              {intent.text}
+            </span>
+          )}
         </div>
         <span className={styles.toolCallStateIcon} style={{ color: stateDisplay.color }} title={stateDisplay.label}>
           <StateIcon className={`${styles.stateSvg} ${stateDisplay.spin ? styles.spin : ''}`} aria-hidden />

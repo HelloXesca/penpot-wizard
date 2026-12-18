@@ -16,6 +16,7 @@ You can run JavaScript with the run-script tool. Rules:
 - Look shapes up by name (penpot.currentPage.findShapes({ name })) or use ids returned in this same conversation; never paste ids from memory. Compare shapes by .id, never with ===.
 - Never create a board again without checking it does not already exist (findShapes by name) or reading createdShapeIds of the failed run.
 - One script per coherent unit of work (for example one screen section); keep scripts small.
+- Always pass description: one line, under 80 characters, starting with a verb, saying what the script does in the design (for example "Build the featured stays section with 3 hotel cards"). The user reads it in the chat to follow your work.
 - console.log a short summary of what was done; return only the ids or values you need.
 - If a script fails, read createdShapeIds in the result and inspect those shapes (get-shape or api.getShape) before recreating anything. Use onError: "rollback" only when partial output is useless.
 - Never write while(true). In long loops call \`await utils.yield()\`.

@@ -24,7 +24,10 @@ Return only the data you need (for example created ids). Result: { success, resu
 
 const runScriptSchema = z.object({
   code: z.string().min(1).describe('JavaScript function body. Use `return` to give back a small JSON value.'),
-  description: z.string().optional().describe('One short sentence saying what the script does (shown to the user).'),
+  description: z.string().optional().describe(
+    'Always set it. One line (under 80 characters, starting with a verb) saying what the script does in the design, '
+    + 'for example "Build the featured stays section with 3 hotel cards". Shown to the user in the chat.'
+  ),
   onError: z.enum(['keep', 'rollback']).optional().describe(
     "On failure: 'keep' (default) leaves the partial result and reports createdShapeIds; 'rollback' deletes the shapes the script created."
   ),

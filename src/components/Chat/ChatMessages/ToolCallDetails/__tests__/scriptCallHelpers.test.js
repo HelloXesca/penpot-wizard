@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
   normalizeScriptInput, normalizeScriptOutput, numberLines, buildCodeFrame,
   truncateResult, truncateLogs, formatStats, getFallbackNotice, isAborted,
+  scriptIntent,
+  MAX_INTENT_CHARS,
 } from '../scriptCallHelpers'
 
 const code = 'const a = 1\nconst b = 2\npenpot.nope()\nconst c = 3\nconst d = 4\nconst e = 5'
@@ -112,5 +114,29 @@ describe('fallback / aborted', () => {
   it('detects abort', () => {
     expect(isAborted(normalizeScriptOutput(aborted))).toBe(true)
     expect(isAborted(normalizeScriptOutput(failure))).toBe(false)
+  })
+})
+
+describe('scriptIntent (SRS-5 FR-7)', () => {
+  it('uses the description, on one line', () => {
+    expect(scriptIntent({ code: 'x', description: '  Build the hero\n section  ' })).toEqual({ text: 'Build the hero section', source: 'description' })
+  })
+  it('falls back to the leading // or /* */ comment of the code', () => {
+    expect(scriptIntent({ code: '// Create 3 hotel cards\nconst a = 1' })).toEqual({ text: 'Create 3 hotel cards', source: 'comment' })
+    expect(scriptIntent({ code: '/**\n * Lay out the footer\n */\nreturn 1' })).toEqual({ text: 'Lay out the footer', source: 'comment' })
+  })
+  it('falls back to the line count, and is null with no code yet', () => {
+    expect(scriptIntent({ code: 'const a = 1\nreturn a' })).toEqual({ text: 'Script, 2 lines', source: 'fallback' })
+    expect(scriptIntent({ code: 'return 1' }).text).toBe('Script, 1 line')
+    expect(scriptIntent({})).toBeNull()
+    expect(scriptIntent(undefined)).toBeNull()
+  })
+  it('caps long text and handles streamed (string) input', () => {
+    const long = 'Build '.repeat(40)
+    const r = scriptIntent({ code: 'x', description: long })
+    expect(r.text.length).toBe(MAX_INTENT_CHARS)
+    expect(r.text.endsWith('…')).toBe(true)
+    expect(scriptIntent(JSON.stringify({ code: 'x', description: 'Add badges' })).text).toBe('Add badges')
+    expect(scriptIntent('{"code": "x", "desc')).toBeNull() // partial JSON while streaming
   })
 })

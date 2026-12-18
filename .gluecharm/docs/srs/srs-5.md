@@ -2,7 +2,7 @@
 
 **Document ID:** SRS-5
 **Title:** Let the Drawer place real images, request image sizes the model accepts, and let building agents check their work the way a person sees it
-**Version:** 0.1 (implemented 2026-12-18)
+**Version:** 0.2 (FR-7 added and implemented 2026-12-18)
 **Status:** Implemented, pending the checks in Penpot in §8
 **Last updated:** 2026-12-18
 
@@ -19,6 +19,7 @@ This SRS records the changes that fix these problems:
 4. A `render-preview` tool shows the agent an image of the board (FR-4).
 5. The building agents run both checks before they report (FR-5).
 6. The user sees in the chat the preview image the agent saw (FR-6).
+7. Each `run-script` row in the chat says, in one line, what the script does (FR-7).
 
 None of these changes is specified in another SRS. SRS-4 §8.3 has a one-line note that the Drawer now also needs an image model (FR-1); this document is the specification.
 
@@ -42,6 +43,7 @@ None of these changes is specified in another SRS. SRS-4 §8.3 has a one-line no
 - `render-preview` tool, plugin handler, model-only image output, cache (FR-4).
 - Review steps in the Drawer, Modifier and ComponentBuilder prompts (FR-5).
 - Preview images in the chat (FR-6).
+- One-line intent for `run-script` calls in the chat (FR-7).
 
 ### 3.2 Out of scope
 - How orchestrators hand work to the Drawer. PenpotWizard used `pass-conversation-to-agent`, so the Drawer, a leaf agent, owned the chat. Changing that is a separate decision (see §7, R-6).
@@ -106,6 +108,14 @@ None of these changes is specified in another SRS. SRS-4 §8.3 has a one-line no
 - **FR-6.2** Clicking the image toggles between a 220 px high view and full size. The toggle is a button with `aria-pressed` and a visible focus outline.
 - **FR-6.3** Images are kept in memory only, the newest 20. Conversations are stored in localStorage (about 5 MB per origin); saving PNGs there would fill it. After a reload the row shows "Preview image not kept after reload."
 
+### FR-7: Script intent in the chat
+SRS-3 FR-1 defines `run-script` input as `{ code, description?, onError? }`; this SRS keeps that contract (`description` stays optional, so a missing one never fails the call) and makes the description visible and nearly always present.
+- **FR-7.1** The `description` input and the code-mode prompt tell the agent to always pass one line, under 80 characters, starting with a verb, saying what the script does in the design.
+- **FR-7.2** The `run-script` row shows the intent next to the tool name in the collapsed row, while the script runs and after it ends, on one line with an ellipsis when it does not fit, and the full text as a tooltip.
+- **FR-7.3** Intent source, in order: the agent's `description` (whitespace collapsed to one line); the code's leading `//` or `/* */` comment; else "Script, N lines" in italics, so the user can tell the agent gave none.
+- **FR-7.4** At most 120 characters, cut with "…". Works on partial input while the call streams; nothing is shown before any code arrives.
+- **FR-7.5** The expanded view still shows the full description (SRS-3 FR-4.6 unchanged).
+
 ## 6. Non-functional requirements
 
 - **NFR-1 Security.** No new capability for scripts: image and preview tools stay outside `scriptableTools`; scripts still cannot reach the network or keys (SRS-3 NFR-1).
@@ -148,6 +158,7 @@ None of these changes is specified in another SRS. SRS-4 §8.3 has a one-line no
 | **AC-8** | Export is called with `{ type: 'png', scale }` at the right scale; export errors become `success: false`. | FR-4.1, FR-4.5 | Met (unit tests); V-1 open |
 | **AC-9** | Drawer, Modifier and ComponentBuilder have both review tools and name `check-layout` in their prompts. | FR-5 | Met (unit test); V-4 open |
 | **AC-10** | The chat shows the preview with caption, alt text and a toggle; after a reload, a note; at most 20 kept. | FR-6 | Met (component and store tests); look in the plugin (V-4) |
+| **AC-11** | A `run-script` row shows the description in the collapsed row; without one, the leading comment, else "Script, N lines" marked as fallback; other tools show none; the prompt and input description ask for it; the schema still accepts a call without it. | FR-7 | Met (helper and row render tests); look in the plugin (V-4) |
 
 ## 10. Formal verification
 
@@ -182,6 +193,7 @@ Concrete examples (`example ... := by decide`) show the label under a later card
 - FR-3.1 fix text inside nested boards: `bring_to_front_fixes` states the top-level case only. Within nested boards, the content, or its board, must be raised above the covering shape's subtree; not formalized.
 - FR-4.1, FR-4.2, FR-4.4 to FR-4.6 (export, model output shape, vision gating, timeout, scriptability): unit tests only.
 - FR-5 (prompts) and FR-6 (chat display, 20-image cap, layout and visual design): unit and component tests only; the visual result is not formalizable.
+- FR-7 (script intent in the chat): text selection and display rules, checked by helper and render tests (AC-11); not formalized, as it is presentation and wording.
 - NFR-1 to NFR-4, and §8 V-1 to V-4: need Penpot and a real model.
 
 ### 10.3 Checks (run from the repo root, 2026-12-18)
@@ -223,4 +235,5 @@ A passing bounded check is evidence, not proof. The Lean theorems are proofs abo
 | Agent review steps (FR-5) | `drawerAgent.js`, `modifierAgent.js`, `componentBuilderAgent.js` | this change |
 | Chat previews (FR-6) | `src/stores/previewImagesStore.js`, `src/components/Chat/ChatMessages/ToolCallDetails/PreviewImage.jsx`, `ToolCallDetails.jsx`, `ChatMessages.module.css` | this change |
 | Tests | `src/plugin/__tests__/layoutCheck.test.js`, `reviewHandlers.test.js`; `src/assets/__tests__/previewTools.test.js`, `srs5.model.test.js`, `agentRuntime.test.js`; `src/utils/__tests__/imageSize.test.js`; `ToolCallDetails/__tests__/previewImage.test.jsx`; `vitest.config.js` now uses React's automatic JSX runtime | |
+| Script intent (FR-7) | `scriptIntent` in `ToolCallDetails/scriptCallHelpers.js`, row in `ToolCallDetails.jsx`, styles in `ChatMessages.module.css`; prompt rule in `src/codeMode/prompt.js`; input description in `src/assets/tools/codeModeTools.js`; tests in `scriptCallHelpers.test.js`, `scriptIntentRow.test.jsx` | this change |
 | Formal model | `specs/lean/srs5/`; `test:formal:srs5` in `package.json` | this change |

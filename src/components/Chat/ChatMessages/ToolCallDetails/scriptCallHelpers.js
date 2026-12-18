@@ -155,3 +155,27 @@ export function getFallbackNotice(out) {
 export function isAborted(out) {
   return out?.error?.type === 'Aborted'
 }
+
+export const MAX_INTENT_CHARS = 120
+
+const oneLine = (s) => String(s).replace(/\s+/g, ' ').trim()
+const capIntent = (s) => (s.length > MAX_INTENT_CHARS ? `${s.slice(0, MAX_INTENT_CHARS - 1).trimEnd()}…` : s)
+
+/**
+ * One line saying what a run-script call does, for the chat row (SRS-5 FR-7).
+ * Uses, in order: the agent's `description`, the code's leading comment, "Script, N lines".
+ * Works on partial (streaming) input. Never throws.
+ * @returns {{ text: string, source: 'description' | 'comment' | 'fallback' } | null}
+ */
+export function scriptIntent(input) {
+  const { code, description } = normalizeScriptInput(input)
+  const desc = oneLine(description)
+  if (desc) return { text: capIntent(desc), source: 'description' }
+  const lead = code.trimStart()
+  const comment = lead.match(/^\/\/\s*(.+)/) || lead.match(/^\/\*+\s*([\s\S]*?)\s*\*+\//)
+  const fromComment = comment ? oneLine(comment[1].replace(/^\s*\*\s?/gm, '')) : ''
+  if (fromComment) return { text: capIntent(fromComment), source: 'comment' }
+  if (!code.trim()) return null
+  const n = code.split('\n').length
+  return { text: `Script, ${n} ${n === 1 ? 'line' : 'lines'}`, source: 'fallback' }
+}

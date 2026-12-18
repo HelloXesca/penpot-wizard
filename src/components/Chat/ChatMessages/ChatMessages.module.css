@@ -234,6 +234,7 @@
   align-items: center;
   gap: 8px;
   flex: 1;
+  min-width: 0;
 }
 
 .toolCallExpandIcon {
@@ -251,6 +252,20 @@
 .toolCallName {
   font-weight: 500;
   color: var(--foreground-primary);
+  flex-shrink: 0;
+}
+
+/* run-script: one-line intent next to the tool name (SRS-5 FR-7) */
+.toolCallIntent {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--foreground-secondary);
+}
+
+.toolCallIntentFallback {
+  font-style: italic;
 }
 
 .toolCallStateIcon {
