@@ -44,6 +44,18 @@ export const setPendingHandoff = (payload) => {
 
 export const getPendingHandoff = () => pendingHandoff;
 
+/**
+ * Agents that held the conversation since the user's last message (SRS-6 FR-3), first one first.
+ * Reset when the user sends a message; extended by each accepted handoff.
+ */
+let turnHolders = [];
+
+export const getTurnHolders = () => [...turnHolders];
+
+export const setTurnHolders = (holders) => {
+  turnHolders = Array.isArray(holders) ? [...holders] : [];
+};
+
 export const clearPendingHandoff = () => {
   const p = pendingHandoff;
   pendingHandoff = null;

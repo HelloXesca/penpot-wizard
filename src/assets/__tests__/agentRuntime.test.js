@@ -20,7 +20,7 @@ vi.mock('@/stores/toolsStore', () => {
   return { getToolsByIds: (ids) => all.filter((t) => ids.includes(t.id)) }
 })
 
-import { buildAgentRuntime } from '../../stores/agentsStore.js'
+import { buildAgentRuntime, identityInstructions } from '../../stores/agentsStore.js'
 import { drawerAgent } from '../agents/drawerAgent.js'
 import { resolveAgentToolset } from '@/codeMode/agentMode.js'
 import { scriptableTools } from '@/assets/tools/scriptableTools.js'
@@ -31,8 +31,13 @@ describe('AC-10: classic agents are untouched', () => {
   it('AC-10: an agent without executionMode gets exactly today\'s tool list and prompt', () => {
     const r = buildAgentRuntime(classicAgent, { engineAvailable: true })
     expect(Object.keys(r.tools)).toEqual(['get-current-page', 'create-rectangle', 'generate-image', 'send-query-to-agent', 'pass-conversation-to-agent'])
-    expect(r.instructions).toBe('<common/>SYS')
+    // Code mode adds nothing; the identity block is SRS-6 FR-4 (delegating agents only).
+    expect(r.instructions).toBe('<common/>SYS\n' + identityInstructions('c'))
     expect(r.tools['create-rectangle']).toEqual({ fake: 'create-rectangle' })
+  })
+  it('SRS-6 FR-4: delegating agents learn their id; leaf agents get no identity block', () => {
+    expect(buildAgentRuntime(classicAgent, { engineAvailable: true }).instructions).toMatch(/Your agent id is "c"\. Never use send-query-to-agent/)
+    expect(buildAgentRuntime({ ...classicAgent, delegates: false }, { engineAvailable: true }).instructions).toBe('<common/>SYS')
   })
   it('AC-10: executionMode tools is identical to no mode, with or without an engine', () => {
     const base = buildAgentRuntime(classicAgent, { engineAvailable: false })

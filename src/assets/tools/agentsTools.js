@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { queryAgent } from '@/utils/agentUtils';
 import { agents } from '@/assets/agents/agents';
-import { getAgentById, setActiveAgent, $activeAgent, initializeAgents } from '@/stores/agentsStore';
+import { getAgentById, setActiveAgent, $activeAgent, $agentsData, initializeAgents } from '@/stores/agentsStore';
 import { getActiveConversationId } from '@/stores/activeConversationStore';
-import { setPendingHandoff, abortCurrentStream } from '@/stores/streamingMessageStore';
+import { setPendingHandoff, abortCurrentStream, getTurnHolders, setTurnHolders } from '@/stores/streamingMessageStore';
+import { checkDelegation, checkHandoff, chainFromContext, MAX_DELEGATION_DEPTH, MAX_HANDOFFS_PER_TURN } from '@/utils/delegation';
 
 /** IDs of system agent tools - always added to every agent, not user-selectable */
 export const AGENT_TOOL_IDS = ['send-query-to-agent', 'pass-conversation-to-agent'];
@@ -25,6 +26,22 @@ export const COMMON_AGENT_INSTRUCTIONS = `
 - Be direct and actionable.
 </communication>
 `;
+
+/** Known agent ids (predefined and user-created) and the leaf agents among them (SRS-6). */
+function agentIds() {
+  const data = $agentsData.get();
+  const list = Array.isArray(data) && data.length ? data : agents;
+  return {
+    knownIds: list.map((a) => a.id),
+    leafIds: list.filter((a) => a.delegates === false).map((a) => a.id),
+  };
+}
+
+const refusal = (check, chain) => ({
+  success: false,
+  message: check.message,
+  payload: { error: check.reason, delegationChain: chain },
+});
 
 const agentsListDescription = agents
   .map((a) => `- ${a.id}: ${(a.description || a.name || '')}`)
@@ -58,13 +75,20 @@ export const sendQueryToAgentTool = {
 
     The target agent receives your query as a user message and responds with its full capabilities (tools, RAG, etc.).
     Use clear, complete queries so the target agent has enough context to respond.
+
+    Never send a query to yourself, or to an agent that is already working on this request (one
+    that called you, directly or not): the tool refuses. At most ${MAX_DELEGATION_DEPTH} levels of delegation.
   `,
-  function: async ({ agentId, query }, { toolCallId }) => {
+  function: async ({ agentId, query }, { toolCallId, experimental_context } = {}) => {
+    const chain = chainFromContext(experimental_context, $activeAgent.get());
+    const check = checkDelegation(chain, agentId, agentIds());
+    if (!check.ok) return refusal(check, chain);
     try {
       const response = await queryAgent({
         id: agentId,
         query: { query },
         parentToolCallId: toolCallId,
+        delegationChain: check.chain,
       });
 
       return {
@@ -105,10 +129,23 @@ export const passConversationToAgentTool = {
     Use when the user wants to hand off to a specialized agent
     (e.g. Designer for design systems, Drawer for drawing tasks).
 
+    Only the agent talking to the user can hand over (not when another agent called you). Never
+    hand over to yourself or back to an agent that already handled this message; at most
+    ${MAX_HANDOFFS_PER_TURN} handoffs per user message. The tool refuses otherwise.
+
     Available agents:
     ${agentsListDescription}
   `,
-  function: async ({ agentId }) => {
+  function: async ({ agentId }, { experimental_context } = {}) => {
+    const chain = chainFromContext(experimental_context, $activeAgent.get());
+    const holders = getTurnHolders();
+    const check = checkHandoff({
+      chain,
+      turnHolders: holders.length ? holders : chain.slice(0, 1),
+      targetId: agentId,
+      knownIds: agentIds().knownIds,
+    });
+    if (!check.ok) return refusal(check, chain);
     try {
       const activeConversationId = getActiveConversationId();
       if (!activeConversationId) {
@@ -135,6 +172,7 @@ export const passConversationToAgentTool = {
 
       const handoffContent = `The agent "${previousAgentName}" has passed this conversation to ${agent.name}.`;
 
+      setTurnHolders(check.turnHolders);
       setPendingHandoff({ agentId, handoffContent });
       setActiveAgent(agentId);
       abortCurrentStream();

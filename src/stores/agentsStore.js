@@ -55,6 +55,12 @@ const triggerEngineProbe = () => {
  * tool list and prompt (AC-10); hybrid/code agents get per-agent run-script/describe-api and the
  * code-mode prompt block (unless no engine is available: classic fallback).
  */
+/** SRS-6 FR-4: who the agent is, for the delegation tools. */
+export const identityInstructions = (agentId) => `<identity>
+- Your agent id is "${agentId}". Never use send-query-to-agent or pass-conversation-to-agent with "${agentId}".
+- If another agent called you (the message has "calledBy" and "delegationChain"), never send work to any agent in that chain. Do the work with your own tools, or split it among specialists that are not in the chain.
+</identity>`;
+
 /** AI SDK default for ToolLoopAgent; agents with long builds raise it with `maxSteps`. */
 export const DEFAULT_MAX_STEPS = 20;
 
@@ -69,6 +75,8 @@ export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
   }, {});
   // Common instructions prepended to all agents (not in agent config)
   let instructions = COMMON_AGENT_INSTRUCTIONS + (agent.system || '');
+  // SRS-6 FR-4: agents that can delegate learn their own id, so they never pick themselves.
+  if (agent.delegates !== false) instructions += '\n' + identityInstructions(agent.id);
 
   if (toolset.codeToolsEnabled) {
     for (const def of createCodeModeTools({ codeMode: agent.codeMode })) {

@@ -38,7 +38,8 @@ import {
   isStreamAborting,
   resetAbortFlag,
   getPendingHandoff,
-  clearPendingHandoff
+  clearPendingHandoff,
+  setTurnHolders,
 } from './streamingMessageStore';
 
 // Messages storage utilities
@@ -147,6 +148,9 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
 
     incrementMessageCount(activeConversation.id);
 
+    // A new user message starts a new turn: only the active agent has held it (SRS-6 FR-3).
+    if (role === 'user') setTurnHolders([activeAgentId]);
+
     // 2. Get the agent instance
     const agent = getAgentById(activeAgentId);
     if (!agent?.instance) {
@@ -168,9 +172,12 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
     const agentMessages = convertMessagesForAgent(currentMessages);
 
     // 7. Stream response from agent
+    // The delegation chain starts with the agent the user talks to (SRS-6 FR-1). ToolLoopAgent
+    // forwards extra call options to streamText, which hands experimental_context to every tool.
     const stream = await agent.instance.stream({
       messages: agentMessages,
-      abortSignal: abortController.signal
+      abortSignal: abortController.signal,
+      experimental_context: { delegationChain: [activeAgentId] },
     });
 
     // 8. Handle stream processing
