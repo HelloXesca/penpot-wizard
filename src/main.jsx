@@ -22,6 +22,13 @@ $isConnected.subscribe(async (newValue) => {
   }
 });
 
+// Dev-only E2E seeding. MODE is replaced at build time, so outside e2e this is `if (false)`
+// and the dynamic import (and the VITE_E2E_* variables) are dropped from the bundle.
+if (import.meta.env.MODE === 'e2e') {
+  const { seedE2ESettings } = await import('./e2e/seedE2E.js');
+  seedE2ESettings();
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />

@@ -46,3 +46,12 @@ A passing bounded formal check is evidence, not proof. Real-sandbox isolation, S
 - Every WP lands with its own L1 tests, green `npx vitest run`, `npx eslint . --quiet`, `npm run build` (includes the bundle check).
 - New or changed requirements update the Quint model and SRS section 15 (CLAUDE.md rule), with the command and result recorded.
 - L3 spend caps: at most 3 model runs per variant or about 2 USD. The OpenAI key is typed into the plugin settings by the owner, never by automation.
+
+## E2E key seeding
+
+Automated browser runs must never type a key into the settings form. A dev-only build mode seeds it instead.
+
+1. The owner adds `VITE_E2E_OPENAI_KEY=...` (optionally `VITE_E2E_OPENAI_MODEL=...`, default `gpt-4o-mini`) to the git-ignored `.env`. Use a short-lived, low-budget key.
+2. Run `npm run build:e2e`, then `npm run preview:e2e` (serves `dist-e2e` on `http://localhost:5175`). The generated `dist-e2e/manifest.json` sets `host` to that origin; load it in Penpot from `http://localhost:5175/manifest.json`.
+3. The key exists only in the git-ignored `dist-e2e` (it is inlined into the UI bundle in mode `e2e`). Normal builds do not contain the seed module or the variables (checked by `src/e2e/__tests__/seedNotInBundle.test.js`).
+4. Afterwards delete `dist-e2e` and revoke the key.

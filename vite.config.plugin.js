@@ -40,13 +40,13 @@ export default defineConfig({
     },
     rollupOptions: {
       output: {
-        dir: 'dist',
+        dir: process.env.PLUGIN_OUT_DIR || 'dist',
         entryFileNames: 'plugin.js',
         format: 'iife',
         name: 'PenpotPlugin'
       }
     },
-    outDir: 'dist',
+    outDir: process.env.PLUGIN_OUT_DIR || 'dist',
     minify: process.env.NODE_ENV === 'production'
   },
   define: {

@@ -28,10 +28,12 @@ import { prepareScript as defaultPrepareScript, mapRuntimePosition } from './pre
 import { formatError } from './errorFormat.js';
 import { createEngineRegistry, defaultRegistry } from './engines/selectEngine.js';
 import { createPluginEngine, pluginEngine } from './engines/pluginEngine.js';
+import { registerQuickjsEngine } from './engines/quickjsEngine.js';
 
 // The plugin engine is always part of the default registry.
 try {
   if (!defaultRegistry.get(pluginEngine.id)) defaultRegistry.register(pluginEngine);
+  if (!defaultRegistry.get('quickjs')) registerQuickjsEngine();
 } catch {
   // never block module load
 }
