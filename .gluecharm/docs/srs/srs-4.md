@@ -2,7 +2,7 @@
 
 **Document ID:** SRS-4
 **Title:** Redesign Settings > AI Settings so that choosing a provider, adding a key and picking models is one guided flow
-**Version:** 0.4 (draft: spikes run 2026-12-18; three decisions pending, three steps need an API key)
+**Version:** 0.5 (draft: decisions D-1 to D-3 taken 2026-12-18; four spike steps need an API key)
 **Status:** For review
 **Last updated:** 2026-12-18
 
@@ -10,7 +10,7 @@
 
 ## 1. Purpose
 
-Setting up the plugin today means reading two optional key fields, pressing "Check API Keys", then opening three collapsed sections to pick a text, embedding and image model from lists that silently mix OpenAI and OpenRouter. This SRS defines a flow where the user first chooses **where the AI runs** (OpenAI or OpenRouter), enters **one key**, and gets working defaults for text, embeddings and images from that provider. Using a different provider for embeddings or images stays possible, but only as an explicit choice.
+Setting up the plugin today means reading two optional key fields, pressing "Check API Keys", then opening three collapsed sections to pick a text, embedding and image model from lists that silently mix OpenAI and OpenRouter. This SRS defines a flow where the user first chooses **where the AI runs** (OpenAI or OpenRouter), enters **one key**, and gets working defaults for text and images from that provider. Using a different provider for images stays possible, but only as an explicit choice. The embedding setting is removed: the knowledge bases do not use it (Spike S-1, decision D-1).
 
 ## 2. Current state
 
@@ -23,13 +23,16 @@ Setting up the plugin today means reading two optional key fields, pressing "Che
 | Defaults | First model of the merged list; embedding default is `text-embedding-ada-002` whatever the provider | `settingsStore.js` (`models[0].id`, `$selectedEmbeddingModel`) |
 | Gate | Agents and Tools tabs disabled until `$isConnected` (a valid key and a selected text model) | `src/components/SettingsPanel/SettingsPanel.jsx`, `settingsStore.js` (`$isConnected`) |
 | Help text | Says OpenRouter has "no embeddings", while `fetchModels` loads OpenRouter embedding models | `SettingsForm.jsx`, `settingsStore.js` |
+| Embedding setting | Stored and shown, but read by no code at run time: the RAG tools use Orama's in-browser model (Spike S-1) | `src/assets/tools/ragTools.js`, `src/utils/ragUtils.js` |
 | Model construction | Uses the selected model's `provider` to pick the SDK | `src/utils/modelUtils.js` |
 
 ## 3. Scope
 
 ### 3.1 In scope
 - A three-step setup page: provider, key, models, with a summary state once complete.
-- A primary provider, plus optional per-capability overrides for embeddings and images.
+- A primary provider, plus an optional override for images.
+- Removing the embedding setting from the page and the settings store (D-1).
+- Deleting the unused `public/iconsRagToolContents.zip` (D-2).
 - Automatic key checking, masked key input, per-provider model lists, sensible defaults.
 - Migration of existing stored settings.
 - Unlocking the Agents and Tools tabs on the new completion rule.
@@ -37,15 +40,16 @@ Setting up the plugin today means reading two optional key fields, pressing "Che
 ### 3.2 Out of scope
 - Adding providers other than OpenAI and OpenRouter.
 - Changing how models are called (`modelUtils.js`) or how keys are stored (browser local storage).
-- Re-embedding the knowledge bases (see Open Question 2).
+- Re-embedding the knowledge bases: they use Orama's in-browser model and need no user setting (§8.1).
+- The unused code path in `ragUtils.js` that calls a provider for query vectors (`getQueryEmbedding`): kept as it is.
 - Billing, usage or cost display.
 
 ## 4. Definitions
 
 | Term | Definition |
 |---|---|
-| **Primary provider** | The provider chosen in step 1. It serves text models and is the default for embeddings and images. |
-| **Capability** | One of text, embeddings, images. |
+| **Primary provider** | The provider chosen in step 1. It serves text models and is the default for images. |
+| **Capability** | One of text, images. |
 | **Override** | A capability served by the provider that is not the primary one. |
 | **Provider in use** | The primary provider, plus any provider an override points at. |
 | **Setup complete** | The condition in FR-6. |
@@ -54,9 +58,9 @@ Setting up the plugin today means reading two optional key fields, pressing "Che
 
 ### FR-1: Provider first
 - **FR-1.1** The page SHALL show only the provider choice (OpenAI or OpenRouter) until a primary provider is chosen. No key field or model field SHALL be shown before that.
-- **FR-1.2** Each provider option SHALL state which capabilities it covers (text, embeddings, images) and what one key gives the user.
+- **FR-1.2** Each provider option SHALL state which capabilities it covers (text, images) and what one key gives the user.
 - **FR-1.3** After a primary provider is chosen, a key field SHALL be shown for that provider only.
-- **FR-1.4** Choosing a different primary provider SHALL reset the overrides and clear the model selections of all capabilities. Stored keys SHALL be kept.
+- **FR-1.4** Choosing a different primary provider SHALL reset the image override and clear the model selections of all capabilities. Stored keys SHALL be kept.
 
 ### FR-2: Key entry and checking
 - **FR-2.1** A key SHALL be checked automatically when it is pasted or when its field loses focus. There SHALL be no "Check API Keys" button.
@@ -76,15 +80,15 @@ Setting up the plugin today means reading two optional key fields, pressing "Che
 - **FR-4.3** Each capability SHALL show its selected model, its provider and a **Change** control.
 
 ### FR-5: Overrides
-- **FR-5.1** Embeddings and images SHALL be served by the primary provider unless the user opens "Use a different provider for embeddings or images" and picks the other one.
-- **FR-5.2** Choosing an override SHALL show the key field for the other provider and clear the selection of that capability.
-- **FR-5.3** The user SHALL be able to return a capability to the primary provider.
+- **FR-5.1** Images SHALL be served by the primary provider unless the user opens "Use a different provider for images" and picks the other one.
+- **FR-5.2** Choosing the override SHALL show the key field for the other provider and clear the image selection.
+- **FR-5.3** The user SHALL be able to return images to the primary provider.
 - **FR-5.4** Text models SHALL always come from the primary provider.
 
 ### FR-6: Completion
-- **FR-6.1** Setup SHALL be complete when the primary provider's key is valid, a text model is selected, the embedding provider's key is valid, and an embedding model of that provider is selected.
-- **FR-6.2** Images SHALL be optional: setup is complete without an image model. The image control SHALL say that image features are off until a model is chosen (Open Question 3).
-- **FR-6.3** When setup is complete, the Agents and Tools tabs SHALL unlock and the page SHALL collapse to a summary (provider, three models) with an **Edit** control.
+- **FR-6.1** Setup SHALL be complete when the primary provider's key is valid and a text model of that provider is selected.
+- **FR-6.2** Images SHALL be optional (decided 2026-12-18, D-3): setup is complete without an image model. The image row SHALL say that image generation is off until a model is chosen. With no image model, the `generate-image` tool keeps returning its current failure, "Selected image model not found. Configure an image model in settings." (§8.3).
+- **FR-6.3** When setup is complete, the Agents and Tools tabs SHALL unlock and the page SHALL collapse to a summary (provider, text model, image model or "off") with an **Edit** control.
 - **FR-6.4** While setup is incomplete, the locked tabs SHALL say why ("Finish AI setup first").
 
 ### FR-7: A key that stops working
@@ -92,15 +96,24 @@ Setting up the plugin today means reading two optional key fields, pressing "Che
 
 ### FR-8: Migration
 - **FR-8.1** On first load after the update, the primary provider SHALL be inferred from existing settings: the provider of the selected text model, else the provider whose key is present and validated, else unset.
-- **FR-8.2** A stored embedding or image model whose provider differs from the primary provider SHALL be kept as an override only if that provider's key is present and valid; otherwise it SHALL be cleared.
+- **FR-8.2** A stored image model whose provider differs from the primary provider SHALL be kept as an override only if that provider's key is present and valid; otherwise it SHALL be cleared.
 - **FR-8.3** Migration SHALL NOT delete any stored key.
+- **FR-8.4** Migration SHALL remove the stored embedding settings (`selectedEmbeddingModel`, `availableEmbeddingModels`) from local storage.
 
 ### FR-9: Copy
-- **FR-9.1** The help text SHALL be consistent with what the code does (the "OpenRouter has no embeddings" statement SHALL be removed or confirmed, Open Question 4).
+- **FR-9.1** The help text SHALL match what the code does. The statement that OpenRouter has no embeddings is wrong (§8.4) and SHALL be removed with the embedding setting.
+
+### FR-10: Remove the embedding setting (D-1)
+- **FR-10.1** The page SHALL NOT show an embedding model control.
+- **FR-10.2** `fetchModels` SHALL NOT fetch embedding model lists (OpenAI's embedding split and OpenRouter's `/embeddings/models` call), and the settings store SHALL drop `$selectedEmbeddingModel` and `$availableEmbeddingModels`.
+- **FR-10.3** The RAG tools SHALL keep working with no API key, as they do today (§8.1).
+
+### FR-11: Remove the unused icons knowledge base (D-2)
+- **FR-11.1** `public/iconsRagToolContents.zip` SHALL be deleted, and the README SHALL say that icons are searched through `iconsToolCatalog.json` and `public/icon-lists/`.
 
 ## 6. Non-functional requirements
 
-- **NFR-1 Privacy:** Keys SHALL stay in the browser, as today, and the page SHALL say so in one line near the key field.
+- **NFR-1 Privacy:** Keys SHALL stay in the browser, as today, and the page SHALL say so in one line near the key field. The first RAG search downloads the Universal Sentence Encoder Lite model from `tfhub.dev` and `storage.googleapis.com` (§8.1); no user text is sent there, and this SRS does not change it.
 - **NFR-2 Accessibility:** Provider cards, the show-key control, Change controls and the override disclosure SHALL be keyboard reachable with visible focus. Key status and errors SHALL be announced (`role="status"` / `aria-live`). Text contrast SHALL meet WCAG AA in both themes.
 - **NFR-3 Responsiveness:** Key checking SHALL not block the page and SHALL show a checking state within 100 ms of entry.
 - **NFR-4 Backwards compatibility:** Existing users with a working setup SHALL still have a working setup after migration, with no action.
@@ -109,7 +122,7 @@ Setting up the plugin today means reading two optional key fields, pressing "Che
 
 | Risk | Mitigation |
 |---|---|
-| Changing the embedding model may not match the embedded knowledge bases | Spike S-1 (§8.1): early result says the live knowledge bases do not use it |
+| The RAG search needs the encoder hosts (`tfhub.dev`, `storage.googleapis.com`) to be reachable | Existing behavior, not changed here; the RAG tools already return a failure message when loading fails |
 | Automatic checking can fire on every keystroke | Check on paste or blur only (FR-2.1) |
 | A stale check result for a provider that is no longer in use | FR-3.1: lists are fetched only for providers in use; modeled in §10 |
 | Migration picks the wrong primary provider | FR-8.1 order; the user can change it in step 1 |
@@ -121,17 +134,17 @@ Each open question has a spike that resolves it. The spikes are time-boxed; each
 | # | Question | Spike | Status |
 |---|---|---|---|
 | 1 | Which model is the default per provider and capability? | Rule **decided 2026-12-18**: the cheapest model of the latest generation (FR-4.2). The model IDs come from **S-2** (§8.2) | IDs proposed; key check pending |
-| 2 | Are the bundled knowledge bases tied to one embedding model? | **S-1** (§8.1) | **Answered: no.** Decision pending on the icons file and on removing embeddings from the setup |
-| 3 | Should setup require an image model, or is "images off" acceptable (FR-6.2)? | **S-3** (§8.3) | Evidence supports optional; decision and a live transcript pending |
-| 4 | Does OpenRouter serve embeddings for a normal key? | **S-4** (§8.4) | **Answered: yes** (43 models listed). Not needed for setup if S-1's decision removes embeddings |
-| 5 | Should the text model also be overridable (FR-5.4)? | **S-5** (§8.5) | **Answered: no.** FR-5.4 stands |
+| 2 | Are the bundled knowledge bases tied to one embedding model? | **S-1** (§8.1) | **Closed: no.** D-1 and D-2 taken |
+| 3 | Should setup require an image model, or is "images off" acceptable (FR-6.2)? | **S-3** (§8.3) | **Decided: optional** (D-3). Live transcript pending |
+| 4 | Does OpenRouter serve embeddings for a normal key? | **S-4** (§8.4) | **Closed: yes**, and not needed after D-1 |
+| 5 | Should the text model also be overridable (FR-5.4)? | **S-5** (§8.5) | **Closed: no.** FR-5.4 stands |
 
-**Decisions needed from the product owner** (the spikes give the evidence; each decision then updates the requirements named):
-- **D-1** (S-1): remove embeddings from the setup flow. Updates FR-1.2, FR-4, FR-5, FR-6.1 and the Quint model (§10).
-- **D-2** (S-1): delete `public/iconsRagToolContents.zip`, which no code loads, and fix the README line that says icons are searched through it.
-- **D-3** (S-3): images optional (FR-6.2 as written).
+**Decisions (taken by the product owner, 2026-12-18):**
+- **D-1** (S-1): embeddings are removed from the setup flow. Applied to FR-1.2, FR-1.4, FR-5, FR-6, FR-8, FR-10 and the Quint model (§10).
+- **D-2** (S-1): `public/iconsRagToolContents.zip` is deleted and the README fixed (FR-11; done in the same change as this version).
+- **D-3** (S-3): images are optional (FR-6.2).
 
-**Steps that need an API key** (not run: no test key was available in this session): S-2 steps 2 and 3, S-3 step 1, S-4 step 2.
+**Steps that still need an API key** (not run: no test key was available in this session): S-2 step 2 (IDs appear for a real key) and step 3 (one tool-calling agent turn per text default), and S-3 step 1 (Illustrator transcript with no image model). S-4 step 2 is no longer needed after D-1.
 
 Order: S-1 first (it can remove embeddings from the setup and make S-4 unnecessary), then S-2 and S-3, then S-4 if still needed, then S-5.
 
@@ -157,7 +170,7 @@ Order: S-1 first (it can remove embeddings from the setup and make S-4 unnecessa
 3. Decide what the icons file is for. Either wire it to a tool (it would then need OpenAI `text-embedding-3-large` query vectors, so the embedding provider matters) or remove it.
 4. Record the outcome here and update the requirements.
 
-**Effect on this SRS if confirmed.** Embeddings would not be needed for setup. FR-6.1 would drop the embedding conditions; the embeddings row would move under an "Advanced" disclosure or be removed; the provider cards (FR-1.2) would stop listing embeddings; the Quint model (§10) would drop `embP`/`selE` from `complete`. Until the spike closes, the requirements stay as written.
+**Effect on this SRS (applied in version 0.5).** Embeddings are not part of the setup: FR-6.1 has no embedding condition, the embedding control is removed (FR-10), the provider cards no longer list embeddings (FR-1.2), and the Quint model no longer has `embP`/`selE` (§10).
 
 **Results (2026-12-18):**
 1. **No key needed: confirmed.** In a dev build (`vite` on a local port) with no OpenAI or OpenRouter key stored, both RAG tools were called with "how to create a flex layout board with components". `penpot-user-guide-rag` returned 10 sections (top: help.penpot.app flexible-layouts, score 0.500) and `design-styles-rag` returned 6 (top: `ai-driven-design:layout`, 0.893), in about 10 s on a cold start. The only network calls were the two `.zip` files and the Universal Sentence Encoder Lite model from `tfhub.dev` and `storage.googleapis.com`. No call went to OpenAI or OpenRouter.
@@ -165,7 +178,7 @@ Order: S-1 first (it can remove embeddings from the setup and make S-4 unnecessa
 3. **The icons file: unused.** The icon tools (`get-icon-list`, `draw-icon` in `src/assets/tools/iconsTool.js`) read `iconsToolCatalog.json` and `/icon-lists/*`, not the RAG file. The README line that says icons are searched through `iconsRagToolContents.zip` is out of date. Recommendation: delete the file (510 KB) and fix the README (decision D-2).
 4. **Outcome.** The knowledge bases in use do not depend on the user's embedding model, and the embedding setting has no effect at run time. Recommendation: remove embeddings from the setup flow (decision D-1). New finding for NFR-1: the first RAG search downloads the encoder from Google-hosted URLs; no user text is sent, but the plugin needs those hosts to be reachable.
 
-**Status:** answered. Closes when D-1 and D-2 are decided and the requirements are updated.
+**Status:** closed 2026-12-18. D-1 and D-2 taken; requirements updated (FR-10, FR-11).
 
 **Time box:** half a day. **Exit:** steps 1 to 4 recorded.
 
@@ -189,10 +202,10 @@ OpenAI's current text generation is GPT-6, in four tiers: Astra, Sol, Terra and 
 |---|---|---|---|---|---|
 | OpenAI | Text | `gpt-6-luna` | $0.10 in, $0.50 out | Yes (not image, not embedding) | Pending |
 | OpenAI | Images | `gpt-image-2.6-flare` (the fast tier of the newest image family; same token rates as Sunburst) | $8 image in, $30 image out | Yes (`^gpt-image`) | Pending |
-| OpenAI | Embeddings | `text-embedding-3-small`, only if D-1 keeps embeddings | not checked | Yes (`embedding`) | Pending |
+| OpenAI | Embeddings | none: removed by D-1 | | | |
 | OpenRouter | Text | `openai/gpt-6-luna` (same model as the OpenAI default, so agent behavior is the same on both providers) | $0.10 in, $0.50 out | Yes: has `tools` and `structured_outputs` | Pending |
 | OpenRouter | Images | `google/gemini-3.1-flash-lite-image` (cheapest model of the newest image generation on OpenRouter) | $0.25 in, $1.50 out | Yes: output modality `image` | Pending |
-| OpenRouter | Embeddings | `openai/text-embedding-3-small`, only if D-1 keeps embeddings | $0.02 in | Listed by `/embeddings/models` | Pending |
+| OpenRouter | Embeddings | none: removed by D-1 | | | |
 
 Notes:
 - OpenAI's image prices differ between OpenAI's own pages (pricing page: $4 in and $15 out for `gpt-image-2`; business page and model page: $8 in and $30 out for the 2.5 and 2.6 models). The table uses the model page. Check the price page again before the table goes into code.
@@ -225,7 +238,7 @@ Notes:
 
 **Not run (needs a key):** an Illustrator agent turn with no image model, to record how the agent words the failure.
 
-**Status:** evidence supports optional. Closes when D-3 is decided and the transcript is recorded.
+**Status:** decided (D-3, optional). Closes when the step 1 transcript is recorded.
 
 **Time box:** 2 hours. **Exit:** decision recorded with the step 1 transcript. **Updates:** FR-6.2, `inv_completeSound` stays as it is if images remain optional.
 
@@ -247,7 +260,7 @@ Notes:
 
 **Outcome.** OpenRouter does serve embeddings; the help text "OpenRouter … (no embeddings)" is wrong and FR-9.1 applies. If D-1 removes embeddings from the setup, nothing else changes.
 
-**Status:** answered.
+**Status:** closed. Step 2 is not needed after D-1.
 
 **Time box:** 2 hours. **Exit:** steps 1 to 3 recorded. **Updates:** FR-1.2 (what the OpenRouter card lists), FR-9.1 (help text), and whether an embeddings override toward OpenAI is ever needed (FR-5).
 
@@ -266,12 +279,12 @@ Notes:
 |---|---|
 | Text from OpenRouter, images from OpenAI | Primary OpenRouter, images overridden to OpenAI |
 | Text from OpenAI, images from OpenRouter | Primary OpenAI, images overridden to OpenRouter |
-| Text from X, embeddings from Y | Primary X, embeddings overridden to Y (moot if D-1 removes embeddings) |
+| Text from X, embeddings from Y | Not applicable after D-1 |
 | Everything from one provider | Primary only |
 
 With two providers and the primary provider always serving text, every mix is reached by choosing the text provider as the primary one and overriding the others. A text override would add nothing a user could not already do, and would add a state variable to the Quint model.
 
-**Outcome:** no. FR-5.4 stands. **Status:** answered.
+**Outcome:** no. FR-5.4 stands. **Status:** closed.
 
 **Time box:** 1 hour. **Exit:** the cases from step 1, and a yes or no. **Updates:** FR-5.4 and, if yes, §10.
 
@@ -280,19 +293,21 @@ With two providers and the primary provider always serving text, every mix is re
 | ID | Criterion | Covers | Status |
 |----|-----------|--------|--------|
 | **AC-1** | A new user sees only the two provider options; after choosing one, only that provider's key field. | FR-1.1, FR-1.3 | Pending |
-| **AC-2** | Pasting a valid key shows "Verified" and fills the three model rows with defaults of that provider, with no extra click. | FR-2.1, FR-4.2 | Pending |
-| **AC-3** | The text, embedding and image lists contain only models of the provider shown beside each. | FR-4.1 | Pending |
-| **AC-4** | Choosing OpenAI, then overriding images to OpenRouter, asks for the OpenRouter key and shows no OpenRouter model for text or embeddings. | FR-5 | Pending |
-| **AC-5** | Switching the primary provider clears all selections and overrides and keeps both stored keys. | FR-1.4 | Pending |
+| **AC-2** | Pasting a valid key shows "Verified" and fills the text and image rows with defaults of that provider, with no extra click. | FR-2.1, FR-4.2 | Pending |
+| **AC-3** | The text and image lists contain only models of the provider shown beside each. | FR-4.1 | Pending |
+| **AC-4** | Choosing OpenAI, then overriding images to OpenRouter, asks for the OpenRouter key and shows no OpenRouter model for text. | FR-5 | Pending |
+| **AC-5** | Switching the primary provider clears all selections and the image override and keeps both stored keys. | FR-1.4 | Pending |
 | **AC-6** | A key rejected after being valid clears the models it served and re-locks the tabs. | FR-7.1 | Pending |
 | **AC-7** | A user upgraded with OpenRouter-only settings lands on the summary state with OpenRouter selected and no action. | FR-8 | Pending |
 | **AC-8** | The key is masked by default; the whole flow works with the keyboard only. | FR-2.3, NFR-2 | Pending |
 | **AC-9** | With fresh settings, each capability's default is the table entry for that provider (FR-4.2a). With the table entry removed from the fetched list, the default is the cheapest model of that capability (FR-4.2b). | FR-4.2 | Pending |
-| **AC-10** | Spikes S-1 to S-5 are closed: each section in §8 records its outcome and the requirements it names are updated (S-4 may close as not needed). | §8 | Pending |
+| **AC-10** | Spikes S-1 to S-5 are closed: each section in §8 records its outcome and the requirements it names are updated. | §8 | S-1, S-4, S-5 closed; S-2 and S-3 need a key |
+| **AC-11** | No embedding control on the page; with no API key at all, both RAG tools still return results; local storage has no embedding keys after migration. | FR-8.4, FR-10 | Pending |
+| **AC-12** | `public/iconsRagToolContents.zip` is gone, the build passes, the icon tools still work, and the README describes the icon catalog. | FR-11 | File and README done; icon tools still to be checked in Penpot |
 
 ## 10. Formal verification
 
-Model: [`specs/quint/srs4_ai_setup.qnt`](../../../specs/quint/srs4_ai_setup.qnt) (Quint 0.33.1). It models the state of the flow: the primary provider, the embedding and image providers, per-provider key state (empty, checking, valid, invalid), per-provider "lists fetched" flags and the provider of each selected model. Actions: choose primary, enter key, key result, key invalidated, override embeddings, override images, fetch models, pick a text, embedding or image model. Two providers, so the state space is small.
+Model: [`specs/quint/srs4_ai_setup.qnt`](../../../specs/quint/srs4_ai_setup.qnt) (Quint 0.33.1). It models the state of the flow: the primary provider, the image provider, per-provider key state (empty, checking, valid, invalid), per-provider "lists fetched" flags and the provider of each selected model. Actions: choose primary, enter key, key result, key invalidated, override images, fetch models, pick a text or image model. Two providers, so the state space is small. Version 0.5 removed embeddings from the model (D-1) and the checks below were run again on the new model.
 
 ### 10.1 Requirements covered
 
@@ -302,22 +317,22 @@ Model: [`specs/quint/srs4_ai_setup.qnt`](../../../specs/quint/srs4_ai_setup.qnt)
 | FR-2.1, FR-2.2, FR-2.4 | key state machine (`enterKey`, `keyResult`); `inv_selectionNeedsValidKey` |
 | FR-3.1, FR-3.2 | `inv_fetchedOnlyUsed`, `inv_fetchedNeedsValidKey` |
 | FR-4.1, FR-5.4 | `inv_selectionMatchesProvider` |
-| FR-5.1 to FR-5.3 | `overrideEmb`, `overrideImg`, `inv_overridesFollowPrimary`, `inv_selectionMatchesProvider` |
-| FR-6.1, FR-6.2 | `inv_completeSound` (complete needs both keys valid and the text and embedding selections on the right providers; images are not required) |
+| FR-5.1 to FR-5.3 | `overrideImg`, `inv_overridesFollowPrimary`, `inv_selectionMatchesProvider` |
+| FR-6.1, FR-6.2 | `inv_completeSound` (complete needs the primary key valid and the text selection on the primary provider); witness `w_noImages` shows complete is reachable with no image model |
 | FR-7.1 | `invalidateKey`, `inv_selectionNeedsValidKey` |
 
 ### 10.2 Not covered (not formalized)
 
-FR-2.3 (masking), FR-3's timing and network behavior, FR-4.2 and FR-4.3 (which default is chosen, what the row shows; the model only checks that a pick comes from the right provider), FR-6.3 and FR-6.4 (tab locking and the summary view; only the completion predicate is modeled), FR-8 (migration: needs unit tests on the migration function), FR-9 (copy), NFR-1 to NFR-4 (privacy, accessibility, responsiveness, compatibility), the layout and visual design, and the recommended models (Open Question 1). Automatic checking on paste or blur (FR-2.1) is modeled only as "a key can be in the checking state", not as an event.
+FR-2.3 (masking), FR-3's timing and network behavior, FR-4.2 and FR-4.3 (which default is chosen, what the row shows; the model only checks that a pick comes from the right provider), FR-6.3 and FR-6.4 (tab locking and the summary view; only the completion predicate is modeled), FR-8 (migration: needs unit tests on the migration function), FR-9 (copy), FR-10 and FR-11 (code and file removal: checked by AC-11 and AC-12), NFR-1 to NFR-4 (privacy, accessibility, responsiveness, compatibility), the layout and visual design, and the default models (S-2). Automatic checking on paste or blur (FR-2.1) is modeled only as "a key can be in the checking state", not as an event.
 
-### 10.3 Checks (run from the repo root, 2026-12-18)
+### 10.3 Checks (run from the repo root, 2026-12-18, on the version 0.5 model)
 
 | Check | Command | Bounds | Result |
 |---|---|---|---|
 | Typecheck | `quint typecheck specs/quint/srs4_ai_setup.qnt` | none | Pass |
 | Simulation | `quint run specs/quint/srs4_ai_setup.qnt --invariant=all_inv --max-samples=5000 --max-steps=25` | 5000 random traces, 25 steps | No violation |
-| Apalache | `quint verify specs/quint/srs4_ai_setup.qnt --invariant=all_inv --max-steps=10` | 10 steps, 2 providers (about 9 s) | No violation |
-| Witnesses | `quint run specs/quint/srs4_ai_setup.qnt --invariant=<w> --max-samples=20000 --max-steps=25` for `w_complete`, `w_mixedComplete`, `w_allThree` | as shown | Each `w_*` is violated, so each state is reachable: setup complete; complete with embeddings on a different provider than text; complete with an image model selected |
+| Apalache | `quint verify specs/quint/srs4_ai_setup.qnt --invariant=all_inv --max-steps=10` | 10 steps, 2 providers (about 7 s) | No violation |
+| Witnesses | `quint run specs/quint/srs4_ai_setup.qnt --invariant=<w> --max-samples=20000 --max-steps=25` for `w_complete`, `w_mixedComplete`, `w_withImages`, `w_noImages` | as shown | Each `w_*` is violated, so each state is reachable: setup complete; complete with images from the other provider; complete with an image model; complete with no image model |
 | Non-vacuity (mutants) | for each guard `G_*`, `sed "s/val G_x = true/val G_x = false/"` into a scratch copy, then `quint run <copy> --invariant=<inv> --max-samples=5000 --max-steps=25` and `quint verify <copy> --invariant=<inv> --max-steps=10` | as above | 6 of 6 mutants violate the matching invariant in both simulation and Apalache (table below) |
 
 | Guard removed | Invariant that breaks | Observed |
@@ -333,8 +348,9 @@ A passing bounded check is evidence, not proof. The bounds are those in the tabl
 
 ## 11. Suggested phasing
 
-1. Settings store: primary provider and overrides, per-provider fetching and defaults, migration (FR-3 to FR-8), with unit tests.
-2. Setup page: provider cards, key step with automatic checking, model rows, summary state (FR-1, FR-2, FR-4, FR-6).
-3. Unlock the tabs on the new rule and fix the copy (FR-6.4, FR-9).
-0. Run the spikes in the order in §8: S-1 first (it decides whether embeddings are part of the setup at all), then S-2 and S-3, then S-4 if needed, then S-5.
-4. Answer the open questions and fill in the default-model table (FR-4.2a).
+1. Finish S-2 and S-3 with an API key (§8), then fill in the default-model table (FR-4.2a).
+2. Settings store: primary provider and image override, per-provider fetching and defaults, removal of the embedding setting, migration (FR-3 to FR-8, FR-10), with unit tests.
+3. Setup page: provider cards, key step with automatic checking, model rows, summary state (FR-1, FR-2, FR-4, FR-6).
+4. Unlock the tabs on the new rule and fix the copy (FR-6.4, FR-9).
+
+Done with this version: FR-11 (icons file deleted, README fixed).
