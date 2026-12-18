@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { ChevronDownIcon, ChevronRightIcon, PencilIcon, TrashIcon } from "@heroicons/react/24/outline";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  PencilIcon,
+  TrashIcon,
+  WrenchScrewdriverIcon,
+  CommandLineIcon,
+  UserIcon,
+} from "@heroicons/react/24/outline";
 import { AgentIcon } from "@/utils/agentIcons";
 import AgentDetailsContent from "./AgentDetailsContent/AgentDetailsContent";
 import styles from "./AgentDetailsCard.module.css";
@@ -17,6 +25,7 @@ function AgentDetailsCard({ agent, onEdit, onDelete }) {
         <button
           className={styles.agentHeaderButton}
           onClick={toggleExpanded}
+          aria-expanded={isExpanded}
         >
           <AgentIcon iconName={agent?.icon} className={styles.agentListIcon} aria-hidden />
           <div className={styles.agentInfo}>
@@ -32,7 +41,17 @@ function AgentDetailsCard({ agent, onEdit, onDelete }) {
                 </span>
                 {agent.isUserCreated && (
                   <span className={`${styles.agentType} ${styles.userCreated}`}>
-                    User Created
+                    <UserIcon className={styles.badgeIcon} aria-hidden /> User Created
+                  </span>
+                )}
+                <span className={styles.infoChip} title="Tools this agent can use">
+                  <WrenchScrewdriverIcon className={styles.badgeIcon} aria-hidden />
+                  {(agent.toolIds || []).length} tools
+                </span>
+                {agent.executionMode && agent.executionMode !== "tools" && (
+                  <span className={styles.infoChip} title={`Execution mode: ${agent.executionMode}`}>
+                    <CommandLineIcon className={styles.badgeIcon} aria-hidden />
+                    {agent.executionMode === "code" ? "Code mode" : "Hybrid"}
                   </span>
                 )}
               </div>
@@ -54,15 +73,17 @@ function AgentDetailsCard({ agent, onEdit, onDelete }) {
               className={styles.actionButton}
               onClick={() => onEdit(agent)}
               title="Edit agent"
+              aria-label={`Edit ${agent.name}`}
             >
-              <PencilIcon className={styles.actionIcon} />
+              <PencilIcon className={styles.actionIcon} aria-hidden />
             </button>
             <button
               className={styles.actionButton}
               onClick={() => onDelete(agent.id, agent.type)}
               title="Delete agent"
+              aria-label={`Delete ${agent.name}`}
             >
-              <TrashIcon className={styles.actionIcon} />
+              <TrashIcon className={styles.actionIcon} aria-hidden />
             </button>
           </div>
         )}

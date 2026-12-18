@@ -70,3 +70,22 @@
   font-style: italic;
   font-size: 0.75rem;
 }
+
+.fieldTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.fieldIcon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--accent-primary);
+}
+
+.fieldCount {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--foreground-secondary);
+}

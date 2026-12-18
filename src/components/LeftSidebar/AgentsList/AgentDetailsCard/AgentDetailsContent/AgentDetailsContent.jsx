@@ -1,3 +1,8 @@
+import {
+  DocumentTextIcon,
+  ChatBubbleBottomCenterTextIcon,
+  WrenchScrewdriverIcon,
+} from "@heroicons/react/24/outline";
 import { getToolById } from "@/stores/toolsStore";
 import styles from "./AgentDetailsContent.module.css";
 
@@ -11,21 +16,28 @@ function AgentDetailsContent({ agent }) {
   return (
     <div className={styles.agentContent}>
       <div className={styles.fieldSection}>
-        <strong className={styles.fieldTitle}>Description:</strong>
+        <strong className={styles.fieldTitle}>
+          <DocumentTextIcon className={styles.fieldIcon} aria-hidden /> Description
+        </strong>
         <div className={styles.fieldValue}>
           {agent.description}
         </div>
       </div>
 
       <div className={styles.fieldSection}>
-        <strong className={styles.fieldTitle}>System Prompt:</strong>
+        <strong className={styles.fieldTitle}>
+          <ChatBubbleBottomCenterTextIcon className={styles.fieldIcon} aria-hidden /> System Prompt
+        </strong>
         <pre className={styles.codeBlock}>
           <code>{agent.system}</code>
         </pre>
       </div>
 
       <div className={styles.fieldSection}>
-        <strong className={styles.fieldTitle}>Linked Tools:</strong>
+        <strong className={styles.fieldTitle}>
+          <WrenchScrewdriverIcon className={styles.fieldIcon} aria-hidden /> Linked Tools
+          <span className={styles.fieldCount}>{(agent.toolIds || []).length}</span>
+        </strong>
         <div className={styles.linkedItems}>
           {(agent.toolIds || []).map((toolId) => (
             <span key={toolId} className={styles.linkedItem}>
