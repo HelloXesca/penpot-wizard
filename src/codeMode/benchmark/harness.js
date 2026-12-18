@@ -127,7 +127,6 @@ function buildArm(mode, host, counters) {
               toolCallId: options?.toolCallId,
               deps: { sendMessageToPlugin: host.sendMessageToPlugin, mutex, debug() {}, apiFnNames },
             });
-            if (process.env.BENCH_TRACE) console.log('TRACE_CODE\n' + input?.code + '\nTRACE_RESULT ' + JSON.stringify(result).slice(0, 700));
             count(def.id, result);
             counters.scriptRuns += 1;
             if (result && result.success === false) counters.scriptErrors += 1;

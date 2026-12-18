@@ -164,8 +164,9 @@ export const updateToolCall = (toolCallId, updates) => {
 /**
  * Sets an error on the streaming message
  * @param error - The error message
+ * @param errorInfo - Optional controlled error from classifyModelError ({ type, retryable, ... })
  */
-export const setStreamingError = (error) => {
+export const setStreamingError = (error, errorInfo) => {
   const current = $streamingMessage.get();
   
   if (!current) {
@@ -176,6 +177,7 @@ export const setStreamingError = (error) => {
   $streamingMessage.set({
     ...current,
     error,
+    ...(errorInfo ? { errorInfo } : {}),
     isStreaming: false
   });
 };

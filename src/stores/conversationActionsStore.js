@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { classifyModelError, formatModelErrorForChat } from '@/utils/modelErrors';
 import { createModelInstance } from '@/utils/modelUtils';
 import { getAgentById, $activeAgent, setActiveAgent } from './agentsStore';
 
@@ -223,7 +224,8 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
         role: 'assistant',
         agentId: finalMessage.agentId ?? activeAgentId,
         content,
-        toolCalls: finalMessage.toolCalls
+        toolCalls: finalMessage.toolCalls,
+        ...(hasError && finalMessage.errorInfo ? { errorType: finalMessage.errorInfo.type } : {})
       });
 
       incrementMessageCount(activeConversation.id);
@@ -276,9 +278,10 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
       return;
     }
 
+    const errorInfo = classifyModelError(error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    const formattedError = `Error: ${errorMessage}`;
-    setStreamingError(formattedError);
+    const formattedError = `Error: ${formatModelErrorForChat(errorInfo.type === 'Unknown' ? { ...errorInfo, message: errorMessage } : errorInfo)}`;
+    setStreamingError(formattedError, errorInfo);
 
     const finalMessage = finalizeStreaming();
     const content = finalMessage?.content
@@ -288,7 +291,8 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
     addMessageToActive({
       role: 'assistant',
       content,
-      toolCalls: finalMessage?.toolCalls
+      toolCalls: finalMessage?.toolCalls,
+      errorType: errorInfo.type
     });
 
     incrementMessageCount(activeConversation.id);

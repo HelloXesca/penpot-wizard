@@ -147,8 +147,10 @@ export default function E2EPanel() {
       const assistant = msgs.filter((m) => m.role === 'assistant')
       const calls = assistant.flatMap((m) => m.toolCalls || [])
       const brief = (c) => ({ name: c.toolName || c.name || c.id, status: c.status || c.state, error: c.error ? String(c.error).slice(0, 200) : undefined, tMs: seen.get(c.id || c.toolCallId), input: c.input ?? c.args ?? c.arguments, keys: Object.keys(c) })
+      const failed = assistant.find((m) => m.errorType)
       return {
-        ok: true,
+        ok: !failed,
+        ...(failed ? { errorType: failed.errorType } : {}),
         wallMs: Date.now() - started,
         assistantMessages: assistant.length,
         toolCalls: calls.length,
