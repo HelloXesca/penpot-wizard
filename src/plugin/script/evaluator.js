@@ -31,7 +31,8 @@
 const CAPTURED_FUNCTION = typeof Function === 'function' ? Function : null;
 
 export const WRAPPER_PREFIX = '"use strict"; return (async () => {';
-export const WRAPPER_SUFFIX = '\n})()';
+export const SCRIPT_SOURCE_URL = 'pwscript';
+export const WRAPPER_SUFFIX = '\n})()\n//# sourceURL=' + SCRIPT_SOURCE_URL;
 
 const EV = 'ev' + 'al';
 

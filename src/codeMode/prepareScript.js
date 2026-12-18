@@ -90,7 +90,8 @@ export const AWAIT_HOOK_FN = '__pwAwait';
 export const RESERVED_PREFIX = '__pw';
 export const DEFAULT_MAX_CODE_BYTES = 64 * 1024;
 export const WRAPPER_PREFIX = '"use strict"; return (async () => {';
-export const WRAPPER_SUFFIX = '\n})()';
+export const SCRIPT_SOURCE_URL = 'pwscript';
+export const WRAPPER_SUFFIX = '\n})()\n//# sourceURL=' + SCRIPT_SOURCE_URL;
 /** Lines V8's `new Function(params, body)` header adds before the body (S22). */
 export const FUNCTION_WRAPPER_LINE_OFFSET = 2;
 
@@ -681,7 +682,11 @@ export function mapRuntimePosition(prepared, { line, column }, { lineOffset = pr
   return positionOf(prepared.originalLineStarts || lineStartsOf(prepared.source), original);
 }
 
+// Prefer the frame tagged with the script's sourceURL: inside Penpot the plugin
+// bundle itself is evaluated as anonymous code, so the first anonymous frame of an
+// error thrown by the facade belongs to the bundle, not to the model's script.
 const STACK_POSITION_RE = /<anonymous>:(\d+):(\d+)/;
+const STACK_SCRIPT_RE = new RegExp(SCRIPT_SOURCE_URL + ':(\\d+):(\\d+)');
 
 /**
  * First `<anonymous>:line:column` frame of a V8 stack (the `new Function`
@@ -689,7 +694,7 @@ const STACK_POSITION_RE = /<anonymous>:(\d+):(\d+)/;
  */
 export function positionFromStack(stack) {
   if (typeof stack !== 'string') return null;
-  const m = STACK_POSITION_RE.exec(stack);
+  const m = STACK_SCRIPT_RE.exec(stack) || STACK_POSITION_RE.exec(stack);
   return m ? { line: Number(m[1]), column: Number(m[2]) } : null;
 }
 

@@ -6,6 +6,15 @@ import {
   createUserAgent, 
   updateUserAgent,
 } from "@/stores/userAgentsStore";
+import {
+  EXECUTION_MODE_OPTIONS,
+  ENGINE_OPTIONS,
+  EXECUTION_MODE_HELP,
+  ENGINE_HELP,
+  helpFor,
+  readCodeModeFields,
+  buildCodeModeFields,
+} from "./agentFormHelpers.js";
 import styles from "./EditAgentForm.module.css";
 
 function EditAgentForm({ agentToEdit, onClose }) {
@@ -18,6 +27,7 @@ function EditAgentForm({ agentToEdit, onClose }) {
     description: "",
     prompt: "",
     linked_tools: [],
+    ...readCodeModeFields(null),
   });
 
   // Initialize form data when agentToEdit changes
@@ -29,6 +39,7 @@ function EditAgentForm({ agentToEdit, onClose }) {
         description: agentToEdit.description || "",
         prompt: agentToEdit.system || "",
         linked_tools: agentToEdit.toolIds || [],
+        ...readCodeModeFields(agentToEdit),
       });
     } else {
       setFormData({
@@ -37,6 +48,7 @@ function EditAgentForm({ agentToEdit, onClose }) {
         description: "",
         prompt: "",
         linked_tools: [],
+        ...readCodeModeFields(null),
       });
     }
   }, [agentToEdit]);
@@ -77,6 +89,7 @@ function EditAgentForm({ agentToEdit, onClose }) {
           description: formData.description,
           system: formData.prompt,
           toolIds: formData.linked_tools,
+          ...buildCodeModeFields(formData, agentToEdit),
         };
         
         if (agentToEdit) {
@@ -203,6 +216,41 @@ function EditAgentForm({ agentToEdit, onClose }) {
             </div>
             <small className={styles.helpText}>
               Select which tools this agent can use
+            </small>
+          </div>
+
+          <div className={styles.formGroup}>
+            <label htmlFor="agent-execution-mode" className={styles.label}>Execution Mode</label>
+            <select
+              id="agent-execution-mode"
+              value={formData.executionMode}
+              onChange={(e) => handleInputChange("executionMode", e.target.value)}
+              className={styles.input}
+            >
+              {EXECUTION_MODE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+            <small className={styles.helpText}>
+              {helpFor(EXECUTION_MODE_OPTIONS, formData.executionMode)} {EXECUTION_MODE_HELP}
+            </small>
+          </div>
+
+          <div className={styles.formGroup}>
+            <label htmlFor="agent-engine" className={styles.label}>Script Engine</label>
+            <select
+              id="agent-engine"
+              value={formData.engine}
+              onChange={(e) => handleInputChange("engine", e.target.value)}
+              className={styles.input}
+              disabled={formData.executionMode === "tools"}
+            >
+              {ENGINE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+            <small className={styles.helpText}>
+              {helpFor(ENGINE_OPTIONS, formData.engine)} {ENGINE_HELP}
             </small>
           </div>
         </div>

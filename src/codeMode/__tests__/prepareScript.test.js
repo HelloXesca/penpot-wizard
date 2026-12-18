@@ -12,6 +12,8 @@ import {
   DENIED_IDENTIFIERS,
   GUARD_FN,
   WRAPPER_PREFIX,
+  WRAPPER_SUFFIX,
+  SCRIPT_SOURCE_URL,
   FUNCTION_WRAPPER_LINE_OFFSET,
 } from '../prepareScript.js';
 import { createGuard, isGuardError } from '../../plugin/script/guard.js';
@@ -393,7 +395,8 @@ describe('instrumentation shape (FR-4.9)', () => {
 describe('runtime error positions (FR-1.4, S22, AC-17)', () => {
   it('uses the V8 one-line wrapper offset of +2', () => {
     expect(FUNCTION_WRAPPER_LINE_OFFSET).toBe(2);
-    expect(wrapForFunction('x')).toBe(WRAPPER_PREFIX + 'x\n})()');
+    expect(wrapForFunction('x')).toBe(WRAPPER_PREFIX + 'x' + WRAPPER_SUFFIX);
+    expect(WRAPPER_SUFFIX).toContain('sourceURL=' + SCRIPT_SOURCE_URL);
   });
 
   it('maps an error on a later line with inserted text before it back to the model column', async () => {

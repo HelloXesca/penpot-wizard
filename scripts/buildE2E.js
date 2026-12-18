@@ -6,6 +6,12 @@ import { resolve } from 'node:path'
 
 const OUT = 'dist-e2e'
 const ORIGIN = 'http://localhost:5175'
+let buildId = new Date().toISOString()
+try {
+  buildId += ' ' + execFileSync('git', ['rev-parse', '--short', 'HEAD']).toString().trim()
+} catch {
+  // not a git checkout
+}
 const run = (cmd, args, env = {}) =>
   execFileSync(cmd, args, { stdio: 'inherit', env: { ...process.env, ...env } })
 
@@ -14,7 +20,7 @@ mkdirSync(OUT, { recursive: true })
 
 run('npx', ['vite', 'build', '-c', 'vite.config.plugin.js', '--mode', 'e2e', '--outDir', OUT], { PLUGIN_OUT_DIR: OUT })
 run('node', ['scripts/checkPluginBundle.js', `${OUT}/plugin.js`])
-run('npx', ['vite', 'build', '--mode', 'e2e', '--outDir', OUT])
+run('npx', ['vite', 'build', '--mode', 'e2e', '--outDir', OUT], { VITE_E2E_BUILD_ID: buildId })
 
 const manifest = JSON.parse(readFileSync('public/manifest.json', 'utf8'))
 manifest.host = ORIGIN

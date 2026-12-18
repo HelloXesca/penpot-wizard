@@ -1,0 +1,132 @@
+// E2E-only (compiled into --mode e2e builds only). Programmatic channel for the harness panel:
+// polls GET /__e2e/command and POSTs results to /__e2e/results (same origin).
+//
+// GET  /__e2e/command  -> 204/empty, or JSON { id, action, args? }
+//   actions: run-all | run-corpus | run-security | run-perf | run-functional | cleanup | adhoc | ping
+//            | list-corpus | run-one (args { name }: one adversarial or ESC script, NORMAL instrumented path only)
+//   adhoc args: { code, engine?: 'plugin'|'quickjs', onError?: 'keep'|'rollback' }
+// POST /__e2e/results  (Content-Type: application/json)
+//   run/ping done : { commandId, summary, rows: [{id,ac,name,status,ms,detail}], text }
+//   partial batch : { commandId, partial: true, summary, rows: [next ~10 finished rows] }
+//   cleanup       : { commandId, cleanup: { removed, viaMessages, left, error? } }
+//   adhoc         : { commandId, adhoc: <full runScript result JSON> }
+//   progress      : { commandId, progress: { id } }   flushed BEFORE each row starts (last one seen = row running at a freeze)
+//   list-corpus   : { commandId, corpus: { adversarial: [name], escape: [{name, category, hazard, bypass}] } }
+//   failure       : { commandId, error: { message } }   (command failed or busy)
+//   uncaught      : { error: { kind: 'error'|'unhandledrejection', message, source?, line?, column? } }
+// Nothing from seeding or settings is ever included.
+
+export const COMMAND_URL = '/__e2e/command';
+export const RESULTS_URL = '/__e2e/results';
+export const PARTIAL_EVERY = 10;
+const GROUP_ACTIONS = {
+  'run-all': ['security', 'functional', 'corpus', 'perf'],
+  'run-corpus': ['corpus'],
+  'run-security': ['security'],
+  'run-perf': ['perf'],
+  'run-functional': ['functional'],
+};
+
+const slim = (r) => ({ id: r.id, ac: r.ac, name: r.name, status: r.status, ms: r.ms, detail: r.detail });
+
+/**
+ * handlers: { runGroups(label, groups, { onRow }) -> rows | null (busy), cleanup() -> object | null,
+ *             adhoc({code, engine, onError}) -> result | null, snapshot() -> rows, summarize(rows), formatText(rows) }
+ */
+export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a), setTimer = setInterval, clearTimer = clearInterval, intervalMs = 2000 }) {
+  const seen = new Set();
+  let busy = false;
+  let timer = null;
+
+  const post = async (body) => {
+    try {
+      await fetchFn(RESULTS_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    } catch {
+      // the server may be gone; never break the harness
+    }
+  };
+
+  const full = (commandId, rows) => ({ commandId, summary: handlers.summarize(rows), rows: rows.map(slim), text: handlers.formatText(rows) });
+
+  async function execute(cmd) {
+    const { id, action, args } = cmd;
+    if (action === 'ping') return post(full(id, handlers.snapshot()));
+    if (action === 'cleanup') {
+      const r = await handlers.cleanup();
+      return post(r ? { commandId: id, cleanup: r } : { commandId: id, error: { message: 'busy' } });
+    }
+    if (action === 'adhoc') {
+      const r = await handlers.adhoc({ code: String(args?.code ?? ''), engine: args?.engine === 'quickjs' ? 'quickjs' : 'plugin', onError: args?.onError === 'rollback' ? 'rollback' : 'keep' });
+      return post(r ? { commandId: id, adhoc: r } : { commandId: id, error: { message: 'busy' } });
+    }
+    if (action === 'list-corpus') return post({ commandId: id, corpus: handlers.listCorpus() });
+    let only;
+    if (action === 'run-one') {
+      only = handlers.checkIdsForName(String(args?.name ?? ''));
+      if (!only.length) return post({ commandId: id, error: { message: `no corpus script named ${args?.name}` } });
+    }
+    const groups = only ? [] : GROUP_ACTIONS[action];
+    if (!groups) return post({ commandId: id, error: { message: `unknown action ${action}` } });
+    let sent = 0;
+    const rows = await handlers.runGroups(action.replace('run-', ''), groups, {
+      only,
+      onRow: (row, all) => {
+        if (row.status === 'RUN') return post({ commandId: id, progress: { id: row.id } });
+        const done = all.filter((r) => r.status !== 'RUN');
+        if (row.status !== 'RUN' && done.length - sent >= PARTIAL_EVERY) {
+          const batch = done.slice(sent);
+          sent = done.length;
+          post({ commandId: id, partial: true, summary: handlers.summarize(all), rows: batch.map(slim) });
+        }
+      },
+    });
+    return post(rows ? full(id, rows) : { commandId: id, error: { message: 'busy' } });
+  }
+
+  async function poll() {
+    if (busy) return;
+    busy = true;
+    try {
+      const res = await fetchFn(COMMAND_URL, { cache: 'no-store' });
+      if (!res || res.status === 204) return;
+      const text = await res.text();
+      if (!text.trim()) return;
+      const cmd = JSON.parse(text);
+      if (!cmd || typeof cmd.id === 'undefined' || typeof cmd.action !== 'string' || seen.has(cmd.id)) return;
+      seen.add(cmd.id);
+      try {
+        await execute(cmd);
+      } catch (err) {
+        await post({ commandId: cmd.id, error: { message: err instanceof Error ? err.message : String(err) } });
+      }
+    } catch {
+      // no server / bad JSON: try again next tick
+    } finally {
+      busy = false;
+    }
+  }
+
+  const onError = (e) => post({ error: { kind: 'error', message: String(e.message || e), source: e.filename, line: e.lineno, column: e.colno } });
+  const onRejection = (e) => post({ error: { kind: 'unhandledrejection', message: String(e.reason && e.reason.message ? e.reason.message : e.reason) } });
+
+  return {
+    poll,
+    post,
+    start() {
+      if (timer) return;
+      timer = setTimer(poll, intervalMs);
+      if (typeof window !== 'undefined') {
+        window.addEventListener('error', onError);
+        window.addEventListener('unhandledrejection', onRejection);
+      }
+    },
+    stop() {
+      if (timer) clearTimer(timer);
+      timer = null;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('error', onError);
+        window.removeEventListener('unhandledrejection', onRejection);
+      }
+    },
+  };
+}

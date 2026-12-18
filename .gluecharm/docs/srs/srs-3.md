@@ -256,10 +256,11 @@ Fewer model turns and no up-front loading of ~40 tool schemas also make smaller 
 
 ## 15. Formal verification
 
-Two Quint models (Quint 0.33.1), each checked with its own `all_inv`:
+Three Quint models (Quint 0.33.1), each checked with its own `all_inv`:
 
 - [`specs/quint/srs3_code_mode.qnt`](../../../specs/quint/srs3_code_mode.qnt): run-script lifecycle (cap, undo block, ledger, fallback).
 - [`specs/quint/srs3_hardening.qnt`](../../../specs/quint/srs3_hardening.qnt): Option B hardening (start-up ordering, sticky checker and sync cap, late callbacks, deny-list and revoked proxy, undo block vs. shape creation, ledger rollback).
+- [`specs/quint/srs3_orchestration.qnt`](../../../specs/quint/srs3_orchestration.qnt): orchestration (UI mutex, FIFO queue, Busy after the wait, engine selection matrix auto/plugin/quickjs with status store, QuickJS undo session with watchdog and rollback after close, at most one SCRIPT_ABORT).
 
 | Check | Command (run from repo root) | Bounds | Result (2026-12-18) |
 |---|---|---|---|
@@ -271,6 +272,11 @@ Two Quint models (Quint 0.33.1), each checked with its own `all_inv`:
 | Apalache (hardening) | `quint verify specs/quint/srs3_hardening.qnt --invariant=all_inv --max-steps=10` | 10 steps (Apalache ran, about 6 s) | No violation |
 | Witness test | `quint test specs/quint/srs3_hardening.qnt --match=lateRejectedReachable` | 10000 runs | Pass: a callback after the run ends is reachable and creates no shape |
 | Non-vacuity (mutants) | for each guard `G_*` set `val G_x = false` in a scratch copy, then `quint run <copy> --invariant=<inv> --max-samples=5000 --max-steps=25` and `quint verify <copy> --invariant=all_inv --max-steps=10` | same as above | All 8 mutants violate the matching invariant in both simulation and Apalache (table below) |
+| Typecheck (orchestration) | `quint typecheck specs/quint/srs3_orchestration.qnt` | none | Pass |
+| Simulation (orchestration) | `quint run specs/quint/srs3_orchestration.qnt --invariant=all_inv --max-samples=5000 --max-steps=25` | 5000 random traces, 25 steps, 2 runs, 2 engines, 3 shapes | No violation (18 invariants) |
+| Apalache (orchestration) | `quint verify specs/quint/srs3_orchestration.qnt --invariant=all_inv --max-steps=8` | 8 steps (160 s) | No violation. `--max-steps=4` (7 s) and `--max-steps=6` (25 s) also pass. `--max-steps=10` was not completed (stopped after about 6 min), so it is not claimed |
+| Witnesses (orchestration) | `quint run specs/quint/srs3_orchestration.qnt --invariant=<w_*> --max-samples=20000 --max-steps=25` for `w_busy`, `w_queuedGranted`, `w_fallback`, `w_unavail`, `w_abortSent`, `w_watchdog`, `w_secondBegin`, `w_rollback2` (`w_rollback3` needed `--max-samples=200000`) | as shown | Every `w_*` invariant is violated, so each state is reachable: Busy after the wait, a queued run granted and finished, fallback to quickjs, no engine available, one SCRIPT_ABORT sent, orphan block closed by the watchdog, orphan block closed by a second begin, rollback of 2 and 3 shapes |
+| Non-vacuity (orchestration) | for each guard `G_*` set `val G_x = false` in a scratch copy, then `quint run <copy> --invariant=<inv> --max-samples=5000 --max-steps=25` | same | 17 of 17 mutants violate the matching invariant (table below) |
 
 Mutant results (guard removed, invariant that must break, observed). The unmodified model passes every one of these invariants individually (simulation, 2000 traces, 25 steps).
 
@@ -285,15 +291,43 @@ Mutant results (guard removed, invariant that must break, observed). The unmodif
 | `G_REVOKE` (proxy not revoked at run end) | `proxyRevoked` | violation |
 | `G_REPORT` (rollback failures not reported) | `rollbackSound` | violation |
 
+Orchestration mutants (the unmodified model passes every invariant individually, 5000 traces, 25 steps). Simulation is random: `G_SECOND` was caught in 3 of 4 runs of 5000 traces and in the 50000-trace run; `quint verify --max-steps=9` finds it deterministically (counterexample at state 7). The other mutants were caught in the 5000-trace run.
+
+| Guard removed | Invariant(s) that break | Observed |
+|---|---|---|
+| `G_MUTEX` (grant while the mutex is held) | `oneRunAtATime` | violation |
+| `G_BUSY` (Busy before the full wait) | `busyOnlyAfterWait` | violation |
+| `G_RELEASE` (mutex kept when no engine is available) | `endOfRunReleasesMutex`, `oneRunAtATime` | violation |
+| `G_PROBE` (engine chosen without an ok probe) | `noFallbackToUnavailable` | violation |
+| `G_NOFALL` (explicit preference falls back) | `prefRespected` | violation |
+| `G_ORDER` (auto prefers quickjs) | `autoPrefersPlugin` | violation |
+| `G_AVAIL` (available computed from the chosen engine only) | `statusAvailable` | violation |
+| `G_RECFB` (fallback not recorded) | `fallbackRecorded` | violation |
+| `G_ABORT1` (SCRIPT_ABORT may repeat) | `abortAtMostOnce` | violation |
+| `G_ABORTPLG` (quickjs engine sends SCRIPT_ABORT) | `abortOnlyPlugin` | violation |
+| `G_SECOND` (second begin does not close the first) | `undoBlocksBalanced` | violation (see note) |
+| `G_ENDONCE` (SCRIPT_END finishes a block already closed) | `undoBlocksBalanced`, `orphanClosedOnce` | violation |
+| `G_WDONCE` (watchdog finishes a block already closed) | `undoBlocksBalanced`, `orphanClosedOnce` | violation |
+| `G_ENDCLOSE` (SCRIPT_END does not close the block) | `doneClosesBlock` (and `rollbackAfterClose`) | violation |
+| `G_CLOSEFIRST` (rollback deletes before the block is closed) | `rollbackAfterClose` | violation |
+| `G_REV` (rollback deletes oldest first) | `rollbackReverse` | violation |
+| `G_RBONLY` (rollback without a failed run) | `rollbackOnlyOnFailure` | violation |
+
+`queueConsistent` and `rollbackComplete` hold in the product model but no single guard mutant targets them. FIFO order of the queue is not distinguishable with 2 runs (at most one waiter), so it is not checked.
+
 **Covered requirements:**
 
 - Lifecycle model: FR-1.4 (failure reports completed operations), FR-4.2 (call cap), FR-4.3 and FR-4.5 (timeout and cancel end the script), FR-5.1 and FR-5.2 (one undo block per script, closed on every exit path), FR-7.3 (clean fallback to classic mode), C-5 (created-ID ledger matches created shapes).
 - Hardening model: FR-4.7 (private references are kept before dangerous globals are deleted; no script starts until hardening is complete), FR-4.9 and FR-4.14 (sticky checker: once tripped or ended nothing executes, including catch-and-continue; sync-time cap; a late timer/callback after the run ends is rejected and creates no shape outside an undo block), FR-4.13 (blocked members never execute; proxy revoked when the run ends), FR-5.1 and FR-5.2 (undo block open exactly while running), FR-5.3 (after a rollback, the shapes that remain equal the reported `rollbackFailures`; zero failures means no ledger shape remains; rollback only after a failed run).
 - Acceptance criteria at the logic level: AC-5, AC-6, AC-8, AC-9, AC-11, AC-12, AC-13, AC-15.
+- Orchestration model: FR-1.3 (one run at a time, queue, Busy only after the wait, mutex released on every end), FR-6.1 and FR-7.3 (engine selection matrix, no engine without an ok probe, explicit preference never falls back, fallback and availability recorded in the status store), FR-5.1, FR-5.2 and FR-5.3 for engine A (every SCRIPT_BEGIN has exactly one finish, never two open blocks, watchdog and second begin close an orphan once, rollback after the block is closed and newest first, only after a failed run with `onError=rollback`), at most one SCRIPT_ABORT per run (plugin engine only), at the logic level AC-5, AC-6, AC-8, AC-9.
 
-**Not covered (cannot or not yet formalized):** real sandbox isolation and SES behaviour (NFR-1, AC-3, AC-11 and AC-12 inside real Penpot: whether a script can actually recover a deleted global or reach a blocked member by other means); native-call and memory limits (FR-4.14, AC-4); the acorn pre-scan and instrumentation correctness (FR-4.8, FR-4.9 text insertion, AC-17); bundle token checks (FR-4.10, AC-14); `throwValidationErrors` handling (FR-4.12, AC-16); visual rubric and model quality (AC-18, AC-1, AC-2); FR-2, FR-3, FR-6, FR-8 and the UI (FR-4.6); FR-4.1, FR-4.4, FR-7.1 and FR-7.2; AC-7, AC-10. These need the adversarial suite inside Penpot, penetration-style tests (NFR-1), build checks and benchmark runs.
+
+**Not covered (cannot or not yet formalized):** real sandbox isolation and SES behaviour (NFR-1, AC-3, AC-11 and AC-12 inside real Penpot: whether a script can actually recover a deleted global or reach a blocked member by other means); native-call and memory limits (FR-4.14, AC-4); the acorn pre-scan and instrumentation correctness (FR-4.8, FR-4.9 text insertion, AC-17); bundle token checks (FR-4.10, AC-14); `throwValidationErrors` handling (FR-4.12, AC-16); visual rubric and model quality (AC-18, AC-1, AC-2); FR-2, FR-3, FR-6 except FR-6.1, FR-8 and the UI (FR-4.6); FR-4.1, FR-4.4, FR-7.1 and FR-7.2; AC-7, AC-10. These need the adversarial suite inside Penpot, penetration-style tests (NFR-1), build checks and benchmark runs.
 
 **Model notes (bounds):** Lifecycle model: call cap 5 (default is 500), 3 scripts. Hardening model: 2 runs, call cap 3, sync-time cap 2 abstract ticks (stand-in for 1 to 2 s), at most 2 pending timers, 5 `penpot` members of which 3 are blocked, start-up as 3 abstract stages. Counts stand in for sets of shape IDs, so ID identity is abstracted away. A rollback may fail on any subset of shapes (nondeterministic), and failed deletions must be reported. Time is abstract; the model does not show that real timers are unreachable, only that a callback that does fire is rejected.
+
+Orchestration model: 2 runs, 3 shape ids, wait of 2 abstract ticks (stand-in for the 5 s mutex wait), probe cache and probe timeouts not modelled (each selection reads the current probe result, which may flip at any step), a failed SCRIPT_BEGIN is a nondeterministic branch, shape deletion never fails (failures are in the hardening model), the plugin engine's own undo block and its abort timeout path are not modelled, the quickjs run is abstracted to begin, create, end/lost. Not covered there: real timing (watchdog, 5 s wait), FIFO order beyond one waiter, engine invalidation after `EngineUnavailable`.
 
 A passing bounded check is evidence, not proof: it shows no violation within the stated number of steps over the abstract model, not that the implementation matches the model.
 

@@ -69,7 +69,7 @@ import { createGuard } from './guard';
 import { createGuardedPenpot, createLedger, revokeGuardedPenpot, unwrapGuarded } from './guardedPenpot';
 import { createApiFacade } from './apiFacade';
 import { createScriptUtils } from './scriptUtils';
-import { createEvaluator, WRAPPER_PREFIX } from './evaluator';
+import { createEvaluator, WRAPPER_PREFIX, SCRIPT_SOURCE_URL } from './evaluator';
 import { buildFunctionNames } from '@/codeMode/naming';
 
 export const RUNNER_DEFAULT_LIMITS = Object.freeze({
@@ -101,6 +101,7 @@ const MAX_REPORTED_IDS = 1000;
 const MAX_STACK_CHARS = 4000;
 const PREVIEW_BYTES = 1024;
 const STACK_POSITION_RE = /<anonymous>:(\d+):(\d+)/;
+const STACK_SCRIPT_RE = new RegExp(SCRIPT_SOURCE_URL + ':(\\d+):(\\d+)');
 
 // ---------------------------------------------------------------------------
 // small helpers
@@ -350,7 +351,7 @@ function describeError(err, lineOffset) {
   if (code) out.code = code;
   if (stack) {
     out.stack = stack.length > MAX_STACK_CHARS ? stack.slice(0, MAX_STACK_CHARS) : stack;
-    const m = STACK_POSITION_RE.exec(stack);
+    const m = STACK_SCRIPT_RE.exec(stack) || STACK_POSITION_RE.exec(stack);
     if (m) {
       const rawLine = Number(m[1]);
       const rawColumn = Number(m[2]);

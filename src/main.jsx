@@ -27,6 +27,8 @@ $isConnected.subscribe(async (newValue) => {
 if (import.meta.env.MODE === 'e2e') {
   const { seedE2ESettings } = await import('./e2e/seedE2E.js');
   seedE2ESettings();
+  const { mountE2EPanel } = await import('./e2e/mountPanel.jsx');
+  mountE2EPanel();
 }
 
 createRoot(document.getElementById('root')).render(
