@@ -22,6 +22,8 @@ vi.mock('@/stores/toolsStore', () => {
 
 import { buildAgentRuntime } from '../../stores/agentsStore.js'
 import { drawerAgent } from '../agents/drawerAgent.js'
+import { resolveAgentToolset } from '@/codeMode/agentMode.js'
+import { scriptableTools } from '@/assets/tools/scriptableTools.js'
 
 const classicAgent = { id: 'c', system: 'SYS', toolIds: ['get-current-page', 'create-rectangle', 'generate-image'] }
 
@@ -84,5 +86,13 @@ describe('agent improvements from the design runs', () => {
     expect(drawerAgent.delegates).toBe(false)
     expect(drawerAgent.system).not.toMatch(/tokens on EVERY shape/i)
     expect(drawerAgent.system).toMatch(/never stop after creating empty boards/i)
+  })
+  it('the drawer can place photos: image tools stay classic calls next to run-script, never in scripts', () => {
+    const { toolIds, effectiveMode } = resolveAgentToolset(drawerAgent, { engineAvailable: true })
+    expect(effectiveMode).toBe('code')
+    expect(toolIds).toEqual(expect.arrayContaining(['run-script', 'describe-api', 'generate-image', 'set-image-from-url']))
+    expect(toolIds).not.toContain('create-rectangle') // scriptable tools are replaced by run-script
+    expect(scriptableTools.map((t) => t.id)).not.toContain('generate-image') // ...but images never enter scripts
+    expect(drawerAgent.system).toMatch(/scripts cannot call them/i)
   })
 })

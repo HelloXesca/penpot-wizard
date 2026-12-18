@@ -233,6 +233,7 @@ Notes:
 
 **Results (2026-12-18):**
 - Step 2: the image tools appear in `illustratorAgent.js` and in two test directors (`test-tools-director`, `testnewtools` in `src/assets/directorAgents.js`). The production director `design-studio-director` does not list them. Code-mode scripts cannot call them: `scriptableTools.js` leaves image tools out. So only the Illustrator path needs an image model.
+- Update (2026-12-18): the Drawer (`drawerAgent.js`) now also lists `generate-image` and `set-image-from-url`, as classic tool calls next to `run-script` (scripts still cannot call them). So the Drawer path needs an image model too when a view asks for photos. With no image model the Drawer keeps a placeholder frame, finishes the view and shows the D-3 message. D-3 (images optional) is unchanged.
 - Step 1, in part: with no image model, `generateImageFromPrompt` throws "Selected image model not found. Configure an image model in settings." (called directly in a dev build). The `generate-image` tool catches it and returns `success: false` with the message "Error generating image: Selected image model not found. Configure an image model in settings." (`src/assets/tools/imageTools.js`). The full tool could not run outside Penpot (its first step reads the target shape from the plugin), and no agent turn was run (needs a key).
 - Recommendation: images optional (D-3). The existing tool message already tells the user what to do; FR-6.2's row hint is the only addition.
 
