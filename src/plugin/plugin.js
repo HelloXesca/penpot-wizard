@@ -10,6 +10,7 @@ import { dispatchClientQuery } from './dispatch';
 import { hardenRealm } from './script/hardening';
 import { getCaps } from './script/caps';
 import { configureScriptRunner, handleScriptRun, handleScriptAbort } from './script/scriptRunner';
+import { configureUndoSession, beginSession, endSession } from './script/undoSession';
 import { scriptableTools } from '../assets/tools/scriptableTools';
 
 // Private references captured BEFORE hardening (FR-4.7, Quint guard G_ORDER): the
@@ -35,6 +36,8 @@ configureScriptRunner({
   tools: scriptableTools,
   getPenpot: () => penpot,
 });
+
+configureUndoSession({ refs: privateRefs, getPenpot: () => penpot });
 
 console.log('AI Agent Chat Plugin loaded successfully!')
 
@@ -83,6 +86,10 @@ penpot.ui.onMessage(async (message) => {
       responseMessage = await handleScriptRun(payload);
     } else if (type === ClientQueryType.SCRIPT_ABORT) {
       responseMessage = handleScriptAbort(payload);
+    } else if (type === ClientQueryType.SCRIPT_BEGIN) {
+      responseMessage = { success: true, message: 'Undo session begun', payload: beginSession(payload || {}) };
+    } else if (type === ClientQueryType.SCRIPT_END) {
+      responseMessage = { success: true, message: 'Undo session ended', payload: endSession(payload || {}) };
     } else {
       responseMessage = await dispatchClientQuery(type, payload);
     }

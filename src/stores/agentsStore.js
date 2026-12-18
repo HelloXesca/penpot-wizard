@@ -1,11 +1,16 @@
 import { atom, computed } from 'nanostores';
 import { persistentAtom } from '@nanostores/persistent';
-import { ToolLoopAgent } from 'ai';
+import { ToolLoopAgent, tool } from 'ai';
 import { agents } from '@/assets/agents/agents';
 import { AGENT_TOOL_IDS, COMMON_AGENT_INSTRUCTIONS } from '@/assets/tools/agentsTools';
 import { $selectedLanguageModel, $isConnected } from '@/stores/settingsStore';
 import { createModelInstance } from '@/utils/modelUtils';
 import { getToolsByIds } from '@/stores/toolsStore';
+import { createCodeModeTools } from '@/assets/tools/codeModeTools';
+import { resolveAgentToolset, selectApiTools, RUN_SCRIPT_ID, DESCRIBE_API_ID } from '@/codeMode/agentMode';
+import { buildCodeModePrompt } from '@/codeMode/prompt';
+import { resolveCodeModeConfig } from '@/codeMode/config';
+import { $codeModeStatus } from '@/codeMode/status';
 import { $userAgents } from '@/stores/userAgentsStore';
 
 let modelIdInitialized = '';
@@ -17,6 +22,68 @@ $userAgents.listen(() => {
   modelIdInitialized = '';
   initializeAgents();
 });
+
+// Re-initialise when the code-mode engine becomes (un)available (FR-7.3).
+let lastEngineAvailable = $codeModeStatus.get().available;
+$codeModeStatus.listen((status) => {
+  if (status.available === lastEngineAvailable) return;
+  lastEngineAvailable = status.available;
+  if (!modelIdInitialized) return;
+  modelIdInitialized = '';
+  initializeAgents();
+});
+
+// Non-blocking engine probe so $codeModeStatus.available gets populated. Never throws; in
+// standalone/test mode the probe simply reports unavailable.
+let probeStarted = false;
+const triggerEngineProbe = () => {
+  if (probeStarted) return;
+  probeStarted = true;
+  (async () => {
+    try {
+      await import('@/codeMode/runScript'); // registers the plugin engine
+      const { defaultRegistry } = await import('@/codeMode/engines/selectEngine');
+      await defaultRegistry.probe('plugin');
+    } catch {
+      probeStarted = false;
+    }
+  })();
+};
+
+/**
+ * Tools and instructions for one agent. Agents without `executionMode` get exactly the classic
+ * tool list and prompt (AC-10); hybrid/code agents get per-agent run-script/describe-api and the
+ * code-mode prompt block (unless no engine is available: classic fallback).
+ */
+export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
+  const classicIds = [...AGENT_TOOL_IDS, ...(agent.toolIds || [])];
+  const toolset = resolveAgentToolset(agent, { engineAvailable, baseToolIds: classicIds });
+  const classic = getToolsByIds(toolset.toolIds.filter((id) => id !== RUN_SCRIPT_ID && id !== DESCRIBE_API_ID));
+  const tools = classic.reduce((acc, t) => {
+    acc[t.id] = t.instance;
+    return acc;
+  }, {});
+  // Common instructions prepended to all agents (not in agent config)
+  let instructions = COMMON_AGENT_INSTRUCTIONS + (agent.system || '');
+
+  if (toolset.codeToolsEnabled) {
+    for (const def of createCodeModeTools({ codeMode: agent.codeMode })) {
+      if (!toolset.toolIds.includes(def.id)) continue;
+      tools[def.id] = tool({
+        description: def.description,
+        inputSchema: def.inputSchema,
+        execute: def.function,
+      });
+    }
+    const config = resolveCodeModeConfig(agent.codeMode);
+    instructions += '\n' + buildCodeModePrompt({
+      surface: config.surface,
+      engine: config.engine,
+      tools: selectApiTools(config),
+    });
+  }
+  return { tools, instructions, toolset };
+};
 
 // Base atoms for predefined agents data
 const $predefinedAgents = atom(
@@ -71,27 +138,24 @@ export const initializeAgents = () => {
 
   try {
     const modelInstance = createModelInstance();
+    const engineAvailable = $codeModeStatus.get().available;
+    if (agentsData.some((a) => a.executionMode && a.executionMode !== 'tools')) triggerEngineProbe();
 
     const updatedAgents = agentsData.map(agent => {
       try {
-        // Agent tools are always included (system tools); config toolIds are user-selectable only
-        const toolIds = [...AGENT_TOOL_IDS, ...(agent.toolIds || [])];
-        const allTools = getToolsByIds(toolIds);
-
-        // Common instructions prepended to all agents (not in agent config)
-        const instructions = COMMON_AGENT_INSTRUCTIONS + (agent.system || '');
+        const { tools, instructions, toolset } = buildAgentRuntime(agent, { engineAvailable });
 
         const agentInstance = new ToolLoopAgent({
           model: modelInstance,
           instructions,
-          tools: allTools.reduce((acc, t) => {
-            acc[t.id] = t.instance;
-            return acc;
-          }, {}),
+          tools,
         });
 
         return {
           ...agent,
+          ...(toolset.mode !== 'tools'
+            ? { codeModeEffectiveMode: toolset.effectiveMode, codeModeNotice: toolset.notice }
+            : {}),
           instance: agentInstance
         };
       } catch (error) {

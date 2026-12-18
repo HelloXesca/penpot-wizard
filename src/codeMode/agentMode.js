@@ -1,0 +1,47 @@
+// Per-agent execution mode resolution (SRS-3 FR-7.1, FR-7.2, FR-7.3, AC-10; plan v2 WP-1.8).
+//
+// PUBLIC API
+//   RUN_SCRIPT_ID, DESCRIBE_API_ID
+//   resolveAgentToolset(agent, { engineAvailable, baseToolIds? })
+//     -> { mode, effectiveMode, toolIds, codeToolsEnabled, fallback, notice }
+//       mode           what the agent asked for ('tools' when unset or invalid)
+//       effectiveMode  what it gets ('tools' when code mode is requested but no engine is available)
+//       toolIds        tool ids to give the agent (deduplicated, order kept)
+//       fallback       true when a hybrid/code agent was downgraded because no engine is available
+//       notice         user-facing text when fallback is true, else undefined (FR-7.3)
+//   selectApiTools(config, tools?)  scriptable tools in scope of a resolved code-mode config
+//
+// Agents without `executionMode` (or 'tools') get `baseToolIds` / `agent.toolIds` unchanged (AC-10).
+
+import { scriptableTools } from '@/assets/tools/scriptableTools.js';
+
+export const RUN_SCRIPT_ID = 'run-script';
+export const DESCRIBE_API_ID = 'describe-api';
+export const EXECUTION_MODES = Object.freeze(['tools', 'hybrid', 'code']);
+
+export const FALLBACK_NOTICE =
+  'Code mode is unavailable (no script engine is reachable), so this agent is using the classic tools.';
+
+const unique = (list) => [...new Set(list)];
+
+/** Scriptable tools in scope of a config (`apiToolIds` and/or `apiGroups`; both absent = all). */
+export function selectApiTools(config, tools = scriptableTools) {
+  const ids = Array.isArray(config?.apiToolIds) ? new Set(config.apiToolIds) : null;
+  const groups = Array.isArray(config?.apiGroups) ? new Set(config.apiGroups) : null;
+  return tools.filter((t) => (!ids || ids.has(t.id)) && (!groups || groups.has(t.group)));
+}
+
+export function resolveAgentToolset(agent, { engineAvailable = true, baseToolIds } = {}) {
+  const base = Array.isArray(baseToolIds) ? baseToolIds : Array.isArray(agent?.toolIds) ? agent.toolIds : [];
+  const mode = EXECUTION_MODES.includes(agent?.executionMode) ? agent.executionMode : 'tools';
+  if (mode === 'tools') {
+    return { mode, effectiveMode: 'tools', toolIds: base, codeToolsEnabled: false, fallback: false, notice: undefined };
+  }
+  if (!engineAvailable) {
+    return { mode, effectiveMode: 'tools', toolIds: base, codeToolsEnabled: false, fallback: true, notice: FALLBACK_NOTICE };
+  }
+  const scriptable = new Set(scriptableTools.map((t) => t.id));
+  const kept = mode === 'code' ? base.filter((id) => !scriptable.has(id)) : base;
+  const toolIds = unique([...kept, RUN_SCRIPT_ID, DESCRIBE_API_ID]);
+  return { mode, effectiveMode: mode, toolIds, codeToolsEnabled: true, fallback: false, notice: undefined };
+}

@@ -1,4 +1,5 @@
 // @vitest-environment node
+// @covers AC-10 AC-11 AC-14 (the built plugin.js bundle: classic dispatch after hardening, deleted globals, no forbidden tokens)
 // WP-1.6: the REAL plugin entry (plugin.js with the runner, hardening, prelude and the tool
 // facade) is built, checked for SES-forbidden tokens, and executed in a fresh `vm` realm
 // with the fake penpot. This proves the start-up order (prelude -> refs -> hardening ->

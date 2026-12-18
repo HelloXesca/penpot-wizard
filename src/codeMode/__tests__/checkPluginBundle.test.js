@@ -1,3 +1,4 @@
+// @covers AC-14 (build fails on forbidden plugin.js tokens: every rule against fixtures)
 import { describe, it, expect } from 'vitest'
 import { findForbiddenTokens } from '../../../scripts/checkPluginBundle.js'
 

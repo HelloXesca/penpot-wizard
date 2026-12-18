@@ -17,6 +17,10 @@ export const drawerAgent = {
     es: "Soy Drawer. Creo vistas en Penpot a partir del output del Planner, usando componentes del ComponentBuilder. Listo para construir tu estructura de vistas.",
   },
 
+  // Hybrid: keeps every classic tool below and also gets run-script/describe-api (SRS-3 FR-7.2).
+  executionMode: 'hybrid',
+  codeMode: { engine: 'auto', surface: 'both' },
+
   inputSchema: z.object({
     view: z.string().describe('View specification from Planner'),
     tokenSet: z.string().describe('Token set from Designer'),

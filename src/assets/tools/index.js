@@ -4,6 +4,7 @@ import { imageTools } from './imageTools';
 import { ragTools } from './ragTools';
 import { iconsTool } from './iconsTool';
 import { agentsTools } from './agentsTools';
+import { codeModeTools } from './codeModeTools';
 
 // Same ids and order as before. Scriptable tools come from scriptableTools (tagged with `group`);
 // tools it excludes (e.g. get-user-data) and the non-scriptable modules are added unchanged.
@@ -17,4 +18,6 @@ export const tools = [
   ...ragTools,
   ...iconsTool,
   ...agentsTools,
+  // Default code-mode tools (FR-1.1). Agents in hybrid/code mode get per-agent instances (agentsStore).
+  ...codeModeTools,
 ];

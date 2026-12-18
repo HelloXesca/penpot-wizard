@@ -9,11 +9,13 @@
     "dev:penpot": "vite build -c vite.config.plugin.js && npm run check:plugin && NODE_ENV='development' vite build --watch",
     "build": "vite build -c vite.config.plugin.js && npm run check:plugin && vite build",
     "check:plugin": "node scripts/checkPluginBundle.js",
+    "check:traceability": "node scripts/checkTraceability.js",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest",
     "test:ui": "vitest --ui",
     "generate:icon-lists": "node scripts/generateIconLists.js",
+    "test:all": "vitest run && eslint . --quiet && npm run build && npm run check:traceability && npm run test:formal",
     "test:formal": "quint typecheck specs/quint/srs3_code_mode.qnt && quint typecheck specs/quint/srs3_hardening.qnt && quint run specs/quint/srs3_code_mode.qnt --invariant=all_inv --max-samples=3000 --max-steps=20 && quint run specs/quint/srs3_hardening.qnt --invariant=all_inv --max-samples=5000 --max-steps=25"
   },
   "dependencies": {

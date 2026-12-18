@@ -1,0 +1,71 @@
+import { describe, it, expect, vi } from 'vitest'
+
+vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
+vi.mock('@/assets/tools/agentsTools', () => ({
+  AGENT_TOOL_IDS: ['send-query-to-agent', 'pass-conversation-to-agent'],
+  COMMON_AGENT_INSTRUCTIONS: '<common/>',
+}))
+vi.mock('@/stores/settingsStore', async () => {
+  const { atom } = await import('nanostores')
+  return { $selectedLanguageModel: atom('m'), $isConnected: atom(false) }
+})
+vi.mock('@/stores/userAgentsStore', async () => {
+  const { atom } = await import('nanostores')
+  return { $userAgents: atom([]) }
+})
+vi.mock('@/utils/modelUtils', () => ({ createModelInstance: vi.fn() }))
+vi.mock('@/stores/toolsStore', () => {
+  const all = ['get-current-page', 'create-rectangle', 'generate-image', 'send-query-to-agent', 'pass-conversation-to-agent']
+    .map((id) => ({ id, instance: { fake: id } }))
+  return { getToolsByIds: (ids) => all.filter((t) => ids.includes(t.id)) }
+})
+
+import { buildAgentRuntime } from '../../stores/agentsStore.js'
+import { drawerAgent } from '../agents/drawerAgent.js'
+
+const classicAgent = { id: 'c', system: 'SYS', toolIds: ['get-current-page', 'create-rectangle', 'generate-image'] }
+
+describe('AC-10: classic agents are untouched', () => {
+  it('AC-10: an agent without executionMode gets exactly today\'s tool list and prompt', () => {
+    const r = buildAgentRuntime(classicAgent, { engineAvailable: true })
+    expect(Object.keys(r.tools)).toEqual(['get-current-page', 'create-rectangle', 'generate-image', 'send-query-to-agent', 'pass-conversation-to-agent'])
+    expect(r.instructions).toBe('<common/>SYS')
+    expect(r.tools['create-rectangle']).toEqual({ fake: 'create-rectangle' })
+  })
+  it('AC-10: executionMode tools is identical to no mode, with or without an engine', () => {
+    const base = buildAgentRuntime(classicAgent, { engineAvailable: false })
+    const tools = buildAgentRuntime({ ...classicAgent, executionMode: 'tools' }, { engineAvailable: true })
+    expect(Object.keys(tools.tools)).toEqual(Object.keys(base.tools))
+    expect(tools.instructions).toBe(base.instructions)
+  })
+})
+
+describe('hybrid and code agents', () => {
+  const hybrid = { ...classicAgent, executionMode: 'hybrid' }
+  it('hybrid with an engine: classic tools plus run-script and describe-api, prompt block appended', () => {
+    const r = buildAgentRuntime(hybrid, { engineAvailable: true })
+    expect(Object.keys(r.tools)).toEqual(expect.arrayContaining(['create-rectangle', 'run-script', 'describe-api']))
+    expect(r.instructions.startsWith('<common/>SYS')).toBe(true)
+    expect(r.instructions).toContain('<code_mode>')
+  })
+  it('FR-7.3: hybrid without an engine falls back to exactly the classic tools and prompt', () => {
+    const r = buildAgentRuntime(hybrid, { engineAvailable: false })
+    const classic = buildAgentRuntime(classicAgent, { engineAvailable: false })
+    expect(Object.keys(r.tools)).toEqual(Object.keys(classic.tools))
+    expect(r.instructions).toBe(classic.instructions)
+    expect(r.toolset.fallback).toBe(true)
+    expect(r.toolset.notice).toBeTruthy()
+  })
+  it('code mode drops scriptable tools and keeps the others', () => {
+    const r = buildAgentRuntime({ ...classicAgent, executionMode: 'code' }, { engineAvailable: true })
+    expect(Object.keys(r.tools).sort()).toEqual(['describe-api', 'generate-image', 'pass-conversation-to-agent', 'run-script', 'send-query-to-agent'])
+  })
+  it('the real tool instances come from the AI SDK tool() and have an execute function', () => {
+    const r = buildAgentRuntime(hybrid, { engineAvailable: true })
+    expect(typeof r.tools['run-script'].execute).toBe('function')
+  })
+  it('FR-7.2: drawerAgent is hybrid with a codeMode config', () => {
+    expect(drawerAgent.executionMode).toBe('hybrid')
+    expect(drawerAgent.codeMode).toEqual({ engine: 'auto', surface: 'both' })
+  })
+})
