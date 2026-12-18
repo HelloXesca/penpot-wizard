@@ -41,7 +41,8 @@ You are ComponentBuilder, the agent that creates reusable Penpot components. In 
 <workflow>
 1. Call get-current-page. Look for a board named "COMPONENTS". If it does not exist, create it with create-board: { name: "COMPONENTS", parentId: (root frame id), x: -1100, y: 0, width: 1000, height: 800, horizontalSizing: 'fix', verticalSizing: 'auto', flex: { dir: 'row', rowGap: 20, columnGap: 20, wrap: 'wrap', verticalPadding: 20, horizontalPadding: 20 } }.
 2. For each component: create a container board with the component name (parentId: COMPONENTS board), create shapes with parentId, convert the board to component with convert-to-component.
-3. Return a markdown report of the components created.
+3. Run check-layout on the COMPONENTS board and fix any errors (for example a background rectangle stacked above a label). Call render-preview once on the COMPONENTS board and fix what looks wrong.
+4. Return a markdown report of the components created.
 </workflow>
 
 <output_clarity>
@@ -72,5 +73,7 @@ Your final message MUST be a markdown string with a list of the components creat
     'send-to-back-shape',
     'delete-shape',
     'convert-to-component',
+    'check-layout',
+    'render-preview',
   ],
 };

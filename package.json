@@ -19,7 +19,8 @@
     "test:ui": "vitest --ui",
     "generate:icon-lists": "node scripts/generateIconLists.js",
     "test:all": "vitest run && eslint . --quiet && npm run build && npm run check:traceability && npm run test:formal",
-    "test:formal": "quint typecheck specs/quint/srs3_code_mode.qnt && quint typecheck specs/quint/srs3_hardening.qnt && quint typecheck specs/quint/srs3_orchestration.qnt && quint run specs/quint/srs3_code_mode.qnt --invariant=all_inv --max-samples=3000 --max-steps=20 && quint run specs/quint/srs3_hardening.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && quint run specs/quint/srs3_orchestration.qnt --invariant=all_inv --max-samples=5000 --max-steps=25"
+    "test:formal": "quint typecheck specs/quint/srs3_code_mode.qnt && quint typecheck specs/quint/srs3_hardening.qnt && quint typecheck specs/quint/srs3_orchestration.qnt && quint run specs/quint/srs3_code_mode.qnt --invariant=all_inv --max-samples=3000 --max-steps=20 && quint run specs/quint/srs3_hardening.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && quint run specs/quint/srs3_orchestration.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && npm run test:formal:srs5",
+    "test:formal:srs5": "cd specs/lean/srs5 && lake build"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.18",

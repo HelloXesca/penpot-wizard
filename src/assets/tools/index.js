@@ -1,6 +1,7 @@
 import { functionTools } from './functionTools';
 import { scriptableTools } from './scriptableTools';
 import { imageTools } from './imageTools';
+import { previewTools } from './previewTools';
 import { ragTools } from './ragTools';
 import { iconsTool } from './iconsTool';
 import { agentsTools } from './agentsTools';
@@ -14,6 +15,7 @@ const asScriptable = (t) => scriptableById.get(t.id) ?? t;
 export const tools = [
   ...functionTools.map(asScriptable),
   ...imageTools,
+  ...previewTools,
   ...scriptableTools.filter((t) => t.group !== 'query'),
   ...ragTools,
   ...iconsTool,

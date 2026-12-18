@@ -16,6 +16,7 @@ import { getAgentById } from '@/stores/agentsStore'
 import { CATEGORY_ICONS, getToolCategory } from '@/components/LeftSidebar/Tools/toolCategories'
 import styles from '../ChatMessages.module.css'
 import ScriptCallDetails from './ScriptCallDetails'
+import PreviewImage from './PreviewImage'
 import { normalizeScriptOutput } from './scriptCallHelpers'
 
 /**
@@ -146,6 +147,7 @@ function ToolCallDetails({ toolCall, isNested = false }) {
   const outputMessage = filteredOutput?.message ?? filteredOutput?.error
   const hasOutput = outputPayload != null || outputMessage != null
   const hasNestedToolCalls = toolCall.toolCalls && toolCall.toolCalls.length > 0
+  const showPreview = toolCall.toolName === 'render-preview' && effectiveState === 'success'
   
   const toggleExpanded = () => {
     setIsExpanded(!isExpanded)
@@ -179,7 +181,9 @@ function ToolCallDetails({ toolCall, isNested = false }) {
           <span className={styles.srOnly}>{stateDisplay.label}</span>
         </span>
       </div>
-      
+
+      {showPreview && <PreviewImage toolCallId={toolCall.toolCallId} />}
+
       <div className={`${styles.toolCallBody} ${isExpanded ? styles.expanded : ''}`}>
         <div className={styles.toolCallBodyContent}>
           {isScript && <ScriptCallDetails toolCall={toolCall} state={effectiveState} />}

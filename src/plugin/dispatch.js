@@ -40,6 +40,8 @@ import {
   handleGetShape,
 } from './mainHandlers';
 
+import { handleCheckLayout, handleRenderPreview } from './reviewHandlers';
+
 // NOTE: must not import anything under ./script/ or src/codeMode/ (import cycle guard, WP-1.1).
 
 export async function dispatchClientQuery(type, payload) {
@@ -145,6 +147,12 @@ export async function dispatchClientQuery(type, payload) {
 
     case ClientQueryType.GET_FONTS:
       return handleGetFonts(payload);
+
+    case ClientQueryType.CHECK_LAYOUT:
+      return handleCheckLayout(payload);
+
+    case ClientQueryType.RENDER_PREVIEW:
+      return await handleRenderPreview(payload);
 
     default:
       return {

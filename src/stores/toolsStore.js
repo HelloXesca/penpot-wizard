@@ -32,6 +32,8 @@ const initializeTool = async (toolDef) => {
     description: toolDef.description,
     inputSchema: toolDef.inputSchema,
     execute: toolDef.function,
+    // Optional: what the model sees (e.g. render-preview sends an image, the chat keeps the JSON).
+    ...(toolDef.toModelOutput ? { toModelOutput: toolDef.toModelOutput } : {}),
     // OpenAI Responses API: an unset `strict` means strict-mode schemas, which return empty/500 responses with large tool sets.
     strict: false,
   });

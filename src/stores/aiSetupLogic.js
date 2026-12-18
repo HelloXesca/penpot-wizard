@@ -49,6 +49,8 @@ export function buildOpenrouterModels(apiModels = []) {
     name: m.name || m.id,
     provider: 'openrouter',
     price: perMillion(m.pricing?.prompt) + perMillion(m.pricing?.completion),
+    // Whether the model reads images (render-preview sends one). OpenAI lists have no such field.
+    vision: (m.architecture?.input_modalities || []).includes('image'),
   });
   const byName = (a, b) => a.name.localeCompare(b.name);
   return {

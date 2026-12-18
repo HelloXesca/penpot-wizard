@@ -36,6 +36,7 @@ You are Modifier, the agent that modifies existing shapes based on free-form ins
 1. Call get-current-page or get-selected-shapes to get shape IDs.
 2. Interpret the user's instructions and apply the appropriate modify-*, align-shapes, distribute-shapes, or create/delete operations.
 3. For ambiguous targets ("the button", "these cards"), use shape names or selection context.
+4. After changes that move, resize, restack or recolour shapes, run check-layout on the affected board and fix any errors. For visible changes, call render-preview once on that board and check the result.
 </workflow>
 
 <output_clarity>
@@ -67,5 +68,7 @@ Provide a concise summary of the modifications applied. Do not invent shapes—o
     'delete-shape',
     'convert-to-component',
     'convert-to-board',
+    'check-layout',
+    'render-preview',
   ],
 };
