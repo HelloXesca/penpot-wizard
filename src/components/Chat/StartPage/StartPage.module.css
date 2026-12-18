@@ -179,3 +179,63 @@
   width: 16px;
   height: 16px;
 }
+
+/* Icons */
+.sectionLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.sectionLabelIcon,
+.metaIcon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.agentCardArrow {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-left: auto;
+  align-self: center;
+  color: var(--foreground-secondary);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.agentCard:hover .agentCardArrow,
+.agentCard:focus-visible .agentCardArrow {
+  color: var(--accent-primary);
+  transform: translateX(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agentCardArrow { transition: none; }
+}
+
+.historyTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.historyTitleIcon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: var(--accent-primary);
+}
+
+.conversationDate,
+.conversationMessages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -425,3 +425,108 @@
   font-size: 11px;
   color: var(--foreground-secondary);
 }
+
+/* Icons */
+.toolCallExpandIcon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.toolCallKindIcon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--accent-primary);
+}
+
+.toolCallStateIcon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.stateSvg {
+  width: 16px;
+  height: 16px;
+}
+
+.toolCallHeader:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.toolCallSectionTitle,
+.nestedToolCallLabel,
+.toolCallEmpty,
+.scriptStats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sectionIcon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.scriptToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toggleIcon {
+  width: 12px;
+  height: 12px;
+}
+
+.scriptNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.noticeIcon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.errorMessage {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.errorIcon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.spin {
+  animation: chatIconSpin 1s linear infinite;
+}
+
+@keyframes chatIconSpin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

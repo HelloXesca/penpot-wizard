@@ -1,4 +1,17 @@
 import { useState } from 'react'
+import {
+  DocumentTextIcon,
+  CodeBracketIcon,
+  QueueListIcon,
+  ClipboardDocumentCheckIcon,
+  XCircleIcon,
+  StopCircleIcon,
+  InformationCircleIcon,
+  ArrowPathIcon,
+  EyeIcon,
+  EyeSlashIcon,
+  ChartBarIcon,
+} from '@heroicons/react/24/outline'
 import styles from '../ChatMessages.module.css'
 import {
   normalizeScriptInput,
@@ -27,7 +40,12 @@ function CodeLines({ lines }) {
 
 export function EngineFallbackNotice({ message }) {
   if (!message) return null
-  return <div className={styles.scriptNotice} role="status">{message}</div>
+  return (
+    <div className={styles.scriptNotice} role="status">
+      <InformationCircleIcon className={styles.noticeIcon} aria-hidden />
+      <span>{message}</span>
+    </div>
+  )
 }
 
 /**
@@ -52,7 +70,10 @@ function ScriptCallDetails({ toolCall, state }) {
     <>
       {input.description && (
         <div className={styles.toolCallSection}>
-          <div className={styles.toolCallSectionTitle}>Description</div>
+          <div className={styles.toolCallSectionTitle}>
+            <DocumentTextIcon className={styles.sectionIcon} aria-hidden />
+            Description
+          </div>
           <div className={styles.scriptDescription}>{input.description}</div>
         </div>
       )}
@@ -60,8 +81,19 @@ function ScriptCallDetails({ toolCall, state }) {
       {input.code && (
         <div className={styles.toolCallSection}>
           <div className={styles.toolCallSectionTitle}>
+            <CodeBracketIcon className={styles.sectionIcon} aria-hidden />
             Code ({codeLines.length} {codeLines.length === 1 ? 'line' : 'lines'}){' '}
-            <button type="button" className={styles.scriptToggle} onClick={() => setShowCode((v) => !v)}>
+            <button
+              type="button"
+              className={styles.scriptToggle}
+              onClick={() => setShowCode((v) => !v)}
+              aria-expanded={showCode}
+            >
+              {showCode ? (
+                <EyeSlashIcon className={styles.toggleIcon} aria-hidden />
+              ) : (
+                <EyeIcon className={styles.toggleIcon} aria-hidden />
+              )}
               {showCode ? 'hide' : 'show'}
             </button>
           </div>
@@ -73,7 +105,10 @@ function ScriptCallDetails({ toolCall, state }) {
 
       {logLines.length > 0 && (
         <div className={styles.toolCallSection}>
-          <div className={styles.toolCallSectionTitle}>Logs</div>
+          <div className={styles.toolCallSectionTitle}>
+            <QueueListIcon className={styles.sectionIcon} aria-hidden />
+            Logs
+          </div>
           <div className={styles.toolCallData}>
             {logLines.join('\n')}
             {omitted > 0 && `\n… ${omitted} more log lines not shown`}
@@ -83,7 +118,10 @@ function ScriptCallDetails({ toolCall, state }) {
 
       {result && result.text !== '' && (
         <div className={styles.toolCallSection}>
-          <div className={styles.toolCallSectionTitle}>Result</div>
+          <div className={styles.toolCallSectionTitle}>
+            <ClipboardDocumentCheckIcon className={styles.sectionIcon} aria-hidden />
+            Result
+          </div>
           <div className={styles.toolCallData}>{result.text}</div>
           {result.truncated && <div className={styles.scriptNote}>{result.note}</div>}
         </div>
@@ -92,7 +130,11 @@ function ScriptCallDetails({ toolCall, state }) {
       {error && (
         <div className={styles.toolCallSection}>
           <div className={`${styles.toolCallSectionTitle} ${aborted ? '' : styles.toolCallSectionTitleError}`}>
-            <span className={styles.toolCallOutputErrorIcon}>{aborted ? '■' : '✗'}</span>
+            {aborted ? (
+              <StopCircleIcon className={styles.sectionIcon} aria-hidden />
+            ) : (
+              <XCircleIcon className={styles.sectionIcon} aria-hidden />
+            )}
             {aborted ? 'Aborted' : error.type || 'Error'}
             {error.rule && <span className={styles.toolCallSectionTitleMessage}> · rule: {error.rule}</span>}
             {hasLine && (
@@ -131,9 +173,19 @@ function ScriptCallDetails({ toolCall, state }) {
         </div>
       )}
 
-      {stats && <div className={styles.scriptStats}>{stats}</div>}
+      {stats && (
+        <div className={styles.scriptStats}>
+          <ChartBarIcon className={styles.sectionIcon} aria-hidden />
+          {stats}
+        </div>
+      )}
 
-      {running && <div className={styles.toolCallEmpty}>Script is running...</div>}
+      {running && (
+        <div className={styles.toolCallEmpty}>
+          <ArrowPathIcon className={`${styles.sectionIcon} ${styles.spin}`} aria-hidden />
+          Script is running...
+        </div>
+      )}
     </>
   )
 }

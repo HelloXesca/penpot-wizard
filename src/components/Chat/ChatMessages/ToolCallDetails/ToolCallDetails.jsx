@@ -1,4 +1,19 @@
 import { useState } from 'react'
+import {
+  ChevronRightIcon,
+  ArrowPathIcon,
+  CheckCircleIcon,
+  XCircleIcon,
+  EllipsisHorizontalCircleIcon,
+  ArrowDownTrayIcon,
+  ArrowUpTrayIcon,
+  RectangleStackIcon,
+  UserIcon,
+  WrenchScrewdriverIcon,
+} from '@heroicons/react/24/outline'
+import { getToolById } from '@/stores/toolsStore'
+import { getAgentById } from '@/stores/agentsStore'
+import { CATEGORY_ICONS, getToolCategory } from '@/components/LeftSidebar/Tools/toolCategories'
 import styles from '../ChatMessages.module.css'
 import ScriptCallDetails from './ScriptCallDetails'
 import { normalizeScriptOutput } from './scriptCallHelpers'
@@ -76,14 +91,26 @@ function formatData(data) {
 function getStateDisplay(state) {
   switch (state) {
     case 'started':
-      return { icon: '⏳', color: 'var(--foreground-secondary)' }
+      return { Icon: ArrowPathIcon, color: 'var(--foreground-secondary)', label: 'Running', spin: true }
     case 'success':
-      return { icon: '✓', color: '#51cf66' }
+      return { Icon: CheckCircleIcon, color: '#51cf66', label: 'Done' }
     case 'error':
-      return { icon: '✗', color: '#ff6b6b' }
+      return { Icon: XCircleIcon, color: '#ff6b6b', label: 'Failed' }
     default:
-      return { icon: '○', color: 'var(--foreground-secondary)' }
+      return { Icon: EllipsisHorizontalCircleIcon, color: 'var(--foreground-secondary)', label: 'Pending' }
   }
+}
+
+/**
+ * Icon for the called tool: its category icon (same as Settings → Tools),
+ * a person for a sub-agent call, a wrench otherwise.
+ */
+const CALL_ICONS = { ...CATEGORY_ICONS, agent: UserIcon, other: WrenchScrewdriverIcon }
+
+function getCallIconKey(toolName) {
+  const tool = getToolById(toolName)
+  const key = tool ? getToolCategory(tool) : getAgentById(toolName) ? 'agent' : getToolCategory({ id: toolName })
+  return CALL_ICONS[key] ? key : 'other'
 }
 
 /**
@@ -111,6 +138,8 @@ function ToolCallDetails({ toolCall, isNested = false }) {
       : toolCall.state
 
   const stateDisplay = getStateDisplay(effectiveState)
+  const StateIcon = stateDisplay.Icon
+  const CallIcon = CALL_ICONS[getCallIconKey(toolCall.toolName)]
   const formattedInput = formatData(toolCall.input)
   const outputPayload = filteredOutput?.payload
   const formattedPayload = outputPayload != null ? formatData(outputPayload) : null
@@ -124,15 +153,30 @@ function ToolCallDetails({ toolCall, isNested = false }) {
   
   return (
     <div className={`${styles.toolCallDetailsContainer} ${isNested ? styles.nestedToolCall : ''}`}>
-      <div className={styles.toolCallHeader} onClick={toggleExpanded}>
+      <div
+        className={styles.toolCallHeader}
+        onClick={toggleExpanded}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            toggleExpanded()
+          }
+        }}
+        role="button"
+        tabIndex={0}
+        aria-expanded={isExpanded}
+      >
         <div className={styles.toolCallHeaderLeft}>
-          <span className={`${styles.toolCallExpandIcon} ${isExpanded ? styles.expanded : ''}`}>
-            ▶
-          </span>
+          <ChevronRightIcon
+            className={`${styles.toolCallExpandIcon} ${isExpanded ? styles.expanded : ''}`}
+            aria-hidden
+          />
+          <CallIcon className={styles.toolCallKindIcon} aria-hidden />
           <span className={styles.toolCallName}>{toolCall.toolName}</span>
         </div>
-        <span className={styles.toolCallStateIcon} style={{ color: stateDisplay.color }}>
-          {stateDisplay.icon}
+        <span className={styles.toolCallStateIcon} style={{ color: stateDisplay.color }} title={stateDisplay.label}>
+          <StateIcon className={`${styles.stateSvg} ${stateDisplay.spin ? styles.spin : ''}`} aria-hidden />
+          <span className={styles.srOnly}>{stateDisplay.label}</span>
         </span>
       </div>
       
@@ -143,7 +187,10 @@ function ToolCallDetails({ toolCall, isNested = false }) {
           {/* Input Section */}
           {!isScript && formattedInput && (
             <div className={styles.toolCallSection}>
-              <div className={styles.toolCallSectionTitle}>Input</div>
+              <div className={styles.toolCallSectionTitle}>
+                <ArrowDownTrayIcon className={styles.sectionIcon} aria-hidden />
+                Input
+              </div>
               <div className={styles.toolCallData}>{formattedInput}</div>
             </div>
           )}
@@ -152,7 +199,11 @@ function ToolCallDetails({ toolCall, isNested = false }) {
           {!isScript && effectiveState !== 'started' && hasOutput && (
             <div className={styles.toolCallSection}>
               <div className={`${styles.toolCallSectionTitle} ${isOutputFailure ? styles.toolCallSectionTitleError : ''}`}>
-                {isOutputFailure && <span className={styles.toolCallOutputErrorIcon}>✗</span>}
+                {isOutputFailure ? (
+                  <XCircleIcon className={styles.sectionIcon} aria-hidden />
+                ) : (
+                  <ArrowUpTrayIcon className={styles.sectionIcon} aria-hidden />
+                )}
                 Output{outputMessage && <span className={styles.toolCallSectionTitleMessage}>: {outputMessage}</span>}
               </div>
               {formattedPayload && (
@@ -165,6 +216,7 @@ function ToolCallDetails({ toolCall, isNested = false }) {
           {hasNestedToolCalls && (
             <div className={styles.nestedToolCallsContainer}>
               <div className={styles.nestedToolCallLabel}>
+                <RectangleStackIcon className={styles.sectionIcon} aria-hidden />
                 Nested Tool Calls ({toolCall.toolCalls.length})
               </div>
               {toolCall.toolCalls.map((nestedCall, index) => (
@@ -180,6 +232,7 @@ function ToolCallDetails({ toolCall, isNested = false }) {
           {/* Empty state when tool is still running */}
           {!isScript && effectiveState === 'started' && !hasNestedToolCalls && (
             <div className={styles.toolCallEmpty}>
+              <ArrowPathIcon className={`${styles.sectionIcon} ${styles.spin}`} aria-hidden />
               Tool is running...
             </div>
           )}

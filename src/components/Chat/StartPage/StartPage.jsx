@@ -1,5 +1,12 @@
 import { useStore } from '@nanostores/react'
-import { TrashIcon } from '@heroicons/react/24/outline'
+import {
+  TrashIcon,
+  ClockIcon,
+  CalendarIcon,
+  ChatBubbleLeftRightIcon,
+  UserGroupIcon,
+  ChevronRightIcon,
+} from '@heroicons/react/24/outline'
 import { 
   tryCreateNewConversation,
   trySetActiveConversation,
@@ -55,6 +62,10 @@ function StartPage() {
           <img className={styles.pageLogo} src={wizardIcon} alt="" aria-hidden="true" width="56" height="56" />
           <h2 className={styles.pageTitle}>Elige el agente</h2>
         </div>
+        <p className={styles.sectionLabel}>
+          <UserGroupIcon className={styles.sectionLabelIcon} aria-hidden />
+          Agentes disponibles
+        </p>
         <div className={styles.agentsGrid}>
           {agentsData.map((agent) => {
             const AgentIcon = getAgentIconComponent(agent.icon)
@@ -71,6 +82,7 @@ function StartPage() {
                     {agent.description}
                   </p>
                 </div>
+                <ChevronRightIcon className={styles.agentCardArrow} aria-hidden />
               </button>
             )
           })}
@@ -80,7 +92,10 @@ function StartPage() {
       {/* Conversation History */}
       {agentConversations.length > 0 && (
         <div className={styles.historySection}>
-          <h3 className={styles.historyTitle}>Conversaciones recientes</h3>
+          <h3 className={styles.historyTitle}>
+            <ClockIcon className={styles.historyTitleIcon} aria-hidden />
+            Conversaciones recientes
+          </h3>
           <div className={styles.conversationGrid}>
             {agentConversations.map((conversation) => (
               <div 
@@ -100,9 +115,11 @@ function StartPage() {
                   {conversation.title || conversation.summary || 'Nueva conversación'}
                 </div>
                 <div className={styles.conversationDate}>
+                  <CalendarIcon className={styles.metaIcon} aria-hidden />
                   {conversation.createdAt.toLocaleDateString()}
                 </div>
                 <div className={styles.conversationMessages}>
+                  <ChatBubbleLeftRightIcon className={styles.metaIcon} aria-hidden />
                   {conversation.messageCount} mensajes
                 </div>
               </div>

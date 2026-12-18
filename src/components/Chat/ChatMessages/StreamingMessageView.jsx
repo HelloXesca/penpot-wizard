@@ -1,4 +1,5 @@
 import ReactMarkdown from 'react-markdown'
+import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 import ToolCallDetails from './ToolCallDetails/ToolCallDetails'
 import AgentBadge from './AgentBadge/AgentBadge'
 import styles from './ChatMessages.module.css'
@@ -33,8 +34,9 @@ function StreamingMessageView({ message }) {
       
       <div className={styles.messageContent}>
         {message.error ? (
-          <div className={styles.errorMessage}>
-            ⚠️ {message.error}
+          <div className={styles.errorMessage} role="alert">
+            <ExclamationTriangleIcon className={styles.errorIcon} aria-hidden />
+            <span>{message.error}</span>
           </div>
         ) : (
           <>
