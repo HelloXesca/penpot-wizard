@@ -7,6 +7,7 @@ import {
   $selectedLanguageModel,
   $selectedImageModel,
   $selectedEmbeddingModel,
+  $availableEmbeddingModels,
   $availableModels,
   $availableImageModels,
   $isLoadingModels,
@@ -22,6 +23,7 @@ import {
   checkApiKeys,
   clearErrors,
 } from "@/stores/settingsStore";
+import ModelCombobox from './ModelCombobox';
 import styles from "./SettingsForm.module.css";
 
 function SettingsForm() {
@@ -30,6 +32,7 @@ function SettingsForm() {
   const selectedLanguageModel = useStore($selectedLanguageModel);
   const selectedImageModel = useStore($selectedImageModel);
   const selectedEmbeddingModel = useStore($selectedEmbeddingModel);
+  const availableEmbeddingModels = useStore($availableEmbeddingModels);
   const availableModels = useStore($availableModels);
   const availableImageModels = useStore($availableImageModels);
   const isLoadingModels = useStore($isLoadingModels);
@@ -60,24 +63,18 @@ function SettingsForm() {
     setOpenrouterApiKey(e.target.value);
   };
 
-  const handleModelChange = (e) => {
-    setSelectedLanguageModel(e.target.value);
+  const handleModelChange = (id) => {
+    setSelectedLanguageModel(id);
   };
 
-  const handleImageModelChange = (e) => {
-    setSelectedImageModel(e.target.value);
+  const handleImageModelChange = (id) => {
+    setSelectedImageModel(id);
   };
 
-  const handleEmbeddingModelChange = (e) => {
-    $selectedEmbeddingModel.set(e.target.value);
+  const handleEmbeddingModelChange = (id) => {
+    $selectedEmbeddingModel.set(id);
   };
 
-  // Available embedding models (OpenAI only)
-  const availableEmbeddingModels = [
-    { id: "text-embedding-3-large", name: "text-embedding-3-large" },
-    { id: "text-embedding-3-small", name: "text-embedding-3-small" },
-    { id: "text-embedding-ada-002", name: "text-embedding-ada-002" },
-  ];
   const handleCheckApiKeys = () => {
     checkApiKeys();
   };
@@ -238,26 +235,14 @@ function SettingsForm() {
               <label htmlFor="language-model" className={styles.label}>
                 Text Model
               </label>
-              <select
+              <ModelCombobox
                 id="language-model"
+                models={availableModels}
                 value={selectedLanguageModel}
                 onChange={handleModelChange}
-                className={styles.select}
-                disabled={
-                  (!isValidatedOpenai && !isValidatedOpenrouter) ||
-                  isLoadingModels
-                }
-              >
-                {isLoadingModels ? (
-                  <option value="">Loading models...</option>
-                ) : (
-                  availableModels.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.provider}: {model.name}
-                    </option>
-                  ))
-                )}
-              </select>
+                disabled={(!isValidatedOpenai && !isValidatedOpenrouter) || isLoadingModels}
+                placeholder={isLoadingModels ? "Loading models..." : "Search models..."}
+              />
               <small className={styles.helpText}>
                 {isLoadingModels
                   ? "Fetching available models..."
@@ -304,19 +289,14 @@ function SettingsForm() {
               <label htmlFor="embedding-model" className={styles.label}>
                 Embedding Model
               </label>
-              <select
+              <ModelCombobox
                 id="embedding-model"
+                models={availableEmbeddingModels}
                 value={selectedEmbeddingModel}
                 onChange={handleEmbeddingModelChange}
-                className={styles.select}
                 disabled={!isValidatedOpenai && !isValidatedOpenrouter}
-              >
-                {availableEmbeddingModels.map((model) => (
-                  <option key={model.id} value={model.id}>
-                    {model.name}
-                  </option>
-                ))}
-              </select>
+                placeholder={"Search models..."}
+              />
               <small className={styles.helpText}>
                 {!isValidatedOpenai && !isValidatedOpenrouter
                   ? "API key (OpenAI or OpenRouter) required for embeddings - click 'Check API Keys' first"
@@ -357,26 +337,14 @@ function SettingsForm() {
               <label htmlFor="image-model" className={styles.label}>
                 Image Model
               </label>
-              <select
+              <ModelCombobox
                 id="image-model"
+                models={availableImageModels}
                 value={selectedImageModel}
                 onChange={handleImageModelChange}
-                className={styles.select}
-                disabled={
-                  (!isValidatedOpenai && !isValidatedOpenrouter) ||
-                  isLoadingModels
-                }
-              >
-                {isLoadingModels ? (
-                  <option value="">Loading models...</option>
-                ) : (
-                  availableImageModels.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.provider}: {model.name}
-                    </option>
-                  ))
-                )}
-              </select>
+                disabled={(!isValidatedOpenai && !isValidatedOpenrouter) || isLoadingModels}
+                placeholder={isLoadingModels ? "Loading models..." : "Search models..."}
+              />
               <small className={styles.helpText}>
                 {isLoadingModels
                   ? "Fetching available models..."

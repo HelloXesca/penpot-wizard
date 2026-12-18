@@ -4,21 +4,23 @@ import OpenAI from 'openai';
 
 // Image generation models are split from the rest of the list returned by the OpenAI API
 const OPENAI_IMAGE_PATTERN = /^(gpt-image|dall-e|chatgpt-image)/i;
+const OPENAI_EMBEDDING_PATTERN = /embedding/i;
 
 // Build the model lists straight from what the API returns for this key, newest first
 const buildOpenaiModels = (apiModels) => {
   const sorted = [...apiModels].sort((a, b) => (b.created || 0) - (a.created || 0));
   const toModel = (m) => ({ id: m.id, name: m.id, provider: 'openai' });
   return {
-    chat: sorted.filter((m) => !OPENAI_IMAGE_PATTERN.test(m.id)).map(toModel),
+    chat: sorted.filter((m) => !OPENAI_IMAGE_PATTERN.test(m.id) && !OPENAI_EMBEDDING_PATTERN.test(m.id)).map(toModel),
     image: sorted.filter((m) => OPENAI_IMAGE_PATTERN.test(m.id)).map(toModel),
+    embedding: sorted.filter((m) => OPENAI_EMBEDDING_PATTERN.test(m.id)).map(toModel),
   };
 };
 
 export const $openaiApiKey = persistentAtom('openaiApiKey', '');
 export const $openrouterApiKey = persistentAtom('openrouterApiKey', '');
 export const $selectedLanguageModel = persistentAtom('selectedLanguageModel', '');
-export const $selectedEmbeddingModel = atom('text-embedding-ada-002');
+export const $selectedEmbeddingModel = persistentAtom('selectedEmbeddingModel', 'text-embedding-ada-002');
 export const $selectedImageModel = persistentAtom('selectedImageModel', '');
 
 export const $availableModels = persistentAtom('availableModels', [], {
@@ -26,6 +28,10 @@ export const $availableModels = persistentAtom('availableModels', [], {
   decode: JSON.parse,
 });
 export const $availableImageModels = persistentAtom('availableImageModels', [], {
+  encode: JSON.stringify,
+  decode: JSON.parse,
+});
+export const $availableEmbeddingModels = persistentAtom('availableEmbeddingModels', [], {
   encode: JSON.stringify,
   decode: JSON.parse,
 });
@@ -105,6 +111,7 @@ export const fetchModels = async () => {
   
   let models = [];
   let imageModels = [];
+  let embeddingModels = [];
   let openaiValidated = false;
   let openrouterValidated = false;
   let openaiError = null;
@@ -122,10 +129,11 @@ export const fetchModels = async () => {
         
         // Test API key validity by making a simple request
         const openaiList = await openaiClient.models.list();
-        const { chat, image } = buildOpenaiModels(openaiList?.data || []);
+        const { chat, image, embedding } = buildOpenaiModels(openaiList?.data || []);
         
         models = [...models, ...chat];
         imageModels = [...imageModels, ...image];
+        embeddingModels = [...embeddingModels, ...embedding];
         openaiValidated = true;
       } catch (error) {
         openaiError = `Failed to validate OpenAI API key: ${error}`;
@@ -170,6 +178,22 @@ export const fetchModels = async () => {
             }))
             .sort((a, b) => a.name.localeCompare(b.name));
           
+          // Embedding models live on their own OpenRouter endpoint
+          try {
+            const embeddingsResponse = await fetch('https://openrouter.ai/api/v1/embeddings/models', {
+              headers: { 'Authorization': `Bearer ${openrouterApiKey}` },
+            });
+            if (embeddingsResponse.ok) {
+              const embeddingsData = await embeddingsResponse.json();
+              const openrouterEmbeddingList = (embeddingsData.data || [])
+                .map((model) => ({ id: model.id, name: model.name || model.id, provider: 'openrouter' }))
+                .sort((a, b) => a.name.localeCompare(b.name));
+              embeddingModels = [...embeddingModels, ...openrouterEmbeddingList];
+            }
+          } catch (embeddingsError) {
+            console.warn('Failed to fetch OpenRouter embedding models:', embeddingsError);
+          }
+          
           models = [...models, ...openrouterModelList];
           imageModels = [...imageModels, ...openrouterImageModelList];
           openrouterValidated = true;
@@ -205,6 +229,16 @@ export const fetchModels = async () => {
       const isCurrentImageModelAvailable = imageModels.some(model => model.id === currentImageModel);
       if (!isCurrentImageModelAvailable) {
         $selectedImageModel.set(imageModels[0].id);
+      }
+    }
+    
+    // Update embedding models if we have any
+    if (embeddingModels.length > 0) {
+      $availableEmbeddingModels.set(embeddingModels);
+      
+      const currentEmbeddingModel = $selectedEmbeddingModel.get();
+      if (!embeddingModels.some(model => model.id === currentEmbeddingModel)) {
+        $selectedEmbeddingModel.set(embeddingModels[0].id);
       }
     }
     
