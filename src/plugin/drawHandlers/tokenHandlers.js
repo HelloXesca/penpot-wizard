@@ -10,6 +10,32 @@ function toPenpotTokenName(name) {
   return s;
 }
 
+/**
+ * Penpot plugin API 1.7 takes objects: tokens.addSet({ name, active }) and set.addToken({ type, name, value }).
+ * Older builds took positional arguments; fall back to those only on a TypeError so a real validation error
+ * from Penpot is never masked.
+ */
+export function addSetCompat(catalog, name, active = true) {
+  try {
+    return catalog.addSet({ name, active });
+  } catch (err) {
+    if (!(err instanceof TypeError)) throw err;
+    const set = catalog.addSet(name);
+    if (active && set && !set.active && typeof set.toggleActive === 'function') set.toggleActive();
+    return set;
+  }
+}
+
+export function addTokenCompat(set, type, name, value) {
+  const str = typeof value === 'string' ? value : String(value);
+  try {
+    return set.addToken({ type, name, value: str });
+  } catch (err) {
+    if (!(err instanceof TypeError)) throw err;
+    return set.addToken(type, name, value);
+  }
+}
+
 export function handleCreateTokensSet(payload) {
   const { name, tokens: tokenList } = payload || {};
 
@@ -24,7 +50,8 @@ export function handleCreateTokensSet(payload) {
       throw new Error('Set name is required');
     }
 
-    const setProxy = tokens.addSet(setName);
+    // Inactive sets do not affect shapes or references, so new sets are active unless activate === false.
+    const setProxy = addSetCompat(tokens, setName, payload?.activate !== false);
     const tokenErrors = [];
     let tokensCreated = 0;
 
@@ -40,7 +67,7 @@ export function handleCreateTokensSet(payload) {
         continue;
       }
       try {
-        setProxy.addToken(type, penpotName, token.value);
+        addTokenCompat(setProxy, type, penpotName, token.value);
         tokensCreated += 1;
       } catch (err) {
         tokenErrors.push({ token: token.name, reason: err?.message || String(err) });
@@ -319,7 +346,7 @@ export function handleModifyTokensSet(payload) {
           continue;
         }
         try {
-          targetSet.addToken(type, newName || name, value);
+          addTokenCompat(targetSet, type, newName || name, value);
           results.created.push(newName || name);
         } catch (err) {
           results.errors.push({ tokenName: name, action: 'create', reason: err?.message || String(err) });
@@ -334,7 +361,7 @@ export function handleModifyTokensSet(payload) {
         const finalName = newName || existing.name;
         try {
           existing.remove();
-          targetSet.addToken(finalType, finalName, finalValue);
+          addTokenCompat(targetSet, finalType, finalName, finalValue);
           results.modified.push(finalName);
         } catch (err) {
           results.errors.push({ tokenName: name, action: 'modify', reason: err?.message || String(err) });

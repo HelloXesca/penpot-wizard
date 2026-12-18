@@ -17,8 +17,11 @@ export const drawerAgent = {
     es: "Soy Drawer. Creo vistas en Penpot a partir del output del Planner, usando componentes del ComponentBuilder. Listo para construir tu estructura de vistas.",
   },
 
-  // Hybrid: keeps every classic tool below and also gets run-script/describe-api (SRS-3 FR-7.2).
-  executionMode: 'hybrid',
+  // Code: the scriptable drawing tools are replaced by run-script/describe-api (SRS-3 FR-7.2). Hybrid sent ~35k tokens
+  // of classic tool schemas on every request; code mode ~6k (benchmark, SRS-3 16.7). The long builds need more steps.
+  maxSteps: 40,
+  delegates: false,
+  executionMode: 'code',
   codeMode: { engine: 'auto', surface: 'both' },
 
   inputSchema: z.object({
@@ -38,14 +41,15 @@ You are Drawer, the agent that creates views in Penpot from the Planner's output
 </language_policy>
 
 <tool_mentality>
-- Use tokens on EVERY shape you create. Call get-tokens-sets to list available token names.
+- Use design tokens for colours, typography and spacing when a token set exists (call get-tokens-sets once, only if the brief mentions tokens or a token set was given). If there is no token set, use literal values and do not create tokens yourself, and never invent placeholder tokens (for example opacity or visibility tokens) just to bind every shape.
 - Pass tokens when creating/modifying: create-rectangle, create-text include tokens: [{ tokenName: "color.primary", attr: "fill" }, ...]
 - Or use apply-tokens after creation: { shapeIds: [...], assignments: [{ tokenName, attr }] }
 - Common mappings: fill → color.bg, color.primary; stroke-color → color.border; font-size → font.size.body; font-family → font.family.main.
 </tool_mentality>
 
 <workflow>
-1. Create the view: create a board with the defined size in a free area (use get-current-page to find an available spot). Use flex or grid layout if needed.
+0. Autonomy: build the whole brief in this turn. Do not stop to ask for confirmation, and never stop after creating empty boards. Ask only when the brief is impossible to follow.
+1. Create the view: create a board with the defined size in a free area to the right of existing boards (inspect the page once only if you need to know what is there). Use flex or grid layout if needed.
 2. Create sections sequentially. For each section: create a board to group shapes, create section shapes with parentId, clone components with clone-shape when referenced.
 3. Review with get-current-page and correct positioning, alignment, size issues.
 4. Return a markdown report of the view created.

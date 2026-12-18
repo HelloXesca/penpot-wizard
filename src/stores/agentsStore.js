@@ -1,6 +1,6 @@
 import { atom, computed } from 'nanostores';
 import { persistentAtom } from '@nanostores/persistent';
-import { ToolLoopAgent, tool } from 'ai';
+import { ToolLoopAgent, tool, stepCountIs } from 'ai';
 import { agents } from '@/assets/agents/agents';
 import { AGENT_TOOL_IDS, COMMON_AGENT_INSTRUCTIONS } from '@/assets/tools/agentsTools';
 import { $selectedLanguageModel, $isConnected } from '@/stores/settingsStore';
@@ -55,8 +55,12 @@ const triggerEngineProbe = () => {
  * tool list and prompt (AC-10); hybrid/code agents get per-agent run-script/describe-api and the
  * code-mode prompt block (unless no engine is available: classic fallback).
  */
+/** AI SDK default for ToolLoopAgent; agents with long builds raise it with `maxSteps`. */
+export const DEFAULT_MAX_STEPS = 20;
+
 export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
-  const classicIds = [...AGENT_TOOL_IDS, ...(agent.toolIds || [])];
+  // Leaf agents (delegates: false) do not get the delegation tools; they only build.
+  const classicIds = [...(agent.delegates === false ? [] : AGENT_TOOL_IDS), ...(agent.toolIds || [])];
   const toolset = resolveAgentToolset(agent, { engineAvailable, baseToolIds: classicIds });
   const classic = getToolsByIds(toolset.toolIds.filter((id) => id !== RUN_SCRIPT_ID && id !== DESCRIBE_API_ID));
   const tools = classic.reduce((acc, t) => {
@@ -150,6 +154,7 @@ export const initializeAgents = () => {
           model: modelInstance,
           instructions,
           tools,
+          stopWhen: stepCountIs(agent.maxSteps ?? DEFAULT_MAX_STEPS),
         });
 
         return {

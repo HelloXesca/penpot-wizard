@@ -64,8 +64,25 @@ describe('hybrid and code agents', () => {
     const r = buildAgentRuntime(hybrid, { engineAvailable: true })
     expect(typeof r.tools['run-script'].execute).toBe('function')
   })
-  it('FR-7.2: drawerAgent is hybrid with a codeMode config', () => {
-    expect(drawerAgent.executionMode).toBe('hybrid')
+  it('FR-7.2: drawerAgent runs in code mode (was hybrid; changed after the design runs) with a codeMode config', () => {
+    expect(drawerAgent.executionMode).toBe('code')
     expect(drawerAgent.codeMode).toEqual({ engine: 'auto', surface: 'both' })
+  })
+})
+
+describe('agent improvements from the design runs', () => {
+  it('leaf agents (delegates: false) do not get the delegation tools; others still do', () => {
+    const leaf = buildAgentRuntime({ ...classicAgent, delegates: false }, { engineAvailable: true })
+    expect(Object.keys(leaf.tools)).not.toContain('send-query-to-agent')
+    expect(Object.keys(leaf.tools)).not.toContain('pass-conversation-to-agent')
+    const normal = buildAgentRuntime(classicAgent, { engineAvailable: true })
+    expect(Object.keys(normal.tools)).toContain('send-query-to-agent')
+  })
+  it('the drawer runs in code mode with 40 steps, no delegation, and no "tokens on EVERY shape" rule', () => {
+    expect(drawerAgent.executionMode).toBe('code')
+    expect(drawerAgent.maxSteps).toBe(40)
+    expect(drawerAgent.delegates).toBe(false)
+    expect(drawerAgent.system).not.toMatch(/tokens on EVERY shape/i)
+    expect(drawerAgent.system).toMatch(/never stop after creating empty boards/i)
   })
 })

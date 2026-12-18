@@ -13,7 +13,8 @@ import { buildFunctionNames } from './naming.js';
 
 const RULES = `<code_mode>
 You can run JavaScript with the run-script tool. Rules:
-- Use the ids returned by earlier calls; compare shapes by .id, never with ===.
+- Look shapes up by name (penpot.currentPage.findShapes({ name })) or use ids returned in this same conversation; never paste ids from memory. Compare shapes by .id, never with ===.
+- Never create a board again without checking it does not already exist (findShapes by name) or reading createdShapeIds of the failed run.
 - One script per coherent unit of work (for example one screen section); keep scripts small.
 - console.log a short summary of what was done; return only the ids or values you need.
 - If a script fails, read createdShapeIds in the result and inspect those shapes (get-shape or api.getShape) before recreating anything. Use onError: "rollback" only when partial output is useless.
@@ -32,6 +33,7 @@ Raw Penpot plugin API (global \`penpot\`), usable in scripts:
 - Flex layout: const flex = board.addFlexLayout(); flex.dir = "column" | "row"; flex.rowGap / columnGap = 12; flex.topPadding / horizontalPadding / verticalPadding = 16; flex.alignItems = "center"; flex.justifyContent = "start" | "center" | "space-between"; flex.horizontalSizing / verticalSizing = "fix" | "auto". A child's layoutChild.horizontalSizing = "fill" makes it stretch.
 - Text: text.characters = "Hello"; text.fontSize = "16" (a STRING); text.fontWeight = "700" (string); text.fontFamily = "Inter"; text.align = "left" | "center" | "right"; text.verticalAlign; text.growType = "auto-width" | "auto-height" | "fixed"; text.fills = [{ fillColor: "#111111" }]. For centered text in a board use growType "fixed" and the board's width.
 - Find: penpot.currentPage.findShapes({ name: "Card" }); penpot.currentPage.getShapeById(id) (null if missing). penpot.selection is the array of selected shapes.
+- Vector art: penpot.createShapeFromSvg(svgString) creates a group from inline SVG (icons, illustrations); the shape keeps the SVG size, so call shape.resize(w, h) after. Also: penpot.group([a, b]), shape.clone(), shape.shadows = [{ style: "drop-shadow", offsetX: 0, offsetY: 4, blur: 12, spread: 0, color: { color: "#000000", opacity: 0.12 } }], gradient fills { fillColorGradient: { type: "linear", startX: 0, startY: 0, endX: 1, endY: 1, width: 1, stops: [{ color: "#4f46e5", offset: 0 }, { color: "#06b6d4", offset: 1 }] } }.
 - Do not use penpot.history, penpot.ui, penpot.on, storage or file APIs; they are blocked.
 </penpot_api>
 `;

@@ -391,3 +391,14 @@ Reading:
 - **Finding, classic arm:** with all 23 classic tools OpenAI's Responses API returned an empty "incomplete" response (0 tokens) when `strict` was left unset; the benchmark now sets `strict: false` on tools. The classic tool definitions alone are about 35k tokens per request, which is the main saving of code mode.
 - **Not done:** prompt tuning for the success rate (naming rule, verify-then-fix loop, rollback on retry), more runs and a stronger model. AC-2 stays open until the success rate is equal or better.
 
+### 16.8 Changes from the design-run analysis (2026-12-18)
+
+Small fixes taken from the process and agent analyses of the gallery runs (artifact "design experiments and gallery run"):
+- **Controlled model errors** (`src/utils/modelErrors.js`): spend limit, quota, auth, rate limit, context window, outage, network and abort are classified, redacted and shown as one actionable sentence; the E2E `agent-run` returns `ok: false` with `errorType`.
+- **Token handler** (`tokenHandlers.js`): uses the plugin API 1.7 object signatures `addSet({ name, active })` and `addToken({ type, name, value })` (positional fallback only on `TypeError`); new sets are active unless `activate: false`.
+- **Drawer agent:** `executionMode` is now `code` (was `hybrid`), `maxSteps: 40`, `delegates: false`; the "tokens on EVERY shape" rule is replaced, an autonomy rule (never stop after empty boards) is added and the mandatory page inspection is removed.
+- **Shared instructions:** delegate only when needed; carry out clear requests completely without asking for confirmation. Leaf agents (`delegates: false`: Drawer, ComponentBuilder, Modifier) no longer get `send-query-to-agent` and `pass-conversation-to-agent`.
+- **Code-mode prompt:** look shapes up by name, never paste ids from memory, never re-create a board without checking, and the cheat sheet lists `createShapeFromSvg`, group, clone, shadows and gradients.
+- **Agents:** per-agent step limit through `stopWhen: stepCountIs(agent.maxSteps ?? 20)`.
+- **Not yet verified live:** the effect of these changes on run time, call count and success rate needs new E2E runs (key budget exhausted). Formal models are unchanged (no lifecycle or hardening behaviour changed).
+
