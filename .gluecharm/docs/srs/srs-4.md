@@ -2,7 +2,7 @@
 
 **Document ID:** SRS-4
 **Title:** Redesign Settings > AI Settings so that choosing a provider, adding a key and picking models is one guided flow
-**Version:** 0.1 (draft)
+**Version:** 0.3 (draft: default-model rule decided, one spike per open question)
 **Status:** For review
 **Last updated:** 2026-12-18
 
@@ -70,7 +70,9 @@ Setting up the plugin today means reading two optional key fields, pressing "Che
 
 ### FR-4: Per-provider lists and defaults
 - **FR-4.1** The model list for a capability SHALL contain only models of the provider serving that capability.
-- **FR-4.2** After the lists are fetched, each capability without a selection SHALL receive a recommended default from its provider (the recommended models are Open Question 1).
+- **FR-4.2** After the lists are fetched, each capability without a selection SHALL receive a recommended default from its provider. The rule (decided 2026-12-18): **the cheapest model of the latest generation** that the provider offers for that capability.
+- **FR-4.2a** The defaults SHALL come from a small table kept in code, one entry per provider and capability, chosen by the FR-4.2 rule and checked against the provider's price page whenever the table is updated. OpenAI's `/v1/models` returns no prices or generations, so the rule cannot be computed at run time for OpenAI.
+- **FR-4.2b** If the table's model is missing from the fetched list (retired, or not available to this key), the default SHALL fall back to the cheapest model of that capability in the fetched list. For OpenRouter this uses the `pricing` field of `/api/v1/models`. For OpenAI, which has no prices, it uses the first model of the newest family in the table's fallback order.
 - **FR-4.3** Each capability SHALL show its selected model, its provider and a **Change** control.
 
 ### FR-5: Overrides
@@ -107,18 +109,102 @@ Setting up the plugin today means reading two optional key fields, pressing "Che
 
 | Risk | Mitigation |
 |---|---|
-| Changing the embedding model may not match the embedded knowledge bases | Open Question 2; warn on change until answered |
+| Changing the embedding model may not match the embedded knowledge bases | Spike S-1 (§8.1): early result says the live knowledge bases do not use it |
 | Automatic checking can fire on every keystroke | Check on paste or blur only (FR-2.1) |
 | A stale check result for a provider that is no longer in use | FR-3.1: lists are fetched only for providers in use; modeled in §10 |
 | Migration picks the wrong primary provider | FR-8.1 order; the user can change it in step 1 |
 
 ## 8. Open questions
 
-1. Which model is the recommended default per provider and capability?
-2. Are the bundled knowledge bases (`public/*RagToolContents.zip`) tied to one embedding model? If so, changing the embedding model needs a warning, or a re-embedding step.
-3. Should setup require an image model, or is "images off" acceptable (FR-6.2)?
-4. Does OpenRouter serve embeddings for this key type? The code calls `/embeddings/models`; the current help text says otherwise.
-5. Should the text model also be overridable, for example text from OpenRouter and everything else from OpenAI? FR-5.4 says no for now.
+Each open question has a spike that resolves it. The spikes are time-boxed; each one ends by recording its outcome in its section and updating the requirements it names.
+
+| # | Question | Spike | Status |
+|---|---|---|---|
+| 1 | Which model is the default per provider and capability? | Rule **decided 2026-12-18**: the cheapest model of the latest generation (FR-4.2). The model IDs come from **S-2** (§8.2) | Rule decided, IDs open |
+| 2 | Are the bundled knowledge bases tied to one embedding model? | **S-1** (§8.1) | Early answer: no |
+| 3 | Should setup require an image model, or is "images off" acceptable (FR-6.2)? | **S-3** (§8.3) | Open |
+| 4 | Does OpenRouter serve embeddings for a normal key? | **S-4** (§8.4), only needed if S-1 keeps embeddings in the setup | Open |
+| 5 | Should the text model also be overridable (FR-5.4)? | **S-5** (§8.5) | Open |
+
+Order: S-1 first (it can remove embeddings from the setup and make S-4 unnecessary), then S-2 and S-3, then S-4 if still needed, then S-5.
+
+### 8.1 Spike S-1: do the knowledge bases depend on the user's embedding model?
+
+**Question.** If the user changes the embedding model (or its provider), do the bundled knowledge bases stop working, so the UI needs a warning or a re-embedding step?
+
+**Early findings (2026-12-18, from reading the code and decoding the files):**
+
+| Fact | Evidence |
+|---|---|
+| Both RAG tools search with `embeddingModel: 'orama'`, which is Orama's hybrid search (full text plus vectors). The query vector is made in the browser by `@orama/plugin-embeddings`. | `src/assets/tools/ragTools.js` (two calls), `src/utils/ragUtils.js` (`searchOramaDb`, `initializeOramaDb`) |
+| `@orama/plugin-embeddings` uses TensorFlow.js Universal Sentence Encoder, which outputs 512-dimension vectors. | `node_modules/@orama/plugin-embeddings/package.json` (dependency `@tensorflow-models/universal-sentence-encoder`) |
+| `penpotRagToolContents.zip` (525 docs) and `designRagToolContents.zip` (218 docs) store 512-dimension vectors. | decoded with gunzip, hex and msgpack, then the length of `embedding` on 200 docs each |
+| `iconsRagToolContents.zip` (11 docs) stores 3072-dimension vectors, the size of OpenAI `text-embedding-3-large`. No tool loads this file. | same decoding; `grep RagToolContents src` finds only the two files above |
+| `$selectedEmbeddingModel` is read nowhere outside the settings store and form. The code path that calls OpenAI or OpenRouter for a query vector (`getQueryEmbedding`) is reached only when `embeddingModel !== 'orama'`, and no caller does that. | `grep selectedEmbeddingModel src`; `src/utils/ragUtils.js` |
+
+**Early answer.** No: the knowledge bases in use are tied to Orama's local model, not to the user's embedding model. Today the embedding setting has no effect at run time.
+
+**Remaining steps (spike is open until these are done):**
+1. In the running plugin with no API key, call both RAG tools and confirm they return results. This proves that no provider call is needed.
+2. Find out how the three files were built (no build script is in the repo). Confirm the model behind the 512-dimension vectors and the one behind the icons file.
+3. Decide what the icons file is for. Either wire it to a tool (it would then need OpenAI `text-embedding-3-large` query vectors, so the embedding provider matters) or remove it.
+4. Record the outcome here and update the requirements.
+
+**Effect on this SRS if confirmed.** Embeddings would not be needed for setup. FR-6.1 would drop the embedding conditions; the embeddings row would move under an "Advanced" disclosure or be removed; the provider cards (FR-1.2) would stop listing embeddings; the Quint model (§10) would drop `embP`/`selE` from `complete`. Until the spike closes, the requirements stay as written.
+
+**Time box:** half a day. **Exit:** steps 1 to 4 recorded.
+
+### 8.2 Spike S-2: fill in the default-model table
+
+**Question.** Which model IDs does the FR-4.2 rule (cheapest model of the latest generation) give today, per provider and capability?
+
+**What we know.** OpenAI's `/v1/models` returns IDs only (no price, no generation), so the table must be filled from the price pages. OpenRouter's `/api/v1/models` returns `pricing` and `created` per model; `fetchModels` already reads that endpoint (`src/stores/settingsStore.js`).
+
+**Steps:**
+1. For OpenAI and for OpenRouter, list the latest generation per capability (text, embeddings, images) from the provider's model and price pages, and pick the cheapest model in it.
+2. Check that each pick appears in the list `fetchModels` returns for a normal key, and that it passes the current filters (for example `OPENAI_EMBEDDING_PATTERN` for embeddings).
+3. Check that each text pick supports tool calling, which the agents need: run one short agent turn with it.
+4. Write the table (provider, capability, model ID, price, date checked) here and in code as FR-4.2a describes, plus the fallback order for FR-4.2b.
+
+**Time box:** half a day. **Exit:** the table is in this section with the date checked, and every text pick completed a tool-calling turn. **Updates:** FR-4.2a (IDs), AC-9.
+
+### 8.3 Spike S-3: is an image model required?
+
+**Question.** Can setup be complete without an image model (FR-6.2), and what should the user see when an agent needs one?
+
+**What we know (2026-12-18).** Only the Illustrator agent and the director agents' list reference the image tools (`generate-image`, `set-image-from-url`): `src/assets/agents/illustratorAgent.js`, `src/assets/directorAgents.js`. With no image model, `createImageModelInstance` throws "Selected image model … not found" (`src/utils/modelUtils.js`), so the tool fails rather than the whole setup.
+
+**Steps:**
+1. With no image model selected, run a request that routes to the Illustrator and record what the user sees: the tool error, the agent's reply, and whether the turn ends cleanly.
+2. Check whether any other agent or code-mode script calls the image tools.
+3. Decide: images optional with a clear message ("Image generation is off. Choose an image model in AI Settings.") or images required. Optional is the current proposal.
+4. If optional, define the message and where it appears (tool result text, and a hint on the image row).
+
+**Time box:** 2 hours. **Exit:** decision recorded with the step 1 transcript. **Updates:** FR-6.2, `inv_completeSound` stays as it is if images remain optional.
+
+### 8.4 Spike S-4: does OpenRouter serve embeddings?
+
+**Run only if S-1 keeps embeddings in the setup.**
+
+**Question.** With a normal OpenRouter key, can the plugin list and call embedding models? The help text says no; `fetchModels` calls `https://openrouter.ai/api/v1/embeddings/models` and `ragUtils.js` has an OpenRouter embeddings URL.
+
+**Steps:**
+1. With a test OpenRouter key, call `/api/v1/embeddings/models` and record the status and the number of models.
+2. Call `/api/v1/embeddings` with one listed model and a short input from the plugin's origin (to see CORS as well) and record the vector length.
+3. Record which embedding models are available and their prices.
+
+**Time box:** 2 hours. **Exit:** steps 1 to 3 recorded. **Updates:** FR-1.2 (what the OpenRouter card lists), FR-9.1 (help text), and whether an embeddings override toward OpenAI is ever needed (FR-5).
+
+### 8.5 Spike S-5: should text be overridable?
+
+**Question.** Is there a real need for text from one provider and embeddings or images from the other, beyond what FR-5 allows (FR-5.4 fixes text to the primary provider)?
+
+**Steps:**
+1. List the realistic mixes: OpenRouter for text (more models) with OpenAI images, and OpenAI for text with OpenRouter images. Check which ones FR-5 already covers by choosing the right primary provider.
+2. Find a case FR-5 cannot express. If there is none, FR-5.4 stands and the question closes.
+3. If there is one, estimate the cost: a text override adds a provider row to step 3 and one more state variable to the Quint model.
+
+**Time box:** 1 hour. **Exit:** the cases from step 1, and a yes or no. **Updates:** FR-5.4 and, if yes, §10.
 
 ## 9. Acceptance criteria
 
@@ -132,6 +218,8 @@ Setting up the plugin today means reading two optional key fields, pressing "Che
 | **AC-6** | A key rejected after being valid clears the models it served and re-locks the tabs. | FR-7.1 | Pending |
 | **AC-7** | A user upgraded with OpenRouter-only settings lands on the summary state with OpenRouter selected and no action. | FR-8 | Pending |
 | **AC-8** | The key is masked by default; the whole flow works with the keyboard only. | FR-2.3, NFR-2 | Pending |
+| **AC-9** | With fresh settings, each capability's default is the table entry for that provider (FR-4.2a). With the table entry removed from the fetched list, the default is the cheapest model of that capability (FR-4.2b). | FR-4.2 | Pending |
+| **AC-10** | Spikes S-1 to S-5 are closed: each section in §8 records its outcome and the requirements it names are updated (S-4 may close as not needed). | §8 | Pending |
 
 ## 10. Formal verification
 
@@ -179,4 +267,5 @@ A passing bounded check is evidence, not proof. The bounds are those in the tabl
 1. Settings store: primary provider and overrides, per-provider fetching and defaults, migration (FR-3 to FR-8), with unit tests.
 2. Setup page: provider cards, key step with automatic checking, model rows, summary state (FR-1, FR-2, FR-4, FR-6).
 3. Unlock the tabs on the new rule and fix the copy (FR-6.4, FR-9).
-4. Answer the open questions and tune the defaults.
+0. Run the spikes in the order in §8: S-1 first (it decides whether embeddings are part of the setup at all), then S-2 and S-3, then S-4 if needed, then S-5.
+4. Answer the open questions and fill in the default-model table (FR-4.2a).
