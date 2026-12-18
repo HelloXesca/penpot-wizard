@@ -1,0 +1,201 @@
+[
+ {
+  "name": "flagsDefault",
+  "rtMs": 2,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "tve": false,
+     "nco": false,
+     "wl": "function",
+     "ws": "function"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 1
+   }
+  }
+ },
+ {
+  "name": "errAfterAwait",
+  "rtMs": 52,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "ok": false,
+    "phase": "run",
+    "error": {
+     "name": "TypeError",
+     "message": "Cannot read properties of null (reading 'x')",
+     "stack": "TypeError: Cannot read properties of null (reading 'x') |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:5:10) |   at async Wf (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:331) |   at async eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:2886)"
+    },
+    "count": 0,
+    "durationMs": 51,
+    "result": null
+   }
+  }
+ },
+ {
+  "name": "lineMapOneLine",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "ok": false,
+    "phase": "run",
+    "error": {
+     "name": "TypeError",
+     "message": "notDefinedFn is not a function",
+     "stack": "TypeError: notDefinedFn is not a function |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:5:5) |   at anonymous (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:6:3) |   at Wf (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:351) |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:2892) |   at https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:871:31803"
+    },
+    "count": 0,
+    "durationMs": 0,
+    "result": null
+   }
+  }
+ },
+ {
+  "name": "lineMapMultiLine",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "ok": false,
+    "phase": "run",
+    "error": {
+     "name": "TypeError",
+     "message": "notDefinedFn is not a function",
+     "stack": "TypeError: notDefinedFn is not a function |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:7:5) |   at anonymous (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:8:3) |   at Wf (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:351) |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:2892) |   at https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:871:31803"
+    },
+    "count": 0,
+    "durationMs": 1,
+    "result": null
+   }
+  }
+ },
+ {
+  "name": "lineMapNoInstr",
+  "rtMs": 0,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "ok": false,
+    "phase": "run",
+    "error": {
+     "name": "TypeError",
+     "message": "notDefinedFn is not a function",
+     "stack": "TypeError: notDefinedFn is not a function |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:5:5) |   at anonymous (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:6:3) |   at Wf (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:351) |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:2892) |   at https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:871:31803"
+    },
+    "count": 0,
+    "durationMs": 0,
+    "result": null
+   }
+  }
+ },
+ {
+  "name": "lineMapInLoop",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "ok": false,
+    "phase": "run",
+    "error": {
+     "name": "Error",
+     "message": "at line 2",
+     "stack": "Error: at line 2 |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:4:24) |   at anonymous (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:6:3) |   at Wf (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:351) |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:2892) |   at https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:871:31803"
+    },
+    "count": 3,
+    "durationMs": 1,
+    "result": null
+   }
+  }
+ },
+ {
+  "name": "syntaxErr",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "scan rejected",
+   "payload": {
+    "logs": [],
+    "ok": false,
+    "phase": "scan",
+    "error": {
+     "name": "ScriptRejected",
+     "message": "SyntaxError: Unexpected token (1:10)",
+     "stack": "ScriptRejected: SyntaxError: Unexpected token (1:10) |   at new vs (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:79:2660) |   at Vf (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:79:2886) |   at Wf (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:81:2153) |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:2892) |   at https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:871:31803",
+     "loc": {
+      "line": 1,
+      "column": 10
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "syntaxErrNoInstr",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "ok": false,
+    "phase": "run",
+    "error": {
+     "name": "SyntaxError",
+     "message": "Unexpected token ';'",
+     "stack": "SyntaxError: Unexpected token ';' |   at new Function (<anonymous>) |   at new t (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:787:36052) |   at Wf (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:10) |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:2892) |   at https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:871:31803"
+    },
+    "count": 0,
+    "durationMs": 0,
+    "result": null
+   }
+  }
+ },
+ {
+  "name": "waitSaveTiming",
+  "rtMs": 90,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": "ok",
+    "ok": true,
+    "waitSaveMs": 81,
+    "count": 0,
+    "durationMs": 89
+   }
+  }
+ }
+]

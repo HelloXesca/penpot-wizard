@@ -78,6 +78,21 @@ export const functionTools = [
       return response;
     },
   },{
+    id: "get-shape",
+    name: "getShape",
+    description: `
+      Use this tool to read one shape by ID. Returns its current properties
+      (type, name, position, size, fills, strokes, parent, children when present).
+      Use it to inspect a shape before modifying it or to verify a result.
+    `,
+    inputSchema: z.object({
+      shapeId: z.string().min(1).describe('ID of the shape to read'),
+    }),
+    function: async ({ shapeId }) => {
+      const response = await sendMessageToPlugin(ClientQueryType.GET_SHAPE, { shapeId });
+      return response;
+    },
+  },{
     id: "get-device-size-presets",
     name: "getDeviceSizePresets",
     description: `

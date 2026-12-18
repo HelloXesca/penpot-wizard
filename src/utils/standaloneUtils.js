@@ -44,6 +44,39 @@ export const STANDALONE_MOCK_RESPONSES = {
       fonts: [{ name: 'Inter', fontId: 'inter', fontFamily: 'Inter' }],
     },
   },
+  [ClientQueryType.SCRIPT_CAPS]: {
+    success: true,
+    message: 'Standalone mode - no script evaluator',
+    payload: {
+      evaluator: 'none',
+      fetchRemoved: false,
+      undoBlock: false,
+      waitForSave: false,
+      waitForLayoutUpdate: false,
+      flags: {},
+      penpotVersion: null,
+    },
+  },
+  [ClientQueryType.SCRIPT_RUN]: {
+    success: false,
+    message: 'Standalone mode - scripts cannot run',
+    payload: { error: 'Script execution unavailable in standalone mode' },
+  },
+  [ClientQueryType.SCRIPT_ABORT]: {
+    success: true,
+    message: 'Standalone mode - nothing to abort',
+    payload: { known: false },
+  },
+  [ClientQueryType.SCRIPT_BEGIN]: {
+    success: true,
+    message: 'Standalone mode - no undo block',
+    payload: { undoGrouped: false },
+  },
+  [ClientQueryType.SCRIPT_END]: {
+    success: true,
+    message: 'Standalone mode - nothing to end',
+    payload: { deleted: 0, deleteFailures: [] },
+  },
 };
 
 export const getMockResponse = (type) => {

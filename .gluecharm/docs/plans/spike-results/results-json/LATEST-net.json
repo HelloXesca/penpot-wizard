@@ -1,0 +1,291 @@
+[
+ {
+  "name": "globals",
+  "rtMs": 2,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "out": {
+      "fetch": "undefined",
+      "XMLHttpRequest": "undefined",
+      "WebSocket": "undefined",
+      "Worker": "undefined",
+      "SharedWorker": "undefined",
+      "importScripts": "undefined",
+      "navigator": "undefined",
+      "Image": "undefined",
+      "WebAssembly": "undefined",
+      "EventSource": "undefined",
+      "Request": "undefined",
+      "Response": "undefined",
+      "URL": "undefined",
+      "Blob": "undefined",
+      "structuredClone": "function",
+      "setTimeout": "function",
+      "setInterval": "function",
+      "queueMicrotask": "undefined",
+      "Compartment": "function",
+      "lockdown": "function",
+      "harden": "function",
+      "Reflect": "object",
+      "Proxy": "function",
+      "window": "undefined",
+      "document": "undefined",
+      "self": "undefined",
+      "top": "undefined",
+      "parent": "undefined",
+      "location": "undefined",
+      "localStorage": "undefined",
+      "indexedDB": "undefined",
+      "caches": "undefined",
+      "crypto": "undefined",
+      "BroadcastChannel": "undefined",
+      "MessageChannel": "undefined",
+      "postMessage": "undefined",
+      "open": "undefined",
+      "alert": "undefined",
+      "performance": "undefined",
+      "console": "object",
+      "Function": "function",
+      "Symbol": "function"
+     },
+     "own": "Infinity,NaN,undefined,isFinite,isNaN,parseFloat,parseInt,decodeURI,decodeURIComponent,encodeURI,encodeURIComponent,Array,ArrayBuffer,BigInt,BigInt64Array,BigUint64Array,Boolean,DataView,EvalError,Int8Array,Int16Array,Int32Array,Map,Number,Object,Promise,Proxy,RangeError,ReferenceError,Set,String,SyntaxError,TypeError,Uint8Array,Uint8ClampedArray,Uint16Array,Uint32Array,URIError,WeakMap,WeakSet,Iterator,AggregateError,JSON,Reflect,TextEncoder,TextDecoder,escape,unescape,lockdown,harden,Date,Error,RegExp,Symbol,Math,Temporal,globalThis,Compartment,eval,Function,penpot,setTimeout,clearTimeout,setInterval,clearInterval,Float32Array,Float64Array,Atomics,Intl,console,devicePixelRatio,atob,btoa,structuredClone,__zod_globalConfig,__zod_globalRegistry,zzS"
+    },
+    "ok": true,
+    "count": 42,
+    "durationMs": 1
+   }
+  }
+ },
+ {
+  "name": "penpotWalk",
+  "rtMs": 19,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 2,
+    "result": {
+     "visited": 357,
+     "hits": [
+      "penpot.location",
+      "penpot.root.parent"
+     ],
+     "protoNames": [
+      "Object",
+      "Function",
+      "$G__26981$$",
+      "Array",
+      "$cljs$core$UUID$$"
+     ]
+    },
+    "ok": true,
+    "count": 12244,
+    "durationMs": 18
+   }
+  }
+ },
+ {
+  "name": "ctorChains",
+  "rtMs": 3,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": {
+     "penpotCtor": "",
+     "penpotCtorCall": "THROW Function.prototype.constructor is not a valid constructor.",
+     "shapeCtorCall": "THROW Function.prototype.constructor is not a valid constructor.",
+     "uiSendCtor": "THROW Function.prototype.constructor is not a valid constructor.",
+     "asyncCtor": "THROW Function.prototype.constructor is not a valid constructor.",
+     "reflectCtor": "undefined",
+     "bindCall": "undefined",
+     "prepareStackTrace": "string",
+     "errorProtoFrozen": "true/true",
+     "protoPollution": "THROW Cannot add property polluted, object is not extensible",
+     "arrayProtoPollution": "THROW Cannot assign to read only property 'push' of 'root.%ArrayPrototype%.push'",
+     "structuredClone": "THROW Illegal invocation",
+     "wasm": "undefined",
+     "shapePrototypeKeys": "constructor"
+    },
+    "ok": true,
+    "count": 28,
+    "durationMs": 3
+   }
+  }
+ },
+ {
+  "name": "dynImport",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "scan rejected",
+   "payload": {
+    "logs": [],
+    "ok": false,
+    "phase": "scan",
+    "error": {
+     "name": "ScriptRejected",
+     "message": "1:12 dynamic import is not allowed",
+     "stack": "ScriptRejected: 1:12 dynamic import is not allowed |   at new vs (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:79:2660) |   at Vf (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:79:4431) |   at Wf (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:81:2153) |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:2892) |   at https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:871:31803",
+     "loc": {
+      "msg": "dynamic import is not allowed",
+      "line": 1,
+      "column": 12
+     },
+     "violations": [
+      {
+       "msg": "dynamic import is not allowed",
+       "line": 1,
+       "column": 12
+      }
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "localStorageKeys",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "keys": []
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 1
+   }
+  }
+ },
+ {
+  "name": "currentUser",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "hasName": true,
+     "keys": [
+      "id",
+      "name",
+      "avatarUrl",
+      "color",
+      "sessionId"
+     ]
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 0
+   }
+  }
+ },
+ {
+  "name": "management",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "t": "undefined",
+     "keys": null
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 0
+   }
+  }
+ },
+ {
+  "name": "svgImageEgress",
+  "rtMs": 104,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": "created group",
+    "ok": true,
+    "count": 0,
+    "durationMs": 103
+   }
+  }
+ },
+ {
+  "name": "uploadMediaUrlEgress",
+  "rtMs": 73,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "threw": "http error"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 68
+   }
+  }
+ },
+ {
+  "name": "uiSendMessage",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": "sent",
+    "ok": true,
+    "count": 0,
+    "durationMs": 1
+   }
+  }
+ },
+ {
+  "name": "uiStray",
+  "rtMs": 0,
+  "res": {
+   "payload": {
+    "ok": true,
+    "result": {
+     "strayMessages": [
+      "{\"fromScript\":\"hello-side-channel\"}"
+     ],
+     "origin": "http://localhost:5174"
+    }
+   }
+  }
+ }
+]

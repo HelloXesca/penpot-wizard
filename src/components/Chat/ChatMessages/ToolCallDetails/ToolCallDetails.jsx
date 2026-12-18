@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import styles from '../ChatMessages.module.css'
+import ScriptCallDetails from './ScriptCallDetails'
+import { normalizeScriptOutput } from './scriptCallHelpers'
 
 /**
  * Filters output to only include success, payload, and error fields
@@ -101,8 +103,12 @@ function ToolCallDetails({ toolCall, isNested = false }) {
     typeof filteredOutput === 'object' &&
     filteredOutput !== null &&
     filteredOutput.success === false
+  const isScript = toolCall.toolName === 'run-script'
+  const scriptOutput = isScript ? normalizeScriptOutput(toolCall.output) : null
   const effectiveState =
-    toolCall.state === 'success' && isOutputFailure ? 'error' : toolCall.state
+    toolCall.state === 'success' && (isOutputFailure || (scriptOutput && !scriptOutput.success))
+      ? 'error'
+      : toolCall.state
 
   const stateDisplay = getStateDisplay(effectiveState)
   const formattedInput = formatData(toolCall.input)
@@ -132,8 +138,10 @@ function ToolCallDetails({ toolCall, isNested = false }) {
       
       <div className={`${styles.toolCallBody} ${isExpanded ? styles.expanded : ''}`}>
         <div className={styles.toolCallBodyContent}>
+          {isScript && <ScriptCallDetails toolCall={toolCall} state={effectiveState} />}
+
           {/* Input Section */}
-          {formattedInput && (
+          {!isScript && formattedInput && (
             <div className={styles.toolCallSection}>
               <div className={styles.toolCallSectionTitle}>Input</div>
               <div className={styles.toolCallData}>{formattedInput}</div>
@@ -141,7 +149,7 @@ function ToolCallDetails({ toolCall, isNested = false }) {
           )}
           
           {/* Output Section - title with message when present, content = payload only */}
-          {effectiveState !== 'started' && hasOutput && (
+          {!isScript && effectiveState !== 'started' && hasOutput && (
             <div className={styles.toolCallSection}>
               <div className={`${styles.toolCallSectionTitle} ${isOutputFailure ? styles.toolCallSectionTitleError : ''}`}>
                 {isOutputFailure && <span className={styles.toolCallOutputErrorIcon}>✗</span>}
@@ -170,7 +178,7 @@ function ToolCallDetails({ toolCall, isNested = false }) {
           )}
           
           {/* Empty state when tool is still running */}
-          {effectiveState === 'started' && !hasNestedToolCalls && (
+          {!isScript && effectiveState === 'started' && !hasNestedToolCalls && (
             <div className={styles.toolCallEmpty}>
               Tool is running...
             </div>

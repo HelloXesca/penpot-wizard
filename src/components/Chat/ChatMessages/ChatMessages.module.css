@@ -353,3 +353,74 @@
   font-style: italic;
   font-size: 11px;
 }
+
+/* run-script tool call */
+.scriptDescription {
+  font-size: 12px;
+  color: var(--foreground-primary);
+}
+
+.scriptToggle {
+  background: none;
+  border: none;
+  padding: 0;
+  margin-left: 4px;
+  color: var(--foreground-secondary);
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.scriptCode {
+  white-space: pre;
+  word-break: normal;
+}
+
+.scriptCodeLine {
+  display: flex;
+  gap: 8px;
+}
+
+.scriptCodeLineFailing {
+  background-color: rgba(255, 107, 107, 0.2);
+}
+
+.scriptLineNo {
+  flex: 0 0 28px;
+  text-align: right;
+  color: var(--foreground-secondary);
+  user-select: none;
+}
+
+.scriptLineText {
+  flex: 1;
+}
+
+.scriptNotice {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--foreground-primary);
+  background-color: rgba(255, 212, 59, 0.15);
+  border-left: 2px solid #ffd43b;
+}
+
+.scriptNote {
+  margin-top: 4px;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--foreground-secondary);
+}
+
+.scriptErrorMessage {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: #ff6b6b;
+}
+
+.scriptStats {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--foreground-secondary);
+}

@@ -1,0 +1,21 @@
+[
+ {
+  "name": "setTimeoutStringEvaluates",
+  "rtMs": 102,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": {
+     "zzS": 0
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 102
+   }
+  }
+ }
+]

@@ -1,0 +1,19 @@
+[
+ {
+  "name": "count",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {},
+    "ok": true,
+    "count": 0,
+    "durationMs": 1
+   }
+  }
+ }
+]

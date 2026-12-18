@@ -1,48 +1,40 @@
+// MUST stay the first import: makes zod jitless before zod is evaluated (FR-4.7, see hardening.js).
+import './script/realmPrelude';
 import {
   PluginMessageType,
   ClientQueryType,
   MessageSourceName,
 } from '../types/types';
 
-import {
-  handleDrawShape,
-  handleCreateGroup,
-  handleModifyShape,
-  handleModifyBoard,
-  handleModifyTextRange,
-  handleRotateShape,
-  handleCloneShape,
-  handleDeleteShape,
-  handleBringToFrontShape,
-  handleBringForwardShape,
-  handleSendToBackShape,
-  handleSendBackwardShape,
-  handleConvertShapesToBoard,
-  handleConvertShapesToComponent,
-  handleCreateBoolean,
-  handleUngroupShape,
-  handleAlignShapes,
-  handleDistributeShapes,
-  handleAddInteraction,
-  handleCreateFlow,
-  handleRemoveFlow,
-  handleCreateTokensSet,
-  handleActivateTokensSet,
-  handleApplyTokens,
-  handleGetTokensSets,
-  handleRemoveTokensSet,
-  handleModifyTokensSet,
-} from './drawHandlers';
+import { dispatchClientQuery } from './dispatch';
+import { hardenRealm } from './script/hardening';
+import { getCaps } from './script/caps';
+import { configureScriptRunner, handleScriptRun, handleScriptAbort } from './script/scriptRunner';
+import { scriptableTools } from '../assets/tools/scriptableTools';
 
-import {
-  handleGetUserData,
-  handleGetFonts,
-  handleAddImage,
-  handleCreateShapeFromSvg,
-  getCurrentPage,
-  getSelectedShapes,
-  handleGetShape,
-} from './mainHandlers';
+// Private references captured BEFORE hardening (FR-4.7, Quint guard G_ORDER): the
+// script runner keeps working once the realm loses these globals.
+const privateRefs = {
+  setTimeout: globalThis.setTimeout.bind(globalThis),
+  clearTimeout: globalThis.clearTimeout.bind(globalThis),
+  now: Date.now.bind(Date),
+  Function: globalThis['Func' + 'tion'],
+  Compartment: typeof globalThis.Compartment === 'function' ? globalThis.Compartment : undefined,
+};
+
+// Hardening (SRS-3 FR-4.7): deletes fetch, Function, eval, Compartment, lockdown, harden,
+// setTimeout, setInterval; freezes __zod_* globals. See script/hardening.js.
+hardenRealm(privateRefs);
+
+// Caps are probed with the private refs (the globals are gone now). SCRIPT_RUN is only
+// reachable through onMessage below, registered after hardening (G_GATE).
+const scriptCaps = getCaps(privateRefs);
+configureScriptRunner({
+  refs: privateRefs,
+  caps: scriptCaps,
+  tools: scriptableTools,
+  getPenpot: () => penpot,
+});
 
 console.log('AI Agent Chat Plugin loaded successfully!')
 
@@ -85,153 +77,15 @@ penpot.ui.onMessage(async (message) => {
   }
 
   try {
-  switch (type) {
-    case ClientQueryType.DRAW_SHAPE:
-      responseMessage = handleDrawShape(payload);
-      break;
-
-    case ClientQueryType.ADD_IMAGE:
-      responseMessage = await handleAddImage(payload);
-      break;
-
-    case ClientQueryType.CREATE_SHAPE_FROM_SVG:
-      responseMessage = handleCreateShapeFromSvg(payload);
-      break;
-
-    case ClientQueryType.CREATE_GROUP:
-      responseMessage = handleCreateGroup(payload);
-      break;
-
-    case ClientQueryType.MODIFY_BOARD:
-      responseMessage = handleModifyBoard(payload);
-      break;
-
-    case ClientQueryType.CONVERT_SHAPES_TO_BOARD:
-      responseMessage = handleConvertShapesToBoard(payload);
-      break;
-
-    case ClientQueryType.CONVERT_SHAPES_TO_COMPONENT:
-      responseMessage = handleConvertShapesToComponent(payload);
-      break;
-
-    case ClientQueryType.CREATE_BOOLEAN:
-      responseMessage = handleCreateBoolean(payload);
-      break;
-
-    case ClientQueryType.UNGROUP_SHAPE:
-      responseMessage = handleUngroupShape(payload);
-      break;
-
-    case ClientQueryType.ALIGN_SHAPES:
-      responseMessage = handleAlignShapes(payload);
-      break;
-
-    case ClientQueryType.DISTRIBUTE_SHAPES:
-      responseMessage = handleDistributeShapes(payload);
-      break;
-
-    case ClientQueryType.ADD_INTERACTION:
-      responseMessage = handleAddInteraction(payload);
-      break;
-
-    case ClientQueryType.CREATE_FLOW:
-      responseMessage = handleCreateFlow(payload);
-      break;
-
-    case ClientQueryType.REMOVE_FLOW:
-      responseMessage = handleRemoveFlow(payload);
-      break;
-
-    case ClientQueryType.CREATE_TOKENS_SET:
-      responseMessage = handleCreateTokensSet(payload);
-      break;
-
-    case ClientQueryType.ACTIVATE_TOKENS_SET:
-      responseMessage = handleActivateTokensSet(payload);
-      break;
-
-    case ClientQueryType.APPLY_TOKENS:
-      responseMessage = handleApplyTokens(payload);
-      break;
-
-    case ClientQueryType.MODIFY_SHAPE:
-      responseMessage = handleModifyShape(payload);
-      break;
-
-    case ClientQueryType.MODIFY_TEXT_RANGE:
-      responseMessage = handleModifyTextRange(payload);
-      break;
-
-    case ClientQueryType.ROTATE_SHAPE:
-      responseMessage = handleRotateShape(payload);
-      break;
-
-    case ClientQueryType.CLONE_SHAPE:
-      responseMessage = handleCloneShape(payload);
-      break;
-
-    case ClientQueryType.DELETE_SHAPE:
-      responseMessage = handleDeleteShape(payload);
-      break;
-
-    case ClientQueryType.BRING_TO_FRONT_SHAPE:
-      responseMessage = handleBringToFrontShape(payload);
-      break;
-
-    case ClientQueryType.BRING_FORWARD_SHAPE:
-      responseMessage = handleBringForwardShape(payload);
-      break;
-
-    case ClientQueryType.SEND_TO_BACK_SHAPE:
-      responseMessage = handleSendToBackShape(payload);
-      break;
-
-    case ClientQueryType.SEND_BACKWARD_SHAPE:
-      responseMessage = handleSendBackwardShape(payload);
-      break;
-
-    case ClientQueryType.GET_USER_DATA:
-      responseMessage = handleGetUserData();
-      break;
-
-    case ClientQueryType.GET_TOKENS_SETS:
-      responseMessage = handleGetTokensSets();
-      break;
-
-    case ClientQueryType.REMOVE_TOKENS_SET:
-      responseMessage = handleRemoveTokensSet(payload);
-      break;
-
-    case ClientQueryType.MODIFY_TOKENS_SET:
-      responseMessage = handleModifyTokensSet(payload);
-      break;
-
-    case ClientQueryType.GET_CURRENT_PAGE:
-      responseMessage = getCurrentPage();
-      break;
-
-    case ClientQueryType.GET_SHAPE:
-      responseMessage = handleGetShape(payload);
-      break;
-
-    case ClientQueryType.GET_SELECTED_SHAPES:
-      responseMessage = getSelectedShapes();
-      break;
-
-    case ClientQueryType.GET_FONTS:
-      responseMessage = handleGetFonts(payload);
-      break;
-
-    default:
-      responseMessage = {
-        success: false,
-        message: `unknown command: ${type}`,
-        payload: {
-          error: `Unknown command: ${type}`,
-        },
-      };
-      break;
-  }
+    if (type === ClientQueryType.SCRIPT_CAPS) {
+      responseMessage = { success: true, message: 'Script capabilities', payload: scriptCaps };
+    } else if (type === ClientQueryType.SCRIPT_RUN) {
+      responseMessage = await handleScriptRun(payload);
+    } else if (type === ClientQueryType.SCRIPT_ABORT) {
+      responseMessage = handleScriptAbort(payload);
+    } else {
+      responseMessage = await dispatchClientQuery(type, payload);
+    }
   } catch (err) {
     responseMessage = {
       success: false,

@@ -1,0 +1,38 @@
+[
+ {
+  "name": "cleanupAll",
+  "rtMs": 32,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": {
+     "removed": 4
+    },
+    "ok": true,
+    "count": 4,
+    "durationMs": 31
+   }
+  }
+ },
+ {
+  "name": "count",
+  "rtMs": 7,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": {},
+    "ok": true,
+    "count": 0,
+    "durationMs": 2
+   }
+  }
+ }
+]

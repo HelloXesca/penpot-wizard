@@ -1,0 +1,21 @@
+[
+ {
+  "name": "busy1500uninstrumented",
+  "rtMs": 1501,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "result": {
+     "timerScheduledFor": 50,
+     "timerFiredAfterMs": 1500
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 1500
+   }
+  }
+ }
+]

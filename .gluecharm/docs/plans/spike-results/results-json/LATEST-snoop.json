@@ -1,0 +1,57 @@
+[
+ {
+  "name": "registerOnMessage",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "result": "registered",
+    "ok": true,
+    "count": 0,
+    "durationMs": 0
+   }
+  }
+ },
+ {
+  "name": "bridgeStillWorks",
+  "rtMs": 9,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": "Page 1",
+    "ok": true,
+    "count": 0,
+    "durationMs": 8
+   }
+  }
+ },
+ {
+  "name": "readSnoop",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": {
+     "snooped": [
+      "SPIKE_EXEC",
+      "SPIKE_EXEC"
+     ]
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 1
+   }
+  }
+ }
+]

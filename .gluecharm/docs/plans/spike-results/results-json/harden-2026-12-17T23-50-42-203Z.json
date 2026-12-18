@@ -1,0 +1,16 @@
+[
+ {
+  "name": "harden-fetch",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_HARDEN",
+   "success": true,
+   "message": "hardened",
+   "payload": {
+    "fetch": "function -> delete=true -> undefined",
+    "penpotStillWorks": "string",
+    "realFunctionStillWorks": 42
+   }
+  }
+ }
+]

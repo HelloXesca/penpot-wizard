@@ -1,0 +1,38 @@
+[
+ {
+  "name": "undoNoBlock5",
+  "rtMs": 33,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": null,
+    "ok": true,
+    "count": 5,
+    "durationMs": 32
+   }
+  }
+ },
+ {
+  "name": "count",
+  "rtMs": 5,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "UNDO-NOB": 5
+    },
+    "ok": true,
+    "count": 5,
+    "durationMs": 2
+   }
+  }
+ }
+]

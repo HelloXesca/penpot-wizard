@@ -135,7 +135,27 @@ Acceptance criteria will be marked as **Validated** or **Not validated** after t
 
 ---
 
-## 10. Document history
+## 10. Formal verification
+
+Model: [`specs/quint/srs1_analytics.qnt`](../../../specs/quint/srs1_analytics.qnt) (Quint 0.33.1). Invariant checked: `all_inv`.
+
+| Check | Command (run from repo root) | Bounds | Result (2026-12-18) |
+|---|---|---|---|
+| Typecheck | `quint typecheck specs/quint/srs1_analytics.qnt` | — | Pass |
+| Simulation | `quint run specs/quint/srs1_analytics.qnt --invariant=all_inv --max-samples=3000 --max-steps=20` | 3000 random traces | No violation |
+| Exhaustive (Apalache) | `quint verify specs/quint/srs1_analytics.qnt --invariant=all_inv --max-steps=12` | 12 steps | No violation |
+
+**Covered requirements:** FR-3.1 (no events in dev), FR-3.2 (events possible in production on Vercel), FR-3.3 (no events and no loss of function off Vercel), NFR-2.1 (no cookies); acceptance criteria AC-3 and AC-7.
+
+**Not covered (cannot or not yet formalized):** FR-1, FR-2, FR-4 (packaging, component placement, dashboard setup), NFR-1, AC-1, AC-2, AC-4, AC-5, AC-6. These are checked by build/install steps and manual inspection, not by a state model.
+
+**Model notes:** The model abstracts the library: `<Analytics />` is always mounted (`src/App.jsx`) and an event is delivered only when `env == prod` and `host == vercel`. That behaviour belongs to `@vercel/analytics`, not to project code, so the model encodes an assumption about the library. The FR-3.2 witness is checked by running `--invariant=witnessNeverActive`, which is expected to report a violation (shows the active state is reachable).
+
+A passing bounded check is evidence, not proof: it shows no violation within the stated number of steps over the abstract model, not that the implementation matches the model.
+
+---
+
+## 11. Document history
 
 | Version | Date | Author | Changes |
 |---------|------|--------|---------|
