@@ -2,7 +2,7 @@
 
 **Document ID:** SRS-4
 **Title:** Redesign Settings > AI Settings so that choosing a provider, adding a key and picking models is one guided flow
-**Version:** 0.3 (draft: default-model rule decided, one spike per open question)
+**Version:** 0.4 (draft: spikes run 2026-12-18; three decisions pending, three steps need an API key)
 **Status:** For review
 **Last updated:** 2026-12-18
 
@@ -120,11 +120,18 @@ Each open question has a spike that resolves it. The spikes are time-boxed; each
 
 | # | Question | Spike | Status |
 |---|---|---|---|
-| 1 | Which model is the default per provider and capability? | Rule **decided 2026-12-18**: the cheapest model of the latest generation (FR-4.2). The model IDs come from **S-2** (§8.2) | Rule decided, IDs open |
-| 2 | Are the bundled knowledge bases tied to one embedding model? | **S-1** (§8.1) | Early answer: no |
-| 3 | Should setup require an image model, or is "images off" acceptable (FR-6.2)? | **S-3** (§8.3) | Open |
-| 4 | Does OpenRouter serve embeddings for a normal key? | **S-4** (§8.4), only needed if S-1 keeps embeddings in the setup | Open |
-| 5 | Should the text model also be overridable (FR-5.4)? | **S-5** (§8.5) | Open |
+| 1 | Which model is the default per provider and capability? | Rule **decided 2026-12-18**: the cheapest model of the latest generation (FR-4.2). The model IDs come from **S-2** (§8.2) | IDs proposed; key check pending |
+| 2 | Are the bundled knowledge bases tied to one embedding model? | **S-1** (§8.1) | **Answered: no.** Decision pending on the icons file and on removing embeddings from the setup |
+| 3 | Should setup require an image model, or is "images off" acceptable (FR-6.2)? | **S-3** (§8.3) | Evidence supports optional; decision and a live transcript pending |
+| 4 | Does OpenRouter serve embeddings for a normal key? | **S-4** (§8.4) | **Answered: yes** (43 models listed). Not needed for setup if S-1's decision removes embeddings |
+| 5 | Should the text model also be overridable (FR-5.4)? | **S-5** (§8.5) | **Answered: no.** FR-5.4 stands |
+
+**Decisions needed from the product owner** (the spikes give the evidence; each decision then updates the requirements named):
+- **D-1** (S-1): remove embeddings from the setup flow. Updates FR-1.2, FR-4, FR-5, FR-6.1 and the Quint model (§10).
+- **D-2** (S-1): delete `public/iconsRagToolContents.zip`, which no code loads, and fix the README line that says icons are searched through it.
+- **D-3** (S-3): images optional (FR-6.2 as written).
+
+**Steps that need an API key** (not run: no test key was available in this session): S-2 steps 2 and 3, S-3 step 1, S-4 step 2.
 
 Order: S-1 first (it can remove embeddings from the setup and make S-4 unnecessary), then S-2 and S-3, then S-4 if still needed, then S-5.
 
@@ -152,6 +159,14 @@ Order: S-1 first (it can remove embeddings from the setup and make S-4 unnecessa
 
 **Effect on this SRS if confirmed.** Embeddings would not be needed for setup. FR-6.1 would drop the embedding conditions; the embeddings row would move under an "Advanced" disclosure or be removed; the provider cards (FR-1.2) would stop listing embeddings; the Quint model (§10) would drop `embP`/`selE` from `complete`. Until the spike closes, the requirements stay as written.
 
+**Results (2026-12-18):**
+1. **No key needed: confirmed.** In a dev build (`vite` on a local port) with no OpenAI or OpenRouter key stored, both RAG tools were called with "how to create a flex layout board with components". `penpot-user-guide-rag` returned 10 sections (top: help.penpot.app flexible-layouts, score 0.500) and `design-styles-rag` returned 6 (top: `ai-driven-design:layout`, 0.893), in about 10 s on a cold start. The only network calls were the two `.zip` files and the Universal Sentence Encoder Lite model from `tfhub.dev` and `storage.googleapis.com`. No call went to OpenAI or OpenRouter.
+2. **How the files were built: found.** The generator lived in `ragGenerator/` until commit `cebbd1b` (2026-02-17) removed it; the README points to the external `orama-persistence-generator` repository. In the last version (`git show cebbd1b~1:ragGenerator/...`): the v1 service (`embeddings-service.js`, `EMBEDDING_MODEL = 'orama'`) builds `penpotRagToolContents.zip` and `designRagToolContents.zip` with Orama's local model (512 dimensions). The v2 service (`embeddings-service.v2.js`, `config.iconsRAGv3.js`) uses `openai/text-embedding-3-large` through OpenRouter (3072 dimensions), which matches the vectors in `iconsRagToolContents.zip`.
+3. **The icons file: unused.** The icon tools (`get-icon-list`, `draw-icon` in `src/assets/tools/iconsTool.js`) read `iconsToolCatalog.json` and `/icon-lists/*`, not the RAG file. The README line that says icons are searched through `iconsRagToolContents.zip` is out of date. Recommendation: delete the file (510 KB) and fix the README (decision D-2).
+4. **Outcome.** The knowledge bases in use do not depend on the user's embedding model, and the embedding setting has no effect at run time. Recommendation: remove embeddings from the setup flow (decision D-1). New finding for NFR-1: the first RAG search downloads the encoder from Google-hosted URLs; no user text is sent, but the plugin needs those hosts to be reachable.
+
+**Status:** answered. Closes when D-1 and D-2 are decided and the requirements are updated.
+
 **Time box:** half a day. **Exit:** steps 1 to 4 recorded.
 
 ### 8.2 Spike S-2: fill in the default-model table
@@ -165,6 +180,29 @@ Order: S-1 first (it can remove embeddings from the setup and make S-4 unnecessa
 2. Check that each pick appears in the list `fetchModels` returns for a normal key, and that it passes the current filters (for example `OPENAI_EMBEDDING_PATTERN` for embeddings).
 3. Check that each text pick supports tool calling, which the agents need: run one short agent turn with it.
 4. Write the table (provider, capability, model ID, price, date checked) here and in code as FR-4.2a describes, plus the fallback order for FR-4.2b.
+
+**Results (2026-12-18).** Sources: OpenRouter `/api/v1/models` and `/api/v1/embeddings/models` (public, read on 2026-12-18), and OpenAI's pricing and model pages ([pricing](https://developers.openai.com/api/docs/pricing), [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna), [GPT-Image-2.5 Flare](https://developers.openai.com/api/docs/models/gpt-image-2.5-flare), [image generation guide](https://developers.openai.com/api/docs/guides/image-generation)).
+
+OpenAI's current text generation is GPT-6, in four tiers: Astra, Sol, Terra and Luna. The cheapest of them is Luna. "Latest generation" is read as the latest major version (GPT-6), because the newest point releases (6.2, 6.3) exist only for the expensive tiers.
+
+| Provider | Capability | Proposed default | Price (per 1M tokens) | Fits current filters? | Key check |
+|---|---|---|---|---|---|
+| OpenAI | Text | `gpt-6-luna` | $0.10 in, $0.50 out | Yes (not image, not embedding) | Pending |
+| OpenAI | Images | `gpt-image-2.6-flare` (the fast tier of the newest image family; same token rates as Sunburst) | $8 image in, $30 image out | Yes (`^gpt-image`) | Pending |
+| OpenAI | Embeddings | `text-embedding-3-small`, only if D-1 keeps embeddings | not checked | Yes (`embedding`) | Pending |
+| OpenRouter | Text | `openai/gpt-6-luna` (same model as the OpenAI default, so agent behavior is the same on both providers) | $0.10 in, $0.50 out | Yes: has `tools` and `structured_outputs` | Pending |
+| OpenRouter | Images | `google/gemini-3.1-flash-lite-image` (cheapest model of the newest image generation on OpenRouter) | $0.25 in, $1.50 out | Yes: output modality `image` | Pending |
+| OpenRouter | Embeddings | `openai/text-embedding-3-small`, only if D-1 keeps embeddings | $0.02 in | Listed by `/embeddings/models` | Pending |
+
+Notes:
+- OpenAI's image prices differ between OpenAI's own pages (pricing page: $4 in and $15 out for `gpt-image-2`; business page and model page: $8 in and $30 out for the 2.5 and 2.6 models). The table uses the model page. Check the price page again before the table goes into code.
+- OpenRouter also offers `~openai/gpt-luna-latest`, an alias that always points at the newest Luna. It would apply the rule automatically, but a pinned ID keeps agent behavior reproducible. The proposal is the pinned ID; the alias is a candidate for the FR-4.2b fallback.
+- Batch variants (`:batch`) are left out: they are not suitable for interactive use.
+- Fallback order for FR-4.2b (OpenAI, no prices): text `gpt-6-luna`, then `gpt-6.1-terra`; images `gpt-image-2.6-flare`, then `gpt-image-2.5-flare`.
+
+**Not run (needs a key):** step 2 (the IDs appear in the list for a real key) and step 3 (one tool-calling agent turn per text pick).
+
+**Status:** IDs proposed. Closes after steps 2 and 3.
 
 **Time box:** half a day. **Exit:** the table is in this section with the date checked, and every text pick completed a tool-calling turn. **Updates:** FR-4.2a (IDs), AC-9.
 
@@ -180,6 +218,15 @@ Order: S-1 first (it can remove embeddings from the setup and make S-4 unnecessa
 3. Decide: images optional with a clear message ("Image generation is off. Choose an image model in AI Settings.") or images required. Optional is the current proposal.
 4. If optional, define the message and where it appears (tool result text, and a hint on the image row).
 
+**Results (2026-12-18):**
+- Step 2: the image tools appear in `illustratorAgent.js` and in two test directors (`test-tools-director`, `testnewtools` in `src/assets/directorAgents.js`). The production director `design-studio-director` does not list them. Code-mode scripts cannot call them: `scriptableTools.js` leaves image tools out. So only the Illustrator path needs an image model.
+- Step 1, in part: with no image model, `generateImageFromPrompt` throws "Selected image model not found. Configure an image model in settings." (called directly in a dev build). The `generate-image` tool catches it and returns `success: false` with the message "Error generating image: Selected image model not found. Configure an image model in settings." (`src/assets/tools/imageTools.js`). The full tool could not run outside Penpot (its first step reads the target shape from the plugin), and no agent turn was run (needs a key).
+- Recommendation: images optional (D-3). The existing tool message already tells the user what to do; FR-6.2's row hint is the only addition.
+
+**Not run (needs a key):** an Illustrator agent turn with no image model, to record how the agent words the failure.
+
+**Status:** evidence supports optional. Closes when D-3 is decided and the transcript is recorded.
+
 **Time box:** 2 hours. **Exit:** decision recorded with the step 1 transcript. **Updates:** FR-6.2, `inv_completeSound` stays as it is if images remain optional.
 
 ### 8.4 Spike S-4: does OpenRouter serve embeddings?
@@ -193,6 +240,15 @@ Order: S-1 first (it can remove embeddings from the setup and make S-4 unnecessa
 2. Call `/api/v1/embeddings` with one listed model and a short input from the plugin's origin (to see CORS as well) and record the vector length.
 3. Record which embedding models are available and their prices.
 
+**Results (2026-12-18):**
+1. `GET https://openrouter.ai/api/v1/embeddings/models` returns HTTP 200 **without a key** and lists 43 models (for example `openai/text-embedding-3-small` at $0.02 per 1M tokens, `qwen/qwen3-embedding-8b` at $0.01, and two free NVIDIA models).
+2. Not run: an embeddings call needs a key. Not needed if D-1 removes embeddings from the setup.
+3. See step 1.
+
+**Outcome.** OpenRouter does serve embeddings; the help text "OpenRouter … (no embeddings)" is wrong and FR-9.1 applies. If D-1 removes embeddings from the setup, nothing else changes.
+
+**Status:** answered.
+
 **Time box:** 2 hours. **Exit:** steps 1 to 3 recorded. **Updates:** FR-1.2 (what the OpenRouter card lists), FR-9.1 (help text), and whether an embeddings override toward OpenAI is ever needed (FR-5).
 
 ### 8.5 Spike S-5: should text be overridable?
@@ -203,6 +259,19 @@ Order: S-1 first (it can remove embeddings from the setup and make S-4 unnecessa
 1. List the realistic mixes: OpenRouter for text (more models) with OpenAI images, and OpenAI for text with OpenRouter images. Check which ones FR-5 already covers by choosing the right primary provider.
 2. Find a case FR-5 cannot express. If there is none, FR-5.4 stands and the question closes.
 3. If there is one, estimate the cost: a text override adds a provider row to step 3 and one more state variable to the Quint model.
+
+**Results (2026-12-18):**
+
+| Mix wanted | How FR-5 expresses it |
+|---|---|
+| Text from OpenRouter, images from OpenAI | Primary OpenRouter, images overridden to OpenAI |
+| Text from OpenAI, images from OpenRouter | Primary OpenAI, images overridden to OpenRouter |
+| Text from X, embeddings from Y | Primary X, embeddings overridden to Y (moot if D-1 removes embeddings) |
+| Everything from one provider | Primary only |
+
+With two providers and the primary provider always serving text, every mix is reached by choosing the text provider as the primary one and overriding the others. A text override would add nothing a user could not already do, and would add a state variable to the Quint model.
+
+**Outcome:** no. FR-5.4 stands. **Status:** answered.
 
 **Time box:** 1 hour. **Exit:** the cases from step 1, and a yes or no. **Updates:** FR-5.4 and, if yes, §10.
 
