@@ -1,0 +1,101 @@
+// Code-mode tools: `run-script` and `describe-api` (SRS-3 FR-1.1, FR-3.1, FR-3.2, FR-4.5, AC-8).
+//
+// createCodeModeTools(agentCtx?) -> [runScriptDef, describeApiDef]   (registry-shaped definitions)
+//   agentCtx = { codeMode?: agent.codeMode config }
+//   execute (`function`) takes (args, options) like every tool here; `options.abortSignal` (AI SDK)
+//   is forwarded to runScript, which never throws.
+//
+// IMPORT CYCLE: this module is imported by assets/tools/index.js, which stores/toolsStore.js imports.
+// So it must not import index.js or toolsStore.js. It needs neither: scriptableTools, apiDocs and
+// runScript are leaf modules. runScript is still loaded lazily to keep the registry import cheap.
+
+import { z } from 'zod';
+import { scriptableTools } from './scriptableTools.js';
+import { buildApiIndex, describeApi, scriptableFnNames } from '@/codeMode/apiDocs.js';
+import { resolveCodeModeConfig } from '@/codeMode/config.js';
+import { selectApiTools, RUN_SCRIPT_ID, DESCRIBE_API_ID } from '@/codeMode/agentMode.js';
+
+const RUN_SCRIPT_DESCRIPTION = `
+Run a JavaScript function body (top-level await allowed) that does many Penpot operations in one call, as ONE undo step.
+Use it for bulk or repetitive work (many shapes, loops, grids, lists); use the single-operation tools for one-off edits.
+The script can call api.<function>(args) (see the API index in your instructions; describe-api gives signatures) and, if allowed, the raw penpot object.
+Return only the data you need (for example created ids). Result: { success, result, logs, error, createdShapeIds, stats }.
+`;
+
+const runScriptSchema = z.object({
+  code: z.string().min(1).describe('JavaScript function body. Use `return` to give back a small JSON value.'),
+  description: z.string().optional().describe(
+    'Always set it. One line (under 80 characters, starting with a verb) saying what the script does in the design, '
+    + 'for example "Build the featured stays section with 3 hotel cards". Shown to the user in the chat.'
+  ),
+  onError: z.enum(['keep', 'rollback']).optional().describe(
+    "On failure: 'keep' (default) leaves the partial result and reports createdShapeIds; 'rollback' deletes the shapes the script created."
+  ),
+});
+
+const describeApiSchema = z.object({
+  names: z.array(z.string()).optional().describe('Function names, for example ["createRectangle", "createText"]'),
+  group: z.string().optional().describe('A whole group, for example "shapes", "layout", "tokens"'),
+});
+
+/** The config the engine sees: apiGroups are resolved to tool ids because engines filter by ids only. */
+function engineConfig(codeMode) {
+  const cfg = resolveCodeModeConfig(codeMode);
+  if (cfg.apiGroups || cfg.apiToolIds) {
+    return { ...cfg, apiToolIds: selectApiTools(cfg).map((t) => t.id) };
+  }
+  return cfg;
+}
+
+export function createCodeModeTools(agentCtx = {}) {
+  const codeMode = agentCtx?.codeMode;
+
+  const runScriptTool = {
+    id: RUN_SCRIPT_ID,
+    name: 'RunScriptTool',
+    description: RUN_SCRIPT_DESCRIPTION,
+    inputSchema: runScriptSchema,
+    function: async (input, options) => {
+      const { runScript } = await import('@/codeMode/runScript.js');
+      const config = engineConfig(codeMode);
+      const apiFnNames = [...scriptableFnNames(selectApiTools(config)).values()];
+      return runScript({
+        code: input?.code,
+        onError: input?.onError,
+        agentCodeMode: config,
+        signal: options?.abortSignal,
+        toolCallId: options?.toolCallId,
+        deps: { apiFnNames },
+      });
+    },
+  };
+
+  const describeApiTool = {
+    id: DESCRIBE_API_ID,
+    name: 'DescribeApiTool',
+    description: `
+      Progressive API discovery for run-script. With no arguments returns the grouped index of api.* functions
+      (name and one line). With { names } or { group } returns the full TypeScript-like signatures.
+    `,
+    inputSchema: describeApiSchema,
+    function: async (input) => {
+      const tools = selectApiTools(resolveCodeModeConfig(codeMode));
+      const allIds = scriptableTools.map((t) => t.id);
+      const { names, group } = input || {};
+      if (!(Array.isArray(names) && names.length) && !group) {
+        return { success: true, message: 'API index', payload: { index: buildApiIndex(tools, { allIds }) } };
+      }
+      const { text, unknown } = describeApi(tools, { names, group, allIds });
+      return {
+        success: unknown.length === 0 || text.length > 0,
+        message: unknown.length ? `Unknown or out-of-scope: ${unknown.join(', ')}` : 'API signatures',
+        payload: { signatures: text, ...(unknown.length ? { unknown } : {}) },
+      };
+    },
+  };
+
+  return [runScriptTool, describeApiTool];
+}
+
+/** Default instances (no agent config) for the registry. */
+export const codeModeTools = createCodeModeTools({});

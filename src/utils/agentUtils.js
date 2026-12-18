@@ -43,7 +43,7 @@ async function consumeStreamToText(fullStream) {
  *   parentToolCallId: toolCallId,
  * });
  */
-export async function queryAgent({ id, query, parentToolCallId }) {
+export async function queryAgent({ id, query, parentToolCallId, delegationChain }) {
   initializeAgents();
 
   const agent = getAgentById(id);
@@ -54,10 +54,18 @@ export async function queryAgent({ id, query, parentToolCallId }) {
     throw new Error(`Agent not initialized: ${id}`);
   }
 
+  // SRS-6 FR-1: the sub-agent learns who called it, and its tools get the chain.
+  const chain = Array.isArray(delegationChain) && delegationChain.length ? delegationChain : [id];
+  const content = JSON.stringify({
+    ...query,
+    ...(chain.length > 1 ? { calledBy: chain[chain.length - 2], delegationChain: chain } : {}),
+  });
+
   const abortSignal = getAbortSignal();
   const stream = await agent.instance.stream({
-    messages: [{ role: 'user', content: JSON.stringify(query) }],
+    messages: [{ role: 'user', content }],
     ...(abortSignal && { abortSignal }),
+    experimental_context: { delegationChain: chain },
   });
 
   if (parentToolCallId) {
@@ -78,7 +86,7 @@ export async function queryAgent({ id, query, parentToolCallId }) {
  * @param {string} [params.parentToolCallId] - Tool call ID for nested UI display
  * @returns {Promise<string>} The agent's text response
  */
-export async function streamAgentWithMessages({ id, messages, parentToolCallId }) {
+export async function streamAgentWithMessages({ id, messages, parentToolCallId, delegationChain }) {
   initializeAgents();
 
   const agent = getAgentById(id);
@@ -93,6 +101,7 @@ export async function streamAgentWithMessages({ id, messages, parentToolCallId }
   const stream = await agent.instance.stream({
     messages,
     ...(abortSignal && { abortSignal }),
+    experimental_context: { delegationChain: Array.isArray(delegationChain) && delegationChain.length ? delegationChain : [id] },
   });
 
   if (parentToolCallId) {

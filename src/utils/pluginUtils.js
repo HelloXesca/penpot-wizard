@@ -32,7 +32,7 @@ export const drawShape = async (shapeType, params) => {
   }
 }
 
-export const sendMessageToPlugin = async (type, payload) => {
+export const sendMessageToPlugin = async (type, payload, { timeoutMs } = {}) => {
   if (isStandaloneMode) {
     return getMockResponse(type);
   }
@@ -46,7 +46,7 @@ export const sendMessageToPlugin = async (type, payload) => {
       payload,
     };
 
-    const responseMessagePromise = new Promise((resolve) => {
+    const responseMessagePromise = new Promise((resolve, reject) => {
       const handleMessage = (event) => {
         const { source, messageId: responseMessageId, ...response } = event.data;
         if (
@@ -60,8 +60,12 @@ export const sendMessageToPlugin = async (type, payload) => {
       };
       const timeout = setTimeout(() => {
         window.removeEventListener('message', handleMessage);
+        if (timeoutMs !== undefined) {
+          reject(new Error(`Plugin did not respond to ${type} within ${timeoutMs} ms`));
+          return;
+        }
         resolve(pluginErrorResponse(new Error('Failed to send message to plugin')));
-      }, PLUGIN_TIMEOUT_MS);
+      }, timeoutMs ?? PLUGIN_TIMEOUT_MS);
       window.addEventListener('message', handleMessage);
     });
 

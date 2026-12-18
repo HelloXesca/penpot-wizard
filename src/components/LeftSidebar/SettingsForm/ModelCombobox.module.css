@@ -1,0 +1,69 @@
+.root {
+  position: relative;
+}
+
+.input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--background-quaternary);
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  background-color: var(--background-secondary);
+  color: var(--foreground-primary);
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px rgba(106, 154, 132, 0.1);
+}
+
+.input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  background-color: var(--background-primary);
+}
+
+.list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  right: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  border: 1px solid var(--background-quaternary);
+  border-radius: 0.375rem;
+  background-color: var(--background-secondary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.option,
+.empty {
+  padding: 0.375rem 0.5rem;
+  font-size: 0.8125rem;
+  border-radius: 0.25rem;
+  color: var(--foreground-primary);
+  word-break: break-all;
+}
+
+.option {
+  cursor: pointer;
+}
+
+.active {
+  background-color: var(--background-tertiary, var(--background-quaternary));
+}
+
+.selected {
+  color: var(--accent-primary);
+}
+
+.empty {
+  color: var(--foreground-secondary);
+}

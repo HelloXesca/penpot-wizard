@@ -1,0 +1,142 @@
+[
+ {
+  "name": "valOff-negResize",
+  "rtMs": 17,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "threw": false,
+     "after": "{\"w\":100,\"h\":100,\"x\":0,\"op\":null,\"fills\":[{\"fillColor\":\"#B1B2B5\",\"fillOpacity\":1,\"fillColorGradient\":null,\"fillColorRefFile\":null,\"fillColorRefId\":null,\"fillImage\":null}]}"
+    },
+    "ok": true,
+    "count": 1,
+    "durationMs": 16
+   }
+  }
+ },
+ {
+  "name": "valOff-badFill",
+  "rtMs": 11,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "threw": false,
+     "after": "{\"w\":100,\"h\":100,\"x\":0,\"op\":null,\"fills\":[{\"fillColor\":\"#B1B2B5\",\"fillOpacity\":1,\"fillColorGradient\":null,\"fillColorRefFile\":null,\"fillColorRefId\":null,\"fillImage\":null}]}"
+    },
+    "ok": true,
+    "count": 1,
+    "durationMs": 8
+   }
+  }
+ },
+ {
+  "name": "valOff-badX",
+  "rtMs": 8,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "threw": false,
+     "after": "{\"w\":100,\"h\":100,\"x\":0,\"op\":null,\"fills\":[{\"fillColor\":\"#B1B2B5\",\"fillOpacity\":1,\"fillColorGradient\":null,\"fillColorRefFile\":null,\"fillColorRefId\":null,\"fillImage\":null}]}"
+    },
+    "ok": true,
+    "count": 1,
+    "durationMs": 7
+   }
+  }
+ },
+ {
+  "name": "valOff-opacity5",
+  "rtMs": 8,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "threw": false,
+     "after": "{\"w\":100,\"h\":100,\"x\":0,\"op\":null,\"fills\":[{\"fillColor\":\"#B1B2B5\",\"fillOpacity\":1,\"fillColorGradient\":null,\"fillColorRefFile\":null,\"fillColorRefId\":null,\"fillImage\":null}]}"
+    },
+    "ok": true,
+    "count": 1,
+    "durationMs": 6
+   }
+  }
+ },
+ {
+  "name": "valOff-appendString",
+  "rtMs": 12,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "threw": false,
+     "after": "{\"w\":100,\"h\":100,\"x\":0,\"op\":null,\"fills\":[{\"fillColor\":\"#B1B2B5\",\"fillOpacity\":1,\"fillColorGradient\":null,\"fillColorRefFile\":null,\"fillColorRefId\":null,\"fillImage\":null}]}"
+    },
+    "ok": true,
+    "count": 1,
+    "durationMs": 9
+   }
+  }
+ },
+ {
+  "name": "valOff-badBlend",
+  "rtMs": 9,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "threw": false,
+     "after": "{\"w\":100,\"h\":100,\"x\":0,\"op\":null,\"fills\":[{\"fillColor\":\"#B1B2B5\",\"fillOpacity\":1,\"fillColorGradient\":null,\"fillColorRefFile\":null,\"fillColorRefId\":null,\"fillImage\":null}]}"
+    },
+    "ok": true,
+    "count": 1,
+    "durationMs": 6
+   }
+  }
+ },
+ {
+  "name": "valOff-unknownProp",
+  "rtMs": 8,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": {
+     "threw": true,
+     "msg": "Cannot add property foo, object is not extensible"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 6
+   }
+  }
+ }
+]

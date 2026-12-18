@@ -1,6 +1,15 @@
-<svg width="56" height="56" viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect width="56" height="56" rx="8" fill="#007bff"/>
-  <path d="M16 20h24v2H16v-2zm0 4h24v2H16v-2zm0 4h16v2H16v-2z" fill="white"/>
-  <circle cx="42" cy="32" r="3" fill="white"/>
-  <path d="M40 36l2-2 2 2" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 128 128" role="img" aria-labelledby="wz-t"><title id="wz-t">Penpot AI Wizard: little hat buddy</title>
+<rect x="6" y="6" width="116" height="116" rx="32" fill="#e8edeb"/>
+<path d="M34 88C32 66 48 58 64 58C80 58 96 66 94 88C93 102 80 108 64 108C48 108 35 102 34 88Z" fill="#fff6e8" stroke="#1f3b30" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M45 62C49 44 58 30 76 14C72 28 83 42 85 62C74 57 55 57 45 62Z" fill="#6a9a84" stroke="#1f3b30" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M76 14C82 10 88 14 85 20" fill="none" stroke="#1f3b30" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M26 67C40 55 88 55 102 67C90 75 38 75 26 67Z" fill="#3f6b57" stroke="#1f3b30" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M47 56C58 53 72 53 83 56" fill="none" stroke="#2f5645" stroke-width="5" stroke-linecap="round"/>
+<path d="M65 32l2.2 5.8 5.8 2.2-5.8 2.2L65 48l-2.2-5.8-5.8-2.2 5.8-2.2z" fill="#ffbf00"/>
+<ellipse cx="54" cy="86" rx="3.2" ry="4.2" fill="#1f3b30"/><ellipse cx="74" cy="86" rx="3.2" ry="4.2" fill="#1f3b30"/>
+<circle cx="55.1" cy="84.4" r="1.2" fill="#fff6e8"/><circle cx="75.1" cy="84.4" r="1.2" fill="#fff6e8"/>
+<path d="M55 93Q64 106 73 93Z" fill="#ff8fab" stroke="#1f3b30" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="45" cy="95" rx="5" ry="3.2" fill="#ffb3c7"/><ellipse cx="83" cy="95" rx="5" ry="3.2" fill="#ffb3c7"/>
+<path d="M104 26l1.6 4.4 4.4 1.6-4.4 1.6-1.6 4.4-1.6-4.4-4.4-1.6 4.4-1.6z" fill="#ffbf00"/>
+<circle cx="22" cy="34" r="2.5" fill="#a9c4b7"/>
 </svg>

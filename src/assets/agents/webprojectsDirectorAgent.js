@@ -5,6 +5,7 @@
  */
 export const webprojectsDirectorAgent = {
   id: 'web-projects-director',
+  executionMode: 'hybrid', // classic tools plus run-script/describe-api (SRS-3 FR-7.2)
   name: 'WebProjectsDirector',
   icon: 'GlobeAltIcon',
   description:
@@ -12,7 +13,6 @@ export const webprojectsDirectorAgent = {
 
   greeting: {
     en: "I'm WebProjectsDirector, specialized in web projects. I orchestrate planning, design systems, views, and components. What web project do you have in mind?",
-    es: "Soy WebProjectsDirector, especializado en proyectos web. Orquesto la planificación, sistemas de diseño, vistas y componentes. ¿Qué proyecto web tienes en mente?",
   },
 
   system: `

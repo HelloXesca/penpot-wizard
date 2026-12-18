@@ -5,6 +5,7 @@
  */
 export const penpotWizardAgent = {
   id: 'penpot-wizard',
+  executionMode: 'hybrid', // classic tools plus run-script/describe-api (SRS-3 FR-7.2)
   name: 'PenpotWizard',
   icon: 'SparklesIcon',
   description:
@@ -12,7 +13,6 @@ export const penpotWizardAgent = {
 
   greeting: {
     en: "I'm PenpotWizard, your assistant for Penpot design projects. I can help with tutorials, style catalog queries, and guide you through creating designs. What would you like to work on today?",
-    es: "Soy PenpotWizard, tu asistente para proyectos de diseño con Penpot. Puedo ayudarte con tutoriales, consultas del catálogo de estilos y guiarte en la creación de diseños. ¿En qué te gustaría trabajar hoy?",
   },
 
   system: `

@@ -4,6 +4,7 @@
  */
 export const illustratorAgent = {
   id: 'illustrator',
+  executionMode: 'hybrid', // classic tools plus run-script/describe-api (SRS-3 FR-7.2)
   name: 'Illustrator',
   icon: 'PhotoIcon',
   description:
@@ -11,7 +12,6 @@ export const illustratorAgent = {
 
   greeting: {
     en: "I'm Illustrator. I place images and icons into your Penpot designs—AI-generated images, URLs, or vector icons from the catalog. What do you need?",
-    es: "Soy Illustrator. Coloco imágenes e iconos en tus diseños de Penpot—imágenes generadas por IA, URLs o iconos vectoriales del catálogo. ¿Qué necesitas?",
   },
 
   system: `

@@ -1,5 +1,23 @@
 import { useState } from 'react'
+import {
+  ChevronRightIcon,
+  ArrowPathIcon,
+  CheckCircleIcon,
+  XCircleIcon,
+  EllipsisHorizontalCircleIcon,
+  ArrowDownTrayIcon,
+  ArrowUpTrayIcon,
+  RectangleStackIcon,
+  UserIcon,
+  WrenchScrewdriverIcon,
+} from '@heroicons/react/24/outline'
+import { getToolById } from '@/stores/toolsStore'
+import { getAgentById } from '@/stores/agentsStore'
+import { CATEGORY_ICONS, getToolCategory } from '@/components/LeftSidebar/Tools/toolCategories'
 import styles from '../ChatMessages.module.css'
+import ScriptCallDetails from './ScriptCallDetails'
+import PreviewImage from './PreviewImage'
+import { normalizeScriptOutput, scriptIntent } from './scriptCallHelpers'
 
 /**
  * Filters output to only include success, payload, and error fields
@@ -74,14 +92,26 @@ function formatData(data) {
 function getStateDisplay(state) {
   switch (state) {
     case 'started':
-      return { icon: '⏳', color: 'var(--foreground-secondary)' }
+      return { Icon: ArrowPathIcon, color: 'var(--foreground-secondary)', label: 'Running', spin: true }
     case 'success':
-      return { icon: '✓', color: '#51cf66' }
+      return { Icon: CheckCircleIcon, color: '#51cf66', label: 'Done' }
     case 'error':
-      return { icon: '✗', color: '#ff6b6b' }
+      return { Icon: XCircleIcon, color: '#ff6b6b', label: 'Failed' }
     default:
-      return { icon: '○', color: 'var(--foreground-secondary)' }
+      return { Icon: EllipsisHorizontalCircleIcon, color: 'var(--foreground-secondary)', label: 'Pending' }
   }
+}
+
+/**
+ * Icon for the called tool: its category icon (same as Settings → Tools),
+ * a person for a sub-agent call, a wrench otherwise.
+ */
+const CALL_ICONS = { ...CATEGORY_ICONS, agent: UserIcon, other: WrenchScrewdriverIcon }
+
+function getCallIconKey(toolName) {
+  const tool = getToolById(toolName)
+  const key = tool ? getToolCategory(tool) : getAgentById(toolName) ? 'agent' : getToolCategory({ id: toolName })
+  return CALL_ICONS[key] ? key : 'other'
 }
 
 /**
@@ -101,16 +131,24 @@ function ToolCallDetails({ toolCall, isNested = false }) {
     typeof filteredOutput === 'object' &&
     filteredOutput !== null &&
     filteredOutput.success === false
+  const isScript = toolCall.toolName === 'run-script'
+  const scriptOutput = isScript ? normalizeScriptOutput(toolCall.output) : null
+  const intent = isScript ? scriptIntent(toolCall.input) : null
   const effectiveState =
-    toolCall.state === 'success' && isOutputFailure ? 'error' : toolCall.state
+    toolCall.state === 'success' && (isOutputFailure || (scriptOutput && !scriptOutput.success))
+      ? 'error'
+      : toolCall.state
 
   const stateDisplay = getStateDisplay(effectiveState)
+  const StateIcon = stateDisplay.Icon
+  const CallIcon = CALL_ICONS[getCallIconKey(toolCall.toolName)]
   const formattedInput = formatData(toolCall.input)
   const outputPayload = filteredOutput?.payload
   const formattedPayload = outputPayload != null ? formatData(outputPayload) : null
   const outputMessage = filteredOutput?.message ?? filteredOutput?.error
   const hasOutput = outputPayload != null || outputMessage != null
   const hasNestedToolCalls = toolCall.toolCalls && toolCall.toolCalls.length > 0
+  const showPreview = toolCall.toolName === 'render-preview' && effectiveState === 'success'
   
   const toggleExpanded = () => {
     setIsExpanded(!isExpanded)
@@ -118,33 +156,67 @@ function ToolCallDetails({ toolCall, isNested = false }) {
   
   return (
     <div className={`${styles.toolCallDetailsContainer} ${isNested ? styles.nestedToolCall : ''}`}>
-      <div className={styles.toolCallHeader} onClick={toggleExpanded}>
+      <div
+        className={styles.toolCallHeader}
+        onClick={toggleExpanded}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            toggleExpanded()
+          }
+        }}
+        role="button"
+        tabIndex={0}
+        aria-expanded={isExpanded}
+      >
         <div className={styles.toolCallHeaderLeft}>
-          <span className={`${styles.toolCallExpandIcon} ${isExpanded ? styles.expanded : ''}`}>
-            ▶
-          </span>
+          <ChevronRightIcon
+            className={`${styles.toolCallExpandIcon} ${isExpanded ? styles.expanded : ''}`}
+            aria-hidden
+          />
+          <CallIcon className={styles.toolCallKindIcon} aria-hidden />
           <span className={styles.toolCallName}>{toolCall.toolName}</span>
+          {intent && (
+            <span
+              className={`${styles.toolCallIntent} ${intent.source === 'fallback' ? styles.toolCallIntentFallback : ''}`}
+              title={intent.text}
+            >
+              {intent.text}
+            </span>
+          )}
         </div>
-        <span className={styles.toolCallStateIcon} style={{ color: stateDisplay.color }}>
-          {stateDisplay.icon}
+        <span className={styles.toolCallStateIcon} style={{ color: stateDisplay.color }} title={stateDisplay.label}>
+          <StateIcon className={`${styles.stateSvg} ${stateDisplay.spin ? styles.spin : ''}`} aria-hidden />
+          <span className={styles.srOnly}>{stateDisplay.label}</span>
         </span>
       </div>
-      
+
+      {showPreview && <PreviewImage toolCallId={toolCall.toolCallId} />}
+
       <div className={`${styles.toolCallBody} ${isExpanded ? styles.expanded : ''}`}>
         <div className={styles.toolCallBodyContent}>
+          {isScript && <ScriptCallDetails toolCall={toolCall} state={effectiveState} />}
+
           {/* Input Section */}
-          {formattedInput && (
+          {!isScript && formattedInput && (
             <div className={styles.toolCallSection}>
-              <div className={styles.toolCallSectionTitle}>Input</div>
+              <div className={styles.toolCallSectionTitle}>
+                <ArrowDownTrayIcon className={styles.sectionIcon} aria-hidden />
+                Input
+              </div>
               <div className={styles.toolCallData}>{formattedInput}</div>
             </div>
           )}
           
           {/* Output Section - title with message when present, content = payload only */}
-          {effectiveState !== 'started' && hasOutput && (
+          {!isScript && effectiveState !== 'started' && hasOutput && (
             <div className={styles.toolCallSection}>
               <div className={`${styles.toolCallSectionTitle} ${isOutputFailure ? styles.toolCallSectionTitleError : ''}`}>
-                {isOutputFailure && <span className={styles.toolCallOutputErrorIcon}>✗</span>}
+                {isOutputFailure ? (
+                  <XCircleIcon className={styles.sectionIcon} aria-hidden />
+                ) : (
+                  <ArrowUpTrayIcon className={styles.sectionIcon} aria-hidden />
+                )}
                 Output{outputMessage && <span className={styles.toolCallSectionTitleMessage}>: {outputMessage}</span>}
               </div>
               {formattedPayload && (
@@ -157,6 +229,7 @@ function ToolCallDetails({ toolCall, isNested = false }) {
           {hasNestedToolCalls && (
             <div className={styles.nestedToolCallsContainer}>
               <div className={styles.nestedToolCallLabel}>
+                <RectangleStackIcon className={styles.sectionIcon} aria-hidden />
                 Nested Tool Calls ({toolCall.toolCalls.length})
               </div>
               {toolCall.toolCalls.map((nestedCall, index) => (
@@ -170,8 +243,9 @@ function ToolCallDetails({ toolCall, isNested = false }) {
           )}
           
           {/* Empty state when tool is still running */}
-          {effectiveState === 'started' && !hasNestedToolCalls && (
+          {!isScript && effectiveState === 'started' && !hasNestedToolCalls && (
             <div className={styles.toolCallEmpty}>
+              <ArrowPathIcon className={`${styles.sectionIcon} ${styles.spin}`} aria-hidden />
               Tool is running...
             </div>
           )}

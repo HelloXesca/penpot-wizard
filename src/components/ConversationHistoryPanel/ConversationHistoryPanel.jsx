@@ -59,12 +59,12 @@ function ConversationHistoryPanel({ isOpen, onClose }) {
       <div
         className={`${styles.panel} ${isClosing ? styles.closing : ''}`}
         role="dialog"
-        aria-label="Historial de conversaciones"
+        aria-label="Conversation history"
         onAnimationEnd={handleAnimationEnd}
       >
         <div className={styles.list}>
           {sortedConversations.length === 0 ? (
-            <p className={styles.empty}>No hay conversaciones recientes</p>
+            <p className={styles.empty}>No recent conversations</p>
           ) : (
             sortedConversations.map((conversation) => {
               const agent = getAgentById(conversation.agentId);
@@ -78,7 +78,7 @@ function ConversationHistoryPanel({ isOpen, onClose }) {
                 >
                   <div className={styles.itemContent}>
                     <div className={styles.itemSummary} title={conversation.summary || undefined}>
-                      {conversation.title || conversation.summary || 'Nueva conversación'}
+                      {conversation.title || conversation.summary || 'New conversation'}
                       {conversation.title && conversation.summary && (
                         <span className={styles.itemSummarySubtitle}> — {conversation.summary}</span>
                       )}
@@ -95,8 +95,8 @@ function ConversationHistoryPanel({ isOpen, onClose }) {
                   <button
                     className={styles.deleteBtn}
                     onClick={(e) => handleDeleteConversation(conversation.id, e)}
-                    title="Eliminar conversación"
-                    aria-label="Eliminar conversación"
+                    title="Delete conversation"
+                    aria-label="Delete conversation"
                   >
                     <TrashIcon className={styles.deleteIcon} />
                   </button>

@@ -1,0 +1,164 @@
+[
+ {
+  "name": "direct-create",
+  "rtMs": 29,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": {
+     "children": 3,
+     "rx": 410,
+     "fill": "#ff0000",
+     "text": "hello",
+     "isBoard": true
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 29
+   }
+  }
+ },
+ {
+  "name": "direct-reads",
+  "rtMs": 6,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "selLen": 0,
+     "found": 1,
+     "sameName": "PRX-direct",
+     "root": "board",
+     "fileName": "string",
+     "version": "2.20.1",
+     "keysHasUi": false,
+     "inUi": false
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 2
+   }
+  }
+ },
+ {
+  "name": "direct-group-align",
+  "rtMs": 17,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "grp": "group",
+     "n": 2
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 15
+   }
+  }
+ },
+ {
+  "name": "direct-deny-closePlugin",
+  "rtMs": 3,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "denied": "penpot.closePlugin is not available in scripts"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 0
+   }
+  }
+ },
+ {
+  "name": "direct-deny-ui",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "denied": "penpot.ui is not available in scripts"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 0
+   }
+  }
+ },
+ {
+  "name": "direct-deny-fileExport",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "denied": "penpot.currentFile.export is not available in scripts"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 0
+   }
+  }
+ },
+ {
+  "name": "direct-deny-upload",
+  "rtMs": 0,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": {
+     "denied": "penpot.uploadMediaUrl is not available in scripts"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 1
+   }
+  }
+ },
+ {
+  "name": "direct-destructure",
+  "rtMs": 7,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": "ok",
+    "ok": true,
+    "count": 0,
+    "durationMs": 6
+   }
+  }
+ }
+]

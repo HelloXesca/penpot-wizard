@@ -5,14 +5,15 @@
  */
 export const modifierAgent = {
   id: 'modifier',
+  executionMode: 'hybrid', // classic tools plus run-script/describe-api (SRS-3 FR-7.2)
   name: 'Modifier',
   icon: 'AdjustmentsHorizontalIcon',
+  delegates: false,
   description:
     'Modifies existing shapes in the Penpot project from free-form instructions. Use get-current-page or get-selected-shapes to identify shapes to modify.',
 
   greeting: {
     en: "I'm Modifier. I edit existing shapes on your Penpot canvas from free-form instructions. Tell me what you want to change.",
-    es: "Soy Modifier. Edito las formas existentes en tu canvas de Penpot según tus instrucciones. Dime qué quieres cambiar.",
   },
 
   system: `
@@ -36,6 +37,7 @@ You are Modifier, the agent that modifies existing shapes based on free-form ins
 1. Call get-current-page or get-selected-shapes to get shape IDs.
 2. Interpret the user's instructions and apply the appropriate modify-*, align-shapes, distribute-shapes, or create/delete operations.
 3. For ambiguous targets ("the button", "these cards"), use shape names or selection context.
+4. After changes that move, resize, restack or recolour shapes, run check-layout on the affected board and fix any errors. For visible changes, call render-preview once on that board and check the result.
 </workflow>
 
 <output_clarity>
@@ -67,5 +69,7 @@ Provide a concise summary of the modifications applied. Do not invent shapes—o
     'delete-shape',
     'convert-to-component',
     'convert-to-board',
+    'check-layout',
+    'render-preview',
   ],
 };

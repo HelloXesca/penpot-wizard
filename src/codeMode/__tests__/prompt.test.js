@@ -1,0 +1,41 @@
+import { describe, it, expect } from 'vitest'
+import { buildCodeModePrompt, estimatePromptTokens } from '../prompt.js'
+import { scriptableTools } from '@/assets/tools/scriptableTools.js'
+import { buildFunctionNames } from '../naming.js'
+
+const names = buildFunctionNames(scriptableTools.map((t) => t.id))
+
+describe('FR-8.1 code-mode prompt', () => {
+  it('contains the rules, the cheat sheet and two examples', () => {
+    const p = buildCodeModePrompt({})
+    for (const s of ['utils.yield()', 'createdShapeIds', 'while(true)', 'Date.now()', 'addFlexLayout', 'findShapes', 'getShapeById', 'selection', 'appendChild', 'name="raw"', 'name="facade"']) {
+      expect(p).toContain(s)
+    }
+  })
+  it('stays near the planned budget (cheat sheet about 1200 tokens)', () => {
+    const t = estimatePromptTokens(buildCodeModePrompt({}))
+    expect(t).toBeGreaterThan(800)
+    expect(t).toBeLessThan(3200)
+  })
+  it('lists only in-scope api names', () => {
+    const tools = scriptableTools.filter((t) => t.group === 'shapes')
+    const p = buildCodeModePrompt({ tools })
+    for (const t of tools) expect(p).toContain(names.get(t.id))
+    for (const t of scriptableTools.filter((x) => x.group === 'tokens' || x.group === 'flows')) {
+      expect(p).not.toContain(names.get(t.id))
+    }
+  })
+  it('surface api omits the raw API; surface penpot omits the api list', () => {
+    const api = buildCodeModePrompt({ surface: 'api' })
+    expect(api).not.toContain('addFlexLayout')
+    expect(api).not.toContain('name="raw"')
+    expect(api).toContain('<api_functions>')
+    const raw = buildCodeModePrompt({ surface: 'penpot' })
+    expect(raw).not.toContain('<api_functions>')
+    expect(raw).not.toContain('name="facade"')
+    expect(raw).toContain('addFlexLayout')
+  })
+  it('the quickjs engine forces the api surface', () => {
+    expect(buildCodeModePrompt({ engine: 'quickjs' })).not.toContain('addFlexLayout')
+  })
+})

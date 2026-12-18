@@ -1,5 +1,5 @@
 {
-  "name": "Penpot Wizard",
+  "name": "AI Wizard for Penpot",
   "description": "An AI-powered chat assistant for Penpot",
   "code": "plugin.js",
   "icon": "icon.svg",

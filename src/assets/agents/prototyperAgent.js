@@ -4,6 +4,7 @@
  */
 export const prototyperAgent = {
   id: 'prototyper',
+  executionMode: 'hybrid', // classic tools plus run-script/describe-api (SRS-3 FR-7.2)
   name: 'Prototyper',
   icon: 'CursorArrowRaysIcon',
   description:
@@ -11,7 +12,6 @@ export const prototyperAgent = {
 
   greeting: {
     en: "I'm Prototyper. I implement flows and wire interactions to shapes. Use me after the Drawer has created views. Ready to add interactions.",
-    es: "Soy Prototyper. Implemento flujos y conecto interacciones a las formas. Úsame después de que el Drawer haya creado las vistas. Listo para añadir interacciones.",
   },
 
   system: `

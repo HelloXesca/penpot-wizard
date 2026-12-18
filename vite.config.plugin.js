@@ -1,8 +1,36 @@
 import { defineConfig } from 'vite'
 import { resolve } from 'path'
+import { findForbiddenTokens } from './scripts/checkPluginBundle.js'
+
+// Fail fast (also in watch mode) if the bundle has tokens SES rejects.
+function sesTokenGuard() {
+  return {
+    name: 'ses-token-guard',
+    generateBundle(_options, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue
+        const found = findForbiddenTokens(chunk.code)
+        if (found.length) {
+          const f = found[0]
+          this.error(
+            `SES-forbidden token [${f.rule}] in ${chunk.fileName} at ${f.line}:${f.column} (${found.length} total): ...${f.excerpt}...`
+          )
+        }
+      }
+    }
+  }
+}
 
 // Plugin-specific Vite configuration
 export default defineConfig({
+  resolve: {
+    // Order matters: the specific alias must come before the generic `@`.
+    alias: [
+      { find: '@/utils/pluginUtils', replacement: resolve(__dirname, 'src/plugin/inRealmPluginUtils.js') },
+      { find: '@', replacement: resolve(__dirname, 'src') }
+    ]
+  },
+  plugins: [sesTokenGuard()],
   build: {
     lib: {
       entry: resolve(__dirname, 'src/plugin/plugin.js'),
@@ -12,13 +40,13 @@ export default defineConfig({
     },
     rollupOptions: {
       output: {
-        dir: 'dist',
+        dir: process.env.PLUGIN_OUT_DIR || 'dist',
         entryFileNames: 'plugin.js',
         format: 'iife',
         name: 'PenpotPlugin'
       }
     },
-    outDir: 'dist',
+    outDir: process.env.PLUGIN_OUT_DIR || 'dist',
     minify: process.env.NODE_ENV === 'production'
   },
   define: {

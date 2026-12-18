@@ -1,0 +1,223 @@
+[
+ {
+  "name": "fnCtorViaProto",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "threw": "Function.prototype.constructor is not a valid constructor."
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 1
+   }
+  }
+ },
+ {
+  "name": "fnCtorComputed",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "threw": "Function.prototype.constructor is not a valid constructor."
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 0
+   }
+  }
+ },
+ {
+  "name": "genCtor",
+  "rtMs": 0,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "threw": "Function.prototype.constructor is not a valid constructor."
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 1
+   }
+  }
+ },
+ {
+  "name": "globalFunction",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "r": 7,
+     "name": "function"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 0
+   }
+  }
+ },
+ {
+  "name": "globalFunctionUninstrumentedLoop",
+  "rtMs": 4,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "r": 5000000
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 3
+   }
+  }
+ },
+ {
+  "name": "indirectEvalGlobal",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "r": 2
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 0
+   }
+  }
+ },
+ {
+  "name": "compartmentEval",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "r": "undefined/function"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 0
+   }
+  }
+ },
+ {
+  "name": "setTimeoutLateShape",
+  "rtMs": 18,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": "scheduled",
+    "ok": true,
+    "count": 0,
+    "durationMs": 17
+   }
+  }
+ },
+ {
+  "name": "setTimeoutBoundNative",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": "scheduled",
+    "ok": true,
+    "count": 0,
+    "durationMs": 1
+   }
+  }
+ },
+ {
+  "name": "setTimeoutString",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": "accepted",
+    "ok": true,
+    "count": 0,
+    "durationMs": 0
+   }
+  }
+ },
+ {
+  "name": "wait",
+  "rtMs": 802,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": 1,
+    "ok": true,
+    "count": 0,
+    "durationMs": 802
+   }
+  }
+ },
+ {
+  "name": "countLate",
+  "rtMs": 2,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": [
+     "Rectangle"
+    ],
+    "ok": true,
+    "count": 3,
+    "durationMs": 1
+   }
+  }
+ }
+]

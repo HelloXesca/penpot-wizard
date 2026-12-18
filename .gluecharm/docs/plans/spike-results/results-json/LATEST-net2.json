@@ -1,0 +1,103 @@
+[
+ {
+  "name": "svgPlainImage",
+  "rtMs": 1509,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": "created group",
+    "ok": true,
+    "count": 0,
+    "durationMs": 1508
+   }
+  }
+ },
+ {
+  "name": "dynImportRuntime",
+  "rtMs": 2,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "ok": false,
+    "phase": "run",
+    "error": {
+     "name": "SyntaxError",
+     "message": "Possible import expression rejected at <unknown>:3. (SES_IMPORT_REJECTED)",
+     "stack": "SyntaxError: Possible import expression rejected at <unknown>:3. (SES_IMPORT_REJECTED) |   at h9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:369) |   at $te (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:699) |   at Zte (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:767) |   at safeEvaluate (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:807:334) |   at new t (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:790:12)"
+    },
+    "count": 0,
+    "durationMs": 1,
+    "result": null
+   }
+  }
+ },
+ {
+  "name": "location",
+  "rtMs": 2,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "keys": [
+      "baseUrl",
+      "href",
+      "params"
+     ],
+     "base": "https://design.penpot.app/"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 1
+   }
+  }
+ },
+ {
+  "name": "globalStatePersists",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "zzS": 0,
+     "zod": "object",
+     "zodFrozen": false
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 1
+   }
+  }
+ },
+ {
+  "name": "textFontEgress",
+  "rtMs": 1515,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": "set",
+    "ok": true,
+    "count": 0,
+    "durationMs": 1514
+   }
+  }
+ }
+]

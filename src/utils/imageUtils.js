@@ -70,6 +70,30 @@ async function generateOpenRouterImage(prompt, apiKey, modelId) {
   return { uint8Array: bytes, mediaType };
 }
 
+// OpenAI image endpoints accept only a few fixed sizes, and newer models also reject anything
+// below a minimum pixel budget (e.g. 512x512). The image fill keeps its aspect ratio and Penpot
+// scales it to the shape, so we only need the shape's orientation, not its pixel size.
+const SIZES_BY_MODEL = [
+  { match: /dall-e-2/i, square: '1024x1024', landscape: '1024x1024', portrait: '1024x1024' },
+  { match: /dall-e-3/i, square: '1024x1024', landscape: '1792x1024', portrait: '1024x1792' },
+];
+const DEFAULT_SIZES = { square: '1024x1024', landscape: '1536x1024', portrait: '1024x1536' }; // gpt-image-*
+
+/**
+ * Supported size closest to the requested shape: square, landscape or portrait.
+ * @param {number} width
+ * @param {number} height
+ * @param {string} [modelId]
+ * @returns {string} e.g. '1536x1024'
+ */
+export function pickImageSize(width, height, modelId = '') {
+  const sizes = SIZES_BY_MODEL.find((m) => m.match.test(modelId)) || DEFAULT_SIZES;
+  const ratio = width > 0 && height > 0 ? width / height : 1;
+  if (ratio >= 1.2) return sizes.landscape;
+  if (ratio <= 1 / 1.2) return sizes.portrait;
+  return sizes.square;
+}
+
 /**
  * Generate an image from a text prompt using the configured image model.
  * Uses OpenRouter or OpenAI based on settings.
@@ -81,7 +105,6 @@ async function generateOpenRouterImage(prompt, apiKey, modelId) {
  */
 export async function generateImageFromPrompt(prompt, options = {}) {
   const { width = 1024, height = 1024 } = options;
-  const maxSize = Math.max(width, height);
   const selectedModel = getSelectedImageModel();
 
   if (!selectedModel) {
@@ -100,8 +123,7 @@ export async function generateImageFromPrompt(prompt, options = {}) {
   const result = await generateImage({
     model: imageModelInstance,
     prompt,
-    size: `${width}x${height}`,
-    aspectRatio: `${width/maxSize}:${height/maxSize}`,
+    size: pickImageSize(width, height, selectedModel.id),
   });
 
   const imagePayload = result.image;

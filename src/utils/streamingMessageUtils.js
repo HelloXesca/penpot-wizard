@@ -1,3 +1,4 @@
+import { classifyModelError, formatModelErrorForChat } from '@/utils/modelErrors';
 import {
   updateStreamingContent,
   addToolCall,
@@ -143,7 +144,8 @@ export class StreamHandler {
                 output: { success: false, error: errorMessage }
               });
             } else {
-              setStreamingError(`Error: ${errorMessage}`);
+              const info = classifyModelError(error);
+              setStreamingError(`Error: ${formatModelErrorForChat(info.type === 'Unknown' ? { ...info, message: errorMessage } : info)}`, info);
             }
           }
         }
@@ -219,7 +221,8 @@ export class StreamHandler {
           output: { success: false, error: errorMsg }
         });
       } else {
-        setStreamingError(`Error: ${errorMsg}`);
+        const info = classifyModelError(error);
+        setStreamingError(`Error: ${formatModelErrorForChat(info.type === 'Unknown' ? { ...info, message: errorMsg } : info)}`, info);
       }
       throw error;
     }

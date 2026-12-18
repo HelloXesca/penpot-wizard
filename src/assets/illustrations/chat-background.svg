@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 720" preserveAspectRatio="xMidYMid slice" font-family="sans-serif">
+  <title>Soft abstract chat background</title>
+  <desc>Overlapping pastel blobs, a few fine contour lines and scattered dots. Transparent and low contrast so it works over light and dark themes.</desc>
+  <defs>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+  </defs>
+
+  <!-- blurred colour washes -->
+  <g filter="url(#soft)">
+    <ellipse cx="300" cy="90" rx="130" ry="110" fill="#6a9a84" opacity="0.22"/>
+    <ellipse cx="40" cy="330" rx="120" ry="140" fill="#a9c4b7" opacity="0.18"/>
+    <ellipse cx="290" cy="600" rx="140" ry="120" fill="#ffbf00" opacity="0.16"/>
+  </g>
+
+  <!-- fine contour lines, like soft topography -->
+  <g fill="none" stroke="#6a9a84" stroke-width="1" stroke-linecap="round" opacity="0.2">
+    <path d="M-20 150 C 70 110, 150 190, 240 150 S 340 120, 390 150"/>
+    <path d="M-20 172 C 70 132, 150 212, 240 172 S 340 142, 390 172"/>
+    <path d="M-20 194 C 70 154, 150 234, 240 194 S 340 164, 390 194"/>
+  </g>
+  <g fill="none" stroke="#3f6b57" stroke-width="1" stroke-linecap="round" opacity="0.2">
+    <path d="M-20 470 C 60 430, 130 510, 220 470 S 330 440, 390 470"/>
+    <path d="M-20 492 C 60 452, 130 532, 220 492 S 330 462, 390 492"/>
+    <path d="M-20 514 C 60 474, 130 554, 220 514 S 330 484, 390 514"/>
+    <path d="M-20 536 C 60 496, 130 576, 220 536 S 330 506, 390 536"/>
+  </g>
+
+  <!-- a few rings -->
+  <g fill="none" stroke="#a9c4b7" stroke-width="1" opacity="0.22">
+    <circle cx="70" cy="60" r="26"/>
+    <circle cx="70" cy="60" r="40"/>
+    <circle cx="310" cy="340" r="18"/>
+    <circle cx="310" cy="340" r="32"/>
+  </g>
+
+  <!-- dots -->
+  <g fill="#6a9a84" opacity="0.28">
+    <circle cx="120" cy="260" r="2.5"/>
+    <circle cx="150" cy="280" r="1.8"/>
+    <circle cx="96" cy="292" r="1.6"/>
+    <circle cx="240" cy="400" r="2.5"/>
+    <circle cx="262" cy="420" r="1.8"/>
+    <circle cx="60" cy="640" r="2.5"/>
+    <circle cx="86" cy="660" r="1.6"/>
+    <circle cx="200" cy="40" r="1.8"/>
+  </g>
+</svg>

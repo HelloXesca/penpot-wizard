@@ -1,0 +1,40 @@
+[
+ {
+  "name": "undoAwait",
+  "rtMs": 379,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": null,
+    "ok": true,
+    "count": 9,
+    "durationMs": 379
+   }
+  }
+ },
+ {
+  "name": "count",
+  "rtMs": 5,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": {
+     "UNDO-AW1": 3,
+     "UNDO-AW2": 3,
+     "UNDO-AW3": 3
+    },
+    "ok": true,
+    "count": 9,
+    "durationMs": 3
+   }
+  }
+ }
+]

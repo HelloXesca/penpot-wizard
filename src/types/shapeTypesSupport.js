@@ -113,8 +113,8 @@ const CommonLayoutProperties = z.object({
   rightPadding: z.number().optional(),
   bottomPadding: z.number().optional(),
   leftPadding: z.number().optional(),
-  layoutHorizontalSizing: z.enum(['fit-content', 'fill', 'auto']).optional(),
-  layoutVerticalSizing: z.enum(['fit-content', 'fill', 'auto']).optional(),
+  layoutHorizontalSizing: z.enum(['fix', 'fill', 'auto', 'fit-content']).optional(),
+  layoutVerticalSizing: z.enum(['fix', 'fill', 'auto', 'fit-content']).optional(),
 });
 
 const Track = z.object({

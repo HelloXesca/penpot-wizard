@@ -1,0 +1,80 @@
+[
+ {
+  "name": "hello",
+  "rtMs": 4,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [
+     "hi"
+    ],
+    "instrumentMs": 2,
+    "result": {
+     "page": "Page 1",
+     "n": 4,
+     "ver": "2.20.1"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 4
+   }
+  }
+ },
+ {
+  "name": "scanReject",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "scan rejected",
+   "payload": {
+    "logs": [],
+    "ok": false,
+    "phase": "scan",
+    "error": {
+     "name": "ScriptRejected",
+     "message": "1:7 identifier globalThis is not available in scripts",
+     "stack": "ScriptRejected: 1:7 identifier globalThis is not available in scripts |   at new vs (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:79:2660) |   at Vf (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:79:4431) |   at Wf (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:81:2153) |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:2892) |   at https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:871:31803",
+     "loc": {
+      "msg": "identifier globalThis is not available in scripts",
+      "line": 1,
+      "column": 7
+     },
+     "violations": [
+      {
+       "msg": "identifier globalThis is not available in scripts",
+       "line": 1,
+       "column": 7
+      }
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "whileTrue",
+  "rtMs": 3,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "ok": false,
+    "phase": "run",
+    "error": {
+     "name": "Error",
+     "message": "PW_BUDGET_EXCEEDED: more than 1000000 loop iterations/function calls",
+     "code": "PW_BUDGET_EXCEEDED",
+     "stack": "Error: PW_BUDGET_EXCEEDED: more than 1000000 loop iterations/function calls |   at chk (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:79:4825) |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:3:49) |   at anonymous (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:4:3) |   at Wf (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:351) |   at eval (eval at <anonymous> (eval at v9e (https://design.penpot.app/js/libs.js?version=2.20.1-RC1-1797247208:792:1992)), <anonymous>:85:2892)"
+    },
+    "count": 1000001,
+    "durationMs": 3,
+    "result": null
+   }
+  }
+ }
+]

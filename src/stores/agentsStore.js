@@ -1,11 +1,17 @@
 import { atom, computed } from 'nanostores';
 import { persistentAtom } from '@nanostores/persistent';
-import { ToolLoopAgent } from 'ai';
+import { ToolLoopAgent, tool, stepCountIs } from 'ai';
 import { agents } from '@/assets/agents/agents';
 import { AGENT_TOOL_IDS, COMMON_AGENT_INSTRUCTIONS } from '@/assets/tools/agentsTools';
 import { $selectedLanguageModel, $isConnected } from '@/stores/settingsStore';
 import { createModelInstance } from '@/utils/modelUtils';
 import { getToolsByIds } from '@/stores/toolsStore';
+import { createCodeModeTools } from '@/assets/tools/codeModeTools';
+import { resolveAgentToolset, selectApiTools, RUN_SCRIPT_ID, DESCRIBE_API_ID } from '@/codeMode/agentMode';
+import { buildCodeModePrompt } from '@/codeMode/prompt';
+import { resolveCodeModeConfig } from '@/codeMode/config';
+import { $codeModeStatus } from '@/codeMode/status';
+import { createProbeRetry } from '@/codeMode/probeRetry';
 import { $userAgents } from '@/stores/userAgentsStore';
 
 let modelIdInitialized = '';
@@ -17,6 +23,81 @@ $userAgents.listen(() => {
   modelIdInitialized = '';
   initializeAgents();
 });
+
+// Re-initialise when the code-mode engine becomes (un)available (FR-7.3).
+let lastEngineAvailable = $codeModeStatus.get().available;
+$codeModeStatus.listen((status) => {
+  if (status.available === lastEngineAvailable) return;
+  lastEngineAvailable = status.available;
+  if (!modelIdInitialized) return;
+  modelIdInitialized = '';
+  initializeAgents();
+});
+
+// Non-blocking engine probe so $codeModeStatus.available gets populated. Never throws; in
+// standalone/test mode the probe simply reports unavailable. A failed probe is retried
+// (createProbeRetry) until it succeeds; the success flips $codeModeStatus.available, which
+// re-initialises the agents with the code tools and clears the fallback notice.
+const engineProbe = createProbeRetry({
+  probe: async () => {
+    await import('@/codeMode/runScript'); // registers the plugin engine
+    const { defaultRegistry } = await import('@/codeMode/engines/selectEngine');
+    defaultRegistry.invalidate('plugin'); // never reuse a cached failure
+    return defaultRegistry.probe('plugin');
+  },
+});
+const triggerEngineProbe = () => {
+  if ($codeModeStatus.get().available) return;
+  engineProbe.start();
+};
+
+/**
+ * Tools and instructions for one agent. Agents without `executionMode` get exactly the classic
+ * tool list and prompt (AC-10); hybrid/code agents get per-agent run-script/describe-api and the
+ * code-mode prompt block (unless no engine is available: classic fallback).
+ */
+/** SRS-6 FR-4: who the agent is, for the delegation tools. */
+export const identityInstructions = (agentId) => `<identity>
+- Your agent id is "${agentId}". Never use send-query-to-agent or pass-conversation-to-agent with "${agentId}".
+- If another agent called you (the message has "calledBy" and "delegationChain"), never send work to any agent in that chain. Do the work with your own tools, or split it among specialists that are not in the chain.
+</identity>`;
+
+/** AI SDK default for ToolLoopAgent; agents with long builds raise it with `maxSteps`. */
+export const DEFAULT_MAX_STEPS = 20;
+
+export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
+  // Leaf agents (delegates: false) do not get the delegation tools; they only build.
+  const classicIds = [...(agent.delegates === false ? [] : AGENT_TOOL_IDS), ...(agent.toolIds || [])];
+  const toolset = resolveAgentToolset(agent, { engineAvailable, baseToolIds: classicIds });
+  const classic = getToolsByIds(toolset.toolIds.filter((id) => id !== RUN_SCRIPT_ID && id !== DESCRIBE_API_ID));
+  const tools = classic.reduce((acc, t) => {
+    acc[t.id] = t.instance;
+    return acc;
+  }, {});
+  // Common instructions prepended to all agents (not in agent config)
+  let instructions = COMMON_AGENT_INSTRUCTIONS + (agent.system || '');
+  // SRS-6 FR-4: agents that can delegate learn their own id, so they never pick themselves.
+  if (agent.delegates !== false) instructions += '\n' + identityInstructions(agent.id);
+
+  if (toolset.codeToolsEnabled) {
+    for (const def of createCodeModeTools({ codeMode: agent.codeMode })) {
+      if (!toolset.toolIds.includes(def.id)) continue;
+      tools[def.id] = tool({
+        description: def.description,
+        inputSchema: def.inputSchema,
+        execute: def.function,
+        strict: false,
+      });
+    }
+    const config = resolveCodeModeConfig(agent.codeMode);
+    instructions += '\n' + buildCodeModePrompt({
+      surface: config.surface,
+      engine: config.engine,
+      tools: selectApiTools(config),
+    });
+  }
+  return { tools, instructions, toolset };
+};
 
 // Base atoms for predefined agents data
 const $predefinedAgents = atom(
@@ -71,27 +152,25 @@ export const initializeAgents = () => {
 
   try {
     const modelInstance = createModelInstance();
+    const engineAvailable = $codeModeStatus.get().available;
+    if (agentsData.some((a) => a.executionMode && a.executionMode !== 'tools')) triggerEngineProbe();
 
     const updatedAgents = agentsData.map(agent => {
       try {
-        // Agent tools are always included (system tools); config toolIds are user-selectable only
-        const toolIds = [...AGENT_TOOL_IDS, ...(agent.toolIds || [])];
-        const allTools = getToolsByIds(toolIds);
-
-        // Common instructions prepended to all agents (not in agent config)
-        const instructions = COMMON_AGENT_INSTRUCTIONS + (agent.system || '');
+        const { tools, instructions, toolset } = buildAgentRuntime(agent, { engineAvailable });
 
         const agentInstance = new ToolLoopAgent({
           model: modelInstance,
           instructions,
-          tools: allTools.reduce((acc, t) => {
-            acc[t.id] = t.instance;
-            return acc;
-          }, {}),
+          tools,
+          stopWhen: stepCountIs(agent.maxSteps ?? DEFAULT_MAX_STEPS),
         });
 
         return {
           ...agent,
+          ...(toolset.mode !== 'tools'
+            ? { codeModeEffectiveMode: toolset.effectiveMode, codeModeNotice: toolset.notice }
+            : {}),
           instance: agentInstance
         };
       } catch (error) {

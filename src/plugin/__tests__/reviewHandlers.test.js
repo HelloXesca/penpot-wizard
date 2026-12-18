@@ -1,0 +1,88 @@
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { handleCheckLayout, handleRenderPreview, previewScale } from '../reviewHandlers.js'
+import { dispatchClientQuery } from '../dispatch.js'
+import { ClientQueryType } from '../../types/types.js'
+
+afterEach(() => { delete globalThis.penpot })
+
+// Fake Penpot whose `children` honours flags.naturalChildOrdering like the real API:
+// true -> z-order bottom first; false -> top-most first (the legacy order).
+function fakePenpot(tree) {
+  const flags = { naturalChildOrdering: false }
+  const byId = new Map()
+  const wrap = (node) => {
+    const kids = (node.children || []).map(wrap)
+    const shape = { ...node, clipContent: node.clipContent, export: node.export }
+    if (node.children) {
+      Object.defineProperty(shape, 'children', { get: () => (flags.naturalChildOrdering ? kids : [...kids].reverse()) })
+    }
+    byId.set(node.id, shape)
+    return shape
+  }
+  const root = wrap(tree)
+  return { flags, currentPage: { root, getShapeById: (id) => byId.get(id) || null } }
+}
+
+const solid = [{ fillColor: '#ffffff' }]
+const page = (children) => ({ id: 'root', name: 'Root', type: 'board', x: 0, y: 0, width: 2000, height: 2000, fills: [], clipContent: false, children })
+const view = (children) => ({ id: 'view', name: 'View', type: 'board', x: 0, y: 0, width: 400, height: 300, fills: solid, children })
+const label = { id: 'label', name: 'Label', type: 'text', x: 20, y: 20, width: 100, height: 24, fills: [{ fillColor: '#000' }] }
+const bg = { id: 'bg', name: 'Card bg', type: 'rectangle', x: 0, y: 0, width: 200, height: 100, fills: solid }
+
+describe('handleCheckLayout (CHECK_LAYOUT)', () => {
+  it('reads children in real z-order: background above label is an error', () => {
+    globalThis.penpot = fakePenpot(page([view([label, bg])])) // listed bottom -> top
+    const r = handleCheckLayout({ shapeId: 'view' })
+    expect(r.success).toBe(true)
+    expect(r.payload.issues).toEqual([expect.objectContaining({ type: 'covered', shape: { id: 'label', name: 'Label' } })])
+    expect(r.message).toMatch(/1 error/)
+  })
+
+  it('label above background is clean, and the flag is restored afterwards', () => {
+    globalThis.penpot = fakePenpot(page([view([bg, label])]))
+    const r = handleCheckLayout({ shapeId: 'view' })
+    expect(r.payload.issues).toEqual([])
+    expect(r.message).toMatch(/No layout issues/)
+    expect(globalThis.penpot.flags.naturalChildOrdering).toBe(false)
+  })
+
+  it('checks the whole page when shapeId is omitted, and fails cleanly on an unknown id', () => {
+    globalThis.penpot = fakePenpot(page([view([label, bg])]))
+    expect(handleCheckLayout({}).payload.shapeId).toBe('root')
+    const bad = handleCheckLayout({ shapeId: 'nope' })
+    expect(bad).toMatchObject({ success: false })
+    expect(bad.message).toMatch(/not found/)
+  })
+
+  it('is reachable through dispatch', async () => {
+    globalThis.penpot = fakePenpot(page([view([bg, label])]))
+    const r = await dispatchClientQuery(ClientQueryType.CHECK_LAYOUT, { shapeId: 'view' })
+    expect(r.success).toBe(true)
+  })
+})
+
+describe('handleRenderPreview (RENDER_PREVIEW)', () => {
+  it('previewScale keeps the longest side near maxSize, between 0.05x and 2x', () => {
+    expect(previewScale(1440, 1770, 1024)).toBeCloseTo(1024 / 1770)
+    expect(previewScale(200, 100, 1024)).toBe(2)
+    expect(previewScale(100000, 10, 1024)).toBe(0.05)
+    expect(previewScale(0, 0)).toBe(1)
+  })
+
+  it('exports a PNG at the computed scale and returns bytes plus size', async () => {
+    const exportFn = vi.fn(async () => new Uint8Array([137, 80, 78, 71]))
+    globalThis.penpot = fakePenpot(page([{ ...view([]), width: 2048, height: 1024, export: exportFn }]))
+    const r = await dispatchClientQuery(ClientQueryType.RENDER_PREVIEW, { shapeId: 'view', maxSize: 1024 })
+    expect(exportFn).toHaveBeenCalledWith({ type: 'png', scale: 0.5 })
+    expect(r.success).toBe(true)
+    expect(r.payload).toMatchObject({ shapeId: 'view', width: 1024, height: 512, mediaType: 'image/png' })
+    expect(Array.from(r.payload.data)).toEqual([137, 80, 78, 71])
+  })
+
+  it('requires a shapeId and reports export failures', async () => {
+    globalThis.penpot = fakePenpot(page([{ ...view([]), export: async () => { throw new Error('exporter down') } }]))
+    expect((await handleRenderPreview({})).message).toMatch(/shapeId is required/)
+    const r = await handleRenderPreview({ shapeId: 'view' })
+    expect(r).toMatchObject({ success: false, payload: { error: 'exporter down' } })
+  })
+})

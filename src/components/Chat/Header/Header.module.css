@@ -16,6 +16,13 @@
   align-items: center;
 }
 
+.logo {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  margin-right: 10px;
+}
+
 .leftSection {
   flex: 1;
   min-width: 0;

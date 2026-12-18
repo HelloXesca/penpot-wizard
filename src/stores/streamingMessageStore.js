@@ -44,6 +44,18 @@ export const setPendingHandoff = (payload) => {
 
 export const getPendingHandoff = () => pendingHandoff;
 
+/**
+ * Agents that held the conversation since the user's last message (SRS-6 FR-3), first one first.
+ * Reset when the user sends a message; extended by each accepted handoff.
+ */
+let turnHolders = [];
+
+export const getTurnHolders = () => [...turnHolders];
+
+export const setTurnHolders = (holders) => {
+  turnHolders = Array.isArray(holders) ? [...holders] : [];
+};
+
 export const clearPendingHandoff = () => {
   const p = pendingHandoff;
   pendingHandoff = null;
@@ -94,11 +106,11 @@ export const getToolCallById = (
   toolCallId,
   currentToolCalls = $streamingMessage.get()?.toolCalls || []
 ) => {
-  // 1) Buscar en el nivel actual
+  // 1) Search the current level
   const direct = currentToolCalls.find(tc => tc.toolCallId === toolCallId);
   if (direct) return direct;
 
-  // 2) Buscar recursivamente en los hijos
+  // 2) Search the children recursively
   for (const tc of currentToolCalls) {
     if (tc.toolCalls?.length) {
       const found = getToolCallById(toolCallId, tc.toolCalls);
@@ -164,8 +176,9 @@ export const updateToolCall = (toolCallId, updates) => {
 /**
  * Sets an error on the streaming message
  * @param error - The error message
+ * @param errorInfo - Optional controlled error from classifyModelError ({ type, retryable, ... })
  */
-export const setStreamingError = (error) => {
+export const setStreamingError = (error, errorInfo) => {
   const current = $streamingMessage.get();
   
   if (!current) {
@@ -176,6 +189,7 @@ export const setStreamingError = (error) => {
   $streamingMessage.set({
     ...current,
     error,
+    ...(errorInfo ? { errorInfo } : {}),
     isStreaming: false
   });
 };

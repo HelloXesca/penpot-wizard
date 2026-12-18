@@ -22,8 +22,8 @@ export const imageTools = [
     inputSchema: z.object({
       shapeId: z.string().describe('ID of the shape to fill with the generated image'),
       imagePrompt: z.string().describe('Text description of the image to generate (detailed prompts produce better results)'),
-      width: z.number().positive().optional().describe('Image width in pixels. If omitted, uses the shape\'s width.'),
-      height: z.number().positive().optional().describe('Image height in pixels. If omitted, uses the shape\'s height.'),
+      width: z.number().positive().optional().describe('Optional. Only the width/height ratio is used (square, landscape or portrait); the image is generated at a supported size and scaled to the shape. Usually omit: the shape\'s size is used.'),
+      height: z.number().positive().optional().describe('Optional. See width. Usually omit.'),
     }),
     function: async ({ shapeId, imagePrompt, width, height }) => {
       try {

@@ -66,5 +66,18 @@
 .select:focus {
   outline: none;
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 3px rgba(126, 255, 245, 0.1);
+  box-shadow: 0 0 0 3px rgba(106, 154, 132, 0.1);
+}
+
+.labelIcon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--accent-primary);
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--foreground-secondary);
 }

@@ -1,0 +1,43 @@
+[
+ {
+  "name": "proxiedShapeAppendValidated",
+  "rtMs": 12,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "ok": true,
+     "childCount": 1,
+     "parentIsB": true,
+     "eq": false
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 12
+   }
+  }
+ },
+ {
+  "name": "fakeShapeObject",
+  "rtMs": 10,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "threw": "[PENPOT PLUGIN] Value not valid: [object Object]. Code: :appendChild-child"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 7
+   }
+  }
+ }
+]

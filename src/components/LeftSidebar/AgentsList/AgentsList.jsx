@@ -9,6 +9,7 @@ import { deleteUserAgent } from "@/stores/userAgentsStore";
 
 import {
   PlusIcon,
+  UserGroupIcon,
 } from "@heroicons/react/24/outline";
 
 function AgentsList() {
@@ -58,7 +59,7 @@ function AgentsList() {
           className={styles.createAgentButton}
           onClick={() => setShowCreateForm(!showCreateForm)}
         >
-          <PlusIcon className={styles.plusIcon} />
+          <PlusIcon className={styles.plusIcon} aria-hidden />
           Create New Agent
         </button>
       </div>
@@ -68,7 +69,12 @@ function AgentsList() {
 
       {/* Agents List */}
       <div className={styles.section}>
-        <h3 className={styles.sectionTitle}>Available Agents</h3>
+        <h3 className={`${styles.sectionTitle} ${styles.sectionTitleWithIcon}`}>
+          <span className={styles.titleIcon}>
+            <UserGroupIcon className={styles.titleIconSvg} aria-hidden />
+          </span>
+          Available Agents
+        </h3>
         <p className={styles.sectionDescription}>
           Manage and view all available agents in the system.
         </p>

@@ -98,7 +98,8 @@ function Footer() {
           <button 
             onClick={handleStop}
             className={styles.stopButton}
-            title="Detener generación"
+            title="Stop generating"
+            aria-label="Stop generating"
           >
             <StopIcon className={styles.stopIcon} />
           </button>
@@ -107,7 +108,8 @@ function Footer() {
             onClick={handleSend}
             disabled={!message.trim()}
             className={styles.sendButton}
-            title="Enviar mensaje"
+            title="Send message"
+            aria-label="Send message"
           >
             <PaperAirplaneIcon className={styles.sendIcon} />
           </button>

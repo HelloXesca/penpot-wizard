@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 dist
+dist-e2e
 dist-ssr
 *.local
 
@@ -23,3 +24,9 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# Quint/Apalache output
+_apalache-out
+
+# AC-2 benchmark output
+benchmark-results/

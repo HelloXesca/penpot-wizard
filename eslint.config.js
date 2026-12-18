@@ -6,7 +6,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'node_modules']),
+  globalIgnores(['dist', 'dist-e2e', 'node_modules', '.gluecharm/docs/plans/spike-results/**']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
@@ -45,6 +45,33 @@ export default defineConfig([
         "argsIgnorePattern": "^_",
         "varsIgnorePattern": "^_"
       }],
+    },
+  },
+  {
+    files: ['**/*.{js,jsx}'],
+    rules: {
+      'no-eval': 'error',
+      'no-new-func': 'error',
+    },
+  },
+  {
+    // The only place allowed to evaluate code (SRS-3 WP-1.6).
+    files: ['src/plugin/script/evaluator.js'],
+    rules: {
+      'no-eval': 'off',
+      'no-new-func': 'off',
+    },
+  },
+  {
+    files: ['src/plugin/**/*.js'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ImportExpression',
+          message: 'Dynamic import expressions are rejected by the SES compartment Penpot runs plugin.js in.',
+        },
+      ],
     },
   },
   {

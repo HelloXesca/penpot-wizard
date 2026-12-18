@@ -1,0 +1,38 @@
+[
+ {
+  "name": "undoBlock10",
+  "rtMs": 67,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": null,
+    "ok": true,
+    "count": 10,
+    "durationMs": 65
+   }
+  }
+ },
+ {
+  "name": "count",
+  "rtMs": 9,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "UNDO-BLK": 10
+    },
+    "ok": true,
+    "count": 10,
+    "durationMs": 2
+   }
+  }
+ }
+]

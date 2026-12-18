@@ -6,6 +6,7 @@
  */
 export const designerAgent = {
   id: 'designer',
+  executionMode: 'hybrid', // classic tools plus run-script/describe-api (SRS-3 FR-7.2)
   name: 'Designer',
   icon: 'PaintBrushIcon',
   description:
@@ -13,7 +14,6 @@ export const designerAgent = {
 
   greeting: {
     en: "I'm Designer. I create complete design systems: token sets, icon styles, image styles. I always consult the style catalog—never invent. What style or project do you need?",
-    es: "Soy Designer. Creo sistemas de diseño completos: tokens, estilos de iconos e imágenes. Siempre consulto el catálogo de estilos. ¿Qué estilo o proyecto necesitas?",
   },
 
   system: `

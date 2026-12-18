@@ -82,6 +82,11 @@ export function setParamsToShape(shape, params) {
   }
 }
 
+// Penpot plugin-types >=1.5 replaced 'fit-content' with 'auto'; keep accepting the old value.
+function normalizeLayoutSizing(value) {
+  return value === 'fit-content' ? 'auto' : value;
+}
+
 export function setParamsToBoard(board, params) {
   const { flex, grid, boardHorizontalSizing, boardVerticalSizing, ...rest } = params;
   const shape = board;
@@ -92,8 +97,8 @@ export function setParamsToBoard(board, params) {
     Object.keys(flexProps).forEach((key) => {
       flexLayout[key] = flexProps[key];
     });
-    if (layoutHorizontalSizing !== undefined) flexLayout.horizontalSizing = layoutHorizontalSizing;
-    if (layoutVerticalSizing !== undefined) flexLayout.verticalSizing = layoutVerticalSizing;
+    if (layoutHorizontalSizing !== undefined) flexLayout.horizontalSizing = normalizeLayoutSizing(layoutHorizontalSizing);
+    if (layoutVerticalSizing !== undefined) flexLayout.verticalSizing = normalizeLayoutSizing(layoutVerticalSizing);
   }
 
   if (grid) {
@@ -103,9 +108,9 @@ export function setParamsToBoard(board, params) {
       if (gridProps[key] !== undefined) {
         gridLayout[key] = gridProps[key];
       }
-      if (layoutHorizontalSizing !== undefined) gridLayout.horizontalSizing = layoutHorizontalSizing;
-      if (layoutVerticalSizing !== undefined) gridLayout.verticalSizing = layoutVerticalSizing;
     });
+    if (layoutHorizontalSizing !== undefined) gridLayout.horizontalSizing = normalizeLayoutSizing(layoutHorizontalSizing);
+    if (layoutVerticalSizing !== undefined) gridLayout.verticalSizing = normalizeLayoutSizing(layoutVerticalSizing);
     if (Array.isArray(rows)) {
       rows.forEach((row) => {
         gridLayout.addRow(row.type, row.value);

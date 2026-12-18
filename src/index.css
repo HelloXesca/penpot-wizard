@@ -6,9 +6,7 @@
 
 html, body {
   height: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+  font-family: 'DM Sans Variable', 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -16,3 +14,40 @@ html, body {
 #root {
   height: 100%;
 }
+
+/* Brand palette: matches the website (muted forest green, amber spark).
+   Overrides the Penpot plugin-styles tokens so every themed component picks it up. */
+:root:root {
+  /* dark theme */
+  --db-primary: #181a19;
+  --db-secondary: #0e100f;
+  --db-tertiary: #222623;
+  --db-quaternary: #2e3430;
+  --df-secondary: #98a39d;
+  --da-primary: #6a9a84;
+  --da-primary-muted: #2f4a3d;
+  --da-secondary: #ffbf00;
+  --da-tertiary: #8cbaa4;
+  --da-quaternary: #ffbf00;
+
+  /* light theme */
+  --lb-secondary: #e2e6df;
+  --lb-tertiary: #f3f5f1;
+  --lb-quaternary: #eaeee7;
+  --lf-primary: #1a1a1e;
+  --lf-secondary: #6b6b73;
+  --la-primary: #3f6b57;
+  --la-primary-muted: #dfe9e3;
+  --la-secondary: #2f5645;
+  --la-tertiary: #2f5645;
+  --la-quaternary: #ffbf00;
+
+  /* tokens used by components with hardcoded fallbacks */
+  --color-primary: var(--accent-primary);
+  --color-primary-dark: var(--accent-tertiary);
+  --color-type: var(--accent-primary);
+  --accent-primary-hover: var(--accent-tertiary);
+}
+
+:root:root { --font-sans: 'DM Sans Variable', 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+button, input, textarea, select { font-family: inherit; }

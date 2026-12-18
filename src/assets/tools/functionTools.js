@@ -78,6 +78,42 @@ export const functionTools = [
       return response;
     },
   },{
+    id: "get-shape",
+    name: "getShape",
+    description: `
+      Use this tool to read one shape by ID. Returns its current properties
+      (type, name, position, size, fills, strokes, parent, children when present).
+      Use it to inspect a shape before modifying it or to verify a result.
+    `,
+    inputSchema: z.object({
+      shapeId: z.string().min(1).describe('ID of the shape to read'),
+    }),
+    function: async ({ shapeId }) => {
+      const response = await sendMessageToPlugin(ClientQueryType.GET_SHAPE, { shapeId });
+      return response;
+    },
+  },{
+    id: "check-layout",
+    name: "checkLayout",
+    description: `
+      Check a board for problems a person would see but the shape data hides. Uses the real layer
+      order (what is painted on top). Reports:
+      - covered: text or an image hidden under an opaque shape stacked above it (wrong layer order)
+      - clipped: content cut off or hidden by a clipping board
+      - outside-parent: content sticking out of its parent board
+      - text-overlap: two texts on top of each other
+      Each issue has the shape ids and a suggested fix. Run it after building or changing a view,
+      fix the errors, then run it again. Omit shapeId to check the whole page.
+      Uses bounding boxes, so rotated shapes, ellipses and paths are approximate.
+    `,
+    inputSchema: z.object({
+      shapeId: z.string().min(1).optional().describe('Board (or any shape) to check. Omit to check the whole page.'),
+    }),
+    function: async ({ shapeId } = {}) => {
+      const response = await sendMessageToPlugin(ClientQueryType.CHECK_LAYOUT, { shapeId });
+      return response;
+    },
+  },{
     id: "get-device-size-presets",
     name: "getDeviceSizePresets",
     description: `

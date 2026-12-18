@@ -1,0 +1,133 @@
+[
+ {
+  "name": "harden-dyn",
+  "rtMs": 11,
+  "res": {
+   "type": "SPIKE_HARDEN",
+   "success": true,
+   "message": "hardened",
+   "payload": {
+    "Function": "function -> delete=true -> undefined",
+    "eval": "function -> delete=true -> undefined",
+    "Compartment": "function -> delete=true -> undefined",
+    "lockdown": "function -> delete=true -> undefined",
+    "harden": "function -> delete=true -> undefined",
+    "setTimeout": "function -> delete=true -> undefined",
+    "setInterval": "function -> delete=true -> undefined",
+    "penpotStillWorks": "string",
+    "realFunctionStillWorks": 42
+   }
+  }
+ },
+ {
+  "name": "afterHardenFunction",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 1,
+    "result": {
+     "threw": "Function is not a function"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 1
+   }
+  }
+ },
+ {
+  "name": "afterHardenCompartment",
+  "rtMs": 1,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "t": "undefined"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 1
+   }
+  }
+ },
+ {
+  "name": "afterHardenEval",
+  "rtMs": 0,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "t": "undefined"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 0
+   }
+  }
+ },
+ {
+  "name": "afterHardenSetTimeout",
+  "rtMs": 0,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": {
+     "st": "undefined",
+     "si": "undefined"
+    },
+    "ok": true,
+    "count": 0,
+    "durationMs": 0
+   }
+  }
+ },
+ {
+  "name": "afterHardenSleepWorks",
+  "rtMs": 101,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": "slept",
+    "ok": true,
+    "count": 0,
+    "durationMs": 101
+   }
+  }
+ },
+ {
+  "name": "afterHardenStillWorks",
+  "rtMs": 16,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": "ok",
+    "ok": true,
+    "count": 0,
+    "durationMs": 15
+   }
+  }
+ }
+]

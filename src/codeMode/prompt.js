@@ -1,0 +1,96 @@
+// Code-mode prompt block (SRS-3 FR-8.1, FR-8.2, plan v2 WP-1.8 "M1 prompt block").
+//
+// buildCodeModePrompt({ surface?, tools?, engine? }) -> string
+//   surface 'both' (default): rules + raw cheat sheet + api name list + both examples
+//   surface 'api'           : no raw penpot cheat sheet or raw example (also forced when engine is 'quickjs')
+//   surface 'penpot'        : no api list or facade example
+//   tools: scriptable tool definitions in scope (default: all scriptable tools). The api list names
+//          ONLY these, so the model is never told about functions the agent cannot call.
+// estimatePromptTokens(text) -> rough token count (chars / 4).
+
+import { scriptableTools } from '@/assets/tools/scriptableTools.js';
+import { buildFunctionNames } from './naming.js';
+
+const RULES = `<code_mode>
+You can run JavaScript with the run-script tool. Rules:
+- Look shapes up by name (penpot.currentPage.findShapes({ name })) or use ids returned in this same conversation; never paste ids from memory. Compare shapes by .id, never with ===.
+- Never create a board again without checking it does not already exist (findShapes by name) or reading createdShapeIds of the failed run.
+- One script per coherent unit of work (for example one screen section); keep scripts small.
+- Always pass description: one line, under 80 characters, starting with a verb, saying what the script does in the design (for example "Build the featured stays section with 3 hotel cards"). The user reads it in the chat to follow your work.
+- console.log a short summary of what was done; return only the ids or values you need.
+- If a script fails, read createdShapeIds in the result and inspect those shapes (get-shape or api.getShape) before recreating anything. Use onError: "rollback" only when partial output is useless.
+- Never write while(true). In long loops call \`await utils.yield()\`.
+- Scripts cannot use eval, Function, fetch, globalThis, constructor, import, setTimeout or other timers; use Date.now() for time and \`await utils.sleep(ms)\` to wait.
+- Use run-script for bulk work (many shapes, loops, repeated rows); use the single tools for one-off edits.
+`;
+
+const CHEAT_SHEET = `<penpot_api>
+Raw Penpot plugin API (global \`penpot\`), usable in scripts:
+- Create: penpot.createBoard(), createRectangle(), createEllipse(), createText("text") (may return null), createPath(). Shapes have id, name, type, x, y (absolute page coordinates), width, height.
+- Size and position: shape.resize(w, h); shape.x = 10; shape.y = 20. Rotate: shape.rotation = 45.
+- Corners and opacity: shape.borderRadius = 8; shape.opacity = 0.5.
+- Fills: shape.fills = [{ fillColor: "#3366ff", fillOpacity: 1 }]. Strokes: shape.strokes = [{ strokeColor: "#222222", strokeWidth: 1, strokeAlignment: "inner" }]. Colors are "#rrggbb".
+- Hierarchy: board.appendChild(child) (child position stays absolute: set x/y after appending, relative to the board origin plus board.x/board.y). Boards clip content with board.clipContent. Remove with shape.remove().
+- Flex layout: const flex = board.addFlexLayout(); flex.dir = "column" | "row"; flex.rowGap / columnGap = 12; flex.topPadding / horizontalPadding / verticalPadding = 16; flex.alignItems = "center"; flex.justifyContent = "start" | "center" | "space-between"; flex.horizontalSizing / verticalSizing = "fix" | "auto". A child's layoutChild.horizontalSizing = "fill" makes it stretch.
+- Text: text.characters = "Hello"; text.fontSize = "16" (a STRING); text.fontWeight = "700" (string); text.fontFamily = "Inter"; text.align = "left" | "center" | "right"; text.verticalAlign; text.growType = "auto-width" | "auto-height" | "fixed"; text.fills = [{ fillColor: "#111111" }]. For centered text in a board use growType "fixed" and the board's width.
+- Find: penpot.currentPage.findShapes({ name: "Card" }); penpot.currentPage.getShapeById(id) (null if missing). penpot.selection is the array of selected shapes.
+- Vector art: penpot.createShapeFromSvg(svgString) creates a group from inline SVG (icons, illustrations); the shape keeps the SVG size, so call shape.resize(w, h) after. Also: penpot.group([a, b]), shape.clone(), shape.shadows = [{ style: "drop-shadow", offsetX: 0, offsetY: 4, blur: 12, spread: 0, color: { color: "#000000", opacity: 0.12 } }], gradient fills { fillColorGradient: { type: "linear", startX: 0, startY: 0, endX: 1, endY: 1, width: 1, stops: [{ color: "#4f46e5", offset: 0 }, { color: "#06b6d4", offset: 1 }] } }.
+- Do not use penpot.history, penpot.ui, penpot.on, storage or file APIs; they are blocked.
+</penpot_api>
+`;
+
+const EXAMPLE_RAW = `<example name="raw">
+// A card board with a title, created with the raw API
+const card = penpot.createBoard();
+card.name = "Card"; card.x = 100; card.y = 100; card.resize(320, 120);
+card.fills = [{ fillColor: "#ffffff" }]; card.borderRadius = 12;
+const title = penpot.createText("Title");
+card.appendChild(title);
+title.x = card.x + 16; title.y = card.y + 16; title.fontSize = "20"; title.fontWeight = "700";
+console.log("card created");
+return { cardId: card.id };
+</example>
+`;
+
+const EXAMPLE_API = `<example name="facade">
+// Five rows in a board, using the api facade (ids come from payload.shape.id)
+const board = await api.createBoard({ name: "List", x: 0, y: 0, width: 390, height: 400, fills: [{ fillColor: "#f5f5f5" }] });
+const boardId = board.shape.id;
+const ids = [];
+for (const i of utils.range(5)) {
+  const row = await api.createText({ characters: "Task " + (i + 1), parentId: boardId, parentX: 16, parentY: 16 + i * 40, growType: "auto-width" });
+  ids.push(row.shape.id);
+}
+console.log("created " + ids.length + " rows");
+return { boardId, ids };
+</example>
+`;
+
+export function estimatePromptTokens(text) {
+  return Math.ceil(String(text ?? '').length / 4);
+}
+
+export function buildCodeModePrompt({ surface = 'both', tools = scriptableTools, engine } = {}) {
+  const effective = engine === 'quickjs' ? 'api' : surface;
+  const showRaw = effective !== 'api';
+  const showApi = effective !== 'penpot';
+  const parts = [RULES];
+  if (showRaw) parts.push(CHEAT_SHEET);
+  if (showApi) {
+    const names = buildFunctionNames(scriptableTools.map((t) => t.id));
+    const byGroup = new Map();
+    for (const t of tools) {
+      const g = t.group || 'other';
+      if (!byGroup.has(g)) byGroup.set(g, []);
+      byGroup.get(g).push(names.get(t.id) || t.id);
+    }
+    const list = [...byGroup].map(([g, fns]) => `${g}: ${fns.join(', ')}`).join('\n');
+    parts.push(
+      `<api_functions>\nAsync functions on \`api\` (args are the same as the tool of that name in kebab-case; each returns the tool payload and throws on failure). Call describe-api({ names | group }) for signatures. Helpers: utils.range, chunk, clamp, lerp, hexToRgb, rgbToHex, lighten, darken, grid, sleep, yield.\n${list}\n</api_functions>\n`
+    );
+  }
+  if (showRaw) parts.push(EXAMPLE_RAW);
+  if (showApi) parts.push(EXAMPLE_API);
+  parts.push('</code_mode>\n');
+  return parts.join('\n');
+}

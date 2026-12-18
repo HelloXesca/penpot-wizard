@@ -1,0 +1,19 @@
+[
+ {
+  "name": "detail",
+  "rtMs": 3,
+  "res": {
+   "type": "SPIKE_EXEC",
+   "success": true,
+   "message": "exec done",
+   "payload": {
+    "logs": [],
+    "instrumentMs": 0,
+    "result": "UNDO-NOB-0@50,900,20 UNDO-NOB-1@75,900,20 UNDO-NOB-2@100,900,20 UNDO-NOB-3@125,900,20",
+    "ok": true,
+    "count": 4,
+    "durationMs": 2
+   }
+  }
+ }
+]

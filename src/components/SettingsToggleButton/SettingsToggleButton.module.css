@@ -8,7 +8,7 @@
   justify-content: center;
   width: 44px;
   height: 44px;
-  background-color: var(--accent-primary, #6366f1);
+  background-color: var(--accent-primary);
   color: var(--background-primary, #ffffff);
   border: none;
   border-radius: 50%;
@@ -18,7 +18,7 @@
 }
 
 .button:hover {
-  background-color: var(--accent-secondary, #4f46e5);
+  background-color: var(--accent-tertiary);
   transform: scale(1.05);
 }
 

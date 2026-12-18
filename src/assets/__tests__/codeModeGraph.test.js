@@ -1,0 +1,36 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+vi.mock('@/stores/agentsStore', () => ({ getAgentById: vi.fn(), setActiveAgent: vi.fn(), $activeAgent: {}, initializeAgents: vi.fn() }))
+vi.mock('@/stores/activeConversationStore', () => ({ getActiveConversationId: vi.fn() }))
+vi.mock('@/stores/streamingMessageStore', () => ({ setPendingHandoff: vi.fn(), abortCurrentStream: vi.fn() }))
+vi.mock('@/utils/agentUtils', () => ({ queryAgent: vi.fn() }))
+vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
+vi.mock('@/utils/ragUtils', () => ({ initializeOramaDb: vi.fn(), searchOramaDb: vi.fn() }))
+vi.mock('@/utils/imageUtils', () => ({ generateImageFromPrompt: vi.fn() }))
+
+describe('no import cycle (fresh module graph, both orders)', () => {
+  beforeEach(() => vi.resetModules())
+
+  it('codeModeTools first, then registry and toolsStore', async () => {
+    const cm = await import('../tools/codeModeTools.js')
+    const idx = await import('../tools/index.js')
+    const store = await import('@/stores/toolsStore.js')
+    expect(cm.codeModeTools.length).toBe(2)
+    expect(idx.tools.map((t) => t.id)).toEqual(expect.arrayContaining(['run-script', 'describe-api']))
+    expect(store.getToolById('run-script')).toBeTruthy()
+  })
+
+  it('toolsStore first, then codeModeTools', async () => {
+    const store = await import('@/stores/toolsStore.js')
+    const cm = await import('../tools/codeModeTools.js')
+    expect(store.getToolById('describe-api')).toBeTruthy()
+    expect(cm.createCodeModeTools({}).map((t) => t.id)).toEqual(['run-script', 'describe-api'])
+  })
+
+  it('registry first, then codeModeTools; ids stay unique', async () => {
+    const idx = await import('../tools/index.js')
+    await import('../tools/codeModeTools.js')
+    const ids = idx.tools.map((t) => t.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+})

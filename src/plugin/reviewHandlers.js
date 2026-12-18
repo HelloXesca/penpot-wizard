@@ -1,0 +1,95 @@
+// Review handlers: let agents check a design the way a person sees it.
+//   CHECK_LAYOUT   -> layer-order / clipping / overlap issues (layoutCheck.js)
+//   RENDER_PREVIEW -> PNG of a shape, exported by Penpot itself
+import { analyzeLayout, toLayoutNode } from './layoutCheck';
+
+const errorResponse = (prefix, error) => {
+  const msg = error instanceof Error ? error.message : String(error);
+  return { success: false, message: `${prefix}: ${msg}`, payload: { error: msg } };
+};
+
+/**
+ * Run `fn` with `penpot.flags.naturalChildOrdering = true`, so `.children` is in z-order
+ * (bottom first, top-most last; documented in @penpot/plugin-types Flags). Restores the flag.
+ */
+function withNaturalOrder(fn) {
+  const flags = penpot.flags;
+  const has = !!flags && 'naturalChildOrdering' in flags;
+  const previous = has ? flags.naturalChildOrdering : undefined;
+  try {
+    if (has) flags.naturalChildOrdering = true;
+    return fn();
+  } finally {
+    if (has) flags.naturalChildOrdering = previous;
+  }
+}
+
+function buildTree(shape, budget) {
+  if (budget.left <= 0) return null;
+  budget.left -= 1;
+  const node = toLayoutNode(shape);
+  const children = 'children' in shape && Array.isArray(shape.children) ? shape.children : [];
+  node.children = children.map((c) => buildTree(c, budget)).filter(Boolean);
+  return node;
+}
+
+function resolveTarget(shapeId) {
+  if (shapeId) {
+    const shape = penpot.currentPage?.getShapeById(shapeId);
+    if (!shape) throw new Error(`Shape with ID ${shapeId} not found`);
+    return shape;
+  }
+  const root = penpot.currentPage?.root;
+  if (!root) throw new Error('No current page');
+  return root;
+}
+
+export function handleCheckLayout(payload = {}) {
+  try {
+    const target = resolveTarget(payload.shapeId);
+    const tree = withNaturalOrder(() => buildTree(target, { left: 4000 }));
+    const result = analyzeLayout(tree, { maxIssues: 40 });
+    const { errors, warnings } = result.counts;
+    return {
+      success: true,
+      message: errors + warnings === 0
+        ? `No layout issues found in "${target.name}" (${result.checked} shapes checked).`
+        : `${errors} error(s) and ${warnings} warning(s) in "${target.name}". Fix the errors, then check again.`,
+      payload: { shapeId: target.id, name: target.name, ...result },
+    };
+  } catch (error) {
+    return errorResponse('Error checking layout', error);
+  }
+}
+
+/** Export scale so the longest side is about `maxSize` px (never above 2x). */
+export function previewScale(width, height, maxSize = 1024) {
+  const longest = Math.max(width || 0, height || 0);
+  if (!(longest > 0)) return 1;
+  return Math.min(2, Math.max(0.05, maxSize / longest));
+}
+
+export async function handleRenderPreview(payload = {}) {
+  try {
+    const target = resolveTarget(payload.shapeId);
+    if (!payload.shapeId) throw new Error('shapeId is required (a board to render)');
+    const scale = previewScale(target.width, target.height, payload.maxSize);
+    const data = await target.export({ type: 'png', scale });
+    if (!data || !data.length) throw new Error('Penpot returned an empty image');
+    return {
+      success: true,
+      message: `Rendered "${target.name}"`,
+      payload: {
+        shapeId: target.id,
+        name: target.name,
+        width: Math.round(target.width * scale),
+        height: Math.round(target.height * scale),
+        scale,
+        mediaType: 'image/png',
+        data,
+      },
+    };
+  } catch (error) {
+    return errorResponse('Error rendering preview', error);
+  }
+}

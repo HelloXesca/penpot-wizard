@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 export const plannerAgent = {
   id: 'planner',
+  executionMode: 'hybrid', // classic tools plus run-script/describe-api (SRS-3 FR-7.2)
   name: 'Planner',
   icon: 'ClipboardDocumentListIcon',
   description:
@@ -14,7 +15,6 @@ export const plannerAgent = {
 
   greeting: {
     en: "I'm Planner. I define screens, views, and components for your design project. Each view goes to the Drawer. What project do you want to plan?",
-    es: "Soy Planner. Defino pantallas, vistas y componentes para tu proyecto de diseño. Cada vista va al Drawer. ¿Qué proyecto quieres planificar?",
   },
 
   inputSchema: z.object({

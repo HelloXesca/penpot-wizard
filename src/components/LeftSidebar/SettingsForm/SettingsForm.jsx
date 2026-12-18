@@ -1,402 +1,325 @@
 import { useStore } from "@nanostores/react";
-import { useState } from "react";
-import { ChevronDownIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
+import { useEffect, useState } from "react";
 import {
-  $openaiApiKey,
-  $openrouterApiKey,
-  $selectedLanguageModel,
-  $selectedImageModel,
-  $selectedEmbeddingModel,
+  CheckCircleIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ServerStackIcon,
+  KeyIcon,
+  CubeIcon,
+  PencilSquareIcon,
+  ChatBubbleLeftRightIcon,
+  PhotoIcon,
+} from "@heroicons/react/24/outline";
+import {
+  $primaryProvider,
+  $imageProviderOverride,
+  $imageProvider,
+  $keyStatus,
   $availableModels,
   $availableImageModels,
-  $isLoadingModels,
-  $lastFetchTime,
-  $isValidatedOpenai,
-  $isValidatedOpenrouter,
-  $openaiError,
-  $openrouterError,
-  setOpenaiApiKey,
-  setOpenrouterApiKey,
+  $selectedLanguageModel,
+  $selectedImageModel,
+  $isConnected,
+  choosePrimaryProvider,
+  setImageProviderOverride,
   setSelectedLanguageModel,
   setSelectedImageModel,
-  checkApiKeys,
-  clearErrors,
 } from "@/stores/settingsStore";
+import ModelCombobox from "./ModelCombobox";
+import KeyField from "./KeyField";
+import { PROVIDER_INFO, CAPABILITY_ICONS, otherProvider } from "./providerInfo";
 import styles from "./SettingsForm.module.css";
 
+const STEPS = ["Provider", "Key", "Models"];
+
+/** Guided AI setup (SRS-4): provider first, then the key, then the models. */
 function SettingsForm() {
-  const openaiApiKey = useStore($openaiApiKey);
-  const openrouterApiKey = useStore($openrouterApiKey);
-  const selectedLanguageModel = useStore($selectedLanguageModel);
-  const selectedImageModel = useStore($selectedImageModel);
-  const selectedEmbeddingModel = useStore($selectedEmbeddingModel);
-  const availableModels = useStore($availableModels);
-  const availableImageModels = useStore($availableImageModels);
-  const isLoadingModels = useStore($isLoadingModels);
-  const lastFetchTime = useStore($lastFetchTime);
-  const isValidatedOpenai = useStore($isValidatedOpenai);
-  const isValidatedOpenrouter = useStore($isValidatedOpenrouter);
-  const openaiError = useStore($openaiError);
-  const openrouterError = useStore($openrouterError);
+  const primary = useStore($primaryProvider);
+  const keyStatus = useStore($keyStatus);
+  const isConnected = useStore($isConnected);
+  const [editing, setEditing] = useState(!isConnected);
 
-  // State for managing expanded sections
-  const [expandedSections, setExpandedSections] = useState({
-    credentials: true, // Keep credentials expanded by default
-    textModels: false,
-    embeddings: false,
-    imageGeneration: false,
-  });
+  // A setup that stops being complete (key rejected, provider changed) reopens the steps.
+  useEffect(() => {
+    if (!isConnected) setEditing(true);
+  }, [isConnected]);
 
-  // Remove automatic fetching on mount
-  // useEffect(() => {
-  //   fetchModels();
-  // }, [fetchModels]);
+  if (isConnected && !editing) {
+    return (
+      <div className={styles.settingsForm}>
+        <Summary onEdit={() => setEditing(true)} />
+      </div>
+    );
+  }
 
-  const handleOpenaiKeyChange = (e) => {
-    setOpenaiApiKey(e.target.value);
-  };
-
-  const handleOpenrouterKeyChange = (e) => {
-    setOpenrouterApiKey(e.target.value);
-  };
-
-  const handleModelChange = (e) => {
-    setSelectedLanguageModel(e.target.value);
-  };
-
-  const handleImageModelChange = (e) => {
-    setSelectedImageModel(e.target.value);
-  };
-
-  const handleEmbeddingModelChange = (e) => {
-    $selectedEmbeddingModel.set(e.target.value);
-  };
-
-  // Available embedding models (OpenAI only)
-  const availableEmbeddingModels = [
-    { id: "text-embedding-3-large", name: "text-embedding-3-large" },
-    { id: "text-embedding-3-small", name: "text-embedding-3-small" },
-    { id: "text-embedding-ada-002", name: "text-embedding-ada-002" },
-  ];
-  const handleCheckApiKeys = () => {
-    checkApiKeys();
-  };
-
-  const handleClearErrors = () => {
-    clearErrors();
-  };
-
-  const toggleSection = (sectionName) => {
-    setExpandedSections((prev) => ({
-      ...prev,
-      [sectionName]: !prev[sectionName],
-    }));
-  };
+  const step = !primary ? 0 : keyStatus[primary] !== "valid" ? 1 : 2;
 
   return (
     <div className={styles.settingsForm}>
-      {/* AI Credentials Section */}
-      <div className={styles.section}>
-        <button
-          className={styles.sectionHeader}
-          onClick={() => toggleSection("credentials")}
-        >
-          <h3 className={styles.sectionTitle}>AI Credentials</h3>
-          {expandedSections.credentials ? (
-            <ChevronDownIcon className={styles.chevronIcon} />
-          ) : (
-            <ChevronRightIcon className={styles.chevronIcon} />
-          )}
-        </button>
+      <header className={styles.setupHeader}>
+        <h3 className={styles.setupTitle}>AI setup</h3>
+        <ol className={styles.stepper} aria-label="Setup progress">
+          {STEPS.map((label, i) => (
+            <li
+              key={label}
+              className={`${styles.stepItem} ${i < step ? styles.stepDone : ""} ${i === step ? styles.stepCurrent : ""}`}
+              aria-current={i === step ? "step" : undefined}
+            >
+              <span className={styles.stepNumber}>{i < step ? "✓" : i + 1}</span>
+              {label}
+            </li>
+          ))}
+        </ol>
+      </header>
 
-        {expandedSections.credentials && (
-          <>
-            <p className={styles.sectionDescription}>
-              Configure your API keys to access different AI services. OpenAI
-              provides both text and embedding models, while OpenRouter offers
-              additional text models.
-            </p>
+      <section className={styles.section} aria-labelledby="setup-provider-title">
+        <h4 id="setup-provider-title" className={styles.stepTitle}>
+          <StepIcon Icon={ServerStackIcon} /> Where should your AI run?
+        </h4>
+        <ProviderCards value={primary} onChange={choosePrimaryProvider} />
+      </section>
 
-            <div className={styles.formGroup}>
-              <label htmlFor="openai-key" className={styles.label}>
-                <span>
-                  OpenAI API Key
-                </span>
-                {isValidatedOpenai && (
-                  <span className={styles.validatedIndicator}>
-                    {" "}
-                    ✓ Validated
-                  </span>
-                )}
-              </label>
-              <input
-                id="openai-key"
-                type="text"
-                value={openaiApiKey}
-                onChange={handleOpenaiKeyChange}
-                className={styles.input}
-                placeholder="sk-..."
-                autoComplete="off"
-              />
-              <small className={styles.helpText}>
-                For embeddings and OpenAI image models. Use OpenRouter key for text models (and optionally for embeddings via OpenRouter)
-              </small>
-              {openaiError && (
-                <div className={styles.errorMessage}>
-                  <strong>OpenAI Error:</strong> {openaiError}
-                </div>
-              )}
-            </div>
+      {primary && (
+        <section className={styles.section} aria-labelledby="setup-key-title">
+          <h4 id="setup-key-title" className={styles.stepTitle}>
+            <StepIcon Icon={KeyIcon} /> Add your {PROVIDER_INFO[primary].name} key
+          </h4>
+          <KeyField provider={primary} />
+        </section>
+      )}
 
-            <div className={styles.formGroup}>
-              <label htmlFor="openrouter-key" className={styles.label}>
-                OpenRouter API Key
-                {isValidatedOpenrouter && (
-                  <span className={styles.validatedIndicator}>
-                    {" "}
-                    ✓ Validated
-                  </span>
-                )}
-              </label>
-              <input
-                id="openrouter-key"
-                type="text"
-                value={openrouterApiKey}
-                onChange={handleOpenrouterKeyChange}
-                className={styles.input}
-                placeholder="sk-or-..."
-                autoComplete="off"
-              />
-              <small className={styles.helpText}>
-                Optional - enables access to additional text and image models
-                via OpenRouter (no embeddings)
-              </small>
-              {openrouterError && (
-                <div className={styles.errorMessage}>
-                  <strong>OpenRouter Error:</strong> {openrouterError}
-                </div>
-              )}
-            </div>
+      {primary && keyStatus[primary] === "valid" && (
+        <section className={styles.section} aria-labelledby="setup-models-title">
+          <h4 id="setup-models-title" className={styles.stepTitle}>
+            <StepIcon Icon={CubeIcon} /> Models
+          </h4>
+          <p className={styles.sectionDescription}>
+            We picked the cheapest current model for each job. Change them any time.
+          </p>
+          <TextModelRow />
+          <ImageModelRow />
+        </section>
+      )}
 
-            <div className={styles.formGroup}>
-              <div className={styles.buttonGroup}>
-                <div className={styles.buttonRow}>
-                  <button
-                    type="button"
-                    onClick={handleCheckApiKeys}
-                    disabled={
-                      isLoadingModels ||
-                      (!openaiApiKey?.trim() && !openrouterApiKey?.trim())
-                    }
-                    className={styles.checkButton}
-                  >
-                    {isLoadingModels ? "Checking..." : "Check API Keys"}
-                  </button>
-                  {(openaiError || openrouterError) && (
-                    <button
-                      type="button"
-                      onClick={handleClearErrors}
-                      className={styles.clearButton}
-                    >
-                      Clear Errors
-                    </button>
-                  )}
-                </div>
-                {lastFetchTime && (
-                  <small className={styles.lastFetch}>
-                    Last checked: {new Date(lastFetchTime).toLocaleTimeString()}
-                  </small>
-                )}
-              </div>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* AI Models Section */}
-      <div className={styles.section}>
-        <button
-          className={styles.sectionHeader}
-          onClick={() => toggleSection("textModels")}
-        >
-          <h3 className={styles.sectionTitle}>AI Models</h3>
-          {expandedSections.textModels ? (
-            <ChevronDownIcon className={styles.chevronIcon} />
-          ) : (
-            <ChevronRightIcon className={styles.chevronIcon} />
-          )}
-        </button>
-
-        {expandedSections.textModels && (
-          <>
-            <p className={styles.sectionDescription}>
-              Text models power the AI agents that help you with design tasks,
-              answer questions, and provide guidance in your Penpot projects.
-            </p>
-
-            <div className={styles.formGroup}>
-              <label htmlFor="language-model" className={styles.label}>
-                Text Model
-              </label>
-              <select
-                id="language-model"
-                value={selectedLanguageModel}
-                onChange={handleModelChange}
-                className={styles.select}
-                disabled={
-                  (!isValidatedOpenai && !isValidatedOpenrouter) ||
-                  isLoadingModels
-                }
-              >
-                {isLoadingModels ? (
-                  <option value="">Loading models...</option>
-                ) : (
-                  availableModels.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.provider}: {model.name}
-                    </option>
-                  ))
-                )}
-              </select>
-              <small className={styles.helpText}>
-                {isLoadingModels
-                  ? "Fetching available models..."
-                  : !isValidatedOpenai && !isValidatedOpenrouter
-                  ? 'Add at least one API key and click "Check API Keys" to see available models'
-                  : availableModels.length === 0
-                  ? 'Click "Check API Keys" to fetch available models'
-                  : `${availableModels.length} model${
-                      availableModels.length !== 1 ? "s" : ""
-                    } available`}
-              </small>
-              <small className={styles.helpText}>
-                <strong>Used for:</strong> Chat conversations, design advice,
-                and AI agent responses
-              </small>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Embeddings Section */}
-      <div className={styles.section}>
-        <button
-          className={styles.sectionHeader}
-          onClick={() => toggleSection("embeddings")}
-        >
-          <h3 className={styles.sectionTitle}>Embeddings</h3>
-          {expandedSections.embeddings ? (
-            <ChevronDownIcon className={styles.chevronIcon} />
-          ) : (
-            <ChevronRightIcon className={styles.chevronIcon} />
-          )}
-        </button>
-
-        {expandedSections.embeddings && (
-          <>
-            <p className={styles.sectionDescription}>
-              Embedding models convert text into numerical vectors that enable
-              semantic search and retrieval of relevant information from
-              knowledge bases.
-            </p>
-
-            <div className={styles.formGroup}>
-              <label htmlFor="embedding-model" className={styles.label}>
-                Embedding Model
-              </label>
-              <select
-                id="embedding-model"
-                value={selectedEmbeddingModel}
-                onChange={handleEmbeddingModelChange}
-                className={styles.select}
-                disabled={!isValidatedOpenai && !isValidatedOpenrouter}
-              >
-                {availableEmbeddingModels.map((model) => (
-                  <option key={model.id} value={model.id}>
-                    {model.name}
-                  </option>
-                ))}
-              </select>
-              <small className={styles.helpText}>
-                {!isValidatedOpenai && !isValidatedOpenrouter
-                  ? "API key (OpenAI or OpenRouter) required for embeddings - click 'Check API Keys' first"
-                  : "Embedding models for RAG (OpenRouter proxies to OpenAI models)"}
-              </small>
-              <small className={styles.helpText}>
-                <strong>Used for:</strong> RAG (Retrieval-Augmented Generation),
-                semantic search, and knowledge base queries
-              </small>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Image Generation Section */}
-      <div className={styles.section}>
-        <button
-          className={styles.sectionHeader}
-          onClick={() => toggleSection("imageGeneration")}
-        >
-          <h3 className={styles.sectionTitle}>Image Generation</h3>
-          {expandedSections.imageGeneration ? (
-            <ChevronDownIcon className={styles.chevronIcon} />
-          ) : (
-            <ChevronRightIcon className={styles.chevronIcon} />
-          )}
-        </button>
-
-        {expandedSections.imageGeneration && (
-          <>
-            <p className={styles.sectionDescription}>
-              Image generation models create visual content from text
-              descriptions, enabling AI-powered design asset creation and visual
-              ideation.
-            </p>
-
-            <div className={styles.formGroup}>
-              <label htmlFor="image-model" className={styles.label}>
-                Image Model
-              </label>
-              <select
-                id="image-model"
-                value={selectedImageModel}
-                onChange={handleImageModelChange}
-                className={styles.select}
-                disabled={
-                  (!isValidatedOpenai && !isValidatedOpenrouter) ||
-                  isLoadingModels
-                }
-              >
-                {isLoadingModels ? (
-                  <option value="">Loading models...</option>
-                ) : (
-                  availableImageModels.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.provider}: {model.name}
-                    </option>
-                  ))
-                )}
-              </select>
-              <small className={styles.helpText}>
-                {isLoadingModels
-                  ? "Fetching available models..."
-                  : !isValidatedOpenai && !isValidatedOpenrouter
-                  ? 'Add at least one API key and click "Check API Keys" to see available models'
-                  : availableImageModels.length === 0
-                  ? 'Click "Check API Keys" to fetch available models'
-                  : `${availableImageModels.length} model${
-                      availableImageModels.length !== 1 ? "s" : ""
-                    } available`}
-              </small>
-              <small className={styles.helpText}>
-                <strong>Used for:</strong> Creating design assets, visual
-                mockups, and generating images from text descriptions
-              </small>
-            </div>
-          </>
-        )}
-      </div>
+      {isConnected && (
+        <div className={styles.readyBanner} role="status">
+          <CheckCircleIcon className={styles.readyIcon} aria-hidden />
+          <span>Ready. You can start chatting.</span>
+          <button type="button" className={styles.primaryButton} onClick={() => setEditing(false)}>
+            Done
+          </button>
+        </div>
+      )}
     </div>
+  );
+}
+
+function ProviderCards({ value, onChange }) {
+  const providers = Object.keys(PROVIDER_INFO);
+  const onKeyDown = (e, index) => {
+    if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key)) return;
+    e.preventDefault();
+    const delta = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+    const next = providers[(index + delta + providers.length) % providers.length];
+    onChange(next);
+    document.getElementById(`provider-card-${next}`)?.focus();
+  };
+  return (
+    <div className={styles.providerCards} role="radiogroup" aria-labelledby="setup-provider-title">
+      {providers.map((p, index) => {
+        const info = PROVIDER_INFO[p];
+        const selected = value === p;
+        return (
+          <button
+            key={p}
+            id={`provider-card-${p}`}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            tabIndex={selected || (!value && index === 0) ? 0 : -1}
+            className={`${styles.providerCard} ${selected ? styles.providerCardSelected : ""}`}
+            onClick={() => onChange(p)}
+            onKeyDown={(e) => onKeyDown(e, index)}
+          >
+            <span className={styles.providerHead}>
+              <span className={styles.providerIcon}><info.Icon className={styles.icon} aria-hidden /></span>
+              <span className={styles.providerName}>{info.name}</span>
+              {selected && <CheckCircleIcon className={styles.providerCheck} aria-hidden />}
+            </span>
+            <span className={styles.providerPitch}>{info.pitch}</span>
+            <span className={styles.capabilities}>
+              {info.capabilities.map((c) => {
+                const CapIcon = CAPABILITY_ICONS[c];
+                return (
+                  <span key={c} className={styles.capability}>
+                    <CapIcon className={styles.chipIcon} aria-hidden /> {c}
+                  </span>
+                );
+              })}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function StepIcon({ Icon }) {
+  return (
+    <span className={styles.stepIcon}>
+      <Icon className={styles.icon} aria-hidden />
+    </span>
+  );
+}
+
+function ProviderTag({ provider }) {
+  const info = PROVIDER_INFO[provider];
+  if (!info) return null;
+  return (
+    <span className={styles.providerTag}>
+      <info.Icon className={styles.chipIcon} aria-hidden /> {info.name}
+    </span>
+  );
+}
+
+function TextModelRow() {
+  const primary = useStore($primaryProvider);
+  const models = useStore($availableModels);
+  const selected = useStore($selectedLanguageModel);
+  return (
+    <div className={styles.modelRow}>
+      <div className={styles.modelRowHeader}>
+        <label htmlFor="language-model" className={styles.rowLabel}>
+          <ChatBubbleLeftRightIcon className={styles.icon} aria-hidden /> Text
+        </label>
+        <ProviderTag provider={primary} />
+      </div>
+      <ModelCombobox
+        id="language-model"
+        models={models}
+        value={selected}
+        onChange={setSelectedLanguageModel}
+        disabled={models.length === 0}
+        placeholder="Search text models…"
+      />
+      <small className={styles.helpText}>Used for chat and every agent.</small>
+    </div>
+  );
+}
+
+function ImageModelRow() {
+  const primary = useStore($primaryProvider);
+  const override = useStore($imageProviderOverride);
+  const imageProvider = useStore($imageProvider);
+  const keyStatus = useStore($keyStatus);
+  const models = useStore($availableImageModels);
+  const selected = useStore($selectedImageModel);
+  const [showOverride, setShowOverride] = useState(Boolean(override));
+  const other = otherProvider(primary);
+  const keyReady = keyStatus[imageProvider] === "valid";
+
+  return (
+    <div className={styles.modelRow}>
+      <div className={styles.modelRowHeader}>
+        <label htmlFor="image-model" className={styles.rowLabel}>
+          <PhotoIcon className={styles.icon} aria-hidden /> Images
+        </label>
+        <ProviderTag provider={imageProvider} />
+        <span className={styles.optionalTag}>Optional</span>
+      </div>
+
+      {keyReady && models.length > 0 ? (
+        <>
+          <ModelCombobox
+            id="image-model"
+            models={models}
+            value={selected}
+            onChange={setSelectedImageModel}
+            placeholder="Search image models…"
+          />
+          {selected ? (
+            <button type="button" className={styles.textButton} onClick={() => setSelectedImageModel("")}>
+              Turn image generation off
+            </button>
+          ) : (
+            <small className={styles.helpText}>Image generation is off. Choose a model to turn it on.</small>
+          )}
+        </>
+      ) : keyReady ? (
+        <small className={styles.helpText}>
+          {PROVIDER_INFO[imageProvider].name} offers no image models for this key, so image generation is off.
+        </small>
+      ) : (
+        <small className={styles.helpText}>Image generation is off until the {PROVIDER_INFO[imageProvider].name} key is verified.</small>
+      )}
+
+      <button
+        type="button"
+        className={styles.disclosure}
+        aria-expanded={showOverride}
+        aria-controls="image-override"
+        onClick={() => setShowOverride((v) => !v)}
+      >
+        {showOverride ? <ChevronDownIcon className={styles.icon} /> : <ChevronRightIcon className={styles.icon} />}
+        Use a different provider for images
+      </button>
+
+      {showOverride && (
+        <div id="image-override" className={styles.overridePanel}>
+          <div className={styles.radioGroup} role="radiogroup" aria-label="Image provider">
+            {[primary, other].map((p) => (
+              <label key={p} className={styles.radioOption}>
+                <input
+                  type="radio"
+                  name="image-provider"
+                  checked={imageProvider === p}
+                  onChange={() => setImageProviderOverride(p === primary ? "" : p)}
+                />
+                {p === primary ? `Same as text (${PROVIDER_INFO[p].name})` : PROVIDER_INFO[p].name}
+              </label>
+            ))}
+          </div>
+          {override && <KeyField provider={override} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Summary({ onEdit }) {
+  const primary = useStore($primaryProvider);
+  const imageProvider = useStore($imageProvider);
+  const text = useStore($selectedLanguageModel);
+  const image = useStore($selectedImageModel);
+  return (
+    <section className={styles.summary} aria-labelledby="setup-summary-title">
+      <div className={styles.summaryHeader}>
+        <h3 id="setup-summary-title" className={styles.setupTitle}>
+          <CheckCircleIcon className={styles.readyIcon} aria-hidden /> AI setup
+        </h3>
+        <button type="button" className={styles.secondaryButton} onClick={onEdit}>
+          <PencilSquareIcon className={styles.icon} aria-hidden /> Edit
+        </button>
+      </div>
+      <dl className={styles.summaryList}>
+        <dt><ServerStackIcon className={styles.icon} aria-hidden /> Provider</dt>
+        <dd><ProviderTag provider={primary} /></dd>
+        <dt><ChatBubbleLeftRightIcon className={styles.icon} aria-hidden /> Text</dt>
+        <dd className={styles.mono}>{text}</dd>
+        <dt><PhotoIcon className={styles.icon} aria-hidden /> Images</dt>
+        <dd>
+          {image ? (
+            <>
+              <span className={styles.mono}>{image}</span>
+              {imageProvider !== primary && <> · {PROVIDER_INFO[imageProvider]?.name}</>}
+            </>
+          ) : (
+            "Off"
+          )}
+        </dd>
+      </dl>
+    </section>
   );
 }
 
