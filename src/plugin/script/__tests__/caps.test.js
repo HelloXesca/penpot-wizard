@@ -72,22 +72,40 @@ describe('probeCaps', () => {
   })
 
   it('tracks fetchRemoved and caches getCaps', () => {
-    const saved = globalThis.fetch
+    const saved = Object.getOwnPropertyDescriptor(globalThis, 'fetch')
     globalThis.fetch = () => {}
     expect(probeCaps({}).fetchRemoved).toBe(false)
-    hardenRealm()
+    delete globalThis.fetch
     expect(probeCaps({}).fetchRemoved).toBe(true)
-    globalThis.fetch = saved
+    if (saved) Object.defineProperty(globalThis, 'fetch', saved)
     const a = getCaps()
     expect(getCaps()).toBe(a)
+  })
+
+  it('probes the evaluator through private refs once the globals are gone', () => {
+    const real = Object.getOwnPropertyDescriptor(globalThis, FN)
+    const ctor = globalThis[FN]
+    Object.defineProperty(globalThis, FN, { value: undefined, configurable: true, writable: true })
+    try {
+      expect(probeCaps({}).evaluator).toBe('none')
+      const c = probeCaps({}, { Function: ctor, Compartment: function () {} })
+      expect(c.evaluator).toBe('function')
+      expect(c.compartmentAvailable).toBe(true)
+    } finally {
+      Object.defineProperty(globalThis, FN, real)
+    }
   })
 })
 
 describe('hardenRealm', () => {
-  it('returns the private refs object', () => {
+  it('returns the private refs object it was given, or captures new ones from the target', () => {
     const refs = { setTimeout() {}, clearTimeout() {}, now() {} }
-    expect(hardenRealm(refs)).toBe(refs)
-    const r = hardenRealm()
-    expect(Object.keys(r).sort()).toEqual(['clearTimeout', 'now', 'setTimeout'])
+    const target = { setTimeout() {}, clearTimeout() {} }
+    expect(hardenRealm(refs, { target })).toBe(refs)
+    const target2 = { setTimeout() {}, clearTimeout() {}, [FN]: function () {} }
+    const r = hardenRealm(undefined, { target: target2 })
+    expect(Object.keys(r).sort()).toEqual([FN, 'clearTimeout', 'now', 'setTimeout'])
+    expect(typeof r.setTimeout).toBe('function')
+    expect('setTimeout' in target2).toBe(false)
   })
 })

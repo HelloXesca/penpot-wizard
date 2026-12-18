@@ -9,7 +9,8 @@
 //      module scope, or here when the caller passes none);
 //   2. the globals in HARDENED_GLOBALS are deleted (or set to undefined when
 //      not configurable);
-//   3. XMLHttpRequest / WebSocket are verified undefined (deleted if present);
+//   3. XMLHttpRequest / WebSocket are verified undefined (deleted if present; done
+//      first, before the intrinsics are gone, because reading them may run lazy getters);
 //   4. every `__zod_*` global object is frozen and its binding made read-only.
 //
 // What the plugin's own code relies on at runtime, checked for WP-1.6:
@@ -22,7 +23,9 @@
 // - The handlers and dispatch.js use no timers, no Function, no fetch.
 //
 // PUBLIC API
-//   hardenRealm(refs?, { target = globalThis }?) -> refs
+//   hardenRealm(refs?, { target = globalThis, freezeZod = true }?) -> refs
+//     freezeZod: false only in tests that harden the real test-runner global
+//     (a frozen __zod_globalConfig breaks zod's own z.config() in later test files).
 //     Returns the private refs object (the one passed in, or a new one with
 //     setTimeout, clearTimeout, now, Function captured from `target`).
 //   getHardeningReport() -> { removed, failed, xhrUndefined, webSocketUndefined, frozen } | null
@@ -59,9 +62,9 @@ function removeGlobal(g, name) {
 
 /**
  * @param {object} [refs] private references captured by the caller BEFORE hardening
- * @param {{ target?: object }} [options] the realm global (tests pass a fake one)
+ * @param {{ target?: object, freezeZod?: boolean }} [options] the realm global (tests pass a fake one)
  */
-export function hardenRealm(refs, { target } = {}) {
+export function hardenRealm(refs, { target, freezeZod = true } = {}) {
   const g = target || globalThis;
   const priv = refs || {
     setTimeout: typeof g.setTimeout === 'function' ? g.setTimeout.bind(g) : undefined,
@@ -72,18 +75,20 @@ export function hardenRealm(refs, { target } = {}) {
 
   const removed = [];
   const failed = [];
+  // Network constructors first: reading them may run lazy getters (in Node they load
+  // code that needs the Function constructor), so do it while the intrinsics exist.
+  for (const name of ['XMLHttpRequest', 'WebSocket']) {
+    if (typeof g[name] !== 'undefined' && !removeGlobal(g, name)) failed.push(name);
+  }
   for (const name of HARDENED_GLOBALS) {
     const present = name in g;
     const ok = removeGlobal(g, name);
     if (!ok) failed.push(name);
     else if (present) removed.push(name);
   }
-  for (const name of ['XMLHttpRequest', 'WebSocket']) {
-    if (typeof g[name] !== 'undefined' && !removeGlobal(g, name)) failed.push(name);
-  }
 
   const frozen = [];
-  for (const key of Object.keys(g)) {
+  for (const key of freezeZod ? Object.keys(g) : []) {
     if (!key.startsWith('__zod_')) continue;
     try {
       const value = g[key];

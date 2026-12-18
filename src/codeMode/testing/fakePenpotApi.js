@@ -112,6 +112,19 @@ export function createFakePenpot() {
         const copy = newRecord(rec.type, { name: rec.name, x: rec.x, y: rec.y, width: rec.width, height: rec.height, fills: rec.fills.map((f) => ({ ...f })), parentId: rec.parentId });
         return view(copy.id);
       },
+      getPluginData(key) {
+        return (rec.pluginData && rec.pluginData[key]) || '';
+      },
+      setPluginData(key, value) {
+        rec.pluginData = { ...(rec.pluginData || {}), [key]: String(value) };
+      },
+      setParentIndex(index) {
+        note('shape.setParentIndex');
+        const p = rec.parentId && records.get(rec.parentId);
+        if (!p) return;
+        p.childIds = p.childIds.filter((c) => c !== rec.id);
+        p.childIds.splice(Math.max(0, Math.min(Number(index) || 0, p.childIds.length)), 0, rec.id);
+      },
       export() {
         note('shape.export');
         return Promise.resolve(new Uint8Array([1, 2, 3]));
