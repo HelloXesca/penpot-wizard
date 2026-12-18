@@ -1,6 +1,7 @@
 // Dev-only: seeds the OpenAI key and model into the persistent settings for automated
 // browser runs. Only imported from main.jsx when import.meta.env.MODE === 'e2e'.
 import {
+  $primaryProvider,
   $openaiApiKey,
   $selectedLanguageModel,
   $isValidatedOpenai,
@@ -15,6 +16,7 @@ export function seedE2ESettings() {
   if (!key) return false;
 
   const model = (import.meta.env.VITE_E2E_OPENAI_MODEL || '').trim() || DEFAULT_E2E_MODEL;
+  $primaryProvider.set('openai');
   $openaiApiKey.set(key);
   $selectedLanguageModel.set(model);
   $isValidatedOpenai.set(false);

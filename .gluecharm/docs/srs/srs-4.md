@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-4
 **Title:** Redesign Settings > AI Settings so that choosing a provider, adding a key and picking models is one guided flow
-**Version:** 0.5 (draft: decisions D-1 to D-3 taken 2026-12-18; four spike steps need an API key)
-**Status:** For review
+**Version:** 0.6 (implemented 2026-12-18; S-2 and S-3 still need an API key)
+**Status:** Implemented, pending the key checks in §8
 **Last updated:** 2026-12-18
 
 ---
@@ -292,17 +292,17 @@ With two providers and the primary provider always serving text, every mix is re
 
 | ID | Criterion | Covers | Status |
 |----|-----------|--------|--------|
-| **AC-1** | A new user sees only the two provider options; after choosing one, only that provider's key field. | FR-1.1, FR-1.3 | Pending |
-| **AC-2** | Pasting a valid key shows "Verified" and fills the text and image rows with defaults of that provider, with no extra click. | FR-2.1, FR-4.2 | Pending |
-| **AC-3** | The text and image lists contain only models of the provider shown beside each. | FR-4.1 | Pending |
-| **AC-4** | Choosing OpenAI, then overriding images to OpenRouter, asks for the OpenRouter key and shows no OpenRouter model for text. | FR-5 | Pending |
-| **AC-5** | Switching the primary provider clears all selections and the image override and keeps both stored keys. | FR-1.4 | Pending |
-| **AC-6** | A key rejected after being valid clears the models it served and re-locks the tabs. | FR-7.1 | Pending |
-| **AC-7** | A user upgraded with OpenRouter-only settings lands on the summary state with OpenRouter selected and no action. | FR-8 | Pending |
-| **AC-8** | The key is masked by default; the whole flow works with the keyboard only. | FR-2.3, NFR-2 | Pending |
-| **AC-9** | With fresh settings, each capability's default is the table entry for that provider (FR-4.2a). With the table entry removed from the fetched list, the default is the cheapest model of that capability (FR-4.2b). | FR-4.2 | Pending |
+| **AC-1** | A new user sees only the two provider options; after choosing one, only that provider's key field. | FR-1.1, FR-1.3 | Met (checked in a dev build, light theme) |
+| **AC-2** | Pasting a valid key shows "Verified" and fills the text and image rows with defaults of that provider, with no extra click. | FR-2.1, FR-4.2 | Met with a mocked provider (unit test); not yet with a real key (S-2) |
+| **AC-3** | The text and image lists contain only models of the provider shown beside each. | FR-4.1 | Met (unit test) |
+| **AC-4** | Choosing OpenAI, then overriding images to OpenRouter, asks for the OpenRouter key and shows no OpenRouter model for text. | FR-5 | Met (unit test; key field checked in a dev build, dark theme) |
+| **AC-5** | Switching the primary provider clears all selections and the image override and keeps both stored keys. | FR-1.4 | Met (unit test) |
+| **AC-6** | A key rejected after being valid clears the models it served and re-locks the tabs. | FR-7.1 | Met (unit test; the rejected-key message checked in a dev build with a fake key) |
+| **AC-7** | A user upgraded with OpenRouter-only settings lands on the summary state with OpenRouter selected and no action. | FR-8 | Met (unit tests on the migration) |
+| **AC-8** | The key is masked by default; the whole flow works with the keyboard only. | FR-2.3, NFR-2 | Masking met; keyboard-only pass not yet done |
+| **AC-9** | With fresh settings, each capability's default is the table entry for that provider (FR-4.2a). With the table entry removed from the fetched list, the default is the cheapest model of that capability (FR-4.2b). | FR-4.2 | Met (unit tests) |
 | **AC-10** | Spikes S-1 to S-5 are closed: each section in §8 records its outcome and the requirements it names are updated. | §8 | S-1, S-4, S-5 closed; S-2 and S-3 need a key |
-| **AC-11** | No embedding control on the page; with no API key at all, both RAG tools still return results; local storage has no embedding keys after migration. | FR-8.4, FR-10 | Pending |
+| **AC-11** | No embedding control on the page; with no API key at all, both RAG tools still return results; local storage has no embedding keys after migration. | FR-8.4, FR-10 | Met (page and migration test; RAG without a key checked in S-1, RAG code unchanged) |
 | **AC-12** | `public/iconsRagToolContents.zip` is gone, the build passes, the icon tools still work, and the README describes the icon catalog. | FR-11 | File and README done; icon tools still to be checked in Penpot |
 
 ## 10. Formal verification
@@ -354,3 +354,26 @@ A passing bounded check is evidence, not proof. The bounds are those in the tabl
 4. Unlock the tabs on the new rule and fix the copy (FR-6.4, FR-9).
 
 Done with this version: FR-11 (icons file deleted, README fixed).
+
+## 12. Implementation notes (version 0.6, 2026-12-18)
+
+| Part | Where |
+|---|---|
+| Pure logic: default-model table (FR-4.2a), fallback (FR-4.2b), model parsing, migration (FR-8) | `src/stores/aiSetupLogic.js` |
+| Store: primary provider, image override, per-provider catalog, key checks, selection rules, `$isConnected` = FR-6.1, one-time migration | `src/stores/settingsStore.js` |
+| Page: stepper, provider cards (radio group), key field, model rows, image override, ready banner, summary | `src/components/LeftSidebar/SettingsForm/` (`SettingsForm.jsx`, `KeyField.jsx`, `providerInfo.js`) |
+| Tab lock message (FR-6.4); the AI Settings tab is never disabled | `src/components/SettingsPanel/SettingsPanel.jsx` |
+| E2E seed sets the primary provider | `src/e2e/seedE2E.js` |
+
+Decisions taken while coding:
+- **OpenRouter keys are now really checked.** The old code validated an OpenRouter key by calling `/api/v1/models`, which is public, so any text passed. The store now calls `GET /api/v1/key` first (401 for a bad key, CORS allowed for browsers), then fetches the models.
+- **OpenAI text list leaves out non-chat models** (embedding, moderation, Whisper, TTS, transcription, realtime and audio models), not only images and embeddings.
+- **The old exports stay.** `$availableModels`, `$availableImageModels`, `$isConnected`, `checkApiKeys`, `setOpenaiApiKey` and `setOpenrouterApiKey` keep their names, so `modelUtils.js`, `imageUtils.js` and `agentsStore.js` did not change. The two lists are now derived from the serving provider's catalog.
+- **A stale key check is dropped** when the key was edited, or the provider stopped being in use, while the check was running.
+- **"Turn image generation off"** sets the image model to none (FR-6.2).
+
+Tests (all pass; full suite 44 files, 1617 tests):
+- `src/stores/__tests__/aiSetupLogic.test.js`: parsing, default table and fallback, provider-in-use rules, migration cases.
+- `src/stores/__tests__/settingsStore.aiSetup.test.js`: AC-1 to AC-7 scenarios on the real store with mocked OpenAI and OpenRouter, plus a model-based test: 300 seeded random sequences of 25 actions (choose provider, edit key, check key, override images, pick models, edit a key while its check is running), asserting the `all_inv` invariants of `specs/quint/srs4_ai_setup.qnt` after every step. This ties the Quint model to the code; it is bounded random testing, not proof.
+
+Still open: S-2 (default IDs with a real key, one agent turn per text default), S-3 (Illustrator transcript), AC-8 keyboard-only pass, AC-12 icon tools checked in Penpot.

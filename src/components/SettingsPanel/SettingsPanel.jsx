@@ -44,9 +44,8 @@ function SettingsPanel({ isOpen, onClose }) {
           <button
             className={`${styles.tab} ${
               activeTab === "settings" ? styles.active : ""
-            } ${!isConfigComplete ? styles.disabled : ""}`}
+            }`}
             onClick={() => setActiveTab("settings")}
-            disabled={!isConfigComplete}
           >
             AI Settings
             <span
@@ -61,6 +60,8 @@ function SettingsPanel({ isOpen, onClose }) {
             } ${!isConfigComplete ? styles.disabled : ""}`}
             onClick={() => setActiveTab("agents")}
             disabled={!isConfigComplete}
+            title={!isConfigComplete ? "Finish AI setup first" : undefined}
+            aria-describedby={!isConfigComplete ? "settings-lock-hint" : undefined}
           >
             Agents
           </button>
@@ -70,10 +71,18 @@ function SettingsPanel({ isOpen, onClose }) {
             } ${!isConfigComplete ? styles.disabled : ""}`}
             onClick={() => setActiveTab("tools")}
             disabled={!isConfigComplete}
+            title={!isConfigComplete ? "Finish AI setup first" : undefined}
+            aria-describedby={!isConfigComplete ? "settings-lock-hint" : undefined}
           >
             Tools
           </button>
         </div>
+
+        {!isConfigComplete && (
+          <p id="settings-lock-hint" className={styles.lockHint}>
+            Finish AI setup to unlock Agents and Tools.
+          </p>
+        )}
 
         <div className={styles.tabContent}>
           <div

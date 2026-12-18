@@ -118,3 +118,12 @@
   opacity: 1;
   visibility: visible;
 }
+
+.lockHint {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  font-size: 0.75rem;
+  color: var(--foreground-secondary);
+  background-color: var(--background-secondary);
+  border-bottom: 1px solid var(--background-quaternary);
+}
