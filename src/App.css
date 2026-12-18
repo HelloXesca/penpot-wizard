@@ -1,7 +1,7 @@
 @import "@penpot/plugin-styles/styles.css";
 
 :root {
-  --header-height: 81px;
+  --header-height: 52px;
 }
 
 .app {

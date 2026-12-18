@@ -74,7 +74,7 @@ function Header() {
   return (
     <header className={styles.header}>
       <div className={styles.leftSection}>
-        <img className={styles.logo} src={wizardIcon} alt="" aria-hidden="true" width="32" height="32" />
+        <img className={styles.logo} src={wizardIcon} alt="" aria-hidden="true" width="26" height="26" />
         <h1 className={styles.sectionTitle}>{getSectionTitle()}</h1>
       </div>
 
