@@ -1,0 +1,13 @@
+{
+	"folders": [
+		{
+			"name": "plugin",
+			"path": "."
+		},
+		{
+			"name": "web",
+			"path": "../penpot-ai-wizard"
+		}
+	],
+	"settings": {}
+}
