@@ -52,13 +52,16 @@ function Footer() {
     abortCurrentStream()
   }
 
-  // Auto-resize textarea
+  // Auto-resize textarea to fit its content, up to half the panel height
   useEffect(() => {
     const textarea = textareaRef.current
-    if (textarea) {
-      textarea.style.height = 'auto'
-      textarea.style.height = Math.min(textarea.scrollHeight, 120) + 'px'
-    }
+    if (!textarea) return
+    textarea.style.height = 'auto'
+    const borders = textarea.offsetHeight - textarea.clientHeight
+    const contentHeight = textarea.scrollHeight + borders
+    const maxHeight = Math.round(window.innerHeight * 0.5)
+    textarea.style.height = Math.min(contentHeight, maxHeight) + 'px'
+    textarea.style.overflowY = contentHeight > maxHeight ? 'auto' : 'hidden'
   }, [message])
 
   // Focus textarea when agent finishes talking (streaming ends)
