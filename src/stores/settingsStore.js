@@ -2,23 +2,19 @@ import { atom, computed } from 'nanostores';
 import { persistentAtom } from '@nanostores/persistent';
 import OpenAI from 'openai';
 
-// Curated list of OpenAI models we actually want to support
-const OPENAI_SUPPORTED_MODELS = [
-  { id: 'gpt-5', name: 'GPT-5', provider: 'openai' },
-  { id: 'gpt-4o', name: 'GPT-4o', provider: 'openai' },
-  { id: 'gpt-4o-mini', name: 'GPT-4o Mini', provider: 'openai' },
-  { id: 'gpt-4-turbo', name: 'GPT-4 Turbo', provider: 'openai' },
-  { id: 'gpt-4', name: 'GPT-4', provider: 'openai' },
-  { id: 'gpt-3.5-turbo', name: 'GPT-3.5 Turbo', provider: 'openai' },
-];
+// Image generation models are split from the rest of the list returned by the OpenAI API
+const OPENAI_IMAGE_PATTERN = /^(gpt-image|dall-e|chatgpt-image)/i;
 
-// Curated list of OpenAI image generation models
-const OPENAI_IMAGE_MODELS = [
-  { id: 'dall-e-3', name: 'DALL-E 3', provider: 'openai' },
-  { id: 'dall-e-2', name: 'DALL-E 2', provider: 'openai' },
-];
+// Build the model lists straight from what the API returns for this key, newest first
+const buildOpenaiModels = (apiModels) => {
+  const sorted = [...apiModels].sort((a, b) => (b.created || 0) - (a.created || 0));
+  const toModel = (m) => ({ id: m.id, name: m.id, provider: 'openai' });
+  return {
+    chat: sorted.filter((m) => !OPENAI_IMAGE_PATTERN.test(m.id)).map(toModel),
+    image: sorted.filter((m) => OPENAI_IMAGE_PATTERN.test(m.id)).map(toModel),
+  };
+};
 
-// Base atoms for settings
 export const $openaiApiKey = persistentAtom('openaiApiKey', '');
 export const $openrouterApiKey = persistentAtom('openrouterApiKey', '');
 export const $selectedLanguageModel = persistentAtom('selectedLanguageModel', '');
@@ -125,11 +121,11 @@ export const fetchModels = async () => {
         const openaiClient = new OpenAI({ apiKey: openaiApiKey, dangerouslyAllowBrowser: true });
         
         // Test API key validity by making a simple request
-        await openaiClient.models.list();
+        const openaiList = await openaiClient.models.list();
+        const { chat, image } = buildOpenaiModels(openaiList?.data || []);
         
-        // If successful, add our curated list of supported models
-        models = [...models, ...OPENAI_SUPPORTED_MODELS];
-        imageModels = [...imageModels, ...OPENAI_IMAGE_MODELS];
+        models = [...models, ...chat];
+        imageModels = [...imageModels, ...image];
         openaiValidated = true;
       } catch (error) {
         openaiError = `Failed to validate OpenAI API key: ${error}`;
