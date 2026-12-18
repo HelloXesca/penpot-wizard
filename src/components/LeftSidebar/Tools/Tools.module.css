@@ -517,3 +517,197 @@
   border: none;
   color: inherit;
 }
+
+/* Search, category chips and grouped list */
+.searchBox {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 0.75rem;
+  width: 1rem;
+  height: 1rem;
+  color: var(--foreground-secondary);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  min-height: 40px;
+  padding: 0.5rem 2.25rem;
+  background-color: var(--background-primary);
+  color: var(--foreground-primary);
+  border: 1px solid var(--background-quaternary);
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  outline: none;
+}
+
+.searchInput::placeholder {
+  color: var(--foreground-secondary);
+}
+
+.searchInput:focus {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px rgba(106, 154, 132, 0.25);
+}
+
+.searchInput::-webkit-search-cancel-button {
+  display: none;
+}
+
+.searchClear {
+  position: absolute;
+  right: 0.375rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--foreground-secondary);
+  cursor: pointer;
+}
+
+.searchClear:hover {
+  background-color: var(--background-quaternary);
+  color: var(--foreground-primary);
+}
+
+.searchClearIcon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.3rem 0.65rem;
+  background-color: var(--background-primary);
+  color: var(--foreground-secondary);
+  border: 1px solid var(--background-quaternary);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+}
+
+.chip:hover {
+  border-color: var(--accent-primary);
+  color: var(--foreground-primary);
+}
+
+.chip:focus-visible,
+.toolHeaderButton:focus-visible,
+.resetButton:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.chipActive,
+.chipActive:hover {
+  background-color: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--background-primary);
+}
+
+.chipCount {
+  font-size: 0.6875rem;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+.resultCount {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--foreground-secondary);
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.groupTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--foreground-primary);
+}
+
+.groupTitle::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background-color: var(--background-quaternary);
+}
+
+.groupCount {
+  order: 2;
+  font-weight: 500;
+  color: var(--foreground-secondary);
+}
+
+.toolHeaderButton {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border-radius: 0;
+  text-align: left;
+  font-family: inherit;
+}
+
+.toolSummary {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--foreground-secondary);
+  text-align: left;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.toolNameRow {
+  flex-wrap: wrap;
+}
+
+.resetButton {
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.9rem;
+  background-color: var(--accent-primary);
+  color: var(--background-primary);
+  border: none;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.resetButton:hover {
+  background-color: var(--accent-tertiary);
+}
