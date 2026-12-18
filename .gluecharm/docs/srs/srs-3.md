@@ -411,3 +411,20 @@ Small fixes taken from the process and agent analyses of the gallery runs (artif
 - Test: `src/assets/__tests__/agentsCodeTools.test.js` (every agent gets the code tools; hybrid agents keep every classic tool; fallback without an engine).
 - Formal verification: no new model needed. Only agent configuration changed; the mode resolution (FR-7.1 to FR-7.3) and the script lifecycle and limits are covered by the existing SRS-3 models, which are unchanged. Not formalized: whether models use scripts well in practice (needs live runs).
 
+### 16.10 Script-engine probe retry (2026-12-19)
+
+- **Problem:** agents are built before the plugin answers the script-engine probe, so they start on the classic tools with the FR-7.3 notice "Code mode is unavailable (no script engine is reachable)". A failed first probe (plugin still loading, 5 s timeout) was never repeated, so the notice and the classic-only toolset stayed until the model changed or the plugin was reopened. Since 16.9 this affected every agent.
+- **Change:** `src/codeMode/probeRetry.js` (`createProbeRetry`) repeats a failed probe after 5 s, 15 s, then every 30 s (`PROBE_RETRY_DELAYS_MS`) and stops at the first success. `agentsStore.triggerEngineProbe` uses it, clears the registry's cached failure before each probe, and does not probe while an engine is already available. A success flips `$codeModeStatus.available`, which already re-initialises the agents (code tools in, notice out).
+- **Tests:** `src/codeMode/__tests__/probeRetry.test.js` (timing, throw/empty result as failure, no second loop, stop while in flight, and the end-to-end case: first probe fails, second succeeds, the agent gets `run-script` and loses the notice). Mutant (no reschedule): 4 of 7 tests fail.
+
+#### Formal verification (16.10)
+
+- **Model:** `specs/quint/srs3_probe_retry.qnt`. Covers FR-7.3 (fallback while no engine is reachable, and leaving it once one is). Invariants in `all_inv`: one live probe at most, a retry is only scheduled by a running loop and never with a probe in flight, **a running loop always has a probe in flight or a retry scheduled** (`inv_noStuckLoop`, the bug), nothing scheduled after success, stale probes bounded.
+- **Commands and results (run 2026-12-19, Quint 0.33.1):**
+  - `npm run test:formal:srs3-probe` (typecheck plus `quint run --invariant=all_inv --max-samples=5000 --max-steps=30`): `[ok] No violation found`.
+  - `quint verify specs/quint/srs3_probe_retry.qnt --invariant=all_inv --max-steps=12` (Apalache): `[ok] No violation found`.
+  - Witness `w_recover` (a failed probe, then available): violated as intended, so recovery is reachable.
+  - Mutant `RETRY = false` (the pre-fix code): `all_inv` violated; the trace ends with `running: true, live: 0, timer: false`.
+- **Bounds:** 5000 random traces of 30 steps, and exhaustive symbolic check to 12 steps. A bounded check is evidence, not proof.
+- **Simplifications / not covered:** delays are abstract (the 5/15/30 s schedule is covered by the vitest fake-timer tests only); plugin readiness flips nondeterministically; the model assumes the engine stays available once it is (agentsStore probes only while unavailable); liveness ("eventually available if the plugin stays ready") is not checked as a temporal property, only reachability through the witness.
+

@@ -11,6 +11,7 @@ import { resolveAgentToolset, selectApiTools, RUN_SCRIPT_ID, DESCRIBE_API_ID } f
 import { buildCodeModePrompt } from '@/codeMode/prompt';
 import { resolveCodeModeConfig } from '@/codeMode/config';
 import { $codeModeStatus } from '@/codeMode/status';
+import { createProbeRetry } from '@/codeMode/probeRetry';
 import { $userAgents } from '@/stores/userAgentsStore';
 
 let modelIdInitialized = '';
@@ -34,20 +35,20 @@ $codeModeStatus.listen((status) => {
 });
 
 // Non-blocking engine probe so $codeModeStatus.available gets populated. Never throws; in
-// standalone/test mode the probe simply reports unavailable.
-let probeStarted = false;
+// standalone/test mode the probe simply reports unavailable. A failed probe is retried
+// (createProbeRetry) until it succeeds; the success flips $codeModeStatus.available, which
+// re-initialises the agents with the code tools and clears the fallback notice.
+const engineProbe = createProbeRetry({
+  probe: async () => {
+    await import('@/codeMode/runScript'); // registers the plugin engine
+    const { defaultRegistry } = await import('@/codeMode/engines/selectEngine');
+    defaultRegistry.invalidate('plugin'); // never reuse a cached failure
+    return defaultRegistry.probe('plugin');
+  },
+});
 const triggerEngineProbe = () => {
-  if (probeStarted) return;
-  probeStarted = true;
-  (async () => {
-    try {
-      await import('@/codeMode/runScript'); // registers the plugin engine
-      const { defaultRegistry } = await import('@/codeMode/engines/selectEngine');
-      await defaultRegistry.probe('plugin');
-    } catch {
-      probeStarted = false;
-    }
-  })();
+  if ($codeModeStatus.get().available) return;
+  engineProbe.start();
 };
 
 /**
