@@ -273,6 +273,10 @@
 }
 
 .toolCallBody {
+  /* Containing block for absolutely positioned children (the .srOnly state
+     labels of nested tool calls). Without it they escape the collapsed
+     body's overflow clip and stretch the chat's scroll height. */
+  position: relative;
   max-height: 0;
   overflow: hidden;
   transition: max-height 0.3s ease-out;
