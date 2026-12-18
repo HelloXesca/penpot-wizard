@@ -31,7 +31,7 @@
 
 .textarea:focus {
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 2px rgba(126, 255, 245, 0.25);
+  box-shadow: 0 0 0 2px rgba(106, 154, 132, 0.25);
 }
 
 .textarea::placeholder {

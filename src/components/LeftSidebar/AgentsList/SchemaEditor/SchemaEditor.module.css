@@ -50,9 +50,9 @@
 }
 
 .modeButtonActive {
-  background-color: var(--color-primary, #0066cc);
+  background-color: var(--color-primary);
   color: white;
-  border-color: var(--color-primary, #0066cc);
+  border-color: var(--color-primary);
 }
 
 /* Error Display */
@@ -85,7 +85,7 @@
 
 .textEditor:focus {
   outline: none;
-  border-color: var(--color-primary, #0066cc);
+  border-color: var(--color-primary);
   box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.1);
 }
 
@@ -137,7 +137,7 @@
 
 .fieldInput:focus {
   outline: none;
-  border-color: var(--color-primary, #0066cc);
+  border-color: var(--color-primary);
 }
 
 .fieldSelect {
@@ -151,7 +151,7 @@
 
 .fieldSelect:focus {
   outline: none;
-  border-color: var(--color-primary, #0066cc);
+  border-color: var(--color-primary);
 }
 
 .checkboxLabel {
@@ -189,7 +189,7 @@
 
 .addButton {
   padding: 0.75rem 1rem;
-  background-color: var(--color-primary, #0066cc);
+  background-color: var(--color-primary);
   color: white;
   border: none;
   border-radius: 6px;
@@ -201,7 +201,7 @@
 }
 
 .addButton:hover {
-  background-color: var(--color-primary-dark, #0052a3);
+  background-color: var(--color-primary-dark);
 }
 
 /* Nested Editor */
@@ -209,7 +209,7 @@
   margin-top: 0.5rem;
   padding: 0.75rem;
   background-color: var(--background-tertiary, #fafafa);
-  border-left: 3px solid var(--color-primary, #0066cc);
+  border-left: 3px solid var(--color-primary);
   border-radius: 4px;
 }
 

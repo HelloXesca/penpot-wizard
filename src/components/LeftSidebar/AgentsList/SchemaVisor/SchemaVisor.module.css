@@ -46,7 +46,7 @@
 }
 
 .type {
-  color: var(--color-type, #0066cc);
+  color: var(--color-type);
   font-weight: 500;
 }
 

@@ -130,7 +130,7 @@
   font-size: 0.75rem;
   font-weight: 500;
   color: var(--accent-primary);
-  background-color: rgba(126, 255, 245, 0.1);
+  background-color: rgba(106, 154, 132, 0.1);
   padding: 0.25rem 0.5rem;
   border-radius: 0.25rem;
   border: 1px solid var(--accent-primary);
@@ -242,7 +242,7 @@
 .codeTextarea:focus {
   outline: none;
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 3px rgba(126, 255, 245, 0.1);
+  box-shadow: 0 0 0 3px rgba(106, 154, 132, 0.1);
 }
 
 .textarea,
@@ -334,8 +334,8 @@
 
 .toolItem.editing {
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 2px rgba(126, 255, 245, 0.2);
-  background-color: rgba(126, 255, 245, 0.05);
+  box-shadow: 0 0 0 2px rgba(106, 154, 132, 0.2);
+  background-color: rgba(106, 154, 132, 0.05);
 }
 
 .toolHeader {

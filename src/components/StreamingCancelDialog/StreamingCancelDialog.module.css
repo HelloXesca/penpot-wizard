@@ -82,12 +82,12 @@
 }
 
 .continueButton {
-  background: var(--accent-primary, #007bff);
+  background: var(--accent-primary);
   color: white;
 }
 
 .continueButton:hover {
-  background: var(--accent-primary-hover, #0056b3);
+  background: var(--accent-primary-hover);
 }
 
 .spinner {
