@@ -19,11 +19,24 @@
   width: 100%;
 }
 
+.pageHeading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 24px 0;
+}
+
+.pageLogo {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+}
+
 .pageTitle {
   font-size: 28px;
   font-weight: 600;
   color: var(--foreground-primary);
-  margin: 0 0 24px 0;
+  margin: 0;
 }
 
 /* Agents grid - full list visible */

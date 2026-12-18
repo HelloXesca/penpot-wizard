@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import '@fontsource-variable/dm-sans'
 import './index.css'
 import App from '@/App.jsx'
 // Import the store to initialize it

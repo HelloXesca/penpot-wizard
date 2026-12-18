@@ -9,6 +9,7 @@ import { $activeAgent, $combinedAgents } from '@/stores/agentsStore'
 import { $conversationsMetadata } from '@/stores/conversationsMetadataStore'
 import { isStreaming, setPendingAction } from '@/stores/streamingMessageStore'
 import { getAgentIconComponent } from '@/utils/agentIcons'
+import wizardIcon from '@/assets/wizard-hat-buddy.svg'
 import styles from './StartPage.module.css'
 
 /**
@@ -50,7 +51,10 @@ function StartPage() {
   return (
     <div className={styles.startPageContainer}>
       <div className={styles.mainContent}>
-        <h2 className={styles.pageTitle}>Elige el agente</h2>
+        <div className={styles.pageHeading}>
+          <img className={styles.pageLogo} src={wizardIcon} alt="" aria-hidden="true" width="56" height="56" />
+          <h2 className={styles.pageTitle}>Elige el agente</h2>
+        </div>
         <div className={styles.agentsGrid}>
           {agentsData.map((agent) => {
             const AgentIcon = getAgentIconComponent(agent.icon)

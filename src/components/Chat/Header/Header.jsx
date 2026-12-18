@@ -22,6 +22,7 @@ import {
 import { $conversationsMetadata } from '@/stores/conversationsMetadataStore'
 import { $activeConversationId } from '@/stores/activeConversationStore'
 import { goToNewConversation } from '@/stores/conversationActionsStore'
+import wizardIcon from '@/assets/wizard-hat-buddy.svg'
 import styles from './Header.module.css'
 
 const HOVER_TITLES = {
@@ -73,6 +74,7 @@ function Header() {
   return (
     <header className={styles.header}>
       <div className={styles.leftSection}>
+        <img className={styles.logo} src={wizardIcon} alt="" aria-hidden="true" width="32" height="32" />
         <h1 className={styles.sectionTitle}>{getSectionTitle()}</h1>
       </div>
 
