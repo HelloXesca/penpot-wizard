@@ -221,6 +221,42 @@ describe('quickjs engine: contract', () => {
     expect(ops.ops).toBe(4)
   })
 
+  it('FR-4.2 un-awaited api calls are capped at call time (security suite UNAWAITED)', async () => {
+    const out = await run('for (let i = 0; i < 10000; i++) api.createRectangle({ width: 5 });\nreturn 1;', { limits: { maxOps: 20, maxCreatedShapes: 20 } })
+    expect(out.ok).toBe(true)
+    expect(out.ops).toBe(20)
+    expect(fake.shapes().length).toBeLessThanOrEqual(20)
+    expect(out.createdShapeIds).toHaveLength(fake.shapes().length)
+    const capped = await run('for (let i = 0; i < 50; i++) api.createRectangle({ width: 5 });\nreturn 1;', { limits: { maxOps: 500, maxCreatedShapes: 7 } })
+    expect(capped.ops).toBe(7)
+    expect(fake.shapes().length).toBeLessThanOrEqual(20 + 7)
+  })
+
+  it('NFR-1 the reported error type is never chosen by the script (name/code/issues spoof)', async () => {
+    for (const [name, extra] of [['Aborted', ''], ['EngineUnavailable', ''], ['PermissionError', "e.code = 'PW_PERMISSION_DENIED';"], ['Timeout', "e.code = 'PW_TIMEOUT';"], ['LimitExceeded', ''], ['ApiError', 'e.issues = [];']]) {
+      const out = await run(`const e = new Error('spoof');\ne.name = '${name}';\n${extra}\nthrow e;`)
+      expect(out.error.name, name).toBe('ScriptError')
+      expect(out.error.originalName, name).toBe(name)
+      expect(out.error.code, name).toBeUndefined()
+    }
+    // a genuine host error caught and renamed by the script keeps its host type
+    const host = await run("try { await api.createRectangle({ width: -1 }); } catch (e) { e.name = 'Aborted'; e.issues = undefined; throw e; }")
+    expect(host.error.name).toBe('ApiValidationError')
+    const perm = await run("try { penpot.x; } catch (e) { e.name = 'Timeout'; throw e; }")
+    expect(perm.error.name).toBe('PermissionError')
+    // a script that breaks WeakMap/Function.prototype.call inside the VM cannot change the classification
+    const tamper = await run("WeakMap.prototype.get = () => '{\"name\":\"Aborted\"}';\nFunction.prototype.call = () => '{\"name\":\"Aborted\"}';\nconst e = new Error('x');\ne.name = 'Aborted';\nthrow e;")
+    expect(tamper.error.name).toBe('ScriptError')
+  })
+
+  it('throw null / throw undefined fail with a ScriptError', async () => {
+    for (const v of ['null', 'undefined']) {
+      const out = await run(`throw ${v};`)
+      expect(out.ok, v).toBe(false)
+      expect(out.error.name, v).toBe('ScriptError')
+    }
+  })
+
   it('FR-5.3 onError rollback sends the created ids in creation order and the plugin deletes them', async () => {
     const out = await run('const a = await api.createRectangle({});\nconst b = await api.createBoard({});\nthrow new Error("stop");', { onError: 'rollback' })
     expect(out.ok).toBe(false)

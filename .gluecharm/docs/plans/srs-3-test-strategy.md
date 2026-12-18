@@ -55,3 +55,43 @@ Automated browser runs must never type a key into the settings form. A dev-only 
 2. Run `npm run build:e2e`, then `npm run preview:e2e` (serves `dist-e2e` on `http://localhost:5175`). The generated `dist-e2e/manifest.json` sets `host` to that origin; load it in Penpot from `http://localhost:5175/manifest.json`.
 3. The key exists only in the git-ignored `dist-e2e` (it is inlined into the UI bundle in mode `e2e`). Normal builds do not contain the seed module or the variables (checked by `src/e2e/__tests__/seedNotInBundle.test.js`).
 4. Afterwards delete `dist-e2e` and revoke the key.
+
+## Benchmark (AC-2)
+
+WP-3.3. Measures SRS-3 AC-2 (and FR-6.1, NFR-4): the same drawing tasks run through a real AI SDK `ToolLoopAgent` in two modes, against the in-memory fake Penpot host.
+
+**Command**
+
+```
+node scripts/benchmarkCodeMode.js [--tasks a,b] [--modes classic,code] [--runs N] [--model gpt-4o-mini] [--max-steps 25] [--budget-usd 1.5] [--dry-run]
+npm run benchmark -- --dry-run
+```
+
+- `--dry-run`: scripted offline model (`MockLanguageModelV3`), no network, no key, `.env` is not read. Token counts are synthetic (characters / 4). Use it to test the harness, never to claim AC-2 numbers.
+- Live run: the key is read only from `process.env.OPENAI_API_KEY`, else `process.loadEnvFile('.env')` and `process.env.APIKEY_OPENAI`. It is never printed, logged or written; error text goes through `redact()` (keys, bearer tokens, the key itself), request headers and bodies are never kept. A live run is started by the owner, not by automation.
+- Defaults: `--runs 1`, `--model gpt-4o-mini`. Output: a table on stdout and `benchmark-results/<timestamp>.json` (git-ignored).
+
+**Arms.** `classic`: the drawer agent's scriptable tools as individual tool calls (drawer system prompt). `code`: the same agent as hybrid, plus `run-script` and `describe-api`, with the production code-mode prompt block (`buildCodeModePrompt`, `agentMode.js`). The tools are the real in-realm tool functions over the fake host (real `dispatchClientQuery`, `scriptRunner`, `runScript`).
+
+**Tasks** (`src/codeMode/benchmark/tasks.js`, each with an automatic checker over the fake page: counts, names, parents, colours, ordering, bounds): `pricing-card-grid` (3 cards, 31 shapes), `mobile-todo-screen` (390x844, header, 6 rows, add button, tab bar, 27 shapes), `icon-grid` (5x4 labelled tiles, 41 shapes).
+
+**Spend guards.** `--max-steps 25` per run (the agent stops, the run is recorded as failed with `hitStepCap`). `--budget-usd 1.5`: cost is estimated from SDK token usage with a price table (gpt-4o-mini 0.15 / 0.60, gpt-4.1-mini 0.40 / 1.60 USD per 1M input / output tokens; unknown models are priced high). The benchmark aborts as soon as the estimate exceeds the budget (exit code 2, `meta.aborted` set, partial results kept). Prices are estimates: check the provider price list before relying on them. The L3 cap of this document (about 2 USD) still applies.
+
+**Metrics per run:** LLM round trips (`steps`), input and output tokens, wall time, tool calls (and per tool), tool errors, script runs and script errors, shapes created, checker pass/fail with the failed checks, error text. Aggregates are medians over runs plus pass rate; the report also prints classic / code ratios.
+
+**Mapping to AC-2.** The AC passes when, over N runs per task, with equal or better pass rate for `code`:
+
+| AC-2 clause | Metric | Target |
+|---|---|---|
+| fewer LLM round trips | `comparison.stepsRatio` (classic median steps / code median steps) | >= 3 |
+| less total wall time | `comparison.wallTimeRatio` | >= 3 (agreed factor, see caveat) |
+| less prompt-token usage | `comparison.inputTokensRatio`, `totalTokensRatio` | agreed factor, recorded |
+| equal or better success | `classicPassRate` vs `codePassRate` | code >= classic |
+
+Use at least `--runs 3` for a real claim (about 18 runs; the estimated cost is a few tenths of a dollar for gpt-4o-mini, the guard stops at 1.5 USD). Wall time against the fake host contains no Penpot rendering latency, so it understates the classic arm's real cost per call; report it, but treat round trips and tokens as the primary evidence. Status of AC-2 stays "Pending" until a live run is recorded.
+
+**Tests:** `npx vitest run src/codeMode/benchmark` (dry run over all tasks and modes, metric structure, checkers with a scripted perfect and a broken solution, step cap, budget abort, key redaction).
+
+**Formal verification.** Not covered: the benchmark measures model behaviour and cost, which cannot be formalized. The orchestration it exercises is covered by `specs/quint/srs3_orchestration.qnt`. AC-2 is verified only by the live benchmark run above.
+
+**Caveats.** The fake host has no layout engine and does not render; it accepts and remembers extra properties and mints UUID-shaped ids (`benchHost.js`), so checkers cover structure, names, parents, colours and positions, not looks (corner radius is not checked). The agent's tool list is the drawer's scriptable tools, not the full production list (no icon, RAG or agent-delegation tools).

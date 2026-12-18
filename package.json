@@ -12,6 +12,7 @@
     "preview:e2e": "vite preview --outDir dist-e2e --port 5175 --strictPort",
     "check:plugin": "node scripts/checkPluginBundle.js",
     "check:traceability": "node scripts/checkTraceability.js",
+    "benchmark": "node scripts/benchmarkCodeMode.js",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest",

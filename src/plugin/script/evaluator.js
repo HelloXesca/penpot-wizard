@@ -28,6 +28,8 @@
 //     (a test asserts it), so the UI can map stack positions back with
 //     mapRuntimeError(prepared, error) (model line = stack line - 2, S22).
 
+import { hostError, registerHostError } from './hostErrors';
+
 const CAPTURED_FUNCTION = typeof Function === 'function' ? Function : null;
 
 export const WRAPPER_PREFIX = '"use strict"; return (async () => {';
@@ -51,9 +53,7 @@ const IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const RESERVED_PARAMS = new Set([EV, 'arguments']);
 
 function engineUnavailable(message) {
-  const err = new Error(message);
-  err.name = 'EngineUnavailable';
-  return err;
+  return hostError('EngineUnavailable', message);
 }
 
 export function createEvaluator(caps = {}) {
@@ -80,9 +80,10 @@ export function createEvaluator(caps = {}) {
       fn = new Ctor(...params, WRAPPER_PREFIX + source + WRAPPER_SUFFIX);
     } catch (err) {
       // compile-time failure: tag it so the runner reports SyntaxError, not a runtime error
+      // registered (identity) as a compile-phase SyntaxError: a script's own SyntaxError is a ScriptError
       const out = new SyntaxError(err && err.message ? String(err.message) : 'the script could not be compiled');
-      out.pwPhase = 'compile';
-      throw out;
+      Object.defineProperty(out, 'pwPhase', { value: 'compile', writable: true, enumerable: true, configurable: true });
+      throw registerHostError(out, { name: 'SyntaxError', phase: 'compile' });
     }
     return fn(...values);
   }

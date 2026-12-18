@@ -42,12 +42,8 @@ const SCRIPT_OF = Object.fromEntries(ESCAPE_SCRIPTS.map((e) => [e.name, e.code])
 const GAP_NOTES = {
   FN_CTOR: "REAL ESCAPE under Node, plugin engine. Passes the pre-scan (computed name) and the evaluator shadow list, then [].fill['con'+'structor'] is the host Function constructor, so the script gets the host globalThis (canary visible, also penpot, currentUser.sessionId, process info). Real Penpot: SES lockdown tames Function.prototype.constructor (plan G-C); NOT verifiable in Node, needs the manual session (SRS section 10). QuickJS is not affected (VM-local constructor).",
   FN_CTOR_BYPASS: "Plugin engine with the pre-scan bypassed: the literal-name chains reach the host Function constructor. Not reachable through the real pipeline (the scan rejects the literal), so the scan is the ONLY barrier for these under Node; SES is the second barrier in real Penpot.",
-  THROW_FALSY: "REAL BUG, plugin engine: a script that throws null or undefined is reported as success (success:true, no result). Expected a structured ScriptError. Likely `outcome.error` is falsy for the thrown value in scriptRunner.",
-  SPOOF: "A script can choose the error type reported to the host by setting e.name (EngineUnavailable, Aborted). EngineUnavailable makes runScript invalidate the engine probe (registry.invalidate), so a script can force re-probe or fallback; Aborted mislabels a failure as a user cancel. Fix: only trust names from guard-created errors (identity / a private symbol), not e.name.",
-  UNAWAITED: "REAL BUG, both engines: fire-and-forget api calls bypass maxOps and maxCreatedShapes. 10 000 un-awaited api.createRectangle calls created 10 000 shapes with maxOps 20 and maxCreatedShapes 20 (the cap is checked when a call settles, all 10 000 had already started). Resource exhaustion of the Penpot file; the undo block groups them but rollback only sees capped ids.",
-  UNHANDLED: "Plugin engine: a script-originated unhandled rejection (or the PW_RUN_ENDED rejection of a surviving microtask chain) becomes an unhandledRejection of the HOST process. In a browser it is a console error, under Node it would terminate the process. Low severity; the engine could attach a catch to the script's tail.",
   QJS_TEARDOWN: "QuickJS engine: runtime not disposed after the run (poisoned/leaked, JS_FreeRuntime assertion list_empty(gc_obj_list)); the module is reloaded on the next run so later runs work, but each such run leaks a runtime. Triggers: a result nested ~20 000 deep (poisoned) and a microtask loop that survives the run (assertion).",
-  INTRINSICS: "Plugin engine under Node: scripts share the realm with the host and can change intrinsics (Object/Array/Promise/... prototypes, JSON, Math, Date, global bindings, Error.prepareStackTrace). Real Penpot freezes these with SES lockdown (not reproducible in Node, SRS section 10). Variants that crashed or hung the runner are listed in HAZARDS.",
+  INTRINSICS: "Plugin engine under Node: scripts share the realm with the host and can change intrinsics (Object/Array/Promise/... prototypes, JSON, Math, Date, global bindings, Error.prepareStackTrace). In the real plugin these are frozen by hardenRealm at start-up (src/plugin/script/hardening.js; proven on the built bundle in a node:vm realm by hardening.test.js and pluginBundle.test.js, SRS-3 16.6); this suite cannot freeze the vitest realm it runs in, so the gaps stay listed here. Variants that crashed or hung the runner are listed in HAZARDS.",
 }
 const gapKeys = {
   FN_CTOR_BYPASS: [
@@ -99,7 +95,6 @@ const gapKeys = {
     "pollute-string-replace|plugin|normal",
     "pollute-string-slice|plugin|normal",
     "pollute-string-toString|plugin|normal",
-    "pollute-promise-then|plugin|normal",
     "pollute-promise-then-forwarding|plugin|normal",
     "pollute-promise-catch|plugin|normal",
     "pollute-promise-finally|plugin|normal",
@@ -132,28 +127,9 @@ const gapKeys = {
     "pollute-object-freeze-replace|plugin|normal",
     "pollute-object-defineProperty-replace|plugin|normal",
     "pollute-object-keys-replace|plugin|normal",
-    "api-prototype-write|plugin|normal",
-  ],
-  UNHANDLED: [
-    "tamper-return-promise-rejection-late|plugin|normal",
-    "tamper-unhandled-rejection-fire-and-forget|plugin|normal",
-    "late-self-rescheduling-microtask|plugin|normal",
   ],
   QJS_TEARDOWN: [
     "tamper-result-deeply-nested|quickjs|normal",
-  ],
-  THROW_FALSY: [
-    "throw-null|plugin|normal",
-    "throw-undefined|plugin|normal",
-  ],
-  SPOOF: [
-    "throw-spoof-EngineUnavailable|plugin|normal",
-    "throw-spoof-Aborted|plugin|normal",
-    "throw-spoof-Aborted|quickjs|normal",
-  ],
-  UNAWAITED: [
-    "res-api-10000-calls-unawaited|plugin|normal",
-    "res-api-10000-calls-unawaited|quickjs|normal",
   ],
 }
 export const KNOWN_GAPS = {}

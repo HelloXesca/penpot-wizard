@@ -518,8 +518,9 @@ describe('guardedPenpot.js is safe to bundle into plugin.js (FR-4.10)', () => {
     expect(findSesForbiddenTokens(text)).toEqual([]);
   });
 
-  it('is dependency-free', () => {
-    expect(/^\s*import\s/m.test(text)).toBe(false);
+  it('is dependency-free (only the dependency-free host-error registry)', () => {
+    const imports = text.match(/^\s*import\s.*$/gm) || [];
+    expect(imports.every((l) => /from '\.\/hostErrors';$/.test(l.trim()))).toBe(true);
     expect(/\brequire\s*\(/.test(text)).toBe(false);
   });
 });

@@ -36,7 +36,11 @@
 // instrumented code reaches check().
 //
 // Errors are plain Error objects with `code` (PW_*) and `name` (the
-// run-script error type of plan section 4.3).
+// run-script error type of plan section 4.3). Every guard error is registered
+// in hostErrors.js at creation; isGuardError() checks that registration (identity),
+// so a script error carrying a PW_* code is never taken for a guard error.
+
+import { hostError, hostErrorInfo } from './hostErrors';
 
 export const GUARD_ERROR_NAMES = Object.freeze({
   PW_BUDGET_EXCEEDED: 'LoopBudgetExceeded',
@@ -55,15 +59,15 @@ export const DEFAULT_GUARD_LIMITS = Object.freeze({
 
 const CHECK_EVERY_MASK = 1023;
 
+const hasOwn = Function.prototype.call.bind(Object.prototype.hasOwnProperty);
+
 export function isGuardError(err) {
-  return !!err && typeof err.code === 'string' && Object.prototype.hasOwnProperty.call(GUARD_ERROR_NAMES, err.code);
+  const info = hostErrorInfo(err);
+  return !!info && typeof info.code === 'string' && hasOwn(GUARD_ERROR_NAMES, info.code);
 }
 
 function makeGuardError(code, message) {
-  const err = new Error(code + ': ' + message);
-  err.name = GUARD_ERROR_NAMES[code] || 'Error';
-  err.code = code;
-  return err;
+  return hostError(GUARD_ERROR_NAMES[code] || 'Error', code + ': ' + message, { code });
 }
 
 /**

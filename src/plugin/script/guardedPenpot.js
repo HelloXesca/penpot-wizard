@@ -18,8 +18,12 @@
 //   revokeGuardedPenpot(proxy) -> boolean   kill the proxy and every wrapper
 //                                           derived from it (G_REVOKE).
 //   unwrapGuarded(value) -> the real object behind a wrapper (host code only).
-//   createLedger() -> { add, has, ids, ops, opsSucceeded, createdCount,
-//                       countOp, rollbackIds, rollback }
+//   createLedger() -> { add, has, ids, ops, opsSucceeded, createdCount, pendingCreates,
+//                       beginOp, countOp, rollbackIds, rollback }
+//     beginOp({ creates }) RESERVES one op at CALL time (ops += 1, and one pending create
+//     when `creates`) and returns done(ok) to call when the op settles. Caps are checked
+//     against `ops` and `createdCount + pendingCreates`, so un-awaited (fire-and-forget)
+//     calls are capped when they start, not when they settle. countOp(ok) = beginOp()(ok).
 //   DEFAULT_DENIED, DEFAULT_PENPOT_LIMITS, CREATE_METHODS, isPermissionError
 //
 // SEMANTICS
@@ -49,9 +53,11 @@
 //   (so `await wrapper` works and a wrapper is never thenable), every Symbol
 //   key reads undefined, and `toJSON` gives `{ id, type, name }` for objects
 //   with a string id (undefined once the run is over).
-// - Create methods (CREATE_METHODS) count one op and record the returned
-//   shape ID(s) in the ledger. Before the call: LimitExceeded when
-//   `ledger.ops >= maxOps` or `ledger.createdCount >= maxCreatedShapes`.
+// - Create methods (CREATE_METHODS) reserve one op BEFORE the call (ledger.beginOp)
+//   and record the returned shape ID(s) in the ledger. Before the call: LimitExceeded
+//   when `ledger.ops >= maxOps` or `ledger.createdCount + ledger.pendingCreates >=
+//   maxCreatedShapes`. Promises handed to the script are marked handled (a
+//   fire-and-forget rejection is not an unhandled rejection of the host).
 //   Other method calls and property reads are not ops (plan 4.2: maxOps counts
 //   facade calls and intercepted creates).
 //
@@ -66,6 +72,8 @@
 //   may be pre-existing shapes (runner must decide; see WP-1.6).
 // - Plain data objects (fills, strokes) are wrapped too, so they cannot be
 //   identity-compared and `Object.isFrozen` reports false on the wrapper.
+
+import { hostError, hostErrorInfo } from './hostErrors';
 
 export const PERMISSION_ERROR_CODE = 'PW_PERMISSION_DENIED';
 export const LIMIT_ERROR_CODE = 'PW_LIMIT_EXCEEDED';
@@ -99,14 +107,13 @@ export const CREATE_METHODS = Object.freeze([
 ]);
 
 function makeError(name, code, message) {
-  const err = new Error(code + ': ' + message);
-  err.name = name;
-  err.code = code;
-  return err;
+  return hostError(name, code + ': ' + message, { code });
 }
 
+/** True only for permission errors created by a guarded penpot (identity, not `code`). */
 export function isPermissionError(err) {
-  return !!err && err.code === PERMISSION_ERROR_CODE;
+  const info = hostErrorInfo(err);
+  return !!info && info.code === PERMISSION_ERROR_CODE;
 }
 
 /** Created-ID ledger and op counter shared by the guarded penpot and the api facade (C-5). */
@@ -115,6 +122,7 @@ export function createLedger() {
   const seen = new Set();
   let ops = 0;
   let opsSucceeded = 0;
+  let pendingCreates = 0;
   const ledger = {
     add(id) {
       if (typeof id !== 'string' || seen.has(id)) return false;
@@ -133,9 +141,23 @@ export function createLedger() {
     get createdCount() {
       return list.length;
     },
-    countOp(ok) {
+    get pendingCreates() {
+      return pendingCreates;
+    },
+    /** Reserve one op now (call time); returns done(ok), idempotent, for when it settles. */
+    beginOp({ creates = false } = {}) {
       ops += 1;
-      if (ok) opsSucceeded += 1;
+      if (creates) pendingCreates += 1;
+      let settled = false;
+      return (ok) => {
+        if (settled) return;
+        settled = true;
+        if (creates) pendingCreates -= 1;
+        if (ok) opsSucceeded += 1;
+      };
+    },
+    countOp(ok) {
+      ledger.beginOp()(ok);
     },
     // FR-5.3: deletion order (newest first).
     rollbackIds: () => list.slice().reverse(),
@@ -177,6 +199,14 @@ export function revokeGuardedPenpot(proxy) {
   st.revoked = true;
   return true;
 }
+
+const noop = () => {};
+// Mark a promise handed to the script as handled (its rejection stays visible to a
+// script that awaits it; an un-awaited one is no unhandled rejection of the host).
+const handled = (p) => {
+  p.then(undefined, noop);
+  return p;
+};
 
 const isThenable = (v) => v !== null && (typeof v === 'object' || typeof v === 'function') && typeof v.then === 'function';
 const isPlainObject = (v) => {
@@ -244,7 +274,7 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
     if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return value;
     if (REAL.has(value)) return value;
     if (Array.isArray(value)) return value.map((x, i) => wrap(x, path + '[' + i + ']'));
-    if (isThenable(value)) return Promise.resolve(value).then((v) => wrap(v, path));
+    if (isThenable(value)) return handled(Promise.resolve(value).then((v) => wrap(v, path)));
     if (typeof value === 'function') return wrapMethod(value, undefined, path, '');
     return makeProxy(value, path, false);
   }
@@ -269,36 +299,39 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
     const label = path + '.' + key;
     return function guardedMethod(...args) {
       assertLive();
+      let done = null;
       if (isCreate) {
         if (ledger.ops >= limits.maxOps) throw limitError('more than ' + limits.maxOps + ' operations in one script');
-        if (ledger.createdCount >= limits.maxCreatedShapes) {
+        if (ledger.createdCount + ledger.pendingCreates >= limits.maxCreatedShapes) {
           throw limitError('more than ' + limits.maxCreatedShapes + ' shapes created in one script (' + label + ')');
         }
+        // reserved at call time: un-awaited async creates are capped too
+        done = ledger.beginOp({ creates: true });
       }
-      const realArgs = args.map((a) => unwrapArg(a, 0));
       let result;
       try {
+        const realArgs = args.map((a) => unwrapArg(a, 0));
         result = Reflect.apply(fn, self, realArgs);
       } catch (err) {
-        if (isCreate) ledger.countOp(false);
+        if (done) done(false);
         throw err;
       }
-      if (isCreate) {
+      if (done) {
         if (isThenable(result)) {
-          return Promise.resolve(result).then(
+          return handled(Promise.resolve(result).then(
             (v) => {
-              ledger.countOp(true);
               recordCreated(v);
+              done(true);
               return wrap(v, label + '()');
             },
             (err) => {
-              ledger.countOp(false);
+              done(false);
               throw err;
             },
-          );
+          ));
         }
-        ledger.countOp(true);
         recordCreated(result);
+        done(true);
       }
       return wrap(result, label + '()');
     };

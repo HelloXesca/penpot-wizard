@@ -8,7 +8,7 @@ import { ApiError, parseToolArgs, invokeTool, collectCreatedIds } from '@/codeMo
 export { ApiError };
 
 /**
- * @param {{ tools: Array, ledger: { add(id): void, countOp(ok: boolean): void },
+ * @param {{ tools: Array, ledger: { add(id): void, beginOp?({ creates }): (ok: boolean) => void, countOp(ok: boolean): void },
  *           guard: { checkNow(): void }, penpot?: { flags?: object } }} deps
  */
 export function createApiFacade({ tools, ledger, guard, penpot }) {
@@ -20,12 +20,20 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
 
     facade[fn] = async (args) => {
       guard.checkNow();
+      // The op is RESERVED here, synchronously at call time (an async function runs up to
+      // its first await when called), so un-awaited calls count against maxOps at once.
+      const done = typeof ledger.beginOp === 'function'
+        ? ledger.beginOp({ creates: !!tool.createsShapes })
+        : (ok) => ledger.countOp(ok);
 
-      const flags = penpot && penpot.flags;
-      const hasFlag = !!flags && 'naturalChildOrdering' in flags;
-      const previous = hasFlag ? flags.naturalChildOrdering : undefined;
       let ok = false;
+      let flags;
+      let hasFlag = false;
+      let previous;
       try {
+        flags = penpot && penpot.flags;
+        hasFlag = !!flags && 'naturalChildOrdering' in flags;
+        previous = hasFlag ? flags.naturalChildOrdering : undefined;
         const data = parseToolArgs(tool, fn, args);
 
         if (hasFlag) flags.naturalChildOrdering = false;
@@ -36,7 +44,7 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
         return payload;
       } finally {
         if (hasFlag) flags.naturalChildOrdering = previous;
-        ledger.countOp(ok);
+        done(ok);
         if (ok) guard.checkNow();
       }
     };

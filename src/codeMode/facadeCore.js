@@ -9,6 +9,10 @@
 // PUBLIC API
 //   ApiError                               error thrown for every failed api call
 //                                          { name: 'ApiError', fn, toolId, issues?, payload? }
+//                                          Every ApiError THROWN here is registered as a host error
+//                                          (src/plugin/script/hostErrors.js): the engines classify api
+//                                          errors by identity, never by `name` (a script can construct
+//                                          an ApiError through a caught one; that copy is not registered).
 //   jsonClone(value)                       JSON round trip; ApiError when not serialisable
 //   formatIssues(zodError)                 -> [{ path: 'a.b', message }]
 //   parseToolArgs(tool, fn, args)          -> validated data (undefined args = {}); ApiError with
@@ -17,17 +21,26 @@
 //                                          throws or answers success: false
 //   collectCreatedIds(tool, payload)       -> ids of newly created shapes (tool.createsShapes keys)
 
+import { registerHostError } from '@/plugin/script/hostErrors';
+
 const CREATED_KEYS_DEFAULT = {};
 
 export class ApiError extends Error {
   constructor(message, { fn, toolId, issues, payload } = {}) {
     super(message);
-    this.name = 'ApiError';
+    // defined, not assigned: a frozen Error.prototype (hardenRealm) must not turn this into a TypeError
+    Object.defineProperty(this, 'name', { value: 'ApiError', writable: true, enumerable: false, configurable: true });
     this.fn = fn;
     this.toolId = toolId;
     if (issues) this.issues = issues;
     if (payload !== undefined) this.payload = payload;
   }
+}
+
+/** A registered (host-originated) ApiError. Use this for every error the facade throws. */
+export function apiError(message, opts = {}) {
+  const err = new ApiError(message, opts);
+  return registerHostError(err, { name: 'ApiError', fn: opts.fn, toolId: opts.toolId, issues: opts.issues });
 }
 
 export function jsonClone(value) {
@@ -36,7 +49,7 @@ export function jsonClone(value) {
     const text = JSON.stringify(value);
     return text === undefined ? undefined : JSON.parse(text);
   } catch (err) {
-    throw new ApiError(`result is not JSON-serialisable: ${err instanceof Error ? err.message : String(err)}`);
+    throw apiError(`result is not JSON-serialisable: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
@@ -52,7 +65,7 @@ export function parseToolArgs(tool, fn, args) {
   if (!parsed.success) {
     const issues = formatIssues(parsed.error);
     const detail = issues.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)).join('; ');
-    throw new ApiError(`api.${fn}: invalid arguments (${detail})`, { fn, toolId: tool.id, issues });
+    throw apiError(`api.${fn}: invalid arguments (${detail})`, { fn, toolId: tool.id, issues });
   }
   return parsed.data;
 }
@@ -62,11 +75,11 @@ export async function invokeTool(tool, fn, data) {
   try {
     response = await tool.function(data);
   } catch (err) {
-    throw new ApiError(`api.${fn}: ${err instanceof Error ? err.message : String(err)}`, { fn, toolId: tool.id });
+    throw apiError(`api.${fn}: ${err instanceof Error ? err.message : String(err)}`, { fn, toolId: tool.id });
   }
 
   if (!response || response.success === false) {
-    throw new ApiError(`api.${fn}: ${(response && response.message) || 'tool failed'}`, {
+    throw apiError(`api.${fn}: ${(response && response.message) || 'tool failed'}`, {
       fn,
       toolId: tool.id,
       payload: jsonClone(response && response.payload),

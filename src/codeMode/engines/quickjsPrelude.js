@@ -14,12 +14,18 @@
 //   utils    range, chunk, clamp, lerp, hexToRgb, rgbToHex, lighten, darken, grid (same behaviour as
 //            PURE_UTILS in src/plugin/script/scriptUtils.js), sleep(ms), yield()
 //   penpot   getter that throws PermissionError: raw penpot is not available in the quickjs engine
+// The prelude expression EVALUATES TO a classifier function `classify(err) -> string`: the JSON
+// text the host sent for an error the prelude created (host rejections, the penpot getter), or ''
+// for anything else. The engine keeps that function's handle and classifies a rejected run by
+// IDENTITY (a VM-private WeakMap filled before the script runs; its methods are captured as bound
+// functions so a script that replaces WeakMap.prototype or Function.prototype.call cannot change
+// the lookup). A script that sets e.name = 'Aborted' therefore stays a ScriptError (SPOOF finding).
 //
 // PUBLIC API
 //   PRELUDE_FILENAME, SCRIPT_FILENAME     file names used in QuickJS stacks
 //   SLEEP_FN                              reserved __host name for utils.sleep
 //   PENPOT_UNAVAILABLE_MESSAGE
-//   buildPreludeSource(fnNames: string[]) -> string   (a single expression statement)
+//   buildPreludeSource(fnNames: string[]) -> string   (a single expression statement whose value is classify)
 
 export const PRELUDE_FILENAME = 'prelude.js';
 export const SCRIPT_FILENAME = 'script.js';
@@ -44,6 +50,14 @@ var isArray = Array.isArray;
 var ErrorCtor = Error;
 var TypeErrorCtor = TypeError;
 var MAX_ITEMS = ${MAX_UTIL_ITEMS};
+var hostErrors = new WeakMap();
+var wmGet = Function.prototype.call.bind(WeakMap.prototype.get);
+var wmSet = Function.prototype.call.bind(WeakMap.prototype.set);
+var PERMISSION_INFO = '{"name":"PermissionError"}';
+function markHost(err, text) {
+  wmSet(hostErrors, err, text);
+  return err;
+}
 
 function safeString(v) {
   try { return String(v); } catch (e) { return '[unprintable]'; }
@@ -84,7 +98,7 @@ function toError(text, site) {
   if (info.payload !== undefined) err.payload = info.payload;
   if (info.code !== undefined) err.code = info.code;
   if (typeof site === 'string') err.stack = site;
-  return err;
+  return markHost(err, typeof text === 'string' ? text : '{"name":"Error"}');
 }
 
 function hostCall(name, json, site) {
@@ -214,11 +228,17 @@ define(g, 'penpot', {
   get: function () {
     var err = new ErrorCtor(${JSON.stringify(PENPOT_UNAVAILABLE_MESSAGE)});
     err.name = 'PermissionError';
-    throw err;
+    throw markHost(err, PERMISSION_INFO);
   },
   enumerable: false,
   configurable: false,
 });
+
+return function classify(e) {
+  if (e === null || (typeof e !== 'object' && typeof e !== 'function')) return '';
+  var t = wmGet(hostErrors, e);
+  return typeof t === 'string' ? t : '';
+};
 `;
 
 /** Prelude source for one run; `fnNames` are the api function names (identifiers). */

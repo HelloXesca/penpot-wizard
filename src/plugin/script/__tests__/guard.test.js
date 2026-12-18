@@ -264,10 +264,24 @@ describe('race', () => {
 });
 
 describe('isGuardError', () => {
-  it('recognises only PW_* guard errors', () => {
+  it('recognises only errors the guard created (identity), never a PW_* code a script set', async () => {
     expect(isGuardError(null)).toBe(false);
     expect(isGuardError(new Error('x'))).toBe(false);
     expect(isGuardError(Object.assign(new Error('x'), { code: 'ENOENT' }))).toBe(false);
-    expect(isGuardError(Object.assign(new Error('x'), { code: 'PW_TIMEOUT' }))).toBe(true);
+    // SPOOF finding: a script error carrying a guard code and name is not a guard error
+    expect(isGuardError(Object.assign(new Error('x'), { code: 'PW_TIMEOUT', name: 'Timeout' }))).toBe(false);
+    const guard = createGuard({ limits: { maxIterations: 1 } });
+    let real;
+    try {
+      guard.check();
+      guard.check();
+    } catch (err) {
+      real = err;
+    }
+    expect(real).toMatchObject({ name: 'LoopBudgetExceeded', code: 'PW_BUDGET_EXCEEDED' });
+    expect(isGuardError(real)).toBe(true);
+    real.name = 'Whatever'; // renaming a genuine guard error does not unregister it
+    expect(isGuardError(real)).toBe(true);
+    guard.end();
   });
 });

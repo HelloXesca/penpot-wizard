@@ -49,7 +49,7 @@ import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { ClientQueryType } from '@/types/types';
 import { resolveLimits, PROBE_TIMEOUT_MS } from '../config.js';
 import { buildFunctionNames } from '../naming.js';
-import { ApiError, parseToolArgs, invokeTool, collectCreatedIds } from '../facadeCore.js';
+import { ApiError, apiError, parseToolArgs, invokeTool, collectCreatedIds } from '../facadeCore.js';
 import { createLedger } from '@/plugin/script/guardedPenpot';
 import { buildPreludeSource, PRELUDE_FILENAME, SCRIPT_FILENAME, SLEEP_FN } from './quickjsPrelude.js';
 import { registerEngine } from './selectEngine.js';
@@ -176,12 +176,16 @@ function describeValue(v) {
 
 /**
  * Map a dumped QuickJS error to an engine error { name, message, ... }.
- * ctx: { reason: null|'timeout'|'slice'|'abort', phase: 'compile'|'run', limits, modelLines, dumpFailed }
+ * ctx: { reason: null|'timeout'|'slice'|'abort', phase: 'compile'|'run', limits, modelLines, dumpFailed,
+ *        host: the prelude's record for a host-created error (classify), or null }
+ * The type of a run-phase error comes from `host` (identity, recorded by the prelude), never from the
+ * dumped `name`/`code`/`issues`, which the script controls: an unregistered error is a ScriptError.
  */
-export function mapQuickjsError(dumped, { reason = null, phase = 'run', limits = {}, modelLines = Infinity, dumpFailed = false } = {}) {
+export function mapQuickjsError(dumped, { reason = null, phase = 'run', limits = {}, modelLines = Infinity, dumpFailed = false, host = null } = {}) {
   const d = isObj(dumped) ? dumped : null;
   const name = d && typeof d.name === 'string' ? d.name : undefined;
   const message = d && typeof d.message === 'string' ? d.message : '';
+  const h = isObj(host) && typeof host.name === 'string' ? host : null;
   let out;
   if (reason === 'timeout') {
     out = { name: 'Timeout', message: `The script ran longer than ${limits.timeoutMs} ms and was stopped.` };
@@ -193,14 +197,14 @@ export function mapQuickjsError(dumped, { reason = null, phase = 'run', limits =
     out = { name: 'MemoryLimit', message: `The script exceeded the memory limit of ${Math.round((limits.memoryBytes || 0) / (1024 * 1024))} MB (${message || 'out of memory'}).` };
   } else if (!d) {
     out = { name: 'ScriptError', message: `the script threw a non-error value: ${describeValue(dumped)}` };
-  } else if (name === 'ApiError') {
-    const issues = Array.isArray(d.issues) ? d.issues : undefined;
-    out = { name: issues ? 'ApiValidationError' : 'ApiCallError', message, call: { fn: d.fn, toolId: d.toolId } };
+  } else if (h && h.name === 'ApiError') {
+    const issues = Array.isArray(h.issues) ? h.issues : undefined;
+    out = { name: issues ? 'ApiValidationError' : 'ApiCallError', message: typeof h.message === 'string' ? h.message : message, call: { fn: h.fn, toolId: h.toolId } };
     if (issues) out.call.issues = issues;
   } else if (name === 'SyntaxError' && phase === 'compile') {
     out = { name: 'SyntaxError', message };
-  } else if (name && SELF_NAMED.has(name)) {
-    out = { name, message };
+  } else if (h && SELF_NAMED.has(h.name)) {
+    out = { name: h.name, message: typeof h.message === 'string' ? h.message : message };
   } else {
     out = { name: 'ScriptError', message };
     if (name && name !== 'Error') out.originalName = name;
@@ -208,7 +212,7 @@ export function mapQuickjsError(dumped, { reason = null, phase = 'run', limits =
       out.message = 'stack overflow (too much recursion)';
     }
   }
-  if (d && typeof d.code === 'string') out.code = d.code;
+  if (h && typeof h.code === 'string') out.code = h.code;
   const pos = d ? positionFromQuickjsStack(d.stack, modelLines) : null;
   if (pos) {
     out.line = pos.line;
@@ -398,6 +402,7 @@ export function createQuickjsEngine(deps = {}) {
     let vm = null;
     let mainH = null;
     let stringifyH = null;
+    let classifyH = null;
     let poisoned = false;
     let deadlineTimer = null;
     let error = null;
@@ -437,9 +442,12 @@ export function createQuickjsEngine(deps = {}) {
       if (ledger.ops >= limits.maxOps) {
         return Promise.reject(namedError('LimitExceeded', `more than ${limits.maxOps} operations in one script`, 'PW_LIMIT_EXCEEDED'));
       }
-      if (tool.createsShapes && ledger.createdCount >= limits.maxCreatedShapes) {
+      if (tool.createsShapes && ledger.createdCount + ledger.pendingCreates >= limits.maxCreatedShapes) {
         return Promise.reject(namedError('LimitExceeded', `more than ${limits.maxCreatedShapes} shapes created in one script (api.${name})`, 'PW_LIMIT_EXCEEDED'));
       }
+      // reserved NOW (call time), settled when the tool returns: 10 000 un-awaited calls
+      // with maxOps 20 start at most 20 tool calls
+      const done = ledger.beginOp({ creates: !!tool.createsShapes });
       return (async () => {
         let ok = false;
         try {
@@ -447,7 +455,7 @@ export function createQuickjsEngine(deps = {}) {
           try {
             args = argsText === '' ? undefined : JSON.parse(argsText);
           } catch {
-            throw new ApiError(`api.${name}: arguments are not valid JSON`, { fn: name, toolId: tool.id, issues: [] });
+            throw apiError(`api.${name}: arguments are not valid JSON`, { fn: name, toolId: tool.id, issues: [] });
           }
           const data = parseToolArgs(tool, name, args);
           const payload = await invokeTool(tool, name, data);
@@ -456,7 +464,7 @@ export function createQuickjsEngine(deps = {}) {
           const text = payload === undefined ? '' : JSON.stringify(payload);
           return text === undefined ? '' : text;
         } finally {
-          ledger.countOp(ok);
+          done(ok);
         }
       })();
     }
@@ -511,9 +519,29 @@ export function createQuickjsEngine(deps = {}) {
       }
     }
 
+    // the prelude's record for an error it created (host rejection, penpot getter), else null
+    function hostInfo(h) {
+      if (!classifyH || state.reason) return null;
+      const r = enter(() => vm.callFunction(classifyH, vm.undefined, h));
+      if (r.error) {
+        r.error.dispose();
+        return null;
+      }
+      const text = vm.typeof(r.value) === 'string' ? vm.getString(r.value) : '';
+      r.value.dispose();
+      if (!text) return null;
+      try {
+        const info = JSON.parse(text);
+        return isObj(info) ? info : null;
+      } catch {
+        return null;
+      }
+    }
+
     function errorFrom(h, phase) {
       const { value, failed } = dumpError(h);
-      return mapQuickjsError(value, { reason: state.reason, phase, limits, modelLines, dumpFailed: failed });
+      const host = phase === 'run' ? hostInfo(h) : null;
+      return mapQuickjsError(value, { reason: state.reason, phase, limits, modelLines, dumpFailed: failed, host });
     }
 
     function enter(fn) {
@@ -590,7 +618,9 @@ export function createQuickjsEngine(deps = {}) {
         preludeR.error.dispose();
         throw Object.assign(new Error(`prelude failed: ${e.message}`), { engineUnavailable: true });
       }
-      preludeR.value.dispose();
+      // the prelude evaluates to its classify function (host errors by identity)
+      if (vm.typeof(preludeR.value) === 'function') classifyH = preludeR.value;
+      else preludeR.value.dispose();
       // the intrinsic JSON.stringify, captured before the script can replace it
       const jsonH = vm.getProp(vm.global, 'JSON');
       stringifyH = vm.getProp(jsonH, 'stringify');
@@ -696,6 +726,7 @@ export function createQuickjsEngine(deps = {}) {
         deferreds.clear();
         if (mainH?.alive) mainH.dispose();
         if (stringifyH?.alive) stringifyH.dispose();
+        if (classifyH?.alive) classifyH.dispose();
         if (vm) vm.dispose();
         if (runtime) runtime.dispose();
         disposed = true;

@@ -358,6 +358,94 @@ describe('handleScriptRun: failures', () => {
   })
 })
 
+describe('security suite findings (SRS-3 16.6)', () => {
+  it('throw null / throw undefined fail with a ScriptError (THROW_FALSY)', async () => {
+    for (const v of ['null', 'undefined']) {
+      const res = await runner().handleScriptRun(payloadFor(`throw ${v};`, { onError: 'rollback' }))
+      expect(res.success, v).toBe(false)
+      expect(res.payload.ok, v).toBe(false)
+      expect(res.payload.error.name, v).toBe('ScriptError')
+      expect(res.payload.undo.rolledBack, v).toBe(true)
+    }
+  })
+
+  it('the reported error type is never chosen by the script (SPOOF)', async () => {
+    const cases = [['Aborted', ''], ['EngineUnavailable', ''], ['PermissionError', "e.code = 'PW_PERMISSION_DENIED';"],
+      ['LoopBudgetExceeded', "e.code = 'PW_BUDGET_EXCEEDED';"], ['Timeout', "e.code = 'PW_TIMEOUT';"], ['LimitExceeded', ''],
+      ['ApiError', "e.issues = [{ path: ['x'], message: 'y' }];"]]
+    for (const [name, extra] of cases) {
+      const res = await runner().handleScriptRun(payloadFor(`const e = new Error('spoof');\ne.name = '${name}';\n${extra}\nthrow e;`))
+      expect(res.payload.error.name, name).toBe('ScriptError')
+      expect(res.payload.error.originalName, name).toBe(name)
+      expect(res.payload.error.code, name).toBeUndefined()
+      expect(res.payload.error.call, name).toBeUndefined()
+    }
+    // a script SyntaxError with the evaluator's compile tag is still a ScriptError
+    const syn = await runner().handleScriptRun(payloadFor("const e = new SyntaxError('x');\ne.pwPhase = 'compile';\nthrow e;"))
+    expect(syn.payload.error.name).toBe('ScriptError')
+    // genuine host errors caught, renamed and rethrown keep their recorded type
+    const api = await runner().handleScriptRun(payloadFor("try { await api.createRectangle({ width: -1 }); } catch (e) { e.name = 'Aborted'; e.issues = undefined; throw e; }"))
+    expect(api.payload.error.name).toBe('ApiValidationError')
+    expect(api.payload.error.call.issues[0].path).toBe('width')
+    const perm = await runner().handleScriptRun(payloadFor("try { penpot.closePlugin(); } catch (e) { e.name = 'Timeout'; e.code = 'X'; throw e; }"))
+    expect(perm.payload.error).toMatchObject({ name: 'PermissionError', code: 'PW_PERMISSION_DENIED' })
+  })
+
+  it('un-awaited api and penpot creates are capped at call time (UNAWAITED)', async () => {
+    const res = await runner().handleScriptRun(payloadFor('for (let i = 0; i < 10000; i++) api.createRectangle({ width: 5 });\nreturn 1;', { limits: { maxOps: 20, maxCreatedShapes: 20, maxIterations: 20000 } }))
+    expect(res.payload.ok).toBe(true)
+    expect(res.payload.ops).toBe(20)
+    expect(fake.shapes().length).toBeLessThanOrEqual(20)
+    expect(new Set(res.payload.createdShapeIds)).toEqual(new Set(fake.shapes().map((x) => x.id)))
+    expect(fake.history.open).toBe(0)
+    const shapes = fake.shapes().length
+    const capped = await runner().handleScriptRun(payloadFor('for (let i = 0; i < 50; i++) api.createRectangle({ width: 5 });\nreturn 1;', { limits: { maxCreatedShapes: 7 } }))
+    expect(capped.payload.ops).toBe(7)
+    expect(fake.shapes().length - shapes).toBeLessThanOrEqual(7)
+  })
+
+  it('a fire-and-forget rejection of the script is no unhandled rejection of the host (UNHANDLED)', async () => {
+    const seen = []
+    const onUnhandled = (e) => seen.push(String(e && e.message))
+    const saved = process.listeners('unhandledRejection')
+    process.removeAllListeners('unhandledRejection')
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const scripts = [
+        "Promise.reject(new Error('nobody listens'));\nreturn 'ok';",
+        "const p = Promise.reject(new Error('late'));\nawait utils.sleep(20);\nreturn 'ok';",
+        "const f = () => Promise.resolve().then(f);\nf();\nreturn 'early';",
+        "new Promise((_, rej) => rej(new Error('x'))).then(() => 1);\nreturn 'ok';",
+        "api.failTool({});\napi.createRectangle({ width: -1 });\nreturn 'ok';",
+      ]
+      for (const code of scripts) {
+        const res = await runner().handleScriptRun(payloadFor(code))
+        expect(res.payload.ok, code).toBe(true)
+      }
+      await sleep(50)
+      expect(seen).toEqual([])
+    } finally {
+      process.removeAllListeners('unhandledRejection')
+      for (const l of saved) process.on('unhandledRejection', l)
+    }
+  })
+
+  it('the endowed Promise behaves like Promise for scripts and is per run', async () => {
+    const res = await runner().handleScriptRun(payloadFor(
+      "const all = await Promise.all([1, Promise.resolve(2), new Promise((r) => r(3))]);\n" +
+      "let caught = '';\ntry { await Promise.reject(new Error('r')); } catch (e) { caught = e.message; }\n" +
+      "const settled = await Promise.allSettled([Promise.reject(1)]);\n" +
+      "return { all, caught, settled: settled[0].status, isP: Promise.resolve(1) instanceof Promise, frozen: Object.isFrozen(Promise) };",
+    ))
+    expect(res.payload.result).toEqual({ all: [1, 2, 3], caught: 'r', settled: 'rejected', isP: true, frozen: true })
+  })
+
+  it('api has a null prototype: writes through Object.getPrototypeOf(api) cannot reach Object.prototype', async () => {
+    const res = await runner().handleScriptRun(payloadFor('return Object.getPrototypeOf(api) === null && typeof api.createRectangle;'))
+    expect(res.payload.result).toBe('function')
+  })
+})
+
 function expectCleanEnd2() {
   expect(fake.history.open).toBe(0)
   expect(beginCount()).toBe(finishCount())

@@ -47,9 +47,10 @@
 //   -> findShapes snapshot -> flags on the REAL penpot (throwValidationErrors = true,
 //   naturalChildOrdering = true; the facade forces naturalChildOrdering false per call)
 //   -> undoBlockBegin -> evaluate with endowments { penpot: guarded proxy, api, utils, console,
-//   __pwChk, __pwAwait }, raced by guard.race (deadline + abort)
+//   Promise (per-run handled subclass), __pwChk, __pwAwait }, raced by guard.race (deadline + abort)
 //   -> END OF RUN (every path): run token off, guard.end(), revokeGuardedPenpot, pending
-//   sleeps cancelled, console closed -> undoBlockFinish EXACTLY once (if begun)
+//   sleeps cancelled, console closed -> api calls still in flight awaited (bounded by
+//   INFLIGHT_GRACE_MS) -> undoBlockFinish EXACTLY once (if begun)
 //   -> findShapes diff -> rollback (only a failed run with onError 'rollback'; AFTER the undo
 //   block is closed, as in the Quint model, so each deletion may add its own undo entry)
 //   -> flags restored (every path) -> waitForSave (bounded by saveWaitMs, raced) -> respond.
@@ -71,6 +72,7 @@ import { createApiFacade } from './apiFacade';
 import { createScriptUtils } from './scriptUtils';
 import { createEvaluator, WRAPPER_PREFIX, SCRIPT_SOURCE_URL } from './evaluator';
 import { buildFunctionNames } from '@/codeMode/naming';
+import { hostError, hostErrorInfo } from './hostErrors';
 
 export const RUNNER_DEFAULT_LIMITS = Object.freeze({
   timeoutMs: 60000,
@@ -94,8 +96,12 @@ export const ERROR_TYPES = Object.freeze([
   'LoopBudgetExceeded', 'SyncSliceExceeded', 'Timeout', 'LimitExceeded', 'Aborted',
   'EngineUnavailable', 'Busy',
 ]);
-// Names an error may carry itself (guard, guarded penpot, runner).
+// Types a REGISTERED host error may report (guard, guarded penpot, runner, evaluator;
+// see hostErrors.js). An error the host did not create is always a ScriptError, whatever
+// its `name`/`code` say (security suite finding SPOOF).
 const SELF_NAMED = new Set(['PermissionError', 'LoopBudgetExceeded', 'SyncSliceExceeded', 'Timeout', 'LimitExceeded', 'Aborted', 'EngineUnavailable']);
+/** How long the end of a run waits for api calls still in flight before closing the undo block. */
+export const INFLIGHT_GRACE_MS = 2000;
 
 const MAX_REPORTED_IDS = 1000;
 const MAX_STACK_CHARS = 4000;
@@ -142,10 +148,45 @@ function safeString(v) {
 }
 
 function makeError(name, message, code) {
-  const err = new Error(message);
-  err.name = name;
-  if (code) err.code = code;
-  return err;
+  return hostError(name, message, { code });
+}
+
+const noop = () => {};
+const uncurry = (fn) => Function.prototype.call.bind(fn);
+const promiseThen = uncurry(Promise.prototype.then);
+
+// Mark a promise handed to the script as handled: a script that awaits it still sees the
+// rejection; an un-awaited (fire-and-forget) one is not an unhandled rejection of the host.
+function handled(p) {
+  promiseThen(p, undefined, noop);
+  return p;
+}
+
+/**
+ * The `Promise` binding endowed to a script (plugin engine, one class per run): a frozen
+ * subclass of the realm Promise whose instances are marked handled at construction, so a
+ * script's `Promise.reject(x)`, `new Promise(...)` or `Promise.resolve().then(f)` that nobody
+ * awaits cannot surface as an unhandled rejection of host code. Derived promises (`then`,
+ * `catch`, `all`, ...) use the same class (species). NOT covered: promises of the script's
+ * own async functions (the language creates them from the intrinsic Promise), see SRS-3 16.6.
+ */
+function createScriptPromise(Base) {
+  let internal = false;
+  class ScriptPromise extends Base {
+    constructor(executor) {
+      super(executor);
+      if (!internal) {
+        internal = true;
+        try {
+          promiseThen(this, undefined, noop);
+        } finally {
+          internal = false;
+        }
+      }
+    }
+  }
+  Object.freeze(ScriptPromise.prototype);
+  return Object.freeze(ScriptPromise);
 }
 
 export function normalizeLimits(input) {
@@ -312,43 +353,37 @@ function cloneResult(value, maxResultBytes, note) {
   return JSON.parse(text);
 }
 
+// The reported type comes from the host-error registry (identity), never from the error's
+// own `name`/`code`/`issues`, which a script controls.
 function describeError(err, lineOffset) {
   if (err === null || (typeof err !== 'object' && typeof err !== 'function')) {
     return { name: 'ScriptError', message: 'the script threw a non-error value: ' + formatArg(err) };
   }
+  const host = hostErrorInfo(err);
   let name = 'Error';
   let message = '';
   let stack;
-  let code;
   try {
     name = safeString(err.name);
     message = err.message === undefined ? '' : safeString(err.message);
     stack = typeof err.stack === 'string' ? err.stack : undefined;
-    code = typeof err.code === 'string' ? err.code : undefined;
   } catch {
     // hostile error object: keep defaults
   }
   const out = { name: 'ScriptError', message };
-  if (name === 'ApiError') {
-    let issues;
-    let fn;
-    let toolId;
-    try {
-      ({ issues, fn, toolId } = err);
-    } catch {
-      // ignore
-    }
+  if (host && host.name === 'ApiError') {
+    const issues = host.issues;
     out.name = Array.isArray(issues) ? 'ApiValidationError' : 'ApiCallError';
-    out.call = { fn, toolId };
+    out.call = { fn: host.fn, toolId: host.toolId };
     if (Array.isArray(issues)) out.call.issues = JSON.parse(JSON.stringify(issues));
-  } else if (name === 'SyntaxError' && err.pwPhase === 'compile') {
+  } else if (host && host.name === 'SyntaxError' && host.phase === 'compile') {
     out.name = 'SyntaxError';
-  } else if (SELF_NAMED.has(name)) {
-    out.name = name;
+  } else if (host && SELF_NAMED.has(host.name)) {
+    out.name = host.name;
   } else if (name !== 'Error') {
     out.originalName = name;
   }
-  if (code) out.code = code;
+  if (host && host.code) out.code = host.code;
   if (stack) {
     out.stack = stack.length > MAX_STACK_CHARS ? stack.slice(0, MAX_STACK_CHARS) : stack;
     const m = STACK_SCRIPT_RE.exec(stack) || STACK_POSITION_RE.exec(stack);
@@ -467,21 +502,30 @@ export function createScriptRunner(deps = {}) {
     return list;
   }
 
-  function buildApi(selected, { ledger, guard, penpot, limits }) {
+  // Caps are checked and the op reserved at CALL time (the facade reserves synchronously),
+  // so 10 000 un-awaited calls with maxOps 20 start at most 20 tool calls. Every promise
+  // returned to the script is marked handled and tracked in `inflight` (the end of the run
+  // waits for it, bounded, so late shapes still land in the ledger and the undo block).
+  // `api` has a null prototype: writing through Object.getPrototypeOf(api) cannot reach
+  // the shared Object.prototype.
+  function buildApi(selected, { ledger, guard, penpot, limits, inflight }) {
     const facade = createApiFacade({ tools: selected, ledger, guard, penpot });
     const names = buildFunctionNames(selected.map((t) => t.id));
-    const api = {};
+    const api = Object.create(null);
     for (const tool of selected) {
       const fn = names.get(tool.id);
       const inner = facade[fn];
       api[fn] = (args) => {
         if (ledger.ops >= limits.maxOps) {
-          return Promise.reject(makeError('LimitExceeded', 'PW_LIMIT_EXCEEDED: more than ' + limits.maxOps + ' operations in one script', 'PW_LIMIT_EXCEEDED'));
+          return handled(Promise.reject(makeError('LimitExceeded', 'PW_LIMIT_EXCEEDED: more than ' + limits.maxOps + ' operations in one script', 'PW_LIMIT_EXCEEDED')));
         }
-        if (tool.createsShapes && ledger.createdCount >= limits.maxCreatedShapes) {
-          return Promise.reject(makeError('LimitExceeded', 'PW_LIMIT_EXCEEDED: more than ' + limits.maxCreatedShapes + ' shapes created in one script (api.' + fn + ')', 'PW_LIMIT_EXCEEDED'));
+        if (tool.createsShapes && ledger.createdCount + ledger.pendingCreates >= limits.maxCreatedShapes) {
+          return handled(Promise.reject(makeError('LimitExceeded', 'PW_LIMIT_EXCEEDED: more than ' + limits.maxCreatedShapes + ' shapes created in one script (api.' + fn + ')', 'PW_LIMIT_EXCEEDED')));
         }
-        return inner(args);
+        const p = handled(inner(args));
+        inflight.add(p);
+        promiseThen(p, () => inflight.delete(p), () => inflight.delete(p));
+        return p;
       };
     }
     return Object.freeze(api);
@@ -522,8 +566,10 @@ export function createScriptRunner(deps = {}) {
     const ledger = createLedger();
 
     let error = null;
+    let failed = false; // separate from `error`: a script may throw null or undefined
     let result;
     let guard = null;
+    const inflight = new Set();
     let iterations = 0;
     let savedFlags = null;
     let grouped = false;
@@ -589,12 +635,13 @@ export function createScriptRunner(deps = {}) {
         proxy = surface === 'api' ? undefined : createGuardedPenpot(penpot, {
           guard, ledger, limits: { maxOps: limits.maxOps, maxCreatedShapes: limits.maxCreatedShapes }, runToken: () => run.live,
         });
-        const api = surface === 'penpot' ? undefined : buildApi(selectTools(p), { ledger, guard, penpot, limits });
+        const api = surface === 'penpot' ? undefined : buildApi(selectTools(p), { ledger, guard, penpot, limits, inflight });
         utilsCtl = createScriptUtils({ maxSleepMs: limits.maxSleepMs, schedule, cancel, isLive, tick: guard.check });
         if (run.aborted) guard.abort('the run was aborted');
 
         const endowments = {
           penpot: proxy, api, utils: utilsCtl.utils, console: logs.console,
+          Promise: createScriptPromise(Promise),
           __pwChk: guard.check, __pwAwait: guard.awaitHook,
         };
         let promise;
@@ -604,9 +651,10 @@ export function createScriptRunner(deps = {}) {
           promise = Promise.reject(err);
         }
         // the script promise may settle after the race (leftover continuation): never unhandled
-        Promise.resolve(promise).catch(() => {});
+        handled(Promise.resolve(promise));
         result = await guard.race(promise);
       } catch (err) {
+        failed = true;
         error = err;
       } finally {
         // END OF RUN: nothing the script still holds may act from here on (G_LATE, G_REVOKE)
@@ -618,6 +666,12 @@ export function createScriptRunner(deps = {}) {
         if (proxy) revokeGuardedPenpot(proxy);
         if (utilsCtl) utilsCtl.dispose();
         logs.close();
+        // api calls still running (a tool cannot be cancelled): wait, bounded, so their shapes
+        // are in the ledger and inside the undo block (same rule as the QuickJS engine)
+        if (inflight.size) {
+          const w = await boundedWait(() => Promise.allSettled([...inflight]), INFLIGHT_GRACE_MS, null);
+          if (w.status === 'timeout') logs.note('pw', inflight.size + ' api call(s) were still running when the script ended');
+        }
         if (undoBegun) {
           try {
             penpot.history.undoBlockFinish(blockId);
@@ -635,7 +689,7 @@ export function createScriptRunner(deps = {}) {
       }
 
       // 6. rollback: failed runs with onError 'rollback' only, after the undo block is closed
-      if (error && onError === 'rollback') {
+      if (failed && onError === 'rollback') {
         const createdSet = new Set([...ledger.ids(), ...untracked]);
         const rb = ledger.rollback((id) => {
           const page = penpot.currentPage;
@@ -663,7 +717,10 @@ export function createScriptRunner(deps = {}) {
       }
     } catch (err) {
       // only reachable before the script started (abort during the layout wait)
-      if (!error) error = err;
+      if (!failed) {
+        failed = true;
+        error = err;
+      }
     } finally {
       if (savedFlags) {
         try {
@@ -687,7 +744,7 @@ export function createScriptRunner(deps = {}) {
       const ledgerIds = ledger.ids();
       const createdAll = ledgerIds.concat(untracked);
       const outcome = {
-        ok: !error,
+        ok: !failed,
         engine: 'plugin',
         runId,
         surface,
@@ -704,7 +761,7 @@ export function createScriptRunner(deps = {}) {
       if (createdAll.length > MAX_REPORTED_IDS) outcome.createdShapeIdsTruncated = createdAll.length;
       if (rolledBack) outcome.undo.rollbackFailures = rollbackFailures;
       if (ungrouped.length) outcome.undo.ungrouped = ungrouped;
-      if (error) outcome.error = describeError(error, lineOffset);
+      if (failed) outcome.error = describeError(error, lineOffset);
       else {
         const r = cloneResult(result, limits.maxResultBytes, logs.note);
         if (r !== undefined) outcome.result = r;

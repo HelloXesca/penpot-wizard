@@ -27,6 +27,8 @@
 //   after the run ended, so no timer is registered after the end. A timer that
 //   fires after the end never resolves its promise.
 
+import { hostError } from './hostErrors';
+
 export const MAX_UTIL_ITEMS = 100000;
 
 function utilError(fn, message) {
@@ -138,10 +140,17 @@ function makePure(tick) {
 export const PURE_UTILS = Object.freeze(makePure(null));
 
 function runEndedError() {
-  const err = new Error('PW_RUN_ENDED: the script run has already ended');
-  err.name = 'Aborted';
-  err.code = 'PW_RUN_ENDED';
-  return err;
+  return hostError('Aborted', 'PW_RUN_ENDED: the script run has already ended', { code: 'PW_RUN_ENDED' });
+}
+
+const noop = () => {};
+
+// A rejected promise handed to the script, already marked handled: an unawaited
+// utils.sleep() after the run ended must not become an unhandled rejection of the host.
+function rejectHandled(err) {
+  const p = Promise.reject(err);
+  p.catch(noop);
+  return p;
 }
 
 export function createScriptUtils({ maxSleepMs = 5000, schedule, cancel, isLive = () => true, tick } = {}) {
@@ -150,7 +159,7 @@ export function createScriptUtils({ maxSleepMs = 5000, schedule, cancel, isLive 
   let disposed = false;
 
   const wait = (ms) => {
-    if (disposed || !isLive()) return Promise.reject(runEndedError());
+    if (disposed || !isLive()) return rejectHandled(runEndedError());
     const d = Math.min(maxSleepMs, Math.max(0, Number(ms) || 0));
     return new Promise((resolve) => {
       const entry = { handle: null };

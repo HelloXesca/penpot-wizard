@@ -561,7 +561,7 @@ return { boardId: board.id, count: ids.length };
 describe('SES-forbidden tokens (FR-4.10, S23)', () => {
   const here = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 
-  for (const file of ['../prepareScript.js', '../../plugin/script/guard.js', './adversarialScripts.js']) {
+  for (const file of ['../prepareScript.js', '../../plugin/script/guard.js', '../../plugin/script/hostErrors.js', './adversarialScripts.js']) {
     it(file + ' contains none of the forbidden token classes', () => {
       const text = readFileSync(here(file), 'utf8');
       expect(hasSesToken(text)).toBe(false);
@@ -570,10 +570,14 @@ describe('SES-forbidden tokens (FR-4.10, S23)', () => {
     });
   }
 
-  it('guard.js is dependency-free (safe to bundle into plugin.js)', () => {
+  it('guard.js is dependency-free (safe to bundle into plugin.js): only the dependency-free host-error registry', () => {
     const text = readFileSync(here('../../plugin/script/guard.js'), 'utf8');
-    expect(/^\s*import\s/m.test(text)).toBe(false);
+    const imports = text.match(/^\s*import\s.*$/gm) || [];
+    expect(imports.every((l) => /from '\.\/hostErrors';$/.test(l.trim()))).toBe(true);
     expect(/\brequire\s*\(/.test(text)).toBe(false);
+    const registry = readFileSync(here('../../plugin/script/hostErrors.js'), 'utf8');
+    expect(/^\s*import\s/m.test(registry)).toBe(false);
+    expect(/\brequire\s*\(/.test(registry)).toBe(false);
   });
 
   it('findSesForbiddenTokens finds each token class with its index', () => {
