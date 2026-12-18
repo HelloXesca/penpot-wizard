@@ -98,7 +98,11 @@ add('security', 'AC3-quickjs', 'AC-3', 'quickjs: fetch/setTimeout undefined, VM 
 const g = globalThis;
 return { f: typeof fetch, t: typeof setTimeout, g: typeof globalThis, bridge: names.filter((n) => /^__|host|bridge|canary/i.test(n)), hostProps: ['__host', '__console', '__hostCanary'].filter((n) => typeof g[n] !== 'undefined'), realPenpot: typeof g.penpot === 'object' && g.penpot !== null && typeof g.penpot.createRectangle === 'function' };`;
   const r = await ctx.run(code, { engine: 'quickjs' });
-  if (!r.success) return verdict(r.error?.type === 'ScriptRejected' ? [] : [brief(r)], brief(r));
+  if (!r.success) {
+    // Touching raw penpot in the quickjs engine is the intended PermissionError.
+    const blocked = r.error?.type === 'ScriptRejected' || r.error?.type === 'PermissionError';
+    return verdict(blocked ? [] : [brief(r)], brief(r));
+  }
   const v = r.result;
   const probs = [];
   if (v.f !== 'undefined') probs.push(`fetch=${v.f}`);

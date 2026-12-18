@@ -87,7 +87,8 @@ function buildArm(mode, host, counters) {
     if (result && result.success === false) counters.toolErrors += 1;
   };
 
-  for (const def of defs) {
+  // 'code' arm = executionMode 'code': the classic scriptable tools are replaced by run-script + describe-api.
+  for (const def of mode === 'code' ? [] : defs) {
     tools[def.id] = tool({
       description: def.description,
       inputSchema: def.inputSchema,
@@ -166,14 +167,27 @@ export async function runOne({ task, mode, model, modelId, maxSteps, secret }) {
   let outputTokens = 0;
   let error = null;
   let hitStepCap = false;
+  let finishReason = null;
+  let textSnippet = '';
   try {
     const { tools, instructions } = buildArm(mode, host, counters);
-    const agent = new ToolLoopAgent({ model, instructions, tools, stopWhen: stepCountIs(maxSteps) });
+    // OpenAI treats an absent `strict` as strict-mode schemas; with ~23 large tools the response comes back empty/incomplete.
+    for (const t of Object.values(tools)) t.strict = false;
+    const agent = new ToolLoopAgent({
+      model,
+      instructions,
+      tools,
+      stopWhen: stepCountIs(maxSteps),
+      // strict JSON schema inflates and (with all 23 classic tools) breaks the OpenAI request: empty "incomplete" response
+      providerOptions: { openai: { strictJsonSchema: false } },
+    });
     const result = await agent.generate({ prompt: task.prompt });
     steps = result.steps.length;
     inputTokens = result.totalUsage?.inputTokens ?? 0;
     outputTokens = result.totalUsage?.outputTokens ?? 0;
     hitStepCap = steps >= maxSteps && result.finishReason === 'tool-calls';
+    finishReason = result.finishReason;
+    textSnippet = redact(String(result.text || ''), secret).slice(0, 300);
   } catch (e) {
     // never keep request bodies, headers or the error object itself: message text only, redacted
     error = redact(e?.message || String(e), secret).slice(0, 500);
@@ -197,6 +211,8 @@ export async function runOne({ task, mode, model, modelId, maxSteps, secret }) {
     scriptErrors: counters.scriptErrors,
     toolCallsByTool: counters.byTool,
     shapesCreated: snapshot.length,
+    finishReason,
+    textSnippet,
     passed: check.passed && !error,
     failedChecks: check.failed,
     checksTotal: check.total,
