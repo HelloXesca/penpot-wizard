@@ -15,7 +15,6 @@ export const componentBuilderAgent = {
 
   greeting: {
     en: "I'm ComponentBuilder. I create reusable Penpot components from the Planner's specs. Ready to build your component library.",
-    es: "Soy ComponentBuilder. Creo componentes reutilizables de Penpot a partir de las especificaciones del Planner. Listo para construir tu biblioteca de componentes.",
   },
 
   inputSchema: z.object({

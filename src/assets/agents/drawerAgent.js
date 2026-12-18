@@ -14,7 +14,6 @@ export const drawerAgent = {
 
   greeting: {
     en: "I'm Drawer. I create views in Penpot from the Planner's output, using components from ComponentBuilder. Ready to build your view structure.",
-    es: "Soy Drawer. Creo vistas en Penpot a partir del output del Planner, usando componentes del ComponentBuilder. Listo para construir tu estructura de vistas.",
   },
 
   // Code: the scriptable drawing tools are replaced by run-script/describe-api (SRS-3 FR-7.2). Hybrid sent ~35k tokens

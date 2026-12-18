@@ -94,11 +94,11 @@ export const getToolCallById = (
   toolCallId,
   currentToolCalls = $streamingMessage.get()?.toolCalls || []
 ) => {
-  // 1) Buscar en el nivel actual
+  // 1) Search the current level
   const direct = currentToolCalls.find(tc => tc.toolCallId === toolCallId);
   if (direct) return direct;
 
-  // 2) Buscar recursivamente en los hijos
+  // 2) Search the children recursively
   for (const tc of currentToolCalls) {
     if (tc.toolCalls?.length) {
       const found = getToolCallById(toolCallId, tc.toolCalls);

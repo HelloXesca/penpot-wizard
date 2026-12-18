@@ -30,11 +30,11 @@ function getAllShapesFromComponent(component) {
       return shapes;
     }
 
-    // Función recursiva para obtener todos los shapes
+    // Recursively collect every shape
     function traverseShape(shape) {
       shapes.push(shape);
       
-      // Si el shape tiene hijos, recorrerlos recursivamente
+      // If the shape has children, walk them recursively
       if ('children' in shape && shape.children) {
         shape.children.forEach(traverseShape);
       }
@@ -42,7 +42,7 @@ function getAllShapesFromComponent(component) {
 
     traverseShape(mainInstance);
   } catch (error) {
-    // Si hay un error al obtener el mainInstance, retornar array vacío
+    // If reading the mainInstance fails, return an empty array
     console.warn(`Error getting shapes from component ${component.id}:`, error);
   }
 
@@ -50,7 +50,7 @@ function getAllShapesFromComponent(component) {
 }
 
 function extractComponentData(component) {
-  // Obtener todos los shapes del componente
+  // Get every shape in the component
   const componentShapes = getAllShapesFromComponent(component);
   const serializedShapes = componentShapes.map(curateShapeOutput);
 
@@ -67,11 +67,11 @@ export function getCurrentPage() {
   const shapes = penpot.currentPage?.findShapes({}) || [];
   const serializedShapes = shapes.map(curateShapeOutput);
 
-  // Obtener componentes de la librería local únicamente
+  // Only components from the local library
   const localComponents = penpot.library?.local?.components || [];
   const localComponentsData = localComponents.map(extractComponentData);
 
-  // Eliminar duplicados por ID
+  // Remove duplicates by ID
   const uniqueComponents = localComponentsData.filter((component, index, self) =>
     index === self.findIndex((c) => c.id === component.id)
   );

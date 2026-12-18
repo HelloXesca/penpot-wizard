@@ -65,7 +65,7 @@ const SUMMARY_UPDATE_INTERVAL = 5;
 
 /**
  * Creates a new conversation and streams the agent's greeting
- * Adds hidden system message "Saluda al usuario y preséntate" and streams response
+ * Adds a hidden system message asking the agent to greet and introduce itself and streams response
  * @param agentId - The agent ID
  * @returns The new conversation ID
  */

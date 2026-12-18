@@ -11,7 +11,6 @@ export const prototyperAgent = {
 
   greeting: {
     en: "I'm Prototyper. I implement flows and wire interactions to shapes. Use me after the Drawer has created views. Ready to add interactions.",
-    es: "Soy Prototyper. Implemento flujos y conecto interacciones a las formas. Úsame después de que el Drawer haya creado las vistas. Listo para añadir interacciones.",
   },
 
   system: `

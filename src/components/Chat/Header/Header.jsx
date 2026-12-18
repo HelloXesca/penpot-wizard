@@ -27,10 +27,10 @@ import styles from './Header.module.css'
 
 const HOVER_TITLES = {
   settings: 'Settings',
-  history: 'Historial de conversaciones',
-  new: 'Nueva conversación',
-  closeSettings: 'Cerrar settings',
-  closeHistory: 'Cerrar historial',
+  history: 'Conversation history',
+  new: 'New conversation',
+  closeSettings: 'Close settings',
+  closeHistory: 'Close history',
 }
 
 function Header() {
@@ -61,13 +61,13 @@ function Header() {
   const getSectionTitle = () => {
     if (hoveredButton) return HOVER_TITLES[hoveredButton]
     if (isSettingsOpen) return 'Settings'
-    if (isHistoryPanelOpen) return 'Historial de conversaciones'
-    if (!activeConversationId) return 'Nueva conversación'
+    if (isHistoryPanelOpen) return 'Conversation history'
+    if (!activeConversationId) return 'New conversation'
     return (
       activeConversationMetadata?.title ||
       activeConversationMetadata?.summary ||
       activeAgent?.name ||
-      'Conversación'
+      'Conversation'
     )
   }
 
@@ -83,8 +83,8 @@ function Header() {
           <button
             className={styles.iconBtn}
             onClick={requestCloseSettingsPanel}
-            title="Cerrar settings"
-            aria-label="Cerrar configuración"
+            title="Close settings"
+            aria-label="Close settings"
             onMouseEnter={() => setHoveredButton('closeSettings')}
             onMouseLeave={() => setHoveredButton(null)}
           >
@@ -95,7 +95,7 @@ function Header() {
             className={styles.iconBtn}
             onClick={handleOpenSettings}
             title="Settings"
-            aria-label="Abrir configuración"
+            aria-label="Open settings"
             onMouseEnter={() => setHoveredButton('settings')}
             onMouseLeave={() => setHoveredButton(null)}
           >
@@ -106,8 +106,8 @@ function Header() {
           <button
             className={styles.iconBtn}
             onClick={requestCloseConversationHistoryPanel}
-            title="Cerrar historial"
-            aria-label="Cerrar historial"
+            title="Close history"
+            aria-label="Close history"
             onMouseEnter={() => setHoveredButton('closeHistory')}
             onMouseLeave={() => setHoveredButton(null)}
           >
@@ -117,8 +117,8 @@ function Header() {
           <button
             className={styles.iconBtn}
             onClick={handleOpenHistory}
-            title="Historial de conversaciones"
-            aria-label="Abrir historial de conversaciones"
+            title="Conversation history"
+            aria-label="Open conversation history"
             onMouseEnter={() => setHoveredButton('history')}
             onMouseLeave={() => setHoveredButton(null)}
           >
@@ -128,8 +128,8 @@ function Header() {
         <button
           className={styles.iconBtn}
           onClick={goToNewConversation}
-          title="Nueva conversación"
-          aria-label="Nueva conversación"
+          title="New conversation"
+          aria-label="New conversation"
           onMouseEnter={() => setHoveredButton('new')}
           onMouseLeave={() => setHoveredButton(null)}
         >

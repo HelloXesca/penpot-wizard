@@ -14,7 +14,6 @@ export const plannerAgent = {
 
   greeting: {
     en: "I'm Planner. I define screens, views, and components for your design project. Each view goes to the Drawer. What project do you want to plan?",
-    es: "Soy Planner. Defino pantallas, vistas y componentes para tu proyecto de diseño. Cada vista va al Drawer. ¿Qué proyecto quieres planificar?",
   },
 
   inputSchema: z.object({

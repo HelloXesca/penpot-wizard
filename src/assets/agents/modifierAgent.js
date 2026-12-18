@@ -13,7 +13,6 @@ export const modifierAgent = {
 
   greeting: {
     en: "I'm Modifier. I edit existing shapes on your Penpot canvas from free-form instructions. Tell me what you want to change.",
-    es: "Soy Modifier. Edito las formas existentes en tu canvas de Penpot según tus instrucciones. Dime qué quieres cambiar.",
   },
 
   system: `

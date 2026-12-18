@@ -12,7 +12,6 @@ export const webprojectsDirectorAgent = {
 
   greeting: {
     en: "I'm WebProjectsDirector, specialized in web projects. I orchestrate planning, design systems, views, and components. What web project do you have in mind?",
-    es: "Soy WebProjectsDirector, especializado en proyectos web. Orquesto la planificación, sistemas de diseño, vistas y componentes. ¿Qué proyecto web tienes en mente?",
   },
 
   system: `

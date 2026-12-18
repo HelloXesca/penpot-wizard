@@ -21,9 +21,9 @@ import styles from './StartPage.module.css'
 
 /**
  * StartPage Component
- * 1. Title: "Elige el agente"
+ * 1. Title: "Choose an agent"
  * 2. Full list of agents (name + description) - click to start conversation
- * 3. On agent click: create conversation, system "saluda y preséntate", stream response
+ * 3. On agent click: create conversation, hidden system message asking it to greet and introduce itself, stream response
  */
 function StartPage() {
   const activeAgentId = useStore($activeAgent)
@@ -60,11 +60,11 @@ function StartPage() {
       <div className={styles.mainContent}>
         <div className={styles.pageHeading}>
           <img className={styles.pageLogo} src={wizardIcon} alt="" aria-hidden="true" width="56" height="56" />
-          <h2 className={styles.pageTitle}>Elige el agente</h2>
+          <h2 className={styles.pageTitle}>Choose an agent</h2>
         </div>
         <p className={styles.sectionLabel}>
           <UserGroupIcon className={styles.sectionLabelIcon} aria-hidden />
-          Agentes disponibles
+          Available agents
         </p>
         <div className={styles.agentsGrid}>
           {agentsData.map((agent) => {
@@ -94,7 +94,7 @@ function StartPage() {
         <div className={styles.historySection}>
           <h3 className={styles.historyTitle}>
             <ClockIcon className={styles.historyTitleIcon} aria-hidden />
-            Conversaciones recientes
+            Recent conversations
           </h3>
           <div className={styles.conversationGrid}>
             {agentConversations.map((conversation) => (
@@ -106,13 +106,13 @@ function StartPage() {
                 <button
                   className={styles.deleteConversationButton}
                   onClick={(e) => handleDeleteConversation(conversation.id, e)}
-                  title="Eliminar conversación"
-                  aria-label="Eliminar conversación"
+                  title="Delete conversation"
+                  aria-label="Delete conversation"
                 >
                   <TrashIcon className={styles.deleteConversationIcon} />
                 </button>
                 <div className={styles.conversationSummary} title={conversation.summary || undefined}>
-                  {conversation.title || conversation.summary || 'Nueva conversación'}
+                  {conversation.title || conversation.summary || 'New conversation'}
                 </div>
                 <div className={styles.conversationDate}>
                   <CalendarIcon className={styles.metaIcon} aria-hidden />
@@ -120,7 +120,7 @@ function StartPage() {
                 </div>
                 <div className={styles.conversationMessages}>
                   <ChatBubbleLeftRightIcon className={styles.metaIcon} aria-hidden />
-                  {conversation.messageCount} mensajes
+                  {conversation.messageCount} {conversation.messageCount === 1 ? 'message' : 'messages'}
                 </div>
               </div>
             ))}
