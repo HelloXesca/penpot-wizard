@@ -1,0 +1,13 @@
+Design a complete, polished mobile app UI kit for a to-do list app called "Tasko", as FOUR separate 390x844 phone screens laid side by side on the page (boards named "1 Onboarding", "2 Home", "3 Task Detail", "4 Completed"), 60px apart horizontally. Use one consistent palette (indigo primary #4F46E5, soft background #F5F5FF, accent amber and mint) and rounded cards with soft shadows.
+
+Requirements:
+- Every screen has a status bar (time, signal/wifi/battery icons).
+- Use real vector ICONS (build them with penpot.createShapeFromSvg using inline SVG strings, e.g. plus, calendar, bell, user, check, clock, flag, trash, search, home, list, settings) in tab bars, buttons and rows.
+- Use ILLUSTRATIONS drawn as SVG (createShapeFromSvg): an onboarding hero illustration (person with a checklist and a plant, or a clipboard with sparkles) and a celebratory trophy/confetti illustration on the completed screen. Add an empty-state style illustration element too.
+- Use IMAGES-like elements: circular user avatars with initials/gradient, and a few gradient "cover" image placeholders (rectangles with gradient fills) for task categories.
+1 Onboarding: hero illustration, headline, subtitle, pagination dots, "Get started" primary button and "Skip" link.
+2 Home: greeting header with avatar and bell icon, search bar, horizontal category chips (All, Work, Personal, Shopping), "Today" list with 5 tasks (round checkbox, title, category tag, time, 2 completed and struck/muted), progress card ("2 of 5 done" with a progress bar), floating action button with plus, bottom tab bar with 4 icon tabs.
+3 Task Detail: back arrow, title "Plan weekend trip", priority flag chip, due date row with calendar icon, description text, subtasks checklist (4 items), assignee avatars, notes card, "Mark as done" button and delete icon.
+4 Completed: trophy/confetti illustration, "All done for today!" headline, stats row (5 tasks, 3 day streak, 2h focus) as three cards, "Add new task" button, bottom tab bar.
+Name layers clearly. Build it directly on the current page. Work in several run-script calls (one per screen) and verify at the end that all four boards exist.
+Work fully autonomously: do not ask for confirmation or stop to report progress; keep going until all four screens are completely built, then give a short final summary.

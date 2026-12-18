@@ -7,6 +7,7 @@ import { createNewConversation, sendUserMessage } from '@/stores/conversationAct
 import { ToolLoopAgent } from 'ai'
 import { $agentsData, buildAgentRuntime } from '@/stores/agentsStore.js'
 import { createModelInstance } from '@/utils/modelUtils'
+import { $streamingMessage } from '@/stores/streamingMessageStore.js'
 import { $activeConversationMessages } from '@/stores/activeConversationStore.js'
 import { CHECKS, GROUPS, listCorpus, checkIdsForName, checksFor, runChecks, createContext, formatText, titleFor, summarize } from './suite.js'
 
@@ -130,19 +131,28 @@ export default function E2EPanel() {
         const instance = new ToolLoopAgent({ model: createModelInstance(), instructions, tools })
         $agentsData.set(data.map((a) => (a.id === agentId ? { ...a, executionMode, instance } : a)))
       }
+      const seen = new Map()
+      const timer = setInterval(() => {
+        const tcs = $streamingMessage.get()?.toolCalls || []
+        for (const c of tcs) {
+          const k = c.id || c.toolCallId
+          if (k && !seen.has(k)) seen.set(k, Date.now() - started)
+        }
+      }, 300)
       await createNewConversation(agentId)
       const before = $activeConversationMessages.get().length
       await sendUserMessage(prompt)
+      clearInterval(timer)
       const msgs = $activeConversationMessages.get().slice(before)
       const assistant = msgs.filter((m) => m.role === 'assistant')
       const calls = assistant.flatMap((m) => m.toolCalls || [])
-      const brief = (c) => ({ name: c.toolName || c.name || c.id, status: c.status || c.state, error: c.error ? String(c.error).slice(0, 200) : undefined })
+      const brief = (c) => ({ name: c.toolName || c.name || c.id, status: c.status || c.state, error: c.error ? String(c.error).slice(0, 200) : undefined, tMs: seen.get(c.id || c.toolCallId), input: c.input ?? c.args ?? c.arguments, keys: Object.keys(c) })
       return {
         ok: true,
         wallMs: Date.now() - started,
         assistantMessages: assistant.length,
         toolCalls: calls.length,
-        calls: calls.slice(0, 60).map(brief),
+        calls: calls.slice(0, 80).map(brief),
         lastText: String(assistant[assistant.length - 1]?.content || '').slice(0, 1500),
       }
     } catch (e) {
