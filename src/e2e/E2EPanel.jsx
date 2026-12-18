@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { runScript } from '@/codeMode/runScript.js'
 import { createCommandChannel } from './commandChannel.js'
+import { createNewConversation, sendUserMessage } from '@/stores/conversationActionsStore.js'
+import { $activeConversationMessages } from '@/stores/activeConversationStore.js'
 import { CHECKS, GROUPS, listCorpus, checkIdsForName, checksFor, runChecks, createContext, formatText, titleFor, summarize } from './suite.js'
 
 const BUILD_ID = import.meta.env.VITE_E2E_BUILD_ID || 'unknown-build'
@@ -110,6 +112,35 @@ export default function E2EPanel() {
       setRunning('')
     }
   }, [])
+  // Drives the real chat agent (production path: store -> ToolLoopAgent -> tools / run-script).
+  const agentRun = useCallback(async ({ prompt, agentId }) => {
+    if (busyRef.current) return null
+    busyRef.current = true
+    setRunning('agent-run')
+    const started = Date.now()
+    try {
+      await createNewConversation(agentId)
+      const before = $activeConversationMessages.get().length
+      await sendUserMessage(prompt)
+      const msgs = $activeConversationMessages.get().slice(before)
+      const assistant = msgs.filter((m) => m.role === 'assistant')
+      const calls = assistant.flatMap((m) => m.toolCalls || [])
+      const brief = (c) => ({ name: c.toolName || c.name || c.id, status: c.status || c.state, error: c.error ? String(c.error).slice(0, 200) : undefined })
+      return {
+        ok: true,
+        wallMs: Date.now() - started,
+        assistantMessages: assistant.length,
+        toolCalls: calls.length,
+        calls: calls.slice(0, 60).map(brief),
+        lastText: String(assistant[assistant.length - 1]?.content || '').slice(0, 1500),
+      }
+    } catch (e) {
+      return { ok: false, wallMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) }
+    } finally {
+      busyRef.current = false
+      setRunning('')
+    }
+  }, [])
   const runAdhoc = useCallback(() => adhocRun({ code, engine }), [adhocRun, code, engine])
 
   useEffect(() => {
@@ -118,6 +149,7 @@ export default function E2EPanel() {
         runGroups,
         cleanup,
         adhoc: adhocRun,
+        agentRun,
         snapshot: () => rowsRef.current,
         listCorpus,
         checkIdsForName,
@@ -127,7 +159,7 @@ export default function E2EPanel() {
     })
     channel.start()
     return () => channel.stop()
-  }, [runGroups, cleanup, adhocRun])
+  }, [runGroups, cleanup, adhocRun, agentRun])
 
   const s = summarize(rows)
   const text = formatText(rows, header)
