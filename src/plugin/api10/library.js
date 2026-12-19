@@ -76,10 +76,16 @@ export function colorProblems(spec, label) {
 export function findFont(family) {
   const fonts = pp()?.fonts;
   if (!fonts || !family) return null;
-  const exact = fonts.findByName?.(family);
-  if (exact) return exact;
-  const lower = String(family).toLowerCase();
-  return Array.from(fonts.findAllByName?.(family) ?? []).find((f) => String(f.name).toLowerCase() === lower) ?? null;
+  // Penpot's findByName matches part of the name ("Inter" finds "Inter Tight" first, seen on
+  // Penpot 2.20.1 in check V-1), so only an exact name counts.
+  const lower = String(family).trim().toLowerCase();
+  const same = (f) => f && String(f.name).toLowerCase() === lower;
+  const all = Array.from(fonts.findAllByName?.(family) ?? []);
+  const byName = all.find(same);
+  if (byName) return byName;
+  const first = fonts.findByName?.(family);
+  if (same(first)) return first;
+  return Array.from(fonts.all ?? []).find(same) ?? null;
 }
 
 export function fontNotFound(family) {
@@ -188,7 +194,8 @@ function typographyMatches(t, spec) {
   const font = findFont(spec.fontFamily);
   return t.name === spec.name.trim()
     && (t.path ?? '') === (spec.path ?? '')
-    && t.fontFamily === font?.fontFamily
+    && !!font && t.fontFamily === font.fontFamily
+    && String(font.name).toLowerCase() === String(spec.fontFamily).trim().toLowerCase()
     && String(t.fontSize) === String(spec.fontSize)
     && String(t.fontWeight) === String(spec.fontWeight ?? '400');
 }

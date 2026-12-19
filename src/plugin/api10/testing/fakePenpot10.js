@@ -28,8 +28,9 @@ export const TOKEN_TYPES_17 = [
 const TOKEN_NAME_RE = /^[a-zA-Z0-9_-][a-zA-Z0-9$_-]*(\.[a-zA-Z0-9$_-]+)*$/;
 
 const FONTS = [
-  { name: 'Inter', fontId: 'gfont-inter', fontFamily: 'Inter', weights: ['400', '500', '600', '700'] },
+  // Inter Tight first: Penpot's findByName returns the first partial match (check V-1).
   { name: 'Inter Tight', fontId: 'gfont-inter-tight', fontFamily: 'Inter Tight', weights: ['400', '700'] },
+  { name: 'Inter', fontId: 'gfont-inter', fontFamily: 'Inter', weights: ['400', '500', '600', '700'] },
   { name: 'Roboto', fontId: 'gfont-roboto', fontFamily: 'Roboto', weights: ['400', '700'] },
 ];
 
@@ -665,7 +666,7 @@ export function createFakePenpot10(options = {}) {
     fonts: {
       get all() { return FONTS.map(fontView); },
       findById(id) { const f = FONTS.find((x) => x.fontId === id); return f ? fontView(f) : null; },
-      findByName(n) { const f = FONTS.find((x) => x.name.toLowerCase() === String(n).toLowerCase()); return f ? fontView(f) : null; },
+      findByName(n) { const f = FONTS.find((x) => x.name.toLowerCase().includes(String(n).toLowerCase())); return f ? fontView(f) : null; },
       findAllById(id) { return FONTS.filter((x) => x.fontId === id).map(fontView); },
       findAllByName(n) { return FONTS.filter((x) => x.name.toLowerCase().includes(String(n).toLowerCase())).map(fontView); },
     },
