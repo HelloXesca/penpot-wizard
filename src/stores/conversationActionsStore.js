@@ -184,7 +184,7 @@ async function streamTurn(role, text, hidden, turn) {
     const assistantMessageId = `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
     // 4. Start streaming (pass agentId for message attribution)
-    startStreaming(assistantMessageId, activeAgentId);
+    startStreaming(assistantMessageId, activeAgentId, { level: turn.level, modelId: turn.modelId });
 
     // 5. Create AbortController for this stream
     const abortController = createAbortController();
@@ -223,7 +223,7 @@ async function streamTurn(role, text, hidden, turn) {
       if (cancelMessage) {
         const messageContent = cancelMessage.content || '';
         addMessageToActive({
-          role: 'assistant',
+          role: 'assistant', level: turn.level, modelId: turn.modelId, // SRS-7: shown in the agent badge
           agentId: cancelMessage.agentId ?? activeAgentId,
           content: messageContent + '\n\n⚠️ _Cancelado por el usuario_',
           toolCalls: cancelMessage.toolCalls
@@ -257,7 +257,7 @@ async function streamTurn(role, text, hidden, turn) {
         : finalMessage.content;
 
       addMessageToActive({
-        role: 'assistant',
+        role: 'assistant', level: turn.level, modelId: turn.modelId,
         agentId: finalMessage.agentId ?? activeAgentId,
         content,
         toolCalls: finalMessage.toolCalls,
@@ -300,7 +300,7 @@ async function streamTurn(role, text, hidden, turn) {
       if (cancelMessage) {
         const messageContent = cancelMessage.content || '';
         addMessageToActive({
-          role: 'assistant',
+          role: 'assistant', level: turn.level, modelId: turn.modelId,
           agentId: cancelMessage.agentId ?? activeAgentId,
           content: messageContent + '\n\n⚠️ _Cancelado por el usuario_',
           toolCalls: cancelMessage.toolCalls
@@ -333,7 +333,7 @@ async function streamTurn(role, text, hidden, turn) {
       : `⚠️ ${formattedError}`;
 
     addMessageToActive({
-      role: 'assistant',
+      role: 'assistant', level: turn.level, modelId: turn.modelId,
       content,
       toolCalls: finalMessage?.toolCalls,
       errorType: errorInfo.type

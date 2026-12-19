@@ -19,7 +19,7 @@ function StreamingMessageView({ message }) {
   return (
     <div className={`${styles.message} ${styles.assistant}`}>
       {/* Show agent badge for streaming assistant messages */}
-      {message.agentId && <AgentBadge agentId={message.agentId} />}
+      {message.agentId && <AgentBadge agentId={message.agentId} level={message.level} modelId={message.modelId} />}
       {/* Show tool calls above the message */}
       {message.toolCalls && message.toolCalls.length > 0 && (
         <div className={styles.toolCallsContainer}>

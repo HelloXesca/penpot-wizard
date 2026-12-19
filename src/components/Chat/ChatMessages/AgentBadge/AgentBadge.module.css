@@ -17,3 +17,13 @@
   font-weight: 500;
   color: var(--foreground-primary);
 }
+
+/* SRS-7: intelligence level the answer ran on. */
+.level {
+  padding: 1px 6px;
+  border: 1px solid var(--background-quaternary);
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--foreground-secondary);
+}

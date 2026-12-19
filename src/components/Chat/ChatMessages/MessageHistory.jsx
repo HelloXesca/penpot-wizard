@@ -21,7 +21,7 @@ const MessageHistory = memo(({ messages }) => {
           >
             {/* Show agent badge for assistant messages */}
             {message.role === 'assistant' && message.agentId && (
-              <AgentBadge agentId={message.agentId} />
+              <AgentBadge agentId={message.agentId} level={message.level} modelId={message.modelId} />
             )}
             {/* Show tool calls above the message */}
             {message.toolCalls && message.toolCalls.length > 0 && (

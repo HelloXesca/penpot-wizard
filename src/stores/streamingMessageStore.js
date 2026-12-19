@@ -84,11 +84,13 @@ export const $showCancelDialog = atom(false);
  * @param messageId - The ID for the new message
  * @param agentId - The ID of the agent sending the message
  */
-export const startStreaming = (messageId, agentId) => {
+export const startStreaming = (messageId, agentId, { level, modelId } = {}) => {
   const newStreamingMessage = {
     id: messageId,
     role: 'assistant',
     agentId: agentId ?? null,
+    // SRS-7: the intelligence level and model this answer runs on (shown in the agent badge).
+    ...(level ? { level, modelId } : {}),
     content: '',
     isStreaming: true
   };

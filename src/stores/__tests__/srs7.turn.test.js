@@ -113,6 +113,7 @@ describe('SRS-7: a turn runs on the model of the level it was sent with', () => 
     expect(reply.content).toMatch(/OpenAI rejected this key/)
     expect(reply.content).not.toMatch(/could not reach/)
     expect(reply.errorType).toBe('AuthError')
+    expect(reply).toMatchObject({ level: 'low', modelId: 'gpt-6-luna' }) // shown in the agent badge
   })
 
   it('a "Failed to fetch" with a working key and a missing model names the model', async () => {
