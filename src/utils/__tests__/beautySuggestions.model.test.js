@@ -1,8 +1,8 @@
 // SRS-15 AC-18 (eligibility) model: random traces of the actions of specs/quint/srs15_guardrails.qnt
-// run against the real eligibleSuggestions. Covers FR-21.2, FR-21.3, FR-22.3, FR-23.2. recordGiven, dismissSuggestion and restoreDismissed are the real store functions.
+// run against the real eligibleSuggestions (channel A) and allFindingsForCheck (channel C, beauty-check). Covers FR-21.2, FR-21.3, FR-21.11, FR-22.3, FR-23.2. recordGiven, dismissSuggestion and restoreDismissed are the real store functions.
 import '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect } from 'vitest'
-import { eligibleSuggestions } from '@/utils/beautySuggestions'
+import { eligibleSuggestions, allFindingsForCheck } from '@/utils/beautySuggestions'
 import { recordGiven, dismissSuggestion, restoreDismissed, __resetBeautyLint, $beautyFile } from '@/stores/beautyLintStore'
 import { rng } from '@/plugin/__tests__/beautyFixtures'
 
@@ -13,16 +13,17 @@ const finding = (i) => ({
 })
 const ALL = [0, 1, 2, 3].map(finding)
 
-const ACTIONS = ['userSend', 'agentEdit', 'userEdit', 'checkLayout', 'agentDismiss', 'toggle', 'userRestore']
+const ACTIONS = ['userSend', 'agentEdit', 'userEdit', 'checkLayout', 'beautyCheck', 'agentDismiss', 'toggle', 'userRestore']
 
-function trace(seed, guards, steps = 25) {
+function trace(seed, guards, opts = {}, stats = {}, steps = 25) {
   __resetBeautyLint()
   const r = rng(seed)
   const pick = (n) => Math.floor(r() * n)
   const w = { present: new Set([0, 1]), baseline: new Set(), touched: new Set(), master: true, ruleOn: { 'B-1': true, 'B-2': true }, dismissed: new Set(), givenKeys: new Set() }
   const violations = new Set()
   for (let i = 0; i < steps; i += 1) {
-    const a = ACTIONS[pick(ACTIONS.length)]
+    let a = ACTIONS[pick(ACTIONS.length)]
+    if (opts.onlyCheck && a === 'checkLayout') a = 'beautyCheck'
     if (a === 'userSend') { w.baseline = new Set(w.present); w.touched = new Set() }
     else if (a === 'agentEdit') { const s = pick(2); w.touched.add(`s${s}`); for (const k of [s, s + 2]) w.present.add(k) }
     else if (a === 'userEdit') { const k = pick(4); if (w.present.has(k)) w.present.delete(k); else w.present.add(k) }
@@ -34,7 +35,34 @@ function trace(seed, guards, steps = 25) {
       const settings = { suggest: w.master, includeHints: false, rules: Object.fromEntries(RULES.map((id) => [id, { suggest: w.ruleOn[id] }])) }
       const context = { touchedIds: [...w.touched], createdIds: [], baseline: { status: 'ok', keys: [...w.baseline].map((k) => `k${k}`) } }
       const dismissed = $beautyFile.get().dismissed
-      const { eligible } = eligibleSuggestions(findings, { settings, context, dismissed, guards })
+      if (a === 'beautyCheck') {
+        const { findings: tagged } = allFindingsForCheck(findings, { settings, context, dismissed, guards })
+        const open = tagged.filter((t) => !t.closed)
+        if (Object.keys(guards).length === 0) {
+          // the oracle is the Quint checkSet, written from the world state
+          const want = [...w.present].filter((k) => w.master && w.ruleOn[RULES[k % 2]] && !w.dismissed.has(`k${k}`)).map((k) => `k${k}`).sort()
+          if (open.map((t) => t.finding.key).sort().join() !== want.join()) violations.add('oracle_checkSet')
+          for (const t of open) {
+            const k = Number(t.finding.key.slice(1))
+            const age = !w.baseline.has(k) && w.touched.has(t.finding.shapes[0].id) ? 'new' : 'older'
+            if (t.age !== age) violations.add('oracle_age')
+          }
+          const wantClosed = [...w.present].filter((k) => w.master && w.ruleOn[RULES[k % 2]] && w.dismissed.has(`k${k}`)).map((k) => `k${k}`).sort()
+          if (tagged.filter((t) => t.closed).map((t) => t.finding.key).sort().join() !== wantClosed.join()) violations.add('oracle_closed')
+        }
+        for (const t of open) {
+          const k = Number(t.finding.key.slice(1))
+          if (!w.master || !w.ruleOn[t.finding.rule]) violations.add('inv_respectToggles')
+          if (w.dismissed.has(t.finding.key)) violations.add('inv_notDismissed')
+          if (w.baseline.has(k) || !w.touched.has(t.finding.shapes[0].id)) stats.checkOlder = (stats.checkOlder ?? 0) + 1
+          w.givenKeys.add(t.finding.key)
+        }
+        recordGiven('c', open.map((t) => t.finding))
+        continue
+      }
+      let eligible
+      if (opts.aUsesFull) eligible = allFindingsForCheck(findings, { settings, context, dismissed, guards }).findings.filter((t) => !t.closed).map((t) => t.finding)
+      else eligible = eligibleSuggestions(findings, { settings, context, dismissed, guards }).eligible
       for (const e of eligible) {
         const k = Number(e.key.slice(1))
         if (!w.master || !w.ruleOn[e.rule]) violations.add('inv_respectToggles')
@@ -49,15 +77,17 @@ function trace(seed, guards, steps = 25) {
   return violations
 }
 
-const sweep = (guards, n = 2000) => {
+const sweep = (guards, opts = {}, stats = {}, n = 2000) => {
   const all = new Set()
-  for (let s = 1; s <= n; s += 1) for (const v of trace(s, guards)) all.add(v)
+  for (let s = 1; s <= n; s += 1) for (const v of trace(s, guards, opts, stats)) all.add(v)
   return all
 }
 
 describe('SRS-15 AC-18 (eligibility) model', () => {
-  it('SRS-15 AC-18 (eligibility) model: 2,000 traces of 25 steps hold the four invariants', () => {
-    expect([...sweep({})]).toEqual([])
+  it('SRS-15 AC-18 (eligibility) model: 2,000 traces of 25 steps hold the four invariants and the beauty-check oracle', () => {
+    const stats = {}
+    expect([...sweep({}, {}, stats)]).toEqual([])
+    expect(stats.checkOlder).toBeGreaterThan(0)
   })
 
   it('SRS-15 AC-18 (eligibility) model: non-vacuity, each guard switched off breaks its invariant', () => {
@@ -65,5 +95,21 @@ describe('SRS-15 AC-18 (eligibility) model', () => {
     expect(sweep({ baseline: false }).has('inv_onlyNew')).toBe(true)
     expect(sweep({ touched: false }).has('inv_onlyTouched')).toBe(true)
     expect(sweep({ dismissed: false }).has('inv_notDismissed')).toBe(true)
+  })
+
+  it('SRS-15 AC-18 G_A_SCOPED: check-layout giving the full list breaks inv_onlyNew and inv_onlyTouched', () => {
+    const v = sweep({}, { aUsesFull: true })
+    expect(v.has('inv_onlyNew')).toBe(true)
+    expect(v.has('inv_onlyTouched')).toBe(true)
+  })
+
+  it('SRS-15 AC-18 model: the beauty-check path alone also breaks on the toggle and dismissed guards', () => {
+    const only = (guards) => {
+      const all = new Set()
+      for (let s = 1; s <= 500; s += 1) for (const v of trace(s, guards, { onlyCheck: true })) all.add(v)
+      return all
+    }
+    expect(only({ toggles: false }).has('inv_respectToggles')).toBe(true)
+    expect(only({ dismissed: false }).has('inv_notDismissed')).toBe(true)
   })
 })

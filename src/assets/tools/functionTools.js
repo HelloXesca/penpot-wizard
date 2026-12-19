@@ -110,7 +110,7 @@ export const functionTools = [
       Each issue has the shape ids and a suggested fix. Run it after building or changing a view,
       fix the errors, then run it again. Omit shapeId to check the whole page.
       Uses bounding boxes, so rotated shapes, ellipses and paths are approximate.
-      In the chat the result also has \`suggestions\`: measured beauty issues in what you drew this turn (a <beauty-suggestions> block).
+      In the chat the result also has \`suggestions\`: measured beauty issues in what you created or changed this turn (a <beauty-suggestions> block), and a count of the findings not listed. Call beauty-check for every finding.
     `,
     inputSchema: z.object({
       shapeId: z.string().min(1).optional().describe('Board (or any shape) to check. Omit to check the whole page.'),

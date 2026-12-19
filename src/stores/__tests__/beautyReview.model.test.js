@@ -1,12 +1,12 @@
 // SRS-15 AC-18 (review) model: seeded random traces of the actions of specs/quint/srs15_guardrails.qnt
-// (userSend, agentEdit, userEdit, stopTurn, checkLayout, agentDismiss, turnEnd, reviewEnd, toggle,
-// userRestore) replayed against the real review code, end to end through the plugin's touched-shape
+// (userSend, agentEdit, userEdit, stopTurn, checkLayout (channel A), beautyCheck (channel C, every
+// finding, FR-21.11), agentDismiss, turnEnd, reviewEnd (channel B), toggle, userRestore) replayed against the real review code, end to end through the plugin's touched-shape
 // tracker: the agent's edits are real MODIFY_SHAPE requests through the gate of a fake Penpot, the
-// user's edits change the fake directly. Covers FR-21.2, FR-21.3, FR-21.4, FR-21.5, FR-22.3.
+// user's edits change the fake directly. Covers FR-21.2, FR-21.3, FR-21.4, FR-21.5, FR-21.11, FR-22.3.
 //
 // Invariants checked after every step: inv_oneRound, inv_noReviewAfterStop, inv_noResend, and for
-// every suggestion given (channel A or B) inv_respectToggles, inv_onlyNew, inv_onlyTouched,
-// inv_notDismissed. Non-vacuity: each guard of beautyReview.js (G_NO_CHAIN, G_STOPPED, G_NO_RESEND)
+// every suggestion given (channel A, B or C) inv_respectToggles and inv_notDismissed, and for channels
+// A and B inv_onlyNew and inv_onlyTouched (beauty-check is exempt). Non-vacuity: each guard of beautyReview.js (G_NO_CHAIN, G_STOPPED, G_NO_RESEND)
 // switched off breaks the matching invariant. G_ONE_ROUND alone breaks nothing in the model's
 // traces (the chain guard stops the second round first, as in section 10.4 of the SRS), so it has
 // its own unit case below.
@@ -36,7 +36,7 @@ const keyName = (k) => `k${k}`
 const ruleOf = (k) => k % 2
 const shapeOf = (k) => Math.floor(k / 2)
 
-const ACTIONS = ['userSend', 'agentEdit', 'userEdit', 'stopTurn', 'checkLayout', 'agentDismiss', 'turnEnd', 'reviewEnd', 'toggle', 'userRestore']
+const ACTIONS = ['userSend', 'agentEdit', 'userEdit', 'stopTurn', 'checkLayout', 'beautyCheck', 'agentDismiss', 'turnEnd', 'reviewEnd', 'toggle', 'userRestore']
 
 async function trace(seed, guards, stats) {
   const fake = createFakePenpot10()
@@ -71,12 +71,12 @@ async function trace(seed, guards, stats) {
     findings: [...w.present].sort().map(finding), units: [], truncated: false, dropped: 0, layout: 'ok', rules: req.rules,
   }))
   const dismissedKeys = () => new Set(Object.keys(store.$beautyFile.get().dismissed).map((k) => Number(k.slice(1))))
-  const entry = (k, inReview) => ({
+  const entry = (k, channel) => ({
     k, master: w.masterOn, ruleOn: w.rulesOn.has(ruleOf(k)), inBaseline: w.baseline.has(k), wasDismissed: dismissedKeys().has(k),
-    touchedShape: w.touched.has(shapeOf(k)), inReview, givenBefore: w.gave.has(k), afterStop: w.stopped,
+    touchedShape: w.touched.has(shapeOf(k)), channel, givenBefore: w.gave.has(k), afterStop: w.stopped,
   })
-  const give = (keys, inReview) => {
-    const es = keys.map((k) => entry(k, inReview))
+  const give = (keys, channel) => {
+    const es = keys.map((k) => entry(k, channel))
     w.log.push(...es)
     for (const k of keys) w.gave.add(k)
   }
@@ -92,7 +92,7 @@ async function trace(seed, guards, stats) {
     w.reviews += 1
     w.phase = 'review'
     reviewTurnId = ++w.turnSeq
-    give(rev.keys.map((k) => Number(k.slice(1))), true)
+    give(rev.keys.map((k) => Number(k.slice(1))), 'B')
     await beginPlugin(reviewTurnId, true)
   }
 
@@ -102,6 +102,7 @@ async function trace(seed, guards, stats) {
     userEdit: true,
     stopTurn: w.phase !== 'idle',
     checkLayout: w.phase !== 'idle',
+    beautyCheck: w.phase !== 'idle',
     agentDismiss: w.phase !== 'idle' && w.gave.size > 0,
     turnEnd: w.phase === 'turn',
     reviewEnd: w.phase === 'review',
@@ -134,7 +135,7 @@ async function trace(seed, guards, stats) {
         const rev = await R.endSuggestionTurn(director('stopped', true))
         if (rev) R.commitReview({ turnId: w.rootTurn })
         w.stopped = true
-        if (rev) { give(rev.keys.map((k) => Number(k.slice(1))), true); stats.reviewsAfterStop += 1; w.reviews += 1 }
+        if (rev) { give(rev.keys.map((k) => Number(k.slice(1))), 'B'); stats.reviewsAfterStop += 1; w.reviews += 1 }
         await endPlugin(w.rootTurn)
       } else {
         await R.endReviewTurn({ turnId: w.rootTurn })
@@ -146,7 +147,13 @@ async function trace(seed, guards, stats) {
       const res = await tools.suggestionsFor({}, { experimental_context: { delegationChain: ['dir'] } })
       const given = keysOf(res.text)
       stats.channelA += given.length
-      give(given, false)
+      give(given, 'A')
+    } else if (a === 'beautyCheck') {
+      const res = await tools.runBeautyCheck({}, { experimental_context: { delegationChain: ['dir'] } })
+      const given = keysOf(res.payload.suggestions)
+      stats.channelC += given.length
+      for (const k of given) if (w.baseline.has(k) || !w.touched.has(shapeOf(k))) stats.checkOlder += 1
+      give(given, 'C')
     } else if (a === 'agentDismiss') {
       const k = [...w.gave][pick(w.gave.size)]
       expect(store.dismissSuggestion({ key: keyName(k), reason: 'r', conversationId: 'c' }).ok).toBe(true)
@@ -174,11 +181,11 @@ async function trace(seed, guards, stats) {
     if (w.reviews > 1) violations.add('inv_oneRound')
     for (const e of w.log) {
       if (!(e.master && e.ruleOn)) violations.add('inv_respectToggles')
-      if (e.inBaseline) violations.add('inv_onlyNew')
+      if (e.inBaseline && e.channel !== 'C') violations.add('inv_onlyNew')
       if (e.wasDismissed) violations.add('inv_notDismissed')
-      if (!e.touchedShape) violations.add('inv_onlyTouched')
-      if (e.inReview && e.afterStop) violations.add('inv_noReviewAfterStop')
-      if (e.inReview && e.givenBefore) violations.add('inv_noResend')
+      if (!e.touchedShape && e.channel !== 'C') violations.add('inv_onlyTouched')
+      if (e.channel === 'B' && e.afterStop) violations.add('inv_noReviewAfterStop')
+      if (e.channel === 'B' && e.givenBefore) violations.add('inv_noResend')
     }
     if (violations.size) break
   }
@@ -187,7 +194,7 @@ async function trace(seed, guards, stats) {
 }
 
 async function sweep(guards, { n = TRACES, stopAtFirst = false } = {}) {
-  const stats = { reviews: 0, reviewsAfterStop: 0, channelA: 0 }
+  const stats = { reviews: 0, reviewsAfterStop: 0, channelA: 0, channelC: 0, checkOlder: 0 }
   const all = new Set()
   let traces = 0
   for (let s = 1; s <= n; s += 1) {
@@ -201,12 +208,14 @@ async function sweep(guards, { n = TRACES, stopAtFirst = false } = {}) {
 afterEach(() => { delete globalThis.penpot })
 
 describe('SRS-15 AC-18 review model', () => {
-  it('SRS-15 AC-18 review model: 2,000 traces of 25 steps (seeds 1 to 2000) hold the seven invariants, and reviews and channel A suggestions happen', async () => {
+  it('SRS-15 AC-18 review model: 2,000 traces of 25 steps (seeds 1 to 2000) hold the seven invariants, and reviews and channel A and C suggestions happen', async () => {
     const { violations, stats, traces } = await sweep({})
-    console.log(`review model: ${traces} traces of ${STEPS} steps, ${stats.reviews} reviews, ${stats.channelA} channel A suggestions`)
+    console.log(`review model: ${traces} traces of ${STEPS} steps, ${stats.reviews} reviews, ${stats.channelA} channel A suggestions, ${stats.channelC} channel C suggestions, ${stats.checkOlder} of them older`)
     expect([...violations]).toEqual([])
     expect(stats.reviews).toBeGreaterThan(50)
     expect(stats.channelA).toBeGreaterThan(50)
+    expect(stats.channelC).toBeGreaterThan(50)
+    expect(stats.checkOlder).toBeGreaterThan(0)
   }, 120000)
 
   it('SRS-15 AC-18 review model: non-vacuity, each guard switched off breaks its invariant', async () => {

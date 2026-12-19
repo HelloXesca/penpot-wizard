@@ -16,13 +16,13 @@ function Guardrails() {
         <Switch
           id="gr-suggest"
           label="Give suggestions to the agent"
-          help="The agent gets measured issues about what it just drew. It can fix or dismiss them."
+          help="The agent gets measured issues about what it just drew, and every finding when it runs a beauty check. It can fix or dismiss them."
           checked={g.suggest}
           onChange={(v) => setGuardrail('suggest', v)}
         />
         <div className={styles.indent}>
           <Switch id="gr-review" label="Review after each turn" help="Costs one more agent answer per message." checked={g.reviewAfterTurn} disabled={off} onChange={(v) => setGuardrail('reviewAfterTurn', v)} />
-          <Switch id="gr-hints" label="Include hints" help="Hints are about taste. Off by default." checked={g.includeHints} disabled={off} onChange={(v) => setGuardrail('includeHints', v)} />
+          <Switch id="gr-hints" label="Include hints" help="Adds hints to the suggestions about what the agent just drew. A beauty check always lists hints. Off by default." checked={g.includeHints} disabled={off} onChange={(v) => setGuardrail('includeHints', v)} />
           <Switch id="gr-picture" label="Attach a picture to the review" help="Adds an image to each review, about 1,000 to 2,000 tokens." checked={g.attachPicture} disabled={off} onChange={(v) => setGuardrail('attachPicture', v)} />
         </div>
         <RuleTable />

@@ -294,3 +294,28 @@ describe('SRS-15 AC-18 the review decision (FR-21.4, FR-21.5)', () => {
     expect(r.shapeIds).toHaveLength(6)
   })
 })
+
+describe('SRS-15 AC-18 beauty-check and the review (FR-21.4, FR-21.11)', () => {
+  it('SRS-15 AC-18 FR-21.4: what beauty-check gave is not resent by the review', async () => {
+    const { runBeautyCheck } = await import('@/assets/tools/beautyTools')
+    present = [F('k0', 's1')]
+    await begin()
+    present = [F('k0', 's1'), F('k1', 's1')]
+    changes.changedIds = ['s1']
+    const res = await runBeautyCheck({}, { experimental_context: { delegationChain: ['dir'] } })
+    expect(res.payload.suggestions).toContain('[k1] Off centre (warning, new)')
+    expect(store.wasGiven('conv1', 'k1')).toBe(true)
+    expect(await R.endSuggestionTurn(DIRECTOR)).toBeNull()
+    R.__resetBeautyReview()
+    R.installBeautyReview()
+    planTransport()
+    present = [F('k0', 's1')]
+    await begin()
+    present = [F('k0', 's1'), F('k1', 's1')]
+    changes.changedIds = ['s1']
+    await runBeautyCheck({}, { experimental_context: { delegationChain: ['dir'] } })
+    present = [F('k0', 's1'), F('k1', 's1'), F('k2', 's1')]
+    const r = await R.endSuggestionTurn(DIRECTOR)
+    expect(r.keys).toEqual(['k2'])
+  })
+})

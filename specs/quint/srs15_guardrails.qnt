@@ -1,7 +1,8 @@
 // SRS-15 FR-21 to FR-23: beauty findings given to the agent as suggestions, with Guardrails toggles.
 // Planned sources: src/stores/beautyLintStore.js (baseline, delivery, review round, dismissals),
-// the check-layout tool result (suggestions mid-turn), src/components/SettingsPanel/Guardrails
-// (the toggles), and the dismiss-suggestion tool.
+// the check-layout tool result (suggestions mid-turn, channel A), the beauty-check tool (every
+// finding, on request, channel C, FR-21.11), src/components/SettingsPanel/Guardrails (the toggles),
+// and the dismiss-suggestion tool.
 //
 // State: the findings present in the design (keys; a key changes when the measured numbers change,
 // FR-7.2; each key is about one shape), the findings present when the user's message started the
@@ -14,7 +15,9 @@
 // copy is the non-vacuity mutant: the matching invariant must then be violated.
 //
 // Abstractions: four finding keys over two rules; the lint itself is instant and exact (its rules
-// are the Lean model); agents' text and the content of suggestions are not modelled.
+// are the Lean model); agents' text and the content of suggestions are not modelled. beauty-check
+// also shows dismissed and ignored findings as information, without a key; they are not given
+// (not in the log, not dismissable), so they are not modelled.
 module srs15_guardrails {
   val G_TOGGLES   = true  // FR-21.3, FR-23.2: only rules switched on, and only with the master switch on
   val G_BASELINE  = true  // FR-21.2: only findings that were not there when the turn started
@@ -24,15 +27,17 @@ module srs15_guardrails {
   val G_TOUCHED   = true  // FR-21.2: only findings about shapes the agent created or changed this turn
   val G_STOPPED   = true  // FR-21.5: no review after Stop or an error
   val G_NO_RESEND = true  // FR-21.4: the review does not resend suggestions given during the turn
+  val G_A_SCOPED  = true  // FR-21.1: check-layout gives only the eligible findings, not beauty-check's full list
 
   pure val KEYS = 0.to(3)
   pure val SHAPES = 0.to(1)
   pure def rule(k: int): int = k % 2
   pure def shapeOf(k: int): int = k / 2
 
+  // channel: "A" check-layout, "B" the review round, "C" beauty-check
   type Entry = {
     key: int, master: bool, ruleOn: bool, inBaseline: bool, wasDismissed: bool,
-    touchedShape: bool, inReview: bool, givenBefore: bool, afterStop: bool,
+    touchedShape: bool, channel: str, givenBefore: bool, afterStop: bool,
   }
 
   var present: Set[int]
@@ -48,19 +53,27 @@ module srs15_guardrails {
   var touched: Set[int]          // shapes the agent created or changed in this turn
   var stopped: bool              // the turn was stopped by the user, or failed
 
-  def eligible(k: int): bool = and {
+  // open: its switches are on and nobody dismissed it (FR-21.3 without the turn tests)
+  def open(k: int): bool = and {
     not(G_TOGGLES) or (masterOn and rulesOn.contains(rule(k))),
-    not(G_BASELINE) or not(baseline.contains(k)),
     not(G_DISMISSED) or not(dismissed.contains(k)),
+  }
+  def eligible(k: int): bool = and {
+    open(k),
+    not(G_BASELINE) or not(baseline.contains(k)),
     not(G_TOUCHED) or touched.contains(shapeOf(k)),
   }
   def suggestions: Set[int] = present.filter(k => eligible(k))
+  // channel C (FR-21.11): beauty-check gives every open finding, older and untouched ones too
+  def checkSet: Set[int] = present.filter(k => open(k))
+  // channel A: what check-layout carries
+  def layoutSet: Set[int] = if (G_A_SCOPED) suggestions else checkSet
   // channel B: without what channel A already gave in this message
   def reviewSet: Set[int] = if (G_NO_RESEND) suggestions.exclude(gave) else suggestions
-  def entries(s: Set[int], review: bool): Set[Entry] = s.map(k => {
+  def entries(s: Set[int], ch: str): Set[Entry] = s.map(k => {
     key: k, master: masterOn, ruleOn: rulesOn.contains(rule(k)),
     inBaseline: baseline.contains(k), wasDismissed: dismissed.contains(k),
-    touchedShape: touched.contains(shapeOf(k)), inReview: review, givenBefore: gave.contains(k),
+    touchedShape: touched.contains(shapeOf(k)), channel: ch, givenBefore: gave.contains(k),
     afterStop: stopped,
   })
 
@@ -113,13 +126,28 @@ module srs15_guardrails {
     touched' = touched,
   }
 
-  // Channel A (FR-21.1): the agent runs check-layout; its result carries the suggestions.
-  action checkLayout = all {
+  // The agent asks for findings in the middle of its work. One action for both tools (one
+  // transition that grows the log keeps the Apalache check small):
+  //   full == false: channel A (FR-21.1), check-layout; its result carries the suggestions.
+  //   full == true:  channel C (FR-21.11), beauty-check, usually because the user asked for a
+  //   review. It gets every open finding, also those from before the turn and those about shapes
+  //   the agent did not change. In both cases what was given counts as given (it can be dismissed
+  //   and the review does not resend it).
+  action agentCheck(full: bool): bool = all {
     phase != "idle",
-    log' = log.union(entries(suggestions, false)), gave' = gave.union(suggestions),
+    val s = if (full) checkSet else layoutSet
+    all {
+      log' = log.union(entries(s, if (full) "C" else "A")), gave' = gave.union(s),
+    },
     present' = present, baseline' = baseline, phase' = phase, masterOn' = masterOn,
     rulesOn' = rulesOn, reviewOn' = reviewOn, reviews' = reviews, dismissed' = dismissed,
     touched' = touched, stopped' = stopped,
+  }
+  action checkLayout = agentCheck(false)
+  action beautyCheck = agentCheck(true)
+  action check = {
+    nondet full = Set(true, false).oneOf()
+    agentCheck(full)
   }
 
   // FR-22.1: the agent dismisses a suggestion it was given, with a reason.
@@ -140,7 +168,7 @@ module srs15_guardrails {
     all {
       phase' = if (start) "review" else "idle",
       reviews' = if (start) reviews + 1 else reviews,
-      log' = if (start) log.union(entries(reviewSet, true)) else log,
+      log' = if (start) log.union(entries(reviewSet, "B")) else log,
       gave' = if (start) gave.union(reviewSet) else gave,
     },
     present' = present, baseline' = baseline, masterOn' = masterOn, rulesOn' = rulesOn,
@@ -153,7 +181,7 @@ module srs15_guardrails {
     phase == "idle", stopped, not(G_STOPPED), reviews == 0,
     reviewOn and masterOn and reviewSet.size() > 0,
     phase' = "review", reviews' = reviews + 1,
-    log' = log.union(entries(reviewSet, true)), gave' = gave.union(reviewSet),
+    log' = log.union(entries(reviewSet, "B")), gave' = gave.union(reviewSet),
     present' = present, baseline' = baseline, masterOn' = masterOn, rulesOn' = rulesOn,
     reviewOn' = reviewOn, dismissed' = dismissed, touched' = touched, stopped' = stopped,
   }
@@ -165,7 +193,7 @@ module srs15_guardrails {
     all {
       phase' = if (again) "review" else "idle",
       reviews' = if (again) reviews + 1 else reviews,
-      log' = if (again) log.union(entries(reviewSet, true)) else log,
+      log' = if (again) log.union(entries(reviewSet, "B")) else log,
       gave' = if (again) gave.union(reviewSet) else gave,
     },
     present' = present, baseline' = baseline, masterOn' = masterOn, rulesOn' = rulesOn,
@@ -196,26 +224,29 @@ module srs15_guardrails {
   }
 
   action step = any {
-    userSend, agentEdit, userEdit, stopTurn, checkLayout, agentDismiss, turnEnd, stoppedEnd,
+    userSend, agentEdit, userEdit, stopTurn, check, agentDismiss, turnEnd, stoppedEnd,
     reviewEnd, toggle, userRestore,
   }
 
   // ---- invariants ----
   // FR-21.3, FR-23.2: nothing is suggested with the master switch off or its rule off.
   val inv_respectToggles = log.forall(e => e.master and e.ruleOn)
-  // FR-21.2: only findings that appeared during the turn are suggested.
-  val inv_onlyNew = log.forall(e => not(e.inBaseline))
+  // FR-21.2: check-layout and the review only suggest findings that appeared during the turn.
+  // beauty-check (channel C) is exempt: the user decided it returns every finding (FR-21.11).
+  val inv_onlyNew = log.forall(e => e.channel == "C" or not(e.inBaseline))
   // FR-22.3: a dismissed finding is never suggested again (until the user restores it).
   val inv_notDismissed = log.forall(e => not(e.wasDismissed))
   // FR-21.5: at most one review round per user message, and never a chain.
   val inv_oneRound = reviews <= 1
   // FR-21.2: only findings about shapes the agent created or changed in this turn (never a
   // finding about the user's own work, also when the user edits during the turn).
-  val inv_onlyTouched = log.forall(e => e.touchedShape)
+  // Holds for check-layout and the review; beauty-check is exempt (FR-21.11).
+  val inv_onlyTouched = log.forall(e => e.channel == "C" or e.touchedShape)
   // FR-21.5: no review after Stop or an error.
-  val inv_noReviewAfterStop = log.forall(e => not(e.inReview and e.afterStop))
-  // FR-21.4: the review only carries suggestions not given during the turn.
-  val inv_noResend = log.forall(e => not(e.inReview and e.givenBefore))
+  val inv_noReviewAfterStop = log.forall(e => not(e.channel == "B" and e.afterStop))
+  // FR-21.4: the review only carries suggestions not given during the turn, by check-layout or
+  // by beauty-check.
+  val inv_noResend = log.forall(e => not(e.channel == "B" and e.givenBefore))
   val all_inv = inv_respectToggles and inv_onlyNew and inv_notDismissed and inv_oneRound
     and inv_onlyTouched and inv_noReviewAfterStop and inv_noResend
 
@@ -231,4 +262,8 @@ module srs15_guardrails {
   val w_userEditMidTurn = not(phase == "turn" and present.exists(k => not(baseline.contains(k)) and not(touched.contains(shapeOf(k)))))
   // a turn is stopped
   val w_stopped = not(stopped)
+  // beauty-check gives a finding from before the turn, or about a shape the agent did not touch
+  val w_checkOlder = not(log.exists(e => e.channel == "C" and (e.inBaseline or not(e.touchedShape))))
+  // a review round runs in a message in which beauty-check gave a finding from before the turn
+  val w_checkThenReview = not(phase == "review" and gave.exists(k => baseline.contains(k)))
 }

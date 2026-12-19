@@ -4,8 +4,13 @@ import { ruleName, switchesFor } from './beautyRulesInfo';
 
 export const SUGGESTION_MAX = 15;
 export const SUGGESTION_MAX_CHARS = 3000;
+export const CHECK_MAX = 40;
+export const CHECK_MAX_CHARS = 8000;
+const REASON_MAX_CHARS = 120;
 const LINE_MAX_CHARS = 400;
 const KEY_RE = /^k[0-9a-z]{1,13}$/;
+
+export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 const UNIT_LEVEL_RULES = new Set(['B-7', 'B-8', 'B-10', 'B-10T']);
 
@@ -27,6 +32,18 @@ export function inSubtree(f, shapeId, units = []) {
   if (findingShapeIds(f).includes(shapeId)) return true;
   const owner = units.find((u) => u.id === f.owner?.id);
   return !!owner?.pathIds?.includes(shapeId);
+}
+
+/** FR-21.2: the two turn tests of a finding. `context` must not be null. */
+export function turnChecks(f, context) {
+  const ids = findingShapeIds(f);
+  const created = new Set(context.createdIds ?? []);
+  const touched = new Set([...(context.touchedIds ?? []), ...created]);
+  const inBaseline = context.baseline?.status === 'ok'
+    ? (context.baseline.keys ?? []).includes(f.key)
+    : !ids.every((id) => created.has(id)); // FR-21.2 fallback
+  const isTouched = isUnitLevel(f) ? created.has(f.owner?.id) : ids.some((id) => touched.has(id));
+  return { inBaseline, touched: isTouched };
 }
 
 /**
@@ -51,26 +68,54 @@ export function eligibleSuggestions(findings, { settings, ignored = {}, dismisse
     // Fail closed: without the turn's context nothing is suggested (the agent is never told to
     // change shapes it may not have touched).
     if (!context) { leftOut.untracked += 1; continue; }
-    const ids = findingShapeIds(f);
-    const created = new Set(context.createdIds ?? []);
-    const touched = new Set([...(context.touchedIds ?? []), ...created]);
-    const baselineOk = context.baseline?.status === 'ok';
-    if (g.baseline) {
-      if (baselineOk) {
-        if ((context.baseline.keys ?? []).includes(f.key)) { leftOut.baseline += 1; continue; }
-      } else if (!ids.every((id) => created.has(id))) {
-        // FR-21.2 fallback: no usable baseline, so only findings about shapes made in this turn
-        leftOut.baseline += 1;
-        continue;
-      }
-    }
-    if (g.touched) {
-      const ok = isUnitLevel(f) ? created.has(f.owner?.id) : ids.some((id) => touched.has(id));
-      if (!ok) { leftOut.untouched += 1; continue; }
-    }
+    const t = turnChecks(f, context);
+    if (g.baseline && t.inBaseline) { leftOut.baseline += 1; continue; }
+    if (g.touched && !t.touched) { leftOut.untouched += 1; continue; }
     eligible.push(f);
   }
   return { eligible, leftOut };
+}
+
+/**
+ * FR-21.11: every finding for beauty-check, tagged and sorted. No baseline, touched, hint or stale
+ * filter: only the switches leave findings out. `guards` is a test option (toggles, dismissed).
+ * @returns {{ findings: Array<{ finding, age: 'new'|'older'|'unknown', closed: null|{ by: 'agent'|'user', reason: string }, stale: boolean }>,
+ *             leftOut: { switches: number, badKey: number },
+ *             counts: { open, warnings, hints, new, older, notTracked, dismissed, ignored, stale } }}
+ */
+export function allFindingsForCheck(findings, { settings, ignored = {}, dismissed = {}, context = null, guards = {} } = {}) {
+  const g = { toggles: true, dismissed: true, ...guards };
+  const leftOut = { switches: 0, badKey: 0 };
+  const out = [];
+  findings.forEach((f, index) => {
+    if (!KEY_RE.test(f.key ?? '')) { leftOut.badKey += 1; return; }
+    if (g.toggles && (!settings?.suggest || !switchesFor(settings.rules, f.rule).suggest)) { leftOut.switches += 1; return; }
+    let closed = null;
+    if (g.dismissed && dismissed[f.key]) closed = { by: 'agent', reason: dismissed[f.key].reason ?? '' };
+    else if (g.dismissed && ignored[f.key]) closed = { by: 'user', reason: ignored[f.key].reason === 'hide' ? 'hidden for now' : 'not a problem' };
+    let age = 'unknown';
+    if (context) {
+      const t = turnChecks(f, context);
+      age = !t.inBaseline && t.touched ? 'new' : 'older';
+    }
+    const warning = f.level === 'warning';
+    const rank = closed ? 4 : (warning ? 0 : 2) + (age === 'new' ? 0 : 1);
+    out.push({ finding: f, age, closed, stale: !!f.stale, rank, index });
+  });
+  out.sort((a, b) => a.rank - b.rank || (Number(b.finding.excess) || 0) - (Number(a.finding.excess) || 0) || a.index - b.index);
+  const open = out.filter((t) => !t.closed);
+  const counts = {
+    open: open.length,
+    warnings: open.filter((t) => t.finding.level === 'warning').length,
+    hints: open.filter((t) => t.finding.level !== 'warning').length,
+    new: open.filter((t) => t.age === 'new').length,
+    older: open.filter((t) => t.age === 'older').length,
+    notTracked: open.filter((t) => t.age === 'unknown').length,
+    dismissed: out.filter((t) => t.closed?.by === 'agent').length,
+    ignored: out.filter((t) => t.closed?.by === 'user').length,
+    stale: open.filter((t) => t.stale).length,
+  };
+  return { findings: out.map(({ rank, index, ...t }) => t), leftOut, counts };
 }
 
 // ---------------------------------------------------------------- the block (FR-21.6, FR-21.8)
@@ -103,16 +148,17 @@ function jsonOf(f, withMeasured = true) {
   return JSON.stringify(body);
 }
 
-function lineOf(f, mode = 0) {
+function lineOf(f, mode = 0, { tag = f.level, keyed = true, brief = false } = {}) {
   const path = (f.owner?.path ?? []).map(cleanLine).join(' \u203a ');
   let message = stop(cleanLine(f.message));
-  const fix = f.fix?.text ? ` Fix: ${stop(cleanLine(f.fix.text))}` : '';
-  let line = `- [${f.key}] ${cleanLine(ruleName(f))} (${f.level}), ${path}: ${message}${fix} ${jsonOf(f, mode === 0)}`;
-  if (line.length > LINE_MAX_CHARS && mode === 0) return lineOf(f, 1);
+  const fix = !brief && f.fix?.text ? ` Fix: ${stop(cleanLine(f.fix.text))}` : '';
+  const head = `- ${keyed ? `[${f.key}] ` : ''}${cleanLine(ruleName(f))} (${tag}), ${path}: `;
+  let line = `${head}${message}${fix} ${jsonOf(f, mode === 0 && !brief)}`;
+  if (line.length > LINE_MAX_CHARS && mode === 0) return lineOf(f, 1, { tag, keyed, brief });
   if (line.length > LINE_MAX_CHARS) {
     const room = Math.max(20, message.length - (line.length - LINE_MAX_CHARS) - 1);
     message = `${message.slice(0, room)}\u2026`;
-    line = `- [${f.key}] ${cleanLine(ruleName(f))} (${f.level}), ${path}: ${message} ${jsonOf(f, false)}`;
+    line = `${head}${message} ${jsonOf(f, false)}`;
   }
   return line;
 }
@@ -147,6 +193,66 @@ export function formatSuggestionsBlock(findings) {
   if (!given.length) return { block: '', given: [], more };
   const body = [...HEADER, ...lines, ...(more > 0 ? [`and ${more} more; call beauty-check`] : []), FOOTER];
   return { block: body.join('\n'), given, more };
+}
+
+function tagOf(t) {
+  const level = t.finding.level === 'warning' ? 'warning' : 'hint';
+  if (t.closed) {
+    const why = cleanLine(t.closed.reason).slice(0, REASON_MAX_CHARS);
+    return t.closed.by === 'agent'
+      ? `${level}, dismissed by agent${why ? `: "${why}"` : ''}`
+      : `${level}, ignored by user: ${why}`;
+  }
+  return `${level}, ${t.age === 'unknown' ? 'not tracked' : t.age}${t.stale ? ', may be out of date' : ''}`;
+}
+const checkTail = (n) => `and ${n} more not listed; call beauty-check with the shapeId of one board or section to see them`;
+const checkHeader = (scope, anyUnknown) => [
+  '<beauty-suggestions>',
+  `Every finding of the beauty linter ${scope === 'shape' ? 'in the shape you named and below it' : 'on the current page'}, also from before this turn. They can be wrong.`,
+  'new: it appeared in this turn, on shapes you created or changed. older: it was there before, or is about shapes you did not change.',
+  ...(anyUnknown ? ["not tracked: this turn's changes are unknown, so it may be yours or older."] : []),
+  'Fix or dismiss the new ones. Change older ones only when the user asked you to review or fix that part; otherwise report them.',
+  'To dismiss one: dismiss-suggestion with its key and a short reason. Lines without a key are already dismissed or ignored.',
+  'To see one first, call look-at with its shape ids and overlay "findings".',
+];
+
+/** @returns {{ block: string, given: object[], listed: number, more: number }} given = listed open findings */
+export function formatCheckBlock(tagged, { scope = 'page' } = {}) {
+  if (!tagged.length) return { block: '', given: [], listed: 0, more: 0 };
+  const header = checkHeader(scope, tagged.some((t) => !t.closed && t.age === 'unknown'));
+  const lines = [];
+  const given = [];
+  let used = header.join('\n').length + FOOTER.length + 2;
+  for (const t of tagged) {
+    if (lines.length >= CHECK_MAX) break;
+    const line = lineOf(t.finding, 0, { tag: tagOf(t), keyed: !t.closed, brief: !!t.closed });
+    const rest = tagged.length - lines.length - 1;
+    const tailLen = rest > 0 ? checkTail(rest).length + 1 : 0;
+    if (used + line.length + 1 + tailLen > CHECK_MAX_CHARS) break;
+    lines.push(line);
+    if (!t.closed) given.push(t.finding);
+    used += line.length + 1;
+  }
+  const more = tagged.length - lines.length;
+  if (!lines.length) return { block: '', given: [], listed: 0, more };
+  return { block: [...header, ...lines, ...(more > 0 ? [checkTail(more)] : []), FOOTER].join('\n'), given, listed: lines.length, more };
+}
+
+/** FR-21.1: one sentence that counts what check-layout did not list, by kind. Parts sum to the total. */
+export function leftOutNote(leftOut = {}) {
+  const n = (k) => leftOut[k] ?? 0;
+  const parts = [];
+  const older = n('baseline') + n('untouched');
+  const closed = n('dismissed') + n('ignored');
+  if (older) parts.push(`${older} from before this turn or about shapes you did not change`);
+  if (n('hints')) parts.push(plural(n('hints'), 'hint'));
+  if (n('switches')) parts.push(`${n('switches')} from rules that are switched off`);
+  if (closed) parts.push(`${closed} already dismissed or ignored`);
+  if (n('stale')) parts.push(`${n('stale')} that may be out of date`);
+  if (n('untracked')) parts.push(`${n('untracked')} not tracked (this turn's changes are unknown)`);
+  const total = older + n('hints') + n('switches') + closed + n('stale') + n('untracked');
+  if (!total) return '';
+  return `${total} other ${total === 1 ? 'finding is' : 'findings are'} not listed here: ${parts.join(', ')}. Call beauty-check to see every finding.`;
 }
 
 // ---------------------------------------------------------------- FR-5.6 "Ask the agent to fix these"

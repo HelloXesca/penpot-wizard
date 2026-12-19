@@ -74,23 +74,121 @@ describe('SRS-15 AC-19 beauty-check and check-layout (FR-21.1, FR-21.6, FR-21.9)
     } finally { spy.mockRestore() }
   })
 
-  it('SRS-15 AC-19 FR-21.1: beauty-check with and without a shape id; says how many older findings were left out', async () => {
+  it('SRS-15 AC-19 FR-21.11: beauty-check lists every finding, tagged', async () => {
     ctx.baseline.keys = ['k2']
-    findings = [F('k1'), F('k2', 's2'), F('k3', 's9')]
+    findings = [F('k1'), F('k2', 's2'), F('k3', 's9'), F('k4', 's1', { level: 'hint' })]
     const r = await beautyCheck.function({ shapeId: 'u1' })
     expect(requests.at(-1)).toMatchObject({ shapeIds: ['u1'] })
-    expect(r.payload.count).toBe(1)
-    expect(r.payload.suggestions).toContain('2 other findings were left out')
+    expect(r.payload).toMatchObject({ total: 4, count: 4, more: 0 })
+    expect(r.payload.suggestions.split('\n')[1]).toContain('in the shape you named and below it')
+    const lines = r.payload.suggestions.split('\n').filter((l) => l.startsWith('- ['))
+    expect(lines).toHaveLength(4)
+    expect(lines[0]).toContain('[k1] Off centre (warning, new)')
+    expect(lines[1]).toContain('[k2] Off centre (warning, older)')
+    expect(lines[2]).toContain('[k3] Off centre (warning, older)')
+    expect(lines[3]).toContain('[k4] Off centre (hint, new)')
+    expect(r.payload.counts).toMatchObject({ open: 4, warnings: 3, hints: 1, new: 2, older: 2 })
+    expect(r.message).toBe('4 open findings: 3 warnings, 1 hint; 2 new this turn.')
     await beautyCheck.function({})
     expect(requests.at(-1).scope).toBe('page')
   })
 
-  it('SRS-15 AC-19 FR-21.2: with no provider nothing is suggested and the text says changes are not tracked yet', async () => {
+  it('SRS-15 AC-19 FR-21.11: with a shapeId, a finding outside that shape is left out', async () => {
+    findings = [
+      F('k1'),
+      F('k2', 's7', { owner: { id: 'u9', name: 'Other', role: 'card', path: ['Home', 'Other'] } }),
+    ]
+    const r = await beautyCheck.function({ shapeId: 'u1' })
+    expect(r.payload.suggestions).toContain('[k1]')
+    expect(r.payload.suggestions).not.toContain('[k2]')
+    expect(r.payload).toMatchObject({ count: 1, total: 1 })
+  })
+
+  it('SRS-15 AC-19 FR-21.11: the live case, beauty-check lists 5 and check-layout counts the same 5', async () => {
+    ctx.touchedIds = []
+    ctx.baseline.keys = ['k1']
+    findings = [F('k1'), ...['k2', 'k3', 'k4', 'k5'].map((k) => F(k, 's2', { level: 'hint' }))]
+    const r = await beautyCheck.function({})
+    expect(r.payload.count).toBe(5)
+    expect(r.payload.suggestions.split('\n').filter((l) => l.startsWith('- ['))).toHaveLength(5)
+    const orig = (await import('@/utils/pluginUtils'))
+    const spy = vi.spyOn(orig, 'sendMessageToPlugin').mockResolvedValue(layoutResponse)
+    try {
+      const c = await checkLayout.function({})
+      expect(c.payload.suggestions).toBe('No beauty suggestions about what you changed in this turn.\n5 other findings are not listed here: 1 from before this turn or about shapes you did not change, 4 hints. Call beauty-check to see every finding.')
+    } finally { spy.mockRestore() }
+  })
+
+  it('SRS-15 AC-19 FR-21.2: with no provider every finding is listed as not tracked', async () => {
     store.setSuggestionContextProvider(null)
     const r = await beautyCheck.function({})
+    expect(r.payload.count).toBe(1)
+    expect(r.payload.suggestions).toContain('(warning, not tracked)')
+    expect(r.payload.suggestions).toContain("not tracked: this turn's changes are unknown")
+    expect(r.message).toContain("this turn's changes are not tracked")
+  })
+
+  it('SRS-15 AC-19 FR-22.1: findings given by beauty-check can be dismissed, older ones too', async () => {
+    ctx.baseline.keys = ['k2']
+    findings = [F('k1'), F('k2', 's2'), F('k3', 's9')]
+    await beautyCheck.function({})
+    expect((await dismiss.function({ key: 'k3', reason: 'r' })).success).toBe(true)
+    expect([...store.givenThisMessage()].sort()).toEqual(['k1', 'k2', 'k3'])
+  })
+
+  it('SRS-15 AC-19 FR-22.3: dismissed and ignored findings are listed without a key and not counted', async () => {
+    findings = [F('k1'), F('k2', 's2')]
+    await beautyCheck.function({})
+    await dismiss.function({ key: 'k1', reason: 'on purpose' })
+    store.ignoreFinding(F('k2', 's2'), 'hide')
+    const before = store.$beautyLogView.get().file['B-1'].warning.suggested
+    const r = await beautyCheck.function({})
+    const t = r.payload.suggestions
+    expect(t).toContain('- Off centre (warning, dismissed by agent: "on purpose")')
+    expect(t).toContain('(warning, ignored by user: hidden for now)')
+    expect(t).not.toContain('[k1]')
+    expect(t).not.toContain('[k2]')
     expect(r.payload.count).toBe(0)
-    expect(r.payload.suggestions).toContain('No beauty suggestions.')
-    expect(r.payload.suggestions).toContain("1 finding was left out: this turn's changes are not tracked yet.")
+    expect(r.payload.total).toBe(2)
+    expect(store.$beautyLogView.get().file['B-1'].warning.suggested).toBe(before)
+  })
+
+  it('SRS-15 AC-19 FR-21.11: a stale finding is listed, tagged and given', async () => {
+    findings = [F('k1', 's1', { stale: true })]
+    const r = await beautyCheck.function({})
+    expect(r.payload.suggestions).toContain('(warning, new, may be out of date)')
+    expect(r.payload.count).toBe(1)
+  })
+
+  it('SRS-15 AC-19 FR-23.4: a rule with Suggest off does not run and is named', async () => {
+    const dflt = await beautyCheck.function({})
+    expect(dflt.payload.rulesOff).toEqual(['Rule of thirds'])
+    settings.setRuleSwitch('B-1', 'suggest', false)
+    const r = await beautyCheck.function({})
+    expect(requests.at(-1).rules).not.toContain('B-1')
+    expect(r.payload.suggestions.endsWith('Not checked, switched off in Settings > Guardrails: Off centre, Rule of thirds.')).toBe(true)
+    expect(r.payload.rulesOff).toEqual(['Off centre', 'Rule of thirds'])
+  })
+
+  it('SRS-15 AC-19 FR-21.11: an empty page', async () => {
+    findings = []
+    const r = await beautyCheck.function({})
+    expect(r.payload.suggestions).toBe('No beauty findings on the current page.\nNot checked, switched off in Settings > Guardrails: Rule of thirds.')
+    expect(r.message).toBe('No findings.')
+  })
+
+  it('SRS-15 AC-19 FR-21.6: 60 findings give 40 listed, 20 more, and the 41st key cannot be dismissed', async () => {
+    findings = Array.from({ length: 60 }, (_, i) => F(`k${String(i).padStart(2, '0')}`))
+    const r = await beautyCheck.function({})
+    expect(r.payload).toMatchObject({ count: 40, more: 20, total: 60 })
+    const refused = await dismiss.function({ key: 'k40', reason: 'r' })
+    expect(refused).toMatchObject({ success: false, payload: { error: 'unknown-key' } })
+  })
+
+  it('SRS-15 AC-19 FR-21.11: the beauty-check description says every finding and older', () => {
+    expect(beautyCheck.description).toContain('every finding')
+    expect(beautyCheck.description).toContain('older')
+    expect(beautyCheck.description).not.toContain('what you drew in this turn')
   })
 
   it('SRS-15 AC-19 FR-23.2: master off gives the off text and no lint; turned off between two calls the second gives nothing', async () => {
