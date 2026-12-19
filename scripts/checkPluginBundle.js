@@ -51,6 +51,9 @@ export function findWarnings(text) {
 
 function main(argv) {
   const strict = argv.includes('--strict')
+  // --max-kb=N: for unminified test builds (the shipped, minified bundle keeps MAX_BYTES)
+  const maxArg = argv.find((a) => a.startsWith('--max-kb='))
+  const maxBytes = maxArg ? Number(maxArg.slice('--max-kb='.length)) * 1024 : MAX_BYTES
   const file = resolve(argv.find((a) => !a.startsWith('--')) || 'dist/plugin.js')
   const text = readFileSync(file, 'utf8')
   const size = statSync(file).size
@@ -65,9 +68,9 @@ function main(argv) {
   if (fatals.length) failed = true
   if (strict && warnings.length) failed = true
 
-  console.log(`${file}: ${(size / 1024).toFixed(1)} KB (limit ${MAX_BYTES / 1024} KB)`)
-  if (size > MAX_BYTES) {
-    console.error(`ERROR bundle exceeds ${MAX_BYTES / 1024} KB; an accidental UI import?`)
+  console.log(`${file}: ${(size / 1024).toFixed(1)} KB (limit ${maxBytes / 1024} KB)`)
+  if (size > maxBytes) {
+    console.error(`ERROR bundle exceeds ${maxBytes / 1024} KB; an accidental UI import?`)
     failed = true
   }
   if (!failed) console.log('plugin bundle check passed')

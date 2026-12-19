@@ -73,7 +73,10 @@ describe('hybrid and code agents', () => {
   })
   it('FR-7.2: drawerAgent runs in code mode (was hybrid; changed after the design runs) with a codeMode config', () => {
     expect(drawerAgent.executionMode).toBe('code')
-    expect(drawerAgent.codeMode).toEqual({ engine: 'auto', surface: 'both' })
+    expect(drawerAgent.codeMode).toMatchObject({ engine: 'auto', surface: 'both' })
+    // SRS-10 FR-14.1: Drawer's api.* scope is pinned, so new SRS-10 groups (themes, components...) do not reach it
+    expect(drawerAgent.codeMode.apiToolIds).toEqual(expect.arrayContaining(['get-pages', 'place-component', 'switch-variant']))
+    expect(drawerAgent.codeMode.apiToolIds).not.toContain('delete-page')
   })
 })
 

@@ -50,5 +50,13 @@ Provide a concise summary of the flows implemented. Include flow names and the i
     'add-open-url-interaction',
     'create-flow',
     'remove-flow',
+    // SRS-10 FR-14.1
+    'get-pages',
+    'remove-interaction',
+    'modify-interaction',
+    'modify-flow',
+    'open-prototype',
+    'add-open-overlay-interaction',
+    'add-toggle-overlay-interaction',
   ],
 };

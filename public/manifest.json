@@ -9,6 +9,9 @@
     "library:read",
     "library:write",
     "user:read",
-    "allow:localstorage"
+    "allow:localstorage",
+    "comment:read",
+    "comment:write",
+    "allow:downloads"
   ]
 }

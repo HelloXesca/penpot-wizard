@@ -17,6 +17,8 @@ import { CATEGORY_ICONS, getToolCategory } from '@/components/LeftSidebar/Tools/
 import styles from '../ChatMessages.module.css'
 import ScriptCallDetails from './ScriptCallDetails'
 import PreviewImage from './PreviewImage'
+import ExportFileCards from './ExportFileCards'
+import GeneratedCodeBlocks from './GeneratedCodeBlocks'
 import { normalizeScriptOutput, scriptIntent } from './scriptCallHelpers'
 
 /**
@@ -149,6 +151,9 @@ function ToolCallDetails({ toolCall, isNested = false }) {
   const hasOutput = outputPayload != null || outputMessage != null
   const hasNestedToolCalls = toolCall.toolCalls && toolCall.toolCalls.length > 0
   const showPreview = toolCall.toolName === 'render-preview' && effectiveState === 'success'
+  // SRS-10 FR-8: exported files and generated code stay in the browser and show under the row
+  const showFiles = (toolCall.toolName === 'export-shapes' || toolCall.toolName === 'export-file') && effectiveState === 'success'
+  const showCode = toolCall.toolName === 'generate-code' && effectiveState === 'success'
   
   const toggleExpanded = () => {
     setIsExpanded(!isExpanded)
@@ -192,6 +197,8 @@ function ToolCallDetails({ toolCall, isNested = false }) {
       </div>
 
       {showPreview && <PreviewImage toolCallId={toolCall.toolCallId} />}
+      {showFiles && <ExportFileCards toolCallId={toolCall.toolCallId} />}
+      {showCode && <GeneratedCodeBlocks toolCallId={toolCall.toolCallId} />}
 
       <div className={`${styles.toolCallBody} ${isExpanded ? styles.expanded : ''}`}>
         <div className={styles.toolCallBodyContent}>

@@ -42,7 +42,8 @@ describe('facade plugin bundle', () => {
     try {
       const file = join(dir, 'plugin.js')
       writeFileSync(file, code)
-      execFileSync('node', [resolve(root, 'scripts/checkPluginBundle.js'), file], { stdio: 'pipe' })
+      // unminified build: same 640 KB limit as pluginBundle.test.js (SRS-10)
+      execFileSync('node', [resolve(root, 'scripts/checkPluginBundle.js'), file, '--max-kb=640'], { stdio: 'pipe' })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

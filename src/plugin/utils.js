@@ -17,7 +17,7 @@
  * // Returns: "M50,50 L150,50 Z"
  * ```
  */
-import { ShapeBase, Path, Text, Board } from '../types/shapeTypes';
+import { ShapeBase, Path, Text, Board, INPUT_ONLY_SHAPE_KEYS } from '../types/shapeTypes';
 
 export function pathCommandsToSvgString(commands) {
   return commands.map(cmd => {
@@ -169,6 +169,44 @@ export function convertToBoard(shape) {
   return board;
 }
 
+const idOf = (s) => (s && typeof s === 'object' && s.id != null ? s.id : undefined);
+
+/** SRS-10 FR-7.1: an interaction's action as plain data (ids instead of shape proxies). */
+export function serializeAction(action) {
+  if (!action || typeof action !== 'object') return action ?? null;
+  const out = { type: action.type };
+  const dest = idOf(action.destination);
+  if (dest) out.destinationBoardId = dest;
+  const rel = idOf(action.relativeTo);
+  if (rel) out.relativeToShapeId = rel;
+  for (const k of ['position', 'manualPositionLocation', 'closeWhenClickOutside', 'addBackgroundOverlay', 'preserveScrollPosition', 'url']) {
+    if (action[k] !== undefined && action[k] !== null) out[k] = action[k];
+  }
+  if (action.animation) out.animation = { ...action.animation };
+  return out;
+}
+
+/** SRS-10 FR-7.1: interactions with the index that remove-interaction and modify-interaction use. */
+export function serializeInteractions(shape) {
+  let list;
+  try {
+    list = Array.from(shape?.interactions ?? []);
+  } catch {
+    return [];
+  }
+  return list.map((i, index) => ({
+    index,
+    trigger: i.trigger,
+    ...(i.delay !== undefined && i.delay !== null ? { delay: i.delay } : {}),
+    action: serializeAction(i.action),
+  }));
+}
+
+/** SRS-10 FR-2.8: ruler guides of a board. */
+export function serializeRulerGuides(list) {
+  return Array.from(list ?? []).map((g) => ({ orientation: g.orientation, position: g.position }));
+}
+
 /**
  * Curates a shape object by keeping only configurable properties
  * based on the shape type schemas from shapeTypes.js.
@@ -230,7 +268,7 @@ export function curateShapeOutput(shape) {
   
   validKeys.add('id');
   validKeys.add('type');
-  validKeys.add('interactions');
+  for (const k of INPUT_ONLY_SHAPE_KEYS) validKeys.delete(k);
 
   let parentId;
   const parent = shapeRecord.parent;
@@ -261,6 +299,13 @@ export function curateShapeOutput(shape) {
     if (key in shapeRecord && shapeRecord[key] !== undefined) {
       curated[key] = shapeRecord[key];
     }
+  }
+
+  const interactions = serializeInteractions(shapeRecord);
+  if (interactions.length) curated.interactions = interactions;
+  if (shapeType === 'board' || shapeType === 'frame') {
+    const guides = serializeRulerGuides(shapeRecord.rulerGuides);
+    if (guides.length) curated.rulerGuides = guides;
   }
 
   return curated;

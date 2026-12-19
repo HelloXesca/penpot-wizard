@@ -2,12 +2,29 @@
 
 **Document ID:** SRS-10
 **Title:** Agents can do everything the Penpot Plugin API allows inside one file: manage pages, build and use libraries and design systems, manage token themes, set every shape property, edit prototypes, export images and code, save and restore versions, and work with comments
-**Version:** 0.3 (aligned with the SRS-8 skill system, commit 118d788)
-**Status:** Draft, for review. Spike results are in §8.1 and the requirements below follow them. Open questions in §8 need a decision before implementation
+**Version:** 0.4 (implemented on branch `feat/srs-10-api-coverage`)
+**Status:** Implemented, for review. Unit, model-based and formal checks pass (§9, §10). Not yet met: NFR-3 (prompt size, see §9 AC-14), which needs a decision; the checks in Penpot V-1 to V-9 (§8.2) have not been run
 **Last updated:** 2026-12-19
 **Source:** gap analysis in [`../plans/plugin-api-gaps.md`](../plans/plugin-api-gaps.md) (sections 2 to 10)
 
 SRS-9 is reserved for remote skills (see SRS-8 §1), so this document is SRS-10.
+
+### Changes from version 0.3 (implementation)
+
+| Change | Why |
+|---|---|
+| The page context of a turn is kept in the plugin (`src/plugin/api10/turnState.js`), not in `streamingMessageStore`. The panel sends `TURN_BEGIN` and `TURN_END`; FR-12.2 and §11 are changed to match | The plugin sees `pagechange` first and every tool call passes through it, so the guard cannot race the event. Scripts in code mode call the same gate |
+| Every older page-write tool also goes through the gate (`legacyGate.js`): wrong-page guard and one undo block per call. `remove-tokens-set` counts as destructive | FR-1.3 and FR-2.6 apply to the agents' writes, not only to the new tools. Two SRS-3 integration tests now expect one undo block per classic write |
+| Outside a turn (no `TURN_BEGIN`) the wrong-page guard does not refuse | Tests and the E2E harness call tools without a turn; there is no "page the agent meant" then |
+| The FR-16.3 test is `src/skills/__tests__/builtinSkillTools.test.js`, not part of `builtinSkills.test.js` | Separate concern, separate file |
+| `open-prototype` has no `flowName` argument | The API opens the prototype at the start of the current page only |
+| `extract-design-system` and `promote-to-library` take `scope` as a nested object; `replace-color` takes `from` and `to` as `{hex}` or `{libraryColorId}`; library names that already exist are refused instead of renamed | Clearer schemas; no silent duplicates (FR-4.8) |
+| `list-comments` wraps the text of every author, the user's own included | Simpler and safe: a comment can be pasted from anywhere |
+| `get-shape` finds a shape on any page and adds instance data (component, variant) | S-2: reads work on any page |
+| `convert-to-component` is an alias that sends `CREATE_COMPONENT`; its payload is that of `create-component` | NFR-7 |
+| `export-file` is written, capped at 100 MB, and stays blocked (`blockedExportTools`) | R-12, until S-7 passes |
+| Plugin bundle: minified 338.8 KB (limit 400 KB, was 219.6 KB); the unminified bundle test limit is raised from 400 KB to 640 KB (`checkPluginBundle.js --max-kb`) | About 60 new handlers |
+| The model-based test exists and passes (§10.4) | AC-15 now covers the code |
 
 ### Changes from version 0.2
 
@@ -298,23 +315,37 @@ V-1 to V-7 and V-9 can be driven with the SRS-8 E2E harness (`src/e2e/agentRun.j
 
 | ID | Criterion | Covers | Status |
 |---|---|---|---|
-| **AC-1** | Every new tool has a unit test with the fake Penpot API: success path, a refusal, and the result shape | FR-1 to FR-11 | Not started |
-| **AC-2** | Undo: each write tool and each composite opens and closes exactly one undo block, also when it throws | FR-1.3, NFR-1 | Not started |
-| **AC-3** | Pages: `get-pages`, `create-page`, `modify-page`, `delete-page` refuses the last page, `open-page`; wrong-page guard refuses after a `pagechange`, refuses a `pageId` or `shapeId` write on a page that is not open, and accepts after a read or `open-page`; after a `contentrollback` the next tool result carries the warning and the guard needs a new page read | FR-2, FR-12 | Not started |
-| **AC-4** | Library: colours and typographies created, modified, reused on retry; fills linked by `libraryColorId`; unknown font refused with close matches | FR-3.1 to FR-3.6, FR-4.8 | Not started |
-| **AC-5** | Components and variants: create, modify, delete, restore; `place-component` overrides applied and unmatched reported; deleted component refused; `switch-variant` refuses a missing combination and lists those that exist | FR-3.7 to FR-3.14 | Not started |
-| **AC-6** | Composites: invalid input writes nothing and lists every problem; a forced failure on step k removes removable items and reports leftovers | FR-4.6, FR-4.7 | Not started |
-| **AC-7** | Tokens: all 17 types accepted, `string` and `boolean` refused; themes created, activated (others in the group turned off), deleted; non-editable tokens refused | FR-5 | Not started |
-| **AC-8** | Shape properties round-trip through modify and `get-shape`; mask, flatten; `import-svg` refuses scripts and external references | FR-6 | Not started |
-| **AC-9** | Interactions modified and removed by index; flows renamed and re-pointed; ambiguous flow name refused; open-overlay and toggle-overlay added and still there after a reload | FR-7 | Not started |
-| **AC-10** | Export: file cards render, Download works, model sees only names and sizes, caps enforced; `generate-code` truncation marked | FR-8, NFR-5, NFR-6 | Not started |
-| **AC-11** | Checkpoint: first destructive call saves one version; failed save refuses the call; later calls in the turn do not save again; only the plugin's own checkpoints beyond 10 are deleted | FR-9.4, FR-9.5 | Not started |
-| **AC-12** | Comments: list, add, reply, resolve; deleting another person's thread refused; others' text wrapped | FR-10 | Not started |
-| **AC-13** | Code mode: new `api.*` functions present in `describe-api`, excluded ones absent; first `run-script` of a turn takes the checkpoint | FR-13 | Not started |
-| **AC-14** | Agent tool lists match FR-14.1; schema size per agent within NFR-3 | FR-14, NFR-3 | Not started |
-| **AC-15** | The Quint model's `all_inv` holds, each guard is shown to be needed, each witness is reachable (§10) | FR-1.8, FR-2.4, FR-2.6, FR-3.10, FR-3.13, FR-4.6, FR-4.7, FR-5.4, FR-9.4, FR-10.5, FR-13.3 | Met for the model (§10.3); model-based test to be written with the code (§10.4) |
-| **AC-17** | Built-in skills name only registered tools (FR-16.3 test); `design-system-setup` no longer says library styles are missing; no new tool, schema or `api.*` function accepts or returns plugin data; the SRS-8 plugin data adversarial test still passes | FR-6.7, FR-13.2, FR-16 | Not started |
-| **AC-16** | Read back (FR-1.8): with a fake API that ignores a write (other page, `createVariantFromComponents` returning `null`, `switchVariant` no-op, `replaceColor` to a library colour), each tool returns `success: false` and names what was not applied | FR-1.8 | Not started |
+| **AC-1** | Every new tool has a unit test with the fake Penpot API: success path, a refusal, and the result shape | FR-1 to FR-11 | Met: unit tests per area in `src/plugin/api10/__tests__/` (pages, library, components, designSystem, tokenThemes, shapes10, shapeProps, prototype, exportCode, versions, comments, viewport, svgFilter, colorMath, gate) |
+| **AC-2** | Undo: each write tool and each composite opens and closes exactly one undo block, also when it throws | FR-1.3, NFR-1 | Met in unit tests (`gate.test.js`, integration AC-10 tests); one `Ctrl+Z` not checked by hand (V-1) |
+| **AC-3** | Pages: `get-pages`, `create-page`, `modify-page`, `delete-page` refuses the last page, `open-page`; wrong-page guard refuses after a `pagechange`, refuses a `pageId` or `shapeId` write on a page that is not open, and accepts after a read or `open-page`; after a `contentrollback` the next tool result carries the warning and the guard needs a new page read | FR-2, FR-12 | Met in unit tests (`pages.test.js`, `gate.test.js`); V-4 not run |
+| **AC-4** | Library: colours and typographies created, modified, reused on retry; fills linked by `libraryColorId`; unknown font refused with close matches | FR-3.1 to FR-3.6, FR-4.8 | Met in unit tests (`library.test.js`) |
+| **AC-5** | Components and variants: create, modify, delete, restore; `place-component` overrides applied and unmatched reported; deleted component refused; `switch-variant` refuses a missing combination and lists those that exist | FR-3.7 to FR-3.14 | Met in unit tests (`components.test.js`); V-3 not run |
+| **AC-6** | Composites: invalid input writes nothing and lists every problem; a forced failure on step k removes removable items and reports leftovers | FR-4.6, FR-4.7 | Met in unit tests (`designSystem.test.js`) and the model-based test |
+| **AC-7** | Tokens: all 17 types accepted, `string` and `boolean` refused; themes created, activated (others in the group turned off), deleted; non-editable tokens refused | FR-5 | Met in unit tests (`tokenThemes.test.js`, `tokenHandlers.test.js`); V-6 not run |
+| **AC-8** | Shape properties round-trip through modify and `get-shape`; mask, flatten; `import-svg` refuses scripts and external references | FR-6 | Met in unit tests (`shapes10.test.js`, `shapeProps.test.js`, `svgFilter.test.js`) |
+| **AC-9** | Interactions modified and removed by index; flows renamed and re-pointed; ambiguous flow name refused; open-overlay and toggle-overlay added and still there after a reload | FR-7 | Met in unit tests (`prototype.test.js`); the reload part is from S-1, not re-run |
+| **AC-10** | Export: file cards render, Download works, model sees only names and sizes, caps enforced; `generate-code` truncation marked | FR-8, NFR-5, NFR-6 | Met in unit and component tests (`exportCode.test.js`); V-8 not run |
+| **AC-11** | Checkpoint: first destructive call saves one version; failed save refuses the call; later calls in the turn do not save again; only the plugin's own checkpoints beyond 10 are deleted | FR-9.4, FR-9.5 | Met in unit tests (`versions.test.js`, `gate.test.js`); V-5 not run |
+| **AC-12** | Comments: list, add, reply, resolve; deleting another person's thread refused; others' text wrapped | FR-10 | Met in unit tests (`comments.test.js`) |
+| **AC-13** | Code mode: new `api.*` functions present in `describe-api`, excluded ones absent; first `run-script` of a turn takes the checkpoint | FR-13 | Met in unit tests (scriptable tools, QuickJS engine refuses the run when the checkpoint fails) |
+| **AC-14** | Agent tool lists match FR-14.1; schema size per agent within NFR-3 | FR-14, NFR-3 | **Not met.** Tool lists match FR-14.1 (121 tools, 88 scriptable; every agent tool id exists). NFR-3 fails for 4 agents: see the table under §9 |
+| **AC-15** | The Quint model's `all_inv` holds, each guard is shown to be needed, each witness is reachable (§10) | FR-1.8, FR-2.4, FR-2.6, FR-3.10, FR-3.13, FR-4.6, FR-4.7, FR-5.4, FR-9.4, FR-10.5, FR-13.3 | Met: model (§10.3) and code (§10.4) |
+| **AC-17** | Built-in skills name only registered tools (FR-16.3 test); `design-system-setup` no longer says library styles are missing; no new tool, schema or `api.*` function accepts or returns plugin data; the SRS-8 plugin data adversarial test still passes | FR-6.7, FR-13.2, FR-16 | Met: `builtinSkillTools.test.js`; `design-system-setup` rewritten; no plugin-data tool; SRS-8 adversarial test passes |
+| **AC-16** | Read back (FR-1.8): with a fake API that ignores a write (other page, `createVariantFromComponents` returning `null`, `switchVariant` no-op, `replaceColor` to a library colour), each tool returns `success: false` and names what was not applied | FR-1.8 | Met in unit tests with `fakePenpot10`, which reproduces S-2, S-4 and S-6: other page (`gate.test.js`, `shapes10.test.js`), variant `null` and `switchVariant` no-op (`components.test.js`), `replaceColor` to a library colour (`library.test.js`), also `prototype.test.js` and `shapeProps.test.js` |
+
+NFR-3 measurement (tool definitions sent per request, characters, SRS-8 baseline against this version):
+
+| Agent | Baseline | Now | Growth | Budget 25% |
+|---|---|---|---|---|
+| Penpot Wizard | 11,975 | 23,341 | +95% | Fails |
+| Web Projects Director | 11,975 | 23,341 | +95% | Fails |
+| Designer | 23,424 | 39,825 | +70% | Fails |
+| Prototyper | | | +116% | Fails |
+| Component Builder | | | +6% | Passes |
+| Modifier | | | +5% | Passes |
+| Drawer, Planner, Illustrator | | | +0% | Passes |
+
+Every new SRS-10 tool description is under 600 characters, except `create-tokens-set` (773), an older tool whose description was extended. Older tools over 600 characters (not changed by this SRS) include `create-text` (1,143) and `modify-text` (1,172).
 
 ## 10. Formal verification
 
@@ -387,14 +418,24 @@ A passing bounded check is evidence, not proof. The bounds are those in the tabl
 
 ### 10.4 Code and model
 
-When the tools exist, `src/plugin/__tests__/srs10.model.test.js` will run the model's actions on the real handlers with the fake Penpot API (`src/codeMode/testing/fakePenpotApi.js`, extended with pages, library, themes, versions and comments), and check the model's invariants after every step, as `srs7.model.test.js` does for SRS-7. Until then, AC-15 covers the design, not the code.
+`src/plugin/__tests__/srs10.model.test.js` runs the model's actions as random traces on the real handlers, through `dispatchClientQuery` and the gate, against the fake Penpot API `src/plugin/api10/testing/fakePenpot10.js` (pages, library, components and variant sets, tokens, themes, versions, comments, and the silent no-ops of S-2, S-4 and S-6). After every step it checks the model's invariants: `createdWhereIntended`, `checkpointBeforeDestroy`, `pagesSound`, `othersCommentsIntact`, `oneThemePerGroup`, `invalidWritesNothing`, `removableRolledBack` and `noSilentPartial`, `liveTargets`. Like the model's `w_*`, it counts witnesses (a refused wrong-page write, a refused checkpoint, a reported rollback, a refused delete of another person's thread, a refused place of a deleted component, and others) and fails if any is zero.
 
-## 11. Proposed implementation
+| Check | Command | Bounds | Result (2026-12-19) |
+|---|---|---|---|
+| Model-based test | `npx vitest run src/plugin/__tests__/srs10.model.test.js` | 150 traces of 30 steps, seeds 1 to 150 (reproducible) | Pass; every witness > 0 |
+| Mutant: wrong-page guard off in `gate.js` | same | same | Caught: "shape not on the page the agent meant" |
+| Mutant: checkpoint off in `gate.js` | same | same | Caught: "delete-page: no checkpoint" |
+
+`gate.js` was restored after the mutants and is unchanged from the commit. The test covers the requirements of §10.1 except `inv_noSilentSuccess`, which is covered by the AC-16 unit tests per tool. A passing bounded run is evidence, not proof.
+
+## 11. Implementation
+
+As built, the handlers live in `src/plugin/api10/` (one file per area, registered in `api10/index.js`), and every query passes through `runGated` in `api10/gate.js` (guard, undo block, checkpoint, rollback notice). The table below is the original plan; where it differs, the code and §"Changes from version 0.3" win.
 
 | Requirement | Where |
 |---|---|
 | FR-1 | `src/plugin/script/undoSession.js` reused for single tools; a `readBack` helper per handler kind (FR-1.8); `ClientQueryType` entries in `src/types/types.js`; dispatch in `src/plugin/dispatch.js` |
-| FR-2, FR-12 | `src/assets/tools/toolsPages.js`, `src/plugin/drawHandlers/pageHandlers.js`; `pageId` resolution in `drawHandlers/helpers.js`; events added to the SRS-8 event loop in `src/plugin/plugin.js`, new values in `PluginMessageType`; page context in `src/stores/streamingMessageStore.js` (per turn, next to `getTurnSkills`) |
+| FR-2, FR-12 | `src/assets/tools/toolsPages.js`, `src/plugin/api10/pages.js`; turn and page context in `src/plugin/api10/turnState.js`, set by `TURN_BEGIN`/`TURN_END` from `conversationActionsStore.js`; the guard in `src/plugin/api10/gate.js`; events in `src/plugin/plugin.js` (`FORWARDED_EVENTS`) |
 | FR-3 | `src/assets/tools/toolsLibrary.js`, `toolsComponents.js`; `src/plugin/drawHandlers/libraryHandlers.js`, `componentHandlers.js`; `libraryColorId` in `src/types/shapeTypesSupport.js` |
 | FR-4 | `src/assets/tools/toolsDesignSystem.js`, `src/plugin/drawHandlers/designSystemHandlers.js`; a shared `compositeRun` helper (preflight, ledger, rollback, report) next to the SRS-3 ledger |
 | FR-5 | `src/types/tokensTypes.js` (types fix), `src/assets/tools/toolsTokens.js`, `tokenHandlers.js` |

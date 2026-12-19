@@ -1,0 +1,131 @@
+/* SRS-10 FR-8: file cards (export-shapes) and code blocks (generate-code) under the tool row. */
+.cards,
+.codeBlocks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 8px 8px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card,
+.codeHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 6px 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--foreground-secondary) 35%, transparent);
+  border-radius: 4px;
+  background: var(--background-tertiary);
+  font-size: 12px;
+}
+
+.icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.fileName,
+.codeTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--foreground-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.codeTitle {
+  font-weight: 600;
+}
+
+.size {
+  flex: none;
+  color: var(--foreground-secondary);
+  font-size: 11px;
+}
+
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--foreground-secondary) 45%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--foreground-primary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+}
+
+.button:focus-visible,
+.code:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.codeBlock {
+  display: flex;
+  flex-direction: column;
+}
+
+.codeBlock .codeHeader {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.code {
+  max-height: 200px;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--foreground-secondary) 35%, transparent);
+  border-top: none;
+  border-radius: 0 0 4px 4px;
+  background: var(--background-secondary);
+  color: var(--foreground-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  white-space: pre;
+}
+
+.help,
+.helpError,
+.missing {
+  margin: 0;
+  font-size: 11px;
+  color: var(--foreground-secondary);
+}
+
+.help:empty {
+  display: none;
+}
+
+.helpError {
+  color: #ff6b6b;
+}
+
+.missing {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 8px;
+  font-style: italic;
+}

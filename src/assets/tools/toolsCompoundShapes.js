@@ -103,12 +103,13 @@ export const toolsCompoundShapes = [
     id: 'convert-to-component',
     name: 'ConvertToComponentTool',
     description: `
-      Converts one or more shapes into a component.
+      Converts one or more shapes into a component. Same as create-component (SRS-10 NFR-7).
     `,
     inputSchema: convertShapesToBoardSchema,
     function: async (input) => {
       try {
-        const response = await sendMessageToPlugin(ClientQueryType.CONVERT_SHAPES_TO_COMPONENT, input);
+        // SRS-10 NFR-7: alias of create-component; same input as before.
+        const response = await sendMessageToPlugin(ClientQueryType.CREATE_COMPONENT, input);
         return response;
       } catch (error) {
         return {

@@ -1,26 +1,71 @@
 import { z } from 'zod';
 
-/** DTCG token types (keys for code, values for Penpot API) */
+/**
+ * Token types: exactly the 17 types of the Penpot Plugin API 1.7 (`TokenType`), SRS-10 FR-5.1.
+ * `string` and `boolean` are not API types (Penpot rejected them); `borderRadius`, `shadow` and
+ * `typography` were missing.
+ */
 export const TOKEN_TYPES = {
+  BORDER_RADIUS: 'borderRadius',
+  SHADOW: 'shadow',
   COLOR: 'color',
-  SPACING: 'spacing',
   DIMENSION: 'dimension',
-  FONT_SIZES: 'fontSizes',
   FONT_FAMILIES: 'fontFamilies',
+  FONT_SIZES: 'fontSizes',
   FONT_WEIGHTS: 'fontWeights',
   LETTER_SPACING: 'letterSpacing',
-  OPACITY: 'opacity',
   NUMBER: 'number',
-  STRING: 'string',
-  BOOLEAN: 'boolean',
-  BORDER_WIDTH: 'borderWidth',
+  OPACITY: 'opacity',
   ROTATION: 'rotation',
+  SIZING: 'sizing',
+  SPACING: 'spacing',
+  BORDER_WIDTH: 'borderWidth',
   TEXT_CASE: 'textCase',
   TEXT_DECORATION: 'textDecoration',
-  SIZING: 'sizing',
+  TYPOGRAPHY: 'typography',
 };
 
+/** The 17 API token types as a list (FR-5.1). */
+export const API_TOKEN_TYPES = Object.freeze(Object.values(TOKEN_TYPES));
+
+/** Penpot's token name pattern. */
+export const TOKEN_NAME_PATTERN = /^[a-zA-Z0-9_-][a-zA-Z0-9$_-]*(\.[a-zA-Z0-9$_-]+)*$/;
+
 const allTokenTypes = /** @type {[string, ...string[]]} */ (Object.values(TOKEN_TYPES));
+
+/** FR-5.1: a shadow token value (numbers or references such as "{space.sm}"). */
+export const shadowValueSchema = z.object({
+  color: z.string().describe('Hex colour or a reference such as "{brand.shadow}".'),
+  offsetX: z.union([z.number(), z.string()]),
+  offsetY: z.union([z.number(), z.string()]),
+  blur: z.union([z.number(), z.string()]),
+  spread: z.union([z.number(), z.string()]).optional().default(0),
+  inset: z.boolean().optional().default(false),
+}).describe('One shadow layer.');
+
+/** FR-5.1: a typography token value. */
+export const typographyValueSchema = z.object({
+  fontFamilies: z.union([z.string(), z.array(z.string()).min(1)]).optional(),
+  fontSizes: z.union([z.number(), z.string()]).optional(),
+  fontWeight: z.union([z.number(), z.string()]).optional(),
+  lineHeight: z.union([z.number(), z.string()]).optional(),
+  letterSpacing: z.union([z.number(), z.string()]).optional(),
+  textCase: z.string().optional(),
+  textDecoration: z.string().optional(),
+}).describe('Typography composite value. Each field may be a value or a reference such as "{font.size.lg}".');
+
+export const tokenValueSchema = z.union([
+  z.string(),
+  z.number(),
+  z.array(z.string()).min(1),
+  shadowValueSchema,
+  z.array(shadowValueSchema).min(1),
+  typographyValueSchema,
+]).describe(
+  'Token value. Strings for colours ("#6366F1") and references ("{brand.primary}"), numbers for sizes, '
+  + 'spacing, radii, opacity and weights, a list of names for fontFamilies, '
+  + 'a shadow object (or list of them) for shadow, a typography object for typography.'
+);
 
 export const tokenSchema = z.object({
   type: z.enum(allTokenTypes).describe(
@@ -30,12 +75,8 @@ export const tokenSchema = z.object({
     'Token name using dots for nesting (e.g. "brand.primary", "spacing.sm"). '
     + 'Must match: ^[a-zA-Z0-9_-][a-zA-Z0-9$_-]*(\\.[a-zA-Z0-9$_-]+)*$'
   ),
-  value: z.union([z.string(), z.number(), z.boolean()]).describe(
-    'Token value. Use string for colors (e.g. "#6366F1"), '
-    + 'number for spacing/dimensions/sizes/opacity/rotation/etc, '
-    + 'boolean for boolean tokens, '
-    + 'string for font families and string tokens.'
-  ),
+  value: tokenValueSchema,
+  description: z.string().max(500).optional().describe('What the token is for (FR-5.2).'),
 }).describe('A single design token object with type, name, and value properties.');
 
 /** Shape attributes that Penpot accepts for token application. */
@@ -96,9 +137,10 @@ const tokenModificationSchema = z.object({
   name: z.string().min(1).describe('Current name of the token to modify (or name for a new token if it does not exist).'),
   newName: z.string().min(1).optional().describe('New name for the token (rename). Omit to keep current name.'),
   type: z.enum(allTokenTypes).optional().describe('New type for the token. Required when creating a new token. Omit to keep current type.'),
-  value: z.union([z.string(), z.number(), z.boolean()]).optional().describe(
+  value: tokenValueSchema.optional().describe(
     'New value for the token. Required when creating a new token. Omit to keep current value.'
   ),
+  description: z.string().max(500).optional().describe('New description (FR-5.2). Omit to keep it.'),
 }).describe('Modification descriptor for a single token. Identifies the token by name.');
 
 export const modifyTokensSetSchema = z.object({

@@ -2,8 +2,28 @@
 // dispatch.js runs every entry through the gate (gate.js). Each area lives in its own module.
 import { turnHandlers } from './turnHandlers';
 import { pageHandlers } from './pages';
+import { exportHandlers } from './exportCode';
+import { componentHandlers } from './components';
+import { tokenThemeHandlers } from './tokenThemes';
+import { versionHandlers } from './versions';
+import { commentHandlers } from './comments';
+import { viewportHandlers } from './viewport';
+import { libraryHandlers } from './library';
+import { designSystemHandlers } from './designSystem';
+import { shapeHandlers10 } from './shapes';
+import { prototypeHandlers } from './prototype';
 
 export const API10_HANDLERS = Object.freeze({
   ...turnHandlers,
   ...pageHandlers,
+  ...exportHandlers,
+  ...componentHandlers,
+  ...tokenThemeHandlers,
+  ...versionHandlers,
+  ...commentHandlers,
+  ...viewportHandlers,
+  ...libraryHandlers,
+  ...designSystemHandlers,
+  ...shapeHandlers10,
+  ...prototypeHandlers,
 });

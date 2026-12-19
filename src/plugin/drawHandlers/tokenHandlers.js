@@ -26,13 +26,74 @@ export function addSetCompat(catalog, name, active = true) {
   }
 }
 
+const str = (v) => (v === undefined || v === null ? undefined : String(v));
+const dropUndefined = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+
+/**
+ * SRS-10 FR-5.1: the value Penpot's addToken takes (TokenValueString). Strings stay strings
+ * (references such as "{brand.primary}" included); numbers become strings; shadows become a list
+ * of string-valued layers; typography becomes a string-valued object (API key `fontWeight`);
+ * fontFamilies lists stay lists.
+ */
+export function toTokenValue(type, value) {
+  if (typeof value === 'string') return value;
+  if (type === 'shadow' && value && typeof value === 'object') {
+    const layers = Array.isArray(value) ? value : [value];
+    return layers.map((l) => ({
+      color: String(l.color ?? ''),
+      offsetX: str(l.offsetX ?? 0),
+      offsetY: str(l.offsetY ?? 0),
+      blur: str(l.blur ?? 0),
+      spread: str(l.spread ?? 0),
+      inset: String(!!l.inset),
+    }));
+  }
+  if (type === 'typography' && value && typeof value === 'object' && !Array.isArray(value)) {
+    return dropUndefined({
+      fontFamilies: Array.isArray(value.fontFamilies) ? value.fontFamilies.map(String) : str(value.fontFamilies),
+      fontSizes: str(value.fontSizes),
+      fontWeight: str(value.fontWeight ?? value.fontWeights),
+      lineHeight: str(value.lineHeight),
+      letterSpacing: str(value.letterSpacing),
+      textCase: str(value.textCase),
+      textDecoration: str(value.textDecoration),
+    });
+  }
+  if (Array.isArray(value)) return value.map(String);
+  return String(value);
+}
+
 export function addTokenCompat(set, type, name, value) {
-  const str = typeof value === 'string' ? value : String(value);
+  const v = toTokenValue(type, value);
   try {
-    return set.addToken({ type, name, value: str });
+    return set.addToken({ type, name, value: v });
   } catch (err) {
     if (!(err instanceof TypeError)) throw err;
     return set.addToken(type, name, value);
+  }
+}
+
+/**
+ * SRS-10 FR-5.6: token write tools refuse when the file's tokens come from another library.
+ * Returns the refusal message, or null when tokens can be edited.
+ */
+export function tokensNotEditable() {
+  const lib = penpot.library;
+  const catalog = lib?.local?.tokens;
+  if (!catalog || catalog.isEditableTokens !== false) return null;
+  const source = lib.tokensSource;
+  const name = source && source.id !== lib.local?.id ? source.name : 'another library';
+  return `Tokens in this file come from the library "${name}". Edit them there.`;
+}
+
+const refuse = (message) => ({ success: false, message, payload: { error: message, notEditable: true } });
+
+function setDescription(tokenProxy, description) {
+  if (description === undefined || !tokenProxy) return;
+  try {
+    tokenProxy.description = description;
+  } catch {
+    // older Penpot builds have no description: keep the token
   }
 }
 
@@ -49,6 +110,8 @@ export function handleCreateTokensSet(payload) {
     if (!setName) {
       throw new Error('Set name is required');
     }
+    const locked = tokensNotEditable();
+    if (locked) return refuse(locked);
 
     // Inactive sets do not affect shapes or references, so new sets are active unless activate === false.
     const setProxy = addSetCompat(tokens, setName, payload?.activate !== false);
@@ -67,11 +130,23 @@ export function handleCreateTokensSet(payload) {
         continue;
       }
       try {
-        addTokenCompat(setProxy, type, penpotName, token.value);
+        setDescription(addTokenCompat(setProxy, type, penpotName, token.value), token.description);
         tokensCreated += 1;
       } catch (err) {
         tokenErrors.push({ token: token.name, reason: err?.message || String(err) });
       }
+    }
+
+    // FR-1.8: read back what Penpot kept
+    const kept = tokens.getSetById?.(setProxy.id) ?? setProxy;
+    const keptList = kept?.tokens;
+    const keptCount = keptList ? Array.from(keptList).length : tokensCreated; // no list: cannot read back
+    if (keptCount < tokensCreated) {
+      return {
+        success: false,
+        message: `Penpot did not apply ${tokensCreated - keptCount} of the ${tokensCreated} tokens in set "${setName}".`,
+        payload: { error: 'read-back mismatch', readBack: true, setId: setProxy.id, tokensKept: keptCount },
+      };
     }
 
     const message = tokenErrors.length > 0
@@ -244,9 +319,13 @@ export function handleGetTokensSets() {
     const allSets = Array.from(tokensCatalog.sets);
     const sets = allSets.map(set => {
       const tokens = Array.from(set.tokens).map(t => ({
+        id: t.id,
         name: t.name,
         type: t.type,
         value: t.value,
+        ...(t.description ? { description: t.description } : {}),
+        // SRS-10 FR-5.3: the value after references are resolved
+        ...(t.resolvedValueString !== undefined && t.resolvedValueString !== t.value ? { resolvedValue: t.resolvedValueString } : {}),
       }));
       return {
         setId: set.id,
@@ -255,11 +334,20 @@ export function handleGetTokensSets() {
         tokens,
       };
     });
+    // SRS-10 FR-5.3: themes and whether tokens can be edited here
+    const themes = Array.from(tokensCatalog.themes ?? []).map((th) => ({
+      id: th.id,
+      group: th.group,
+      name: th.name,
+      active: !!th.active,
+      setIds: Array.from(th.activeSets ?? []).map((s) => s.id),
+    }));
+    const isEditable = tokensCatalog.isEditableTokens !== false;
 
     return {
       success: true,
-      message: `Found ${sets.length} token set(s).`,
-      payload: { sets },
+      message: `Found ${sets.length} token set(s) and ${themes.length} theme(s).${isEditable ? '' : ' ' + tokensNotEditable()}`,
+      payload: { sets, themes, isEditable },
     };
   } catch (error) {
     return {
@@ -279,6 +367,9 @@ export function handleRemoveTokensSet(payload) {
       throw new Error('Tokens API not available.');
     }
 
+    const locked = tokensNotEditable();
+    if (locked) return refuse(locked);
+
     const allSets = Array.from(tokensCatalog.sets);
     const targetSet = allSets.find(s => s.id === setId);
     if (!targetSet) {
@@ -287,6 +378,9 @@ export function handleRemoveTokensSet(payload) {
 
     const setName = targetSet.name;
     targetSet.remove();
+    if (Array.from(tokensCatalog.sets).some((s) => s.id === setId)) {
+      return { success: false, message: `Penpot did not apply removing set "${setName}".`, payload: { error: 'read-back mismatch', readBack: true } };
+    }
 
     return {
       success: true,
@@ -310,6 +404,9 @@ export function handleModifyTokensSet(payload) {
     if (!tokensCatalog) {
       throw new Error('Tokens API not available.');
     }
+
+    const locked = tokensNotEditable();
+    if (locked) return refuse(locked);
 
     const allSets = Array.from(tokensCatalog.sets);
     const targetSet = allSets.find(s => s.id === setId);
@@ -336,7 +433,7 @@ export function handleModifyTokensSet(payload) {
     }
 
     for (const mod of tokensToModify) {
-      const { name, newName, type, value } = mod;
+      const { name, newName, type, value, description } = mod;
       const tokens = getTokens();
       const existing = tokens.find(t => t.name === name);
 
@@ -346,7 +443,7 @@ export function handleModifyTokensSet(payload) {
           continue;
         }
         try {
-          addTokenCompat(targetSet, type, newName || name, value);
+          setDescription(addTokenCompat(targetSet, type, newName || name, value), description);
           results.created.push(newName || name);
         } catch (err) {
           results.errors.push({ tokenName: name, action: 'create', reason: err?.message || String(err) });
@@ -359,17 +456,19 @@ export function handleModifyTokensSet(payload) {
         const finalType = type || existing.type;
         const finalValue = value !== undefined ? value : existing.value;
         const finalName = newName || existing.name;
+        const finalDescription = description !== undefined ? description : (existing.description || undefined);
         try {
           existing.remove();
-          addTokenCompat(targetSet, finalType, finalName, finalValue);
+          setDescription(addTokenCompat(targetSet, finalType, finalName, finalValue), finalDescription);
           results.modified.push(finalName);
         } catch (err) {
           results.errors.push({ tokenName: name, action: 'modify', reason: err?.message || String(err) });
         }
-      } else if (newName) {
+      } else if (newName || description !== undefined) {
         try {
-          existing.name = newName;
-          results.modified.push(newName);
+          if (newName) existing.name = newName;
+          setDescription(existing, description);
+          results.modified.push(newName || name);
         } catch (err) {
           results.errors.push({ tokenName: name, action: 'rename', reason: err?.message || String(err) });
         }
@@ -411,6 +510,8 @@ export function handleActivateTokensSet(payload) {
     if (!tokens) {
       throw new Error('Tokens API not available.');
     }
+    const locked = tokensNotEditable();
+    if (locked) return refuse(locked);
 
     const allSets = Array.from(tokens.sets);
     const targetSet = setId

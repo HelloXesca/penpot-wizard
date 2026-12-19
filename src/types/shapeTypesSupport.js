@@ -42,6 +42,8 @@ export const Fill = z.object({
   fillColorRefFile: z.string().optional(),
   fillColorRefId: z.string().optional(),
   fillImage: imageDataSchema.optional(),
+  libraryColorId: z.string().optional().describe('Id of a library colour (get-library). The shape stays linked to it; overrides the raw colour.'),
+  libraryId: z.string().optional().describe('Library of libraryColorId when it is a connected library. Omit for the local library.'),
 });
 
 const strokeCapValues = [
@@ -60,6 +62,8 @@ export const Stroke = z.object({
   strokeCapStart: z.enum(strokeCapValues).optional(),
   strokeCapEnd: z.enum(strokeCapValues).optional(),
   strokeColorGradient: gradientSchema.optional(),
+  libraryColorId: z.string().optional().describe('Id of a library colour (get-library). The shape stays linked to it; overrides the raw colour.'),
+  libraryId: z.string().optional().describe('Library of libraryColorId when it is a connected library. Omit for the local library.'),
 });
 
 const colorSchema = z.object({
@@ -73,6 +77,8 @@ const colorSchema = z.object({
   refFile: z.string().optional(),
   gradient: gradientSchema.optional(),
   image: imageDataSchema.optional(),
+  libraryColorId: z.string().optional().describe('Id of a library colour (get-library). The shape stays linked to it; overrides the raw colour.'),
+  libraryId: z.string().optional().describe('Library of libraryColorId when it is a connected library. Omit for the local library.'),
 });
 
 export const Shadow = z.object({
@@ -90,6 +96,45 @@ export const Blur = z.object({
   value: z.number().optional(),
   hidden: z.boolean().optional(),
 });
+
+/** SRS-10 FR-6.1: background blur (the blur of what is behind the shape). */
+export const BackgroundBlur = z.object({
+  value: z.number().min(0).optional(),
+  hidden: z.boolean().optional(),
+});
+
+/** SRS-10 FR-6.1: an export preset of the shape (Export in the Plugin API). */
+export const ExportPreset = z.object({
+  type: z.enum(['png', 'jpeg', 'webp', 'svg', 'pdf']),
+  scale: z.number().min(0.5).max(4).optional(),
+  suffix: z.string().max(40).optional(),
+  skipChildren: z.boolean().optional(),
+});
+
+const guideColor = z.object({
+  color: z.string().describe('Hex colour, e.g. "#FF3366".'),
+  opacity: z.number().min(0).max(1),
+});
+
+const guideColumnParams = z.object({
+  color: guideColor,
+  type: z.enum(['stretch', 'left', 'center', 'right']).optional(),
+  size: z.number().optional().describe('Number of columns or rows.'),
+  margin: z.number().optional(),
+  itemLength: z.number().optional().describe('Width of a column (height of a row) when type is not stretch.'),
+  gutter: z.number().optional(),
+});
+
+/** SRS-10 FR-6.2: layout guides of a board (column, row and square grids). */
+export const LayoutGuide = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('column'), display: z.boolean().default(true), params: guideColumnParams }),
+  z.object({ type: z.literal('row'), display: z.boolean().default(true), params: guideColumnParams }),
+  z.object({
+    type: z.literal('square'),
+    display: z.boolean().default(true),
+    params: z.object({ color: guideColor, size: z.number().optional() }),
+  }),
+]);
 
 export const LayoutCellProperties = z.object({
   row: z.number().optional(),
@@ -193,5 +238,9 @@ export const removableProperties = [
   'grid',
   'flex',
   'interactions',
+  // SRS-10 FR-6.8
+  'backgroundBlur',
+  'exports',
+  'guides',
 ];
 

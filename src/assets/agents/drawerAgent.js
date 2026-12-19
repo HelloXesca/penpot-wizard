@@ -1,3 +1,5 @@
+import { scriptableTools } from '@/assets/tools/scriptableTools';
+import { API10_TOOL_IDS } from '@/assets/tools/api10Tools';
 /**
  * Drawer - Capability agent
  * Creates views in Penpot from the Planner's output.
@@ -6,6 +8,12 @@
  * classic tool calls: code-mode scripts cannot reach the network or the image model (SRS-3 NFR-1).
  */
 import { z } from 'zod';
+
+const DRAWER_SRS10_API = ['get-pages', 'get-page', 'get-library', 'place-component', 'switch-variant', 'apply-typography'];
+const DRAWER_API_TOOL_IDS = [
+  ...scriptableTools.filter((t) => !API10_TOOL_IDS.has(t.id)).map((t) => t.id),
+  ...DRAWER_SRS10_API,
+];
 
 export const drawerAgent = {
   id: 'drawer',
@@ -23,7 +31,8 @@ export const drawerAgent = {
   maxSteps: 40,
   delegates: false,
   executionMode: 'code',
-  codeMode: { engine: 'auto', surface: 'both' },
+  // SRS-10 FR-14.1: of the SRS-10 tools, scripts get only these six; the older scriptable tools stay.
+  codeMode: { engine: 'auto', surface: 'both', apiToolIds: DRAWER_API_TOOL_IDS },
 
   inputSchema: z.object({
     view: z.string().describe('View specification from Planner'),

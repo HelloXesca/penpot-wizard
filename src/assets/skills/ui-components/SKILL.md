@@ -45,7 +45,8 @@ Use one radius scale for the whole design (for example 4, 8, 12, 16, full).
 - Inputs and selects also: filled, error (with message), and optionally success.
 - Toggle, checkbox and radio: off, on, and for checkbox also indeterminate.
 - Lists and tables: loading, empty and error states exist even if the user did not ask; say which you drew.
-- Build the states as variants of one component, named with `/` (`Button / Primary / Hover`). See the `penpot-naming` skill if it is available.
+- Build the states as variants of one component: make one component per state with `create-component`, named with `/` (`Button / Primary / Hover`), then combine them with `create-variant-set`. See the `penpot-naming` skill if it is available.
+- To use a component in a screen, call `place-component` with the variant values and text overrides; to change the state of a copy, call `switch-variant`.
 - Contrast for every state: see the `accessible-contrast` skill if it is available.
 
 ## Files

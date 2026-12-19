@@ -1,6 +1,7 @@
 import { ClientQueryType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
-import { createFlowSchema, removeFlowSchema } from '@/types/shapeTypes';
+import { createFlowSchema, removeFlowSchema, modifyFlowSchema } from '@/types/shapeTypes';
+import { pluginTool } from './pluginTool';
 
 export const toolsFlows = [
   {
@@ -48,4 +49,13 @@ export const toolsFlows = [
       }
     },
   },
+  // SRS-10 FR-7.3
+  pluginTool({
+    id: 'modify-flow',
+    name: 'ModifyFlowTool',
+    type: ClientQueryType.MODIFY_FLOW,
+    description: `Renames a prototype flow or changes its starting board. Flows are found by name on the open page
+      (get-current-page flows); a name used by more than one flow is refused.`,
+    inputSchema: modifyFlowSchema,
+  }),
 ];

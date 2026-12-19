@@ -1,4 +1,5 @@
 import { curateShapeOutput } from './utils';
+import { findShapeAnywhere } from './api10/common';
 
 export function handleGetUserData() {
   if (penpot.currentUser) {
@@ -113,6 +114,10 @@ export function getSelectedShapes() {
   };
 }
 
+/**
+ * get-shape. SRS-10 FR-2.7: finds the shape on any page (current page first); reads of other
+ * pages work (Spike S-2). FR-3.8: instance data for component copies and mains.
+ */
 export function handleGetShape(payload) {
   const { shapeId } = payload;
 
@@ -121,16 +126,19 @@ export function handleGetShape(payload) {
       throw new Error('shapeId is required');
     }
 
-    const shape = penpot.currentPage?.getShapeById(shapeId);
-    if (!shape) {
+    const found = findShapeAnywhere(shapeId);
+    if (!found) {
       throw new Error(`Shape with ID ${shapeId} not found`);
     }
+    const { shape, page } = found;
 
     return {
       success: true,
       message: 'Shape retrieved successfully',
       payload: {
-        shape: curateShapeOutput(shape),
+        shape: { ...curateShapeOutput(shape), ...instanceData(shape) },
+        pageId: page.id,
+        ...(page.id !== penpot.currentPage?.id ? { pageName: page.name, onOpenPage: false } : {}),
       },
     };
   } catch (error) {
@@ -141,6 +149,29 @@ export function handleGetShape(payload) {
         error: error instanceof Error ? error.message : String(error),
       },
     };
+  }
+}
+
+/** SRS-10 FR-3.8: componentId, libraryId, isMainInstance, isCopy, variantValues ({} for plain shapes). */
+function instanceData(shape) {
+  try {
+    if (typeof shape.isComponentInstance !== 'function' || !shape.isComponentInstance()) return {};
+    const component = shape.component?.() ?? null;
+    let variantValues;
+    try {
+      if (component && typeof component.isVariant === 'function' && component.isVariant()) variantValues = { ...component.variantProps };
+    } catch {
+      variantValues = undefined;
+    }
+    return {
+      componentId: component?.id ?? null,
+      libraryId: component?.libraryId ?? null,
+      isMainInstance: !!shape.isComponentMainInstance?.(),
+      isCopy: !!shape.isComponentCopyInstance?.(),
+      ...(variantValues ? { variantValues } : {}),
+    };
+  } catch {
+    return {};
   }
 }
 

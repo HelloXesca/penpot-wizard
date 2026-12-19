@@ -14,11 +14,9 @@ export const toolsTokens = [
     id: 'get-tokens-sets',
     name: 'GetTokensSetsTool',
     description: `
-      Returns all design token sets in the current project with their tokens.
-      No parameters needed. Use this to discover available sets and tokens before
-      applying them or creating new ones.
-
-      Each set includes: setId, name, active status, and its list of tokens (name, type, value).
+      Returns every token set with its tokens (id, name, type, value, description, resolvedValue when
+      the value is a reference), the token themes (id, group, name, active, setIds) and isEditable
+      (false when the tokens come from another library and cannot be changed here).
     `,
     inputSchema: z.object({}),
     function: async () => {
@@ -38,22 +36,15 @@ export const toolsTokens = [
     id: 'create-tokens-set',
     name: 'CreateTokensSetTool',
     description: `
-      Creates a design tokens set in Penpot with the given tokens.
-      Each token is a plain OBJECT with three properties: type, name, and value.
-
-      Valid types: color, spacing, dimension, fontSizes, fontFamilies, fontWeights,
-      letterSpacing, opacity, number, string, boolean, borderWidth, rotation,
-      textCase, textDecoration, sizing.
-
-      Example tokens array:
-      [
-        { "type": "color", "name": "brand.primary", "value": "#6366F1" },
-        { "type": "number", "name": "spacing.md", "value": 16 },
-        { "type": "string", "name": "font.body", "value": "Inter" }
-      ]
-
-      Token names use dots for grouping (brand.primary creates group "brand" with token "primary").
-      NEVER pass tokens as stringified JSON.
+      Creates a design tokens set with the given tokens. Each token is a plain OBJECT:
+      { type, name, value, description? }.
+      Types: color, dimension, spacing, sizing, borderRadius, borderWidth, opacity, rotation, number,
+      fontFamilies, fontSizes, fontWeights, letterSpacing, textCase, textDecoration, shadow, typography.
+      Examples: { "type": "color", "name": "brand.primary", "value": "#6366F1" },
+      { "type": "borderRadius", "name": "radius.md", "value": 8 },
+      { "type": "color", "name": "action.primary", "value": "{brand.primary}" } (reference),
+      { "type": "shadow", "name": "elevation.sm", "value": { "color": "#0000001A", "offsetX": 0, "offsetY": 1, "blur": 2 } }.
+      Dots group names. NEVER pass tokens as stringified JSON.
     `,
     inputSchema: createTokensSetSchema,
     function: async (input) => {
@@ -117,7 +108,7 @@ export const toolsTokens = [
     description: `
       Removes a token set by ID. All tokens in the set are deleted.
       Use get-tokens-sets to find the setId.
-      This action cannot be undone.
+      A version of the file is saved first (checkpoint), so the user can restore it.
     `,
     inputSchema: removeTokensSetSchema,
     function: async (input) => {
@@ -145,6 +136,7 @@ export const toolsTokens = [
         - Rename: { "name": "old-name", "newName": "new-name" }
         - Change value + rename: { "name": "claro", "newName": "light", "value": "#FFF" }
         - Add new token (if name doesn't exist): { "name": "new-token", "type": "color", "value": "#000" }
+        - Change the description: { "name": "claro", "description": "Page background" }
 
       tokensToRemove: array of token name strings to delete from the set.
 

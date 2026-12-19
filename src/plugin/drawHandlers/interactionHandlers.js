@@ -25,7 +25,7 @@ function buildAnimation(anim) {
   return { type: 'dissolve', duration: 300, easing: 'linear' };
 }
 
-function buildAction(payload) {
+export function buildAction(payload) {
   const action = payload.action;
   const page = penpot.currentPage;
 

@@ -37,6 +37,8 @@ Every shape you create gets a name. Penpot's default names ("Rectangle", "Board"
 - The last part names the variant or the specific case; the first part names the family. Keep families short and plural-free (`Button`, not `Buttons`).
 - Layers inside a component follow the layer rules above, so overrides keep their meaning in every copy: `Label`, `Icon`, `Background`.
 - A copy of a component keeps the component's name unless it has a different job on the page (`Button / Primary` used as `Sign up button`).
+- Variant sets take their name and values from the component paths: `Button / Primary` and `Button / Secondary` make the set `Button` with the values `Primary` and `Secondary`. Name the components that way before combining them.
+- Give every layer a component's copies may override a unique name inside the component (`Label`, `Icon`), because `place-component` finds the layers to override by name.
 
 ## Renaming
 
