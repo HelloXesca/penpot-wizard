@@ -79,6 +79,12 @@
   cursor: not-allowed;
 }
 
+.tabIcon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
 .warningDot {
   width: 8px;
   height: 8px;

@@ -212,7 +212,7 @@ describe('diagnoseTextModelFailure: why a chat request failed with "Failed to fe
     $openaiApiKey.set('revoked-key');
     const cause = await diagnoseTextModelFailure('gpt-6-luna');
     expect(cause.type).toBe('AuthError');
-    expect(cause.message).toMatch(/OpenAI rejected this key.*Settings > AI settings/);
+    expect(cause.message).toMatch(/OpenAI rejected this key.*Settings > Models/);
     expect($keyStatus.get().openai).toBe('invalid');
     expect($isConnected.get()).toBe(false);
     checkInvariants();
@@ -223,7 +223,7 @@ describe('diagnoseTextModelFailure: why a chat request failed with "Failed to fe
     const cause = await diagnoseTextModelFailure('gpt-6.3-astra');
     expect(cause).toEqual({
       type: 'ModelUnavailable',
-      message: 'The model gpt-6.3-astra is not available with this key. Choose another model for this level in Settings > AI settings.',
+      message: 'The model gpt-6.3-astra is not available with this key. Choose another model for this level in Settings > Models.',
     });
     expect($isConnected.get()).toBe(true);
   });

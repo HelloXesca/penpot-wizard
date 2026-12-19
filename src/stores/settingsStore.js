@@ -280,7 +280,7 @@ export async function diagnoseTextModelFailure(modelId) {
         dropCatalog(provider);
         clearSelectionsOf(provider);
       }
-      return { type: 'AuthError', message: `${result.error} Add a working key in Settings > AI settings.` };
+      return { type: 'AuthError', message: `${result.error} Add a working key in Settings > Models.` };
     }
     if (result.status === 402 || result.status === 429) return { type: 'QuotaExceeded', message: result.error };
     if (result.status >= 500) return { type: 'ProviderUnavailable', message: result.error };
@@ -289,7 +289,7 @@ export async function diagnoseTextModelFailure(modelId) {
   if (modelId && !(result.models.text || []).some((m) => m.id === modelId)) {
     return {
       type: 'ModelUnavailable',
-      message: `The model ${modelId} is not available with this key. Choose another model for this level in Settings > AI settings.`,
+      message: `The model ${modelId} is not available with this key. Choose another model for this level in Settings > Models.`,
     };
   }
   return null;

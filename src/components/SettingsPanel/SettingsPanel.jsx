@@ -9,6 +9,12 @@ import { $skillsTabRequest } from "@/stores/fileSkillsStore";
 import { $isConnected } from "@/stores/settingsStore";
 import { $penpotTheme } from "@/stores/penpotStore";
 import { $isSettingsPanelClosing, openSettingsPanel } from "@/stores/settingsPanelStore";
+import {
+  CpuChipIcon,
+  UserGroupIcon,
+  WrenchScrewdriverIcon,
+  AcademicCapIcon,
+} from "@heroicons/react/24/outline";
 import styles from "./SettingsPanel.module.css";
 
 function SettingsPanel({ isOpen, onClose }) {
@@ -58,7 +64,8 @@ function SettingsPanel({ isOpen, onClose }) {
             }`}
             onClick={() => setActiveTab("settings")}
           >
-            AI Settings
+            <CpuChipIcon className={styles.tabIcon} aria-hidden="true" />
+            Models
             <span
               className={
                 !isConfigComplete ? styles.warningDot : styles.successDot
@@ -71,9 +78,10 @@ function SettingsPanel({ isOpen, onClose }) {
             } ${!isConfigComplete ? styles.disabled : ""}`}
             onClick={() => setActiveTab("agents")}
             disabled={!isConfigComplete}
-            title={!isConfigComplete ? "Finish AI setup first" : undefined}
+            title={!isConfigComplete ? "Set up Models first" : undefined}
             aria-describedby={!isConfigComplete ? "settings-lock-hint" : undefined}
           >
+            <UserGroupIcon className={styles.tabIcon} aria-hidden="true" />
             Agents
           </button>
           <button
@@ -82,9 +90,10 @@ function SettingsPanel({ isOpen, onClose }) {
             } ${!isConfigComplete ? styles.disabled : ""}`}
             onClick={() => setActiveTab("tools")}
             disabled={!isConfigComplete}
-            title={!isConfigComplete ? "Finish AI setup first" : undefined}
+            title={!isConfigComplete ? "Set up Models first" : undefined}
             aria-describedby={!isConfigComplete ? "settings-lock-hint" : undefined}
           >
+            <WrenchScrewdriverIcon className={styles.tabIcon} aria-hidden="true" />
             Tools
           </button>
           <button
@@ -93,16 +102,17 @@ function SettingsPanel({ isOpen, onClose }) {
             } ${!isConfigComplete ? styles.disabled : ""}`}
             onClick={() => setActiveTab("skills")}
             disabled={!isConfigComplete}
-            title={!isConfigComplete ? "Finish AI setup first" : undefined}
+            title={!isConfigComplete ? "Set up Models first" : undefined}
             aria-describedby={!isConfigComplete ? "settings-lock-hint" : undefined}
           >
+            <AcademicCapIcon className={styles.tabIcon} aria-hidden="true" />
             Skills
           </button>
         </div>
 
         {!isConfigComplete && (
           <p id="settings-lock-hint" className={styles.lockHint}>
-            Finish AI setup to unlock Agents, Tools and Skills.
+            Set up Models to unlock Agents, Tools and Skills.
           </p>
         )}
 
