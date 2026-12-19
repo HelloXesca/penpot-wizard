@@ -65,12 +65,12 @@ export const functionTools = [
     id: "get-selected-shapes",
     name: "getSelectedShapes",
     description: `
-      Use this tool to get the currently selected shapes on Penpot (if any).
-      Returns an array of selected shape IDs (empty when nothing is selected).
-      
-      IMPORTANT: Use this tool when you need to:
-      - Modify or delete the user's current selection(s)
-      - Inspect selection IDs without scanning the entire page
+      Use this tool to get the shapes selected in Penpot right now (if any).
+      Returns their IDs, and their names and types (empty when nothing is selected).
+
+      The selection the user had when they sent their message is already in that message,
+      in a <penpot-selection> block: you do not need this tool for it. Use this tool when
+      you need the selection as it is now, or the objects the block did not list.
     `,
     inputSchema: z.object({}),
     function: async () => {

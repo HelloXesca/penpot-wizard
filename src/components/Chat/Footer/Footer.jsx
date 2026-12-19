@@ -9,6 +9,7 @@ import { $fileSkills } from '@/stores/fileSkillsStore'
 import LevelPicker from './LevelPicker'
 import SlashMenu from './SlashMenu'
 import SkillNotices from './SkillNotices'
+import SelectionChip from './SelectionChip'
 import styles from './Footer.module.css'
 
 /**
@@ -174,6 +175,7 @@ function Footer() {
           </button>
         )}
       </div>
+      <SelectionChip />
     </footer>
   )
 }

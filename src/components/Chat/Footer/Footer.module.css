@@ -1,7 +1,7 @@
 .footer {
   background-color: var(--background-tertiary);
   border-top: 1px solid var(--background-quaternary);
-  padding: 20px;
+  padding: 20px 20px 10px;
   box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.1);
 }
 
@@ -260,4 +260,76 @@
 .noticeButton:focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
+}
+
+/* SRS-12 FR-3: the selection in Penpot, under the message box. The row keeps its height when
+   empty, so the message box does not move as the selection comes and goes. */
+.selectionRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 22px;
+  margin-top: 6px;
+  padding-left: 12px;
+  min-width: 0;
+}
+
+.selectionChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--foreground-secondary);
+  border-radius: 6px;
+  outline: none;
+}
+
+.selectionChip:focus-visible {
+  box-shadow: 0 0 0 2px rgba(106, 154, 132, 0.45);
+}
+
+.selectionChipMuted {
+  font-style: italic;
+  opacity: 0.75;
+}
+
+.selectionText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.selectionIcon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.selectionLeaveOut {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--foreground-secondary);
+  cursor: pointer;
+}
+
+.selectionLeaveOut:hover {
+  background-color: var(--background-quaternary);
+  color: var(--foreground-primary);
+}
+
+.selectionLeaveOut:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(106, 154, 132, 0.45);
 }

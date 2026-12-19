@@ -3,6 +3,7 @@ import { classifyModelError, formatModelErrorForChat } from '@/utils/modelErrors
 import { createModelInstance } from '@/utils/modelUtils';
 import { getAgentById, $activeAgent, setActiveAgent } from './agentsStore';
 import { $intelligenceLevel, getLevelModelId, resetIntelligenceLevel, diagnoseTextModelFailure } from './settingsStore';
+import { selectionForMessage, selectionSent } from './canvasSelectionStore';
 
 // Metadata store
 import {
@@ -161,6 +162,13 @@ function notifyPluginTurn(type, payload) {
 async function addMessageAndStreamResponse(role, text, hidden = false) {
   const level = $intelligenceLevel.get();
   const turn = { level, modelId: getLevelModelId(level) };
+  // SRS-12 FR-4.1, FR-4.4, FR-6.1: a user message carries what the chip shows now, for the whole
+  // turn. System and hidden messages never carry a selection. "Leave out" applies once (FR-3.5).
+  if (role === 'user' && !hidden) {
+    const selection = selectionForMessage();
+    if (selection) turn.selection = selection;
+    selectionSent();
+  }
   const turnId = ++turnSeq;
   let settle;
   currentTurn = { id: turnId, done: new Promise((resolve) => { settle = resolve; }) };
@@ -223,6 +231,8 @@ async function streamTurn(role, text, hidden, turn) {
       ...(role === 'user' ? { level: turn.level, modelId: turn.modelId } : {}),
       // SRS-8 FR-6.8: a message started with /name shows the skill as a chip.
       ...(role === 'user' && turn.skill ? { skill: turn.skill } : {}),
+      // SRS-12 FR-4.2: the selection sent with this message; not changed later.
+      ...(role === 'user' && turn.selection ? { selection: turn.selection } : {}),
     });
 
     if (!messageId) {
@@ -263,7 +273,11 @@ async function streamTurn(role, text, hidden, turn) {
     const stream = await agent.instance.stream({
       messages: agentMessages,
       abortSignal: abortController.signal,
-      experimental_context: { delegationChain: [activeAgentId], modelId: turn.modelId },
+      experimental_context: {
+        delegationChain: [activeAgentId],
+        modelId: turn.modelId,
+        ...(turn.selection ? { selection: turn.selection } : {}), // SRS-12 FR-5.4
+      },
     });
 
     // 8. Handle stream processing

@@ -14,6 +14,7 @@ export const PluginMessageType = {
   FILE_CHANGE: 'FILE_CHANGE',
   // SRS-10 FR-12.1
   PAGE_CHANGE: 'PAGE_CHANGE',
+  // SRS-12 FR-1.1: { seq, pageId, pageName, total, shapes: [{ id, name, type }] }
   SELECTION_CHANGE: 'SELECTION_CHANGE',
 };
 
@@ -24,6 +25,8 @@ export const ClientQueryType = {
   GET_USER_DATA: 'GET_USER_DATA',
   GET_CURRENT_PAGE: 'GET_CURRENT_PAGE',
   GET_SELECTED_SHAPES: 'GET_SELECTED_SHAPES',
+  // SRS-12 FR-1.2: the selection with names, types and seq (answered by plugin.js)
+  GET_SELECTION: 'GET_SELECTION',
   GET_SHAPE: 'GET_SHAPE',
   GET_FONTS: 'GET_FONTS',
   CHECK_LAYOUT: 'CHECK_LAYOUT',

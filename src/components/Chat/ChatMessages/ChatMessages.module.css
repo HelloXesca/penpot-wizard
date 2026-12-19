@@ -613,3 +613,13 @@
   background-color: color-mix(in srgb, var(--background-primary) 22%, transparent);
   color: inherit;
 }
+
+/* SRS-12 FR-4.3: the selection sent with a user message */
+.selectionNote {
+  margin-top: 4px;
+  font-size: 11px;
+  opacity: 0.75;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,5 +1,6 @@
 import { curateShapeOutput } from './utils';
 import { findShapeAnywhere } from './api10/common';
+import { shapeKind } from './selection';
 
 export function handleGetUserData() {
   if (penpot.currentUser) {
@@ -110,6 +111,8 @@ export function getSelectedShapes() {
       : 'No selected shapes found',
     payload: {
       selectedShapeIds,
+      // SRS-12 FR-1.5: names and types too
+      shapes: selectedShapes.filter((s) => s?.id).map((s) => ({ id: s.id, name: String(s.name ?? ''), type: shapeKind(s) })),
     },
   };
 }

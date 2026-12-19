@@ -13,6 +13,7 @@ import { configureScriptRunner, handleScriptRun, handleScriptAbort } from './scr
 import { configureUndoSession, beginSession, endSession } from './script/undoSession';
 import { scriptableTools } from '../assets/tools/scriptableTools';
 import { ensureCheckpoint, noteRollback } from './api10/turnState';
+import { createSelectionPublisher } from './selection';
 
 // Private references captured BEFORE hardening (FR-4.7, Quint guard G_ORDER): the
 // script runner keeps working once the realm loses these globals.
@@ -67,13 +68,31 @@ const FORWARDED_EVENTS = {
     return { type: PluginMessageType.FILE_CHANGE, payload: { event: 'contentrollback' } };
   },
   pagechange: (page) => ({ type: PluginMessageType.PAGE_CHANGE, payload: { pageId: page?.id ?? null, name: page?.name ?? '' } }),
-  selectionchange: (ids) => ({ type: PluginMessageType.SELECTION_CHANGE, payload: { shapeIds: Array.isArray(ids) ? ids.slice(0, 200) : [] } }),
 };
 for (const [event, toMessage] of Object.entries(FORWARDED_EVENTS)) {
   try {
     penpot.on(event, (arg) => {
       penpot.ui.sendMessage(toMessage(arg));
     });
+  } catch (e) {
+    console.warn(`Penpot has no ${event} event:`, e);
+  }
+}
+
+// SRS-12 FR-1: the selection with names, types and a sequence number. Uses the private timer
+// refs: hardening deleted the global setTimeout.
+const selectionPublisher = createSelectionPublisher({
+  getPenpot: () => penpot,
+  send: (payload) => penpot.ui.sendMessage({ type: PluginMessageType.SELECTION_CHANGE, payload }),
+  setTimer: privateRefs.setTimeout,
+  clearTimer: privateRefs.clearTimeout,
+});
+for (const [event, handler] of [
+  ['selectionchange', () => selectionPublisher.onSelectionChange()],
+  ['pagechange', () => selectionPublisher.onPageChange()],
+]) {
+  try {
+    penpot.on(event, handler);
   } catch (e) {
     console.warn(`Penpot has no ${event} event:`, e);
   }
@@ -110,7 +129,9 @@ penpot.ui.onMessage(async (message) => {
   }
 
   try {
-    if (type === ClientQueryType.SCRIPT_CAPS) {
+    if (type === ClientQueryType.GET_SELECTION) {
+      responseMessage = { success: true, message: 'Current selection', payload: selectionPublisher.snapshot() };
+    } else if (type === ClientQueryType.SCRIPT_CAPS) {
       responseMessage = { success: true, message: 'Script capabilities', payload: scriptCaps };
     } else if (type === ClientQueryType.SCRIPT_RUN) {
       responseMessage = (await checkpointBeforeScript()) ?? await handleScriptRun(payload);

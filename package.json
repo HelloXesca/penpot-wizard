@@ -23,7 +23,7 @@
     "test:ui": "vitest --ui",
     "generate:icon-lists": "node scripts/generateIconLists.js",
     "test:all": "vitest run && eslint . --quiet && npm run build && npm run check:traceability && npm run check:readme && npm run test:formal",
-    "test:formal": "quint typecheck specs/quint/srs3_code_mode.qnt && quint typecheck specs/quint/srs3_hardening.qnt && quint typecheck specs/quint/srs3_orchestration.qnt && quint run specs/quint/srs3_code_mode.qnt --invariant=all_inv --max-samples=3000 --max-steps=20 && quint run specs/quint/srs3_hardening.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && quint run specs/quint/srs3_orchestration.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && npm run test:formal:srs3-probe && npm run test:formal:srs5 && npm run test:formal:srs6 && npm run test:formal:srs7 && npm run test:formal:srs8 && npm run test:formal:srs10 && npm run test:formal:srs11 && npm run test:formal:srs13",
+    "test:formal": "quint typecheck specs/quint/srs3_code_mode.qnt && quint typecheck specs/quint/srs3_hardening.qnt && quint typecheck specs/quint/srs3_orchestration.qnt && quint run specs/quint/srs3_code_mode.qnt --invariant=all_inv --max-samples=3000 --max-steps=20 && quint run specs/quint/srs3_hardening.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && quint run specs/quint/srs3_orchestration.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && npm run test:formal:srs3-probe && npm run test:formal:srs5 && npm run test:formal:srs6 && npm run test:formal:srs7 && npm run test:formal:srs8 && npm run test:formal:srs10 && npm run test:formal:srs11 && npm run test:formal:srs12 && npm run test:formal:srs13",
     "test:formal:srs3-probe": "quint typecheck specs/quint/srs3_probe_retry.qnt && quint run specs/quint/srs3_probe_retry.qnt --invariant=all_inv --max-samples=5000 --max-steps=30",
     "test:formal:srs5": "cd specs/lean/srs5 && lake build",
     "test:formal:srs6": "quint typecheck specs/quint/srs6_delegation.qnt && quint run specs/quint/srs6_delegation.qnt --invariant=all_inv --max-samples=5000 --max-steps=25",
@@ -31,6 +31,7 @@
     "test:formal:srs8": "quint typecheck specs/quint/srs8_skills.qnt && quint run specs/quint/srs8_skills.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && quint typecheck specs/quint/srs8_file_storage.qnt && quint run specs/quint/srs8_file_storage.qnt --invariant=all_inv --max-samples=5000 --max-steps=25",
     "test:formal:srs10": "quint typecheck specs/quint/srs10_design_system.qnt && quint run specs/quint/srs10_design_system.qnt --invariant=all_inv --max-samples=20000 --max-steps=30",
     "test:formal:srs11": "cd specs/lean/srs11 && lake build",
+    "test:formal:srs12": "quint typecheck specs/quint/srs12_selection_context.qnt && quint run specs/quint/srs12_selection_context.qnt --invariant=all_inv --max-samples=5000 --max-steps=25",
     "test:formal:srs13": "cd specs/lean/srs13 && lake build"
   },
   "dependencies": {
