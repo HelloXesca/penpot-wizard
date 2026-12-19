@@ -10,6 +10,9 @@ import LevelPicker from './LevelPicker'
 import SlashMenu from './SlashMenu'
 import SkillNotices from './SkillNotices'
 import SelectionChip from './SelectionChip'
+import BeautyRow from './BeautyRow'
+import { initBeautyLint } from '@/stores/beautyLintStore'
+import { $draftRequest, takeDraft } from '@/stores/messageDraftStore'
 import styles from './Footer.module.css'
 
 /**
@@ -34,6 +37,7 @@ function Footer() {
   )
   const menuOpen = query !== null && menuClosedFor !== message
   
+  const draftRequest = useStore($draftRequest)
   const activeConversation = useStore($activeConversationFull)
   const streamingMessage = useStore($streamingMessage)
   
@@ -94,6 +98,19 @@ function Footer() {
   const handleStop = () => {
     requestUserStop()
   }
+
+  // SRS-15: the beauty check row listens for file events (idempotent)
+  useEffect(() => { initBeautyLint() }, [])
+
+  // SRS-15 FR-5.6: text from "Ask the agent to fix these" goes in the box; it is never sent here
+  useEffect(() => {
+    if (!draftRequest || isStreaming) return
+    const text = takeDraft()
+    if (text) {
+      setMessage((m) => (m.trim() ? `${m}\n\n${text}` : text))
+      textareaRef.current?.focus()
+    }
+  }, [draftRequest, isStreaming])
 
   // Auto-resize textarea to fit its content, up to half the panel height
   useEffect(() => {
@@ -176,6 +193,7 @@ function Footer() {
         )}
       </div>
       <SelectionChip />
+      <BeautyRow focusMessageBox={() => textareaRef.current?.focus()} />
     </footer>
   )
 }

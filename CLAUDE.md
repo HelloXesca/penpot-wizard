@@ -9,3 +9,19 @@ Every SRS (`.gluecharm/docs/srs/srs-*.md`) and every spec (anything under `specs
 - Each formal test must say which requirement IDs it covers, and must be run before the document is submitted. Record the command, the bounds used and the result.
 - If a requirement cannot be formalized (for example visual layout or vendor dashboard configuration), say so explicitly in the "Formal verification" section and list it as not covered. Do not omit it silently.
 - A passing bounded check is evidence, not proof. State the bounds.
+
+## Implementations use the four-role agent pattern
+
+Every implementation (code for an SRS, a feature or a fix bigger than a few lines) is done with these four roles:
+
+| Role | Model | Job |
+|---|---|---|
+| Orchestrator | Opus (a subagent started by the main session) | Splits the work into parts, briefs the other agents, runs the tests, decides when a part is done |
+| Planner | Fable | Writes a step-by-step plan for one part: files, functions, tests, and the requirement / AC IDs each step covers |
+| Coder | Sonnet | Implements the plan with tests; `npm run test:all` must pass |
+| Reviewer | Opus | Reviews the diff against the plan and the SRS, independently of the coder's reasoning; findings go back to the coder, at most 2 fix rounds |
+
+- The main session starts one Opus orchestrator subagent; it starts the planner, coder and reviewer itself (subagents can start subagents) and reports back. The main session relays the result to the user.
+- Work on a feature branch, never on `main`. Stop after each part for the user to check. Commit only when the user asks.
+- A part is done only when the reviewer passes it and `npm run test:all` (plus the matching `test:formal:*` script, if any) passes.
+- Trivial changes (typos, one-line fixes, docs-only edits) may skip the pattern.

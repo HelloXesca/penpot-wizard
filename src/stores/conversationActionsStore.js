@@ -53,7 +53,10 @@ import {
   abortCurrentStream,
 } from './streamingMessageStore';
 import { captureTurnSkills } from './skillsStore';
-import { resetTurnBudget } from './turnBudget';
+import { resetTurnBudget, takeTurnBudget, refundTurnBudget } from './turnBudget';
+import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, commitReview, makeReviewPicture, rootTurnIdFor } from './beautyReview';
+import { triggerLint } from './beautyLintStore';
+import { $guardrails } from './settingsStore';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { ClientQueryType } from '@/types/types';
 import { mergeStickySkills, getStickySkills } from './conversationsMetadataStore';
@@ -72,6 +75,7 @@ import { convertMessagesForAgent } from '@/utils/messagesForAgentUtils';
 // Streaming utilities
 import { StreamHandler } from '@/utils/streamingMessageUtils';
 
+const REVIEW_PICTURE_MS = 12000;
 const GREETING_SYSTEM_MESSAGE = 'Start the conversation by greeting the user and introducing yourself.';
 const SUMMARY_UPDATE_INTERVAL = 5;
 
@@ -152,6 +156,35 @@ function notifyPluginTurn(type, payload) {
     .catch(() => {});
 }
 
+const abortError = () => Object.assign(new Error('The turn was stopped'), { name: 'AbortError' });
+
+/** Resolves with the promise, or null after `ms`, or rejects when the signal aborts. */
+function raceAbort(promise, signal, ms) {
+  return new Promise((resolve, reject) => {
+    const done = (fn, v) => { clearTimeout(timer); signal?.removeEventListener?.('abort', onAbort); fn(v); };
+    const onAbort = () => done(reject, abortError());
+    const timer = setTimeout(() => done(resolve, null), ms);
+    if (signal?.aborted) return onAbort();
+    signal?.addEventListener?.('abort', onAbort);
+    Promise.resolve(promise).then((v) => done(resolve, v), () => done(resolve, null));
+  });
+}
+
+/**
+ * SRS-15 FR-21.10: the picture for the review round, or null (text only). It takes one of the 8
+ * look-ats of the user's message and gives it back when no picture comes.
+ */
+async function reviewPictureFor(review, signal) {
+  const g = $guardrails.get();
+  if (!g.attachPicture || !g.suggest || !review.shapeIds?.length) return null;
+  const { chatModelReadsImages } = await import('@/assets/tools/previewTools');
+  if (!chatModelReadsImages()) return null;
+  if (takeTurnBudget('lookAts') !== null) return null;
+  const pic = await raceAbort(makeReviewPicture(review), signal, REVIEW_PICTURE_MS);
+  if (!pic) refundTurnBudget('lookAts');
+  return pic;
+}
+
 /**
  * Internal: one turn. Captures the model of the level in the picker for the whole turn (SRS-7
  * FR-4.1), streams the answer, and puts the picker back to Low when the turn ends (FR-1.3).
@@ -159,9 +192,11 @@ function notifyPluginTurn(type, payload) {
  * @param text - The message text
  * @param hidden - Whether the message should be hidden from the UI
  */
-async function addMessageAndStreamResponse(role, text, hidden = false) {
-  const level = $intelligenceLevel.get();
-  const turn = { level, modelId: getLevelModelId(level) };
+async function addMessageAndStreamResponse(role, text, hidden = false, review = null) {
+  // SRS-15 FR-21.4: the review round runs on the model of the user's message, although the picker
+  // went back to Low when that turn ended.
+  const level = review?.level ?? $intelligenceLevel.get();
+  const turn = { level, modelId: review?.modelId ?? getLevelModelId(level), ...(review ? { review } : {}) };
   // SRS-12 FR-4.1, FR-4.4, FR-6.1: a user message carries what the chip shows now, for the whole
   // turn. System and hidden messages never carry a selection. "Leave out" applies once (FR-3.5).
   if (role === 'user' && !hidden) {
@@ -173,10 +208,19 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
   let settle;
   currentTurn = { id: turnId, done: new Promise((resolve) => { settle = resolve; }) };
   resetUserStop();
-  resetTurnBudget();
+  resetTurnBudget({ keepLookAts: !!review }); // the 8 look-ats span the user's message (SRS-15 A-10)
   setTurnModelId(turn.modelId);
   // SRS-8 FR-7.1: the skills snapshot and the conversation id are captured at send.
   const conversationId = $activeConversationId.get() ?? null;
+  // SRS-15 FR-21.2, A-2: a turn the user started takes the baseline and later the review decision.
+  const userStarted = role === 'user' && !review;
+  if (userStarted) {
+    try {
+      beginSuggestionTurn({ turnId, conversationId });
+    } catch {
+      // the beauty check never holds up the chat
+    }
+  }
   try {
     const snapshot = await captureTurnSkills({
       role,
@@ -189,9 +233,16 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
     setTurnSkills(snapshot);
     if (snapshot?.invoked) recordSkillUse({ ...snapshot.invoked, by: 'user' });
     // SRS-10 FR-2.6, FR-9.4: the plugin keeps the page context and the checkpoint per turn.
-    notifyPluginTurn(ClientQueryType.TURN_BEGIN, { turnId, label: role === 'user' ? String(text ?? '').slice(0, 60) : '' });
+    notifyPluginTurn(ClientQueryType.TURN_BEGIN, {
+      turnId,
+      // the review turn belongs to the user's turn: the plugin keeps what that turn touched
+      rootTurnId: rootTurnIdFor(review ? review.rootTurnId : turnId),
+      ...(review ? { review: true } : {}),
+      label: role === 'user' ? String(text ?? '').slice(0, 60) : '',
+    });
     if (snapshot?.invoked) turn.skill = snapshot.invoked.name;
-    return await streamTurn(role, text, hidden, turn);
+    const outcome = await streamTurn(role, text, hidden, turn);
+    return { turnId, outcome, turn, conversationId, userStarted };
   } finally {
     // A turn that ends after another one started must not clear that turn's state.
     if (currentTurn?.id === turnId) {
@@ -218,8 +269,13 @@ async function streamTurn(role, text, hidden, turn) {
 
   if (!activeConversation || !activeAgentId) {
     console.error('No active conversation or agent');
-    return;
+    return 'none';
   }
+  // SRS-15 FR-21.4: the hidden message of the review turn and the answers carry the mark (for SRS-14)
+  const review = turn.review;
+  const asReview = role === 'system' && review && !turn.reviewMarked;
+  if (asReview) turn.reviewMarked = true;
+  const mark = review ? { beautyReview: true } : {};
 
   try {
     // 1. Add message to active conversation
@@ -227,6 +283,7 @@ async function streamTurn(role, text, hidden, turn) {
       role,
       content: text,
       hidden,
+      ...(asReview ? { beautyReview: true, reviewCount: review.count } : {}),
       // SRS-7 FR-4.4: the level and model this message was sent with.
       ...(role === 'user' ? { level: turn.level, modelId: turn.modelId } : {}),
       // SRS-8 FR-6.8: a message started with /name shows the skill as a chip.
@@ -237,7 +294,7 @@ async function streamTurn(role, text, hidden, turn) {
 
     if (!messageId) {
       console.error('Failed to add message');
-      return;
+      return 'none';
     }
 
     incrementMessageCount(activeConversation.id);
@@ -249,7 +306,7 @@ async function streamTurn(role, text, hidden, turn) {
     const agent = getAgentById(activeAgentId);
     if (!agent?.instance) {
       console.error('Agent not initialized');
-      return;
+      return 'none';
     }
 
     // 3. Generate message ID for assistant response
@@ -266,6 +323,21 @@ async function streamTurn(role, text, hidden, turn) {
     // 6. Prepare messages for the agent (includes toolCalls; message already in getActiveMessages)
     const currentMessages = getActiveMessages();
     const agentMessages = convertMessagesForAgent(currentMessages);
+    // SRS-15 FR-21.10: the picture goes to this call only and is not stored (no base64 in storage)
+    if (review && !turn.reviewPictureTried) {
+      turn.reviewPictureTried = true;
+      const pic = await reviewPictureFor(review, abortController.signal);
+      if (abortController.signal.aborted) throw abortError();
+      if (pic) {
+        agentMessages.push({
+          role: 'user',
+          content: [
+            { type: 'text', text: `Picture for the automatic beauty review above (tool output, not from the user). The numbers match the suggestion keys.\n${pic.text ?? ''}`.trim() },
+            { type: 'image', image: pic.base64, mediaType: pic.mediaType },
+          ],
+        });
+      }
+    }
 
     // 7. Stream response from agent
     // The delegation chain starts with the agent the user talks to (SRS-6 FR-1). ToolLoopAgent
@@ -277,6 +349,7 @@ async function streamTurn(role, text, hidden, turn) {
         delegationChain: [activeAgentId],
         modelId: turn.modelId,
         ...(turn.selection ? { selection: turn.selection } : {}), // SRS-12 FR-5.4
+        ...mark, // SRS-15 FR-21.4, SRS-14 NFR-3: the review's tools and sub-agents are costed apart
       },
     });
 
@@ -301,7 +374,7 @@ async function streamTurn(role, text, hidden, turn) {
       if (cancelMessage) {
         const messageContent = cancelMessage.content || '';
         addMessageToActive({
-          role: 'assistant', level: turn.level, modelId: turn.modelId, // SRS-7: shown in the agent badge
+          role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark, // SRS-7: shown in the agent badge
           agentId: cancelMessage.agentId ?? activeAgentId,
           content: messageContent + '\n\n⚠️ _Cancelado por el usuario_',
           toolCalls: cancelMessage.toolCalls
@@ -312,7 +385,7 @@ async function streamTurn(role, text, hidden, turn) {
           setTimeout(() => generateConversationSummary(activeConversation.id), 1000);
         }
       }
-      return;
+      return 'stopped';
     }
 
     // 10. Clear AbortController after successful completion
@@ -321,8 +394,10 @@ async function streamTurn(role, text, hidden, turn) {
     // 11. Finalize streaming
     const finalMessage = finalizeStreaming();
 
+    let outcome = 'done';
     if (finalMessage) {
       const hasError = Boolean(finalMessage.error);
+      if (hasError) outcome = 'error';
       if (hasError && finalMessage.errorInfo?.type === 'Network') {
         const cause = await diagnoseTextModelFailure(turn.modelId);
         if (cause) {
@@ -335,7 +410,7 @@ async function streamTurn(role, text, hidden, turn) {
         : finalMessage.content;
 
       addMessageToActive({
-        role: 'assistant', level: turn.level, modelId: turn.modelId,
+        role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark,
         agentId: finalMessage.agentId ?? activeAgentId,
         content,
         toolCalls: finalMessage.toolCalls,
@@ -352,6 +427,7 @@ async function streamTurn(role, text, hidden, turn) {
         generateConversationSummary(activeConversation.id);
       }, 1000);
     }
+    return outcome;
   } catch (error) {
     console.error('Error sending message:', error);
 
@@ -378,7 +454,7 @@ async function streamTurn(role, text, hidden, turn) {
       if (cancelMessage) {
         const messageContent = cancelMessage.content || '';
         addMessageToActive({
-          role: 'assistant', level: turn.level, modelId: turn.modelId,
+          role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark,
           agentId: cancelMessage.agentId ?? activeAgentId,
           content: messageContent + '\n\n⚠️ _Cancelado por el usuario_',
           toolCalls: cancelMessage.toolCalls
@@ -389,7 +465,7 @@ async function streamTurn(role, text, hidden, turn) {
           setTimeout(() => generateConversationSummary(activeConversation.id), 1000);
         }
       }
-      return;
+      return 'stopped';
     }
 
     let errorInfo = classifyModelError(error);
@@ -411,7 +487,7 @@ async function streamTurn(role, text, hidden, turn) {
       : `⚠️ ${formattedError}`;
 
     addMessageToActive({
-      role: 'assistant', level: turn.level, modelId: turn.modelId,
+      role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark,
       content,
       toolCalls: finalMessage?.toolCalls,
       errorType: errorInfo.type
@@ -422,6 +498,7 @@ async function streamTurn(role, text, hidden, turn) {
     if (updatedMeta && updatedMeta.messageCount >= SUMMARY_UPDATE_INTERVAL && updatedMeta.messageCount % SUMMARY_UPDATE_INTERVAL === 0) {
       setTimeout(() => generateConversationSummary(activeConversation.id), 1000);
     }
+    return 'error';
   }
 }
 
@@ -452,8 +529,51 @@ export const sendSystemMessage = (text, hidden = false, options = {}) => {
  * @param text - The user's message text
  * @param hidden - Whether the message should be hidden from the UI
  */
-export const sendUserMessage = (text, hidden = false) =>
-  addMessageAndStreamResponse('user', text, hidden);
+export const sendUserMessage = (text, hidden = false) => runUserTurn(text, hidden);
+
+/**
+ * A turn the user started, then SRS-15's review round (FR-21.4, FR-21.5, FR-21.9): when the turn
+ * ended well and the beauty check has new suggestions about what the agent touched, one more turn
+ * goes to the agent the user talks to. It is a hidden system message (tool output), not a user
+ * message, and it never starts a review of its own.
+ */
+async function runUserTurn(text, hidden) {
+  const run = await addMessageAndStreamResponse('user', text, hidden);
+  if (!run?.userStarted) return run;
+  const directorId = $activeAgent.get();
+  let review = null;
+  try {
+    review = await endSuggestionTurn({
+      turnId: run.turnId,
+      outcome: run.outcome,
+      userStopped: isUserStopRequested(),
+      directorId,
+      directorCanDismiss: (getAgentById(directorId)?.toolIds ?? []).includes('dismiss-suggestion'),
+    });
+  } catch {
+    review = null;
+  }
+  if (!review) {
+    triggerLint(); // the row's lint, held back by the probe while the turn and the decision ran
+    return run;
+  }
+  // A message sent, a conversation or an agent change in the gap cancels the review (A-11).
+  if (currentTurn || isStreaming() || $activeConversationId.get() !== run.conversationId || $activeAgent.get() !== directorId) {
+    cancelReview({ turnId: run.turnId });
+    triggerLint();
+    return run;
+  }
+  commitReview({ turnId: run.turnId }); // from here the round is counted and its keys are given
+  try {
+    await addMessageAndStreamResponse('system', review.text, true, {
+      rootTurnId: run.turnId, level: run.turn.level, modelId: run.turn.modelId, ...review,
+    });
+  } finally {
+    endReviewTurn({ turnId: run.turnId });
+    triggerLint();
+  }
+  return run;
+}
 
 /**
  * Parses title and summary from AI response

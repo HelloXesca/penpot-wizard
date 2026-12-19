@@ -66,7 +66,7 @@ export const CATEGORY_ICONS = {
 
 const CODE_IDS = new Set(['run-script', 'describe-api']);
 const KNOWLEDGE_IDS = new Set(['penpot-user-guide-rag', 'design-styles-rag']);
-const MEDIA_IDS = new Set(['get-icon-list', 'draw-icon']);
+const MEDIA_IDS = new Set(['get-icon-list', 'draw-icon', 'render-preview', 'look-at']);
 
 export function getToolCategory(tool) {
   if (CODE_IDS.has(tool.id)) return 'code';

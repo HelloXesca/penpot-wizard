@@ -1,0 +1,25 @@
+.guardrails { padding: 12px 16px; font-size: 13px; color: var(--foreground-primary); overflow-y: auto; }
+.indent { margin-left: 16px; }
+.switchRow { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; margin: 6px 0; }
+.switchRow .help { grid-column: 2; }
+.dim { opacity: 0.55; }
+.help { margin: 0; font-size: 12px; color: var(--foreground-secondary); }
+.table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.table th, .table td { text-align: left; vertical-align: top; padding: 4px 6px; border-bottom: 1px solid var(--background-quaternary); font-weight: 400; }
+.table th[scope='row'] { font-weight: 600; }
+.table th[scope='row'] .help { display: block; font-weight: 400; }
+.button { font: inherit; font-size: 12px; margin: 4px 4px 4px 0; padding: 4px 8px; color: var(--foreground-primary); background: var(--background-secondary); border: 1px solid var(--background-quaternary); border-radius: 6px; cursor: pointer; }
+.button[aria-pressed='true'] { background: var(--background-quaternary); }
+.button:focus-visible, .switchRow input:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(106, 154, 132, 0.45); }
+.actionsRow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0; }
+.report { width: 100%; min-height: 120px; font-size: 12px; }
+.visuallyHidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* FR-23.4: at 320 px the rule rows stack: name and description, then the switches with labels */
+@media (max-width: 360px) {
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .ruleRow { display: block; padding: 6px 0; border-bottom: 1px solid var(--background-quaternary); }
+  .ruleRow th, .ruleRow td { display: block; border: none; padding: 2px 0; }
+  .ruleRow td::before { content: attr(data-label) ': '; color: var(--foreground-secondary); }
+  .ruleRow td { display: flex; align-items: center; gap: 6px; }
+}

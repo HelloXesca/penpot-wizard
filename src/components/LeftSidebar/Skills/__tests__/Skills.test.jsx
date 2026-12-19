@@ -113,6 +113,9 @@ describe('Skills tab (FR-3.1)', () => {
     act(() => button('Review').click())
     await flush()
     expect(container.querySelector('[aria-label="Review skill"]')).not.toBeNull()
+    // The review prepares the skill asynchronously; under a loaded full-suite run one tick is not
+    // always enough, so wait (bounded) for the button to become enabled.
+    for (let i = 0; i < 50 && button('Add skill')?.disabled; i += 1) await flush()
     const add = button('Add skill')
     expect(add.disabled).toBe(false)
     await act(async () => { add.click() })

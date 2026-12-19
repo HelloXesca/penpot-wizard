@@ -1,0 +1,298 @@
+// SRS-15 AC-18, AC-23 (FR-21.4, FR-21.5, FR-21.9, FR-21.10): the turn code around the review round.
+// Real: conversationActionsStore, turnBudget, settingsStore. Mocked as in srs12.turn.test.js, and
+// beautyReview (its decisions are tested in beautyReview.test.js; here only the wiring).
+import '@/stores/__tests__/beautyMemoryStorage'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+const streams = []
+let onStream = () => {}
+let canDismiss = true
+const agent = {
+  toolIds: ['dismiss-suggestion'],
+  instance: {
+    stream: vi.fn(async ({ experimental_context, messages }) => {
+      streams.push({ ctx: experimental_context, messages: [...messages] })
+      await onStream(streams.length)
+      return { fullStream: (async function* () {})() }
+    }),
+  },
+}
+const activeAgent = { value: null }
+
+vi.mock('@/stores/agentsStore', async () => {
+  const { atom } = await import('nanostores')
+  const $activeAgent = atom('a')
+  activeAgent.value = $activeAgent
+  return { getAgentById: () => ({ ...agent, toolIds: canDismiss ? agent.toolIds : [] }), $activeAgent, setActiveAgent: vi.fn(), $combinedAgents: atom([{ id: 'a' }]) }
+})
+vi.mock('@/stores/skillsStore', () => ({ captureTurnSkills: async () => null }))
+vi.mock('@/stores/conversationsMetadataStore', () => ({
+  createConversationMetadata: vi.fn(), getMetadataById: () => ({ messageCount: 1 }), incrementMessageCount: vi.fn(),
+  updateTitleAndSummary: vi.fn(), getMetadataByAgent: vi.fn(), mergeStickySkills: vi.fn(), getStickySkills: () => [],
+}))
+const added = []
+const conv = { id: 'conv' }
+vi.mock('@/stores/activeConversationStore', async () => {
+  const { atom } = await import('nanostores')
+  const $activeConversationId = atom('conv')
+  conv.atom = $activeConversationId
+  return {
+    $activeConversationId, $activeConversationFull: atom({ id: 'conv' }),
+    loadActiveConversation: vi.fn(), clearActiveConversation: vi.fn(),
+    addMessageToActive: (m) => { added.push(m); return `id${added.length}` }, getActiveMessages: () => [],
+  }
+})
+let aborting = []
+let finalMsg = null
+let streaming = false
+let userStop = false
+vi.mock('@/stores/streamingMessageStore', () => ({
+  $streamingMessage: { get: () => null }, startStreaming: vi.fn(), finalizeStreaming: () => finalMsg, isStreaming: () => streaming,
+  setPendingAction: vi.fn(), clearPendingAction: vi.fn(), getPendingAction: vi.fn(), cancelStreamingWithMessage: vi.fn(),
+  setStreamingError: vi.fn(), createAbortController: () => new AbortController(), clearAbortController: vi.fn(),
+  isStreamAborting: () => aborting.shift() || false, resetAbortFlag: vi.fn(),
+  getPendingHandoff: () => null, clearPendingHandoff: vi.fn(),
+  setTurnHolders: vi.fn(), setTurnModelId: vi.fn(),
+  setTurnSkills: vi.fn(), getTurnSkillUses: () => [], clearTurnSkills: vi.fn(), recordSkillUse: vi.fn(),
+  requestUserStop: vi.fn(), resetUserStop: vi.fn(), isUserStopRequested: () => userStop, abortCurrentStream: vi.fn(),
+}))
+vi.mock('@/utils/messagesStorageUtils', () => ({ deleteConversationData: vi.fn(), saveMessagesToStorage: vi.fn(), loadMessagesFromStorage: () => [] }))
+vi.mock('@/utils/messagesForAgentUtils', () => ({ convertMessagesForAgent: (m) => m }))
+vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class { async handleStream() { return '' } } }))
+vi.mock('@/utils/modelUtils', () => ({ createModelInstance: vi.fn() }))
+vi.mock('openai', () => ({ default: class { get models() { return { list: async () => ({ data: [] }) } } } }))
+const plugin = vi.fn(async () => ({ success: true }))
+vi.mock('@/utils/pluginUtils', () => ({ sendMessageToPlugin: (...a) => plugin(...a) }))
+
+// the review module: only the wiring is under test
+const R = {
+  begin: vi.fn(), commit: vi.fn(), end: vi.fn(), endReview: vi.fn(), cancel: vi.fn(), picture: vi.fn(),
+}
+vi.mock('@/stores/beautyReview', () => ({
+  beginSuggestionTurn: (...a) => R.begin(...a), endSuggestionTurn: (...a) => R.end(...a),
+  rootTurnIdFor: (id) => `s:${id}`, commitReview: (...a) => R.commit(...a), endReviewTurn: (...a) => R.endReview(...a), cancelReview: (...a) => R.cancel(...a), makeReviewPicture: (...a) => R.picture(...a),
+}))
+const lint = { triggerLint: vi.fn() }
+vi.mock('@/stores/beautyLintStore', () => lint)
+let reads = true
+vi.mock('@/assets/tools/previewTools', () => ({ chatModelReadsImages: () => reads }))
+
+const { sendUserMessage, sendSystemMessage } = await import('@/stores/conversationActionsStore')
+const settings = await import('@/stores/settingsStore')
+const budget = await import('@/stores/turnBudget')
+
+const TEXT = ['gpt-6-luna', 'gpt-6.3-sol'].map((id) => ({ id, name: id, provider: 'openai' }))
+const REVIEW = { text: 'REVIEW TEXT', count: 2, keys: ['k1', 'k2'], shapeIds: ['s1', 's2'] }
+const T = () => R.begin.mock.calls[0][0].turnId // the turn counter is module state: ids are not 1 after earlier tests
+const begins = () => plugin.mock.calls.filter((c) => c[0] === 'TURN_BEGIN').map((c) => c[1])
+
+beforeEach(() => {
+  streams.length = 0; added.length = 0; aborting = []; finalMsg = null; streaming = false; userStop = false; canDismiss = true; reads = true
+  onStream = () => {}
+  plugin.mockClear()
+  for (const f of [...Object.values(R), lint.triggerLint]) f.mockReset()
+  R.end.mockResolvedValue(null)
+  R.picture.mockResolvedValue({ ok: true, base64: 'B64', mediaType: 'image/png', text: 'PIC TEXT' })
+  conv.atom.set('conv'); activeAgent.value.set('a')
+  settings.$primaryProvider.set('openai'); settings.$openaiApiKey.set('k'); settings.$isValidatedOpenai.set(true)
+  settings.$modelCatalog.set({ openai: { text: TEXT, image: [] } })
+  settings.$levelModels.set({})
+  settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, reviewAfterTurn: true, attachPicture: false, rules: {} })
+  settings.resetIntelligenceLevel()
+  budget.resetTurnBudget()
+})
+
+describe('SRS-15 AC-18 the review turn (FR-21.4, FR-21.9)', () => {
+  it('SRS-15 AC-18: after a normal turn the baseline starts, the decision runs and the review is one hidden system message', async () => {
+    R.end.mockResolvedValueOnce(REVIEW)
+    finalMsg = { content: 'done', agentId: 'a', toolCalls: [] }
+    await sendUserMessage('make a card')
+    expect(R.begin).toHaveBeenCalledWith({ turnId: T(), conversationId: 'conv' })
+    expect(R.end).toHaveBeenCalledWith({ turnId: T(), outcome: 'done', userStopped: false, directorId: 'a', directorCanDismiss: true })
+    expect(added.map((m) => m.role)).toEqual(['user', 'assistant', 'system', 'assistant'])
+    expect(added[2]).toMatchObject({ role: 'system', content: 'REVIEW TEXT', hidden: true, beautyReview: true, reviewCount: 2 })
+    expect(added[0].beautyReview).toBeUndefined()
+    expect(added[1].beautyReview).toBeUndefined()
+    expect(added[3].beautyReview).toBe(true) // the review's answer is marked (SRS-14)
+    expect(streams).toHaveLength(2)
+    expect(streams[1].ctx.beautyReview).toBe(true)
+    expect(streams[0].ctx.beautyReview).toBeUndefined()
+    expect(R.endReview).toHaveBeenCalledWith({ turnId: T() })
+    expect(R.commit).toHaveBeenCalledWith({ turnId: T() })
+    expect(R.begin).toHaveBeenCalledTimes(1) // the review turn takes no baseline
+    expect(R.end).toHaveBeenCalledTimes(1) // and never decides again (G_NO_CHAIN by structure)
+  })
+
+  it('SRS-15 AC-18: TURN_BEGIN carries the same rootTurnId for both turns', async () => {
+    R.end.mockResolvedValueOnce(REVIEW)
+    await sendUserMessage('make a card')
+    expect(begins()).toMatchObject([{ turnId: T(), rootTurnId: `s:${T()}` }, { turnId: T() + 1, rootTurnId: `s:${T()}`, review: true }])
+    expect(begins()[0].review).toBeUndefined()
+  })
+
+  it('SRS-15 AC-18: the review runs on the level and model of the user message, although the picker went back to Low', async () => {
+    settings.setIntelligenceLevel('high')
+    R.end.mockResolvedValueOnce(REVIEW)
+    await sendUserMessage('plan')
+    expect(settings.$intelligenceLevel.get()).toBe('low')
+    expect(streams.map((s) => s.ctx.modelId)).toEqual(['gpt-6.3-sol', 'gpt-6.3-sol'])
+    expect(added[1]).toMatchObject({ role: 'system' })
+  })
+
+  it('SRS-15 AC-23 NFR-7: the 8 look-ats span the user message: 8 taken in the first turn, the review turn gets none', async () => {
+    R.end.mockResolvedValueOnce(REVIEW)
+    let refusal = 'unset'
+    onStream = (n) => {
+      if (n === 1) for (let i = 0; i < 8; i += 1) expect(budget.takeTurnBudget('lookAts')).toBeNull()
+      if (n === 2) refusal = budget.takeTurnBudget('lookAts')
+    }
+    await sendUserMessage('x')
+    expect(refusal).toMatch(/look-at limit reached/)
+  })
+
+  it('SRS-15 AC-18: a new user message resets the look-ats', async () => {
+    onStream = (n) => { if (n === 1) for (let i = 0; i < 8; i += 1) budget.takeTurnBudget('lookAts') }
+    await sendUserMessage('x')
+    onStream = () => {}
+    await sendUserMessage('y')
+    expect(budget.getTurnBudgetUse().lookAts).toBe(0)
+  })
+
+  it('SRS-15 AC-18: no review, no extra turn and a lint for the row when the decision says none', async () => {
+    await sendUserMessage('x')
+    expect(streams).toHaveLength(1)
+    expect(R.endReview).not.toHaveBeenCalled()
+    expect(lint.triggerLint).toHaveBeenCalled()
+  })
+
+  it('SRS-15 AC-18: system messages (greeting, handoff) take no baseline and no review', async () => {
+    await sendSystemMessage('Start the conversation', true)
+    expect(R.begin).not.toHaveBeenCalled()
+    expect(R.end).not.toHaveBeenCalled()
+  })
+
+  it('SRS-15 AC-18 FR-21.9: the decision goes to the active agent and knows whether it can dismiss', async () => {
+    canDismiss = false
+    await sendUserMessage('x')
+    expect(R.end).toHaveBeenCalledWith(expect.objectContaining({ directorId: 'a', directorCanDismiss: false }))
+  })
+
+  it.each([
+    ['Stop (the stream was aborted)', () => { aborting = [true] }, 'stopped'],
+    ['an error in the stream', () => { finalMsg = { content: '', error: 'boom', agentId: 'a' } }, 'error'],
+    ['an exception', () => { agent.instance.stream.mockImplementationOnce(async () => { throw new TypeError('bad') }); vi.spyOn(console, 'error').mockImplementation(() => {}) }, 'error'],
+  ])('SRS-15 AC-18 FR-21.5: %s gives the outcome %s to the decision', async (_n, setup, outcome) => {
+    setup()
+    await sendUserMessage('x')
+    expect(R.end).toHaveBeenCalledWith(expect.objectContaining({ outcome }))
+  })
+
+  it('SRS-15 AC-18 FR-21.5: the Stop flag is passed on', async () => {
+    userStop = true
+    await sendUserMessage('x')
+    expect(R.end).toHaveBeenCalledWith(expect.objectContaining({ userStopped: true }))
+  })
+
+  it('SRS-15 AC-18 FR-21.5: a message sent in the gap cancels the review', async () => {
+    R.end.mockImplementationOnce(async () => { streaming = true; return REVIEW })
+    await sendUserMessage('x')
+    expect(streams).toHaveLength(1)
+    expect(R.cancel).toHaveBeenCalledWith({ turnId: T() })
+    expect(R.commit).not.toHaveBeenCalled() // a cancelled review is never committed
+  })
+
+  it.each([
+    ['the conversation changed', () => conv.atom.set('other')],
+    ['the agent changed', () => activeAgent.value.set('b')],
+  ])('SRS-15 AC-18 FR-21.5: %s in the gap cancels the review', async (_n, change) => {
+    R.end.mockImplementationOnce(async () => { change(); return REVIEW })
+    await sendUserMessage('x')
+    expect(streams).toHaveLength(1)
+    expect(R.cancel).toHaveBeenCalled()
+  })
+
+  it('SRS-15 AC-18 FR-21.5: Stop during the review ends it with the cancel message and starts no further review', async () => {
+    R.end.mockResolvedValueOnce(REVIEW)
+    finalMsg = { content: 'half', agentId: 'a', toolCalls: [] }
+    onStream = (n) => { if (n === 2) aborting = [true] }
+    await sendUserMessage('x')
+    const last = added[added.length - 1]
+    expect(last).toMatchObject({ role: 'assistant', beautyReview: true })
+    expect(last.content).toMatch(/Cancelado por el usuario/)
+    expect(R.end).toHaveBeenCalledTimes(1)
+    expect(R.endReview).toHaveBeenCalledWith({ turnId: T() })
+    expect(plugin.mock.calls.filter((c) => c[0] === 'TURN_END')).toHaveLength(2)
+  })
+})
+
+describe('SRS-15 AC-23 the review picture (FR-21.10)', () => {
+  const imageParts = (messages) => messages.flatMap((m) => (Array.isArray(m.content) ? m.content.filter((p) => p.type === 'image') : []))
+  const withPicture = async () => {
+    settings.setGuardrail('attachPicture', true)
+    R.end.mockResolvedValueOnce(REVIEW)
+    await sendUserMessage('x')
+  }
+
+  it('SRS-15 AC-23: off by default: no picture is made', async () => {
+    R.end.mockResolvedValueOnce(REVIEW)
+    await sendUserMessage('x')
+    expect(R.picture).not.toHaveBeenCalled()
+    expect(imageParts(streams[1].messages)).toHaveLength(0)
+  })
+
+  it('SRS-15 AC-23: on and the model reads images: one image part for this call only, one look-at taken, nothing stored', async () => {
+    await withPicture()
+    expect(R.picture).toHaveBeenCalledWith(expect.objectContaining({ shapeIds: ['s1', 's2'], keys: ['k1', 'k2'] }))
+    const parts = imageParts(streams[1].messages)
+    expect(parts).toEqual([{ type: 'image', image: 'B64', mediaType: 'image/png' }])
+    const last = streams[1].messages[streams[1].messages.length - 1]
+    expect(last.role).toBe('user')
+    expect(last.content[0].text).toContain('tool output, not from the user')
+    expect(last.content[0].text).toContain('PIC TEXT')
+    expect(JSON.stringify(added)).not.toContain('B64')
+    expect(budget.getTurnBudgetUse().lookAts).toBe(1)
+  })
+
+  it('SRS-15 AC-23: on and the model does not read images: no picture and no look-at taken', async () => {
+    reads = false
+    await withPicture()
+    expect(R.picture).not.toHaveBeenCalled()
+    expect(budget.getTurnBudgetUse().lookAts).toBe(0)
+  })
+
+  it('SRS-15 AC-23: the suggestions master switch off: no picture', async () => {
+    settings.setGuardrail('attachPicture', true)
+    R.end.mockImplementationOnce(async () => { settings.setGuardrail('suggest', false); return REVIEW })
+    await sendUserMessage('x')
+    expect(R.picture).not.toHaveBeenCalled()
+  })
+
+  it('SRS-15 AC-23: at the limit of 8 look-ats the review goes without a picture', async () => {
+    onStream = (n) => { if (n === 1) for (let i = 0; i < 8; i += 1) budget.takeTurnBudget('lookAts') }
+    await withPicture()
+    expect(R.picture).not.toHaveBeenCalled()
+    expect(streams).toHaveLength(2)
+  })
+
+  it('SRS-15 AC-23: a picture that fails gives text only and the look-at is given back', async () => {
+    R.picture.mockResolvedValue(null)
+    await withPicture()
+    expect(imageParts(streams[1].messages)).toHaveLength(0)
+    expect(budget.getTurnBudgetUse().lookAts).toBe(0)
+    expect(streams).toHaveLength(2)
+  })
+
+  it('SRS-15 AC-23: a picture that throws is the same as none', async () => {
+    R.picture.mockRejectedValue(new Error('no canvas'))
+    await withPicture()
+    expect(imageParts(streams[1].messages)).toHaveLength(0)
+    expect(streams).toHaveLength(2)
+  })
+
+  it('SRS-15 AC-23: a review with no shapes needs no picture', async () => {
+    settings.setGuardrail('attachPicture', true)
+    R.end.mockResolvedValueOnce({ ...REVIEW, shapeIds: [] })
+    await sendUserMessage('x')
+    expect(R.picture).not.toHaveBeenCalled()
+  })
+})

@@ -15,6 +15,15 @@ const MessageHistory = memo(({ messages }) => {
   return (
     <>
       {messages.map((message) => {
+        // SRS-15 FR-21.4: the automatic review is hidden as a message; one muted line says it happened
+        if (message.beautyReview && message.role === 'system') {
+          const n = message.reviewCount ?? 0
+          return (
+            <div key={message.id} className={styles.reviewLine} role="note">
+              Beauty review: {n} {n === 1 ? 'suggestion' : 'suggestions'} sent to the agent
+            </div>
+          )
+        }
         return !message.hidden && (
           <div
             key={message.id}

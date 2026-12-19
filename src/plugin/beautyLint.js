@@ -1,0 +1,120 @@
+// Beauty lint engine (SRS-15 FR-1, FR-9, NFR-4, NFR-5). Pure: no `penpot`. Runs in the panel (src/utils/beautyLintClient.js) and in tests; not in plugin.js.
+//
+//   lintDesign(root, options?) -> { checked, skipped, findings, units, truncated, dropped, rules }
+//
+// `root` is the plain node tree of beautyTree.js (see the plan, section 1). Rules live in
+// beautyRules/; a rule is { id, name, levels, need, siblings, run(ctx), summarizer?, unitScores? }.
+import { DEFAULT_RULE_IDS, RULES } from './beautyRules';
+import { mergeCopies } from './beautyRules/copies';
+import { cleanName, findingKey, mergeTolerances } from './beautyRules/shared';
+import { buildIndex, ownerOf, publicUnits, rollUp } from './designUnits';
+
+export const RULE_IDS = RULES.map((r) => r.id);
+export { DEFAULT_RULE_IDS };
+
+const SKIP_REASONS = ['hidden', 'transparent', 'tiny', 'invalid', 'rotated', 'mixed', 'depth', 'textUnknown', 'contrastUnknown', 'contrastCap', 'tooManyChildren'];
+const GEOMETRY = new Set(['B-1', 'B-2', 'B-3', 'B-5', 'B-6', 'B-10', 'B-11']);
+
+/** Field groups the tree builder must read for these rules. */
+export function neededFields(ruleIds) {
+  const set = new Set();
+  for (const r of RULES) if (!ruleIds || ruleIds.includes(r.id)) for (const f of r.need ?? []) set.add(f);
+  return [...set];
+}
+
+export function lintDesign(root, options = {}) {
+  const tol = mergeTolerances(options.tolerances);
+  const all = [...RULES, ...(options.extraRules ?? [])];
+  const active = Array.isArray(options.rules) ? all.filter((r) => options.rules.includes(r.id)) : all.filter((r) => !r.optIn);
+  const maxFindings = options.maxFindings ?? 300;
+  const index = buildIndex(root, {
+    tolerances: tol,
+    summarizers: active.map((r) => r.summarizer).filter(Boolean),
+    maxNodes: options.maxNodes ?? 4000,
+    maxDepth: options.maxDepth ?? 30,
+  });
+  const skipped = {};
+  for (const k of SKIP_REASONS) skipped[k] = index.skipped[k] ?? 0;
+
+  const drafts = [];
+  const cache = new Map();
+  const ctx = {
+    index,
+    tol,
+    options,
+    pageBackground: options.pageBackground ?? null,
+    libraryColours: options.libraryColours ?? null,
+    cache,
+    report: (d) => drafts.push(d),
+    skip: (reason, n = 1) => { skipped[reason] = (skipped[reason] ?? 0) + n; },
+  };
+  const order = new Map(all.map((r, i) => [r.id, i]));
+
+  for (const rule of active) {
+    ctx.rule = rule;
+    rule.run(ctx);
+  }
+
+  const seen = new Set();
+  let findings = [];
+  const pathOf = new WeakMap();
+  for (const d of mergeCopies(index, drafts)) {
+    const ids = d.shapes.map((s) => s.node.id);
+    const owner = ownerOf(index, d.ownerIds ?? [...ids, ...(d.container ? [d.container.node.id] : [])]);
+    const key = findingKey({ rule: d.rule, variant: d.variant, shapeIds: d.container ? [...ids, d.container.node.id] : ids, ...d.keyNumbers });
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const f = {
+      rule: d.rule,
+      level: d.level,
+      shapes: d.shapes.map((s) => ({ id: s.node.id, name: cleanName(s.node) })),
+      ...(d.container ? { container: { id: d.container.node.id, name: cleanName(d.container.node) } } : {}),
+      owner: { id: owner.id, name: owner.name, role: owner.role, path: owner.path },
+      measured: d.measured,
+      limit: d.limit,
+      excess: d.excess,
+      fix: d.fix,
+      message: d.message,
+      key,
+      // always a boolean (SRS-15 FR-21.2): the rule says so, else a lone shape that is the owner itself
+      unitLevel: typeof d.unitLevel === 'boolean' ? d.unitLevel : d.shapes.length === 1 && !d.container && d.shapes[0].node.id === owner.id,
+      ...(d.copies > 1 ? { copies: d.copies } : {}),
+      ...(options.layoutStale && GEOMETRY.has(d.rule) && d.shapes.some((s) => s.node.type === 'text') ? { stale: true } : {}),
+    };
+    // plain JSON: no undefined, NaN or -0
+    const plain = JSON.parse(JSON.stringify(f));
+    pathOf.set(plain, owner.pathIds.join('/'));
+    findings.push(plain);
+  }
+
+  const pathKey = (f) => pathOf.get(f);
+  findings.sort(
+    (a, b) =>
+      (a.level === b.level ? 0 : a.level === 'warning' ? -1 : 1) ||
+      b.excess - a.excess ||
+      (order.get(a.rule) ?? 0) - (order.get(b.rule) ?? 0) ||
+      (pathKey(a) < pathKey(b) ? -1 : pathKey(a) > pathKey(b) ? 1 : 0) ||
+      (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+  );
+
+  rollUp(index, findings);
+  for (const rule of active) {
+    if (!rule.unitScores) continue;
+    for (const u of index.units) {
+      const s = rule.unitScores(u, ctx);
+      if (s) u.scores[rule.id] = s;
+    }
+  }
+  const dropped = Math.max(0, findings.length - maxFindings);
+  if (dropped) findings = findings.slice(0, maxFindings);
+
+  return {
+    checked: index.checked,
+    skipped,
+    findings,
+    units: publicUnits(index),
+    truncated: index.truncated || index.order.some((i) => i.node.cut === 'cap' || i.node.cut === 'time'),
+    dropped,
+    rules: active.map((r) => r.id),
+  };
+}

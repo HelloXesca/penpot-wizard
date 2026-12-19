@@ -12,6 +12,7 @@
 // is only known inside the handler (FR-4.3, FR-4.4: more than 50 shapes changed).
 import { errorText, fail, pp, shapeOnCurrentPage } from './common';
 import { outerUndoOpen } from './undoDepth';
+import { beforeRequest, afterRequest } from './touched';
 import {
   checkPageWrite,
   ensureCheckpoint,
@@ -50,6 +51,9 @@ const truthy = (v, ...args) => (typeof v === 'function' ? !!v(...args) : !!v);
 
 export async function runGated(type, payload, handler, meta = {}) {
   let input = payload;
+  // SRS-15 R-1: a request the panel sends for its own UI (Show on a finding) must not take the
+  // rollback notice that belongs to the agent's next tool result (FR-12.3).
+  const withNotice = payload?.fromPanel === true ? (r) => r : takeNotice;
 
   if (meta.pageWrite) {
     const refusal = checkPageWrite(pageIdOf(payload));
@@ -67,6 +71,8 @@ export async function runGated(type, payload, handler, meta = {}) {
     if (!ck.ok) return withNotice(fail(ck.message, { checkpointFailed: true }));
   }
 
+  // SRS-15 FR-21.2: remember what the agent touched (reads parents before the handler runs).
+  const pre = beforeRequest(type, payload, meta);
   const ctx = { ensureCheckpoint, turn: getTurnState };
   const history = pp()?.history;
   const grouping = !!meta.undo && !outerUndoOpen() && typeof history?.undoBlockBegin === 'function';
@@ -87,11 +93,12 @@ export async function runGated(type, payload, handler, meta = {}) {
     }
   }
 
+  if (pre) afterRequest(type, payload, result, pre);
   if (result?.success && meta.pageRead && truthy(meta.pageRead, payload, result)) notePageRead();
   return withNotice(result);
 }
 
-function withNotice(result) {
+function takeNotice(result) {
   const notice = takeRollbackNotice();
   if (!notice || !result || typeof result !== 'object') return result;
   return {

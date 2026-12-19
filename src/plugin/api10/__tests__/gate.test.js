@@ -152,6 +152,17 @@ describe('rollback notice (FR-12.3)', () => {
   })
 })
 
+describe('rollback notice and the panel (SRS-15 R-1)', () => {
+  it('SRS-15 AC-6: a request marked fromPanel does not take the rollback notice; the next agent call does', async () => {
+    beginTurn({})
+    noteRollback()
+    const r = await runGated('X', { fromPanel: true }, okHandler, {})
+    expect(r.payload.notice).toBeUndefined()
+    const r2 = await runGated('X', {}, okHandler, {})
+    expect(r2.payload.notice).toMatch(/Penpot undid recent changes/)
+  })
+})
+
 describe('turn queries', () => {
   it('TURN_BEGIN records the page the user is on; TURN_END clears the turn', async () => {
     await dispatchClientQuery(T.TURN_BEGIN, { label: 'hello' })

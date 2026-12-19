@@ -38,15 +38,21 @@ export function parseAcIds(srsText) {
   return ids
 }
 
+// An AC id written right after another SRS's id ("SRS-15 AC-18") belongs to that SRS, not SRS-3.
+const OTHER_SRS_AC_RE = /SRS-(?!3\b)\d+[\s:,-]*AC-\d+/g
+
+/** SRS-3 AC ids in `text`, leaving out ids qualified by another SRS. */
+const srs3Ids = (text) => text.replace(OTHER_SRS_AC_RE, '').match(AC_RE) || []
+
 /** AC ids referenced by one test file (titles and @covers comments). */
 export function extractCoverage(fileText) {
   const found = new Set()
   for (const line of fileText.split('\n')) {
     const covers = line.match(/^\s*(?:\/\/|\/\*|\*).*@covers\b(.*)$/)
-    if (covers) for (const id of covers[1].match(AC_RE) || []) found.add(id)
+    if (covers) for (const id of srs3Ids(covers[1])) found.add(id)
     // title: describe/it/test(.only|.skip|.each(...))( 'title' | "title" | `title`
     const title = line.match(/\b(?:describe|it|test)(?:\.(?:only|skip|todo|concurrent))?\s*\(\s*(['"`])(.*)$/)
-    if (title) for (const id of title[2].match(AC_RE) || []) found.add(id)
+    if (title) for (const id of srs3Ids(title[2])) found.add(id)
   }
   return found
 }

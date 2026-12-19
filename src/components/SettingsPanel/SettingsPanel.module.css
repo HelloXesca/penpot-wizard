@@ -133,3 +133,17 @@
   background-color: var(--background-secondary);
   border-bottom: 1px solid var(--background-quaternary);
 }
+
+/* SRS-15: five tabs must fit at 320 px */
+@media (max-width: 400px) {
+  .tab {
+    padding: 12px 4px;
+    font-size: 12px;
+    gap: 3px;
+    min-width: 0;
+  }
+  .tabIcon {
+    width: 14px;
+    height: 14px;
+  }
+}
