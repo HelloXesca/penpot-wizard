@@ -26,6 +26,7 @@ inductive RepoPath where
   | licenseFile
   -- images copied to `.github/assets/readme/` (FR-17)
   | wordmarkDark | wordmarkLight | ogCard | demoGif
+  | penpotLogo | penpotLogoLight  -- the Penpot logo after "AI Wizard for", as on the website header
   | featureArt        -- the nine feature SVGs, one value: `Content.lean` checks them per card
   | galleryArt        -- the four gallery JPEGs
   deriving DecidableEq, Repr
@@ -44,6 +45,7 @@ def existsBefore : RepoPath → Bool
   | .docPluginComm | .docShapes | .docPaths | .docDevelopment => false
   | .contributingMd => false
   | .wordmarkDark | .wordmarkLight | .ogCard | .demoGif
+  | .penpotLogo | .penpotLogoLight
   | .featureArt | .galleryArt => false
   | _ => true
 
@@ -56,7 +58,7 @@ def oldReadmeLinks : List RepoPath := guides
 
 /-- FR-1.1: relative links and images of the new README. -/
 def readmeLinks (gifRecorded : Bool) : List RepoPath :=
-  [.wordmarkDark, .wordmarkLight] ++
+  [.wordmarkDark, .wordmarkLight, .penpotLogo, .penpotLogoLight] ++
   (if gifRecorded then [.demoGif] else [.ogCard]) ++
   [.featureArt, .galleryArt, .contributingMd, .licenseFile]
 
@@ -91,9 +93,10 @@ theorem demo_slot_filled :
     ∀ g : Bool, RepoPath.demoGif ∈ readmeLinks g ∨ RepoPath.ogCard ∈ readmeLinks g := by
   decide
 
-/-- FR-4.2: both wordmarks are linked, for light and dark GitHub themes. -/
+/-- FR-4.2: the wordmark and the Penpot logo are linked in both versions, for light and dark GitHub themes. -/
 theorem both_themes : ∀ g : Bool,
-    RepoPath.wordmarkDark ∈ readmeLinks g ∧ RepoPath.wordmarkLight ∈ readmeLinks g := by
+    RepoPath.wordmarkDark ∈ readmeLinks g ∧ RepoPath.wordmarkLight ∈ readmeLinks g ∧
+    RepoPath.penpotLogo ∈ readmeLinks g ∧ RepoPath.penpotLogoLight ∈ readmeLinks g := by
   decide
 
 /-! ## Badges (FR-4.3) -/

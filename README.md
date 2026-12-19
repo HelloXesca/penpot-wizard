@@ -1,7 +1,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/wordmark-aiwizard-for-light.svg">
-    <img src=".github/assets/readme/wordmark-aiwizard-for.svg" alt="AI Wizard for Penpot" width="360">
+    <img src=".github/assets/readme/wordmark-aiwizard-for.svg" alt="AI Wizard for" height="48" align="middle">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/penpot-logo-light.svg">
+    <img src=".github/assets/readme/penpot-logo.svg" alt="Penpot" height="74" align="middle">
   </picture>
 </p>
 

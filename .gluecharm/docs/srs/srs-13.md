@@ -11,7 +11,8 @@
 - D-1 to D-5 decided as proposed (§8).
 - FR-3.1, FR-10: the section is "Privacy and security", not "Privacy". It keeps the seven security points the old README had (approvals, analytics, links, stop), which are about security as much as privacy.
 - FR-17.4 added: the README copies of the nine feature SVGs get a rounded `#f3f5f1` background (the website's `--bg-alt`). The originals are transparent with dark green strokes, which almost disappear on GitHub's dark theme.
-- §10: `CONTRIBUTING.md` also links `README.md` and `CLAUDE.md`; the model lists them (19 paths, was 17).
+- §10: `CONTRIBUTING.md` also links `README.md` and `CLAUDE.md`; the model lists them.
+- FR-4.2 (after review of PR #15): the first version showed only "AI Wizard for", because the website's header adds the Penpot logo as a separate image. The README now adds it too, with a light copy for the dark theme; the model lists both (21 paths, was 17).
 
 ## 1. Purpose
 
@@ -86,7 +87,7 @@ This SRS specifies a new README, a `CONTRIBUTING.md`, a check script, and the Gi
 
 ### FR-4: Hero
 - **FR-4.1** First on the page, centered: the wordmark, the tagline, the badges, a link row.
-- **FR-4.2** The wordmark uses `<picture>` with `<source media="(prefers-color-scheme: dark)" srcset="…/wordmark-aiwizard-for-light.svg">` and `<img src="…/wordmark-aiwizard-for.svg" alt="AI Wizard for Penpot" width="360">`, so it is readable in GitHub's light and dark themes (§10 `both_themes`).
+- **FR-4.2** The logo is the wordmark "AI Wizard for" followed by the Penpot logo, as in the website header (`SiteChrome.jsx`). The wordmark uses `<picture>` with `<source media="(prefers-color-scheme: dark)" srcset="…/wordmark-aiwizard-for-light.svg">` and `<img src="…/wordmark-aiwizard-for.svg" alt="AI Wizard for Penpot" width="360">`, so it is readable in GitHub's light and dark themes. The Penpot logo (`penpot-logo.svg`, navy `#151035`) does the same with `penpot-logo-light.svg`, a copy recoloured `#fff6e8` like the light wordmark. Heights 48 and 74 px keep the website's 22 : 34 ratio (§10 `both_themes`).
 - **FR-4.3** Badges are static shields.io badges: License MIT, Penpot plugin, Bring your own key, OpenAI · OpenRouter. A "tests" badge only when a GitHub Actions workflow exists; a version badge only when a release exists. No badge may show "unknown" or "failing" because its source is missing (§10 `badges_honest`, `badges_today`).
 - **FR-4.4** Tagline: the website hero title, "Prompt in. Editable Penpot design out.", plus one sentence of at most 25 words saying it is an AI chat plugin for Penpot that builds screens and design systems with your own OpenAI or OpenRouter key.
 - **FR-4.5** Link row: **Install** (anchor to FR-6), **Website** (`https://aipenpotwizard.app/`), **Report a bug** (the repo's new-issue URL).
@@ -152,7 +153,7 @@ This SRS specifies a new README, a `CONTRIBUTING.md`, a check script, and the Gi
 - **FR-16.3** It has a test that shows each failure above on a broken fixture.
 
 ### FR-17: Images
-- **FR-17.1** Copy into `.github/assets/readme/`: the two `wordmark-aiwizard-for*.svg`, the 9 `feature-*.svg`, the 4 `designs/*.jpg`, `og-card.png`, and later `demo.gif`. Copies, not links to the website, so the README does not break when the site changes (D-3).
+- **FR-17.1** Copy into `.github/assets/readme/`: the two `wordmark-aiwizard-for*.svg`, `penpot-logo.svg` and its light copy (FR-4.2), the 9 `feature-*.svg`, the 4 `designs/*.jpg`, `og-card.png`, and later `demo.gif`. Copies, not links to the website, so the README does not break when the site changes (D-3).
 - **FR-17.2** Budgets: each SVG ≤ 20 KB, each JPEG/PNG ≤ 200 KB, `demo.gif` ≤ 5 MB; all static images together ≤ 600 KB.
 - **FR-17.3** The three SVGs with `<text>` (`export`, `levels`, `skills`) are checked in GitHub light and dark themes (V-3). If the fallback font breaks the layout, convert the text to paths in the copy.
 - **FR-17.4** The README copies of the feature SVGs have a background card (`<rect width="480" height="320" rx="16" fill="#f3f5f1"/>`), so the dark strokes stay visible in GitHub's dark theme.
@@ -252,7 +253,7 @@ Model: [`specs/lean/srs13`](../../../specs/lean/srs13) (Lean 4 v4.37.1, no Mathl
 npm run test:formal:srs13      # = cd specs/lean/srs13 && lake build
 ```
 
-Result: `Build completed successfully (11 jobs).` Bounds: none needed; every type is finite (14 sections, 19 paths, 6 badges, 9 cards, 8 rows, 5 places, and the Boolean decision parameters), and every theorem is decided over all values. This proves properties of the plan as modelled, not of the README file.
+Result: `Build completed successfully (11 jobs).` Bounds: none needed; every type is finite (14 sections, 21 paths, 6 badges, 9 cards, 8 rows, 5 places, and the Boolean decision parameters), and every theorem is decided over all values. This proves properties of the plan as modelled, not of the README file.
 
 Mutation check (to show the theorems can fail), each on a scratch copy of the model; every mutant made the build fail:
 
