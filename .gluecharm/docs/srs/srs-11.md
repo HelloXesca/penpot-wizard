@@ -2,10 +2,17 @@
 
 **Document ID:** SRS-11
 **Title:** Bring aipenpotwizard.app up to date with SRS-4 to SRS-10 by improving the sections it already has: features, how it works, under the hood, install
-**Version:** 0.6
-**Status:** For review. Formal check passes (§10). Not implemented.
+**Version:** 0.7 (implemented 2026-12-19)
+**Status:** Implemented, not deployed. Website on branch `feat/srs-11-content` of `penpot-ai-wizard` (commit `5110986`); README in this repo. Plugin is live (AC-10 passes), so the website can be deployed. Open: a current permission screenshot to replace the old one (FR-4.2), D-4
 **Last updated:** 2026-12-19
 **Repositories:** plugin `penpot-wizard` (this repo, source of truth; its `README.md` is updated too, FR-8), website `penpot-ai-wizard` (where most of the change is made)
+
+### Changes from version 0.6 (implementation)
+- Website changes made as specified, on branch `feat/srs-11-content` (based on `chore/add-project-skills`, which holds the latest site). README updated (FR-8).
+- D-6 answered: `penpot-ai-wizard-plugin-website.vercel.app` serves the same site, so the README links only `aipenpotwizard.app`. The README's `install.html` link returned 404 and is fixed.
+- D-4 not decided: the site uses the fallback "20+" and "270+".
+- Deviation from FR-3.1: `tech-architecture.svg` shows skills (Plugin UI, bundled box, file) but not downloads; the diagram has no free space for another flow. Downloads are in the text points and the alt text.
+- FR-4.2 screenshot: the old permission screenshot was removed, then put back at the product owner's request (website commit after `5110986`). It still shows the old dialog; replacing it with Penpot's current dialog (9 permissions) needs a person.
 
 ### Changes from version 0.5
 - Release order (FR-9, R-5, AC-10). On 2026-12-19 the hosted manifest (`https://penpot-wizard.vercel.app/manifest.json`) still had the 6 old permissions: SRS-10 and later are on local `main` only (8 commits not pushed). The website must not describe them before they are live.
@@ -217,8 +224,8 @@ All copy follows the `copywriting` and `ux-writing` skills: plain English, short
 | D-1 | "What's new" section or a separate `/changelog` page? | **Decided 2026-12-19 (product owner):** neither. Improve the existing sections only |
 | D-2 | Advertise export before V-8 passes? | Run V-8 first (one download in Chrome). If downloads fail because of a bug, card f and every export mention are left out until it is fixed (FR-6.4), with no note about it. **Decided 2026-12-19:** SRS-10 V-8 passed (PNG, SVG and PDF downloaded from the chat by a person, in Chrome). Card f goes on the site and names PNG, SVG and PDF. JPEG and WebP are not named until someone downloads them |
 | D-3 | Show model names for levels? | No: levels only |
-| D-4 | Recount the "16 + 5 runs in a real Penpot" and "~275 security checks" | Recount from SRS-3, SRS-5 to SRS-10 §8 tables; if not done, show "20+" and "270+" |
-| D-6 | Is `penpot-ai-wizard-plugin-website.vercel.app` (in the README) still used? | Propose: no. Link only `aipenpotwizard.app` and the manifest URL (FR-8.4). Check it before removing, in case old links point to it |
+| D-4 | Recount the "16 + 5 runs in a real Penpot" and "~275 security checks" | Recount from SRS-3, SRS-5 to SRS-10 §8 tables; if not done, show "20+" and "270+". **The site uses the fallback for now** |
+| D-6 | Is `penpot-ai-wizard-plugin-website.vercel.app` (in the README) still used? | **Answered 2026-12-19:** it serves the same site (HTTP 200, same title). The README links only `aipenpotwizard.app` and the manifest URL (FR-8.4) |
 | D-5 | Mention skill downloads (SRS-9) or other planned work as coming soon? | **Decided 2026-12-19 (product owner):** no "coming soon" announcements at all (FR-6.1) |
 
 ## 9. Acceptance criteria
@@ -233,7 +240,7 @@ All copy follows the `copywriting` and `ux-writing` skills: plain English, short
 | AC-7 | `npm run test:formal:srs11` in this repo passes | §10.3 |
 | AC-8 | The home page at 375, 768 and 1280 px: feature grid has 1, 2 and 3 columns, no text overflow or horizontal scroll | Screenshots in the PR |
 | AC-10 | Before the website deploy, the live manifest has 9 permissions and the hosted plugin has the level picker, Skills tab and Models tab | `curl -s https://penpot-wizard.vercel.app/manifest.json`; open the hosted plugin |
-| AC-9 | README: same capabilities as the cards, no "Check API Keys", no `install.html`, no stale website URL | Review; `grep -nE "Check API Keys|install\.html|plugin-website" README.md` returns nothing |
+| AC-9 | README: same capabilities as the cards, no "Check API Keys", no `install.html`, no stale website URL | Review; `grep -nE "Check API Keys\|install\.html\|plugin-website" README.md` returns nothing |
 
 ## 10. Formal verification
 
@@ -278,4 +285,26 @@ Mutation check (to show the theorems can fail): mapping `pages` to no section ma
 `test:formal` in `package.json` now ends with `npm run test:formal:srs11`.
 
 ## 11. Implementation
-Not started. Work happens in `penpot-ai-wizard`. Suggested order: push the plugin and confirm AC-10 first (FR-9), then FR-4 (install page, R-1), FR-7 (check script), FR-3.3 and FR-3.4 (wrong facts), FR-2 and FR-1 (new content in existing sections), FR-5, then FR-8 (README, in this repo).
+
+Done on 2026-12-19.
+
+| Where | What |
+|---|---|
+| `penpot-ai-wizard`, branch `feat/srs-11-content`, commit `5110986` | `app/page.jsx` (hero, How it works, 9 cards, Under the hood, JSON-LD), `app/install/page.jsx` (steps 5 and 6, update callout, meta), `app/layout.jsx` (descriptions), `app/globals.css` (grid breakpoints, permission list), 5 new feature SVGs, updated `tech-architecture.svg`, `tech-pipeline.svg`, `tech-quality.svg`, `scripts/checkContent.mjs` run by `npm run build` |
+| This repo | `README.md` (FR-8) |
+
+Numbers on the site (FR-3.4), measured on plugin `main` at `8a7d879`: `npx vitest run` gave "Tests 2245 passed | 73 expected fail | 10 skipped (2328)"; `ls specs/quint/*.qnt | wc -l` gave 11; `specs/lean/` has 2 projects (srs5, srs11).
+
+### 11.1 Acceptance results
+| AC | Result |
+|---|---|
+| AC-1 | Pass: every row of §5.8 checked against the built pages by reading; anchors checked by the script |
+| AC-2 | Pass: `checkContent.mjs` finds all 9 permission phrases inside the permission list, and its table matches `public/manifest.json` (read from the sibling repo) |
+| AC-3 | Pass: no deny-list phrase. The script was shown to fail on: "coming soon", the word "soon", "1,599", a missing `id="update"`, and a missing permission line (it first passed that case because the update callout repeats the words; the check now reads only the list) |
+| AC-4 | Pass for tests and models (above); D-4 fallback for Penpot runs and security checks |
+| AC-5 | Pass: `npm run build` in `penpot-ai-wizard` ends with "Content check passed: 2 pages, 9 permissions, table matches the plugin manifest" |
+| AC-6 | Partly: new SVGs are 2.2 to 3.2 KB, with `width` and `height`; decorative images have `alt=""`, diagrams have alt text. No axe or Lighthouse run |
+| AC-7 | Pass: `npm run test:formal:srs11` |
+| AC-8 | Pass: measured in Chrome at 375, 768 and 1280 px inside iframes (headless Chrome will not lay out below 500 px): 1, 2 and 3 columns, no horizontal scroll. Screenshots looked at for 375 and 1280 |
+| AC-9 | Pass: `grep -nE "Check API Keys\|install\.html\|plugin-website" README.md` returns nothing; the feature list has the same 9 items as the cards, in the same order |
+| AC-10 | **Pass (2026-12-19, after the push of `8a7d879`)**: the live manifest lists `comment:read`, `comment:write` and `allow:downloads`; the live bundle contains "Set up Models", the Skills tab and the level hint "Hardest tasks". Checked from the files, not by opening the hosted plugin in Penpot |

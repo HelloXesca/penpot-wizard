@@ -14,6 +14,7 @@ An AI-powered chat assistant plugin for Penpot that uses a multi-agent architect
 - [Extending the Plugin](#extending-the-plugin)
   - [Agents](#agents)
   - [Tools](#tools)
+  - [Skills](#skills)
   - [RAG Tools](#rag-tools)
   - [Plugin Communication](#plugin-communication)
   - [Shape Reference](#shape-reference)
@@ -27,13 +28,17 @@ An AI-powered chat assistant plugin for Penpot that uses a multi-agent architect
 
 ## What is Penpot Wizard?
 
-Penpot Wizard is a plugin for [Penpot](https://penpot.app) that brings AI assistance into your design workflow. It includes:
+Penpot Wizard is a plugin for [Penpot](https://penpot.app) that brings AI assistance into your design workflow. Agents draw native, editable Penpot objects on your canvas. What you get:
 
-- **Multi-Agent Architecture**: Director agents orchestrate capability agents and tools
-- **AI Integration**: Supports OpenAI and OpenRouter
-- **RAG System**: Search Penpot documentation and design styles
-- **Direct Drawing**: Create shapes, paths, text, boards, components, and icons in Penpot
-- **Chat Interface**: Streaming responses, conversation history, multiple agents
+- **A real design system**: library colours, typographies, components, variant sets and token themes, built from a description in one step or extracted from a page you already have. Agents also manage pages and prototype flows, interactions and overlays.
+- **It checks its own work**: after building, agents check layer order and clipping, look at a preview of the board and fix what they see; the chat shows you that preview. Agents can also read, reply to and resolve comments, and pin one on each layout issue.
+- **Choose how smart, per message**: Ultra, High, Medium or Low next to the send button; set the model for each level in Settings > Models. Higher levels cost more per message; Low is the default.
+- **Teach it your rules**: skills in the open Agent Skills format. Eight are built in; add your own in this browser or save them in the Penpot file for the whole team. Each person approves a file skill before it is used.
+- **A team of agents, one brief**: director agents split the work across specialists for drawing, text, shapes, code and colour, with the Penpot guide and design styles on hand. The Drawer can also generate images and place them in shapes.
+- **Whole screens in one pass**: every agent can write a script and run it in a sandbox, so a full screen is built in one step.
+- **Safe to try**: each change is one undo step, and before the first big change in a message (such as deleting a page or running a script) the plugin saves a version you can restore.
+- **Take it out of Penpot**: export shapes as PNG, SVG or PDF, or get their HTML and CSS, from the chat.
+- **Your key, your browser**: bring your own OpenAI or OpenRouter key. It stays in your browser. Your requests, design data, board previews, the comments agents read and image prompts go straight to the provider you chose; there is no Penpot Wizard server in between.
 
 ---
 
@@ -41,9 +46,13 @@ Penpot Wizard is a plugin for [Penpot](https://penpot.app) that brings AI assist
 
 We have a small website explaining the project at **[aipenpotwizard.app](https://aipenpotwizard.app/)**.
 
-A **free hosted version** of the plugin is available at **[penpot-ai-wizard-plugin-website.vercel.app](https://penpot-ai-wizard-plugin-website.vercel.app/)** — no local setup required.
+A **free hosted version** needs no local setup: in Penpot, open the Extensions dialog and paste this manifest URL:
 
-For installation instructions, visit **[aipenpotwizard.app/install](https://aipenpotwizard.app/install.html)**.
+```
+https://penpot-wizard.vercel.app/manifest.json
+```
+
+Step-by-step instructions, including the permissions the plugin asks for: **[aipenpotwizard.app/install](https://aipenpotwizard.app/install)**.
 
 ---
 
@@ -79,9 +88,12 @@ For installation instructions, visit **[aipenpotwizard.app/install](https://aipe
 
 ### Configure API Keys
 
-- Click the settings icon in the plugin
-- Enter your OpenAI or OpenRouter API key
-- Click "Check API Keys" and select a model from the dropdown
+- Open the plugin. Setup starts on the **Models** tab of Settings.
+- Choose where the AI runs: OpenAI or OpenRouter.
+- Paste your API key. It is checked straight away, and models for text and images are picked for you.
+- Change the model for each intelligence level (Ultra, High, Medium, Low), or the image model, later in **Settings > Models**.
+
+You pay your provider directly. Higher intelligence levels and image generation cost more per request.
 
 ---
 
@@ -97,15 +109,23 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for diagrams and details.
 
 ### Agents
 
-Agent type: **Director** (main orchestrator, e.g. PenpotWizard). Agent definitions are consolidated in `src/assets/agents/agents.js`. Image generation and placement are handled by tools (`generate-image`, `set-image-from-url`) in `imageTools.js`. Directors use `toolIds` to compose tools.
+Agent type: **Director** (main orchestrator, e.g. PenpotWizard). Agent definitions are consolidated in `src/assets/agents/agents.js`, one file per agent in `src/assets/agents/`. Image generation and placement are handled by tools (`generate-image`, `set-image-from-url`) in `imageTools.js`. Directors use `toolIds` to compose tools.
+
+Every agent can write and run scripts (`run-script`, `describe-api`): the Drawer works only in scripts, the others mix scripts with single tool calls. Delegation is guarded in code: an agent cannot send work to itself or to an agent already in its delegation chain, and handoffs cannot bounce between agents (SRS-6).
 
 See [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md) for how to create custom agents.
 
 ### Tools
 
-Tools are defined in `src/assets/` (functionTools, toolsCreateShapes, toolsModifyShapes, toolsCompoundShapes, toolsLayoutShapes, toolsInteractions, toolsFlows, toolsReorderShapes, toolsTokens, ragTools, iconsTool). All tools share the structure: `id`, `name`, `description`, `inputSchema`, `function`. Shape tools include create-rectangle, create-ellipse, create-text, create-path, create-board, modify-*, create-boolean, group-shapes, align-shapes, interactions, flows, design tokens (get/create/modify/apply), draw-icon, and more.
+Tools are defined in `src/assets/tools/`, one file per area (shapes, pages, library, components, design system, tokens and themes, interactions and flows, export, versions, comments, and more). All tools share the structure: `id`, `name`, `description`, `inputSchema`, `function`. To see every tool with a one-line summary, open the **Tools** tab in the plugin's Settings.
 
 See [docs/EXTENDING_TOOLS.md](docs/EXTENDING_TOOLS.md) for how to add new tools.
+
+### Skills
+
+A skill is a folder with a `SKILL.md` (frontmatter with `name` and `description`, then Markdown instructions) and optional reference files, in the open Agent Skills format. Agents see each skill's name and description, and open its files only when a task matches, with the read-only tools `skill-glob`, `skill-read` and `skill-grep`.
+
+Skills can be saved in three places: **built in** (`src/assets/skills/`, eight today), **personal** (this browser) or **this file** (inside the Penpot file, for everyone who opens it). Manage them in the **Skills** tab of Settings. See `.gluecharm/docs/srs/srs-8.md` for the full specification.
 
 ### RAG Tools
 
@@ -145,7 +165,8 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for full setup and structure.
 
 | Issue | Solution |
 |-------|----------|
-| **"Not connected"** | Check API key, click "Check API Keys", verify credits |
+| **Request fails** | The chat says why (wrong key, no credit, model not available). Fix it in **Settings > Models** |
+| **No file after Download** | Close and reopen the plugin, then click **Allow** when Penpot asks for the new permissions |
 | **Streaming stops** | Check network, rate limits, reload plugin |
 | **Tool not available** | Verify tool ID in agent's `toolIds`, reload plugin |
 | **RAG returns nothing** | Ensure .zip in `public/`, use specific English queries |
