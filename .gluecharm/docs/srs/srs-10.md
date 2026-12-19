@@ -3,7 +3,7 @@
 **Document ID:** SRS-10
 **Title:** Agents can do everything the Penpot Plugin API allows inside one file: manage pages, build and use libraries and design systems, manage token themes, set every shape property, edit prototypes, export images and code, save and restore versions, and work with comments
 **Version:** 0.4 (implemented on branch `feat/srs-10-api-coverage`)
-**Status:** Implemented, for review. Unit, model-based and formal checks pass (§9, §10). Not yet met: NFR-3 (prompt size, see §9 AC-14), which needs a decision; the checks in Penpot V-1 to V-9 (§8.2) have not been run
+**Status:** Implemented, for review. Unit, model-based and formal checks pass (§9, §10). NFR-3 (prompt size) is not met and is accepted for now (D-2); the checks in Penpot V-1 to V-9 (§8.2) have not been run
 **Last updated:** 2026-12-19
 **Source:** gap analysis in [`../plans/plugin-api-gaps.md`](../plans/plugin-api-gaps.md) (sections 2 to 10)
 
@@ -279,6 +279,7 @@ This SRS adds tools for all of it, except teams, projects and files (gap analysi
 | ID | Decision | Date |
 |---|---|---|
 | D-1 | Teams, projects and files are out of scope (needs global scope) | 2026-12-19 |
+| D-2 | Accept the larger tool definitions (NFR-3 not met for Penpot Wizard, Web Projects Director, Designer and Prototyper, §9) and optimise later. Options for later: shrink the largest parameter schemas (`modify-interaction`, the overlay tools, `create-design-system`); tool self-discovery like skills (a fixed `<tools>` catalog, `load-tools` by group, the set chosen at turn start through `prepareCall`/`prepareStep` `activeTools`, a call to an unloaded tool rewritten to `load-tools`). Any such change needs its own formal model | 2026-12-19 |
 
 ### 8.1 Spikes
 
@@ -328,7 +329,7 @@ V-1 to V-7 and V-9 can be driven with the SRS-8 E2E harness (`src/e2e/agentRun.j
 | **AC-11** | Checkpoint: first destructive call saves one version; failed save refuses the call; later calls in the turn do not save again; only the plugin's own checkpoints beyond 10 are deleted | FR-9.4, FR-9.5 | Met in unit tests (`versions.test.js`, `gate.test.js`); V-5 not run |
 | **AC-12** | Comments: list, add, reply, resolve; deleting another person's thread refused; others' text wrapped | FR-10 | Met in unit tests (`comments.test.js`) |
 | **AC-13** | Code mode: new `api.*` functions present in `describe-api`, excluded ones absent; first `run-script` of a turn takes the checkpoint | FR-13 | Met in unit tests (scriptable tools, QuickJS engine refuses the run when the checkpoint fails) |
-| **AC-14** | Agent tool lists match FR-14.1; schema size per agent within NFR-3 | FR-14, NFR-3 | **Not met.** Tool lists match FR-14.1 (121 tools, 88 scriptable; every agent tool id exists). NFR-3 fails for 4 agents: see the table under §9 |
+| **AC-14** | Agent tool lists match FR-14.1; schema size per agent within NFR-3 | FR-14, NFR-3 | **Not met, accepted for now (D-2).** Tool lists match FR-14.1 (121 tools, 88 scriptable; every agent tool id exists). NFR-3 fails for 4 agents: see the table under §9 |
 | **AC-15** | The Quint model's `all_inv` holds, each guard is shown to be needed, each witness is reachable (§10) | FR-1.8, FR-2.4, FR-2.6, FR-3.10, FR-3.13, FR-4.6, FR-4.7, FR-5.4, FR-9.4, FR-10.5, FR-13.3 | Met: model (§10.3) and code (§10.4) |
 | **AC-17** | Built-in skills name only registered tools (FR-16.3 test); `design-system-setup` no longer says library styles are missing; no new tool, schema or `api.*` function accepts or returns plugin data; the SRS-8 plugin data adversarial test still passes | FR-6.7, FR-13.2, FR-16 | Met: `builtinSkillTools.test.js`; `design-system-setup` rewritten; no plugin-data tool; SRS-8 adversarial test passes |
 | **AC-16** | Read back (FR-1.8): with a fake API that ignores a write (other page, `createVariantFromComponents` returning `null`, `switchVariant` no-op, `replaceColor` to a library colour), each tool returns `success: false` and names what was not applied | FR-1.8 | Met in unit tests with `fakePenpot10`, which reproduces S-2, S-4 and S-6: other page (`gate.test.js`, `shapes10.test.js`), variant `null` and `switchVariant` no-op (`components.test.js`), `replaceColor` to a library colour (`library.test.js`), also `prototype.test.js` and `shapeProps.test.js` |
