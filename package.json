@@ -24,7 +24,7 @@
     "test:formal:srs5": "cd specs/lean/srs5 && lake build",
     "test:formal:srs6": "quint typecheck specs/quint/srs6_delegation.qnt && quint run specs/quint/srs6_delegation.qnt --invariant=all_inv --max-samples=5000 --max-steps=25",
     "test:formal:srs7": "quint typecheck specs/quint/srs7_intelligence_levels.qnt && quint run specs/quint/srs7_intelligence_levels.qnt --invariant=all_inv --max-samples=5000 --max-steps=25",
-    "test:formal:srs8": "quint typecheck specs/quint/srs8_skills.qnt && quint run specs/quint/srs8_skills.qnt --invariant=all_inv --max-samples=5000 --max-steps=25"
+    "test:formal:srs8": "quint typecheck specs/quint/srs8_skills.qnt && quint run specs/quint/srs8_skills.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && quint typecheck specs/quint/srs8_file_storage.qnt && quint run specs/quint/srs8_file_storage.qnt --invariant=all_inv --max-samples=5000 --max-steps=25"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.18",

@@ -55,6 +55,18 @@ penpot.on('themechange', (newTheme) => {
   });
 });
 
+// SRS-8 FR-5.2: the panel re-reads file skills when another file opens or the backend rolls back
+// changes (a skill write that read back fine locally may be undone).
+for (const event of ['filechange', 'contentrollback']) {
+  try {
+    penpot.on(event, () => {
+      penpot.ui.sendMessage({ type: PluginMessageType.FILE_CHANGE, payload: { event } });
+    });
+  } catch (e) {
+    console.warn(`Penpot has no ${event} event:`, e);
+  }
+}
+
 penpot.ui.onMessage(async (message) => {
   const { type, messageId, payload, source } = message;
 

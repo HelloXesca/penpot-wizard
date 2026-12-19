@@ -161,3 +161,103 @@
 .stopButton:active {
   transform: translateY(0);
 }
+
+/* SRS-8 FR-6.6: the / menu */
+.inputWrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+}
+
+.inputWrap .textarea {
+  width: 100%;
+}
+
+.slashMenu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-quaternary);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  z-index: 10;
+}
+
+.slashItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.slashActive {
+  background-color: var(--background-tertiary);
+}
+
+.slashName {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground-primary);
+}
+
+.slashDesc {
+  font-size: 12px;
+  color: var(--foreground-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slashEmpty {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--foreground-secondary);
+}
+
+/* SRS-8 FR-5.4, FR-7.1 */
+.skillNotices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.skillNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--foreground-primary);
+  background: var(--background-quaternary);
+}
+
+.noticeButton {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.noticeButton:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}

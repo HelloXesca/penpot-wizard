@@ -167,6 +167,29 @@ describe('guarded penpot: deny list (FR-4.13, AC-12, G_DENY)', () => {
     expect(fake.calls).toEqual(['createRectangle']);
   });
 
+  // @covers SRS-8 FR-8.7, AC-9
+  it('SRS-8 AC-9: plugin data methods are denied on currentFile, a page and a shape, and never run', () => {
+    const { penpot, fake } = setup();
+    const methods = [
+      'getPluginData', 'setPluginData', 'getPluginDataKeys',
+      'getSharedPluginData', 'setSharedPluginData', 'getSharedPluginDataKeys',
+    ];
+    const shape = penpot.createRectangle();
+    const targets = [
+      ['penpot.currentFile', penpot.currentFile],
+      ['penpot.currentPage', penpot.currentPage],
+      ['shape', shape],
+    ];
+    for (const [label, target] of targets) {
+      for (const m of methods) {
+        const err = thrown(() => target[m]);
+        expect(err?.name, `${label}.${m}`).toBe('PermissionError');
+        expect(err.message).toContain(m);
+      }
+    }
+    expect(fake.calls).toEqual(['createRectangle']);
+  });
+
   it('createShapeFromSvgWithImages and uploadMediaUrl cannot be called by any route', () => {
     const { penpot, fake } = setup();
     expect(thrown(() => penpot.createShapeFromSvgWithImages('<svg/>')).name).toBe('PermissionError');
@@ -483,6 +506,22 @@ return { boardId: board.id, count: ids.length, firstChild: board.children[0].id 
     const err = await kept.then(() => null, (e) => e);
     expect(err.code).toBe('PW_RUN_ENDED');
     expect(fake.shapes()).toHaveLength(0);
+  });
+
+  // @covers SRS-8 FR-8.7, AC-9
+  it('SRS-8 AC-9 adversarial: a script cannot plant a skill in the file through plugin data', async () => {
+    const code = [
+      'const out = [];',
+      "const f = penpot.currentFile;",
+      "try { f.setSharedPluginData('penpot-ai-wizard', 'skill/x/manifest', '{}'); out.push('wrote'); } catch (e) { out.push(e.name); }",
+      "try { f['get' + 'SharedPluginDataKeys']('penpot-ai-wizard'); out.push('read'); } catch (e) { out.push(e.name); }",
+      "try { const { setPluginData } = penpot.currentPage; out.push(typeof setPluginData); } catch (e) { out.push(e.name); }",
+      'return out;',
+    ].join('\n');
+    const r = await runGuarded(code);
+    expect(r.ok).toBe(true);
+    expect(r.value).toEqual(['PermissionError', 'PermissionError', 'PermissionError']);
+    expect(r.fake.calls).toEqual(['history.undoBlockBegin', 'history.undoBlockFinish']);
   });
 
   it('adversarial: denied members from a script, by computed name and destructuring', async () => {

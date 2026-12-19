@@ -601,3 +601,15 @@
   padding: 0 8px 8px;
   font-style: italic;
 }
+
+/* SRS-8 FR-6.8: the skill a message invoked with /name */
+.skillChip {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background-color: color-mix(in srgb, var(--background-primary) 22%, transparent);
+  color: inherit;
+}

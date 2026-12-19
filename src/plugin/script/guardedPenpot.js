@@ -97,6 +97,10 @@ export const DEFAULT_DENIED = Object.freeze({
     // network / listeners anywhere they might reappear
     'uploadMediaUrl', 'uploadMediaData', 'createShapeFromSvgWithImages',
     'on', 'off', 'addListener', 'removeListener', 'closePlugin',
+    // SRS-8 FR-8.7: plugin data holds skills shared in the file; agent scripts may not read or
+    // write it (a hijacked agent could otherwise plant skills for every collaborator).
+    'getPluginData', 'setPluginData', 'getPluginDataKeys',
+    'getSharedPluginData', 'setSharedPluginData', 'getSharedPluginDataKeys',
   ]),
 });
 

@@ -4,7 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { runScript } from '@/codeMode/runScript.js'
 import { createCommandChannel } from './commandChannel.js'
 import { createNewConversation, sendUserMessage } from '@/stores/conversationActionsStore.js'
-import { $agentsData, buildAgentRuntime, createAgentInstance } from '@/stores/agentsStore.js'
+import { $agentsData, buildAgentRuntime, createAgentInstance, withSkillTools } from '@/stores/agentsStore.js'
+import { $skillOn } from '@/stores/skillsStore.js'
+import { setIntelligenceLevel } from '@/stores/settingsStore.js'
+import { createAgentRunner } from './agentRun.js'
 import { $streamingMessage } from '@/stores/streamingMessageStore.js'
 import { $activeConversationMessages } from '@/stores/activeConversationStore.js'
 import { CHECKS, GROUPS, listCorpus, checkIdsForName, checksFor, runChecks, createContext, formatText, titleFor, summarize } from './suite.js'
@@ -115,48 +118,25 @@ export default function E2EPanel() {
     }
   }, [])
   // Drives the real chat agent (production path: store -> ToolLoopAgent -> tools / run-script).
-  const agentRun = useCallback(async ({ prompt, agentId, executionMode }) => {
+  const agentRun = useCallback(async (args) => {
     if (busyRef.current) return null
     busyRef.current = true
     setRunning('agent-run')
-    const started = Date.now()
     try {
-      if (executionMode) {
-        // E2E override of the agent's execution mode (tools | hybrid | code) on the production runtime builder.
-        const data = $agentsData.get()
-        const base = data.find((a) => a.id === agentId)
-        const { tools, instructions } = buildAgentRuntime({ ...base, executionMode }, { engineAvailable: true })
-        const instance = createAgentInstance({ instructions, tools, maxSteps: base.maxSteps })
-        $agentsData.set(data.map((a) => (a.id === agentId ? { ...a, executionMode, instance } : a)))
-      }
-      const seen = new Map()
-      const timer = setInterval(() => {
-        const tcs = $streamingMessage.get()?.toolCalls || []
-        for (const c of tcs) {
-          const k = c.id || c.toolCallId
-          if (k && !seen.has(k)) seen.set(k, Date.now() - started)
-        }
-      }, 300)
-      await createNewConversation(agentId)
-      const before = $activeConversationMessages.get().length
-      await sendUserMessage(prompt)
-      clearInterval(timer)
-      const msgs = $activeConversationMessages.get().slice(before)
-      const assistant = msgs.filter((m) => m.role === 'assistant')
-      const calls = assistant.flatMap((m) => m.toolCalls || [])
-      const brief = (c) => ({ name: c.toolName || c.name || c.id, status: c.status || c.state, error: c.error ? String(c.error).slice(0, 200) : undefined, tMs: seen.get(c.id || c.toolCallId), input: c.input ?? c.args ?? c.arguments, keys: Object.keys(c) })
-      const failed = assistant.find((m) => m.errorType)
-      return {
-        ok: !failed,
-        ...(failed ? { errorType: failed.errorType } : {}),
-        wallMs: Date.now() - started,
-        assistantMessages: assistant.length,
-        toolCalls: calls.length,
-        calls: calls.slice(0, 80).map(brief),
-        lastText: String(assistant[assistant.length - 1]?.content || '').slice(0, 1500),
-      }
-    } catch (e) {
-      return { ok: false, wallMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) }
+      return await createAgentRunner({
+        getAgents: () => $agentsData.get(),
+        setAgents: (v) => $agentsData.set(v),
+        buildAgentRuntime,
+        createAgentInstance,
+        withSkillTools,
+        createNewConversation,
+        sendUserMessage,
+        getStreamingToolCalls: () => $streamingMessage.get()?.toolCalls || [],
+        getMessages: () => $activeConversationMessages.get(),
+        getSkillOn: () => $skillOn.get(),
+        commitSkillOn: (v) => $skillOn.commit(v),
+        setLevel: setIntelligenceLevel,
+      })(args)
     } finally {
       busyRef.current = false
       setRunning('')
@@ -200,11 +180,12 @@ export default function E2EPanel() {
         {CHECKS.length} checks. Shapes are named E2E-*. {running ? `RUNNING: ${running}` : 'idle'}
       </div>
       <div>
-        <button style={{ ...S.btn, ...S.btnRun }} disabled={!!running} onClick={() => runGroups('all', GROUPS)}>Run all</button>
+        <button style={{ ...S.btn, ...S.btnRun }} disabled={!!running} onClick={() => runGroups('all', GROUPS.filter((g) => !['v4', 'persist-write', 'persist-read'].includes(g)))}>Run all</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('corpus', ['corpus'])}>Run corpus</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('security', ['security'])}>Run security</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('functional', ['functional'])}>Run functional</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('perf', ['perf'])}>Run perf</button>
+        <button style={S.btn} disabled={!!running} onClick={() => runGroups('skills', ['skills'])}>Run skills (S-1, V-1 to V-5)</button>
         <button style={S.btn} disabled={!!running} onClick={cleanup}>Clean up created shapes</button>
         <button style={S.btn} onClick={() => { stop.current = true }}>Stop after current</button>
         <button style={S.btn} onClick={() => setHidden(true)}>Hide</button>

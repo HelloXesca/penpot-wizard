@@ -6,6 +6,7 @@ import { ragTools } from './ragTools';
 import { iconsTool } from './iconsTool';
 import { agentsTools } from './agentsTools';
 import { codeModeTools } from './codeModeTools';
+import { skillFsTools } from './skillFsTools';
 
 // Same ids and order as before. Scriptable tools come from scriptableTools (tagged with `group`);
 // tools it excludes (e.g. get-user-data) and the non-scriptable modules are added unchanged.
@@ -22,4 +23,6 @@ export const tools = [
   ...agentsTools,
   // Default code-mode tools (FR-1.1). Agents in hybrid/code mode get per-agent instances (agentsStore).
   ...codeModeTools,
+  // SRS-8 FR-6.5: added to every agent in initializeAgents, never user-selectable.
+  ...skillFsTools,
 ];

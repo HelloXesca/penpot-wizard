@@ -1,4 +1,4 @@
-// SRS-8 v0.3: skill system with three scopes (built-in, personal, file), per-user approval of
+// SRS-8 v0.4: skill system with three scopes (built-in, personal, file), per-user approval of
 // file skills by a hash the panel recomputes, one winner per name across all scopes, personal
 // assignments, user-only skills, and skills that stay loaded for the rest of a conversation.
 // Agents reach skill files through a read-only virtual file system (/skills/<name>/...) with
@@ -18,7 +18,9 @@
 // gets a fresh version from one global counter, so an old approval can never match it.
 // One `load` action stands for every file-system tool call that returns content from a skill
 // (skill-read, skill-grep matches, skill-glob paths): all share the same access check and read
-// the same snapshot (FR-6.4), and the hash covers every file of the skill.
+// the same snapshot (FR-6.4), and the hash covers every file of the skill. Every read makes the
+// skill sticky here; the product does so only for a read of SKILL.md from line 1 (a safe
+// over-approximation: more sticky entries can only add re-added bodies, which are checked).
 //
 // The G_* vals are guards. All are true in the product model. Flipping one to false in a scratch
 // copy is the non-vacuity mutant: the matching invariant must then be violated.
@@ -29,7 +31,7 @@
 // the bridge timeout and the UI are not modelled. The listing and the re-added bodies are fixed
 // at send by construction; only reads during the turn are checked against later changes.
 module srs8_skills {
-  val G_LISTED     = true  // FR-6.4: file-system tools serve only skills visible to the calling agent this turn
+  val G_VISIBLE    = true  // FR-6.4: file-system tools serve only skills visible to the calling agent this turn
   val G_SNAPSHOT   = true  // FR-7.2: file-system tools serve the version captured at send
   val G_APPROVAL   = true  // FR-5.4: a file skill is used only at a version this user approved
   val G_RECOMPUTE  = true  // FR-5.3: the approval check uses the hash recomputed from the content
@@ -69,6 +71,7 @@ module srs8_skills {
   var listed: int -> Set[(int, int, int)]  // agent -> (slot, version, name) listed this turn
   var invoked: Set[(int, int, int)]        // the skill the user invoked with /name this turn
   var injected: int -> Set[(int, int, int)] // agent -> sticky bodies re-added this turn
+  var visible: int -> Set[(int, int, int)]  // agent -> skills whose files it may open this turn (FR-6.4)
   var sticky: int -> Set[(int, int)]       // agent -> (slot, BY_LOAD | BY_USER) in this conversation
   var loads: Set[(int, int, int)]          // (agent, slot, version) served by the file-system tools
   var winnersAtStart: Set[(int, int)]      // ghost: winners at send, with precedence always applied
@@ -92,10 +95,20 @@ module srs8_skills {
   }
   def nameTakenInScope(s, n) = SKILLS.exists(t => t != s and present.get(t) and scopeOf(t) == scopeOf(s) and name.get(t) == n)
   def triple(s) = (s, ver.get(s), name.get(s))
+  // FR-6.6, FR-6.7: bodies added to agent b's instructions when the user sends to agent a,
+  // maybe invoking skill inv. These skills are also visible to b (FR-6.4).
+  def reAdded(b, a, inv) =
+    sticky.get(b)
+      .filter(e => if (G_STICKY)
+                      winners.contains(e._1)
+                      and (e._2 == BY_USER or listing(b).exists(l => l._1 == e._1))
+                   else present.get(e._1))
+      .map(e => triple(e._1))
+      .union(if (b == a and inv != NONE) Set(triple(inv)) else Set())
 
   action unchangedTurn = all {
     busy' = busy, activeAgent' = activeAgent, listed' = listed, invoked' = invoked,
-    injected' = injected, sticky' = sticky, loads' = loads, winnersAtStart' = winnersAtStart,
+    injected' = injected, visible' = visible, sticky' = sticky, loads' = loads, winnersAtStart' = winnersAtStart,
     userStickyAtStart' = userStickyAtStart, offAtStart' = offAtStart, notModelAtStart' = notModelAtStart,
   }
   action unchangedApprovals = all { approved' = approved, approvedEver' = approvedEver }
@@ -120,6 +133,7 @@ module srs8_skills {
     listed' = AGENTS.mapBy(a => Set()),
     invoked' = Set(),
     injected' = AGENTS.mapBy(a => Set()),
+    visible' = AGENTS.mapBy(a => Set()),
     sticky' = AGENTS.mapBy(a => Set()),
     loads' = Set(),
     winnersAtStart' = Set(),
@@ -238,14 +252,8 @@ module srs8_skills {
     activeAgent' = a,
     listed' = AGENTS.mapBy(b => listing(b)),
     invoked' = if (inv == NONE) Set() else Set(triple(inv)),
-    injected' = AGENTS.mapBy(b =>
-      sticky.get(b)
-        .filter(e => if (G_STICKY)
-                        winners.contains(e._1)
-                        and (e._2 == BY_USER or listing(b).exists(l => l._1 == e._1))
-                     else present.get(e._1))
-        .map(e => triple(e._1))
-        .union(if (b == a and inv != NONE) Set(triple(inv)) else Set())),
+    injected' = AGENTS.mapBy(b => reAdded(b, a, inv)),
+    visible' = AGENTS.mapBy(b => listing(b).union(reAdded(b, a, inv))),
     sticky' = if (inv == NONE) sticky else sticky.set(a, sticky.get(a).union(Set((inv, BY_USER)))),
     loads' = Set(),
     winnersAtStart' = trueWinners.map(s => (s, ver.get(s))),
@@ -258,19 +266,19 @@ module srs8_skills {
   // FR-6.3 to FR-6.5, FR-7.2: an agent (user-facing or a sub-agent) reads a skill through the
   // file system (skill-read, skill-grep or skill-glob).
   action load(b, s) = {
-    val listedVer = listed.get(b).fold(NONE, (acc, e) => if (e._1 == s) e._2 else acc)
+    val visibleVer = visible.get(b).fold(NONE, (acc, e) => if (e._1 == s) e._2 else acc)
     all {
       busy,
-      not(G_LISTED) or listedVer != NONE,
+      not(G_VISIBLE) or visibleVer != NONE,
       G_SNAPSHOT or present.get(s),
-      G_LISTED or present.get(s),
-      val v = if (G_SNAPSHOT and listedVer != NONE) listedVer else ver.get(s)
+      G_VISIBLE or present.get(s),
+      val v = if (G_SNAPSHOT and visibleVer != NONE) visibleVer else ver.get(s)
       all {
         loads' = loads.union(Set((b, s, v))),
         sticky' = sticky.set(b, sticky.get(b).union(Set((s, BY_LOAD)))),
       },
       busy' = busy, activeAgent' = activeAgent, listed' = listed, invoked' = invoked,
-      injected' = injected, winnersAtStart' = winnersAtStart, userStickyAtStart' = userStickyAtStart,
+      injected' = injected, visible' = visible, winnersAtStart' = winnersAtStart, userStickyAtStart' = userStickyAtStart,
       offAtStart' = offAtStart, notModelAtStart' = notModelAtStart,
       unchangedLibrary, unchangedApprovals,
     }
@@ -280,7 +288,7 @@ module srs8_skills {
     busy,
     busy' = false,
     listed' = AGENTS.mapBy(a => Set()), invoked' = Set(), injected' = AGENTS.mapBy(a => Set()),
-    loads' = Set(), winnersAtStart' = Set(), userStickyAtStart' = AGENTS.mapBy(a => Set()),
+    visible' = AGENTS.mapBy(a => Set()), loads' = Set(), winnersAtStart' = Set(), userStickyAtStart' = AGENTS.mapBy(a => Set()),
     offAtStart' = Set(), notModelAtStart' = Set(),
     activeAgent' = activeAgent, sticky' = sticky,
     unchangedLibrary, unchangedApprovals,
@@ -291,7 +299,7 @@ module srs8_skills {
     not(busy),
     sticky' = AGENTS.mapBy(a => Set()),
     busy' = busy, activeAgent' = activeAgent, listed' = listed, invoked' = invoked,
-    injected' = injected, loads' = loads, winnersAtStart' = winnersAtStart,
+    injected' = injected, visible' = visible, loads' = loads, winnersAtStart' = winnersAtStart,
     userStickyAtStart' = userStickyAtStart, offAtStart' = offAtStart, notModelAtStart' = notModelAtStart,
     unchangedLibrary, unchangedApprovals,
   }
@@ -311,12 +319,15 @@ module srs8_skills {
 
   // ---- Invariants ----
   def pairs(t: Set[(int, int, int)]): Set[(int, int)] = t.map(e => (e._1, e._2))
-  def seenBy(b) = listed.get(b).union(injected.get(b)).union(if (b == activeAgent) invoked else Set())
+  def seenBy(b) = visible.get(b)
   def servedPairs = AGENTS.fold(pairs(invoked), (acc, b) => acc.union(pairs(listed.get(b))).union(pairs(injected.get(b))))
     .union(loads.map(l => (l._2, l._3)))
 
   // FR-6.4, FR-7.2: file-system tools serve only what was visible to that agent at send, at that version.
-  val inv_loadListed = loads.forall(l => pairs(listed.get(l._1)).contains((l._2, l._3)))
+  val inv_readVisible = loads.forall(l => pairs(visible.get(l._1)).contains((l._2, l._3)))
+  // FR-6.4: an agent's visible skills are exactly its listed skills, the skill the user invoked for
+  // it, and its sticky skills that may be re-added. (Ties `visible` to the rule as written.)
+  val inv_visibleIsRule = AGENTS.forall(b => visible.get(b) == listed.get(b).union(injected.get(b)))
   // FR-6.6, FR-6.7: a re-added body is listed to that agent, or is the skill the user invoked
   // now or earlier in the conversation for that agent.
   val inv_injectedAllowed = AGENTS.forall(b => injected.get(b).forall(e =>
@@ -342,7 +353,7 @@ module srs8_skills {
   val inv_listCap = AGENTS.forall(b => listed.get(b).size() <= MAX_LISTED)
 
   val all_inv = and {
-    inv_loadListed, inv_injectedAllowed, inv_fileApproved, inv_offNeverUsed, inv_userOnlyNotListed,
+    inv_readVisible, inv_visibleIsRule, inv_injectedAllowed, inv_fileApproved, inv_offNeverUsed, inv_userOnlyNotListed,
     inv_usedAreWinners, inv_uniqueNamesPerAgent, inv_uniqueNamesInScope, inv_builtinIntact, inv_listCap,
   }
 
@@ -362,6 +373,9 @@ module srs8_skills {
   val w_userStickyNextTurn = not(injected.get(activeAgent).exists(e => not(invoked.contains(e)) and notModelAtStart.contains(e._1)))
   // A skill loaded in an earlier turn comes back without a new load.
   val w_stickyInjected = not(AGENTS.exists(b => injected.get(b).exists(e => not(invoked.contains(e)) and listed.get(b).contains(e))))
+  // An agent reads a skill the user invoked for it with /name although it is not assigned to it.
+  val w_readInvokedUnassigned = not(loads.exists(l => not(agentsOf.get(l._2).contains(l._1))
+    and invoked.exists(e => e._1 == l._2) and l._1 == activeAgent))
   // A plugin update gave the built-in a name another skill already has.
   val w_builtinClash = not(SKILLS.exists(s => s != 0 and present.get(s) and name.get(s) == name.get(0)))
 }

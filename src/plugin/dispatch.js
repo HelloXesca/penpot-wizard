@@ -41,11 +41,21 @@ import {
 } from './mainHandlers';
 
 import { handleCheckLayout, handleRenderPreview } from './reviewHandlers';
+import { handleGetFileSkills, handleWriteFileSkill, handleDeleteFileSkill } from './skillHandlers';
 
 // NOTE: must not import anything under ./script/ or src/codeMode/ (import cycle guard, WP-1.1).
 
 export async function dispatchClientQuery(type, payload) {
   switch (type) {
+    case ClientQueryType.GET_FILE_SKILLS:
+      return handleGetFileSkills(payload);
+
+    case ClientQueryType.SAVE_FILE_SKILL:
+      return handleWriteFileSkill(payload);
+
+    case ClientQueryType.DELETE_FILE_SKILL:
+      return handleDeleteFileSkill(payload);
+
     case ClientQueryType.DRAW_SHAPE:
       return handleDrawShape(payload);
 

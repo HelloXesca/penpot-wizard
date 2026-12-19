@@ -6,8 +6,9 @@ import { ADVERSARIAL_SCRIPTS } from '@/codeMode/__tests__/adversarialScripts.js'
 import { createEngineRegistry } from '@/codeMode/engines/selectEngine.js';
 import { quickjsEngine } from '@/codeMode/engines/quickjsEngine.js';
 import { GUARD_FN } from '@/codeMode/prepareScript.js';
+import { addSkillChecks } from './skillsChecks.js';
 
-export const GROUPS = Object.freeze(['security', 'functional', 'corpus', 'perf']);
+export const GROUPS = Object.freeze(['security', 'functional', 'corpus', 'perf', 'skills', 'v4', 'persist-write', 'persist-read']);
 
 // Optional: written by another agent (src/security/__tests__/escapeCorpus.js). No match = empty object.
 const escapeModules = import.meta.glob('../security/__tests__/escapeCorpus.js', { eager: true });
@@ -518,6 +519,9 @@ add('perf', 'PERF-summary', 'perf', 'perf summary (ms, median of 3)', async (ctx
     detail: `uiLoop=${p.ui ?? '-'} pluginPenpot=${p.pluginPenpot ?? '-'} (${ratio('pluginPenpot')}) pluginApi=${p.pluginApi ?? '-'} (${ratio('pluginApi')}) quickjs=${p.quickjs ?? '-'} (${ratio('quickjs')})  [speedup vs ui loop]`,
   };
 });
+
+// SRS-8: Spike S-1 and checks V-1 to V-5 (src/e2e/skillsChecks.js)
+addSkillChecks(add);
 
 export const CHECKS = Object.freeze(
   GROUPS.flatMap((g) => checks.filter((c) => c.group === g)),

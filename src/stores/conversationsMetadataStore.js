@@ -1,4 +1,5 @@
 import { persistentAtom } from '@nanostores/persistent';
+import { mergeSticky } from '@/skills/sticky';
 
 /**
  * Store for conversation metadata (V2)
@@ -139,3 +140,19 @@ export const updateTitleAndSummary = (conversationId, title, summary) => {
   updateConversationMetadata(conversationId, { title, summary });
 };
 
+
+/**
+ * SRS-8 FR-7.3: merges a turn's skill uses into the conversation's sticky skills. Uses the
+ * conversation id captured when the turn started, so switching conversations mid-turn is safe.
+ * @param conversationId - The conversation ID captured at send
+ * @param uses - [{ agentId, skillId, by, seq }]
+ */
+export const mergeStickySkills = (conversationId, uses) => {
+  if (!conversationId || !uses?.length) return;
+  const conv = getMetadataById(conversationId);
+  if (!conv) return;
+  updateConversationMetadata(conversationId, { stickySkills: mergeSticky(conv.stickySkills, uses) });
+};
+
+/** SRS-8 FR-6.7: the conversation's sticky skills ([] for a new conversation). */
+export const getStickySkills = (conversationId) => getMetadataById(conversationId)?.stickySkills ?? [];

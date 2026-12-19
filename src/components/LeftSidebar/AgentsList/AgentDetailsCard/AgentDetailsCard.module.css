@@ -221,3 +221,8 @@
   height: 0.75rem;
   flex-shrink: 0;
 }
+
+/* SRS-8 FR-4.2 */
+.skillsSection {
+  padding: 0 12px 12px;
+}
