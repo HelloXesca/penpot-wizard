@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   CheckCircleIcon,
   ChevronDownIcon,
@@ -18,14 +18,16 @@ import {
   $keyStatus,
   $availableModels,
   $availableImageModels,
-  $selectedLanguageModel,
+  $levelModels,
+  $levelModelIds,
   $selectedImageModel,
   $isConnected,
   choosePrimaryProvider,
   setImageProviderOverride,
-  setSelectedLanguageModel,
+  setLevelModel,
   setSelectedImageModel,
 } from "@/stores/settingsStore";
+import { LEVELS, LEVEL_INFO, defaultModelForLevel } from "@/stores/aiSetupLogic";
 import ModelCombobox from "./ModelCombobox";
 import KeyField from "./KeyField";
 import { PROVIDER_INFO, CAPABILITY_ICONS, otherProvider } from "./providerInfo";
@@ -95,9 +97,9 @@ function SettingsForm() {
             <StepIcon Icon={CubeIcon} /> Models
           </h4>
           <p className={styles.sectionDescription}>
-            We picked the cheapest current model for each job. Change them any time.
+            We picked a default for each job. Change them any time.
           </p>
-          <TextModelRow />
+          <LevelModelRows />
           <ImageModelRow />
         </section>
       )}
@@ -183,27 +185,54 @@ function ProviderTag({ provider }) {
   );
 }
 
-function TextModelRow() {
+/** SRS-7 FR-2: a text model per intelligence level, most capable first. */
+function LevelModelRows() {
   const primary = useStore($primaryProvider);
   const models = useStore($availableModels);
-  const selected = useStore($selectedLanguageModel);
+  const overrides = useStore($levelModels);
+  const resolved = useStore($levelModelIds);
   return (
     <div className={styles.modelRow}>
       <div className={styles.modelRowHeader}>
-        <label htmlFor="language-model" className={styles.rowLabel}>
-          <ChatBubbleLeftRightIcon className={styles.icon} aria-hidden /> Text
-        </label>
+        <span id="level-models-title" className={styles.rowLabel}>
+          <ChatBubbleLeftRightIcon className={styles.icon} aria-hidden /> Text, by intelligence level
+        </span>
         <ProviderTag provider={primary} />
       </div>
-      <ModelCombobox
-        id="language-model"
-        models={models}
-        value={selected}
-        onChange={setSelectedLanguageModel}
-        disabled={models.length === 0}
-        placeholder="Search text models…"
-      />
-      <small className={styles.helpText}>Used for chat and every agent.</small>
+      <small className={styles.helpText}>
+        Pick the level for each message in the chat. Every message starts at Low.
+      </small>
+      {LEVELS.map((level) => {
+        const override = overrides[level];
+        const stale = Boolean(override) && !models.some((m) => m.id === override);
+        const defaultId = defaultModelForLevel(primary, level, models);
+        return (
+          <div key={level} className={styles.levelRow}>
+            <label htmlFor={`level-model-${level}`} className={styles.levelRowLabel}>
+              {LEVEL_INFO[level].label}
+            </label>
+            <ModelCombobox
+              id={`level-model-${level}`}
+              models={models}
+              value={resolved[level]}
+              onChange={(id) => setLevelModel(level, id)}
+              disabled={models.length === 0}
+              placeholder="Search text models…"
+            />
+            {stale ? (
+              <small className={styles.helpText}>
+                <span className={styles.mono}>{override}</span> is no longer available. Using the default.
+              </small>
+            ) : override ? (
+              <button type="button" className={styles.textButton} onClick={() => setLevelModel(level, "")}>
+                Use the default ({defaultId})
+              </button>
+            ) : (
+              <small className={styles.helpText}>Default</small>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -290,7 +319,7 @@ function ImageModelRow() {
 function Summary({ onEdit }) {
   const primary = useStore($primaryProvider);
   const imageProvider = useStore($imageProvider);
-  const text = useStore($selectedLanguageModel);
+  const levelModelIds = useStore($levelModelIds);
   const image = useStore($selectedImageModel);
   return (
     <section className={styles.summary} aria-labelledby="setup-summary-title">
@@ -305,8 +334,12 @@ function Summary({ onEdit }) {
       <dl className={styles.summaryList}>
         <dt><ServerStackIcon className={styles.icon} aria-hidden /> Provider</dt>
         <dd><ProviderTag provider={primary} /></dd>
-        <dt><ChatBubbleLeftRightIcon className={styles.icon} aria-hidden /> Text</dt>
-        <dd className={styles.mono}>{text}</dd>
+        {LEVELS.map((level) => (
+          <Fragment key={level}>
+            <dt><ChatBubbleLeftRightIcon className={styles.icon} aria-hidden /> {LEVEL_INFO[level].label}</dt>
+            <dd className={styles.mono}>{levelModelIds[level]}</dd>
+          </Fragment>
+        ))}
         <dt><PhotoIcon className={styles.icon} aria-hidden /> Images</dt>
         <dd>
           {image ? (

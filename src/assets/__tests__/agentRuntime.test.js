@@ -7,7 +7,7 @@ vi.mock('@/assets/tools/agentsTools', () => ({
 }))
 vi.mock('@/stores/settingsStore', async () => {
   const { atom } = await import('nanostores')
-  return { $selectedLanguageModel: atom('m'), $isConnected: atom(false) }
+  return { $isConnected: atom(false) }
 })
 vi.mock('@/stores/userAgentsStore', async () => {
   const { atom } = await import('nanostores')

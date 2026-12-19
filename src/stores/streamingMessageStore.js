@@ -56,6 +56,18 @@ export const setTurnHolders = (holders) => {
   turnHolders = Array.isArray(holders) ? [...holders] : [];
 };
 
+/**
+ * SRS-7 FR-4: the model of the running turn, captured when the user sent the message. Every
+ * agent in the turn (sub-agents and handoff targets included) uses it. '' when no turn runs.
+ */
+let turnModelId = '';
+
+export const getTurnModelId = () => turnModelId;
+
+export const setTurnModelId = (id) => {
+  turnModelId = typeof id === 'string' ? id : '';
+};
+
 export const clearPendingHandoff = () => {
   const p = pendingHandoff;
   pendingHandoff = null;

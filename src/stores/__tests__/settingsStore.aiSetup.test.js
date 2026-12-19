@@ -35,10 +35,10 @@ globalThis.fetch = vi.fn(async (url, opts = {}) => {
 const store = await import('@/stores/settingsStore');
 const {
   $primaryProvider, $imageProviderOverride, $imageProvider, $modelCatalog,
-  $selectedLanguageModel, $selectedImageModel, $isValidatedOpenai, $isValidatedOpenrouter,
+  $levelModels, $levelModelIds, $selectedImageModel, $isValidatedOpenai, $isValidatedOpenrouter,
   $openaiApiKey, $openrouterApiKey, $isConnected, $keyStatus, $availableModels,
   choosePrimaryProvider, setProviderKey, checkProviderKey, setImageProviderOverride,
-  setSelectedLanguageModel, setSelectedImageModel, migrateSettingsOnce,
+  setLevelModel, setSelectedImageModel, migrateSettingsOnce,
 } = store;
 
 const valid = (p) => (p === 'openai' ? $isValidatedOpenai : $isValidatedOpenrouter).get();
@@ -46,7 +46,7 @@ const PROVS = ['openai', 'openrouter'];
 
 function reset() {
   $primaryProvider.set(''); $imageProviderOverride.set(''); $modelCatalog.set({});
-  $selectedLanguageModel.set(''); $selectedImageModel.set('');
+  $levelModels.set({}); $selectedImageModel.set('');
   $openaiApiKey.set(''); $openrouterApiKey.set('');
   $isValidatedOpenai.set(false); $isValidatedOpenrouter.set(false);
 }
@@ -56,23 +56,27 @@ function checkInvariants() {
   const primary = $primaryProvider.get();
   const imageProvider = $imageProvider.get();
   const catalog = $modelCatalog.get();
-  const text = $selectedLanguageModel.get();
+  // SRS-7: the text selection is now the per-level overrides plus what each level resolves to.
+  const overrides = Object.values($levelModels.get());
+  const resolved = Object.values($levelModelIds.get()).filter(Boolean);
+  const inText = (id) => (catalog[primary]?.text || []).some((m) => m.id === id);
   const image = $selectedImageModel.get();
   const used = (p) => Boolean(primary) && (p === primary || p === imageProvider);
 
   // inv_noPrimaryNoState
   if (!primary) {
-    expect(text).toBe('');
+    expect(overrides).toEqual([]);
+    expect(resolved).toEqual([]);
     expect(image).toBe('');
     expect(Object.keys(catalog)).toEqual([]);
   }
   // inv_overridesFollowPrimary
   expect(Boolean(primary)).toBe(Boolean(imageProvider));
   // inv_selectionMatchesProvider (FR-4.1)
-  if (text) expect((catalog[primary]?.text || []).some((m) => m.id === text)).toBe(true);
+  for (const id of [...overrides, ...resolved]) expect(inText(id)).toBe(true);
   if (image) expect((catalog[imageProvider]?.image || []).some((m) => m.id === image)).toBe(true);
   // inv_selectionNeedsValidKey (FR-2.4, FR-7.1)
-  if (text) expect(valid(primary)).toBe(true);
+  if (overrides.length || resolved.length) expect(valid(primary)).toBe(true);
   if (image) expect(valid(imageProvider)).toBe(true);
   for (const p of PROVS) {
     if (catalog[p]) {
@@ -83,7 +87,7 @@ function checkInvariants() {
   // inv_completeSound (FR-6.1)
   if ($isConnected.get()) {
     expect(valid(primary)).toBe(true);
-    expect((catalog[primary]?.text || []).some((m) => m.id === text)).toBe(true);
+    expect(resolved).toHaveLength(4); // every level has a model (SRS-7 FR-5.1)
   }
 }
 
@@ -97,7 +101,10 @@ describe('guided setup scenarios', () => {
     expect($keyStatus.get().openai).toBe('unchecked');
     await checkProviderKey('openai');
     expect($keyStatus.get().openai).toBe('valid');
-    expect($selectedLanguageModel.get()).toBe('gpt-6-luna');
+    // SRS-7 FR-3: Low and Medium get their tiers; Sol and Astra are missing, so the nearest lower tier.
+    expect($levelModelIds.get()).toEqual({
+      low: 'gpt-6-luna', medium: 'gpt-6.1-terra', high: 'gpt-6.1-terra', ultra: 'gpt-6.1-terra',
+    });
     expect($selectedImageModel.get()).toBe('gpt-image-2.6-flare');
     expect($isConnected.get()).toBe(true);
     checkInvariants();
@@ -108,8 +115,10 @@ describe('guided setup scenarios', () => {
     setProviderKey('openai', 'good-key');
     await checkProviderKey('openai');
     expect($availableModels.get().map((m) => m.id)).toEqual(['gpt-6.1-terra', 'gpt-6-luna']);
-    setSelectedLanguageModel('openai/gpt-6-luna'); // another provider's model is refused
-    expect($selectedLanguageModel.get()).toBe('gpt-6-luna');
+    setLevelModel('low', 'openai/gpt-6-luna'); // another provider's model is refused
+    expect($levelModels.get()).toEqual({});
+    setLevelModel('ultra', 'gpt-6-luna');
+    expect($levelModelIds.get().ultra).toBe('gpt-6-luna');
   });
 
   it('AC-4: images from OpenRouter need the OpenRouter key and never change the text list', async () => {
@@ -140,7 +149,7 @@ describe('guided setup scenarios', () => {
     expect($openrouterApiKey.get()).toBe('good-or');
     expect($modelCatalog.get().openai).toBeUndefined();
     // OpenRouter was already fetched and is now primary: defaults apply straight away.
-    expect($selectedLanguageModel.get()).toBe('openai/gpt-6-luna');
+    expect($levelModelIds.get().low).toBe('openai/gpt-6-luna');
     checkInvariants();
   });
 
@@ -152,7 +161,7 @@ describe('guided setup scenarios', () => {
     setProviderKey('openrouter', 'revoked');
     await checkProviderKey('openrouter');
     expect($keyStatus.get().openrouter).toBe('invalid');
-    expect($selectedLanguageModel.get()).toBe('');
+    expect($levelModelIds.get().low).toBe('');
     expect($isConnected.get()).toBe(false);
     checkInvariants();
   });
@@ -177,7 +186,7 @@ describe('guided setup scenarios', () => {
     ls.setItem('availableModels', JSON.stringify([{ id: 'openai/gpt-6-luna', name: 'Luna', provider: 'openrouter' }]));
     ls.setItem('selectedEmbeddingModel', 'text-embedding-ada-002');
     ls.setItem('availableEmbeddingModels', '[]');
-    $openrouterApiKey.set('sk-or-1'); $isValidatedOpenrouter.set(true); $selectedLanguageModel.set('openai/gpt-6-luna');
+    $openrouterApiKey.set('sk-or-1'); $isValidatedOpenrouter.set(true);
 
     expect(migrateSettingsOnce(ls)).toBe(true);
     expect($primaryProvider.get()).toBe('openrouter');
@@ -208,7 +217,7 @@ describe('random action sequences keep the Quint invariants', () => {
         else if (action === 3) setImageProviderOverride(pick(['', ...PROVS]));
         else if (action === 4) {
           const ids = [...PROVS.flatMap((q) => ($modelCatalog.get()[q]?.text || []).map((m) => m.id)), 'junk', ''];
-          setSelectedLanguageModel(pick(ids));
+          setLevelModel(pick(['ultra', 'high', 'medium', 'low', 'junk']), pick(ids));
         } else if (action === 5) {
           const ids = [...PROVS.flatMap((q) => ($modelCatalog.get()[q]?.image || []).map((m) => m.id)), 'junk', ''];
           setSelectedImageModel(pick(ids));

@@ -1,0 +1,104 @@
+// SRS-7 AC-3 (handoff part), FR-1.3, FR-4: one user message = one model for the whole turn.
+// Real: conversationActionsStore (sendUserMessage, the handoff continuation) and settingsStore.
+// Mocked: the agent instance, the chat stores and the stream handler.
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+const calls = []
+let onFirstStream = () => {}
+const agent = {
+  instance: {
+    stream: vi.fn(async ({ experimental_context }) => {
+      calls.push(experimental_context)
+      if (calls.length === 1) onFirstStream()
+      return { fullStream: (async function* () {})() }
+    }),
+  },
+}
+
+vi.mock('@/stores/agentsStore', async () => {
+  const { atom } = await import('nanostores')
+  return { getAgentById: () => agent, $activeAgent: atom('a'), setActiveAgent: vi.fn() }
+})
+vi.mock('@/stores/conversationsMetadataStore', () => ({
+  createConversationMetadata: vi.fn(), getMetadataById: () => ({ messageCount: 1 }), incrementMessageCount: vi.fn(),
+  updateTitleAndSummary: vi.fn(), getMetadataByAgent: vi.fn(),
+}))
+const added = []
+vi.mock('@/stores/activeConversationStore', async () => {
+  const { atom } = await import('nanostores')
+  return {
+    $activeConversationId: atom('conv'), $activeConversationFull: atom({ id: 'conv' }),
+    loadActiveConversation: vi.fn(), clearActiveConversation: vi.fn(),
+    addMessageToActive: (m) => { added.push(m); return `id${added.length}` }, getActiveMessages: () => [],
+  }
+})
+const turnModels = []
+let aborting = []
+let handoff = null
+vi.mock('@/stores/streamingMessageStore', () => ({
+  $streamingMessage: { get: () => null }, startStreaming: vi.fn(), finalizeStreaming: () => null, isStreaming: () => false,
+  setPendingAction: vi.fn(), clearPendingAction: vi.fn(), getPendingAction: vi.fn(), cancelStreamingWithMessage: vi.fn(),
+  setStreamingError: vi.fn(), createAbortController: () => new AbortController(), clearAbortController: vi.fn(),
+  isStreamAborting: () => aborting.shift() || false, resetAbortFlag: vi.fn(),
+  getPendingHandoff: () => handoff, clearPendingHandoff: () => { handoff = null },
+  setTurnHolders: vi.fn(), setTurnModelId: (id) => turnModels.push(id),
+}))
+vi.mock('@/utils/messagesStorageUtils', () => ({ deleteConversationData: vi.fn(), saveMessagesToStorage: vi.fn(), loadMessagesFromStorage: () => [] }))
+vi.mock('@/utils/messagesForAgentUtils', () => ({ convertMessagesForAgent: (m) => m }))
+vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class { async handleStream() { return '' } } }))
+vi.mock('@/utils/modelUtils', () => ({ createModelInstance: vi.fn() }))
+
+const { sendUserMessage } = await import('@/stores/conversationActionsStore')
+const settings = await import('@/stores/settingsStore')
+
+const TEXT = ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.3-sol', 'gpt-6.3-astra', 'gpt-5.5']
+  .map((id) => ({ id, name: id, provider: 'openai' }))
+
+beforeEach(() => {
+  calls.length = 0; added.length = 0; turnModels.length = 0; aborting = []; handoff = null
+  onFirstStream = () => {}
+  settings.$primaryProvider.set('openai'); settings.$openaiApiKey.set('k'); settings.$isValidatedOpenai.set(true)
+  settings.$modelCatalog.set({ openai: { text: TEXT, image: [] } })
+  settings.$levelModels.set({})
+  settings.resetIntelligenceLevel()
+})
+
+describe('SRS-7: a turn runs on the model of the level it was sent with', () => {
+  it('FR-1.3: a message sent without touching the picker runs on Low', async () => {
+    await sendUserMessage('hello')
+    expect(calls[0].modelId).toBe('gpt-6-luna')
+    expect(added[0]).toMatchObject({ role: 'user', level: 'low', modelId: 'gpt-6-luna' })
+  })
+
+  it('AC-3: the handoff target runs on the same model, despite changes during the turn (FR-4.2, FR-4.3)', async () => {
+    settings.setIntelligenceLevel('high')
+    onFirstStream = () => {
+      settings.setLevelModel('high', 'gpt-5.5')  // Settings changed while the turn runs
+      settings.setIntelligenceLevel('ultra')      // and the level
+      aborting = [true]                           // the agent handed the conversation over
+      handoff = { agentId: 'b', handoffContent: 'over to b' }
+    }
+    await sendUserMessage('plan the whole site')
+    expect(calls.map((c) => c.modelId)).toEqual(['gpt-6.3-sol', 'gpt-6.3-sol'])
+    expect(added[0]).toMatchObject({ role: 'user', level: 'high', modelId: 'gpt-6.3-sol' }) // FR-4.4
+    expect(added[1]).toMatchObject({ role: 'system', content: 'over to b' })
+    expect(added[1].level).toBeUndefined()
+  })
+
+  it('FR-1.3, FR-4.1: the turn model is set at the start, cleared at the end, and the picker returns to Low', async () => {
+    settings.setIntelligenceLevel('ultra')
+    await sendUserMessage('hard job')
+    expect(calls[0].modelId).toBe('gpt-6.3-astra')
+    expect(turnModels).toEqual(['gpt-6.3-astra', ''])
+    expect(settings.$intelligenceLevel.get()).toBe('low')
+  })
+
+  it('FR-1.3: the picker returns to Low even when the turn fails', async () => {
+    settings.setIntelligenceLevel('high')
+    agent.instance.stream.mockImplementationOnce(async () => { throw new Error('provider down') })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await sendUserMessage('x')
+    expect(settings.$intelligenceLevel.get()).toBe('low')
+    expect(turnModels.at(-1)).toBe('')
+  })
+})

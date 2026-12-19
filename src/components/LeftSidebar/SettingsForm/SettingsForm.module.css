@@ -569,3 +569,17 @@
 @media (prefers-reduced-motion: reduce) {
   .spin { animation: none; }
 }
+
+/* SRS-7 FR-2: one model per intelligence level. */
+.levelRow {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+
+.levelRowLabel {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--foreground-primary);
+}

@@ -5,20 +5,115 @@
 
 export const PROVIDERS = ['openai', 'openrouter'];
 
-// FR-4.2a: the cheapest model of the latest generation, per provider and capability, in
-// fallback order. Checked against the providers' price pages on 2026-12-18 (SRS-4 §8.2).
-// Update the table by hand when a new generation ships; the IDs are not discoverable at
-// run time for OpenAI (its /v1/models has no prices or generations).
+// FR-4.2a: default image model per provider, in fallback order. Checked against the providers'
+// price pages on 2026-12-18 (SRS-4 §8.2). Text models are chosen per intelligence level (SRS-7,
+// defaultModelForLevel below). Update by hand when a new generation ships.
 export const DEFAULT_MODELS = {
   openai: {
-    text: ['gpt-6-luna', 'gpt-6.1-terra'],
     image: ['gpt-image-2.6-flare', 'gpt-image-2.5-flare'],
   },
   openrouter: {
-    text: ['openai/gpt-6-luna', '~openai/gpt-luna-latest'],
     image: ['google/gemini-3.1-flash-lite-image'],
   },
 };
+
+// --- SRS-7: intelligence levels -----------------------------------------------------------
+
+/** Levels in display order, most capable first (FR-1.2). */
+export const LEVELS = ['ultra', 'high', 'medium', 'low'];
+/** FR-1.3: every message starts at Low. */
+export const DEFAULT_LEVEL = 'low';
+export const LEVEL_INFO = {
+  ultra: { label: 'Ultra', hint: 'Hardest tasks, slowest, highest cost', tier: 'astra' },
+  high: { label: 'High', hint: 'Harder tasks, slower', tier: 'sol' },
+  medium: { label: 'Medium', hint: 'Most tasks', tier: 'terra' },
+  low: { label: 'Low', hint: 'Quick edits, fastest, lowest cost', tier: 'luna' },
+};
+/** OpenAI GPT-6 text tiers, cheapest first (SRS-4 §8.2). */
+export const TIERS = ['luna', 'terra', 'sol', 'astra'];
+
+export const isLevel = (level) => LEVELS.includes(level);
+
+/** FR-1.2: text of one picker option, e.g. "High · Harder tasks, slower · gpt-6.3-sol". */
+export const levelOptionText = (level, modelId) =>
+  [LEVEL_INFO[level].label, LEVEL_INFO[level].hint, modelId].filter(Boolean).join(' · ');
+
+// FR-3.1: gpt-<version>-<tier>, with an `openai/` prefix on OpenRouter.
+const TIER_RE = /^(?:openai\/)?gpt-(\d+(?:\.\d+)?)-([a-z]+)$/;
+
+/** [major, minor] of a tier model id, or null when the id is not a tier model of `provider`. */
+function tierVersion(provider, id, tier) {
+  const prefixed = id.startsWith('openai/');
+  if (prefixed !== (provider === 'openrouter')) return null;
+  const m = TIER_RE.exec(id);
+  if (!m || m[2] !== tier) return null;
+  const [major, minor = '0'] = m[1].split('.');
+  return [Number(major), Number(minor)];
+}
+
+/** FR-3.1: the newest model of `tier` in the list (highest version), or ''. */
+export function newestTierModel(provider, tier, list = []) {
+  let best = '';
+  let bestV = null;
+  for (const { id } of list) {
+    const v = tierVersion(provider, id, tier);
+    if (v && (!bestV || v[0] > bestV[0] || (v[0] === bestV[0] && v[1] > bestV[1]))) {
+      best = id;
+      bestV = v;
+    }
+  }
+  return best;
+}
+
+/** Used when the list has no tier model at all: the cheapest priced (OpenRouter), else the first. */
+function fallbackTextModel(provider, list) {
+  if (provider === 'openrouter') {
+    const priced = list.filter((m) => Number.isFinite(m.price) && m.price >= 0 && !m.id.endsWith(':batch'));
+    if (priced.length) return [...priced].sort((a, b) => a.price - b.price || a.id.localeCompare(b.id))[0].id;
+  }
+  return list[0]?.id || '';
+}
+
+/**
+ * FR-3.1, FR-3.2: default model of a level. Its own tier; else the nearest lower tier; else the
+ * nearest higher tier; else a fallback model of the list. '' only for an empty list.
+ */
+export function defaultModelForLevel(provider, level, list = []) {
+  if (!list.length || !isLevel(level)) return '';
+  const own = TIERS.indexOf(LEVEL_INFO[level].tier);
+  const order = [
+    ...TIERS.slice(0, own + 1).reverse(), // own tier, then lower ones, nearest first
+    ...TIERS.slice(own + 1),             // then higher ones, nearest first
+  ];
+  for (const tier of order) {
+    const id = newestTierModel(provider, tier, list);
+    if (id) return id;
+  }
+  return fallbackTextModel(provider, list);
+}
+
+/** FR-3.3: the override when it is set and still in the list, else the default. */
+export function resolveLevelModel(provider, list = [], overrides = {}, level = DEFAULT_LEVEL) {
+  const o = overrides?.[level];
+  if (o && list.some((m) => m.id === o)) return o;
+  return defaultModelForLevel(provider, level, list);
+}
+
+/** Every level's model: { ultra, high, medium, low }. */
+export function resolveAllLevels(provider, list = [], overrides = {}) {
+  return Object.fromEntries(LEVELS.map((l) => [l, resolveLevelModel(provider, list, overrides, l)]));
+}
+
+/**
+ * FR-5.2: the overrides that keep a text model the user chose before levels existed. A model in
+ * the list that is not the old default becomes the override of the default level.
+ */
+export function levelOverridesFromLegacy(selectedText, list = []) {
+  const OLD_DEFAULTS = ['gpt-6-luna', 'openai/gpt-6-luna'];
+  if (!selectedText || OLD_DEFAULTS.includes(selectedText)) return {};
+  if (!list.some((m) => m.id === selectedText)) return {};
+  return { [DEFAULT_LEVEL]: selectedText };
+}
 
 // OpenAI: image models are split from the rest of the list by id.
 const OPENAI_IMAGE_PATTERN = /^(gpt-image|dall-e|chatgpt-image)/i;
@@ -71,7 +166,7 @@ export function buildOpenrouterModels(apiModels = []) {
 }
 
 /**
- * FR-4.2: default model for a capability.
+ * FR-4.2: default image model (text models: defaultModelForLevel).
  * 1. The first entry of DEFAULT_MODELS that is in the fetched list (FR-4.2a).
  * 2. Else, for OpenRouter, the cheapest priced model, leaving out batch variants and routers (FR-4.2b).
  * 3. Else the first model of the list (OpenAI lists are newest first).

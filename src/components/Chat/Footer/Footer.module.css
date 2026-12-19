@@ -7,7 +7,7 @@
 
 .inputContainer {
   display: flex;
-  gap: 12px;
+  gap: 8px;
   align-items: flex-end;
   max-width: 100%;
 }
@@ -36,6 +36,61 @@
 
 .textarea::placeholder {
   color: var(--foreground-secondary);
+}
+
+/* SRS-7 FR-1: intelligence level picker. The native select covers the label, invisible. */
+.levelPicker {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  padding: 0 8px 0 12px;
+  border: 1px solid var(--background-quaternary);
+  border-radius: 20px;
+  background-color: var(--background-primary);
+  color: var(--foreground-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.levelPicker:hover:not(.levelPickerDisabled) {
+  border-color: var(--accent-primary);
+  color: var(--foreground-primary);
+}
+
+.levelPicker:has(.levelSelect:focus-visible) {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px rgba(106, 154, 132, 0.25);
+}
+
+.levelPickerDisabled {
+  opacity: 0.5;
+}
+
+.levelLabel {
+  white-space: nowrap;
+}
+
+.levelChevron {
+  width: 14px;
+  height: 14px;
+}
+
+.levelSelect {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.levelSelect:disabled {
+  cursor: not-allowed;
 }
 
 .sendButton {

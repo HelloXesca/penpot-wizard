@@ -11,7 +11,7 @@ vi.mock('@/stores/settingsStore', async () => {
   const { atom } = await import('nanostores')
   return {
     $availableImageModels: atom([]), $selectedImageModel: atom(''), $openrouterApiKey: atom(''),
-    $availableModels: atom([]), $selectedLanguageModel: atom('m'),
+    $availableModels: atom([]), getLevelModelId: () => 'm',
   }
 })
 

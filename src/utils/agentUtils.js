@@ -43,7 +43,7 @@ async function consumeStreamToText(fullStream) {
  *   parentToolCallId: toolCallId,
  * });
  */
-export async function queryAgent({ id, query, parentToolCallId, delegationChain }) {
+export async function queryAgent({ id, query, parentToolCallId, delegationChain, modelId }) {
   initializeAgents();
 
   const agent = getAgentById(id);
@@ -65,7 +65,8 @@ export async function queryAgent({ id, query, parentToolCallId, delegationChain 
   const stream = await agent.instance.stream({
     messages: [{ role: 'user', content }],
     ...(abortSignal && { abortSignal }),
-    experimental_context: { delegationChain: chain },
+    // SRS-7 FR-4.2: the sub-agent runs on the caller's turn model.
+    experimental_context: { delegationChain: chain, ...(modelId ? { modelId } : {}) },
   });
 
   if (parentToolCallId) {
@@ -86,7 +87,7 @@ export async function queryAgent({ id, query, parentToolCallId, delegationChain 
  * @param {string} [params.parentToolCallId] - Tool call ID for nested UI display
  * @returns {Promise<string>} The agent's text response
  */
-export async function streamAgentWithMessages({ id, messages, parentToolCallId, delegationChain }) {
+export async function streamAgentWithMessages({ id, messages, parentToolCallId, delegationChain, modelId }) {
   initializeAgents();
 
   const agent = getAgentById(id);
@@ -101,7 +102,10 @@ export async function streamAgentWithMessages({ id, messages, parentToolCallId, 
   const stream = await agent.instance.stream({
     messages,
     ...(abortSignal && { abortSignal }),
-    experimental_context: { delegationChain: Array.isArray(delegationChain) && delegationChain.length ? delegationChain : [id] },
+    experimental_context: {
+      delegationChain: Array.isArray(delegationChain) && delegationChain.length ? delegationChain : [id],
+      ...(modelId ? { modelId } : {}),
+    },
   });
 
   if (parentToolCallId) {

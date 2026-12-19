@@ -4,7 +4,7 @@ const send = vi.fn()
 vi.mock('@/utils/pluginUtils', () => ({ sendMessageToPlugin: (...a) => send(...a) }))
 vi.mock('@/stores/settingsStore', async () => {
   const { atom } = await import('nanostores')
-  return { $availableModels: atom([]), $selectedLanguageModel: atom('m') }
+  return { $availableModels: atom([]), getLevelModelId: () => 'm' }
 })
 
 import { $availableModels } from '@/stores/settingsStore'

@@ -4,9 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { runScript } from '@/codeMode/runScript.js'
 import { createCommandChannel } from './commandChannel.js'
 import { createNewConversation, sendUserMessage } from '@/stores/conversationActionsStore.js'
-import { ToolLoopAgent, stepCountIs } from 'ai'
-import { $agentsData, buildAgentRuntime, DEFAULT_MAX_STEPS } from '@/stores/agentsStore.js'
-import { createModelInstance } from '@/utils/modelUtils'
+import { $agentsData, buildAgentRuntime, createAgentInstance } from '@/stores/agentsStore.js'
 import { $streamingMessage } from '@/stores/streamingMessageStore.js'
 import { $activeConversationMessages } from '@/stores/activeConversationStore.js'
 import { CHECKS, GROUPS, listCorpus, checkIdsForName, checksFor, runChecks, createContext, formatText, titleFor, summarize } from './suite.js'
@@ -128,7 +126,7 @@ export default function E2EPanel() {
         const data = $agentsData.get()
         const base = data.find((a) => a.id === agentId)
         const { tools, instructions } = buildAgentRuntime({ ...base, executionMode }, { engineAvailable: true })
-        const instance = new ToolLoopAgent({ model: createModelInstance(), instructions, tools, stopWhen: stepCountIs(base.maxSteps ?? DEFAULT_MAX_STEPS) })
+        const instance = createAgentInstance({ instructions, tools, maxSteps: base.maxSteps })
         $agentsData.set(data.map((a) => (a.id === agentId ? { ...a, executionMode, instance } : a)))
       }
       const seen = new Map()

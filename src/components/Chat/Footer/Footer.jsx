@@ -4,6 +4,7 @@ import { PaperAirplaneIcon, StopIcon } from '@heroicons/react/24/outline'
 import { $activeConversationFull } from '@/stores/activeConversationStore'
 import { $streamingMessage, abortCurrentStream } from '@/stores/streamingMessageStore'
 import { sendUserMessage } from '@/stores/conversationActionsStore'
+import LevelPicker from './LevelPicker'
 import styles from './Footer.module.css'
 
 /**
@@ -97,6 +98,7 @@ function Footer() {
           rows={1}
           disabled={isStreaming}
         />
+        <LevelPicker disabled={isStreaming} onChange={() => textareaRef.current?.focus()} />
         {isStreaming ? (
           <button 
             onClick={handleStop}

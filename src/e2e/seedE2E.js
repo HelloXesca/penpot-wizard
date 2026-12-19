@@ -3,7 +3,7 @@
 import {
   $primaryProvider,
   $openaiApiKey,
-  $selectedLanguageModel,
+  $levelModels,
   $isValidatedOpenai,
   checkApiKeys,
 } from '@/stores/settingsStore';
@@ -18,11 +18,12 @@ export function seedE2ESettings() {
   const model = (import.meta.env.VITE_E2E_OPENAI_MODEL || '').trim() || DEFAULT_E2E_MODEL;
   $primaryProvider.set('openai');
   $openaiApiKey.set(key);
-  $selectedLanguageModel.set(model);
+  // SRS-7: every level uses the E2E model, so runs do not depend on the picker.
+  $levelModels.set({ ultra: model, high: model, medium: model, low: model });
   $isValidatedOpenai.set(false);
 
   // Validates the key and fills the model catalogue so $isConnected becomes true.
-  // The settings store keeps the model when listed, otherwise picks the newest listed one.
+  // A level whose model is not listed falls back to its default (SRS-7 FR-3.3).
   checkApiKeys().catch(() => {});
 
   console.log('E2E seed applied');

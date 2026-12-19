@@ -89,6 +89,7 @@ export const sendQueryToAgentTool = {
         query: { query },
         parentToolCallId: toolCallId,
         delegationChain: check.chain,
+        modelId: experimental_context?.modelId, // SRS-7 FR-4.2
       });
 
       return {

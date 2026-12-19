@@ -6,12 +6,12 @@ vi.mock('@/stores/settingsStore', async (importOriginal) => ({
 }))
 
 import { seedE2ESettings } from '../seedE2E.js'
-import { $openaiApiKey, $selectedLanguageModel, checkApiKeys } from '@/stores/settingsStore'
+import { $openaiApiKey, $levelModels, checkApiKeys } from '@/stores/settingsStore'
 
 describe('seedE2ESettings', () => {
   beforeEach(() => {
     $openaiApiKey.set('')
-    $selectedLanguageModel.set('')
+    $levelModels.set({})
     vi.mocked(checkApiKeys).mockClear()
   })
   afterEach(() => {
@@ -25,7 +25,7 @@ describe('seedE2ESettings', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     expect(seedE2ESettings()).toBe(true)
     expect($openaiApiKey.get()).toBe('sk-test-sentinel-not-a-key')
-    expect($selectedLanguageModel.get()).toBe('gpt-4o-mini')
+    expect($levelModels.get().low).toBe('gpt-4o-mini')
     expect(checkApiKeys).toHaveBeenCalledOnce()
     expect(log).toHaveBeenCalledWith('E2E seed applied')
     expect(JSON.stringify(log.mock.calls)).not.toContain('sentinel')
@@ -36,7 +36,7 @@ describe('seedE2ESettings', () => {
     vi.stubEnv('VITE_E2E_OPENAI_MODEL', 'gpt-4.1-mini')
     vi.spyOn(console, 'log').mockImplementation(() => {})
     seedE2ESettings()
-    expect($selectedLanguageModel.get()).toBe('gpt-4.1-mini')
+    expect($levelModels.get().low).toBe('gpt-4.1-mini')
   })
 
   it('does nothing when the key is empty', () => {
@@ -44,7 +44,7 @@ describe('seedE2ESettings', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     expect(seedE2ESettings()).toBe(false)
     expect($openaiApiKey.get()).toBe('')
-    expect($selectedLanguageModel.get()).toBe('')
+    expect($levelModels.get()).toEqual({})
     expect(checkApiKeys).not.toHaveBeenCalled()
     expect(log).not.toHaveBeenCalled()
   })

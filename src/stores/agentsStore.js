@@ -3,8 +3,9 @@ import { persistentAtom } from '@nanostores/persistent';
 import { ToolLoopAgent, tool, stepCountIs } from 'ai';
 import { agents } from '@/assets/agents/agents';
 import { AGENT_TOOL_IDS, COMMON_AGENT_INSTRUCTIONS } from '@/assets/tools/agentsTools';
-import { $selectedLanguageModel, $isConnected } from '@/stores/settingsStore';
+import { $isConnected } from '@/stores/settingsStore';
 import { createModelInstance } from '@/utils/modelUtils';
+import { getTurnModelId } from '@/stores/streamingMessageStore';
 import { getToolsByIds } from '@/stores/toolsStore';
 import { createCodeModeTools } from '@/assets/tools/codeModeTools';
 import { resolveAgentToolset, selectApiTools, RUN_SCRIPT_ID, DESCRIBE_API_ID } from '@/codeMode/agentMode';
@@ -14,13 +15,15 @@ import { $codeModeStatus } from '@/codeMode/status';
 import { createProbeRetry } from '@/codeMode/probeRetry';
 import { $userAgents } from '@/stores/userAgentsStore';
 
-let modelIdInitialized = '';
+// Agents no longer depend on the model (SRS-7 NFR-1): they are built once, and rebuilt only when
+// the agent list or the code-mode engine changes.
+let agentsInitialized = false;
 
 $userAgents.listen(() => {
-  if (!modelIdInitialized) {
+  if (!agentsInitialized) {
     return;
   }
-  modelIdInitialized = '';
+  agentsInitialized = false;
   initializeAgents();
 });
 
@@ -29,8 +32,8 @@ let lastEngineAvailable = $codeModeStatus.get().available;
 $codeModeStatus.listen((status) => {
   if (status.available === lastEngineAvailable) return;
   lastEngineAvailable = status.available;
-  if (!modelIdInitialized) return;
-  modelIdInitialized = '';
+  if (!agentsInitialized) return;
+  agentsInitialized = false;
   initializeAgents();
 });
 
@@ -64,6 +67,25 @@ export const identityInstructions = (agentId) => `<identity>
 
 /** AI SDK default for ToolLoopAgent; agents with long builds raise it with `maxSteps`. */
 export const DEFAULT_MAX_STEPS = 20;
+
+/**
+ * SRS-7 FR-4: the model of one call. The call's context names it (the turn's model, passed down
+ * to sub-agents); without one, the running turn's model; else the level in the picker.
+ */
+export const modelIdForCall = (context) =>
+  (context && typeof context.modelId === 'string' && context.modelId) || getTurnModelId() || undefined;
+
+/**
+ * A ToolLoopAgent whose model is chosen per call (SRS-7 NFR-1): `prepareCall` swaps in the model
+ * named by `experimental_context.modelId`, so one instance serves every intelligence level.
+ */
+export const createAgentInstance = ({ instructions, tools, maxSteps }) => new ToolLoopAgent({
+  model: createModelInstance(),
+  instructions,
+  tools,
+  stopWhen: stepCountIs(maxSteps ?? DEFAULT_MAX_STEPS),
+  prepareCall: (args) => ({ ...args, model: createModelInstance(modelIdForCall(args.experimental_context)) }),
+});
 
 export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
   // Leaf agents (delegates: false) do not get the delegation tools; they only build.
@@ -146,12 +168,11 @@ export const initializeAgents = () => {
   const agentsData = $combinedAgents.get();
   const isConnected = $isConnected.get();
 
-  if (!isConnected || modelIdInitialized === $selectedLanguageModel.get()) {
+  if (!isConnected || agentsInitialized) {
     return;
   }
 
   try {
-    const modelInstance = createModelInstance();
     const engineAvailable = $codeModeStatus.get().available;
     if (agentsData.some((a) => a.executionMode && a.executionMode !== 'tools')) triggerEngineProbe();
 
@@ -159,12 +180,7 @@ export const initializeAgents = () => {
       try {
         const { tools, instructions, toolset } = buildAgentRuntime(agent, { engineAvailable });
 
-        const agentInstance = new ToolLoopAgent({
-          model: modelInstance,
-          instructions,
-          tools,
-          stopWhen: stepCountIs(agent.maxSteps ?? DEFAULT_MAX_STEPS),
-        });
+        const agentInstance = createAgentInstance({ instructions, tools, maxSteps: agent.maxSteps });
 
         return {
           ...agent,
@@ -183,7 +199,7 @@ export const initializeAgents = () => {
     });
 
     $agentsData.set(updatedAgents);
-    modelIdInitialized = $selectedLanguageModel.get();
+    agentsInitialized = true;
 
     const activeAgentId = $activeAgent.get();
     const activeAgentExists = updatedAgents.some(a => a.id === activeAgentId);

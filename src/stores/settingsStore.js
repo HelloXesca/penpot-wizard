@@ -5,10 +5,13 @@
 //   $imageProviderOverride '' | provider                   images from the other provider (FR-5)
 //   keys + $isValidated*   per-provider key and "valid" flag
 //   $modelCatalog          per-provider fetched lists { text, image } (absent = not fetched)
-//   selections             $selectedLanguageModel, $selectedImageModel (model ids)
+//   selections             $levelModels (SRS-7: text model override per intelligence level),
+//                          $selectedImageModel (model id)
+//   $intelligenceLevel     the level the next message is sent with (SRS-7 FR-1)
 //
 // Public atoms used elsewhere keep their names: $availableModels / $availableImageModels are now
 // derived (only the serving provider's models, FR-4.1), $isConnected means "setup complete" (FR-6.1).
+// SRS-7 replaced the single text model ($selectedLanguageModel) with a model per level.
 import { atom, computed } from 'nanostores';
 import { persistentAtom } from '@nanostores/persistent';
 import OpenAI from 'openai';
@@ -17,6 +20,10 @@ import {
   buildOpenaiModels,
   buildOpenrouterModels,
   pickDefaultModel,
+  resolveAllLevels,
+  levelOverridesFromLegacy,
+  isLevel,
+  DEFAULT_LEVEL,
   imageProviderOf,
   isProviderInUse,
   migrateLegacySettings,
@@ -35,10 +42,24 @@ export const $primaryProvider = persistentAtom('aiPrimaryProvider', '');
 export const $imageProviderOverride = persistentAtom('aiImageProviderOverride', '');
 export const $modelCatalog = persistentAtom('aiModelCatalog', {}, json);
 
-export const $selectedLanguageModel = persistentAtom('selectedLanguageModel', '');
 export const $selectedImageModel = persistentAtom('selectedImageModel', '');
 
+/** SRS-7 FR-2.3: { [level]: modelId } chosen in Settings. A missing level uses its default. */
+export const $levelModels = persistentAtom('levelModels', {}, {
+  encode: JSON.stringify,
+  decode: (raw) => {
+    try {
+      const v = JSON.parse(raw);
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    } catch {
+      return {};
+    }
+  },
+});
+
 // --- Runtime state ----------------------------------------------------------------------
+/** SRS-7 FR-1.3: the level of the next message. Starts at Low and returns to it after each turn. */
+export const $intelligenceLevel = atom(DEFAULT_LEVEL);
 export const $keyChecking = atom({ openai: false, openrouter: false });
 export const $openaiError = atom(null);
 export const $openrouterError = atom(null);
@@ -83,15 +104,28 @@ export const $keyStatus = computed(
   }
 );
 
-/** FR-6.1: setup is complete when the primary key is valid and a text model of that provider is selected. */
+/** SRS-7 FR-3: the model each level uses now, { ultra, high, medium, low } ('' with no list). */
+export const $levelModelIds = computed(
+  [$primaryProvider, $availableModels, $levelModels],
+  (primary, models, overrides) => resolveAllLevels(primary, models, overrides)
+);
+
+/**
+ * SRS-4 FR-6.1 as changed by SRS-7 FR-5.1: setup is complete when the primary key is valid and its
+ * text list is not empty (every level then resolves to a model of that list).
+ */
 export const $isConnected = computed(
-  [$primaryProvider, $isValidatedOpenai, $isValidatedOpenrouter, $availableModels, $selectedLanguageModel],
-  (primary, ov, rv, models, selected) => {
+  [$primaryProvider, $isValidatedOpenai, $isValidatedOpenrouter, $availableModels],
+  (primary, ov, rv, models) => {
     if (!primary) return false;
     const valid = primary === 'openai' ? ov : rv;
-    return Boolean(valid && selected && models.some((m) => m.id === selected));
+    return Boolean(valid && models.length > 0);
   }
 );
+
+/** The model id a level uses now ('' when setup is not complete). */
+export const getLevelModelId = (level = $intelligenceLevel.get()) =>
+  $levelModelIds.get()[isLevel(level) ? level : DEFAULT_LEVEL] || '';
 
 // --- Internal helpers -------------------------------------------------------------------
 const inUse = (p) => isProviderInUse(p, $primaryProvider.get(), $imageProviderOverride.get());
@@ -114,21 +148,17 @@ function dropCatalog(provider) {
 
 /** Clear the selections served by `provider` (FR-2.4, FR-7.1). */
 function clearSelectionsOf(provider) {
-  if ($primaryProvider.get() === provider) $selectedLanguageModel.set('');
+  if ($primaryProvider.get() === provider) $levelModels.set({});
   if ($imageProvider.get() === provider) $selectedImageModel.set('');
 }
 
-/** FR-4.2: fill empty or out-of-list selections with the provider's default. */
+/**
+ * FR-4.2: fill an empty or out-of-list image selection with the provider's default. Text needs
+ * nothing: each level resolves to its default when it has no override (SRS-7 FR-3).
+ */
 function applyDefaults() {
-  const primary = $primaryProvider.get();
   const imageProvider = $imageProvider.get();
   const catalog = $modelCatalog.get();
-  if (primary && catalog[primary]) {
-    const list = catalog[primary].text || [];
-    if (!list.some((m) => m.id === $selectedLanguageModel.get())) {
-      $selectedLanguageModel.set(pickDefaultModel(primary, 'text', list));
-    }
-  }
   if (imageProvider && catalog[imageProvider]) {
     const list = catalog[imageProvider].image || [];
     if (!list.some((m) => m.id === $selectedImageModel.get())) {
@@ -181,7 +211,7 @@ export function choosePrimaryProvider(provider) {
   if (!PROVIDERS.includes(provider) || provider === $primaryProvider.get()) return;
   $primaryProvider.set(provider);
   $imageProviderOverride.set('');
-  $selectedLanguageModel.set('');
+  $levelModels.set({});
   $selectedImageModel.set('');
   dropUnusedCatalogs();
   if (validAtom[provider].get() && !$modelCatalog.get()[provider]) {
@@ -247,9 +277,31 @@ export function setImageProviderOverride(provider) {
   }
 }
 
-/** FR-4.1: only a model of the primary provider can be the text model. */
-export function setSelectedLanguageModel(id) {
-  if (id === '' || $availableModels.get().some((m) => m.id === id)) $selectedLanguageModel.set(id);
+/**
+ * SRS-7 FR-2.2, FR-2.3: choose the model of a level. '' goes back to the default; any other id must
+ * be in the primary provider's text list.
+ */
+export function setLevelModel(level, id) {
+  if (!isLevel(level)) return;
+  const current = $levelModels.get();
+  if (id === '') {
+    if (!(level in current)) return;
+    const next = { ...current };
+    delete next[level];
+    $levelModels.set(next);
+    return;
+  }
+  if ($availableModels.get().some((m) => m.id === id)) $levelModels.set({ ...current, [level]: id });
+}
+
+/** SRS-7 FR-1: the level of the next message. Unknown values are ignored. */
+export function setIntelligenceLevel(level) {
+  if (isLevel(level)) $intelligenceLevel.set(level);
+}
+
+/** SRS-7 FR-1.3: back to Low once a turn ends. */
+export function resetIntelligenceLevel() {
+  $intelligenceLevel.set(DEFAULT_LEVEL);
 }
 
 /** FR-4.1: only a model of the image provider; '' turns image generation off (FR-6.2). */
@@ -290,7 +342,7 @@ export function migrateSettingsOnce(storage = globalThis.localStorage) {
     $primaryProvider.set(m.primary);
     $imageProviderOverride.set(m.imageOverride);
     $modelCatalog.set(m.catalog);
-    $selectedLanguageModel.set(m.selectedText);
+    $levelModels.set(levelOverridesFromLegacy(m.selectedText, m.catalog[m.primary]?.text));
     $selectedImageModel.set(m.selectedImage);
   }
   for (const k of LEGACY_KEYS) storage.removeItem(k); // FR-8.4
@@ -298,4 +350,20 @@ export function migrateSettingsOnce(storage = globalThis.localStorage) {
   return hadLegacy;
 }
 
+/**
+ * SRS-7 FR-5.2: the single text model chosen under SRS-4 becomes the default level's override
+ * when it was not the old default. Then the old key is removed. Runs when the key exists.
+ */
+export function migrateTextModelToLevels(storage = globalThis.localStorage) {
+  if (!storage) return false;
+  const selected = storage.getItem('selectedLanguageModel');
+  if (selected == null) return false;
+  const list = $modelCatalog.get()[$primaryProvider.get()]?.text || [];
+  const overrides = levelOverridesFromLegacy(selected, list);
+  if (Object.keys(overrides).length && !Object.keys($levelModels.get()).length) $levelModels.set(overrides);
+  storage.removeItem('selectedLanguageModel');
+  return true;
+}
+
 migrateSettingsOnce();
+migrateTextModelToLevels();

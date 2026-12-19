@@ -39,9 +39,9 @@ describe('buildOpenrouterModels', () => {
 
 describe('pickDefaultModel (FR-4.2)', () => {
   it('uses the first table entry that is in the list (FR-4.2a)', () => {
-    const list = [{ id: 'gpt-6.1-terra' }, { id: 'gpt-6-luna' }];
-    expect(pickDefaultModel('openai', 'text', list)).toBe('gpt-6-luna');
-    expect(pickDefaultModel('openai', 'text', [{ id: 'x' }, { id: 'gpt-6.1-terra' }])).toBe('gpt-6.1-terra');
+    const list = [{ id: 'gpt-image-2.5-flare' }, { id: 'gpt-image-2.6-flare' }];
+    expect(pickDefaultModel('openai', 'image', list)).toBe('gpt-image-2.6-flare');
+    expect(pickDefaultModel('openai', 'image', [{ id: 'x' }, { id: 'gpt-image-2.5-flare' }])).toBe('gpt-image-2.5-flare');
   });
   it('OpenRouter falls back to the cheapest priced model, without batch variants or routers (FR-4.2b)', () => {
     const list = [

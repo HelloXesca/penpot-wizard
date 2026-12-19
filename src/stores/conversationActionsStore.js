@@ -2,6 +2,7 @@ import { generateText } from 'ai';
 import { classifyModelError, formatModelErrorForChat } from '@/utils/modelErrors';
 import { createModelInstance } from '@/utils/modelUtils';
 import { getAgentById, $activeAgent, setActiveAgent } from './agentsStore';
+import { $intelligenceLevel, getLevelModelId, resetIntelligenceLevel } from './settingsStore';
 
 // Metadata store
 import {
@@ -40,6 +41,7 @@ import {
   getPendingHandoff,
   clearPendingHandoff,
   setTurnHolders,
+  setTurnModelId,
 } from './streamingMessageStore';
 
 // Messages storage utilities
@@ -119,12 +121,30 @@ export const setActiveConversation = (conversationId) => {
 };
 
 /**
- * Internal: adds a message (user or system) and streams the assistant's response
+ * Internal: one turn. Captures the model of the level in the picker for the whole turn (SRS-7
+ * FR-4.1), streams the answer, and puts the picker back to Low when the turn ends (FR-1.3).
  * @param role - 'user' | 'system'
  * @param text - The message text
  * @param hidden - Whether the message should be hidden from the UI
  */
 async function addMessageAndStreamResponse(role, text, hidden = false) {
+  const level = $intelligenceLevel.get();
+  const turn = { level, modelId: getLevelModelId(level) };
+  setTurnModelId(turn.modelId);
+  try {
+    return await streamTurn(role, text, hidden, turn);
+  } finally {
+    setTurnModelId('');
+    resetIntelligenceLevel();
+  }
+}
+
+/**
+ * Internal: adds a message (user or system) and streams the assistant's response. A handoff
+ * continues the same turn, on the same model (SRS-7 FR-4.2).
+ * @param turn - { level, modelId } captured when the turn started
+ */
+async function streamTurn(role, text, hidden, turn) {
   const activeConversation = $activeConversationFull.get();
   const activeAgentId = $activeAgent.get();
 
@@ -138,7 +158,9 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
     const messageId = addMessageToActive({
       role,
       content: text,
-      hidden
+      hidden,
+      // SRS-7 FR-4.4: the level and model this message was sent with.
+      ...(role === 'user' ? { level: turn.level, modelId: turn.modelId } : {}),
     });
 
     if (!messageId) {
@@ -177,7 +199,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
     const stream = await agent.instance.stream({
       messages: agentMessages,
       abortSignal: abortController.signal,
-      experimental_context: { delegationChain: [activeAgentId] },
+      experimental_context: { delegationChain: [activeAgentId], modelId: turn.modelId },
     });
 
     // 8. Handle stream processing
@@ -194,7 +216,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
         clearPendingHandoff();
         finalizeStreaming();
         setActiveAgent(handoff.agentId);
-        return addMessageAndStreamResponse('system', handoff.handoffContent, false);
+        return streamTurn('system', handoff.handoffContent, false, turn);
       }
 
       const cancelMessage = finalizeStreaming();
@@ -264,7 +286,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
         clearPendingHandoff();
         finalizeStreaming(); // Discard current message, don't add to conversation
         setActiveAgent(handoff.agentId);
-        return addMessageAndStreamResponse('system', handoff.handoffContent, true);
+        return streamTurn('system', handoff.handoffContent, true, turn);
       }
 
       const cancelMessage = finalizeStreaming();
@@ -384,7 +406,8 @@ export const generateConversationSummary = async (conversationId) => {
       return;
     }
 
-    const model = createModelInstance();
+    // SRS-7 FR-4.5: titles and summaries use the Low model.
+    const model = createModelInstance(getLevelModelId('low'));
 
     // Use last messages for summary (more relevant for longer conversations)
     const maxMessages = 12;

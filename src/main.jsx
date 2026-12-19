@@ -7,19 +7,14 @@ import App from '@/App.jsx'
 import './stores/penpotStore'
 import { initializeAgents } from '@/stores/agentsStore'
 import { initializeTools } from '@/stores/toolsStore'
-import { $selectedLanguageModel, $isConnected } from '@/stores/settingsStore'
+import { $isConnected } from '@/stores/settingsStore'
 
-// Set up subscriptions for tools and director agents initialization
+// Set up tools and agents once setup is complete. Agents pick their model per call (SRS-7), so a
+// change of model or level needs no rebuild.
 $isConnected.subscribe(async (newValue) => {
   if (newValue) {
     await initializeTools()
     initializeAgents();
-
-    $selectedLanguageModel.subscribe((newValue, oldValue) => {
-      if (newValue !== oldValue) {
-        initializeAgents();
-      }
-    });
   }
 });
 

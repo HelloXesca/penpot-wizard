@@ -6,7 +6,8 @@
 import { z } from 'zod';
 import { ClientQueryType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
-import { $availableModels, $selectedLanguageModel } from '@/stores/settingsStore';
+import { $availableModels, getLevelModelId } from '@/stores/settingsStore';
+import { getTurnModelId } from '@/stores/streamingMessageStore';
 import { addPreviewImage } from '@/stores/previewImagesStore';
 
 const CACHE_SIZE = 8;
@@ -70,7 +71,7 @@ export async function renderPreview({ shapeId, maxSize }, { toolCallId } = {}) {
 
 /** False only when the model list says the chat model cannot read images (unknown counts as yes). */
 export function chatModelReadsImages() {
-  const id = $selectedLanguageModel.get();
+  const id = getTurnModelId() || getLevelModelId(); // SRS-7: the model of the running turn
   const model = ($availableModels.get() || []).find((m) => m.id === id);
   return model?.vision !== false;
 }
