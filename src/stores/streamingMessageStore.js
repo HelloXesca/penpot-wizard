@@ -68,6 +68,36 @@ export const setTurnModelId = (id) => {
   turnModelId = typeof id === 'string' ? id : '';
 };
 
+/**
+ * SRS-8 FR-7: the skills snapshot of the running turn, captured at send, with the conversation id
+ * captured at send. Every skill tool and every prepareCall in the turn reads only this. null when
+ * no turn runs.
+ */
+let turnSkills = null;
+let turnSkillUses = [];
+let skillUseSeq = 0;
+
+export const getTurnSkills = () => turnSkills;
+
+export const setTurnSkills = (snapshot) => {
+  turnSkills = snapshot ?? null;
+  turnSkillUses = [];
+};
+
+/** FR-7.3: records that an agent loaded a skill (`read`) or the user invoked it (`user`). */
+export const recordSkillUse = ({ agentId, skillId, by }) => {
+  if (!turnSkills || !agentId || !skillId) return;
+  skillUseSeq = Math.max(skillUseSeq + 1, Date.now());
+  turnSkillUses.push({ agentId, skillId, by: by === 'user' ? 'user' : 'read', seq: skillUseSeq });
+};
+
+export const getTurnSkillUses = () => [...turnSkillUses];
+
+export const clearTurnSkills = () => {
+  turnSkills = null;
+  turnSkillUses = [];
+};
+
 export const clearPendingHandoff = () => {
   const p = pendingHandoff;
   pendingHandoff = null;

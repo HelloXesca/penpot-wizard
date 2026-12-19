@@ -4,6 +4,8 @@
 // GET  /__e2e/command  -> 204/empty, or JSON { id, action, args? }
 //   actions: run-all | run-corpus | run-security | run-perf | run-functional | cleanup | adhoc | ping
 //            | list-corpus | run-one (args { name }: one adversarial or ESC script, NORMAL instrumented path only)
+//   run-v4: automated SRS-8 check V-4 (/name), real model turns; not part of run-all
+//   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level? }
 //   adhoc args: { code, engine?: 'plugin'|'quickjs', onError?: 'keep'|'rollback' }
 // POST /__e2e/results  (Content-Type: application/json)
 //   run/ping done : { commandId, summary, rows: [{id,ac,name,status,ms,detail}], text }
@@ -20,7 +22,11 @@ export const COMMAND_URL = '/__e2e/command';
 export const RESULTS_URL = '/__e2e/results';
 export const PARTIAL_EVERY = 10;
 const GROUP_ACTIONS = {
-  'run-all': ['security', 'functional', 'corpus', 'perf'],
+  'run-all': ['security', 'functional', 'corpus', 'perf', 'skills'],
+  'run-skills': ['skills'],
+  'run-v4': ['v4'],
+  'run-persist-write': ['persist-write'],
+  'run-persist-read': ['persist-read'],
   'run-corpus': ['corpus'],
   'run-security': ['security'],
   'run-perf': ['perf'],
@@ -60,7 +66,7 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
       return post(r ? { commandId: id, adhoc: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'agent-run') {
-      const r = await handlers.agentRun({ prompt: String(args?.prompt ?? ''), agentId: String(args?.agentId || 'drawer'), executionMode: args?.executionMode ? String(args.executionMode) : undefined });
+      const r = await handlers.agentRun({ prompt: String(args?.prompt ?? ''), agentId: String(args?.agentId || 'drawer'), executionMode: args?.executionMode ? String(args.executionMode) : undefined, followups: Array.isArray(args?.followups) ? args.followups.map(String) : [], arm: ['skill', 'rag', 'both'].includes(args?.arm) ? args.arm : 'both', level: args?.level ? String(args.level) : undefined });
       return post(r ? { commandId: id, agentRun: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'list-corpus') return post({ commandId: id, corpus: handlers.listCorpus() });

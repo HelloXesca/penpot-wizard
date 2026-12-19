@@ -42,7 +42,14 @@ import {
   clearPendingHandoff,
   setTurnHolders,
   setTurnModelId,
+  setTurnSkills,
+  getTurnSkillUses,
+  clearTurnSkills,
+  recordSkillUse,
 } from './streamingMessageStore';
+import { captureTurnSkills } from './skillsStore';
+import { mergeStickySkills, getStickySkills } from './conversationsMetadataStore';
+import { $combinedAgents } from './agentsStore';
 
 // Messages storage utilities
 import {
@@ -131,9 +138,25 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
   const level = $intelligenceLevel.get();
   const turn = { level, modelId: getLevelModelId(level) };
   setTurnModelId(turn.modelId);
+  // SRS-8 FR-7.1: the skills snapshot and the conversation id are captured at send.
+  const conversationId = $activeConversationId.get() ?? null;
   try {
+    const snapshot = await captureTurnSkills({
+      role,
+      text,
+      activeAgentId: $activeAgent.get(),
+      agentIds: $combinedAgents.get().map((a) => a.id),
+      conversationId,
+      sticky: conversationId ? getStickySkills(conversationId) : [],
+    });
+    setTurnSkills(snapshot);
+    if (snapshot?.invoked) recordSkillUse({ ...snapshot.invoked, by: 'user' });
+    if (snapshot?.invoked) turn.skill = snapshot.invoked.name;
     return await streamTurn(role, text, hidden, turn);
   } finally {
+    // FR-7.3: answered, stopped, failed or handed over, the turn's skill uses become sticky.
+    mergeStickySkills(conversationId, getTurnSkillUses());
+    clearTurnSkills();
     setTurnModelId('');
     resetIntelligenceLevel();
   }
@@ -161,6 +184,8 @@ async function streamTurn(role, text, hidden, turn) {
       hidden,
       // SRS-7 FR-4.4: the level and model this message was sent with.
       ...(role === 'user' ? { level: turn.level, modelId: turn.modelId } : {}),
+      // SRS-8 FR-6.8: a message started with /name shows the skill as a chip.
+      ...(role === 'user' && turn.skill ? { skill: turn.skill } : {}),
     });
 
     if (!messageId) {

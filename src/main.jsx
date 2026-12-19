@@ -8,6 +8,7 @@ import './stores/penpotStore'
 import { initializeAgents } from '@/stores/agentsStore'
 import { initializeTools } from '@/stores/toolsStore'
 import { $isConnected } from '@/stores/settingsStore'
+import { readFileSkills } from '@/stores/fileSkillsStore'
 
 // Set up tools and agents once setup is complete. Agents pick their model per call (SRS-7), so a
 // change of model or level needs no rebuild.
@@ -17,6 +18,9 @@ $isConnected.subscribe(async (newValue) => {
     initializeAgents();
   }
 });
+
+// SRS-8 FR-5.2: read the open file's skills when the plugin opens.
+readFileSkills();
 
 // Dev-only E2E seeding. MODE is replaced at build time, so outside e2e this is `if (false)`
 // and the dynamic import (and the VITE_E2E_* variables) are dropped from the bundle.

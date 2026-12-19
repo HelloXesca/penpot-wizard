@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import ReactMarkdown from 'react-markdown'
+import SafeMarkdown from './SafeMarkdown'
 import ToolCallDetails from './ToolCallDetails/ToolCallDetails'
 import AgentBadge from './AgentBadge/AgentBadge'
 import styles from './ChatMessages.module.css'
@@ -35,9 +35,13 @@ const MessageHistory = memo(({ messages }) => {
               </div>
             )}
             
+            {/* SRS-8 FR-6.8: a message started with /name shows the skill as a chip */}
+            {message.role === 'user' && message.skill && (
+              <div className={styles.skillChip}>Skill: {message.skill}</div>
+            )}
             <div className={styles.messageContent}>
               {message.role === 'assistant' ? (
-                <ReactMarkdown>{message.content}</ReactMarkdown>
+                <SafeMarkdown>{message.content}</SafeMarkdown>
               ) : (
                 message.content
               )}

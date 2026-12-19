@@ -5,7 +5,9 @@ import { agents } from '@/assets/agents/agents';
 import { AGENT_TOOL_IDS, COMMON_AGENT_INSTRUCTIONS } from '@/assets/tools/agentsTools';
 import { $isConnected } from '@/stores/settingsStore';
 import { createModelInstance } from '@/utils/modelUtils';
-import { getTurnModelId } from '@/stores/streamingMessageStore';
+import { getTurnModelId, getTurnSkills } from '@/stores/streamingMessageStore';
+import { skillCallSettings } from '@/skills/agentSkills';
+import { SKILL_TOOL_IDS } from '@/skills/toolIds';
 import { getToolsByIds } from '@/stores/toolsStore';
 import { createCodeModeTools } from '@/assets/tools/codeModeTools';
 import { resolveAgentToolset, selectApiTools, RUN_SCRIPT_ID, DESCRIBE_API_ID } from '@/codeMode/agentMode';
@@ -79,13 +81,26 @@ export const modelIdForCall = (context) =>
  * A ToolLoopAgent whose model is chosen per call (SRS-7 NFR-1): `prepareCall` swaps in the model
  * named by `experimental_context.modelId`, so one instance serves every intelligence level.
  */
-export const createAgentInstance = ({ instructions, tools, maxSteps }) => new ToolLoopAgent({
+export const createAgentInstance = ({ instructions, tools, maxSteps, agentId }) => new ToolLoopAgent({
   model: createModelInstance(),
   instructions,
   tools,
   stopWhen: stepCountIs(maxSteps ?? DEFAULT_MAX_STEPS),
-  prepareCall: (args) => ({ ...args, model: createModelInstance(modelIdForCall(args.experimental_context)) }),
+  // SRS-8 FR-6.1, FR-6.5: skills listed and loaded for this agent come from the turn snapshot, so
+  // agents are never rebuilt when skills change.
+  prepareCall: (args) => ({
+    ...args,
+    model: createModelInstance(modelIdForCall(args.experimental_context)),
+    ...(agentId ? skillCallSettings(agentId, args, getTurnSkills()) : {}),
+  }),
 });
+
+/** SRS-8 FR-6.5: the skill file system tools, in every agent's toolset. */
+export const withSkillTools = (tools) => {
+  const out = { ...tools };
+  for (const t of getToolsByIds(SKILL_TOOL_IDS)) if (t.instance) out[t.id] = t.instance;
+  return out;
+};
 
 export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
   // Leaf agents (delegates: false) do not get the delegation tools; they only build.
@@ -180,7 +195,12 @@ export const initializeAgents = () => {
       try {
         const { tools, instructions, toolset } = buildAgentRuntime(agent, { engineAvailable });
 
-        const agentInstance = createAgentInstance({ instructions, tools, maxSteps: agent.maxSteps });
+        const agentInstance = createAgentInstance({
+          instructions,
+          tools: withSkillTools(tools),
+          maxSteps: agent.maxSteps,
+          agentId: agent.id,
+        });
 
         return {
           ...agent,

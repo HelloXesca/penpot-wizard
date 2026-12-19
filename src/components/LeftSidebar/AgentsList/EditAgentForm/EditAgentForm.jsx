@@ -16,6 +16,7 @@ import {
   buildCodeModeFields,
 } from "./agentFormHelpers.js";
 import styles from "./EditAgentForm.module.css";
+import AgentSkillsChecklist from "@/components/LeftSidebar/Skills/AgentSkillsChecklist";
 
 function EditAgentForm({ agentToEdit, onClose }) {
   const userSelectableTools = useStore($userSelectableTools);
@@ -218,6 +219,14 @@ function EditAgentForm({ agentToEdit, onClose }) {
               Select which tools this agent can use
             </small>
           </div>
+
+          {agentToEdit?.id && (
+            <div className={styles.formGroup}>
+              {/* SRS-8 FR-4.2: the same assignments as the Skills tab */}
+              <AgentSkillsChecklist agentId={agentToEdit.id} agentName={agentToEdit.name || agentToEdit.id} />
+              <small className={styles.helpText}>Skill choices are saved right away and apply from your next message.</small>
+            </div>
+          )}
 
           <div className={styles.formGroup}>
             <label htmlFor="agent-execution-mode" className={styles.label}>Execution Mode</label>

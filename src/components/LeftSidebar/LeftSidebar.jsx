@@ -3,14 +3,17 @@ import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import SettingsForm from "./SettingsForm/SettingsForm";
 import AgentsList from "./AgentsList/AgentsList";
 import Tools from "./Tools/Tools";
+import Skills from "./Skills/Skills";
 import { useStore } from "@nanostores/react";
 import { $isConnected } from "@/stores/settingsStore";
+import { $skillsTabRequest } from "@/stores/fileSkillsStore";
 import styles from "@/components/LeftSidebar/LeftSidebar.module.css";
 
 function LeftSidebar() {
   const [isExpanded, setIsExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState("agents");
   const isConnected = useStore($isConnected);
+  const skillsTabRequest = useStore($skillsTabRequest);
 
   // Config is complete when we have a valid API key (OpenAI or OpenRouter) and a selected model
   const isConfigComplete = isConnected;
@@ -22,6 +25,14 @@ function LeftSidebar() {
       setActiveTab("settings");
     }
   }, [isConfigComplete]);
+
+  // SRS-8 FR-5.4: "Review" in the chat's file-skills notice opens the Skills tab.
+  useEffect(() => {
+    if (skillsTabRequest > 0 && isConfigComplete) {
+      setIsExpanded(true);
+      setActiveTab("skills");
+    }
+  }, [skillsTabRequest, isConfigComplete]);
 
   const toggleExpanded = () => {
     // Only allow toggling if config is complete
@@ -71,6 +82,15 @@ function LeftSidebar() {
           >
             Tools
           </button>
+          <button
+            className={`${styles.tab} ${
+              activeTab === "skills" ? styles.active : ""
+            } ${!isConfigComplete ? styles.disabled : ""}`}
+            onClick={() => setActiveTab("skills")}
+            disabled={!isConfigComplete}
+          >
+            Skills
+          </button>
         </div>
 
         <div className={styles.tabContent}>
@@ -94,6 +114,13 @@ function LeftSidebar() {
             }`}
           >
             <Tools />
+          </div>
+          <div
+            className={`${styles.tabPanel} ${
+              activeTab === "skills" ? styles.active : ""
+            }`}
+          >
+            <Skills />
           </div>
         </div>
       </div>

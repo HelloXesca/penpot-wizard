@@ -10,6 +10,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { AgentIcon } from "@/utils/agentIcons";
 import AgentDetailsContent from "./AgentDetailsContent/AgentDetailsContent";
+import AgentSkillsChecklist from "@/components/LeftSidebar/Skills/AgentSkillsChecklist";
 import styles from "./AgentDetailsCard.module.css";
 
 function AgentDetailsCard({ agent, onEdit, onDelete }) {
@@ -92,6 +93,10 @@ function AgentDetailsCard({ agent, onEdit, onDelete }) {
       {isExpanded && (
         <>
           <AgentDetailsContent agent={agent} />
+          {/* SRS-8 FR-4.2 */}
+          <div className={styles.skillsSection}>
+            <AgentSkillsChecklist agentId={agent.id} agentName={agent.name} />
+          </div>
         </>
       )}
     </div>

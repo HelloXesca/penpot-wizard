@@ -6,6 +6,7 @@ import {
   updateToolCall,
 } from '@/stores/streamingMessageStore';
 import { InvalidToolInputError, NoSuchToolError } from 'ai';
+import { storedToolOutput } from '@/stores/toolsStore';
 import { formatValidationErrorToPayload, formatToolOutputError } from '@/utils/validationErrorFormatter';
 
 export class StreamHandler {
@@ -46,6 +47,8 @@ export class StreamHandler {
           if (output?.success === false && (output?.payload?.error || output?.error)) {
             output = formatToolOutputError(output);
           }
+          // SRS-8 FR-7.3: store what the tool allows (skill tools drop file text).
+          output = storedToolOutput(chunk.toolName, output);
 
           updateToolCall(chunk.toolCallId, { 
             state: 'success', 

@@ -1,10 +1,14 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { useStore } from '@nanostores/react'
 import { PaperAirplaneIcon, StopIcon } from '@heroicons/react/24/outline'
 import { $activeConversationFull } from '@/stores/activeConversationStore'
 import { $streamingMessage, abortCurrentStream } from '@/stores/streamingMessageStore'
 import { sendUserMessage } from '@/stores/conversationActionsStore'
+import { $userSkills, $skillOn, $fileSkillApprovals, currentSkillWinners, slashQuery } from '@/stores/skillsStore'
+import { $fileSkills } from '@/stores/fileSkillsStore'
 import LevelPicker from './LevelPicker'
+import SlashMenu from './SlashMenu'
+import SkillNotices from './SkillNotices'
 import styles from './Footer.module.css'
 
 /**
@@ -14,6 +18,20 @@ import styles from './Footer.module.css'
 function Footer() {
   const [message, setMessage] = useState('')
   const textareaRef = useRef(null)
+  // SRS-8 FR-6.6: the / menu
+  const [menuIndex, setMenuIndex] = useState(0)
+  const [menuClosedFor, setMenuClosedFor] = useState(null)
+  const userSkills = useStore($userSkills)
+  const skillOn = useStore($skillOn)
+  const fileSkills = useStore($fileSkills)
+  const approvals = useStore($fileSkillApprovals)
+  const query = slashQuery(message)
+  const menuItems = useMemo(
+    () => (query === null ? [] : currentSkillWinners().filter((s) => s.name.startsWith(query))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [query, userSkills, skillOn, fileSkills, approvals]
+  )
+  const menuOpen = query !== null && menuClosedFor !== message
   
   const activeConversation = useStore($activeConversationFull)
   const streamingMessage = useStore($streamingMessage)
@@ -23,6 +41,29 @@ function Footer() {
   
   const handleInputChange = (e) => {
     setMessage(e.target.value)
+    setMenuIndex(0)
+  }
+
+  const pickSkill = (skill) => {
+    setMessage(`/${skill.name} `)
+    textareaRef.current?.focus()
+  }
+
+  const handleKeyDown = (e) => {
+    if (!menuOpen) return
+    if (e.key === 'ArrowDown' && menuItems.length) {
+      e.preventDefault()
+      setMenuIndex((i) => (i + 1) % menuItems.length)
+    } else if (e.key === 'ArrowUp' && menuItems.length) {
+      e.preventDefault()
+      setMenuIndex((i) => (i - 1 + menuItems.length) % menuItems.length)
+    } else if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && menuItems[menuIndex]) {
+      e.preventDefault()
+      pickSkill(menuItems[menuIndex])
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      setMenuClosedFor(message)
+    }
   }
 
   const handleSend = async () => {
@@ -87,17 +128,30 @@ function Footer() {
 
   return (
     <footer className={styles.footer}>
+      <SkillNotices />
       <div className={styles.inputContainer}>
-        <textarea
-          ref={textareaRef}
-          value={message}
-          onChange={handleInputChange}
-          onKeyPress={handleKeyPress}
-          placeholder={isStreaming ? "AI is responding..." : "Type your message here... (Press Enter to send, Shift+Enter for new line)"}
-          className={styles.textarea}
-          rows={1}
-          disabled={isStreaming}
-        />
+        <div className={styles.inputWrap}>
+          {menuOpen && !isStreaming && (
+            <SlashMenu id="slash-menu" items={menuItems} activeIndex={menuIndex} onPick={pickSkill} />
+          )}
+          <textarea
+            ref={textareaRef}
+            value={message}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            onKeyPress={handleKeyPress}
+            placeholder={isStreaming ? "AI is responding..." : "Type your message here, or / for a skill (Enter to send, Shift+Enter for new line)"}
+            className={styles.textarea}
+            rows={1}
+            disabled={isStreaming}
+            aria-label="Message"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={menuOpen && !isStreaming}
+            aria-controls={menuOpen ? 'slash-menu' : undefined}
+            aria-activedescendant={menuOpen && menuItems[menuIndex] ? `slash-menu-${menuIndex}` : undefined}
+          />
+        </div>
         <LevelPicker disabled={isStreaming} onChange={() => textareaRef.current?.focus()} />
         {isStreaming ? (
           <button 

@@ -17,11 +17,14 @@ const agent = {
 
 vi.mock('@/stores/agentsStore', async () => {
   const { atom } = await import('nanostores')
-  return { getAgentById: () => agent, $activeAgent: atom('a'), setActiveAgent: vi.fn() }
+  return { getAgentById: () => agent, $activeAgent: atom('a'), setActiveAgent: vi.fn(), $combinedAgents: atom([{ id: 'a' }]) }
 })
+// SRS-8: the turn captures a skills snapshot; none here.
+vi.mock('@/stores/skillsStore', () => ({ captureTurnSkills: async () => null }))
 vi.mock('@/stores/conversationsMetadataStore', () => ({
   createConversationMetadata: vi.fn(), getMetadataById: () => ({ messageCount: 1 }), incrementMessageCount: vi.fn(),
   updateTitleAndSummary: vi.fn(), getMetadataByAgent: vi.fn(),
+  mergeStickySkills: vi.fn(), getStickySkills: () => [],
 }))
 const added = []
 vi.mock('@/stores/activeConversationStore', async () => {
@@ -42,6 +45,7 @@ vi.mock('@/stores/streamingMessageStore', () => ({
   isStreamAborting: () => aborting.shift() || false, resetAbortFlag: vi.fn(),
   getPendingHandoff: () => handoff, clearPendingHandoff: () => { handoff = null },
   setTurnHolders: vi.fn(), setTurnModelId: (id) => turnModels.push(id),
+  setTurnSkills: vi.fn(), getTurnSkillUses: () => [], clearTurnSkills: vi.fn(), recordSkillUse: vi.fn(),
 }))
 vi.mock('@/utils/messagesStorageUtils', () => ({ deleteConversationData: vi.fn(), saveMessagesToStorage: vi.fn(), loadMessagesFromStorage: () => [] }))
 vi.mock('@/utils/messagesForAgentUtils', () => ({ convertMessagesForAgent: (m) => m }))

@@ -1,4 +1,4 @@
-import ReactMarkdown from 'react-markdown'
+import SafeMarkdown from './SafeMarkdown'
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 import ToolCallDetails from './ToolCallDetails/ToolCallDetails'
 import AgentBadge from './AgentBadge/AgentBadge'
@@ -40,7 +40,7 @@ function StreamingMessageView({ message }) {
           </div>
         ) : (
           <>
-            <ReactMarkdown>{message.content}</ReactMarkdown>
+            <SafeMarkdown>{message.content}</SafeMarkdown>
             {message.isStreaming && <span className={styles.cursor}>|</span>}
           </>
         )}

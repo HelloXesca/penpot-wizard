@@ -8,6 +8,8 @@ export const MessageSourceName = {
 
 export const PluginMessageType = {
   THEME_CHANGE: 'THEME_CHANGE',
+  // SRS-8 FR-5.2: the open file changed, or the backend rolled back changes (re-read file skills)
+  FILE_CHANGE: 'FILE_CHANGE',
 };
 
 // Enum for messages sent from the Penpot app to the plugin
@@ -53,6 +55,10 @@ export const ClientQueryType = {
   GET_TOKENS_SETS: 'GET_TOKENS_SETS',
   REMOVE_TOKENS_SET: 'REMOVE_TOKENS_SET',
   MODIFY_TOKENS_SET: 'MODIFY_TOKENS_SET',
+  // SRS-8 FR-5.1: file skills
+  GET_FILE_SKILLS: 'GET_FILE_SKILLS',
+  SAVE_FILE_SKILL: 'SAVE_FILE_SKILL',
+  DELETE_FILE_SKILL: 'DELETE_FILE_SKILL',
 };
 
 export const PenpotShapeType = {
