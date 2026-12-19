@@ -3,6 +3,7 @@ import SafeMarkdown from './SafeMarkdown'
 import ToolCallDetails from './ToolCallDetails/ToolCallDetails'
 import AgentBadge from './AgentBadge/AgentBadge'
 import styles from './ChatMessages.module.css'
+import { selectionLabel, selectionTooltip } from '@/utils/selectionContext'
 
 /**
  * MessageHistory Component (V2)
@@ -46,6 +47,16 @@ const MessageHistory = memo(({ messages }) => {
                 message.content
               )}
             </div>
+            {/* SRS-12 FR-4.3: what was selected in Penpot when this message was sent */}
+            {message.role === 'user' && message.selection?.shapes?.length > 0 && (
+              <div
+                className={styles.selectionNote}
+                title={selectionTooltip(message.selection)}
+                aria-label={`Sent with the selection: ${selectionTooltip(message.selection).replace(/\n/g, ', ')}`}
+              >
+                On: {selectionLabel(message.selection)}
+              </div>
+            )}
             <div className={styles.timestamp}>
               {message.timestamp.toLocaleTimeString()}
             </div>

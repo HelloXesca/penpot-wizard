@@ -1,3 +1,5 @@
+import { withSelectionBlock } from '@/utils/selectionContext';
+
 /**
  * Converts messages from localStorage / getActiveMessages() format to AI SDK format.
  *
@@ -14,9 +16,10 @@ export function convertMessagesForAgent(messages) {
   for (const msg of messages) {
     if (msg.role === 'user') {
       if (msg.hidden) continue;
+      // SRS-12 FR-5.1: each message keeps its own selection block.
       result.push({
         role: 'user',
-        content: msg.content ?? ''
+        content: withSelectionBlock(msg.content ?? '', msg.selection)
       });
     } else if (msg.role === 'assistant') {
       const textContent = (msg.content && String(msg.content).trim()) || '';

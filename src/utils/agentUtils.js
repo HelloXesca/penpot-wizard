@@ -4,6 +4,7 @@ import {
 } from '@/stores/agentsStore';
 import { getAbortSignal } from '@/stores/streamingMessageStore';
 import { StreamHandler } from '@/utils/streamingMessageUtils';
+import { withSelectionBlock } from '@/utils/selectionContext';
 
 /**
  * Consumes the agent stream and returns the accumulated text.
@@ -43,7 +44,7 @@ async function consumeStreamToText(fullStream) {
  *   parentToolCallId: toolCallId,
  * });
  */
-export async function queryAgent({ id, query, parentToolCallId, delegationChain, modelId }) {
+export async function queryAgent({ id, query, parentToolCallId, delegationChain, modelId, selection }) {
   initializeAgents();
 
   const agent = getAgentById(id);
@@ -56,17 +57,19 @@ export async function queryAgent({ id, query, parentToolCallId, delegationChain,
 
   // SRS-6 FR-1: the sub-agent learns who called it, and its tools get the chain.
   const chain = Array.isArray(delegationChain) && delegationChain.length ? delegationChain : [id];
-  const content = JSON.stringify({
+  const json = JSON.stringify({
     ...query,
     ...(chain.length > 1 ? { calledBy: chain[chain.length - 2], delegationChain: chain } : {}),
   });
+  // SRS-12 FR-5.4: the sub-agent gets the turn's selection block before the query.
+  const content = withSelectionBlock(json, selection);
 
   const abortSignal = getAbortSignal();
   const stream = await agent.instance.stream({
     messages: [{ role: 'user', content }],
     ...(abortSignal && { abortSignal }),
     // SRS-7 FR-4.2: the sub-agent runs on the caller's turn model.
-    experimental_context: { delegationChain: chain, ...(modelId ? { modelId } : {}) },
+    experimental_context: { delegationChain: chain, ...(modelId ? { modelId } : {}), ...(selection ? { selection } : {}) },
   });
 
   if (parentToolCallId) {
@@ -87,7 +90,7 @@ export async function queryAgent({ id, query, parentToolCallId, delegationChain,
  * @param {string} [params.parentToolCallId] - Tool call ID for nested UI display
  * @returns {Promise<string>} The agent's text response
  */
-export async function streamAgentWithMessages({ id, messages, parentToolCallId, delegationChain, modelId }) {
+export async function streamAgentWithMessages({ id, messages, parentToolCallId, delegationChain, modelId, selection }) {
   initializeAgents();
 
   const agent = getAgentById(id);
@@ -105,6 +108,7 @@ export async function streamAgentWithMessages({ id, messages, parentToolCallId, 
     experimental_context: {
       delegationChain: Array.isArray(delegationChain) && delegationChain.length ? delegationChain : [id],
       ...(modelId ? { modelId } : {}),
+      ...(selection ? { selection } : {}),
     },
   });
 
