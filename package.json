@@ -4,6 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "VITE_STANDALONE_MODE=true vite",
     "dev:penpot": "vite build -c vite.config.plugin.js && npm run check:plugin && NODE_ENV='development' vite build --watch",
@@ -63,8 +66,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",
-    "@openrouter/sdk": "^0.4.0",
-    "@tensorflow/tfjs-node": "^4.15.0",
     "@types/react": "^19.2.9",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.2",

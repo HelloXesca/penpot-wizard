@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import ChatMessages from './ChatMessages/ChatMessages'
 import Footer from './Footer/Footer'
 import CodeModeNotice from './CodeModeNotice/CodeModeNotice'
+import ToolApproval from './ToolApproval/ToolApproval'
 import StartPage from './StartPage/StartPage'
 import SettingsPanel from '@/components/SettingsPanel/SettingsPanel'
 import ConversationHistoryPanel from '@/components/ConversationHistoryPanel/ConversationHistoryPanel'
@@ -80,6 +81,7 @@ function Chat() {
         )
       }
       <CodeModeNotice />
+      <ToolApproval />
       <Footer />
       
       {/* Settings panel */}

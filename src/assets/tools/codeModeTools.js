@@ -14,6 +14,7 @@ import { scriptableTools } from './scriptableTools.js';
 import { buildApiIndex, describeApi, scriptableFnNames } from '@/codeMode/apiDocs.js';
 import { resolveCodeModeConfig } from '@/codeMode/config.js';
 import { selectApiTools, RUN_SCRIPT_ID, DESCRIBE_API_ID } from '@/codeMode/agentMode.js';
+import { takeTurnBudget } from '@/stores/turnBudget.js';
 
 const RUN_SCRIPT_DESCRIPTION = `
 Run a JavaScript function body (top-level await allowed) that does many Penpot operations in one call, as ONE undo step.
@@ -56,6 +57,9 @@ export function createCodeModeTools(agentCtx = {}) {
     description: RUN_SCRIPT_DESCRIPTION,
     inputSchema: runScriptSchema,
     function: async (input, options) => {
+      // PYA VULN-008: a turn may run at most TURN_LIMITS.scripts scripts in total.
+      const overBudget = takeTurnBudget('scripts');
+      if (overBudget) return { success: false, result: null, logs: [], error: { name: 'TurnBudgetError', message: overBudget } };
       const { runScript } = await import('@/codeMode/runScript.js');
       const config = engineConfig(codeMode);
       const apiFnNames = [...scriptableFnNames(selectApiTools(config)).values()];

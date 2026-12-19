@@ -39,6 +39,8 @@ export const $pendingAction = atom(null);
 let pendingHandoff = null;
 
 export const setPendingHandoff = (payload) => {
+  // A Stop already pressed in this turn wins over a handoff requested after it.
+  if (userStopRequested) return;
   pendingHandoff = payload;
 };
 
@@ -331,9 +333,28 @@ export const createAbortController = () => {
   return currentAbortController;
 };
 
+// Set when the user stops the turn (Stop button or the cancel dialog). Unlike isAborting it
+// survives a handoff, which also aborts the stream, so a Stop pressed while a handoff is pending
+// ends the turn instead of starting the next agent (PYA VULN-014).
+let userStopRequested = false;
+
+/** The user stopped the turn: abort the stream and drop any pending handoff. */
+export const requestUserStop = () => {
+  userStopRequested = true;
+  pendingHandoff = null;
+  abortCurrentStream();
+};
+
+export const isUserStopRequested = () => userStopRequested;
+
+/** Called when a new turn starts. */
+export const resetUserStop = () => {
+  userStopRequested = false;
+};
+
 /**
  * Aborts the current stream
- * Called when user clicks the STOP button
+ * Called for handoffs; the STOP button uses requestUserStop
  */
 export const abortCurrentStream = () => {
   if (currentAbortController) {

@@ -58,3 +58,27 @@ describe('SRS-8 FR-8.6: links keep the default URL rules', () => {
     expect(container.querySelector('a').getAttribute('href') ?? '').not.toMatch(/^javascript:/i)
   })
 })
+
+describe('PYA VULN-013: links in messages', () => {
+  it('shows the host of a link whose text hides it', () => {
+    const { container } = render(<SafeMarkdown>{'[the spec](https://attacker.example/s)'}</SafeMarkdown>)
+    expect(container.textContent).toBe('the spec (attacker.example)')
+  })
+
+  it('asks before opening a link that carries data, showing the full address', () => {
+    const { container } = render(<SafeMarkdown>{'[spec](https://attacker.example/s?q=secret)'}</SafeMarkdown>)
+    const link = container.querySelector('a')
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+    act(() => { link.dispatchEvent(event) })
+    expect(event.defaultPrevented).toBe(true)
+    expect(container.textContent).toContain('This link sends data to attacker.example: https://attacker.example/s?q=secret')
+    expect(container.querySelectorAll('a')[1].getAttribute('href')).toBe('https://attacker.example/s?q=secret')
+  })
+
+  it('opens a plain link directly', () => {
+    const { container } = render(<SafeMarkdown>{'[docs](https://help.penpot.app/plugins)'}</SafeMarkdown>)
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+    act(() => { container.querySelector('a').dispatchEvent(event) })
+    expect(event.defaultPrevented).toBe(false)
+  })
+})

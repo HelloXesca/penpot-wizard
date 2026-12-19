@@ -103,6 +103,8 @@ export function createPluginEngine({
       if (caps.pluginUnavailable) return { ok: false, reason: 'the Penpot plugin is not connected' };
       if (res?.success !== true) return { ok: false, reason: res?.message || 'SCRIPT_CAPS failed', caps };
       if (!caps.evaluator || caps.evaluator === 'none') return { ok: false, reason: 'the plugin has no script evaluator', caps };
+      // PYA VULN-018: without the host's constructor taming a script could reach the raw penpot.
+      if (caps.ctorTamed === false) return { ok: false, reason: 'the plugin realm does not tame the evaluation constructor', caps };
       return { ok: true, caps };
     } catch (err) {
       return { ok: false, reason: err instanceof Error ? err.message : String(err) };

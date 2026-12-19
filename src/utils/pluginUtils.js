@@ -1,7 +1,12 @@
 import { MessageSourceName, ClientQueryType } from "@/types/types";
 import { isStandaloneMode, getMockResponse } from "@/utils/standaloneUtils";
+import { isFromPluginHost } from "@/utils/messageSource";
 
 const PLUGIN_TIMEOUT_MS = 20000;
+
+// PYA VULN-019: no answer in time does not mean nothing happened; the plugin may still apply the
+// change. Say so, so the agent reads the state before it tries again instead of repeating it.
+const UNKNOWN_OUTCOME = 'The change may still have been applied: read the current state before you try again.';
 
 const pluginUnavailableResponse = (err) => ({
   success: true,
@@ -48,7 +53,8 @@ export const sendMessageToPlugin = async (type, payload, { timeoutMs } = {}) => 
 
     const responseMessagePromise = new Promise((resolve, reject) => {
       const handleMessage = (event) => {
-        const { source, messageId: responseMessageId, ...response } = event.data;
+        if (!isFromPluginHost(event)) return;
+        const { source, messageId: responseMessageId, ...response } = event.data ?? {};
         if (
           source === MessageSourceName.Plugin
           && messageId === responseMessageId
@@ -61,10 +67,14 @@ export const sendMessageToPlugin = async (type, payload, { timeoutMs } = {}) => 
       const timeout = setTimeout(() => {
         window.removeEventListener('message', handleMessage);
         if (timeoutMs !== undefined) {
-          reject(new Error(`Plugin did not respond to ${type} within ${timeoutMs} ms`));
+          reject(new Error(`Plugin did not respond to ${type} within ${timeoutMs} ms. ${UNKNOWN_OUTCOME}`));
           return;
         }
-        resolve(pluginErrorResponse(new Error('Failed to send message to plugin')));
+        resolve({
+          success: false,
+          message: `The plugin did not answer in time. ${UNKNOWN_OUTCOME}`,
+          payload: { error: 'timeout', outcomeUnknown: true },
+        });
       }, timeoutMs ?? PLUGIN_TIMEOUT_MS);
       window.addEventListener('message', handleMessage);
     });

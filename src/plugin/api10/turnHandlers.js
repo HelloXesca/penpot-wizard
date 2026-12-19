@@ -5,11 +5,11 @@ import { beginTurn, endTurn } from './turnState';
 
 export const turnHandlers = {
   [Q.TURN_BEGIN]: {
-    run: (payload) => ok('Turn started', beginTurn({ label: payload?.label })),
+    run: (payload) => ok('Turn started', beginTurn({ label: payload?.label, turnId: payload?.turnId })),
     gate: {},
   },
   [Q.TURN_END]: {
-    run: () => ok('Turn ended', endTurn()),
+    run: (payload) => ok('Turn ended', endTurn({ turnId: payload?.turnId })),
     gate: {},
   },
 };

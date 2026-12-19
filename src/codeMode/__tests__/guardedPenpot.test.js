@@ -563,3 +563,14 @@ describe('guardedPenpot.js is safe to bundle into plugin.js (FR-4.10)', () => {
     expect(/\brequire\s*\(/.test(text)).toBe(false);
   });
 });
+
+describe('PYA VULN-004: scripts cannot remove pages', () => {
+  it('denies page.remove but still lets scripts remove shapes', () => {
+    const { penpot } = setup();
+    const page = penpot.currentPage;
+    expect(() => page.remove).toThrow(/remove/);
+    expect('remove' in page).toBe(false);
+    const rect = penpot.createRectangle();
+    expect(typeof rect.remove).toBe('function');
+  });
+});

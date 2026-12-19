@@ -121,6 +121,13 @@ describe('pluginEngine.probe', () => {
     const thrown = stubSend({ SCRIPT_CAPS: async () => { throw new Error('closed') } })
     expect(await createPluginEngine({ send: thrown.send }).probe()).toEqual({ ok: false, reason: 'closed' })
   })
+
+  it('refuses the plugin engine when the realm does not tame the evaluation constructor (PYA VULN-018)', async () => {
+    const untamed = stubSend({ SCRIPT_CAPS: async () => ({ success: true, payload: { evaluator: 'function', ctorTamed: false } }) })
+    expect(await createPluginEngine({ send: untamed.send }).probe()).toMatchObject({ ok: false, reason: 'the plugin realm does not tame the evaluation constructor' })
+    const tamed = stubSend({ SCRIPT_CAPS: async () => ({ success: true, payload: { evaluator: 'function', ctorTamed: true } }) })
+    expect((await createPluginEngine({ send: tamed.send }).probe()).ok).toBe(true)
+  })
 })
 
 describe('pluginEngine.run', () => {

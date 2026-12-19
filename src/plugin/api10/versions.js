@@ -2,7 +2,7 @@
 // identify one (FR-9.2). Quint: G_CHECKPOINT (restore-version is destructive).
 import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { capList, errorText, fail, notApplied, ok, pp } from './common';
-import { markPageContextChanged } from './turnState';
+import { CHECKPOINT_PREFIX, markPageContextChanged } from './turnState';
 import { PluginMessageType } from '../../types/types';
 
 const AUTOSAVE_RE = /^internal\/snapshot\/\d+$/;
@@ -40,8 +40,16 @@ async function findVersion(createdAt, label) {
   return { version: match };
 }
 
+// The checkpoint prefix is reserved for ensureCheckpoint: pruneCheckpoints trusts it, so a
+// version saved with it by the agent could push a real checkpoint out (PYA VULN-006).
+const usesCheckpointPrefix = (label) =>
+  String(label ?? '').trim().toLowerCase().startsWith(CHECKPOINT_PREFIX.trim().toLowerCase());
+
 export async function handleSaveVersion(payload) {
   const { label } = payload ?? {};
+  if (usesCheckpointPrefix(label)) {
+    return fail(`Labels starting with "${CHECKPOINT_PREFIX.trim()}" are reserved for automatic checkpoints. Choose another label.`);
+  }
   const v = await pp().currentFile.saveVersion(label);
   if (!v) return notApplied(`saving version "${label}"`);
   const createdAt = iso(v.createdAt);

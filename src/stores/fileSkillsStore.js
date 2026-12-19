@@ -8,6 +8,7 @@ import { atom } from 'nanostores';
 import { ClientQueryType, PluginMessageType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { decodeFileSkills } from '@/skills/fileSkills';
+import { isFromPluginHost } from '@/utils/messageSource';
 
 export const FILE_READ_TIMEOUT_MS = 3000;
 export const FILE_WRITE_TIMEOUT_MS = 10000;
@@ -75,6 +76,7 @@ export function dismissReviewNotice(fileId) {
 // FR-5.2: re-read when the plugin reports another file or a rollback.
 if (typeof window !== 'undefined') {
   window.addEventListener('message', (event) => {
+    if (!isFromPluginHost(event)) return; // PYA VULN-010
     const { type, payload } = event.data ?? {};
     if (type !== PluginMessageType.FILE_CHANGE) return;
     if (payload?.event === 'filechange') $fileSkills.set(EMPTY);

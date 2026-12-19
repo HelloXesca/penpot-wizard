@@ -34,7 +34,8 @@ describe('sendMessageToPlugin', () => {
     await vi.advanceTimersByTimeAsync(20000)
     const res = await p
     expect(res.success).toBe(false)
-    expect(res.message).toBe('Failed to send message to plugin')
+    expect(res.message).toMatch(/did not answer in time.*may still have been applied/)
+    expect(res.payload).toEqual({ error: 'timeout', outcomeUnknown: true })
   })
 
   it('rejects with a clear Error when timeoutMs expires', async () => {

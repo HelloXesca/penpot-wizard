@@ -19,7 +19,7 @@ vi.mock('@/stores/agentsStore', async () => {
   }
 })
 vi.mock('@/stores/streamingMessageStore', () => ({
-  getAbortSignal: () => undefined, setPendingHandoff: vi.fn(), abortCurrentStream: vi.fn(),
+  getAbortSignal: () => undefined, setPendingHandoff: vi.fn(), abortCurrentStream: vi.fn(), isUserStopRequested: () => false,
   getTurnHolders: () => [], setTurnHolders: vi.fn(),
 }))
 vi.mock('@/stores/activeConversationStore', () => ({ getActiveConversationId: () => 'conv' }))

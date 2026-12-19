@@ -46,6 +46,7 @@ vi.mock('@/stores/streamingMessageStore', () => ({
   getPendingHandoff: () => handoff, clearPendingHandoff: () => { handoff = null },
   setTurnHolders: vi.fn(), setTurnModelId: (id) => turnModels.push(id),
   setTurnSkills: vi.fn(), getTurnSkillUses: () => [], clearTurnSkills: vi.fn(), recordSkillUse: vi.fn(),
+  requestUserStop: vi.fn(), resetUserStop: vi.fn(), isUserStopRequested: () => false, abortCurrentStream: vi.fn(),
 }))
 vi.mock('@/utils/messagesStorageUtils', () => ({ deleteConversationData: vi.fn(), saveMessagesToStorage: vi.fn(), loadMessagesFromStorage: () => [] }))
 vi.mock('@/utils/messagesForAgentUtils', () => ({ convertMessagesForAgent: (m) => m }))
