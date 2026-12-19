@@ -38,7 +38,7 @@ const {
   $levelModels, $levelModelIds, $selectedImageModel, $isValidatedOpenai, $isValidatedOpenrouter,
   $openaiApiKey, $openrouterApiKey, $isConnected, $keyStatus, $availableModels,
   choosePrimaryProvider, setProviderKey, checkProviderKey, setImageProviderOverride,
-  setLevelModel, setSelectedImageModel, migrateSettingsOnce,
+  setLevelModel, setSelectedImageModel, migrateSettingsOnce, diagnoseTextModelFailure,
 } = store;
 
 const valid = (p) => (p === 'openai' ? $isValidatedOpenai : $isValidatedOpenrouter).get();
@@ -196,6 +196,42 @@ describe('guided setup scenarios', () => {
     expect(ls.getItem('openrouterApiKey')).toBe('sk-or-1');
     expect(migrateSettingsOnce(ls)).toBe(false); // runs once
     checkInvariants();
+  });
+});
+
+describe('diagnoseTextModelFailure: why a chat request failed with "Failed to fetch"', () => {
+  async function setUp() {
+    choosePrimaryProvider('openai');
+    setProviderKey('openai', 'good-key');
+    await checkProviderKey('openai');
+  }
+
+  it('a key the provider now rejects is named, marked invalid, and re-locks the setup', async () => {
+    await setUp();
+    // The key stops working (revoked) without the user editing it.
+    $openaiApiKey.set('revoked-key');
+    const cause = await diagnoseTextModelFailure('gpt-6-luna');
+    expect(cause.type).toBe('AuthError');
+    expect(cause.message).toMatch(/OpenAI rejected this key.*Settings > AI settings/);
+    expect($keyStatus.get().openai).toBe('invalid');
+    expect($isConnected.get()).toBe(false);
+    checkInvariants();
+  });
+
+  it('a model the key cannot use is named', async () => {
+    await setUp();
+    const cause = await diagnoseTextModelFailure('gpt-6.3-astra');
+    expect(cause).toEqual({
+      type: 'ModelUnavailable',
+      message: 'The model gpt-6.3-astra is not available with this key. Choose another model for this level in Settings > AI settings.',
+    });
+    expect($isConnected.get()).toBe(true);
+  });
+
+  it('a working key and a listed model: it really is the network (null)', async () => {
+    await setUp();
+    expect(await diagnoseTextModelFailure('gpt-6-luna')).toBeNull();
+    expect($isConnected.get()).toBe(true);
   });
 });
 

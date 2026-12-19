@@ -2,7 +2,7 @@ import { generateText } from 'ai';
 import { classifyModelError, formatModelErrorForChat } from '@/utils/modelErrors';
 import { createModelInstance } from '@/utils/modelUtils';
 import { getAgentById, $activeAgent, setActiveAgent } from './agentsStore';
-import { $intelligenceLevel, getLevelModelId, resetIntelligenceLevel } from './settingsStore';
+import { $intelligenceLevel, getLevelModelId, resetIntelligenceLevel, diagnoseTextModelFailure } from './settingsStore';
 
 // Metadata store
 import {
@@ -245,6 +245,13 @@ async function streamTurn(role, text, hidden, turn) {
 
     if (finalMessage) {
       const hasError = Boolean(finalMessage.error);
+      if (hasError && finalMessage.errorInfo?.type === 'Network') {
+        const cause = await diagnoseTextModelFailure(turn.modelId);
+        if (cause) {
+          finalMessage.error = `Error: ${cause.message}`;
+          finalMessage.errorInfo = { ...finalMessage.errorInfo, type: cause.type };
+        }
+      }
       const content = hasError
         ? `${finalMessage.content ? `${finalMessage.content}\n\n` : ''}⚠️ ${finalMessage.error}`
         : finalMessage.content;
@@ -307,9 +314,17 @@ async function streamTurn(role, text, hidden, turn) {
       return;
     }
 
-    const errorInfo = classifyModelError(error);
+    let errorInfo = classifyModelError(error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    const formattedError = `Error: ${formatModelErrorForChat(errorInfo.type === 'Unknown' ? { ...errorInfo, message: errorMessage } : errorInfo)}`;
+    let formattedError = `Error: ${formatModelErrorForChat(errorInfo.type === 'Unknown' ? { ...errorInfo, message: errorMessage } : errorInfo)}`;
+    // "Failed to fetch" hides the provider's answer; ask the model list why (bad key, credit, model).
+    if (errorInfo.type === 'Network') {
+      const cause = await diagnoseTextModelFailure(turn.modelId);
+      if (cause) {
+        errorInfo = { ...errorInfo, type: cause.type };
+        formattedError = `Error: ${cause.message}`;
+      }
+    }
     setStreamingError(formattedError, errorInfo);
 
     const finalMessage = finalizeStreaming();

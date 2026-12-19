@@ -184,7 +184,7 @@ async function fetchProviderModels(provider, key) {
       const list = await client.models.list();
       return { ok: true, models: buildOpenaiModels(list?.data || []) };
     } catch (error) {
-      return { ok: false, error: describeKeyError('openai', error?.status, error) };
+      return { ok: false, status: error?.status, error: describeKeyError('openai', error?.status, error) };
     }
   }
   try {
@@ -192,11 +192,11 @@ async function fetchProviderModels(provider, key) {
     const keyRes = await fetch('https://openrouter.ai/api/v1/key', {
       headers: { Authorization: `Bearer ${key}` },
     });
-    if (!keyRes.ok) return { ok: false, error: describeKeyError('openrouter', keyRes.status) };
+    if (!keyRes.ok) return { ok: false, status: keyRes.status, error: describeKeyError('openrouter', keyRes.status) };
     const res = await fetch('https://openrouter.ai/api/v1/models', {
       headers: { Authorization: `Bearer ${key}` },
     });
-    if (!res.ok) return { ok: false, error: describeKeyError('openrouter', res.status) };
+    if (!res.ok) return { ok: false, status: res.status, error: describeKeyError('openrouter', res.status) };
     const data = await res.json();
     return { ok: true, models: buildOpenrouterModels(data?.data || []) };
   } catch (error) {
@@ -258,6 +258,41 @@ export async function checkProviderKey(provider) {
   $modelCatalog.set({ ...$modelCatalog.get(), [provider]: result.models });
   applyDefaults();
   return true;
+}
+
+/**
+ * Why did a chat request fail with no readable answer? OpenAI's /v1/responses sends its errors
+ * (bad key, no credit, unknown model) without CORS headers, so the browser only says "Failed to
+ * fetch". The model list does send CORS headers, so ask it instead.
+ * Returns { type, message } for a cause it can name, or null (then it really is the network).
+ * A key the provider rejects is marked invalid, as a failed key check does (FR-7.1).
+ */
+export async function diagnoseTextModelFailure(modelId) {
+  const provider = $primaryProvider.get();
+  const key = keyAtom[provider]?.get()?.trim();
+  if (!provider || !key) return null;
+  const result = await fetchProviderModels(provider, key);
+  if (!result.ok) {
+    if (result.status === 401 || result.status === 403) {
+      if (keyAtom[provider].get()?.trim() === key) {
+        validAtom[provider].set(false);
+        errorAtom[provider].set(result.error);
+        dropCatalog(provider);
+        clearSelectionsOf(provider);
+      }
+      return { type: 'AuthError', message: `${result.error} Add a working key in Settings > AI settings.` };
+    }
+    if (result.status === 402 || result.status === 429) return { type: 'QuotaExceeded', message: result.error };
+    if (result.status >= 500) return { type: 'ProviderUnavailable', message: result.error };
+    return null;
+  }
+  if (modelId && !(result.models.text || []).some((m) => m.id === modelId)) {
+    return {
+      type: 'ModelUnavailable',
+      message: `The model ${modelId} is not available with this key. Choose another model for this level in Settings > AI settings.`,
+    };
+  }
+  return null;
 }
 
 /** FR-5: images from the other provider ('' or the primary provider = back to the primary). */

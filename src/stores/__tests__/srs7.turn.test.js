@@ -47,6 +47,18 @@ vi.mock('@/utils/messagesStorageUtils', () => ({ deleteConversationData: vi.fn()
 vi.mock('@/utils/messagesForAgentUtils', () => ({ convertMessagesForAgent: (m) => m }))
 vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class { async handleStream() { return '' } } }))
 vi.mock('@/utils/modelUtils', () => ({ createModelInstance: vi.fn() }))
+// The key check behind diagnoseTextModelFailure: key "k" is rejected, anything else lists models.
+vi.mock('openai', () => ({
+  default: class {
+    constructor({ apiKey }) { this.apiKey = apiKey }
+    get models() {
+      return { list: async () => {
+        if (this.apiKey === 'k') { const e = new Error('401'); e.status = 401; throw e }
+        return { data: [{ id: 'gpt-6-luna', created: 1 }] }
+      } }
+    }
+  },
+}))
 
 const { sendUserMessage } = await import('@/stores/conversationActionsStore')
 const settings = await import('@/stores/settingsStore')
@@ -91,6 +103,25 @@ describe('SRS-7: a turn runs on the model of the level it was sent with', () => 
     expect(calls[0].modelId).toBe('gpt-6.3-astra')
     expect(turnModels).toEqual(['gpt-6.3-astra', ''])
     expect(settings.$intelligenceLevel.get()).toBe('low')
+  })
+
+  it('a "Failed to fetch" with a rejected key tells the user to fix the key', async () => {
+    agent.instance.stream.mockImplementationOnce(async () => { throw new TypeError('Failed to fetch') })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await sendUserMessage('hi')
+    const reply = added.find((m) => m.role === 'assistant')
+    expect(reply.content).toMatch(/OpenAI rejected this key/)
+    expect(reply.content).not.toMatch(/could not reach/)
+    expect(reply.errorType).toBe('AuthError')
+  })
+
+  it('a "Failed to fetch" with a working key and a missing model names the model', async () => {
+    settings.$openaiApiKey.set('good')
+    settings.setIntelligenceLevel('ultra')
+    agent.instance.stream.mockImplementationOnce(async () => { throw new TypeError('Failed to fetch') })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await sendUserMessage('hi')
+    expect(added.find((m) => m.role === 'assistant').content).toMatch(/gpt-6.3-astra is not available with this key/)
   })
 
   it('FR-1.3: the picker returns to Low even when the turn fails', async () => {
