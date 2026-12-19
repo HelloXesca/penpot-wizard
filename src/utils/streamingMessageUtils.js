@@ -10,16 +10,36 @@ import { storedToolOutput } from '@/stores/toolsStore';
 import { formatValidationErrorToPayload, formatToolOutputError } from '@/utils/validationErrorFormatter';
 
 export class StreamHandler {
-  constructor(stream, parentToolCallId) {
+  /**
+   * @param {AsyncIterable} stream - the agent's fullStream
+   * @param {string} [parentToolCallId] - set for a sub-agent: its parts go under that tool call
+   * @param {import('./usageRecorder').UsageRecorder} [usage] - SRS-14 FR-1.1: records each step's cost
+   */
+  constructor(stream, parentToolCallId, usage) {
     this.stream = stream;
     this.parentToolCallId = parentToolCallId;
+    this.usage = usage;
     this.fullResponse = '';
     this.pendingToolCalls = new Map();
   }
 
   async handleStream() {
+    let aborted = false;
+    try {
+      return await this.#run();
+    } catch (error) {
+      aborted = error instanceof Error && error.name === 'AbortError';
+      throw error;
+    } finally {
+      // SRS-14 FR-2.4: a step that never finished is recorded as unknown.
+      this.usage?.close({ aborted });
+    }
+  }
+
+  async #run() {
     try {
       for await (const chunk of this.stream) {
+        this.usage?.observe(chunk);
         if (chunk.type === 'text-delta') {
           this.fullResponse += chunk.text;
           if (this.parentToolCallId) {
