@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" width="480" height="320" role="img" aria-labelledby="fr-title fr-desc">
+  <title id="fr-title">It checks its own work</title>
+  <desc id="fr-desc">A board with a card whose badge was hidden behind an image. A magnifying glass finds it, the badge is brought to the front, and a small preview of the board with a check mark sits beside it.</desc>
+  <rect width="480" height="320" rx="16" fill="#f3f5f1"/>
+  <rect x="36" y="36" width="250" height="250" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="58" y="58" width="206" height="118" rx="10" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M58 156l52-48 40 36 30-24 84 60" fill="none" stroke="#2f8f5b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="190" y="70" width="62" height="26" rx="13" fill="#ffb3c7" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="58" y="194" width="150" height="12" rx="6" fill="#1f4d3a"/>
+  <rect x="58" y="216" width="110" height="10" rx="5" fill="#e2e6df"/><rect x="58" y="236" width="90" height="10" rx="5" fill="#e2e6df"/>
+  <g transform="translate(212 108)"><circle r="40" fill="#e6f5ec" fill-opacity="0.6" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M28 28l34 34" fill="none" stroke="#1f4d3a" stroke-width="10" stroke-linecap="round"/></g>
+  <rect x="318" y="70" width="130" height="130" rx="12" fill="#fff6e8" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="332" y="84" width="102" height="56" rx="6" fill="#8fd9ae"/><rect x="398" y="90" width="30" height="12" rx="6" fill="#ffb3c7"/>
+  <rect x="332" y="150" width="70" height="8" rx="4" fill="#1f4d3a"/><rect x="332" y="166" width="54" height="7" rx="3.5" fill="#e2e6df"/>
+  <circle cx="440" cy="206" r="22" fill="#4fb37a" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M429 206l8 8 15-16" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M296 136h14" fill="none" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 8"/>
+</svg>

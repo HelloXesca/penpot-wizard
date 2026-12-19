@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" width="480" height="320" role="img" aria-labelledby="fc-title fc-desc">
+  <title id="fc-title">Agent code runs in a sandbox before it reaches the canvas</title>
+  <desc id="fc-desc">A dark code window, a shield with a check mark, and an arrow leading to a small design canvas.</desc>
+  <rect width="480" height="320" rx="16" fill="#f3f5f1"/>
+  <g id="fc-code-window"><rect x="28" y="44" width="230" height="200" rx="18" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="52" cy="68" r="5" fill="#8fd9ae"/><circle cx="68" cy="68" r="5" fill="#4fb37a"/><circle cx="84" cy="68" r="5" fill="#2f8f5b"/>
+    <path d="M66 96c-10 0-12 4-12 12v22c0 8-3 11-9 12 6 1 9 4 9 12v22c0 8 2 12 12 12" fill="none" stroke="#8fd9ae" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="82" y="104" width="70" height="8" rx="4" fill="#4fb37a"/><rect x="160" y="104" width="56" height="8" rx="4" fill="#fff6e8"/><rect x="82" y="126" width="112" height="8" rx="4" fill="#8fd9ae"/><rect x="82" y="148" width="60" height="8" rx="4" fill="#fff6e8"/><rect x="150" y="148" width="50" height="8" rx="4" fill="#4fb37a"/><rect x="82" y="170" width="96" height="8" rx="4" fill="#8fd9ae"/><rect x="82" y="192" width="54" height="8" rx="4" fill="#fff6e8"/>
+  </g>
+  <path id="fc-arrow" d="M274 132h40m-13-13 13 13-13 13" fill="none" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g id="fc-canvas"><rect x="330" y="62" width="126" height="140" rx="16" fill="#fafbf9" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="349" y="80" width="88" height="104" rx="9" fill="#ffffff" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="358" y="89" width="70" height="38" rx="5" fill="#8fd9ae"/><rect x="358" y="137" width="44" height="8" rx="4" fill="#1f4d3a"/><rect x="358" y="152" width="70" height="6" rx="3" fill="#e2e6df"/><rect x="358" y="164" width="70" height="12" rx="6" fill="#3f6b57"/></g>
+  <g id="fc-shield"><path d="M258 196c16-4 26-10 34-18 8 8 18 14 34 18 0 44-10 66-34 80-24-14-34-36-34-80z" fill="#4fb37a" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M277 226l11 12 20-24" fill="none" stroke="#fff6e8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <path d="M0-6l1.6 4.4 4.4 1.6-4.4 1.6-1.6 4.4-1.6-4.4-4.4-1.6 4.4-1.6z" transform="translate(393 246) scale(3)" fill="#4fb37a"/>
+</svg>

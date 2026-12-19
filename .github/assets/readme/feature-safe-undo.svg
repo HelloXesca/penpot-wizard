@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" width="480" height="320" role="img" aria-labelledby="fu-title fu-desc">
+  <title id="fu-title">Safe to try</title>
+  <desc id="fu-desc">A version timeline with a flag marking the checkpoint saved before a big change, and a curved arrow going back to it.</desc>
+  <rect width="480" height="320" rx="16" fill="#f3f5f1"/>
+  <path d="M50 214h380" fill="none" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="90" cy="214" r="14" fill="#ffffff" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="190" cy="214" r="18" fill="#4fb37a" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M190 196v-96" fill="none" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M192 100h80l-16 20 16 20h-80z" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="300" cy="214" r="14" fill="#ffffff" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="368" y="190" width="56" height="48" rx="10" fill="#ffb3c7" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M378 204l36 20M414 204l-36 20" fill="none" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M396 252c-30 46-150 46-196 -10" fill="none" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 9"/>
+  <path d="M186 238l14 2 -4 14" fill="none" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(48 -20)">
+  <rect x="236" y="56" width="190" height="66" rx="14" fill="#fff6e8" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M258 90a20 20 0 1 1 6 14" fill="none" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M256 76v14h14" fill="none" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="306" y="80" width="98" height="10" rx="5" fill="#1f4d3a"/><rect x="306" y="98" width="70" height="8" rx="4" fill="#e2e6df"/>
+  </g>
+</svg>
