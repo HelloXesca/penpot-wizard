@@ -11,6 +11,7 @@ import { toolsFlows } from './toolsFlows';
 import { toolsReorderShapes } from './toolsReorderShapes';
 import { toolsTokens } from './toolsTokens';
 import { api10ScriptableGroups } from './api10Tools';
+import { needsApproval } from './approvalTools';
 
 // Tools whose payload carries NEWLY created shapes (ids go to the run ledger for rollback).
 // Value: payload keys holding the new shape. Conversions and ungroup are left out on purpose.
@@ -28,8 +29,9 @@ export const CREATED_SHAPE_PAYLOAD_KEYS = {
 // Query tools not useful in scripts.
 const EXCLUDED_IDS = new Set(['get-user-data']);
 
+// Tools the user approves in the chat (PYA VULN-004) are not for scripts either.
 const tag = (group, list) => list
-  .filter((t) => !EXCLUDED_IDS.has(t.id))
+  .filter((t) => !EXCLUDED_IDS.has(t.id) && !needsApproval(t.id))
   .map((t) => ({
     ...t,
     group,

@@ -2,6 +2,9 @@ import { ClientQueryType, ToolResponse } from '@/types/types';
 import { z } from 'zod';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { generateImageFromPrompt } from '@/utils/imageUtils';
+import { imageUrlDecision, hostOf, lastUserText } from '@/utils/imageUrlPolicy';
+import { requestApproval } from '@/stores/approvalStore';
+import { getActiveMessages } from '@/stores/activeConversationStore';
 
 export const imageTools = [
   {
@@ -126,13 +129,37 @@ export const imageTools = [
       - Apply images the user provides via URL to a selected shape
       
       The shape must already exist on the page. The URL must be publicly accessible.
+      URLs the user typed and images on known stock hosts (Unsplash, Pexels, Pixabay, Wikimedia, GitHub raw,
+      picsum, placehold.co, imgur) are used directly; any other address waits for the user's approval.
     `,
     inputSchema: z.object({
       shapeId: z.string().describe('ID of the shape to fill with the image'),
       imageUrl: z.string().url().describe('Public URL of the image (e.g. https://example.com/image.png)'),
     }),
-    function: async ({ shapeId, imageUrl }) => {
+    function: async ({ shapeId, imageUrl }, options) => {
       try {
+        // PYA VULN-005: Penpot's server fetches this URL. Unknown hosts need the user's OK.
+        const decision = imageUrlDecision(imageUrl, lastUserText(getActiveMessages()));
+        if (decision === 'refuse') {
+          return { ...ToolResponse, success: false, message: 'Only http and https image URLs can be used.', payload: { error: 'url' } };
+        }
+        if (decision === 'ask') {
+          const approved = await requestApproval({
+            toolId: 'set-image-from-url',
+            title: `Download an image from ${hostOf(imageUrl)}?`,
+            summary: `Penpot will fetch ${imageUrl} and place it in the design. Only allow it if you trust this address.`,
+            input: { shapeId, imageUrl },
+            signal: options?.abortSignal,
+          });
+          if (!approved) {
+            return {
+              ...ToolResponse,
+              success: false,
+              message: 'The user did not allow this image address. Use an image the user gives you, or a known stock image host.',
+              payload: { declined: true },
+            };
+          }
+        }
         const imageName = `img-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
         const addImageRes = await sendMessageToPlugin(ClientQueryType.ADD_IMAGE, {
           name: imageName,

@@ -1,6 +1,6 @@
 // SRS-8 AC-8: plugin handlers for file skills (FR-5.1, FR-5.6), with a fake `currentFile`.
 import { describe, it, expect, afterEach } from 'vitest'
-import { handleGetFileSkills, handleWriteFileSkill, handleDeleteFileSkill, SKILLS_NAMESPACE } from '../skillHandlers.js'
+import { handleGetFileSkills, handleWriteFileSkill, handleDeleteFileSkill, SKILLS_NAMESPACE, READ_MAX_ENTRIES, READ_MAX_VALUE_CHARS } from '../skillHandlers.js'
 import { dispatchClientQuery } from '../dispatch.js'
 import { ClientQueryType } from '../../types/types.js'
 import { createFakePenpotFile } from '../../skills/testing/fakePenpotFile.js'
@@ -16,7 +16,17 @@ describe('GET_FILE_SKILLS', () => {
     f.put('skill.f-c', 'y', 'another-plugin')
     const r = handleGetFileSkills({}, f.penpot)
     expect(r.success).toBe(true)
-    expect(r.payload).toEqual({ fileId: 'F1', fileName: 'Brand', userName: 'Ana', entries: [{ key: 'skill.f-a', value: '{"a":1}' }] })
+    expect(r.payload).toEqual({ fileId: 'F1', fileName: 'Brand', userName: 'Ana', entries: [{ key: 'skill.f-a', value: '{"a":1}' }], skipped: 0 })
+  })
+
+  it('stops at the read bounds, whatever another client wrote (PYA VULN-015)', () => {
+    const f = createFakePenpotFile()
+    f.put('skill.big', 'x'.repeat(READ_MAX_VALUE_CHARS + 1))
+    for (let i = 0; i < READ_MAX_ENTRIES + 5; i++) f.put(`skill.s${i}`, 'v')
+    const r = handleGetFileSkills({}, f.penpot)
+    expect(r.payload.entries).toHaveLength(READ_MAX_ENTRIES)
+    expect(r.payload.entries.some((e) => e.key === 'skill.big')).toBe(false)
+    expect(r.payload.skipped).toBe(6)
   })
 
   it('answers with no file when none is open', () => {

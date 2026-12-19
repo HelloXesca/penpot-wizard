@@ -4,7 +4,7 @@
  * Paths look like `/skills/<name>/SKILL.md` and `/skills/<name>/<path>`.
  */
 import { globToRegExp, absolutePattern } from './glob.js';
-import { escapeSkillDelimiters } from './text.js';
+import { escapeSkillDelimiters, stripInvisible } from './text.js';
 import { SKILL_FILE } from './paths.js';
 
 export const ROOT = '/skills';
@@ -87,7 +87,7 @@ export function createSkillVfs(skills) {
       totalLines: lines.length,
       startLine: start,
       endLine,
-      content: escapeSkillDelimiters(out.join('\n')),
+      content: escapeSkillDelimiters(stripInvisible(out.join('\n'))),
       skillId: e.skill.id,
       file: e.rel,
     };

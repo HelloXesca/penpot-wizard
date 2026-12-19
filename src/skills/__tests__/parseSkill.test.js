@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { parseFrontmatter } from '../frontmatter';
 import { parseSkill, LIMITS, SKILL_MD_WARN } from '../parseSkill';
 import { checkSkillPath, rerootAtSkill } from '../paths';
-import { escapeSkillDelimiters, findInvisible, markInvisible, reviewHighlights } from '../text';
+import { escapeSkillDelimiters, findInvisible, markInvisible, reviewHighlights, stripInvisible } from '../text';
 import { computeSkillHash, hashInput } from '../hash';
 
 const md = (front, body = '\n# Body\n') => `---\n${front}\n---\n${body}`;
@@ -218,6 +218,20 @@ describe('SRS-8 FR-8.3 to FR-8.5: text checks', () => {
       { line: 2, column: 9, code: 'U+202E' },
     ]);
     expect(markInvisible(t)).toBe('ok\nhid⟨U+200B⟩den ⟨U+202E⟩x');
+  });
+  it('flags Unicode Tag characters and variation-selector runs (ASCII smuggling)', () => {
+    const tags = Array.from('hi', (c) => String.fromCodePoint(0xe0000 + c.codePointAt(0))).join('');
+    const t = `ok${tags}`;
+    expect(findInvisible(t).map((f) => f.code)).toEqual(['U+E0068', 'U+E0069']);
+    expect(markInvisible(t)).toBe('ok⟨U+E0068⟩⟨U+E0069⟩');
+    expect(findInvisible('a\uFE0F\uFE01b')).toHaveLength(1);
+    expect(findInvisible('a\u{E0101}b')).toHaveLength(1);
+    expect(findInvisible('x\u2028y')).toHaveLength(1);
+  });
+  it('keeps a single emoji presentation selector and strips hidden text for prompts', () => {
+    expect(findInvisible('ok ❤\uFE0F')).toEqual([]);
+    const tags = String.fromCodePoint(0xe0041, 0xe0042);
+    expect(stripInvisible(`a${tags}\u200Bb ❤\uFE0F\tc\n`)).toBe('ab ❤\uFE0F\tc\n');
   });
   it('counts comments, tags and URLs for the review screen', () => {
     const h = reviewHighlights('a <!-- secret -->\n<img src=x>\nsee https://evil.example/q?d=1');

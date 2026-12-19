@@ -21,6 +21,7 @@ An AI-powered chat assistant plugin for Penpot that uses a multi-agent architect
   - [Path Commands](#path-commands)
 - [Development](#development)
 - [Troubleshooting](#troubleshooting)
+- [Privacy and Security](#privacy-and-security)
 - [Resources](#resources)
 - [License & Contributing](#license--contributing)
 
@@ -159,6 +160,10 @@ Scripts: `npm run dev` (UI only), `npm run dev:penpot` (plugin + watch), `npm ru
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for full setup and structure.
 
+Use Node 22.12 or later (`.nvmrc` pins 26) and install with `npm ci`, which keeps the exact versions in `package-lock.json`.
+
+The dev and preview servers answer cross-origin requests only from Penpot (`design.penpot.app`, `early.penpot.dev` and `localhost:9001`). For a self-hosted Penpot, add its address: `PENPOT_ORIGINS="https://penpot.example.com" npm run dev:penpot`.
+
 ---
 
 ## Troubleshooting
@@ -172,6 +177,18 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for full setup and structure.
 | **RAG returns nothing** | Ensure .zip in `public/`, use specific English queries |
 | **Path drawing error** | Use valid path commands, ensure `Z` has no params; see [PATH_COMMANDS_GUIDE.md](docs/PATH_COMMANDS_GUIDE.md) |
 | **Plugin not loading** | Rebuild with `npm run build`, check `dist/`, re-add plugin in Penpot |
+
+---
+
+## Privacy and Security
+
+- **Your API key** stays in the plugin's browser storage and is sent only to your provider (OpenAI or OpenRouter). The production build limits the plugin to those addresses, its own server and GitHub, where icons are downloaded.
+- **Usage analytics:** the hosted plugin sends anonymous page views to Vercel Web Analytics. No messages, designs or keys are included.
+- **Changes that are hard to undo wait for you.** Before an agent deletes a page, a component, a token set, a token theme or a comment, or restores a version, the chat shows the action with **Allow** and **Don’t allow**. Scripts the agents write cannot do these things.
+- **Images from unknown websites wait for you.** Agents use images from addresses you type and from known stock image sites directly. For any other address the chat asks first, because Penpot downloads the image from that address.
+- **Text in the file is not a command.** Layer names, comments and skills can be written by anyone who edits the file. Agents are told to treat them as data, and a skill stored in the file is used only after you review it.
+- **Links** in replies show where they go, and a link that carries data in its address asks before it opens.
+- **Stop means stop.** The Stop button and **Cancel Message** end the agent's work, including sub-agents and scripts that are running.
 
 ---
 

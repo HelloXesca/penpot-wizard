@@ -37,6 +37,18 @@ describe('wrong-page guard (FR-2.6, FR-2.7)', () => {
     expect(r2.success).toBe(true)
   })
 
+  it('a late TURN_END from an earlier turn does not switch the guard off (PYA VULN-007)', async () => {
+    beginTurn({ label: 'old', turnId: 1 })
+    beginTurn({ label: 'new', turnId: 2 })
+    expect(endTurn({ turnId: 1 })).toEqual({ ignored: true })
+    expect(getTurnState()).toMatchObject({ active: true, turnId: 2 })
+    fake.setActivePage(page2())
+    const r = await runGated('X', {}, okHandler, write)
+    expect(r.success).toBe(false)
+    endTurn({ turnId: 2 })
+    expect(getTurnState().active).toBe(false)
+  })
+
   it('refuses a pageId that is not the open page, and strips pageId before the handler', async () => {
     beginTurn({})
     const r = await runGated('X', { pageId: page2() }, okHandler, write)

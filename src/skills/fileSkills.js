@@ -59,8 +59,11 @@ function problemOf(record, id) {
  */
 export async function decodeFileSkills(entries = []) {
   const out = [];
-  for (const { key, value } of entries) {
+  // PYA VULN-015: decode and hash a bounded number of entries of bounded size, whatever the
+  // file holds (the plugin side applies the same bounds).
+  for (const { key, value } of entries.slice(0, FILE_MAX_SKILLS * 2)) {
     if (typeof key !== 'string' || !key.startsWith(FILE_SKILL_PREFIX) || !value) continue;
+    if (typeof value !== 'string' || value.length > FILE_LIMIT) continue;
     const id = key.slice(FILE_SKILL_PREFIX.length);
     if (!ID_RE.test(id)) continue;
     let record = null;

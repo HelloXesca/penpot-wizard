@@ -46,8 +46,13 @@ import {
   getTurnSkillUses,
   clearTurnSkills,
   recordSkillUse,
+  requestUserStop,
+  resetUserStop,
+  isUserStopRequested,
+  abortCurrentStream,
 } from './streamingMessageStore';
 import { captureTurnSkills } from './skillsStore';
+import { resetTurnBudget } from './turnBudget';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { ClientQueryType } from '@/types/types';
 import { mergeStickySkills, getStickySkills } from './conversationsMetadataStore';
@@ -129,6 +134,16 @@ export const setActiveConversation = (conversationId) => {
   loadActiveConversation(conversationId);
 };
 
+// One turn at a time (PYA VULN-003, VULN-007). Each turn has an id, sent with TURN_BEGIN and
+// TURN_END, so a turn that ends late cannot reset the state of the turn that followed it.
+let turnSeq = 0;
+let currentTurn = null; // { id, done: Promise }
+// How long the cancel dialog waits for a stopped turn to finish before going on.
+const TURN_SETTLE_MS = 5000;
+
+/** Tests only: the turn running now, if any. */
+export const getCurrentTurn = () => currentTurn;
+
 /** Fire and forget: a plugin that is not there must not hold up the chat. */
 function notifyPluginTurn(type, payload) {
   Promise.resolve()
@@ -146,6 +161,11 @@ function notifyPluginTurn(type, payload) {
 async function addMessageAndStreamResponse(role, text, hidden = false) {
   const level = $intelligenceLevel.get();
   const turn = { level, modelId: getLevelModelId(level) };
+  const turnId = ++turnSeq;
+  let settle;
+  currentTurn = { id: turnId, done: new Promise((resolve) => { settle = resolve; }) };
+  resetUserStop();
+  resetTurnBudget();
   setTurnModelId(turn.modelId);
   // SRS-8 FR-7.1: the skills snapshot and the conversation id are captured at send.
   const conversationId = $activeConversationId.get() ?? null;
@@ -161,16 +181,21 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
     setTurnSkills(snapshot);
     if (snapshot?.invoked) recordSkillUse({ ...snapshot.invoked, by: 'user' });
     // SRS-10 FR-2.6, FR-9.4: the plugin keeps the page context and the checkpoint per turn.
-    notifyPluginTurn(ClientQueryType.TURN_BEGIN, { label: role === 'user' ? String(text ?? '').slice(0, 60) : '' });
+    notifyPluginTurn(ClientQueryType.TURN_BEGIN, { turnId, label: role === 'user' ? String(text ?? '').slice(0, 60) : '' });
     if (snapshot?.invoked) turn.skill = snapshot.invoked.name;
     return await streamTurn(role, text, hidden, turn);
   } finally {
-    // FR-7.3: answered, stopped, failed or handed over, the turn's skill uses become sticky.
-    mergeStickySkills(conversationId, getTurnSkillUses());
-    clearTurnSkills();
-    notifyPluginTurn(ClientQueryType.TURN_END, {});
-    setTurnModelId('');
-    resetIntelligenceLevel();
+    // A turn that ends after another one started must not clear that turn's state.
+    if (currentTurn?.id === turnId) {
+      // FR-7.3: answered, stopped, failed or handed over, the turn's skill uses become sticky.
+      mergeStickySkills(conversationId, getTurnSkillUses());
+      clearTurnSkills();
+      notifyPluginTurn(ClientQueryType.TURN_END, { turnId });
+      setTurnModelId('');
+      resetIntelligenceLevel();
+      currentTurn = null;
+    }
+    settle();
   }
 }
 
@@ -225,6 +250,8 @@ async function streamTurn(role, text, hidden, turn) {
 
     // 5. Create AbortController for this stream
     const abortController = createAbortController();
+    // The user may have pressed Stop before the stream existed.
+    if (isUserStopRequested()) abortCurrentStream();
 
     // 6. Prepare messages for the agent (includes toolCalls; message already in getActiveMessages)
     const currentMessages = getActiveMessages();
@@ -561,43 +588,38 @@ export const handleContinueStreaming = () => {
 };
 
 /**
- * Handles user cancelling the streaming and executing the pending action
+ * Handles user cancelling the streaming and executing the pending action.
+ * Stops the turn for real (model stream, sub-agents and scripts share its abort signal), waits
+ * for it to finish so its last message lands in its own conversation, then runs the action
+ * (PYA VULN-003).
  */
-export const handleCancelStreaming = () => {
-  const currentConversationId = $activeConversationId.get();
-  const wasStreaming = isStreaming();
-  
-  // Cancel streaming if still active
-  if (wasStreaming) {
-    const streamingMsg = $streamingMessage.get();
-    const agentIdForCancel = streamingMsg?.agentId ?? $activeAgent.get();
-    cancelStreamingWithMessage();
-    
-    // Add cancellation message to the conversation where streaming was happening
-    if (currentConversationId) {
-      const cancellationMessage = JSON.stringify({
-        text: '⚠️ Message cancelled by user'
-      });
-      
-      addMessageToActive({
-        role: 'assistant',
-        agentId: agentIdForCancel ?? undefined,
-        content: cancellationMessage
-      });
-      
-      incrementMessageCount(currentConversationId);
-    }
-  } else {
-    // Streaming already finished naturally
-    // Check if the message was added to the conversation
-    // If it was, we can proceed with the action
-    // The message should already be in the conversation from finalizeStreaming()
-    console.log('Streaming finished naturally, proceeding with pending action');
-  }
-  
-  // Execute the pending action
+export const handleCancelStreaming = async () => {
   const action = getPendingAction();
   clearPendingAction();
+  const turn = currentTurn;
+
+  if (isStreaming() || turn) {
+    requestUserStop();
+    if (turn) {
+      await Promise.race([turn.done, new Promise((resolve) => setTimeout(resolve, TURN_SETTLE_MS))]);
+    }
+    // The turn did not finish in time: close the bubble here so the chat is usable.
+    if (isStreaming()) {
+      const currentConversationId = $activeConversationId.get();
+      const streamingMsg = $streamingMessage.get();
+      const agentIdForCancel = streamingMsg?.agentId ?? $activeAgent.get();
+      cancelStreamingWithMessage();
+      if (currentConversationId) {
+        addMessageToActive({
+          role: 'assistant',
+          agentId: agentIdForCancel ?? undefined,
+          content: JSON.stringify({ text: '⚠️ Message cancelled by user' }),
+        });
+        incrementMessageCount(currentConversationId);
+      }
+    }
+  }
+
   
   if (action) {
     switch (action.type) {

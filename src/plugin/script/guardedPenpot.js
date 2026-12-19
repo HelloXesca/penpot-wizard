@@ -67,7 +67,14 @@
 //   intercepted call. A before/after findShapes diff is the runner's job.
 // - Array-returning creators (`flatten`) are checked against the cap before
 //   the call only, so one call may overshoot maxCreatedShapes.
-// - Library writes, `penpot.fonts`, `page.remove()` and flows are allowed.
+// - Library writes, `penpot.fonts` and flows are allowed. `page.remove()` is denied (PYA
+//   VULN-004): deleting a page waits for the user's approval in the chat (delete-page).
+// - `addInteraction` (including open-url actions) and `library.connectLibrary` are allowed on
+//   purpose (PYA VULN-020, reviewed 2026-12-19): scripts get both through api.*
+//   (add-open-url-interaction, connect-library) for link buttons and design systems, and
+//   connectLibrary only reaches libraries shared in the user's own teams. Denying the raw
+//   members would not remove the capability. The tools that need the user's approval
+//   (assets/tools/approvalTools.js) are kept out of api.* instead.
 // - `group`'s ID is recorded; rolling it back deletes its children too, which
 //   may be pre-existing shapes (runner must decide; see WP-1.6).
 // - Plain data objects (fills, strokes) are wrapped too, so they cannot be
@@ -109,6 +116,16 @@ export const CREATE_METHODS = Object.freeze([
   'createRectangle', 'createEllipse', 'createPath', 'createBoard', 'createText',
   'createShapeFromSvg', 'createBoolean', 'group', 'flatten', 'clone', 'instance',
 ]);
+
+// A Penpot page: it has a root shape and findShapes, and no shape type (shapes have one).
+function looksLikePage(real) {
+  try {
+    return !!real && typeof real === 'object' && typeof real.findShapes === 'function'
+      && 'root' in real && typeof real.type !== 'string';
+  } catch {
+    return false;
+  }
+}
 
 function makeError(name, code, message) {
   return hostError(name, code + ': ' + message, { code });
@@ -361,7 +378,8 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
 
   function makeProxy(real, path, isRoot) {
     const deny = isRoot ? deniedRoot : deniedNested;
-    const isDenied = (key) => typeof key === 'string' && deny.has(key);
+    const page = !isRoot && looksLikePage(real);
+    const isDenied = (key) => typeof key === 'string' && (deny.has(key) || (page && key === 'remove'));
     const handler = {
       get(_t, key) {
         // Inert keys: never throw (await, String(), console.log, inspection).

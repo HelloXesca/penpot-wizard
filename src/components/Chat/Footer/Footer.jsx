@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 import { useStore } from '@nanostores/react'
 import { PaperAirplaneIcon, StopIcon } from '@heroicons/react/24/outline'
 import { $activeConversationFull } from '@/stores/activeConversationStore'
-import { $streamingMessage, abortCurrentStream } from '@/stores/streamingMessageStore'
+import { $streamingMessage, requestUserStop } from '@/stores/streamingMessageStore'
 import { sendUserMessage } from '@/stores/conversationActionsStore'
 import { $userSkills, $skillOn, $fileSkillApprovals, currentSkillWinners, slashQuery } from '@/stores/skillsStore'
 import { $fileSkills } from '@/stores/fileSkillsStore'
@@ -91,7 +91,7 @@ function Footer() {
   }
 
   const handleStop = () => {
-    abortCurrentStream()
+    requestUserStop()
   }
 
   // Auto-resize textarea to fit its content, up to half the panel height

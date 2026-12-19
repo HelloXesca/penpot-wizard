@@ -10,6 +10,7 @@ export const CHECKPOINTS_KEPT = 10;
 
 const fresh = () => ({
   active: false,
+  turnId: null, // set by the UI; a TURN_END for another turn is ignored (PYA VULN-007)
   label: '',
   observedPageId: null, // the page the agent last read, or the page at turn start
   checkpoint: null, // { label, createdAt } once saved in this turn
@@ -27,12 +28,20 @@ export const resetTurnState = () => {
 
 const currentPageId = () => pp()?.currentPage?.id ?? null;
 
-export function beginTurn({ label } = {}) {
-  state = { ...fresh(), active: true, label: String(label ?? ''), observedPageId: currentPageId() };
+export function beginTurn({ label, turnId } = {}) {
+  state = {
+    ...fresh(),
+    active: true,
+    turnId: turnId ?? null,
+    label: String(label ?? ''),
+    observedPageId: currentPageId(),
+  };
   return { observedPageId: state.observedPageId };
 }
 
-export function endTurn() {
+/** Ends the turn. A late TURN_END from an earlier turn leaves the current turn alone. */
+export function endTurn({ turnId } = {}) {
+  if (turnId != null && state.turnId != null && turnId !== state.turnId) return { ignored: true };
   state = fresh();
   return {};
 }

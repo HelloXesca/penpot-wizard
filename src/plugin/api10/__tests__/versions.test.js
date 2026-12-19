@@ -24,6 +24,16 @@ describe('versions (FR-9)', () => {
     expect(r.payload.createdAt).toMatch(/^2026-/)
   })
 
+  it('save-version refuses the reserved checkpoint prefix, so pruning cannot be gamed', async () => {
+    for (const label of ['AI Wizard checkpoint: backup', '  ai wizard CHECKPOINT: x']) {
+      const r = await call(Q.SAVE_VERSION, { label })
+      expect(r.success).toBe(false)
+      expect(r.message).toMatch(/reserved/)
+    }
+    const r = await call(Q.LIST_VERSIONS, { includeAutosaves: true })
+    expect(r.payload.versions).toEqual([])
+  })
+
   it('list-versions sorts newest first, hides autosaves by default, shows them as Autosave', async () => {
     fake.addVersion('A')
     fake.addVersion('internal/snapshot/1', { autosave: true })

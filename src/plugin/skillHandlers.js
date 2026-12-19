@@ -15,6 +15,13 @@ export const SKILLS_NAMESPACE = 'penpot-ai-wizard';
 export const SKILL_KEY_PREFIX = 'skill.';
 const KEY_RE = /^skill\.[A-Za-z0-9_-]{1,80}$/;
 
+// PYA VULN-015: the panel caps skills at 30 and 512,000 characters per file when it saves, but
+// another client can write more. Reads stop at these bounds (twice the write caps, kept here as
+// numbers so the plugin bundle does not import the panel's modules).
+export const READ_MAX_ENTRIES = 60;
+export const READ_MAX_VALUE_CHARS = 512000;
+export const READ_MAX_TOTAL_CHARS = 1024000;
+
 const fail = (message, payload = {}) => ({ success: false, message, payload: { error: message, ...payload } });
 
 function api(pp) {
@@ -27,15 +34,27 @@ export function handleGetFileSkills(_payload, pp) {
   const file = p?.currentFile;
   if (!file) return { success: true, message: 'No file is open', payload: { fileId: null, entries: [] } };
   const entries = [];
+  let total = 0;
+  let skipped = 0;
   for (const key of file.getSharedPluginDataKeys(SKILLS_NAMESPACE) ?? []) {
     if (!key.startsWith(SKILL_KEY_PREFIX)) continue;
+    if (entries.length >= READ_MAX_ENTRIES) {
+      skipped += 1;
+      continue;
+    }
     const value = file.getSharedPluginData(SKILLS_NAMESPACE, key);
-    if (typeof value === 'string' && value !== '') entries.push({ key, value });
+    if (typeof value !== 'string' || value === '') continue;
+    if (value.length > READ_MAX_VALUE_CHARS || total + value.length > READ_MAX_TOTAL_CHARS) {
+      skipped += 1;
+      continue;
+    }
+    total += value.length;
+    entries.push({ key, value });
   }
   return {
     success: true,
-    message: `Read ${entries.length} file skills`,
-    payload: { fileId: file.id, fileName: file.name ?? '', userName: p.currentUser?.name ?? '', entries },
+    message: `Read ${entries.length} file skills${skipped ? `; skipped ${skipped} over the size limits` : ''}`,
+    payload: { fileId: file.id, fileName: file.name ?? '', userName: p.currentUser?.name ?? '', entries, skipped },
   };
 }
 

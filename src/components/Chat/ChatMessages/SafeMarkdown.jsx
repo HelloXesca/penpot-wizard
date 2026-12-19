@@ -1,6 +1,47 @@
+import { useState } from 'react'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 
 import { isLocalImageSrc } from '@/utils/imageSources'
+import { linkInfo } from '@/utils/linkInfo'
+import styles from './SafeMarkdown.module.css'
+
+/**
+ * PYA VULN-013: a link in a message may carry conversation data in its address, for example when
+ * text in the file steered the agent. The link shows its host, and a link with data in its query
+ * string or fragment opens only after a second click on a button that shows the full address.
+ */
+function GuardedLink({ href, children }) {
+  const [confirming, setConfirming] = useState(false)
+  const info = linkInfo(href)
+  if (!info.web) {
+    return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+  }
+  const onClick = (e) => {
+    if (info.carriesData && !confirming) {
+      e.preventDefault()
+      setConfirming(true)
+    }
+  }
+  return (
+    <>
+      <a href={href} target="_blank" rel="noopener noreferrer" title={href} onClick={onClick}>
+        {children}
+      </a>
+      {!info.textShowsHost(children) && <span className={styles.host}> ({info.host})</span>}
+      {confirming && (
+        <span className={styles.confirm} role="group" aria-label="Open this link?">
+          <span className={styles.confirmText}>This link sends data to {info.host}: {href}</span>
+          <a className={styles.confirmButton} href={href} target="_blank" rel="noopener noreferrer" onClick={() => setConfirming(false)}>
+            Open
+          </a>
+          <button type="button" className={styles.confirmButton} onClick={() => setConfirming(false)}>
+            Cancel
+          </button>
+        </span>
+      )}
+    </>
+  )
+}
 
 /** SRS-8 FR-8.6: only `data:` and `blob:` images load; any other image becomes a link to its URL. */
 const components = {
@@ -12,6 +53,7 @@ const components = {
         {src}
       </a>
     ),
+  a: ({ href, children }) => <GuardedLink href={href}>{children}</GuardedLink>,
 }
 
 // react-markdown drops data: URLs by default; keep them (and blob:) for image sources only.

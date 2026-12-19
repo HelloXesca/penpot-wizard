@@ -7,7 +7,7 @@
  * disableModelInvocation, agents?, hash, incomplete? }`. For file skills `hash` is the hash the
  * panel computed from the content, never the one stored in the file.
  */
-import { escapeSkillDelimiters } from './text.js';
+import { escapeSkillDelimiters, stripInvisible } from './text.js';
 import { mergeSticky } from './sticky.js';
 
 export const MAX_LISTED = 20;
@@ -189,7 +189,7 @@ export function buildSkillInstructions(agentView) {
   }
   if (agentView.loaded.length) {
     const bodies = agentView.loaded
-      .map((s) => `<skill name="${s.name}" scope="${s.scope}" hash="${String(s.hash ?? '').replace(/[^A-Za-z0-9:_-]/g, '')}">\n${escapeSkillDelimiters(s.body ?? '')}\n</skill>`)
+      .map((s) => `<skill name="${s.name}" scope="${s.scope}" hash="${String(s.hash ?? '').replace(/[^A-Za-z0-9:_-]/g, '')}">\n${escapeSkillDelimiters(stripInvisible(s.body ?? ''))}\n</skill>`)
       .join('\n');
     parts.push(`<loaded_skills>\n${SKILLS_PREAMBLE}\n\n${bodies}\n</loaded_skills>`);
   }

@@ -3,6 +3,7 @@ import { tool } from 'ai';
 import { tools } from '@/assets/tools/index.js';
 import { AGENT_TOOL_IDS } from '@/assets/tools/agentsTools';
 import { SKILL_TOOL_IDS } from '@/skills/toolIds';
+import { withApproval } from './approvalStore';
 
 let toolsInitialized = false;
 
@@ -43,7 +44,8 @@ const initializeTool = async (toolDef) => {
     name: toolDef.name,
     description: toolDef.description,
     inputSchema: toolDef.inputSchema,
-    execute: toolDef.function,
+    // PYA VULN-004: destructive tools wait for the user's approval in the chat.
+    execute: withApproval(toolDef.id, toolDef.function),
     // Optional: what the model sees (e.g. render-preview sends an image, the chat keeps the JSON).
     ...(toolDef.toModelOutput ? { toModelOutput: toolDef.toModelOutput } : {}),
     // OpenAI Responses API: an unset `strict` means strict-mode schemas, which return empty/500 responses with large tool sets.

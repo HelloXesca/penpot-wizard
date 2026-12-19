@@ -17,6 +17,8 @@ const inputSchema = z.object({
   name: z.string().optional().describe('Optional name for the created shape.'),
 });
 
+export const ICON_NAME_RE = /^[A-Za-z0-9_&:-]+(?:\/[A-Za-z0-9_&:-]+)?$/;
+
 const libraryIndex = (() => {
   const index = new Map();
   for (const lib of iconsCatalog.libraries) {
@@ -56,6 +58,13 @@ const deduceIconUrl = ({ libraryId, styleId, iconName }) => {
   const pattern = style.urlPattern || '';
   if (!pattern) {
     throw new Error(`Missing urlPattern for library "${library.id}".`);
+  }
+
+  // PYA VULN-011: the name comes from the model and goes into a URL path. Only the characters
+  // icon names use (see public/icon-lists), and at most one "/" between category and name, so
+  // "..", "?", "#" or "%" cannot point the request at another file.
+  if (!ICON_NAME_RE.test(String(iconName ?? ''))) {
+    throw new Error(`Icon name "${String(iconName).slice(0, 80)}" is not valid. Use a name from get-icon-list.`);
   }
 
   let url = null;

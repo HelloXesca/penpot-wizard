@@ -15,6 +15,22 @@ function probeFunction(ref) {
   }
 }
 
+// PYA VULN-018: scripts can reach the realm's evaluation constructor through any function's
+// constructor property with a computed key, which the pre-scan cannot see. In real Penpot the SES
+// lockdown tames it (calling it throws). If it is not tamed and yields the global with `penpot`,
+// the plugin engine must not run scripts; 'auto' then falls back to QuickJS.
+function probeCtorTamed() {
+  try {
+    const key = 'con' + 'structor'
+    const Ctor = [].fill[key]
+    if (typeof Ctor !== 'function') return true
+    const g = Ctor('return this')()
+    return !(g && typeof g === 'object' && 'penpot' in g)
+  } catch {
+    return true
+  }
+}
+
 function probeCompartment(ref) {
   try {
     const C = typeof ref === 'function' ? ref : globalThis[COMPARTMENT]
@@ -38,7 +54,7 @@ function safeFlags(p) {
  * @param {object} [p] the penpot object (defaults to globalThis.penpot)
  * @param {{ Function?: Function, Compartment?: Function }} [refs] private references captured
  *   before hardening (the globals are deleted afterwards, FR-4.7)
- * @returns {{ evaluator: 'function'|'none', compartmentAvailable: boolean, fetchRemoved: boolean,
+ * @returns {{ evaluator: 'function'|'none', compartmentAvailable: boolean, ctorTamed: boolean, fetchRemoved: boolean,
  *   undoBlock: boolean, waitForSave: boolean, waitForLayoutUpdate: boolean, flags: object,
  *   penpotVersion: string|null }}
  */
@@ -49,6 +65,7 @@ export function probeCaps(p = globalThis.penpot, refs = {}) {
     // Plan default is the bare evaluator; the compartment is recorded only as availability.
     evaluator: hasFunction ? 'function' : 'none',
     compartmentAvailable,
+    ctorTamed: probeCtorTamed(),
     fetchRemoved: typeof globalThis.fetch === 'undefined',
     undoBlock: typeof p?.history?.undoBlockBegin === 'function',
     waitForSave: typeof p?.waitForSave === 'function',
