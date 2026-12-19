@@ -1,0 +1,55 @@
+// Panel side of the beauty lint (SRS-15 FR-1.2). The plugin reads the plain tree (LINT_DESIGN);
+// the pure engine runs here, so lint work never blocks Penpot's tab (spike S-3).
+import { DEFAULT_RULE_IDS, RULE_IDS, lintDesign, neededFields } from '../plugin/beautyLint';
+import { ClientQueryType } from '../types/types';
+import { sendMessageToPlugin } from './pluginUtils';
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/**
+ * @param {{ requestId?: string, shapeIds?: string[], rules?: string[], scope?: string, present?: string[], readBudgetMs?: number }} request
+ * @param {{ send?: Function, options?: object }} [deps] options: extra lintDesign options (tolerances, maxFindings...)
+ * @returns the FR-1.2 payload, plus `message`; throws when the plugin answers with an error
+ */
+export async function runLint(request = {}, { send = sendMessageToPlugin, options = {} } = {}) {
+  const { requestId, shapeIds, rules, scope, present, readBudgetMs, waitMs } = request;
+  const ruleIds = rules ? rules.filter((r) => RULE_IDS.includes(r)) : DEFAULT_RULE_IDS;
+  // fromPanel: the lint is for the panel, so it must not take the rollback notice that belongs to
+  // the agent's next tool result (SRS-10 FR-12.3, gate.js)
+  const res = await send(ClientQueryType.LINT_DESIGN, { requestId, shapeIds, scope, present, readBudgetMs, waitMs, need: neededFields(ruleIds), fromPanel: true });
+  if (!res?.success) throw new Error(res?.payload?.error ?? res?.message ?? 'The lint failed');
+  const p = res.payload;
+  if (!p?.tree) throw new Error(p?.pluginUnavailable ? 'The plugin is not connected' : 'The plugin sent no design tree');
+  const t0 = Date.now();
+  const result = lintDesign(p.tree, {
+    ...options,
+    rules: ruleIds,
+    pageBackground: p.pageBackground,
+    libraryColours: p.libraryColours,
+    layoutStale: p.layout !== 'ok',
+  });
+  const msRules = Date.now() - t0;
+  const warnings = result.findings.filter((f) => f.level === 'warning').length;
+  const hints = result.findings.length - warnings;
+  return {
+    requestId: p.requestId,
+    scopeLabel: p.scopeLabel,
+    scope: p.scope,
+    checked: result.checked,
+    skipped: result.skipped,
+    findings: result.findings,
+    units: result.units,
+    truncated: result.truncated || p.truncated,
+    truncatedReason: p.truncatedReason,
+    dropped: result.dropped,
+    rules: result.rules,
+    ms: p.msRead + msRules,
+    msRead: p.msRead,
+    msRules,
+    msWait: p.msWait,
+    layout: p.layout,
+    ...(p.present ? { present: p.present } : {}),
+    message: `${plural(warnings, 'warning')} and ${plural(hints, 'hint')} ${lowerFirst(p.scopeLabel)} (${result.checked} shapes checked).`,
+  };
+}

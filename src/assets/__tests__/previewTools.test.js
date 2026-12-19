@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const send = vi.fn()
 vi.mock('@/utils/pluginUtils', () => ({ sendMessageToPlugin: (...a) => send(...a) }))
-vi.mock('@/stores/settingsStore', async () => {
+vi.mock('@/stores/settingsStore', async (importOriginal) => {
   const { atom } = await import('nanostores')
-  return { $availableModels: atom([]), getLevelModelId: () => 'm' }
+  return { ...(await importOriginal()), $availableModels: atom([]), getLevelModelId: () => 'm' }
 })
 
 import { $availableModels } from '@/stores/settingsStore'

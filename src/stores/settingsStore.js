@@ -15,6 +15,7 @@
 import { atom, computed } from 'nanostores';
 import { persistentAtom } from '@nanostores/persistent';
 import OpenAI from 'openai';
+import { BEAUTY_RULES, ruleInfo, switchesFor } from '@/utils/beautyRulesInfo';
 import {
   PROVIDERS,
   buildOpenaiModels,
@@ -402,3 +403,83 @@ export function migrateTextModelToLevels(storage = globalThis.localStorage) {
 
 migrateSettingsOnce();
 migrateTextModelToLevels();
+
+// --- SRS-15 Guardrails (FR-10, FR-23) ---------------------------------------------------------
+export const GUARDRAILS_DEFAULTS = Object.freeze({
+  suggest: true, // FR-23.2 master: give suggestions to the agent
+  reviewAfterTurn: false, // FR-23.3 (the review round reads it)
+  includeHints: false, // FR-23.3
+  attachPicture: false, // FR-23.3 (the review round reads it)
+  showRow: true, // FR-10.1
+  showHints: true, // FR-10.2
+  rules: Object.freeze({}), // overrides only: { [ruleId]: { show?: boolean, suggest?: boolean } }
+});
+
+const GUARDRAIL_BOOLEANS = ['suggest', 'reviewAfterTurn', 'includeHints', 'attachPicture', 'showRow', 'showHints'];
+
+export function decodeGuardrails(raw) {
+  let v;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return { ...GUARDRAILS_DEFAULTS, rules: {} };
+  }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return { ...GUARDRAILS_DEFAULTS, rules: {} };
+  const out = { ...GUARDRAILS_DEFAULTS, rules: {} };
+  for (const k of GUARDRAIL_BOOLEANS) if (typeof v[k] === 'boolean') out[k] = v[k];
+  if (v.rules && typeof v.rules === 'object' && !Array.isArray(v.rules)) {
+    for (const [id, o] of Object.entries(v.rules)) {
+      if (!o || typeof o !== 'object') continue;
+      const entry = {};
+      if (typeof o.show === 'boolean') entry.show = o.show;
+      if (typeof o.suggest === 'boolean') entry.suggest = o.suggest;
+      if (Object.keys(entry).length) out.rules[id] = entry;
+    }
+  }
+  return out;
+}
+
+export const $guardrails = persistentAtom('guardrails', GUARDRAILS_DEFAULTS, {
+  encode: JSON.stringify,
+  decode: decodeGuardrails,
+});
+
+/** Every change applies at once: readers call $guardrails.get() at use time (FR-23.6). */
+export function setGuardrail(key, value) {
+  if (!GUARDRAIL_BOOLEANS.includes(key) || typeof value !== 'boolean') return;
+  $guardrails.set({ ...$guardrails.get(), [key]: value });
+}
+
+export function setRuleSwitch(ruleId, which, value) {
+  if ((which !== 'show' && which !== 'suggest') || typeof value !== 'boolean' || typeof ruleId !== 'string') return;
+  const g = $guardrails.get();
+  const prev = g.rules?.[ruleId] ?? {};
+  const entry = { ...prev, [which]: value };
+  // an override equal to the default is dropped, so a later release can change the default (FR-8.4)
+  if (entry[which] === ruleInfo(ruleId)[which]) delete entry[which];
+  const rules = { ...g.rules };
+  if (Object.keys(entry).length) rules[ruleId] = entry;
+  else delete rules[ruleId];
+  $guardrails.set({ ...g, rules });
+}
+
+/** FR-23.4 "Reset to defaults": the rule table's switches only. */
+export function resetGuardrailRules() {
+  $guardrails.set({ ...$guardrails.get(), rules: {} });
+}
+
+export function ruleSwitches(ruleId, g = $guardrails.get()) {
+  return switchesFor(g.rules, ruleId);
+}
+
+/**
+ * Rules that must run. 'row': rules shown in the list, or suggested while suggestions are on.
+ * 'suggest': rules that may be given to the agent. A rule with both off does not run (FR-10.2).
+ */
+export function activeRuleIds(g = $guardrails.get(), purpose = 'row') {
+  return BEAUTY_RULES.filter((r) => {
+    const sw = ruleSwitches(r.id, g);
+    if (purpose === 'suggest') return sw.suggest;
+    return sw.show || (g.suggest && sw.suggest);
+  }).map((r) => r.id);
+}

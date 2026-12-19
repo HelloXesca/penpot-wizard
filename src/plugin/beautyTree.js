@@ -1,0 +1,349 @@
+// Reads Penpot shapes into the plain node tree the beauty lint works on (SRS-15 FR-1.1, FR-1.3, FR-19.8).
+// Runs in the plugin realm (the engine itself runs in the panel): touches `penpot` shapes only through reads. Every read is a round trip (S-3), so each
+// property is read only when a rule needs it.
+const OPAQUE_OPACITY = 0.9;
+const MAX_CONTEXT_CHILDREN = 300;
+const MAX_CHAIN_STEPS = 40;
+const HEX = /^#?([0-9a-f]{6})$/i;
+
+/** Run `fn` with penpot.flags.naturalChildOrdering = true (children bottom first), then restore it. */
+export function withNaturalOrder(pp, fn) {
+  const flags = pp?.flags;
+  const has = !!flags && 'naturalChildOrdering' in flags;
+  const previous = has ? flags.naturalChildOrdering : undefined;
+  try {
+    if (has) flags.naturalChildOrdering = true;
+    return fn();
+  } finally {
+    if (has) flags.naturalChildOrdering = previous;
+  }
+}
+
+const num = (v) => (v === 'mixed' || v == null ? NaN : parseFloat(v));
+const orNull = (v) => (Number.isFinite(v) ? v : null);
+
+const hexOf = (value) => {
+  const v = typeof value === 'string' ? value.trim() : '';
+  const m = HEX.exec(v);
+  if (m) return m[1].toLowerCase();
+  const s = /^#?([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(v);
+  return s ? (s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toLowerCase() : null;
+};
+
+function toPaints(fills) {
+  if (!Array.isArray(fills)) return [];
+  return fills.map((f) => {
+    if (f?.fillImage) return { kind: 'image' };
+    if (f?.fillColorGradient) return { kind: 'gradient' };
+    const hex = hexOf(f?.fillColor);
+    if (!hex) return { kind: 'unknown' };
+    const o = Number.isFinite(f.fillOpacity) ? Math.max(0, Math.min(1, f.fillOpacity)) : 1;
+    return { kind: 'solid', color: '#' + hex, opacity: o, ...(f.fillColorRefId ? { refId: String(f.fillColorRefId) } : {}) };
+  });
+}
+
+/** One shape -> one node, without children. Never throws. */
+export function readNode(shape, { need = [], parentHasLayout = false, light = false } = {}) {
+  const needs = need instanceof Set ? need : new Set(need);
+  const get = (k, d) => {
+    try {
+      const v = shape[k];
+      return v === undefined ? d : v;
+    } catch {
+      return d;
+    }
+  };
+  const group = (fn) => {
+    try {
+      fn();
+    } catch {
+      /* a failed read keeps the defaults */
+    }
+  };
+  const type = get('type', '');
+  const rotation = Number.isFinite(get('rotation', 0)) ? get('rotation', 0) : 0;
+  let box = { x: get('x', NaN), y: get('y', NaN), width: get('width', NaN), height: get('height', NaN) };
+  if (rotation % 180 !== 0) {
+    const b = get('bounds', null);
+    if (b && [b.x, b.y, b.width, b.height].every(Number.isFinite)) box = { x: b.x, y: b.y, width: b.width, height: b.height };
+  }
+  const rawFills = get('fills', []);
+  const opacity = get('opacity', 1);
+  const node = {
+    id: get('id', ''),
+    name: String(get('name', '')),
+    type,
+    ...box,
+    hidden: get('hidden', false) === true || get('visible', true) === false,
+    opacity: Number.isFinite(opacity) ? opacity : 1,
+    rotation,
+    blendMode: get('blendMode', 'normal') || 'normal',
+    fills: toPaints(rawFills),
+    opaque: false,
+    content: false,
+    clip: type === 'board' ? get('clipContent', true) !== false : false,
+    children: [],
+  };
+  const arr = Array.isArray(rawFills) ? rawFills : [];
+  const hasImage = type === 'image' || arr.some((f) => f?.fillImage);
+  node.opaque =
+    type !== 'text' && type !== 'group' &&
+    (hasImage || arr.some((f) => (Number.isFinite(f?.fillOpacity) ? f.fillOpacity : 1) >= OPAQUE_OPACITY && !!(f?.fillColor || f?.fillImage || f?.fillColorGradient)));
+  node.content = type === 'text' || hasImage;
+  if (light) return node;
+
+  if (type === 'text') {
+    group(() => {
+      const raw = {};
+      for (const k of ['fills', 'fontSize', 'fontWeight', 'lineHeight', 'align', 'verticalAlign']) raw[k] = k === 'fills' ? rawFills : get(k, null);
+      const mixedKeys = Object.keys(raw).filter((k) => raw[k] === 'mixed');
+      if (mixedKeys.length) {
+        node.mixed = true;
+        if (typeof shape.getRange === 'function') {
+          try {
+            const r = shape.getRange(0, 1);
+            for (const k of mixedKeys) if (r && r[k] !== undefined && r[k] !== 'mixed') raw[k] = r[k];
+          } catch {
+            /* stays mixed */
+          }
+        }
+        node.fills = toPaints(raw.fills);
+        const size = num(raw.fontSize);
+        if (raw.fills === 'mixed' || !Number.isFinite(size)) node.mixedUnknown = true;
+      }
+      node.growType = get('growType', 'fixed');
+      node.align = ['left', 'center', 'right', 'justify'].includes(raw.align) ? raw.align : null;
+      node.verticalAlign = ['top', 'center', 'bottom'].includes(raw.verticalAlign) ? raw.verticalAlign : null;
+      node.fontSize = orNull(num(raw.fontSize));
+      const w = raw.fontWeight;
+      node.fontWeight = w === 'mixed' || w == null ? null : w === 'bold' ? 700 : w === 'normal' ? 400 : orNull(num(w)) ?? 400;
+      node.lineHeight = orNull(num(raw.lineHeight));
+      const chars = String(get('characters', '') ?? '');
+      node.characters = chars.slice(0, 40);
+      node.charCount = chars.length;
+    });
+    if (needs.has('textBounds')) {
+      group(() => {
+        const tb = get('textBounds', null);
+        node.textBounds = tb && [tb.x, tb.y, tb.width, tb.height].every(Number.isFinite) && tb.width > 0 && tb.height > 0
+          ? { x: tb.x, y: tb.y, width: tb.width, height: tb.height }
+          : null;
+      });
+    }
+  }
+
+  if (type === 'board') {
+    group(() => {
+      const flex = get('flex', null);
+      const grid = flex ? null : get('grid', null);
+      const l = flex || grid;
+      if (!l) return;
+      const side = (k, fallback) => (Number.isFinite(l[k]) ? l[k] : Number.isFinite(l[fallback]) ? l[fallback] : 0);
+      node.layout = flex ? 'flex' : 'grid';
+      if (flex) node.dir = l.dir;
+      node.alignItems = l.alignItems;
+      node.justifyContent = l.justifyContent;
+      node.rowGap = Number.isFinite(l.rowGap) ? l.rowGap : 0;
+      node.columnGap = Number.isFinite(l.columnGap) ? l.columnGap : 0;
+      node.paddingTop = side('topPadding', 'verticalPadding');
+      node.paddingRight = side('rightPadding', 'horizontalPadding');
+      node.paddingBottom = side('bottomPadding', 'verticalPadding');
+      node.paddingLeft = side('leftPadding', 'horizontalPadding');
+    });
+  }
+  if (parentHasLayout) group(() => { node.absolute = get('layoutChild', null)?.absolute === true; });
+
+  {
+    group(() => {
+      if (typeof shape.isComponentInstance === 'function' && shape.isComponentInstance()) {
+        node.component = typeof shape.isComponentMainInstance === 'function' && shape.isComponentMainInstance() ? 'main' : 'copy';
+        node.componentRoot = typeof shape.isComponentRoot === 'function' && shape.isComponentRoot() === true;
+      }
+    });
+  }
+  if (type === 'group') group(() => { if (typeof shape.isMask === 'function' && shape.isMask()) node.masked = true; });
+  if (needs.has('radius')) group(() => { node.borderRadius = orNull(num(get('borderRadius', NaN))); });
+  if (needs.has('strokes') && type !== 'text' && type !== 'group') {
+    group(() => {
+      const out = [];
+      for (const s of Array.from(get('strokes', []) ?? []).slice(0, 4)) {
+        const width = Number(s?.strokeWidth);
+        if (!(width > 0)) continue;
+        const hex = hexOf(s.strokeColor);
+        out.push({ color: hex ? '#' + hex : null, opacity: Number.isFinite(s.strokeOpacity) ? s.strokeOpacity : 1, width });
+      }
+      if (out.length) node.strokes = out;
+    });
+  }
+  if (needs.has('tokens') && type !== 'group') {
+    group(() => {
+      const t = get('tokens', null);
+      const names = t ? Object.keys(t).filter((k) => typeof t[k] === 'string' && t[k]) : [];
+      if (names.length) node.tokens = names;
+    });
+  }
+  if (node.componentRoot === true) {
+    group(() => { if (typeof shape.component === 'function') node.componentId = shape.component()?.id ?? null; });
+  }
+  return node;
+}
+
+const isHexColour = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null);
+
+function chainOf(shape) {
+  const out = [];
+  let p = shape;
+  for (let i = 0; i < MAX_CHAIN_STEPS && p; i += 1) {
+    out.push(p);
+    p = p.parent ?? null;
+  }
+  return out;
+}
+
+/**
+ * Builds the tree for the lint. Targets: `shapeIds`, else the selection (unless scope is 'page'),
+ * else the page. A selection is read in full, its ancestors as `chain`, their other children as
+ * `context` (box only, children never read): FR-19.8.
+ */
+export function buildLintTree(pp, { shapeIds, scope = 'auto', need = [], maxShapes = 4000, maxDepth = 30, readBudgetMs = 120, now = Date.now } = {}) {
+  const page = pp?.currentPage;
+  if (!page) throw new Error('No current page');
+  const needs = new Set(need);
+  const t0 = now();
+  const rootShape = page.root;
+  const rootId = rootShape?.id;
+
+  let kind = 'page';
+  let targets = [];
+  if (Array.isArray(shapeIds) && shapeIds.length) {
+    targets = shapeIds.map((id) => page.getShapeById(id)).filter(Boolean);
+    if (!targets.length) throw new Error('No shape found for the given ids');
+    kind = 'shapes';
+  } else if (scope !== 'page') {
+    const sel = Array.from(pp.selection ?? []).filter((s) => s && s.id);
+    if (sel.length) {
+      targets = sel;
+      kind = 'selection';
+    }
+  }
+  if (targets.some((s) => s.id === rootId)) {
+    kind = 'page';
+    targets = [];
+  }
+
+  let count = 0;
+  let reason = null;
+  const fullIds = new Set();
+  const chainIds = new Set();
+  const parentIds = new Set();
+
+  if (kind !== 'page') {
+    const lifted = [];
+    for (const s of targets) {
+      const keepSelf = s.type === 'board' || s.type === 'group';
+      const p = s.parent ?? null;
+      const t = !keepSelf && p && p.id !== rootId ? p : s;
+      if (!lifted.some((l) => l.id === t.id)) lifted.push(t);
+    }
+    const ids = new Set(lifted.map((s) => s.id));
+    for (const s of lifted) {
+      const chain = chainOf(s);
+      if (chain.slice(1).some((a) => ids.has(a.id))) continue;
+      fullIds.add(s.id);
+      if (s.parent?.id) parentIds.add(s.parent.id);
+      for (const a of chain.slice(1)) chainIds.add(a.id);
+    }
+    for (const id of fullIds) chainIds.delete(id);
+  }
+
+  const childrenOf = (shape) => {
+    try {
+      return 'children' in shape && Array.isArray(shape.children) ? shape.children : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const read = (shape, depth, mode, parentHasLayout, light) => {
+    const node = readNode(shape, { need: needs, parentHasLayout, light });
+    count += 1;
+    if (mode === 'context') {
+      node.scope = 'context';
+      node.unread = true;
+      return node;
+    }
+    if (mode === 'chain') node.scope = 'chain';
+    if (node.hidden) return node; // the lint skips hidden shapes and everything under them
+    const kids = childrenOf(shape);
+    if (!kids.length) return node;
+    const cut = (why) => {
+      node.cut = why;
+      reason = reason || why;
+    };
+    if (depth >= maxDepth) { cut('depth'); return node; }
+    if (now() - t0 > readBudgetMs) { cut('time'); return node; }
+    const hasLayout = !!node.layout;
+    if (mode === 'chain') {
+      const picked = [];
+      const anchors = [];
+      kids.forEach((c, i) => { if (fullIds.has(c.id) || chainIds.has(c.id)) anchors.push(i); });
+      const ctxKids = kids
+        .map((c, i) => ({ c, i, d: anchors.length ? Math.min(...anchors.map((a) => Math.abs(a - i))) : i }))
+        .filter(({ c }) => !fullIds.has(c.id) && !chainIds.has(c.id))
+        .sort((a, b) => a.d - b.d || a.i - b.i);
+      const keep = new Set(ctxKids.slice(0, MAX_CONTEXT_CHILDREN).map((k) => k.i));
+      if (ctxKids.length > MAX_CONTEXT_CHILDREN) node.cut = 'context'; // not a truncation of the lint
+      for (let i = 0; i < kids.length; i += 1) {
+        const c = kids[i];
+        const isFull = fullIds.has(c.id);
+        const isChain = chainIds.has(c.id);
+        if (!isFull && !isChain && !keep.has(i)) continue;
+        if (count >= maxShapes) { cut('cap'); break; }
+        if (now() - t0 > readBudgetMs) { cut('time'); break; }
+        if (isFull) picked.push(read(c, depth + 1, 'full', hasLayout, false));
+        else if (isChain) picked.push(read(c, depth + 1, 'chain', hasLayout, false));
+        else picked.push(read(c, depth + 1, 'context', hasLayout, !parentIds.has(shape.id)));
+      }
+      node.children = picked;
+      return node;
+    }
+    for (const c of kids) {
+      if (count >= maxShapes) { cut('cap'); break; }
+      if (now() - t0 > readBudgetMs) { cut('time'); break; }
+      node.children.push(read(c, depth + 1, 'full', hasLayout, false));
+    }
+    return node;
+  };
+
+  const root = withNaturalOrder(pp, () => read(rootShape, 0, kind === 'page' ? 'full' : 'chain', false, false));
+  root.name = String(page.name ?? '');
+  root.isPage = true;
+  root.clip = false;
+  root.fills = [];
+
+  let pageBackground = null;
+  try { pageBackground = isHexColour(page.background); } catch { /* no background */ }
+  let libraryColours = null;
+  if (needs.has('library')) {
+    try {
+      const list = pp.library?.local?.colors ?? [];
+      libraryColours = Array.from(list).slice(0, 500).map((c) => ({
+        id: c.id, name: String(c.name ?? ''), color: isHexColour(c.color), opacity: Number.isFinite(c.opacity) ? c.opacity : 1,
+      }));
+    } catch { libraryColours = []; }
+    try {
+      root.typographySizes = Array.from(pp.library?.local?.typographies ?? []).slice(0, 200).map((t) => num(t?.fontSize)).filter(Number.isFinite);
+    } catch { root.typographySizes = []; }
+  }
+
+  return {
+    root,
+    scope: { kind, pageId: page.id ?? null, pageName: String(page.name ?? ''), shapeIds: [...fullIds] },
+    pageBackground,
+    libraryColours,
+    shapes: count,
+    truncated: reason === 'cap' || reason === 'time',
+    truncatedReason: reason,
+    msRead: Math.max(0, now() - t0),
+  };
+}

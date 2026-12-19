@@ -59,6 +59,9 @@ For creation or execution tasks:
 `,
 
   toolIds: [
+    // SRS-15 FR-21.9: the review round goes to the agent the user talks to
+    'beauty-check',
+    'dismiss-suggestion',
     'penpot-user-guide-rag',
     'design-styles-rag',
     'get-current-page',

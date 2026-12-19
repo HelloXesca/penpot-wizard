@@ -14,6 +14,7 @@ import { configureUndoSession, beginSession, endSession } from './script/undoSes
 import { scriptableTools } from '../assets/tools/scriptableTools';
 import { ensureCheckpoint, noteRollback } from './api10/turnState';
 import { createSelectionPublisher } from './selection';
+import { CONTENT_SAVE } from '../utils/beautyEvents';
 
 // Private references captured BEFORE hardening (FR-4.7, Quint guard G_ORDER): the
 // script runner keeps working once the realm loses these globals.
@@ -63,10 +64,16 @@ penpot.on('themechange', (newTheme) => {
 // tool result that Penpot undid changes (FR-12.3).
 const FORWARDED_EVENTS = {
   filechange: () => ({ type: PluginMessageType.FILE_CHANGE, payload: { event: 'filechange' } }),
-  contentrollback: () => {
+  contentrollback: (info) => {
     noteRollback();
-    return { type: PluginMessageType.FILE_CHANGE, payload: { event: 'contentrollback' } };
+    // SRS-15 FR-6.1, FR-21.2: the ids Penpot rolled back (the review round reads them)
+    const shapeIds = Array.isArray(info?.shapeIds)
+      ? info.shapeIds.filter((id) => typeof id === 'string').slice(0, 500)
+      : [];
+    return { type: PluginMessageType.FILE_CHANGE, payload: { event: 'contentrollback', shapeIds } };
   },
+  // SRS-15 FR-6.1: tells the panel to lint again after a save
+  contentsave: () => ({ type: CONTENT_SAVE, payload: {} }),
   pagechange: (page) => ({ type: PluginMessageType.PAGE_CHANGE, payload: { pageId: page?.id ?? null, name: page?.name ?? '' } }),
 };
 for (const [event, toMessage] of Object.entries(FORWARDED_EVENTS)) {

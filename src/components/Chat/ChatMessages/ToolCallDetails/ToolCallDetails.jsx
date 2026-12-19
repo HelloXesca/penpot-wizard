@@ -150,7 +150,7 @@ function ToolCallDetails({ toolCall, isNested = false }) {
   const outputMessage = filteredOutput?.message ?? filteredOutput?.error
   const hasOutput = outputPayload != null || outputMessage != null
   const hasNestedToolCalls = toolCall.toolCalls && toolCall.toolCalls.length > 0
-  const showPreview = toolCall.toolName === 'render-preview' && effectiveState === 'success'
+  const showPreview = (toolCall.toolName === 'render-preview' || (toolCall.toolName === 'look-at' && filteredOutput?.payload?.imageBytes > 0)) && effectiveState === 'success'
   // SRS-10 FR-8: exported files and generated code stay in the browser and show under the row
   const showFiles = (toolCall.toolName === 'export-shapes' || toolCall.toolName === 'export-file') && effectiveState === 'success'
   const showCode = toolCall.toolName === 'generate-code' && effectiveState === 'success'

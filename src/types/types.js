@@ -31,6 +31,12 @@ export const ClientQueryType = {
   GET_FONTS: 'GET_FONTS',
   CHECK_LAYOUT: 'CHECK_LAYOUT',
   RENDER_PREVIEW: 'RENDER_PREVIEW',
+  // SRS-15 FR-1.2: beauty lint (read only)
+  LINT_DESIGN: 'LINT_DESIGN',
+  // SRS-15 FR-21.2: the shapes the agent changed in this turn (read only, from the panel)
+  GET_TURN_CHANGES: 'GET_TURN_CHANGES',
+  // SRS-15 FR-24: look-at (read only; steps inspect, tree, export)
+  LOOK_AT: 'LOOK_AT',
   SCRIPT_CAPS: 'SCRIPT_CAPS',
   SCRIPT_RUN: 'SCRIPT_RUN',
   SCRIPT_ABORT: 'SCRIPT_ABORT',

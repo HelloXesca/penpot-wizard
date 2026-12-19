@@ -71,8 +71,10 @@ describe('plugin bundle with the script runner', () => {
   it('has no SES-forbidden tokens and stays under the size limit', () => {
     expect(findForbiddenTokens(code)).toEqual([])
     // Unminified size. SRS-10 adds about 60 tools (the bundle was 404.7 KB before it), so this
-    // limit is 640 KB; the shipped, minified bundle keeps its 400 KB limit in check:plugin.
-    expect(code.length).toBeLessThan(640 * 1024)
+    // limit was 640 KB. SRS-15's lint engine (beauty linter) needs the room, so it is 720 KB
+    // (approved by the product owner, 2026-12-19); the shipped, minified bundle keeps its 400 KB
+    // limit in check:plugin.
+    expect(code.length).toBeLessThan(720 * 1024)
   })
 
   it('hardens the realm at start-up and keeps the classic handlers working', async () => {

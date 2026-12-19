@@ -67,6 +67,7 @@
 //     "Created" = ledger IDs plus the findShapes diff.
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
+import { noteScriptWrite, noteScriptCreated } from '../api10/touched';
 import { createGuard } from './guard';
 import { createGuardedPenpot, createLedger, revokeGuardedPenpot, unwrapGuarded } from './guardedPenpot';
 import { createApiFacade } from './apiFacade';
@@ -636,6 +637,7 @@ export function createScriptRunner(deps = {}) {
         };
         proxy = surface === 'api' ? undefined : createGuardedPenpot(penpot, {
           guard, ledger, limits: { maxOps: limits.maxOps, maxCreatedShapes: limits.maxCreatedShapes }, runToken: () => run.live,
+          onWrite: deps.onWrite ?? noteScriptWrite, // SRS-15 FR-21.2: raw writes count as touched
         });
         const api = surface === 'penpot' ? undefined : buildApi(selectTools(p), { ledger, guard, penpot, limits, inflight });
         utilsCtl = createScriptUtils({ maxSleepMs: limits.maxSleepMs, schedule, cancel, isLive, tick: guard.check });
@@ -746,6 +748,7 @@ export function createScriptRunner(deps = {}) {
 
       const ledgerIds = ledger.ids();
       const createdAll = ledgerIds.concat(untracked);
+      noteScriptCreated(createdAll); // SRS-15 FR-21.2
       const outcome = {
         ok: !failed,
         engine: 'plugin',

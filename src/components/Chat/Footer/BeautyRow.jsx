@@ -1,0 +1,107 @@
+import { useState, useRef, useEffect } from 'react'
+import { useStore } from '@nanostores/react'
+import { $beautyLint, $beautyView, checkAgain } from '@/stores/beautyLintStore'
+import { $guardrails } from '@/stores/settingsStore'
+import { isStandaloneMode } from '@/utils/standaloneUtils'
+import BeautyList from './BeautyList'
+import styles from './BeautyRow.module.css'
+
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
+
+/** SRS-15 FR-5.1: the beauty check row under the message box. */
+function BeautyRow({ focusMessageBox }) {
+  const lint = useStore($beautyLint)
+  const view = useStore($beautyView)
+  const g = useStore($guardrails)
+  const [open, setOpen] = useState(false)
+  const rowRef = useRef(null)
+  const buttonRef = useRef(null)
+  const listRef = useRef(null)
+
+  const close = () => {
+    setOpen(false)
+    buttonRef.current?.focus()
+  }
+
+  useEffect(() => {
+    if (!open) return undefined
+    const onDown = (e) => {
+      if (rowRef.current && !rowRef.current.contains(e.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    listRef.current?.querySelector('button, input')?.focus()
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [open])
+
+  if (!g.showRow || isStandaloneMode) return null
+
+  const { warnings, hints } = view.counts
+  const hasResult = !!lint.result
+  const anyHidden = view.ignored.length + view.dismissed.length > 0
+  const noFindings = warnings + hints === 0
+  const summary = noFindings ? 'Beauty check: no findings' : `Beauty check: ${plural(warnings, 'warning')}, ${plural(hints, 'hint')}`
+  const label = noFindings
+    ? 'Beauty check, no findings, open the list'
+    : `Beauty check, ${plural(warnings, 'warning')}, ${plural(hints, 'hint')}, open the list`
+
+  const toggleButton = (
+    <button
+      type="button"
+      ref={buttonRef}
+      className={styles.rowButton}
+      aria-expanded={open}
+      aria-controls="beauty-list"
+      aria-label={label}
+      onClick={() => setOpen(!open)}
+    >
+      {summary}
+    </button>
+  )
+  const again = (text = 'Check again') => (
+    <button type="button" className={styles.linkButton} onClick={() => checkAgain()}>{text}</button>
+  )
+
+  let content
+  if (lint.status === 'waiting') {
+    // the button stays, so the open list keeps a focus target for Escape (FR-5.5)
+    content = (
+      <>
+        <span className={styles.muted}>Checking after the agent finishes</span>
+        {hasResult && toggleButton}
+      </>
+    )
+  } else if (lint.status === 'failed') {
+    content = (
+      <>
+        <span className={styles.muted}>Beauty check failed</span>
+        {again()}
+        {hasResult && toggleButton}
+      </>
+    )
+  } else if (!hasResult) content = <span className={styles.muted}>Checking…</span>
+  else if (noFindings && !anyHidden) {
+    content = (
+      <>
+        <span className={styles.muted}>{summary}</span>
+        {again()}
+      </>
+    )
+  } else content = toggleButton
+
+  return (
+    <div
+      className={styles.row}
+      data-testid="beauty-row"
+      ref={rowRef}
+      aria-busy={lint.status === 'checking' && hasResult ? 'true' : undefined}
+      onKeyDown={(e) => { if (open && e.key === 'Escape') { e.preventDefault(); close() } }}
+    >
+      {content}
+      {open && hasResult && (
+        <BeautyList ref={listRef} onClose={close} onAsk={() => { setOpen(false); focusMessageBox?.() }} />
+      )}
+    </div>
+  )
+}
+
+export default BeautyRow

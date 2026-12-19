@@ -41,10 +41,13 @@ import {
 } from './mainHandlers';
 
 import { handleCheckLayout, handleRenderPreview } from './reviewHandlers';
+import { handleLintDesign } from './lintHandlers';
+import { handleLookAt } from './lookAtHandlers';
 import { handleGetFileSkills, handleWriteFileSkill, handleDeleteFileSkill } from './skillHandlers';
 import { API10_HANDLERS } from './api10';
 import { LEGACY_GATE } from './api10/legacyGate';
 import { runGated } from './api10/gate';
+import { handleTurnChanges } from './api10/touched';
 
 // NOTE: must not import anything under ./script/ or src/codeMode/ (import cycle guard, WP-1.1).
 
@@ -177,6 +180,15 @@ async function dispatchLegacy(type, payload) {
 
     case ClientQueryType.RENDER_PREVIEW:
       return await handleRenderPreview(payload);
+
+    case ClientQueryType.LINT_DESIGN:
+      return await handleLintDesign(payload);
+
+    case ClientQueryType.LOOK_AT:
+      return await handleLookAt(payload);
+
+    case ClientQueryType.GET_TURN_CHANGES:
+      return handleTurnChanges();
 
     default:
       return {

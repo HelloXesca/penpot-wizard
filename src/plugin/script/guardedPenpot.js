@@ -15,6 +15,13 @@
 //     denied    { penpot: string[], nested: string[] } (DEFAULT_DENIED).
 //     runToken  optional: a function returning false, or an object whose
 //               `active` is false, once the run is no longer current.
+//     onWrite   optional (SRS-15 FR-21.2): called BEFORE every property set and every method
+//               call that is not a read (get*, find*, is*, has*, to*, component*, generate*,
+//               waitFor*, center, shapesColors, export, anything under penpot.utils), with { owner, key, args, path }. `owner` is the REAL shape
+//               the write belongs to (or null: root, library, tokens, page), `args` the real
+//               arguments (null for a set), `path` the path of the object written to. It
+//               tells the turn tracker which shapes a raw script touches. A throwing hook is
+//               ignored: tracking can never break a script.
 //   revokeGuardedPenpot(proxy) -> boolean   kill the proxy and every wrapper
 //                                           derived from it (G_REVOKE).
 //   unwrapGuarded(value) -> the real object behind a wrapper (host code only).
@@ -110,6 +117,9 @@ export const DEFAULT_DENIED = Object.freeze({
     'getSharedPluginData', 'setSharedPluginData', 'getSharedPluginDataKeys',
   ]),
 });
+
+// Methods that only read (SRS-15 FR-21.2): they are not reported to onWrite.
+const READ_RE = /^(get|find|is|has|to|component|generate|waitFor|center$|shapesColors$|export$)/;
 
 // Methods whose result is one or more new shapes.
 export const CREATE_METHODS = Object.freeze([
@@ -245,6 +255,15 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
   const deniedRoot = new Set([...(denied.penpot || []), ...(denied.nested || [])]);
   const deniedNested = new Set(denied.nested || []);
   const createSet = new Set(CREATE_METHODS);
+  const onWrite = typeof opts.onWrite === 'function' ? opts.onWrite : null;
+  const notify = (owner, key, args, path) => {
+    if (!onWrite) return;
+    try {
+      onWrite({ owner, key, args, path });
+    } catch {
+      // tracking must never break a script
+    }
+  };
 
   const st = { revoked: false };
 
@@ -291,13 +310,13 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
     return v;
   }
 
-  function wrap(value, path) {
+  function wrap(value, path, ownerOf) {
     if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return value;
     if (REAL.has(value)) return value;
-    if (Array.isArray(value)) return value.map((x, i) => wrap(x, path + '[' + i + ']'));
-    if (isThenable(value)) return handled(Promise.resolve(value).then((v) => wrap(v, path)));
-    if (typeof value === 'function') return wrapMethod(value, undefined, path, '');
-    return makeProxy(value, path, false);
+    if (Array.isArray(value)) return value.map((x, i) => wrap(x, path + '[' + i + ']', ownerOf));
+    if (isThenable(value)) return handled(Promise.resolve(value).then((v) => wrap(v, path, ownerOf)));
+    if (typeof value === 'function') return wrapMethod(value, undefined, path, '', ownerOf);
+    return makeProxy(value, path, false, ownerOf);
   }
 
   function recordCreated(result) {
@@ -315,7 +334,7 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
     if (typeof id === 'string') ledger.add(id);
   }
 
-  function wrapMethod(fn, self, path, key) {
+  function wrapMethod(fn, self, path, key, ownerOf) {
     const isCreate = createSet.has(key);
     const label = path + '.' + key;
     return function guardedMethod(...args) {
@@ -332,6 +351,10 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
       let result;
       try {
         const realArgs = args.map((a) => unwrapArg(a, 0));
+        // clone and instance make a new shape and leave the source alone (SRS-15 FR-21.2)
+        if (!READ_RE.test(key) && key !== 'clone' && key !== 'instance' && !path.startsWith('penpot.utils')) {
+          notify(self === realPenpot ? null : (ownerOf ? ownerOf() : null), key, realArgs, path);
+        }
         result = Reflect.apply(fn, self, realArgs);
       } catch (err) {
         if (done) done(false);
@@ -343,7 +366,7 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
             (v) => {
               recordCreated(v);
               done(true);
-              return wrap(v, label + '()');
+              return wrap(v, label + '()', ownerOf);
             },
             (err) => {
               done(false);
@@ -354,7 +377,7 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
         recordCreated(result);
         done(true);
       }
-      return wrap(result, label + '()');
+      return wrap(result, label + '()', ownerOf);
     };
   }
 
@@ -376,7 +399,18 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
     return out;
   }
 
-  function makeProxy(real, path, isRoot) {
+  function makeProxy(real, path, isRoot, parentOwnerOf) {
+    // The real shape a write on this object belongs to (shape, a text range's shape, or the
+    // nearest shape above). Runs on a write only, so reads cost nothing more.
+    const ownerOf = () => {
+      try {
+        if (typeof real.id === 'string' && typeof real.type === 'string') return real;
+        if (real.shape && typeof real.shape.id === 'string') return real.shape;
+      } catch {
+        // not a shape
+      }
+      return parentOwnerOf ? parentOwnerOf() : null;
+    };
     const deny = isRoot ? deniedRoot : deniedNested;
     const page = !isRoot && looksLikePage(real);
     const isDenied = (key) => typeof key === 'string' && (deny.has(key) || (page && key === 'remove'));
@@ -395,13 +429,14 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
         assertLive();
         if (isDenied(key)) throw denyError(path, key);
         const value = Reflect.get(real, key);
-        if (typeof value === 'function') return wrapMethod(value, real, path, key);
-        return wrap(value, path + '.' + key);
+        if (typeof value === 'function') return wrapMethod(value, real, path, key, ownerOf);
+        return wrap(value, path + '.' + key, ownerOf);
       },
       set(_t, key, value) {
         assertLive();
         if (isDenied(key)) throw denyError(path, String(key));
         if (typeof key === 'symbol') throw denyError(path, 'Symbol');
+        if (!path.startsWith('penpot.utils')) notify(ownerOf(), String(key), null, path);
         return Reflect.set(real, key, unwrapArg(value, 0));
       },
       has(_t, key) {

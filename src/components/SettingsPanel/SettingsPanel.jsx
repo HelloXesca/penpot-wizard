@@ -5,6 +5,7 @@ import SettingsForm from "@/components/LeftSidebar/SettingsForm/SettingsForm";
 import AgentsList from "@/components/LeftSidebar/AgentsList/AgentsList";
 import Tools from "@/components/LeftSidebar/Tools/Tools";
 import Skills from "@/components/LeftSidebar/Skills/Skills";
+import Guardrails from "./Guardrails/Guardrails";
 import { $skillsTabRequest } from "@/stores/fileSkillsStore";
 import { $isConnected } from "@/stores/settingsStore";
 import { $penpotTheme } from "@/stores/penpotStore";
@@ -14,6 +15,7 @@ import {
   UserGroupIcon,
   WrenchScrewdriverIcon,
   AcademicCapIcon,
+  ShieldCheckIcon,
 } from "@heroicons/react/24/outline";
 import styles from "./SettingsPanel.module.css";
 
@@ -108,11 +110,23 @@ function SettingsPanel({ isOpen, onClose }) {
             <AcademicCapIcon className={styles.tabIcon} aria-hidden="true" />
             Skills
           </button>
+          <button
+            className={`${styles.tab} ${
+              activeTab === "guardrails" ? styles.active : ""
+            } ${!isConfigComplete ? styles.disabled : ""}`}
+            onClick={() => setActiveTab("guardrails")}
+            disabled={!isConfigComplete}
+            title={!isConfigComplete ? "Set up Models first" : undefined}
+            aria-describedby={!isConfigComplete ? "settings-lock-hint" : undefined}
+          >
+            <ShieldCheckIcon className={styles.tabIcon} aria-hidden="true" />
+            Guardrails
+          </button>
         </div>
 
         {!isConfigComplete && (
           <p id="settings-lock-hint" className={styles.lockHint}>
-            Set up Models to unlock Agents, Tools and Skills.
+            Set up Models to unlock Agents, Tools, Skills and Guardrails.
           </p>
         )}
 
@@ -144,6 +158,13 @@ function SettingsPanel({ isOpen, onClose }) {
             }`}
           >
             <Skills />
+          </div>
+          <div
+            className={`${styles.tabPanel} ${
+              activeTab === "guardrails" ? styles.active : ""
+            }`}
+          >
+            <Guardrails />
           </div>
         </div>
       </div>

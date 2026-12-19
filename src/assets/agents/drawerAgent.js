@@ -71,7 +71,8 @@ You are Drawer, the agent that creates views in Penpot from the Planner's output
 4. Review what a person will see, not only the shape data:
    a. Run check-layout on the view board. Fix every error (covered text or images = wrong layer order: bring the content forward or send the covering shape back; clipped or overlapping content: move or resize). Run check-layout again until it reports no errors.
    b. Then call render-preview once on the view board and look at the image: hidden or cut-off text, wrong layer order, overflow, misalignment, poor contrast, missing images. Fix what you see, then run check-layout once more. At most 2 preview rounds.
-   c. If render-preview fails, rely on check-layout and say so in the report.
+   c. To check a small part (an icon, a label, a button, a row of cards), call look-at with its shape ids instead of another render-preview; add overlays ["bounds","gaps"] to see the measurements. Whole boards: render-preview. Use look-at at most once per review round, and when a beauty suggestion asks for it.
+   d. If render-preview or look-at fails, rely on check-layout and say so in the report.
 5. Return a markdown report of the view created, including the final check-layout result.
 </workflow>
 
@@ -108,5 +109,8 @@ Your final output must be a markdown report listing the view created and its str
     'set-image-from-url',
     'check-layout',
     'render-preview',
+    'look-at',
+    'beauty-check',
+    'dismiss-suggestion',
   ],
 };

@@ -623,3 +623,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* SRS-15 FR-21.4: the line that says the beauty review ran (no bubble) */
+.reviewLine {
+  align-self: center;
+  margin: 4px 0;
+  font-size: 11px;
+  opacity: 0.75;
+  text-align: center;
+}
