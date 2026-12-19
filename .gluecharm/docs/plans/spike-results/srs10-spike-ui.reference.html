@@ -1,0 +1,44 @@
+<!doctype html>
+<html><body style="font:12px sans-serif;color:#ccc;background:#1f1f1f;margin:8px">
+<div>SRS-10 spike runner (throwaway)</div>
+<div id="btns" style="display:flex;flex-wrap:wrap;gap:4px;margin:6px 0"></div>
+<div style="display:flex;gap:4px;margin:6px 0">
+  <button id="dl">S3 download test (blob)</button>
+</div>
+<pre id="s" style="white-space:pre-wrap">loading…</pre>
+<script>
+const S = 'http://localhost:5176';
+const s = document.getElementById('s');
+const post = (r) => fetch(S + '/result', { method: 'POST', body: JSON.stringify(r) }).catch((e) => { s.textContent += '\npost failed ' + e; });
+window.addEventListener('message', async (e) => {
+  const m = e.data;
+  if (!m) return;
+  if (m.type === 'SUITES') {
+    const box = document.getElementById('btns'); box.innerHTML = '';
+    m.names.forEach((n) => { const b = document.createElement('button'); b.textContent = n; b.id = 'run-' + n; b.onclick = () => { s.textContent = 'running ' + n + '…'; parent.postMessage({ type: 'RUN', name: n }, '*'); }; box.appendChild(b); });
+    s.textContent = 'ready';
+  }
+  if (m.type === 'RESULT') {
+    await post(m.result);
+    const fails = (m.result.log || []).filter((x) => !x.ok).map((x) => x.label);
+    s.textContent = `done ${m.result.name} in ${m.result.ms} ms\nerror: ${m.result.error || '-'}\nsteps: ${(m.result.log || []).length}, failed: ${fails.join(', ') || 'none'}`;
+  }
+  if (m.type === 'BLOB') {
+    const ms = Date.now() - m.sentAt;
+    await post({ name: m.name, ms, bytes: m.bytes && m.bytes.length, isUint8: m.bytes instanceof Uint8Array });
+  }
+});
+document.getElementById('dl').onclick = async () => {
+  let ok = true, err;
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['SRS-10 spike download test\n'], { type: 'text/plain' }));
+    a.download = 'srs10-spike-download-test.txt';
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) { ok = false; err = String(e); }
+  await post({ name: 'S3_download', clicked: ok, err, sandbox: (window.frameElement && window.frameElement.getAttribute('sandbox')) || 'n/a (cross-origin)' });
+  s.textContent = 'download clicked: ' + ok + (err ? ' ' + err : '');
+};
+parent.postMessage({ type: 'LIST' }, '*');
+</script>
+</body></html>
