@@ -3,7 +3,7 @@
 **Document ID:** SRS-10
 **Title:** Agents can do everything the Penpot Plugin API allows inside one file: manage pages, build and use libraries and design systems, manage token themes, set every shape property, edit prototypes, export images and code, save and restore versions, and work with comments
 **Version:** 0.4 (implemented on branch `feat/srs-10-api-coverage`)
-**Status:** Implemented, for review. Unit, model-based and formal checks pass (§9, §10). NFR-3 (prompt size) is not met and is accepted for now (D-2); the checks in Penpot V-1 to V-9 (§8.2) have not been run
+**Status:** Implemented, for review. Unit, model-based and formal checks pass (§9, §10). NFR-3 (prompt size) is not met and is accepted for now (D-2); checks in Penpot (§8.2): V-1 to V-7 pass (V-1 after a font fix; V-3 without swap; V-7 after-only), V-8 download and V-9 still need a person
 **Last updated:** 2026-12-19
 **Source:** gap analysis in [`../plans/plugin-api-gaps.md`](../plans/plugin-api-gaps.md) (sections 2 to 10)
 
@@ -300,17 +300,19 @@ Run on 2026-12-19 on design.penpot.app (Penpot 2.20.1), in a new draft file, wit
 
 | ID | Check | Status |
 |---|---|---|
-| V-1 | `create-design-system` from a sample spec: the Assets panel shows the colours and typographies in folders; token sets and themes appear; one `Ctrl+Z` undoes it | Not run |
-| V-2 | `extract-design-system` and `promote-to-library` on a page with raw colours: shapes end up linked to the library colours | Not run |
-| V-3 | `place-component` with a variant and text overrides; `switch-variant`; `manage-instance` swap and reset | Not run |
-| V-4 | Switch page during a turn, then ask for a shape without a page: the tool refuses (FR-2.6) | Not run |
-| V-5 | `delete-component` in a turn: a checkpoint version appears once; a second destructive call in the same turn does not add another | Not run |
-| V-6 | In Penpot's Tokens panel, activating a theme turns off the other themes of its group | Not run |
-| V-7 | 20 design-system prompts to Designer: count right tool choices before and after | Not run |
-| V-8 | Export PNG, SVG and PDF from the chat and open the files | Not run |
-| V-9 | Save a file skill, save a version, change the skill, then `restore-version`: the Skills panel shows the restored skill (asks for approval again if its content differs) and the next turn uses it | Not run |
+| V-1 | `create-design-system` from a sample spec: the Assets panel shows the colours and typographies in folders; token sets and themes appear; one `Ctrl+Z` undoes it | **Pass after a fix (2026-12-19).** Designer, one `create-design-system` call: 8 colours and 4 typographies in a Ledgerly folder, 3 token sets, 2 themes. One Cmd+Z removed all of it. The first run found a bug: Penpot's `fonts.findByName("Inter")` returns "Inter Tight" (partial match) and the read-back compared against the same wrong font. Fixed in `findFont` (exact name only) and `typographyMatches`; the fake now matches Penpot. The second run created Inter |
+| V-2 | `extract-design-system` and `promote-to-library` on a page with raw colours: shapes end up linked to the library colours | **Pass (2026-12-19).** Six raw swatches, two near-identical oranges; Designer called `promoteToLibrary` with `link: true` from a script. Penpot shows the swatch fills as library colours ("Orange", "Yellow"). The model merged the oranges itself before promoting, so the tool's own merging was not exercised |
+| V-3 | `place-component` with a variant and text overrides; `switch-variant`; `manage-instance` swap and reset | **Pass (2026-12-19), swap not run.** Component Builder: `create-variant-set` (Type: Primary, Secondary); `place-component` with Type Primary and Label "Pay now"; `switch-variant` to Secondary kept the label (Penpot: copy of Button, Type Secondary, "Pay now" on canvas); `manage-instance` reset-overrides brought back "Button". Swap needs a second component and was not run |
+| V-4 | Switch page during a turn, then ask for a shape without a page: the tool refuses (FR-2.6) | **Pass (2026-12-19).** Mid-turn switch to another page in Penpot; the next `create-rectangle` without `pageId` was refused: "The user switched to page "Components" since you last read the page. Read it again or pass pageId." |
+| V-5 | `delete-component` in a turn: a checkpoint version appears once; a second destructive call in the same turn does not add another | **Pass (2026-12-19).** Two `delete-component` calls in one turn added exactly one "AI Wizard checkpoint: ..." version. Turns without a destructive call or a script added none; every turn with `run-script` added one. Pruning past 10 not observed yet |
+| V-6 | In Penpot's Tokens panel, activating a theme turns off the other themes of its group | **Pass (2026-12-19).** `activate-token-theme` Dark: Penpot shows "Ledgerly / Dark" as the only active theme, Light off. Seen later in V-7: after other set changes Penpot shows "No theme active" (Penpot drops the theme when the active sets no longer match it); the agent reported this correctly |
+| V-7 | 20 design-system prompts to Designer: count right tool choices before and after | **Run, after only (2026-12-19).** 20 design-system prompts to Designer (`gpt-6.3-astra`), each in a new conversation: right tool in 20 of 20 (19 direct, 1 via `api.*` in a script). Prompts are listed below the table. The "before" run (pre-SRS-10 build) was not done |
+| V-8 | Export PNG, SVG and PDF from the chat and open the files | **Partly run (2026-12-19).** Penpot Wizard exported a board as PNG (5.04 KB), SVG (9.22 KB) and PDF (6.73 KB); the model's reply only names files and sizes. Download and opening the files not checked: the chat panel cannot be screenshotted in the E2E setup, so it needs a person |
+| V-9 | Save a file skill, save a version, change the skill, then `restore-version`: the Skills panel shows the restored skill (asks for approval again if its content differs) and the next turn uses it | Not run: needs the Skills panel (a person) |
 
 V-1 to V-7 and V-9 can be driven with the SRS-8 E2E harness (`src/e2e/agentRun.js`, `src/e2e/E2EPanel.jsx`) in a dev build.
+
+Run on 2026-12-19 on design.penpot.app with the E2E build of commit a03b550 plus the font fix (`npm run build:e2e`, model `gpt-6.3-astra`), in a new draft file, driving the real agents through the harness's `agent-run` command and checking Penpot's panels in the browser. V-7 prompts (expected tool in brackets): add a library colour [create-library-colors]; rename one [modify-library-color]; add a typography [create-library-typographies]; resize one [modify-library-typography]; list the library [get-library]; create a theme [create-token-theme]; turn a theme on [activate-token-theme]; copy a set [duplicate-tokens-set]; a small design system [create-design-system]; which raw colours could be library colours, no changes [extract-design-system]; promote and link a page's raw colours [promote-to-library]; which libraries can be connected [get-available-libraries]; add two tokens to a set [modify-tokens-set]; rename a theme [modify-token-theme]; delete a theme [delete-token-theme]; a colour group of two [create-library-colors]; a typography scale [create-library-typographies]; change a colour [modify-library-color]; which theme is active [get-tokens-sets]; a set with border-radius and shadow tokens [create-tokens-set].
 
 ## 9. Acceptance criteria
 
