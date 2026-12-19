@@ -10,13 +10,13 @@ Grade capped at C: coverage 16.0% is below 75% of files in scope
 
 ## Remediation Status
 
-Updated 2026-12-19, on branch `security/pya-2026-12-19-fixes`. 21 of 24 findings fixed, 1 reviewed with no change, 2 left open on request (end-to-end items).
+Updated 2026-12-19. Fixes merged to `main` in PR #13. 21 of 24 findings fixed, 1 reviewed with no change, 1 mitigated (VULN-001: keys revoked, build issue remains) and 1 left open on request (VULN-017).
 
 Verification: `npx vitest run` (102 files, 2,276 passed, 73 expected fail, 10 skipped), `eslint . --quiet` clean, `npm run build` (includes the plugin SES token check) and `npm run check:traceability` pass. Not yet checked in a live Penpot session: the approval card, the CSP in the hosted plugin, the parent-window message check, and the constructor-taming probe under Penpot's SES. The scores and grade below are from the audit before these fixes; no re-audit has been run.
 
 | Finding | Status |
 |---|---|
-| VULN-001 | Open (end-to-end item, left out on request). CORS narrowed by the VULN-009 fix; rotate the key if exposed. |
+| VULN-001 | Mitigated: the exposed key and all other keys were revoked on 2026-12-19, and the VULN-009 fix limits preview CORS to Penpot origins. Still open: `npm run build:e2e` puts the key from `.env` into `dist-e2e`. Use a spend-limited E2E key and delete `dist-e2e/` after use until the build stops inlining it. |
 | VULN-002 | Fixed: `src/skills/text.js` detects Tag characters, `\p{Cf}` and variation-selector runs; skill text is stripped before it reaches a prompt (`resolve.js`, `vfs.js`). |
 | VULN-003 | Fixed: `handleCancelStreaming` calls `requestUserStop()` and waits for the turn to end before running the pending action. |
 | VULN-004 | Fixed: inline Allow / Don’t allow for the six destructive tools (`approvalStore.js`, `ToolApproval.jsx`); those tools are out of `api.*` and scripts cannot call `page.remove()`; agents get an untrusted-content rule. Layer names are not wrapped in tags (that would break lookup by name). |
@@ -99,7 +99,7 @@ None after verification. One chain finding was filtered, as described below.
 ### Medium
 
 **[VULN-001] Real OpenAI key is inlined in the e2e build output, which is served with permissive CORS**
-Status: Open (end-to-end item, left out on request). CORS narrowed by the VULN-009 fix; rotate the key if exposed.
+Status: Mitigated: the exposed key and all other keys were revoked on 2026-12-19, and the VULN-009 fix limits preview CORS to Penpot origins. Still open: `npm run build:e2e` puts the key from `.env` into `dist-e2e`. Use a spend-limited E2E key and delete `dist-e2e/` after use until the build stops inlining it.
 Severity: MEDIUM | Confidence: HIGH | Verified: 8/10
 CWE: CWE-798 | OWASP: A04:2025 | ATT&CK: T1552.001
 Location: dist-e2e/assets/seedE2E-BEhfB2lk.js:1 (flow: src/e2e/seedE2E.js:15 to scripts/buildE2E.js:23 to vite.config.js:31)
@@ -330,7 +330,7 @@ The sweep found no malware, persistence, C2, miners, obfuscated loaders or exfil
 ## Fix Queue
 
 ### Act now
-- VULN-001: remove the key from the e2e bundle and turn off preview CORS. Rotate the key if `preview:e2e` ran while you browsed untrusted sites, or if `dist-e2e` was shared.
+- VULN-001: mitigated. Keys revoked and preview CORS limited; still remove the key from the e2e bundle.
 
 ### This sprint (Attend)
 - VULN-004: add confirmation for destructive tools and wrap layer names and text as data.
