@@ -4,9 +4,11 @@ import { useStore } from "@nanostores/react";
 import SettingsForm from "@/components/LeftSidebar/SettingsForm/SettingsForm";
 import AgentsList from "@/components/LeftSidebar/AgentsList/AgentsList";
 import Tools from "@/components/LeftSidebar/Tools/Tools";
+import Skills from "@/components/LeftSidebar/Skills/Skills";
+import { $skillsTabRequest } from "@/stores/fileSkillsStore";
 import { $isConnected } from "@/stores/settingsStore";
 import { $penpotTheme } from "@/stores/penpotStore";
-import { $isSettingsPanelClosing } from "@/stores/settingsPanelStore";
+import { $isSettingsPanelClosing, openSettingsPanel } from "@/stores/settingsPanelStore";
 import styles from "./SettingsPanel.module.css";
 
 function SettingsPanel({ isOpen, onClose }) {
@@ -14,6 +16,7 @@ function SettingsPanel({ isOpen, onClose }) {
   const isClosing = useStore($isSettingsPanelClosing);
   const [activeTab, setActiveTab] = useState("settings");
   const isConnected = useStore($isConnected);
+  const skillsTabRequest = useStore($skillsTabRequest);
 
   const isConfigComplete = isConnected;
 
@@ -22,6 +25,14 @@ function SettingsPanel({ isOpen, onClose }) {
       setActiveTab("settings");
     }
   }, [isConfigComplete, isOpen]);
+
+  // SRS-8 FR-5.4: "Review" in the chat's file-skills notice opens the Skills tab.
+  useEffect(() => {
+    if (skillsTabRequest > 0 && isConfigComplete) {
+      openSettingsPanel();
+      setActiveTab("skills");
+    }
+  }, [skillsTabRequest, isConfigComplete]);
 
   const handleAnimationEnd = () => {
     if (isClosing) {
@@ -76,11 +87,22 @@ function SettingsPanel({ isOpen, onClose }) {
           >
             Tools
           </button>
+          <button
+            className={`${styles.tab} ${
+              activeTab === "skills" ? styles.active : ""
+            } ${!isConfigComplete ? styles.disabled : ""}`}
+            onClick={() => setActiveTab("skills")}
+            disabled={!isConfigComplete}
+            title={!isConfigComplete ? "Finish AI setup first" : undefined}
+            aria-describedby={!isConfigComplete ? "settings-lock-hint" : undefined}
+          >
+            Skills
+          </button>
         </div>
 
         {!isConfigComplete && (
           <p id="settings-lock-hint" className={styles.lockHint}>
-            Finish AI setup to unlock Agents and Tools.
+            Finish AI setup to unlock Agents, Tools and Skills.
           </p>
         )}
 
@@ -105,6 +127,13 @@ function SettingsPanel({ isOpen, onClose }) {
             }`}
           >
             <Tools />
+          </div>
+          <div
+            className={`${styles.tabPanel} ${
+              activeTab === "skills" ? styles.active : ""
+            }`}
+          >
+            <Skills />
           </div>
         </div>
       </div>
