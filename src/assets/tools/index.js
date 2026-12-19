@@ -7,6 +7,7 @@ import { iconsTool } from './iconsTool';
 import { agentsTools } from './agentsTools';
 import { codeModeTools } from './codeModeTools';
 import { skillFsTools } from './skillFsTools';
+import { api10NotScriptableTools } from './api10Tools';
 
 // Same ids and order as before. Scriptable tools come from scriptableTools (tagged with `group`);
 // tools it excludes (e.g. get-user-data) and the non-scriptable modules are added unchanged.
@@ -18,6 +19,8 @@ export const tools = [
   ...imageTools,
   ...previewTools,
   ...scriptableTools.filter((t) => t.group !== 'query'),
+  // SRS-10 tools scripts do not get (FR-13.1); the scriptable ones come in through scriptableTools.
+  ...api10NotScriptableTools,
   ...ragTools,
   ...iconsTool,
   ...agentsTools,

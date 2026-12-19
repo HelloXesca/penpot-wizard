@@ -632,12 +632,16 @@ export function createQuickjsEngine(deps = {}) {
         const b = await sendQuiet(ClientQueryType.SCRIPT_BEGIN, { runId, watchdogMs: limits.timeoutMs + WATCHDOG_EXTRA_MS });
         grouped = b.ok && b.res.payload.undoGrouped === true;
         if (!b.ok) logs.note('pw', `SCRIPT_BEGIN failed (${b.err ? errText(b.err) : b.res?.message || 'no reply'}); the changes are not grouped into one undo step`);
+        // SRS-10 FR-13.3: no checkpoint version, no run (FR-9.4)
+        if (b.res?.payload?.checkpointFailed) error = { name: 'CheckpointFailed', message: b.res.message };
       }
 
       const remaining = state.deadline - now();
       deadlineTimer = setTimer(kick, Math.max(0, remaining) + 1);
 
-      if (state.aborted) {
+      if (error) {
+        // refused before the script started (checkpoint)
+      } else if (state.aborted) {
         state.reason = 'abort';
         error = mapQuickjsError(null, { reason: 'abort', limits });
       } else {

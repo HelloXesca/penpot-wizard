@@ -10,6 +10,7 @@ import { toolsInteractions } from './toolsInteractions';
 import { toolsFlows } from './toolsFlows';
 import { toolsReorderShapes } from './toolsReorderShapes';
 import { toolsTokens } from './toolsTokens';
+import { api10ScriptableGroups } from './api10Tools';
 
 // Tools whose payload carries NEWLY created shapes (ids go to the run ledger for rollback).
 // Value: payload keys holding the new shape. Conversions and ungroup are left out on purpose.
@@ -45,4 +46,6 @@ export const scriptableTools = [
   ...tag('flows', toolsFlows),
   ...tag('reorder', toolsReorderShapes),
   ...tag('tokens', toolsTokens),
+  // SRS-10 FR-13.1
+  ...api10ScriptableGroups.flatMap(([group, list]) => tag(group, list)),
 ];

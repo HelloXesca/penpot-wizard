@@ -13,6 +13,8 @@
 // Bundled into plugin.js (SES): no SES-rejected token classes in this file, not even in
 // comments or strings.
 
+import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
+
 const DEFAULT_WATCHDOG_MS = 90000;
 
 let deps = { refs: {}, getPenpot: () => globalThis.penpot };
@@ -44,6 +46,7 @@ function closeSession(runId) {
   if (!s) return false;
   sessions.delete(runId);
   cancel(s.timer);
+  leaveOuterUndo();
   try {
     deps.getPenpot().history.undoBlockFinish(s.blockId);
     return true;
@@ -72,6 +75,7 @@ export function beginSession({ runId, watchdogMs } = {}) {
     if (sessions.get(runId) === session) closeSession(runId);
   }, ms);
   sessions.set(runId, session);
+  enterOuterUndo(); // SRS-10 FR-1.3: tools called by the run do not open their own block
   return { undoGrouped: true };
 }
 

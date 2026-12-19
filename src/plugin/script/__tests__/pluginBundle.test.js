@@ -70,7 +70,9 @@ function boot() {
 describe('plugin bundle with the script runner', () => {
   it('has no SES-forbidden tokens and stays under the size limit', () => {
     expect(findForbiddenTokens(code)).toEqual([])
-    expect(code.length).toBeLessThan(400 * 1024)
+    // Unminified size. SRS-10 adds about 60 tools (the bundle was 404.7 KB before it), so this
+    // limit is 640 KB; the shipped, minified bundle keeps its 400 KB limit in check:plugin.
+    expect(code.length).toBeLessThan(640 * 1024)
   })
 
   it('hardens the realm at start-up and keeps the classic handlers working', async () => {

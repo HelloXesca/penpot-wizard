@@ -48,6 +48,8 @@ import {
   recordSkillUse,
 } from './streamingMessageStore';
 import { captureTurnSkills } from './skillsStore';
+import { sendMessageToPlugin } from '@/utils/pluginUtils';
+import { ClientQueryType } from '@/types/types';
 import { mergeStickySkills, getStickySkills } from './conversationsMetadataStore';
 import { $combinedAgents } from './agentsStore';
 
@@ -127,6 +129,13 @@ export const setActiveConversation = (conversationId) => {
   loadActiveConversation(conversationId);
 };
 
+/** Fire and forget: a plugin that is not there must not hold up the chat. */
+function notifyPluginTurn(type, payload) {
+  Promise.resolve()
+    .then(() => sendMessageToPlugin(type, payload))
+    .catch(() => {});
+}
+
 /**
  * Internal: one turn. Captures the model of the level in the picker for the whole turn (SRS-7
  * FR-4.1), streams the answer, and puts the picker back to Low when the turn ends (FR-1.3).
@@ -151,12 +160,15 @@ async function addMessageAndStreamResponse(role, text, hidden = false) {
     });
     setTurnSkills(snapshot);
     if (snapshot?.invoked) recordSkillUse({ ...snapshot.invoked, by: 'user' });
+    // SRS-10 FR-2.6, FR-9.4: the plugin keeps the page context and the checkpoint per turn.
+    notifyPluginTurn(ClientQueryType.TURN_BEGIN, { label: role === 'user' ? String(text ?? '').slice(0, 60) : '' });
     if (snapshot?.invoked) turn.skill = snapshot.invoked.name;
     return await streamTurn(role, text, hidden, turn);
   } finally {
     // FR-7.3: answered, stopped, failed or handed over, the turn's skill uses become sticky.
     mergeStickySkills(conversationId, getTurnSkillUses());
     clearTurnSkills();
+    notifyPluginTurn(ClientQueryType.TURN_END, {});
     setTurnModelId('');
     resetIntelligenceLevel();
   }

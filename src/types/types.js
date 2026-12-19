@@ -1,3 +1,5 @@
+import { API10_QUERY_TYPES } from '../plugin/api10/queryTypes';
+
 /**
  * Message types for communication between Penpot plugin and app
  */
@@ -10,10 +12,15 @@ export const PluginMessageType = {
   THEME_CHANGE: 'THEME_CHANGE',
   // SRS-8 FR-5.2: the open file changed, or the backend rolled back changes (re-read file skills)
   FILE_CHANGE: 'FILE_CHANGE',
+  // SRS-10 FR-12.1
+  PAGE_CHANGE: 'PAGE_CHANGE',
+  SELECTION_CHANGE: 'SELECTION_CHANGE',
 };
 
 // Enum for messages sent from the Penpot app to the plugin
 export const ClientQueryType = {
+  // SRS-10: one query type per new tool (FR-1.1)
+  ...API10_QUERY_TYPES,
   GET_USER_DATA: 'GET_USER_DATA',
   GET_CURRENT_PAGE: 'GET_CURRENT_PAGE',
   GET_SELECTED_SHAPES: 'GET_SELECTED_SHAPES',

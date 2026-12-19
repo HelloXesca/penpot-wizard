@@ -66,6 +66,7 @@
 //     undo.ungrouped); anything else is kept and reported in rollbackFailures with a log note.
 //     "Created" = ledger IDs plus the findShapes diff.
 
+import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
 import { createGuard } from './guard';
 import { createGuardedPenpot, createLedger, revokeGuardedPenpot, unwrapGuarded } from './guardedPenpot';
 import { createApiFacade } from './apiFacade';
@@ -611,6 +612,7 @@ export function createScriptRunner(deps = {}) {
         if (history && typeof history.undoBlockBegin === 'function') {
           blockId = history.undoBlockBegin();
           undoBegun = true;
+          enterOuterUndo(); // SRS-10 FR-1.3: api.* calls inside the run do not open their own block
         }
       } catch (err) {
         logs.note('pw', 'undoBlockBegin failed: ' + (err && err.message));
@@ -673,6 +675,7 @@ export function createScriptRunner(deps = {}) {
           if (w.status === 'timeout') logs.note('pw', inflight.size + ' api call(s) were still running when the script ended');
         }
         if (undoBegun) {
+          leaveOuterUndo();
           try {
             penpot.history.undoBlockFinish(blockId);
             grouped = true;

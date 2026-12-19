@@ -350,7 +350,10 @@ describe('AC-10: classic dispatch unchanged after hardening', () => {
     expect(page.success).toBe(true)
     expect(page.payload.shapes.map((s) => s.name)).toContain('Classic')
     expect(host.fake.shapes()).toHaveLength(1)
-    expect(host.fake.calls).not.toContain('history.undoBlockBegin') // classic path opens no script block
+    // SRS-10 FR-1.3: a classic write is one undo step of its own; reads open no block
+    expect(count('history.undoBlockBegin')).toBe(1)
+    expect(count('history.undoBlockFinish')).toBe(1)
+    expect(host.fake.history.open).toBe(0)
   })
 
   it('AC-10: classic messages and script runs interleave without interference', async () => {
@@ -359,7 +362,10 @@ describe('AC-10: classic dispatch unchanged after hardening', () => {
     expect(r.success).toBe(true)
     await host.sendMessageToPlugin('DRAW_SHAPE', { shapeType: 'ellipse', params: {} })
     expect(host.fake.shapes()).toHaveLength(3)
-    expectUndoBalanced()
+    // SRS-10 FR-1.3: one block per classic write plus the script run's block, all closed
+    expect(count('history.undoBlockBegin')).toBe(3)
+    expect(count('history.undoBlockFinish')).toBe(3)
+    expect(host.fake.history.open).toBe(0)
   })
 })
 

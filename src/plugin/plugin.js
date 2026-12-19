@@ -12,6 +12,7 @@ import { getCaps } from './script/caps';
 import { configureScriptRunner, handleScriptRun, handleScriptAbort } from './script/scriptRunner';
 import { configureUndoSession, beginSession, endSession } from './script/undoSession';
 import { scriptableTools } from '../assets/tools/scriptableTools';
+import { ensureCheckpoint, noteRollback } from './api10/turnState';
 
 // Private references captured BEFORE hardening (FR-4.7, Quint guard G_ORDER): the
 // script runner keeps working once the realm loses these globals.
@@ -57,14 +58,31 @@ penpot.on('themechange', (newTheme) => {
 
 // SRS-8 FR-5.2: the panel re-reads file skills when another file opens or the backend rolls back
 // changes (a skill write that read back fine locally may be undone).
-for (const event of ['filechange', 'contentrollback']) {
+// SRS-10 FR-12: pagechange and selectionchange are forwarded too; a rollback also tells the next
+// tool result that Penpot undid changes (FR-12.3).
+const FORWARDED_EVENTS = {
+  filechange: () => ({ type: PluginMessageType.FILE_CHANGE, payload: { event: 'filechange' } }),
+  contentrollback: () => {
+    noteRollback();
+    return { type: PluginMessageType.FILE_CHANGE, payload: { event: 'contentrollback' } };
+  },
+  pagechange: (page) => ({ type: PluginMessageType.PAGE_CHANGE, payload: { pageId: page?.id ?? null, name: page?.name ?? '' } }),
+  selectionchange: (ids) => ({ type: PluginMessageType.SELECTION_CHANGE, payload: { shapeIds: Array.isArray(ids) ? ids.slice(0, 200) : [] } }),
+};
+for (const [event, toMessage] of Object.entries(FORWARDED_EVENTS)) {
   try {
-    penpot.on(event, () => {
-      penpot.ui.sendMessage({ type: PluginMessageType.FILE_CHANGE, payload: { event } });
+    penpot.on(event, (arg) => {
+      penpot.ui.sendMessage(toMessage(arg));
     });
   } catch (e) {
     console.warn(`Penpot has no ${event} event:`, e);
   }
+}
+
+/** SRS-10 FR-13.3: the first script run of a turn takes the checkpoint (FR-9.4). */
+async function checkpointBeforeScript() {
+  const ck = await ensureCheckpoint('run-script');
+  return ck.ok ? null : { success: false, message: ck.message, payload: { error: ck.message, checkpointFailed: true } };
 }
 
 penpot.ui.onMessage(async (message) => {
@@ -95,11 +113,12 @@ penpot.ui.onMessage(async (message) => {
     if (type === ClientQueryType.SCRIPT_CAPS) {
       responseMessage = { success: true, message: 'Script capabilities', payload: scriptCaps };
     } else if (type === ClientQueryType.SCRIPT_RUN) {
-      responseMessage = await handleScriptRun(payload);
+      responseMessage = (await checkpointBeforeScript()) ?? await handleScriptRun(payload);
     } else if (type === ClientQueryType.SCRIPT_ABORT) {
       responseMessage = handleScriptAbort(payload);
     } else if (type === ClientQueryType.SCRIPT_BEGIN) {
-      responseMessage = { success: true, message: 'Undo session begun', payload: beginSession(payload || {}) };
+      responseMessage = (await checkpointBeforeScript())
+        ?? { success: true, message: 'Undo session begun', payload: beginSession(payload || {}) };
     } else if (type === ClientQueryType.SCRIPT_END) {
       responseMessage = { success: true, message: 'Undo session ended', payload: endSession(payload || {}) };
     } else {

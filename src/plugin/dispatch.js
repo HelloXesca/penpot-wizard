@@ -42,10 +42,24 @@ import {
 
 import { handleCheckLayout, handleRenderPreview } from './reviewHandlers';
 import { handleGetFileSkills, handleWriteFileSkill, handleDeleteFileSkill } from './skillHandlers';
+import { API10_HANDLERS } from './api10';
+import { LEGACY_GATE } from './api10/legacyGate';
+import { runGated } from './api10/gate';
 
 // NOTE: must not import anything under ./script/ or src/codeMode/ (import cycle guard, WP-1.1).
 
+/**
+ * Every query passes the SRS-10 gate (api10/gate.js): wrong-page guard, one undo block per write,
+ * checkpoint before destructive operations, rollback notice. SRS-10 handlers come from the
+ * registry; older ones from the switch below, with LEGACY_GATE metadata.
+ */
 export async function dispatchClientQuery(type, payload) {
+  const entry = API10_HANDLERS[type];
+  if (entry) return runGated(type, payload, entry.run, entry.gate);
+  return runGated(type, payload, (input) => dispatchLegacy(type, input), LEGACY_GATE[type] ?? {});
+}
+
+async function dispatchLegacy(type, payload) {
   switch (type) {
     case ClientQueryType.GET_FILE_SKILLS:
       return handleGetFileSkills(payload);

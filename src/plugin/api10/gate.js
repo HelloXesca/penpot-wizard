@@ -1,0 +1,102 @@
+// The gate every plugin query passes through (SRS-10 FR-1.3, FR-2.6, FR-2.7, FR-9.4, FR-12.3).
+// Tools called from chat and from scripts (api.* dispatches here too) get the same checks.
+//
+// meta = {
+//   pageWrite?: true        wrong-page guard (FR-2.6) and the other-page shape check (FR-2.7);
+//                           a `pageId` in the payload is only used for the guard and removed
+//   undo?: true             one undo block per call, unless a script run's block is open (FR-1.3)
+//   destructive?: true | (payload) => boolean   checkpoint first (FR-9.4)
+//   pageRead?: true | (payload, result) => boolean   counts as a page read (FR-2.6)
+// }
+// Handlers get (payload, ctx) with ctx.ensureCheckpoint(op) for operations whose destructiveness
+// is only known inside the handler (FR-4.3, FR-4.4: more than 50 shapes changed).
+import { errorText, fail, pp, shapeOnCurrentPage } from './common';
+import { outerUndoOpen } from './undoDepth';
+import {
+  checkPageWrite,
+  ensureCheckpoint,
+  getTurnState,
+  notePageRead,
+  takeRollbackNotice,
+} from './turnState';
+
+const ID_KEYS = ['shapeId', 'parentId', 'boardId', 'groupId'];
+const ID_LIST_KEYS = ['shapeIds'];
+
+/** Shape ids a write payload targets (top level and `params`, as DRAW_SHAPE nests them). */
+export function targetIds(payload) {
+  const ids = [];
+  for (const src of [payload, payload?.params]) {
+    if (!src || typeof src !== 'object') continue;
+    for (const k of ID_KEYS) if (typeof src[k] === 'string' && src[k]) ids.push(src[k]);
+    for (const k of ID_LIST_KEYS) if (Array.isArray(src[k])) ids.push(...src[k].filter((x) => typeof x === 'string'));
+  }
+  return [...new Set(ids)];
+}
+
+function stripPageId(payload) {
+  if (!payload || typeof payload !== 'object') return payload;
+  const { pageId: _top, ...rest } = payload;
+  if (rest.params && typeof rest.params === 'object' && 'pageId' in rest.params) {
+    const { pageId: _inner, ...params } = rest.params;
+    rest.params = params;
+  }
+  return rest;
+}
+
+const pageIdOf = (payload) => payload?.pageId ?? payload?.params?.pageId ?? null;
+
+const truthy = (v, ...args) => (typeof v === 'function' ? !!v(...args) : !!v);
+
+export async function runGated(type, payload, handler, meta = {}) {
+  let input = payload;
+
+  if (meta.pageWrite) {
+    const refusal = checkPageWrite(pageIdOf(payload));
+    if (refusal) return withNotice(fail(refusal, { pageGuard: true }));
+    for (const id of targetIds(payload)) {
+      const r = shapeOnCurrentPage(id);
+      // Only refuse shapes found on another page; unknown ids are the handler's to report.
+      if (r.elsewhere) return withNotice(fail(r.error, { pageGuard: true }));
+    }
+    input = stripPageId(payload);
+  }
+
+  if (meta.destructive && truthy(meta.destructive, payload)) {
+    const ck = await ensureCheckpoint(meta.operation ?? type.toLowerCase().replace(/_/g, '-'));
+    if (!ck.ok) return withNotice(fail(ck.message, { checkpointFailed: true }));
+  }
+
+  const ctx = { ensureCheckpoint, turn: getTurnState };
+  const history = pp()?.history;
+  const grouping = !!meta.undo && !outerUndoOpen() && typeof history?.undoBlockBegin === 'function';
+  let blockId;
+  let result;
+  try {
+    if (grouping) blockId = history.undoBlockBegin();
+    result = await handler(input, ctx);
+  } catch (err) {
+    result = fail(errorText(err));
+  } finally {
+    if (grouping) {
+      try {
+        history.undoBlockFinish(blockId);
+      } catch (err) {
+        console.warn('[gate] undoBlockFinish failed: ' + errorText(err));
+      }
+    }
+  }
+
+  if (result?.success && meta.pageRead && truthy(meta.pageRead, payload, result)) notePageRead();
+  return withNotice(result);
+}
+
+function withNotice(result) {
+  const notice = takeRollbackNotice();
+  if (!notice || !result || typeof result !== 'object') return result;
+  return {
+    ...result,
+    message: `${result.message ?? ''} ${notice}`.trim(),
+    payload: { ...(result.payload ?? {}), notice },
+  };
+}

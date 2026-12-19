@@ -1,0 +1,807 @@
+// In-memory Penpot for SRS-10 handler tests: several pages, library, components and variants,
+// tokens with themes, versions, comments, viewport, events. It reproduces the spike findings
+// (SRS-10 §8.1) that the tools must defend against:
+// - S-2: writes to shapes on a page that is not active are ignored without an error;
+//        appendChild to another page's root puts the shape on the active page.
+// - S-4: createVariantFromComponents returns null for copies, a single component, mains on
+//        different pages, or a component already in a set; switchVariant to an unknown value or
+//        position, or on a main or plain instance, does nothing; library.components lists one
+//        component per variant set.
+// - S-6: replaceColor to a library colour does nothing; hex to hex ignores case.
+// - Versions: findVersions is unsorted; pin() only works on autosaves.
+//
+// createFakePenpot10(options) -> { penpot, calls, history, messages, emit(event, arg), ...helpers }
+
+const SHAPE_PROPS = [
+  'name', 'x', 'y', 'fills', 'strokes', 'shadows', 'blur', 'backgroundBlur', 'exports', 'opacity', 'blendMode',
+  'visible', 'hidden', 'blocked', 'proportionLock', 'constraintsHorizontal', 'constraintsVertical',
+  'fixedWhenScrolling', 'rotation', 'flipX', 'flipY', 'borderRadius', 'parentX', 'parentY',
+  'guides', 'showInViewMode', 'clipContent', 'characters', 'fontFamily', 'fontId', 'fontVariantId',
+  'fontWeight', 'fontStyle', 'fontSize', 'lineHeight', 'letterSpacing', 'textTransform', 'growType',
+  'horizontalSizing', 'verticalSizing', 'content',
+];
+
+export const TOKEN_TYPES_17 = [
+  'borderRadius', 'shadow', 'color', 'dimension', 'fontFamilies', 'fontSizes', 'fontWeights', 'letterSpacing',
+  'number', 'opacity', 'rotation', 'sizing', 'spacing', 'borderWidth', 'textCase', 'textDecoration', 'typography',
+];
+const TOKEN_NAME_RE = /^[a-zA-Z0-9_-][a-zA-Z0-9$_-]*(\.[a-zA-Z0-9$_-]+)*$/;
+
+const FONTS = [
+  { name: 'Inter', fontId: 'gfont-inter', fontFamily: 'Inter', weights: ['400', '500', '600', '700'] },
+  { name: 'Inter Tight', fontId: 'gfont-inter-tight', fontFamily: 'Inter Tight', weights: ['400', '700'] },
+  { name: 'Roboto', fontId: 'gfont-roboto', fontFamily: 'Roboto', weights: ['400', '700'] },
+];
+
+export function createFakePenpot10(options = {}) {
+  const calls = [];
+  const messages = [];
+  const listeners = new Map();
+  const history = { begun: 0, finished: 0, open: 0 };
+  const flags = { throwValidationErrors: false, naturalChildOrdering: false };
+  let seq = 0;
+  let clock = Date.UTC(2026, 11, 19, 10, 0, 0);
+  const nextId = (p) => `${p}-${++seq}`;
+  const note = (n) => calls.push(n);
+  const user = Object.freeze({ id: 'user-me', name: 'Me', color: '#FF0000', avatarUrl: 'https://x/a.png', sessionId: 's-me' });
+  const otherUser = Object.freeze({ id: 'user-other', name: 'Other', color: '#00FF00', avatarUrl: 'https://x/b.png', sessionId: 's-o' });
+
+  // ---------- pages and shapes ----------
+  const records = new Map();
+  const views = new WeakMap();
+  const pages = [];
+  let activePageId = null;
+
+  function newPage(name) {
+    const page = { id: nextId('page'), name, rootId: null, flows: [], rulerGuides: [], threads: [], removed: false };
+    const root = newRecord('board', { name: 'Root Frame', pageId: page.id, parentId: null, root: true });
+    page.rootId = root.id;
+    pages.push(page);
+    return page;
+  }
+
+  function newRecord(type, extra = {}) {
+    const rec = {
+      id: nextId(type), type, name: `${type} ${seq}`, pageId: activePageId, parentId: null, childIds: [], removed: false,
+      x: 0, y: 0, width: 100, height: 100, fills: [], strokes: [], shadows: [], exports: [], interactions: [],
+      visible: true, hidden: false, blocked: false, proportionLock: false, guides: [], rulerGuides: [], pluginData: {},
+      componentId: null, isMain: false, mask: false, ...extra,
+    };
+    records.set(rec.id, rec);
+    return rec;
+  }
+
+  const live = (id) => {
+    const r = records.get(id);
+    return r && !r.removed ? r : null;
+  };
+  const recordOf = (v) => (v && typeof v === 'object' && views.has(v) ? live(views.get(v)) : null);
+  const activePage = () => pages.find((p) => p.id === activePageId);
+  const writable = (rec) => rec.pageId === activePageId; // S-2
+
+  function attach(child, parent, index) {
+    if (child.parentId && records.has(child.parentId)) {
+      const old = records.get(child.parentId);
+      old.childIds = old.childIds.filter((c) => c !== child.id);
+    }
+    child.parentId = parent.id;
+    const at = index === undefined ? parent.childIds.length : Math.max(0, Math.min(index, parent.childIds.length));
+    parent.childIds.splice(at, 0, child.id);
+    const setPage = (r) => {
+      r.pageId = parent.pageId;
+      r.childIds.forEach((c) => setPage(records.get(c)));
+    };
+    setPage(child);
+  }
+
+  function removeRec(rec) {
+    if (rec.parentId && records.has(rec.parentId)) {
+      const p = records.get(rec.parentId);
+      p.childIds = p.childIds.filter((c) => c !== rec.id);
+    }
+    const drop = (r) => {
+      r.removed = true;
+      r.childIds.forEach((c) => drop(records.get(c)));
+    };
+    drop(rec);
+  }
+
+  function cloneTree(rec, parent, extra = {}) {
+    const { id: _id, childIds: _c, parentId: _p, removed: _r, interactions: _i, rulerGuides: _g, ...props } = rec;
+    const copy = newRecord(rec.type, { ...JSON.parse(JSON.stringify(props)), rulerGuides: [], ...extra });
+    if (parent) attach(copy, parent);
+    for (const c of rec.childIds) {
+      const cr = records.get(c);
+      if (cr && !cr.removed) cloneTree(cr, copy, { componentId: null, isMain: false, refShapeId: cr.id });
+    }
+    return copy;
+  }
+
+  function view(id) {
+    const rec = live(id);
+    if (!rec) return null;
+    const methods = {
+      get parent() { return view(rec.parentId); },
+      get parentIndex() { const p = live(rec.parentId); return p ? p.childIds.indexOf(rec.id) : 0; },
+      get children() { return rec.childIds.map(view).filter(Boolean); },
+      get width() { return rec.width; },
+      get height() { return rec.height; },
+      get bounds() { return { x: rec.x, y: rec.y, width: rec.width, height: rec.height }; },
+      get interactions() { return rec.interactions.map((i) => interactionView(rec, i)); },
+      get rulerGuides() { return [...rec.rulerGuides]; },
+      get tokens() { return {}; },
+      resize(w, h) { note('shape.resize'); if (writable(rec)) { rec.width = w; rec.height = h; } },
+      appendChild(child) {
+        note('shape.appendChild');
+        const c = recordOf(child);
+        if (!c) throw new Error('appendChild expects a shape');
+        // S-2: a root of another page lands on the active page
+        const target = rec.root && rec.pageId !== activePageId ? live(activePage().rootId) : rec;
+        attach(c, target);
+      },
+      insertChild(i, child) { const c = recordOf(child); if (c) attach(c, rec, i); },
+      remove() { note('shape.remove'); if (writable(rec)) removeRec(rec); },
+      clone() { note('shape.clone'); return view(cloneTree(rec, live(rec.parentId)).id); },
+      setParentIndex(i) { const p = live(rec.parentId); if (p) { p.childIds = p.childIds.filter((c) => c !== rec.id); p.childIds.splice(i, 0, rec.id); } },
+      getPluginData(k) { return rec.pluginData[k] ?? ''; },
+      setPluginData(k, v) { rec.pluginData[k] = String(v); },
+      addInteraction(trigger, action, delay) {
+        note('shape.addInteraction');
+        if (!writable(rec)) return null;
+        const i = { trigger, action, delay: delay ?? null };
+        rec.interactions.push(i);
+        return interactionView(rec, i);
+      },
+      removeInteraction(iv) { note('shape.removeInteraction'); rec.interactions = rec.interactions.filter((i) => i !== iv?.__raw); },
+      export(cfg) {
+        note('shape.export');
+        const size = { png: 2000, jpeg: 1500, webp: 1200, svg: 800, pdf: 3000 }[cfg?.type] ?? 100;
+        return Promise.resolve(new Uint8Array(size));
+      },
+      // components
+      isComponentInstance() { return !!rec.componentId; },
+      isComponentMainInstance() { return !!rec.componentId && rec.isMain; },
+      isComponentCopyInstance() { return !!rec.componentId && !rec.isMain; },
+      isComponentRoot() { return !!rec.componentId; },
+      isComponentHead() { return !!rec.componentId; },
+      componentRoot() { return rec.componentId ? view(rec.id) : null; },
+      component() { const c = comps.get(rec.componentId); return c ? compView(c) : null; },
+      detach() { note('shape.detach'); if (writable(rec)) rec.componentId = null; },
+      resetOverrides() { note('shape.resetOverrides'); },
+      updateMain() { note('shape.updateMain'); },
+      swapComponent(cv) { note('shape.swapComponent'); const c = cv && comps.get(cv.id); if (c && writable(rec)) rec.componentId = c.id; },
+      switchVariant(pos, value) {
+        note('shape.switchVariant');
+        if (!writable(rec) || !rec.componentId || rec.isMain) return; // S-4: no-op on main or plain
+        const c = comps.get(rec.componentId);
+        const set = c && sets.get(c.variantSetId);
+        if (!set) return;
+        const prop = set.properties[pos];
+        if (prop === undefined) return; // unknown position: no-op
+        const want = { ...c.variantProps, [prop]: value };
+        const match = set.componentIds.map((id) => comps.get(id)).find((o) => !o.deleted
+          && set.properties.every((p) => (o.variantProps[p] ?? '') === (want[p] ?? '')));
+        if (match) rec.componentId = match.id; // unknown value: no-op
+      },
+      isVariantHead() { return false; },
+      // groups
+      isMask() { return rec.mask; },
+      makeMask() { note('group.makeMask'); if (writable(rec)) rec.mask = true; },
+      removeMask() { note('group.removeMask'); if (writable(rec)) rec.mask = false; },
+      // boards
+      isVariantContainer() { return !!rec.variantSetId; },
+      get variants() { const s = sets.get(rec.variantSetId); return s ? variantsView(s) : null; },
+      addRulerGuide(orientation, value) { const g = rulerGuide(rec.rulerGuides, orientation, value, view(rec.id)); return g; },
+      removeRulerGuide(g) { rec.rulerGuides = rec.rulerGuides.filter((x) => x !== g); },
+      // texts
+      getRange(start, end) { return { shape: view(rec.id), start, end, __textId: rec.id }; },
+      applyTypography(t) { note('text.applyTypography'); if (writable(rec)) applyTypo(rec, t); },
+    };
+    const v = new Proxy(methods, {
+      get(target, key) {
+        if (key === 'id') return rec.id;
+        if (key === 'type') return rec.type === 'rect' ? 'rectangle' : rec.type;
+        if (key in target) return target[key];
+        if (key === '__rec') return rec;
+        if (typeof key === 'string' && key in rec && !['childIds', 'removed', 'pluginData'].includes(key)) {
+          const val = rec[key];
+          return Array.isArray(val) ? val.map((x) => (x && typeof x === 'object' ? { ...x } : x)) : val;
+        }
+        return undefined;
+      },
+      set(target, key, value) {
+        if (!SHAPE_PROPS.includes(key)) throw new Error(`[fake] property ${String(key)} is not settable`);
+        note(`set:${String(key)}`);
+        if (!writable(rec)) return true; // S-2: ignored without an error
+        if (key === 'name' && typeof value !== 'string') return true;
+        rec[key] = Array.isArray(value) ? value.map((x) => (x && typeof x === 'object' ? { ...x } : x)) : value;
+        return true;
+      },
+    });
+    views.set(v, rec.id);
+    return v;
+  }
+
+  function interactionView(rec, raw) {
+    return {
+      __raw: raw,
+      get shape() { return view(rec.id); },
+      get trigger() { return raw.trigger; },
+      set trigger(t) { raw.trigger = t; },
+      get delay() { return raw.delay; },
+      set delay(d) { raw.delay = d; },
+      get action() { return raw.action; },
+      set action(a) { raw.action = a; },
+      remove() { rec.interactions = rec.interactions.filter((i) => i !== raw); },
+    };
+  }
+
+  function rulerGuide(list, orientation, value, board) {
+    const g = { orientation, position: value, board, remove() { const i = list.indexOf(g); if (i >= 0) list.splice(i, 1); } };
+    list.push(g);
+    return g;
+  }
+
+  function pageView(page) {
+    if (!page || page.removed) return null;
+    return {
+      get id() { return page.id; },
+      get name() { return page.name; },
+      set name(n) { note('page.name'); if (typeof n === 'string') page.name = n; },
+      get root() { return view(page.rootId); },
+      get rulerGuides() { return [...page.rulerGuides]; },
+      get flows() { return page.flows.map((f) => flowView(page, f)); },
+      remove() { note('page.remove'); page.removed = true; pages.splice(pages.indexOf(page), 1); },
+      getShapeById(id) { const r = live(id); return r && r.pageId === page.id ? view(id) : null; },
+      findShapes(criteria = {}) {
+        return [...records.values()]
+          .filter((r) => !r.removed && !r.root && r.pageId === page.id)
+          .filter((r) => (criteria.name === undefined || r.name === criteria.name)
+            && (criteria.type === undefined || (r.type === 'rect' ? 'rectangle' : r.type) === criteria.type))
+          .map((r) => view(r.id));
+      },
+      createFlow(name, board) { const f = { name, startingBoardId: board.id }; page.flows.push(f); return flowView(page, f); },
+      removeFlow(fv) { page.flows = page.flows.filter((f) => f !== fv.__raw); },
+      addRulerGuide(orientation, value, board) {
+        const b = board && recordOf(board);
+        return b ? view(b.id).addRulerGuide(orientation, value) : rulerGuide(page.rulerGuides, orientation, value);
+      },
+      removeRulerGuide(g) { page.rulerGuides = page.rulerGuides.filter((x) => x !== g); },
+      addCommentThread(content, position) { note('page.addCommentThread'); return Promise.resolve(threadView(page, addThread(page, content, position, user))); },
+      removeCommentThread(tv) { page.threads = page.threads.filter((t) => t !== tv.__raw); return Promise.resolve(); },
+      findCommentThreads(c = {}) {
+        note('page.findCommentThreads');
+        return Promise.resolve(page.threads
+          .filter((t) => (c.showResolved ? true : !t.resolved) && (c.onlyYours ? t.owner.id === user.id : true))
+          .map((t) => threadView(page, t)));
+      },
+    };
+  }
+
+  function flowView(page, f) {
+    return {
+      __raw: f,
+      get page() { return pageView(page); },
+      get name() { return f.name; },
+      set name(n) { f.name = n; },
+      get startingBoard() { return view(f.startingBoardId); },
+      set startingBoard(b) { f.startingBoardId = b.id; },
+      remove() { page.flows = page.flows.filter((x) => x !== f); },
+    };
+  }
+
+  // ---------- comments ----------
+  let threadSeq = 0;
+  function addThread(page, content, position, owner, extra = {}) {
+    const t = { seqNumber: ++threadSeq, owner, position, resolved: false, comments: [{ user: owner, date: new Date(clock += 1000), content }], ...extra };
+    page.threads.push(t);
+    return t;
+  }
+  function threadView(page, t) {
+    return {
+      __raw: t,
+      get seqNumber() { return t.seqNumber; },
+      get owner() { return t.owner; },
+      get board() { return t.boardId ? view(t.boardId) : undefined; },
+      get position() { return t.position; },
+      set position(p) { t.position = p; },
+      get resolved() { return t.resolved; },
+      set resolved(r) { note('thread.resolved'); t.resolved = !!r; },
+      findComments() { return Promise.resolve(t.comments.map((c) => ({ ...c, remove() {} }))); },
+      reply(content) { note('thread.reply'); const c = { user, date: new Date(clock += 1000), content }; t.comments.push(c); return Promise.resolve(c); },
+      remove() {
+        note('thread.remove');
+        if (t.owner.id !== user.id) throw new Error('Only the owner can remove a thread');
+        page.threads = page.threads.filter((x) => x !== t);
+      },
+    };
+  }
+
+  // ---------- library ----------
+  const localLibId = 'file-1';
+  const colors = [];
+  const typographies = [];
+  const comps = new Map();
+  const sets = new Map();
+  const tokenSets = [];
+  const themes = [];
+
+  function colorView(c) {
+    return new Proxy({}, {
+      get(_, k) {
+        if (k === 'asFill') return () => ({ fillColor: c.color, fillOpacity: c.opacity ?? 1, fillColorRefId: c.id, fillColorRefFile: localLibId });
+        if (k === 'asStroke') return () => ({ strokeColor: c.color, strokeOpacity: c.opacity ?? 1, strokeColorRefId: c.id, strokeColorRefFile: localLibId, strokeWidth: 1, strokeStyle: 'solid', strokeAlignment: 'inner' });
+        if (k === 'libraryId' || k === 'fileId') return localLibId;
+        if (k === 'remove') return undefined; // the API has no remove for colours
+        return c[k];
+      },
+      set(_, k, v) { note(`color.${String(k)}`); c[k] = v; return true; },
+    });
+  }
+
+  function applyTypo(rec, t) {
+    const raw = t.__raw ?? t;
+    rec.typographyRefId = raw.id;
+    rec.fontFamily = raw.fontFamily;
+    rec.fontSize = raw.fontSize;
+  }
+
+  function typoView(t) {
+    return new Proxy({}, {
+      get(_, k) {
+        if (k === '__raw') return t;
+        if (k === 'libraryId') return localLibId;
+        if (k === 'setFont') return (font, variant) => { t.fontFamily = font.fontFamily; t.fontId = font.fontId; if (variant) { t.fontVariantId = variant.fontVariantId; t.fontWeight = variant.fontWeight; t.fontStyle = variant.fontStyle; } };
+        if (k === 'applyToText') return (shape) => { const r = recordOf(shape); if (r && writable(r)) applyTypo(r, t); };
+        if (k === 'applyToTextRange') return (range) => { const r = live(range.__textId); if (r && writable(r)) (r.rangeTypos ??= []).push({ start: range.start, end: range.end, id: t.id }); };
+        if (k === 'remove') return undefined;
+        return t[k];
+      },
+      set(_, k, v) { t[k] = v; return true; },
+    });
+  }
+
+  function splitName(full) {
+    const parts = String(full).split('/').map((s) => s.trim()).filter(Boolean);
+    return { path: parts.slice(0, -1).join(' / '), name: parts[parts.length - 1] ?? String(full) };
+  }
+
+  function compView(c) {
+    const set = () => sets.get(c.variantSetId);
+    return {
+      get id() { return c.id; },
+      get libraryId() { return localLibId; },
+      get name() { return c.name; },
+      set name(n) { c.name = n; },
+      get path() { return c.path; },
+      set path(p) { c.path = p; },
+      get annotation() { return c.annotation; },
+      set annotation(a) { c.annotation = a; },
+      get variants() { return set() ? variantsView(set()) : null; },
+      get variantProps() { return { ...c.variantProps }; },
+      mainInstance() { return view(c.mainId); },
+      instance() {
+        note('component.instance');
+        const main = live(c.mainId);
+        const copy = cloneTree(main, null, { componentId: c.id, isMain: false });
+        copy.pageId = activePageId;
+        attach(copy, live(activePage().rootId));
+        return view(copy.id);
+      },
+      duplicate() { const main = live(c.mainId); const m = cloneTree(main, live(main.parentId), {}); return compView(makeComponent(m, `${c.path ? c.path + ' / ' : ''}${c.name}`)); },
+      remove() { note('component.remove'); c.deleted = true; },
+      restore() { note('component.restore'); c.deleted = false; },
+      isVariant() { return !!c.variantSetId; },
+      transformInVariant() { if (!c.variantSetId) createSet([c]); },
+      addVariant() { const s = set(); if (s) variantsView(s).addVariant(); },
+      setVariantProperty(pos, value) {
+        const s = set();
+        if (!s || s.properties[pos] === undefined) return;
+        c.variantProps[s.properties[pos]] = value;
+      },
+    };
+  }
+
+  function makeComponent(mainRec, fullName) {
+    const { path, name } = splitName(fullName ?? mainRec.name);
+    const c = { id: nextId('comp'), name, path, annotation: null, mainId: mainRec.id, deleted: false, variantSetId: null, variantProps: {} };
+    comps.set(c.id, c);
+    mainRec.componentId = c.id;
+    mainRec.isMain = true;
+    return c;
+  }
+
+  function createSet(list) {
+    const s = { id: nextId('vset'), properties: [], componentIds: list.map((c) => c.id), containerId: null };
+    const segs = list.map((c) => [...(c.path ? c.path.split(' / ') : []), c.name]);
+    let common = 0;
+    while (segs.every((x) => x.length > common + 1 && x[common] === segs[0][common])) common += 1;
+    const setName = segs[0].slice(0, common).join(' / ') || list[0].name;
+    const levels = Math.max(...segs.map((x) => x.length - common));
+    s.properties = Array.from({ length: levels }, (_, i) => `Property ${i + 1}`);
+    list.forEach((c, i) => {
+      c.variantSetId = s.id;
+      c.variantProps = Object.fromEntries(s.properties.map((p, j) => [p, segs[i][common + j] ?? '']));
+      c.path = setName;
+    });
+    const firstMain = live(list[0].mainId);
+    const container = newRecord('board', { name: setName, pageId: firstMain.pageId, variantSetId: s.id });
+    attach(container, live(pageById(firstMain.pageId).rootId));
+    for (const c of list) attach(live(c.mainId), container);
+    s.containerId = container.id;
+    sets.set(s.id, s);
+    return s;
+  }
+
+  function variantsView(s) {
+    return {
+      get id() { return s.id; },
+      get libraryId() { return localLibId; },
+      get properties() { return [...s.properties]; },
+      currentValues(prop) { return [...new Set(s.componentIds.map((id) => comps.get(id).variantProps[prop] ?? ''))]; },
+      removeProperty(pos) { const p = s.properties[pos]; s.properties.splice(pos, 1); s.componentIds.forEach((id) => delete comps.get(id).variantProps[p]); },
+      renameProperty(pos, name) {
+        const old = s.properties[pos];
+        let n = name;
+        let k = 1;
+        while (s.properties.some((p, i) => p === n && i !== pos)) n = `${name} (${k++})`;
+        s.properties[pos] = n;
+        s.componentIds.forEach((id) => { const vp = comps.get(id).variantProps; vp[n] = vp[old]; if (n !== old) delete vp[old]; });
+      },
+      variantComponents() { return s.componentIds.map((id) => compView(comps.get(id))); },
+      addVariant() {
+        const base = comps.get(s.componentIds[0]);
+        const main = live(base.mainId);
+        const m = cloneTree(main, live(main.parentId), {});
+        const c = makeComponent(m, `${base.path} / ${base.name}`);
+        c.variantSetId = s.id;
+        c.variantProps = { ...base.variantProps };
+        c.path = base.path;
+        s.componentIds.push(c.id);
+      },
+      addProperty() { const p = `Property ${s.properties.length + 1}`; s.properties.push(p); s.componentIds.forEach((id) => { comps.get(id).variantProps[p] = ''; }); },
+    };
+  }
+
+  const pageById = (id) => pages.find((p) => p.id === id);
+
+  // ---------- tokens ----------
+  function tokenView(set, t) {
+    return {
+      get id() { return t.id; },
+      get name() { return t.name; },
+      set name(n) { t.name = n; },
+      get type() { return t.type; },
+      get value() { return t.value; },
+      set value(v) { t.value = v; },
+      get description() { return t.description; },
+      set description(d) { t.description = d; },
+      get resolvedValueString() { return String(t.value); },
+      remove() { set.tokens = set.tokens.filter((x) => x !== t); },
+      duplicate() { return tokenView(set, { ...t, id: nextId('token') }); },
+      applyToShapes() {},
+    };
+  }
+  function setView(set) {
+    return {
+      get id() { return set.id; },
+      get name() { return set.name; },
+      set name(n) { set.name = n; },
+      get active() { return set.active; },
+      set active(a) { set.active = !!a; },
+      get tokens() { return set.tokens.map((t) => tokenView(set, t)); },
+      toggleActive() { set.active = !set.active; },
+      getTokenById(id) { const t = set.tokens.find((x) => x.id === id); return t ? tokenView(set, t) : undefined; },
+      addToken({ type, name, value }) {
+        if (!TOKEN_TYPES_17.includes(type)) throw new Error(`[PENPOT PLUGIN] Value not valid: ${type}. Code: :type`);
+        if (!TOKEN_NAME_RE.test(name)) throw new Error(`[PENPOT PLUGIN] Value not valid: ${name}. Code: :name`);
+        const t = { id: nextId('token'), type, name, value, description: '' };
+        set.tokens.push(t);
+        return tokenView(set, t);
+      },
+      duplicate() { const copy = { ...set, id: nextId('set'), name: `${set.name} (copy)`, tokens: set.tokens.map((t) => ({ ...t, id: nextId('token') })) }; tokenSets.push(copy); return setView(copy); },
+      remove() { tokenSets.splice(tokenSets.indexOf(set), 1); themes.forEach((th) => { th.setIds = th.setIds.filter((s) => s !== set.id); }); },
+    };
+  }
+  function themeView(th) {
+    return {
+      get id() { return th.id; },
+      get externalId() { return undefined; },
+      get group() { return th.group; },
+      set group(g) { th.group = g; },
+      get name() { return th.name; },
+      set name(n) { th.name = n; },
+      get active() { return th.active; },
+      set active(a) { th.active = !!a; },
+      toggleActive() { th.active = !th.active; },
+      get activeSets() { return th.setIds.map((id) => tokenSets.find((s) => s.id === id)).filter(Boolean).map(setView); },
+      addSet(s) { const id = typeof s === 'string' ? s : s.id; if (!th.setIds.includes(id)) th.setIds.push(id); },
+      removeSet(s) { const id = typeof s === 'string' ? s : s.id; th.setIds = th.setIds.filter((x) => x !== id); },
+      duplicate() { const c = { ...th, id: nextId('theme'), setIds: [...th.setIds] }; themes.push(c); return themeView(c); },
+      remove() { themes.splice(themes.indexOf(th), 1); },
+    };
+  }
+  const tokenCatalog = {
+    get isEditableTokens() { return options.tokensEditable !== false; },
+    get themes() { return themes.map(themeView); },
+    get sets() { return tokenSets.map(setView); },
+    addTheme({ group, name }) { const th = { id: nextId('theme'), group, name, active: false, setIds: [] }; themes.push(th); return themeView(th); },
+    addSet({ name, active = false }) { const s = { id: nextId('set'), name, active, tokens: [] }; tokenSets.push(s); return setView(s); },
+    getThemeById(id) { const th = themes.find((t) => t.id === id); return th ? themeView(th) : undefined; },
+    getSetById(id) { const s = tokenSets.find((x) => x.id === id); return s ? setView(s) : undefined; },
+  };
+
+  const library = {
+    get id() { return localLibId; },
+    get name() { return 'Local file'; },
+    get colors() { return colors.map(colorView); },
+    get typographies() { return typographies.map(typoView); },
+    get components() {
+      const seen = new Set();
+      const out = [];
+      for (const c of comps.values()) {
+        if (c.deleted) continue;
+        if (c.variantSetId) { if (seen.has(c.variantSetId)) continue; seen.add(c.variantSetId); }
+        out.push(compView(c));
+      }
+      return out;
+    },
+    get deletedComponents() { return [...comps.values()].filter((c) => c.deleted).map(compView); },
+    get tokens() { return tokenCatalog; },
+    createColor() { note('library.createColor'); const c = { id: nextId('color'), name: 'Color', path: '', color: '#000000', opacity: 1 }; colors.push(c); return colorView(c); },
+    createTypography() {
+      note('library.createTypography');
+      const t = { id: nextId('typo'), name: 'Typography', path: '', fontId: 'gfont-roboto', fontFamily: 'Roboto', fontVariantId: 'regular', fontSize: '14', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: null };
+      typographies.push(t);
+      return typoView(t);
+    },
+    createComponent(shapes) {
+      note('library.createComponent');
+      const recs = shapes.map(recordOf);
+      if (!recs.length || recs.some((r) => !r)) throw new Error('createComponent expects shapes');
+      let main = recs[0];
+      if (recs.length > 1 || main.type !== 'board') {
+        main = newRecord('board', { name: recs[0].name, pageId: recs[0].pageId });
+        attach(main, live(recs[0].parentId) ?? live(activePage().rootId));
+        recs.forEach((r) => attach(r, main));
+      }
+      return compView(makeComponent(main, main.name));
+    },
+  };
+  const connected = [];
+  const available = options.availableLibraries ?? [{ id: 'lib-shared', name: 'Shared UI', numColors: 3, numComponents: 5, numTypographies: 2 }];
+
+  // ---------- versions ----------
+  const versions = [];
+  function versionView(v) {
+    return {
+      get label() { return v.label; },
+      set label(l) { v.label = l; },
+      get createdBy() { return v.createdBy; },
+      get createdAt() { return v.createdAt; },
+      get isAutosave() { return v.isAutosave; },
+      restore() { note('version.restore'); },
+      remove() { note('version.remove'); versions.splice(versions.indexOf(v), 1); return Promise.resolve(); },
+      pin() {
+        note('version.pin');
+        if (!v.isAutosave) return Promise.reject(new Error('Only auto-saved versions can be pinned'));
+        v.isAutosave = false;
+        return Promise.resolve(versionView(v));
+      },
+    };
+  }
+  const addVersion = (label, { autosave = false, by = user } = {}) => {
+    const v = { label, createdBy: by, createdAt: new Date(clock += 60000), isAutosave: autosave };
+    // unsorted, like findVersions: newest is put in the middle
+    versions.splice(Math.floor(versions.length / 2), 0, v);
+    return v;
+  };
+
+  // ---------- context ----------
+  const viewport = { center: { x: 0, y: 0 }, zoom: 1, bounds: { x: 0, y: 0, width: 1000, height: 800 },
+    zoomReset() { note('viewport.zoomReset'); viewport.zoom = 1; },
+    zoomToFitAll() { note('viewport.zoomToFitAll'); },
+    zoomIntoView() { note('viewport.zoomIntoView'); } };
+
+  let selection = [];
+
+  function walk(shapes, fn) {
+    for (const s of shapes) {
+      const r = recordOf(s);
+      if (!r) continue;
+      const go = (rec) => { fn(rec); rec.childIds.forEach((c) => { const cr = live(c); if (cr) go(cr); }); };
+      go(r);
+    }
+  }
+
+  const file = {
+    get id() { return localLibId; },
+    get name() { return 'Test file'; },
+    get revn() { return 1; },
+    get pages() { return pages.filter((p) => !p.removed).map(pageView); },
+    export() { note('file.export'); return Promise.reject(new Error('No matching clause: :penpot')); },
+    findVersions() { note('file.findVersions'); return Promise.resolve(versions.map(versionView)); },
+    saveVersion(label) {
+      note('file.saveVersion');
+      if (options.failSaveVersion) return Promise.reject(new Error('server error'));
+      return Promise.resolve(versionView(addVersion(label)));
+    },
+    validate() { note('file.validate'); return options.validationErrors ?? []; },
+    getSharedPluginData() { return ''; },
+    setSharedPluginData() {},
+    getSharedPluginDataKeys() { return []; },
+  };
+
+  const penpot = {
+    version: '2.20.1-fake',
+    get currentPage() { return pageView(activePage()); },
+    get currentFile() { return file; },
+    get currentUser() { return user; },
+    get activeUsers() { return [{ ...user, position: { x: 1, y: 2 }, zoom: 1 }, { ...otherUser, position: { x: 3, y: 4 }, zoom: 2 }]; },
+    get root() { return view(activePage().rootId); },
+    get selection() { return selection.map(view).filter(Boolean); },
+    set selection(list) { note('selection'); selection = (list ?? []).map(recordOf).filter(Boolean).map((r) => r.id); },
+    viewport,
+    flags,
+    theme: 'light',
+    history: {
+      undoBlockBegin() { history.begun += 1; history.open += 1; return Symbol('undo'); },
+      undoBlockFinish() { history.finished += 1; history.open = Math.max(0, history.open - 1); },
+    },
+    library: {
+      get local() { return library; },
+      get connected() { return [...connected]; },
+      tokensSource: library,
+      availableLibraries() { return Promise.resolve(available); },
+      connectLibrary(id) {
+        note('library.connectLibrary');
+        const a = available.find((l) => l.id === id);
+        if (!a) return Promise.reject(new Error('Library not found'));
+        const lib = { id: a.id, name: a.name, colors: [], typographies: [], components: [], deletedComponents: [], tokens: tokenCatalog };
+        connected.push(lib);
+        return Promise.resolve(lib);
+      },
+    },
+    fonts: {
+      get all() { return FONTS.map(fontView); },
+      findById(id) { const f = FONTS.find((x) => x.fontId === id); return f ? fontView(f) : null; },
+      findByName(n) { const f = FONTS.find((x) => x.name.toLowerCase() === String(n).toLowerCase()); return f ? fontView(f) : null; },
+      findAllById(id) { return FONTS.filter((x) => x.fontId === id).map(fontView); },
+      findAllByName(n) { return FONTS.filter((x) => x.name.toLowerCase().includes(String(n).toLowerCase())).map(fontView); },
+    },
+    ui: { open() {}, sendMessage(m) { messages.push(m); }, onMessage() {} },
+    on(event, cb) { if (!listeners.has(event)) listeners.set(event, []); listeners.get(event).push(cb); return Symbol(event); },
+    off() {},
+    createPage() { note('createPage'); return pageView(newPage(`Page ${pages.length + 1}`)); },
+    openPage(p) {
+      note('openPage');
+      const id = typeof p === 'string' ? p : p?.id;
+      if (!pageById(id)) return Promise.reject(new Error('page not found'));
+      activePageId = id;
+      return Promise.resolve();
+    },
+    openViewer() { note('openViewer'); },
+    createRectangle() { return create('rect'); },
+    createEllipse() { return create('ellipse'); },
+    createBoard() { return create('board'); },
+    createPath() { return create('path'); },
+    createText(text) { const v = create('text'); recordOf(v).characters = String(text); return v; },
+    createShapeFromSvg(svg) { note('createShapeFromSvg'); return typeof svg === 'string' && svg.includes('<svg') ? create('group') : null; },
+    createShapeFromSvgWithImages() { throw new Error('not allowed in tests'); },
+    group(shapes) {
+      const recs = shapes.map(recordOf);
+      if (!recs.length || recs.some((r) => !r)) return null;
+      const g = newRecord('group', { pageId: recs[0].pageId });
+      attach(g, live(recs[0].parentId) ?? live(activePage().rootId));
+      recs.forEach((r) => attach(r, g));
+      return view(g.id);
+    },
+    ungroup(g) { const r = recordOf(g); if (!r) return; const parent = live(r.parentId); [...r.childIds].forEach((c) => attach(live(c), parent)); removeRec(r); },
+    flatten(shapes) {
+      note('flatten');
+      return shapes.map(recordOf).filter(Boolean).map((r) => {
+        const p = newRecord('path', { name: r.name, pageId: r.pageId, x: r.x, y: r.y });
+        attach(p, live(r.parentId));
+        removeRec(r);
+        return view(p.id);
+      });
+    },
+    createVariantFromComponents(boards) {
+      note('createVariantFromComponents');
+      const recs = (boards ?? []).map(recordOf);
+      if (recs.length < 2 || recs.some((r) => !r || !r.isMain || !r.componentId)) return null;
+      if (new Set(recs.map((r) => r.pageId)).size > 1) return null;
+      const list = recs.map((r) => comps.get(r.componentId));
+      if (list.some((c) => c.variantSetId)) return null;
+      const s = createSet(list);
+      return view(s.containerId);
+    },
+    shapesColors(shapes) {
+      const map = new Map();
+      walk(shapes, (r) => {
+        (r.fills ?? []).forEach((f, index) => {
+          if (!f.fillColor) return;
+          const key = `${f.fillColor.toUpperCase()}|${f.fillOpacity ?? 1}|${f.fillColorRefId ?? ''}`;
+          if (!map.has(key)) map.set(key, { color: f.fillColor, opacity: f.fillOpacity ?? 1, ...(f.fillColorRefId ? { id: f.fillColorRefId, fileId: f.fillColorRefFile } : {}), shapesInfo: [] });
+          map.get(key).shapesInfo.push({ property: 'fill', index, shapeId: r.id });
+        });
+        (r.strokes ?? []).forEach((s, index) => {
+          if (!s.strokeColor) return;
+          const key = `${s.strokeColor.toUpperCase()}|${s.strokeOpacity ?? 1}|${s.strokeColorRefId ?? ''}`;
+          if (!map.has(key)) map.set(key, { color: s.strokeColor, opacity: s.strokeOpacity ?? 1, ...(s.strokeColorRefId ? { id: s.strokeColorRefId, fileId: s.strokeColorRefFile } : {}), shapesInfo: [] });
+          map.get(key).shapesInfo.push({ property: 'stroke', index, shapeId: r.id });
+        });
+      });
+      return [...map.values()];
+    },
+    replaceColor(shapes, oldColor, newColor) {
+      note('replaceColor');
+      if (newColor?.id || newColor?.refId) return; // S-6: library colour target does nothing
+      const from = String(oldColor?.color ?? '').toUpperCase();
+      walk(shapes, (r) => {
+        if (!writable(r)) return;
+        r.fills = (r.fills ?? []).map((f) => (String(f.fillColor ?? '').toUpperCase() === from ? { ...f, fillColor: newColor.color, fillOpacity: newColor.opacity ?? f.fillOpacity } : f));
+        r.strokes = (r.strokes ?? []).map((s) => (String(s.strokeColor ?? '').toUpperCase() === from ? { ...s, strokeColor: newColor.color } : s));
+      });
+    },
+    generateMarkup(shapes, o = {}) { note('generateMarkup'); return o.type === 'svg' ? '<svg></svg>' : shapes.map((s) => `<div class="${s.name}"></div>`).join(''); },
+    generateStyle() { note('generateStyle'); return options.bigCss ? 'a{}'.repeat(20000) : '.x { color: red; }'; },
+    generateFontFaces() { note('generateFontFaces'); return Promise.resolve('@font-face { font-family: Inter; }'); },
+    waitForLayoutUpdate() { return Promise.resolve(); },
+    waitForSave() { return Promise.resolve(); },
+    alignHorizontal() {},
+    alignVertical() {},
+    distributeHorizontal() {},
+    distributeVertical() {},
+  };
+
+  function fontView(f) {
+    const variants = f.weights.flatMap((w) => ['normal', 'italic'].map((style) => ({ name: `${w} ${style}`, fontVariantId: `${w}${style === 'italic' ? 'italic' : ''}`, fontWeight: w, fontStyle: style })));
+    return { name: f.name, fontId: f.fontId, fontFamily: f.fontFamily, fontStyle: 'normal', fontVariantId: '400', fontWeight: '400', variants,
+      applyToText(text, variant) { const r = recordOf(text); if (r && writable(r)) { r.fontFamily = f.fontFamily; r.fontId = f.fontId; if (variant) { r.fontWeight = variant.fontWeight; r.fontStyle = variant.fontStyle; } } },
+      applyToRange() {} };
+  }
+
+  function create(type) {
+    note(`create:${type}`);
+    const rec = newRecord(type, { pageId: activePageId });
+    attach(rec, live(activePage().rootId));
+    return view(rec.id);
+  }
+
+  // initial state: two pages, first one active
+  const p1 = newPage('Page 1');
+  activePageId = p1.id;
+  newPage('Page 2');
+
+  return {
+    penpot,
+    calls,
+    history,
+    messages,
+    flags,
+    user,
+    otherUser,
+    emit(event, arg) { (listeners.get(event) ?? []).forEach((cb) => cb(arg)); },
+    pages: () => pages.filter((p) => !p.removed).map((p) => ({ id: p.id, name: p.name })),
+    activePageId: () => activePageId,
+    setActivePage(id) { activePageId = id; },
+    record: (id) => live(id),
+    components: () => [...comps.values()],
+    variantSets: () => [...sets.values()],
+    colorsRaw: colors,
+    typographiesRaw: typographies,
+    tokenSetsRaw: tokenSets,
+    themesRaw: themes,
+    versionsRaw: versions,
+    addVersion,
+    addForeignThread(pageId, content) { return addThread(pageById(pageId), content, { x: 0, y: 0 }, otherUser); },
+    threads: (pageId) => pageById(pageId).threads,
+    /** create a shape on a given page without switching (test setup only) */
+    shapeOn(pageId, type = 'rect', extra = {}) {
+      const rec = newRecord(type, { pageId, ...extra });
+      attach(rec, live(pageById(pageId).rootId));
+      return rec.id;
+    },
+  };
+}
