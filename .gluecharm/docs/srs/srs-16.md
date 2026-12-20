@@ -2,10 +2,21 @@
 
 **Document ID:** SRS-16
 **Title:** A cascade of requests to one decision model (TypeSafe Jev or OpenAI GPT-6 Luna, never both) that looks at a picture of what the agent drew and judges what the beauty linter's formulas cannot measure (focal point, clutter, grouping, whether a measured "problem" is visible at all), and gives its judgements to the agent as suggestions, in the same way as the linter's measurements (SRS-15)
-**Version:** 0.4 (draft, 2026-12-20)
+**Version:** 0.5 (as built, 2026-12-20)
 **Status:** Implemented (P1 to P5), merged to `main` (PR #22, `305c3ac`); the judge is off by default. Aligned with SRS-15 v0.8, SRS-14 v0.4 and SRS-17 v0.1. D-1 and D-2 decided (product owner, 2026-12-19). D-2a to D-11 to decide. Open: Spikes S-1 to S-3 not run (§8.1 to §8.3), so the request shapes and model slugs are untested with a real key; run them before turning the judge on. Formal models re-checked (§10)
 **Last updated:** 2026-12-20
-**Depends on:** SRS-15 v0.8 (beauty linter, suggestions, `look-at`, Guardrails tab; on `main`), SRS-14 v0.4 (cost ledger and prices; specified, being built), SRS-17 (more lint rules; specified, being built), SRS-12 (selection), SRS-4 (provider keys)
+**Depends on:** SRS-15 v0.8 (beauty linter, suggestions, `look-at`, Guardrails tab; on `main`), SRS-14 v0.4 (cost ledger and prices; on `main`), SRS-17 (more lint rules; on `main`), SRS-12 (selection), SRS-4 (provider keys)
+
+### Changes from version 0.4
+SRS-16 is built (P1 to P5, every part reviewed) and merged to `main` (PR #22). This version records what was built. No requirement changes its intent; the formal models are unchanged.
+- **§9.** AC-1 to AC-13 are met by tests (AC-10 except the 320 px layout, which is V-10). The table names the test files.
+- **§10.5** (new): the model-based tests that link the Lean and Quint models to the code, with their bounds. §10.2 and §10.3 no longer say that link is missing.
+- **FR-12.1.** SRS-14 is built: each request is a ledger entry through `recordDecisionCall` (`src/utils/usageRecorder.js`).
+- **§8.** New open decisions D-12 to D-14 from the build (the cost label, where judge costs show, the review tag).
+- **§8.1.** The assumptions about the API that S-1 must check, the score scale first.
+- **§11.** Rewritten as built: the files, the commits per part (§11.1), and the readings chosen where the SRS left a choice (§11.2).
+- **§12.** The changes to SRS-14, SRS-15 and SRS-17 code that the build added beyond the planned ones.
+- **FR-9.4** example fixed in the build (`bf54b88`): the Confirmed line uses the maths key `k4c1`, and the profile line shows only signals.
 
 ### Changes from version 0.3
 SRS-15 v0.8 is merged into `main`. It changes one decision that SRS-16 mirrors.
@@ -338,7 +349,7 @@ A warning from the maths reaches the agent on every path of diagram 2: the judge
 - **FR-11.7** The switches are booleans in `$guardrails` (`judge`, `judgeInReview`, `judgeIncludeUnsure`) and the choice a string field `judgeModel` (`jev` | `luna`), which `decodeGuardrails` must learn to read (§12). They are saved and built as SRS-15 FR-23.6 says (saved in `localStorage`, applied at once, `role="switch"`, labelled, `aria-disabled` under a master that is off). The radio group is a `radiogroup` with labelled options.
 
 ### FR-12: Cost and log
-- **FR-12.1 Cost.** One price source, SRS-14's (its D-1, FR-3): through OpenRouter, the cost OpenRouter reports for the request (SRS-14 FR-3.5); through OpenAI, an estimate from the tokens and OpenRouter's public list (`openai/<slug>`, SRS-14 FR-3.1, FR-3.2), else `OPENAI_TEXT_PRICES` in `src/assets/openaiPrices.js` (SRS-14 FR-3.8), else "unknown". The judge keeps no prices of its own. Each request is one ledger entry under the agent `background`, labelled "Design judge (<judge>)", so it falls in SRS-14's Background row (its D-5). SRS-14 is not built (§2): until it is, each run's cost (or "unknown") is kept in the log (FR-12.3) and given in the tool result and the run's summary line, computed with the same rules from the same sources.
+- **FR-12.1 Cost.** One price source, SRS-14's (its D-1, FR-3): through OpenRouter, the cost OpenRouter reports for the request (SRS-14 FR-3.5); through OpenAI, an estimate from the tokens and OpenRouter's public list (`openai/<slug>`, SRS-14 FR-3.1, FR-3.2), else `OPENAI_TEXT_PRICES` in `src/assets/openaiPrices.js` (SRS-14 FR-3.8), else "unknown". The judge keeps no prices of its own. Each request is one ledger entry under the agent `background`, labelled "Design judge (<judge>)", so it falls in SRS-14's Background row (its D-5), whose label reads "Background (titles, images, design judge)". The entry is written by `recordDecisionCall` in `src/utils/usageRecorder.js`; each run's cost (or "unknown") is also kept in the log (FR-12.3) and given in the tool result and the run's summary line.
 - **FR-12.2 In the chat.** A `beauty-judge` call shows like any tool call, with a one-line summary ("Design judge (Luna): 4 requests, 3 judgements"). The picture is not stored with the conversation.
 - **FR-12.3 Log.** The SRS-15 log (FR-8; `beautyLog.js`, counted under rule ids `J:<question>` and `J:run`) also counts, per question and per outcome: **asked**, **signal** (not unsure), **settled in J-4**, **given**, **fixed by the agent**, **dismissed by the agent**, **restored by the user**; and per run: requests, stages reached, breakers, failures, milliseconds. It is in the Guardrails tab's log table and in **Copy report**. Kept in `localStorage` within SRS-15 NFR-8's budget, never sent anywhere.
 - **FR-12.4 What the log is for.** A question whose answers are unsure more than half the time after 50 runs, or whose judgements the agent dismisses more than half the time, is a candidate to drop from the next version of the question set (D-3).
@@ -428,11 +439,27 @@ A warning from the maths reaches the agent on every path of diagram 2: the judge
 | D-9 | Pairwise questions: before and after a fix, or between variants | Not now. A "did the fix help?" comparison in both orders is the natural next step | To decide |
 | D-10 | Which part of a tall page is the first screen | Top `0.625 × width` from 768 px wide, `2.17 × width` below (1,440 × 900 and 390 × 844) | To decide |
 | D-11 | Block the judge when it is the agent's own family? | No, a note (FR-11.6). The user may have only one key | To decide |
+| D-12 | Keep the "Under $0.002 per run" text in FR-11.2's label? | Built verbatim, but no price is confirmed. Replace it with the figure S-1 measures, or drop it | To decide (from the build) |
+| D-13 | Do judge costs show in the "Cost of this answer" line? | Today they show only in the session total and the Background row (SRS-14). Showing them per answer is closer to what the user pays for that message | To decide (from the build) |
+| D-14 | Do channel B ledger entries keep the `beauty-review` tag? | Built that way, so review-round requests can be told apart from `beauty-judge` calls. Keep, unless SRS-14's tag list should stay closed | To decide (from the build) |
 
 ### 8.1 Spike S-1: the Decisions API from the panel
 **Question.** With a real key, from the plugin's panel in Penpot: do both routes answer a request with a 1,440 × 900 PNG and the J-2 questions? What are the exact model slugs (§2: they are not in OpenRouter's public list)? Are the request and answer shapes those of the guide, for `noul`, `choice` and `score`? Does the answer carry usage and cost? Is the Luna Decisions model in OpenRouter's public list with a price (for SRS-14's estimate on the OpenAI route), and what does OpenAI's pricing page list for it? How long does a request take, and how many input tokens is a picture? What does a bad picture, a wrong slug and a missing key return?
 **Exit.** A table of route, slug, shape, tokens, cost, time and error bodies. **Updates:** §2, FR-1, FR-2.5, FR-12.1, NFR-2, NFR-3, and SRS-14's `OPENAI_TEXT_PRICES` if the list lacks the price (§12).
 **Status:** not run. Only the preflight was checked (§2).
+
+**Assumptions the code makes until S-1 runs** (`src/utils/decisionClient.js`; parsing is defensive and anything malformed reads as unsure):
+
+| Item | Assumption |
+|---|---|
+| OpenRouter request | `POST https://openrouter.ai/api/alpha/decisions`, `{ model, state: [context, assetKey], assets: { <key>: { type: 'image', format, data_base64 } }, questions }` |
+| OpenAI request | `POST https://api.openai.com/v1/decisions`, `{ model, input: [{ role: 'user', content: [input_text, input_image as a data URL] }], questions }`; a yes/no question is `type: 'predicate'` with its `criteria.true` and `criteria.false` added to the instructions; choices are `choices: [{ value, description? }]`; scores are `levels: [{ label: '<index>', description }]` |
+| Slugs | `typesafe/jev-1.14`, `openai/gpt-6-luna-decisions`, `gpt-6-luna`; provisional, and part of the question set's version |
+| Headers | Only `Authorization` and `Content-Type` |
+| Answers | An object keyed by question name (OpenRouter) or an array of items with `name` (OpenAI). Yes/no probability from `noul`, `probability`, `p` or `answer`; choice `{ choice \| value, confidence, probabilities }`; score `{ score, confidence }`; confidence from 0 to 1 |
+| **Score scale** | **0 to levels − 1. Check this first: if scores start at 1, every score reads one level off** |
+| Usage and cost | Tokens from `prompt_tokens`/`completion_tokens` or `input_tokens`/`output_tokens`; cost from `usage.cost` (OpenRouter only). If Jev's answers carry no cost, every Jev run reads "cost unknown" |
+| Errors | A 200 response with `error` and no `answers` is a failed request |
 
 ### 8.2 Spike S-2: are the questions any good?
 **Question.** On a gold set of 30 screens drawn by the agents and 10 made by people (the polish-bias reference), each labelled by the product owner and, if possible, a second designer, with the same wording and levels as the model: for each question of FR-13.3, FR-13.4 and FR-7.2, how often does each judge agree with the labels, next to how often the two people agree? Does the answer survive the guide's probes: a reworded question, reordered options, a "note to the evaluator" written inside the picture, a blank picture? How often is each answer unsure? Which judge is better on this set?
@@ -463,19 +490,19 @@ A warning from the maths reaches the agent on every path of diagram 2: the judge
 
 | ID | Criterion | Covers | Status |
 |---|---|---|---|
-| **AC-1** | Unit tests of `decisionClient` with a fake `fetch`: the `openrouter` body is the guide's shape; the `openai` body is its translation for each question type; both routes give the FR-1.3 answers for recorded responses; a missing or mistyped answer is `null`; a `box` question throws before any request; the asset key differs per request | FR-1 | Not met (not built) |
-| **AC-2** | Unit tests: the route for each judge and key state; an unavailable judge makes no request; a run keeps its judge when the setting changes; no request ever names the other judge, also after a failure | FR-2, NFR-4 | Not met |
-| **AC-3** | Unit tests of the cascade with a fake client: stage order; a breaker yes ends the run after 1 request; a clean design makes 2; at most 4 checks and 2 confirms; units ordered by level and excess; what was left out is counted; stages in sequence, requests of a stage in parallel | FR-3 | Not met |
-| **AC-4** | Unit tests: picture size limits and the first-screen cut; the context string with cleaned, cut values and the ignore line; a 10 s timeout, an HTTP error and a malformed body each end the run, keep the finished stages and never throw into the tool; the 30 s limit | FR-4, NFR-3 | Not met |
-| **AC-5** | Tool and store tests: `beauty-judge` on a touched screen and on a screen the agent did not touch (both judged), on a shape of another page (refused, no request); channel B never on an untouched screen; the third run in a message; Stop aborts pending requests and gives nothing; channel B runs once, only for a screen the agent did not judge, with the SRS-15 review rules | FR-5, FR-10 | Not met |
-| **AC-6** | Model-based test: seeded random answers and lints run through the code's reading and combining functions; every theorem of §10.1 holds on the results | FR-6, FR-7.3, FR-8.3, FR-9.1, FR-9.2, NFR-1, NFR-5 | Not met |
-| **AC-7** | Unit tests: each row of the FR-7.2 table (question asked only when flagged; each answer gives the outcome shown; the balance side must match); B-4 and the px rules are never asked | FR-7 | Not met |
-| **AC-8** | Unit tests: which answers go to J-4; two rewordings per question, options reversed in the second; one picture per confirm request; settling; no second round | FR-8 | Not met |
-| **AC-9** | Unit tests: the block's format, order, caps (8, 2,000 characters, 3 unsure) and labels; keys (a maths finding's key is reused; a judge key changes with the fingerprint and the version); folding J-2 into J-3; nothing from the judge's free text or an unknown option key reaches the block; the agent rule is in `COMMON_AGENT_INSTRUCTIONS`; `dismiss-suggestion` accepts given judgement keys and refuses others | FR-9 | Not met |
-| **AC-10** | Component tests: the Design judge group; master off by default and disabled under SRS-15's master; the radio group with a disabled option and its reason; the two sub-switches; the same-family note; roles and labels; layout at 320 px | FR-11, NFR-8 | Not met |
-| **AC-11** | Store tests: every run's cost is the returned cost, the estimate or unknown, in the tool result and the log; the log's counts per question and per run; Copy report; storage budget | FR-12 | Not met |
-| **AC-12** | Unit tests of the question set: every FR-13.2 rule a machine can check; every J-4 question has two rewordings; a change to any question changes `version` (snapshot of a hash) | FR-13 | Not met |
-| **AC-13** | Unit tests: the same request is served from the cache with 0 requests and no cost; a new version or another judge misses; at most 20 entries; nothing written to `localStorage` | FR-14, NFR-6 | Not met |
+| **AC-1** | Unit tests of `decisionClient` with a fake `fetch`: the `openrouter` body is the guide's shape; the `openai` body is its translation for each question type; both routes give the FR-1.3 answers for recorded responses; a missing or mistyped answer is `null`; a `box` question throws before any request; the asset key differs per request | FR-1 | **Met by tests** (`decisionClient.test.js`), against the guide's shapes; the recorded bodies wait for S-1 |
+| **AC-2** | Unit tests: the route for each judge and key state; an unavailable judge makes no request; a run keeps its judge when the setting changes; no request ever names the other judge, also after a failure | FR-2, NFR-4 | **Met by tests** (`decisionClient.test.js`, `judgeCascade.test.js`) |
+| **AC-3** | Unit tests of the cascade with a fake client: stage order; a breaker yes ends the run after 1 request; a clean design makes 2; at most 4 checks and 2 confirms; units ordered by level and excess; what was left out is counted; stages in sequence, requests of a stage in parallel | FR-3 | **Met by tests** (`judgeCascade.test.js`, `judgeCascade.model.test.js`) |
+| **AC-4** | Unit tests: picture size limits and the first-screen cut; the context string with cleaned, cut values and the ignore line; a 10 s timeout, an HTTP error and a malformed body each end the run, keep the finished stages and never throw into the tool; the 30 s limit | FR-4, NFR-3 | **Met by tests** (`judgeCascade.requests.test.js`, `judgePicture.test.js`) |
+| **AC-5** | Tool and store tests: `beauty-judge` on a touched screen and on a screen the agent did not touch (both judged), on a shape of another page (refused, no request); channel B never on an untouched screen; the third run in a message; Stop aborts pending requests and gives nothing; channel B runs once, only for a screen the agent did not judge, with the SRS-15 review rules | FR-5, FR-10 | **Met by tests** (`judgeTools.test.js`, `judgeScreens.test.js`, `beautyReview.judge.test.js`, `judgeChannels.model.test.js`, `turnBudget.test.js`) |
+| **AC-6** | Model-based test: seeded random answers and lints run through the code's reading and combining functions; every theorem of §10.1 holds on the results | FR-6, FR-7.3, FR-8.3, FR-9.1, FR-9.2, NFR-1, NFR-5 | **Met by tests** (`judgeCombine.model.test.js`; bounds in §10.5) |
+| **AC-7** | Unit tests: each row of the FR-7.2 table (question asked only when flagged; each answer gives the outcome shown; the balance side must match); B-4 and the px rules are never asked | FR-7 | **Met by tests** (`judgeCombine.test.js`) |
+| **AC-8** | Unit tests: which answers go to J-4; two rewordings per question, options reversed in the second; one picture per confirm request; settling; no second round | FR-8 | **Met by tests** (`judgeCascade.test.js`) |
+| **AC-9** | Unit tests: the block's format, order, caps (8, 2,000 characters, 3 unsure) and labels; keys (a maths finding's key is reused; a judge key changes with the fingerprint and the version); folding J-2 into J-3; nothing from the judge's free text or an unknown option key reaches the block; the agent rule is in `COMMON_AGENT_INSTRUCTIONS`; `dismiss-suggestion` accepts given judgement keys and refuses others | FR-9 | **Met by tests** (`judgeBlock.test.js`, `judgeBlock.model.test.js`, `beautySuggestions.test.js`, `beautyLintStore.test.js`, `beautyTools.test.js`) |
+| **AC-10** | Component tests: the Design judge group; master off by default and disabled under SRS-15's master; the radio group with a disabled option and its reason; the two sub-switches; the same-family note; roles and labels; layout at 320 px | FR-11, NFR-8 | **Met by tests except the 320 px layout** (`JudgeGroup.test.jsx`, `judgeSettingsView.test.js`, `settingsStore.judgeKey.test.js`); the layout is V-10 |
+| **AC-11** | Store tests: every run's cost is the returned cost, the estimate or unknown, in the tool result and the log; the log's counts per question and per run; Copy report; storage budget | FR-12 | **Met by tests** (`judgeStore.log.test.js`, `judgeLog.test.js`, `judgeLog.model.test.js`, `usageRecorder.test.js`) |
+| **AC-12** | Unit tests of the question set: every FR-13.2 rule a machine can check; every J-4 question has two rewordings; a change to any question changes `version` (snapshot of a hash) | FR-13 | **Met by tests** (`judgeQuestions.test.js`) |
+| **AC-13** | Unit tests: the same request is served from the cache with 0 requests and no cost; a new version or another judge misses; at most 20 entries; nothing written to `localStorage` | FR-14, NFR-6 | **Met by tests** (`judgeCascade.requests.test.js`) |
 | **AC-14** | The Lean model builds, no theorem depends on `sorry`, and each mutant of §10.3 breaks a theorem or example | FR-3.3, FR-3.6, FR-6.1 to FR-6.3, FR-7.3, FR-8.1, FR-8.3, FR-9.1, FR-9.2, NFR-1, NFR-2 | **Met (§10.3, 2026-12-19)** |
 | **AC-15** | The Quint model's `all_inv` holds in simulation and in Apalache, each witness is reachable (in simulation or Apalache), and each guard's mutant breaks its invariant (§10.4); `npm run test:formal:srs16` passes | FR-2.3, FR-3.3, FR-3.6, FR-4.3, FR-5.2, FR-5.4, FR-5.5, FR-7.1, FR-7.3, FR-9.5, FR-11.2 | **Met (§10.4, 2026-12-19)** |
 | **AC-16** | S-1 and S-3 run; S-2 run and its exit applied to the question set; V-1 to V-10 pass in Penpot | FR-1, FR-4.1, FR-13, NFR-2, NFR-3, NFR-7 | Not run |
@@ -516,7 +543,7 @@ The model also has 14 `example`s checked by `decide`: the thresholds at 79, 80, 
 
 - **Whether a judgement is right.** Does the judge agree with a designer? That is a matter of evidence, measured by S-2 and the FR-12.3 log. It cannot be proven. The models show only that the product reads and delivers the judge's answers as specified.
 - FR-1 (request and answer shapes, the translation for OpenAI), FR-2.2 (routes and keys), FR-2.4, FR-2.5: unit tests (AC-1, AC-2) and S-1. The API is a vendor's, in alpha.
-- FR-3.1, FR-3.4, FR-3.5 (which unit is asked first, what goes in each request), FR-3.8 as code: unit tests (AC-3); the link from the Lean model to the code is the model-based test AC-6, not built yet.
+- FR-3.1, FR-3.4, FR-3.5 (which unit is asked first, what goes in each request), FR-3.8 as code: unit tests (AC-3); the link from the Lean model to the code is the model-based test AC-6 (§10.5).
 - FR-4.1 (picture size, first-screen cut), FR-4.2 (context), FR-4.4 and FR-4.5 (time limits, parallel requests): unit tests (AC-4), S-3. What Penpot's export draws is not modelled.
 - FR-5.1, FR-5.3 (the tool, the choice of screen in channel B, the review only when the receiving agent has `dismiss-suggestion`, sending a review with judgements only, recording at `commitReview` and dropping at `cancelReview`), FR-5.2's selection case and the fail-closed suggestion context (the model has one set of allowed screens), FR-10 (messages): tool and store tests (AC-5). The review round itself is SRS-15's Quint model.
 - FR-3.1 and FR-7.1 stale findings: the model's "flagged" set is what the code computes after leaving stale findings out; a unit test (AC-7).
@@ -552,7 +579,7 @@ The model also has 14 `example`s checked by `decide`: the thresholds at 79, 80, 
 | L12 | No cap on check requests | `within_budget`, `units_monotone`, example |
 | L13 | A run goes on for one more request after a breaker | `breaker_stops` |
 
-The theorems are proofs about the model, for all values, not a bounded check. The link from the model to the code does not exist yet: it will be the model-based test of AC-6 (seeded random inputs, bounds to record then). Until then AC-14 shows only that the rules as specified have the properties claimed.
+The theorems are proofs about the model, for all values, not a bounded check. The link from the model to the code is the model-based tests of §10.5, which are bounded.
 
 ### 10.4 Quint model of the cascade
 
@@ -600,7 +627,23 @@ Not in this model: the content of questions and answers (Lean); the confirm stag
 
 Results of 2026-12-20. Random simulation does not find the `G_BUDGET` mutant or reach `w_fullBudget`: it needs three of the four measurements flagged and nine steps in one order. Apalache finds it. So the simulation in `test:formal:srs16` is weak evidence for `inv_budget`; the Apalache run and `Budget.within_budget` in Lean are the evidence for it. A passing bounded check is evidence, not proof: the bounds are 10 steps for Apalache and 5,000 traces of 25 steps for simulation, with 2 screens, 4 measurements and 3 judgement keys.
 
-## 11. Implementation notes (planned, against SRS-15 v0.7)
+### 10.5 Model-based tests in the code (run 2026-12-20)
+
+These tests check the JavaScript against the Lean and Quint models. They run in `npm run test:all` (vitest, seeded, so every run is the same). A passing seeded test is evidence for the inputs it tried, not proof.
+
+| Test file | Checks the code against | Bounds |
+|---|---|---|
+| `src/utils/__tests__/judgeCombine.model.test.js` | `Classify`, `Twins`, `Combine` (§10.1): a transcription of the Lean definitions, and the theorems as properties | Exhaustive over the finite types; 30,401 score and confidence pairs; 5,000 seeded floats per theorem; 2,000 seeded pipelines |
+| `src/utils/__tests__/judgeCascade.model.test.js` | Quint invariants `inv_oneJudge`, `inv_respectSwitch`, `inv_breakerStops`, `inv_onlyFlagged`, `inv_noContrast`, `inv_budget`, `inv_failStops`, `inv_inTurn`; `Budget.lean` | 1,000 seeds |
+| `src/utils/__tests__/judgeBlock.model.test.js` | FR-9.1 and NFR-1 (the pure half: no warning is dropped from the block) | 1,000 seeds |
+| `src/stores/__tests__/beautyReview.judge.test.js` | NFR-1: the maths suggestions in the review are the same whatever the judge answers | 200 seeds |
+| `src/stores/__tests__/judgeChannels.model.test.js` | Quint invariants `inv_onlyTouched`, `inv_runs`, `inv_inTurn`, `inv_notDismissed` on the real stores | 300 seeds × 14 steps |
+| `src/utils/__tests__/judgeLog.model.test.js` | FR-12.3 counts | 500 seeds |
+| `src/stores/__tests__/settingsStore.aiSetup.test.js` | SRS-4's key-check invariants, with the judge switch as one more action | 100 seeds × 25 steps |
+
+During P1's review the 13 mutants of §10.3 were applied to the JS by hand, and `judgeCombine.model.test.js` caught each one (not repeated for this version). Result on 2026-12-20: the 20 SRS-16 test files pass (462 tests); `npm run test:all` passes (206 files, 3,764 tests); `npm run test:formal:srs16` passes.
+
+## 11. Implementation notes (as built)
 
 | Requirement | Where |
 |---|---|
@@ -612,12 +655,24 @@ Results of 2026-12-20. Random simulation does not find the `G_BUDGET` mutant or 
 | FR-5.3 | In `decide()` of `src/stores/beautyReview.js`: run, add the block, send with judgements only, record at `commitReview`, drop and abort at `cancelReview` |
 | FR-9.3 to FR-9.9 | New `src/utils/judgeBlock.js` (block, keys, folding), modelled on `formatSuggestionsBlock`; `promoted` in `eligibleSuggestions`; `recordGiven` with `J:` rule ids; the refusal text of `dismissSuggestion`; the agent rule in `COMMON_AGENT_INSTRUCTIONS` (`src/assets/tools/agentsTools.js`) |
 | FR-11 | A second group in `src/components/SettingsPanel/Guardrails/Guardrails.jsx` (reusing `Switch.jsx`); `$guardrails` booleans and `judgeModel` in `src/stores/settingsStore.js` |
-| FR-12 | `src/stores/beautyLog.js` (`J:` rule ids); the tool result's cost line, with SRS-14's price rules; SRS-14's `$usageLedger` (agent `background`) when SRS-14 is built |
+| FR-12 | `src/stores/beautyLog.js` (`J:` rule ids); `src/utils/judgeLog.js` (run counts, cost of a run); `recordDecisionCall` in `src/utils/usageRecorder.js` (SRS-14's ledger, agent `background`) |
+| Also built | `src/utils/judgeHash.js` (the key hash); `src/utils/judgePicture.js` (pictures and the first-screen cut, through a `frame` option of `look-at`'s picture function); `src/utils/judgeScreens.js` (which screens a channel may judge); `src/stores/judgeStore.js` (one run path for both channels); `src/utils/judgeSettingsView.js` and `src/components/SettingsPanel/Guardrails/JudgeGroup.jsx` (the Guardrails group) |
 | Formal | `specs/lean/srs16`, `specs/quint/srs16_judge_cascade.qnt`; `test:formal:srs16` in `package.json` |
 
 ### 11.1 Order of the parts
 
-Each part follows the four-role pattern of CLAUDE.md, on a feature branch made from `feat/srs-15-beauty-linter` (`e87b7c8`), and stops for the product owner to check.
+Each part followed the four-role pattern of CLAUDE.md on `feat/srs-16-judge-cascade` (from `main` at `a8f1383`). At the product owner's request the parts ran without a stop between them. P2 was built to the guide's documented shapes with a fake `fetch`; S-1 was not run.
+
+| Part | Commit | Review rounds |
+|---|---|---|
+| P1 | `d689441` | 1 |
+| P2 | `97a68b0` | 1 |
+| P3 | `06efef6` | 1 |
+| P4a (block, keys, `promoted`, dismissals) | `52af560` | 2 |
+| P4b (tool, channel B, settings, runs per message, agents) | `333dbf2` | 1 |
+| P5 | `21ee0ca` | 1 |
+
+Planned order:
 
 | Part | What | Needs | Covers |
 |---|---|---|---|
@@ -628,6 +683,22 @@ Each part follows the four-role pattern of CLAUDE.md, on a feature branch made f
 | P5 | The Guardrails group, `$guardrails` fields, the log; the cost row only if SRS-14 is built by then | P4 | FR-11, FR-12; AC-10, AC-11 |
 
 S-2 decides whether the question set is final before release. If it shows that neither judge agrees with a designer on these questions, the question set changes or this SRS stops.
+
+### 11.2 Readings chosen during the build
+
+Where the SRS left a choice, the build took these readings. Each is in the code and its tests; change the SRS or the code if one is wrong.
+
+- **B-5 checks.** The B-5 question is asked only for "sizes too close" findings, not for its line-length or line-height variants.
+- **Typicality wording.** The question reads "…pattern of <medium>", with the article part of the medium ("an ad"), so it never reads "a ad".
+- **Confirm stage.** FR-8.2's "at most 6" counts items: a breaker, or a question with its twin, is one item.
+- **Reversed options.** When a choice is asked again with its options reversed, `other` stays last.
+- **Cache key.** It includes the route.
+- **Runs per message.** A run is counted just before it starts and is never refunded. A refused call takes nothing.
+- **Dismissed maths findings.** A finding the agent dismissed or ignored gets no judgement line, in either channel (as Quint's `G_DISMISSED`).
+- **Pictures.** A screen that cannot reach 256 px gets a margin from a fixed ladder. At most 8 unit pictures are tried per run.
+- **Breakers.** When a breaker stops the run, the other breakers get the outcome `nothing`.
+- **Notes.** Notes and judge records stay out of SRS-15's `pendingAgent`.
+- **Default judge.** `judgeModel` defaults to `luna`, D-2a's proposal, until D-2a is decided.
 
 ## 12. Changes this SRS makes to other documents and code
 
@@ -640,6 +711,17 @@ S-2 decides whether the question set is final before release. If it shows that n
 | SRS-15 FR-8; `beautyLog.js` | Counts under `J:` rule ids (FR-12.3) |
 | `TURN_LIMITS` (`src/stores/turnBudget.js`) | `judgeRuns: 2`, kept across the review turn (FR-5.4) |
 | Agents with `beauty-check` | Also get `beauty-judge` (FR-5.1) |
-| SRS-14 FR-1.3, FR-7; `src/assets/openaiPrices.js` | Decision calls are recorded like the other background calls, under the agent `background`, labelled "Design judge (<judge>)", when SRS-14 is built (FR-12.1). If S-1 finds that OpenRouter's list has no price for the Luna Decisions model, its price from OpenAI's pricing page is added to `OPENAI_TEXT_PRICES` (SRS-14 FR-3.8), with the date it was read |
+| SRS-14 FR-1.3, FR-7; `src/assets/openaiPrices.js` | Decision calls are recorded like the other background calls, under the agent `background`, labelled "Design judge (<judge>)" (FR-12.1); built as `recordDecisionCall` with entries of `kind: 'decision'` and a `label`. If S-1 finds that OpenRouter's list has no price for the Luna Decisions model, its price from OpenAI's pricing page is added to `OPENAI_TEXT_PRICES` (SRS-14 FR-3.8), with the date it was read |
 
-The SRS-15 and SRS-14 documents are not edited yet; they are updated when this SRS is accepted. The code changes are made by the parts of §11.1.
+Changes the build added beyond the planned ones:
+
+| Code | Change |
+|---|---|
+| `lintNow` (`src/stores/beautyLintStore.js`) | A `withTree` option: the reply also holds the lint tree, for the judge's units |
+| `recordGiven` (`src/stores/beautyLintStore.js`) | `asNote` and `label` options; a stored dismissal has a 7th element |
+| `src/utils/beautyRulesInfo.js` | `ruleInfo` and `buildView` know `J:` ids, with `group: 'judge'`; a `judge` level in `bump` |
+| `src/assets/tools/lookAtTool.js` | A `frame` option of the picture function (no change without it) |
+| `src/utils/usageRecorder.js`, `src/utils/usageLabels.js` (SRS-14) | `recordDecisionCall`; the Background row reads "Background (titles, images, design judge)" |
+| SRS-17 | Q-1 to Q-10 have no question (FR-7.3); nothing else changes |
+
+The SRS-14, SRS-15 and SRS-17 documents are not edited yet; they are updated when this SRS is accepted.
