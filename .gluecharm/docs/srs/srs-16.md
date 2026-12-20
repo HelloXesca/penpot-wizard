@@ -311,8 +311,8 @@ A warning from the maths reaches the agent on every path of diagram 2: the judge
   reviewer would say at a glance. It can be wrong, it cannot measure, and it may be swayed by text
   inside the design. You make the call: fix it, or call dismiss-suggestion with its key and a reason.
   To see one first, call look-at with its shape ids.
-  Profile (0 to 3): structure 2.6, engagement 1.4, colour 2.2, craft 2.7, calm 2.1.
-  - [j4c1] Confirmed, Home › Pricing: maths: balance, centre of mass 9% left of the middle; judge: heavy left (0.86).
+  Profile (0 to 3): structure 2.6, colour 2.2, craft 2.7, calm 2.1.
+  - [k4c1] Confirmed, Home › Pricing: maths: balance, centre of mass 9% left of the middle; judge: heavy left (0.86).
   - [j9a0] Looks wrong, Home: no clear focal point (focal point 0.12, competing elements 0.88).
   - [k7f2] Probably intended, Home › Hero: maths: type sizes 22 and 24 px are close; judge: the heading levels read apart (0.90).
   - [j2e7] Unsure, Home: do related elements sit together? (0.55, then 0.61 and 0.38 when asked again).
