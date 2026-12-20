@@ -1,3 +1,4 @@
+import { deleteUsageFromStorage } from './usageStorage';
 import {
   $conversationsMetadata,
   deleteConversationMetadata
@@ -83,6 +84,7 @@ const isQuotaExceededError = (error) =>
  */
 export const deleteConversationData = (conversationId) => {
   deleteMessagesFromStorage(conversationId);
+  deleteUsageFromStorage(conversationId); // SRS-14 FR-6.1
   deleteConversationMetadata(conversationId);
 };
 
