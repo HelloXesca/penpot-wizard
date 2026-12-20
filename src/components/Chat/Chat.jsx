@@ -6,10 +6,12 @@ import ToolApproval from './ToolApproval/ToolApproval'
 import StartPage from './StartPage/StartPage'
 import SettingsPanel from '@/components/SettingsPanel/SettingsPanel'
 import ConversationHistoryPanel from '@/components/ConversationHistoryPanel/ConversationHistoryPanel'
+import FileTreePanel from '@/components/FileTreePanel/FileTreePanel'
 import StreamingCancelDialog from '@/components/StreamingCancelDialog/StreamingCancelDialog'
 import { $activeConversationId, loadActiveConversation } from '@/stores/activeConversationStore'
 import { $isSettingsPanelOpen, closeSettingsPanel, openSettingsPanel } from '@/stores/settingsPanelStore'
 import { $isConversationHistoryPanelOpen, closeConversationHistoryPanel } from '@/stores/conversationHistoryPanelStore'
+import { $isFileTreePanelOpen, closeFileTreePanel } from '@/stores/fileTreePanelStore'
 import { $isConnected } from '@/stores/settingsStore'
 import { $showCancelDialog, $streamingMessage, isStreaming, setPendingAction } from '@/stores/streamingMessageStore'
 import { handleContinueStreaming, handleCancelStreaming } from '@/stores/conversationActionsStore'
@@ -32,6 +34,7 @@ function Chat() {
   const streamingMessage = useStore($streamingMessage)
   const isSettingsPanelOpen = useStore($isSettingsPanelOpen)
   const isConversationHistoryPanelOpen = useStore($isConversationHistoryPanelOpen)
+  const isFileTreePanelOpen = useStore($isFileTreePanelOpen)
   const isConnected = useStore($isConnected)
 
   // Load messages when component mounts if there's an active conversation ID
@@ -94,6 +97,12 @@ function Chat() {
       <ConversationHistoryPanel
         isOpen={isConversationHistoryPanelOpen}
         onClose={closeConversationHistoryPanel}
+      />
+
+      {/* File hierarchy panel (SRS-19) */}
+      <FileTreePanel
+        isOpen={isFileTreePanelOpen}
+        onClose={closeFileTreePanel}
       />
 
       {/* Streaming cancellation dialog */}

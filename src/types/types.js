@@ -37,6 +37,8 @@ export const ClientQueryType = {
   GET_TURN_CHANGES: 'GET_TURN_CHANGES',
   // SRS-15 FR-24: look-at (read only; steps inspect, tree, export)
   LOOK_AT: 'LOOK_AT',
+  // SRS-19 FR-3.1: pages and layer tree (read only, from the panel)
+  GET_FILE_TREE: 'GET_FILE_TREE',
   SCRIPT_CAPS: 'SCRIPT_CAPS',
   SCRIPT_RUN: 'SCRIPT_RUN',
   SCRIPT_ABORT: 'SCRIPT_ABORT',

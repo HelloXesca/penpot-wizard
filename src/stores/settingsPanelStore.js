@@ -1,9 +1,11 @@
 import { atom } from 'nanostores';
+import { closeOtherHeaderPanels, registerHeaderPanel } from './headerPanels';
 
 export const $isSettingsPanelOpen = atom(false);
 export const $isSettingsPanelClosing = atom(false);
 
 export function openSettingsPanel() {
+  closeOtherHeaderPanels('settings');
   $isSettingsPanelClosing.set(false);
   $isSettingsPanelOpen.set(true);
 }
@@ -24,3 +26,5 @@ export function toggleSettingsPanel() {
     openSettingsPanel();
   }
 }
+
+registerHeaderPanel('settings', closeSettingsPanel);
