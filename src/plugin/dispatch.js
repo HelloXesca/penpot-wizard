@@ -43,6 +43,7 @@ import {
 import { handleCheckLayout, handleRenderPreview } from './reviewHandlers';
 import { handleLintDesign } from './lintHandlers';
 import { handleLookAt } from './lookAtHandlers';
+import { handleGetFileTree } from './fileTreeHandlers';
 import { handleGetFileSkills, handleWriteFileSkill, handleDeleteFileSkill } from './skillHandlers';
 import { API10_HANDLERS } from './api10';
 import { LEGACY_GATE } from './api10/legacyGate';
@@ -186,6 +187,9 @@ async function dispatchLegacy(type, payload) {
 
     case ClientQueryType.LOOK_AT:
       return await handleLookAt(payload);
+
+    case ClientQueryType.GET_FILE_TREE:
+      return handleGetFileTree(payload);
 
     case ClientQueryType.GET_TURN_CHANGES:
       return handleTurnChanges();
