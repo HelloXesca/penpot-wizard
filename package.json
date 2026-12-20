@@ -23,7 +23,7 @@
     "test:ui": "vitest --ui",
     "generate:icon-lists": "node scripts/generateIconLists.js",
     "test:all": "vitest run && eslint . --quiet && npm run build && npm run check:traceability && npm run check:readme && npm run test:formal",
-    "test:formal": "quint typecheck specs/quint/srs3_code_mode.qnt && quint typecheck specs/quint/srs3_hardening.qnt && quint typecheck specs/quint/srs3_orchestration.qnt && quint run specs/quint/srs3_code_mode.qnt --invariant=all_inv --max-samples=3000 --max-steps=20 && quint run specs/quint/srs3_hardening.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && quint run specs/quint/srs3_orchestration.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && npm run test:formal:srs3-probe && npm run test:formal:srs5 && npm run test:formal:srs6 && npm run test:formal:srs7 && npm run test:formal:srs8 && npm run test:formal:srs10 && npm run test:formal:srs11 && npm run test:formal:srs12 && npm run test:formal:srs13 && npm run test:formal:srs14 && npm run test:formal:srs15 && npm run test:formal:srs16 && npm run test:formal:srs17 && npm run test:formal:srs18 && npm run test:formal:srs19",
+    "test:formal": "quint typecheck specs/quint/srs3_code_mode.qnt && quint typecheck specs/quint/srs3_hardening.qnt && quint typecheck specs/quint/srs3_orchestration.qnt && quint run specs/quint/srs3_code_mode.qnt --invariant=all_inv --max-samples=3000 --max-steps=20 && quint run specs/quint/srs3_hardening.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && quint run specs/quint/srs3_orchestration.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && npm run test:formal:srs3-probe && npm run test:formal:srs5 && npm run test:formal:srs6 && npm run test:formal:srs7 && npm run test:formal:srs8 && npm run test:formal:srs10 && npm run test:formal:srs11 && npm run test:formal:srs12 && npm run test:formal:srs13 && npm run test:formal:srs14 && npm run test:formal:srs15 && npm run test:formal:srs16 && npm run test:formal:srs17 && npm run test:formal:srs18 && npm run test:formal:srs19 && npm run test:formal:srs20",
     "test:formal:srs3-probe": "quint typecheck specs/quint/srs3_probe_retry.qnt && quint run specs/quint/srs3_probe_retry.qnt --invariant=all_inv --max-samples=5000 --max-steps=30",
     "test:formal:srs5": "cd specs/lean/srs5 && lake build",
     "test:formal:srs6": "quint typecheck specs/quint/srs6_delegation.qnt && quint run specs/quint/srs6_delegation.qnt --invariant=all_inv --max-samples=5000 --max-steps=25",
@@ -38,7 +38,8 @@
     "test:formal:srs16": "quint typecheck specs/quint/srs16_judge_cascade.qnt && quint run specs/quint/srs16_judge_cascade.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && cd specs/lean/srs16 && lake build",
     "test:formal:srs17": "cd specs/lean/srs17 && lake build",
     "test:formal:srs18": "quint typecheck specs/quint/srs18_mermaid_render.qnt && quint run specs/quint/srs18_mermaid_render.qnt --invariant=all_inv --max-samples=5000 --max-steps=25",
-    "test:formal:srs19": "quint typecheck specs/quint/srs19_file_hierarchy.qnt && quint run specs/quint/srs19_file_hierarchy.qnt --invariant=all_inv --max-samples=5000 --max-steps=25"
+    "test:formal:srs19": "quint typecheck specs/quint/srs19_file_hierarchy.qnt && quint run specs/quint/srs19_file_hierarchy.qnt --invariant=all_inv --max-samples=5000 --max-steps=25",
+    "test:formal:srs20": "quint typecheck specs/quint/srs20_guardrails_settings.qnt && quint run specs/quint/srs20_guardrails_settings.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && quint test specs/quint/srs20_guardrails_settings.qnt"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.18",
