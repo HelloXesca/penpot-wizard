@@ -314,7 +314,7 @@ All decisions are taken. The research behind each is in [srs-20-decisions.md](sr
 
 | ID | Question | Decision | Status |
 |---|---|---|---|
-| D-1 | Is the Opinion type on for a new install? | **On.** SRS-20 does not wait for SRS-16 S-1 or S-2: the product owner validates the judge by hand. Existing users keep their current setting through the migration (`judge` was off by default, so most stay off) (FR-2.6, FR-11.7) | **Decided** (product owner, 2026-12-20) |
+| D-1 | Is the Opinion type on for a new install? | **On.** SRS-20 does not wait for SRS-16 S-1 or S-2: the product owner validates the judge by hand. Existing users keep their current setting through the migration (`judge` was off by default, so most stay off) (FR-2.6, FR-11.7) | **Decided** (product owner, 2026-12-20) Existing user = a provider or key is already stored, even with no `guardrails` key; only a true fresh install gets Opinion on (confirmed by the owner, 2026-12-20, during P1) |
 | D-2 | Lint Issue level | No lint rule reports Issue in SRS-20. A later SRS defines lint issues (for example Q-6 texts drawn over each other, B-4 contrast under 3:1). The list under the message box shows a level section only when it has findings, and the copy says "findings", not "issues" (FR-2.1, FR-5.2) | **Decided** (recommendation accepted by the product owner, 2026-12-20) |
 | D-3 | Levels a rule does not report | **Hidden.** Each rule shows only the levels it reports; a rule with one level has no expand arrow. No locked rows. Grading every rule into Issue / Warning / Hint is left to a later SRS (FR-3.4, FR-3.7, FR-4.4) | **Decided** (product owner, 2026-12-20) |
 | D-4 | Per-rule switches for Opinion rules and the fixed question set | Ask only the questions of rules that run (FR-6.3). The set, its version and the budget do not change; the cache already keys on question names. SRS-16 S-2 also runs one subset request and compares it with the full set (§8.1) | **Decided** (recommendation accepted by the product owner, 2026-12-20) |
@@ -525,33 +525,33 @@ Defaults: **S** Show me, **A** Send to agent, **E** End of turn, for each report
 | 5 | Q-3 | q-3 | Lint | Spacing | Empty space | W | W: S A |
 | 6 | Q-4 | q-4 | Lint | Spacing | Spacing rhythm | H | H: S |
 | 7 | Q-5 | q-5 | Lint | Spacing | Crowded neighbours | W | W: S A |
-| 8 | J:proximity | j-proximity | Opinion | Spacing | Related elements together | W, H | W: A; H: A |
+| 8 | J:proximity | j-proximity | Opinion | Spacing | Related items apart | W, H | W: A; H: A |
 | 9 | B-1 | b-1 | Lint | Composition | Off centre | W | W: S A |
 | 10 | B-2 | b-2 | Lint | Composition | Nearly aligned | W | W: S A |
 | 11 | B-7 | b-7 | Lint | Composition | Balance | W (confirmed), H | W: A; H: (none) |
 | 12 | B-10 | b-10 | Lint | Composition | Alignment lines | W (confirmed), H | W: A; H: S |
 | 13 | B-10T | b-10t | Lint | Composition | Rule of thirds | H | H: (none) |
-| 14 | J:structure | j-structure | Opinion | Composition | Clear structure | W, H | W: A; H: A |
-| 15 | J:pragnanz | j-pragnanz | Opinion | Composition | Simple overall structure | W, H | W: A; H: A |
-| 16 | J:focal_point | j-focal-point | Opinion | Composition | Focal point | W, H | W: A; H: A |
+| 14 | J:structure | j-structure | Opinion | Composition | Unclear structure | W, H | W: A; H: A |
+| 15 | J:pragnanz | j-pragnanz | Opinion | Composition | Hard to read at a glance | W, H | W: A; H: A |
+| 16 | J:focal_point | j-focal-point | Opinion | Composition | No focal point | W, H | W: A; H: A |
 | 17 | B-4 | b-4 | Lint | Readability | Low contrast | W | W: S A |
 | 18 | B-5 | b-5 | Lint | Readability | Type sizes too close | W (confirmed), H | W: A; H: S |
 | 19 | Q-9 | q-9 | Lint | Readability | Small targets and text | W, H | W: S A; H: S |
 | 20 | J:unreadable | j-unreadable | Opinion | Readability | Unreadable text | I, H | I: A; H: A |
-| 21 | J:figure_ground | j-figure-ground | Opinion | Readability | Stands out from the background | W, H | W: A; H: A |
+| 21 | J:figure_ground | j-figure-ground | Opinion | Readability | Blends into the background | W, H | W: A; H: A |
 | 22 | B-8 | b-8 | Lint | Colour | Colour harmony | W (confirmed), H | W: A; H: S |
 | 23 | J:clash | j-clash | Opinion | Colour | Colours clash | I, H | I: A; H: A |
-| 24 | J:colour | j-colour | Opinion | Colour | Colours work together | W, H | W: A; H: A |
+| 24 | J:colour | j-colour | Opinion | Colour | Mismatched colours | W, H | W: A; H: A |
 | 25 | B-9 | b-9 | Lint | Consistency | Near-duplicate values | W, H | W: S A; H: S |
 | 26 | B-11 | b-11 | Lint | Consistency | Repeated parts | W | W: S A |
 | 27 | Q-8 | q-8 | Lint | Consistency | Card paddings | H | H: S |
-| 28 | J:similarity | j-similarity | Opinion | Consistency | Same role looks alike | W, H | W: A; H: A |
+| 28 | J:similarity | j-similarity | Opinion | Consistency | Inconsistent look for the same role | W, H | W: A; H: A |
 | 29 | Q-6 | q-6 | Lint | Finish | Text that does not fit | W | W: S A |
 | 30 | Q-7 | q-7 | Lint | Finish | Incomplete repeats | H | H: S |
 | 31 | Q-10 | q-10 | Lint | Finish | Nested corner radii | H | H: S |
 | 32 | J:overlap | j-overlap | Opinion | Finish | Hidden content | I, H | I: A; H: A |
 | 33 | J:broken | j-broken | Opinion | Finish | Broken layout | I, H | I: A; H: A |
-| 34 | J:engagement | j-engagement | Opinion | Finish | Engaging design | W, H | W: A; H: A |
-| 35 | J:craft | j-craft | Opinion | Finish | Careful details | W, H | W: A; H: A |
+| 34 | J:engagement | j-engagement | Opinion | Finish | Generic look | W, H | W: A; H: A |
+| 35 | J:craft | j-craft | Opinion | Finish | Rough details | W, H | W: A; H: A |
 
 Totals: Spacing 8 (7 Lint, 1 Opinion), Composition 8 (5, 3), Readability 5 (3, 2), Colour 3 (1, 2), Consistency 4 (3, 1), Finish 7 (3, 4); 35 rules, 22 Lint and 13 Opinion. Checked against `BEAUTY_RULES` (22 entries, B-10T included, `src/utils/beautyRulesInfo.js`) and the 4 breakers and 9 pairs of `QUESTION_SET`. Reported levels: 30 Lint (14 rules with one level, 4 with Warning and Hint, 4 with a confirmed Warning and Hint) and 26 Opinion, 56 in all; the 14 one-level rules have no expand arrow. Opinion names for pairs and breakers are new; they follow the wording tables in `judgeBlock.js:41-58` and the mock where it named them. End of turn is off for every rule by default.

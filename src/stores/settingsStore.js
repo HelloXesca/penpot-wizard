@@ -29,7 +29,10 @@ import {
   imageProviderOf,
   isProviderInUse,
   migrateLegacySettings,
+  decodeLevelEnabled,
+  LEVEL_ENABLED_DEFAULT,
 } from './aiSetupLogic';
+import { GUARDRAILS_V2_KEY, emptyGuardrailsV2, decodeGuardrailsV2, migrateGuardrails } from '@/utils/guardrailSettings';
 
 const json = { encode: JSON.stringify, decode: JSON.parse };
 const bool = { encode: (v) => String(v), decode: (v) => v === 'true' };
@@ -537,3 +540,51 @@ export function activeRuleIds(g = $guardrails.get(), purpose = 'row') {
     return sw.show || (g.suggest && sw.suggest);
   }).map((r) => r.id);
 }
+
+// --- SRS-20 Guardrails v2 and Models switches (FR-11). Data only: nothing reads these yet (P2 to P5). ---
+// Keys: guardrails.v2, decisionModel, decisionsEnabled, imagesEnabled, levelEnabled, decisionModelNote.
+const boolOn = { encode: (v) => String(v), decode: (v) => v !== 'false' };
+
+/** FR-11.1: only the deltas from the registry defaults are stored. */
+export const $guardrailsV2 = persistentAtom(GUARDRAILS_V2_KEY, emptyGuardrailsV2(), { encode: JSON.stringify, decode: decodeGuardrailsV2 });
+/** FR-11.6, FR-11.4: which decision model answers the Opinion rules. */
+export const $decisionModel = persistentAtom('decisionModel', 'luna', { encode: (v) => String(v), decode: (v) => (v === 'jev' ? 'jev' : 'luna') });
+export const $decisionsEnabled = persistentAtom('decisionsEnabled', true, boolOn);
+export const $imagesEnabled = persistentAtom('imagesEnabled', true, boolOn);
+export const $levelEnabled = persistentAtom('levelEnabled', { ...LEVEL_ENABLED_DEFAULT }, { encode: JSON.stringify, decode: decodeLevelEnabled });
+/** true = the FR-11.4 note has not been shown yet (P4 shows DECISION_MODEL_NOTE, then sets it back to false). */
+export const $decisionModelNote = persistentAtom('decisionModelNote', false, bool);
+
+const OLD_GUARDRAILS_KEY = 'guardrails';
+
+/**
+ * SRS-20 FR-11.2, run once at load while `guardrails.v2` is absent. SRS-20 D-1 / FR-2.6 ("existing users keep their
+ * setting"), reading recorded for the owner:
+ *  - `guardrails` stored: migrate it.
+ *  - none, but the user is already set up (a stored provider or API key): migrate the old defaults (Opinion off).
+ *  - neither (a fresh install): write an empty v2, so a later load is never mistaken for an existing user.
+ * The old key is only read, never written or removed (FR-11.5, D-15).
+ */
+export function migrateGuardrailsOnce() {
+  const storage = globalThis.localStorage; // the same storage the atoms use
+  if (!storage) return false;
+  let oldRaw;
+  let setUp = false;
+  try {
+    if (storage.getItem(GUARDRAILS_V2_KEY) != null) return false;
+    oldRaw = storage.getItem(OLD_GUARDRAILS_KEY);
+    setUp = ['aiPrimaryProvider', 'openaiApiKey', 'openrouterApiKey'].some((k) => (storage.getItem(k) ?? '').trim() !== '');
+  } catch { return false; }
+  let v2 = emptyGuardrailsV2();
+  if (oldRaw != null || setUp) {
+    const m = migrateGuardrails(decodeGuardrails(oldRaw), { primaryProvider: $primaryProvider.get() });
+    v2 = m.v2;
+    $decisionModel.set(m.decisionModel);
+    $decisionModelNote.set(m.showDecisionModelNote);
+  }
+  try { storage.setItem(GUARDRAILS_V2_KEY, JSON.stringify(v2)); } catch { /* quota: the atom below still holds it */ }
+  $guardrailsV2.set(v2);
+  return true;
+}
+
+migrateGuardrailsOnce();

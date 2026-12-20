@@ -34,6 +34,25 @@ export const TIERS = ['luna', 'terra', 'sol', 'astra'];
 
 export const isLevel = (level) => LEVELS.includes(level);
 
+/** SRS-20 FR-11.6: the levels shown in the picker; all on by default. */
+export const LEVEL_ENABLED_DEFAULT = Object.freeze({ ultra: true, high: true, medium: true, low: true });
+
+/** FR-11.6, FR-8.2: a stored value to the four booleans; a bad value, or every level off, reads as all on. */
+export function decodeLevelEnabled(raw) {
+  let v;
+  try { v = JSON.parse(raw); } catch { return { ...LEVEL_ENABLED_DEFAULT }; }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return { ...LEVEL_ENABLED_DEFAULT };
+  const out = Object.fromEntries(LEVELS.map((l) => [l, typeof v[l] === 'boolean' ? v[l] : true]));
+  return LEVELS.some((l) => out[l]) ? out : { ...LEVEL_ENABLED_DEFAULT };
+}
+
+/**
+ * FR-11.6. Pure, NOT run in P1: P5 runs it once and then sets the selection to the provider's default
+ * (`pickDefaultModel`). Running it now would change today's behaviour, because nothing reads `$imagesEnabled` yet.
+ */
+export const imagesEnabledFromLegacy = (selectedImageModel, imageList) =>
+  !(selectedImageModel === '' && Array.isArray(imageList) && imageList.length > 0);
+
 /** FR-1.2: text of one picker option, e.g. "High · Harder tasks, slower · gpt-6.3-sol". */
 export const levelOptionText = (level, modelId) =>
   [LEVEL_INFO[level].label, LEVEL_INFO[level].hint, modelId].filter(Boolean).join(' · ');
