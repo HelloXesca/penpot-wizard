@@ -3,7 +3,7 @@
 **Document ID:** SRS-15
 **Title:** A design linter that measures what the agents drew (centring, alignment, spacing, contrast, type scale, proximity, balance, colour harmony and consistency) at every level of the design, from the page to each section, component, control and icon, and shows its findings under the message box and gives them to the agent as suggestions, with on/off switches in a new Guardrails tab of Settings, and a `look-at` tool that lets the agent see any object, zoomed and in context
 **Version:** 0.8 (implemented, 2026-12-20)
-**Status:** Implemented on branch `feat/srs-15-beauty-linter` (not committed), every part reviewed (four-role pattern). D-14, D-17 to D-19 decided; D-14 updated by the user on 2026-12-19 (`beauty-check` returns every finding, FR-21.11); D-1 to D-13, D-15, D-16 implemented as proposed, still to confirm (product owner). Spikes S-1 to S-7 run by reading code (§8): S-1, S-2, S-4, S-7 resolved; S-3, S-5, S-6 partly, with live checks listed in §8.8. Formal models checked (§10); live checks V-1 to V-13 and L-1 to L-8 not run (AC-12)
+**Status:** Implemented, every part reviewed (four-role pattern), merged to `main` (PR #18, `a8f1383`). D-14, D-17 to D-19 decided; D-14 updated by the user on 2026-12-19 (`beauty-check` returns every finding, FR-21.11); D-1 to D-13, D-15, D-16 implemented as proposed, still to confirm (product owner). Spikes S-1 to S-7 run by reading code (§8): S-1, S-2, S-4, S-7 resolved; S-3, S-5, S-6 partly, with live checks listed in §8.8. Formal models checked (§10); live checks V-1 to V-13 and L-1 to L-8 not run (AC-12)
 **Last updated:** 2026-12-20
 
 ### Changes from version 0.7 (beauty-check returns every finding)

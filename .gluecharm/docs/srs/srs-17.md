@@ -3,7 +3,7 @@
 **Document ID:** SRS-17
 **Title:** Ten visual quality rules (side margins, edge crowding, empty space, spacing rhythm, crowded neighbours, text that does not fit, incomplete repeats, card paddings, small targets and text, nested corner radii) added to the SRS-15 linter, with the same findings, suggestions and switches
 **Version:** 0.2 (as built, 2026-12-20)
-**Status:** Implemented (not committed). D-1 to D-8 implemented as proposed, still to confirm (product owner). Formal model checked (§10); model-based tests AC-9 pass. Spec corrections and choices in §12
+**Status:** Implemented, merged to `main` (PR #20, `841eb08`). D-1 to D-8 implemented as proposed, still to confirm (product owner). Formal model checked (§10); model-based tests AC-9 pass. Spec corrections and choices in §12
 **Last updated:** 2026-12-20
 **Depends on:** SRS-15 v0.8 (lint engine, design units, finding format, suggestions, Guardrails tab; committed as `e87b7c8` and `635bce1`), SRS-5 (layout check)
 

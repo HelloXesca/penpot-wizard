@@ -3,7 +3,7 @@
 **Document ID:** SRS-14
 **Title:** Show what each agent and each conversation has cost, using the cost OpenRouter returns with every call and, for OpenAI, an estimate from token counts and OpenRouter's public price list
 **Version:** 0.5 (implemented 2026-12-20)
-**Status:** Implemented on branch `feat/srs-14-session-cost`. D-1 decided; D-2 to D-5 implemented as proposed (to confirm, product owner). Open: Spike S-1 and V-1 to V-4 (need real keys and Penpot)
+**Status:** Implemented, merged to `main` (PR #19, `27383b6`). D-1 decided; D-2 to D-5 implemented as proposed (to confirm, product owner). Open: Spike S-1 and V-1 to V-4 (need real keys and Penpot)
 **Last updated:** 2026-12-20
 
 ### Changes from version 0.4 (implementation)
