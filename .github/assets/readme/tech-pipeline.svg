@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-labelledby="tp-title tp-desc" font-family="DM Sans, system-ui, sans-serif" stroke-linecap="round" stroke-linejoin="round">
+<title id="tp-title">From a change to confidence</title>
+<desc id="tp-desc">A pipeline of six stations joined by arrows: a change, then tests (Vitest, 3,700+), traceability (requirement IDs), the build (no eval in the bundle), a real Penpot run (end-to-end and security) and a formal check (Quint, bounded, and Lean 4). A dashed return arrow from the last station to the first is labelled fix, repeat.</desc>
+<rect data-readme-bg="" width="1200" height="300" rx="20" fill="#f3f5f1"/>
+<g id="tp-rail">
+<path d="M108 44H1092" fill="none" stroke="#e2e6df" stroke-width="10"/>
+<path d="M142 44H256.8" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<path d="M270.8 44L257.3 51.2L257.3 36.8z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M338.8 44H453.6" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<path d="M467.6 44L454.1 51.2L454.1 36.8z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M535.6 44H650.4" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<path d="M664.4 44L650.9 51.2L650.9 36.8z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M732.4 44H847.2" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<path d="M861.2 44L847.7 51.2L847.7 36.8z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M929.2 44H1044" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<path d="M1058 44L1044.5 51.2L1044.5 36.8z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+</g>
+<g id="tp-return">
+<path d="M1092 232V250a12 12 0 0 1-12 12H120a12 12 0 0 1-12-12V242" fill="none" stroke="#ff8fab" stroke-width="3" stroke-dasharray="9 8"/>
+<path d="M108 231L113.6 241.5L102.4 241.5z" fill="#ff8fab" stroke="#ff8fab" stroke-width="2.5"/>
+<rect x="520" y="244" width="160" height="38" rx="19" fill="#ffffff" stroke="#ff8fab" stroke-width="2.5"/>
+<text x="600" y="270" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">fix, repeat</text>
+</g>
+<g id="tp-station-1-change">
+<rect x="25" y="89" width="176" height="140" rx="16" fill="#1f4d3a"/><rect x="20" y="84" width="176" height="140" rx="16" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="108" cy="44" r="28" fill="#fff6e8" stroke="#1f4d3a" stroke-width="3"/>
+<g transform="translate(108 44) scale(1.15)"><path d="M0-13V1M-7-6H7M-7 10H7" fill="none" stroke="#1f4d3a" stroke-width="3"/></g>
+<text x="108" y="162" font-size="24" fill="#fff6e8" font-weight="700" text-anchor="middle">Change</text>
+</g>
+<g id="tp-station-2-tests">
+<rect x="221.8" y="89" width="176" height="140" rx="16" fill="#1f4d3a"/><rect x="216.8" y="84" width="176" height="140" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="304.8" cy="44" r="28" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="3"/>
+<g transform="translate(304.8 44) scale(1.15)"><path d="M-3-15v10l-9 16a2 2 0 0 0 2 3h20a2 2 0 0 0 2-3l-9-16v-10" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><path d="M-8 3h16l4.5 8h-25z" fill="#4fb37a" stroke="#1f4d3a" stroke-width="0"/><path d="M-6-15h12" fill="none" stroke="#1f4d3a" stroke-width="2.5"/></g>
+<circle cx="326.8" cy="22" r="11" fill="#4fb37a" stroke="#ffffff" stroke-width="2.5"/>
+<path d="M322.3 22l3.5 3.5 6-7" fill="none" stroke="#ffffff" stroke-width="3"/>
+<text x="304.8" y="126" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">Tests</text>
+<text x="304.8" y="174" font-size="22" fill="#3f6b57" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">Vitest,</text>
+<text x="304.8" y="200" font-size="22" fill="#3f6b57" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">3,700+</text>
+</g>
+<g id="tp-station-3-traceability">
+<rect x="418.6" y="89" width="176" height="140" rx="16" fill="#1f4d3a"/><rect x="413.6" y="84" width="176" height="140" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="501.6" cy="44" r="28" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="3"/>
+<g transform="translate(501.6 44) scale(1.15)"><path d="M-13 1l12-12h12v12l-12 12z" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/><circle cx="5" cy="-5" r="2.5" fill="#1f4d3a"/></g>
+<circle cx="523.6" cy="22" r="11" fill="#4fb37a" stroke="#ffffff" stroke-width="2.5"/>
+<path d="M519.1 22l3.5 3.5 6-7" fill="none" stroke="#ffffff" stroke-width="3"/>
+<text x="501.6" y="126" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">Traceability</text>
+<text x="501.6" y="174" font-size="22" fill="#3f6b57" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">requirement</text>
+<text x="501.6" y="200" font-size="22" fill="#3f6b57" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">IDs</text>
+</g>
+<g id="tp-station-4-build">
+<rect x="615.4" y="89" width="176" height="140" rx="16" fill="#1f4d3a"/><rect x="610.4" y="84" width="176" height="140" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="698.4" cy="44" r="28" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="3"/>
+<g transform="translate(698.4 44) scale(1.15)"><rect x="-12" y="-11" width="24" height="22" rx="4" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/><path d="M-12-3H12M0-11v8" fill="none" stroke="#1f4d3a" stroke-width="2.5"/></g>
+<circle cx="720.4" cy="22" r="11" fill="#4fb37a" stroke="#ffffff" stroke-width="2.5"/>
+<path d="M715.9 22l3.5 3.5 6-7" fill="none" stroke="#ffffff" stroke-width="3"/>
+<text x="698.4" y="126" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">Build</text>
+<text x="698.4" y="174" font-size="22" fill="#3f6b57" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">no eval in</text>
+<text x="698.4" y="200" font-size="22" fill="#3f6b57" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">the bundle</text>
+</g>
+<g id="tp-station-5-real-penpot">
+<rect x="812.2" y="89" width="176" height="140" rx="16" fill="#1f4d3a"/><rect x="807.2" y="84" width="176" height="140" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="895.2" cy="44" r="28" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="3"/>
+<g transform="translate(895.2 44) scale(1.15)"><rect x="-15" y="-12" width="30" height="24" rx="4" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><path d="M-4-6L6 0-4 6z" fill="#4fb37a" stroke="#1f4d3a" stroke-width="2.5"/></g>
+<circle cx="917.2" cy="22" r="11" fill="#4fb37a" stroke="#ffffff" stroke-width="2.5"/>
+<path d="M912.7 22l3.5 3.5 6-7" fill="none" stroke="#ffffff" stroke-width="3"/>
+<text x="895.2" y="110" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">Real Penpot</text>
+<text x="895.2" y="138" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">run</text>
+<text x="895.2" y="174" font-size="22" fill="#3f6b57" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">end-to-end</text>
+<text x="895.2" y="200" font-size="22" fill="#3f6b57" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">+ security</text>
+</g>
+<g id="tp-station-6-formal-check">
+<rect x="1009" y="89" width="176" height="140" rx="16" fill="#1f4d3a"/><rect x="1004" y="84" width="176" height="140" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="1092" cy="44" r="28" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="3"/>
+<g transform="translate(1092 44) scale(1.15)"><path d="M-11 8L0-10 11 8z" fill="none" stroke="#1f4d3a" stroke-width="2.5"/><circle cx="-11" cy="8" r="4.5" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/><circle cx="0" cy="-10" r="4.5" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><circle cx="11" cy="8" r="4.5" fill="#4fb37a" stroke="#1f4d3a" stroke-width="2.5"/></g>
+<circle cx="1114" cy="22" r="11" fill="#4fb37a" stroke="#ffffff" stroke-width="2.5"/>
+<path d="M1109.5 22l3.5 3.5 6-7" fill="none" stroke="#ffffff" stroke-width="3"/>
+<text x="1092" y="126" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">Formal check</text>
+<text x="1092" y="174" font-size="22" fill="#3f6b57" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">Quint +</text>
+<text x="1092" y="200" font-size="22" fill="#3f6b57" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">Lean 4</text>
+</g>
+</svg>
