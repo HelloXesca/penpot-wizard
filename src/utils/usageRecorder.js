@@ -286,3 +286,42 @@ function recordImageCallUnsafe({ conversationId, modelId, provider, usage, repor
   });
   if (priced.costSource === 'unknown' && provider === 'openrouter') scheduleCostLookup(convId, id, generationId);
 }
+
+/**
+ * SRS-16 FR-12.1: one decision request of the design judge, under Background. OpenRouter: the cost it
+ * reports; OpenAI: SRS-14's estimate (OpenRouter's list, else the table). Returns the cost fields it
+ * priced, also when there is no conversation (then nothing is written). Never throws.
+ * @param {{ conversationId?: string|null, id: string, judge: 'jev'|'luna', route: 'openrouter'|'openai',
+ *           usage: object|null, tag?: string|null }} a
+ * @returns {{ cost: number|null, costSource: 'provider'|'estimate'|'unknown', priceSource?: string, priceDate?: string }}
+ */
+export function recordDecisionCall(a) {
+  return safely(() => recordDecisionCallUnsafe(a), { cost: null, costSource: 'unknown' });
+}
+
+function recordDecisionCallUnsafe({ conversationId, id, judge, route, usage, tag }) {
+  const modelId = usage?.model ?? null;
+  const inputTokens = nonNeg(usage?.inputTokens);
+  const outputTokens = nonNeg(usage?.outputTokens);
+  let priced = { cost: null, costSource: 'unknown' };
+  if (route === 'openrouter') {
+    if (Number.isFinite(usage?.cost)) priced = { cost: usage.cost, costSource: 'provider' };
+  } else if (inputTokens > 0) {
+    const est = estimateOpenAITextCost(modelId, { inputTokens, outputTokens }, getPriceCache());
+    if (est) priced = { cost: est.cost, costSource: 'estimate', priceSource: est.priceSource, priceDate: est.priceDate };
+  }
+  const convId = conversationId ?? $activeConversationId.get() ?? null;
+  if (!convId) return priced;
+  const generationId = route === 'openrouter' && usage?.generationId ? usage.generationId : undefined;
+  recordUsage(convId, {
+    id, agentId: BACKGROUND_AGENT_ID, modelId, provider: route, at: Date.now(), kind: 'decision',
+    label: `Design judge (${judge === 'jev' ? 'Jev' : 'Luna'})`,
+    inputTokens, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens, reasoningTokens: 0,
+    ...priced, ...(generationId ? { generationId } : {}), ...(tag ? { tag } : {}),
+  });
+  if (priced.costSource === 'unknown') {
+    if (route === 'openrouter') scheduleCostLookup(convId, id, generationId);
+    else if (inputTokens > 0) repriceWhenListArrives(convId, id);
+  }
+  return priced;
+}

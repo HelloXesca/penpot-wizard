@@ -1,0 +1,172 @@
+// @covers SRS-16 AC-12
+// SRS-16 FR-13.1 to FR-13.5, FR-2.5, FR-7.2 (data): the question set is well formed and versioned.
+// What a machine cannot check (spike S-2 and review): one concern per question, positive phrasing
+// of the meaning, and that a rewording means the same as its original.
+import { describe, it, expect } from 'vitest'
+import { QUESTION_SET, JUDGE_MODELS, allQuestions, questionSetVersion } from '@/assets/judgeQuestions'
+import { fnv1a36 } from '@/utils/judgeHash'
+import { findingKey } from '@/plugin/beautyRules/shared'
+
+const all = allQuestions()
+const { version, ...content } = QUESTION_SET
+const texts = () => all.flatMap((q) => [q.instructions, ...(q.rewordings ?? []), ...(q.criteria ? Object.values(q.criteria) : [])])
+
+describe('SRS-16 AC-12 the question set', () => {
+  it('SRS-16 AC-12 ids are unique, snake case, and a twin is <id>_twin', () => {
+    const ids = all.map((q) => q.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const id of ids) expect(id).toMatch(/^[a-z][a-z_]*$/)
+    for (const q of QUESTION_SET.main) if (q.twin) expect(q.twin.id).toBe(`${q.id}_twin`)
+  })
+
+  it('SRS-16 AC-12 types are noul, score or choice, never box (FR-1.4)', () => {
+    for (const q of all) expect(['noul', 'score', 'choice']).toContain(q.type)
+  })
+
+  it('SRS-16 AC-12 every instruction and rewording is a non-empty question', () => {
+    for (const q of all) for (const t of [q.instructions, ...(q.rewordings ?? [])]) {
+      expect(typeof t).toBe('string')
+      expect(t.length).toBeGreaterThan(0)
+      expect(t.endsWith('?')).toBe(true)
+    }
+  })
+
+  it('SRS-16 AC-12 score questions have four word levels, lowest first', () => {
+    const first = { calm: 'Dense, with many competing blocks', typicality: 'Unrecognisable for the category', structure: 'No visible structure', engagement: 'Monotonous, nothing draws the eye', colour: 'Clash or fight the mood', craft: 'Rough: uneven spacing, mixed type styles', figure_ground: 'Elements blend into the background', pragnanz: 'No overall structure' }
+    const scores = all.filter((q) => q.type === 'score')
+    expect(scores.map((q) => q.id).sort()).toEqual(Object.keys(first).sort())
+    for (const q of scores) {
+      expect(Array.isArray(q.criteria)).toBe(true)
+      expect(q.criteria.length).toBeGreaterThanOrEqual(2)
+      expect(q.criteria.length).toBeLessThanOrEqual(10)
+      expect(q.criteria.length).toBe(4)
+      for (const c of q.criteria) {
+        expect(c).toMatch(/[A-Za-z]/)
+        expect(c).not.toMatch(/^\s*\d/)
+        expect(c).not.toMatch(/^\s*[\d.,]+\s*$/)
+      }
+      expect(q.criteria[0]).toBe(first[q.id])
+    }
+  })
+
+  it('SRS-16 AC-12 the choice question has safe keys, other, a companion and consistent maps', () => {
+    const choices = QUESTION_SET.checks.filter((c) => c.type === 'choice')
+    expect(choices.map((c) => c.id)).toEqual(['balance'])
+    for (const c of choices) {
+      const keys = Object.keys(c.criteria)
+      for (const k of keys) expect(['yes', 'no', 'true', 'false']).not.toContain(k.toLowerCase())
+      expect(keys).toContain('other')
+      expect(keys.filter((k) => k !== 'other').length).toBeGreaterThanOrEqual(2)
+      expect(c.companion.type).toBe('noul')
+      for (const v of Object.values(c.sides)) expect(keys).toContain(v)
+      for (const k of Object.keys(c.reading)) expect(keys).toContain(k)
+    }
+  })
+
+  it('SRS-16 AC-12 noul questions have no criteria', () => {
+    for (const q of all.filter((x) => x.type === 'noul')) expect(q.criteria).toBeUndefined()
+  })
+
+  it('SRS-16 AC-12 nothing asks the model to count or measure', () => {
+    const re = /\bhow many\b|\bcount\b|\bnumber of\b|\bmeasure|\bpixels?\b|\bpx\b|\bratio\b|\bpercent|%|\bhex\b|#[0-9a-f]{3,8}\b/i
+    for (const t of texts()) expect(t).not.toMatch(re)
+  })
+
+  it('SRS-16 AC-12 no not, nt-contractions or never in model-facing text', () => {
+    for (const t of texts()) expect(t).not.toMatch(/\bnot\b|n['’]t\b|\bnever\b/i)
+  })
+
+  it('SRS-16 AC-12 FR-13.5 rewordings: exactly two, distinct, for what J-4 can ask again', () => {
+    for (const q of all) {
+      if (q.confirm) {
+        expect(q.rewordings).toHaveLength(2)
+        expect(q.rewordings[0]).not.toBe(q.rewordings[1])
+        expect(q.rewordings).not.toContain(q.instructions)
+      } else expect(q.rewordings).toBeUndefined()
+    }
+    const ids = all.filter((q) => q.confirm).map((q) => q.id)
+    expect(ids).toHaveLength(28)
+    expect(all.filter((q) => q.confirm && q.role === 'breaker')).toHaveLength(4)
+    expect(all.filter((q) => q.confirm && q.role === 'main')).toHaveLength(9)
+    expect(all.filter((q) => q.confirm && q.role === 'twin')).toHaveLength(9)
+    expect(all.filter((q) => q.confirm && q.role === 'check')).toHaveLength(6)
+    expect(all.filter((q) => !q.confirm).map((q) => q.id)).toEqual(['calm', 'typicality', 'balance_applies'])
+  })
+
+  it('SRS-16 AC-12 only typicality has a <medium> slot, and media are the five', () => {
+    const typ = QUESTION_SET.main.find((q) => q.id === 'typicality')
+    expect(typ.requires).toBe('category')
+    expect(typ.instructions.split('<medium>')).toHaveLength(2)
+    for (const t of texts().filter((x) => x !== typ.instructions)) expect(t).not.toMatch(/[<>]/)
+    expect(typ.instructions.replace('<medium>', '')).not.toMatch(/[<>]/)
+    expect(Object.keys(QUESTION_SET.media)).toEqual(['website', 'app', 'ad', 'poster', 'other'])
+  })
+
+  it('SRS-16 AC-12 breakers, main questions and checks are the specified lists', () => {
+    expect(QUESTION_SET.breakers.map((q) => q.id)).toEqual(['overlap', 'unreadable', 'clash', 'broken'])
+    for (const q of QUESTION_SET.breakers) expect(q.yes).toBe('flags')
+    expect(QUESTION_SET.main.map((q) => q.id)).toEqual(['calm', 'typicality', 'structure', 'engagement', 'colour', 'craft', 'proximity', 'similarity', 'figure_ground', 'pragnanz', 'focal_point'])
+    expect(QUESTION_SET.checks.map((c) => c.rule)).toEqual(['B-10', 'B-7', 'B-5', 'B-6', 'B-8', 'B-9'])
+    expect(QUESTION_SET.checks.map((c) => c.yes)).toEqual(['fine', undefined, 'fine', 'fine', 'flags', 'fine'])
+    for (const r of ['B-4', 'B-1', 'B-2', 'B-3', 'B-11', 'B-10T']) expect(QUESTION_SET.checks.some((c) => c.rule === r)).toBe(false)
+  })
+
+  it('SRS-16 AC-12 thresholds equal the Lean numbers', () => {
+    expect(QUESTION_SET.thresholds).toEqual({ yes: 0.8, no: 0.2, confidence: 0.8, good: 2, poor: 1, choiceConfidence: 0.8 })
+  })
+
+  it('SRS-16 AC-12 FR-2.5 slugs: Jev on OpenRouter only, Luna on both, pinned, no floating tag', () => {
+    expect(Object.keys(QUESTION_SET.models.jev)).toEqual(['openrouter'])
+    expect(Object.keys(QUESTION_SET.models.luna).sort()).toEqual(['openai', 'openrouter'])
+    expect(QUESTION_SET.models.jev.openrouter).toBe('typesafe/jev-1.14')
+    expect(QUESTION_SET.models.luna.openrouter).toBe('openai/gpt-6-luna-decisions')
+    expect(QUESTION_SET.models.luna.openai).toBe('gpt-6-luna')
+    expect(JUDGE_MODELS).toEqual(QUESTION_SET.models)
+    for (const m of Object.values(JUDGE_MODELS)) for (const s of Object.values(m)) {
+      expect(s.startsWith('~')).toBe(false)
+      expect(s.endsWith('latest')).toBe(false)
+    }
+    expect(Object.isFrozen(JUDGE_MODELS)).toBe(true)
+  })
+
+  it('SRS-16 AC-12 FR-13.1 the version is derived from the content and pinned', () => {
+    expect(version).toBe(questionSetVersion(content))
+    // changed on purpose? every judgement key and dismissal resets (FR-9.5)
+    expect(version).toBe('1.gh710r')
+  })
+
+  it('SRS-16 AC-12 FR-13.1 any change to the content changes the version', () => {
+    const v0 = questionSetVersion(content)
+    const mutate = (fn) => { const c = structuredClone(content); fn(c); return questionSetVersion(c) }
+    const swapKeys = (o, a, b) => {
+      const e = Object.entries(o); const i = e.findIndex(([k]) => k === a); const j = e.findIndex(([k]) => k === b)
+      ;[e[i], e[j]] = [e[j], e[i]]
+      return Object.fromEntries(e)
+    }
+    const changes = [
+      (c) => { c.breakers[0].instructions += ' ' },
+      (c) => { c.main[2].criteria[1] = 'Other' },
+      (c) => { c.main[2].rewordings[0] += ' ' },
+      (c) => { c.main[2].twin.instructions += ' ' },
+      (c) => { c.checks[1].criteria.heavy_left += ' ' },
+      (c) => { c.checks[1].criteria = swapKeys(c.checks[1].criteria, 'heavy_left', 'heavy_right') },
+      (c) => { c.models.jev.openrouter = 'typesafe/jev-1.15' },
+      (c) => { c.models.luna.openai = 'gpt-6-luna-2' },
+      (c) => { c.thresholds.yes = 0.85 },
+      (c) => { c.checks[0].yes = 'flags' },
+    ]
+    for (const ch of changes) expect(mutate(ch)).not.toBe(v0)
+  })
+
+  it('SRS-16 AC-12 the set is deeply frozen', () => {
+    expect(Object.isFrozen(QUESTION_SET)).toBe(true)
+    expect(Object.isFrozen(QUESTION_SET.main[2].twin.rewordings)).toBe(true)
+    expect(Object.isFrozen(QUESTION_SET.checks[1].criteria)).toBe(true)
+    expect(() => { QUESTION_SET.thresholds.yes = 0.1 }).toThrow()
+    expect(QUESTION_SET.thresholds.yes).toBe(0.8)
+  })
+
+  it('SRS-16 AC-12 fnv1a36 matches findingKey', () => {
+    expect('k' + fnv1a36('B-1|v||L:|R:|H:')).toBe(findingKey({ rule: 'B-1', variant: 'v', shapeIds: [] }))
+  })
+})

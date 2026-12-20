@@ -72,7 +72,7 @@ describe('SRS-14 AC-7: the breakdown (FR-7.2 to FR-7.4)', () => {
     expect(button().getAttribute('aria-expanded')).toBe('true')
     expect(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent).toBe('Cost of this conversation')
     const rows = [...dialog.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('th').firstChild.textContent)
-    expect(rows).toEqual(['Drawer', 'Director', 'Background (titles, images)'])
+    expect(rows).toEqual(['Drawer', 'Director', 'Background (titles, images, design judge)'])
     expect(dialog.querySelector('tbody tr:last-child').textContent).toContain('Cost not reported for 1 call')
     expect(dialog.querySelector('tbody tr:last-child td:last-child').textContent).toBe('—')
     expect(dialog.querySelector('tfoot').textContent).toContain('about $0.40+')

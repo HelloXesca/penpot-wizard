@@ -111,6 +111,7 @@ Your final output must be a markdown report listing the view created and its str
     'render-preview',
     'look-at',
     'beauty-check',
+    'beauty-judge',
     'dismiss-suggestion',
   ],
 };

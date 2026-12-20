@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { ExclamationTriangleIcon, LightBulbIcon } from '@heroicons/react/24/outline'
+import { ExclamationTriangleIcon, LightBulbIcon, EyeIcon } from '@heroicons/react/24/outline'
 import { ruleName } from '@/utils/beautyRulesInfo'
 import { showFinding, ignoreFinding, restoreIgnored, restoreDismissed } from '@/stores/beautyLintStore'
 import styles from './BeautyRow.module.css'
@@ -12,7 +12,8 @@ function BeautyFinding({ finding, mode = 'open' }) {
   const name = ruleName(finding)
   const path = (finding.owner?.path ?? []).join(' \u203a ')
   const warning = finding.level === 'warning'
-  const Icon = warning ? ExclamationTriangleIcon : LightBulbIcon
+  const judgement = finding.level === 'judge' // SRS-16: a judgement of the design judge
+  const Icon = judgement ? EyeIcon : warning ? ExclamationTriangleIcon : LightBulbIcon
 
   useEffect(() => {
     if (asking) firstChoice.current?.focus()
@@ -33,8 +34,8 @@ function BeautyFinding({ finding, mode = 'open' }) {
   return (
     <li className={styles.finding} data-testid="beauty-finding">
       <div className={styles.findingTop}>
-        <Icon className={`${styles.icon} ${warning ? styles.warnIcon : styles.hintIcon}`} aria-hidden="true" />
-        <span className={styles.visuallyHidden}>{warning ? 'Warning' : 'Hint'}</span>
+        <Icon className={`${styles.icon} ${warning && !judgement ? styles.warnIcon : styles.hintIcon}`} aria-hidden="true" />
+        <span className={styles.visuallyHidden}>{judgement ? 'Judgement' : warning ? 'Warning' : 'Hint'}</span>
         <span>{name}</span>
         {finding.copies > 1 && <span className={styles.note}>in {finding.copies} copies</span>}
       </div>

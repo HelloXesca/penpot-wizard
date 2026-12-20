@@ -1,0 +1,269 @@
+// SRS-16 FR-12.1, FR-12.3, FR-12.4: what one judge run adds to the log, what a run costs, and the
+// rows and report lines of the log. Pure: no store, no request.
+import { QUESTION_SET } from '../assets/judgeQuestions';
+import { judgeOfPair } from './judgeCombine';
+import { PAIR_TEXT, judgeRuleId, judgementKey, costText } from './judgeBlock';
+import { ruleName } from './beautyRulesInfo';
+
+// ---------------------------------------------------------------- the cost of a run (FR-12.1)
+
+/**
+ * The cost of one run from the cost fields of its requests (what recordDecisionCall returned). Pure.
+ * @param {Array<{ cost: number|null, costSource: string, priceSource?: string, priceDate?: string }>} priced
+ * @returns {{ usd: number|null, source: 'provider'|'estimate'|'unknown'|'none', reported: number, estimated: number,
+ *             unknown: number, priceSource: null|string, priceDate: null|string }}
+ */
+export function judgeRunCost(priced) {
+  const list = Array.isArray(priced) ? priced : [];
+  let usd = 0;
+  let known = 0;
+  let reported = 0;
+  let estimated = 0;
+  let unknown = 0;
+  let priceSource = null;
+  let priceDate = null;
+  for (const p of list) {
+    if (Number.isFinite(p?.cost) && (p.costSource === 'provider' || p.costSource === 'estimate')) {
+      usd += p.cost;
+      known += 1;
+      if (p.costSource === 'provider') reported += 1;
+      else {
+        estimated += 1;
+        priceSource = p.priceSource ?? priceSource;
+        priceDate = p.priceDate ?? priceDate;
+      }
+    } else unknown += 1;
+  }
+  const source = !list.length ? 'none' : unknown > 0 ? 'unknown' : estimated > 0 ? 'estimate' : 'provider';
+  return { usd: known ? usd : null, source, reported, estimated, unknown, priceSource, priceDate };
+}
+
+export { costText };
+
+// ---------------------------------------------------------------- the counts of a run (FR-12.3)
+
+export const J_RUN = 'J:run';
+export const J_Q_FIELDS = ['asked', 'signal', 'rechecked', 'settled',
+  'oBreaker', 'oConfirmed', 'oPerceptual', 'oProbablyIntended', 'oMathsOnly', 'oUnsureItem', 'oNothing'];
+export const J_RUN_FIELDS = ['runs', 'runsJev', 'runsLuna', 'requests', 'cachedRequests', 'fromCache',
+  'stageJ0', 'stageJ1', 'stageJ2', 'stageJ3', 'stageJ4', 'noJ3', 'breakerStops', 'breakers',
+  'failures', 'stopped', 'switchedOff', 'ms', 'tokensIn', 'tokensOut',
+  'costMicro', 'costReportedRuns', 'costEstimatedRuns', 'costUnknownRuns'];
+
+/** Question ids that may be counted: breakers, main questions (not their twins), checks. */
+export const JUDGE_QUESTION_IDS = Object.freeze([
+  ...QUESTION_SET.breakers.map((b) => b.id),
+  ...QUESTION_SET.main.map((q) => q.id),
+  ...QUESTION_SET.checks.map((c) => c.id),
+]);
+const KNOWN = new Set(JUDGE_QUESTION_IDS);
+
+const OUTCOME_FIELD = {
+  breaker: 'oBreaker', confirmed: 'oConfirmed', perceptual: 'oPerceptual', probablyIntended: 'oProbablyIntended',
+  mathsOnly: 'oMathsOnly', unsureItem: 'oUnsureItem', nothing: 'oNothing',
+};
+const int = (x) => (Number.isFinite(x) && x > 0 ? Math.round(x) : 0);
+
+/** What one finished run adds to the log: [[ruleId, field, n], …], n a positive integer. Pure. */
+export function judgeRunCounts(run, cost = judgeRunCost([])) {
+  const out = [];
+  const add = (rule, field, n = 1) => { const v = int(n); if (v > 0) out.push([rule, field, v]); };
+  if (!run || typeof run !== 'object') return out;
+  const log = Array.isArray(run.requestLog) ? run.requestLog : [];
+  const runRule = (field, n = 1) => add(J_RUN, field, n);
+
+  runRule('runs');
+  runRule(run.judge === 'jev' ? 'runsJev' : 'runsLuna');
+  runRule('requests', run.requests);
+  runRule('cachedRequests', run.cached);
+  if (!(run.requests > 0) && run.cached > 0) runRule('fromCache');
+  const stages = Array.isArray(run.stages) ? run.stages : [];
+  for (const n of [0, 1, 2, 3, 4]) if (stages.includes(`J-${n}`)) runRule(`stageJ${n}`);
+  if (run.status === 'done' && !run.breakerStopped && !stages.includes('J-3')) runRule('noJ3');
+  if (run.breakerStopped) runRule('breakerStops');
+  runRule('breakers', (run.breakers ?? []).filter((b) => b?.outcome === 'breaker').length);
+  if (run.status === 'failed') runRule('failures');
+  if (run.status === 'aborted') runRule('stopped');
+  if (run.status === 'off') runRule('switchedOff');
+  runRule('ms', run.ms);
+  runRule('tokensIn', run.tokens?.input);
+  runRule('tokensOut', run.tokens?.output);
+  runRule('costMicro', Math.round((cost?.usd ?? 0) * 1e6));
+  if (cost?.source && cost.source !== 'none') {
+    runRule(cost.source === 'provider' ? 'costReportedRuns' : cost.source === 'estimate' ? 'costEstimatedRuns' : 'costUnknownRuns');
+  }
+  if (run.status === 'aborted' || run.status === 'off') return out;
+
+  // a question served from the cache is not counted again (R-5)
+  const fresh = (unitId, name) => log.some((e) => e?.ok === true && e.cached === false
+    && (e.unitId ?? null) === (unitId ?? null) && Array.isArray(e.names) && e.names.includes(name));
+  const question = (id, field, n = 1) => { if (KNOWN.has(id)) add(judgeRuleId(id), field, n); };
+  const outcome = (id, o) => { if (OUTCOME_FIELD[o]) question(id, OUTCOME_FIELD[o]); };
+
+  for (const b of run.breakers ?? []) {
+    if (!b || !fresh(null, b.id)) continue;
+    question(b.id, 'asked');
+    if (b.judge0 !== 'unsure') question(b.id, 'signal');
+    if (b.confirm) {
+      question(b.id, 'rechecked');
+      if (b.judge !== 'unsure') question(b.id, 'settled');
+    }
+    outcome(b.id, b.outcome);
+  }
+  const pairIds = new Set();
+  for (const p of run.pairs ?? []) {
+    if (!p) continue;
+    pairIds.add(p.id);
+    if (!fresh(null, p.id)) continue;
+    question(p.id, 'asked');
+    if (judgeOfPair(p.pair0) !== 'unsure') question(p.id, 'signal');
+    if (p.confirm) {
+      question(p.id, 'rechecked');
+      if (p.judge !== 'unsure') question(p.id, 'settled');
+    }
+    outcome(p.id, p.outcome);
+  }
+  for (const s of run.profile ?? []) {
+    if (!s || pairIds.has(s.id) || !fresh(null, s.id)) continue;
+    question(s.id, 'asked');
+    if (s.verdict !== 'unsure') question(s.id, 'signal');
+  }
+  for (const u of run.units ?? []) {
+    if (!u || u.status !== 'checked') continue;
+    for (const c of u.checks ?? []) {
+      if (!c || !fresh(u.unitId, c.id)) continue;
+      const fs = Array.isArray(c.findings) ? c.findings : [];
+      question(c.id, 'asked');
+      if (fs.some((f) => f?.judge0 === 'flags' || f?.judge0 === 'fine')) question(c.id, 'signal');
+      if (c.confirm) {
+        question(c.id, 'rechecked');
+        if (fs.some((f) => f?.judge !== 'unsure')) question(c.id, 'settled');
+      }
+      for (const f of run.findings ?? []) {
+        if (f?.checkId === c.id && f.unitId === u.unitId && f.asked !== 'notAsked') outcome(c.id, f.outcome);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Own judgements that a later run no longer sees. open: Map<`${screenId}|${question}`, { key, outcome }>. Pure.
+ * @returns {{ fixed: string[], closed: string[] }}
+ */
+export function fixedJudgements(open, run, { screenId, fingerprint, dismissed = {} } = {}) {
+  const fixed = [];
+  const closed = [];
+  if (!(open instanceof Map) || !run) return { fixed, closed };
+  const log = Array.isArray(run.requestLog) ? run.requestLog : [];
+  const fresh = (id) => log.some((e) => e?.ok === true && e.cached === false && (e.unitId ?? null) === null && e.names?.includes(id));
+  const real = typeof fingerprint === 'string' && fingerprint !== '' && !fingerprint.startsWith('r');
+  for (const [mapKey, entry] of open) {
+    if (!mapKey.startsWith(`${screenId}|`)) continue;
+    const question = mapKey.slice(screenId.length + 1);
+    if (Object.hasOwn(dismissed, entry.key)) { closed.push(mapKey); continue; }
+    const item = [...(run.breakers ?? []), ...(run.pairs ?? [])].find((x) => x?.id === question);
+    if (!item || !fresh(question) || item.outcome !== 'nothing' || !real) continue;
+    const now = judgementKey({ question, unitId: screenId, outcome: entry.outcome, version: run.version, fingerprint });
+    if (now !== entry.key) { fixed.push(question); closed.push(mapKey); }
+  }
+  return { fixed, closed };
+}
+
+// ---------------------------------------------------------------- rows and report (FR-12.3, FR-12.4)
+
+export const isJudgeRuleId = (rule) => typeof rule === 'string' && rule.startsWith('J:');
+
+const Q_ONLY = ['shown', 'ignoredNotProblem', 'ignoredHide', 'fixed', 'opened', 'suggested', 'fixedByAgent', 'dismissedByAgent', 'restoredByUser'];
+const zero = (fields) => Object.fromEntries(fields.map((f) => [f, 0]));
+
+export function judgeQuestionLabel(question) {
+  if (PAIR_TEXT[question]) return PAIR_TEXT[question].name;
+  if (QUESTION_SET.breakers.some((b) => b.id === question)) return `breaker: ${question.replace(/_/g, ' ')}`;
+  const check = QUESTION_SET.checks.find((c) => c.id === question);
+  if (check) return `${ruleName({ rule: check.rule })} (${question})`;
+  if (question === 'calm' || question === 'typicality') return question;
+  return question;
+}
+
+const ratio = (a, b) => (b > 0 ? a / b : null);
+
+export function judgeShares(c) {
+  return {
+    unsure: ratio((c.asked ?? 0) - (c.signal ?? 0), c.asked ?? 0),
+    dismissed: ratio(c.dismissedByAgent ?? 0, c.suggested ?? 0),
+    settled: ratio(c.settled ?? 0, c.rechecked ?? 0),
+  };
+}
+
+/** FR-12.4: only printed, never acted on. The floor of 50 is the one of SRS-15 FR-8.4 (R-7). */
+export function dropCandidate(c) {
+  const s = judgeShares(c);
+  return ((c.asked ?? 0) >= 50 && s.unsure > 0.5) || ((c.suggested ?? 0) >= 50 && s.dismissed > 0.5);
+}
+
+const ORDER = new Map(JUDGE_QUESTION_IDS.map((id, i) => [id, i]));
+
+/** One row per J:<question> with any count, in question-set order, unknown ids last. */
+export function judgeLogRows(counts) {
+  const rows = [];
+  for (const [rule, levels] of Object.entries(counts ?? {})) {
+    if (!isJudgeRuleId(rule) || rule === J_RUN) continue;
+    const raw = levels?.judge;
+    if (!raw) continue;
+    const c = { ...zero(J_Q_FIELDS), ...zero(Q_ONLY), ...raw };
+    if (![...J_Q_FIELDS, ...Q_ONLY].some((f) => c[f] > 0)) continue;
+    const question = rule.slice(2);
+    rows.push({ rule, question, name: judgeQuestionLabel(question), c, shares: judgeShares(c), candidate: dropCandidate(c) });
+  }
+  const at = (r) => ORDER.get(r.question) ?? Infinity;
+  return rows.sort((a, b) => (at(a) === at(b) ? a.question.localeCompare(b.question) : at(a) - at(b)));
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** null when no run was counted; else { c, lines } */
+export function judgeRunSummary(counts) {
+  const raw = counts?.[J_RUN]?.judge;
+  const c = { ...zero(J_RUN_FIELDS), ...(raw ?? {}) };
+  if (!(c.runs > 0)) return null;
+  const lines = [`Runs: ${c.runs} (Luna ${c.runsLuna}, Jev ${c.runsJev}).`];
+  const any = (...f) => f.some((k) => c[k] > 0);
+  if (any('requests', 'cachedRequests')) lines.push(`Requests: ${c.requests}, and ${c.cachedRequests} served from the cache.`);
+  if (any('stageJ1', 'stageJ2', 'stageJ3', 'stageJ4', 'noJ3')) {
+    lines.push(`Stages reached: J-1 ${c.stageJ1}, J-2 ${c.stageJ2}, J-3 ${c.stageJ3}, J-4 ${c.stageJ4}. Runs with nothing to check in J-3: ${c.noJ3}.`);
+  }
+  if (any('breakerStops', 'breakers')) lines.push(`Stopped by a breaker: ${c.breakerStops}. Breakers found: ${c.breakers}.`);
+  if (any('failures', 'stopped', 'switchedOff')) lines.push(`Failed: ${c.failures}. Stopped: ${c.stopped}. Switched off during the run: ${c.switchedOff}.`);
+  if (c.ms > 0) lines.push(`Average time: ${(c.ms / c.runs / 1000).toFixed(1)} s.`);
+  if (any('costMicro', 'costEstimatedRuns', 'costUnknownRuns')) {
+    lines.push(`Cost: $${(c.costMicro / 1e6).toFixed(4)}`
+      + `${c.costEstimatedRuns ? `, estimated for ${plural(c.costEstimatedRuns, 'run', 'runs')}` : ''}`
+      + `${c.costUnknownRuns ? `, unknown for ${plural(c.costUnknownRuns, 'run', 'runs')}` : ''}.`);
+  }
+  return { c, lines };
+}
+
+const pctText = (x) => (x === null || x === undefined ? 'n/a' : `${Math.round(x * 100)}%`);
+const OUTCOME_WORDS = [['oBreaker', 'breaker'], ['oConfirmed', 'confirmed'], ['oPerceptual', 'looks wrong'],
+  ['oProbablyIntended', 'probably intended'], ['oMathsOnly', 'maths only'], ['oUnsureItem', 'unsure'], ['oNothing', 'nothing']];
+
+/** Lines for Copy report; [] when nothing is counted. No shape, screen or file name, no key, no context value. */
+export function judgeReportLines(counts) {
+  const summary = judgeRunSummary(counts);
+  const rows = judgeLogRows(counts);
+  const lines = [];
+  if (summary) lines.push(`  Design judge runs: ${summary.lines.join(' ')}`);
+  for (const r of rows) {
+    const c = r.c;
+    const outcomes = OUTCOME_WORDS.filter(([f]) => c[f] > 0).map(([f, w]) => `${w} ${c[f]}`).join(', ');
+    lines.push(
+      `  ${r.rule} ${r.name}: asked ${c.asked}, signal ${c.signal}, asked again ${c.rechecked}, settled ${c.settled}, `
+      + `given ${c.suggested}, fixed by the agent ${c.fixedByAgent}, dismissed by the agent ${c.dismissedByAgent}, `
+      + `restored by you ${c.restoredByUser}${outcomes ? `; outcomes: ${outcomes}` : ''}; `
+      + `unsure ${pctText(r.shares.unsure)}, dismissed ${pctText(r.shares.dismissed)}`
+      + `${r.candidate ? '; candidate to drop from the question set' : ''}`,
+    );
+  }
+  return lines;
+}

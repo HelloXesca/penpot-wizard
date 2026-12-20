@@ -9,7 +9,7 @@ import { addPreviewImage } from '@/stores/previewImagesStore';
 import { refundTurnBudget, takeTurnBudget, TURN_LIMITS } from '@/stores/turnBudget';
 import { chatModelReadsImages } from './previewTools';
 import {
-  OVERLAY_KINDS, cellLabel, exportOrigin, lintContext, planCell, planTarget, pngSize, pickOverlayColours, sheetLayout, textPart, zoomLabel,
+  OVERLAY_KINDS, cellLabel, exportOrigin, lintContext, planCell, planTarget, planView, pngSize, pickOverlayColours, sheetLayout, textPart, zoomLabel,
 } from '@/utils/lookAt';
 import { drawSheet, drawSingle, getLookAtCanvasFactory, sampleColours } from '@/utils/lookAtCanvas';
 
@@ -52,7 +52,7 @@ export async function makeLookAtPicture(input, opts = {}) {
   }
 }
 
-async function pictureOf(input, { textOnly = false, findingKeys = null } = {}) {
+async function pictureOf(input, { textOnly = false, findingKeys = null, frame = null } = {}) {
   const shapeIds = [...new Set(input?.shapeIds ?? [])];
   const context = input?.context ?? 'surroundings';
   const overlays = input?.overlays ?? [];
@@ -66,7 +66,12 @@ async function pictureOf(input, { textOnly = false, findingKeys = null } = {}) {
   if (!inspected?.success) return fail(inspected?.message || 'Could not look at the shapes');
   const { page, shapes } = inspected.payload ?? {};
   if (!Array.isArray(shapes) || !shapes.length) return fail('Could not look at the shapes (Penpot gave no shapes)');
-  const cells = shapes.map((s) => planTarget(s, { context, margin: input?.margin, areaW, areaH, page, minScale: sheet ? 0 : undefined }));
+  // SRS-16 FR-4.1: a caller may frame a single picture (the first screen of a tall board, a wider margin)
+  const framed = !sheet && typeof frame === 'function' ? frame(shapes[0], { page, areaW, areaH }) : null;
+  if (framed?.skip) return fail(`Not shown (${framed.skip})`, { skipped: framed.skip });
+  const margin = framed && framed.margin !== undefined ? framed.margin : input?.margin;
+  const cells = shapes.map((s) => planTarget(s, { context, margin, areaW, areaH, page, minScale: sheet ? 0 : undefined }));
+  if (framed?.box && !cells[0].error) cells[0].view = planView({ box: framed.box, margin: 0, areaW, areaH });
   const notes = [];
 
   let findings = [];
@@ -150,6 +155,7 @@ async function pictureOf(input, { textOnly = false, findingKeys = null } = {}) {
   const allNotes = [...notes, ...plans.flatMap((p) => p?.notes ?? [])];
   return {
     ok: true, base64, mediaType: 'image/png', width: canvas.width, height: canvas.height, text, notes: allNotes,
+    view: sheet || !plans[0] ? null : { scale: plans[0].scale, crop: plans[0].crop, box: cells[0].box },
     summary: summaryOf(cells, plans, [...new Set(plans.flatMap((p) => p?.overlaysDrawn ?? []))], allNotes, imageBytes, text, canvas),
   };
 }

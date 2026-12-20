@@ -1,3 +1,4 @@
+// @covers SRS-16 AC-10
 // SRS-4: the settings store against the invariants of specs/quint/srs4_ai_setup.qnt.
 // Network is mocked: a key starting with "good" is accepted, anything else is rejected.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -39,6 +40,7 @@ const {
   $openaiApiKey, $openrouterApiKey, $isConnected, $keyStatus, $availableModels,
   choosePrimaryProvider, setProviderKey, checkProviderKey, setImageProviderOverride,
   setLevelModel, setSelectedImageModel, migrateSettingsOnce, diagnoseTextModelFailure,
+  $guardrails, GUARDRAILS_DEFAULTS, setGuardrail,
 } = store;
 
 const valid = (p) => (p === 'openai' ? $isValidatedOpenai : $isValidatedOpenrouter).get();
@@ -261,6 +263,42 @@ describe('random action sequences keep the Quint invariants', () => {
           // A concurrent edit while a check is in flight: the stale result must be ignored.
           const pending = checkProviderKey(p);
           setProviderKey(p, pick(['good-c', 'bad-c']));
+          await pending;
+        }
+        checkInvariants();
+      }
+    }
+  }, 60000);
+
+  it('SRS-16 AC-10 FR-11.4: 100 sequences of 25 actions with the judge on keep the SRS-4 invariants', async () => {
+    // Bounds: 100 seeds x 25 steps; the judge switch is one more action, so the judge-only key check runs in and out of use.
+    for (let run = 0; run < 100; run++) {
+      reset();
+      $guardrails.set({ ...GUARDRAILS_DEFAULTS, judge: true, rules: {} });
+      const r = rng(run + 1001);
+      const pick = (xs) => xs[Math.floor(r() * xs.length)];
+      for (let step = 0; step < 25; step++) {
+        const p = pick(PROVS);
+        const action = Math.floor(r() * 9);
+        if (action === 0) choosePrimaryProvider(p);
+        else if (action === 1) setProviderKey(p, pick(['good-a', 'good-b', 'bad', '']));
+        else if (action === 2) await checkProviderKey(p);
+        else if (action === 3) setImageProviderOverride(pick(['', ...PROVS]));
+        else if (action === 4) {
+          const ids = [...PROVS.flatMap((q) => ($modelCatalog.get()[q]?.text || []).map((m) => m.id)), 'junk', ''];
+          setLevelModel(pick(['ultra', 'high', 'medium', 'low', 'junk']), pick(ids));
+        } else if (action === 5) {
+          const ids = [...PROVS.flatMap((q) => ($modelCatalog.get()[q]?.image || []).map((m) => m.id)), 'junk', ''];
+          setSelectedImageModel(pick(ids));
+        } else if (action === 6) {
+          setGuardrail('judge', !$guardrails.get().judge);
+        } else if (action === 7) {
+          setGuardrail('suggest', !$guardrails.get().suggest);
+        } else {
+          // an edit, or the judge going off, while a check is in flight
+          const pending = checkProviderKey(p);
+          if (r() < 0.5) setProviderKey(p, pick(['good-c', 'bad-c']));
+          else setGuardrail('judge', false);
           await pending;
         }
         checkInvariants();

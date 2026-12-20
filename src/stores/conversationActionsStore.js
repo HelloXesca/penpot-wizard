@@ -210,7 +210,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
   let settle;
   currentTurn = { id: turnId, done: new Promise((resolve) => { settle = resolve; }) };
   resetUserStop();
-  resetTurnBudget({ keepLookAts: !!review }); // the 8 look-ats span the user's message (SRS-15 A-10)
+  resetTurnBudget({ keepLookAts: !!review }); // the 8 look-ats and the 2 judge runs span the user's message (SRS-15 A-10, SRS-16 FR-5.4)
   setTurnModelId(turn.modelId);
   // SRS-8 FR-7.1: the skills snapshot and the conversation id are captured at send.
   const conversationId = $activeConversationId.get() ?? null;

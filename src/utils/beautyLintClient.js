@@ -8,12 +8,13 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /**
- * @param {{ requestId?: string, shapeIds?: string[], rules?: string[], scope?: string, present?: string[], readBudgetMs?: number }} request
+ * @param {{ requestId?: string, shapeIds?: string[], rules?: string[], scope?: string, present?: string[], readBudgetMs?: number, withTree?: boolean }} request
+ *   withTree (SRS-16 FR-9.5, FR-5.2): the reply also carries the plain tree; it is not sent to the plugin
  * @param {{ send?: Function, options?: object }} [deps] options: extra lintDesign options (tolerances, maxFindings...)
  * @returns the FR-1.2 payload, plus `message`; throws when the plugin answers with an error
  */
 export async function runLint(request = {}, { send = sendMessageToPlugin, options = {} } = {}) {
-  const { requestId, shapeIds, rules, scope, present, readBudgetMs, waitMs } = request;
+  const { requestId, shapeIds, rules, scope, present, readBudgetMs, waitMs, withTree } = request;
   const ruleIds = rules ? rules.filter((r) => RULE_IDS.includes(r)) : DEFAULT_RULE_IDS;
   // fromPanel: the lint is for the panel, so it must not take the rollback notice that belongs to
   // the agent's next tool result (SRS-10 FR-12.3, gate.js)
@@ -40,6 +41,7 @@ export async function runLint(request = {}, { send = sendMessageToPlugin, option
     skipped: result.skipped,
     findings: result.findings,
     units: result.units,
+    ...(withTree ? { tree: p.tree } : {}),
     truncated: result.truncated || p.truncated,
     truncatedReason: p.truncatedReason,
     dropped: result.dropped,

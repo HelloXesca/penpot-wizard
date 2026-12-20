@@ -3,7 +3,7 @@ import { getAgentById } from '@/stores/agentsStore';
 import { BACKGROUND_AGENT_ID, entriesForKey, formatCost, summarizeUsage } from '@/utils/usageLedger';
 
 export function agentLabel(agentId) {
-  if (agentId === BACKGROUND_AGENT_ID) return 'Background (titles, images)';
+  if (agentId === BACKGROUND_AGENT_ID) return 'Background (titles, images, design judge)';
   return getAgentById(agentId)?.name || agentId;
 }
 

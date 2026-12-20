@@ -4,6 +4,7 @@ import { imageTools } from './imageTools';
 import { previewTools } from './previewTools';
 import { lookAtTools } from './lookAtTool';
 import { beautyTools } from './beautyTools';
+import { judgeTools } from './judgeTools';
 import { ragTools } from './ragTools';
 import { iconsTool } from './iconsTool';
 import { agentsTools } from './agentsTools';
@@ -25,6 +26,7 @@ export const tools = [
   ...previewTools,
   ...lookAtTools,
   ...beautyTools,
+  ...judgeTools, // SRS-16 FR-5.1: not in scriptableTools, so scripts do not get it
   ...scriptableTools.filter((t) => t.group !== 'query'),
   // SRS-10 tools scripts do not get (FR-13.1); the scriptable ones come in through scriptableTools.
   ...api10NotScriptableTools,

@@ -322,3 +322,136 @@ describe('SRS-15 AC-20 suggestions given and dismissed (FR-22)', () => {
     expect(store.$beautyLogView.get().file['B-1'].warning.fixedByAgent).toBe(1)
   })
 })
+
+describe('SRS-16 AC-9 FR-9.5 lintNow withTree', () => {
+  it('SRS-16 AC-9 FR-9.5: lintNow passes withTree to the runner only when true; the row lint never asks', async () => {
+    await store.lintNow({ scope: 'page' })
+    expect('withTree' in runner.mock.calls[0][0]).toBe(false)
+    await store.lintNow({ scope: 'page', withTree: false })
+    expect('withTree' in runner.mock.calls[1][0]).toBe(false)
+    await store.lintNow({ shapeIds: ['a'], withTree: true })
+    expect(runner.mock.calls[2][0]).toMatchObject({ shapeIds: ['a'], withTree: true })
+    runner.mockClear()
+    store.initBeautyLint(); await settle()
+    await store.checkAgain()
+    expect(runner).toHaveBeenCalled()
+    for (const c of runner.mock.calls) expect('withTree' in c[0]).toBe(false)
+  })
+})
+
+describe('SRS-16 AC-9 FR-9.5 judgements given, dismissed and restored', () => {
+  const J = (key = 'jabc1', over = {}) => ({
+    key, rule: 'J:focal_point', level: 'judge', shapes: [{ id: 'screen' }], label: 'Looks wrong, Home: no clear focal point (focal point 0.12, competing elements 0.88)', ...over,
+  })
+
+  it('SRS-16 AC-9 FR-9.5: a given j key is dismissed with its rule, level, reason and label; counted under J:focal_point.judge', () => {
+    store.recordGiven('c1', [J()], { agentId: 'drawer' })
+    expect(store.dismissSuggestion({ key: 'jabc1', reason: 'the logo is the focal point', conversationId: 'c1', agentId: 'drawer' }).ok).toBe(true)
+    expect(store.$beautyFile.get().dismissed.jabc1).toMatchObject({
+      rule: 'J:focal_point', level: 'judge', reason: 'the logo is the focal point', label: expect.stringContaining('no clear focal point'),
+    })
+    const c = store.$beautyLogView.get().file['J:focal_point']
+    expect(c.judge).toMatchObject({ suggested: 1, dismissedByAgent: 1 })
+    expect(c.warning).toBeUndefined()
+  })
+
+  it('SRS-16 AC-9 FR-9.5: a j key and a k key that were not given are refused, naming both blocks; nothing is written', () => {
+    for (const key of ['jnope', 'knope']) {
+      const r = store.dismissSuggestion({ key, reason: 'r', conversationId: 'c1' })
+      expect(r).toMatchObject({ ok: false, error: 'unknown-key' })
+      expect(r.message).toContain('<beauty-suggestions> or <beauty-judgements> block')
+    }
+    expect(store.$beautyFile.get().dismissed).toEqual({})
+    expect(store.$beautyLogView.get().file).toEqual({})
+  })
+
+  it('SRS-16 AC-9 FR-9.5: asNote records the key as given but not as given in this message', () => {
+    store.recordGiven('c1', [F('k1')], { asNote: true })
+    expect(store.wasGiven('c1', 'k1')).toBe(true)
+    expect(store.givenThisMessage()).toEqual([])
+    store.recordGiven('c1', [F('k2')])
+    expect(store.givenThisMessage()).toEqual(['k2'])
+    expect(store.dismissSuggestion({ key: 'k1', reason: 'r', conversationId: 'c1' }).ok).toBe(true)
+  })
+
+  it('SRS-16 AC-9 FR-9.5: after a reload the dismissed j key is back with its label, and dismissing it again is refused until it is given again', () => {
+    store.__reloadBeautyFile('file1')
+    store.recordGiven('c1', [J()], {})
+    store.dismissSuggestion({ key: 'jabc1', reason: 'r', conversationId: 'c1' })
+    expect(JSON.parse(localStorage.getItem('beautyLint:file:file1')).dismissed[0]).toHaveLength(7)
+    store.__resetBeautyLint() // a page reload: the given map is gone, the file's storage stays
+    store.__reloadBeautyFile('file1')
+    expect(store.$beautyFile.get().dismissed.jabc1).toMatchObject({ rule: 'J:focal_point', level: 'judge', label: expect.stringContaining('Looks wrong') })
+    expect(store.dismissSuggestion({ key: 'jabc1', reason: 'r', conversationId: 'c1' })).toMatchObject({ ok: false, error: 'unknown-key' })
+    store.recordGiven('c1', [J()], {})
+    expect(store.dismissSuggestion({ key: 'jabc1', reason: 'r', conversationId: 'c1' }).ok).toBe(true)
+  })
+
+  it('SRS-16 AC-9 FR-9.5: old data with six elements loads unchanged', () => {
+    store.__reloadBeautyFile('file1')
+    store.recordGiven('c1', [F('k1')], {})
+    store.dismissSuggestion({ key: 'k1', reason: 'r', conversationId: 'c1' })
+    const stored = JSON.parse(localStorage.getItem('beautyLint:file:file1'))
+    expect(stored.dismissed[0]).toHaveLength(6)
+    store.__reloadBeautyFile('file1')
+    expect('label' in store.$beautyFile.get().dismissed.k1).toBe(false)
+  })
+
+  it('SRS-16 AC-9 FR-9.5: the dismissed list holds the judgement with its label and reason; Restore removes it and counts it', async () => {
+    store.initBeautyLint(); await settle()
+    store.recordGiven('c1', [J()], {})
+    store.dismissSuggestion({ key: 'jabc1', reason: 'on purpose', conversationId: 'c1' })
+    const d = store.$beautyView.get().dismissed
+    expect(d).toHaveLength(1)
+    expect(d[0]).toMatchObject({ key: 'jabc1', rule: 'J:focal_point', level: 'judge', dismissReason: 'on purpose', judge: true, shapes: [], owner: { path: [] } })
+    expect(d[0].message).toContain('no clear focal point')
+    store.restoreDismissed('jabc1')
+    expect(store.$beautyView.get().dismissed).toHaveLength(0)
+    expect(store.$beautyLogView.get().file['J:focal_point'].judge.restoredByUser).toBe(1)
+  })
+
+  it('SRS-16 AC-9 FR-9.5: a dismissed judgement without a stored label gets a plain message', async () => {
+    store.initBeautyLint(); await settle()
+    store.recordGiven('c1', [J('jabc2', { label: undefined })], {})
+    store.dismissSuggestion({ key: 'jabc2', reason: 'r', conversationId: 'c1' })
+    expect(store.$beautyView.get().dismissed[0].message).toBe('A judgement of the design judge')
+  })
+
+  it('SRS-16 AC-9 FR-9.5: own judgements and notes do not touch the SRS-15 counters or the pending findings', async () => {
+    store.initBeautyLint(); await settle()
+    store.recordGiven('c1', [J('jabc3')], {})
+    store.recordGiven('c1', [F('k1')], { asNote: true })
+    expect(store.wasGiven('c1', 'jabc3')).toBe(true)
+    expect(store.wasGiven('c1', 'k1')).toBe(true)
+    const log = store.$beautyLogView.get().file
+    expect(log['J:focal_point'].judge.suggested).toBe(1)
+    expect(log['B-1']?.warning?.suggested ?? 0).toBe(0)
+    // nothing pending: the next lint without the finding does not count it as fixed by the agent
+    findings = []
+    await store.checkAgain()
+    expect(store.$beautyLogView.get().file['B-1']?.warning?.fixedByAgent ?? 0).toBe(0)
+    // a normal record still counts and is judged
+    findings = [F('k2')]
+    await store.checkAgain()
+    store.recordGiven('c1', [F('k2')], {})
+    expect(store.$beautyLogView.get().file['B-1'].warning.suggested).toBe(1)
+    findings = []
+    await store.checkAgain()
+    expect(store.$beautyLogView.get().file['B-1'].warning.fixedByAgent).toBe(1)
+  })
+
+  it('SRS-16 AC-9 FR-9.5: a note that is later given for real is counted and judged then', async () => {
+    store.initBeautyLint(); await settle()
+    findings = [F('k1')]
+    await store.checkAgain()
+    store.recordGiven('c1', [F('k1')], { asNote: true })
+    expect(store.$beautyLogView.get().file['B-1']?.warning?.suggested ?? 0).toBe(0)
+    store.recordGiven('c1', [F('k1')])
+    expect(store.$beautyLogView.get().file['B-1'].warning.suggested).toBe(1)
+    store.recordGiven('c1', [F('k1')])
+    expect(store.$beautyLogView.get().file['B-1'].warning.suggested).toBe(1)
+    findings = []
+    await store.checkAgain()
+    expect(store.$beautyLogView.get().file['B-1'].warning.fixedByAgent).toBe(1)
+  })
+})

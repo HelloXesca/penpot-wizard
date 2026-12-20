@@ -1,0 +1,78 @@
+// SRS-16 FR-5.1, FR-5.2, FR-5.4, FR-5.5, FR-10, FR-12.2: beauty-judge, channel A of the design judge.
+// Panel code: the tool is not scriptable and the plugin bundle does not import this file.
+// Every outcome is a successful tool call with a sentence for the agent (FR-4.4, R-11): a refused or
+// failed run never fails the call.
+import { z } from 'zod';
+import { getActiveConversationId } from '@/stores/activeConversationStore';
+import { takeTurnBudget, TURN_LIMITS } from '@/stores/turnBudget';
+import { judgeAvailability, resolveScreen, runJudge, recordJudgements } from '@/stores/judgeStore';
+import { MEDIA } from '@/utils/judgeCascade';
+import { JUDGE_MESSAGES } from '@/utils/judgeBlock';
+
+export const JUDGE_TOOL_IDS = ['beauty-judge'];
+
+const agentOf = (options) => {
+  const chain = options?.experimental_context?.delegationChain;
+  return Array.isArray(chain) && chain.length ? chain[chain.length - 1] : null;
+};
+
+const refuse = (why, text) => ({ success: true, message: text, payload: { judgements: text, count: 0, refused: why } });
+
+/**
+ * @param {{ shapeId: string, medium?: string, category?: string, mood?: string }} input
+ * @param {{ abortSignal?: AbortSignal, toolCallId?: string, experimental_context?: object }} [options]
+ */
+export async function runBeautyJudge({ shapeId, medium, category, mood } = {}, options) {
+  try {
+    // R-16: off, key, shape and page, Stop, limit. Each is free and makes no request.
+    const av = await judgeAvailability();
+    if (!av.ok) return av.why === 'off' ? refuse('off', JUDGE_MESSAGES.off) : refuse('key', JUDGE_MESSAGES.key(av.provider));
+    const s = await resolveScreen(shapeId);
+    if (!s.ok) {
+      if (s.reason === 'other-page') return refuse('page', JUDGE_MESSAGES.otherPage(s.pageName));
+      if (s.reason === 'not-found') return refuse('not-found', JUDGE_MESSAGES.notFound);
+      if (s.reason === 'not-a-screen') return refuse('not-a-screen', JUDGE_MESSAGES.notAScreen);
+      return refuse('error', JUDGE_MESSAGES.failed('shape'));
+    }
+    if (options?.abortSignal?.aborted) return refuse('stopped', JUDGE_MESSAGES.stopped);
+    // From here the run counts, whatever happens; it is never refunded (R-1).
+    if (takeTurnBudget('judgeRuns') !== null) return refuse('limit', JUDGE_MESSAGES.limit(TURN_LIMITS.judgeRuns));
+    const conversationId = getActiveConversationId();
+    const agentId = agentOf(options);
+    const r = await runJudge({
+      channel: 'A', screenId: s.screenId, screenName: s.screenName, judge: av.judge, route: av.route,
+      context: { medium, category, mood }, signal: options?.abortSignal, conversationId, agentId,
+      nonce: options?.toolCallId ?? Date.now().toString(36),
+    });
+    if (r.given.length) recordJudgements(conversationId, r.given, { agentId, channel: 'A' });
+    const dead = r.run.status === 'off' || r.run.status === 'aborted';
+    return {
+      success: true,
+      message: dead ? r.text : r.summary,
+      payload: {
+        judgements: r.text, count: r.given.length, more: r.more, status: r.run.status, judge: r.run.judge,
+        requests: r.run.requests, cached: r.run.cached,
+        cost: { usd: r.cost?.usd ?? null, source: r.cost?.source ?? 'none', reported: r.run.cost.reported, unknown: r.run.cost.unknown },
+        picture: r.run.picture?.text ?? null,
+        ...(r.run.failure ? { failedAt: r.run.failure.stage } : {}),
+      },
+    };
+  } catch {
+    return { success: true, message: JUDGE_MESSAGES.failed('error'), payload: { judgements: JUDGE_MESSAGES.failed('error'), count: 0, refused: 'error' } };
+  }
+}
+
+export const judgeTools = [
+  {
+    id: 'beauty-judge',
+    name: 'beautyJudge',
+    description: 'Read only. Sends a picture of one screen to a decision model that answers what the measurements cannot: is there a focal point, is it cluttered, are related things grouped, is a measured issue visible. Returns a <beauty-judgements> block: a reviewer\'s first glance, often right about big problems and unreliable about small ones. Judgements can be wrong: you decide, fix the real ones or call dismiss-suggestion with the key and a reason. Works on any screen (top-level board) of the current page, or on any shape inside one, whether or not you changed it. Each run costs the user a little. Call it once, after check-layout passes, not after every change; at most 2 runs per user message. Not available in scripts.',
+    inputSchema: z.object({
+      shapeId: z.string().min(1).describe('A screen (top-level board) on the current page, or any shape inside one: its screen is judged.'),
+      medium: z.enum(MEDIA).describe('What the design is.'),
+      category: z.string().max(200).optional().describe('A few words on the kind of product or page, e.g. "shoe shop landing page".'),
+      mood: z.string().max(200).optional().describe('The intended mood, e.g. "calm, premium".'),
+    }),
+    function: runBeautyJudge,
+  },
+];

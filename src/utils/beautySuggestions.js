@@ -49,16 +49,19 @@ export function turnChecks(f, context) {
 /**
  * FR-21.3: which findings may go to the agent. Each failed finding is counted in the first
  * field of `leftOut` whose test it fails. `guards` is a test option that switches one guard off
- * (the mutants of specs/quint/srs15_guardrails.qnt).
+ * (the mutants of specs/quint/srs15_guardrails.qnt). `promoted` (SRS-16): keys of hints that pass the
+ * "Include hints" test because the judge confirmed them.
  */
-export function eligibleSuggestions(findings, { settings, ignored = {}, dismissed = {}, context = null, guards = {} } = {}) {
+export function eligibleSuggestions(findings, { settings, ignored = {}, dismissed = {}, context = null, guards = {}, promoted = null } = {}) {
   const g = { toggles: true, baseline: true, touched: true, dismissed: true, ...guards };
+  // SRS-16 FR-9.2: keys of hints the judge confirmed pass the hints test (and only that test)
+  const up = promoted instanceof Set ? promoted : new Set(promoted ?? []);
   const leftOut = { switches: 0, hints: 0, stale: 0, ignored: 0, dismissed: 0, baseline: 0, untouched: 0, untracked: 0 };
   const eligible = [];
   for (const f of findings) {
     if (g.toggles) {
       if (!settings?.suggest || !switchesFor(settings.rules, f.rule).suggest) { leftOut.switches += 1; continue; }
-      if (f.level !== 'warning' && !settings.includeHints) { leftOut.hints += 1; continue; }
+      if (f.level !== 'warning' && !settings.includeHints && !up.has(f.key)) { leftOut.hints += 1; continue; }
     }
     if (f.stale) { leftOut.stale += 1; continue; }
     if (g.dismissed && (dismissed[f.key] || ignored[f.key])) {
