@@ -66,7 +66,7 @@ Screenshots and the full permission list: **[aipenpotwizard.app/install](https:/
   </tr>
   <tr>
     <td valign="top"><img src=".github/assets/readme/feature-privacy-byok.svg" width="240" alt=""><br><b>Your key, your browser</b><br>Your key stays in your browser. Requests go straight to the provider you chose, with no AI Wizard server in between.</td>
-    <td></td>
+    <td valign="top"><img src=".github/assets/readme/feature-guardrails.svg" width="240" alt=""><br><b><a href="docs/guardrails.md">A second look at every design</a></b><br>22 rules measure spacing, alignment, contrast and text fit. An optional design judge looks at a picture of the screen. Choose what you see and what the agent gets in Settings > Guardrails.</td>
   </tr>
 </table>
 
@@ -87,18 +87,19 @@ Four designs, one prompt each. The wizard writes and runs the design code direct
 
 ## How it works
 
-```mermaid
-flowchart LR
-  You([You]) --> Chat[Chat in Penpot]
-  Chat --> Director[Director agent]
-  Director --> Team["Specialists: Designer, Drawer, Illustrator,<br/>Modifier, Component Builder, Prototyper, Planner"]
-  Team --> Work[Tools, or a script<br/>in a sandbox]
-  Work --> Canvas[(Your Penpot file)]
-  Canvas -. preview and layout check .-> Team
-  Chat <-. your key .-> AI[OpenAI or OpenRouter]
-```
+<img src=".github/assets/readme/how-it-works.svg" alt="How it works in four steps: a chat window with a prompt, a dark code window where the agents write code, a canvas with two boards, and a selected board being resized by hand next to an inspector panel. A return arrow loops from the last step back to the canvas." width="800">
 
-You describe what you want. A director agent plans the work and hands parts of it to specialists. They build with tools or with a script that runs in a sandbox, so every result is native, editable Penpot layers. Then they look at a preview of what they built and fix what is wrong.
+1. **Describe it.** Tell the wizard what you want in plain language.
+2. **Agents write the code.** A director agent plans the work and hands parts of it to specialists. They run sandboxed code against the Penpot API.
+3. **A design appears.** Boards, text, shapes and components land on your canvas as native Penpot objects. The agents check the result before they report.
+4. **You refine it.** Drag, resize and restyle by hand. The agents give you speed, you keep full control of the result.
+
+**Under the hood**, for the designers who like to open the bonnet:
+[where everything runs](docs/architecture.md) ·
+[the agent team](docs/agents.md) ·
+[code mode](docs/code-mode.md) ·
+[guardrails](docs/guardrails.md) ·
+[how we test it](docs/testing.md)
 
 ## Privacy and security
 
@@ -115,10 +116,12 @@ You describe what you want. A director agent plans the work and hands parts of i
 
 ## How we test it
 
-- **2,200+ automated tests** for the agents, tools, stores and UI.
-- **15 formal models** (Quint and Lean 4) of how the plugin should behave, checked with `npm run test:formal`.
-- **Sandbox security tests:** agent scripts run in QuickJS and are tested against escapes, endless loops and memory abuse.
+- **3,700+ automated tests** for the agents, tools, stores and UI, run with Vitest.
+- **21 formal models** (15 in Quint, 6 in Lean 4) of how the plugin should behave, checked with `npm run test:formal`.
+- **Sandbox security:** 900+ of those tests throw escape attempts, endless loops and memory abuse at the sandbox that runs agent scripts.
 - **Every change can be undone:** one undo step per change, and a saved version before the first big change in a message.
+
+More in [How we test it](docs/testing.md).
 
 ## FAQ
 

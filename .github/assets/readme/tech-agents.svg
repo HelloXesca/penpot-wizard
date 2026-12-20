@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="tg-title tg-desc" font-family="DM Sans, system-ui, sans-serif" stroke-linecap="round" stroke-linejoin="round">
+<title id="tg-title">A small team, not one giant prompt</title>
+<desc id="tg-desc">You talk to two director agents, PenpotWizard and WebProjectsDirector. They delegate to capability agents: Designer (design system and tokens, usually the first step), Planner (screens and components), Drawer (builds the screens, in code mode), ComponentBuilder, Modifier, Prototyper and Illustrator. The agents act through Zod-typed tools, one schema per tool, which draw on the Penpot canvas.</desc>
+<rect data-readme-bg="" width="1200" height="560" rx="20" fill="#f3f5f1"/>
+<g id="tg-you">
+<path d="M134 26h82a14 14 0 0 1 14 14v30a14 14 0 0 1-14 14h-58l-22 16 6-16h-8a14 14 0 0 1-14-14V40a14 14 0 0 1 14-14z" fill="#3f6b57" stroke="#1f4d3a" stroke-width="3"/>
+<text x="175" y="64" font-size="24" fill="#ffffff" font-weight="700" text-anchor="middle">You</text>
+<path d="M242 56H306" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<path d="M318 56L304.5 63.2L304.5 48.8z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+</g>
+<g id="tg-directors">
+<rect x="328" y="10" width="686" height="92" rx="20" fill="#fff6e8" stroke="#1f4d3a" stroke-width="2.5"/>
+<text x="348" y="64" font-size="22" fill="#1f4d3a" font-weight="700">Directors</text>
+<rect x="481" y="29" width="206" height="60" rx="14" fill="#1f4d3a"/><rect x="476" y="24" width="206" height="60" rx="14" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<text x="579" y="62" font-size="22" fill="#1f4d3a" font-family="JetBrains Mono, ui-monospace, monospace" font-weight="700" text-anchor="middle">PenpotWizard</text>
+<rect x="703" y="29" width="296" height="60" rx="14" fill="#1f4d3a"/><rect x="698" y="24" width="296" height="60" rx="14" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<text x="846" y="62" font-size="22" fill="#1f4d3a" font-family="JetBrains Mono, ui-monospace, monospace" font-weight="700" text-anchor="middle">WebProjectsDirector</text>
+</g>
+<g id="tg-delegation-bus">
+<rect x="20" y="142" width="1160" height="280" rx="20" fill="#e6f5ec"/>
+<path d="M579 102V126M846 102V126M206 126H994" fill="none" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M206 126V150" fill="none" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M206 160L200.4 149.5L211.6 149.5z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M600 126V150" fill="none" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M600 160L594.4 149.5L605.6 149.5z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M994 126V150" fill="none" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M994 160L988.4 149.5L999.6 149.5z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M405.5 126V306" fill="none" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M799.5 126V306" fill="none" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M195 306H1033" fill="none" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M195 306V320" fill="none" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M195 330L189.4 319.5L200.6 319.5z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M493 306V320" fill="none" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M493 330L487.4 319.5L498.6 319.5z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M763 306V320" fill="none" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M763 330L757.4 319.5L768.6 319.5z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M1033 306V320" fill="none" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M1033 330L1027.4 319.5L1038.6 319.5z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+</g>
+<g id="tg-capability-agents">
+<g id="tg-agent-designer">
+<rect x="45" y="167" width="332" height="118" rx="16" fill="#1f4d3a"/><rect x="40" y="162" width="332" height="118" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="86" cy="204" r="27" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2.5"/>
+<g transform="translate(86 204)"><circle cx="-8" cy="6" r="9" fill="#4fb37a" stroke="#1f4d3a" stroke-width="2.5"/><circle cx="8" cy="6" r="9" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/><circle cx="0" cy="-8" r="9" fill="#fff6e8" stroke="#1f4d3a" stroke-width="2.5"/></g>
+<text x="128" y="214" font-size="26" fill="#1f4d3a" font-weight="700">Designer</text>
+<text x="62" y="258" font-size="22" fill="#3f6b57">design system + tokens</text>
+<rect x="294" y="146" width="64" height="34" rx="17" fill="#ffb3c7" stroke="#1f4d3a" stroke-width="2.5"/>
+<text x="326" y="170.5" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">1st</text>
+</g>
+<g id="tg-agent-planner">
+<rect x="439" y="167" width="332" height="118" rx="16" fill="#1f4d3a"/><rect x="434" y="162" width="332" height="118" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="480" cy="204" r="27" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2.5"/>
+<g transform="translate(480 204)"><rect x="-14" y="-14" width="28" height="28" rx="5" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><path d="M-14-4H14M-3-4V14" fill="none" stroke="#1f4d3a" stroke-width="2.5"/></g>
+<text x="522" y="214" font-size="26" fill="#1f4d3a" font-weight="700">Planner</text>
+<text x="456" y="258" font-size="22" fill="#3f6b57">screens + components</text>
+</g>
+<g id="tg-agent-drawer">
+<rect x="833" y="167" width="332" height="118" rx="16" fill="#1f4d3a"/><rect x="828" y="162" width="332" height="118" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="874" cy="204" r="27" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2.5"/>
+<g transform="translate(874 204)"><path d="M-15 15l3-11 16-16 8 8-16 16z" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/><path d="M0-8l8 8" fill="none" stroke="#1f4d3a" stroke-width="2.5"/></g>
+<text x="916" y="214" font-size="26" fill="#1f4d3a" font-weight="700">Drawer</text>
+<text x="850" y="258" font-size="22" fill="#3f6b57">builds the screens</text>
+<rect x="1002" y="146" width="144" height="34" rx="17" fill="#1f4d3a" stroke="#ffffff" stroke-width="2.5"/>
+<text x="1074" y="170.5" font-size="22" fill="#fff6e8" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">code mode</text>
+</g>
+<g id="tg-agent-componentbuilder">
+<rect x="45" y="337" width="310" height="68" rx="16" fill="#1f4d3a"/><rect x="40" y="332" width="310" height="68" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="78" cy="366" r="23" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2.5"/>
+<g transform="translate(78 366) scale(.85)"><path d="M0 -15l6 6-6 6-6-6z" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/><path d="M0 3l6 6-6 6-6-6z" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/><path d="M-9 -6l6 6-6 6-6-6z" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/><path d="M9 -6l6 6-6 6-6-6z" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/></g>
+<text x="112" y="374" font-size="22" fill="#1f4d3a" font-weight="700">ComponentBuilder</text>
+</g>
+<g id="tg-agent-modifier">
+<rect x="371" y="337" width="254" height="68" rx="16" fill="#1f4d3a"/><rect x="366" y="332" width="254" height="68" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="404" cy="366" r="23" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2.5"/>
+<g transform="translate(404 366) scale(.85)"><path d="M-14-7H14M-14 7H14" fill="none" stroke="#1f4d3a" stroke-width="2.5"/><circle cx="-5" cy="-7" r="4.5" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/><circle cx="6" cy="7" r="4.5" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/></g>
+<text x="438" y="374" font-size="22" fill="#1f4d3a" font-weight="700">Modifier</text>
+</g>
+<g id="tg-agent-prototyper">
+<rect x="641" y="337" width="254" height="68" rx="16" fill="#1f4d3a"/><rect x="636" y="332" width="254" height="68" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="674" cy="366" r="23" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2.5"/>
+<g transform="translate(674 366) scale(.85)"><rect x="-15" y="-12" width="30" height="24" rx="5" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><path d="M-4-6L6 0-4 6z" fill="#4fb37a" stroke="#1f4d3a" stroke-width="2.5"/></g>
+<text x="708" y="374" font-size="22" fill="#1f4d3a" font-weight="700">Prototyper</text>
+</g>
+<g id="tg-agent-illustrator">
+<rect x="911" y="337" width="254" height="68" rx="16" fill="#1f4d3a"/><rect x="906" y="332" width="254" height="68" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="944" cy="366" r="23" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2.5"/>
+<g transform="translate(944 366) scale(.85)"><path d="M-13 10C-5-20 5 20 13-10" fill="none" stroke="#1f4d3a" stroke-width="2.5"/><rect x="-17" y="6" width="8" height="8" rx="2" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2"/><rect x="9" y="-14" width="8" height="8" rx="2" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2"/></g>
+<text x="978" y="374" font-size="22" fill="#1f4d3a" font-weight="700">Illustrator</text>
+</g>
+</g>
+<g id="tg-tools">
+<path d="M435 424V448" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<path d="M435 460L427.8 446.5L442.2 446.5z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="20" y="464" width="830" height="72" rx="18" fill="#1f4d3a"/>
+<text x="58" y="509" font-size="26" fill="#8fd9ae" font-family="JetBrains Mono, ui-monospace, monospace" font-weight="700" text-anchor="middle">{}</text>
+<text x="92" y="508" font-size="24" fill="#fff6e8"><tspan font-weight="700" fill="#8fd9ae">Tools:</tspan> Zod-typed, one schema per tool</text>
+</g>
+<g id="tg-penpot-canvas">
+<path d="M854 500H884" fill="none" stroke="#ff8fab" stroke-width="4"/>
+<path d="M896 500L882.5 507.2L882.5 492.8z" fill="#ff8fab" stroke="#ff8fab" stroke-width="2.5"/>
+<rect x="907" y="471" width="272" height="66" rx="16" fill="#1f4d3a"/><rect x="902" y="466" width="272" height="66" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3"/>
+<rect x="920" y="482" width="34" height="34" rx="6" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="927" y="489" width="12" height="8" rx="2" fill="#4fb37a"/>
+<rect x="927" y="501" width="20" height="8" rx="2" fill="#8fd9ae"/>
+<text x="968" y="508" font-size="24" fill="#1f4d3a" font-weight="700">Penpot canvas</text>
+</g>
+</svg>

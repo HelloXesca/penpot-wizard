@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" width="480" height="320" role="img" aria-labelledby="fg-title fg-desc">
+  <title id="fg-title">Guardrails: a second look at every design</title>
+  <desc id="fg-desc">A board with two cards under a ruler. A dashed guide shows that one card is a few pixels out of line and is marked with a pink dot. Beside the board, a shield with a check mark and a small eye stand for the rules and the design judge.</desc>
+  <rect width="480" height="320" rx="16" fill="#f3f5f1"/>
+  <g id="fg-ruler">
+    <rect x="36" y="30" width="250" height="24" rx="6" fill="#fff6e8" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M60 54v-10M84 54v-6M108 54v-10M132 54v-6M156 54v-10M180 54v-6M204 54v-10M228 54v-6M252 54v-10" fill="none" stroke="#1f4d3a" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <rect id="fg-board" x="36" y="70" width="250" height="220" rx="16" fill="#ffffff" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g id="fg-card-a">
+    <rect x="58" y="92" width="206" height="74" rx="10" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="74" y="108" width="42" height="42" rx="8" fill="#8fd9ae"/>
+    <rect x="130" y="112" width="104" height="10" rx="5" fill="#1f4d3a"/><rect x="130" y="132" width="76" height="8" rx="4" fill="#e2e6df"/>
+  </g>
+  <g id="fg-card-b">
+    <rect x="66" y="186" width="198" height="74" rx="10" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="82" y="202" width="42" height="42" rx="8" fill="#8fd9ae"/>
+    <rect x="138" y="206" width="96" height="10" rx="5" fill="#1f4d3a"/><rect x="138" y="226" width="70" height="8" rx="4" fill="#e2e6df"/>
+  </g>
+  <path id="fg-guide" d="M58 78v206" fill="none" stroke="#2f8f5b" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="2 8"/>
+  <g id="fg-offset">
+    <path d="M58 270h8" fill="none" stroke="#1f4d3a" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="66" cy="186" r="9" fill="#ffb3c7" stroke="#1f4d3a" stroke-width="3"/>
+  </g>
+  <path d="M296 150h18" fill="none" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/>
+  <g id="fg-shield">
+    <path d="M384 70l58 20v50c0 40-26 68-58 80-32-12-58-40-58-80V90z" fill="#4fb37a" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M360 142l16 16 30-32" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g id="fg-eye">
+    <path d="M336 262c14-22 82-22 96 0-14 22-82 22-96 0z" fill="#ffffff" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="384" cy="262" r="12" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="3"/><circle cx="384" cy="262" r="4" fill="#1f4d3a"/>
+  </g>
+</svg>
