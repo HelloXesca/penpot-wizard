@@ -3,6 +3,7 @@
 // trip (NFR-1), so the tree is read level by level (breadth first over the whole file) under three caps
 // and a time budget; whatever is cut is marked so the panel can say so (FR-3.7).
 // Model: specs/quint/srs19_file_hierarchy.qnt (inv_capped, inv_depth, inv_parentClosed, inv_truncFlag).
+// SRS-21 FR-2: opt-in geometry (box, paint) with { geometry: true }; without it the reply is the SRS-19 reply.
 import { withNaturalOrder } from './beautyTree';
 import { errorText, fail, ok } from './api10/common';
 
@@ -31,8 +32,46 @@ const safe = (fn, fallback) => {
   }
 };
 
+// SRS-21 FR-2.3: only these types get a `paint` read.
+const PAINT_TYPES = new Set(['rectangle', 'ellipse', 'image']);
+const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+
+/** SRS-21 FR-2.2, A-1: the box in page coordinates, or null. A rotated layer uses `bounds` only. */
+function readBox(shape) {
+  const r = safe(() => shape.rotation, 0);
+  const rotation = finite(r) ? r : 0;
+  if (rotation % 180 !== 0) {
+    const box = safe(() => {
+      const b = shape.bounds;
+      if (!b || typeof b !== 'object') return null;
+      return { x: b.x, y: b.y, width: b.width, height: b.height };
+    }, null);
+    return box && finite(box.x) && finite(box.y) && finite(box.width) && finite(box.height) ? box : null;
+  }
+  const x = safe(() => shape.x, NaN);
+  const y = safe(() => shape.y, NaN);
+  const width = safe(() => shape.width, NaN);
+  const height = safe(() => shape.height, NaN);
+  return finite(x) && finite(y) && finite(width) && finite(height) ? { x, y, width, height } : null;
+}
+
+/** SRS-21 FR-2.3, A-2: true when some fill or stroke has an opacity above 0. No colour is read out. */
+function readPaint(shape) {
+  const visible = (list, key) =>
+    safe(
+      () =>
+        Array.isArray(list) &&
+        list.some((p) => {
+          const o = p?.[key];
+          return (finite(o) ? o : 1) > 0;
+        }),
+      false,
+    );
+  return visible(safe(() => shape.fills, null), 'fillOpacity') || visible(safe(() => shape.strokes, null), 'strokeOpacity');
+}
+
 /** FR-3.3: one shape -> one node without children, or null when it has no id. Never throws. */
-export function readLayerNode(shape) {
+export function readLayerNode(shape, { geometry = false } = {}) {
   const id = safe(() => shape.id, null);
   if (typeof id !== 'string' || !id) return null;
   const node = {
@@ -51,11 +90,17 @@ export function readLayerNode(shape) {
     }
   }
   if (safe(() => shape.hidden, false) === true) node.hidden = true; // A-11
+  if (geometry === true) {
+    const box = readBox(shape);
+    if (box) node.box = box;
+    if (PAINT_TYPES.has(node.type)) node.paint = readPaint(shape);
+  }
   return node;
 }
 
 /** FR-3.2 to FR-3.7: read every page and its layers. May throw only when there is no file. */
-export function readFileTree(pp, caps, now = () => Date.now()) {
+export function readFileTree(pp, caps, now = () => Date.now(), { geometry = false } = {}) {
+  const withGeometry = geometry === true;
   return withNaturalOrder(pp, () => {
     const { maxNodes, maxDepth, readBudgetMs } = caps;
     const start = now();
@@ -103,7 +148,7 @@ export function readFileTree(pp, caps, now = () => Date.now()) {
             mark(item, kids.length, 'time');
             break;
           }
-          const node = readLayerNode(kid);
+          const node = readLayerNode(kid, { geometry: withGeometry });
           if (!node) continue;
           const container = !LEAF_TYPES.has(node.type);
           if (container) node.children = [];
@@ -123,6 +168,7 @@ export function readFileTree(pp, caps, now = () => Date.now()) {
       truncated: !!reason,
       ...(reason ? { truncatedReason: reason } : {}),
       caps: { ...caps },
+      ...(withGeometry ? { geometry: true } : {}),
     };
   });
 }
@@ -131,7 +177,7 @@ export function handleGetFileTree(payload) {
   const pp = globalThis.penpot;
   if (!pp?.currentFile) return fail('No Penpot file is open.');
   try {
-    const tree = readFileTree(pp, clampCaps(payload));
+    const tree = readFileTree(pp, clampCaps(payload), undefined, { geometry: payload?.geometry === true });
     const layers = tree.nodeCount;
     const pageCount = tree.pages.length;
     return ok(

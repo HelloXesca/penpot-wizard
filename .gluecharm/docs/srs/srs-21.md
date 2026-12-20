@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-21
 **Title:** The Diagnosis panel (SRS-19, renamed in v0.3) gets a "By surface" view that nests layers inside the shape that visually encloses them, a summary per screen, probable roles (button, card, area), flags for common problems, and a restrained use of colour so the richer tree stays easy to scan
-**Version:** 0.1
-**Status:** Draft, for review. Decisions D-1 to D-7 confirmed by the product owner on 2026-12-20
+**Version:** 0.2
+**Status:** Draft, for review. Decisions D-1 to D-9 confirmed by the product owner on 2026-12-20 (D-8 and D-9 after part 1)
 **Last updated:** 2026-12-20
 **Depends on:** SRS-19 v0.3 (Diagnosis panel, `GET_FILE_TREE`), branch `fix/file-tree-header-icon`
 
@@ -82,6 +82,18 @@ The panel stays read only. It explains the file and does not change it.
   - a button rectangle inside a card rectangle nests as card → button → label
   - a text that pokes out by 1 px is still inside
 - **FR-3.7** In the surface view, a container that gained surface children shows a muted "not grouped" tag. Its children are drawn with a dashed indent guide, so the user can tell surface nesting from real nesting, which keeps the solid guide.
+- **FR-3.8** Stacked containers (D-8). Two container siblings are stacked when each encloses the other within `t`, that is, their boxes match within `t` on every side. Stacked containers are one object: before FR-3.3 runs, they are merged into one stack. The merging works like this:
+  1. Take the container siblings from top-most to bottom-most.
+  2. Each one joins the first existing stack whose top layer it is stacked with. If there is none, it starts a new stack and becomes its top layer.
+  3. The FR-3.3 rule then runs on the stacks' top layers, and each stack's other members go with it.
+
+  Every container belongs to exactly one stack, and every member is stacked with its stack's top layer.
+- **FR-3.9** A stack with more than one member is shown as one row:
+  - It is named after its top layer and carries a muted "+N stacked" tag, where N is the number of other members.
+  - Layers inside any member nest under that row.
+  - Go to on the row sends `FOCUS_SHAPES` with the ids of all members, so they are selected together.
+  - The flags of every member are shown on the row.
+  - The summary (FR-4) counts the stack once as a shape and adds "N stacked" for the extra members.
 
 ### FR-4: Summary per screen
 - **FR-4.1** In the surface view, each screen row has a summary line under its name. It shows counts of texts, shapes (containers), groups, boards, images and other layers in that screen, at every depth that was read. The counts add up to the number of layers read in that screen.
@@ -106,7 +118,7 @@ The panel stays read only. It explains the file and does not change it.
 - **FR-6.2** **Generic name:** the name is a Penpot default name, that is, a type word with an optional number ("Rectangle", "Rectangle 12", "Ellipse 3", "Text", "Group 2", "Board", "Path", "Image"). The full list is in the implementation.
 - **FR-6.3** **Hidden:** the layer is hidden. This is the existing SRS-19 tag, now also counted as a flag.
 - **FR-6.4** **Off screen:** the layer's box does not overlap its screen's box at all. This needs geometry, so it is shown only after a geometry read.
-- **FR-6.5** **Could be a component:** three or more layers in the same screen share all of the following:
+- **FR-6.5** **Could be a component** (D-9): only layers that hold other layers are considered, that is, groups, boards and containers with surface children. Three or more such layers in the same screen must share all of the following:
   - the same type
   - the same box size within 1 px
   - the same kinds of surface children
@@ -153,6 +165,8 @@ The panel stays read only. It explains the file and does not change it.
 | D-5 | The view choice lasts for the session only | Confirmed |
 | D-6 | Rotated shapes use their bounding box | Confirmed |
 | D-7 | No design changes in this SRS. A "Group these" action is a later SRS | Confirmed |
+| D-8 | Containers whose boxes match within `t` (a card and its same-size copy, for example) are one object: one row with a "+N stacked" tag. They do not nest inside each other (FR-3.8, FR-3.9) | Confirmed |
+| D-9 | "Could be a component" considers only layers that hold other layers, so plain same-size texts or rectangles are not flagged | Confirmed |
 
 ## 9. Acceptance criteria
 
@@ -164,16 +178,18 @@ The panel stays read only. It explains the file and does not change it.
 | AC-4 | A property test of 1,000 random sibling sets: each layer appears exactly once, no cycles, every parent encloses its child, and no enclosing container is smaller than the chosen one | FR-3.3 to FR-3.5 |
 | AC-5 | The summary line's counts and loose count on a fixture screen, with zero counts left out | FR-4 |
 | AC-6 | Role fixtures: button (one text, 40 × 120 px), not a button when 90 px high, card, area, and no role without children or for a non-container | FR-5 |
-| AC-7 | Flags on fixtures: generic names, hidden, off screen, could be a component (three equal cards), not for instances. "Flags only" shows flagged rows and their ancestors | FR-6 |
+| AC-7 | Flags on fixtures: generic names, hidden, off screen, could be a component (three equal cards flagged; three same-size plain rectangles or texts not flagged, D-9), not for instances. "Flags only" shows flagged rows and their ancestors | FR-6, D-9 |
 | AC-8 | Colour tokens are defined once, and the contrast checks in both themes pass in a unit test over the token values | FR-7.2 to FR-7.4 |
 | AC-9 | The "not grouped" tag and the dashed guide appear only on surface nesting | FR-3.7 |
 | AC-10 | `npm run test:formal:srs21` passes | §10 |
+| AC-11 | Stacks on fixtures: a card and its same-size copy are one row with "+1 stacked"; a 1 px offset with `t` = 2 is one stack, a 5 px offset is two; layers inside the stack nest under its row; go-to ids are all member ids; the row shows the flags of every member; the summary counts the stack once as a shape plus "N stacked". A property test with stacked duplicates: each layer appears once, as a row or as a stack member, with no cycles, and every member is stacked with its top | FR-3.8, FR-3.9, D-8 |
 
 ## 10. Formal verification
 
-Model: [`specs/lean/srs21/`](../../../specs/lean/srs21/) (Lean 4, toolchain `leanprover/lean4:v4.37.1`), with two files:
+Model: [`specs/lean/srs21/`](../../../specs/lean/srs21/) (Lean 4, toolchain `leanprover/lean4:v4.37.1`), with three files:
 - `Srs21/Surface.lean`: the surface parent rule as a pure function over a list of sibling boxes in 1/100 px, with any tolerance.
 - `Srs21/Roles.lean`: the role rule and the summary counts.
+- `Srs21/Stack.lean`: the D-8 greedy stacking (`topOf`) over the siblings in top-most-first order, with any tolerance.
 
 ### 10.1 Requirements covered
 
@@ -191,8 +207,14 @@ Model: [`specs/lean/srs21/`](../../../specs/lean/srs21/) (Lean 4, toolchain `lea
 | FR-5.4, FR-5.5 | `Roles.area_has_kids`, `Roles.role_empty` | An area holds at least one layer. No children means no role |
 | FR-4.1 | `Roles.summary_total` | The six per-kind counts add up to the number of layers |
 | FR-5 | `example`s in `Roles.lean` | Button, card, area, a non-container, and a 90 px box that is not a button |
+| FR-3.8, D-8 | `Stack.topOf_total`, `Stack.topOf_total_all`, `Stack.topOf_none_of_not_container` | Every container is assigned a stack top; a non-container is not stacked |
+| FR-3.8, D-8 | `Stack.topOf_top`, `Stack.topOf_container`, `Stack.topOf_lt_length` | A top is its own top, is a container, and is a sibling |
+| FR-3.8, D-8 | `Stack.topOf_stacked` (for `t` ≥ 0), `Stack.topOf_stacked_or_self` (any `t`) | Every member is stacked with its top: each encloses the other within `t` |
+| FR-3.8, D-8 | `Stack.topOf_le` | The top was processed no later than the member, so with top-most-first input the top is the top-most member |
+| FR-3.8, D-8 | `Stack.topOf_first`, `Stack.tops_not_stacked`, `Stack.new_top_not_stacked` | A member joins the first stack it fits; two different tops are not stacked with each other |
+| FR-3.8, D-8 | `example`s in `Stack.lean` (checked by `decide`) | A card and its same-size copy are one stack; a 1 px offset with `t` = 2 px is one stack; a 5 px offset is two; a chain A~B, B~C, A≁C gives {A, B} and {C} |
 
-The theorems hold for every list of boxes and every tolerance. They are proofs, not bounded checks. The `example`s are concrete cases checked by `decide`.
+The theorems hold for every list of boxes and every tolerance (`Stack.topOf_stacked` needs `t` ≥ 0, since with a negative tolerance a box does not enclose itself). They are proofs, not bounded checks. The `example`s are concrete cases checked by `decide`.
 
 ### 10.2 Not covered (not formalized)
 
@@ -203,6 +225,9 @@ The theorems hold for every list of boxes and every tolerance. They are proofs, 
 - FR-4.2, FR-4.3 (loose count, text of the line): unit tests (AC-5).
 - FR-5.6, FR-6 (role wording, flags, generic-name list, off screen, could be a component, Flags only filter): unit and component tests (AC-6, AC-7). The generic-name list and the duplicate rule are not modelled.
 - FR-7, NFR-5 (colour, contrast, width): visual requirements. The token contrast check is in AC-8. The look in Penpot is checked by hand.
+- FR-3.8 step 3 (the surface rule runs on stack tops only, and the members go with their stack): the model proves the stacking and the surface rule separately. Their composition in `buildSurfaceView` is checked by unit and property tests (AC-11).
+- FR-3.9 (one row, "+N stacked", go-to ids, merged flags, the "N stacked" summary count): presentation and data shape, checked by unit tests (AC-11). With stacks, `Roles.summary_total` still holds for the six kinds; the identity "kind counts + stacked = layers" is checked by tests only.
+- D-9 (could be a component only for layers that hold other layers): unit tests (AC-7). The duplicate rule is not modelled.
 - NFR-3 (speed): a benchmark test, not formalized.
 - Floats: the model uses integers (R-2). It does not cover rounding.
 
@@ -210,4 +235,69 @@ The theorems hold for every list of boxes and every tolerance. They are proofs, 
 
 | Check | Command | Bounds | Result |
 |---|---|---|---|
-| Build and proofs | `cd specs/lean/srs21 && lake build` (also `npm run test:formal:srs21`, part of `npm run test:formal`) | none: the theorems are for all inputs; the `example`s are fixed cases | Build completed, no errors, no warnings, no `sorry` |
+| Build and proofs (Surface, Roles) | `cd specs/lean/srs21 && lake build` (also `npm run test:formal:srs21`, part of `npm run test:formal`) | none: the theorems are for all inputs; the `example`s are fixed cases | Build completed, no errors, no warnings, no `sorry` |
+| Build and proofs with `Stack.lean` (part 1b, FR-3.8, D-8) | `npm run test:formal:srs21` | none: the theorems are for all inputs; the `example`s are fixed cases | Build completed successfully (11 jobs), no errors, no warnings, no `sorry` |
+
+## 11. Implementation notes
+
+Part 1 (plugin read and pure panel functions) is built. Part 1b (the data side of FR-3.8, FR-3.9 and D-9, and the `Stack.lean` model) is built. Part 2 (view switch, store, rendering, colour) is not.
+
+### 11.1 Where each requirement is implemented
+
+| Requirement | Where |
+|---|---|
+| FR-2.1 (plugin side), FR-2.4 | `handleGetFileTree` and `readFileTree(pp, caps, now, { geometry })` in `src/plugin/fileTreeHandlers.js`. The reply has `geometry: true` when geometry was read |
+| FR-2.2, FR-2.3, NFR-1 | `readBox`, `readPaint` and `readLayerNode(shape, { geometry })` in `src/plugin/fileTreeHandlers.js` |
+| NFR-2 | no write in `fileTreeHandlers.js` |
+| NFR-4 | `npm run check:plugin` (part of `npm run build`); the token test in `src/plugin/__tests__/fileTreeHandlers.test.js`; the rule, roles, summary and flags are in `src/utils/surfaceTree.js` |
+| FR-3.1 | `encloses` in `src/utils/surfaceTree.js` |
+| FR-3.2 | `isContainer`, `CONTAINER_TYPES` |
+| FR-3.3, FR-3.4 | `keyLt`, `siblingItems`, `pickSurfaceParents` (same fold as `parent` in `Surface.lean`) |
+| FR-3.5, FR-3.6 | `buildSurfaceView` (new tree; `surfaceNested`, `notGrouped` on nodes) |
+| FR-4.1 to FR-4.3 | `kindOf`, `summaryText`, and the `summary` of screen nodes set by `buildSurfaceView` |
+| FR-5.1 to FR-5.5 | `roleOf` (same order as `role` in `Roles.lean`); `role` on nodes set by `buildSurfaceView` |
+| FR-6.2 | `isGenericName`, `GENERIC_NAME_WORDS` |
+| FR-6.3, FR-6.4 | `buildSurfaceView` (flags Map), `overlaps` |
+| FR-6.5, D-9 | `componentCandidatesFlagged`; the `holds` gate on candidates in `buildSurfaceView` |
+| FR-3.8, D-8 | `stacked`, `pickStacks` (same greedy as `topOf` in `Stack.lean`); in `buildSurfaceView`, stacks are picked first and `pickSurfaceParents` runs with non-top members taken out |
+| FR-3.9 (data side) | `stackMembers`, `stackedCount`, `focusIds` on the stack row set by `buildSurfaceView`; `focusIdsOf`, `rowFlags`; `stacked` in the screen `summary` and in `summaryText`; `filterFlagged` uses `rowFlags` |
+| FR-6.6 (function only) | `filterFlagged`; labels in `FLAG_IDS`, `FLAG_LABELS`, `flagsLabel` |
+| NFR-3 | timing test in `src/utils/__tests__/surfaceTree.test.js` (2,000 layers; CI bound 250 ms, target 50 ms) |
+| AC-2 | `src/plugin/__tests__/fileTreeHandlers.test.js` |
+| AC-3 to AC-7 | `src/utils/__tests__/surfaceTree.test.js` (AC-7: the filter function, not the toolbar control) |
+| AC-10 | `npm run test:formal:srs21` |
+| AC-11 | `describe('SRS-21 AC-11: stacks')` in `src/utils/__tests__/surfaceTree.test.js`, including a 500-round property test with stacked duplicates; the model is `Srs21/Stack.lean` |
+
+Not done in parts 1 and 1b: FR-1, FR-2.1 panel side (the store sending the flag), FR-3.7, FR-3.9 presentation (the "+N stacked" tag, go-to calling `focusIdsOf`, the row's flag dot calling `rowFlags`), FR-5.6, FR-6.1, the FR-6.6 control, FR-7, NFR-5; AC-1, AC-8, AC-9.
+
+### 11.2 Resolved during implementation
+
+- **A-1** A rotated layer (`rotation % 180 !== 0`) whose `bounds` read fails or is not finite gets no `box`. There is no fallback to the unrotated `x`/`y`. A non-finite `rotation` counts as 0. A rotated layer reads `rotation` and `bounds` only.
+- **A-2** `paint` is true when some fill has `fillOpacity` above 0 or some stroke has `strokeOpacity` above 0. A missing or non-finite opacity counts as 1. A `fills` or `strokes` value that is not an array, or whose read throws, counts as none. No colour is put in the reply.
+- **A-3** The full-bleed exclusion (FR-3.2) needs the real parent's box. When the real parent has none (a page, or a failed read) it does not apply.
+- **A-4** Summary kinds: text (type `text`), shape (a container of type `rectangle` or `ellipse`), group, board, image (type `image`, container or not), other (everything else, including hidden or unpainted rectangles and full-bleed backgrounds). They are counted over every layer read under the screen at any depth, not the screen itself. Loose layers are direct children of the screen that gained a surface parent. The line is "<n> layers · <n> texts · <n> shapes · <n> groups · <n> boards · <n> images · <n> other · <n> loose" in that order, with zero counts left out and singular forms for 1. A screen with no layers read has `summary: null`. A screen is a board whose real parent is a page.
+- **A-5** Roles use the same kinds for the surface children. Only `text` matters to the rule.
+- **A-6** A generic name is an exact, case-sensitive match of one of these words with an optional space and number: Rectangle, Ellipse, Text, Group, Board, Path, Image, Bool, Union, Difference, Intersection, Exclude, Flatten, Mask, Svg, Frame, Curve.
+- **A-7** Off screen applies to layers that have a screen ancestor, when both boxes exist and the tree was read with geometry. The overlap test is strict, so a zero-width line inside the screen overlaps it, and a layer that only touches the edge from outside is off screen.
+- **A-8** Could be a component: the candidates are layers with a box inside one screen at any depth, that are not instance heads or main components and have no real ancestor that is one. Two candidates match when they have the same type, widths and heights within 1 px, and the same kinds of surface children (as a sorted list). A layer is flagged when it is in a set of three or more candidates that all match each other. Candidates are bucketed by type and kinds, then sorted by width.
+- **A-9** Flag ids and order: `generic-name`, `hidden`, `off-screen`, `could-be-component`. Labels: "Generic name", "Hidden", "Off screen", "Could be a component", joined with "; ". Flags are computed once per layer id and serve both views. Off screen and could be a component need a tree with `geometry: true`.
+- **A-10** `buildSurfaceView` returns a new tree with the shape of the `GET_FILE_TREE` reply and does not change its input, so `visibleRows` and `indexTree` work on it. A node shown under its surface parent has `surfaceNested: true`. A container that gained surface children has `notGrouped: true`, a `role` and a `children` array. Screen nodes have `summary` (`{ layers, counts, stacked, loose, text }` or `null`; `stacked` since part 1b, A-19) when the tree has geometry. Flags come back as a separate `Map` of layer id to flag ids, not on the nodes, because the Layers view keeps showing the unchanged SRS-19 tree and needs the same flags.
+- **A-11** The hidden flag is `hidden === true` on the layer itself. A hidden ancestor does not flag its children.
+- **A-12** `filterFlagged` drops pages with no flagged layer, and removes `childrenTruncated` and `childCount` from the nodes it keeps, so the "more layers not shown" row does not count filtered rows.
+- **A-13** When two containers have the same area, the one lower in the stack nests in the one above it (the `z` tie-break of `keyLt`), and a layer enclosed by both goes to the lower one.
+- **A-14** `isContainer` also rejects a layer marked `component` or `isMainComponent`, so a painted rectangle that is an instance head (if Penpot ever reports one) is never a container and gets no role (FR-3.2, D-1, FR-5.6).
+- **A-15** (part 1b, FR-3.8) Stacking runs per set of siblings, on the layers `isContainer` accepts, in SRS-19 order (top-most first). `stacked` uses `encloses` both ways with the same `t`, unrounded. Stacking is not transitive: with A~B, B~C and A≁C the stacks are {A, B} and {C}, and C then nests or not by FR-3.3 like any container.
+- **A-16** (FR-3.8 step 3) Only the top's box, area and stack position count for the surface rule. A layer inside a lower member but more than `t` outside the top does not nest under the stack row (see open question Q-1).
+- **A-17** (FR-3.9) A stack row is the top's node plus `stackMembers` (`{ id, name, type }` of the other members, top-most first), `stackedCount` (N) and `focusIds` (`[top, ...members]`). Rows that are not stacks have none of these fields; `focusIdsOf(node)` falls back to `[node.id]`. Non-top members are not rows anywhere in the surface tree. Its `role` and `notGrouped` come from the top's box and the stack's surface children.
+- **A-18** (FR-3.9, A-9) The flags `Map` stays keyed per layer id, so the Layers view shows each member's own flags on its own row. In the surface view, `rowFlags(node, flags)` merges the flags of the top and the members in `FLAG_IDS` order, and `filterFlagged` keeps a stack row when any member is flagged.
+- **A-19** (FR-3.9, FR-4) `layers` still counts every layer read. A stack is counted once, under its top's kind (shape, or image when the top is an image), and the other members go into `stacked`, so the kind counts plus `stacked` equal `layers`. The line order is "… · <n> other · <n> stacked · <n> loose". Loose counts rows: a stack directly under the screen whose top gained a surface parent counts once.
+- **A-20** (D-9, FR-6.5) Could-be-component candidates are groups and boards with at least one child (`children` not empty or `childCount` above 0) and containers with at least one surface child. Non-top members are never candidates. The other A-8 rules are unchanged; for a stack the kinds are those of the stack's surface children.
+- **A-21** A container with real children (rectangles, ellipses and images have none in the `GET_FILE_TREE` reply) is kept out of stacking in `buildSurfaceView`, so no layer could be hidden inside a non-top member. `pickStacks` itself is the model's rule unchanged.
+- **A-22** A-13 still applies to equal-area containers that are not stacked. Two identical boxes are now one stack (D-8), not nested.
+
+### 11.3 Open questions (part 1b)
+
+- **Q-1** FR-3.9 says "layers inside any member nest under that row", while FR-3.8 step 3 says the surface rule runs on the tops. The build follows FR-3.8 and the model (A-16). The two differ only for a layer that is inside a member and pokes more than `t` out of the top.
+- **Q-2** FR-4.1 says the kind counts add up to the number of layers. With stacks, the kind counts plus "stacked" do (A-19). The wording of FR-4.1 may need that line.
+- **Q-3** For groups and boards, "the same kinds of surface children" (FR-6.5) is an empty list, as in part 1, because they are never containers. So three same-size groups with different content are flagged. Using their real children's kinds would be stricter; not changed here.
+- **Q-4** D-9 counts only groups and boards as layers that hold other layers. Boolean shapes and masks with children are not candidates.
