@@ -1,3 +1,4 @@
+import { recordImageCall } from '@/utils/usageRecorder';
 import { generateImage } from 'ai';
 import { createImageModelInstance } from '@/utils/modelUtils';
 import {
@@ -46,6 +47,14 @@ async function generateOpenRouterImage(prompt, apiKey, modelId) {
   }
 
   const data = await response.json();
+  // SRS-14 FR-1.5: OpenRouter reports what the image cost.
+  recordImageCall({
+    modelId,
+    provider: 'openrouter',
+    usage: { inputTokens: data?.usage?.prompt_tokens, outputTokens: data?.usage?.completion_tokens },
+    reportedCost: data?.usage?.cost,
+    generationId: typeof data?.id === 'string' ? data.id : undefined,
+  });
   const images = data?.choices?.[0]?.message?.images;
   const imageUrl = images?.[0]?.image_url?.url || images?.[0]?.imageUrl?.url;
 
@@ -125,6 +134,8 @@ export async function generateImageFromPrompt(prompt, options = {}) {
     prompt,
     size: pickImageSize(width, height, selectedModel.id),
   });
+  // SRS-14 FR-1.5, FR-3.7: OpenAI returns the tokens; the cost is tokens × the hardcoded price.
+  recordImageCall({ modelId: selectedModel.id, provider: 'openai', usage: result.usage });
 
   const imagePayload = result.image;
   if (!imagePayload?.uint8Array) {

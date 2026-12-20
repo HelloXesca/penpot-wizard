@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
 import { isLocalImageSrc } from '@/utils/imageSources'
 import { linkInfo } from '@/utils/linkInfo'
@@ -54,15 +55,23 @@ const components = {
       </a>
     ),
   a: ({ href, children }) => <GuardedLink href={href}>{children}</GuardedLink>,
+  // Wide tables scroll sideways inside the bubble instead of stretching the narrow panel.
+  table: ({ children }) => (
+    <div className={styles.tableWrap}>
+      <table className={styles.table}>{children}</table>
+    </div>
+  ),
 }
+
+const remarkPlugins = [remarkGfm]
 
 // react-markdown drops data: URLs by default; keep them (and blob:) for image sources only.
 const urlTransform = (url, key) => (key === 'src' && isLocalImageSrc(url) ? url : defaultUrlTransform(url))
 
-/** Chat Markdown. Raw HTML is not rendered (react-markdown's default). */
+/** Chat Markdown, with GFM (tables, strikethrough, task lists, autolinks). Raw HTML is not rendered (react-markdown's default). */
 export default function SafeMarkdown({ children }) {
   return (
-    <ReactMarkdown components={components} urlTransform={urlTransform}>
+    <ReactMarkdown remarkPlugins={remarkPlugins} components={components} urlTransform={urlTransform}>
       {children}
     </ReactMarkdown>
   )

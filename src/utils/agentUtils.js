@@ -5,6 +5,7 @@ import {
 import { getAbortSignal } from '@/stores/streamingMessageStore';
 import { StreamHandler } from '@/utils/streamingMessageUtils';
 import { withSelectionBlock } from '@/utils/selectionContext';
+import { UsageRecorder } from '@/utils/usageRecorder';
 
 /**
  * Consumes the agent stream and returns the accumulated text.
@@ -12,12 +13,21 @@ import { withSelectionBlock } from '@/utils/selectionContext';
  * @param {AsyncIterable} fullStream - The fullStream from agent.stream()
  * @returns {Promise<string>} The complete text response
  */
-async function consumeStreamToText(fullStream) {
+async function consumeStreamToText(fullStream, usage) {
   let fullResponse = '';
-  for await (const chunk of fullStream) {
-    if (chunk.type === 'text-delta') {
-      fullResponse += chunk.text;
+  let aborted = false;
+  try {
+    for await (const chunk of fullStream) {
+      usage?.observe(chunk); // SRS-14 FR-1.1
+      if (chunk.type === 'text-delta') {
+        fullResponse += chunk.text;
+      }
     }
+  } catch (error) {
+    aborted = error instanceof Error && error.name === 'AbortError';
+    throw error;
+  } finally {
+    usage?.close({ aborted }); // SRS-14 FR-2.4
   }
   return fullResponse;
 }
@@ -72,12 +82,14 @@ export async function queryAgent({ id, query, parentToolCallId, delegationChain,
     experimental_context: { delegationChain: chain, ...(modelId ? { modelId } : {}), ...(selection ? { selection } : {}) },
   });
 
+  // SRS-14 FR-5.1: the sub-agent's calls count for the sub-agent.
+  const usage = new UsageRecorder({ agentId: id, modelId });
   if (parentToolCallId) {
-    const streamHandler = new StreamHandler(stream.fullStream, parentToolCallId);
+    const streamHandler = new StreamHandler(stream.fullStream, parentToolCallId, usage);
     return streamHandler.handleStream();
   }
 
-  return consumeStreamToText(stream.fullStream);
+  return consumeStreamToText(stream.fullStream, usage);
 }
 
 /**
@@ -112,10 +124,12 @@ export async function streamAgentWithMessages({ id, messages, parentToolCallId, 
     },
   });
 
+  // SRS-14 FR-5.1: the sub-agent's calls count for the sub-agent.
+  const usage = new UsageRecorder({ agentId: id, modelId });
   if (parentToolCallId) {
-    const streamHandler = new StreamHandler(stream.fullStream, parentToolCallId);
+    const streamHandler = new StreamHandler(stream.fullStream, parentToolCallId, usage);
     return streamHandler.handleStream();
   }
 
-  return consumeStreamToText(stream.fullStream);
+  return consumeStreamToText(stream.fullStream, usage);
 }

@@ -1,0 +1,108 @@
+/* SRS-14 FR-7: the conversation's cost next to the title, and its breakdown per agent. */
+.wrap {
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+
+.costButton {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--background-quaternary);
+  border-radius: 12px;
+  background-color: var(--background-primary);
+  color: var(--foreground-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.costButton:hover,
+.costButton[aria-expanded='true'] {
+  color: var(--foreground-primary);
+  border-color: var(--accent-primary);
+}
+
+.costButton:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+/* NFR-4: fits the panel at 320 px. */
+.dialog {
+  position: fixed;
+  top: calc(var(--header-height) + 4px);
+  left: 8px;
+  right: 8px;
+  z-index: 1002;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: var(--background-secondary);
+  color: var(--foreground-primary);
+  border: 1px solid var(--background-quaternary);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.dialog:focus {
+  outline: none;
+}
+
+.title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: 4px 4px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--background-quaternary);
+}
+
+.table thead th {
+  font-weight: 500;
+  color: var(--foreground-secondary);
+}
+
+.table tfoot th,
+.table tfoot td {
+  font-weight: 600;
+  border-bottom: none;
+}
+
+.table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.agent {
+  font-weight: 500;
+  overflow-wrap: break-word;
+}
+
+.table th > span:first-child {
+  display: block;
+}
+
+.rowNote {
+  display: block;
+  font-weight: 400;
+  color: var(--foreground-secondary);
+}
+
+.note {
+  margin: 8px 0 0;
+  color: var(--foreground-secondary);
+}

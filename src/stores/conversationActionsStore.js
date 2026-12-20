@@ -58,6 +58,8 @@ import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, co
 import { triggerLint } from './beautyLintStore';
 import { $guardrails } from './settingsStore';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
+import { UsageRecorder, recordBackgroundTextCall } from '@/utils/usageRecorder';
+import { setCostContext } from './usageStore';
 import { ClientQueryType } from '@/types/types';
 import { mergeStickySkills, getStickySkills } from './conversationsMetadataStore';
 import { $combinedAgents } from './agentsStore';
@@ -275,7 +277,9 @@ async function streamTurn(role, text, hidden, turn) {
   const review = turn.review;
   const asReview = role === 'system' && review && !turn.reviewMarked;
   if (asReview) turn.reviewMarked = true;
-  const mark = review ? { beautyReview: true } : {};
+  // SRS-14 D-2: the answers of this stream carry a cost key, so each message can show its cost.
+  const costKey = `cost_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const mark = review ? { beautyReview: true, costKey } : { costKey };
 
   try {
     // 1. Add message to active conversation
@@ -339,6 +343,9 @@ async function streamTurn(role, text, hidden, turn) {
       }
     }
 
+    // SRS-14 D-2: sub-agents started by this stream's tools record under the same answer.
+    setCostContext({ costKey, tag: review ? 'beauty-review' : null });
+
     // 7. Stream response from agent
     // The delegation chain starts with the agent the user talks to (SRS-6 FR-1). ToolLoopAgent
     // forwards extra call options to streamText, which hands experimental_context to every tool.
@@ -354,7 +361,9 @@ async function streamTurn(role, text, hidden, turn) {
     });
 
     // 8. Handle stream processing
-    const streamHandler = new StreamHandler(stream.fullStream);
+    // SRS-14 FR-1.1: every step of the user's agent is recorded.
+    const usage = new UsageRecorder({ agentId: activeAgentId, modelId: turn.modelId, conversationId: activeConversation.id });
+    const streamHandler = new StreamHandler(stream.fullStream, undefined, usage);
     await streamHandler.handleStream();
 
     // 9. Check if stream was aborted (even if no error was thrown)
@@ -620,7 +629,8 @@ export const generateConversationSummary = async (conversationId) => {
     }
 
     // SRS-7 FR-4.5: titles and summaries use the Low model.
-    const model = createModelInstance(getLevelModelId('low'));
+    const lowModelId = getLevelModelId('low');
+    const model = createModelInstance(lowModelId);
 
     // Use last messages for summary (more relevant for longer conversations)
     const maxMessages = 12;
@@ -631,7 +641,7 @@ export const generateConversationSummary = async (conversationId) => {
       .map(msg => `${msg.role}: ${msg.content}`)
       .join('\n');
 
-    const { text } = await generateText({
+    const result = await generateText({
       model,
       prompt: `Generate a brief title (max 6 words) and a brief summary (max 50 words) for this conversation.
 Format your response exactly as:
@@ -642,6 +652,15 @@ Conversation:
 ${messagesText}
 
 Response:`
+    });
+    const { text } = result;
+    // SRS-14 FR-1.3: titles and summaries cost too, under Background.
+    recordBackgroundTextCall({
+      conversationId,
+      modelId: lowModelId,
+      usage: result.usage,
+      providerMetadata: result.providerMetadata,
+      response: result.response,
     });
 
     const parsed = parseTitleAndSummary(text.trim());

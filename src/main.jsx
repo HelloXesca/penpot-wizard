@@ -10,6 +10,7 @@ import { initializeTools } from '@/stores/toolsStore'
 import { $isConnected } from '@/stores/settingsStore'
 import { readFileSkills } from '@/stores/fileSkillsStore'
 import { initCanvasSelection } from '@/stores/canvasSelectionStore'
+import { initUsageStore } from '@/stores/usageStore'
 
 // Set up tools and agents once setup is complete. Agents pick their model per call (SRS-7), so a
 // change of model or level needs no rebuild.
@@ -25,6 +26,7 @@ readFileSkills();
 
 // SRS-12 FR-1.2: listen for the selection in Penpot and ask for the current one.
 initCanvasSelection();
+initUsageStore(); // SRS-14 FR-6.2
 
 // Dev-only E2E seeding. MODE is replaced at build time, so outside e2e this is `if (false)`
 // and the dynamic import (and the VITE_E2E_* variables) are dropped from the bundle.

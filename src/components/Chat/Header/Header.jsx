@@ -23,6 +23,7 @@ import { $conversationsMetadata } from '@/stores/conversationsMetadataStore'
 import { $activeConversationId } from '@/stores/activeConversationStore'
 import { goToNewConversation } from '@/stores/conversationActionsStore'
 import wizardIcon from '@/assets/wizard-hat-buddy.svg'
+import SessionCost from './SessionCost'
 import styles from './Header.module.css'
 
 const HOVER_TITLES = {
@@ -76,6 +77,8 @@ function Header() {
       <div className={styles.leftSection}>
         <img className={styles.logo} src={wizardIcon} alt="" aria-hidden="true" width="32" height="32" />
         <h1 className={styles.sectionTitle}>{getSectionTitle()}</h1>
+        {/* SRS-14 FR-7.1, D-4: the conversation's cost, next to its title */}
+        {!isSettingsOpen && !isHistoryPanelOpen && <SessionCost />}
       </div>
 
       <div className={styles.rightSection}>
