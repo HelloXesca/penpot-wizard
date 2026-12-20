@@ -50,8 +50,8 @@ describe('SRS-15 AC-16 component copies (FR-2.6)', () => {
     expect(owned).toBe(1)
   })
   it('opt-in rules: DEFAULT_RULE_IDS leaves out the rule of thirds', () => {
-    expect(RULE_IDS).toHaveLength(12)
-    expect(DEFAULT_RULE_IDS).toHaveLength(11)
+    expect(RULE_IDS).toHaveLength(22)
+    expect(DEFAULT_RULE_IDS).toHaveLength(21)
     expect(DEFAULT_RULE_IDS).not.toContain('B-10T')
     expect(lintDesign(world(copies(1))).rules).toEqual(DEFAULT_RULE_IDS)
   })

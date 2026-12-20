@@ -114,6 +114,45 @@ describe('SRS-15 AC-20 the Guardrails tab (FR-23)', () => {
   })
 })
 
+const EXPECTED_Q = ['Q-1', 'Q-2', 'Q-3', 'Q-4', 'Q-5', 'Q-6', 'Q-7', 'Q-8', 'Q-9', 'Q-10']
+
+describe('SRS-17 AC-7 the Quality rules in the Guardrails tab (SRS-17 FR-12)', () => {
+  it('SRS-17 AC-7 SRS-17 FR-12.2: the Q rules are listed under the heading "Quality", after the B rules', () => {
+    render(<Guardrails />)
+    const heading = [...document.querySelectorAll('h4')].find((h) => h.textContent === 'Quality')
+    expect(heading).toBeTruthy()
+    const bRows = [...document.querySelectorAll('[data-testid="rule-row"]')]
+    const qRows = [...document.querySelectorAll('[data-testid="quality-rule-row"]')]
+    expect(bRows).toHaveLength(12)
+    expect(qRows).toHaveLength(10)
+    expect(bRows.some((r) => r.querySelector('input[id^="rule-Q-"]'))).toBe(false)
+    expect(bRows[bRows.length - 1].compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(heading.compareDocumentPosition(qRows[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(qRows.map((r) => r.querySelector('input[id$="-show"]').id)).toEqual(EXPECTED_Q.map((id) => `rule-${id}-show`))
+    expect([...document.querySelectorAll('.visuallyHidden, [class*="visuallyHidden"]')].map((c) => c.textContent).slice(0, 2)).toEqual(['Beauty rules', 'Quality rules'])
+  })
+
+  it('SRS-17 AC-7 SRS-17 FR-12.1: Show and Suggest are on by default and each switch writes the setting; Reset to defaults clears it', () => {
+    render(<Guardrails />)
+    for (const id of EXPECTED_Q) {
+      expect(document.getElementById(`rule-${id}-show`).checked, id).toBe(true)
+      expect(document.getElementById(`rule-${id}-suggest`).checked, id).toBe(true)
+    }
+    click(document.getElementById('rule-Q-1-show'))
+    click(document.getElementById('rule-Q-1-suggest'))
+    expect(settings.$guardrails.get().rules['Q-1']).toEqual({ show: false, suggest: false })
+    expect(settings.activeRuleIds(settings.$guardrails.get(), 'row')).not.toContain('Q-1')
+    click(byText('Reset to defaults'))
+    expect(settings.$guardrails.get().rules).toEqual({})
+  })
+
+  it('SRS-17 AC-7 SRS-17 FR-12.2: with suggestions off, the Suggest switch of a Q rule is aria-disabled', () => {
+    render(<Guardrails />)
+    click(q('#gr-suggest'))
+    for (const id of EXPECTED_Q) expect(document.getElementById(`rule-${id}-suggest`).getAttribute('aria-disabled'), id).toBe('true')
+  })
+})
+
 describe('SRS-15 AC-8 the log table (FR-8.2)', () => {
   const seed = () => act(() => {
     const counts = bump(bump({}, 'B-1', 'warning', 'shown', 4), 'B-1', 'warning', 'ignoredNotProblem', 1)
