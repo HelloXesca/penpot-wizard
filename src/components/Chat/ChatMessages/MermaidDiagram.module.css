@@ -1,0 +1,30 @@
+.diagram {
+  background-color: var(--background-quaternary);
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin: 8px 0;
+  overflow-x: auto;
+}
+
+.diagram svg {
+  display: block;
+  max-width: none;
+  height: auto;
+}
+
+.source summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--foreground-secondary);
+}
+
+.source summary:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.error {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--foreground-secondary);
+}

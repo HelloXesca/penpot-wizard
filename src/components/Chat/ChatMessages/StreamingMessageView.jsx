@@ -40,7 +40,7 @@ function StreamingMessageView({ message }) {
           </div>
         ) : (
           <>
-            <SafeMarkdown>{message.content}</SafeMarkdown>
+            <SafeMarkdown streaming={message.isStreaming}>{message.content}</SafeMarkdown>
             {message.isStreaming && <span className={styles.cursor}>|</span>}
           </>
         )}

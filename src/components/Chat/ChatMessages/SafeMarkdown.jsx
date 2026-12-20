@@ -4,6 +4,8 @@ import remarkGfm from 'remark-gfm'
 
 import { isLocalImageSrc } from '@/utils/imageSources'
 import { linkInfo } from '@/utils/linkInfo'
+import { mermaidSourceOf } from '@/utils/mermaidLoader'
+import MermaidDiagram from './MermaidDiagram'
 import styles from './SafeMarkdown.module.css'
 
 /**
@@ -63,15 +65,24 @@ const components = {
   ),
 }
 
+// SRS-18: a ```mermaid block in a final message is drawn as a diagram; every other block is the default <pre>.
+const finalComponents = {
+  ...components,
+  pre: ({ node, children, ...props }) => {
+    const source = mermaidSourceOf(node)
+    return source === null ? <pre {...props}>{children}</pre> : <MermaidDiagram source={source} />
+  },
+}
+
 const remarkPlugins = [remarkGfm]
 
 // react-markdown drops data: URLs by default; keep them (and blob:) for image sources only.
 const urlTransform = (url, key) => (key === 'src' && isLocalImageSrc(url) ? url : defaultUrlTransform(url))
 
 /** Chat Markdown, with GFM (tables, strikethrough, task lists, autolinks). Raw HTML is not rendered (react-markdown's default). */
-export default function SafeMarkdown({ children }) {
+export default function SafeMarkdown({ children, streaming = false }) {
   return (
-    <ReactMarkdown remarkPlugins={remarkPlugins} components={components} urlTransform={urlTransform}>
+    <ReactMarkdown remarkPlugins={remarkPlugins} components={streaming ? components : finalComponents} urlTransform={urlTransform}>
       {children}
     </ReactMarkdown>
   )
