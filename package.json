@@ -16,6 +16,7 @@
     "check:plugin": "node scripts/checkPluginBundle.js",
     "check:traceability": "node scripts/checkTraceability.js",
     "check:readme": "node scripts/checkReadme.js",
+    "export:guardrail-rules": "node scripts/exportGuardrailRules.js",
     "benchmark": "node scripts/benchmarkCodeMode.js",
     "lint": "eslint .",
     "preview": "vite preview",
