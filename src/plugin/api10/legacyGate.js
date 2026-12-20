@@ -34,4 +34,6 @@ export const LEGACY_GATE = Object.freeze({
   [T.ACTIVATE_TOKENS_SET]: { undo: true },
   [T.REMOVE_TOKENS_SET]: { undo: true, destructive: true, operation: 'remove-tokens-set' },
   [T.GET_CURRENT_PAGE]: { pageRead: true },
+  // SRS-19 FR-3.8: reads every page without opening it, so no page read and no undo block.
+  [T.GET_FILE_TREE]: {},
 });
