@@ -1,20 +1,31 @@
-// SRS-20: the Guardrails / Models redesign. Per-rule, per-level settings (Show me / Send to agent /
-// End of turn) for Lint and Opinion rules, rule types with an On switch, a Decisions model row in
-// Models that follows the primary provider, on/off switches for the text levels, and the migration
-// from the SRS-15 / SRS-16 `$guardrails` settings.
+// SRS-20 v0.2: the Guardrails / Models redesign. Per-rule, per-level settings (Show me / Send to
+// agent / End of turn) for Lint and Opinion rules, rule types with an On switch, a Decisions model
+// row in Models that follows the primary provider, on/off switches for the text levels, and the
+// migration from the SRS-15 / SRS-16 `$guardrails` settings.
+//
+// v0.2 (decisions of 2026-12-20):
+//   D-6  routing is split by channel. Channel A (while drawing) follows the (rule, level) Send
+//        switch; channel C (on request: beauty-check, beauty-judge) gives every open finding of a
+//        rule that is on (type on and some live switch on), at every level the rule reports, hints
+//        included, whatever the Send switches say; End of turn follows the End switch.
+//   D-3  levels a rule does not report are hidden: they have no switch (the model already had none).
+//   D-5, D-19  a hint-only lint rule with a J-3 check (B-5, B-7, B-8, B-10) also reports Warning
+//        when an opinion confirms the hint. Rule 2 below is such a rule. Its Warning exists only
+//        while opinions can run, has live Send and End switches, and Show me locked off.
 //
 // Sources the model is written against (as they are on main, 2026-12-20, and as SRS-20 changes them):
 //   src/stores/settingsStore.js (GUARDRAILS_DEFAULTS, decodeGuardrails, activeRuleIds, judgeEnabled)
-//   src/utils/beautySuggestions.js (eligibleSuggestions), src/stores/beautyReview.js (decide)
-//   src/utils/judgeBlock.js (collectJudgements), src/stores/judgeStore.js (judge gate)
+//   src/utils/beautySuggestions.js (eligibleSuggestions, allFindingsForCheck), src/stores/beautyReview.js (decide)
+//   src/utils/judgeBlock.js (collectJudgements, promoted), src/stores/judgeStore.js (judge gate)
 //   src/stores/aiSetupLogic.js (LEVELS, DEFAULT_LEVEL), src/components/Chat/Footer/LevelPicker.jsx
 //   The approved mock (canvas 17432a76…, Main.dc.html, Models.dc.html).
 //
 // Abstractions
-//   RULES 0..3: rules 0 and 1 are Lint, rules 2 and 3 are Opinion (the product has 22 and 13).
+//   RULES 0..4: rules 0, 1 and 2 are Lint, rules 3 and 4 are Opinion (the product has 22 and 13).
 //   LV 0..2: Issue, Warning, Hint. Each rule reports only some levels (REPORTS), as in the product.
 //   A finding is (rule, level). Turn context (touched shapes, baseline, stale) is SRS-15's model and
-//   is folded into "present": a present finding has already passed those tests.
+//   is folded into "present": a present finding has already passed those tests. A confirmed hint
+//   is modelled as the finding (2, Warning).
 //   TEXT 0..3: the text levels Low, Medium, High, Ultra (0 is the cheapest, SRS-7).
 //   Keys are one bit: the primary provider's key is valid or not.
 //   The old settings are sampled in init (every combination is reachable; simulation samples them).
@@ -22,26 +33,31 @@
 // The G_* vals are guards. All are true in the product model. Flipping one to false in a scratch copy
 // is a non-vacuity mutant: the invariant named next to it must then be violated.
 module srs20_guardrails_settings {
-  val G_ROUTE_TYPE     = true  // FR-5.1, FR-5.3: a finding reaches the agent only while its rule type is on      -> inv_drawRouting
-  val G_ROUTE_LEVEL    = true  // FR-5.1: the (rule, level) Send switch decides, not "any level of the rule"      -> inv_drawRouting
-  val G_END_OPEN       = true  // FR-5.3: only open (not dismissed, not ignored) findings go to End of turn        -> inv_endRouting
-  val G_EXTRA_IFF      = true  // FR-5.4: the extra turn happens iff a finding is marked for End of turn          -> inv_extraTurn
-  val G_OPINION_GATE   = true  // FR-6.1: opinions run only with the type on, Decisions on and a valid key         -> inv_runGate
-  val G_RULE_ACTIVE    = true  // FR-6.2, D-4: a rule with every switch off is not run (no question is asked)     -> inv_runGate
-  val G_SHOW_LOCK      = true  // FR-3.6: Show me is locked off for Opinion rules                                  -> inv_opinionShowOff
-  val G_UNREPORTED     = true  // FR-4.4: a level the rule does not report has no live switch                     -> inv_unreportedInert
-  val G_RULE_AGG       = true  // FR-3.4: a rule row's tri-state reads all its levels                              -> inv_ruleAgg, inv_headerCompose
-  val G_FILTER_ONLY    = true  // FR-3.5: a header switch acts only on the rules the filter shows                  -> inv_bulkScoped
-  val G_BULK_ALL       = true  // FR-3.5: a header switch sets every level of those rules                          -> inv_bulkUniform
-  val G_LAST_LEVEL     = true  // FR-8.2: the last text level that is on cannot be turned off                     -> inv_oneTextLevel
-  val G_PICKER_MOVE    = true  // FR-8.3: the picker follows the start level when levels are switched              -> inv_pickerOn, inv_startLowest
-  val G_RESET          = true  // FR-8.3: after a turn the picker goes back to the lowest level that is on          -> inv_startLowest
-  val G_PICK_ON        = true  // FR-8.4: the picker offers only levels that are on                                -> inv_pickerOn
-  val G_PROVIDER_RESET = true  // FR-9.4: another primary provider resets the decision model to Luna               -> inv_jevOpenRouter
-  val G_JEV_ONLY       = true  // FR-9.3: Jev can be picked only with OpenRouter as the primary provider           -> inv_jevOpenRouter
-  val G_MIGRATE_JEV    = true  // FR-11.4: OpenAI + Jev is migrated to Luna                                         -> inv_jevOpenRouter
-  val G_MIG_HINTS      = true  // FR-11.2: "Include hints" off becomes Hint · Send off                             -> inv_migration
-  val G_MIG_TYPE       = true  // FR-11.2: the Opinion type is on only if the master and the judge were on          -> inv_migration
+  val G_ROUTE_TYPE     = true  // FR-5.1: channel A gives a finding only while its rule type is on             -> inv_drawRouting
+  val G_ROUTE_LEVEL    = true  // FR-5.1: channel A reads the (rule, level) Send switch, not "any level"       -> inv_drawRouting
+  val G_REQ_TYPE       = true  // FR-5.9: on request, nothing of a type that is off                           -> inv_requestRouting
+  val G_REQ_RULE       = true  // FR-5.9: on request, nothing of a rule that is off (every live switch off)   -> inv_requestRouting
+  val G_REQ_ALL_LEVELS = true  // FR-5.9, D-6: on request every reported level, whatever Send says           -> inv_requestRouting
+  val G_END_OPEN       = true  // FR-5.3: only open (not dismissed, not ignored) findings go to End of turn    -> inv_endRouting
+  val G_EXTRA_IFF      = true  // FR-5.4: the extra turn happens iff a finding is marked for End of turn      -> inv_extraTurn
+  val G_OPINION_GATE   = true  // FR-6.1: opinions run only with the type on, Decisions on and a valid key     -> inv_runGate
+  val G_CONFIRM_GATE   = true  // FR-5.6, D-19: a confirmed Warning exists only while opinions can run        -> inv_runGate
+  val G_RULE_ACTIVE    = true  // FR-6.2, D-4: a rule with every live switch off is not run                   -> inv_runGate
+  val G_SHOW_LOCK      = true  // FR-3.6: Show me is locked off for Opinion rules and confirmed Warnings       -> inv_showLocked
+  val G_UNREPORTED     = true  // FR-4.4, D-3: a level the rule does not report has no switch                  -> inv_unreportedInert
+  val G_RULE_AGG       = true  // FR-3.4: a rule row's tri-state reads all its live levels                     -> inv_ruleAgg, inv_headerCompose
+  val G_FILTER_ONLY    = true  // FR-3.5: a header switch acts only on the rules the filter shows              -> inv_bulkScoped
+  val G_BULK_ALL       = true  // FR-3.5: a header switch sets every live level of those rules                 -> inv_bulkUniform
+  val G_LAST_LEVEL     = true  // FR-8.2: the last text level that is on cannot be turned off                 -> inv_oneTextLevel
+  val G_PICKER_MOVE    = true  // FR-8.3: the picker follows the start level when levels are switched          -> inv_pickerOn, inv_startLowest
+  val G_RESET          = true  // FR-8.3: after a turn the picker goes back to the lowest level that is on      -> inv_startLowest
+  val G_PICK_ON        = true  // FR-8.4: the picker offers only levels that are on                            -> inv_pickerOn
+  val G_PROVIDER_RESET = true  // FR-9.4: another primary provider resets the decision model to Luna           -> inv_jevOpenRouter
+  val G_JEV_ONLY       = true  // FR-9.3: Jev can be picked only with OpenRouter as the primary provider       -> inv_jevOpenRouter
+  val G_MIGRATE_JEV    = true  // FR-11.4: OpenAI + Jev is migrated to Luna                                     -> inv_jevOpenRouter
+  val G_MIG_HINTS      = true  // FR-11.2: "Include hints" off becomes Hint · Send off                         -> inv_migration
+  val G_MIG_TYPE       = true  // FR-11.2: the Opinion type is on only if the master and the judge were on      -> inv_migration
+  val G_MIG_CONFIRMED  = true  // FR-11.2, D-19: a confirmed Warning's End needs "Judge in the review"          -> inv_migration
 
   type Key = (str, int, int)   // (column, rule, level)
   type F = (int, int)          // a finding: (rule, level)
@@ -50,9 +66,11 @@ module srs20_guardrails_settings {
     judge: bool, judgeInReview: bool, unsure: bool,
     ruleShow: int -> bool, ruleSuggest: int -> bool, judgeModel: str, provider: str,
   }
+  type Delivery = { valid: bool, delivered: Set[F], expected: Set[F] }
 
   pure val BOOLS = Set(true, false)
-  pure val RULES = 0.to(3)
+  pure val RULES = 0.to(4)
+  pure val LINT = 0.to(2)
   pure val LV = 0.to(2)
   pure val ISSUE = 0
   pure val WARN = 1
@@ -64,61 +82,88 @@ module srs20_guardrails_settings {
   pure val PROVS = Set("openai", "openrouter")
   pure val DECS = Set("luna", "jev")
   pure val KEYS = tuples(COLS, RULES, LV)
-  // The levels each rule reports (FR-4.2, FR-4.3). Rule 0: a lint rule with warnings only (B-1);
-  // rule 1: a lint rule with warnings and hints (B-6); rule 2: a breaker (Issue when yes, Hint when
-  // unsure); rule 3: a twin pair (Warning when it fails, Hint when unsure).
-  pure val REPORTS: int -> Set[int] = Map(0 -> Set(WARN), 1 -> Set(WARN, HINT), 2 -> Set(ISSUE, HINT), 3 -> Set(WARN, HINT))
+  // The levels each rule reports (FR-4.2, FR-4.3, D-19). Rule 0: a lint rule with warnings only
+  // (B-1); rule 1: a lint rule with warnings and hints (B-6); rule 2: a hint-only lint rule with a
+  // J-3 check (B-7), whose Warning is a hint the judge confirmed; rule 3: a breaker (Issue when yes,
+  // Hint when unsure); rule 4: a twin pair (Warning when it fails, Hint when unsure).
+  pure val REPORTS: int -> Set[int] =
+    Map(0 -> Set(WARN), 1 -> Set(WARN, HINT), 2 -> Set(WARN, HINT), 3 -> Set(ISSUE, HINT), 4 -> Set(WARN, HINT))
+  pure val CONFIRMED: Set[F] = Set((2, WARN))
   pure val FINDINGS = tuples(RULES, LV).filter(f => REPORTS.get(f._1).contains(f._2))
 
-  pure def isLint(r: int): bool = r < 2
+  pure def isLint(r: int): bool = LINT.contains(r)
   pure def typeOf(r: int): str = if (isLint(r)) "lint" else "opinion"
+  pure def confirmed(r: int, l: int): bool = CONFIRMED.contains((r, l))
+  pure def needsJudge(r: int, l: int): bool = not(isLint(r)) or confirmed(r, l)
   pure def inFilter(f: str, r: int): bool = f == "all" or (f == "lint" and isLint(r)) or (f == "opinion" and not(isLint(r)))
-  pure def lockedSpec(c: str, r: int): bool = c == "show" and not(isLint(r))
-  pure def locked(c: str, r: int): bool = G_SHOW_LOCK and lockedSpec(c, r)
+  pure def lockedSpec(c: str, r: int, l: int): bool = c == "show" and needsJudge(r, l)
+  pure def locked(c: str, r: int, l: int): bool = G_SHOW_LOCK and lockedSpec(c, r, l)
   pure def reported(r: int, l: int): bool = REPORTS.get(r).contains(l)
-  // FR-4.4: a level the rule does not report has no live switch (G_UNREPORTED)
+  // FR-4.4, D-3: a level the rule does not report is not shown and has no switch (G_UNREPORTED)
   pure def levelsOf(r: int): Set[int] = LV.filter(l => not(G_UNREPORTED) or reported(r, l))
+  pure def liveSpec(c: str, r: int): Set[int] = LV.filter(l => reported(r, l) and not(lockedSpec(c, r, l)))
   pure def minOf(s: Set[int]): int = s.fold(100, (a, b) => if (b < a) b else a)
   pure def lowestOn(lo: int -> bool): int = minOf(TEXT.filter(i => lo.get(i)))
 
   // ---- tri-state aggregates (FR-3.4, FR-3.5)
   pure def aggOf(vals: Set[bool]): str = if (vals == Set(true)) "on" else if (vals.contains(true)) "mixed" else "off"
   pure def compose(aggs: Set[str]): str = if (aggs == Set("on")) "on" else if (aggs == Set() or aggs == Set("off")) "off" else "mixed"
-  pure def ruleAggSpec(sw: Key -> bool, c: str, r: int): str = aggOf(LV.filter(l => reported(r, l)).map(l => sw.get((c, r, l))))
+  pure def ruleAggSpec(sw: Key -> bool, c: str, r: int): str = aggOf(liveSpec(c, r).map(l => sw.get((c, r, l))))
   pure def ruleAgg(sw: Key -> bool, c: str, r: int): str =
-    if (G_RULE_AGG) aggOf(levelsOf(r).map(l => sw.get((c, r, l)))) else (if (sw.get((c, r, minOf(levelsOf(r))))) "on" else "off")
-  pure def headerRules(c: str, f: str): Set[int] = RULES.filter(r => inFilter(f, r) and not(lockedSpec(c, r)))
+    val ls = levelsOf(r).filter(l => not(locked(c, r, l)))
+    if (G_RULE_AGG) aggOf(ls.map(l => sw.get((c, r, l)))) else (if (sw.get((c, r, minOf(ls)))) "on" else "off")
+  pure def headerRules(c: str, f: str): Set[int] = RULES.filter(r => inFilter(f, r) and liveSpec(c, r).size() > 0)
   pure def headerAgg(sw: Key -> bool, c: str, f: str): str =
-    aggOf(tuples(headerRules(c, f), LV).filter(t => reported(t._1, t._2)).map(t => sw.get((c, t._1, t._2))))
+    aggOf(tuples(RULES.filter(r => inFilter(f, r)), LV).filter(t => reported(t._1, t._2) and not(lockedSpec(c, t._1, t._2)))
+      .map(t => sw.get((c, t._1, t._2))))
   pure def setAll(m: Key -> bool, ks: Set[Key], v: bool): Key -> bool = KEYS.mapBy(k => if (ks.contains(k)) v else m.get(k))
 
-  // ---- routing (FR-5)
-  pure def routeDrawSpec(sw: Key -> bool, ty: str -> bool, f: F): bool = ty.get(typeOf(f._1)) and sw.get(("send", f._1, f._2))
+  // ---- routing (FR-5), split by channel (D-6)
+  // The types a finding needs: its own, and for a confirmed Warning the Opinion type too.
+  pure def typeOk(ty: str -> bool, f: F): bool = ty.get(typeOf(f._1)) and (not(confirmed(f._1, f._2)) or ty.get("opinion"))
+  // a rule is on when one of its live switches is on, in any column and level (FR-6.2)
+  pure def ruleActive(sw: Key -> bool, r: int): bool = tuples(COLS, LV).exists(t => reported(r, t._2) and not(lockedSpec(t._1, r, t._2)) and sw.get((t._1, r, t._2)))
+  // channel A, while drawing (FR-5.1)
+  pure def routeDrawSpec(sw: Key -> bool, ty: str -> bool, f: F): bool = typeOk(ty, f) and sw.get(("send", f._1, f._2))
   pure def routeDraw(sw: Key -> bool, ty: str -> bool, f: F): bool = and {
-    not(G_ROUTE_TYPE) or ty.get(typeOf(f._1)),
+    not(G_ROUTE_TYPE) or typeOk(ty, f),
     if (G_ROUTE_LEVEL) sw.get(("send", f._1, f._2)) else LV.exists(l => sw.get(("send", f._1, l))),
   }
-  pure def routeEndSpec(sw: Key -> bool, ty: str -> bool, f: F): bool = ty.get(typeOf(f._1)) and sw.get(("end", f._1, f._2))
-  pure def ruleActive(sw: Key -> bool, r: int): bool = tuples(COLS, LV).exists(t => sw.get((t._1, r, t._2)))
+  // channel C, on request (FR-5.9, D-6): the rule and its type are on, and the level is reported
+  pure def routeReqSpec(sw: Key -> bool, ty: str -> bool, f: F): bool = typeOk(ty, f) and ruleActive(sw, f._1) and reported(f._1, f._2)
+  pure def routeReq(sw: Key -> bool, ty: str -> bool, f: F): bool = and {
+    not(G_REQ_TYPE) or typeOk(ty, f),
+    not(G_REQ_RULE) or ruleActive(sw, f._1),
+    reported(f._1, f._2),
+    G_REQ_ALL_LEVELS or sw.get(("send", f._1, f._2)),
+  }
+  // end of turn (FR-5.3)
+  pure def routeEndSpec(sw: Key -> bool, ty: str -> bool, f: F): bool = typeOk(ty, f) and sw.get(("end", f._1, f._2))
 
   // ---- migration from the SRS-15 / SRS-16 settings (FR-11)
+  // What the old settings did for (column, rule, level). A confirmed hint reached the agent while
+  // drawing when the master, the rule's Suggest and the judge were on (the `promoted` set let it past
+  // "Include hints"); at the end of the turn only with "Judge in the review" on as well.
   pure def oldEff(o: Old, c: str, r: int, l: int): bool =
-    val draw = if (isLint(r)) (o.suggest and o.ruleSuggest.get(r) and (l != HINT or o.includeHints))
+    val draw = if (confirmed(r, l)) (o.suggest and o.ruleSuggest.get(r) and o.judge)
+               else if (isLint(r)) (o.suggest and o.ruleSuggest.get(r) and (l != HINT or o.includeHints))
                else (o.suggest and o.judge and (l != HINT or o.unsure))
-    if (c == "show") isLint(r) and o.showRow and o.ruleShow.get(r) and (l != HINT or o.showHints)
+    if (c == "show") not(needsJudge(r, l)) and o.showRow and o.ruleShow.get(r) and (l != HINT or o.showHints)
     else if (c == "send") draw
-    else draw and o.review and (isLint(r) or o.judgeInReview)
+    else draw and o.review and (not(needsJudge(r, l)) or o.judgeInReview)
   pure def migVal(o: Old, c: str, r: int, l: int): bool =
-    val send = if (isLint(r)) (o.suggest and o.ruleSuggest.get(r) and (l != HINT or not(G_MIG_HINTS) or o.includeHints))
+    val send = if (confirmed(r, l)) (o.suggest and o.ruleSuggest.get(r))
+               else if (isLint(r)) (o.suggest and o.ruleSuggest.get(r) and (l != HINT or not(G_MIG_HINTS) or o.includeHints))
                else (l != HINT or o.unsure)
-    if (c == "show") isLint(r) and o.showRow and o.ruleShow.get(r) and (l != HINT or o.showHints)
+    val endNeedsJudge = if (confirmed(r, l)) G_MIG_CONFIRMED else not(isLint(r))
+    if (c == "show") not(needsJudge(r, l)) and o.showRow and o.ruleShow.get(r) and (l != HINT or o.showHints)
     else if (c == "send") send
-    else send and o.review and (isLint(r) or o.judgeInReview)
+    else send and o.review and (not(endNeedsJudge) or o.judgeInReview)
   pure def migType(o: Old): str -> bool =
     Map("lint" -> (o.showRow or o.suggest), "opinion" -> ((o.suggest or not(G_MIG_TYPE)) and o.judge))
   pure def migDec(o: Old): str =
     if (o.judgeModel == "jev" and (o.provider == "openrouter" or not(G_MIGRATE_JEV))) "jev" else "luna"
-  pure def newEff(sw: Key -> bool, ty: str -> bool, k: Key): bool = ty.get(typeOf(k._2)) and sw.get(k)
+  pure def newEff(sw: Key -> bool, ty: str -> bool, k: Key): bool = typeOk(ty, (k._2, k._3)) and sw.get(k)
 
   // ---- state
   var sw: Key -> bool              // the per-rule, per-level switches
@@ -134,7 +179,8 @@ module srs20_guardrails_settings {
   var chose: bool                  // ghost: the user picked a level since the last turn ended
   var present: Set[F]              // findings the lint or the judge produced and that still hold
   var dismissed: Set[F]            // dismissed by the agent or ignored by the user
-  var lastDraw: { valid: bool, delivered: Set[F], expected: Set[F] }
+  var lastDraw: Delivery           // ghost: the last channel A delivery
+  var lastReq: { valid: bool, delivered: Set[F], expected: Set[F], sendOff: Set[F] }  // ghost: the last channel C answer
   var lastEnd: { valid: bool, delivered: Set[F], expected: Set[F], extra: bool }
   var lastBulk: { valid: bool, col: str, f: str, before: Key -> bool, after: Key -> bool }
   var lastRow: { valid: bool, col: str, r: int, after: Key -> bool }
@@ -145,7 +191,7 @@ module srs20_guardrails_settings {
   action keepGuard = all { sw' = sw, typeOn' = typeOn, filt' = filt }
   action keepModels = all { decisionsOn' = decisionsOn, keyValid' = keyValid, provider' = provider, decModel' = decModel }
   action keepLevels = all { levelOn' = levelOn, picker' = picker, busy' = busy, chose' = chose }
-  action keepTurn = all { present' = present, dismissed' = dismissed, lastDraw' = lastDraw, lastEnd' = lastEnd, runBreach' = runBreach }
+  action keepTurn = all { present' = present, dismissed' = dismissed, lastDraw' = lastDraw, lastReq' = lastReq, lastEnd' = lastEnd, runBreach' = runBreach }
   action keepGhost = all { lastBulk' = lastBulk, lastRow' = lastRow, old' = old }
 
   action init = {
@@ -159,15 +205,17 @@ module srs20_guardrails_settings {
     nondet unsure = BOOLS.oneOf()
     nondet rs0 = BOOLS.oneOf()
     nondet rs1 = BOOLS.oneOf()
+    nondet rs2 = BOOLS.oneOf()
     nondet ss0 = BOOLS.oneOf()
     nondet ss1 = BOOLS.oneOf()
+    nondet ss2 = BOOLS.oneOf()
     nondet jm = DECS.oneOf()
     nondet p = PROVS.oneOf()
     val o: Old = {
       suggest: suggest, showRow: showRow, showHints: showHints, includeHints: includeHints, review: review,
       judge: judge, judgeInReview: judgeInReview, unsure: unsure,
-      ruleShow: Map(0 -> rs0, 1 -> rs1, 2 -> false, 3 -> false),
-      ruleSuggest: Map(0 -> ss0, 1 -> ss1, 2 -> false, 3 -> false),
+      ruleShow: Map(0 -> rs0, 1 -> rs1, 2 -> rs2, 3 -> false, 4 -> false),
+      ruleSuggest: Map(0 -> ss0, 1 -> ss1, 2 -> ss2, 3 -> false, 4 -> false),
       judgeModel: jm, provider: p,
     }
     val m = KEYS.mapBy(k => migVal(o, k._1, k._2, k._3))
@@ -177,6 +225,7 @@ module srs20_guardrails_settings {
       levelOn' = TEXT.mapBy(i => true), picker' = 0, busy' = false, chose' = false,
       present' = Set(), dismissed' = Set(),
       lastDraw' = { valid: false, delivered: Set(), expected: Set() },
+      lastReq' = { valid: false, delivered: Set(), expected: Set(), sendOff: Set() },
       lastEnd' = { valid: false, delivered: Set(), expected: Set(), extra: false },
       lastBulk' = { valid: false, col: "send", f: "all", before: m, after: m },
       lastRow' = { valid: false, col: "send", r: 0, after: m },
@@ -199,7 +248,7 @@ module srs20_guardrails_settings {
   action toggleLevel = {
     nondet k = KEYS.oneOf()
     all {
-      sw' = if (locked(k._1, k._2) or not(levelsOf(k._2).contains(k._3))) sw else sw.set(k, not(sw.get(k))),
+      sw' = if (locked(k._1, k._2, k._3) or not(levelsOf(k._2).contains(k._3))) sw else sw.set(k, not(sw.get(k))),
       typeOn' = typeOn, filt' = filt, untouched' = false,
       keepModels, keepLevels, keepTurn, keepGhost,
     }
@@ -207,7 +256,7 @@ module srs20_guardrails_settings {
   action clickRow = {
     nondet c = COLS.oneOf()
     nondet r = RULES.oneOf()
-    val ks = if (locked(c, r)) Set() else levelsOf(r).map(l => (c, r, l))
+    val ks = levelsOf(r).filter(l => not(locked(c, r, l))).map(l => (c, r, l))
     val v = not(ruleAgg(sw, c, r) == "on")
     val after = setAll(sw, ks, v)
     all {
@@ -219,9 +268,9 @@ module srs20_guardrails_settings {
   }
   action clickHeader = {
     nondet c = COLS.oneOf()
-    val rs = RULES.filter(r => (not(G_FILTER_ONLY) or inFilter(filt, r)) and not(locked(c, r)))
+    val rs = RULES.filter(r => not(G_FILTER_ONLY) or inFilter(filt, r))
     val ls = if (G_BULK_ALL) LV else Set(WARN)
-    val ks = tuples(rs, ls).filter(t => levelsOf(t._1).contains(t._2)).map(t => (c, t._1, t._2))
+    val ks = tuples(rs, ls).filter(t => levelsOf(t._1).contains(t._2) and not(locked(c, t._1, t._2))).map(t => (c, t._1, t._2))
     val v = not(headerAgg(sw, c, filt) == "on")
     val after = setAll(sw, ks, v)
     all {
@@ -289,16 +338,18 @@ module srs20_guardrails_settings {
   action produce = {
     nondet f = FINDINGS.oneOf()
     val r = f._1
-    val ok = typeOn.get(typeOf(r)) and ruleActive(sw, r) and (isLint(r) or (decisionsOn and keyValid))
+    val opinionsRun = typeOn.get("opinion") and decisionsOn and keyValid
+    val ok = typeOn.get(typeOf(r)) and ruleActive(sw, r) and (not(needsJudge(r, f._2)) or opinionsRun)
     val allowed = and {
       not(G_RULE_ACTIVE) or (typeOn.get(typeOf(r)) and ruleActive(sw, r)),
-      isLint(r) or not(G_OPINION_GATE) or (typeOn.get("opinion") and decisionsOn and keyValid),
+      isLint(r) or not(G_OPINION_GATE) or opinionsRun,
+      not(confirmed(r, f._2)) or not(G_CONFIRM_GATE) or opinionsRun,
     }
     all {
       busy, allowed,
       present' = present.union(Set(f)), dismissed' = dismissed.exclude(Set(f)),
       runBreach' = (runBreach or not(ok)),
-      lastDraw' = lastDraw, lastEnd' = lastEnd,
+      lastDraw' = lastDraw, lastReq' = lastReq, lastEnd' = lastEnd,
       keepGuard, keepModels, keepLevels, keepGhost, untouched' = untouched,
     }
   }
@@ -310,7 +361,21 @@ module srs20_guardrails_settings {
       delivered: open.filter(f => routeDraw(sw, typeOn, f)),
       expected: open.filter(f => routeDrawSpec(sw, typeOn, f)),
     },
-    present' = present, dismissed' = dismissed, lastEnd' = lastEnd, runBreach' = runBreach,
+    present' = present, dismissed' = dismissed, lastReq' = lastReq, lastEnd' = lastEnd, runBreach' = runBreach,
+    keepGuard, keepModels, keepLevels, keepGhost, untouched' = untouched,
+  }
+  // channel C: the agent calls beauty-check or beauty-judge (D-6)
+  action deliverOnRequest = all {
+    busy,
+    val open = present.filter(f => not(dismissed.contains(f)))
+    val delivered = open.filter(f => routeReq(sw, typeOn, f))
+    lastReq' = {
+      valid: true,
+      delivered: delivered,
+      expected: open.filter(f => routeReqSpec(sw, typeOn, f)),
+      sendOff: delivered.filter(f => not(sw.get(("send", f._1, f._2)))),
+    },
+    present' = present, dismissed' = dismissed, lastDraw' = lastDraw, lastEnd' = lastEnd, runBreach' = runBreach,
     keepGuard, keepModels, keepLevels, keepGhost, untouched' = untouched,
   }
   action dismissOrFix = {
@@ -320,7 +385,7 @@ module srs20_guardrails_settings {
       present.contains(f),
       present' = if (fixed) present.exclude(Set(f)) else present,
       dismissed' = if (fixed) dismissed else dismissed.union(Set(f)),
-      lastDraw' = lastDraw, lastEnd' = lastEnd, runBreach' = runBreach,
+      lastDraw' = lastDraw, lastReq' = lastReq, lastEnd' = lastEnd, runBreach' = runBreach,
       keepGuard, keepModels, keepLevels, keepGhost, untouched' = untouched,
     }
   }
@@ -337,31 +402,34 @@ module srs20_guardrails_settings {
     busy' = false, levelOn' = levelOn,
     picker' = if (G_RESET) lowestOn(levelOn) else picker,
     chose' = false,
-    present' = present, dismissed' = dismissed, lastDraw' = lastDraw, runBreach' = runBreach,
+    present' = present, dismissed' = dismissed, lastDraw' = lastDraw, lastReq' = lastReq, runBreach' = runBreach,
     keepGuard, keepModels, keepGhost, untouched' = untouched,
   }
 
   action step = any {
     toggleType, setFilter, toggleLevel, clickRow, clickHeader,
     toggleDecisions, flipKey, chooseProvider, pickDecisionModel, toggleTextLevel, pickLevel,
-    userSends, produce, deliverWhileDrawing, dismissOrFix, turnEnds,
+    userSends, produce, deliverWhileDrawing, deliverOnRequest, dismissOrFix, turnEnds,
   }
 
   // ---- invariants
-  // FR-5.1: while drawing, a finding reaches the agent iff its type is on and its (rule, level) Send is on.
+  // FR-5.1: channel A gives a finding iff its type is on and its (rule, level) Send is on.
   val inv_drawRouting = lastDraw.valid implies lastDraw.delivered == lastDraw.expected
+  // FR-5.9 (D-6): channel C gives a finding iff its type and its rule are on and the rule reports its level.
+  val inv_requestRouting = lastReq.valid implies lastReq.delivered == lastReq.expected
   // FR-5.3: at the end of the turn, a finding is in the message iff it is open, its type is on and its End is on.
   val inv_endRouting = lastEnd.valid implies lastEnd.delivered == lastEnd.expected
   // FR-5.4: the extra turn happens iff at least one open finding is marked for End of turn.
   val inv_extraTurn = lastEnd.valid implies (lastEnd.extra == (lastEnd.expected.size() > 0))
-  // FR-6.1, FR-6.2: no rule runs with its type off or every switch off; no opinion without Decisions and a key.
+  // FR-6.1, FR-6.2, FR-5.6: no rule runs with its type off or every live switch off; no opinion and
+  // no confirmed Warning without the Opinion type, Decisions and a key.
   val inv_runGate = not(runBreach)
-  // FR-3.6: Show me stays off for Opinion rules.
-  val inv_opinionShowOff = RULES.filter(r => not(isLint(r))).forall(r => LV.forall(l => not(sw.get(("show", r, l)))))
-  // FR-3.4: a rule row's control is on iff every level is on, off iff none is.
-  val inv_ruleAgg = tuples(COLS, RULES).forall(t => not(lockedSpec(t._1, t._2)) implies and {
-    (ruleAgg(sw, t._1, t._2) == "on") == REPORTS.get(t._2).forall(l => sw.get((t._1, t._2, l))),
-    (ruleAgg(sw, t._1, t._2) == "off") == REPORTS.get(t._2).forall(l => not(sw.get((t._1, t._2, l)))),
+  // FR-3.6: Show me stays off for Opinion rules and for confirmed Warnings.
+  val inv_showLocked = KEYS.filter(k => lockedSpec(k._1, k._2, k._3)).forall(k => not(sw.get(k)))
+  // FR-3.4: a rule row's control is on iff every live level is on, off iff none is.
+  val inv_ruleAgg = tuples(COLS, RULES).forall(t => liveSpec(t._1, t._2).size() > 0 implies and {
+    (ruleAgg(sw, t._1, t._2) == "on") == liveSpec(t._1, t._2).forall(l => sw.get((t._1, t._2, l))),
+    (ruleAgg(sw, t._1, t._2) == "off") == liveSpec(t._1, t._2).forall(l => not(sw.get((t._1, t._2, l)))),
   })
   // FR-3.5: a header's control agrees with the rule rows under it.
   val inv_headerCompose = COLS.forall(c =>
@@ -371,8 +439,8 @@ module srs20_guardrails_settings {
     (k._1 != lastBulk.col or not(inFilter(lastBulk.f, k._2))) implies lastBulk.before.get(k) == lastBulk.after.get(k))
   // FR-3.5: after a header click the column, over the filtered rules, is all on or all off.
   val inv_bulkUniform = lastBulk.valid implies headerAgg(lastBulk.after, lastBulk.col, lastBulk.f) != "mixed"
-  // FR-3.4: after a row click every level of that rule matches.
-  val inv_rowUniform = (lastRow.valid and not(lockedSpec(lastRow.col, lastRow.r))) implies
+  // FR-3.4: after a row click every live level of that rule matches.
+  val inv_rowUniform = (lastRow.valid and liveSpec(lastRow.col, lastRow.r).size() > 0) implies
     ruleAggSpec(lastRow.after, lastRow.col, lastRow.r) != "mixed"
   // FR-8.2: at least one text level is on.
   val inv_oneTextLevel = TEXT.exists(i => levelOn.get(i))
@@ -383,11 +451,11 @@ module srs20_guardrails_settings {
   val inv_jevOpenRouter = decModel == "jev" implies provider == "openrouter"
   // FR-11.2, FR-11.3: right after the migration, every (column, rule, level) behaves as before.
   val inv_migration = untouched implies KEYS.filter(k => reported(k._2, k._3)).forall(k => newEff(sw, typeOn, k) == oldEff(old, k._1, k._2, k._3))
-  // FR-4.4: the switches of a level a rule does not report never change (they keep the migrated or default value).
+  // FR-4.4, D-3: the switches of a level a rule does not report never change (they keep the migrated or default value).
   val inv_unreportedInert = KEYS.filter(k => not(reported(k._2, k._3))).forall(k => sw.get(k) == migVal(old, k._1, k._2, k._3))
 
   val all_inv = and {
-    inv_drawRouting, inv_endRouting, inv_extraTurn, inv_runGate, inv_opinionShowOff,
+    inv_drawRouting, inv_requestRouting, inv_endRouting, inv_extraTurn, inv_runGate, inv_showLocked,
     inv_ruleAgg, inv_headerCompose, inv_bulkScoped, inv_bulkUniform, inv_rowUniform,
     inv_oneTextLevel, inv_pickerOn, inv_startLowest, inv_jevOpenRouter, inv_migration, inv_unreportedInert,
   }
@@ -398,6 +466,13 @@ module srs20_guardrails_settings {
   val w_opinionDelivered = not(lastDraw.valid and lastDraw.delivered.exists(f => not(isLint(f._1))))
   val w_hintHeldBack = not(lastDraw.valid and present.exists(f => f._2 == HINT and not(dismissed.contains(f))) and
     not(lastDraw.delivered.exists(f => f._2 == HINT)) and lastDraw.delivered.size() > 0)
+  // D-6: on request a hint is given although its Send switch is off
+  val w_hintOnRequest = not(lastReq.valid and lastReq.sendOff.exists(f => f._2 == HINT))
+  // D-6: on request an open finding of a rule that is off is held back while others are given
+  val w_ruleOffOnRequest = not(lastReq.valid and lastReq.delivered.size() > 0 and
+    present.exists(f => not(dismissed.contains(f)) and not(ruleActive(sw, f._1))))
+  // D-5, D-19: a confirmed Warning reaches the agent while drawing
+  val w_confirmedDelivered = not(lastDraw.valid and lastDraw.delivered.exists(f => confirmed(f._1, f._2)))
   val w_mixedHeader = not(headerAgg(sw, "send", filt) == "mixed")
   val w_filteredBulk = not(lastBulk.valid and lastBulk.f != "all" and lastBulk.before != lastBulk.after)
   val w_jev = not(decModel == "jev")
@@ -406,25 +481,25 @@ module srs20_guardrails_settings {
   val w_opinionOnAfterMigration = not(untouched and typeOn.get("opinion"))
 
   // ---- exhaustive check of the migration (FR-11.2 to FR-11.4), run with `quint test`.
-  // Every one of the 2^12 combinations of the old switches (8 globals, Show and Suggest of the two
-  // lint rules), for both old judges and both providers: 16,384 old states.
+  // Every one of the 2^14 combinations of the old switches (8 globals, Show and Suggest of the three
+  // lint rules), for both old judges and both providers: 65,536 old states.
   pure val ALL_OLD: Set[Old] =
     tuples(BOOLS, BOOLS, BOOLS, BOOLS, BOOLS, BOOLS, BOOLS, BOOLS).map(g =>
-      tuples(BOOLS, BOOLS, BOOLS, BOOLS, DECS, PROVS).map(t => {
+      tuples(BOOLS, BOOLS, BOOLS, BOOLS, BOOLS, BOOLS, DECS, PROVS).map(t => {
         suggest: g._1, showRow: g._2, showHints: g._3, includeHints: g._4, review: g._5,
         judge: g._6, judgeInReview: g._7, unsure: g._8,
-        ruleShow: Map(0 -> t._1, 1 -> t._2, 2 -> false, 3 -> false),
-        ruleSuggest: Map(0 -> t._3, 1 -> t._4, 2 -> false, 3 -> false),
-        judgeModel: t._5, provider: t._6,
+        ruleShow: Map(0 -> t._1, 1 -> t._2, 2 -> t._3, 3 -> false, 4 -> false),
+        ruleSuggest: Map(0 -> t._4, 1 -> t._5, 2 -> t._6, 3 -> false, 4 -> false),
+        judgeModel: t._7, provider: t._8,
       })).flatten()
   pure def migratedOk(o: Old): bool =
     val m = KEYS.mapBy(k => migVal(o, k._1, k._2, k._3))
     val ty = migType(o)
     and {
       KEYS.filter(k => reported(k._2, k._3)).forall(k => newEff(m, ty, k) == oldEff(o, k._1, k._2, k._3)),
-      RULES.filter(r => not(isLint(r))).forall(r => LV.forall(l => not(m.get(("show", r, l))))),
+      KEYS.filter(k => lockedSpec(k._1, k._2, k._3)).forall(k => not(m.get(k))),
       migDec(o) == "jev" implies o.provider == "openrouter",
       (o.judgeModel == "jev" and o.provider == "openrouter") implies migDec(o) == "jev",
     }
-  run migrationExhaustiveTest = all { assert(ALL_OLD.size() == 16384), assert(ALL_OLD.forall(o => migratedOk(o))) }
+  run migrationExhaustiveTest = all { assert(ALL_OLD.size() == 65536), assert(ALL_OLD.forall(o => migratedOk(o))) }
 }

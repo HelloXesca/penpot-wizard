@@ -1,7 +1,7 @@
 # SRS-20 open decisions: proposals
 
 **Date:** 2026-12-20
-**Status:** Proposal, for the product owner
+**Status:** All decisions answered (2026-12-20); applied in [SRS-20 v0.2](srs-20.md)
 **For:** [SRS-20 v0.1](srs-20.md), §8 (D-1 to D-18)
 **Method:** each decision was checked against the code on branch `docs/srs-20-guardrails-redesign`, the related SRSs (4, 7, 11, 14, 15, 16, 17) and, where it helped, outside sources. The decision-model prices of S-0 were checked again today against OpenRouter and OpenAI.
 
@@ -17,24 +17,24 @@ Words used below:
 | ID | Question | Recommendation | Changes the SRS's recommendation? | Confidence | Needs the owner? |
 |---|---|---|---|---|---|
 | D-1 | Opinion rules on for new installs? | **Decided 2026-12-20: On by default**, with no S-1/S-2 gate; the product owner validates the judge by hand. (Proposal was Off until S-2.) | — | — | Answered |
-| D-2 | Lint Issue level | None in SRS-20. Also drop the empty "Issues" section of the list and the word "issues" from the intro copy | No (adds two copy fixes) | High | No |
+| D-2 | Lint Issue level | None in SRS-20. Also drop the empty "Issues" section of the list and the word "issues" from the intro copy | No (adds two copy fixes) | High | Answered (recommendation accepted by the product owner, 2026-12-20) |
 | D-3 | Levels a rule does not report | **Decided 2026-12-20: hidden**, as proposed. Only the levels a rule reports are shown | — | — | Answered |
-| D-4 | Per-rule switches for Opinion rules | Ask only the questions of rules that are on | No | High | No |
-| D-5 | A lint hint the judge confirms | Route it as a Warning of its rule. Hint-only rules with a judge check then report Warning (see D-19) | No (adds D-19) | Medium | No |
+| D-4 | Per-rule switches for Opinion rules | Ask only the questions of rules that are on | No | High | Answered (recommendation accepted by the product owner, 2026-12-20) |
+| D-5 | A lint hint the judge confirms | Route it as a Warning of its rule. Hint-only rules with a judge check then report Warning (see D-19) | No (adds D-19) | Medium | Answered (recommendation accepted by the product owner, 2026-12-20) |
 | D-6 | Does `beauty-check` follow the per-level Send switch? | **Decided 2026-12-20: no.** On request the agent gets everything, hints included, and decides itself (SRS-15 D-14 stands) | — | — | Answered |
-| D-7 | End of turn and findings already given | Send them again if still open, tagged | No | Medium | No |
-| D-8 | Pictures with findings | One picture per block, at most 4 per message, but keep 1 for End of turn, and none for a block with no findings | No (refines the cap) | Medium | No |
+| D-7 | End of turn and findings already given | Send them again if still open, tagged | No | Medium | Answered (recommendation accepted by the product owner, 2026-12-20) |
+| D-8 | Pictures with findings | One picture per block, at most 4 per message, but keep 1 for End of turn, and none for a block with no findings | No (refines the cap) | Medium | Answered (recommendation accepted by the product owner, 2026-12-20) |
 | D-9 | Activity log and Copy report | **Decided 2026-12-20:** removed from the tab, not moved; activity gets its own new SRS | — | — | Answered |
-| D-10 | OpenAI decision model id | `gpt-6-luna` (checked again today). Show it as static text, not a one-option menu | No (adds a UI note) | High | No |
-| D-11 | Public ids and slugs of Opinion rules | Keep `J:<question>` and `j-…` slugs. The page shows the name, not the raw `J:` id | No (adds a display note) | High | No |
+| D-10 | OpenAI decision model id | `gpt-6-luna` (checked again today). Show it as static text, not a one-option menu | No (adds a UI note) | High | Answered (recommendation accepted by the product owner, 2026-12-20) |
+| D-11 | Public ids and slugs of Opinion rules | Keep `J:<question>` and `j-…` slugs. The page shows the name, not the raw `J:` id | No (adds a display note) | High | Answered (recommendation accepted by the product owner, 2026-12-20) |
 | D-12 | Topics | **Decided 2026-12-20:** six topics; Layout split into Spacing and Composition (8 rules each) | — | — | Answered |
-| D-13 | "Proposed" levels on the website | Not published. Show only reported levels, plus one line "This rule reports warnings only" | Slightly (matches D-3) | High | No |
-| D-14 | Website content source | Committed JSON export plus hand-written prose. Add a sibling-repo check like the manifest check | No (adds a check) | High | No |
+| D-13 | "Proposed" levels on the website | Not published. Show only reported levels, plus one line "This rule reports warnings only" | Slightly (matches D-3) | High | Answered (recommendation accepted by the product owner, 2026-12-20) |
+| D-14 | Website content source | Committed JSON export plus hand-written prose. Add a sibling-repo check like the manifest check | No (adds a check) | High | Answered (recommendation accepted by the product owner, 2026-12-20) |
 | D-15 | Old settings key | **Decided 2026-12-20:** delete it 30 days after going live (owner: "even too much, but fine") | — | — | Answered |
-| D-16 | Chat picker with one level on | Show the level as plain text, not a disabled menu | Yes | Medium | No |
-| D-17 | Price in the Opinion card | "Less than 1 cent per screen". Prices checked again today | No | High | No |
-| D-18 | "Not running: needs a key" | Keep both status lines | No | High | No |
-| **D-19 (new)** | Warning level on hint-only lint rules that the judge can confirm (B-5, B-7, B-8, B-10) | They report Warning "when an opinion confirms it". Send is on and Show me is locked | New | Medium | No |
+| D-16 | Chat picker with one level on | Show the level as plain text, not a disabled menu | Yes | Medium | Answered (recommendation accepted by the product owner, 2026-12-20) |
+| D-17 | Price in the Opinion card | "Less than 1 cent per screen". Prices checked again today | No | High | Answered (recommendation accepted by the product owner, 2026-12-20) |
+| D-18 | "Not running: needs a key" | Keep both status lines | No | High | Answered (recommendation accepted by the product owner, 2026-12-20) |
+| **D-19 (new)** | Warning level on hint-only lint rules that the judge can confirm (B-5, B-7, B-8, B-10) | They report Warning "when an opinion confirms it". Send is on and Show me is locked | New | Medium | Answered (recommendation accepted by the product owner, 2026-12-20) |
 | **D-20 (new)** | When the rule pages and the plugin go live | **Decided 2026-12-20:** as proposed. Pages in batches by topic after owner review; ⓘ links to the index until a rule's page is up | — | — | Answered |
 
 **Decisions that depend on each other**
