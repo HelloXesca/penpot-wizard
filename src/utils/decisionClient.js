@@ -52,20 +52,21 @@ function detailOf(text, apiKey) {
 }
 
 /**
- * FR-2.2. Pure: no store, no request. A judge with one route uses it; a judge with several uses the primary provider.
+ * SRS-16 FR-2.2 as amended by SRS-20 FR-10.3. Pure: no store, no request. One route per judge: the primary provider's.
+ * A judge with no model on that route is unavailable (Jev with OpenAI).
  * @param {{ judge: string, primaryProvider: ''|'openai'|'openrouter', keys?: { openai?: string, openrouter?: string },
  *           valid?: { openai?: boolean, openrouter?: boolean }, models?: object }} input
- * @returns {{ available: boolean, route: 'openrouter'|'openai'|null, reason: null|'unknown-judge'|'no-primary-provider'|'no-valid-key', needs: 'openrouter'|'openai'|null, message: string }}
+ * @returns {{ available: boolean, route: 'openrouter'|'openai'|null, reason: null|'unknown-judge'|'no-primary-provider'|'no-route'|'no-valid-key', needs: 'openrouter'|'openai'|null, message: string }}
  */
 export function judgeRoute({ judge, primaryProvider, keys = {}, valid = {}, models = JUDGE_MODELS }) {
   const no = (reason, message, route = null, needs = null) => ({ available: false, route, reason, needs, message });
   if (typeof judge !== 'string' || !has(models, judge) || !isPlain(models[judge])) return no('unknown-judge', 'Unknown judge');
-  const routes = Object.keys(models[judge]);
-  let route;
-  if (routes.length === 1) route = routes[0];
-  else if (primaryProvider === 'openrouter' || primaryProvider === 'openai') route = primaryProvider;
-  else return no('no-primary-provider', 'Choose a provider first');
-  if (!has(models[judge], route)) return no('unknown-judge', 'Unknown judge');
+  if (primaryProvider !== 'openrouter' && primaryProvider !== 'openai') return no('no-primary-provider', 'Choose a provider first');
+  const route = primaryProvider;
+  if (!has(models[judge], route)) {
+    const other = Object.keys(models[judge]).find((r) => r === 'openrouter' || r === 'openai') ?? null;
+    return no('no-route', other === 'openrouter' ? 'Needs OpenRouter as your provider' : other === 'openai' ? 'Needs OpenAI as your provider' : 'Unknown judge', null, other);
+  }
   const ok = typeof keys[route] === 'string' && keys[route].trim() !== '' && valid[route] === true;
   if (!ok) return no('no-valid-key', route === 'openrouter' ? 'Needs an OpenRouter key' : 'Needs an OpenAI key', route, route);
   return { available: true, route, reason: null, needs: null, message: '' };

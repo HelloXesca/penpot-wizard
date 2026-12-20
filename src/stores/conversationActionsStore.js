@@ -3,6 +3,7 @@ import { classifyModelError, formatModelErrorForChat } from '@/utils/modelErrors
 import { createModelInstance } from '@/utils/modelUtils';
 import { getAgentById, $activeAgent, setActiveAgent } from './agentsStore';
 import { $intelligenceLevel, getLevelModelId, resetIntelligenceLevel, diagnoseTextModelFailure } from './settingsStore';
+import { getStartLevel, beginLevelTurn } from './settingsStore';
 import { selectionForMessage, selectionSent } from './canvasSelectionStore';
 
 // Metadata store
@@ -189,7 +190,7 @@ async function reviewPictureFor(review, signal) {
 
 /**
  * Internal: one turn. Captures the model of the level in the picker for the whole turn (SRS-7
- * FR-4.1), streams the answer, and puts the picker back to Low when the turn ends (FR-1.3).
+ * FR-4.1), streams the answer, and puts the picker back to the start level when the turn ends (FR-1.3).
  * @param role - 'user' | 'system'
  * @param text - The message text
  * @param hidden - Whether the message should be hidden from the UI
@@ -212,6 +213,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
   resetUserStop();
   resetTurnBudget({ keepLookAts: !!review }); // the 8 look-ats and the 2 judge runs span the user's message (SRS-15 A-10, SRS-16 FR-5.4)
   setTurnModelId(turn.modelId);
+  beginLevelTurn();
   // SRS-8 FR-7.1: the skills snapshot and the conversation id are captured at send.
   const conversationId = $activeConversationId.get() ?? null;
   // SRS-15 FR-21.2, A-2: a turn the user started takes the baseline and later the review decision.
@@ -628,9 +630,9 @@ export const generateConversationSummary = async (conversationId) => {
       return;
     }
 
-    // SRS-7 FR-4.5: titles and summaries use the Low model.
-    const lowModelId = getLevelModelId('low');
-    const model = createModelInstance(lowModelId);
+    // SRS-7 FR-4.5 as amended by SRS-20 FR-8.5: titles and summaries use the start level's model.
+    const startModelId = getLevelModelId(getStartLevel());
+    const model = createModelInstance(startModelId);
 
     // Use last messages for summary (more relevant for longer conversations)
     const maxMessages = 12;
@@ -657,7 +659,7 @@ Response:`
     // SRS-14 FR-1.3: titles and summaries cost too, under Background.
     recordBackgroundTextCall({
       conversationId,
-      modelId: lowModelId,
+      modelId: startModelId,
       usage: result.usage,
       providerMetadata: result.providerMetadata,
       response: result.response,
