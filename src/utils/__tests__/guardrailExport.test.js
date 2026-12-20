@@ -13,7 +13,7 @@ import { judgementBlock } from '../guardrailExport';
 import { lintFixtures, lintFixture, confirmedRun, confirmedOpts, opinionRun } from '../guardrailExportFixtures';
 import { lintDesign } from '../../plugin/beautyLint';
 
-const PINNED_VERSION = '1.h1o97e';
+const PINNED_VERSION = '1.1me6mch';
 const exp = buildGuardrailExport();
 const byId = Object.fromEntries(exp.rules.map((r) => [r.id, r]));
 const samples = exp.rules.flatMap((r) => r.levels.map((l) => ({ rule: r, ...l })));
@@ -97,10 +97,10 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
 
   it('SRS-20 AC-15 FR-13.3 a lint sample names its rule; a confirmed one says Confirmed', () => {
     for (const { rule, confirmed, sample } of samples.filter((s) => s.rule.type === 'lint')) {
-      if (confirmed) expect(sample).toMatch(/\] Confirmed, /);
+      if (confirmed) expect(sample).toMatch(/\] Confirmed \(Warning[,)]/);
       else expect(sample).toContain(rule.name);
     }
-    expect(lintSample('B-3', 'warning')).toContain('Uneven spacing (warning)');
+    expect(lintSample('B-3', 'warning')).toContain('Uneven spacing (Warning)');
     expect(confirmedSample('B-7')).toContain('maths: balance');
     expect(opinionSample({ kind: 'breaker', question: 'clash' }, 'issue')).toContain('Breaker');
   });

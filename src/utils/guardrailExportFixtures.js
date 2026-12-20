@@ -114,13 +114,14 @@ export function lintFixture(rule, level) {
 export const LINT_FIXTURE_IDS = Object.freeze(Object.keys(TREES));
 export const lintFixtures = () => LINT_FIXTURE_IDS.map((id) => lintFixture(...id.split(':')));
 
-export const SAMPLE_SETTINGS = { suggest: true, includeHints: false, judgeIncludeUnsure: true, rules: {} };
+// SRS-20 v2 settings at their defaults; on request (channel A, FR-5.9) every reported level of a rule that is on is given
+export const SAMPLE_V2 = Object.freeze({ v: 2, types: {}, rules: {} });
 export const SAMPLE_CONTEXT = { touchedIds: ['u1', 'x'], createdIds: ['u1'], baseline: { status: 'ok', keys: [] } };
 // the screen reads like the lint path (page, board), so a lint line and an opinion line name it the same way
 export const SAMPLE_SCREEN = { id: 'screen', name: `${PAGE_NAME} \u203a Home` };
-/** Options of collectJudgements: channel B, the finding is new and touched, one run per sample. */
+/** Options of collectJudgements: channel A (on request, what the agent gets when it asks), default settings, one run per sample. */
 export const SAMPLE_OPTS = Object.freeze({
-  channel: 'B', settings: SAMPLE_SETTINGS, ignored: {}, dismissed: {}, context: SAMPLE_CONTEXT, givenThisMessage: [],
+  channel: 'A', v2: SAMPLE_V2, ignored: {}, dismissed: {}, context: SAMPLE_CONTEXT, givenThisMessage: [],
   screen: SAMPLE_SCREEN, fingerprint: 'fp1',
 });
 
