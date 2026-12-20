@@ -67,14 +67,14 @@ afterEach(() => {
 })
 
 describe('SRS-19 AC-1 the panel shell', () => {
-  it('SRS-19 AC-1 renders a dialog named "File hierarchy" in document.body with the theme wrapper; nothing when closed; closing class then onClose on animationend', async () => {
+  it('SRS-19 AC-1 renders a dialog named "Diagnosis" in document.body with the theme wrapper; nothing when closed; closing class then onClose on animationend', async () => {
     await render(false)
     expect(q('[role="dialog"]')).toBeNull()
     expect(calls).toEqual([])
     let closed = 0
     await render(true, () => { closed += 1 })
     const dialog = q('[role="dialog"]')
-    expect(dialog.getAttribute('aria-label')).toBe('File hierarchy')
+    expect(dialog.getAttribute('aria-label')).toBe('Diagnosis')
     expect(dialog.parentElement.hasAttribute('data-theme')).toBe(true)
     expect(container.contains(dialog)).toBe(false)
     act(() => requestCloseFileTreePanel())

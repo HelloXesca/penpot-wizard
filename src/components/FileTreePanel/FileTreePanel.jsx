@@ -213,7 +213,7 @@ function FileTreePanel({ isOpen, onClose }) {
       <div
         className={`${styles.panel} ${isClosing ? styles.closing : ''}`}
         role="dialog"
-        aria-label="File hierarchy"
+        aria-label="Diagnosis"
         onAnimationEnd={handleAnimationEnd}
       >
         <div className={styles.toolbar}>
