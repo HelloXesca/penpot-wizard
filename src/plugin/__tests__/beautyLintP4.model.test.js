@@ -9,8 +9,8 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { lintDesign } from '../beautyLint'
 import { angle, clash } from '../beautyRules/hue'
-import { applyFix, board, group, mapTree, page, rect, rng, solid, text } from './beautyFixtures'
-import { bare, card, filled, hsvHex, image } from './beautyP4Fixtures'
+import { applyFix, board, group, mapTree, page, rect, rng, text } from './beautyFixtures'
+import { bare, card, cleanDesign, filled, hsvHex, image, int } from './beautyP4Fixtures'
 
 const SEED = 0x5e154
 const CASES = 300
@@ -31,7 +31,6 @@ afterAll(() => {
 const lint = (tree, rules, opts = {}) => lintDesign(tree, { rules, ...opts })
 const only = (res, rule, pred = () => true) => res.findings.filter((f) => f.rule === rule && pred(f))
 const pick = (r, list) => list[Math.floor(r() * list.length)]
-const int = (r, lo, hi) => lo + Math.floor(r() * (hi - lo + 1))
 const scale = (tree, k) => mapTree(tree, (n) => ({ ...n, x: n.x * k, y: n.y * k, width: n.width * k, height: n.height * k }))
 
 // ------------------------------------------------------------------ B-5, Lean TypeScale
@@ -414,18 +413,6 @@ describe('SRS-15 AC-5 model-based: Lean theorems hold on lintDesign (B-11)', () 
 
 // ------------------------------------------------------------------ NFR-4, NFR-5
 const P4 = ['B-5', 'B-6', 'B-7', 'B-8', 'B-9', 'B-10', 'B-11']
-const cleanDesign = (r) => {
-  const w = 2 * int(r, 40, 60)
-  const g = 2 * int(r, 4, 10)
-  const wt = (w - 20) * 20
-  const centre = (70 * 800 + (90 + g) * wt) / (800 + wt)
-  const cards = [0, 1, 2].map((i) => {
-    const x = 40 + i * (w + 80)
-    return bare(`c${i}`, x, 40, w, Math.round(2 * (centre - 40)), [filled(`r${i}`, x + w / 2 - 20, 60, 40, 20, '#1f6fd1'), text(`t${i}`, x + 10, 80 + g, w - 20, 20, { fontSize: 16, growType: 'fixed', align: 'center', characters: 'Label', fills: [solid('#1f6fd1')] })], { name: `Card ${i}` })
-  })
-  return page([bare('S', 0, 0, 240 + 3 * w, Math.round(2 * centre), cards, { name: 'Home' })])
-}
-
 describe('SRS-15 AC-5 model-based: determinism and clean designs (NFR-4, NFR-5)', () => {
   it('the same tree twice gives equal results; clean designs give no P4 finding', () => {
     const r = rng(SEED + 18)

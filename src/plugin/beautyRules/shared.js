@@ -15,6 +15,17 @@ export const TOLERANCES = Object.freeze({
   b9: Object.freeze({ near: 1, colour: 6, grid: 4, limits: Object.freeze({ colours: 6, radii: 3, sizes: 6, paddings: 6 }), bigFactor: 2, maxColours: 48 }),
   b10: Object.freeze({ group: 1.5, min: 4, score: 0.5, thirds: 0.08, centre: 0.04, minShare: 0.05, maxShare: 0.4 }),
   b11: Object.freeze({ near: 2, size: 0.2 }),
+  // SRS-17 D-3
+  q1: Object.freeze({ near: 2, anchor: 0.25, background: 0.9, centreFrac: 0.02, centreMin: 1, maxParts: 200 }),
+  q2: Object.freeze({ lo: 8, loControl: 4 }),
+  q3: Object.freeze({ factor: 2, slack: 8, image: 0.5, equalHeight: 2 }),
+  q4: Object.freeze({ near: 1, limits: Object.freeze({ screen: 4, section: 4, card: 3 }), grid: 4, scale: 8, minParts: 3 }),
+  q5: Object.freeze({ lo: 8, loControl: 4, maxChildren: 200, levels: 3 }),
+  q6: Object.freeze({ maxTexts: 300 }),
+  q7: Object.freeze({ size: 2, missing: 2 }),
+  q8: Object.freeze({ near: 2 }),
+  q9: Object.freeze({ warn: 24, hint: 44, textWarn: 10, textHint: 12, mobile: 480 }),
+  q10: Object.freeze({ zone: 2, slackMin: 2, slackFrac: 0.25 }),
 });
 
 /** Per-rule shallow merge of `overrides` over TOLERANCES; the result is frozen. */
