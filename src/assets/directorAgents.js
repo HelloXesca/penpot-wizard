@@ -74,7 +74,7 @@ When calling StyleAdvisorCoordinator with scope "apply", include the designSyste
   4. Present the 2–3 best-matching styles to the user with the real palette and typography data from the catalog.
 </rag_usage>
     `,
-    toolIds: ['penpot-user-guide-rag', 'design-styles-rag', 'get-user-data', 'get-current-page', 'get-fonts', 'beauty-check', 'dismiss-suggestion'],
+    toolIds: ['penpot-user-guide-rag', 'design-styles-rag', 'get-user-data', 'get-current-page', 'get-fonts', 'beauty-check', 'beauty-judge', 'dismiss-suggestion'],
   },
   {
     id: 'test-tools-director',
@@ -126,7 +126,7 @@ Your goal is to intelligently select and use the most appropriate tools to compl
 </best_practices>
     `,
     toolIds: [
-      'beauty-check', 'dismiss-suggestion', // SRS-15 FR-21.9
+      'beauty-check', 'beauty-judge', 'dismiss-suggestion', // SRS-15 FR-21.9, SRS-16 FR-5.1
       'get-user-data',
       'get-current-page',
       'get-selected-shapes',
@@ -204,7 +204,7 @@ Your goal is to intelligently select and use the most appropriate tools to compl
       </best_practices>
     `,
     toolIds: [
-      'beauty-check', 'dismiss-suggestion', // SRS-15 FR-21.9
+      'beauty-check', 'beauty-judge', 'dismiss-suggestion', // SRS-15 FR-21.9, SRS-16 FR-5.1
       'get-current-page', 'get-fonts',
       'create-rectangle', 'create-ellipse', 'create-text', 'create-board', 'create-path',
       'modify-rectangle', 'modify-ellipse', 'modify-text', 'modify-board', 'modify-path', 'modify-boolean',

@@ -73,6 +73,7 @@ Provide a concise summary of the modifications applied. Do not invent shapes—o
     'render-preview',
     'look-at',
     'beauty-check',
+    'beauty-judge',
     'dismiss-suggestion',
     // SRS-10 FR-14.1
     'get-shape',

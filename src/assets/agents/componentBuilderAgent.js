@@ -78,6 +78,7 @@ Your final message MUST be a markdown string with a list of the components creat
     'render-preview',
     'look-at',
     'beauty-check',
+    'beauty-judge',
     'dismiss-suggestion',
     // SRS-10 FR-14.1
     'get-library',

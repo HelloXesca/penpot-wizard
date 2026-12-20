@@ -24,6 +24,12 @@ import {
   setSuggestionContextProvider, setTurnProbe,
 } from '@/stores/beautyLintStore';
 import { eligibleSuggestions, formatSuggestionsBlock, findingShapeIds } from '@/utils/beautySuggestions';
+import { takeTurnBudget } from '@/stores/turnBudget';
+import {
+  judgeAvailability, runJudge, recordJudgements, judgedThisMessage, lastJudgeContext, resetJudgeForMessage,
+} from '@/stores/judgeStore';
+import { pickReviewScreen } from '@/utils/judgeScreens';
+import { RUN_LIMIT_MS } from '@/utils/judgeCascade';
 
 export const BASELINE_TIMEOUT_MS = 300; // FR-21.2: the whole baseline lint, wall clock
 export const BASELINE_READ_MS = 200; // of which the plugin may spend this long reading the tree
@@ -44,7 +50,8 @@ const fresh = () => ({
   baseline: { status: 'missing', keys: [], pageId: null },
   baselineDone: Promise.resolve(),
   lastEnd: null,
-  pending: null, // the review decided and not yet started: { given, directorId }
+  pending: null, // the review decided and not yet started: { given, directorId, judgements }
+  judgeAbort: null, // SRS-16 FR-5.5: the AbortController of the judge run of the review decision
 });
 
 let st = fresh();
@@ -85,8 +92,10 @@ async function takeBaseline(turnId) {
  * background. Not awaited by the caller.
  */
 export function beginSuggestionTurn({ turnId, conversationId }) {
+  st.judgeAbort?.abort(); // SRS-16 FR-5.5: a new message drops a judge run of the old one
   st = { ...fresh(), turnId, conversationId, phase: 'turn' };
   resetGivenForMessage();
+  resetJudgeForMessage();
   st.baselineDone = takeBaseline(turnId).catch(() => {});
   return st.baselineDone;
 }
@@ -158,7 +167,8 @@ async function decide(args, { fromReviewEnd = false } = {}) {
   st.phase = 'deciding';
   let reply;
   try {
-    reply = await lintNow({ scope: 'page', rules: activeRuleIds(g, 'suggest') });
+    // SRS-16: the tree is only asked for when the judge may run (FR-5.3: it finds the screen)
+    reply = await lintNow({ scope: 'page', rules: activeRuleIds(g, 'suggest'), ...(g.judge && g.judgeInReview ? { withTree: true } : {}) });
   } catch {
     return idle();
   }
@@ -172,14 +182,76 @@ async function decide(args, { fromReviewEnd = false } = {}) {
   const reviewSet = guards.noResend ? eligible.filter((f) => !gave.has(f.key)) : eligible;
   const stillOpen = eligible.length - eligible.filter((f) => !gave.has(f.key)).length;
   const { block, given } = formatSuggestionsBlock(reviewSet);
-  if (!given.length) return idle();
+  // SRS-16 FR-5.3: the maths block above is made before the judge runs and never rebuilt (NFR-1, R-2)
+  const judged = await reviewJudgements({ turnId, reply, context, directorId });
+  // cancelReview or a newer message during the run: the decision is dropped
+  if (judged && st.turnId === turnId && st.phase !== 'deciding') return null;
   // the awaits above let the user act: a newer message, another conversation, a switch
-  if (st.turnId !== turnId || st.conversationId !== getActiveConversationId() || !$guardrails.get().suggest || !$guardrails.get().reviewAfterTurn) return idle();
+  if (st.turnId !== turnId || st.conversationId !== getActiveConversationId() || !$guardrails.get().suggest || !$guardrails.get().reviewAfterTurn) {
+    st.judgeAbort?.abort();
+    return idle();
+  }
+  const after = $guardrails.get();
+  const judgedPart = judged && after.judge && after.judgeInReview ? judged : null;
+  if (!given.length && !judgedPart?.given.length) return idle();
   // Not counted and not recorded as given yet: the turn code may still cancel the review in the
   // gap before it starts (a message sent, another conversation). commitReview does both.
-  st.pending = { given, directorId };
+  st.pending = { given, directorId, judgements: judgedPart?.given ?? [] };
   st.phase = 'decided';
-  return { text: reviewText(block, guards.noResend ? stillOpen : 0), count: given.length, keys: given.map((f) => f.key), shapeIds: pictureIds(given) };
+  return {
+    text: reviewText([block, judgedPart?.block].filter(Boolean).join('\n'), guards.noResend ? stillOpen : 0),
+    count: given.length + (judgedPart?.given.length ?? 0),
+    keys: given.map((f) => f.key),
+    shapeIds: pictureIds(given),
+  };
+}
+
+/**
+ * SRS-16 FR-5.3, R-13, R-18: the judgements of the review round, or null. No request is made
+ * unless every condition holds, checked in this order. A failed run gives the judgements of its
+ * finished stages and no failure line (the review is not the tool).
+ * @returns {Promise<{ ran: true, block: string, given: object[] }|null>} null: no run was made
+ */
+async function reviewJudgements({ turnId, reply, context, directorId }) {
+  try {
+    const g = $guardrails.get();
+    if (!(g.suggest && g.reviewAfterTurn && g.judge && g.judgeInReview)) return null;
+    if (!context) return null; // FR-5.2: fail closed
+    const screenId = pickReviewScreen({ tree: reply?.tree, findings: reply?.findings, context, exclude: judgedThisMessage() });
+    if (!screenId) return null;
+    const av = await judgeAvailability();
+    if (!av.ok) return null;
+    if (st.turnId !== turnId || st.conversationId !== getActiveConversationId()) return null;
+    if (takeTurnBudget('judgeRuns') !== null) return null; // R-1: counted from here, never refunded
+    const ctl = new AbortController();
+    st.judgeAbort = ctl;
+    const conversationId = st.conversationId;
+    const ctx = lastJudgeContext(conversationId) ?? { medium: 'other' };
+    let timer;
+    const limit = new Promise((res) => { timer = setTimeout(() => res(null), RUN_LIMIT_MS + 1000); });
+    let r;
+    try {
+      r = await Promise.race([
+        runJudge({
+          channel: 'B', screenId, judge: av.judge, route: av.route, context: ctx, signal: ctl.signal, conversationId, agentId: directorId,
+          nonce: `b${turnId}.${Date.now().toString(36)}`,
+          stillWanted: () => {
+            const now = $guardrails.get();
+            return st.turnId === turnId && st.conversationId === getActiveConversationId() && now.reviewAfterTurn && now.judgeInReview;
+          },
+        }),
+        limit,
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (r === null) ctl.abort(); // the cascade's own limit should always win; this is the belt (FR-4.4)
+    if (st.judgeAbort === ctl) st.judgeAbort = null;
+    if (!r || ctl.signal.aborted) return { ran: true, block: '', given: [] };
+    return { ran: true, block: r.block, given: r.given };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -205,11 +277,12 @@ export async function endReviewTurn({ turnId } = {}) {
 /** The review turn starts: the round is counted and its suggestions are recorded as given. */
 export function commitReview({ turnId } = {}) {
   if (st.turnId !== turnId || !st.pending) return false;
-  const { given, directorId } = st.pending;
+  const { given, directorId, judgements = [] } = st.pending;
   st.pending = null;
   st.reviews += 1;
   st.phase = 'review';
   recordGiven(st.conversationId, given, { channel: 'B', agentId: directorId });
+  if (judgements.length) recordJudgements(st.conversationId, judgements, { agentId: directorId, channel: 'B' });
   return true;
 }
 
@@ -217,6 +290,8 @@ export function commitReview({ turnId } = {}) {
 export function cancelReview({ turnId } = {}) {
   if (st.turnId !== turnId) return;
   st.pending = null;
+  st.judgeAbort?.abort(); // SRS-16 FR-5.5: a judge run of the cancelled review is dropped
+  st.judgeAbort = null;
   if (st.phase !== 'idle') st.phase = 'idle';
 }
 
@@ -242,6 +317,7 @@ export const getReviewState = () => ({ ...st, baselineDone: undefined });
 export function __setReviewGuards(g) { guards = { ...defaultGuards(), ...(g ?? {}) }; }
 export function __setReviewTransport(fn) { send = fn ?? sendMessageToPlugin; }
 export function __resetBeautyReview() {
+  st.judgeAbort?.abort();
   st = fresh();
   guards = defaultGuards();
   send = sendMessageToPlugin;

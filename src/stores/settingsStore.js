@@ -414,10 +414,15 @@ export const GUARDRAILS_DEFAULTS = Object.freeze({
   attachPicture: false, // FR-23.3 (the review round reads it)
   showRow: true, // FR-10.1
   showHints: true, // FR-10.2
+  judge: false, // SRS-16 FR-11.2: the design judge (only active while `suggest` is on)
+  judgeInReview: true, // SRS-16 FR-11.7: also in the review round
+  judgeIncludeUnsure: true, // SRS-16 FR-11.7: give "Unsure" judgements to the agent
+  judgeModel: 'luna', // SRS-16 D-2a: 'jev' | 'luna'
   rules: Object.freeze({}), // overrides only: { [ruleId]: { show?: boolean, suggest?: boolean } }
 });
 
-const GUARDRAIL_BOOLEANS = ['suggest', 'reviewAfterTurn', 'includeHints', 'attachPicture', 'showRow', 'showHints'];
+const GUARDRAIL_BOOLEANS = ['suggest', 'reviewAfterTurn', 'includeHints', 'attachPicture', 'showRow', 'showHints', 'judge', 'judgeInReview', 'judgeIncludeUnsure'];
+export const JUDGE_MODELS_SETTING = ['jev', 'luna'];
 
 export function decodeGuardrails(raw) {
   let v;
@@ -429,6 +434,7 @@ export function decodeGuardrails(raw) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return { ...GUARDRAILS_DEFAULTS, rules: {} };
   const out = { ...GUARDRAILS_DEFAULTS, rules: {} };
   for (const k of GUARDRAIL_BOOLEANS) if (typeof v[k] === 'boolean') out[k] = v[k];
+  if (JUDGE_MODELS_SETTING.includes(v.judgeModel)) out.judgeModel = v.judgeModel;
   if (v.rules && typeof v.rules === 'object' && !Array.isArray(v.rules)) {
     for (const [id, o] of Object.entries(v.rules)) {
       if (!o || typeof o !== 'object') continue;
@@ -451,6 +457,15 @@ export function setGuardrail(key, value) {
   if (!GUARDRAIL_BOOLEANS.includes(key) || typeof value !== 'boolean') return;
   $guardrails.set({ ...$guardrails.get(), [key]: value });
 }
+
+/** SRS-16 FR-11.7: which judge answers ('jev' or 'luna'); anything else does nothing. */
+export function setJudgeModel(value) {
+  if (!JUDGE_MODELS_SETTING.includes(value)) return;
+  $guardrails.set({ ...$guardrails.get(), judgeModel: value });
+}
+
+/** SRS-16 FR-11.2: the judge is active only under SRS-15's master switch. */
+export const judgeEnabled = (g = $guardrails.get()) => g.suggest === true && g.judge === true;
 
 export function setRuleSwitch(ruleId, which, value) {
   if ((which !== 'show' && which !== 'suggest') || typeof value !== 'boolean' || typeof ruleId !== 'string') return;

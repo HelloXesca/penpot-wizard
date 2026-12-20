@@ -39,8 +39,27 @@ describe('SRS-15 AC-23 look-at budget (FR-24.9, NFR-7)', () => {
     takeTurnBudget('lookAts')
     takeTurnBudget('scripts')
     resetTurnBudget({ keepLookAts: true })
-    expect(getTurnBudgetUse()).toEqual({ delegations: 0, scripts: 0, lookAts: 1 })
+    expect(getTurnBudgetUse()).toEqual({ delegations: 0, scripts: 0, lookAts: 1, judgeRuns: 0 })
     resetTurnBudget()
     expect(getTurnBudgetUse().lookAts).toBe(0)
+  })
+})
+
+describe('SRS-16 AC-5 judge run budget (FR-5.4)', () => {
+  it('SRS-16 AC-5 FR-5.4: two runs are allowed, the third is refused with the limit text', () => {
+    expect(takeTurnBudget('judgeRuns')).toBeNull()
+    expect(takeTurnBudget('judgeRuns')).toBeNull()
+    expect(takeTurnBudget('judgeRuns')).toBe('Limit reached: 2 judge runs per message.')
+    expect(getTurnBudgetUse().judgeRuns).toBe(2)
+  })
+
+  it('SRS-16 AC-5 FR-5.4: kept across the same message (keepLookAts), zero after a plain reset', () => {
+    takeTurnBudget('judgeRuns')
+    takeTurnBudget('judgeRuns')
+    resetTurnBudget({ keepLookAts: true })
+    expect(takeTurnBudget('judgeRuns')).toMatch(/Limit reached/)
+    resetTurnBudget()
+    expect(getTurnBudgetUse().judgeRuns).toBe(0)
+    expect(takeTurnBudget('judgeRuns')).toBeNull()
   })
 })
