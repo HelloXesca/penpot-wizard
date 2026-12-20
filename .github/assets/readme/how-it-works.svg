@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-labelledby="hiw-title hiw-desc">
+  <title id="hiw-title">How it works in four steps</title>
+  <desc id="hiw-desc">Step 1, Describe: a chat window with a prompt. Step 2, Agents write code: a dark code window. Step 3, Design appears: a canvas with two boards. Step 4, You refine: a selected board being resized by hand next to an inspector panel. Arrows connect the steps and a return arrow loops from step 4 back to step 3.</desc>
+<rect data-readme-bg="" width="1200" height="400" rx="20" fill="#f3f5f1"/>
+  <g id="hiw-step-1-describe" transform="translate(36 56)">
+    <rect width="246" height="220" rx="20" fill="#ffffff" stroke="#1f4d3a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M86 24h124a14 14 0 0 1 14 14v34a14 14 0 0 1-14 14h-2l8 14-24-14H86a14 14 0 0 1-14-14V38a14 14 0 0 1 14-14z" fill="#3f6b57"/>
+    <rect x="90" y="42" width="110" height="9" rx="4.5" fill="#ffffff"/><rect x="90" y="60" width="76" height="9" rx="4.5" fill="#8fd9ae"/>
+    <rect x="22" y="118" width="104" height="38" rx="16" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="3"/>
+    <circle cx="52" cy="137" r="5" fill="#2f8f5b"/><circle cx="74" cy="137" r="5" fill="#4fb37a"/><circle cx="96" cy="137" r="5" fill="#8fd9ae"/>
+    <rect x="22" y="170" width="202" height="32" rx="16" fill="#fafbf9" stroke="#e2e6df" stroke-width="3"/>
+    <rect x="38" y="182" width="80" height="8" rx="4" fill="#e2e6df"/>
+    <circle cx="206" cy="186" r="11" fill="#3f6b57"/><path d="M206 191v-10m-4 4 4-4 4 4" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g id="hiw-step-2-agents-write-code" transform="translate(330 56)">
+    <rect width="246" height="220" rx="20" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="26" cy="28" r="6" fill="#8fd9ae"/><circle cx="46" cy="28" r="6" fill="#4fb37a"/><circle cx="66" cy="28" r="6" fill="#2f8f5b"/>
+    <rect x="26" y="60" width="50" height="9" rx="4.5" fill="#4fb37a"/><rect x="84" y="60" width="70" height="9" rx="4.5" fill="#fff6e8"/><rect x="44" y="84" width="96" height="9" rx="4.5" fill="#8fd9ae"/><rect x="44" y="108" width="56" height="9" rx="4.5" fill="#fff6e8"/><rect x="108" y="108" width="60" height="9" rx="4.5" fill="#4fb37a"/><rect x="44" y="132" width="116" height="9" rx="4.5" fill="#8fd9ae"/><rect x="62" y="156" width="76" height="9" rx="4.5" fill="#fff6e8"/><rect x="44" y="180" width="50" height="9" rx="4.5" fill="#4fb37a"/>
+    <path d="M214 64c-12 0-14 6-14 16v20c0 10-4 14-12 16 8 2 12 6 12 16v20c0 10 2 16 14 16" fill="none" stroke="#8fd9ae" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M0-6l1.6 4.4 4.4 1.6-4.4 1.6-1.6 4.4-1.6-4.4-4.4-1.6 4.4-1.6z" transform="translate(214 32) scale(2.4)" fill="#8fd9ae"/>
+  </g>
+  <g id="hiw-step-3-design-appears" transform="translate(624 56)">
+    <rect width="246" height="220" rx="20" fill="#fafbf9" stroke="#1f4d3a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g id="hiw-board-a"><rect x="24" y="30" width="90" height="160" rx="10" fill="#ffffff" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="33" y="39" width="72" height="50" rx="6" fill="#8fd9ae"/><rect x="33" y="100" width="48" height="9" rx="4.5" fill="#1f4d3a"/><rect x="33" y="118" width="72" height="7" rx="3.5" fill="#e2e6df"/><rect x="33" y="132" width="54" height="7" rx="3.5" fill="#e2e6df"/><rect x="33" y="158" width="72" height="20" rx="10" fill="#3f6b57"/></g>
+    <g id="hiw-board-b"><rect x="132" y="30" width="90" height="160" rx="10" fill="#ffffff" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="141" y="42" width="48" height="9" rx="4.5" fill="#1f4d3a"/><rect x="141" y="62" width="72" height="34" rx="6" fill="#e6f5ec"/><rect x="141" y="104" width="72" height="34" rx="6" fill="#e6f5ec"/><rect x="141" y="146" width="72" height="34" rx="6" fill="#e6f5ec"/>
+      <circle cx="156" cy="79" r="7" fill="#4fb37a"/><circle cx="156" cy="121" r="7" fill="#8fd9ae"/><circle cx="156" cy="163" r="7" fill="#2f8f5b"/></g>
+  </g>
+  <g id="hiw-step-4-you-refine" transform="translate(918 56)">
+    <rect width="246" height="220" rx="20" fill="#fafbf9" stroke="#1f4d3a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g id="hiw-inspector"><path d="M156 0h70a20 20 0 0 1 20 20v180a20 20 0 0 1-20 20h-70z" fill="#ffffff"/>
+      <path d="M156 0v220" fill="none" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="170" y="22" width="26" height="26" rx="7" fill="#4fb37a" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="204" y="31" width="28" height="8" rx="4" fill="#1f4d3a"/>
+      <path d="M170 64h62" fill="none" stroke="#e2e6df" stroke-width="3" stroke-linecap="round"/>
+      <rect x="170" y="84" width="22" height="7" rx="3.5" fill="#e2e6df"/><rect x="200" y="79" width="32" height="17" rx="5" fill="#e6f5ec"/><rect x="170" y="112" width="22" height="7" rx="3.5" fill="#e2e6df"/><rect x="200" y="107" width="32" height="17" rx="5" fill="#e6f5ec"/><rect x="170" y="140" width="22" height="7" rx="3.5" fill="#e2e6df"/><rect x="200" y="135" width="32" height="17" rx="5" fill="#e6f5ec"/>
+      <path d="M170 184h62" fill="none" stroke="#e2e6df" stroke-width="5" stroke-linecap="round"/><path d="M170 184h34" fill="none" stroke="#4fb37a" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="204" cy="184" r="8" fill="#ffffff" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="hiw-edited-board"><rect x="24" y="30" width="100" height="136" rx="10" fill="#ffffff" stroke="#1f4d3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="33" y="39" width="82" height="48" rx="6" fill="#4fb37a"/><rect x="33" y="98" width="52" height="9" rx="4.5" fill="#1f4d3a"/><rect x="33" y="116" width="82" height="7" rx="3.5" fill="#e2e6df"/><rect x="33" y="136" width="82" height="20" rx="10" fill="#3f6b57"/></g>
+    <g id="hiw-selection" fill="#ffffff" stroke="#4fb37a" stroke-width="2.5"><rect x="18" y="24" width="112" height="148" fill="none"/>
+      <rect x="13" y="19" width="10" height="10"/><rect x="125" y="19" width="10" height="10"/><rect x="13" y="167" width="10" height="10"/><rect x="125" y="167" width="10" height="10"/></g>
+    <path id="cursor" d="M0 0v34l9-8 7 14 7-3-7-14h12z" transform="translate(130 172) scale(0.8)" fill="#1f4d3a" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+    <rect width="246" height="220" rx="20" fill="none" stroke="#1f4d3a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g id="hiw-arrows"><path d="M291 166h30m-12-12 12 12-12 12" fill="none" stroke="#1f4d3a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M585 166h30m-12-12 12 12-12 12" fill="none" stroke="#1f4d3a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M879 166h30m-12-12 12 12-12 12" fill="none" stroke="#1f4d3a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="hiw-return-arrow" d="M1041 44C1000 8 790 8 751 44m12.800-2.100L751 44l2.400-12.800" fill="none" stroke="#4fb37a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g id="hiw-label-1"><circle cx="107" cy="336" r="18" fill="#1f4d3a"/>
+      <text x="107" y="343" text-anchor="middle" font-family="DM Sans, system-ui, sans-serif" font-size="20" font-weight="700" fill="#fff6e8">1</text>
+      <text x="137" y="344" font-family="DM Sans, system-ui, sans-serif" font-size="22" font-weight="600" fill="#1f4d3a">Describe</text></g><g id="hiw-label-2"><circle cx="353" cy="336" r="18" fill="#1f4d3a"/>
+      <text x="353" y="343" text-anchor="middle" font-family="DM Sans, system-ui, sans-serif" font-size="20" font-weight="700" fill="#fff6e8">2</text>
+      <text x="383" y="344" font-family="DM Sans, system-ui, sans-serif" font-size="22" font-weight="600" fill="#1f4d3a">Agents write code</text></g><g id="hiw-label-3"><circle cx="661" cy="336" r="18" fill="#1f4d3a"/>
+      <text x="661" y="343" text-anchor="middle" font-family="DM Sans, system-ui, sans-serif" font-size="20" font-weight="700" fill="#fff6e8">3</text>
+      <text x="691" y="344" font-family="DM Sans, system-ui, sans-serif" font-size="22" font-weight="600" fill="#1f4d3a">Design appears</text></g><g id="hiw-label-4"><circle cx="981" cy="336" r="18" fill="#1f4d3a"/>
+      <text x="981" y="343" text-anchor="middle" font-family="DM Sans, system-ui, sans-serif" font-size="20" font-weight="700" fill="#fff6e8">4</text>
+      <text x="1011" y="344" font-family="DM Sans, system-ui, sans-serif" font-size="22" font-weight="600" fill="#1f4d3a">You refine</text></g>
+</svg>

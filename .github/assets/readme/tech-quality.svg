@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" role="img" aria-labelledby="tq-title tq-desc" font-family="DM Sans, system-ui, sans-serif" stroke-linecap="round" stroke-linejoin="round">
+<title id="tq-title">How we check it: layers of confidence</title>
+<desc id="tq-desc">A four-tier stepped pyramid of checks, from fast and many at the bottom to slow and few at the top: unit and integration tests (more than 3,700 tests), real Penpot end-to-end runs (more than 20), the sandbox security suite (more than 900 tests) and formal models (15 Quint models checked within bounds, 6 Lean 4 projects), with a flag reading bounded on the apex. A panel explains why layers: unit tests are fast, a real Penpot catches what mocks miss, and formal models check every state within bounds, which is evidence, not proof.</desc>
+<rect data-readme-bg="" width="1200" height="600" rx="20" fill="#f3f5f1"/>
+<g id="tq-ground">
+<path d="M118 560H846" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<path d="M150 574h44M214 574h14M520 574h70M610 574h12M760 578h36" fill="none" stroke="#8fd9ae" stroke-width="4"/>
+<path d="M0-6l1.6 4.4 4.4 1.6-4.4 1.6-1.6 4.4-1.6-4.4-4.4-1.6 4.4-1.6z" transform="translate(392 96) scale(2.6)" fill="#4fb37a"/>
+<path d="M0-6l1.6 4.4 4.4 1.6-4.4 1.6-1.6 4.4-1.6-4.4-4.4-1.6 4.4-1.6z" transform="translate(690 176) scale(1.8)" fill="#8fd9ae"/>
+<path d="M0-6l1.6 4.4 4.4 1.6-4.4 1.6-1.6 4.4-1.6-4.4-4.4-1.6 4.4-1.6z" transform="translate(640 62) scale(1.4)" fill="#4fb37a"/>
+<path d="M0-6l1.6 4.4 4.4 1.6-4.4 1.6-1.6 4.4-1.6-4.4-4.4-1.6 4.4-1.6z" transform="translate(182 300) scale(1.6)" fill="#8fd9ae"/>
+<circle cx="650" cy="96" r="5" fill="#8fd9ae"/>
+<circle cx="214" cy="214" r="4" fill="#4fb37a"/>
+<circle cx="770" cy="300" r="4" fill="#4fb37a"/>
+<circle cx="160" cy="410" r="4" fill="#8fd9ae"/>
+</g>
+<g id="tq-ladder">
+<text x="76" y="58" font-size="22" fill="#3f6b57" font-weight="700" text-anchor="middle">slow, few</text>
+<path d="M76 112V82" fill="none" stroke="#4fb37a" stroke-width="5"/>
+<path d="M76 74L83.2 87.5L68.8 87.5z" fill="#4fb37a" stroke="#4fb37a" stroke-width="2.5"/>
+<path d="M62 124V556M90 124V556" fill="none" stroke="#2f8f5b" stroke-width="4"/>
+<path d="M62 148H90M62 184H90M62 220H90M62 256H90M62 292H90M62 328H90M62 364H90M62 400H90M62 436H90M62 472H90M62 508H90M62 544H90" fill="none" stroke="#2f8f5b" stroke-width="4"/>
+<text x="76" y="590" font-size="22" fill="#3f6b57" font-weight="700" text-anchor="middle">fast, many</text>
+</g>
+<g id="tq-tier-1">
+<path d="M800 460L836.4 432L836.4 532L800 560z" fill="#2f8f5b" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M140 460L800 460L836.4 432L176.4 432z" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="140" y="460" width="660" height="100" rx="3" fill="#4fb37a" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="141.5" y="551" width="657" height="7.5" rx="0" fill="#2f8f5b"/>
+<g transform="translate(190 512) scale(1.6)"><path d="M-3-15v10l-9 16a2 2 0 0 0 2 3h20a2 2 0 0 0 2-3l-9-16v-10" fill="#ffffff" stroke="#1f4d3a" stroke-width="2"/><path d="M-8 3h16l4.5 8h-25z" fill="#2f8f5b" stroke="#1f4d3a" stroke-width="0"/><path d="M-6-15h12" fill="none" stroke="#1f4d3a" stroke-width="2"/><circle cx="-2" cy="-22" r="2.5" fill="#ffffff" stroke="#1f4d3a" stroke-width="1.5"/><circle cx="5" cy="-27" r="1.8" fill="#ffffff" stroke="#1f4d3a" stroke-width="1.5"/></g><rect x="228" y="474" width="30" height="30" rx="6" fill="#ffffff" stroke="#1f4d3a" stroke-width="2"/><path d="M236.5 489l4.5 4.5 8-9" fill="none" stroke="#2f8f5b" stroke-width="3"/><rect x="264" y="474" width="30" height="30" rx="6" fill="#ffffff" stroke="#1f4d3a" stroke-width="2"/><path d="M272.5 489l4.5 4.5 8-9" fill="none" stroke="#2f8f5b" stroke-width="3"/><rect x="300" y="474" width="30" height="30" rx="6" fill="#ffffff" stroke="#1f4d3a" stroke-width="2"/><path d="M308.5 489l4.5 4.5 8-9" fill="none" stroke="#2f8f5b" stroke-width="3"/><rect x="336" y="474" width="30" height="30" rx="6" fill="#ffffff" stroke="#1f4d3a" stroke-width="2"/><path d="M344.5 489l4.5 4.5 8-9" fill="none" stroke="#2f8f5b" stroke-width="3"/><rect x="372" y="474" width="30" height="30" rx="6" fill="#ffffff" stroke="#1f4d3a" stroke-width="2"/><path d="M380.5 489l4.5 4.5 8-9" fill="none" stroke="#2f8f5b" stroke-width="3"/><rect x="228" y="512" width="30" height="30" rx="6" fill="#ffffff" stroke="#1f4d3a" stroke-width="2"/><path d="M236.5 527l4.5 4.5 8-9" fill="none" stroke="#2f8f5b" stroke-width="3"/><rect x="264" y="512" width="30" height="30" rx="6" fill="#ffffff" stroke="#1f4d3a" stroke-width="2"/><path d="M272.5 527l4.5 4.5 8-9" fill="none" stroke="#2f8f5b" stroke-width="3"/><rect x="300" y="512" width="30" height="30" rx="6" fill="#ffffff" stroke="#1f4d3a" stroke-width="2"/><path d="M308.5 527l4.5 4.5 8-9" fill="none" stroke="#2f8f5b" stroke-width="3"/><rect x="336" y="512" width="30" height="30" rx="6" fill="#ffffff" stroke="#1f4d3a" stroke-width="2"/><path d="M344.5 527l4.5 4.5 8-9" fill="none" stroke="#2f8f5b" stroke-width="3"/><rect x="372" y="512" width="30" height="30" rx="6" fill="#ffffff" stroke="#1f4d3a" stroke-width="2"/><path d="M380.5 527l4.5 4.5 8-9" fill="none" stroke="#2f8f5b" stroke-width="3"/>
+<text x="416" y="502" font-size="24" fill="#1f4d3a" font-weight="700">Unit and integration tests</text>
+<rect x="416" y="518" width="173.2" height="34" rx="17" fill="#3f6b57"/><rect x="416" y="514" width="173.2" height="34" rx="17" fill="#1f4d3a"/><text x="502.6" y="538.5" font-size="22" fill="#fff6e8" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">3,700+ tests</text>
+</g>
+<g id="tq-tier-2">
+<path d="M770 357L798.6 335L798.6 435L770 457z" fill="#4fb37a" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M170 357L770 357L798.6 335L198.6 335z" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="170" y="357" width="600" height="100" rx="3" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="171.5" y="448" width="597" height="7.5" rx="0" fill="#4fb37a"/>
+<rect x="196" y="369" width="136" height="76" rx="8" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><path d="M196 384H332" fill="none" stroke="#1f4d3a" stroke-width="2"/><circle cx="208" cy="376.5" r="2.5" fill="#4fb37a"/><circle cx="217" cy="376.5" r="2.5" fill="#8fd9ae"/><rect x="206" y="392" width="46" height="44" rx="4" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2"/><rect x="212" y="398" width="22" height="6" rx="3" fill="#4fb37a"/><rect x="212" y="409" width="34" height="20" rx="3" fill="#8fd9ae"/><rect x="260" y="392" width="62" height="28" rx="4" fill="#fff6e8" stroke="#1f4d3a" stroke-width="2"/><rect x="266" y="398" width="30" height="6" rx="3" fill="#2f8f5b"/><rect x="266" y="408" width="44" height="6" rx="3" fill="#e2e6df"/><g transform="translate(302 417)"><path d="M0 0v19l5-5 4 9 4.500-2-4-9h7z" fill="#1f4d3a" stroke="#ffffff" stroke-width="2"/></g><circle cx="374" cy="411" r="25" fill="#3f6b57"/><circle cx="374" cy="407" r="25" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/><path d="M368 397l17 10-17 10z" fill="#fff6e8" stroke="#fff6e8" stroke-width="2.5"/>
+<text x="430" y="399" font-size="24" fill="#1f4d3a" font-weight="700">Real Penpot end-to-end</text>
+<rect x="430" y="415" width="134.8" height="34" rx="17" fill="#3f6b57"/><rect x="430" y="411" width="134.8" height="34" rx="17" fill="#1f4d3a"/><text x="497.4" y="435.5" font-size="22" fill="#fff6e8" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">20+ runs</text>
+</g>
+<g id="tq-tier-3">
+<path d="M740 254L760.8 238L760.8 338L740 354z" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M200 254L740 254L760.8 238L220.8 238z" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="200" y="254" width="540" height="100" rx="3" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="201.5" y="345" width="537" height="7.5" rx="0" fill="#8fd9ae"/>
+<g transform="translate(262 304) scale(2.5)"><path d="M0-15l13 5v8c0 9-6 15-13 18-7-3-13-9-13-18v-8z" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="1.1"/><circle cx="0" cy="-2" r="3.4" fill="#1f4d3a"/><path d="M0-1v7" fill="none" stroke="#1f4d3a" stroke-width="2.4"/></g><g transform="translate(324 304) scale(1.5)"><path d="M-6-2v-5a6 6 0 0 1 12 0v5" fill="none" stroke="#1f4d3a" stroke-width="2"/><rect x="-10" y="-2" width="20" height="15" rx="4" fill="#ffffff" stroke="#1f4d3a" stroke-width="2"/><circle cx="0" cy="5.5" r="2" fill="#1f4d3a"/></g><g transform="translate(372 304) scale(1.35)"><circle cx="0" cy="0" r="15" fill="#ffffff" stroke="#1f4d3a" stroke-width="2"/><ellipse cx="0" cy="1" rx="4.5" ry="6" fill="#1f4d3a"/><path d="M-5-2l-5-3M5-2l5-3M-5 3h-5M5 3h5M-2-7l-2-3M2-7l2-3" fill="none" stroke="#1f4d3a" stroke-width="1.6"/><path d="M-10.5 10.5L10.5-10.5" fill="none" stroke="#2f8f5b" stroke-width="3.5"/></g>
+<text x="412" y="296" font-size="24" fill="#1f4d3a" font-weight="700">Sandbox security suite</text>
+<rect x="412" y="312" width="173.2" height="34" rx="17" fill="#3f6b57"/><rect x="412" y="308" width="173.2" height="34" rx="17" fill="#1f4d3a"/><text x="498.6" y="332.5" font-size="22" fill="#fff6e8" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">900+ tests</text>
+</g>
+<g id="tq-tier-4">
+<path d="M710 151L723 141L723 241L710 251z" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M230 151L710 151L723 141L243 141z" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="230" y="151" width="480" height="100" rx="3" fill="#fff6e8" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="231.5" y="242" width="477" height="7.5" rx="0" fill="#8fd9ae"/>
+<path d="M271 216L296 189" fill="none" stroke="#1f4d3a" stroke-width="2.5"/><path d="M300 184L298.1 192.3L292.1 187z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/><path d="M313 186L338 214" fill="none" stroke="#1f4d3a" stroke-width="2.5"/><path d="M342 218L334.1 215L340.1 209.7z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/><path d="M334 225H282" fill="none" stroke="#1f4d3a" stroke-width="2.5"/><path d="M276 225L283.5 221L283.5 229z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/><circle cx="264" cy="225" r="11" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/><circle cx="306" cy="177" r="11" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><circle cx="348" cy="225" r="11" fill="#4fb37a" stroke="#1f4d3a" stroke-width="2.5"/>
+<text x="382" y="193" font-size="24" fill="#1f4d3a" font-weight="700">Formal models</text>
+<rect x="382" y="209" width="265" height="34" rx="17" fill="#3f6b57"/><rect x="382" y="205" width="265" height="34" rx="17" fill="#1f4d3a"/><text x="514.5" y="229.5" font-size="22" fill="#fff6e8" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">15 Quint, 6 Lean 4</text>
+</g>
+<g id="tq-bounded-flag">
+<path d="M486 146V52" fill="none" stroke="#1f4d3a" stroke-width="3.5"/>
+<circle cx="486" cy="50" r="4.5" fill="#1f4d3a"/>
+<path d="M488 58h126l-15 19 15 19h-126z" fill="#ffb3c7" stroke="#1f4d3a" stroke-width="2.5"/>
+<text x="543" y="84.5" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">bounded</text>
+</g>
+<g id="tq-why-layers">
+<rect x="862" y="46" width="328" height="520" rx="20" fill="#4fb37a"/>
+<rect x="856" y="40" width="328" height="520" rx="20" fill="#1f4d3a"/>
+<text x="882" y="92" font-size="28" fill="#fff6e8" font-weight="700">Why layers?</text>
+<path d="M882 114H1158" fill="none" stroke="#2f8f5b" stroke-width="3"/>
+<circle cx="894" cy="158" r="11" fill="#8fd9ae"/><path d="M889 158l4 4 7-8" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<text x="916" y="166" font-size="22" fill="#fff6e8">Unit tests are fast</text>
+<circle cx="894" cy="232" r="11" fill="#8fd9ae"/><path d="M889 232l4 4 7-8" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<text x="916" y="240" font-size="22" fill="#fff6e8">A real Penpot catches</text>
+<text x="916" y="268" font-size="22" fill="#fff6e8">what mocks miss</text>
+<circle cx="894" cy="334" r="11" fill="#8fd9ae"/><path d="M889 334l4 4 7-8" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<text x="916" y="342" font-size="22" fill="#fff6e8">Formal models check</text>
+<text x="916" y="370" font-size="22" fill="#fff6e8">every state,</text>
+<text x="916" y="398" font-size="22" fill="#ffb3c7" font-weight="700">within bounds</text>
+<path d="M882 440H1158" fill="none" stroke="#2f8f5b" stroke-width="3"/>
+<rect x="882" y="468" width="276" height="46" rx="23" fill="#ffb3c7" stroke="#1f4d3a" stroke-width="2.5"/>
+<text x="1020" y="499" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">evidence, not proof</text>
+</g>
+</svg>

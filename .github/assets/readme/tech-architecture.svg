@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-labelledby="ta-title ta-desc" font-family="DM Sans, system-ui, sans-serif" stroke-linecap="round" stroke-linejoin="round">
+<title id="ta-title">Where everything runs</title>
+<desc id="ta-desc">Inside your browser, Penpot hosts the plugin in two parts: the Plugin UI iframe (React 19, Vite 7, nanostores, Vercel AI SDK 6, agents and tools typed with Zod 4, skills and RAG search in the browser, a QuickJS-WASM engine) and the sandboxed plugin realm (Penpot Plugin API 1.7, hardened run-script engine), which talk over postMessage. Skills can also be saved in the Penpot file, next to the canvas. The only call that crosses the network boundary goes from the Plugin UI over HTTPS with your API key to your model provider, OpenAI or OpenRouter; no AI Wizard server is in the loop. Bundled with the plugin: the Penpot guide and design styles RAG data, the icon catalog and the built-in skills. Flow: 1 prompt, 2 model, 3 script, 4 canvas.</desc>
+<rect data-readme-bg="" width="1200" height="720" rx="20" fill="#f3f5f1"/>
+<g id="ta-network-boundary">
+<path d="M834 10V566" fill="none" stroke="#ff8fab" stroke-width="3" stroke-dasharray="10 9"/>
+<g transform="translate(834 452) rotate(-90)"><rect x="-114" y="-20" width="228" height="40" rx="20" fill="#ffb3c7" stroke="#1f4d3a" stroke-width="2.5"/><text x="0" y="7.5" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">network boundary</text></g>
+</g>
+<g id="ta-zone-browser">
+<rect x="22" y="22" width="784" height="544" rx="20" fill="#1f4d3a"/>
+<rect x="16" y="16" width="784" height="544" rx="20" fill="#ffffff"/>
+<path d="M16 64V36a20 20 0 0 1 20-20h744a20 20 0 0 1 20 20v28z" fill="#e6f5ec"/>
+<path d="M16 64H800" fill="none" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="16" y="16" width="784" height="544" rx="20" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<circle cx="42" cy="40" r="6" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2"/>
+<circle cx="62" cy="40" r="6" fill="#4fb37a" stroke="#1f4d3a" stroke-width="2"/>
+<circle cx="82" cy="40" r="6" fill="#2f8f5b" stroke="#1f4d3a" stroke-width="2"/>
+<text x="104" y="48" font-size="24" fill="#1f4d3a" font-weight="700">Your browser: Penpot</text>
+</g>
+<g id="ta-canvas">
+<rect x="36" y="80" width="190" height="464" rx="14" fill="#fafbf9" stroke="#e2e6df" stroke-width="2.5"/>
+<text x="52" y="112" font-size="17" fill="#6b6b73">canvas, file skills</text>
+<rect x="54" y="130" width="154" height="176" rx="8" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="66" y="144" width="56" height="12" rx="6" fill="#4fb37a"/>
+<rect x="66" y="166" width="130" height="62" rx="6" fill="#8fd9ae"/>
+<rect x="66" y="240" width="96" height="10" rx="5" fill="#e2e6df"/>
+<rect x="66" y="258" width="64" height="10" rx="5" fill="#e2e6df"/>
+<rect x="66" y="278" width="54" height="16" rx="8" fill="#2f8f5b"/>
+<rect x="54" y="330" width="154" height="196" rx="8" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="66" y="344" width="60" height="64" rx="6" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2"/>
+<rect x="136" y="344" width="60" height="64" rx="6" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2"/>
+<rect x="66" y="422" width="130" height="10" rx="5" fill="#e2e6df"/>
+<rect x="66" y="440" width="90" height="10" rx="5" fill="#e2e6df"/>
+<rect x="66" y="462" width="130" height="48" rx="6" fill="#8fd9ae"/>
+</g>
+<g id="ta-bundled-feed">
+<path d="M725 596V360" fill="none" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M725 350L732.2 363.5L717.8 363.5z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+</g>
+<g id="ta-plugin-ui">
+<rect x="282" y="80" width="498" height="268" rx="16" fill="#fff6e8" stroke="#1f4d3a" stroke-width="2.5"/>
+<text x="332" y="114" font-size="24" fill="#1f4d3a" font-weight="700">Plugin UI (iframe)</text>
+<rect x="302" y="128" width="133.6" height="38" rx="19.0" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><text x="368.8" y="154.5" font-size="22" fill="#1f4d3a" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">React 19</text>
+<rect x="445.6" y="128" width="107.2" height="38" rx="19.0" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><text x="499.2" y="154.5" font-size="22" fill="#1f4d3a" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">Vite 7</text>
+<rect x="562.8" y="128" width="160" height="38" rx="19.0" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><text x="642.8" y="154.5" font-size="22" fill="#1f4d3a" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">nanostores</text>
+<rect x="302" y="172" width="226" height="38" rx="19.0" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><text x="415" y="198.5" font-size="22" fill="#1f4d3a" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">Vercel AI SDK 6</text>
+<rect x="304" y="235" width="12" height="12" rx="3" fill="#4fb37a" stroke="#1f4d3a" stroke-width="2"/>
+<text x="328" y="250" font-size="22" fill="#1f4d3a">agents + tools (Zod 4)</text>
+<rect x="304" y="269" width="12" height="12" rx="3" fill="#4fb37a" stroke="#1f4d3a" stroke-width="2"/>
+<text x="328" y="284" font-size="22" fill="#1f4d3a">skills + RAG search, in browser</text>
+<rect x="304" y="303" width="12" height="12" rx="3" fill="#4fb37a" stroke="#1f4d3a" stroke-width="2"/>
+<text x="328" y="318" font-size="22" fill="#1f4d3a">QuickJS-WASM engine</text>
+</g>
+<g id="ta-postmessage">
+<path d="M400 362V390" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<path d="M400 351L407.2 364.5L392.8 364.5z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+<path d="M400 401L392.8 387.5L407.2 387.5z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+<text x="422" y="384" font-size="22" fill="#1f4d3a" font-family="JetBrains Mono, ui-monospace, monospace">postMessage</text>
+</g>
+<g id="ta-plugin-realm">
+<rect x="282" y="404" width="388" height="140" rx="16" fill="#1f4d3a"/>
+<text x="304" y="440" font-size="24" fill="#fff6e8" font-weight="700">Plugin realm (sandbox)</text>
+<text x="304" y="476" font-size="22" fill="#8fd9ae" font-family="JetBrains Mono, ui-monospace, monospace">Penpot Plugin API 1.7</text>
+<text x="304" y="512" font-size="22" fill="#fff6e8">run-script engine, hardened</text>
+</g>
+<g id="ta-to-canvas">
+<path d="M280 474H242" fill="none" stroke="#1f4d3a" stroke-width="3"/>
+<path d="M230 474L243.5 466.8L243.5 481.2z" fill="#1f4d3a" stroke="#1f4d3a" stroke-width="2.5"/>
+</g>
+<g id="ta-bundled-data">
+<rect x="282" y="596" width="518" height="112" rx="16" fill="#e6f5ec" stroke="#1f4d3a" stroke-width="2.5"/>
+<rect x="296" y="606" width="276" height="42" rx="21" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/>
+<g transform="translate(320 627)"><path d="M-9-6v12c0 2.8 4 5 9 5s9-2.2 9-5V-6" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/><ellipse cx="0" cy="-6" rx="9" ry="5" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/></g>
+<text x="340" y="635" font-size="22" fill="#1f4d3a">RAG: Penpot guide</text>
+<rect x="296" y="654" width="276" height="42" rx="21" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/>
+<g transform="translate(320 675)"><path d="M-9-6v12c0 2.8 4 5 9 5s9-2.2 9-5V-6" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2.5"/><ellipse cx="0" cy="-6" rx="9" ry="5" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/></g>
+<text x="340" y="683" font-size="22" fill="#1f4d3a">RAG: design styles</text>
+<rect x="584" y="606" width="202" height="42" rx="21" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/>
+<g transform="translate(608 627)"><rect x="-9" y="-9" width="7" height="7" rx="2" fill="#4fb37a" stroke="#1f4d3a" stroke-width="2"/><rect x="2" y="-9" width="7" height="7" rx="2" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2"/><rect x="-9" y="2" width="7" height="7" rx="2" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2"/><rect x="2" y="2" width="7" height="7" rx="2" fill="#4fb37a" stroke="#1f4d3a" stroke-width="2"/></g>
+<text x="628" y="635" font-size="22" fill="#1f4d3a">icon catalog</text>
+<rect x="584" y="654" width="202" height="42" rx="21" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/>
+<g transform="translate(608 675)"><path d="M-8-9h11l5 5v13h-16z" fill="#8fd9ae" stroke="#1f4d3a" stroke-width="2"/><path d="M-4 0h8M-4 4h6" fill="none" stroke="#1f4d3a" stroke-width="2"/></g>
+<text x="628" y="683" font-size="22" fill="#1f4d3a">built-in skills</text>
+<text x="262" y="648" font-size="22" fill="#3f6b57" text-anchor="end">bundled with</text>
+<text x="262" y="676" font-size="22" fill="#3f6b57" text-anchor="end">the plugin</text>
+</g>
+<g id="ta-zone-model-provider">
+<path d="M782 124H868" fill="none" stroke="#ff8fab" stroke-width="4"/>
+<path d="M879 124L865.5 131.2L865.5 116.8z" fill="#ff8fab" stroke="#ff8fab" stroke-width="2.5"/>
+<path d="M1028 150V184" fill="none" stroke="#ff8fab" stroke-width="4"/>
+<path d="M1028 195L1020.8 181.5L1035.2 181.5z" fill="#ff8fab" stroke="#ff8fab" stroke-width="2.5"/>
+<rect x="880" y="100" width="296" height="48" rx="24" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/>
+<g transform="translate(908 123)"><path d="M-6-2v-5a6 6 0 0 1 12 0v5" fill="none" stroke="#1f4d3a" stroke-width="2.5"/><rect x="-10" y="-2" width="20" height="15" rx="4" fill="#ff8fab" stroke="#1f4d3a" stroke-width="2.5"/><circle cx="0" cy="5.5" r="2" fill="#1f4d3a"/></g>
+<text x="930" y="132" font-size="22" fill="#1f4d3a">HTTPS, your API key</text>
+<rect x="886" y="204" width="296" height="200" rx="18" fill="#1f4d3a"/><rect x="880" y="198" width="296" height="200" rx="18" fill="#fff6e8" stroke="#1f4d3a" stroke-width="3"/>
+<text x="1028" y="240" font-size="24" fill="#1f4d3a" font-weight="700" text-anchor="middle">Your model provider</text>
+<rect x="918" y="262" width="220" height="46" rx="23.0" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><text x="1028" y="292.5" font-size="22" fill="#1f4d3a" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">OpenAI</text>
+<rect x="918" y="320" width="220" height="46" rx="23.0" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><text x="1028" y="350.5" font-size="22" fill="#1f4d3a" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle">OpenRouter</text>
+<g transform="translate(908 462)"><rect x="-13" y="-11" width="26" height="22" rx="4" fill="#ffffff" stroke="#1f4d3a" stroke-width="2.5"/><path d="M-13 0H13M-7-5.5h3M-7 5.5h3" fill="none" stroke="#1f4d3a" stroke-width="2"/><path d="M-16 14L16-14" fill="none" stroke="#ff8fab" stroke-width="3.5"/></g>
+<text x="934" y="458" font-size="22" fill="#3f6b57">no AI Wizard</text>
+<text x="934" y="486" font-size="22" fill="#3f6b57">server in the loop</text>
+</g>
+<g id="ta-flow-badges">
+<circle cx="308" cy="106" r="15" fill="#1f4d3a" stroke="#ffffff" stroke-width="2.5"/><text x="308" y="113.5" font-size="22" fill="#fff6e8" font-weight="700" text-anchor="middle">1</text>
+<circle cx="834" cy="124" r="15" fill="#1f4d3a" stroke="#ffffff" stroke-width="2.5"/><text x="834" y="131.5" font-size="22" fill="#fff6e8" font-weight="700" text-anchor="middle">2</text>
+<circle cx="370" cy="376" r="15" fill="#1f4d3a" stroke="#ffffff" stroke-width="2.5"/><text x="370" y="383.5" font-size="22" fill="#fff6e8" font-weight="700" text-anchor="middle">3</text>
+<circle cx="256" cy="446" r="15" fill="#1f4d3a" stroke="#ffffff" stroke-width="2.5"/><text x="256" y="453.5" font-size="22" fill="#fff6e8" font-weight="700" text-anchor="middle">4</text>
+<rect x="868" y="596" width="316" height="112" rx="16" fill="#fafbf9" stroke="#e2e6df" stroke-width="2.5"/>
+<circle cx="896" cy="630" r="15" fill="#1f4d3a" stroke="#ffffff" stroke-width="2.5"/><text x="896" y="637.5" font-size="22" fill="#fff6e8" font-weight="700" text-anchor="middle">1</text>
+<text x="920" y="637.5" font-size="22" fill="#1f4d3a">prompt</text>
+<circle cx="1046" cy="630" r="15" fill="#1f4d3a" stroke="#ffffff" stroke-width="2.5"/><text x="1046" y="637.5" font-size="22" fill="#fff6e8" font-weight="700" text-anchor="middle">2</text>
+<text x="1070" y="637.5" font-size="22" fill="#1f4d3a">model</text>
+<circle cx="896" cy="676" r="15" fill="#1f4d3a" stroke="#ffffff" stroke-width="2.5"/><text x="896" y="683.5" font-size="22" fill="#fff6e8" font-weight="700" text-anchor="middle">3</text>
+<text x="920" y="683.5" font-size="22" fill="#1f4d3a">script</text>
+<circle cx="1046" cy="676" r="15" fill="#1f4d3a" stroke="#ffffff" stroke-width="2.5"/><text x="1046" y="683.5" font-size="22" fill="#fff6e8" font-weight="700" text-anchor="middle">4</text>
+<text x="1070" y="683.5" font-size="22" fill="#1f4d3a">canvas</text>
+</g>
+</svg>
