@@ -2,9 +2,20 @@
 
 **Document ID:** SRS-14
 **Title:** Show what each agent and each conversation has cost, using the cost OpenRouter returns with every call and, for OpenAI, an estimate from token counts and OpenRouter's public price list
-**Version:** 0.4 (draft, 2026-12-19)
-**Status:** Draft. D-1 decided (OpenRouter's price list for all estimates). D-2 to D-5 to decide (product owner). Spike S-1 to run before implementation
-**Last updated:** 2026-12-19
+**Version:** 0.5 (implemented 2026-12-20)
+**Status:** Implemented on branch `feat/srs-14-session-cost`. D-1 decided; D-2 to D-5 implemented as proposed (to confirm, product owner). Open: Spike S-1 and V-1 to V-4 (need real keys and Penpot)
+**Last updated:** 2026-12-20
+
+### Changes from version 0.4 (implementation)
+- D-2 to D-5 implemented as proposed (§9).
+- FR-2.1, FR-2.2: a step writes a `pending` entry when it starts and replaces it when it ends, so a call cut by a reload is found on the next load and becomes `unknown` (FR-2.4, FR-6.2). A pending entry counts as running, not unknown.
+- FR-4: the AI SDK gives the generation id only in `finish-step`, so the lookup can only fill in a step that finished without a cost. A step stopped midway has no id and stays unknown (FR-4.3). V-3 changed to match. Follow-up: read the id from the stream's first raw chunk (`includeRawChunks`) to cover stopped steps.
+- FR-7.1: in the header the estimate mark is "~" ("~$0.42+"), because "about" squeezed the title to one letter at 320 px. The screen reader label and the breakdown say "about".
+- FR-7.2: the breakdown has two columns (agent, cost); calls and tokens are on a second line under the agent, so it fits 320 px.
+- R-2: the provider package does not pass `is_byok` on, so the cost shown is `usage.cost` for every OpenRouter call until S-1 settles BYOK.
+- NFR-2 widened: recording never throws; a failure is logged and the turn goes on.
+- SRS-15 FR-21.4: answers to the beauty review are tagged, and the breakdown shows their cost on one line ("included above").
+- §11.3, §11.4: the model-based test and four code mutants; §12 lists where each requirement is implemented.
 
 ### Changes from version 0.3
 - OpenAI's whole pricing page and model pages read on 2026-12-19. The 24 general text models on the page are all in OpenRouter's list, at exactly OpenAI's prices (input, cached input, output, and the long-context prices above 272K). The 16 specialized models (Cyber, Rosalind, Law, Healthcare, `chat-latest`, `gpt-5-search-api`) are not; their prices are now hardcoded (new FR-3.8).
@@ -153,8 +164,8 @@ So the total is complete only when every call in the conversation finished and u
 - **FR-6.3** A ledger keeps at most 2,000 entries. Past that, the oldest are folded into one entry per agent (`costSource` kept as the weakest of those folded: `unknown` over `estimate` over `provider`/`lookup`), so the totals do not change.
 
 ### FR-7: In the panel
-- **FR-7.1** The chat header shows the session total, for example "$0.42". Under $0.01 it shows "<$0.01". With an estimate it shows "about $0.42"; when partial, "$0.42+" and the tooltip says how many calls have no cost (D-3).
-- **FR-7.2** Clicking it opens a breakdown: one row per agent with the agent's name, its calls, its input and output tokens, and its cost; then "Background"; then the total. Rows are sorted by cost, highest first.
+- **FR-7.1** The chat header shows the session total, for example "$0.42". Under $0.01 it shows "<$0.01". With an estimate it shows "~$0.42" (the accessible name says "about $0.42"); when partial, "$0.42+" and the tooltip says how many calls have no cost (D-3).
+- **FR-7.2** Clicking it opens a breakdown: one row per agent with the agent's name, and under it its calls and its input and output tokens, and its cost; "Background" is a row like the others; then the total. Rows are sorted by cost, highest first.
 - **FR-7.3** A row with an unknown cost shows "—" for its unknown part and a note: "Cost not reported for <n> calls (stopped or not in the price list)".
 - **FR-7.4** The breakdown shows where the numbers come from: "Reported by OpenRouter" or "Estimated from OpenRouter's list prices of <date>".
 - **FR-7.5** The total updates when each step ends, not at the end of the turn.
@@ -170,7 +181,7 @@ So the total is complete only when every call in the conversation finished and u
 ## 8. Constraints and risks
 - **R-1** OpenRouter's list may differ from OpenAI's own price or lag behind a price change, and OpenAI-only prices (batch, flex, priority, enterprise discounts) are not in it. Mitigation: the estimate is marked "about" and names its source and date (FR-7.4); V-2 compares it with OpenAI's usage page. Models not in the list show no cost rather than a wrong one.
 - **R-1b** The wizard now depends on OpenRouter even for users with only an OpenAI key. If the list is down or its format changes, estimates become `unknown` (FR-3.1), never wrong; the parser ignores fields it does not know.
-- **R-2** OpenRouter's BYOK semantics are unclear (docs disagree on `cost` vs `upstream_inference_cost`). Mitigation: S-1 with a BYOK key; until then, for `is_byok: true`, cost = `cost` + `upstream_inference_cost`.
+- **R-2** OpenRouter's BYOK semantics are unclear (docs disagree on `cost` vs `upstream_inference_cost`), and `@openrouter/ai-sdk-provider` 2.10 does not pass `is_byok` on. Mitigation: S-1 with a BYOK key; until then the cost shown is `usage.cost` for every OpenRouter call.
 - **R-3** CORS on `/api/v1/generation` is not documented. If the browser cannot call it, FR-4 is dropped and stopped calls stay unknown.
 - **R-4** `@openrouter/ai-sdk-provider` only asks for `include_usage` when `usage.include` is set. OpenRouter says usage is always sent now, so this should not matter; S-1 confirms that `providerMetadata.openrouter.usage.cost` is present without it. If not, set `usage: { include: true }` in `createOpenRouter`.
 - **R-5** (corrected in 0.3) OpenRouter images are a plain `fetch` with `stream: false`, so `usage.cost` should be in the reply, image output included; S-1 confirms. OpenAI's `generateImage` returns tokens only for `gpt-image-*`; DALL·E returns none.
@@ -182,10 +193,10 @@ So the total is complete only when every call in the conversation finished and u
 | ID | Question | Proposal |
 |---|---|---|
 | D-1 | OpenAI has no cost in its responses and no price API. Where do prices come from? | **Decided (2026-12-19):** OpenRouter's public price list, for all estimates (FR-3). Calls through OpenRouter keep the reported cost (FR-3.5) |
-| D-2 | Show cost per message too, not only per agent and session? | Yes, in the agent badge's tooltip only (FR-7.6), so messages stay clean |
-| D-3 | How to show a partial total? | "$0.42+" with a tooltip, rather than hiding the total |
-| D-4 | Where does the session total live? | In the chat header, right side, next to the conversation title |
-| D-5 | Count titles, summaries and images? | Yes, as a "Background" row (FR-1.3) |
+| D-2 | Show cost per message too, not only per agent and session? | Implemented as proposed (2026-12-20, to confirm): in the agent name's tooltip only (FR-7.6), so messages stay clean |
+| D-3 | How to show a partial total? | Implemented as proposed (to confirm): "$0.42+" with a tooltip, rather than hiding the total |
+| D-4 | Where does the session total live? | Implemented as proposed (to confirm): in the chat header, right after the conversation title (the right-hand buttons are styled by position, so it is not among them) |
+| D-5 | Count titles, summaries and images? | Implemented as proposed (to confirm): yes, as a "Background" row (FR-1.3) |
 
 ### 9.1 Spike S-1: what the providers really send (before implementation)
 With a real key for each provider, in the panel:
@@ -199,7 +210,7 @@ With a real key for each provider, in the panel:
 ### 9.2 Checks in Penpot
 - **V-1** A turn with the director and one specialist on OpenRouter: the breakdown has two rows, and the total matches the OpenRouter activity page for those generations within $0.0001.
 - **V-2** The same on OpenAI: the estimate is within 5% of the usage page for that day's calls (when they are the only calls).
-- **V-3** Stop mid-turn on OpenRouter: the total shows "+" and, a few seconds later, the "+" goes away (FR-4).
+- **V-3** Stop mid-turn on OpenRouter: the total shows "+" and stays so (the stopped step has no generation id, FR-4.3). A step that finished without a cost (if S-1 finds any) gets it within about 20 s (FR-4).
 - **V-4** Reload the panel and reopen the conversation: the same totals.
 
 ## 10. Acceptance criteria
@@ -265,5 +276,30 @@ State: four calls of one conversation (not started, running, ended; who ran each
 
 A passing bounded check is evidence, not proof. The bounds are those in the table: 5000 random traces of 25 steps for simulation, 4 steps for Apalache (enough for start, stop, late cost and reload in one trace), with 4 calls, 3 agents and costs of 0 to 2 units.
 
-### 11.4 Code and model (at implementation)
-`src/stores/__tests__/srs14.model.test.js` will run the model's actions on the real `usageStore` and stream handler (scripted `fullStream` parts, `MemoryStorage` for reloads) and check the seven invariants after every step (AC-9).
+### 11.4 Code and model
+
+`src/stores/__tests__/srs14.model.test.js` runs the model's actions on the real `UsageRecorder` (`src/utils/usageRecorder.js`) and store (`src/stores/usageStore.js`): `start` makes a recorder and feeds it `start-step`; `finishStep` feeds `finish-step` (an OpenRouter cost, or an OpenAI estimate priced at one unit per token) and then the repeated `finish`; `stop` closes the recorder as aborted; `lateCost` updates the entry as the lookup does; `reload` drops the page's running calls and loads the ledger from `MemoryStorage`. After every step it checks the seven invariants (the shown totals against the saved ledger, among others).
+
+| Check | Command | Bounds | Result (2026-12-20) |
+|---|---|---|---|
+| Model-based test | `npx vitest run src/stores/__tests__/srs14.model.test.js` | 1000 random sequences of 30 steps (seeds 7 to 1006), 4 calls, 3 agents, costs 0..2 | Pass; the states of all the model's witnesses are reached (delegated call, partial with cost, estimate, late cost, late cost clearing "partial") |
+| Code mutants | Each change made by hand in the code, the test run, the code restored | as above | Each fails the test: M1 `recordUsage` appends instead of replacing (`inv_once`); M2 cut calls not settled on load (`inv_noSilentGap`); M3 a specialist's cost goes to the director (`inv_attribution`); M4 unknown calls not counted (`inv_partialHonest`) |
+| Whole suite | `npm run test:formal` | as in each SRS | Pass (exit 0, 2026-12-20) |
+
+## 12. Implementation notes (version 0.5, 2026-12-20)
+
+| Requirement | Where |
+|---|---|
+| FR-1.1, FR-1.2, FR-2.4, FR-4 | `src/utils/usageRecorder.js` (`UsageRecorder`, `scheduleCostLookup`); fed by `StreamHandler` (`src/utils/streamingMessageUtils.js`, third argument) and `consumeStreamToText` (`src/utils/agentUtils.js`) |
+| FR-1.3 | `generateConversationSummary` in `src/stores/conversationActionsStore.js` calls `recordBackgroundTextCall` |
+| FR-1.4, FR-5.1 | the user's agent: `streamTurn`; sub-agents: `queryAgent` and `streamAgentWithMessages` make a recorder with the sub-agent's id |
+| FR-1.5, FR-3.7 | `src/utils/imageUtils.js` calls `recordImageCall` (OpenRouter: `usage.cost` of the reply; OpenAI: `result.usage`) |
+| FR-2, FR-5, FR-6.2 | `src/stores/usageStore.js` (`$usageLedger`, `$usageSummary`, `recordUsage`, `updateUsageEntry`, `loadUsage`); `initUsageStore()` in `src/main.jsx` |
+| FR-5, FR-6.3, FR-7.1 | `src/utils/usageLedger.js` (`summarizeUsage`, `foldLedger`, `formatCost`) |
+| FR-6.1 | `src/utils/usageStorage.js`; `deleteConversationData` deletes the ledger |
+| FR-3.1 to FR-3.8 | `src/utils/usagePricing.js`; prices in `src/assets/openaiPrices.js`; the model picker's OpenRouter fetch fills the cache (`src/stores/settingsStore.js`) |
+| FR-7.1 to FR-7.5, NFR-4 | `src/components/Chat/Header/SessionCost.jsx` and `.module.css`, in `Header.jsx`; words in `src/utils/usageLabels.js` |
+| FR-7.6, D-2 | each stream sets a cost key (`setCostContext`) that its entries and its assistant messages carry; `AgentBadge.jsx` shows the answer's cost |
+| Tests | `src/utils/__tests__/usagePricing.test.js` (AC-4, AC-8, AC-10), `src/utils/__tests__/usageRecorder.test.js` (AC-1, AC-3, AC-5, AC-6), `src/assets/__tests__/srs14.delegation.test.js` (AC-2), `src/components/Chat/Header/__tests__/SessionCost.test.jsx` (AC-7), `src/stores/__tests__/srs14.model.test.js` (AC-9) |
+
+Checked by hand in the browser (standalone mode, seeded ledger, panel at 320 px): the header shows the title and "~$0.07+", and the breakdown fits without breaking words. Not checked with real providers: S-1 and V-1 to V-4.

@@ -1,3 +1,4 @@
+import { ingestOpenrouterModels } from '@/utils/usagePricing';
 // AI settings: guided setup (SRS-4). Provider first, then key, then models.
 //
 // State (mirrors specs/quint/srs4_ai_setup.qnt):
@@ -199,6 +200,7 @@ async function fetchProviderModels(provider, key) {
     });
     if (!res.ok) return { ok: false, status: res.status, error: describeKeyError('openrouter', res.status) };
     const data = await res.json();
+    ingestOpenrouterModels(data?.data || []); // SRS-14 FR-3.1: the same list fills the price cache
     return { ok: true, models: buildOpenrouterModels(data?.data || []) };
   } catch (error) {
     return { ok: false, error: describeKeyError('openrouter', undefined, error) };
