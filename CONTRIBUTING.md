@@ -105,6 +105,32 @@ Shape schemas are in `src/types/shapeTypes.js`: fills (colour, gradient, image),
 | **Knowledge search returns nothing** | Check that the `.zip` is in `public/`; search with specific English terms |
 | **Path drawing error** | Use valid path commands; `Z` has no parameters |
 
+## Branches and deployments
+
+| Branch | What it is | Deployed to |
+|---|---|---|
+| `main` | Released code | Production: `https://penpot-wizard.vercel.app` |
+| `develop` | Next release; all work is merged here first | Preview: `https://penpot-wizard-develop.vercel.app` |
+| Your branch | One change, for example `feat/srs-21-…` or `fix/…` | Its own preview URL, posted by Vercel on the pull request |
+
+How a change gets to production:
+
+1. Branch from `develop`.
+2. Open a pull request into `develop`. When it is merged, the `develop` preview updates.
+3. To release, open a pull request from `develop` into `main`. When it is merged, production updates.
+
+To try the `develop` build in Penpot, load `https://penpot-wizard-develop.vercel.app/manifest.json`.
+
+`main` and `develop` are protected by the GitHub ruleset "Protect main and develop":
+
+- Changes go in only through a pull request. Nobody can push directly, admins included.
+- No approval is needed, so you can merge your own pull request. Ask for a review when the change is risky.
+- Force pushes and deleting the branch are blocked.
+
+Every preview deployment is public: anyone with the URL can open it without a Vercel login. Do not put secrets in a preview build, and do not add Vercel environment variables to the Preview environment without turning protection back on in Vercel (Project Settings, Deployment Protection).
+
+Delete your branch after it is merged. [DELETED-BRANCHES.md](DELETED-BRANCHES.md) lists the branches removed in the December 2026 cleanup and how to restore one.
+
 ## How we work
 
 Every change starts with a requirements document in `.gluecharm/docs/srs/` and a formal model in `specs/` (Quint for state machines and protocols, Lean 4 for data rules), checked by `npm run test:formal`. Each document lists which requirements its model covers and the exact command that checks it. See [CLAUDE.md](CLAUDE.md) for the rule.
