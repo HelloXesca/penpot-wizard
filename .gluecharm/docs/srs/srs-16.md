@@ -3,7 +3,7 @@
 **Document ID:** SRS-16
 **Title:** A cascade of requests to one decision model (TypeSafe Jev or OpenAI GPT-6 Luna, never both) that looks at a picture of what the agent drew and judges what the beauty linter's formulas cannot measure (focal point, clutter, grouping, whether a measured "problem" is visible at all), and gives its judgements to the agent as suggestions, in the same way as the linter's measurements (SRS-15)
 **Version:** 0.4 (draft, 2026-12-20)
-**Status:** Draft, aligned with SRS-15 v0.8 (merged to `main` as `a8f1383`), SRS-14 v0.4 and SRS-17 v0.1. D-1 and D-2 decided (product owner, 2026-12-19). D-3 to D-11 to decide. Spikes S-1 to S-3 to run before the parts that need them (§11.1). Formal models re-checked (§10)
+**Status:** Implemented (P1 to P5), merged to `main` (PR #22, `305c3ac`); the judge is off by default. Aligned with SRS-15 v0.8, SRS-14 v0.4 and SRS-17 v0.1. D-1 and D-2 decided (product owner, 2026-12-19). D-2a to D-11 to decide. Open: Spikes S-1 to S-3 not run (§8.1 to §8.3), so the request shapes and model slugs are untested with a real key; run them before turning the judge on. Formal models re-checked (§10)
 **Last updated:** 2026-12-20
 **Depends on:** SRS-15 v0.8 (beauty linter, suggestions, `look-at`, Guardrails tab; on `main`), SRS-14 v0.4 (cost ledger and prices; specified, being built), SRS-17 (more lint rules; specified, being built), SRS-12 (selection), SRS-4 (provider keys)
 
