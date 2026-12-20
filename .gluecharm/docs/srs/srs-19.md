@@ -3,7 +3,7 @@
 **Document ID:** SRS-19
 **Title:** A panel, opened from the chat header, that shows the pages and layers of the open Penpot file as a tree, with expand and collapse, and a button per node that takes the user to that part of the design
 **Version:** 0.2
-**Status:** Implemented on branch `feat/srs-19-file-hierarchy`. Decisions D-1 to D-4 confirmed by the product owner
+**Status:** Implemented, merged to `main` (PR #21, `760c4b9`). Decisions D-1 to D-4 confirmed by the product owner
 **Last updated:** 2026-12-20
 
 ## 1. Purpose

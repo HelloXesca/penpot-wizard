@@ -3,7 +3,7 @@
 **Document ID:** SRS-18
 **Title:** Draw a ```` ```mermaid ```` code block in an assistant message as a diagram, loaded only when needed, safely, and with the source kept available
 **Version:** 0.2 (implemented 2026-12-20)
-**Status:** Implemented on branch `feat/srs-18-mermaid-chat`, reviewed (four-role pattern). D-1 to D-6 implemented as proposed (to confirm, product owner). Formal model checked (§10). Open: V-1 to V-3 (need Penpot)
+**Status:** Implemented, reviewed (four-role pattern), merged to `main` (`5f59eac`). D-1 to D-6 implemented as proposed (to confirm, product owner). Formal model checked (§10). Open: V-1 to V-3 (need Penpot)
 **Last updated:** 2026-12-20
 
 ### Changes from version 0.1 (implementation)
