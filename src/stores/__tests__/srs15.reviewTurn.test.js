@@ -79,6 +79,7 @@ vi.mock('@/assets/tools/previewTools', () => ({ chatModelReadsImages: () => read
 
 const { sendUserMessage, sendSystemMessage } = await import('@/stores/conversationActionsStore')
 const settings = await import('@/stores/settingsStore')
+const { setOld, setType } = await import('./guardrailsTestKit')
 const budget = await import('@/stores/turnBudget')
 
 const TEXT = ['gpt-6-luna', 'gpt-6.3-sol'].map((id) => ({ id, name: id, provider: 'openai' }))
@@ -97,7 +98,8 @@ beforeEach(() => {
   settings.$primaryProvider.set('openai'); settings.$openaiApiKey.set('k'); settings.$isValidatedOpenai.set(true)
   settings.$modelCatalog.set({ openai: { text: TEXT, image: [] } })
   settings.$levelModels.set({})
-  settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, reviewAfterTurn: true, attachPicture: false, rules: {} })
+  settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, attachPicture: false, rules: {} }) // only attachPicture is still read from the old settings (SRS-20 P3 removes it)
+  setOld(settings, { reviewAfterTurn: true })
   settings.resetIntelligenceLevel()
   budget.resetTurnBudget()
 })
@@ -260,11 +262,11 @@ describe('SRS-15 AC-23 the review picture (FR-21.10)', () => {
     expect(budget.getTurnBudgetUse().lookAts).toBe(0)
   })
 
-  it('SRS-15 AC-23: the suggestions master switch off: no picture', async () => {
+  it('SRS-15 AC-23: SRS-20 P2: the picture follows attachPicture only; the Lint type no longer decides it (P3 replaces the setting, FR-7)', async () => {
     settings.setGuardrail('attachPicture', true)
-    R.end.mockImplementationOnce(async () => { settings.setGuardrail('suggest', false); return REVIEW })
+    R.end.mockImplementationOnce(async () => { setType(settings, 'lint', false); return REVIEW })
     await sendUserMessage('x')
-    expect(R.picture).not.toHaveBeenCalled()
+    expect(R.picture).toHaveBeenCalledTimes(1)
   })
 
   it('SRS-15 AC-23: at the limit of 8 look-ats the review goes without a picture', async () => {

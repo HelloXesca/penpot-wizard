@@ -16,7 +16,6 @@ const store = await import('@/stores/beautyLintStore')
 const { bump } = await import('@/stores/beautyLog')
 const { default: Guardrails } = await import('../Guardrails')
 const { default: SettingsPanel } = await import('@/components/SettingsPanel/SettingsPanel')
-const { default: BeautyRow } = await import('@/components/Chat/Footer/BeautyRow')
 
 let container
 let root
@@ -79,22 +78,6 @@ describe('SRS-15 AC-20 the Guardrails tab (FR-23)', () => {
     click(byText('Reset to defaults'))
     expect(settings.$guardrails.get().rules).toEqual({})
     expect(settings.$guardrails.get().includeHints).toBe(true)
-  })
-
-  it('SRS-15 AC-20 FR-10: "Show findings under the message box" off hides the row; "Show hints" off hides the hints section', () => {
-    store.$beautyLint.set({ status: 'idle', old: false, notice: null, result: {
-      requestId: 'r', at: 1, signature: 's', scope: { kind: 'page', pageName: 'Home', shapeIds: [] }, checked: 1, units: [], dropped: 0,
-      findings: [{ key: 'k1', rule: 'B-8', level: 'hint', shapes: [{ id: 'a', name: 'a' }], owner: { id: 'u', path: [] }, message: 'm' }],
-    } })
-    render(<><Guardrails /><BeautyRow /></>)
-    expect(document.querySelector('[data-testid="beauty-row"]')).not.toBeNull()
-    click(document.getElementById('gr-row'))
-    expect(document.querySelector('[data-testid="beauty-row"]')).toBeNull()
-    click(document.getElementById('gr-row'))
-    click(document.getElementById('gr-showhints'))
-    expect(document.querySelector('[data-testid="beauty-row"]').textContent).toContain('Beauty check: no findings')
-    click(document.getElementById('gr-showhints'))
-    expect(document.querySelector('button[aria-controls="beauty-list"]').textContent).toBe('Beauty check: 0 warnings, 1 hint')
   })
 
   it('SRS-15 AC-20 FR-23.6: every switch has an accessible name and the tables have column headers', () => {

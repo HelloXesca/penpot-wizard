@@ -9,6 +9,8 @@ vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class {} }))
 
 const store = await import('@/stores/beautyLintStore')
 const settings = await import('@/stores/settingsStore')
+const G = await import('@/stores/guardrailRoutingStore')
+const { setOld, setType, setAll, setSwitch } = await import('./guardrailsTestKit')
 const J = await import('@/stores/judgeStore')
 const { $activeConversationId } = await import('@/stores/activeConversationStore')
 const { resetTurnBudget, getTurnBudgetUse } = await import('@/stores/turnBudget')
@@ -32,7 +34,7 @@ const touch = (changedIds = ['a1'], createdIds = ['A']) => {
   changes = { rootTurnId: R.rootTurnIdFor(1), active: false, pageId: 'p1', changedIds, createdIds, parentIds: [], global: false, reasons: [], overflow: false }
 }
 const setup = (opts = {}) => {
-  world = createWorld({ store, J, settings }, {
+  world = createWorld({ store, J, settings, G }, {
     provider: false, guardrails: { reviewAfterTurn: true, ...(opts.guardrails ?? {}) },
     findings: { A: [balanceFinding('A')] }, fx: { answers: flagged() }, ...opts,
   })
@@ -167,10 +169,11 @@ describe('SRS-16 AC-5 the review round with judgements (FR-5.3, R-14)', () => {
 
   it('SRS-16 AC-5: SRS-15 review rules: no run and no request when any condition fails', async () => {
     const cases = [
-      ['reviewAfterTurn off', () => settings.setGuardrail('reviewAfterTurn', false), DIRECTOR],
-      ['judgeInReview off', () => settings.setGuardrail('judgeInReview', false), DIRECTOR],
-      ['judge off', () => settings.setGuardrail('judge', false), DIRECTOR],
-      ['suggest off', () => settings.setGuardrail('suggest', false), DIRECTOR],
+      ['End of turn off everywhere', () => setAll(settings, 'end', false), DIRECTOR],
+      ['no Opinion End switch and no confirmed Warning End', () => setOld(settings, { judge: true, reviewAfterTurn: true, judgeInReview: false }), DIRECTOR],
+      ['Opinion type off', () => setType(settings, 'opinion', false), DIRECTOR],
+      ['Lint and Opinion off', () => { setType(settings, 'opinion', false); setType(settings, 'lint', false) }, DIRECTOR],
+      ['Decisions off', () => settings.$decisionsEnabled.set(false), DIRECTOR],
       ['no director dismiss', () => {}, { ...DIRECTOR, directorCanDismiss: false }],
       ['stopped', () => {}, { ...DIRECTOR, outcome: 'stopped' }],
       ['error', () => {}, { ...DIRECTOR, outcome: 'error' }],
@@ -203,6 +206,44 @@ describe('SRS-16 AC-5 the review round with judgements (FR-5.3, R-14)', () => {
     expect(r).not.toBeNull()
     expect(world.fx.pictureCalls.length).toBeGreaterThan(0)
     expect(getTurnBudgetUse().judgeRuns).toBe(2)
+  })
+})
+
+describe('SRS-20 AC-6 the review judge and the confirmed Warning (FR-5.6)', () => {
+  const maths = () => world.findings.A[0].key
+  const judgements = (r) => r?.text.match(/<beauty-judgements[\s\S]*<\/beauty-judgements>/)?.[0] ?? ''
+  const run = async (patch) => {
+    reset()
+    setup()
+    patch()
+    return decideAll()
+  }
+
+  it('SRS-20 AC-6 FR-5.6: a B-7 hint the review judge confirms is in the judgement block iff (B-7, Warning, End of turn) is on, with (B-7, Hint, End of turn) off', async () => {
+    const on = await run(() => { setSwitch(settings, 'B-7', 'hint', 'end', false); setSwitch(settings, 'B-7', 'warning', 'end', true) })
+    expect(keysOf(judgements(on))).toContain(maths())
+    expect(on.text).toMatch(/Confirmed \(Warning\)/)
+    const off = await run(() => { setSwitch(settings, 'B-7', 'hint', 'end', true); setSwitch(settings, 'B-7', 'warning', 'end', false); setAll(settings, 'end', false, { type: 'opinion' }) })
+    expect(off).not.toBeNull() // the hint itself is still in the lint block
+    expect(keysOf(judgements(off))).not.toContain(maths())
+    // the lint block never lists the hint as a Warning: nothing the judge says changes it
+    expect(off.text).toMatch(/\[k[^\]]+\] Balance \(Hint\)/)
+    expect(on.text).not.toMatch(/Balance \(Warning/)
+  })
+
+  it('SRS-20 AC-6 FR-5.5: with Decisions off no judge request is made and the maths review is unchanged', async () => {
+    const r = await run(() => { settings.$decisionsEnabled.set(false) })
+    expect(world.fx.calls).toHaveLength(0)
+    expect(r === null || !r.text.includes('<beauty-judgements')).toBe(true)
+  })
+
+  it('SRS-20 AC-5 FR-5.3: a switch turned off while the judge runs drops that judgement one by one', async () => {
+    reset()
+    const flip = () => { setSwitch(settings, 'B-7', 'warning', 'end', false); return null }
+    setup({ fx: { answers: flagged(), failOn: flip } })
+    const r = await decideAll()
+    expect(world.fx.calls.length).toBeGreaterThan(0)
+    expect(keysOf(judgements(r))).not.toContain(maths())
   })
 })
 
@@ -254,8 +295,8 @@ describe('SRS-16 AC-5 commit and cancel (FR-5.5, R-2)', () => {
 
   it('SRS-16 AC-5 R-18: a switch, or another conversation, during the run: no further request, nothing of the judge is given', async () => {
     const changes2 = [
-      () => settings.setGuardrail('judgeInReview', false),
-      () => settings.setGuardrail('reviewAfterTurn', false),
+      () => setOld(settings, { judge: true, reviewAfterTurn: true, judgeInReview: false }),
+      () => setType(settings, 'opinion', false),
       () => $activeConversationId.set('conv2'),
     ]
     for (const change of changes2) {

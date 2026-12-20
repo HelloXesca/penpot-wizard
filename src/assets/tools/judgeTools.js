@@ -1,4 +1,5 @@
-// SRS-16 FR-5.1, FR-5.2, FR-5.4, FR-5.5, FR-10, FR-12.2: beauty-judge, channel A of the design judge.
+// SRS-16 FR-5.1, FR-5.2, FR-5.4, FR-5.5, FR-10, FR-12.2: beauty-judge, channel A of the design judge
+// (SRS-20: on request, FR-5.9).
 // Panel code: the tool is not scriptable and the plugin bundle does not import this file.
 // Every outcome is a successful tool call with a sentence for the agent (FR-4.4, R-11): a refused or
 // failed run never fails the call.
@@ -26,7 +27,7 @@ export async function runBeautyJudge({ shapeId, medium, category, mood } = {}, o
   try {
     // R-16: off, key, shape and page, Stop, limit. Each is free and makes no request.
     const av = await judgeAvailability();
-    if (!av.ok) return av.why === 'off' ? refuse('off', JUDGE_MESSAGES.off) : refuse('key', JUDGE_MESSAGES.key(av.provider));
+    if (!av.ok) return av.why === 'off' ? refuse('off', JUDGE_MESSAGES.off) : av.why === 'decisions-off' ? refuse('decisions-off', JUDGE_MESSAGES.decisionsOff) : refuse('key', JUDGE_MESSAGES.key(av.provider));
     const s = await resolveScreen(shapeId);
     if (!s.ok) {
       if (s.reason === 'other-page') return refuse('page', JUDGE_MESSAGES.otherPage(s.pageName));

@@ -3,7 +3,6 @@ import { useStore } from '@nanostores/react'
 import BeautyFinding from './BeautyFinding'
 import BeautyUnitTree from './BeautyUnitTree'
 import { $beautyLint, $beautyView, checkAgain } from '@/stores/beautyLintStore'
-import { $guardrails } from '@/stores/settingsStore'
 import { $streamingMessage } from '@/stores/streamingMessageStore'
 import { requestDraft } from '@/stores/messageDraftStore'
 import { buildFixRequest } from '@/utils/beautySuggestions'
@@ -41,7 +40,6 @@ function Collapsible({ label, hideLabel, prefix, children }) {
 const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown, onAsk }, ref) {
   const lint = useStore($beautyLint)
   const view = useStore($beautyView)
-  const g = useStore($guardrails)
   const streaming = !!useStore($streamingMessage)?.isStreaming
   const [byUnit, setByUnit] = useState(false)
   const result = lint.result
@@ -53,7 +51,7 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
     onAsk?.()
   }
 
-  const empty = view.warnings.length + view.hints.length === 0
+  const empty = view.issues.length + view.warnings.length + view.hints.length === 0
 
   return (
     <div id="beauty-list" role="dialog" aria-label="Beauty check findings" className={styles.list} ref={ref} onKeyDown={onKeyDown}>
@@ -76,8 +74,9 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
         <BeautyUnitTree tree={view.tree} />
       ) : (
         <>
+          {view.issues.length > 0 && <Section title="Issues" items={view.issues} />}
           {view.warnings.length > 0 && <Section title="Warnings" items={view.warnings} />}
-          {g.showHints && view.hints.length > 0 && (
+          {view.hints.length > 0 && (
             <Collapsible label={`Show ${view.hints.length} ${view.hints.length === 1 ? 'hint' : 'hints'}`} hideLabel="Hide hints">
               <Section title="Hints" items={view.hints} />
             </Collapsible>

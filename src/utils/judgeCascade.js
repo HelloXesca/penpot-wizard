@@ -6,7 +6,8 @@
 // Never throws, never rejects. No store is read except through the default deps (late imports), no
 // network call is made here: every request goes through deps.decide. The P1 pure functions do the reading
 // and combining; this module only decides what to ask, in which order, and what to keep.
-// Not here (P4, P5): the block, keys, folding, toAgent / eligibility, the tool, the log, $guardrails fields.
+// Not here (P4, P5): the block, keys, folding, toAgent / eligibility, the tool, the log.
+// SRS-20 FR-6.3, FR-6.4: `ask` limits the questions of a run to the rules that run (see askSet in guardrailRouting).
 import { QUESTION_SET, JUDGE_MODELS } from '../assets/judgeQuestions';
 import {
   readNoul, readScore, readCheck, judgeOfVerdict, pair, needsConfirm, settle, settleJudge, combine,
@@ -17,6 +18,7 @@ import { safeName } from './selectionContext';
 import { cleanLine } from './beautySuggestions';
 import { decide as realDecide, DecisionError } from './decisionClient';
 import { makeJudgePicture, pictureText, fitsLimits } from './judgePicture';
+import { lintRuleIds } from './guardrailRouting';
 
 export const RUN_LIMIT_MS = 30000; // FR-4.4
 export const MAX_CONFIRM_ITEMS = 6; // FR-8.2
@@ -51,16 +53,18 @@ export function buildContext({ medium, category, mood } = {}) {
 const asQ = (q, instructions = q.instructions, criteria = q.criteria) =>
   ({ type: q.type, instructions, ...(criteria !== undefined ? { criteria } : {}) });
 
-export function breakerQuestions() {
-  return Object.fromEntries(QUESTION_SET.breakers.map((b) => [b.id, asQ(b)]));
+/** `ids`: the breakers to ask (SRS-20 FR-6.3); omitted means all. */
+export function breakerQuestions(ids) {
+  return Object.fromEntries(QUESTION_SET.breakers.filter((b) => !ids || ids.includes(b.id)).map((b) => [b.id, asQ(b)]));
 }
 
-/** FR-3.4: 19 questions, 20 with a category (typicality). */
-export function mainQuestions({ medium, category } = {}) {
+/** FR-3.4: 19 questions, 20 with a category (typicality). `pairIds` (SRS-20 FR-6.3): the pairs to ask; the questions without a twin are always kept. */
+export function mainQuestions({ medium, category } = {}, pairIds) {
   const label = QUESTION_SET.media[MEDIA.includes(medium) ? medium : 'other'];
   const out = {};
   for (const q of QUESTION_SET.main) {
     if (q.requires === 'category' && !category) continue;
+    if (q.twin && pairIds && !pairIds.includes(q.id)) continue;
     out[q.id] = asQ(q, q.instructions.replaceAll('<medium>', label));
     if (q.twin) out[q.twin.id] = asQ(q.twin);
   }
@@ -164,8 +168,8 @@ const call = (fn) => new Promise((resolve) => resolve(fn()));
 
 function defaultLintDep() {
   return async (screenId) => {
-    const [{ lintNow }, { $guardrails, activeRuleIds }] = await Promise.all([import('../stores/beautyLintStore'), import('../stores/settingsStore')]);
-    return lintNow({ shapeIds: [screenId], rules: activeRuleIds($guardrails.get(), 'suggest') });
+    const [{ lintNow }, { $guardrailsV2 }] = await Promise.all([import('../stores/beautyLintStore'), import('../stores/settingsStore')]);
+    return lintNow({ shapeIds: [screenId], rules: lintRuleIds($guardrailsV2.get()) });
   };
 }
 
@@ -173,6 +177,7 @@ function defaultLintDep() {
  * One run on one screen. Never throws, never rejects.
  * @param {{ screenId: string, judge: 'jev'|'luna', route: 'openrouter'|'openai',
  *           context?: { medium?: string, category?: string, mood?: string },
+ *           ask?: { breakers?: string[], pairs?: string[], checkRules?: string[] },
  *           signal?: AbortSignal, deps?: object }} a
  *   deps (all optional): lint(screenId), picture({ kind, shapeId }), decide({ judge, route, picture, context,
  *   questions, signal }), isEnabled() (sync), now(), cache.
@@ -187,6 +192,14 @@ export async function runCascade(a) {
   const signal = args.signal;
   const ctx = buildContext(isPlain(args.context) ? { medium: args.context.medium, category: args.context.category, mood: args.context.mood } : {});
   const inj = isPlain(args.deps) ? args.deps : {};
+  // SRS-20 FR-6.3, FR-6.4: the questions this run may ask; a missing field means all
+  const askArg = isPlain(args.ask) ? args.ask : {};
+  const idsOf = (list) => (Array.isArray(list) ? list.filter((x) => typeof x === 'string') : null);
+  const askBreakers = idsOf(askArg.breakers);
+  const askPairs = idsOf(askArg.pairs);
+  const askChecks = idsOf(askArg.checkRules);
+  const breakersToAsk = QUESTION_SET.breakers.filter((b) => !askBreakers || askBreakers.includes(b.id));
+  const pairsToAsk = QUESTION_SET.main.filter((q) => q.twin && (!askPairs || askPairs.includes(q.id)));
   const deps = {
     lint: inj.lint,
     picture: inj.picture ?? makeJudgePicture,
@@ -295,9 +308,9 @@ export async function runCascade(a) {
 
     if (!deps.lint || !deps.isEnabled) {
       S.stage = 'J-0';
-      const s = await racing(import('../stores/settingsStore'));
+      const s = await racing(import('../stores/guardrailRoutingStore'));
       if (!deps.lint) deps.lint = defaultLintDep();
-      if (!deps.isEnabled) deps.isEnabled = () => { const g = s.$guardrails.get(); return g.suggest === true && g.judge === true; };
+      if (!deps.isEnabled) deps.isEnabled = () => s.opinionRunsNow();
     }
 
     // J-0 (FR-3.1): the lint, no model call
@@ -313,13 +326,16 @@ export async function runCascade(a) {
     } else {
       S.lint = lint;
       S.lintInfo = { ok: true, reason: null, truncated: !!lint.truncated, dropped: num(lint.dropped) ?? 0, findings: lint.findings.length };
-      S.flagged = flaggedMeasurements(lint).units;
+      const measured = askChecks ? { ...lint, findings: lint.findings.filter((f) => askChecks.includes(f?.rule)) } : lint;
+      S.flagged = flaggedMeasurements(measured).units;
       S.units = S.flagged.map((u) => ({
         unitId: u.unitId, name: u.name, role: u.role, path: u.path, level: u.level, excess: u.excess,
         onScreenPicture: u.unitId === screenId, status: 'not-reached', picture: null, confirmed: false, checks: [],
       }));
     }
     S.stages.push('J-0');
+    // FR-6.4: nothing to ask, no picture and no request
+    if (!breakersToAsk.length && !pairsToAsk.length && !S.flagged.length) return;
 
     // the screen's picture (FR-4.1), made once
     S.stage = 'picture';
@@ -327,41 +343,46 @@ export async function runCascade(a) {
     if (!pic?.ok || !fitsLimits(pic)) throw new StageFail(pic?.ok ? 'size' : (pic?.reason ?? 'error'));
     S.screenPic = pic;
 
-    // J-1 (FR-3.2, FR-3.3)
-    S.stage = 'J-1';
-    const [a1] = await askStage('J-1', [{ unitId: null, picture: pic, questions: breakerQuestions() }]);
-    S.breakers = QUESTION_SET.breakers.map((b) => {
-      const answer = a1[b.id] ?? null;
-      const verdict = readNoul(answer);
-      const judge0 = judgeOfVerdict(verdict, 'flags');
-      return { id: b.id, answer, verdict, judge0, confirm: null, judge: judge0 };
-    });
-    S.stages.push('J-1');
-    if (S.breakers.some((b) => b.judge0 === 'flags')) {
-      S.breakerStopped = true;
-      return;
+    // J-1 (FR-3.2, FR-3.3): skipped when no breaker is asked, so a breaker that is not asked never stops the run (FR-6.4)
+    if (breakersToAsk.length) {
+      S.stage = 'J-1';
+      const [a1] = await askStage('J-1', [{ unitId: null, picture: pic, questions: breakerQuestions(breakersToAsk.map((b) => b.id)) }]);
+      S.breakers = breakersToAsk.map((b) => {
+        const answer = a1[b.id] ?? null;
+        const verdict = readNoul(answer);
+        const judge0 = judgeOfVerdict(verdict, 'flags');
+        return { id: b.id, answer, verdict, judge0, confirm: null, judge: judge0 };
+      });
+      S.stages.push('J-1');
+      if (S.breakers.some((b) => b.judge0 === 'flags')) {
+        S.breakerStopped = true;
+        return;
+      }
     }
 
-    // J-2 (FR-3.4)
-    S.stage = 'J-2';
-    const [a2] = await askStage('J-2', [{ unitId: null, picture: pic, questions: mainQuestions(ctx) }]);
-    for (const q of QUESTION_SET.main) {
-      if (q.requires === 'category' && !ctx.category) continue;
-      const answer = a2[q.id] ?? null;
-      const verdict = q.type === 'score' ? readScore(answer) : readNoul(answer);
-      if (q.type === 'score') {
-        S.profile.push({ id: q.id, group: q.group, score: answer?.score ?? null, confidence: answer?.confidence ?? null, verdict });
+    // J-2 (FR-3.4): skipped when no pair is asked (no calm or typicality either)
+    if (pairsToAsk.length) {
+      S.stage = 'J-2';
+      const [a2] = await askStage('J-2', [{ unitId: null, picture: pic, questions: mainQuestions(ctx, pairsToAsk.map((q) => q.id)) }]);
+      for (const q of QUESTION_SET.main) {
+        if (q.requires === 'category' && !ctx.category) continue;
+        if (q.twin && !pairsToAsk.includes(q)) continue;
+        const answer = a2[q.id] ?? null;
+        const verdict = q.type === 'score' ? readScore(answer) : readNoul(answer);
+        if (q.type === 'score') {
+          S.profile.push({ id: q.id, group: q.group, score: answer?.score ?? null, confidence: answer?.confidence ?? null, verdict });
+        }
+        if (!q.twin) continue;
+        const twinAnswer = a2[q.twin.id] ?? null;
+        const twinVerdict = readNoul(twinAnswer);
+        const pair0 = pair(verdict, twinVerdict);
+        S.pairs.push({
+          id: q.id, twinId: q.twin.id, type: q.type, group: q.group, answer, twinAnswer, verdict, twinVerdict, pair0,
+          confirm: null, judge: settle(pair0, 'unsure', 'unsure'),
+        });
       }
-      if (!q.twin) continue;
-      const twinAnswer = a2[q.twin.id] ?? null;
-      const twinVerdict = readNoul(twinAnswer);
-      const pair0 = pair(verdict, twinVerdict);
-      S.pairs.push({
-        id: q.id, twinId: q.twin.id, type: q.type, group: q.group, answer, twinAnswer, verdict, twinVerdict, pair0,
-        confirm: null, judge: settle(pair0, 'unsure', 'unsure'),
-      });
+      S.stages.push('J-2');
     }
-    S.stages.push('J-2');
 
     // J-3 (FR-3.5, FR-3.6, FR-7): one request per flagged unit, at most 4 (plan R-6: the next unit takes the slot of one that cannot be pictured)
     const checked = [];

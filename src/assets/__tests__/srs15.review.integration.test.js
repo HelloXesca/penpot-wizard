@@ -69,6 +69,7 @@ $toolsData.set(toolsModule.tools) // the cycle leaves the store's list empty whe
 const agentsStore = await import('@/stores/agentsStore')
 const store = await import('@/stores/beautyLintStore')
 const settings = await import('@/stores/settingsStore')
+const { setOld, setAll } = await import('@/stores/__tests__/guardrailsTestKit')
 const { createConversationMetadata } = await import('@/stores/conversationsMetadataStore')
 const conv = await import('@/stores/activeConversationStore')
 const { saveMessagesToStorage } = await import('@/utils/messagesStorageUtils')
@@ -99,7 +100,7 @@ beforeEach(async () => {
   }))
   settings.$primaryProvider.set('openai'); settings.$openaiApiKey.set('k'); settings.$isValidatedOpenai.set(true)
   settings.$modelCatalog.set({ openai: { text: TEXT, image: [] } })
-  settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, reviewAfterTurn: true, rules: {} })
+  setOld(settings, { reviewAfterTurn: true })
   const instance = agentsStore.createAgentInstance({ instructions: 'You are the director.', tools: { 'dismiss-suggestion': dismissTool } })
   agentsStore.$agentsData.set([{ id: 'director', instance, toolIds: ['dismiss-suggestion'] }])
   const id = createConversationMetadata('director')
@@ -161,7 +162,7 @@ describe('SRS-15 AC-19 the review round with the real agent', () => {
   })
 
   it('SRS-15 AC-19 FR-21.5: with "Review after each turn" off the agent gets no review', async () => {
-    settings.setGuardrail('reviewAfterTurn', false)
+    setAll(settings, 'end', false)
     await actions.sendUserMessage('Make a card')
     expect(begins).toHaveLength(1)
     expect(prompts).toHaveLength(1)

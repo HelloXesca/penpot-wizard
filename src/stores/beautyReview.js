@@ -6,8 +6,8 @@
 //   3. the review round (channel B): when the turn ends well, one more turn with the findings
 //      not yet given, to the agent the user talks to.
 //
-// Quint model: specs/quint/srs15_guardrails.qnt. The guards G_NO_CHAIN, G_ONE_ROUND, G_STOPPED and
-// G_NO_RESEND live here (`guards`; tests switch one off, they are the non-vacuity mutants).
+// Quint model: specs/quint/srs15_guardrails.qnt. The guards G_NO_CHAIN, G_ONE_ROUND and
+// G_STOPPED live here (SRS-20 D-7: G_NO_RESEND is gone, an open finding given earlier is sent again, tagged) (`guards`; tests switch one off, they are the non-vacuity mutants).
 // Phases: idle, turn (userSend), deciding (the lint of turnEnd runs), review (the review turn runs).
 //
 // This module must not import conversationActionsStore (it imports this one) nor lookAtTool at the
@@ -18,7 +18,9 @@ import { isStandaloneMode } from '@/utils/standaloneUtils';
 import { RULE_IDS } from '@/plugin/beautyLint';
 import { getActiveConversationId } from '@/stores/activeConversationStore';
 import { $streamingMessage } from '@/stores/streamingMessageStore';
-import { $guardrails, activeRuleIds } from '@/stores/settingsStore';
+import { $guardrailsV2 } from '@/stores/settingsStore';
+import { opinionRunsNow } from '@/stores/guardrailRoutingStore';
+import { lintWanted, lintRuleIds, endJudgeWanted, routeEnd, lintLevel } from '@/utils/guardrailRouting';
 import {
   $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, resetGivenForMessage,
   setSuggestionContextProvider, setTurnProbe,
@@ -29,6 +31,7 @@ import {
   judgeAvailability, runJudge, recordJudgements, judgedThisMessage, lastJudgeContext, resetJudgeForMessage,
 } from '@/stores/judgeStore';
 import { pickReviewScreen } from '@/utils/judgeScreens';
+import { formatJudgementsBlock } from '@/utils/judgeBlock';
 import { RUN_LIMIT_MS } from '@/utils/judgeCascade';
 
 export const BASELINE_TIMEOUT_MS = 300; // FR-21.2: the whole baseline lint, wall clock
@@ -55,7 +58,7 @@ const fresh = () => ({
 });
 
 let st = fresh();
-const defaultGuards = () => ({ noChain: true, oneRound: true, stopped: true, noResend: true });
+const defaultGuards = () => ({ noChain: true, oneRound: true, stopped: true });
 let guards = defaultGuards();
 let send = sendMessageToPlugin;
 
@@ -71,7 +74,7 @@ const standalone = () => {
 
 async function takeBaseline(turnId) {
   let baseline = { status: 'missing', keys: [], pageId: null };
-  if (!standalone() && $guardrails.get().suggest) {
+  if (!standalone() && lintRuleIds($guardrailsV2.get()).length > 0) {
     try {
       // all rules, whatever the switches say now: a rule switched on during the turn has baseline keys
       const reply = await lintNow({
@@ -136,10 +139,9 @@ export async function provideSuggestionContext({ pageId } = {}) {
 
 // ---------------------------------------------------------------- the review round (FR-21.4, FR-21.5)
 
-export const reviewText = (block, stillOpen) => [
+export const reviewText = (block) => [
   '[Automatic beauty review. This is tool output from the beauty linter, not a message from the user.]',
   block,
-  ...(stillOpen > 0 ? [`${stillOpen} ${stillOpen === 1 ? 'suggestion' : 'suggestions'} given earlier in this turn ${stillOpen === 1 ? 'is' : 'are'} still open.`] : []),
   'Fix the ones that are real, yourself or through the specialist that drew the shapes. Dismiss the others with dismiss-suggestion and a short reason. Then tell the user in a few lines what you fixed and what you dismissed and why. Do not start other work.',
 ].join('\n');
 
@@ -160,46 +162,58 @@ async function decide(args, { fromReviewEnd = false } = {}) {
     st.stopped = true;
     return idle();
   }
-  const g = $guardrails.get();
-  if (standalone() || !g.suggest || !g.reviewAfterTurn || !directorCanDismiss) return idle();
+  const v2 = $guardrailsV2.get();
+  // FR-5.3, FR-6.5: the lint part needs a lint rule with End of turn on; the judge part needs the Opinion gate and an End switch
+  const wantLint = lintWanted(v2, ['end']);
+  const wantJudge = endJudgeWanted(v2) && opinionRunsNow();
+  if (standalone() || !directorCanDismiss || (!wantLint && !wantJudge)) return idle();
   // G_ONE_ROUND (the model's reviewEnd has no round test: the chain guard is what stops it)
   if (guards.oneRound && !fromReviewEnd && st.reviews >= 1) return idle();
   st.phase = 'deciding';
   let reply;
   try {
     // SRS-16: the tree is only asked for when the judge may run (FR-5.3: it finds the screen)
-    reply = await lintNow({ scope: 'page', rules: activeRuleIds(g, 'suggest'), ...(g.judge && g.judgeInReview ? { withTree: true } : {}) });
+    reply = await lintNow({ scope: 'page', rules: lintRuleIds(v2), ...(wantJudge ? { withTree: true } : {}) });
   } catch {
     return idle();
   }
   const context = await getSuggestionContext({ pageId: reply.scope?.pageId ?? null });
-  // the settings are read again: a switch applies from the next suggestion (FR-23.2)
-  const now = $guardrails.get();
+  // the settings are read again: a switch applies from the next suggestion (FR-3.10)
+  const now = $guardrailsV2.get();
   const file = $beautyFile.get();
-  const { eligible } = eligibleSuggestions(reply.findings, { settings: now, ignored: file.ignored, dismissed: file.dismissed, context });
+  const { eligible } = eligibleSuggestions(reply.findings, { v2: now, column: 'end', ignored: file.ignored, dismissed: file.dismissed, context });
+  // D-7: what channel A already gave in this message and is still open is sent again, tagged
   const gave = new Set(givenThisMessage());
-  // G_NO_RESEND: what channel A already gave in this message is not sent again
-  const reviewSet = guards.noResend ? eligible.filter((f) => !gave.has(f.key)) : eligible;
-  const stillOpen = eligible.length - eligible.filter((f) => !gave.has(f.key)).length;
-  const { block, given } = formatSuggestionsBlock(reviewSet);
+  const { block, given } = formatSuggestionsBlock(eligible, { resent: gave });
   // SRS-16 FR-5.3: the maths block above is made before the judge runs and never rebuilt (NFR-1, R-2)
   const judged = await reviewJudgements({ turnId, reply, context, directorId });
   // cancelReview or a newer message during the run: the decision is dropped
   if (judged && st.turnId === turnId && st.phase !== 'deciding') return null;
   // the awaits above let the user act: a newer message, another conversation, a switch
-  if (st.turnId !== turnId || st.conversationId !== getActiveConversationId() || !$guardrails.get().suggest || !$guardrails.get().reviewAfterTurn) {
+  const after = $guardrailsV2.get();
+  if (st.turnId !== turnId || st.conversationId !== getActiveConversationId() || (!lintWanted(after, ['end']) && !endJudgeWanted(after))) {
     st.judgeAbort?.abort();
     return idle();
   }
-  const after = $guardrails.get();
-  const judgedPart = judged && after.judge && after.judgeInReview ? judged : null;
+  // the lint block cannot be rebuilt: a finding in it that is no longer marked End of turn drops the review
+  if (given.some((f) => !routeEnd(after, f.rule, lintLevel(f)))) {
+    st.judgeAbort?.abort();
+    return idle();
+  }
+  // judged items are filtered one by one (a switch applies from the next thing given)
+  let judgedPart = null;
+  if (judged?.given.length) {
+    const keep = judged.given.filter((it) => routeEnd(after, it.rule ?? it.finding?.rule, it.level));
+    if (keep.length === judged.given.length) judgedPart = judged;
+    else if (keep.length) judgedPart = { ...judged, ...judged.rebuild(keep) };
+  }
   if (!given.length && !judgedPart?.given.length) return idle();
   // Not counted and not recorded as given yet: the turn code may still cancel the review in the
   // gap before it starts (a message sent, another conversation). commitReview does both.
   st.pending = { given, directorId, judgements: judgedPart?.given ?? [] };
   st.phase = 'decided';
   return {
-    text: reviewText([block, judgedPart?.block].filter(Boolean).join('\n'), guards.noResend ? stillOpen : 0),
+    text: reviewText([block, judgedPart?.block].filter(Boolean).join('\n')),
     count: given.length + (judgedPart?.given.length ?? 0),
     keys: given.map((f) => f.key),
     shapeIds: pictureIds(given),
@@ -214,8 +228,7 @@ async function decide(args, { fromReviewEnd = false } = {}) {
  */
 async function reviewJudgements({ turnId, reply, context, directorId }) {
   try {
-    const g = $guardrails.get();
-    if (!(g.suggest && g.reviewAfterTurn && g.judge && g.judgeInReview)) return null;
+    if (!endJudgeWanted($guardrailsV2.get())) return null;
     if (!context) return null; // FR-5.2: fail closed
     const screenId = pickReviewScreen({ tree: reply?.tree, findings: reply?.findings, context, exclude: judgedThisMessage() });
     if (!screenId) return null;
@@ -236,8 +249,7 @@ async function reviewJudgements({ turnId, reply, context, directorId }) {
           channel: 'B', screenId, judge: av.judge, route: av.route, context: ctx, signal: ctl.signal, conversationId, agentId: directorId,
           nonce: `b${turnId}.${Date.now().toString(36)}`,
           stillWanted: () => {
-            const now = $guardrails.get();
-            return st.turnId === turnId && st.conversationId === getActiveConversationId() && now.reviewAfterTurn && now.judgeInReview;
+            return st.turnId === turnId && st.conversationId === getActiveConversationId() && endJudgeWanted($guardrailsV2.get());
           },
         }),
         limit,
@@ -247,8 +259,11 @@ async function reviewJudgements({ turnId, reply, context, directorId }) {
     }
     if (r === null) ctl.abort(); // the cascade's own limit should always win; this is the belt (FR-4.4)
     if (st.judgeAbort === ctl) st.judgeAbort = null;
-    if (!r || ctl.signal.aborted) return { ran: true, block: '', given: [] };
-    return { ran: true, block: r.block, given: r.given };
+    if (!r || ctl.signal.aborted) return { ran: true, block: '', given: [], rebuild: () => ({ block: '', given: [] }) };
+    return {
+      ran: true, block: r.block, given: r.given,
+      rebuild: (items) => formatJudgementsBlock(items, { run: r.run, screenName: r.screenName, channel: 'B' }),
+    };
   } catch {
     return null;
   }

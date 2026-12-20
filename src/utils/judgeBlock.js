@@ -7,15 +7,15 @@
 // BREAKER; a test asserts they are equal). judgeCascade is not imported: it pulls in the decision
 // client and the picture code.
 //
-// Maps to the Lean model in specs/lean/srs16/Srs16/Combine.lean: which items are given is
-// `toAgent` (judgeCombine.js) and SRS-15's eligibility; nothing here can take a maths finding away
+// SRS-20 FR-5: which items are given is decided by guardrailRouting (the (rule, level) switches of the channel);
+// `toAgent` (judgeCombine.js) stays for the Lean model of SRS-16. Nothing here can take a maths finding away
 // from the agent (FR-9.1): the maths block is built elsewhere and is not an input of this file.
 import { QUESTION_SET } from '../assets/judgeQuestions';
-import { toAgent, mathsOf } from './judgeCombine';
 import { fnv1a36 } from './judgeHash';
 import { safeName } from './selectionContext';
 import { cleanLine, findingShapeIds, eligibleSuggestions, allFindingsForCheck, plural } from './beautySuggestions';
 import { ruleName } from './beautyRulesInfo';
+import { LEVEL_WORD, JUDGE_CHANNEL_ROUTE, routes, routedLevel, outcomeLevel } from './guardrailRouting';
 import { formatCost } from './usageLedger';
 
 export const JUDGEMENT_MAX = 8; // FR-9.4
@@ -169,66 +169,68 @@ function mathsItem(x, f, run, age, folded = []) {
   const firstIds = f.fix?.shapeId && ids.includes(f.fix.shapeId) ? [f.fix.shapeId, ...ids.filter((i) => i !== f.fix.shapeId)] : ids;
   return {
     key: x.key, kind: 'finding', outcome: x.outcome, own: false, question: x.checkId ?? f.rule,
-    rule: f.rule, level: f.level, unitId: f.owner?.id ?? null, path: (f.owner?.path ?? []).map(clean), ids: firstIds,
+    rule: f.rule, level: routedLevel(f, x), unitId: f.owner?.id ?? null, path: (f.owner?.path ?? []).map(clean), ids: firstIds,
     age, text, message, data: { ids: firstIds, judge }, finding: f, folded,
   };
 }
 
 /**
+ * SRS-20 FR-4.3, FR-5.1, FR-5.3, FR-5.6, FR-5.9: what a run gives the agent. `channel` 'A' is the beauty-judge tool
+ * (on request), 'B' the review round (end of turn); JUDGE_CHANNEL_ROUTE maps them to the routes.
  * @param {object} run  a RunResult (judgeCascade.runCascade)
- * @param {{ channel: 'A'|'B', settings: object,           // $guardrails value: suggest, includeHints, judgeIncludeUnsure, rules
+ * @param {{ channel: 'A'|'B', v2: object,                  // the value of $guardrailsV2
  *           ignored?: object, dismissed?: object,          // $beautyFile maps
  *           context?: object|null,                         // the turn's suggestion context (null: fail closed in B, age unknown in A)
  *           givenThisMessage?: string[],                   // channel B: own keys already given in this message
  *           screen: { id: string, name: string },          // name: raw; cleaned here
  *           fingerprint: string }} o
- * @returns {{ items: object[], promoted: string[], leftOut: { closed, notEligible, unsureOff, folded, resent } }}
+ * @returns {{ items: object[], leftOut: { closed, notEligible, notSent, folded } }}
  */
 export function collectJudgements(run, o) {
-  const { channel, settings = {}, ignored = {}, dismissed = {}, context = null, screen, fingerprint } = o;
+  const { channel, v2, ignored = {}, dismissed = {}, context = null, screen, fingerprint } = o;
+  const route = JUDGE_CHANNEL_ROUTE[channel];
   const givenNow = new Set(o.givenThisMessage ?? []);
-  const leftOut = { closed: 0, notEligible: 0, unsureOff: 0, folded: 0, resent: 0 };
-  if (!run || run.status === 'aborted' || run.status === 'off') return { items: [], promoted: [], leftOut };
-  const unsureOn = settings.judgeIncludeUnsure === true;
+  const leftOut = { closed: 0, notEligible: 0, notSent: 0, folded: 0 };
+  if (!run || run.status === 'aborted' || run.status === 'off') return { items: [], leftOut };
   const findings = Array.isArray(run.findings) ? run.findings : [];
 
-  // 1. maths items
+  // 1. maths items: a note goes where the lint level goes, a confirmed hint as a Warning of its rule (FR-5.6)
   const noted = findings.filter((x) => x.finding && (x.outcome === 'confirmed' || x.outcome === 'probablyIntended'));
-  const promoted = noted.filter((x) => x.outcome === 'confirmed' && mathsOf(x.finding) === 'hint').map((x) => x.key);
+  const outcomeOf = new Map(noted.map((x) => [x.finding, x.outcome]));
+  const levelOf = (f) => routedLevel(f, { outcome: outcomeOf.get(f) });
+  const notedFindings = noted.map((x) => x.finding);
   const items = [];
   if (channel === 'B') {
-    const E = new Set(eligibleSuggestions(findings.map((x) => x.finding), { settings, ignored, dismissed, context, promoted }).eligible.map((f) => f.key));
+    const E = new Set(eligibleSuggestions(notedFindings, { v2, column: 'end', levelOf, ignored, dismissed, context }).eligible.map((f) => f.key));
     for (const x of noted) {
-      if (E.has(x.key) && toAgent(!!settings.includeHints, unsureOn, x.maths, x.outcome)) items.push(mathsItem(x, x.finding, run, null));
+      if (E.has(x.key)) items.push(mathsItem(x, x.finding, run, null));
       else if (dismissed[x.key] || ignored[x.key]) leftOut.closed += 1;
       else leftOut.notEligible += 1;
     }
   } else {
-    const tagged = new Map(allFindingsForCheck(findings.map((x) => x.finding), { settings, ignored, dismissed, context }).findings.map((t) => [t.finding, t]));
+    const tagged = new Map(allFindingsForCheck(notedFindings, { v2, levelOf, ignored, dismissed, context }).findings.map((t) => [t.finding, t]));
     for (const x of noted) {
       const t = tagged.get(x.finding);
       if (!t) leftOut.notEligible += 1;
       else if (t.closed) leftOut.closed += 1;
-      else if (!toAgent(true, unsureOn, x.maths, x.outcome)) leftOut.notEligible += 1;
       else items.push(mathsItem(x, x.finding, run, t.age));
     }
   }
 
-  // 2. own items
+  // 2. own items: the level comes from the outcome (FR-4.3), the switch of the channel decides (FR-5.1, FR-5.3, FR-5.9)
   const sname = clean(screen.name);
   const own = [];
   const consider = (row, make) => {
     const outcome = row.outcome;
-    if (outcome !== 'breaker' && !toAgent(false, unsureOn, 'fine', outcome)) {
-      if (outcome === 'unsureItem') leftOut.unsureOff += 1;
-      return;
-    }
+    const level = outcomeLevel(outcome);
+    if (!level) return;
+    if (!routes(route, v2, judgeRuleId(row.id), level)) { leftOut.notSent += 1; return; }
     const key = judgementKey({ question: row.id, unitId: screen.id, outcome, version: run.version, fingerprint });
     if (dismissed[key] || ignored[key]) { leftOut.closed += 1; return; }
-    if (channel === 'B' && givenNow.has(key)) { leftOut.resent += 1; return; }
     own.push(make({
-      key, outcome, own: true, rule: judgeRuleId(row.id), level: JUDGE_LEVEL, unitId: screen.id,
+      key, outcome, own: true, rule: judgeRuleId(row.id), level, unitId: screen.id,
       path: [sname], ids: [screen.id], age: null, finding: null, folded: [],
+      ...(channel === 'B' && givenNow.has(key) ? { resent: true } : {}), // D-7: still open, given earlier in this message
     }));
   };
   for (const b of run.breakers ?? []) consider(b, (base) => breakerItem(b, base));
@@ -250,7 +252,7 @@ export function collectJudgements(run, o) {
     kept.push(it);
   }
   const all = [...items, ...kept].sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome));
-  return { items: all, promoted, leftOut };
+  return { items: all, leftOut };
 }
 
 // ---------------------------------------------------------------- the block (FR-9.4, FR-9.7)
@@ -273,7 +275,8 @@ const LEGEND = 'older: it was there before this turn, or is about shapes you did
 const FOOTER = '</beauty-judgements>';
 
 function lineOf(it) {
-  const tag = it.age ? ` (${it.age === 'unknown' ? 'not tracked' : it.age})` : '';
+  const age = it.age ? `, ${it.age === 'unknown' ? 'not tracked' : it.age}` : '';
+  const tag = ` (${LEVEL_WORD[it.level] ?? LEVEL_WORD.hint}${age}${it.resent ? ', given earlier, still open' : ''})`;
   const head = `- [${it.key}] ${LABELS[it.outcome]}${tag}, ${it.path.join(' \u203a ')}: `;
   const json = JSON.stringify({ ...it.data, ids: it.data.ids.map((i) => cleanLine(i)) });
   let text = it.text;
@@ -324,8 +327,11 @@ export function formatJudgementsBlock(items, { run, screenName, channel } = {}) 
 // ---------------------------------------------------------------- what the agent gets (FR-10, FR-12.2)
 
 export const JUDGE_MESSAGES = {
-  off: 'The judge is off. The user can turn it on in Settings > Guardrails.',
-  key: (provider) => `The judge needs a valid ${provider} key.`, // 'OpenRouter' | 'OpenAI' | 'provider'
+  off: 'Opinion rules are off. The user can turn them on in Settings > Guardrails.',
+  noneAsked: 'No Opinion rule is set for this run.',
+  decisionsOff: 'Decisions is off in Settings > Models.',
+  key: (provider) => `Opinion rules need a valid ${provider} key. The user can add it in Settings > Models.`, // 'OpenRouter' | 'OpenAI' | 'provider'
+  rulesOff: (names) => `Not checked, turned off in Settings > Guardrails: ${names.join(', ')}.`,
   otherPage: (name) => `That shape is on page ${name}; only the current page can be judged.`,
   notFound: 'That shape is not on the current page.',
   notAScreen: 'That shape is not inside a board; only screens (top-level boards) can be judged.',
@@ -335,9 +341,13 @@ export const JUDGE_MESSAGES = {
   nothing: 'The judge found nothing to add.',
 };
 
-/** The text the agent gets for a finished run (channel A). Pure. */
-export function judgeResultText({ run, block = '' }) {
-  if (run?.status === 'off') return JUDGE_MESSAGES.off;
+/** The text the agent gets for a finished run (channel A). Pure. `rulesOff`: names of the Opinion rules that are off (FR-5.9). */
+export function judgeResultText({ run, block = '', rulesOff = [] }) {
+  if (run?.status === 'off') {
+    return run.offReason === 'decisions-off' ? JUDGE_MESSAGES.decisionsOff
+      : run.offReason === 'key' ? JUDGE_MESSAGES.key(run.offProvider ?? 'provider')
+      : run.offReason === 'none-asked' ? JUDGE_MESSAGES.noneAsked : JUDGE_MESSAGES.off;
+  }
   if (run?.status === 'aborted') return JUDGE_MESSAGES.stopped;
   const failed = run?.status === 'failed';
   const profile = profileLine(run);
@@ -348,6 +358,7 @@ export function judgeResultText({ run, block = '' }) {
   const small = (left.tooSmall ?? 0) + (left.pictureFailed ?? 0);
   if (small) notes.push(`${small} too small to picture.`);
   if (run?.lint && !run.lint.ok) notes.push('The measurements could not be read, so none was checked.');
+  if (rulesOff.length) notes.push(JUDGE_MESSAGES.rulesOff(rulesOff));
   const body = block || (failed ? '' : JUDGE_MESSAGES.nothing + (profile ? `\n${profile}` : ''));
   return [body, ...notes, failed ? JUDGE_MESSAGES.failed(run.failure?.stage ?? 'error') : ''].filter(Boolean).join('\n');
 }

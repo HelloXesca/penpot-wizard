@@ -3,18 +3,20 @@
 // Panel code: these tools are not scriptable and the plugin bundle does not import this file.
 import { z } from 'zod';
 import { getActiveConversationId } from '@/stores/activeConversationStore';
-import { $guardrails, activeRuleIds } from '@/stores/settingsStore';
+import { $guardrailsV2 } from '@/stores/settingsStore';
 import {
   $beautyFile, lintNow, getSuggestionContext, recordGiven, dismissSuggestion,
 } from '@/stores/beautyLintStore';
 import {
   eligibleSuggestions, formatSuggestionsBlock, inSubtree, allFindingsForCheck, formatCheckBlock, leftOutNote, plural,
 } from '@/utils/beautySuggestions';
-import { BEAUTY_RULES, switchesFor } from '@/utils/beautyRulesInfo';
+import { typeOn } from '@/utils/guardrailSettings';
+import { lintRuleIds, lintWanted, rulesOffNames } from '@/utils/guardrailRouting';
 import { checkLayoutHooks } from './functionTools';
 
 export const BEAUTY_TOOL_IDS = ['beauty-check', 'dismiss-suggestion'];
-const OFF_TEXT = 'Suggestions to the agent are turned off in Settings > Guardrails.';
+const OFF_TEXT = 'Lint rules are off in Settings > Guardrails.';
+const NO_SUGGESTIONS = 'No beauty suggestions about what you changed in this turn.';
 const UNAVAILABLE = 'Beauty suggestions are not available right now.';
 
 const agentOf = (options) => {
@@ -27,22 +29,24 @@ const agentOf = (options) => {
  * @returns {{ text: string, count: number, more: number, leftOut: object, off?: true }}
  */
 export async function suggestionsFor({ shapeId } = {}, options) {
-  const g = $guardrails.get();
-  if (!g.suggest) return { off: true, text: OFF_TEXT, count: 0, more: 0, leftOut: {} };
+  const v2 = $guardrailsV2.get();
+  if (!typeOn(v2, 'lint')) return { off: true, text: OFF_TEXT, count: 0, more: 0, leftOut: {} };
+  // FR-6.5: no lint rule has Send or End of turn on, so the lint does not run
+  if (!lintWanted(v2, ['send', 'end'])) return { text: NO_SUGGESTIONS, count: 0, more: 0, leftOut: {} };
   try {
     const reply = await lintNow({
       ...(shapeId ? { shapeIds: [shapeId] } : { scope: 'page' }),
-      rules: activeRuleIds(g, 'suggest'),
+      rules: lintRuleIds(v2),
     });
     let findings = reply.findings;
     if (shapeId) findings = findings.filter((f) => inSubtree(f, shapeId, reply.units));
     const context = await getSuggestionContext({ pageId: reply.scope?.pageId ?? null });
     const file = $beautyFile.get();
-    const { eligible, leftOut } = eligibleSuggestions(findings, { settings: g, ignored: file.ignored, dismissed: file.dismissed, context });
+    const { eligible, leftOut } = eligibleSuggestions(findings, { v2, column: 'send', ignored: file.ignored, dismissed: file.dismissed, context });
     const { block, given, more } = formatSuggestionsBlock(eligible);
     if (given.length) recordGiven(getActiveConversationId(), given, { channel: 'A', agentId: agentOf(options) });
     const note = leftOutNote(leftOut);
-    const text = [block || 'No beauty suggestions about what you changed in this turn.', ...(note ? [note] : [])].join('\n');
+    const text = [block || NO_SUGGESTIONS, ...(note ? [note] : [])].join('\n');
     return { text, count: given.length, more, leftOut };
   } catch {
     return { text: UNAVAILABLE, count: 0, more: 0, leftOut: {}, failed: true };
@@ -51,21 +55,24 @@ export async function suggestionsFor({ shapeId } = {}, options) {
 
 /** FR-21.11: every finding in the scope, tagged. @returns {{ text, count, more, total, counts, rulesOff, off?, failed? }} */
 export async function fullCheckFor({ shapeId } = {}, options) {
-  const g = $guardrails.get();
+  const v2 = $guardrailsV2.get();
   const none = { count: 0, more: 0, total: 0, counts: {}, rulesOff: [] };
-  if (!g.suggest) return { ...none, off: true, text: OFF_TEXT };
+  if (!typeOn(v2, 'lint')) return { ...none, off: true, text: OFF_TEXT };
   try {
-    const reply = await lintNow({ ...(shapeId ? { shapeIds: [shapeId] } : { scope: 'page' }), rules: activeRuleIds(g, 'suggest') });
+    const rules = lintRuleIds(v2);
+    const rulesOff = rulesOffNames(v2, 'lint');
+    const notes = rulesOff.length ? [`Not checked, turned off in Settings > Guardrails: ${rulesOff.join(', ')}.`] : [];
+    const empty = shapeId ? 'No beauty findings in this shape.' : 'No beauty findings on the current page.';
+    // FR-6.5: every lint rule is off, so the lint does not run
+    if (!rules.length) return { ...none, text: [empty, ...notes].join('\n'), rulesOff };
+    const reply = await lintNow({ ...(shapeId ? { shapeIds: [shapeId] } : { scope: 'page' }), rules });
     let findings = reply.findings;
     if (shapeId) findings = findings.filter((f) => inSubtree(f, shapeId, reply.units));
     const context = await getSuggestionContext({ pageId: reply.scope?.pageId ?? null });
     const file = $beautyFile.get();
-    const { findings: tagged, counts } = allFindingsForCheck(findings, { settings: g, ignored: file.ignored, dismissed: file.dismissed, context });
+    const { findings: tagged, counts } = allFindingsForCheck(findings, { v2, ignored: file.ignored, dismissed: file.dismissed, context });
     const { block, given, listed, more } = formatCheckBlock(tagged, { scope: shapeId ? 'shape' : 'page' });
     if (given.length) recordGiven(getActiveConversationId(), given, { channel: 'C', agentId: agentOf(options) });
-    const rulesOff = BEAUTY_RULES.filter((r) => !switchesFor(g.rules, r.id).suggest).map((r) => r.name);
-    const notes = rulesOff.length ? [`Not checked, switched off in Settings > Guardrails: ${rulesOff.join(', ')}.`] : [];
-    const empty = shapeId ? 'No beauty findings in this shape.' : 'No beauty findings on the current page.';
     return { text: [block || empty, ...notes].join('\n'), count: given.length, more, total: listed + more, counts, rulesOff };
   } catch {
     return { ...none, text: UNAVAILABLE, failed: true };
@@ -77,7 +84,7 @@ export async function runBeautyCheck({ shapeId } = {}, options) {
   const c = r.counts;
   const closed = (c.dismissed ?? 0) + (c.ignored ?? 0);
   const message = r.off ? OFF_TEXT : r.failed ? UNAVAILABLE : r.total === 0 ? 'No findings.'
-    : `${plural(c.open, 'open finding')}: ${plural(c.warnings, 'warning')}, ${plural(c.hints, 'hint')}; ${c.notTracked ? "this turn's changes are not tracked" : `${c.new} new this turn`}.${closed ? ` ${closed} already dismissed or ignored.` : ''}${r.more ? ` ${r.more} not listed.` : ''}`;
+    : `${plural(c.open, 'open finding')}: ${c.issues ? `${plural(c.issues, 'issue')}, ` : ''}${plural(c.warnings, 'warning')}, ${plural(c.hints, 'hint')}; ${c.notTracked ? "this turn's changes are not tracked" : `${c.new} new this turn`}.${closed ? ` ${closed} already dismissed or ignored.` : ''}${r.more ? ` ${r.more} not listed.` : ''}`;
   return {
     success: true,
     message,

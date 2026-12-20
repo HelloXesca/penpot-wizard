@@ -1,6 +1,6 @@
 // SRS-16 FR-6, FR-7, FR-8.1, FR-8.3, FR-9.1, FR-9.2, FR-3.6, FR-13: pure functions that read one
 // answer of the decision-model judge, settle the confirm stage, combine it with the SRS-15 lint and
-// say what goes to the agent. No network, no store, no Date, no random.
+// say what goes to the agent (since SRS-20 guardrailRouting.js decides what is delivered; toAgent is not used for delivery). No network, no store, no Date, no random.
 //
 // Maps to the Lean model in specs/lean/srs16/Srs16/:
 //   classify, flip, scoreVerdict            Classify.lean (classify, flip, scoreVerdict)

@@ -178,7 +178,8 @@ function raceAbort(promise, signal, ms) {
  */
 async function reviewPictureFor(review, signal) {
   const g = $guardrails.get();
-  if (!g.attachPicture || !g.suggest || !review.shapeIds?.length) return null;
+  // SRS-20 P3 removes attachPicture (FR-7.1)
+  if (!g.attachPicture || !review.shapeIds?.length) return null;
   const { chatModelReadsImages } = await import('@/assets/tools/previewTools');
   if (!chatModelReadsImages()) return null;
   if (takeTurnBudget('lookAts') !== null) return null;

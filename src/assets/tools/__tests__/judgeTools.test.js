@@ -9,6 +9,8 @@ vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class {} }))
 
 const store = await import('@/stores/beautyLintStore')
 const settings = await import('@/stores/settingsStore')
+const G = await import('@/stores/guardrailRoutingStore')
+const { setType, setAll, setSwitch } = await import("@/stores/__tests__/guardrailsTestKit")
 const J = await import('@/stores/judgeStore')
 const { $activeConversationId } = await import('@/stores/activeConversationStore')
 const { resetTurnBudget, getTurnBudgetUse } = await import('@/stores/turnBudget')
@@ -18,7 +20,7 @@ await import('@/stores/agentsStore') // enters the tools/stores import cycle fro
 const { COMMON_AGENT_INSTRUCTIONS } = await import('../agentsTools')
 const { tools: allTools } = await import('../index')
 const { scriptableTools } = await import('../scriptableTools')
-const { JUDGE_MESSAGES, JUDGE_KEY_RE } = await import('@/utils/judgeBlock')
+const { JUDGE_MESSAGES, JUDGE_KEY_RE, judgeResultText } = await import('@/utils/judgeBlock')
 const { createWorld, balanceFinding, choice, noul, noNetwork, keysOf, ownKeysOf } = await import('@/stores/__tests__/judgeWorld')
 const { findNode, mapTree } = await import('@/plugin/__tests__/beautyFixtures')
 
@@ -28,7 +30,7 @@ let world
 let fetchStub
 const flagged = (extra = {}) => ({ balance: choice('heavy_left'), ...extra })
 const setup = (opts = {}) => {
-  world = createWorld({ store, J, settings }, { findings: { A: [balanceFinding('A')] }, fx: { answers: flagged() }, ...opts })
+  world = createWorld({ store, J, settings, G }, { findings: { A: [balanceFinding('A')] }, fx: { answers: flagged() }, ...opts })
   return world
 }
 
@@ -95,24 +97,32 @@ describe('SRS-16 AC-5 which screen is judged (FR-5.1, FR-5.2)', () => {
 })
 
 describe('SRS-16 AC-5 refusals take nothing (FR-10, FR-11.2)', () => {
-  it('SRS-16 AC-5: off (judge off, and suggest off) gives the off text, no call, budget 0', async () => {
-    for (const over of [{ judge: false }, { suggest: false }]) {
-      settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, judge: true, rules: {}, ...over })
-      const r = await run(IN())
-      expect(r.message).toBe(JUDGE_MESSAGES.off)
-      expect(r.payload.refused).toBe('off')
-    }
+  it('SRS-20 AC-7 FR-6.1: the Opinion type off gives the off text, no call, budget 0', async () => {
+    setType(settings, 'opinion', false)
+    const r = await run(IN())
+    expect(r.message).toBe(JUDGE_MESSAGES.off)
+    expect(r.message).toBe('Opinion rules are off. The user can turn them on in Settings > Guardrails.')
+    expect(r.payload.refused).toBe('off')
+    noCalls()
+    expect(getTurnBudgetUse().judgeRuns).toBe(0)
+  })
+
+  it('SRS-20 AC-7 FR-6.1: Decisions off gives its own text, no call, no lint, budget 0', async () => {
+    settings.$decisionsEnabled.set(false)
+    const r = await run(IN())
+    expect(r.message).toBe('Decisions is off in Settings > Models.')
+    expect(r.payload.refused).toBe('decisions-off')
     noCalls()
     expect(getTurnBudgetUse().judgeRuns).toBe(0)
   })
 
   it('SRS-16 AC-5: no valid key gives the key text, no call, budget 0', async () => {
     world.route = { available: false, route: null, needs: 'openrouter', reason: 'no-valid-key' }
-    expect((await run(IN())).message).toBe('The judge needs a valid OpenRouter key.')
+    expect((await run(IN())).message).toBe('Opinion rules need a valid OpenRouter key. The user can add it in Settings > Models.')
     world.route = { available: false, route: null, needs: 'openai' }
-    expect((await run(IN())).message).toBe('The judge needs a valid OpenAI key.')
+    expect((await run(IN())).message).toBe('Opinion rules need a valid OpenAI key. The user can add it in Settings > Models.')
     world.route = { available: false, route: null, needs: null }
-    expect((await run(IN())).message).toBe('The judge needs a valid provider key.')
+    expect((await run(IN())).message).toBe('Opinion rules need a valid provider key. The user can add it in Settings > Models.')
     noCalls()
     expect(getTurnBudgetUse().judgeRuns).toBe(0)
   })
@@ -186,7 +196,7 @@ describe('SRS-16 AC-5 switches, failures, empty runs (FR-4.3, FR-10, FR-11.2)', 
     setup({ fx: { manual: true, answers: flagged() } })
     const p = run(IN('A'))
     await vi.waitFor(() => expect(world.fx.calls.length).toBe(1))
-    settings.setGuardrail('judge', false)
+    setType(settings, 'opinion', false)
     world.fx.release(0)
     const r = await p
     expect(r.message).toBe(JUDGE_MESSAGES.off)
@@ -346,5 +356,49 @@ describe('SRS-16 AC-5 wiring (FR-5.1, FR-9.8)', () => {
       expect({ id: a.id, judge: a.toolIds.includes('beauty-judge') }).toEqual({ id: a.id, judge: a.toolIds.includes('beauty-check') })
     }
     expect(lists.filter((a) => a.toolIds.includes('beauty-judge')).length).toBe(8)
+  })
+})
+
+describe('SRS-20 AC-7 which questions a request asks (FR-6.3, FR-6.4, FR-5.9)', () => {
+  it('SRS-20 AC-7: with J:overlap off the breaker request has three questions and the result names Hidden content', async () => {
+    for (const l of ['issue', 'hint']) for (const c of ['send', 'end']) setSwitch(settings, 'J:overlap', l, c, false)
+    const r = await run(IN('A'))
+    expect(r.success).toBe(true)
+    const names = world.fx.calls.flatMap((c) => c.names)
+    expect(names).not.toContain('overlap')
+    const breakerCall = world.fx.calls.find((c) => c.stage === 'J-1')
+    expect(breakerCall.names).toHaveLength(3)
+    expect(r.payload.judgements + r.message + JSON.stringify(r.payload)).toContain('Not checked, turned off in Settings > Guardrails: Hidden content.')
+  })
+
+  it('SRS-20 AC-7: with every Opinion rule off and a flagged B-7 hint only the J-3 check is asked', async () => {
+    setAll(settings, 'send', false, { type: 'opinion' })
+    setAll(settings, 'end', false, { type: 'opinion' })
+    const r = await run(IN('A'))
+    expect(r.success).toBe(true)
+    expect(world.fx.calls.length).toBeGreaterThan(0)
+    expect(world.fx.calls.every((c) => c.stage === 'J-3')).toBe(true)
+    expect(r.payload.judgements).toMatch(/Warning/)
+  })
+
+  it('SRS-20 AC-5 FR-11.3: a Hint of a rule that is on is given on request with Hint Send off', async () => {
+    setSwitch(settings, 'B-7', 'hint', 'send', false)
+    const r = await run(IN('A'))
+    expect(r.payload.count).toBeGreaterThan(0)
+    expect(r.payload.judgements).toMatch(/Warning/)
+  })
+
+  it('SRS-20 AC-7: with the gate open and every Opinion rule off the text is neutral, not "Opinion rules are off"', async () => {
+    store.__resetBeautyLint()
+    setup({ findings: { A: [] } })
+    setAll(settings, 'send', false, { type: 'opinion' })
+    setAll(settings, 'end', false, { type: 'opinion' })
+    const r = await run(IN('A'))
+    expect(r.success).toBe(true)
+    expect(world.fx.calls).toHaveLength(0)
+    expect(r.message).not.toContain('Opinion rules are off')
+    // a run that stops because nothing is asked while the gate is open says so neutrally
+    expect(JUDGE_MESSAGES.noneAsked).toBe('No Opinion rule is set for this run.')
+    expect(judgeResultText({ run: { status: 'off', offReason: 'none-asked' } })).toBe(JUDGE_MESSAGES.noneAsked)
   })
 })

@@ -4,9 +4,14 @@
 // tracker: the agent's edits are real MODIFY_SHAPE requests through the gate of a fake Penpot, the
 // user's edits change the fake directly. Covers FR-21.2, FR-21.3, FR-21.4, FR-21.5, FR-21.11, FR-22.3.
 //
-// Invariants checked after every step: inv_oneRound, inv_noReviewAfterStop, inv_noResend, and for
+// SRS-20: the toggle action flips the Lint type or one Show me / Send / End of turn switch of B-1 or B-2 (Warning).
+// inv_respectToggles is per channel: A reads Send, B reads End of turn, C needs the rule to be on in some column.
+// G_NO_RESEND is gone (D-7): a key given before and still open is sent again by the review, and its line carries
+// "given earlier, still open" (inv_resendTagged); every key of the review is open (inv_openOnly).
+//
+// Invariants checked after every step: inv_oneRound, inv_noReviewAfterStop, inv_resendTagged, inv_openOnly, and for
 // every suggestion given (channel A, B or C) inv_respectToggles and inv_notDismissed, and for channels
-// A and B inv_onlyNew and inv_onlyTouched (beauty-check is exempt). Non-vacuity: each guard of beautyReview.js (G_NO_CHAIN, G_STOPPED, G_NO_RESEND)
+// A and B inv_onlyNew and inv_onlyTouched (beauty-check is exempt). Non-vacuity: each guard of beautyReview.js (G_NO_CHAIN, G_STOPPED)
 // switched off breaks the matching invariant. G_ONE_ROUND alone breaks nothing in the model's
 // traces (the chain guard stops the second round first, as in section 10.4 of the SRS), so it has
 // its own unit case below.
@@ -27,6 +32,8 @@ const { createFakePenpot10 } = await import('@/plugin/api10/testing/fakePenpot10
 const { resetTurnState } = await import('@/plugin/api10/turnState')
 const { ClientQueryType: T } = await import('@/types/types')
 const { rng } = await import('@/plugin/__tests__/beautyFixtures')
+const { emptyGuardrailsV2, withTypeOn, withLevelSwitch } = await import('@/utils/guardrailSettings')
+const { setOld } = await import('./guardrailsTestKit')
 
 const TRACES = 2000
 const STEPS = 25
@@ -39,6 +46,7 @@ const shapeOf = (k) => Math.floor(k / 2)
 const ACTIONS = ['userSend', 'agentEdit', 'userEdit', 'stopTurn', 'checkLayout', 'beautyCheck', 'agentDismiss', 'turnEnd', 'reviewEnd', 'toggle', 'userRestore']
 
 async function trace(seed, guards, stats) {
+  const violations = new Set()
   const fake = createFakePenpot10()
   globalThis.penpot = fake.penpot
   resetTurnState()
@@ -53,14 +61,27 @@ async function trace(seed, guards, stats) {
   R.installBeautyReview()
   R.__setReviewGuards(guards)
   R.__setReviewTransport((type, payload) => (type === T.GET_TURN_CHANGES ? dispatchClientQuery(type, payload) : Promise.resolve({ success: false })))
-  settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, reviewAfterTurn: true, rules: {} })
+  setOld(settings, { reviewAfterTurn: true })
   $activeConversationId.set('c')
 
   const r = rng(seed)
   const pick = (n) => Math.floor(r() * n)
   const w = {
-    present: new Set(KEYS.filter(() => r() < 0.5)), baseline: new Set(), phase: 'idle', masterOn: true, rulesOn: new Set([0, 1]), reviewOn: true,
+    present: new Set(KEYS.filter(() => r() < 0.5)), baseline: new Set(), phase: 'idle', masterOn: true, sw: { show: [true, true], send: [true, true], end: [true, true] },
     reviews: 0, dismissed: new Set(), gave: new Set(), touched: new Set(), stopped: false, log: [], turnSeq: 0, rootTurn: 0,
+  }
+  const applyV2 = () => {
+    let v = withTypeOn(emptyGuardrailsV2(), 'lint', w.masterOn)
+    RULES.forEach((id, n) => { for (const c of ['show', 'send', 'end']) v = withLevelSwitch(v, id, 'warning', c, w.sw[c][n]) })
+    settings.$guardrailsV2.set(v)
+  }
+  applyV2()
+  const allowed = (k, channel) => {
+    const n = ruleOf(k)
+    if (!w.masterOn) return false
+    if (channel === 'A') return w.sw.send[n]
+    if (channel === 'B') return w.sw.end[n]
+    return w.sw.show[n] || w.sw.send[n] || w.sw.end[n]
   }
   const finding = (k) => ({
     key: keyName(k), rule: RULES[ruleOf(k)], level: 'warning', shapes: [{ id: shapes[shapeOf(k)].id, name: 'n' }],
@@ -72,8 +93,8 @@ async function trace(seed, guards, stats) {
   }))
   const dismissedKeys = () => new Set(Object.keys(store.$beautyFile.get().dismissed).map((k) => Number(k.slice(1))))
   const entry = (k, channel) => ({
-    k, master: w.masterOn, ruleOn: w.rulesOn.has(ruleOf(k)), inBaseline: w.baseline.has(k), wasDismissed: dismissedKeys().has(k),
-    touchedShape: w.touched.has(shapeOf(k)), channel, givenBefore: w.gave.has(k), afterStop: w.stopped,
+    k, allowed: allowed(k, channel), open: w.present.has(k), inBaseline: w.baseline.has(k), wasDismissed: dismissedKeys().has(k),
+    touchedShape: w.touched.has(shapeOf(k)), channel, afterStop: w.stopped,
   })
   const give = (keys, channel) => {
     const es = keys.map((k) => entry(k, channel))
@@ -85,6 +106,15 @@ async function trace(seed, guards, stats) {
   const endPlugin = (turnId) => dispatchClientQuery(T.TURN_END, { turnId })
   let reviewTurnId = 0
   const director = (outcome, userStopped) => ({ turnId: w.rootTurn, outcome, userStopped, directorId: 'dir', directorCanDismiss: true })
+  // D-7: a key given before in this message carries the tag, a new one does not
+  const checkTags = (rev) => {
+    for (const line of rev.text.split('\n').filter((l) => l.startsWith('- ['))) {
+      const k = Number(line.match(/^- \[k(\d+)\]/)[1])
+      const tagged = line.includes('given earlier, still open')
+      if (tagged !== w.gave.has(k)) violations.add('inv_resendTagged')
+      if (tagged) stats.resent += 1
+    }
+  }
   const afterEnd = async (rev, ended) => {
     await endPlugin(ended)
     if (!rev) { w.phase = 'idle'; return }
@@ -92,6 +122,7 @@ async function trace(seed, guards, stats) {
     w.reviews += 1
     w.phase = 'review'
     reviewTurnId = ++w.turnSeq
+    checkTags(rev)
     give(rev.keys.map((k) => Number(k.slice(1))), 'B')
     await beginPlugin(reviewTurnId, true)
   }
@@ -110,7 +141,6 @@ async function trace(seed, guards, stats) {
     userRestore: w.phase === 'idle' && dismissedKeys().size > 0,
   })[a]
 
-  const violations = new Set()
   for (let i = 0; i < STEPS; i += 1) {
     const ok = ACTIONS.filter(enabled)
     const a = ok[pick(ok.length)]
@@ -135,7 +165,7 @@ async function trace(seed, guards, stats) {
         const rev = await R.endSuggestionTurn(director('stopped', true))
         if (rev) R.commitReview({ turnId: w.rootTurn })
         w.stopped = true
-        if (rev) { give(rev.keys.map((k) => Number(k.slice(1))), 'B'); stats.reviewsAfterStop += 1; w.reviews += 1 }
+        if (rev) { checkTags(rev); give(rev.keys.map((k) => Number(k.slice(1))), 'B'); stats.reviewsAfterStop += 1; w.reviews += 1 }
         await endPlugin(w.rootTurn)
       } else {
         await R.endReviewTurn({ turnId: w.rootTurn })
@@ -167,12 +197,13 @@ async function trace(seed, guards, stats) {
       if (rev) R.commitReview({ turnId: w.rootTurn })
       await afterEnd(rev, reviewTurnId)
     } else if (a === 'toggle') {
-      w.masterOn = r() < 0.5
-      w.rulesOn = new Set([0, 1].filter(() => r() < 0.5))
-      w.reviewOn = r() < 0.5
-      settings.setGuardrail('suggest', w.masterOn)
-      settings.setGuardrail('reviewAfterTurn', w.reviewOn)
-      RULES.forEach((id, n) => settings.setRuleSwitch(id, 'suggest', w.rulesOn.has(n)))
+      if (pick(3) === 0) w.masterOn = !w.masterOn
+      else {
+        const c = ['show', 'send', 'end'][pick(3)]
+        const n = pick(2)
+        w.sw[c][n] = !w.sw[c][n]
+      }
+      applyV2()
     } else if (a === 'userRestore') {
       const k = [...dismissedKeys()][0]
       store.restoreDismissed(keyName(k))
@@ -180,12 +211,12 @@ async function trace(seed, guards, stats) {
     // invariants
     if (w.reviews > 1) violations.add('inv_oneRound')
     for (const e of w.log) {
-      if (!(e.master && e.ruleOn)) violations.add('inv_respectToggles')
+      if (!e.allowed) violations.add('inv_respectToggles')
+      if (!e.open && e.channel !== 'C') violations.add('inv_openOnly')
       if (e.inBaseline && e.channel !== 'C') violations.add('inv_onlyNew')
       if (e.wasDismissed) violations.add('inv_notDismissed')
       if (!e.touchedShape && e.channel !== 'C') violations.add('inv_onlyTouched')
       if (e.channel === 'B' && e.afterStop) violations.add('inv_noReviewAfterStop')
-      if (e.channel === 'B' && e.givenBefore) violations.add('inv_noResend')
     }
     if (violations.size) break
   }
@@ -194,7 +225,7 @@ async function trace(seed, guards, stats) {
 }
 
 async function sweep(guards, { n = TRACES, stopAtFirst = false } = {}) {
-  const stats = { reviews: 0, reviewsAfterStop: 0, channelA: 0, channelC: 0, checkOlder: 0 }
+  const stats = { reviews: 0, reviewsAfterStop: 0, channelA: 0, channelC: 0, checkOlder: 0, resent: 0 }
   const all = new Set()
   let traces = 0
   for (let s = 1; s <= n; s += 1) {
@@ -208,7 +239,7 @@ async function sweep(guards, { n = TRACES, stopAtFirst = false } = {}) {
 afterEach(() => { delete globalThis.penpot })
 
 describe('SRS-15 AC-18 review model', () => {
-  it('SRS-15 AC-18 review model: 2,000 traces of 25 steps (seeds 1 to 2000) hold the seven invariants, and reviews and channel A and C suggestions happen', async () => {
+  it('SRS-15 AC-18 review model: 2,000 traces of 25 steps (seeds 1 to 2000) hold the invariants, and reviews and channel A and C suggestions happen', async () => {
     const { violations, stats, traces } = await sweep({})
     console.log(`review model: ${traces} traces of ${STEPS} steps, ${stats.reviews} reviews, ${stats.channelA} channel A suggestions, ${stats.channelC} channel C suggestions, ${stats.checkOlder} of them older`)
     expect([...violations]).toEqual([])
@@ -216,6 +247,7 @@ describe('SRS-15 AC-18 review model', () => {
     expect(stats.channelA).toBeGreaterThan(50)
     expect(stats.channelC).toBeGreaterThan(50)
     expect(stats.checkOlder).toBeGreaterThan(0)
+    expect(stats.resent).toBeGreaterThan(0)
   }, 120000)
 
   it('SRS-15 AC-18 review model: non-vacuity, each guard switched off breaks its invariant', async () => {
@@ -223,7 +255,6 @@ describe('SRS-15 AC-18 review model', () => {
     console.log(`noChain off: first violation after ${nc.traces} traces`)
     expect(nc.violations.has('inv_oneRound')).toBe(true)
     expect((await sweep({ stopped: false }, { n: 20000, stopAtFirst: true })).violations.has('inv_noReviewAfterStop')).toBe(true)
-    expect((await sweep({ noResend: false }, { n: 20000, stopAtFirst: true })).violations.has('inv_noResend')).toBe(true)
   }, 120000)
 
   it('SRS-15 AC-18 review model: G_ONE_ROUND alone breaks nothing in the traces (the chain guard comes first)', async () => {
@@ -232,7 +263,7 @@ describe('SRS-15 AC-18 review model', () => {
   }, 120000)
 
   it('SRS-15 AC-18 G_ONE_ROUND: with the chain guard and the round counter both off, a second end of the same turn gives a second review', async () => {
-    settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, reviewAfterTurn: true, rules: {} })
+    setOld(settings, { reviewAfterTurn: true })
     $activeConversationId.set('c')
     let present = []
     const f = (key, id) => ({ key, rule: 'B-1', level: 'warning', shapes: [{ id, name: 'n' }], owner: { id: 'u', path: [] }, measured: {}, message: 'm', fix: null })

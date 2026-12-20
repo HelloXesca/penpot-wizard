@@ -81,7 +81,7 @@ async function judgeSettings() {
   };
 }
 
-/** judgeRoute() on the current settings. For the cascade and the Guardrails tab. */
+/** judgeRoute() on the current settings. No production caller since SRS-20 P2 (guardrailRoutingStore.decisionRouteNow replaces it); P5 removes it (FR-10.3). */
 export async function currentJudgeRoute(judge) {
   return judgeRoute({ judge, ...(await judgeSettings()) });
 }

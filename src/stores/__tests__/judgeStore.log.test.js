@@ -10,6 +10,8 @@ vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class {} }))
 
 const store = await import('@/stores/beautyLintStore')
 const settings = await import('@/stores/settingsStore')
+const G = await import('@/stores/guardrailRoutingStore')
+const { setType } = await import('./guardrailsTestKit')
 const J = await import('@/stores/judgeStore')
 const { $activeConversationId } = await import('@/stores/activeConversationStore')
 const { resetTurnBudget } = await import('@/stores/turnBudget')
@@ -35,7 +37,7 @@ let changes
 
 const touch = () => { changes = { rootTurnId: R.rootTurnIdFor(1), active: false, pageId: 'p1', changedIds: ['a1'], createdIds: ['A'], parentIds: [], global: false, reasons: [], overflow: false } }
 const setup = (opts = {}) => {
-  world = createWorld({ store, J, settings }, { findings: { A: [balanceFinding('A')] }, fx: { answers: flagged() }, ...opts })
+  world = createWorld({ store, J, settings, G }, { findings: { A: [balanceFinding('A')] }, fx: { answers: flagged() }, ...opts })
   return world
 }
 /** Change the usage a fake request reports (index = the number of requests sent so far). */
@@ -45,7 +47,8 @@ const patchUsage = (fn) => {
     const out = await d(a)
     return { ...out, usage: fn(out.usage, world.fx.calls.length - 1) }
   }
-  J.__setJudgeDeps({ decide: world.fx.deps.decide, picture: world.fx.deps.picture, now: world.fx.deps.now, cache: world.fx.deps.cache, route: async () => world.route })
+  J.__setJudgeDeps({ decide: world.fx.deps.decide, picture: world.fx.deps.picture, now: world.fx.deps.now, cache: world.fx.deps.cache })
+  G.__setDecisionRoute(() => world.route)
 }
 
 /** A clean browser: no counts, ledger or given judgements from earlier in the test. */
@@ -183,9 +186,9 @@ describe('SRS-16 AC-11 FR-12.3: the log after a run', () => {
   })
 
   it('SRS-16 AC-11 FR-12.3: both channels count one run each; a refused call adds nothing', async () => {
-    settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, judge: false, rules: {} })
+    setType(settings, 'opinion', false)
     await run()
-    settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, judge: true, rules: {} })
+    setType(settings, 'opinion', true)
     await run({ shapeId: 'nope', medium: 'website' })
     world.otherPage.zz = { name: 'Shape', page: 'Landing' }
     await run({ shapeId: 'zz', medium: 'website' })
@@ -221,7 +224,7 @@ describe('SRS-16 AC-11 FR-12.3: the log after a run', () => {
     setup({ fx: { manual: true, answers: flagged() } })
     const q = run()
     await vi.waitFor(() => expect(world.fx.calls.length).toBe(1))
-    settings.setGuardrail('judge', false)
+    setType(settings, 'opinion', false)
     world.fx.release(0)
     await q
     expect(jrun()).toMatchObject({ runs: 1, switchedOff: 1, costMicro: 200 })
