@@ -1,9 +1,11 @@
 import { atom } from 'nanostores';
+import { closeOtherHeaderPanels, registerHeaderPanel } from './headerPanels';
 
 export const $isConversationHistoryPanelOpen = atom(false);
 export const $isConversationHistoryPanelClosing = atom(false);
 
 export function openConversationHistoryPanel() {
+  closeOtherHeaderPanels('history');
   $isConversationHistoryPanelClosing.set(false);
   $isConversationHistoryPanelOpen.set(true);
 }
@@ -24,3 +26,5 @@ export function toggleConversationHistoryPanel() {
     openConversationHistoryPanel();
   }
 }
+
+registerHeaderPanel('history', closeConversationHistoryPanel);

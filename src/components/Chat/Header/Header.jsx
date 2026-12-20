@@ -4,6 +4,7 @@ import {
   Cog6ToothIcon,
   ClockIcon,
   PlusIcon,
+  RectangleStackIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline'
 import { getAgentById } from '@/stores/agentsStore'
@@ -11,14 +12,17 @@ import {
   $isSettingsPanelOpen,
   openSettingsPanel,
   requestCloseSettingsPanel,
-  closeSettingsPanel,
 } from '@/stores/settingsPanelStore'
 import {
   $isConversationHistoryPanelOpen,
   openConversationHistoryPanel,
   requestCloseConversationHistoryPanel,
-  closeConversationHistoryPanel,
 } from '@/stores/conversationHistoryPanelStore'
+import {
+  $isFileTreePanelOpen,
+  openFileTreePanel,
+  requestCloseFileTreePanel,
+} from '@/stores/fileTreePanelStore'
 import { $conversationsMetadata } from '@/stores/conversationsMetadataStore'
 import { $activeConversationId } from '@/stores/activeConversationStore'
 import { goToNewConversation } from '@/stores/conversationActionsStore'
@@ -27,6 +31,8 @@ import SessionCost from './SessionCost'
 import styles from './Header.module.css'
 
 const HOVER_TITLES = {
+  fileTree: 'File hierarchy',
+  closeFileTree: 'Close file hierarchy',
   settings: 'Settings',
   history: 'Conversation history',
   new: 'New conversation',
@@ -38,6 +44,7 @@ function Header() {
   const [hoveredButton, setHoveredButton] = useState(null)
   const isSettingsOpen = useStore($isSettingsPanelOpen)
   const isHistoryPanelOpen = useStore($isConversationHistoryPanelOpen)
+  const isFileTreeOpen = useStore($isFileTreePanelOpen)
   const activeConversationId = useStore($activeConversationId)
   const conversationsMetadata = useStore($conversationsMetadata)
 
@@ -49,20 +56,11 @@ function Header() {
     ? getAgentById(activeConversationMetadata.agentId)
     : null
 
-  const handleOpenSettings = () => {
-    closeConversationHistoryPanel()
-    openSettingsPanel()
-  }
-
-  const handleOpenHistory = () => {
-    closeSettingsPanel()
-    openConversationHistoryPanel()
-  }
-
   const getSectionTitle = () => {
     if (hoveredButton) return HOVER_TITLES[hoveredButton]
     if (isSettingsOpen) return 'Settings'
     if (isHistoryPanelOpen) return 'Conversation history'
+    if (isFileTreeOpen) return 'File hierarchy'
     if (!activeConversationId) return 'New conversation'
     return (
       activeConversationMetadata?.title ||
@@ -78,10 +76,34 @@ function Header() {
         <img className={styles.logo} src={wizardIcon} alt="" aria-hidden="true" width="32" height="32" />
         <h1 className={styles.sectionTitle}>{getSectionTitle()}</h1>
         {/* SRS-14 FR-7.1, D-4: the conversation's cost, next to its title */}
-        {!isSettingsOpen && !isHistoryPanelOpen && <SessionCost />}
+        {!isSettingsOpen && !isHistoryPanelOpen && !isFileTreeOpen && <SessionCost />}
       </div>
 
       <div className={styles.rightSection}>
+        {/* SRS-19 FR-1.1: File hierarchy, immediately left of Settings */}
+        {isFileTreeOpen ? (
+          <button
+            className={styles.iconBtn}
+            onClick={requestCloseFileTreePanel}
+            title="Close file hierarchy"
+            aria-label="Close file hierarchy"
+            onMouseEnter={() => setHoveredButton('closeFileTree')}
+            onMouseLeave={() => setHoveredButton(null)}
+          >
+            <XMarkIcon className={styles.icon} />
+          </button>
+        ) : (
+          <button
+            className={styles.iconBtn}
+            onClick={openFileTreePanel}
+            title="File hierarchy"
+            aria-label="Open file hierarchy"
+            onMouseEnter={() => setHoveredButton('fileTree')}
+            onMouseLeave={() => setHoveredButton(null)}
+          >
+            <RectangleStackIcon className={styles.icon} />
+          </button>
+        )}
         {isSettingsOpen ? (
           <button
             className={styles.iconBtn}
@@ -96,7 +118,7 @@ function Header() {
         ) : (
           <button
             className={styles.iconBtn}
-            onClick={handleOpenSettings}
+            onClick={openSettingsPanel}
             title="Settings"
             aria-label="Open settings"
             onMouseEnter={() => setHoveredButton('settings')}
@@ -119,7 +141,7 @@ function Header() {
         ) : (
           <button
             className={styles.iconBtn}
-            onClick={handleOpenHistory}
+            onClick={openConversationHistoryPanel}
             title="Conversation history"
             aria-label="Open conversation history"
             onMouseEnter={() => setHoveredButton('history')}
@@ -129,7 +151,7 @@ function Header() {
           </button>
         )}
         <button
-          className={styles.iconBtn}
+          className={`${styles.iconBtn} ${styles.newBtn}`}
           onClick={goToNewConversation}
           title="New conversation"
           aria-label="New conversation"
