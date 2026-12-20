@@ -35,3 +35,27 @@
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
+
+.tableWrap {
+  max-width: 100%;
+  margin: 6px 0;
+  overflow-x: auto;
+}
+
+.table {
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+
+.table th,
+.table td {
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--foreground-secondary, #6c757d) 40%, transparent);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--foreground-secondary, #6c757d) 12%, transparent);
+}

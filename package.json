@@ -65,6 +65,7 @@
     "react-dom": "^19.2.3",
     "react-intersection-observer": "^10.0.2",
     "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "vite-live-preview": "^0.4.0",
     "vite-plugin-node-polyfills": "^0.25.0",
     "zod": "^4.3.6"

@@ -82,3 +82,23 @@ describe('PYA VULN-013: links in messages', () => {
     expect(event.defaultPrevented).toBe(false)
   })
 })
+
+describe('SafeMarkdown: GitHub Flavored Markdown', () => {
+  it('renders a pipe table as a <table> inside a scroll wrapper', () => {
+    const md = '| Name | Cost |\n| --- | ---: |\n| Opus | $5 |\n| Haiku | $1 |'
+    const { container } = render(<SafeMarkdown>{md}</SafeMarkdown>)
+    const table = container.querySelector('table')
+    expect(table).not.toBeNull()
+    expect(table.parentElement.tagName).toBe('DIV')
+    expect([...table.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['Name', 'Cost'])
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(2)
+    expect(container.textContent).not.toContain('|')
+  })
+
+  it('renders strikethrough and still blocks raw HTML', () => {
+    const { container } = render(<SafeMarkdown>{'~~old~~ <script>x()</script><b>raw</b>'}</SafeMarkdown>)
+    expect(container.querySelector('del')?.textContent).toBe('old')
+    expect(container.querySelector('script')).toBeNull()
+    expect(container.querySelector('b')).toBeNull()
+  })
+})
