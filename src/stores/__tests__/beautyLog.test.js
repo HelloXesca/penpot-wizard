@@ -80,3 +80,19 @@ describe('SRS-15 AC-8 counts, shares and report', () => {
     ].join('\n'))
   })
 })
+
+describe('SRS-16 AC-9 FR-12.3 judge level in the log', () => {
+  it('SRS-16 AC-9 FR-12.3: warning and hint are unchanged; level judge has its own counts; a J: row is named Design judge', () => {
+    const w = bump({}, 'B-1', 'warning', 'shown')
+    const h = bump(w, 'B-1', 'hint', 'shown')
+    expect(h['B-1']).toEqual({ warning: expect.objectContaining({ shown: 1 }), hint: expect.objectContaining({ shown: 1 }) })
+    expect(Object.keys(bump({}, 'B-1', 'whatever', 'shown')['B-1'])).toEqual(['warning'])
+    const j = bump(bump({}, 'J:focal_point', 'judge', 'suggested'), 'J:focal_point', 'judge', 'dismissedByAgent')
+    expect(j['J:focal_point'].judge).toMatchObject({ suggested: 1, dismissedByAgent: 1 })
+    expect(j['J:focal_point'].warning).toBeUndefined()
+    const rows = logRows(j)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ rule: 'J:focal_point', name: 'Design judge' })
+    expect(reportText({ fileCounts: j, totalCounts: {}, scoresKept: 0, date: '2026-01-02' })).toContain('J:focal_point Design judge (judge): shown 0')
+  })
+})

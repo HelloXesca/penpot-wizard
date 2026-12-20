@@ -36,6 +36,8 @@ const BY_ID = new Map(BEAUTY_RULES.map((r) => [r.id, r]));
 
 /** The table entry of a rule id; unknown ids get a neutral entry that shows its own id. */
 export function ruleInfo(id) {
+  // SRS-16 FR-9.5: the design judge's own judgements use the rule id J:<question>
+  if (typeof id === 'string' && id.startsWith('J:')) return { id, name: 'Design judge', levels: ['judge'], description: '', show: true, suggest: true };
   return BY_ID.get(id) ?? { id, name: String(id), levels: [], description: '', show: true, suggest: true };
 }
 

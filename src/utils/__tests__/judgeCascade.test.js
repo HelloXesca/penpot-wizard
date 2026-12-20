@@ -1,4 +1,4 @@
-// @covers SRS-16 AC-3 AC-8
+// @covers SRS-16 AC-3, SRS-16 AC-8
 // SRS-16 FR-3, FR-8, FR-2.3, FR-5.5, FR-6.4, FR-11.2: the stages of the cascade, the budget, the confirm
 // stage, the switches. Every request goes to a fake decide; no network (fetch is stubbed to throw).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';

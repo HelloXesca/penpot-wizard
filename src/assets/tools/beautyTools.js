@@ -121,7 +121,7 @@ export const beautyTools = [
   {
     id: 'dismiss-suggestion',
     name: 'dismissSuggestion',
-    description: 'Marks one beauty suggestion as not a problem, with a short reason (for example "intentionally left-aligned"). Use the key in square brackets from a <beauty-suggestions> block. The user sees the reason and can undo it.',
+    description: 'Marks one beauty suggestion as not a problem, with a short reason (for example "intentionally left-aligned"). Use the key in square brackets from a <beauty-suggestions> or <beauty-judgements> block. The user sees the reason and can undo it.',
     inputSchema: z.object({
       key: z.string().min(2).max(20),
       reason: z.string().min(1).max(200),

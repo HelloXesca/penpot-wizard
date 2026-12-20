@@ -1,4 +1,4 @@
-// @covers SRS-16 AC-4 AC-13
+// @covers SRS-16 AC-4, SRS-16 AC-13
 // SRS-16 FR-4.2 to FR-4.5, FR-14, NFR-3, NFR-6: what a request carries, how failures end a run, the
 // 30 s limit, cost bookkeeping and the session cache. Fake deps only; fetch is stubbed to throw.
 import '@/stores/__tests__/beautyMemoryStorage'; // Node 26 hides jsdom's localStorage: install a MemoryStorage first

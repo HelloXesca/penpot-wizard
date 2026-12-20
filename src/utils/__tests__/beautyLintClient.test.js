@@ -83,3 +83,18 @@ describe('SRS-15 AC-6 runLint for the panel', () => {
     await expect(runLint({}, { send: async () => ({ success: true, payload: {} }) })).rejects.toThrow('The plugin sent no design tree')
   })
 })
+
+describe('SRS-16 AC-9 FR-9.5 withTree (the fingerprint and the screen of a shape)', () => {
+  it('SRS-16 AC-9 FR-9.5: the reply holds the tree only when asked, and the plugin never gets the flag', async () => {
+    sent.length = 0
+    globalThis.penpot = fakePenpot(world()).penpot
+    const plain = await runLint({ requestId: 'r1' }, { send })
+    expect('tree' in plain).toBe(false)
+    const asked = await runLint({ requestId: 'r2', withTree: true }, { send })
+    expect(asked.tree).toMatchObject({ id: 'page', type: 'board' })
+    expect(asked.tree.children[0].id).toBe('S')
+    expect(sent).toHaveLength(2)
+    for (const s of sent) expect('withTree' in s.payload).toBe(false)
+    expect(Object.keys(asked).filter((k) => !(k in plain))).toEqual(['tree'])
+  })
+})

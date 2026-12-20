@@ -271,3 +271,39 @@ describe('SRS-15 AC-19 FR-21.11: allFindingsForCheck and the beauty-check block'
     expect(nums.reduce((a, b) => a + b, 0)).toBe(36)
   })
 })
+
+describe('SRS-16 AC-9 FR-9.2 promoted: a hint the judge confirmed passes the hints test', () => {
+  const hint = (key = 'kh', over = {}) => f(key, { level: 'hint', ...over })
+  const pro = (findings, promoted, over = {}) => eligibleSuggestions(findings, { settings: base, context: ctx(), promoted, ...over })
+
+  it('SRS-16 AC-9 FR-9.2: a promoted hint passes with "Include hints" off, as an array or a Set; others still do not', () => {
+    expect(pro([hint()], ['kh']).eligible).toHaveLength(1)
+    expect(pro([hint()], new Set(['kh'])).eligible).toHaveLength(1)
+    expect(pro([hint()], ['other']).leftOut.hints).toBe(1)
+    expect(pro([hint()], null).leftOut.hints).toBe(1)
+    expect(pro([hint('ka'), hint('kb')], ['kb']).eligible.map((x) => x.key)).toEqual(['kb'])
+  })
+
+  it('SRS-16 AC-9 FR-9.2: a promoted hint still fails every later test', () => {
+    const p = ['kh']
+    expect(pro([hint('kh', { stale: true })], p).leftOut.stale).toBe(1)
+    expect(pro([hint()], p, { dismissed: { kh: { reason: 'r' } } }).leftOut.dismissed).toBe(1)
+    expect(pro([hint()], p, { ignored: { kh: { reason: 'hide' } } }).leftOut.ignored).toBe(1)
+    expect(pro([hint()], p, { context: null }).leftOut.untracked).toBe(1)
+    expect(pro([hint()], p, { context: ctx({ baseline: { status: 'ok', keys: ['kh'] } }) }).leftOut.baseline).toBe(1)
+    expect(pro([hint()], p, { context: ctx({ touchedIds: ['zzz'] }) }).leftOut.untouched).toBe(1)
+  })
+
+  it('SRS-16 AC-9 FR-9.2: the master switch and the rule switch still win', () => {
+    expect(pro([hint()], ['kh'], { settings: { ...base, suggest: false } }).leftOut.switches).toBe(1)
+    expect(pro([hint()], ['kh'], { settings: { ...base, rules: { 'B-1': { suggest: false } } } }).leftOut.switches).toBe(1)
+  })
+
+  it('SRS-16 AC-9 FR-9.2: promoted for a warning or an unknown key changes nothing; without it the result is the same as before', () => {
+    const list = [f('k1'), hint('k2'), f('k3', { stale: true })]
+    const plain = eligibleSuggestions(list, { settings: base, context: ctx() })
+    expect(pro(list, ['k1', 'nope'])).toEqual(plain)
+    expect(pro(list, undefined)).toEqual(plain)
+    expect(pro(list, [])).toEqual(plain)
+  })
+})

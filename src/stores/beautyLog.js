@@ -11,7 +11,7 @@ export const emptyC = () => Object.fromEntries(C_FIELDS.map((f) => [f, 0]));
 
 /** Returns new counts with `field` of (rule, level) raised by n. */
 export function bump(counts, rule, level, field, n = 1) {
-  const lv = level === 'hint' ? 'hint' : 'warning';
+  const lv = level === 'hint' ? 'hint' : level === 'judge' ? 'judge' : 'warning'; // SRS-16 FR-12.3: J:<question> counts sit under level judge
   const prev = counts?.[rule]?.[lv] ?? emptyC();
   return { ...counts, [rule]: { ...(counts?.[rule] ?? {}), [lv]: { ...prev, [field]: (prev[field] ?? 0) + n } } };
 }

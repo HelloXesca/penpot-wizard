@@ -1,4 +1,4 @@
-// @covers SRS-16 AC-3 AC-4
+// @covers SRS-16 AC-3, SRS-16 AC-4
 // SRS-16 model-to-code link for the cascade. Models: specs/quint/srs16_judge_cascade.qnt (invariants
 // inv_oneJudge, inv_respectSwitch, inv_breakerStops, inv_onlyFlagged, inv_noContrast, inv_budget,
 // inv_failStops, inv_inTurn) and specs/lean/srs16/Srs16/Budget.lean (within_budget, breaker_stops,

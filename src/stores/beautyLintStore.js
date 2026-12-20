@@ -97,6 +97,12 @@ export function buildView(lint, file, g) {
   const hints = visible.filter((f) => f.level !== 'warning');
   const ignored = result.findings.filter((f) => file.ignored[f.key]).map((f) => ({ ...f, ignoredReason: file.ignored[f.key].reason }));
   const dismissed = result.findings.filter((f) => file.dismissed[f.key]).map((f) => ({ ...f, dismissReason: file.dismissed[f.key].reason }));
+  // SRS-16 FR-9.5: a dismissed judgement of its own (J:<question>) is no lint finding; it is listed so Restore works
+  const listed = new Set(dismissed.map((f) => f.key));
+  for (const [key, d] of Object.entries(file.dismissed)) {
+    if (listed.has(key) || typeof d.rule !== 'string' || !d.rule.startsWith('J:')) continue;
+    dismissed.push({ key, rule: d.rule, level: 'judge', message: d.label ?? 'A judgement of the design judge', owner: { path: [] }, shapes: [], dismissReason: d.reason, judge: true });
+  }
   const inScope = result.units.filter((u) => u.inScope).length;
   const where = result.scope.kind === 'selection'
     ? `In the selection${result.selectionTotal > MAX_SELECTION_IDS ? ' (first 50)' : ''}`
@@ -123,7 +129,7 @@ export const $beautyView = computed([$beautyResult, $beautyFile, $guardrails], (
 
 // ---------------------------------------------------------------- persistence and the log
 const toIgnoredArr = (m) => Object.entries(m).map(([k, v]) => [k, v.rule, v.level, v.reason, v.at]);
-const toDismissedArr = (m) => Object.entries(m).map(([k, v]) => [k, v.rule, v.level, v.reason, v.agentId, v.at]);
+const toDismissedArr = (m) => Object.entries(m).map(([k, v]) => [k, v.rule, v.level, v.reason, v.agentId, v.at, ...(typeof v.label === 'string' ? [v.label] : [])]);
 
 function trimMap(m, cap) {
   const keys = Object.keys(m);
@@ -163,7 +169,7 @@ function loadForFile(fileId) {
   const ignored = {};
   for (const [key, rule, level, reason, at] of s.ignored) ignored[key] = { rule, level, reason, at };
   const dismissed = {};
-  for (const [key, rule, level, reason, agentId, at] of s.dismissed) dismissed[key] = { rule, level, reason, agentId, at };
+  for (const [key, rule, level, reason, agentId, at, label] of s.dismissed) dismissed[key] = { rule, level, reason, agentId, at, ...(typeof label === 'string' ? { label } : {}) };
   seen = s.seen;
   fileCounts = s.counts;
   scores = s.scores;
@@ -297,12 +303,13 @@ export async function checkAgain() {
 
 /**
  * A lint for a tool or the review round. Own request id, never written to the row (FR-6.2).
+ * `withTree` (SRS-16): the reply also holds the lint tree.
  * @returns the lint payload; throws when the lint fails
  */
-export async function lintNow({ scope, shapeIds, rules, readBudgetMs, waitMs, timeoutMs = LINT_TIMEOUT_MS, present } = {}) {
+export async function lintNow({ scope, shapeIds, rules, readBudgetMs, waitMs, timeoutMs = LINT_TIMEOUT_MS, present, withTree = false } = {}) {
   const requestId = globalThis.crypto?.randomUUID?.() ?? `n${++seq}`;
   const reply = await withTimeout(
-    runner({ requestId, scope, shapeIds, rules: rules ?? activeRuleIds($guardrails.get(), 'row'), readBudgetMs, waitMs, present }, { send: transport }),
+    runner({ requestId, scope, shapeIds, rules: rules ?? activeRuleIds($guardrails.get(), 'row'), readBudgetMs, waitMs, present, ...(withTree ? { withTree: true } : {}) }, { send: transport }),
     timeoutMs,
   );
   if (reply?.requestId !== requestId) throw new Error('The lint answered another request');
@@ -424,15 +431,29 @@ export function restoreIgnored(key) {
 }
 
 // ---------------------------------------------------------------- suggestions given (FR-21.9, FR-22)
-export function recordGiven(conversationId, findings, { agentId = null } = {}) {
+// asNote (SRS-16 R-2): a judgement about a maths finding. The key can be dismissed, but it does not
+// count as "given in this message" for the no-resend rule of the maths block.
+export function recordGiven(conversationId, findings, { agentId = null, asNote = false } = {}) {
   const conv = conversationId ?? 'none';
   const known = (given[conv] = given[conv] ?? {});
   for (const f of findings) {
-    givenMessage.add(f.key);
-    if (known[f.key]) continue;
-    known[f.key] = { rule: f.rule, level: f.level, shapeIds: findingShapeIds(f), at: Date.now(), agentId };
+    if (!asNote) givenMessage.add(f.key);
+    const prior = known[f.key];
+    if (prior && !(prior.note && !asNote)) continue;
+    // SRS-16: own judgements (level judge) and notes are given for dismissal only; they are not SRS-15
+    // suggestions to judge later, so they neither enter pendingAgent nor count as suggested (notes).
+    // A note that is later given for real (the maths block) is counted and judged then.
+    if (prior) delete prior.note;
+    else {
+      known[f.key] = {
+        rule: f.rule, level: f.level, shapeIds: findingShapeIds(f), at: Date.now(), agentId,
+        ...(typeof f.label === 'string' ? { label: cleanLine(f.label).slice(0, 160) } : {}),
+        ...(asNote ? { note: true } : {}),
+      };
+    }
+    if (asNote) continue;
     count(f.rule, f.level, 'suggested');
-    pendingAgent = [...pendingAgent.filter((p) => p.key !== f.key), f].slice(-MAX_PRESENT);
+    if (f.level !== 'judge') pendingAgent = [...pendingAgent.filter((p) => p.key !== f.key), f].slice(-MAX_PRESENT);
   }
   persist();
 }
@@ -445,12 +466,12 @@ export function resetGivenForMessage() { givenMessage = new Set(); }
 export function dismissSuggestion({ key, reason, conversationId, agentId = null }) {
   const entry = given[conversationId ?? 'none']?.[key];
   if (!entry) {
-    return { ok: false, error: 'unknown-key', message: `Unknown key "${cleanLine(String(key)).slice(0, 20)}". Only keys from a <beauty-suggestions> block given in this conversation can be dismissed.` };
+    return { ok: false, error: 'unknown-key', message: `Unknown key "${cleanLine(String(key)).slice(0, 20)}". Only keys from a <beauty-suggestions> or <beauty-judgements> block given in this conversation can be dismissed.` };
   }
   const file = $beautyFile.get();
   if (file.dismissed[key]) return { ok: true };
   const clean = cleanLine(reason).slice(0, 200);
-  const dismissed = trimMap({ ...file.dismissed, [key]: { rule: entry.rule, level: entry.level, reason: clean, agentId, at: Date.now() } }, CAPS.dismissed);
+  const dismissed = trimMap({ ...file.dismissed, [key]: { rule: entry.rule, level: entry.level, reason: clean, agentId, at: Date.now(), ...(entry.label ? { label: entry.label } : {}) } }, CAPS.dismissed);
   $beautyFile.set({ ...file, dismissed });
   count(entry.rule, entry.level, 'dismissedByAgent');
   persist();
