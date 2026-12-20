@@ -48,7 +48,7 @@ describe('SRS-16 AC-10 FR-11.1 to FR-11.4: the group view for every combination 
         }
         const chosen = route(judgeModel)
         expect(v.notice !== '', tag).toBe(suggest && judge && !chosen.available)
-        if (v.notice) expect(v.notice, tag).toMatch(/^(Luna|Jev) is not available: it needs an (OpenAI|OpenRouter) key\. The judge does not run until the key is valid\.$/)
+        if (v.notice) expect(v.notice, tag).toMatch(/^(Luna|Jev) is not available: it needs (an (OpenAI|OpenRouter) key|OpenRouter as your provider)\. The judge does not run until the key is valid\.$/)
         const jevNeedsKey = !route('jev').available
         expect(v.showKeyField, tag).toBe(suggest && judge && primaryProvider !== 'openrouter')
         expect(v.keyNeeded, tag).toBe(jevNeedsKey)
@@ -63,7 +63,8 @@ describe('SRS-16 AC-10 FR-11.1 to FR-11.4: the group view for every combination 
   it('SRS-16 AC-10 FR-11.2, NFR-6: the master help names the model, who bills it and where the picture goes', () => {
     const view = (g, p = 'openai') => judgeGroupView({ g: { ...base, ...g }, primaryProvider: p, keys: { openai: 'k', openrouter: 'k' }, valid: { openai: true, openrouter: true }, levelModelIds: {}, openrouterInUse: false })
     expect(view({}).masterHelp).toBe('Sends a picture of the design to a decision model, which answers questions the measurements cannot. Under $0.002 per run with Luna; billed by OpenAI. With Jev the picture goes to TypeSafe through OpenRouter.')
-    expect(view({ judgeModel: 'jev' }).masterHelp).toContain('with Jev; billed by OpenRouter.')
+    expect(view({ judgeModel: 'jev' }, 'openrouter').masterHelp).toContain('with Jev; billed by OpenRouter.')
+    expect(view({ judgeModel: 'jev' }).masterHelp).toContain('with Jev; billed by your provider.') // SRS-20 FR-10.3: no route on OpenAI
     expect(view({}, 'openrouter').masterHelp).toContain('with Luna; billed by OpenRouter.')
     expect(view({}, '').masterHelp).toContain('billed by your provider.')
   })

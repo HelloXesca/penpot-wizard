@@ -1,4 +1,4 @@
-// @covers SRS-16 AC-10, SRS-16 AC-11
+// @covers SRS-16 AC-10, SRS-16 AC-11, SRS-20 AC-11
 // SRS-16 FR-11 (the Design judge group of the Guardrails tab) and FR-12.3, FR-12.4 (the judge part of the log table).
 import '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
@@ -73,7 +73,7 @@ describe('SRS-16 AC-10 the Design judge group (FR-11)', () => {
     expect(text('label[for="gr-judge"]')).toBe('Use a design judge')
     expect(text('#gr-judge-help')).toBe('Sends a picture of the design to a decision model, which answers questions the measurements cannot. Under $0.002 per run with Luna; billed by OpenAI. With Jev the picture goes to TypeSafe through OpenRouter.')
     act(() => settings.setJudgeModel('jev'))
-    expect(text('#gr-judge-help')).toContain('with Jev; billed by OpenRouter.')
+    expect(text('#gr-judge-help')).toContain('with Jev; billed by your provider.') // SRS-20 FR-10.3: no Jev route on OpenAI
     act(() => settings.setJudgeModel('luna'))
     act(() => settings.setGuardrail('suggest', false))
     expect(sw.getAttribute('aria-disabled')).toBe('true')
@@ -101,60 +101,25 @@ describe('SRS-16 AC-10 the Design judge group (FR-11)', () => {
     expect(text('#gr-judge-luna-help')).toBe('Image input is production-ready. Through OpenRouter.')
   })
 
-  it('SRS-16 AC-10 FR-11.4: Jev is disabled without a valid OpenRouter key; it cannot be chosen; a key makes it available; a key that stops working keeps the choice and shows the notice', () => {
+  it('SRS-20 AC-11 FR-10.2, FR-10.3: with OpenAI as primary Jev is disabled with the reason "Needs OpenRouter as your provider" and cannot be chosen; with OpenRouter as primary and a valid key it can', () => {
     render(<JudgeGroup />)
     const jev = radio('jev')
     expect(jev.getAttribute('aria-disabled')).toBe('true')
     expect(jev.getAttribute('aria-describedby')).toContain('gr-judge-jev-reason')
-    expect(text('#gr-judge-jev-reason')).toBe('Needs an OpenRouter key')
+    expect(text('#gr-judge-jev-reason')).toBe('Needs OpenRouter as your provider')
     click(jev)
     expect(g().judgeModel).toBe('luna')
+    // a valid OpenRouter key does not change that while OpenAI is the primary provider
     act(() => settings.$openrouterApiKey.set('good-or'))
     act(() => settings.$isValidatedOpenrouter.set(true))
-    expect(jev.getAttribute('aria-disabled')).toBeNull()
-    click(jev)
-    expect(g().judgeModel).toBe('jev')
-    expect(JSON.parse(localStorage.guardrails).judgeModel).toBe('jev')
-    act(() => settings.setGuardrail('judge', true))
-    act(() => settings.$isValidatedOpenrouter.set(false))
-    expect(radio('jev').checked).toBe(true)
     expect(radio('jev').getAttribute('aria-disabled')).toBe('true')
-    const notice = q('#gr-judge-unavailable')
-    expect(notice.getAttribute('role')).toBe('status')
-    expect(notice.textContent).toBe('Jev is not available: it needs an OpenRouter key. The judge does not run until the key is valid.')
-    expect(g().judgeModel).toBe('jev')
-    act(() => settings.setGuardrail('judge', false))
-    expect(q('#gr-judge-unavailable')).toBeNull()
-  })
-
-  it('SRS-16 AC-10 FR-11.4: with the judge on and OpenAI as primary a key field appears; Enter checks the key and Jev becomes available; the field is absent with the judge off or with OpenRouter in use', async () => {
-    render(<JudgeGroup />)
-    expect(q('#openrouter-key')).toBeNull()
-    act(() => settings.setGuardrail('judge', true))
-    const input = q('#openrouter-key')
-    expect(input).not.toBeNull()
-    input.focus()
-    expect(document.body.textContent).toContain('To use Jev, add an OpenRouter key. It is used for the judge only.')
-    await act(async () => {
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-      set.call(input, 'good-or')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    await act(async () => {
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-      await vi.waitFor(() => expect(settings.$isValidatedOpenrouter.get()).toBe(true))
-    })
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/key$/)
+    click(radio('jev'))
+    expect(g().judgeModel).toBe('luna')
+    expect(fetchMock).not.toHaveBeenCalled()
+    setProviders({ primary: 'openrouter' })
     expect(radio('jev').getAttribute('aria-disabled')).toBeNull()
-    expect(q('#openrouter-key')).toBe(input) // the field stays: focus is kept and "Key verified" is announced
-    expect(document.activeElement).toBe(input)
-    expect(document.body.textContent).toContain('Key verified')
-    expect(document.body.textContent).not.toContain('To use Jev, add an OpenRouter key')
-    // OpenRouter in use and its key not valid: the hint, no field
-    setProviders({ primary: 'openrouter', openaiValid: false })
-    expect(q('#openrouter-key')).toBeNull()
-    expect(document.body.textContent).toContain('Add a working OpenRouter key in Settings > Models.')
+    click(radio('jev'))
+    expect(g().judgeModel).toBe('jev')
   })
 
   it('SRS-16 AC-10 FR-11.5: the two sub-switches are on by default, aria-disabled while the judge or the suggestions are off, and write the setting when both are on; the review help follows "Review after each turn"', () => {

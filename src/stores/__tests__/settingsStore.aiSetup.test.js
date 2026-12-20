@@ -1,4 +1,4 @@
-// @covers SRS-16 AC-10
+// @covers SRS-16 AC-10, SRS-20 AC-11
 // SRS-4: the settings store against the invariants of specs/quint/srs4_ai_setup.qnt.
 // Network is mocked: a key starting with "good" is accepted, anything else is rejected.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -26,7 +26,14 @@ const OR_MODELS = [
   { id: 'google/gemini-3.1-flash-lite-image', name: 'Flash Lite Image', supported_parameters: [], architecture: { input_modalities: ['text'], output_modalities: ['image', 'text'] }, pricing: { prompt: '0.00000025', completion: '0.0000015' } },
 ];
 
+// SRS-20 FR-10.2: OpenRouter key checks (/key, the first request of every check) made while OpenRouter was not in
+// use (must stay 0). The /models request that follows belongs to a check that started while it was in use.
+let strayOpenrouterCalls = 0;
 globalThis.fetch = vi.fn(async (url, opts = {}) => {
+  if (String(url).includes('openrouter.ai') && String(url).endsWith('/key')) {
+    const inUse = store.$primaryProvider.get() === 'openrouter' || store.$imageProvider.get() === 'openrouter';
+    if (!inUse) strayOpenrouterCalls += 1;
+  }
   const auth = opts.headers?.Authorization || '';
   const ok = auth.startsWith('Bearer good');
   if (String(url).endsWith('/key')) return { ok, status: ok ? 200 : 401, json: async () => ({}) };
@@ -41,6 +48,7 @@ const {
   choosePrimaryProvider, setProviderKey, checkProviderKey, setImageProviderOverride,
   setLevelModel, setSelectedImageModel, migrateSettingsOnce, diagnoseTextModelFailure,
   $guardrails, GUARDRAILS_DEFAULTS, setGuardrail,
+  $imagesEnabled, $decisionModel,
 } = store;
 
 const valid = (p) => (p === 'openai' ? $isValidatedOpenai : $isValidatedOpenrouter).get();
@@ -51,6 +59,8 @@ function reset() {
   $levelModels.set({}); $selectedImageModel.set('');
   $openaiApiKey.set(''); $openrouterApiKey.set('');
   $isValidatedOpenai.set(false); $isValidatedOpenrouter.set(false);
+  $imagesEnabled.set(true); $decisionModel.set('luna');
+  strayOpenrouterCalls = 0;
 }
 
 /** The invariants of the Quint model (all_inv), on the real store. */
@@ -270,8 +280,8 @@ describe('random action sequences keep the Quint invariants', () => {
     }
   }, 60000);
 
-  it('SRS-16 AC-10 FR-11.4: 100 sequences of 25 actions with the judge on keep the SRS-4 invariants', async () => {
-    // Bounds: 100 seeds x 25 steps; the judge switch is one more action, so the judge-only key check runs in and out of use.
+  it('SRS-20 AC-11 FR-10.2: 100 sequences of 25 actions with the old judge setting on keep the SRS-4 invariants and never check a provider that is not in use', async () => {
+    // Bounds: 100 seeds x 25 steps; the old judge switch is one more action: it must no longer cause any OpenRouter request.
     for (let run = 0; run < 100; run++) {
       reset();
       $guardrails.set({ ...GUARDRAILS_DEFAULTS, judge: true, rules: {} });
@@ -302,6 +312,7 @@ describe('random action sequences keep the Quint invariants', () => {
           await pending;
         }
         checkInvariants();
+        expect(strayOpenrouterCalls).toBe(0);
       }
     }
   }, 60000);
