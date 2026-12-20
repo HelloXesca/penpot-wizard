@@ -124,7 +124,11 @@ export function createFakePenpot10(options = {}) {
     const methods = {
       get parent() { return view(rec.parentId); },
       get parentIndex() { const p = live(rec.parentId); return p ? p.childIds.indexOf(rec.id) : 0; },
-      get children() { return rec.childIds.map(view).filter(Boolean); },
+      get children() {
+        const list = rec.childIds.map(view).filter(Boolean);
+        // SRS-19: opt-in model of Flags.naturalChildOrdering (false: top-most first, true: bottom first)
+        return options.reverseChildrenWhenNotNatural && !flags.naturalChildOrdering ? list.reverse() : list;
+      },
       get width() { return rec.width; },
       get height() { return rec.height; },
       get bounds() { return { x: rec.x, y: rec.y, width: rec.width, height: rec.height }; },
@@ -798,6 +802,13 @@ export function createFakePenpot10(options = {}) {
     addVersion,
     addForeignThread(pageId, content) { return addThread(pageById(pageId), content, { x: 0, y: 0 }, otherUser); },
     threads: (pageId) => pageById(pageId).threads,
+    /** SRS-19 test setup: a record under any parent on any page (use extra for hidden, name, ...) */
+    childOf(parentId, type = 'rect', extra = {}) {
+      const parent = live(parentId);
+      const rec = newRecord(type, { pageId: parent.pageId, ...extra });
+      attach(rec, parent);
+      return rec.id;
+    },
     /** create a shape on a given page without switching (test setup only) */
     shapeOn(pageId, type = 'rect', extra = {}) {
       const rec = newRecord(type, { pageId, ...extra });
