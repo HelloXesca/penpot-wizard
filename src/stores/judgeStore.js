@@ -3,24 +3,33 @@
 // screen (with the tree), runs the cascade, and turns the answers into judgements. It records
 // nothing as given: the caller does (the tool at once, the review at commitReview).
 //
-// P5 hooks in `runJudge` (the log, the cost ledger) and `recordJudgements`; `run.requestLog` has
-// the usage per request.
+// SRS-16 FR-12.1, FR-12.3: `runJudge` is the one place a run is priced (one ledger entry per answered,
+// non-cached request, under Background) and counted in the log, for both channels, once per run.
 //
 // This module must not import beautyReview, conversationActionsStore or lookAtTool (import cycles;
 // judgePicture imports lookAtTool late).
 import { $guardrails, activeRuleIds, judgeEnabled } from '@/stores/settingsStore';
-import { $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage } from '@/stores/beautyLintStore';
+import { $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, countJudge } from '@/stores/beautyLintStore';
 import { runCascade } from '@/utils/judgeCascade';
 import { currentJudgeRoute } from '@/utils/decisionClient';
 import {
-  collectJudgements, formatJudgementsBlock, unitFingerprint, givenRecord, judgeResultText, summaryLine,
+  collectJudgements, formatJudgementsBlock, unitFingerprint, givenRecord, judgeResultText, summaryLine, judgeRuleId,
 } from '@/utils/judgeBlock';
+import { judgeRunCost, judgeRunCounts, fixedJudgements, JUDGE_QUESTION_IDS } from '@/utils/judgeLog';
+import { recordDecisionCall } from '@/utils/usageRecorder';
+import { ensurePrices } from '@/utils/usagePricing';
 import { screenOfInspect } from '@/utils/judgeScreens';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { ClientQueryType } from '@/types/types';
 
 const judged = new Set(); // screen ids for which a run started in this message, any channel (R-10)
 const lastContext = new Map(); // conversation id -> { medium, category, mood } of the last channel A run
+const open = new Map(); // `${screenId}|${question}` -> { key, outcome }: own judgements given and not yet fixed or dismissed (R-6, memory only)
+const noted = new Set(); // `${conversationId}|${key}` of notes already counted as given
+let runSeq = 0; // makes the ledger ids of two runs with the same nonce (same millisecond) differ
+const OPEN_MAX = 200;
+const NOTED_MAX = 500;
+const KNOWN = new Set(JUDGE_QUESTION_IDS);
 let deps = {}; // test overrides for decide, picture, now, cache, route
 let transport = sendMessageToPlugin;
 
@@ -58,7 +67,7 @@ export async function judgeAvailability() {
   return { ok: true, judge: g.judgeModel, route: r.route };
 }
 
-const none = (run, text) => ({ run, items: [], given: [], block: '', more: 0, text, summary: summaryLine(run, 0), records: [] });
+const none = (run, text, cost) => ({ run, items: [], given: [], block: '', more: 0, text, summary: summaryLine(run, 0, cost), records: [], cost });
 
 /**
  * One run and its judgements. Never throws. The budget is NOT taken here (the callers do, R-1).
@@ -77,6 +86,7 @@ export async function runJudge(a) {
     lintReply = await lintNow({ shapeIds: [id], rules: activeRuleIds($guardrails.get(), 'suggest'), withTree: true });
     return lintReply;
   };
+  if (route === 'openai') ensurePrices().catch(() => {}); // as UsageRecorder does: the list is usually there when the run ends
   let run;
   try {
     run = await runCascade({
@@ -87,21 +97,39 @@ export async function runJudge(a) {
     run = { status: 'failed', judge, route, screenId, requests: 0, cached: 0, cost: { reported: 0, unknown: 0 }, failure: { stage: 'start', kind: 'error', status: null }, findings: [], breakers: [], pairs: [], profile: [], leftOut: {}, requestLog: [] };
   }
   if (channel === 'A' && run.context) lastContext.set(key, { medium: run.context.medium, category: run.context.category, mood: run.context.mood });
-  if (run.status === 'aborted' || run.status === 'off') return none(run, judgeResultText({ run, block: '' }));
+  // FR-12.1, FR-12.3: priced and counted here, before any early return (a stopped run spent money too)
+  let cost;
+  runSeq += 1;
+  try {
+    const priced = run.requestLog.map((e, i) => [e, i]).filter(([e]) => e.ok === true && e.cached === false)
+      .map(([e, i]) => recordDecisionCall({
+        conversationId, id: `judge_${nonce}_${runSeq}_${i}`, judge, route, usage: e.usage, tag: channel === 'B' ? 'beauty-review' : null,
+      }));
+    cost = judgeRunCost(priced);
+    countJudge(judgeRunCounts(run, cost));
+  } catch {
+    cost ??= { ...judgeRunCost([]), source: run?.requests > 0 ? 'unknown' : 'none' };
+  }
+  if (run.status === 'aborted' || run.status === 'off') return none(run, judgeResultText({ run, block: '' }), cost);
   try {
     // a switch applies from the next thing given: with the judge off now, nothing is given (Quint deliver)
     if (!judgeEnabled() || !wanted() || signal?.aborted) {
       const dropped = { ...run, status: signal?.aborted ? 'aborted' : 'off' };
-      return none(dropped, judgeResultText({ run: dropped, block: '' }));
+      return none(dropped, judgeResultText({ run: dropped, block: '' }), cost);
     }
     const suggestionContext = await getSuggestionContext({ pageId: lintReply?.scope?.pageId ?? null });
     if (!judgeEnabled() || !wanted() || signal?.aborted) {
       const dropped = { ...run, status: signal?.aborted ? 'aborted' : 'off' };
-      return none(dropped, judgeResultText({ run: dropped, block: '' }));
+      return none(dropped, judgeResultText({ run: dropped, block: '' }), cost);
     }
     const settings = $guardrails.get();
     const file = $beautyFile.get();
     const fingerprint = unitFingerprint(lintReply?.tree, screenId) ?? `r${nonce}`; // R-7: no tree, a per-run key
+    try {
+      const { fixed, closed } = fixedJudgements(open, run, { screenId, fingerprint, dismissed: file.dismissed });
+      for (const k of closed) open.delete(k);
+      countJudge(fixed.map((q) => [judgeRuleId(q), 'fixedByAgent', 1]));
+    } catch { /* the log never breaks a run */ }
     const screen = { id: screenId, name: lintReply?.units?.find((u) => u.id === screenId)?.name ?? run.picture?.name ?? a.screenName ?? 'Screen' };
     const { items } = collectJudgements(run, {
       channel, settings, ignored: file.ignored, dismissed: file.dismissed, context: suggestionContext,
@@ -110,10 +138,10 @@ export async function runJudge(a) {
     const { block, given, more } = formatJudgementsBlock(items, { run, screenName: screen.name, channel });
     return {
       run, items, given, block, more,
-      text: judgeResultText({ run, block }), summary: summaryLine(run, given.length), records: given.map(givenRecord),
+      text: judgeResultText({ run, block }), summary: summaryLine(run, given.length, cost), records: given.map(givenRecord), cost,
     };
   } catch {
-    return none(run, judgeResultText({ run, block: '' }));
+    return none(run, judgeResultText({ run, block: '' }), cost);
   }
 }
 
@@ -123,6 +151,22 @@ export function recordJudgements(conversationId, given, { agentId = null, channe
   const notes = given.filter((i) => !i.own).map(givenRecord);
   if (own.length) recordGiven(conversationId, own, { agentId, channel });
   if (notes.length) recordGiven(conversationId, notes, { agentId, channel, asNote: true });
+  // FR-12.3: an own judgement stays open until a later run no longer raises it (fixed) or it is dismissed
+  for (const item of given) {
+    if (item.own) {
+      const k = `${item.unitId}|${item.question}`;
+      open.delete(k);
+      open.set(k, { key: item.key, outcome: item.outcome });
+      if (open.size > OPEN_MAX) open.delete(open.keys().next().value);
+    } else if (KNOWN.has(item.question)) {
+      // a note's key is the maths finding's: its dismissal, fix and restore are counted under the maths rule (R-4)
+      const nk = `${conversationId ?? 'none'}|${item.key}`;
+      if (noted.has(nk)) continue;
+      noted.add(nk);
+      if (noted.size > NOTED_MAX) noted.delete(noted.values().next().value);
+      countJudge([[judgeRuleId(item.question), 'suggested', 1]]);
+    }
+  }
 }
 
 export function __setJudgeDeps(d) { deps = d ?? {}; }
@@ -130,6 +174,8 @@ export function __setJudgeTransport(fn) { transport = fn ?? sendMessageToPlugin;
 export function __resetJudgeStore() {
   judged.clear();
   lastContext.clear();
+  open.clear();
+  noted.clear();
   deps = {};
   transport = sendMessageToPlugin;
 }

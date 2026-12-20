@@ -189,12 +189,9 @@ async function fetchProviderModels(provider, key) {
       return { ok: false, status: error?.status, error: describeKeyError('openai', error?.status, error) };
     }
   }
+  const keyCheck = await checkOpenrouterKey(key);
+  if (!keyCheck.ok) return keyCheck;
   try {
-    // The model list is public, so check the key itself first.
-    const keyRes = await fetch('https://openrouter.ai/api/v1/key', {
-      headers: { Authorization: `Bearer ${key}` },
-    });
-    if (!keyRes.ok) return { ok: false, status: keyRes.status, error: describeKeyError('openrouter', keyRes.status) };
     const res = await fetch('https://openrouter.ai/api/v1/models', {
       headers: { Authorization: `Bearer ${key}` },
     });
@@ -202,6 +199,19 @@ async function fetchProviderModels(provider, key) {
     const data = await res.json();
     ingestOpenrouterModels(data?.data || []); // SRS-14 FR-3.1: the same list fills the price cache
     return { ok: true, models: buildOpenrouterModels(data?.data || []) };
+  } catch (error) {
+    return { ok: false, error: describeKeyError('openrouter', undefined, error) };
+  }
+}
+
+/** SRS-16 FR-11.4: the OpenRouter key request alone (the model list is public, so the key is checked first). */
+async function checkOpenrouterKey(key) {
+  try {
+    const keyRes = await fetch('https://openrouter.ai/api/v1/key', {
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    if (!keyRes.ok) return { ok: false, status: keyRes.status, error: describeKeyError('openrouter', keyRes.status) };
+    return { ok: true };
   } catch (error) {
     return { ok: false, error: describeKeyError('openrouter', undefined, error) };
   }
@@ -237,7 +247,8 @@ export function setProviderKey(provider, value) {
 
 /** FR-2.1, FR-3.1: check a key and fetch its lists. Only for a provider in use. Never throws. */
 export async function checkProviderKey(provider) {
-  if (!PROVIDERS.includes(provider) || !inUse(provider)) return false;
+  if (!PROVIDERS.includes(provider)) return false;
+  if (!inUse(provider)) return judgeOnlyProvider(provider) ? checkJudgeKey(provider) : false;
   const key = keyAtom[provider].get()?.trim();
   if (!key) return false;
 
@@ -260,6 +271,29 @@ export async function checkProviderKey(provider) {
   validAtom[provider].set(true);
   $modelCatalog.set({ ...$modelCatalog.get(), [provider]: result.models });
   applyDefaults();
+  return true;
+}
+
+/** SRS-16 FR-11.4: OpenRouter serves only the judge (Jev). Its key is checked, its lists are not fetched. */
+export const judgeOnlyProvider = (p) => p === 'openrouter' && !inUse(p) && judgeEnabled();
+
+/** The key-only check of a judge-only provider: no catalog, no selection, no defaults. Never throws. */
+async function checkJudgeKey(provider) {
+  const key = keyAtom[provider].get()?.trim();
+  if (!key) return false;
+  $keyChecking.set({ ...$keyChecking.get(), [provider]: true });
+  errorAtom[provider].set(null);
+  const r = await checkOpenrouterKey(key);
+  $keyChecking.set({ ...$keyChecking.get(), [provider]: false });
+  if (keyAtom[provider].get()?.trim() !== key) return false;
+  if (inUse(provider)) return checkProviderKey(provider); // it became a real provider meanwhile
+  if (!judgeOnlyProvider(provider)) return false; // the judge went off: write nothing
+  if (!r.ok) {
+    validAtom[provider].set(false);
+    errorAtom[provider].set(r.error);
+    return false;
+  }
+  validAtom[provider].set(true);
   return true;
 }
 
@@ -354,7 +388,7 @@ export async function checkApiKeys() {
     else if ($openrouterApiKey.get()?.trim()) $primaryProvider.set('openrouter');
     else return;
   }
-  await Promise.all(PROVIDERS.filter(inUse).map((p) => checkProviderKey(p)));
+  await Promise.all(PROVIDERS.filter((p) => inUse(p) || judgeOnlyProvider(p)).map((p) => checkProviderKey(p)));
 }
 
 // Kept for callers of the old API.
@@ -455,7 +489,10 @@ export const $guardrails = persistentAtom('guardrails', GUARDRAILS_DEFAULTS, {
 /** Every change applies at once: readers call $guardrails.get() at use time (FR-23.6). */
 export function setGuardrail(key, value) {
   if (!GUARDRAIL_BOOLEANS.includes(key) || typeof value !== 'boolean') return;
+  const before = judgeOnlyProvider('openrouter');
   $guardrails.set({ ...$guardrails.get(), [key]: value });
+  // SRS-16 FR-11.4: a stored key is checked once the judge makes OpenRouter judge-only
+  if (!before && judgeOnlyProvider('openrouter')) checkProviderKey('openrouter');
 }
 
 /** SRS-16 FR-11.7: which judge answers ('jev' or 'luna'); anything else does nothing. */

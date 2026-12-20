@@ -1,6 +1,7 @@
 // SRS-15 AC-8: the log (FR-8).
+// @covers SRS-16 AC-9, SRS-16 AC-11
 import { describe, it, expect } from 'vitest'
-import { bump, emptyC, diffForLog, shares, suggestOffCandidate, reportText, findingIdentity, logRows } from '@/stores/beautyLog'
+import { bump, mergeCounts, emptyC, diffForLog, shares, suggestOffCandidate, reportText, findingIdentity, logRows } from '@/stores/beautyLog'
 
 const f = (key, rule = 'B-1', ids = ['a'], extra = {}) => ({
   key, rule, level: 'warning', shapes: ids.map((id) => ({ id, name: id })), owner: { id: 'u1', path: ['Home'] }, ...extra,
@@ -82,7 +83,7 @@ describe('SRS-15 AC-8 counts, shares and report', () => {
 })
 
 describe('SRS-16 AC-9 FR-12.3 judge level in the log', () => {
-  it('SRS-16 AC-9 FR-12.3: warning and hint are unchanged; level judge has its own counts; a J: row is named Design judge', () => {
+  it('SRS-16 AC-9 FR-12.3: warning and hint are unchanged; level judge has its own counts; logRows leaves J: rules out', () => {
     const w = bump({}, 'B-1', 'warning', 'shown')
     const h = bump(w, 'B-1', 'hint', 'shown')
     expect(h['B-1']).toEqual({ warning: expect.objectContaining({ shown: 1 }), hint: expect.objectContaining({ shown: 1 }) })
@@ -90,9 +91,37 @@ describe('SRS-16 AC-9 FR-12.3 judge level in the log', () => {
     const j = bump(bump({}, 'J:focal_point', 'judge', 'suggested'), 'J:focal_point', 'judge', 'dismissedByAgent')
     expect(j['J:focal_point'].judge).toMatchObject({ suggested: 1, dismissedByAgent: 1 })
     expect(j['J:focal_point'].warning).toBeUndefined()
-    const rows = logRows(j)
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ rule: 'J:focal_point', name: 'Design judge' })
-    expect(reportText({ fileCounts: j, totalCounts: {}, scoresKept: 0, date: '2026-01-02' })).toContain('J:focal_point Design judge (judge): shown 0')
+    expect(logRows(j)).toEqual([])
+    expect(logRows({ ...h, ...j })).toHaveLength(2)
+  })
+
+  it('SRS-16 AC-11 FR-12.3: mergeCounts keeps the judge counts (asked, runs, costMicro)', () => {
+    let a = bump({}, 'J:focal_point', 'judge', 'asked', 3)
+    a = bump(a, 'J:run', 'judge', 'runs', 2)
+    a = bump(a, 'J:run', 'judge', 'costMicro', 800)
+    let b = bump({}, 'J:focal_point', 'judge', 'asked', 2)
+    b = bump(b, 'J:run', 'judge', 'costMicro', 200)
+    const m = mergeCounts(a, b)
+    expect(m['J:focal_point'].judge.asked).toBe(5)
+    expect(m['J:run'].judge).toMatchObject({ runs: 2, costMicro: 1000 })
+  })
+
+  it('SRS-16 AC-11 FR-12.3: reportText has the Design judge runs line and a question line under both sections, and no shape, screen or file name', () => {
+    let c = bump({}, 'J:focal_point', 'judge', 'asked', 4)
+    c = bump(c, 'J:focal_point', 'judge', 'signal', 3)
+    c = bump(c, 'J:run', 'judge', 'runs', 1)
+    c = bump(c, 'J:run', 'judge', 'runsLuna', 1)
+    const text = reportText({ fileCounts: c, totalCounts: c, scoresKept: 0, date: '2026-01-02' })
+    expect(text.match(/Design judge runs: Runs: 1 \(Luna 1, Jev 0\)\./g)).toHaveLength(2)
+    expect(text.match(/J:focal_point focal point: asked 4, signal 3/g)).toHaveLength(2)
+    expect(text).not.toMatch(/Nothing counted yet/)
+    expect(text).not.toMatch(/Home|Screen|Frame|file-/i)
+  })
+
+  it('SRS-16 AC-11 FR-12.3: with judge counts only in one section, the other still says nothing counted yet', () => {
+    const c = bump({}, 'J:run', 'judge', 'runs', 1)
+    const text = reportText({ fileCounts: c, totalCounts: {}, scoresKept: 0 })
+    expect(text).toContain('This file\n  Design judge runs:')
+    expect(text).toContain('All files\n  Nothing counted yet.')
   })
 })

@@ -3,9 +3,10 @@ import { $guardrails, setGuardrail } from '@/stores/settingsStore'
 import Switch from './Switch'
 import RuleTable from './RuleTable'
 import BeautyLogTable from './BeautyLogTable'
+import JudgeGroup from './JudgeGroup'
 import styles from './Guardrails.module.css'
 
-/** SRS-15 FR-23: the Guardrails tab. One group for now, built so others can follow. */
+/** SRS-15 FR-23: the Guardrails tab. The Beauty linter group, then the Design judge group (SRS-16 FR-11). */
 function Guardrails() {
   const g = useStore($guardrails)
   const off = !g.suggest
@@ -31,6 +32,7 @@ function Guardrails() {
         <h4>Log</h4>
         <BeautyLogTable />
       </section>
+      <JudgeGroup />
     </div>
   )
 }

@@ -51,7 +51,9 @@ export async function runBeautyJudge({ shapeId, medium, category, mood } = {}, o
       message: dead ? r.text : r.summary,
       payload: {
         judgements: r.text, count: r.given.length, more: r.more, status: r.run.status, judge: r.run.judge,
-        requests: r.run.requests, cached: r.run.cached, cost: r.run.cost, picture: r.run.picture?.text ?? null,
+        requests: r.run.requests, cached: r.run.cached,
+        cost: { usd: r.cost?.usd ?? null, source: r.cost?.source ?? 'none', reported: r.run.cost.reported, unknown: r.run.cost.unknown },
+        picture: r.run.picture?.text ?? null,
         ...(r.run.failure ? { failedAt: r.run.failure.stage } : {}),
       },
     };

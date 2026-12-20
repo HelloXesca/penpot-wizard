@@ -23,7 +23,8 @@ import { ruleSwitches, activeRuleIds, $guardrails } from '@/stores/settingsStore
 import { $canvasSelection } from '@/stores/canvasSelectionStore';
 import { $fileSkills } from '@/stores/fileSkillsStore';
 import { $streamingMessage } from '@/stores/streamingMessageStore';
-import { bump, diffForLog, mergeCounts, C_FIELDS } from '@/stores/beautyLog';
+import { bump, diffForLog, mergeCounts, C_FIELDS, ALL_FIELDS } from '@/stores/beautyLog';
+import { isJudgeRuleId } from '@/utils/judgeLog';
 import { loadFile, saveFile, loadTotals, saveTotals, clearLog, CAPS } from '@/stores/beautyStorage';
 import { cleanLine, findingShapeIds } from '@/utils/beautySuggestions';
 import { createBoardAnalyser } from '@/utils/boardAnalysis';
@@ -495,6 +496,20 @@ export function resetLog() {
   clearLog();
   fileCounts = {}; totalCounts = {}; seen = []; scores = [];
   publishLogView();
+}
+
+/** SRS-16 FR-12.3: add judge counts ([[rule, field, n]]) to this file's and the total log. Level judge. Never throws. */
+export function countJudge(entries) {
+  try {
+    let any = false;
+    for (const e of Array.isArray(entries) ? entries : []) {
+      const [rule, field, n] = Array.isArray(e) ? e : [];
+      if (!isJudgeRuleId(rule) || !ALL_FIELDS.includes(field) || !Number.isInteger(n) || n <= 0) continue;
+      count(rule, 'judge', field, n);
+      any = true;
+    }
+    if (any) persist();
+  } catch { /* the log never breaks a run */ }
 }
 
 // ---------------------------------------------------------------- Analyse (FR-5.7)

@@ -1,12 +1,12 @@
-// @covers SRS-14 AC-1, AC-2, AC-3, AC-5, AC-6: from stream parts to ledger entries and totals.
+// @covers SRS-14 AC-1, AC-2, AC-3, AC-5, AC-6, SRS-16 AC-11: from stream parts to ledger entries and totals.
 import { installStorage } from '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { UsageRecorder, recordBackgroundTextCall, recordImageCall, setLookupDepsForTests, LOOKUP_DELAYS_MS } from '../usageRecorder'
+import { UsageRecorder, recordBackgroundTextCall, recordImageCall, recordDecisionCall, setLookupDepsForTests, LOOKUP_DELAYS_MS } from '../usageRecorder'
 import { StreamHandler } from '../streamingMessageUtils'
 import {
   $usageLedger, $usageSummary, loadUsage, recordUsage, resetUsageStoreForTests, setCostContext, markLive,
 } from '@/stores/usageStore'
-import { ingestOpenrouterModels, resetPriceCacheForTests } from '../usagePricing'
+import { ingestOpenrouterModels, resetPriceCacheForTests, estimateOpenAITextCost, getPriceCache } from '../usagePricing'
 import { $openrouterApiKey } from '@/stores/settingsStore'
 import { loadUsageFromStorage } from '../usageStorage'
 import { summarizeUsage, foldLedger, formatCost, MAX_ENTRIES } from '../usageLedger'
@@ -267,5 +267,81 @@ describe('SRS-14 FR-6.3, FR-7.1: folding and formats', () => {
     markLive('live-1')
     loadUsage(CONV)
     expect($usageLedger.get().entries[0].costSource).toBe('pending')
+  })
+})
+
+describe('SRS-16 AC-11 FR-12.1: one decision request is one ledger entry under Background', () => {
+  const decUsage = (over = {}) => ({ inputTokens: 1800, outputTokens: 40, totalTokens: 1840, cost: 0.0003, generationId: 'gen-d1', model: 'typesafe/jev-1.14', route: 'openrouter', ...over })
+
+  it('SRS-16 AC-11 FR-12.1: OpenRouter with a reported cost is a provider entry with the label, model, tokens and generation id, in the Background row', () => {
+    const r = recordDecisionCall({ conversationId: CONV, id: 'judge_a_0', judge: 'jev', route: 'openrouter', usage: decUsage() })
+    expect(r).toEqual({ cost: 0.0003, costSource: 'provider' })
+    const entries = $usageLedger.get().entries
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({
+      id: 'judge_a_0', agentId: 'background', kind: 'decision', label: 'Design judge (Jev)', modelId: 'typesafe/jev-1.14',
+      provider: 'openrouter', inputTokens: 1800, outputTokens: 40, cost: 0.0003, costSource: 'provider', generationId: 'gen-d1',
+    })
+    expect(entries[0].costKey).toBeUndefined()
+    const s = summarizeUsage(entries)
+    expect(s.cost).toBeCloseTo(0.0003, 10)
+    expect(s.agents.find((a) => a.agentId === 'background')).toMatchObject({ calls: 1 })
+  })
+
+  it('SRS-16 AC-11 FR-12.1: OpenRouter without a cost is unknown and a lookup is scheduled; the answer fills it in; without a generation id nothing is scheduled', async () => {
+    $openrouterApiKey.set('sk-or-test')
+    const timers = []
+    const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: { total_cost: 0.0009 } }) })
+    setLookupDepsForTests({ setTimeoutImpl: (fn, ms) => timers.push({ fn, ms }), fetch })
+    const r = recordDecisionCall({ conversationId: CONV, id: 'judge_b_0', judge: 'jev', route: 'openrouter', usage: decUsage({ cost: null }), tag: 'beauty-review' })
+    expect(r).toEqual({ cost: null, costSource: 'unknown' })
+    expect($usageLedger.get().entries[0]).toMatchObject({ costSource: 'unknown', tag: 'beauty-review' })
+    expect(timers.map((t) => t.ms)).toEqual([LOOKUP_DELAYS_MS[0]])
+    await timers.shift().fn()
+    expect($usageLedger.get().entries[0]).toMatchObject({ cost: 0.0009, costSource: 'lookup' })
+    recordDecisionCall({ conversationId: CONV, id: 'judge_b_1', judge: 'jev', route: 'openrouter', usage: decUsage({ cost: null, generationId: null }) })
+    expect(timers).toHaveLength(0)
+  })
+
+  it('SRS-16 AC-11 FR-12.1: OpenAI is priced with SRS-14 from the list; a list without the model and the shipped table give unknown; no tokens give unknown', () => {
+    ingestOpenrouterModels([{ id: 'openai/gpt-6-luna', pricing: { prompt: '0.0000001', completion: '0.0000005' } }], Date.now())
+    const u = decUsage({ model: 'gpt-6-luna', route: 'openai', cost: null, generationId: null })
+    const r = recordDecisionCall({ conversationId: CONV, id: 'judge_c_0', judge: 'luna', route: 'openai', usage: u })
+    const want = estimateOpenAITextCost('gpt-6-luna', { inputTokens: 1800, outputTokens: 40 }, getPriceCache())
+    expect(r).toMatchObject({ cost: want.cost, costSource: 'estimate', priceSource: 'openrouter-list' })
+    expect(r.cost).toBeCloseTo(1800 * 1e-7 + 40 * 5e-7, 10)
+    expect($usageLedger.get().entries[0]).toMatchObject({ provider: 'openai', label: 'Design judge (Luna)', costSource: 'estimate' })
+    // a list without the model: gpt-6-luna never matches the gpt-6-luna-healthcare row of the table
+    resetPriceCacheForTests()
+    ingestOpenrouterModels([{ id: 'openai/gpt-5.4-mini', pricing: { prompt: '0.00000075', completion: '0.0000045' } }], Date.now())
+    expect(recordDecisionCall({ conversationId: CONV, id: 'judge_c_1', judge: 'luna', route: 'openai', usage: u })).toEqual({ cost: null, costSource: 'unknown' })
+    expect(recordDecisionCall({ conversationId: CONV, id: 'judge_c_2', judge: 'luna', route: 'openai', usage: { ...u, inputTokens: 0, outputTokens: 0 } })).toEqual({ cost: null, costSource: 'unknown' })
+  })
+
+  it('SRS-16 AC-11 FR-12.1: an OpenAI entry priced with no list starts unknown and becomes an estimate when the list arrives', async () => {
+    localStorage.removeItem('openrouter_prices_v1')
+    resetPriceCacheForTests()
+    const list = { data: [{ id: 'openai/gpt-6-luna', pricing: { prompt: '0.0000001', completion: '0.0000005' } }] }
+    const fetchStub = vi.fn(async () => ({ ok: true, json: async () => list }))
+    vi.stubGlobal('fetch', fetchStub)
+    const u = decUsage({ model: 'gpt-6-luna', route: 'openai', cost: null, generationId: null })
+    const r = recordDecisionCall({ conversationId: CONV, id: 'judge_e_0', judge: 'luna', route: 'openai', usage: u })
+    expect(r).toEqual({ cost: null, costSource: 'unknown' })
+    expect($usageLedger.get().entries[0].costSource).toBe('unknown')
+    await vi.waitFor(() => expect($usageLedger.get().entries[0].costSource).toBe('estimate'))
+    expect($usageLedger.get().entries[0]).toMatchObject({ priceSource: 'openrouter-list' })
+    expect($usageLedger.get().entries[0].cost).toBeCloseTo(1800 * 1e-7 + 40 * 5e-7, 10)
+    vi.unstubAllGlobals()
+  })
+
+  it('SRS-16 AC-11 FR-12.1: no conversation returns the cost and writes nothing; no usage is unknown; a throwing ledger never throws', () => {
+    const r = recordDecisionCall({ conversationId: null, id: 'judge_d_0', judge: 'jev', route: 'openrouter', usage: decUsage() })
+    expect(r).toEqual({ cost: 0.0003, costSource: 'provider' })
+    expect($usageLedger.get().entries).toHaveLength(0)
+    expect(recordDecisionCall({ conversationId: CONV, id: 'judge_d_1', judge: 'jev', route: 'openrouter', usage: null })).toEqual({ cost: null, costSource: 'unknown' })
+    expect($usageLedger.get().entries[0]).toMatchObject({ inputTokens: 0, costSource: 'unknown', provider: 'openrouter' })
+    const get = vi.spyOn($usageLedger, 'get').mockImplementation(() => { throw new Error('boom') })
+    expect(recordDecisionCall({ conversationId: CONV, id: 'judge_d_2', judge: 'jev', route: 'openrouter', usage: decUsage() })).toEqual({ cost: null, costSource: 'unknown' })
+    get.mockRestore()
   })
 })

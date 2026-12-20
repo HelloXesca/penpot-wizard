@@ -16,6 +16,7 @@ import { fnv1a36 } from './judgeHash';
 import { safeName } from './selectionContext';
 import { cleanLine, findingShapeIds, eligibleSuggestions, allFindingsForCheck, plural } from './beautySuggestions';
 import { ruleName } from './beautyRulesInfo';
+import { formatCost } from './usageLedger';
 
 export const JUDGEMENT_MAX = 8; // FR-9.4
 export const JUDGEMENT_MAX_CHARS = 2000; // FR-9.4: the whole block, header and footer included
@@ -352,11 +353,20 @@ export function judgeResultText({ run, block = '' }) {
 }
 
 /** FR-12.2: the one line of the tool's message. P5 replaces the cost part with SRS-14's estimate. */
-export function summaryLine(run, count) {
+export function summaryLine(run, count, cost) {
   const requests = run?.requests ?? 0;
   const who = run?.judge === 'jev' ? 'Jev' : 'Luna';
-  const costPart = requests === 0 ? '' : (run?.cost?.unknown ?? 0) === 0 ? `, $${(run?.cost?.reported ?? 0).toFixed(4)}` : ', cost unknown';
+  // SRS-16 FR-12.2: with `cost` (judgeRunCost of the run's priced requests) the part is the run's one number
+  const costPart = cost ? costText(cost)
+    : requests === 0 ? '' : (run?.cost?.unknown ?? 0) === 0 ? `, $${(run?.cost?.reported ?? 0).toFixed(4)}` : ', cost unknown';
   return `Design judge (${who}): ${plural(requests, 'request')}${(run?.cached ?? 0) > 0 && !requests ? ' (from the cache)' : ''}, ${plural(count, 'judgement')}${costPart}`;
+}
+
+/** SRS-16 FR-12.2: ', $0.0008' | ', about $0.0008' | ', cost unknown' | '' (cost: judgeRunCost of a run; judgeLog re-exports this). */
+export function costText(cost) {
+  if (!cost || cost.source === 'none') return '';
+  if (cost.source === 'unknown') return ', cost unknown';
+  return `, ${formatCost(cost.usd, { estimated: cost.source === 'estimate', precise: true })}`;
 }
 
 /** The object recordGiven takes for an item. */
