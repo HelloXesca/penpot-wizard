@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-21
 **Title:** The Diagnosis panel (SRS-19, renamed in v0.3) gets a "By surface" view that nests layers inside the shape that visually encloses them, a summary per screen, probable roles (button, card, area), flags for common problems, and a restrained use of colour so the richer tree stays easy to scan
-**Version:** 0.2
-**Status:** Draft, for review. Decisions D-1 to D-9 confirmed by the product owner on 2026-12-20 (D-8 and D-9 after part 1)
+**Version:** 0.3
+**Status:** Draft, for review. Decisions D-1 to D-13 confirmed by the product owner on 2026-12-20 (D-8 and D-9 after part 1; D-10 to D-13 answer Q-1 to Q-4 on 2026-12-21)
 **Last updated:** 2026-12-20
 **Depends on:** SRS-19 v0.3 (Diagnosis panel, `GET_FILE_TREE`), branch `fix/file-tree-header-icon`
 
@@ -96,7 +96,7 @@ The panel stays read only. It explains the file and does not change it.
   - The summary (FR-4) counts the stack once as a shape and adds "N stacked" for the extra members.
 
 ### FR-4: Summary per screen
-- **FR-4.1** In the surface view, each screen row has a summary line under its name. It shows counts of texts, shapes (containers), groups, boards, images and other layers in that screen, at every depth that was read. The counts add up to the number of layers read in that screen.
+- **FR-4.1** In the surface view, each screen row has a summary line under its name. It shows counts of texts, shapes (containers), groups, boards, images and other layers in that screen, at every depth that was read. The counts, plus the number of extra stack members shown as "N stacked" (FR-3.9), add up to the number of layers read in that screen (D-11).
 - **FR-4.2** The summary also counts loose layers: layers directly under the screen in Penpot that gained a surface parent. They would be grouped if the screen were organised. The line reads, for example, "34 layers · 12 texts · 8 shapes · 2 images · 14 loose".
 - **FR-4.3** A count of 0 is left out. A screen with no layers shows no summary line.
 
@@ -167,6 +167,10 @@ The panel stays read only. It explains the file and does not change it.
 | D-7 | No design changes in this SRS. A "Group these" action is a later SRS | Confirmed |
 | D-8 | Containers whose boxes match within `t` (a card and its same-size copy, for example) are one object: one row with a "+N stacked" tag. They do not nest inside each other (FR-3.8, FR-3.9) | Confirmed |
 | D-9 | "Could be a component" considers only layers that hold other layers, so plain same-size texts or rectangles are not flagged | Confirmed |
+| D-10 | Q-1: what nests under a stack is decided by the top layer's box only (FR-3.8 step 3, as built and modelled). FR-3.9's "inside any member" means "inside the stack's top" | Confirmed |
+| D-11 | Q-2: the summary's kind counts plus "N stacked" add up to the number of layers (FR-4.1 reworded) | Confirmed |
+| D-12 | Q-3: for groups and boards, "the same kinds of children" in FR-6.5 uses their real children's kinds, so same-size groups with different content are not flagged | Confirmed |
+| D-13 | Q-4: masks and boolean shapes are not "could be a component" candidates for now | Confirmed |
 
 ## 9. Acceptance criteria
 
@@ -295,7 +299,7 @@ Not done in parts 1 and 1b: FR-1, FR-2.1 panel side (the store sending the flag)
 - **A-21** A container with real children (rectangles, ellipses and images have none in the `GET_FILE_TREE` reply) is kept out of stacking in `buildSurfaceView`, so no layer could be hidden inside a non-top member. `pickStacks` itself is the model's rule unchanged.
 - **A-22** A-13 still applies to equal-area containers that are not stacked. Two identical boxes are now one stack (D-8), not nested.
 
-### 11.3 Open questions (part 1b)
+### 11.3 Open questions (part 1b), answered by D-10 to D-13 on 2026-12-21
 
 - **Q-1** FR-3.9 says "layers inside any member nest under that row", while FR-3.8 step 3 says the surface rule runs on the tops. The build follows FR-3.8 and the model (A-16). The two differ only for a layer that is inside a member and pokes more than `t` out of the top.
 - **Q-2** FR-4.1 says the kind counts add up to the number of layers. With stacks, the kind counts plus "stacked" do (A-19). The wording of FR-4.1 may need that line.
