@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  DECISION_ENDPOINTS, ASSET_KEY_RE, DecisionError, decide, judgeRoute, currentJudgeRoute, newAssetKey, normalizeAnswers,
+  DECISION_ENDPOINTS, ASSET_KEY_RE, DecisionError, decide, judgeRoute, newAssetKey, normalizeAnswers,
 } from '../decisionClient'
 import { JUDGE_MODELS } from '../../assets/judgeQuestions'
 
@@ -476,9 +476,7 @@ describe('SRS-20 AC-11 FR-10.3 route and key state (FR-2.2, FR-2.4)', () => {
     for (const r of rows) expect(JSON.stringify(judgeRoute({ judge: r.judge, ...settingsOf(r), models: MODELS }))).not.toMatch(/sk-o[ar]/)
   })
 
-  it('SRS-16 AC-2 currentJudgeRoute and the default key read the settings', async () => {
-    expect(await currentJudgeRoute('luna')).toMatchObject({ available: true, route: 'openai' })
-    expect(await currentJudgeRoute('jev')).toMatchObject({ available: false, reason: 'no-route', needs: 'openrouter' })
+  it('SRS-16 AC-2 the default key reads the settings', async () => {
     const f = fakeFetch(json(OA_REPLY))
     await decide({ judge: 'luna', route: 'openai', picture: PICTURE, context: CONTEXT, questions: QUESTIONS, models: MODELS, fetchImpl: f })
     expect(f.calls[0].init.headers.Authorization).toBe('Bearer sk-oa-STORE')

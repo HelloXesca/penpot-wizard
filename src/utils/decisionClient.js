@@ -82,11 +82,6 @@ async function judgeSettings() {
   };
 }
 
-/** judgeRoute() on the current settings. No production caller since SRS-20 P2 (guardrailRoutingStore.decisionRouteNow replaces it); P5 removes it (FR-10.3). */
-export async function currentJudgeRoute(judge) {
-  return judgeRoute({ judge, ...(await judgeSettings()) });
-}
-
 const settingsKey = async (route) => (await judgeSettings()).keys[route];
 
 /** FR-1.5: `img-` + 8 hex from crypto.getRandomValues (4 bytes). */

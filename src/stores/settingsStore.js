@@ -16,7 +16,6 @@ import { ingestOpenrouterModels } from '@/utils/usagePricing';
 import { atom, computed } from 'nanostores';
 import { persistentAtom } from '@nanostores/persistent';
 import OpenAI from 'openai';
-import { BEAUTY_RULES, ruleInfo, switchesFor } from '@/utils/beautyRulesInfo';
 import {
   PROVIDERS,
   buildOpenaiModels,
@@ -481,49 +480,6 @@ export function setGuardrail(key, value) {
   $guardrails.set({ ...$guardrails.get(), [key]: value });
 }
 
-/** SRS-16 FR-11.7: which judge answers ('jev' or 'luna'); anything else does nothing. */
-export function setJudgeModel(value) {
-  if (!JUDGE_MODELS_SETTING.includes(value)) return;
-  $guardrails.set({ ...$guardrails.get(), judgeModel: value });
-}
-
-/** SRS-16 FR-11.2: the judge is active only under SRS-15's master switch. */
-export const judgeEnabled = (g = $guardrails.get()) => g.suggest === true && g.judge === true;
-
-export function setRuleSwitch(ruleId, which, value) {
-  if ((which !== 'show' && which !== 'suggest') || typeof value !== 'boolean' || typeof ruleId !== 'string') return;
-  const g = $guardrails.get();
-  const prev = g.rules?.[ruleId] ?? {};
-  const entry = { ...prev, [which]: value };
-  // an override equal to the default is dropped, so a later release can change the default (FR-8.4)
-  if (entry[which] === ruleInfo(ruleId)[which]) delete entry[which];
-  const rules = { ...g.rules };
-  if (Object.keys(entry).length) rules[ruleId] = entry;
-  else delete rules[ruleId];
-  $guardrails.set({ ...g, rules });
-}
-
-/** FR-23.4 "Reset to defaults": the rule table's switches only. */
-export function resetGuardrailRules() {
-  $guardrails.set({ ...$guardrails.get(), rules: {} });
-}
-
-export function ruleSwitches(ruleId, g = $guardrails.get()) {
-  return switchesFor(g.rules, ruleId);
-}
-
-/**
- * Rules that must run. 'row': rules shown in the list, or suggested while suggestions are on.
- * 'suggest': rules that may be given to the agent. A rule with both off does not run (FR-10.2).
- */
-export function activeRuleIds(g = $guardrails.get(), purpose = 'row') {
-  return BEAUTY_RULES.filter((r) => {
-    const sw = ruleSwitches(r.id, g);
-    if (purpose === 'suggest') return sw.suggest;
-    return sw.show || (g.suggest && sw.suggest);
-  }).map((r) => r.id);
-}
-
 // --- SRS-20 Guardrails v2 and Models switches (FR-11). P5 reads the Models atoms (P2 and P4 read the rest). ---
 // Keys: guardrails.v2, decisionModel, decisionsEnabled, imagesEnabled, levelEnabled, decisionModelNote.
 const boolOn = { encode: (v) => String(v), decode: (v) => v !== 'false' };
@@ -535,7 +491,7 @@ export const $decisionModel = persistentAtom('decisionModel', 'luna', { encode: 
 export const $decisionsEnabled = persistentAtom('decisionsEnabled', true, boolOn);
 export const $imagesEnabled = persistentAtom('imagesEnabled', true, boolOn);
 export const $levelEnabled = persistentAtom('levelEnabled', { ...LEVEL_ENABLED_DEFAULT }, { encode: JSON.stringify, decode: decodeLevelEnabled });
-/** true = the FR-11.4 note has not been shown yet (P4 shows DECISION_MODEL_NOTE, then sets it back to false). */
+/** true = the FR-11.4 note is due. The Guardrails tab does not show it (no model details there, SRS-20 issue I-2); nothing reads it yet. */
 export const $decisionModelNote = persistentAtom('decisionModelNote', false, bool);
 
 const OLD_GUARDRAILS_KEY = 'guardrails';
