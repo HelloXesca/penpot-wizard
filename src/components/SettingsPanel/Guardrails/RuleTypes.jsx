@@ -54,7 +54,7 @@ function RuleTypes({ onOpenModels }) {
                   label={`${type.name} rules on`}
                   onToggle={() => $guardrailsV2.set(withTypeOn($guardrailsV2.get(), type.id, !on))}
                 />
-                <span aria-hidden="true">On</span>
+                <span aria-hidden="true">{on ? 'On' : 'Off'}</span>
               </div>
             </div>
           )

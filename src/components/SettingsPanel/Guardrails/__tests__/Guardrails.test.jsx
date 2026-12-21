@@ -101,6 +101,8 @@ describe('SRS-20 AC-2 the intro and the rule types', () => {
     expect(V().types).toEqual({ opinion: { on: false } })
     expect(JSON.stringify(V().rules)).toBe(rulesBefore)
     expect(checked(byLabel('Opinion rules on'))).toBe('false')
+    expect(byLabel('Opinion rules on').parentElement.textContent).toBe('Off')
+    expect(byLabel('Lint rules on').parentElement.textContent).toBe('On')
     expect(JSON.parse(stored()).types).toEqual({ opinion: { on: false } })
   })
 
