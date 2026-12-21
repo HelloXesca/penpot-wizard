@@ -59,7 +59,7 @@ Findings that have **Show me** on appear in a list under the message box. Open i
 
 Opinion rules use a decision model, chosen in **Settings > Models** in the **Decisions** row. Turn the row off and Opinion rules do not run. The Opinion card then says "Not running: Decisions is off in Models."
 
-- With OpenAI as your provider, the model is "OpenAI: gpt-6-luna (Luna Decisions)". It runs on the OpenAI Decisions endpoint.
+- With OpenAI as your provider, the model is "OpenAI: gpt-6-luna (Decisions)". It runs on the OpenAI Decisions endpoint.
 - With OpenRouter as your provider, you can choose Luna Decisions or TypeSafe Jev. Jev is only offered when OpenRouter is your primary provider. The OpenRouter picker lists them under their OpenRouter names (OpenAI and TypeSafe).
 
 The decision model uses the key of your primary provider. There is no separate key.

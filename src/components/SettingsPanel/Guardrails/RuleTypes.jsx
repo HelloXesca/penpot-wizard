@@ -1,4 +1,5 @@
 import { useStore } from '@nanostores/react'
+import { CalculatorIcon, EyeIcon } from '@heroicons/react/24/outline'
 import {
   $guardrailsV2, $decisionsEnabled, $decisionModel, $primaryProvider, $openaiApiKey, $openrouterApiKey,
   $isValidatedOpenai, $isValidatedOpenrouter,
@@ -31,7 +32,10 @@ function RuleTypes({ onOpenModels }) {
           return (
             <div key={type.id} className={styles.card} data-type={type.id}>
               <div className={styles.cardHead}>
-                <span className={styles.badge}>{type.name}</span>
+                <span className={styles.typeTitle}>
+                  {type.id === 'lint' ? <CalculatorIcon className={styles.typeIcon} aria-hidden="true" /> : <EyeIcon className={styles.typeIcon} aria-hidden="true" />}
+                  <span className={styles.badge}>{type.name}</span>
+                </span>
                 <span className={styles.count}>{typeCount(type.id)} rules</span>
               </div>
               <p className={styles.cardText}>{type.purpose}</p>

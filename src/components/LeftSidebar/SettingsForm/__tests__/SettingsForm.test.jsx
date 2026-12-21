@@ -116,7 +116,7 @@ describe('SRS-20 AC-10: Images and Decisions rows', () => {
   it('SRS-20 AC-10 FR-9.3, FR-9.8: Decisions on OpenAI is static text, with no select or combobox in the row', () => {
     openSteps()
     const row = q('#decision-model').closest('div[class*="modelRow"]')
-    expect(q('#decision-model').textContent).toBe('OpenAI: gpt-6-luna (Luna Decisions)')
+    expect(q('#decision-model').textContent).toBe('OpenAI: gpt-6-luna (Decisions)')
     expect(row.querySelector('select, [role="combobox"], input:not([role="switch"]), [disabled]')).toBeNull()
     expect(q('#decisions-help').textContent).toBe('Used by Opinion rules in Guardrails. A separate model from your text models.')
     expect(row.textContent).toContain('OpenAI')
@@ -168,7 +168,7 @@ describe('SRS-20 AC-9 / AC-10: the Summary', () => {
     S.$levelEnabled.set({ ...ALL_ON, high: false })
     S.$imagesEnabled.set(false)
     render()
-    expect(summary()).toMatchObject({ High: 'Off', Images: 'Off', Decisions: 'gpt-6-luna (Luna Decisions)', Low: 'gpt-6-luna' })
+    expect(summary()).toMatchObject({ High: 'Off', Images: 'Off', Decisions: 'gpt-6-luna (Decisions)', Low: 'gpt-6-luna' })
     act(() => S.setDecisionsEnabled(false))
     expect(summary().Decisions).toBe('Off')
   })

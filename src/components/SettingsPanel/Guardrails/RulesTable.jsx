@@ -10,6 +10,7 @@ import {
   headerControlLabel,
 } from '@/utils/guardrailTableView'
 import Toggle from './Toggle'
+import TopicArt from './TopicArt'
 import styles from './Guardrails.module.css'
 
 const set = (fn) => $guardrailsV2.set(fn($guardrailsV2.get()))
@@ -69,7 +70,7 @@ function RulesTable() {
         </thead>
         {topicGroups(filter).map((group) => (
           <tbody key={group.id}>
-            <tr><th scope="rowgroup" colSpan={5} className={styles.topic}>{group.label}</th></tr>
+            <tr><th scope="rowgroup" colSpan={5} className={styles.topic}><span className={styles.topicHead}>{group.label}<TopicArt topic={group.id} /></span></th></tr>
             {group.rules.flatMap((rule) => {
               const multi = isMultiLevel(rule)
               const open = multi && expanded.has(rule.id)
@@ -82,9 +83,10 @@ function RulesTable() {
                           {open ? <ChevronDownIcon aria-hidden="true" /> : <ChevronRightIcon aria-hidden="true" />}
                         </button>
                       )}
+                      {!multi && <span className={styles.chevronSpace} aria-hidden="true" />}
                       <span className={styles.ruleName}>{rule.name}</span>
                       <a
-                        className={styles.info}
+                        className={`${styles.info} ${styles[`info_${rule.type}`]}`}
                         href={ruleLinkUrl(rule.id)}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -97,7 +99,7 @@ function RulesTable() {
                     </div>
                     <span className={styles.summary}>{rule.summary}</span>
                   </th>
-                  <td className={styles.typeCell}>{rule.type === 'lint' ? 'Lint' : 'Opinion'}</td>
+                  <td className={styles.typeCell}><span className={`${styles.typeDot} ${styles[`typeDot_${rule.type}`]}`} aria-hidden="true" />{rule.type === 'lint' ? 'Lint' : 'Opinion'}</td>
                   {COLUMN_INFO.map((c) => (
                     <td key={c.id} className={styles.switchCell}>
                       {multi ? (
