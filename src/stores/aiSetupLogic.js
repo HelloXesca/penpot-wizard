@@ -3,6 +3,8 @@
 // Capabilities: text and image (embeddings were removed from the setup, SRS-4 D-1).
 // Providers: 'openai' | 'openrouter'.
 
+import { JUDGE_MODELS, DECISION_MODELS } from '../assets/judgeQuestions';
+
 export const PROVIDERS = ['openai', 'openrouter'];
 
 // FR-4.2a: default image model per provider, in fallback order. Checked against the providers'
@@ -33,6 +35,86 @@ export const LEVEL_INFO = {
 export const TIERS = ['luna', 'terra', 'sol', 'astra'];
 
 export const isLevel = (level) => LEVELS.includes(level);
+
+/** SRS-20 FR-11.6: the levels shown in the picker; all on by default. */
+export const LEVEL_ENABLED_DEFAULT = Object.freeze({ ultra: true, high: true, medium: true, low: true });
+
+/** FR-11.6, FR-8.2: a stored value to the four booleans; a bad value, or every level off, reads as all on. */
+export function decodeLevelEnabled(raw) {
+  let v;
+  try { v = JSON.parse(raw); } catch { return { ...LEVEL_ENABLED_DEFAULT }; }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return { ...LEVEL_ENABLED_DEFAULT };
+  const out = Object.fromEntries(LEVELS.map((l) => [l, typeof v[l] === 'boolean' ? v[l] : true]));
+  return LEVELS.some((l) => out[l]) ? out : { ...LEVEL_ENABLED_DEFAULT };
+}
+
+/**
+ * FR-11.6. Pure. `migrateImagesEnabledOnce` (settingsStore) runs it once at load and, for an old "off", sets the
+ * selection to the provider's default (`pickDefaultModel`).
+ */
+export const imagesEnabledFromLegacy = (selectedImageModel, imageList) =>
+  !(selectedImageModel === '' && Array.isArray(imageList) && imageList.length > 0);
+
+// --- SRS-20 P5: Models switches ---
+
+/** FR-8.3: levels from the cheapest up; the start level is the first one that is on. */
+export const LEVELS_LOW_FIRST = ['low', 'medium', 'high', 'ultra'];
+
+/** FR-8.3: the lowest level that is on (DEFAULT_LEVEL if the value is broken). */
+export function startLevelOf(enabled) {
+  return LEVELS_LOW_FIRST.find((l) => enabled?.[l] === true) ?? DEFAULT_LEVEL;
+}
+
+/** FR-8.4: the levels the picker lists, in LEVELS order (Ultra first). */
+export const enabledLevels = (enabled) => LEVELS.filter((l) => enabled?.[l] === true);
+
+/** FR-8.2: true when `level` is the only level that is on (its switch is locked). */
+export const isLastLevelOn = (enabled, level) => {
+  const on = enabledLevels(enabled);
+  return on.length === 1 && on[0] === level;
+};
+
+/** FR-8.1, FR-8.2: the next value; the same object when the change is refused. */
+export function withLevelEnabled(enabled, level, on) {
+  if (!isLevel(level) || typeof on !== 'boolean') return enabled;
+  if (enabled[level] === on) return enabled;
+  if (!on && isLastLevelOn(enabled, level)) return enabled;
+  return { ...enabled, [level]: on };
+}
+
+/**
+ * FR-8.3 (Quint toggleTextLevel): where the picker goes after the levels changed, between turns.
+ * Moves to the start level when the picker's level is off, or when the user has not picked since the last turn.
+ */
+export function pickerAfterLevelChange({ enabled, picker, chosen }) {
+  const offNow = !enabled[picker];
+  return {
+    picker: offNow || !chosen ? startLevelOf(enabled) : picker,
+    chosen: offNow ? false : chosen,
+  };
+}
+
+/** FR-9.4: 'jev' only with OpenRouter as the primary provider; anything else is 'luna'. */
+export const decisionModelFor = (wanted, primaryProvider) =>
+  (wanted === 'jev' && primaryProvider === 'openrouter' ? 'jev' : 'luna');
+
+/** FR-9.6: the slug the request uses, '' with no provider. */
+export const decisionSlug = (decisionModel, primaryProvider) =>
+  JUDGE_MODELS[decisionModel]?.[primaryProvider] || '';
+
+/** FR-9.3, FR-9.8, D-10: the static text shown with OpenAI. */
+export const OPENAI_DECISION_TEXT = `OpenAI: ${JUDGE_MODELS.luna.openai} (Decisions)`;
+
+/** FR-9.5, FR-9.8: the Summary text: the slug, plus " (Decisions)" on OpenAI. */
+export const decisionSummaryText = (decisionModel, primaryProvider) => {
+  const slug = decisionSlug(decisionModel, primaryProvider);
+  return primaryProvider === 'openai' && slug ? `${slug} (Decisions)` : slug;
+};
+
+// SRS-20 FR-9.7: decision models are never text or image models. Ids that contain "decisions", plus the slugs of
+// DECISION_MODELS (the OpenRouter decision models). NOT JUDGE_MODELS.luna.openai: `gpt-6-luna` is also the text model.
+const DECISION_SLUGS = new Set(DECISION_MODELS.map((m) => m.name));
+export const isDecisionModelId = (id) => /decisions/i.test(String(id)) || DECISION_SLUGS.has(id);
 
 /** FR-1.2: text of one picker option, e.g. "High · Harder tasks, slower · gpt-6.3-sol". */
 export const levelOptionText = (level, modelId) =>
@@ -126,9 +208,9 @@ export function buildOpenaiModels(apiModels = []) {
   const toModel = (m) => ({ id: m.id, name: m.id, provider: 'openai' });
   return {
     text: sorted
-      .filter((m) => !OPENAI_IMAGE_PATTERN.test(m.id) && !OPENAI_NON_CHAT_PATTERN.test(m.id))
+      .filter((m) => !OPENAI_IMAGE_PATTERN.test(m.id) && !OPENAI_NON_CHAT_PATTERN.test(m.id) && !isDecisionModelId(m.id))
       .map(toModel),
-    image: sorted.filter((m) => OPENAI_IMAGE_PATTERN.test(m.id)).map(toModel),
+    image: sorted.filter((m) => OPENAI_IMAGE_PATTERN.test(m.id) && !isDecisionModelId(m.id)).map(toModel),
   };
 }
 
@@ -152,14 +234,15 @@ export function buildOpenrouterModels(apiModels = []) {
     text: apiModels
       .filter((m) => {
         const params = m.supported_parameters || [];
-        return params.includes('structured_outputs')
+        return !isDecisionModelId(m.id)
+          && params.includes('structured_outputs')
           && params.includes('tools')
           && (m.architecture?.input_modalities || []).includes('text');
       })
       .map(toModel)
       .sort(byName),
     image: apiModels
-      .filter((m) => (m.architecture?.output_modalities || []).includes('image'))
+      .filter((m) => !isDecisionModelId(m.id) && (m.architecture?.output_modalities || []).includes('image'))
       .map(toModel)
       .sort(byName),
   };

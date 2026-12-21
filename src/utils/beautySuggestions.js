@@ -1,6 +1,8 @@
 // SRS-15 FR-5.6, FR-21: pure helpers for what the beauty check says to the agent. No store
 // imports: the tools and the tests pass state in.
-import { ruleName, switchesFor } from './beautyRulesInfo';
+import { ruleName } from './beautyRulesInfo';
+import { LEVELS } from './guardrailRules';
+import { LEVEL_WORD, lintLevel, routes, routeRequest } from './guardrailRouting';
 
 export const SUGGESTION_MAX = 15;
 export const SUGGESTION_MAX_CHARS = 3000;
@@ -47,22 +49,18 @@ export function turnChecks(f, context) {
 }
 
 /**
- * FR-21.3: which findings may go to the agent. Each failed finding is counted in the first
- * field of `leftOut` whose test it fails. `guards` is a test option that switches one guard off
- * (the mutants of specs/quint/srs15_guardrails.qnt). `promoted` (SRS-16): keys of hints that pass the
- * "Include hints" test because the judge confirmed them.
+ * FR-21.3, SRS-20 FR-5.1, FR-5.3: which findings may go to the agent. Each failed finding is counted in the first
+ * field of `leftOut` whose test it fails. `column` is 'send' (channel A, while drawing) or 'end' (end of turn).
+ * `levelOf(finding)` is the level the finding is routed at (lintLevel by default). `guards` is a test option that
+ * switches one guard off (the mutants of specs/quint/srs15_guardrails.qnt).
  */
-export function eligibleSuggestions(findings, { settings, ignored = {}, dismissed = {}, context = null, guards = {}, promoted = null } = {}) {
+export function eligibleSuggestions(findings, { v2, column = 'send', levelOf = lintLevel, ignored = {}, dismissed = {}, context = null, guards = {} } = {}) {
   const g = { toggles: true, baseline: true, touched: true, dismissed: true, ...guards };
-  // SRS-16 FR-9.2: keys of hints the judge confirmed pass the hints test (and only that test)
-  const up = promoted instanceof Set ? promoted : new Set(promoted ?? []);
-  const leftOut = { switches: 0, hints: 0, stale: 0, ignored: 0, dismissed: 0, baseline: 0, untouched: 0, untracked: 0 };
+  const route = column === 'end' ? 'end' : 'draw';
+  const leftOut = { notSent: 0, stale: 0, ignored: 0, dismissed: 0, baseline: 0, untouched: 0, untracked: 0 };
   const eligible = [];
   for (const f of findings) {
-    if (g.toggles) {
-      if (!settings?.suggest || !switchesFor(settings.rules, f.rule).suggest) { leftOut.switches += 1; continue; }
-      if (f.level !== 'warning' && !settings.includeHints && !up.has(f.key)) { leftOut.hints += 1; continue; }
-    }
+    if (g.toggles && !routes(route, v2, f.rule, levelOf(f))) { leftOut.notSent += 1; continue; }
     if (f.stale) { leftOut.stale += 1; continue; }
     if (g.dismissed && (dismissed[f.key] || ignored[f.key])) {
       leftOut[dismissed[f.key] ? 'dismissed' : 'ignored'] += 1;
@@ -80,19 +78,19 @@ export function eligibleSuggestions(findings, { settings, ignored = {}, dismisse
 }
 
 /**
- * FR-21.11: every finding for beauty-check, tagged and sorted. No baseline, touched, hint or stale
- * filter: only the switches leave findings out. `guards` is a test option (toggles, dismissed).
+ * FR-21.11, SRS-20 FR-5.9: every finding for beauty-check, tagged and sorted. No baseline, touched or stale
+ * filter: only a rule that is off (no live switch) leaves findings out. `guards` is a test option (toggles, dismissed).
  * @returns {{ findings: Array<{ finding, age: 'new'|'older'|'unknown', closed: null|{ by: 'agent'|'user', reason: string }, stale: boolean }>,
- *             leftOut: { switches: number, badKey: number },
- *             counts: { open, warnings, hints, new, older, notTracked, dismissed, ignored, stale } }}
+ *             leftOut: { off: number, badKey: number },
+ *             counts: { open, issues, warnings, hints, new, older, notTracked, dismissed, ignored, stale } }}
  */
-export function allFindingsForCheck(findings, { settings, ignored = {}, dismissed = {}, context = null, guards = {} } = {}) {
+export function allFindingsForCheck(findings, { v2, levelOf = lintLevel, ignored = {}, dismissed = {}, context = null, guards = {} } = {}) {
   const g = { toggles: true, dismissed: true, ...guards };
-  const leftOut = { switches: 0, badKey: 0 };
+  const leftOut = { off: 0, badKey: 0 };
   const out = [];
   findings.forEach((f, index) => {
     if (!KEY_RE.test(f.key ?? '')) { leftOut.badKey += 1; return; }
-    if (g.toggles && (!settings?.suggest || !switchesFor(settings.rules, f.rule).suggest)) { leftOut.switches += 1; return; }
+    if (g.toggles && !routeRequest(v2, f.rule, levelOf(f))) { leftOut.off += 1; return; }
     let closed = null;
     if (g.dismissed && dismissed[f.key]) closed = { by: 'agent', reason: dismissed[f.key].reason ?? '' };
     else if (g.dismissed && ignored[f.key]) closed = { by: 'user', reason: ignored[f.key].reason === 'hide' ? 'hidden for now' : 'not a problem' };
@@ -101,16 +99,17 @@ export function allFindingsForCheck(findings, { settings, ignored = {}, dismisse
       const t = turnChecks(f, context);
       age = !t.inBaseline && t.touched ? 'new' : 'older';
     }
-    const warning = f.level === 'warning';
-    const rank = closed ? 4 : (warning ? 0 : 2) + (age === 'new' ? 0 : 1);
+    const rank = closed ? 2 * LEVELS.length : 2 * LEVELS.indexOf(levelOf(f)) + (age === 'new' ? 0 : 1);
     out.push({ finding: f, age, closed, stale: !!f.stale, rank, index });
   });
   out.sort((a, b) => a.rank - b.rank || (Number(b.finding.excess) || 0) - (Number(a.finding.excess) || 0) || a.index - b.index);
   const open = out.filter((t) => !t.closed);
+  const at = (l) => open.filter((t) => levelOf(t.finding) === l).length;
   const counts = {
     open: open.length,
-    warnings: open.filter((t) => t.finding.level === 'warning').length,
-    hints: open.filter((t) => t.finding.level !== 'warning').length,
+    issues: at('issue'),
+    warnings: at('warning'),
+    hints: at('hint'),
     new: open.filter((t) => t.age === 'new').length,
     older: open.filter((t) => t.age === 'older').length,
     notTracked: open.filter((t) => t.age === 'unknown').length,
@@ -151,7 +150,7 @@ function jsonOf(f, withMeasured = true) {
   return JSON.stringify(body);
 }
 
-function lineOf(f, mode = 0, { tag = f.level, keyed = true, brief = false } = {}) {
+function lineOf(f, mode = 0, { tag = LEVEL_WORD[lintLevel(f)], keyed = true, brief = false } = {}) {
   const path = (f.owner?.path ?? []).map(cleanLine).join(' \u203a ');
   let message = stop(cleanLine(f.message));
   const fix = !brief && f.fix?.text ? ` Fix: ${stop(cleanLine(f.fix.text))}` : '';
@@ -174,8 +173,11 @@ const HEADER = [
 ];
 const FOOTER = '</beauty-suggestions>';
 
-/** @returns {{ block: string, given: object[], more: number }} */
-export function formatSuggestionsBlock(findings) {
+/**
+ * `resent` (D-7): a Set of keys given earlier in this message and still open; such a line says so.
+ * @returns {{ block: string, given: object[], more: number }}
+ */
+export function formatSuggestionsBlock(findings, { resent = null } = {}) {
   const usable = findings.filter((f) => KEY_RE.test(f.key ?? ''));
   if (!usable.length) return { block: '', given: [], more: 0 };
   const lines = [];
@@ -184,7 +186,7 @@ export function formatSuggestionsBlock(findings) {
   let used = fixed;
   for (const f of usable) {
     if (given.length >= SUGGESTION_MAX) break;
-    const line = lineOf(f);
+    const line = lineOf(f, 0, resent?.has(f.key) ? { tag: `${LEVEL_WORD[lintLevel(f)]}, given earlier, still open` } : {});
     const rest = usable.length - given.length - 1;
     const tailLen = rest > 0 ? `and ${rest} more; call beauty-check`.length + 1 : 0;
     if (used + line.length + 1 + tailLen > SUGGESTION_MAX_CHARS) break;
@@ -199,7 +201,7 @@ export function formatSuggestionsBlock(findings) {
 }
 
 function tagOf(t) {
-  const level = t.finding.level === 'warning' ? 'warning' : 'hint';
+  const level = LEVEL_WORD[lintLevel(t.finding)];
   if (t.closed) {
     const why = cleanLine(t.closed.reason).slice(0, REASON_MAX_CHARS);
     return t.closed.by === 'agent'
@@ -248,12 +250,11 @@ export function leftOutNote(leftOut = {}) {
   const older = n('baseline') + n('untouched');
   const closed = n('dismissed') + n('ignored');
   if (older) parts.push(`${older} from before this turn or about shapes you did not change`);
-  if (n('hints')) parts.push(plural(n('hints'), 'hint'));
-  if (n('switches')) parts.push(`${n('switches')} from rules that are switched off`);
+  if (n('notSent')) parts.push(`${n('notSent')} set not to be sent`);
   if (closed) parts.push(`${closed} already dismissed or ignored`);
   if (n('stale')) parts.push(`${n('stale')} that may be out of date`);
   if (n('untracked')) parts.push(`${n('untracked')} not tracked (this turn's changes are unknown)`);
-  const total = older + n('hints') + n('switches') + closed + n('stale') + n('untracked');
+  const total = older + n('notSent') + closed + n('stale') + n('untracked');
   if (!total) return '';
   return `${total} other ${total === 1 ? 'finding is' : 'findings are'} not listed here: ${parts.join(', ')}. Call beauty-check to see every finding.`;
 }

@@ -1,4 +1,4 @@
-// SRS-15 AC-20: the Guardrails tab (FR-23, FR-8.2, FR-10).
+// SRS-20 AC-2 (FR-2, FR-10.1), AC-3 (FR-3, FR-4.4, NFR-3) and AC-13 (FR-12.1): the Guardrails tab.
 import '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { act } from 'react'
@@ -12,22 +12,42 @@ vi.mock('@/components/LeftSidebar/Tools/Tools', () => ({ default: () => <div>too
 vi.mock('@/components/LeftSidebar/Skills/Skills', () => ({ default: () => <div>skills</div> }))
 
 const settings = await import('@/stores/settingsStore')
-const store = await import('@/stores/beautyLintStore')
-const { bump } = await import('@/stores/beautyLog')
+const routing = await import('@/stores/guardrailRoutingStore')
+const rules = await import('@/utils/guardrailRules')
+const v2lib = await import('@/utils/guardrailSettings')
+const view = await import('@/utils/guardrailTableView')
 const { default: Guardrails } = await import('../Guardrails')
 const { default: SettingsPanel } = await import('@/components/SettingsPanel/SettingsPanel')
-const { default: BeautyRow } = await import('@/components/Chat/Footer/BeautyRow')
+
+const { GUARDRAIL_RULES, ruleById } = rules
+const { $guardrailsV2 } = settings
 
 let container
 let root
 const render = (ui) => act(() => root.render(ui))
-const q = (sel, scope = document) => scope.querySelector(sel)
-const byText = (text, tag = 'button') => [...document.querySelectorAll(tag)].find((b) => b.textContent.trim() === text)
 const click = (el) => act(() => { el.click() })
+const byLabel = (label, scope = document) => scope.querySelector(`[aria-label="${label}"]`)
+const checked = (el) => el.getAttribute('aria-checked')
+const rowOf = (id) => document.querySelector(`tr[data-rule="${id}"]:not([data-level])`)
+const childRows = (id) => [...document.querySelectorAll(`tr[data-rule="${id}"][data-level]`)]
+const tabText = () => container.textContent
+const expand = (id) => click(byLabel(`${ruleById(id).name} levels`))
+const expandAll = () => GUARDRAIL_RULES.filter(view.isMultiLevel).forEach((r) => expand(r.id))
+const filterBtn = (label) => [...document.querySelectorAll('[aria-label="Filter by type"] button')].find((b) => b.textContent === label)
+// persistentAtom writes storage properties (not setItem), so read them the same way
+const stored = () => localStorage['guardrails.v2'] ?? null
+const V = () => $guardrailsV2.get()
+const lv = (id, level, col) => v2lib.levelSwitch(V(), id, level, col)
 
 beforeEach(() => {
-  store.__resetBeautyLint()
-  settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, rules: {} })
+  localStorage.clear()
+  $guardrailsV2.set(v2lib.emptyGuardrailsV2())
+  settings.$decisionsEnabled.set(true)
+  settings.$decisionModel.set('luna')
+  settings.$primaryProvider.set('openai')
+  settings.$openaiApiKey.set('k')
+  settings.$isValidatedOpenai.set(true)
+  routing.__setDecisionRoute(null)
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -38,153 +58,419 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('SRS-15 AC-20 the Guardrails tab (FR-23)', () => {
-  it('SRS-15 AC-20 FR-23.1: the tab comes after Skills; locked with the hint until Models is set up; opens when it is', () => {
+describe('SRS-20 AC-2 the intro and the rule types', () => {
+  it('SRS-20 AC-2 FR-2.1: the intro has the eyebrow, the heading and both lines, and says findings, not issues', () => {
+    render(<Guardrails />)
+    const t = tabText()
+    expect(t).toContain('Design harness')
+    expect(container.querySelector('h3').textContent).toBe('Guardrails')
+    expect(t).toContain('Rules that keep the agent aligned with what you want. They check what the agent draws and send it findings to fix.')
+    expect(t).toContain('They never block the agent. It fixes each finding or says why it left it, and you can undo what it dismissed in the list under the message box.')
+    expect(t).not.toMatch(/\bissues\b/i)
+  })
+
+  it('SRS-20 AC-2 FR-2.2, FR-2.3, FR-2.4: one card per rule type with badge, rule count, purpose, facts and one On switch; the Opinion card has the price', () => {
+    render(<Guardrails />)
+    const block = container.querySelector('section[aria-labelledby="gr-types-h"]')
+    const cards = block.querySelectorAll('[data-type]')
+    expect(cards).toHaveLength(2)
+    const switches = [...block.querySelectorAll('[role="switch"]')]
+    expect(switches.map((s) => s.getAttribute('aria-label'))).toEqual(['Lint rules on', 'Opinion rules on'])
+    const [lint, opinion] = cards
+    expect(lint.textContent).toContain('Lint')
+    expect(lint.textContent).toContain('22 rules')
+    expect(lint.textContent).toContain('Measures spacing, alignment, contrast and sizes in what the agent draws.')
+    expect(lint.textContent).toContain('Same answer every time · runs in the plugin · free')
+    expect(lint.textContent).not.toContain('Less than 1 cent per screen')
+    expect(opinion.textContent).toContain('13 rules')
+    expect(opinion.textContent).toContain('A decision model looks at a picture of one screen and answers what measuring cannot.')
+    expect(opinion.textContent).toContain('Can be wrong · uses your decision model from Models')
+    expect(opinion.textContent).toContain('Less than 1 cent per screen')
+    expect(block.textContent).toContain('On')
+  })
+
+  it('SRS-20 AC-2 FR-2.6: both types are on for a new install; a click turns a type off, saves it at once and keeps the rules\' switches', () => {
+    render(<Guardrails />)
+    const sw = byLabel('Opinion rules on')
+    const lintSw = byLabel('Lint rules on')
+    expect(checked(sw)).toBe('true')
+    expect(checked(lintSw)).toBe('true')
+    click(byLabel('Send Off centre Warning to agent'))
+    const rulesBefore = JSON.stringify(V().rules)
+    click(sw)
+    expect(V().types).toEqual({ opinion: { on: false } })
+    expect(JSON.stringify(V().rules)).toBe(rulesBefore)
+    expect(checked(byLabel('Opinion rules on'))).toBe('false')
+    expect(byLabel('Opinion rules on').parentElement.textContent).toBe('Off')
+    expect(byLabel('Lint rules on').parentElement.textContent).toBe('On')
+    expect(JSON.parse(stored()).types).toEqual({ opinion: { on: false } })
+  })
+
+  it('SRS-20 AC-2 FR-2.5: no status while Opinion can run, and none while Opinion is off', () => {
+    render(<Guardrails />)
+    expect(container.querySelector('[role="status"]').textContent).toBe('')
+    act(() => { settings.$decisionsEnabled.set(false) })
+    expect(container.querySelector('[role="status"]').textContent).not.toBe('')
+    click(byLabel('Opinion rules on'))
+    expect(container.querySelector('[role="status"]').textContent).toBe('')
+  })
+
+  it('SRS-20 AC-2 FR-2.5: with Decisions off the status reads "Not running: Decisions is off in Models." and appears without a reload', () => {
+    render(<Guardrails />)
+    act(() => { settings.$decisionsEnabled.set(false) })
+    const status = container.querySelectorAll('[role="status"]')
+    expect(status).toHaveLength(1)
+    expect(status[0].textContent).toBe('Not running: Decisions is off in Models.')
+    expect(status[0].closest('[data-type]').getAttribute('data-type')).toBe('opinion')
+  })
+
+  it('SRS-20 AC-2 FR-2.5: with a key that is not valid the status reads "Not running: needs a valid key. Add it in Models." with no provider name (D-18)', () => {
+    render(<Guardrails />)
+    act(() => { settings.$isValidatedOpenai.set(false) })
+    expect(container.querySelector('[role="status"]').textContent).toBe('Not running: needs a valid key. Add it in Models.')
+    act(() => { settings.$primaryProvider.set('openrouter'); settings.$openrouterApiKey.set('k'); settings.$isValidatedOpenrouter.set(false) })
+    expect(container.querySelector('[role="status"]').textContent).toBe('Not running: needs a valid key. Add it in Models.')
+  })
+
+  it('SRS-20 AC-2 FR-2.5: the status link opens the Models tab', () => {
+    const connected = vi.spyOn(settings.$isConnected, 'get')
+    connected.mockReturnValue(true)
+    act(() => { settings.$decisionsEnabled.set(false) })
+    render(<SettingsPanel isOpen onClose={() => {}} />)
+    const tabs = [...document.querySelectorAll('[role="dialog"] button')]
+    const models = tabs.find((b) => b.textContent.trim() === 'Models')
+    const guard = tabs.find((b) => b.textContent.trim() === 'Guardrails')
+    click(guard)
+    expect(guard.className).toMatch(/active/)
+    expect(models.className).not.toMatch(/active/)
+    click(document.querySelector('[role="status"] button'))
+    expect(models.className).toMatch(/active/)
+    expect(guard.className).not.toMatch(/active/)
+    expect(document.activeElement).toBe(models)
+    connected.mockRestore()
+  })
+
+  it('SRS-20 AC-2 FR-2.7, FR-10.1: none of the removed controls is rendered', () => {
+    render(<Guardrails />)
+    const t = tabText()
+    for (const s of ['Give suggestions to the agent', 'Review after each turn', 'Include hints', 'Attach a picture to the review',
+      'Show findings under the message box', 'Show hints', 'Reset to defaults', 'Beauty linter', 'Design judge', 'Use a design judge',
+      'Judge in the review', 'Include unsure judgements', 'Copy report', 'When to check']) {
+      expect(t).not.toContain(s)
+    }
+    for (const re of [/\bLog\b/, /\bActivity\b/, /\bReset\b/]) expect(t).not.toMatch(re)
+    expect(container.querySelector('input[type="radio"]')).toBeNull()
+    expect(container.querySelector('input[type="password"]')).toBeNull()
+    expect(container.querySelector('textarea')).toBeNull()
+  })
+
+  it('SRS-20 AC-2 FR-2.2: the tab names no model or provider and has no billed line', () => {
+    render(<Guardrails />)
+    expect(tabText()).not.toMatch(/gpt|luna|jev|typesafe|openai|openrouter|billed/i)
+    expect(tabText()).not.toMatch(/gpt|luna|jev|typesafe|billed/i)
+  })
+
+  it('SRS-20 AC-2 FR-2.2: the tab comes after Skills and is locked until Models is set up', () => {
     const connected = vi.spyOn(settings.$isConnected, 'get')
     connected.mockReturnValue(false)
     render(<SettingsPanel isOpen onClose={() => {}} />)
     const tabs = [...document.querySelectorAll('[role="dialog"] button')].map((b) => b.textContent.trim())
     expect(tabs.slice(0, 5)).toEqual(['Models', 'Agents', 'Tools', 'Skills', 'Guardrails'])
-    const g = byText('Guardrails')
+    const g = [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Guardrails')
     expect(g.disabled).toBe(true)
     expect(document.getElementById('settings-lock-hint').textContent).toContain('Guardrails')
     connected.mockRestore()
   })
+})
 
-  it('SRS-15 AC-20 FR-23.2, FR-23.3: master off keeps the three switches and every Suggest switch visible, aria-disabled and unchanged by a click', () => {
+describe('SRS-20 AC-3 the rules table', () => {
+  it('SRS-20 AC-3 FR-3.1: three filter buttons in the group "Filter by type" with aria-pressed; All is the default; the filter is not saved', () => {
     render(<Guardrails />)
-    click(q('#gr-suggest'))
-    expect(settings.$guardrails.get().suggest).toBe(false)
-    for (const id of ['gr-review', 'gr-hints', 'gr-picture', 'rule-B-1-suggest']) {
-      const el = document.getElementById(id)
-      expect(el).not.toBeNull()
-      expect(el.getAttribute('aria-disabled')).toBe('true')
+    const group = container.querySelector('[role="group"][aria-label="Filter by type"]')
+    const btns = [...group.querySelectorAll('button')]
+    expect(btns.map((b) => b.textContent)).toEqual(['All · 35', 'Lint · 22', 'Opinion · 13'])
+    expect(btns.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false'])
+    const keys = Object.keys(localStorage).sort()
+    const snapshot = JSON.stringify(V())
+    click(btns[1])
+    expect(filterBtn('Lint · 22').getAttribute('aria-pressed')).toBe('true')
+    expect(Object.keys(localStorage).sort()).toEqual(keys)
+    expect(JSON.stringify(V())).toBe(snapshot)
+    act(() => root.unmount())
+    root = createRoot(container)
+    render(<Guardrails />)
+    expect(filterBtn('All · 35').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('SRS-20 AC-3 FR-3.1, FR-3.2: All shows 35 rules in six topic groups with their counts; Lint shows 22; Opinion shows 13; a topic with no row is not shown', () => {
+    render(<Guardrails />)
+    const topics = () => [...document.querySelectorAll('th[scope="rowgroup"]')].map((t) => t.textContent)
+    const count = () => document.querySelectorAll('tr[data-rule]:not([data-level])').length
+    expect(count()).toBe(35)
+    expect(topics()).toEqual([
+      'Spacing · 7 lint · 1 opinion', 'Composition · 5 lint · 3 opinion', 'Readability · 3 lint · 2 opinion',
+      'Colour · 1 lint · 2 opinion', 'Consistency · 3 lint · 1 opinion', 'Finish · 3 lint · 4 opinion',
+    ])
+    click(filterBtn('Lint · 22'))
+    expect(count()).toBe(22)
+    expect(topics()).toHaveLength(6)
+    expect(topics()[0]).toBe('Spacing · 7 lint')
+    click(filterBtn('Opinion · 13'))
+    expect(count()).toBe(13)
+    expect(topics()[3]).toBe('Colour · 2 opinion')
+  })
+
+  it('SRS-20 AC-3 FR-3.3, FR-3.9: caption "Rules", five column headers, a row header per rule, a rowgroup header per topic', () => {
+    render(<Guardrails />)
+    expect(container.querySelector('table caption').textContent).toBe('Rules')
+    const cols = [...container.querySelectorAll('thead th[scope="col"]')].map((t) => t.querySelector('span')?.textContent ?? t.textContent)
+    expect(cols).toEqual(['Rule', 'Type', 'Show me', 'Send to agent', 'End of turn'])
+    expect(container.querySelectorAll('tbody th[scope="row"]')).toHaveLength(35)
+    expect(container.querySelectorAll('tbody th[scope="rowgroup"]')).toHaveLength(6)
+  })
+
+  it('SRS-20 AC-3 FR-3.3: each header control points at its description with aria-describedby; the texts are exact; End of turn states the cost', () => {
+    render(<Guardrails />)
+    for (const c of view.COLUMN_INFO) {
+      const ctl = byLabel(`${c.name}: all rules shown`)
+      expect(ctl.getAttribute('aria-describedby')).toBe(`gr-col-${c.id}-desc`)
+      expect(document.getElementById(`gr-col-${c.id}-desc`).textContent).toBe(c.description)
     }
-    click(document.getElementById('gr-hints'))
-    expect(settings.$guardrails.get().includeHints).toBe(false)
-    click(q('#gr-suggest'))
-    click(document.getElementById('gr-hints'))
-    expect(settings.$guardrails.get().includeHints).toBe(true)
+    expect(document.getElementById('gr-col-end-desc').textContent).toContain('Costs one more agent reply per message')
   })
 
-  it('SRS-15 AC-20 FR-23.4: 12 rules, thirds off, each switch writes the setting; Reset to defaults keeps the other switches', () => {
+  it('SRS-20 AC-3 FR-3.4: a rule control is role checkbox and shows on, off and mixed', () => {
     render(<Guardrails />)
-    expect(document.querySelectorAll('[data-testid="rule-row"]')).toHaveLength(12)
-    expect(document.getElementById('rule-B-10T-show').checked).toBe(false)
-    click(document.getElementById('rule-B-2-show'))
-    click(document.getElementById('rule-B-2-suggest'))
-    expect(settings.$guardrails.get().rules['B-2']).toEqual({ show: false, suggest: false })
-    expect(JSON.parse(localStorage.guardrails).rules['B-2']).toEqual({ show: false, suggest: false })
-    click(document.getElementById('gr-hints'))
-    click(byText('Reset to defaults'))
-    expect(settings.$guardrails.get().rules).toEqual({})
-    expect(settings.$guardrails.get().includeHints).toBe(true)
+    const send = byLabel('Send to agent Grouping, all levels')
+    expect(send.getAttribute('role')).toBe('checkbox')
+    expect(checked(byLabel('Show me Grouping, all levels'))).toBe('true')
+    expect(checked(send)).toBe('mixed')
+    expect(checked(byLabel('End of turn Grouping, all levels'))).toBe('false')
   })
 
-  it('SRS-15 AC-20 FR-10: "Show findings under the message box" off hides the row; "Show hints" off hides the hints section', () => {
-    store.$beautyLint.set({ status: 'idle', old: false, notice: null, result: {
-      requestId: 'r', at: 1, signature: 's', scope: { kind: 'page', pageName: 'Home', shapeIds: [] }, checked: 1, units: [], dropped: 0,
-      findings: [{ key: 'k1', rule: 'B-8', level: 'hint', shapes: [{ id: 'a', name: 'a' }], owner: { id: 'u', path: [] }, message: 'm' }],
-    } })
-    render(<><Guardrails /><BeautyRow /></>)
-    expect(document.querySelector('[data-testid="beauty-row"]')).not.toBeNull()
-    click(document.getElementById('gr-row'))
-    expect(document.querySelector('[data-testid="beauty-row"]')).toBeNull()
-    click(document.getElementById('gr-row'))
-    click(document.getElementById('gr-showhints'))
-    expect(document.querySelector('[data-testid="beauty-row"]').textContent).toContain('Beauty check: no findings')
-    click(document.getElementById('gr-showhints'))
-    expect(document.querySelector('button[aria-controls="beauty-list"]').textContent).toBe('Beauty check: 0 warnings, 1 hint')
-  })
-
-  it('SRS-15 AC-20 FR-23.6: every switch has an accessible name and the tables have column headers', () => {
+  it('SRS-20 AC-3 FR-3.4: a click on a rule control sets every live switch of the rule in that column, on unless all were on, then off', () => {
     render(<Guardrails />)
-    for (const sw of document.querySelectorAll('input[role="switch"]')) {
-      const name = sw.getAttribute('aria-label') || document.querySelector(`label[for="${sw.id}"]`)?.textContent
-      expect(name, sw.id).toBeTruthy()
+    const send = () => byLabel('Send to agent Grouping, all levels')
+    const others = () => JSON.stringify(['show', 'end'].flatMap((c) => ['warning', 'hint'].map((l) => lv('B-6', l, c))))
+    const before = others()
+    click(send())
+    expect(checked(send())).toBe('true')
+    expect(lv('B-6', 'warning', 'send')).toBe(true)
+    expect(lv('B-6', 'hint', 'send')).toBe(true)
+    click(send())
+    expect(checked(send())).toBe('false')
+    expect(lv('B-6', 'warning', 'send')).toBe(false)
+    expect(lv('B-6', 'hint', 'send')).toBe(false)
+    expect(others()).toBe(before)
+  })
+
+  it('SRS-20 AC-3 FR-3.4, FR-3.7: a rule with one reported level has no expand button, a level tag and three plain switches', () => {
+    render(<Guardrails />)
+    const one = GUARDRAIL_RULES.filter((r) => !view.isMultiLevel(r))
+    expect(one).toHaveLength(14)
+    for (const r of one) {
+      const row = rowOf(r.id)
+      expect(row.querySelector('[aria-expanded]')).toBeNull()
+      expect(row.querySelector('th').textContent).toContain(view.LEVEL_NAMES[r.reports[0]])
+      expect(row.querySelectorAll('[role="switch"]')).toHaveLength(3)
+      expect(row.querySelector('[role="checkbox"]')).toBeNull()
     }
-    expect(document.getElementById('rule-B-1-show').getAttribute('aria-label')).toBe('Show Off centre')
-    expect([...document.querySelectorAll('th[scope="col"]')].map((h) => h.textContent).slice(0, 4)).toEqual(['Rule', 'Level', 'Show', 'Suggest'])
-    expect(q('.visuallyHidden, [class*="visuallyHidden"]').textContent).toBe('Beauty rules')
+    const b1 = [...rowOf('B-1').querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-label'))
+    expect(b1).toEqual(['Show me Off centre Warning', 'Send Off centre Warning to agent', 'Off centre Warning at end of turn'])
   })
 
-  it('SRS-15 AC-20 FR-23.4: the rule rows carry the stacking class for 320 px', () => {
+  it('SRS-20 AC-3 FR-3.5: a header control shows on, off and mixed over the rules shown', () => {
     render(<Guardrails />)
-    expect(document.querySelector('[data-testid="rule-row"]').className).toMatch(/ruleRow/)
+    expect(checked(byLabel('Show me: all rules shown'))).toBe('mixed')
+    expect(checked(byLabel('Send to agent: all rules shown'))).toBe('mixed')
+    expect(checked(byLabel('End of turn: all rules shown'))).toBe('false')
+    click(filterBtn('Opinion · 13'))
+    expect(checked(byLabel('Send to agent: all rules shown'))).toBe('true')
+    expect(byLabel('Show me: all rules shown').getAttribute('role')).toBe('checkbox')
+  })
+
+  it('SRS-20 AC-3 FR-3.5: a header click changes only the rules the filter shows and only its column', () => {
+    render(<Guardrails />)
+    const all = () => JSON.stringify(GUARDRAIL_RULES.map((r) => ['show', 'send', 'end'].map((c) => r.reports.map((l) => lv(r.id, l, c)))))
+    const before = JSON.parse(all())
+    click(filterBtn('Opinion · 13'))
+    click(byLabel('Send to agent: all rules shown'))
+    const after = JSON.parse(all())
+    GUARDRAIL_RULES.forEach((r, i) => {
+      for (let c = 0; c < 3; c++) {
+        if (r.type === 'opinion' && c === 1) expect(after[i][c].every((x) => x === false)).toBe(true)
+        else expect(after[i][c]).toEqual(before[i][c])
+      }
+    })
+    click(byLabel('Send to agent: all rules shown'))
+    GUARDRAIL_RULES.filter((r) => r.type === 'opinion').forEach((r) => r.reports.forEach((l) => expect(lv(r.id, l, 'send')).toBe(true)))
+  })
+
+  it('SRS-20 AC-3 FR-3.5: with the Opinion filter the Show me header is off, aria-disabled and a click changes nothing', () => {
+    render(<Guardrails />)
+    click(filterBtn('Opinion · 13'))
+    const h = byLabel('Show me: all rules shown')
+    const before = V()
+    expect(checked(h)).toBe('false')
+    expect(h.getAttribute('aria-disabled')).toBe('true')
+    click(h)
+    expect(V()).toBe(before)
+  })
+
+  it('SRS-20 AC-3 FR-3.6: Show me is locked off for every Opinion rule, on the rule control and on both level switches, with the title "Opinions go to the agent only"', () => {
+    render(<Guardrails />)
+    expandAll()
+    const opinions = GUARDRAIL_RULES.filter((r) => r.type === 'opinion')
+    expect(opinions).toHaveLength(13)
+    const before = V()
+    for (const r of opinions) {
+      const ctls = [byLabel(`Show me ${r.name}, all levels`), ...r.reports.map((l) => byLabel(view.levelSwitchLabel('show', r.name, l)))]
+      expect(ctls).toHaveLength(3)
+      for (const el of ctls) {
+        expect(el.getAttribute('aria-disabled')).toBe('true')
+        expect(checked(el)).toBe('false')
+        expect(el.tabIndex).not.toBe(-1)
+        expect(el.getAttribute('title')).toBe('Opinions go to the agent only')
+        click(el)
+      }
+    }
+    expect(V()).toBe(before)
+  })
+
+  it('SRS-20 AC-3 FR-3.6, FR-3.7: the confirmed Warning of B-5, B-7, B-8 and B-10 is a child row with the note; only its Show me is locked, with its title; Send and End are live', () => {
+    render(<Guardrails />)
+    for (const id of ['B-5', 'B-7', 'B-8', 'B-10']) {
+      const r = ruleById(id)
+      expand(id)
+      const warn = childRows(id).find((tr) => tr.getAttribute('data-level') === 'warning')
+      expect(warn.textContent).toContain('Only when an opinion confirms the hint')
+      const show = byLabel(view.levelSwitchLabel('show', r.name, 'warning'))
+      expect(show.getAttribute('aria-disabled')).toBe('true')
+      expect(show.getAttribute('title')).toBe('Confirmed warnings go to the agent only')
+      for (const c of ['send', 'end']) expect(byLabel(view.levelSwitchLabel(c, r.name, 'warning')).getAttribute('aria-disabled')).toBeNull()
+      const hint = childRows(id).find((tr) => tr.getAttribute('data-level') === 'hint')
+      expect(hint.textContent).not.toContain('Only when an opinion')
+    }
+    const b5 = ruleById('B-5')
+    const sendWarn = byLabel(view.levelSwitchLabel('send', b5.name, 'warning'))
+    const was = lv('B-5', 'warning', 'send')
+    click(sendWarn)
+    expect(lv('B-5', 'warning', 'send')).toBe(!was)
+    expect(V().rules['B-5'].warning.send).toBe(!was)
+    const showAgg = byLabel(`Show me ${b5.name}, all levels`)
+    expect(checked(showAgg)).toBe(lv('B-5', 'hint', 'show') ? 'true' : 'false')
+    click(showAgg)
+    expect(lv('B-5', 'hint', 'show')).toBe(false)
+    expect(V().rules['B-5'].warning?.show).toBeUndefined()
+  })
+
+  it('SRS-20 AC-3 FR-3.7: rows start collapsed; expand shows one child row per reported level, in the order Issue, Warning, Hint', () => {
+    render(<Guardrails />)
+    expect(document.querySelectorAll('tr[data-level]')).toHaveLength(0)
+    const levels = (id) => childRows(id).map((tr) => tr.getAttribute('data-level'))
+    const btn = (id) => byLabel(`${ruleById(id).name} levels`)
+    expect(btn('B-6').getAttribute('aria-expanded')).toBe('false')
+    expand('B-6')
+    expect(levels('B-6')).toEqual(['warning', 'hint'])
+    expect(btn('B-6').getAttribute('aria-expanded')).toBe('true')
+    expand('J:overlap')
+    expect(levels('J:overlap')).toEqual(['issue', 'hint'])
+    expand('J:structure')
+    expect(levels('J:structure')).toEqual(['warning', 'hint'])
+    expect(childRows('B-6').map((tr) => tr.querySelector('th').textContent)).toEqual(['Warning', 'Hint'])
+    expand('B-6')
+    expect(levels('B-6')).toEqual([])
+    expect(btn('B-6').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('SRS-20 AC-3 FR-4.4: no unreported level has a row or a switch, and no text reads "Not reported"', () => {
+    render(<Guardrails />)
+    expandAll()
+    const multi = GUARDRAIL_RULES.filter(view.isMultiLevel)
+    expect(multi).toHaveLength(21)
+    const childCount = multi.reduce((n, r) => n + r.reports.length, 0)
+    expect(document.querySelectorAll('tr[data-level]')).toHaveLength(childCount)
+    for (const r of multi) {
+      expect(childRows(r.id).map((tr) => tr.getAttribute('data-level'))).toEqual(r.reports)
+    }
+    expect(container.querySelectorAll('table [role="switch"]')).toHaveLength(14 * 3 + childCount * 3)
+    expect(tabText()).not.toMatch(/Not reported/i)
+  })
+
+  it('SRS-20 AC-3 FR-3.7: a level switch has the FR-3.7 label and saves at once', () => {
+    render(<Guardrails />)
+    expand('B-6')
+    const el = byLabel('Show me Grouping Hint')
+    expect(checked(el)).toBe('true')
+    click(el)
+    expect(lv('B-6', 'hint', 'show')).toBe(false)
+    expect(checked(byLabel('Show me Grouping Hint'))).toBe('false')
+    expect(checked(byLabel('Show me Grouping, all levels'))).toBe('mixed')
+  })
+
+  it('SRS-20 AC-3 NFR-3: level switches are role switch, rule and header controls are role checkbox, disabled controls are aria-disabled and focusable, every control has a unique accessible name', () => {
+    render(<Guardrails />)
+    expandAll()
+    expect(container.querySelectorAll('thead [role="checkbox"]')).toHaveLength(3)
+    expect(container.querySelectorAll('tbody [role="checkbox"]')).toHaveLength(21 * 3)
+    expect(container.querySelector('[disabled]')).toBeNull()
+    const named = [...container.querySelectorAll('button, a')]
+    const labels = named.map((el) => el.getAttribute('aria-label') ?? el.textContent.trim())
+    expect(labels.every(Boolean)).toBe(true)
+    expect(new Set(labels).size).toBe(labels.length)
+    for (const el of container.querySelectorAll('[aria-disabled="true"]')) expect(el.tabIndex).not.toBe(-1)
+    for (const el of container.querySelectorAll('[role="switch"]')) expect(['true', 'false']).toContain(checked(el))
+  })
+
+  it('SRS-20 AC-3 NFR-3, FR-3.9: every control is a button or a link in reading order, with no positive tabindex', () => {
+    render(<Guardrails />)
+    for (const el of container.querySelectorAll('[tabindex]')) expect(Number(el.getAttribute('tabindex'))).toBeLessThanOrEqual(0)
+    const ctl = [...container.querySelectorAll('button, a, input, select, textarea')]
+    expect(ctl.every((el) => el.tagName === 'BUTTON' || el.tagName === 'A')).toBe(true)
+    const table = container.querySelector('table')
+    const inTable = ctl.filter((el) => table.contains(el))
+    const names = inTable.map((el) => el.getAttribute('aria-label'))
+    expect(names.slice(0, 3)).toEqual(['Show me: all rules shown', 'Send to agent: all rules shown', 'End of turn: all rules shown'])
+    expect(ctl.indexOf(filterBtn('All · 35'))).toBeLessThan(ctl.indexOf(inTable[0]))
+    const order = [...table.querySelectorAll('button, a')].filter((el) => !el.closest('thead'))
+    const b6 = order.findIndex((el) => el.getAttribute('aria-label') === 'Grouping levels')
+    expect(order.slice(b6, b6 + 5).map((el) => el.getAttribute('aria-label'))).toEqual([
+      'Grouping levels', 'About Grouping: opens the rule page in a new tab',
+      'Show me Grouping, all levels', 'Send to agent Grouping, all levels', 'End of turn Grouping, all levels',
+    ])
+  })
+
+  it('SRS-20 AC-3 FR-3.10: there is no Save button and every change is in guardrails.v2 at once', () => {
+    render(<Guardrails />)
+    expect([...container.querySelectorAll('button')].some((b) => /save/i.test(b.textContent))).toBe(false)
+    expect(JSON.parse(stored()).rules).toEqual({})
+    click(byLabel('Send Off centre Warning to agent'))
+    expect(JSON.parse(stored()).rules['B-1'].warning.send).toBe(false)
   })
 })
 
-const EXPECTED_Q = ['Q-1', 'Q-2', 'Q-3', 'Q-4', 'Q-5', 'Q-6', 'Q-7', 'Q-8', 'Q-9', 'Q-10']
-
-describe('SRS-17 AC-7 the Quality rules in the Guardrails tab (SRS-17 FR-12)', () => {
-  it('SRS-17 AC-7 SRS-17 FR-12.2: the Q rules are listed under the heading "Quality", after the B rules', () => {
+describe('SRS-20 AC-13 the info link', () => {
+  it('SRS-20 AC-13 FR-12.1: each of the 35 rules has an info link with target, rel, accessible name and the summary as title', () => {
     render(<Guardrails />)
-    const heading = [...document.querySelectorAll('h4')].find((h) => h.textContent === 'Quality')
-    expect(heading).toBeTruthy()
-    const bRows = [...document.querySelectorAll('[data-testid="rule-row"]')]
-    const qRows = [...document.querySelectorAll('[data-testid="quality-rule-row"]')]
-    expect(bRows).toHaveLength(12)
-    expect(qRows).toHaveLength(10)
-    expect(bRows.some((r) => r.querySelector('input[id^="rule-Q-"]'))).toBe(false)
-    expect(bRows[bRows.length - 1].compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(heading.compareDocumentPosition(qRows[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(qRows.map((r) => r.querySelector('input[id$="-show"]').id)).toEqual(EXPECTED_Q.map((id) => `rule-${id}-show`))
-    expect([...document.querySelectorAll('.visuallyHidden, [class*="visuallyHidden"]')].map((c) => c.textContent).slice(0, 2)).toEqual(['Beauty rules', 'Quality rules'])
-  })
-
-  it('SRS-17 AC-7 SRS-17 FR-12.1: Show and Suggest are on by default and each switch writes the setting; Reset to defaults clears it', () => {
-    render(<Guardrails />)
-    for (const id of EXPECTED_Q) {
-      expect(document.getElementById(`rule-${id}-show`).checked, id).toBe(true)
-      expect(document.getElementById(`rule-${id}-suggest`).checked, id).toBe(true)
+    for (const r of GUARDRAIL_RULES) {
+      const a = rowOf(r.id).querySelector('a')
+      expect(a.getAttribute('target')).toBe('_blank')
+      expect(a.getAttribute('rel')).toBe('noopener noreferrer')
+      expect(a.getAttribute('aria-label')).toBe(`About ${r.name}: opens the rule page in a new tab`)
+      expect(a.getAttribute('title')).toBe(r.summary)
+      expect(a.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+      const focusables = [...rowOf(r.id).querySelectorAll('button, a')]
+      const idx = focusables.indexOf(a)
+      expect(idx).toBe(view.isMultiLevel(r) ? 1 : 0)
     }
-    click(document.getElementById('rule-Q-1-show'))
-    click(document.getElementById('rule-Q-1-suggest'))
-    expect(settings.$guardrails.get().rules['Q-1']).toEqual({ show: false, suggest: false })
-    expect(settings.activeRuleIds(settings.$guardrails.get(), 'row')).not.toContain('Q-1')
-    click(byText('Reset to defaults'))
-    expect(settings.$guardrails.get().rules).toEqual({})
   })
 
-  it('SRS-17 AC-7 SRS-17 FR-12.2: with suggestions off, the Suggest switch of a Q rule is aria-disabled', () => {
+  it('SRS-20 AC-13 FR-12.1, FR-13.7: the link opens ruleLinkUrl(id): the rule\'s topic on the index until its page is published', () => {
     render(<Guardrails />)
-    click(q('#gr-suggest'))
-    for (const id of EXPECTED_Q) expect(document.getElementById(`rule-${id}-suggest`).getAttribute('aria-disabled'), id).toBe('true')
-  })
-})
-
-describe('SRS-15 AC-8 the log table (FR-8.2)', () => {
-  const seed = () => act(() => {
-    const counts = bump(bump({}, 'B-1', 'warning', 'shown', 4), 'B-1', 'warning', 'ignoredNotProblem', 1)
-    store.$beautyLogView.set({ file: counts, total: counts, scores: 0 })
-  })
-
-  it('SRS-15 AC-8 FR-8.2: empty text; one row per rule with the ignored share; Copy report writes the report; Reset asks first', async () => {
-    render(<Guardrails />)
-    expect(document.body.textContent).toContain('Nothing counted yet. Counts appear as findings are shown.')
-    seed()
-    const rows = document.querySelectorAll('[data-testid="log-row"]')
-    expect(rows).toHaveLength(1)
-    expect(rows[0].textContent).toContain('1 (25%)')
-    const writeText = vi.fn(async () => {})
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
-    await act(async () => { byText('Copy report').click() })
-    expect(writeText).toHaveBeenCalledTimes(1)
-    expect(writeText.mock.calls[0][0]).toContain('B-1 Off centre (warning): shown 4')
-    expect(document.body.textContent).toContain('Copied')
-    click(byText('Reset'))
-    expect(document.body.textContent).toContain('Reset the log for all files?')
-    expect(document.querySelectorAll('[data-testid="log-row"]')).toHaveLength(1)
-    click(document.querySelector('[role="group"] button'))
-    expect(document.querySelectorAll('[data-testid="log-row"]')).toHaveLength(0)
-  })
-
-  it('SRS-15 AC-8 FR-8.2: when the clipboard fails the report is shown to select', async () => {
-    render(<Guardrails />)
-    seed()
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => { throw new Error('no') } }, configurable: true })
-    await act(async () => { byText('Copy report').click() })
-    expect(document.body.textContent).toContain("Couldn't copy. Select the text below.")
-    expect(document.querySelector('textarea[readonly]').value).toContain('Beauty check log')
+    for (const r of GUARDRAIL_RULES) {
+      const a = rowOf(r.id).querySelector('a')
+      expect(a.getAttribute('href')).toBe(rules.ruleLinkUrl(r.id))
+      if (!rules.PUBLISHED_RULE_SLUGS.includes(r.slug)) expect(a.getAttribute('href')).toBe(`${rules.GUARDRAILS_INDEX_URL}#${r.topic}`)
+    }
   })
 })

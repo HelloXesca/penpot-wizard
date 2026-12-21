@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 import { useStore } from '@nanostores/react'
 import { $beautyLint, $beautyView, checkAgain } from '@/stores/beautyLintStore'
-import { $guardrails } from '@/stores/settingsStore'
+import { $guardrailsV2 } from '@/stores/settingsStore'
+import { showListEnabled } from '@/utils/guardrailRouting'
 import { isStandaloneMode } from '@/utils/standaloneUtils'
 import BeautyList from './BeautyList'
 import styles from './BeautyRow.module.css'
@@ -12,7 +13,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
 function BeautyRow({ focusMessageBox }) {
   const lint = useStore($beautyLint)
   const view = useStore($beautyView)
-  const g = useStore($guardrails)
+  const v2 = useStore($guardrailsV2)
   const [open, setOpen] = useState(false)
   const rowRef = useRef(null)
   const buttonRef = useRef(null)
@@ -33,16 +34,17 @@ function BeautyRow({ focusMessageBox }) {
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
-  if (!g.showRow || isStandaloneMode) return null
+  if (!showListEnabled(v2) || isStandaloneMode) return null
 
-  const { warnings, hints } = view.counts
+  const { issues = 0, warnings, hints } = view.counts
   const hasResult = !!lint.result
   const anyHidden = view.ignored.length + view.dismissed.length > 0
-  const noFindings = warnings + hints === 0
-  const summary = noFindings ? 'Beauty check: no findings' : `Beauty check: ${plural(warnings, 'warning')}, ${plural(hints, 'hint')}`
+  const noFindings = issues + warnings + hints === 0
+  const counts = `${issues > 0 ? `${plural(issues, 'issue')}, ` : ''}${plural(warnings, 'warning')}, ${plural(hints, 'hint')}`
+  const summary = noFindings ? 'Beauty check: no findings' : `Beauty check: ${counts}`
   const label = noFindings
     ? 'Beauty check, no findings, open the list'
-    : `Beauty check, ${plural(warnings, 'warning')}, ${plural(hints, 'hint')}, open the list`
+    : `Beauty check, ${counts}, open the list`
 
   const toggleButton = (
     <button

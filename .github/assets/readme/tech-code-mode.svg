@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" role="img" aria-labelledby="tc-title tc-desc" font-family="DM Sans, system-ui, sans-serif" stroke-linecap="round" stroke-linejoin="round">
+<title id="tc-title">Why code mode is faster</title>
+<desc id="tc-desc">Top: the classic tool loop makes 12 to 20 small round trips between the model and Penpot for each screen. Bottom: in code mode the model sends one run-script call carrying a whole script, so a screen takes 1 to 3 round trips, protected by four guardrails: a guarded penpot object, frozen built-ins, creation caps and a QuickJS fallback. First live benchmark (gpt-4o-mini, 3 runs per cell): 2x to 8x fewer round trips, up to 97x fewer input tokens.</desc>
+<rect data-readme-bg="" width="1200" height="640" rx="20" fill="#f3f5f1"/>
+<g id="tc-classic-tool-loop">
+<rect x="20" y="8" width="1160" height="218" rx="20" fill="#fafbf9" stroke="#6b6b73" stroke-width="2.5"/>
+<text x="44" y="52" font-size="26" fill="#1f4d3a" font-weight="700">Classic tool loop</text>
+<rect x="796" y="24" width="360" height="42" rx="21.0" fill="#ffffff" stroke="#6b6b73" stroke-width="2.5"/><text x="976" y="52.5" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">12-20 round trips per screen</text>
+<path d="M160 112H1146" fill="none" stroke="#e2e6df" stroke-width="14"/>
+<path d="M160 192H1146" fill="none" stroke="#e2e6df" stroke-width="14"/>
+<text x="44" y="120" font-size="22" fill="#6b6b73" font-weight="700">Model</text>
+<text x="44" y="200" font-size="22" fill="#6b6b73" font-weight="700">Penpot</text>
+<circle cx="207" cy="112" r="4" fill="#6b6b73"/>
+<path d="M196 124V172" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M196 182L191.2 173L200.8 173z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M218 180V132" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M218 122L222.8 131L213.2 131z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<circle cx="285" cy="112" r="4" fill="#6b6b73"/>
+<path d="M274 124V172" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M274 182L269.2 173L278.8 173z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M296 180V132" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M296 122L300.8 131L291.2 131z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<circle cx="363" cy="112" r="4" fill="#6b6b73"/>
+<path d="M352 124V172" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M352 182L347.2 173L356.8 173z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M374 180V132" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M374 122L378.8 131L369.2 131z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<circle cx="441" cy="112" r="4" fill="#6b6b73"/>
+<path d="M430 124V172" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M430 182L425.2 173L434.8 173z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M452 180V132" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M452 122L456.8 131L447.2 131z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<circle cx="519" cy="112" r="4" fill="#6b6b73"/>
+<path d="M508 124V172" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M508 182L503.2 173L512.8 173z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M530 180V132" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M530 122L534.8 131L525.2 131z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<circle cx="597" cy="112" r="4" fill="#6b6b73"/>
+<path d="M586 124V172" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M586 182L581.2 173L590.8 173z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M608 180V132" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M608 122L612.8 131L603.2 131z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<circle cx="675" cy="112" r="4" fill="#6b6b73"/>
+<path d="M664 124V172" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M664 182L659.2 173L668.8 173z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M686 180V132" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M686 122L690.8 131L681.2 131z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<circle cx="753" cy="112" r="4" fill="#6b6b73"/>
+<path d="M742 124V172" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M742 182L737.2 173L746.8 173z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M764 180V132" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M764 122L768.8 131L759.2 131z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<circle cx="831" cy="112" r="4" fill="#6b6b73"/>
+<path d="M820 124V172" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M820 182L815.2 173L824.8 173z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M842 180V132" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M842 122L846.8 131L837.2 131z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<circle cx="909" cy="112" r="4" fill="#6b6b73"/>
+<path d="M898 124V172" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M898 182L893.2 173L902.8 173z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M920 180V132" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M920 122L924.8 131L915.2 131z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<circle cx="987" cy="112" r="4" fill="#6b6b73"/>
+<path d="M976 124V172" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M976 182L971.2 173L980.8 173z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M998 180V132" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M998 122L1002.8 131L993.2 131z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<circle cx="1065" cy="112" r="4" fill="#6b6b73"/>
+<path d="M1054 124V172" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M1054 182L1049.2 173L1058.8 173z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M1076 180V132" fill="none" stroke="#6b6b73" stroke-width="2.5"/>
+<path d="M1076 122L1080.8 131L1071.2 131z" fill="#6b6b73" stroke="#6b6b73" stroke-width="2.5"/>
+</g>
+<g id="tc-code-mode">
+<rect x="26" y="246" width="1160" height="308" rx="20" fill="#4fb37a"/>
+<rect x="20" y="240" width="1160" height="308" rx="20" fill="#1f4d3a"/>
+<text x="44" y="286" font-size="26" fill="#fff6e8" font-weight="700">Code mode</text>
+<rect x="816" y="256" width="340" height="42" rx="21.0" fill="#fff6e8" stroke="#fff6e8" stroke-width="2.5"/><text x="986" y="284.5" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">1-3 round trips per screen</text>
+<path d="M160 336H1146" fill="none" stroke="#2f8f5b" stroke-width="14"/>
+<path d="M160 452H1146" fill="none" stroke="#2f8f5b" stroke-width="14"/>
+<text x="44" y="344" font-size="22" fill="#8fd9ae" font-weight="700">Model</text>
+<text x="44" y="460" font-size="22" fill="#8fd9ae" font-weight="700">Penpot</text>
+<circle cx="207" cy="336" r="5" fill="#fff6e8"/>
+<path d="M207 346v34a14 14 0 0 0 14 14H1034a14 14 0 0 1 14 14v22" fill="none" stroke="#ff8fab" stroke-width="5"/>
+<path d="M1048 444L1040 429L1056 429z" fill="#ff8fab" stroke="#ff8fab" stroke-width="2.5"/>
+<text x="250" y="382" font-size="22" fill="#ffb3c7" font-family="JetBrains Mono, ui-monospace, monospace">run-script</text>
+<path d="M1092 440V352" fill="none" stroke="#8fd9ae" stroke-width="2.5"/>
+<path d="M1092 342L1096.8 351L1087.2 351z" fill="#8fd9ae" stroke="#8fd9ae" stroke-width="2.5"/>
+<rect x="520" y="352" width="216" height="84" rx="12" fill="#1f4d3a" stroke="#fff6e8" stroke-width="2.5"/>
+<circle cx="548" cy="366" r="3.5" fill="#8fd9ae"/>
+<circle cx="560" cy="366" r="3.5" fill="#4fb37a"/>
+<circle cx="572" cy="366" r="3.5" fill="#2f8f5b"/>
+<rect x="546" y="380" width="40" height="8" rx="4" fill="#4fb37a"/>
+<rect x="592" y="380" width="70" height="8" rx="4" fill="#fff6e8"/>
+<rect x="560" y="394" width="96" height="8" rx="4" fill="#8fd9ae"/>
+<rect x="560" y="408" width="52" height="8" rx="4" fill="#fff6e8"/>
+<rect x="618" y="408" width="60" height="8" rx="4" fill="#4fb37a"/>
+<rect x="546" y="422" width="44" height="8" rx="4" fill="#8fd9ae"/>
+<text x="44" y="514" font-size="22" fill="#8fd9ae" font-weight="700">Guardrails</text>
+<rect x="193.6" y="486" width="286.1" height="42" rx="21.0" fill="#1f4d3a" stroke="#8fd9ae" stroke-width="2.5"/><text x="336.6" y="514.5" font-size="22" fill="#fff6e8" text-anchor="middle">guarded penpot object</text>
+<rect x="491.7" y="486" width="225.6" height="42" rx="21.0" fill="#1f4d3a" stroke="#8fd9ae" stroke-width="2.5"/><text x="604.5" y="514.5" font-size="22" fill="#fff6e8" text-anchor="middle">frozen built-ins</text>
+<rect x="729.3" y="486" width="189.3" height="42" rx="21.0" fill="#1f4d3a" stroke="#8fd9ae" stroke-width="2.5"/><text x="824" y="514.5" font-size="22" fill="#fff6e8" text-anchor="middle">creation caps</text>
+<rect x="930.6" y="486" width="225.6" height="42" rx="21.0" fill="#1f4d3a" stroke="#8fd9ae" stroke-width="2.5"/><text x="1043.4" y="514.5" font-size="22" fill="#fff6e8" text-anchor="middle">QuickJS fallback</text>
+</g>
+<g id="tc-benchmark-caption">
+<rect x="20" y="566" width="1160" height="70" rx="16" fill="#e6f5ec"/>
+<text x="600" y="595" font-size="22" fill="#1f4d3a" text-anchor="middle">First live benchmark (gpt-4o-mini, 3 runs per cell):</text>
+<text x="600" y="623" font-size="22" fill="#1f4d3a" font-weight="700" text-anchor="middle">2x to 8x fewer round trips, up to 97x fewer input tokens</text>
+</g>
+</svg>

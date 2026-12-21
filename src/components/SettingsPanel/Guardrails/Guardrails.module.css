@@ -1,30 +1,103 @@
-.guardrails { padding: 12px 16px; font-size: 13px; color: var(--foreground-primary); overflow-y: auto; }
-.indent { margin-left: 16px; }
-.switchRow { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; margin: 6px 0; }
-.switchRow .help { grid-column: 2; }
-.dim { opacity: 0.55; }
-.help { margin: 0; font-size: 12px; color: var(--foreground-secondary); }
-.table { width: 100%; border-collapse: collapse; margin: 8px 0; }
-.table th, .table td { text-align: left; vertical-align: top; padding: 4px 6px; border-bottom: 1px solid var(--background-quaternary); font-weight: 400; }
-.table th[scope='row'] { font-weight: 600; }
-.table th[scope='row'] .help { display: block; font-weight: 400; }
-.button { font: inherit; font-size: 12px; margin: 4px 4px 4px 0; padding: 4px 8px; color: var(--foreground-primary); background: var(--background-secondary); border: 1px solid var(--background-quaternary); border-radius: 6px; cursor: pointer; }
-.button[aria-pressed='true'] { background: var(--background-quaternary); }
-.button:focus-visible, .switchRow input:focus-visible, .switchRow input[type='radio']:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(106, 154, 132, 0.45); }
-.radioGroup { margin: 6px 0; }
-.groupLabel { display: block; font-weight: 600; margin-bottom: 2px; }
-.reason, .notice { color: var(--foreground-primary); font-weight: 600; }
-.note { margin: 6px 0; font-size: 12px; color: var(--foreground-secondary); }
-.runList { margin: 4px 0 8px; padding-left: 18px; font-size: 12px; }
-.actionsRow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0; }
-.report { width: 100%; min-height: 120px; font-size: 12px; }
+.guardrails { font-size: 13px; color: var(--foreground-primary); }
+.intro { margin-bottom: 16px; }
+.eyebrow { margin: 0 0 2px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--foreground-secondary); }
+.title { margin: 0 0 6px; font-size: 16px; }
+.lead { margin: 0 0 4px; }
+.small { margin: 0; font-size: 12px; color: var(--foreground-secondary); }
+.section { margin: 16px 0; }
+.sectionTitle { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+
+/* FR-2.2: two equal cards, side by side when they fit, stacked at 320 px */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--background-quaternary); border-radius: 8px; background: var(--background-secondary); }
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.badge { font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--background-quaternary); }
+.count { font-size: 12px; color: var(--foreground-secondary); }
+.cardText { margin: 0; }
+.cardFacts { margin: 0; font-size: 12px; color: var(--foreground-secondary); }
+.status { margin: 0; min-height: 0; font-size: 12px; font-weight: 600; }
+.cardSwitch { display: flex; align-items: center; gap: 8px; margin-top: auto; }
+.linkButton { font: inherit; padding: 0; border: 0; background: none; color: var(--accent-primary); text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; }
+
+/* filters and column key */
+.filters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.button { font: inherit; font-size: 12px; padding: 4px 8px; color: var(--foreground-primary); background: var(--background-secondary); border: 1px solid var(--background-quaternary); border-radius: 6px; cursor: pointer; }
+.button[aria-pressed='true'] { background: var(--background-quaternary); font-weight: 600; }
+.columnKey { margin: 0 0 8px; font-size: 11px; color: var(--foreground-secondary); }
+.columnKey dt { display: inline; font-weight: 600; color: var(--foreground-primary); }
+.columnKey dt::after { content: ': '; }
+.columnKey dd { display: inline; margin: 0; }
+.columnKey div { margin-bottom: 2px; }
+
+/* FR-3.9: five columns at every width, no stacking */
+.table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.table th, .table td { text-align: left; vertical-align: middle; padding: 4px 2px; border-bottom: 1px solid var(--background-quaternary); font-weight: 400; overflow-wrap: anywhere; }
+.table thead th { font-size: 10px; line-height: 1.2; vertical-align: bottom; word-break: normal; overflow-wrap: break-word; }
+.typeCol, .typeCell { width: 52px; font-size: 11px; }
+.switchCol, .switchCell { width: 40px; text-align: center !important; }
+.colName { display: block; margin-bottom: 3px; }
+.topic { padding-top: 10px !important; font-weight: 600 !important; font-size: 12px; }
+.ruleCell, .childCell { font-weight: 600 !important; }
+.ruleHead { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; }
+.ruleName { font-weight: 600; }
+.levelTag { font-size: 10px; font-weight: 400; padding: 0 5px; border-radius: 999px; background: var(--background-quaternary); color: var(--foreground-secondary); }
+.summary { display: block; font-weight: 400; font-size: 11px; color: var(--foreground-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chevron, .info { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border: 0; background: none; color: var(--foreground-secondary); cursor: pointer; }
+.chevron svg, .info svg { width: 16px; height: 16px; }
+.info:hover, .chevron:hover { color: var(--foreground-primary); }
+.childRow { background: var(--background-secondary); }
+.childCell { padding-left: 18px !important; font-weight: 400 !important; }
+.mark { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
+.mark_issue { background: var(--error-500, #d1493f); }
+.mark_warning { background: var(--warning-color, #b7791f); }
+.mark_hint { background: var(--foreground-secondary); }
+.note { display: block; font-size: 10px; color: var(--foreground-secondary); }
+
+/* the switch (same look as the Models rows) */
+.toggle { position: relative; display: inline-block; flex: none; width: 28px; height: 16px; padding: 0; border: 0; border-radius: 999px; background-color: var(--background-quaternary); cursor: pointer; transition: background-color 0.15s ease; }
+.knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background-color: var(--background-primary); transition: transform 0.15s ease; }
+.toggleOn { background-color: var(--accent-primary); }
+.toggleOn .knob { transform: translateX(12px); }
+.toggleMixed { box-shadow: inset 0 0 0 1px var(--accent-primary); }
+.toggleMixed .knob { transform: translateX(6px); background-color: var(--accent-primary); }
+.toggleMixed:focus-visible { box-shadow: inset 0 0 0 1px var(--accent-primary), 0 0 0 2px rgba(106, 154, 132, 0.45); }
+.toggle[aria-disabled='true'] { cursor: not-allowed; opacity: 0.6; }
+
+.button:focus-visible, .toggle:focus-visible, .chevron:focus-visible, .info:focus-visible, .linkButton:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(106, 154, 132, 0.45); }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
-/* FR-23.4: at 320 px the rule rows stack: name and description, then the switches with labels */
-@media (max-width: 360px) {
-  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
-  .ruleRow, .judgeRow { display: block; padding: 6px 0; border-bottom: 1px solid var(--background-quaternary); }
-  .ruleRow th, .ruleRow td, .judgeRow th, .judgeRow td { display: block; border: none; padding: 2px 0; }
-  .ruleRow td::before, .judgeRow td::before { content: attr(data-label) ': '; color: var(--foreground-secondary); }
-  .ruleRow td, .judgeRow td { display: flex; align-items: center; gap: 6px; }
-}
+/* A discreet second colour: Lint keeps the green accent, Opinion uses the amber accent (quaternary: amber in both themes). Text stays in the normal colours. */
+.card[data-type='lint'] { --type-color: var(--accent-primary); }
+.card[data-type='opinion'] { --type-color: var(--accent-quaternary, #ffbf00); }
+.card { border-left: 3px solid color-mix(in srgb, var(--type-color, var(--background-quaternary)) 70%, transparent); }
+.card .badge { background: color-mix(in srgb, var(--type-color, var(--background-quaternary)) 22%, transparent); }
+.typeDot { display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; vertical-align: middle; }
+.typeDot_lint { background: var(--accent-primary); }
+.typeDot_opinion { background: var(--accent-quaternary, #ffbf00); }
+.topic { border-bottom-color: color-mix(in srgb, var(--accent-primary) 35%, transparent) !important; }
+.card { border-color: color-mix(in srgb, var(--type-color, var(--background-quaternary)) 35%, var(--background-quaternary)); }
+.typeTitle { display: inline-flex; align-items: center; gap: 6px; }
+.typeIcon { width: 16px; height: 16px; flex: none; color: var(--type-color, var(--foreground-secondary)); }
+.info_lint { color: color-mix(in srgb, var(--accent-primary) 75%, var(--foreground-secondary)); }
+.info_opinion { color: color-mix(in srgb, var(--accent-quaternary, #ffbf00) 75%, var(--foreground-secondary)); }
+.info_lint:hover, .info_opinion:hover { color: var(--foreground-primary); }
+
+/* Each topic reads as one card. Still one table (FR-3.9, NFR-3): the card is drawn on the cells, and a gap row comes from tbody::before. */
+.table { --topic-line: color-mix(in srgb, var(--accent-primary) 22%, var(--background-quaternary)); border-collapse: separate; border-spacing: 0; }
+.table tbody::before { content: ''; display: block; height: 8px; }
+.table tbody th, .table tbody td { background: var(--background-secondary); border-bottom-color: var(--topic-line); }
+.table tbody tr > :first-child { border-left: 1px solid var(--topic-line); padding-left: 8px; }
+.table tbody tr > :last-child { border-right: 1px solid var(--topic-line); padding-right: 6px; }
+.table tbody .topic { border-top: 1px solid var(--topic-line); border-radius: 8px 8px 0 0; padding: 8px 8px 6px !important; background: color-mix(in srgb, var(--accent-primary) 8%, var(--background-secondary)); }
+.table tbody tr:last-child > :first-child { border-bottom-left-radius: 8px; }
+.table tbody tr:last-child > :last-child { border-bottom-right-radius: 8px; }
+.table tbody .childRow th, .table tbody .childRow td { background: var(--background-tertiary); }
+.topicHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.topicArt { flex: none; width: 36px; height: 24px; }
+/* Every rule name starts at the same place: rules without levels keep the arrow's space empty. The summary and the level rows line up with the name. */
+.chevronSpace { display: inline-block; flex: none; width: 16px; height: 16px; }
+.table tbody .summary { padding-left: 19px; }
+.table tbody .childCell { padding-left: 27px !important; }
+/* The Type column fits "● Opinion" on one line. */
+.typeCol, .typeCell { width: 64px; }
+.typeCell { white-space: nowrap; }

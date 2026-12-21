@@ -1,0 +1,156 @@
+import { describe, it, expect } from 'vitest';
+import { emptyGuardrailsV2, withTypeOn, withLevelSwitch } from '../guardrailSettings';
+import { GUARDRAIL_RULES } from '../guardrailRules';
+import { ORDER } from '../judgeBlock';
+import {
+  LEVEL_WORD, JUDGE_CHANNEL_ROUTE, lintLevel, outcomeLevel, routedLevel, typeOk, ruleActive, routeDraw, routeRequest,
+  routeEnd, routeShow, routes, opinionGate, ruleRuns, lintRuleIds, lintWanted, showListEnabled, rulesOffNames, askSet, endJudgeWanted,
+} from '../guardrailRouting';
+
+const D = emptyGuardrailsV2();
+const sw = (v2, id, level, column, on) => withLevelSwitch(v2, id, level, column, on);
+const allOff = (v2, id) => ['issue', 'warning', 'hint'].reduce((a, l) => ['show', 'send', 'end'].reduce((b, c) => sw(b, id, l, c, false), a), v2);
+const OK = { decisionsEnabled: true, primaryKeyValid: true };
+
+describe('SRS-20 AC-4 levels', () => {
+  it('SRS-20 AC-4 lintLevel maps warning, hint, issue and anything else', () => {
+    expect(lintLevel({ level: 'warning' })).toBe('warning');
+    expect(lintLevel({ level: 'hint' })).toBe('hint');
+    expect(lintLevel({ level: 'issue' })).toBe('issue');
+    expect(lintLevel({})).toBe('hint');
+    expect(lintLevel(undefined)).toBe('hint');
+  });
+  it('SRS-20 AC-4 outcomeLevel maps the own outcomes and nothing else', () => {
+    expect(outcomeLevel('breaker')).toBe('issue');
+    expect(outcomeLevel('perceptual')).toBe('warning');
+    expect(outcomeLevel('unsureItem')).toBe('hint');
+    for (const o of ORDER) if (!['breaker', 'perceptual', 'unsureItem'].includes(o)) expect(outcomeLevel(o)).toBeNull();
+    expect(outcomeLevel('nothing')).toBeNull();
+    expect(outcomeLevel('mathsOnly')).toBeNull();
+  });
+  it('SRS-20 AC-4 the level words', () => {
+    expect(LEVEL_WORD).toEqual({ issue: 'Issue', warning: 'Warning', hint: 'Hint' });
+    expect(JUDGE_CHANNEL_ROUTE).toEqual({ A: 'request', B: 'end' });
+  });
+});
+
+describe('SRS-20 AC-6 routedLevel', () => {
+  it('SRS-20 AC-6 a confirmed hint is routed as a Warning, nothing is lowered', () => {
+    expect(routedLevel({ level: 'hint' }, { outcome: 'confirmed' })).toBe('warning');
+    expect(routedLevel({ level: 'hint' }, { outcome: 'probablyIntended' })).toBe('hint');
+    expect(routedLevel({ level: 'warning' }, { outcome: 'confirmed' })).toBe('warning');
+    expect(routedLevel({ level: 'hint' }, null)).toBe('hint');
+    expect(routedLevel({ level: 'warning' }, { outcome: 'probablyIntended' })).toBe('warning');
+  });
+  it('SRS-20 AC-6 B-6 and B-9 have their own Warning, B-5, B-7, B-8, B-10 need the Opinion type for it', () => {
+    const noOpinion = withTypeOn(D, 'opinion', false);
+    for (const id of ['B-6', 'B-9']) expect(typeOk(noOpinion, id, 'warning')).toBe(true);
+    for (const id of ['B-5', 'B-7', 'B-8', 'B-10']) {
+      expect(typeOk(D, id, 'warning')).toBe(true);
+      expect(typeOk(noOpinion, id, 'warning')).toBe(false);
+      expect(typeOk(noOpinion, id, 'hint')).toBe(true);
+    }
+    expect(typeOk(D, 'nope', 'warning')).toBe(false);
+  });
+});
+
+describe('SRS-20 AC-5 routes', () => {
+  it('SRS-20 AC-5 Send off blocks draw only; End on alone gives end and request', () => {
+    expect(routeDraw(D, 'B-1', 'warning')).toBe(true);
+    expect(routeEnd(D, 'B-1', 'warning')).toBe(false);
+    expect(routeRequest(D, 'B-1', 'warning')).toBe(true);
+    const noSend = sw(D, 'B-1', 'warning', 'send', false);
+    expect(routeDraw(noSend, 'B-1', 'warning')).toBe(false);
+    expect(routeRequest(noSend, 'B-1', 'warning')).toBe(true);
+    const endOnly = sw(noSend, 'B-1', 'warning', 'end', true);
+    expect(routeEnd(endOnly, 'B-1', 'warning')).toBe(true);
+    expect(routeRequest(endOnly, 'B-1', 'warning')).toBe(true);
+    expect(routeDraw(endOnly, 'B-1', 'warning')).toBe(false);
+  });
+  it('SRS-20 AC-5 all switches off blocks request; a rule that is on reports every reported level on request', () => {
+    const off = allOff(D, 'B-6');
+    expect(ruleActive(off, 'B-6')).toBe(false);
+    expect(routeRequest(off, 'B-6', 'hint')).toBe(false);
+    // B-6 hint Send is off by default, yet the hint is given on request while the warning is on
+    expect(routeDraw(D, 'B-6', 'hint')).toBe(false);
+    expect(routeRequest(D, 'B-6', 'hint')).toBe(true);
+    expect(routeRequest(D, 'B-6', 'issue')).toBe(false); // not reported
+  });
+  it('SRS-20 AC-5 Show me is locked for opinion rules and the confirmed Warning, and needs Lint on', () => {
+    expect(routeShow(D, 'B-1', 'warning')).toBe(true);
+    expect(routeShow(D, 'J:overlap', 'issue')).toBe(false);
+    expect(routeShow(D, 'B-7', 'warning')).toBe(false);
+    expect(routeShow(withTypeOn(D, 'lint', false), 'B-1', 'warning')).toBe(false);
+    expect(routeShow(D, 'B-1', 'hint')).toBe(false);
+  });
+  it('SRS-20 AC-5 routes() is one entry point and fails closed', () => {
+    expect(routes('draw', D, 'B-1', 'warning')).toBe(true);
+    expect(routes('request', D, 'B-1', 'warning')).toBe(true);
+    expect(routes('end', D, 'B-1', 'warning')).toBe(false);
+    expect(routes('show', D, 'B-1', 'warning')).toBe(true);
+    expect(routes('bogus', D, 'B-1', 'warning')).toBe(false);
+    expect(routes('draw', D, 'X-9', 'warning')).toBe(false);
+    expect(routes('draw', D, 'B-1', 'bogus')).toBe(false);
+    expect(routes('__proto__', D, 'B-1', 'warning')).toBe(false);
+  });
+  it('SRS-20 AC-5 Opinion rules route like lint rules by their own switches and the Opinion type', () => {
+    expect(routeDraw(D, 'J:overlap', 'issue')).toBe(true);
+    expect(routeDraw(withTypeOn(D, 'opinion', false), 'J:overlap', 'issue')).toBe(false);
+    expect(routeEnd(sw(D, 'J:overlap', 'issue', 'end', true), 'J:overlap', 'issue')).toBe(true);
+  });
+});
+
+describe('SRS-20 AC-7 gate and run sets', () => {
+  it('SRS-20 AC-7 opinionGate reasons in priority order', () => {
+    expect(opinionGate(withTypeOn(D, 'opinion', false), { decisionsEnabled: false, primaryKeyValid: false })).toEqual({ ok: false, reason: 'off' });
+    expect(opinionGate(D, { decisionsEnabled: false, primaryKeyValid: false })).toEqual({ ok: false, reason: 'decisions-off' });
+    expect(opinionGate(D, { decisionsEnabled: true, primaryKeyValid: false })).toEqual({ ok: false, reason: 'key' });
+    expect(opinionGate(D, OK)).toEqual({ ok: true });
+  });
+  it('SRS-20 AC-7 ruleRuns needs the type, a live switch and, for Opinion, the gate', () => {
+    expect(ruleRuns(D, 'B-1', { decisionsEnabled: false, primaryKeyValid: false })).toBe(true);
+    expect(ruleRuns(D, 'J:overlap', { decisionsEnabled: false, primaryKeyValid: true })).toBe(false);
+    expect(ruleRuns(D, 'J:overlap', OK)).toBe(true);
+    expect(ruleRuns(allOff(D, 'J:overlap'), 'J:overlap', OK)).toBe(false);
+    expect(ruleRuns(withTypeOn(D, 'lint', false), 'B-1', OK)).toBe(false);
+    expect(ruleRuns(D, 'nope', OK)).toBe(false);
+  });
+  it('SRS-20 AC-7 askSet: on request asks every rule that is on, at the end only rules with an End switch', () => {
+    const req = askSet(D, 'request');
+    expect(req.breakers.sort()).toEqual(['broken', 'clash', 'overlap', 'unreadable']);
+    expect(req.pairs.length).toBe(9);
+    expect(req.checkRules).toEqual(lintRuleIds(D));
+    expect(askSet(D, 'end')).toEqual({ breakers: [], pairs: [], checkRules: [] });
+    const end = sw(D, 'J:clash', 'issue', 'end', true);
+    expect(askSet(end, 'end').breakers).toEqual(['clash']);
+    const off = allOff(D, 'J:overlap');
+    expect(askSet(off, 'request').breakers).not.toContain('overlap');
+    expect(askSet(withTypeOn(D, 'opinion', false), 'request')).toEqual({ breakers: [], pairs: [], checkRules: [] });
+    const lintEnd = sw(D, 'B-7', 'warning', 'end', true);
+    expect(askSet(lintEnd, 'end').checkRules).toEqual(['B-7']);
+  });
+  it('SRS-20 AC-7 endJudgeWanted: an Opinion End switch, or a confirmed Warning End switch', () => {
+    expect(endJudgeWanted(D)).toBe(false);
+    expect(endJudgeWanted(sw(D, 'J:overlap', 'issue', 'end', true))).toBe(true);
+    expect(endJudgeWanted(sw(D, 'B-7', 'warning', 'end', true))).toBe(true);
+    expect(endJudgeWanted(sw(D, 'B-6', 'warning', 'end', true))).toBe(false);
+    expect(endJudgeWanted(withTypeOn(sw(D, 'B-7', 'warning', 'end', true), 'opinion', false))).toBe(false);
+    expect(endJudgeWanted(withTypeOn(sw(D, 'B-7', 'warning', 'end', true), 'lint', false))).toBe(false);
+  });
+  it('SRS-20 AC-7 lintRuleIds: defaults run every lint rule except B-10T, Lint off gives none', () => {
+    const lint = GUARDRAIL_RULES.filter((r) => r.type === 'lint').map((r) => r.id);
+    expect(lintRuleIds(D)).toEqual(lint.filter((id) => id !== 'B-10T'));
+    expect(lintRuleIds(withTypeOn(D, 'lint', false))).toEqual([]);
+    expect(rulesOffNames(D, 'lint')).toEqual(['Rule of thirds']);
+    expect(rulesOffNames(withTypeOn(D, 'lint', false), 'lint')).toEqual([]);
+    expect(rulesOffNames(allOff(D, 'J:overlap'), 'opinion')).toEqual(['Hidden content']);
+  });
+  it('SRS-20 AC-7 lintWanted by column and the Show me row', () => {
+    expect(lintWanted(D)).toBe(true);
+    expect(lintWanted(D, ['end'])).toBe(false);
+    expect(lintWanted(D, ['send', 'end'])).toBe(true);
+    expect(showListEnabled(D)).toBe(true);
+    expect(showListEnabled(withTypeOn(D, 'lint', false))).toBe(false);
+    expect(lintWanted(withTypeOn(D, 'lint', false))).toBe(false);
+  });
+});

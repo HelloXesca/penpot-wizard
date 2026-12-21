@@ -30,3 +30,6 @@ _apalache-out
 
 # AC-2 benchmark output
 benchmark-results/
+
+# SRS-20 FR-13.3 export output
+/guardrail-rules.json

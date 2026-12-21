@@ -9,10 +9,12 @@ import {
 } from '../judgeBlock';
 import { BREAKER } from '../judgeCascade';
 import { toAgent } from '../judgeCombine';
+import { withLevelSwitch, withTypeOn } from '../guardrailSettings';
 import { QUESTION_SET } from '@/assets/judgeQuestions';
 import { page, board, rect, text, solid } from '@/plugin/__tests__/beautyFixtures';
+import { eligibleSuggestions } from '../beautySuggestions';
 import { noNetwork } from './judgeCascadeFixtures';
-import { judged, breakerRow, pairRow, runOf, collectOpts, SETTINGS, CONTEXT, SCREEN } from './judgeBlockFixtures';
+import { judged, breakerRow, pairRow, runOf, collectOpts, V2, v2Of, CONTEXT, SCREEN } from './judgeBlockFixtures';
 
 let fetchStub;
 beforeEach(() => { fetchStub = noNetwork(vi); });
@@ -75,7 +77,7 @@ describe('SRS-16 AC-9 FR-9.4 format', () => {
     const b = block(mixedRun());
     expect(b.items.map((i) => i.outcome)).toEqual(['breaker', 'confirmed', 'perceptual', 'probablyIntended', 'unsureItem']
       .filter((o) => b.items.some((i) => i.outcome === o)));
-    expect(linesOf(b.block).map((l) => l.match(/\] (\w+( \w+)?),/)[1])).toEqual(['Breaker', 'Confirmed', 'Looks wrong', 'Probably intended', 'Unsure']);
+    expect(linesOf(b.block).map((l) => l.match(/\] (\w+( \w+)?) \(/)[1])).toEqual(['Breaker', 'Confirmed', 'Looks wrong', 'Probably intended', 'Unsure']);
   });
 });
 
@@ -116,12 +118,12 @@ describe('SRS-16 AC-9 FR-9.4 caps', () => {
 describe('SRS-16 AC-9 FR-9.3 labels', () => {
   it('SRS-16 AC-9 FR-9.3: a confirmed line has maths and judge with the number, a choice prints its option', () => {
     const l = linesOf(block(runOf({ entries: [judged({ rule: 'B-7', outcome: 'confirmed', over: { message: 'Centre of mass 9% left of the middle.' } })] })).block)[0];
-    expect(l).toContain('Confirmed, Home \u203a Pricing: maths: balance, Centre of mass 9% left of the middle; judge: heavy left (0.86).');
+    expect(l).toContain('Confirmed (Warning), Home \u203a Pricing: maths: balance, Centre of mass 9% left of the middle; judge: heavy left (0.86).');
   });
 
   it('SRS-16 AC-9 FR-9.3: a Looks wrong line names the question and both numbers', () => {
     const l = linesOf(block(runOf({ pairs: [pairRow('focal_point', 0.12, 0.88)] })).block)[0];
-    expect(l).toContain('Looks wrong, Home: no clear focal point (focal point 0.12, competing elements 0.88).');
+    expect(l).toContain('Looks wrong (Warning), Home: no clear focal point (focal point 0.12, competing elements 0.88).');
     expect(jsonOf(l)).toEqual({ ids: ['screen'], q: 0.12, twin: 0.88 });
   });
 
@@ -163,7 +165,7 @@ describe('SRS-16 AC-9 FR-9.3 labels', () => {
 
   it('SRS-16 AC-9 FR-9.3: an unsure line asks the question', () => {
     const l = linesOf(block(runOf({ breakers: [breakerRow('overlap', 0.5, 'unsureItem')] })).block)[0];
-    expect(l).toContain('Unsure, Home: is content hidden by overlapping elements? (0.50)');
+    expect(l).toContain('Unsure (Hint), Home: is content hidden by overlapping elements? (0.50)');
   });
 
   it('SRS-16 AC-9 FR-9.3: a missing answer prints n/a and never throws', () => {
@@ -186,7 +188,8 @@ describe('SRS-16 AC-9 FR-9.5 keys', () => {
       expect(i.key).toMatch(JUDGE_KEY_RE);
       expect(i.rule).toBe(judgeRuleId(i.question));
       expect(isJudgeRule(i.rule)).toBe(true);
-      expect(i.level).toBe('judge');
+      expect(['issue', 'warning', 'hint']).toContain(i.level);
+      expect(givenRecord(i).level).toBe('judge');
     }
     expect(items.filter((i) => !i.own).every((i) => /^k/.test(i.key))).toBe(true);
   });
@@ -278,8 +281,8 @@ describe('SRS-16 AC-9 FR-9.2 what is given', () => {
   const row = (level, outcome, includeHints, channel = 'B', unsureOn = true) => {
     const e = judged({ rule: 'B-7', level, outcome });
     const r = runOf({ entries: [e] });
-    const { items, promoted } = collect(r, { channel, settings: { ...SETTINGS, includeHints, judgeIncludeUnsure: unsureOn } });
-    return { items, promoted, key: e.f.key };
+    const { items } = collect(r, { channel, v2: v2Of({ includeHints, judgeIncludeUnsure: unsureOn }) });
+    return { items, key: e.f.key };
   };
 
   it('SRS-16 AC-9 FR-9.2: warning flags, fine, unsure: the confirmed and probably intended get a note in both channels', () => {
@@ -293,7 +296,6 @@ describe('SRS-16 AC-9 FR-9.2 what is given', () => {
   it('SRS-16 AC-9 FR-9.2: a hint the judge confirmed is given even with "Include hints" off (channel B)', () => {
     const r = row('hint', 'confirmed', false, 'B');
     expect(r.items.map((i) => i.key)).toEqual([r.key]);
-    expect(r.promoted).toEqual([r.key]);
   });
 
   it('SRS-16 AC-9 FR-9.2: a hint judged fine is given only with "Include hints" on (channel B); on request always', () => {
@@ -304,17 +306,17 @@ describe('SRS-16 AC-9 FR-9.2 what is given', () => {
   });
 
   it('SRS-16 AC-9 FR-9.2: fine maths: Looks wrong is given, Unsure only with its switch, nothing never', () => {
-    const run = (outcome, unsureOn) => collect(runOf({ pairs: [pairRow('focal_point', 0.5, 0.5, outcome)] }), { settings: { ...SETTINGS, judgeIncludeUnsure: unsureOn } });
+    const run = (outcome, unsureOn) => collect(runOf({ pairs: [pairRow('focal_point', 0.5, 0.5, outcome)] }), { v2: v2Of({ judgeIncludeUnsure: unsureOn }) });
     expect(run('perceptual', false).items).toHaveLength(1);
     expect(run('unsureItem', true).items).toHaveLength(1);
     const off = run('unsureItem', false);
     expect(off.items).toHaveLength(0);
-    expect(off.leftOut.unsureOff).toBe(1);
+    expect(off.leftOut.notSent).toBe(1);
     expect(run('nothing', true).items).toHaveLength(0);
   });
 
   it('SRS-16 AC-9 FR-9.2: a breaker is always given, also with the unsure switch off', () => {
-    const { items } = collect(runOf({ breakers: [breakerRow('broken', 0.95)] }), { settings: { ...SETTINGS, judgeIncludeUnsure: false } });
+    const { items } = collect(runOf({ breakers: [breakerRow('broken', 0.95)] }), { v2: v2Of({ judgeIncludeUnsure: false }) });
     expect(items).toHaveLength(1);
     expect(items[0].outcome).toBe('breaker');
     expect(BREAKER).toBe('breaker');
@@ -324,7 +326,7 @@ describe('SRS-16 AC-9 FR-9.2 what is given', () => {
     let checked = 0;
     for (const maths of ['warning', 'hint']) for (const outcome of OUTCOMES) for (const ih of [false, true]) for (const unsureOn of [false, true]) for (const channel of ['A', 'B']) {
       const e = judged({ rule: 'B-7', level: maths, outcome });
-      const { items } = collect(runOf({ entries: [e] }), { channel, settings: { ...SETTINGS, includeHints: ih, judgeIncludeUnsure: unsureOn } });
+      const { items } = collect(runOf({ entries: [e] }), { channel, v2: v2Of({ includeHints: ih, judgeIncludeUnsure: unsureOn }) });
       const noted = outcome !== 'mathsOnly';
       const expected = noted && toAgent(channel === 'A' ? true : ih, unsureOn, maths, outcome);
       expect(items.length === 1, `${channel} ${maths} ${outcome} hints=${ih}`).toBe(expected);
@@ -345,7 +347,7 @@ describe('SRS-16 AC-9 FR-9.2 what is given', () => {
     const untouched = judged({ rule: 'B-6', over: { shapes: [{ id: 'other' }] } });
     const stale = judged({ rule: 'B-6', over: { stale: true } });
     const off = judged({ rule: 'B-6' });
-    const { items } = collect(runOf({ entries: [untouched, stale, off] }), { settings: { ...SETTINGS, rules: { 'B-6': { suggest: false } } } });
+    const { items } = collect(runOf({ entries: [untouched, stale, off] }), { v2: v2Of({ rules: { 'B-6': { suggest: false } } }) });
     expect(items).toHaveLength(0);
     // on request the same findings are listed, tagged, unless the rule is switched off
     const a = collect(runOf({ entries: [untouched, stale] }), { channel: 'A' });
@@ -357,11 +359,11 @@ describe('SRS-16 AC-9 FR-9.2 what is given', () => {
     const old = judged({ rule: 'B-6', over: { shapes: [{ id: 'other' }] } });
     const r = runOf({ entries: [fresh, old] });
     const a = block(r, {}, 'A');
-    expect(a.block).toContain('Confirmed (new), Home');
-    expect(a.block).toContain('Confirmed (older), Home');
+    expect(a.block).toContain('Confirmed (Warning, new), Home');
+    expect(a.block).toContain('Confirmed (Warning, older), Home');
     expect(a.block).toContain('\nolder: it was there before this turn');
     expect(block(runOf({ entries: [fresh] }), {}, 'A').block).not.toContain('\nolder:');
-    expect(block(r, { context: null }, 'A').block).toContain('(not tracked)');
+    expect(block(r, { context: null }, 'A').block).toContain('(Warning, not tracked)');
   });
 });
 
@@ -389,19 +391,22 @@ describe('SRS-16 AC-9 FR-9.5 dismissed, ignored, resent', () => {
     expect(collect(r, { ignored: { [key]: { reason: 'hide' } } }).items).toHaveLength(0);
   });
 
-  it('SRS-16 AC-9 FR-9.5: a key already given in this message is not given again in channel B only', () => {
+  it('SRS-20 AC-5 FR-5.3, D-7: a key already given in this message is given again in channel B, tagged; channel A does not tag it', () => {
     const r = runOf({ pairs: [pairRow('focal_point', 0.1, 0.9)] });
     const key = collect(r).items[0].key;
-    const b = collect(r, { channel: 'B', givenThisMessage: [key] });
-    expect(b.items).toHaveLength(0);
-    expect(b.leftOut.resent).toBe(1);
-    expect(collect(r, { channel: 'A', givenThisMessage: [key] }).items).toHaveLength(1);
+    const b = block(r, { givenThisMessage: [key] }, 'B');
+    expect(b.items.map((i) => i.resent)).toEqual([true]);
+    expect(linesOf(b.block)[0]).toContain('Looks wrong (Warning, given earlier, still open), Home');
+    const a = block(r, { channel: 'A', givenThisMessage: [key] }, 'A');
+    expect(a.items).toHaveLength(1);
+    expect(a.items[0].resent).toBeUndefined();
+    expect(linesOf(a.block)[0]).not.toContain('given earlier');
   });
 
   it('SRS-16 AC-9 FR-9.5: an aborted or switched-off run gives nothing', () => {
     for (const status of ['aborted', 'off']) {
       const r = runOf({ status, entries: [], breakers: [], pairs: [] });
-      expect(collect(r)).toMatchObject({ items: [], promoted: [] });
+      expect(collect(r)).toMatchObject({ items: [] });
     }
   });
 });
@@ -504,7 +509,7 @@ describe('SRS-16 AC-9 FR-9.7 profile and messages', () => {
   it('SRS-16 AC-9 FR-10: the result text for each case', () => {
     expect(judgeResultText({ run: runOf({ status: 'off' }) })).toBe(JUDGE_MESSAGES.off);
     expect(judgeResultText({ run: runOf({ status: 'aborted' }) })).toBe(JUDGE_MESSAGES.stopped);
-    expect(JUDGE_MESSAGES.key('OpenRouter')).toBe('The judge needs a valid OpenRouter key.');
+    expect(JUDGE_MESSAGES.key('OpenRouter')).toBe('Opinion rules need a valid OpenRouter key. The user can add it in Settings > Models.');
     expect(JUDGE_MESSAGES.otherPage('Page 2')).toBe('That shape is on page Page 2; only the current page can be judged.');
     expect(JUDGE_MESSAGES.limit(2)).toBe('Limit reached: 2 judge runs per message.');
     expect(JUDGE_MESSAGES.notFound).toBe('That shape is not on the current page.');
@@ -567,5 +572,93 @@ describe('SRS-16 AC-9 FR-9.3 wording tables', () => {
   it('SRS-16 AC-9 FR-9.4: LABELS and ORDER agree', () => {
     expect(Object.keys(LABELS).sort()).toEqual(['breaker', 'confirmed', 'perceptual', 'probablyIntended', 'unsureItem']);
     expect(CONTEXT.createdIds).toContain('u1');
+  });
+});
+
+describe('SRS-20 AC-4 levels of own judgements and notes', () => {
+  it('SRS-20 AC-4 FR-4.3, FR-4.5: a breaker line is an Issue, Looks wrong a Warning, Unsure a Hint; keys are as before', () => {
+    const r = runOf({
+      breakers: [breakerRow('overlap', 0.91), breakerRow('broken', 0.5, 'unsureItem')],
+      pairs: [pairRow('focal_point', 0.12, 0.88)],
+    });
+    const b = block(r, { channel: 'A' }, 'A');
+    const lines = linesOf(b.block);
+    expect(lines.find((l) => l.includes('Breaker'))).toContain('Breaker (Issue), Home');
+    expect(lines.find((l) => l.includes('Looks wrong'))).toContain('Looks wrong (Warning), Home');
+    expect(lines.find((l) => l.includes('Unsure'))).toContain('Unsure (Hint), Home');
+    const overlap = b.items.find((i) => i.question === 'overlap');
+    expect(overlap.key).toBe(judgementKey({ question: 'overlap', unitId: SCREEN.id, outcome: 'breaker', version: r.version, fingerprint: 'fp1' }));
+    expect(b.items.map((i) => i.level).sort()).toEqual(['hint', 'issue', 'warning']);
+  });
+  it('SRS-20 AC-4 FR-4.5: a note carries the level of the finding, a confirmed hint the word Warning', () => {
+    const c = judged({ rule: 'B-7', level: 'hint', outcome: 'confirmed' });
+    const p = judged({ rule: 'B-5', level: 'hint', outcome: 'probablyIntended', over: { measured: { sizes: [22, 24], ratio: 1.09, step: 1.15 } } });
+    const b = block(runOf({ entries: [c, p] }), { channel: 'A' }, 'A');
+    const lines = linesOf(b.block);
+    expect(lines.find((l) => l.includes('Confirmed'))).toMatch(/Confirmed \(Warning, new\)/);
+    expect(lines.find((l) => l.includes('Probably intended'))).toMatch(/Probably intended \(Hint, new\)/);
+    expect(b.items.find((i) => i.key === c.f.key).finding.level).toBe('hint'); // the finding itself is not changed
+  });
+});
+
+describe('SRS-20 AC-6 a confirmed hint is a Warning of its rule', () => {
+  const warnEnd = (rule, on, v2 = V2) => withLevelSwitch(v2, rule, 'warning', 'end', on);
+  const hintEnd = (rule, on, v2 = V2) => withLevelSwitch(v2, rule, 'hint', 'end', on);
+  const given = (e, v2, channel = 'B') => collect(runOf({ entries: [e] }), { channel, v2 }).items.length === 1;
+
+  it('SRS-20 AC-6 FR-5.6: B-7, channel B: given iff (B-7, Warning, End) and both types are on, whatever (B-7, Hint, End) says', () => {
+    const e = judged({ rule: 'B-7', level: 'hint', outcome: 'confirmed' });
+    for (const hint of [false, true]) for (const warn of [false, true]) {
+      const v2 = hintEnd('B-7', hint, warnEnd('B-7', warn));
+      expect(given(e, v2), `hint ${hint} warning ${warn}`).toBe(warn);
+      expect(given(e, withTypeOn(v2, 'opinion', false))).toBe(false);
+      expect(given(e, withTypeOn(v2, 'lint', false))).toBe(false);
+    }
+  });
+  it('SRS-20 AC-6 FR-5.6: B-6 has its own Warning switch: only (B-6, Warning, End) is read, the Opinion type does not matter', () => {
+    const e = judged({ rule: 'B-6', level: 'hint', outcome: 'confirmed' });
+    expect(given(e, warnEnd('B-6', true, hintEnd('B-6', false)))).toBe(true);
+    expect(given(e, warnEnd('B-6', false, hintEnd('B-6', true)))).toBe(false);
+    expect(given(e, withTypeOn(warnEnd('B-6', true), 'opinion', false))).toBe(true);
+  });
+  it('SRS-20 AC-6 FR-5.6: probably intended on a hint follows the Hint End switch', () => {
+    const e = judged({ rule: 'B-7', level: 'hint', outcome: 'probablyIntended' });
+    expect(given(e, hintEnd('B-7', true, warnEnd('B-7', false)))).toBe(true);
+    expect(given(e, hintEnd('B-7', false, warnEnd('B-7', true)))).toBe(false);
+  });
+  it('SRS-20 AC-6 FR-5.6: on request the note is given while the rule is on; the lint findings are unchanged by any judgement', () => {
+    const e = judged({ rule: 'B-7', level: 'hint', outcome: 'confirmed' });
+    expect(given(e, V2, 'A')).toBe(true);
+    const f = e.f;
+    const before = eligibleSuggestions([f], { v2: V2, column: 'end', context: CONTEXT });
+    collect(runOf({ entries: [e] }), { channel: 'B' });
+    expect(eligibleSuggestions([f], { v2: V2, column: 'end', context: CONTEXT })).toEqual(before);
+    expect(f.level).toBe('hint');
+  });
+});
+
+describe('SRS-20 AC-5 channel switches for own judgements', () => {
+  it('SRS-20 AC-5 FR-5.9: on request Unsure is given with Hint Send off, and nothing of a rule with every switch off', () => {
+    const noSend = withLevelSwitch(V2, 'J:overlap', 'hint', 'send', false);
+    const r = runOf({ breakers: [breakerRow('overlap', 0.5, 'unsureItem')] });
+    expect(collect(r, { channel: 'A', v2: noSend }).items).toHaveLength(1);
+    expect(collect(r, { channel: 'B', v2: withLevelSwitch(noSend, 'J:overlap', 'hint', 'end', false) }).items).toHaveLength(0);
+    const off = ['issue', 'hint'].reduce((v, l) => ['show', 'send', 'end'].reduce((x, c) => withLevelSwitch(x, 'J:overlap', l, c, false), v), V2);
+    const a = collect(runOf({ breakers: [breakerRow('overlap', 0.9)] }), { channel: 'A', v2: off });
+    expect(a.items).toHaveLength(0);
+    expect(a.leftOut.notSent).toBe(1);
+  });
+  it('SRS-20 AC-5 FR-5.3: at the end of the turn an Opinion judgement needs its End switch; the Opinion type off gives nothing', () => {
+    const r = runOf({ pairs: [pairRow('focal_point', 0.12, 0.88)] });
+    expect(collect(r, { channel: 'B', v2: withLevelSwitch(V2, 'J:focal_point', 'warning', 'end', false) }).items).toHaveLength(0);
+    expect(collect(r, { channel: 'B', v2: withTypeOn(V2, 'opinion', false) }).items).toHaveLength(0);
+    expect(collect(r, { channel: 'B' }).items).toHaveLength(1);
+  });
+  it('SRS-20 AC-5 FR-5.9, FR-10.4: the texts for off, Decisions off and a missing key; the rules that are off are named', () => {
+    expect(judgeResultText({ run: runOf({ status: 'off' }) })).toBe('Opinion rules are off. The user can turn them on in Settings > Guardrails.');
+    expect(judgeResultText({ run: runOf({ status: 'off', offReason: 'decisions-off' }) })).toBe('Decisions is off in Settings > Models.');
+    expect(judgeResultText({ run: runOf({ status: 'off', offReason: 'key', offProvider: 'OpenAI' }) })).toBe('Opinion rules need a valid OpenAI key. The user can add it in Settings > Models.');
+    const t = judgeResultText({ run: runOf({}), block: 'B', rulesOff: ['Hidden content', 'Broken layout'] });
+    expect(t).toContain('Not checked, turned off in Settings > Guardrails: Hidden content, Broken layout.');
   });
 });

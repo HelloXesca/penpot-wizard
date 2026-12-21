@@ -55,7 +55,7 @@ export function cleanAnswer(name) {
 
 export const stageOf = (names) => {
   if (names.some((n) => /__r[12]$/.test(n))) return 'J-4';
-  if (names.includes('overlap')) return 'J-1';
+  if (names.some((n) => BREAKERS.has(n))) return 'J-1';
   if (names.includes('calm')) return 'J-2';
   return 'J-3';
 };

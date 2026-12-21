@@ -31,6 +31,17 @@ export const JUDGE_MODELS = deepFreeze({
   luna: { openrouter: 'openai/gpt-6-luna-decisions', openai: 'gpt-6-luna' },
 });
 
+/**
+ * SRS-20 FR-9.3: the decision models offered in Models > Decisions with OpenRouter (they are not in
+ * OpenRouter's /api/v1/models). Shaped for ModelCombobox ({ id, name, provider } -> "provider: name").
+ * `id` is the judge id stored in $decisionModel; `name` is the slug requests use (FR-9.6).
+ * Not part of CONTENT: adding or reordering entries does not change the question set's version.
+ */
+export const DECISION_MODELS = deepFreeze([
+  { id: 'luna', provider: 'OpenAI', name: JUDGE_MODELS.luna.openrouter },
+  { id: 'jev', provider: 'TypeSafe', name: JUDGE_MODELS.jev.openrouter },
+]);
+
 const breaker = (id, instructions, r1, r2) => ({ id, type: 'noul', yes: 'flags', instructions, rewordings: [r1, r2] });
 
 const twin = (id, instructions, r1, r2) => ({ id, type: 'noul', instructions, rewordings: [r1, r2] });

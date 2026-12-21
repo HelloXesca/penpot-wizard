@@ -13,6 +13,7 @@ vi.mock('@/stores/activeConversationStore', () => ({ $activeConversationFull: at
 
 const store = await import('@/stores/beautyLintStore')
 const settings = await import('@/stores/settingsStore')
+const { setOld, setAll, setType, setSwitch } = await import('@/stores/__tests__/guardrailsTestKit')
 const { $streamingMessage } = await import('@/stores/streamingMessageStore')
 const { sendUserMessage } = await import('@/stores/conversationActionsStore')
 const { $draftRequest } = await import('@/stores/messageDraftStore')
@@ -43,7 +44,7 @@ const click = (el) => act(() => { el.click() })
 
 beforeEach(() => {
   store.__resetBeautyLint()
-  settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, rules: {} })
+  setOld(settings)
   $streamingMessage.set(null)
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -65,7 +66,7 @@ describe('SRS-15 AC-6 the row (FR-5.1, FR-5.5, FR-6.6)', () => {
     setLint([])
     expect(row().textContent).toContain('Beauty check: no findings')
     expect(byText('Check again')).toBeTruthy()
-    setLint([F('k1'), F('k2'), F('k3', { level: 'hint' })])
+    setLint([F('k1'), F('k2'), F('k3', { level: 'hint', rule: 'B-6' })])
     expect(byText('Beauty check: 2 warnings, 1 hint')).toBeTruthy()
     setLint([F('k1')])
     expect(byText('Beauty check: 1 warning, 0 hints')).toBeTruthy()
@@ -89,7 +90,7 @@ describe('SRS-15 AC-6 the row (FR-5.1, FR-5.5, FR-6.6)', () => {
   })
 
   it('SRS-15 AC-6 FR-5.5: no aria-live, accessible name, aria-expanded; aria-busy during a lint over a result', () => {
-    setLint([F('k1'), F('k2'), F('k3', { level: 'hint' })])
+    setLint([F('k1'), F('k2'), F('k3', { level: 'hint', rule: 'B-6' })])
     render()
     expect(row().getAttribute('aria-live')).toBeNull()
     const b = q('button[aria-controls="beauty-list"]')
@@ -101,9 +102,48 @@ describe('SRS-15 AC-6 the row (FR-5.1, FR-5.5, FR-6.6)', () => {
 
   it('SRS-15 AC-6 FR-10.1: nothing is rendered with the setting off', () => {
     setLint([F('k1')])
-    settings.setGuardrail('showRow', false)
+    setAll(settings, 'show', false)
     render()
     expect(row()).toBeNull()
+  })
+})
+
+describe('SRS-20 AC-5 the list follows Show me (FR-5.2)', () => {
+  const open = () => click(q('button[aria-controls="beauty-list"]'))
+  const keysShown = () => [...container.querySelectorAll('[data-testid="beauty-finding"]')].length
+
+  it('SRS-20 AC-5 FR-5.2: a finding is listed iff Lint is on and its (rule, level) Show me is on', () => {
+    setLint([F('k1'), F('k2', { rule: 'B-2' })])
+    render(); open()
+    expect(keysShown()).toBe(2)
+    act(() => setSwitch(settings, 'B-2', 'warning', 'show', false))
+    expect(keysShown()).toBe(1)
+    act(() => setType(settings, 'lint', false))
+    expect(row()).toBeNull()
+    expect(store.$beautyView.get().visible).toEqual([])
+    act(() => setType(settings, 'lint', true))
+    act(() => setSwitch(settings, 'B-1', 'warning', 'show', false))
+    expect(store.$beautyView.get().visible.map((f) => f.key)).toEqual([])
+  })
+
+  it('SRS-20 AC-5 FR-5.2: a level section with no finding is not rendered, and there is no Issues heading without issues', () => {
+    setLint([F('k1'), F('k3', { level: 'hint', rule: 'B-6' })])
+    render(); open()
+    expect([...container.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Warnings (1)'])
+    expect(container.textContent).not.toContain('Issues')
+    setLint([F('k3', { level: 'hint', rule: 'B-6' })])
+    expect(container.querySelectorAll('h3')).toHaveLength(0)
+    expect(container.textContent).toContain('Show 1 hint')
+  })
+
+  it('SRS-20 AC-5 FR-5.2: the row is hidden when no lint rule has Show me on', () => {
+    setLint([F('k1')])
+    render()
+    expect(row()).not.toBeNull()
+    act(() => setAll(settings, 'show', false, { type: 'lint' }))
+    expect(row()).toBeNull()
+    act(() => setSwitch(settings, 'B-1', 'warning', 'show', true))
+    expect(row()).not.toBeNull()
   })
 })
 
