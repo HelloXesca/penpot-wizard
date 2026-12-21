@@ -126,7 +126,7 @@ describe('SRS-20 AC-12 migration at start', () => {
     s.migrateGuardrailsOnce();
     expect(s.$decisionModel.get()).toBe('luna');
     expect(s.$decisionModelNote.get()).toBe(true);
-    expect(DECISION_MODEL_NOTE).toBe('Opinion rules now use gpt-6-luna (Decisions API) through OpenAI. TypeSafe Jev needs OpenRouter as your provider.');
+    expect(DECISION_MODEL_NOTE).toBe('Opinion rules now use gpt-6-luna (Luna Decisions) through OpenAI. TypeSafe Jev needs OpenRouter as your provider.');
   });
 
   it('SRS-20 AC-12 FR-11.4: Jev without a provider moves to Luna with no note (the note names OpenAI)', () => {

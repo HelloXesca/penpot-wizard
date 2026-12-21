@@ -170,7 +170,7 @@ describe('SRS-20 AC-12 FR-11.2 migration', () => {
     }
     const none = mig({ judge: true, judgeModel: 'jev' }, '');
     expect([none.decisionModel, none.showDecisionModelNote]).toEqual(['luna', false]);
-    expect(DECISION_MODEL_NOTE).toBe('Opinion rules now use gpt-6-luna (Decisions API) through OpenAI. TypeSafe Jev needs OpenRouter as your provider.');
+    expect(DECISION_MODEL_NOTE).toBe('Opinion rules now use gpt-6-luna (Luna Decisions) through OpenAI. TypeSafe Jev needs OpenRouter as your provider.');
   });
 
   it('SRS-20 AC-12 FR-11.2 D-19: "Judge in the review" off turns End of turn off for opinions and confirmed Warnings only', () => {

@@ -177,8 +177,8 @@ describe('SRS-20 AC-9 / AC-10 pure helpers', () => {
     expect(decisionSlug('luna', 'openrouter')).toBe('openai/gpt-6-luna-decisions');
     expect(decisionSlug('jev', 'openrouter')).toBe('typesafe/jev-1.14');
     expect(decisionSlug('luna', '')).toBe('');
-    expect(OPENAI_DECISION_TEXT).toBe('OpenAI: gpt-6-luna (Decisions API)');
-    expect(decisionSummaryText('luna', 'openai')).toBe('gpt-6-luna (Decisions API)');
+    expect(OPENAI_DECISION_TEXT).toBe('OpenAI: gpt-6-luna (Luna Decisions)');
+    expect(decisionSummaryText('luna', 'openai')).toBe('gpt-6-luna (Luna Decisions)');
     expect(decisionSummaryText('jev', 'openrouter')).toBe('typesafe/jev-1.14');
   });
 

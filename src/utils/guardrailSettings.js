@@ -7,7 +7,7 @@ import { switchesFor } from './beautyRulesInfo';
 export const GUARDRAILS_V2_KEY = 'guardrails.v2';
 
 /** FR-11.4: the one-time note, exact text. */
-export const DECISION_MODEL_NOTE = 'Opinion rules now use gpt-6-luna (Decisions API) through OpenAI. TypeSafe Jev needs OpenRouter as your provider.';
+export const DECISION_MODEL_NOTE = 'Opinion rules now use gpt-6-luna (Luna Decisions) through OpenAI. TypeSafe Jev needs OpenRouter as your provider.';
 
 /** FR-11.1: stored form `{ v: 2, types: { [typeId]: { on } }, rules: { [ruleId]: { [level]: { show?, send?, end? } } } }`, deltas only. */
 export const emptyGuardrailsV2 = () => ({ v: 2, types: {}, rules: {} });

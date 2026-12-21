@@ -103,12 +103,12 @@ export const decisionSlug = (decisionModel, primaryProvider) =>
   JUDGE_MODELS[decisionModel]?.[primaryProvider] || '';
 
 /** FR-9.3, FR-9.8, D-10: the static text shown with OpenAI. */
-export const OPENAI_DECISION_TEXT = `OpenAI: ${JUDGE_MODELS.luna.openai} (Decisions API)`;
+export const OPENAI_DECISION_TEXT = `OpenAI: ${JUDGE_MODELS.luna.openai} (Luna Decisions)`;
 
-/** FR-9.5, FR-9.8: the Summary text: the slug, plus " (Decisions API)" on OpenAI. */
+/** FR-9.5, FR-9.8: the Summary text: the slug, plus " (Luna Decisions)" on OpenAI. */
 export const decisionSummaryText = (decisionModel, primaryProvider) => {
   const slug = decisionSlug(decisionModel, primaryProvider);
-  return primaryProvider === 'openai' && slug ? `${slug} (Decisions API)` : slug;
+  return primaryProvider === 'openai' && slug ? `${slug} (Luna Decisions)` : slug;
 };
 
 // SRS-20 FR-9.7: decision models are never text or image models. Ids that contain "decisions", plus the slugs of
