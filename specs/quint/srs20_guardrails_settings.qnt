@@ -1,4 +1,4 @@
-// SRS-20 v0.2: the Guardrails / Models redesign. Per-rule, per-level settings (Show me / Send to
+// SRS-20 v0.3: the Guardrails / Models redesign. Per-rule, per-level settings (Show me / Send to
 // agent / End of turn) for Lint and Opinion rules, rule types with an On switch, a Decisions model
 // row in Models that follows the primary provider, on/off switches for the text levels, and the
 // migration from the SRS-15 / SRS-16 `$guardrails` settings.
@@ -12,6 +12,15 @@
 //   D-5, D-19  a hint-only lint rule with a J-3 check (B-5, B-7, B-8, B-10) also reports Warning
 //        when an opinion confirms the hint. Rule 2 below is such a rule. Its Warning exists only
 //        while opinions can run, has live Send and End switches, and Show me locked off.
+//
+// v0.3 (as built by P2, 2026-12-21):
+//   FR-5.1  channel A (while drawing, check-layout) gives lint findings only, at the lint's own level.
+//        No judge runs while the agent draws: the judge's own channel 'A' is the beauty-judge tool,
+//        which is on request. So an Opinion finding and a confirmed Warning (which exists only in a
+//        judge run's block) reach the agent on request or at the end of the turn, never while
+//        drawing; their Send switch only keeps the rule on. New guard G_DRAW_LINT; the witnesses
+//        w_opinionDelivered and w_confirmedDelivered (both "while drawing") are replaced by
+//        w_opinionOnRequest, w_confirmedOnRequest and w_opinionNotWhileDrawing.
 //
 // Sources the model is written against (as they are on main, 2026-12-20, and as SRS-20 changes them):
 //   src/stores/settingsStore.js (GUARDRAILS_DEFAULTS, decodeGuardrails, activeRuleIds, judgeEnabled)
@@ -35,6 +44,7 @@
 module srs20_guardrails_settings {
   val G_ROUTE_TYPE     = true  // FR-5.1: channel A gives a finding only while its rule type is on             -> inv_drawRouting
   val G_ROUTE_LEVEL    = true  // FR-5.1: channel A reads the (rule, level) Send switch, not "any level"       -> inv_drawRouting
+  val G_DRAW_LINT      = true  // FR-5.1 (v0.3): channel A gives lint findings at their own level only         -> inv_drawRouting
   val G_REQ_TYPE       = true  // FR-5.9: on request, nothing of a type that is off                           -> inv_requestRouting
   val G_REQ_RULE       = true  // FR-5.9: on request, nothing of a rule that is off (every live switch off)   -> inv_requestRouting
   val G_REQ_ALL_LEVELS = true  // FR-5.9, D-6: on request every reported level, whatever Send says           -> inv_requestRouting
@@ -111,7 +121,8 @@ module srs20_guardrails_settings {
   pure def ruleAggSpec(sw: Key -> bool, c: str, r: int): str = aggOf(liveSpec(c, r).map(l => sw.get((c, r, l))))
   pure def ruleAgg(sw: Key -> bool, c: str, r: int): str =
     val ls = levelsOf(r).filter(l => not(locked(c, r, l)))
-    if (G_RULE_AGG) aggOf(ls.map(l => sw.get((c, r, l)))) else (if (sw.get((c, r, minOf(ls)))) "on" else "off")
+    // the mutant reads one level only; with no live level it says "off" (v0.3: no runtime error on a locked column)
+    if (G_RULE_AGG) aggOf(ls.map(l => sw.get((c, r, l)))) else if (ls == Set()) "off" else (if (sw.get((c, r, minOf(ls)))) "on" else "off")
   pure def headerRules(c: str, f: str): Set[int] = RULES.filter(r => inFilter(f, r) and liveSpec(c, r).size() > 0)
   pure def headerAgg(sw: Key -> bool, c: str, f: str): str =
     aggOf(tuples(RULES.filter(r => inFilter(f, r)), LV).filter(t => reported(t._1, t._2) and not(lockedSpec(c, t._1, t._2)))
@@ -123,7 +134,9 @@ module srs20_guardrails_settings {
   pure def typeOk(ty: str -> bool, f: F): bool = ty.get(typeOf(f._1)) and (not(confirmed(f._1, f._2)) or ty.get("opinion"))
   // a rule is on when one of its live switches is on, in any column and level (FR-6.2)
   pure def ruleActive(sw: Key -> bool, r: int): bool = tuples(COLS, LV).exists(t => reported(r, t._2) and not(lockedSpec(t._1, r, t._2)) and sw.get((t._1, r, t._2)))
-  // channel A, while drawing (FR-5.1)
+  // channel A, while drawing (FR-5.1). Only lint findings at the lint's own level (v0.3): no judge
+  // runs while the agent draws, and a confirmed Warning exists only in a judge run's block.
+  pure def drawable(f: F): bool = isLint(f._1) and not(confirmed(f._1, f._2))
   pure def routeDrawSpec(sw: Key -> bool, ty: str -> bool, f: F): bool = typeOk(ty, f) and sw.get(("send", f._1, f._2))
   pure def routeDraw(sw: Key -> bool, ty: str -> bool, f: F): bool = and {
     not(G_ROUTE_TYPE) or typeOk(ty, f),
@@ -358,8 +371,8 @@ module srs20_guardrails_settings {
     val open = present.filter(f => not(dismissed.contains(f)))
     lastDraw' = {
       valid: true,
-      delivered: open.filter(f => routeDraw(sw, typeOn, f)),
-      expected: open.filter(f => routeDrawSpec(sw, typeOn, f)),
+      delivered: open.filter(f => (not(G_DRAW_LINT) or drawable(f)) and routeDraw(sw, typeOn, f)),
+      expected: open.filter(f => drawable(f) and routeDrawSpec(sw, typeOn, f)),
     },
     present' = present, dismissed' = dismissed, lastReq' = lastReq, lastEnd' = lastEnd, runBreach' = runBreach,
     keepGuard, keepModels, keepLevels, keepGhost, untouched' = untouched,
@@ -413,7 +426,8 @@ module srs20_guardrails_settings {
   }
 
   // ---- invariants
-  // FR-5.1: channel A gives a finding iff its type is on and its (rule, level) Send is on.
+  // FR-5.1: channel A gives a finding iff it is a lint finding at the lint's own level, its type is on
+  // and its (rule, level) Send is on.
   val inv_drawRouting = lastDraw.valid implies lastDraw.delivered == lastDraw.expected
   // FR-5.9 (D-6): channel C gives a finding iff its type and its rule are on and the rule reports its level.
   val inv_requestRouting = lastReq.valid implies lastReq.delivered == lastReq.expected
@@ -463,7 +477,11 @@ module srs20_guardrails_settings {
   // ---- witnesses (expected to be violated: the state is reachable)
   val w_extraTurn = not(lastEnd.valid and lastEnd.extra)
   val w_openButNoExtra = not(lastEnd.valid and not(lastEnd.extra) and present.exists(f => not(dismissed.contains(f))))
-  val w_opinionDelivered = not(lastDraw.valid and lastDraw.delivered.exists(f => not(isLint(f._1))))
+  // v0.3: an opinion reaches the agent on request (beauty-judge)
+  val w_opinionOnRequest = not(lastReq.valid and lastReq.delivered.exists(f => not(isLint(f._1))))
+  // v0.3, FR-5.1: an open opinion with Send on is held back while drawing while a lint finding is given
+  val w_opinionNotWhileDrawing = not(lastDraw.valid and lastDraw.delivered.size() > 0 and
+    present.exists(f => not(isLint(f._1)) and not(dismissed.contains(f)) and typeOk(typeOn, f) and sw.get(("send", f._1, f._2))))
   val w_hintHeldBack = not(lastDraw.valid and present.exists(f => f._2 == HINT and not(dismissed.contains(f))) and
     not(lastDraw.delivered.exists(f => f._2 == HINT)) and lastDraw.delivered.size() > 0)
   // D-6: on request a hint is given although its Send switch is off
@@ -471,8 +489,8 @@ module srs20_guardrails_settings {
   // D-6: on request an open finding of a rule that is off is held back while others are given
   val w_ruleOffOnRequest = not(lastReq.valid and lastReq.delivered.size() > 0 and
     present.exists(f => not(dismissed.contains(f)) and not(ruleActive(sw, f._1))))
-  // D-5, D-19: a confirmed Warning reaches the agent while drawing
-  val w_confirmedDelivered = not(lastDraw.valid and lastDraw.delivered.exists(f => confirmed(f._1, f._2)))
+  // D-5, D-19: a confirmed Warning reaches the agent (v0.3: on request, in the judge run's block)
+  val w_confirmedOnRequest = not(lastReq.valid and lastReq.delivered.exists(f => confirmed(f._1, f._2)))
   val w_mixedHeader = not(headerAgg(sw, "send", filt) == "mixed")
   val w_filteredBulk = not(lastBulk.valid and lastBulk.f != "all" and lastBulk.before != lastBulk.after)
   val w_jev = not(decModel == "jev")

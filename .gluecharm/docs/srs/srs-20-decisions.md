@@ -2,6 +2,7 @@
 
 **Date:** 2026-12-20
 **Status:** All decisions answered (2026-12-20); applied in [SRS-20 v0.2](srs-20.md)
+**As built (2026-12-21):** [SRS-20 v0.3](srs-20.md) records how P1, P2, P5 and P6 applied these decisions. One reading differs from the text below: no judge runs while the agent draws, so channel A gives lint findings only. For an Opinion rule and a confirmed Warning, Send to agent only keeps the rule on, and their findings reach the agent on request (`beauty-judge`) or at the end of the turn (SRS-20 FR-5.1, D-6). D-1's "existing user" means a stored provider or key (SRS-20 FR-11.2). The open question OQ-1 is in SRS-20 §8.3.
 **For:** [SRS-20 v0.1](srs-20.md), §8 (D-1 to D-18)
 **Method:** each decision was checked against the code on branch `docs/srs-20-guardrails-redesign`, the related SRSs (4, 7, 11, 14, 15, 16, 17) and, where it helped, outside sources. The decision-model prices of S-0 were checked again today against OpenRouter and OpenAI.
 
