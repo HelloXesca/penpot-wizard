@@ -8,9 +8,12 @@ import {
   ChevronRightIcon,
   DocumentIcon,
   FolderIcon,
+  NoSymbolIcon,
+  PhotoIcon,
   PuzzlePieceIcon,
   RectangleGroupIcon,
   Square2StackIcon,
+  StopIcon,
   ViewfinderCircleIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
@@ -19,6 +22,9 @@ import { $isFileTreePanelClosing } from '@/stores/fileTreePanelStore';
 import {
   $fileTree,
   $fileTreeExpanded,
+  $fileTreeFlagsOnly,
+  $fileTreeView,
+  FILE_TREE_VIEWS,
   collapseAll,
   collapseNode,
   dismissNotice,
@@ -27,9 +33,17 @@ import {
   goToNode,
   loadFileTree,
   refreshFileTree,
+  setFileTreeView,
+  shownFileTree,
+  toggleFileTreeFlagsOnly,
   toggleNode,
 } from '@/stores/fileTreeStore';
-import { notShownText, readAgoLabel, truncatedNote, typeKind, visibleRows } from '@/utils/fileTree';
+import { $fileTreeThumbs, dropThumbnails, setVisibleThumbRows } from '@/stores/fileTreeThumbsStore';
+import { observeVisibleRows } from '@/utils/rowVisibility';
+import { previewSize, thumbSlotKind } from '@/utils/thumbnailQueue';
+import { boxOf } from '@/utils/surfaceTree';
+import { notShownText, readAgoLabel, truncatedNote, visibleRows } from '@/utils/fileTree';
+import { flagsLabel, iconKind, roleLabel, rowFlags, stackedLabel, summaryParts, surfaceTruncatedNote } from '@/utils/surfaceTree';
 import styles from './FileTreePanel.module.css';
 
 const KIND_ICON = {
@@ -38,21 +52,43 @@ const KIND_ICON = {
   group: FolderIcon,
   component: PuzzlePieceIcon,
   text: Bars3BottomLeftIcon,
+  shape: StopIcon,
+  image: PhotoIcon,
   other: Square2StackIcon,
 };
-const KIND_LABEL = { page: 'Page', board: 'Board', group: 'Group', component: 'Component', text: 'Text', other: 'Layer' };
+const KIND_LABEL = { page: 'Page', board: 'Board', group: 'Group', component: 'Component', text: 'Text', shape: 'Shape', image: 'Image', other: 'Layer' };
+const VIEW_LABEL = { layers: 'Layers', surface: 'By surface' };
 
-function TreeNode({ node, kind, level, ctx }) {
+function TreeNode({ node, kind, level, ctx, pageId }) {
   const { expanded, focusId, currentPageId, setItem, onFocusNode } = ctx;
+  const [brokenUrl, setBrokenUrl] = useState(null); // FR-8.4: an image that cannot be shown counts as failed
   const children = node.children ?? [];
   const expandable = kind === 'page' || children.length > 0 || !!node.childrenTruncated;
   const isOpen = expandable && expanded.has(node.id);
   const entry = { kind, node };
-  const type = typeKind(entry);
+  const type = iconKind(entry);
   const Icon = KIND_ICON[type];
   const Chevron = isOpen ? ChevronDownIcon : ChevronRightIcon;
   const showComponentName = node.component?.name && node.component.name !== node.name;
   const isCurrentPage = kind === 'page' && node.id === currentPageId;
+  const flagIds = kind === 'page' ? [] : rowFlags(node, ctx.flags);
+  const flagText = flagsLabel(flagIds);
+  const role = roleLabel(node.role);
+  const stackText = stackedLabel(node);
+  const summaryText = node.summary?.text ?? null;
+  const labelledBy = [
+    `ft-${node.id}-kind`,
+    `ft-${node.id}-name`,
+    role && `ft-${node.id}-role`,
+    stackText && `ft-${node.id}-stack`,
+    flagText && `ft-${node.id}-flags`,
+  ].filter(Boolean).join(' ');
+  const thumbT = ctx.thumbs.get(node.id);
+  const slotKind = thumbSlotKind({ node, kind, pageId }, currentPageId);
+  const slotState = kind === 'page' ? 'page' : slotKind === 'none' ? 'empty' : slotKind === 'other-page' ? 'other-page' : (brokenUrl != null && brokenUrl === thumbT?.url && thumbT?.status === 'ready' ? 'failed' : (thumbT?.status ?? 'idle'));
+  const previewOpen = ctx.preview?.id === node.id;
+  const describedBy = [summaryText && `ft-${node.id}-summary`, previewOpen && 'ft-preview'].filter(Boolean).join(' ') || undefined;
+  const goLabel = stackText ? `Go to ${node.name} and ${node.stackedCount} stacked` : `Go to ${node.name}`;
 
   const activate = () => {
     onFocusNode(node.id);
@@ -65,29 +101,87 @@ function TreeNode({ node, kind, level, ctx }) {
       aria-level={level}
       aria-expanded={expandable ? isOpen : undefined}
       aria-selected={false}
-      aria-labelledby={`ft-${node.id}-kind ft-${node.id}-name`}
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
       tabIndex={node.id === focusId ? 0 : -1}
       data-node-id={node.id}
       ref={(el) => setItem(node.id, el)}
       className={styles.item}
+      data-block={kind === 'page' ? 'page' : level === 2 && node.type === 'board' ? 'screen' : undefined}
     >
-      <div className={`${styles.row} ${node.hidden ? styles.hidden : ''}`} style={{ '--level': level - 1 }}>
+      <div
+        className={`${styles.row} ${node.hidden ? styles.hidden : ''}`}
+        style={{ '--level': level - 1 }}
+        ref={(el) => ctx.setRow(node.id, el)}
+      >
         <span className={styles.chevronSlot} onClick={activate}>
           {expandable ? <Chevron className={styles.chevron} aria-hidden="true" /> : null}
         </span>
-        <Icon className={styles.typeIcon} aria-hidden="true" />
+        <span
+          className={styles.thumb}
+          data-thumb={slotState}
+          data-thumb-id={node.id}
+          {...(slotState === 'other-page'
+            ? { role: 'img', 'aria-label': 'Open this page to see thumbnails', title: 'Open this page to see thumbnails' }
+            : slotState === 'failed'
+              ? { role: 'img', 'aria-label': 'No preview', title: 'No preview' }
+              : { 'aria-hidden': 'true' })}
+          onMouseEnter={
+            slotState === 'ready' && thumbT?.url
+              ? (e) => {
+                  const box = boxOf(node);
+                  if (box) ctx.onPreview({ id: node.id, name: node.name, rect: e.currentTarget.getBoundingClientRect(), size: previewSize(box) });
+                }
+              : undefined
+          }
+          onMouseLeave={slotState === 'ready' ? () => ctx.onPreview(null) : undefined}
+        >
+          {slotState === 'ready' && thumbT?.url && (
+            <img className={styles.thumbImg} src={thumbT.url} alt={`Preview of ${node.name}`} draggable={false} onError={() => setBrokenUrl(thumbT.url)} />
+          )}
+          {slotState === 'loading' && <span className={styles.thumbSpin} data-thumb-spinner="" />}
+          {slotState === 'page' && <DocumentIcon className={styles.thumbPage} aria-hidden="true" />}
+          {slotState === 'failed' && <NoSymbolIcon className={styles.thumbFail} aria-hidden="true" />}
+        </span>
+        <Icon className={styles.typeIcon} data-kind={type} aria-hidden="true" />
         <span id={`ft-${node.id}-kind`} className={styles.srOnly}>{KIND_LABEL[type]}</span>
         <span id={`ft-${node.id}-name`} className={styles.name} title={node.name} onClick={activate}>
           {node.name}
         </span>
-        {showComponentName && <span className={styles.muted}>{node.component.name}</span>}
-        {isCurrentPage && <span className={styles.muted}>current</span>}
-        {node.hidden && <span className={styles.muted}>hidden</span>}
+        {flagText && (
+          <span
+            id={`ft-${node.id}-flags`}
+            className={styles.flagDot}
+            role="img"
+            aria-label={flagText}
+            title={flagText}
+            data-flags={flagIds.join(' ')}
+          />
+        )}
+        <span className={styles.tags}>
+          {role && (
+            <span id={`ft-${node.id}-role`} className={styles.chip} data-tag="role" data-role={node.role}>{role}</span>
+          )}
+          {node.notGrouped && <span className={styles.chip} data-tag="not-grouped">not grouped</span>}
+          {stackText && (
+            <span
+              id={`ft-${node.id}-stack`}
+              className={styles.chip}
+              data-tag="stacked"
+              title={(node.stackMembers ?? []).map((m) => m.name).join(', ')}
+            >
+              {stackText}
+            </span>
+          )}
+          {showComponentName && <span className={styles.muted}>{node.component.name}</span>}
+          {isCurrentPage && <span className={styles.muted}>current</span>}
+          {node.hidden && <span className={styles.muted}>hidden</span>}
+        </span>
         <button
           type="button"
           tabIndex={-1}
           className={styles.goBtn}
-          aria-label={`Go to ${node.name}`}
+          aria-label={goLabel}
           title="Go to"
           onClick={(e) => {
             e.stopPropagation();
@@ -97,10 +191,26 @@ function TreeNode({ node, kind, level, ctx }) {
           <ViewfinderCircleIcon className={styles.goIcon} aria-hidden="true" />
         </button>
       </div>
+      {summaryText && (
+        <div id={`ft-${node.id}-summary`} className={styles.summary} style={{ '--level': level - 1 }}>
+          {summaryParts(node.summary).map((p, i) => (
+            <span key={i}>
+              {i > 0 && ' \u00b7 '}
+              <span className={styles.count} data-kind={p.kind ?? undefined}>{p.n}</span>
+              {' ' + p.word}
+            </span>
+          ))}
+        </div>
+      )}
       {isOpen && (
-        <ul role="group" className={styles.group}>
+        <ul
+          role="group"
+          className={styles.group}
+          data-nesting={node.notGrouped ? 'surface' : 'real'}
+          style={{ '--level': level }}
+        >
           {children.map((child) => (
-            <TreeNode key={child.id} node={child} kind="layer" level={level + 1} ctx={ctx} />
+            <TreeNode key={child.id} node={child} kind="layer" level={level + 1} ctx={ctx} pageId={pageId} />
           ))}
           {kind === 'page' && children.length === 0 && !node.childrenTruncated && (
             <li className={styles.note} role="none" style={{ '--level': level }}>
@@ -123,9 +233,21 @@ function FileTreePanel({ isOpen, onClose }) {
   const isClosing = useStore($isFileTreePanelClosing);
   const { status, tree, error, notice, loadedAt } = useStore($fileTree);
   const expanded = useStore($fileTreeExpanded);
+  const view = useStore($fileTreeView);
+  const flagsOnly = useStore($fileTreeFlagsOnly);
   const [focusedId, setFocusedId] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   const items = useRef(new Map());
+  const thumbs = useStore($fileTreeThumbs);
+  const rowEls = useRef(new Map());
+  const bodyRef = useRef(null);
+  const [previewState, setPreview] = useState(null);
+  // FR-8.7: the preview exists only while its thumbnail is ready.
+  const previewUrl = previewState && thumbs.get(previewState.id)?.status === 'ready' ? thumbs.get(previewState.id).url : null;
+  const preview = previewUrl ? previewState : null;
+  useEffect(() => {
+    if (previewState && !previewUrl) setPreview(null);
+  }, [previewState, previewUrl]);
 
   useEffect(() => {
     if (isOpen) loadFileTree({ reset: true });
@@ -138,10 +260,52 @@ function FileTreePanel({ isOpen, onClose }) {
     return () => clearInterval(timer);
   }, [isOpen]);
 
-  const rows = useMemo(() => (tree ? visibleRows(tree, expanded) : []), [tree, expanded]);
+  const shown = shownFileTree(tree, view, flagsOnly);
+  const shownTree = shown.tree;
+  const rows = useMemo(() => (shownTree ? visibleRows(shownTree, expanded) : []), [shownTree, expanded]);
   const focusId = rows.some((r) => r.id === focusedId)
     ? focusedId
     : (rows.find((r) => r.id === tree?.currentPageId)?.id ?? rows[0]?.id ?? null);
+
+  // SRS-21 FR-8.3: report the rows on screen so only those are requested.
+  useEffect(() => {
+    if (!isOpen) {
+      setVisibleThumbRows([]);
+      return undefined;
+    }
+    const elements = new Map();
+    for (const r of rows) {
+      const el = r.kind === 'layer' ? rowEls.current.get(r.id) : null;
+      if (el) elements.set(r.id, el);
+    }
+    return observeVisibleRows({ root: bodyRef.current, elements, onChange: setVisibleThumbRows });
+  }, [isOpen, rows]);
+
+  // FR-8.4: closing the panel drops every thumbnail.
+  useEffect(() => {
+    if (!isOpen) {
+      setVisibleThumbRows([]);
+      dropThumbnails();
+      setPreview(null);
+    }
+  }, [isOpen]);
+  useEffect(() => () => {
+    setVisibleThumbRows([]);
+    dropThumbnails();
+  }, []);
+
+  // FR-8.7: Escape closes the preview first.
+  useEffect(() => {
+    if (!preview) return undefined;
+    const onEsc = (e) => {
+      if (e.key !== 'Escape') return;
+      setPreview(null);
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener('keydown', onEsc, true);
+    return () => document.removeEventListener('keydown', onEsc, true);
+  }, [preview]);
 
   const shouldRender = isOpen || isClosing;
   if (!shouldRender) return null;
@@ -151,6 +315,7 @@ function FileTreePanel({ isOpen, onClose }) {
   };
 
   const moveFocus = (id) => {
+    setPreview(null);
     setFocusedId(id);
     items.current.get(id)?.focus();
   };
@@ -186,6 +351,16 @@ function FileTreePanel({ isOpen, onClose }) {
       case 'Enter':
         goToNode(id);
         break;
+      case ' ': {
+        const t = thumbs.get(id);
+        const box = boxOf(row.node);
+        const slot = rowEls.current.get(id)?.querySelector('[data-thumb="ready"]');
+        if (preview?.id === id) setPreview(null);
+        else if (t?.status === 'ready' && t.url && box && slot) {
+          setPreview({ id, name: row.node.name, rect: slot.getBoundingClientRect(), size: previewSize(box) });
+        } else handled = false; // nothing to preview: Space keeps its default
+        break;
+      }
       default:
         handled = false;
     }
@@ -199,13 +374,35 @@ function FileTreePanel({ isOpen, onClose }) {
     expanded,
     focusId,
     currentPageId: tree?.currentPageId ?? null,
+    flags: shown.flags,
+    view,
     setItem: (id, el) => {
       if (el) items.current.set(id, el);
       else items.current.delete(id);
     },
     onFocusNode: moveFocus,
+    thumbs,
+    preview,
+    onPreview: setPreview,
+    setRow: (id, el) => {
+      if (el) rowEls.current.set(id, el);
+      else rowEls.current.delete(id);
+    },
   };
-  const note = truncatedNote(tree);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+  const baseNote = truncatedNote(tree);
+  const note = view === 'surface' ? surfaceTruncatedNote(baseNote) : baseNote;
+  const noFlagged = !!tree && flagsOnly && shownTree.pages.length === 0;
+
+  const onViewKeyDown = (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const at = FILE_TREE_VIEWS.indexOf(view);
+    const next = FILE_TREE_VIEWS[(at + step + FILE_TREE_VIEWS.length) % FILE_TREE_VIEWS.length];
+    setFileTreeView(next);
+    e.currentTarget.querySelector(`[data-view="${next}"]`)?.focus();
+  };
   const loading = status === 'loading';
 
   return createPortal(
@@ -216,6 +413,33 @@ function FileTreePanel({ isOpen, onClose }) {
         aria-label="Diagnosis"
         onAnimationEnd={handleAnimationEnd}
       >
+        <div className={styles.viewBar}>
+          <div role="radiogroup" aria-label="View" className={styles.segmented} onKeyDown={onViewKeyDown}>
+            {FILE_TREE_VIEWS.map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={view === v}
+                tabIndex={view === v ? 0 : -1}
+                data-view={v}
+                onClick={() => setFileTreeView(v)}
+              >
+                {VIEW_LABEL[v]}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={styles.toggleBtn}
+            aria-pressed={flagsOnly}
+            disabled={!tree}
+            onClick={toggleFileTreeFlagsOnly}
+          >
+            Flags only
+          </button>
+        </div>
+
         <div className={styles.toolbar}>
           <span className={styles.readAgo}>{readAgoLabel(loadedAt, now)}</span>
           <button type="button" className={styles.textBtn} onClick={expandAll} disabled={!tree}>
@@ -237,7 +461,7 @@ function FileTreePanel({ isOpen, onClose }) {
           </button>
         </div>
 
-        <div className={styles.body}>
+        <div className={styles.body} ref={bodyRef} onScroll={() => setPreview(null)}>
           {loading && !tree && (
             <p className={styles.state} role="status">
               <span className={styles.spinner} aria-hidden="true" />
@@ -261,15 +485,38 @@ function FileTreePanel({ isOpen, onClose }) {
             </div>
           )}
           {note && <p className={styles.truncated}>{note}</p>}
-          {tree && (
-            <ul role="tree" aria-label="Pages and layers" className={styles.tree} onKeyDown={onKeyDown}>
-              {tree.pages.map((page) => (
-                <TreeNode key={page.id} node={page} kind="page" level={1} ctx={ctx} />
+          {noFlagged && (
+            <p className={styles.state} role="status">
+              No flagged layers. Turn off Flags only to see every layer.
+            </p>
+          )}
+          {tree && !noFlagged && (
+            <ul role="tree" aria-label="Pages and layers" className={styles.tree} onKeyDown={onKeyDown} onBlur={() => setPreview(null)}>
+              {shownTree.pages.map((page) => (
+                <TreeNode key={page.id} node={page} kind="page" level={1} ctx={ctx} pageId={page.id} />
               ))}
             </ul>
           )}
         </div>
       </div>
+      {preview && (() => {
+        const k = Math.min(1, (window.innerWidth - 34) / preview.size.width, (window.innerHeight - 34) / preview.size.height);
+        const pw = Math.max(1, Math.round(preview.size.width * k));
+        const ph = Math.max(1, Math.round(preview.size.height * k));
+        return (
+        <div
+          id="ft-preview"
+          role="tooltip"
+          className={styles.preview}
+          style={{
+            left: clamp(preview.rect.right + 8, 8, window.innerWidth - pw - 24),
+            top: clamp(preview.rect.top - 4, 8, window.innerHeight - ph - 24),
+          }}
+        >
+          <img src={previewUrl} alt={`Preview of ${preview.name}`} style={{ width: pw, height: ph }} />
+        </div>
+        );
+      })()}
     </div>,
     document.body
   );

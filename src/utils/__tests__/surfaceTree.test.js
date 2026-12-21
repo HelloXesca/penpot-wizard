@@ -1,11 +1,12 @@
-// @covers SRS-21 AC-3, SRS-21 AC-4, SRS-21 AC-5, SRS-21 AC-6, SRS-21 AC-7, SRS-21 AC-11 (FR-3.1 to FR-3.9, FR-4, FR-5.1 to FR-5.5, FR-6.2 to FR-6.6; D-8, D-9; NFR-3).
+// @covers SRS-21 AC-3, SRS-21 AC-4, SRS-21 AC-5, SRS-21 AC-6, SRS-21 AC-7, SRS-21 AC-11, SRS-21 AC-1, SRS-21 AC-8 (FR-3.1 to FR-3.9, FR-4, FR-5.1 to FR-5.5, FR-6.2 to FR-6.6, FR-5.6, FR-2.4, FR-7.2; D-8, D-9, D-12; NFR-3).
 // Mirrors specs/lean/srs21/Srs21/Surface.lean, Stack.lean and Roles.lean examples in px (model values / 100).
 import { describe, it, expect } from 'vitest'
 import { indexTree, visibleRows } from '../fileTree'
 import {
   FLAG_IDS, FLAG_LABELS, GENERIC_NAME_WORDS, boxOf, buildSurfaceView, componentCandidatesFlagged, encloses,
   filterFlagged, flagsLabel, focusIdsOf, isContainer, isGenericName, keyLt, overlaps, pickStacks, pickSurfaceParents,
-  roleOf, rowFlags, stacked, summaryText,
+  roleOf, rowFlags, stacked, summaryText, summaryParts, roleLabel, stackedLabel, iconKind, ICON_KINDS, surfaceTruncatedNote,
+  SURFACE_TRUNCATED_NOTE,
 } from '../surfaceTree'
 
 const L = (id, type, x, y, w, h, extra = {}) => ({
@@ -918,5 +919,86 @@ describe('SRS-21 AC-7: D-9 candidates hold other layers', () => {
   it('SRS-21 AC-7 D-9 a plain rectangle does not join two cards', () => {
     const cards = [0, 1].flatMap((k) => [L(`t${k}`, 'text', 20, 20 + 150 * k, 50, 20), L(`c${k}`, 'rectangle', 10, 10 + 150 * k, 200, 100)])
     expect(flaggedIds([...cards, L('plain', 'rectangle', 10, 400, 200, 100)])).toEqual([])
+  })
+})
+
+describe('SRS-21 AC-7: D-12 groups and boards use their real children', () => {
+  const flaggedIds = (children) => [...buildSurfaceView(treeOf([screen(children)])).flags.entries()]
+    .filter(([, l]) => l.includes('could-be-component')).map(([id]) => id).sort()
+  const holder = (type, id, k, kidList, size = [100, 50]) => L(id, type, 10, 10 + 100 * k, size[0], size[1], { children: kidList(id, k) })
+  const textAndRect = (id, k) => [L(id + 't', 'text', 12, 12 + 100 * k, 40, 10), L(id + 'r', 'rectangle', 12, 30 + 100 * k, 40, 10)]
+  const rectAndText = (id, k) => [...textAndRect(id, k)].reverse()
+  const withText = (id, k) => [L(id + 't', 'text', 12, 12 + 100 * k, 40, 10)]
+  const withPath = (id, k) => [L(id + 'p', 'path', 12, 12 + 100 * k, 40, 10)]
+  const withImage = (id, k) => [L(id + 'i', 'image', 12, 12 + 100 * k, 40, 10)]
+  const withTwoTexts = (id, k) => [L(id + 't', 'text', 12, 12 + 100 * k, 40, 10), L(id + 'u', 'text', 12, 30 + 100 * k, 40, 10)]
+
+  it('SRS-21 AC-7 D-12 three same-size groups with the same child kinds are flagged', () => {
+    const groups = [holder('group', 'a', 0, textAndRect), holder('group', 'b', 1, rectAndText), holder('group', 'c', 2, textAndRect)]
+    expect(flaggedIds(groups)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('SRS-21 AC-7 D-12 same-size groups with different child kinds are not flagged', () => {
+    expect(flaggedIds([holder('group', 'a', 0, withText), holder('group', 'b', 1, withPath), holder('group', 'c', 2, withImage)])).toEqual([])
+    expect(flaggedIds([holder('group', 'a', 0, withText), holder('group', 'b', 1, withText), holder('group', 'c', 2, withTwoTexts)])).toEqual([])
+  })
+
+  it('SRS-21 AC-7 D-12 same for boards; four groups where three match flags only those three', () => {
+    expect(flaggedIds([0, 1, 2].map((k) => holder('board', 'abc'[k], k, textAndRect)))).toEqual(['a', 'b', 'c'])
+    expect(flaggedIds([holder('board', 'a', 0, withText), holder('board', 'b', 1, withPath), holder('board', 'c', 2, withImage)])).toEqual([])
+    const four = [holder('group', 'a', 0, withText), holder('group', 'b', 1, withText), holder('group', 'c', 2, withText), holder('group', 'd', 3, withPath)]
+    expect(flaggedIds(four)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('SRS-21 AC-7 D-12 containers still use their surface children', () => {
+    const cards = [0, 1, 2].map((k) => [L(`t${k}`, 'text', 20, 20 + 150 * k, 50, 20), L(`c${k}`, 'rectangle', 10, 10 + 150 * k, 200, 100)]).flat()
+    expect(flaggedIds(cards)).toEqual(['c0', 'c1', 'c2'])
+  })
+})
+
+describe('SRS-21 AC-1, AC-11: labels', () => {
+  it('SRS-21 AC-11 stackedLabel', () => {
+    expect(stackedLabel({ stackedCount: 2 })).toBe('+2 stacked')
+    expect(stackedLabel({ stackedCount: 0 })).toBe('')
+    expect(stackedLabel({})).toBe('')
+  })
+
+  it('SRS-21 AC-5 summaryParts carries a kind per count and summaryText joins it', () => {
+    const input = { layers: 9, counts: { text: 3, shape: 1, group: 0, board: 0, image: 0, other: 1 }, stacked: 1, loose: 3 }
+    const parts = summaryParts(input)
+    expect(parts.map((p) => p.kind)).toEqual([null, 'text', 'shape', 'other', null, null])
+    expect(parts[1]).toEqual({ n: 3, word: 'texts', kind: 'text' })
+    expect(parts[2].word).toBe('shape')
+    expect(summaryText(input)).toBe(parts.map((p) => `${p.n} ${p.word}`).join(' \u00b7 '))
+    expect(summaryParts({ layers: 0, counts: {} })).toEqual([])
+  })
+
+  it('SRS-21 AC-6 roleLabel wording says "probably"', () => {
+    expect(roleLabel('button')).toBe('probably a button')
+    expect(roleLabel('card')).toBe('probably a card')
+    expect(roleLabel('area')).toBe('probably an area')
+    expect(roleLabel(null)).toBe('')
+    expect(roleLabel(undefined)).toBe('')
+    expect(roleLabel('nav')).toBe('')
+  })
+
+  it('SRS-21 AC-8 iconKind for every type, component first', () => {
+    const k = (type, extra = {}) => iconKind({ kind: 'layer', node: { type, ...extra } })
+    expect(iconKind({ kind: 'page', node: { id: 'p' } })).toBe('page')
+    expect(k('board')).toBe('board')
+    expect(k('group')).toBe('group')
+    expect(k('text')).toBe('text')
+    expect(k('image')).toBe('image')
+    for (const t of ['rectangle', 'ellipse', 'path']) expect(k(t)).toBe('shape')
+    expect(k('bool')).toBe('other')
+    expect(k('board', { component: { name: 'Card' } })).toBe('component')
+    expect(k('rectangle', { isMainComponent: true })).toBe('component')
+    for (const t of ['board', 'group', 'text', 'image', 'rectangle', 'bool']) expect(ICON_KINDS).toContain(k(t))
+  })
+
+  it('SRS-21 AC-1 surfaceTruncatedNote', () => {
+    expect(surfaceTruncatedNote('Only part of the file was read.')).toBe('Only part of the file was read. ' + SURFACE_TRUNCATED_NOTE)
+    expect(surfaceTruncatedNote(null)).toBe(null)
+    expect(surfaceTruncatedNote('')).toBe(null)
   })
 })

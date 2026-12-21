@@ -165,20 +165,27 @@ export function roleOf(box, container, kidKinds) {
   return kidKinds.length > 0 ? 'area' : null;
 }
 
+/** FR-4.2, FR-4.3, FR-7.3, A-4: the parts of a screen summary; `kind` tints the count (null = untinted). */
+export function summaryParts({ layers, counts, stacked: stackedCount, loose }) {
+  if (!(layers > 0)) return [];
+  const word = (n, one, many) => (n === 1 ? one : many);
+  const parts = [{ n: layers, word: word(layers, 'layer', 'layers'), kind: null }];
+  const add = (kind, n, one, many) => n && parts.push({ n, word: word(n, one, many), kind });
+  add('text', counts.text, 'text', 'texts');
+  add('shape', counts.shape, 'shape', 'shapes');
+  add('group', counts.group, 'group', 'groups');
+  add('board', counts.board, 'board', 'boards');
+  add('image', counts.image, 'image', 'images');
+  add('other', counts.other, 'other', 'other');
+  if (stackedCount) parts.push({ n: stackedCount, word: 'stacked', kind: null });
+  if (loose) parts.push({ n: loose, word: 'loose', kind: null });
+  return parts;
+}
+
 /** FR-4.2, FR-4.3, A-4: the one-line summary of a screen, or null when it has no layers. */
-export function summaryText({ layers, counts, stacked: stackedCount, loose }) {
-  if (!(layers > 0)) return null;
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const parts = [plural(layers, 'layer', 'layers')];
-  if (counts.text) parts.push(plural(counts.text, 'text', 'texts'));
-  if (counts.shape) parts.push(plural(counts.shape, 'shape', 'shapes'));
-  if (counts.group) parts.push(plural(counts.group, 'group', 'groups'));
-  if (counts.board) parts.push(plural(counts.board, 'board', 'boards'));
-  if (counts.image) parts.push(plural(counts.image, 'image', 'images'));
-  if (counts.other) parts.push(`${counts.other} other`);
-  if (stackedCount) parts.push(`${stackedCount} stacked`);
-  if (loose) parts.push(`${loose} loose`);
-  return parts.join(' \u00b7 ');
+export function summaryText(input) {
+  const parts = summaryParts(input);
+  return parts.length ? parts.map((p) => `${p.n} ${p.word}`).join(' \u00b7 ') : null;
 }
 
 // ---- Flags ----
@@ -329,26 +336,28 @@ export function buildSurfaceView(tree, { tolerance = SURFACE_TOLERANCE_PX } = {}
         addFlag(node.id, 'off-screen');
       }
 
-      // D-9, FR-6.5: only layers that hold other layers are candidates.
+      // D-12: recurse first, so a group or board can use the kinds of its real children.
+      const realKinds = hasKids(node)
+        ? convertChildren(node.children, out[i], items[i].box, {
+            screen: childScreen,
+            inComponent: childInComponent,
+            parentIsScreen: isScreen,
+            isPageLevel: false,
+          })
+        : [];
+
+      // D-9, D-12, FR-6.5: only layers that hold other layers are candidates.
       const holds =
         kidKinds[i].length > 0 ||
         ((node.type === 'group' || node.type === 'board') && (hasKids(node) || node.childCount > 0));
       if (geometry && ctx.screen && items[i].box && holds && !ctx.inComponent && !selfComponent) {
+        const sigKinds = node.type === 'group' || node.type === 'board' ? realKinds : kidKinds[i];
         ctx.screen.cands.push({
           id: node.id,
           type: node.type,
           width: items[i].box.width,
           height: items[i].box.height,
-          sig: [...kidKinds[i]].sort().join(','),
-        });
-      }
-
-      if (Array.isArray(node.children) && node.children.length > 0) {
-        convertChildren(node.children, out[i], items[i].box, {
-          screen: childScreen,
-          inComponent: childInComponent,
-          parentIsScreen: isScreen,
-          isPageLevel: false,
+          sig: [...sigKinds].sort().join(','),
         });
       }
 
@@ -378,6 +387,7 @@ export function buildSurfaceView(tree, { tolerance = SURFACE_TOLERANCE_PX } = {}
         out[j].role = roleOf(items[j].box, true, kidKinds[j]);
       }
     }
+    return kinds;
   };
 
   const pages = (tree.pages ?? []).map((page) => {
@@ -391,6 +401,42 @@ export function buildSurfaceView(tree, { tolerance = SURFACE_TOLERANCE_PX } = {}
     return p;
   });
   return { tree: { ...tree, pages }, flags };
+}
+
+// ---- Presentation helpers (FR-2.4, FR-3.9, FR-5.6, FR-7.2) ----
+
+/** FR-5.6: the role as the row says it. Hedged on purpose. */
+export function roleLabel(role) {
+  if (role === 'button') return 'probably a button';
+  if (role === 'card') return 'probably a card';
+  if (role === 'area') return 'probably an area';
+  return '';
+}
+
+/** FR-3.9: "+N stacked" for a row that stands for a stack. */
+export function stackedLabel(node) {
+  return node && node.stackedCount > 0 ? `+${node.stackedCount} stacked` : '';
+}
+
+export const ICON_KINDS = Object.freeze(['page', 'board', 'group', 'component', 'text', 'shape', 'image', 'other']);
+
+/** FR-7.2: which icon a row gets. entry = { kind, node } as for typeKind in fileTree.js. */
+export function iconKind(entry) {
+  const { kind, node } = entry;
+  if (kind === 'page') return 'page';
+  if (node && (node.component || node.isMainComponent)) return 'component';
+  const type = node?.type;
+  if (type === 'board' || type === 'group' || type === 'text') return type;
+  if (type === 'image') return 'image';
+  if (type === 'rectangle' || type === 'ellipse' || type === 'path') return 'shape';
+  return 'other';
+}
+
+export const SURFACE_TRUNCATED_NOTE = 'By surface uses only the layers that were read.';
+
+/** FR-2.4, A-31 */
+export function surfaceTruncatedNote(baseNote) {
+  return baseNote ? baseNote + ' ' + SURFACE_TRUNCATED_NOTE : null;
 }
 
 /** FR-6.6 helper: only flagged layers and their ancestors; pages without a flagged layer are dropped. */

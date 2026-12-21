@@ -2,9 +2,9 @@
 
 **Document ID:** SRS-21
 **Title:** The Diagnosis panel (SRS-19, renamed in v0.3) gets a "By surface" view that nests layers inside the shape that visually encloses them, a summary per screen, probable roles (button, card, area), flags for common problems, and a restrained use of colour so the richer tree stays easy to scan
-**Version:** 0.3
-**Status:** Draft, for review. Decisions D-1 to D-13 confirmed by the product owner on 2026-12-20 (D-8 and D-9 after part 1; D-10 to D-13 answer Q-1 to Q-4 on 2026-12-21)
-**Last updated:** 2026-12-20
+**Version:** 0.11
+**Status:** Draft, for review. Decisions D-1 to D-21 confirmed by the product owner on 2026-12-20 (D-8 and D-9 after part 1; D-10 to D-13 answer Q-1 to Q-4 on 2026-12-21; D-14 to D-21 on 2026-12-21)
+**Last updated:** 2026-12-21
 **Depends on:** SRS-19 v0.3 (Diagnosis panel, `GET_FILE_TREE`), branch `fix/file-tree-header-icon`
 
 ## 1. Purpose
@@ -55,7 +55,7 @@ The panel stays read only. It explains the file and does not change it.
 - **FR-1.4** Go to (SRS-19 FR-5), expand and collapse, the keyboard keys, Refresh and the states (SRS-19 FR-4 to FR-7) work the same in both views. Expanded ids are kept per view.
 
 ### FR-2: Geometry read (plugin)
-- **FR-2.1** `GET_FILE_TREE` accepts `geometry: true`. The panel sends it the first time "By surface" is shown, and then on every Refresh while that view is shown. Without the flag the reply is exactly the SRS-19 reply.
+- **FR-2.1** `GET_FILE_TREE` accepts `geometry: true`. Since D-17 the panel always sends it (on open, Refresh and Retry, in both views), because thumbnails are shown in both views and need each layer's box. Without the flag the reply is exactly the SRS-19 reply.
 - **FR-2.2** With the flag, every layer node also has `box: { x, y, width, height }`. A layer whose `rotation % 180 !== 0` uses its `bounds`. A failed or non-finite read leaves `box` out. A layer without a box is never a container and never has a surface parent.
 - **FR-2.3** With the flag, layers of type `rectangle`, `ellipse` and `image` also have `paint: true` when they have at least one fill or stroke whose opacity is above 0, and `paint: false` otherwise. No colour values are read.
 - **FR-2.4** The read stays read only and inside the SRS-19 caps and time budget (FR-3.5 to FR-3.7 there). A cut tree is marked as before. The surface view then works on what was read, and the truncated note says so.
@@ -130,14 +130,38 @@ The panel stays read only. It explains the file and does not change it.
 - **FR-7.1** Colour is used only for orientation and is always paired with an icon, a label or a tooltip. Nothing is told by colour alone.
 - **FR-7.2** Type icons get a low-saturation tint per kind, taken from the Penpot theme with a fallback, in both light and dark themes:
   - boards and screens: accent
-  - text: neutral
+  - text: a soft teal (D-14)
+  - groups: a soft sand tone (D-14); pages stay neutral
   - shapes and containers: a cool tint
   - images: a warm tint
   - components: the component purple Penpot uses
 
   Names stay in the default text colour.
-- **FR-7.3** Role labels use the muted text colour. Flags use one warning tint for the dot. The dashed surface guide uses the border colour at most.
-- **FR-7.4** Icon tints have a contrast of at least 3:1 against the panel background, and text at least 4.5:1, in both themes. Every tint is defined once as a CSS variable in `FileTreePanel.module.css`.
+- **FR-7.3** (D-14) Small labels get a very light tint, kept subtle ("demure"): low saturation, no strong fills, no bold.
+  - Role labels are small rounded chips with a very light tinted background and a matching text tint, one tint per role: button a soft blue, card a soft violet, area a soft green.
+  - The "not grouped" tag is a chip with a very light amber tint. The "+N stacked" tag is a chip with a very light blue-grey tint.
+  - In the summary line, each count is in the tint of its kind's icon; the separators and the words stay muted.
+  - Flags use one warning tint for the dot.
+  - The dashed surface guide is slightly stronger than the border colour, but stays lighter than any text.
+- **FR-7.5** (D-15) Hierarchy guides, in both views:
+  - Every nesting level draws a thin vertical guide line from the parent's icon down along its children, so it is clear which rows are children of which. Real nesting (Penpot's own) uses a solid line; surface nesting (FR-3.7) keeps the dashed line. Both are light: stronger than the panel background, lighter than any text.
+  - When the pointer is over a row or the row has focus, the guide of its parent is a little stronger, so the user can follow one branch.
+  - Each screen (and each page in the Layers view) starts with a very light separator above it, so screens read as blocks.
+  - The indentation stays at most 12 px per level (SRS-19 NFR-3), and the panel still works at 320 px (NFR-5).
+- **FR-7.4** Icon tints have a contrast of at least 3:1 against the panel background, and text at least 4.5:1 (chip text against its chip background, counts against the panel background), in both themes. Every tint is defined once as a CSS variable in `FileTreePanel.module.css`.
+
+### FR-8: Thumbnails (D-16)
+
+Purpose: let the user see each object while reading the tree, and check at a glance whether a probable role (FR-5) or a flag (FR-6) is right.
+
+- **FR-8.1** In both views ("Layers" and "By surface", D-17), each row with a box shows a 24 × 24 px thumbnail at the start of the row, next to the type icon. The image keeps its aspect ratio inside the square, on a neutral checkerboard-free background. A stack row (FR-3.9) shows the thumbnail of its top layer.
+- **FR-8.2** Hidden layers and rows without a box get no thumbnail (an empty slot keeps the alignment). Page rows get no thumbnail either, because Penpot cannot export a whole page; their slot shows a neutral page icon instead (D-19).
+- **FR-8.3** Thumbnails load lazily: only for rows that are visible in the panel (scrolled into view and with every ancestor expanded). The panel asks the plugin's existing `LOOK_AT` export step (`step: 'export'`, SRS-15 FR-24), at most 6 ids per request and one request at a time, with a scale so the longest side is 256 px, raised so the shortest side is at least 48 px and capped so the longest side is at most 1024 px (D-18), and `fromPanel: true`. No new plugin handler is added. While a thumbnail loads, the slot shows a small spinning wheel (a static ring when the user prefers reduced motion) (D-20).
+- **FR-8.4** A thumbnail is requested at most once per tree read. Thumbnails are kept until Refresh or until the panel is closed; then they are dropped, and a reply to a request made before the Refresh is ignored. A failed export shows a small "no preview" mark in the slot and is not retried until Refresh.
+- **FR-8.5** Penpot exports only layers of the page that is open. A row on another page shows an empty slot whose tooltip says "Open this page to see thumbnails"; nothing is requested for it.
+- **FR-8.6** (D-17) Thumbnails are always on. There is no toggle to turn them off.
+- **FR-8.7** Hovering a thumbnail, or focusing its row and pressing Space, shows a larger preview (160 px on its longest side; for elongated objects it grows so the shortest side is at least 32 px, up to 320 px on the longest side, keeping the aspect ratio) (D-21) in a tooltip-like popover, from the same image (no new request). The preview closes on pointer leave, Escape or focus change.
+- **FR-8.8** The thumbnail has an accessible name ("Preview of <layer name>") and is decorative for screen readers when the row already names the layer; it never replaces the type icon or the text.
 
 ## 6. Non-functional requirements
 
@@ -171,6 +195,14 @@ The panel stays read only. It explains the file and does not change it.
 | D-11 | Q-2: the summary's kind counts plus "N stacked" add up to the number of layers (FR-4.1 reworded) | Confirmed |
 | D-12 | Q-3: for groups and boards, "the same kinds of children" in FR-6.5 uses their real children's kinds, so same-size groups with different content are not flagged | Confirmed |
 | D-13 | Q-4: masks and boolean shapes are not "could be a component" candidates for now | Confirmed |
+| D-14 | A little more colour, very subtle: every kind of icon has its own soft tint (texts teal, groups sand), role labels and the "not grouped" / "+N stacked" tags are lightly tinted chips, and summary counts take their kind's tint. Names stay in the default colour. Requested by the product owner on 2026-12-21 after trying part 2 | Confirmed |
+| D-15 | The tree gets light vertical hierarchy guides in both views (solid for real nesting, dashed for surface nesting), a stronger guide for the hovered or focused branch, and a light separator above each screen. Answers OQ-1. Requested by the product owner on 2026-12-21 | Confirmed |
+| D-16 | Thumbnails in the By surface view: 24 px per row, lazy (visible rows only, 6 per request, one at a time), from the existing LOOK_AT export, kept until Refresh, current page only, with an on/off toggle and a larger preview on hover. Purpose: see each object and check whether a suggestion is right. Requested by the product owner on 2026-12-21 | Confirmed |
+| D-17 | Thumbnails are always shown, in both views (Layers and By surface), with no toggle to turn them off. Geometry is therefore read in both views (FR-2.1). Supersedes the By-surface-only and toggle parts of D-16; answers OQ-14 and OQ-15. Requested by the product owner on 2026-12-21 | Confirmed |
+| D-18 | Thumbnails are exported larger, 256 px on the longest side, at least 48 px on the shortest and at most 1024 px on the longest, so the 24 px slot and the 160 px preview are both sharp from one export. Answers OQ-11. Requested by the product owner on 2026-12-21 after testing | Confirmed |
+| D-19 | The page row's thumbnail slot shows a neutral page icon, so it does not look empty. Requested by the product owner on 2026-12-21 | Confirmed |
+| D-20 | While a thumbnail loads, the slot shows a small spinning wheel instead of a pulsing placeholder; static with reduced motion. Requested by the product owner on 2026-12-21 after testing | Confirmed |
+| D-21 | The large preview of long, thin objects grows up to 320 px on the longest side so the shortest side reaches 32 px where possible, keeping the aspect ratio; other objects stay at 160 px. Requested by the product owner on 2026-12-21 | Confirmed |
 
 ## 9. Acceptance criteria
 
@@ -187,6 +219,7 @@ The panel stays read only. It explains the file and does not change it.
 | AC-9 | The "not grouped" tag and the dashed guide appear only on surface nesting | FR-3.7 |
 | AC-10 | `npm run test:formal:srs21` passes | §10 |
 | AC-11 | Stacks on fixtures: a card and its same-size copy are one row with "+1 stacked"; a 1 px offset with `t` = 2 is one stack, a 5 px offset is two; layers inside the stack nest under its row; go-to ids are all member ids; the row shows the flags of every member; the summary counts the stack once as a shape plus "N stacked". A property test with stacked duplicates: each layer appears once, as a row or as a stack member, with no cycles, and every member is stacked with its top | FR-3.8, FR-3.9, D-8 |
+| AC-12 | Thumbnails: in both views, always on (no toggle); only visible rows are requested, at most 6 ids per LOOK_AT export request and never two requests at once; each id once per tree read; a reply after Refresh is ignored; hidden rows, pages and rows on other pages are never requested; failed exports show the mark; the hover/Space preview uses the same image; stack rows use the top layer | FR-8, D-16 |
 
 ## 10. Formal verification
 
@@ -220,6 +253,17 @@ Model: [`specs/lean/srs21/`](../../../specs/lean/srs21/) (Lean 4, toolchain `lea
 
 The theorems hold for every list of boxes and every tolerance (`Stack.topOf_stacked` needs `t` ≥ 0, since with a negative tolerance a box does not enclose itself). They are proofs, not bounded checks. The `example`s are concrete cases checked by `decide`.
 
+Thumbnail requests (FR-8) are modelled in Quint: [`specs/quint/srs21_thumbnails.qnt`](../../../specs/quint/srs21_thumbnails.qnt) (Quint 0.33.1). State: the view, the Thumbnails toggle, the visible rows (they change freely), the tree read (epoch, +1 per Refresh), each row's thumbnail state and the requests in flight. Rows 1..9: 1..7 eligible, 8 on another page, 9 hidden.
+
+| Requirement | Invariant (all in `all_inv`) | Guard |
+|---|---|---|
+| FR-8.3 | `inv_one`: at most one request in flight | `G_ONE` |
+| FR-8.3 | `inv_batch`: at most 6 ids per request | `G_BATCH` |
+| FR-8.4 | `inv_once`: each id is requested at most once per tree read | `G_ONCE` |
+| FR-8.4 | `inv_fresh`: a ready or failed thumbnail always comes from the current tree read | `G_EPOCH` |
+| FR-8.2, FR-8.5 | `inv_gate`: no request for a hidden row or a row on another page (since D-17 there is no view or toggle gate) | `G_ELIG` |
+| FR-8.3 | `inv_loading`: a loading row has a current request on its way | (none; structural) |
+
 ### 10.2 Not covered (not formalized)
 
 - FR-1 (view switch, keyboard, keeping the choice): component tests (AC-1).
@@ -227,6 +271,7 @@ The theorems hold for every list of boxes and every tolerance (`Stack.topOf_stac
 - FR-3.2's inputs (which Penpot types, `paint`, hidden, full-bleed) are reduced in the model to one `container` flag per box. The mapping from Penpot data to that flag is checked by unit tests (AC-3).
 - FR-3.5's child order and FR-3.7 (tag, dashed guide): component tests (AC-9).
 - FR-4.2, FR-4.3 (loose count, text of the line): unit tests (AC-5).
+- FR-6.5 D-12 (a group or board compares its real children's kinds): unit tests (AC-7). Not modelled.
 - FR-5.6, FR-6 (role wording, flags, generic-name list, off screen, could be a component, Flags only filter): unit and component tests (AC-6, AC-7). The generic-name list and the duplicate rule are not modelled.
 - FR-7, NFR-5 (colour, contrast, width): visual requirements. The token contrast check is in AC-8. The look in Penpot is checked by hand.
 - FR-3.8 step 3 (the surface rule runs on stack tops only, and the members go with their stack): the model proves the stacking and the surface rule separately. Their composition in `buildSurfaceView` is checked by unit and property tests (AC-11).
@@ -235,16 +280,22 @@ The theorems hold for every list of boxes and every tolerance (`Stack.topOf_stac
 - NFR-3 (speed): a benchmark test, not formalized.
 - Floats: the model uses integers (R-2). It does not cover rounding.
 
-### 10.3 Checks (run from the repo root, 2026-12-20)
+### 10.3 Checks (run from the repo root, 2026-12-20 and 2026-12-21)
 
 | Check | Command | Bounds | Result |
 |---|---|---|---|
 | Build and proofs (Surface, Roles) | `cd specs/lean/srs21 && lake build` (also `npm run test:formal:srs21`, part of `npm run test:formal`) | none: the theorems are for all inputs; the `example`s are fixed cases | Build completed, no errors, no warnings, no `sorry` |
 | Build and proofs with `Stack.lean` (part 1b, FR-3.8, D-8) | `npm run test:formal:srs21` | none: the theorems are for all inputs; the `example`s are fixed cases | Build completed successfully (11 jobs), no errors, no warnings, no `sorry` |
+| Build and proofs, part 2 (model unchanged; run inside `npm run test:all`) | `npm run test:formal:srs21` | none: the theorems are for all inputs; the `example`s are fixed cases | 2026-12-21: Build completed successfully (11 jobs), exit 0 |
+| Thumbnails model (FR-8) | `quint typecheck specs/quint/srs21_thumbnails.qnt && quint run specs/quint/srs21_thumbnails.qnt --invariant=all_inv --max-samples=5000 --max-steps=25` (part of `npm run test:formal:srs21`) | 5000 traces of 25 steps, 9 rows, at most 3 Refreshes | 2026-12-21: No violation |
+| Thumbnails witnesses | `quint run ... --invariant=<w> --max-samples=5000 --max-steps=25` for `w_ready`, `w_staleDropped`, `w_failed` | as above | Each is violated, so each state is reachable: a ready thumbnail; a stale request still in flight after a Refresh; a failed export |
+| Thumbnails non-vacuity (mutants) | `sed -E "s/val G_x( *)= true/val G_x\1= false/"` into a scratch copy, then `quint run <copy> --invariant=<inv> --max-samples=5000 --max-steps=25` | as above | Every guard, when removed, violates its invariant (6 of 6 before D-17; 5 of 5 after D-17, 2026-12-21) |
+
+Not covered by the thumbnails model: image bytes, sizes and scale (FR-8.1, FR-8.3 scale), the placeholder, "no preview" mark and tooltip texts (FR-8.4, FR-8.5), the hover/Space preview (FR-8.7) and accessibility (FR-8.8). Those are component tests (AC-12) and the manual check in Penpot. A passing bounded check is evidence, not proof.
 
 ## 11. Implementation notes
 
-Part 1 (plugin read and pure panel functions) is built. Part 1b (the data side of FR-3.8, FR-3.9 and D-9, and the `Stack.lean` model) is built. Part 2 (view switch, store, rendering, colour) is not.
+Part 1 (plugin read and pure panel functions) is built. Part 1b (the data side of FR-3.8, FR-3.9 and D-9, and the `Stack.lean` model) is built. Part 2 (view switch, store, rendering, colour; D-12) is built. Part 2b (D-14 colour, D-15 guides) is built. `npm run test:all` after part 2b on 2026-12-21: exit 0, 209 test files, 3882 tests passed (73 expected fail, 10 skipped), formal check passed (`test:formal:srs21`: Lean build, 11 jobs). Part 3 (FR-8 thumbnails; D-16) is built. `npm run test:all` after part 3 on 2026-12-21: exit 0, 213 test files, 3925 tests passed (73 expected fail, 10 skipped), formal check passed (`test:formal`, including `test:formal:srs21`: Quint no violation, 5000 traces of 25 steps; Lean build OK).
 
 ### 11.1 Where each requirement is implemented
 
@@ -269,10 +320,38 @@ Part 1 (plugin read and pure panel functions) is built. Part 1b (the data side o
 | NFR-3 | timing test in `src/utils/__tests__/surfaceTree.test.js` (2,000 layers; CI bound 250 ms, target 50 ms) |
 | AC-2 | `src/plugin/__tests__/fileTreeHandlers.test.js` |
 | AC-3 to AC-7 | `src/utils/__tests__/surfaceTree.test.js` (AC-7: the filter function, not the toolbar control) |
+| FR-1.1 to FR-1.4 | `$fileTreeView`, `setFileTreeView`, `$fileTreeExpandedByView` in `src/stores/fileTreeStore.js`; the "View" radiogroup in `FileTreePanel.jsx` |
+| FR-2.1 (panel side) | `loadFileTree` always sends `geometry: true`: on open, Refresh and Retry, in both views (D-17); switching views reads nothing |
+| FR-2.4 | `surfaceTruncatedNote` in `src/utils/surfaceTree.js`, used by the panel |
+| FR-3.7 | `data-nesting` on child lists, `.group[data-nesting='surface']::before` (dashed override, part 2b) and the "not grouped" tag in `FileTreePanel` |
+| FR-3.9 (presentation) | `stackedLabel`; `goToNode` with `focusIdsOf`; `rowFlags` in `TreeNode` |
+| FR-4 (display) | `.summary` line under a screen row |
+| FR-7.3 | `.chip` with `data-role` / `data-tag` on the role, "not grouped" and stacked tags; `.count[data-kind]` in the summary, from `summaryParts` in `surfaceTree.js` |
+| FR-7.5 | `.group::before` (solid), the dashed override on `[data-nesting='surface']`, the `:has` strong rule, `data-block` and `.item[data-block]` in `FileTreePanel.module.css` and `TreeNode` |
+| FR-5.6 | `roleLabel` |
+| FR-6.1 | `.flagDot` in `TreeNode` |
+| FR-6.5, D-12 | `realKinds` in `buildSurfaceView` (signature of groups and boards) |
+| FR-6.6 | `$fileTreeFlagsOnly`, `shownFileTree`, `revealFlagged`; the "Flags only" toggle |
+| FR-7 | `--ft-*` tokens in `FileTreePanel.module.css`; `iconKind` |
+| NFR-5 | row structure and CSS (`.tags`, `.name`, `.goBtn`); the look at 320 px is checked by hand |
+| AC-1, AC-7, AC-9, AC-11 (panel) | `src/components/FileTreePanel/__tests__/FileTreePanel.surface.test.jsx`, `src/stores/__tests__/fileTreeStore.test.js` |
+| AC-8 | `src/components/FileTreePanel/__tests__/FileTreePanel.colors.test.js` |
 | AC-10 | `npm run test:formal:srs21` |
+| FR-8.1 to FR-8.8, both views (D-17) | see the rows below; the slot, requests and preview work the same in Layers and By surface |
+| FR-8.3 (D-20) | loading state: `.thumbSpin` (12 px ring, 0.8 s linear `spin`) rendered by `TreeNode`; `thumbPulse` removed; `prefers-reduced-motion` gives a static ring |
+| FR-8.7 (D-21) | `previewSize` in `src/utils/thumbnailQueue.js`: 160 / longest, raised to 32 on the shortest (skipped when 0), capped at 320 on the longest; the popover keeps its viewport clamp |
+| FR-8.2 (D-19) | page rows: `data-thumb="page"` with a `DocumentIcon` (`.thumbPage`) in `TreeNode`; `thumbSlotKind` still returns `none` for pages, so they are never requested |
+| FR-8.3 (D-18) | `thumbScale` in `src/utils/thumbnailQueue.js`: 256 / longest, raised to 48 on the shortest (skipped when it is 0), capped at 1024 on the longest, clamped to 0.01..16 |
+| FR-8.1, FR-8.2, FR-8.5 (slot) | `thumbSlotKind` in `src/utils/thumbnailQueue.js`; the `.thumb` slot, `data-thumb` states and `.thumb*` CSS in `TreeNode` and `FileTreePanel.module.css` |
+| FR-8.3 | `nextRequest`, `onReply`, `thumbScale` in `src/utils/thumbnailQueue.js`; `pump` in `src/stores/fileTreeThumbsStore.js`; `observeVisibleRows` in `src/utils/rowVisibility.js` |
+| FR-8.4 | `refresh`, `dropThumbnails` and the `$fileTree` listener in `fileTreeThumbsStore.js`; close and unmount effects in `FileTreePanel` |
+| FR-8.6 (D-17) | No toggle and no switch state: `nextRequest` takes no view or enabled argument, `TreeNode` always renders the slot; asserted by "there is no Thumbnails toggle in either view" in `FileTreePanel.thumbs.test.jsx` |
+| FR-8.7 | `previewSize`; the `preview` state, the `#ft-preview` popover, Space and Escape handling in `FileTreePanel.jsx` |
+| FR-8.8 | slot `aria-hidden`, `alt`, `role="tooltip"` and `aria-describedby` in `TreeNode` and the popover |
 | AC-11 | `describe('SRS-21 AC-11: stacks')` in `src/utils/__tests__/surfaceTree.test.js`, including a 500-round property test with stacked duplicates; the model is `Srs21/Stack.lean` |
+| AC-12 | `thumbnailQueue.test.js` (randomised run against `srs21_thumbnails.qnt`), `rowVisibility.test.js`, `fileTreeThumbsStore.test.js`, `fileTreeStore.test.js`, `FileTreePanel.thumbs.test.jsx` |
 
-Not done in parts 1 and 1b: FR-1, FR-2.1 panel side (the store sending the flag), FR-3.7, FR-3.9 presentation (the "+N stacked" tag, go-to calling `focusIdsOf`, the row's flag dot calling `rowFlags`), FR-5.6, FR-6.1, the FR-6.6 control, FR-7, NFR-5; AC-1, AC-8, AC-9.
+Part 2 left for a hand check in Penpot (jsdom has no layout): at 320 px, both themes, a deep stack row with role, "not grouped", "+N stacked" and a flag dot still shows the go-to button; the summary wraps; the two bars fit; the dashed guide is soft; focus rings are visible. Part 3 left for a hand check in Penpot: thumbnails load while scrolling, the row and the go-to button hold at 320 px in both themes, the preview stays inside the panel, the pulse stops with reduced motion.
 
 ### 11.2 Resolved during implementation
 
@@ -305,3 +384,67 @@ Not done in parts 1 and 1b: FR-1, FR-2.1 panel side (the store sending the flag)
 - **Q-2** FR-4.1 says the kind counts add up to the number of layers. With stacks, the kind counts plus "stacked" do (A-19). The wording of FR-4.1 may need that line.
 - **Q-3** For groups and boards, "the same kinds of surface children" (FR-6.5) is an empty list, as in part 1, because they are never containers. So three same-size groups with different content are flagged. Using their real children's kinds would be stricter; not changed here.
 - **Q-4** D-9 counts only groups and boards as layers that hold other layers. Boolean shapes and masks with children are not candidates.
+
+### 11.4 Resolved during implementation (part 2)
+
+- **A-23** (D-12) The signature of a group or board is the sorted list, duplicates kept, of the A-4 kinds of its direct real children that were read (stack members included). A group or board whose children were cut off uses what was read, so three same-size truncated boards with no child read still match.
+- **A-24** The view and Flags only live in `fileTreeStore.js` atoms, start at Layers and off, and are reset only by a page reload. Expanded ids are one set per view; a reset load empties both, a load fills each with the current page.
+- **A-25** Turning Flags only on (or switching view, or finishing a load, while it is on) adds every expandable id of the filtered tree to the current view's expanded set, so flagged rows are visible. Turning it off keeps that set.
+- **A-26** Superseded by D-17: every read asks for geometry, so there is no view-dependent geometry read, no re-read on a view switch and no safety-net re-read.
+- **A-27** `buildSurfaceView` runs once per tree object (WeakMap) and also gives the Layers view its flags; the filtered tree is cached per base tree.
+- **A-28** Icon kinds: shape = rectangle, ellipse, path; image; other types keep the SRS-19 icon. Pages, groups, texts and other layers use the neutral tint (superseded in part 2b by D-14 and A-35: texts teal, groups sand; pages and other layers stay neutral). The screen-reader kind for shapes and images is now "Shape" / "Image" in both views.
+- **A-29** The cool, warm and purple tints are literals per theme, because the brand palette overrides `--accent-secondary` and the Penpot pastel palette fails 3:1 on white. The purples are Penpot's own values (`--la-primary`, `--da-secondary` of plugin-styles). Accent, neutral, text, muted, warning and guide come from theme tokens with fallbacks. From part 2b the guide is a literal per theme (A-35) and the separator uses `--background-quaternary`.
+- **A-30** The treeitem's accessible name is kind, name, role label, "+N stacked", flags. The summary is its description. A stack's go-to button is named "Go to <name> and N stacked".
+- **A-31** In By surface the truncated note ends with "By surface uses only the layers that were read."
+- **A-33** The view switch and Flags only sit in a new bar (`.viewBar`) above the existing toolbar, not in it, so everything fits at 320 px (see OQ-8).
+- **A-34** The 4.5:1 colour test covers `--ft-text` and `--ft-muted` on `--ft-bg`, the checked segmented option (`--foreground-primary` on `--background-tertiary`) and the pressed Flags only text, in both themes.
+- **A-32** Test-only: in the `AC-9` panel test, the "only one dashed rule" check strips CSS comments first; the `.row` width check matches rules that start their own selector, not `.item:focus-visible > .row`.
+
+### 11.4b Resolved during implementation (part 2b)
+
+- **A-35** Chip pairs, the guides, the teal (`--ft-icon-text`) and the sand (`--ft-icon-group`) are literals per theme, as in A-29. The separator is `--background-quaternary` with a fallback and is not redefined in dark.
+- **A-36** Counts reuse the icon tokens (text, shape, group, board, image); other and the words stay neutral or muted. All are at least 4.5:1 on the panel background.
+- **A-37** The guide sits under the parent's chevron column (`(level - 1) * 12px + 12px`), not under its icon, because with a 12 px indent a line under the icon would cross the chevrons of grandchildren. The surface guide moved with it.
+- **A-38** The strong guide on hover and focus uses `:has`. Where `:has` is not supported the guide stays light; the focus ring is unchanged. Focus is on the treeitem (`:focus`).
+- **A-39** A screen row is a board at level 2 (child of a page row). In By surface, a top-level board that gained a surface parent sits deeper and gets no separator. Pages get the separator in both views, not only in Layers. The first row in a list has no separator above it.
+- **A-40** Test-only: the one-dashed-rule check still strips comments first; the guide checks read the CSS text.
+
+### 11.4c Resolved during implementation (part 3)
+
+- **A-41** (FR-8.4) A tree read is one `loadFileTree`. The epoch follows `$fileTree.requestId`: Refresh, Retry and reopen drop the thumbnails. Go-to to another page is not a tree read.
+- **A-42** (FR-8.3) A request sent before a Refresh stays in flight until its reply; no new request goes out before. The reply always comes (the transport times out after 20 s).
+- **A-43** (FR-8.3) Nothing is requested while a tree read is loading.
+- **A-44** Superseded by D-17 (no toggle). Switching views keeps the loaded thumbnails and does not request again (statuses are keyed by layer id). They are dropped (and their URLs revoked) on a new read, on close and on unmount.
+- **A-45** (FR-8.3, D-18) Scale as in D-18, clamped to 0.01..16. A box with no positive side counts as without a box.
+- **A-46** (FR-8.4) Failed = the whole request failed or timed out, the image has an `error`, the bytes are empty, or the URL could not be made. An `<img>` that fires `error` shows the "No preview" mark on that row only. The plugin rejects a whole batch when one id is gone or off the page, so one such id fails its batch until Refresh.
+- **A-47** (FR-8.5) The current page is the panel's `currentPageId`. A row on another page always shows the empty slot, even if a thumbnail is cached.
+- **A-48** (FR-8.2) Hidden is the layer's own flag: a visible child of a hidden parent is still requested.
+- **A-49** (FR-8.3) Visible = the row line intersects the scroll area (24 px margin), through IntersectionObserver. Without it, every rendered row counts.
+- **A-50** Superseded by D-17: there is no toggle.
+- **A-51** (FR-8.7) One panel-level fixed popover, same object URL (the one D-18 export, shown at `previewSize`). It closes on pointer leave, Escape, focus change, blur, scroll and drop. Space toggles it; with no ready thumbnail on the row Space is not handled and keeps its default.
+- **A-52** (FR-8.8) The slot is `aria-hidden`; the preview image has alt "Preview of <name>"; while the popover is open it describes the treeitem. "No preview" and the other-page slot are `role="img"` with label and title.
+- **A-53** (FR-8.1, FR-7) No new colour token and no hex literal.
+- **A-54** Test-only: the panel tests use a transport that answers `LOOK_AT` apart (not in `calls`) with a promise that stays pending, so rows stay loading; the thumbnail test file stubs the object URL functions.
+- **A-55** (D-17) `fileTreeThumbsStore` indexes the raw tree, not the surface tree, so stack members (which have a row only in Layers) are requested in Layers; a By surface stack row keeps its top layer's id and box.
+- **A-56** (D-17) A plugin build that ignores `geometry` returns a tree without boxes: the slots stay empty, no request is sent and there is no re-read loop.
+- **A-57** (D-17) The geometry read now happens on every open, Refresh and Retry, so the per-layer cost of NFR-1 applies in Layers too. This cost is not formalised.
+
+**D-17 to D-21 test:all result (2026-12-21, after the last change, run by the orchestrator):** `npm run test:all` exit 0. Vitest: 213 files passed; 3930 tests passed, 73 expected fail, 10 skipped (4013). ESLint `--quiet`, build, `check:traceability`, `check:readme` and `test:formal` (including `test:formal:srs21`: `quint run specs/quint/srs21_thumbnails.qnt --invariant=all_inv --max-samples=5000 --max-steps=25`, no violation, plus the Lean build) all passed. A bounded run is evidence, not proof.
+
+### 11.5 Open questions (part 2), with the reading that was built
+
+- **OQ-1** Answered by D-15 (part 2b). Built: a solid guide on real nesting and a dashed guide on surface nesting, in both views, under the parent's chevron (A-37).
+- **OQ-2** Answered by D-17 (geometry is read on every read). Was: A-26: a Refresh in Layers drops the geometry flags. Alternative: keep asking for geometry once By surface was shown in this session (contradicts FR-2.1's "while that view is shown").
+- **OQ-3** A-25: Flags only auto-expands to the flagged rows. Alternative: leave expansion alone (flagged rows may stay hidden under collapsed pages).
+- **OQ-4** Answered by D-14. Built: groups sand (`--ft-icon-group`), texts teal (`--ft-icon-text`), pages neutral.
+- **OQ-5** A-28: the kind label "Layer" becomes "Shape" or "Image" and two icons are new, also in Layers (FR-1.2 says Layers is unchanged; FR-7 applies to type icons in general).
+- **OQ-6** The SRS-19 style for hidden names (50% opacity) is below 4.5:1. Not changed and not in the contrast test; hidden is also told by the "hidden" tag and the flag.
+- **OQ-7** A-23: truncated groups and boards compare only the children that were read.
+- **OQ-8** FR-1.1 and FR-6.6 say the controls are "in the panel toolbar". Built: a second bar above the toolbar (A-33). Alternative: one toolbar, which wraps or overflows at 320 px.
+- **OQ-9** (part 2b) FR-7.5 says the guide runs "from the parent's icon". Built: under the parent's chevron (A-37), so it does not cross the grandchildren's chevrons. Alternative: under the icon.
+- **OQ-10** (part 2b) A-39: a top-level board that gains a surface parent in By surface gets no screen separator. Alternative: mark screens by their real parent being a page, in both views.
+- **OQ-11** Answered by D-18 (one larger export serves slot and preview). Was: (part 3, FR-8.7) The preview enlarges the 48 px image to 160 px, so it is soft. Alternative: export a second, larger image on demand.
+- **OQ-12** (A-46) One deleted or moved layer fails its whole batch of up to 6. Alternative: retry one by one, which breaks once-per-read.
+- **OQ-13** (A-47) Changing page inside Penpot (not through the panel) leaves the panel's current page stale; requests fail until Refresh.
+- **OQ-14** Answered by D-17 (no toggle). Was: (A-50) The toggle is hidden in Layers. Alternative: show it disabled.
+- **OQ-15** Answered by D-17 (no toggle). Was: (A-44) Thumbnails stay in memory while the toggle is off. Alternative: drop them on off.
