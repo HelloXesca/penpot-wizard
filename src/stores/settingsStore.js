@@ -16,7 +16,6 @@ import { ingestOpenrouterModels } from '@/utils/usagePricing';
 import { atom, computed } from 'nanostores';
 import { persistentAtom } from '@nanostores/persistent';
 import OpenAI from 'openai';
-import { BEAUTY_RULES, ruleInfo, switchesFor } from '@/utils/beautyRulesInfo';
 import {
   PROVIDERS,
   buildOpenaiModels,
@@ -29,7 +28,15 @@ import {
   imageProviderOf,
   isProviderInUse,
   migrateLegacySettings,
+  decodeLevelEnabled,
+  LEVEL_ENABLED_DEFAULT,
+  startLevelOf,
+  withLevelEnabled,
+  pickerAfterLevelChange,
+  decisionModelFor,
+  imagesEnabledFromLegacy,
 } from './aiSetupLogic';
+import { GUARDRAILS_V2_KEY, emptyGuardrailsV2, decodeGuardrailsV2, migrateGuardrails } from '@/utils/guardrailSettings';
 
 const json = { encode: JSON.stringify, decode: JSON.parse };
 const bool = { encode: (v) => String(v), decode: (v) => v === 'true' };
@@ -60,7 +67,7 @@ export const $levelModels = persistentAtom('levelModels', {}, {
 });
 
 // --- Runtime state ----------------------------------------------------------------------
-/** SRS-7 FR-1.3: the level of the next message. Starts at Low and returns to it after each turn. */
+/** SRS-7 FR-1.3: the level of the next message. Starts at the start level (SRS-20 FR-8.3) and returns to it after each turn. */
 export const $intelligenceLevel = atom(DEFAULT_LEVEL);
 export const $keyChecking = atom({ openai: false, openrouter: false });
 export const $openaiError = atom(null);
@@ -127,7 +134,7 @@ export const $isConnected = computed(
 
 /** The model id a level uses now ('' when setup is not complete). */
 export const getLevelModelId = (level = $intelligenceLevel.get()) =>
-  $levelModelIds.get()[isLevel(level) ? level : DEFAULT_LEVEL] || '';
+  $levelModelIds.get()[isLevel(level) ? level : startLevelOf($levelEnabled.get())] || '';
 
 // --- Internal helpers -------------------------------------------------------------------
 const inUse = (p) => isProviderInUse(p, $primaryProvider.get(), $imageProviderOverride.get());
@@ -204,7 +211,7 @@ async function fetchProviderModels(provider, key) {
   }
 }
 
-/** SRS-16 FR-11.4: the OpenRouter key request alone (the model list is public, so the key is checked first). */
+/** The OpenRouter key request alone (the model list is public, so the key is checked first). */
 async function checkOpenrouterKey(key) {
   try {
     const keyRes = await fetch('https://openrouter.ai/api/v1/key', {
@@ -248,7 +255,7 @@ export function setProviderKey(provider, value) {
 /** FR-2.1, FR-3.1: check a key and fetch its lists. Only for a provider in use. Never throws. */
 export async function checkProviderKey(provider) {
   if (!PROVIDERS.includes(provider)) return false;
-  if (!inUse(provider)) return judgeOnlyProvider(provider) ? checkJudgeKey(provider) : false;
+  if (!inUse(provider)) return false;
   const key = keyAtom[provider].get()?.trim();
   if (!key) return false;
 
@@ -271,29 +278,6 @@ export async function checkProviderKey(provider) {
   validAtom[provider].set(true);
   $modelCatalog.set({ ...$modelCatalog.get(), [provider]: result.models });
   applyDefaults();
-  return true;
-}
-
-/** SRS-16 FR-11.4: OpenRouter serves only the judge (Jev). Its key is checked, its lists are not fetched. */
-export const judgeOnlyProvider = (p) => p === 'openrouter' && !inUse(p) && judgeEnabled();
-
-/** The key-only check of a judge-only provider: no catalog, no selection, no defaults. Never throws. */
-async function checkJudgeKey(provider) {
-  const key = keyAtom[provider].get()?.trim();
-  if (!key) return false;
-  $keyChecking.set({ ...$keyChecking.get(), [provider]: true });
-  errorAtom[provider].set(null);
-  const r = await checkOpenrouterKey(key);
-  $keyChecking.set({ ...$keyChecking.get(), [provider]: false });
-  if (keyAtom[provider].get()?.trim() !== key) return false;
-  if (inUse(provider)) return checkProviderKey(provider); // it became a real provider meanwhile
-  if (!judgeOnlyProvider(provider)) return false; // the judge went off: write nothing
-  if (!r.ok) {
-    validAtom[provider].set(false);
-    errorAtom[provider].set(r.error);
-    return false;
-  }
-  validAtom[provider].set(true);
   return true;
 }
 
@@ -368,15 +352,19 @@ export function setLevelModel(level, id) {
 
 /** SRS-7 FR-1: the level of the next message. Unknown values are ignored. */
 export function setIntelligenceLevel(level) {
-  if (isLevel(level)) $intelligenceLevel.set(level);
+  if (!isLevel(level) || !$levelEnabled.get()[level]) return; // SRS-20 FR-8.4
+  $intelligenceLevel.set(level);
+  levelChosen = true;
 }
 
-/** SRS-7 FR-1.3: back to Low once a turn ends. */
+/** SRS-7 FR-1.3 as changed by SRS-20 FR-8.3: back to the start level once a turn ends. */
 export function resetIntelligenceLevel() {
-  $intelligenceLevel.set(DEFAULT_LEVEL);
+  levelTurnRunning = false;
+  levelChosen = false;
+  $intelligenceLevel.set(startLevelOf($levelEnabled.get()));
 }
 
-/** FR-4.1: only a model of the image provider; '' turns image generation off (FR-6.2). */
+/** FR-4.1: only a model of the image provider. '' clears the choice; off is `$imagesEnabled` (SRS-20 FR-9.1). */
 export function setSelectedImageModel(id) {
   if (id === '' || $availableImageModels.get().some((m) => m.id === id)) $selectedImageModel.set(id);
 }
@@ -388,7 +376,7 @@ export async function checkApiKeys() {
     else if ($openrouterApiKey.get()?.trim()) $primaryProvider.set('openrouter');
     else return;
   }
-  await Promise.all(PROVIDERS.filter((p) => inUse(p) || judgeOnlyProvider(p)).map((p) => checkProviderKey(p)));
+  await Promise.all(PROVIDERS.filter(inUse).map((p) => checkProviderKey(p)));
 }
 
 // Kept for callers of the old API.
@@ -440,12 +428,12 @@ export function migrateTextModelToLevels(storage = globalThis.localStorage) {
 migrateSettingsOnce();
 migrateTextModelToLevels();
 
-// --- SRS-15 Guardrails (FR-10, FR-23) ---------------------------------------------------------
+// --- Legacy guardrails settings (SRS-15, SRS-16). Decoding only, kept for migrateGuardrailsOnce until the D-15 deletion. ---
 export const GUARDRAILS_DEFAULTS = Object.freeze({
   suggest: true, // FR-23.2 master: give suggestions to the agent
   reviewAfterTurn: false, // FR-23.3 (the review round reads it)
   includeHints: false, // FR-23.3
-  attachPicture: false, // FR-23.3 (the review round reads it)
+  attachPicture: false, // legacy key, kept only so old saved settings decode (SRS-20 FR-7: the picture is always sent)
   showRow: true, // FR-10.1
   showHints: true, // FR-10.2
   judge: false, // SRS-16 FR-11.2: the design judge (only active while `suggest` is on)
@@ -481,59 +469,124 @@ export function decodeGuardrails(raw) {
   return out;
 }
 
-export const $guardrails = persistentAtom('guardrails', GUARDRAILS_DEFAULTS, {
-  encode: JSON.stringify,
-  decode: decodeGuardrails,
-});
+// --- SRS-20 Guardrails v2 and Models switches (FR-11). P5 reads the Models atoms (P2 and P4 read the rest). ---
+// Keys: guardrails.v2, decisionModel, decisionsEnabled, imagesEnabled, levelEnabled.
+const boolOn = { encode: (v) => String(v), decode: (v) => v !== 'false' };
 
-/** Every change applies at once: readers call $guardrails.get() at use time (FR-23.6). */
-export function setGuardrail(key, value) {
-  if (!GUARDRAIL_BOOLEANS.includes(key) || typeof value !== 'boolean') return;
-  const before = judgeOnlyProvider('openrouter');
-  $guardrails.set({ ...$guardrails.get(), [key]: value });
-  // SRS-16 FR-11.4: a stored key is checked once the judge makes OpenRouter judge-only
-  if (!before && judgeOnlyProvider('openrouter')) checkProviderKey('openrouter');
-}
+/** FR-11.1: only the deltas from the registry defaults are stored. */
+export const $guardrailsV2 = persistentAtom(GUARDRAILS_V2_KEY, emptyGuardrailsV2(), { encode: JSON.stringify, decode: decodeGuardrailsV2 });
+/** FR-11.6, FR-11.4: which decision model answers the Opinion rules. */
+export const $decisionModel = persistentAtom('decisionModel', 'luna', { encode: (v) => String(v), decode: (v) => (v === 'jev' ? 'jev' : 'luna') });
+export const $decisionsEnabled = persistentAtom('decisionsEnabled', true, boolOn);
+export const $imagesEnabled = persistentAtom('imagesEnabled', true, boolOn);
+export const $levelEnabled = persistentAtom('levelEnabled', { ...LEVEL_ENABLED_DEFAULT }, { encode: JSON.stringify, decode: decodeLevelEnabled });
 
-/** SRS-16 FR-11.7: which judge answers ('jev' or 'luna'); anything else does nothing. */
-export function setJudgeModel(value) {
-  if (!JUDGE_MODELS_SETTING.includes(value)) return;
-  $guardrails.set({ ...$guardrails.get(), judgeModel: value });
-}
-
-/** SRS-16 FR-11.2: the judge is active only under SRS-15's master switch. */
-export const judgeEnabled = (g = $guardrails.get()) => g.suggest === true && g.judge === true;
-
-export function setRuleSwitch(ruleId, which, value) {
-  if ((which !== 'show' && which !== 'suggest') || typeof value !== 'boolean' || typeof ruleId !== 'string') return;
-  const g = $guardrails.get();
-  const prev = g.rules?.[ruleId] ?? {};
-  const entry = { ...prev, [which]: value };
-  // an override equal to the default is dropped, so a later release can change the default (FR-8.4)
-  if (entry[which] === ruleInfo(ruleId)[which]) delete entry[which];
-  const rules = { ...g.rules };
-  if (Object.keys(entry).length) rules[ruleId] = entry;
-  else delete rules[ruleId];
-  $guardrails.set({ ...g, rules });
-}
-
-/** FR-23.4 "Reset to defaults": the rule table's switches only. */
-export function resetGuardrailRules() {
-  $guardrails.set({ ...$guardrails.get(), rules: {} });
-}
-
-export function ruleSwitches(ruleId, g = $guardrails.get()) {
-  return switchesFor(g.rules, ruleId);
-}
+const OLD_GUARDRAILS_KEY = 'guardrails';
 
 /**
- * Rules that must run. 'row': rules shown in the list, or suggested while suggestions are on.
- * 'suggest': rules that may be given to the agent. A rule with both off does not run (FR-10.2).
+ * SRS-20 FR-11.2, run once at load while `guardrails.v2` is absent. SRS-20 D-1 / FR-2.6 ("existing users keep their
+ * setting"), reading recorded for the owner:
+ *  - `guardrails` stored: migrate it.
+ *  - none, but the user is already set up (a stored provider or API key): migrate the old defaults (Opinion off).
+ *  - neither (a fresh install): write an empty v2, so a later load is never mistaken for an existing user.
+ * The old key is only read, never written or removed (FR-11.5, D-15).
  */
-export function activeRuleIds(g = $guardrails.get(), purpose = 'row') {
-  return BEAUTY_RULES.filter((r) => {
-    const sw = ruleSwitches(r.id, g);
-    if (purpose === 'suggest') return sw.suggest;
-    return sw.show || (g.suggest && sw.suggest);
-  }).map((r) => r.id);
+export function migrateGuardrailsOnce() {
+  const storage = globalThis.localStorage; // the same storage the atoms use
+  if (!storage) return false;
+  let oldRaw;
+  let setUp = false;
+  try {
+    if (storage.getItem(GUARDRAILS_V2_KEY) != null) return false;
+    oldRaw = storage.getItem(OLD_GUARDRAILS_KEY);
+    setUp = ['aiPrimaryProvider', 'openaiApiKey', 'openrouterApiKey'].some((k) => (storage.getItem(k) ?? '').trim() !== '');
+  } catch { return false; }
+  let v2 = emptyGuardrailsV2();
+  if (oldRaw != null || setUp) {
+    const m = migrateGuardrails(decodeGuardrails(oldRaw), { primaryProvider: $primaryProvider.get() });
+    v2 = m.v2;
+    $decisionModel.set(m.decisionModel);
+  }
+  try { storage.setItem(GUARDRAILS_V2_KEY, JSON.stringify(v2)); } catch { /* quota: the atom below still holds it */ }
+  $guardrailsV2.set(v2);
+  return true;
 }
+
+migrateGuardrailsOnce();
+
+// --- SRS-20 P5: Models switches (FR-8, FR-9, FR-11.6) -----------------------------------------
+/** FR-8.3: the lowest level that is on. */
+export const $startLevel = computed($levelEnabled, startLevelOf);
+export const getStartLevel = () => $startLevel.get();
+
+// Runtime only (not persisted). Mirrors `chose` and `busy` of specs/quint/srs20_guardrails_settings.qnt.
+let levelChosen = false; // the user picked a level since the last turn ended
+let levelTurnRunning = false;
+
+/** FR-8.6: a turn started; until resetIntelligenceLevel() the picker is not moved by level switches. */
+export function beginLevelTurn() {
+  levelTurnRunning = true;
+}
+
+/** FR-8.1, FR-8.2, FR-8.3: turn a text level on or off. The last level on stays on. Returns true when it changed. */
+export function setLevelEnabled(level, on) {
+  const cur = $levelEnabled.get();
+  const next = withLevelEnabled(cur, level, on);
+  if (next === cur) return false;
+  $levelEnabled.set(next);
+  if (!levelTurnRunning) {
+    const p = pickerAfterLevelChange({ enabled: next, picker: $intelligenceLevel.get(), chosen: levelChosen });
+    levelChosen = p.chosen;
+    if (p.picker !== $intelligenceLevel.get()) $intelligenceLevel.set(p.picker);
+  }
+  return true;
+}
+
+/** FR-9.1: the Images switch. Turning it on fills an empty selection with the provider's default. */
+export function setImagesEnabled(on) {
+  if (typeof on !== 'boolean') return;
+  $imagesEnabled.set(on);
+  if (on) applyDefaults();
+}
+
+/** FR-9.2 */
+export function setDecisionsEnabled(on) {
+  if (typeof on === 'boolean') $decisionsEnabled.set(on);
+}
+
+/** FR-9.4: 'luna' or 'jev'; Jev only with OpenRouter as the primary provider (an image override does not count). Anything else does nothing. */
+export function setDecisionModel(id) {
+  if (id !== 'luna' && id !== 'jev') return;
+  if (decisionModelFor(id, $primaryProvider.get()) !== id) return;
+  $decisionModel.set(id);
+}
+
+// FR-9.4, inv_jevOpenRouter: whoever changes the primary provider (choosePrimaryProvider, checkApiKeys, a migration),
+// the decision model goes back to Luna. Also normalises a stored 'jev' with another provider at load.
+const keepJevOnOpenRouter = (p) => {
+  if ($decisionModel.get() !== 'luna' && p !== 'openrouter') $decisionModel.set('luna');
+};
+$primaryProvider.listen(keepJevOnOpenRouter);
+keepJevOnOpenRouter($primaryProvider.get());
+
+// FR-8.3: the picker starts at the start level (the atom is created above with DEFAULT_LEVEL).
+$intelligenceLevel.set(startLevelOf($levelEnabled.get()));
+
+/**
+ * FR-11.6, run once: while the `imagesEnabled` key is absent. A user who had turned image generation off
+ * (selection '' with image models listed) gets the switch off and the provider's default as the kept choice.
+ * Everyone else gets the key written as 'true', so a later load is never taken for the old "off".
+ */
+export function migrateImagesEnabledOnce() {
+  const storage = globalThis.localStorage;
+  if (!storage) return false;
+  try { if (storage.getItem('imagesEnabled') != null) return false; } catch { return false; }
+  const provider = $imageProvider.get();
+  const list = (provider && $modelCatalog.get()[provider]?.image) || [];
+  const on = imagesEnabledFromLegacy($selectedImageModel.get(), list);
+  if (!on) $selectedImageModel.set(pickDefaultModel(provider, 'image', list));
+  try { storage.setItem('imagesEnabled', String(on)); } catch { /* quota: the atom still holds it */ }
+  $imagesEnabled.set(on);
+  return true;
+}
+migrateImagesEnabledOnce();

@@ -6,7 +6,7 @@ import { ToolResponse } from '@/types/types';
 // SRS-15 FR-21.1: the panel sets this (src/assets/tools/beautyTools.js) to add the beauty
 // suggestions to the check-layout result. In the plugin realm it stays null. This file is bundled
 // into the plugin, so it must not import panel stores.
-export const checkLayoutHooks = { suggestions: null };
+export const checkLayoutHooks = { suggestions: null, toModelOutput: null };
 
 // Function to get user data - this would typically come from Penpot context
 export const functionTools = [
@@ -110,7 +110,7 @@ export const functionTools = [
       Each issue has the shape ids and a suggested fix. Run it after building or changing a view,
       fix the errors, then run it again. Omit shapeId to check the whole page.
       Uses bounding boxes, so rotated shapes, ellipses and paths are approximate.
-      In the chat the result also has \`suggestions\`: measured beauty issues in what you created or changed this turn (a <beauty-suggestions> block), and a count of the findings not listed. Call beauty-check for every finding.
+      In the chat the result also has \`suggestions\`: measured beauty issues in what you created or changed this turn (a <beauty-suggestions> block), and a count of the findings not listed. Call beauty-check for every finding. With findings the model also gets one picture of the first parts (at most 4 per user message).
     `,
     inputSchema: z.object({
       shapeId: z.string().min(1).optional().describe('Board (or any shape) to check. Omit to check the whole page.'),
@@ -119,6 +119,7 @@ export const functionTools = [
       const response = await sendMessageToPlugin(ClientQueryType.CHECK_LAYOUT, { shapeId });
       return checkLayoutHooks.suggestions ? checkLayoutHooks.suggestions(response, { shapeId }, options) : response;
     },
+    toModelOutput: (a) => checkLayoutHooks.toModelOutput?.(a) ?? { type: 'json', value: a.output },
   },{
     id: "get-device-size-presets",
     name: "getDeviceSizePresets",

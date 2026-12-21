@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  DECISION_ENDPOINTS, ASSET_KEY_RE, DecisionError, decide, judgeRoute, currentJudgeRoute, newAssetKey, normalizeAnswers,
+  DECISION_ENDPOINTS, ASSET_KEY_RE, DecisionError, decide, judgeRoute, newAssetKey, normalizeAnswers,
 } from '../decisionClient'
 import { JUDGE_MODELS } from '../../assets/judgeQuestions'
 
@@ -431,14 +431,13 @@ describe('SRS-16 AC-1 failures (FR-4.3)', () => {
   })
 })
 
-describe('SRS-16 AC-2 route and key state (FR-2.2, FR-2.4)', () => {
+describe('SRS-20 AC-11 FR-10.3 route and key state (FR-2.2, FR-2.4)', () => {
   const OR = { valid: ['sk-or', true], entered: ['sk-or', false], empty: ['', false] }
   const OA = { valid: ['sk-oa', true], invalid: ['sk-oa', false] }
   const oracle = (judge, primary, or, oa) => {
-    let route
-    if (judge === 'jev') route = 'openrouter'
-    else if (primary) route = primary
-    else return { available: false, route: null, reason: 'no-primary-provider', needs: null, message: 'Choose a provider first' }
+    if (!primary) return { available: false, route: null, reason: 'no-primary-provider', needs: null, message: 'Choose a provider first' }
+    if (judge === 'jev' && primary === 'openai') return { available: false, route: null, reason: 'no-route', needs: 'openrouter', message: 'Needs OpenRouter as your provider' }
+    const route = primary
     const ok = route === 'openrouter' ? or[1] && or[0] !== '' : oa[1] && oa[0] !== ''
     if (ok) return { available: true, route, reason: null, needs: null, message: '' }
     return { available: false, route, reason: 'no-valid-key', needs: route, message: route === 'openrouter' ? 'Needs an OpenRouter key' : 'Needs an OpenAI key' }
@@ -449,29 +448,35 @@ describe('SRS-16 AC-2 route and key state (FR-2.2, FR-2.4)', () => {
   }
   const settingsOf = (r) => ({ primaryProvider: r.primary, keys: { openrouter: r.or[0], openai: r.oa[0] }, valid: { openrouter: r.or[1], openai: r.oa[1] } })
 
-  it('SRS-16 AC-2 the full table matches the oracle (36 rows)', () => {
+  it('SRS-20 AC-11 FR-10.3 the full table matches the oracle (36 rows)', () => {
     expect(rows.length).toBe(36)
     for (const r of rows) expect(judgeRoute({ judge: r.judge, ...settingsOf(r), models: MODELS }), r.name).toEqual(oracle(r.judge, r.primary, r.or, r.oa))
   })
 
-  it('SRS-16 AC-2 spot checks', () => {
+  it('SRS-20 AC-11 FR-10.3 spot checks', () => {
     const k = { openrouter: 'sk-or', openai: 'sk-oa' }
-    expect(judgeRoute({ judge: 'jev', primaryProvider: 'openai', keys: k, valid: { openrouter: true, openai: false } })).toMatchObject({ available: true, route: 'openrouter' })
+    // Jev with OpenAI is unavailable even with a valid OpenRouter key
+    expect(judgeRoute({ judge: 'jev', primaryProvider: 'openai', keys: k, valid: { openrouter: true, openai: false } }))
+      .toMatchObject({ available: false, reason: 'no-route', message: 'Needs OpenRouter as your provider' })
+    // Luna on OpenAI never looks at the OpenRouter key
+    expect(judgeRoute({ judge: 'luna', primaryProvider: 'openai', keys: { openai: 'sk-oa' }, valid: { openai: true, openrouter: false } }))
+      .toMatchObject({ available: true, route: 'openai' })
+    // Jev on OpenRouter needs the OpenRouter key
+    expect(judgeRoute({ judge: 'jev', primaryProvider: 'openrouter', keys: k, valid: { openrouter: true } }))
+      .toMatchObject({ available: true, route: 'openrouter' })
     expect(judgeRoute({ judge: 'jev', primaryProvider: 'openrouter', keys: k, valid: { openrouter: false } })).toMatchObject({ available: false, message: 'Needs an OpenRouter key' })
     expect(judgeRoute({ judge: 'luna', primaryProvider: 'openai', keys: k, valid: { openai: false, openrouter: true } })).toMatchObject({ available: false, route: 'openai', message: 'Needs an OpenAI key' })
     expect(judgeRoute({ judge: 'luna', primaryProvider: 'openrouter', keys: k, valid: { openai: true, openrouter: false } })).toMatchObject({ available: false, needs: 'openrouter' })
     expect(judgeRoute({ judge: 'luna', primaryProvider: '', keys: k, valid: { openai: true, openrouter: true } }).reason).toBe('no-primary-provider')
     expect(judgeRoute({ judge: 'both', primaryProvider: 'openai', keys: k, valid: { openai: true } }).reason).toBe('unknown-judge')
-    expect(judgeRoute({ judge: 'jev', primaryProvider: 'openai', keys: { openrouter: '   ' }, valid: { openrouter: true } }).available).toBe(false)
+    expect(judgeRoute({ judge: 'jev', primaryProvider: 'openai', keys: { openrouter: 'sk-or' }, valid: { openrouter: true } }).available).toBe(false)
   })
 
   it('SRS-16 AC-2 the result never holds a key', () => {
     for (const r of rows) expect(JSON.stringify(judgeRoute({ judge: r.judge, ...settingsOf(r), models: MODELS }))).not.toMatch(/sk-o[ar]/)
   })
 
-  it('SRS-16 AC-2 currentJudgeRoute and the default key read the settings', async () => {
-    expect(await currentJudgeRoute('luna')).toMatchObject({ available: true, route: 'openai' })
-    expect(await currentJudgeRoute('jev')).toMatchObject({ available: false, needs: 'openrouter' })
+  it('SRS-16 AC-2 the default key reads the settings', async () => {
     const f = fakeFetch(json(OA_REPLY))
     await decide({ judge: 'luna', route: 'openai', picture: PICTURE, context: CONTEXT, questions: QUESTIONS, models: MODELS, fetchImpl: f })
     expect(f.calls[0].init.headers.Authorization).toBe('Bearer sk-oa-STORE')

@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { ChevronUpDownIcon } from '@heroicons/react/24/outline'
-import { $intelligenceLevel, $levelModelIds, setIntelligenceLevel } from '@/stores/settingsStore'
-import { LEVELS, LEVEL_INFO, levelOptionText } from '@/stores/aiSetupLogic'
+import { $intelligenceLevel, $levelModelIds, $levelEnabled, setIntelligenceLevel } from '@/stores/settingsStore'
+import { LEVELS, LEVEL_INFO, levelOptionText, enabledLevels } from '@/stores/aiSetupLogic'
 import styles from './Footer.module.css'
 
 /**
@@ -12,6 +12,17 @@ import styles from './Footer.module.css'
 function LevelPicker({ disabled, onChange }) {
   const level = useStore($intelligenceLevel)
   const modelIds = useStore($levelModelIds)
+  const enabled = useStore($levelEnabled)
+
+  // SRS-20 FR-8.4, D-16: one level on means nothing to choose. Plain text, no select.
+  const on = enabledLevels(enabled)
+  if (on.length === 1 && on[0] === level) {
+    return (
+      <span className={styles.levelText} title="Turn on more levels in Settings > Models">
+        {LEVEL_INFO[level].label}
+      </span>
+    )
+  }
 
   return (
     <div
@@ -32,7 +43,7 @@ function LevelPicker({ disabled, onChange }) {
           onChange?.(e.target.value)
         }}
       >
-        {LEVELS.map((l) => (
+        {LEVELS.filter((l) => enabled[l] || l === level).map((l) => (
           <option key={l} value={l}>
             {levelOptionText(l, modelIds[l])}
           </option>

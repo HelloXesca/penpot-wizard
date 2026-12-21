@@ -8,10 +8,11 @@
 //
 // This module must not import beautyReview, conversationActionsStore or lookAtTool (import cycles;
 // judgePicture imports lookAtTool late).
-import { $guardrails, activeRuleIds, judgeEnabled } from '@/stores/settingsStore';
+import { $guardrailsV2 } from '@/stores/settingsStore';
+import { opinionGateNow, opinionRunsNow } from '@/stores/guardrailRoutingStore';
 import { $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, countJudge } from '@/stores/beautyLintStore';
 import { runCascade } from '@/utils/judgeCascade';
-import { currentJudgeRoute } from '@/utils/decisionClient';
+import { lintRuleIds, askSet, rulesOffNames, JUDGE_CHANNEL_ROUTE } from '@/utils/guardrailRouting';
 import {
   collectJudgements, formatJudgementsBlock, unitFingerprint, givenRecord, judgeResultText, summaryLine, judgeRuleId,
 } from '@/utils/judgeBlock';
@@ -30,7 +31,7 @@ let runSeq = 0; // makes the ledger ids of two runs with the same nonce (same mi
 const OPEN_MAX = 200;
 const NOTED_MAX = 500;
 const KNOWN = new Set(JUDGE_QUESTION_IDS);
-let deps = {}; // test overrides for decide, picture, now, cache, route
+let deps = {}; // test overrides for decide, picture, now, cache
 let transport = sendMessageToPlugin;
 
 /** A new user message: no screen is judged yet (beginSuggestionTurn calls this). */
@@ -48,23 +49,13 @@ export async function resolveScreen(shapeId) {
 }
 
 /**
- * FR-11.2, FR-2.3: is the judge on, and with which judge and route? Read once, passed to the run.
- * @returns {Promise<{ ok: true, judge: string, route: string } | { ok: false, why: 'off' } | { ok: false, why: 'key', provider: string }>}
+ * SRS-20 FR-6.1: may Opinion rules run, and with which judge and route? Read once, passed to the run.
+ * @returns {Promise<{ ok: true, judge: string, route: string } | { ok: false, why: 'off' | 'decisions-off' } | { ok: false, why: 'key', provider: string }>}
  */
 export async function judgeAvailability() {
-  const g = $guardrails.get();
-  if (!judgeEnabled(g)) return { ok: false, why: 'off' };
-  let r;
-  try {
-    r = await (deps.route ?? currentJudgeRoute)(g.judgeModel);
-  } catch {
-    r = null;
-  }
-  if (!r?.available) {
-    const provider = r?.needs === 'openrouter' ? 'OpenRouter' : r?.needs === 'openai' ? 'OpenAI' : 'provider';
-    return { ok: false, why: 'key', provider };
-  }
-  return { ok: true, judge: g.judgeModel, route: r.route };
+  const g = opinionGateNow();
+  if (!g.ok) return { ok: false, why: g.reason, ...(g.provider ? { provider: g.provider } : {}) };
+  return { ok: true, judge: g.judge, route: g.route };
 }
 
 const none = (run, text, cost) => ({ run, items: [], given: [], block: '', more: 0, text, summary: summaryLine(run, 0, cost), records: [], cost });
@@ -83,15 +74,16 @@ export async function runJudge(a) {
   if (channel === 'A' && a.context) lastContext.set(key, { medium: a.context.medium, category: a.context.category, mood: a.context.mood });
   let lintReply = null;
   const lint = async (id) => {
-    lintReply = await lintNow({ shapeIds: [id], rules: activeRuleIds($guardrails.get(), 'suggest'), withTree: true });
+    lintReply = await lintNow({ shapeIds: [id], rules: lintRuleIds($guardrailsV2.get()), withTree: true });
     return lintReply;
   };
+  const ask = askSet($guardrailsV2.get(), JUDGE_CHANNEL_ROUTE[channel]); // FR-6.3: read once, before the first await
   if (route === 'openai') ensurePrices().catch(() => {}); // as UsageRecorder does: the list is usually there when the run ends
   let run;
   try {
     run = await runCascade({
-      screenId, judge, route, context: a.context, signal,
-      deps: { ...deps, lint, isEnabled: () => judgeEnabled() && wanted() },
+      screenId, judge, route, context: a.context, signal, ask,
+      deps: { ...deps, lint, isEnabled: () => opinionRunsNow() && wanted() },
     });
   } catch {
     run = { status: 'failed', judge, route, screenId, requests: 0, cached: 0, cost: { reported: 0, unknown: 0 }, failure: { stage: 'start', kind: 'error', status: null }, findings: [], breakers: [], pairs: [], profile: [], leftOut: {}, requestLog: [] };
@@ -110,19 +102,27 @@ export async function runJudge(a) {
   } catch {
     cost ??= { ...judgeRunCost([]), source: run?.requests > 0 ? 'unknown' : 'none' };
   }
-  if (run.status === 'aborted' || run.status === 'off') return none(run, judgeResultText({ run, block: '' }), cost);
+  if (run.status === 'aborted' || run.status === 'off') {
+    const g = run.status === 'off' ? opinionGateNow() : { ok: true };
+    const shown = g.ok ? (run.status === 'off' ? { ...run, offReason: 'none-asked' } : run) : { ...run, offReason: g.reason, offProvider: g.provider };
+    return none(shown, judgeResultText({ run: shown, block: '' }), cost);
+  }
   try {
-    // a switch applies from the next thing given: with the judge off now, nothing is given (Quint deliver)
-    if (!judgeEnabled() || !wanted() || signal?.aborted) {
-      const dropped = { ...run, status: signal?.aborted ? 'aborted' : 'off' };
+    // a switch applies from the next thing given: with Opinion rules off now, nothing is given (Quint deliver)
+    const droppedRun = () => {
+      const g = opinionGateNow();
+      return { ...run, status: signal?.aborted ? 'aborted' : 'off', ...(g.ok ? (signal?.aborted ? {} : { offReason: 'none-asked' }) : { offReason: g.reason, offProvider: g.provider }) };
+    };
+    if (!opinionRunsNow() || !wanted() || signal?.aborted) {
+      const dropped = droppedRun();
       return none(dropped, judgeResultText({ run: dropped, block: '' }), cost);
     }
     const suggestionContext = await getSuggestionContext({ pageId: lintReply?.scope?.pageId ?? null });
-    if (!judgeEnabled() || !wanted() || signal?.aborted) {
-      const dropped = { ...run, status: signal?.aborted ? 'aborted' : 'off' };
+    if (!opinionRunsNow() || !wanted() || signal?.aborted) {
+      const dropped = droppedRun();
       return none(dropped, judgeResultText({ run: dropped, block: '' }), cost);
     }
-    const settings = $guardrails.get();
+    const v2 = $guardrailsV2.get();
     const file = $beautyFile.get();
     const fingerprint = unitFingerprint(lintReply?.tree, screenId) ?? `r${nonce}`; // R-7: no tree, a per-run key
     try {
@@ -132,13 +132,13 @@ export async function runJudge(a) {
     } catch { /* the log never breaks a run */ }
     const screen = { id: screenId, name: lintReply?.units?.find((u) => u.id === screenId)?.name ?? run.picture?.name ?? a.screenName ?? 'Screen' };
     const { items } = collectJudgements(run, {
-      channel, settings, ignored: file.ignored, dismissed: file.dismissed, context: suggestionContext,
+      channel, v2, ignored: file.ignored, dismissed: file.dismissed, context: suggestionContext,
       givenThisMessage: givenThisMessage(), screen, fingerprint,
     });
     const { block, given, more } = formatJudgementsBlock(items, { run, screenName: screen.name, channel });
     return {
-      run, items, given, block, more,
-      text: judgeResultText({ run, block }), summary: summaryLine(run, given.length, cost), records: given.map(givenRecord), cost,
+      run, items, given, block, more, screenName: screen.name,
+      text: judgeResultText({ run, block, rulesOff: channel === 'A' ? rulesOffNames(v2, 'opinion') : [] }), summary: summaryLine(run, given.length, cost), records: given.map(givenRecord), cost,
     };
   } catch {
     return none(run, judgeResultText({ run, block: '' }), cost);

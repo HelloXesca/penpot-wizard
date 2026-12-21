@@ -144,6 +144,7 @@ Model: [`specs/quint/srs1_analytics.qnt`](../../../specs/quint/srs1_analytics.qn
 | Typecheck | `quint typecheck specs/quint/srs1_analytics.qnt` | — | Pass |
 | Simulation | `quint run specs/quint/srs1_analytics.qnt --invariant=all_inv --max-samples=3000 --max-steps=20` | 3000 random traces | No violation |
 | Exhaustive (Apalache) | `quint verify specs/quint/srs1_analytics.qnt --invariant=all_inv --max-steps=12` | 12 steps | No violation |
+| In `npm run test:formal` (2026-12-21) | `npm run test:formal:srs1` (typecheck plus the simulation above) | 3000 random traces, 20 steps | Pass, no violation. Run by `npm run test:all` from SRS-20 on |
 
 **Covered requirements:** FR-3.1 (no events in dev), FR-3.2 (events possible in production on Vercel), FR-3.3 (no events and no loss of function off Vercel), NFR-2.1 (no cookies); acceptance criteria AC-3 and AC-7.
 

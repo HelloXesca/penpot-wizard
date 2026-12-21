@@ -19,7 +19,8 @@ import { runLint as defaultRunLint } from '@/utils/beautyLintClient';
 import { isStandaloneMode } from '@/utils/standaloneUtils';
 import { isFromPluginHost } from '@/utils/messageSource';
 import { CONTENT_SAVE } from '@/utils/beautyEvents';
-import { ruleSwitches, activeRuleIds, $guardrails } from '@/stores/settingsStore';
+import { $guardrailsV2 } from '@/stores/settingsStore';
+import { routeShow, lintLevel, lintWanted, lintRuleIds } from '@/utils/guardrailRouting';
 import { $canvasSelection } from '@/stores/canvasSelectionStore';
 import { $fileSkills } from '@/stores/fileSkillsStore';
 import { $streamingMessage } from '@/stores/streamingMessageStore';
@@ -83,19 +84,20 @@ export async function getSuggestionContext(args) {
 // ---------------------------------------------------------------- visible findings
 const keyOf = (f) => f.key;
 
-function isVisible(f, g, file) {
-  if (!ruleSwitches(f.rule, g).show) return false;
-  if (f.level !== 'warning' && !g.showHints) return false;
+// SRS-20 FR-5.2: shown iff Lint is on and the finding's (rule, level) Show me switch is on.
+function isVisible(f, v2, file) {
+  if (!routeShow(v2, f.rule, lintLevel(f))) return false;
   return !file.ignored[keyOf(f)] && !file.dismissed[keyOf(f)];
 }
 
-export function buildView(lint, file, g) {
+export function buildView(lint, file, v2) {
   const result = lint.result;
-  const empty = { visible: [], warnings: [], hints: [], ignored: [], dismissed: [], counts: { warnings: 0, hints: 0 }, scopeLine: '', tree: [] };
+  const empty = { visible: [], issues: [], warnings: [], hints: [], ignored: [], dismissed: [], counts: { issues: 0, warnings: 0, hints: 0 }, scopeLine: '', tree: [] };
   if (!result) return empty;
-  const visible = result.findings.filter((f) => isVisible(f, g, file));
-  const warnings = visible.filter((f) => f.level === 'warning');
-  const hints = visible.filter((f) => f.level !== 'warning');
+  const visible = result.findings.filter((f) => isVisible(f, v2, file));
+  const issues = visible.filter((f) => lintLevel(f) === 'issue');
+  const warnings = visible.filter((f) => lintLevel(f) === 'warning');
+  const hints = visible.filter((f) => lintLevel(f) === 'hint');
   const ignored = result.findings.filter((f) => file.ignored[f.key]).map((f) => ({ ...f, ignoredReason: file.ignored[f.key].reason }));
   const dismissed = result.findings.filter((f) => file.dismissed[f.key]).map((f) => ({ ...f, dismissReason: file.dismissed[f.key].reason }));
   // SRS-16 FR-9.5: a dismissed judgement of its own (J:<question>) is no lint finding; it is listed so Restore works
@@ -115,18 +117,18 @@ export function buildView(lint, file, g) {
   for (const f of visible) {
     const u = byId.get(f.owner?.id);
     if (!u) continue;
-    const k = f.level === 'warning' ? 'warnings' : 'hints';
+    const k = lintLevel(f) === 'hint' ? 'hints' : 'warnings'; // an Issue counts with the warnings here
     u.owned[k] += 1;
     u.findings.push(f);
     for (let p = byId.get(u.parentId); p; p = byId.get(p.parentId)) p.below[k] += 1;
   }
   const tree = [...byId.values()].filter((u) => u.owned.warnings + u.owned.hints + u.below.warnings + u.below.hints > 0);
-  return { visible, warnings, hints, ignored, dismissed, counts: { warnings: warnings.length, hints: hints.length }, scopeLine, tree };
+  return { visible, issues, warnings, hints, ignored, dismissed, counts: { issues: issues.length, warnings: warnings.length, hints: hints.length }, scopeLine, tree };
 }
 
 // The view depends on the result object only, so a status flip (checking, idle) rebuilds nothing.
 const $beautyResult = computed($beautyLint, (l) => l.result);
-export const $beautyView = computed([$beautyResult, $beautyFile, $guardrails], (result, file, g) => buildView({ result }, file, g));
+export const $beautyView = computed([$beautyResult, $beautyFile, $guardrailsV2], (result, file, v2) => buildView({ result }, file, v2));
 
 // ---------------------------------------------------------------- persistence and the log
 const toIgnoredArr = (m) => Object.entries(m).map(([k, v]) => [k, v.rule, v.level, v.reason, v.at]);
@@ -183,11 +185,11 @@ const hiddenKeys = () => new Set([...Object.keys($beautyFile.get().ignored), ...
 
 function updateLog(prev, next) {
   const file = $beautyFile.get();
-  const g = $guardrails.get();
+  const v2 = $guardrailsV2.get();
   const turn = turnProbe();
   const diff = diffForLog({
     prev, next, seen, hidden: hiddenKeys(), pendingAgent: turn ? [] : pendingAgent,
-    visible: (f) => isVisible(f, g, file),
+    visible: (f) => isVisible(f, v2, file),
   });
   for (const f of diff.shown) count(f.rule, f.level, 'shown');
   for (const f of diff.fixed) count(f.rule, f.level, 'fixed');
@@ -228,8 +230,8 @@ function clearTimer() {
 /** FR-6.1, FR-6.2: one lint per burst of changes, 800 ms after the last, never during a turn. */
 export function triggerLint() {
   if (standalone()) return;
-  const g = $guardrails.get();
-  if (!g.showRow && !g.suggest) return;
+  // FR-6.5: Lint is on and some lint rule is on in some column (the activity counts need the lint too)
+  if (!lintWanted($guardrailsV2.get())) return;
   clearTimer();
   if (turnProbe()) {
     setLint({ status: 'waiting' });
@@ -252,17 +254,16 @@ function signatureOf(result) {
 }
 
 async function run() {
-  if (standalone()) return;
+  if (standalone() || !lintWanted($guardrailsV2.get())) return; // a switch may have turned the lint off since the trigger
   if (turnProbe()) { setLint({ status: 'waiting' }); return; }
   const requestId = (globalThis.crypto?.randomUUID?.() ?? `r${++seq}`);
   latestRequestId = requestId;
   setLint({ status: 'checking', notice: null });
-  const g = $guardrails.get();
   const scopeAtStart = userScope;
   let reply;
   try {
     reply = await withTimeout(
-      runner({ requestId, ...scopePayload(), rules: activeRuleIds(g, 'row'), present: presentIds() }, { send: transport }),
+      runner({ requestId, ...scopePayload(), rules: lintRuleIds($guardrailsV2.get()), present: presentIds() }, { send: transport }),
       LINT_TIMEOUT_MS,
     );
   } catch (err) {
@@ -310,7 +311,7 @@ export async function checkAgain() {
 export async function lintNow({ scope, shapeIds, rules, readBudgetMs, waitMs, timeoutMs = LINT_TIMEOUT_MS, present, withTree = false } = {}) {
   const requestId = globalThis.crypto?.randomUUID?.() ?? `n${++seq}`;
   const reply = await withTimeout(
-    runner({ requestId, scope, shapeIds, rules: rules ?? activeRuleIds($guardrails.get(), 'row'), readBudgetMs, waitMs, present, ...(withTree ? { withTree: true } : {}) }, { send: transport }),
+    runner({ requestId, scope, shapeIds, rules: rules ?? lintRuleIds($guardrailsV2.get()), readBudgetMs, waitMs, present, ...(withTree ? { withTree: true } : {}) }, { send: transport }),
     timeoutMs,
   );
   if (reply?.requestId !== requestId) throw new Error('The lint answered another request');
@@ -364,7 +365,7 @@ export function initBeautyLint() {
   // FR-5.7: the Analyse button, unless a test or another part set its own analyser
   if (!analyser) setBoardAnalyser(createBoardAnalyser({ send: (...a) => transport(...a) }));
   let wasStreaming = !!$streamingMessage.get()?.isStreaming;
-  let prevRules = activeRuleIds($guardrails.get(), 'row').join(',') + '|' + $guardrails.get().showRow + '|' + $guardrails.get().suggest;
+  let prevRules = lintRuleIds($guardrailsV2.get()).join(',');
   unsubscribers = [
     $fileSkills.listen((fs) => {
       if (fs.fileId !== $beautyFile.get().fileId) {
@@ -381,8 +382,8 @@ export function initBeautyLint() {
       else if (!now && wasStreaming) triggerLint();
       wasStreaming = now;
     }),
-    $guardrails.listen((g) => {
-      const sig = activeRuleIds(g, 'row').join(',') + '|' + g.showRow + '|' + g.suggest;
+    $guardrailsV2.listen((v2) => {
+      const sig = lintRuleIds(v2).join(',');
       if (sig !== prevRules) { prevRules = sig; triggerLint(); }
     }),
   ];
