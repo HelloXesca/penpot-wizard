@@ -117,7 +117,7 @@ Four designs, one prompt each. The wizard writes and runs the design code direct
 ## How we test it
 
 - **3,700+ automated tests** for the agents, tools, stores and UI, run with Vitest.
-- **21 formal models** (15 in Quint, 6 in Lean 4) of how the plugin should behave, checked with `npm run test:formal`.
+- **24 formal models** (18 in Quint, 6 in Lean 4) of how the plugin should behave, checked with `npm run test:formal`.
 - **Sandbox security:** 900+ of those tests throw escape attempts, endless loops and memory abuse at the sandbox that runs agent scripts.
 - **Every change can be undone:** one undo step per change, and a saved version before the first big change in a message.
 
