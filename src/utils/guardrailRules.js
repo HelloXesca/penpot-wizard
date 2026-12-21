@@ -141,7 +141,44 @@ export const GUARDRAILS_INDEX_URL = 'https://aipenpotwizard.app/guardrails';
 export const ruleUrl = (id) => `${GUARDRAILS_INDEX_URL}/rules/${ruleSlug(id)}`;
 
 /** FR-13.7, D-20: add a slug when its page is approved and published; drop the list when all 35 are up. */
-export const PUBLISHED_RULE_SLUGS = Object.freeze([]);
+// D-20: all 35 pages approved by the product owner (2026-12-21).
+export const PUBLISHED_RULE_SLUGS = Object.freeze([
+  'b-3',
+  'b-6',
+  'q-1',
+  'q-2',
+  'q-3',
+  'q-4',
+  'q-5',
+  'j-proximity',
+  'b-1',
+  'b-2',
+  'b-7',
+  'b-10',
+  'b-10t',
+  'j-structure',
+  'j-pragnanz',
+  'j-focal-point',
+  'b-4',
+  'b-5',
+  'q-9',
+  'j-unreadable',
+  'j-figure-ground',
+  'b-8',
+  'j-clash',
+  'j-colour',
+  'b-9',
+  'b-11',
+  'q-8',
+  'j-similarity',
+  'q-6',
+  'q-7',
+  'q-10',
+  'j-overlap',
+  'j-broken',
+  'j-engagement',
+  'j-craft',
+]);
 
 /** The link a rule's info icon opens: its own page when published, else its topic on the index. */
 export function ruleLinkUrl(id, published = PUBLISHED_RULE_SLUGS) {

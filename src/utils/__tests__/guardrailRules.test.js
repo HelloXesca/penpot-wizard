@@ -221,13 +221,14 @@ describe('SRS-20 AC-1 registry', () => {
     expect(new Set(GUARDRAIL_RULES.map((r) => r.slug)).size).toBe(35);
   });
 
-  it('SRS-20 AC-1 FR-13.7 D-20: an unpublished rule links to its topic on the index', () => {
-    expect(PUBLISHED_RULE_SLUGS).toEqual([]);
-    expect(ruleLinkUrl('B-3')).toBe(`${GUARDRAILS_INDEX_URL}#spacing`);
+  it('SRS-20 AC-1 FR-13.7 D-20: a published rule links to its page; an unpublished one to its topic on the index', () => {
+    expect([...PUBLISHED_RULE_SLUGS].sort()).toEqual(GUARDRAIL_RULES.map((r) => r.slug).sort());
+    for (const r of GUARDRAIL_RULES) expect(ruleLinkUrl(r.id)).toBe(ruleUrl(r.id));
+    expect(ruleLinkUrl('B-3', [])).toBe(`${GUARDRAILS_INDEX_URL}#spacing`);
     expect(ruleLinkUrl('B-3', ['b-3'])).toBe(ruleUrl('B-3'));
     expect(ruleLinkUrl('nope')).toBe(GUARDRAILS_INDEX_URL);
     const topics = TOPICS.map((t) => t.id);
-    for (const r of GUARDRAIL_RULES) expect(topics).toContain(ruleLinkUrl(r.id).split('#')[1]);
+    for (const r of GUARDRAIL_RULES) expect(topics).toContain(ruleLinkUrl(r.id, []).split('#')[1]);
   });
 
   it('SRS-20 AC-1 FR-1.3: RULE_TYPES drives the cards', () => {
