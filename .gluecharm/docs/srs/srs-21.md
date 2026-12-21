@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-21
 **Title:** The Diagnosis panel (SRS-19, renamed in v0.3) gets a "By surface" view that nests layers inside the shape that visually encloses them, a summary per screen, probable roles (button, card, area), flags for common problems, and a restrained use of colour so the richer tree stays easy to scan
-**Version:** 0.11
-**Status:** Draft, for review. Decisions D-1 to D-21 confirmed by the product owner on 2026-12-20 (D-8 and D-9 after part 1; D-10 to D-13 answer Q-1 to Q-4 on 2026-12-21; D-14 to D-21 on 2026-12-21)
+**Version:** 0.12
+**Status:** Built, awaiting manual check in Penpot. Decisions D-1 to D-22 confirmed by the product owner on 2026-12-20 (D-8 and D-9 after part 1; D-10 to D-13 answer Q-1 to Q-4 on 2026-12-21; D-14 to D-21 on 2026-12-21; D-22 on 2026-12-21)
 **Last updated:** 2026-12-21
 **Depends on:** SRS-19 v0.3 (Diagnosis panel, `GET_FILE_TREE`), branch `fix/file-tree-header-icon`
 
@@ -154,7 +154,7 @@ The panel stays read only. It explains the file and does not change it.
 
 Purpose: let the user see each object while reading the tree, and check at a glance whether a probable role (FR-5) or a flag (FR-6) is right.
 
-- **FR-8.1** In both views ("Layers" and "By surface", D-17), each row with a box shows a 24 × 24 px thumbnail at the start of the row, next to the type icon. The image keeps its aspect ratio inside the square, on a neutral checkerboard-free background. A stack row (FR-3.9) shows the thumbnail of its top layer.
+- **FR-8.1** In both views ("Layers" and "By surface", D-17), each row with a box shows a 24 × 24 px thumbnail at the start of the row, next to the type icon. The image keeps its aspect ratio inside the square, on a neutral checkerboard-free background. A stack row (FR-3.9) shows the thumbnail of its top layer, or in By surface the crop of FR-8.9.
 - **FR-8.2** Hidden layers and rows without a box get no thumbnail (an empty slot keeps the alignment). Page rows get no thumbnail either, because Penpot cannot export a whole page; their slot shows a neutral page icon instead (D-19).
 - **FR-8.3** Thumbnails load lazily: only for rows that are visible in the panel (scrolled into view and with every ancestor expanded). The panel asks the plugin's existing `LOOK_AT` export step (`step: 'export'`, SRS-15 FR-24), at most 6 ids per request and one request at a time, with a scale so the longest side is 256 px, raised so the shortest side is at least 48 px and capped so the longest side is at most 1024 px (D-18), and `fromPanel: true`. No new plugin handler is added. While a thumbnail loads, the slot shows a small spinning wheel (a static ring when the user prefers reduced motion) (D-20).
 - **FR-8.4** A thumbnail is requested at most once per tree read. Thumbnails are kept until Refresh or until the panel is closed; then they are dropped, and a reply to a request made before the Refresh is ignored. A failed export shows a small "no preview" mark in the slot and is not retried until Refresh.
@@ -162,6 +162,15 @@ Purpose: let the user see each object while reading the tree, and check at a gla
 - **FR-8.6** (D-17) Thumbnails are always on. There is no toggle to turn them off.
 - **FR-8.7** Hovering a thumbnail, or focusing its row and pressing Space, shows a larger preview (160 px on its longest side; for elongated objects it grows so the shortest side is at least 32 px, up to 320 px on the longest side, keeping the aspect ratio) (D-21) in a tooltip-like popover, from the same image (no new request). The preview closes on pointer leave, Escape or focus change.
 - **FR-8.8** The thumbnail has an accessible name ("Preview of <layer name>") and is decorative for screen readers when the row already names the layer; it never replaces the type icon or the text.
+- **FR-8.9** (D-22) In By surface, a row with surface content shows a crop of its screen instead of its own export, so the layers on top of it are in the picture. Surface content means a container that gained surface children (FR-3.7) or a stack row (FR-3.9). The screen is the top-level board (§4) that holds the row in Penpot. The crop is the row's box cut to the area the screen image covers; it keeps its aspect ratio and uses the same 24 px slot and FR-8.7 preview sizes, computed from the cropped box. Plain rows, and every row in Layers, keep their own export.
+- **FR-8.10** (D-22) The screen image is one more item in the FR-8.3 to FR-8.5 rules. It is requested only while one of its crop rows is visible, counts in the 6 per request, one request at a time, once per tree read however many rows use it, and is dropped on Refresh and close. Its scale is the largest FR-8.3 scale among that screen's crop rows, capped so the screen's longest side is at most 2048 px, clamped to 0.01..16. It is a separate export from the screen row's own thumbnail.
+- **FR-8.11** (D-22) A row with surface content uses its own export (FR-8.1 to FR-8.4) in four cases:
+  - it has no screen (it sits on the page, or under a top-level layer that is not a board);
+  - its screen is hidden or has no box;
+  - its box does not overlap the screen's box;
+  - the screen export failed in this tree read. Failed here also covers an image whose size cannot be matched to the screen's box.
+
+  The own export is then requested once; if it fails too, the slot shows "No preview". A screen image that is received but cannot be shown in the browser is not a failed export here; the row shows "No preview" (A-64).
 
 ## 6. Non-functional requirements
 
@@ -203,6 +212,7 @@ Purpose: let the user see each object while reading the tree, and check at a gla
 | D-19 | The page row's thumbnail slot shows a neutral page icon, so it does not look empty. Requested by the product owner on 2026-12-21 | Confirmed |
 | D-20 | While a thumbnail loads, the slot shows a small spinning wheel instead of a pulsing placeholder; static with reduced motion. Requested by the product owner on 2026-12-21 after testing | Confirmed |
 | D-21 | The large preview of long, thin objects grows up to 320 px on the longest side so the shortest side reaches 32 px where possible, keeping the aspect ratio; other objects stay at 160 px. Requested by the product owner on 2026-12-21 | Confirmed |
+| D-22 | In By surface, rows with surface content (surface children or a stack) show a crop of their screen, exported once per tree read at up to 2048 px, so what sits on top is visible. Plain rows and Layers keep individual thumbnails; no screen or a failed screen export falls back to the individual thumbnail. Requested by the product owner on 2026-12-21 | Confirmed |
 
 ## 9. Acceptance criteria
 
@@ -219,7 +229,7 @@ Purpose: let the user see each object while reading the tree, and check at a gla
 | AC-9 | The "not grouped" tag and the dashed guide appear only on surface nesting | FR-3.7 |
 | AC-10 | `npm run test:formal:srs21` passes | §10 |
 | AC-11 | Stacks on fixtures: a card and its same-size copy are one row with "+1 stacked"; a 1 px offset with `t` = 2 is one stack, a 5 px offset is two; layers inside the stack nest under its row; go-to ids are all member ids; the row shows the flags of every member; the summary counts the stack once as a shape plus "N stacked". A property test with stacked duplicates: each layer appears once, as a row or as a stack member, with no cycles, and every member is stacked with its top | FR-3.8, FR-3.9, D-8 |
-| AC-12 | Thumbnails: in both views, always on (no toggle); only visible rows are requested, at most 6 ids per LOOK_AT export request and never two requests at once; each id once per tree read; a reply after Refresh is ignored; hidden rows, pages and rows on other pages are never requested; failed exports show the mark; the hover/Space preview uses the same image; stack rows use the top layer | FR-8, D-16 |
+| AC-12 | Thumbnails: in both views, always on (no toggle); only visible rows are requested, at most 6 ids per LOOK_AT export request and never two requests at once; each id once per tree read; a reply after Refresh is ignored; hidden rows, pages and rows on other pages are never requested; failed exports show the mark; the hover/Space preview uses the same image; stack rows use the top layer; in By surface a card or stack row shows a crop of its screen with the layers on top, from one screen export per tree read at the FR-8.10 scale; plain rows and Layers are unchanged; no screen or a failed screen export falls back to the row's own thumbnail | FR-8, D-16, D-22 |
 
 ## 10. Formal verification
 
@@ -253,16 +263,19 @@ Model: [`specs/lean/srs21/`](../../../specs/lean/srs21/) (Lean 4, toolchain `lea
 
 The theorems hold for every list of boxes and every tolerance (`Stack.topOf_stacked` needs `t` ≥ 0, since with a negative tolerance a box does not enclose itself). They are proofs, not bounded checks. The `example`s are concrete cases checked by `decide`.
 
-Thumbnail requests (FR-8) are modelled in Quint: [`specs/quint/srs21_thumbnails.qnt`](../../../specs/quint/srs21_thumbnails.qnt) (Quint 0.33.1). State: the view, the Thumbnails toggle, the visible rows (they change freely), the tree read (epoch, +1 per Refresh), each row's thumbnail state and the requests in flight. Rows 1..9: 1..7 eligible, 8 on another page, 9 hidden.
+Thumbnail requests (FR-8) are modelled in Quint: [`specs/quint/srs21_thumbnails.qnt`](../../../specs/quint/srs21_thumbnails.qnt) (Quint 0.33.1). State: the visible rows (they change freely), the tree read (epoch, +1 per Refresh), each row's thumbnail state and the requests in flight. Rows 1..10: 1..8 eligible, 9 on another page, 10 hidden. Items 11 and 12 are screen images (D-22). Rows 1 and 2 are crop rows of screen 11, row 3 of screen 12, rows 4..8 are plain. The model is the By surface view.
 
 | Requirement | Invariant (all in `all_inv`) | Guard |
 |---|---|---|
 | FR-8.3 | `inv_one`: at most one request in flight | `G_ONE` |
 | FR-8.3 | `inv_batch`: at most 6 ids per request | `G_BATCH` |
-| FR-8.4 | `inv_once`: each id is requested at most once per tree read | `G_ONCE` |
+| FR-8.4, FR-8.10 | `inv_once`: each id, screen images included, is requested at most once per tree read | `G_ONCE` |
 | FR-8.4 | `inv_fresh`: a ready or failed thumbnail always comes from the current tree read | `G_EPOCH` |
 | FR-8.2, FR-8.5 | `inv_gate`: no request for a hidden row or a row on another page (since D-17 there is no view or toggle gate) | `G_ELIG` |
 | FR-8.3 | `inv_loading`: a loading row has a current request on its way | (none; structural) |
+| FR-8.9 | `inv_crop`: a slot shows a screen image only for a crop row, only its own screen, and only while that image is ready and from the current tree read | `G_CROP` |
+| FR-8.9 | `inv_plain`: a plain row shows nothing or its own image, never a screen image | (none; structural) |
+| FR-8.11 | `inv_fallback`: a crop row's own export is asked for only after its screen failed | `G_FALLBACK` |
 
 ### 10.2 Not covered (not formalized)
 
@@ -277,6 +290,7 @@ Thumbnail requests (FR-8) are modelled in Quint: [`specs/quint/srs21_thumbnails.
 - FR-3.8 step 3 (the surface rule runs on stack tops only, and the members go with their stack): the model proves the stacking and the surface rule separately. Their composition in `buildSurfaceView` is checked by unit and property tests (AC-11).
 - FR-3.9 (one row, "+N stacked", go-to ids, merged flags, the "N stacked" summary count): presentation and data shape, checked by unit tests (AC-11). With stacks, `Roles.summary_total` still holds for the six kinds; the identity "kind counts + stacked = layers" is checked by tests only.
 - D-9 (could be a component only for layers that hold other layers): unit tests (AC-7). The duplicate rule is not modelled.
+- FR-8.9 to FR-8.11 geometry (D-22): the crop rectangle, the 2048 px cap and the scale rule, the padding match that gives the image's frame, and "the screen holds the row" (in the model it is the fixed `screenOf`) are not modelled, and neither is the Layers view (it has no crop rows). Those are unit and component tests (AC-12).
 - NFR-3 (speed): a benchmark test, not formalized.
 - Floats: the model uses integers (R-2). It does not cover rounding.
 
@@ -289,9 +303,12 @@ Thumbnail requests (FR-8) are modelled in Quint: [`specs/quint/srs21_thumbnails.
 | Build and proofs, part 2 (model unchanged; run inside `npm run test:all`) | `npm run test:formal:srs21` | none: the theorems are for all inputs; the `example`s are fixed cases | 2026-12-21: Build completed successfully (11 jobs), exit 0 |
 | Thumbnails model (FR-8) | `quint typecheck specs/quint/srs21_thumbnails.qnt && quint run specs/quint/srs21_thumbnails.qnt --invariant=all_inv --max-samples=5000 --max-steps=25` (part of `npm run test:formal:srs21`) | 5000 traces of 25 steps, 9 rows, at most 3 Refreshes | 2026-12-21: No violation |
 | Thumbnails witnesses | `quint run ... --invariant=<w> --max-samples=5000 --max-steps=25` for `w_ready`, `w_staleDropped`, `w_failed` | as above | Each is violated, so each state is reachable: a ready thumbnail; a stale request still in flight after a Refresh; a failed export |
+| Thumbnails model, D-22 (FR-8.9 to FR-8.11) | `npm run test:formal:srs21` (typecheck, `quint run specs/quint/srs21_thumbnails.qnt --invariant=all_inv --max-samples=5000 --max-steps=25`, then `lake build`); Quint 0.33.1 | 5000 traces of 25 steps, 10 rows and 2 screen items, at most 3 Refreshes | 2026-12-21: No violation |
+| Thumbnails witnesses, D-22 | `quint run specs/quint/srs21_thumbnails.qnt --invariant=<w> --max-samples=5000 --max-steps=25` for `w_ready`, `w_staleDropped`, `w_failed`, `w_crop`, `w_twoCrops`, `w_fallbackOwn`, `w_fallbackFailed` | as above | 2026-12-21: each is violated, so each state is reachable: a ready thumbnail; a stale request after a Refresh; a failed export; a crop row drawing its screen image; two crop rows sharing one screen request; a crop row drawing its own image; a crop row whose screen and own exports both failed |
+| Thumbnails non-vacuity (mutants), D-22 | `sed -E "s/val G_x( *)= true/val G_x\1= false/"` into a scratch copy, then `quint run <copy> --invariant=<inv> --max-samples=5000 --max-steps=25`, for `G_ONE`/`inv_one`, `G_ONCE`/`inv_once`, `G_EPOCH`/`inv_fresh`, `G_ELIG`/`inv_gate`, `G_CROP`/`inv_crop`, `G_FALLBACK`/`inv_fallback`; and `G_BATCH`/`inv_batch` with `--max-samples=50000` | 5000 traces of 25 steps; 50000 for `G_BATCH` (the batch of 7 or more is found in some of the runs at 5000) | 2026-12-21: all 7 guards, when removed, violate their invariant |
 | Thumbnails non-vacuity (mutants) | `sed -E "s/val G_x( *)= true/val G_x\1= false/"` into a scratch copy, then `quint run <copy> --invariant=<inv> --max-samples=5000 --max-steps=25` | as above | Every guard, when removed, violates its invariant (6 of 6 before D-17; 5 of 5 after D-17, 2026-12-21) |
 
-Not covered by the thumbnails model: image bytes, sizes and scale (FR-8.1, FR-8.3 scale), the placeholder, "no preview" mark and tooltip texts (FR-8.4, FR-8.5), the hover/Space preview (FR-8.7) and accessibility (FR-8.8). Those are component tests (AC-12) and the manual check in Penpot. A passing bounded check is evidence, not proof.
+Not covered by the thumbnails model: image bytes, sizes and scale (FR-8.1, FR-8.3 scale; FR-8.10 scale and cap), the crop rectangle (FR-8.9), the padding match (FR-8.11), the placeholder, "no preview" mark and tooltip texts (FR-8.4, FR-8.5), the hover/Space preview (FR-8.7) and accessibility (FR-8.8). Those are component tests (AC-12) and the manual check in Penpot. A passing bounded check is evidence, not proof.
 
 ## 11. Implementation notes
 
@@ -348,10 +365,13 @@ Part 1 (plugin read and pure panel functions) is built. Part 1b (the data side o
 | FR-8.6 (D-17) | No toggle and no switch state: `nextRequest` takes no view or enabled argument, `TreeNode` always renders the slot; asserted by "there is no Thumbnails toggle in either view" in `FileTreePanel.thumbs.test.jsx` |
 | FR-8.7 | `previewSize`; the `preview` state, the `#ft-preview` popover, Space and Escape handling in `FileTreePanel.jsx` |
 | FR-8.8 | slot `aria-hidden`, `alt`, `role="tooltip"` and `aria-describedby` in `TreeNode` and the popover |
+| FR-8.9 (D-22) | `buildCropPlan`, `rowThumb`, `cropBox`, `cropLayout`, `fitSize` in `src/utils/thumbnailCrop.js`; the `.thumbCrop` and `.thumbCropImg` CSS, the crop slot and the cropped popover in `TreeNode` and `FileTreePanel.jsx` |
+| FR-8.10 (D-22) | `screenKey`, `thumbKeys`, `screenScale`, `buildCropPlan` in `src/utils/thumbnailCrop.js`; `pump` and `cropPlanOf` in `src/stores/fileTreeThumbsStore.js` (the `screen:<id>` key, replies matched by position) |
+| FR-8.11 (D-22) | `thumbKeys`, `screenFrame`, `rowThumb` in `src/utils/thumbnailCrop.js`; the fallback is the `pump` after a failed screen reply |
 | AC-11 | `describe('SRS-21 AC-11: stacks')` in `src/utils/__tests__/surfaceTree.test.js`, including a 500-round property test with stacked duplicates; the model is `Srs21/Stack.lean` |
-| AC-12 | `thumbnailQueue.test.js` (randomised run against `srs21_thumbnails.qnt`), `rowVisibility.test.js`, `fileTreeThumbsStore.test.js`, `fileTreeStore.test.js`, `FileTreePanel.thumbs.test.jsx` |
+| AC-12 | `thumbnailQueue.test.js` (randomised run against `srs21_thumbnails.qnt`), `thumbnailCrop.test.js` (D-22), `rowVisibility.test.js`, `fileTreeThumbsStore.test.js`, `fileTreeStore.test.js`, `FileTreePanel.thumbs.test.jsx` |
 
-Part 2 left for a hand check in Penpot (jsdom has no layout): at 320 px, both themes, a deep stack row with role, "not grouped", "+N stacked" and a flag dot still shows the go-to button; the summary wraps; the two bars fit; the dashed guide is soft; focus rings are visible. Part 3 left for a hand check in Penpot: thumbnails load while scrolling, the row and the go-to button hold at 320 px in both themes, the preview stays inside the panel, the pulse stops with reduced motion.
+Part 2 left for a hand check in Penpot (jsdom has no layout): at 320 px, both themes, a deep stack row with role, "not grouped", "+N stacked" and a flag dot still shows the go-to button; the summary wraps; the two bars fit; the dashed guide is soft; focus rings are visible. Part 3 left for a hand check in Penpot: thumbnails load while scrolling, the row and the go-to button hold at 320 px in both themes, the preview stays inside the panel, the pulse stops with reduced motion. D-22 left for a hand check in Penpot: crops align with the canvas for a board with and without clip, with a stroke and with a shadow; a 1440-wide screen; small buttons.
 
 ### 11.2 Resolved during implementation
 
@@ -431,6 +451,19 @@ Part 2 left for a hand check in Penpot (jsdom has no layout): at 320 px, both th
 
 **D-17 to D-21 test:all result (2026-12-21, after the last change, run by the orchestrator):** `npm run test:all` exit 0. Vitest: 213 files passed; 3930 tests passed, 73 expected fail, 10 skipped (4013). ESLint `--quiet`, build, `check:traceability`, `check:readme` and `test:formal` (including `test:formal:srs21`: `quint run specs/quint/srs21_thumbnails.qnt --invariant=all_inv --max-samples=5000 --max-steps=25`, no violation, plus the Lean build) all passed. A bounded run is evidence, not proof.
 
+### 11.4d Resolved during implementation (D-22)
+
+- **A-58** (FR-8.9) The screen comes from the raw tree (`indexTree`), so A-39 does not matter: a top-level board is a screen even when the surface tree nests it. The screen row itself is never a crop row (a board is never a surface container).
+- **A-59** (FR-8.10) The screen image has its own queue key, `screen:<id>`, separate from the board's own row thumbnail (the same board, two scales). The same id can therefore appear twice in a batch, so replies are matched to requests by position, not by id.
+- **A-60** (FR-8.9, FR-8.11) The image's frame (the page rectangle it covers) comes from the PNG header size and `exportOrigin` (padding for strokes and shadows), never from "box times scale". A size that matches no padding counts as a failed screen export.
+- **A-61** (FR-8.9) The crop is the row's box only, so an outer shadow or stroke of the card is cut. Everything in that area of the screen is in the picture, including overlapping layers that are not its surface children.
+- **A-62** (FR-8.10) The scale rule uses all crop rows of the screen, not only the visible ones, because the export happens once per tree read.
+- **A-63** (FR-8.4) A crop row's own thumbnail loaded in Layers is not used in By surface. A-44 is amended: switching to By surface may request screen images.
+- **A-64** (FR-8.4) An `<img>` error on a crop shows "No preview" on that row, with no fallback request.
+- **A-65** (FR-6.6) With Flags only on, a row keeps its crop even when its surface children are filtered out.
+
+**D-22 test:all result (2026-12-21, run by the orchestrator):** `npm run test:all` exit 0: Vitest 232 files passed, 4178 tests passed, 73 expected fail, 10 skipped (4261); ESLint `--quiet` clean; build, `check:traceability`, `check:readme` and every `test:formal:*` passed (SRS-21: Quint no violation at 5000 samples × 25 steps, `lake build` OK). Witnesses and mutants as in §10.3.
+
 ### 11.5 Open questions (part 2), with the reading that was built
 
 - **OQ-1** Answered by D-15 (part 2b). Built: a solid guide on real nesting and a dashed guide on surface nesting, in both views, under the parent's chevron (A-37).
@@ -448,3 +481,6 @@ Part 2 left for a hand check in Penpot (jsdom has no layout): at 320 px, both th
 - **OQ-13** (A-47) Changing page inside Penpot (not through the panel) leaves the panel's current page stale; requests fail until Refresh.
 - **OQ-14** Answered by D-17 (no toggle). Was: (A-50) The toggle is hidden in Layers. Alternative: show it disabled.
 - **OQ-15** Answered by D-17 (no toggle). Was: (A-44) Thumbnails stay in memory while the toggle is off. Alternative: drop them on off.
+- **OQ-16** (D-22, A-60) What Penpot returns when a board is exported (whether a non-clipping board's PNG includes overflow, how sizes are rounded) is not known. When the size matches no padding the screen counts as failed and its rows keep their own thumbnails. Needs a hand check in Penpot.
+- **OQ-17** (D-22, FR-8.10) A screen PNG of up to 2048 px travels through the plugin message channel in a batch with up to 5 other ids. A slow export could hit the 20 s transport timeout and fail the whole batch until Refresh (A-46). Alternative: send screen images in a batch of their own.
+- **OQ-18** (D-22, FR-8.10) On a tall screen the 2048 px cap lowers the scale (1440 × 3000 gives 0.68), so a 120 × 40 button crop is about 82 × 27 px shown in a 160 px preview. Alternative: a higher cap, or tiling.

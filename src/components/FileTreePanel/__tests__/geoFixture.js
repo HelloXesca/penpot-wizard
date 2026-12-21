@@ -55,3 +55,13 @@ export const makeTransport = (calls, getReply) => async (type, payload) => {
   calls.push({ type, payload })
   return getReply()(type, payload)
 }
+
+/** A 24-byte PNG header (signature, IHDR length and type, width, height): enough for pngSize. */
+export const pngBytes = (w, h) => {
+  const b = new Uint8Array(24)
+  b.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82])
+  const v = new DataView(b.buffer)
+  v.setUint32(16, w)
+  v.setUint32(20, h)
+  return b
+}

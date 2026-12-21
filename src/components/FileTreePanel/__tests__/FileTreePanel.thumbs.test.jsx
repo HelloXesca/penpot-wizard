@@ -10,7 +10,7 @@ import { __setFileTreeTransport, resetFileTreeStoreForTests } from '@/stores/fil
 import { resetFileTreeThumbsForTests } from '@/stores/fileTreeThumbsStore'
 import { closeFileTreePanel } from '@/stores/fileTreePanelStore'
 import { ClientQueryType as T } from '@/types/types'
-import { geoFixture } from './geoFixture'
+import { geoFixture, pngBytes } from './geoFixture'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -60,6 +60,10 @@ const answer = async (i, imgs, fail) => {
   await flush()
 }
 const png = (id) => ({ id, data: new Uint8Array([1, 2, 3]), scale: 1 })
+// D-22: a screen image is a real PNG whose size follows the sent scale (the screen is 400x800)
+const screenImg = (e) => ({ id: e.id, data: pngBytes(Math.round(400 * e.scale), Math.round(800 * e.scale)), scale: e.scale })
+const isScreenExport = (e) => e.id === 'S' && Math.abs(e.scale - 256 / 800) > 1e-6
+const realImg = (e) => (isScreenExport(e) ? screenImg(e) : png(e.id))
 const lookIds = (i) => looks[i].payload.exports.map((e) => e.id)
 const treeGetCalls = () => calls.filter((c) => c.type === T.GET_FILE_TREE)
 const lookCalls = () => calls.filter((c) => c.type === T.LOOK_AT)
@@ -74,6 +78,19 @@ const answerAll = async () => {
     await answer(i, looks[i].payload.exports.map((e) => png(e.id)))
   }
 }
+
+// answer every pending look with imgFor(export) per export; the screen image is a real PNG unless the override says otherwise
+const answerAllWith = async (imgFor = realImg) => {
+  for (let i = 0; i < 20; i++) {
+    if (!looks[i]) break
+    if (looks[i].done) continue
+    looks[i].done = true
+    await answer(i, looks[i].payload.exports.map(imgFor))
+  }
+}
+const answerAllReal = () => answerAllWith(realImg)
+const allExports = () => lookCalls().flatMap((c) => c.payload.exports)
+const cropOf = (id) => slot(id).querySelector('[data-thumb-crop]')
 
 beforeEach(() => {
   resetFileTreeStoreForTests()
@@ -140,13 +157,15 @@ describe('SRS-21 AC-12 thumbnails', () => {
     expect(looks).toHaveLength(1)
     await answer(0, lookIds(0).map(png))
     expect(looks).toHaveLength(2)
-    expect(lookIds(1).some((id) => lookIds(0).includes(id))).toBe(false)
+    const pair = (e) => `${e.id}@${e.scale}`
+    expect(looks[1].payload.exports.some((e) => looks[0].payload.exports.map(pair).includes(pair(e)))).toBe(false)
   })
 
   it('SRS-21 AC-12 each id is requested once per tree read, also after collapse and expand and a view round trip', async () => {
     await open()
     await answerAll()
-    const asked = lookCalls().flatMap((c) => c.payload.exports.map((e) => e.id))
+    // D-22: the screen image and the screen row are two exports of the same id, at two scales
+    const asked = lookCalls().flatMap((c) => c.payload.exports.map((e) => `${e.id}@${e.scale}`))
     expect(new Set(asked).size).toBe(asked.length)
     const n = lookCalls().length
     await click(button('Collapse all'))
@@ -175,8 +194,8 @@ describe('SRS-21 AC-12 thumbnails', () => {
     await act(async () => { io.cb([{ target: rowCard, isIntersecting: true }]) })
     await flush()
     expect(lookCalls()).toHaveLength(1)
-    expect(lookIds(0)).toEqual(['card'])
-    await answer(0, [png('card')])
+    expect(lookIds(0)).toEqual(['S']) // D-22: the card is a crop row, so its screen is asked for, not the card
+    await answer(0, [screenImg(looks[0].payload.exports[0])])
     await click(button('Collapse all'))
     await flush()
     expect(ids()).not.toContain('card')
@@ -240,7 +259,10 @@ describe('SRS-21 AC-12 thumbnails', () => {
     const n = lookCalls().length
     await flush()
     expect(lookCalls()).toHaveLength(n)
-    expect(lookCalls().flatMap((c) => c.payload.exports.map((e) => e.id)).filter((id) => id === first[0])).toHaveLength(1)
+    // D-22: the failed row's own id is asked once; the second export of that id is the screen image, at another scale
+    const ofFirst = lookCalls().flatMap((c) => c.payload.exports).filter((e) => e.id === first[0])
+    expect(ofFirst).toHaveLength(2)
+    expect(new Set(ofFirst.map((e) => e.scale)).size).toBe(2)
   })
 
   it('SRS-21 AC-12 an image that cannot be shown turns into the "No preview" mark', async () => {
@@ -474,7 +496,7 @@ describe('SRS-21 AC-12 thumbnails', () => {
     expect(q('#ft-preview')).toBeNull()
   })
 
-  it('SRS-21 AC-12 a stack row asks for its top layer id and shows that thumbnail', async () => {
+  it('SRS-21 AC-12 a stack row asks for its top layer id and shows that thumbnail once its screen export has failed (D-22 fallback)', async () => {
     await open()
     expect(item('card')).not.toBeNull()
     expect(item('copy')).toBeNull() // stacked into the card row
@@ -521,5 +543,133 @@ describe('SRS-21 AC-12 thumbnails', () => {
     expect(rule).toMatch(/flex:\s*0 0 24px/)
     expect(rule).toMatch(/width:\s*24px/)
     expect(rule).toMatch(/height:\s*24px/)
+  })
+
+  // ---- SRS-21 D-22: crops of the screen in By surface
+
+  it('SRS-21 AC-12 in By surface the card (stack) and the button rows show a crop of their screen, from one screen export (D-22)', async () => {
+    await open()
+    await answerAllReal()
+    await answerAllReal()
+    const screens = allExports().filter(isScreenExport)
+    expect(screens).toHaveLength(1)
+    expect(screens[0].scale).toBeCloseTo(256 / 120)
+    expect(allExports().filter((e) => e.id === 'card' || e.id === 'btn')).toHaveLength(0)
+    const wrap = cropOf('card')
+    expect(wrap).not.toBeNull()
+    expect(wrap.style.width).toBe('24px')
+    expect(wrap.style.height).toBe('12px')
+    const imgCard = wrap.querySelector('img')
+    const imgBtn = cropOf('btn').querySelector('img')
+    expect(imgCard.getAttribute('src')).toBe(imgBtn.getAttribute('src'))
+    expect(parseFloat(imgCard.style.left)).toBeCloseTo(-1.2, 0)
+    expect(parseFloat(imgCard.style.width)).toBeCloseTo(48, 0)
+    expect(imgCard.getAttribute('alt')).toBe('Preview of Card')
+    expect(slot('card').getAttribute('data-thumb')).toBe('ready')
+  })
+
+  it('SRS-21 AC-12 plain rows in By surface (texts, the group, the screen) keep their own image with no crop wrapper', async () => {
+    await open()
+    await answerAllReal()
+    await answerAllReal()
+    for (const id of ['lbl', 'ttl', 'grp', 'S']) {
+      expect(slot(id).getAttribute('data-thumb')).toBe('ready')
+      expect(slot(id).querySelector('img')).not.toBeNull()
+      expect(cropOf(id)).toBeNull()
+    }
+    expect(allExports().filter((e) => e.id === 'S')).toHaveLength(2) // its own thumbnail and the screen image
+  })
+
+  it('SRS-21 AC-12 in Layers no row is cropped and the card asks for its own id', async () => {
+    await openLayers()
+    await answerAllReal()
+    await answerAllReal()
+    expect(allExports().map((e) => e.id)).toContain('card')
+    expect(allExports().filter((e) => e.id === 'S')).toHaveLength(1)
+    expect(slot('card').getAttribute('data-thumb')).toBe('ready')
+    expect(qa('[data-thumb-crop]')).toHaveLength(0)
+  })
+
+  it('SRS-21 AC-12 when the screen export fails the card falls back to its own thumbnail (FR-8.11)', async () => {
+    await open()
+    await answerAllWith((e) => (isScreenExport(e) ? { id: e.id, error: 'gone' } : png(e.id)))
+    await answerAllWith((e) => (isScreenExport(e) ? { id: e.id, error: 'gone' } : png(e.id)))
+    expect(allExports().filter((e) => e.id === 'card')).toHaveLength(1)
+    expect(slot('card').getAttribute('data-thumb')).toBe('ready')
+    expect(cropOf('card')).toBeNull()
+    expect(slot('card').querySelector('img').getAttribute('alt')).toBe('Preview of Card')
+    expect(allExports().filter(isScreenExport)).toHaveLength(1) // not asked again
+  })
+
+  it('SRS-21 AC-12 when the screen export and the own export both fail the card shows "No preview" (FR-8.11)', async () => {
+    await open()
+    const bad = (e) => (isScreenExport(e) || e.id === 'card' ? { id: e.id, error: 'gone' } : png(e.id))
+    await answerAllWith(bad)
+    await answerAllWith(bad)
+    const mark = slot('card')
+    expect(mark.getAttribute('data-thumb')).toBe('failed')
+    expect(mark.getAttribute('title')).toBe('No preview')
+    expect(mark.querySelector('img')).toBeNull()
+    expect(allExports().filter((e) => e.id === 'card')).toHaveLength(1)
+  })
+
+  it('SRS-21 AC-12 the hover and Space preview of a crop row is the same screen image, cropped, at previewSize of the row (D-21), with no new request', async () => {
+    await open()
+    await answerAllReal()
+    await answerAllReal()
+    const n = lookCalls().length
+    const src = cropOf('card').querySelector('img').getAttribute('src')
+    await hover(slot('card'))
+    let tip = q('#ft-preview')
+    const wrap = tip.querySelector('[data-thumb-crop]')
+    expect(wrap.style.width).toBe('160px')
+    expect(wrap.style.height).toBe('80px')
+    expect(wrap.querySelector('img').getAttribute('src')).toBe(src)
+    expect(parseFloat(wrap.querySelector('img').style.left)).toBeCloseTo(-8, 0)
+    await unhover(slot('card'))
+    expect(q('#ft-preview')).toBeNull()
+    const row = item('card')
+    row.focus()
+    await key(row, ' ')
+    tip = q('#ft-preview')
+    expect(tip.querySelector('[data-thumb-crop] img').getAttribute('src')).toBe(src)
+    await key(document.body, 'Escape')
+    expect(q('#ft-preview')).toBeNull()
+    expect(lookCalls()).toHaveLength(n)
+  })
+
+  it('SRS-21 AC-12 a crop image that cannot be shown turns into "No preview" on that row', async () => {
+    await open()
+    await answerAllReal()
+    await answerAllReal()
+    await act(async () => { cropOf('card').querySelector('img').dispatchEvent(new Event('error')) })
+    const mark = slot('card')
+    expect(mark.getAttribute('data-thumb')).toBe('failed')
+    expect(mark.getAttribute('title')).toBe('No preview')
+    expect(mark.querySelector('img')).toBeNull()
+    expect(slot('btn').getAttribute('data-thumb')).toBe('ready') // the other crop row is not affected
+    const n = lookCalls().length
+    await flush()
+    expect(lookCalls()).toHaveLength(n) // no fallback request
+  })
+
+  it('SRS-21 AC-12 Refresh and close revoke the screen URL; the crop is requested again for the new read', async () => {
+    await open()
+    await answerAllReal()
+    await answerAllReal()
+    const made = URL.createObjectURL.mock.calls.length
+    expect(made).toBeGreaterThan(0)
+    await click(q('button[aria-label="Refresh"]'))
+    await flush()
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(made)
+    expect(cropOf('card')).toBeNull()
+    await answerAllReal()
+    await answerAllReal()
+    await answerAllReal()
+    expect(allExports().filter(isScreenExport)).toHaveLength(2)
+    expect(cropOf('card')).not.toBeNull()
+    const total = URL.createObjectURL.mock.calls.length
+    await render(false)
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(total)
   })
 })

@@ -38,9 +38,10 @@ import {
   toggleFileTreeFlagsOnly,
   toggleNode,
 } from '@/stores/fileTreeStore';
-import { $fileTreeThumbs, dropThumbnails, setVisibleThumbRows } from '@/stores/fileTreeThumbsStore';
+import { $fileTreeThumbs, cropPlanOf, dropThumbnails, setVisibleThumbRows } from '@/stores/fileTreeThumbsStore';
 import { observeVisibleRows } from '@/utils/rowVisibility';
-import { previewSize, thumbSlotKind } from '@/utils/thumbnailQueue';
+import { THUMB_PX, previewSize, thumbSlotKind } from '@/utils/thumbnailQueue';
+import { cropLayout, fitSize, rowThumb } from '@/utils/thumbnailCrop';
 import { boxOf } from '@/utils/surfaceTree';
 import { notShownText, readAgoLabel, truncatedNote, visibleRows } from '@/utils/fileTree';
 import { flagsLabel, iconKind, roleLabel, rowFlags, stackedLabel, summaryParts, surfaceTruncatedNote } from '@/utils/surfaceTree';
@@ -58,6 +59,12 @@ const KIND_ICON = {
 };
 const KIND_LABEL = { page: 'Page', board: 'Board', group: 'Group', component: 'Component', text: 'Text', shape: 'Shape', image: 'Image', other: 'Layer' };
 const VIEW_LABEL = { layers: 'Layers', surface: 'By surface' };
+
+/** FR-8.7, FR-8.9: the preview of a row; a crop row previews its cropped box (D-22). */
+function previewOf(node, rt, rect) {
+  const box = rt.crop ? rt.crop.box : boxOf(node);
+  return { id: node.id, key: rt.key, name: node.name, rect, size: previewSize(box), crop: rt.crop };
+}
 
 function TreeNode({ node, kind, level, ctx, pageId }) {
   const { expanded, focusId, currentPageId, setItem, onFocusNode } = ctx;
@@ -83,9 +90,9 @@ function TreeNode({ node, kind, level, ctx, pageId }) {
     stackText && `ft-${node.id}-stack`,
     flagText && `ft-${node.id}-flags`,
   ].filter(Boolean).join(' ');
-  const thumbT = ctx.thumbs.get(node.id);
+  const rt = rowThumb(ctx.thumbs, node, ctx.cropScreenOf(node.id));
   const slotKind = thumbSlotKind({ node, kind, pageId }, currentPageId);
-  const slotState = kind === 'page' ? 'page' : slotKind === 'none' ? 'empty' : slotKind === 'other-page' ? 'other-page' : (brokenUrl != null && brokenUrl === thumbT?.url && thumbT?.status === 'ready' ? 'failed' : (thumbT?.status ?? 'idle'));
+  const slotState = kind === 'page' ? 'page' : slotKind === 'none' ? 'empty' : slotKind === 'other-page' ? 'other-page' : (brokenUrl != null && brokenUrl === rt.url && rt.status === 'ready' ? 'failed' : rt.status);
   const previewOpen = ctx.preview?.id === node.id;
   const describedBy = [summaryText && `ft-${node.id}-summary`, previewOpen && 'ft-preview'].filter(Boolean).join(' ') || undefined;
   const goLabel = stackText ? `Go to ${node.name} and ${node.stackedCount} stacked` : `Go to ${node.name}`;
@@ -127,18 +134,32 @@ function TreeNode({ node, kind, level, ctx, pageId }) {
               ? { role: 'img', 'aria-label': 'No preview', title: 'No preview' }
               : { 'aria-hidden': 'true' })}
           onMouseEnter={
-            slotState === 'ready' && thumbT?.url
+            slotState === 'ready' && rt.url
               ? (e) => {
-                  const box = boxOf(node);
-                  if (box) ctx.onPreview({ id: node.id, name: node.name, rect: e.currentTarget.getBoundingClientRect(), size: previewSize(box) });
+                  if (rt.crop || boxOf(node)) ctx.onPreview(previewOf(node, rt, e.currentTarget.getBoundingClientRect()));
                 }
               : undefined
           }
           onMouseLeave={slotState === 'ready' ? () => ctx.onPreview(null) : undefined}
         >
-          {slotState === 'ready' && thumbT?.url && (
-            <img className={styles.thumbImg} src={thumbT.url} alt={`Preview of ${node.name}`} draggable={false} onError={() => setBrokenUrl(thumbT.url)} />
+          {slotState === 'ready' && rt.url && !rt.crop && (
+            <img className={styles.thumbImg} src={rt.url} alt={`Preview of ${node.name}`} draggable={false} onError={() => setBrokenUrl(rt.url)} />
           )}
+          {slotState === 'ready' && rt.url && rt.crop && (() => {
+            const L = cropLayout(rt.crop.frame, rt.crop.box, fitSize(rt.crop.box, THUMB_PX));
+            return (
+              <span className={styles.thumbCrop} data-thumb-crop="" style={{ width: L.width, height: L.height }}>
+                <img
+                  className={styles.thumbCropImg}
+                  src={rt.url}
+                  alt={`Preview of ${node.name}`}
+                  draggable={false}
+                  onError={() => setBrokenUrl(rt.url)}
+                  style={{ width: L.imgWidth, height: L.imgHeight, left: L.left, top: L.top }}
+                />
+              </span>
+            );
+          })()}
           {slotState === 'loading' && <span className={styles.thumbSpin} data-thumb-spinner="" />}
           {slotState === 'page' && <DocumentIcon className={styles.thumbPage} aria-hidden="true" />}
           {slotState === 'failed' && <NoSymbolIcon className={styles.thumbFail} aria-hidden="true" />}
@@ -243,7 +264,7 @@ function FileTreePanel({ isOpen, onClose }) {
   const bodyRef = useRef(null);
   const [previewState, setPreview] = useState(null);
   // FR-8.7: the preview exists only while its thumbnail is ready.
-  const previewUrl = previewState && thumbs.get(previewState.id)?.status === 'ready' ? thumbs.get(previewState.id).url : null;
+  const previewUrl = previewState && thumbs.get(previewState.key)?.status === 'ready' ? thumbs.get(previewState.key).url : null;
   const preview = previewUrl ? previewState : null;
   useEffect(() => {
     if (previewState && !previewUrl) setPreview(null);
@@ -260,6 +281,8 @@ function FileTreePanel({ isOpen, onClose }) {
     return () => clearInterval(timer);
   }, [isOpen]);
 
+  const plan = tree && view === 'surface' ? cropPlanOf(tree) : null;
+  const cropScreenOf = (id) => plan?.screenOfRow.get(id) ?? null;
   const shown = shownFileTree(tree, view, flagsOnly);
   const shownTree = shown.tree;
   const rows = useMemo(() => (shownTree ? visibleRows(shownTree, expanded) : []), [shownTree, expanded]);
@@ -293,6 +316,9 @@ function FileTreePanel({ isOpen, onClose }) {
     setVisibleThumbRows([]);
     dropThumbnails();
   }, []);
+
+  // FR-8.9: a crop preview belongs to one view; switching view closes it.
+  useEffect(() => setPreview(null), [view]);
 
   // FR-8.7: Escape closes the preview first.
   useEffect(() => {
@@ -352,12 +378,11 @@ function FileTreePanel({ isOpen, onClose }) {
         goToNode(id);
         break;
       case ' ': {
-        const t = thumbs.get(id);
-        const box = boxOf(row.node);
+        const rt = rowThumb(thumbs, row.node, cropScreenOf(id));
         const slot = rowEls.current.get(id)?.querySelector('[data-thumb="ready"]');
         if (preview?.id === id) setPreview(null);
-        else if (t?.status === 'ready' && t.url && box && slot) {
-          setPreview({ id, name: row.node.name, rect: slot.getBoundingClientRect(), size: previewSize(box) });
+        else if (rt.status === 'ready' && rt.url && (rt.crop || boxOf(row.node)) && slot) {
+          setPreview(previewOf(row.node, rt, slot.getBoundingClientRect()));
         } else handled = false; // nothing to preview: Space keeps its default
         break;
       }
@@ -382,6 +407,7 @@ function FileTreePanel({ isOpen, onClose }) {
     },
     onFocusNode: moveFocus,
     thumbs,
+    cropScreenOf,
     preview,
     onPreview: setPreview,
     setRow: (id, el) => {
@@ -513,7 +539,21 @@ function FileTreePanel({ isOpen, onClose }) {
             top: clamp(preview.rect.top - 4, 8, window.innerHeight - ph - 24),
           }}
         >
-          <img src={previewUrl} alt={`Preview of ${preview.name}`} style={{ width: pw, height: ph }} />
+          {preview.crop ? (() => {
+            const L = cropLayout(preview.crop.frame, preview.crop.box, { width: pw, height: ph });
+            return (
+              <div className={styles.thumbCrop} data-thumb-crop="" style={{ width: pw, height: ph }}>
+                <img
+                  className={styles.thumbCropImg}
+                  src={previewUrl}
+                  alt={`Preview of ${preview.name}`}
+                  style={{ width: L.imgWidth, height: L.imgHeight, left: L.left, top: L.top }}
+                />
+              </div>
+            );
+          })() : (
+            <img src={previewUrl} alt={`Preview of ${preview.name}`} style={{ width: pw, height: ph }} />
+          )}
         </div>
         );
       })()}
