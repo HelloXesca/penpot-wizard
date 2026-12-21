@@ -1,4 +1,5 @@
 // @covers SRS-19 AC-3, AC-4, AC-5 (FR-3.1 to FR-3.8, NFR-1, NFR-2, NFR-4).
+// @covers SRS-21 AC-2 (FR-2, NFR-1, NFR-2, NFR-4).
 // Invariants of specs/quint/srs19_file_hierarchy.qnt checked on the real handler: inv_capped, inv_depth,
 // inv_parentClosed, inv_truncFlag.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
@@ -11,6 +12,7 @@ import { beginTurn, getTurnState, noteRollback, resetTurnState } from '../api10/
 import { clampCaps, readFileTree, readLayerNode, FILE_TREE_DEFAULTS } from '../fileTreeHandlers'
 import { findForbiddenTokens, findWarnings } from '../../../scripts/checkPluginBundle.js'
 import { ClientQueryType as T } from '@/types/types'
+import { buildSurfaceView } from '@/utils/surfaceTree'
 
 let fake
 const setup = (options = {}) => {
@@ -326,6 +328,193 @@ describe('SRS-19 AC-5: read only and gated', () => {
   })
 
   it('SRS-19 AC-5 the handler source has no forbidden plugin-realm tokens', () => {
+    const text = readFileSync(resolve(process.cwd(), 'src/plugin/fileTreeHandlers.js'), 'utf8')
+    expect(findForbiddenTokens(text)).toEqual([])
+    expect(findWarnings(text)).toEqual([])
+    expect(text).not.toMatch(/performance\./)
+  })
+})
+
+const spy = (obj, log) => new Proxy(obj, { get(t, k) { if (typeof k === 'string') log.push(k); return t[k] } })
+const GEO_KEYS = ['x', 'y', 'width', 'height', 'rotation', 'bounds', 'fills', 'strokes']
+const BASE_KEYS = ['id', 'name', 'type', 'children', 'component', 'isMainComponent', 'hidden', 'childrenTruncated', 'childCount']
+
+// Object.defineProperties keeps getters in `extra` lazy (a spread would call them).
+const rectStub = (extra = {}) => Object.defineProperties({
+  id: 'r', name: 'r', type: 'rectangle', x: 1, y: 2, width: 30, height: 40, rotation: 0,
+  bounds: { x: 1, y: 2, width: 30, height: 40 }, fills: [], strokes: [],
+  isComponentInstance: () => false, hidden: false,
+}, Object.getOwnPropertyDescriptors(extra))
+
+describe('SRS-21 AC-2: opt-in geometry read', () => {
+  it('SRS-21 AC-2 without the flag the reply is the SRS-19 reply', async () => {
+    const B = fake.childOf(rootOf(0), 'board', { name: 'Screen', x: 0, y: 0, width: 400, height: 800 })
+    fake.childOf(B, 'rect', { fills: [{ fillColor: '#fff', fillOpacity: 1 }] })
+    fake.childOf(B, 'text')
+    const g = fake.childOf(B, 'group')
+    fake.childOf(g, 'ellipse')
+    fake.childOf(rootOf(1), 'rect', { hidden: true })
+    const plain = await read()
+    expect(await read({ geometry: false })).toEqual(plain)
+    for (const v of ['true', 1, {}, null]) expect(await read({ geometry: v })).toEqual(plain)
+    expect(Object.keys(plain).sort()).toEqual(['caps', 'currentPageId', 'nodeCount', 'pages', 'truncated'])
+    for (const p of plain.pages) {
+      walk(p.children, (n) => {
+        for (const k of Object.keys(n)) expect(BASE_KEYS).toContain(k)
+        expect('box' in n).toBe(false)
+        expect('paint' in n).toBe(false)
+      })
+    }
+    expect('geometry' in plain).toBe(false)
+    const geo = await read({ geometry: true })
+    const strip = (tree) => {
+      const copy = JSON.parse(JSON.stringify(tree))
+      delete copy.geometry
+      for (const p of copy.pages) walk(p.children, (n) => { delete n.box; delete n.paint })
+      return copy
+    }
+    expect(strip(geo)).toEqual(plain)
+  })
+
+  it('SRS-21 AC-2 without the flag no geometry property is read', () => {
+    const stub = { id: 'a', name: 'n', type: 'rectangle', isComponentInstance: () => false, hidden: false, x: 1, y: 2, width: 3, height: 4, rotation: 0, bounds: {}, fills: [], strokes: [] }
+    for (const args of [[], [{}], [{ geometry: false }]]) {
+      const log = []
+      readLayerNode(spy(stub, log), ...args)
+      for (const k of GEO_KEYS) expect(log).not.toContain(k)
+    }
+    const log = []
+    const mk = (id, type, kids = []) => spy({ id, name: id, type, isComponentInstance: () => false, hidden: false, x: 0, y: 0, width: 10, height: 10, rotation: 0, bounds: { x: 0, y: 0, width: 10, height: 10 }, fills: [], strokes: [], children: kids }, log)
+    const pp = { currentFile: { pages: [{ id: 'p', name: 'P', root: { children: [mk('b', 'board', [mk('r', 'rectangle'), mk('t', 'text')])] } }] }, currentPage: { id: 'p' }, flags: {} }
+    readFileTree(pp, FILE_TREE_DEFAULTS, () => 0)
+    for (const k of GEO_KEYS) expect(log).not.toContain(k)
+    log.length = 0
+    readFileTree(pp, FILE_TREE_DEFAULTS, () => 0, { geometry: true })
+    expect(log).toContain('x')
+    expect(log).toContain('rotation')
+  })
+
+  it('SRS-21 AC-2 with the flag every layer has a box; paint only on rectangle, ellipse, image', async () => {
+    const B = fake.childOf(rootOf(0), 'board', { name: 'B', x: 0, y: 0, width: 400, height: 800 })
+    fake.childOf(B, 'rect', { name: 'rect', x: 10.5, y: 20.25, width: 100, height: 40, fills: [{ fillColor: '#000', fillOpacity: 1 }] })
+    fake.childOf(B, 'ellipse', { name: 'ellipse' })
+    fake.childOf(B, 'image', { name: 'image' })
+    fake.childOf(B, 'text', { name: 'text' })
+    fake.childOf(B, 'group', { name: 'group' })
+    fake.childOf(B, 'path', { name: 'path' })
+    const tree = await read({ geometry: true })
+    expect(tree.geometry).toBe(true)
+    const board = tree.pages[0].children[0]
+    expect(board.box).toEqual({ x: 0, y: 0, width: 400, height: 800 })
+    const byName = Object.fromEntries(board.children.map((n) => [n.name, n]))
+    expect(byName.rect.box).toEqual({ x: 10.5, y: 20.25, width: 100, height: 40 })
+    expect(byName.rect.paint).toBe(true)
+    expect(byName.ellipse.paint).toBe(false)
+    expect(byName.image.paint).toBe(false)
+    for (const n of ['text', 'group', 'path']) expect('paint' in byName[n]).toBe(false)
+    expect('paint' in board).toBe(false)
+    walk(tree.pages[0].children, (n) => expect(Object.keys(n.box).sort()).toEqual(['height', 'width', 'x', 'y']))
+  })
+
+  it('SRS-21 AC-2 paint rule (A-2)', () => {
+    const paintOf = (extra) => readLayerNode(rectStub(extra), { geometry: true }).paint
+    expect(paintOf({ fills: [{ fillOpacity: 0 }], strokes: [] })).toBe(false)
+    expect(paintOf({ fills: [{ fillColor: '#fff' }] })).toBe(true)
+    expect(paintOf({ fills: [{ fillOpacity: 0 }, { fillOpacity: 0.2 }] })).toBe(true)
+    expect(paintOf({ fills: [], strokes: [{ strokeColor: '#000', strokeOpacity: 1 }] })).toBe(true)
+    expect(paintOf({ strokes: [{ strokeOpacity: 0 }] })).toBe(false)
+    expect(paintOf({ fills: 'mixed', strokes: undefined })).toBe(false)
+    expect(paintOf({ get fills() { throw new Error('x') }, strokes: [{}] })).toBe(true)
+    expect(paintOf({ get fills() { throw new Error('x') }, get strokes() { throw new Error('y') } })).toBe(false)
+    const node = readLayerNode(rectStub({ fills: [{ fillColor: '#abcdef', fillOpacity: 1 }], strokes: [{ strokeColor: '#123456', strokeOpacity: 1 }] }), { geometry: true })
+    const json = JSON.stringify(node)
+    expect(json).not.toContain('fillColor')
+    expect(json).not.toContain('strokeColor')
+    expect(json).not.toContain('#')
+  })
+
+  it('SRS-21 AC-2 rotation (A-1)', () => {
+    const boxOf = (extra, type = 'rectangle') => readLayerNode(rectStub(Object.defineProperties({ type, bounds: { x: 50, y: -30, width: 20, height: 100 }, x: 10, y: 10, width: 100, height: 20 }, Object.getOwnPropertyDescriptors(extra))), { geometry: true })
+    const bounds = { x: 50, y: -30, width: 20, height: 100 }
+    const own = { x: 10, y: 10, width: 100, height: 20 }
+    expect(boxOf({ rotation: 90 }).box).toEqual(bounds)
+    expect(boxOf({ rotation: 180 }).box).toEqual(own)
+    expect(boxOf({ rotation: 0 }).box).toEqual(own)
+    expect(boxOf({ rotation: 360 }).box).toEqual(own)
+    expect(boxOf({ rotation: 45 }).box).toEqual(bounds)
+    expect(boxOf({ rotation: NaN }).box).toEqual(own)
+    expect(boxOf({ rotation: undefined }).box).toEqual(own)
+    expect('box' in boxOf({ rotation: 90, bounds: { x: NaN, y: 0, width: 1, height: 1 } })).toBe(false)
+    expect('box' in boxOf({ rotation: 90, get bounds() { throw new Error('x') } })).toBe(false)
+    expect('box' in boxOf({ rotation: 0, width: undefined })).toBe(false)
+    expect('box' in boxOf({ rotation: 0, x: Infinity })).toBe(false)
+    const logA = []
+    readLayerNode(spy(rectStub({ rotation: 0 }), logA), { geometry: true })
+    expect(logA).not.toContain('bounds')
+    const logB = []
+    readLayerNode(spy(rectStub({ rotation: 90 }), logB), { geometry: true })
+    expect(logB).toContain('bounds')
+    const logT = []
+    readLayerNode(spy(rectStub({ type: 'text' }), logT), { geometry: true })
+    expect(logT).not.toContain('fills')
+    expect(logT).not.toContain('strokes')
+    expect(logT.filter((k) => GEO_KEYS.includes(k)).length).toBeLessThanOrEqual(6)
+    const logR = []
+    readLayerNode(spy(rectStub(), logR), { geometry: true })
+    expect(logR.filter((k) => GEO_KEYS.includes(k)).length).toBeLessThanOrEqual(8)
+  })
+
+  it('SRS-21 AC-2 caps still cut', () => {
+    for (let i = 0; i < 5; i += 1) fake.childOf(rootOf(0), 'rect')
+    const r = readFileTree(fake.penpot, { maxNodes: 2, maxDepth: 12, readBudgetMs: 4000 }, () => 0, { geometry: true })
+    expect(r.truncated).toBe(true)
+    expect(r.truncatedReason).toBe('maxNodes')
+    expect(r.nodeCount).toBe(2)
+    expect(r.pages[0].childrenTruncated).toBe(true)
+    expect(r.pages[0].childCount).toBe(5)
+    expect(r.geometry).toBe(true)
+    expect(r.pages[0].children.every((n) => n.box)).toBe(true)
+    for (let i = 0; i < 5; i += 1) fake.childOf(fake.childOf(rootOf(1), 'board'), 'rect')
+    let calls = 0
+    const clock = () => (calls++ > 6 ? 10_000 : 0)
+    const t = readFileTree(fake.penpot, { maxNodes: 100, maxDepth: 10, readBudgetMs: 1000 }, clock, { geometry: true })
+    expect(t.truncatedReason).toBe('time')
+  })
+
+  it('SRS-21 AC-2 writes nothing', async () => {
+    const b = fake.childOf(rootOf(0), 'board')
+    fake.childOf(b, 'rect', { fills: [{ fillColor: '#000', fillOpacity: 1 }] })
+    fake.penpot.selection = [fake.penpot.currentPage.getShapeById(b)]
+    const before = fake.calls.length
+    const pageBefore = fake.activePageId()
+    const selBefore = fake.penpot.selection.map((s) => s.id)
+    beginTurn({})
+    const observed = getTurnState().observedPageId
+    for (const start of [false, true]) {
+      fake.flags.naturalChildOrdering = start
+      await read({ geometry: true })
+      expect(fake.flags.naturalChildOrdering).toBe(start)
+    }
+    expect(fake.calls.length).toBe(before)
+    expect(fake.history.begun).toBe(0)
+    expect(fake.activePageId()).toBe(pageBefore)
+    expect(fake.penpot.selection.map((s) => s.id)).toEqual(selBefore)
+    expect(getTurnState().observedPageId).toBe(observed)
+  })
+
+  it('SRS-21 AC-2 end to end with the surface rule: a stroke-only frame is a surface', async () => {
+    const B = fake.childOf(rootOf(0), 'board', { name: 'Home', x: 0, y: 0, width: 400, height: 800 })
+    fake.childOf(B, 'rect', { name: 'Frame', x: 10, y: 10, width: 200, height: 100, fills: [], strokes: [{ strokeColor: '#000', strokeOpacity: 1 }] })
+    fake.childOf(B, 'text', { name: 'Title', x: 20, y: 20, width: 50, height: 20 })
+    const { tree } = buildSurfaceView(await read({ geometry: true }))
+    const board = tree.pages[0].children[0]
+    expect(board.children.map((n) => n.name)).toEqual(['Frame'])
+    const frame = board.children[0]
+    expect(frame.children.map((n) => n.name)).toEqual(['Title'])
+    expect(frame.children[0].surfaceNested).toBe(true)
+  })
+
+  it('SRS-21 AC-2 the handler source has no forbidden plugin-realm tokens', () => {
     const text = readFileSync(resolve(process.cwd(), 'src/plugin/fileTreeHandlers.js'), 'utf8')
     expect(findForbiddenTokens(text)).toEqual([])
     expect(findWarnings(text)).toEqual([])

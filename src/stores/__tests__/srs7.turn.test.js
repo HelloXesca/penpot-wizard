@@ -77,6 +77,7 @@ beforeEach(() => {
   settings.$primaryProvider.set('openai'); settings.$openaiApiKey.set('k'); settings.$isValidatedOpenai.set(true)
   settings.$modelCatalog.set({ openai: { text: TEXT, image: [] } })
   settings.$levelModels.set({})
+  settings.$levelEnabled.set({ ultra: true, high: true, medium: true, low: true })
   settings.resetIntelligenceLevel()
 })
 
@@ -137,5 +138,29 @@ describe('SRS-7: a turn runs on the model of the level it was sent with', () => 
     await sendUserMessage('x')
     expect(settings.$intelligenceLevel.get()).toBe('low')
     expect(turnModels.at(-1)).toBe('')
+  })
+})
+
+describe('SRS-20 AC-9: a turn with levels switched off (FR-8.3, FR-8.6)', () => {
+  it('SRS-20 AC-9 FR-8.3: with Low off, a message sent without touching the picker runs on Medium and the picker returns to Medium', async () => {
+    settings.setLevelEnabled('low', false)
+    expect(settings.$intelligenceLevel.get()).toBe('medium')
+    await sendUserMessage('hello')
+    expect(calls[0].modelId).toBe('gpt-6.1-terra')
+    expect(added[0]).toMatchObject({ role: 'user', level: 'medium', modelId: 'gpt-6.1-terra' })
+    expect(settings.$intelligenceLevel.get()).toBe('medium')
+  })
+
+  it('SRS-20 AC-9 FR-8.6: turning off the level of the running turn changes nothing for that turn; after it the picker is on the start level', async () => {
+    settings.setIntelligenceLevel('high')
+    onFirstStream = () => {
+      settings.setLevelEnabled('high', false) // during the turn
+      aborting = [true]
+      handoff = { agentId: 'b', handoffContent: 'over to b' }
+    }
+    await sendUserMessage('plan')
+    expect(calls.map((c) => c.modelId)).toEqual(['gpt-6.3-sol', 'gpt-6.3-sol'])
+    expect(turnModels.at(-1)).toBe('')
+    expect(settings.$intelligenceLevel.get()).toBe('low')
   })
 })

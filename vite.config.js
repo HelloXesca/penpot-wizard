@@ -25,6 +25,12 @@ export const CONNECT_SRC = [
   'https://api.openai.com',
   'https://openrouter.ai',
   'https://raw.githubusercontent.com',
+  // RAG tools: @orama/plugin-embeddings loads the Universal Sentence Encoder from tfhub.dev,
+  // which redirects to www.kaggle.com and then to storage.googleapis.com. CSP checks every hop.
+  // storage.googleapis.com is broad (any bucket); accepted by the product owner on 2026-12-21.
+  'https://tfhub.dev',
+  'https://www.kaggle.com',
+  'https://storage.googleapis.com',
   'data:',
   'blob:',
 ]

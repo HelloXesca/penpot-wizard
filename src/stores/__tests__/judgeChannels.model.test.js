@@ -12,11 +12,15 @@
 import '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
+// SRS-20 FR-7: these tests are not about pictures; the picture path would load lookAtTool and leave timers behind
+vi.mock('@/utils/guardrailPicture', async (orig) => ({ ...(await orig()), guardrailPictureFor: async () => ({}) }))
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class {} }))
 
 const store = await import('@/stores/beautyLintStore')
 const settings = await import('@/stores/settingsStore')
+const G = await import('@/stores/guardrailRoutingStore')
+const { setType, setAll } = await import('./guardrailsTestKit')
 const J = await import('@/stores/judgeStore')
 const { $activeConversationId } = await import('@/stores/activeConversationStore')
 const { resetTurnBudget, getTurnBudgetUse } = await import('@/stores/turnBudget')
@@ -24,6 +28,7 @@ await import('@/stores/agentsStore')
 const R = await import('./../beautyReview')
 const { runBeautyJudge } = await import('@/assets/tools/judgeTools')
 const { ClientQueryType } = await import('@/types/types')
+const { endJudgeWanted } = await import('@/utils/guardrailRouting')
 const { createJudgeCache } = await import('@/utils/judgeCascade')
 const { rng } = await import('@/plugin/__tests__/beautyFixtures')
 const { createWorld, balanceFinding, warningFinding, choice, noul, noNetwork, keysOf, ownKeysOf } = await import('./judgeWorld')
@@ -59,12 +64,12 @@ async function playSeed(seed, seen) {
   const answers = pick([{ balance: choice('heavy_left') }, { balance: choice('heavy_left'), focal_point: noul(0.1), focal_point_twin: noul(0.9) }, {}])
   const log = (c) => {
     ghost.launches.push({
-      channel: ghost.channel, screen: c.picture.base64.slice(4), touched: new Set(ghost.touchedAtStart), enabled: settings.judgeEnabled(),
+      channel: ghost.channel, screen: c.picture.base64.slice(4), touched: new Set(ghost.touchedAtStart), enabled: G.opinionRunsNow(),
       judge: c.judge, runJudge: ghost.judgeAtStart, aborted: c.signal.aborted, turn: ghost.turn, runTurn: ghost.runTurn,
     })
     return null
   }
-  const world = createWorld({ store, J, settings }, {
+  const world = createWorld({ store, J, settings, G }, {
     provider: false, guardrails: { reviewAfterTurn: true, judgeModel: pick(['jev', 'luna']) },
     findings: { A: [balanceFinding('A'), ...(rnd() < 0.5 ? [warningFinding('A')] : [])], B: [balanceFinding('B'), ...(rnd() < 0.5 ? [warningFinding('B')] : [])] },
     fx: { answers, cache, failOn: log },
@@ -95,17 +100,18 @@ async function playSeed(seed, seen) {
       changes = { ...changes, changedIds: ['a1', 'b1', 'a-deep'].filter(() => rnd() < 0.5), createdIds: ['A', 'B'].filter(() => rnd() < 0.4) }
     },
     toggle() {
-      const k = pick(['suggest', 'judge', 'judgeInReview', 'reviewAfterTurn', 'model'])
-      if (k === 'model') settings.setJudgeModel(pick(['jev', 'luna']))
-      else settings.setGuardrail(k, !settings.$guardrails.get()[k])
+      const k = pick(['opinion', 'end', 'send', 'request', 'model'])
+      if (k === 'model') settings.$decisionModel.set(pick(['jev', 'luna']))
+      else if (k === 'opinion') setType(settings, 'opinion', rnd() < 0.5)
+      else setAll(settings, k, rnd() < 0.5, { type: 'opinion' })
     },
     async callTool() {
       ghost.channel = 'A'
       ghost.runTurn = ghost.turn
       snapTouched()
-      ghost.judgeAtStart = settings.$guardrails.get().judgeModel
+      ghost.judgeAtStart = settings.$decisionModel.get()
       const before = dismissedNow()
-      const enabled = settings.judgeEnabled()
+      const enabled = G.opinionRunsNow()
       const shape = pick(['A', 'B', 'a1', 'b1', 'a-deep'])
       const screen = shape.startsWith('a') || shape === 'A' ? 'A' : 'B'
       const launchedBefore = ghost.launches.length
@@ -123,8 +129,8 @@ async function playSeed(seed, seen) {
       ghost.channel = 'A'
       ghost.runTurn = ghost.turn
       snapTouched()
-      ghost.judgeAtStart = settings.$guardrails.get().judgeModel
-      const enabled = settings.judgeEnabled()
+      ghost.judgeAtStart = settings.$decisionModel.get()
+      const enabled = G.opinionRunsNow()
       world.setFx({ answers, manual: true, failOn: log })
       const ac = new AbortController()
       const launchedBefore = ghost.launches.length
@@ -139,8 +145,8 @@ async function playSeed(seed, seen) {
         if (!did && world.fx.calls.length > 0) {
           did = true
           if (mid === 'abort') { ac.abort(); seen.abortMid += 1 }
-          else if (mid === 'model') settings.setJudgeModel(settings.$guardrails.get().judgeModel === 'jev' ? 'luna' : 'jev')
-          else settings.setGuardrail('judge', false)
+          else if (mid === 'model') settings.$decisionModel.set(settings.$decisionModel.get() === 'jev' ? 'luna' : 'jev')
+          else setType(settings, 'opinion', false)
         }
         while (released < world.fx.calls.length) { world.fx.release(released); released += 1 }
       }
@@ -158,11 +164,10 @@ async function playSeed(seed, seen) {
       ghost.channel = 'B'
       ghost.runTurn = ghost.turn
       snapTouched()
-      ghost.judgeAtStart = settings.$guardrails.get().judgeModel
+      ghost.judgeAtStart = settings.$decisionModel.get()
       const before = dismissedNow()
       const launchedBefore = ghost.launches.length
-      const g = settings.$guardrails.get()
-      const wasOn = g.suggest && g.judge && g.judgeInReview && g.reviewAfterTurn
+      const wasOn = G.opinionRunsNow() && endJudgeWanted(settings.$guardrailsV2.get())
       const r = await R.endSuggestionTurn({ ...DIRECTOR, turnId: ghost.turn })
       const mine = ghost.launches.slice(launchedBefore)
       if (!wasOn) expect(mine.length, `seed ${seed}: B run while off`).toBe(0)

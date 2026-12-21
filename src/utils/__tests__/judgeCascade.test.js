@@ -3,7 +3,7 @@
 // stage, the switches. Every request goes to a fake decide; no network (fetch is stubbed to throw).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { runCascade, MAX_UNIT_PICTURES } from '../judgeCascade';
-import { requestBudget } from '../judgeCombine';
+import { requestBudget, MAX_REQUESTS } from '../judgeCombine';
 import { QUESTION_SET } from '@/assets/judgeQuestions';
 import { fakeDeps, finding, lintOf, noNetwork, OMIT } from './judgeCascadeFixtures';
 
@@ -489,5 +489,95 @@ describe('SRS-16 FR-5.5 stop', () => {
     const r = await runCascade({ ...base, deps: f.deps, signal: ac.signal });
     expect(r.status).toBe('aborted');
     expect(f.calls.map((c) => c.stage)).toEqual(['J-1', 'J-2']);
+  });
+});
+
+describe('SRS-20 AC-7 the questions of a run follow the rules that run (FR-6.3, FR-6.4)', () => {
+  const PAIRS = QUESTION_SET.main.filter((q) => q.twin).map((q) => q.id);
+  const BREAKERS = QUESTION_SET.breakers.map((b) => b.id);
+
+  it('SRS-20 AC-7 FR-6.3: with ask.breakers = [clash] the J-1 request holds only clash', async () => {
+    const { r, calls } = await go({ args: { ask: { breakers: ['clash'] } } });
+    expect(stageCalls(calls, 'J-1')[0].names).toEqual(['clash']);
+    expect(r.breakers.map((b) => b.id)).toEqual(['clash']);
+    expect(stageCalls(calls, 'J-2')).toHaveLength(1);
+  });
+
+  it('SRS-20 AC-7 FR-6.3: with ask.breakers = [] there is no J-1 request and the J-2 request is the first', async () => {
+    const { r, calls } = await go({ args: { ask: { breakers: [] } } });
+    expect(calls[0].stage).toBe('J-2');
+    expect(r.stages).toEqual(['J-0', 'J-2']);
+    expect(r.breakers).toEqual([]);
+  });
+
+  it('SRS-20 AC-7 FR-6.4: an answer "yes" for a breaker that is not asked does not stop the run', async () => {
+    const { r, calls } = await go({ args: { ask: { breakers: ['clash'] } }, fx: { answers: { overlap: noul(0.99) } } });
+    expect(r.breakerStopped).toBe(false)
+    expect(calls.some((c) => c.stage === 'J-2')).toBe(true);
+    expect(r.breakers.map((b) => b.id)).toEqual(['clash']);
+  });
+
+  it('SRS-20 AC-7 FR-6.3: with ask.pairs = [] there is no J-2 request and no profile', async () => {
+    const { r, calls } = await go({ args: { ask: { pairs: [] } } });
+    expect(stageCalls(calls, 'J-2')).toHaveLength(0);
+    expect(r.profile).toEqual([]);
+    expect(r.pairs).toEqual([]);
+    expect(r.stages).toEqual(['J-0', 'J-1']);
+  });
+
+  it('SRS-20 AC-7 FR-6.3: ask.pairs = [structure] asks structure, its twin and calm (and typicality with a category) only', async () => {
+    const a = await go({ args: { ask: { pairs: ['structure'] } } });
+    expect(stageCalls(a.calls, 'J-2')[0].names.sort()).toEqual(['calm', 'structure', 'structure_twin']);
+    expect(a.r.pairs.map((p) => p.id)).toEqual(['structure']);
+    const b = await go({ args: { ask: { pairs: ['structure'] }, context: { medium: 'website', category: 'shoes' } } });
+    expect(stageCalls(b.calls, 'J-2')[0].names.sort()).toEqual(['calm', 'structure', 'structure_twin', 'typicality']);
+  });
+
+  it('SRS-20 AC-7 FR-6.3: the confirm stage re-asks only asked ids', async () => {
+    const { calls } = await go({ args: { ask: { breakers: ['clash'], pairs: ['proximity'] } }, fx: { answers: { clash: noul(0.5), proximity: noul(0.5), proximity_twin: noul(0.5) } } });
+    const j4 = stageCalls(calls, 'J-4')[0];
+    expect(j4.names.sort()).toEqual(['clash__r1', 'clash__r2', 'proximity__r1', 'proximity__r2', 'proximity_twin__r1', 'proximity_twin__r2']);
+  });
+
+  it('SRS-20 AC-7 FR-6.4: nothing to ask gives 0 requests and no picture call', async () => {
+    const { r, calls, pictureCalls } = await go({
+      fx: { lint: lintOf([finding('B-10', 'u1')]) },
+      args: { ask: { breakers: [], pairs: [], checkRules: [] } },
+    });
+    expect(r.status).toBe('done');
+    expect(r.requests).toBe(0);
+    expect(calls).toHaveLength(0);
+    expect(pictureCalls).toHaveLength(0);
+  });
+
+  it('SRS-20 AC-7 FR-6.3: checkRules narrows the flagged units; a flagged unit alone still runs J-3', async () => {
+    const lint = lintOf([finding('B-10', 'u1'), finding('B-7', 'u2')]);
+    const a = await go({ fx: { lint }, args: { ask: { breakers: [], pairs: [], checkRules: ['B-7'] } } });
+    expect(a.calls.map((c) => c.stage)).toEqual(['J-3']);
+    expect(a.r.units.map((u) => u.unitId)).toEqual(['u2']);
+    expect(a.pictureCalls.map((p) => p.shapeId)).toEqual(['screen', 'u2']);
+  });
+
+  it('SRS-20 AC-7 FR-6.4: every combination of 0/1/4 breakers, 0/1/9 pairs and 0..5 flagged units stays within the request budget', async () => {
+    let runs = 0;
+    for (const nb of [0, 1, 4]) for (const np of [0, 1, 9]) for (let nu = 0; nu <= 5; nu += 1) {
+      const lint = lintOf(Array.from({ length: nu }, (_, i) => finding('B-10', `u${i + 1}`, { excess: 1 - i / 10 })));
+      const unsure = { clash: noul(0.5), overlap: noul(0.5), unreadable: noul(0.5), broken: noul(0.5) };
+      const { r, calls } = await go({ fx: { lint, answers: { ...unsure, proximity: noul(0.5), proximity_twin: noul(0.5) } }, args: { ask: { breakers: BREAKERS.slice(0, nb), pairs: PAIRS.slice(0, np), checkRules: ['B-10'] } } });
+      expect(r.requests, `${nb} ${np} ${nu}`).toBeLessThanOrEqual(MAX_REQUESTS);
+      expect(calls.length).toBeLessThanOrEqual(MAX_REQUESTS);
+      if (!nb && !np && !nu) expect(calls).toHaveLength(0);
+      runs += 1;
+    }
+    expect(runs).toBe(54);
+  });
+
+  it('SRS-20 AC-7 FR-6.3: two runs with different ask do not share a cache entry', async () => {
+    const f = fakeDeps();
+    await runCascade({ ...base, deps: f.deps, ask: { breakers: ['clash'] } });
+    const n = f.calls.length;
+    await runCascade({ ...base, deps: f.deps, ask: { breakers: ['overlap'] } });
+    expect(f.calls.length).toBeGreaterThan(n); // the J-1 request was sent again: another key
+    expect(f.calls.filter((c) => c.stage === 'J-1').map((c) => c.names)).toEqual([['clash'], ['overlap']]);
   });
 });

@@ -66,7 +66,7 @@ Screenshots and the full permission list: **[aipenpotwizard.app/install](https:/
   </tr>
   <tr>
     <td valign="top"><img src=".github/assets/readme/feature-privacy-byok.svg" width="240" alt=""><br><b>Your key, your browser</b><br>Your key stays in your browser. Requests go straight to the provider you chose, with no AI Wizard server in between.</td>
-    <td valign="top"><img src=".github/assets/readme/feature-guardrails.svg" width="240" alt=""><br><b><a href="docs/guardrails.md">A second look at every design</a></b><br>22 rules measure spacing, alignment, contrast and text fit. An optional design judge looks at a picture of the screen. Choose what you see and what the agent gets in Settings > Guardrails.</td>
+    <td valign="top"><img src=".github/assets/readme/feature-guardrails.svg" width="240" alt=""><br><b><a href="docs/guardrails.md">A second look at every design</a></b><br>Lint rules measure spacing, alignment, contrast and text fit. Opinion rules ask a decision model about a picture of the screen. Choose what you see and what the agent gets in Settings > Guardrails.</td>
   </tr>
 </table>
 
@@ -117,7 +117,7 @@ Four designs, one prompt each. The wizard writes and runs the design code direct
 ## How we test it
 
 - **3,700+ automated tests** for the agents, tools, stores and UI, run with Vitest.
-- **21 formal models** (15 in Quint, 6 in Lean 4) of how the plugin should behave, checked with `npm run test:formal`.
+- **24 formal models** (18 in Quint, 6 in Lean 4) of how the plugin should behave, checked with `npm run test:formal`.
 - **Sandbox security:** 900+ of those tests throw escape attempts, endless loops and memory abuse at the sandbox that runs agent scripts.
 - **Every change can be undone:** one undo step per change, and a saved version before the first big change in a message.
 

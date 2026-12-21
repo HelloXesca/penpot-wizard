@@ -9,6 +9,8 @@ const { $fileSkills } = await import('@/stores/fileSkillsStore')
 const { $streamingMessage } = await import('@/stores/streamingMessageStore')
 const settings = await import('@/stores/settingsStore')
 const { CONTENT_SAVE } = await import('@/utils/beautyEvents')
+const { setOld, setType, setAll } = await import('./guardrailsTestKit')
+const { lintRuleIds } = await import('@/utils/guardrailRouting')
 
 const F = (key, extra = {}) => ({
   key, rule: 'B-1', level: 'warning', shapes: [{ id: `s-${key}`, name: 'Buy' }], container: { id: `c-${key}`, name: 'Button' },
@@ -34,7 +36,7 @@ beforeEach(() => {
   localStorage.clear()
   store.__resetBeautyLint()
   resetCanvasSelection()
-  settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, rules: {} })
+  setOld(settings)
   $fileSkills.set({ fileId: 'file1', fileName: '', userName: '', skills: [], readAt: null, status: 'ready', error: null })
   $streamingMessage.set(null)
   findings = [F('k1')]
@@ -132,12 +134,17 @@ describe('SRS-15 AC-7 triggers (FR-6)', () => {
     expect(results).toBe(0)
   })
 
-  it('SRS-15 AC-7 FR-10.1: row off and suggestions off run nothing; row off with suggestions on runs', async () => {
-    settings.setGuardrail('showRow', false); settings.setGuardrail('suggest', false)
+  it('SRS-20 AC-5 FR-6.5: the Lint type off, or every lint rule off, triggers no lint; on again, it lints with the running rules', async () => {
+    setType(settings, 'lint', false)
     store.initBeautyLint(); await settle()
     expect(runner).not.toHaveBeenCalled()
-    settings.setGuardrail('suggest', true); await settle()
+    setType(settings, 'lint', true); await settle()
     expect(runner).toHaveBeenCalledTimes(1)
+    expect(runner.mock.calls[0][0].rules).toEqual(lintRuleIds(settings.$guardrailsV2.get()))
+    runner.mockClear()
+    setAll(settings, 'show', false); setAll(settings, 'send', false); setAll(settings, 'end', false); await settle()
+    post(CONTENT_SAVE); await settle()
+    expect(runner).not.toHaveBeenCalled()
   })
 
   it('SRS-15 AC-7 FR-6.5: no trigger calls the board analyser; only analyseUnit does', async () => {

@@ -3,6 +3,7 @@ import { classifyModelError, formatModelErrorForChat } from '@/utils/modelErrors
 import { createModelInstance } from '@/utils/modelUtils';
 import { getAgentById, $activeAgent, setActiveAgent } from './agentsStore';
 import { $intelligenceLevel, getLevelModelId, resetIntelligenceLevel, diagnoseTextModelFailure } from './settingsStore';
+import { getStartLevel, beginLevelTurn } from './settingsStore';
 import { selectionForMessage, selectionSent } from './canvasSelectionStore';
 
 // Metadata store
@@ -53,10 +54,10 @@ import {
   abortCurrentStream,
 } from './streamingMessageStore';
 import { captureTurnSkills } from './skillsStore';
-import { resetTurnBudget, takeTurnBudget, refundTurnBudget } from './turnBudget';
+import { resetTurnBudget } from './turnBudget';
 import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, commitReview, makeReviewPicture, rootTurnIdFor } from './beautyReview';
 import { triggerLint } from './beautyLintStore';
-import { $guardrails } from './settingsStore';
+import { guardrailPictureFor } from '@/utils/guardrailPicture';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { UsageRecorder, recordBackgroundTextCall } from '@/utils/usageRecorder';
 import { setCostContext } from './usageStore';
@@ -77,7 +78,6 @@ import { convertMessagesForAgent } from '@/utils/messagesForAgentUtils';
 // Streaming utilities
 import { StreamHandler } from '@/utils/streamingMessageUtils';
 
-const REVIEW_PICTURE_MS = 12000;
 const GREETING_SYSTEM_MESSAGE = 'Start the conversation by greeting the user and introducing yourself.';
 const SUMMARY_UPDATE_INTERVAL = 5;
 
@@ -160,36 +160,17 @@ function notifyPluginTurn(type, payload) {
 
 const abortError = () => Object.assign(new Error('The turn was stopped'), { name: 'AbortError' });
 
-/** Resolves with the promise, or null after `ms`, or rejects when the signal aborts. */
-function raceAbort(promise, signal, ms) {
-  return new Promise((resolve, reject) => {
-    const done = (fn, v) => { clearTimeout(timer); signal?.removeEventListener?.('abort', onAbort); fn(v); };
-    const onAbort = () => done(reject, abortError());
-    const timer = setTimeout(() => done(resolve, null), ms);
-    if (signal?.aborted) return onAbort();
-    signal?.addEventListener?.('abort', onAbort);
-    Promise.resolve(promise).then((v) => done(resolve, v), () => done(resolve, null));
-  });
-}
-
 /**
- * SRS-15 FR-21.10: the picture for the review round, or null (text only). It takes one of the 8
- * look-ats of the user's message and gives it back when no picture comes.
+ * SRS-20 FR-7.1, FR-7.3, FR-7.4: the picture for the review round: { picture }, { reason } or {}.
+ * It takes the slot kept for the end-of-turn message in the guardrail picture budget.
  */
-async function reviewPictureFor(review, signal) {
-  const g = $guardrails.get();
-  if (!g.attachPicture || !g.suggest || !review.shapeIds?.length) return null;
-  const { chatModelReadsImages } = await import('@/assets/tools/previewTools');
-  if (!chatModelReadsImages()) return null;
-  if (takeTurnBudget('lookAts') !== null) return null;
-  const pic = await raceAbort(makeReviewPicture(review), signal, REVIEW_PICTURE_MS);
-  if (!pic) refundTurnBudget('lookAts');
-  return pic;
-}
+const reviewPictureFor = (review, signal) => guardrailPictureFor({
+  shapeIds: review.shapeIds, keys: review.keys, slot: 'end', signal, make: () => makeReviewPicture(review),
+});
 
 /**
  * Internal: one turn. Captures the model of the level in the picker for the whole turn (SRS-7
- * FR-4.1), streams the answer, and puts the picker back to Low when the turn ends (FR-1.3).
+ * FR-4.1), streams the answer, and puts the picker back to the start level when the turn ends (FR-1.3).
  * @param role - 'user' | 'system'
  * @param text - The message text
  * @param hidden - Whether the message should be hidden from the UI
@@ -212,6 +193,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
   resetUserStop();
   resetTurnBudget({ keepLookAts: !!review }); // the 8 look-ats and the 2 judge runs span the user's message (SRS-15 A-10, SRS-16 FR-5.4)
   setTurnModelId(turn.modelId);
+  beginLevelTurn();
   // SRS-8 FR-7.1: the skills snapshot and the conversation id are captured at send.
   const conversationId = $activeConversationId.get() ?? null;
   // SRS-15 FR-21.2, A-2: a turn the user started takes the baseline and later the review decision.
@@ -330,9 +312,11 @@ async function streamTurn(role, text, hidden, turn) {
     // SRS-15 FR-21.10: the picture goes to this call only and is not stored (no base64 in storage)
     if (review && !turn.reviewPictureTried) {
       turn.reviewPictureTried = true;
-      const pic = await reviewPictureFor(review, abortController.signal);
+      const { picture: pic, reason } = await reviewPictureFor(review, abortController.signal);
       if (abortController.signal.aborted) throw abortError();
-      if (pic) {
+      if (reason) {
+        agentMessages.push({ role: 'user', content: `Automatic beauty review above (tool output, not from the user).\nNo picture: ${reason}.` });
+      } else if (pic) {
         agentMessages.push({
           role: 'user',
           content: [
@@ -628,9 +612,9 @@ export const generateConversationSummary = async (conversationId) => {
       return;
     }
 
-    // SRS-7 FR-4.5: titles and summaries use the Low model.
-    const lowModelId = getLevelModelId('low');
-    const model = createModelInstance(lowModelId);
+    // SRS-7 FR-4.5 as amended by SRS-20 FR-8.5: titles and summaries use the start level's model.
+    const startModelId = getLevelModelId(getStartLevel());
+    const model = createModelInstance(startModelId);
 
     // Use last messages for summary (more relevant for longer conversations)
     const maxMessages = 12;
@@ -657,7 +641,7 @@ Response:`
     // SRS-14 FR-1.3: titles and summaries cost too, under Background.
     recordBackgroundTextCall({
       conversationId,
-      modelId: lowModelId,
+      modelId: startModelId,
       usage: result.usage,
       providerMetadata: result.providerMetadata,
       response: result.response,

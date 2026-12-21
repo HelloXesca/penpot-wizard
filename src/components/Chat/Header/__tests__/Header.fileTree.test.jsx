@@ -44,40 +44,40 @@ describe('SRS-19 AC-1 the header button', () => {
   it('SRS-19 AC-1 the File hierarchy button is immediately left of Settings', () => {
     const buttons = [...container.querySelectorAll('button')]
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Open file hierarchy', 'Open settings', 'Open conversation history', 'New conversation',
+      'Open diagnosis', 'Open settings', 'Open conversation history', 'New conversation',
     ])
-    expect(buttons[0].title).toBe('File hierarchy')
+    expect(buttons[0].title).toBe('Diagnosis')
   })
 
-  it('SRS-19 AC-1 clicking it opens the panel store, the button becomes "Close file hierarchy", the title reads "File hierarchy" and the session cost is hidden', () => {
+  it('SRS-19 AC-1 clicking it opens the panel store, the button becomes "Close diagnosis", the title reads "Diagnosis" and the session cost is hidden', () => {
     act(() => {
       $activeConversationId.set('conv-x')
       loadUsage('conv-x')
       recordUsage('conv-x', { id: 'u1', agentId: 'director', inputTokens: 10, outputTokens: 1, cost: 0.5, costSource: 'provider' })
     })
-    expect(q('h1').textContent).not.toBe('File hierarchy')
+    expect(q('h1').textContent).not.toBe('Diagnosis')
     const costShown = container.querySelectorAll('button').length
-    click(buttonByLabel('Open file hierarchy'))
+    click(buttonByLabel('Open diagnosis'))
     expect($isFileTreePanelOpen.get()).toBe(true)
-    expect(buttonByLabel('Close file hierarchy')).not.toBeNull()
-    expect(buttonByLabel('Open file hierarchy')).toBeNull()
-    expect(q('h1').textContent).toBe('File hierarchy')
+    expect(buttonByLabel('Close diagnosis')).not.toBeNull()
+    expect(buttonByLabel('Open diagnosis')).toBeNull()
+    expect(q('h1').textContent).toBe('Diagnosis')
     expect(container.querySelectorAll('button').length).toBe(costShown - 1) // cost button gone
-    expect(buttonByLabel('Close file hierarchy').title).toBe('Close file hierarchy')
+    expect(buttonByLabel('Close diagnosis').title).toBe('Close diagnosis')
     act(() => $activeConversationId.set(null))
   })
 
-  it('SRS-19 AC-1 the hover title shows "File hierarchy"', () => {
-    const btn = buttonByLabel('Open file hierarchy')
+  it('SRS-19 AC-1 the hover title shows "Diagnosis"', () => {
+    const btn = buttonByLabel('Open diagnosis')
     act(() => { btn.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
-    expect(q('h1').textContent).toBe('File hierarchy')
+    expect(q('h1').textContent).toBe('Diagnosis')
     act(() => { btn.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })) })
-    expect(q('h1').textContent).not.toBe('File hierarchy')
+    expect(q('h1').textContent).not.toBe('Diagnosis')
   })
 
   it('SRS-19 AC-1 New conversation keeps the accent class', () => {
     expect(buttonByLabel('New conversation').className).toMatch(/newBtn/)
-    for (const label of ['Open file hierarchy', 'Open settings', 'Open conversation history']) {
+    for (const label of ['Open diagnosis', 'Open settings', 'Open conversation history']) {
       expect(buttonByLabel(label).className).not.toMatch(/newBtn/)
     }
   })
@@ -85,14 +85,14 @@ describe('SRS-19 AC-1 the header button', () => {
 
 describe('SRS-19 AC-2 one panel at a time from the header', () => {
   it('SRS-19 AC-2 opening Settings or History from the header closes File hierarchy, and the reverse', () => {
-    click(buttonByLabel('Open file hierarchy'))
+    click(buttonByLabel('Open diagnosis'))
     click(buttonByLabel('Open settings'))
     expect($isSettingsPanelOpen.get()).toBe(true)
     expect($isFileTreePanelOpen.get()).toBe(false)
     click(buttonByLabel('Open conversation history'))
     expect($isConversationHistoryPanelOpen.get()).toBe(true)
     expect($isSettingsPanelOpen.get()).toBe(false)
-    click(buttonByLabel('Open file hierarchy'))
+    click(buttonByLabel('Open diagnosis'))
     expect($isFileTreePanelOpen.get()).toBe(true)
     expect($isConversationHistoryPanelOpen.get()).toBe(false)
     act(() => { openSettingsPanel(); openFileTreePanel(); openConversationHistoryPanel() })

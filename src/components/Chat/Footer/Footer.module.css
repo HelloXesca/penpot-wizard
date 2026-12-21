@@ -74,6 +74,18 @@
   white-space: nowrap;
 }
 
+/* SRS-20 D-16: with one level on, the picker is plain text */
+.levelText {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 12px;
+  color: var(--foreground-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .levelChevron {
   width: 14px;
   height: 14px;

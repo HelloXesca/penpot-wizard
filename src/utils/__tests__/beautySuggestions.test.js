@@ -1,34 +1,38 @@
 // SRS-15 AC-18 (eligibility), AC-19 (the block): src/utils/beautySuggestions.js
+import '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect } from 'vitest'
+import { v2Old } from '@/stores/__tests__/guardrailsTestKit'
+import { withLevelSwitch, withTypeOn } from '@/utils/guardrailSettings'
 import { lintDesign } from '@/plugin/beautyLint'
 import { page, board, text, rect, button } from '@/plugin/__tests__/beautyFixtures'
 import { eligibleSuggestions, formatSuggestionsBlock, isUnitLevel, inSubtree, buildFixRequest, cleanLine, SUGGESTION_MAX_CHARS,
   turnChecks, allFindingsForCheck, formatCheckBlock, leftOutNote, CHECK_MAX_CHARS } from '@/utils/beautySuggestions'
 
-const base = { suggest: true, includeHints: false, rules: {} }
+const V2 = v2Old(null, { judge: true }) // Opinion on, so the confirmed Warning of B-8 is routed
 const f = (key, over = {}) => ({
   key, rule: 'B-1', level: 'warning', shapes: [{ id: 's1', name: 'Buy' }], container: { id: 'c1', name: 'Button' },
   owner: { id: 'u1', name: 'Button', role: 'button', path: ['Home', 'Pricing', 'Button'] },
   measured: { gaps: [40, 32] }, excess: 1, message: '"Buy" is 4 px right of centre in "Button"', fix: { shapeId: 's1', text: 'Move it 4 px left' }, ...over,
 })
 const ctx = (over = {}) => ({ touchedIds: ['s1'], createdIds: [], baseline: { status: 'ok', keys: [] }, ...over })
-const run = (findings, over = {}) => eligibleSuggestions(findings, { settings: base, context: ctx(), ...over })
+const run = (findings, over = {}) => eligibleSuggestions(findings, { v2: V2, context: ctx(), ...over })
 
 describe('SRS-15 AC-18 (eligibility)', () => {
   it('SRS-15 AC-18 FR-21.2: an explicit unitLevel boolean wins: a B-9 off-grid padding hint on a board the agent touched is eligible', () => {
     const hint = f('k9', { rule: 'B-9', level: 'hint', unitLevel: false, shapes: [{ id: 'u1', name: 'Card' }], container: undefined })
-    const inc = { ...base, includeHints: true }
+    const inc = withLevelSwitch(V2, 'B-9', 'hint', 'send', true)
     expect(isUnitLevel(hint)).toBe(false)
-    expect(run([hint], { settings: inc, context: ctx({ touchedIds: ['u1'] }) }).eligible).toHaveLength(1)
-    expect(run([{ ...hint, unitLevel: true }], { settings: inc, context: ctx({ touchedIds: ['u1'] }) }).eligible).toHaveLength(0)
+    expect(run([hint], { v2: inc, context: ctx({ touchedIds: ['u1'] }) }).eligible).toHaveLength(1)
+    expect(run([{ ...hint, unitLevel: true }], { v2: inc, context: ctx({ touchedIds: ['u1'] }) }).eligible).toHaveLength(0)
   })
 
-  it('SRS-15 AC-18 FR-23.2: master off, rule suggest off, and hints without "Include hints" are left out', () => {
+  it('SRS-15 AC-18 FR-23.2: Lint off, the (rule, level) Send switch off, and hints with Hint Send off are left out', () => {
     expect(run([f('k1')]).eligible).toHaveLength(1)
-    expect(run([f('k1')], { settings: { ...base, suggest: false } }).eligible).toHaveLength(0)
-    expect(run([f('k1')], { settings: { ...base, rules: { 'B-1': { suggest: false } } } }).leftOut.switches).toBe(1)
-    expect(run([f('k1', { level: 'hint' })]).leftOut.hints).toBe(1)
-    expect(run([f('k1', { level: 'hint' })], { settings: { ...base, includeHints: true } }).eligible).toHaveLength(1)
+    expect(run([f('k1')], { v2: withTypeOn(V2, 'lint', false) }).eligible).toHaveLength(0)
+    expect(run([f('k1')], { v2: withLevelSwitch(V2, 'B-1', 'warning', 'send', false) }).leftOut.notSent).toBe(1)
+    expect(run([f('k1', { level: 'hint' })]).leftOut.notSent).toBe(1)
+    expect(run([f('k1', { level: 'hint' })], { v2: withLevelSwitch(V2, 'B-1', 'hint', 'send', true) }).eligible).toHaveLength(0) // B-1 reports no hint
+    expect(run([f('k1', { rule: 'B-6', level: 'hint' })], { v2: withLevelSwitch(V2, 'B-6', 'hint', 'send', true) }).eligible).toHaveLength(1)
   })
 
   it('SRS-15 AC-18 FR-21.2: a finding already in the baseline is left out; a truncated baseline falls back to shapes made this turn', () => {
@@ -88,7 +92,7 @@ describe('SRS-15 AC-19 the suggestions block (FR-21.6, FR-21.8)', () => {
       'Suggestions from the beauty linter about what changed in this turn. They can be wrong.',
       'For each: fix it, or call dismiss-suggestion with its key and a short reason.',
       'To see one first, call look-at with its shape ids and overlay "findings".',
-      '- [k7f2] Off centre (warning), Home \u203a Pricing \u203a Button: "Buy" is 4 px right of centre in "Button". Fix: Move it 4 px left. {"ids":["s1","c1"],"gaps":[40,32]}',
+      '- [k7f2] Off centre (Warning), Home \u203a Pricing \u203a Button: "Buy" is 4 px right of centre in "Button". Fix: Move it 4 px left. {"ids":["s1","c1"],"gaps":[40,32]}',
       '</beauty-suggestions>',
     ].join('\n'))
   })
@@ -137,7 +141,7 @@ describe('SRS-15 AC-19 the suggestions block (FR-21.6, FR-21.8)', () => {
 
 describe('SRS-15 AC-18 FR-21.2: turnChecks', () => {
   const verdict = (finding, context) => {
-    const e = eligibleSuggestions([finding], { settings: base, context }).eligible.length === 1
+    const e = eligibleSuggestions([finding], { v2: V2, context }).eligible.length === 1
     const t = turnChecks(finding, context)
     return { e, t: !t.inBaseline && t.touched }
   }
@@ -162,16 +166,16 @@ describe('SRS-15 AC-18 FR-21.2: turnChecks', () => {
 })
 
 describe('SRS-15 AC-19 FR-21.11: allFindingsForCheck and the beauty-check block', () => {
-  const all = (findings, over = {}) => allFindingsForCheck(findings, { settings: base, context: ctx({ touchedIds: ['s1', 'c1', 's3'], baseline: { status: 'ok', keys: ['k2'] } }), ...over })
+  const all = (findings, over = {}) => allFindingsForCheck(findings, { v2: V2, context: ctx({ touchedIds: ['s1', 'c1', 's3'], baseline: { status: 'ok', keys: ['k2'] } }), ...over })
 
   it('SRS-15 AC-19 FR-21.11: allFindingsForCheck tags and sorts', () => {
     const list = [
       f('k1', { excess: 1 }),
       f('k2', { excess: 9 }),
-      f('k3', { level: 'hint', excess: 2 }),
-      f('k4', { level: 'hint', shapes: [{ id: 's9', name: 'x' }], container: undefined, excess: 3 }),
+      f('k3', { rule: 'B-6', level: 'hint', excess: 2 }),
+      f('k4', { rule: 'B-6', level: 'hint', shapes: [{ id: 's9', name: 'x' }], container: undefined, excess: 3 }),
       f('k5', { excess: 5 }),
-      f('k6', { level: 'hint', excess: 4 }),
+      f('k6', { rule: 'B-6', level: 'hint', excess: 4 }),
       f('k7', { excess: 7, stale: true }),
     ]
     const { findings, counts } = all(list, { dismissed: { k5: { reason: 'on purpose' } }, ignored: { k6: { reason: 'hide' } } })
@@ -180,16 +184,17 @@ describe('SRS-15 AC-19 FR-21.11: allFindingsForCheck and the beauty-check block'
     expect(findings.find((t) => t.finding.key === 'k5').closed).toEqual({ by: 'agent', reason: 'on purpose' })
     expect(findings.find((t) => t.finding.key === 'k6').closed).toEqual({ by: 'user', reason: 'hidden for now' })
     expect(findings.find((t) => t.finding.key === 'k7').stale).toBe(true)
-    expect(counts).toEqual({ open: 5, warnings: 3, hints: 2, new: 3, older: 2, notTracked: 0, dismissed: 1, ignored: 1, stale: 1 })
+    expect(counts).toEqual({ open: 5, issues: 0, warnings: 3, hints: 2, new: 3, older: 2, notTracked: 0, dismissed: 1, ignored: 1, stale: 1 })
   })
 
   it('SRS-15 AC-19 FR-23.2: switches, no context and a bad key', () => {
-    const r1 = all([f('k1')], { settings: { ...base, suggest: false } })
+    const r1 = all([f('k1')], { v2: withTypeOn(V2, 'lint', false) })
     expect(r1.findings).toHaveLength(0)
-    expect(r1.leftOut.switches).toBe(1)
-    const r2 = all([f('k1')], { settings: { ...base, rules: { 'B-1': { suggest: false } } } })
-    expect(r2.leftOut.switches).toBe(1)
-    const r3 = all([f('k1'), f('k3', { level: 'hint' })], { context: null })
+    expect(r1.leftOut.off).toBe(1)
+    const off = ['show', 'send', 'end'].reduce((v, c) => withLevelSwitch(v, 'B-1', 'warning', c, false), V2)
+    const r2 = all([f('k1')], { v2: off })
+    expect(r2.leftOut.off).toBe(1)
+    const r3 = all([f('k1'), f('k3', { rule: 'B-6', level: 'hint' })], { context: null })
     expect(r3.findings.map((t) => t.age)).toEqual(['unknown', 'unknown'])
     expect(r3.counts.notTracked).toBe(r3.counts.open)
     expect(all([f('bad key')]).leftOut.badKey).toBe(1)
@@ -202,8 +207,8 @@ describe('SRS-15 AC-19 FR-21.11: allFindingsForCheck and the beauty-check block'
     'Fix or dismiss the new ones. Change older ones only when the user asked you to review or fix that part; otherwise report them.',
     'To dismiss one: dismiss-suggestion with its key and a short reason. Lines without a key are already dismissed or ignored.',
     'To see one first, call look-at with its shape ids and overlay "findings".',
-    '- [k7f2] Off centre (warning, new), Home \u203a Pricing \u203a Button: "Buy" is 4 px right of centre in "Button". Fix: Move it 4 px left. {"ids":["s1","c1"],"gaps":[40,32]}',
-    '- Off centre (warning, dismissed by agent: "on purpose"), Home \u203a Pricing \u203a Button: "Buy" is 4 px right of centre in "Button". {"ids":["s1","c1"]}',
+    '- [k7f2] Off centre (Warning, new), Home \u203a Pricing \u203a Button: "Buy" is 4 px right of centre in "Button". Fix: Move it 4 px left. {"ids":["s1","c1"],"gaps":[40,32]}',
+    '- Off centre (Warning, dismissed by agent: "on purpose"), Home \u203a Pricing \u203a Button: "Buy" is 4 px right of centre in "Button". {"ids":["s1","c1"]}',
     '</beauty-suggestions>',
   ].join('\n')
 
@@ -221,18 +226,18 @@ describe('SRS-15 AC-19 FR-21.11: allFindingsForCheck and the beauty-check block'
   it('SRS-15 AC-19 FR-21.6: tags', () => {
     const un = formatCheckBlock(all([f('k1')], { context: null }).findings).block
     expect(un).toContain("not tracked: this turn's changes are unknown, so it may be yours or older.")
-    expect(un).toContain('(warning, not tracked)')
+    expect(un).toContain('(Warning, not tracked)')
     const { findings } = all([
-      f('k3', { level: 'hint', shapes: [{ id: 's9', name: 'x' }], container: undefined }),
+      f('k3', { rule: 'B-6', level: 'hint', shapes: [{ id: 's9', name: 'x' }], container: undefined }),
       f('k1', { stale: true }),
-      f('k4', { level: 'hint' }),
+      f('k4', { rule: 'B-6', level: 'hint' }),
       f('k5'),
     ], { ignored: { k4: { reason: 'hide' }, k5: { reason: 'ok' } } })
     const { block } = formatCheckBlock(findings)
-    expect(block).toContain('(hint, older)')
-    expect(block).toContain('(warning, new, may be out of date)')
-    expect(block).toContain('(hint, ignored by user: hidden for now)')
-    expect(block).toContain('(warning, ignored by user: not a problem)')
+    expect(block).toContain('(Hint, older)')
+    expect(block).toContain('(Warning, new, may be out of date)')
+    expect(block).toContain('(Hint, ignored by user: hidden for now)')
+    expect(block).toContain('(Warning, ignored by user: not a problem)')
   })
 
   it('SRS-15 AC-19 FR-21.6: caps at 40 lines and 8,000 characters', () => {
@@ -264,46 +269,60 @@ describe('SRS-15 AC-19 FR-21.11: allFindingsForCheck and the beauty-check block'
   it('SRS-15 AC-19 FR-21.1: leftOutNote counts by kind and the parts sum to the total', () => {
     expect(leftOutNote({})).toBe('')
     expect(leftOutNote({ baseline: 1 })).toBe('1 other finding is not listed here: 1 from before this turn or about shapes you did not change. Call beauty-check to see every finding.')
-    expect(leftOutNote({ baseline: 1, hints: 4 })).toBe('5 other findings are not listed here: 1 from before this turn or about shapes you did not change, 4 hints. Call beauty-check to see every finding.')
-    const full = leftOutNote({ baseline: 1, untouched: 2, hints: 3, switches: 4, dismissed: 5, ignored: 6, stale: 7, untracked: 8 })
-    expect(full).toBe('36 other findings are not listed here: 3 from before this turn or about shapes you did not change, 3 hints, 4 from rules that are switched off, 11 already dismissed or ignored, 7 that may be out of date, 8 not tracked (this turn\'s changes are unknown). Call beauty-check to see every finding.')
-    const nums = [3, 3, 4, 11, 7, 8]
-    expect(nums.reduce((a, b) => a + b, 0)).toBe(36)
+    expect(leftOutNote({ baseline: 1, notSent: 4 })).toBe('5 other findings are not listed here: 1 from before this turn or about shapes you did not change, 4 set not to be sent. Call beauty-check to see every finding.')
+    const full = leftOutNote({ baseline: 1, untouched: 2, notSent: 4, dismissed: 5, ignored: 6, stale: 7, untracked: 8 })
+    expect(full).toBe('33 other findings are not listed here: 3 from before this turn or about shapes you did not change, 4 set not to be sent, 11 already dismissed or ignored, 7 that may be out of date, 8 not tracked (this turn\'s changes are unknown). Call beauty-check to see every finding.')
+    const nums = [3, 4, 11, 7, 8]
+    expect(nums.reduce((a, b) => a + b, 0)).toBe(33)
   })
 })
 
-describe('SRS-16 AC-9 FR-9.2 promoted: a hint the judge confirmed passes the hints test', () => {
-  const hint = (key = 'kh', over = {}) => f(key, { level: 'hint', ...over })
-  const pro = (findings, promoted, over = {}) => eligibleSuggestions(findings, { settings: base, context: ctx(), promoted, ...over })
-
-  it('SRS-16 AC-9 FR-9.2: a promoted hint passes with "Include hints" off, as an array or a Set; others still do not', () => {
-    expect(pro([hint()], ['kh']).eligible).toHaveLength(1)
-    expect(pro([hint()], new Set(['kh'])).eligible).toHaveLength(1)
-    expect(pro([hint()], ['other']).leftOut.hints).toBe(1)
-    expect(pro([hint()], null).leftOut.hints).toBe(1)
-    expect(pro([hint('ka'), hint('kb')], ['kb']).eligible.map((x) => x.key)).toEqual(['kb'])
+describe('SRS-20 AC-4 level words', () => {
+  it('SRS-20 AC-4 FR-4.5: a block line carries Issue, Warning or Hint and the key does not change', () => {
+    const lines = formatSuggestionsBlock([f('k1'), f('k2', { rule: 'B-6', level: 'hint' }), f('k3', { level: 'issue' })]).block.split('\n').filter((l) => l.startsWith('- ['))
+    expect(lines[0]).toContain('[k1] Off centre (Warning),')
+    expect(lines[1]).toContain('[k2] Grouping (Hint),')
+    expect(lines[2]).toContain('[k3] Off centre (Issue),')
+    const { findings } = allFindingsForCheck([f('k1'), f('k2', { rule: 'B-6', level: 'hint' })], { v2: V2, context: ctx() })
+    expect(findings.map((t) => t.finding.key)).toEqual(['k1', 'k2'])
+    expect(formatCheckBlock(findings).block).toContain('(Hint, new)')
   })
-
-  it('SRS-16 AC-9 FR-9.2: a promoted hint still fails every later test', () => {
-    const p = ['kh']
-    expect(pro([hint('kh', { stale: true })], p).leftOut.stale).toBe(1)
-    expect(pro([hint()], p, { dismissed: { kh: { reason: 'r' } } }).leftOut.dismissed).toBe(1)
-    expect(pro([hint()], p, { ignored: { kh: { reason: 'hide' } } }).leftOut.ignored).toBe(1)
-    expect(pro([hint()], p, { context: null }).leftOut.untracked).toBe(1)
-    expect(pro([hint()], p, { context: ctx({ baseline: { status: 'ok', keys: ['kh'] } }) }).leftOut.baseline).toBe(1)
-    expect(pro([hint()], p, { context: ctx({ touchedIds: ['zzz'] }) }).leftOut.untouched).toBe(1)
+  it('SRS-20 AC-4 FR-4.5: check order is Warning, Hint (no lint rule reports an Issue), new before older inside a level', () => {
+    const list = [
+      f('k1', { rule: 'B-6', level: 'hint' }), f('k2', { shapes: [{ id: 's9', name: 'x' }], container: undefined }),
+      f('k3'), f('k4', { rule: 'B-6', level: 'hint', shapes: [{ id: 's9', name: 'x' }], container: undefined }),
+    ]
+    const { findings, counts } = allFindingsForCheck(list, { v2: V2, context: ctx() })
+    expect(findings.map((t) => t.finding.key)).toEqual(['k3', 'k2', 'k1', 'k4'])
+    expect(counts).toMatchObject({ open: 4, issues: 0, warnings: 2, hints: 2 })
   })
+})
 
-  it('SRS-16 AC-9 FR-9.2: the master switch and the rule switch still win', () => {
-    expect(pro([hint()], ['kh'], { settings: { ...base, suggest: false } }).leftOut.switches).toBe(1)
-    expect(pro([hint()], ['kh'], { settings: { ...base, rules: { 'B-1': { suggest: false } } } }).leftOut.switches).toBe(1)
+describe('SRS-20 AC-5 routing by (rule, level)', () => {
+  const hint = (key = 'kh') => f(key, { rule: 'B-6', level: 'hint' })
+  it('SRS-20 AC-5 FR-5.1: a hint with Hint Send off is left out of channel A and counted in notSent; the full check lists it', () => {
+    const r = run([hint(), f('k1')])
+    expect(r.eligible.map((x) => x.key)).toEqual(['k1'])
+    expect(r.leftOut.notSent).toBe(1)
+    expect(allFindingsForCheck([hint()], { v2: V2, context: ctx() }).findings).toHaveLength(1)
   })
-
-  it('SRS-16 AC-9 FR-9.2: promoted for a warning or an unknown key changes nothing; without it the result is the same as before', () => {
-    const list = [f('k1'), hint('k2'), f('k3', { stale: true })]
-    const plain = eligibleSuggestions(list, { settings: base, context: ctx() })
-    expect(pro(list, ['k1', 'nope'])).toEqual(plain)
-    expect(pro(list, undefined)).toEqual(plain)
-    expect(pro(list, [])).toEqual(plain)
+  it('SRS-20 AC-5 FR-5.9: a rule with every switch off is not listed on request', () => {
+    const off = ['show', 'send', 'end'].reduce((v, c) => withLevelSwitch(v, 'B-1', 'warning', c, false), V2)
+    const r = allFindingsForCheck([f('k1')], { v2: off, context: ctx() })
+    expect(r.findings).toHaveLength(0)
+    expect(r.leftOut.off).toBe(1)
+  })
+  it('SRS-20 AC-5 FR-5.3: the end column reads End switches, not Send', () => {
+    expect(run([f('k1')], { column: 'end' }).leftOut.notSent).toBe(1)
+    const endOn = withLevelSwitch(V2, 'B-1', 'warning', 'end', true)
+    expect(run([f('k1')], { v2: endOn, column: 'end' }).eligible).toHaveLength(1)
+    const sendOff = withLevelSwitch(endOn, 'B-1', 'warning', 'send', false)
+    expect(run([f('k1')], { v2: sendOff, column: 'end' }).eligible).toHaveLength(1)
+    expect(run([f('k1')], { v2: sendOff }).eligible).toHaveLength(0)
+  })
+  it('SRS-20 AC-5 FR-5.3 D-7: a resent line is tagged "given earlier, still open"', () => {
+    const { block } = formatSuggestionsBlock([f('k1'), f('k2')], { resent: new Set(['k1']) })
+    expect(block).toContain('[k1] Off centre (Warning, given earlier, still open),')
+    expect(block).toContain('[k2] Off centre (Warning),')
   })
 })

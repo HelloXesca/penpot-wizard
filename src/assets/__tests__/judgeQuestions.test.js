@@ -3,7 +3,7 @@
 // What a machine cannot check (spike S-2 and review): one concern per question, positive phrasing
 // of the meaning, and that a rewording means the same as its original.
 import { describe, it, expect } from 'vitest'
-import { QUESTION_SET, JUDGE_MODELS, allQuestions, questionSetVersion } from '@/assets/judgeQuestions'
+import { QUESTION_SET, JUDGE_MODELS, DECISION_MODELS, allQuestions, questionSetVersion } from '@/assets/judgeQuestions'
 import { fnv1a36 } from '@/utils/judgeHash'
 import { findingKey } from '@/plugin/beautyRules/shared'
 
@@ -168,5 +168,15 @@ describe('SRS-16 AC-12 the question set', () => {
 
   it('SRS-16 AC-12 fnv1a36 matches findingKey', () => {
     expect('k' + fnv1a36('B-1|v||L:|R:|H:')).toBe(findingKey({ rule: 'B-1', variant: 'v', shapeIds: [] }))
+  })
+})
+
+describe('SRS-20 AC-10 decision models list', () => {
+  it('SRS-20 FR-9.3: the OpenRouter list reads "provider: name" and uses the judge slugs', () => {
+    expect(DECISION_MODELS.map((m) => `${m.provider}: ${m.name}`)).toEqual([
+      'OpenAI: openai/gpt-6-luna-decisions',
+      'TypeSafe: typesafe/jev-1.14',
+    ])
+    for (const m of DECISION_MODELS) expect(m.name).toBe(JUDGE_MODELS[m.id].openrouter)
   })
 })
