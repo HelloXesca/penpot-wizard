@@ -25,7 +25,8 @@ import {
   $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, resetGivenForMessage,
   setSuggestionContextProvider, setTurnProbe,
 } from '@/stores/beautyLintStore';
-import { eligibleSuggestions, formatSuggestionsBlock, findingShapeIds } from '@/utils/beautySuggestions';
+import { eligibleSuggestions, formatSuggestionsBlock } from '@/utils/beautySuggestions';
+import { pictureParts } from '@/utils/guardrailPicture';
 import { takeTurnBudget } from '@/stores/turnBudget';
 import {
   judgeAvailability, runJudge, recordJudgements, judgedThisMessage, lastJudgeContext, resetJudgeForMessage,
@@ -145,8 +146,6 @@ export const reviewText = (block) => [
   'Fix the ones that are real, yourself or through the specialist that drew the shapes. Dismiss the others with dismiss-suggestion and a short reason. Then tell the user in a few lines what you fixed and what you dismissed and why. Do not start other work.',
 ].join('\n');
 
-const pictureIds = (given) => [...new Set(given.map((f) => f.fix?.shapeId ?? f.shapes?.[0]?.id ?? findingShapeIds(f)[0]).filter(Boolean))].slice(0, PICTURE_SHAPES);
-
 async function decide(args, { fromReviewEnd = false } = {}) {
   const { turnId, outcome, userStopped, directorId, directorCanDismiss } = args;
   if (st.turnId !== turnId) return null;
@@ -215,8 +214,8 @@ async function decide(args, { fromReviewEnd = false } = {}) {
   return {
     text: reviewText([block, judgedPart?.block].filter(Boolean).join('\n')),
     count: given.length + (judgedPart?.given.length ?? 0),
-    keys: given.map((f) => f.key),
-    shapeIds: pictureIds(given),
+    keys: [...given, ...(judgedPart?.given ?? []).filter((i) => !i.own)].map((f) => f.key),
+    shapeIds: pictureParts([...given, ...(judgedPart?.given ?? [])], PICTURE_SHAPES),
   };
 }
 

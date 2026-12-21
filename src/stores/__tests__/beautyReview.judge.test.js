@@ -4,6 +4,8 @@
 import '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
+// SRS-20 FR-7: these tests are not about pictures; the picture path would load lookAtTool and leave timers behind
+vi.mock('@/utils/guardrailPicture', async (orig) => ({ ...(await orig()), guardrailPictureFor: async () => ({}) }))
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class {} }))
 
@@ -84,8 +86,8 @@ describe('SRS-16 AC-5 the review round with judgements (FR-5.3, R-14)', () => {
     expect(r.text).toContain('<beauty-judgements judge="luna"')
     expect(r.text).not.toContain('<beauty-suggestions>')
     expect(r.count).toBeGreaterThan(0)
-    expect(r.keys).toEqual([])
-    expect(r.shapeIds).toEqual([])
+    expect(r.keys).toEqual(['kbala1']) // SRS-20 FR-7: the judged maths keys go to the picture
+    expect(r.shapeIds.length).toBeGreaterThan(0)
   })
 
   it('SRS-16 AC-5: with maths suggestions the judgements come after the suggestions block; count is the sum', async () => {
@@ -95,7 +97,7 @@ describe('SRS-16 AC-5 the review round with judgements (FR-5.3, R-14)', () => {
     const j = r.text.indexOf('<beauty-judgements')
     expect(s).toBeGreaterThan(0)
     expect(j).toBeGreaterThan(s)
-    expect(r.keys).toEqual(['kwarn1'])
+    expect(r.keys).toEqual(['kwarn1', 'kbala3'])
     const judged = keysOf(r.text.slice(j))
     expect(r.count).toBe(1 + judged.length)
     expect(r.shapeIds).toEqual(['a1'])
@@ -418,7 +420,7 @@ describe('SRS-16 AC-9 NFR-1: the judge never changes the maths review (property,
       const on = results[true]
       if (off) {
         expect(on, `seed ${seed}`).not.toBeNull()
-        expect(on.keys, `seed ${seed}`).toEqual(off.keys)
+        expect(on.keys.slice(0, off.keys.length), `seed ${seed}`).toEqual(off.keys) // judged maths keys follow (SRS-20 FR-7)
         expect(on.text.match(SUGG)?.[0], `seed ${seed}`).toBe(off.text.match(SUGG)?.[0])
         seen.maths += 1
       } else seen.noMaths += 1

@@ -6,6 +6,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class {} }))
+const pic = vi.hoisted(() => ({ fn: null }))
+vi.mock('@/utils/guardrailPicture', async (orig) => {
+  const actual = await orig()
+  pic.fn = vi.fn(async () => ({}))
+  return { ...actual, guardrailPictureFor: (...a) => pic.fn(...a) }
+})
 
 const store = await import('@/stores/beautyLintStore')
 const settings = await import('@/stores/settingsStore')
@@ -35,6 +41,7 @@ const setup = (opts = {}) => {
 }
 
 beforeEach(() => {
+  pic.fn.mockReset().mockResolvedValue({})
   fetchStub = noNetwork(vi)
   store.__resetBeautyLint()
   J.__resetJudgeStore()
@@ -400,5 +407,30 @@ describe('SRS-20 AC-7 which questions a request asks (FR-6.3, FR-6.4, FR-5.9)', 
     // a run that stops because nothing is asked while the gate is open says so neutrally
     expect(JUDGE_MESSAGES.noneAsked).toBe('No Opinion rule is set for this run.')
     expect(judgeResultText({ run: { status: 'off', offReason: 'none-asked' } })).toBe(JUDGE_MESSAGES.noneAsked)
+  })
+})
+
+describe('SRS-20 AC-8 the judge picture (FR-7.1, FR-7.5)', () => {
+  it('SRS-20 AC-8: one picture call with the judgements, then toModelOutput is set', async () => {
+    const r = await run(IN('A'), { toolCallId: 'j1' })
+    expect(r.payload.count).toBeGreaterThan(0)
+    expect(pic.fn).toHaveBeenCalledTimes(1)
+    const a = pic.fn.mock.calls[0][0]
+    expect(a).toMatchObject({ slot: 'turn', toolCallId: 'j1' })
+    expect(a.shapeIds.length).toBeGreaterThan(0)
+    expect(typeof tools.judgeTools[0].toModelOutput).toBe('function')
+  })
+
+  it('SRS-20 AC-8: a reason is appended to the judgements; the call still succeeds', async () => {
+    pic.fn.mockResolvedValue({ reason: 'it took too long' })
+    const r = await run(IN('A'), { toolCallId: 'j1' })
+    expect(r.success).toBe(true)
+    expect(r.payload.judgements.split('\n').at(-1)).toBe('No picture: it took too long.')
+  })
+
+  it('SRS-20 AC-8: a refusal makes no picture call', async () => {
+    setType(settings, 'opinion', false)
+    await run(IN('A'), { toolCallId: 'j1' })
+    expect(pic.fn).not.toHaveBeenCalled()
   })
 })
