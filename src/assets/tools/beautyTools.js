@@ -13,6 +13,7 @@ import {
 import { typeOn } from '@/utils/guardrailSettings';
 import { lintRuleIds, lintWanted, rulesOffNames } from '@/utils/guardrailRouting';
 import { checkLayoutHooks } from './functionTools';
+import { guardrailPictureFor, withPictureLine, pictureParts, guardrailToModelOutput } from '@/utils/guardrailPicture';
 
 export const BEAUTY_TOOL_IDS = ['beauty-check', 'dismiss-suggestion'];
 const OFF_TEXT = 'Lint rules are off in Settings > Guardrails.';
@@ -47,7 +48,7 @@ export async function suggestionsFor({ shapeId } = {}, options) {
     if (given.length) recordGiven(getActiveConversationId(), given, { channel: 'A', agentId: agentOf(options) });
     const note = leftOutNote(leftOut);
     const text = [block || NO_SUGGESTIONS, ...(note ? [note] : [])].join('\n');
-    return { text, count: given.length, more, leftOut };
+    return { text, count: given.length, more, leftOut, given };
   } catch {
     return { text: UNAVAILABLE, count: 0, more: 0, leftOut: {}, failed: true };
   }
@@ -73,10 +74,20 @@ export async function fullCheckFor({ shapeId } = {}, options) {
     const { findings: tagged, counts } = allFindingsForCheck(findings, { v2, ignored: file.ignored, dismissed: file.dismissed, context });
     const { block, given, listed, more } = formatCheckBlock(tagged, { scope: shapeId ? 'shape' : 'page' });
     if (given.length) recordGiven(getActiveConversationId(), given, { channel: 'C', agentId: agentOf(options) });
-    return { text: [block || empty, ...notes].join('\n'), count: given.length, more, total: listed + more, counts, rulesOff };
+    return { text: [block || empty, ...notes].join('\n'), count: given.length, more, total: listed + more, counts, rulesOff, given };
   } catch {
     return { ...none, text: UNAVAILABLE, failed: true };
   }
+}
+
+/** FR-7.1, FR-7.2: the block text, with the "No picture" line when a picture was due and not made. */
+async function textWithPicture(r, options) {
+  const given = r.given ?? [];
+  const pic = await guardrailPictureFor({
+    shapeIds: pictureParts(given), keys: given.map((f) => f.key), slot: 'turn',
+    toolCallId: options?.toolCallId, signal: options?.abortSignal,
+  });
+  return withPictureLine(r.text, pic);
 }
 
 export async function runBeautyCheck({ shapeId } = {}, options) {
@@ -89,7 +100,7 @@ export async function runBeautyCheck({ shapeId } = {}, options) {
     success: true,
     message,
     payload: {
-      suggestions: r.text, count: r.count, more: r.more, total: r.total, counts: r.counts, rulesOff: r.rulesOff,
+      suggestions: await textWithPicture(r, options), count: r.count, more: r.more, total: r.total, counts: r.counts, rulesOff: r.rulesOff,
       ...(r.off ? { suggestionsOff: true } : {}),
     },
   };
@@ -107,11 +118,12 @@ export function installCheckLayoutSuggestions() {
     if (!response?.success || response.payload?.pluginUnavailable) return response;
     try {
       const r = await suggestionsFor(input, options);
-      return { ...response, payload: { ...(response.payload ?? {}), suggestions: r.text } };
+      return { ...response, payload: { ...(response.payload ?? {}), suggestions: await textWithPicture(r, options) } };
     } catch {
       return response;
     }
   };
+  checkLayoutHooks.toModelOutput = guardrailToModelOutput;
 }
 installCheckLayoutSuggestions();
 
@@ -119,11 +131,12 @@ export const beautyTools = [
   {
     id: 'beauty-check',
     name: 'beautyCheck',
-    description: 'Read only. Runs the beauty linter on the current page, or on one shape and everything below it, and returns every finding in a <beauty-suggestions> block: off-centre content, nearly aligned edges, uneven spacing, low text contrast, type sizes too close, line length, grouping, balance, colour harmony, near-duplicate values, alignment lines and repeated parts. Lists warnings and hints, also findings from before this turn. Each is tagged new (it appeared in this turn on shapes you changed) or older; findings already dismissed or ignored are shown without a key. Use it when the user asks to review, check or polish a design, or to see what check-layout did not list. Findings can be wrong: fix the real ones that the user\'s request covers, and dismiss false ones with dismiss-suggestion. At most 40 findings per call; pass shapeId to narrow.',
+    description: 'Read only. Runs the beauty linter on the current page, or on one shape and everything below it, and returns every finding in a <beauty-suggestions> block: off-centre content, nearly aligned edges, uneven spacing, low text contrast, type sizes too close, line length, grouping, balance, colour harmony, near-duplicate values, alignment lines and repeated parts. Lists warnings and hints, also findings from before this turn. Each is tagged new (it appeared in this turn on shapes you changed) or older; findings already dismissed or ignored are shown without a key. Use it when the user asks to review, check or polish a design, or to see what check-layout did not list. Findings can be wrong: fix the real ones that the user\'s request covers, and dismiss false ones with dismiss-suggestion. At most 40 findings per call; pass shapeId to narrow. With findings the model also gets one picture of the first parts (at most 4 per user message).',
     inputSchema: z.object({
       shapeId: z.string().min(1).optional().describe('Shape to check, with everything below it. Omit for the current page.'),
     }),
     function: runBeautyCheck,
+    toModelOutput: guardrailToModelOutput,
   },
   {
     id: 'dismiss-suggestion',

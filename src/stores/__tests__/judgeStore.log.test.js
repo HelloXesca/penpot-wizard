@@ -7,6 +7,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class {} }))
+// SRS-20 FR-7: this test is about the log, not pictures
+vi.mock('@/utils/guardrailPicture', async (orig) => ({ ...(await orig()), guardrailPictureFor: async () => ({}) }))
 
 const store = await import('@/stores/beautyLintStore')
 const settings = await import('@/stores/settingsStore')

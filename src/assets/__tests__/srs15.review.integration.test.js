@@ -27,7 +27,8 @@ let modelPlan = 'dismiss'
 const model = new MockLanguageModelV3({
   doStream: async ({ prompt }) => {
     prompts.push(prompt)
-    const lastInput = [...prompt].reverse().find((m) => m.role === 'system' || m.role === 'user')
+    // SRS-20 FR-7: the review may be followed by a user message that holds its picture or the "No picture" line
+    const lastInput = [...prompt].reverse().find((m) => (m.role === 'system' || m.role === 'user') && !JSON.stringify(m).includes('Automatic beauty review above'))
     const isReview = lastInput?.role === 'system' && JSON.stringify(lastInput).includes('<beauty-suggestions>')
     if (!isReview) {
       present = [FINDING] // the agent drew something: the page has a finding now

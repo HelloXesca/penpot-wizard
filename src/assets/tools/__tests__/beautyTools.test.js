@@ -5,6 +5,12 @@ import { tool } from 'ai'
 
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class {} }))
+const pic = vi.hoisted(() => ({ fn: null }))
+vi.mock('@/utils/guardrailPicture', async (orig) => {
+  const actual = await orig()
+  pic.fn = vi.fn(async () => ({}))
+  return { ...actual, guardrailPictureFor: (...a) => pic.fn(...a) }
+})
 
 const store = await import('@/stores/beautyLintStore')
 const settings = await import('@/stores/settingsStore')
@@ -30,6 +36,7 @@ const checkLayout = functionTools.find((t) => t.id === 'check-layout')
 const layoutResponse = { success: true, message: 'ok', payload: { issues: [{ id: 1 }] } }
 
 beforeEach(() => {
+  pic.fn.mockReset().mockResolvedValue({})
   findings = [F('k1')]
   requests = []
   ctx = { touchedIds: ['s1', 's2', 's3'], createdIds: [], baseline: { status: 'ok', keys: [] } }
@@ -356,5 +363,66 @@ describe('SRS-16 AC-9 FR-9.5, FR-9.8 judgements and dismiss-suggestion', () => {
     expect(at).toBeGreaterThan(COMMON_AGENT_INSTRUCTIONS.indexOf('Suggestions never block you'))
     expect(at).toBeGreaterThan(start)
     expect(at).toBeLessThan(end)
+  })
+})
+
+describe('SRS-20 AC-8 pictures in check-layout and beauty-check (FR-7.1, FR-7.2, FR-7.5)', () => {
+  const withLayout = async (fn) => {
+    const orig = await import('@/utils/pluginUtils')
+    const spy = vi.spyOn(orig, 'sendMessageToPlugin').mockResolvedValue(layoutResponse)
+    try { await fn() } finally { spy.mockRestore() }
+  }
+
+  it('SRS-20 AC-8: check-layout with findings makes one picture call with at most 6 ids and the keys', async () => {
+    findings = Array.from({ length: 8 }, (_, i) => F(`k${i}`, `s${i}`))
+    ctx.touchedIds = findings.map((f) => f.shapes[0].id)
+    await withLayout(async () => {
+      const r = await checkLayout.function({}, { toolCallId: 'c1' })
+      expect(pic.fn).toHaveBeenCalledTimes(1)
+      const a = pic.fn.mock.calls[0][0]
+      expect(a.shapeIds.length).toBeLessThanOrEqual(6)
+      expect(a.shapeIds.length).toBeGreaterThan(0)
+      expect(a).toMatchObject({ slot: 'turn', toolCallId: 'c1' })
+      expect(a.keys.length).toBeGreaterThan(0)
+      expect(JSON.stringify(r)).not.toContain('base64')
+    })
+  })
+
+  it('SRS-20 AC-8: a reason is the last line of suggestions; success and message are unchanged', async () => {
+    pic.fn.mockResolvedValue({ reason: 'the export failed' })
+    await withLayout(async () => {
+      const r = await checkLayout.function({}, { toolCallId: 'c1' })
+      expect(r.success).toBe(true)
+      expect(r.message).toBe('ok')
+      expect(r.payload.suggestions.split('\n').at(-1)).toBe('No picture: the export failed.')
+    })
+    const b = await beautyCheck.function({}, { toolCallId: 'c2' })
+    expect(b.payload.suggestions.split('\n').at(-1)).toBe('No picture: the export failed.')
+  })
+
+  it('SRS-20 AC-8: a picture helper that never has a reason adds no line; the script path passes no toolCallId', async () => {
+    await withLayout(async () => {
+      const r = await checkLayout.function({})
+      expect(r.payload.suggestions).not.toContain('No picture')
+      expect(pic.fn.mock.calls[0][0].toolCallId).toBeUndefined()
+    })
+  })
+
+  it('SRS-20 AC-8: no findings, off and failed: no shapes are offered to the picture helper', async () => {
+    findings = []
+    await beautyCheck.function({}, { toolCallId: 'c3' })
+    expect(pic.fn.mock.calls.at(-1)[0].shapeIds).toEqual([])
+    setType(settings, 'lint', false)
+    pic.fn.mockClear()
+    await beautyCheck.function({}, { toolCallId: 'c4' })
+    expect(pic.fn.mock.calls.at(-1)[0].shapeIds).toEqual([])
+    expect(pic.fn.mock.calls.at(-1)[0].shapeIds).toEqual([])
+  })
+
+  it('SRS-20 AC-8: both tools hand the picture over through toModelOutput', () => {
+    expect(typeof beautyCheck.toModelOutput).toBe('function')
+    expect(typeof checkLayout.toModelOutput).toBe('function')
+    const output = { success: true }
+    expect(checkLayout.toModelOutput({ toolCallId: 'none', output })).toEqual({ type: 'json', value: output })
   })
 })

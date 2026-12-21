@@ -20,6 +20,8 @@
 import '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
+// SRS-20 FR-7: these tests are not about pictures; the picture path would load lookAtTool and leave timers behind
+vi.mock('@/utils/guardrailPicture', async (orig) => ({ ...(await orig()), guardrailPictureFor: async () => ({}) }))
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class {} }))
 

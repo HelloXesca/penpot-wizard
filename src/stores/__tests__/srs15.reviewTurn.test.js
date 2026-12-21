@@ -79,7 +79,7 @@ vi.mock('@/assets/tools/previewTools', () => ({ chatModelReadsImages: () => read
 
 const { sendUserMessage, sendSystemMessage } = await import('@/stores/conversationActionsStore')
 const settings = await import('@/stores/settingsStore')
-const { setOld, setType } = await import('./guardrailsTestKit')
+const { setOld } = await import('./guardrailsTestKit')
 const budget = await import('@/stores/turnBudget')
 
 const TEXT = ['gpt-6-luna', 'gpt-6.3-sol'].map((id) => ({ id, name: id, provider: 'openai' }))
@@ -98,7 +98,7 @@ beforeEach(() => {
   settings.$primaryProvider.set('openai'); settings.$openaiApiKey.set('k'); settings.$isValidatedOpenai.set(true)
   settings.$modelCatalog.set({ openai: { text: TEXT, image: [] } })
   settings.$levelModels.set({})
-  settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, attachPicture: false, rules: {} }) // only attachPicture is still read from the old settings (SRS-20 P3 removes it)
+  settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, rules: {} })
   setOld(settings, { reviewAfterTurn: true })
   settings.resetIntelligenceLevel()
   budget.resetTurnBudget()
@@ -227,74 +227,87 @@ describe('SRS-15 AC-18 the review turn (FR-21.4, FR-21.9)', () => {
   })
 })
 
-describe('SRS-15 AC-23 the review picture (FR-21.10)', () => {
+describe('SRS-15 AC-23, SRS-20 AC-8 the review picture (FR-21.10, FR-7)', () => {
   const imageParts = (messages) => messages.flatMap((m) => (Array.isArray(m.content) ? m.content.filter((p) => p.type === 'image') : []))
-  const withPicture = async () => {
-    settings.setGuardrail('attachPicture', true)
+  const lastText = (messages) => {
+    const m = messages[messages.length - 1]
+    return typeof m.content === 'string' ? m.content : m.content[0].text
+  }
+  const review = async () => {
     R.end.mockResolvedValueOnce(REVIEW)
     await sendUserMessage('x')
   }
 
-  it('SRS-15 AC-23: off by default: no picture is made', async () => {
-    R.end.mockResolvedValueOnce(REVIEW)
-    await sendUserMessage('x')
-    expect(R.picture).not.toHaveBeenCalled()
-    expect(imageParts(streams[1].messages)).toHaveLength(0)
-  })
-
-  it('SRS-15 AC-23: on and the model reads images: one image part for this call only, one look-at taken, nothing stored', async () => {
-    await withPicture()
+  it('SRS-20 AC-8: attachPicture false (the default) still makes the picture; one guardrail picture, no look-at, nothing stored', async () => {
+    await review()
     expect(R.picture).toHaveBeenCalledWith(expect.objectContaining({ shapeIds: ['s1', 's2'], keys: ['k1', 'k2'] }))
-    const parts = imageParts(streams[1].messages)
-    expect(parts).toEqual([{ type: 'image', image: 'B64', mediaType: 'image/png' }])
+    expect(imageParts(streams[1].messages)).toEqual([{ type: 'image', image: 'B64', mediaType: 'image/png' }])
     const last = streams[1].messages[streams[1].messages.length - 1]
     expect(last.role).toBe('user')
     expect(last.content[0].text).toContain('tool output, not from the user')
     expect(last.content[0].text).toContain('PIC TEXT')
     expect(JSON.stringify(added)).not.toContain('B64')
-    expect(budget.getTurnBudgetUse().lookAts).toBe(1)
+    expect(budget.getTurnBudgetUse()).toMatchObject({ guardrailPictures: 1, lookAts: 0 })
   })
 
-  it('SRS-15 AC-23: on and the model does not read images: no picture and no look-at taken', async () => {
+  it('SRS-20 AC-8: the model does not read images: text with the reason, no picture, no budget', async () => {
     reads = false
-    await withPicture()
+    await review()
     expect(R.picture).not.toHaveBeenCalled()
-    expect(budget.getTurnBudgetUse().lookAts).toBe(0)
+    expect(imageParts(streams[1].messages)).toHaveLength(0)
+    expect(lastText(streams[1].messages)).toContain('No picture: the chat model does not read images.')
+    expect(budget.getTurnBudgetUse().guardrailPictures).toBe(0)
   })
 
-  it('SRS-15 AC-23: SRS-20 P2: the picture follows attachPicture only; the Lint type no longer decides it (P3 replaces the setting, FR-7)', async () => {
-    settings.setGuardrail('attachPicture', true)
-    R.end.mockImplementationOnce(async () => { setType(settings, 'lint', false); return REVIEW })
-    await sendUserMessage('x')
-    expect(R.picture).toHaveBeenCalledTimes(1)
-  })
-
-  it('SRS-15 AC-23: at the limit of 8 look-ats the review goes without a picture', async () => {
-    onStream = (n) => { if (n === 1) for (let i = 0; i < 8; i += 1) budget.takeTurnBudget('lookAts') }
-    await withPicture()
-    expect(R.picture).not.toHaveBeenCalled()
-    expect(streams).toHaveLength(2)
-  })
-
-  it('SRS-15 AC-23: a picture that fails gives text only and the look-at is given back', async () => {
+  it('SRS-20 AC-8: a picture that fails or throws gives text with the reason and the budget back', async () => {
     R.picture.mockResolvedValue(null)
-    await withPicture()
+    await review()
     expect(imageParts(streams[1].messages)).toHaveLength(0)
-    expect(budget.getTurnBudgetUse().lookAts).toBe(0)
+    expect(lastText(streams[1].messages)).toContain('No picture: the export failed.')
+    expect(budget.getTurnBudgetUse().guardrailPictures).toBe(0)
     expect(streams).toHaveLength(2)
-  })
-
-  it('SRS-15 AC-23: a picture that throws is the same as none', async () => {
+    streams.length = 0
     R.picture.mockRejectedValue(new Error('no canvas'))
-    await withPicture()
-    expect(imageParts(streams[1].messages)).toHaveLength(0)
+    await review()
+    expect(lastText(streams[1].messages)).toContain('No picture: the export failed.')
     expect(streams).toHaveLength(2)
   })
 
-  it('SRS-15 AC-23: a review with no shapes needs no picture', async () => {
-    settings.setGuardrail('attachPicture', true)
+  it('SRS-20 AC-8: a picture that takes longer than 12 s gives the timeout reason', async () => {
+    vi.useFakeTimers()
+    try {
+      R.picture.mockReturnValue(new Promise(() => {}))
+      R.end.mockResolvedValueOnce(REVIEW)
+      const p = sendUserMessage('x')
+      await vi.advanceTimersByTimeAsync(13000)
+      await p
+      expect(lastText(streams[1].messages)).toContain('No picture: it took too long.')
+      expect(budget.getTurnBudgetUse().guardrailPictures).toBe(0)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('SRS-20 AC-8: 8 look-ats used: the picture is still made (separate budget)', async () => {
+    onStream = (n) => { if (n === 1) for (let i = 0; i < 8; i += 1) budget.takeTurnBudget('lookAts') }
+    await review()
+    expect(imageParts(streams[1].messages)).toHaveLength(1)
+  })
+
+  it('SRS-20 AC-8: 3 turn pictures used in the user turn: the review still gets its picture', async () => {
+    onStream = (n) => { if (n === 1) for (let i = 0; i < 3; i += 1) budget.takeGuardrailPicture('turn') }
+    await review()
+    expect(imageParts(streams[1].messages)).toHaveLength(1)
+    expect(budget.getTurnBudgetUse().guardrailPictures).toBe(4)
+  })
+
+  it('SRS-20 AC-8: a review with no shapes pushes nothing', async () => {
     R.end.mockResolvedValueOnce({ ...REVIEW, shapeIds: [] })
     await sendUserMessage('x')
     expect(R.picture).not.toHaveBeenCalled()
+    expect(JSON.stringify(streams[1].messages)).not.toContain('No picture')
+  })
+
+  it('SRS-20 AC-8 FR-7.1: conversationActionsStore.js no longer reads attachPicture', async () => {
+    const { readFileSync } = await import('node:fs')
+    expect(readFileSync(`${process.cwd()}/src/stores/conversationActionsStore.js`, 'utf8')).not.toContain('attachPicture')
   })
 })

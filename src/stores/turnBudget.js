@@ -9,9 +9,11 @@ export const TURN_LIMITS = {
   scripts: 80,
   lookAts: 8, // SRS-15 FR-24.9: look-at pictures per user message (the review turn it starts included)
   judgeRuns: 2, // SRS-16 FR-5.4: judge runs per user message (the review round's run included)
+  guardrailPictures: 4, // SRS-20 FR-7.3: guardrail pictures per user message, 1 kept for the end-of-turn message
 };
+export const GUARDRAIL_PICTURES_TURN = 3; // tool blocks during the turn: at most 3 of the 4 (D-8)
 
-let used = { delegations: 0, scripts: 0, lookAts: 0, judgeRuns: 0 };
+let used = { delegations: 0, scripts: 0, lookAts: 0, judgeRuns: 0, guardrailPictures: 0, guardrailPicturesEnd: 0 };
 
 /**
  * Called when a turn starts. `keepLookAts` (the name is kept) means the turn belongs to the same
@@ -23,6 +25,8 @@ export const resetTurnBudget = ({ keepLookAts = false } = {}) => {
     scripts: 0,
     lookAts: keepLookAts ? used.lookAts : 0,
     judgeRuns: keepLookAts ? used.judgeRuns : 0,
+    guardrailPictures: keepLookAts ? used.guardrailPictures : 0,
+    guardrailPicturesEnd: keepLookAts ? used.guardrailPicturesEnd : 0,
   };
 };
 
@@ -48,4 +52,31 @@ export function takeTurnBudget(kind) {
   }
   used[kind] += 1;
   return null;
+}
+
+/**
+ * SRS-20 FR-7.3: takes one guardrail picture. slot 'turn' (tool blocks) is allowed while the turn
+ * slots used are under 3; 'end' (the review message) while it has not had its one and the total is
+ * under 4. Returns true when taken.
+ */
+export function takeGuardrailPicture(slot) {
+  const total = used.guardrailPictures;
+  if (slot === 'end') {
+    if (used.guardrailPicturesEnd >= 1 || total >= TURN_LIMITS.guardrailPictures) return false;
+    used.guardrailPictures += 1;
+    used.guardrailPicturesEnd += 1;
+    return true;
+  }
+  if (total - used.guardrailPicturesEnd >= GUARDRAIL_PICTURES_TURN) return false;
+  used.guardrailPictures += 1;
+  return true;
+}
+
+/** Gives back a picture taken with takeGuardrailPicture(slot) that was not made. */
+export function refundGuardrailPicture(slot) {
+  if (slot === 'end') {
+    if (used.guardrailPicturesEnd <= 0) return;
+    used.guardrailPicturesEnd -= 1;
+  } else if (used.guardrailPictures - used.guardrailPicturesEnd <= 0) return;
+  used.guardrailPictures -= 1;
 }
