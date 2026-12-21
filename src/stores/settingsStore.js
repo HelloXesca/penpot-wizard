@@ -433,7 +433,7 @@ export const GUARDRAILS_DEFAULTS = Object.freeze({
   suggest: true, // FR-23.2 master: give suggestions to the agent
   reviewAfterTurn: false, // FR-23.3 (the review round reads it)
   includeHints: false, // FR-23.3
-  attachPicture: false, // FR-23.3 (the review round reads it)
+  attachPicture: false, // legacy key, kept only so old saved settings decode (SRS-20 FR-7: the picture is always sent)
   showRow: true, // FR-10.1
   showHints: true, // FR-10.2
   judge: false, // SRS-16 FR-11.2: the design judge (only active while `suggest` is on)
