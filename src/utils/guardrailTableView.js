@@ -119,6 +119,6 @@ export const headerControlLabel = (column) => `${columnName(column)}: all rules 
 export function opinionStatus(gate) {
   if (!gate || gate.ok || gate.reason === 'off') return null;
   if (gate.reason === 'decisions-off') return { before: 'Not running: Decisions is off in ', after: '.' };
-  if (gate.reason === 'key') return { before: `Not running: needs a valid ${gate.provider || 'provider'} key. Add it in `, after: '.' };
+  if (gate.reason === 'key') return { before: 'Not running: needs a valid key. Add it in ', after: '.' };
   return null;
 }

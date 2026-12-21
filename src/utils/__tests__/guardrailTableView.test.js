@@ -142,8 +142,8 @@ describe('SRS-20 AC-3 the Guardrails table view', () => {
     expect(opinionStatus({ ok: true })).toBeNull();
     expect(opinionStatus({ ok: false, reason: 'off' })).toBeNull();
     expect(opinionStatus({ ok: false, reason: 'decisions-off' })).toEqual({ before: 'Not running: Decisions is off in ', after: '.' });
-    expect(opinionStatus({ ok: false, reason: 'key', provider: 'OpenAI' })).toEqual({ before: 'Not running: needs a valid OpenAI key. Add it in ', after: '.' });
-    expect(opinionStatus({ ok: false, reason: 'key' }).before).toContain('valid provider key');
+    expect(opinionStatus({ ok: false, reason: 'key', provider: 'OpenAI' })).toEqual({ before: 'Not running: needs a valid key. Add it in ', after: '.' });
+    expect(opinionStatus({ ok: false, reason: 'key' }).before).toBe('Not running: needs a valid key. Add it in ');
   });
 
   it('SRS-20 AC-3 FR-3.4: the module imports no store and uses relative imports', () => {

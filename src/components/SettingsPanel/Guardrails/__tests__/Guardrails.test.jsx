@@ -122,12 +122,12 @@ describe('SRS-20 AC-2 the intro and the rule types', () => {
     expect(status[0].closest('[data-type]').getAttribute('data-type')).toBe('opinion')
   })
 
-  it('SRS-20 AC-2 FR-2.5: with a key that is not valid the status reads "Not running: needs a valid OpenAI key. Add it in Models."', () => {
+  it('SRS-20 AC-2 FR-2.5: with a key that is not valid the status reads "Not running: needs a valid key. Add it in Models." with no provider name (D-18)', () => {
     render(<Guardrails />)
     act(() => { settings.$isValidatedOpenai.set(false) })
-    expect(container.querySelector('[role="status"]').textContent).toBe('Not running: needs a valid OpenAI key. Add it in Models.')
+    expect(container.querySelector('[role="status"]').textContent).toBe('Not running: needs a valid key. Add it in Models.')
     act(() => { settings.$primaryProvider.set('openrouter'); settings.$openrouterApiKey.set('k'); settings.$isValidatedOpenrouter.set(false) })
-    expect(container.querySelector('[role="status"]').textContent).toBe('Not running: needs a valid OpenRouter key. Add it in Models.')
+    expect(container.querySelector('[role="status"]').textContent).toBe('Not running: needs a valid key. Add it in Models.')
   })
 
   it('SRS-20 AC-2 FR-2.5: the status link opens the Models tab', () => {
