@@ -4,7 +4,6 @@ import {
   Cog6ToothIcon,
   ClockIcon,
   PlusIcon,
-  RectangleStackIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline'
 import { getAgentById } from '@/stores/agentsStore'
@@ -28,11 +27,12 @@ import { $activeConversationId } from '@/stores/activeConversationStore'
 import { goToNewConversation } from '@/stores/conversationActionsStore'
 import wizardIcon from '@/assets/wizard-hat-buddy.svg'
 import SessionCost from './SessionCost'
+import StethoscopeIcon from './StethoscopeIcon'
 import styles from './Header.module.css'
 
 const HOVER_TITLES = {
-  fileTree: 'File hierarchy',
-  closeFileTree: 'Close file hierarchy',
+  fileTree: 'Diagnosis',
+  closeFileTree: 'Close diagnosis',
   settings: 'Settings',
   history: 'Conversation history',
   new: 'New conversation',
@@ -60,7 +60,7 @@ function Header() {
     if (hoveredButton) return HOVER_TITLES[hoveredButton]
     if (isSettingsOpen) return 'Settings'
     if (isHistoryPanelOpen) return 'Conversation history'
-    if (isFileTreeOpen) return 'File hierarchy'
+    if (isFileTreeOpen) return 'Diagnosis'
     if (!activeConversationId) return 'New conversation'
     return (
       activeConversationMetadata?.title ||
@@ -85,8 +85,8 @@ function Header() {
           <button
             className={styles.iconBtn}
             onClick={requestCloseFileTreePanel}
-            title="Close file hierarchy"
-            aria-label="Close file hierarchy"
+            title="Close diagnosis"
+            aria-label="Close diagnosis"
             onMouseEnter={() => setHoveredButton('closeFileTree')}
             onMouseLeave={() => setHoveredButton(null)}
           >
@@ -96,12 +96,12 @@ function Header() {
           <button
             className={styles.iconBtn}
             onClick={openFileTreePanel}
-            title="File hierarchy"
-            aria-label="Open file hierarchy"
+            title="Diagnosis"
+            aria-label="Open diagnosis"
             onMouseEnter={() => setHoveredButton('fileTree')}
             onMouseLeave={() => setHoveredButton(null)}
           >
-            <RectangleStackIcon className={styles.icon} />
+            <StethoscopeIcon className={styles.icon} />
           </button>
         )}
         {isSettingsOpen ? (

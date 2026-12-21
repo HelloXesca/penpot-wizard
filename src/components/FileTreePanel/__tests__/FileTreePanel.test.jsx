@@ -7,6 +7,8 @@ import FileTreePanel from '../FileTreePanel'
 import { __setFileTreeTransport, resetFileTreeStoreForTests, $fileTree, $fileTreeExpanded } from '@/stores/fileTreeStore'
 import { $isFileTreePanelClosing, requestCloseFileTreePanel, closeFileTreePanel } from '@/stores/fileTreePanelStore'
 import { ClientQueryType as T } from '@/types/types'
+import { makeTransport } from './geoFixture'
+import { resetFileTreeThumbsForTests } from '@/stores/fileTreeThumbsStore'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -49,13 +51,11 @@ const treeCalls = () => calls.filter((c) => c.type === T.GET_FILE_TREE)
 
 beforeEach(() => {
   resetFileTreeStoreForTests()
+  resetFileTreeThumbsForTests()
   closeFileTreePanel()
   calls = []
   reply = () => ({ success: true, message: 'ok', payload: fixture() })
-  __setFileTreeTransport(async (type, payload) => {
-    calls.push({ type, payload })
-    return reply(type, payload)
-  })
+  __setFileTreeTransport(makeTransport(calls, () => reply)) // LOOK_AT stays pending (D-17)
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -67,14 +67,14 @@ afterEach(() => {
 })
 
 describe('SRS-19 AC-1 the panel shell', () => {
-  it('SRS-19 AC-1 renders a dialog named "File hierarchy" in document.body with the theme wrapper; nothing when closed; closing class then onClose on animationend', async () => {
+  it('SRS-19 AC-1 renders a dialog named "Diagnosis" in document.body with the theme wrapper; nothing when closed; closing class then onClose on animationend', async () => {
     await render(false)
     expect(q('[role="dialog"]')).toBeNull()
     expect(calls).toEqual([])
     let closed = 0
     await render(true, () => { closed += 1 })
     const dialog = q('[role="dialog"]')
-    expect(dialog.getAttribute('aria-label')).toBe('File hierarchy')
+    expect(dialog.getAttribute('aria-label')).toBe('Diagnosis')
     expect(dialog.parentElement.hasAttribute('data-theme')).toBe(true)
     expect(container.contains(dialog)).toBe(false)
     act(() => requestCloseFileTreePanel())
@@ -90,7 +90,7 @@ describe('SRS-19 AC-9 loading and Refresh', () => {
   it('SRS-19 AC-9 opening the panel sends one GET_FILE_TREE; Refresh sends another and keeps the tree visible with the button busy', async () => {
     await render()
     expect(treeCalls()).toHaveLength(1)
-    expect(treeCalls()[0].payload).toEqual({ fromPanel: true })
+    expect(treeCalls()[0].payload).toEqual({ fromPanel: true, geometry: true })
     let resolve
     reply = () => new Promise((r) => { resolve = r })
     const refresh = q('button[aria-label="Refresh"]')

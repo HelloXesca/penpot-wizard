@@ -1,18 +1,86 @@
 // SRS-19 FR-3, FR-5, FR-6, FR-7: the file hierarchy the panel shows, loaded from the plugin on demand.
 // Must not import the panel stores (headerPanels keeps those apart).
-import { atom } from 'nanostores';
+import { atom, computed } from 'nanostores';
 import { ClientQueryType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { expandableIds, goToFailedNotice, indexTree, nextExpanded } from '@/utils/fileTree';
+import { buildSurfaceView, filterFlagged, focusIdsOf } from '@/utils/surfaceTree';
 
 /** status: 'idle' | 'loading' | 'ready' | 'error' */
 export const $fileTree = atom({ status: 'idle', tree: null, error: null, notice: null, requestId: 0, loadedAt: null });
-/** Ids of the expanded pages and layers; always replaced, never mutated. */
-export const $fileTreeExpanded = atom(new Set());
+
+export const FILE_TREE_VIEWS = ['layers', 'surface'];
+/** SRS-21 FR-1.3: the view. Session only, not persisted, not touched by loadFileTree. */
+export const $fileTreeView = atom('layers');
+/** SRS-21 FR-6.6: show only flagged layers and their ancestors. Session only. */
+export const $fileTreeFlagsOnly = atom(false);
+/** SRS-21 FR-1.4: expanded ids, one set per view. Always replaced, never mutated. */
+export const $fileTreeExpandedByView = atom({ layers: new Set(), surface: new Set() });
+/** Ids of the expanded pages and layers of the current view (read-only). */
+export const $fileTreeExpanded = computed([$fileTreeExpandedByView, $fileTreeView], (by, view) => by[view]);
+
+const EMPTY_SURFACE = { tree: null, flags: new Map() };
+const surfaceMemo = new WeakMap();
+const filterMemo = new WeakMap();
+
+/** A-27: buildSurfaceView once per tree object. */
+export function surfaceViewOf(tree) {
+  if (tree == null) return EMPTY_SURFACE;
+  let v = surfaceMemo.get(tree);
+  if (!v) {
+    v = buildSurfaceView(tree);
+    surfaceMemo.set(tree, v);
+  }
+  return v;
+}
+
+/** The tree the panel renders for a view and the flags choice, plus the flags of every layer. */
+export function shownFileTree(tree, view, flagsOnly) {
+  if (tree == null) return { tree: null, flags: EMPTY_SURFACE.flags };
+  const sv = surfaceViewOf(tree);
+  const base = view === 'surface' ? sv.tree : tree;
+  if (!flagsOnly) return { tree: base, flags: sv.flags };
+  let filtered = filterMemo.get(base);
+  if (!filtered) {
+    filtered = filterFlagged(base, sv.flags);
+    filterMemo.set(base, filtered);
+  }
+  return { tree: filtered, flags: sv.flags };
+}
+
+const shownNow = () => shownFileTree($fileTree.get().tree, $fileTreeView.get(), $fileTreeFlagsOnly.get());
+
+function setExpanded(view, set) {
+  $fileTreeExpandedByView.set({ ...$fileTreeExpandedByView.get(), [view]: set });
+}
+
+/** A-25: every expandable id of the shown tree opens in the current view, so flagged rows are visible. */
+function revealFlagged() {
+  const shown = shownNow().tree;
+  if (!shown) return;
+  const view = $fileTreeView.get();
+  setExpanded(view, new Set([...$fileTreeExpandedByView.get()[view], ...expandableIds(shown)]));
+}
+
+export function setFileTreeFlagsOnly(on) {
+  $fileTreeFlagsOnly.set(!!on);
+  if (on) revealFlagged();
+}
+export const toggleFileTreeFlagsOnly = () => setFileTreeFlagsOnly(!$fileTreeFlagsOnly.get());
+
+/** FR-1.3, D-17: switching views reads nothing; every read already carries geometry. */
+export function setFileTreeView(view) {
+  if (!FILE_TREE_VIEWS.includes(view) || view === $fileTreeView.get()) return;
+  $fileTreeView.set(view);
+  if ($fileTreeFlagsOnly.get()) revealFlagged();
+}
 
 let transport = null;
 let clock = () => Date.now();
 const send = (type, payload) => (transport ?? sendMessageToPlugin)(type, payload);
+
+/** The panel's transport, shared with fileTreeThumbsStore so tests inject one fake. */
+export const fileTreeSend = (type, payload) => send(type, payload);
 
 export function __setFileTreeTransport(fn) {
   transport = fn;
@@ -24,7 +92,9 @@ export function resetFileTreeStoreForTests() {
   transport = null;
   clock = () => Date.now();
   $fileTree.set({ status: 'idle', tree: null, error: null, notice: null, requestId: 0, loadedAt: null });
-  $fileTreeExpanded.set(new Set());
+  $fileTreeView.set('layers');
+  $fileTreeFlagsOnly.set(false);
+  $fileTreeExpandedByView.set({ layers: new Set(), surface: new Set() });
 }
 
 const patch = (p) => $fileTree.set({ ...$fileTree.get(), ...p });
@@ -38,11 +108,11 @@ const failed = (res) => !res?.success || !!res.payload?.pluginUnavailable;
 export async function loadFileTree({ reset = false } = {}) {
   const requestId = $fileTree.get().requestId + 1;
   patch({ requestId, status: 'loading', error: null, notice: null, ...(reset ? { tree: null, loadedAt: null } : {}) });
-  if (reset) $fileTreeExpanded.set(new Set());
+  if (reset) $fileTreeExpandedByView.set({ layers: new Set(), surface: new Set() });
   let res;
   let thrown = null;
   try {
-    res = await send(ClientQueryType.GET_FILE_TREE, { fromPanel: true });
+    res = await send(ClientQueryType.GET_FILE_TREE, { fromPanel: true, geometry: true });
   } catch (err) {
     thrown = err;
   }
@@ -56,21 +126,26 @@ export async function loadFileTree({ reset = false } = {}) {
   }
   const tree = res.payload;
   patch({ status: 'ready', tree, error: null, loadedAt: clock() });
-  $fileTreeExpanded.set(nextExpanded(tree, reset ? null : $fileTreeExpanded.get()));
+  const prev = $fileTreeExpandedByView.get();
+  $fileTreeExpandedByView.set({
+    layers: nextExpanded(tree, reset ? null : prev.layers),
+    surface: nextExpanded(surfaceViewOf(tree).tree, reset ? null : prev.surface),
+  });
+  if ($fileTreeFlagsOnly.get()) revealFlagged();
 }
 
 export const refreshFileTree = () => loadFileTree();
 
-const expandableInTree = (id) => expandableIds($fileTree.get().tree).has(id);
-
 export function expandNode(id) {
-  if (!expandableInTree(id)) return;
-  $fileTreeExpanded.set(new Set($fileTreeExpanded.get()).add(id));
+  if (!expandableIds(shownNow().tree).has(id)) return;
+  const view = $fileTreeView.get();
+  setExpanded(view, new Set($fileTreeExpandedByView.get()[view]).add(id));
 }
 
 export function collapseNode(id) {
-  const next = new Set($fileTreeExpanded.get());
-  if (next.delete(id)) $fileTreeExpanded.set(next);
+  const view = $fileTreeView.get();
+  const next = new Set($fileTreeExpandedByView.get()[view]);
+  if (next.delete(id)) setExpanded(view, next);
 }
 
 export function toggleNode(id) {
@@ -80,12 +155,12 @@ export function toggleNode(id) {
 
 /** FR-4.6 */
 export function expandAll() {
-  const { tree } = $fileTree.get();
-  if (tree) $fileTreeExpanded.set(expandableIds(tree));
+  const { tree } = shownNow();
+  if (tree) setExpanded($fileTreeView.get(), expandableIds(tree));
 }
 
 export function collapseAll() {
-  $fileTreeExpanded.set(new Set());
+  setExpanded($fileTreeView.get(), new Set());
 }
 
 export function dismissNotice() {
@@ -101,11 +176,15 @@ export async function goToNode(id) {
   const entry = indexTree(tree).get(id);
   if (!entry) return false;
   const name = entry.node.name;
+  // FR-3.9: in By surface a stack row selects every member.
+  const shapeIds = $fileTreeView.get() === 'surface'
+    ? focusIdsOf(indexTree(surfaceViewOf(tree).tree).get(id)?.node ?? { id })
+    : [id];
   let res;
   try {
     res = entry.kind === 'page'
       ? await send(ClientQueryType.OPEN_PAGE, { pageId: id, fromPanel: true })
-      : await send(ClientQueryType.FOCUS_SHAPES, { shapeIds: [id], select: true, zoom: true, fromPanel: true });
+      : await send(ClientQueryType.FOCUS_SHAPES, { shapeIds, select: true, zoom: true, fromPanel: true });
   } catch {
     res = null;
   }
