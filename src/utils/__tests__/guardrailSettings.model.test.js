@@ -55,7 +55,7 @@ function check(o, rules, ruleTable, failures) {
     }
   }
   const jev = o.judgeModel === 'jev';
-  if (((m.decisionModel === 'jev') !== (jev && o.provider === 'openrouter') || m.showDecisionModelNote !== (jev && o.provider === 'openai')) && failures.length < 5) {
+  if (((m.decisionModel === 'jev') !== (jev && o.provider === 'openrouter') || 'showDecisionModelNote' in m) && failures.length < 5) {
     failures.push(`decision ${JSON.stringify(o)}`);
   }
 }

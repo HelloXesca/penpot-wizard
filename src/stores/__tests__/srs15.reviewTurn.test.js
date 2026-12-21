@@ -98,7 +98,6 @@ beforeEach(() => {
   settings.$primaryProvider.set('openai'); settings.$openaiApiKey.set('k'); settings.$isValidatedOpenai.set(true)
   settings.$modelCatalog.set({ openai: { text: TEXT, image: [] } })
   settings.$levelModels.set({})
-  settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, rules: {} })
   setOld(settings, { reviewAfterTurn: true })
   settings.resetIntelligenceLevel()
   budget.resetTurnBudget()

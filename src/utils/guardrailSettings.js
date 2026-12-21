@@ -6,9 +6,6 @@ import { switchesFor } from './beautyRulesInfo';
 
 export const GUARDRAILS_V2_KEY = 'guardrails.v2';
 
-/** FR-11.4: the one-time note, exact text. */
-export const DECISION_MODEL_NOTE = 'Opinion rules now use gpt-6-luna (Luna Decisions) through OpenAI. TypeSafe Jev needs OpenRouter as your provider.';
-
 /** FR-11.1: stored form `{ v: 2, types: { [typeId]: { on } }, rules: { [ruleId]: { [level]: { show?, send?, end? } } } }`, deltas only. */
 export const emptyGuardrailsV2 = () => ({ v: 2, types: {}, rules: {} });
 
@@ -103,9 +100,8 @@ export function withLevelSwitch(v2, ruleId, level, column, value) {
 }
 
 /**
- * FR-11.2 to FR-11.4: today's settings (the output of decodeGuardrails) to the v2 deltas, the decision model and
- * whether the one-time note is due. All three levels of every rule are migrated, reported or not. `attachPicture`
- * is not migrated (FR-7: a picture always goes with findings).
+ * FR-11.2 to FR-11.4: today's settings (the output of decodeGuardrails) to the v2 deltas, and the decision model.
+ * All three levels of every rule are migrated, reported or not. `attachPicture` is not migrated (FR-7: a picture always goes with findings).
  */
 export function migrateGuardrails(old, { primaryProvider } = {}) {
   const o = old;
@@ -137,7 +133,5 @@ export function migrateGuardrails(old, { primaryProvider } = {}) {
   return {
     v2: normaliseGuardrailsV2({ v: 2, types, rules }),
     decisionModel: jev && primaryProvider === 'openrouter' ? 'jev' : 'luna',
-    // Q2: the note's text names OpenAI, so only an OpenAI user gets it
-    showDecisionModelNote: jev && primaryProvider === 'openai',
   };
 }

@@ -167,17 +167,7 @@ describe('SRS-20 AC-2 the intro and the rule types', () => {
   it('SRS-20 AC-2 FR-2.2: the tab names no model or provider and has no billed line', () => {
     render(<Guardrails />)
     expect(tabText()).not.toMatch(/gpt|luna|jev|typesafe|openai|openrouter|billed/i)
-    act(() => { settings.$decisionModelNote.set(true) })
-    expect(tabText()).not.toContain(v2lib.DECISION_MODEL_NOTE)
     expect(tabText()).not.toMatch(/gpt|luna|jev|typesafe|billed/i)
-  })
-
-  it('SRS-20 AC-2 FR-10.1: changing the old guardrails setting changes nothing in the tab', () => {
-    render(<Guardrails />)
-    const before = container.innerHTML
-    act(() => { settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, suggest: false, judge: true, rules: {} }) })
-    expect(container.innerHTML).toBe(before)
-    act(() => { settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS }) })
   })
 
   it('SRS-20 AC-2 FR-2.2: the tab comes after Skills and is locked until Models is set up', () => {

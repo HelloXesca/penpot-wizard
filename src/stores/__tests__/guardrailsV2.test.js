@@ -1,7 +1,7 @@
 // SRS-20 AC-12 (FR-11.2, FR-11.4, FR-11.5, FR-11.6, FR-11.7): the store half of guardrails.v2 and its one-time migration.
 import './beautyMemoryStorage'; // FIRST
 import { describe, it, expect, beforeEach } from 'vitest';
-import { emptyGuardrailsV2, typeOn, levelSwitch, DECISION_MODEL_NOTE } from '@/utils/guardrailSettings';
+import { emptyGuardrailsV2, typeOn, levelSwitch } from '@/utils/guardrailSettings';
 import { decodeLevelEnabled, imagesEnabledFromLegacy } from '../aiSetupLogic';
 
 const s = await import('@/stores/settingsStore');
@@ -24,7 +24,6 @@ const EMPTY = '{"v":2,"types":{},"rules":{}}';
 beforeEach(() => {
   s.$guardrailsV2.set(emptyGuardrailsV2());
   s.$decisionModel.set('luna');
-  s.$decisionModelNote.set(false);
   s.$primaryProvider.set('');
 });
 
@@ -84,7 +83,6 @@ describe('SRS-20 AC-12 migration at start', () => {
     expect(typeOn(s.$guardrailsV2.get(), 'lint')).toBe(true);
     expect(typeOn(s.$guardrailsV2.get(), 'opinion')).toBe(true);
     expect(s.$decisionModel.get()).toBe('luna');
-    expect(s.$decisionModelNote.get()).toBe(false);
     expect(s.migrateGuardrailsOnce()).toBe(false);
   });
 
@@ -110,40 +108,36 @@ describe('SRS-20 AC-12 migration at start', () => {
     expect(mem.getItem('guardrails')).toBe('{nope');
   });
 
-  it('SRS-20 AC-12 FR-11.4: OpenRouter + Jev keeps Jev, no note', () => {
+  it('SRS-20 AC-12 FR-11.4: OpenRouter + Jev keeps Jev', () => {
     const mem = fresh();
     mem.setItem('guardrails', oldWith({ judge: true, judgeModel: 'jev' }));
     s.$primaryProvider.set('openrouter');
     s.migrateGuardrailsOnce();
     expect(s.$decisionModel.get()).toBe('jev');
-    expect(s.$decisionModelNote.get()).toBe(false);
   });
 
-  it('SRS-20 AC-12 FR-11.4: OpenAI + Jev moves to Luna and sets the one-time note', () => {
+  it('SRS-20 AC-12 FR-11.4: OpenAI + Jev moves to Luna, silently', () => {
     const mem = fresh();
     mem.setItem('guardrails', oldWith({ judge: true, judgeModel: 'jev' }));
     s.$primaryProvider.set('openai');
     s.migrateGuardrailsOnce();
     expect(s.$decisionModel.get()).toBe('luna');
-    expect(s.$decisionModelNote.get()).toBe(true);
-    expect(DECISION_MODEL_NOTE).toBe('Opinion rules now use gpt-6-luna (Luna Decisions) through OpenAI. TypeSafe Jev needs OpenRouter as your provider.');
+    expect(mem.getItem('decisionModelNote')).toBeNull();
   });
 
-  it('SRS-20 AC-12 FR-11.4: Jev without a provider moves to Luna with no note (the note names OpenAI)', () => {
+  it('SRS-20 AC-12 FR-11.4: Jev without a provider moves to Luna, silently', () => {
     const mem = fresh();
     mem.setItem('guardrails', oldWith({ judge: true, judgeModel: 'jev' }));
     s.migrateGuardrailsOnce();
     expect(s.$decisionModel.get()).toBe('luna');
-    expect(s.$decisionModelNote.get()).toBe(false);
   });
 
-  it('SRS-20 AC-12 FR-11.4: Luna never sets the note', () => {
+  it('SRS-20 AC-12 FR-11.4: Luna stays Luna with either provider', () => {
     for (const provider of ['openai', 'openrouter']) {
       const mem = fresh();
       mem.setItem('guardrails', oldWith({ judge: true, judgeModel: 'luna' }));
       s.$primaryProvider.set(provider);
       s.migrateGuardrailsOnce();
-      expect(s.$decisionModelNote.get()).toBe(false);
       expect(s.$decisionModel.get()).toBe('luna');
     }
   });
@@ -159,12 +153,16 @@ describe('SRS-20 AC-12 migration at start', () => {
     expect(levelSwitch(v2, 'J:structure', 'warning', 'end')).toBe(false);
   });
 
-  it('SRS-20 AC-12 FR-11.5: the old atoms and readers are untouched', () => {
-    const before = JSON.stringify(s.$guardrails.get());
+  it('SRS-20 AC-12 FR-10.1, FR-11.4: the store exports no $guardrails, setGuardrail or $decisionModelNote', () => {
+    expect(s.$guardrails).toBeUndefined();
+    expect(s.setGuardrail).toBeUndefined();
+    expect(s.$decisionModelNote).toBeUndefined();
     const mem = fresh();
-    mem.setItem('guardrails', oldWith({ judge: true }));
+    mem.setItem('guardrails', oldWith({ judge: true, judgeModel: 'jev' }));
+    s.$primaryProvider.set('openai');
     s.migrateGuardrailsOnce();
-    expect(JSON.stringify(s.$guardrails.get())).toBe(before);
+    expect(mem.getItem('decisionModelNote')).toBeNull();
+    expect('decisionModelNote' in localStorage).toBe(false);
   });
 });
 

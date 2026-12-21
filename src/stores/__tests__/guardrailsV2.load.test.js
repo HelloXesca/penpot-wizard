@@ -18,10 +18,10 @@ describe('SRS-20 AC-12 migration at load', () => {
     const s = await load();
     expect(localStorage.getItem('guardrails.v2')).not.toBeNull();
     expect(s.$decisionModel.get()).toBe('luna');
-    expect(s.$decisionModelNote.get()).toBe(true);
+    expect(localStorage.getItem('decisionModelNote')).toBeNull();
     expect(localStorage.getItem('guardrails')).toBe(raw);
     expect(localStorage.guardrails).toBe(raw);
-    expect(s.$guardrails.get().judge).toBe(true);
+    expect(s.decodeGuardrails(localStorage.getItem('guardrails')).judge).toBe(true);
   });
 
   it('SRS-20 AC-12 FR-11.7 D-1: on load, a fresh install gets an empty v2, no guardrails key and both types on', async () => {

@@ -428,7 +428,7 @@ export function migrateTextModelToLevels(storage = globalThis.localStorage) {
 migrateSettingsOnce();
 migrateTextModelToLevels();
 
-// --- SRS-15 Guardrails (FR-10, FR-23) ---------------------------------------------------------
+// --- Legacy guardrails settings (SRS-15, SRS-16). Decoding only, kept for migrateGuardrailsOnce until the D-15 deletion. ---
 export const GUARDRAILS_DEFAULTS = Object.freeze({
   suggest: true, // FR-23.2 master: give suggestions to the agent
   reviewAfterTurn: false, // FR-23.3 (the review round reads it)
@@ -469,19 +469,8 @@ export function decodeGuardrails(raw) {
   return out;
 }
 
-export const $guardrails = persistentAtom('guardrails', GUARDRAILS_DEFAULTS, {
-  encode: JSON.stringify,
-  decode: decodeGuardrails,
-});
-
-/** Every change applies at once: readers call $guardrails.get() at use time (FR-23.6). */
-export function setGuardrail(key, value) {
-  if (!GUARDRAIL_BOOLEANS.includes(key) || typeof value !== 'boolean') return;
-  $guardrails.set({ ...$guardrails.get(), [key]: value });
-}
-
 // --- SRS-20 Guardrails v2 and Models switches (FR-11). P5 reads the Models atoms (P2 and P4 read the rest). ---
-// Keys: guardrails.v2, decisionModel, decisionsEnabled, imagesEnabled, levelEnabled, decisionModelNote.
+// Keys: guardrails.v2, decisionModel, decisionsEnabled, imagesEnabled, levelEnabled.
 const boolOn = { encode: (v) => String(v), decode: (v) => v !== 'false' };
 
 /** FR-11.1: only the deltas from the registry defaults are stored. */
@@ -491,8 +480,6 @@ export const $decisionModel = persistentAtom('decisionModel', 'luna', { encode: 
 export const $decisionsEnabled = persistentAtom('decisionsEnabled', true, boolOn);
 export const $imagesEnabled = persistentAtom('imagesEnabled', true, boolOn);
 export const $levelEnabled = persistentAtom('levelEnabled', { ...LEVEL_ENABLED_DEFAULT }, { encode: JSON.stringify, decode: decodeLevelEnabled });
-/** true = the FR-11.4 note is due. The Guardrails tab does not show it (no model details there, SRS-20 issue I-2); nothing reads it yet. */
-export const $decisionModelNote = persistentAtom('decisionModelNote', false, bool);
 
 const OLD_GUARDRAILS_KEY = 'guardrails';
 
@@ -519,7 +506,6 @@ export function migrateGuardrailsOnce() {
     const m = migrateGuardrails(decodeGuardrails(oldRaw), { primaryProvider: $primaryProvider.get() });
     v2 = m.v2;
     $decisionModel.set(m.decisionModel);
-    $decisionModelNote.set(m.showDecisionModelNote);
   }
   try { storage.setItem(GUARDRAILS_V2_KEY, JSON.stringify(v2)); } catch { /* quota: the atom below still holds it */ }
   $guardrailsV2.set(v2);

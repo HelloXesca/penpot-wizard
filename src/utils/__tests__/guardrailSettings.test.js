@@ -3,7 +3,7 @@ import '@/stores/__tests__/beautyMemoryStorage'; // FIRST: Node 26 hides jsdom's
 import { describe, it, expect } from 'vitest';
 import {
   emptyGuardrailsV2, decodeGuardrailsV2, normaliseGuardrailsV2, typeOn, levelSwitch, withTypeOn, withLevelSwitch,
-  migrateGuardrails, DECISION_MODEL_NOTE, GUARDRAILS_V2_KEY,
+  migrateGuardrails, GUARDRAILS_V2_KEY,
 } from '../guardrailSettings';
 import { GUARDRAIL_RULES, LEVELS, COLUMNS, isLocked } from '../guardrailRules';
 
@@ -104,7 +104,7 @@ describe('SRS-20 AC-12 FR-11.2 migration', () => {
     const m = mig({});
     expect(m.v2).toEqual({ v: 2, types: { opinion: { on: false } }, rules: {} });
     expect(m.decisionModel).toBe('luna');
-    expect(m.showDecisionModelNote).toBe(false);
+    expect('showDecisionModelNote' in m).toBe(false);
   });
 
   it('SRS-20 AC-12 FR-11.2: everything off', () => {
@@ -152,25 +152,24 @@ describe('SRS-20 AC-12 FR-11.2 migration', () => {
   it('SRS-20 AC-12 FR-11.2: judge on, with Jev, on each provider', () => {
     const p = { judge: true, judgeModel: 'jev' };
     const or = mig(p, 'openrouter');
-    expect([or.decisionModel, or.showDecisionModelNote]).toEqual(['jev', false]);
+    expect(or.decisionModel).toBe('jev');
     const oa = mig(p, 'openai');
-    expect([oa.decisionModel, oa.showDecisionModelNote]).toEqual(['luna', true]);
+    expect(oa.decisionModel).toBe('luna');
     const none = mig(p, '');
-    expect([none.decisionModel, none.showDecisionModelNote]).toEqual(['luna', false]); // Q2: the note names OpenAI
+    expect(none.decisionModel).toBe('luna');
     for (const m of [or, oa, none]) {
       expect(typeOn(m.v2, 'opinion')).toBe(true);
       expect(m.v2).toEqual({ v: 2, types: {}, rules: {} });
     }
   });
 
-  it('SRS-20 AC-12 FR-11.4: the note is shown only with OpenAI and Jev', () => {
+  it('SRS-20 AC-12 FR-11.4: Jev stays only with OpenRouter, otherwise Luna', () => {
     for (const provider of ['openai', 'openrouter']) {
       const m = mig({ judge: true, judgeModel: 'luna' }, provider);
-      expect([m.decisionModel, m.showDecisionModelNote]).toEqual(['luna', false]);
+      expect(m.decisionModel).toBe('luna');
     }
     const none = mig({ judge: true, judgeModel: 'jev' }, '');
-    expect([none.decisionModel, none.showDecisionModelNote]).toEqual(['luna', false]);
-    expect(DECISION_MODEL_NOTE).toBe('Opinion rules now use gpt-6-luna (Luna Decisions) through OpenAI. TypeSafe Jev needs OpenRouter as your provider.');
+    expect(none.decisionModel).toBe('luna');
   });
 
   it('SRS-20 AC-12 FR-11.2 D-19: "Judge in the review" off turns End of turn off for opinions and confirmed Warnings only', () => {

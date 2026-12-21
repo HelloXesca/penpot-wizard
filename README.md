@@ -66,7 +66,7 @@ Screenshots and the full permission list: **[aipenpotwizard.app/install](https:/
   </tr>
   <tr>
     <td valign="top"><img src=".github/assets/readme/feature-privacy-byok.svg" width="240" alt=""><br><b>Your key, your browser</b><br>Your key stays in your browser. Requests go straight to the provider you chose, with no AI Wizard server in between.</td>
-    <td valign="top"><img src=".github/assets/readme/feature-guardrails.svg" width="240" alt=""><br><b><a href="docs/guardrails.md">A second look at every design</a></b><br>22 rules measure spacing, alignment, contrast and text fit. An optional design judge looks at a picture of the screen. Choose what you see and what the agent gets in Settings > Guardrails.</td>
+    <td valign="top"><img src=".github/assets/readme/feature-guardrails.svg" width="240" alt=""><br><b><a href="docs/guardrails.md">A second look at every design</a></b><br>Lint rules measure spacing, alignment, contrast and text fit. Opinion rules ask a decision model about a picture of the screen. Choose what you see and what the agent gets in Settings > Guardrails.</td>
   </tr>
 </table>
 

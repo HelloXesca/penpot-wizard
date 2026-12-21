@@ -40,6 +40,7 @@ globalThis.fetch = vi.fn(async (url, opts = {}) => {
   return { ok: true, status: 200, json: async () => ({ data: OR_MODELS }) };
 });
 
+import { emptyGuardrailsV2, withTypeOn, typeOn } from '@/utils/guardrailSettings';
 const store = await import('@/stores/settingsStore');
 const {
   $primaryProvider, $imageProviderOverride, $imageProvider, $modelCatalog,
@@ -47,7 +48,7 @@ const {
   $openaiApiKey, $openrouterApiKey, $isConnected, $keyStatus, $availableModels,
   choosePrimaryProvider, setProviderKey, checkProviderKey, setImageProviderOverride,
   setLevelModel, setSelectedImageModel, migrateSettingsOnce, diagnoseTextModelFailure,
-  $guardrails, GUARDRAILS_DEFAULTS, setGuardrail,
+  $guardrailsV2, $decisionsEnabled, setDecisionsEnabled,
   $imagesEnabled, $decisionModel,
 } = store;
 
@@ -280,11 +281,12 @@ describe('random action sequences keep the Quint invariants', () => {
     }
   }, 60000);
 
-  it('SRS-20 AC-11 FR-10.2: 100 sequences of 25 actions with the old judge setting on keep the SRS-4 invariants and never check a provider that is not in use', async () => {
-    // Bounds: 100 seeds x 25 steps; the old judge switch is one more action: it must no longer cause any OpenRouter request.
+  it('SRS-20 AC-11 FR-10.2: 100 sequences of 25 actions with the Opinion type on keep the SRS-4 invariants and never check a provider that is not in use', async () => {
+    // Bounds: 100 seeds x 25 steps; the Opinion type and Decisions switches are actions too; these actions must never start an OpenRouter request.
     for (let run = 0; run < 100; run++) {
       reset();
-      $guardrails.set({ ...GUARDRAILS_DEFAULTS, judge: true, rules: {} });
+      $guardrailsV2.set(withTypeOn(emptyGuardrailsV2(), 'opinion', true));
+      setDecisionsEnabled(true);
       const r = rng(run + 1001);
       const pick = (xs) => xs[Math.floor(r() * xs.length)];
       for (let step = 0; step < 25; step++) {
@@ -301,14 +303,14 @@ describe('random action sequences keep the Quint invariants', () => {
           const ids = [...PROVS.flatMap((q) => ($modelCatalog.get()[q]?.image || []).map((m) => m.id)), 'junk', ''];
           setSelectedImageModel(pick(ids));
         } else if (action === 6) {
-          setGuardrail('judge', !$guardrails.get().judge);
+          $guardrailsV2.set(withTypeOn($guardrailsV2.get(), 'opinion', !typeOn($guardrailsV2.get(), 'opinion')));
         } else if (action === 7) {
-          setGuardrail('suggest', !$guardrails.get().suggest);
+          setDecisionsEnabled(!$decisionsEnabled.get());
         } else {
-          // an edit, or the judge going off, while a check is in flight
+          // an edit, or the Opinion type going off, while a check is in flight
           const pending = checkProviderKey(p);
           if (r() < 0.5) setProviderKey(p, pick(['good-c', 'bad-c']));
-          else setGuardrail('judge', false);
+          else $guardrailsV2.set(withTypeOn($guardrailsV2.get(), 'opinion', false));
           await pending;
         }
         checkInvariants();

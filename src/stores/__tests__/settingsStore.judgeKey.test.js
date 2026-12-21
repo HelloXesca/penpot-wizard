@@ -1,6 +1,6 @@
 // @covers SRS-20 AC-11
 // SRS-20 FR-10.2, FR-10.3, FR-10.5: the judge-only key path is gone. A provider that is not in use is never checked,
-// whatever the judge settings say; a stored OpenRouter key is kept. The network is mocked.
+// whatever the Opinion and Decisions settings say; a stored OpenRouter key is kept. The network is mocked.
 import '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
@@ -20,12 +20,13 @@ vi.mock('openai', () => ({
 }))
 
 let fetchMock
+import { emptyGuardrailsV2, withTypeOn } from '@/utils/guardrailSettings'
 const settings = await import('@/stores/settingsStore')
 const { judgeRoute } = await import('@/utils/decisionClient')
 const {
   $primaryProvider, $imageProviderOverride, $modelCatalog, $levelModels, $selectedImageModel, $isValidatedOpenai,
-  $isValidatedOpenrouter, $openaiApiKey, $openrouterApiKey, $openrouterError, $guardrails,
-  GUARDRAILS_DEFAULTS, setProviderKey, checkProviderKey, checkApiKeys, setGuardrail, setImageProviderOverride,
+  $isValidatedOpenrouter, $openaiApiKey, $openrouterApiKey, $openrouterError, $guardrailsV2,
+  setProviderKey, checkProviderKey, checkApiKeys, setDecisionsEnabled, setDecisionModel, setImageProviderOverride,
 } = settings
 
 const routeFor = (judge) => judgeRoute({
@@ -46,10 +47,11 @@ beforeEach(() => {
   $levelModels.set({}); $selectedImageModel.set('')
   $openaiApiKey.set('good-oa'); $openrouterApiKey.set('')
   $isValidatedOpenai.set(true); $isValidatedOpenrouter.set(false)
-  $guardrails.set({ ...GUARDRAILS_DEFAULTS, rules: {} })
+  $guardrailsV2.set(emptyGuardrailsV2())
+  setDecisionsEnabled(true)
 })
 
-const judgeOn = () => $guardrails.set({ ...GUARDRAILS_DEFAULTS, judge: true, suggest: true, judgeModel: 'jev', rules: {} })
+const judgeOn = () => { $guardrailsV2.set(withTypeOn(emptyGuardrailsV2(), 'opinion', true)); setDecisionsEnabled(true); setDecisionModel('jev') }
 const orRequests = () => fetchMock.mock.calls.filter(([u]) => String(u).includes('openrouter.ai'))
 
 describe('SRS-20 AC-11 FR-10.2, FR-10.5: the judge-only key path is gone', () => {
@@ -72,11 +74,13 @@ describe('SRS-20 AC-11 FR-10.2, FR-10.5: the judge-only key path is gone', () =>
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('SRS-20 AC-11 FR-10.2: setGuardrail judge and suggest start no request', async () => {
-    setGuardrail('judge', false)
-    setGuardrail('suggest', false)
-    setGuardrail('judge', true)
-    setGuardrail('suggest', true)
+  it('SRS-20 AC-11 FR-10.2: turning the Opinion type, Decisions or the decision model on and off starts no request', async () => {
+    $guardrailsV2.set(withTypeOn($guardrailsV2.get(), 'opinion', false))
+    setDecisionsEnabled(false)
+    setDecisionModel('luna')
+    $guardrailsV2.set(withTypeOn($guardrailsV2.get(), 'opinion', true))
+    setDecisionsEnabled(true)
+    setDecisionModel('jev')
     await Promise.resolve()
     expect(fetchMock).not.toHaveBeenCalled()
   })
