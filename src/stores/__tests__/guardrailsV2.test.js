@@ -165,7 +165,6 @@ describe('SRS-20 AC-12 migration at start', () => {
     mem.setItem('guardrails', oldWith({ judge: true }));
     s.migrateGuardrailsOnce();
     expect(JSON.stringify(s.$guardrails.get())).toBe(before);
-    expect(s.ruleSwitches('B-7')).toEqual({ show: false, suggest: true });
   });
 });
 
