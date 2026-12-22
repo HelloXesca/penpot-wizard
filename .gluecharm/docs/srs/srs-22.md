@@ -3,7 +3,7 @@
 **Document ID:** SRS-22
 **Title:** Get aipenpotwizard.app indexed, fix its metadata, and make it the page that search engines and AI assistants (ChatGPT, Claude, Perplexity, Gemini, Copilot) find, read and cite when people ask about AI in Penpot
 **Version:** 0.1
-**Status:** Part 1 built and tested (not committed); Parts 2–4 to do. D-9 confirmed 2026-12-21; D-1 to D-8 are proposals (Part 1 proceeds with D-1 and D-2 as proposed). Penpot hub submission sent 2026-12-21
+**Status:** Parts 1 and 2 built and tested (not committed); Parts 3–4 to do. D-9 confirmed 2026-12-21; D-1 to D-8 are proposals (Part 1 proceeds with D-1 and D-2 as proposed). Penpot hub submission sent 2026-12-21
 **Last updated:** 2026-12-21
 **Repositories:** plugin `penpot-wizard` (this repo: this SRS, the formal model, `README.md`, `public/manifest.json`), website `penpot-ai-wizard` (most of the change)
 **Depends on:** SRS-11 (website content), SRS-13 (README), SRS-20 (guardrails pages on the site)
@@ -239,6 +239,7 @@ Every theorem is over finite types or concrete strings and is proved by `decide`
 | FR-3.6 | `jsonld_only_visible` | Each page marks up only what it shows |
 | FR-3.1, FR-3.3 | `home_has_product_and_faq` | Home has `SoftwareApplication` and `FAQPage` |
 | FR-3.2 | `authors_match` | JSON-LD authors = the authors page |
+| FR-3.2, FR-3.6 | `home_authors_visible` | Home nests the two `Person` authors and shows them (FAQ "Who makes it?"); added in Part 2 |
 | §2 (non-vacuity) | `Before.feedback_missing`, `Before.home_url_forms_disagree`, `Before.social_incomplete`, `Before.no_llms`, `Before.lines_disagree`, `Before.fails_sitemap_complete` | Today's site breaks FR-2.1, FR-1.2, FR-1.1, FR-4.2 and FR-4.6 |
 
 ### 10.2 Not covered (not formalized)
@@ -298,16 +299,66 @@ Branch `feat/srs-22-seo` of `penpot-ai-wizard` (from `origin/develop` at `02307a
 | FR-2.1 | `app/sitemap.js`: 5 pages incl. `/feedback` + 35 rule pages |
 | FR-2.2 | `lib/lastModified.mjs`: last git commit date per page source; falls back to build date when git is missing or the clone is shallow |
 | FR-8.1, FR-8.3 | `scripts/checkSeo.mjs` (in `npm run build` after `checkContent.mjs`; also `npm run check:seo`), `scripts/__tests__/seo.test.mjs`. Beyond FR-8.1 it also checks JSON-LD urls, unique valid `<lastmod>`, one `<title>`, all og/twitter fields, and that twitter tags equal the page's own title and description |
-| FR-8.2 | Not built: Part 2 (llms.txt, FAQ, one-liner do not exist yet) |
+| FR-8.2 | Built in Part 2, see 11.3 |
 
 Checks run 2026-12-21 in the worktree: `npm run build` → "SEO check passed: 40 pages, 40 sitemap entries" (and the content check passed); `npm test` → 69 tests, 69 pass, 0 fail, 0 skipped. In this repo: `npm run test:formal:srs22` → "Build completed successfully (11 jobs)".
 
 ### 11.2 Decided during Part 1 (to confirm with the product owner)
 
-- **Rule pages.** 19 of 35 published rules broke FR-1.3 (18 summaries under 70 characters, 2 titles over 60). The summaries come from the plugin's `rules.json`. `ruleMeta` drops " — AI Wizard for Penpot" from a title that would pass 60 characters (j-figure-ground, j-similarity) and appends " A guardrail rule in AI Wizard for Penpot: what it checks, its levels and examples." to a summary under 70. Alternative: lengthen the summaries at the source, or relax the rule-page limits. The Lean model checks one representative rule, so it could not catch this; the unit test runs over every rule in `rules.json`.
+- **Rule pages.** 19 of 35 published rules broke FR-1.3 (18 summaries under 70 characters, 2 titles over 60). `ruleMeta` drops " — AI Wizard for Penpot" from a title that would pass 60 characters (j-figure-ground, j-similarity). Descriptions (changed in Part 2 at the product owner's request): the 19 rules whose plugin summary is short have an optional `description` (120–160 characters, written from the rule's own prose) in the website prose file `content/guardrails/rules/<slug>.mjs`; `ruleMeta(rule, content)` uses it, else the `rules.json` summary. There is no generic suffix: a summary under 70 with no description fails the SEO check. The plugin's `rules.json` summaries stay short on purpose, because the plugin shows them. The Lean model checks one representative rule; the unit test runs over every published rule.
 - **lastmod in production.** Vercel clones shallowly and CLI deploys have no `.git`, so every page will likely get the build date. Real dates need a full clone or prebuilt deploys.
-- **404 page** has two `<title>` tags (Next's own and the home default). Fix with `app/not-found.jsx` in Part 2.
+- **404 page** had two `<title>` tags (Next's own and the home default). Fixed in Part 2 with `app/not-found.jsx`.
 - `node --test` warns `MODULE_TYPELESS_PACKAGE_JSON` for `lib/seo.js`; harmless.
+
+### 11.3 Part 2 (built 2026-12-21, not committed)
+
+Same branch and worktree as Part 1. Four-role pattern: Fable plan, Sonnet coder, Opus reviewer (PASS, no blockers; one fix round with its one should-fix and six nits). The scope also covers the rule-page `description` field the product owner added during Part 2 (11.2).
+
+| Requirement | Where |
+|---|---|
+| FR-3.1 | `lib/jsonLd.js` `homeJsonLd`: `SoftwareApplication` with `description` = `ONE_LINER`, `DesignApplication`, "Web (Penpot plugin)", price 0, `isAccessibleForFree`, MIT `license` URL, `dateModified`, `image` (OG card), `screenshot` (one gallery image), `sameAs` GitHub and Reddit, `downloadUrl`, `featureList` of 9 plain sentences, one per visible feature card. No `softwareVersion` (see below). The old `WebPage` node is removed |
+| FR-3.2 | `lib/authors.js` is the single source for the authors page and the two `Person` nodes (name, `jobTitle`, `url` → `/authors`, `sameAs` LinkedIn). Nested as `author` on home; full nodes on `/authors`. No organisation |
+| FR-3.3, FR-5 | `lib/faq.js`: the 9 FR-5.1 questions in `Facts.lean` order. It feeds both the visible `<details>`/`<summary>` FAQ on home (`#faq`, before "Get started", D-6) and the `FAQPage`. Answers are checked against the FR-5.2 sources (plugin `LICENSE`, `README.md`, `public/manifest.json`, `src/stores/settingsStore.js`, SRS-4, SRS-10, SRS-12, `research/srs-22-competitors.md`, the site's install and authors pages) |
+| FR-3.4 | `WebSite` with `name` and `url` |
+| FR-3.5 | Rule pages: visible breadcrumb Home › Guardrails › Rules › topic › rule (last item `aria-current="page"`), and a `BreadcrumbList` built from the same `ruleBreadcrumb()`. The compare page follows in Part 3 |
+| FR-3.6 | Home: `SoftwareApplication`, `WebSite`, `FAQPage` (the Person names are visible in the "Who makes it?" answer). Authors: `Person`. Rule pages: `BreadcrumbList`. Other pages: none. `components/JsonLd.jsx` escapes `<` |
+| FR-4.1, D-3, D-9 | Home hero: `ONE_LINER` (from `lib/seo.js`) replaces the old lead, followed by "**No MCP required.** The chat runs inside Penpot, so there is no MCP server or desktop AI app to set up. The plugin is the only thing you install." The `<h1>` is unchanged |
+| FR-4.2 | `/llms.txt`, generated at build time by `app/llms.txt/route.js` from `lib/llms.js` (`force-static`, so it is emitted as `out/llms.txt`). It contains the one-liner, a key-facts paragraph that leads with "No MCP required", and links to home, install, guardrails, authors, feedback and GitHub. `/compare` is added in Part 3, when it is in the sitemap |
+| FR-4.3 | `PLUGIN_RELEASE_DATE` in `lib/seo.js` (2026-12-21) feeds "Last updated" on home (under the FAQ) and install (under the intro), plus `dateModified` |
+| FR-4.5 | Home: "How it works" → "How AI Wizard for Penpot works"; gallery, under-the-hood and get-started leads name the product. Install: `<h1>` "How to install AI Wizard for Penpot"; intro and self-host paragraph name the product |
+| FR-8.2 | `scripts/checkSeo.mjs` fails when: `llms.txt` is missing, links an on-site URL not in the sitemap, misses a top-level sitemap page, or lacks the one-liner; the home hero or `SoftwareApplication` description lacks the one-liner; `FAQPage` questions or answers differ in count, order or text from the visible FAQ. It also checks: the `WebSite` name; Person names visible; `BreadcrumbList` = visible breadcrumb (name, position, URL); "Last updated" on home and install = `dateModified`; one `<title>` on every HTML file, including 404; 404 `noindex`, no canonical, one `<h1>` |
+| FR-8.3 | `scripts/__tests__/seo.test.mjs`: one fixture fault per new check, helper tests, and unit tests of `lib/faq.js`, `lib/jsonLd.js` and `lib/llms.js`. One test reads `Facts.lean` and checks that `ONE_LINER` and the question ids match the model |
+| §11.2 (404) | `app/not-found.jsx`: one `<title>` "Page not found — AI Wizard for Penpot", `noindex` (from Next), no canonical, one `<h1>` |
+| 11.2 (rule descriptions) | `lib/guardrails/model.mjs` accepts an optional `description` of 70–160 characters (counted by code point). `ruleMeta(rule, content)` is in `lib/seo.js`; `RULE_DESCRIPTION_SUFFIX` is removed. Tests are in `model.test.mjs` and `seo.test.mjs` |
+
+Model change: `Facts.lean` `nodesOn .home` adds `.person`, `visibleOn .home` adds `.authorBio`, and there is a new theorem `home_authors_visible` (§10.1).
+
+Checks run 2026-12-21 after the fix round:
+- `npm run build` in the worktree: "Content check passed: 40 pages, 9 permissions, table matches the plugin manifest; 35 of 35 rule pages published; …" and "SEO check passed: 40 pages, 40 sitemap entries".
+- `npm test`: 91 tests, 91 pass, 0 fail, 0 skipped.
+- In this repo, `npm run test:formal:srs22`: "Build completed successfully (11 jobs)".
+- `grep -c` of the one-liner: `out/index.html:1`, `out/llms.txt:1`. `out/404.html` has one `<title>`.
+
+Reviewer mutation check on a copy of `out/`, each change reverted afterwards. Each of these is caught:
+- an FAQ answer changed only in the JSON-LD;
+- the same answer changed only in the visible text;
+- one word of the one-liner changed in the hero;
+- a breadcrumb name changed on a rule page;
+- a canonical added to the 404 page;
+- the one-liner changed in `llms.txt`.
+
+Deviations from the FRs, for the product owner to confirm:
+- **`softwareVersion` is omitted** (FR-3.1). The plugin has no tagged release; `package.json` says 0.0.0. `PLUGIN_RELEASE_DATE` is set by hand to the date of the plugin's last develop → main merge until releases exist.
+- **`llms.txt` is generated** from a route, not hand-written in `public/` (FR-4.2). The URL is the same, and the one-liner keeps one source.
+- **The breadcrumb has 5 levels** (FR-3.5 says Home › Guardrails › rule). It keeps the SRS-20 Rules and topic crumbs, and the `BreadcrumbList` mirrors them, including two `/guardrails#…` URLs.
+- **The old hero lead is replaced** by the one-liner. Its detail (library colours, typographies, components, tokens) stays in the first feature card.
+- **The FAQ is collapsed** by default (`<details>`). The answers are in the HTML.
+- **The install page linked a README anchor that does not exist** (`#getting-started`). It now points to `#run-it-locally`.
+- **Facts not confirmed in the repo, so the answers leave them out:**
+  - the minimum Penpot version. The answer says the plugin is built on Plugin API 1.7 and that no minimum version for self-hosted Penpot has been tested;
+  - what installing Penpot's MCP server takes. The MCP answer names only the external clients (Claude, Cursor, VS Code), from the research file;
+  - why `user:read` is needed. The answer repeats the install page's "(your name)".
+- **Still open:** FR-3.7 (Rich Results Test, Schema.org validator) runs on the deployed site. AC-4 and AC-5 also need the deploy.
 
 
 ## Sources (read 2026-12-21)

@@ -89,7 +89,7 @@ def Node.marks : Node → Shown
 
 /-- Planned nodes per page. -/
 def nodesOn : Route → List Node
-  | .home => [.softwareApplication, .webSite, .faqPage]
+  | .home => [.softwareApplication, .webSite, .faqPage, .person]
   | .authors => [.person]
   | .rule => [.breadcrumbList]
   | .compare => [.breadcrumbList]
@@ -97,7 +97,8 @@ def nodesOn : Route → List Node
 
 /-- What each page visibly shows. -/
 def visibleOn : Route → List Shown
-  | .home => [.productFacts, .siteName, .faq]
+  -- authorBio: both authors are named, with their roles, in the "Who makes it?" answer
+  | .home => [.productFacts, .siteName, .faq, .authorBio]
   | .authors => [.authorBio]
   | .rule => [.breadcrumb]
   | .compare => [.breadcrumb]
@@ -111,6 +112,10 @@ theorem jsonld_only_visible : ∀ r : Route, ∀ n ∈ nodesOn r, n.marks ∈ vi
 /-- FR-3.1: the home page has the product node and the FAQ node. -/
 theorem home_has_product_and_faq :
     Node.softwareApplication ∈ nodesOn .home ∧ Node.faqPage ∈ nodesOn .home := by decide
+
+/-- FR-3.2, FR-3.6: the home page nests the two Person authors and shows them (FAQ "Who makes it?"). -/
+theorem home_authors_visible :
+    Node.person ∈ nodesOn .home ∧ Shown.authorBio ∈ visibleOn .home := by decide
 
 /-- FR-3.1, FR-3.2: authorship is two people (the Person nodes), not an invented organisation. -/
 inductive Author | axel | xesca
