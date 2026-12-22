@@ -39,7 +39,7 @@
     "test:formal:srs17": "cd specs/lean/srs17 && lake build",
     "test:formal:srs18": "quint typecheck specs/quint/srs18_mermaid_render.qnt && quint run specs/quint/srs18_mermaid_render.qnt --invariant=all_inv --max-samples=5000 --max-steps=25",
     "test:formal:srs19": "quint typecheck specs/quint/srs19_file_hierarchy.qnt && quint run specs/quint/srs19_file_hierarchy.qnt --invariant=all_inv --max-samples=5000 --max-steps=25",
-    "test:formal:srs22": "quint typecheck specs/quint/srs22_design_harness.qnt && quint run specs/quint/srs22_design_harness.qnt --backend=typescript --invariant=all_inv --max-samples=5000 --max-steps=25"
+    "test:formal:srs22": "quint typecheck specs/quint/srs22_design_harness.qnt && quint run specs/quint/srs22_design_harness.qnt --backend=typescript --invariant=all_inv --max-samples=5000 --max-steps=25 && quint typecheck specs/quint/srs22_upstream.qnt && quint run specs/quint/srs22_upstream.qnt --backend=typescript --invariant=all_inv --max-samples=5000 --max-steps=30"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.18",
