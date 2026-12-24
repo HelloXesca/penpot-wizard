@@ -45,6 +45,7 @@ import { handleLintDesign } from './lintHandlers';
 import { handleLookAt } from './lookAtHandlers';
 import { handleGetFileTree } from './fileTreeHandlers';
 import { handleGetFileSkills, handleWriteFileSkill, handleDeleteFileSkill } from './skillHandlers';
+import { handleProbeLibrarySkills } from './e2eLibraryProbe';
 import { API10_HANDLERS } from './api10';
 import { LEGACY_GATE } from './api10/legacyGate';
 import { runGated } from './api10/gate';
@@ -70,6 +71,11 @@ async function dispatchLegacy(type, payload) {
 
     case ClientQueryType.SAVE_FILE_SKILL:
       return handleWriteFileSkill(payload);
+
+    case ClientQueryType.E2E_PROBE_LIBRARY_SKILLS:
+      return import.meta.env.MODE === 'e2e'
+        ? handleProbeLibrarySkills(payload)
+        : { success: false, message: 'Not available in this build' };
 
     case ClientQueryType.DELETE_FILE_SKILL:
       return handleDeleteFileSkill(payload);

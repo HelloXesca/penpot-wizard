@@ -4,6 +4,8 @@
 // GET  /__e2e/command  -> 204/empty, or JSON { id, action, args? }
 //   actions: run-all | run-corpus | run-security | run-perf | run-functional | cleanup | adhoc | ping
 //            | list-corpus | run-one (args { name }: one adversarial or ESC script, NORMAL instrumented path only)
+//   run-research: S-3 cross-page placement and 2000 components (slow); not part of run-all
+//   run-research-s1: S-1 connected-library read (plugin side, read-only); not part of run-all
 //   run-v4: automated SRS-8 check V-4 (/name), real model turns; not part of run-all
 //   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level? }
 //   adhoc args: { code, engine?: 'plugin'|'quickjs', onError?: 'keep'|'rollback' }
@@ -24,6 +26,8 @@ export const PARTIAL_EVERY = 10;
 const GROUP_ACTIONS = {
   'run-all': ['security', 'functional', 'corpus', 'perf', 'skills'],
   'run-skills': ['skills'],
+  'run-research': ['research'],
+  'run-research-s1': ['research-s1'],
   'run-v4': ['v4'],
   'run-persist-write': ['persist-write'],
   'run-persist-read': ['persist-read'],
