@@ -13,7 +13,7 @@ This document collects what we learned and proposed before writing any SRS. Code
 - Using it well is mostly a problem of finding the right asset and checking the result. Skills alone can't guarantee either.
 - Agents should be able to explore the whole project the way Claude Code explores a codebase, with `glob`, `grep` and `read`.
 - New design system rules belong in the existing guardrails.
-- The biggest unknown is speed on large files. It needs testing before we choose how to index a project.
+- Speed on large files was the biggest unknown. A 2,000-component file took about 11.6 minutes to create, so indexing has to be incremental. Connected library skills and cross-page placement both work (see [Test results](#test-results)).
 
 ## Design system and atomic design
 
@@ -189,15 +189,70 @@ Run the same design tasks on the same prepared library, before and after each ch
 
 `npm run benchmark` exists for code mode and could be a starting point.
 
-## Tests to run first
+## Test results
 
-| Test | Question | Status |
+Run on 24 December 2026 in the E2E harness (a build of the plugin with extra checks, from branch `feature/e2e-s3-speed`), against two test files in a Penpot Testing project. No AI model was used. The checks call the plugin directly, through the same handlers the agents use.
+
+| Test | Question | Result |
 |---|---|---|
-| Speed | How long does it take to index a large real file and its libraries? | Not run |
-| S-3 (SRS-23) | Can `place-component` place a component from another page, with variants? | Not run |
-| S-1 (SRS-23) | Can the plugin read the notes and skills saved in a connected file? | Not run. Penpot's source suggests yes |
+| Speed | How long does it take to create and read a large file? | **Answered, slow.** 2,000 components created in about 11.6 minutes. Reading them back took 4.7 s |
+| S-3 (SRS-23) | Can `place-component` place a component from another page, with variants? | **Yes** (`S3-cross-page`, pass in 7.5 s) |
+| S-1 (SRS-23) | Can the plugin read the skills saved in a connected library? | **Yes** (`S1-library-read` and `PERSIST-write`, both pass) |
 
-S-1 is about records saved by the plugin. Reading a connected library's components and colors doesn't depend on it, because `get-library` already supports that.
+### Speed
+
+**What we tested:** a generated test file with 2,000 components. The check creates them in batches, reads them all back, then removes them.
+
+- Creation took 696,861 ms (about 11.6 minutes), about 2.9 components per second.
+- Only 210 s of that was script work. The rest was waiting for round-trips to the plugin: 416 pings, 2 of them failed, and the slowest reply took 10 s.
+- The batch times grew over the run, from 2 s for the first batch to 43 s for the last one.
+- Reading all 2,000 components took 21 ms in the script and 4.7 s round trip.
+- Removing them took 453 s, and left 0.
+- The check reports WARN. The exact rule that produces it isn't confirmed in the code. The failed pings and the 10 s reply are the likely cause.
+
+**What it means for Project search:** a full index of a large file can't be built on every turn. Index in the background or in pieces, as the proposal already says. Reading is fast, so the slow part is writing and the plugin's round-trips, not reading.
+
+**What we did not test:** a real design file, rather than generated ones, and connected libraries. The read test above covered a small library only.
+
+### S-3: placing a component from another page
+
+**What we tested:** a component with variants was made on Page 2. The check placed an instance of it on Page 1 at 200, 200, then removed everything it created.
+
+- The variant set (container `E2E-s3-set`) placed correctly.
+- The instance is on the page the agent asked for, not the page the component lives on.
+
+**What it means:** `place-component` can use components from any page in the same file, variants included. Drawer can use it instead of `clone-shape` once the instructions are fixed (draft SRS-23, FR-1.7).
+
+**What we did not test:** an agent calling `place-component` itself. The check calls the same plugin code the tool uses, but not through a model.
+
+### S-1: reading skills saved in a connected library
+
+**What we tested:** two steps, one in each file.
+1. In the library file (E2E-S1-Library), the check saved a skill: `skill.f-e2e-persist`, with a 34-character value. It used the same save handler the agents use.
+2. In the consuming file (New File 2, connected to the library), the check listed the skills of its connected libraries, after a reload.
+
+**Result:** the consuming file saw `skill.f-e2e-persist` with its 34 characters. Reading is read-only, so nothing was changed in the library.
+
+**What it means:** a skill saved in a shared library file can be read from a file that connects to it. Project search can use connected libraries for skills.
+
+**What we did not test:**
+- an agent reading or saving skills itself, with a model running. The check runs the same plugin code, so the access should match, but that is an inference, not a test.
+- saving skills through the Skills screen in the UI. That screen needs a model key set up, which this build doesn't have.
+
+**Note on what the tests show:** the S-1 result is about the plugin's permissions. It doesn't depend on the model.
+
+### Test files left behind
+
+- New File 2 has an extra page, "Page 2".
+- E2E-S1-Library has the `skill.f-e2e-persist` marker, plus a few empty probe keys from earlier runs.
+
+### How to run the checks again
+
+The checks are in the E2E harness, behind the `e2e` build mode (`npm run build:e2e`, then `npm run preview:e2e`). The buttons are:
+- **Run research (S-3, 2000 components)** for speed and S-3
+- **Run library read (S-1)** and **Write persist probe (S-1, this file)** for S-1
+
+The S-1 read needs a library connected to the file being checked (Assets, Libraries).
 
 ## Risks
 
@@ -219,13 +274,13 @@ S-1 is about records saved by the plugin. Reading a connected library's componen
 ## Next steps
 
 1. Confirm the open decisions.
-2. Run the speed test.
+2. ~~Run the speed test.~~ Done (see [Test results](#test-results)). Speed on a real file and on connected libraries is still untested.
 3. Write the **Project search** SRS with its formal test. The model should check that:
    - agents never get outdated results
    - partial searches always say they are partial
    - no agent sees another agent's skills
 4. Build Project search in this order: shared tools for skills, components, colors, typography and tokens; connected libraries; screens and layers; comments and notes.
-5. Write the **Using the design system correctly** SRS, after running S-3.
+5. Write the **Using the design system correctly** SRS. S-3 is done, so this no longer waits on it.
 
 ## Sources
 
