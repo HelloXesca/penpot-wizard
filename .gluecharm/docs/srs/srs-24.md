@@ -2,15 +2,20 @@
 
 **Document ID:** SRS-24
 **Title:** The decision model is asked more in its first request, answers follow-up questions about each problem it sees (what causes it, where it is, how noticeable it is), and every guardrail finding, measured or judged, tells the user and the agent what is wrong, where, why it matters and what to do
-**Version:** 0.3
+**Version:** 0.4
 **Status:** Draft, for review. Nothing is built. The formal model is written and checked (§10). Decisions in §8 are proposals
 **Last updated:** 2026-12-25
 **Depends on:** SRS-15 (beauty linter, findings list), SRS-16 (judge cascade), SRS-17 (Q rules), SRS-20 (guardrail table and routing), SRS-21 (surface parent rule, reused for the marks)
 
+### Changes from version 0.3
+- **FR-9.11, Appendix C.4** The four "how many" questions become 29 yes/no questions on what is seen: page parts, containers, actions, inputs, content and feedback.
+- **FR-9.12, Appendix C** Every question of the first request now explains to the model what a yes and a no mean for us.
+- **FR-9.13** What is seen is compared with the layers, and with what that kind of screen usually needs.
+
 ### Changes from version 0.2
-- **FR-9, Appendix C (new)** Thirteen more questions in the first request, at no extra request on a clean design. Six can give a finding, three say what the picture shows, and four say what is seen on it (buttons, calls to action, form fields, pictures).
+- **FR-9, Appendix C (new)** More questions in the first request, at no extra request on a clean design. Six can give a finding, three say what the picture shows, and the others say what is seen on it.
 - **FR-9.2** "Colours clash" no longer ends the run, and "broken or unfinished" becomes "broken".
-- **§8.1** Decisions D-8 to D-12. **§10** The model covers the new first request.
+- **§8.1** Decisions D-8 to D-13. **§10** The model covers the new first request.
 
 ### Changes from version 0.1
 An independent review checked version 0.1 against the code (20 findings). The main changes:
@@ -65,7 +70,7 @@ With this SRS both get:
 ## 3. Scope
 
 ### 3.1 In scope
-- Thirteen more questions in the first request, and two changes to the four that are there (FR-9).
+- 38 more questions in the first request, explanations for all of them, and two changes to the four that are there (FR-9).
 - A follow-up stage (J-5) with questions on cause, place and impact.
 - An impact question for lint findings, in requests the cascade already makes.
 - A plain "why it matters" text for all 22 lint rules and 19 Opinion rules (13 of today and 6 new).
@@ -77,13 +82,14 @@ With this SRS both get:
 - Agree and Disagree buttons, and saving examples as a data set.
 - Judging each surface of a screen on its own (questions per card, button or area).
 - Changing the other SRS-16 questions, the thresholds or the first screen cut.
-- Merging the first and the second request. It would save one request on most runs, but puts about 37 questions in one, and whether the answers stay apart at that size is unknown. S-1 measures it.
+- Merging the first and the second request. It would save one request on most runs, but puts about 62 questions in one, and whether the answers stay apart at that size is unknown. S-1 measures it.
 - Changing a finding's level because of its impact (D-4).
 
 ## 4. Definitions
 
 - **Stopping breaker.** Hidden content, unreadable text or broken layout: a confident yes ends the SRS-16 stages.
-- **First-look question.** One of the thirteen new questions of the first request (Appendix C): six **finding questions**, three **picture questions** (what the picture shows) and four **inventory questions** (what is seen on it).
+- **First-look question.** One of the 38 new questions of the first request (Appendix C): six **finding questions**, three **picture questions** (what the picture shows) and 29 **inventory questions** (what is seen on it).
+- **Explanation.** What a yes and a no mean for us, sent with the question (FR-9.12).
 - **Problem.** A judgement of an Opinion rule with the outcome breaker or perceptual ("Looks wrong"), or a finding question answered with its fault, after the confirm stage. An unsure judgement is not a problem.
 - **Cause.** One option of a fixed list per question (Appendix B).
 - **Place.** The layer where the problem mostly is, or the whole screen, or unclear.
@@ -188,7 +194,7 @@ With this SRS both get:
 - **FR-7.3** The opening text of the lint blocks says what can and what cannot be wrong: "These are measured, so the numbers are exact. A difference can still be intended." The text of the judgements block stays: those can be wrong.
 - **FR-7.4** Limits: a lint line 480 characters (from 400), the suggestions block 5,000 (from 3,000), the `beauty-check` block 12,000 (from 8,000), a judgement line 420 (from 260), the judgements block 4,000 (from 2,000), "Measured, by impact" included. When a line is too long, the effect goes first, then the advice, then the message is cut as today. Ids are never cut. When a block would list fewer findings than without this SRS, its effects are left out.
 - **FR-7.5** The rules for what is given do not change: levels, dismissals, ages and the number of items stay as in SRS-15, SRS-16 and SRS-20, apart from FR-6.8.
-- **FR-7.6** The agents' instructions (`agentsTools.js`) explain the new parts: "Impact says how visible a finding is, not whether to fix it. Fix High first. Low or no impact is not a reason to dismiss: small slips add up. The place is where the reviewer looked, so check it with `look-at`."
+- **FR-7.6** The agents' instructions (`agentsTools.js`) explain the new parts: "Impact says how visible a finding is, not whether to fix it. Fix High first. Low or no impact is not a reason to dismiss: small slips add up. The place is where the reviewer looked, so check it with `look-at`. Seen and not seen are the reviewer's impression: check with `look-at` before you add or remove anything."
 
 ### FR-8: Log
 - **FR-8.1** The local log (SRS-16 FR-12.3) also counts, per question: followed up, cause known, place known, place made more exact by the zoom; and per rule: impact High, Medium, Low and not judged. Only counts are kept, in the browser, as today.
@@ -196,7 +202,7 @@ With this SRS both get:
 - **FR-8.3** It also counts, per finding question, how often the answer was yes, unsure and fine, and per picture question which option was chosen.
 
 ### FR-9: More questions in the first request
-- **FR-9.1** The first request (J-1) asks the 4 breakers and 13 first-look questions together, on the same picture: 17 questions, or 23 with the companion questions that the Jev model needs for a `choice` (SRS-16 FR-13.2). The wordings are in Appendix C.
+- **FR-9.1** The first request (J-1) asks the 4 breakers and 38 first-look questions together, on the same picture: 42 questions, or 44 with the companion questions that the Jev model needs for a `choice` (SRS-16 FR-13.2). The wordings are in Appendix C.
 
   | Question | Asks | Type | A clear answer gives |
   |---|---|---|---|
@@ -209,7 +215,7 @@ With this SRS both get:
   | `blank` | An almost empty picture | Yes/no | The run ends as "not judged" (FR-9.4) |
   | `screen_kind` | What kind of screen it is | Choice | Information (FR-9.5, FR-9.6) |
   | `wireframe` | A wireframe or a finished design | Yes/no | Information (FR-9.5, FR-9.6) |
-  | `see_buttons`, `see_actions`, `see_fields`, `see_pictures` | Which buttons, calls to action, form fields and pictures are seen | Choice: none, one, a few, many | Information (FR-9.11) |
+  | 29 questions, `has_button`, `has_cta`, `has_field` and so on | Is this kind of thing seen? | Yes/no | Information (FR-9.11, FR-9.13) |
 
 - **FR-9.2** Only `overlap`, `unreadable`, `broken` and `blank` can end a run. `clash` keeps its level (Issue), but the run goes on after it. The question of `broken` becomes "Does the layout look broken?", because "unfinished" is a second subject, which `placeholder` and `uneven` now ask about.
 - **FR-9.3** When a stopping breaker ends the run, clear findings of the same request are still given. Its unsure answers are not, as today.
@@ -233,17 +239,21 @@ With this SRS both get:
 - **FR-9.8** Unsure answers. A yes/no finding question that is unsure is asked again in J-4 with its two other wordings, like a breaker. J-4 keeps its limit of 6 questions on the screen, and the order is breakers, main questions, finding questions, so the new questions never push out one of today's. One that finds no slot stays unsure and is given as a Hint where Hints are on, as today. An unsure `main_action`, `blank`, `screen_kind` or `wireframe` counts as no answer.
 - **FR-9.9** Rules. The six finding questions are Opinion rules in the guardrail table (SRS-20), which then has 41 rules (35 today): levels Warning and Hint, the defaults of the other Opinion rules, and the topics of Appendix C. A question is asked only when its rule runs. The picture and inventory questions are not rules. They are asked with the first request whenever that request is made, and never cause it: J-1 is made when a breaker or a finding rule runs.
 - **FR-9.10** Versions. A judgement key holds the version of its own question, not of the whole set. Changing a wording then brings back only what was closed for that question. Moving to these keys, together with the new `broken`, brings back every closed Opinion finding **once**. The picture and inventory questions are part of the cache key only.
-- **FR-9.11** What is seen, next to what is in the file. The model is not asked for a number: SRS-16 FR-13.2 forbids counting, and the file already has the exact number. It picks none, one, a few or many.
-  - The panel counts the same things in the lint tree. **Buttons:** controls and boxes that Q-9 and B-1 already treat as buttons. **Fields:** boxes or components named like an input, field, select, checkbox or text area. **Pictures:** visible image fills. **Calls to action** have no count, because no layer says that it is one.
-  - The agent's block and the line of FR-9.5 say it in one sentence: "Seen: a few buttons, one call to action, no form fields".
-  - When the two clearly disagree, that is said too: "The file has 3 buttons, but none is seen as a button". Clearly means: the model says none with a confidence of at least 0.8 and the file has at least one inside the picture; or the model says a few or many and the file has none. The second case often means that a layer has no useful name.
-  - It is information, not a finding: it has no level, no card and no Ignore. If S-2 shows that a disagreement is right in at least 7 of 10 cases, a rule "Does not look like a button" can follow in a later version (D-12).
-  - A disagreement is not said when the picture was cut to its first screen, for things below the cut, or when there is no lint tree.
+- **FR-9.11** What is seen. 29 yes/no questions ask whether one kind of thing is on the screen: "Is there a button?", "Is there a call to action?" (Appendix C.4). They ask for presence only: SRS-16 FR-13.2 forbids counting, and the file has the exact numbers. A yes from 0.8 is **seen**, a no from 0.2 down is **not seen**, and anything between is left out. `has_footer` is not asked when the picture was cut to its first screen. The result is one sentence next to the line of FR-9.5: "Seen: header, hero, button, call to action, cards". It names what is seen, not what is missing.
+- **FR-9.12** Explanations. Every yes/no question of the first request is sent with what a yes means and what a no means (`criteria.true` and `criteria.false`, which `decisionClient.js` already sends on both routes). Every option of a `choice` has a description. So "call to action" or "placeholder" means the same to the model as to us.
+  - An explanation is at most 220 characters, names what can be seen, gives examples, and says what is easily confused with it. It follows the wording rules of SRS-16 FR-13.2.
+  - The two other wordings of a question (J-4) are sent with the same explanation.
+  - The context of the first request starts with one more fixed sentence: "The picture is a still image of a design made in a design tool, so nothing in it can be clicked or scrolled."
+  - The product owner reviews the explanations: they hold our idea of a good design. They are part of the question's version (FR-9.10).
+- **FR-9.13** Two comparisons use what is seen. Both give one line of information, for the user above the Opinion findings and for the agent in its block. They have no level, no card and no Ignore.
+  - **With the layers.** Appendix C.4 says which kinds the panel recognises in the lint tree today: button, card, icon, picture, heading and text. For button, card and picture: "The file has 3 layers that look like buttons, but no button is seen", or "A button is seen, but no layer is recognised as one. Name it or group it". It is not said when the lint tree is missing or was cut, or for layers outside the picture.
+  - **With the kind of screen.** When `screen_kind` is known and a part that this kind usually needs is clearly not seen: "Judged as: a landing page. No call to action is seen". The needs are: `landing` a heading and a call to action; `form` a field and a button; `list` a list; `dashboard` a chart or a table; `detail` and `message` a heading. It is not said when the picture was cut to its first screen.
+  - If S-2 shows that a line is right in at least 7 of 10 cases, it can become a rule with a level in a later version (D-12, D-13).
 
 ## 6. Non-functional requirements
 
 - **NFR-1 Only adds.** Every finding that SRS-15, SRS-16 and SRS-20 give is still given, at the same level, whatever J-5, the impact or the first-look questions answer. Exceptions, all for Opinion findings only: an almost empty picture (FR-9.4), the routes once they are on (FR-9.6), one finding instead of two (FR-9.7), and the narrower `broken` (FR-9.2).
-- **NFR-2 Bounded cost.** At most 10 requests per run and 20 per user message. With SRS-16's estimate of 2,000 input tokens a request and SRS-20's price of $0.10 per 1M input tokens (Luna), that is at most about $0.002 per run and $0.004 per message. "Less than 1 cent per screen" (SRS-20 FR-2.4) still holds under that estimate. S-1 has to confirm the tokens. The new questions add no request. They add about 500 to 900 input tokens to the first one, which is an estimate from the length of the texts. A run with a colour clash now costs as much as any other, instead of one request.
+- **NFR-2 Bounded cost.** At most 10 requests per run and 20 per user message. With SRS-16's estimate of 2,000 input tokens a request and SRS-20's price of $0.10 per 1M input tokens (Luna), that is at most about $0.002 per run and $0.004 per message before the new questions of FR-9. "Less than 1 cent per screen" (SRS-20 FR-2.4) still holds under that estimate. S-1 has to confirm the tokens. The new questions add no request. With their explanations they add about 3,000 to 4,000 input tokens to the first one, which is an estimate from the length of the texts. That is about $0.0004 more per run, so a run costs at most about $0.0024 and a message $0.005. A run with a colour clash now costs as much as any other, instead of one request.
 - **NFR-3 Bounded time.** The run limit stays 30 s. A design without lint findings and problems is not slower. Lint Warnings can add at most 2 pictures and requests, which run at the same time as the other checks. Problems add one or two requests, one after the other.
 - **NFR-4 Pure reading.** Choosing the parts, reading the answers and merging the zoom are pure functions, tested without a network.
 - **NFR-5 Privacy.** The same recipient gets the same kind of data: pictures of the screen and its parts. A zoom may picture a part at a higher resolution than before.
@@ -264,9 +274,11 @@ With this SRS both get:
 | R-8 | On a flat design, lint findings belong to the screen, so their impact is judged on the whole screen and reads low | Accepted here; judging each surface is a later SRS (§3.2) |
 | R-9 | On a tall page, only the first screen is followed up | As SRS-16 R-13 |
 | R-10 | More questions give more false alarms: six more chances to be wrong on a clean screen | S-2 tests each on its own and drops the weak ones. Each is a rule that can be switched off. They are Warnings, never Issues |
-| R-11 | Seventeen questions in one request influence each other, so the breakers get worse | S-1 sends the four breakers with and without the new ones; they must not move by more than 0.05. If they do, the inventory questions move to the second request first |
+| R-11 | 42 questions in one request influence each other, so the breakers get worse, or the request gets slow or is refused | S-1 sends the four breakers with and without the new ones; they must not move by more than 0.05. If they do, or if the request takes more than 2 s longer, the inventory questions get a request of their own at the same time as J-1, and the cap becomes 11 |
 | R-12 | The model takes a screen for the wrong kind, or a draft for a wireframe | Routes are off until S-2 (FR-9.6), never touch lint, and the label is shown (FR-9.5) |
 | R-13 | A decorative shape reads as `stray`, a cropped photo as `cut_off`, a skeleton state as `placeholder` | The agent may dismiss with a reason, as today; S-2 has such screens |
+| R-14 | An explanation pushes the model to say yes, because it lists what to look for | S-2 runs the first request with and without explanations, and keeps an explanation only when its question gets better |
+| R-15 | "No call to action is seen" is wrong and makes the agent add one | It is said only on a clear no, and as information. The agent's instructions say: "Seen and not seen are the reviewer's impression. Check with `look-at` before you add or remove anything." |
 
 ## 8. Decisions and spikes
 
@@ -285,12 +297,13 @@ With this SRS both get:
 | D-9 | All new questions at once, or the strongest four first? | All, chosen by the product owner. The weak ones go after S-2 | Decided |
 | D-10 | When may the kind of screen change what is asked? | After S-2, at 9 of 10 right (FR-9.6) | Proposed |
 | D-11 | Do `overlap`, `unreadable` and `broken` still end the run? | Yes. They hide or distort what later questions would look at | Proposed |
-| D-12 | Ask how many buttons, calls to action, fields and pictures there are? | Yes, in words instead of numbers, and compared with the file (FR-9.11). Information only until S-2 | Proposed |
+| D-12 | How to ask about buttons, calls to action, fields and so on? | Yes or no per kind, not how many; compared with the layers (FR-9.11, FR-9.13). Information only until S-2 | Yes or no: decided. The rest: proposed |
+| D-13 | Say that a screen lacks a part that its kind usually needs? | Yes, as information (FR-9.13) | Proposed |
 
 ### 8.2 Spikes, before the code of FR-1 to FR-4
-- **S-1 The API.** Run SRS-16 S-1 with a real key and add one marked picture with a cause, a place and an impact question. Check the score scale first (0 to 3, or 1 to 4), the confidence of `choice` answers, tokens and time. Send one J-3 request with and without impact questions: the check answers must not move by more than 0.05. Do the same with the four breakers, alone and with the 13 new questions (R-11), and once with the first and second request merged.
+- **S-1 The API.** Run SRS-16 S-1 with a real key and add one marked picture with a cause, a place and an impact question. Check the score scale first (0 to 3, or 1 to 4), the confidence of `choice` answers, tokens and time. Send one J-3 request with and without impact questions: the check answers must not move by more than 0.05. Do the same with the four breakers, alone and with the 38 new questions (R-11), and check that explanations of yes/no questions are accepted on both routes, and once with the first and second request merged.
 - **S-2 The questions.** On 20 screens labelled by the product owner (10 with a known problem, 5 with a fine page and one bad component, 5 clean): how often are cause, place and impact right, and how often unclear? A question stays only if it is right in at least 7 of 10 known answers. On clean screens, a followed-up problem counts as a false alarm. Test first the cause lists of `focal_point`, `proximity`, `structure` and `craft`, whose twins already say part of the answer.
-  The first-look questions need 10 more screens: one with each fault (`placeholder`, `cut_off`, `uneven`, `stray`, `stretched`, competing actions), an empty picture, a wireframe, a page with skeleton states, and a clean page with decorative shapes. A finding question stays only if it finds its fault and raises at most one false alarm on the clean screens. The product owner also labels the kind of all 30 screens, and whether buttons, calls to action, fields and pictures are none, one, a few or many.
+  The first-look questions need 10 more screens: one with each fault (`placeholder`, `cut_off`, `uneven`, `stray`, `stretched`, competing actions), an empty picture, a wireframe, a page with skeleton states, and a clean page with decorative shapes. A finding question stays only if it finds its fault and raises at most one false alarm on the clean screens. The product owner also labels the kind of all 30 screens, and marks which of the 29 things are on them. An inventory question stays only if its clear answers are right in at least 9 of 10 screens.
 - **S-3 The marks.** On 10 marked pictures, desktop and mobile: does the model read the right number when asked "which mark is on <an obvious part>?", and does the impact stay the same with and without marks (R-3)?
 
 Effects, advice and the new card for lint (Part 1 in §11) do not need the spikes.
@@ -321,14 +334,16 @@ Effects, advice and the new card for lint (Part 1 in §11) do not need the spike
 | AC-20 | The zoom: the part chosen at each tie-break; no zoom for a part with fewer than 2 parts or outside the size limits; a zoom answer never replaces a known cause or impact | FR-3.6, FR-3.7 |
 | AC-21 | A change of the follow-up questions changes the cache key and no judgement key. A repeated request is served from the cache. The question counts stay within 15 and 12 | FR-5 |
 | AC-22 | `npm run test:formal:srs24` passes | §10 |
-| AC-23 | The first request has the 4 breakers and the 13 questions of Appendix C, and follows the wording rules of SRS-16 FR-13.2: one subject, no negation, no counting, a companion for each `choice` on Jev | FR-9.1, Appendix C |
+| AC-23 | The first request has the 4 breakers and the 38 questions of Appendix C, and follows the wording rules of SRS-16 FR-13.2: one subject, no negation, no counting, a companion for each `choice` on Jev | FR-9.1, Appendix C |
 | AC-24 | With a scripted model: after `clash` or any finding question, the second request is made; after `overlap`, `unreadable` or `broken` it is not, and clear findings of the first request are still given | FR-9.2, FR-9.3 |
 | AC-25 | `blank` yes: one request, no judgement even with a breaker at yes, the line of FR-9.4, the lint unchanged. `blank` unsure: the run goes on | FR-9.4 |
 | AC-26 | With routes off, `screen_kind` and `wireframe` change no question and no finding, only the line. With routes on, each row of the table in FR-9.6 has its effect, and lint, breakers and checks are the same | FR-9.5, FR-9.6 |
 | AC-27 | The four cases of FR-9.7. In J-4, today's questions are never left out because of a new one | FR-9.7, FR-9.8 |
 | AC-28 | The table has 41 rules. With every Opinion rule off before the update, no request is made after it. With the four breaker rules off and one finding rule on, the first request is made without the breakers | FR-6.8, FR-9.9 |
 | AC-29 | Changing the wording of one question changes the judgement keys of that question only | FR-9.10 |
-| AC-30 | On fixtures: the counts of buttons, fields and pictures from the lint tree; the sentence for each answer; a clear disagreement in both directions is said; an unsure answer, a cut picture or no lint tree says none. No finding is made from it | FR-9.11 |
+| AC-30 | "Seen" at 0.8, not at 0.79; "not seen" at 0.2, not at 0.21. The sentence names only what is seen. `has_footer` is not asked on a cut picture | FR-9.11 |
+| AC-31 | Every yes/no question of the first request has both explanations and every option a description, at most 220 characters, within the wording rules. Both routes send them, also for the wordings of J-4 | FR-9.12 |
+| AC-32 | On fixtures: each comparison of FR-9.13 in both directions, and none when an answer is unsure, the picture or the tree is cut, or the layer is outside the picture. No finding is made from them | FR-9.13 |
 
 ## 10. Formal verification
 
@@ -392,7 +407,7 @@ A passing bounded check is evidence, not proof. The bounds are the ones in the t
 | FR-2.1 to FR-2.3, FR-4.1, FR-5, Appendix B | Wording and data: AC-5, AC-6, AC-21. Whether the questions are any good: S-2 |
 | FR-3.2, FR-3.5, FR-3.9 | Drawing and request contents: AC-7, AC-9, S-3 |
 | FR-4.7 to FR-4.9, FR-6, Appendix A | Interface, texts and storage: AC-13 to AC-16, AC-19. When this SRS is accepted, FR-6.8 goes into SRS-20's Quint model (§12) |
-| FR-9.1, FR-9.5, FR-9.7 to FR-9.11, Appendix C | Wording, the shown line, merging, the order in J-4, settings, versions and counting layers: AC-23, AC-26 to AC-30. Whether the questions are any good: S-2 |
+| FR-9.1, FR-9.5, FR-9.7 to FR-9.13, Appendix C | Wording, explanations, the shown lines, merging, the order in J-4, settings, versions and comparing with layers: AC-23, AC-26 to AC-32. Whether the questions are any good: S-2 |
 | FR-9.6, the rows for `collection`, `message` and the category | Only the wireframe row is modelled: AC-26 |
 | FR-7, FR-8 | Text formatting and counting: AC-17, AC-18 |
 | NFR-2 (tokens and price), NFR-3 | Depend on the provider: S-1 |
@@ -414,7 +429,7 @@ A passing bounded check is evidence, not proof. The bounds are the ones in the t
 |---|---|
 | `src/assets/judgeQuestions.js` | The first-look questions as a group of their own (anything in `breakers` ends a run today), a `stops` flag per breaker, a version per question; cause lists, place and impact questions |
 | `src/assets/findingTexts.js` (new) | Effects (Appendix A) and advice (Appendix B) |
-| `src/utils/judgeInventory.js` (new) | Counts from the lint tree and the comparison of FR-9.11. Pure |
+| `src/utils/judgeInventory.js` (new) | The sentence of FR-9.11 and the comparisons of FR-9.13. Pure |
 | `src/utils/judgeFollowUp.js` (new) | Parts, questions, reading, zoom merge. Pure |
 | `src/utils/judgeCascade.js`, `judgeCombine.js` | J-1 with the new group (it reads every answer as yes/no today), `blank`, J-4 for finding questions, routes with a context for the second request only; stage J-5, `MAX_REQUESTS` 10, impact questions in J-3 |
 | `src/utils/judgePicture.js`, `src/utils/lookAt.js` | Marks on a picture. The agent's `look-at` tool does not get them |
@@ -548,14 +563,18 @@ Provisional until S-2. Each list also has `other`. The first column has the phra
 
 ## Appendix C. The first request
 
-Provisional until S-2. The second and third wordings are used only when J-4 asks again.
+Provisional until S-2. All explanations are drafts for the product owner to review. The second and third wordings are used only when J-4 asks again.
 
 ### C.1 Breakers
 
-`overlap`, `unreadable` and `clash` stay as in SRS-16. `broken` becomes:
-- "Does the layout look broken?"
-- "Does the layout look like something went wrong?"
-- "Does any part of the layout look as if it failed to display properly?"
+`overlap`, `unreadable` and `clash` keep their wordings of SRS-16. `broken` becomes "Does the layout look broken?" / "Does the layout look like something went wrong?" / "Does any part of the layout look as if it failed to display properly?"
+
+| Question | Yes when | No when |
+|---|---|---|
+| `overlap` | Part of a text, picture or control is covered by something else, so it is hard to read or use. | Things overlap on purpose and stay readable, such as text on a photo, a badge on a card or a dialog over dimmed content. |
+| `unreadable` | A heading, label, button text or paragraph takes effort to read, because its colour is close to what lies behind it or the background is busy. | All important text is easy to read. Faint decoration, disabled controls and hint text in fields are fine. |
+| `clash` | Colours next to each other look harsh or fight for attention, such as strong red text on strong blue. | The colours are calm, or bold in a way that looks planned, such as one strong accent colour. |
+| `broken` | Parts sit where they make no sense, run out of their box, lie in a heap, or leave a hole where something belongs. | Every part sits in a sensible place, even if the design is simple, plain or a draft. |
 
 ### C.2 Finding questions
 
@@ -564,41 +583,103 @@ Provisional until S-2. The second and third wordings are used only when J-4 asks
 | `placeholder` | Placeholder content, finish | "Does the design show placeholder content, such as filler text or empty image boxes?" / "Is any text or picture in the design a stand-in for real content?" / "Does any part of the design still hold dummy text or a blank picture frame?" | Filler text or an empty image box is still there | Replace it with real content |
 | `cut_off` | Cut-off content, readability | "Is any text or picture cut off by the edge of its box?" / "Is part of any text or picture clipped by the box that holds it?" / "Does any text or picture end abruptly because its box is too small for it?" | A text or picture is cut off by its box | Make the box larger or the content smaller |
 | `uneven` | One part less finished, finish | "Does one part of the design look clearly less finished than the rest?" / "Is there one area that looks rougher than the rest of the design?" / "Does one section stand out as less polished than the others?" | One part looks less finished than the rest | From the cause (Appendix B) |
-| `main_action` | Unclear main action, composition | "How does the main action of this screen appear?" (options in C.5) | "Several actions look equally important", or "The main action is hard to find" | Keep one main button and calm the others, or make the main action larger or stronger in colour |
+| `main_action` | Unclear main action, composition | "The main action is the one thing this screen wants people to do, such as buy, sign up or save. How does it appear?" (options in C.5) | "Several actions look equally important", or "The main action is hard to find" | Keep one main button and calm the others, or make the main action larger or stronger in colour |
 | `stray` | Something left behind, finish | "Is there an element that looks left behind by accident, such as a stray shape or a duplicated item?" / "Does any shape or item look like a leftover from an earlier draft?" / "Does anything on the screen look as if it was placed there by mistake?" | Something looks left behind by accident | Delete it, or move it to where it belongs |
 | `stretched` | Distorted picture, finish | "Does any picture look stretched or squashed?" / "Does any photo or image look distorted in width or height?" / "Do the things shown in any picture look unnaturally wide or narrow?" | A picture looks stretched or squashed | Restore its proportions and crop it instead |
 
+| Question | Yes when | No when |
+|---|---|---|
+| `placeholder` | Lorem ipsum, text such as "Title here", grey boxes with a picture icon or empty frames stand where real content belongs. | All text and pictures say something specific. Hint text in form fields and loading states are fine. |
+| `cut_off` | A word, a line or a picture stops in the middle at the edge of its box, so something is lost. | Everything is shown in full, a photo is cropped in a natural way, or a row of cards runs off the side to show that it scrolls. |
+| `uneven` | One area has rougher spacing, plainer styling or less content than the areas around it, as if work on it stopped early. | All areas show the same level of care, also when all are equally simple. |
+| `stray` | A shape, line, text or copy sits somewhere without a purpose, such as a lone rectangle in a margin. | Every element has a role, including shapes that decorate the background in a planned way. |
+| `stretched` | People, products, logos or round things look too wide or too narrow. | Pictures keep their natural proportions, or the design has no pictures. |
+
 ### C.3 Picture questions
 
-| Question | Wording |
-|---|---|
-| `blank` | "Is the picture almost empty, with very little content to judge?" |
-| `wireframe` | "Is this a wireframe or low-detail sketch instead of a finished design?" |
-| `screen_kind` | "What kind of screen is this?" (options in C.5) |
+| Question | Wording | Yes when | No when |
+|---|---|---|---|
+| `blank` | "Is the picture almost empty, with very little content to judge?" | The picture is one plain colour, or holds only a few tiny elements. | There is enough to judge, even if the design is minimal with wide empty space. |
+| `wireframe` | "Is this a wireframe or low-detail sketch instead of a finished design?" | Grey boxes, outlines and simple labels stand for the content everywhere, without real colours or pictures. | The design uses real colours, type and pictures, even if a few parts are unfinished. |
+| `screen_kind` | "What kind of screen is this?" (options in C.5) | | |
 
 ### C.4 Inventory questions
 
-| Question | Wording | Options |
-|---|---|---|
-| `see_buttons` | "Which describes the buttons on this screen best?" | `none_seen` "There is nothing that looks like a button", `single` "One button", `few` "A few buttons, all seen at a glance", `many` "Many buttons, spread over the screen", `other` "Hard to tell" |
-| `see_actions` | "Which describes the calls to action on this screen best?" | `none_seen` "Nothing invites the viewer to act", `single` "One clear invitation to act", `few` "A few invitations to act", `many` "Invitations to act all over the screen", `other` "Hard to tell" |
-| `see_fields` | "Which describes the form fields on this screen best?" | `none_seen` "There is nothing to fill in", `single` "One field, such as a search box", `few` "A few fields, as in a short form", `many` "Many fields, as in a long form", `other` "Hard to tell" |
-| `see_pictures` | "Which describes the photos and illustrations on this screen best?" | `none_seen` "There is no photo or illustration", `single` "One photo or illustration", `few` "A few photos or illustrations", `many` "Photos or illustrations all over the screen", `other` "Hard to tell" |
+"Layers" says whether the panel recognises it in the file today: **yes**, **by name** (only when the layer has a telling name), or **no**.
+
+**Page parts**
+
+| Question | Wording | Yes when | No when | Layers |
+|---|---|---|---|---|
+| `has_screen` | "Does the picture show one complete screen or page?" | One page, app screen, ad or poster fills the picture. | It shows several screens side by side, a loose set of parts, or a fragment of a screen. | yes |
+| `has_header` | "Is there a header bar at the top?" | A strip along the top holds things such as a logo, a title, a menu or an account icon. | The content starts right away, or the top holds only a large title or picture. | by name |
+| `has_navigation` | "Is there navigation to other pages or views?" | A menu, tabs, a bottom bar, breadcrumbs or a side menu lets people move elsewhere. | The only links belong to the content itself. | by name |
+| `has_sidebar` | "Is there a side column next to the main content?" | A narrower column at the left or right holds a menu, filters or extra information. | The main content takes the full width, or the columns are equal parts of it. | by name |
+| `has_hero` | "Is there a hero area?" | A large opening area presents the main message with a big heading, a picture or both. | The screen opens with ordinary content, such as a form, a list or a small title. | by name |
+| `has_areas` | "Is the content divided into separate areas?" | Large areas are set apart from each other by background, lines or wide space. | Everything reads as one single area. | yes |
+| `has_footer` | "Is there a footer?" | A closing strip at the bottom holds links, contact details or legal text. | The screen ends with ordinary content or with a bottom navigation bar. | by name |
+
+**Containers**
+
+| Question | Wording | Yes when | No when | Layers |
+|---|---|---|---|---|
+| `has_card` | "Is there a card?" | A box with its own background, border or shadow holds a few things that belong together, such as a picture, a title and a text. | Things lie directly on the page, or the only boxes are buttons, fields and whole page areas. | yes |
+| `has_list` | "Is there a list or grid of similar items?" | Items of the same build repeat below or beside each other, such as products, messages or search results. | Every part of the screen is one of a kind. | no |
+| `has_table` | "Is there a table?" | Values line up in rows and columns, usually with column titles. | Cards or pictures are only arranged in a grid. | by name |
+| `has_dialog` | "Is there a dialog or pop-up on top of the screen?" | A window, sheet or menu lies over the content, often with dimmed content behind it. | Everything belongs to the same level of the page. | by name |
+
+**Actions**
+
+| Question | Wording | Yes when | No when | Layers |
+|---|---|---|---|---|
+| `has_button` | "Is there a button?" | A small box or pill with a short label looks as if it can be pressed. | The only boxes are cards, fields, tags and pictures. | yes |
+| `has_cta` | "Is there a call to action?" | A button or a prominent link asks for the main thing this screen wants, such as "Buy now", "Sign up" or "Book a demo". | The only buttons are minor ones, such as close, back, filter or menu. | no |
+| `has_link` | "Is there a text link?" | Some text looks as if it leads somewhere, because of its colour, an underline or an arrow. | The only things to press are buttons, icons and menu items. | by name |
+| `has_icon_button` | "Is there an icon that works as a button?" | An icon without a label looks as if it can be pressed, such as a close, menu or heart icon. | Every icon sits next to a label or only decorates. | no |
+
+**Inputs**
+
+| Question | Wording | Yes when | No when | Layers |
+|---|---|---|---|---|
+| `has_field` | "Is there a form field to type in?" | A box is there to type in, empty or filled, usually with a label or a hint text. | The only boxes are buttons, cards and tags. | by name |
+| `has_search` | "Is there a search box?" | A field has a magnifier icon or a text such as "Search". | The only fields ask for other things, or there is no field. | by name |
+| `has_selector` | "Is there a control to choose or switch something?" | A checkbox, radio button, switch, slider, date picker or drop-down list is there. | People can only press buttons or type. | by name |
+
+**Content**
+
+| Question | Wording | Yes when | No when | Layers |
+|---|---|---|---|---|
+| `has_heading` | "Is there a heading?" | A text stands out by size or weight and names what follows. | All text has about the same size and weight. | yes |
+| `has_text` | "Is there running text?" | Whole sentences or paragraphs are there to be read. | There are only labels, headings and single words. | yes |
+| `has_picture` | "Is there a photo or an illustration?" | A photo, drawing or product picture is part of the content or the background. | There are only icons, logos, charts and plain shapes. | yes |
+| `has_icon` | "Is there an icon?" | A small simple symbol stands for a thing or an action. | The only graphics are photos, large drawings, logos and plain shapes. | yes |
+| `has_logo` | "Is there a logo?" | A brand mark or a brand name in its own lettering is there, usually near the top. | No brand is shown, or its name is ordinary text. | by name |
+| `has_chart` | "Is there a chart?" | Bars, lines, a ring or a similar drawing shows data. | Figures are only written as text or in a table. | by name |
+| `has_avatar` | "Is there a picture of a user?" | A small, usually round portrait or a circle with initials stands for a person or an account. | People appear only in large photos, or there are no people. | by name |
+| `has_media` | "Is there a video, audio player or map?" | A picture has a play button, playback controls are shown, or an area shows a map. | All pictures are still photos and drawings. | by name |
+
+**Feedback**
+
+| Question | Wording | Yes when | No when | Layers |
+|---|---|---|---|---|
+| `has_badge` | "Is there a badge, tag or chip?" | A tiny box or pill gives a status, a category or a figure, such as "New" or "3". | The only small boxes are buttons. | by name |
+| `has_notice` | "Is there a notice or message?" | A bar or box tells about an error, a success, a warning or news. | All text is ordinary content. | by name |
+| `has_progress` | "Is there a sign of progress or loading?" | A progress bar, numbered steps, a spinner or grey loading shapes are there. | The screen looks fully loaded and shows a single step. | by name |
 
 ### C.5 Options
 
 | Question | Option | Text |
 |---|---|---|
-| `main_action` | `one_clear` | One action clearly stands out |
-| | `several_compete` | Several actions look equally important |
-| | `hard_to_find` | An action exists but is hard to find |
-| | `none_needed` | This kind of screen needs no action |
+| `main_action` | `one_clear` | One action clearly stands out by size, colour or position |
+| | `several_compete` | Two or more actions look equally strong, so it is unclear which one comes first |
+| | `hard_to_find` | There is an action, but it looks like ordinary text, is very small or sits far from the content |
+| | `none_needed` | The screen is only to look at or read, such as a poster or an article |
 | | `other` | None of these describes it |
-| `screen_kind` | `landing` | A page that presents a product or offer |
-| | `list` | A list, feed or grid of similar items |
-| | `form` | A form or sign-in screen |
-| | `dashboard` | A dashboard with figures and charts |
-| | `detail` | One item or article shown in full |
-| | `message` | A single message, such as an empty, error or confirmation state |
-| | `collection` | Several screens or a sheet of components shown together |
+| `screen_kind` | `landing` | A page that presents a product, service or offer and wants to convince |
+| | `list` | A list, feed, shop grid or search result with similar items |
+| | `form` | A screen whose main part is to fill in, such as sign-in, checkout or settings |
+| | `dashboard` | An overview with figures, charts or status for regular work |
+| | `detail` | One product, person or article shown in full |
+| | `message` | Mostly one message, such as an empty, error, success or welcome state |
+| | `collection` | Several screens side by side, or a sheet of loose components |
 | | `other` | None of these describes it |
