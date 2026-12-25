@@ -2,18 +2,30 @@
 
 **Document ID:** SRS-24
 **Title:** The decision model answers follow-up questions about each problem it sees (what causes it, where it is, how noticeable it is), and every guardrail finding, measured or judged, tells the user and the agent what is wrong, where, why it matters and what to do
-**Version:** 0.1
+**Version:** 0.2
 **Status:** Draft, for review. Nothing is built. The formal model is written and checked (§10). Decisions in §8 are proposals
 **Last updated:** 2026-12-25
 **Depends on:** SRS-15 (beauty linter, findings list), SRS-16 (judge cascade), SRS-17 (Q rules), SRS-20 (guardrail table and routing), SRS-21 (surface parent rule, reused for the marks)
+
+### Changes from version 0.1
+An independent review checked version 0.1 against the code (20 findings). The main changes:
+- **Rules that are off (FR-6.8).** Rules that a user switched off stay off when Show me is unlocked.
+- **FR-4.9, FR-7.2** Say how the impact of a lint finding reaches the agent and the user. In version 0.1 it almost never did.
+- **FR-3.1, FR-3.4** Marks have names that keep their order when reversed, and a screen made of a background and one wrapper gets marks.
+- **FR-4.3, FR-4.6** Impact questions add at most 2 pictures to a run, and a low impact never moves a finding down.
+- **FR-5** The follow-up questions have their own version, so tuning them does not bring back dismissed findings.
+- **Appendices** Effects match what each rule variant measures; cause lists no longer repeat what the judgement already said.
+- **§10** The model also checks that details stay with the right finding, the breaker's budget and a late breaker.
 
 ## 1. Purpose
 
 A finding today says that something is wrong, but not enough to act on it:
 
 - **The decision model's answers are too coarse.** "The structure is unclear" does not say what makes it unclear or which part of the screen to look at.
-- **The user never sees them.** Opinion findings go only to the agent.
+- **The user does not see them.** Open Opinion findings go only to the agent. The user sees one only after the agent has dismissed it.
 - **Lint findings give a measurement, not a consequence.** "Gaps between the 4 cards are 16, 16 and 20 px" is exact, but does not say why anyone would care or how visible it is. The product owner's impression is that the agent ignores small details for this reason.
+
+While the agent draws, no judge runs, so only the fixed "why it matters" text can help there. The impact is known only after a judge run (FR-4.9).
 
 This SRS adds a follow-up stage to the judge cascade and one common shape for every finding: **what, where, why it matters, impact, fix**.
 
@@ -26,10 +38,10 @@ Today the agent gets, and the user does not see:
 With this SRS both get:
 
 > **Unclear structure** (Warning) · Pricing › Plans › Pro
-> **What:** too many things compete in the same space.
-> **Why it matters:** people cannot tell where to start.
+> **What:** it is not clear what belongs together.
+> **Why it matters:** people cannot see how the content is organised.
 > **Impact:** High, one of the first things you see.
-> **Try:** remove or merge parts, or give each group more room.
+> **Try:** group related parts and separate the groups.
 
 ## 2. Current state
 
@@ -65,7 +77,7 @@ With this SRS both get:
 - **Cause.** One option of a fixed list per question (Appendix B).
 - **Place.** The layer where the problem mostly is, or the whole screen, or unclear.
 - **Mark.** A number drawn next to a part on the picture. The model answers with the number, never with a name.
-- **Impact.** How noticeable a problem is to someone looking at the design: High, Medium, Low, or Not judged.
+- **Impact.** How noticeable a problem is to someone looking at the design: High, Medium, Low, or not judged.
 - **Effect.** A fixed sentence per rule on why the problem matters (Appendix A).
 - **Screen request, zoom request.** The first and the second request of J-5.
 
@@ -75,34 +87,37 @@ With this SRS both get:
 - **FR-1.1** J-5 runs after J-4, or directly after J-1 when a breaker fired. It is the last stage.
 - **FR-1.2** Only problems (§4) are followed up. With no problem, J-5 makes no request. Lint findings are not followed up: the lint already knows their cause and place, and FR-4 asks their impact.
 - **FR-1.3** A breaker still ends the SRS-16 stages (SRS-16 FR-3.3). J-5 is the only stage that may follow it, because a broken screen is where cause and place help most.
-- **FR-1.4** J-5 makes at most 2 requests: one screen request about at most 3 problems, then at most one zoom request (FR-3.6). The order of the problems is: breakers in table order, then main questions by how sure the answer was (for a yes/no question the distance of its probability from 0.5, doubled; for a score its confidence), then table order. Problems beyond 3 are given without details.
-- **FR-1.5** The run's cap becomes 10 requests (from 8). A request of J-5 starts only when at least 10 s, one request's timeout, are left of the 30 s of the run.
+- **FR-1.4** J-5 makes at most 2 requests: one screen request about at most 3 problems, then at most one zoom request (FR-3.6). Problems are taken in table order, breakers first. Problems beyond 3 are given without details.
+- **FR-1.5** The run's cap becomes 10 requests (from 8). The run limit stays 30 s. A step of J-5, its picture included, starts only when at least 5 s are left, and its request times out after 10 s or 1 s before the run limit, whichever comes first. So J-5 can never turn a finished run into a failed one.
 - **FR-1.6** J-5 only adds. If one of its requests fails, times out, has no time left or cannot make its picture, the run is still `done`, every judgement is given as SRS-16 gives it, and what was already known is kept.
 - **FR-1.7** J-5 makes no request, and nothing is given, after Stop, after the end of the turn, or when Opinion rules are switched off (SRS-16 FR-5.5, SRS-20 FR-6.1).
 
 ### FR-2: What causes it
-- **FR-2.1** Each question that can be a problem (4 breakers, 9 main questions) has a cause list: 3 or 4 causes and `other` ("None of these describes it"). The lists are in Appendix B.
+- **FR-2.1** Each question that can be a problem (4 breakers, 9 main questions) has a cause list: 3 or 4 causes and `other` ("None of these describes it"). A main question is a problem only when its twin agrees (SRS-16 FR-6.3), so a cause must say more than the twin already does. The lists are in Appendix B.
 - **FR-2.2** The cause is a `choice` question worded with "if", so it does not claim that the problem exists. Example: "If the structure looks unclear, what is the main reason?" The second wording of FR-2.3 is "What would best explain it if the structure looked unclear?" Appendix B has the phrase for each question.
 - **FR-2.3** It is asked twice in the same request: a second wording, with the options in the reverse order and `other` last (as SRS-16 FR-8.2).
 - **FR-2.4** A cause is known only when both answers are the same option, both have a confidence of at least 0.8, and the option is not `other`. Otherwise the cause is unclear, and the finding says nothing about it.
 
 ### FR-3: Where it is
 - **FR-3.1** The screen request uses the screen's picture (SRS-16 FR-4.1, with its first screen cut) with 2 to 8 marks. The parts are chosen from the lint tree of J-0:
-  1. Start with the visible children of the screen. While there is only one, go down to its children.
-  2. Leave out a part that covers the whole picture, lies outside it, or is under 16 px on its longest side in the picture.
+  1. Start with the visible children of the screen.
+  2. Leave out a part that has no children and covers the whole picture (a background), a part outside the picture, and a part under 16 px on its longest side in the picture.
   3. Apply SRS-21's surface parent rule (FR-3.1 to FR-3.4, FR-3.8) and keep the top of each surface. A card drawn as a loose rectangle with texts on it is then one part.
-  4. Keep the 8 largest, and number them from top to bottom, then left to right.
-- **FR-3.2** A mark is a small numbered tag with a thin outline of the part. The tag sits outside the part when there is room, and never covers a text. Marks are drawn only for J-5: every other stage keeps the clean picture, so marks cannot change a judgement.
+  4. While one part is left and it has children, repeat from step 2 with its children.
+  5. Keep the 8 largest, and number them from top to bottom, then left to right.
+
+  The rule's functions (`pickStacks`, `pickSurfaceParents`) are reused through an adapter, because the lint tree has another shape than the Diagnosis tree: boxes as `x`, `y`, `width`, `height`, children bottom first, and `fills` instead of `paint`. A rectangle, ellipse or image is a container when it has a visible fill or is an image.
+- **FR-3.2** A mark is a small numbered tag with a thin outline of the part, drawn in the panel on the picture that the run already has, so there is no new export for the screen request. The tag sits outside the part when there is room, and never covers a text. Marks are drawn only for J-5: every other stage keeps the clean picture, so marks cannot change a judgement.
 - **FR-3.3** The run keeps the list of mark and layer id made with the picture. An answer is always read with that list, even if the user edits the design meanwhile.
-- **FR-3.4** The place is a `choice` question with the options `1` to `n` ("The part marked 1"), `whole` ("The whole of it") and `other` ("None of these"). It is asked twice as in FR-2.3, and is known only under the rule of FR-2.4.
-- **FR-3.5** With fewer than 2 parts, or when the marks cannot be drawn, the place is not asked. Cause and impact are asked on the clean picture.
-- **FR-3.6** Zoom. When the screen request found a part, the part with the highest-impact problem is pictured on its own (SRS-16 unit picture) with marks on its own children, chosen as in FR-3.1. The zoom asks about the problems that pointed at that part: the place again, and the cause again where it was unclear. There is no zoom when the part has fewer than 2 parts of its own, or its picture does not fit SRS-16's size limits.
-- **FR-3.7** A zoom can make a place more exact or fill in an unclear cause. It never removes something known: with an unclear, `whole` or failed zoom, the place stays the part of the screen request.
+- **FR-3.4** The place is a `choice` question with the options `part_1` to `part_n` ("The part marked 1"), `whole` ("The whole of it") and `other` ("None of these"). The names are not bare numbers, because JavaScript always lists keys that look like numbers in rising order, so a reversed order would be lost. It is asked twice: a second wording, with the parts in the reverse order, then `whole`, then `other`. It is known only under the rule of FR-2.4.
+- **FR-3.5** With fewer than 2 parts, without a lint tree (the lint failed or was cut), or when the marks cannot be drawn, the place is not asked. Cause and impact are asked on the clean picture.
+- **FR-3.6** Zoom. When the screen request found a part, one part is pictured on its own (SRS-16 unit picture) with marks on its own children, chosen as in FR-3.1. It is the part with the highest impact; at a tie, the one with more problems; then the first in the order of FR-1.4. The zoom asks about the problems that pointed at that part: the place again, and the cause again where it was unclear. There is no zoom when the part has fewer than 2 parts of its own, or its picture does not fit SRS-16's size limits.
+- **FR-3.7** A zoom can make a place more exact or fill in an unclear cause. It never removes or replaces a known cause or an impact, and with an unclear, `whole` or failed zoom the place stays the part of the screen request.
 - **FR-3.8** An unclear place is shown as the screen, as today.
 - **FR-3.9** Only numbers are sent. Layer names, texts and ids are not added to the request (SRS-16 NFR-6).
 
 ### FR-4: How noticeable it is
-- **FR-4.1** Impact is a `score` question with four levels. Its wording: "How noticeable is this to someone looking at the design for the first time: <the problem>?"
+- **FR-4.1** Impact is a `score` question with four levels. Its wording: "How noticeable is this to someone looking at the design for the first time: <the problem>?" For lint the problem is the rule in plain words, without numbers ("uneven gaps between neighbours").
 
   | Score | Level text |
   |---|---|
@@ -111,19 +126,24 @@ With this SRS both get:
   | 2 | Noticeable at a normal look |
   | 3 | One of the first things you see |
 
-- **FR-4.2** For a problem of an Opinion rule it is asked in the screen request, about the whole screen. For a lint finding it is asked in J-3, in the request that already pictures the finding's unit: one question per rule flagged on that unit, at most 4, warnings first. J-3 keeps its cap of 4 units.
-- **FR-4.3** Units with an SRS-16 check keep their place in J-3. Units that only have impact questions use the slots that are left, warnings first, then the larger excess. B-4 (contrast), Q-9 (small targets and text) and B-10T are never asked: contrast and target size matter to people who cannot see or tap them well, whatever a model finds noticeable. Their impact reads "Not judged".
-- **FR-4.4** Reading: with a confidence under 0.8, or no valid answer, the impact is **Not judged**. Otherwise a score from 2.0 is **High**, from 1.0 **Medium**, below 1.0 **Low**. These are provisional until S-2 (§8.2).
+- **FR-4.2** For a problem of an Opinion rule it is asked in the screen request, about the whole screen. For a lint finding it is asked in J-3, on the picture of the finding's unit: one question per rule flagged on that unit, at most 4 rules, warnings first. The answer holds for all findings of that rule on that unit, because the question cannot point at one of them.
+- **FR-4.3** Which units are pictured. Units with an SRS-16 check come first, as today. Then at most 2 more units that have no check but a lint Warning, the larger excess first. The cap of 4 units stays. A design without lint findings and without problems still costs 2 requests. When the run asks no Opinion question (SRS-20 FR-6.3), no unit is added for impact.
+  - B-4 (contrast) and Q-9 (small targets and text) are never asked: they matter to people who cannot see or tap well, whatever a model finds noticeable.
+  - B-10T is never asked: it is a matter of taste and off by default.
+- **FR-4.4** Reading: with a confidence under 0.8, or no valid answer, the impact is **not judged**. Otherwise a score from 2.0 is **High**, from 1.0 **Medium**, below 1.0 **Low**. These are provisional until S-2 (§8.2).
 - **FR-4.5** Impact never changes a level, removes a finding, or changes where it is sent. A Low impact is not an excuse: a lint Warning stays a Warning.
-- **FR-4.6** Within one level, findings are ordered High, Medium, Not judged, Low, then as today (the larger excess first). This holds in the list and in the agent's blocks.
-- **FR-4.7** The impact of a finding is kept with its key until the finding changes or the file is closed. It is not saved between sessions.
-- **FR-4.8** When no judge has run, no impact is shown at all. The product never makes up an impact from a rule or a measurement.
+- **FR-4.6** Within one level, findings with a High impact come first. All others keep their order of today, so a Medium, Low or missing impact never moves a finding down. This holds in the list and in the agent's blocks.
+- **FR-4.7** The impact of a lint finding is kept with its key until the finding changes, the next run asks the same unit and rule, or the file is closed. It is not saved between sessions.
+- **FR-4.8** An impact is shown only when it is known. The product never makes one up from a rule or a measurement, and does not show "not judged": most findings are never asked, so that line would only be noise.
+- **FR-4.9** How an impact arrives:
+  - **On request.** The result of `beauty-judge` gets a short section "Measured, by impact" with the open lint findings whose impact this run found, High first, at most 6 lines. Findings already listed as Confirmed or Probably intended are not repeated.
+  - **At the end of the turn.** Which lint findings are given is still decided before the judge runs (SRS-16 NFR-1). The text of the lint block is written after it, so the lines can carry the impact. If the judge fails or takes too long, the block is written without it.
+  - **Later.** `beauty-check`, `check-layout` and the list under the message box show the impact that is kept (FR-4.7).
 
 ### FR-5: The question set
-- **FR-5.1** The cause lists, the place and impact wordings and the impact levels are part of the versioned question set in `judgeQuestions.js` (SRS-16 FR-13.1). Effects and advice are texts for people and are not part of it.
-- **FR-5.2** All questions of a request are answered apart from each other (SRS-16 §1.1). A screen request has at most 15 questions: 3 problems × (2 cause + 2 place + 1 impact). A zoom request has at most 12: 3 problems × (2 place + 2 cause).
-- **FR-5.3** The new version changes the key of every stored judgement, so judgements that the agent dismissed before can come back once (SRS-16 R-15). Lint keys do not change.
-- **FR-5.4** The cache (SRS-16 FR-14) covers J-5: its key already holds the picture, with its marks, and the question names.
+- **FR-5.1** The cause lists, the place and impact questions and the impact levels are data in `judgeQuestions.js`, next to the SRS-16 set but with **their own version**. That version is part of the cache key only, not of the judgement keys. So tuning these questions never brings back what the agent or the user has closed. Effects and advice are texts for people and have no version.
+- **FR-5.2** A screen request has at most 15 questions: 3 problems × (2 cause + 2 place + 1 impact). A zoom request has at most 12: 3 problems × (2 place + 2 cause). The questions of a request are taken to be answered apart from each other (SRS-16 §1.1); S-1 checks that for the impact questions that share a request with SRS-16 checks.
+- **FR-5.3** The cache (SRS-16 FR-14) covers J-5: a request with the same marked picture, context and questions is not sent twice.
 
 ### FR-6: What the user sees
 - **FR-6.1** Opinion findings appear in the list under the message box, in the sections Issues, Warnings and Hints. Each finding card has these parts, in this order:
@@ -134,35 +154,39 @@ With this SRS both get:
   | Path | As today | Screen, then the place when it is known |
   | What | The measurement, as today | The cause when known, else the rule's summary |
   | Why it matters | The rule's effect | The rule's effect |
-  | Impact | "Impact: High, one of the first things you see". Left out when no judge ran; "Impact: not judged" when it ran without a clear answer | The same |
+  | Impact | "Impact: High, one of the first things you see". Left out when it is not known (FR-4.8) | The same |
   | Try | The fix, as today | The advice of the cause; left out when the cause is unclear |
   | Source | "Measured" | "Opinion, can be wrong" |
 
 - **FR-6.2** No probabilities, scores or question ids are shown. A model's number looks more exact than it is (SRS-16 R-1).
 - **FR-6.3** "Why it matters" is always visible, not in a tooltip. A card stays readable at the panel's smallest width of 320 px.
 - **FR-6.4** Impact is written in words. It may have an icon, but never colour alone.
-- **FR-6.5** **Show** selects the place when it is known, else the screen. **Ignore** and **Restore** work as for lint, with the judgement's key. **Ask the agent to fix these** includes open Issues and Warnings of both types, with the cause, the place and the impact.
-- **FR-6.6** An Opinion finding stays in the list until the same screen is judged again, it is ignored, it is dismissed, or the file is closed. When the screen has changed since the run, it gets the existing tag "May be out of date".
-- **FR-6.7** A lint hint that an opinion confirmed is one card with the level Warning, never two cards. The card says "Measured, and visible to the decision model".
-- **FR-6.8** The **Show me** switch is no longer locked for Opinion rules and confirmed Warnings (this replaces the lock of SRS-20 FR-3.6 and FR-5.2). Defaults: Issue and Warning on, Hint off. Stored settings hold no value for these switches (`guardrailSettings.js` drops locked ones), so existing users get the defaults.
+- **FR-6.5** **Show** selects the place when it is known, else the screen. **Ignore** and **Restore** exist as for lint, but an ignored Opinion finding is remembered by screen and question, not by its key: the key changes with every edit of the screen, so the finding would come back at once. **Ask the agent to fix these** includes open Issues and Warnings of both types, with the cause, the place and the impact.
+- **FR-6.6** Life of an Opinion finding in the list. It stays until it is ignored or dismissed, the file is closed, or a later run of the same screen asks the same question. A run that asks fewer questions, or fails, replaces only the findings of the questions it got answers to. When the design was edited after the run, it gets the existing tag "May be out of date". Any change of the page after the run counts as an edit, because the background lint does not read the tree that a finer test needs.
+- **FR-6.7** A lint hint that an opinion confirmed is one card with the level Warning, never two cards. Its source reads "Measured, and visible to the decision model". It stays a Warning as long as FR-4.7 keeps an impact. When Show me is off for the confirmed Warning and on for the Hint, the card is shown as a Hint. A screen judgement that SRS-16 FR-9.6 folds into a confirmed line keeps its own card in the list, because it can have its own cause and place; the agent's block folds it as today.
+- **FR-6.8** The **Show me** switch is no longer locked for Opinion rules and confirmed Warnings (this replaces the lock of SRS-20 FR-3.6 and FR-5.2). Defaults: Issue and Warning on, Hint off.
+  - **Rules that are off stay off.** A rule runs when any of its switches is on (SRS-20 FR-6.2), and today a user turns an Opinion rule off with Send to agent and End of turn. So, once, on the first start with this version: for each level whose Send and End are both off, Show me is stored as off. A test user with every Opinion rule off sees no new request and no new finding.
+  - **Show me alone keeps a rule on.** The user then sees its findings, and the agent gets them on request, as for lint.
+  - **The list with Lint off.** The row under the message box exists when any rule of a type that is on has Show me on, so it can hold Opinion findings only.
 - **FR-6.9** The list does not start a judge run. **Check again** repeats the lint only, as today, and costs nothing.
 
 ### FR-7: What the agent gets
 - **FR-7.1** Each line of `<beauty-judgements>` adds the cause, the place (path and layer id), the impact and the advice, when known. The layer id of the place comes first in the line's `ids`.
-- **FR-7.2** Each line of `<beauty-suggestions>` and of the `beauty-check` block adds the impact when known. The effect is given once per rule and block, on the first line of that rule.
+- **FR-7.2** Each line of `<beauty-suggestions>` and of the `beauty-check` block adds the impact when known (FR-4.9). The effect is given once per rule and block, on the first line of that rule.
 - **FR-7.3** The opening text of the lint blocks says what can and what cannot be wrong: "These are measured, so the numbers are exact. A difference can still be intended." The text of the judgements block stays: those can be wrong.
-- **FR-7.4** Limits: a lint line 480 characters (from 400), the suggestions block 4,000 (from 3,000), a judgement line 420 (from 260), the judgements block 3,000 (from 2,000). When a line is too long, the effect goes first, then the advice, then the message is cut as today. Ids are never cut.
-- **FR-7.5** The rules for what is given do not change: routing, dismissals, ages and the number of items stay as in SRS-15, SRS-16 and SRS-20.
+- **FR-7.4** Limits: a lint line 480 characters (from 400), the suggestions block 5,000 (from 3,000), the `beauty-check` block 12,000 (from 8,000), a judgement line 420 (from 260), the judgements block 4,000 (from 2,000), "Measured, by impact" included. When a line is too long, the effect goes first, then the advice, then the message is cut as today. Ids are never cut. When a block would list fewer findings than without this SRS, its effects are left out.
+- **FR-7.5** The rules for what is given do not change: levels, dismissals, ages and the number of items stay as in SRS-15, SRS-16 and SRS-20, apart from FR-6.8.
+- **FR-7.6** The agents' instructions (`agentsTools.js`) explain the new parts: "Impact says how visible a finding is, not whether to fix it. Fix High first. Low or no impact is not a reason to dismiss: small slips add up. The place is where the reviewer looked, so check it with `look-at`."
 
 ### FR-8: Log
-- **FR-8.1** The local log (SRS-16 FR-12.3) also counts, per question: followed up, cause known, place known, place made more exact by the zoom; and per rule: impact High, Medium, Low and Not judged. Only counts are kept, in the browser, as today.
+- **FR-8.1** The local log (SRS-16 FR-12.3) also counts, per question: followed up, cause known, place known, place made more exact by the zoom; and per rule: impact High, Medium, Low and not judged. Only counts are kept, in the browser, as today.
 - **FR-8.2** With these counts and the existing "fixed by agent" and "dismissed by agent", one can see whether findings with a high impact are fixed more often. This is how the impression in §1 is checked.
 
 ## 6. Non-functional requirements
 
 - **NFR-1 Only adds.** Every finding that SRS-15, SRS-16 and SRS-20 give is still given, at the same level, whatever J-5 or the impact questions answer.
 - **NFR-2 Bounded cost.** At most 10 requests per run and 20 per user message. With SRS-16's estimate of 2,000 input tokens a request and SRS-20's price of $0.10 per 1M input tokens (Luna), that is at most about $0.002 per run and $0.004 per message. "Less than 1 cent per screen" (SRS-20 FR-2.4) still holds under that estimate. S-1 has to confirm the tokens.
-- **NFR-3 Bounded time.** The run limit stays 30 s. A design without problems is not slower. One with problems waits for one or two more requests.
+- **NFR-3 Bounded time.** The run limit stays 30 s. A design without lint findings and problems is not slower. Lint Warnings can add at most 2 pictures and requests, which run at the same time as the other checks. Problems add one or two requests, one after the other.
 - **NFR-4 Pure reading.** Choosing the parts, reading the answers and merging the zoom are pure functions, tested without a network.
 - **NFR-5 Privacy.** The same recipient gets the same kind of data: pictures of the screen and its parts. A zoom may picture a part at a higher resolution than before.
 - **NFR-6 Accessible.** The card's parts are text in reading order. Source and impact are read out by a screen reader.
@@ -174,10 +198,10 @@ With this SRS both get:
 |---|---|---|
 | R-1 | The model invents a cause or a place because it is asked for one | `other` is always an option; the wording does not claim that there is a problem (FR-2.2); two agreeing, sure answers are needed (FR-2.4, FR-3.4); S-2 includes clean screens |
 | R-2 | The two readings share one model and one picture, so they can agree and both be wrong | Accepted. The card says "Opinion, can be wrong". S-2 measures it |
-| R-3 | Marks hide or change what is judged | Marks are used only after the judgement stands (FR-3.2) |
+| R-3 | Marks hide or change what is judged. The impact of an Opinion problem is judged on the marked picture | The judgement itself is made before, on the clean picture (FR-3.2). S-3 asks the impact with and without marks; if they differ in more than 2 of 10 pictures, the Opinion impact is dropped |
 | R-4 | The model misreads a small number | At most 8 marks; tags drawn at a fixed size in the picture; S-3 checks it |
 | R-5 | More text per finding makes the list longer | One sentence per part; hints stay collapsed; Opinion hints are off by default |
-| R-6 | The agent works only on High impact | FR-4.5, and the agent rule stays "fix or dismiss each" |
+| R-6 | The impact makes small details easier to ignore, which is the opposite of the goal. The model is weak on small things, so it may answer "only when you look for it" for most | Low is never sorted down (FR-4.6), the instruction says that it is no reason to dismiss (FR-7.6), and the counts of FR-8 show it. If the agent fixes fewer lint Warnings than before, the lint impact is no longer sent to it |
 | R-7 | The questions have never been tested with a real key | S-1 and S-2 come first (§8.2) |
 | R-8 | On a flat design, lint findings belong to the screen, so their impact is judged on the whole screen and reads low | Accepted here; judging each surface is a later SRS (§3.2) |
 | R-9 | On a tall page, only the first screen is followed up | As SRS-16 R-13 |
@@ -193,12 +217,13 @@ With this SRS both get:
 | D-3 | Ask the model for the impact, or set it per rule by hand? | Ask. A fixed value per rule would look like a measurement and be wrong for half the cases (FR-4.8) | Proposed |
 | D-4 | Should a High impact turn a Hint into a Warning? | Not now. It would make small details harder to ignore, but the impact answers are untested. Decide with the counts of FR-8 | Proposed |
 | D-5 | Show the model's probability? | No (FR-6.2) | Proposed |
-| D-6 | Order when the impact is not judged | Between Medium and Low, so a missing answer does not bury a finding (FR-4.6) | Proposed |
+| D-6 | May an impact move a finding down? | No, only High moves up (FR-4.6) | Proposed |
+| D-7 | Build the zoom with the rest of the follow-up? | No. It is its own part, after S-2 shows that the place on the screen is right (§11). Until then the cap is 9 | Proposed |
 
 ### 8.2 Spikes, before the code of FR-1 to FR-4
-- **S-1 The API.** Run SRS-16 S-1 with a real key and add one marked picture with a cause, a place and an impact question. Check the score scale first (0 to 3, or 1 to 4), the confidence of `choice` answers, tokens and time.
-- **S-2 The questions.** On 20 screens labelled by the product owner (10 with a known problem, 5 with a fine page and one bad component, 5 clean): how often are cause, place and impact right, and how often unclear? A question stays only if it is right in at least 7 of 10 known answers. On clean screens, a followed-up problem counts as a false alarm.
-- **S-3 The marks.** On 10 marked pictures, desktop and mobile: does the model read the right number when asked "which mark is on <an obvious part>?"
+- **S-1 The API.** Run SRS-16 S-1 with a real key and add one marked picture with a cause, a place and an impact question. Check the score scale first (0 to 3, or 1 to 4), the confidence of `choice` answers, tokens and time. Send one J-3 request with and without impact questions: the check answers must not move by more than 0.05.
+- **S-2 The questions.** On 20 screens labelled by the product owner (10 with a known problem, 5 with a fine page and one bad component, 5 clean): how often are cause, place and impact right, and how often unclear? A question stays only if it is right in at least 7 of 10 known answers. On clean screens, a followed-up problem counts as a false alarm. Test first the cause lists of `focal_point`, `proximity`, `structure` and `craft`, whose twins already say part of the answer.
+- **S-3 The marks.** On 10 marked pictures, desktop and mobile: does the model read the right number when asked "which mark is on <an obvious part>?", and does the impact stay the same with and without marks (R-3)?
 
 Effects, advice and the new card for lint (Part 1 in §11) do not need the spikes.
 
@@ -206,25 +231,28 @@ Effects, advice and the new card for lint (Part 1 in §11) do not need the spike
 
 | ID | Criterion | Covers |
 |---|---|---|
-| AC-1 | With a scripted model: a run without problems makes no J-5 request; with one problem, one screen request and one zoom; with five problems, three are asked about and five are given; after a breaker, J-5 runs and J-2 to J-4 do not | FR-1.1 to FR-1.4 |
-| AC-2 | A run never makes more than 10 requests, and J-5 does not start with less than 10 s left | FR-1.5 |
+| AC-1 | With a scripted model: a run without problems makes no J-5 request; with one problem, one screen request and one zoom; with five problems, the first three in table order are asked about and five are given; after a breaker, J-5 runs and J-2 to J-4 do not | FR-1.1 to FR-1.4 |
+| AC-2 | A run never makes more than 10 requests, or a message more than 20. With a fake clock: no J-5 step starts with less than 5 s left, and a run limit during J-5 leaves the run `done` | FR-1.5, NFR-2 |
 | AC-3 | When the screen request or the zoom fails, times out or has no picture, the same judgements are given as without J-5, with what was known before | FR-1.6, FR-3.7, NFR-1 |
 | AC-4 | After Stop, or with Opinion switched off, no J-5 request is made and nothing is given | FR-1.7 |
-| AC-5 | Reading table for cause and place: equal and sure is known; different, unsure, `other`, missing or malformed is unclear | FR-2.4, FR-3.4 |
+| AC-5 | Reading table for cause and place: equal and sure is known; different, unsure, `other`, missing or malformed is unclear. The second reading has another wording, and in the body that is sent its options are in the reverse order, on both routes, `other` last | FR-2.2 to FR-2.4, FR-3.4 |
 | AC-6 | Every problem question has a cause list with 3 or 4 causes and `other`; every cause has a text and an advice | FR-2.1, FR-5.1 |
-| AC-7 | Parts on fixtures: a flat card is one part; a full-bleed background is left out; at most 8; numbering order; fewer than 2 parts asks no place | FR-3.1, FR-3.5 |
+| AC-7 | Parts on fixtures: a flat card is one part; a full-bleed background is left out; a background with one wrapper gives the parts of the wrapper; at most 8; numbering order; fewer than 2 parts, or no lint tree, asks no place | FR-3.1, FR-3.5 |
 | AC-8 | A layer deleted or moved during the request does not change which layer a mark means | FR-3.3 |
 | AC-9 | The pictures of J-1 to J-4 have no marks. No layer name, text or id is in a J-5 request | FR-3.2, FR-3.9 |
 | AC-10 | Impact reading at 0.99, 1.0, 1.99 and 2.0, and at confidence 0.79 and 0.8. B-4, Q-9 and B-10T are never asked | FR-4.3, FR-4.4 |
-| AC-11 | A unit with an SRS-16 check is never pushed out of J-3 by a unit with impact questions only | FR-4.3 |
-| AC-12 | For each impact, the level, the routing and the number of findings are the same as without it; only the order changes | FR-4.5, FR-4.6, FR-7.5, NFR-1 |
-| AC-13 | All 22 lint rules and 13 Opinion rules have an effect of at most 90 characters | FR-6.1, Appendix A |
+| AC-11 | A unit with an SRS-16 check is never pushed out of J-3. At most 2 units are added for impact, only for Warnings, and none when no Opinion question is asked. One question per rule and unit, at most 4. A clean design makes 2 requests | FR-4.2, FR-4.3 |
+| AC-12 | For each impact, the level, the routing and the number of findings are the same as without it. Only High changes the order, and only upwards | FR-4.5, FR-4.6, FR-7.5, NFR-1 |
+| AC-13 | All 22 lint rules, their variants of Appendix A and the 13 Opinion rules have an effect of at most 90 characters | FR-6.1, Appendix A |
 | AC-14 | The card shows the parts of FR-6.1 for a lint finding without a run, a lint finding with an impact, and an Opinion finding with known and with unclear details. No number from the model is shown | FR-6.1 to FR-6.4 |
-| AC-15 | Show, Ignore, Restore and "Ask the agent to fix these" work for an Opinion finding; it is replaced by the next run of its screen; a confirmed hint is one card | FR-6.5 to FR-6.7 |
-| AC-16 | Show me is live for Opinion rules, with the defaults of FR-6.8 for new and existing users | FR-6.8 |
-| AC-17 | The agent's blocks hold the new parts, give an effect once per rule, stay in the limits of FR-7.4 and never cut an id | FR-7 |
+| AC-15 | Show, Ignore, Restore and "Ask the agent to fix these" work for an Opinion finding. An ignored one stays ignored after an edit and a new run. A run replaces only the questions it answered; an edit adds "May be out of date"; a confirmed hint is one card; Check again makes no model request | FR-6.5 to FR-6.7, FR-6.9 |
+| AC-16 | Show me is live for Opinion rules, with the defaults of FR-6.8. Stored settings with Send and End off, for one level and for all rules: the same questions are asked after the update as before. The row shows with Lint off and Opinion on | FR-6.8 |
+| AC-17 | The agent's blocks hold the new parts, give an effect once per rule, stay in the limits of FR-7.4, never cut an id, and never list fewer findings than without them. The instructions hold the text of FR-7.6 | FR-7 |
 | AC-18 | The log counts of FR-8.1 | FR-8 |
-| AC-19 | `npm run test:formal:srs24` passes | §10 |
+| AC-19 | An impact found by a run is in the `beauty-judge` result, in the end-of-turn lint block, and in a later `beauty-check` and the list; it goes when the finding changes. When the judge fails, the end-of-turn block holds the same findings without it | FR-4.7, FR-4.9 |
+| AC-20 | The zoom: the part chosen at each tie-break; no zoom for a part with fewer than 2 parts or outside the size limits; a zoom answer never replaces a known cause or impact | FR-3.6, FR-3.7 |
+| AC-21 | A change of the follow-up questions changes the cache key and no judgement key. A repeated request is served from the cache. The question counts stay within 15 and 12 | FR-5 |
+| AC-22 | `npm run test:formal:srs24` passes | §10 |
 
 ## 10. Formal verification
 
@@ -234,32 +262,56 @@ State: the switches (Opinion on, inside a turn), the stage, the requests used, w
 
 ### 10.1 Requirements covered
 
-@@TABLE@@
+Each rule has a guard in the model. Setting the guard to `false` gives a broken variant (a mutant), and the invariant must then fail.
+
+| Requirement | Invariant | Guard | The mutant fails in |
+|---|---|---|---|
+| FR-1.2 only problems are followed up | `inv_onlyBad` | `G_ONLY_BAD` | Simulation |
+| FR-1.2, FR-1.4 only what was asked about gets a cause or a place | `inv_scope` | `G_SCOPE` | Simulation |
+| FR-1.4, FR-1.5 at most 10 requests, at most 2 of them in J-5 | `inv_budget` | `G_REQS` | Apalache, 6 steps, and `fullBudgetTest` |
+| FR-1.4 judgements per request | `inv_perRequest` | `G_PER_REQ` | Apalache, 6 steps |
+| FR-1.6, NFR-1 a failed follow-up loses no judgement | `inv_keep` | `G_KEEP` | Simulation |
+| FR-1.7 no request and no delivery after Stop or switched off | `inv_allowed` | `G_SWITCH` | Simulation |
+| FR-2.4, FR-3.4 two equal, sure answers, never `other` | `inv_agree` | `G_AGREE` | Simulation |
+| FR-3.3 an answer means the layer that was marked | `inv_place` | `G_FROZEN` | Apalache, 4 steps |
+| FR-3.6 at most one zoom, only into a part that was found | `inv_zoom` | `G_ZOOM` | Simulation |
+| FR-3.7 a zoom removes or replaces nothing known | `inv_keepPlace` | `G_KEEP_PLACE` | Simulation |
+| FR-4.4 an unsure impact is not used, for lint and Opinion | `inv_impact` | `G_SURE` | Simulation |
+| FR-4.5 impact does not change a level | `inv_level` | `G_LEVEL` | Simulation |
+| §12 at most 3 requests when J-1 finds a breaker | `inv_breakerBudget` | None, no mutant | Not tried |
 
 `quint test` also checks the reading functions and the zoom merge on fixed values (`readingTest`), the largest run of 10 requests with no third follow-up (`fullBudgetTest`), and a failed follow-up after a breaker (`failedFollowUpKeepsBreakerTest`).
 
 ### 10.2 Checks run (2026-12-25)
 
-@@CHECKS@@
+| Command | Bounds | Result |
+|---|---|---|
+| `npm run test:formal:srs24` (typecheck, `quint test`, `quint run --invariant=all_inv`) | 10,000 random runs of at most 16 steps | 3 tests pass, no violation |
+| `quint verify specs/quint/srs24_follow_up.qnt --invariant=all_inv --max-steps=10` (Apalache, needs Java and about 10 GB) | Every run of at most 10 steps | No violation, 205 s |
+| `quint run` on each mutant, 40,000 random runs of at most 16 steps | As stated | 9 of 12 caught. The other three hit the time limit of 100 s without a result, and Apalache caught them (table above) |
+| Witnesses, states that must be reachable | As the row above, else Apalache with 4 to 7 steps | All 11 reached: 7 in simulation; `w_fullBudget`, `w_zoomDone`, `w_allKnown` and `w_innerPlace` with Apalache |
+
+The npm script is the quick check. Random runs often stop early, because Stop and switching off are always possible, so the quick check alone is weak evidence. Run the `quint verify` line whenever the model changes.
 
 A passing bounded check is evidence, not proof. The bounds are the ones in the table, with 6 items, 2 marks and one run.
 
 ### 10.3 Simplifications
 - A request asks about at most 2 judgements in the model and 3 in the product, so that three screen problems can exceed the cap.
 - All judgements of one request get the same answers, and "sure" is a yes or no instead of a confidence.
-- The two lint items share one impact answer. SRS-16's own stages are only counted; `srs16_judge_cascade.qnt` models them.
+- The two lint items share one impact answer. FR-6.8 and FR-4.9 are not in this model: the switches are in SRS-20's model, which changes with it (§12). SRS-16's own stages are only counted; `srs16_judge_cascade.qnt` models them.
+- `inv_place` holds by construction while its guard is on, since the answer is read with the frozen list. Its value is the mutant, which shows what goes wrong without the frozen list.
 - When both the screen's part and a layer inside it are known, the model checks that nothing known is lost, not that the inner layer is really inside the part.
 
 ### 10.4 Not covered
 
 | Requirement | Why, and what checks it instead |
 |---|---|
-| FR-1.4 (order), FR-3.1, FR-3.6 (which part), FR-4.3, FR-4.6 | Sorting and geometry: unit tests (AC-1, AC-7, AC-11, AC-12). The surface rule itself is proved in Lean in SRS-21 |
-| FR-1.5 (10 s left) | Time is not modelled: AC-2 with a fake clock |
+| FR-1.4 (order), FR-3.1, FR-3.6 (which part), FR-4.3, FR-4.6 | Sorting and geometry: unit tests (AC-1, AC-7, AC-11, AC-12, AC-20). The surface rule itself is proved in Lean in SRS-21 |
+| FR-1.5 (times) | Time is not modelled: AC-2 with a fake clock |
 | FR-4.4 thresholds (1.0, 2.0, 0.8) | The model has "sure" and four whole scores: AC-10 |
-| FR-2.1 to FR-2.3, FR-4.1, FR-5, Appendix B | Wording and data: AC-6. Whether the questions are any good: S-2 |
+| FR-2.1 to FR-2.3, FR-4.1, FR-5, Appendix B | Wording and data: AC-5, AC-6, AC-21. Whether the questions are any good: S-2 |
 | FR-3.2, FR-3.5, FR-3.9 | Drawing and request contents: AC-7, AC-9, S-3 |
-| FR-4.7, FR-4.8, FR-6, Appendix A | Interface, texts and storage: AC-13 to AC-16 |
+| FR-4.7 to FR-4.9, FR-6, Appendix A | Interface, texts and storage: AC-13 to AC-16, AC-19. When this SRS is accepted, FR-6.8 goes into SRS-20's Quint model (§12) |
 | FR-7, FR-8 | Text formatting and counting: AC-17, AC-18 |
 | NFR-2 (tokens and price), NFR-3 | Depend on the provider: S-1 |
 
@@ -267,11 +319,12 @@ A passing bounded check is evidence, not proof. The bounds are the ones in the t
 
 | Part | Content | Needs |
 |---|---|---|
-| 1. Clear lint | Effects for lint, the new card for lint findings, the agent's lint text (FR-6.1 to FR-6.4 for lint, FR-7.2 to FR-7.4 for lint) | Nothing. Can ship alone |
+| 1. Clear lint | Effects for lint, the new card for lint findings, the agent's lint text (FR-6.1 to FR-6.4, FR-7.2 to FR-7.4, without impact). It is the most direct answer to small details being ignored | Nothing. Can ship alone |
 | 2. Spikes | S-1 to S-3 | A provider key; labels by the product owner |
 | 3. Opinion in the list | FR-6.5 to FR-6.9, Opinion effects | D-1 |
-| 4. Impact | FR-4 | Part 2, D-3 |
-| 5. Follow-up | FR-1 to FR-3, FR-5, FR-7.1, FR-8 | Part 2, D-2 |
+| 4. Impact | FR-4, FR-7.6 | Part 2, D-3 |
+| 5. Follow-up | FR-1 to FR-3 without the zoom, FR-5, FR-7.1, FR-8 | Parts 2 and 3, D-2 |
+| 6. Zoom | FR-3.6, FR-3.7 | Part 5, D-7 |
 
 | File | Change |
 |---|---|
@@ -283,7 +336,9 @@ A passing bounded check is evidence, not proof. The bounds are the ones in the t
 | `src/utils/judgeBlock.js`, `beautySuggestions.js` | The agent's text and order |
 | `src/stores/judgeStore.js`, `beautyLintStore.js` | Judgements and impacts for the list |
 | `src/components/Chat/Footer/BeautyFinding.jsx`, `BeautyList.jsx` | The card |
-| `src/utils/guardrailRules.js`, `guardrailTableView.js` | The Show me lock goes |
+| `src/utils/guardrailRules.js`, `guardrailTableView.js`, `guardrailSettings.js`, `guardrailRouting.js` | The Show me lock goes; the one-time change of stored settings; `routeShow` and `showListEnabled` for both types |
+| `src/stores/beautyReview.js`, `src/assets/tools/judgeTools.js` | The impact at the end of the turn and on request (FR-4.9) |
+| `src/assets/tools/agentsTools.js` | The instructions of FR-7.6 |
 | `src/utils/judgeLog.js` | Counts |
 
 ## 12. Changes to other documents
@@ -292,41 +347,48 @@ Made when this SRS is accepted, not before:
 
 | Document | Change |
 |---|---|
-| SRS-16 FR-3.3, FR-3.6, NFR-2, D-4 | J-5 after a breaker; 10 requests; the user sees judgements |
-| `specs/lean/srs16/Srs16/Budget.lean` | `maxRequests` 10; `breaker_stops` becomes "at most 3 requests after a breaker" (its own, the screen request and the zoom); `per_message` 20 |
-| SRS-20 FR-3.6, FR-5.2, FR-11.7, §3.2, and `srs20_guardrails_settings.qnt` | Show me is live for Opinion rules and confirmed Warnings |
+| SRS-16 FR-3.3, FR-3.5, FR-3.6, FR-7.1, FR-9.4, NFR-2, D-4 | J-5 after a breaker; units added for impact; 10 requests; new block limits; the user sees judgements |
+| SRS-16 FR-5.3 and SRS-15 FR-21.4 | The text of the end-of-turn lint block is written after the judge; which findings are in it is still decided before |
+| `specs/lean/srs16/Srs16/Budget.lean` | `maxRequests` 10; `breaker_stops` becomes "at most 3 requests with a breaker" (its own, the screen request and the zoom); `clean_design_two` keeps its meaning only without lint Warnings; `per_message` 20 |
+| SRS-20 FR-3.6, FR-5.2, FR-6.5, FR-11.7, §3.2, and `srs20_guardrails_settings.qnt` | Show me is live for Opinion rules and confirmed Warnings, and rules that are off stay off (FR-6.8) |
 | `docs/guardrails.md` | "Opinion findings are never shown there" is no longer true; impact and the follow-up are explained |
 
 ## Appendix A. Why it matters (effects)
 
-Draft texts, for the product owner to review. At most 90 characters each.
+Draft texts, for the product owner to review. At most 90 characters each. Some rules measure several things: a row with a variant (the `variant` that the rule's code already sets) wins over the row of its rule. Findings do not carry their variant to the panel today, so it is read from `measured`, as `judgeCombine.js` and `ruleName` already do.
 
 | Rule | Name | Effect |
 |---|---|---|
 | B-1 | Off centre | It looks like a mistake, most of all in buttons and icons. |
-| B-2 | Nearly aligned | The edge looks wobbly, even when people cannot say why. |
-| B-3 | Uneven spacing | The row looks unplanned, and items seem to belong together when they do not. |
+| B-2 | Nearly aligned | The line looks slightly off, even when people cannot say why. |
+| B-3 | Uneven spacing | The row or column looks slightly off, which reads as a mistake. |
 | B-4 | Low contrast | Some people cannot read this text, above all in sunlight or with low vision. |
-| B-5 | Type sizes too close | Text levels or lines are harder to follow, so scanning takes longer. |
+| B-5 | Type sizes too close | The sizes do not read as clear levels, so headings are harder to spot. |
+| B-5, `cpl` | Line length | The eye loses its place between lines that are too long or too short. |
+| B-5, `lh` | Type sizes too close | Lines are too tight or too loose to follow comfortably. |
 | B-6 | Grouping | People connect a label or item with the wrong neighbour. |
 | B-7 | Balance | The eye is pulled to one side and the rest looks empty. |
 | B-8 | Colour harmony | The colours compete, and attention goes to the wrong place. |
 | B-9 | Near-duplicate values | The same thing looks slightly different each time, which reads as careless. |
+| B-9, `many` | Near-duplicate values | So many different values make the design look like a patchwork. |
+| B-9, `grid:…` | Near-duplicate values | The spacing does not fit the rest, so parts look slightly out of step. |
+| B-9, icons | Near-duplicate values | The icons look as if they came from different sets. |
 | B-10 | Alignment lines | Without shared lines the layout looks scattered and is slower to scan. |
 | B-11 | Repeated parts | One copy stands out for no reason, so people look for a meaning. |
 | B-10T | Rule of thirds | The main subject may feel less lively in the frame. |
-| Q-1 | Side margins | The content edge jumps as people scroll, so the page looks untidy. |
+| Q-1 | Side margins | The content edge jumps from part to part, so the layout looks untidy. |
+| Q-1, `centre` | Side margins | The part looks as if it slipped to one side. |
 | Q-2 | Too close to the edge | The content looks cramped, or as if it was cut off. |
 | Q-3 | Empty space | The box looks unfinished, as if something is missing. |
 | Q-4 | Spacing rhythm | Without a steady rhythm, sections are harder to tell apart. |
 | Q-5 | Crowded neighbours | Items seem to touch, so they are harder to read and to tap. |
 | Q-6 | Text that does not fit | Words are cut or overlap, so people miss information. |
 | Q-7 | Incomplete repeats | One item looks broken or unfinished next to the others. |
-| Q-8 | Card paddings | Cards of one kind look like different kinds. |
+| Q-8 | Card paddings | Cards look inconsistent next to each other. |
 | Q-9 | Small targets and text | People tap the wrong thing or have to zoom in to read. |
 | Q-10 | Nested corner radii | The corner looks uneven, because the gap changes around the curve. |
 | J:proximity | Related items apart | People connect items with the wrong neighbour. |
-| J:structure | Unclear structure | People cannot tell where to start or what belongs together. |
+| J:structure | Unclear structure | People cannot see how the content is organised. |
 | J:pragnanz | Hard to read at a glance | People need longer to understand what the page offers. |
 | J:focal_point | No focal point | The main message or action is easy to miss. |
 | J:unreadable | Unreadable text | People miss important text or give up reading. |
@@ -358,10 +420,10 @@ Provisional until S-2. Each list also has `other`. The first column has the phra
 | | `placeholder` | Placeholder content is still there | Replace it with real content |
 | | `out_of_place` | Parts sit where they do not belong | Move them back to their group |
 | | `overflow` | Content runs out of its box | Make the box fit the content |
-| `structure`: the structure is unclear | `too_many` | Too many things compete in the same space | Remove or merge parts, or give each group more room |
-| | `no_grid` | Parts do not share a grid | Line them up on common columns |
+| `structure`: the structure is unclear | `no_grid` | Parts do not share a grid | Line them up on common columns |
 | | `no_groups` | It is not clear what belongs together | Group related parts and separate the groups |
-| | `uneven_space` | The space between parts is uneven | Use one spacing between parts of the same level |
+| | `tight_gaps` | The gaps between parts are too small | Give each group more room |
+| | `too_much_text` | There is too much text at once | Shorten it, or split it into sections |
 | `engagement`: the design looks generic | `no_visual` | There is no image or graphic of interest | Add one strong visual that fits the content |
 | | `flat_type` | All text looks alike | Make the main heading clearly larger or bolder |
 | | `no_accent` | No colour draws attention | Use one accent colour for the main action |
@@ -371,7 +433,9 @@ Provisional until S-2. Each list also has `other`. The first column has the phra
 | `craft`: the details look rough | `spacing_slips` | Spacing differs in small ways | Use the same paddings and gaps for the same parts |
 | | `mixed_type` | Text styles are mixed | Use a few text styles throughout |
 | | `mixed_shapes` | Corners, lines or icons differ in style | Use one corner radius, line width and icon set |
-| `proximity`: related elements do not sit together | `label_far` | A label is far from what it describes | Move the label closer to it |
+| | `no_shared_idea` | Parts look as if they come from different designs | Choose one style and apply it to every part |
+| `proximity`: related elements do not sit together | `heading` | A heading sits as close to the section above as to its own | Move the heading closer to its section |
+| | `caption` | A caption or label sits closer to the next item than to its own | Move it closer to its item, and add space before the next |
 | | `groups_merge` | Two groups run together | Add space between the groups |
 | | `group_split` | One group is split apart | Reduce the space inside the group |
 | `similarity`: elements with the same role look different | `buttons` | Buttons of the same kind look different | Use one button style per kind |
@@ -383,6 +447,7 @@ Provisional until S-2. Each list also has `other`. The first column has the phra
 | `pragnanz`: the layout does not read as one structure | `mixed_layouts` | Sections follow different layouts | Use one layout pattern for similar sections |
 | | `stray_parts` | Some parts stand apart from the rest | Connect them to a group or remove them |
 | | `no_order` | There is no clear reading order | Order the parts from most to least important |
-| `focal_point`: no element stands out | `rivals` | Several elements are equally strong | Make one stronger and calm the others |
-| | `too_weak` | The main element is too weak | Make it larger, bolder or more contrasting |
-| | `none_present` | There is no main element | Add one clear heading or action |
+| `focal_point`: no element stands out | `texts` | Several texts are equally strong | Make one heading clearly larger or bolder |
+| | `buttons` | Several buttons are equally strong | Keep one main button and calm the others |
+| | `images` | Pictures compete with the main message | Make the pictures smaller or calmer |
+| | `colours` | Strong colours are used in many places | Keep the strongest colour for one element |

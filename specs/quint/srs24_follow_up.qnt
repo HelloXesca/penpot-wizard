@@ -22,7 +22,8 @@ module srs24_follow_up {
   val G_SURE       = true  // FR-4.4: an unsure impact is "not judged"                     -> inv_impact
   val G_LEVEL      = true  // FR-4.5: impact never changes a level                         -> inv_level
   val G_KEEP       = true  // FR-1.6: a failed follow-up loses no judgement                -> inv_keep
-  val G_KEEP_PLACE = true  // FR-3.7: an unclear or failed zoom keeps what was known       -> inv_keepPlace
+  val G_KEEP_PLACE = true  // FR-3.7: a zoom never removes or replaces a known detail      -> inv_keepPlace
+  val G_SCOPE      = true  // FR-1.2: only what was asked about gets a cause or a place    -> inv_scope
 
   pure val OPINIONS = 0.to(3)
   pure val LINTS = 4.to(5)
@@ -55,12 +56,14 @@ module srs24_follow_up {
     liveScreen: int -> int, livePart: int -> int,  // mark -> layer id if it were looked up now
     detail: int -> Detail,
     before: int -> Detail,       // ghost: the details when the request in progress was sent
-    lostPlace: bool,             // ghost: a zoom made a known cause, place or impact unknown
+    lostPlace: bool,             // ghost: a zoom removed or replaced a known cause or impact, or removed a place
+    early: bool,                 // ghost: a breaker ended the SRS-16 stages after the first request
     asked: Set[Asked], reads: Set[Read], given: Set[Given],
   }
   var s: State
 
   pure val NO_DETAIL: Detail = { cause: UNKNOWN, place: UNKNOWN, impact: UNKNOWN }
+  pure val NO_ANS: Ans = { c1: 0, c2: 0, cSure: false, w1: 0, w2: 0, wSure: false, im: 0, iSure: false }
   pure def allowed(x: State): bool = x.on and x.inTurn
   pure def may(x: State): bool = not(G_SWITCH) or allowed(x)
 
@@ -68,7 +71,7 @@ module srs24_follow_up {
   pure def readCause(a: Ans): int =
     if (G_AGREE) { if (a.cSure and a.c1 == a.c2 and a.c1 != OTHER) a.c1 else UNKNOWN } else a.c1
   pure def readMark(a: Ans): int =
-    if (G_AGREE) { if (a.wSure and a.w1 == a.w2) a.w1 else UNKNOWN } else a.w1
+    if (G_AGREE) { if (a.wSure and a.w1 == a.w2 and a.w1 != OTHER) a.w1 else UNKNOWN } else a.w1
   pure def readImpact(im: int, sure: bool): int = if (not(G_SURE) or sure) im else UNKNOWN
   pure def idOf(marks: int -> int, m: int): int = if (MARKS.contains(m)) marks.get(m) else m
 
@@ -81,9 +84,9 @@ module srs24_follow_up {
       impact: old.impact,
     }
   pure def loses(old: Detail, new: Detail): bool = or {
-    old.cause != UNKNOWN and new.cause == UNKNOWN,
-    old.place != UNKNOWN and new.place == UNKNOWN,
-    old.impact != UNKNOWN and new.impact == UNKNOWN,
+    old.cause != UNKNOWN and new.cause != old.cause,
+    old.place != UNKNOWN and (new.place == UNKNOWN or new.place == WHOLE),
+    old.impact != new.impact,
   }
 
   action init = s' = {
@@ -91,14 +94,14 @@ module srs24_follow_up {
     settled: ITEMS.mapBy(j => if (LINTS.contains(j)) "bad" else "none"), everBad: LINTS,
     into: 0, items: Set(), zoomedInto: Set(), pointedAt: Set(),
     drawn: Map(0 -> 10, 1 -> 11), liveScreen: Map(0 -> 10, 1 -> 11), livePart: Map(0 -> 20, 1 -> 21),
-    detail: ITEMS.mapBy(_ => NO_DETAIL), before: ITEMS.mapBy(_ => NO_DETAIL), lostPlace: false,
+    detail: ITEMS.mapBy(_ => NO_DETAIL), before: ITEMS.mapBy(_ => NO_DETAIL), lostPlace: false, early: false,
     asked: Set(), reads: Set(), given: Set(),
   }
 
   // SRS-16 FR-3.3: a breaker skips the later SRS-16 stages; the follow-up may still ask about it (FR-1.3)
   action breakerFires = all {
     s.stage == "breakers", may(s),
-    s' = { ...s, stage: "settled", settled: s.settled.set(0, "bad"), everBad: s.everBad.union(Set(0)) },
+    s' = { ...s, stage: "settled", early: true, settled: s.settled.set(0, "bad"), everBad: s.everBad.union(Set(0)) },
   }
   action askMain = all { s.stage == "breakers", may(s), s' = { ...s, stage: "main", reqs: s.reqs + 1 } }
   // FR-4.2: the impact of a lint finding is asked in the same request as its unit's checks
@@ -108,17 +111,19 @@ module srs24_follow_up {
     nondet sure = Set(true, false).oneOf()
     val d: Detail = { cause: UNKNOWN, place: UNKNOWN, impact: if (n > 0) readImpact(im, sure) else UNKNOWN }
     all { s.stage == "main", may(s),
-      s' = { ...s, stage: "checks", reqs: s.reqs + n, detail: s.detail.set(4, d).set(5, d) } }
+      s' = { ...s, stage: "checks", reqs: s.reqs + n, detail: s.detail.set(4, d).set(5, d),
+        reads: if (n > 0) s.reads.union(Set({ ans: { ...NO_ANS, im: im, iSure: sure }, d: d, drawnId: UNKNOWN })) else s.reads } }
   }
   action askConfirm = {
     nondet n = 0.to(MAX_CONFIRM).oneOf()
     all { s.stage == "checks", may(s), s' = { ...s, stage: "confirm", reqs: s.reqs + n } }
   }
   action settle = {
+    nondet r0 = Set("bad", "fine", "unsure").oneOf()   // a breaker that J-1 left unsure and J-4 settled
     nondet r1 = Set("bad", "fine", "unsure").oneOf()
     nondet r2 = Set("bad", "fine", "unsure").oneOf()
     nondet r3 = Set("bad", "fine", "unsure").oneOf()
-    val m = s.settled.set(0, "fine").set(1, r1).set(2, r2).set(3, r3)
+    val m = s.settled.set(0, r0).set(1, r1).set(2, r2).set(3, r3)
     all { s.stage == "confirm",
       s' = { ...s, stage: "settled", settled: m, everBad: ITEMS.filter(j => m.get(j) == "bad") } }
   }
@@ -153,8 +158,8 @@ module srs24_follow_up {
   action receive = {
     nondet c1 = 0.to(2).oneOf()
     nondet c2 = 0.to(2).oneOf()
-    nondet w1 = Set(0, 1, WHOLE).oneOf()
-    nondet w2 = Set(0, 1, WHOLE).oneOf()
+    nondet w1 = Set(0, 1, OTHER, WHOLE).oneOf()
+    nondet w2 = Set(0, 1, OTHER, WHOLE).oneOf()
     nondet im = 0.to(3).oneOf()
     nondet cSure = Set(true, false).oneOf()
     nondet wSure = Set(true, false).oneOf()
@@ -162,7 +167,8 @@ module srs24_follow_up {
     val a: Ans = { c1: c1, c2: c2, cSure: cSure, w1: w1, w2: w2, wSure: wSure, im: im, iSure: iSure }
     val now = if (s.into == 0) s.liveScreen else s.livePart
     val d: Detail = { cause: readCause(a), place: idOf(if (G_FROZEN) s.drawn else now, readMark(a)), impact: readImpact(im, iSure) }
-    val newDetail = ITEMS.mapBy(j => if (not(s.items.contains(j))) s.detail.get(j) else if (s.into == 0) d else merged(s.detail.get(j), d))
+    val target = if (G_SCOPE) s.items else ITEMS.filter(j => s.settled.get(j) != "none")
+    val newDetail = ITEMS.mapBy(j => if (not(target.contains(j))) s.detail.get(j) else if (s.into == 0) d else merged(s.detail.get(j), d))
     all {
       s.stage == "waiting", may(s),
       s' = { ...s, stage: "settled", detail: newDetail,
@@ -212,16 +218,21 @@ module srs24_follow_up {
   val inv_allowed = s.asked.forall(e => e.allowed) and s.given.forall(g => g.allowed)
   val inv_agree = s.reads.forall(r => and {
     r.d.cause != UNKNOWN implies (r.ans.cSure and r.ans.c1 == r.ans.c2 and r.d.cause == r.ans.c1 and r.d.cause != OTHER),
-    r.d.place != UNKNOWN implies (r.ans.wSure and r.ans.w1 == r.ans.w2),
+    r.d.place != UNKNOWN implies (r.ans.wSure and r.ans.w1 == r.ans.w2 and r.ans.w1 != OTHER),
   })
   val inv_place = s.reads.forall(r => r.d.place == r.drawnId)
   val inv_impact = s.reads.forall(r => if (r.ans.iSure) r.d.impact == r.ans.im else r.d.impact == UNKNOWN)
   val inv_level = s.given.forall(g => g.level == baseLevel(g.j))
   val inv_keep = s.stage == "done" implies s.given.map(g => g.j) == s.everBad
   val inv_keepPlace = not(s.lostPlace)
+  // FR-1.2, FR-1.4: a lint finding, or a judgement that was not asked about, has no cause and no place
+  val inv_scope = ITEMS.forall(j => (LINTS.contains(j) or not(s.asked.exists(e => e.j == j))) implies
+    (s.detail.get(j).cause == UNKNOWN and s.detail.get(j).place == UNKNOWN))
+  // §12: after a breaker in J-1, its own request and at most two follow-ups
+  val inv_breakerBudget = s.early implies s.reqs <= 1 + MAX_FOLLOW
   val all_inv = and {
     inv_onlyBad, inv_budget, inv_perRequest, inv_zoom, inv_allowed, inv_agree, inv_place, inv_impact, inv_level,
-    inv_keep, inv_keepPlace,
+    inv_keep, inv_keepPlace, inv_scope, inv_breakerBudget,
   }
 
   // ---- witnesses (each must be violated, so the state is reachable)
@@ -234,6 +245,7 @@ module srs24_follow_up {
   val w_innerPlace = OPINIONS.forall(j => s.detail.get(j).place < 20 or s.detail.get(j).place == WHOLE)
   val w_editWhileWaiting = not(s.stage == "waiting" and s.into == 0 and s.liveScreen != s.drawn)
   val w_failedThenGiven = not(s.stage == "done" and s.follows == 1 and s.reads == Set())
+  val w_lateBreaker = not(s.stage == "done" and s.everBad.contains(0) and not(s.early))
   val w_dropped = s.stage != "dropped"
 
   // ---- scripted tests (quint test)
@@ -256,6 +268,7 @@ module srs24_follow_up {
       assert(readCause({ ...a, cSure: false }) == UNKNOWN),
       assert(readCause({ ...a, c1: OTHER, c2: OTHER }) == UNKNOWN),
       assert(readMark({ ...a, w2: 1 }) == UNKNOWN),
+      assert(readMark({ ...a, w1: OTHER, w2: OTHER }) == UNKNOWN),
       assert(readImpact(3, false) == UNKNOWN),
       assert(merged({ cause: 1, place: 10, impact: 3 }, NO_DETAIL) == { cause: 1, place: 10, impact: 3 }),
       assert(merged({ cause: 1, place: 10, impact: 3 }, { cause: 0, place: WHOLE, impact: 0 }) == { cause: 1, place: 10, impact: 3 }),
