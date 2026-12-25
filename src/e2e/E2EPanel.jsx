@@ -10,7 +10,7 @@ import { setIntelligenceLevel } from '@/stores/settingsStore.js'
 import { createAgentRunner } from './agentRun.js'
 import { $streamingMessage } from '@/stores/streamingMessageStore.js'
 import { $activeConversationMessages } from '@/stores/activeConversationStore.js'
-import { CHECKS, GROUPS, listCorpus, checkIdsForName, checksFor, runChecks, createContext, formatText, titleFor, summarize } from './suite.js'
+import { CHECKS, RUN_ALL_GROUPS, listCorpus, checkIdsForName, checksFor, runChecks, createContext, formatText, titleFor, summarize } from './suite.js'
 
 const BUILD_ID = import.meta.env.VITE_E2E_BUILD_ID || 'unknown-build'
 
@@ -28,10 +28,20 @@ const S = {
   h: { fontSize: 15, fontWeight: 800, margin: '0 0 4px' },
   btn: { fontSize: 13, fontWeight: 700, padding: '6px 9px', margin: '0 4px 4px 0', border: '2px solid #111', background: '#fff', color: '#111', cursor: 'pointer', borderRadius: 4 },
   btnRun: { background: '#ffd84d' },
+  say: { background: '#ffd84d', color: '#000', border: '2px solid #000', fontSize: 16, fontWeight: 700, whiteSpace: 'pre-wrap', padding: 6, margin: '4px 0' },
   table: { borderCollapse: 'collapse', width: '100%', fontSize: 11, lineHeight: 1.25 },
   td: { border: '1px solid #444', padding: '1px 3px', verticalAlign: 'top', wordBreak: 'break-word' },
   pre: { fontSize: 11, background: '#fff', color: '#000', border: '1px solid #444', padding: 4, whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 220, overflow: 'auto' },
 }
+
+const SRS23_BUTTONS = [
+  ['srs23-signals', 'SRS-23 signals (automatic)'],
+  ['srs23-reads', 'SRS-23 reads and timings (automatic)'],
+  ['srs23-person-local', 'SRS-23 PERSON: edits in this tab'],
+  ['srs23-person-remote', 'SRS-23 PERSON: edit from a second tab or account'],
+  ['srs23-lib-watch', 'SRS-23 PERSON: library watch (run in the file that uses the library)'],
+  ['srs23-lib-writer', 'SRS-23 library writer (run in the library file)'],
+]
 
 export default function E2EPanel() {
   const [rows, setRows] = useState([])
@@ -163,6 +173,7 @@ export default function E2EPanel() {
   }, [runGroups, cleanup, adhocRun, agentRun])
 
   const s = summarize(rows)
+  const live = rows.find((r) => r.status === 'RUN' && r.detail)
   const text = formatText(rows, header)
 
   if (hidden) {
@@ -180,7 +191,7 @@ export default function E2EPanel() {
         {CHECKS.length} checks. Shapes are named E2E-*. {running ? `RUNNING: ${running}` : 'idle'}
       </div>
       <div>
-        <button style={{ ...S.btn, ...S.btnRun }} disabled={!!running} onClick={() => runGroups('all', GROUPS.filter((g) => !['research', 'research-s1', 'v4', 'persist-write', 'persist-read'].includes(g)))}>Run all</button>
+        <button style={{ ...S.btn, ...S.btnRun }} disabled={!!running} onClick={() => runGroups('all', RUN_ALL_GROUPS)}>Run all</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('corpus', ['corpus'])}>Run corpus</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('security', ['security'])}>Run security</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('functional', ['functional'])}>Run functional</button>
@@ -188,6 +199,9 @@ export default function E2EPanel() {
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('skills', ['skills'])}>Run skills (S-1, V-1 to V-5)</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('research', ['research'])}>Run research (S-3, 2000 components)</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('research-s1', ['research-s1'])}>Run library read (S-1)</button>
+        {SRS23_BUTTONS.map(([group, label]) => (
+          <button key={group} style={S.btn} disabled={!!running} onClick={() => runGroups(group, [group])}>{label}</button>
+        ))}
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('persist-write', ['persist-write'])}>Write persist probe (S-1, this file)</button>
         <button style={S.btn} disabled={!!running} onClick={cleanup}>Clean up created shapes</button>
         <button style={S.btn} onClick={() => { stop.current = true }}>Stop after current</button>
@@ -198,6 +212,13 @@ export default function E2EPanel() {
       <div style={{ fontSize: 16, fontWeight: 800, margin: '6px 0', background: s.FAIL ? COLORS.FAIL.bg : COLORS.PASS.bg, padding: 3 }}>
         PASS {s.PASS} | FAIL {s.FAIL} | WARN {s.WARN} | MANUAL {s.MANUAL} | SKIP {s.SKIP} | rows {s.total}
       </div>
+
+      {live && (
+        <div data-testid="e2e-instructions" style={S.say}>
+          <div>DO THIS NOW ({live.id})</div>
+          <div>{live.detail}</div>
+        </div>
+      )}
 
       <table style={S.table}>
         <thead>

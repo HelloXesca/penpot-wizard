@@ -7,6 +7,10 @@
 //   run-research: S-3 cross-page placement and 2000 components (slow); not part of run-all
 //   run-research-s1: S-1 connected-library read (plugin side, read-only); not part of run-all
 //   run-v4: automated SRS-8 check V-4 (/name), real model turns; not part of run-all
+//   run-srs23-signals | run-srs23-reads | run-srs23-person-local | run-srs23-person-remote | run-srs23-lib-watch
+//     | run-srs23-lib-writer: SRS-23 measurements; not part of run-all. The person checks need no reply:
+//     they show the instruction (progress.say) and watch the file. Start LIB-watch and LIB-writer with the
+//     panel buttons: every open E2E tab polls the same command, so both tabs would run it.
 //   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level? }
 //   adhoc args: { code, engine?: 'plugin'|'quickjs', onError?: 'keep'|'rollback' }
 // POST /__e2e/results  (Content-Type: application/json)
@@ -15,6 +19,7 @@
 //   cleanup       : { commandId, cleanup: { removed, viaMessages, left, error? } }
 //   adhoc         : { commandId, adhoc: <full runScript result JSON> }
 //   progress      : { commandId, progress: { id } }   flushed BEFORE each row starts (last one seen = row running at a freeze)
+//                   { commandId, progress: { id, say } } what a waiting check asks the person to do
 //   list-corpus   : { commandId, corpus: { adversarial: [name], escape: [{name, category, hazard, bypass}] } }
 //   failure       : { commandId, error: { message } }   (command failed or busy)
 //   uncaught      : { error: { kind: 'error'|'unhandledrejection', message, source?, line?, column? } }
@@ -23,7 +28,7 @@
 export const COMMAND_URL = '/__e2e/command';
 export const RESULTS_URL = '/__e2e/results';
 export const PARTIAL_EVERY = 10;
-const GROUP_ACTIONS = {
+export const GROUP_ACTIONS = {
   'run-all': ['security', 'functional', 'corpus', 'perf', 'skills'],
   'run-skills': ['skills'],
   'run-research': ['research'],
@@ -35,6 +40,12 @@ const GROUP_ACTIONS = {
   'run-security': ['security'],
   'run-perf': ['perf'],
   'run-functional': ['functional'],
+  'run-srs23-signals': ['srs23-signals'],
+  'run-srs23-reads': ['srs23-reads'],
+  'run-srs23-person-local': ['srs23-person-local'],
+  'run-srs23-person-remote': ['srs23-person-remote'],
+  'run-srs23-lib-watch': ['srs23-lib-watch'],
+  'run-srs23-lib-writer': ['srs23-lib-writer'],
 };
 
 const slim = (r) => ({ id: r.id, ac: r.ac, name: r.name, status: r.status, ms: r.ms, detail: r.detail });
@@ -85,7 +96,7 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
     const rows = await handlers.runGroups(action.replace('run-', ''), groups, {
       only,
       onRow: (row, all) => {
-        if (row.status === 'RUN') return post({ commandId: id, progress: { id: row.id } });
+        if (row.status === 'RUN') return post({ commandId: id, progress: row.detail ? { id: row.id, say: row.detail } : { id: row.id } });
         const done = all.filter((r) => r.status !== 'RUN');
         if (row.status !== 'RUN' && done.length - sent >= PARTIAL_EVERY) {
           const batch = done.slice(sent);
