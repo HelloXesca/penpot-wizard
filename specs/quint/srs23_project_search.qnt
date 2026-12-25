@@ -5,27 +5,33 @@
 // Sub-systems (one state machine; any action can interleave with any other):
 //   F  content: the open file (source 0) and two libraries (1, 2) change at any time, by the user,
 //      by agent writes and by scripts. Every change marks its source dirty (FR-2.4).
-//   I  index: reindex copies a connected source's content into the index and clears its dirty flag.
-//      Connecting a library makes its index stale until it is reindexed (FR-2.4).
+//   I  index: an update has two steps. updateStart reads a connected source; updateFinish writes what
+//      was read into the index. Anything can happen in between. The finish clears the dirty flag only
+//      if nothing marked the source dirty after the start (FR-2.5).
+//      Connecting a library makes its index stale until it is updated (FR-2.4).
 //   S  search: answers from the index. It is complete only when every searched source is clean and
 //      no source is left unsearched (FR-2.2, FR-2.3). Otherwise it is partial, and it names the
 //      out-of-date sources and the unconnected libraries in two separate lists (FR-2.2, FR-2.6).
 //   K  skills: a search returns only the skills owned by the agent that asks (FR-3.1).
 //
 // The G_* vals are guards. All are true in the product model. Flipping one to false in a scratch
-// copy is the non-vacuity mutant: the matching invariant must then be violated.
+// copy is the non-vacuity mutant: the invariant named after "->" must then be violated. The w_* vals
+// are witnesses: each must be violated in the unchanged model, so the state it names is reached.
+// scripts/checkSrs23Mutants.js runs both (npm run test:formal:srs23:mutants).
 //
 // Abstractions: sources 0 (open file, always connected), 1 and 2 (libraries, connectable and
 // disconnectable). Items 1..3 per source. Four skills, owned by agent k % 2, two agents. Skills are
 // fixed (they are not written in this model). Notes, names, layer tree, sizes, the read budget and
 // the result limits are not modelled. A search is one atomic step: the index is read at one instant.
+// An update reads its whole source at one instant (its start) and writes it at another (its finish).
 // A source that is still being indexed for the first time is not told apart from one that is out of
 // date: both are dirty. The time a source takes to become clean (FR-2.5) is not modelled.
 module srs23_project_search {
-  val G_DIRTY_CHECK  = true // FR-2.3: a search with a dirty connected source is partial
-  val G_UNSEARCHED   = true // FR-2.2: a search with an unconnected library is partial
-  val G_SKILL_FILTER = true // FR-3.1: a search returns only the asking agent's skills
-  val G_REASONS      = true // FR-2.6: out-of-date sources and unconnected libraries are listed apart
+  val G_DIRTY_CHECK  = true // FR-2.3: a search with a dirty connected source is partial -> complete_is_fresh
+  val G_UNSEARCHED   = true // FR-2.2: a search with an unconnected library is partial -> unsearched_flagged
+  val G_SKILL_FILTER = true // FR-3.1: a search returns only the asking agent's skills -> skills_private
+  val G_REASONS      = true // FR-2.6: out-of-date sources and unconnected libraries are listed apart -> reasons_exact
+  val G_LATE_CHANGE  = true // FR-2.5: an update does not clear a flag set after it started -> clean_means_fresh
 
   pure val FILE = 0
   pure val SOURCES = Set(0, 1, 2)
@@ -38,7 +44,11 @@ module srs23_project_search {
 
   var content: int -> Set[int]   // what each source holds now
   var indexed: int -> Set[int]   // what the index holds for each source
-  var dirty: int -> bool         // content changed since the last reindex
+  var dirty: int -> bool         // content changed since the last update
+  var building: int -> bool      // an index update of this source is running
+  var snapshot: int -> Set[int]  // what the running update read at its start
+  var touched: int -> bool       // the source was marked dirty after the running update started
+  var keptDirty: bool            // ghost: some update ended and left its source dirty
   var connected: Set[int]        // sources the open file can see
   var lastStatus: str            // "none", "complete" or "partial"
   var lastFound: Set[int]        // items the last search returned (from the index)
@@ -58,6 +68,10 @@ module srs23_project_search {
     content' = SOURCES.mapBy(s => Set(1)),
     indexed' = SOURCES.mapBy(s => Set(1)),
     dirty' = SOURCES.mapBy(s => false),
+    building' = SOURCES.mapBy(s => false),
+    snapshot' = SOURCES.mapBy(s => Set()),
+    touched' = SOURCES.mapBy(s => false),
+    keptDirty' = false,
     connected' = Set(0, 1),
     lastStatus' = "none",
     lastFound' = Set(),
@@ -91,51 +105,85 @@ module srs23_project_search {
   action keepContent = all {
     content' = content,
     dirty' = dirty,
+    touched' = touched,
+  }
+  action keepUpdate = all {
+    building' = building,
+    snapshot' = snapshot,
+    keptDirty' = keptDirty,
+  }
+  // FR-2.4: every change marks its source dirty, also for an update that is already running.
+  action markDirty(s: int): bool = all {
+    dirty' = dirty.set(s, true),
+    touched' = touched.set(s, true),
   }
 
   // F: changes to the file (the agent's writes, scripts, the user's edits).
   action addToFile(i: int): bool = all {
     ITEMS.contains(i),
     content' = content.set(FILE, content.get(FILE).union(Set(i))),
-    dirty' = dirty.set(FILE, true),
+    markDirty(FILE),
     keepIndex,
+    keepUpdate,
     keepLast,
   }
 
   action removeFromFile(i: int): bool = all {
     ITEMS.contains(i),
     content' = content.set(FILE, content.get(FILE).exclude(Set(i))),
-    dirty' = dirty.set(FILE, true),
+    markDirty(FILE),
     keepIndex,
+    keepUpdate,
     keepLast,
   }
 
-  // F: a library owner publishes a change. The change reaches a connected library only through reindex.
+  // F: a library owner publishes a change. The change reaches a connected library only through an index update.
   action publishToLibrary(l: int, i: int): bool = all {
     LIBRARIES.contains(l),
     ITEMS.contains(i),
     content' = content.set(l, content.get(l).union(Set(i))),
-    dirty' = dirty.set(l, true),
+    markDirty(l),
+    keepIndex,
+    keepUpdate,
+    keepLast,
+  }
+
+  // I: an update of a connected source starts and reads its content.
+  action updateStart(s: int): bool = all {
+    connected.contains(s),
+    not(building.get(s)),
+    building' = building.set(s, true),
+    snapshot' = snapshot.set(s, content.get(s)),
+    touched' = touched.set(s, false),
+    keptDirty' = keptDirty,
+    content' = content,
+    dirty' = dirty,
     keepIndex,
     keepLast,
   }
 
-  // I: reindex a connected source.
-  action reindex(s: int): bool = all {
+  // I: the update ends. The index gets what was read at the start, which may be old by now.
+  action updateFinish(s: int): bool = all {
     connected.contains(s),
-    indexed' = indexed.set(s, content.get(s)),
-    dirty' = dirty.set(s, false),
+    building.get(s),
+    indexed' = indexed.set(s, snapshot.get(s)),
+    dirty' = dirty.set(s, G_LATE_CHANGE and touched.get(s)),
+    building' = building.set(s, false),
+    snapshot' = snapshot,
+    touched' = touched,
+    keptDirty' = (keptDirty or (G_LATE_CHANGE and touched.get(s))),
     connected' = connected,
     content' = content,
     keepLast,
   }
 
-  // I: connecting a library makes its index stale until it is reindexed.
+  // I: connecting a library makes its index stale until it is updated.
   action connect(l: int): bool = all {
     LIBRARIES.contains(l),
     not(connected.contains(l)),
     connected' = connected.union(Set(l)),
-    dirty' = dirty.set(l, true),
+    markDirty(l),
+    keepUpdate,
     indexed' = indexed,
     content' = content,
     keepLast,
@@ -147,6 +195,7 @@ module srs23_project_search {
     connected' = connected.exclude(Set(l)),
     indexed' = indexed,
     keepContent,
+    keepUpdate,
     keepLast,
   }
 
@@ -175,6 +224,7 @@ module srs23_project_search {
       indexed' = indexed,
       connected' = connected,
       keepContent,
+      keepUpdate,
     }
   }
 
@@ -183,7 +233,8 @@ module srs23_project_search {
     removeFromFile(1), removeFromFile(2), removeFromFile(3),
     publishToLibrary(1, 1), publishToLibrary(1, 2), publishToLibrary(1, 3),
     publishToLibrary(2, 1), publishToLibrary(2, 2), publishToLibrary(2, 3),
-    reindex(0), reindex(1), reindex(2),
+    updateStart(0), updateStart(1), updateStart(2),
+    updateFinish(0), updateFinish(1), updateFinish(2),
     connect(1), connect(2),
     disconnect(1), disconnect(2),
     search(0), search(1),
@@ -208,6 +259,13 @@ module srs23_project_search {
     lastNotConnected == trueNotConnected,
     (lastStatus == "partial") == (lastOutdated.union(lastNotConnected) != Set()),
   }
+
+  // Witnesses: each says that a state is never reached, so each must be violated.
+  val w_complete = lastStatus != "complete"
+  val w_dirty_only = not(lastOutdated != Set() and lastNotConnected == Set())
+  val w_unconnected_only = not(lastOutdated == Set() and lastNotConnected != Set())
+  val w_both_reasons = not(lastOutdated != Set() and lastNotConnected != Set())
+  val w_late_change = not(keptDirty)
 
   val all_inv = and {
     clean_means_fresh,
