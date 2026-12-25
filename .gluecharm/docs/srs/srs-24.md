@@ -1,0 +1,424 @@
+# SRS-24: Reuse guardrails
+
+**Document ID:** SRS-24
+**Title:** Find designs that do not reuse what the project already has, warn the user and the agent, and fix them from the finding
+**Version:** 0.2
+**Status:** Draft, not approved. No implementation yet. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-8 are proposed, none is made (§8). Version 0.2 applies the first review.
+**Last updated:** 2026-12-25
+**Author:** drafted by an AI agent for the product owner
+**Repositories:** plugin `penpot-wizard` (rules, finding fields, fix actions, agent instructions); website (rule pages, SRS-20 FR-13)
+**Depends on:** SRS-10 (library and component handlers, the gate), SRS-15 (lint, findings, ignore), SRS-20 (topics, levels, switches), SRS-19 and SRS-21 (Diagnosis panel). SRS-23 (project search) improves FR-6 and is not required (FR-6.5)
+**Amends** (those documents are not edited yet):
+- SRS-19 NFR-2 and SRS-21 NFR-2, "the panel does not change the design". Reading still writes nothing, but the Diagnosis panel can now change the design through a fix button (D-1).
+- SRS-20 FR-5.2: "Show me" also governs the Diagnosis panel (FR-4.9). SRS-20 D-12, six topics, if D-6 (a) is chosen.
+- SRS-15 FR-7.2: a whole group can be ignored with one entry (FR-4.5). SRS-15 NFR-1, "the lint never changes the file", still holds: a fix is not part of the lint.
+- SRS-21 FR-6.5: a part that has an R-3 finding gets another flag (FR-1.7).
+- SRS-23 FR-2.4: a fix by the user also marks its source dirty (FR-3.14).
+
+**Used by:** SRS-25 (building and caring for the design system) uses the fix action contract, §5.1, as "SRS-24 FR-3"
+**Source:** [`docs/penpot-research/researchdesigner.md`](../../../docs/penpot-research/researchdesigner.md), Proposal 2
+
+## 1. Purpose
+
+**Problem.** A team has a library, and the design does not use it. A red is typed by hand instead of linked. A button is drawn again instead of placed. When the library changes, those layers stay behind. Today nothing tells the user, and nothing helps them put it right.
+
+**Who is affected.** The designer, who finds the mismatch late and repairs it layer by layer. The agent, which draws a new part because it was not told that one exists.
+
+**What the designer will notice**
+
+- A new group of findings, **Reuse**: "12 layers use #D92D20 but are not linked to Danger / Red (Acme DS)."
+- A button on the finding that fixes it: **Link 12 layers**, **Replace with Button**.
+- Before anything can be lost, a preview that says what changes and what is lost.
+- One undo in Penpot takes the whole fix back.
+- After an agent's reply, a line that says how many parts it left that do not use the library.
+
+**Principles.** Guardrails never block the agent or undo its work. The user can ignore and restore any finding. Checks are done in code, are free and give the same answer every time. Nothing in the file changes without a click.
+
+## 2. Current state
+
+Read in the code on 25 December 2026. Runtime behaviour was not tested for this SRS.
+
+**Rules**
+
+- **An exact match is accepted silently.** B-9 finds colours that are *almost* the same. A layer whose colour equals a library colour counts as "from the library", linked or not (`src/plugin/beautyRules/parts.js:114`, `:119`, `:125`). So the most common reuse mistake is not reported.
+- **B-11 finds repeats that differ**, not repeats that should be a component (`src/plugin/beautyRules/b11RepeatedParts.js:82`).
+- **Lint knows only this file's library.** It reads the first 500 local colours and 200 local typography sizes (`src/plugin/beautyTree.js:327-337`). It reads the library link of a fill (`:41`) but not that of a stroke (`:166-177`).
+- **Fixes are text.** A finding has `fix: { action, shapeId, value, text }`. No code applies it. The user can only press **Show**, **Ignore** or, for all warnings together, **Ask the agent to fix these** (`src/components/Chat/Footer/BeautyFinding.jsx:52-53`, `BeautyList.jsx:107`).
+
+**The two places the word "diagnostics" can mean**
+
+| Place | Shows today | Actions today |
+|---|---|---|
+| **Findings list** under the message box (SRS-15, SRS-20) | Lint findings of the open page or the selection | Show, Ignore, Restore, Check again, Ask the agent |
+| **Diagnosis panel** (SRS-19, SRS-21) | The layer tree of the whole file, with four flags. One is "Could be a component": three or more alike in one screen (`src/utils/surfaceTree.js:16-22`, `:223`) | Go to the layer. No findings and no fix |
+
+**Agents**
+
+- **Drawer** is told to clone components (`src/assets/agents/drawerAgent.js:69`). This is less harmful than the research document says: `clone-shape` places a fresh linked instance when the source belongs to a component (`src/plugin/drawHandlers/shapeHandlers.js:254-258`). It still drops the source's text changes, gives a plain copy of anything that is not a component, and cannot reach a component that lives only in a connected library.
+- **Modifier** has `clone-shape` but not `get-library` or `place-component` (`src/assets/agents/modifierAgent.js:48-98`).
+- **Component Builder** has both, but its steps never say to look first (`src/assets/agents/componentBuilderAgent.js:42-47`).
+- Any agent with `manage-instance` can detach a component, and nothing reports it (`src/plugin/api10/components.js`, `handleManageInstance`).
+
+**What the plugin API allows** (`node_modules/@penpot/plugin-types/index.d.ts`, version 1.7.0)
+
+| Claim | Checked in the types |
+|---|---|
+| The library link of a colour can be read | Yes, for fills (`:2139-2143`) and strokes (`:4634-4638`) |
+| The library style of a text cannot be read | Confirmed. A text has font values and `applyTypography()` (`:4840`), and no field that names the style |
+| The uses of a component cannot be listed | Confirmed. A component gives its main and new instances only (`:3114-3184`). An instance does name its component (`:4401`) |
+| An earlier detach cannot be recognised | Confirmed. `detach()` leaves a "basic shape" (`:4404-4407`) |
+| Tokens on a layer can be read | Yes, property to token name (`:4352`), and the value of an active token (`resolvedValue`) |
+| `swapComponent` can turn a drawn part into an instance | No. It needs a component copy (`:4409-4415`), so a replacement means place, then remove |
+| Undo can be called by the plugin | No. It can only group writes into one step (`:2734`, `:2745`). One Ctrl+Z was verified for created shapes (SRS-3 S15), not for replacements |
+
+## 3. Scope
+
+**In scope**
+- The fix action contract (§5.1) and the finding fields it needs (§5.3).
+- Six Reuse rules (§5.2), and fixes for them. Items marked **[Later]** are specified here but are not in the first version (§11).
+- Findings with fix buttons in the findings list and in the Diagnosis panel.
+- Instructions and tools that make Drawer, Modifier and Component Builder look, read and place before they draw.
+
+**Out of scope**
+- The health of the design system itself: placement, naming, duplicates inside the library, missing states, contrast of role pairs. SRS-25.
+- Whether the right component was used for the purpose. That is judgement, for a later Opinion rule.
+- Fixing without a click (D-3), and connecting libraries for the user.
+- Finding uses of a component across the file.
+- Reuse findings for pages that are not open (D-7).
+
+## 4. Definitions
+
+- **Library asset:** a component, colour, typography or token of this file or of a connected library.
+- **Linked:** the layer names the asset, so it follows the asset when it changes. For a colour: a library reference on that fill or stroke, or a token on that property. For a component: the layer is part of an instance.
+- **Look-alike:** a drawn part with the structure and look of a component (FR-1.5).
+- **Copy, main:** an instance of a component, and the component's own original.
+- **Fix action:** a change offered on a finding, run by the user's click, under the contract in §5.1.
+- **Target:** one layer that a fix action changes.
+- **Lossless fix:** the design looks the same and nothing is lost. Any other fix is **lossy**.
+- **State of a library.** The words are those of SRS-23, in every place this SRS shows them:
+
+| Words | Meaning |
+|---|---|
+| "still being indexed" | Connected, and its first reading is not finished |
+| "may be out of date" | Read, but it may have changed since, or the last reading failed |
+| unconnected library, shown as "not connected" | Shared with the team but not connected to this file, so not read |
+
+- **Complete comparison:** the whole page was checked, every connected library was read and none may be out of date, and there is no unconnected library. Any other comparison is **partial**.
+
+## 5. Functional requirements
+
+FR numbers are stable ids. The contract comes first because SRS-25 builds on it.
+
+### 5.1 Fix action contract (FR-3)
+
+- **FR-3.1 One contract.** Every fix button in the plugin follows FR-3.1 to FR-3.14. A rule adds a **kind** (FR-5 lists those of this SRS). SRS-25 adds its own kinds and does not change the contract. A job that needs several pages, several undo steps or minutes of work is not a fix action and needs its own flow. A target is a layer, or an asset of the library.
+- **FR-3.2 Fields.** A finding that can be fixed carries plain data:
+
+| Field | Meaning |
+|---|---|
+| `kind` | What to run, for example `link-colour` |
+| `label` | The button text: verb, count when over one, and the asset name (FR-3.13) |
+| `targets` | What it may change: a list of `{ type: 'layer' or 'asset', id, libraryId? }`. One fix never mixes the two types |
+| `pageId` | The page of the layer targets, or null when all targets are assets |
+| `asset` | Type, id, library id and name of the asset used, or null. `choices` lists other assets of the same type that match equally well |
+| `lossless` | True or false, decided for each finding (FR-5). Decides FR-3.3 |
+| `expects` | For each target, the values read that the fix relies on or overwrites (the fingerprint) |
+| `unavailable` | Null, or the reason there is no button for this finding |
+
+- **FR-3.3 One click or two (D-2).** A lossless fix runs on the first click. The finding itself is its preview: it already says what will change. A lossy fix, or one with several `choices`, opens the preview first and runs from the button in it. A library colour and a token with the same value are not `choices`: FR-1.4 picks one, the fix runs on the first click, and the result offers the other ("Use token color.danger instead").
+- **FR-3.4 Preview.** The preview is read fresh from Penpot when it opens. It shows, in this order: what changes ("Text style: Inter 15 to Body / Regular, Inter 16"), what stays, **what will be lost** (or "Nothing is lost"), how many layers or assets, and other effects such as "This is a main component, so its copies change too." Its buttons are the fix label and **Cancel**. It changes nothing.
+- **FR-3.5 Only what it says.** A fix writes only to the targets named in the finding or preview, and creates only what it names. Penpot may move neighbours in a flex or grid layout, or update copies of a main. The preview says so when it applies. A fix on an asset changes it for every file that uses this library, and its preview always says so.
+- **FR-3.6 Check again before writing.** On the click, the plugin reads every target again and compares it with `expects`, and checks that the asset still exists with the same value. This and the write run in one go, with no waiting in between, so no other edit can slip in. A target that changed or is gone is skipped, never forced.
+  - **If a kind must wait,** for example until Penpot has laid out a new instance (U-8), it checks every target, the asset and FR-3.7 again after the wait and before it removes or overwrites anything. On a mismatch it removes what it placed.
+  - **For a lossless fix,** `expects` holds only the property it writes: its value, its library reference and its token. An unrelated text edit does not stop a colour link, and a link the user made in the meantime is never overwritten.
+- **FR-3.7 When a fix cannot run.** The button is unavailable, with the reason as its description, while an agent works ("Wait for the agent to finish"), another fix runs ("Another fix is running") or a design system move runs ("Wait for the move to finish", SRS-25). The plugin checks all three again itself and refuses. It also refuses when `pageId` is not the open page ("Open page Checkout to fix this"), and it never opens a page. The page check applies only when `pageId` is not null. An asset can be fixed only in the open file's own library. For others the reason is "This belongs to Acme DS. Open that file to change it."
+- **FR-3.8 One undo.** One click is one undo step in Penpot, bulk fixes included. A click that changes nothing adds none. A kind for which this is not shown to hold in Penpot (U-3 for layers, U-9 for assets) is not offered as a button.
+- **FR-3.9 A failure loses nothing.** Each target is fixed completely or left as it was. A fix that replaces a layer places and checks the new one first, and removes the original last. If any step fails, it removes the new one. Every write is read back (SRS-10 FR-1.8).
+- **FR-3.10 Result.** The result counts each target once: fixed, skipped (changed since) or failed. Counts use the noun of the kind: "Linked 12 layers", "Renamed 3 components". It is announced and stays on the finding until the next check:
+
+| Result | Text |
+|---|---|
+| All fixed | "Linked 12 layers. To undo, click the canvas and press Ctrl+Z (Cmd+Z on Mac)." |
+| Some skipped | "Linked 11 of 12 layers. 1 changed since the check, so it was left alone." |
+| None, design changed | "Nothing was changed. The design is different now. Check again." For a lossy fix, a new preview opens instead |
+| Asset gone | "Nothing was changed. Danger / Red is no longer in Acme DS." |
+| Failed | "Penpot did not apply the change to 2 layers. They are as they were. You may not have edit access." |
+
+- **FR-3.11 Fix several.** One button may fix all findings of one rule with the same asset, for example **Link all 12**. It never mixes rules or assets. The preview of a lossy one gives the total and lists the layers that lose something. Layers the user ignored are not included. If any of the fixes in it is lossy, the whole click is. One click handles at most 100 links or 20 replacements (placeholders, U-5). Above that the button says so: "Link the first 100 of 240".
+- **FR-3.12 Only the user.** A fix action runs from a click or key press in the plugin. It is not a tool, and no agent or script can call it. The plugin does not count it as an agent change, so it is not judged as the agent's work (`fromPanel`, as Show does today).
+- **FR-3.13 Labels.** A label starts with a verb, says what happens, and names the asset: "Link to Danger / Red". Never "Fix", "OK" or "Apply". Each button has an accessible name that includes the layer, asset or count.
+- **FR-3.14 Tell the search index.** A fix is a write by the plugin. When SRS-23 is present, its source is marked dirty at once, without waiting for the save event.
+
+### 5.2 Detection (FR-1)
+
+- **FR-1.1 Lint rules.** The rules below are Lint rules in Settings > Guardrails, in their own topic, **Reuse**, or under Consistency (D-6). They run with the other lint rules, on the open page or the selection. Levels follow SRS-20: Lint reports Warnings and Hints, never Issues.
+- **FR-1.2 Rules.**
+
+| ID and name | Exact detection | Level | Likely false positives | Buttons |
+|---|---|---|---|---|
+| **R-1 Colour not linked** | A solid fill or stroke equals a library colour or an active colour token (same hex, opacity within 0.01) and is not linked | Warning | White and black used on purpose | **Link to <name>**, Show, Ignore |
+| **R-2 Text close to a library style** [Later] | Font family, weight and style equal those of a typography, but the size differs by 2 px or less, or only line height or letter spacing differ. No typography fits exactly, and no text token is applied | Hint | An intended in-between size | **Use <style>** (lossy), Show, Ignore |
+| **R-3 Copy of a component** | A drawn part is a look-alike of a component (FR-1.5) | Warning for a strong match. Hint for a weak one [Later] | A one-off, or a sketch that became the component | **Replace with <component>** (lossy), Show, Ignore |
+| **R-4 Could be a component** | The SRS-21 FR-6.5 check: three or more alike in one screen, none an instance. No look-alike of an existing component | Hint | Rows of content that will never be reused | **Ask the agent**, Show, Ignore. **Create a component from these <n>** (lossy) [Later] (D-4) |
+| **R-5 Detached by the agent** | The agent detached an instance in this session (FR-1.9), and the layer still exists and is not an instance | Hint, but sent to the agent (FR-7.1) | The user asked for it | **Link back to <component>** (lossy), Show, Ignore |
+| **R-6 Value has a token** [Later] | A corner radius, gap, padding, font size or stroke width equals an active token of that type, no token is applied to that property, and the page already uses at least one token of that type | Hint | A value that is equal by chance | **Use token <name>**, Show, Ignore |
+
+- **FR-1.3 Never reported.** Linked layers. A main, and any layer inside a main, is never compared with its own component or with a component of its own variant set. Layers inside a copy: their values come from the main, and a fix there would add an override. Hidden layers. Gradients, images, and texts with mixed styles (counted as "not checked"). R-6 does not look at width and height, where equal numbers are usually chance.
+- **FR-1.4 What it compares with.** This file's library, connected libraries, and active tokens. When several assets of the same type fit, the order is: this file first, then libraries by name (as SRS-23 D-4), and the others are `choices`. When both a colour token and a library colour fit, R-1 picks the token if the page already uses more colour tokens than library links, and the library colour if not. The two are not `choices` (FR-3.3), because `create-design-system` can make a token for every library colour with the same value (`src/plugin/api10/designSystem.js:445`), and then every fix would take two clicks.
+- **FR-1.5 Look-alikes.** Parts are groups and boards with at least one child and at most 60 layers. "Same structure" means the same layer types, nested and ordered the same way. Variants are compared one by one, and the finding names the variant.
+  - **Strong:** same structure; same height within 1 px; same width within 1 px, unless the text differs; and the same colours, strokes, corner radii, font sizes and weights. Vector drawings must be equal once moved to the same origin, so two icon buttons with different icons are not a strong match.
+  - **Weak:** same structure, size within 10%, a different look, and either all layer names equal or at least four layers. Equal names catch many clones and detached copies.
+  - Text and image content are ignored: they are what an instance changes.
+- **FR-1.6 One finding per layer and property.** Findings with the same rule and asset are shown as one group (FR-4.2), and each keeps its own identity, so ignoring one does not depend on the others. Reuse findings have their own limit of 300 per check, so they never push out other rules. The list says how many were left out. When the limit was reached, a group shows "300+" in place of an exact count.
+- **FR-1.7 No double reports.**
+
+| Existing | Relation |
+|---|---|
+| B-9 near-duplicate colours | B-9 keeps *almost equal*, R-1 takes *exactly equal but not linked*. [Later] When B-9 advises a library colour, its finding gains the R-1 button (lossy, since the colour changes). B-9 reports a unit, so it must first collect the ids of all layers with that colour |
+| B-11 repeated parts | B-11 keeps *the repeats differ*. R-4 is held back while a B-11 finding is open on the same parts, because a component made from them would hide the differences |
+| B-5 type sizes too close | When R-2 names a text of the pair, B-5 is not shown for it: R-2 has the exact fix |
+| SRS-21 "Could be a component" flag | R-4 uses the same function (`componentCandidatesFlagged`), also in the panel, but on the layers the lint read. The flag uses the panel's own file read. The two reads have different limits (4,000 layers of the page, 2,000 of the file), so on a large file one can report a set that the other did not read. A part with an R-3 finding gets "Copy of a component" instead |
+
+- **FR-1.8 What is not claimed.** These cannot be detected and are not offered as rules:
+  - *A text that looks exactly like a library style but is not linked.* The API does not show the link, so the rule would also accuse every correct text. R-2 reports only values that differ.
+  - *A component detached earlier, or by the user.* R-3 may still find it as a look-alike. The finding says "looks like", never "was detached".
+- **FR-1.9 Detach record.** Before an agent's `detach` runs, by tool or script, the plugin notes the layer, component and library. The note lives in the plugin session, so R-5 ends on reload. R-3 may take over. Detaches by the user are never recorded.
+- **FR-1.10 Reading.** Library colours, styles and tokens are read with each check. Components need the layers of their main, so they are read in the background, in short steps, and kept in the session.
+  - **With SRS-23,** its index is the source for library content and for whether a library is dirty. The index does not hold the layers of a main, so the Reuse reader reads only those, and reads them again when the index says their library changed.
+  - **Without SRS-23,** the Reuse reader reads everything itself. It cannot see that a library changed, so the section gives the age of the reading ("Components of Acme DS read 12 minutes ago"), and **Check again** reads them again.
+  - An old reading can give a wrong match, never a wrong fix, because of FR-3.6.
+
+### 5.3 Finding fields (FR-2)
+
+- **FR-2.1** A Reuse finding is an SRS-15 FR-9.1 finding. It adds `asset` and `action` (FR-3.2) and keeps `fix.text`, so today's list, picture and agent text go on working.
+- **FR-2.2** Its key is made from the rule, layer, property and measured value. If the value changes, it is a new finding (SRS-15 FR-7.2). For R-3 and R-4 the value is the structure and rounded size.
+- **FR-2.3** Messages state what was measured and name the asset with its library. Text from Penpot is cleaned as today and never treated as an instruction. Proposed wording:
+
+| Rule | Message |
+|---|---|
+| R-1 | "#D92D20 is the same as Danger / Red (Acme DS) but is not linked to it." |
+| R-2 | "This text is Inter 15. The closest library style is Body / Regular, Inter 16." |
+| R-3 | "Card 3 looks like the component Card / Product (Acme DS)." Weak: "Card 3 is built like Card / Product, but looks different." |
+| R-4 | "These 4 parts are alike and could be one component." |
+| R-5 | "The agent detached this from Button / Primary. It no longer follows the component." |
+| R-6 | "Corner radius 8 has a token: radius.md." |
+
+- **FR-2.4 Findings about an asset.** A finding may be about a library asset instead of layers. Then `shapes` is empty, and `subject` is `{ assetType, id, libraryId, name }`.
+  - Its key is rule + asset id + measured value. Ignore, Restore and dismiss use that key, as for any finding.
+  - In place of the layer path, the list shows the library and the asset's folder.
+  - **Show** appears only for a component whose main is in this file, and selects the main. When the main is on another page, the button is unavailable: "Open page Components to show this."
+  - SRS-15 FR-21.2 sends the agent only findings on layers it touched, so it never sends an asset finding. A rule that needs this must define its own "new in this turn". SRS-25 does.
+  - The rules of this SRS make no asset findings. SRS-25's health rules do.
+
+### 5.4 What the user sees (FR-4)
+
+- **FR-4.1 Both places (D-1).** Reuse findings show in the findings list and in the Diagnosis panel, from one result and with the same interface component. Ignoring or fixing in one updates the other.
+  - **Findings list:** under Warnings and Hints, as other rules.
+  - **Diagnosis panel:** a section above the tree with the heading "Reuse on page Checkout (the open page)", open when it has Warnings. Rows of the open page gain the flags "Not linked" and "Copy of a component", which also work with **Flags only**. Rows of other pages carry no Reuse flags, and the section says so: "Reuse is checked on the open page only." (D-7)
+- **FR-4.2 Groups.** Findings with the same rule and asset are one row: "12 layers use #D92D20 but are not linked to Danger / Red (Acme DS)." with **Link all 12**, **Show** (selects all 12) and **Ignore all 12**. **See each layer** opens the single findings.
+- **FR-4.3 After an agent's reply (D-8).** When a reply leaves new findings of R-1, R-3 (strong) or R-5 on layers the agent touched, the plugin adds a line under it: "This reply left 3 parts that do not use your library. **Review**". Review opens the list. The plugin writes it, so it does not depend on the model. The user can close it. It does not appear when "Show me" is off for those rules.
+- **FR-4.4 After a fix.** The plugin checks again at once. A fixed finding is gone because the layer is now linked, not because it was hidden. If the user undoes the fix, the finding returns with the next check.
+- **FR-4.5 Ignore.** Ignore, Restore and the agent's dismissal work as in SRS-15. An ignored finding stays hidden until its measured value changes or the user restores it. **Ignore all** stores one entry (rule, asset and page), not one per layer. It hides the present and future findings of that pair on that page until the user restores it, and the list of ignored findings shows it as one row. At most 500 are kept per file, oldest dropped first (`src/stores/beautyStorage.js`), so in a very large file an old one can return.
+- **FR-4.6 Say what was compared.** The Reuse section states it: "Compared with this file and Acme DS. Not compared: Marketing Kit (not connected)." When there are no findings:
+
+| Situation | Text |
+|---|---|
+| Complete comparison | "No missed reuse found on this page." |
+| An unconnected library | "No reuse findings in what was checked. Not compared: Marketing Kit (not connected). Connect it in Assets > Libraries to include it." |
+| Only part of the page was checked | "No reuse findings in what was checked. The page is too large to check completely." |
+| A library is still being indexed | "Acme DS is still being indexed. Findings may be added." |
+| A library may be out of date | "No reuse findings in what was checked. Acme DS may be out of date. **Try again**" |
+| No library assets at all | "This file has no library yet, so there is nothing to compare with." R-4 still runs |
+
+- **FR-4.7 Old findings.** A finding from an outdated check keeps its button, because FR-3.6 protects it. It carries the existing "Old result" or "May be out of date" tag.
+- **FR-4.8 Keyboard and screen readers.** Everything works by keyboard. Opening a preview moves focus to its heading. Escape closes the preview and returns to the button, without closing the list. After a fix, focus goes to the next finding, or to the section heading. Results are announced through a status region. In the tree, a flagged row's name includes its flags. Levels never rely on colour alone.
+- **FR-4.9 "Show me".** It means: shown to the user, in the findings list and in the Diagnosis panel. When it is off for a rule, neither place shows its findings, and the tree does not show its flag. SRS-25 states how its report differs.
+
+### 5.5 The fixes (FR-5)
+
+- **FR-5.1 `link-colour` (R-1).** Sets the library reference, or the token, on that one fill or stroke. The colour, opacity and other fills stay. SRS-10 S-6 showed that this links, and that the layer then follows the library. That test was for a library colour. A token is applied to the whole fill or stroke property, not to one fill, so the fix is **lossy** when it uses a token and the layer has more than one fill (or stroke), or when a theme can switch the token's set. In all other cases it is **lossless**. When both a token and a library colour fit, the result offers the other one (FR-3.3).
+- **FR-5.2 `use-text-style` (R-2, lossy) [Later].** Applies the typography to the whole text. The preview lists each value that changes and says the text may wrap differently. Content, colour, alignment and position stay.
+- **FR-5.3 `replace-with-component` (R-3, R-5, lossy).** Places an instance of the matched component or variant, carries over what the table says, checks it, then removes the drawn part. If it has to wait for the layout, FR-3.6 applies again after the wait.
+
+| Kept | Taken from the component | Lost, and named in the preview |
+|---|---|---|
+| Text content, matched layer by layer; image fills | Colours, text styles, radii, strokes, spacing | Colours or styles that differ from the component |
+| Position (top left), parent, layer order, layer name | Size. The preview gives it when it differs: "Size: 120 x 40 to 124 x 40" | Mixed styles inside one text; extra effects and export settings |
+| The part's own interactions, copied to the instance | Layer names inside | The layer's id, so notes or tools that point at it no longer do |
+| Its place and sizing in a flex layout | | Interactions on layers inside it |
+
+  There is no button, and `unavailable` gives the reason, when: the part is locked, rotated or flipped; it sits in a grid layout (until U-2 passes); or an interaction or flow elsewhere on the page points at it, since repairing that would change other layers. **Show** and **Ask the agent** remain. For R-5, when the structure has changed since the detach, texts are matched by unique layer name, and the preview lists those that find no match.
+- **FR-5.4 `create-component` (R-4, lossy, D-4) [Later].** The preview asks for a name, with a suggestion from the layer names, and refuses one already in the file's library. The first part becomes the main and stays where it is, and the preview says so: "The main stays in Checkout." The others are replaced as in FR-5.3. SRS-25 defines the home of the design system and would report such a main as wrongly placed, so until the button can place the main there, R-4 offers **Ask the agent**, which builds in that home once SRS-25 exists.
+- **FR-5.5 `use-token` (R-6) [Later].** Applies the token to that property. Several tokens with the same value are `choices`. It is lossless, except when a theme can switch the token's set. Then it is lossy, and the preview says the value can change with the theme.
+- **FR-5.6 Ask the agent.** A finding without a button offers **Ask the agent**, which puts a request for that finding in the message box, as **Ask the agent to fix these** does today. It is never sent by itself.
+
+### 5.6 Agents (FR-6)
+
+- **FR-6.1 Order of work.** Drawer, Modifier and Component Builder get the same rule: **search, read, place, and only then draw**. Search for the part. Read the best match. Place it with `place-component`, its variant and texts. Draw or create only when nothing fits, and say so in the reply with what was searched.
+- **FR-6.2 Tools and text.**
+
+| Agent | Change |
+|---|---|
+| Drawer | Replace "clone components with clone-shape" (three places in `drawerAgent.js`) by `place-component`. Keep `clone-shape` for parts that are not components. Add `replace-color`, to link colours |
+| Modifier | Add `get-library`, `place-component`. Before drawing a new part, follow FR-6.1 |
+| Component Builder | Before creating, look for the component in the file and its libraries. Extend a variant set rather than make a near copy. Correct "for clone-shape" in its description |
+
+- **FR-6.3 Detach.** Agents detach only when the user asks, or when nothing else can do the task, and say so in the reply.
+- **FR-6.4 Same name.** When an agent creates or duplicates a component whose name equals an existing one in the file or a connected library, the tool still does it, and its result adds: "A component with this name exists: Button (Acme DS). Use place-component if it fits." It never blocks.
+- **FR-6.5 With and without SRS-23.** With project search, the search step uses it, and SRS-23 FR-2.7 applies after a partial answer. Without it, agents use `get-library`, which matches only the start of a name and returns 200 items per list. The instructions say to read the main groups and to report "not found in what I could search", never "does not exist".
+- **FR-6.6 Findings for the agent.** They follow the existing routes: only new findings, on layers the agent touched in this turn. Each names the asset, its id and library id, and the tool to use. The agent fixes with its own tools or dismisses with a reason. It never fixes older findings unless asked.
+
+### 5.7 Settings (FR-7)
+
+- **FR-7.1** Each rule has the SRS-20 switches. Defaults:
+
+| Rule, level | Show me | Send to agent | End of turn |
+|---|---|---|---|
+| R-1, R-3 Warning | On | On | Off |
+| R-5 Hint | On | On | Off |
+| R-2, R-3, R-4, R-6 Hint | On | Off | Off |
+
+R-5 needs a default of its own, because today a Hint is not sent to the agent by default. End of turn is off for all: some findings are left for the user, FR-4.3 says so, and no message costs an extra AI reply. The user can switch it on.
+
+- **FR-7.2** Saved settings do not change. New rules start with their defaults (SRS-20 stores only differences). With Lint off, no Reuse rule runs and FR-4.3 shows nothing.
+- **FR-7.3** `docs/guardrails.md` and the rule pages gain the rules as they ship, and the topic if D-6 (a) is chosen. Until a page is published, its link goes to the topic (SRS-20 FR-13.7).
+
+## 6. Non-functional requirements
+
+- **NFR-1 (speed of checks).** The Reuse rules keep the lint within its present limits: 4,000 layers, the plugin's read budget and the 2 s timeout (`src/stores/beautyLintStore.js:34`). Reading components never holds Penpot for more than 50 ms at a time (target, U-1).
+- **NFR-2 (speed of fixes).** A fix freezes Penpot for under 1 s at the FR-3.11 limits (target, U-5). Past 300 ms the button shows progress.
+- **NFR-3 (privacy).** Checks and fixes run on the user's computer and send nothing. Findings sent to the agent contain layer and asset names, including those of connected libraries, and go to the user's AI provider as today's findings do.
+- **NFR-4 (cost).** No AI call is made by a check, a preview or a fix.
+
+## 7. Constraints, risks and spikes
+
+- **Noise.** A file that never used its library can show hundreds of findings. Groups (FR-4.2), a separate limit (FR-1.6), hints that start closed and per-rule switches reduce this. AC-13 measures it on a real file before release.
+- **Wrong matches.** A one-off can look like a component. The wording says "looks like", a replacement always shows a preview, and Ignore is one click.
+- **Large libraries.** Reading the main shape's id for 2,600 generated components took 423 ms (SRS-23 §7.1). Reading the layers inside each will take longer, and was not measured.
+- **Edits by others.** FR-3.6 covers edits that have reached this copy of the file. One still on its way is merged by Penpot, as with any manual edit.
+- **Agents may ignore instructions.** FR-4.3 and the rules do not depend on the model.
+
+**Spikes.** All run in Penpot, none has been run. They are listed in the order they are needed (§11).
+
+| ID | Question, and what counts as a pass | If it fails |
+|---|---|---|
+| **U-3** | Is each fix kind on layers one Ctrl+Z, and does it bring back the original with its id, texts and interactions? Include 100 links, and later 20 replacements at once | That kind has no button. **Ask the agent** remains (FR-3.8) |
+| **U-7** | Can a colour of a connected library, and a token, be applied and read back in the same step? After applying a colour token to a layer with two fills, are both fills as before? | That fix has no button until it can. If the second fill changes, FR-5.1 stays lossy there and the preview says what is lost |
+| **U-8** | For each kind, can re-check, write and read-back run without waiting? If a replacement must wait, is every target read again after the wait, and the new instance removed on a mismatch? | That kind has no button |
+| **U-5** | How long do 100 links and 20 replacements freeze Penpot? Pass: under 1 s each | Lower the limits in FR-3.11 |
+| **U-1** | Can the plugin read the layers, fills and paths inside a main of a *connected* library, for 2,000 components in steps of 50 ms or less? Pass: all readable, done within 30 s | R-3 compares with this file's components only, and FR-4.6 says that components of connected libraries were not compared |
+| **U-2** | Placed at the old index, does an instance keep the position, order and sizing in a plain board, group, flex and grid parent? Pass per parent type | No replace button in the parent types that fail |
+| **U-6** | What happens to comments, copied interactions and image fills after a replacement? Pass: all kept | The preview lists what is lost |
+| **U-9** | For the asset kinds of SRS-25: is a rename, and a change of folder, of a component, a colour and a typography one Ctrl+Z, and does the asset keep its id? | That asset kind has no button |
+| **U-4** [Later] | Does `createComponent` on one group or board keep its place, and is it one undo together with the replacements? | R-4 stays without a button |
+
+## 8. Decisions
+
+All are **Proposed**. The product owner has decided none of them.
+
+| ID | Question | Options and cost to the user | Recommendation |
+|---|---|---|---|
+| **D-1** | What is "diagnostics"? | (a) Findings list only: nothing new in Diagnosis, where the user may look first. (b) Diagnosis panel only: findings are hidden while chatting. (c) Both, same findings: a longer panel, and one that can now change the design, where today it only reads | **(c)** |
+| **D-2** | When does a fix ask first? | (a) Never: fastest, but a replacement can drop styling unseen. (b) Only when something can be lost: one click to link, two to replace. (c) Always: safest, two clicks for every colour | **(b)** |
+| **D-3** | May exact colour matches link by themselves? | (a) No, the user clicks: hundreds of old layers need some clicks. (b) Yes, for what the agent just drew: less work, but the file changes without a click, and a chance match gets linked | **(a)** now. Look again with AC-13 results |
+| **D-4** | Can a finding create a component (R-4)? | (a) Yes, with name and preview: quick, but the main stays in the screen, which SRS-25 then reports as wrongly placed. (b) Ask the agent first, the button later: slower and costs an AI reply, but the main goes to the design system's home | **(b)** |
+| **D-6** | Where do the new rules go in Settings? One decision for SRS-24 and SRS-25; it changes SRS-20 D-12 | (a) Two new topics, **Reuse** and **Design system**: easy to find and switch, but eight topics instead of six. (b) R rules under Consistency, and SRS-25's H rules outside the topics, as a group used only by the audit: six topics stay, but Consistency gets long and the H rules have no switches there | **(a)** |
+| **D-7** | Which pages are checked? | (a) The open page only: fast, but the user must open each page to learn where the library is not used. (b) A count per page for the whole file, with findings and buttons only for the open page: shows where to look, but takes longer to read | **(a)** for the first version |
+| **D-8** | A line under the agent's reply (FR-4.3)? | (a) Yes: the user learns at once what the agent left unlinked, but the chat gets one more kind of message. (b) No: findings show only in the list and the panel, and are easier to miss | **(a)** |
+
+D-5 (remind the agent at the end of its turn) is no longer a decision. It is the default of an existing switch and is now in FR-7.1. Its number is not used again.
+
+Settled in the text: token or library colour (FR-1.4), hints on by default but closed, no saved version before a fix (undo is the way back), and no fix across pages.
+
+## 9. Acceptance criteria
+
+- **AC-1 (formal).** `npm run test:formal:srs24` passes, and `npm run test:formal:srs24:mutants` reports 0 problems (§10). Covers the requirements in §10.1, in the model.
+- **AC-2 (contract).** Each kind returns the FR-3.2 fields. Lossless findings run on one click, also when a token and a library colour both fit, and the result then offers the other. Lossy ones, and any with `choices`, change nothing before the preview button. The preview reads fresh values and lists losses. A test kind added outside this SRS, whose targets are assets with `pageId` null, works without changes to the contract code: its finding has a `subject` and no shapes, can be ignored and restored, shows library and folder, and has Show only for a component with a main in this file. Covers FR-3.1 to FR-3.4, FR-2.1, FR-2.4.
+- **AC-3 (safe apply).** With a fake Penpot: a target edited after the preview is skipped and the others are fixed; an unrelated text edit does not stop a link; a link the user made in the meantime is kept; an asset that is deleted or has a new value, a running turn, a running move, a wrong page and an asset of another file each change nothing, with the right text; an asset fix runs whatever page is open; an edit during a wait is respected and the placed instance is removed; a failure at each step of a replacement leaves the original; layers not named never change. After a fix, the SRS-23 source is dirty before any save event. Covers FR-3.5 to FR-3.7, FR-3.9, FR-3.10, FR-3.14.
+- **AC-4 (undo, by hand in Penpot).** For each kind, single and at the limit, one Ctrl+Z restores the design, and the finding returns. A click that changed nothing adds no step. Covers FR-3.8, FR-4.4, U-3, U-9.
+- **AC-5 (several).** 240 equal colours give one row and "Link the first 100 of 240". The rest stay listed. An ignored layer is not linked. Two rules or assets are never mixed. With more findings than the limit, the row shows "300+". Covers FR-3.11, FR-4.2, FR-1.6.
+- **AC-6 (only the user).** No agent tool or script function runs a fix. After a user's fix, the turn record does not hold its layers. Covers FR-3.12.
+- **AC-7 (rules).** Fixtures for each rule: one that must be found, one just outside the limit, and each case of FR-1.3. Two assets of one type with the same value are offered in the FR-1.4 order, and a token and a library colour give one pick without `choices`. Neither a main nor its sibling variants are reported. Two icon buttons with different icons are not a strong match. A text that equals a library style is never reported. Covers FR-1.1 to FR-1.5, FR-1.8, FR-2.2, FR-2.3.
+- **AC-8 (no double reports).** A fixture for each row of FR-1.7 gives exactly the finding the table names. Covers FR-1.7.
+- **AC-9 (detach).** A detach by tool and one by script are each reported once and can be linked back. One by the user is not. After a reload R-5 is gone. Covers FR-1.9.
+- **AC-10 (both places and states).** The list and the Diagnosis panel show the same findings, and a change in one shows in the other. Every row of FR-4.6 appears in its situation, and "No missed reuse found" never appears after a partial comparison. With SRS-23, a library that its index calls dirty is shown so here. Rows of other pages have no Reuse flags. With "Show me" off, a rule appears in neither place. An old finding keeps its tag and button. An ignored finding returns only when its value changes. Ignoring a group stores one entry, hides a later finding of the same pair, and does not push out other ignored findings. Covers FR-4.1, FR-4.5 to FR-4.7, FR-4.9, FR-1.10.
+- **AC-11 (access).** Every action works with the keyboard alone, focus moves as in FR-4.8, results are announced, and labels follow FR-3.13. Checked with one screen reader. Covers FR-4.8, FR-3.13.
+- **AC-12 (fixes in Penpot, by hand).** For each kind, the result matches the "kept" and "lost" lists of FR-5, in plain, group, flex and nested parents, with a variant, and with an asset from a connected library. Parts with a reason in FR-5.3 have no replace button but offer Ask the agent. A colour token on a layer with two fills opens a preview. Items marked [Later] are tested when they are built. Covers FR-5.1 to FR-5.6, U-2, U-4, U-6 to U-8.
+- **AC-13 (real file, report only).** On one real file with a library: findings per rule, how many a designer calls wrong, time of a check, and freeze of the largest fix. NFR-1 and NFR-2 pass or their numbers are changed here. No network request is made by a check, a preview or a fix. Covers NFR-1 to NFR-4.
+- **AC-14 (agents).** Tests check the tools and instructions of FR-6.2, the detach rule, the FR-6.4 note and the finding text of FR-6.6. By hand, with a model and with and without SRS-23: asked for a screen that needs an existing button, the Drawer places it. Report how often. Covers FR-6.1 to FR-6.6.
+- **AC-15 (chat line and settings).** The FR-4.3 line has the right count, opens the list, and is absent when nothing is left, or "Show me" or Lint is off. Saved settings are unchanged after the update. The docs list the topics chosen in D-6. A detach finding (R-5) is a Hint and is sent to the agent. Covers FR-4.3, FR-7.1 to FR-7.3.
+
+## 10. Formal verification
+
+Model: [`specs/quint/srs24_reuse_guardrails.qnt`](../../../specs/quint/srs24_reuse_guardrails.qnt) (Quint 0.33.0). A state machine with three layers, two library items that are themselves targets (one in the open file's library, one in a connected library), two assets and two libraries. Users, collaborators and the agent can change the design between any two steps of check, ignore, preview, click, wait and undo.
+
+### 10.1 Requirements covered
+
+| Requirement | Invariant | What it states |
+|---|---|---|
+| FR-3.6 | `applied_unchanged` | Every target a fix changed was, just before, what the fix relied on: all of it for a lossy fix, value and link for a lossless one. Also after a wait |
+| FR-3.6 | `keeps_other_link` | A link made in the meantime is not overwritten |
+| FR-3.3, FR-3.6 | `lossless_loses_nothing` | A one-click fix changes the link and nothing else |
+| FR-3.6 | `no_dead_link`, `no_changed_asset` | No layer is linked to an asset that is gone or has a new value |
+| FR-3.5 | `only_named_changed` | A fix changes only targets it named |
+| FR-3.7 | `no_fix_in_turn`, `no_fix_in_move`, `no_fix_off_page` | No fix runs during an agent turn or a move, and none changes layers off the open page |
+| FR-3.7 | `only_own_assets` | An asset of another file is never changed |
+| FR-3.8 | `one_undo` | A fix that changed something is one undo step, and undoing it gives back the design. One that changed nothing adds none |
+| FR-3.9 | `failed_kept` | A target on which the fix failed still exists |
+| FR-3.6, FR-3.9 | `no_leftover` | When a fix has ended, no instance it placed for a skipped or failed target is left |
+| FR-3.10 | `report_exact` | Each named target is reported once, and "fixed" is true |
+| FR-3.11 | `one_asset_per_fix`, `no_ignored_named` | One fix uses one asset, and a one-click fix includes no ignored finding |
+| FR-4.5 | `ignored_hidden`, `group_hidden` | An ignored finding is hidden while its value is the same. An ignored group also hides later findings of it |
+| FR-1.3, FR-4.4 | `linked_not_listed` | A target that was linked at the check is not listed, so a fixed one does not come back |
+| FR-4.6 | `no_false_none` | "No missed reuse found" (`none` in the model) is said only after every library was connected and read |
+
+Covered in part:
+- The model treats the re-check and write as one step, before and after a wait. That Penpot allows this, and groups it into one undo, is what U-3, U-8 and AC-4 test. An instance placed before a wait is not in the model's undo history.
+- FR-4.6 covers libraries, not a page that was read only in part, and it does not tell "may be out of date" from "still being indexed".
+- That a preview leaves out ignored findings is built into the model but has no invariant, because the user can ignore one after the preview opened.
+- Asset targets cover the contract only. SRS-25 owns their rules and fix kinds.
+
+### 10.2 Not covered (not formalized)
+
+- FR-3.1, FR-3.2, FR-3.4, FR-3.13, FR-2.1 to FR-2.4, FR-4.1 to FR-4.3, FR-4.7 to FR-4.9: data shape, layout, wording and access. For FR-3.3, `choices` and the offer of the other asset. AC-2, AC-5, AC-7, AC-10, AC-11, AC-15.
+- FR-3.11: limits. AC-5.
+- FR-3.12: who can call a fix is a matter of wiring. AC-6.
+- FR-3.14: one call to SRS-23, whose own model covers dirty sources. AC-3.
+- FR-1.1, FR-1.2, FR-1.4 to FR-1.10, and the main and variant exclusion of FR-1.3: matching rules and their limits are functions on data, tested with fixtures. AC-7 to AC-10.
+- FR-5.1 to FR-5.6: what Penpot keeps and loses. AC-12.
+- FR-6.1 to FR-6.6: instructions and model behaviour. AC-14.
+- FR-7.1 to FR-7.3: settings, already modelled by SRS-20 for any rule. AC-15.
+- NFR-1 to NFR-4: speed, privacy and cost. AC-13.
+
+### 10.3 Checks
+
+```
+npm run test:formal:srs24            # typecheck, then all_inv with 20,000 samples of 30 steps
+npm run test:formal:srs24:mutants    # 20 mutants and 15 witnesses, same bounds
+```
+
+Quint must be on `PATH`. Result, 25 December 2026:
+
+- `quint typecheck`: no errors.
+- `quint run`: no violation found in 20,000 traces of 30 steps.
+- Mutants: with one guard at a time set to `false`, the matching invariant was violated in all 20 cases: `G_RECHECK`, `G_RECHECK_WAIT`, `G_LINK_STATE`, `G_SCOPE`, `G_SAME_ASSET`, `G_SKIP_IGNORED`, `G_ONE_UNDO`, `G_TURN`, `G_MOVE`, `G_PAGE`, `G_OWN`, `G_ASSET_GONE`, `G_ASSET_VALUE`, `G_DELETE_LAST`, `G_CLEAN`, `G_REPORT`, `G_IGNORE`, `G_GROUP`, `G_LINKED`, `G_PARTIAL`. `lossless_loses_nothing` has no mutant of its own.
+- Witnesses: all 15 states were reached, among them one-click and previewed fixes of all three layers, a partly skipped fix, a failed target, a link applied after a text edit, a fix that went on and one that stopped after a wait, an asset fixed while another page was open, an undone fix, a group that hides a later finding, and both empty states.
+
+Bounds: 20,000 random traces of up to 30 steps, three layers, two library items, two assets, two libraries, an undo history of six. This is a bounded random check, not an exhaustive one. It is evidence, not proof.
+
+## 11. Build order
+
+Not started. Each part follows the four-role pattern in `CLAUDE.md`.
+
+**First version**
+
+1. **Agents:** FR-6. It needs no spike and nothing from the other parts, so it can ship first.
+2. **Spikes for links:** U-3, U-7, U-8 and U-5, for `link-colour`.
+3. **Contract and R-1:** the FR-3 code, `link-colour`, groups, the settings, the button in the findings list. This alone covers the most common case.
+4. **Diagnosis panel** and the chat line (FR-4).
+5. **Spikes for components:** U-1, U-2 and U-6, then U-3, U-8 and U-5 again, for `replace-with-component`.
+6. **Components:** background reading, strong R-3, R-5, `replace-with-component`, and R-4 with **Ask the agent**. Then docs and rule pages.
+
+**Later,** each when the owner asks for it: R-2, weak R-3 matches, R-6, the button on B-9 findings, and the R-4 button (spike U-4, and the home of SRS-25).
+
+SRS-25 can build on the contract after part 3. Its asset kinds need spike U-9 first.
