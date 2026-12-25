@@ -344,7 +344,7 @@ About 180 real requests to `gpt-6-luna` at `api.openai.com/v1/decisions`, about 
 | How steady is one answer? | Clear answers move by 0.10 at most. Unsure ones move more: 0.30 to 0.64 for `unreadable` on the cut-off page |
 | Do more questions take longer? | No. The middle value is 0.3 to 0.5 s, the longest 1.1 s |
 | How many tokens? | 1,600 for today's four questions, 1,900 with explanations, 4,100 with finding and picture questions, 11,500 with all 53 |
-| Does today's "broken or unfinished" stop runs wrongly? | Yes. It was at 0.8 or more on the cut-off page, the rough card, the wireframe and the empty page. The new `broken` stayed under 0.8 on all 14 |
+| Does today's "broken or unfinished" stop runs wrongly? | Yes. It was at 0.8 or more on 5 of 14 pages: the cut-off page, the covering box (exactly 0.80), the rough card, the wireframe and the empty page. The new `broken` stayed under 0.8 on all 14 |
 | Are the planted faults found? | All six that a finding question asks about: `placeholder` 1.00, `cut_off` 0.96, `uneven` 0.98, `stray` 0.95, `main_action` "several compete" twice. `blank` 1.00 on the empty page. `stretched` had no test page |
 | False alarms? | None on the clean page, dashboard, form, poster and splash screen. On faulty pages more than one question saw the same fault, which led to FR-9.7. `placeholder` also reacted to a bare box with the word "Text" and to the rough empty card |
 | Is the kind of screen right? | On all pages where it was sure. Wireframe and empty page gave no clear kind or `other` |
