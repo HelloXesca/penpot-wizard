@@ -1,4 +1,4 @@
-// SRS-24 FR-1 to FR-5: the follow-up stage (J-5) of the judge cascade. After the SRS-16 stages have settled their
+// SRS-24 FR-1 to FR-5 and FR-9: the first request with its first-look questions, and the follow-up stage (J-5) of the judge cascade. After the SRS-16 stages have settled their
 // judgements, one request asks what causes a problem the judge saw, where it is and how noticeable it is; a second one
 // may zoom into the part the first one pointed at.
 // Planned sources: src/utils/judgeCascade.js (stage J-5, budget), src/utils/judgeFollowUp.js (marks, reading the answers),
@@ -7,7 +7,8 @@
 // The G_* vals are guards. All are true in the product model. Flipping one to false in a scratch copy is the
 // non-vacuity mutant: the invariant named next to it must then be violated.
 //
-// Abstractions: one run; six items: 0 a breaker, 1 to 3 screen questions, 4 a lint warning, 5 a lint hint; two marks per
+// Abstractions: one run; seven items: 0 a breaker that stops the run, 1 to 3 screen questions (3 is one that a wireframe
+// leaves out), 4 a lint warning, 5 a lint hint, 6 a first-look question, which stands for "clash" too; two marks per
 // picture; SRS-16's stages are a request counter and one step that settles everything; all items of one follow-up request
 // get the same answers; a real request asks about at most 3 judgements (PER_REQ is 2 here so that 3 screen problems
 // exceed it); times and the cache are left out.
@@ -25,9 +26,13 @@ module srs24_follow_up {
   val G_KEEP_PLACE = true  // FR-3.7: a zoom never removes or replaces a known detail      -> inv_keepPlace
   val G_SCOPE      = true  // FR-1.2: only what was asked about gets a cause or a place    -> inv_scope
 
-  pure val OPINIONS = 0.to(3)
+  val G_STOP       = true  // FR-9.2: a first-look finding or a colour clash never ends a run -> inv_noStop
+  val G_BLANK      = true  // FR-9.4: an almost empty picture gives no judgement           -> inv_blank
+  val G_ROUTE      = true  // FR-9.6: a route leaves out questions, never a lint finding   -> inv_route
+
+  pure val OPINIONS = Set(0, 1, 2, 3, 6)
   pure val LINTS = 4.to(5)
-  pure val ITEMS = 0.to(5)
+  pure val ITEMS = 0.to(6)
   pure val MAX_CHECKS = 4
   pure val MAX_CONFIRM = 2
   pure val MAX_FOLLOW = 2
@@ -58,6 +63,9 @@ module srs24_follow_up {
     before: int -> Detail,       // ghost: the details when the request in progress was sent
     lostPlace: bool,             // ghost: a zoom removed or replaced a known cause or impact, or removed a place
     early: bool,                 // ghost: a breaker ended the SRS-16 stages after the first request
+    blank: bool,                 // the first request says that the picture is almost empty
+    wire: bool,                  // the first request says that this is a wireframe, and routes are on
+    mainAsked: bool,             // ghost
     asked: Set[Asked], reads: Set[Read], given: Set[Given],
   }
   var s: State
@@ -95,15 +103,39 @@ module srs24_follow_up {
     into: 0, items: Set(), zoomedInto: Set(), pointedAt: Set(),
     drawn: Map(0 -> 10, 1 -> 11), liveScreen: Map(0 -> 10, 1 -> 11), livePart: Map(0 -> 20, 1 -> 21),
     detail: ITEMS.mapBy(_ => NO_DETAIL), before: ITEMS.mapBy(_ => NO_DETAIL), lostPlace: false, early: false,
+    blank: false, wire: false, mainAsked: false,
     asked: Set(), reads: Set(), given: Set(),
   }
 
-  // SRS-16 FR-3.3: a breaker skips the later SRS-16 stages; the follow-up may still ask about it (FR-1.3)
-  action breakerFires = all {
-    s.stage == "breakers", may(s),
-    s' = { ...s, stage: "settled", early: true, settled: s.settled.set(0, "bad"), everBad: s.everBad.union(Set(0)) },
+  // SRS-16 FR-3.3: a breaker skips the later SRS-16 stages; the follow-up may still ask about it (FR-1.3). What the same
+  // request found with a first-look question is kept (FR-9.3).
+  action breakerFires = {
+    nondet f = Set("bad", "none").oneOf()
+    val m = s.settled.set(0, "bad").set(6, f)
+    all {
+      s.stage == "breakers", may(s),
+      s' = { ...s, stage: "settled", early: true, settled: m, everBad: ITEMS.filter(j => m.get(j) == "bad") },
+    }
   }
-  action askMain = all { s.stage == "breakers", may(s), s' = { ...s, stage: "main", reqs: s.reqs + 1 } }
+  // FR-9.4: nothing to judge. The answers of the same request are not used.
+  action blankPicture = {
+    nondet r0 = Set("bad", "fine").oneOf()
+    all {
+      s.stage == "breakers", may(s),
+      s' = { ...s, stage: "settled", blank: true, settled: if (G_BLANK) s.settled else s.settled.set(0, r0),
+        everBad: if (not(G_BLANK) and r0 == "bad") s.everBad.union(Set(0)) else s.everBad },
+    }
+  }
+  action askMain = {
+    nondet f = Set("bad", "fine", "unsure").oneOf()
+    nondet w = Set(true, false).oneOf()
+    val m = s.settled.set(6, f)
+    all {
+      s.stage == "breakers", may(s),
+      if (not(G_STOP) and f == "bad") s' = { ...s, stage: "settled", settled: m, everBad: s.everBad.union(Set(6)) }
+      else s' = { ...s, stage: "main", reqs: s.reqs + 1, mainAsked: true, wire: w, settled: m },
+    }
+  }
   // FR-4.2: the impact of a lint finding is asked in the same request as its unit's checks
   action askChecks = {
     nondet n = 0.to(MAX_CHECKS).oneOf()
@@ -123,7 +155,9 @@ module srs24_follow_up {
     nondet r1 = Set("bad", "fine", "unsure").oneOf()
     nondet r2 = Set("bad", "fine", "unsure").oneOf()
     nondet r3 = Set("bad", "fine", "unsure").oneOf()
-    val m = s.settled.set(0, r0).set(1, r1).set(2, r2).set(3, r3)
+    nondet r6 = Set("bad", "fine", "unsure").oneOf()   // only when the first request left it unsure
+    val m = s.settled.set(0, r0).set(1, r1).set(2, r2).set(3, if (s.wire) "none" else r3)
+      .set(6, if (s.settled.get(6) == "unsure") r6 else s.settled.get(6))
     all { s.stage == "confirm",
       s' = { ...s, stage: "settled", settled: m, everBad: ITEMS.filter(j => m.get(j) == "bad") } }
   }
@@ -191,7 +225,7 @@ module srs24_follow_up {
   action deliver = all {
     s.stage == "settled", may(s),
     s' = { ...s, stage: "done",
-      given: ITEMS.filter(j => s.settled.get(j) == "bad").map(j => { j: j, level: levelOf(s, j), allowed: allowed(s) }) },
+      given: ITEMS.filter(j => s.settled.get(j) == "bad" and (G_ROUTE or not(s.wire) or OPINIONS.contains(j))).map(j => { j: j, level: levelOf(s, j), allowed: allowed(s) }) },
   }
   // The run is dropped. Lint findings do not depend on the run: SRS-15 gives them on its own path.
   action drop = all { s.stage != "done", s.stage != "dropped", not(allowed(s)), s' = { ...s, stage: "dropped" } }
@@ -206,7 +240,7 @@ module srs24_follow_up {
   action stop = all { s.inTurn, s' = { ...s, inTurn: false } }
 
   action step = any {
-    breakerFires, askMain, askChecks, askConfirm, settle, sendScreen, sendZoom, receive, followFails, deliver, drop,
+    breakerFires, blankPicture, askMain, askChecks, askConfirm, settle, sendScreen, sendZoom, receive, followFails, deliver, drop,
     userEdit, switchOff, stop,
   }
 
@@ -230,9 +264,19 @@ module srs24_follow_up {
     (s.detail.get(j).cause == UNKNOWN and s.detail.get(j).place == UNKNOWN))
   // §12: after a breaker in J-1, its own request and at most two follow-ups
   val inv_breakerBudget = s.early implies s.reqs <= 1 + MAX_FOLLOW
+  // FR-9.2: only a breaker or an empty picture ends the run before the main questions
+  val inv_noStop = (s.stage == "settled" and not(s.early) and not(s.blank)) implies s.mainAsked
+  // FR-9.4: one request, no follow-up, and only lint findings are given
+  val inv_blank = s.blank implies (s.reqs == 1 and s.given.forall(g => LINTS.contains(g.j)))
+  // FR-9.6: the question that a wireframe leaves out gives nothing; both lint findings are always given
+  val inv_route = s.stage == "done" implies and {
+    LINTS.subseteq(s.given.map(g => g.j)),
+    s.wire implies not(s.given.exists(g => g.j == 3)),
+  }
   val all_inv = and {
     inv_onlyBad, inv_budget, inv_perRequest, inv_zoom, inv_allowed, inv_agree, inv_place, inv_impact, inv_level,
     inv_keep, inv_keepPlace, inv_scope, inv_breakerBudget,
+    inv_noStop, inv_blank, inv_route,
   }
 
   // ---- witnesses (each must be violated, so the state is reachable)
@@ -246,12 +290,16 @@ module srs24_follow_up {
   val w_editWhileWaiting = not(s.stage == "waiting" and s.into == 0 and s.liveScreen != s.drawn)
   val w_failedThenGiven = not(s.stage == "done" and s.follows == 1 and s.reads == Set())
   val w_lateBreaker = not(s.stage == "done" and s.everBad.contains(0) and not(s.early))
+  val w_firstLookGiven = not(s.stage == "done" and s.mainAsked and s.everBad.contains(6))
+  val w_breakerAndFirstLook = not(s.stage == "done" and s.early and s.everBad.contains(6))
+  val w_blank = not(s.stage == "done" and s.blank)
+  val w_wireframe = not(s.stage == "done" and s.wire and s.everBad.contains(1))
   val w_dropped = s.stage != "dropped"
 
   // ---- scripted tests (quint test)
   run failedFollowUpKeepsBreakerTest =
     init.then(breakerFires).then(sendScreen).then(followFails).then(deliver)
-      .expect(s.given.map(g => g.j) == Set(0, 4, 5))
+      .expect(Set(0, 4, 5).subseteq(s.given.map(g => g.j)))
   // the largest run: 1 + 1 + 4 + 2 + 2 = 10 requests, and no third follow-up
   run fullBudgetTest =
     init.then(s' = { ...s, stage: "settled", reqs: 8, settled: s.settled.set(1, "bad"), everBad: Set(1, 4, 5) })
@@ -260,6 +308,9 @@ module srs24_follow_up {
       .then(sendZoom).expect(s.reqs == MAX_REQ and s.into == 11)
       .then(followFails).expect(s.detail.get(1) == { cause: 0, place: 11, impact: 2 })
       .then(sendZoom).fail()
+  // FR-9.4: an empty picture costs one request, has no follow-up, and the lint is still given
+  run blankTest =
+    init.then(blankPicture).expect(s.reqs == 1).then(deliver).expect(s.given.map(g => g.j) == LINTS)
   run readingTest = {
     val a: Ans = { c1: 1, c2: 1, cSure: true, w1: 0, w2: 0, wSure: true, im: 0, iSure: true }
     all {
