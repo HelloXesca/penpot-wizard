@@ -2,10 +2,17 @@
 
 **Document ID:** SRS-24
 **Title:** The decision model is asked more in its first request, answers follow-up questions about each problem it sees (what causes it, where it is, how noticeable it is), and every guardrail finding, measured or judged, tells the user and the agent what is wrong, where, why it matters and what to do
-**Version:** 0.5
+**Version:** 0.6
 **Status:** Draft, for review. Nothing is built. The formal model is written and checked (§10). Decisions in §8 are proposals
 **Last updated:** 2026-12-25
 **Depends on:** SRS-15 (beauty linter, findings list), SRS-16 (judge cascade), SRS-17 (Q rules), SRS-20 (guardrail table and routing), SRS-21 (surface parent rule, reused for the marks)
+
+### Changes from version 0.5
+From the measurements of §8.3 (14 test pages, about 180 real requests):
+- **FR-2.4** Two equal answers are enough when one of them is sure. The stricter rule threw away right answers.
+- **FR-9.7** One fault that several questions see is told once.
+- **Appendix C.4** New explanations for `has_progress` and `has_decoration`.
+- **D-14, R-11** The number of questions in a request does not change the answers.
 
 ### Changes from version 0.4
 A second independent review (20 findings, on FR-9 and Appendix C) and the first real requests to the model (§8.3). The main changes:
@@ -121,7 +128,7 @@ With this SRS both get:
 - **FR-2.1** The 4 breakers, the 9 main questions and `uneven` have a cause list: 2 to 4 causes and `other` ("None of these describes it"). A main question is a problem only when its twin agrees (SRS-16 FR-6.3), so a cause must say more than the twin already does. The lists are in Appendix B. The other five finding questions already name the cause, so for them only place and impact are asked, and what to try comes from Appendix C.
 - **FR-2.2** The cause is a `choice` question worded with "if", so it does not claim that the problem exists. Example: "If the structure looks unclear, what is the main reason?" The second wording of FR-2.3 is "What would best explain it if the structure looked unclear?" Appendix B has the phrase for each question.
 - **FR-2.3** It is asked twice in the same request: a second wording, with the options in the reverse order and `other` last (as SRS-16 FR-8.2).
-- **FR-2.4** A cause is known only when both answers are the same option, both have a confidence of at least 0.8, and the option is not `other`. Otherwise the cause is unclear, and the finding says nothing about it.
+- **FR-2.4** A cause is known only when both answers are the same option, at least one of them has a confidence of at least 0.8, and the option is not `other`. Otherwise the cause is unclear, and the finding says nothing about it.
 
 ### FR-3: Where it is
 - **FR-3.1** The screen request uses the screen's picture (SRS-16 FR-4.1, with its first screen cut) with 2 to 8 marks. The parts are chosen from the lint tree of J-0:
@@ -242,6 +249,8 @@ With this SRS both get:
 - **FR-9.7** Skipped or merged, so that one fault is not told twice:
   - `cut_off` is not asked when the picture itself was cut to its first screen, because the cut edge would look like a fault.
   - `main_action` and `focal_point` both a problem: one finding, `focal_point`, with the text of `main_action` as its cause when the cause is unclear.
+  - `overlap` with `cut_off` or `stray`: one finding, `overlap`. What is covered also looks cut off, and the cover looks left behind (§8.3).
+  - Two finding questions with the same known place, or a page where neither place is known: they stay two findings, except `uneven` with `stray` or `placeholder` in the same place, which is one finding, `uneven`, whose card also has the "What" of the other.
   - `clash` and `colour` both a problem: one finding, `clash`.
   - `uneven` and `craft` both a problem: one finding, `uneven`, because it can have a place.
   - `stray` and `pragnanz` with the cause `stray_parts`: one finding, `stray`.
@@ -275,23 +284,24 @@ With this SRS both get:
 
 | ID | Risk | Mitigation |
 |---|---|---|
-| R-1 | The model invents a cause or a place because it is asked for one | `other` is always an option; the wording does not claim that there is a problem (FR-2.2); two agreeing, sure answers are needed (FR-2.4, FR-3.4); S-2 includes clean screens |
+| R-1 | The model invents a cause or a place because it is asked for one | `other` is always an option; the wording does not claim that there is a problem (FR-2.2); two equal answers, one of them sure, are needed (FR-2.4, FR-3.4); S-2 includes clean screens |
 | R-2 | The two readings share one model and one picture, so they can agree and both be wrong | Accepted. The card says "Opinion, can be wrong". S-2 measures it |
-| R-3 | Marks hide or change what is judged. The impact of an Opinion problem is judged on the marked picture | The judgement itself is made before, on the clean picture (FR-3.2). S-3 asks the impact with and without marks; if they differ in more than 2 of 10 pictures, the Opinion impact is dropped |
+| R-3 | Marks hide or change what is judged. The impact of an Opinion problem is judged on the marked picture | The judgement itself is made before, on the clean picture (FR-3.2). S-3 asks the impact with and without marks; if they differ in more than 2 of 10 pictures, the Opinion impact is dropped. In the first test the level changed on 1 of 7 pages (§8.3) |
 | R-4 | The model misreads a small number | At most 8 marks; tags drawn at a fixed size in the picture; S-3 checks it |
 | R-5 | More text per finding makes the list longer | One sentence per part; hints stay collapsed; Opinion hints are off by default |
 | R-6 | The impact makes small details easier to ignore, which is the opposite of the goal. The model is weak on small things, so it may answer "only when you look for it" for most | Low is never sorted down (FR-4.6), the instruction says that it is no reason to dismiss (FR-7.6), and the counts of FR-8 show it. If the agent fixes fewer lint Warnings than before, the lint impact is no longer sent to it |
-| R-7 | The questions have never been tested with a real key | S-1 and S-2 come first (§8.2) |
+| R-7 | The questions have been tested only on 14 simple pages drawn for the test (§8.3), not on real designs | S-1 and S-2 come first (§8.2) |
 | R-8 | On a flat design, lint findings belong to the screen, so their impact is judged on the whole screen and reads low | Accepted here; judging each surface is a later SRS (§3.2) |
 | R-9 | On a tall page, only the first screen is followed up | As SRS-16 R-13 |
 | R-10 | More questions give more false alarms: six more chances to be wrong on a clean screen | S-2 tests each on its own and drops the weak ones. Each is a rule that can be switched off. They are Warnings, never Issues |
-| R-11 | 53 questions in one request influence each other, so the breakers get worse, or the request gets slow or is refused | First measurement: no answer of a breaker moved by more than 0.01, and the time stayed under 1 s (§8.3, two pictures). S-1 repeats it on all screens; the limit is 0.05. If it fails, the inventory questions get a request of their own at the same time as J-1, the cap becomes 11, and the models change with it |
+| R-11 | 53 questions in one request influence each other, so the breakers get worse, or the request gets slow or is refused | Not seen: with 14 and with 53 questions, the same pages gave the same range of answers in 6 repeats each, in about the same time (§8.3). OpenRouter and Jev are not tested. If it fails there, the inventory questions get a request of their own at the same time as J-1, the cap becomes 11, and the models change with it |
 | R-12 | The model takes a screen for the wrong kind, or a draft for a wireframe | Routes are off until S-2 (FR-9.6), never touch lint, and the label is shown (FR-9.5) |
 | R-13 | A decorative shape reads as `stray`, a cropped photo as `cut_off`, a skeleton state as `placeholder` | The agent may dismiss with a reason, as today; S-2 has such screens |
 | R-14 | An explanation pushes the model to say yes, because it lists what to look for | S-2 runs the first request with and without explanations, and keeps an explanation only when its question gets better |
 | R-15 | "No call to action is seen" is wrong and makes the agent add one | It is said only on a clear no, and as information. The agent's instructions say: "Seen and not seen are the reviewer's impression. Check with `look-at` before you add or remove anything." |
 | R-16 | A minimal design, such as a splash screen, is taken for empty and its real problems are not shown | The layers must agree (FR-9.4); S-2 has two such screens |
 | R-17 | The user's provider account has low limits. A free OpenAI account allows 10 requests and 60,000 tokens a minute and 50 requests a day for this model (seen on 2026-12-25), so one run with 10 requests can use a whole minute | A refused follow-up loses nothing (FR-1.6). When the first request is refused for a limit, the message names the limit and says that the provider account needs a payment method or a higher tier. FR-9.14 saves about 7,500 tokens a run |
+| R-18 | The model is not steady near the limits: the same request gave 0.30 to 0.64 for one question | Such answers fall between 0.2 and 0.8, so they count as unsure and J-4 asks again. An answer near 0.8 can still change between runs; the cache keeps it steady while the design is unchanged |
 
 ## 8. Decisions and spikes
 
@@ -312,10 +322,10 @@ With this SRS both get:
 | D-11 | Do `overlap`, `unreadable` and `broken` still end the run? | Yes. They hide or distort what later questions would look at | Proposed |
 | D-12 | How to ask about buttons, calls to action, fields and so on? | Yes or no per kind, not how many (FR-9.11). Information only until S-2 | Yes or no: decided. The rest: proposed |
 | D-13 | Say that a screen lacks a part that its kind usually needs? | Yes, as information (FR-9.13) | Proposed |
-| D-14 | Send the inventory questions in the first request or in one of their own? | In the first: no drift and no delay in the first measurement, and one request less against the limits of R-17. A failed first request then also loses the breakers, as today | Proposed |
+| D-14 | Send the inventory questions in the first request or in one of their own? | In the first: it changes neither the answers nor the time (§8.3), and is one request less against the limits of R-17. A failed first request then also loses the breakers, as today | Proposed |
 
 ### 8.2 Spikes, before the code of FR-1 to FR-4
-- **S-1 The API.** Run SRS-16 S-1 with a real key and add one marked picture with a cause, a place and an impact question. Check the score scale first (0 to 3, or 1 to 4), the confidence of `choice` answers, tokens and time. Send one J-3 request with and without impact questions: the check answers must not move by more than 0.05. Do the same with the four breakers, alone and with the 48 new questions (R-11), and check that explanations of yes/no questions are accepted on OpenRouter too, and once with the first and second request merged.
+- **S-1 The API.** Run SRS-16 S-1 with a real key and add one marked picture with a cause, a place and an impact question. Check the confidence of `choice` answers, tokens and time. Send one J-3 request with and without impact questions: the check answers must not move by more than 0.05. Do the same with the four breakers, alone and with the 48 new questions, on OpenRouter (done for OpenAI, §8.3), and check that explanations of yes/no questions are accepted on OpenRouter too, and once with the first and second request merged.
 - **S-2 The questions.** On 20 screens labelled by the product owner (10 with a known problem, 5 with a fine page and one bad component, 5 clean): how often are cause, place and impact right, and how often unclear? A question stays only if it is right in at least 7 of 10 known answers. On clean screens, a followed-up problem counts as a false alarm. Test first the cause lists of `focal_point`, `proximity`, `structure` and `craft`, whose twins already say part of the answer.
   The first-look questions need 12 more screens: one with each fault (`placeholder`, `cut_off`, `uneven`, `stray`, `stretched`, competing actions), an empty picture, a wireframe, a page with skeleton states, a clean page with decorative shapes, a splash screen, and a poster with one word. A finding question stays only if it finds its fault and raises at most one false alarm on the clean screens. The product owner also labels the kind of all 32 screens, and marks which of the 39 things are on them. An inventory question stays only if its clear answers are right in at least 9 of 10 screens.
 - **S-3 The marks.** On 10 marked pictures, desktop and mobile: does the model read the right number when asked "which mark is on <an obvious part>?", and does the impact stay the same with and without marks (R-3)?
@@ -323,18 +333,33 @@ With this SRS both get:
 Effects, advice and the new card for lint (Part 1 in §11) do not need the spikes.
 
 ### 8.3 First measurements (2026-12-25)
-Real requests to `gpt-6-luna` at `api.openai.com/v1/decisions`, on two pages drawn for this test: a clean landing page, and the same page with strong red, blue and green. No design of a user was sent. The test account's limits stopped the test after 11 answers of 84, so this is a first look and not S-1 or S-2.
+About 180 real requests to `gpt-6-luna` at `api.openai.com/v1/decisions`, about 1.1 million input tokens, about $0.11. The 14 pages were drawn for this test, at 1200 × 800 px: a clean landing page, the same page with one planted fault each (colours, competing buttons, cut-off text, a covering box, filler content, one rough card, leftovers), and a dashboard, a sign-in form, a poster, a splash screen, a wireframe and an empty page. No design of a user was sent.
+
+**The first request**
 
 | Question | Result |
 |---|---|
 | Does the API take our request? | Yes. A score runs from 0 to 3, as SRS-16 assumed. Yes/no, choice and score come back in the form that `decisionClient.js` reads |
-| Do more questions change the breakers? | The four breakers with 4, 14 and 53 questions: the largest change is 0.01 |
-| Do more questions take longer? | 0.6 to 1.0 s, whatever the number of questions |
+| Do more questions change the answers? | No. Four pages, 6 repeats with 14 and with 53 questions: the same range for each of the 6 questions compared |
+| How steady is one answer? | Clear answers move by 0.10 at most. Unsure ones move more: 0.30 to 0.64 for `unreadable` on the cut-off page |
+| Do more questions take longer? | No. The middle value is 0.3 to 0.5 s, the longest 1.1 s |
 | How many tokens? | 1,600 for today's four questions, 1,900 with explanations, 4,100 with finding and picture questions, 11,500 with all 53 |
-| Do explanations help? | On the page with strong colours, without and with them: "broken" 0.62 and 0.03, "is there a control to choose or switch something" 0.82 and 0.00. There is no such control, and the layout is not broken |
-| Is the inventory right? | On both pages it named header, navigation, hero, card, list, button, call to action, heading and logo, all correct. 25 of the 39 kinds were not seen on the clean page. 24 of these are right, and one is open to debate: colour gradients that stood for photos were not taken as pictures. `has_decoration` was unsure (0.77) and depended most on its explanation, so it is the weakest |
+| Does today's "broken or unfinished" stop runs wrongly? | Yes. It was at 0.8 or more on the cut-off page, the rough card, the wireframe and the empty page. The new `broken` stayed under 0.8 on all 14 |
+| Are the planted faults found? | All six that a finding question asks about: `placeholder` 1.00, `cut_off` 0.96, `uneven` 0.98, `stray` 0.95, `main_action` "several compete" twice. `blank` 1.00 on the empty page. `stretched` had no test page |
+| False alarms? | None on the clean page, dashboard, form, poster and splash screen. On faulty pages more than one question saw the same fault, which led to FR-9.7. `placeholder` also reacted to a bare box with the word "Text" and to the rough empty card |
+| Is the kind of screen right? | On all pages where it was sure. Wireframe and empty page gave no clear kind or `other` |
+| Do explanations help? | Yes. Without them the clean page gets 0.59 for `placeholder` and the splash screen 0.99 for `blank`; with them 0.00 and 0.63 |
+| Is the inventory right? | Mostly. Two were clearly wrong with their first explanation: `has_progress` on 3 pages, `has_decoration` on 4. With the new ones both are right on all 14. Open to debate: a rating figure on the dashboard as `has_social_proof`, a covering offer box as `has_notice`, and colour gradients that stood for photos were not seen as pictures |
 
-Not tested yet: the other 12 pages (one per fault, plus dashboard, form, poster, splash, empty and wireframe), OpenRouter, Jev, follow-up questions, marks and impact.
+**The follow-up** (FR-2 to FR-4), on 7 faulty pages with five numbered parts:
+
+| Question | Result |
+|---|---|
+| Place | Both readings named the right part on the rough card, cut-off, covering box and competing buttons pages. Only the rough card had both at 0.8 or more; the others had one. On the two pages where the fault is in several parts, the readings differed, so the place stays unclear, as it should. The leftover shapes were named right by both, but neither was sure, so that place stays unclear too |
+| Cause | Clear and right for the covering box. Unclear for the rough card and, with marks, for the colours |
+| Impact | High on 6 of 7 pages, with and without marks. It changed from High to Medium on one page when marks were drawn. Planted faults are large, so this says nothing yet about small ones |
+
+**Limits of this test.** The pages are simple, and the same person drew them, wrote the questions and judged the answers. The rule of FR-2.4 and two explanations were changed after seeing these answers, so they need new pages to be confirmed. This does not replace S-1 to S-3. Not tested: real Penpot designs, photos, mobile, OpenRouter, Jev, the second request, and lint impact.
 
 ## 9. Acceptance criteria
 
@@ -344,7 +369,7 @@ Not tested yet: the other 12 pages (one per fault, plus dashboard, form, poster,
 | AC-2 | A run never makes more than 10 requests, or a message more than 20. With a fake clock: no J-5 step starts with less than 5 s left, and a run limit during J-5 leaves the run `done` | FR-1.5, NFR-2 |
 | AC-3 | When the screen request or the zoom fails, times out or has no picture, the same judgements are given as without J-5, with what was known before | FR-1.6, FR-3.7, NFR-1 |
 | AC-4 | After Stop, or with Opinion switched off, no J-5 request is made and nothing is given | FR-1.7 |
-| AC-5 | Reading table for cause and place: equal and sure is known; different, unsure, `other`, missing or malformed is unclear. The second reading has another wording, and in the body that is sent its options are in the reverse order, on both routes, `other` last | FR-2.2 to FR-2.4, FR-3.4 |
+| AC-5 | Reading table for cause and place: equal with one confidence of at least 0.8 is known; different, equal with both under 0.8, `other`, missing or malformed is unclear. The second reading has another wording, and in the body that is sent its options are in the reverse order, on both routes, `other` last | FR-2.2 to FR-2.4, FR-3.4 |
 | AC-6 | The 4 breakers, the 9 main questions and `uneven` have a cause list with 2 to 4 causes and `other`; every cause and every finding question has a text and an advice | FR-2.1, FR-5.1 |
 | AC-7 | Parts on fixtures: a flat card is one part; a full-bleed background is left out; a background with one wrapper gives the parts of the wrapper; at most 8; numbering order; fewer than 2 parts, or no lint tree, asks no place | FR-3.1, FR-3.5 |
 | AC-8 | A layer deleted or moved during the request does not change which layer a mark means | FR-3.3 |
@@ -391,7 +416,7 @@ Each rule has a guard in the model. Setting the guard to `false` gives a broken 
 | FR-1.4 judgements per request | `inv_perRequest` | `G_PER_REQ` | Apalache, 6 steps |
 | FR-1.6, FR-9.3, NFR-1 a failed follow-up loses no judgement, and what the first request found is kept after a breaker | `inv_keep` | `G_KEEP` | Simulation |
 | FR-1.7 no request and no delivery after Stop or switched off | `inv_allowed` | `G_SWITCH` | Simulation |
-| FR-2.4, FR-3.4 two equal, sure answers, never `other` | `inv_agree` | `G_AGREE` | Simulation |
+| FR-2.4, FR-3.4 two equal answers that are sure enough, never `other` | `inv_agree` | `G_AGREE` | Simulation |
 | FR-3.3 an answer means the layer that was marked | `inv_place` | `G_FROZEN` | Apalache, 4 steps |
 | FR-3.6 at most one zoom, only into a part that was found | `inv_zoom` | `G_ZOOM` | Simulation |
 | FR-3.7 a zoom removes or replaces nothing known | `inv_keepPlace` | `G_KEEP_PLACE` | Apalache, 6 steps |
@@ -423,6 +448,7 @@ A passing bounded check is evidence, not proof. The bounds are the ones in the t
 - All judgements of one request get the same answers, and "sure" is a yes or no instead of a confidence.
 - One item stands for all finding questions and for `clash`. One of the three screen questions stands for all that a wireframe leaves out.
 - The two lint items share one impact answer. FR-6.8 and FR-4.9 are not in this model: the switches are in SRS-20's model, which changes with it (§12). SRS-16's own stages are only counted; `srs16_judge_cascade.qnt` models them.
+- "One of the two readings is sure" (FR-2.4) is one flag in the model. That the flag is computed right from two confidences is tested by AC-5, not here.
 - `inv_noStop`, `inv_blank` and `inv_route` also hold by construction while their guards are on. They state the rule, and the mutants show what breaks without it.
 - The finding question that stands for `clash` too has the level Warning in the model; `clash` is an Issue.
 - `inv_place` holds by construction while its guard is on, since the answer is read with the frozen list. Its value is the mutant, which shows what goes wrong without the frozen list.
@@ -710,14 +736,14 @@ Provisional until S-2. All explanations are drafts for the product owner to revi
 |---|---|---|---|---|
 | `has_badge` | "Is there a badge or status label?" | A tiny label, smaller than a button, sits on or next to another element and states a status, category or figure, such as "New". | The only small boxes carry an action label, such as "Add" or "Filter". | no |
 | `has_notice` | "Is there an alert or notice banner?" | A bar or box tells about an error, a success, a warning or news. | All text is ordinary content, including chat messages. | no |
-| `has_progress` | "Is there a sign of progress or loading?" | A progress bar, numbered steps, a spinner or grey loading shapes are there. | The screen looks fully loaded and shows a single step. | no |
+| `has_progress` | "Is there a sign of progress or loading?" | A progress bar, a row of numbered steps or a spinner is there. | The screen shows a single step. Grey boxes that stand for missing pictures or text are fine here. | no |
 
 **Presentation**
 
 | Question | Wording | Yes when | No when | Known from layers |
 |---|---|---|---|---|
 | `has_device_frame` | "Is the design shown inside a phone or browser frame?" | A phone outline or a browser bar surrounds the design. | The design fills the picture by itself. | no |
-| `has_decoration` | "Are there decorative shapes?" | Blobs, patterns, lines or gradients decorate without carrying content. | Every shape holds, frames or shows content. | no |
+| `has_decoration` | "Are there decorative shapes?" | Loose blobs, circles, waves or patterns lie behind or beside the content, only for looks. | Every shape is a card, a button, a picture, a line between parts or a plain coloured area. | no |
 
 ### C.5 Options
 
