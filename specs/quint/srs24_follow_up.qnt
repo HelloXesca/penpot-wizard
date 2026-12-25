@@ -28,6 +28,7 @@ module srs24_follow_up {
 
   val G_STOP       = true  // FR-9.2: a first-look finding or a colour clash never ends a run -> inv_noStop
   val G_BLANK      = true  // FR-9.4: an almost empty picture gives no judgement           -> inv_blank
+  val G_THIN       = true  // FR-9.4: "blank" ends the run only when the layers agree      -> inv_blank
   val G_ROUTE      = true  // FR-9.6: a route leaves out questions, never a lint finding   -> inv_route
 
   pure val OPINIONS = Set(0, 1, 2, 3, 6)
@@ -64,6 +65,7 @@ module srs24_follow_up {
     lostPlace: bool,             // ghost: a zoom removed or replaced a known cause or impact, or removed a place
     early: bool,                 // ghost: a breaker ended the SRS-16 stages after the first request
     blank: bool,                 // the first request says that the picture is almost empty
+    thin: bool,                  // the lint tree has almost no visible layers, or there is no tree
     wire: bool,                  // the first request says that this is a wireframe, and routes are on
     mainAsked: bool,             // ghost
     asked: Set[Asked], reads: Set[Read], given: Set[Given],
@@ -97,14 +99,17 @@ module srs24_follow_up {
     old.impact != new.impact,
   }
 
-  action init = s' = {
+  action init = {
+    nondet t = Set(true, false).oneOf()
+    s' = {
     on: true, inTurn: true, stage: "breakers", reqs: 1, follows: 0, maxPer: 0,
     settled: ITEMS.mapBy(j => if (LINTS.contains(j)) "bad" else "none"), everBad: LINTS,
     into: 0, items: Set(), zoomedInto: Set(), pointedAt: Set(),
     drawn: Map(0 -> 10, 1 -> 11), liveScreen: Map(0 -> 10, 1 -> 11), livePart: Map(0 -> 20, 1 -> 21),
     detail: ITEMS.mapBy(_ => NO_DETAIL), before: ITEMS.mapBy(_ => NO_DETAIL), lostPlace: false, early: false,
-    blank: false, wire: false, mainAsked: false,
+    blank: false, thin: t, wire: false, mainAsked: false,
     asked: Set(), reads: Set(), given: Set(),
+    }
   }
 
   // SRS-16 FR-3.3: a breaker skips the later SRS-16 stages; the follow-up may still ask about it (FR-1.3). What the same
@@ -117,11 +122,12 @@ module srs24_follow_up {
       s' = { ...s, stage: "settled", early: true, settled: m, everBad: ITEMS.filter(j => m.get(j) == "bad") },
     }
   }
-  // FR-9.4: nothing to judge. The answers of the same request are not used.
+  // FR-9.4: nothing to judge. The answers of the same request are not used. When the layers disagree, the run goes on
+  // (askMain or breakerFires).
   action blankPicture = {
     nondet r0 = Set("bad", "fine").oneOf()
     all {
-      s.stage == "breakers", may(s),
+      s.stage == "breakers", may(s), s.thin or not(G_THIN),
       s' = { ...s, stage: "settled", blank: true, settled: if (G_BLANK) s.settled else s.settled.set(0, r0),
         everBad: if (not(G_BLANK) and r0 == "bad") s.everBad.union(Set(0)) else s.everBad },
     }
@@ -267,7 +273,7 @@ module srs24_follow_up {
   // FR-9.2: only a breaker or an empty picture ends the run before the main questions
   val inv_noStop = (s.stage == "settled" and not(s.early) and not(s.blank)) implies s.mainAsked
   // FR-9.4: one request, no follow-up, and only lint findings are given
-  val inv_blank = s.blank implies (s.reqs == 1 and s.given.forall(g => LINTS.contains(g.j)))
+  val inv_blank = s.blank implies (s.thin and s.reqs == 1 and s.given.forall(g => LINTS.contains(g.j)))
   // FR-9.6: the question that a wireframe leaves out gives nothing; both lint findings are always given
   val inv_route = s.stage == "done" implies and {
     LINTS.subseteq(s.given.map(g => g.j)),
@@ -310,7 +316,7 @@ module srs24_follow_up {
       .then(sendZoom).fail()
   // FR-9.4: an empty picture costs one request, has no follow-up, and the lint is still given
   run blankTest =
-    init.then(blankPicture).expect(s.reqs == 1).then(deliver).expect(s.given.map(g => g.j) == LINTS)
+    init.then(s' = { ...s, thin: true }).then(blankPicture).expect(s.reqs == 1).then(deliver).expect(s.given.map(g => g.j) == LINTS)
   run readingTest = {
     val a: Ans = { c1: 1, c2: 1, cSure: true, w1: 0, w2: 0, wSure: true, im: 0, iSure: true }
     all {
