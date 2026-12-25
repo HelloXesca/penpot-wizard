@@ -3,7 +3,7 @@
 **Document ID:** SRS-25
 **Title:** Design a design system, audit it, and move a wrongly placed one into its default place, with guardrails on the health of the system itself
 **Version:** 0.2
-**Status:** Draft, not approved. No implementation yet. Formal model written and checked (§10). Decisions D-1 to D-5 are proposed, none is made (§8). Version 0.2 applies the first review.
+**Status:** Draft. All decisions made by the product owner on 25 December 2026: every recommendation accepted (§8). No implementation yet. Formal model written and checked (§10). Version 0.2 applies the first review.
 **Last updated:** 2026-12-25
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (skills, audit, relocation, rules); website (rule pages, SRS-20 FR-13)
@@ -11,7 +11,7 @@
 **Amends** (those documents are not edited yet):
 - SRS-19 NFR-2 and SRS-21 NFR-2, "the panel does not change the design": the panel can now start a move, save the home and settle an interrupted move, each on a click. Reading and the audit still write nothing.
 - SRS-21 FR-1.1: the "Layers" and "By surface" control gets a third option (FR-4.8).
-- SRS-20 FR-5.2, as SRS-24 FR-4.9 does: the audit report also shows findings whose Show me is off (FR-4.8). SRS-20 D-12, if SRS-24 D-6 (a) is chosen.
+- SRS-20 FR-5.2, as SRS-24 FR-4.9 does: the audit report also shows findings whose Show me is off (FR-4.8). SRS-20 D-12, six topics: there are now eight (SRS-24 D-6).
 - SRS-15 FR-21.2: a finding about an asset has no layers, so "caused by the agent" is decided another way (FR-6.7).
 - SRS-23 FR-2.4: a move by the user also marks the open file's source dirty (FR-5.6).
 
@@ -66,7 +66,7 @@ Read in the code on 25 December 2026. Nothing was tested in Penpot for this SRS.
 
 **Out of scope**
 - What SRS-24 covers, including fixed values inside components where a token exists (R-6).
-- Moving a system from one file to another, unless D-1 (c) is chosen. FR-5.13 says what the user gets instead.
+- Moving a system from one file to another (D-1). FR-5.13 says what the user gets instead.
 - Changing a connected library. Its findings are read-only here.
 - Automatic repairs. Nothing is moved, renamed or merged without a click.
 - A numeric health score. It would hide which area is bad, and a partial read would still give a number.
@@ -300,11 +300,11 @@ Whether a rename or a new folder keeps an asset's id and is one undo step is SRS
 
 ## 8. Decisions
 
-All are **Proposed**. None has been made.
+All are **decided**. On 25 December 2026 the product owner accepted every recommendation, in writing. The last column is the option chosen.
 
-| ID | Decision | Options, and what each costs the user | Recommended |
+| ID | Decision | Options, and what each costs the user | Decided |
 |---|---|---|---|
-| D-1 | What is the default place? | **(a)** For new systems, a page `Design system` with both boards. Easy to find and apart from the screens, but building opens another page. Existing systems are moved there only if T-1 and T-2 pass. **(b)** `COMPONENTS` beside the screens, as today. Most moves stay on one page, but the system stays mixed with screens. **(c)** A separate library file, which is what "wrongly placed" often means (W-6). Every file of the team can use it, but the plugin must become one of global scope, which can also see and change other files. That is a security decision (SRS-10 left it open), users would have to accept the change, and how to move components with their ids to another file is not known | (a) now. Say if you expected (c) |
+| D-1 | What is the default place? | **(a)** For new systems, a page `Design system` with both boards. Easy to find and apart from the screens, but building opens another page. Existing systems are moved there only if T-1 and T-2 pass. **(b)** `COMPONENTS` beside the screens, as today. Most moves stay on one page, but the system stays mixed with screens. **(c)** A separate library file, which is what "wrongly placed" often means (W-6). Every file of the team can use it, but the plugin must become one of global scope, which can also see and change other files. That is a security decision (SRS-10 left it open), users would have to accept the change, and how to move components with their ids to another file is not known | (a). Option (c) is not part of this SRS |
 | D-2 | What if a file already has its own consistent structure? | **(a)** Respect it and say so. No false alarms, but files from today's plugin stay as they are until the user picks the default. **(b)** Always prefer the default. Every file looks alike, but teams are told that a good structure is wrong | (a) |
 | D-3 | If a component cannot change page with its id (T-2 fails), may the plugin rebuild it there and swap the copies? | **(a)** No. Safe, but the user moves it by hand or accepts another home. **(b)** Yes, after an extra warning. The move happens, but the component gets a new id, changes made on copies are kept only "when possible" (types `:4409-4411`), and copies in other files are not swapped | (a) |
 | D-4 | Who shares the chosen home? | **(a)** Saved in the file. The team and its agents agree, but one person's choice changes it for all. **(b)** Saved in this browser. Personal, but colleagues get different reports for the same file | (a) |

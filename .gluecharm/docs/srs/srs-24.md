@@ -3,14 +3,14 @@
 **Document ID:** SRS-24
 **Title:** Find designs that do not reuse what the project already has, warn the user and the agent, and fix them from the finding
 **Version:** 0.2
-**Status:** Draft, not approved. No implementation yet. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-8 are proposed, none is made (§8). Version 0.2 applies the first review.
+**Status:** Draft. All decisions made by the product owner on 25 December 2026: every recommendation accepted (§8). No implementation yet. Formal model written and checked (§10). Version 0.2 applies the first review.
 **Last updated:** 2026-12-25
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (rules, finding fields, fix actions, agent instructions); website (rule pages, SRS-20 FR-13)
 **Depends on:** SRS-10 (library and component handlers, the gate), SRS-15 (lint, findings, ignore), SRS-20 (topics, levels, switches), SRS-19 and SRS-21 (Diagnosis panel). SRS-23 (project search) improves FR-6 and is not required (FR-6.5)
 **Amends** (those documents are not edited yet):
 - SRS-19 NFR-2 and SRS-21 NFR-2, "the panel does not change the design". Reading still writes nothing, but the Diagnosis panel can now change the design through a fix button (D-1).
-- SRS-20 FR-5.2: "Show me" also governs the Diagnosis panel (FR-4.9). SRS-20 D-12, six topics, if D-6 (a) is chosen.
+- SRS-20 FR-5.2: "Show me" also governs the Diagnosis panel (FR-4.9). SRS-20 D-12, six topics: there are now eight (D-6).
 - SRS-15 FR-7.2: a whole group can be ignored with one entry (FR-4.5). SRS-15 NFR-1, "the lint never changes the file", still holds: a fix is not part of the lint.
 - SRS-21 FR-6.5: a part that has an R-3 finding gets another flag (FR-1.7).
 - SRS-23 FR-2.4: a fix by the user also marks its source dirty (FR-3.14).
@@ -281,7 +281,7 @@ FR numbers are stable ids. The contract comes first because SRS-25 builds on it.
 R-5 needs a default of its own, because today a Hint is not sent to the agent by default. End of turn is off for all: some findings are left for the user, FR-4.3 says so, and no message costs an extra AI reply. The user can switch it on.
 
 - **FR-7.2** Saved settings do not change. New rules start with their defaults (SRS-20 stores only differences). With Lint off, no Reuse rule runs and FR-4.3 shows nothing.
-- **FR-7.3** `docs/guardrails.md` and the rule pages gain the rules as they ship, and the topic if D-6 (a) is chosen. Until a page is published, its link goes to the topic (SRS-20 FR-13.7).
+- **FR-7.3** `docs/guardrails.md` and the rule pages gain the rules as they ship, and the new topics (D-6). Until a page is published, its link goes to the topic (SRS-20 FR-13.7).
 
 ## 6. Non-functional requirements
 
@@ -314,9 +314,9 @@ R-5 needs a default of its own, because today a Hint is not sent to the agent by
 
 ## 8. Decisions
 
-All are **Proposed**. The product owner has decided none of them.
+All are **decided**. On 25 December 2026 the product owner accepted every recommendation, in writing. The last column is the option chosen. D-6 also decides the topics for SRS-25.
 
-| ID | Question | Options and cost to the user | Recommendation |
+| ID | Question | Options and cost to the user | Decided |
 |---|---|---|---|
 | **D-1** | What is "diagnostics"? | (a) Findings list only: nothing new in Diagnosis, where the user may look first. (b) Diagnosis panel only: findings are hidden while chatting. (c) Both, same findings: a longer panel, and one that can now change the design, where today it only reads | **(c)** |
 | **D-2** | When does a fix ask first? | (a) Never: fastest, but a replacement can drop styling unseen. (b) Only when something can be lost: one click to link, two to replace. (c) Always: safest, two clicks for every colour | **(b)** |
