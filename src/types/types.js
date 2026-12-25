@@ -77,6 +77,8 @@ export const ClientQueryType = {
   GET_FILE_SKILLS: 'GET_FILE_SKILLS',
   SAVE_FILE_SKILL: 'SAVE_FILE_SKILL',
   DELETE_FILE_SKILL: 'DELETE_FILE_SKILL',
+  // E2E build only (S-1 research): read-only probe of skill keys in connected libraries
+  E2E_PROBE_LIBRARY_SKILLS: 'E2E_PROBE_LIBRARY_SKILLS',
 };
 
 export const PenpotShapeType = {

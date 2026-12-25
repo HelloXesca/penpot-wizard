@@ -180,12 +180,15 @@ export default function E2EPanel() {
         {CHECKS.length} checks. Shapes are named E2E-*. {running ? `RUNNING: ${running}` : 'idle'}
       </div>
       <div>
-        <button style={{ ...S.btn, ...S.btnRun }} disabled={!!running} onClick={() => runGroups('all', GROUPS.filter((g) => !['v4', 'persist-write', 'persist-read'].includes(g)))}>Run all</button>
+        <button style={{ ...S.btn, ...S.btnRun }} disabled={!!running} onClick={() => runGroups('all', GROUPS.filter((g) => !['research', 'research-s1', 'v4', 'persist-write', 'persist-read'].includes(g)))}>Run all</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('corpus', ['corpus'])}>Run corpus</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('security', ['security'])}>Run security</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('functional', ['functional'])}>Run functional</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('perf', ['perf'])}>Run perf</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('skills', ['skills'])}>Run skills (S-1, V-1 to V-5)</button>
+        <button style={S.btn} disabled={!!running} onClick={() => runGroups('research', ['research'])}>Run research (S-3, 2000 components)</button>
+        <button style={S.btn} disabled={!!running} onClick={() => runGroups('research-s1', ['research-s1'])}>Run library read (S-1)</button>
+        <button style={S.btn} disabled={!!running} onClick={() => runGroups('persist-write', ['persist-write'])}>Write persist probe (S-1, this file)</button>
         <button style={S.btn} disabled={!!running} onClick={cleanup}>Clean up created shapes</button>
         <button style={S.btn} onClick={() => { stop.current = true }}>Stop after current</button>
         <button style={S.btn} onClick={() => setHidden(true)}>Hide</button>
