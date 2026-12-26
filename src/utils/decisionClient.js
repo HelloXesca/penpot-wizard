@@ -17,7 +17,7 @@ const KEY_LIKE = /\b(sk-[A-Za-z0-9_-]{8,})/g;
 
 /** FR-4.3: every failure of a decision request. `message` is a fixed template (no response text, no key). */
 export class DecisionError extends Error {
-  constructor(kind, message, { status = null, judge = null, route = null, detail = '' } = {}) {
+  constructor(kind, message, { status = null, judge = null, route = null, detail = '', limit = null } = {}) {
     super(message);
     this.name = 'DecisionError';
     this.kind = kind;
@@ -25,7 +25,24 @@ export class DecisionError extends Error {
     this.judge = judge;
     this.route = route;
     this.detail = detail;
+    this.limit = limit; // SRS-24 R-17: which limit of the provider refused the request (limitKind), else null
   }
+}
+
+const LIMITS = [
+  ['tokens-per-minute', /tokens per min|\bTPM\b/i],
+  ['requests-per-minute', /requests per min|\bRPM\b/i],
+  ['requests-per-day', /requests per day|\bRPD\b/i],
+  ['quota', /quota|billing/i],
+];
+
+/**
+ * SRS-24 R-17: the limit a 429 names, recognised by fixed patterns; 'rate' for any other 429, null for any other
+ * status. Only the fixed word leaves: no provider text is passed on (SRS-16 FR-4.3).
+ */
+export function limitKind(status, text) {
+  if (status !== 429) return null;
+  return LIMITS.find(([, re]) => re.test(String(text ?? '')))?.[0] ?? 'rate';
 }
 
 const isPlain = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -311,7 +328,7 @@ export async function decide(a) {
       signal: controller.signal,
     });
     const text = await res.text();
-    if (!res.ok) throw fail('http', `Decision request failed (HTTP ${res.status})`, { status: res.status, detail: detailOf(text, apiKey) });
+    if (!res.ok) throw fail('http', `Decision request failed (HTTP ${res.status})`, { status: res.status, detail: detailOf(text, apiKey), limit: limitKind(res.status, text) });
     let json;
     try { json = JSON.parse(text); } catch { throw fail('parse', 'Decision answer was not JSON', { detail: clean(text, apiKey) }); }
     let raw = isPlain(json) ? json.answers : undefined;

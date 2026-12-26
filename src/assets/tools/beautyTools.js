@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { getActiveConversationId } from '@/stores/activeConversationStore';
 import { $guardrailsV2 } from '@/stores/settingsStore';
 import {
-  $beautyFile, lintNow, getSuggestionContext, recordGiven, dismissSuggestion,
+  $beautyFile, lintNow, impactOfFinding, getSuggestionContext, recordGiven, dismissSuggestion,
 } from '@/stores/beautyLintStore';
 import {
   eligibleSuggestions, formatSuggestionsBlock, inSubtree, allFindingsForCheck, formatCheckBlock, leftOutNote, plural,
@@ -44,7 +44,7 @@ export async function suggestionsFor({ shapeId } = {}, options) {
     const context = await getSuggestionContext({ pageId: reply.scope?.pageId ?? null });
     const file = $beautyFile.get();
     const { eligible, leftOut } = eligibleSuggestions(findings, { v2, column: 'send', ignored: file.ignored, dismissed: file.dismissed, context });
-    const { block, given, more } = formatSuggestionsBlock(eligible);
+    const { block, given, more } = formatSuggestionsBlock(eligible, { impactOf: impactOfFinding });
     if (given.length) recordGiven(getActiveConversationId(), given, { channel: 'A', agentId: agentOf(options) });
     const note = leftOutNote(leftOut);
     const text = [block || NO_SUGGESTIONS, ...(note ? [note] : [])].join('\n');
@@ -72,7 +72,7 @@ export async function fullCheckFor({ shapeId } = {}, options) {
     const context = await getSuggestionContext({ pageId: reply.scope?.pageId ?? null });
     const file = $beautyFile.get();
     const { findings: tagged, counts } = allFindingsForCheck(findings, { v2, ignored: file.ignored, dismissed: file.dismissed, context });
-    const { block, given, listed, more } = formatCheckBlock(tagged, { scope: shapeId ? 'shape' : 'page' });
+    const { block, given, listed, more } = formatCheckBlock(tagged, { scope: shapeId ? 'shape' : 'page', impactOf: impactOfFinding });
     if (given.length) recordGiven(getActiveConversationId(), given, { channel: 'C', agentId: agentOf(options) });
     return { text: [block || empty, ...notes].join('\n'), count: given.length, more, total: listed + more, counts, rulesOff, given };
   } catch {
@@ -131,7 +131,7 @@ export const beautyTools = [
   {
     id: 'beauty-check',
     name: 'beautyCheck',
-    description: 'Read only. Runs the beauty linter on the current page, or on one shape and everything below it, and returns every finding in a <beauty-suggestions> block: off-centre content, nearly aligned edges, uneven spacing, low text contrast, type sizes too close, line length, grouping, balance, colour harmony, near-duplicate values, alignment lines and repeated parts. Lists warnings and hints, also findings from before this turn. Each is tagged new (it appeared in this turn on shapes you changed) or older; findings already dismissed or ignored are shown without a key. Use it when the user asks to review, check or polish a design, or to see what check-layout did not list. Findings can be wrong: fix the real ones that the user\'s request covers, and dismiss false ones with dismiss-suggestion. At most 40 findings per call; pass shapeId to narrow. With findings the model also gets one picture of the first parts (at most 4 per user message).',
+    description: 'Read only. Runs the beauty linter on the current page, or on one shape and everything below it, and returns every finding in a <beauty-suggestions> block: off-centre content, nearly aligned edges, uneven spacing, low text contrast, type sizes too close, line length, grouping, balance, colour harmony, near-duplicate values, alignment lines and repeated parts. Lists warnings and hints, also findings from before this turn. Each is tagged new (it appeared in this turn on shapes you changed) or older; findings already dismissed or ignored are shown without a key. Use it when the user asks to review, check or polish a design, or to see what check-layout did not list. The numbers are exact, but a difference can be intended. Fix what is not intended and the user\'s request covers; dismiss what is intended with dismiss-suggestion. At most 40 findings per call; pass shapeId to narrow. With findings the model also gets one picture of the first parts (at most 4 per user message).',
     inputSchema: z.object({
       shapeId: z.string().min(1).optional().describe('Shape to check, with everything below it. Omit for the current page.'),
     }),

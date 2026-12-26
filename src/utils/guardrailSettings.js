@@ -1,7 +1,7 @@
 // SRS-20 FR-11, FR-4.4, NFR-8: the pure logic of `guardrails.v2` (decode, effective readers, delta writers and the
 // migration from the SRS-15 / SRS-16 settings). No store imports. Mirrors specs/quint/srs20_guardrails_settings.qnt
 // (migVal, migType, migDec).
-import { RULE_TYPES, GUARDRAIL_RULES, LEVELS, COLUMNS, ruleById, isLocked, isReported, isConfirmedWarning } from './guardrailRules';
+import { RULE_TYPES, GUARDRAIL_RULES, LEVELS, COLUMNS, ruleById, isReported, isConfirmedWarning } from './guardrailRules';
 import { switchesFor } from './beautyRulesInfo';
 
 export const GUARDRAILS_V2_KEY = 'guardrails.v2';
@@ -14,8 +14,7 @@ const own = (o, k) => (isObj(o) && Object.hasOwn(o, k) ? o[k] : undefined);
 
 /**
  * Any value to the normalised sparse delta. Unknown type ids, rule ids, levels and fields are dropped, as are
- * non-boolean values, values equal to the default (so a later release can change a default) and values of
- * locked switches. Unreported levels are kept (FR-4.4). Key order is the registry's, so equal settings
+ * non-boolean values and values equal to the default (so a later release can change a default). Unreported levels are kept (FR-4.4). Key order is the registry's, so equal settings
  * stringify equally. The stored `v` is not checked; the output is always v: 2. Never throws (NFR-8).
  */
 export function normaliseGuardrailsV2(value) {
@@ -38,7 +37,7 @@ export function normaliseGuardrailsV2(value) {
         const cols = {};
         for (const column of COLUMNS) {
           const x = own(l, column);
-          if (typeof x === 'boolean' && !isLocked(rule.id, level, column) && x !== rule.defaults[level][column]) cols[column] = x;
+          if (typeof x === 'boolean' && x !== rule.defaults[level][column]) cols[column] = x;
         }
         if (Object.keys(cols).length) levels[level] = cols;
       }
@@ -64,11 +63,10 @@ export function typeOn(v2, typeId) {
   return typeof e?.on === 'boolean' ? e.on : t.defaultOn;
 }
 
-/** The effective switch: stored value or default. A locked switch, or an unknown rule, level or column, reads false. */
+/** The effective switch: stored value or default. An unknown rule, level or column reads false. */
 export function levelSwitch(v2, ruleId, level, column) {
   const rule = ruleById(ruleId);
   if (!rule || !LEVELS.includes(level) || !COLUMNS.includes(column)) return false;
-  if (isLocked(ruleId, level, column)) return false;
   const x = own(own(own(own(v2, 'rules'), ruleId), level), column);
   return typeof x === 'boolean' ? x : rule.defaults[level][column];
 }
@@ -86,17 +84,55 @@ export function withTypeOn(v2, typeId, on) {
 
 /**
  * A new value with one switch set; the same value back when the rule, level or column is unknown, the value is not
- * a boolean, the switch is locked, or the rule does not report the level (no switch there, FR-4.4).
+ * a boolean, or the rule does not report the level (no switch there, FR-4.4).
  */
 export function withLevelSwitch(v2, ruleId, level, column, value) {
   if (!ruleById(ruleId) || !LEVELS.includes(level) || !COLUMNS.includes(column) || typeof value !== 'boolean') return v2;
-  if (isLocked(ruleId, level, column) || !isReported(ruleId, level)) return v2;
+  if (!isReported(ruleId, level)) return v2;
   const c = copy(v2);
   if (!isObj(c.rules)) c.rules = {};
   if (!isObj(c.rules[ruleId])) c.rules[ruleId] = {};
   if (!isObj(c.rules[ruleId][level])) c.rules[ruleId][level] = {};
   c.rules[ruleId][level][column] = value;
   return normaliseGuardrailsV2(c);
+}
+
+/**
+ * SRS-24 FR-6.8, "rules that are off stay off": for every reported Opinion level and confirmed Warning whose Send and
+ * End are both off, Show me is stored as off. A Hint needs no entry: its default is off. Pure and idempotent; the same
+ * value back when nothing changes. Quint unlockVal.
+ */
+export function unlockShow(v2) {
+  let next = v2;
+  for (const rule of GUARDRAIL_RULES) {
+    for (const level of rule.reports) {
+      if (rule.type !== 'opinion' && !isConfirmedWarning(rule.id, level)) continue;
+      if (!levelSwitch(next, rule.id, level, 'show')) continue;
+      if (levelSwitch(next, rule.id, level, 'send') || levelSwitch(next, rule.id, level, 'end')) continue;
+      next = withLevelSwitch(next, rule.id, level, 'show', false);
+    }
+  }
+  return next;
+}
+
+/**
+ * SRS-24 FR-6.8, "new rules respect that choice": when no Opinion rule of before SRS-24 FR-9 has a switch on, every
+ * switch of the six new rules is stored as off. Pure and idempotent; the same value back when nothing changes.
+ */
+export function newRulesFollow(v2) {
+  const opinion = GUARDRAIL_RULES.filter((r) => r.type === 'opinion');
+  // ruleActive of guardrailRouting.js (which imports this file): some switch of a reported level is on
+  const active = (r) => r.reports.some((level) => COLUMNS.some((column) => levelSwitch(v2, r.id, level, column)));
+  if (opinion.some((r) => r.kind !== 'finding' && active(r))) return v2;
+  let next = v2;
+  for (const rule of opinion.filter((r) => r.kind === 'finding')) {
+    for (const level of rule.reports) {
+      for (const column of COLUMNS) {
+        if (levelSwitch(next, rule.id, level, column)) next = withLevelSwitch(next, rule.id, level, column, false);
+      }
+    }
+  }
+  return next;
 }
 
 /**
@@ -114,13 +150,13 @@ export function migrateGuardrails(old, { primaryProvider } = {}) {
       const hint = level === 'hint';
       let show, send, end;
       if (rule.type === 'opinion') {
-        show = false;
         send = hint ? o.judgeIncludeUnsure : true;
         end = send && o.reviewAfterTurn && o.judgeInReview;
+        show = o.showRow && !hint && (send || end); // SRS-24 FR-6.8: never the only switch on after the change
       } else if (isConfirmedWarning(rule.id, level)) {
-        show = false;
         send = o.suggest && s.suggest;
         end = send && o.reviewAfterTurn && o.judgeInReview;
+        show = o.showRow && s.show && (send || end);
       } else {
         show = o.showRow && s.show && (!hint || o.showHints);
         send = o.suggest && s.suggest && (!hint || o.includeHints);

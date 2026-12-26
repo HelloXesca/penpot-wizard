@@ -5,16 +5,17 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   JUDGEMENT_MAX, JUDGEMENT_MAX_CHARS, UNSURE_MAX, JUDGE_KEY_RE, LABELS, BREAKER_TEXT, PAIR_TEXT, JUDGE_MESSAGES,
   unitFingerprint, judgementKey, collectJudgements, formatJudgementsBlock, profileLine, judgeResultText,
-  summaryLine, givenRecord, judgeRuleId, isJudgeRule,
+  summaryLine, givenRecord, judgeRuleId, isJudgeRule, ownKey, opinionIgnoreKey, impactSection, MERGES,
 } from '../judgeBlock';
 import { BREAKER } from '../judgeCascade';
 import { toAgent } from '../judgeCombine';
 import { withLevelSwitch, withTypeOn } from '../guardrailSettings';
-import { QUESTION_SET } from '@/assets/judgeQuestions';
+import { questionVersion, QUESTION_SET } from '@/assets/judgeQuestions';
 import { page, board, rect, text, solid } from '@/plugin/__tests__/beautyFixtures';
 import { eligibleSuggestions } from '../beautySuggestions';
 import { noNetwork } from './judgeCascadeFixtures';
-import { judged, breakerRow, pairRow, runOf, collectOpts, V2, v2Of, CONTEXT, SCREEN } from './judgeBlockFixtures';
+import { rng } from '@/plugin/__tests__/beautyFixtures';
+import { judged, fnd, breakerRow, pairRow, runOf, collectOpts, V2, v2Of, CONTEXT, SCREEN } from './judgeBlockFixtures';
 
 let fetchStub;
 beforeEach(() => { fetchStub = noNetwork(vi); });
@@ -206,12 +207,12 @@ describe('SRS-16 AC-9 FR-9.5 keys', () => {
     }
   });
 
-  it('SRS-16 AC-9 FR-9.5: the key of an own item follows the fingerprint and the question set version', () => {
+  it('SRS-16 AC-9 FR-9.5: the key of an own item follows the fingerprint and the version of its question (SRS-24 FR-9.10)', () => {
     const r = runOf({ pairs: [pairRow('focal_point', 0.1, 0.9)] });
     const a = collect(r, { fingerprint: 'a' }).items[0].key;
     expect(collect(r, { fingerprint: 'a' }).items[0].key).toBe(a);
     expect(collect(r, { fingerprint: 'b' }).items[0].key).not.toBe(a);
-    expect(collect({ ...r, version: 'other' }, { fingerprint: 'a' }).items[0].key).not.toBe(a);
+    expect(collect({ ...r, version: 'other' }, { fingerprint: 'a' }).items[0].key).toBe(a); // the set's version is not in it
   });
 });
 
@@ -587,7 +588,7 @@ describe('SRS-20 AC-4 levels of own judgements and notes', () => {
     expect(lines.find((l) => l.includes('Looks wrong'))).toContain('Looks wrong (Warning), Home');
     expect(lines.find((l) => l.includes('Unsure'))).toContain('Unsure (Hint), Home');
     const overlap = b.items.find((i) => i.question === 'overlap');
-    expect(overlap.key).toBe(judgementKey({ question: 'overlap', unitId: SCREEN.id, outcome: 'breaker', version: r.version, fingerprint: 'fp1' }));
+    expect(overlap.key).toBe(judgementKey({ question: 'overlap', unitId: SCREEN.id, outcome: 'breaker', version: questionVersion('overlap'), fingerprint: 'fp1' }));
     expect(b.items.map((i) => i.level).sort()).toEqual(['hint', 'issue', 'warning']);
   });
   it('SRS-20 AC-4 FR-4.5: a note carries the level of the finding, a confirmed hint the word Warning', () => {
@@ -660,5 +661,385 @@ describe('SRS-20 AC-5 channel switches for own judgements', () => {
     expect(judgeResultText({ run: runOf({ status: 'off', offReason: 'key', offProvider: 'OpenAI' }) })).toBe('Opinion rules need a valid OpenAI key. The user can add it in Settings > Models.');
     const t = judgeResultText({ run: runOf({}), block: 'B', rulesOff: ['Hidden content', 'Broken layout'] });
     expect(t).toContain('Not checked, turned off in Settings > Guardrails: Hidden content, Broken layout.');
+  });
+});
+
+describe('SRS-24 AC-15 an ignore from the list (FR-6.5)', () => {
+  it('SRS-24 AC-15: an ignore by screen and question keeps the own item out in both channels, whatever the fingerprint', () => {
+    const run = runOf({ pairs: [pairRow('structure', 0.2, 0.9)] })
+    const ignored = { [opinionIgnoreKey(SCREEN.id, 'structure')]: { rule: 'J:structure' } }
+    for (const channel of ['A', 'B']) for (const fingerprint of ['fp1', 'fp2']) {
+      expect(collectJudgements(run, collectOpts({ channel, fingerprint })).items).toHaveLength(1)
+      const got = collectJudgements(run, collectOpts({ channel, fingerprint, ignored }))
+      expect(got.items).toEqual([])
+      expect(got.leftOut.closed).toBe(1)
+    }
+  })
+
+  it('SRS-24 AC-15: ownKey is the key collectJudgements gives', () => {
+    const run = runOf({ pairs: [pairRow('structure', 0.2, 0.9)] })
+    expect(collectJudgements(run, collectOpts()).items[0].key).toBe(ownKey(run, SCREEN.id, run.pairs[0], 'fp1'))
+  })
+})
+
+describe('SRS-24 AC-19 FR-4.9 measured, by impact', () => {
+  const row = (rule, impact, over = {}) => {
+    const f = fnd(rule, over)
+    return { key: f.key, finding: f, impact }
+  }
+  const rows = [row('B-3', 'low'), row('B-1', 'high', { level: 'hint' }), row('B-2', 'high'), row('B-11', null), row('B-6', 'medium'), row('B-3', 'high', { excess: 2 })]
+  const v2 = v2Of()
+  const section = (over = {}, list = rows) => impactSection({ findings: list }, { v2, ...over })
+  const keys = (s) => [...s.text.matchAll(/^- \[(k\w+)\]/gm)].map((m) => m[1])
+  const k = (i) => rows[i].key
+
+  it('SRS-24 AC-19: High first, warnings before hints, the larger excess first; unknown impacts are left out', () => {
+    const s = section()
+    expect(keys(s)).toEqual([k(5), k(2), k(4), k(0)])
+    expect(s.given.map((f) => f.key)).toEqual(keys(s))
+    expect(s.text.split('\n')[0]).toBe('Measured, by impact (how visible each is, not whether to fix it):')
+    expect(s.text.split('\n')[1]).toMatch(/^- \[k\w+\] [^(]+ \(Warning\), Home \u203a Pricing: Impact: High, one of the first things you see\. \{"ids":\["x"\]\}$/)
+    expect(s.text).not.toMatch(/px|off by/)
+  })
+
+  it('SRS-24 AC-19: listed, dismissed and ignored keys and rules that are off are left out', () => {
+    expect(keys(section({ listed: new Set([k(5)]), dismissed: { [k(2)]: {} }, ignored: { [k(4)]: {} } }))).toEqual([k(0)])
+    const off = withTypeOn(v2, 'lint', false)
+    expect(section({ v2: off })).toEqual({ text: '', given: [] })
+  })
+
+  it('SRS-24 AC-19 FR-7.4: at most 6 lines with a tail, and nothing when there is no room', () => {
+    const many = Array.from({ length: 9 }, () => row('B-3', 'high'))
+    const s = section({}, many)
+    expect(s.given).toHaveLength(6)
+    expect(s.text.endsWith('and 3 more; call beauty-check')).toBe(true)
+    for (const room of [0, 50, 200, 400]) {
+      const t = section({ room }, many)
+      expect(t.text.length).toBeLessThanOrEqual(Math.max(0, room - 1))
+    }
+    expect(section({ room: 100 }, many)).toEqual({ text: '', given: [] })
+    expect(section({}, [row('B-3', null)])).toEqual({ text: '', given: [] })
+  })
+
+  it('SRS-24 AC-19 C-11: a maths line holds its impact, High first; without one the block is as before', () => {
+    const plain = [judged({ over: { key: 'kma1' } }), judged({ over: { key: 'kma2' } })]
+    const run = (impacts) => {
+      const r = runOf({ entries: plain })
+      return { ...r, findings: r.findings.map((x, i) => ({ ...x, impact: impacts[i] ?? null })) }
+    }
+    const block = (impacts) => {
+      const r = run(impacts)
+      return formatJudgementsBlock(collectJudgements(r, collectOpts()).items, { run: r, screenName: 'Home', channel: 'B' }).block
+    }
+    expect(block([])).toBe(block([null, null]))
+    expect(block([])).not.toContain('impact')
+    const lines = block([null, 'high']).split('\n').filter((l) => l.startsWith('- '))
+    expect(lines[0]).toContain('[kma2]')
+    expect(lines[0]).toMatch(/"impact":"high"\}$/)
+    expect(lines[1]).not.toContain('impact')
+  })
+})
+
+describe('SRS-24 NFR-1 impact never changes which judgements are given (seeds 1..1000 per channel)', () => {
+  for (const channel of ['A', 'B']) {
+    it(`SRS-24 AC-12: channel ${channel}: the same keys and the same count of others as without impact, also when the review rebuilds`, () => {
+      const seen = { sorted: 0, cut: 0, kept: 0 }
+      const opts = { run: null, screenName: 'Home', channel }
+      for (let seed = 1; seed <= 1000; seed += 1) {
+        const rnd = rng(seed)
+        const n = 1 + Math.floor(rnd() * 9)
+        const entries = Array.from({ length: n }, (_, i) => judged({
+          outcome: rnd() < 0.7 ? 'confirmed' : 'probablyIntended',
+          over: { key: `kp${seed}x${i}`, message: `${'m'.repeat(19 + Math.floor(rnd() * 120))}.` },
+        }))
+        const levels = entries.map(() => ['high', 'medium', 'low', null][Math.floor(rnd() * 4)])
+        const format = (impacts) => {
+          const base = runOf({ entries })
+          const run = { ...base, findings: base.findings.map((x, i) => ({ ...x, impact: impacts[i] ?? null })) }
+          const items = collectJudgements(run, collectOpts({ channel })).items
+          return { run, ...formatJudgementsBlock(items, { ...opts, run }) }
+        }
+        const off = format([])
+        const on = format(levels)
+        const keys = (r) => r.given.map((i) => i.key).sort()
+        expect(keys(on), `seed ${seed}`).toEqual(keys(off))
+        expect(on.more, `seed ${seed}`).toBe(off.more)
+        expect(on.block.length, `seed ${seed}`).toBeLessThanOrEqual(JUDGEMENT_MAX_CHARS)
+        // the review formats a part of what was given again
+        const again = (r, run) => formatJudgementsBlock(r.given.filter((_, i) => i % 2 === 0), { ...opts, run })
+        const some = new Set(again(off, off.run).given.map((i) => i.key))
+        const rebuilt = formatJudgementsBlock(on.given.filter((i) => some.has(i.key)), { ...opts, run: on.run })
+        expect(rebuilt.given.map((i) => i.key).sort(), `seed ${seed}`).toEqual([...some].sort())
+        if (on.block.includes('"impact"')) seen.sorted += 1
+        else seen.kept += 1
+        if (off.more > 0) seen.cut += 1
+      }
+      for (const [k, v] of Object.entries(seen)) expect(v, k).toBeGreaterThan(20)
+    })
+  }
+})
+
+describe('SRS-24 AC-29 keys per question', () => {
+  const key = (r) => collect(r, { fingerprint: 'fp' }).items[0].key;
+
+  it('SRS-24 AC-29: an own key holds the version of its question; the run version is not in it', () => {
+    const run = runOf({ pairs: [pairRow('structure', 0.2, 0.9)] });
+    const row = run.pairs[0];
+    expect(ownKey(run, SCREEN.id, row, 'fp')).toBe(judgementKey({ question: 'structure', unitId: SCREEN.id, outcome: row.outcome, version: questionVersion('structure'), fingerprint: 'fp' }));
+    expect(ownKey({ ...run, version: '1.zzz' }, SCREEN.id, row, 'fp')).toBe(key(run));
+    expect(questionVersion('structure')).not.toBe(questionVersion('pragnanz'));
+  });
+
+  it('SRS-24 FR-9.10: what was dismissed with the key of the old set version comes back; an ignore stays', () => {
+    const run = runOf({ pairs: [pairRow('structure', 0.2, 0.9)] });
+    const old = judgementKey({ question: 'structure', unitId: SCREEN.id, outcome: run.pairs[0].outcome, version: '1.gh710r', fingerprint: 'fp' });
+    expect(collect(run, { fingerprint: 'fp', dismissed: { [old]: {} } }).items).toHaveLength(1);
+    expect(collect(run, { fingerprint: 'fp', ignored: { [`J:structure@${SCREEN.id}`]: {} } }).items).toEqual([]);
+  });
+});
+
+describe('SRS-24 the first look in the judgements block', () => {
+  // a section that takes `n` characters of the 4,000, with its line break
+  const taking = (n) => () => ({ text: n > 0 ? 'x'.repeat(n - 1) : '', given: [] });
+  const found = (id, outcome = 'perceptual', over = {}) => ({
+    id, type: 'noul', answer: { type: 'noul', p: outcome === 'perceptual' ? 0.93 : 0.5 }, verdict: 'yes', judge0: 'flags',
+    confirm: null, judge: 'flags', answered: true, outcome, ...over,
+  });
+  const action = (option = 'several_compete') => ({ id: 'main_action', type: 'choice', option, confirm: null, judge: 'flags', outcome: 'perceptual' });
+  const LINES = ['Judged as: a landing page. Seen: header, hero.', 'No heading is seen.', 'No call to action is seen.'];
+  const look = (lines = LINES, over = {}) => ({ asked: true, blank: null, lines, ...over });
+
+  it('SRS-24 AC-17: the lines come after the opening text and change no judgement line, key or count', () => {
+    const run = mixedRun();
+    const plain = block(run);
+    const withLines = block({ ...run, firstLook: look() });
+    const all = withLines.block.split('\n');
+    expect(all.slice(5, 8)).toEqual(LINES);
+    expect(linesOf(withLines.block)).toEqual(linesOf(plain.block));
+    expect([withLines.given.map((i) => i.key), withLines.more]).toEqual([plain.given.map((i) => i.key), plain.more]);
+    expect(withLines.info).toEqual(LINES);
+    expect(withLines.block.length).toBeLessThanOrEqual(JUDGEMENT_MAX_CHARS + 600);
+  });
+
+  it('SRS-24 AC-17: on 300 seeded runs the given keys are the same with and without the lines', () => {
+    let full = 0;
+    for (let seed = 1; seed <= 300; seed += 1) {
+      const rnd = rng(seed);
+      const entries = Array.from({ length: 1 + Math.floor(rnd() * 14) }, (_, i) => judged({ over: { key: `ks${seed}x${i}`, message: `${'m'.repeat(20 + Math.floor(rnd() * 200))}.` } }));
+      const run = runOf({ entries });
+      const lines = Array.from({ length: 1 + Math.floor(rnd() * 4) }, () => `No ${'x'.repeat(Math.floor(rnd() * 200))} is seen.`);
+      const a = block(run);
+      const b = block({ ...run, firstLook: look(lines) });
+      expect(b.given.map((i) => i.key), `seed ${seed}`).toEqual(a.given.map((i) => i.key));
+      expect(b.more).toBe(a.more);
+      expect((b.info ?? []).join('\n').length).toBeLessThanOrEqual(600);
+      if (a.more > 0) full += 1;
+    }
+    expect(full).toBeGreaterThan(30);
+  });
+
+  it('SRS-24 AC-27: each pair of one fault gives the line of its host', () => {
+    const rowOf = (id) => {
+      if (id === 'main_action') return ['findingQuestions', action()];
+      if (['cut_off', 'stray', 'uneven'].includes(id)) return ['findingQuestions', found(id)];
+      if (id === 'overlap' || id === 'clash') return ['breakers', breakerRow(id, 0.93)];
+      return ['pairs', pairRow(id, 0.1, 0.9)];
+    };
+    expect(MERGES).toHaveLength(5);
+    for (const [from, to] of MERGES) {
+      const over = { breakers: [], pairs: [], findingQuestions: [] };
+      for (const id of [from, to]) { const [list, row] = rowOf(id); over[list].push(row); }
+      const b = block(runOf(over));
+      expect(b.given.map((i) => i.question), from).toEqual([to]);
+      expect(b.absorbed.map((i) => i.question), from).toEqual([from]);
+      expect(b.more).toBe(0);
+      expect(b.block.includes('; also several actions look equally important'), from).toBe(from === 'main_action');
+      // the items are not changed, so a second layout (the review's rebuild) adds nothing twice
+      expect(b.given[0].text).not.toContain('; also');
+    }
+  });
+
+  it('SRS-24 AC-27: nothing is merged into a host that is unsure, off or ignored', () => {
+    const run = (host) => runOf({ findingQuestions: [found('stray')], breakers: [host] });
+    const given = (host, over) => block(run(host), over).given.map((i) => i.question).sort();
+    expect(given(breakerRow('overlap', 0.5, 'unsureItem'), { v2: withLevelSwitch(V2, 'J:overlap', 'hint', 'end', true) })).toEqual(['overlap', 'stray']);
+    expect(given(breakerRow('overlap', 0.93), { v2: withLevelSwitch(V2, 'J:overlap', 'issue', 'end', false) })).toEqual(['stray']);
+    expect(given(breakerRow('overlap', 0.93), { ignored: { [`J:overlap@${SCREEN.id}`]: {} } })).toEqual(['stray']);
+  });
+
+  const NINE = ['structure', 'engagement', 'colour', 'proximity', 'similarity', 'figure_ground', 'pragnanz', 'focal_point', 'craft'];
+
+  it('SRS-24 AC-27, FR-9.7: an older question whose host has no line stays in its own place', () => {
+    // 8 lines are full, so `craft` (the ninth) is not listed with or without `uneven`; `uneven` has its own room
+    const pairs = NINE.map((id) => pairRow(id, 0.1, 0.9));
+    const plain = block(runOf({ pairs }));
+    const b = block(runOf({ pairs, findingQuestions: [found('uneven')] }));
+    expect(b.given.map((i) => i.question)).toContain('uneven');
+    expect(b.more).toBe(plain.more);
+    // `uneven` has no line (no room left of the whole text): `craft` keeps its own. Its line is made shorter here than
+    // that of `uneven`, else the merge would make the text shorter and always fit
+    const items = collect(runOf({ pairs: [pairRow('craft', 0.1, 0.9)], findingQuestions: [found('uneven')] })).items
+      .map((x) => (x.question === 'craft' ? { ...x, text: 'x', data: { ids: x.data.ids } } : x));
+    const lay = (list, over = {}) => formatJudgementsBlock(list, { run: runOf(), screenName: 'Home', channel: 'B', ...over });
+    const alone = lay(items.filter((x) => x.question === 'craft'));
+    const tight = lay(items, { section: taking(4000 - alone.block.length) });
+    expect([tight.given.map((x) => x.question), tight.block]).toEqual([['craft'], alone.block]);
+    expect(lay(items).given.map((x) => x.question)).toEqual(['uneven']);
+  });
+
+  it('SRS-24 NFR-1: on 300 seeded runs finding questions at yes change no older line, key or count, also on a rebuild', () => {
+    const IDS = ['placeholder', 'cut_off', 'uneven', 'stray', 'stretched'];
+    let tight = 0;
+    let folded = 0;
+    for (const channel of ['A', 'B']) {
+      for (let seed = 1; seed <= 150; seed += 1) {
+        const rnd = rng(seed);
+        const entries = Array.from({ length: Math.floor(rnd() * 8) }, (_, i) => judged({ over: { key: `kn${seed}x${i}`, message: `${'m'.repeat(20 + Math.floor(rnd() * 200))}.` } }));
+        const pairs = NINE.filter(() => rnd() < 0.4).map((id) => pairRow(id, 0.1, 0.9));
+        const breakers = rnd() < 0.3 ? [breakerRow('overlap', 0.93)] : [];
+        const run = runOf({ entries, pairs, breakers });
+        const yes = IDS.filter(() => rnd() < 0.7).map((id) => found(id));
+        if (rnd() < 0.5) yes.push(action());
+        const a = block(run, {}, channel);
+        const b = block({ ...run, findingQuestions: yes }, {}, channel);
+        const older = (x) => [...(x.given ?? []), ...(x.absorbed ?? [])].filter((i) => i.kind !== 'look').map((i) => i.key).sort();
+        expect(older(b), `${channel} ${seed}`).toEqual(older(a));
+        expect(b.more, `${channel} ${seed}`).toBe(a.more);
+        expect(b.block.length).toBeLessThanOrEqual(4000);
+        if (a.more > 0) tight += 1;
+        if (b.absorbed?.length) folded += 1;
+        // the review's rebuild after a switch went off (beautyReview.decide)
+        const off = rnd();
+        const keep = (i) => (i.key.charCodeAt(i.key.length - 1) + i.key.length + Math.floor(off * 7)) % 3 !== 0 || i.kind === 'look';
+        const rebuild = (list) => formatJudgementsBlock(list.filter(keep), { run, screenName: 'Home', channel });
+        const c = rebuild(a.given);
+        const d = rebuild([...(b.given ?? []), ...(b.absorbed ?? [])]);
+        expect(older(d), `rebuild ${channel} ${seed}`).toEqual(older(c));
+        expect(d.more).toBe(c.more);
+      }
+    }
+    expect(tight).toBeGreaterThan(30);
+    expect(folded).toBeGreaterThan(30);
+  });
+
+  it('SRS-24 NFR-1, FR-7.4: the whole on-request text, on 2,000 seeds in both channels: within the limits, older lines and section kept', () => {
+    const IDS = ['placeholder', 'cut_off', 'uneven', 'stray', 'stretched'];
+    const long = (rnd) => Array.from({ length: 2 + Math.floor(rnd() * 6) }, (_, i) => `Layer ${i} ${'n'.repeat(20 + Math.floor(rnd() * 50))}`);
+    const seen = { sections: 0, full: 0, dropped: 0, absorbed: 0 };
+    for (let seed = 1; seed <= 2000; seed += 1) {
+      for (const channel of ['A', 'B']) {
+        const rnd = rng(seed);
+        const longPaths = seed % 2 === 0;
+        const owner = (unitId) => (longPaths ? { owner: { id: unitId, name: 'P', role: 'card', path: ['Home', ...long(rnd)] } } : {});
+        const lintOver = (i) => ({ key: `kw${seed}x${i}`, message: `${'m'.repeat(20 + Math.floor(rnd() * 200))}.`, ...owner('u1') });
+        const entries = Array.from({ length: Math.floor(rnd() * 9) }, (_, i) => judged({ over: lintOver(i) }));
+        const withImpact = Array.from({ length: Math.floor(rnd() * 9) }, (_, i) => judged({ outcome: 'mathsOnly', over: lintOver(100 + i) }));
+        const findings = [...entries, ...withImpact].map((e) => e.x);
+        for (const x of findings) if (x.outcome === 'mathsOnly' || rnd() < 0.5) Object.assign(x, { impact: ['high', 'medium', 'low'][Math.floor(rnd() * 3)] });
+        const pairs = NINE.filter(() => rnd() < 0.4).map((id) => pairRow(id, 0.1, 0.9));
+        const breakers = [...(rnd() < 0.3 ? [breakerRow('overlap', 0.93)] : []), ...(rnd() < 0.3 ? [breakerRow('clash', 0.93)] : [])];
+        const run = { ...runOf({ entries, pairs, breakers }), findings };
+        const yes = IDS.filter(() => rnd() < 0.7).map((id) => found(id));
+        if (rnd() < 0.5) yes.push(action());
+        const info = look(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => `No ${'x'.repeat(Math.floor(rnd() * 190))} is seen.`));
+        const flow = (r) => {
+          const { items } = collect(r, { channel });
+          const impacts = (listed, room) => impactSection(r, { v2: V2, listed, room });
+          const out = formatJudgementsBlock(items, { run: r, screenName: 'Home', channel, section: channel === 'A' ? impacts : null });
+          return { ...out, section: out.section ?? { text: '', given: [] } };
+        };
+        const older = (x) => [...x.given, ...(x.absorbed ?? [])].filter((i) => i.kind !== 'look').map((i) => i.key).sort();
+        const impactsIn = (x) => linesOf(x.block).filter((l) => l.includes('"impact"')).map((l) => jsonOf(l)).map((j) => `${j.ids}|${j.impact}|${j.rule}`).sort();
+        const a = flow(run);
+        const where = `${channel} ${seed}`;
+        for (const r of [{ ...run, findingQuestions: yes }, { ...run, firstLook: info }, { ...run, findingQuestions: yes, firstLook: info }]) {
+          const b = flow(r);
+          const text = [b.block, b.section.text].filter(Boolean).join('\n');
+          expect(text.length, where).toBeLessThanOrEqual(4000);
+          if (!b.block) expect(judgeResultText({ run: r, impact: b.section.text }).length, where).toBeLessThanOrEqual(4000);
+          expect(older(b), where).toEqual(older(a));
+          expect(b.olderMore ?? b.more, where).toBe(a.olderMore ?? a.more);
+          const kept = new Set(b.given.map((i) => i.key));
+          for (const line of impactsIn(a)) {
+            // a line that a host now tells (FR-9.7) is a judgement, never one with an impact
+            expect(impactsIn(b), where).toContain(line);
+          }
+          expect(b.section.text, where).toBe(a.section.text);
+          expect((b.info ?? []).join('\n').length, where).toBeLessThanOrEqual(600);
+          if (r.findingQuestions?.length && b.given.filter((i) => i.kind === 'look').length + (b.absorbed ?? []).filter((i) => i.kind === 'look').length < r.findingQuestions.length) seen.dropped += 1;
+          if (b.absorbed?.length) seen.absorbed += 1;
+          expect(kept.size).toBe(b.given.length);
+          // the review's rebuild after a switch went off (beautyReview.decide)
+          const off = Math.floor(rnd() * 3);
+          const keep = (i) => i.kind === 'look' || (i.key.charCodeAt(i.key.length - 1) + off) % 3 !== 0;
+          const rebuild = (x) => formatJudgementsBlock([...x.given, ...(x.absorbed ?? [])].filter(keep), { run: r, screenName: 'Home', channel });
+          if (channel === 'B') {
+            const [c, d] = [rebuild(a), rebuild(b)];
+            expect(older(d), `rebuild ${where}`).toEqual(older(c));
+            expect(d.olderMore ?? d.more).toBe(c.olderMore ?? c.more);
+            expect(d.block.length).toBeLessThanOrEqual(4000);
+            for (const line of impactsIn(c)) expect(impactsIn(d), `rebuild ${where}`).toContain(line);
+          }
+        }
+        if (a.section.text) seen.sections += 1;
+        if (a.block.length + a.section.text.length > 3500) seen.full += 1;
+      }
+    }
+    for (const [name, n] of Object.entries(seen)) expect(n, name).toBeGreaterThan(50);
+  }, 60000);
+
+  it('SRS-24 AC-17: near the limit the information lines go first, then the finding questions, never an older line', () => {
+    const entries = Array.from({ length: 8 }, (_, i) => judged({ over: { key: `kr${i}`, message: `${'m'.repeat(150)}.` } }));
+    const run = runOf({ entries, findingQuestions: [found('placeholder'), found('stretched')], firstLook: look() });
+    const { items } = collect(run);
+    const at = (reserve) => formatJudgementsBlock(items, { run, screenName: 'Home', channel: 'B', section: taking(reserve) });
+    const open = at(0);
+    expect([open.given.filter((i) => i.kind === 'look').length, open.info]).toEqual([2, LINES]);
+    const noInfo = at(4000 - (open.block.length - LINES.join('\n').length - 1));
+    expect([noInfo.given.length, noInfo.info]).toEqual([open.given.length, []]);
+    const bare = block({ ...run, findingQuestions: [], firstLook: null }).block.length;
+    const reserved = 4000 - bare;
+    const none = at(reserved);
+    expect(none.given.map((i) => i.key)).toEqual(open.given.filter((i) => i.kind !== 'look').map((i) => i.key));
+    expect([none.block.length, none.more, none.olderMore]).toEqual([4000 - reserved, open.more + 2, open.olderMore]);
+  });
+
+  it('SRS-24 AC-27: cut-off content names an open Q-6 finding; both are given', () => {
+    const q6 = fnd('Q-6', { key: 'kq6a' });
+    const run = runOf({ findingQuestions: [found('cut_off')], findings: [{ key: q6.key, finding: q6, outcome: 'mathsOnly' }] });
+    expect(collect(run).items[0].text).toContain('; possibly the same fault as [kq6a]');
+    expect(collect(run, { dismissed: { kq6a: {} } }).items[0].text).not.toContain('kq6a');
+    expect(collect(run, { ignored: { kq6a: {} } }).items[0].text).not.toContain('kq6a');
+    const stale = { ...run, findings: [{ key: q6.key, finding: { ...q6, stale: true }, outcome: 'mathsOnly' }] };
+    expect(collect(stale).items[0].text).not.toContain('kq6a');
+  });
+
+  it('SRS-24 AC-24: a run that hidden content ended gives it and the clear placeholder', () => {
+    const run = runOf({ breakerStopped: true, breakers: [breakerRow('overlap', 0.91)], findingQuestions: [found('placeholder')] });
+    const b = block(run);
+    expect(linesOf(b.block).map((l) => l.match(/\] ([A-Za-z ]+?) \(/)[1])).toEqual(['Breaker', 'Looks wrong']);
+    expect(b.block).toContain('filler text or an empty image box is still there (0.93)');
+    expect(judgeRuleId('placeholder')).toBe('J:placeholder');
+  });
+
+  it('SRS-24 AC-25: an almost empty picture gives its one line; "seen" puts its sentence in the block', () => {
+    const line = 'Not judged: the picture is almost empty.';
+    const empty = runOf({ notJudged: true, firstLook: look([line], { blank: 'ended' }), breakers: [breakerRow('overlap', 0.91, 'nothing')] });
+    expect(block(empty).block).toBe('');
+    expect(judgeResultText({ run: empty })).toBe(line);
+    const seen = 'The reviewer saw an almost empty picture. It may not show the design as it is.';
+    expect(block({ ...mixedRun(), firstLook: look([seen], { blank: 'seen' }) }).block).toContain(seen);
+    expect(judgeResultText({ run: runOf({ firstLook: look() }) })).toBe(`${JUDGE_MESSAGES.nothing}\n${LINES.join('\n')}`);
+  });
+
+  it('SRS-24 R-17: a refusal for a limit names the limit, with no number and no provider text', () => {
+    const words = { 'tokens-per-minute': 'tokens per minute', 'requests-per-minute': 'requests per minute', 'requests-per-day': 'requests per day', quota: "the account's quota", rate: 'requests', nonsense: 'requests' };
+    for (const [limit, said] of Object.entries(words)) {
+      const text = judgeResultText({ run: runOf({ status: 'failed', failure: { stage: 'J-1', kind: 'http', status: 429, limit } }) });
+      expect(text).toContain(`its limit on ${said} was reached`);
+      expect(text).toContain('payment method or a higher tier');
+      expect(text).not.toMatch(/\d/);
+    }
+    expect(judgeResultText({ run: runOf({ status: 'failed', failure: { stage: 'J-1', kind: 'timeout' } }) })).toContain(JUDGE_MESSAGES.failed('J-1'));
   });
 });

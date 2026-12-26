@@ -3,7 +3,10 @@
 // What a machine cannot check (spike S-2 and review): one concern per question, positive phrasing
 // of the meaning, and that a rewording means the same as its original.
 import { describe, it, expect } from 'vitest'
-import { QUESTION_SET, JUDGE_MODELS, DECISION_MODELS, allQuestions, questionSetVersion } from '@/assets/judgeQuestions'
+import { QUESTION_SET, FOLLOW_UP_SET, JUDGE_MODELS, DECISION_MODELS, QUESTION_VERSIONS, allQuestions, questionSetVersion, questionVersions, questionVersion } from '@/assets/judgeQuestions'
+import { VARIANT_EFFECTS } from '@/assets/findingTexts'
+import { GUARDRAIL_RULES } from '@/utils/guardrailRules'
+import { impactQuestion } from '@/utils/judgeImpact'
 import { fnv1a36 } from '@/utils/judgeHash'
 import { findingKey } from '@/plugin/beautyRules/shared'
 
@@ -63,8 +66,38 @@ describe('SRS-16 AC-12 the question set', () => {
     }
   })
 
-  it('SRS-16 AC-12 noul questions have no criteria', () => {
-    for (const q of all.filter((x) => x.type === 'noul')) expect(q.criteria).toBeUndefined()
+  it('SRS-24 AC-31: every yes/no question of the first request has both explanations, no other one has criteria', () => {
+    const noul = all.filter((x) => x.type === 'noul')
+    const first = noul.filter((q) => q.stage === 'J-1')
+    expect(first).toHaveLength(4 + 5 + 2 + 39)
+    for (const q of first) {
+      expect(Object.keys(q.criteria), q.id).toEqual(['true', 'false'])
+      for (const t of Object.values(q.criteria)) {
+        expect(t.length, q.id).toBeGreaterThan(0)
+        expect(t.length, q.id).toBeLessThanOrEqual(220)
+      }
+    }
+    for (const q of noul.filter((x) => x.stage !== 'J-1')) expect(q.criteria, q.id).toBeUndefined()
+    const choices = all.filter((q) => q.type === 'choice')
+    expect(choices.map((q) => q.id)).toEqual(['main_action', 'main_action_b', 'screen_kind', 'balance'])
+    for (const q of choices) for (const t of Object.values(q.criteria)) {
+      expect(t.length, q.id).toBeGreaterThan(0)
+      expect(t.length, q.id).toBeLessThanOrEqual(220)
+    }
+  })
+
+  it('SRS-24 AC-23: main_action and screen_kind have safe keys, other last, and no companion', () => {
+    const { findings, picture } = QUESTION_SET.firstLook
+    const action = findings.find((q) => q.id === 'main_action')
+    const kind = picture.find((q) => q.id === 'screen_kind')
+    for (const q of [action, kind]) {
+      const keys = Object.keys(q.criteria)
+      for (const k of keys) expect(['yes', 'no', 'true', 'false']).not.toContain(k)
+      expect(keys.at(-1)).toBe('other')
+      expect(q.companion).toBeUndefined()
+    }
+    for (const k of action.flags) expect(Object.keys(action.criteria)).toContain(k)
+    expect(action.second.id).toBe('main_action_b')
   })
 
   it('SRS-16 AC-12 nothing asks the model to count or measure', () => {
@@ -85,12 +118,14 @@ describe('SRS-16 AC-12 the question set', () => {
       } else expect(q.rewordings).toBeUndefined()
     }
     const ids = all.filter((q) => q.confirm).map((q) => q.id)
-    expect(ids).toHaveLength(28)
+    expect(ids).toHaveLength(33)
+    expect(all.filter((q) => q.confirm && q.role === 'finding')).toHaveLength(5) // SRS-24 FR-9.8
     expect(all.filter((q) => q.confirm && q.role === 'breaker')).toHaveLength(4)
     expect(all.filter((q) => q.confirm && q.role === 'main')).toHaveLength(9)
     expect(all.filter((q) => q.confirm && q.role === 'twin')).toHaveLength(9)
     expect(all.filter((q) => q.confirm && q.role === 'check')).toHaveLength(6)
-    expect(all.filter((q) => !q.confirm).map((q) => q.id)).toEqual(['calm', 'typicality', 'balance_applies'])
+    expect(all.filter((q) => !q.confirm).map((q) => q.id)).toEqual(['main_action', 'main_action_b', 'blank', 'wireframe', 'screen_kind',
+      ...QUESTION_SET.firstLook.inventory.map((q) => q.id), 'calm', 'typicality', 'balance_applies'])
   })
 
   it('SRS-16 AC-12 only typicality has a <medium> slot, and media are the five', () => {
@@ -105,6 +140,12 @@ describe('SRS-16 AC-12 the question set', () => {
   it('SRS-16 AC-12 breakers, main questions and checks are the specified lists', () => {
     expect(QUESTION_SET.breakers.map((q) => q.id)).toEqual(['overlap', 'unreadable', 'clash', 'broken'])
     for (const q of QUESTION_SET.breakers) expect(q.yes).toBe('flags')
+    expect(QUESTION_SET.breakers.map((q) => q.stops)).toEqual([true, true, false, true]) // SRS-24 FR-9.2: a clash goes on
+    const { findings, picture, inventory } = QUESTION_SET.firstLook
+    expect(findings.map((q) => q.id)).toEqual(['placeholder', 'cut_off', 'uneven', 'main_action', 'stray', 'stretched'])
+    expect(picture.map((q) => q.id)).toEqual(['blank', 'wireframe', 'screen_kind'])
+    expect(inventory).toHaveLength(39)
+    expect(new Set(inventory.map((q) => q.group))).toEqual(new Set(['Page parts', 'Containers', 'Actions', 'Inputs', 'Content', 'Trust and response', 'Feedback', 'Presentation']))
     expect(QUESTION_SET.main.map((q) => q.id)).toEqual(['calm', 'typicality', 'structure', 'engagement', 'colour', 'craft', 'proximity', 'similarity', 'figure_ground', 'pragnanz', 'focal_point'])
     expect(QUESTION_SET.checks.map((c) => c.rule)).toEqual(['B-10', 'B-7', 'B-5', 'B-6', 'B-8', 'B-9'])
     expect(QUESTION_SET.checks.map((c) => c.yes)).toEqual(['fine', undefined, 'fine', 'fine', 'flags', 'fine'])
@@ -131,8 +172,8 @@ describe('SRS-16 AC-12 the question set', () => {
 
   it('SRS-16 AC-12 FR-13.1 the version is derived from the content and pinned', () => {
     expect(version).toBe(questionSetVersion(content))
-    // changed on purpose? every judgement key and dismissal resets (FR-9.5)
-    expect(version).toBe('1.gh710r')
+    // changed on purpose? SRS-24 FR-9.10: the new first request and keys per question bring back every closed Opinion finding once
+    expect(version).toBe('1.6d28e2')
   })
 
   it('SRS-16 AC-12 FR-13.1 any change to the content changes the version', () => {
@@ -154,6 +195,10 @@ describe('SRS-16 AC-12 the question set', () => {
       (c) => { c.models.luna.openai = 'gpt-6-luna-2' },
       (c) => { c.thresholds.yes = 0.85 },
       (c) => { c.checks[0].yes = 'flags' },
+      (c) => { c.firstLook.findings[0].rewordings[0] += ' ' },
+      (c) => { c.firstLook.inventory[0].criteria.false += ' ' },
+      (c) => { c.firstLook.picture[2].criteria.form += ' ' },
+      (c) => { c.breakers[2].stops = true },
     ]
     for (const ch of changes) expect(mutate(ch)).not.toBe(v0)
   })
@@ -178,5 +223,102 @@ describe('SRS-20 AC-10 decision models list', () => {
       'TypeSafe: typesafe/jev-1.14',
     ])
     for (const m of DECISION_MODELS) expect(m.name).toBe(JUDGE_MODELS[m.id].openrouter)
+  })
+})
+
+describe('SRS-24 AC-10 the impact question', () => {
+  const { impact } = FOLLOW_UP_SET
+  const lintRules = GUARDRAIL_RULES.map((r) => r.id).filter((id) => !id.startsWith('J:'))
+  const subjects = Object.keys(impact.problems)
+
+  it('SRS-24 AC-10 FR-4.3: every lint rule has a phrase or is never asked, and every variant key is one of Appendix A', () => {
+    expect(impact.never).toEqual(['B-4', 'Q-9', 'B-10T'])
+    expect(lintRules).toHaveLength(22)
+    for (const rule of lintRules) expect(impact.never.includes(rule) !== Object.hasOwn(impact.problems, rule)).toBe(true)
+    for (const id of subjects) {
+      const [rule, variant] = id.split('/')
+      expect(lintRules).toContain(rule)
+      if (variant) expect(VARIANT_EFFECTS[rule].map((v) => v.variant)).toContain(variant)
+    }
+    for (const [rule, rows] of Object.entries(VARIANT_EFFECTS)) for (const v of rows) expect(subjects).toContain(`${rule}/${v.variant}`)
+  })
+
+  it('SRS-24 AC-10 FR-4.1: the instruction of every subject is a clean question without numbers', () => {
+    for (const id of subjects) {
+      const q = impactQuestion({ id })
+      expect(q.type).toBe('score')
+      expect(q.instructions.endsWith('?')).toBe(true)
+      for (const t of [q.instructions, impact.problems[id]]) {
+        expect(t).not.toMatch(/[<>0-9]/)
+        expect(t).not.toMatch(/\bhow many\b|\bcount\b|\bnumber of\b|\bmeasure|\bpixels?\b|\bpx\b|\bratio\b|\bpercent|%/i)
+        expect(t).not.toMatch(/\bnot\b|n['’]t\b|\bnever\b/i)
+      }
+    }
+  })
+
+  it('SRS-24 AC-10 FR-4.1: four levels, lowest first; "Not visible" is the only negation', () => {
+    expect(impact.criteria).toEqual(['Not visible', 'Visible only when you look for it', 'Noticeable at a normal look', 'One of the first things you see'])
+    expect(impact.criteria.filter((t) => /\bnot\b|n['’]t\b|\bnever\b/i.test(t))).toEqual(['Not visible'])
+    expect(impact.thresholds).toEqual({ high: 2.5, medium: 1.5 })
+  })
+
+  it('SRS-24 FR-5.1: its own version, derived from its content and pinned; the judgement version is unchanged', () => {
+    const { version, ...own } = FOLLOW_UP_SET
+    expect(version).toBe(`f${questionSetVersion(own)}`)
+    expect(version).toBe('f1.1m53c13')
+    const mutate = (fn) => { const c = structuredClone(own); fn(c.impact); return `f${questionSetVersion(c)}` }
+    expect(mutate((i) => { i.problems['B-1'] = 'x' })).not.toBe(version)
+    expect(mutate((i) => { i.criteria[0] = 'Invisible' })).not.toBe(version)
+    expect(mutate((i) => { i.thresholds.high = 2 })).not.toBe(version)
+    expect(QUESTION_SET.version).toBe('1.6d28e2')
+    expect(Object.isFrozen(impact.problems)).toBe(true)
+  })
+})
+
+describe('SRS-24 AC-29 a version per question', () => {
+  const changed = (fn) => {
+    const c = structuredClone(content)
+    fn(c)
+    const after = questionVersions(c)
+    return { ids: Object.keys(after).filter((id) => after[id] !== QUESTION_VERSIONS[id]), set: questionSetVersion(c) !== version }
+  }
+
+  it('SRS-24 AC-29: 4 breakers, 9 main questions and 6 finding questions have one', () => {
+    expect(Object.keys(QUESTION_VERSIONS)).toHaveLength(19)
+    expect(questionVersions(content)).toEqual(QUESTION_VERSIONS)
+    expect(questionVersion('structure')).toBe(QUESTION_VERSIONS.structure)
+    expect(questionVersion('blank')).toBe(version)
+    expect(questionVersion('constructor')).toBe(version)
+  })
+
+  it('SRS-24 AC-29: a new wording changes the version of that question only', () => {
+    expect(changed((c) => { c.breakers[3].rewordings[1] += ' ' })).toEqual({ ids: ['broken'], set: true })
+    expect(changed((c) => { c.main[2].twin.instructions += ' ' })).toEqual({ ids: ['structure'], set: true })
+    expect(changed((c) => { c.firstLook.findings[0].criteria.true += ' ' })).toEqual({ ids: ['placeholder'], set: true })
+    expect(changed((c) => { c.firstLook.findings[3].criteria.one_clear += ' ' })).toEqual({ ids: ['main_action'], set: true })
+  })
+
+  it('SRS-24 AC-29: picture and inventory questions are in the cache key only', () => {
+    expect(changed((c) => { c.firstLook.inventory[3].instructions += ' ' })).toEqual({ ids: [], set: true })
+    expect(changed((c) => { c.firstLook.picture[2].instructions += ' ' })).toEqual({ ids: [], set: true })
+  })
+
+  it('SRS-24 FR-9.10: a new threshold changes all 19', () => {
+    expect(changed((c) => { c.thresholds.yes = 0.85 }).ids).toHaveLength(19)
+  })
+})
+
+describe('SRS-24 AC-6 the follow-up questions', () => {
+  it('SRS-24 AC-6 FR-2.1: every question that can be a problem has the phrases of its questions; no id of the code is in them', () => {
+    const ids = [...QUESTION_SET.breakers, ...QUESTION_SET.main.filter((q) => q.group !== 'profile' && q.id !== 'calm' && q.id !== 'typicality'), ...QUESTION_SET.firstLook.findings].map((q) => q.id)
+    expect(ids).toHaveLength(19)
+    const texts = FOLLOW_UP_SET.questions
+    for (const id of ids) {
+      const list = texts[id]?.options ? Object.values(texts[id].options) : [texts[id]]
+      for (const t of list) for (const key of ['now', 'then', 'problem']) expect(t?.[key], `${id} ${key}`).toBeTruthy()
+    }
+    expect(FOLLOW_UP_SET.limits).toEqual({ problems: 3, marks: 8, minMarkPx: 16 })
+    expect(FOLLOW_UP_SET.place.second).toBe('Point to the marked part with this problem: <problem>.')
+    expect(FOLLOW_UP_SET.cause.first).toBe('If <now>, what is the main reason?')
   })
 })

@@ -13,7 +13,7 @@ import { judgementBlock } from '../guardrailExport';
 import { lintFixtures, lintFixture, confirmedRun, confirmedOpts, opinionRun } from '../guardrailExportFixtures';
 import { lintDesign } from '../../plugin/beautyLint';
 
-const PINNED_VERSION = '1.1uktmqx';
+const PINNED_VERSION = '1.13yukd4';
 const exp = buildGuardrailExport();
 const byId = Object.fromEntries(exp.rules.map((r) => [r.id, r]));
 const samples = exp.rules.flatMap((r) => r.levels.map((l) => ({ rule: r, ...l })));
@@ -32,8 +32,8 @@ describe('SRS-20 AC-15 FR-13.3 version', () => {
 });
 
 describe('SRS-20 AC-15 FR-13.3 rules', () => {
-  it('SRS-20 AC-15 FR-13.3 has the 35 rules in registry order, with slug and name', () => {
-    expect(exp.rules).toHaveLength(35);
+  it('SRS-20 AC-15 FR-13.3 has the 41 rules in registry order, with slug and name', () => {
+    expect(exp.rules).toHaveLength(41);
     expect(exp.rules.map((r) => r.id)).toEqual(GUARDRAIL_RULES.map((r) => r.id));
     for (const [i, r] of exp.rules.entries()) {
       expect(r.slug).toBe(ruleSlug(r.id));
@@ -41,11 +41,11 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
     }
   });
 
-  it('SRS-20 AC-15 FR-13.3 lists exactly the reported levels: 56 samples, 30 lint, 26 opinion, 4 confirmed', () => {
+  it('SRS-20 AC-15 FR-13.3 lists exactly the reported levels: 67 samples, 30 lint, 37 opinion, 4 confirmed', () => {
     for (const rule of GUARDRAIL_RULES) expect(byId[rule.id].levels.map((l) => l.level)).toEqual(rule.reports);
-    expect(samples).toHaveLength(56);
+    expect(samples).toHaveLength(67);
     expect(samples.filter((s) => s.rule.type === 'lint')).toHaveLength(30);
-    expect(samples.filter((s) => s.rule.type === 'opinion')).toHaveLength(26);
+    expect(samples.filter((s) => s.rule.type === 'opinion')).toHaveLength(37);
     expect(samples.filter((s) => s.confirmed)).toHaveLength(4);
     expect(byId['B-3'].levels.map((l) => l.level)).toEqual(['warning']);
     expect(byId['B-7'].levels.map((l) => [l.level, l.confirmed])).toEqual([['warning', true], ['hint', false]]);
@@ -115,10 +115,10 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
     const d = (id, level) => byId[id].levels.find((l) => l.level === level).defaults;
     expect(d('B-3', 'warning')).toEqual({ show: true, send: true, end: false });
     expect(d('B-6', 'hint')).toEqual({ show: true, send: false, end: false });
-    expect(d('B-7', 'warning')).toEqual({ show: false, send: true, end: false });
+    expect(d('B-7', 'warning')).toEqual({ show: true, send: true, end: false });
     expect(d('B-7', 'hint')).toEqual({ show: false, send: false, end: false });
     expect(d('B-10T', 'hint')).toEqual({ show: false, send: false, end: false });
-    expect(d('J:clash', 'issue')).toEqual({ show: false, send: true, end: false });
+    expect(d('J:clash', 'issue')).toEqual({ show: true, send: true, end: false });
   });
 
   it('SRS-20 AC-15 FR-13.3 lint rules carry thresholds; J-3 rules carry a check', () => {
@@ -130,8 +130,17 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
     expect(Object.keys(byId['B-10T'].thresholds)).toEqual(['thirds', 'centre', 'minShare', 'maxShare']);
   });
 
+  it('SRS-24 AC-31: a finding rule carries its question and explanation, a breaker its explanation', () => {
+    for (const id of ['J:placeholder', 'J:cut_off', 'J:uneven', 'J:stray', 'J:stretched', 'J:overlap']) {
+      expect(Object.keys(byId[id].question.explanation), id).toEqual(['true', 'false']);
+    }
+    expect(byId['J:main_action'].question.second).toContain('?');
+    expect(Object.keys(byId['J:main_action'].question.options)).toHaveLength(6);
+    expect(byId['J:stray']).toMatchObject({ kind: 'finding', twin: null });
+  });
+
   it('SRS-20 AC-15 FR-13.3 opinion rules carry their question; pairs a twin, breakers none', () => {
-    for (const r of exp.rules.filter((x) => x.type === 'opinion')) {
+    for (const r of exp.rules.filter((x) => x.type === 'opinion' && x.question.id !== 'main_action')) {
       expect(r.question.instructions.length, r.id).toBeGreaterThan(0);
       expect(r.question.rewordings).toHaveLength(2);
       if (r.kind === 'pair') expect(r.twin.id).toBe(`${r.question.id}_twin`);

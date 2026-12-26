@@ -16,7 +16,7 @@ import { makeLookAtPicture } from '@/assets/tools/lookAtTool';
 import { setLookAtCanvasFactory } from '@/utils/lookAtCanvas';
 import { scene, fakeCanvasFactory } from '@/plugin/__tests__/lookAtFixtures';
 import {
-  PICTURE_MAX, PICTURE_MIN, MARGIN_LADDER, fitsLimits, firstScreenCut, plannedSize, screenFrame, unitFrame, makeJudgePicture, pictureText,
+  PICTURE_MAX, PICTURE_MIN, MARGIN_LADDER, fitsLimits, firstScreenCut, plannedSize, screenFrame, unitFrame, makeJudgePicture, pictureText, markPicture, sameBox,
 } from '../judgePicture';
 
 const ctx = { page: { name: 'Home' }, areaW: PICTURE_MAX, areaH: PICTURE_MAX };
@@ -197,5 +197,45 @@ describe('SRS-16 AC-4 makeJudgePicture on a fake Penpot', () => {
     expect(r).toMatchObject({ ok: false });
     const skipped = await makeLookAtPicture({ shapeIds: ['icon'] }, { frame: () => ({ skip: 'size' }) });
     expect(skipped).toMatchObject({ ok: false, skipped: 'size' });
+  });
+});
+
+describe('SRS-24 AC-6 FR-3.2 the marked picture', () => {
+  const png = (w, h) => {
+    const b = new Uint8Array(24);
+    new DataView(b.buffer).setUint32(16, w);
+    new DataView(b.buffer).setUint32(20, h);
+    return btoa(String.fromCharCode(...b));
+  };
+  const marks = [1, 2].map((n) => ({ n, outline: { x: 10 * n, y: 10, width: 100, height: 50 }, tag: { x: 10 * n, y: 70, size: 22 } }));
+
+  it('SRS-24 AC-6 FR-3.2: a copy with an outline and a numbered tag per mark; the picture itself is unchanged', async () => {
+    const { factory, canvases } = fakeCanvasFactory();
+    const original = { ok: true, base64: png(600, 400), width: 600, height: 400 };
+    const copy = { ...original };
+    const got = await markPicture(original, marks, { factory });
+    expect(original).toEqual(copy);
+    expect(got).toMatchObject({ ok: true, width: 600, height: 400, marked: true });
+    expect(got.base64).not.toBe(original.base64);
+    const calls = canvases.at(-1).calls;
+    const at = (name) => calls.filter((c) => c[0] === name);
+    expect(at('fillText').map((c) => c[1])).toEqual(['1', '2']);
+    expect(at('strokeRect').map((c) => c[1])).toEqual([10, 10, 20, 20]); // the halo and the line of each outline
+    expect(calls.findIndex((c) => c[0] === 'fillRect')).toBeGreaterThan(calls.map((c) => c[0]).lastIndexOf('strokeRect'));
+  });
+
+  it('SRS-24 AC-2: another size or a broken canvas gives no picture and never throws', async () => {
+    const { factory } = fakeCanvasFactory();
+    expect(await markPicture({ base64: png(10, 10), width: 600, height: 400 }, marks, { factory })).toEqual({ ok: false, reason: 'size' });
+    expect(await markPicture({ base64: 'x', width: 1, height: 1 }, marks, { factory: { decode: async () => { throw new Error('no'); } } }))
+      .toEqual({ ok: false, reason: 'error' });
+  });
+
+  it('SRS-24 FR-3.3: a box of the picture and of the tree match within 1 px', () => {
+    const box = { x: 0, y: 300, width: 700, height: 300 };
+    expect(sameBox(box, { ...box, x: 1, height: 299 })).toBe(true);
+    expect(sameBox(box, { ...box, width: 702 })).toBe(false);
+    expect(sameBox(box, null)).toBe(false);
+    expect(sameBox(undefined, box)).toBe(false);
   });
 });

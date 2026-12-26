@@ -11,7 +11,7 @@
 //   D-3  levels a rule does not report are hidden: they have no switch (the model already had none).
 //   D-5, D-19  a hint-only lint rule with a J-3 check (B-5, B-7, B-8, B-10) also reports Warning
 //        when an opinion confirms the hint. Rule 2 below is such a rule. Its Warning exists only
-//        while opinions can run, has live Send and End switches, and Show me locked off.
+//        while opinions can run, has live Send and End switches, and Show me locked off (changed by v0.4: live).
 //
 // v0.3 (as built by P2, 2026-12-21):
 //   FR-5.1  channel A (while drawing, check-layout) gives lint findings only, at the lint's own level.
@@ -22,6 +22,19 @@
 //        w_opinionDelivered and w_confirmedDelivered (both "while drawing") are replaced by
 //        w_opinionOnRequest, w_confirmedOnRequest and w_opinionNotWhileDrawing.
 //
+// v0.4 (SRS-24 FR-6.8, 2026-12-25):
+//   Show me is live for Opinion rules and confirmed Warnings (the lock of FR-3.6 and FR-5.2 is gone,
+//   with G_SHOW_LOCK and inv_showLocked). Show me alone keeps a rule on. After the update Show me is
+//   never the only switch on for those levels, so a rule that was off stays off: the migration from the
+//   old settings (migVal) and the one-time change of stored v2 settings (unlockVal). New guard
+//   G_KEEP_OFF, invariant inv_keepOff, the list (routeShowSpec, showListSpec), witnesses
+//   w_opinionShown and w_listWithoutLint, run unlockExhaustiveTest.
+//   Not covered here: the list itself (SRS-24 FR-6.5 to FR-6.7, FR-6.9), checked by unit tests.
+//
+// Changed by SRS-24 FR-6.8, new rules, 2026-12-26: when every older Opinion rule is off, the switches of a new rule
+//   are stored off (followVal). New guard G_NEW_FOLLOW, run newFollowExhaustiveTest. The state machine keeps its
+//   five rules; the new rule is checked on its own.
+//
 // Sources the model is written against (as they are on main, 2026-12-20, and as SRS-20 changes them):
 //   src/stores/settingsStore.js (GUARDRAILS_DEFAULTS, decodeGuardrails, activeRuleIds, judgeEnabled)
 //   src/utils/beautySuggestions.js (eligibleSuggestions, allFindingsForCheck), src/stores/beautyReview.js (decide)
@@ -30,7 +43,7 @@
 //   The approved mock (canvas 17432a76…, Main.dc.html, Models.dc.html).
 //
 // Abstractions
-//   RULES 0..4: rules 0, 1 and 2 are Lint, rules 3 and 4 are Opinion (the product has 22 and 13).
+//   RULES 0..4: rules 0, 1 and 2 are Lint, rules 3 and 4 are Opinion (the product has 22 and 19).
 //   LV 0..2: Issue, Warning, Hint. Each rule reports only some levels (REPORTS), as in the product.
 //   A finding is (rule, level). Turn context (touched shapes, baseline, stale) is SRS-15's model and
 //   is folded into "present": a present finding has already passed those tests. A confirmed hint
@@ -53,7 +66,8 @@ module srs20_guardrails_settings {
   val G_OPINION_GATE   = true  // FR-6.1: opinions run only with the type on, Decisions on and a valid key     -> inv_runGate
   val G_CONFIRM_GATE   = true  // FR-5.6, D-19: a confirmed Warning exists only while opinions can run        -> inv_runGate
   val G_RULE_ACTIVE    = true  // FR-6.2, D-4: a rule with every live switch off is not run                   -> inv_runGate
-  val G_SHOW_LOCK      = true  // FR-3.6: Show me is locked off for Opinion rules and confirmed Warnings       -> inv_showLocked
+  val G_KEEP_OFF       = true  // SRS-24 FR-6.8: after the update Show me is never the only switch on           -> inv_keepOff
+  val G_NEW_FOLLOW     = true  // SRS-24 FR-6.8: new rules start off when every old Opinion rule is off -> newFollowExhaustiveTest
   val G_UNREPORTED     = true  // FR-4.4, D-3: a level the rule does not report has no switch                  -> inv_unreportedInert
   val G_RULE_AGG       = true  // FR-3.4: a rule row's tri-state reads all its live levels                     -> inv_ruleAgg, inv_headerCompose
   val G_FILTER_ONLY    = true  // FR-3.5: a header switch acts only on the rules the filter shows              -> inv_bulkScoped
@@ -106,12 +120,10 @@ module srs20_guardrails_settings {
   pure def confirmed(r: int, l: int): bool = CONFIRMED.contains((r, l))
   pure def needsJudge(r: int, l: int): bool = not(isLint(r)) or confirmed(r, l)
   pure def inFilter(f: str, r: int): bool = f == "all" or (f == "lint" and isLint(r)) or (f == "opinion" and not(isLint(r)))
-  pure def lockedSpec(c: str, r: int, l: int): bool = c == "show" and needsJudge(r, l)
-  pure def locked(c: str, r: int, l: int): bool = G_SHOW_LOCK and lockedSpec(c, r, l)
   pure def reported(r: int, l: int): bool = REPORTS.get(r).contains(l)
   // FR-4.4, D-3: a level the rule does not report is not shown and has no switch (G_UNREPORTED)
   pure def levelsOf(r: int): Set[int] = LV.filter(l => not(G_UNREPORTED) or reported(r, l))
-  pure def liveSpec(c: str, r: int): Set[int] = LV.filter(l => reported(r, l) and not(lockedSpec(c, r, l)))
+  pure def liveSpec(c: str, r: int): Set[int] = LV.filter(l => reported(r, l))
   pure def minOf(s: Set[int]): int = s.fold(100, (a, b) => if (b < a) b else a)
   pure def lowestOn(lo: int -> bool): int = minOf(TEXT.filter(i => lo.get(i)))
 
@@ -120,12 +132,12 @@ module srs20_guardrails_settings {
   pure def compose(aggs: Set[str]): str = if (aggs == Set("on")) "on" else if (aggs == Set() or aggs == Set("off")) "off" else "mixed"
   pure def ruleAggSpec(sw: Key -> bool, c: str, r: int): str = aggOf(liveSpec(c, r).map(l => sw.get((c, r, l))))
   pure def ruleAgg(sw: Key -> bool, c: str, r: int): str =
-    val ls = levelsOf(r).filter(l => not(locked(c, r, l)))
-    // the mutant reads one level only; with no live level it says "off" (v0.3: no runtime error on a locked column)
+    val ls = levelsOf(r)
+    // the mutant reads one level only; with no live level it says "off"
     if (G_RULE_AGG) aggOf(ls.map(l => sw.get((c, r, l)))) else if (ls == Set()) "off" else (if (sw.get((c, r, minOf(ls)))) "on" else "off")
   pure def headerRules(c: str, f: str): Set[int] = RULES.filter(r => inFilter(f, r) and liveSpec(c, r).size() > 0)
   pure def headerAgg(sw: Key -> bool, c: str, f: str): str =
-    aggOf(tuples(RULES.filter(r => inFilter(f, r)), LV).filter(t => reported(t._1, t._2) and not(lockedSpec(c, t._1, t._2)))
+    aggOf(tuples(RULES.filter(r => inFilter(f, r)), LV).filter(t => reported(t._1, t._2))
       .map(t => sw.get((c, t._1, t._2))))
   pure def setAll(m: Key -> bool, ks: Set[Key], v: bool): Key -> bool = KEYS.mapBy(k => if (ks.contains(k)) v else m.get(k))
 
@@ -133,7 +145,7 @@ module srs20_guardrails_settings {
   // The types a finding needs: its own, and for a confirmed Warning the Opinion type too.
   pure def typeOk(ty: str -> bool, f: F): bool = ty.get(typeOf(f._1)) and (not(confirmed(f._1, f._2)) or ty.get("opinion"))
   // a rule is on when one of its live switches is on, in any column and level (FR-6.2)
-  pure def ruleActive(sw: Key -> bool, r: int): bool = tuples(COLS, LV).exists(t => reported(r, t._2) and not(lockedSpec(t._1, r, t._2)) and sw.get((t._1, r, t._2)))
+  pure def ruleActive(sw: Key -> bool, r: int): bool = tuples(COLS, LV).exists(t => reported(r, t._2) and sw.get((t._1, r, t._2)))
   // channel A, while drawing (FR-5.1). Only lint findings at the lint's own level (v0.3): no judge
   // runs while the agent draws, and a confirmed Warning exists only in a judge run's block.
   pure def drawable(f: F): bool = isLint(f._1) and not(confirmed(f._1, f._2))
@@ -153,6 +165,26 @@ module srs20_guardrails_settings {
   // end of turn (FR-5.3)
   pure def routeEndSpec(sw: Key -> bool, ty: str -> bool, f: F): bool = typeOk(ty, f) and sw.get(("end", f._1, f._2))
 
+  // the list under the message box (SRS-24 FR-6.8): Show me, for both types
+  pure def routeShowSpec(sw: Key -> bool, ty: str -> bool, f: F): bool = typeOk(ty, f) and sw.get(("show", f._1, f._2))
+  pure def showListSpec(sw: Key -> bool, ty: str -> bool): bool = FINDINGS.exists(f => routeShowSpec(sw, ty, f))
+
+  // ---- SRS-24 FR-6.8: the one-time change of stored v2 settings. Stored settings hold no Show value for an
+  // Opinion level or a confirmed Warning, so they read the new default (on, Hint off) unless switched off here.
+  pure def unlockVal(m: Key -> bool, k: Key): bool =
+    if (k._1 == "show" and needsJudge(k._2, k._3) and reported(k._2, k._3))
+      k._3 != HINT and (not(G_KEEP_OFF) or m.get(("send", k._2, k._3)) or m.get(("end", k._2, k._3)))
+    else m.get(k)
+
+  // SRS-24 FR-6.8, new rules: one new finding rule that reports Warning and Hint; rules 3 and 4 are the older
+  // Opinion rules. Its switches are (column, level). Called after unlockVal, as the store does.
+  pure val NEW_KEYS = tuples(COLS, Set(WARN, HINT))
+  pure val NEW_DEFAULT: (str, int) -> bool = NEW_KEYS.mapBy(k => (k._1 == "show" and k._2 == WARN) or k._1 == "send")
+  pure val NEW_OFF: (str, int) -> bool = NEW_KEYS.mapBy(k => false)
+  pure def oldOff(m: Key -> bool): bool = Set(3, 4).forall(r => not(ruleActive(m, r)))
+  pure def followVal(m: Key -> bool, n: (str, int) -> bool, k: (str, int)): bool =
+    if (G_NEW_FOLLOW and oldOff(m)) false else n.get(k)
+
   // ---- migration from the SRS-15 / SRS-16 settings (FR-11)
   // What the old settings did for (column, rule, level). A confirmed hint reached the agent while
   // drawing when the master, the rule's Suggest and the judge were on (the `promoted` set let it past
@@ -169,9 +201,13 @@ module srs20_guardrails_settings {
                else if (isLint(r)) (o.suggest and o.ruleSuggest.get(r) and (l != HINT or not(G_MIG_HINTS) or o.includeHints))
                else (l != HINT or o.unsure)
     val endNeedsJudge = if (confirmed(r, l)) G_MIG_CONFIRMED else not(isLint(r))
-    if (c == "show") not(needsJudge(r, l)) and o.showRow and o.ruleShow.get(r) and (l != HINT or o.showHints)
+    val end = send and o.review and (not(endNeedsJudge) or o.judgeInReview)
+    if (c == "show")
+      // SRS-24 FR-6.8: an Opinion level or a confirmed Warning is shown only when Send or End is on too
+      if (needsJudge(r, l)) o.showRow and (isLint(r) implies o.ruleShow.get(r)) and l != HINT and (not(G_KEEP_OFF) or send or end)
+      else o.showRow and o.ruleShow.get(r) and (l != HINT or o.showHints)
     else if (c == "send") send
-    else send and o.review and (not(endNeedsJudge) or o.judgeInReview)
+    else end
   pure def migType(o: Old): str -> bool =
     Map("lint" -> (o.showRow or o.suggest), "opinion" -> ((o.suggest or not(G_MIG_TYPE)) and o.judge))
   pure def migDec(o: Old): str =
@@ -261,7 +297,7 @@ module srs20_guardrails_settings {
   action toggleLevel = {
     nondet k = KEYS.oneOf()
     all {
-      sw' = if (locked(k._1, k._2, k._3) or not(levelsOf(k._2).contains(k._3))) sw else sw.set(k, not(sw.get(k))),
+      sw' = if (not(levelsOf(k._2).contains(k._3))) sw else sw.set(k, not(sw.get(k))),
       typeOn' = typeOn, filt' = filt, untouched' = false,
       keepModels, keepLevels, keepTurn, keepGhost,
     }
@@ -269,7 +305,7 @@ module srs20_guardrails_settings {
   action clickRow = {
     nondet c = COLS.oneOf()
     nondet r = RULES.oneOf()
-    val ks = levelsOf(r).filter(l => not(locked(c, r, l))).map(l => (c, r, l))
+    val ks = levelsOf(r).map(l => (c, r, l))
     val v = not(ruleAgg(sw, c, r) == "on")
     val after = setAll(sw, ks, v)
     all {
@@ -283,7 +319,7 @@ module srs20_guardrails_settings {
     nondet c = COLS.oneOf()
     val rs = RULES.filter(r => not(G_FILTER_ONLY) or inFilter(filt, r))
     val ls = if (G_BULK_ALL) LV else Set(WARN)
-    val ks = tuples(rs, ls).filter(t => levelsOf(t._1).contains(t._2) and not(locked(c, t._1, t._2))).map(t => (c, t._1, t._2))
+    val ks = tuples(rs, ls).filter(t => levelsOf(t._1).contains(t._2)).map(t => (c, t._1, t._2))
     val v = not(headerAgg(sw, c, filt) == "on")
     val after = setAll(sw, ks, v)
     all {
@@ -438,8 +474,9 @@ module srs20_guardrails_settings {
   // FR-6.1, FR-6.2, FR-5.6: no rule runs with its type off or every live switch off; no opinion and
   // no confirmed Warning without the Opinion type, Decisions and a key.
   val inv_runGate = not(runBreach)
-  // FR-3.6: Show me stays off for Opinion rules and for confirmed Warnings.
-  val inv_showLocked = KEYS.filter(k => lockedSpec(k._1, k._2, k._3)).forall(k => not(sw.get(k)))
+  // SRS-24 FR-6.8: right after the update Show me is never the only switch of an Opinion level or a confirmed Warning.
+  val inv_keepOff = untouched implies KEYS.filter(k => k._1 == "show" and needsJudge(k._2, k._3) and reported(k._2, k._3))
+    .forall(k => sw.get(k) implies (sw.get(("send", k._2, k._3)) or sw.get(("end", k._2, k._3))))
   // FR-3.4: a rule row's control is on iff every live level is on, off iff none is.
   val inv_ruleAgg = tuples(COLS, RULES).forall(t => liveSpec(t._1, t._2).size() > 0 implies and {
     (ruleAgg(sw, t._1, t._2) == "on") == liveSpec(t._1, t._2).forall(l => sw.get((t._1, t._2, l))),
@@ -464,12 +501,14 @@ module srs20_guardrails_settings {
   // FR-9.3, FR-9.4, FR-11.4: Jev only with OpenRouter as the primary provider.
   val inv_jevOpenRouter = decModel == "jev" implies provider == "openrouter"
   // FR-11.2, FR-11.3: right after the migration, every (column, rule, level) behaves as before.
-  val inv_migration = untouched implies KEYS.filter(k => reported(k._2, k._3)).forall(k => newEff(sw, typeOn, k) == oldEff(old, k._1, k._2, k._3))
+  // SRS-24 FR-6.8: except Show me on an Opinion level or a confirmed Warning, which the old settings never showed.
+  val inv_migration = untouched implies KEYS.filter(k => reported(k._2, k._3) and not(k._1 == "show" and needsJudge(k._2, k._3)))
+    .forall(k => newEff(sw, typeOn, k) == oldEff(old, k._1, k._2, k._3))
   // FR-4.4, D-3: the switches of a level a rule does not report never change (they keep the migrated or default value).
   val inv_unreportedInert = KEYS.filter(k => not(reported(k._2, k._3))).forall(k => sw.get(k) == migVal(old, k._1, k._2, k._3))
 
   val all_inv = and {
-    inv_drawRouting, inv_requestRouting, inv_endRouting, inv_extraTurn, inv_runGate, inv_showLocked,
+    inv_drawRouting, inv_requestRouting, inv_endRouting, inv_extraTurn, inv_runGate, inv_keepOff,
     inv_ruleAgg, inv_headerCompose, inv_bulkScoped, inv_bulkUniform, inv_rowUniform,
     inv_oneTextLevel, inv_pickerOn, inv_startLowest, inv_jevOpenRouter, inv_migration, inv_unreportedInert,
   }
@@ -497,6 +536,9 @@ module srs20_guardrails_settings {
   val w_jevMigratedToLuna = not(untouched and old.judgeModel == "jev" and old.provider == "openai")
   val w_startNotLow = not(not(busy) and lowestOn(levelOn) != 0)
   val w_opinionOnAfterMigration = not(untouched and typeOn.get("opinion"))
+  // SRS-24 FR-6.8: an Opinion rule has Show me on after the update; the list exists with Lint off
+  val w_opinionShown = not(untouched and KEYS.exists(k => k._1 == "show" and not(isLint(k._2)) and sw.get(k)))
+  val w_listWithoutLint = not(not(typeOn.get("lint")) and showListSpec(sw, typeOn))
 
   // ---- exhaustive check of the migration (FR-11.2 to FR-11.4), run with `quint test`.
   // Every one of the 2^14 combinations of the old switches (8 globals, Show and Suggest of the three
@@ -514,10 +556,48 @@ module srs20_guardrails_settings {
     val m = KEYS.mapBy(k => migVal(o, k._1, k._2, k._3))
     val ty = migType(o)
     and {
-      KEYS.filter(k => reported(k._2, k._3)).forall(k => newEff(m, ty, k) == oldEff(o, k._1, k._2, k._3)),
-      KEYS.filter(k => lockedSpec(k._1, k._2, k._3)).forall(k => not(m.get(k))),
+      KEYS.filter(k => reported(k._2, k._3) and not(k._1 == "show" and needsJudge(k._2, k._3)))
+        .forall(k => newEff(m, ty, k) == oldEff(o, k._1, k._2, k._3)),
+      KEYS.filter(k => k._1 == "show" and needsJudge(k._2, k._3) and reported(k._2, k._3))
+        .forall(k => m.get(k) implies (m.get(("send", k._2, k._3)) or m.get(("end", k._2, k._3)))),
       migDec(o) == "jev" implies o.provider == "openrouter",
       (o.judgeModel == "jev" and o.provider == "openrouter") implies migDec(o) == "jev",
     }
   run migrationExhaustiveTest = all { assert(ALL_OLD.size() == 65536), assert(ALL_OLD.forall(o => migratedOk(o))) }
+
+  // ---- exhaustive check of the one-time change (SRS-24 FR-6.8, AC-16), run with `quint test`: rules 2, 3 and 4,
+  // all 64 assignments of Send and End over the three levels, every judged Show off before the update.
+  pure def beforeSw(r: int, g: (bool, bool, bool, bool, bool, bool)): Key -> bool =
+    KEYS.mapBy(k => if (k._2 != r) false
+      else if (k._1 == "send") (if (k._3 == ISSUE) g._1 else if (k._3 == WARN) g._2 else g._3)
+      else if (k._1 == "end") (if (k._3 == ISSUE) g._4 else if (k._3 == WARN) g._5 else g._6)
+      else false)
+  pure def unlockOk(r: int, g: (bool, bool, bool, bool, bool, bool)): bool =
+    val before = beforeSw(r, g)
+    val after = KEYS.mapBy(k => unlockVal(before, k))
+    and {
+      ruleActive(after, r) == ruleActive(before, r),
+      LV.forall(l => after.get(("end", r, l)) == before.get(("end", r, l))),
+      LV.filter(l => l != HINT and needsJudge(r, l) and reported(r, l) and (before.get(("send", r, l)) or before.get(("end", r, l))))
+        .forall(l => after.get(("show", r, l))),
+    }
+  // all 4,096 assignments of the 12 reported switches of rules 3 and 4, with the new rule at its defaults and all off
+  pure val OLD_SWITCHES: Set[Key] = KEYS.filter(k => (k._2 == 3 or k._2 == 4) and reported(k._2, k._3))
+  pure def followOk(on: Set[Key], n: (str, int) -> bool): bool =
+    val m = KEYS.mapBy(k => on.contains(k))
+    val after = NEW_KEYS.mapBy(k => followVal(m, n, k))
+    and {
+      oldOff(m) implies NEW_KEYS.forall(k => not(after.get(k))),
+      not(oldOff(m)) implies after == n,
+      NEW_KEYS.mapBy(k => followVal(m, after, k)) == after,
+    }
+  run newFollowExhaustiveTest = all {
+    assert(OLD_SWITCHES.size() == 12),
+    assert(OLD_SWITCHES.powerset().forall(on => followOk(on, NEW_DEFAULT) and followOk(on, NEW_OFF))),
+  }
+
+  run unlockExhaustiveTest = all {
+    assert(tuples(BOOLS, BOOLS, BOOLS, BOOLS, BOOLS, BOOLS).size() == 64),
+    assert(Set(2, 3, 4).forall(r => tuples(BOOLS, BOOLS, BOOLS, BOOLS, BOOLS, BOOLS).forall(g => unlockOk(r, g)))),
+  }
 }

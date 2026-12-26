@@ -1,7 +1,7 @@
 // SRS-15 FR-8: the local log of what the beauty check showed, what users ignored and what agents
 // did with suggestions. Pure functions over plain objects. Nothing here leaves the browser.
 import { ruleName } from '@/utils/beautyRulesInfo';
-import { J_Q_FIELDS, J_RUN_FIELDS, isJudgeRuleId, judgeReportLines } from '@/utils/judgeLog';
+import { J_Q_FIELDS, J_RUN_FIELDS, J_LOOK_FIELDS, J_FOLLOW_FIELDS, IMPACT_FIELDS, isJudgeRuleId, judgeReportLines } from '@/utils/judgeLog';
 
 export const C_FIELDS = [
   'shown', 'ignoredNotProblem', 'ignoredHide', 'fixed', 'opened',
@@ -9,7 +9,7 @@ export const C_FIELDS = [
 ];
 
 /** SRS-16 FR-12.3: the rule rows' fields and the judge's (J:run and J:<question>) in one list, so a merge keeps them all. */
-export const ALL_FIELDS = [...C_FIELDS, ...J_Q_FIELDS, ...J_RUN_FIELDS];
+export const ALL_FIELDS = [...C_FIELDS, ...J_Q_FIELDS, ...J_RUN_FIELDS, ...J_LOOK_FIELDS, ...J_FOLLOW_FIELDS, ...IMPACT_FIELDS];
 
 export const emptyC = () => Object.fromEntries(C_FIELDS.map((f) => [f, 0]));
 
@@ -103,11 +103,17 @@ export function logRows(counts) {
   for (const [rule, levels] of Object.entries(counts ?? {})) {
     for (const [level, c] of Object.entries(levels ?? {})) {
       if (isJudgeRuleId(rule)) continue; // the judge has its own table (SRS-16 R-11)
-      if (!C_FIELDS.some((f) => c?.[f] > 0)) continue;
+      if (![...C_FIELDS, ...IMPACT_FIELDS].some((f) => c?.[f] > 0)) continue;
       rows.push({ rule, level, name: ruleName({ rule }), c, shares: shares(c), candidate: suggestOffCandidate(c) });
     }
   }
   return rows.sort((a, b) => (a.rule === b.rule ? (a.level < b.level ? 1 : -1) : a.rule.localeCompare(b.rule, 'en', { numeric: true })));
+}
+
+/** SRS-24 FR-8.1: '; impact: …' for a row with any impact count, else ''. */
+function impactPart(c) {
+  const [high, medium, low, none] = IMPACT_FIELDS.map((f) => c[f] ?? 0);
+  return high + medium + low + none > 0 ? `; impact: high ${high}, medium ${medium}, low ${low}, not judged ${none}` : '';
 }
 
 function section(title, counts) {
@@ -122,7 +128,7 @@ function section(title, counts) {
       + `fixed ${c.fixed}, opened ${c.opened}, suggested ${c.suggested}, fixed by the agent ${c.fixedByAgent}, `
       + `dismissed by the agent ${c.dismissedByAgent}, restored by you ${c.restoredByUser}; `
       + `ignored ${pct(r.shares.ignored)}, false positive (you) ${pct(r.shares.falsePositiveUser)}, `
-      + `false positive (agent) ${pct(r.shares.falsePositiveAgent)}${r.candidate ? '; candidate to turn off by default' : ''}`,
+      + `false positive (agent) ${pct(r.shares.falsePositiveAgent)}${r.candidate ? '; candidate to turn off by default' : ''}${impactPart(c)}`,
     );
   }
   return [...lines, ...j];

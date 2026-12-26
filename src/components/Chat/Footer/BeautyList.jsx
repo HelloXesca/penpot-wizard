@@ -5,6 +5,8 @@ import BeautyUnitTree from './BeautyUnitTree'
 import { $beautyLint, $beautyView, checkAgain } from '@/stores/beautyLintStore'
 import { $streamingMessage } from '@/stores/streamingMessageStore'
 import { requestDraft } from '@/stores/messageDraftStore'
+import { $guardrailsV2 } from '@/stores/settingsStore'
+import { lintWanted } from '@/utils/guardrailRouting'
 import { buildFixRequest } from '@/utils/beautySuggestions'
 import styles from './BeautyRow.module.css'
 
@@ -15,7 +17,7 @@ function Section({ title, items, mode = 'open' }) {
     <>
       <h3 className={styles.heading}>{title} ({items.length})</h3>
       <ul className={styles.items}>
-        {items.slice(0, LIMIT).map((f) => <BeautyFinding key={f.key} finding={f} mode={mode} />)}
+        {items.slice(0, LIMIT).map((f) => <BeautyFinding key={mode === 'ignored' ? f.ignoreKey ?? f.key : f.key} finding={f} mode={mode} />)}
       </ul>
       {items.length > LIMIT && <p className={styles.note}>and {items.length - LIMIT} more</p>}
     </>
@@ -41,13 +43,15 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
   const lint = useStore($beautyLint)
   const view = useStore($beautyView)
   const streaming = !!useStore($streamingMessage)?.isStreaming
-  const [byUnit, setByUnit] = useState(false)
-  const result = lint.result
+  const v2 = useStore($guardrailsV2)
+  const [unitSwitch, setByUnit] = useState(false)
+  const result = lintWanted(v2) ? lint.result : null
+  const byUnit = unitSwitch && !!result
   const checking = lint.status === 'checking'
 
   const ask = () => {
     if (streaming) return
-    requestDraft(buildFixRequest(view.warnings))
+    requestDraft(buildFixRequest([...view.issues, ...view.warnings]))
     onAsk?.()
   }
 
@@ -57,21 +61,31 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
     <div id="beauty-list" role="dialog" aria-label="Beauty check findings" className={styles.list} ref={ref} onKeyDown={onKeyDown}>
       <div className={styles.listHeader}>
         <span className={styles.scopeLine}>{view.scopeLine}</span>
-        {lint.old && <span className={styles.tag}>Old result</span>}
-        <button type="button" className={styles.smallButton} aria-disabled={checking} onClick={() => { if (!checking) checkAgain() }}>
-          {checking ? 'Checking…' : 'Check again'}
-        </button>
-        <label className={styles.switchLabel}>
-          <input type="checkbox" role="switch" checked={byUnit} onChange={(e) => setByUnit(e.target.checked)} /> By unit
-        </label>
+        {result && lint.old && <span className={styles.tag}>Old result</span>}
+        {lintWanted(v2) && (
+          <button type="button" className={styles.smallButton} aria-disabled={checking} onClick={() => { if (!checking) checkAgain() }}>
+            {checking ? 'Checking…' : 'Check again'}
+          </button>
+        )}
+        {result && (
+          <label className={styles.switchLabel}>
+            <input type="checkbox" role="switch" checked={byUnit} onChange={(e) => setByUnit(e.target.checked)} /> By unit
+          </label>
+        )}
       </div>
       {result?.truncated && result.truncatedReason === 'cap' && <p className={styles.note}>Checked the first 4,000 shapes only. Select a board to check the rest.</p>}
       {result?.truncated && result.truncatedReason === 'time' && <p className={styles.note}>Stopped early to stay fast. Select a board to check the rest.</p>}
       {result?.dropped > 0 && <p className={styles.note}>{result.dropped} more findings are not listed.</p>}
       {lint.notice && <p className={styles.note} role="status">{lint.notice}</p>}
 
+      {/* SRS-24 FR-9.5, FR-9.13: what the judge took the screen for; no level and no card */}
+      {view.info.flatMap((r) => r.lines.map((line, i) => <p key={`${r.screenId}-${i}`} className={styles.note}>{r.screenName}: {line}</p>))}
+
       {byUnit ? (
-        <BeautyUnitTree tree={view.tree} />
+        <>
+          <BeautyUnitTree tree={view.tree} />
+          {view.loose.length > 0 && <Section title="Opinion" items={view.loose} />}
+        </>
       ) : (
         <>
           {view.issues.length > 0 && <Section title="Issues" items={view.issues} />}
@@ -95,7 +109,7 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
           <Section title="Ignored" items={view.ignored} mode="ignored" />
         </Collapsible>
       )}
-      {view.warnings.length > 0 && (
+      {view.issues.length + view.warnings.length > 0 && (
         <div className={styles.footerBar}>
           <button
             type="button"

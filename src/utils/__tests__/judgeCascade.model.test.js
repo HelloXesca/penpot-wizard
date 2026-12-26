@@ -4,13 +4,22 @@
 // inv_failStops, inv_inTurn) and specs/lean/srs16/Srs16/Budget.lean (within_budget, breaker_stops,
 // clean_design_two) plus Combine.flagged_stays. Requirements: FR-2.3, FR-3, FR-3.6, FR-4.3, FR-5.5,
 // FR-7.1, FR-7.3, FR-9.1, FR-11.2, NFR-2, NFR-5.
+// SRS-24 FR-4.3, NFR-1: the impact questions of J-3 (Quint inv_checksFirst, inv_impactMax, inv_softImpact,
+// inv_onlyFlagged, inv_noContrast; Budget.j3Units),
+// SRS-24 FR-9.2 to FR-9.4: inv_goesOn and inv_breakerStops of srs16_judge_cascade.qnt, inv_noStop and inv_blank of
+// srs24_follow_up.qnt (only overlap, unreadable, broken and an almost empty picture end a run; the fixture lint has no
+// tree, so a clear `blank` ends it); Budget.goes_on. The mirror also knows the first-look names, and a differential run against ask.impact false on seeds
+// 1..1,000 with the events none, lintFail and smallPicture (the others stop at a given request number, which
+// impact requests move).
 // Bounds: seeds 1..1,000, each a random lint (0..14 findings over 7 units plus the screen, rules
 // B-1..B-11, some stale), random answers per question name (clear, unsure, contradictory, null, wrong
 // type), a random judge and at most one random event. Each run is made twice for the determinism check.
 // Random checks are evidence, not proof.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { runCascade } from '../judgeCascade';
-import { requestBudget, checkFor, classify } from '../judgeCombine';
+import { requestBudget, checkFor, classify, flaggedMeasurements, j3Units, MAX_REQUESTS, MAX_FOLLOW } from '../judgeCombine';
+import { opinionImpactQuestions } from '../judgeFollowUp';
+import { impactSubject } from '../judgeImpact';
 import { DecisionError } from '../decisionClient';
 import { QUESTION_SET } from '@/assets/judgeQuestions';
 import { rng } from '@/plugin/__tests__/beautyFixtures';
@@ -38,10 +47,17 @@ for (const c of QUESTION_SET.checks) {
   QUESTION_BY_BASE.set(c.id, { q: c, kind: 'check' });
   if (c.companion) QUESTION_BY_BASE.set(c.companion.id, { q: c.companion, kind: 'companion' });
 }
+const { firstLook } = QUESTION_SET;
+for (const q of firstLook.findings) {
+  QUESTION_BY_BASE.set(q.id, { q, kind: 'finding' });
+  if (q.second) QUESTION_BY_BASE.set(q.second.id, { q, kind: 'picture' });
+}
+for (const q of firstLook.picture) QUESTION_BY_BASE.set(q.id, { q, kind: 'picture' });
+for (const q of firstLook.inventory) QUESTION_BY_BASE.set(q.id, { q, kind: 'inventory' });
 const ALL_NAMES = [];
 for (const [id, { kind }] of QUESTION_BY_BASE) {
   ALL_NAMES.push(id);
-  if (kind === 'breaker' || kind === 'twin' || kind === 'check' || (kind === 'main' && QUESTION_SET.main.find((m) => m.id === id).twin)) ALL_NAMES.push(`${id}__r1`, `${id}__r2`);
+  if (kind === 'breaker' || (kind === 'finding' && QUESTION_BY_BASE.get(id).q.type === 'noul') || kind === 'twin' || kind === 'check' || (kind === 'main' && QUESTION_SET.main.find((m) => m.id === id).twin)) ALL_NAMES.push(`${id}__r1`, `${id}__r2`);
 }
 const ALLOWED_BASE = new Set(QUESTION_BY_BASE.keys());
 
@@ -58,7 +74,10 @@ function randomAnswer(name, r) {
   }
   if (x < mix[2]) { // the other way
     if (q.type === 'score') return { type: 'score', score: 0.5, confidence: 0.9 };
-    if (q.type === 'choice') return { type: 'choice', value: r() < 0.5 ? 'heavy_left' : 'heavy_top', confidence: 0.9, probabilities: {} };
+    if (q.type === 'choice') {
+      const values = kind === 'check' ? ['heavy_left', 'heavy_top'] : Object.keys(q.criteria).filter((k) => k !== 'other');
+      return { type: 'choice', value: values[Math.floor(r() * values.length)], confidence: 0.9, probabilities: {} };
+    }
     return { type: 'noul', p: clean.p > 0.5 ? 0.05 : 0.95 };
   }
   if (x < mix[3]) return null;
@@ -124,6 +143,7 @@ async function runSeed(seed) {
 }
 
 const unitOf = (call) => call.picture.base64.slice(4);
+const impactOnly = (call) => call.names.every((n) => n.startsWith('impact_'));
 
 function check(seed, { s, f, r, log }) {
   const tag = `seed ${seed} (${s.event} k=${s.k})`;
@@ -137,18 +157,52 @@ function check(seed, { s, f, r, log }) {
   if (r.status === 'off' || r.status === 'aborted') {
     expect([r.breakers, r.pairs, r.findings, r.units, r.profile].every((a) => a.length === 0) && r.picture === null, tag).toBe(true);
   }
-  // inv_breakerStops (FR-3.3)
+  // inv_breakerStops (FR-3.3), inv_goesOn (SRS-24 FR-9.2, FR-9.4)
   if (r.stages.includes('J-1')) {
-    const yes = ['overlap', 'unreadable', 'clash', 'broken'].some((id) => { const a = s.answers[id]; return a?.type === 'noul' && classify(a.p) === 'yes'; });
-    expect(r.breakerStopped, tag).toBe(yes);
-    if (yes) expect(calls, tag).toHaveLength(1);
+    const yes = (id) => { const x = s.answers[id]; return x?.type === 'noul' && classify(x.p) === 'yes'; };
+    const ended = yes('blank');
+    const stopped = !ended && ['overlap', 'unreadable', 'broken'].some(yes);
+    if (r.status !== 'off' && r.status !== 'aborted') {
+      expect(r.notJudged, tag).toBe(ended);
+      expect(r.breakerStopped, tag).toBe(stopped);
+      if (ended) {
+        for (const row of [...r.breakers, ...r.pairs, ...r.findingQuestions]) expect(row.outcome, `${tag} ${row.id}`).toBe('nothing');
+      }
+    }
+    // SRS-24 FR-1.3: after a stopping breaker only J-5 follows; an almost empty picture has no J-5
+    if (ended) expect(calls, tag).toHaveLength(1);
+    else if (stopped) {
+      expect(calls.filter((c) => c.stage !== 'J-5'), tag).toHaveLength(1);
+      expect(calls.length, `${tag} inv_breakerBudget`).toBeLessThanOrEqual(1 + MAX_FOLLOW);
+    }
+    else if (r.status === 'done' && s.event === 'none') expect(calls.length, tag).toBeGreaterThan(1);
   }
   // inv_onlyFlagged (FR-7.1) and inv_noContrast (FR-7.3)
+  const problems = new Set([...r.breakers, ...r.pairs, ...(r.findingQuestions ?? [])]
+    .filter((x) => x.outcome === 'breaker' || x.outcome === 'perceptual').map((x) => x.id));
   for (const c of calls) {
-    for (const name of c.names) expect(ALLOWED_BASE.has(name.replace(/__r[12]$/, '')), `${tag} ${name}`).toBe(true);
+    if (c.stage === 'J-5') { // SRS-24 FR-1.2, FR-1.4: only problems, at most 3 of them (Quint inv_onlyBad, inv_perRequest)
+      const asked = new Set(c.names.map((n) => n.replace(/^(cause|place)_/, '').replace(/_b$/, '').replace(/_(several_compete|hard_to_find)$/, '')));
+      if (r.status === 'done' || r.status === 'failed') for (const id of asked) expect(problems.has(id), `${tag} ${id}`).toBe(true);
+      expect(asked.size, tag).toBeLessThanOrEqual(3);
+      expect(c.names.filter((n) => !/^(cause|place)_/.test(n)), tag).toEqual([]);
+      continue;
+    }
+    const opinion = c.stage === 'J-1' || c.stage === 'J-2';
+    if (opinion) { // SRS-24 FR-4.2: the impacts of these questions' findings
+      expect(c.names.filter((n) => n.startsWith('impact_')).sort(), tag).toEqual(Object.keys(opinionImpactQuestions(c.names)).sort());
+    }
+    // SRS-24: an impact question is only about a non-stale finding of its subject on that unit, never B-4
+    for (const name of opinion ? [] : c.names.filter((n) => n.startsWith('impact_'))) {
+      expect(c.stage, tag).toBe('J-3');
+      expect(name, tag).not.toBe('impact_b4');
+      expect(s.findings.some((x) => impactSubject(x)?.name === name && x.owner.id === unitOf(c) && x.stale !== true), `${tag} ${name}`).toBe(true);
+    }
+    const names = c.names.filter((n) => !n.startsWith('impact_'));
+    for (const name of names) expect(ALLOWED_BASE.has(name.replace(/__r[12]$/, '')), `${tag} ${name}`).toBe(true);
     if (c.stage !== 'J-3' && !(c.stage === 'J-4' && c.names.some((nm) => QUESTION_BY_BASE.get(nm.replace(/__r[12]$/, '')).kind === 'check'))) continue;
     const unit = unitOf(c);
-    for (const name of c.names) {
+    for (const name of names) {
       const base = name.replace(/__r[12]$/, '');
       const entry = QUESTION_BY_BASE.get(base);
       if (entry.kind === 'companion') continue;
@@ -159,20 +213,36 @@ function check(seed, { s, f, r, log }) {
   // inv_budget, Budget.within_budget, clean_design_two (FR-3.6)
   const j3 = calls.filter((c) => c.stage === 'J-3').length;
   const j4 = calls.filter((c) => c.stage === 'J-4').length;
+  const j5 = calls.filter((c) => c.stage === 'J-5').length;
   expect(calls.length, tag).toBe(r.requests);
-  expect(r.requests, tag).toBeLessThanOrEqual(8);
+  expect(r.requests, tag).toBeLessThanOrEqual(MAX_REQUESTS);
+  expect(r.requests - j5, tag).toBeLessThanOrEqual(8);
+  expect(j5, tag).toBeLessThanOrEqual(MAX_FOLLOW);
   expect(j3, tag).toBeLessThanOrEqual(4);
   expect(j4, tag).toBeLessThanOrEqual(2);
-  expect(r.requests, tag).toBeLessThanOrEqual(requestBudget(r.breakerStopped, j3, j4));
-  expect(requestBudget(r.breakerStopped, j3, j4), tag).toBeLessThanOrEqual(8);
+  const short = r.breakerStopped || !!r.notJudged;
+  expect(r.requests, tag).toBeLessThanOrEqual(requestBudget(short, j3, j4, j5));
+  expect(requestBudget(short, j3, j4, j5), tag).toBeLessThanOrEqual(MAX_REQUESTS);
+  // Budget.j3Units (SRS-24 FR-4.3): with nothing going wrong, J-3 pictures exactly that many units
+  if (s.event === 'none' && !r.breakerStopped && !r.notJudged && r.lint?.ok) {
+    const checkUnits = new Set(flaggedMeasurements({ findings: s.findings }).units.map((u) => u.unitId));
+    const warnUnits = new Set(s.findings.filter((x) => x.level === 'warning' && impactSubject(x) && !checkUnits.has(x.owner.id)).map((x) => x.owner.id));
+    expect(j3, tag).toBe(j3Units(checkUnits.size, warnUnits.size, true));
+  }
   if (r.status === 'done' && s.findings.every((x) => checkFor(x) === null || x.stale === true) && s.event === 'none' && r.stages.length === 3) expect(r.requests, tag).toBe(2);
   // inv_failStops (FR-4.3)
   const failed = calls.find((c) => c.failed);
-  if (failed) {
+  if (failed && failed.stage === 'J-5') { // SRS-24 FR-1.6, Quint inv_followSoft
+    expect(r.status, tag).toBe(s.alsoOff ? 'off' : 'done');
+    expect(calls.slice(calls.indexOf(failed) + 1), tag).toEqual([]);
+  } else if (failed && failed.stage === 'J-3' && impactOnly(failed)) { // SRS-24 NFR-1, Quint inv_softImpact
+    expect(r.status, tag).toBe(s.alsoOff ? 'off' : 'done');
+  } else if (failed) {
     const i = calls.indexOf(failed);
     expect(r.status, tag).toBe(s.alsoOff ? 'off' : 'failed');
     if (!s.alsoOff) expect(r.failure.stage, tag).toBe(failed.stage);
-    expect(calls.slice(i + 1).every((c) => c.stage === failed.stage), tag).toBe(true);
+    // SRS-24: the impact-only requests run beside J-3 and J-4, so one can be launched after a later check request
+    expect(calls.slice(i + 1).filter((c) => !impactOnly(c)).every((c) => c.stage === failed.stage), tag).toBe(true);
   } else if (s.event === 'fail') {
     expect(r.status, tag).not.toBe('failed');
   }
@@ -195,7 +265,7 @@ function check(seed, { s, f, r, log }) {
 
 describe('SRS-16 AC-3 the cascade against the Quint invariants and Budget.lean', () => {
   it(`SRS-16 AC-3 ${SEEDS} seeded runs keep every invariant and give the same result twice`, async () => {
-    const seen = { events: {}, breakerStop: 0, full: 0, failStage: {}, off: 0, aborted: 0, confirmed: 0, done: 0 };
+    const seen = { events: {}, breakerStop: 0, notJudged: 0, wentOn: 0, full: 0, follow: 0, failStage: {}, off: 0, aborted: 0, confirmed: 0, done: 0 };
     for (let seed = 1; seed <= SEEDS; seed += 1) {
       const a = await runSeed(seed);
       check(seed, a);
@@ -204,7 +274,10 @@ describe('SRS-16 AC-3 the cascade against the Quint invariants and Budget.lean',
       const { s, r } = a;
       seen.events[s.event] = (seen.events[s.event] ?? 0) + 1;
       if (r.breakerStopped) seen.breakerStop += 1;
-      if (r.requests === 8) seen.full += 1;
+      if (r.notJudged) seen.notJudged += 1;
+      if (!r.breakerStopped && r.requests > 1 && r.breakers.some((x) => x.id === 'clash' && x.judge0 === 'flags')) seen.wentOn += 1;
+      if (r.requestLog.filter((e) => e.stage !== 'J-5').length === 8) seen.full += 1;
+      if (r.stages.includes('J-5')) seen.follow += 1;
       if (r.failure) seen.failStage[r.failure.stage] = (seen.failStage[r.failure.stage] ?? 0) + 1;
       if (r.status === 'off') seen.off += 1;
       if (r.status === 'aborted') seen.aborted += 1;
@@ -214,21 +287,63 @@ describe('SRS-16 AC-3 the cascade against the Quint invariants and Budget.lean',
     for (const e of EVENTS) expect(seen.events[e], `event ${e}`).toBeGreaterThan(0);
     expect(seen.breakerStop).toBeGreaterThan(0);
     expect(seen.off).toBeGreaterThan(0);
+    expect(seen.notJudged).toBeGreaterThan(0);
+    expect(seen.wentOn).toBeGreaterThan(0);
     expect(seen.aborted).toBeGreaterThan(0);
     expect(seen.done).toBeGreaterThan(0);
     for (const st of ['J-1', 'J-2', 'J-3', 'J-4']) expect(seen.failStage[st], `failure stage ${st}`).toBeGreaterThan(0);
-    expect(seen.full, 'a run of 8 requests').toBeGreaterThan(0);
+    expect(seen.full, 'a run of 8 requests before J-5').toBeGreaterThan(0);
+    expect(seen.follow, 'a run with a follow-up').toBeGreaterThan(0);
+  }, 120000);
+
+  it(`SRS-24 AC-12 NFR-1 ${SEEDS} seeds: the impact answers change no reading, finding or outcome`, async () => {
+    const without = (x) => { const { impact, impactAsked, ...rest } = x; return rest; };
+    const seen = { judged: 0, soft: 0, added: 0 };
+    for (let seed = 1; seed <= SEEDS; seed += 1) {
+      const s = scenario(seed);
+      if (!['none', 'lintFail', 'smallPicture'].includes(s.event)) continue;
+      const rand = rng(seed + 100000);
+      const answers = { ...s.answers };
+      for (const f of s.findings) {
+        const name = impactSubject(f)?.name;
+        if (!name) continue;
+        const x = rand();
+        answers[name] = x < 0.6 ? { type: 'score', score: rand() * 3, confidence: rand() } : x < 0.8 ? null : { type: 'noul', p: 0.9 };
+      }
+      const failSoft = rand() < 0.3;
+      const go = (ask) => {
+        const f = fakeDeps({
+          lint: lintOf(s.findings),
+          answers,
+          pictures: (a) => (a.kind === 'unit' && s.event === 'smallPicture' && s.small.has(a.shapeId) ? { ok: false, reason: 'size' } : {}),
+          failOn: (call) => (failSoft && impactOnly(call) ? new DecisionError('http', 'x', { status: 500 }) : null),
+        });
+        if (s.event === 'lintFail') f.deps.lint = () => Promise.reject(new Error('lint failed'));
+        return runCascade({ screenId: 'screen', judge: s.judge, route: s.route, deps: f.deps, ask });
+      };
+      const a = await go({ impact: false });
+      const b = await go({});
+      const tag = `seed ${seed} (${s.event})`;
+      for (const key of ['status', 'breakerStopped', 'notJudged', 'breakers', 'findingQuestions', 'firstLook', 'pairs', 'profile', 'units']) expect(b[key], `${tag} ${key}`).toEqual(a[key]);
+      expect({ ...b.leftOut, impactUnits: 0 }, tag).toEqual(a.leftOut);
+      expect(b.findings.map(without), tag).toEqual(a.findings.map(without));
+      expect(b.stages.filter((x) => x !== 'J-3'), tag).toEqual(a.stages.filter((x) => x !== 'J-3'));
+      if (b.findings.some((x) => x.impact)) seen.judged += 1;
+      if (b.impacts.some((x) => !x.answered)) seen.soft += 1;
+      if (b.impactUnits.length) seen.added += 1;
+    }
+    for (const [what, n] of Object.entries(seen)) expect(n, what).toBeGreaterThan(0);
   }, 120000);
 
   it('SRS-16 AC-3 a hand-made run of exactly 8 requests keeps the budget and the clean run needs 2', async () => {
     const lint = lintOf(UNITS.slice(0, 7).map((u, i) => finding('B-10', u, { key: `h${i}`, excess: 1 - i / 10 })));
     const f = fakeDeps({ lint, answers: { overlap: { type: 'noul', p: 0.5 }, aligned: { type: 'noul', p: 0.5 } } });
     const r = await runCascade({ screenId: 'screen', judge: 'luna', route: 'openrouter', deps: f.deps });
-    expect(r.requests).toBe(8);
-    expect(r.requests).toBeLessThanOrEqual(8);
+    expect(r.requests).toBe(8); // nothing is a problem, so no J-5
     expect(r.requests).toBeLessThanOrEqual(requestBudget(false, 4, 2));
     const clean = await runCascade({ screenId: 'screen', judge: 'luna', route: 'openrouter', deps: fakeDeps().deps });
     expect(clean.requests).toBe(2);
     expect(requestBudget(true, 0, 0)).toBe(1);
+    expect(requestBudget(false, 0, 0)).toBeGreaterThanOrEqual(2); // SRS-24, Budget.goes_on
   });
 });

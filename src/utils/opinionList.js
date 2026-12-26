@@ -1,0 +1,198 @@
+// SRS-24 FR-6.5 to FR-6.7, NFR-4: the Opinion findings of the list under the message box, and the opinions that
+// confirmed a lint finding. Pure: no store, no clock. Memory only: beautyLintStore holds the state.
+import { ownKey, opinionIgnoreKey, judgeRuleId } from './judgeBlock';
+import { outcomeLevel } from './guardrailRouting';
+import { ruleById } from './guardrailRules';
+import { NOT_ASKED } from './judgeCombine';
+import { findingText, causeText } from '../assets/findingTexts';
+
+export const CONFIRMED_MAX = 200;
+export const IMPACTS_MAX = 500;
+
+export const emptyOpinionList = () => ({ pageId: null, items: {}, confirmed: {}, impacts: {}, info: {} });
+
+/** SRS-24 FR-4.7: the impact kept for a lint finding's key, or null. A changed finding has another key. */
+export const impactOfKey = (state, key) => state.impacts?.[key]?.level ?? null;
+
+/**
+ * The questions a run got an answer to (a pair needs both). A malformed answer counts: it reads unsure. SRS-24
+ * FR-9.4: a run on an almost empty picture answered none; FR-9.8: a finding question says itself whether it was.
+ */
+export function answeredQuestions(run) {
+  if (!run || run.status === 'aborted' || run.status === 'off' || run.notJudged) return [];
+  return [
+    ...(run.breakers ?? []).filter((b) => b.answer != null),
+    ...(run.pairs ?? []).filter((p) => p.answer != null && p.twinAnswer != null),
+    ...(run.findingQuestions ?? []).filter((f) => f.answered),
+  ].map((row) => row.id);
+}
+
+// SRS-24 FR-6.1: what J-5 found about a row, as an entry keeps it: no answer and no number of the model. A run on
+// the same key (the screen did not change) keeps what its own follow-up did not find
+function detailOf(row, old) {
+  const d = row.detail ?? {};
+  const o = old?.detail ?? {};
+  const place = d.place ?? (d.whole ? null : o.place ?? null);
+  const whole = !place && !!(d.whole || o.whole);
+  const cause = d.cause ?? o.cause ?? null;
+  const impact = d.impact ?? o.impact ?? null;
+  if (!cause && !place && !whole && !impact) return null;
+  const copy = place ? { id: place.id, name: place.name, path: [...(place.path ?? [])] } : null;
+  return { cause, place: copy, whole, impact, sharper: !!d.sharper };
+}
+
+/**
+ * FR-6.6, FR-6.7: a run replaces the entries of the questions it got answers to, on its screen, and the
+ * confirmations of the lint rules it asked again. FR-4.7: it also replaces the impacts of the units and subjects whose
+ * question was answered. The same state back when nothing changes. Nothing of the answers themselves is kept (FR-6.2).
+ * @param {{ screen: { id: string, name: string }, pageId: string|null, fingerprint: string, at: number, stale: boolean }} o
+ */
+export function mergeRun(state, run, { screen, pageId = null, fingerprint, at, stale = false }) {
+  if (!run || run.status === 'aborted' || run.status === 'off') return state;
+  const items = { ...state.items };
+  const confirmed = { ...state.confirmed };
+  const impacts = { ...state.impacts };
+  let changed = false;
+
+  const answered = new Set(answeredQuestions(run));
+  for (const row of [...(run.breakers ?? []), ...(run.pairs ?? []), ...(run.findingQuestions ?? [])]) {
+    if (!answered.has(row.id)) continue;
+    const id = `${screen.id}|${row.id}`;
+    const old = items[id];
+    if (old) { delete items[id]; changed = true; }
+    const level = outcomeLevel(row.outcome);
+    if (!level) continue;
+    const key = ownKey(run, screen.id, row, fingerprint);
+    const detail = detailOf(row, old?.key === key ? old : null);
+    items[id] = {
+      id, key, ignoreKey: opinionIgnoreKey(screen.id, row.id),
+      rule: judgeRuleId(row.id), question: row.id, outcome: row.outcome, level,
+      screenId: screen.id, screenName: screen.name, pageId, at, stale,
+      ...(row.option ? { option: row.option } : {}), // SRS-24: which fault `main_action` named
+      ...(detail ? { detail } : {}),
+    };
+    changed = true;
+  }
+
+  const asked = (run.findings ?? []).filter((x) => x.asked !== NOT_ASKED);
+  for (const x of asked) {
+    for (const [key, c] of Object.entries(confirmed)) {
+      if (c.unitId === x.unitId && c.rule === x.rule) { delete confirmed[key]; changed = true; }
+    }
+  }
+  for (const x of asked) {
+    if (x.outcome !== 'confirmed') continue;
+    delete confirmed[x.key]; // the newest goes last
+    confirmed[x.key] = { unitId: x.unitId, rule: x.rule, pageId, at };
+    changed = true;
+  }
+  const keys = Object.keys(confirmed);
+  for (const key of keys.slice(0, Math.max(0, keys.length - CONFIRMED_MAX))) delete confirmed[key];
+
+  // a request that failed or was late (answered false) keeps what an earlier run found
+  for (const q of run.impacts ?? []) {
+    if (!q.answered) continue;
+    for (const [key, r] of Object.entries(impacts)) {
+      if (r.unitId === q.unitId && r.subject === q.subject) { delete impacts[key]; changed = true; }
+    }
+    if (!q.level) continue;
+    for (const key of q.keys) {
+      delete impacts[key]; // the newest goes last
+      impacts[key] = { level: q.level, unitId: q.unitId, rule: q.rule, subject: q.subject, pageId, at };
+      changed = true;
+    }
+  }
+  const kept = Object.keys(impacts);
+  for (const key of kept.slice(0, Math.max(0, kept.length - IMPACTS_MAX))) delete impacts[key];
+
+  // SRS-24 FR-9.5: what the first request saw. A run without it leaves the lines of an earlier one. The picture of a
+  // run that is out of date is gone, so its screen has no lines at all
+  const info = { ...state.info };
+  if (run.firstLook || stale) {
+    const lines = stale ? [] : run.firstLook.lines ?? [];
+    if (lines.length) { info[screen.id] = { screenId: screen.id, screenName: screen.name, pageId, lines, at }; changed = true; }
+    else if (info[screen.id]) { delete info[screen.id]; changed = true; }
+  }
+
+  return changed ? { ...state, items, confirmed, impacts, info } : state;
+}
+
+/**
+ * FR-6.7: a confirmation and an impact go with their finding. Only a result that would have returned the finding says
+ * it is gone: the whole page of the entry, nothing cut off, its rule run. The same state back when nothing goes.
+ */
+export function pruneConfirmed(state, result) {
+  const pageId = result?.scope?.pageId ?? null;
+  if (pageId === null || result.scope.kind !== 'page' || result.truncated || result.dropped > 0) return state;
+  const present = new Set(result.findings.map((f) => f.key));
+  const prune = (map = {}) => {
+    const gone = Object.entries(map)
+      .filter(([key, c]) => c.pageId === pageId && !present.has(key) && (result.rules?.includes(c.rule) ?? true));
+    if (!gone.length) return map;
+    const left = { ...map };
+    for (const [key] of gone) delete left[key];
+    return left;
+  };
+  const confirmed = prune(state.confirmed);
+  const impacts = prune(state.impacts);
+  return confirmed === state.confirmed && impacts === state.impacts ? state : { ...state, confirmed, impacts };
+}
+
+/**
+ * Every entry gets "May be out of date" and the information lines go (SRS-24: they describe a picture that is no
+ * longer there); the same state back when nothing changes.
+ */
+export function markStale(state) {
+  const noInfo = !Object.keys(state.info ?? {}).length;
+  if (noInfo && Object.values(state.items).every((e) => e.stale)) return state;
+  return { ...state, info: {}, items: Object.fromEntries(Object.entries(state.items).map(([id, e]) => [id, { ...e, stale: true }])) };
+}
+
+// C-7: a Hint means the model was not sure, so the fault is not stated as a fact. The card adds the full stop.
+function messageOf(rule, level, what) {
+  const summary = what ?? rule.summary.replace(/\.$/, '');
+  return level === 'hint' ? `Not sure: ${summary.charAt(0).toLowerCase()}${summary.slice(1)}` : summary;
+}
+
+const cardBase = (rule, level, what) => ({ rule: rule.id, level, opinion: true, name: rule.name, message: messageOf(rule, level, what) });
+
+/**
+ * The object BeautyFinding takes. A breaker or a main question has no "Try" while its cause is not known. SRS-24: a
+ * finding question has its own What and, for a Warning, its advice (Appendix C.2). An Issue or a Warning also gets
+ * what J-5 found (FR-6.1, FR-3.8): the path of the place, the words and advice of the cause, the impact.
+ */
+export function opinionCard(entry) {
+  const rule = ruleById(entry.rule);
+  const text = rule.kind === 'finding' ? findingText(rule.question, entry.option) : null;
+  const d = entry.level === 'hint' ? null : entry.detail;
+  const cause = d ? causeText(rule.question, d.cause) : null;
+  const fix = cause?.fix ?? (entry.level !== 'hint' ? text?.fix : null);
+  return {
+    ...cardBase(rule, entry.level, cause?.what ?? text?.what),
+    ...(fix ? { fix: { text: fix } } : {}),
+    ...(d?.impact ? { impact: d.impact } : {}),
+    ...(d?.place ? { place: { id: d.place.id, name: d.place.name } } : {}),
+    key: entry.key,
+    ignoreKey: entry.ignoreKey,
+    owner: { id: entry.screenId, name: entry.screenName, path: [entry.screenName, ...(d?.place?.path ?? [])] },
+    shapes: [{ id: entry.screenId, name: entry.screenName }],
+    stale: entry.stale,
+  };
+}
+
+const IGNORE_RE = /^J:([a-z_]+)@(.+)$/;
+
+/** The card of a stored ignore, so Restore is there after a reload; null for any other key. */
+export function ignoredOpinionCard(key, rec) {
+  const m = IGNORE_RE.exec(key);
+  const rule = m && ruleById(judgeRuleId(m[1]));
+  if (!rule) return null;
+  const label = typeof rec?.label === 'string' ? rec.label : null;
+  return {
+    ...cardBase(rule, rec?.level),
+    key,
+    ignoreKey: key,
+    owner: { id: m[2], name: label ?? '', path: label ? [label] : [] },
+    shapes: [{ id: m[2], name: label ?? '' }],
+  };
+}

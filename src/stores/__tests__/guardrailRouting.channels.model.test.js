@@ -47,12 +47,11 @@ const SEEDS = 200
 const STEPS = 12
 const DIRECTOR = { outcome: 'done', userStopped: false, directorId: 'dir', directorCanDismiss: true }
 const FIVE = ['B-1', 'B-6', 'B-7', 'J:overlap', 'J:structure']
-const LIVE = { 'B-1': [['send', 'warning'], ['end', 'warning'], ['show', 'warning']], 'B-6': [['send', 'warning'], ['end', 'warning'], ['show', 'warning'], ['send', 'hint'], ['end', 'hint'], ['show', 'hint']], 'B-7': [['send', 'hint'], ['end', 'hint'], ['show', 'hint'], ['send', 'warning'], ['end', 'warning']], 'J:overlap': [['send', 'issue'], ['end', 'issue'], ['send', 'hint'], ['end', 'hint']], 'J:structure': [['send', 'warning'], ['end', 'warning'], ['send', 'hint'], ['end', 'hint']] }
+const LIVE = { 'B-1': [['send', 'warning'], ['end', 'warning'], ['show', 'warning']], 'B-6': [['send', 'warning'], ['end', 'warning'], ['show', 'warning'], ['send', 'hint'], ['end', 'hint'], ['show', 'hint']], 'B-7': [['send', 'hint'], ['end', 'hint'], ['show', 'hint'], ['send', 'warning'], ['end', 'warning'], ['show', 'warning']], 'J:overlap': [['send', 'issue'], ['end', 'issue'], ['show', 'issue'], ['send', 'hint'], ['end', 'hint'], ['show', 'hint']], 'J:structure': [['send', 'warning'], ['end', 'warning'], ['show', 'warning'], ['send', 'hint'], ['end', 'hint'], ['show', 'hint']] }
 
 // ---- the oracle, from the Quint defs (reading the settings back through the stores' public values, not guardrailRouting.js)
 const sw = (v2, r, l, c) => {
   const rule = ruleById(r)
-  if (c === 'show' && (rule.type === 'opinion' || rule.confirmed.includes(l))) return false
   const x = v2.rules?.[r]?.[l]?.[c]
   return typeof x === 'boolean' ? x : rule.defaults[l][c]
 }

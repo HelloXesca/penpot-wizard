@@ -1,19 +1,26 @@
 import { useState, useRef, useEffect } from 'react'
-import { ExclamationTriangleIcon, LightBulbIcon, EyeIcon } from '@heroicons/react/24/outline'
+import { ExclamationCircleIcon, ExclamationTriangleIcon, LightBulbIcon, EyeIcon } from '@heroicons/react/24/outline'
 import { ruleName } from '@/utils/beautyRulesInfo'
+import { effectOf, IMPACT_TEXT } from '@/assets/findingTexts'
 import { showFinding, ignoreFinding, restoreIgnored, restoreDismissed } from '@/stores/beautyLintStore'
 import styles from './BeautyRow.module.css'
 
-/** SRS-15 FR-5.3, FR-7, FR-22.2: one finding. mode: 'open' | 'ignored' | 'dismissed'. */
+/** SRS-15 FR-5.3, FR-7, FR-22.2, SRS-24 FR-6.1: one finding. mode: 'open' | 'ignored' | 'dismissed'. */
 function BeautyFinding({ finding, mode = 'open' }) {
   const [asking, setAsking] = useState(false)
   const firstChoice = useRef(null)
   const ignoreButton = useRef(null)
-  const name = ruleName(finding)
+  const name = finding.name ?? ruleName(finding)
   const path = (finding.owner?.path ?? []).join(' \u203a ')
-  const warning = finding.level === 'warning'
-  const judgement = finding.level === 'judge' // SRS-16: a judgement of the design judge
-  const Icon = judgement ? EyeIcon : warning ? ExclamationTriangleIcon : LightBulbIcon
+  const level = finding.shownLevel ?? finding.level // SRS-24 FR-6.7: a confirmed hint is listed as a Warning
+  const judgement = level === 'judge' // SRS-16: a dismissed judgement of the design judge
+  const effect = effectOf(finding)
+  const [Icon, word, tone] = judgement ? [EyeIcon, 'Judgement', styles.hintIcon]
+    : level === 'issue' ? [ExclamationCircleIcon, 'Issue', styles.warnIcon]
+      : level === 'warning' ? [ExclamationTriangleIcon, 'Warning', styles.warnIcon]
+        : [LightBulbIcon, 'Hint', styles.hintIcon]
+  const source = finding.opinion ? 'Opinion, can be wrong'
+    : finding.confirmed ? 'Measured, and visible to the decision model' : 'Measured'
 
   useEffect(() => {
     if (asking) firstChoice.current?.focus()
@@ -34,15 +41,17 @@ function BeautyFinding({ finding, mode = 'open' }) {
   return (
     <li className={styles.finding} data-testid="beauty-finding">
       <div className={styles.findingTop}>
-        <Icon className={`${styles.icon} ${warning && !judgement ? styles.warnIcon : styles.hintIcon}`} aria-hidden="true" />
-        <span className={styles.visuallyHidden}>{judgement ? 'Judgement' : warning ? 'Warning' : 'Hint'}</span>
+        <Icon className={`${styles.icon} ${tone}`} aria-hidden="true" />
+        <span className={styles.visuallyHidden}>{word}</span>
         <span>{name}</span>
         {finding.copies > 1 && <span className={styles.note}>in {finding.copies} copies</span>}
       </div>
       <div className={styles.path} title={path}><bdi>{path}</bdi></div>
-      <p className={styles.findingText}>
-        {finding.message}.{finding.fix?.text ? ` ${finding.fix.text}.` : ''}
-      </p>
+      <p className={styles.findingText}><b>What:</b> {finding.message}.{finding.also?.map((s) => ` ${s}.`).join('')}</p>
+      {effect && <p className={styles.findingText}><b>Why it matters:</b> {effect}</p>}
+      {finding.impact && <p className={styles.findingText}><b>Impact:</b> {IMPACT_TEXT[finding.impact]}.</p>}
+      {finding.fix?.text && <p className={styles.findingText}><b>Try:</b> {finding.fix.text}.</p>}
+      {!judgement && <p className={styles.note}><span className={styles.visuallyHidden}>Source: </span>{source}</p>}
       {finding.stale && <span className={styles.tag}>May be out of date</span>}
       {mode === 'dismissed' && <p className={styles.note}>Reason: {finding.dismissReason}</p>}
       {mode === 'ignored' && <p className={styles.note}>{finding.ignoredReason === 'hide' ? 'Hidden for now' : 'Not a problem'}</p>}
@@ -61,7 +70,7 @@ function BeautyFinding({ finding, mode = 'open' }) {
           </div>
         )}
         {mode === 'ignored' && (
-          <button type="button" className={styles.smallButton} onClick={() => restoreIgnored(finding.key)}>Restore</button>
+          <button type="button" className={styles.smallButton} onClick={() => restoreIgnored(finding.ignoreKey ?? finding.key)}>Restore</button>
         )}
         {mode === 'dismissed' && (
           <button type="button" className={styles.smallButton} onClick={() => restoreDismissed(finding.key)}>Restore</button>

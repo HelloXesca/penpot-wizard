@@ -305,6 +305,10 @@ describe('SRS-16 AC-11 FR-12.3: the log after a run', () => {
   })
 })
 
+const { QUESTION_SET } = await import('@/assets/judgeQuestions')
+const LOOK_NAMES = [...QUESTION_SET.firstLook.picture, ...QUESTION_SET.firstLook.inventory].map((q) => q.id)
+const LOOK_ID = new RegExp(`^((${LOOK_NAMES.join('|')})|(screen_kind|main_action|needs)=[a-z_]+)$`)
+
 describe('SRS-16 AC-11 NFR-8 (SRS-15 NFR-8): the storage budget over 2,000 runs', () => {
   it('SRS-16 AC-11: only known rule ids and integer fields, the file stays small and does not grow after 200 runs, nothing else is written', async () => {
     const r = rng(7)
@@ -324,7 +328,8 @@ describe('SRS-16 AC-11 NFR-8 (SRS-15 NFR-8): the storage budget over 2,000 runs'
     }
     const counts = JSON.parse(localStorage.getItem('beautyLint:file:f1')).counts
     for (const [rule, levels] of Object.entries(counts)) {
-      expect(rule === J_RUN || (rule.startsWith('J:') && JUDGE_QUESTION_IDS.includes(rule.slice(2))) || !rule.startsWith('J:'), rule).toBe(true)
+      // SRS-24 FR-8.3: the first look also counts its picture and inventory ids and the chosen options
+      expect(rule === J_RUN || (rule.startsWith('J:') && (JUDGE_QUESTION_IDS.includes(rule.slice(2)) || LOOK_ID.test(rule.slice(2)))) || !rule.startsWith('J:'), rule).toBe(true)
       for (const c of Object.values(levels)) for (const n of Object.values(c)) expect(Number.isInteger(n)).toBe(true)
     }
     const stored = localStorage.getItem('beautyLint:file:f1')

@@ -23,7 +23,7 @@ const { ClientQueryType } = await import('@/types/types')
 const { RUN_LIMIT_MS } = await import('@/utils/judgeCascade')
 const { OMIT } = await import('@/utils/__tests__/judgeCascadeFixtures')
 const { DecisionError } = await import('@/utils/decisionClient')
-const { rng } = await import('@/plugin/__tests__/beautyFixtures')
+const { rng, page, board, rect } = await import('@/plugin/__tests__/beautyFixtures')
 const { createWorld, balanceFinding, warningFinding, choice, noul, noNetwork, keysOf, ownKeysOf } = await import('./judgeWorld')
 
 const DIRECTOR = { turnId: 1, outcome: 'done', userStopped: false, directorId: 'dir', directorCanDismiss: true }
@@ -344,7 +344,7 @@ describe('SRS-16 AC-5 commit and cancel (FR-5.5, R-2)', () => {
 describe('SRS-16 AC-5 the context and the time limit (FR-4.2, FR-4.4)', () => {
   it('SRS-16 AC-5: Medium other without a remembered context; the tool\'s context in the same conversation, not in another', async () => {
     await decideAll()
-    expect(world.fx.calls[0].context).toMatch(/^Medium: other\./)
+    expect(world.fx.calls[0].context).toMatch(/ Medium: other\./) // SRS-24 FR-9.12: J-1 starts with fixed sentences
     expect(world.fx.calls[0].context).not.toMatch(/Category|mood/)
     reset()
     setup()
@@ -355,7 +355,7 @@ describe('SRS-16 AC-5 the context and the time limit (FR-4.2, FR-4.4)', () => {
     setup({ findings: { A: [balanceFinding('A')], B: [] }, fx: { answers: flagged() } }) // a new fake cache: the requests are made again
     await R.endSuggestionTurn(DIRECTOR)
     expect(world.fx.calls.length).toBeGreaterThan(0)
-    expect(world.fx.calls[0].context).toMatch(/^Medium: website\. Category: shoe shop\. Intended mood: calm\./)
+    expect(world.fx.calls[0].context).toMatch(/ Medium: website\. Category: shoe shop\. Intended mood: calm\./)
     // another conversation does not see it
     reset()
     setup()
@@ -367,7 +367,7 @@ describe('SRS-16 AC-5 the context and the time limit (FR-4.2, FR-4.4)', () => {
     setup({ findings: { A: [balanceFinding('A')], B: [] }, fx: { answers: flagged() } })
     resetTurnBudget()
     await R.endSuggestionTurn({ ...DIRECTOR, turnId: 2 })
-    expect(world.fx.calls[0].context).toMatch(/^Medium: other\./)
+    expect(world.fx.calls[0].context).toMatch(/ Medium: other\./) // SRS-24 FR-9.12: J-1 starts with fixed sentences
   })
 
   it('SRS-16 AC-5: a decide that never settles: the decision resolves by the 30 s limit with the maths review alone, and the request is aborted', async () => {
@@ -434,5 +434,129 @@ describe('SRS-16 AC-9 NFR-1: the judge never changes the maths review (property,
     expect(seen.noMaths).toBeGreaterThan(5)
     expect(seen.failed).toBeGreaterThan(20)
     expect(seen.answerKinds.size).toBe(ANSWERS.length)
+  })
+})
+
+describe('SRS-24 AC-19 FR-4.9 the impact at the end of the turn', () => {
+  const SUGG = /<beauty-suggestions>[\s\S]*?<\/beauty-suggestions>/
+  const HIGH = ' Impact: High, one of the first things you see.'
+  const gap = (key) => warningFinding('A', { key, rule: 'B-3', shapes: [{ id: 'a1' }] })
+  const high = { impact_b3: { type: 'score', score: 2.8, confidence: 0.4 } }
+  const turn = async (over = {}, judge = true) => {
+    reset()
+    touch()
+    setup({ guardrails: { reviewAfterTurn: true, judge }, findings: { A: [gap('kgap1'), balanceFinding('A')] }, ...over })
+    return decideAll()
+  }
+
+  it('SRS-24 AC-19: the suggestions block holds the impact; the keys and the count are those without the judge', async () => {
+    const off = await turn({ fx: { answers: flagged(high) } }, false)
+    const on = await turn({ fx: { answers: flagged(high) } })
+    const block = on.text.match(SUGG)[0]
+    expect(block).toContain(HIGH)
+    expect(block.replace(HIGH, '')).toBe(off.text.match(SUGG)[0])
+    expect(on.keys.slice(0, off.keys.length)).toEqual(off.keys)
+    expect(off.keys).toEqual(['kgap1'])
+  })
+
+  it.each(['J-1', 'J-3'])('SRS-24 AC-19: when the judge fails at %s, the block is that of a turn without it', async (stage) => {
+    const off = await turn({ fx: { answers: flagged(high) } }, false)
+    const on = await turn({ fx: { answers: flagged(high), failOn: (c) => (c.stage === stage ? new DecisionError('http', 'x', { status: 500 }) : null) } })
+    expect(on.text.match(SUGG)[0]).toBe(off.text.match(SUGG)[0])
+    expect(on.keys).toEqual(off.keys)
+  })
+
+  it('SRS-24 AC-19: a judge that never settles leaves the block without impact', async () => {
+    reset()
+    touch()
+    setup({ fx: { manual: true, answers: flagged(high) }, findings: { A: [gap('kgap1'), balanceFinding('A')] } })
+    await begin()
+    vi.useFakeTimers()
+    const p = R.endSuggestionTurn(DIRECTOR)
+    await vi.advanceTimersByTimeAsync(RUN_LIMIT_MS + 1500)
+    const r = await p
+    expect(r.keys).toEqual(['kgap1'])
+    expect(r.text).not.toContain('Impact:')
+  })
+
+  it('SRS-24 AC-19 FR-4.7: an impact kept from a beauty-judge run of the message is in the block when no end run is made', async () => {
+    reset()
+    touch()
+    setup({ fx: { answers: flagged(high) }, findings: { A: [gap('kgap1'), balanceFinding('A')] } })
+    await begin()
+    await runBeautyJudge({ shapeId: 'A', medium: 'website' })
+    const calls = world.fx.calls.length
+    const r = await R.endSuggestionTurn(DIRECTOR)
+    expect(world.fx.calls).toHaveLength(calls)
+    expect(r.text.match(SUGG)[0]).toContain(HIGH)
+  })
+})
+
+describe('SRS-24 AC-12 NFR-1: impact answers never change which findings the review gives (seeds 1..200)', () => {
+  const SUGG = /<beauty-suggestions>[\s\S]*?<\/beauty-suggestions>/
+
+  it('SRS-24 AC-12: the same keys and count with and without the judge; a review that exists stays', async () => {
+    const seen = { impact: 0, plain: 0 }
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const rnd = rng(seed)
+      const warns = Array.from({ length: 1 + Math.floor(rnd() * 3) }, (_, i) => warningFinding('A', {
+        key: `kw${seed}x${i}`, rule: ['B-3', 'B-1', 'B-4'][Math.floor(rnd() * 3)], shapes: [{ id: rnd() < 0.5 ? 'a1' : 'a-deep' }],
+      }))
+      const answer = () => (rnd() < 0.7 ? { type: 'score', score: rnd() * 3, confidence: rnd() } : null)
+      const answers = flagged({ impact_b3: answer(), impact_b1: answer() })
+      const results = {}
+      for (const judge of [false, true]) {
+        reset()
+        touch()
+        setup({ guardrails: { reviewAfterTurn: true, judge }, findings: { A: [...warns, balanceFinding('A')] }, fx: { answers } })
+        results[judge] = await decideAll()
+      }
+      const off = results[false]
+      const on = results[true]
+      if (!off) continue // no warning on a touched shape: there is no review without the judge
+      expect(on, `seed ${seed}`).not.toBeNull()
+      const lintKeys = on.keys.slice(0, off.keys.length)
+      expect([...lintKeys].sort(), `seed ${seed}`).toEqual([...off.keys].sort())
+      expect(on.count, `seed ${seed}`).toBeGreaterThanOrEqual(off.count)
+      expect(keysOf(on.text.match(SUGG)[0]), `seed ${seed}`).toEqual(lintKeys)
+      if (on.text.includes('Impact:')) seen.impact += 1
+      else seen.plain += 1
+    }
+    for (const [k, n] of Object.entries(seen)) expect(n, k).toBeGreaterThan(10)
+  })
+})
+
+describe('SRS-24 AC-25 FR-9.4: an almost empty picture at the end of the turn', () => {
+  const ENDED = 'Not judged: the picture is almost empty.'
+  const SEEN = 'The reviewer saw an almost empty picture. It may not show the design as it is.'
+  const enough = () => page([
+    board('A', 0, 0, 400, 300, [rect('a1', 0, 0, 10, 10), rect('a2', 20, 0, 10, 10), rect('a3', 40, 0, 10, 10)], { name: 'Screen A' }),
+  ])
+  const run = async ({ findings = [warningFinding('A', { rule: 'B-4', key: 'kwarn7' })], tree } = {}) => {
+    reset()
+    setup({ findings: { A: findings }, fx: { answers: flagged({ blank: noul(0.95) }) }, ...(tree ? { tree } : {}) })
+    return decideAll()
+  }
+
+  it('SRS-24 AC-25: not judged: the line goes with the lint block', async () => {
+    const r = await run()
+    expect(r.text).toContain('<beauty-suggestions>')
+    expect(r.text).toContain(`</beauty-suggestions>\n${ENDED}\n`)
+    expect(r.text).not.toContain('<beauty-judgements')
+    expect(world.fx.calls).toHaveLength(1)
+  })
+
+  it('SRS-24 AC-25: not judged and nothing else to say: no review turn', async () => {
+    expect(await run({ findings: [] })).toBeNull()
+    expect(world.fx.calls).toHaveLength(1)
+  })
+
+  it('SRS-24 AC-25: enough layers: the run goes on through runJudge and the other line is said, once', async () => {
+    const alone = await run({ tree: enough() })
+    expect(world.fx.calls.length).toBeGreaterThan(1)
+    expect(alone.text.split(SEEN)).toHaveLength(2)
+    const judged = await run({ tree: enough(), findings: [warningFinding('A', { rule: 'B-4', key: 'kwarn8' }), balanceFinding('A')] })
+    expect(judged.text).toContain('<beauty-judgements')
+    expect(judged.text.split(SEEN)).toHaveLength(2)
   })
 })

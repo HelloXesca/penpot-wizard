@@ -139,7 +139,7 @@ function runOf(over) {
     stages: ['J-0', 'J-1', 'J-2'], breakerStopped: false, failure: null,
     lint: { ok: true, reason: null, truncated: false, dropped: 0, findings: 0 },
     picture: { name: 'Home', width: 1440, height: 900, cut: false, shown: { width: 1440, height: 900 }, full: { width: 1440, height: 900 }, text: '1,440 \u00d7 900 px' },
-    breakers: [], pairs: [], profile: [], units: [], findings: [],
+    breakers: [], pairs: [], findingQuestions: [], firstLook: null, notJudged: false, profile: [], units: [], findings: [],
     leftOut: { units: 0, tooSmall: 0, pictureFailed: 0, confirmItems: 0, confirmChecks: 0 },
     requests: 4, cached: 0, requestLog: [], tokens: { input: 0, output: 0 }, cost: { reported: 0.0008, unknown: 0 }, ms: 0,
     ...over,
@@ -163,7 +163,7 @@ export function confirmedRun(ruleId) {
   return runOf({ findings: [x], units: [{ unitId: f.owner.id, name: f.owner.name, checks: [check] }], lint: { ok: true, reason: null, truncated: false, dropped: 0, findings: 1 } });
 }
 
-/** A run with one opinion row: a breaker ('breaker' | 'unsureItem') or a pair ('perceptual' | 'unsureItem'). */
+/** A run with one opinion row: a breaker ('breaker' | 'unsureItem'), a pair or a finding question ('perceptual' | 'unsureItem'). */
 export function opinionRun(questionId, outcome) {
   const unsure = outcome === 'unsureItem';
   const breaker = QUESTION_SET.breakers.find((q) => q.id === questionId);
@@ -174,8 +174,17 @@ export function opinionRun(questionId, outcome) {
       confirm: null, judge: unsure ? 'unsure' : 'flags', outcome,
     }] });
   }
+  const look = QUESTION_SET.firstLook.findings.find((q) => q.id === questionId);
+  if (look) {
+    const judge = unsure ? 'unsure' : 'flags';
+    const p = unsure ? 0.5 : 0.92;
+    const row = look.type === 'choice'
+      ? { type: 'choice', option: 'several_compete', answer: { type: 'choice', value: 'several_compete', confidence: 0.9 } }
+      : { type: 'noul', answer: { type: 'noul', p }, verdict: unsure ? 'unsure' : 'yes' };
+    return runOf({ findingQuestions: [{ id: questionId, ...row, judge0: judge, confirm: null, judge, answered: true, outcome }] });
+  }
   const main = QUESTION_SET.main.find((q) => q.id === questionId && q.twin);
-  if (!main) throw new Error(`opinionRun: ${questionId} is not a breaker or a pair`);
+  if (!main) throw new Error(`opinionRun: ${questionId} is not a breaker, a pair or a finding question`);
   const score = main.type === 'score';
   const q = unsure ? (score ? 1.5 : 0.5) : (score ? 0.8 : 0.1);
   const t = unsure ? 0.5 : 0.9;

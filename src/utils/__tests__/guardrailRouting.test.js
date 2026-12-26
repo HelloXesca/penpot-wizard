@@ -4,7 +4,7 @@ import { GUARDRAIL_RULES } from '../guardrailRules';
 import { ORDER } from '../judgeBlock';
 import {
   LEVEL_WORD, JUDGE_CHANNEL_ROUTE, lintLevel, outcomeLevel, routedLevel, typeOk, ruleActive, routeDraw, routeRequest,
-  routeEnd, routeShow, routes, opinionGate, ruleRuns, lintRuleIds, lintWanted, showListEnabled, rulesOffNames, askSet, endJudgeWanted,
+  routeEnd, routeShow, routes, opinionGate, ruleRuns, lintRuleIds, lintWanted, showListEnabled, showWanted, rulesOffNames, askSet, endJudgeWanted,
 } from '../guardrailRouting';
 
 const D = emptyGuardrailsV2();
@@ -76,10 +76,12 @@ describe('SRS-20 AC-5 routes', () => {
     expect(routeRequest(D, 'B-6', 'hint')).toBe(true);
     expect(routeRequest(D, 'B-6', 'issue')).toBe(false); // not reported
   });
-  it('SRS-20 AC-5 Show me is locked for opinion rules and the confirmed Warning, and needs Lint on', () => {
+  it('SRS-20 AC-5 Show me routes both types; Lint off takes the lint rules, Opinion off the judged ones', () => {
     expect(routeShow(D, 'B-1', 'warning')).toBe(true);
-    expect(routeShow(D, 'J:overlap', 'issue')).toBe(false);
-    expect(routeShow(D, 'B-7', 'warning')).toBe(false);
+    expect(routeShow(D, 'J:overlap', 'issue')).toBe(true);
+    expect(routeShow(D, 'B-7', 'warning')).toBe(true);
+    expect(routeShow(withTypeOn(D, 'opinion', false), 'J:overlap', 'issue')).toBe(false);
+    expect(routeShow(withTypeOn(D, 'opinion', false), 'B-7', 'warning')).toBe(false);
     expect(routeShow(withTypeOn(D, 'lint', false), 'B-1', 'warning')).toBe(false);
     expect(routeShow(D, 'B-1', 'hint')).toBe(false);
   });
@@ -120,12 +122,13 @@ describe('SRS-20 AC-7 gate and run sets', () => {
     expect(req.breakers.sort()).toEqual(['broken', 'clash', 'overlap', 'unreadable']);
     expect(req.pairs.length).toBe(9);
     expect(req.checkRules).toEqual(lintRuleIds(D));
-    expect(askSet(D, 'end')).toEqual({ breakers: [], pairs: [], checkRules: [] });
+    expect(req.findings).toEqual(['main_action', 'cut_off', 'placeholder', 'uneven', 'stray', 'stretched']); // SRS-24 AC-28
+    expect(askSet(D, 'end')).toEqual({ breakers: [], pairs: [], findings: [], checkRules: [] });
     const end = sw(D, 'J:clash', 'issue', 'end', true);
     expect(askSet(end, 'end').breakers).toEqual(['clash']);
     const off = allOff(D, 'J:overlap');
     expect(askSet(off, 'request').breakers).not.toContain('overlap');
-    expect(askSet(withTypeOn(D, 'opinion', false), 'request')).toEqual({ breakers: [], pairs: [], checkRules: [] });
+    expect(askSet(withTypeOn(D, 'opinion', false), 'request')).toEqual({ breakers: [], pairs: [], findings: [], checkRules: [] });
     const lintEnd = sw(D, 'B-7', 'warning', 'end', true);
     expect(askSet(lintEnd, 'end').checkRules).toEqual(['B-7']);
   });
@@ -136,6 +139,12 @@ describe('SRS-20 AC-7 gate and run sets', () => {
     expect(endJudgeWanted(sw(D, 'B-6', 'warning', 'end', true))).toBe(false);
     expect(endJudgeWanted(withTypeOn(sw(D, 'B-7', 'warning', 'end', true), 'opinion', false))).toBe(false);
     expect(endJudgeWanted(withTypeOn(sw(D, 'B-7', 'warning', 'end', true), 'lint', false))).toBe(false);
+  });
+  it('SRS-24 AC-28: finding rules are asked as the others, by their switches', () => {
+    expect(askSet(allOff(D, 'J:stray'), 'request').findings).toEqual(['main_action', 'cut_off', 'placeholder', 'uneven', 'stretched']);
+    const end = sw(D, 'J:stray', 'warning', 'end', true);
+    expect(askSet(end, 'end').findings).toEqual(['stray']);
+    expect(endJudgeWanted(end)).toBe(true);
   });
   it('SRS-20 AC-7 lintRuleIds: defaults run every lint rule except B-10T, Lint off gives none', () => {
     const lint = GUARDRAIL_RULES.filter((r) => r.type === 'lint').map((r) => r.id);
@@ -150,7 +159,26 @@ describe('SRS-20 AC-7 gate and run sets', () => {
     expect(lintWanted(D, ['end'])).toBe(false);
     expect(lintWanted(D, ['send', 'end'])).toBe(true);
     expect(showListEnabled(D)).toBe(true);
-    expect(showListEnabled(withTypeOn(D, 'lint', false))).toBe(false);
+    expect(showListEnabled(withTypeOn(D, 'lint', false))).toBe(true); // SRS-24 FR-6.8: Opinion findings are listed
+    expect(showListEnabled(withTypeOn(withTypeOn(D, 'lint', false), 'opinion', false))).toBe(false);
     expect(lintWanted(withTypeOn(D, 'lint', false))).toBe(false);
+  });
+});
+
+describe('SRS-24 AC-16 Show me keeps a rule on', () => {
+  it('SRS-24 AC-16: with only Show me on the rule is on, asked on request and not at the end of the turn', () => {
+    let v = D;
+    for (const l of ['warning', 'hint']) for (const c of ['send', 'end']) v = sw(v, 'J:structure', l, c, false);
+    expect(ruleActive(v, 'J:structure')).toBe(true);
+    expect(askSet(v, 'request').pairs).toContain('structure');
+    expect(askSet(v, 'end').pairs).not.toContain('structure');
+    expect(ruleActive(sw(v, 'J:structure', 'warning', 'show', false), 'J:structure')).toBe(false);
+  });
+  it('SRS-24 AC-16: showWanted per type; an unreported level is never shown', () => {
+    expect([showWanted(D, 'lint'), showWanted(D, 'opinion')]).toEqual([true, true]);
+    expect(showWanted(withTypeOn(D, 'opinion', false), 'opinion')).toBe(false);
+    expect(showWanted(withTypeOn(D, 'lint', false), 'lint')).toBe(false);
+    expect(showWanted(withTypeOn(D, 'lint', false), 'opinion')).toBe(true);
+    expect(routeShow(D, 'J:overlap', 'warning')).toBe(false);
   });
 });

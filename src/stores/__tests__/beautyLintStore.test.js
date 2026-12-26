@@ -1,4 +1,5 @@
 // SRS-15 AC-7, AC-8, AC-20: the beauty lint store (FR-5.3, FR-6, FR-7, FR-8, FR-22).
+import { causeText } from '@/assets/findingTexts'
 import './beautyMemoryStorage'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { ClientQueryType, PluginMessageType } from '@/types/types'
@@ -411,15 +412,15 @@ describe('SRS-16 AC-9 FR-9.5 judgements given, dismissed and restored', () => {
     const d = store.$beautyView.get().dismissed
     expect(d).toHaveLength(1)
     expect(d[0]).toMatchObject({ key: 'jabc1', rule: 'J:focal_point', level: 'judge', dismissReason: 'on purpose', judge: true, shapes: [], owner: { path: [] } })
-    expect(d[0].message).toContain('no clear focal point')
+    expect(d[0].message).toBe(ruleById('J:focal_point').summary.replace(/\.$/, '')) // SRS-24 FR-6.2: not the stored label
     store.restoreDismissed('jabc1')
     expect(store.$beautyView.get().dismissed).toHaveLength(0)
     expect(store.$beautyLogView.get().file['J:focal_point'].judge.restoredByUser).toBe(1)
   })
 
-  it('SRS-16 AC-9 FR-9.5: a dismissed judgement without a stored label gets a plain message', async () => {
+  it('SRS-16 AC-9 FR-9.5: a dismissed judgement of a rule that is gone gets a plain message', async () => {
     store.initBeautyLint(); await settle()
-    store.recordGiven('c1', [J('jabc2', { label: undefined })], {})
+    store.recordGiven('c1', [J('jabc2', { rule: 'J:gone', label: undefined })], {})
     store.dismissSuggestion({ key: 'jabc2', reason: 'r', conversationId: 'c1' })
     expect(store.$beautyView.get().dismissed[0].message).toBe('A judgement of the design judge')
   })
@@ -460,5 +461,358 @@ describe('SRS-16 AC-9 FR-9.5 judgements given, dismissed and restored', () => {
     findings = []
     await store.checkAgain()
     expect(store.$beautyLogView.get().file['B-1'].warning.fixedByAgent).toBe(1)
+  })
+})
+
+// ---------------------------------------------------------------- SRS-24: Opinion findings in the list
+const { QUESTION_SET } = await import('@/assets/judgeQuestions')
+const { breakerRow, pairRow, runOf, judged } = await import('@/utils/__tests__/judgeBlockFixtures')
+const { ruleById } = await import('@/utils/guardrailRules')
+const { emptyGuardrailsV2, withLevelSwitch, withTypeOn } = await import('@/utils/guardrailSettings')
+
+describe('SRS-24 AC-15, AC-16 Opinion findings in the list (FR-6.5 to FR-6.9)', () => {
+  const structure = () => runOf({ pairs: [pairRow('structure', 0.2, 0.9)] })
+  const record = (run = structure(), over = {}) => store.recordOpinionRun({
+    run, screen: { id: 'A', name: 'Screen A' }, pageId: 'p', fingerprint: 'fp1', startedAt: Date.now(), ...over,
+  })
+  const view = () => store.$beautyView.get()
+  const off = (v2, id, level, col) => withLevelSwitch(v2, id, level, col, false)
+
+  beforeEach(() => {
+    settings.$guardrailsV2.set(emptyGuardrailsV2())
+    store.__reloadBeautyFile('f24')
+    vi.setSystemTime(1000)
+  })
+
+  it('SRS-24 AC-16: the list holds Opinion findings without a lint result, and none with Opinion off', () => {
+    record()
+    expect(view().warnings.map((f) => f.name)).toEqual(['Unclear structure'])
+    expect(view().counts).toEqual({ issues: 0, warnings: 1, hints: 0 })
+    settings.$guardrailsV2.set(withTypeOn(emptyGuardrailsV2(), 'opinion', false))
+    expect(view().warnings).toEqual([])
+    settings.$guardrailsV2.set(off(emptyGuardrailsV2(), 'J:structure', 'warning', 'show'))
+    expect(view().warnings).toEqual([])
+  })
+
+  it('SRS-24 AC-15: an ignored finding stays ignored after an edit, a new run and a reload; Restore brings it back', () => {
+    record()
+    store.ignoreFinding(view().warnings[0], 'not-a-problem')
+    expect(view().warnings).toEqual([])
+    expect(view().ignored.map((f) => [f.key, f.ignoredReason])).toEqual([['J:structure@A', 'not-a-problem']])
+    record(structure(), { fingerprint: 'fp2' })
+    expect(view().warnings).toEqual([])
+    store.__reloadBeautyFile('f24')
+    expect(view().ignored[0]).toMatchObject({ name: 'Unclear structure', owner: { path: ['Screen A'] } })
+    store.restoreIgnored(view().ignored[0].ignoreKey)
+    expect(view().ignored).toEqual([])
+    expect(view().warnings).toHaveLength(1)
+  })
+
+  it('SRS-24 AC-15: a dismissed judgement hides the card and is listed with the rule name, not its id', () => {
+    record()
+    const { key } = view().warnings[0]
+    store.$beautyFile.set({ ...store.$beautyFile.get(), dismissed: { [key]: { rule: 'J:structure', level: 'judge', reason: 'r', at: 1 } } })
+    expect(view().warnings).toEqual([])
+    expect(view().dismissed[0].name).toBe('Unclear structure')
+    store.restoreDismissed(key)
+    expect(view().warnings).toHaveLength(1)
+  })
+
+  it('SRS-24 AC-15: a save makes entries out of date, also one that arrives during a run', () => {
+    store.initBeautyLint()
+    record()
+    expect(view().warnings[0].stale).toBe(false)
+    const startedAt = Date.now()
+    vi.setSystemTime(2000)
+    post(CONTENT_SAVE)
+    expect(view().warnings[0].stale).toBe(true)
+    record(structure(), { startedAt })
+    expect(view().warnings[0].stale).toBe(true)
+    vi.setSystemTime(3000)
+    record()
+    expect(view().warnings[0].stale).toBe(false)
+    post(PluginMessageType.FILE_CHANGE, { event: 'restore' })
+    expect(view().warnings[0].stale).toBe(true)
+  })
+
+  it('SRS-24 AC-15: an entry shows on its own page only; another file and a file change clear the list', async () => {
+    store.initBeautyLint()
+    record()
+    post(PluginMessageType.PAGE_CHANGE, { pageId: 'p2' })
+    expect(view().warnings).toEqual([])
+    post(PluginMessageType.PAGE_CHANGE, { pageId: 'p' })
+    expect(view().warnings).toHaveLength(1)
+    $fileSkills.set({ ...$fileSkills.get(), fileId: 'file2' })
+    expect(Object.keys(store.$opinionList.get().items)).toEqual([])
+    record()
+    post(PluginMessageType.FILE_CHANGE, { event: 'filechange' })
+    expect(Object.keys(store.$opinionList.get().items)).toEqual([])
+  })
+
+  it('SRS-24 AC-15: a confirmed hint is one card, a Warning, else a Hint by the Show me switches', async () => {
+    const yes = judged({ rule: 'B-7', level: 'hint', over: { key: 'k1' } })
+    findings = [F('k1', { rule: 'B-7', level: 'hint' })]
+    const shown = (v2) => {
+      settings.$guardrailsV2.set(v2)
+      return [view().warnings.length, view().hints.length]
+    }
+    const hintOn = withLevelSwitch(emptyGuardrailsV2(), 'B-7', 'hint', 'show', true)
+    settings.$guardrailsV2.set(hintOn)
+    await store.checkAgain()
+    record(runOf({ entries: [yes] }))
+    expect(shown(hintOn)).toEqual([1, 0])
+    expect(view().warnings[0]).toMatchObject({ key: 'k1', level: 'hint', shownLevel: 'warning', confirmed: true })
+    expect(shown(off(hintOn, 'B-7', 'warning', 'show'))).toEqual([0, 1])
+    expect(shown(off(off(hintOn, 'B-7', 'warning', 'show'), 'B-7', 'hint', 'show'))).toEqual([0, 0])
+    expect(shown(withTypeOn(hintOn, 'opinion', false))).toEqual([0, 1])
+    expect(shown(hintOn)).toEqual([1, 0])
+    findings = []
+    await store.checkAgain()
+    expect(shown(hintOn)).toEqual([0, 0])
+  })
+
+  it('SRS-24 AC-15: a pair that the agent gets folded into a confirmed line keeps its own card', async () => {
+    const yes = judged({ rule: 'B-7', level: 'hint', over: { key: 'k1' } })
+    findings = [F('k1', { rule: 'B-7', level: 'hint' })]
+    await store.checkAgain()
+    record(runOf({ entries: [yes], pairs: [pairRow('structure', 0.2, 0.9)] }))
+    expect(view().warnings.map((f) => f.rule)).toEqual(['B-7', 'J:structure'])
+  })
+
+  it('SRS-24 AC-15, FR-6.9: Check again lints only and leaves the entries', async () => {
+    record(runOf({ breakers: [breakerRow('clash', 0.9)], version: QUESTION_SET.version }))
+    const before = store.$opinionList.get()
+    await store.checkAgain()
+    expect(runner).toHaveBeenCalledTimes(1)
+    expect(store.$opinionList.get()).toBe(before)
+    expect(view().issues).toHaveLength(1)
+  })
+
+  it('SRS-24 AC-14 FR-6.2: a dismissed judgement is listed with the rule summary, not with the stored numbers', () => {
+    const label = 'the structure is unclear (structure 0.4 of 3, too dense 0.90)' // as stored by an earlier version
+    store.$beautyFile.set({ ...store.$beautyFile.get(), dismissed: { jk1: { rule: 'J:structure', level: 'judge', reason: 'r', at: 1, label } } })
+    const [d] = view().dismissed
+    expect(d.message).toBe(ruleById('J:structure').summary.replace(/\.$/, ''))
+    expect(d.message).not.toMatch(/\d/)
+  })
+
+  it('SRS-24 AC-15 FR-6.7: a confirmation goes when the finding is gone from a whole page lint, so it returns as a Hint', async () => {
+    const hint = () => F('k1', { rule: 'B-7', level: 'hint' })
+    settings.$guardrailsV2.set(withLevelSwitch(emptyGuardrailsV2(), 'B-7', 'hint', 'show', true))
+    findings = [hint()]
+    store.initBeautyLint()
+    await settle()
+    record(runOf({ entries: [judged({ rule: 'B-7', level: 'hint', over: { key: 'k1' } })] }))
+    const confirmed = () => Object.keys(store.$opinionList.get().confirmed)
+    findings = []
+    const lint = async (over) => {
+      runner.mockImplementationOnce(async (req) => reply(req, over))
+      await store.checkAgain()
+    }
+    // a lint that could not have returned the finding removes nothing
+    await lint({ truncated: true })
+    await lint({ dropped: 3 })
+    await lint({ scope: { kind: 'page', pageId: 'p2', pageName: 'Other' } })
+    await lint({ rules: ['B-1'] })
+    select(['a'])
+    await settle()
+    expect(store.$beautyLint.get().result.scope.kind).toBe('selection')
+    expect(confirmed()).toEqual(['k1'])
+    select([])
+    await settle()
+    expect(confirmed()).toEqual([])
+    findings = [hint()]
+    await store.checkAgain()
+    expect(view().warnings).toEqual([])
+    expect(view().hints.map((f) => [f.key, f.confirmed])).toEqual([['k1', undefined]])
+  })
+})
+
+describe('SRS-24 AC-19, AC-12 the impact of lint findings in the store', () => {
+  const impacts = (level, over = {}) => [{ unitId: 'u1', rule: 'B-7', subject: 'B-7', answered: true, level, keys: ['k2'], ...over }]
+  const record = (level, over) => store.recordOpinionRun({
+    run: { ...runOf({}), impacts: impacts(level, over) }, screen: { id: 'A', name: 'Screen A' }, pageId: 'p', fingerprint: 'fp1', startedAt: Date.now(),
+  })
+  const view = () => store.$beautyView.get()
+  const keys = (cards) => cards.map((f) => f.key)
+
+  beforeEach(async () => {
+    settings.$guardrailsV2.set(withLevelSwitch(emptyGuardrailsV2(), 'B-7', 'hint', 'show', true))
+    store.__reloadBeautyFile('f24')
+    findings = ['k1', 'k2', 'k3', 'k4'].map((k) => F(k, { rule: 'B-7', ...(k === 'k4' ? { level: 'hint' } : {}) }))
+    await store.checkAgain()
+  })
+
+  it('SRS-24 AC-12 FR-4.6: High moves to the top of its level, also in the unit tree; counts stay', () => {
+    const before = view()
+    record('medium')
+    expect(keys(view().warnings)).toEqual(['k1', 'k2', 'k3'])
+    record('low')
+    expect(keys(view().warnings)).toEqual(['k1', 'k2', 'k3'])
+    record('high')
+    expect(keys(view().warnings)).toEqual(['k2', 'k1', 'k3'])
+    expect(view().warnings[0].impact).toBe('high')
+    expect('impact' in view().warnings[1]).toBe(false)
+    expect(keys(view().tree[0].findings)).toEqual(['k2', 'k1', 'k3', 'k4'])
+    expect(view().counts).toEqual(before.counts)
+    expect(view().ignored).toEqual(before.ignored)
+    expect(view().dismissed).toEqual(before.dismissed)
+    record('high', { keys: ['k4'] })
+    expect(keys(view().hints)).toEqual(['k4'])
+    expect(keys(view().warnings)).toEqual(['k1', 'k2', 'k3'])
+  })
+
+  it('SRS-24 AC-19 FR-4.7: a page change keeps it, another file and a file change clear it, nothing is saved', async () => {
+    store.initBeautyLint()
+    record('high')
+    expect(store.impactOfFinding({ key: 'k2' })).toBe('high')
+    store.ignoreFinding(view().warnings.at(-1), 'hide')
+    expect(localStorage.getItem('beautyLint:file:f24')).not.toContain('impacts')
+    post(PluginMessageType.PAGE_CHANGE, { pageId: 'p2' })
+    expect(store.impactOfFinding({ key: 'k2' })).toBe('high')
+    post(PluginMessageType.FILE_CHANGE, { event: 'filechange' })
+    expect(store.impactOfFinding({ key: 'k2' })).toBeNull()
+    record('high')
+    $fileSkills.set({ ...$fileSkills.get(), fileId: 'file9' })
+    expect(store.impactOfFinding({ key: 'k2' })).toBeNull()
+  })
+
+  it('SRS-24 AC-18: countImpact counts lint rules under their level and refuses the rest', () => {
+    store.countImpact([['B-1', 'warning', 'impactHigh', 1], ['J:clash', 'warning', 'impactHigh', 1], ['B-1', 'warning', 'shown', 5], ['B-1', 'warning', 'impactLow', 0]])
+    const { file } = store.$beautyLogView.get()
+    expect(file['B-1'].warning.impactHigh).toBe(1)
+    expect(file['B-1'].warning.impactLow ?? 0).toBe(0)
+    expect(file['J:clash']).toBeUndefined()
+  })
+})
+
+describe('SRS-24 AC-14 a dismissed judgement keeps the name of its screen', () => {
+  const item = { key: 'jxyz1', own: true, rule: 'J:structure', unitId: 'screen', outcome: 'perceptual', path: ['Checkout'], text: 'the structure is unclear (structure 0.4 of 3)' }
+
+  it('SRS-24 AC-14 FR-6.2: the card shows the screen as its path, also after a reload; an older record has none', async () => {
+    const { givenRecord } = await import('@/utils/judgeBlock')
+    store.__reloadBeautyFile('f24')
+    store.recordGiven('c1', [givenRecord(item)])
+    store.dismissSuggestion({ key: 'jxyz1', reason: 'meant', conversationId: 'c1' })
+    const card = () => store.$beautyView.get().dismissed[0]
+    expect(card().owner.path).toEqual(['Checkout'])
+    store.__reloadBeautyFile('f24')
+    expect(card().owner.path).toEqual(['Checkout'])
+    store.$beautyFile.set({ ...store.$beautyFile.get(), dismissed: { jk1: { rule: 'J:structure', level: 'judge', reason: 'r', at: 1, label: 'x, Home: y' } } })
+    expect(card().owner.path).toEqual([])
+  })
+})
+
+describe('SRS-24 AC-27, AC-32 the first look in the list', () => {
+  const entry = (question, over = {}) => {
+    const screenId = over.screenId ?? 'u1'
+    return {
+      id: `${screenId}|${question}`, key: `j${question}${screenId}`, ignoreKey: `J:${question}@${screenId}`, rule: `J:${question}`, question,
+      outcome: 'perceptual', level: 'warning', screenId, screenName: 'Home', pageId: 'p', at: 1, stale: false, ...over,
+    }
+  }
+  const info = (screenId, pageId) => ({ screenId, screenName: screenId, pageId, lines: ['Judged as: a form.'], at: 1 })
+  const state = (entries, extra = {}) => ({ pageId: 'p', items: Object.fromEntries(entries.map((e) => [e.id, e])), confirmed: {}, impacts: {}, info: {}, ...extra })
+  const view = (opinion, ignored = {}, v2 = emptyGuardrailsV2()) => store.buildView({ result: null }, { ignored, dismissed: {} }, v2, opinion)
+  const rulesOf = (v) => [...v.issues, ...v.warnings, ...v.hints].map((c) => c.rule).sort()
+
+  it('SRS-24 AC-27: one fault is one card per screen; a hidden host merges nothing', () => {
+    const overlap = entry('overlap', { outcome: 'breaker', level: 'issue' })
+    const cut = entry('cut_off')
+    expect(rulesOf(view(state([overlap, cut])))).toEqual(['J:overlap'])
+    expect(rulesOf(view(state([overlap, cut]), { 'J:overlap@u1': { rule: 'J:overlap', level: 'issue', reason: 'hide', at: 1 } }))).toEqual(['J:cut_off'])
+    const off = withLevelSwitch(emptyGuardrailsV2(), 'J:overlap', 'issue', 'show', false)
+    expect(rulesOf(view(state([overlap, cut]), {}, off))).toEqual(['J:cut_off'])
+    expect(rulesOf(view(state([overlap, entry('cut_off', { screenId: 'u2' })])))).toEqual(['J:cut_off', 'J:overlap'])
+  })
+
+  it('SRS-24 AC-27: the card of the focal point takes the What and the Try of the main action', () => {
+    const [card] = view(state([entry('focal_point'), entry('main_action', { option: 'several_compete' })])).warnings
+    expect(card).toMatchObject({ rule: 'J:focal_point', message: 'Several actions look equally important', fix: { text: 'Keep one main button and calm the others' } })
+  })
+
+  it('SRS-24 AC-32: the view holds the lines of the page on screen, only while an Opinion finding can show', () => {
+    const s = state([], { info: { a: info('a', 'p'), b: info('b', 'other') } })
+    expect(view(s).info.map((r) => r.screenId)).toEqual(['a'])
+    expect(view(s, {}, withTypeOn(emptyGuardrailsV2(), 'opinion', false)).info).toEqual([])
+    expect(view(state([])).info).toEqual([])
+  })
+})
+
+describe('SRS-24 AC-12, AC-15, AC-27 Opinion cards with what the follow-up found', () => {
+  const PLACE = { id: 'p1', name: 'Pro', path: ['Plans', 'Pro'] }
+  const detail = (over = {}) => ({ cause: null, place: PLACE, whole: false, impact: null, sharper: false, ...over })
+  const look = (id, d) => ({ id, type: 'noul', judge0: 'flags', judge: 'flags', answered: true, outcome: 'perceptual', answer: { type: 'noul', p: 0.9 }, detail: d })
+  const record = (run) => store.recordOpinionRun({ run, screen: { id: 'A', name: 'Screen A' }, pageId: 'p', fingerprint: 'fp1', startedAt: Date.now() })
+  const view = () => store.$beautyView.get()
+  const notice = () => store.$beautyLint.get().notice
+
+  beforeEach(() => {
+    settings.$guardrailsV2.set(emptyGuardrailsV2())
+    store.__reloadBeautyFile('f24p6')
+  })
+
+  it('SRS-24 AC-15 FR-6.5: Show goes to the place; a place that is gone falls back to the screen with a notice', async () => {
+    record(runOf({ pairs: [{ ...pairRow('structure', 0.2, 0.9), detail: detail() }] }))
+    const [card] = view().warnings
+    const shown = () => calls.filter((c) => c.type === ClientQueryType.FOCUS_SHAPES).map((c) => c.payload.shapeIds)
+    await store.showFinding(card)
+    expect(shown()).toEqual([['p1']])
+    calls = []
+    const reply = (gone, message) => (type, payload) => { calls.push({ type, payload }); return Promise.resolve(payload.shapeIds[0] === gone ? { success: false, message } : { success: true }) }
+    store.__setBeautyTransport(reply('p1', 'Shapes not found: p1.'))
+    runner.mockClear()
+    expect(await store.showFinding(card)).toBe(true)
+    expect(shown()).toEqual([['p1'], ['A']])
+    expect(notice()).toBe('That part is no longer there. Showing the screen.')
+    await settle(2000)
+    expect(runner).not.toHaveBeenCalled()
+    // any other failure is the usual one of Show: no second call and no word about the part
+    calls = []
+    store.__setBeautyTransport(reply('p1', 'The plugin did not answer in time.'))
+    expect(await store.showFinding(card)).toBe(false)
+    expect(shown()).toEqual([['p1']])
+    expect(notice()).toBe("Couldn't show these shapes. They may have been deleted.")
+    calls = []
+    store.__setBeautyTransport((type, payload) => { calls.push({ type, payload }); return Promise.reject(new Error('gone')) })
+    expect(await store.showFinding(card)).toBe(false)
+    expect(notice()).toBe("Couldn't show these shapes. They may have been deleted.")
+  })
+
+  it('SRS-24 AC-15: Ignore and Restore of a card with a place go by screen and question', () => {
+    record(runOf({ pairs: [{ ...pairRow('structure', 0.2, 0.9), detail: detail() }] }))
+    store.ignoreFinding(view().warnings[0], 'not-a-problem')
+    expect(view().warnings).toEqual([])
+    expect(view().ignored.map((f) => f.key)).toEqual(['J:structure@A'])
+    store.restoreIgnored('J:structure@A')
+    expect(view().warnings[0].place).toEqual({ id: 'p1', name: 'Pro' })
+  })
+
+  it('SRS-24 AC-12: a High Opinion Warning is first among the Warnings', () => {
+    record(runOf({ pairs: [pairRow('structure', 0.2, 0.9), { ...pairRow('similarity', 0.2, 0.9), detail: detail({ impact: 'high' }) }] }))
+    expect(view().warnings.map((f) => f.rule)).toEqual(['J:similarity', 'J:structure'])
+    expect(view().counts.warnings).toBe(2)
+  })
+
+  it('SRS-24 AC-27 FR-9.7: the words of main_action never replace a known cause of focal_point', () => {
+    const main = { ...look('main_action', detail()), option: 'hard_to_find' }
+    const focal = (cause) => ({ ...pairRow('focal_point', 0.2, 0.9), detail: detail({ cause }) })
+    record(runOf({ pairs: [focal(null)], findingQuestions: [main] }))
+    const [unclear] = view().warnings
+    store.__reloadBeautyFile('f24focal')
+    record(runOf({ pairs: [focal('texts')], findingQuestions: [main] }))
+    const [known] = view().warnings
+    expect(view().warnings).toHaveLength(1)
+    expect(known.message).not.toBe(unclear.message)
+    expect(known.message).toBe(causeText('focal_point', 'texts').what)
+  })
+
+  it('SRS-24 AC-27: uneven and a placeholder at its place are one card with both sentences', () => {
+    record(runOf({ findingQuestions: [look('uneven', detail()), look('placeholder', detail())] }))
+    expect(view().warnings.map((f) => f.rule)).toEqual(['J:uneven'])
+    expect(view().warnings[0].also).toHaveLength(1)
+    store.ignoreFinding(view().warnings[0], 'not-a-problem')
+    expect(view().warnings.map((f) => f.rule)).toEqual(['J:placeholder'])
+    expect(view().warnings[0]).not.toHaveProperty('also')
   })
 })

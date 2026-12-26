@@ -1,15 +1,23 @@
 // SRS-15 FR-5.6, FR-21: pure helpers for what the beauty check says to the agent. No store
 // imports: the tools and the tests pass state in.
 import { ruleName } from './beautyRulesInfo';
+import { effectOf, IMPACT_TEXT } from '../assets/findingTexts';
+import { highFirst } from './judgeImpact';
 import { LEVELS } from './guardrailRules';
 import { LEVEL_WORD, lintLevel, routes, routeRequest } from './guardrailRouting';
 
 export const SUGGESTION_MAX = 15;
-export const SUGGESTION_MAX_CHARS = 3000;
+export const SUGGESTION_MAX_CHARS = 5000;
 export const CHECK_MAX = 40;
-export const CHECK_MAX_CHARS = 8000;
+export const CHECK_MAX_CHARS = 12000;
 const REASON_MAX_CHARS = 120;
-const LINE_MAX_CHARS = 400;
+export const LINE_MAX_CHARS = 480;
+const WHY = ' Why it matters: ';
+const IMPACT = ' Impact: ';
+// The limits from before SRS-24. A block with effects must not list fewer findings than these gave (SRS-24 FR-7.4).
+const OLD_LINE_MAX_CHARS = 400;
+const OLD_SUGGESTION_MAX_CHARS = 3000;
+const OLD_CHECK_MAX_CHARS = 8000;
 const KEY_RE = /^k[0-9a-z]{1,13}$/;
 
 export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -143,60 +151,124 @@ function cleanDeep(v) {
 const stop = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
 /** A-1: "ids" comes first in the JSON, with the shape to fix first. */
-function jsonOf(f, withMeasured = true) {
+export function jsonOf(f, withMeasured = true) {
   const ids = findingShapeIds(f);
   const first = f.fix?.shapeId && ids.includes(f.fix.shapeId) ? [f.fix.shapeId, ...ids.filter((i) => i !== f.fix.shapeId)] : ids;
   const body = { ids: first.map((i) => cleanLine(i)), ...(withMeasured ? cleanDeep(f.measured ?? {}) : {}) };
   return JSON.stringify(body);
 }
 
-function lineOf(f, mode = 0, { tag = LEVEL_WORD[lintLevel(f)], keyed = true, brief = false } = {}) {
+/**
+ * One finding. SRS-24 FR-7.4: a line over its limit loses the effect, then the measured numbers, then the fix, then
+ * the impact, and last the end of its message. The ids are never cut. `rich` false is the line from before SRS-24: a
+ * lower limit, no effect, and a message cut as if the fix were still there.
+ */
+function lineOf(f, { tag = LEVEL_WORD[lintLevel(f)], keyed = true, brief = false, rich = true, withEffect = false, impact = null } = {}) {
+  const limit = rich ? LINE_MAX_CHARS : OLD_LINE_MAX_CHARS;
   const path = (f.owner?.path ?? []).map(cleanLine).join(' \u203a ');
-  let message = stop(cleanLine(f.message));
+  const message = stop(cleanLine(f.message));
   const fix = !brief && f.fix?.text ? ` Fix: ${stop(cleanLine(f.fix.text))}` : '';
+  const effect = withEffect && !brief ? effectOf(f) : '';
+  const why = effect ? `${WHY}${effect}` : '';
+  const imp = !brief && impact ? `${IMPACT}${IMPACT_TEXT[impact]}.` : '';
   const head = `- ${keyed ? `[${f.key}] ` : ''}${cleanLine(ruleName(f))} (${tag}), ${path}: `;
-  let line = `${head}${message}${fix} ${jsonOf(f, mode === 0 && !brief)}`;
-  if (line.length > LINE_MAX_CHARS && mode === 0) return lineOf(f, 1, { tag, keyed, brief });
-  if (line.length > LINE_MAX_CHARS) {
-    const room = Math.max(20, message.length - (line.length - LINE_MAX_CHARS) - 1);
-    message = `${message.slice(0, room)}\u2026`;
-    line = `${head}${message} ${jsonOf(f, false)}`;
+  const full = jsonOf(f, !brief);
+  const ids = jsonOf(f, false);
+  const tries = [
+    `${message}${why}${imp}${fix} ${full}`, `${message}${imp}${fix} ${full}`, `${message}${imp}${fix} ${ids}`,
+    ...(rich || imp ? [`${message}${imp} ${ids}`] : []),
+    rich ? `${message} ${ids}` : `${message}${fix} ${ids}`,
+  ];
+  const fits = tries.find((t) => head.length + t.length <= limit);
+  if (fits) return head + fits;
+  const over = head.length + `${message}${rich ? '' : fix} ${ids}`.length - limit;
+  return `${head}${message.slice(0, Math.max(20, message.length - over - 1))}\u2026 ${ids}`;
+}
+
+// SRS-24 FR-7.3
+const MEASURED = 'These are measured, so the numbers are exact. A difference can still be intended.';
+const OPENING_GROWTH = MEASURED.length - 'They can be wrong.'.length;
+
+/**
+ * SRS-24 FR-7.4: as many lines as fit under `cap`, at most `max`. The lines have effects, unless the block would then
+ * list fewer findings than before SRS-24 (the old lines under `oldCap`, with the shorter opening text). It is then
+ * built from the old lines, and the new cap has room for at least as many of those.
+ *
+ * FR-4.6, FR-4.9, NFR-1: which findings are listed is chosen as without impact. They are then written with their
+ * impacts, the High ones first within their group; when they do not all fit, the effects go, and when they still do
+ * not fit, the block is written as without impact.
+ *
+ * `optsOf(item)` gives lineOf's options, `tailOf(n)` the last line when n are not listed.
+ * @returns {{ lines: string[], order: object[] }} order: the listed items, as written
+ */
+function layLines(items, { fixed, max, cap, oldCap, tailOf, findingOf, optsOf, impactOf, groupOf }) {
+  const lay = (list, { rich, room, withImpact = false, beyond = 0 }) => {
+    const lines = [];
+    const explained = new Set();
+    let used = fixed;
+    for (const item of list) {
+      if (lines.length >= max) break;
+      const f = findingOf(item);
+      const impact = withImpact ? impactOf(f) : null;
+      const line = lineOf(f, { ...optsOf(item), rich, withEffect: rich && !explained.has(f.rule), impact });
+      const rest = list.length - lines.length - 1 + beyond;
+      const tailLen = rest > 0 ? tailOf(rest).length + 1 : 0;
+      if (used + line.length + 1 + tailLen > room) break;
+      lines.push(line);
+      if (line.includes(WHY)) explained.add(f.rule); // a line without room for it leaves the effect to the next one
+      used += line.length + 1;
+    }
+    return lines;
+  };
+  let rich = true;
+  let base = lay(items, { rich, room: cap });
+  if (base.length < lay(items, { rich: false, room: oldCap + OPENING_GROWTH }).length) {
+    rich = false;
+    base = lay(items, { rich, room: cap });
   }
-  return line;
+  const n = base.length;
+  const listed = items.slice(0, n);
+  const impactOfItem = (item) => (item.closed ? null : impactOf(findingOf(item)));
+  if (!listed.some((item) => impactOfItem(item))) return { lines: base, order: listed };
+  const order = highFirst(listed, groupOf, (item) => impactOfItem(item) === 'high');
+  for (const full of rich ? [true, false] : [false]) {
+    const lines = lay(order, { rich: full, room: cap, withImpact: true, beyond: items.length - n });
+    if (lines.length === n && lines.some((l) => l.includes(IMPACT))) return { lines, order };
+  }
+  return { lines: base, order: listed };
 }
 
 const HEADER = [
   '<beauty-suggestions>',
-  'Suggestions from the beauty linter about what changed in this turn. They can be wrong.',
+  `Suggestions from the beauty linter about what changed in this turn. ${MEASURED}`,
   'For each: fix it, or call dismiss-suggestion with its key and a short reason.',
   'To see one first, call look-at with its shape ids and overlay "findings".',
 ];
 const FOOTER = '</beauty-suggestions>';
+const suggestionsTail = (n) => `and ${n} more; call beauty-check`;
 
 /**
  * `resent` (D-7): a Set of keys given earlier in this message and still open; such a line says so.
+ * `impactOf(finding)` (SRS-24 FR-7.2): the impact that is known, or null. `given` has the written order.
  * @returns {{ block: string, given: object[], more: number }}
  */
-export function formatSuggestionsBlock(findings, { resent = null } = {}) {
+export function formatSuggestionsBlock(findings, { resent = null, impactOf = () => null } = {}) {
   const usable = findings.filter((f) => KEY_RE.test(f.key ?? ''));
   if (!usable.length) return { block: '', given: [], more: 0 };
-  const lines = [];
-  const given = [];
-  const fixed = HEADER.join('\n').length + FOOTER.length + 2;
-  let used = fixed;
-  for (const f of usable) {
-    if (given.length >= SUGGESTION_MAX) break;
-    const line = lineOf(f, 0, resent?.has(f.key) ? { tag: `${LEVEL_WORD[lintLevel(f)]}, given earlier, still open` } : {});
-    const rest = usable.length - given.length - 1;
-    const tailLen = rest > 0 ? `and ${rest} more; call beauty-check`.length + 1 : 0;
-    if (used + line.length + 1 + tailLen > SUGGESTION_MAX_CHARS) break;
-    lines.push(line);
-    given.push(f);
-    used += line.length + 1;
-  }
+  const { lines, order: given } = layLines(usable, {
+    fixed: HEADER.join('\n').length + FOOTER.length + 2,
+    max: SUGGESTION_MAX,
+    cap: SUGGESTION_MAX_CHARS,
+    oldCap: OLD_SUGGESTION_MAX_CHARS,
+    tailOf: suggestionsTail,
+    findingOf: (f) => f,
+    optsOf: (f) => (resent?.has(f.key) ? { tag: `${LEVEL_WORD[lintLevel(f)]}, given earlier, still open` } : {}),
+    impactOf,
+    groupOf: lintLevel,
+  });
   const more = usable.length - given.length;
   if (!given.length) return { block: '', given: [], more };
-  const body = [...HEADER, ...lines, ...(more > 0 ? [`and ${more} more; call beauty-check`] : []), FOOTER];
+  const body = [...HEADER, ...lines, ...(more > 0 ? [suggestionsTail(more)] : []), FOOTER];
   return { block: body.join('\n'), given, more };
 }
 
@@ -213,7 +285,7 @@ function tagOf(t) {
 const checkTail = (n) => `and ${n} more not listed; call beauty-check with the shapeId of one board or section to see them`;
 const checkHeader = (scope, anyUnknown) => [
   '<beauty-suggestions>',
-  `Every finding of the beauty linter ${scope === 'shape' ? 'in the shape you named and below it' : 'on the current page'}, also from before this turn. They can be wrong.`,
+  `Every finding of the beauty linter ${scope === 'shape' ? 'in the shape you named and below it' : 'on the current page'}, also from before this turn. ${MEASURED}`,
   'new: it appeared in this turn, on shapes you created or changed. older: it was there before, or is about shapes you did not change.',
   ...(anyUnknown ? ["not tracked: this turn's changes are unknown, so it may be yours or older."] : []),
   'Fix or dismiss the new ones. Change older ones only when the user asked you to review or fix that part; otherwise report them.',
@@ -222,22 +294,22 @@ const checkHeader = (scope, anyUnknown) => [
 ];
 
 /** @returns {{ block: string, given: object[], listed: number, more: number }} given = listed open findings */
-export function formatCheckBlock(tagged, { scope = 'page' } = {}) {
+export function formatCheckBlock(tagged, { scope = 'page', impactOf = () => null } = {}) {
   if (!tagged.length) return { block: '', given: [], listed: 0, more: 0 };
   const header = checkHeader(scope, tagged.some((t) => !t.closed && t.age === 'unknown'));
-  const lines = [];
-  const given = [];
-  let used = header.join('\n').length + FOOTER.length + 2;
-  for (const t of tagged) {
-    if (lines.length >= CHECK_MAX) break;
-    const line = lineOf(t.finding, 0, { tag: tagOf(t), keyed: !t.closed, brief: !!t.closed });
-    const rest = tagged.length - lines.length - 1;
-    const tailLen = rest > 0 ? checkTail(rest).length + 1 : 0;
-    if (used + line.length + 1 + tailLen > CHECK_MAX_CHARS) break;
-    lines.push(line);
-    if (!t.closed) given.push(t.finding);
-    used += line.length + 1;
-  }
+  const { lines, order } = layLines(tagged, {
+    fixed: header.join('\n').length + FOOTER.length + 2,
+    max: CHECK_MAX,
+    cap: CHECK_MAX_CHARS,
+    oldCap: OLD_CHECK_MAX_CHARS,
+    tailOf: checkTail,
+    findingOf: (t) => t.finding,
+    optsOf: (t) => ({ tag: tagOf(t), keyed: !t.closed, brief: !!t.closed }),
+    impactOf,
+    // a High older finding never passes a new one, and closed lines do not move
+    groupOf: (t) => (t.closed ? 'closed' : `${lintLevel(t.finding)}|${t.age}`),
+  });
+  const given = order.filter((t) => !t.closed).map((t) => t.finding);
   const more = tagged.length - lines.length;
   if (!lines.length) return { block: '', given: [], listed: 0, more };
   return { block: [...header, ...lines, ...(more > 0 ? [checkTail(more)] : []), FOOTER].join('\n'), given, listed: lines.length, more };
@@ -263,17 +335,29 @@ export function leftOutNote(leftOut = {}) {
 
 const safeId = (s) => String(s ?? '').replace(/[^A-Za-z0-9_-]/g, '');
 
-/** The text for the message box: the warnings with their shape ids. Never hints. */
-export function buildFixRequest(warnings) {
-  const list = warnings.filter((f) => f.level === 'warning').slice(0, 20);
+const levelOfCard = (f) => f.shownLevel ?? f.level; // SRS-24 FR-6.7: a confirmed hint is listed as a Warning
+
+/** The text for the message box: the Issues, then the Warnings, with their shape ids. Never hints (SRS-24 FR-6.5). */
+export function buildFixRequest(cards) {
+  const issues = cards.filter((f) => levelOfCard(f) === 'issue');
+  const list = [...issues, ...cards.filter((f) => levelOfCard(f) === 'warning')].slice(0, 20);
   if (!list.length) return '';
   const lines = list.map((f) => {
     const path = (f.owner?.path ?? []).join(' \u203a ');
+    if (f.opinion) {
+      // SRS-24 FR-6.5: with the cause (the message), the impact, the advice and the place
+      const words = [f.message, ...(f.also ?? [])].map(stop).join(' ');
+      const impact = f.impact ? ` Impact: ${f.impact.charAt(0).toUpperCase()}${f.impact.slice(1)}.` : '';
+      const fix = f.fix?.text ? ` Try: ${stop(f.fix.text)}` : '';
+      const at = f.place ? `Place: "${f.place.name}" (id ${safeId(f.place.id)})` : `Screen: "${f.owner.name}" (id ${safeId(f.owner.id)})`;
+      return `- ${f.name} (opinion, can be wrong), ${path}: ${words}${impact}${fix} ${at}`;
+    }
     const fix = f.fix?.text ? ` Fix: ${stop(f.fix.text)}` : '';
+    const impact = f.impact ? ` Impact: ${f.impact.charAt(0).toUpperCase()}${f.impact.slice(1)}.` : '';
     const shapes = [...(f.shapes ?? []), ...(f.container ? [f.container] : [])]
       .map((s) => `"${s.name}" (id ${safeId(s.id)})`)
       .join(', ');
-    return `- ${ruleName(f)}, ${path}: ${stop(f.message)}${fix} Shapes: ${shapes}`;
+    return `- ${ruleName(f)}, ${path}: ${stop(f.message)}${fix}${impact} Shapes: ${shapes}`;
   });
-  return `Fix these beauty check warnings:\n${lines.join('\n')}`;
+  return `Fix these beauty check ${issues.length ? 'issues and warnings' : 'warnings'}:\n${lines.join('\n')}`;
 }

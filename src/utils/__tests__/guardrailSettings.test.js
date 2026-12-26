@@ -3,9 +3,10 @@ import '@/stores/__tests__/beautyMemoryStorage'; // FIRST: Node 26 hides jsdom's
 import { describe, it, expect } from 'vitest';
 import {
   emptyGuardrailsV2, decodeGuardrailsV2, normaliseGuardrailsV2, typeOn, levelSwitch, withTypeOn, withLevelSwitch,
-  migrateGuardrails, GUARDRAILS_V2_KEY,
+  migrateGuardrails, unlockShow, newRulesFollow, GUARDRAILS_V2_KEY,
 } from '../guardrailSettings';
-import { GUARDRAIL_RULES, LEVELS, COLUMNS, isLocked } from '../guardrailRules';
+import { GUARDRAIL_RULES, LEVELS, COLUMNS, CONFIRMED_WARNING_RULES } from '../guardrailRules';
+import { askSet, lintRuleIds } from '../guardrailRouting';
 
 const s = await import('@/stores/settingsStore');
 const old = (patch = {}) => s.decodeGuardrails(JSON.stringify({ ...s.GUARDRAILS_DEFAULTS, rules: {}, ...patch }));
@@ -19,12 +20,12 @@ describe('SRS-20 AC-12 decode and readers', () => {
     expect(typeOn(e, 'opinion')).toBe(true);
     expect(typeOn(e, 'nope')).toBe(false);
     for (const r of GUARDRAIL_RULES) for (const l of LEVELS) for (const c of COLUMNS) {
-      expect(levelSwitch(e, r.id, l, c)).toBe(isLocked(r.id, l, c) ? false : r.defaults[l][c]);
+      expect(levelSwitch(e, r.id, l, c)).toBe(r.defaults[l][c]);
     }
     expect([sw({ v2: e }, 'B-1', 'warning', 'show'), sw({ v2: e }, 'B-1', 'warning', 'send')]).toEqual([true, true]);
     expect([sw({ v2: e }, 'B-7', 'hint', 'show'), sw({ v2: e }, 'B-7', 'hint', 'send')]).toEqual([false, false]);
-    expect([sw({ v2: e }, 'B-7', 'warning', 'show'), sw({ v2: e }, 'B-7', 'warning', 'send')]).toEqual([false, true]);
-    expect([sw({ v2: e }, 'J:overlap', 'issue', 'show'), sw({ v2: e }, 'J:overlap', 'issue', 'send')]).toEqual([false, true]);
+    expect([sw({ v2: e }, 'B-7', 'warning', 'show'), sw({ v2: e }, 'B-7', 'warning', 'send')]).toEqual([true, true]);
+    expect([sw({ v2: e }, 'J:overlap', 'issue', 'show'), sw({ v2: e }, 'J:overlap', 'issue', 'send')]).toEqual([true, true]);
   });
 
   it('SRS-20 AC-12 FR-11.1: the decoder ignores unknown types, rules, levels and fields, and non-boolean values', () => {
@@ -46,8 +47,8 @@ describe('SRS-20 AC-12 decode and readers', () => {
       rules: { 'B-1': { warning: { show: true } }, 'J:overlap': { issue: { show: true } }, 'B-7': { warning: { show: true } } },
     });
     expect(v).toEqual(emptyGuardrailsV2());
-    expect(levelSwitch(v, 'J:overlap', 'issue', 'show')).toBe(false);
-    expect(levelSwitch(v, 'B-7', 'warning', 'show')).toBe(false);
+    const off = { 'J:overlap': { issue: { show: false } }, 'B-7': { warning: { show: false } } };
+    expect(normaliseGuardrailsV2({ rules: off }).rules).toEqual(off);
   });
 
   it('SRS-20 AC-12 FR-4.4: values of levels a rule does not report are kept and decoded', () => {
@@ -84,10 +85,8 @@ describe('SRS-20 AC-12 writers', () => {
     expect(JSON.stringify(x)).toBe(JSON.stringify(y));
   });
 
-  it('SRS-20 AC-12 FR-3.6, FR-4.4: writers refuse locked switches, unreported levels and unknown ids', () => {
+  it('SRS-20 AC-12 FR-3.6, FR-4.4: writers refuse unreported levels and unknown ids', () => {
     const e = emptyGuardrailsV2();
-    expect(withLevelSwitch(e, 'J:overlap', 'issue', 'show', true)).toBe(e);
-    expect(withLevelSwitch(e, 'B-7', 'warning', 'show', true)).toBe(e);
     expect(withLevelSwitch(e, 'B-1', 'hint', 'send', true)).toBe(e);
     expect(withLevelSwitch(e, 'nope', 'warning', 'send', false)).toBe(e);
     expect(withLevelSwitch(e, 'B-1', 'critical', 'send', false)).toBe(e);
@@ -102,7 +101,8 @@ describe('SRS-20 AC-12 writers', () => {
 describe('SRS-20 AC-12 FR-11.2 migration', () => {
   it('SRS-20 AC-12 FR-11.2: old defaults migrate to "Opinion off" and nothing else', () => {
     const m = mig({});
-    expect(m.v2).toEqual({ v: 2, types: { opinion: { on: false } }, rules: {} });
+    // SRS-24 FR-6.8: the Balance list switch was off, so its confirmed Warning stays off the list
+    expect(m.v2).toEqual({ v: 2, types: { opinion: { on: false } }, rules: { 'B-7': { warning: { show: false } } } });
     expect(m.decisionModel).toBe('luna');
     expect('showDecisionModelNote' in m).toBe(false);
   });
@@ -159,7 +159,7 @@ describe('SRS-20 AC-12 FR-11.2 migration', () => {
     expect(none.decisionModel).toBe('luna');
     for (const m of [or, oa, none]) {
       expect(typeOn(m.v2, 'opinion')).toBe(true);
-      expect(m.v2).toEqual({ v: 2, types: {}, rules: {} });
+      expect(m.v2).toEqual({ v: 2, types: {}, rules: { 'B-7': { warning: { show: false } } } });
     }
   });
 
@@ -192,5 +192,91 @@ describe('SRS-20 AC-12 FR-11.2 migration', () => {
     const samples = [mig({}), mig({ suggest: false, showRow: false }), mig({ includeHints: true, reviewAfterTurn: true, judge: true }),
       mig({ rules: { 'B-1': { show: false } }, showHints: false })];
     for (const m of samples) expect(decodeGuardrailsV2(JSON.stringify(m.v2))).toEqual(m.v2);
+  });
+});
+
+// SRS-24 FR-6.8: the one-time change (rules that are off stay off) and the migration of the Show me switches
+describe('SRS-24 AC-16 Show me is live', () => {
+  const OPINION = GUARDRAIL_RULES.filter((r) => r.type === 'opinion');
+  const judged = (r, l) => r.type === 'opinion' || r.confirmed.includes(l);
+  const write = (v2, list) => list.reduce((v, [id, l, c, on]) => withLevelSwitch(v, id, l, c, on), v2);
+  /** What the old version did: every Opinion and confirmed Show off. */
+  const locked = (v2) => write(v2, GUARDRAIL_RULES.flatMap((r) => r.reports.filter((l) => judged(r, l)).map((l) => [r.id, l, 'show', false])));
+  const offAll = (rules) => rules.flatMap((r) => r.reports.flatMap((l) => [[r.id, l, 'send', false], [r.id, l, 'end', false]]));
+  const asked = (v2) => [askSet(v2, 'request'), askSet(v2, 'end'), lintRuleIds(v2)];
+
+  it('SRS-24 AC-16: one level off stores Show me off for that level only; the same value back when nothing changes', () => {
+    const v = write(emptyGuardrailsV2(), [['J:structure', 'warning', 'send', false]]);
+    const u = unlockShow(v);
+    expect(u.rules).toEqual({ 'J:structure': { warning: { show: false, send: false } } });
+    expect(unlockShow(u)).toBe(u);
+    const e = emptyGuardrailsV2();
+    expect(unlockShow(e)).toBe(e);
+    const on = write(e, [['J:structure', 'warning', 'send', false], ['J:structure', 'warning', 'end', true]]);
+    expect(unlockShow(on)).toBe(on);
+  });
+
+  it('SRS-24 AC-16: with every Opinion rule off nothing is asked; a lint rule off fully stays out', () => {
+    const u = unlockShow(write(emptyGuardrailsV2(), offAll(OPINION)));
+    for (const mode of ['request', 'end']) {
+      expect(askSet(u, mode).breakers).toEqual([]);
+      expect(askSet(u, mode).pairs).toEqual([]);
+    }
+    const b5 = unlockShow(write(emptyGuardrailsV2(), [['B-5', 'warning', 'send', false], ['B-5', 'hint', 'send', false], ['B-5', 'hint', 'show', false]]));
+    expect(lintRuleIds(b5)).not.toContain('B-5');
+    expect(askSet(b5, 'request').checkRules).not.toContain('B-5');
+  });
+
+  it('SRS-24 AC-16: the same questions are asked after the change as before, for every Send and End assignment', () => {
+    let cases = 0;
+    for (const rule of GUARDRAIL_RULES.filter((r) => r.type === 'opinion' || CONFIRMED_WARNING_RULES.includes(r.id))) {
+      const keys = rule.reports.flatMap((l) => ['send', 'end'].map((c) => [rule.id, l, c]));
+      for (let mask = 0; mask < 2 ** keys.length; mask += 1) {
+        const v = write(emptyGuardrailsV2(), keys.map((k, i) => [...k, ((mask >> i) & 1) === 1]));
+        expect(asked(unlockShow(v)), `${rule.id} ${mask}`).toEqual(asked(locked(v)));
+        cases += 1;
+      }
+    }
+    expect(cases).toBe(22 * 16 + 4); // SRS-24 FR-9.9: five finding rules with two levels, main_action with one
+  });
+
+  it('SRS-24 AC-16: the migration from the old settings shows an Opinion level only when Send or End is on', () => {
+    const hidden = mig({ judge: true, showRow: false });
+    for (const r of OPINION) for (const l of r.reports) expect(sw(hidden, r.id, l, 'show')).toBe(false);
+    const shown = mig({ judge: true });
+    for (const r of OPINION) for (const l of r.reports) expect(sw(shown, r.id, l, 'show'), `${r.id} ${l}`).toBe(l !== 'hint');
+  });
+});
+
+describe('SRS-24 AC-28 new rules respect a user who turned every rule off (FR-6.8)', () => {
+  const opinion = GUARDRAIL_RULES.filter((r) => r.type === 'opinion');
+  const older = opinion.filter((r) => r.kind !== 'finding');
+  const added = opinion.filter((r) => r.kind === 'finding');
+  const allOff = (rules) => rules.reduce((v, r) => r.reports.reduce((w, l) => COLUMNS.reduce((x, c) => withLevelSwitch(x, r.id, l, c, false), w), v), emptyGuardrailsV2());
+  const on = (v) => added.flatMap((r) => r.reports.flatMap((l) => COLUMNS.filter((c) => levelSwitch(v, r.id, l, c))));
+
+  it('SRS-24 AC-28: every old rule off gives the six off at every reported level and column, once', () => {
+    expect([older.length, added.length]).toEqual([13, 6]);
+    const before = allOff(older);
+    expect(on(before).length).toBeGreaterThan(0);
+    const after = newRulesFollow(before);
+    expect(on(after)).toEqual([]);
+    expect(newRulesFollow(after)).toBe(after);
+    for (const mode of ['request', 'end']) {
+      const a = askSet(after, mode);
+      expect([a.breakers, a.pairs, a.findings]).toEqual([[], [], []]);
+      expect(a.checkRules).toEqual(askSet(before, mode).checkRules);
+    }
+  });
+
+  it('SRS-24 AC-28: one old rule with only one switch on leaves the new rules as they are', () => {
+    for (const column of COLUMNS) {
+      const v = withLevelSwitch(allOff(older), 'J:craft', 'hint', column, true);
+      expect(newRulesFollow(v), column).toBe(v);
+    }
+    const own = withLevelSwitch(emptyGuardrailsV2(), 'J:stray', 'warning', 'end', true);
+    expect(newRulesFollow(own)).toBe(own);
+    const e = emptyGuardrailsV2();
+    expect(newRulesFollow(e)).toBe(e);
   });
 });

@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-// SRS-20 FR-13.3: writes guardrail-rules.json, the facts of the 35 guardrail rules for the website.
+// SRS-20 FR-13.3: writes guardrail-rules.json, the facts of the 41 guardrail rules for the website.
 //
 //   node scripts/exportGuardrailRules.js [out.json] [--stdout] [--help]
 //

@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { getActiveConversationId } from '@/stores/activeConversationStore';
 import { takeTurnBudget, TURN_LIMITS } from '@/stores/turnBudget';
-import { judgeAvailability, resolveScreen, runJudge, recordJudgements } from '@/stores/judgeStore';
+import { judgeAvailability, resolveScreen, runJudge, recordJudgements, recordImpactNotes } from '@/stores/judgeStore';
 import { MEDIA } from '@/utils/judgeCascade';
 import { JUDGE_MESSAGES } from '@/utils/judgeBlock';
 import { guardrailPictureFor, withPictureLine, pictureParts, guardrailToModelOutput } from '@/utils/guardrailPicture';
@@ -47,6 +47,7 @@ export async function runBeautyJudge({ shapeId, medium, category, mood } = {}, o
       nonce: options?.toolCallId ?? Date.now().toString(36),
     });
     if (r.given.length) recordJudgements(conversationId, r.given, { agentId, channel: 'A' });
+    if (r.impactGiven?.length) recordImpactNotes(conversationId, r.impactGiven, { agentId });
     // FR-7.1: one picture of the parts of the first items given, never a failure of the call
     const pic = r.given.length
       ? await guardrailPictureFor({
@@ -55,15 +56,18 @@ export async function runBeautyJudge({ shapeId, medium, category, mood } = {}, o
       })
       : {};
     const dead = r.run.status === 'off' || r.run.status === 'aborted';
+    const limit = r.run.failure?.limit ?? r.run.limit; // SRS-24 R-17
     return {
       success: true,
-      message: dead ? r.text : r.summary,
+      // SRS-24 R-17: a provider limit is told to the user too, in the message they read, after what was given
+      message: dead ? r.text : !limit ? r.summary : [r.given.length ? `${r.summary}.` : '', JUDGE_MESSAGES.limited(limit)].filter(Boolean).join(' '),
       payload: {
         judgements: withPictureLine(r.text, pic), count: r.given.length, more: r.more, status: r.run.status, judge: r.run.judge,
         requests: r.run.requests, cached: r.run.cached,
         cost: { usd: r.cost?.usd ?? null, source: r.cost?.source ?? 'none', reported: r.run.cost.reported, unknown: r.run.cost.unknown },
         picture: r.run.picture?.text ?? null,
         ...(r.run.failure ? { failedAt: r.run.failure.stage } : {}),
+        ...(limit ? { limit } : {}),
       },
     };
   } catch {
@@ -75,7 +79,7 @@ export const judgeTools = [
   {
     id: 'beauty-judge',
     name: 'beautyJudge',
-    description: 'Read only. Sends a picture of one screen to a decision model that answers what the measurements cannot: is there a focal point, is it cluttered, are related things grouped, is a measured issue visible. Returns a <beauty-judgements> block: a reviewer\'s first glance, often right about big problems and unreliable about small ones. Judgements can be wrong: you decide, fix the real ones or call dismiss-suggestion with the key and a reason. Works on any screen (top-level board) of the current page, or on any shape inside one, whether or not you changed it. Each run costs the user a little. Call it once, after check-layout passes, not after every change; at most 2 runs per user message. With judgements the model also gets one picture of the first parts (at most 4 per user message). Not available in scripts.',
+    description: 'Read only. Sends a picture of one screen to a decision model that answers what the measurements cannot: is there a focal point, is it cluttered, are related things grouped, is a measured issue visible. Returns a <beauty-judgements> block, with the cause, the place and the impact of up to 3 problems when the reviewer could tell: a reviewer\'s first glance, often right about big problems and unreliable about small ones. Judgements can be wrong: you decide, fix the real ones or call dismiss-suggestion with the key and a reason. Works on any screen (top-level board) of the current page, or on any shape inside one, whether or not you changed it. Each run costs the user a little. Call it once, after check-layout passes, not after every change; at most 2 runs per user message. With judgements the model also gets one picture of the first parts (at most 4 per user message). Not available in scripts.',
     inputSchema: z.object({
       shapeId: z.string().min(1).describe('A screen (top-level board) on the current page, or any shape inside one: its screen is judged.'),
       medium: z.enum(MEDIA).describe('What the design is.'),

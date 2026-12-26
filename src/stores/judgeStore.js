@@ -8,15 +8,15 @@
 //
 // This module must not import beautyReview, conversationActionsStore or lookAtTool (import cycles;
 // judgePicture imports lookAtTool late).
-import { $guardrailsV2 } from '@/stores/settingsStore';
+import { $guardrailsV2, $describeSeen } from '@/stores/settingsStore';
 import { opinionGateNow, opinionRunsNow } from '@/stores/guardrailRoutingStore';
-import { $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, countJudge } from '@/stores/beautyLintStore';
+import { $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, countJudge, countImpact, recordOpinionRun, opinionRunTarget, opinionRunCurrent } from '@/stores/beautyLintStore';
 import { runCascade } from '@/utils/judgeCascade';
 import { lintRuleIds, askSet, rulesOffNames, JUDGE_CHANNEL_ROUTE } from '@/utils/guardrailRouting';
 import {
-  collectJudgements, formatJudgementsBlock, unitFingerprint, givenRecord, judgeResultText, summaryLine, judgeRuleId,
+  collectJudgements, formatJudgementsBlock, impactSection, unitFingerprint, givenRecord, judgeResultText, summaryLine, judgeRuleId,
 } from '@/utils/judgeBlock';
-import { judgeRunCost, judgeRunCounts, fixedJudgements, JUDGE_QUESTION_IDS } from '@/utils/judgeLog';
+import { judgeRunCost, judgeRunCounts, firstLookCounts, followUpCounts, impactRunCounts, fixedJudgements, JUDGE_QUESTION_IDS } from '@/utils/judgeLog';
 import { recordDecisionCall } from '@/utils/usageRecorder';
 import { ensurePrices } from '@/utils/usagePricing';
 import { screenOfInspect } from '@/utils/judgeScreens';
@@ -58,7 +58,7 @@ export async function judgeAvailability() {
   return { ok: true, judge: g.judge, route: g.route };
 }
 
-const none = (run, text, cost) => ({ run, items: [], given: [], block: '', more: 0, text, summary: summaryLine(run, 0, cost), records: [], cost });
+const none = (run, text, cost) => ({ run, items: [], given: [], block: '', more: 0, text, summary: summaryLine(run, 0, cost), records: [], impactGiven: [], cost });
 
 /**
  * One run and its judgements. Never throws. The budget is NOT taken here (the callers do, R-1).
@@ -69,24 +69,29 @@ const none = (run, text, cost) => ({ run, items: [], given: [], block: '', more:
 export async function runJudge(a) {
   const { channel, screenId, judge, route, signal, conversationId = null, nonce } = a;
   const wanted = () => a.stillWanted?.() ?? true;
+  const startedAt = Date.now(); // SRS-24 FR-6.6: a change of the design after this makes the run's findings out of date
+  const target = opinionRunTarget(); // FR-6.6: the list gets this run only while this file is open
   judged.add(screenId);
   const key = conversationId ?? 'none';
   if (channel === 'A' && a.context) lastContext.set(key, { medium: a.context.medium, category: a.context.category, mood: a.context.mood });
   let lintReply = null;
   const lint = async (id) => {
-    lintReply = await lintNow({ shapeIds: [id], rules: lintRuleIds($guardrailsV2.get()), withTree: true });
-    return lintReply;
+    const reply = await lintNow({ shapeIds: [id], rules: lintRuleIds($guardrailsV2.get()), withTree: true });
+    lintReply ??= reply; // the run is judged as of its first read; the zoom reads again (SRS-24 FR-3.3)
+    return reply;
   };
-  const ask = askSet($guardrailsV2.get(), JUDGE_CHANNEL_ROUTE[channel]); // FR-6.3: read once, before the first await
+  // FR-6.3, SRS-24 FR-9.14: read once, before the first await
+  const ask = { ...askSet($guardrailsV2.get(), JUDGE_CHANNEL_ROUTE[channel]), inventory: $describeSeen.get() };
   if (route === 'openai') ensurePrices().catch(() => {}); // as UsageRecorder does: the list is usually there when the run ends
   let run;
   try {
     run = await runCascade({
       screenId, judge, route, context: a.context, signal, ask,
-      deps: { ...deps, lint, isEnabled: () => opinionRunsNow() && wanted() },
+      // SRS-24 FR-1: the follow-up stops when the file the run started on is gone
+      deps: { ...deps, lint, isEnabled: () => opinionRunsNow() && wanted(), followWanted: () => opinionRunCurrent(target) },
     });
   } catch {
-    run = { status: 'failed', judge, route, screenId, requests: 0, cached: 0, cost: { reported: 0, unknown: 0 }, failure: { stage: 'start', kind: 'error', status: null }, findings: [], breakers: [], pairs: [], profile: [], leftOut: {}, requestLog: [] };
+    run = { status: 'failed', judge, route, screenId, requests: 0, cached: 0, cost: { reported: 0, unknown: 0 }, failure: { stage: 'start', kind: 'error', status: null }, findings: [], breakers: [], pairs: [], findingQuestions: [], firstLook: null, followUp: null, notJudged: false, profile: [], leftOut: {}, requestLog: [] };
   }
   if (channel === 'A' && run.context) lastContext.set(key, { medium: run.context.medium, category: run.context.category, mood: run.context.mood });
   // FR-12.1, FR-12.3: priced and counted here, before any early return (a stopped run spent money too)
@@ -98,7 +103,8 @@ export async function runJudge(a) {
         conversationId, id: `judge_${nonce}_${runSeq}_${i}`, judge, route, usage: e.usage, tag: channel === 'B' ? 'beauty-review' : null,
       }));
     cost = judgeRunCost(priced);
-    countJudge(judgeRunCounts(run, cost));
+    countJudge([...judgeRunCounts(run, cost), ...firstLookCounts(run), ...followUpCounts(run)]);
+    countImpact(impactRunCounts(run));
   } catch {
     cost ??= { ...judgeRunCost([]), source: run?.requests > 0 ? 'unknown' : 'none' };
   }
@@ -131,18 +137,30 @@ export async function runJudge(a) {
       countJudge(fixed.map((q) => [judgeRuleId(q), 'fixedByAgent', 1]));
     } catch { /* the log never breaks a run */ }
     const screen = { id: screenId, name: lintReply?.units?.find((u) => u.id === screenId)?.name ?? run.picture?.name ?? a.screenName ?? 'Screen' };
+    // SRS-24 FR-6.6: the list gets the run whatever Send and End say; Show me decides in the view (FR-6.9: no run of its own)
+    recordOpinionRun({ run, screen, pageId: lintReply?.scope?.pageId ?? null, fingerprint, startedAt, target });
     const { items } = collectJudgements(run, {
       channel, v2, ignored: file.ignored, dismissed: file.dismissed, context: suggestionContext,
       givenThisMessage: givenThisMessage(), screen, fingerprint,
     });
-    const { block, given, more } = formatJudgementsBlock(items, { run, screenName: screen.name, channel });
+    // SRS-24 FR-4.9, FR-7.4: on request the impacts of the other lint findings follow the block, laid out with it
+    const impacts = (listed, room) => impactSection(run, { v2, ignored: file.ignored, dismissed: file.dismissed, listed, room });
+    const { block, given, more, absorbed = [], section = { text: '', given: [] } } = formatJudgementsBlock(items, {
+      run, screenName: screen.name, channel, section: channel === 'A' ? impacts : null,
+    });
     return {
-      run, items, given, block, more, screenName: screen.name,
-      text: judgeResultText({ run, block, rulesOff: channel === 'A' ? rulesOffNames(v2, 'opinion') : [] }), summary: summaryLine(run, given.length, cost), records: given.map(givenRecord), cost,
+      run, items, given, absorbed, block, more, screenName: screen.name,
+      text: judgeResultText({ run, block, rulesOff: channel === 'A' ? rulesOffNames(v2, 'opinion') : [], impact: section.text }),
+      summary: summaryLine(run, given.length, cost), records: given.map(givenRecord), impactGiven: section.given, cost,
     };
   } catch {
     return none(run, judgeResultText({ run, block: '' }), cost);
   }
+}
+
+/** SRS-24 FR-4.9: the lines of "Measured, by impact" are notes: their keys can be dismissed, and count for nothing else. */
+export function recordImpactNotes(conversationId, findings, { agentId = null } = {}) {
+  recordGiven(conversationId, findings, { agentId, channel: 'A', asNote: true });
 }
 
 /** Records what a block gave. Own items as given; notes on maths findings as notes (R-2). */

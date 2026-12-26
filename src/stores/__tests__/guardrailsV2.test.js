@@ -20,6 +20,9 @@ const fresh = () => {
   };
 };
 const EMPTY = '{"v":2,"types":{},"rules":{}}';
+// SRS-24 FR-6.8: an old user's Balance list switch was off, so the migration keeps its confirmed Warning off the list
+const BALANCE_OFF = { 'B-7': { warning: { show: false } } };
+const OLD_DEFAULTS_V2 = { v: 2, types: { opinion: { on: false } }, rules: BALANCE_OFF };
 
 beforeEach(() => {
   s.$guardrailsV2.set(emptyGuardrailsV2());
@@ -32,8 +35,8 @@ describe('SRS-20 AC-12 migration at start', () => {
     const mem = fresh();
     mem.setItem('guardrails', oldDefaults());
     expect(s.migrateGuardrailsOnce()).toBe(true);
-    expect(mem.getItem('guardrails.v2')).toBe('{"v":2,"types":{"opinion":{"on":false}},"rules":{}}');
-    expect(s.$guardrailsV2.get()).toEqual({ v: 2, types: { opinion: { on: false } }, rules: {} });
+    expect(mem.getItem('guardrails.v2')).toBe(JSON.stringify(OLD_DEFAULTS_V2));
+    expect(s.$guardrailsV2.get()).toEqual(OLD_DEFAULTS_V2);
     expect(typeOn(s.$guardrailsV2.get(), 'lint')).toBe(true);
     expect(typeOn(s.$guardrailsV2.get(), 'opinion')).toBe(false);
   });
@@ -66,11 +69,11 @@ describe('SRS-20 AC-12 migration at start', () => {
     expect(s.$guardrailsV2.get()).toEqual(emptyGuardrailsV2());
   });
 
-  it('SRS-20 AC-12 FR-11.2: an empty delta is still written', () => {
+  it('SRS-20 AC-12 FR-11.2: a delta with no type change is still written', () => {
     const mem = fresh();
     mem.setItem('guardrails', oldWith({ judge: true }));
     expect(s.migrateGuardrailsOnce()).toBe(true);
-    expect(mem.getItem('guardrails.v2')).toBe(EMPTY);
+    expect(mem.getItem('guardrails.v2')).toBe(JSON.stringify({ v: 2, types: {}, rules: BALANCE_OFF }));
     expect(s.migrateGuardrailsOnce()).toBe(false);
   });
 
@@ -91,7 +94,7 @@ describe('SRS-20 AC-12 migration at start', () => {
       const mem = fresh();
       mem.setItem(k, v);
       expect(s.migrateGuardrailsOnce()).toBe(true);
-      expect(mem.getItem('guardrails.v2')).toBe('{"v":2,"types":{"opinion":{"on":false}},"rules":{}}');
+      expect(mem.getItem('guardrails.v2')).toBe(JSON.stringify(OLD_DEFAULTS_V2));
       expect(mem.getItem('guardrails')).toBeNull();
     }
     const blank = fresh();

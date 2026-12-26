@@ -43,6 +43,7 @@ beforeEach(() => {
   localStorage.clear()
   $guardrailsV2.set(v2lib.emptyGuardrailsV2())
   settings.$decisionsEnabled.set(true)
+  settings.$describeSeen.set(true)
   settings.$decisionModel.set('luna')
   settings.$primaryProvider.set('openai')
   settings.$openaiApiKey.set('k')
@@ -75,14 +76,14 @@ describe('SRS-20 AC-2 the intro and the rule types', () => {
     const cards = block.querySelectorAll('[data-type]')
     expect(cards).toHaveLength(2)
     const switches = [...block.querySelectorAll('[role="switch"]')]
-    expect(switches.map((s) => s.getAttribute('aria-label'))).toEqual(['Lint rules on', 'Opinion rules on'])
+    expect(switches.map((s) => s.getAttribute('aria-label'))).toEqual(['Lint rules on', 'Describe what the reviewer sees', 'Opinion rules on']) // SRS-24 FR-9.14
     const [lint, opinion] = cards
     expect(lint.textContent).toContain('Lint')
     expect(lint.textContent).toContain('22 rules')
     expect(lint.textContent).toContain('Measures spacing, alignment, contrast and sizes in what the agent draws.')
     expect(lint.textContent).toContain('Same answer every time · runs in the plugin · free')
     expect(lint.textContent).not.toContain('Less than 1 cent per screen')
-    expect(opinion.textContent).toContain('13 rules')
+    expect(opinion.textContent).toContain('19 rules')
     expect(opinion.textContent).toContain('A decision model looks at a picture of one screen and answers what measuring cannot.')
     expect(opinion.textContent).toContain('Can be wrong · uses your decision model from Models')
     expect(opinion.textContent).toContain('Less than 1 cent per screen')
@@ -188,7 +189,7 @@ describe('SRS-20 AC-3 the rules table', () => {
     render(<Guardrails />)
     const group = container.querySelector('[role="group"][aria-label="Filter by type"]')
     const btns = [...group.querySelectorAll('button')]
-    expect(btns.map((b) => b.textContent)).toEqual(['All · 35', 'Lint · 22', 'Opinion · 13'])
+    expect(btns.map((b) => b.textContent)).toEqual(['All · 41', 'Lint · 22', 'Opinion · 19'])
     expect(btns.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false'])
     const keys = Object.keys(localStorage).sort()
     const snapshot = JSON.stringify(V())
@@ -199,24 +200,24 @@ describe('SRS-20 AC-3 the rules table', () => {
     act(() => root.unmount())
     root = createRoot(container)
     render(<Guardrails />)
-    expect(filterBtn('All · 35').getAttribute('aria-pressed')).toBe('true')
+    expect(filterBtn('All · 41').getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('SRS-20 AC-3 FR-3.1, FR-3.2: All shows 35 rules in six topic groups with their counts; Lint shows 22; Opinion shows 13; a topic with no row is not shown', () => {
+  it('SRS-20 AC-3 FR-3.1, FR-3.2: All shows 41 rules in six topic groups with their counts; Lint shows 22; Opinion shows 19; a topic with no row is not shown', () => {
     render(<Guardrails />)
     const topics = () => [...document.querySelectorAll('th[scope="rowgroup"]')].map((t) => t.textContent)
     const count = () => document.querySelectorAll('tr[data-rule]:not([data-level])').length
-    expect(count()).toBe(35)
+    expect(count()).toBe(41)
     expect(topics()).toEqual([
-      'Spacing · 7 lint · 1 opinion', 'Composition · 5 lint · 3 opinion', 'Readability · 3 lint · 2 opinion',
-      'Colour · 1 lint · 2 opinion', 'Consistency · 3 lint · 1 opinion', 'Finish · 3 lint · 4 opinion',
+      'Spacing · 7 lint · 1 opinion', 'Composition · 5 lint · 4 opinion', 'Readability · 3 lint · 3 opinion',
+      'Colour · 1 lint · 2 opinion', 'Consistency · 3 lint · 1 opinion', 'Finish · 3 lint · 8 opinion',
     ])
     click(filterBtn('Lint · 22'))
     expect(count()).toBe(22)
     expect(topics()).toHaveLength(6)
     expect(topics()[0]).toBe('Spacing · 7 lint')
-    click(filterBtn('Opinion · 13'))
-    expect(count()).toBe(13)
+    click(filterBtn('Opinion · 19'))
+    expect(count()).toBe(19)
     expect(topics()[3]).toBe('Colour · 2 opinion')
   })
 
@@ -225,7 +226,7 @@ describe('SRS-20 AC-3 the rules table', () => {
     expect(container.querySelector('table caption').textContent).toBe('Rules')
     const cols = [...container.querySelectorAll('thead th[scope="col"]')].map((t) => t.querySelector('span')?.textContent ?? t.textContent)
     expect(cols).toEqual(['Rule', 'Type', 'Show me', 'Send to agent', 'End of turn'])
-    expect(container.querySelectorAll('tbody th[scope="row"]')).toHaveLength(35)
+    expect(container.querySelectorAll('tbody th[scope="row"]')).toHaveLength(41)
     expect(container.querySelectorAll('tbody th[scope="rowgroup"]')).toHaveLength(6)
   })
 
@@ -267,7 +268,7 @@ describe('SRS-20 AC-3 the rules table', () => {
   it('SRS-20 AC-3 FR-3.4, FR-3.7: a rule with one reported level has no expand button, a level tag and three plain switches', () => {
     render(<Guardrails />)
     const one = GUARDRAIL_RULES.filter((r) => !view.isMultiLevel(r))
-    expect(one).toHaveLength(14)
+    expect(one).toHaveLength(15)
     for (const r of one) {
       const row = rowOf(r.id)
       expect(row.querySelector('[aria-expanded]')).toBeNull()
@@ -284,7 +285,7 @@ describe('SRS-20 AC-3 the rules table', () => {
     expect(checked(byLabel('Show me: all rules shown'))).toBe('mixed')
     expect(checked(byLabel('Send to agent: all rules shown'))).toBe('mixed')
     expect(checked(byLabel('End of turn: all rules shown'))).toBe('false')
-    click(filterBtn('Opinion · 13'))
+    click(filterBtn('Opinion · 19'))
     expect(checked(byLabel('Send to agent: all rules shown'))).toBe('true')
     expect(byLabel('Show me: all rules shown').getAttribute('role')).toBe('checkbox')
   })
@@ -293,7 +294,7 @@ describe('SRS-20 AC-3 the rules table', () => {
     render(<Guardrails />)
     const all = () => JSON.stringify(GUARDRAIL_RULES.map((r) => ['show', 'send', 'end'].map((c) => r.reports.map((l) => lv(r.id, l, c)))))
     const before = JSON.parse(all())
-    click(filterBtn('Opinion · 13'))
+    click(filterBtn('Opinion · 19'))
     click(byLabel('Send to agent: all rules shown'))
     const after = JSON.parse(all())
     GUARDRAIL_RULES.forEach((r, i) => {
@@ -306,62 +307,59 @@ describe('SRS-20 AC-3 the rules table', () => {
     GUARDRAIL_RULES.filter((r) => r.type === 'opinion').forEach((r) => r.reports.forEach((l) => expect(lv(r.id, l, 'send')).toBe(true)))
   })
 
-  it('SRS-20 AC-3 FR-3.5: with the Opinion filter the Show me header is off, aria-disabled and a click changes nothing', () => {
+  it('SRS-24 AC-16: with the Opinion filter the Show me header is live and a click turns every reported level on', () => {
     render(<Guardrails />)
-    click(filterBtn('Opinion · 13'))
+    click(filterBtn('Opinion · 19'))
     const h = byLabel('Show me: all rules shown')
-    const before = V()
-    expect(checked(h)).toBe('false')
-    expect(h.getAttribute('aria-disabled')).toBe('true')
+    expect(checked(h)).toBe('mixed')
+    expect(h.getAttribute('aria-disabled')).toBeNull()
     click(h)
-    expect(V()).toBe(before)
+    GUARDRAIL_RULES.filter((r) => r.type === 'opinion').forEach((r) => r.reports.forEach((l) => expect(lv(r.id, l, 'show')).toBe(true)))
   })
 
-  it('SRS-20 AC-3 FR-3.6: Show me is locked off for every Opinion rule, on the rule control and on both level switches, with the title "Opinions go to the agent only"', () => {
+  it('SRS-24 AC-16: Show me can be switched for every Opinion rule, and has no lock title', () => {
     render(<Guardrails />)
     expandAll()
     const opinions = GUARDRAIL_RULES.filter((r) => r.type === 'opinion')
-    expect(opinions).toHaveLength(13)
-    const before = V()
+    expect(opinions).toHaveLength(19)
     for (const r of opinions) {
-      const ctls = [byLabel(`Show me ${r.name}, all levels`), ...r.reports.map((l) => byLabel(view.levelSwitchLabel('show', r.name, l)))]
-      expect(ctls).toHaveLength(3)
+      const ctls = view.isMultiLevel(r)
+        ? [byLabel(`Show me ${r.name}, all levels`), ...r.reports.map((l) => byLabel(view.levelSwitchLabel('show', r.name, l)))]
+        : [byLabel(view.levelSwitchLabel('show', r.name, r.reports[0]))]
+      expect(ctls.every(Boolean)).toBe(true)
+      expect(ctls).toHaveLength(view.isMultiLevel(r) ? 3 : 1) // main_action has one level
       for (const el of ctls) {
-        expect(el.getAttribute('aria-disabled')).toBe('true')
-        expect(checked(el)).toBe('false')
-        expect(el.tabIndex).not.toBe(-1)
-        expect(el.getAttribute('title')).toBe('Opinions go to the agent only')
-        click(el)
+        expect(el.getAttribute('aria-disabled')).toBeNull()
+        expect(el.getAttribute('title')).toBeNull()
       }
+      const first = ctls[ctls.length - 1]
+      const was = lv(r.id, r.reports[r.reports.length - 1], 'show')
+      click(first)
+      expect(lv(r.id, r.reports[r.reports.length - 1], 'show')).toBe(!was)
     }
-    expect(V()).toBe(before)
   })
 
-  it('SRS-20 AC-3 FR-3.6, FR-3.7: the confirmed Warning of B-5, B-7, B-8 and B-10 is a child row with the note; only its Show me is locked, with its title; Send and End are live', () => {
+  it('SRS-24 AC-16: the confirmed Warning of B-5, B-7, B-8 and B-10 is a child row with the note, and every switch of it is live', () => {
     render(<Guardrails />)
     for (const id of ['B-5', 'B-7', 'B-8', 'B-10']) {
       const r = ruleById(id)
       expand(id)
       const warn = childRows(id).find((tr) => tr.getAttribute('data-level') === 'warning')
       expect(warn.textContent).toContain('Only when an opinion confirms the hint')
-      const show = byLabel(view.levelSwitchLabel('show', r.name, 'warning'))
-      expect(show.getAttribute('aria-disabled')).toBe('true')
-      expect(show.getAttribute('title')).toBe('Confirmed warnings go to the agent only')
-      for (const c of ['send', 'end']) expect(byLabel(view.levelSwitchLabel(c, r.name, 'warning')).getAttribute('aria-disabled')).toBeNull()
+      for (const c of ['show', 'send', 'end']) {
+        const el = byLabel(view.levelSwitchLabel(c, r.name, 'warning'))
+        expect(el.getAttribute('aria-disabled')).toBeNull()
+        expect(el.getAttribute('title')).toBeNull()
+      }
       const hint = childRows(id).find((tr) => tr.getAttribute('data-level') === 'hint')
       expect(hint.textContent).not.toContain('Only when an opinion')
     }
     const b5 = ruleById('B-5')
-    const sendWarn = byLabel(view.levelSwitchLabel('send', b5.name, 'warning'))
-    const was = lv('B-5', 'warning', 'send')
-    click(sendWarn)
-    expect(lv('B-5', 'warning', 'send')).toBe(!was)
-    expect(V().rules['B-5'].warning.send).toBe(!was)
-    const showAgg = byLabel(`Show me ${b5.name}, all levels`)
-    expect(checked(showAgg)).toBe(lv('B-5', 'hint', 'show') ? 'true' : 'false')
-    click(showAgg)
-    expect(lv('B-5', 'hint', 'show')).toBe(false)
-    expect(V().rules['B-5'].warning?.show).toBeUndefined()
+    const showWarn = byLabel(view.levelSwitchLabel('show', b5.name, 'warning'))
+    expect(lv('B-5', 'warning', 'show')).toBe(true)
+    click(showWarn)
+    expect(lv('B-5', 'warning', 'show')).toBe(false)
+    expect(V().rules['B-5'].warning.show).toBe(false)
   })
 
   it('SRS-20 AC-3 FR-3.7: rows start collapsed; expand shows one child row per reported level, in the order Issue, Warning, Hint', () => {
@@ -387,13 +385,13 @@ describe('SRS-20 AC-3 the rules table', () => {
     render(<Guardrails />)
     expandAll()
     const multi = GUARDRAIL_RULES.filter(view.isMultiLevel)
-    expect(multi).toHaveLength(21)
+    expect(multi).toHaveLength(26)
     const childCount = multi.reduce((n, r) => n + r.reports.length, 0)
     expect(document.querySelectorAll('tr[data-level]')).toHaveLength(childCount)
     for (const r of multi) {
       expect(childRows(r.id).map((tr) => tr.getAttribute('data-level'))).toEqual(r.reports)
     }
-    expect(container.querySelectorAll('table [role="switch"]')).toHaveLength(14 * 3 + childCount * 3)
+    expect(container.querySelectorAll('table [role="switch"]')).toHaveLength(15 * 3 + childCount * 3)
     expect(tabText()).not.toMatch(/Not reported/i)
   })
 
@@ -412,7 +410,7 @@ describe('SRS-20 AC-3 the rules table', () => {
     render(<Guardrails />)
     expandAll()
     expect(container.querySelectorAll('thead [role="checkbox"]')).toHaveLength(3)
-    expect(container.querySelectorAll('tbody [role="checkbox"]')).toHaveLength(21 * 3)
+    expect(container.querySelectorAll('tbody [role="checkbox"]')).toHaveLength(26 * 3)
     expect(container.querySelector('[disabled]')).toBeNull()
     const named = [...container.querySelectorAll('button, a')]
     const labels = named.map((el) => el.getAttribute('aria-label') ?? el.textContent.trim())
@@ -431,7 +429,7 @@ describe('SRS-20 AC-3 the rules table', () => {
     const inTable = ctl.filter((el) => table.contains(el))
     const names = inTable.map((el) => el.getAttribute('aria-label'))
     expect(names.slice(0, 3)).toEqual(['Show me: all rules shown', 'Send to agent: all rules shown', 'End of turn: all rules shown'])
-    expect(ctl.indexOf(filterBtn('All · 35'))).toBeLessThan(ctl.indexOf(inTable[0]))
+    expect(ctl.indexOf(filterBtn('All · 41'))).toBeLessThan(ctl.indexOf(inTable[0]))
     const order = [...table.querySelectorAll('button, a')].filter((el) => !el.closest('thead'))
     const b6 = order.findIndex((el) => el.getAttribute('aria-label') === 'Grouping levels')
     expect(order.slice(b6, b6 + 5).map((el) => el.getAttribute('aria-label'))).toEqual([
@@ -449,8 +447,28 @@ describe('SRS-20 AC-3 the rules table', () => {
   })
 })
 
+describe('SRS-24 AC-30 describing what is seen', () => {
+  it('SRS-24 AC-30 FR-9.14: the Opinion card has the switch, on by default; a click stores it and leaves the rules alone', () => {
+    render(<Guardrails />)
+    const el = () => byLabel('Describe what the reviewer sees')
+    expect(el().closest('[data-type]').getAttribute('data-type')).toBe('opinion')
+    expect(checked(el())).toBe('true')
+    const before = JSON.stringify(V())
+    click(el())
+    expect(checked(el())).toBe('false')
+    expect(localStorage['guardrails.describe']).toBe('false')
+    expect(JSON.stringify(V())).toBe(before)
+    expect(document.getElementById(el().getAttribute('aria-describedby')).textContent)
+      .toBe('Adds what is seen and what seems to be missing. Off makes the first request of a run about two thirds smaller.')
+    click(byLabel('Opinion rules on'))
+    expect(el()).not.toBeNull() // also while the type is off
+    click(el())
+    expect(checked(el())).toBe('true')
+  })
+})
+
 describe('SRS-20 AC-13 the info link', () => {
-  it('SRS-20 AC-13 FR-12.1: each of the 35 rules has an info link with target, rel, accessible name and the summary as title', () => {
+  it('SRS-20 AC-13 FR-12.1: each of the 41 rules has an info link with target, rel, accessible name and the summary as title', () => {
     render(<Guardrails />)
     for (const r of GUARDRAIL_RULES) {
       const a = rowOf(r.id).querySelector('a')

@@ -27,7 +27,7 @@ Every finding has a level:
 
 For each rule and level you choose where its findings go. The table in Settings > Guardrails has three columns:
 
-- **Show me**: the list under the message box. Opinion findings are never shown there, so this switch is locked off for them. It is also locked off for a Warning that needs the decision model to confirm it.
+- **Show me**: the list under the message box. It is on by default for Opinion Issues and Warnings, and for a Warning that needs the decision model to confirm it. It is off for Opinion Hints. An Opinion finding appears in the list after the agent's check of that screen, marked "Opinion, can be wrong". The list never starts a check itself. To turn an Opinion rule off, turn off all three of its switches.
 - **Send to agent**: lint findings go to the agent while it draws, with a picture of the part. For Opinion rules this switch only keeps the rule on.
 - **End of turn**: the findings are sent again when the agent finishes, if they are still open. This costs one more agent reply per message.
 
@@ -46,9 +46,29 @@ The table groups the rules into six topics. Some examples:
 
 Use the filter above the table to show all rules, only Lint or only Opinion.
 
+## The first request of the decision model
+
+The first request asks about one picture of the screen in one go:
+
+- Four breakers. Hidden content, unreadable text and a broken layout end the run. So does an almost empty picture, when the screen also has fewer than 3 visible layers; then you get one line, "Not judged: the picture is almost empty". Clashing colours are an Issue, and the run goes on.
+- Six rules on what is left undone or looks wrong: Placeholder content, Cut-off content, One part less finished, Unclear main action, Something left behind and Distorted picture. A rule that is off is not asked. Cut-off content is not asked when a long page was cut to its first screen.
+- What kind of screen it is, whether it is a wireframe, and 39 questions on what is seen on it. You and the agent get this as information, for example "Judged as: a landing page. Seen: header, hero, button." and, when a part that this kind of screen usually has is not seen, "No call to action is seen.". It can be wrong. These lines have no level and no Ignore.
+
+The switch **Describe what the reviewer sees** in Settings > Guardrails turns the 39 questions and the lines about what is seen off. With it on, the first request is about 11,500 tokens; with it off, about 4,000. A provider with a low limit per minute can refuse several checks in a row; the message of the agent's check then names the limit.
+
+Routes, which would let the kind of screen change what is asked next, are built and switched off until the two answers have been tested.
+
+## The follow-up
+
+When the decision model sees a problem, it is asked a second time about at most three of them: what causes each one, and where it is. For the "where", numbered tags are drawn on a copy of the picture; your design is not changed. When the answer points at one part, that part is pictured on its own and asked about once more. The finding then shows the part, the cause and what to try.
+
+Each question is asked twice, with the answers in another order. When the two readings differ, or neither is sure, the cause or place is left out; the product does not guess. A follow-up that fails or takes too long loses no finding. A run with a problem costs up to two requests more. How noticeable each problem is comes with the first answers, at no extra request.
+
 ## The list under the message box
 
-Findings that have **Show me** on appear in a list under the message box. Open it to see each finding with a short fix.
+Findings that have **Show me** on appear in a list under the message box. Open it to see each finding with why it matters and, when it is known, a short fix. With Lint off, the list holds Opinion findings only.
+
+After the decision model has looked at a screen, a lint finding can also say its **impact**: how noticeable it is, High, Medium or Low. It is not a level: it never turns a Hint into a Warning, and a Low impact is no reason to skip a finding. Within one level, High findings come first. It is shown only when it is known, and only until the finding changes or the file is closed.
 
 - **Show** selects the shape in Penpot.
 - **Ignore** marks a finding as not a problem, or hides it for now.
