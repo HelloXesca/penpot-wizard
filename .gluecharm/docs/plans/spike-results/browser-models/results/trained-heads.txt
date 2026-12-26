@@ -1,0 +1,10 @@
+== siglip (1200, 3072)
+overlap     unseen layout: AUC 0.999 (min 0.998) caught@.8 80% false alarms clean 0% all-negatives 0% | original 15 screens: defect [1.   0.9  0.96] clean [0.87 0.12 0.04]
+unreadable  unseen layout: AUC 1.000 (min 0.999) caught@.8 77% false alarms clean 0% all-negatives 0% | original 15 screens: defect [0.26 0.99 1.  ] clean [0.   0.03 0.1 ]
+clash       unseen layout: AUC 1.000 (min 1.000) caught@.8 96% false alarms clean 0% all-negatives 0% | original 15 screens: defect [0.99 1.   1.  ] clean [0.02 0.06 0.21]
+broken      unseen layout: AUC 1.000 (min 1.000) caught@.8 92% false alarms clean 0% all-negatives 0% | original 15 screens: defect [0.99 0.99 0.99] clean [0.75 0.08 0.04]
+== dino (1200, 1536)
+overlap     unseen layout: AUC 1.000 (min 1.000) caught@.8 82% false alarms clean 12% all-negatives 7% | original 15 screens: defect [0.84 0.9  0.93] clean [0.04 0.11 0.  ]
+unreadable  unseen layout: AUC 1.000 (min 0.999) caught@.8 85% false alarms clean 0% all-negatives 0% | original 15 screens: defect [0.95 1.   1.  ] clean [0.02 0.01 0.2 ]
+clash       unseen layout: AUC 1.000 (min 1.000) caught@.8 90% false alarms clean 0% all-negatives 0% | original 15 screens: defect [0.9  0.93 1.  ] clean [0.01 0.   0.3 ]
+broken      unseen layout: AUC 1.000 (min 1.000) caught@.8 83% false alarms clean 2% all-negatives 1% | original 15 screens: defect [1. 1. 1.] clean [0.21 0.43 0.  ]
