@@ -345,7 +345,12 @@ export function buildFixRequest(cards) {
   const lines = list.map((f) => {
     const path = (f.owner?.path ?? []).join(' \u203a ');
     if (f.opinion) {
-      return `- ${f.name} (opinion, can be wrong), ${path}: ${stop(f.message)} Screen: "${f.owner.name}" (id ${safeId(f.owner.id)})`;
+      // SRS-24 FR-6.5: with the cause (the message), the impact, the advice and the place
+      const words = [f.message, ...(f.also ?? [])].map(stop).join(' ');
+      const impact = f.impact ? ` Impact: ${f.impact.charAt(0).toUpperCase()}${f.impact.slice(1)}.` : '';
+      const fix = f.fix?.text ? ` Try: ${stop(f.fix.text)}` : '';
+      const at = f.place ? `Place: "${f.place.name}" (id ${safeId(f.place.id)})` : `Screen: "${f.owner.name}" (id ${safeId(f.owner.id)})`;
+      return `- ${f.name} (opinion, can be wrong), ${path}: ${words}${impact}${fix} ${at}`;
     }
     const fix = f.fix?.text ? ` Fix: ${stop(f.fix.text)}` : '';
     const impact = f.impact ? ` Impact: ${f.impact.charAt(0).toUpperCase()}${f.impact.slice(1)}.` : '';

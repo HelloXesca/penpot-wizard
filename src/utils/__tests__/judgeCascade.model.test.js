@@ -17,7 +17,8 @@
 // Random checks are evidence, not proof.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { runCascade } from '../judgeCascade';
-import { requestBudget, checkFor, classify, flaggedMeasurements, j3Units } from '../judgeCombine';
+import { requestBudget, checkFor, classify, flaggedMeasurements, j3Units, MAX_REQUESTS, MAX_FOLLOW } from '../judgeCombine';
+import { opinionImpactQuestions } from '../judgeFollowUp';
 import { impactSubject } from '../judgeImpact';
 import { DecisionError } from '../decisionClient';
 import { QUESTION_SET } from '@/assets/judgeQuestions';
@@ -168,13 +169,31 @@ function check(seed, { s, f, r, log }) {
         for (const row of [...r.breakers, ...r.pairs, ...r.findingQuestions]) expect(row.outcome, `${tag} ${row.id}`).toBe('nothing');
       }
     }
-    if (ended || stopped) expect(calls, tag).toHaveLength(1);
+    // SRS-24 FR-1.3: after a stopping breaker only J-5 follows; an almost empty picture has no J-5
+    if (ended) expect(calls, tag).toHaveLength(1);
+    else if (stopped) {
+      expect(calls.filter((c) => c.stage !== 'J-5'), tag).toHaveLength(1);
+      expect(calls.length, `${tag} inv_breakerBudget`).toBeLessThanOrEqual(1 + MAX_FOLLOW);
+    }
     else if (r.status === 'done' && s.event === 'none') expect(calls.length, tag).toBeGreaterThan(1);
   }
   // inv_onlyFlagged (FR-7.1) and inv_noContrast (FR-7.3)
+  const problems = new Set([...r.breakers, ...r.pairs, ...(r.findingQuestions ?? [])]
+    .filter((x) => x.outcome === 'breaker' || x.outcome === 'perceptual').map((x) => x.id));
   for (const c of calls) {
+    if (c.stage === 'J-5') { // SRS-24 FR-1.2, FR-1.4: only problems, at most 3 of them (Quint inv_onlyBad, inv_perRequest)
+      const asked = new Set(c.names.map((n) => n.replace(/^(cause|place)_/, '').replace(/_b$/, '').replace(/_(several_compete|hard_to_find)$/, '')));
+      if (r.status === 'done' || r.status === 'failed') for (const id of asked) expect(problems.has(id), `${tag} ${id}`).toBe(true);
+      expect(asked.size, tag).toBeLessThanOrEqual(3);
+      expect(c.names.filter((n) => !/^(cause|place)_/.test(n)), tag).toEqual([]);
+      continue;
+    }
+    const opinion = c.stage === 'J-1' || c.stage === 'J-2';
+    if (opinion) { // SRS-24 FR-4.2: the impacts of these questions' findings
+      expect(c.names.filter((n) => n.startsWith('impact_')).sort(), tag).toEqual(Object.keys(opinionImpactQuestions(c.names)).sort());
+    }
     // SRS-24: an impact question is only about a non-stale finding of its subject on that unit, never B-4
-    for (const name of c.names.filter((n) => n.startsWith('impact_'))) {
+    for (const name of opinion ? [] : c.names.filter((n) => n.startsWith('impact_'))) {
       expect(c.stage, tag).toBe('J-3');
       expect(name, tag).not.toBe('impact_b4');
       expect(s.findings.some((x) => impactSubject(x)?.name === name && x.owner.id === unitOf(c) && x.stale !== true), `${tag} ${name}`).toBe(true);
@@ -194,13 +213,16 @@ function check(seed, { s, f, r, log }) {
   // inv_budget, Budget.within_budget, clean_design_two (FR-3.6)
   const j3 = calls.filter((c) => c.stage === 'J-3').length;
   const j4 = calls.filter((c) => c.stage === 'J-4').length;
+  const j5 = calls.filter((c) => c.stage === 'J-5').length;
   expect(calls.length, tag).toBe(r.requests);
-  expect(r.requests, tag).toBeLessThanOrEqual(8);
+  expect(r.requests, tag).toBeLessThanOrEqual(MAX_REQUESTS);
+  expect(r.requests - j5, tag).toBeLessThanOrEqual(8);
+  expect(j5, tag).toBeLessThanOrEqual(MAX_FOLLOW);
   expect(j3, tag).toBeLessThanOrEqual(4);
   expect(j4, tag).toBeLessThanOrEqual(2);
   const short = r.breakerStopped || !!r.notJudged;
-  expect(r.requests, tag).toBeLessThanOrEqual(requestBudget(short, j3, j4));
-  expect(requestBudget(short, j3, j4), tag).toBeLessThanOrEqual(8);
+  expect(r.requests, tag).toBeLessThanOrEqual(requestBudget(short, j3, j4, j5));
+  expect(requestBudget(short, j3, j4, j5), tag).toBeLessThanOrEqual(MAX_REQUESTS);
   // Budget.j3Units (SRS-24 FR-4.3): with nothing going wrong, J-3 pictures exactly that many units
   if (s.event === 'none' && !r.breakerStopped && !r.notJudged && r.lint?.ok) {
     const checkUnits = new Set(flaggedMeasurements({ findings: s.findings }).units.map((u) => u.unitId));
@@ -210,7 +232,10 @@ function check(seed, { s, f, r, log }) {
   if (r.status === 'done' && s.findings.every((x) => checkFor(x) === null || x.stale === true) && s.event === 'none' && r.stages.length === 3) expect(r.requests, tag).toBe(2);
   // inv_failStops (FR-4.3)
   const failed = calls.find((c) => c.failed);
-  if (failed && failed.stage === 'J-3' && impactOnly(failed)) { // SRS-24 NFR-1, Quint inv_softImpact
+  if (failed && failed.stage === 'J-5') { // SRS-24 FR-1.6, Quint inv_followSoft
+    expect(r.status, tag).toBe(s.alsoOff ? 'off' : 'done');
+    expect(calls.slice(calls.indexOf(failed) + 1), tag).toEqual([]);
+  } else if (failed && failed.stage === 'J-3' && impactOnly(failed)) { // SRS-24 NFR-1, Quint inv_softImpact
     expect(r.status, tag).toBe(s.alsoOff ? 'off' : 'done');
   } else if (failed) {
     const i = calls.indexOf(failed);
@@ -240,7 +265,7 @@ function check(seed, { s, f, r, log }) {
 
 describe('SRS-16 AC-3 the cascade against the Quint invariants and Budget.lean', () => {
   it(`SRS-16 AC-3 ${SEEDS} seeded runs keep every invariant and give the same result twice`, async () => {
-    const seen = { events: {}, breakerStop: 0, notJudged: 0, wentOn: 0, full: 0, failStage: {}, off: 0, aborted: 0, confirmed: 0, done: 0 };
+    const seen = { events: {}, breakerStop: 0, notJudged: 0, wentOn: 0, full: 0, follow: 0, failStage: {}, off: 0, aborted: 0, confirmed: 0, done: 0 };
     for (let seed = 1; seed <= SEEDS; seed += 1) {
       const a = await runSeed(seed);
       check(seed, a);
@@ -251,7 +276,8 @@ describe('SRS-16 AC-3 the cascade against the Quint invariants and Budget.lean',
       if (r.breakerStopped) seen.breakerStop += 1;
       if (r.notJudged) seen.notJudged += 1;
       if (!r.breakerStopped && r.requests > 1 && r.breakers.some((x) => x.id === 'clash' && x.judge0 === 'flags')) seen.wentOn += 1;
-      if (r.requests === 8) seen.full += 1;
+      if (r.requestLog.filter((e) => e.stage !== 'J-5').length === 8) seen.full += 1;
+      if (r.stages.includes('J-5')) seen.follow += 1;
       if (r.failure) seen.failStage[r.failure.stage] = (seen.failStage[r.failure.stage] ?? 0) + 1;
       if (r.status === 'off') seen.off += 1;
       if (r.status === 'aborted') seen.aborted += 1;
@@ -266,7 +292,8 @@ describe('SRS-16 AC-3 the cascade against the Quint invariants and Budget.lean',
     expect(seen.aborted).toBeGreaterThan(0);
     expect(seen.done).toBeGreaterThan(0);
     for (const st of ['J-1', 'J-2', 'J-3', 'J-4']) expect(seen.failStage[st], `failure stage ${st}`).toBeGreaterThan(0);
-    expect(seen.full, 'a run of 8 requests').toBeGreaterThan(0);
+    expect(seen.full, 'a run of 8 requests before J-5').toBeGreaterThan(0);
+    expect(seen.follow, 'a run with a follow-up').toBeGreaterThan(0);
   }, 120000);
 
   it(`SRS-24 AC-12 NFR-1 ${SEEDS} seeds: the impact answers change no reading, finding or outcome`, async () => {
@@ -312,8 +339,7 @@ describe('SRS-16 AC-3 the cascade against the Quint invariants and Budget.lean',
     const lint = lintOf(UNITS.slice(0, 7).map((u, i) => finding('B-10', u, { key: `h${i}`, excess: 1 - i / 10 })));
     const f = fakeDeps({ lint, answers: { overlap: { type: 'noul', p: 0.5 }, aligned: { type: 'noul', p: 0.5 } } });
     const r = await runCascade({ screenId: 'screen', judge: 'luna', route: 'openrouter', deps: f.deps });
-    expect(r.requests).toBe(8);
-    expect(r.requests).toBeLessThanOrEqual(8);
+    expect(r.requests).toBe(8); // nothing is a problem, so no J-5
     expect(r.requests).toBeLessThanOrEqual(requestBudget(false, 4, 2));
     const clean = await runCascade({ screenId: 'screen', judge: 'luna', route: 'openrouter', deps: fakeDeps().deps });
     expect(clean.requests).toBe(2);

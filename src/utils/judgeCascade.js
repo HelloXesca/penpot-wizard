@@ -1,7 +1,12 @@
 // SRS-16 FR-3, FR-4, FR-8, FR-14, FR-2.3, FR-5.5, FR-6.4, FR-11.2: the cascade of the decision-model judge.
 // One run on one screen: J-0 (the lint), J-1 (breakers), J-2 (the main questions), J-3 (one request per
 // flagged unit, at most 4), J-4 (the confirm stage, at most 2 requests). Stages run one after the other;
-// the requests of one stage run in parallel. Only the added units of SRS-24 run beside J-3 and J-4. At most 8 requests per run (Budget.lean, Quint inv_budget).
+// the requests of one stage run in parallel. Only the added units of SRS-24 run beside J-3 and J-4. At most 10
+// requests per run (Budget.lean, Quint inv_budget): 8 of these stages and 2 of J-5.
+//
+// SRS-24 FR-1 to FR-3: J-5 follows up on at most 3 problems: their cause and their place, on the screen's picture with
+// numbered marks, then at most one zoom into one part (judgeFollowUp.js). It only adds: nothing that fails in it
+// changes a status, a level or an outcome. The impact of an Opinion finding is asked in J-1 and J-2, with its question.
 //
 // SRS-24 FR-4: J-3 also asks how noticeable lint findings are, on the unit's picture, and pictures at most 2 more
 // units for that (judgeImpact.js). A request that holds impact questions only is soft: when it fails or is late, the
@@ -16,14 +21,19 @@
 import { QUESTION_SET, FOLLOW_UP_SET, JUDGE_MODELS } from '../assets/judgeQuestions';
 import { impactPlan, impactQuestion, readImpact } from './judgeImpact';
 import {
+  followOrder, followed, pickParts, textBoxes, placeTags, followQuestions, readFollow, followContext, pickZoom,
+  zoomQuestions, mergeZoom, impactName, opinionImpactQuestions,
+} from './judgeFollowUp';
+import { findNode, unitFingerprint } from './judgeBlock';
+import {
   readNoul, readScore, readCheck, judgeOfVerdict, pair, needsConfirm, settle, settleJudge, combine,
-  asked as askedOf, mathsOf, checkFor, flaggedMeasurements, MAX_CHECKS, NOT_ASKED,
+  asked as askedOf, mathsOf, checkFor, flaggedMeasurements, MAX_CHECKS, MAX_REQUESTS, NOT_ASKED,
 } from './judgeCombine';
 import { fnv1a36 } from './judgeHash';
 import { safeName } from './selectionContext';
 import { cleanLine } from './beautySuggestions';
 import { decide as realDecide, DecisionError, DECISION_TIMEOUT_MS } from './decisionClient';
-import { makeJudgePicture, pictureText, fitsLimits } from './judgePicture';
+import { makeJudgePicture, markPicture, sameBox, pictureText, fitsLimits } from './judgePicture';
 import { lintRuleIds } from './guardrailRouting';
 import { firstLookQuestions, firstContext, readFirstLook, routeOf, reverseOptions, ROUTES_ON } from './judgeFirstLook';
 import { infoLines } from './judgeInventory';
@@ -32,11 +42,16 @@ export const RUN_LIMIT_MS = 30000; // FR-4.4
 export const IMPACT_TIMEOUT_MS = 4000; // SRS-24 NFR-1: an added picture or an impact-only request waits no longer
 export const IMPACT_MIN_LEFT_MS = 15000; // SRS-24 NFR-1: with less of the run left at J-3, no unit is added
 export const IMPACT_JOIN_MARGIN_MS = 100; // SRS-24 NFR-1: the run stops waiting for impacts this long before its limit
+export const FOLLOW_MIN_LEFT_MS = 5000; // SRS-24 FR-1.5: a step of J-5 starts only with this much of the run left
+export const FOLLOW_MARGIN_MS = 1000; // SRS-24 FR-1.5: and its request gives up this long before the run limit
+export const MARK_WAIT_MS = 1500; // drawing the marks
+export const ZOOM_PICTURE_MS = 4000; // the zoom's unit picture
+export const ZOOM_TREE_MS = 3000; // reading the layers again for the zoom
 export const MAX_CONFIRM_ITEMS = 6; // FR-8.2
 export const MAX_UNIT_PICTURES = 8; // bound on unit pictures tried in one run (not in the SRS; plan R-6)
 export const CACHE_MAX = 20; // FR-14.2
 export const CONTEXT_VALUE_MAX = 80; // FR-4.2
-export const STAGES = Object.freeze(['J-0', 'J-1', 'J-2', 'J-3', 'J-4']);
+export const STAGES = Object.freeze(['J-0', 'J-1', 'J-2', 'J-3', 'J-4', 'J-5']);
 export const MEDIA = Object.freeze(['website', 'app', 'ad', 'poster', 'other']);
 export const BREAKER = 'breaker'; // a cascade-level outcome, not in judgeCombine.OUTCOMES
 const MEDIUM_LABEL = { website: 'website', app: 'app screen', ad: 'ad', poster: 'poster', other: 'other' };
@@ -188,10 +203,11 @@ function defaultLintDep() {
  * @param {{ screenId: string, judge: 'jev'|'luna', route: 'openrouter'|'openai',
  *           context?: { medium?: string, category?: string, mood?: string },
  *           ask?: { breakers?: string[], pairs?: string[], findings?: string[], checkRules?: string[], inventory?: false,
- *                  impact?: false },
+ *                  impact?: false, followUp?: false },
  *           signal?: AbortSignal, deps?: object }} a
  *   deps (all optional): lint(screenId), picture({ kind, shapeId }), decide({ judge, route, picture, context,
- *   questions, signal }), isEnabled() (sync), now(), cache.
+ *   questions, signal }), isEnabled() (sync), now(), cache, mark(picture, marks) (markPicture), followWanted() (sync:
+ *   false once the file the run started on is gone; J-5 then stops).
  * @returns {Promise<object>} the RunResult (see the SRS-16 plan, section 4.4)
  */
 export async function runCascade(a) {
@@ -211,6 +227,7 @@ export async function runCascade(a) {
   const askChecks = idsOf(askArg.checkRules);
   const askFindings = idsOf(askArg.findings);
   const askImpact = askArg.impact !== false; // SRS-24 FR-4: on unless a test turns it off
+  const askFollow = askArg.followUp !== false; // SRS-24 FR-1: on unless a test turns it off
   const askInventory = askArg.inventory !== false; // SRS-24 FR-9.14
   const routesOn = inj.routesOn ?? ROUTES_ON; // for tests only: the product never passes it
   const findingsToAsk = QUESTION_SET.firstLook.findings.filter((f) => !askFindings || askFindings.includes(f.id));
@@ -223,6 +240,8 @@ export async function runCascade(a) {
     isEnabled: inj.isEnabled,
     now: inj.now ?? (() => performance.now()),
     cache: inj.cache ?? judgeCache,
+    mark: inj.mark ?? markPicture,
+    followWanted: inj.followWanted ?? (() => true),
   };
 
   const S = {
@@ -232,6 +251,7 @@ export async function runCascade(a) {
     sent: 0, cached: 0, log: [], t0: 0,
     measured: null, impacts: [], impactUnits: [], impactOf: new Map(), // SRS-24 FR-4
     look: null, notJudged: false, route: null, // SRS-24 FR-9
+    impactAnswers: {}, checked: [], follow: null, settled: false, // SRS-24 FR-1, FR-4.2
   };
   S.t0 = num(deps.now?.()) ?? 0;
 
@@ -426,8 +446,13 @@ export async function runCascade(a) {
     }
   }
 
+  // SRS-24 FR-4.2: the impact answers of Opinion findings, asked in J-1 and J-2. Read only when the finding exists.
+  const keepImpacts = (answers) => {
+    for (const [name, answer] of Object.entries(answers ?? {})) if (name.startsWith('impact_')) S.impactAnswers[name] = answer;
+  };
+
   // ---- the stages (FR-3; FR-4.5: one after the other)
-  async function stages() {
+  async function srs16Stages() {
     if (typeof screenId !== 'string' || screenId === ''
       || typeof judge !== 'string' || !Object.hasOwn(JUDGE_MODELS, judge)
       || typeof route !== 'string' || !Object.hasOwn(JUDGE_MODELS[judge], route)) {
@@ -481,14 +506,20 @@ export async function runCascade(a) {
     const findingIds = findingsToAsk.map((f) => f.id).filter((id) => !(cut && id === 'cut_off')); // FR-9.7
     if (breakersToAsk.length || findingIds.length) {
       S.stage = 'J-1';
+      const impacts = askImpact ? opinionImpactQuestions([...breakersToAsk.map((b) => b.id), ...findingIds]) : {};
       const questions = {
         ...breakerQuestions(breakersToAsk.map((b) => b.id)), // first, as before SRS-24
         ...firstLookQuestions({ findingIds, cut, inventory: askInventory }),
+        ...impacts,
       };
       // With every breaker off, only finding questions cause J-1: its failure must not take the main questions and
       // checks of before SRS-24 with it, so it is soft then (no finding and no information line)
       const soft = !breakersToAsk.length && (pairsToAsk.length > 0 || S.flagged.length > 0);
-      const [a1] = await askStage('J-1', [{ unitId: null, picture: pic, questions, context: firstContext(ctx.text, cut), soft, timeoutMs: DECISION_TIMEOUT_MS }]);
+      const [a1] = await askStage('J-1', [{
+        unitId: null, picture: pic, questions, context: firstContext(ctx.text, cut), soft, timeoutMs: DECISION_TIMEOUT_MS,
+        followUp: Object.keys(impacts).length > 0,
+      }]);
+      keepImpacts(a1);
       // SRS-24 R-17: the run goes on, but a provider limit is still told
       if (!a1) S.limit = S.log.at(-1)?.error?.limit ?? null;
       if (a1) {
@@ -519,11 +550,14 @@ export async function runCascade(a) {
     if (pairs.length) {
       S.stage = 'J-2';
       const category = S.route.category || ctx.category;
+      const impacts = askImpact ? opinionImpactQuestions(pairs.map((q) => q.id)) : {};
       const [a2] = await askStage('J-2', [{
         unitId: null, picture: pic,
-        questions: mainQuestions({ medium: ctx.medium, category }, pairs.map((q) => q.id)),
+        questions: { ...mainQuestions({ medium: ctx.medium, category }, pairs.map((q) => q.id)), ...impacts },
+        followUp: Object.keys(impacts).length > 0,
         ...(S.route.category ? { context: buildContext({ medium: ctx.medium, category, mood: ctx.mood }).text } : {}),
       }]);
+      keepImpacts(a2);
       for (const q of QUESTION_SET.main) {
         if (q.requires === 'category' && !category) continue;
         if (q.twin && !pairs.includes(q)) continue;
@@ -547,7 +581,7 @@ export async function runCascade(a) {
     // J-3 (FR-3.5, FR-3.6, FR-7): one request per flagged unit, at most 4 (plan R-6: the next unit takes the slot of one that cannot be pictured)
     // SRS-24 FR-4.2, FR-4.3: each also asks the impact of its unit's lint findings, and a slot that no flagged unit
     // fills goes to a unit with a lint Warning, at most 2.
-    const checked = [];
+    const checked = S.checked;
     const opinionAsked = breakersToAsk.length > 0 || findingsToAsk.length > 0 || pairsToAsk.length > 0;
     const plan = S.lintInfo.ok
       ? impactPlan(S.measured, { checkUnitIds: S.flagged.map((u) => u.unitId), opinionAsked, enabled: askImpact })
@@ -694,6 +728,154 @@ export async function runCascade(a) {
     });
   }
 
+  // ---- J-5 (SRS-24 FR-1 to FR-3): the cause and the place of at most 3 problems, then at most one zoom
+  async function followUp() {
+    if (!askFollow || !S.screenPic || S.notJudged) return;
+    const problems = followOrder({
+      breakers: S.breakers.map((b) => ({ ...b, outcome: breakerOutcome(b) })),
+      pairs: S.pairs.map((p) => ({ ...p, outcome: pairOutcome(p) })),
+      findingQuestions: (S.look?.findings ?? []).map((f) => ({ ...f, outcome: findingOutcome(f) })),
+    });
+    if (!problems.length) return;
+    const F = { order: problems.map((p) => p.id), asked: [], marks: [], details: {}, steps: [], zoom: null };
+    const left = () => RUN_LIMIT_MS - ((num(deps.now?.()) ?? S.t0) - S.t0);
+    let step = { kind: 'screen', ok: false, why: null };
+    // before each step: Stop and the switch end the run, a file change or too little time end the follow-up
+    const may = () => {
+      guard();
+      let wanted = false;
+      try { wanted = deps.followWanted() === true; } catch { /* not wanted */ }
+      if (!wanted) step.why = 'file';
+      else if (left() < FOLLOW_MIN_LEFT_MS || S.sent >= MAX_REQUESTS) step.why = 'no-time';
+      else return true;
+      return false;
+    };
+    const marked = async (pic, tags) => {
+      const m = await within(racing(call(() => deps.mark(pic, tags)).catch(() => null)), MARK_WAIT_MS);
+      return m?.marked && typeof m.base64 === 'string' ? m : null;
+    };
+    const tagsOf = (pic, tree, root) => {
+      const frame = { crop: pic.view.crop, scale: pic.view.scale };
+      return placeTags(pickParts(tree, root, frame), { width: pic.width, height: pic.height, texts: textBoxes(tree, screenId, frame) });
+    };
+    // the lint tree, and only one that was read in full; the picture's own box must still be the tree's (FR-3.3)
+    const treeWith = (pic, id) => {
+      const tree = S.lintInfo?.ok && !S.lintInfo.truncated && isPlain(S.lint?.tree) ? S.lint.tree : null;
+      return tree && pic.view && sameBox(pic.view.box, findNode(tree, id)) ? tree : null;
+    };
+    const readTree = async (ms) => {
+      const reply = await within(racing(call(() => deps.lint(screenId)).catch(() => null)), ms);
+      return Array.isArray(reply?.findings) && !reply.truncated && isPlain(reply.tree) ? reply.tree : null;
+    };
+    const unchanged = (old, now, pic, root) => {
+      const frame = { crop: pic.view.crop, scale: pic.view.scale };
+      const where = (tree) => JSON.stringify(pickParts(tree, root, frame).map((p) => [p.id, p.box]));
+      return sameBox(pic.view.box, findNode(now, root.id))
+        && unitFingerprint(old, root.id) === unitFingerprint(now, root.id) && where(old) === where(now);
+    };
+    const ask = async (unitId, picture, questions, contextOf) => {
+      const timeoutMs = Math.min(DECISION_TIMEOUT_MS, left() - FOLLOW_MARGIN_MS);
+      S.stage = 'J-5';
+      const [answers] = await askStage('J-5', [{
+        unitId, picture, questions, context: followContext(ctx.text, contextOf), soft: true, timeoutMs, followUp: true,
+      }]);
+      if (!S.stages.includes('J-5')) S.stages.push('J-5');
+      return answers;
+    };
+    try {
+      if (!may()) { S.follow = F; F.steps.push(step); return; }
+      S.settled = true; // from here a run limit leaves the run done (FR-1.5)
+      S.stage = 'J-5';
+      const asked = followed(problems);
+      let pic = S.screenPic;
+      let marks = [];
+      const tree = treeWith(pic, screenId);
+      try {
+        const tags = tree ? tagsOf(pic, tree, { id: screenId }) : [];
+        const m = tags.length ? await marked(pic, tags) : null;
+        if (m) { pic = m; marks = tags; }
+      } catch (err) {
+        if (err === HALT) throw err; // otherwise: no marks (FR-3.5)
+      }
+      const questions = followQuestions(asked, marks);
+      if (!Object.keys(questions).length) return; // nothing to ask: no request
+      S.follow = F;
+      F.marks = marks; // the frozen list (FR-3.3)
+      F.steps.push(step);
+      if (!may()) return;
+      F.asked = asked.map((p) => p.id);
+      const a = await ask(null, pic, questions, { marked: marks.length > 0 });
+      F.details = readFollow(a, asked, marks);
+      step.ok = a !== null;
+      step.why = a === null ? 'failed' : null;
+
+      // FR-3.6: one zoom, into the part the screen request found
+      const details = Object.fromEntries(asked.map((p) => [p.id, { ...F.details[p.id], impact: impactOf(p) }]));
+      const z = a !== null && marks.length ? pickZoom(asked, details, marks) : null;
+      if (!z) return;
+      // a part with nothing of its own is not even pictured
+      const node = findNode(tree, z.id);
+      if (!node?.children?.length && !z.memberIds.length) return;
+      step = F.zoom = { kind: 'zoom', partId: z.id, ok: false, why: null };
+      F.steps.push(step);
+      if (!may()) return;
+      const reuse = S.checked.find((c) => c.u.unitId === z.id)?.pic; // J-3 pictured this unit already
+      const zp = reuse ?? await within(safePicture({ kind: 'unit', shapeId: z.id }), Math.min(ZOOM_PICTURE_MS, left() - 2 * FOLLOW_MARGIN_MS));
+      if (!zp?.ok || !fitsLimits(zp)) { step.why = zp?.reason ?? 'size'; return; }
+      // FR-3.3: the picture is of now, J-0's tree is not. The layers are read again (no model call), and the marks
+      // name a layer only when the part is as it was and the parts in it are the same layers at the same places
+      const old = treeWith(zp, z.id);
+      const now = old ? await readTree(Math.min(ZOOM_TREE_MS, left() - 2 * FOLLOW_MARGIN_MS)) : null;
+      const root = { id: z.id, memberIds: z.memberIds };
+      if (!now || !unchanged(old, now, zp, root)) { step.why = 'moved'; return; }
+      const tags = tagsOf(zp, now, root);
+      if (!tags.length) { step.why = 'few-parts'; return; }
+      const zm = await marked(zp, tags);
+      if (!zm) { step.why = 'no-marks'; return; }
+      if (!may()) return;
+      const b = await ask(z.id, zm, zoomQuestions(z.problems, F.details, tags), { marked: true, zoom: true });
+      const read = b === null ? null : readFollow(b, z.problems, tags);
+      for (const p of z.problems) F.details[p.id] = mergeZoom(F.details[p.id], read?.[p.id] ?? null);
+      step.ok = b !== null;
+      step.why = b === null ? 'failed' : null;
+    } catch {
+      if (halt === 'aborted' || halt === 'off') throw HALT; // Stop and the switch still win (FR-1.7)
+      step.why = halt === 'run-limit' ? 'run-limit' : 'error';
+      S.follow = F;
+      if (!F.steps.includes(step)) F.steps.push(step);
+    }
+  }
+
+  async function stages() {
+    await srs16Stages();
+    await followUp();
+  }
+
+  // the outcome of a row, the same for the result and for J-5
+  function breakerOutcome(b) {
+    if (S.notJudged) return 'nothing';
+    if (b.judge === 'flags') return BREAKER;
+    return S.breakerStopped ? 'nothing' : combine('fine', b.judge);
+  }
+
+  function pairOutcome(p) {
+    return combine('fine', p.judge);
+  }
+
+  function impactOf(row) {
+    return readImpact(S.impactAnswers[impactName(row.id, row.option)] ?? null);
+  }
+
+  /** `detail` of a problem row: what J-5 and the impact question found; nothing for any other row or nothing known. */
+  function withDetail(row) {
+    if (row.outcome !== 'breaker' && row.outcome !== 'perceptual') return row;
+    const d = S.follow?.details[row.id];
+    const detail = {
+      cause: d?.cause ?? null, place: d?.place ?? null, whole: !!d?.whole, impact: impactOf(row), sharper: !!d?.sharper,
+    };
+    return detail.cause || detail.place || detail.whole || detail.impact ? { ...row, detail } : row;
+  }
+
   // SRS-24 FR-9.3, FR-9.4, FR-9.8: what a finding question gives
   function findingOutcome(row) {
     if (S.notJudged || row.muted) return 'nothing';
@@ -754,12 +936,15 @@ export async function runCascade(a) {
         shown: S.screenPic.shown, full: S.screenPic.full, text: pictureText(S.screenPic),
       },
       notJudged: S.notJudged,
-      breakers: dead ? [] : S.breakers.map((b) => ({
-        ...b, outcome: S.notJudged ? 'nothing' : b.judge === 'flags' ? BREAKER : S.breakerStopped ? 'nothing' : combine('fine', b.judge),
-      })),
-      findingQuestions: dead ? [] : (S.look?.findings ?? []).map((f) => ({ ...f, outcome: findingOutcome(f) })),
+      breakers: dead ? [] : S.breakers.map((b) => withDetail({ ...b, outcome: breakerOutcome(b) })),
+      findingQuestions: dead ? [] : (S.look?.findings ?? []).map((f) => withDetail({ ...f, outcome: findingOutcome(f) })),
       firstLook: dead ? null : firstLookResult(),
-      pairs: dead ? [] : S.pairs.map((p) => ({ ...p, outcome: combine('fine', p.judge) })),
+      pairs: dead ? [] : S.pairs.map((p) => withDetail({ ...p, outcome: pairOutcome(p) })),
+      // SRS-24 FR-1: what J-5 did; no answer is in it. `followSent` counts the requests it added
+      followUp: dead || !S.follow ? null : {
+        order: S.follow.order, asked: S.follow.asked, marks: S.follow.marks.length, steps: S.follow.steps, zoom: S.follow.zoom,
+      },
+      followSent: S.log.filter((e) => e.stage === 'J-5' && !e.cached).length,
       profile: dead ? [] : S.profile,
       units: dead ? [] : S.units,
       impacts: dead ? [] : S.impacts, // SRS-24 FR-4: one row per unit and subject asked
@@ -783,7 +968,9 @@ export async function runCascade(a) {
     if (halt) throw HALT;
   } catch (err) {
     if (err === HALT || halt) {
-      if (halt === 'run-limit') { status = 'failed'; S.failure = { stage: S.stage, kind: 'run-limit', status: null }; }
+      // SRS-24 FR-1.5: a limit that fires in J-5 leaves the run done; its judgements were settled before
+      if (halt === 'run-limit' && S.settled) status = 'done'; // below: unless Stop or the switch came first
+      else if (halt === 'run-limit') { status = 'failed'; S.failure = { stage: S.stage, kind: 'run-limit', status: null }; }
       else status = halt === 'off' ? 'off' : 'aborted';
     } else {
       status = 'failed';
@@ -798,7 +985,8 @@ export async function runCascade(a) {
     run.abort();
   }
   // FR-11.2, FR-5.5: a run that failed while the switch was off or the user stopped it gives nothing either
-  if (status === 'failed' && S.stage !== 'start') {
+  // the same for a run that the limit ended in J-5: the switch or Stop may not have been looked at since (FR-1.7)
+  if ((status === 'failed' && S.stage !== 'start') || (status === 'done' && halt === 'run-limit')) {
     if (signal?.aborted) status = 'aborted';
     else if (switchOff()) status = 'off';
   }

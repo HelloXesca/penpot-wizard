@@ -28,7 +28,7 @@ const { tools: allTools } = await import('../index')
 const { scriptableTools } = await import('../scriptableTools')
 const { JUDGE_MESSAGES, JUDGE_KEY_RE, judgeResultText } = await import('@/utils/judgeBlock')
 const { createWorld, balanceFinding, warningFinding, choice, noul, noNetwork, keysOf, ownKeysOf } = await import('@/stores/__tests__/judgeWorld')
-const { findNode, mapTree } = await import('@/plugin/__tests__/beautyFixtures')
+const { findNode, mapTree, page, board, rect, solid } = await import('@/plugin/__tests__/beautyFixtures')
 
 const run = tools.runBeautyJudge
 const IN = (shapeId = 'A', extra = {}) => ({ shapeId, medium: 'website', ...extra })
@@ -343,6 +343,7 @@ describe('SRS-16 AC-5 wiring (FR-5.1, FR-9.8)', () => {
     expect(t.inputSchema.safeParse({ shapeId: 'A', medium: 'film' }).success).toBe(false)
     expect(t.inputSchema.safeParse({ shapeId: '', medium: 'app' }).success).toBe(false)
     expect(t.description).toMatch(/at most 2 runs per user message/)
+    expect(t.description).toContain('with the cause, the place and the impact of up to 3 problems') // SRS-24 FR-7
   })
 
   it('SRS-16 AC-9: the agent rules carry the FR-9.8 sentences and the beauty-judge hint', () => {
@@ -538,5 +539,84 @@ describe('SRS-24 AC-19 FR-4.9 a finding of the block is not listed twice', () =>
     expect(block).toContain('"impact":"high"')
     expect(section).toContain('[kgap1]')
     expect(section).not.toContain('[kbal1]')
+  })
+})
+
+describe('SRS-24 AC-17 the agent gets what the follow-up found', () => {
+  const tree = () => page([board('A', 0, 0, 400, 300, [
+    rect('a1', 0, 0, 400, 80, { fills: [solid('#222222')] }), rect('a2', 20, 120, 300, 100, { fills: [solid('#888888')] }),
+  ], { name: 'Screen A' })])
+  const twice = (name, value) => ({ [name]: choice(value), [`${name}_b`]: choice(value) })
+  const answers = {
+    overlap: noul(0.9), impact_overlap: { type: 'score', score: 3, confidence: 0.9 },
+    ...twice('cause_overlap', 'parts_collide'), ...twice('place_overlap', 'part_2'),
+  }
+  const judge = async (fx) => {
+    setup({ tree: tree(), findings: {}, fx })
+    const box = { x: 0, y: 0, width: 400, height: 300 }
+    const { decide, picture, now, cache, mark } = world.fx.deps
+    const framed = async (arg) => ({ ...(await picture(arg)), width: 400, height: 300, view: { crop: box, scale: 1, box } })
+    J.__setJudgeDeps({ decide, picture: framed, now, cache, mark })
+    return run(IN('A'))
+  }
+
+  it('SRS-24 AC-17 FR-7.1: cause, place id first and impact; the count is as without them', async () => {
+    const r = await judge({ answers })
+    const line = r.payload.judgements.split('\n').find((l) => l.startsWith('- ['))
+    expect(line).toContain(' Cause: two parts run into each other.')
+    expect(line).toContain(' Impact: High')
+    expect(JSON.parse(line.slice(line.indexOf('{"ids"'))).ids).toEqual(['a2', 'A'])
+    const plain = await judge({ answers: { overlap: noul(0.9) } })
+    expect(r.payload.count).toBe(plain.payload.count)
+    expect(plain.payload.judgements).not.toContain('Cause:')
+  })
+
+  it('SRS-24 AC-18 FR-8: a run with a follow-up is counted in the log', async () => {
+    await judge({ answers })
+    expect(store.$beautyLogView.get().file['J:overlap'].judge.followed).toBe(1)
+  })
+
+  it('SRS-24 AC-2: with a J-5 that fails the text is that of a run without answers to it', async () => {
+    const strip = (text) => text.replace(/requests="\d+"/, '')
+    const bare = await judge({ answers: { overlap: noul(0.9) } })
+    const failed = await judge({ answers, failOn: (c) => (c.stage === 'J-5' ? new Error('down') : null) })
+    expect(strip(failed.payload.judgements).replace(' Impact: High, one of the first things you see.', '')).toBe(strip(bare.payload.judgements))
+  })
+})
+
+describe('SRS-24 AC-4, AC-8 the follow-up of a run in the store', () => {
+  const tree = (shade = '#888888') => page([board('A', 0, 0, 400, 300, [
+    rect('a1', 0, 0, 400, 80, { fills: [solid('#222222')] }),
+    board('a2', 20, 120, 300, 100, [rect('a3', 30, 130, 100, 60, { fills: [solid(shade)] }), rect('a4', 200, 130, 100, 60, { fills: [solid('#444444')] })]),
+  ], { name: 'Screen A' })])
+  const twice = (name, value) => ({ [name]: choice(value), [`${name}_b`]: choice(value) })
+  const answers = { overlap: noul(0.9), ...twice('cause_overlap', 'parts_collide'), ...twice('place_overlap', 'part_2') }
+  const judge = async (during = () => {}) => {
+    setup({ tree: tree(), findings: {}, fx: { answers } })
+    const { decide, picture, now, cache, mark } = world.fx.deps
+    const framed = async (arg) => {
+      const box = arg.shapeId === 'a2' ? { x: 20, y: 120, width: 300, height: 100 } : { x: 0, y: 0, width: 400, height: 300 }
+      const scale = 3 // a part of 100 px in height needs a picture over the smallest size
+      return { ...(await picture(arg)), width: box.width * scale, height: box.height * scale, view: { crop: box, scale, box } }
+    }
+    J.__setJudgeDeps({ decide: (a) => { during(Object.keys(a.questions)); return decide(a) }, picture: framed, now, cache, mark })
+    return run(IN('A'))
+  }
+  const asked = () => world.fx.calls.filter((c) => c.names.some((n) => n.startsWith('place_')))
+  const keys = (r) => keysOf(r.payload.judgements)
+
+  it('SRS-24 AC-8 FR-3.3: an edit before the zoom: no zoom, and the judgement keeps the key of the first read', async () => {
+    const same = await judge()
+    expect(asked()).toHaveLength(2)
+    expect(world.lints).toHaveLength(2)
+    const edited = await judge((names) => { if (names.includes('place_overlap')) world.tree = tree('#ff0000') })
+    expect(asked()).toHaveLength(1)
+    expect(keys(edited)).toEqual(keys(same))
+  })
+
+  it('SRS-24 AC-4: a change of file during the run stops the follow-up', async () => {
+    await judge((names) => { if (names.includes('unreadable')) store.__reloadBeautyFile('another') })
+    expect(world.fx.calls.length).toBeGreaterThan(0)
+    expect(asked()).toEqual([])
   })
 })

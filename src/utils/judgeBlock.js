@@ -15,7 +15,7 @@ import { fnv1a36 } from './judgeHash';
 import { safeName } from './selectionContext';
 import { cleanLine, findingShapeIds, eligibleSuggestions, allFindingsForCheck, jsonOf, plural } from './beautySuggestions';
 import { highFirst } from './judgeImpact';
-import { IMPACT_TEXT, findingText } from '../assets/findingTexts';
+import { IMPACT_TEXT, findingText, causeText } from '../assets/findingTexts';
 import { INFO_MAX } from './judgeInventory';
 import { ruleName } from './beautyRulesInfo';
 import { LEVEL_WORD, JUDGE_CHANNEL_ROUTE, lintLevel, routes, routeRequest, routedLevel, outcomeLevel } from './guardrailRouting';
@@ -26,6 +26,7 @@ export const JUDGEMENT_MAX = 8; // FR-9.4
 export const JUDGEMENT_MAX_CHARS = 2000;
 export const UNSURE_MAX = 3; // FR-9.4
 export const JUDGE_LINE_MAX = 260; // one line; the maths message is cut with … to fit, the JSON never
+export const JUDGE_DETAIL_LINE_MAX = 420; // SRS-24 FR-7.4: a line with its cause, place, impact and advice
 export const JUDGE_KEY_RE = /^j[0-9a-z]{1,13}$/;
 export const JUDGE_LEVEL = 'judge';
 export const JUDGE_TEXT_MAX_CHARS = 4000; // SRS-24 FR-7.4: the block and the "Measured, by impact" section together
@@ -59,27 +60,37 @@ export const FINDING_ASK = {
   stray: 'is something left behind by accident?',
   stretched: 'is a picture stretched or squashed?',
 };
-// SRS-24 FR-9.7: [dropped, host]: one fault that two questions see is told once, by the host. The cases that need a
-// place or a cause (uneven with stray or placeholder, stray with pragnanz) come with the follow-up.
+// SRS-24 FR-9.7: [dropped, host]: one fault that two questions see is told once, by the host. These cases need no
+// follow-up; judgeFollowUp leaves their dropped problem out of J-5.
 export const MERGES = [
   ['main_action', 'focal_point'], ['cut_off', 'overlap'], ['stray', 'overlap'], ['colour', 'clash'], ['craft', 'uneven'],
+];
+// the cases that need a place or a cause: [dropped, host, holds(droppedDetail, hostDetail)]
+const samePlace = (a, b) => !!a?.place?.id && a.place.id === b?.place?.id;
+export const DETAIL_MERGES = [
+  ['stray', 'uneven', samePlace], ['placeholder', 'uneven', samePlace], ['pragnanz', 'stray', (a) => a?.cause === 'stray_parts'],
 ];
 
 /**
  * SRS-24 FR-9.7: a problem goes into its host when both are in `items` (the ones that are given in this channel or
- * shown in the list, so a host that is off or closed merges nothing). An unsure judgement is no problem.
+ * shown in the list, so a host that is off or closed merges nothing). An unsure judgement is no problem. `detailOf`:
+ * what J-5 found about an item. A host that is itself merged hands on to its own host.
  * @returns {{ kept: object[], merged: { dropped: object, host: object }[] }}
  */
-export function mergeProblems(items, questionOf, isProblem) {
+export function mergeProblems(items, questionOf, isProblem, detailOf = (i) => i.detail) {
   const problems = new Map(items.filter(isProblem).map((i) => [questionOf(i), i]));
-  const merged = [];
-  for (const [from, to] of MERGES) {
+  const into = new Map();
+  for (const [from, to, holds] of [...MERGES, ...DETAIL_MERGES]) {
     const dropped = problems.get(from);
     const host = problems.get(to);
-    if (dropped && host) merged.push({ dropped, host });
+    if (dropped && host && !into.has(dropped) && (!holds || holds(detailOf(dropped), detailOf(host)))) into.set(dropped, host);
   }
-  const gone = new Set(merged.map((m) => m.dropped));
-  return { kept: items.filter((i) => !gone.has(i)), merged };
+  const merged = [...into].map(([dropped, first]) => {
+    let host = first;
+    while (into.has(host)) host = into.get(host);
+    return { dropped, host };
+  });
+  return { kept: items.filter((i) => !into.has(i)), merged };
 }
 // name / twin: the words before each number; fail: Looks wrong; ask: Unsure; family: FR-9.6
 export const PAIR_TEXT = {
@@ -99,7 +110,7 @@ export const PAIR_TEXT = {
 const FINGERPRINT_MAX_NODES = 4000;
 const rnd = (x) => (isNum(x) ? String(Math.round(x)) : 'x');
 
-function findNode(tree, id) {
+export function findNode(tree, id) {
   const stack = [tree];
   while (stack.length) {
     const n = stack.pop();
@@ -288,6 +299,7 @@ export function collectJudgements(run, o) {
     if (dismissed[key] || ignored[key] || ignored[opinionIgnoreKey(screen.id, row.id)]) { leftOut.closed += 1; return; }
     own.push(make({
       key, outcome, own: true, rule: judgeRuleId(row.id), level, unitId: screen.id,
+      ...(row.detail ? { detail: row.detail } : {}), ...(row.option ? { option: row.option } : {}),
       path: [sname], ids: [screen.id], age: null, finding: null, folded: [],
       ...(channel === 'B' && givenNow.has(key) ? { resent: true } : {}), // D-7: still open, given earlier in this message
     }));
@@ -358,6 +370,42 @@ function lineOf(it, withImpact = false) {
   return line;
 }
 
+/**
+ * SRS-24 FR-7.1: the line of a judgement with what the follow-up found: the place in its path and first in its ids,
+ * then cause, impact and advice. 'noAdvice' and 'short' give way for a full block or a long line; null: nothing to add.
+ */
+function detailLine(it, mode) {
+  const d = it.own ? it.detail : null;
+  if (!d) return null;
+  const cause = causeText(it.question, d.cause);
+  const advice = cause?.fix ?? (it.kind === 'look' ? findingText(it.question, it.option)?.fix : null);
+  const place = d.place?.id ? cleanLine(d.place.id) : null;
+  const impact = IMPACT_TEXT[d.impact];
+  if (!cause && !place && !impact) return null;
+  const extra = [
+    cause ? ` Cause: ${lowerFirst(cause.what)}.` : '',
+    impact ? ` Impact: ${mode === 'short' ? impact.split(',')[0] : impact}.` : '',
+    advice && mode === 'full' && it.outcome !== 'unsureItem' ? ` Try: ${advice}.` : '',
+  ].join('');
+  const path = [...it.path, ...(place ? (d.place.path ?? []).map(clean).filter(Boolean) : [])];
+  const tag = ` (${LEVEL_WORD[it.level] ?? LEVEL_WORD.hint}${it.resent ? ', given earlier, still open' : ''})`;
+  const ids = it.data.ids.map((i) => cleanLine(i));
+  const json = JSON.stringify({ ...it.data, ids: place ? [place, ...ids.filter((i) => i !== place)] : ids, ...(place ? { place } : {}) });
+  return `- [${it.key}] ${LABELS[it.outcome]}${tag}, ${path.join(' \u203a ')}: ${it.text}.${extra} ${json}`;
+}
+
+const MODES = ['full', 'noAdvice', 'short'];
+
+/** The longest form of a detailed line, from `mode` down, that fits a line; null: the line of before. */
+function fittingLine(it, mode) {
+  for (const m of MODES.slice(MODES.indexOf(mode))) {
+    const line = detailLine(it, m);
+    if (line === null) return null;
+    if (line.length <= JUDGE_DETAIL_LINE_MAX) return line;
+  }
+  return null;
+}
+
 /** The information lines of a run (SRS-24 FR-7.4) that fit in `room` characters; the last ones are cut first. */
 function infoOf(run, room = INFO_MAX) {
   const lines = (run?.firstLook?.lines ?? []).map((l) => cleanLine(l));
@@ -387,7 +435,10 @@ export function formatJudgementsBlock(items, { run, screenName, channel, section
   if (!items?.length) {
     return { block: '', given: [], more: 0, ...(section ? { section: section(new Set(), JUDGE_TEXT_MAX_CHARS) } : {}) };
   }
-  const first = `<beauty-judgements judge="${cleanLine(run?.judge)}" picture="${clean(screenName).slice(0, 80)}, ${cleanLine(run?.picture?.text ?? 'not shown')}" requests="${Number(run?.requests) || 0}">`;
+  const header = (requests) => `<beauty-judgements judge="${cleanLine(run?.judge)}" picture="${clean(screenName).slice(0, 80)}, ${cleanLine(run?.picture?.text ?? 'not shown')}" requests="${requests}">`;
+  // SRS-24 NFR-1: the lines are chosen with the count of before J-5, so its requests cannot push a line out
+  const requests = Number(run?.requests) || 0;
+  const first = header(requests - (Number(run?.followSent) || 0));
   const profile = profileLine(run);
   const assemble = (lines, more, legend, about = []) => [
     first, ...HEADER, ...about, ...(legend ? [LEGEND] : []), ...(profile ? [profile] : []),
@@ -444,19 +495,24 @@ export function formatJudgementsBlock(items, { run, screenName, channel, section
     if (from === 'main_action') words.set(host, `; also ${dropped.text}`);
   }
   const view = (shown, added) => {
-    // FR-9.7: an older question goes into its host the same way (`craft` into `uneven`, `colour` into `clash`)
-    const gone = [];
-    for (const [from, to] of MERGES) {
-      const dropped = hostIn(order, from);
-      if (dropped && (hostIn(order, to) || hostIn(shown, to))) gone.push(dropped);
+    // FR-9.7: a question goes into its host when the host has a line (`craft` into `uneven`, `colour` into `clash`)
+    const { merged } = mergeProblems([...order, ...told, ...shown], (i) => i.question, isProblem);
+    const isGone = new Set(merged.map((m) => m.dropped));
+    const gone = [...order, ...shown].filter((i) => isGone.has(i));
+    // one part, two faults: the line of `uneven` also tells what the other sees
+    const also = new Map(added);
+    for (const { dropped, host } of merged) {
+      if (host.question !== 'uneven' || dropped.kind !== 'look') continue;
+      also.set(host, `${also.get(host) ?? ''}; also ${lowerFirst(findingText(dropped.question)?.what ?? dropped.question)}`);
     }
-    const rows = [...order.filter((i) => !gone.includes(i)), ...shown].sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome));
-    const lines = rows.map((i) => lineOf(added.has(i) ? { ...i, text: `${i.text}${added.get(i)}` } : i, withImpact));
+    const rows = [...order, ...shown].filter((i) => !isGone.has(i)).sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome));
+    const worded = (i) => (also.has(i) ? { ...i, text: `${i.text}${also.get(i)}` } : i);
+    const lines = rows.map((i) => lineOf(worded(i), withImpact));
     const left = looks.filter((i) => !told.includes(i) && !shown.includes(i));
     const full = olderMore + left.length;
     const fits = assemble(lines, full, legend).length <= limit;
     const more = fits ? full : olderMore;
-    return { rows, lines, more, fits, absorbed: [...told, ...gone], length: assemble(lines, more, legend).length };
+    return { rows, worded, lines, more, fits, absorbed: [...told, ...gone], length: assemble(lines, more, legend).length };
   };
   const added = view([], words).fits ? words : new Map();
   const shown = [];
@@ -472,7 +528,32 @@ export function formatJudgementsBlock(items, { run, screenName, channel, section
   if (!last.rows.length) return { block: '', given: [], ...out };
   // the information lines have their own room, after the opening text
   const info = infoOf(run, limit - last.length - 1);
-  return { block: assemble(last.lines, last.more, legend, info), info, given: last.rows, absorbed: last.absorbed, ...out };
+
+  // SRS-24 FR-4.6: a High impact goes first among the judgements of one outcome and level
+  const rows = highFirst(last.rows, (i) => `${i.outcome}|${i.level}`, (i) => i.own && i.detail?.impact === 'high');
+  const plain = rows.map((i) => last.lines[last.rows.indexOf(i)]);
+  // SRS-24 FR-7.1, FR-7.4: cause, place, impact and advice only where everything chosen above still fits: first all
+  // of it, then without the advice, then with the short impact; else the lines stay as they are
+  let block = assemble(plain, last.more, legend, info);
+  let given = rows;
+  for (const mode of MODES) {
+    const placed = new Map();
+    const lines = rows.map((i, n) => {
+      // `main_action` stands for the cause of `focal_point` only while that is unclear (FR-9.7)
+      const line = fittingLine(i.question === 'focal_point' && i.detail?.cause ? i : last.worded(i), mode);
+      const at = line ? i.detail?.place?.id : null;
+      if (at) placed.set(i, { ...i, ids: [at, ...i.ids.filter((x) => x !== at)] });
+      return line ?? plain[n];
+    });
+    const detailed = assemble(lines, last.more, legend, info);
+    if (detailed.length <= limit) {
+      block = detailed;
+      given = rows.map((i) => placed.get(i) ?? i);
+      break;
+    }
+  }
+  const real = header(requests) + block.slice(first.length);
+  return { block: real.length <= limit ? real : block, info, given, absorbed: last.absorbed, ...out };
 }
 
 // ---------------------------------------------------------------- measured, by impact (SRS-24 FR-4.9)

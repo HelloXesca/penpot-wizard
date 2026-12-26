@@ -6,7 +6,7 @@
 //   classify, flip, scoreVerdict            Classify.lean (classify, flip, scoreVerdict)
 //   pair, mirror, needsConfirm, settle      Twins.lean (pair, mirror, needsConfirm, settle)
 //   combine, hasQuestion, asked, toAgent    Combine.lean (combine, hasQuestion, asked, toAgent)
-//   MAX_*, requestBudget, j3Units           Budget.lean (max*, requests, j3Units)
+//   MAX_*, requestBudget, j3Units           Budget.lean (max*, requests, runRequests, maxFollow, j3Units)
 // Not in the Lean model: readNoul, readScore, readChoice, readCheck (the choice reading, the balance
 // side), checkFor (the B-5 and B-9 variants), flaggedMeasurements (stale findings, ordering),
 // judgeOfVerdict, settleJudge.
@@ -38,7 +38,9 @@ export const MAX_CHECKS = 4;
 export const MAX_IMPACT_UNITS = 2; // SRS-24 FR-4.3
 export const MAX_IMPACT_RULES = 4; // SRS-24 FR-4.2: impact questions per unit
 export const MAX_CONFIRM = 2;
-export const MAX_REQUESTS = 8;
+export const MAX_FOLLOW = 2; // SRS-24 FR-1.4: the screen request and one zoom
+export const MAX_STAGE_REQUESTS = 8; // the SRS-16 stages
+export const MAX_REQUESTS = MAX_STAGE_REQUESTS + MAX_FOLLOW;
 export const MAX_RUNS = 2;
 
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -253,9 +255,12 @@ export function flaggedMeasurements(lintResult) {
 
 const n = (x) => (Number.isFinite(x) ? Math.max(0, Math.floor(x)) : 0);
 
-/** Requests of one cascade: a breaker stops it after one; otherwise two, one per flagged unit (at most 4) and at most 2 to confirm. */
-export function requestBudget(breaker, units, confirms) {
-  return breaker ? 1 : 2 + Math.min(n(units), MAX_CHECKS) + Math.min(n(confirms), MAX_CONFIRM);
+/**
+ * Requests of one cascade: a breaker stops the SRS-16 stages after one; otherwise two, one per flagged unit (at most
+ * 4) and at most 2 to confirm. SRS-24 FR-1: `follow` requests of the follow-up stage come on top, at most 2.
+ */
+export function requestBudget(breaker, units, confirms, follow = 0) {
+  return (breaker ? 1 : 2 + Math.min(n(units), MAX_CHECKS) + Math.min(n(confirms), MAX_CONFIRM)) + Math.min(n(follow), MAX_FOLLOW);
 }
 
 /** SRS-24 FR-4.3: the units pictured in J-3. `checks` units have a check; `warns` more have a lint Warning and none. */

@@ -58,6 +58,12 @@ The switch **Describe what the reviewer sees** in Settings > Guardrails turns th
 
 Routes, which would let the kind of screen change what is asked next, are built and switched off until the two answers have been tested.
 
+## The follow-up
+
+When the decision model sees a problem, it is asked a second time about at most three of them: what causes each one, and where it is. For the "where", numbered tags are drawn on a copy of the picture; your design is not changed. When the answer points at one part, that part is pictured on its own and asked about once more. The finding then shows the part, the cause and what to try.
+
+Each question is asked twice, with the answers in another order. When the two readings differ, or neither is sure, the cause or place is left out; the product does not guess. A follow-up that fails or takes too long loses no finding. A run with a problem costs up to two requests more. How noticeable each problem is comes with the first answers, at no extra request.
+
 ## The list under the message box
 
 Findings that have **Show me** on appear in a list under the message box. Open it to see each finding with why it matters and, when it is known, a short fix. With Lint off, the list holds Opinion findings only.

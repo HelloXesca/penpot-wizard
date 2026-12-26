@@ -1,5 +1,7 @@
 // SRS-24 FR-6.1, FR-7.2, Appendix A: why a finding matters, one fixed sentence per lint rule and per Opinion
-// rule, for the user's card and the agent's lint blocks. Pure data and one lookup, no imports.
+// rule, for the user's card and the agent's lint blocks. Pure data and lookups.
+import { FOLLOW_UP_SET } from './judgeQuestions';
+
 export const EFFECT_MAX_CHARS = 90;
 
 export const LINT_EFFECTS = {
@@ -69,6 +71,55 @@ export function findingText(question, option) {
   const row = FINDING_QUESTION_TEXT[question];
   if (row.what) return row;
   return Object.hasOwn(row, option) ? row[option] : null;
+}
+
+/** SRS-24 Appendix B, the Try column: what to try per cause. No final full stop: the card adds it. */
+export const CAUSE_ADVICE = {
+  overlap: { text_covered: 'Move one of them, or bring the text to the front', parts_collide: 'Give them room, or put them in one layout' },
+  unreadable: { low_contrast: 'Use a darker or lighter text colour', busy_background: 'Put a plain or dimmed area behind the text' },
+  clash: { two_strong: 'Keep one strong colour and calm the other', odd_one: 'Replace it with one from the palette', vibrating: 'Use a neutral colour for one of them' },
+  broken: { out_of_place: 'Move them back to their group', overflow: 'Make the box fit the content' },
+  structure: {
+    no_grid: 'Line them up on common columns', no_groups: 'Group related parts and separate the groups',
+    tight_gaps: 'Give each group more room', too_much_text: 'Shorten it, or split it into sections',
+  },
+  engagement: {
+    no_visual: 'Add one strong visual that fits the content', flat_type: 'Make the main heading clearly larger or bolder',
+    no_accent: 'Use one accent colour for the main action',
+  },
+  colour: {
+    too_many_colours: 'Keep one or two main colours and neutrals', wrong_mood: 'Choose a palette that fits the intended mood',
+    flat_palette: 'Add contrast between the levels',
+  },
+  craft: {
+    spacing_slips: 'Use the same paddings and gaps for the same parts', mixed_type: 'Use a few text styles throughout',
+    mixed_shapes: 'Use one corner radius, line width and icon set', no_shared_idea: 'Choose one style and apply it to every part',
+  },
+  proximity: {
+    heading: 'Move the heading closer to its section', caption: 'Move it closer to its item, and add space before the next',
+    groups_merge: 'Add space between the groups', group_split: 'Reduce the space inside the group',
+  },
+  similarity: { buttons: 'Use one button style per kind', cards: 'Use one card style', text_levels: 'Use one text style per level' },
+  figure_ground: {
+    weak_contrast: 'Increase the difference in colour or lightness', busy_background: 'Simplify or dim the background',
+    no_edges: 'Add a fill, a border or a shadow',
+  },
+  pragnanz: {
+    mixed_layouts: 'Use one layout pattern for similar sections', stray_parts: 'Connect them to a group or remove them',
+    no_order: 'Order the parts from most to least important',
+  },
+  focal_point: {
+    texts: 'Make one heading clearly larger or bolder', buttons: 'Keep one main button and calm the others',
+    images: 'Make the pictures smaller or calmer', colours: 'Keep the strongest colour for one element',
+  },
+  uneven: { loose_spacing: 'Use the spacing of the other parts', other_style: 'Apply the style of the rest' },
+};
+
+/** `{ what, fix }` of a known cause, or null. The What has one source: the versioned data, since it goes to the model. */
+export function causeText(question, cause) {
+  if (!Object.hasOwn(CAUSE_ADVICE, question) || !Object.hasOwn(CAUSE_ADVICE[question], cause ?? '')) return null;
+  const what = FOLLOW_UP_SET.questions[question]?.causes?.[cause];
+  return what ? { what, fix: CAUSE_ADVICE[question][cause] } : null;
 }
 
 const isNum = Number.isFinite;

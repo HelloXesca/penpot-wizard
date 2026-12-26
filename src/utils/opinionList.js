@@ -4,7 +4,7 @@ import { ownKey, opinionIgnoreKey, judgeRuleId } from './judgeBlock';
 import { outcomeLevel } from './guardrailRouting';
 import { ruleById } from './guardrailRules';
 import { NOT_ASKED } from './judgeCombine';
-import { findingText } from '../assets/findingTexts';
+import { findingText, causeText } from '../assets/findingTexts';
 
 export const CONFIRMED_MAX = 200;
 export const IMPACTS_MAX = 500;
@@ -27,6 +27,20 @@ export function answeredQuestions(run) {
   ].map((row) => row.id);
 }
 
+// SRS-24 FR-6.1: what J-5 found about a row, as an entry keeps it: no answer and no number of the model. A run on
+// the same key (the screen did not change) keeps what its own follow-up did not find
+function detailOf(row, old) {
+  const d = row.detail ?? {};
+  const o = old?.detail ?? {};
+  const place = d.place ?? (d.whole ? null : o.place ?? null);
+  const whole = !place && !!(d.whole || o.whole);
+  const cause = d.cause ?? o.cause ?? null;
+  const impact = d.impact ?? o.impact ?? null;
+  if (!cause && !place && !whole && !impact) return null;
+  const copy = place ? { id: place.id, name: place.name, path: [...(place.path ?? [])] } : null;
+  return { cause, place: copy, whole, impact, sharper: !!d.sharper };
+}
+
 /**
  * FR-6.6, FR-6.7: a run replaces the entries of the questions it got answers to, on its screen, and the
  * confirmations of the lint rules it asked again. FR-4.7: it also replaces the impacts of the units and subjects whose
@@ -44,14 +58,18 @@ export function mergeRun(state, run, { screen, pageId = null, fingerprint, at, s
   for (const row of [...(run.breakers ?? []), ...(run.pairs ?? []), ...(run.findingQuestions ?? [])]) {
     if (!answered.has(row.id)) continue;
     const id = `${screen.id}|${row.id}`;
-    if (items[id]) { delete items[id]; changed = true; }
+    const old = items[id];
+    if (old) { delete items[id]; changed = true; }
     const level = outcomeLevel(row.outcome);
     if (!level) continue;
+    const key = ownKey(run, screen.id, row, fingerprint);
+    const detail = detailOf(row, old?.key === key ? old : null);
     items[id] = {
-      id, key: ownKey(run, screen.id, row, fingerprint), ignoreKey: opinionIgnoreKey(screen.id, row.id),
+      id, key, ignoreKey: opinionIgnoreKey(screen.id, row.id),
       rule: judgeRuleId(row.id), question: row.id, outcome: row.outcome, level,
       screenId: screen.id, screenName: screen.name, pageId, at, stale,
       ...(row.option ? { option: row.option } : {}), // SRS-24: which fault `main_action` named
+      ...(detail ? { detail } : {}),
     };
     changed = true;
   }
@@ -139,18 +157,24 @@ function messageOf(rule, level, what) {
 const cardBase = (rule, level, what) => ({ rule: rule.id, level, opinion: true, name: rule.name, message: messageOf(rule, level, what) });
 
 /**
- * The object BeautyFinding takes. A breaker or a main question has no "Try": the cause is not known. SRS-24: a
- * finding question has its own What and, for a Warning, its advice (Appendix C.2).
+ * The object BeautyFinding takes. A breaker or a main question has no "Try" while its cause is not known. SRS-24: a
+ * finding question has its own What and, for a Warning, its advice (Appendix C.2). An Issue or a Warning also gets
+ * what J-5 found (FR-6.1, FR-3.8): the path of the place, the words and advice of the cause, the impact.
  */
 export function opinionCard(entry) {
   const rule = ruleById(entry.rule);
   const text = rule.kind === 'finding' ? findingText(rule.question, entry.option) : null;
+  const d = entry.level === 'hint' ? null : entry.detail;
+  const cause = d ? causeText(rule.question, d.cause) : null;
+  const fix = cause?.fix ?? (entry.level !== 'hint' ? text?.fix : null);
   return {
-    ...cardBase(rule, entry.level, text?.what),
-    ...(text?.fix && entry.level !== 'hint' ? { fix: { text: text.fix } } : {}),
+    ...cardBase(rule, entry.level, cause?.what ?? text?.what),
+    ...(fix ? { fix: { text: fix } } : {}),
+    ...(d?.impact ? { impact: d.impact } : {}),
+    ...(d?.place ? { place: { id: d.place.id, name: d.place.name } } : {}),
     key: entry.key,
     ignoreKey: entry.ignoreKey,
-    owner: { id: entry.screenId, name: entry.screenName, path: [entry.screenName] },
+    owner: { id: entry.screenId, name: entry.screenName, path: [entry.screenName, ...(d?.place?.path ?? [])] },
     shapes: [{ id: entry.screenId, name: entry.screenName }],
     stale: entry.stale,
   };

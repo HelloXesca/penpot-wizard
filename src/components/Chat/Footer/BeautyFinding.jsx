@@ -47,7 +47,7 @@ function BeautyFinding({ finding, mode = 'open' }) {
         {finding.copies > 1 && <span className={styles.note}>in {finding.copies} copies</span>}
       </div>
       <div className={styles.path} title={path}><bdi>{path}</bdi></div>
-      <p className={styles.findingText}><b>What:</b> {finding.message}.</p>
+      <p className={styles.findingText}><b>What:</b> {finding.message}.{finding.also?.map((s) => ` ${s}.`).join('')}</p>
       {effect && <p className={styles.findingText}><b>Why it matters:</b> {effect}</p>}
       {finding.impact && <p className={styles.findingText}><b>Impact:</b> {IMPACT_TEXT[finding.impact]}.</p>}
       {finding.fix?.text && <p className={styles.findingText}><b>Try:</b> {finding.fix.text}.</p>}

@@ -5,7 +5,8 @@ Code: `agreeChoice` in src/utils/judgeCombine.js and the J-4 items of src/utils/
 -/
 namespace Srs24.FirstLook
 
-/-- FR-2.4. Options are numbers, `other` is one of them, confidences are in percent. -/
+/-- FR-2.4. Options are numbers, `other` is one of them, confidences are in percent. SRS-24 J-5 reads cause and place
+    with it too (FR-2.4, FR-3.4). -/
 def agree (a b ca cb other : Nat) : Option Nat :=
   if a = b ∧ a ≠ other ∧ (80 ≤ ca ∨ 80 ≤ cb) then some a else none
 

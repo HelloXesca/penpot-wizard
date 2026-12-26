@@ -1,4 +1,5 @@
 // SRS-15 AC-7, AC-8, AC-20: the beauty lint store (FR-5.3, FR-6, FR-7, FR-8, FR-22).
+import { causeText } from '@/assets/findingTexts'
 import './beautyMemoryStorage'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { ClientQueryType, PluginMessageType } from '@/types/types'
@@ -735,5 +736,83 @@ describe('SRS-24 AC-27, AC-32 the first look in the list', () => {
     expect(view(s).info.map((r) => r.screenId)).toEqual(['a'])
     expect(view(s, {}, withTypeOn(emptyGuardrailsV2(), 'opinion', false)).info).toEqual([])
     expect(view(state([])).info).toEqual([])
+  })
+})
+
+describe('SRS-24 AC-12, AC-15, AC-27 Opinion cards with what the follow-up found', () => {
+  const PLACE = { id: 'p1', name: 'Pro', path: ['Plans', 'Pro'] }
+  const detail = (over = {}) => ({ cause: null, place: PLACE, whole: false, impact: null, sharper: false, ...over })
+  const look = (id, d) => ({ id, type: 'noul', judge0: 'flags', judge: 'flags', answered: true, outcome: 'perceptual', answer: { type: 'noul', p: 0.9 }, detail: d })
+  const record = (run) => store.recordOpinionRun({ run, screen: { id: 'A', name: 'Screen A' }, pageId: 'p', fingerprint: 'fp1', startedAt: Date.now() })
+  const view = () => store.$beautyView.get()
+  const notice = () => store.$beautyLint.get().notice
+
+  beforeEach(() => {
+    settings.$guardrailsV2.set(emptyGuardrailsV2())
+    store.__reloadBeautyFile('f24p6')
+  })
+
+  it('SRS-24 AC-15 FR-6.5: Show goes to the place; a place that is gone falls back to the screen with a notice', async () => {
+    record(runOf({ pairs: [{ ...pairRow('structure', 0.2, 0.9), detail: detail() }] }))
+    const [card] = view().warnings
+    const shown = () => calls.filter((c) => c.type === ClientQueryType.FOCUS_SHAPES).map((c) => c.payload.shapeIds)
+    await store.showFinding(card)
+    expect(shown()).toEqual([['p1']])
+    calls = []
+    const reply = (gone, message) => (type, payload) => { calls.push({ type, payload }); return Promise.resolve(payload.shapeIds[0] === gone ? { success: false, message } : { success: true }) }
+    store.__setBeautyTransport(reply('p1', 'Shapes not found: p1.'))
+    runner.mockClear()
+    expect(await store.showFinding(card)).toBe(true)
+    expect(shown()).toEqual([['p1'], ['A']])
+    expect(notice()).toBe('That part is no longer there. Showing the screen.')
+    await settle(2000)
+    expect(runner).not.toHaveBeenCalled()
+    // any other failure is the usual one of Show: no second call and no word about the part
+    calls = []
+    store.__setBeautyTransport(reply('p1', 'The plugin did not answer in time.'))
+    expect(await store.showFinding(card)).toBe(false)
+    expect(shown()).toEqual([['p1']])
+    expect(notice()).toBe("Couldn't show these shapes. They may have been deleted.")
+    calls = []
+    store.__setBeautyTransport((type, payload) => { calls.push({ type, payload }); return Promise.reject(new Error('gone')) })
+    expect(await store.showFinding(card)).toBe(false)
+    expect(notice()).toBe("Couldn't show these shapes. They may have been deleted.")
+  })
+
+  it('SRS-24 AC-15: Ignore and Restore of a card with a place go by screen and question', () => {
+    record(runOf({ pairs: [{ ...pairRow('structure', 0.2, 0.9), detail: detail() }] }))
+    store.ignoreFinding(view().warnings[0], 'not-a-problem')
+    expect(view().warnings).toEqual([])
+    expect(view().ignored.map((f) => f.key)).toEqual(['J:structure@A'])
+    store.restoreIgnored('J:structure@A')
+    expect(view().warnings[0].place).toEqual({ id: 'p1', name: 'Pro' })
+  })
+
+  it('SRS-24 AC-12: a High Opinion Warning is first among the Warnings', () => {
+    record(runOf({ pairs: [pairRow('structure', 0.2, 0.9), { ...pairRow('similarity', 0.2, 0.9), detail: detail({ impact: 'high' }) }] }))
+    expect(view().warnings.map((f) => f.rule)).toEqual(['J:similarity', 'J:structure'])
+    expect(view().counts.warnings).toBe(2)
+  })
+
+  it('SRS-24 AC-27 FR-9.7: the words of main_action never replace a known cause of focal_point', () => {
+    const main = { ...look('main_action', detail()), option: 'hard_to_find' }
+    const focal = (cause) => ({ ...pairRow('focal_point', 0.2, 0.9), detail: detail({ cause }) })
+    record(runOf({ pairs: [focal(null)], findingQuestions: [main] }))
+    const [unclear] = view().warnings
+    store.__reloadBeautyFile('f24focal')
+    record(runOf({ pairs: [focal('texts')], findingQuestions: [main] }))
+    const [known] = view().warnings
+    expect(view().warnings).toHaveLength(1)
+    expect(known.message).not.toBe(unclear.message)
+    expect(known.message).toBe(causeText('focal_point', 'texts').what)
+  })
+
+  it('SRS-24 AC-27: uneven and a placeholder at its place are one card with both sentences', () => {
+    record(runOf({ findingQuestions: [look('uneven', detail()), look('placeholder', detail())] }))
+    expect(view().warnings.map((f) => f.rule)).toEqual(['J:uneven'])
+    expect(view().warnings[0].also).toHaveLength(1)
+    store.ignoreFinding(view().warnings[0], 'not-a-problem')
+    expect(view().warnings.map((f) => f.rule)).toEqual(['J:placeholder'])
+    expect(view().warnings[0]).not.toHaveProperty('also')
   })
 })

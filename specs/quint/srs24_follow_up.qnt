@@ -1,7 +1,7 @@
 // SRS-24 FR-1 to FR-5 and FR-9: the first request with its first-look questions, and the follow-up stage (J-5) of the judge cascade. After the SRS-16 stages have settled their
-// judgements, one request asks what causes a problem the judge saw, where it is and how noticeable it is; a second one
-// may zoom into the part the first one pointed at.
-// Planned sources: src/utils/judgeCascade.js (stage J-5, budget), src/utils/judgeFollowUp.js (marks, reading the answers),
+// judgements, one request asks what causes a problem the judge saw and where it is; a second one may zoom into the
+// part the first one pointed at. How noticeable a problem is, is asked with the question itself (FR-4.2, §8.7).
+// Sources: src/utils/judgeCascade.js (stage J-5, budget, the impact of J-1 and J-2), src/utils/judgeFollowUp.js (marks, reading the answers),
 // src/assets/judgeQuestions.js (the question tables), src/stores/judgeStore.js (delivery).
 //
 // The G_* vals are guards. All are true in the product model. Flipping one to false in a scratch copy is the
@@ -23,6 +23,7 @@ module srs24_follow_up {
   val G_SWITCH     = true  // FR-1.7: no request or delivery when off or stopped           -> inv_allowed
   val G_AGREE      = true  // FR-2.4, FR-3.4: two readings must agree, one of them sure   -> inv_agree
   val G_FROZEN     = true  // FR-3.3: a mark means the layer it was drawn on               -> inv_place
+  val G_SAME       = true  // FR-3.3: no zoom when the part is no longer as J-0's tree has it -> inv_place
   val G_SURE       = true  // FR-4.4: without a valid answer the impact is "not judged"     -> inv_impact
   val G_LEVEL      = true  // FR-4.5: impact never changes a level                         -> inv_level
   val G_KEEP       = true  // FR-1.6: a failed follow-up loses no judgement                -> inv_keep
@@ -64,7 +65,9 @@ module srs24_follow_up {
     everBad: Set[int],           // ghost: what the SRS-16 stages found
     into: int, items: Set[int],  // the request in progress: 0 the screen, else the layer it zooms into
     zoomedInto: Set[int], pointedAt: Set[int],  // ghosts
-    drawn: int -> int,           // mark -> layer id, fixed when the picture is made
+    drawn: int -> int,           // mark -> layer id of the request in progress, the list its answer is read with
+    shown: int -> int,           // ghost: mark -> the layer that really is there in the picture of that request
+    tree: int -> int,            // mark -> layer id of the part in J-0's lint tree, which does not follow edits
     liveScreen: int -> int, livePart: int -> int,  // mark -> layer id if it were looked up now
     detail: int -> Detail,
     before: int -> Detail,       // ghost: the details when the request in progress was sent
@@ -91,7 +94,18 @@ module srs24_follow_up {
   pure def readImpact(im: int, sure: bool): int = if (not(G_SURE) or sure) im else UNKNOWN
   pure def idOf(marks: int -> int, m: int): int = if (MARKS.contains(m)) marks.get(m) else m
 
-  // FR-3.7: what the zoom adds. The impact on the whole screen stays the first request's; "the whole of it" in a zoom is
+  // FR-4.2: the impact of an opinion comes with the answers of its own question, and is read only when there is a
+  // problem. No request is added for it.
+  pure def withImpact(x: State, m: int -> str, im: int, sure: bool): State = {
+    val bad = OPINIONS.filter(j => m.get(j) == "bad")
+    val d: Detail = { cause: UNKNOWN, place: UNKNOWN, impact: readImpact(im, sure) }
+    { ...x,
+      detail: ITEMS.mapBy(j => if (bad.contains(j)) { ...x.detail.get(j), impact: d.impact } else x.detail.get(j)),
+      reads: if (bad == Set()) x.reads else x.reads.union(Set({ ans: { ...NO_ANS, c1: UNKNOWN, im: im, iSure: sure }, d: d, drawnId: UNKNOWN })),
+    }
+  }
+
+  // FR-3.7: what the zoom adds. The impact stays the one of the question; "the whole of it" in a zoom is
   // the part itself, so the place stays.
   pure def merged(old: Detail, new: Detail): Detail =
     if (not(G_KEEP_PLACE)) new else {
@@ -112,6 +126,7 @@ module srs24_follow_up {
     settled: ITEMS.mapBy(j => if (LINTS.contains(j)) "bad" else "none"), everBad: LINTS,
     into: 0, items: Set(), zoomedInto: Set(), pointedAt: Set(),
     drawn: Map(0 -> 10, 1 -> 11), liveScreen: Map(0 -> 10, 1 -> 11), livePart: Map(0 -> 20, 1 -> 21),
+    shown: Map(0 -> 10, 1 -> 11), tree: Map(0 -> 20, 1 -> 21),
     detail: ITEMS.mapBy(_ => NO_DETAIL), before: ITEMS.mapBy(_ => NO_DETAIL), lostPlace: false, early: false,
     blank: false, thin: t, wire: false, mainAsked: false,
     asked: Set(), reads: Set(), given: Set(),
@@ -122,10 +137,12 @@ module srs24_follow_up {
   // request found with a first-look question is kept (FR-9.3).
   action breakerFires = {
     nondet f = Set("bad", "none").oneOf()
+    nondet im = 0.to(3).oneOf()
+    nondet sure = Set(true, false).oneOf()
     val m = s.settled.set(0, "bad").set(6, f)
     all {
       s.stage == "breakers", may(s),
-      s' = { ...s, stage: "settled", early: true, settled: m, everBad: ITEMS.filter(j => m.get(j) == "bad") },
+      s' = withImpact({ ...s, stage: "settled", early: true, settled: m, everBad: ITEMS.filter(j => m.get(j) == "bad") }, m, im, sure),
     }
   }
   // FR-9.4: nothing to judge. The answers of the same request are not used. When the layers disagree, the run goes on
@@ -156,7 +173,7 @@ module srs24_follow_up {
     val d: Detail = { cause: UNKNOWN, place: UNKNOWN, impact: if (n > 0) readImpact(im, sure) else UNKNOWN }
     all { s.stage == "main", may(s),
       s' = { ...s, stage: "checks", reqs: s.reqs + n, detail: s.detail.set(4, d).set(5, d),
-        reads: if (n > 0) s.reads.union(Set({ ans: { ...NO_ANS, im: im, iSure: sure }, d: d, drawnId: UNKNOWN })) else s.reads } }
+        reads: if (n > 0) s.reads.union(Set({ ans: { ...NO_ANS, c1: UNKNOWN, im: im, iSure: sure }, d: d, drawnId: UNKNOWN })) else s.reads } }
   }
   action askConfirm = {
     nondet n = 0.to(MAX_CONFIRM).oneOf()
@@ -168,14 +185,16 @@ module srs24_follow_up {
     nondet r2 = Set("bad", "fine", "unsure").oneOf()
     nondet r3 = Set("bad", "fine", "unsure").oneOf()
     nondet r6 = Set("bad", "fine", "unsure").oneOf()   // only when the first request left it unsure
+    nondet im = 0.to(3).oneOf()
+    nondet sure = Set(true, false).oneOf()
     val m = s.settled.set(0, r0).set(1, r1).set(2, r2).set(3, if (s.wire) "none" else r3)
       .set(6, if (s.settled.get(6) == "unsure") r6 else s.settled.get(6))
     all { s.stage == "confirm",
-      s' = { ...s, stage: "settled", settled: m, everBad: ITEMS.filter(j => m.get(j) == "bad") } }
+      s' = withImpact({ ...s, stage: "settled", settled: m, everBad: ITEMS.filter(j => m.get(j) == "bad") }, m, im, sure) }
   }
 
-  pure def sent(x: State, its: Set[int], layer: int, marks: int -> int): State = {
-    ...x, stage: "waiting", reqs: x.reqs + 1, follows: x.follows + 1, items: its, into: layer, drawn: marks,
+  pure def sent(x: State, its: Set[int], layer: int, marks: int -> int, pictured: int -> int): State = {
+    ...x, stage: "waiting", reqs: x.reqs + 1, follows: x.follows + 1, items: its, into: layer, drawn: marks, shown: pictured,
     maxPer: if (its.size() > x.maxPer) its.size() else x.maxPer, before: x.detail,
     asked: x.asked.union(its.map(j => { j: j, settled: if (LINTS.contains(j)) "lint" else x.settled.get(j), allowed: allowed(x) })),
   }
@@ -187,10 +206,12 @@ module srs24_follow_up {
       its != Set(),
       its.forall(j => if (G_ONLY_BAD) s.settled.get(j) == "bad" else s.settled.get(j) != "none"),
       not(G_PER_REQ) or its.size() <= PER_REQ,
-      s' = sent(s, its, 0, s.liveScreen),
+      s' = sent(s, its, 0, s.liveScreen, s.liveScreen),
     }
   }
-  // FR-3.6: the zoom, on a part the first request pointed at, about the judgements that pointed there
+  // FR-3.6: the zoom, on a part the first request pointed at, about the judgements that pointed there. Its picture is
+  // of the layers as they are now, its marks come from J-0's tree: the layers are read again, and there is no zoom
+  // when they differ (FR-3.3)
   action sendZoom = {
     nondet layer = 10.to(12).oneOf()
     val its = OPINIONS.filter(j => s.asked.exists(e => e.j == j) and (not(G_ZOOM) or s.detail.get(j).place == layer))
@@ -198,7 +219,8 @@ module srs24_follow_up {
       s.stage == "settled", may(s), s.follows >= 1,
       not(G_REQS) or s.follows < MAX_FOLLOW,
       its != Set(),
-      s' = { ...sent(s, its, layer, s.livePart), zoomedInto: s.zoomedInto.union(Set(layer)) },
+      not(G_SAME) or s.livePart == s.tree,
+      s' = { ...sent(s, its, layer, s.tree, s.livePart), zoomedInto: s.zoomedInto.union(Set(layer)) },
     }
   }
   action receive = {
@@ -206,21 +228,19 @@ module srs24_follow_up {
     nondet c2 = 0.to(2).oneOf()
     nondet w1 = Set(0, 1, OTHER, WHOLE).oneOf()
     nondet w2 = Set(0, 1, OTHER, WHOLE).oneOf()
-    nondet im = 0.to(3).oneOf()
     nondet cSure = Set(true, false).oneOf()
     nondet wSure = Set(true, false).oneOf()
-    nondet iSure = Set(true, false).oneOf()
-    val a: Ans = { c1: c1, c2: c2, cSure: cSure, w1: w1, w2: w2, wSure: wSure, im: im, iSure: iSure }
+    val a: Ans = { c1: c1, c2: c2, cSure: cSure, w1: w1, w2: w2, wSure: wSure, im: 0, iSure: false }
     val now = if (s.into == 0) s.liveScreen else s.livePart
-    val d: Detail = { cause: readCause(a), place: idOf(if (G_FROZEN) s.drawn else now, readMark(a)), impact: readImpact(im, iSure) }
+    val d: Detail = { cause: readCause(a), place: idOf(if (G_FROZEN) s.drawn else now, readMark(a)), impact: UNKNOWN }
     val target = if (G_SCOPE) s.items else ITEMS.filter(j => s.settled.get(j) != "none")
-    val newDetail = ITEMS.mapBy(j => if (not(target.contains(j))) s.detail.get(j) else if (s.into == 0) d else merged(s.detail.get(j), d))
+    val newDetail = ITEMS.mapBy(j => if (not(target.contains(j))) s.detail.get(j) else if (s.into == 0) { ...d, impact: s.detail.get(j).impact } else merged(s.detail.get(j), d))
     all {
       s.stage == "waiting", may(s),
       s' = { ...s, stage: "settled", detail: newDetail,
         pointedAt: if (s.into == 0) s.pointedAt.union(Set(d.place)) else s.pointedAt,
         lostPlace: s.lostPlace or (s.into != 0 and s.items.exists(j => loses(s.before.get(j), newDetail.get(j)))),
-        reads: s.reads.union(Set({ ans: a, d: d, drawnId: idOf(s.drawn, readMark(a)) })) },
+        reads: s.reads.union(Set({ ans: a, d: d, drawnId: idOf(s.shown, readMark(a)) })) },
     }
   }
   // FR-1.6: the request fails or times out; its judgements stay, with what was already known
@@ -246,7 +266,7 @@ module srs24_follow_up {
   action userEdit = {
     nondet a = 10.to(12).oneOf()
     nondet b = 20.to(22).oneOf()
-    all { s.stage == "waiting", s' = { ...s, liveScreen: s.liveScreen.set(0, a), livePart: s.livePart.set(0, b) } }
+    all { Set("waiting", "settled").contains(s.stage), s' = { ...s, liveScreen: s.liveScreen.set(0, a), livePart: s.livePart.set(0, b) } }
   }
   action switchOff = all { s.on, s' = { ...s, on: false } }
   action stop = all { s.inTurn, s' = { ...s, inTurn: false } }
@@ -296,11 +316,12 @@ module srs24_follow_up {
   val w_zoomDone = not(s.stage == "done" and s.follows == 2)
   val w_breakerFollowed = not(s.stage == "done" and s.everBad.contains(0) and s.follows == 1)
   val w_noProblem = not(s.stage == "done" and s.everBad == LINTS and s.follows == 0)
-  val w_allKnown = s.reads.forall(r => r.d.cause == UNKNOWN or r.d.place == UNKNOWN or r.d.impact == UNKNOWN)
+  val w_allKnown = ITEMS.forall(j => s.detail.get(j).cause == UNKNOWN or s.detail.get(j).place == UNKNOWN or s.detail.get(j).impact == UNKNOWN)
   val w_unknown = s.reads.forall(r => r.d != NO_DETAIL)
   val w_innerPlace = OPINIONS.forall(j => s.detail.get(j).place < 20 or s.detail.get(j).place == WHOLE)
   val w_editWhileWaiting = not(s.stage == "waiting" and s.into == 0 and s.liveScreen != s.drawn)
-  val w_failedThenGiven = not(s.stage == "done" and s.follows == 1 and s.reads == Set())
+  val w_editBeforeZoom = not(s.stage == "settled" and s.follows == 1 and s.livePart != s.tree)
+  val w_failedThenGiven = not(s.stage == "done" and s.follows == 1 and s.reads.forall(r => r.ans.c1 == UNKNOWN))
   val w_lateBreaker = not(s.stage == "done" and s.everBad.contains(0) and not(s.early))
   val w_firstLookGiven = not(s.stage == "done" and s.mainAsked and s.everBad.contains(6))
   val w_breakerAndFirstLook = not(s.stage == "done" and s.early and s.everBad.contains(6))

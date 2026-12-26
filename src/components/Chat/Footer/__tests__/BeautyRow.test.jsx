@@ -557,3 +557,57 @@ describe('SRS-24 AC-14 the card of a lint finding with an impact (FR-6.1, FR-6.4
     expect($draftRequest.get().text).toContain(' Impact: Low. Shapes:')
   })
 })
+
+describe('SRS-24 AC-14, AC-15, NFR-6 an Opinion card with what the follow-up found', () => {
+  const open = () => click(q('button[aria-controls="beauty-list"]'))
+  const detail = { cause: 'no_groups', place: { id: 'p1', name: 'Pro', path: ['Plans', 'Pro'] }, whole: false, impact: 'high', sharper: false }
+  const record = () => act(() => {
+    store.recordOpinionRun({
+      run: runOf({ pairs: [{ ...pairRow('structure', 0.2, 0.9), detail }] }), screen: { id: 'u1', name: 'Pricing' }, pageId: 'p', fingerprint: 'fp1', startedAt: Date.now(),
+    })
+  })
+
+  beforeEach(() => {
+    store.__reloadBeautyFile('f24detail')
+    act(() => settings.$guardrailsV2.set(emptyGuardrailsV2()))
+  })
+
+  it('SRS-24 AC-14 NFR-6: the parts of the card in reading order; Show goes to the place', async () => {
+    const send = vi.fn(async () => ({ success: true }))
+    store.__setBeautyTransport(send)
+    setLint([])
+    record()
+    render(); open()
+    const card = container.querySelector('[data-testid="beauty-finding"]')
+    expect([...card.children].map((c) => c.textContent)).toEqual([
+      'WarningUnclear structure',
+      'Pricing \u203a Plans \u203a Pro',
+      'What: It is not clear what belongs together.',
+      'Why it matters: People cannot see how the content is organised.',
+      'Impact: High, one of the first things you see.',
+      'Try: Group related parts and separate the groups.',
+      'Source: Opinion, can be wrong',
+      'ShowIgnore',
+    ])
+    await act(async () => { byText('Show').click() })
+    expect(send).toHaveBeenCalledWith(ClientQueryType.FOCUS_SHAPES, expect.objectContaining({ shapeIds: ['p1'] }))
+  })
+
+  it('SRS-24 AC-27: uneven and a placeholder at its place are one card that says both', () => {
+    const look = (id) => ({ id, type: 'noul', judge0: 'flags', judge: 'flags', answered: true, outcome: 'perceptual', answer: { type: 'noul', p: 0.9 }, detail })
+    setLint([])
+    act(() => { store.recordOpinionRun({ run: runOf({ findingQuestions: [look('uneven'), look('placeholder')] }), screen: { id: 'u1', name: 'Pricing' }, pageId: 'p', fingerprint: 'fp1', startedAt: Date.now() }) })
+    render(); open()
+    const what = [...container.querySelectorAll('[data-testid="beauty-finding"] p')].find((p) => p.textContent.startsWith('What:'))
+    expect(container.querySelectorAll('[data-testid="beauty-finding"]')).toHaveLength(1)
+    expect(what.textContent.match(/\./g)).toHaveLength(2)
+  })
+
+  it('SRS-24 AC-15: the draft of "Ask the agent to fix these" holds the cause, the place and the impact', () => {
+    setLint([])
+    record()
+    render(); open()
+    click(byText('Ask the agent to fix these'))
+    expect($draftRequest.get().text).toContain('- Unclear structure (opinion, can be wrong), Pricing \u203a Plans \u203a Pro: It is not clear what belongs together. Impact: High. Try: Group related parts and separate the groups. Place: "Pro" (id p1)')
+  })
+})

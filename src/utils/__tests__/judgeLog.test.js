@@ -6,7 +6,7 @@ import { QUESTION_SET, questionVersion } from '@/assets/judgeQuestions'
 import { judgementKey } from '../judgeBlock'
 import {
   judgeRunCost, costText, judgeRunCounts, impactRunCounts, fixedJudgements, judgeLogRows, judgeShares, dropCandidate,
-  judgeRunSummary, judgeReportLines, judgeQuestionLabel, JUDGE_QUESTION_IDS, J_Q_FIELDS, J_RUN_FIELDS, J_LOOK_FIELDS, firstLookCounts, isJudgeRuleId,
+  judgeRunSummary, judgeReportLines, judgeQuestionLabel, JUDGE_QUESTION_IDS, J_Q_FIELDS, J_RUN_FIELDS, J_LOOK_FIELDS, firstLookCounts, followUpCounts, J_FOLLOW_FIELDS, isJudgeRuleId,
 } from '../judgeLog'
 import { bump, mergeCounts } from '@/stores/beautyLog'
 
@@ -348,5 +348,52 @@ describe('SRS-24 AC-18 the counts of the first look (FR-8.3)', () => {
     expect(judgeLogRows(both)).toEqual([])
     expect(Object.keys(counts).every(isJudgeRuleId)).toBe(true)
     for (const [, field] of firstLookCounts(run())) expect(J_LOOK_FIELDS).toContain(field)
+  })
+})
+
+describe('SRS-24 AC-18 FR-8.1: the counts of the follow-up', () => {
+  const entry = (stage, names, over = {}) => ({ stage, unitId: null, names, cached: false, ok: true, ...over })
+  const row = (id, detail, over = {}) => ({ id, outcome: 'perceptual', ...(detail ? { detail } : {}), ...over })
+  const run = (over = {}) => ({
+    status: 'done', judge: 'luna', stages: ['J-0', 'J-1', 'J-2', 'J-5'],
+    requestLog: [entry('J-1', ['impact_overlap']), entry('J-2', ['impact_structure', 'impact_calm']), entry('J-5', ['cause_overlap'])],
+    breakers: [row('overlap', { cause: 'parts_collide', place: { id: 'p' }, impact: 'high', sharper: true }, { outcome: 'breaker' })],
+    pairs: [row('structure', { whole: true }), row('calm', null, { outcome: 'nothing' })],
+    findingQuestions: [], followUp: { asked: ['overlap', 'structure'], steps: [{ kind: 'screen', ok: true, why: null }], zoom: { ok: true } },
+    ...over,
+  })
+  const counts = (r) => followUpCounts(r).map(([rule, field]) => `${rule} ${field}`).sort()
+
+  it('SRS-24 AC-18: each count once, per question; a row without a problem counts nothing', () => {
+    expect(counts(run())).toEqual([
+      'J:overlap causeKnown', 'J:overlap followed', 'J:overlap impactHigh', 'J:overlap placeKnown', 'J:overlap placeSharper',
+      'J:structure followed', 'J:structure impactNone', 'J:structure placeKnown',
+    ])
+    for (const [, field] of followUpCounts(run())) expect([...J_FOLLOW_FIELDS, 'impactHigh', 'impactNone']).toContain(field)
+  })
+
+  it('SRS-24 AC-18: nothing from the cache, a stopped or switched off run or a failed J-5 request', () => {
+    const cached = run({ requestLog: run().requestLog.map((e) => ({ ...e, cached: true })) })
+    for (const r of [cached, run({ status: 'aborted' }), run({ status: 'off' }), null]) expect(followUpCounts(r)).toEqual([])
+    const failed = run({
+      requestLog: [entry('J-5', ['cause_overlap'], { ok: false })], breakers: [row('overlap', null, { outcome: 'breaker' })],
+      followUp: { asked: ['overlap'], steps: [{ kind: 'screen', ok: false, why: 'failed' }], zoom: null },
+    })
+    expect(followUpCounts(failed)).toEqual([])
+    expect(judgeRunCounts(failed).map(([, f]) => f)).toContain('followFailed')
+  })
+
+  it('SRS-24 AC-18 FR-8.2: stage J-5 and the zoom are counted, and the report names them', () => {
+    const of = (r) => [...judgeRunCounts(r), ...followUpCounts(r)]
+    expect(of(run()).map(([, f]) => f)).toEqual(expect.arrayContaining(['stageJ5', 'zooms']))
+    expect(of(run({ followUp: { asked: [], steps: [], zoom: { ok: false } } })).map(([, f]) => f)).toContain('zoomFailed')
+    const bumped = of(run()).reduce((acc, [rule, field, n]) => bump(acc, rule, 'judge', field, n), {})
+    const merged = mergeCounts(bumped, bumped)
+    expect(merged['J:overlap'].judge.placeSharper).toBe(2)
+    const asked = bump(merged, 'J:overlap', 'judge', 'asked', 2)
+    const report = judgeReportLines(asked).join('\n')
+    expect(report).toContain('followed up 2, cause known 2, place known 2, placed closer 2; impact: high 2, medium 0, low 0, not judged 0')
+    expect(report).toContain('Followed up: 2 runs, failed 0.')
+    expect(report).toContain('Zoomed into a part: 2, failed 0.')
   })
 })

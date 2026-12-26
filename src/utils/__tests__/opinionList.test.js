@@ -254,3 +254,41 @@ describe('SRS-24 FR-9.5 the information lines of a run that is out of date', () 
     expect(merge(before, runOf({ firstLook: null }), { stale: true }).info).toEqual({})
   })
 })
+
+describe('SRS-24 AC-14, AC-15 what the follow-up found on an entry and its card', () => {
+  const PLACE = { id: 'p1', name: 'Pro', path: ['Plans', 'Pro'] }
+  const full = { cause: 'no_groups', place: PLACE, whole: false, impact: 'high', sharper: false }
+  const run = (detail, over = {}) => runOf({ pairs: [{ ...pairRow('structure', 0.2, 0.9), ...(detail ? { detail } : {}) }], ...over })
+  const card = (state, id = 'A|structure') => opinionCard(state.items[id])
+
+  it('SRS-24 AC-14 FR-6.1: path, cause, advice, impact and place; no number of the model', () => {
+    const c = card(merge(emptyOpinionList(), run(full)))
+    expect(c).toMatchObject({
+      message: 'It is not clear what belongs together', fix: { text: 'Group related parts and separate the groups' },
+      impact: 'high', place: { id: 'p1', name: 'Pro' }, owner: { path: ['Screen A', 'Plans', 'Pro'] }, shapes: [{ id: 'A' }],
+    })
+    expect(`${c.message} ${c.fix.text}`).not.toMatch(/\d/)
+  })
+
+  it('SRS-24 AC-14 FR-3.8: without a cause no Try; a whole screen keeps the screen as path; a Hint has nothing', () => {
+    const c = card(merge(emptyOpinionList(), run({ ...full, cause: null, place: null, whole: true, impact: null })))
+    expect(c.fix).toBeUndefined()
+    expect(c.impact).toBeUndefined()
+    expect(c.place).toBeUndefined()
+    expect(c.owner.path).toEqual(['Screen A'])
+    expect(c.message).toBe(card(merge(emptyOpinionList(), run(null))).message)
+    const hint = opinionCard({ ...merge(emptyOpinionList(), run(full)).items['A|structure'], level: 'hint' })
+    expect(hint).not.toHaveProperty('fix')
+    expect(hint).not.toHaveProperty('place')
+    expect(hint.message.startsWith('Not sure: ')).toBe(true)
+  })
+
+  it('SRS-24 AC-15: a run of the same key keeps what its follow-up did not find; a changed screen keeps nothing', () => {
+    const s = merge(emptyOpinionList(), run(full))
+    expect(merge(s, run(null)).items['A|structure'].detail).toEqual(full)
+    expect(merge(s, run({ cause: 'no_grid', place: null, whole: false, impact: null, sharper: false })).items['A|structure'].detail)
+      .toEqual({ ...full, cause: 'no_grid' })
+    expect(merge(s, run(null), { fingerprint: 'fp2' }).items['A|structure']).not.toHaveProperty('detail')
+    expect(merge(s, runOf({ breakers: [breakerRow('overlap', 0.9)] })).items['A|structure']).toBe(s.items['A|structure'])
+  })
+})

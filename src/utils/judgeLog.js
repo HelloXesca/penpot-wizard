@@ -50,7 +50,10 @@ export const J_Q_FIELDS = ['asked', 'signal', 'rechecked', 'settled',
 export const J_RUN_FIELDS = ['runs', 'runsJev', 'runsLuna', 'requests', 'cachedRequests', 'fromCache',
   'stageJ0', 'stageJ1', 'stageJ2', 'stageJ3', 'stageJ4', 'noJ3', 'breakerStops', 'breakers',
   'blankStops', 'failures', 'stopped', 'switchedOff', 'ms', 'tokensIn', 'tokensOut',
-  'costMicro', 'costReportedRuns', 'costEstimatedRuns', 'costUnknownRuns'];
+  'costMicro', 'costReportedRuns', 'costEstimatedRuns', 'costUnknownRuns', 'stageJ5', 'followFailed', 'zooms', 'zoomFailed'];
+
+/** SRS-24 FR-8.1: per Opinion question, how often it was followed up, with a known cause and place, and zoomed. */
+export const J_FOLLOW_FIELDS = ['followed', 'causeKnown', 'placeKnown', 'placeSharper'];
 
 /** SRS-24 FR-8.3: what the first look adds, under J:<question>, J:<question>=<option> or J:needs=<part>. */
 export const J_LOOK_FIELDS = ['aYes', 'aUnsure', 'aFine', 'seen', 'notSeen', 'unclear', 'chosen', 'lineShown'];
@@ -111,6 +114,33 @@ export function firstLookCounts(run) {
   return out;
 }
 
+/**
+ * SRS-24 FR-8.1: what the follow-up of a run adds, [[ruleId, field, 1], …], and the impact of each problem row whose
+ * impact question was answered now (FR-4.2). Nothing from the cache. Only counts: no cause, place or text. Pure.
+ */
+export function followUpCounts(run) {
+  if (!run || run.status === 'aborted' || run.status === 'off') return [];
+  const log = Array.isArray(run.requestLog) ? run.requestLog : [];
+  const fresh = freshIn(log);
+  const rows = [...(run.breakers ?? []), ...(run.pairs ?? []), ...(run.findingQuestions ?? [])];
+  const out = [];
+  const add = (id, field) => out.push([judgeRuleId(id), field, 1]);
+  for (const row of rows) {
+    const name = row.id === 'main_action' ? `impact_main_action_${row.option}` : `impact_${row.id}`;
+    if ((row.outcome !== 'breaker' && row.outcome !== 'perceptual') || !fresh(null, name)) continue;
+    add(row.id, IMPACT_FIELD[row.detail?.impact] ?? 'impactNone');
+  }
+  if (!log.some((e) => e?.ok === true && e.cached === false && e.stage === 'J-5' && (e.unitId ?? null) === null)) return out;
+  for (const id of run.followUp?.asked ?? []) {
+    const d = rows.find((r) => r.id === id)?.detail;
+    add(id, 'followed');
+    if (d?.cause) add(id, 'causeKnown');
+    if (d?.place || d?.whole) add(id, 'placeKnown');
+    if (d?.sharper) add(id, 'placeSharper');
+  }
+  return out;
+}
+
 /** What one finished run adds to the log: [[ruleId, field, n], …], n a positive integer. Pure. */
 export function judgeRunCounts(run, cost = judgeRunCost([])) {
   const out = [];
@@ -125,7 +155,10 @@ export function judgeRunCounts(run, cost = judgeRunCost([])) {
   runRule('cachedRequests', run.cached);
   if (!(run.requests > 0) && run.cached > 0) runRule('fromCache');
   const stages = Array.isArray(run.stages) ? run.stages : [];
-  for (const n of [0, 1, 2, 3, 4]) if (stages.includes(`J-${n}`)) runRule(`stageJ${n}`);
+  for (const n of [0, 1, 2, 3, 4, 5]) if (stages.includes(`J-${n}`)) runRule(`stageJ${n}`);
+  const steps = run.followUp?.steps ?? [];
+  if (steps.some((s) => s.kind === 'screen' && s.why === 'failed')) runRule('followFailed');
+  if (run.followUp?.zoom) runRule(run.followUp.zoom.ok ? 'zooms' : 'zoomFailed');
   if (run.status === 'done' && !run.breakerStopped && !run.notJudged && !stages.includes('J-3')) runRule('noJ3');
   if (run.notJudged) runRule('blankStops');
   if (run.breakerStopped) runRule('breakerStops');
@@ -263,7 +296,7 @@ export function judgeLogRows(counts) {
     if (!isJudgeRuleId(rule) || rule === J_RUN) continue;
     const raw = levels?.judge;
     if (!raw) continue;
-    const c = { ...zero(J_Q_FIELDS), ...zero(Q_ONLY), ...raw };
+    const c = { ...zero(J_Q_FIELDS), ...zero(Q_ONLY), ...zero(J_FOLLOW_FIELDS), ...zero(IMPACT_FIELDS), ...raw };
     if (![...J_Q_FIELDS, ...Q_ONLY].some((f) => c[f] > 0)) continue;
     const question = rule.slice(2);
     rows.push({ rule, question, name: judgeQuestionLabel(question), c, shares: judgeShares(c), candidate: dropCandidate(c) });
@@ -285,6 +318,8 @@ export function judgeRunSummary(counts) {
   if (any('stageJ1', 'stageJ2', 'stageJ3', 'stageJ4', 'noJ3')) {
     lines.push(`Stages reached: J-1 ${c.stageJ1}, J-2 ${c.stageJ2}, J-3 ${c.stageJ3}, J-4 ${c.stageJ4}. Runs with nothing to check in J-3: ${c.noJ3}.`);
   }
+  if (any('stageJ5', 'followFailed')) lines.push(`Followed up: ${c.stageJ5} ${c.stageJ5 === 1 ? 'run' : 'runs'}, failed ${c.followFailed}.`);
+  if (any('zooms', 'zoomFailed')) lines.push(`Zoomed into a part: ${c.zooms}, failed ${c.zoomFailed}.`);
   if (any('breakerStops', 'breakers')) lines.push(`Stopped by a breaker: ${c.breakerStops}. Breakers found: ${c.breakers}.`);
   if (c.blankStops > 0) lines.push(`Not judged, the picture almost empty: ${c.blankStops}.`);
   if (any('failures', 'stopped', 'switchedOff')) lines.push(`Failed: ${c.failures}. Stopped: ${c.stopped}. Switched off during the run: ${c.switchedOff}.`);
@@ -328,7 +363,11 @@ export function judgeReportLines(counts) {
       + `given ${c.suggested}, fixed by the agent ${c.fixedByAgent}, dismissed by the agent ${c.dismissedByAgent}, `
       + `restored by you ${c.restoredByUser}${outcomes ? `; outcomes: ${outcomes}` : ''}; `
       + `unsure ${pctText(r.shares.unsure)}, dismissed ${pctText(r.shares.dismissed)}`
-      + `${r.candidate ? '; candidate to drop from the question set' : ''}`,
+      + `${r.candidate ? '; candidate to drop from the question set' : ''}`
+      // SRS-24 FR-8.2: what the follow-up found; with "fixed by the agent" and "dismissed by the agent" above
+      + (c.followed ? `; followed up ${c.followed}, cause known ${c.causeKnown}, place known ${c.placeKnown}`
+        + `${c.placeSharper ? `, placed closer ${c.placeSharper}` : ''}` : '')
+      + (IMPACT_FIELDS.some((f) => c[f] > 0) ? `; impact: high ${c.impactHigh}, medium ${c.impactMedium}, low ${c.impactLow}, not judged ${c.impactNone}` : ''),
     );
   }
   return [...lines, ...lookLines(counts)];

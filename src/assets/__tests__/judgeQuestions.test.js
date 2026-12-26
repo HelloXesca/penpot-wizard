@@ -265,7 +265,7 @@ describe('SRS-24 AC-10 the impact question', () => {
   it('SRS-24 FR-5.1: its own version, derived from its content and pinned; the judgement version is unchanged', () => {
     const { version, ...own } = FOLLOW_UP_SET
     expect(version).toBe(`f${questionSetVersion(own)}`)
-    expect(version).toBe('f1.16lki5t')
+    expect(version).toBe('f1.1m53c13')
     const mutate = (fn) => { const c = structuredClone(own); fn(c.impact); return `f${questionSetVersion(c)}` }
     expect(mutate((i) => { i.problems['B-1'] = 'x' })).not.toBe(version)
     expect(mutate((i) => { i.criteria[0] = 'Invisible' })).not.toBe(version)
@@ -305,5 +305,20 @@ describe('SRS-24 AC-29 a version per question', () => {
 
   it('SRS-24 FR-9.10: a new threshold changes all 19', () => {
     expect(changed((c) => { c.thresholds.yes = 0.85 }).ids).toHaveLength(19)
+  })
+})
+
+describe('SRS-24 AC-6 the follow-up questions', () => {
+  it('SRS-24 AC-6 FR-2.1: every question that can be a problem has the phrases of its questions; no id of the code is in them', () => {
+    const ids = [...QUESTION_SET.breakers, ...QUESTION_SET.main.filter((q) => q.group !== 'profile' && q.id !== 'calm' && q.id !== 'typicality'), ...QUESTION_SET.firstLook.findings].map((q) => q.id)
+    expect(ids).toHaveLength(19)
+    const texts = FOLLOW_UP_SET.questions
+    for (const id of ids) {
+      const list = texts[id]?.options ? Object.values(texts[id].options) : [texts[id]]
+      for (const t of list) for (const key of ['now', 'then', 'problem']) expect(t?.[key], `${id} ${key}`).toBeTruthy()
+    }
+    expect(FOLLOW_UP_SET.limits).toEqual({ problems: 3, marks: 8, minMarkPx: 16 })
+    expect(FOLLOW_UP_SET.place.second).toBe('Point to the marked part with this problem: <problem>.')
+    expect(FOLLOW_UP_SET.cause.first).toBe('If <now>, what is the main reason?')
   })
 })

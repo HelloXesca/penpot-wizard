@@ -424,7 +424,7 @@ export const QUESTION_VERSIONS = deepFreeze(questionVersions(CONTENT));
 /** The version a judgement key holds; the set's version for an id without one. */
 export const questionVersion = (id) => (Object.hasOwn(QUESTION_VERSIONS, id) ? QUESTION_VERSIONS[id] : QUESTION_SET.version);
 
-// SRS-24 FR-4, FR-5.1: the questions that follow up on a finding. Their own version, part of the cache key only,
+// SRS-24 FR-2 to FR-5: the questions that follow up on a finding. Their own version, part of the cache key only,
 // never of a judgement key: it is deliberately outside CONTENT, so tuning them brings back nothing that was closed.
 // `problems`: the rule, or a variant of SRS-24 Appendix A, in plain words and without numbers. The levels are read
 // to the nearest one (FR-4.4); the confidence is not used.
@@ -461,6 +461,129 @@ const FOLLOW_UP_CONTENT = {
       'Q-7': 'a box that looks emptier than its matching neighbours',
       'Q-8': 'cards with different inner paddings',
       'Q-10': 'an inner rounded corner that sits unevenly inside an outer one',
+    },
+  },
+  // SRS-24 FR-2, FR-3: cause and place, asked about a problem after the SRS-16 stages (stage J-5). `now`, `then`: the
+  // problem as the "if" of a question; `problem`: the problem in the impact question and in the second place wording.
+  // `causes`: SRS-24 Appendix B, character for character (judgeQuestions.appendixB.test.js); `other` is added by the code.
+  context: {
+    marked: 'Numbered tags and thin outlines were added on top of the picture to name parts of it. They are labels for these questions and no part of the design.',
+    zoom: 'The picture shows one part of a larger design, with a little of what is around it.',
+  },
+  cause: { first: 'If <now>, what is the main reason?', second: 'What would best explain it if <then>?', other: 'None of these describes it' },
+  place: {
+    first: 'If <now>, where in the picture is it mostly?', second: 'Point to the marked part with this problem: <problem>.',
+    part: 'The part marked <n>', whole: 'The whole of it', other: 'None of these',
+  },
+  limits: { problems: 3, marks: 8, minMarkPx: 16 },
+  questions: {
+    overlap: { now: 'content looks hidden', then: 'content looked hidden', problem: 'content that is hidden by something on top of it',
+      causes: {
+        text_covered: 'A text is covered by something on top of it',
+        parts_collide: 'Two parts run into each other',
+      },
+    },
+    unreadable: { now: 'important text looks hard to read', then: 'important text looked hard to read', problem: 'important text that is hard to read',
+      causes: {
+        low_contrast: 'The text and its background are too similar',
+        busy_background: 'The text sits on a busy picture',
+      },
+    },
+    clash: { now: 'the colours look like they clash', then: 'the colours clashed', problem: 'colours that clash',
+      causes: {
+        two_strong: 'Two strong colours compete',
+        odd_one: 'One colour does not belong with the rest',
+        vibrating: 'Coloured text or shapes flicker on a coloured background',
+      },
+    },
+    broken: { now: 'the layout looks broken', then: 'the layout looked broken', problem: 'a layout that looks broken',
+      causes: {
+        out_of_place: 'Parts sit where they do not belong',
+        overflow: 'Content runs out of its box',
+      },
+    },
+    structure: { now: 'the structure looks unclear', then: 'the structure looked unclear', problem: 'an unclear structure',
+      causes: {
+        no_grid: 'Parts do not share a grid',
+        no_groups: 'It is not clear what belongs together',
+        tight_gaps: 'The gaps between parts are too small',
+        too_much_text: 'There is too much text at once',
+      },
+    },
+    engagement: { now: 'the design looks generic', then: 'the design looked generic', problem: 'a generic look',
+      causes: {
+        no_visual: 'There is no image or graphic of interest',
+        flat_type: 'All text looks alike',
+        no_accent: 'No colour draws attention',
+      },
+    },
+    colour: { now: 'the colours look mismatched', then: 'the colours looked mismatched', problem: 'colours that look mismatched',
+      causes: {
+        too_many_colours: 'There are too many different colours',
+        wrong_mood: 'The colours do not fit the mood',
+        flat_palette: 'The colours are too alike to guide the eye',
+      },
+    },
+    craft: { now: 'the details look rough', then: 'the details looked rough', problem: 'rough details',
+      causes: {
+        spacing_slips: 'Spacing differs in small ways',
+        mixed_type: 'Text styles are mixed',
+        mixed_shapes: 'Corners, lines or icons differ in style',
+        no_shared_idea: 'Parts look as if they come from different designs',
+      },
+    },
+    proximity: { now: 'related elements look separated', then: 'related elements looked separated', problem: 'related elements that sit apart',
+      causes: {
+        heading: 'A heading sits as close to the section above as to its own',
+        caption: 'A caption or label sits closer to the next item than to its own',
+        groups_merge: 'Two groups run together',
+        group_split: 'One group is split apart',
+      },
+    },
+    similarity: { now: 'elements with the same role look different', then: 'elements with the same role looked different', problem: 'elements with the same role that look different',
+      causes: {
+        buttons: 'Buttons of the same kind look different',
+        cards: 'Cards of the same kind look different',
+        text_levels: 'Headings of the same level look different',
+      },
+    },
+    figure_ground: { now: 'the main elements look lost in the background', then: 'the main elements looked lost in the background', problem: 'main elements that blend into the background',
+      causes: {
+        weak_contrast: 'Elements and background are too similar',
+        busy_background: 'The background is too busy',
+        no_edges: 'The edges of parts are hard to see',
+      },
+    },
+    pragnanz: { now: 'the layout looks like unrelated pieces', then: 'the layout looked like unrelated pieces', problem: 'a layout that reads as unrelated pieces',
+      causes: {
+        mixed_layouts: 'Sections follow different layouts',
+        stray_parts: 'Some parts stand apart from the rest',
+        no_order: 'There is no clear reading order',
+      },
+    },
+    focal_point: { now: 'no element looks more important than the rest', then: 'no element looked more important than the rest', problem: 'a screen where no element stands out',
+      causes: {
+        texts: 'Several texts are equally strong',
+        buttons: 'Several buttons are equally strong',
+        images: 'Pictures compete with the main message',
+        colours: 'Strong colours are used in many places',
+      },
+    },
+    uneven: { now: 'one part looks less finished than the rest', then: 'one part looked less finished than the rest', problem: 'one part that looks less finished than the rest',
+      causes: {
+        loose_spacing: 'Its spacing is rougher than elsewhere',
+        other_style: 'Its colours, corners or text styles differ from the rest',
+      },
+    },
+    placeholder: { now: 'placeholder content looks left in the design', then: 'placeholder content looked left in the design', problem: 'placeholder content left in the design' },
+    cut_off: { now: 'a text or picture looks cut off', then: 'a text or picture looked cut off', problem: 'a text or picture that is cut off by its box' },
+    stray: { now: 'something looks left behind by accident', then: 'something looked left behind by accident', problem: 'something left behind by accident' },
+    stretched: { now: 'a picture looks distorted', then: 'a picture looked distorted', problem: 'a distorted picture' },
+    main_action: {
+      options: {
+        several_compete: { now: 'several actions look equally important', then: 'several actions looked equally important', problem: 'several actions that look equally important' },
+        hard_to_find: { now: 'the main action looks hard to find', then: 'the main action looked hard to find', problem: 'a main action that is hard to find' },
+      },
     },
   },
 };

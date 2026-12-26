@@ -2,13 +2,18 @@
 # SRS-16 FR-3, NFR-2: how many requests one cascade makes
 
 One request for the breakers; if no breaker fires, one for the main questions, one per flagged
-design unit (at most 4) and at most 2 to confirm.
+design unit (at most 4) and at most 2 to confirm. SRS-24 FR-1: at most 2 follow-up requests (J-5) come last,
+also after a breaker.
 -/
 namespace Srs16.Budget
 
 def maxChecks : Nat := 4
 def maxConfirm : Nat := 2
-def maxRequests : Nat := 8
+/-- The requests of the stages before J-5. -/
+def maxStageRequests : Nat := 8
+/-- SRS-24 FR-1.4: the screen request and one zoom. -/
+def maxFollow : Nat := 2
+def maxRequests : Nat := 10
 def maxRuns : Nat := 2
 
 /-- Requests of one cascade. `breaker`: a breaker that ends the run fired (hidden content, unreadable text, broken
@@ -17,8 +22,8 @@ def maxRuns : Nat := 2
 def requests (breaker : Bool) (units confirms : Nat) : Nat :=
   if breaker then 1 else 1 + 1 + min units maxChecks + min confirms maxConfirm
 
-theorem within_budget (b : Bool) (u c : Nat) : requests b u c ≤ maxRequests := by
-  unfold requests maxRequests maxChecks maxConfirm
+theorem within_budget (b : Bool) (u c : Nat) : requests b u c ≤ maxStageRequests := by
+  unfold requests maxStageRequests maxChecks maxConfirm
   cases b
   · simp only [Bool.false_eq_true, ite_false]; omega
   · simp
@@ -39,11 +44,32 @@ theorem units_monotone (u u' c : Nat) (h : u ≤ u') : requests false u c ≤ re
   unfold requests maxChecks
   simp only [Bool.false_eq_true, ite_false]; omega
 
+/-- SRS-24 FR-1.4: the requests of a whole run, `f` follow-ups wanted. -/
+def runRequests (b : Bool) (u c f : Nat) : Nat := requests b u c + min f maxFollow
+
+/-- SRS-24 FR-1.5, NFR-2: at most 10 requests in a run. -/
+theorem run_within_budget (b : Bool) (u c f : Nat) : runRequests b u c f ≤ maxRequests := by
+  have h := within_budget b u c
+  unfold runRequests maxRequests maxFollow maxStageRequests at *; omega
+
+/-- SRS-24 FR-1.3: after a breaker only the follow-up is left. -/
+theorem breaker_at_most_three (u c f : Nat) : runRequests true u c f ≤ 1 + maxFollow := by
+  have h := breaker_stops u c
+  unfold runRequests maxFollow; omega
+
+/-- SRS-24 FR-1: the follow-up only adds requests. -/
+theorem follow_only_adds (b : Bool) (u c f : Nat) : requests b u c ≤ runRequests b u c f := by
+  unfold runRequests; omega
+
+/-- SRS-24 FR-1.2: without a problem there is no follow-up. -/
+theorem no_problem_no_follow (b : Bool) (u c : Nat) : runRequests b u c 0 = requests b u c := by
+  simp [runRequests]
+
 /-- NFR-2: requests per user message. -/
-theorem per_message (b1 b2 : Bool) (u1 u2 c1 c2 : Nat) :
-    requests b1 u1 c1 + requests b2 u2 c2 ≤ maxRuns * maxRequests := by
-  have h1 := within_budget b1 u1 c1
-  have h2 := within_budget b2 u2 c2
+theorem per_message (b1 b2 : Bool) (u1 u2 c1 c2 f1 f2 : Nat) :
+    runRequests b1 u1 c1 f1 + runRequests b2 u2 c2 f2 ≤ maxRuns * maxRequests := by
+  have h1 := run_within_budget b1 u1 c1 f1
+  have h2 := run_within_budget b2 u2 c2 f2
   unfold maxRuns maxRequests at *; omega
 
 /-! ## SRS-24 FR-4.3: the units of J-3 (changed by SRS-24 FR-4, 2026-12-26) -/
@@ -75,7 +101,7 @@ theorem none_when_full (c w : Nat) (o : Bool) (h : maxChecks ≤ c) : j3Units c 
   cases o <;> simp <;> omega
 
 /-- SRS-24 NFR-2: the added units stay inside the budget of a run. -/
-theorem within_budget_with_impact (b o : Bool) (c w k : Nat) : requests b (j3Units c w o) k ≤ maxRequests :=
+theorem within_budget_with_impact (b o : Bool) (c w k : Nat) : requests b (j3Units c w o) k ≤ maxStageRequests :=
   within_budget b (j3Units c w o) k
 
 /-- SRS-24 NFR-3. -/
@@ -87,5 +113,6 @@ example : j3Units 3 5 true = 4 ∧ j3Units 4 5 true = 4 ∧ j3Units 1 1 true = 2
 
 example : requests false 9 5 = 8 := by decide
 example : requests false 1 0 = 3 := by decide
+example : runRequests false 9 5 9 = 10 ∧ runRequests true 0 0 1 = 2 ∧ maxRuns * maxRequests = 20 := by decide
 
 end Srs16.Budget

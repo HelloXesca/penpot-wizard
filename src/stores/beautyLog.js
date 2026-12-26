@@ -1,7 +1,7 @@
 // SRS-15 FR-8: the local log of what the beauty check showed, what users ignored and what agents
 // did with suggestions. Pure functions over plain objects. Nothing here leaves the browser.
 import { ruleName } from '@/utils/beautyRulesInfo';
-import { J_Q_FIELDS, J_RUN_FIELDS, J_LOOK_FIELDS, IMPACT_FIELDS, isJudgeRuleId, judgeReportLines } from '@/utils/judgeLog';
+import { J_Q_FIELDS, J_RUN_FIELDS, J_LOOK_FIELDS, J_FOLLOW_FIELDS, IMPACT_FIELDS, isJudgeRuleId, judgeReportLines } from '@/utils/judgeLog';
 
 export const C_FIELDS = [
   'shown', 'ignoredNotProblem', 'ignoredHide', 'fixed', 'opened',
@@ -9,7 +9,7 @@ export const C_FIELDS = [
 ];
 
 /** SRS-16 FR-12.3: the rule rows' fields and the judge's (J:run and J:<question>) in one list, so a merge keeps them all. */
-export const ALL_FIELDS = [...C_FIELDS, ...J_Q_FIELDS, ...J_RUN_FIELDS, ...J_LOOK_FIELDS, ...IMPACT_FIELDS];
+export const ALL_FIELDS = [...C_FIELDS, ...J_Q_FIELDS, ...J_RUN_FIELDS, ...J_LOOK_FIELDS, ...J_FOLLOW_FIELDS, ...IMPACT_FIELDS];
 
 export const emptyC = () => Object.fromEntries(C_FIELDS.map((f) => [f, 0]));
 

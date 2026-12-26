@@ -238,10 +238,10 @@ A warning from the maths reaches the agent on every path of diagram 2: the judge
 ### FR-3: The cascade
 - **FR-3.1 J-0, measure.** The run calls `lintNow({ shapeIds: [<screen id>], rules: activeRuleIds(g, 'suggest') })` once when it starts, and uses the result for the whole run. No model is called. Stale findings (SRS-15 v0.7 FR-1.6) are left out of J-3, as they are left out of suggestions. If the lint fails or times out, the run goes on without J-3 (J-1, J-2 and J-4 do not need it), and the result says so. If it is `truncated` or has `dropped` findings, J-3 uses what came back.
 - **FR-3.2 J-1, breakers.** One request on the screen's picture with four `noul` questions: content hidden by overlap, important text hard to read on its background, colours that clash, a layout that looks broken or unfinished (FR-13.3). *Changed by SRS-24 FR-9:* J-1 also asks the first-look questions of SRS-24 Appendix C in the same request (53 names in all), and is made when a breaker or a finding rule runs. The question of `broken` is "Does the layout look broken?".
-- **FR-3.3 A breaker ends the run.** If any breaker's verdict is yes (FR-6.1), the run ends after this request: no question about facets or measurements is asked of a design that looks broken. The breakers with a yes are the run's judgements. A breaker that is unsure does not end the run; it goes to J-4. *Changed by SRS-24 FR-9:* only `overlap`, `unreadable`, `broken`, and `blank` with fewer than 3 visible layers, end the run. After `clash` or a finding question the run goes on.
+- **FR-3.3 A breaker ends the run.** If any breaker's verdict is yes (FR-6.1), the run ends after this request: no question about facets or measurements is asked of a design that looks broken. The breakers with a yes are the run's judgements. A breaker that is unsure does not end the run; it goes to J-4. *Changed by SRS-24 FR-9:* only `overlap`, `unreadable`, `broken`, and `blank` with fewer than 3 visible layers, end the run. After `clash` or a finding question the run goes on. *Changed by SRS-24 FR-1:* the follow-up (J-5) may still ask about it.
 - **FR-3.4 J-2, main questions.** One request on the same picture: the two first-impression scores (calm; typicality, only when the context names a category), the four facets with their twins, and the five Gestalt questions with their twins (FR-13.4).
 - **FR-3.5 J-3, checks.** For each design unit that owns a flagged measurement with a question (FR-7.1, FR-7.2), one request on that unit's picture with the questions of its flagged measurements. Units are taken by level (warnings first) and then by the largest `excess` (SRS-15 FR-9.1). A screen's own flagged measurements are asked on the screen's picture. *Changed by SRS-24 FR-4:* each of these requests also asks how noticeable the lint findings of its unit are (at most 4 questions), and a slot that no flagged unit fills goes to a unit with a lint Warning, at most 2.
-- **FR-3.6 Budget.** At most 4 check requests and at most 2 confirm requests in a run, so a run makes at most 8 requests: 1 + 1 + 4 + 2. A design with nothing flagged and nothing unclear costs 2. What was left out is counted in the result ("3 more flagged units were not checked"). *Changed by SRS-24 FR-4:* the added units take free check slots only, so a run still makes at most 8 requests; a design with a lint Warning can cost more than 2.
+- **FR-3.6 Budget.** At most 4 check requests and at most 2 confirm requests in a run, so a run makes at most 8 requests: 1 + 1 + 4 + 2. A design with nothing flagged and nothing unclear costs 2. What was left out is counted in the result ("3 more flagged units were not checked"). *Changed by SRS-24 FR-4:* the added units take free check slots only, so a run still makes at most 8 requests; a design with a lint Warning can cost more than 2. *Changed by SRS-24 FR-1:* J-5 adds at most 2 requests, so a run makes at most 10.
 - **FR-3.7 J-4, confirm.** FR-8.
 - **FR-3.8 Combine.** After the last stage, the answers and the lint are combined into judgements (FR-9). This step calls no model and is a pure function: the same lint and the same answers always give the same judgements.
 
@@ -317,7 +317,7 @@ A warning from the maths reaches the agent on every path of diagram 2: the judge
 | — | a breaker is yes | Breaker | Yes, first |
 
 - **FR-9.3 Labels.** Every judgement says what each side said, so the agent can weigh it: "maths: flagged; judge: fine (0.91)". A J-2 judgement names its question and the probabilities of the pair ("focal point 0.12, competing elements 0.88").
-- **FR-9.4 Format.** A block after the maths block, at most 8 judgements and 2,000 characters; like the suggestions (SRS-15 v0.7 FR-21.6), each line ends with its data as JSON, `ids` first, so the agent has the ids for `look-at` and the fix; in this order: breakers, confirmed, looks wrong, probably intended, unsure (at most 3). The rest is counted.
+- **FR-9.4 Format.** A block after the maths block, at most 8 judgements and 2,000 characters; like the suggestions (SRS-15 v0.7 FR-21.6), each line ends with its data as JSON, `ids` first, so the agent has the ids for `look-at` and the fix; in this order: breakers, confirmed, looks wrong, probably intended, unsure (at most 3). The rest is counted. *Changed by SRS-24 FR-1:* a line may add the cause, the place and the impact (SRS-24 FR-7).
   ```
   <beauty-judgements judge="luna" picture="Home, first 1,440 × 900 px" requests="4">
   Judgements from a decision model that looked at a picture of what you drew. It predicts what a
@@ -397,7 +397,7 @@ A warning from the maths reaches the agent on every path of diagram 2: the judge
 ## 6. Non-functional requirements
 
 - **NFR-1 Complementary, never in the way.** Whatever the judge answers, and whether it answers at all, every SRS-15 suggestion reaches the agent as SRS-15 defines it, and no warning is removed (FR-9.1). The judge only adds.
-- **NFR-2 Bounded cost.** At most 8 requests per run and 2 runs per user message, so at most 16 requests per message (FR-3.6, FR-5.4). At about 2,000 input tokens a request, that is at most about $0.0032 per message with Luna and $0.0013 with Jev at the guide's prices (S-1 confirms). Nothing is called when the group's switch is off, which is the default.
+- **NFR-2 Bounded cost.** At most 8 requests per run and 2 runs per user message, so at most 16 requests per message (FR-3.6, FR-5.4). At about 2,000 input tokens a request, that is at most about $0.0032 per message with Luna and $0.0013 with Jev at the guide's prices (S-1 confirms). Nothing is called when the group's switch is off, which is the default. *Changed by SRS-24 FR-1:* at most 10 requests per run and 20 per message (`Budget.run_within_budget`, `Budget.per_message`).
 - **NFR-3 Bounded time.** A request fails after 10 s, a run ends after 30 s (FR-4.3, FR-4.4). The target for a clean design (2 requests) is under 5 s (S-1 measures).
 - **NFR-4 One judge.** No code path sends the same picture to two decision models, in one run or as a fallback (FR-2).
 - **NFR-5 Deterministic where it can be.** Reading and combining answers is a pure function (FR-3.8). The model's answers are not guaranteed to repeat; the cache (FR-14) makes them repeat within a session.
@@ -542,8 +542,8 @@ Probabilities are whole percents in the model and floats in the code; the thresh
 | FR-9.1; NFR-1 | `Combine.warning_never_suppressed` (for every possible answer, and for no answer, a warning is given), `Combine.flagged_stays` (a flagged measurement is never turned into nothing) |
 | FR-7.3 | `Combine.contrast_maths_only` (B-4 is unchanged whatever the judge would say), `Combine.near_miss_maths_only` (the same for B-1, B-2, B-3, B-11) |
 | FR-9.2 | `Combine.hint_promoted_iff` (with "Include hints" off, a hint is given exactly when the judge flags it), `Combine.unsure_never_decides` (an unsure answer never confirms, excuses or reports), `Combine.quiet` (maths fine and judge fine, or not asked: nothing), `Combine.unsure_off_quiet`, `Combine.hints_monotone` (turning hints on never removes anything) |
-| FR-3.6; NFR-2 | `Budget.within_budget` (at most 8 requests for any number of flagged units and unclear answers), `Budget.per_message` (at most 16 per message), `Budget.units_monotone`, `Budget.clean_design_two` |
-| FR-3.3 | `Budget.breaker_stops` (a run with a breaker is 1 request) |
+| FR-3.6; NFR-2 | `Budget.within_budget` (at most 8 requests before J-5, for any number of flagged units and unclear answers), `Budget.run_within_budget` (at most 10 with J-5) and `Budget.per_message` (at most 20 per message; both changed by SRS-24 FR-1), `Budget.units_monotone`, `Budget.clean_design_two` |
+| FR-3.3 | `Budget.breaker_stops` (a run with a breaker is 1 request before J-5; changed by SRS-24 FR-1: `Budget.breaker_at_most_three`) |
 
 The model also has 14 `example`s checked by `decide`: the thresholds at 79, 80, 20 and 21%; a score of 2.4 at 88% and at 79% confidence; a pair at 91% and 8% (pass), 91% and 88% (contradictory), 91% and 45% (unsure); settling; the three cases of the guide's table (both flag, only the maths, only the judge); a contrast warning with a judge that says "fine"; 9 flagged units and 5 confirms (8 requests).
 
@@ -599,7 +599,7 @@ State: the turn phase; the switches (SRS-15's master, the judge's switch, which 
 |---|---|---|
 | FR-2.3; NFR-4 | `inv_oneJudge`: all requests of a run go to the same judge, also when the user picks the other one during the run | `G_ONE_JUDGE` |
 | FR-11.2 | `inv_respectSwitch`: no request is made and no judgement is given with the master or the judge switch off | `G_SWITCH` |
-| FR-3.3 | `inv_breakerStops`: no request after a breaker fired in that run | `G_BREAKER` |
+| FR-3.3 | `inv_breakerStops`: after a breaker fired only the follow-up is asked (changed by SRS-24 FR-1) | `G_BREAKER` |
 | FR-7.1 | `inv_onlyFlagged`: a check is only about a measurement flagged when the run started | `G_TRIGGERED` |
 | FR-7.3 | `inv_noContrast`: contrast is never asked, also when it is flagged | `G_NO_CONTRAST` |
 | FR-3.6 | `inv_budget`: the requests of a run stay within the budget | `G_BUDGET` |

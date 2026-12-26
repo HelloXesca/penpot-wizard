@@ -62,7 +62,17 @@ export function cleanAnswer(name) {
 /** An answer to an impact question (SRS-24 FR-4.1). cleanAnswer leaves those unanswered. */
 export const score = (s, confidence = 0.9) => ({ type: 'score', score: s, confidence });
 
+/** SRS-24: a yes-or-nothing choice answer of J-5. cleanAnswer leaves those unanswered too. */
+export const choice = (value, confidence = 0.9) => ({ type: 'choice', value, confidence, probabilities: {} });
+
+/** A visible lint tree node; `over` may set fills, children, hidden, opacity, component, textBounds. */
+export const node = (id, x, y, width, height, over = {}) =>
+  ({ id, name: `name of ${id}`, type: 'board', x, y, width, height, hidden: false, opacity: 1, fills: [], children: [], ...over });
+
+export const screenTree = (screenId, children, over = {}) => node(screenId, 0, 0, 1440, 900, { children, ...over });
+
 export const stageOf = (names) => {
+  if (names.some((n) => /^(cause|place)_/.test(n))) return 'J-5';
   if (names.some((n) => /__r[12]$/.test(n))) return 'J-4';
   if (names.some((n) => BREAKERS.has(n)) || names.includes('blank')) return 'J-1';
   if (names.includes('calm')) return 'J-2';
@@ -84,6 +94,7 @@ export function fakeDeps({ lint = lintOf(), pictures = {}, answers = {}, failOn 
   const pictureCalls = [];
   const events = [];
   const pending = [];
+  const markCalls = [];
   const respond = (call) => {
     const out = {};
     for (const name of Object.keys(call.questions)) {
@@ -123,8 +134,12 @@ export function fakeDeps({ lint = lintOf(), pictures = {}, answers = {}, failOn 
     },
     now: () => 0,
     cache,
+    mark: async (picture, marks) => {
+      markCalls.push({ picture, marks });
+      return { ...picture, base64: `${picture.base64}#m${marks.length}`, marked: true };
+    },
   };
-  return { deps, calls, lintCalls, pictureCalls, events, pending, cache, release: (i) => pending[i].resolve(), fail: (i, err) => pending[i].reject(err) };
+  return { deps, markCalls, calls, lintCalls, pictureCalls, events, pending, cache, release: (i) => pending[i].resolve(), fail: (i, err) => pending[i].reject(err) };
 }
 
 /** Stub fetch so a stray network call fails the test. Returns the stub. */

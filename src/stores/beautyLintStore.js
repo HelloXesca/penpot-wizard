@@ -114,15 +114,20 @@ function opinionCards(entries) {
   for (const e of entries) screens.set(e.screenId, [...(screens.get(e.screenId) ?? []), e]);
   const gone = new Set();
   const hostOf = new Map(); // host entry -> the `main_action` entry whose words its card takes
+  const also = new Map(); // the `uneven` entry -> what else was seen at its part
   for (const list of screens.values()) {
     const { merged } = mergeProblems(list, (e) => e.question, (e) => e.outcome === 'breaker' || e.outcome === 'perceptual');
     for (const { dropped, host } of merged) {
       gone.add(dropped);
-      if (dropped.question === 'main_action') hostOf.set(host, dropped);
+      // FR-9.7: as the cause of `focal_point`, so only while its own cause is unclear
+      if (dropped.question === 'main_action' && !host.detail?.cause) hostOf.set(host, dropped);
+      if (host.question === 'uneven' && (dropped.question === 'stray' || dropped.question === 'placeholder')) {
+        also.set(host, [...(also.get(host) ?? []), opinionCard(dropped).message]);
+      }
     }
   }
   return entries.filter((e) => !gone.has(e)).map((e) => {
-    const card = opinionCard(e);
+    const card = { ...opinionCard(e), ...(also.has(e) ? { also: also.get(e) } : {}) };
     if (!hostOf.has(e)) return card;
     const { message, fix } = opinionCard(hostOf.get(e));
     return { ...card, message, ...(fix ? { fix } : {}) };
@@ -299,6 +304,9 @@ function noteEdit() {
   setOpinionList(markStale($opinionList.get()));
 }
 
+/** Is the file a run started on still the open one? */
+export const opinionRunCurrent = (target) => !target || (target.epoch === opinionEpoch && target.fileId === $beautyFile.get().fileId);
+
 /** FR-6.6: the file and page a run starts on; recordOpinionRun takes it back. */
 export function opinionRunTarget() {
   return { epoch: opinionEpoch, fileId: $beautyFile.get().fileId, pageId: $opinionList.get().pageId ?? $beautyLint.get().result?.scope.pageId ?? null };
@@ -312,7 +320,7 @@ export function opinionRunTarget() {
 export function recordOpinionRun({ run, screen, pageId = null, fingerprint, startedAt, target = null }) {
   try {
     // the epoch covers a `filechange` that arrived before the file id changed
-    if (target && (target.epoch !== opinionEpoch || target.fileId !== $beautyFile.get().fileId)) return;
+    if (!opinionRunCurrent(target)) return;
     const prev = $opinionList.get();
     const next = mergeRun(prev, run, { screen, pageId: pageId ?? target?.pageId ?? null, fingerprint, at: Date.now(), stale: lastEditAt >= startedAt });
     if (next === prev) return;
@@ -520,15 +528,28 @@ export function initBeautyLint() {
 // ---------------------------------------------------------------- Show (FR-5.3)
 /** The shapes Show selects: the finding's shapes and its container. */
 export async function showFinding(f) {
-  const ids = findingShapeIds(f);
-  showKey = [...ids].sort().join(',');
+  const screen = findingShapeIds(f);
+  let notFound = false;
+  const focus = async (ids) => {
+    showKey = [...ids].sort().join(',');
+    try {
+      const res = await transport(ClientQueryType.FOCUS_SHAPES, { shapeIds: ids, select: true, zoom: true, fromPanel: true });
+      notFound = !res?.success && String(res?.message ?? '').startsWith('Shapes not found');
+      return !!res?.success;
+    } catch {
+      notFound = false;
+      return false;
+    }
+  };
   count(f.rule, f.opinion ? 'judge' : f.level, 'opened');
   persist();
-  let ok = false;
-  try {
-    const res = await transport(ClientQueryType.FOCUS_SHAPES, { shapeIds: ids, select: true, zoom: true, fromPanel: true });
-    ok = !!res?.success;
-  } catch { /* handled below */ }
+  // SRS-24 FR-6.5: the place when it is known, else the screen; a place that is gone falls back to the screen
+  const place = f.place?.id;
+  let ok = await focus(place ? [place] : screen);
+  if (!ok && place && notFound) {
+    ok = await focus(screen);
+    if (ok) setLint({ notice: 'That part is no longer there. Showing the screen.' });
+  }
   if (!ok) {
     showKey = null;
     setLint({ notice: "Couldn't show these shapes. They may have been deleted." });

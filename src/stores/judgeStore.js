@@ -10,13 +10,13 @@
 // judgePicture imports lookAtTool late).
 import { $guardrailsV2, $describeSeen } from '@/stores/settingsStore';
 import { opinionGateNow, opinionRunsNow } from '@/stores/guardrailRoutingStore';
-import { $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, countJudge, countImpact, recordOpinionRun, opinionRunTarget } from '@/stores/beautyLintStore';
+import { $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, countJudge, countImpact, recordOpinionRun, opinionRunTarget, opinionRunCurrent } from '@/stores/beautyLintStore';
 import { runCascade } from '@/utils/judgeCascade';
 import { lintRuleIds, askSet, rulesOffNames, JUDGE_CHANNEL_ROUTE } from '@/utils/guardrailRouting';
 import {
   collectJudgements, formatJudgementsBlock, impactSection, unitFingerprint, givenRecord, judgeResultText, summaryLine, judgeRuleId,
 } from '@/utils/judgeBlock';
-import { judgeRunCost, judgeRunCounts, firstLookCounts, impactRunCounts, fixedJudgements, JUDGE_QUESTION_IDS } from '@/utils/judgeLog';
+import { judgeRunCost, judgeRunCounts, firstLookCounts, followUpCounts, impactRunCounts, fixedJudgements, JUDGE_QUESTION_IDS } from '@/utils/judgeLog';
 import { recordDecisionCall } from '@/utils/usageRecorder';
 import { ensurePrices } from '@/utils/usagePricing';
 import { screenOfInspect } from '@/utils/judgeScreens';
@@ -76,8 +76,9 @@ export async function runJudge(a) {
   if (channel === 'A' && a.context) lastContext.set(key, { medium: a.context.medium, category: a.context.category, mood: a.context.mood });
   let lintReply = null;
   const lint = async (id) => {
-    lintReply = await lintNow({ shapeIds: [id], rules: lintRuleIds($guardrailsV2.get()), withTree: true });
-    return lintReply;
+    const reply = await lintNow({ shapeIds: [id], rules: lintRuleIds($guardrailsV2.get()), withTree: true });
+    lintReply ??= reply; // the run is judged as of its first read; the zoom reads again (SRS-24 FR-3.3)
+    return reply;
   };
   // FR-6.3, SRS-24 FR-9.14: read once, before the first await
   const ask = { ...askSet($guardrailsV2.get(), JUDGE_CHANNEL_ROUTE[channel]), inventory: $describeSeen.get() };
@@ -86,10 +87,11 @@ export async function runJudge(a) {
   try {
     run = await runCascade({
       screenId, judge, route, context: a.context, signal, ask,
-      deps: { ...deps, lint, isEnabled: () => opinionRunsNow() && wanted() },
+      // SRS-24 FR-1: the follow-up stops when the file the run started on is gone
+      deps: { ...deps, lint, isEnabled: () => opinionRunsNow() && wanted(), followWanted: () => opinionRunCurrent(target) },
     });
   } catch {
-    run = { status: 'failed', judge, route, screenId, requests: 0, cached: 0, cost: { reported: 0, unknown: 0 }, failure: { stage: 'start', kind: 'error', status: null }, findings: [], breakers: [], pairs: [], findingQuestions: [], firstLook: null, notJudged: false, profile: [], leftOut: {}, requestLog: [] };
+    run = { status: 'failed', judge, route, screenId, requests: 0, cached: 0, cost: { reported: 0, unknown: 0 }, failure: { stage: 'start', kind: 'error', status: null }, findings: [], breakers: [], pairs: [], findingQuestions: [], firstLook: null, followUp: null, notJudged: false, profile: [], leftOut: {}, requestLog: [] };
   }
   if (channel === 'A' && run.context) lastContext.set(key, { medium: run.context.medium, category: run.context.category, mood: run.context.mood });
   // FR-12.1, FR-12.3: priced and counted here, before any early return (a stopped run spent money too)
@@ -101,7 +103,7 @@ export async function runJudge(a) {
         conversationId, id: `judge_${nonce}_${runSeq}_${i}`, judge, route, usage: e.usage, tag: channel === 'B' ? 'beauty-review' : null,
       }));
     cost = judgeRunCost(priced);
-    countJudge([...judgeRunCounts(run, cost), ...firstLookCounts(run)]);
+    countJudge([...judgeRunCounts(run, cost), ...firstLookCounts(run), ...followUpCounts(run)]);
     countImpact(impactRunCounts(run));
   } catch {
     cost ??= { ...judgeRunCost([]), source: run?.requests > 0 ? 'unknown' : 'none' };
