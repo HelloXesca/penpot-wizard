@@ -590,7 +590,7 @@ The mutant of `G_BUDGET` in the cascade model was not caught in 1,000,000 random
 
 | Command | Bounds | Result |
 |---|---|---|
-| `quint verify specs/quint/srs24_follow_up.qnt --invariant=all_inv --max-steps=9` | Every run of at most 9 steps | No violation, 606 s |
+| `quint verify specs/quint/srs24_follow_up.qnt --invariant=all_inv --max-steps=10` | Every run of at most 10 steps | No violation, 1140 s |
 | The same on the mutants `G_SAME` (`inv_place`) and `G_REQS` (`inv_budget`) | At most 8 steps | Both violated |
 | The same for the witnesses `w_fullBudget` and `w_innerPlace` | At most 8 steps | Both reached |
 | `quint verify specs/quint/srs16_judge_cascade.qnt --invariant=all_inv --max-steps=9` | Every run of at most 9 steps | No violation, 48 s |
