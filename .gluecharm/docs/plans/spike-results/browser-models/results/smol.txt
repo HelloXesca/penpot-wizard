@@ -1,0 +1,6 @@
+load ms 559
+img/dash-clean.png overlap=0.41 unreadable=0.46 clash=0.35 broken=0.26 9879ms 891tok
+img/dash-overlap.png overlap=0.29 unreadable=0.38 clash=0.34 broken=0.17 10901ms 891tok
+img/dash-unreadable.png overlap=0.33 unreadable=0.47 clash=0.27 broken=0.18 10727ms 891tok
+img/dash-clash.png overlap=0.32 unreadable=0.45 clash=0.51 broken=0.12 10568ms 891tok
+img/dash-broken.png overlap=0.25 unreadable=0.30 clash=0.18 broken=0.13 13665ms 891tok

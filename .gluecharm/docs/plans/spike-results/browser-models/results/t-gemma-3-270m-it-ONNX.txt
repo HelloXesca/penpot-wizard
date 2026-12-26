@@ -1,0 +1,104 @@
+
+### onnx-community/gemma-3-270m-it-ONNX plan | in 142 out 600 | 26478ms
+## Views
+- name | size | content
+- features | 3 cards
+- pages | 3 pages
+- availability | 30
+- pickup | 10
+- delivery | 20
+- pricing | 10
+- promotional | 10
+- support | 10
+- information | 10
+- care | 10
+- community | 10
+- security | 10
+- support | 10
+- referrals | 10
+- support | 10
+- information | 10
+- care | 10
+- community | 10
+- security | 10
+- support | 10
+- referrals | 10
+- support | 10
+- information | 10
+- care | 10
+- community | 10
+- security | 10
+- support | 10
+- referrals | 10
+- support | 10
+- information | 10
+- care | 10
+- community | 10
+- security | 10
+- support | 10
+- referrals | 10
+- support | 10
+- information | 10
+- care | 10
+- community | 10
+- security | 10
+- support | 10
+- referrals | 10
+- support | 10
+- information | 10
+- care | 10
+- community | 10
+- security | 10
+- support | 10
+- referrals | 10
+- support | 10
+- information | 10
+- care | 10
+- community | 10
+- security | 10
+- support | 10
+- referrals | 10
+- support | 10
+- information | 10
+- care | 10
+- community | 10
+- security | 10
+- support | 10
+- referrals | 10
+- support | 10
+- information | 10
+- care | 10
+- community | 10
+- security | 10
+- support | 10
+- referrals | 10
+- support | 10
+- information | 10
+- care | 10
+- community | 10
+- security | 10
+- support | 10
+- referrals | 10
+- support | 10
+- information | 10
+- care | 10
+- community | 10
+- security | 10
+- support | 10
+- referrals | 10
+- support
+
+### onnx-community/gemma-3-270m-it-ONNX brief ES | in 104 out 101 | 3029ms
+```json
+[
+    "name", "yoga_landing_page",
+    "platform", "web",
+    "audience", "ge Girona",
+    "goals", "yoga_landing_page",
+    "screens", "yoga_landing_page",
+    "mood", "tranquial",
+    "questions", "yoga_landing_page",
+    "what is still unknown", "yoga_landing_page"
+]
+]
+```

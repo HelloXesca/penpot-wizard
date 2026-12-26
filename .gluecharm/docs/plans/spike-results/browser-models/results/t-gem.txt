@@ -1,0 +1,42 @@
+
+### onnx-community/gemma-4-E2B-it-ONNX plan | in 146 out 189 | 25019ms
+## Views
+- Home | 390x844 | Welcome message, featured plants, navigation
+- Plant Listing | 390x844 | List of available plants with filters
+- Plant Detail | 390x844 | Detailed information about a specific plant, reserve button
+- Cart/Reservation | 390x844 | Summary of reserved items and pickup details
+- Profile | 390x844 | User profile and order history
+
+## Components
+- Header (Logo, location, search icon)
+- Filter Chips (Light type, Pet safety level)
+- Plant Card (Image, name, price)
+- Plant Detail View (Image gallery, description, availability status, Reserve button)
+- Reservation Summary (Item list, pickup slot selection, Confirmation button)
+- Bottom Navigation Bar (Home, Shop, Cart, Profile)
+
+### onnx-community/gemma-4-E2B-it-ONNX brief ES | in 108 out 204 | 26784ms
+```json
+{
+  "name": "Landing Page Estudio de Yoga",
+  "platform": "web",
+  "audience": "Residentes de Girona interesados en clases de yoga",
+  "goals": [
+    "Informar sobre la oferta de clases",
+    "Mostrar la disponibilidad de horarios y profesores",
+    "Generar reservas de clases de prueba"
+  ],
+  "screens": [
+    "Home/Landing Page",
+    "Horarios",
+    "Profesores",
+    "Página de Reserva"
+  ],
+  "mood": "Tranquilo, relajante, natural",
+  "questions": [
+    "¿Qué tipo de clases de yoga se ofrecen (Hatha, Vinyasa, Yin, etc.)?",
+    "¿Cuál es el proceso exacto para reservar una clase de prueba?",
+    "¿Se incluirán materiales o descuentos adicionales por reserva?"
+  ]
+}
+```

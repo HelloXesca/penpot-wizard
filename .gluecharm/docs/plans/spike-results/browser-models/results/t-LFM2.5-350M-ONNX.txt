@@ -1,0 +1,25 @@
+
+### onnx-community/LFM2.5-350M-ONNX plan | in 149 out 85 | 1937ms
+## Views  
+- name | size | content  
+## Components  
+- header (logo, nav) | size | content  
+- header (plant, photo) | size | content  
+- header (pet, info) | size | content  
+- header (features, specs) | size | content  
+- header (pickup, contact) | size | content  
+
+Calm, green, accessible
+
+### onnx-community/LFM2.5-350M-ONNX brief ES | in 119 out 95 | 2088ms
+```json
+{
+  "name": "Landing Page for Yoga Studio in Girona",
+  "platform": "mobile",
+  "audience": "students",
+  "goals": "incremental improvement",
+  "screens": ["Horario", "Profesores", "Reserva Clase de Prueba"],
+  "mood": "calm",
+  "questions": "What is still unknown?"
+}
+```

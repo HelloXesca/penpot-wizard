@@ -1,0 +1,16 @@
+load ms 2786
+img/dash-clean.png overlap=0.10 unreadable=0.13 clash=0.04 broken=0.12 14310ms 466tok
+img/dash-overlap.png overlap=0.26 unreadable=0.16 clash=0.05 broken=0.12 14239ms 466tok
+img/dash-unreadable.png overlap=0.13 unreadable=0.18 clash=0.04 broken=0.18 14323ms 466tok
+img/dash-clash.png overlap=0.11 unreadable=0.20 clash=0.10 broken=0.14 11739ms 466tok
+img/dash-broken.png overlap=0.17 unreadable=0.18 clash=0.04 broken=0.12 11418ms 466tok
+img/land-clean.png overlap=0.10 unreadable=0.13 clash=0.05 broken=0.10 12395ms 466tok
+img/land-overlap.png overlap=0.30 unreadable=0.16 clash=0.04 broken=0.14 11933ms 466tok
+img/land-unreadable.png overlap=0.16 unreadable=0.18 clash=0.06 broken=0.24 13145ms 466tok
+img/land-clash.png overlap=0.13 unreadable=0.18 clash=0.20 broken=0.17 14337ms 466tok
+img/land-broken.png overlap=0.20 unreadable=0.17 clash=0.06 broken=0.19 9696ms 466tok
+img/app-clean.png overlap=0.09 unreadable=0.16 clash=0.06 broken=0.09 13501ms 466tok
+img/app-overlap.png overlap=0.33 unreadable=0.22 clash=0.07 broken=0.14 11476ms 466tok
+img/app-unreadable.png overlap=0.08 unreadable=0.21 clash=0.05 broken=0.13 10371ms 466tok
+img/app-clash.png overlap=0.11 unreadable=0.21 clash=0.09 broken=0.09 13157ms 466tok
+img/app-broken.png overlap=0.09 unreadable=0.21 clash=0.05 broken=0.11 11174ms 466tok
