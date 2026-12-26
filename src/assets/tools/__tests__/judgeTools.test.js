@@ -374,7 +374,7 @@ describe('SRS-20 AC-7 which questions a request asks (FR-6.3, FR-6.4, FR-5.9)', 
     const names = world.fx.calls.flatMap((c) => c.names)
     expect(names).not.toContain('overlap')
     const breakerCall = world.fx.calls.find((c) => c.stage === 'J-1')
-    expect(breakerCall.names).toHaveLength(3)
+    expect(breakerCall.names.slice(0, 3)).toEqual(['unreadable', 'clash', 'broken']) // SRS-24: the first look follows them
     expect(r.payload.judgements + r.message + JSON.stringify(r.payload)).toContain('Not checked, turned off in Settings > Guardrails: Hidden content.')
   })
 
@@ -405,6 +405,59 @@ describe('SRS-20 AC-7 which questions a request asks (FR-6.3, FR-6.4, FR-5.9)', 
     // a run that stops because nothing is asked while the gate is open says so neutrally
     expect(JUDGE_MESSAGES.noneAsked).toBe('No Opinion rule is set for this run.')
     expect(judgeResultText({ run: { status: 'off', offReason: 'none-asked' } })).toBe(JUDGE_MESSAGES.noneAsked)
+  })
+})
+
+describe('SRS-24 AC-28, AC-30 which first-look questions a request asks (FR-9.9, FR-9.14)', () => {
+  const firstNames = () => world.fx.calls.filter((c) => c.stage === 'J-1').flatMap((c) => c.names)
+
+  it('SRS-24 AC-28: with every Opinion rule off, beauty-judge makes no request for a design without lint findings', async () => {
+    setup({ findings: { A: [] } })
+    for (const c of ['show', 'send', 'end']) setAll(settings, c, false, { type: 'opinion' })
+    const r = await run(IN('A'))
+    expect(r.success).toBe(true)
+    expect(world.fx.calls).toHaveLength(0)
+  })
+
+  it('SRS-24 AC-30: the first request describes what is seen only while the setting is on', async () => {
+    await run(IN('A'))
+    expect(firstNames().filter((n) => n.startsWith('has_')).length).toBeGreaterThan(0)
+    expect(firstNames()).toContain('screen_kind')
+    settings.$describeSeen.set(false)
+    try {
+      store.__resetBeautyLint()
+      J.__resetJudgeStore()
+      setup()
+      resetTurnBudget()
+      await run(IN('A'))
+      expect(firstNames().length).toBeGreaterThan(0)
+      expect(firstNames().filter((n) => n.startsWith('has_'))).toEqual([])
+      expect(firstNames()).toEqual(expect.arrayContaining(['placeholder', 'screen_kind'])) // FR-9.9: a picture question, not inventory
+    } finally {
+      settings.$describeSeen.set(true)
+    }
+  })
+})
+
+describe('SRS-24 R-17 the provider refuses the first request for a limit', () => {
+  it('SRS-24 R-17: the message and the judgements name the limit; the payload has its kind', async () => {
+    const { DecisionError } = await import('@/utils/decisionClient')
+    setup({ findings: { A: [] }, fx: { failOn: () => new DecisionError('http', 'x', { status: 429, limit: 'requests-per-day' }) } })
+    const r = await run(IN('A'))
+    expect(r.success).toBe(true)
+    expect(r.message).toBe(JUDGE_MESSAGES.limited('requests-per-day'))
+    expect(r.payload.judgements).toContain(JUDGE_MESSAGES.limited('requests-per-day'))
+    expect(r.payload.limit).toBe('requests-per-day')
+  })
+
+  it('SRS-24 R-17: with judgements given the message keeps count and cost, and names the limit after them', async () => {
+    const { DecisionError } = await import('@/utils/decisionClient')
+    setup({ findings: { A: [balanceFinding('A')] }, fx: { answers: { balance: choice('heavy_left'), placeholder: noul(0.95) }, failOn: (c) => (c.stage === 'J-2' ? new DecisionError('http', 'x', { status: 429, limit: 'rate' }) : null) } })
+    const r = await run(IN('A'))
+    expect(r.payload.count).toBeGreaterThan(0)
+    expect(r.message).toMatch(/^Design judge \(Luna\): \d+ requests?, \d+ judgements?.*\. The decision model's provider refused/)
+    expect(r.message).toContain(JUDGE_MESSAGES.limited('rate'))
+    expect(JUDGE_MESSAGES.limited('rate')).not.toContain('beauty-check')
   })
 })
 

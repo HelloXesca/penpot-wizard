@@ -7,6 +7,8 @@ import {
   runCascade, buildContext, cleanContextValue, cacheKey, createJudgeCache, judgeCache, CACHE_MAX, RUN_LIMIT_MS,
 } from '../judgeCascade';
 import { DecisionError } from '../decisionClient';
+import { firstContext, firstLookQuestions } from '../judgeFirstLook';
+import { QUESTION_SET } from '@/assets/judgeQuestions';
 import { fakeDeps, finding, lintOf, noNetwork, pic } from './judgeCascadeFixtures';
 
 let fetchStub;
@@ -51,7 +53,8 @@ describe('SRS-16 AC-4 the context (FR-4.2)', () => {
     const { r, calls } = await go({ fx: { lint, answers: { overlap: noul(0.5), aligned: noul(0.5) } }, args: { context: { medium: 'app', category: 'banking', mood: 'calm' } } });
     expect(calls.length).toBeGreaterThanOrEqual(6);
     for (const c of calls) {
-      expect(c.context).toBe(r.context.text);
+      // SRS-24 FR-9.12: the first request adds fixed sentences before today's context
+      expect(c.context).toBe(c.stage === 'J-1' ? firstContext(r.context.text) : r.context.text);
       const sent = JSON.stringify([c.context, c.questions]);
       expect(sent).not.toMatch(/SECRET|B-10|B-7 on/);
     }
@@ -277,7 +280,8 @@ describe('SRS-16 AC-4 cost and usage (FR-12)', () => {
     expect(r.requestLog).toHaveLength(3);
     expect(r.requestLog.map((e) => e.stage)).toEqual(['J-1', 'J-2', 'J-3']);
     expect(r.requestLog[0]).toMatchObject({ unitId: null, cached: false, ok: true, ms: 5, cost: 0.0002, error: null });
-    expect(r.requestLog[0].names).toEqual(['overlap', 'unreadable', 'clash', 'broken']);
+    expect(r.requestLog[0].names).toEqual(['overlap', 'unreadable', 'clash', 'broken', // SRS-24 FR-9.1
+      ...Object.keys(firstLookQuestions({ findingIds: QUESTION_SET.firstLook.findings.map((f) => f.id) }))]);
     expect(r.requestLog[0].usage).toMatchObject({ inputTokens: 2000, outputTokens: 10 });
     expect(r.requestLog[1].cost).toBeNull();
     expect(r.requestLog[2].unitId).toBe('u1');

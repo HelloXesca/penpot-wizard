@@ -4,21 +4,26 @@ import { ownKey, opinionIgnoreKey, judgeRuleId } from './judgeBlock';
 import { outcomeLevel } from './guardrailRouting';
 import { ruleById } from './guardrailRules';
 import { NOT_ASKED } from './judgeCombine';
+import { findingText } from '../assets/findingTexts';
 
 export const CONFIRMED_MAX = 200;
 export const IMPACTS_MAX = 500;
 
-export const emptyOpinionList = () => ({ pageId: null, items: {}, confirmed: {}, impacts: {} });
+export const emptyOpinionList = () => ({ pageId: null, items: {}, confirmed: {}, impacts: {}, info: {} });
 
 /** SRS-24 FR-4.7: the impact kept for a lint finding's key, or null. A changed finding has another key. */
 export const impactOfKey = (state, key) => state.impacts?.[key]?.level ?? null;
 
-/** The questions a run got an answer to (a pair needs both). A malformed answer counts: it reads unsure. */
+/**
+ * The questions a run got an answer to (a pair needs both). A malformed answer counts: it reads unsure. SRS-24
+ * FR-9.4: a run on an almost empty picture answered none; FR-9.8: a finding question says itself whether it was.
+ */
 export function answeredQuestions(run) {
-  if (!run || run.status === 'aborted' || run.status === 'off') return [];
+  if (!run || run.status === 'aborted' || run.status === 'off' || run.notJudged) return [];
   return [
     ...(run.breakers ?? []).filter((b) => b.answer != null),
     ...(run.pairs ?? []).filter((p) => p.answer != null && p.twinAnswer != null),
+    ...(run.findingQuestions ?? []).filter((f) => f.answered),
   ].map((row) => row.id);
 }
 
@@ -36,7 +41,7 @@ export function mergeRun(state, run, { screen, pageId = null, fingerprint, at, s
   let changed = false;
 
   const answered = new Set(answeredQuestions(run));
-  for (const row of [...(run.breakers ?? []), ...(run.pairs ?? [])]) {
+  for (const row of [...(run.breakers ?? []), ...(run.pairs ?? []), ...(run.findingQuestions ?? [])]) {
     if (!answered.has(row.id)) continue;
     const id = `${screen.id}|${row.id}`;
     if (items[id]) { delete items[id]; changed = true; }
@@ -46,6 +51,7 @@ export function mergeRun(state, run, { screen, pageId = null, fingerprint, at, s
       id, key: ownKey(run, screen.id, row, fingerprint), ignoreKey: opinionIgnoreKey(screen.id, row.id),
       rule: judgeRuleId(row.id), question: row.id, outcome: row.outcome, level,
       screenId: screen.id, screenName: screen.name, pageId, at, stale,
+      ...(row.option ? { option: row.option } : {}), // SRS-24: which fault `main_action` named
     };
     changed = true;
   }
@@ -81,7 +87,16 @@ export function mergeRun(state, run, { screen, pageId = null, fingerprint, at, s
   const kept = Object.keys(impacts);
   for (const key of kept.slice(0, Math.max(0, kept.length - IMPACTS_MAX))) delete impacts[key];
 
-  return changed ? { ...state, items, confirmed, impacts } : state;
+  // SRS-24 FR-9.5: what the first request saw. A run without it leaves the lines of an earlier one. The picture of a
+  // run that is out of date is gone, so its screen has no lines at all
+  const info = { ...state.info };
+  if (run.firstLook || stale) {
+    const lines = stale ? [] : run.firstLook.lines ?? [];
+    if (lines.length) { info[screen.id] = { screenId: screen.id, screenName: screen.name, pageId, lines, at }; changed = true; }
+    else if (info[screen.id]) { delete info[screen.id]; changed = true; }
+  }
+
+  return changed ? { ...state, items, confirmed, impacts, info } : state;
 }
 
 /**
@@ -105,24 +120,34 @@ export function pruneConfirmed(state, result) {
   return confirmed === state.confirmed && impacts === state.impacts ? state : { ...state, confirmed, impacts };
 }
 
-/** Every entry gets "May be out of date"; the same state back when all have it already. */
+/**
+ * Every entry gets "May be out of date" and the information lines go (SRS-24: they describe a picture that is no
+ * longer there); the same state back when nothing changes.
+ */
 export function markStale(state) {
-  if (Object.values(state.items).every((e) => e.stale)) return state;
-  return { ...state, items: Object.fromEntries(Object.entries(state.items).map(([id, e]) => [id, { ...e, stale: true }])) };
+  const noInfo = !Object.keys(state.info ?? {}).length;
+  if (noInfo && Object.values(state.items).every((e) => e.stale)) return state;
+  return { ...state, info: {}, items: Object.fromEntries(Object.entries(state.items).map(([id, e]) => [id, { ...e, stale: true }])) };
 }
 
 // C-7: a Hint means the model was not sure, so the fault is not stated as a fact. The card adds the full stop.
-function messageOf(rule, level) {
-  const summary = rule.summary.replace(/\.$/, '');
+function messageOf(rule, level, what) {
+  const summary = what ?? rule.summary.replace(/\.$/, '');
   return level === 'hint' ? `Not sure: ${summary.charAt(0).toLowerCase()}${summary.slice(1)}` : summary;
 }
 
-const cardBase = (rule, level) => ({ rule: rule.id, level, opinion: true, name: rule.name, message: messageOf(rule, level) });
+const cardBase = (rule, level, what) => ({ rule: rule.id, level, opinion: true, name: rule.name, message: messageOf(rule, level, what) });
 
-/** The object BeautyFinding takes. No "Try": the cause is not known. */
+/**
+ * The object BeautyFinding takes. A breaker or a main question has no "Try": the cause is not known. SRS-24: a
+ * finding question has its own What and, for a Warning, its advice (Appendix C.2).
+ */
 export function opinionCard(entry) {
+  const rule = ruleById(entry.rule);
+  const text = rule.kind === 'finding' ? findingText(rule.question, entry.option) : null;
   return {
-    ...cardBase(ruleById(entry.rule), entry.level),
+    ...cardBase(rule, entry.level, text?.what),
+    ...(text?.fix && entry.level !== 'hint' ? { fix: { text: text.fix } } : {}),
     key: entry.key,
     ignoreKey: entry.ignoreKey,
     owner: { id: entry.screenId, name: entry.screenName, path: [entry.screenName] },

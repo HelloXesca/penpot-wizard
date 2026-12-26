@@ -50,7 +50,7 @@ describe('SRS-20 AC-12 migration at load', () => {
     expect(typeOn(s.$guardrailsV2.get(), 'lint')).toBe(false);
     expect(typeOn(s.$guardrailsV2.get(), 'opinion')).toBe(true);
     expect(localStorage.getItem('guardrails.v2')).toBe(v2);
-    expect(localStorage.getItem('guardrails.v2.rev')).toBe('1');
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('2');
   });
 });
 
@@ -72,7 +72,7 @@ describe('SRS-24 AC-16 the one-time change at load', () => {
       if (r.id === 'J:structure' && l === 'warning') continue;
       expect(g.levelSwitch(v2, r.id, l, 'show'), `${r.id} ${l}`).toBe(l !== 'hint');
     }
-    expect(localStorage.getItem('guardrails.v2.rev')).toBe('1');
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('2');
   });
 
   it('SRS-24 AC-16: with every Opinion rule off nothing is asked and nothing new is shown', async () => {
@@ -99,11 +99,66 @@ describe('SRS-24 AC-16 the one-time change at load', () => {
   it('SRS-24 AC-16: a fresh install has an empty v2 and the mark; an old hidden row gives no Opinion Show me', async () => {
     await load();
     expect(localStorage.getItem('guardrails.v2')).toBe('{"v":2,"types":{},"rules":{}}');
-    expect(localStorage.getItem('guardrails.v2.rev')).toBe('1');
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('2');
     wipe();
     seed('guardrails', JSON.stringify({ judge: true, showRow: false }));
     const s = await load();
     expect((await lib()).showWanted(s.$guardrailsV2.get(), 'opinion')).toBe(false);
+  });
+});
+
+describe('SRS-24 AC-28 the second one-time change at load', () => {
+  const OLD = ['proximity', 'structure', 'pragnanz', 'focal_point', 'unreadable', 'figure_ground', 'clash', 'colour', 'similarity', 'overlap', 'broken', 'engagement', 'craft'];
+  const BREAKERS = ['unreadable', 'clash', 'overlap', 'broken'];
+  const offRules = (columns) => Object.fromEntries(OLD.map((id) => [`J:${id}`, Object.fromEntries(
+    [BREAKERS.includes(id) ? 'issue' : 'warning', 'hint'].map((l) => [l, Object.fromEntries(columns.map((c) => [c, false]))]))]));
+  const stored = (rules) => seed('guardrails.v2', JSON.stringify({ v: 2, types: {}, rules }));
+  const lib = () => import('@/utils/guardrailRouting');
+  const asked = async (s) => {
+    const g = await lib();
+    return ['request', 'end'].map((mode) => g.askSet(s.$guardrailsV2.get(), mode));
+  };
+
+  it('SRS-24 AC-28: every Opinion rule off (no mark): no question of any kind is asked after the load, the checks stay', async () => {
+    stored(offRules(['send', 'end']));
+    const s = await load();
+    for (const a of await asked(s)) expect([a.breakers, a.pairs, a.findings]).toEqual([[], [], []]);
+    expect((await asked(s))[0].checkRules.length).toBeGreaterThan(0);
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('2');
+  });
+
+  it('SRS-24 AC-28: from mark 1 with every old rule off the six new rules go off; from mark 2 nothing changes', async () => {
+    stored(offRules(['show', 'send']));
+    seed('guardrails.v2.rev', '1');
+    let s = await load();
+    for (const a of await asked(s)) expect(a.findings).toEqual([]);
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('2');
+    wipe();
+    const raw = JSON.stringify({ v: 2, types: {}, rules: offRules(['show', 'send']) });
+    seed('guardrails.v2', raw);
+    seed('guardrails.v2.rev', '2');
+    s = await load();
+    expect((await asked(s))[0].findings).toHaveLength(6);
+    expect(localStorage.getItem('guardrails.v2')).toBe(raw);
+  });
+
+  it('SRS-24 AC-28: a fresh install has the six new rules on; junk under the mark runs the changes again', async () => {
+    let s = await load();
+    expect((await asked(s))[0].findings).toHaveLength(6);
+    wipe();
+    stored(offRules(['show', 'send']));
+    seed('guardrails.v2.rev', 'junk');
+    s = await load();
+    expect((await asked(s))[0].findings).toEqual([]);
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('2');
+  });
+
+  it('SRS-24 AC-30: "Describe what the reviewer sees" is on unless the stored value is "false"', async () => {
+    expect((await load()).$describeSeen.get()).toBe(true);
+    seed('guardrails.describe', 'false');
+    expect((await load()).$describeSeen.get()).toBe(false);
+    seed('guardrails.describe', 'junk');
+    expect((await load()).$describeSeen.get()).toBe(true);
   });
 });
 

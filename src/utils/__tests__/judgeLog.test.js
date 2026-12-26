@@ -2,12 +2,13 @@
 // SRS-16 FR-12.1, FR-12.3, FR-12.4: the cost of a run, the counts a run adds to the log, the rows and the report.
 // Pure: hand-made RunResults in the plan-p3 section 4.4 shape.
 import { describe, it, expect } from 'vitest'
-import { QUESTION_SET } from '@/assets/judgeQuestions'
+import { QUESTION_SET, questionVersion } from '@/assets/judgeQuestions'
 import { judgementKey } from '../judgeBlock'
 import {
   judgeRunCost, costText, judgeRunCounts, impactRunCounts, fixedJudgements, judgeLogRows, judgeShares, dropCandidate,
-  judgeRunSummary, judgeReportLines, judgeQuestionLabel, JUDGE_QUESTION_IDS, J_Q_FIELDS, J_RUN_FIELDS, isJudgeRuleId,
+  judgeRunSummary, judgeReportLines, judgeQuestionLabel, JUDGE_QUESTION_IDS, J_Q_FIELDS, J_RUN_FIELDS, J_LOOK_FIELDS, firstLookCounts, isJudgeRuleId,
 } from '../judgeLog'
+import { bump, mergeCounts } from '@/stores/beautyLog'
 
 const P = (cost) => ({ cost, costSource: 'provider' })
 const E = (cost) => ({ cost, costSource: 'estimate', priceSource: 'openrouter-list', priceDate: '2026-12-19' })
@@ -188,7 +189,7 @@ describe('SRS-16 AC-11 FR-12.3: what one run adds per question', () => {
 })
 
 describe('SRS-16 AC-11 FR-12.3: fixed by the agent (R-6)', () => {
-  const key = (fingerprint, outcome = 'perceptual') => judgementKey({ question: 'focal_point', unitId: 'screen', outcome, version: 'v1', fingerprint })
+  const key = (fingerprint, outcome = 'perceptual') => judgementKey({ question: 'focal_point', unitId: 'screen', outcome, version: questionVersion('focal_point'), fingerprint }) // SRS-24 FR-9.10
   const open = () => new Map([['screen|focal_point', { key: key('fp1'), outcome: 'perceptual' }]])
   const run = (over = {}) => fullRun({ breakers: [], pairs: [pair('focal_point', { outcome: 'nothing' })], ...over })
   const args = (over = {}) => ({ screenId: 'screen', fingerprint: 'fp2', dismissed: {}, ...over })
@@ -205,6 +206,20 @@ describe('SRS-16 AC-11 FR-12.3: fixed by the agent (R-6)', () => {
     const still = run({ pairs: [pair('focal_point', { outcome: 'perceptual' })] })
     expect(fixedJudgements(open(), still, args())).toEqual({ fixed: [], closed: [] })
     expect(fixedJudgements(open(), run(), args({ screenId: 'other' }))).toEqual({ fixed: [], closed: [] })
+  })
+
+  it('SRS-24 AC-25: a run on an almost empty picture fixes nothing', () => {
+    expect(fixedJudgements(open(), run({ notJudged: true }), args())).toEqual({ fixed: [], closed: [] })
+  })
+
+  it('SRS-24 FR-9.10: a finding question that was given and now reads fine is fixed; an unsure one is not', () => {
+    const gave = () => new Map([['screen|stray', { key: judgementKey({ question: 'stray', unitId: 'screen', outcome: 'perceptual', version: questionVersion('stray'), fingerprint: 'fp1' }), outcome: 'perceptual' }]])
+    const read = (judge) => fullRun({
+      breakers: [], pairs: [], findingQuestions: [{ id: 'stray', judge, outcome: 'nothing' }],
+      requestLog: [entry('J-1', null, ['stray'])],
+    })
+    expect(fixedJudgements(gave(), read('fine'), args())).toEqual({ fixed: ['stray'], closed: ['screen|stray'] })
+    expect(fixedJudgements(gave(), read('unsure'), args()).fixed).toEqual([])
   })
 
   it('SRS-16 AC-11 FR-12.3: a dismissed key is only closed, never fixed', () => {
@@ -284,5 +299,54 @@ describe('SRS-24 AC-18 FR-8.1: the impact counts of a run', () => {
     expect(impactRunCounts({ status: 'done', impacts, requestLog: log({ ok: false }) })).toEqual([])
     for (const status of ['aborted', 'off']) expect(impactRunCounts({ status, impacts, requestLog: log() })).toEqual([])
     expect(impactRunCounts(undefined)).toEqual([])
+  })
+})
+
+describe('SRS-24 AC-18 the counts of the first look (FR-8.3)', () => {
+  const q = (list) => Object.fromEntries(list.filter(([r]) => r !== 'J:run' || true).map(([r, f, n]) => [`${r}|${f}`, n]))
+  const look = (over = {}) => ({
+    asked: true, blank: null, blankVerdict: 'no', wireframeVerdict: 'unsure', kind: 'form', mainAction: null,
+    seen: ['has_field'], notSeen: ['has_button'], unclear: ['has_logo'], lines: ['Judged as: a form. Seen: form field.', 'No button is seen.'], ...over,
+  })
+  const row = (id, judge0, over = {}) => ({ id, judge0, judge: judge0, confirm: null, outcome: judge0 === 'flags' ? 'perceptual' : 'nothing', ...over })
+  const run = (over = {}) => fullRun({
+    breakers: [], pairs: [], findingQuestions: [row('stray', 'flags'), row('main_action', 'unsure')], firstLook: look(),
+    requestLog: [entry('J-1', null, ['stray', 'main_action', 'blank'])], ...over,
+  })
+
+  it('SRS-24 AC-18: each count once for a first request answered now', () => {
+    expect(firstLookCounts(run())).toEqual([
+      ['J:stray', 'aYes', 1], ['J:main_action', 'aUnsure', 1], ['J:main_action=none', 'chosen', 1], ['J:blank', 'aFine', 1],
+      ['J:wireframe', 'aUnsure', 1], ['J:screen_kind=form', 'chosen', 1], ['J:has_field', 'seen', 1], ['J:has_button', 'notSeen', 1],
+      ['J:has_logo', 'unclear', 1], ['J:needs=has_button', 'lineShown', 1],
+    ])
+    const counted = q(judgeRunCounts(run(), costOf(0.001)))
+    expect(counted).toMatchObject({ 'J:stray|asked': 1, 'J:stray|signal': 1, 'J:stray|oPerceptual': 1, 'J:main_action|asked': 1 })
+    expect(judgeQuestionLabel('stray')).toBe('Something left behind')
+  })
+
+  it('SRS-24 AC-18: nothing from the cache, a stopped or a switched-off run; a line that was cut is not counted', () => {
+    const cached = run({ requestLog: run().requestLog.map((e) => ({ ...e, cached: true })) })
+    for (const r of [cached, run({ status: 'aborted' }), run({ status: 'off' }), run({ firstLook: null })]) expect(firstLookCounts(r)).toEqual([])
+    expect(firstLookCounts(run({ firstLook: look({ lines: [] }) })).filter(([, f]) => f === 'lineShown')).toEqual([])
+  })
+
+  it('SRS-24 AC-18, AC-25: a run on an almost empty picture counts as such and not as one with nothing to check', () => {
+    const c = q(judgeRunCounts(run({ notJudged: true, stages: ['J-0', 'J-1'] }), costOf(0.001)))
+    expect(c['J:run|blankStops']).toBe(1)
+    expect(c['J:run|noJ3']).toBeUndefined()
+  })
+
+  it('SRS-24 AC-18: the fields survive a merge and are in the report', () => {
+    const counts = firstLookCounts(run()).reduce((acc, [rule, field, n]) => bump(acc, rule, 'judge', field, n), {})
+    const both = mergeCounts(counts, counts)
+    expect(both['J:has_field'].judge.seen).toBe(2)
+    const report = judgeReportLines(both)
+    expect(report).toContain('  First look:')
+    expect(report).toContain('    J:has_button: not seen 2')
+    expect(report).toContain('    J:screen_kind=form: chosen 2')
+    expect(judgeLogRows(both)).toEqual([])
+    expect(Object.keys(counts).every(isJudgeRuleId)).toBe(true)
+    for (const [, field] of firstLookCounts(run())) expect(J_LOOK_FIELDS).toContain(field)
   })
 })

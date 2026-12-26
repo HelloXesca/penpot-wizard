@@ -3,7 +3,7 @@
 // and how the result combines with the maths. Findings are hand-written in the shape of the real
 // lint; the last describe runs the real lint to guard the measured-based variant test.
 import { describe, it, expect } from 'vitest'
-import { checkFor, readCheck, readChoice, flaggedMeasurements, hasQuestion, asked, combine, toAgent, mathsOf, judgeOfVerdict, readNoul } from '@/utils/judgeCombine'
+import { checkFor, readCheck, readChoice, flaggedMeasurements, hasQuestion, asked, combine, toAgent, mathsOf, judgeOfVerdict, readNoul, agreeChoice } from '@/utils/judgeCombine'
 import { QUESTION_SET } from '@/assets/judgeQuestions'
 import { lintDesign } from '@/plugin/beautyLint'
 import { board, page, text } from '@/plugin/__tests__/beautyFixtures'
@@ -225,5 +225,26 @@ describe('SRS-16 AC-7 invalid input', () => {
     expect(mathsOf({ level: 'hint' })).toBe('hint')
     expect(combine('hint', undefined)).toBe('mathsOnly')
     expect(readNoul({ type: 'score', p: 0.9 })).toBe('unsure')
+  })
+})
+
+describe('SRS-24 AC-5, AC-27 two readings of a choice (FR-2.4)', () => {
+  const q = QUESTION_SET.firstLook.findings.find((f) => f.id === 'main_action')
+  const c = (value, confidence) => ({ type: 'choice', value, confidence, probabilities: {} })
+  it.each([
+    ['both 0.8', c('one_clear', 0.8), c('one_clear', 0.8), 'one_clear'],
+    ['one sure', c('one_clear', 0.8), c('one_clear', 0.3), 'one_clear'],
+    ['one sure, second', c('one_clear', 0.3), c('one_clear', 0.8), 'one_clear'],
+    ['one sure, one without', c('one_clear', 0.8), c('one_clear', null), 'one_clear'],
+    ['both 0.79', c('one_clear', 0.79), c('one_clear', 0.79), null],
+    ['different', c('one_clear', 0.9), c('several_compete', 0.9), null],
+    ['other twice', c('other', 0.9), c('other', 0.9), null],
+    ['no option', c('nope', 0.9), c('nope', 0.9), null],
+    ['inherited name', c('toString', 0.9), c('toString', 0.9), null],
+    ['one missing', c('one_clear', 0.9), null, null],
+    ['not a choice', { type: 'noul', p: 0.9 }, { type: 'noul', p: 0.9 }, null],
+    ['confidence over 1', c('one_clear', 1.2), c('one_clear', 1.2), null],
+  ])('SRS-24 AC-27: %s', (_name, a, b, want) => {
+    expect(agreeChoice(a, b, q)).toBe(want)
   })
 })

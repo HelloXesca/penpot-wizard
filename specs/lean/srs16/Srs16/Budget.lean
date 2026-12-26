@@ -11,8 +11,9 @@ def maxConfirm : Nat := 2
 def maxRequests : Nat := 8
 def maxRuns : Nat := 2
 
-/-- Requests of one cascade. `units` is the number of design units with a flagged measurement
-    that has a question, `confirms` the number of confirm requests wanted. -/
+/-- Requests of one cascade. `breaker`: a breaker that ends the run fired (hidden content, unreadable text, broken
+    layout), or the picture is almost empty (SRS-24 FR-9.2, FR-9.4); a colour clash is `false`. `units` is the number of
+    design units with a flagged measurement that has a question, `confirms` the number of confirm requests wanted. -/
 def requests (breaker : Bool) (units confirms : Nat) : Nat :=
   if breaker then 1 else 1 + 1 + min units maxChecks + min confirms maxConfirm
 
@@ -22,8 +23,12 @@ theorem within_budget (b : Bool) (u c : Nat) : requests b u c ≤ maxRequests :=
   · simp only [Bool.false_eq_true, ite_false]; omega
   · simp
 
-/-- FR-3.3: a breaker ends the cascade after its own request. -/
+/-- FR-3.3: a breaker that ends the run (see `requests`) ends the cascade after its own request. -/
 theorem breaker_stops (u c : Nat) : requests true u c = 1 := by simp [requests]
+
+/-- SRS-24 FR-9.2: without one, a colour clash and every first-look finding go on to the main questions. -/
+theorem goes_on (u c : Nat) : 2 ≤ requests false u c := by
+  unfold requests; simp only [Bool.false_eq_true, ite_false]; omega
 
 /-- With nothing flagged, nothing unclear and no lint Warning, a cascade is two requests
     (see `clean_design_two_without_warnings`). -/

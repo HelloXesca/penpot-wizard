@@ -71,7 +71,7 @@
 .listHeader { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
 .scopeLine { flex: 1 1 140px; color: var(--foreground-secondary); }
 .tag { font-size: 11px; padding: 0 6px; border-radius: 6px; background: var(--background-quaternary); }
-.note { margin: 2px 0; color: var(--foreground-secondary); }
+.note { margin: 2px 0; color: var(--foreground-secondary); overflow-wrap: anywhere; }
 .heading { margin: 8px 0 4px; font-size: 12px; font-weight: 600; }
 .items { list-style: none; margin: 0; padding: 0; }
 .finding { padding: 6px 0; border-top: 1px solid var(--background-quaternary); }

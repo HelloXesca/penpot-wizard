@@ -22,9 +22,11 @@ import {
 import { fnv1a36 } from './judgeHash';
 import { safeName } from './selectionContext';
 import { cleanLine } from './beautySuggestions';
-import { decide as realDecide, DecisionError } from './decisionClient';
+import { decide as realDecide, DecisionError, DECISION_TIMEOUT_MS } from './decisionClient';
 import { makeJudgePicture, pictureText, fitsLimits } from './judgePicture';
 import { lintRuleIds } from './guardrailRouting';
+import { firstLookQuestions, firstContext, readFirstLook, routeOf, reverseOptions, ROUTES_ON } from './judgeFirstLook';
+import { infoLines } from './judgeInventory';
 
 export const RUN_LIMIT_MS = 30000; // FR-4.4
 export const IMPACT_TIMEOUT_MS = 4000; // SRS-24 NFR-1: an added picture or an impact-only request waits no longer
@@ -94,22 +96,16 @@ export function checkQuestions(unit, judge) {
 
 const impactQuestionsOf = (subjects = []) => Object.fromEntries(subjects.map((s) => [s.name, impactQuestion(s)]));
 
-/** FR-8.2 (plan R-3): the options in the reverse order, `other` stays last. */
-export function reverseOptions(criteria) {
-  const keys = Object.keys(criteria);
-  const real = keys.filter((k) => k !== 'other').reverse();
-  const order = keys.includes('other') ? [...real, 'other'] : real;
-  return Object.fromEntries(order.map((k) => [k, criteria[k]]));
-}
+export { reverseOptions };
 
 export const rName = (id, k) => `${id}__r${k}`;
 
-/** items: [{ kind: 'breaker' | 'pair', id }] (a pair is a main question with its twin). */
+/** items: [{ kind: 'breaker' | 'pair' | 'finding', id }] (a pair is a main question with its twin). */
 export function confirmScreenQuestions(items) {
   const out = {};
   for (const it of items) {
-    if (it.kind === 'breaker') {
-      const b = QUESTION_SET.breakers.find((x) => x.id === it.id);
+    if (it.kind === 'breaker' || it.kind === 'finding') {
+      const b = (it.kind === 'breaker' ? QUESTION_SET.breakers : QUESTION_SET.firstLook.findings).find((x) => x.id === it.id);
       for (const k of [1, 2]) out[rName(b.id, k)] = asQ(b, b.rewordings[k - 1]);
     } else {
       const q = QUESTION_SET.main.find((x) => x.id === it.id);
@@ -167,20 +163,23 @@ export function cacheKey({ judge, route, version, base64, context, names }) {
 
 const HALT = new Error('halt');
 class StageFail extends Error {
-  constructor(kind, status = null) {
+  constructor(kind, status = null, limit = null) {
     super(kind);
     this.kind = kind;
     this.status = status;
+    this.limit = limit; // SRS-24 R-17
   }
 }
+const limitOf = (limit) => (limit ? { limit } : {});
 const isPlain = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+const STOPPING = new Set(QUESTION_SET.breakers.filter((b) => b.stops).map((b) => b.id)); // SRS-24 FR-9.2
 const call = (fn) => new Promise((resolve) => resolve(fn()));
 
 function defaultLintDep() {
   return async (screenId) => {
     const [{ lintNow }, { $guardrailsV2 }] = await Promise.all([import('../stores/beautyLintStore'), import('../stores/settingsStore')]);
-    return lintNow({ shapeIds: [screenId], rules: lintRuleIds($guardrailsV2.get()) });
+    return lintNow({ shapeIds: [screenId], rules: lintRuleIds($guardrailsV2.get()), withTree: true }); // SRS-24 FR-9.4 counts layers
   };
 }
 
@@ -188,7 +187,8 @@ function defaultLintDep() {
  * One run on one screen. Never throws, never rejects.
  * @param {{ screenId: string, judge: 'jev'|'luna', route: 'openrouter'|'openai',
  *           context?: { medium?: string, category?: string, mood?: string },
- *           ask?: { breakers?: string[], pairs?: string[], checkRules?: string[], impact?: false },
+ *           ask?: { breakers?: string[], pairs?: string[], findings?: string[], checkRules?: string[], inventory?: false,
+ *                  impact?: false },
  *           signal?: AbortSignal, deps?: object }} a
  *   deps (all optional): lint(screenId), picture({ kind, shapeId }), decide({ judge, route, picture, context,
  *   questions, signal }), isEnabled() (sync), now(), cache.
@@ -209,7 +209,11 @@ export async function runCascade(a) {
   const askBreakers = idsOf(askArg.breakers);
   const askPairs = idsOf(askArg.pairs);
   const askChecks = idsOf(askArg.checkRules);
+  const askFindings = idsOf(askArg.findings);
   const askImpact = askArg.impact !== false; // SRS-24 FR-4: on unless a test turns it off
+  const askInventory = askArg.inventory !== false; // SRS-24 FR-9.14
+  const routesOn = inj.routesOn ?? ROUTES_ON; // for tests only: the product never passes it
+  const findingsToAsk = QUESTION_SET.firstLook.findings.filter((f) => !askFindings || askFindings.includes(f.id));
   const breakersToAsk = QUESTION_SET.breakers.filter((b) => !askBreakers || askBreakers.includes(b.id));
   const pairsToAsk = QUESTION_SET.main.filter((q) => q.twin && (!askPairs || askPairs.includes(q.id)));
   const deps = {
@@ -227,6 +231,7 @@ export async function runCascade(a) {
     leftOut: { units: 0, tooSmall: 0, pictureFailed: 0, confirmItems: 0, confirmChecks: 0, impactUnits: 0 },
     sent: 0, cached: 0, log: [], t0: 0,
     measured: null, impacts: [], impactUnits: [], impactOf: new Map(), // SRS-24 FR-4
+    look: null, notJudged: false, route: null, // SRS-24 FR-9
   };
   S.t0 = num(deps.now?.()) ?? 0;
 
@@ -264,7 +269,8 @@ export async function runCascade(a) {
         guard();
         const names = Object.keys(r.questions);
         const version = r.followUp ? `${QUESTION_SET.version}+${FOLLOW_UP_SET.version}` : QUESTION_SET.version; // FR-5.1
-        const key = cacheKey({ judge, route, version, base64: r.picture.base64, context: ctx.text, names });
+        const context = r.context ?? ctx.text; // SRS-24 FR-9.12: J-1 has sentences of its own
+        const key = cacheKey({ judge, route, version, base64: r.picture.base64, context, names });
         const entry = { stage, unitId: r.unitId, names, cached: false, ok: null, ms: null, usage: null, cost: null, error: null };
         S.log.push(entry);
         const hit = deps.cache.get(key);
@@ -281,7 +287,7 @@ export async function runCascade(a) {
         const p = call(() => deps.decide({
           judge, route,
           picture: { base64: r.picture.base64, format: 'png', mediaType: 'image/png' },
-          context: ctx.text, questions: r.questions, signal: (own ?? ctl).signal,
+          context, questions: r.questions, signal: (own ?? ctl).signal,
         })).then((res) => {
           if (closed || late) return;
           if (!isPlain(res) || !isPlain(res.answers)) {
@@ -297,7 +303,8 @@ export async function runCascade(a) {
           if (closed || late) return;
           const kind = err instanceof DecisionError ? err.kind : err instanceof StageFail ? err.kind : 'error';
           const status = err instanceof DecisionError ? err.status ?? null : null;
-          Object.assign(entry, { ok: false, error: { kind, status } });
+          const limit = err instanceof DecisionError ? err.limit : null;
+          Object.assign(entry, { ok: false, error: { kind, status, ...limitOf(limit) } });
           if (own) { out[i] = null; return; }
           throw err;
         });
@@ -315,7 +322,7 @@ export async function runCascade(a) {
               own.abort();
             }
             resolve();
-          }, IMPACT_TIMEOUT_MS));
+          }, r.timeoutMs ?? IMPACT_TIMEOUT_MS));
         })]));
       }
       await racing(Promise.all(launches));
@@ -324,7 +331,8 @@ export async function runCascade(a) {
       ctl.abort();
       if (err === HALT || halt) throw HALT;
       if (err instanceof StageFail) throw err;
-      throw new StageFail(err instanceof DecisionError ? err.kind : 'error', err instanceof DecisionError ? err.status ?? null : null);
+      const known = err instanceof DecisionError;
+      throw new StageFail(known ? err.kind : 'error', known ? err.status ?? null : null, known ? err.limit : null);
     } finally {
       for (const t of timers) clearTimeout(t);
       run.signal.removeEventListener('abort', link);
@@ -459,7 +467,7 @@ export async function runCascade(a) {
     }
     S.stages.push('J-0');
     // FR-6.4: nothing to ask, no picture and no request
-    if (!breakersToAsk.length && !pairsToAsk.length && !S.flagged.length) return;
+    if (!breakersToAsk.length && !findingsToAsk.length && !pairsToAsk.length && !S.flagged.length) return;
 
     // the screen's picture (FR-4.1), made once
     S.stage = 'picture';
@@ -467,30 +475,58 @@ export async function runCascade(a) {
     if (!pic?.ok || !fitsLimits(pic)) throw new StageFail(pic?.ok ? 'size' : (pic?.reason ?? 'error'));
     S.screenPic = pic;
 
-    // J-1 (FR-3.2, FR-3.3): skipped when no breaker is asked, so a breaker that is not asked never stops the run (FR-6.4)
-    if (breakersToAsk.length) {
+    // J-1 (FR-3.2, FR-3.3): made when a breaker or a finding question is asked (SRS-24 FR-9.9), so a breaker that is not
+    // asked never stops the run (FR-6.4). The picture and inventory questions of SRS-24 go with it and never cause it.
+    const cut = !!pic.cut;
+    const findingIds = findingsToAsk.map((f) => f.id).filter((id) => !(cut && id === 'cut_off')); // FR-9.7
+    if (breakersToAsk.length || findingIds.length) {
       S.stage = 'J-1';
-      const [a1] = await askStage('J-1', [{ unitId: null, picture: pic, questions: breakerQuestions(breakersToAsk.map((b) => b.id)) }]);
-      S.breakers = breakersToAsk.map((b) => {
-        const answer = a1[b.id] ?? null;
-        const verdict = readNoul(answer);
-        const judge0 = judgeOfVerdict(verdict, 'flags');
-        return { id: b.id, answer, verdict, judge0, confirm: null, judge: judge0 };
-      });
-      S.stages.push('J-1');
-      if (S.breakers.some((b) => b.judge0 === 'flags')) {
-        S.breakerStopped = true;
-        return;
+      const questions = {
+        ...breakerQuestions(breakersToAsk.map((b) => b.id)), // first, as before SRS-24
+        ...firstLookQuestions({ findingIds, cut, inventory: askInventory }),
+      };
+      // With every breaker off, only finding questions cause J-1: its failure must not take the main questions and
+      // checks of before SRS-24 with it, so it is soft then (no finding and no information line)
+      const soft = !breakersToAsk.length && (pairsToAsk.length > 0 || S.flagged.length > 0);
+      const [a1] = await askStage('J-1', [{ unitId: null, picture: pic, questions, context: firstContext(ctx.text, cut), soft, timeoutMs: DECISION_TIMEOUT_MS }]);
+      // SRS-24 R-17: the run goes on, but a provider limit is still told
+      if (!a1) S.limit = S.log.at(-1)?.error?.limit ?? null;
+      if (a1) {
+        S.breakers = breakersToAsk.map((b) => {
+          const answer = a1[b.id] ?? null;
+          const verdict = readNoul(answer);
+          const judge0 = judgeOfVerdict(verdict, 'flags');
+          return { id: b.id, answer, verdict, judge0, confirm: null, judge: judge0 };
+        });
+        S.look = readFirstLook(a1, {
+          findingIds, cut, inventory: askInventory, medium: ctx.medium, tree: S.lint?.tree, truncated: !!S.lint?.truncated, screenId, pic,
+        });
+        S.stages.push('J-1');
+        if (S.look.blank === 'ended') { S.notJudged = true; return; } // SRS-24 FR-9.4: before the breakers
+        if (S.breakers.some((b) => b.judge0 === 'flags' && STOPPING.has(b.id))) { // SRS-24 FR-9.2
+          S.breakerStopped = true;
+          return;
+        }
       }
     }
 
+    // SRS-24 FR-9.6: the route of the first look; empty while routes are off
+    S.route = routeOf(S.look, { on: routesOn, category: ctx.category });
+    for (const row of S.look?.findings ?? []) if (S.route.mute.includes(row.id)) Object.assign(row, { muted: true, answered: false });
+
     // J-2 (FR-3.4): skipped when no pair is asked (no calm or typicality either)
-    if (pairsToAsk.length) {
+    const pairs = pairsToAsk.filter((q) => !S.route.skipPairs.includes(q.id));
+    if (pairs.length) {
       S.stage = 'J-2';
-      const [a2] = await askStage('J-2', [{ unitId: null, picture: pic, questions: mainQuestions(ctx, pairsToAsk.map((q) => q.id)) }]);
+      const category = S.route.category || ctx.category;
+      const [a2] = await askStage('J-2', [{
+        unitId: null, picture: pic,
+        questions: mainQuestions({ medium: ctx.medium, category }, pairs.map((q) => q.id)),
+        ...(S.route.category ? { context: buildContext({ medium: ctx.medium, category, mood: ctx.mood }).text } : {}),
+      }]);
       for (const q of QUESTION_SET.main) {
-        if (q.requires === 'category' && !ctx.category) continue;
-        if (q.twin && !pairsToAsk.includes(q)) continue;
+        if (q.requires === 'category' && !category) continue;
+        if (q.twin && !pairs.includes(q)) continue;
         const answer = a2[q.id] ?? null;
         const verdict = q.type === 'score' ? readScore(answer) : readNoul(answer);
         if (q.type === 'score') {
@@ -512,7 +548,7 @@ export async function runCascade(a) {
     // SRS-24 FR-4.2, FR-4.3: each also asks the impact of its unit's lint findings, and a slot that no flagged unit
     // fills goes to a unit with a lint Warning, at most 2.
     const checked = [];
-    const opinionAsked = breakersToAsk.length > 0 || pairsToAsk.length > 0;
+    const opinionAsked = breakersToAsk.length > 0 || findingsToAsk.length > 0 || pairsToAsk.length > 0;
     const plan = S.lintInfo.ok
       ? impactPlan(S.measured, { checkUnitIds: S.flagged.map((u) => u.unitId), opinionAsked, enabled: askImpact })
       : { byUnit: new Map(), added: [] };
@@ -591,6 +627,10 @@ export async function runCascade(a) {
     const items = [
       ...S.breakers.filter((b) => b.judge0 === 'unsure').map((b) => ({ kind: 'breaker', id: b.id, row: b })),
       ...S.pairs.filter((p) => needsConfirm(p.pair0)).map((p) => ({ kind: 'pair', id: p.id, row: p })),
+      // SRS-24 FR-9.8: after today's items, so a finding question never takes their place. `main_action` was asked
+      // twice already, and a question with no answer at all is not an unsure one (NFR-1)
+      ...(S.look?.findings ?? []).filter((f) => f.type === 'noul' && f.judge0 === 'unsure' && f.answer !== null && !f.muted)
+        .map((f) => ({ kind: 'finding', id: f.id, row: f })),
     ];
     const screenItems = items.slice(0, MAX_CONFIRM_ITEMS);
     S.leftOut.confirmItems = items.length - screenItems.length;
@@ -607,7 +647,11 @@ export async function runCascade(a) {
     }
     S.leftOut.confirmChecks = others;
     const reqs = [];
-    if (screenItems.length) reqs.push({ kind: 'screen', unitId: null, picture: pic, questions: confirmScreenQuestions(screenItems) });
+    // SRS-24 NFR-1: a request for finding questions alone was not made before, so its failure takes nothing with it
+    if (screenItems.length) {
+      const soft = screenItems.every((it) => it.kind === 'finding');
+      reqs.push({ kind: 'screen', unitId: null, picture: pic, questions: confirmScreenQuestions(screenItems), soft });
+    }
     const targetChecks = target ? unclear(target.ru) : [];
     if (target) reqs.push({ kind: 'unit', unitId: target.u.unitId, picture: target.pic, questions: confirmUnitQuestions(targetChecks.map((c) => c.id), judge) });
     if (!reqs.length) return;
@@ -615,9 +659,10 @@ export async function runCascade(a) {
     S.stages.push('J-4');
     reqs.forEach((r, idx) => {
       const answers = res[idx];
+      if (!answers) return; // a soft request that failed: the first reading stands
       if (r.kind === 'screen') {
         for (const it of screenItems) {
-          if (it.kind === 'breaker') {
+          if (it.kind === 'breaker' || it.kind === 'finding') {
             const as = [1, 2].map((k) => answers[rName(it.id, k)] ?? null);
             const xs = as.map((x) => judgeOfVerdict(readNoul(x), 'flags'));
             it.row.confirm = { answers: as, judges: xs };
@@ -647,6 +692,26 @@ export async function runCascade(a) {
         }
       }
     });
+  }
+
+  // SRS-24 FR-9.3, FR-9.4, FR-9.8: what a finding question gives
+  function findingOutcome(row) {
+    if (S.notJudged || row.muted) return 'nothing';
+    if (row.judge === 'flags') return 'perceptual';
+    // a stopped run gives no unsure answer; `main_action` has no Hint level; no answer is no judgement
+    if (S.breakerStopped || row.type === 'choice' || row.answer === null) return 'nothing';
+    return combine('fine', row.judge);
+  }
+
+  function firstLookResult() {
+    if (!S.look) return null;
+    const { cut, inventoryAsked, blank, wireframe, kind, mainAction, seen, notSeen, unclear } = S.look;
+    // verdicts for the counts of FR-8.3; no probability and no confidence
+    return {
+      asked: true, cut, inventoryAsked, blank, wireframe, kind, mainAction, seen, notSeen, unclear,
+      blankVerdict: readNoul(S.look.blankAnswer), wireframeVerdict: wireframe === null ? 'unsure' : wireframe ? 'yes' : 'no',
+      lines: infoLines(S.look), ...(S.route ? { route: S.route } : {}),
+    };
   }
 
   // ---- the result (plan 4.4)
@@ -682,13 +747,18 @@ export async function runCascade(a) {
     const sum = (k) => usages.reduce((n, e) => n + (num(e.usage?.[k]) ?? 0), 0);
     return {
       status, judge, route, version: QUESTION_SET.version, screenId, context: ctx,
-      stages: [...S.stages], breakerStopped: S.breakerStopped, failure: S.failure,
+      stages: [...S.stages], breakerStopped: S.breakerStopped, failure: S.failure, ...limitOf(S.limit),
       lint: S.lintInfo,
       picture: dead || !S.screenPic ? null : {
         name: S.screenPic.name, width: S.screenPic.width, height: S.screenPic.height, cut: !!S.screenPic.cut,
         shown: S.screenPic.shown, full: S.screenPic.full, text: pictureText(S.screenPic),
       },
-      breakers: dead ? [] : S.breakers.map((b) => ({ ...b, outcome: b.judge === 'flags' ? BREAKER : S.breakerStopped ? 'nothing' : combine('fine', b.judge) })),
+      notJudged: S.notJudged,
+      breakers: dead ? [] : S.breakers.map((b) => ({
+        ...b, outcome: S.notJudged ? 'nothing' : b.judge === 'flags' ? BREAKER : S.breakerStopped ? 'nothing' : combine('fine', b.judge),
+      })),
+      findingQuestions: dead ? [] : (S.look?.findings ?? []).map((f) => ({ ...f, outcome: findingOutcome(f) })),
+      firstLook: dead ? null : firstLookResult(),
       pairs: dead ? [] : S.pairs.map((p) => ({ ...p, outcome: combine('fine', p.judge) })),
       profile: dead ? [] : S.profile,
       units: dead ? [] : S.units,
@@ -717,7 +787,8 @@ export async function runCascade(a) {
       else status = halt === 'off' ? 'off' : 'aborted';
     } else {
       status = 'failed';
-      S.failure = { stage: S.stage, kind: err instanceof StageFail ? err.kind : 'error', status: err instanceof StageFail ? err.status : null };
+      const known = err instanceof StageFail;
+      S.failure = { stage: S.stage, kind: known ? err.kind : 'error', status: known ? err.status : null, ...limitOf(known && err.limit) };
     }
   } finally {
     try { collectImpacts(); } catch { /* impacts never break a run */ }

@@ -10,18 +10,20 @@
 // SRS-20 FR-5: which items are given is decided by guardrailRouting (the (rule, level) switches of the channel);
 // `toAgent` (judgeCombine.js) stays for the Lean model of SRS-16. Nothing here can take a maths finding away
 // from the agent (FR-9.1): the maths block is built elsewhere and is not an input of this file.
-import { QUESTION_SET } from '../assets/judgeQuestions';
+import { QUESTION_SET, questionVersion } from '../assets/judgeQuestions';
 import { fnv1a36 } from './judgeHash';
 import { safeName } from './selectionContext';
 import { cleanLine, findingShapeIds, eligibleSuggestions, allFindingsForCheck, jsonOf, plural } from './beautySuggestions';
 import { highFirst } from './judgeImpact';
-import { IMPACT_TEXT } from '../assets/findingTexts';
+import { IMPACT_TEXT, findingText } from '../assets/findingTexts';
+import { INFO_MAX } from './judgeInventory';
 import { ruleName } from './beautyRulesInfo';
 import { LEVEL_WORD, JUDGE_CHANNEL_ROUTE, lintLevel, routes, routeRequest, routedLevel, outcomeLevel } from './guardrailRouting';
 import { formatCost } from './usageLedger';
 
 export const JUDGEMENT_MAX = 8; // FR-9.4
-export const JUDGEMENT_MAX_CHARS = 2000; // FR-9.4: the whole block, header and footer included
+// FR-9.4: the whole block, header and footer included; the information lines of SRS-24 FR-7.4 have 600 more
+export const JUDGEMENT_MAX_CHARS = 2000;
 export const UNSURE_MAX = 3; // FR-9.4
 export const JUDGE_LINE_MAX = 260; // one line; the maths message is cut with … to fit, the JSON never
 export const JUDGE_KEY_RE = /^j[0-9a-z]{1,13}$/;
@@ -47,8 +49,38 @@ export const BREAKER_TEXT = {
   overlap: { flags: 'content is hidden by overlapping elements', ask: 'is content hidden by overlapping elements?' },
   unreadable: { flags: 'important text is hard to read on its background', ask: 'is important text hard to read on its background?' },
   clash: { flags: 'colours clash', ask: 'do any colours clash?' },
-  broken: { flags: 'the layout looks broken or unfinished', ask: 'does the layout look broken or unfinished?' },
+  broken: { flags: 'the layout looks broken', ask: 'does the layout look broken?' },
 };
+// SRS-24 FR-9.8: the question of an Unsure line about a finding question (`main_action` has no Unsure)
+export const FINDING_ASK = {
+  placeholder: 'is placeholder content left in the design?',
+  cut_off: 'is a text or picture cut off by its box?',
+  uneven: 'does one part look less finished than the rest?',
+  stray: 'is something left behind by accident?',
+  stretched: 'is a picture stretched or squashed?',
+};
+// SRS-24 FR-9.7: [dropped, host]: one fault that two questions see is told once, by the host. The cases that need a
+// place or a cause (uneven with stray or placeholder, stray with pragnanz) come with the follow-up.
+export const MERGES = [
+  ['main_action', 'focal_point'], ['cut_off', 'overlap'], ['stray', 'overlap'], ['colour', 'clash'], ['craft', 'uneven'],
+];
+
+/**
+ * SRS-24 FR-9.7: a problem goes into its host when both are in `items` (the ones that are given in this channel or
+ * shown in the list, so a host that is off or closed merges nothing). An unsure judgement is no problem.
+ * @returns {{ kept: object[], merged: { dropped: object, host: object }[] }}
+ */
+export function mergeProblems(items, questionOf, isProblem) {
+  const problems = new Map(items.filter(isProblem).map((i) => [questionOf(i), i]));
+  const merged = [];
+  for (const [from, to] of MERGES) {
+    const dropped = problems.get(from);
+    const host = problems.get(to);
+    if (dropped && host) merged.push({ dropped, host });
+  }
+  const gone = new Set(merged.map((m) => m.dropped));
+  return { kept: items.filter((i) => !gone.has(i)), merged };
+}
 // name / twin: the words before each number; fail: Looks wrong; ask: Unsure; family: FR-9.6
 export const PAIR_TEXT = {
   structure: { name: 'structure', twin: 'too dense', fail: 'the structure is unclear', ask: 'is the structure clear and orderly?', family: ['B-10'] },
@@ -116,9 +148,12 @@ export function judgementKey({ question, unitId, outcome, version, fingerprint }
 /** SRS-24 FR-6.5: an ignored Opinion finding is remembered by screen and question, since its key changes with every edit. */
 export const opinionIgnoreKey = (screenId, question) => `J:${question}@${screenId}`;
 
-/** The key of a run's own judgement about `row` (a breaker or a pair) of a screen. */
+/**
+ * The key of a run's own judgement about `row` (a breaker, a pair or a finding question) of a screen. It holds the
+ * version of that question only (SRS-24 FR-9.10), so a new wording brings back only what was closed for it.
+ */
 export const ownKey = (run, screenId, row, fingerprint) =>
-  judgementKey({ question: row.id, unitId: screenId, outcome: row.outcome, version: run.version, fingerprint });
+  judgementKey({ question: row.id, unitId: screenId, outcome: row.outcome, version: questionVersion(row.id), fingerprint });
 
 // ---------------------------------------------------------------- collect (FR-9.1, FR-9.2, FR-9.5, FR-9.6)
 
@@ -147,6 +182,17 @@ function pairItem(p, base) {
   const numbers = `${t?.name ?? p.id} ${show(q)}, ${t?.twin ?? `${p.id} twin`} ${fmt(tw)}${again}`;
   const text = `${p.outcome === 'perceptual' ? (t?.fail ?? p.id) : (t?.ask ?? p.id)} (${numbers})`;
   return { ...base, kind: 'pair', question: p.id, text, data: { ids: base.ids, q, twin: tw, ...(reasked ? { again: reasked } : {}) } };
+}
+
+// SRS-24 FR-9: a finding question. `main_action` carries its option and no numbers: two confidences say little.
+function findingItem(q, base) {
+  const sure = q.outcome === 'perceptual';
+  const words = sure ? lowerFirst(findingText(q.id, q.option)?.what ?? q.id) : (FINDING_ASK[q.id] ?? q.id);
+  if (q.type === 'choice') return { ...base, kind: 'look', question: q.id, text: words, data: { ids: base.ids, choice: q.option } };
+  const first = num(q.answer?.p);
+  const more = q.confirm ? q.confirm.answers.map((a) => num(a?.p)) : [];
+  const numbers = `${fmt(first)}${q.confirm ? againOf(more) : ''}`;
+  return { ...base, kind: 'look', question: q.id, text: `${words} (${numbers})`, data: { ids: base.ids, p: [first, ...more] } };
 }
 
 function mathsItem(x, f, run, age, folded = []) {
@@ -248,6 +294,7 @@ export function collectJudgements(run, o) {
   };
   for (const b of run.breakers ?? []) consider(b, (base) => breakerItem(b, base));
   for (const p of run.pairs ?? []) consider(p, (base) => pairItem(p, base));
+  for (const q of run.findingQuestions ?? []) consider(q, (base) => findingItem(q, base));
 
   // 3. folding (FR-9.6, R-5): a Looks wrong pair goes into the first Confirmed line of its family
   const kept = [];
@@ -264,6 +311,11 @@ export function collectJudgements(run, o) {
     }
     kept.push(it);
   }
+  // FR-9.7: cut-off content and an open lint finding Q-6 (text that does not fit) may be the same fault; both are given
+  const cutOff = kept.find((i) => i.question === 'cut_off' && i.outcome === 'perceptual');
+  const q6 = findings.filter((x) => x.finding?.rule === 'Q-6' && !x.finding.stale && !dismissed[x.key] && !ignored[x.key])
+    .sort((a, b) => (a.finding.level === 'warning' ? 0 : 1) - (b.finding.level === 'warning' ? 0 : 1))[0];
+  if (cutOff && q6) cutOff.text += `; possibly the same fault as [${q6.key}]`;
   // SRS-24 NFR-1: impact plays no part here; formatJudgementsBlock adds it to the lines it has already chosen
   const all = [...items, ...kept].sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome));
   return { items: all, leftOut };
@@ -306,45 +358,121 @@ function lineOf(it, withImpact = false) {
   return line;
 }
 
-/** @returns {{ block: string, given: object[], more: number }} block '' when no item fits */
-export function formatJudgementsBlock(items, { run, screenName, channel } = {}) {
-  if (!items?.length) return { block: '', given: [], more: 0 };
+/** The information lines of a run (SRS-24 FR-7.4) that fit in `room` characters; the last ones are cut first. */
+function infoOf(run, room = INFO_MAX) {
+  const lines = (run?.firstLook?.lines ?? []).map((l) => cleanLine(l));
+  while (lines.length && lines.join('\n').length > Math.min(room, INFO_MAX)) lines.pop();
+  return lines;
+}
+
+// SRS-24: what a finding question adds; every other item is one that was given before SRS-24 too
+const isLook = (it) => it.kind === 'look';
+const isProblem = (it) => it.own && (it.outcome === 'breaker' || it.outcome === 'perceptual');
+
+/**
+ * The one layout of a run's text: the block, and on request the "Measured, by impact" section after it.
+ *
+ * The items of before SRS-24 are laid out alone, as then (8 lines, 2,000 characters, their impacts, their own "more"),
+ * and the section gets the room they leave of the 4,000 characters of FR-7.4. That is frozen (NFR-1). What SRS-24 adds
+ * goes into the room that is then left, and gives way in this order: the information lines first, then the finding
+ * questions from the last, then the added words of `main_action`, then the longer "more" line. A merge (FR-9.7) only
+ * makes the text shorter; when its host gives way, the item keeps its frozen line.
+ *
+ * `section(listed, room)` -> { text, given }: asked once, with the lint keys of the older lines. `olderMore`: the
+ * count of the frozen layout. `absorbed`: the items a host tells.
+ * @returns {{ block: string, given: object[], more: number, olderMore?: number, info?: string[], absorbed?: object[],
+ *   section?: object }} block '' when no item fits
+ */
+export function formatJudgementsBlock(items, { run, screenName, channel, section = null } = {}) {
+  if (!items?.length) {
+    return { block: '', given: [], more: 0, ...(section ? { section: section(new Set(), JUDGE_TEXT_MAX_CHARS) } : {}) };
+  }
   const first = `<beauty-judgements judge="${cleanLine(run?.judge)}" picture="${clean(screenName).slice(0, 80)}, ${cleanLine(run?.picture?.text ?? 'not shown')}" requests="${Number(run?.requests) || 0}">`;
   const profile = profileLine(run);
-  const assemble = (lines, more, legend) => [
-    first, ...HEADER, ...(legend ? [LEGEND] : []), ...(profile ? [profile] : []),
+  const assemble = (lines, more, legend, about = []) => [
+    first, ...HEADER, ...about, ...(legend ? [LEGEND] : []), ...(profile ? [profile] : []),
     ...lines, ...(more > 0 ? [`and ${more} more not listed.`] : []), FOOTER,
   ].join('\n');
-  const lines = [];
-  const given = [];
+  const foldsOf = (rows) => rows.reduce((n, i) => n + i.folded.length, 0);
+
+  // ---- the frozen layout: the older items alone
+  const older = items.filter((i) => !isLook(i));
+  let order = [];
   let unsure = 0;
   let legend = false;
-  for (const it of items) {
-    if (given.length >= JUDGEMENT_MAX) break;
+  const chosen = [];
+  for (const it of older) {
+    if (order.length >= JUDGEMENT_MAX) break;
     if (it.outcome === 'unsureItem' && unsure >= UNSURE_MAX) continue;
     const needs = channel === 'A' && !!it.age && it.age !== 'new';
     const line = lineOf(it);
-    const notListed = items.filter((i) => i !== it && !given.includes(i));
-    const tail = notListed.length + notListed.reduce((n, i) => n + i.folded.length, 0);
-    if (assemble([...lines, line], tail, legend || needs).length > JUDGEMENT_MAX_CHARS) break;
-    lines.push(line);
-    given.push(it);
+    const notListed = older.filter((i) => i !== it && !order.includes(i));
+    const tail = notListed.length + foldsOf(notListed);
+    if (assemble([...chosen, line], tail, legend || needs).length > JUDGEMENT_MAX_CHARS) break;
+    chosen.push(line);
+    order.push(it);
     legend = legend || needs;
     if (it.outcome === 'unsureItem') unsure += 1;
   }
   // a fold into a line that is not listed is lost: it counts in `more`
-  const lost = items.filter((i) => !given.includes(i)).reduce((n, i) => n + i.folded.length, 0);
-  if (!given.length) return { block: '', given: [], more: items.length + lost };
-  const more = items.length - given.length + lost;
-  const block = assemble(lines, more, legend);
+  const notListed = older.filter((i) => !order.includes(i));
+  const olderMore = notListed.length + foldsOf(notListed);
   // SRS-24 FR-4.6, NFR-1: the lines chosen above, then with their impacts, High first among those of one outcome and
-  // level. When that does not fit, the block stays as without impact.
-  if (given.some((it) => it.impact)) {
-    const order = highFirst(given, (it) => `${it.outcome}|${it.level}`, (it) => it.impact === 'high');
-    const sorted = assemble(order.map((it) => lineOf(it, true)), more, legend);
-    if (sorted.length <= JUDGEMENT_MAX_CHARS) return { block: sorted, given: order, more };
+  // level. When that does not fit, the lines stay as without impact.
+  let withImpact = false;
+  if (order.some((it) => it.impact)) {
+    const sorted = highFirst(order, (it) => `${it.outcome}|${it.level}`, (it) => it.impact === 'high');
+    if (assemble(sorted.map((i) => lineOf(i, true)), olderMore, legend).length <= JUDGEMENT_MAX_CHARS) {
+      order = sorted;
+      withImpact = true;
+    }
   }
-  return { block, given, more };
+  const base = order.length ? assemble(order.map((i) => lineOf(i, withImpact)), olderMore, legend).length : 0;
+  const after = section ? section(new Set(order.filter((i) => !i.own).map((i) => i.key)), JUDGE_TEXT_MAX_CHARS - base) : null;
+  const limit = JUDGE_TEXT_MAX_CHARS - (after?.text ? after.text.length + 1 : 0);
+
+  // ---- what SRS-24 adds, in the room that is left
+  const hostIn = (rows, question) => rows.find((i) => isProblem(i) && i.question === question);
+  const looks = items.filter(isLook);
+  const told = []; // finding questions that an older line tells
+  const words = new Map();
+  for (const [from, to] of MERGES) {
+    const dropped = looks.find((i) => isProblem(i) && i.question === from);
+    const host = dropped && hostIn(order, to);
+    if (!host) continue;
+    told.push(dropped);
+    if (from === 'main_action') words.set(host, `; also ${dropped.text}`);
+  }
+  const view = (shown, added) => {
+    // FR-9.7: an older question goes into its host the same way (`craft` into `uneven`, `colour` into `clash`)
+    const gone = [];
+    for (const [from, to] of MERGES) {
+      const dropped = hostIn(order, from);
+      if (dropped && (hostIn(order, to) || hostIn(shown, to))) gone.push(dropped);
+    }
+    const rows = [...order.filter((i) => !gone.includes(i)), ...shown].sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome));
+    const lines = rows.map((i) => lineOf(added.has(i) ? { ...i, text: `${i.text}${added.get(i)}` } : i, withImpact));
+    const left = looks.filter((i) => !told.includes(i) && !shown.includes(i));
+    const full = olderMore + left.length;
+    const fits = assemble(lines, full, legend).length <= limit;
+    const more = fits ? full : olderMore;
+    return { rows, lines, more, fits, absorbed: [...told, ...gone], length: assemble(lines, more, legend).length };
+  };
+  const added = view([], words).fits ? words : new Map();
+  const shown = [];
+  for (const it of looks) {
+    if (told.includes(it)) continue;
+    if (it.outcome === 'unsureItem' && unsure >= UNSURE_MAX) continue;
+    if (!view([...shown, it], added).fits) break;
+    shown.push(it);
+    if (it.outcome === 'unsureItem') unsure += 1;
+  }
+  const last = view(shown, added);
+  const out = { more: last.more, olderMore, ...(after ? { section: after } : {}) };
+  if (!last.rows.length) return { block: '', given: [], ...out };
+  // the information lines have their own room, after the opening text
+  const info = infoOf(run, limit - last.length - 1);
+  return { block: assemble(last.lines, last.more, legend, info), info, given: last.rows, absorbed: last.absorbed, ...out };
 }
 
 // ---------------------------------------------------------------- measured, by impact (SRS-24 FR-4.9)
@@ -383,6 +511,11 @@ export function impactSection(run, { v2, ignored = {}, dismissed = {}, listed = 
 
 // ---------------------------------------------------------------- what the agent gets (FR-10, FR-12.2)
 
+const LIMIT_WORDS = {
+  'tokens-per-minute': 'tokens per minute', 'requests-per-minute': 'requests per minute', 'requests-per-day': 'requests per day',
+  quota: "the account's quota", rate: 'requests',
+};
+
 export const JUDGE_MESSAGES = {
   off: 'Opinion rules are off. The user can turn them on in Settings > Guardrails.',
   noneAsked: 'No Opinion rule is set for this run.',
@@ -393,6 +526,8 @@ export const JUDGE_MESSAGES = {
   notFound: 'That shape is not on the current page.',
   notAScreen: 'That shape is not inside a board; only screens (top-level boards) can be judged.',
   limit: (n) => `Limit reached: ${n} judge runs per message.`,
+  // SRS-24 R-17: the provider's limit, in fixed words
+  limited: (limit) => `The decision model's provider refused the request: its limit on ${LIMIT_WORDS[limit] ?? LIMIT_WORDS.rate} was reached. The provider account needs a payment method or a higher tier. The measurements are unaffected.`,
   failed: (stage) => `The judge did not answer (${stage}). The measurements are unaffected; call beauty-check.`,
   stopped: 'The judge run was stopped.',
   nothing: 'The judge found nothing to add.',
@@ -416,8 +551,16 @@ export function judgeResultText({ run, block = '', rulesOff = [], impact = '' })
   if (small) notes.push(`${small} too small to picture.`);
   if (run?.lint && !run.lint.ok) notes.push('The measurements could not be read, so none was checked.');
   if (rulesOff.length) notes.push(JUDGE_MESSAGES.rulesOff(rulesOff));
-  const body = block || (failed ? '' : JUDGE_MESSAGES.nothing + (profile ? `\n${profile}` : ''));
-  return [body, impact, ...notes, failed ? JUDGE_MESSAGES.failed(run.failure?.stage ?? 'error') : ''].filter(Boolean).join('\n');
+  // SRS-24 FR-9.4, FR-9.5: an empty picture gets its one line; a run with nothing to add still says what was seen
+  // with no block the information lines take only what the section leaves of the 4,000 characters
+  const bare = [JUDGE_MESSAGES.nothing, profile].filter(Boolean).join('\n');
+  const info = infoOf(run, run?.notJudged ? INFO_MAX : JUDGE_TEXT_MAX_CHARS - bare.length - impact.length - 2);
+  const nothing = run?.notJudged ? info.join('\n') : [bare, ...info].filter(Boolean).join('\n');
+  const body = block || (failed ? '' : nothing);
+  // SRS-24 R-17: a limit is said also when only a soft first request met it
+  const limit = run?.failure?.limit ?? run?.limit;
+  const why = limit ? JUDGE_MESSAGES.limited(limit) : failed ? JUDGE_MESSAGES.failed(run.failure?.stage ?? 'error') : '';
+  return [body, impact, ...notes, why].filter(Boolean).join('\n');
 }
 
 /** FR-12.2: the one line of the tool's message. P5 replaces the cost part with SRS-14's estimate. */

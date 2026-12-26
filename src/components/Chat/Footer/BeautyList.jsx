@@ -78,6 +78,9 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
       {result?.dropped > 0 && <p className={styles.note}>{result.dropped} more findings are not listed.</p>}
       {lint.notice && <p className={styles.note} role="status">{lint.notice}</p>}
 
+      {/* SRS-24 FR-9.5, FR-9.13: what the judge took the screen for; no level and no card */}
+      {view.info.flatMap((r) => r.lines.map((line, i) => <p key={`${r.screenId}-${i}`} className={styles.note}>{r.screenName}: {line}</p>))}
+
       {byUnit ? (
         <>
           <BeautyUnitTree tree={view.tree} />

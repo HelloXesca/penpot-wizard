@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process'
 import { parseArgs, serialize, writeExport, gitCommit } from '../exportGuardrailRules.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const PINNED_VERSION = '1.1fdgy33'
+const PINNED_VERSION = '1.13yukd4'
 
 describe('SRS-20 AC-15 FR-13.3 exportGuardrailRules', () => {
   it('SRS-20 AC-15 parseArgs: default path, explicit path, flags, errors', () => {
@@ -52,6 +52,6 @@ describe('SRS-20 AC-15 FR-13.3 exportGuardrailRules', () => {
     const json = JSON.parse(text)
     expect(json.version).toBe(PINNED_VERSION)
     expect(json.plugin.commit).toMatch(/^([0-9a-f]{40}(-dirty)?|unknown)$/)
-    expect(json.rules).toHaveLength(35)
+    expect(json.rules).toHaveLength(41)
   }, 30000)
 })

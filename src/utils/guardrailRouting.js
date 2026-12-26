@@ -110,16 +110,17 @@ const hasEnd = (v2, rule) => rule.reports.some((l) => levelSwitch(v2, rule.id, l
 
 /**
  * FR-6.3, FR-6.4, D-4. mode 'request' | 'end'. Which questions one judge run may ask. Does not check the gate: the
- * caller does. With the Opinion type off all three are empty.
- * @returns {{ breakers: string[], pairs: string[], checkRules: string[] }}
+ * caller does. With the Opinion type off all four are empty.
+ * @returns {{ breakers: string[], pairs: string[], findings: string[], checkRules: string[] }}
  */
 export function askSet(v2, mode) {
-  const out = { breakers: [], pairs: [], checkRules: [] };
+  const out = { breakers: [], pairs: [], findings: [], checkRules: [] };
+  const bucket = { breaker: out.breakers, pair: out.pairs, finding: out.findings }; // SRS-24 FR-9.9
   if (!typeOn(v2, 'opinion')) return out;
   const keep = (r) => ruleActive(v2, r.id) && (mode !== 'end' || hasEnd(v2, r));
   for (const r of GUARDRAIL_RULES) {
     if (r.type !== 'opinion' || !keep(r)) continue;
-    (r.kind === 'breaker' ? out.breakers : out.pairs).push(r.question);
+    bucket[r.kind].push(r.question);
   }
   out.checkRules = lintRuleIds(v2).filter((id) => mode !== 'end' || hasEnd(v2, ruleById(id)));
   return out;
@@ -129,6 +130,6 @@ export function askSet(v2, mode) {
 export function endJudgeWanted(v2) {
   if (!typeOn(v2, 'opinion')) return false;
   const a = askSet(v2, 'end');
-  if (a.breakers.length || a.pairs.length) return true;
+  if (a.breakers.length || a.pairs.length || a.findings.length) return true;
   return typeOn(v2, 'lint') && CONFIRMED_WARNING_RULES.some((id) => levelSwitch(v2, id, 'warning', 'end'));
 }

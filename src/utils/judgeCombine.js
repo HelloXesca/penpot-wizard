@@ -10,6 +10,7 @@
 // Not in the Lean model: readNoul, readScore, readChoice, readCheck (the choice reading, the balance
 // side), checkFor (the B-5 and B-9 variants), flaggedMeasurements (stale findings, ordering),
 // judgeOfVerdict, settleJudge.
+// agreeChoice (SRS-24 FR-2.4) is in the Lean model of SRS-24: specs/lean/srs24/Srs24/FirstLook.lean (agree).
 //
 // Encoding: probabilities, scores and confidences are floats (0..1, 0..3, 0..1) where Lean has whole
 // percents and hundredths (p = k / 100). Deliberate difference: Lean takes any Nat; here a value
@@ -86,6 +87,17 @@ export function readChoice(answer, question, companion) {
   if (typeof answer.value !== 'string' || !Object.hasOwn(question?.criteria ?? {}, answer.value)) return 'unsure';
   if (companion !== undefined && readNoul(companion) !== 'yes') return 'unsure';
   return answer.value;
+}
+
+/**
+ * SRS-24 FR-2.4: the option both readings chose, or null. One confidence of at least 0.8 is enough, the other may be
+ * low or missing; `other` is never known.
+ */
+export function agreeChoice(a, b, question) {
+  if (a?.type !== 'choice' || b?.type !== 'choice' || a.value !== b.value) return null;
+  if (typeof a.value !== 'string' || a.value === 'other' || !Object.hasOwn(question?.criteria ?? {}, a.value)) return null;
+  const sure = (x) => inRange(x.confidence, 0, 1) && x.confidence >= T.choiceConfidence;
+  return sure(a) || sure(b) ? a.value : null;
 }
 
 /** A verdict on a single question as a Judge. `yesMeans` is 'flags' or 'fine'. */

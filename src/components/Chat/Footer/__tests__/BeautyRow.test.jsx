@@ -112,6 +112,29 @@ describe('SRS-15 AC-6 the row (FR-5.1, FR-5.5, FR-6.6)', () => {
   })
 })
 
+describe('SRS-24 AC-26, AC-32 the lines of the first look', () => {
+  const lines = ['Judged as: a form.', 'No button is seen.']
+  const setInfo = () => act(() => store.$opinionList.set({
+    pageId: 'p', items: {}, confirmed: {}, impacts: {},
+    info: { u1: { screenId: 'u1', screenName: 'Sign up', pageId: 'p', lines, at: 1 } },
+  }))
+
+  it('SRS-24 AC-32: with no finding the lines still open the list; they stand above the sections and have no button', () => {
+    act(() => settings.$guardrailsV2.set(emptyGuardrailsV2()))
+    setLint([])
+    setInfo()
+    render()
+    click(q('button[aria-controls="beauty-list"]'))
+    const list = q('#beauty-list')
+    const shown = [...list.querySelectorAll('p')].filter((p) => p.textContent.startsWith('Sign up: '))
+    expect(shown.map((p) => p.textContent)).toEqual(lines.map((l) => `Sign up: ${l}`))
+    expect(shown.every((p) => !p.querySelector('button, a'))).toBe(true)
+    setLint([F('k1')])
+    const order = [...list.ownerDocument.querySelectorAll('#beauty-list p, #beauty-list h3')].map((e) => e.textContent)
+    expect(order.indexOf('Sign up: Judged as: a form.')).toBeLessThan(order.indexOf('Warnings (1)'))
+  })
+})
+
 describe('SRS-20 AC-5 the list follows Show me (FR-5.2)', () => {
   const open = () => click(q('button[aria-controls="beauty-list"]'))
   const keysShown = () => [...container.querySelectorAll('[data-testid="beauty-finding"]')].length

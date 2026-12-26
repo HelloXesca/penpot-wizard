@@ -701,3 +701,39 @@ describe('SRS-24 AC-14 a dismissed judgement keeps the name of its screen', () =
     expect(card().owner.path).toEqual([])
   })
 })
+
+describe('SRS-24 AC-27, AC-32 the first look in the list', () => {
+  const entry = (question, over = {}) => {
+    const screenId = over.screenId ?? 'u1'
+    return {
+      id: `${screenId}|${question}`, key: `j${question}${screenId}`, ignoreKey: `J:${question}@${screenId}`, rule: `J:${question}`, question,
+      outcome: 'perceptual', level: 'warning', screenId, screenName: 'Home', pageId: 'p', at: 1, stale: false, ...over,
+    }
+  }
+  const info = (screenId, pageId) => ({ screenId, screenName: screenId, pageId, lines: ['Judged as: a form.'], at: 1 })
+  const state = (entries, extra = {}) => ({ pageId: 'p', items: Object.fromEntries(entries.map((e) => [e.id, e])), confirmed: {}, impacts: {}, info: {}, ...extra })
+  const view = (opinion, ignored = {}, v2 = emptyGuardrailsV2()) => store.buildView({ result: null }, { ignored, dismissed: {} }, v2, opinion)
+  const rulesOf = (v) => [...v.issues, ...v.warnings, ...v.hints].map((c) => c.rule).sort()
+
+  it('SRS-24 AC-27: one fault is one card per screen; a hidden host merges nothing', () => {
+    const overlap = entry('overlap', { outcome: 'breaker', level: 'issue' })
+    const cut = entry('cut_off')
+    expect(rulesOf(view(state([overlap, cut])))).toEqual(['J:overlap'])
+    expect(rulesOf(view(state([overlap, cut]), { 'J:overlap@u1': { rule: 'J:overlap', level: 'issue', reason: 'hide', at: 1 } }))).toEqual(['J:cut_off'])
+    const off = withLevelSwitch(emptyGuardrailsV2(), 'J:overlap', 'issue', 'show', false)
+    expect(rulesOf(view(state([overlap, cut]), {}, off))).toEqual(['J:cut_off'])
+    expect(rulesOf(view(state([overlap, entry('cut_off', { screenId: 'u2' })])))).toEqual(['J:cut_off', 'J:overlap'])
+  })
+
+  it('SRS-24 AC-27: the card of the focal point takes the What and the Try of the main action', () => {
+    const [card] = view(state([entry('focal_point'), entry('main_action', { option: 'several_compete' })])).warnings
+    expect(card).toMatchObject({ rule: 'J:focal_point', message: 'Several actions look equally important', fix: { text: 'Keep one main button and calm the others' } })
+  })
+
+  it('SRS-24 AC-32: the view holds the lines of the page on screen, only while an Opinion finding can show', () => {
+    const s = state([], { info: { a: info('a', 'p'), b: info('b', 'other') } })
+    expect(view(s).info.map((r) => r.screenId)).toEqual(['a'])
+    expect(view(s, {}, withTypeOn(emptyGuardrailsV2(), 'opinion', false)).info).toEqual([])
+    expect(view(state([])).info).toEqual([])
+  })
+})

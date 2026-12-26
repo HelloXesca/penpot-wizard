@@ -46,6 +46,18 @@ The table groups the rules into six topics. Some examples:
 
 Use the filter above the table to show all rules, only Lint or only Opinion.
 
+## The first request of the decision model
+
+The first request asks about one picture of the screen in one go:
+
+- Four breakers. Hidden content, unreadable text and a broken layout end the run. So does an almost empty picture, when the screen also has fewer than 3 visible layers; then you get one line, "Not judged: the picture is almost empty". Clashing colours are an Issue, and the run goes on.
+- Six rules on what is left undone or looks wrong: Placeholder content, Cut-off content, One part less finished, Unclear main action, Something left behind and Distorted picture. A rule that is off is not asked. Cut-off content is not asked when a long page was cut to its first screen.
+- What kind of screen it is, whether it is a wireframe, and 39 questions on what is seen on it. You and the agent get this as information, for example "Judged as: a landing page. Seen: header, hero, button." and, when a part that this kind of screen usually has is not seen, "No call to action is seen.". It can be wrong. These lines have no level and no Ignore.
+
+The switch **Describe what the reviewer sees** in Settings > Guardrails turns the 39 questions and the lines about what is seen off. With it on, the first request is about 11,500 tokens; with it off, about 4,000. A provider with a low limit per minute can refuse several checks in a row; the message of the agent's check then names the limit.
+
+Routes, which would let the kind of screen change what is asked next, are built and switched off until the two answers have been tested.
+
 ## The list under the message box
 
 Findings that have **Show me** on appear in a list under the message box. Open it to see each finding with why it matters and, when it is known, a short fix. With Lint off, the list holds Opinion findings only.

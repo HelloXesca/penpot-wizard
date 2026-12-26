@@ -11,7 +11,7 @@ import { BEAUTY_RULES } from '../beautyRulesInfo';
 import { QUESTION_SET } from '../../assets/judgeQuestions';
 import { judgeRuleId } from '../judgeBlock';
 
-// [id, slug, type, topic, name, reports, defaults]: Appendix A, rows 1 to 35
+// [id, slug, type, topic, name, reports, defaults]: Appendix A of SRS-20, rows 1 to 35, and the six rules of SRS-24 FR-9.9
 const APPENDIX_A = [
   ['B-3', 'b-3', 'lint', 'spacing', 'Uneven spacing', 'W', 'W: S A'],
   ['B-6', 'b-6', 'lint', 'spacing', 'Grouping', 'W, H', 'W: S A; H: S'],
@@ -29,11 +29,13 @@ const APPENDIX_A = [
   ['J:structure', 'j-structure', 'opinion', 'composition', 'Unclear structure', 'W, H', 'W: S A; H: A'],
   ['J:pragnanz', 'j-pragnanz', 'opinion', 'composition', 'Hard to read at a glance', 'W, H', 'W: S A; H: A'],
   ['J:focal_point', 'j-focal-point', 'opinion', 'composition', 'No focal point', 'W, H', 'W: S A; H: A'],
+  ['J:main_action', 'j-main-action', 'opinion', 'composition', 'Unclear main action', 'W', 'W: S A'],
   ['B-4', 'b-4', 'lint', 'readability', 'Low contrast', 'W', 'W: S A'],
   ['B-5', 'b-5', 'lint', 'readability', 'Type sizes too close', 'W (confirmed), H', 'W: S A; H: S'],
   ['Q-9', 'q-9', 'lint', 'readability', 'Small targets and text', 'W, H', 'W: S A; H: S'],
   ['J:unreadable', 'j-unreadable', 'opinion', 'readability', 'Unreadable text', 'I, H', 'I: S A; H: A'],
   ['J:figure_ground', 'j-figure-ground', 'opinion', 'readability', 'Blends into the background', 'W, H', 'W: S A; H: A'],
+  ['J:cut_off', 'j-cut-off', 'opinion', 'readability', 'Cut-off content', 'W, H', 'W: S A; H: A'],
   ['B-8', 'b-8', 'lint', 'colour', 'Colour harmony', 'W (confirmed), H', 'W: S A; H: S'],
   ['J:clash', 'j-clash', 'opinion', 'colour', 'Colours clash', 'I, H', 'I: S A; H: A'],
   ['J:colour', 'j-colour', 'opinion', 'colour', 'Mismatched colours', 'W, H', 'W: S A; H: A'],
@@ -48,6 +50,10 @@ const APPENDIX_A = [
   ['J:broken', 'j-broken', 'opinion', 'finish', 'Broken layout', 'I, H', 'I: S A; H: A'],
   ['J:engagement', 'j-engagement', 'opinion', 'finish', 'Generic look', 'W, H', 'W: S A; H: A'],
   ['J:craft', 'j-craft', 'opinion', 'finish', 'Rough details', 'W, H', 'W: S A; H: A'],
+  ['J:placeholder', 'j-placeholder', 'opinion', 'finish', 'Placeholder content', 'W, H', 'W: S A; H: A'],
+  ['J:uneven', 'j-uneven', 'opinion', 'finish', 'One part less finished', 'W, H', 'W: S A; H: A'],
+  ['J:stray', 'j-stray', 'opinion', 'finish', 'Something left behind', 'W, H', 'W: S A; H: A'],
+  ['J:stretched', 'j-stretched', 'opinion', 'finish', 'Distorted picture', 'W, H', 'W: S A; H: A'],
 ];
 
 const LEVEL_OF = { I: 'issue', W: 'warning', H: 'hint' };
@@ -62,10 +68,10 @@ function parseDefaults(s) {
 }
 
 describe('SRS-20 AC-1 registry', () => {
-  it('SRS-20 AC-1 FR-1.2: 35 rules, 22 Lint and 13 Opinion, in Appendix A order', () => {
-    expect(GUARDRAIL_RULES).toHaveLength(35);
+  it('SRS-20 AC-1 FR-1.2: 41 rules, 22 Lint and 19 Opinion, in Appendix A order', () => {
+    expect(GUARDRAIL_RULES).toHaveLength(41);
     expect(GUARDRAIL_RULES.filter((r) => r.type === 'lint')).toHaveLength(22);
-    expect(GUARDRAIL_RULES.filter((r) => r.type === 'opinion')).toHaveLength(13);
+    expect(GUARDRAIL_RULES.filter((r) => r.type === 'opinion')).toHaveLength(19);
     expect(GUARDRAIL_RULES.map((r) => r.id)).toEqual(APPENDIX_A.map((r) => r[0]));
     for (const [id, slug, type, topic, name] of APPENDIX_A) {
       const r = ruleById(id);
@@ -109,17 +115,22 @@ describe('SRS-20 AC-1 registry', () => {
     }
   });
 
-  it('SRS-20 AC-1 FR-1.2, FR-1.5, FR-1.6: every Opinion rule is a breaker or a twin pair of QUESTION_SET, and each has one', () => {
+  it('SRS-20 AC-1 FR-1.2, FR-1.5, FR-1.6: every Opinion rule is a breaker, a twin pair or a finding question of QUESTION_SET, and each has one', () => {
     const opinion = GUARDRAIL_RULES.filter((r) => r.type === 'opinion');
     const breakers = QUESTION_SET.breakers.map((q) => judgeRuleId(q.id));
     const pairs = QUESTION_SET.main.filter((q) => q.twin).map((q) => judgeRuleId(q.id));
-    expect(new Set(opinion.map((r) => r.id))).toEqual(new Set([...breakers, ...pairs]));
+    const finding = QUESTION_SET.firstLook.findings.map((q) => judgeRuleId(q.id)); // SRS-24 FR-9.9
+    expect(new Set(opinion.map((r) => r.id))).toEqual(new Set([...breakers, ...pairs, ...finding]));
+    expect(finding).toHaveLength(6);
     expect(breakers).toHaveLength(4);
     expect(pairs).toHaveLength(9);
     for (const r of opinion) {
       expect(r.id).toBe(judgeRuleId(r.question));
       if (r.kind === 'breaker') { expect(breakers).toContain(r.id); expect(r.reports).toEqual(['issue', 'hint']); }
-      else { expect(r.kind).toBe('pair'); expect(pairs).toContain(r.id); expect(r.reports).toEqual(['warning', 'hint']); }
+      else if (r.kind === 'finding') {
+        expect(finding).toContain(r.id);
+        expect(r.reports).toEqual(r.id === 'J:main_action' ? ['warning'] : ['warning', 'hint']);
+      } else { expect(r.kind).toBe('pair'); expect(pairs).toContain(r.id); expect(r.reports).toEqual(['warning', 'hint']); }
     }
     expect(opinion.filter((r) => r.kind === 'breaker')).toHaveLength(4);
     expect(opinion.filter((r) => r.kind === 'pair')).toHaveLength(9);
@@ -131,7 +142,7 @@ describe('SRS-20 AC-1 registry', () => {
 
   it('SRS-20 AC-1 FR-1.4 D-12: six topics, Appendix A counts, table order', () => {
     expect(TOPICS.map((t) => t.id)).toEqual(['spacing', 'composition', 'readability', 'colour', 'consistency', 'finish']);
-    const counts = [[7, 1], [5, 3], [3, 2], [1, 2], [3, 1], [3, 4]];
+    const counts = [[7, 1], [5, 4], [3, 3], [1, 2], [3, 1], [3, 8]];
     TOPICS.forEach((t, i) => {
       const rows = GUARDRAIL_RULES.filter((r) => r.topic === t.id);
       expect([rows.filter((r) => r.type === 'lint').length, rows.filter((r) => r.type === 'opinion').length]).toEqual(counts[i]);
@@ -145,13 +156,13 @@ describe('SRS-20 AC-1 registry', () => {
     }
   });
 
-  it('SRS-20 AC-1: reported levels: 30 Lint, 26 Opinion, 14 rules with one level', () => {
+  it('SRS-20 AC-1: reported levels: 30 Lint, 37 Opinion, 15 rules with one level', () => {
     const sum = (type) => GUARDRAIL_RULES.filter((r) => r.type === type).reduce((n, r) => n + r.reports.length, 0);
     expect(sum('lint')).toBe(30);
-    expect(sum('opinion')).toBe(26);
+    expect(sum('opinion')).toBe(37);
     const one = GUARDRAIL_RULES.filter((r) => r.reports.length === 1);
-    expect(one).toHaveLength(14);
-    expect(one.every((r) => r.type === 'lint')).toBe(true);
+    expect(one).toHaveLength(15);
+    expect(one.filter((r) => r.type !== 'lint').map((r) => r.id)).toEqual(['J:main_action']);
     for (const r of GUARDRAIL_RULES) {
       expect(r.reports).toEqual(LEVELS.filter((l) => r.reports.includes(l)));
     }
@@ -214,12 +225,15 @@ describe('SRS-20 AC-1 registry', () => {
   });
 
   it('SRS-20 AC-1 FR-12.3: slugs are unique', () => {
-    expect(new Set(GUARDRAIL_RULES.map((r) => r.slug)).size).toBe(35);
+    expect(new Set(GUARDRAIL_RULES.map((r) => r.slug)).size).toBe(41);
   });
 
   it('SRS-20 AC-1 FR-13.7 D-20: a published rule links to its page; an unpublished one to its topic on the index', () => {
-    expect([...PUBLISHED_RULE_SLUGS].sort()).toEqual(GUARDRAIL_RULES.map((r) => r.slug).sort());
-    for (const r of GUARDRAIL_RULES) expect(ruleLinkUrl(r.id)).toBe(ruleUrl(r.id));
+    // SRS-24: the pages of the six new rules are not up yet (the website is another repository)
+    const missing = ['j-main-action', 'j-cut-off', 'j-placeholder', 'j-uneven', 'j-stray', 'j-stretched'];
+    expect([...PUBLISHED_RULE_SLUGS, ...missing].sort()).toEqual(GUARDRAIL_RULES.map((r) => r.slug).sort());
+    for (const r of GUARDRAIL_RULES) expect(ruleLinkUrl(r.id)).toBe(missing.includes(r.slug) ? `${GUARDRAILS_INDEX_URL}#${r.topic}` : ruleUrl(r.id));
+    expect(ruleLinkUrl('J:stray')).toBe(`${GUARDRAILS_INDEX_URL}#finish`);
     expect(ruleLinkUrl('B-3', [])).toBe(`${GUARDRAILS_INDEX_URL}#spacing`);
     expect(ruleLinkUrl('B-3', ['b-3'])).toBe(ruleUrl('B-3'));
     expect(ruleLinkUrl('nope')).toBe(GUARDRAILS_INDEX_URL);

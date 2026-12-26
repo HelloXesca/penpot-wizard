@@ -92,6 +92,26 @@ describe('SRS-24 AC-15 a run feeds the list', () => {
   })
 })
 
+describe('SRS-24 AC-26, AC-32 the first look feeds the list', () => {
+  it('SRS-24 AC-26: a finding question and the kind of screen reach the view', async () => {
+    world.setFx({ answers: { placeholder: noul(0.95), screen_kind: { type: 'choice', value: 'form', confidence: 0.9, probabilities: {} } } })
+    await run()
+    expect(store.$beautyView.get().warnings.map((c) => c.name)).toContain('Placeholder content')
+    expect(store.$beautyView.get().info.map((r) => r.lines)).toEqual([['Judged as: a form.']])
+  })
+
+  it('SRS-24 AC-30: with the setting off no inventory question is sent', async () => {
+    settings.$describeSeen.set(false)
+    try {
+      await run()
+      expect(world.fx.calls.flatMap((c) => c.names).filter((n) => n.startsWith('has_'))).toEqual([])
+      expect(world.fx.calls.flatMap((c) => c.names)).toContain('screen_kind')
+    } finally {
+      settings.$describeSeen.set(true)
+    }
+  })
+})
+
 describe('SRS-24 AC-15 the run belongs to the file and page it started on (FR-6.6)', () => {
   it('SRS-24 AC-15: a run that ends after another file was opened writes nothing into its list', async () => {
     const running = run()

@@ -27,7 +27,7 @@ export const LINT_EFFECTS = {
   'Q-10': 'The corner looks uneven, because the gap changes around the curve.',
 };
 
-/** Appendix A, rows J:proximity to J:craft: the effect of an Opinion rule. */
+/** Appendix A, the J: rows: the effect of an Opinion rule. */
 export const OPINION_EFFECTS = {
   'J:proximity': 'People connect items with the wrong neighbour.',
   'J:structure': 'People cannot see how the content is organised.',
@@ -42,7 +42,34 @@ export const OPINION_EFFECTS = {
   'J:broken': 'People may think that the page did not load properly, and trust it less.',
   'J:engagement': 'The design is easy to forget and looks like any other.',
   'J:craft': 'Small slips make the whole product look less trustworthy.',
+  'J:placeholder': 'People see that the design is not ready, and miss the real message.',
+  'J:cut_off': 'People miss what is cut, and it looks like a mistake.',
+  'J:uneven': 'The weakest part lowers the impression of the whole screen.',
+  'J:main_action': 'People do not know what to do next.',
+  'J:stray': 'It looks like a mistake and draws attention for no reason.',
+  'J:stretched': 'People and products look wrong, which reads as careless.',
 };
+
+/** SRS-24 Appendix C.2: What and Try of the finding questions. `uneven` has no Try: it comes from the cause. */
+export const FINDING_QUESTION_TEXT = {
+  placeholder: { what: 'Filler text or an empty image box is still there', fix: 'Replace it with real content' },
+  cut_off: { what: 'A text or picture is cut off by its box', fix: 'Make the box larger or the content smaller' },
+  uneven: { what: 'One part looks less finished than the rest' },
+  main_action: {
+    several_compete: { what: 'Several actions look equally important', fix: 'Keep one main button and calm the others' },
+    hard_to_find: { what: 'The main action is hard to find', fix: 'Make the main action larger or stronger in colour' },
+  },
+  stray: { what: 'Something looks left behind by accident', fix: 'Delete it, or move it to where it belongs' },
+  stretched: { what: 'A picture looks stretched or squashed', fix: 'Restore its proportions and crop it instead' },
+};
+
+/** `{ what, fix? }` of a finding question, or null. `option`: the answer of `main_action`. */
+export function findingText(question, option) {
+  if (!Object.hasOwn(FINDING_QUESTION_TEXT, question)) return null;
+  const row = FINDING_QUESTION_TEXT[question];
+  if (row.what) return row;
+  return Object.hasOwn(row, option) ? row[option] : null;
+}
 
 const isNum = Number.isFinite;
 

@@ -73,9 +73,16 @@ const OPINION_INFO = {
   colour: { topic: 'colour', name: 'Mismatched colours', summary: 'The colours do not work together or do not fit the mood.' },
   similarity: { topic: 'consistency', name: 'Inconsistent look for the same role', summary: 'Elements with the same role, such as buttons or headings, look different.' },
   overlap: { topic: 'finish', name: 'Hidden content', summary: 'Elements overlap so that content is hidden.' },
-  broken: { topic: 'finish', name: 'Broken layout', summary: 'The layout looks broken or unfinished.' },
+  broken: { topic: 'finish', name: 'Broken layout', summary: 'The layout looks broken.' },
   engagement: { topic: 'finish', name: 'Generic look', summary: 'The design looks generic, with nothing that draws the eye.' },
   craft: { topic: 'finish', name: 'Rough details', summary: 'The details look rough instead of carefully made.' },
+  // SRS-24 FR-9.9: the finding questions of the first look
+  placeholder: { topic: 'finish', name: 'Placeholder content', summary: 'Filler text or an empty image box is still there.' },
+  cut_off: { topic: 'readability', name: 'Cut-off content', summary: 'A text or picture is cut off by its box.' },
+  uneven: { topic: 'finish', name: 'One part less finished', summary: 'One part looks less finished than the rest.' },
+  main_action: { topic: 'composition', name: 'Unclear main action', summary: 'Several actions look equally important, or the main action is hard to find.' },
+  stray: { topic: 'finish', name: 'Something left behind', summary: 'Something looks left behind by accident.' },
+  stretched: { topic: 'finish', name: 'Distorted picture', summary: 'A picture looks stretched or squashed.' },
 };
 
 /** FR-12.2: lower case, runs of characters outside a-z0-9 become one '-', no '-' at either end. */
@@ -103,9 +110,11 @@ function buildOpinion() {
   const entries = [
     ...QUESTION_SET.breakers.map((q) => ({ q, kind: 'breaker', reports: ['issue', 'hint'] })),
     ...pairs.map((q) => ({ q, kind: 'pair', reports: ['warning', 'hint'] })),
+    // SRS-24 FR-9.8: `main_action` is asked twice already, so it has no Hint level
+    ...QUESTION_SET.firstLook.findings.map((q) => ({ q, kind: 'finding', reports: q.type === 'choice' ? ['warning'] : ['warning', 'hint'] })),
   ];
   const known = new Set(entries.map((e) => e.q.id));
-  for (const k of Object.keys(OPINION_INFO)) if (!known.has(k)) throw new Error(`guardrailRules: ${k} is not a breaker or a pair`);
+  for (const k of Object.keys(OPINION_INFO)) if (!known.has(k)) throw new Error(`guardrailRules: ${k} is not a breaker, a pair or a finding question`);
   return entries.map(({ q, kind, reports }) => {
     const info = OPINION_INFO[q.id];
     if (!info) throw new Error(`guardrailRules: opinion rule ${q.id} has no info`);
@@ -118,7 +127,7 @@ function buildOpinion() {
 const lint = buildLint();
 const opinion = buildOpinion();
 
-/** FR-1.2: 35 rules, in table order (topic, lint before opinion). */
+/** FR-1.2, SRS-24 FR-9.9: 41 rules, in table order (topic, lint before opinion). */
 export const GUARDRAIL_RULES = deepFreeze(
   TOPICS.flatMap((t) => [...lint.filter((r) => r.topic === t.id), ...opinion.filter((r) => r.topic === t.id)]),
 );
@@ -134,7 +143,8 @@ export const GUARDRAILS_INDEX_URL = 'https://aipenpotwizard.app/guardrails';
 export const ruleUrl = (id) => `${GUARDRAILS_INDEX_URL}/rules/${ruleSlug(id)}`;
 
 /** FR-13.7, D-20: add a slug when its page is approved and published; drop the list when all 35 are up. */
-// D-20: all 35 pages approved by the product owner (2026-12-21).
+// D-20: all 35 pages approved by the product owner (2026-12-21). The six rules of SRS-24 FR-9.9 are added when their
+// pages are up (the website is another repository); until then their link opens their topic on the index.
 export const PUBLISHED_RULE_SLUGS = Object.freeze([
   'b-3',
   'b-6',

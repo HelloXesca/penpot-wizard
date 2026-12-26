@@ -33,6 +33,7 @@ import {
 } from '@/stores/judgeStore';
 import { pickReviewScreen } from '@/utils/judgeScreens';
 import { formatJudgementsBlock } from '@/utils/judgeBlock';
+import { BLANK_ENDED_LINE, BLANK_SEEN_LINE } from '@/utils/judgeInventory';
 import { RUN_LIMIT_MS } from '@/utils/judgeCascade';
 
 export const BASELINE_TIMEOUT_MS = 300; // FR-21.2: the whole baseline lint, wall clock
@@ -203,8 +204,10 @@ async function decide(args, { fromReviewEnd = false } = {}) {
   // judged items are filtered one by one (a switch applies from the next thing given)
   let judgedPart = null;
   if (judged?.given.length) {
-    const keep = judged.given.filter((it) => routeEnd(after, it.rule ?? it.finding?.rule, it.level));
-    if (keep.length === judged.given.length) judgedPart = judged;
+    // SRS-24 FR-9.7: an item that a host tells stands on its own again when the host is switched off
+    const all = [...judged.given, ...(judged.absorbed ?? [])];
+    const keep = all.filter((it) => routeEnd(after, it.rule ?? it.finding?.rule, it.level));
+    if (keep.length === all.length) judgedPart = judged;
     else if (keep.length) judgedPart = { ...judged, ...judged.rebuild(keep) };
   }
   if (!given.length && !judgedPart?.given.length) return idle();
@@ -219,8 +222,11 @@ async function decide(args, { fromReviewEnd = false } = {}) {
   // gap before it starts (a message sent, another conversation). commitReview does both.
   st.pending = { given: lint.given, directorId, judgements: judgedPart?.given ?? [] };
   st.phase = 'decided';
+  // SRS-24 FR-9.4: with a lint block the agent is also told of an almost empty picture, when the judged part (none
+  // for a picture that was not judged) does not say it. It never makes a review on its own
+  const empty = lint.given.length && endJudgeWanted(after) && judged?.empty && !judgedPart?.block.includes(judged.empty) ? judged.empty : '';
   return {
-    text: reviewText([lint.block, judgedPart?.block].filter(Boolean).join('\n')),
+    text: reviewText([lint.block, empty, judgedPart?.block].filter(Boolean).join('\n')),
     count: lint.given.length + (judgedPart?.given.length ?? 0),
     keys: [...lint.given, ...(judgedPart?.given ?? []).filter((i) => !i.own)].map((f) => f.key),
     shapeIds: pictureParts([...lint.given, ...(judgedPart?.given ?? [])], PICTURE_SHAPES),
@@ -268,7 +274,9 @@ async function reviewJudgements({ turnId, reply, context, directorId }) {
     if (st.judgeAbort === ctl) st.judgeAbort = null;
     if (!r || ctl.signal.aborted) return { ran: true, block: '', given: [], rebuild: () => ({ block: '', given: [] }) };
     return {
-      ran: true, block: r.block, given: r.given,
+      ran: true, block: r.block, given: r.given, absorbed: r.absorbed ?? [],
+      empty: r.run.status !== 'done' && r.run.status !== 'failed' ? ''
+        : r.run.firstLook?.blank === 'ended' ? BLANK_ENDED_LINE : r.run.firstLook?.blank === 'seen' ? BLANK_SEEN_LINE : '',
       rebuild: (items) => formatJudgementsBlock(items, { run: r.run, screenName: r.screenName, channel: 'B' }),
     };
   } catch {

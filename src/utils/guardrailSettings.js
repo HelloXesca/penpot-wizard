@@ -116,6 +116,26 @@ export function unlockShow(v2) {
 }
 
 /**
+ * SRS-24 FR-6.8, "new rules respect that choice": when no Opinion rule of before SRS-24 FR-9 has a switch on, every
+ * switch of the six new rules is stored as off. Pure and idempotent; the same value back when nothing changes.
+ */
+export function newRulesFollow(v2) {
+  const opinion = GUARDRAIL_RULES.filter((r) => r.type === 'opinion');
+  // ruleActive of guardrailRouting.js (which imports this file): some switch of a reported level is on
+  const active = (r) => r.reports.some((level) => COLUMNS.some((column) => levelSwitch(v2, r.id, level, column)));
+  if (opinion.some((r) => r.kind !== 'finding' && active(r))) return v2;
+  let next = v2;
+  for (const rule of opinion.filter((r) => r.kind === 'finding')) {
+    for (const level of rule.reports) {
+      for (const column of COLUMNS) {
+        if (levelSwitch(next, rule.id, level, column)) next = withLevelSwitch(next, rule.id, level, column, false);
+      }
+    }
+  }
+  return next;
+}
+
+/**
  * FR-11.2 to FR-11.4: today's settings (the output of decodeGuardrails) to the v2 deltas, and the decision model.
  * All three levels of every rule are migrated, reported or not. `attachPicture` is not migrated (FR-7: a picture always goes with findings).
  */

@@ -23,7 +23,7 @@ const { ClientQueryType } = await import('@/types/types')
 const { RUN_LIMIT_MS } = await import('@/utils/judgeCascade')
 const { OMIT } = await import('@/utils/__tests__/judgeCascadeFixtures')
 const { DecisionError } = await import('@/utils/decisionClient')
-const { rng } = await import('@/plugin/__tests__/beautyFixtures')
+const { rng, page, board, rect } = await import('@/plugin/__tests__/beautyFixtures')
 const { createWorld, balanceFinding, warningFinding, choice, noul, noNetwork, keysOf, ownKeysOf } = await import('./judgeWorld')
 
 const DIRECTOR = { turnId: 1, outcome: 'done', userStopped: false, directorId: 'dir', directorCanDismiss: true }
@@ -344,7 +344,7 @@ describe('SRS-16 AC-5 commit and cancel (FR-5.5, R-2)', () => {
 describe('SRS-16 AC-5 the context and the time limit (FR-4.2, FR-4.4)', () => {
   it('SRS-16 AC-5: Medium other without a remembered context; the tool\'s context in the same conversation, not in another', async () => {
     await decideAll()
-    expect(world.fx.calls[0].context).toMatch(/^Medium: other\./)
+    expect(world.fx.calls[0].context).toMatch(/ Medium: other\./) // SRS-24 FR-9.12: J-1 starts with fixed sentences
     expect(world.fx.calls[0].context).not.toMatch(/Category|mood/)
     reset()
     setup()
@@ -355,7 +355,7 @@ describe('SRS-16 AC-5 the context and the time limit (FR-4.2, FR-4.4)', () => {
     setup({ findings: { A: [balanceFinding('A')], B: [] }, fx: { answers: flagged() } }) // a new fake cache: the requests are made again
     await R.endSuggestionTurn(DIRECTOR)
     expect(world.fx.calls.length).toBeGreaterThan(0)
-    expect(world.fx.calls[0].context).toMatch(/^Medium: website\. Category: shoe shop\. Intended mood: calm\./)
+    expect(world.fx.calls[0].context).toMatch(/ Medium: website\. Category: shoe shop\. Intended mood: calm\./)
     // another conversation does not see it
     reset()
     setup()
@@ -367,7 +367,7 @@ describe('SRS-16 AC-5 the context and the time limit (FR-4.2, FR-4.4)', () => {
     setup({ findings: { A: [balanceFinding('A')], B: [] }, fx: { answers: flagged() } })
     resetTurnBudget()
     await R.endSuggestionTurn({ ...DIRECTOR, turnId: 2 })
-    expect(world.fx.calls[0].context).toMatch(/^Medium: other\./)
+    expect(world.fx.calls[0].context).toMatch(/ Medium: other\./) // SRS-24 FR-9.12: J-1 starts with fixed sentences
   })
 
   it('SRS-16 AC-5: a decide that never settles: the decision resolves by the 30 s limit with the maths review alone, and the request is aborted', async () => {
@@ -523,5 +523,40 @@ describe('SRS-24 AC-12 NFR-1: impact answers never change which findings the rev
       else seen.plain += 1
     }
     for (const [k, n] of Object.entries(seen)) expect(n, k).toBeGreaterThan(10)
+  })
+})
+
+describe('SRS-24 AC-25 FR-9.4: an almost empty picture at the end of the turn', () => {
+  const ENDED = 'Not judged: the picture is almost empty.'
+  const SEEN = 'The reviewer saw an almost empty picture. It may not show the design as it is.'
+  const enough = () => page([
+    board('A', 0, 0, 400, 300, [rect('a1', 0, 0, 10, 10), rect('a2', 20, 0, 10, 10), rect('a3', 40, 0, 10, 10)], { name: 'Screen A' }),
+  ])
+  const run = async ({ findings = [warningFinding('A', { rule: 'B-4', key: 'kwarn7' })], tree } = {}) => {
+    reset()
+    setup({ findings: { A: findings }, fx: { answers: flagged({ blank: noul(0.95) }) }, ...(tree ? { tree } : {}) })
+    return decideAll()
+  }
+
+  it('SRS-24 AC-25: not judged: the line goes with the lint block', async () => {
+    const r = await run()
+    expect(r.text).toContain('<beauty-suggestions>')
+    expect(r.text).toContain(`</beauty-suggestions>\n${ENDED}\n`)
+    expect(r.text).not.toContain('<beauty-judgements')
+    expect(world.fx.calls).toHaveLength(1)
+  })
+
+  it('SRS-24 AC-25: not judged and nothing else to say: no review turn', async () => {
+    expect(await run({ findings: [] })).toBeNull()
+    expect(world.fx.calls).toHaveLength(1)
+  })
+
+  it('SRS-24 AC-25: enough layers: the run goes on through runJudge and the other line is said, once', async () => {
+    const alone = await run({ tree: enough() })
+    expect(world.fx.calls.length).toBeGreaterThan(1)
+    expect(alone.text.split(SEEN)).toHaveLength(2)
+    const judged = await run({ tree: enough(), findings: [warningFinding('A', { rule: 'B-4', key: 'kwarn8' }), balanceFinding('A')] })
+    expect(judged.text).toContain('<beauty-judgements')
+    expect(judged.text.split(SEEN)).toHaveLength(2)
   })
 })

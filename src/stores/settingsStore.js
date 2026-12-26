@@ -36,7 +36,7 @@ import {
   decisionModelFor,
   imagesEnabledFromLegacy,
 } from './aiSetupLogic';
-import { GUARDRAILS_V2_KEY, emptyGuardrailsV2, decodeGuardrailsV2, migrateGuardrails, unlockShow } from '@/utils/guardrailSettings';
+import { GUARDRAILS_V2_KEY, emptyGuardrailsV2, decodeGuardrailsV2, migrateGuardrails, unlockShow, newRulesFollow } from '@/utils/guardrailSettings';
 
 const json = { encode: JSON.stringify, decode: JSON.parse };
 const bool = { encode: (v) => String(v), decode: (v) => v === 'true' };
@@ -478,6 +478,8 @@ export const $guardrailsV2 = persistentAtom(GUARDRAILS_V2_KEY, emptyGuardrailsV2
 /** FR-11.6, FR-11.4: which decision model answers the Opinion rules. */
 export const $decisionModel = persistentAtom('decisionModel', 'luna', { encode: (v) => String(v), decode: (v) => (v === 'jev' ? 'jev' : 'luna') });
 export const $decisionsEnabled = persistentAtom('decisionsEnabled', true, boolOn);
+/** SRS-24 FR-9.14: "Describe what the reviewer sees". Its own key: guardrails.v2 holds rule switches only. */
+export const $describeSeen = persistentAtom('guardrails.describe', true, boolOn);
 export const $imagesEnabled = persistentAtom('imagesEnabled', true, boolOn);
 export const $levelEnabled = persistentAtom('levelEnabled', { ...LEVEL_ENABLED_DEFAULT }, { encode: JSON.stringify, decode: decodeLevelEnabled });
 
@@ -532,27 +534,31 @@ migrateGuardrailsOnce();
 const GUARDRAILS_REV_KEY = 'guardrails.v2.rev';
 
 /**
- * SRS-24 FR-6.8: the one-time change that keeps rules that are off, off, now that Show me is live (unlockShow). Runs
- * once, marked by guardrails.v2.rev, so a user who later leaves only Show me on keeps it. When the mark cannot be
- * written (quota) it runs again at the next load. Returns false when there was nothing to do.
+ * SRS-24 FR-6.8: the one-time changes that keep rules that are off, off. Rev 1: now that Show me is live (unlockShow).
+ * Rev 2: the six new Opinion rules start off for a user with every older one off (newRulesFollow). Each runs once,
+ * marked by guardrails.v2.rev, so a user who later changes a switch keeps it. The order matters: only unlockShow can
+ * make "every rule is off" true. When the mark cannot be written (quota) it runs again at the next load. Returns false
+ * when there was nothing to do.
  */
-export function unlockShowOnce() {
+export function upgradeGuardrailsOnce() {
   const storage = globalThis.localStorage;
   if (!storage) return false;
+  let rev;
   try {
-    if (Number(storage.getItem(GUARDRAILS_REV_KEY)) >= 1) return false;
+    rev = Number(storage.getItem(GUARDRAILS_REV_KEY)) || 0;
   } catch { return false; }
+  if (rev >= 2) return false;
   const now = $guardrailsV2.get();
-  const next = unlockShow(now);
+  const next = newRulesFollow(rev < 1 ? unlockShow(now) : now);
   if (next !== now) setAtLoad($guardrailsV2, GUARDRAILS_V2_KEY, next, JSON.stringify(next));
   // the mark only once the change is stored, so it is made again at the next load otherwise
   try {
-    if (next === now || storage[GUARDRAILS_V2_KEY] === JSON.stringify(next)) storage.setItem(GUARDRAILS_REV_KEY, '1');
+    if (next === now || storage[GUARDRAILS_V2_KEY] === JSON.stringify(next)) storage.setItem(GUARDRAILS_REV_KEY, '2');
   } catch { /* quota: runs again at the next load */ }
   return true;
 }
 
-unlockShowOnce();
+upgradeGuardrailsOnce();
 
 // --- SRS-20 P5: Models switches (FR-8, FR-9, FR-11.6) -----------------------------------------
 /** FR-8.3: the lowest level that is on. */

@@ -237,8 +237,8 @@ A warning from the maths reaches the agent on every path of diagram 2: the judge
 
 ### FR-3: The cascade
 - **FR-3.1 J-0, measure.** The run calls `lintNow({ shapeIds: [<screen id>], rules: activeRuleIds(g, 'suggest') })` once when it starts, and uses the result for the whole run. No model is called. Stale findings (SRS-15 v0.7 FR-1.6) are left out of J-3, as they are left out of suggestions. If the lint fails or times out, the run goes on without J-3 (J-1, J-2 and J-4 do not need it), and the result says so. If it is `truncated` or has `dropped` findings, J-3 uses what came back.
-- **FR-3.2 J-1, breakers.** One request on the screen's picture with four `noul` questions: content hidden by overlap, important text hard to read on its background, colours that clash, a layout that looks broken or unfinished (FR-13.3).
-- **FR-3.3 A breaker ends the run.** If any breaker's verdict is yes (FR-6.1), the run ends after this request: no question about facets or measurements is asked of a design that looks broken. The breakers with a yes are the run's judgements. A breaker that is unsure does not end the run; it goes to J-4.
+- **FR-3.2 J-1, breakers.** One request on the screen's picture with four `noul` questions: content hidden by overlap, important text hard to read on its background, colours that clash, a layout that looks broken or unfinished (FR-13.3). *Changed by SRS-24 FR-9:* J-1 also asks the first-look questions of SRS-24 Appendix C in the same request (53 names in all), and is made when a breaker or a finding rule runs. The question of `broken` is "Does the layout look broken?".
+- **FR-3.3 A breaker ends the run.** If any breaker's verdict is yes (FR-6.1), the run ends after this request: no question about facets or measurements is asked of a design that looks broken. The breakers with a yes are the run's judgements. A breaker that is unsure does not end the run; it goes to J-4. *Changed by SRS-24 FR-9:* only `overlap`, `unreadable`, `broken`, and `blank` with fewer than 3 visible layers, end the run. After `clash` or a finding question the run goes on.
 - **FR-3.4 J-2, main questions.** One request on the same picture: the two first-impression scores (calm; typicality, only when the context names a category), the four facets with their twins, and the five Gestalt questions with their twins (FR-13.4).
 - **FR-3.5 J-3, checks.** For each design unit that owns a flagged measurement with a question (FR-7.1, FR-7.2), one request on that unit's picture with the questions of its flagged measurements. Units are taken by level (warnings first) and then by the largest `excess` (SRS-15 FR-9.1). A screen's own flagged measurements are asked on the screen's picture. *Changed by SRS-24 FR-4:* each of these requests also asks how noticeable the lint findings of its unit are (at most 4 questions), and a slot that no flagged unit fills goes to a unit with a lint Warning, at most 2.
 - **FR-3.6 Budget.** At most 4 check requests and at most 2 confirm requests in a run, so a run makes at most 8 requests: 1 + 1 + 4 + 2. A design with nothing flagged and nothing unclear costs 2. What was left out is counted in the result ("3 more flagged units were not checked"). *Changed by SRS-24 FR-4:* the added units take free check slots only, so a run still makes at most 8 requests; a design with a lint Warning can cost more than 2.
@@ -296,6 +296,8 @@ A warning from the maths reaches the agent on every path of diagram 2: the judge
 - **FR-8.2 How.** Each question has two rewordings in the question set (FR-13.5). Both are asked in the confirm request, with the options of a `choice` in the reverse order in the second. A request holds one picture: the first confirm request is for the screen's questions (at most 6, breakers first), the second for the unit with the most unclear checks. Unclear checks of other units stay unsure.
 - **FR-8.3 Settling.** A re-asked answer counts only when the two new readings are both a signal and agree. Then it is that signal. In every other case it is **unsure**. The order of the two readings does not matter.
 - **FR-8.4** There is no second confirm round.
+
+*Changed by SRS-24 FR-9:* an unsure yes/no finding question is asked again in J-4 too, after the breakers and the main questions.
 
 ### FR-9: Judgements for the agent
 - **FR-9.1 The maths stands.** A judgement can add a note to a maths finding, promote a hint (FR-9.2), or add something the maths did not see. It can never remove a finding, lower its level, or stop a warning from being suggested.
@@ -355,7 +357,7 @@ A warning from the maths reaches the agent on every path of diagram 2: the judge
 - **FR-12.4 What the log is for.** A question whose answers are unsure more than half the time after 50 runs, or whose judgements the agent dismisses more than half the time, is a candidate to drop from the next version of the question set (D-3).
 
 ### FR-13: The question set
-- **FR-13.1** One module `src/assets/judgeQuestions.js` exports the question set as plain data: `version`, the pinned model slug per judge (prices come from SRS-14's sources, FR-12.1), the thresholds of FR-6, the questions of each stage, their twins, their two rewordings, and the FR-7.2 table. Changing any of these changes `version`, which changes every judgement key (FR-9.5) and empties the cache (FR-14).
+- **FR-13.1** One module `src/assets/judgeQuestions.js` exports the question set as plain data: `version`, the pinned model slug per judge (prices come from SRS-14's sources, FR-12.1), the thresholds of FR-6, the questions of each stage, their twins, their two rewordings, and the FR-7.2 table. Changing any of these changes `version`, which changes every judgement key (FR-9.5) and empties the cache (FR-14). *Changed by SRS-24 FR-9:* a judgement key holds the version of its own question; the version of the set is part of the cache key.
 - **FR-13.2 Rules for every question** (from the guide, checked by a unit test where a machine can check them): one observable concern per question; positively phrased; every score level is described as a situation, lowest first, never a bare number; option keys are neutral or plainly descriptive and are never `yes`/`no`/`true`/`false` for a `choice`; no question asks the model to count or measure; every `choice` has a way out (`other`, or a companion yes/no on Jev).
 - **FR-13.3 J-1 breakers** (yes/no; yes is the problem):
 
@@ -365,6 +367,8 @@ A warning from the maths reaches the agent on every path of diagram 2: the judge
 | `unreadable` | Is any important text hard to read against its background? |
 | `clash` | Do any colours clash? |
 | `broken` | Does the layout look broken or unfinished? |
+
+*Changed by SRS-24 FR-9:* `broken` is "Does the layout look broken?", the yes/no questions of J-1 are sent with what a yes and a no mean, and the finding, picture and inventory questions are listed in SRS-24 Appendix C.
 
   `unreadable` covers what B-4 has to skip: text on images and gradients (SRS-15 FR-11.2).
 - **FR-13.4 J-2 main questions.**
@@ -510,6 +514,8 @@ A warning from the maths reaches the agent on every path of diagram 2: the judge
 ## 10. Formal verification
 
 *Changed by SRS-24 FR-4:* `srs16_judge_cascade.qnt` also models the impact-only requests of J-3 (`inv_checksFirst`, `inv_impactMax`, `inv_softImpact`) and `Budget.lean` the units of J-3 (`j3Units`). Commands, bounds and results are in SRS-24 §10.
+
+*Changed by SRS-24 FR-9:* "a breaker fired" means a breaker that ends the run or an almost empty picture (`inv_breakerStops`), and `inv_goesOn` states that nothing else ends a run early. See SRS-24 §10.
 
 Two models, as in SRS-15. How answers are read and combined with the maths is a set of pure functions over small finite types, so it is in **Lean** (§10.1 to §10.3). The cascade is a state machine with a user who can flip switches and press Stop at any moment, so it is in **Quint** (§10.4). `npm run test:formal:srs16` runs both, and is part of `npm run test:formal`.
 

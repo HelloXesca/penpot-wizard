@@ -56,15 +56,18 @@ export async function runBeautyJudge({ shapeId, medium, category, mood } = {}, o
       })
       : {};
     const dead = r.run.status === 'off' || r.run.status === 'aborted';
+    const limit = r.run.failure?.limit ?? r.run.limit; // SRS-24 R-17
     return {
       success: true,
-      message: dead ? r.text : r.summary,
+      // SRS-24 R-17: a provider limit is told to the user too, in the message they read, after what was given
+      message: dead ? r.text : !limit ? r.summary : [r.given.length ? `${r.summary}.` : '', JUDGE_MESSAGES.limited(limit)].filter(Boolean).join(' '),
       payload: {
         judgements: withPictureLine(r.text, pic), count: r.given.length, more: r.more, status: r.run.status, judge: r.run.judge,
         requests: r.run.requests, cached: r.run.cached,
         cost: { usd: r.cost?.usd ?? null, source: r.cost?.source ?? 'none', reported: r.run.cost.reported, unknown: r.run.cost.unknown },
         picture: r.run.picture?.text ?? null,
         ...(r.run.failure ? { failedAt: r.run.failure.stage } : {}),
+        ...(limit ? { limit } : {}),
       },
     };
   } catch {

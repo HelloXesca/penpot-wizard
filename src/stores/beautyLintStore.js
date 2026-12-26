@@ -21,9 +21,10 @@ import { isStandaloneMode } from '@/utils/standaloneUtils';
 import { isFromPluginHost } from '@/utils/messageSource';
 import { CONTENT_SAVE } from '@/utils/beautyEvents';
 import { $guardrailsV2 } from '@/stores/settingsStore';
-import { routeShow, lintLevel, lintWanted, lintRuleIds } from '@/utils/guardrailRouting';
+import { routeShow, lintLevel, lintWanted, lintRuleIds, showWanted } from '@/utils/guardrailRouting';
 import { typeOn } from '@/utils/guardrailSettings';
 import { emptyOpinionList, mergeRun, markStale, pruneConfirmed, opinionCard, ignoredOpinionCard, impactOfKey } from '@/utils/opinionList';
+import { mergeProblems } from '@/utils/judgeBlock';
 import { highFirst } from '@/utils/judgeImpact';
 import { ruleById } from '@/utils/guardrailRules';
 import { $canvasSelection } from '@/stores/canvasSelectionStore';
@@ -107,6 +108,27 @@ function isVisible(f, v2, file, opinion) {
   return !file.ignored[keyOf(f)] && !file.dismissed[keyOf(f)];
 }
 
+// SRS-24 FR-9.7: on each screen one fault is one card. Only the shown entries merge, so a hidden host takes nothing.
+function opinionCards(entries) {
+  const screens = new Map();
+  for (const e of entries) screens.set(e.screenId, [...(screens.get(e.screenId) ?? []), e]);
+  const gone = new Set();
+  const hostOf = new Map(); // host entry -> the `main_action` entry whose words its card takes
+  for (const list of screens.values()) {
+    const { merged } = mergeProblems(list, (e) => e.question, (e) => e.outcome === 'breaker' || e.outcome === 'perceptual');
+    for (const { dropped, host } of merged) {
+      gone.add(dropped);
+      if (dropped.question === 'main_action') hostOf.set(host, dropped);
+    }
+  }
+  return entries.filter((e) => !gone.has(e)).map((e) => {
+    const card = opinionCard(e);
+    if (!hostOf.has(e)) return card;
+    const { message, fix } = opinionCard(hostOf.get(e));
+    return { ...card, message, ...(fix ? { fix } : {}) };
+  });
+}
+
 export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
   // a result from before the Lint type was switched off is not refreshed, so it is not shown
   const result = typeOn(v2, 'lint') ? lint.result : null;
@@ -118,10 +140,11 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
     });
   // FR-6.5, FR-6.6: the Opinion findings of the page on screen; they are about whole screens, so a selection keeps them
   const page = opinion.pageId ?? result?.scope.pageId ?? null;
-  const judged = Object.values(opinion.items)
-    .filter((e) => (page === null || e.pageId === null || e.pageId === page)
-      && !file.ignored[e.ignoreKey] && !file.dismissed[e.key] && routeShow(v2, e.rule, e.level))
-    .map(opinionCard);
+  const onPage = (e) => page === null || e.pageId === null || e.pageId === page;
+  const judged = opinionCards(Object.values(opinion.items)
+    .filter((e) => onPage(e) && !file.ignored[e.ignoreKey] && !file.dismissed[e.key] && routeShow(v2, e.rule, e.level)));
+  // SRS-24 FR-9.5, FR-9.13: what was seen, above the findings, while the list shows Opinion findings at all
+  const info = showWanted(v2, 'opinion') ? Object.values(opinion.info ?? {}).filter(onPage) : [];
   // SRS-24 FR-4.6: within one level the High impacts come first; the others keep their order
   const byImpact = (cards, levelOf) => highFirst(cards, levelOf, (c) => c.impact === 'high');
   const section = (level) => byImpact([...visible.filter((f) => f.shownLevel === level), ...judged.filter((f) => f.level === level)], () => level);
@@ -147,7 +170,7 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
     dismissed.push({ key, rule: d.rule, name: rule?.name, level: 'judge', message: rule?.summary.replace(/\.$/, '') ?? 'A judgement of the design judge', owner: { path }, shapes: [], dismissReason: d.reason, judge: true });
   }
   const counts = { issues: issues.length, warnings: warnings.length, hints: hints.length };
-  if (!result) return { visible, issues, warnings, hints, ignored, dismissed, counts, scopeLine: '', tree: [], loose: judged };
+  if (!result) return { visible, issues, warnings, hints, ignored, dismissed, counts, scopeLine: '', tree: [], loose: judged, info };
 
   const inScope = result.units.filter((u) => u.inScope).length;
   const where = result.scope.kind === 'selection'
@@ -171,7 +194,7 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
   }
   for (const u of byId.values()) u.findings = byImpact(u.findings, (f) => f.shownLevel ?? f.level);
   const tree = [...byId.values()].filter((u) => u.owned.warnings + u.owned.hints + u.below.warnings + u.below.hints > 0);
-  return { visible, issues, warnings, hints, ignored, dismissed, counts, scopeLine, tree, loose };
+  return { visible, issues, warnings, hints, ignored, dismissed, counts, scopeLine, tree, loose, info };
 }
 
 // The view depends on the result object only, so a status flip (checking, idle) rebuilds nothing.

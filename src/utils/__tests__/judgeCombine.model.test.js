@@ -184,6 +184,9 @@ describe('SRS-16 AC-6 Budget theorems', () => {
     for (const u of range(0, 20)) for (const c of range(0, 20)) expect(requestBudget(true, u, c)).toBe(1)
     expect(requestBudget(false, 0, 0)).toBe(2)
   })
+  it('SRS-24 AC-24 Budget.goes_on', () => {
+    for (const u of range(0, 20)) for (const c of range(0, 20)) expect(requestBudget(false, u, c)).toBeGreaterThanOrEqual(2)
+  })
   it('SRS-16 AC-6 Budget.units_monotone', () => {
     for (const u of range(0, 30)) for (const v of range(u, 30)) for (const c of range(0, 5)) expect(requestBudget(false, u, c)).toBeLessThanOrEqual(requestBudget(false, v, c))
   })

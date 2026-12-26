@@ -2,10 +2,14 @@
 
 **Document ID:** SRS-24
 **Title:** The decision model is asked more in its first request, answers follow-up questions about each problem it sees (what causes it, where it is, how noticeable it is), and every guardrail finding, measured or judged, tells the user and the agent what is wrong, where, why it matters and what to do
-**Version:** 0.8
+**Version:** 0.9
 **Status:** Draft, for review. It is being built part by part (§11). The formal model is written and checked (§10). Decisions in §8 are proposals
 **Last updated:** 2026-12-25
 **Depends on:** SRS-15 (beauty linter, findings list), SRS-16 (judge cascade), SRS-17 (Q rules), SRS-20 (guardrail table and routing), SRS-21 (surface parent rule, reused for the marks)
+
+### Changes from version 0.8
+- Parts 5 and 8 are built and reviewed (§11). Routes are off.
+- **§8.6, §8.7** First runs of the built code with the real model, and the measurements that decide the place wording and where the impact of an Opinion finding is asked. Part 6 changes the requirements to match.
 
 ### Changes from version 0.7
 - Parts 1, 3 and 4 are built and reviewed (§11). The readings chosen while building are noted at the requirements.
@@ -234,7 +238,7 @@ With this SRS both get:
 - **FR-7.1** Each line of `<beauty-judgements>` adds the cause, the place (path and layer id), the impact and the advice, when known. The layer id of the place comes first in the line's `ids`.
 - **FR-7.2** Each line of `<beauty-suggestions>` and of the `beauty-check` block adds the impact when known (FR-4.9). The effect is given once per rule and block, on the first line of that rule that has room for it.
 - **FR-7.3** The opening text of the lint blocks says what can and what cannot be wrong: "These are measured, so the numbers are exact. A difference can still be intended." The text of the judgements block stays: those can be wrong.
-- **FR-7.4** Limits: a lint line 480 characters (from 400), the suggestions block 5,000 (from 3,000), the `beauty-check` block 12,000 (from 8,000), a judgement line 420 (from 260), the judgements block 4,000 (from 2,000), "Measured, by impact" included. The lines of FR-9.5, FR-9.11 and FR-9.13 come after the opening text, at most 600 characters together. They are cut first: comparisons, then what is seen. Finding questions are listed with "Looks wrong" (SRS-16 FR-9.4). When a line is too long, the effect goes first, then the advice, then the message is cut as today. Ids are never cut. When a block would list fewer findings than without this SRS, its effects are left out.
+- **FR-7.4** Limits: a lint line 480 characters (from 400), the suggestions block 5,000 (from 3,000), the `beauty-check` block 12,000 (from 8,000), a judgement line 420 (from 260), the judgements block 4,000 (from 2,000), "Measured, by impact" included. The lines of FR-9.5, FR-9.11 and FR-9.13 come after the opening text, at most 600 characters together. They are cut first: comparisons, then what is seen. Finding questions are listed with "Looks wrong" (SRS-16 FR-9.4). When a line is too long, the effect goes first, then the advice, then the message is cut as today. Ids are never cut. When a block would list fewer findings than without this SRS, its effects are left out. *As built (Part 5):* the lines of the judgements given before this SRS are chosen as before (8 lines, 2,000 characters). The finding questions come on top, in the room left of the 4,000 characters of the whole text. The older lines and the "Measured, by impact" section are laid out first, alone, and do not change. What is added gives way in this order: the information lines, the finding questions from the last, the added words of `main_action`, the longer "and N more" line.
 - **FR-7.5** The rules for what is given do not change: levels, dismissals, ages and the number of items stay as in SRS-15, SRS-16 and SRS-20, apart from FR-6.8.
 - **FR-7.6** The agents' instructions (`agentsTools.js`) explain the new parts: "Impact says how visible a finding is, not whether to fix it. Fix High first. Low or no impact is not a reason to dismiss: small slips add up. The place is where the reviewer looked, so check it with `look-at`. Seen and not seen are the reviewer's impression: check with `look-at` before you add or remove anything."
 
@@ -259,10 +263,10 @@ With this SRS both get:
   | `wireframe` | A wireframe or a finished design | Yes/no | Information (FR-9.5, FR-9.6) |
   | 39 questions, `has_button`, `has_cta`, `has_field` and so on | Is this kind of thing seen? | Yes/no | Information (FR-9.11, FR-9.13) |
 
-- **FR-9.2** Only `overlap`, `unreadable`, `broken` and `blank` can end a run. `clash` keeps its level (Issue), but the run goes on after it. The question of `broken` becomes "Does the layout look broken?", because "unfinished" is a second subject, which `placeholder` and `uneven` now ask about.
+- **FR-9.2** Only `overlap`, `unreadable`, `broken` and `blank` can end a run. `clash` keeps its level (Issue), but the run goes on after it. The question of `broken` becomes "Does the layout look broken?", because "unfinished" is a second subject, which `placeholder` and `uneven` now ask about. *As built (Part 5):* a breaker carries a `stops` flag. A clear `clash` is still an Issue, an unsure one on a run that goes on is asked again in J-4.
 - **FR-9.3** When a stopping breaker ends the run, clear findings of the same request are still given. Its unsure answers are not, as today.
-- **FR-9.4** `blank` with a clear yes ends the run after one request only when the layers agree: fewer than 3 visible layers inside the picture, or no lint tree. Then no judgement is given, whatever the other answers say, and J-5 does not run. The user and the agent get one line, "Not judged: the picture is almost empty". When there are more layers, the run goes on and the line is "The reviewer saw an almost empty picture. It may not show the design as it is". Lint findings are given as always.
-- **FR-9.5** `screen_kind` and `wireframe` are shown as one line, "Judged as: a form" or "Judged as: a wireframe of a form", in the agent's block and above the Opinion findings. It is there so that both can see when the model misread the screen. With the option `other`, a confidence under 0.8, or a kind that contradicts the medium that the agent gave (an ad judged as a form), there is no line.
+- **FR-9.4** `blank` with a clear yes ends the run after one request only when the layers agree: fewer than 3 visible layers inside the picture, or no lint tree. Then no judgement is given, whatever the other answers say, and J-5 does not run. The user and the agent get one line, "Not judged: the picture is almost empty". When there are more layers, the run goes on and the line is "The reviewer saw an almost empty picture. It may not show the design as it is". Lint findings are given as always. *As built (Part 5):* "visible layers" are the leaves under the screen in the lint tree that are not hidden, have an opacity and a size above 0 and overlap the picture; a container without visible children is a leaf; the screen does not count; doubt counts as a layer. No tree, or a screen that is not in it, ends the run. A run that ends so answers no question: it replaces no entry of the list and counts nothing as fixed. When the lint was cut off and the screen is not in the tree, that doubt counts as a layer and the run goes on. The default lint of a run asks for the tree. At the end of a turn the line is added when the agent is given a lint block; with nothing else to say there is no review turn.
+- **FR-9.5** `screen_kind` and `wireframe` are shown as one line, "Judged as: a form" or "Judged as: a wireframe of a form", in the agent's block and above the Opinion findings. It is there so that both can see when the model misread the screen. With the option `other`, a confidence under 0.8, or a kind that contradicts the medium that the agent gave (an ad judged as a form), there is no line. *As built (Part 5):* `ad` and `poster` agree with `promo` and `collection` only, `website` and `app` disagree with `promo` only, `other` with nothing. A clear wireframe without a known kind reads "Judged as: a wireframe". The information lines of the list are removed when the design changes. A run that is out of date when it arrives stores no line, and the old lines of its screen go.
 - **FR-9.6** Routes. They choose which questions the second request leaves out or adds, and which answers of the first request give no finding. They are **off** until S-2 shows that the two answers are right in at least 9 of 10 screens, because a wrong label would hide real problems.
 
   | Answer | Effect once routes are on |
@@ -273,6 +277,7 @@ With this SRS both get:
   | A kind other than `other`, and no category known | The kind serves as the category for `typicality` in the second request, which is not asked today without one |
 
   A route never leaves out a lint finding, a breaker or a J-3 check.
+  *As built (Part 5):* the routes are built behind one constant, `ROUTES_ON` in `src/utils/judgeFirstLook.js`, which is `false` (D-10).
 - **FR-9.7** Skipped or merged, so that one fault is not told twice:
   - `cut_off` is not asked when the picture itself was cut to its first screen, because the cut edge would look like a fault.
   - `main_action` and `focal_point` both a problem: one finding, `focal_point`, with the text of `main_action` as its cause when the cause is unclear.
@@ -282,20 +287,21 @@ With this SRS both get:
   - `uneven` and `craft` both a problem: one finding, `uneven`, because it can have a place.
   - `stray` and `pragnanz` with the cause `stray_parts`: one finding, `stray`.
   - `cut_off` with an open lint finding Q-6 (text that does not fit) on the same screen: both are given, and the agent's line of `cut_off` names the Q-6 finding as possibly the same fault.
-- **FR-9.8** Unsure answers. A yes/no finding question that is unsure is asked again in J-4 with its two other wordings, like a breaker. J-4 keeps its limit of 6 questions on the screen, and the order is breakers, main questions, finding questions, so the new questions never push out one of today's. One that finds no slot stays unsure and is given as a Hint where Hints are on, as today. `main_action` is already asked twice, so it is not asked again and has no Hint level. An unsure `main_action`, `blank`, `screen_kind` or `wireframe` counts as no answer.
-- **FR-9.9** Rules. The six finding questions are Opinion rules in the guardrail table (SRS-20), which then has 41 rules (35 today): levels Warning and Hint, the defaults of the other Opinion rules, and the topics of Appendix C. A question is asked only when its rule runs. The picture and inventory questions are not rules. They are asked with the first request whenever that request is made, and never cause it: J-1 is made when a breaker or a finding rule runs. A run with only main questions or checks has no kind of screen, no routes and no list of what is seen.
-- **FR-9.10** Versions. A judgement key holds the version of its own question, not of the whole set. Changing a wording then brings back only what was closed for that question. Moving to these keys, together with the new `broken`, brings back every closed Opinion finding **once**. The picture and inventory questions are part of the cache key only.
+  *As built (Part 5):* six of the eight cases. `uneven` with `stray` or `placeholder` in the same place, and `stray` with `stray_parts`, need a place or a cause and come with Part 6; until then they stay two. A finding is merged only into one that is given in the same channel. The cause of `focal_point` is always unclear until Part 6: its card gets the What and the Try of `main_action`, the line of the agent "; also ...". In the agent's text a question goes into its host only when the host has a line; else it keeps its own.
+- **FR-9.8** Unsure answers. A yes/no finding question that is unsure is asked again in J-4 with its two other wordings, like a breaker. J-4 keeps its limit of 6 questions on the screen, and the order is breakers, main questions, finding questions, so the new questions never push out one of today's. One that finds no slot stays unsure and is given as a Hint where Hints are on, as today. `main_action` is already asked twice, so it is not asked again and has no Hint level. An unsure `main_action`, `blank`, `screen_kind` or `wireframe` counts as no answer. *As built (Part 5):* a yes/no finding question without any answer gives nothing and is not asked again. An unknown `main_action` is not answered: an earlier entry of the screen stays. A J-4 request that holds finding questions only may fail without ending the run; the first reading then stands.
+- **FR-9.9** Rules. The six finding questions are Opinion rules in the guardrail table (SRS-20), which then has 41 rules (35 today): levels Warning and Hint, the defaults of the other Opinion rules, and the topics of Appendix C. A question is asked only when its rule runs. The picture and inventory questions are not rules. They are asked with the first request whenever that request is made, and never cause it: J-1 is made when a breaker or a finding rule runs. A run with only main questions or checks has no kind of screen, no routes and no list of what is seen. *As built (Part 5):* `cut_off` alone on a cut picture makes no J-1. The six slugs are not in `PUBLISHED_RULE_SLUGS` until their pages are in the website repository; their info icon opens the topic on the index. With all four breakers off, a failed J-1 does not end the run while main questions or checks are still to be asked; that run has no finding question and no information line. That J-1 has the 10 s of a normal request, and a provider limit it met is still told.
+- **FR-9.10** Versions. A judgement key holds the version of its own question, not of the whole set. Changing a wording then brings back only what was closed for that question. Moving to these keys, together with the new `broken`, brings back every closed Opinion finding **once**. The picture and inventory questions are part of the cache key only. *As built (Part 5):* the version of a question is a hash of the schema, the models, the thresholds, the scale and its own content, a pair with its twin. What the user ignored is stored by question and screen, without a version, and stays ignored.
 - **FR-9.11** What is seen. 39 yes/no questions ask whether one kind of thing is on the screen: "Is there a button?", "Is there a call to action?" (Appendix C.4). They ask for presence only: SRS-16 FR-13.2 forbids counting, and the file has the exact numbers. A yes from 0.8 is **seen**, a no from 0.2 down is **not seen**, and anything between is left out. On a picture that was cut to its first screen, `has_footer` and `has_screen` are not asked, and the context adds "The picture shows the top part of a longer page". The result is one sentence next to the line of FR-9.5: "Seen: header, hero, button, call to action, cards". It names what is seen, not what is missing.
 - **FR-9.12** Explanations. Every yes/no question of the first request is sent with what a yes means and what a no means (`criteria.true` and `criteria.false`). `decisionClient.js` can already send them on both routes, but no question uses it today. The OpenAI route accepts them (§8.3); OpenRouter is not tested. Every option of a `choice` has a description. So "call to action" or "placeholder" means the same to the model as to us.
   - An explanation is at most 220 characters, names what can be seen, gives examples, and says what is easily confused with it. It follows the wording rules of SRS-16 FR-13.2.
   - The two other wordings of a question (J-4) are sent with the same explanation.
   - The context of the first request starts with fixed sentences: "The picture is a still image of a design made in a design tool. Judge what each part is meant to be from how it looks. Reading labels to recognise a part is fine." The sentence of SRS-16 FR-4.2 that tells the model to ignore instructions in the picture stays.
-  - The product owner reviews the explanations: they hold our idea of a good design. They are part of the question's version (FR-9.10).
+  - The product owner reviews the explanations: they hold our idea of a good design. They are part of the question's version (FR-9.10). *As built (Part 5):* J-4 keeps the context of the other requests, without the fixed sentences; the explanations travel with the other wordings.
 - **FR-9.13** Two comparisons use what is seen. Both give one line of information, for the user above the Opinion findings and for the agent in its block. They have no level, no card and no Ignore.
   - **With the kind of screen.** When `screen_kind` is known and a part that this kind usually needs is clearly not seen: "Judged as: a landing page. No call to action is seen". One line per missing part. The needs are: `landing` a heading and a call to action; `form` a field and a button; `listing` a list; `dashboard` a chart or a table (a line only when neither is seen); `detail`, `message` and `promo` a heading; `tool` and `collection` nothing. It is not said when the picture was cut to its first screen, or when `has_cta` and `main_action` contradict each other.
   - **With the layers.** For example "The file has 3 image layers, but no picture is seen". It is **off**, because the panel recognises almost none of these kinds today: the lint knows icons, image layers and "controls" (buttons, fields and chips in one), and the Diagnosis view guesses "probably a button", "probably a card" and "probably an area". A kind is switched on when a recogniser for it exists and S-2 shows that the line is right in at least 9 of 10 screens. The first candidates are pictures, icons and lists (B-11 already finds repeats). The line gives no advice: naming a layer does not change what the lint takes it for.
-  - If S-2 shows that a line is right in at least 9 of 10 cases, it can become a rule with a level in a later version (D-12, D-13).
-- **FR-9.14** One setting, "Describe what the reviewer sees", on by default, switches off the 39 inventory questions and both comparisons. The questions are then not sent.
+  - If S-2 shows that a line is right in at least 9 of 10 cases, it can become a rule with a level in a later version (D-12, D-13). *As built (Part 5):* the comparison with the layers has no code. "Judged as: ..." and the sentence of what is seen are one line, and each missing part is its own line under it. `has_cta` and `main_action` contradict each other when `has_cta` is not seen and `main_action` is `one_clear`, `several_compete` or `hard_to_find`, or `has_cta` is seen and `main_action` is `none_needed`; then no comparison line is given.
+- **FR-9.14** One setting, "Describe what the reviewer sees", on by default, switches off the 39 inventory questions and both comparisons. The questions are then not sent. *As built (Part 5):* stored in its own key, `guardrails.describe`, on by default. `screen_kind` is a picture question and is asked also when it is off.
 
 ## 6. Non-functional requirements
 
@@ -421,6 +427,27 @@ About 100 requests, about 200,000 tokens, about $0.02. 18 pages drawn with one k
 
 The limits of §8.3 hold here too.
 
+### 8.6 First runs of the built first request (2026-12-26)
+The code of this branch, with the real model and 16 pages of §8.3 to §8.5. No layers or lint findings were passed in, so this checks the first request, the main questions and the confirmation, not the lint.
+
+| What | Result |
+|---|---|
+| Speed and requests | All 16 runs finished, 0.4 to 2.8 s each, 1 or 3 requests |
+| Pages with a known fault | Clashing colours, overlap, cut-off content, placeholder text, uneven spacing and competing buttons: each flagged by its own question. Parts out of place: `uneven` and `craft` |
+| Pages without a fault | No finding, only unsure answers of the main questions, most often `engagement` and `focal_point` |
+| "Judged as" | A kind was named for 13 pages; the page with parts out of place got none. A settings screen was read as a form, so "No form field is seen" was said of it |
+| Almost empty | The empty page and a splash screen ended the run. A real splash screen with 3 or more layers goes on (FR-9.4); that part was tested without the model |
+
+### 8.7 Fourth measurements: place, and where the impact is asked (2026-12-26)
+About 570 requests, about 2.9 million tokens, about $0.30.
+
+| Question | Result |
+|---|---|
+| Is a known place the right one? 16 pages with 5 numbered parts, a known fault, 3 times each | With the wordings first planned: 18 or 19 right, 29 or 30 unclear, 0 wrong. With "Point to the marked part with this problem: …" as the second wording: 30 right, 18 unclear, 0 wrong. That wording is used |
+| Do the numbered tags change the impact? | Yes: another level on 5 of 16 pages, and on 8 of 16 when the question says to ignore the tags. So the impact is asked on the picture without tags |
+| Is the impact steady there? | The same question twice: the same level on 15 of 16 pages. All impact questions in one request: also 15 of 16 |
+| Do impact questions change the other answers of the first two requests? | No more than asking twice. 50 pages: 62 of 2,650 answers of the first request crossed a limit (60 when simply repeated), and 22 of 950 of the second (25 when repeated) |
+
 ## 9. Acceptance criteria
 
 | ID | Criterion | Covers |
@@ -490,6 +517,9 @@ Each rule has a guard in the model. Setting the guard to `false` gives a broken 
 | FR-9.4 an empty picture costs one request and gives no judgement | `inv_blank` | `G_BLANK` | Simulation |
 | FR-9.4 `blank` ends the run only when the layers agree | `inv_blank` | `G_THIN` | Simulation |
 | FR-9.6 a route never leaves out a lint finding | `inv_route` | `G_ROUTE` | Simulation |
+| FR-9.2 a run ends early only on a stopping breaker or an empty picture | `inv_goesOn` in `srs16_judge_cascade.qnt`; theorem `goes_on` in `srs16/Srs16/Budget.lean` | `G_MILD` | Simulation; Lean build |
+| FR-6.8 a new rule starts off when every older Opinion rule is off | `newFollowExhaustiveTest` in `srs20_guardrails_settings.qnt` | `G_NEW_FOLLOW` | `quint test` |
+| FR-2.4 as FR-9.1 uses it, FR-9.8, AC-27 (order in J-4) | `agree_symm`, `agree_same`, `never_other`, `needs_one_sure`, `one_sure_is_enough`, `old_never_pushed_out`, `new_only_in_free_slots` in `srs24/Srs24/FirstLook.lean` | Lean | Lean build |
 | §12 at most 3 requests when J-1 finds a stopping breaker | `inv_breakerBudget` | None, no mutant | Not tried |
 
 `quint test` also checks the reading functions and the zoom merge on fixed values (`readingTest`), the largest run of 10 requests with no third follow-up (`fullBudgetTest`), a failed follow-up after a breaker (`failedFollowUpKeepsBreakerTest`), and an empty picture (`blankTest`).
@@ -525,6 +555,19 @@ FR-4 in the cascade and in the two Lean projects:
 
 The mutant of `G_BUDGET` in the cascade model was not caught in 1,000,000 random runs, and the model before this change does not catch it in 200,000 runs either. Apalache catches it (2026-12-26, on this model): `quint verify --invariant=inv_budget --max-steps=11` finds a violation. On the model without the mutant, `all_inv` holds in every run of at most 11 steps (98 s), and `w_fullBudget` is reached within 13 steps.
 
+The first request (FR-9, Part 5):
+
+| Command (2026-12-26) | Bounds | Result |
+|---|---|---|
+| `npm run test:formal:srs16` | typecheck, 5,000 random runs of at most 25 steps, `lake build` of `specs/lean/srs16` | No violation, the build passes |
+| `npm run test:formal:srs20` | 5,000 random runs of at most 25 steps; `newFollowExhaustiveTest` 4,096 assignments of the 12 older switches, with the new rule at its defaults and all off | No violation, 3 tests pass |
+| `npm run test:formal:srs24` | as in the first table, then `lake build` of `specs/lean/srs24` | No violation, the tests and the build pass |
+| Mutant `G_MILD = false`: `quint run --invariant=inv_goesOn` | 5,000 random runs of at most 25 steps | Violated |
+| Mutant `G_NEW_FOLLOW = false`: `quint test` | as shown | `newFollowExhaustiveTest` fails |
+| Witness `w_mild` | 5,000 random runs of at most 25 steps | Reached |
+
+`w_fullBudget` of the cascade model is reached by some random runs of 30,000 and missed by others; Apalache was not re-run on this change.
+
 ### 10.3 Simplifications
 - A request asks about at most 2 judgements in the model and 3 in the product, so that three screen problems can exceed the cap.
 - All judgements of one request get the same answers, and "sure" is a yes or no instead of a confidence.
@@ -553,6 +596,7 @@ The mutant of `G_BUDGET` in the cascade model was not caught in 1,000,000 random
 | FR-6.3 (320 px) | Not covered by a model: checked by hand on a rendered card |
 | FR-9.1, FR-9.5, FR-9.7 to FR-9.14, Appendix C | Wording, explanations, the shown lines, merging, the order in J-4, settings, versions and comparing with layers: AC-23, AC-26 to AC-32. Whether the questions are any good: S-2 |
 | FR-9.6, other rows, and "never leaves out a breaker or a J-3 check" | Only the skipped main question of the wireframe row and the lint findings are modelled: AC-26 |
+| AC-27 | Six of the eight cases of FR-9.7 are built and tested. The layer count of FR-9.4 is tested (AC-25), not modelled. The comparison with the layers of FR-9.13 is not built |
 | FR-7, FR-8 | Text formatting and counting: AC-17, AC-18 |
 | NFR-2 (tokens and price), NFR-3 | Depend on the provider: S-1 |
 
@@ -574,6 +618,7 @@ The mutant of `G_BUDGET` in the cascade model was not caught in 1,000,000 random
 | `src/assets/judgeQuestions.js` | The first-look questions as a group of their own (anything in `breakers` ends a run today), a `stops` flag per breaker, a version per question, explanations; `allQuestions` must know the new group, or the wording tests do not see it; cause lists, place and impact questions |
 | `src/assets/findingTexts.js` (new) | Effects (Appendix A) and advice (Appendix B) |
 | `src/utils/judgeInventory.js` (new) | The sentence of FR-9.11 and the comparison with the kind of screen of FR-9.13. Pure |
+| `src/utils/judgeFirstLook.js` (new) | The questions of the first request, its context, the layer count of FR-9.4, the reading of the answers, the routes. Pure |
 | `src/utils/judgeFollowUp.js` (new) | Parts, questions, reading, zoom merge. Pure |
 | `src/utils/judgeCascade.js`, `judgeCombine.js` | J-1 with the new group (it reads every answer as yes/no today), `blank`, J-4 for finding questions, routes with a context for the second request only; stage J-5, `MAX_REQUESTS` 10, impact questions in J-3 |
 | `src/utils/judgePicture.js`, `src/utils/lookAt.js` | Marks on a picture. The agent's `look-at` tool does not get them |

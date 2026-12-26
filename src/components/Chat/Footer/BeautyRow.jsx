@@ -40,7 +40,8 @@ function BeautyRow({ focusMessageBox }) {
   // SRS-24 FR-6.8: with Lint off the row holds Opinion findings only, and no lint state
   const lintShown = showWanted(v2, 'lint')
   const hasResult = !!lint.result
-  const anyHidden = view.ignored.length + view.dismissed.length > 0
+  // SRS-24 FR-9.5: the lines of the judge are in the list, so they open it too
+  const anyHidden = view.ignored.length + view.dismissed.length + view.info.length > 0
   const noFindings = issues + warnings + hints === 0
   // with no lint result (failed or still waiting) there may be Opinion cards to open
   const listable = hasResult || !lintShown || !noFindings || anyHidden

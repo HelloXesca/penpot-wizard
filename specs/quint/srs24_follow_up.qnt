@@ -12,6 +12,9 @@
 // picture; SRS-16's stages are a request counter and one step that settles everything; all items of one follow-up request
 // get the same answers; a real request asks about at most 3 judgements (PER_REQ is 2 here so that 3 screen problems
 // exceed it); times and the cache are left out.
+// What the code does since SRS-24 FR-9 that this model leaves out (FR-9.2 to FR-9.4 are G_STOP, G_BLANK, G_THIN,
+// inv_noStop, inv_blank and inv_keep): a first request without breakers, its 53 questions, the merges of FR-9.7 and
+// the information lines of FR-9.5, FR-9.11 and FR-9.13.
 module srs24_follow_up {
   val G_ONLY_BAD   = true  // FR-1.2: only a settled problem of an opinion is followed up  -> inv_onlyBad
   val G_REQS       = true  // FR-1.4: at most MAX_FOLLOW follow-up requests per run        -> inv_budget

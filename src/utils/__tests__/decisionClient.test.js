@@ -6,8 +6,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  DECISION_ENDPOINTS, ASSET_KEY_RE, DecisionError, decide, judgeRoute, newAssetKey, normalizeAnswers,
+  DECISION_ENDPOINTS, ASSET_KEY_RE, DecisionError, decide, judgeRoute, newAssetKey, normalizeAnswers, buildRequest, limitKind,
 } from '../decisionClient'
+import { firstLookQuestions } from '../judgeFirstLook'
+import { breakerQuestions, confirmScreenQuestions } from '../judgeCascade'
+import { QUESTION_SET } from '../../assets/judgeQuestions'
 import { JUDGE_MODELS } from '../../assets/judgeQuestions'
 
 vi.mock('../../stores/settingsStore', () => ({
@@ -553,5 +556,79 @@ describe('SRS-16 AC-2 one judge, no fallback (FR-2.4, NFR-4)', () => {
     expect(hits).toEqual([path.join('utils', 'decisionClient.js')])
     const own = fs.readFileSync(path.join(src, 'utils/decisionClient.js'), 'utf8')
     expect(own.split('\n').filter((l) => /^import\b/.test(l) && /from ['"]\.\.\/stores/.test(l))).toEqual([])
+  })
+})
+
+describe('SRS-24 AC-31 the explanations reach the model on both routes (FR-9.12)', () => {
+  const first = { ...breakerQuestions(), ...firstLookQuestions({ findingIds: QUESTION_SET.firstLook.findings.map((f) => f.id) }) }
+  const again = confirmScreenQuestions([{ kind: 'breaker', id: 'overlap' }, { kind: 'finding', id: 'stray' }])
+  const build = (route, questions) => buildRequest({ route, model: 'm', context: CONTEXT, picture: PICTURE, questions, assetKey: 'a1' }).body
+
+  it('SRS-24 AC-31: OpenAI carries each yes/no explanation in the instruction and a description per option', () => {
+    expect(Object.keys(first)).toHaveLength(53)
+    for (const questions of [first, again]) {
+      for (const q of build('openai', questions).questions) {
+        const src = questions[q.name]
+        if (src.type === 'noul') {
+          expect(q.instructions, q.name).toContain(` Answer yes when: ${src.criteria.true}`)
+          expect(q.instructions, q.name).toContain(` Answer no when: ${src.criteria.false}`)
+        } else {
+          expect(q.choices.map((c) => c.value), q.name).toEqual(Object.keys(src.criteria))
+          expect(q.choices.every((c) => c.description), q.name).toBe(true)
+        }
+      }
+    }
+  })
+
+  it('SRS-24 AC-31: OpenRouter carries criteria.true and criteria.false of every yes/no question', () => {
+    for (const questions of [first, again]) {
+      for (const [name, q] of Object.entries(build('openrouter', questions).questions)) {
+        if (q.type !== 'noul') continue
+        expect(typeof q.criteria.true, name).toBe('string')
+        expect(typeof q.criteria.false, name).toBe('string')
+      }
+    }
+  })
+
+  it('SRS-24 AC-31: a request with all 53 passes the check of the client on both routes', async () => {
+    for (const [route, reply] of [['openrouter', OR_REPLY], ['openai', OA_REPLY]]) {
+      const f = fakeFetch(json({ ...reply, answers: route === 'openai' ? [{ name: 'blank', type: 'predicate', probability: 0.1 }] : { blank: { noul: 0.1 } } }))
+      const r = await ask({ route, questions: first, fetchImpl: f })
+      expect(r.answers.blank).toEqual({ type: 'noul', p: 0.1 })
+      expect(f.calls).toHaveLength(1)
+    }
+  })
+
+  it('SRS-24 NFR-2: the length of the questions of the first request is pinned', () => {
+    // growth raises the cost of every run; update on purpose
+    expect(JSON.stringify(build('openai', first).questions).length).toBe(17085)
+  })
+
+  it('SRS-24 FR-9.8: a refusal of a yes/no or a choice question reads as no answer and still counts as matched', () => {
+    for (const q of [QUESTIONS.hidden, QUESTIONS.first]) {
+      expect(normalizeAnswers({ q: { type: 'refusal' } }, { q })).toEqual({ answers: { q: null }, matched: 1 })
+    }
+  })
+})
+
+describe('SRS-24 R-17 the limit of the provider', () => {
+  it('SRS-24 R-17: each limit is recognised by its words; another 429 is "rate"; another status is none', () => {
+    const k = (text) => limitKind(429, text)
+    expect(k('Rate limit reached on tokens per min (TPM): Limit 60000')).toBe('tokens-per-minute')
+    expect(k('limit: TPM')).toBe('tokens-per-minute')
+    expect(k('requests per minute exceeded')).toBe('requests-per-minute')
+    expect(k('on requests per day (RPD): Limit 50')).toBe('requests-per-day')
+    expect(k('You exceeded your current quota, please check your plan and billing details.')).toBe('quota')
+    expect(k('slow down')).toBe('rate')
+    expect(k(undefined)).toBe('rate')
+    for (const status of [400, 500, undefined]) expect(limitKind(status, 'tokens per min')).toBeNull()
+  })
+
+  it('SRS-24 R-17: a refused request carries the kind of limit and no provider text in its message', async () => {
+    const body = { error: { message: 'Rate limit reached for org-secret on tokens per min (TPM)' } }
+    const err = await ask({ fetchImpl: fakeFetch(json(body, 429)) }).catch((e) => e)
+    expect(err).toBeInstanceOf(DecisionError)
+    expect(err).toMatchObject({ status: 429, limit: 'tokens-per-minute' })
+    expect(err.message).toBe('Decision request failed (HTTP 429)')
   })
 })

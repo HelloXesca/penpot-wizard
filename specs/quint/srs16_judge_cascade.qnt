@@ -6,6 +6,10 @@
 // the run goes on. Such a request runs beside J-3 and J-4, so it can also be sent after the confirm
 // request. Not in this model: "no added unit without an Opinion question" (the model always asks the
 // breakers; Budget.none_without_opinion and AC-11), which unit is chosen, the 4 questions per unit, the times.
+// Changed by SRS-24 FR-9.2, FR-9.4, 2026-12-26: "a breaker fired" (breakerHit) now means a breaker that ends the run
+// (hidden content, unreadable text, broken layout) or an almost empty picture that the layers confirm. A colour clash
+// and a first-look finding (mildHit) never end a run (G_MILD, inv_goesOn). Not in this model: the layer test of "blank"
+// (srs24_follow_up.qnt, G_THIN), which questions are in the first request, and a first request without breakers.
 // Planned sources: src/utils/judgeCascade.js (stages, budget), src/utils/decisionClient.js (the
 // one judge of a run), src/stores/beautyLintStore.js (delivery, dismissals), the beauty-judge
 // tool, and the Guardrails switches.
@@ -28,6 +32,7 @@ module srs16_judge_cascade {
   val G_ONE_JUDGE   = true  // FR-2.3: every request of a run goes to the judge the run started with
   val G_SWITCH      = true  // FR-11.2: no request and no judgement with the master or judge switch off
   val G_BREAKER     = true  // FR-3.3: a breaker ends the cascade; no later stage is asked
+  val G_MILD        = true  // SRS-24 FR-9.2: a colour clash or a first-look finding never ends the run -> inv_goesOn
   val G_TRIGGERED   = true  // FR-7.1: a check is asked only for a measurement the lint flagged
   val G_NO_CONTRAST = true  // FR-7.3: contrast is never asked
   val G_BUDGET      = true  // FR-3.6: at most CHECK_MAX check requests in a run
@@ -72,7 +77,9 @@ module srs16_judge_cascade {
   var impactAsked: Set[int] // warnings asked in a request of their own, for impact only (SRS-24)
   var softFailed: bool      // ghost: an impact-only request failed
   var softKilled: bool      // ghost: such a failure ended the run
-  var breakerHit: bool
+  var breakerHit: bool      // a breaker that ends the run fired, or the picture is almost empty (SRS-24 FR-9.2, FR-9.4)
+  var mildHit: bool         // a colour clash or a first-look finding question said yes (SRS-24 FR-9.2)
+  var endedEarly: bool      // ghost: the run finished right after its first request
   var flagged: Set[int]     // measurements the lint flags now
   var touched: Set[int]     // screens the agent created or changed in this turn
   var dismissed: Set[int]
@@ -96,7 +103,7 @@ module srs16_judge_cascade {
   action init = all {
     phase' = "idle", masterOn' = true, judgeOn' = true, setting' = "luna",
     stage' = "none", runJudge' = "luna", runScreen' = 0, runChan' = "A", runFlagged' = Set(), runId' = 0,
-    runs' = 0, reqs' = 0, asked' = Set(), impactAsked' = Set(), softFailed' = false, softKilled' = false, breakerHit' = false, flagged' = Set(), touched' = Set(),
+    runs' = 0, reqs' = 0, asked' = Set(), impactAsked' = Set(), softFailed' = false, softKilled' = false, breakerHit' = false, mildHit' = false, endedEarly' = false, flagged' = Set(), touched' = Set(),
     dismissed' = Set(), gave' = Set(), log' = Set(), dlog' = Set(),
   }
 
@@ -105,7 +112,7 @@ module srs16_judge_cascade {
     phase' = "turn", runs' = 0, touched' = Set(), gave' = Set(), stage' = "none",
     masterOn' = masterOn, judgeOn' = judgeOn, setting' = setting, runJudge' = runJudge,
     runScreen' = runScreen, runChan' = runChan, runFlagged' = runFlagged, runId' = runId, reqs' = reqs, asked' = asked,
-    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled,
+    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled, mildHit' = mildHit, endedEarly' = endedEarly,
     breakerHit' = breakerHit, flagged' = flagged, dismissed' = dismissed, log' = log, dlog' = dlog,
   }
 
@@ -118,7 +125,7 @@ module srs16_judge_cascade {
     phase' = phase, masterOn' = masterOn, judgeOn' = judgeOn, setting' = setting, stage' = stage,
     runJudge' = runJudge, runScreen' = runScreen, runChan' = runChan, runFlagged' = runFlagged, runId' = runId,
     runs' = runs, reqs' = reqs, asked' = asked, breakerHit' = breakerHit, dismissed' = dismissed,
-    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled,
+    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled, mildHit' = mildHit, endedEarly' = endedEarly,
     gave' = gave, log' = log, dlog' = dlog,
   }
 
@@ -129,7 +136,7 @@ module srs16_judge_cascade {
     phase' = phase, masterOn' = masterOn, judgeOn' = judgeOn, setting' = setting, stage' = stage,
     runJudge' = runJudge, runScreen' = runScreen, runChan' = runChan, runFlagged' = runFlagged, runId' = runId,
     runs' = runs, reqs' = reqs, asked' = asked, breakerHit' = breakerHit, touched' = touched,
-    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled,
+    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled, mildHit' = mildHit, endedEarly' = endedEarly,
     dismissed' = dismissed, gave' = gave, log' = log, dlog' = dlog,
   }
 
@@ -143,7 +150,7 @@ module srs16_judge_cascade {
       phase' = phase, stage' = stage, runJudge' = runJudge, runScreen' = runScreen, runChan' = runChan,
       runFlagged' = runFlagged, runId' = runId, runs' = runs, reqs' = reqs, asked' = asked,
       breakerHit' = breakerHit, flagged' = flagged, touched' = touched, dismissed' = dismissed,
-      impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled,
+      impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled, mildHit' = mildHit, endedEarly' = endedEarly,
       gave' = gave, log' = log, dlog' = dlog,
     }
   }
@@ -163,7 +170,7 @@ module srs16_judge_cascade {
       runChan' = ch,
     },
     stage' = "start", runJudge' = setting, runFlagged' = flagged, runId' = runId + 1,
-    runs' = runs + 1, reqs' = 0, asked' = Set(), breakerHit' = false,
+    runs' = runs + 1, reqs' = 0, asked' = Set(), breakerHit' = false, mildHit' = false, endedEarly' = false,
     impactAsked' = Set(), softFailed' = false, softKilled' = false,
     phase' = phase, masterOn' = masterOn, judgeOn' = judgeOn, setting' = setting,
     flagged' = flagged, touched' = touched, dismissed' = dismissed, gave' = gave, log' = log,
@@ -176,10 +183,13 @@ module srs16_judge_cascade {
     src.contains(stage), canAsk,
     nondet fails = Set(true, false).oneOf()
     nondet hit = Set(true, false).oneOf()
+    nondet mild = Set(true, false).oneOf()
     all {
       stage' = if (fails) "failed" else dst,
       breakerHit' = if (dst == "breakers" and not(fails)) hit else breakerHit,
+      mildHit' = if (dst == "breakers" and not(fails)) mild else mildHit,
     },
+    endedEarly' = endedEarly,
     log' = log.union(Set(req(dst, m))), reqs' = reqs + 1,
     asked' = if (m == NONE) asked else asked.union(Set(m)),
     impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled,
@@ -224,6 +234,7 @@ module srs16_judge_cascade {
       stage' = if (fails and not(G_SOFT)) "failed" else if (stage == "main") "checks" else stage,
       softFailed' = (softFailed or fails),
       softKilled' = (softKilled or (fails and not(G_SOFT))),
+      mildHit' = mildHit, endedEarly' = endedEarly,
       impactAsked' = impactAsked.union(Set(m)),
       log' = log.union(Set(req("impact", m))), reqs' = reqs + 1,
       phase' = phase, masterOn' = masterOn, judgeOn' = judgeOn, setting' = setting, runJudge' = runJudge,
@@ -239,8 +250,9 @@ module srs16_judge_cascade {
 
   // The run ends: after a breaker, or when the later stages have nothing (more) to ask.
   action finish = all {
-    or { stage == "breakers" and breakerHit, Set("main", "checks", "confirm").contains(stage) },
+    or { stage == "breakers" and (breakerHit or (not(G_MILD) and mildHit)), Set("main", "checks", "confirm").contains(stage) },
     stage' = "done",
+    endedEarly' = (endedEarly or stage == "breakers"), mildHit' = mildHit,
     phase' = phase, masterOn' = masterOn, judgeOn' = judgeOn, setting' = setting,
     runJudge' = runJudge, runScreen' = runScreen, runChan' = runChan, runFlagged' = runFlagged, runId' = runId,
     runs' = runs, reqs' = reqs, asked' = asked, breakerHit' = breakerHit, flagged' = flagged,
@@ -255,7 +267,7 @@ module srs16_judge_cascade {
     phase' = phase, masterOn' = masterOn, judgeOn' = judgeOn, setting' = setting,
     runJudge' = runJudge, runScreen' = runScreen, runChan' = runChan, runFlagged' = runFlagged, runId' = runId,
     runs' = runs, reqs' = reqs, asked' = asked, breakerHit' = breakerHit, flagged' = flagged,
-    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled,
+    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled, mildHit' = mildHit, endedEarly' = endedEarly,
     touched' = touched, dismissed' = dismissed, gave' = gave, log' = log, dlog' = dlog,
   }
 
@@ -267,7 +279,7 @@ module srs16_judge_cascade {
     nondet ks = JKEYS.powerset().oneOf()
     val out = if (G_DISMISSED) ks.exclude(dismissed) else ks
     all {
-      impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled,
+      impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled, mildHit' = mildHit, endedEarly' = endedEarly,
       dlog' = dlog.union(out.map(k => { key: k, on: switchesOn, wasDismissed: dismissed.contains(k) })),
       gave' = gave.union(out),
     },
@@ -286,7 +298,7 @@ module srs16_judge_cascade {
     phase' = phase, masterOn' = masterOn, judgeOn' = judgeOn, setting' = setting, stage' = stage,
     runJudge' = runJudge, runScreen' = runScreen, runChan' = runChan, runFlagged' = runFlagged, runId' = runId,
     runs' = runs, reqs' = reqs, asked' = asked, breakerHit' = breakerHit, flagged' = flagged,
-    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled,
+    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled, mildHit' = mildHit, endedEarly' = endedEarly,
     touched' = touched, gave' = gave, log' = log, dlog' = dlog,
   }
 
@@ -297,7 +309,7 @@ module srs16_judge_cascade {
     masterOn' = masterOn, judgeOn' = judgeOn, setting' = setting, stage' = stage,
     runJudge' = runJudge, runScreen' = runScreen, runChan' = runChan, runFlagged' = runFlagged, runId' = runId,
     runs' = runs, reqs' = reqs, asked' = asked, breakerHit' = breakerHit, flagged' = flagged,
-    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled,
+    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled, mildHit' = mildHit, endedEarly' = endedEarly,
     touched' = touched, dismissed' = dismissed, gave' = gave, log' = log, dlog' = dlog,
   }
 
@@ -308,7 +320,7 @@ module srs16_judge_cascade {
     masterOn' = masterOn, judgeOn' = judgeOn, setting' = setting, stage' = stage,
     runJudge' = runJudge, runScreen' = runScreen, runChan' = runChan, runFlagged' = runFlagged, runId' = runId,
     runs' = runs, reqs' = reqs, asked' = asked, breakerHit' = breakerHit, flagged' = flagged,
-    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled,
+    impactAsked' = impactAsked, softFailed' = softFailed, softKilled' = softKilled, mildHit' = mildHit, endedEarly' = endedEarly,
     touched' = touched, dismissed' = dismissed, gave' = gave, log' = log, dlog' = dlog,
   }
 
@@ -324,6 +336,8 @@ module srs16_judge_cascade {
   val inv_respectSwitch = log.forall(e => e.on) and dlog.forall(d => d.on)
   // FR-3.3: after a breaker fires, no other request is made in that run.
   val inv_breakerStops = log.forall(e => not(e.afterBreaker))
+  // SRS-24 FR-9.2: only what ends a run ends it: a run that finished after its first request had such a hit.
+  val inv_goesOn = endedEarly implies breakerHit
   // FR-7.1: a check is only about a measurement that was flagged when the run started.
   val inv_onlyFlagged = log.forall(e => Set("checks", "impact").contains(e.st) implies e.wasFlagged)
   // FR-7.3: contrast is never put to the judge.
@@ -345,7 +359,7 @@ module srs16_judge_cascade {
   val inv_impactMax = impactAsked.size() <= IMPACT_MAX
   // SRS-24 NFR-1: a failed impact-only request does not end the run.
   val inv_softImpact = not(softKilled)
-  val all_inv = inv_checksFirst and inv_impactMax and inv_softImpact and inv_oneJudge and inv_respectSwitch and inv_breakerStops and inv_onlyFlagged
+  val all_inv = inv_goesOn and inv_checksFirst and inv_impactMax and inv_softImpact and inv_oneJudge and inv_respectSwitch and inv_breakerStops and inv_onlyFlagged
     and inv_noContrast and inv_budget and inv_runs and inv_onlyTouched and inv_inTurn
     and inv_failStops and inv_notDismissed
 
@@ -353,6 +367,8 @@ module srs16_judge_cascade {
   val w_done = stage != "done"
   // a breaker ends a run after one request
   val w_breaker = not(stage == "done" and breakerHit and reqs == 1)
+  // SRS-24 FR-9.2: a colour clash or a finding fires and the run goes on to more requests
+  val w_mild = not(stage == "done" and mildHit and not(breakerHit) and reqs >= 2)
   // a run uses its whole budget
   val w_fullBudget = not(stage == "done" and reqs == MAX_REQ)
   // the user picks the other judge while a run is in progress

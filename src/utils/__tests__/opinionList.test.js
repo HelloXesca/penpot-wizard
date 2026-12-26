@@ -5,6 +5,7 @@ import {
   CONFIRMED_MAX, IMPACTS_MAX, emptyOpinionList, answeredQuestions, mergeRun, markStale, pruneConfirmed, opinionCard, ignoredOpinionCard, impactOfKey,
 } from '../opinionList'
 import { judgementKey, opinionIgnoreKey } from '../judgeBlock'
+import { questionVersion } from '@/assets/judgeQuestions'
 import { breakerRow, pairRow, runOf, judged } from './judgeBlockFixtures'
 
 const A = { id: 'A', name: 'Screen A' }
@@ -50,7 +51,7 @@ describe('SRS-24 AC-15 the life of an entry (FR-6.6)', () => {
     const run = runOf({ pairs: [pairRow('structure', 0.2, 0.9)] })
     const one = merge(emptyOpinionList(), run).items['A|structure']
     const two = merge(emptyOpinionList(), run, { fingerprint: 'fp2' }).items['A|structure']
-    expect(one.key).toBe(judgementKey({ question: 'structure', unitId: 'A', outcome: 'perceptual', version: run.version, fingerprint: 'fp1' }))
+    expect(one.key).toBe(judgementKey({ question: 'structure', unitId: 'A', outcome: 'perceptual', version: questionVersion('structure'), fingerprint: 'fp1' })) // SRS-24 FR-9.10
     expect(two.key).not.toBe(one.key)
     expect(two.ignoreKey).toBe(one.ignoreKey)
     expect(one.ignoreKey).toBe(opinionIgnoreKey('A', 'structure'))
@@ -186,5 +187,70 @@ describe('SRS-24 AC-19 the impact that is kept (FR-4.7)', () => {
     expect(Object.keys(s.impacts)).toHaveLength(IMPACTS_MAX)
     expect(impactOfKey(s, 'n0')).toBeNull()
     expect(impactOfKey(s, keys.at(-1))).toBe('high')
+  })
+})
+
+describe('SRS-24 finding questions and the information lines in the list', () => {
+  const found = (id, over = {}) => ({ id, type: 'noul', answer: { type: 'noul', p: 0.93 }, judge: 'flags', answered: true, outcome: 'perceptual', ...over })
+  const action = (option, over = {}) => ({ id: 'main_action', type: 'choice', option, judge: 'flags', answered: true, outcome: 'perceptual', ...over })
+  const cardOf = (row) => opinionCard(Object.values(merge(emptyOpinionList(), runOf({ findingQuestions: [row] })).items)[0])
+  const look = (lines) => ({ asked: true, blank: null, lines })
+
+  it('SRS-24 AC-14: each finding question has the name of its rule, its What and its Try; no digit', () => {
+    const want = [
+      [found('placeholder'), 'Placeholder content', 'Filler text or an empty image box is still there', 'Replace it with real content'],
+      [found('cut_off'), 'Cut-off content', 'A text or picture is cut off by its box', 'Make the box larger or the content smaller'],
+      [found('uneven'), 'One part less finished', 'One part looks less finished than the rest', undefined],
+      [found('stray'), 'Something left behind', 'Something looks left behind by accident', 'Delete it, or move it to where it belongs'],
+      [found('stretched'), 'Distorted picture', 'A picture looks stretched or squashed', 'Restore its proportions and crop it instead'],
+      [action('several_compete'), 'Unclear main action', 'Several actions look equally important', 'Keep one main button and calm the others'],
+      [action('hard_to_find'), 'Unclear main action', 'The main action is hard to find', 'Make the main action larger or stronger in colour'],
+    ]
+    for (const [row, name, message, fix] of want) {
+      const card = cardOf(row)
+      expect([card.name, card.message, card.fix?.text, card.opinion, card.level]).toEqual([name, message, fix, true, 'warning'])
+      expect(JSON.stringify([card.message, card.fix])).not.toMatch(/\d/)
+    }
+    const hint = cardOf(found('stray', { judge: 'unsure', outcome: 'unsureItem' }))
+    expect([hint.level, hint.message, hint.fix]).toEqual(['hint', 'Not sure: something looks left behind by accident', undefined])
+  })
+
+  it('SRS-24 AC-15: an answered finding question replaces its entry; an unanswered one keeps it', () => {
+    const s = merge(emptyOpinionList(), runOf({ findingQuestions: [found('placeholder'), action('hard_to_find')] }))
+    expect(levels(s)).toEqual({ 'A|placeholder': 'warning', 'A|main_action': 'warning' })
+    expect(s.items['A|main_action'].option).toBe('hard_to_find')
+    const later = merge(s, runOf({ findingQuestions: [
+      found('placeholder', { judge: 'fine', outcome: 'nothing' }), action(null, { judge: 'unsure', answered: false, outcome: 'nothing' })] }))
+    expect(levels(later)).toEqual({ 'A|main_action': 'warning' })
+  })
+
+  it('SRS-24 AC-15: a run on an almost empty picture keeps every entry and says it was not judged', () => {
+    const s = merge(emptyOpinionList(), first())
+    const after = merge(s, runOf({ notJudged: true, firstLook: look(['Not judged: the picture is almost empty.']), breakers: [breakerRow('overlap', 0.02, 'nothing')] }))
+    expect(after.items).toEqual(s.items)
+    expect(after.info.A.lines).toEqual(['Not judged: the picture is almost empty.'])
+    expect(markStale(after).info).toEqual({})
+  })
+
+  it('SRS-24 AC-26: the lines of a screen are replaced by a later first look and kept by a run without one', () => {
+    const s = merge(emptyOpinionList(), runOf({ firstLook: look(['Judged as: a form.']) }))
+    expect(s.info.A).toMatchObject({ screenId: 'A', screenName: 'Screen A', pageId: 'p1', lines: ['Judged as: a form.'] })
+    expect(merge(s, runOf({ pairs: [fine('structure')], firstLook: null })).info).toEqual(s.info)
+    expect(merge(s, runOf({ firstLook: look([]) })).info).toEqual({})
+    const only = markStale(s)
+    expect([only.info, markStale(only) === only]).toEqual([{}, true])
+  })
+})
+
+describe('SRS-24 FR-9.5 the information lines of a run that is out of date', () => {
+  const look = { lines: ['Judged as: a form.'] }
+  it('SRS-24 FR-9.5: they are not stored, and the old lines of the screen go', () => {
+    const before = merge(emptyOpinionList(), runOf({ firstLook: look }))
+    expect(before.info.A.lines).toEqual(look.lines)
+    const both = merge(before, runOf({ firstLook: look }), { screen: B })
+    const after = merge(both, runOf({ firstLook: { lines: ['Judged as: a tool.'] } }), { stale: true })
+    expect(Object.keys(after.info)).toEqual(['B'])
+    expect(merge(emptyOpinionList(), runOf({ firstLook: look }), { stale: true }).info).toEqual({})
+    expect(merge(before, runOf({ firstLook: null }), { stale: true }).info).toEqual({})
   })
 })

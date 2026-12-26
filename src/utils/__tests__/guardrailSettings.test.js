@@ -3,7 +3,7 @@ import '@/stores/__tests__/beautyMemoryStorage'; // FIRST: Node 26 hides jsdom's
 import { describe, it, expect } from 'vitest';
 import {
   emptyGuardrailsV2, decodeGuardrailsV2, normaliseGuardrailsV2, typeOn, levelSwitch, withTypeOn, withLevelSwitch,
-  migrateGuardrails, unlockShow, GUARDRAILS_V2_KEY,
+  migrateGuardrails, unlockShow, newRulesFollow, GUARDRAILS_V2_KEY,
 } from '../guardrailSettings';
 import { GUARDRAIL_RULES, LEVELS, COLUMNS, CONFIRMED_WARNING_RULES } from '../guardrailRules';
 import { askSet, lintRuleIds } from '../guardrailRouting';
@@ -237,7 +237,7 @@ describe('SRS-24 AC-16 Show me is live', () => {
         cases += 1;
       }
     }
-    expect(cases).toBe(17 * 16);
+    expect(cases).toBe(22 * 16 + 4); // SRS-24 FR-9.9: five finding rules with two levels, main_action with one
   });
 
   it('SRS-24 AC-16: the migration from the old settings shows an Opinion level only when Send or End is on', () => {
@@ -245,5 +245,38 @@ describe('SRS-24 AC-16 Show me is live', () => {
     for (const r of OPINION) for (const l of r.reports) expect(sw(hidden, r.id, l, 'show')).toBe(false);
     const shown = mig({ judge: true });
     for (const r of OPINION) for (const l of r.reports) expect(sw(shown, r.id, l, 'show'), `${r.id} ${l}`).toBe(l !== 'hint');
+  });
+});
+
+describe('SRS-24 AC-28 new rules respect a user who turned every rule off (FR-6.8)', () => {
+  const opinion = GUARDRAIL_RULES.filter((r) => r.type === 'opinion');
+  const older = opinion.filter((r) => r.kind !== 'finding');
+  const added = opinion.filter((r) => r.kind === 'finding');
+  const allOff = (rules) => rules.reduce((v, r) => r.reports.reduce((w, l) => COLUMNS.reduce((x, c) => withLevelSwitch(x, r.id, l, c, false), w), v), emptyGuardrailsV2());
+  const on = (v) => added.flatMap((r) => r.reports.flatMap((l) => COLUMNS.filter((c) => levelSwitch(v, r.id, l, c))));
+
+  it('SRS-24 AC-28: every old rule off gives the six off at every reported level and column, once', () => {
+    expect([older.length, added.length]).toEqual([13, 6]);
+    const before = allOff(older);
+    expect(on(before).length).toBeGreaterThan(0);
+    const after = newRulesFollow(before);
+    expect(on(after)).toEqual([]);
+    expect(newRulesFollow(after)).toBe(after);
+    for (const mode of ['request', 'end']) {
+      const a = askSet(after, mode);
+      expect([a.breakers, a.pairs, a.findings]).toEqual([[], [], []]);
+      expect(a.checkRules).toEqual(askSet(before, mode).checkRules);
+    }
+  });
+
+  it('SRS-24 AC-28: one old rule with only one switch on leaves the new rules as they are', () => {
+    for (const column of COLUMNS) {
+      const v = withLevelSwitch(allOff(older), 'J:craft', 'hint', column, true);
+      expect(newRulesFollow(v), column).toBe(v);
+    }
+    const own = withLevelSwitch(emptyGuardrailsV2(), 'J:stray', 'warning', 'end', true);
+    expect(newRulesFollow(own)).toBe(own);
+    const e = emptyGuardrailsV2();
+    expect(newRulesFollow(e)).toBe(e);
   });
 });

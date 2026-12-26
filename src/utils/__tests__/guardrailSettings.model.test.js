@@ -1,11 +1,13 @@
 // SRS-20 AC-12, section 10, R-7: the JavaScript migration against the Quint model
 // specs/quint/srs20_guardrails_settings.qnt (oldEff, newEff, typeOk, inv_keepOff, ALL_OLD, migratedOk,
 // run migrationExhaustiveTest). Bounds: all 65,536 old combinations of the model (8 old globals, Show and Suggest of
-// three lint rules, one judge model, one provider), 5 rules, 3 columns, every reported level; plus all 35 rules on
+// three lint rules, one judge model, one provider), 5 rules, 3 columns, every reported level; plus all 41 rules on
 // 203 sampled old settings (3 hand-made, 200 seeded random). A passing bounded check is evidence, not proof.
 import '@/stores/__tests__/beautyMemoryStorage'; // FIRST
 import { describe, it, expect } from 'vitest';
-import { decodeGuardrailsV2, migrateGuardrails, typeOn, levelSwitch } from '../guardrailSettings';
+import {
+  decodeGuardrailsV2, migrateGuardrails, typeOn, levelSwitch, emptyGuardrailsV2, withLevelSwitch, newRulesFollow,
+} from '../guardrailSettings';
 import { GUARDRAIL_RULES, LEVELS, COLUMNS, ruleById } from '../guardrailRules';
 import { BEAUTY_RULES, switchesFor } from '../beautyRulesInfo';
 import { rng } from '@/plugin/__tests__/beautyFixtures';
@@ -104,7 +106,7 @@ describe('SRS-20 AC-12 migration against the Quint model', () => {
     expect(failures).toEqual([]);
   }, 30000);
 
-  it('SRS-20 AC-12 FR-11.2, FR-11.3: all 35 rules, on sampled old settings', () => {
+  it('SRS-20 AC-12 FR-11.2, FR-11.3: all 41 rules, on sampled old settings', () => {
     const table = GUARDRAIL_RULES.map((r) => ({ id: r.id, lint: r.type === 'lint', reports: r.reports, confirmed: r.confirmed }));
     const lintIds = BEAUTY_RULES.map((b) => b.id);
     const failures = [];
@@ -138,5 +140,37 @@ describe('SRS-20 AC-12 migration against the Quint model', () => {
       run(o, rules);
     }
     expect(failures).toEqual([]);
+  });
+});
+
+describe('SRS-24 AC-28 the second one-time change against the Quint model (newFollowExhaustiveTest)', () => {
+  const opinion = GUARDRAIL_RULES.filter((r) => r.type === 'opinion');
+  const older = opinion.filter((r) => r.kind !== 'finding');
+  const added = opinion.filter((r) => r.kind === 'finding');
+  const cells = (rules) => rules.flatMap((r) => r.reports.flatMap((l) => COLUMNS.map((c) => [r.id, l, c])));
+  const read = (v, keys) => keys.map(([id, l, c]) => levelSwitch(v, id, l, c));
+  // Quint followVal: a new rule's switch is off when every old Opinion rule is off, else as stored
+  const model = (v) => {
+    const oldOff = read(v, cells(older)).every((x) => !x);
+    return read(v, cells(added)).map((x) => (oldOff ? false : x));
+  };
+
+  it('SRS-24 AC-28: on 500 seeded settings and on the all-off one, newRulesFollow is the model\'s rule', () => {
+    let allOffSeen = 0;
+    for (let seed = 0; seed <= 500; seed++) {
+      const r = rng(seed + 1);
+      // most seeds switch old rules off one by one, so "every old rule off" is reached often
+      const offShare = seed === 0 || seed % 3 === 0 ? 1 : r();
+      let v = emptyGuardrailsV2();
+      for (const [id, l, c] of cells(opinion)) {
+        const isNew = added.some((x) => x.id === id);
+        v = withLevelSwitch(v, id, l, c, isNew ? r() < 0.5 : r() >= offShare);
+      }
+      const after = newRulesFollow(v);
+      expect(read(after, cells(added)), `seed ${seed}`).toEqual(model(v));
+      expect(read(after, cells(older))).toEqual(read(v, cells(older)));
+      if (read(v, cells(older)).every((x) => !x)) allOffSeen++;
+    }
+    expect(allOffSeen).toBeGreaterThan(100);
   });
 });

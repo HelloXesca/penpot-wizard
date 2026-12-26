@@ -37,6 +37,8 @@ const BREAKERS = new Set(QUESTION_SET.breakers.map((b) => b.id));
 const MAIN = new Map(QUESTION_SET.main.map((q) => [q.id, q]));
 const TWINS = new Set(QUESTION_SET.main.filter((q) => q.twin).map((q) => q.twin.id));
 const CHECKS = new Map(QUESTION_SET.checks.map((c) => [c.id, c]));
+// SRS-24: the finding questions and the two yes/no picture questions; the inventory answers unclear, so no line says it
+const LOOKS = new Set([...QUESTION_SET.firstLook.findings.filter((q) => q.type === 'noul').map((q) => q.id), 'blank', 'wireframe']);
 
 /** A confident "fine" answer for a question name, also for its __r1 / __r2 forms. */
 export function cleanAnswer(name) {
@@ -50,6 +52,10 @@ export function cleanAnswer(name) {
     return { type: 'noul', p: c.yes === 'fine' ? 0.95 : 0.03 };
   }
   if (base === 'balance_applies') return { type: 'noul', p: 0.95 };
+  if (LOOKS.has(base)) return { type: 'noul', p: 0.02 };
+  if (base === 'main_action' || base === 'main_action_b') return { type: 'choice', value: 'one_clear', confidence: 0.9, probabilities: {} };
+  if (base === 'screen_kind') return { type: 'choice', value: 'other', confidence: 0.9, probabilities: {} };
+  if (base.startsWith('has_')) return { type: 'noul', p: 0.5 };
   return null;
 }
 
@@ -58,7 +64,7 @@ export const score = (s, confidence = 0.9) => ({ type: 'score', score: s, confid
 
 export const stageOf = (names) => {
   if (names.some((n) => /__r[12]$/.test(n))) return 'J-4';
-  if (names.some((n) => BREAKERS.has(n))) return 'J-1';
+  if (names.some((n) => BREAKERS.has(n)) || names.includes('blank')) return 'J-1';
   if (names.includes('calm')) return 'J-2';
   return 'J-3';
 };

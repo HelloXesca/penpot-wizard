@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { LINT_EFFECTS, OPINION_EFFECTS, VARIANT_EFFECTS, EFFECT_MAX_CHARS, effectOf } from '../findingTexts'
+import { LINT_EFFECTS, OPINION_EFFECTS, VARIANT_EFFECTS, EFFECT_MAX_CHARS, FINDING_QUESTION_TEXT, findingText, effectOf } from '../findingTexts'
 import { GUARDRAIL_RULES } from '@/utils/guardrailRules'
 import { BEAUTY_RULES, ruleName } from '@/utils/beautyRulesInfo'
 import { lintFixtures } from '@/utils/guardrailExportFixtures'
@@ -84,6 +84,21 @@ describe('SRS-24 AC-13 Opinion effects', () => {
       expect(effect.endsWith('.'), id).toBe(true)
       expect(SRS, id).toMatch(new RegExp(`\\| ${id} \\| [^|]+ \\| ${effect.replace(/\./g, '\\.')} \\|`))
     }
+  })
+
+  it('SRS-24 AC-13: every finding question has a What, and all but uneven a Try', () => {
+    const ids = ['placeholder', 'cut_off', 'uneven', 'main_action', 'stray', 'stretched']
+    expect(Object.keys(FINDING_QUESTION_TEXT)).toEqual(ids)
+    for (const id of ids) {
+      const rows = id === 'main_action' ? ['several_compete', 'hard_to_find'].map((o) => findingText(id, o)) : [findingText(id)]
+      for (const row of rows) {
+        expect(row.what.length, id).toBeGreaterThan(0)
+        expect(Boolean(row.fix), id).toBe(id !== 'uneven')
+        expect(SRS, id).toContain(row.what)
+      }
+    }
+    expect(findingText('main_action', 'one_clear')).toBeNull()
+    expect(findingText('__proto__')).toBeNull()
   })
 
   it('SRS-24 AC-13: the effect of J:structure', () => {

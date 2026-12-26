@@ -31,6 +31,10 @@
 //   w_opinionShown and w_listWithoutLint, run unlockExhaustiveTest.
 //   Not covered here: the list itself (SRS-24 FR-6.5 to FR-6.7, FR-6.9), checked by unit tests.
 //
+// Changed by SRS-24 FR-6.8, new rules, 2026-12-26: when every older Opinion rule is off, the switches of a new rule
+//   are stored off (followVal). New guard G_NEW_FOLLOW, run newFollowExhaustiveTest. The state machine keeps its
+//   five rules; the new rule is checked on its own.
+//
 // Sources the model is written against (as they are on main, 2026-12-20, and as SRS-20 changes them):
 //   src/stores/settingsStore.js (GUARDRAILS_DEFAULTS, decodeGuardrails, activeRuleIds, judgeEnabled)
 //   src/utils/beautySuggestions.js (eligibleSuggestions, allFindingsForCheck), src/stores/beautyReview.js (decide)
@@ -39,7 +43,7 @@
 //   The approved mock (canvas 17432a76…, Main.dc.html, Models.dc.html).
 //
 // Abstractions
-//   RULES 0..4: rules 0, 1 and 2 are Lint, rules 3 and 4 are Opinion (the product has 22 and 13).
+//   RULES 0..4: rules 0, 1 and 2 are Lint, rules 3 and 4 are Opinion (the product has 22 and 19).
 //   LV 0..2: Issue, Warning, Hint. Each rule reports only some levels (REPORTS), as in the product.
 //   A finding is (rule, level). Turn context (touched shapes, baseline, stale) is SRS-15's model and
 //   is folded into "present": a present finding has already passed those tests. A confirmed hint
@@ -63,6 +67,7 @@ module srs20_guardrails_settings {
   val G_CONFIRM_GATE   = true  // FR-5.6, D-19: a confirmed Warning exists only while opinions can run        -> inv_runGate
   val G_RULE_ACTIVE    = true  // FR-6.2, D-4: a rule with every live switch off is not run                   -> inv_runGate
   val G_KEEP_OFF       = true  // SRS-24 FR-6.8: after the update Show me is never the only switch on           -> inv_keepOff
+  val G_NEW_FOLLOW     = true  // SRS-24 FR-6.8: new rules start off when every old Opinion rule is off -> newFollowExhaustiveTest
   val G_UNREPORTED     = true  // FR-4.4, D-3: a level the rule does not report has no switch                  -> inv_unreportedInert
   val G_RULE_AGG       = true  // FR-3.4: a rule row's tri-state reads all its live levels                     -> inv_ruleAgg, inv_headerCompose
   val G_FILTER_ONLY    = true  // FR-3.5: a header switch acts only on the rules the filter shows              -> inv_bulkScoped
@@ -170,6 +175,15 @@ module srs20_guardrails_settings {
     if (k._1 == "show" and needsJudge(k._2, k._3) and reported(k._2, k._3))
       k._3 != HINT and (not(G_KEEP_OFF) or m.get(("send", k._2, k._3)) or m.get(("end", k._2, k._3)))
     else m.get(k)
+
+  // SRS-24 FR-6.8, new rules: one new finding rule that reports Warning and Hint; rules 3 and 4 are the older
+  // Opinion rules. Its switches are (column, level). Called after unlockVal, as the store does.
+  pure val NEW_KEYS = tuples(COLS, Set(WARN, HINT))
+  pure val NEW_DEFAULT: (str, int) -> bool = NEW_KEYS.mapBy(k => (k._1 == "show" and k._2 == WARN) or k._1 == "send")
+  pure val NEW_OFF: (str, int) -> bool = NEW_KEYS.mapBy(k => false)
+  pure def oldOff(m: Key -> bool): bool = Set(3, 4).forall(r => not(ruleActive(m, r)))
+  pure def followVal(m: Key -> bool, n: (str, int) -> bool, k: (str, int)): bool =
+    if (G_NEW_FOLLOW and oldOff(m)) false else n.get(k)
 
   // ---- migration from the SRS-15 / SRS-16 settings (FR-11)
   // What the old settings did for (column, rule, level). A confirmed hint reached the agent while
@@ -567,6 +581,21 @@ module srs20_guardrails_settings {
       LV.filter(l => l != HINT and needsJudge(r, l) and reported(r, l) and (before.get(("send", r, l)) or before.get(("end", r, l))))
         .forall(l => after.get(("show", r, l))),
     }
+  // all 4,096 assignments of the 12 reported switches of rules 3 and 4, with the new rule at its defaults and all off
+  pure val OLD_SWITCHES: Set[Key] = KEYS.filter(k => (k._2 == 3 or k._2 == 4) and reported(k._2, k._3))
+  pure def followOk(on: Set[Key], n: (str, int) -> bool): bool =
+    val m = KEYS.mapBy(k => on.contains(k))
+    val after = NEW_KEYS.mapBy(k => followVal(m, n, k))
+    and {
+      oldOff(m) implies NEW_KEYS.forall(k => not(after.get(k))),
+      not(oldOff(m)) implies after == n,
+      NEW_KEYS.mapBy(k => followVal(m, after, k)) == after,
+    }
+  run newFollowExhaustiveTest = all {
+    assert(OLD_SWITCHES.size() == 12),
+    assert(OLD_SWITCHES.powerset().forall(on => followOk(on, NEW_DEFAULT) and followOk(on, NEW_OFF))),
+  }
+
   run unlockExhaustiveTest = all {
     assert(tuples(BOOLS, BOOLS, BOOLS, BOOLS, BOOLS, BOOLS).size() == 64),
     assert(Set(2, 3, 4).forall(r => tuples(BOOLS, BOOLS, BOOLS, BOOLS, BOOLS, BOOLS).forall(g => unlockOk(r, g)))),
