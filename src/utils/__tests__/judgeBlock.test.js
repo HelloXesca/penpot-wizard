@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   JUDGEMENT_MAX, JUDGEMENT_MAX_CHARS, UNSURE_MAX, JUDGE_KEY_RE, LABELS, BREAKER_TEXT, PAIR_TEXT, JUDGE_MESSAGES,
   unitFingerprint, judgementKey, collectJudgements, formatJudgementsBlock, profileLine, judgeResultText,
-  summaryLine, givenRecord, judgeRuleId, isJudgeRule,
+  summaryLine, givenRecord, judgeRuleId, isJudgeRule, ownKey, opinionIgnoreKey,
 } from '../judgeBlock';
 import { BREAKER } from '../judgeCascade';
 import { toAgent } from '../judgeCombine';
@@ -662,3 +662,21 @@ describe('SRS-20 AC-5 channel switches for own judgements', () => {
     expect(t).toContain('Not checked, turned off in Settings > Guardrails: Hidden content, Broken layout.');
   });
 });
+
+describe('SRS-24 AC-15 an ignore from the list (FR-6.5)', () => {
+  it('SRS-24 AC-15: an ignore by screen and question keeps the own item out in both channels, whatever the fingerprint', () => {
+    const run = runOf({ pairs: [pairRow('structure', 0.2, 0.9)] })
+    const ignored = { [opinionIgnoreKey(SCREEN.id, 'structure')]: { rule: 'J:structure' } }
+    for (const channel of ['A', 'B']) for (const fingerprint of ['fp1', 'fp2']) {
+      expect(collectJudgements(run, collectOpts({ channel, fingerprint })).items).toHaveLength(1)
+      const got = collectJudgements(run, collectOpts({ channel, fingerprint, ignored }))
+      expect(got.items).toEqual([])
+      expect(got.leftOut.closed).toBe(1)
+    }
+  })
+
+  it('SRS-24 AC-15: ownKey is the key collectJudgements gives', () => {
+    const run = runOf({ pairs: [pairRow('structure', 0.2, 0.9)] })
+    expect(collectJudgements(run, collectOpts()).items[0].key).toBe(ownKey(run, SCREEN.id, run.pairs[0], 'fp1'))
+  })
+})

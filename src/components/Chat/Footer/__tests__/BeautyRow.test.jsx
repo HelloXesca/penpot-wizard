@@ -14,6 +14,8 @@ vi.mock('@/stores/activeConversationStore', () => ({ $activeConversationFull: at
 const store = await import('@/stores/beautyLintStore')
 const settings = await import('@/stores/settingsStore')
 const { setOld, setAll, setType, setSwitch } = await import('@/stores/__tests__/guardrailsTestKit')
+const { breakerRow, pairRow, runOf, judged } = await import('@/utils/__tests__/judgeBlockFixtures')
+const { emptyGuardrailsV2, withLevelSwitch, withTypeOn } = await import('@/utils/guardrailSettings')
 const { $streamingMessage } = await import('@/stores/streamingMessageStore')
 const { sendUserMessage } = await import('@/stores/conversationActionsStore')
 const { $draftRequest } = await import('@/stores/messageDraftStore')
@@ -118,6 +120,7 @@ describe('SRS-20 AC-5 the list follows Show me (FR-5.2)', () => {
     expect(keysShown()).toBe(2)
     act(() => setSwitch(settings, 'B-2', 'warning', 'show', false))
     expect(keysShown()).toBe(1)
+    // the row goes because setOld leaves Opinion off (SRS-24 FR-6.8)
     act(() => setType(settings, 'lint', false))
     expect(row()).toBeNull()
     expect(store.$beautyView.get().visible).toEqual([])
@@ -340,5 +343,144 @@ describe('SRS-24 AC-14 the card of a lint finding without a run (FR-6.1 to FR-6.
     expect(c.textContent).toContain('Line length')
     expect(c.textContent).toContain('The eye loses its place between lines that are too long or too short.')
     expect(c.textContent).not.toContain('Try:')
+  })
+})
+
+describe('SRS-24 AC-14 to AC-16 Opinion findings in the list (FR-6.1 to FR-6.9)', () => {
+  const open = () => click(q('button[aria-controls="beauty-list"]'))
+  const cards = () => [...container.querySelectorAll('[data-testid="beauty-finding"]')]
+  const headings = () => [...container.querySelectorAll('h3')].map((h) => h.textContent)
+  const run = (over = {}) => runOf({ pairs: [pairRow('structure', 0.2, 0.9)], ...over })
+  const record = (r = run()) => act(() => {
+    store.recordOpinionRun({ run: r, screen: { id: 'u1', name: 'Pricing' }, pageId: 'p', fingerprint: 'fp1', startedAt: Date.now() })
+  })
+  const set = (fn) => act(() => settings.$guardrailsV2.set(fn(settings.$guardrailsV2.get())))
+
+  beforeEach(() => {
+    store.__reloadBeautyFile('f24row')
+    act(() => settings.$guardrailsV2.set(emptyGuardrailsV2()))
+  })
+
+  it('SRS-24 AC-14: an Opinion Warning shows name, screen, What, Why it matters and its source, with no Try and no number', () => {
+    setLint([])
+    record()
+    render(); open()
+    const card = cards()[0]
+    expect([...card.children].map((c) => c.textContent)).toEqual([
+      'WarningUnclear structure',
+      'Pricing',
+      'What: The layout has no clear, orderly structure, or looks too dense.',
+      'Why it matters: People cannot see how the content is organised.',
+      'Source: Opinion, can be wrong',
+      'ShowIgnore',
+    ])
+    expect(card.textContent).not.toMatch(/\d|J:|structure_twin|Try/)
+  })
+
+  it('SRS-24 AC-14: an Issue has the hidden word Issue; a Hint reads "Not sure" and sits in the collapsed hints', () => {
+    setLint([])
+    record(runOf({ breakers: [breakerRow('clash', 0.9)], pairs: [pairRow('structure', 0.5, 0.5, 'unsureItem')] }))
+    set((v2) => withLevelSwitch(v2, 'J:structure', 'hint', 'show', true))
+    render()
+    expect(byText('Beauty check: 1 issue, 0 warnings, 1 hint')).toBeTruthy()
+    open()
+    expect(headings()).toEqual(['Issues (1)'])
+    expect(cards()[0].querySelector('span').textContent).toBe('Issue')
+    click(byText('Show 1 hint'))
+    expect(cards()[1].textContent).toContain('What: Not sure: the layout has no clear')
+  })
+
+  it('SRS-24 AC-15: Show selects the screen; Ignore moves the card to Ignored and Restore brings it back', async () => {
+    const send = vi.fn(async () => ({ success: true }))
+    store.__setBeautyTransport(send)
+    setLint([])
+    record()
+    render(); open()
+    await act(async () => { byText('Show').click() })
+    expect(send).toHaveBeenCalledWith(ClientQueryType.FOCUS_SHAPES, expect.objectContaining({ shapeIds: ['u1'] }))
+    click(byText('Ignore'))
+    click(byText('Not a problem'))
+    expect(cards()).toHaveLength(0)
+    expect(container.textContent).toContain('1 ignored')
+    click(byText('Show ignored'))
+    expect(cards()[0].textContent).toContain('Unclear structure')
+    click(byText('Restore'))
+    expect(headings()).toEqual(['Warnings (1)'])
+  })
+
+  it('SRS-24 AC-15: an out of date tag; the button asks the agent about an Issue alone', () => {
+    setLint([])
+    act(() => store.recordOpinionRun({
+      run: runOf({ breakers: [breakerRow('clash', 0.9)] }), screen: { id: 'u1', name: 'Pricing' }, pageId: 'p', fingerprint: 'fp1', startedAt: 0,
+    }))
+    render(); open()
+    expect(cards()[0].textContent).toContain('May be out of date')
+    click(byText('Ask the agent to fix these'))
+    expect($draftRequest.get().text).toContain('- Colours clash (opinion, can be wrong), Pricing: Some colours clash with each other. Screen: "Pricing" (id u1)')
+  })
+
+  it('SRS-24 AC-15: a confirmed hint is one card under Warnings; Check again only lints', async () => {
+    const runner = vi.fn(async (req) => ({ ...result([]), requestId: req.requestId }))
+    store.setLintRunner(runner)
+    const yes = judged({ rule: 'B-7', level: 'hint', over: { key: 'k9' } })
+    setLint([F('k9', { rule: 'B-7', level: 'hint' })])
+    record(runOf({ entries: [yes] }))
+    render(); open()
+    expect(headings()).toEqual(['Warnings (1)'])
+    expect(cards()).toHaveLength(1)
+    expect(cards()[0].textContent).toContain('Source: Measured, and visible to the decision model')
+    await act(async () => { byText('Check again').click() })
+    expect(runner).toHaveBeenCalledTimes(1)
+  })
+
+  it('SRS-24 AC-15: By unit puts the card under its screen, or under Opinion when the screen is no unit', () => {
+    setLint([])
+    record()
+    render(); open()
+    click(q('input[role="switch"]'))
+    expect(q('[role="tree"]').textContent).toContain('Pricing: 1 warning')
+    setLint([], { units: [] })
+    expect(headings()).toEqual(['Opinion (1)'])
+  })
+
+  it('SRS-24 AC-16: with Lint off the row holds the Opinion findings, with no Check again and no lint state', () => {
+    set((v2) => withTypeOn(v2, 'lint', false))
+    render()
+    expect(row().textContent).toBe('Beauty check: no findings')
+    record()
+    expect(row().textContent).toBe('Beauty check: 1 warning, 0 hints')
+    open()
+    expect(cards()).toHaveLength(1)
+    expect(byText('Check again')).toBeFalsy()
+    expect(q('input[role="switch"]')).toBeNull()
+    set((v2) => withLevelSwitch(v2, 'J:structure', 'warning', 'show', false))
+    expect(cards()).toHaveLength(0)
+  })
+
+  it('SRS-24 AC-16: with every Show me of Opinion off and Lint off there is no row', () => {
+    render()
+    act(() => setAll(settings, 'show', false, { type: 'opinion' }))
+    set((v2) => withTypeOn(v2, 'lint', false))
+    expect(row()).toBeNull()
+  })
+
+  it.each(['failed', 'waiting', 'checking'])('SRS-24 AC-14: with Lint on and no lint result (%s), the Opinion cards can be opened', (status) => {
+    act(() => store.$beautyLint.set({ ...store.$beautyLint.get(), result: null, status }))
+    record()
+    render(); open()
+    expect(cards().map((c) => c.textContent).join()).toContain('Unclear structure')
+  })
+
+  it('SRS-24 AC-15 FR-6.7: the card of a confirmed hint has the word and the icon of a Warning', () => {
+    setLint([['k1', 'B-7', 'hint'], ['k2', 'B-4', 'warning'], ['k3', 'B-7', 'hint']].map(([k, rule, level]) => F(k, { rule, level, message: `message ${k}` })))
+    set((v2) => withLevelSwitch(v2, 'B-7', 'hint', 'show', true))
+    record(runOf({ entries: [judged({ rule: 'B-7', level: 'hint', over: { key: 'k1' } })] }))
+    render(); open()
+    click(byText('Show 1 hint'))
+    const [confirmedCard, warningCard, hintCard] = ['k1', 'k2', 'k3'].map((k) => cards().find((c) => c.textContent.includes(`message ${k}`)))
+    const icon = (c) => c.querySelector('svg').innerHTML
+    expect(confirmedCard.querySelector('span').textContent).toBe('Warning')
+    expect(icon(confirmedCard)).toBe(icon(warningCard))
+    expect(icon(confirmedCard)).not.toBe(icon(hintCard))
   })
 })

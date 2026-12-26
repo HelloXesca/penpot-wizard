@@ -92,7 +92,7 @@ function buildLint() {
     const reports = LEVELS.filter((l) => r.levels.includes(l) || confirmed.includes(l));
     // FR-11.7, FR-4.4: defaults for every level, reported or not
     const defaults = Object.fromEntries(LEVELS.map((l) => [l, confirmed.includes(l)
-      ? { show: false, send: r.suggest, end: false }
+      ? { show: true, send: r.suggest, end: false }
       : { show: r.show, send: l !== 'hint' && r.suggest, end: false }]));
     return { id: r.id, type: 'lint', topic, name: r.name, summary: r.description, reports, confirmed, defaults, slug: ruleSlug(r.id) };
   });
@@ -110,7 +110,7 @@ function buildOpinion() {
     const info = OPINION_INFO[q.id];
     if (!info) throw new Error(`guardrailRules: opinion rule ${q.id} has no info`);
     const id = `J:${q.id}`; // same as judgeRuleId(q.id)
-    const defaults = Object.fromEntries(LEVELS.map((l) => [l, { show: false, send: true, end: false }]));
+    const defaults = Object.fromEntries(LEVELS.map((l) => [l, { show: l !== 'hint', send: true, end: false }]));
     return { id, type: 'opinion', kind, question: q.id, topic: info.topic, name: info.name, summary: info.summary, reports, confirmed: [], defaults, slug: ruleSlug(id) };
   });
 }
@@ -128,13 +128,6 @@ const BY_ID = new Map(GUARDRAIL_RULES.map((r) => [r.id, r]));
 export const ruleById = (id) => BY_ID.get(id);
 export const isReported = (ruleId, level) => !!BY_ID.get(ruleId)?.reports.includes(level);
 export const isConfirmedWarning = (ruleId, level) => !!BY_ID.get(ruleId)?.confirmed.includes(level);
-
-/** FR-3.6: Show me is locked off on Opinion rules and on a confirmed Warning (Quint lockedSpec). */
-export function isLocked(ruleId, level, column) {
-  const rule = BY_ID.get(ruleId);
-  if (!rule || column !== 'show') return false;
-  return rule.type === 'opinion' || rule.confirmed.includes(level);
-}
 
 export const GUARDRAILS_INDEX_URL = 'https://aipenpotwizard.app/guardrails';
 /** FR-12.2 */

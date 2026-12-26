@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { GUARDRAIL_RULES, ruleById, LEVELS } from '../guardrailRules';
 import { emptyGuardrailsV2, levelSwitch, withLevelSwitch, withTypeOn } from '../guardrailSettings';
 import {
-  COLUMN_INFO, LOCK_TITLE_OPINION, LOCK_TITLE_CONFIRMED, filterButtons, typeCount, topicGroups, liveLevels, isMultiLevel,
-  aggOf, ruleAgg, headerAgg, headerHasLive, ariaChecked, clickRule, clickHeader, lockTitle, levelSwitchLabel,
+  COLUMN_INFO, filterButtons, typeCount, topicGroups, liveLevels, isMultiLevel,
+  aggOf, ruleAgg, headerAgg, ariaChecked, clickRule, clickHeader, levelSwitchLabel,
   ruleControlLabel, headerControlLabel, opinionStatus, inFilter,
 } from '../guardrailTableView';
 
@@ -44,11 +44,11 @@ describe('SRS-20 AC-3 the Guardrails table view', () => {
     expect(COLUMN_INFO[2].description).toBe('Sent again when the agent finishes, if still open. Costs one more agent reply per message');
   });
 
-  it('SRS-20 AC-3 FR-3.4, FR-4.4: liveLevels holds only reported, unlocked levels, in the order Issue, Warning, Hint', () => {
+  it('SRS-20 AC-3 FR-3.4, FR-4.4: liveLevels holds only reported levels, in the order Issue, Warning, Hint', () => {
     expect(liveLevels(R('B-1'), 'show')).toEqual(['warning']);
-    expect(liveLevels(R('B-5'), 'show')).toEqual(['hint']);
+    expect(liveLevels(R('B-5'), 'show')).toEqual(['warning', 'hint']);
     expect(liveLevels(R('B-5'), 'send')).toEqual(['warning', 'hint']);
-    expect(liveLevels(R('J:overlap'), 'show')).toEqual([]);
+    expect(liveLevels(R('J:overlap'), 'show')).toEqual(['issue', 'hint']);
     expect(liveLevels(R('J:overlap'), 'send')).toEqual(['issue', 'hint']);
     for (const r of GUARDRAIL_RULES) for (const c of ['show', 'send', 'end']) {
       const live = liveLevels(r, c);
@@ -59,7 +59,7 @@ describe('SRS-20 AC-3 the Guardrails table view', () => {
     expect(GUARDRAIL_RULES.filter(isMultiLevel)).toHaveLength(21);
   });
 
-  it('SRS-20 AC-3 FR-3.4: ruleAgg is on, off or mixed and ignores locked and unreported levels', () => {
+  it('SRS-20 AC-3 FR-3.4: ruleAgg is on, off or mixed and ignores unreported levels', () => {
     expect(aggOf([])).toBe('off');
     expect(aggOf([true, true])).toBe('on');
     expect(aggOf([true, false])).toBe('mixed');
@@ -75,8 +75,8 @@ describe('SRS-20 AC-3 the Guardrails table view', () => {
     const b1 = R('B-1');
     const stray = { v: 2, types: {}, rules: { 'B-1': { hint: { show: false } } } };
     expect(ruleAgg(stray, b1, 'show')).toBe(ruleAgg(V0, b1, 'show'));
-    // a locked column reads off
-    expect(ruleAgg(V0, R('J:overlap'), 'show')).toBe('off');
+    // SRS-24 FR-6.8: Issue is shown by default, Hint is not
+    expect(ruleAgg(V0, R('J:overlap'), 'show')).toBe('mixed');
   });
 
   it('SRS-20 AC-3 FR-3.4: clickRule turns every live level on unless all were on, then off, and changes nothing else', () => {
@@ -89,7 +89,7 @@ describe('SRS-20 AC-3 the Guardrails table view', () => {
     expect(levelSwitch(v2, 'B-6', 'hint', 'send')).toBe(false);
     for (const c of ['show', 'end']) for (const l of ['warning', 'hint']) expect(levelSwitch(v2, 'B-6', l, c)).toBe(levelSwitch(V0, 'B-6', l, c));
     expect(levelSwitch(v2, 'B-1', 'warning', 'send')).toBe(levelSwitch(V0, 'B-1', 'warning', 'send'));
-    expect(clickRule(V0, 'J:overlap', 'show')).toBe(V0);
+    expect(ruleAgg(clickRule(V0, 'J:overlap', 'show'), R('J:overlap'), 'show')).toBe('on');
     expect(clickRule(V0, 'nope', 'show')).toBe(V0);
   });
 
@@ -103,24 +103,11 @@ describe('SRS-20 AC-3 the Guardrails table view', () => {
     for (const r of GUARDRAIL_RULES.filter((x) => x.type === 'opinion')) for (const l of r.reports) expect(levelSwitch(again, r.id, l, 'send')).toBe(true);
   });
 
-  it('SRS-20 AC-3 FR-3.5: Show me under the Opinion filter has no live switch; clickHeader returns the same value', () => {
-    expect(headerHasLive('opinion', 'show')).toBe(false);
-    expect(headerHasLive('opinion', 'send')).toBe(true);
-    expect(headerHasLive('all', 'show')).toBe(true);
-    expect(headerAgg(V0, 'opinion', 'show')).toBe('off');
-    expect(clickHeader(V0, 'opinion', 'show')).toBe(V0);
-  });
-
-  it('SRS-20 AC-3 FR-3.6: lockTitle names opinions and confirmed warnings, and is null for a live switch', () => {
-    expect(lockTitle(R('J:overlap'), 'issue', 'show')).toBe(LOCK_TITLE_OPINION);
-    expect(lockTitle(R('J:overlap'), null, 'show')).toBe(LOCK_TITLE_OPINION);
-    expect(lockTitle(R('J:overlap'), 'issue', 'send')).toBeNull();
-    expect(lockTitle(R('B-5'), 'warning', 'show')).toBe(LOCK_TITLE_CONFIRMED);
-    expect(lockTitle(R('B-5'), 'hint', 'show')).toBeNull();
-    expect(lockTitle(R('B-5'), 'warning', 'send')).toBeNull();
-    expect(lockTitle(R('B-5'), null, 'show')).toBeNull();
-    expect(LOCK_TITLE_OPINION).toBe('Opinions go to the agent only');
-    expect(LOCK_TITLE_CONFIRMED).toBe('Confirmed warnings go to the agent only');
+  it('SRS-24 AC-16: Show me under the Opinion filter is live; clickHeader turns it on for every reported level', () => {
+    expect(headerAgg(V0, 'opinion', 'show')).toBe('mixed');
+    const on = clickHeader(V0, 'opinion', 'show');
+    for (const r of GUARDRAIL_RULES.filter((x) => x.type === 'opinion')) for (const l of r.reports) expect(levelSwitch(on, r.id, l, 'show')).toBe(true);
+    expect(headerAgg(clickHeader(on, 'opinion', 'show'), 'opinion', 'show')).toBe('off');
   });
 
   it('SRS-20 AC-3 FR-3.4, FR-3.5, FR-3.7: the labels of level switches, rule controls and header controls; every label is unique across the table', () => {

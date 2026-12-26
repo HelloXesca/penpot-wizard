@@ -1,12 +1,12 @@
 // SRS-20 AC-12, section 10, R-7: the JavaScript migration against the Quint model
-// specs/quint/srs20_guardrails_settings.qnt (oldEff, newEff, typeOk, lockedSpec, ALL_OLD, migratedOk,
+// specs/quint/srs20_guardrails_settings.qnt (oldEff, newEff, typeOk, inv_keepOff, ALL_OLD, migratedOk,
 // run migrationExhaustiveTest). Bounds: all 65,536 old combinations of the model (8 old globals, Show and Suggest of
 // three lint rules, one judge model, one provider), 5 rules, 3 columns, every reported level; plus all 35 rules on
 // 203 sampled old settings (3 hand-made, 200 seeded random). A passing bounded check is evidence, not proof.
 import '@/stores/__tests__/beautyMemoryStorage'; // FIRST
 import { describe, it, expect } from 'vitest';
 import { decodeGuardrailsV2, migrateGuardrails, typeOn, levelSwitch } from '../guardrailSettings';
-import { GUARDRAIL_RULES, LEVELS, COLUMNS, ruleById, isLocked } from '../guardrailRules';
+import { GUARDRAIL_RULES, LEVELS, COLUMNS, ruleById } from '../guardrailRules';
 import { BEAUTY_RULES, switchesFor } from '../beautyRulesInfo';
 import { rng } from '@/plugin/__tests__/beautyFixtures';
 
@@ -32,6 +32,12 @@ function oldEff(o, c, r, l) {
   if (c === 'send') return draw;
   return draw && o.review && (!needsJudge(r, l) || o.judgeInReview);
 }
+// Quint migVal, the Show me branch of a judged level (SRS-24 FR-6.8): Show me, and Send or End
+function migShow(o, r, l) {
+  const send = confirmed(r, l) ? (o.suggest && o.ruleSuggest[r.id]) : (l !== 'hint' || o.unsure)
+  const end = send && o.review && o.judgeInReview
+  return o.showRow && (!r.lint || o.ruleShow[r.id]) && l !== 'hint' && (send || end)
+}
 // Quint newEff = typeOk(ty, f) and sw.get(k), from the public readers
 const newEff = (v2, c, r, l) =>
   typeOn(v2, r.lint ? 'lint' : 'opinion') && (!confirmed(r, l) || typeOn(v2, 'opinion')) && levelSwitch(v2, r.id, l, c);
@@ -48,10 +54,16 @@ function check(o, rules, ruleTable, failures) {
   const v2 = decodeGuardrailsV2(JSON.stringify(m.v2));
   for (const c of COLUMNS) for (const r of ruleTable) {
     for (const l of r.reports) {
+      // SRS-24 FR-6.8: the old settings never showed a judged level (inv_migration leaves it out)
+      if (c === 'show' && needsJudge(r, l)) continue;
       if (newEff(v2, c, r, l) !== oldEff(o, c, r, l) && failures.length < 5) failures.push(`${JSON.stringify(o)} ${c} ${r.id} ${l}`);
     }
     for (const l of LEVELS) {
-      if (needsJudge(r, l) && levelSwitch(v2, r.id, l, 'show') !== false && failures.length < 5) failures.push(`unlocked ${r.id} ${l}`);
+      // Quint migVal for reported judged levels, and inv_keepOff: Show me is never the only switch on
+      if (!needsJudge(r, l) || !r.reports.includes(l)) continue;
+      const shown = levelSwitch(v2, r.id, l, 'show');
+      if (shown !== !!migShow(o, r, l) && failures.length < 5) failures.push(`show ${r.id} ${l} ${JSON.stringify(o)}`);
+      if (shown && !levelSwitch(v2, r.id, l, 'send') && !levelSwitch(v2, r.id, l, 'end') && failures.length < 5) failures.push(`keepOff ${r.id} ${l}`);
     }
   }
   const jev = o.judgeModel === 'jev';
@@ -68,7 +80,6 @@ describe('SRS-20 AC-12 migration against the Quint model', () => {
       expect(e.reports).toEqual(r.reports);
       expect(e.confirmed).toEqual(r.confirmed);
     }
-    expect(isLocked('B-7', 'warning', 'show')).toBe(true);
   });
 
   it('SRS-20 AC-12 FR-11.2, FR-11.3, FR-11.4: all 65,536 old combinations behave as before (Quint migrationExhaustiveTest)', () => {

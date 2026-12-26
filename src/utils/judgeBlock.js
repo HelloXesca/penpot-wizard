@@ -109,6 +109,13 @@ export function judgementKey({ question, unitId, outcome, version, fingerprint }
   return `j${fnv1a36([question, unitId, outcome, version, fingerprint].join('|'))}`;
 }
 
+/** SRS-24 FR-6.5: an ignored Opinion finding is remembered by screen and question, since its key changes with every edit. */
+export const opinionIgnoreKey = (screenId, question) => `J:${question}@${screenId}`;
+
+/** The key of a run's own judgement about `row` (a breaker or a pair) of a screen. */
+export const ownKey = (run, screenId, row, fingerprint) =>
+  judgementKey({ question: row.id, unitId: screenId, outcome: row.outcome, version: run.version, fingerprint });
+
 // ---------------------------------------------------------------- collect (FR-9.1, FR-9.2, FR-9.5, FR-9.6)
 
 // an answer's probability of the reading shown: p for a yes reading, 1 - p for a no reading
@@ -225,8 +232,9 @@ export function collectJudgements(run, o) {
     const level = outcomeLevel(outcome);
     if (!level) return;
     if (!routes(route, v2, judgeRuleId(row.id), level)) { leftOut.notSent += 1; return; }
-    const key = judgementKey({ question: row.id, unitId: screen.id, outcome, version: run.version, fingerprint });
-    if (dismissed[key] || ignored[key]) { leftOut.closed += 1; return; }
+    const key = ownKey(run, screen.id, row, fingerprint);
+    // SRS-24 FR-6.5: what the user ignored in the list is not given either
+    if (dismissed[key] || ignored[key] || ignored[opinionIgnoreKey(screen.id, row.id)]) { leftOut.closed += 1; return; }
     own.push(make({
       key, outcome, own: true, rule: judgeRuleId(row.id), level, unitId: screen.id,
       path: [sname], ids: [screen.id], age: null, finding: null, folded: [],

@@ -302,17 +302,23 @@ export function leftOutNote(leftOut = {}) {
 
 const safeId = (s) => String(s ?? '').replace(/[^A-Za-z0-9_-]/g, '');
 
-/** The text for the message box: the warnings with their shape ids. Never hints. */
-export function buildFixRequest(warnings) {
-  const list = warnings.filter((f) => f.level === 'warning').slice(0, 20);
+const levelOfCard = (f) => f.shownLevel ?? f.level; // SRS-24 FR-6.7: a confirmed hint is listed as a Warning
+
+/** The text for the message box: the Issues, then the Warnings, with their shape ids. Never hints (SRS-24 FR-6.5). */
+export function buildFixRequest(cards) {
+  const issues = cards.filter((f) => levelOfCard(f) === 'issue');
+  const list = [...issues, ...cards.filter((f) => levelOfCard(f) === 'warning')].slice(0, 20);
   if (!list.length) return '';
   const lines = list.map((f) => {
     const path = (f.owner?.path ?? []).join(' \u203a ');
+    if (f.opinion) {
+      return `- ${f.name} (opinion, can be wrong), ${path}: ${stop(f.message)} Screen: "${f.owner.name}" (id ${safeId(f.owner.id)})`;
+    }
     const fix = f.fix?.text ? ` Fix: ${stop(f.fix.text)}` : '';
     const shapes = [...(f.shapes ?? []), ...(f.container ? [f.container] : [])]
       .map((s) => `"${s.name}" (id ${safeId(s.id)})`)
       .join(', ');
     return `- ${ruleName(f)}, ${path}: ${stop(f.message)}${fix} Shapes: ${shapes}`;
   });
-  return `Fix these beauty check warnings:\n${lines.join('\n')}`;
+  return `Fix these beauty check ${issues.length ? 'issues and warnings' : 'warnings'}:\n${lines.join('\n')}`;
 }

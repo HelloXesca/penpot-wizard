@@ -1,8 +1,9 @@
 // SRS-20 AC-4, AC-5, AC-6, AC-7 model test (FR-5.1, FR-5.2, FR-5.3, FR-5.4, FR-5.9, FR-6.1, FR-6.2, FR-6.3).
 // Invariants of specs/quint/srs20_guardrails_settings.qnt run against the real routing code:
-//   inv_drawRouting, inv_requestRouting, inv_endRouting, inv_extraTurn, inv_runGate (and the Show me route, FR-5.2).
+//   inv_drawRouting, inv_requestRouting, inv_endRouting, inv_extraTurn, inv_runGate (and the Show me route, FR-5.2,
+//   SRS-24 FR-6.8 routeShowSpec).
 // The ORACLE below is written from the Quint defs (typeOk, ruleActive, routeDrawSpec, routeReqSpec, routeEndSpec,
-// lockedSpec, produce's ok). It does not use guardrailRouting.js; that module is the code under test.
+// routeShowSpec, produce's ok). It does not use guardrailRouting.js; that module is the code under test.
 // Bounds: part 1 is exhaustive per rule (all 35 rules, every assignment of the rule's live switches, 4 type combinations,
 // 4 (Decisions, key) combinations); part 2 is 3,000 seeded whole states of the model's five rules (B-1, B-6, B-7,
 // J:overlap, J:structure). A passing bounded check is evidence, not proof.
@@ -23,17 +24,15 @@ import { fnd, judged, breakerRow, pairRow, runOf, CONTEXT, SCREEN } from './judg
 const reported = (r, l) => ruleById(r).reports.includes(l)
 const confirmed = (r, l) => ruleById(r).confirmed.includes(l)
 const isLint = (r) => ruleById(r).type === 'lint'
-const needsJudge = (r, l) => !isLint(r) || confirmed(r, l)
-const lockedSpec = (c, r, l) => c === 'show' && needsJudge(r, l)
-const live = (r) => { const out = []; for (const l of LEVELS) for (const c of COLUMNS) if (reported(r, l) && !lockedSpec(c, r, l)) out.push([c, l]); return out }
+const live = (r) => { const out = []; for (const l of LEVELS) for (const c of COLUMNS) if (reported(r, l)) out.push([c, l]); return out }
 const swGet = (sw, c, r, l) => sw[`${c}|${r}|${l}`] === true
 const O = {
   typeOk: (ty, r, l) => ty[ruleById(r).type] && (!confirmed(r, l) || ty.opinion),
-  ruleActive: (sw, r) => LEVELS.some((l) => COLUMNS.some((c) => reported(r, l) && !lockedSpec(c, r, l) && swGet(sw, c, r, l))),
+  ruleActive: (sw, r) => LEVELS.some((l) => COLUMNS.some((c) => reported(r, l) && swGet(sw, c, r, l))),
   draw: (sw, ty, r, l) => reported(r, l) && O.typeOk(ty, r, l) && swGet(sw, 'send', r, l),
   req: (sw, ty, r, l) => O.typeOk(ty, r, l) && O.ruleActive(sw, r) && reported(r, l),
   end: (sw, ty, r, l) => reported(r, l) && O.typeOk(ty, r, l) && swGet(sw, 'end', r, l),
-  show: (sw, ty, r, l) => reported(r, l) && ty.lint && isLint(r) && swGet(sw, 'show', r, l),
+  show: (sw, ty, r, l) => reported(r, l) && O.typeOk(ty, r, l) && swGet(sw, 'show', r, l),
   ok: (sw, ty, ctx, r) => ty[ruleById(r).type] && O.ruleActive(sw, r) && (isLint(r) || (ty.opinion && ctx.decisionsEnabled && ctx.primaryKeyValid)),
 }
 

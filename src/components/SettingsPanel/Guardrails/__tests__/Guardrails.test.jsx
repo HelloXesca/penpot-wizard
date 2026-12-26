@@ -306,62 +306,56 @@ describe('SRS-20 AC-3 the rules table', () => {
     GUARDRAIL_RULES.filter((r) => r.type === 'opinion').forEach((r) => r.reports.forEach((l) => expect(lv(r.id, l, 'send')).toBe(true)))
   })
 
-  it('SRS-20 AC-3 FR-3.5: with the Opinion filter the Show me header is off, aria-disabled and a click changes nothing', () => {
+  it('SRS-24 AC-16: with the Opinion filter the Show me header is live and a click turns every reported level on', () => {
     render(<Guardrails />)
     click(filterBtn('Opinion · 13'))
     const h = byLabel('Show me: all rules shown')
-    const before = V()
-    expect(checked(h)).toBe('false')
-    expect(h.getAttribute('aria-disabled')).toBe('true')
+    expect(checked(h)).toBe('mixed')
+    expect(h.getAttribute('aria-disabled')).toBeNull()
     click(h)
-    expect(V()).toBe(before)
+    GUARDRAIL_RULES.filter((r) => r.type === 'opinion').forEach((r) => r.reports.forEach((l) => expect(lv(r.id, l, 'show')).toBe(true)))
   })
 
-  it('SRS-20 AC-3 FR-3.6: Show me is locked off for every Opinion rule, on the rule control and on both level switches, with the title "Opinions go to the agent only"', () => {
+  it('SRS-24 AC-16: Show me can be switched for every Opinion rule, and has no lock title', () => {
     render(<Guardrails />)
     expandAll()
     const opinions = GUARDRAIL_RULES.filter((r) => r.type === 'opinion')
     expect(opinions).toHaveLength(13)
-    const before = V()
     for (const r of opinions) {
       const ctls = [byLabel(`Show me ${r.name}, all levels`), ...r.reports.map((l) => byLabel(view.levelSwitchLabel('show', r.name, l)))]
       expect(ctls).toHaveLength(3)
       for (const el of ctls) {
-        expect(el.getAttribute('aria-disabled')).toBe('true')
-        expect(checked(el)).toBe('false')
-        expect(el.tabIndex).not.toBe(-1)
-        expect(el.getAttribute('title')).toBe('Opinions go to the agent only')
-        click(el)
+        expect(el.getAttribute('aria-disabled')).toBeNull()
+        expect(el.getAttribute('title')).toBeNull()
       }
+      const [, first] = ctls
+      const was = lv(r.id, r.reports[0], 'show')
+      click(first)
+      expect(lv(r.id, r.reports[0], 'show')).toBe(!was)
     }
-    expect(V()).toBe(before)
   })
 
-  it('SRS-20 AC-3 FR-3.6, FR-3.7: the confirmed Warning of B-5, B-7, B-8 and B-10 is a child row with the note; only its Show me is locked, with its title; Send and End are live', () => {
+  it('SRS-24 AC-16: the confirmed Warning of B-5, B-7, B-8 and B-10 is a child row with the note, and every switch of it is live', () => {
     render(<Guardrails />)
     for (const id of ['B-5', 'B-7', 'B-8', 'B-10']) {
       const r = ruleById(id)
       expand(id)
       const warn = childRows(id).find((tr) => tr.getAttribute('data-level') === 'warning')
       expect(warn.textContent).toContain('Only when an opinion confirms the hint')
-      const show = byLabel(view.levelSwitchLabel('show', r.name, 'warning'))
-      expect(show.getAttribute('aria-disabled')).toBe('true')
-      expect(show.getAttribute('title')).toBe('Confirmed warnings go to the agent only')
-      for (const c of ['send', 'end']) expect(byLabel(view.levelSwitchLabel(c, r.name, 'warning')).getAttribute('aria-disabled')).toBeNull()
+      for (const c of ['show', 'send', 'end']) {
+        const el = byLabel(view.levelSwitchLabel(c, r.name, 'warning'))
+        expect(el.getAttribute('aria-disabled')).toBeNull()
+        expect(el.getAttribute('title')).toBeNull()
+      }
       const hint = childRows(id).find((tr) => tr.getAttribute('data-level') === 'hint')
       expect(hint.textContent).not.toContain('Only when an opinion')
     }
     const b5 = ruleById('B-5')
-    const sendWarn = byLabel(view.levelSwitchLabel('send', b5.name, 'warning'))
-    const was = lv('B-5', 'warning', 'send')
-    click(sendWarn)
-    expect(lv('B-5', 'warning', 'send')).toBe(!was)
-    expect(V().rules['B-5'].warning.send).toBe(!was)
-    const showAgg = byLabel(`Show me ${b5.name}, all levels`)
-    expect(checked(showAgg)).toBe(lv('B-5', 'hint', 'show') ? 'true' : 'false')
-    click(showAgg)
-    expect(lv('B-5', 'hint', 'show')).toBe(false)
-    expect(V().rules['B-5'].warning?.show).toBeUndefined()
+    const showWarn = byLabel(view.levelSwitchLabel('show', b5.name, 'warning'))
+    expect(lv('B-5', 'warning', 'show')).toBe(true)
+    click(showWarn)
+    expect(lv('B-5', 'warning', 'show')).toBe(false)
+    expect(V().rules['B-5'].warning.show).toBe(false)
   })
 
   it('SRS-20 AC-3 FR-3.7: rows start collapsed; expand shows one child row per reported level, in the order Issue, Warning, Hint', () => {

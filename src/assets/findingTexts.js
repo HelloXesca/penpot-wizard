@@ -1,5 +1,5 @@
-// SRS-24 FR-6.1, FR-7.2, Appendix A: why a finding matters, one fixed sentence per lint rule, for the user's card and
-// the agent's lint blocks. Pure data and one lookup, no imports.
+// SRS-24 FR-6.1, FR-7.2, Appendix A: why a finding matters, one fixed sentence per lint rule and per Opinion
+// rule, for the user's card and the agent's lint blocks. Pure data and one lookup, no imports.
 export const EFFECT_MAX_CHARS = 90;
 
 export const LINT_EFFECTS = {
@@ -27,6 +27,23 @@ export const LINT_EFFECTS = {
   'Q-10': 'The corner looks uneven, because the gap changes around the curve.',
 };
 
+/** Appendix A, rows J:proximity to J:craft: the effect of an Opinion rule. */
+export const OPINION_EFFECTS = {
+  'J:proximity': 'People connect items with the wrong neighbour.',
+  'J:structure': 'People cannot see how the content is organised.',
+  'J:pragnanz': 'People need longer to understand what the page offers.',
+  'J:focal_point': 'The main message or action is easy to miss.',
+  'J:unreadable': 'People miss important text or give up reading.',
+  'J:figure_ground': 'People overlook elements that they need.',
+  'J:clash': 'The colours tire the eye and distract from the content.',
+  'J:colour': 'The design does not feel like one brand or one mood.',
+  'J:similarity': 'People cannot tell what is clickable or what matters most.',
+  'J:overlap': 'People cannot see or use what is covered.',
+  'J:broken': 'People may think that the page did not load properly, and trust it less.',
+  'J:engagement': 'The design is easy to forget and looks like any other.',
+  'J:craft': 'Small slips make the whole product look less trustworthy.',
+};
+
 const isNum = Number.isFinite;
 
 // A finding carries no `variant` field, so each variant is read from the `measured` its rule writes
@@ -47,9 +64,9 @@ export const VARIANT_EFFECTS = {
   ],
 };
 
-/** The effect of a lint finding, or '' when its rule has none. */
+/** The effect of a finding, or '' when its rule has none. */
 export function effectOf(finding) {
   const rule = finding?.rule;
   const row = VARIANT_EFFECTS[rule]?.find((v) => v.is(finding.measured ?? {}));
-  return row?.effect ?? LINT_EFFECTS[rule] ?? '';
+  return row?.effect ?? LINT_EFFECTS[rule] ?? OPINION_EFFECTS[rule] ?? '';
 }

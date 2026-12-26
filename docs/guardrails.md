@@ -27,7 +27,7 @@ Every finding has a level:
 
 For each rule and level you choose where its findings go. The table in Settings > Guardrails has three columns:
 
-- **Show me**: the list under the message box. Opinion findings are never shown there, so this switch is locked off for them. It is also locked off for a Warning that needs the decision model to confirm it.
+- **Show me**: the list under the message box. It is on by default for Opinion Issues and Warnings, and for a Warning that needs the decision model to confirm it. It is off for Opinion Hints. An Opinion finding appears in the list after the agent's check of that screen, marked "Opinion, can be wrong". The list never starts a check itself. To turn an Opinion rule off, turn off all three of its switches.
 - **Send to agent**: lint findings go to the agent while it draws, with a picture of the part. For Opinion rules this switch only keeps the rule on.
 - **End of turn**: the findings are sent again when the agent finishes, if they are still open. This costs one more agent reply per message.
 
@@ -48,7 +48,7 @@ Use the filter above the table to show all rules, only Lint or only Opinion.
 
 ## The list under the message box
 
-Findings that have **Show me** on appear in a list under the message box. Open it to see each finding with a short fix.
+Findings that have **Show me** on appear in a list under the message box. Open it to see each finding with why it matters and, when it is known, a short fix. With Lint off, the list holds Opinion findings only.
 
 - **Show** selects the shape in Penpot.
 - **Ignore** marks a finding as not a problem, or hides it for now.

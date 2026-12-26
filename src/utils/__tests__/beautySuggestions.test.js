@@ -142,6 +142,32 @@ describe('SRS-15 AC-19 the suggestions block (FR-21.6, FR-21.8)', () => {
   })
 })
 
+describe('SRS-24 AC-15 the fix request with Opinion findings (FR-6.5)', () => {
+  const op = (level, over = {}) => ({
+    key: 'j1', rule: 'J:clash', level, opinion: true, name: 'Colours clash', message: 'Some colours clash with each other',
+    owner: { id: 'A"<1>', name: 'Screen A', path: ['Screen A'] }, shapes: [{ id: 'A', name: 'Screen A' }], ...over,
+  })
+
+  it('SRS-24 AC-15: Issues first, then Warnings, with both words in the first line; ids are cleaned', () => {
+    const lines = buildFixRequest([f('k1'), op('issue')]).split('\n')
+    expect(lines[0]).toBe('Fix these beauty check issues and warnings:')
+    expect(lines[1]).toBe('- Colours clash (opinion, can be wrong), Screen A: Some colours clash with each other. Screen: "Screen A" (id A1)')
+    expect(lines[2].startsWith('- Off centre, ')).toBe(true)
+    expect(lines).toHaveLength(3)
+  })
+
+  it('SRS-24 AC-15: hints are never in it, a confirmed hint is, and the 20 line cap counts both types', () => {
+    expect(buildFixRequest([op('hint'), f('k1', { level: 'hint' })])).toBe('')
+    const confirmed = f('k2', { level: 'hint', shownLevel: 'warning', confirmed: true })
+    expect(buildFixRequest([confirmed]).split('\n')).toHaveLength(2)
+    const many = [...Array.from({ length: 15 }, (_, i) => f(`w${i}`)), ...Array.from({ length: 8 }, () => op('issue'))]
+    const lines = buildFixRequest(many).split('\n').slice(1)
+    expect(lines).toHaveLength(20)
+    expect(lines.filter((l) => l.includes('(opinion'))).toHaveLength(8)
+    expect(lines.slice(0, 8).every((l) => l.includes('(opinion'))).toBe(true)
+  })
+})
+
 describe('SRS-15 AC-18 FR-21.2: turnChecks', () => {
   const verdict = (finding, context) => {
     const e = eligibleSuggestions([finding], { v2: V2, context }).eligible.length === 1

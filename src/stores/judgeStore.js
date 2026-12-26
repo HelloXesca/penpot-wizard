@@ -10,7 +10,7 @@
 // judgePicture imports lookAtTool late).
 import { $guardrailsV2 } from '@/stores/settingsStore';
 import { opinionGateNow, opinionRunsNow } from '@/stores/guardrailRoutingStore';
-import { $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, countJudge } from '@/stores/beautyLintStore';
+import { $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, countJudge, recordOpinionRun, opinionRunTarget } from '@/stores/beautyLintStore';
 import { runCascade } from '@/utils/judgeCascade';
 import { lintRuleIds, askSet, rulesOffNames, JUDGE_CHANNEL_ROUTE } from '@/utils/guardrailRouting';
 import {
@@ -69,6 +69,8 @@ const none = (run, text, cost) => ({ run, items: [], given: [], block: '', more:
 export async function runJudge(a) {
   const { channel, screenId, judge, route, signal, conversationId = null, nonce } = a;
   const wanted = () => a.stillWanted?.() ?? true;
+  const startedAt = Date.now(); // SRS-24 FR-6.6: a change of the design after this makes the run's findings out of date
+  const target = opinionRunTarget(); // FR-6.6: the list gets this run only while this file is open
   judged.add(screenId);
   const key = conversationId ?? 'none';
   if (channel === 'A' && a.context) lastContext.set(key, { medium: a.context.medium, category: a.context.category, mood: a.context.mood });
@@ -131,6 +133,8 @@ export async function runJudge(a) {
       countJudge(fixed.map((q) => [judgeRuleId(q), 'fixedByAgent', 1]));
     } catch { /* the log never breaks a run */ }
     const screen = { id: screenId, name: lintReply?.units?.find((u) => u.id === screenId)?.name ?? run.picture?.name ?? a.screenName ?? 'Screen' };
+    // SRS-24 FR-6.6: the list gets the run whatever Send and End say; Show me decides in the view (FR-6.9: no run of its own)
+    recordOpinionRun({ run, screen, pageId: lintReply?.scope?.pageId ?? null, fingerprint, startedAt, target });
     const { items } = collectJudgements(run, {
       channel, v2, ignored: file.ignored, dismissed: file.dismissed, context: suggestionContext,
       givenThisMessage: givenThisMessage(), screen, fingerprint,

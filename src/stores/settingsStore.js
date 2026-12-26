@@ -36,7 +36,7 @@ import {
   decisionModelFor,
   imagesEnabledFromLegacy,
 } from './aiSetupLogic';
-import { GUARDRAILS_V2_KEY, emptyGuardrailsV2, decodeGuardrailsV2, migrateGuardrails } from '@/utils/guardrailSettings';
+import { GUARDRAILS_V2_KEY, emptyGuardrailsV2, decodeGuardrailsV2, migrateGuardrails, unlockShow } from '@/utils/guardrailSettings';
 
 const json = { encode: JSON.stringify, decode: JSON.parse };
 const bool = { encode: (v) => String(v), decode: (v) => v === 'true' };
@@ -484,6 +484,21 @@ export const $levelEnabled = persistentAtom('levelEnabled', { ...LEVEL_ENABLED_D
 const OLD_GUARDRAILS_KEY = 'guardrails';
 
 /**
+ * A change made while the module loads, which must never stop loading (storage full). The persistent atom writes
+ * storage before memory, and after a failed write it tries again at each mount, so the write is tried first; when it
+ * fails only the atom's value changes, for this session.
+ */
+function setAtLoad(store, key, value, encoded) {
+  try {
+    globalThis.localStorage[key] = encoded; // the same write the atom does
+  } catch {
+    store.value = value;
+    return;
+  }
+  store.set(value);
+}
+
+/**
  * SRS-20 FR-11.2, run once at load while `guardrails.v2` is absent. SRS-20 D-1 / FR-2.6 ("existing users keep their
  * setting"), reading recorded for the owner:
  *  - `guardrails` stored: migrate it.
@@ -505,14 +520,39 @@ export function migrateGuardrailsOnce() {
   if (oldRaw != null || setUp) {
     const m = migrateGuardrails(decodeGuardrails(oldRaw), { primaryProvider: $primaryProvider.get() });
     v2 = m.v2;
-    $decisionModel.set(m.decisionModel);
+    setAtLoad($decisionModel, 'decisionModel', m.decisionModel, m.decisionModel);
   }
   try { storage.setItem(GUARDRAILS_V2_KEY, JSON.stringify(v2)); } catch { /* quota: the atom below still holds it */ }
-  $guardrailsV2.set(v2);
+  setAtLoad($guardrailsV2, GUARDRAILS_V2_KEY, v2, JSON.stringify(v2));
   return true;
 }
 
 migrateGuardrailsOnce();
+
+const GUARDRAILS_REV_KEY = 'guardrails.v2.rev';
+
+/**
+ * SRS-24 FR-6.8: the one-time change that keeps rules that are off, off, now that Show me is live (unlockShow). Runs
+ * once, marked by guardrails.v2.rev, so a user who later leaves only Show me on keeps it. When the mark cannot be
+ * written (quota) it runs again at the next load. Returns false when there was nothing to do.
+ */
+export function unlockShowOnce() {
+  const storage = globalThis.localStorage;
+  if (!storage) return false;
+  try {
+    if (Number(storage.getItem(GUARDRAILS_REV_KEY)) >= 1) return false;
+  } catch { return false; }
+  const now = $guardrailsV2.get();
+  const next = unlockShow(now);
+  if (next !== now) setAtLoad($guardrailsV2, GUARDRAILS_V2_KEY, next, JSON.stringify(next));
+  // the mark only once the change is stored, so it is made again at the next load otherwise
+  try {
+    if (next === now || storage[GUARDRAILS_V2_KEY] === JSON.stringify(next)) storage.setItem(GUARDRAILS_REV_KEY, '1');
+  } catch { /* quota: runs again at the next load */ }
+  return true;
+}
+
+unlockShowOnce();
 
 // --- SRS-20 P5: Models switches (FR-8, FR-9, FR-11.6) -----------------------------------------
 /** FR-8.3: the lowest level that is on. */

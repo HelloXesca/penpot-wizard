@@ -1,6 +1,6 @@
 // SRS-20 FR-4, FR-5, FR-6: where a finding goes, by channel, and which rules run. Pure: no store imports. Mirrors
 // specs/quint/srs20_guardrails_settings.qnt name by name (typeOk, ruleActive, routeDrawSpec, routeReqSpec,
-// routeEndSpec, produce's ok). Every caller turns a finding into (ruleId, level) first (lintLevel, outcomeLevel,
+// routeShowSpec, routeEndSpec, produce's ok). Every caller turns a finding into (ruleId, level) first (lintLevel, outcomeLevel,
 // routedLevel) and then asks one of the routes: no function here takes a "confirmed" flag.
 //
 // The judge code keeps its channel values 'A' and 'B' (ledger tags, logs). In SRS-20 words, A (the beauty-judge
@@ -42,7 +42,8 @@ export function typeOk(v2, ruleId, level) {
   return typeOn(v2, rule.type) && (!isConfirmedWarning(ruleId, level) || typeOn(v2, 'opinion'));
 }
 
-/** Quint ruleActive, FR-6.2: some live switch (reported level, not locked, any column) is on. Does not look at the type. */
+/** Quint ruleActive, FR-6.2: some switch of a reported level, in any column, is on. SRS-24 FR-6.8: Show me alone
+ * keeps a rule on. Does not look at the type. */
 export function ruleActive(v2, ruleId) {
   const rule = ruleById(ruleId);
   if (!rule) return false;
@@ -55,9 +56,12 @@ export const routeDraw = (v2, ruleId, level) => isReported(ruleId, level) && typ
 export const routeRequest = (v2, ruleId, level) => typeOk(v2, ruleId, level) && ruleActive(v2, ruleId) && isReported(ruleId, level);
 /** Quint routeEndSpec, FR-5.3. */
 export const routeEnd = (v2, ruleId, level) => isReported(ruleId, level) && typeOk(v2, ruleId, level) && levelSwitch(v2, ruleId, level, 'end');
-/** FR-5.2. Lint only. */
-export const routeShow = (v2, ruleId, level) => ruleById(ruleId)?.type === 'lint' && isReported(ruleId, level)
-  && typeOn(v2, 'lint') && levelSwitch(v2, ruleId, level, 'show');
+/** FR-5.2, SRS-24 FR-6.8. Both types; a confirmed Warning also needs Opinion on (typeOk). Quint routeShowSpec. */
+export const routeShow = (v2, ruleId, level) => isReported(ruleId, level) && typeOk(v2, ruleId, level)
+  && levelSwitch(v2, ruleId, level, 'show');
+
+/** SRS-24 FR-6.8: some rule of the type can show a finding in the list. */
+export const showWanted = (v2, type) => GUARDRAIL_RULES.some((r) => r.type === type && r.reports.some((l) => routeShow(v2, r.id, l)));
 
 const ROUTES = { draw: routeDraw, request: routeRequest, end: routeEnd, show: routeShow };
 /** One entry point: route is 'draw' | 'request' | 'end' | 'show'. Unknown route: false. */
@@ -93,8 +97,8 @@ export function lintWanted(v2, columns = COLUMNS) {
   return GUARDRAIL_RULES.some((r) => r.type === 'lint' && r.reports.some((l) => columns.some((c) => levelSwitch(v2, r.id, l, c))));
 }
 
-/** FR-5.2: the row under the message box exists only when some lint rule has Show me on. */
-export const showListEnabled = (v2) => lintWanted(v2, ['show']);
+/** SRS-24 FR-6.8: the row under the message box exists when a rule of either type has Show me on (Quint showListSpec). */
+export const showListEnabled = (v2) => showWanted(v2, 'lint') || showWanted(v2, 'opinion');
 
 /** FR-5.9, FR-10.4: names of the rules of `type` that are off (type on, not ruleActive). */
 export function rulesOffNames(v2, type) {

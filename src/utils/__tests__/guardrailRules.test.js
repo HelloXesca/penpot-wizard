@@ -3,8 +3,10 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   LEVELS, COLUMNS, TOPICS, RULE_TYPES, CONFIRMED_WARNING_RULES, GUARDRAIL_RULES, ruleById, isReported,
-  isConfirmedWarning, isLocked, ruleSlug, ruleUrl, GUARDRAILS_INDEX_URL, PUBLISHED_RULE_SLUGS, ruleLinkUrl,
+  isConfirmedWarning, ruleSlug, ruleUrl, GUARDRAILS_INDEX_URL, PUBLISHED_RULE_SLUGS, ruleLinkUrl,
 } from '../guardrailRules';
+import * as registry from '../guardrailRules';
+import { emptyGuardrailsV2, levelSwitch, withLevelSwitch } from '../guardrailSettings';
 import { BEAUTY_RULES } from '../beautyRulesInfo';
 import { QUESTION_SET } from '../../assets/judgeQuestions';
 import { judgeRuleId } from '../judgeBlock';
@@ -18,34 +20,34 @@ const APPENDIX_A = [
   ['Q-3', 'q-3', 'lint', 'spacing', 'Empty space', 'W', 'W: S A'],
   ['Q-4', 'q-4', 'lint', 'spacing', 'Spacing rhythm', 'H', 'H: S'],
   ['Q-5', 'q-5', 'lint', 'spacing', 'Crowded neighbours', 'W', 'W: S A'],
-  ['J:proximity', 'j-proximity', 'opinion', 'spacing', 'Related items apart', 'W, H', 'W: A; H: A'],
+  ['J:proximity', 'j-proximity', 'opinion', 'spacing', 'Related items apart', 'W, H', 'W: S A; H: A'],
   ['B-1', 'b-1', 'lint', 'composition', 'Off centre', 'W', 'W: S A'],
   ['B-2', 'b-2', 'lint', 'composition', 'Nearly aligned', 'W', 'W: S A'],
-  ['B-7', 'b-7', 'lint', 'composition', 'Balance', 'W (confirmed), H', 'W: A; H: (none)'],
-  ['B-10', 'b-10', 'lint', 'composition', 'Alignment lines', 'W (confirmed), H', 'W: A; H: S'],
+  ['B-7', 'b-7', 'lint', 'composition', 'Balance', 'W (confirmed), H', 'W: S A; H: (none)'],
+  ['B-10', 'b-10', 'lint', 'composition', 'Alignment lines', 'W (confirmed), H', 'W: S A; H: S'],
   ['B-10T', 'b-10t', 'lint', 'composition', 'Rule of thirds', 'H', 'H: (none)'],
-  ['J:structure', 'j-structure', 'opinion', 'composition', 'Unclear structure', 'W, H', 'W: A; H: A'],
-  ['J:pragnanz', 'j-pragnanz', 'opinion', 'composition', 'Hard to read at a glance', 'W, H', 'W: A; H: A'],
-  ['J:focal_point', 'j-focal-point', 'opinion', 'composition', 'No focal point', 'W, H', 'W: A; H: A'],
+  ['J:structure', 'j-structure', 'opinion', 'composition', 'Unclear structure', 'W, H', 'W: S A; H: A'],
+  ['J:pragnanz', 'j-pragnanz', 'opinion', 'composition', 'Hard to read at a glance', 'W, H', 'W: S A; H: A'],
+  ['J:focal_point', 'j-focal-point', 'opinion', 'composition', 'No focal point', 'W, H', 'W: S A; H: A'],
   ['B-4', 'b-4', 'lint', 'readability', 'Low contrast', 'W', 'W: S A'],
-  ['B-5', 'b-5', 'lint', 'readability', 'Type sizes too close', 'W (confirmed), H', 'W: A; H: S'],
+  ['B-5', 'b-5', 'lint', 'readability', 'Type sizes too close', 'W (confirmed), H', 'W: S A; H: S'],
   ['Q-9', 'q-9', 'lint', 'readability', 'Small targets and text', 'W, H', 'W: S A; H: S'],
-  ['J:unreadable', 'j-unreadable', 'opinion', 'readability', 'Unreadable text', 'I, H', 'I: A; H: A'],
-  ['J:figure_ground', 'j-figure-ground', 'opinion', 'readability', 'Blends into the background', 'W, H', 'W: A; H: A'],
-  ['B-8', 'b-8', 'lint', 'colour', 'Colour harmony', 'W (confirmed), H', 'W: A; H: S'],
-  ['J:clash', 'j-clash', 'opinion', 'colour', 'Colours clash', 'I, H', 'I: A; H: A'],
-  ['J:colour', 'j-colour', 'opinion', 'colour', 'Mismatched colours', 'W, H', 'W: A; H: A'],
+  ['J:unreadable', 'j-unreadable', 'opinion', 'readability', 'Unreadable text', 'I, H', 'I: S A; H: A'],
+  ['J:figure_ground', 'j-figure-ground', 'opinion', 'readability', 'Blends into the background', 'W, H', 'W: S A; H: A'],
+  ['B-8', 'b-8', 'lint', 'colour', 'Colour harmony', 'W (confirmed), H', 'W: S A; H: S'],
+  ['J:clash', 'j-clash', 'opinion', 'colour', 'Colours clash', 'I, H', 'I: S A; H: A'],
+  ['J:colour', 'j-colour', 'opinion', 'colour', 'Mismatched colours', 'W, H', 'W: S A; H: A'],
   ['B-9', 'b-9', 'lint', 'consistency', 'Near-duplicate values', 'W, H', 'W: S A; H: S'],
   ['B-11', 'b-11', 'lint', 'consistency', 'Repeated parts', 'W', 'W: S A'],
   ['Q-8', 'q-8', 'lint', 'consistency', 'Card paddings', 'H', 'H: S'],
-  ['J:similarity', 'j-similarity', 'opinion', 'consistency', 'Inconsistent look for the same role', 'W, H', 'W: A; H: A'],
+  ['J:similarity', 'j-similarity', 'opinion', 'consistency', 'Inconsistent look for the same role', 'W, H', 'W: S A; H: A'],
   ['Q-6', 'q-6', 'lint', 'finish', 'Text that does not fit', 'W', 'W: S A'],
   ['Q-7', 'q-7', 'lint', 'finish', 'Incomplete repeats', 'H', 'H: S'],
   ['Q-10', 'q-10', 'lint', 'finish', 'Nested corner radii', 'H', 'H: S'],
-  ['J:overlap', 'j-overlap', 'opinion', 'finish', 'Hidden content', 'I, H', 'I: A; H: A'],
-  ['J:broken', 'j-broken', 'opinion', 'finish', 'Broken layout', 'I, H', 'I: A; H: A'],
-  ['J:engagement', 'j-engagement', 'opinion', 'finish', 'Generic look', 'W, H', 'W: A; H: A'],
-  ['J:craft', 'j-craft', 'opinion', 'finish', 'Rough details', 'W, H', 'W: A; H: A'],
+  ['J:overlap', 'j-overlap', 'opinion', 'finish', 'Hidden content', 'I, H', 'I: S A; H: A'],
+  ['J:broken', 'j-broken', 'opinion', 'finish', 'Broken layout', 'I, H', 'I: S A; H: A'],
+  ['J:engagement', 'j-engagement', 'opinion', 'finish', 'Generic look', 'W, H', 'W: S A; H: A'],
+  ['J:craft', 'j-craft', 'opinion', 'finish', 'Rough details', 'W, H', 'W: S A; H: A'],
 ];
 
 const LEVEL_OF = { I: 'issue', W: 'warning', H: 'hint' };
@@ -173,7 +175,7 @@ describe('SRS-20 AC-1 registry', () => {
         expect(Object.keys(r.defaults[l])).toEqual([...COLUMNS]);
         for (const c of COLUMNS) expect(typeof r.defaults[l][c]).toBe('boolean');
         expect(r.defaults[l].end).toBe(false);
-        if (r.type === 'opinion') expect(r.defaults[l]).toEqual({ show: false, send: true, end: false });
+        if (r.type === 'opinion') expect(r.defaults[l]).toEqual({ show: l !== 'hint', send: true, end: false });
         else if (!r.confirmed.includes(l)) {
           const b = BEAUTY_RULES.find((x) => x.id === r.id);
           expect(r.defaults[l].show).toBe(b.show);
@@ -183,19 +185,13 @@ describe('SRS-20 AC-1 registry', () => {
     }
   });
 
-  it('SRS-20 AC-1 FR-3.6: Show me is locked for Opinion rules and confirmed Warnings only', () => {
-    for (const r of GUARDRAIL_RULES) {
-      for (const l of LEVELS) {
-        const want = r.type === 'opinion' || (r.confirmed.includes(l));
-        expect(isLocked(r.id, l, 'show')).toBe(want);
-        expect(isLocked(r.id, l, 'send')).toBe(false);
-        expect(isLocked(r.id, l, 'end')).toBe(false);
-        if (want) expect(r.defaults[l].show).toBe(false);
-      }
+  it('SRS-24 AC-16: no switch is locked; every reported level of every rule can be written in every column', () => {
+    expect(registry.isLocked).toBeUndefined();
+    for (const r of GUARDRAIL_RULES) for (const l of r.reports) for (const c of COLUMNS) {
+      const off = withLevelSwitch(emptyGuardrailsV2(), r.id, l, c, false);
+      expect(levelSwitch(off, r.id, l, c), `${r.id} ${l} ${c}`).toBe(false);
+      expect(levelSwitch(withLevelSwitch(off, r.id, l, c, true), r.id, l, c), `${r.id} ${l} ${c}`).toBe(true);
     }
-    for (const id of ['B-5', 'B-7', 'B-8', 'B-10']) expect(isLocked(id, 'warning', 'show')).toBe(true);
-    expect(isLocked('B-7', 'hint', 'show')).toBe(false);
-    expect(isLocked('nope', 'warning', 'show')).toBe(false);
     expect(isReported('B-1', 'warning')).toBe(true);
     expect(isReported('B-1', 'hint')).toBe(false);
     expect(isReported('nope', 'hint')).toBe(false);

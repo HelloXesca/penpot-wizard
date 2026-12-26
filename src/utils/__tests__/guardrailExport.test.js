@@ -13,7 +13,7 @@ import { judgementBlock } from '../guardrailExport';
 import { lintFixtures, lintFixture, confirmedRun, confirmedOpts, opinionRun } from '../guardrailExportFixtures';
 import { lintDesign } from '../../plugin/beautyLint';
 
-const PINNED_VERSION = '1.8df0ve';
+const PINNED_VERSION = '1.1fdgy33';
 const exp = buildGuardrailExport();
 const byId = Object.fromEntries(exp.rules.map((r) => [r.id, r]));
 const samples = exp.rules.flatMap((r) => r.levels.map((l) => ({ rule: r, ...l })));
@@ -115,10 +115,10 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
     const d = (id, level) => byId[id].levels.find((l) => l.level === level).defaults;
     expect(d('B-3', 'warning')).toEqual({ show: true, send: true, end: false });
     expect(d('B-6', 'hint')).toEqual({ show: true, send: false, end: false });
-    expect(d('B-7', 'warning')).toEqual({ show: false, send: true, end: false });
+    expect(d('B-7', 'warning')).toEqual({ show: true, send: true, end: false });
     expect(d('B-7', 'hint')).toEqual({ show: false, send: false, end: false });
     expect(d('B-10T', 'hint')).toEqual({ show: false, send: false, end: false });
-    expect(d('J:clash', 'issue')).toEqual({ show: false, send: true, end: false });
+    expect(d('J:clash', 'issue')).toEqual({ show: true, send: true, end: false });
   });
 
   it('SRS-20 AC-15 FR-13.3 lint rules carry thresholds; J-3 rules carry a check', () => {

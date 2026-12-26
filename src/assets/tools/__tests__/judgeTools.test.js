@@ -368,7 +368,7 @@ describe('SRS-16 AC-5 wiring (FR-5.1, FR-9.8)', () => {
 
 describe('SRS-20 AC-7 which questions a request asks (FR-6.3, FR-6.4, FR-5.9)', () => {
   it('SRS-20 AC-7: with J:overlap off the breaker request has three questions and the result names Hidden content', async () => {
-    for (const l of ['issue', 'hint']) for (const c of ['send', 'end']) setSwitch(settings, 'J:overlap', l, c, false)
+    for (const l of ['issue', 'hint']) for (const c of ['show', 'send', 'end']) setSwitch(settings, 'J:overlap', l, c, false) // SRS-24: Show me alone keeps a rule on
     const r = await run(IN('A'))
     expect(r.success).toBe(true)
     const names = world.fx.calls.flatMap((c) => c.names)
@@ -379,8 +379,7 @@ describe('SRS-20 AC-7 which questions a request asks (FR-6.3, FR-6.4, FR-5.9)', 
   })
 
   it('SRS-20 AC-7: with every Opinion rule off and a flagged B-7 hint only the J-3 check is asked', async () => {
-    setAll(settings, 'send', false, { type: 'opinion' })
-    setAll(settings, 'end', false, { type: 'opinion' })
+    for (const c of ['show', 'send', 'end']) setAll(settings, c, false, { type: 'opinion' })
     const r = await run(IN('A'))
     expect(r.success).toBe(true)
     expect(world.fx.calls.length).toBeGreaterThan(0)
@@ -398,8 +397,7 @@ describe('SRS-20 AC-7 which questions a request asks (FR-6.3, FR-6.4, FR-5.9)', 
   it('SRS-20 AC-7: with the gate open and every Opinion rule off the text is neutral, not "Opinion rules are off"', async () => {
     store.__resetBeautyLint()
     setup({ findings: { A: [] } })
-    setAll(settings, 'send', false, { type: 'opinion' })
-    setAll(settings, 'end', false, { type: 'opinion' })
+    for (const c of ['show', 'send', 'end']) setAll(settings, c, false, { type: 'opinion' })
     const r = await run(IN('A'))
     expect(r.success).toBe(true)
     expect(world.fx.calls).toHaveLength(0)

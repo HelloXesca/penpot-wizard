@@ -2,7 +2,8 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { LINT_EFFECTS, VARIANT_EFFECTS, EFFECT_MAX_CHARS, effectOf } from '../findingTexts'
+import { LINT_EFFECTS, OPINION_EFFECTS, VARIANT_EFFECTS, EFFECT_MAX_CHARS, effectOf } from '../findingTexts'
+import { GUARDRAIL_RULES } from '@/utils/guardrailRules'
 import { BEAUTY_RULES, ruleName } from '@/utils/beautyRulesInfo'
 import { lintFixtures } from '@/utils/guardrailExportFixtures'
 import { lintDesign } from '@/plugin/beautyLint'
@@ -34,7 +35,7 @@ describe('SRS-24 AC-13 effects of the lint rules (Appendix A)', () => {
   it('SRS-24 AC-13: all 22 lint rules have an effect, and no other id does', () => {
     expect(BEAUTY_RULES).toHaveLength(22)
     expect(Object.keys(LINT_EFFECTS).sort()).toEqual(BEAUTY_RULES.map((r) => r.id).sort())
-    expect(effectOf({ rule: 'J:structure' })).toBe('')
+    expect(effectOf({ rule: 'X-9' })).toBe('')
     expect(effectOf(undefined)).toBe('')
   })
 
@@ -68,5 +69,24 @@ describe('SRS-24 AC-13 effects of the lint rules (Appendix A)', () => {
     expect(effectOf(found(page([bare('S', 0, 0, 800, 600, colours, { name: 'Home' })]), 'B-9', /the usual limit/))).toBe(variant('B-9', 'many'))
     const grid = page([bare('S', 0, 0, 800, 600, [8, 8, 8, 13].map((r, i) => rect(`r${i}`, i * 120, 20, 100, 60, { borderRadius: r })), { name: 'Home' })])
     expect(effectOf(found(grid, 'B-9', /off the 4 px grid/))).toBe(variant('B-9', 'grid'))
+  })
+})
+
+describe('SRS-24 AC-13 Opinion effects', () => {
+  const ids = GUARDRAIL_RULES.filter((r) => r.type === 'opinion').map((r) => r.id)
+
+  it('SRS-24 AC-13: every Opinion rule of the registry has an effect of at most 90 characters, and no other key exists', () => {
+    expect(Object.keys(OPINION_EFFECTS).sort()).toEqual([...ids].sort())
+    for (const id of ids) {
+      const effect = effectOf({ rule: id })
+      expect(effect, id).toBe(OPINION_EFFECTS[id])
+      expect(effect.length, id).toBeLessThanOrEqual(EFFECT_MAX_CHARS)
+      expect(effect.endsWith('.'), id).toBe(true)
+      expect(SRS, id).toMatch(new RegExp(`\\| ${id} \\| [^|]+ \\| ${effect.replace(/\./g, '\\.')} \\|`))
+    }
+  })
+
+  it('SRS-24 AC-13: the effect of J:structure', () => {
+    expect(effectOf({ rule: 'J:structure' })).toBe('People cannot see how the content is organised.')
   })
 })
