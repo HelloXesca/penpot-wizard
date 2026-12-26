@@ -4,9 +4,12 @@ import { describe, it, expect } from 'vitest'
 import { v2Old } from '@/stores/__tests__/guardrailsTestKit'
 import { withLevelSwitch, withTypeOn } from '@/utils/guardrailSettings'
 import { lintDesign } from '@/plugin/beautyLint'
-import { page, board, text, rect, button } from '@/plugin/__tests__/beautyFixtures'
+import { page, board, text, rect, button, rng } from '@/plugin/__tests__/beautyFixtures'
+import { ruleName } from '@/utils/beautyRulesInfo'
+import { effectOf } from '@/assets/findingTexts'
+import { lintFixtures } from '@/utils/guardrailExportFixtures'
 import { eligibleSuggestions, formatSuggestionsBlock, isUnitLevel, inSubtree, buildFixRequest, cleanLine, SUGGESTION_MAX_CHARS,
-  turnChecks, allFindingsForCheck, formatCheckBlock, leftOutNote, CHECK_MAX_CHARS } from '@/utils/beautySuggestions'
+  turnChecks, allFindingsForCheck, formatCheckBlock, leftOutNote, CHECK_MAX_CHARS, LINE_MAX_CHARS, CHECK_MAX, SUGGESTION_MAX } from '@/utils/beautySuggestions'
 
 const V2 = v2Old(null, { judge: true }) // Opinion on, so the confirmed Warning of B-8 is routed
 const f = (key, over = {}) => ({
@@ -89,10 +92,10 @@ describe('SRS-15 AC-19 the suggestions block (FR-21.6, FR-21.8)', () => {
     expect(more).toBe(0)
     expect(block).toBe([
       '<beauty-suggestions>',
-      'Suggestions from the beauty linter about what changed in this turn. They can be wrong.',
+      'Suggestions from the beauty linter about what changed in this turn. These are measured, so the numbers are exact. A difference can still be intended.',
       'For each: fix it, or call dismiss-suggestion with its key and a short reason.',
       'To see one first, call look-at with its shape ids and overlay "findings".',
-      '- [k7f2] Off centre (Warning), Home \u203a Pricing \u203a Button: "Buy" is 4 px right of centre in "Button". Fix: Move it 4 px left. {"ids":["s1","c1"],"gaps":[40,32]}',
+      '- [k7f2] Off centre (Warning), Home \u203a Pricing \u203a Button: "Buy" is 4 px right of centre in "Button". Why it matters: It looks like a mistake, most of all in buttons and icons. Fix: Move it 4 px left. {"ids":["s1","c1"],"gaps":[40,32]}',
       '</beauty-suggestions>',
     ].join('\n'))
   })
@@ -106,7 +109,7 @@ describe('SRS-15 AC-19 the suggestions block (FR-21.6, FR-21.8)', () => {
     expect(block).toContain('and 7 more; call beauty-check')
   })
 
-  it('SRS-15 AC-19 FR-21.6: long messages keep the block under 3,000 characters and closed', () => {
+  it('SRS-15 AC-19 FR-21.6: long messages keep the block under 5,000 characters and closed', () => {
     const list = Array.from({ length: 15 }, (_, i) => f(`k${i}`, { message: 'x'.repeat(700) }))
     const { block } = formatSuggestionsBlock(list)
     expect(block.length).toBeLessThanOrEqual(SUGGESTION_MAX_CHARS)
@@ -202,12 +205,12 @@ describe('SRS-15 AC-19 FR-21.11: allFindingsForCheck and the beauty-check block'
 
   const PAGE_BLOCK = [
     '<beauty-suggestions>',
-    'Every finding of the beauty linter on the current page, also from before this turn. They can be wrong.',
+    'Every finding of the beauty linter on the current page, also from before this turn. These are measured, so the numbers are exact. A difference can still be intended.',
     'new: it appeared in this turn, on shapes you created or changed. older: it was there before, or is about shapes you did not change.',
     'Fix or dismiss the new ones. Change older ones only when the user asked you to review or fix that part; otherwise report them.',
     'To dismiss one: dismiss-suggestion with its key and a short reason. Lines without a key are already dismissed or ignored.',
     'To see one first, call look-at with its shape ids and overlay "findings".',
-    '- [k7f2] Off centre (Warning, new), Home \u203a Pricing \u203a Button: "Buy" is 4 px right of centre in "Button". Fix: Move it 4 px left. {"ids":["s1","c1"],"gaps":[40,32]}',
+    '- [k7f2] Off centre (Warning, new), Home \u203a Pricing \u203a Button: "Buy" is 4 px right of centre in "Button". Why it matters: It looks like a mistake, most of all in buttons and icons. Fix: Move it 4 px left. {"ids":["s1","c1"],"gaps":[40,32]}',
     '- Off centre (Warning, dismissed by agent: "on purpose"), Home \u203a Pricing \u203a Button: "Buy" is 4 px right of centre in "Button". {"ids":["s1","c1"]}',
     '</beauty-suggestions>',
   ].join('\n')
@@ -220,7 +223,7 @@ describe('SRS-15 AC-19 FR-21.11: allFindingsForCheck and the beauty-check block'
     expect(out.listed).toBe(2)
     expect(out.more).toBe(0)
     const shape = formatCheckBlock(findings, { scope: 'shape' }).block.split('\n')[1]
-    expect(shape).toBe('Every finding of the beauty linter in the shape you named and below it, also from before this turn. They can be wrong.')
+    expect(shape).toBe('Every finding of the beauty linter in the shape you named and below it, also from before this turn. These are measured, so the numbers are exact. A difference can still be intended.')
   })
 
   it('SRS-15 AC-19 FR-21.6: tags', () => {
@@ -240,7 +243,7 @@ describe('SRS-15 AC-19 FR-21.11: allFindingsForCheck and the beauty-check block'
     expect(block).toContain('(Warning, ignored by user: not a problem)')
   })
 
-  it('SRS-15 AC-19 FR-21.6: caps at 40 lines and 8,000 characters', () => {
+  it('SRS-15 AC-19 FR-21.6: caps at 40 lines and 12,000 characters', () => {
     const many = Array.from({ length: 60 }, (_, i) => f(`k${i}x`))
     const out = formatCheckBlock(all(many).findings)
     expect(out.listed).toBe(40)
@@ -324,5 +327,164 @@ describe('SRS-20 AC-5 routing by (rule, level)', () => {
     const { block } = formatSuggestionsBlock([f('k1'), f('k2')], { resent: new Set(['k1']) })
     expect(block).toContain('[k1] Off centre (Warning, given earlier, still open),')
     expect(block).toContain('[k2] Off centre (Warning),')
+  })
+})
+
+describe('SRS-24 AC-17 the lint blocks (FR-7.2 to FR-7.4, without impact)', () => {
+  const WHY = 'Why it matters: '
+  const linesOf = (block) => block.split('\n').filter((l) => l.startsWith('- '))
+  const idsOf = (x) => `"ids":${JSON.stringify([...new Set([...x.shapes.map((s) => s.id), ...(x.container ? [x.container.id] : [])])])}`
+  const tag = (list) => list.map((finding) => ({ finding, age: 'new', closed: null, stale: false }))
+  const suggestions = (list) => formatSuggestionsBlock(list).block
+  const check = (list) => formatCheckBlock(tag(list)).block
+  const BLOCKS = [['suggestions', suggestions], ['beauty-check', check]]
+
+  it('SRS-24 AC-17 FR-7.4: the limits are 480, 5,000 and 12,000 characters', () => {
+    expect([LINE_MAX_CHARS, SUGGESTION_MAX_CHARS, CHECK_MAX_CHARS]).toEqual([480, 5000, 12000])
+  })
+
+  it.each(BLOCKS)('SRS-24 AC-17 FR-7.3: the opening text of the %s block says what is exact and what is not', (_n, format) => {
+    expect(format([f('k1')]).split('\n')[1]).toMatch(/These are measured, so the numbers are exact\. A difference can still be intended\.$/)
+    expect(format([f('k1')])).not.toContain('can be wrong')
+  })
+
+  it.each(BLOCKS)('SRS-24 AC-17 FR-7.2: the %s block gives an effect once per rule, on its first line with room', (_n, format) => {
+    const list = [f('k1'), f('k2', { rule: 'B-2' }), f('k3'), f('k4', { rule: 'B-2' }), f('k5', { rule: 'B-5', measured: { cpl: 90, lines: 3 } }), f('k6', { rule: 'B-5', measured: { lineHeight: 1, lines: 3 } })]
+    const lines = linesOf(format(list))
+    expect(lines.map((l) => l.includes(WHY))).toEqual([true, true, false, false, true, false])
+    for (const i of [0, 1, 4]) expect(lines[i]).toContain(`${WHY}${effectOf(list[i])} Fix: `)
+    expect(linesOf(format(list))).toEqual(lines) // the next block explains again
+  })
+
+  it.each(BLOCKS)('SRS-24 AC-17 FR-7.2: in the %s block a first line without room leaves the effect to the next line of its rule', (_n, format) => {
+    const lines = linesOf(format([f('k1', { message: 'm'.repeat(300) }), f('k2'), f('k3')]))
+    expect(lines.map((l) => l.includes(WHY))).toEqual([false, true, false])
+  })
+
+  it('SRS-24 AC-17 FR-7.2: a closed line of the beauty-check block has no effect', () => {
+    const [open, closed] = tag([f('k1'), f('k2', { rule: 'B-2' })])
+    const lines = linesOf(formatCheckBlock([open, { ...closed, closed: { by: 'user', reason: 'not a problem' } }]).block)
+    expect(lines.map((l) => l.includes(WHY))).toEqual([true, false])
+  })
+
+  it('SRS-24 AC-17: a finding without a known effect gets no empty label', () => {
+    expect(suggestions([f('k1', { rule: 'B-99' })])).not.toContain('Why')
+  })
+
+  it.each(BLOCKS)('SRS-24 AC-17 FR-7.4: a too long line of the %s block loses the effect, the numbers, the fix, then its message; never the ids', (_n, format) => {
+    const parts = (n) => {
+      const x = f('k1', { message: 'x'.repeat(n) })
+      const [line] = linesOf(format([x]))
+      expect(line.length).toBeLessThanOrEqual(LINE_MAX_CHARS)
+      expect(line).toContain(idsOf(x))
+      return [line.includes(WHY), line.includes('"gaps"'), line.includes(' Fix: '), line.includes(`${'x'.repeat(n)}.`)].map(Number).join('')
+    }
+    const seen = []
+    for (let n = 1; n <= 700; n += 1) { const p = parts(n); if (seen.at(-1) !== p) seen.push(p) }
+    expect(seen).toEqual(['1111', '0111', '0011', '0001', '0000'])
+  })
+
+  it('SRS-24 AC-17 FR-7.4: ids are kept whole even when they alone are over the limit', () => {
+    const x = f('k1', { shapes: Array.from({ length: 40 }, (_, i) => ({ id: `shape-id-number-${i}`, name: 'n' })), message: 'm'.repeat(300) })
+    for (const [, format] of BLOCKS) expect(linesOf(format([x]))[0]).toContain(idsOf(x))
+  })
+
+  it.each([['suggestions', suggestions, 15], ['beauty-check', check, 26]])('SRS-24 AC-17 FR-7.4: a full %s block of real findings with real ids keeps its effects', (_n, format, least) => {
+    const uuid = (id) => `${id}-aaaa-bbbb-cccc-dddddddddddd`.padStart(36, '0').slice(-36)
+    const real = lintFixtures().map((x) => ({ ...x, shapes: x.shapes.map((s) => ({ ...s, id: uuid(s.id) })), ...(x.container ? { container: { ...x.container, id: uuid(x.container.id) } } : {}), fix: { ...x.fix, shapeId: x.fix?.shapeId && uuid(x.fix.shapeId) } }))
+    const block = format(real.slice(0, least))
+    expect(block).toContain(WHY)
+    expect(linesOf(block).length).toBeGreaterThanOrEqual(10)
+  })
+
+  it.each(BLOCKS)('SRS-24 AC-17 FR-7.4: the %s block leaves its effects out when it would list fewer findings than before', (_n, format) => {
+    // before SRS-24 a long fix made the cut line short, so many of these fitted
+    const list = Array.from({ length: 40 }, (_, i) => f(`k${i}`, { message: 'm'.repeat(500), fix: { shapeId: 's1', text: 'x'.repeat(200) } }))
+    const short = f('kx', { rule: 'B-2' })
+    const block = format([short, ...list])
+    expect(block).not.toContain(WHY)
+    for (const l of linesOf(block)) expect(l.length).toBeLessThanOrEqual(400)
+  })
+
+  // The formatter from before SRS-24: how many findings it listed. Frozen here on purpose.
+  function oldCount(items, { header, cap, max, tailOf, head, brief }) {
+    const text = (s) => cleanLine(s).replace(/([^.!?])$/, '$1.')
+    const line = (x) => {
+      const h = head(x)
+      const fix = !brief(x) && x.fix?.text ? ` Fix: ${text(x.fix.text)}` : ''
+      const ids = `{${idsOf(x)}}`
+      const full = brief(x) ? ids : `${ids.slice(0, -1)},${JSON.stringify(x.measured).slice(1)}`
+      let n = h.length + text(x.message).length + fix.length + 1 + full.length
+      if (n <= 400) return n
+      n = h.length + text(x.message).length + fix.length + 1 + ids.length
+      if (n <= 400) return n
+      const room = Math.max(20, text(x.message).length - (n - 400) - 1)
+      return h.length + Math.min(room, text(x.message).length) + 1 + 1 + ids.length
+    }
+    let used = header + '</beauty-suggestions>'.length + 2
+    let count = 0
+    for (const x of items) {
+      if (count >= max) break
+      const rest = items.length - count - 1
+      const n = line(x)
+      if (used + n + 1 + (rest > 0 ? tailOf(rest).length + 1 : 0) > cap) break
+      used += n + 1
+      count += 1
+    }
+    return count
+  }
+
+  it('SRS-24 AC-17 NFR-1: 400 seeded lists: never fewer findings than before, blocks and lines within the limits, ids whole', () => {
+    const rules = [...new Set(lintFixtures().map((x) => x.rule))]
+    const seen = { effects: 0, plain: 0, more: 0, closed: 0 }
+    const added = 'These are measured, so the numbers are exact. A difference can still be intended.'.length - 'They can be wrong.'.length
+    for (let seed = 1; seed <= 400; seed += 1) {
+      const r = rng(seed)
+      const int = (n) => Math.floor(r() * n)
+      const long = [20, 120, 300, 600][int(4)]
+      const list = Array.from({ length: 1 + int(50) }, (_, i) => f(`k${i}`, {
+        rule: rules[int(rules.length)], message: 'm'.repeat(1 + int(long)),
+        fix: r() < 0.8 ? { shapeId: 's0', text: 'x'.repeat(1 + int(long)) } : null,
+        measured: { note: 'n'.repeat(int(long)) },
+        shapes: Array.from({ length: 1 + int(6) }, (_x, j) => ({ id: `s${j}-${'i'.repeat(int(30))}`, name: 'n' })),
+        owner: { id: 'u1', path: ['Home', 'p'.repeat(1 + int(60))] },
+      }))
+      const firstLines = (block, n) => block.split('\n').slice(0, n).join('\n').length - added
+      const verify = (out, items, cap, old) => {
+        const lines = linesOf(out.block)
+        expect(lines.length).toBeGreaterThanOrEqual(old)
+        expect(out.block.length).toBeLessThanOrEqual(cap)
+        lines.forEach((l, i) => {
+          expect(l).toContain(idsOf(items[i]))
+          const idsJson = `{${idsOf(items[i])}}`.length
+          if (l.length > LINE_MAX_CHARS) expect(l.length - idsJson).toBeLessThan(200) // only the ids are over
+        })
+        if (lines.length > old) seen.more += 1
+        if (out.block.includes(WHY)) seen.effects += 1
+        else seen.plain += 1
+      }
+      const s = formatSuggestionsBlock(list)
+      if (s.block) {
+        verify(s, list, SUGGESTION_MAX_CHARS, oldCount(list, {
+          header: firstLines(s.block, 4), cap: 3000, max: SUGGESTION_MAX, tailOf: (n) => `and ${n} more; call beauty-check`,
+          head: (x) => `- [${x.key}] ${ruleName(x)} (Warning), ${x.owner.path.join(' \u203a ')}: `, brief: () => false,
+        }))
+      }
+      const tagged = tag(list).map((t, i) => (i > list.length / 2 && seed % 2 ? { ...t, closed: { by: 'user', reason: 'not a problem' } } : t))
+      const closedKeys = new Set(tagged.filter((t) => t.closed).map((t) => t.finding.key))
+      seen.closed += closedKeys.size
+      const c = formatCheckBlock(tagged)
+      if (c.block) {
+        verify(c, list, CHECK_MAX_CHARS, oldCount(list, {
+          header: firstLines(c.block, 6), cap: 8000, max: CHECK_MAX,
+          tailOf: (n) => `and ${n} more not listed; call beauty-check with the shapeId of one board or section to see them`,
+          head: (x) => (closedKeys.has(x.key)
+            ? `- ${ruleName(x)} (Warning, ignored by user: not a problem), ${x.owner.path.join(' \u203a ')}: `
+            : `- [${x.key}] ${ruleName(x)} (Warning, new), ${x.owner.path.join(' \u203a ')}: `),
+          brief: (x) => closedKeys.has(x.key),
+        }))
+      }
+    }
+    for (const [k, n] of Object.entries(seen)) expect(n, k).toBeGreaterThan(10)
   })
 })

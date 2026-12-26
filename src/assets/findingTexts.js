@@ -1,0 +1,55 @@
+// SRS-24 FR-6.1, FR-7.2, Appendix A: why a finding matters, one fixed sentence per lint rule, for the user's card and
+// the agent's lint blocks. Pure data and one lookup, no imports.
+export const EFFECT_MAX_CHARS = 90;
+
+export const LINT_EFFECTS = {
+  'B-1': 'It looks like a mistake, most of all in buttons and icons.',
+  'B-2': 'The line looks slightly off, even when people cannot say why.',
+  'B-3': 'The row or column looks slightly off, which reads as a mistake.',
+  'B-4': 'Some people cannot read this text, above all in sunlight or with low vision.',
+  'B-5': 'The sizes do not read as clear levels, so headings are harder to spot.',
+  'B-6': 'People connect a label or item with the wrong neighbour.',
+  'B-7': 'The eye is pulled to one side and the rest looks empty.',
+  'B-8': 'The colours compete, and attention goes to the wrong place.',
+  'B-9': 'The same thing looks slightly different each time, which reads as careless.',
+  'B-10': 'Without shared lines the layout looks scattered and is slower to scan.',
+  'B-11': 'One copy stands out for no reason, so people look for a meaning.',
+  'B-10T': 'The main subject may feel less lively in the frame.',
+  'Q-1': 'The content edge jumps from part to part, so the layout looks untidy.',
+  'Q-2': 'The content looks cramped, or as if it was cut off.',
+  'Q-3': 'The box looks unfinished, as if something is missing.',
+  'Q-4': 'Without a steady rhythm, sections are harder to tell apart.',
+  'Q-5': 'Items seem to touch, so they are harder to read and to tap.',
+  'Q-6': 'Words are cut or overlap, so people miss information.',
+  'Q-7': 'One item looks broken or unfinished next to the others.',
+  'Q-8': 'Cards look inconsistent next to each other.',
+  'Q-9': 'People tap the wrong thing or have to zoom in to read.',
+  'Q-10': 'The corner looks uneven, because the gap changes around the curve.',
+};
+
+const isNum = Number.isFinite;
+
+// A finding carries no `variant` field, so each variant is read from the `measured` its rule writes
+// (src/plugin/beautyRules/). The first row that matches wins over the rule's own effect.
+export const VARIANT_EFFECTS = {
+  'B-5': [
+    { variant: 'cpl', is: (m) => isNum(m.cpl), effect: 'The eye loses its place between lines that are too long or too short.' },
+    { variant: 'lh', is: (m) => isNum(m.lineHeight), effect: 'Lines are too tight or too loose to follow comfortably.' },
+  ],
+  'B-9': [
+    // counts are numbers; two near values are arrays
+    { variant: 'many', is: (m) => isNum(m.colours) || isNum(m.strokes), effect: 'So many different values make the design look like a patchwork.' },
+    { variant: 'grid', is: (m) => isNum(m.grid), effect: 'The spacing does not fit the rest, so parts look slightly out of step.' },
+    { variant: 'icons', is: (m) => Array.isArray(m.sizes) || Array.isArray(m.strokes), effect: 'The icons look as if they came from different sets.' },
+  ],
+  'Q-1': [
+    { variant: 'centre', is: (m) => m.kind === 'centre', effect: 'The part looks as if it slipped to one side.' },
+  ],
+};
+
+/** The effect of a lint finding, or '' when its rule has none. */
+export function effectOf(finding) {
+  const rule = finding?.rule;
+  const row = VARIANT_EFFECTS[rule]?.find((v) => v.is(finding.measured ?? {}));
+  return row?.effect ?? LINT_EFFECTS[rule] ?? '';
+}

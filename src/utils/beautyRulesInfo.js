@@ -62,9 +62,9 @@ export function ruleInfo(id) {
   return BY_ID.get(id) ?? { id, group: 'beauty', name: String(id), levels: [], description: '', show: true, suggest: true };
 }
 
-/** FR-5.3: the name of a finding's rule. B-5 is called "Line length" when P4 marks it so. */
+/** FR-5.3: the name of a finding's rule. B-5 is called "Line length" when it measured characters per line. */
 export function ruleName(finding) {
-  if (finding?.rule === 'B-5' && finding?.measured?.kind === 'lineLength') return 'Line length';
+  if (finding?.rule === 'B-5' && Number.isFinite(finding.measured?.cpl)) return 'Line length';
   return ruleInfo(finding?.rule).name;
 }
 

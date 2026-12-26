@@ -303,3 +303,42 @@ describe('SRS-15 AC-6 FR-5.6 Ask the agent to fix these', () => {
     expect($draftRequest.get()).toBeNull()
   })
 })
+
+describe('SRS-24 AC-14 the card of a lint finding without a run (FR-6.1 to FR-6.4)', () => {
+  const card = (finding) => {
+    setLint([finding])
+    render()
+    click(q('button[aria-controls="beauty-list"]'))
+    if (finding.level === 'hint') click(byText('Show 1 hint'))
+    return q('[data-testid="beauty-finding"]')
+  }
+
+  it('SRS-24 AC-14 FR-6.1 NFR-6: the parts are text in this order: level, name, path, what, why it matters, try, source', () => {
+    const parts = [...card(F('k1')).children].map((el) => el.textContent)
+    expect(parts).toEqual([
+      'WarningOff centre',
+      'Home \u203a Pricing \u203a Button',
+      'What: "Buy" is 4 px right of centre in "Button".',
+      'Why it matters: It looks like a mistake, most of all in buttons and icons.',
+      'Try: Move it 4 px left.',
+      'Source: Measured',
+      'ShowIgnore',
+    ])
+  })
+
+  it('SRS-24 AC-14 FR-6.3: why it matters is visible text, not a tooltip, and nothing is said about impact', () => {
+    const c = card(F('k1'))
+    const why = [...c.querySelectorAll('p')].find((p) => p.textContent.startsWith('Why it matters:'))
+    expect(why.className).not.toContain('visuallyHidden')
+    expect(why.querySelector('[class*="visuallyHidden"]')).toBeNull()
+    expect(c.querySelectorAll('[title]')).toHaveLength(1) // the path only
+    expect(c.textContent).not.toMatch(/impact|undefined/i)
+  })
+
+  it('SRS-24 AC-14 FR-6.1: the variant has its own effect and name; without a fix there is no Try', () => {
+    const c = card(F('k1', { rule: 'B-5', level: 'hint', measured: { cpl: 92, lines: 4 }, fix: null }))
+    expect(c.textContent).toContain('Line length')
+    expect(c.textContent).toContain('The eye loses its place between lines that are too long or too short.')
+    expect(c.textContent).not.toContain('Try:')
+  })
+})

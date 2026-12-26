@@ -2,10 +2,16 @@
 
 **Document ID:** SRS-24
 **Title:** The decision model is asked more in its first request, answers follow-up questions about each problem it sees (what causes it, where it is, how noticeable it is), and every guardrail finding, measured or judged, tells the user and the agent what is wrong, where, why it matters and what to do
-**Version:** 0.6
-**Status:** Draft, for review. Nothing is built. The formal model is written and checked (§10). Decisions in §8 are proposals
+**Version:** 0.7
+**Status:** Draft, for review. It is being built part by part (§11). The formal model is written and checked (§10). Decisions in §8 are proposals
 **Last updated:** 2026-12-25
 **Depends on:** SRS-15 (beauty linter, findings list), SRS-16 (judge cascade), SRS-17 (Q rules), SRS-20 (guardrail table and routing), SRS-21 (surface parent rule, reused for the marks)
+
+### Changes from version 0.6
+From a second round of measurements, on 16 new pages with small flaws (§8.4):
+- **FR-4.4** An impact counts from a confidence of 0.5 (was 0.8), which would have thrown away most of the right answers.
+- **§8.4** The new questions find obvious faults, but few small ones. Impact on lint findings is what helps with small details.
+- **§8.1** Building goes on with the decisions as proposed.
 
 ### Changes from version 0.5
 From the measurements of §8.3 (14 test pages, about 180 real requests):
@@ -162,7 +168,7 @@ With this SRS both get:
 - **FR-4.3** Which units are pictured. Units with an SRS-16 check come first, as today. Then at most 2 more units that have no check but a lint Warning, the larger excess first. The cap of 4 units stays. A design without lint findings and without problems still costs 2 requests. When the run asks no Opinion question (SRS-20 FR-6.3), no unit is added for impact.
   - B-4 (contrast) and Q-9 (small targets and text) are never asked: they matter to people who cannot see or tap well, whatever a model finds noticeable.
   - B-10T is never asked: it is a matter of taste and off by default.
-- **FR-4.4** Reading: with a confidence under 0.8, or no valid answer, the impact is **not judged**. Otherwise a score from 2.0 is **High**, from 1.0 **Medium**, below 1.0 **Low**. These are provisional until S-2 (§8.2).
+- **FR-4.4** Reading: with a confidence under 0.5, or no valid answer, the impact is **not judged**. Otherwise a score from 2.0 is **High**, from 1.0 **Medium**, below 1.0 **Low**. These are provisional until S-2 (§8.2).
 - **FR-4.5** Impact never changes a level, removes a finding, or changes where it is sent. A Low impact is not an excuse: a lint Warning stays a Warning.
 - **FR-4.6** Within one level, findings with a High impact come first. All others keep their order of today, so a Medium, Low or missing impact never moves a finding down. This holds in the list and in the agent's blocks.
 - **FR-4.7** The impact of a lint finding is kept with its key until the finding changes, the next run asks the same unit and rule, or the file is closed. It is not saved between sessions.
@@ -205,7 +211,7 @@ With this SRS both get:
 
 ### FR-7: What the agent gets
 - **FR-7.1** Each line of `<beauty-judgements>` adds the cause, the place (path and layer id), the impact and the advice, when known. The layer id of the place comes first in the line's `ids`.
-- **FR-7.2** Each line of `<beauty-suggestions>` and of the `beauty-check` block adds the impact when known (FR-4.9). The effect is given once per rule and block, on the first line of that rule.
+- **FR-7.2** Each line of `<beauty-suggestions>` and of the `beauty-check` block adds the impact when known (FR-4.9). The effect is given once per rule and block, on the first line of that rule that has room for it.
 - **FR-7.3** The opening text of the lint blocks says what can and what cannot be wrong: "These are measured, so the numbers are exact. A difference can still be intended." The text of the judgements block stays: those can be wrong.
 - **FR-7.4** Limits: a lint line 480 characters (from 400), the suggestions block 5,000 (from 3,000), the `beauty-check` block 12,000 (from 8,000), a judgement line 420 (from 260), the judgements block 4,000 (from 2,000), "Measured, by impact" included. The lines of FR-9.5, FR-9.11 and FR-9.13 come after the opening text, at most 600 characters together. They are cut first: comparisons, then what is seen. Finding questions are listed with "Looks wrong" (SRS-16 FR-9.4). When a line is too long, the effect goes first, then the advice, then the message is cut as today. Ids are never cut. When a block would list fewer findings than without this SRS, its effects are left out.
 - **FR-7.5** The rules for what is given do not change: levels, dismissals, ages and the number of items stay as in SRS-15, SRS-16 and SRS-20, apart from FR-6.8.
@@ -307,6 +313,8 @@ With this SRS both get:
 
 ### 8.1 Decisions
 
+On 2026-12-25 the product owner asked to build the full SRS without waiting. "Proposed" below therefore means: built as proposed, and still open to change.
+
 | ID | Question | Proposal | Status |
 |---|---|---|---|
 | D-1 | Show Opinion findings to the user? This changes SRS-16 D-4 and SRS-20's lock | Yes, Issues and Warnings by default (FR-6.8) | Proposed |
@@ -361,6 +369,21 @@ About 180 real requests to `gpt-6-luna` at `api.openai.com/v1/decisions`, about 
 
 **Limits of this test.** The pages are simple, and the same person drew them, wrote the questions and judged the answers. The rule of FR-2.4 and two explanations were changed after seeing these answers, so they need new pages to be confirmed. This does not replace S-1 to S-3. Not tested: real Penpot designs, photos, mobile, OpenRouter, Jev, the second request, and lint impact.
 
+### 8.4 Second measurements: small flaws (2026-12-25)
+About 125 more requests, about 630,000 tokens, about $0.06, on 16 new pages: a shop, a mobile settings screen, a pricing page and an article, each clean and with three small flaws (12 in all). Examples: one card 9 px lower than its neighbours, one label cut off, a caption nearer to the next section.
+
+| Question | Result |
+|---|---|
+| Do today's questions find small flaws? | No. No answer crossed its limit because of a flaw. `focal_point` was a problem on the clean shop page too |
+| Do the new questions find them on the whole screen? | 1 of 12 clearly (`stray`), and 1 unsure (`placeholder` 0.6). No false alarm on the 4 clean pages |
+| And on an enlarged picture of the part? | 4 of 12, with no false alarm: another button, three equal buttons, uneven gaps, something left behind. This speaks for judging each part, which is a later SRS (§3.2) |
+| Does impact tell a flaw from a clean page? | Yes. Told what the problem is, the model gave the flawed page a higher score than the clean one in 12 of 12 pairs, usually 1.2 to 2.5 against 0 to 0.6 (closest: low contrast, 1.2 against 1.0) |
+| Is a confidence of 0.8 right for impact? | No. Only 2 of 24 answers on flawed pages reached it, because a score between two levels has a low confidence. 16 of 24 reach 0.5, hence FR-4.4 |
+| Is the place right? | It was known on 4 pages, right each time. With §8.3: 8 of 8 known places were right, and the others stayed unclear |
+| `has_progress`, `has_decoration`, `FR-2.4` on new pages | No wrong clear answer |
+
+So lint should find small details and the model should say how much they show. The limits of §8.3 hold here too: drawn pages, one person, no real designs.
+
 ## 9. Acceptance criteria
 
 | ID | Criterion | Covers |
@@ -374,7 +397,7 @@ About 180 real requests to `gpt-6-luna` at `api.openai.com/v1/decisions`, about 
 | AC-7 | Parts on fixtures: a flat card is one part; a full-bleed background is left out; a background with one wrapper gives the parts of the wrapper; at most 8; numbering order; fewer than 2 parts, or no lint tree, asks no place | FR-3.1, FR-3.5 |
 | AC-8 | A layer deleted or moved during the request does not change which layer a mark means | FR-3.3 |
 | AC-9 | The pictures of J-1 to J-4 have no marks. No layer name, text or id is in a J-5 request | FR-3.2, FR-3.9 |
-| AC-10 | Impact reading at 0.99, 1.0, 1.99 and 2.0, and at confidence 0.79 and 0.8. B-4, Q-9 and B-10T are never asked | FR-4.3, FR-4.4 |
+| AC-10 | Impact reading at 0.99, 1.0, 1.99 and 2.0, and at confidence 0.49 and 0.5. B-4, Q-9 and B-10T are never asked | FR-4.3, FR-4.4 |
 | AC-11 | A unit with an SRS-16 check is never pushed out of J-3. At most 2 units are added for impact, only for Warnings, and none when no Opinion question is asked. One question per rule and unit, at most 4. A clean design makes 2 requests | FR-4.2, FR-4.3 |
 | AC-12 | For each impact, the level, the routing and the number of findings are the same as without it. Only High changes the order, and only upwards | FR-4.5, FR-4.6, FR-7.5, NFR-1 |
 | AC-13 | All 22 lint rules, their variants of Appendix A and the 19 Opinion rules have an effect of at most 90 characters | FR-6.1, Appendix A |
@@ -506,6 +529,7 @@ Made when this SRS is accepted, not before:
 |---|---|
 | SRS-16 FR-3.2, FR-3.3, FR-8, FR-13 and its question tables, and `srs16_judge_cascade.qnt` (`inv_breakerStops`) | The first-look questions; only three breakers and `blank` end a run; a version per question |
 | SRS-16 FR-3.3, FR-3.5, FR-3.6, FR-7.1, FR-9.4, NFR-2, D-4 | J-5 after a breaker; units added for impact; 10 requests; new block limits; the user sees judgements |
+| SRS-15 FR-21.6, NFR-3, R-17, AC-19 | The new limits and opening text of the lint blocks (FR-7.3, FR-7.4) |
 | SRS-16 FR-5.3 and SRS-15 FR-21.4 | The text of the end-of-turn lint block is written after the judge; which findings are in it is still decided before |
 | `specs/lean/srs16/Srs16/Budget.lean` | `maxRequests` 10; `breaker_stops` becomes "at most 3 requests with a stopping breaker" (its own, the screen request and the zoom); `clean_design_two` keeps its meaning only without lint Warnings; `per_message` 20 |
 | SRS-20 FR-3.6, FR-5.2, FR-6.5, FR-11.7, §3.2, and `srs20_guardrails_settings.qnt` | Show me is live for Opinion rules and confirmed Warnings, and rules that are off stay off (FR-6.8). SRS-20 FR-6.3 and its Appendix A get the six new rules (41 in all) |

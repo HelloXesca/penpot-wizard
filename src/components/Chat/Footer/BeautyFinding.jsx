@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect } from 'react'
 import { ExclamationTriangleIcon, LightBulbIcon, EyeIcon } from '@heroicons/react/24/outline'
 import { ruleName } from '@/utils/beautyRulesInfo'
+import { effectOf } from '@/assets/findingTexts'
 import { showFinding, ignoreFinding, restoreIgnored, restoreDismissed } from '@/stores/beautyLintStore'
 import styles from './BeautyRow.module.css'
 
-/** SRS-15 FR-5.3, FR-7, FR-22.2: one finding. mode: 'open' | 'ignored' | 'dismissed'. */
+/** SRS-15 FR-5.3, FR-7, FR-22.2, SRS-24 FR-6.1: one finding. mode: 'open' | 'ignored' | 'dismissed'. */
 function BeautyFinding({ finding, mode = 'open' }) {
   const [asking, setAsking] = useState(false)
   const firstChoice = useRef(null)
@@ -13,6 +14,7 @@ function BeautyFinding({ finding, mode = 'open' }) {
   const path = (finding.owner?.path ?? []).join(' \u203a ')
   const warning = finding.level === 'warning'
   const judgement = finding.level === 'judge' // SRS-16: a judgement of the design judge
+  const effect = effectOf(finding)
   const Icon = judgement ? EyeIcon : warning ? ExclamationTriangleIcon : LightBulbIcon
 
   useEffect(() => {
@@ -40,9 +42,10 @@ function BeautyFinding({ finding, mode = 'open' }) {
         {finding.copies > 1 && <span className={styles.note}>in {finding.copies} copies</span>}
       </div>
       <div className={styles.path} title={path}><bdi>{path}</bdi></div>
-      <p className={styles.findingText}>
-        {finding.message}.{finding.fix?.text ? ` ${finding.fix.text}.` : ''}
-      </p>
+      <p className={styles.findingText}><b>What:</b> {finding.message}.</p>
+      {effect && <p className={styles.findingText}><b>Why it matters:</b> {effect}</p>}
+      {finding.fix?.text && <p className={styles.findingText}><b>Try:</b> {finding.fix.text}.</p>}
+      {!judgement && <p className={styles.note}><span className={styles.visuallyHidden}>Source: </span>Measured</p>}
       {finding.stale && <span className={styles.tag}>May be out of date</span>}
       {mode === 'dismissed' && <p className={styles.note}>Reason: {finding.dismissReason}</p>}
       {mode === 'ignored' && <p className={styles.note}>{finding.ignoredReason === 'hide' ? 'Hidden for now' : 'Not a problem'}</p>}
