@@ -1,0 +1,10 @@
+init true agents 9
+penpot-wizard tools=36 instrChars=12914 toolChars=33206 tokens~11530 missing=0:
+web-projects-director tools=36 instrChars=12675 toolChars=33206 tokens~11470 missing=0:
+designer tools=32 instrChars=12700 toolChars=45871 tokens~14643 missing=0:
+drawer tools=12 instrChars=14071 toolChars=13322 tokens~6848 missing=0:
+modifier tools=53 instrChars=11904 toolChars=226597 tokens~59625 missing=0:
+component-builder tools=46 instrChars=12205 toolChars=198530 tokens~52684 missing=0:
+planner tools=8 instrChars=12002 toolChars=11208 tokens~5803 missing=0:
+prototyper tools=21 instrChars=11955 toolChars=29418 tokens~10343 missing=0:
+illustrator tools=12 instrChars=12061 toolChars=17103 tokens~7291 missing=0:

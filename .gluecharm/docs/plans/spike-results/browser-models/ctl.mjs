@@ -1,0 +1,9 @@
+import {AutoProcessor,AutoModelForImageTextToText,RawImage,env} from '/ABSOLUTE/PATH/TO/SPIKE_DIR/tf/node_modules/@huggingface/transformers/dist/transformers.node.mjs';
+env.localModelPath=process.env.SPIKE_DIR+'/models/';env.allowRemoteModels=false;const id=process.argv[2];
+const solid=(r,g,b)=>{const d=new Uint8ClampedArray(384*384*3);for(let i=0;i<d.length;i+=3){d[i]=r;d[i+1]=g;d[i+2]=b}return new RawImage(d,384,384,3)};
+const proc=await AutoProcessor.from_pretrained(id);const P=(t,im)=>id.includes('LFM')?(im?proc(im,t,{add_special_tokens:false}):proc.tokenizer(t,{add_special_tokens:false})):id.includes('gemma')?(im?proc(t,im,null,{add_special_tokens:false}):proc.tokenizer(t,{add_special_tokens:false})):(im?proc(t,im):proc(t));
+const clash=await RawImage.read('img/land-clash.png');console.log('channels',clash.channels,clash.width,clash.height);const rgb=(await RawImage.read('img/land-clash.png')).rgb();
+for(const ve of process.argv[3].split(',')){const model=await AutoModelForImageTextToText.from_pretrained(id,{dtype:{embed_tokens:'q4',decoder_model_merged:'q4',vision_encoder:ve,audio_encoder:'q4'},device:'cpu'});
+for(const [n,im,q] of [['red',solid(255,0,0),'What colour is this image? One word.'],['blue',solid(0,0,255),'What colour is this image? One word.'],['magenta',solid(255,0,255),'What colour is this image? One word.'],['clash rgba',clash,'What colour is the top bar? What colour are the three cards? Short answer.'],['clash rgb',rgb,'What colour is the top bar? What colour are the three cards? Short answer.']]){
+const p=proc.apply_chat_template([{role:'user',content:[{type:'image'},{type:'text',text:q}]}],{add_generation_prompt:true,enable_thinking:false});const inp=await P(p,im);const o=await model.generate({...inp,max_new_tokens:40,do_sample:false});console.log(ve,n,'→',proc.batch_decode(o.slice(null,[inp.input_ids.dims[1],null]),{skip_special_tokens:true})[0].replace(/\n/g,' '))}
+await model.dispose()}
