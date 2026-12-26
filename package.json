@@ -45,7 +45,7 @@
     "test:formal:srs20": "quint typecheck specs/quint/srs20_guardrails_settings.qnt && quint run specs/quint/srs20_guardrails_settings.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && quint test specs/quint/srs20_guardrails_settings.qnt",
     "test:formal:srs21": "quint typecheck specs/quint/srs21_thumbnails.qnt && quint run specs/quint/srs21_thumbnails.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && cd specs/lean/srs21 && lake build",
     "test:formal:srs22": "cd specs/lean/srs22 && lake build",
-    "test:formal:srs24": "quint typecheck specs/quint/srs24_follow_up.qnt && quint test specs/quint/srs24_follow_up.qnt && quint run specs/quint/srs24_follow_up.qnt --invariant=all_inv --max-samples=10000 --max-steps=16"
+    "test:formal:srs24": "quint typecheck specs/quint/srs24_follow_up.qnt && quint test specs/quint/srs24_follow_up.qnt && quint run specs/quint/srs24_follow_up.qnt --invariant=all_inv --max-samples=10000 --max-steps=16 && cd specs/lean/srs24 && lake build"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.18",

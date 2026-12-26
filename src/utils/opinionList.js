@@ -6,8 +6,12 @@ import { ruleById } from './guardrailRules';
 import { NOT_ASKED } from './judgeCombine';
 
 export const CONFIRMED_MAX = 200;
+export const IMPACTS_MAX = 500;
 
-export const emptyOpinionList = () => ({ pageId: null, items: {}, confirmed: {} });
+export const emptyOpinionList = () => ({ pageId: null, items: {}, confirmed: {}, impacts: {} });
+
+/** SRS-24 FR-4.7: the impact kept for a lint finding's key, or null. A changed finding has another key. */
+export const impactOfKey = (state, key) => state.impacts?.[key]?.level ?? null;
 
 /** The questions a run got an answer to (a pair needs both). A malformed answer counts: it reads unsure. */
 export function answeredQuestions(run) {
@@ -20,14 +24,15 @@ export function answeredQuestions(run) {
 
 /**
  * FR-6.6, FR-6.7: a run replaces the entries of the questions it got answers to, on its screen, and the
- * confirmations of the lint rules it asked again. The same state back when nothing changes. Nothing of the answers
- * themselves is kept (FR-6.2).
+ * confirmations of the lint rules it asked again. FR-4.7: it also replaces the impacts of the units and subjects whose
+ * question was answered. The same state back when nothing changes. Nothing of the answers themselves is kept (FR-6.2).
  * @param {{ screen: { id: string, name: string }, pageId: string|null, fingerprint: string, at: number, stale: boolean }} o
  */
 export function mergeRun(state, run, { screen, pageId = null, fingerprint, at, stale = false }) {
   if (!run || run.status === 'aborted' || run.status === 'off') return state;
   const items = { ...state.items };
   const confirmed = { ...state.confirmed };
+  const impacts = { ...state.impacts };
   let changed = false;
 
   const answered = new Set(answeredQuestions(run));
@@ -60,23 +65,44 @@ export function mergeRun(state, run, { screen, pageId = null, fingerprint, at, s
   const keys = Object.keys(confirmed);
   for (const key of keys.slice(0, Math.max(0, keys.length - CONFIRMED_MAX))) delete confirmed[key];
 
-  return changed ? { ...state, items, confirmed } : state;
+  // a request that failed or was late (answered false) keeps what an earlier run found
+  for (const q of run.impacts ?? []) {
+    if (!q.answered) continue;
+    for (const [key, r] of Object.entries(impacts)) {
+      if (r.unitId === q.unitId && r.subject === q.subject) { delete impacts[key]; changed = true; }
+    }
+    if (!q.level) continue;
+    for (const key of q.keys) {
+      delete impacts[key]; // the newest goes last
+      impacts[key] = { level: q.level, unitId: q.unitId, rule: q.rule, subject: q.subject, pageId, at };
+      changed = true;
+    }
+  }
+  const kept = Object.keys(impacts);
+  for (const key of kept.slice(0, Math.max(0, kept.length - IMPACTS_MAX))) delete impacts[key];
+
+  return changed ? { ...state, items, confirmed, impacts } : state;
 }
 
 /**
- * FR-6.7: a confirmation goes with its finding. Only a result that would have returned the finding says it is gone:
- * the whole page of the confirmation, nothing cut off, its rule run. The same state back when nothing goes.
+ * FR-6.7: a confirmation and an impact go with their finding. Only a result that would have returned the finding says
+ * it is gone: the whole page of the entry, nothing cut off, its rule run. The same state back when nothing goes.
  */
 export function pruneConfirmed(state, result) {
   const pageId = result?.scope?.pageId ?? null;
   if (pageId === null || result.scope.kind !== 'page' || result.truncated || result.dropped > 0) return state;
   const present = new Set(result.findings.map((f) => f.key));
-  const gone = Object.entries(state.confirmed)
-    .filter(([key, c]) => c.pageId === pageId && !present.has(key) && (result.rules?.includes(c.rule) ?? true));
-  if (!gone.length) return state;
-  const confirmed = { ...state.confirmed };
-  for (const [key] of gone) delete confirmed[key];
-  return { ...state, confirmed };
+  const prune = (map = {}) => {
+    const gone = Object.entries(map)
+      .filter(([key, c]) => c.pageId === pageId && !present.has(key) && (result.rules?.includes(c.rule) ?? true));
+    if (!gone.length) return map;
+    const left = { ...map };
+    for (const [key] of gone) delete left[key];
+    return left;
+  };
+  const confirmed = prune(state.confirmed);
+  const impacts = prune(state.impacts);
+  return confirmed === state.confirmed && impacts === state.impacts ? state : { ...state, confirmed, impacts };
 }
 
 /** Every entry gets "May be out of date"; the same state back when all have it already. */

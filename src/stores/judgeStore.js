@@ -10,13 +10,13 @@
 // judgePicture imports lookAtTool late).
 import { $guardrailsV2 } from '@/stores/settingsStore';
 import { opinionGateNow, opinionRunsNow } from '@/stores/guardrailRoutingStore';
-import { $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, countJudge, recordOpinionRun, opinionRunTarget } from '@/stores/beautyLintStore';
+import { $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, countJudge, countImpact, recordOpinionRun, opinionRunTarget } from '@/stores/beautyLintStore';
 import { runCascade } from '@/utils/judgeCascade';
 import { lintRuleIds, askSet, rulesOffNames, JUDGE_CHANNEL_ROUTE } from '@/utils/guardrailRouting';
 import {
-  collectJudgements, formatJudgementsBlock, unitFingerprint, givenRecord, judgeResultText, summaryLine, judgeRuleId,
+  collectJudgements, formatJudgementsBlock, impactSection, unitFingerprint, givenRecord, judgeResultText, summaryLine, judgeRuleId, JUDGE_TEXT_MAX_CHARS,
 } from '@/utils/judgeBlock';
-import { judgeRunCost, judgeRunCounts, fixedJudgements, JUDGE_QUESTION_IDS } from '@/utils/judgeLog';
+import { judgeRunCost, judgeRunCounts, impactRunCounts, fixedJudgements, JUDGE_QUESTION_IDS } from '@/utils/judgeLog';
 import { recordDecisionCall } from '@/utils/usageRecorder';
 import { ensurePrices } from '@/utils/usagePricing';
 import { screenOfInspect } from '@/utils/judgeScreens';
@@ -58,7 +58,7 @@ export async function judgeAvailability() {
   return { ok: true, judge: g.judge, route: g.route };
 }
 
-const none = (run, text, cost) => ({ run, items: [], given: [], block: '', more: 0, text, summary: summaryLine(run, 0, cost), records: [], cost });
+const none = (run, text, cost) => ({ run, items: [], given: [], block: '', more: 0, text, summary: summaryLine(run, 0, cost), records: [], impactGiven: [], cost });
 
 /**
  * One run and its judgements. Never throws. The budget is NOT taken here (the callers do, R-1).
@@ -101,6 +101,7 @@ export async function runJudge(a) {
       }));
     cost = judgeRunCost(priced);
     countJudge(judgeRunCounts(run, cost));
+    countImpact(impactRunCounts(run));
   } catch {
     cost ??= { ...judgeRunCost([]), source: run?.requests > 0 ? 'unknown' : 'none' };
   }
@@ -140,13 +141,24 @@ export async function runJudge(a) {
       givenThisMessage: givenThisMessage(), screen, fingerprint,
     });
     const { block, given, more } = formatJudgementsBlock(items, { run, screenName: screen.name, channel });
+    // SRS-24 FR-4.9: on request, the impacts of the other lint findings follow the block
+    const listed = new Set(given.filter((i) => !i.own).map((i) => i.key));
+    const section = channel === 'A'
+      ? impactSection(run, { v2, ignored: file.ignored, dismissed: file.dismissed, listed, room: JUDGE_TEXT_MAX_CHARS - block.length })
+      : { text: '', given: [] };
     return {
       run, items, given, block, more, screenName: screen.name,
-      text: judgeResultText({ run, block, rulesOff: channel === 'A' ? rulesOffNames(v2, 'opinion') : [] }), summary: summaryLine(run, given.length, cost), records: given.map(givenRecord), cost,
+      text: judgeResultText({ run, block, rulesOff: channel === 'A' ? rulesOffNames(v2, 'opinion') : [], impact: section.text }),
+      summary: summaryLine(run, given.length, cost), records: given.map(givenRecord), impactGiven: section.given, cost,
     };
   } catch {
     return none(run, judgeResultText({ run, block: '' }), cost);
   }
+}
+
+/** SRS-24 FR-4.9: the lines of "Measured, by impact" are notes: their keys can be dismissed, and count for nothing else. */
+export function recordImpactNotes(conversationId, findings, { agentId = null } = {}) {
+  recordGiven(conversationId, findings, { agentId, channel: 'A', asNote: true });
 }
 
 /** Records what a block gave. Own items as given; notes on maths findings as notes (R-2). */

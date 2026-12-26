@@ -436,3 +436,92 @@ describe('SRS-16 AC-9 NFR-1: the judge never changes the maths review (property,
     expect(seen.answerKinds.size).toBe(ANSWERS.length)
   })
 })
+
+describe('SRS-24 AC-19 FR-4.9 the impact at the end of the turn', () => {
+  const SUGG = /<beauty-suggestions>[\s\S]*?<\/beauty-suggestions>/
+  const HIGH = ' Impact: High, one of the first things you see.'
+  const gap = (key) => warningFinding('A', { key, rule: 'B-3', shapes: [{ id: 'a1' }] })
+  const high = { impact_b3: { type: 'score', score: 2.8, confidence: 0.4 } }
+  const turn = async (over = {}, judge = true) => {
+    reset()
+    touch()
+    setup({ guardrails: { reviewAfterTurn: true, judge }, findings: { A: [gap('kgap1'), balanceFinding('A')] }, ...over })
+    return decideAll()
+  }
+
+  it('SRS-24 AC-19: the suggestions block holds the impact; the keys and the count are those without the judge', async () => {
+    const off = await turn({ fx: { answers: flagged(high) } }, false)
+    const on = await turn({ fx: { answers: flagged(high) } })
+    const block = on.text.match(SUGG)[0]
+    expect(block).toContain(HIGH)
+    expect(block.replace(HIGH, '')).toBe(off.text.match(SUGG)[0])
+    expect(on.keys.slice(0, off.keys.length)).toEqual(off.keys)
+    expect(off.keys).toEqual(['kgap1'])
+  })
+
+  it.each(['J-1', 'J-3'])('SRS-24 AC-19: when the judge fails at %s, the block is that of a turn without it', async (stage) => {
+    const off = await turn({ fx: { answers: flagged(high) } }, false)
+    const on = await turn({ fx: { answers: flagged(high), failOn: (c) => (c.stage === stage ? new DecisionError('http', 'x', { status: 500 }) : null) } })
+    expect(on.text.match(SUGG)[0]).toBe(off.text.match(SUGG)[0])
+    expect(on.keys).toEqual(off.keys)
+  })
+
+  it('SRS-24 AC-19: a judge that never settles leaves the block without impact', async () => {
+    reset()
+    touch()
+    setup({ fx: { manual: true, answers: flagged(high) }, findings: { A: [gap('kgap1'), balanceFinding('A')] } })
+    await begin()
+    vi.useFakeTimers()
+    const p = R.endSuggestionTurn(DIRECTOR)
+    await vi.advanceTimersByTimeAsync(RUN_LIMIT_MS + 1500)
+    const r = await p
+    expect(r.keys).toEqual(['kgap1'])
+    expect(r.text).not.toContain('Impact:')
+  })
+
+  it('SRS-24 AC-19 FR-4.7: an impact kept from a beauty-judge run of the message is in the block when no end run is made', async () => {
+    reset()
+    touch()
+    setup({ fx: { answers: flagged(high) }, findings: { A: [gap('kgap1'), balanceFinding('A')] } })
+    await begin()
+    await runBeautyJudge({ shapeId: 'A', medium: 'website' })
+    const calls = world.fx.calls.length
+    const r = await R.endSuggestionTurn(DIRECTOR)
+    expect(world.fx.calls).toHaveLength(calls)
+    expect(r.text.match(SUGG)[0]).toContain(HIGH)
+  })
+})
+
+describe('SRS-24 AC-12 NFR-1: impact answers never change which findings the review gives (seeds 1..200)', () => {
+  const SUGG = /<beauty-suggestions>[\s\S]*?<\/beauty-suggestions>/
+
+  it('SRS-24 AC-12: the same keys and count with and without the judge; a review that exists stays', async () => {
+    const seen = { impact: 0, plain: 0 }
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const rnd = rng(seed)
+      const warns = Array.from({ length: 1 + Math.floor(rnd() * 3) }, (_, i) => warningFinding('A', {
+        key: `kw${seed}x${i}`, rule: ['B-3', 'B-1', 'B-4'][Math.floor(rnd() * 3)], shapes: [{ id: rnd() < 0.5 ? 'a1' : 'a-deep' }],
+      }))
+      const answer = () => (rnd() < 0.7 ? { type: 'score', score: rnd() * 3, confidence: rnd() } : null)
+      const answers = flagged({ impact_b3: answer(), impact_b1: answer() })
+      const results = {}
+      for (const judge of [false, true]) {
+        reset()
+        touch()
+        setup({ guardrails: { reviewAfterTurn: true, judge }, findings: { A: [...warns, balanceFinding('A')] }, fx: { answers } })
+        results[judge] = await decideAll()
+      }
+      const off = results[false]
+      const on = results[true]
+      if (!off) continue // no warning on a touched shape: there is no review without the judge
+      expect(on, `seed ${seed}`).not.toBeNull()
+      const lintKeys = on.keys.slice(0, off.keys.length)
+      expect([...lintKeys].sort(), `seed ${seed}`).toEqual([...off.keys].sort())
+      expect(on.count, `seed ${seed}`).toBeGreaterThanOrEqual(off.count)
+      expect(keysOf(on.text.match(SUGG)[0]), `seed ${seed}`).toEqual(lintKeys)
+      if (on.text.includes('Impact:')) seen.impact += 1
+      else seen.plain += 1
+    }
+    for (const [k, n] of Object.entries(seen)) expect(n, k).toBeGreaterThan(10)
+  })
+})

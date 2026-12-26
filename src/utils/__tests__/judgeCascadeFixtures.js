@@ -53,6 +53,9 @@ export function cleanAnswer(name) {
   return null;
 }
 
+/** An answer to an impact question (SRS-24 FR-4.1). cleanAnswer leaves those unanswered. */
+export const score = (s, confidence = 0.9) => ({ type: 'score', score: s, confidence });
+
 export const stageOf = (names) => {
   if (names.some((n) => /__r[12]$/.test(n))) return 'J-4';
   if (names.some((n) => BREAKERS.has(n))) return 'J-1';

@@ -4,13 +4,18 @@
 // inv_failStops, inv_inTurn) and specs/lean/srs16/Srs16/Budget.lean (within_budget, breaker_stops,
 // clean_design_two) plus Combine.flagged_stays. Requirements: FR-2.3, FR-3, FR-3.6, FR-4.3, FR-5.5,
 // FR-7.1, FR-7.3, FR-9.1, FR-11.2, NFR-2, NFR-5.
+// SRS-24 FR-4.3, NFR-1: the impact questions of J-3 (Quint inv_checksFirst, inv_impactMax, inv_softImpact,
+// inv_onlyFlagged, inv_noContrast; Budget.j3Units), and a differential run against ask.impact false on seeds
+// 1..1,000 with the events none, lintFail and smallPicture (the others stop at a given request number, which
+// impact requests move).
 // Bounds: seeds 1..1,000, each a random lint (0..14 findings over 7 units plus the screen, rules
 // B-1..B-11, some stale), random answers per question name (clear, unsure, contradictory, null, wrong
 // type), a random judge and at most one random event. Each run is made twice for the determinism check.
 // Random checks are evidence, not proof.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { runCascade } from '../judgeCascade';
-import { requestBudget, checkFor, classify } from '../judgeCombine';
+import { requestBudget, checkFor, classify, flaggedMeasurements, j3Units } from '../judgeCombine';
+import { impactSubject } from '../judgeImpact';
 import { DecisionError } from '../decisionClient';
 import { QUESTION_SET } from '@/assets/judgeQuestions';
 import { rng } from '@/plugin/__tests__/beautyFixtures';
@@ -124,6 +129,7 @@ async function runSeed(seed) {
 }
 
 const unitOf = (call) => call.picture.base64.slice(4);
+const impactOnly = (call) => call.names.every((n) => n.startsWith('impact_'));
 
 function check(seed, { s, f, r, log }) {
   const tag = `seed ${seed} (${s.event} k=${s.k})`;
@@ -145,10 +151,17 @@ function check(seed, { s, f, r, log }) {
   }
   // inv_onlyFlagged (FR-7.1) and inv_noContrast (FR-7.3)
   for (const c of calls) {
-    for (const name of c.names) expect(ALLOWED_BASE.has(name.replace(/__r[12]$/, '')), `${tag} ${name}`).toBe(true);
+    // SRS-24: an impact question is only about a non-stale finding of its subject on that unit, never B-4
+    for (const name of c.names.filter((n) => n.startsWith('impact_'))) {
+      expect(c.stage, tag).toBe('J-3');
+      expect(name, tag).not.toBe('impact_b4');
+      expect(s.findings.some((x) => impactSubject(x)?.name === name && x.owner.id === unitOf(c) && x.stale !== true), `${tag} ${name}`).toBe(true);
+    }
+    const names = c.names.filter((n) => !n.startsWith('impact_'));
+    for (const name of names) expect(ALLOWED_BASE.has(name.replace(/__r[12]$/, '')), `${tag} ${name}`).toBe(true);
     if (c.stage !== 'J-3' && !(c.stage === 'J-4' && c.names.some((nm) => QUESTION_BY_BASE.get(nm.replace(/__r[12]$/, '')).kind === 'check'))) continue;
     const unit = unitOf(c);
-    for (const name of c.names) {
+    for (const name of names) {
       const base = name.replace(/__r[12]$/, '');
       const entry = QUESTION_BY_BASE.get(base);
       if (entry.kind === 'companion') continue;
@@ -165,14 +178,23 @@ function check(seed, { s, f, r, log }) {
   expect(j4, tag).toBeLessThanOrEqual(2);
   expect(r.requests, tag).toBeLessThanOrEqual(requestBudget(r.breakerStopped, j3, j4));
   expect(requestBudget(r.breakerStopped, j3, j4), tag).toBeLessThanOrEqual(8);
+  // Budget.j3Units (SRS-24 FR-4.3): with nothing going wrong, J-3 pictures exactly that many units
+  if (s.event === 'none' && !r.breakerStopped && r.lint?.ok) {
+    const checkUnits = new Set(flaggedMeasurements({ findings: s.findings }).units.map((u) => u.unitId));
+    const warnUnits = new Set(s.findings.filter((x) => x.level === 'warning' && impactSubject(x) && !checkUnits.has(x.owner.id)).map((x) => x.owner.id));
+    expect(j3, tag).toBe(j3Units(checkUnits.size, warnUnits.size, true));
+  }
   if (r.status === 'done' && s.findings.every((x) => checkFor(x) === null || x.stale === true) && s.event === 'none' && r.stages.length === 3) expect(r.requests, tag).toBe(2);
   // inv_failStops (FR-4.3)
   const failed = calls.find((c) => c.failed);
-  if (failed) {
+  if (failed && failed.stage === 'J-3' && impactOnly(failed)) { // SRS-24 NFR-1, Quint inv_softImpact
+    expect(r.status, tag).toBe(s.alsoOff ? 'off' : 'done');
+  } else if (failed) {
     const i = calls.indexOf(failed);
     expect(r.status, tag).toBe(s.alsoOff ? 'off' : 'failed');
     if (!s.alsoOff) expect(r.failure.stage, tag).toBe(failed.stage);
-    expect(calls.slice(i + 1).every((c) => c.stage === failed.stage), tag).toBe(true);
+    // SRS-24: the impact-only requests run beside J-3 and J-4, so one can be launched after a later check request
+    expect(calls.slice(i + 1).filter((c) => !impactOnly(c)).every((c) => c.stage === failed.stage), tag).toBe(true);
   } else if (s.event === 'fail') {
     expect(r.status, tag).not.toBe('failed');
   }
@@ -218,6 +240,45 @@ describe('SRS-16 AC-3 the cascade against the Quint invariants and Budget.lean',
     expect(seen.done).toBeGreaterThan(0);
     for (const st of ['J-1', 'J-2', 'J-3', 'J-4']) expect(seen.failStage[st], `failure stage ${st}`).toBeGreaterThan(0);
     expect(seen.full, 'a run of 8 requests').toBeGreaterThan(0);
+  }, 120000);
+
+  it(`SRS-24 AC-12 NFR-1 ${SEEDS} seeds: the impact answers change no reading, finding or outcome`, async () => {
+    const without = (x) => { const { impact, impactAsked, ...rest } = x; return rest; };
+    const seen = { judged: 0, soft: 0, added: 0 };
+    for (let seed = 1; seed <= SEEDS; seed += 1) {
+      const s = scenario(seed);
+      if (!['none', 'lintFail', 'smallPicture'].includes(s.event)) continue;
+      const rand = rng(seed + 100000);
+      const answers = { ...s.answers };
+      for (const f of s.findings) {
+        const name = impactSubject(f)?.name;
+        if (!name) continue;
+        const x = rand();
+        answers[name] = x < 0.6 ? { type: 'score', score: rand() * 3, confidence: rand() } : x < 0.8 ? null : { type: 'noul', p: 0.9 };
+      }
+      const failSoft = rand() < 0.3;
+      const go = (ask) => {
+        const f = fakeDeps({
+          lint: lintOf(s.findings),
+          answers,
+          pictures: (a) => (a.kind === 'unit' && s.event === 'smallPicture' && s.small.has(a.shapeId) ? { ok: false, reason: 'size' } : {}),
+          failOn: (call) => (failSoft && impactOnly(call) ? new DecisionError('http', 'x', { status: 500 }) : null),
+        });
+        if (s.event === 'lintFail') f.deps.lint = () => Promise.reject(new Error('lint failed'));
+        return runCascade({ screenId: 'screen', judge: s.judge, route: s.route, deps: f.deps, ask });
+      };
+      const a = await go({ impact: false });
+      const b = await go({});
+      const tag = `seed ${seed} (${s.event})`;
+      for (const key of ['status', 'breakerStopped', 'breakers', 'pairs', 'profile', 'units']) expect(b[key], `${tag} ${key}`).toEqual(a[key]);
+      expect({ ...b.leftOut, impactUnits: 0 }, tag).toEqual(a.leftOut);
+      expect(b.findings.map(without), tag).toEqual(a.findings.map(without));
+      expect(b.stages.filter((x) => x !== 'J-3'), tag).toEqual(a.stages.filter((x) => x !== 'J-3'));
+      if (b.findings.some((x) => x.impact)) seen.judged += 1;
+      if (b.impacts.some((x) => !x.answered)) seen.soft += 1;
+      if (b.impactUnits.length) seen.added += 1;
+    }
+    for (const [what, n] of Object.entries(seen)) expect(n, what).toBeGreaterThan(0);
   }, 120000);
 
   it('SRS-16 AC-3 a hand-made run of exactly 8 requests keeps the budget and the clean run needs 2', async () => {

@@ -3,7 +3,10 @@
 // What a machine cannot check (spike S-2 and review): one concern per question, positive phrasing
 // of the meaning, and that a rewording means the same as its original.
 import { describe, it, expect } from 'vitest'
-import { QUESTION_SET, JUDGE_MODELS, DECISION_MODELS, allQuestions, questionSetVersion } from '@/assets/judgeQuestions'
+import { QUESTION_SET, FOLLOW_UP_SET, JUDGE_MODELS, DECISION_MODELS, allQuestions, questionSetVersion } from '@/assets/judgeQuestions'
+import { VARIANT_EFFECTS } from '@/assets/findingTexts'
+import { GUARDRAIL_RULES } from '@/utils/guardrailRules'
+import { impactQuestion } from '@/utils/judgeImpact'
 import { fnv1a36 } from '@/utils/judgeHash'
 import { findingKey } from '@/plugin/beautyRules/shared'
 
@@ -178,5 +181,54 @@ describe('SRS-20 AC-10 decision models list', () => {
       'TypeSafe: typesafe/jev-1.14',
     ])
     for (const m of DECISION_MODELS) expect(m.name).toBe(JUDGE_MODELS[m.id].openrouter)
+  })
+})
+
+describe('SRS-24 AC-10 the impact question', () => {
+  const { impact } = FOLLOW_UP_SET
+  const lintRules = GUARDRAIL_RULES.map((r) => r.id).filter((id) => !id.startsWith('J:'))
+  const subjects = Object.keys(impact.problems)
+
+  it('SRS-24 AC-10 FR-4.3: every lint rule has a phrase or is never asked, and every variant key is one of Appendix A', () => {
+    expect(impact.never).toEqual(['B-4', 'Q-9', 'B-10T'])
+    expect(lintRules).toHaveLength(22)
+    for (const rule of lintRules) expect(impact.never.includes(rule) !== Object.hasOwn(impact.problems, rule)).toBe(true)
+    for (const id of subjects) {
+      const [rule, variant] = id.split('/')
+      expect(lintRules).toContain(rule)
+      if (variant) expect(VARIANT_EFFECTS[rule].map((v) => v.variant)).toContain(variant)
+    }
+    for (const [rule, rows] of Object.entries(VARIANT_EFFECTS)) for (const v of rows) expect(subjects).toContain(`${rule}/${v.variant}`)
+  })
+
+  it('SRS-24 AC-10 FR-4.1: the instruction of every subject is a clean question without numbers', () => {
+    for (const id of subjects) {
+      const q = impactQuestion({ id })
+      expect(q.type).toBe('score')
+      expect(q.instructions.endsWith('?')).toBe(true)
+      for (const t of [q.instructions, impact.problems[id]]) {
+        expect(t).not.toMatch(/[<>0-9]/)
+        expect(t).not.toMatch(/\bhow many\b|\bcount\b|\bnumber of\b|\bmeasure|\bpixels?\b|\bpx\b|\bratio\b|\bpercent|%/i)
+        expect(t).not.toMatch(/\bnot\b|n['’]t\b|\bnever\b/i)
+      }
+    }
+  })
+
+  it('SRS-24 AC-10 FR-4.1: four levels, lowest first; "Not visible" is the only negation', () => {
+    expect(impact.criteria).toEqual(['Not visible', 'Visible only when you look for it', 'Noticeable at a normal look', 'One of the first things you see'])
+    expect(impact.criteria.filter((t) => /\bnot\b|n['’]t\b|\bnever\b/i.test(t))).toEqual(['Not visible'])
+    expect(impact.thresholds).toEqual({ high: 2.5, medium: 1.5 })
+  })
+
+  it('SRS-24 FR-5.1: its own version, derived from its content and pinned; the judgement version is unchanged', () => {
+    const { version, ...own } = FOLLOW_UP_SET
+    expect(version).toBe(`f${questionSetVersion(own)}`)
+    expect(version).toBe('f1.16lki5t')
+    const mutate = (fn) => { const c = structuredClone(own); fn(c.impact); return `f${questionSetVersion(c)}` }
+    expect(mutate((i) => { i.problems['B-1'] = 'x' })).not.toBe(version)
+    expect(mutate((i) => { i.criteria[0] = 'Invisible' })).not.toBe(version)
+    expect(mutate((i) => { i.thresholds.high = 2 })).not.toBe(version)
+    expect(QUESTION_SET.version).toBe('1.gh710r')
+    expect(Object.isFrozen(impact.problems)).toBe(true)
   })
 })

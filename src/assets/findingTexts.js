@@ -64,9 +64,20 @@ export const VARIANT_EFFECTS = {
   ],
 };
 
+const variantRow = (finding) => VARIANT_EFFECTS[finding?.rule]?.find((v) => v.is(finding.measured ?? {}));
+
+/** The variant of Appendix A a finding is, or null. */
+export const variantOf = (finding) => variantRow(finding)?.variant ?? null;
+
 /** The effect of a finding, or '' when its rule has none. */
 export function effectOf(finding) {
   const rule = finding?.rule;
-  const row = VARIANT_EFFECTS[rule]?.find((v) => v.is(finding.measured ?? {}));
-  return row?.effect ?? LINT_EFFECTS[rule] ?? OPINION_EFFECTS[rule] ?? '';
+  return variantRow(finding)?.effect ?? LINT_EFFECTS[rule] ?? OPINION_EFFECTS[rule] ?? '';
 }
+
+/** SRS-24 FR-6.4: the impact in words, on the card and in the agent's blocks. */
+export const IMPACT_TEXT = {
+  high: 'High, one of the first things you see',
+  medium: 'Medium, noticeable at a normal look',
+  low: 'Low, visible only when you look for it',
+};

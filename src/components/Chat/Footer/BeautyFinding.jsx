@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { ExclamationCircleIcon, ExclamationTriangleIcon, LightBulbIcon, EyeIcon } from '@heroicons/react/24/outline'
 import { ruleName } from '@/utils/beautyRulesInfo'
-import { effectOf } from '@/assets/findingTexts'
+import { effectOf, IMPACT_TEXT } from '@/assets/findingTexts'
 import { showFinding, ignoreFinding, restoreIgnored, restoreDismissed } from '@/stores/beautyLintStore'
 import styles from './BeautyRow.module.css'
 
@@ -49,6 +49,7 @@ function BeautyFinding({ finding, mode = 'open' }) {
       <div className={styles.path} title={path}><bdi>{path}</bdi></div>
       <p className={styles.findingText}><b>What:</b> {finding.message}.</p>
       {effect && <p className={styles.findingText}><b>Why it matters:</b> {effect}</p>}
+      {finding.impact && <p className={styles.findingText}><b>Impact:</b> {IMPACT_TEXT[finding.impact]}.</p>}
       {finding.fix?.text && <p className={styles.findingText}><b>Try:</b> {finding.fix.text}.</p>}
       {!judgement && <p className={styles.note}><span className={styles.visuallyHidden}>Source: </span>{source}</p>}
       {finding.stale && <span className={styles.tag}>May be out of date</span>}

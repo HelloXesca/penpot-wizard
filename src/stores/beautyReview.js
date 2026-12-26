@@ -22,7 +22,7 @@ import { $guardrailsV2 } from '@/stores/settingsStore';
 import { opinionRunsNow } from '@/stores/guardrailRoutingStore';
 import { lintWanted, lintRuleIds, endJudgeWanted, routeEnd, lintLevel } from '@/utils/guardrailRouting';
 import {
-  $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, resetGivenForMessage,
+  $beautyFile, lintNow, impactOfFinding, getSuggestionContext, recordGiven, givenThisMessage, resetGivenForMessage,
   setSuggestionContextProvider, setTurnProbe,
 } from '@/stores/beautyLintStore';
 import { eligibleSuggestions, formatSuggestionsBlock } from '@/utils/beautySuggestions';
@@ -184,7 +184,8 @@ async function decide(args, { fromReviewEnd = false } = {}) {
   // D-7: what channel A already gave in this message and is still open is sent again, tagged
   const gave = new Set(givenThisMessage());
   const { block, given } = formatSuggestionsBlock(eligible, { resent: gave });
-  // SRS-16 FR-5.3: the maths block above is made before the judge runs and never rebuilt (NFR-1, R-2)
+  // SRS-16 FR-5.3, SRS-24 FR-4.9: which findings are in the block above is decided before the judge runs (NFR-1, R-2);
+  // its text is written after it, with the impacts that are then known
   const judged = await reviewJudgements({ turnId, reply, context, directorId });
   // cancelReview or a newer message during the run: the decision is dropped
   if (judged && st.turnId === turnId && st.phase !== 'deciding') return null;
@@ -207,15 +208,22 @@ async function decide(args, { fromReviewEnd = false } = {}) {
     else if (keep.length) judgedPart = { ...judged, ...judged.rebuild(keep) };
   }
   if (!given.length && !judgedPart?.given.length) return idle();
+  let lint = { block, given };
+  if (given.length) {
+    try {
+      const again = formatSuggestionsBlock(eligible, { resent: gave, impactOf: impactOfFinding });
+      if (again.given.length === given.length && again.given.every((f) => given.includes(f))) lint = again;
+    } catch { /* the block of before the judge stands */ }
+  }
   // Not counted and not recorded as given yet: the turn code may still cancel the review in the
   // gap before it starts (a message sent, another conversation). commitReview does both.
-  st.pending = { given, directorId, judgements: judgedPart?.given ?? [] };
+  st.pending = { given: lint.given, directorId, judgements: judgedPart?.given ?? [] };
   st.phase = 'decided';
   return {
-    text: reviewText([block, judgedPart?.block].filter(Boolean).join('\n')),
-    count: given.length + (judgedPart?.given.length ?? 0),
-    keys: [...given, ...(judgedPart?.given ?? []).filter((i) => !i.own)].map((f) => f.key),
-    shapeIds: pictureParts([...given, ...(judgedPart?.given ?? [])], PICTURE_SHAPES),
+    text: reviewText([lint.block, judgedPart?.block].filter(Boolean).join('\n')),
+    count: lint.given.length + (judgedPart?.given.length ?? 0),
+    keys: [...lint.given, ...(judgedPart?.given ?? []).filter((i) => !i.own)].map((f) => f.key),
+    shapeIds: pictureParts([...lint.given, ...(judgedPart?.given ?? [])], PICTURE_SHAPES),
   };
 }
 

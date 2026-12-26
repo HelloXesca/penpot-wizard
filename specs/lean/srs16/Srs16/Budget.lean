@@ -25,7 +25,8 @@ theorem within_budget (b : Bool) (u c : Nat) : requests b u c ≤ maxRequests :=
 /-- FR-3.3: a breaker ends the cascade after its own request. -/
 theorem breaker_stops (u c : Nat) : requests true u c = 1 := by simp [requests]
 
-/-- With nothing flagged and nothing unclear, a cascade is two requests. -/
+/-- With nothing flagged, nothing unclear and no lint Warning, a cascade is two requests
+    (see `clean_design_two_without_warnings`). -/
 theorem clean_design_two : requests false 0 0 = 2 := by decide
 
 /-- More flagged units never cost fewer requests, and never more than the cap. -/
@@ -39,6 +40,45 @@ theorem per_message (b1 b2 : Bool) (u1 u2 c1 c2 : Nat) :
   have h1 := within_budget b1 u1 c1
   have h2 := within_budget b2 u2 c2
   unfold maxRuns maxRequests at *; omega
+
+/-! ## SRS-24 FR-4.3: the units of J-3 (changed by SRS-24 FR-4, 2026-12-26) -/
+
+def maxImpactUnits : Nat := 2
+
+/-- SRS-24 FR-4.3: the units pictured in J-3. `checks` units have a check; `warns` more have a lint Warning that can
+    be asked and no check; `opinion`: the run asks a breaker or a main question. -/
+def j3Units (checks warns : Nat) (opinion : Bool) : Nat :=
+  min checks maxChecks + (if opinion then min (min warns maxImpactUnits) (maxChecks - min checks maxChecks) else 0)
+
+theorem j3_cap (c w : Nat) (o : Bool) : j3Units c w o ≤ maxChecks := by
+  unfold j3Units maxChecks maxImpactUnits
+  cases o <;> simp <;> omega
+
+/-- A unit with a check is never pushed out by a unit added for impact. -/
+theorem checks_never_pushed_out (c w : Nat) (o : Bool) : min c maxChecks ≤ j3Units c w o := by
+  unfold j3Units; omega
+
+theorem at_most_two_added (c w : Nat) (o : Bool) : j3Units c w o ≤ min c maxChecks + maxImpactUnits := by
+  unfold j3Units maxChecks maxImpactUnits
+  cases o <;> simp <;> omega
+
+theorem none_without_opinion (c w : Nat) : j3Units c w false = min c maxChecks := by
+  simp [j3Units]
+
+theorem none_when_full (c w : Nat) (o : Bool) (h : maxChecks ≤ c) : j3Units c w o = maxChecks := by
+  unfold j3Units maxChecks maxImpactUnits at *
+  cases o <;> simp <;> omega
+
+/-- SRS-24 NFR-2: the added units stay inside the budget of a run. -/
+theorem within_budget_with_impact (b o : Bool) (c w k : Nat) : requests b (j3Units c w o) k ≤ maxRequests :=
+  within_budget b (j3Units c w o) k
+
+/-- SRS-24 NFR-3. -/
+theorem clean_design_two_without_warnings (o : Bool) : requests false (j3Units 0 0 o) 0 = 2 := by
+  cases o <;> decide
+
+example : requests false (j3Units 0 5 true) 0 = 4 := by decide
+example : j3Units 3 5 true = 4 ∧ j3Units 4 5 true = 4 ∧ j3Units 1 1 true = 2 := by decide
 
 example : requests false 9 5 = 8 := by decide
 example : requests false 1 0 = 3 := by decide

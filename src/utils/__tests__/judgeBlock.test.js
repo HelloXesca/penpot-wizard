@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   JUDGEMENT_MAX, JUDGEMENT_MAX_CHARS, UNSURE_MAX, JUDGE_KEY_RE, LABELS, BREAKER_TEXT, PAIR_TEXT, JUDGE_MESSAGES,
   unitFingerprint, judgementKey, collectJudgements, formatJudgementsBlock, profileLine, judgeResultText,
-  summaryLine, givenRecord, judgeRuleId, isJudgeRule, ownKey, opinionIgnoreKey,
+  summaryLine, givenRecord, judgeRuleId, isJudgeRule, ownKey, opinionIgnoreKey, impactSection,
 } from '../judgeBlock';
 import { BREAKER } from '../judgeCascade';
 import { toAgent } from '../judgeCombine';
@@ -14,7 +14,8 @@ import { QUESTION_SET } from '@/assets/judgeQuestions';
 import { page, board, rect, text, solid } from '@/plugin/__tests__/beautyFixtures';
 import { eligibleSuggestions } from '../beautySuggestions';
 import { noNetwork } from './judgeCascadeFixtures';
-import { judged, breakerRow, pairRow, runOf, collectOpts, V2, v2Of, CONTEXT, SCREEN } from './judgeBlockFixtures';
+import { rng } from '@/plugin/__tests__/beautyFixtures';
+import { judged, fnd, breakerRow, pairRow, runOf, collectOpts, V2, v2Of, CONTEXT, SCREEN } from './judgeBlockFixtures';
 
 let fetchStub;
 beforeEach(() => { fetchStub = noNetwork(vi); });
@@ -679,4 +680,101 @@ describe('SRS-24 AC-15 an ignore from the list (FR-6.5)', () => {
     const run = runOf({ pairs: [pairRow('structure', 0.2, 0.9)] })
     expect(collectJudgements(run, collectOpts()).items[0].key).toBe(ownKey(run, SCREEN.id, run.pairs[0], 'fp1'))
   })
+})
+
+describe('SRS-24 AC-19 FR-4.9 measured, by impact', () => {
+  const row = (rule, impact, over = {}) => {
+    const f = fnd(rule, over)
+    return { key: f.key, finding: f, impact }
+  }
+  const rows = [row('B-3', 'low'), row('B-1', 'high', { level: 'hint' }), row('B-2', 'high'), row('B-11', null), row('B-6', 'medium'), row('B-3', 'high', { excess: 2 })]
+  const v2 = v2Of()
+  const section = (over = {}, list = rows) => impactSection({ findings: list }, { v2, ...over })
+  const keys = (s) => [...s.text.matchAll(/^- \[(k\w+)\]/gm)].map((m) => m[1])
+  const k = (i) => rows[i].key
+
+  it('SRS-24 AC-19: High first, warnings before hints, the larger excess first; unknown impacts are left out', () => {
+    const s = section()
+    expect(keys(s)).toEqual([k(5), k(2), k(4), k(0)])
+    expect(s.given.map((f) => f.key)).toEqual(keys(s))
+    expect(s.text.split('\n')[0]).toBe('Measured, by impact (how visible each is, not whether to fix it):')
+    expect(s.text.split('\n')[1]).toMatch(/^- \[k\w+\] [^(]+ \(Warning\), Home \u203a Pricing: Impact: High, one of the first things you see\. \{"ids":\["x"\]\}$/)
+    expect(s.text).not.toMatch(/px|off by/)
+  })
+
+  it('SRS-24 AC-19: listed, dismissed and ignored keys and rules that are off are left out', () => {
+    expect(keys(section({ listed: new Set([k(5)]), dismissed: { [k(2)]: {} }, ignored: { [k(4)]: {} } }))).toEqual([k(0)])
+    const off = withTypeOn(v2, 'lint', false)
+    expect(section({ v2: off })).toEqual({ text: '', given: [] })
+  })
+
+  it('SRS-24 AC-19 FR-7.4: at most 6 lines with a tail, and nothing when there is no room', () => {
+    const many = Array.from({ length: 9 }, () => row('B-3', 'high'))
+    const s = section({}, many)
+    expect(s.given).toHaveLength(6)
+    expect(s.text.endsWith('and 3 more; call beauty-check')).toBe(true)
+    for (const room of [0, 50, 200, 400]) {
+      const t = section({ room }, many)
+      expect(t.text.length).toBeLessThanOrEqual(Math.max(0, room - 1))
+    }
+    expect(section({ room: 100 }, many)).toEqual({ text: '', given: [] })
+    expect(section({}, [row('B-3', null)])).toEqual({ text: '', given: [] })
+  })
+
+  it('SRS-24 AC-19 C-11: a maths line holds its impact, High first; without one the block is as before', () => {
+    const plain = [judged({ over: { key: 'kma1' } }), judged({ over: { key: 'kma2' } })]
+    const run = (impacts) => {
+      const r = runOf({ entries: plain })
+      return { ...r, findings: r.findings.map((x, i) => ({ ...x, impact: impacts[i] ?? null })) }
+    }
+    const block = (impacts) => {
+      const r = run(impacts)
+      return formatJudgementsBlock(collectJudgements(r, collectOpts()).items, { run: r, screenName: 'Home', channel: 'B' }).block
+    }
+    expect(block([])).toBe(block([null, null]))
+    expect(block([])).not.toContain('impact')
+    const lines = block([null, 'high']).split('\n').filter((l) => l.startsWith('- '))
+    expect(lines[0]).toContain('[kma2]')
+    expect(lines[0]).toMatch(/"impact":"high"\}$/)
+    expect(lines[1]).not.toContain('impact')
+  })
+})
+
+describe('SRS-24 NFR-1 impact never changes which judgements are given (seeds 1..1000 per channel)', () => {
+  for (const channel of ['A', 'B']) {
+    it(`SRS-24 AC-12: channel ${channel}: the same keys and the same count of others as without impact, also when the review rebuilds`, () => {
+      const seen = { sorted: 0, cut: 0, kept: 0 }
+      const opts = { run: null, screenName: 'Home', channel }
+      for (let seed = 1; seed <= 1000; seed += 1) {
+        const rnd = rng(seed)
+        const n = 1 + Math.floor(rnd() * 9)
+        const entries = Array.from({ length: n }, (_, i) => judged({
+          outcome: rnd() < 0.7 ? 'confirmed' : 'probablyIntended',
+          over: { key: `kp${seed}x${i}`, message: `${'m'.repeat(19 + Math.floor(rnd() * 120))}.` },
+        }))
+        const levels = entries.map(() => ['high', 'medium', 'low', null][Math.floor(rnd() * 4)])
+        const format = (impacts) => {
+          const base = runOf({ entries })
+          const run = { ...base, findings: base.findings.map((x, i) => ({ ...x, impact: impacts[i] ?? null })) }
+          const items = collectJudgements(run, collectOpts({ channel })).items
+          return { run, ...formatJudgementsBlock(items, { ...opts, run }) }
+        }
+        const off = format([])
+        const on = format(levels)
+        const keys = (r) => r.given.map((i) => i.key).sort()
+        expect(keys(on), `seed ${seed}`).toEqual(keys(off))
+        expect(on.more, `seed ${seed}`).toBe(off.more)
+        expect(on.block.length, `seed ${seed}`).toBeLessThanOrEqual(JUDGEMENT_MAX_CHARS)
+        // the review formats a part of what was given again
+        const again = (r, run) => formatJudgementsBlock(r.given.filter((_, i) => i % 2 === 0), { ...opts, run })
+        const some = new Set(again(off, off.run).given.map((i) => i.key))
+        const rebuilt = formatJudgementsBlock(on.given.filter((i) => some.has(i.key)), { ...opts, run: on.run })
+        expect(rebuilt.given.map((i) => i.key).sort(), `seed ${seed}`).toEqual([...some].sort())
+        if (on.block.includes('"impact"')) seen.sorted += 1
+        else seen.kept += 1
+        if (off.more > 0) seen.cut += 1
+      }
+      for (const [k, v] of Object.entries(seen)) expect(v, k).toBeGreaterThan(20)
+    })
+  }
 })

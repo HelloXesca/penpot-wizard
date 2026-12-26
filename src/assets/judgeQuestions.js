@@ -205,6 +205,50 @@ const CONTENT = {
 /** The versioned question set: the content and its derived `version`. Deeply frozen. */
 export const QUESTION_SET = deepFreeze({ version: questionSetVersion(CONTENT), ...structuredClone(CONTENT) });
 
+// SRS-24 FR-4, FR-5.1: the questions that follow up on a finding. Their own version, part of the cache key only,
+// never of a judgement key: it is deliberately outside CONTENT, so tuning them brings back nothing that was closed.
+// `problems`: the rule, or a variant of SRS-24 Appendix A, in plain words and without numbers. The levels are read
+// to the nearest one (FR-4.4); the confidence is not used.
+const FOLLOW_UP_CONTENT = {
+  schema: 1,
+  impact: {
+    instructions: 'How noticeable is this to someone looking at the design for the first time: <problem>?',
+    criteria: ['Not visible', 'Visible only when you look for it', 'Noticeable at a normal look', 'One of the first things you see'],
+    thresholds: { high: 2.5, medium: 1.5 },
+    never: ['B-4', 'Q-9', 'B-10T'],
+    problems: {
+      'B-1': 'content that sits off the centre of its box',
+      'B-2': 'edges that almost line up but are slightly off',
+      'B-3': 'uneven gaps between neighbours',
+      'B-5': 'text sizes that are too close to read as different levels',
+      'B-5/cpl': 'lines of text that are too long or too short to read comfortably',
+      'B-5/lh': 'lines of text that are set too tight or too loose',
+      'B-6': 'related items that sit further apart than unrelated ones',
+      'B-7': 'visual weight that leans to one side',
+      'B-8': 'colours that clash or sit awkwardly close to each other',
+      'B-9': 'colours, sizes or corners that are almost the same but differ slightly',
+      'B-9/many': 'a patchwork of many different colours or line styles',
+      'B-9/grid': 'spacing that is slightly out of step with the rest',
+      'B-9/icons': 'icons that differ in size or line weight',
+      'B-10': 'edges that sit on many different lines instead of a few shared ones',
+      'B-11': 'copies of the same part that differ from each other',
+      'Q-1': 'parts that sit at different distances from the side edges',
+      'Q-1/centre': 'a part that has slipped to one side of the centre',
+      'Q-2': 'content that sits very close to the edge of its box',
+      'Q-3': 'far more empty space on one side of the content than on the other',
+      'Q-4': 'irregular vertical gaps between the parts of a column',
+      'Q-5': 'neighbours that almost touch',
+      'Q-6': 'text that sticks out of its box or runs over other text',
+      'Q-7': 'a box that looks emptier than its matching neighbours',
+      'Q-8': 'cards with different inner paddings',
+      'Q-10': 'an inner rounded corner that sits unevenly inside an outer one',
+    },
+  },
+};
+
+/** The versioned follow-up set: the content and its own `version`. Deeply frozen. */
+export const FOLLOW_UP_SET = deepFreeze({ version: `f${questionSetVersion(FOLLOW_UP_CONTENT)}`, ...structuredClone(FOLLOW_UP_CONTENT) });
+
 /** A flat list of every question, in stage order. `confirm`: can J-4 ask it again (FR-8.1). */
 export function allQuestions(set = QUESTION_SET) {
   const out = [];

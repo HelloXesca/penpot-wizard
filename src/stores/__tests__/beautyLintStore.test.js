@@ -626,3 +626,78 @@ describe('SRS-24 AC-15, AC-16 Opinion findings in the list (FR-6.5 to FR-6.9)', 
     expect(view().hints.map((f) => [f.key, f.confirmed])).toEqual([['k1', undefined]])
   })
 })
+
+describe('SRS-24 AC-19, AC-12 the impact of lint findings in the store', () => {
+  const impacts = (level, over = {}) => [{ unitId: 'u1', rule: 'B-7', subject: 'B-7', answered: true, level, keys: ['k2'], ...over }]
+  const record = (level, over) => store.recordOpinionRun({
+    run: { ...runOf({}), impacts: impacts(level, over) }, screen: { id: 'A', name: 'Screen A' }, pageId: 'p', fingerprint: 'fp1', startedAt: Date.now(),
+  })
+  const view = () => store.$beautyView.get()
+  const keys = (cards) => cards.map((f) => f.key)
+
+  beforeEach(async () => {
+    settings.$guardrailsV2.set(withLevelSwitch(emptyGuardrailsV2(), 'B-7', 'hint', 'show', true))
+    store.__reloadBeautyFile('f24')
+    findings = ['k1', 'k2', 'k3', 'k4'].map((k) => F(k, { rule: 'B-7', ...(k === 'k4' ? { level: 'hint' } : {}) }))
+    await store.checkAgain()
+  })
+
+  it('SRS-24 AC-12 FR-4.6: High moves to the top of its level, also in the unit tree; counts stay', () => {
+    const before = view()
+    record('medium')
+    expect(keys(view().warnings)).toEqual(['k1', 'k2', 'k3'])
+    record('low')
+    expect(keys(view().warnings)).toEqual(['k1', 'k2', 'k3'])
+    record('high')
+    expect(keys(view().warnings)).toEqual(['k2', 'k1', 'k3'])
+    expect(view().warnings[0].impact).toBe('high')
+    expect('impact' in view().warnings[1]).toBe(false)
+    expect(keys(view().tree[0].findings)).toEqual(['k2', 'k1', 'k3', 'k4'])
+    expect(view().counts).toEqual(before.counts)
+    expect(view().ignored).toEqual(before.ignored)
+    expect(view().dismissed).toEqual(before.dismissed)
+    record('high', { keys: ['k4'] })
+    expect(keys(view().hints)).toEqual(['k4'])
+    expect(keys(view().warnings)).toEqual(['k1', 'k2', 'k3'])
+  })
+
+  it('SRS-24 AC-19 FR-4.7: a page change keeps it, another file and a file change clear it, nothing is saved', async () => {
+    store.initBeautyLint()
+    record('high')
+    expect(store.impactOfFinding({ key: 'k2' })).toBe('high')
+    store.ignoreFinding(view().warnings.at(-1), 'hide')
+    expect(localStorage.getItem('beautyLint:file:f24')).not.toContain('impacts')
+    post(PluginMessageType.PAGE_CHANGE, { pageId: 'p2' })
+    expect(store.impactOfFinding({ key: 'k2' })).toBe('high')
+    post(PluginMessageType.FILE_CHANGE, { event: 'filechange' })
+    expect(store.impactOfFinding({ key: 'k2' })).toBeNull()
+    record('high')
+    $fileSkills.set({ ...$fileSkills.get(), fileId: 'file9' })
+    expect(store.impactOfFinding({ key: 'k2' })).toBeNull()
+  })
+
+  it('SRS-24 AC-18: countImpact counts lint rules under their level and refuses the rest', () => {
+    store.countImpact([['B-1', 'warning', 'impactHigh', 1], ['J:clash', 'warning', 'impactHigh', 1], ['B-1', 'warning', 'shown', 5], ['B-1', 'warning', 'impactLow', 0]])
+    const { file } = store.$beautyLogView.get()
+    expect(file['B-1'].warning.impactHigh).toBe(1)
+    expect(file['B-1'].warning.impactLow ?? 0).toBe(0)
+    expect(file['J:clash']).toBeUndefined()
+  })
+})
+
+describe('SRS-24 AC-14 a dismissed judgement keeps the name of its screen', () => {
+  const item = { key: 'jxyz1', own: true, rule: 'J:structure', unitId: 'screen', outcome: 'perceptual', path: ['Checkout'], text: 'the structure is unclear (structure 0.4 of 3)' }
+
+  it('SRS-24 AC-14 FR-6.2: the card shows the screen as its path, also after a reload; an older record has none', async () => {
+    const { givenRecord } = await import('@/utils/judgeBlock')
+    store.__reloadBeautyFile('f24')
+    store.recordGiven('c1', [givenRecord(item)])
+    store.dismissSuggestion({ key: 'jxyz1', reason: 'meant', conversationId: 'c1' })
+    const card = () => store.$beautyView.get().dismissed[0]
+    expect(card().owner.path).toEqual(['Checkout'])
+    store.__reloadBeautyFile('f24')
+    expect(card().owner.path).toEqual(['Checkout'])
+    store.$beautyFile.set({ ...store.$beautyFile.get(), dismissed: { jk1: { rule: 'J:structure', level: 'judge', reason: 'r', at: 1, label: 'x, Home: y' } } })
+    expect(card().owner.path).toEqual([])
+  })
+})

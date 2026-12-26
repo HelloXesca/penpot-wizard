@@ -27,7 +27,7 @@ const { COMMON_AGENT_INSTRUCTIONS } = await import('../agentsTools')
 const { tools: allTools } = await import('../index')
 const { scriptableTools } = await import('../scriptableTools')
 const { JUDGE_MESSAGES, JUDGE_KEY_RE, judgeResultText } = await import('@/utils/judgeBlock')
-const { createWorld, balanceFinding, choice, noul, noNetwork, keysOf, ownKeysOf } = await import('@/stores/__tests__/judgeWorld')
+const { createWorld, balanceFinding, warningFinding, choice, noul, noNetwork, keysOf, ownKeysOf } = await import('@/stores/__tests__/judgeWorld')
 const { findNode, mapTree } = await import('@/plugin/__tests__/beautyFixtures')
 
 const run = tools.runBeautyJudge
@@ -430,5 +430,60 @@ describe('SRS-20 AC-8 the judge picture (FR-7.1, FR-7.5)', () => {
     setType(settings, 'opinion', false)
     await run(IN('A'), { toolCallId: 'j1' })
     expect(pic.fn).not.toHaveBeenCalled()
+  })
+})
+
+describe('SRS-24 AC-19 FR-4.9 the impact on request', () => {
+  const gap = (key) => warningFinding('A', { key, rule: 'B-3', shapes: [{ id: 'a1', name: 'x' }] })
+  const high = { type: 'score', score: 2.8, confidence: 0.4 }
+  const withImpact = (findings = [gap('kgap1'), balanceFinding('A')], answers = flagged({ impact_b3: high })) =>
+    setup({ findings: { A: findings }, fx: { answers } })
+
+  it('SRS-24 AC-19: the result holds "Measured, by impact" after the block; its key can be dismissed and counts as nothing else', async () => {
+    withImpact()
+    const r = await run(IN('A'))
+    const text = r.payload.judgements
+    expect(text.indexOf('Measured, by impact')).toBeGreaterThan(text.indexOf('</beauty-judgements>'))
+    expect(text).toContain('[kgap1]')
+    expect(text).toContain('Impact: High, one of the first things you see.')
+    expect(r.payload.count).toBe(keysOf(text).length - 1)
+    expect(store.givenThisMessage()).not.toContain('kgap1')
+    expect(text.length).toBeLessThan(4100)
+    const dismiss = beauty.beautyTools.find((t) => t.id === 'dismiss-suggestion')
+    expect((await dismiss.function({ key: 'kgap1', reason: 'meant' })).success).toBe(true)
+    expect(store.$beautyLogView.get().file['B-3']?.warning.suggested ?? 0).toBe(0)
+    expect(store.$beautyLogView.get().file['B-3'].warning.impactHigh).toBe(1)
+  })
+
+  it('SRS-24 AC-19 FR-4.7: a later beauty-check holds the impact; a changed finding (another key) does not', async () => {
+    withImpact()
+    await run(IN('A'))
+    const check = () => beauty.fullCheckFor({}, {})
+    const line = async (key) => (await check()).text.split('\n').find((l) => l.includes(`[${key}]`))
+    expect(await line('kgap1')).toContain('Impact: High')
+    world.findings.A = [gap('kgap2')]
+    expect(await line('kgap2')).not.toContain('Impact')
+  })
+
+  it('SRS-24 AC-19: with no judgement and one impact the text is "nothing to add" and the section', async () => {
+    withImpact([gap('kgap1')], { impact_b3: high })
+    const r = await run(IN('A'))
+    expect(r.payload.count).toBe(0)
+    expect(r.payload.judgements.startsWith(JUDGE_MESSAGES.nothing)).toBe(true)
+    expect(r.payload.judgements).toContain('Measured, by impact')
+  })
+})
+
+describe('SRS-24 AC-19 FR-4.9 a finding of the block is not listed twice', () => {
+  it('SRS-24 AC-19: a Confirmed finding with an impact is in the block and not under "Measured, by impact"', async () => {
+    const high = { type: 'score', score: 2.8, confidence: 0.9 }
+    const gap = warningFinding('A', { key: 'kgap1', rule: 'B-3', shapes: [{ id: 'a1', name: 'x' }] })
+    setup({ findings: { A: [gap, balanceFinding('A', { key: 'kbal1' })] }, fx: { answers: flagged({ impact_b3: high, impact_b7: high }) } })
+    const text = (await run(IN('A'))).payload.judgements
+    const [block, section] = text.split('</beauty-judgements>')
+    expect(block).toContain('[kbal1]')
+    expect(block).toContain('"impact":"high"')
+    expect(section).toContain('[kgap1]')
+    expect(section).not.toContain('[kbal1]')
   })
 })

@@ -2,10 +2,14 @@
 
 **Document ID:** SRS-24
 **Title:** The decision model is asked more in its first request, answers follow-up questions about each problem it sees (what causes it, where it is, how noticeable it is), and every guardrail finding, measured or judged, tells the user and the agent what is wrong, where, why it matters and what to do
-**Version:** 0.7
+**Version:** 0.8
 **Status:** Draft, for review. It is being built part by part (§11). The formal model is written and checked (§10). Decisions in §8 are proposals
 **Last updated:** 2026-12-25
 **Depends on:** SRS-15 (beauty linter, findings list), SRS-16 (judge cascade), SRS-17 (Q rules), SRS-20 (guardrail table and routing), SRS-21 (surface parent rule, reused for the marks)
+
+### Changes from version 0.7
+- Parts 1, 3 and 4 are built and reviewed (§11). The readings chosen while building are noted at the requirements.
+- **§8.5** The cause questions, measured before Part 6 is built.
 
 ### Changes from version 0.6
 From a second round of measurements, on 16 new pages with small flaws (§8.4):
@@ -171,12 +175,29 @@ With this SRS both get:
 - **FR-4.4** Reading: the level nearest to the score. From 2.5 it is **High** ("one of the first things you see"), from 1.5 **Medium** ("noticeable at a normal look"), below that **Low** ("visible only when you look for it"). Without a valid answer the impact is **not judged**. The confidence is not used (§8.4). These are provisional until S-2 (§8.2).
 - **FR-4.5** Impact never changes a level, removes a finding, or changes where it is sent. A Low impact is not an excuse: a lint Warning stays a Warning.
 - **FR-4.6** Within one level, findings with a High impact come first. All others keep their order of today, so a Medium, Low or missing impact never moves a finding down. This holds in the list and in the agent's blocks.
-- **FR-4.7** The impact of a lint finding is kept with its key until the finding changes, the next run asks the same unit and rule, or the file is closed. It is not saved between sessions.
+- **FR-4.7** The impact of a lint finding is kept with its key until the finding changes or is gone from the lint (FR-6.7), the next run asks the same unit and rule, or the file is closed. It is not saved between sessions.
 - **FR-4.8** An impact is shown only when it is known. The product never makes one up from a rule or a measurement, and does not show "not judged": most findings are never asked, so that line would only be noise.
 - **FR-4.9** How an impact arrives:
   - **On request.** The result of `beauty-judge` gets a short section "Measured, by impact" with the open lint findings whose impact this run found, High first, at most 6 lines. Findings already listed as Confirmed or Probably intended are not repeated.
   - **At the end of the turn.** Which lint findings are given is still decided before the judge runs (SRS-16 NFR-1). The text of the lint block is written after it, so the lines can carry the impact. If the judge fails or takes too long, the block is written without it.
   - **Later.** `beauty-check`, `check-layout` and the list under the message box show the impact that is kept (FR-4.7).
+
+  Readings chosen when FR-4 was implemented for lint findings:
+
+  1. "One question per rule" is one per rule, or per variant of Appendix A (B-5 lines, B-9 counts, grid and icons, Q-1 centre). One answer cannot speak for two kinds of fault.
+  2. "Opinion question" in FR-4.3 means a breaker or a main question. A unit that is pictured for a check anyway is still asked for impact, which adds no request.
+  3. Hints are asked too, after the warnings of the unit, within the 4.
+  4. At most 2 units are added. One that cannot be pictured is not replaced.
+  5. The level text "Not visible" stays, although SRS-16 FR-13.2 asks for positive wording: it is what §8.4 measured.
+  6. A request with impact questions only never fails the run: it is given up after 4 s, and so is the picture of an added unit. The added units are pictured and asked beside J-3 and J-4, in the check slots that are free, so they never delay the start of J-4. The run waits for them only at its end, and not past its limit; what is not there by then is not judged. No unit is added with less than 15 s of the run left at J-3.
+  7. "Within one level" (FR-4.6): a finding only takes a slot of its own group, which is the level in the list and in `<beauty-suggestions>`, and level and age in `beauty-check`. Closed lines never move.
+  8. The findings a lint block lists are chosen as without impact (all three blocks). Effects go before impacts. A block that cannot hold the impacts is written as without them.
+  9. The judgements block keeps its 2,000 characters for now, and its lines are chosen as without impact (as in reading 8); block and "Measured, by impact" together stay within 4,000. A Confirmed or Probably intended line carries `"impact"` in its JSON.
+  10. A key listed under "Measured, by impact" can be dismissed. It counts neither as suggested nor as given in this message.
+  11. "The next run asks the same unit and rule" means that the question was in a request that answered. A failed or late request keeps the impact.
+  12. At the end of the turn, impact is asked only for the rules the run may ask about.
+  13. FR-8.1 counts four numbers per rule and level. No count per finding.
+  14. "Ask the agent to fix these" names the first 20 findings in the order the list shows, so High ones come first.
 
 ### FR-5: The question set
 - **FR-5.1** The cause lists, the place and impact questions and the impact levels are data in `judgeQuestions.js`, next to the SRS-16 set but with **their own version**. That version is part of the cache key only, not of the judgement keys. So tuning these questions never brings back what the agent or the user has closed. Effects and advice are texts for people and have no version.
@@ -201,7 +222,7 @@ With this SRS both get:
 - **FR-6.4** Impact is written in words. It may have an icon, but never colour alone.
 - **FR-6.5** **Show** selects the place when it is known, else the screen. **Ignore** and **Restore** exist as for lint, but an ignored Opinion finding is remembered by screen and question, not by its key: the key changes with every edit of the screen, so the finding would come back at once. **Ask the agent to fix these** includes open Issues and Warnings of both types, with the cause, the place and the impact. In the request to the agent the Issues come first, then the Warnings, at most 20 lines; the first line names issues only when there is one. An ignored Opinion finding is not given to the agent either.
 - **FR-6.6** Life of an Opinion finding in the list. It stays until it is ignored or dismissed, the file is closed, or a later run of the same screen asks the same question. A run that asks fewer questions, or fails, replaces only the findings of the questions it got answers to. When the design was edited after the run, it gets the existing tag "May be out of date". Any change of the page after the run counts as an edit, because the background lint does not read the tree that a finer test needs. A page change keeps the findings; each is listed on its own page only. A question is answered when a breaker has an answer, or a pair has both of its answers; an aborted or switched-off run replaces nothing.
-- **FR-6.7** A lint hint that an opinion confirmed is one card with the level Warning, never two cards. Its source reads "Measured, and visible to the decision model". It stays a Warning as long as FR-4.7 keeps an impact. When Show me is off for the confirmed Warning and on for the Hint, the card is shown as a Hint. A screen judgement that SRS-16 FR-9.6 folds into a confirmed line keeps its own card in the list, because it can have its own cause and place; the agent's block folds it as today. Any lint finding that an opinion confirmed has this source; only a hint changes its level. Until the impact of FR-4.7 exists, the confirmation lasts until the finding is gone from the lint, a later run asks the same unit and rule, or the file is closed. In the list, a Hint of an Opinion rule reads "Not sure: " and the rule's summary.
+- **FR-6.7** A lint hint that an opinion confirmed is one card with the level Warning, never two cards. Its source reads "Measured, and visible to the decision model". It stays a Warning as long as the confirmation lasts. When Show me is off for the confirmed Warning and on for the Hint, the card is shown as a Hint. A screen judgement that SRS-16 FR-9.6 folds into a confirmed line keeps its own card in the list, because it can have its own cause and place; the agent's block folds it as today. Any lint finding that an opinion confirmed has this source; only a hint changes its level. A confirmation and an impact (FR-4.7) both last until the finding is gone from the lint (a result of the whole page, nothing cut off, its rule run), a later run asks the same unit and rule, or the file is closed. In the list, a Hint of an Opinion rule reads "Not sure: " and the rule's summary.
 - **FR-6.8** The **Show me** switch is no longer locked for Opinion rules and confirmed Warnings (this replaces the lock of SRS-20 FR-3.6 and FR-5.2). Defaults: Issue and Warning on, Hint off. The confirmed Warning of B-7 (Balance) is on by default too, although its list switch for hints is off.
   - **Rules that are off stay off.** A rule runs when any of its switches is on (SRS-20 FR-6.2), and today a user turns an Opinion rule off with Send to agent and End of turn. So, once, on the first start with this version: for each level whose Send and End are both off, Show me is stored as off. A test user with every Opinion rule off sees no new request and no new finding. The one-time change covers confirmed Warnings as well. For settings migrated from before SRS-20, Show me of these levels is on only when the old row was shown and Send or End is on (and, for a confirmed Warning, the rule's old Show).
   - **New rules respect that choice.** When every Opinion rule of today is off for a user, the six new rules start off too.
@@ -387,6 +408,19 @@ About 125 requests on 16 new pages, then about 200 small ones on enlarged parts 
 
 So lint should find small details and the model should say how much they show. The limits of §8.3 hold here too: drawn pages, one person, no real designs.
 
+### 8.5 Third measurements: the cause of a problem (2026-12-26)
+About 100 requests, about 200,000 tokens, about $0.02. 18 pages drawn with one known cause each, and three pages of §8.4, with the question wordings that Part 6 uses. Each was asked 3 times, so 63 readings under FR-2.4.
+
+| Question | Result |
+|---|---|
+| Is a known cause the right one? | 29 readings gave a cause, and all 29 were right. 34 stayed unclear. None was wrong |
+| Which causes are found? | Low contrast, parts out of place, too much text, mixed shapes, mixed type, different buttons, elements lost in the background: each time. Several strong texts or strong colours: 2 of 3 times. A busy background: once |
+| Which stay unclear? | Parts that collide, one colour that does not belong, overflow, no grid, no picture, too many colours, a split group, different cards, a caption far from its picture |
+| Impact of the same problems | From 0.5 to 3.0: High for 7 of the 21 pages, Medium for 8, Low for 6 |
+| Today's questions on a clean page | `focal_point` 0.01 and "generic or boring" 0.81, so a plain page still gets opinions that are open to debate. They were there before this SRS |
+
+The limits of §8.3 hold here too.
+
 ## 9. Acceptance criteria
 
 | ID | Criterion | Covers |
@@ -447,6 +481,10 @@ Each rule has a guard in the model. Setting the guard to `false` gives a broken 
 | FR-3.6 at most one zoom, only into a part that was found | `inv_zoom` | `G_ZOOM` | Simulation |
 | FR-3.7 a zoom removes or replaces nothing known | `inv_keepPlace` | `G_KEEP_PLACE` | Apalache, 6 steps |
 | FR-4.4 without a valid answer there is no impact, for lint and Opinion | `inv_impact` | `G_SURE` | Simulation |
+| FR-4.3, AC-11 a unit with a check is never pushed out; at most 2 units are added (J-3, lint) | `inv_checksFirst`, `inv_impactMax` in `srs16_judge_cascade.qnt`; theorems `j3_cap`, `checks_never_pushed_out`, `at_most_two_added`, `none_without_opinion` in `srs16/Srs16/Budget.lean` | `G_CHECKS_FIRST`, `G_IMPACT_MAX` | Simulation; Lean build |
+| NFR-1 a failed impact-only request does not end the run | `inv_softImpact` in `srs16_judge_cascade.qnt` | `G_SOFT` | Simulation |
+| FR-4.4 the level nearest to the score (2.5, 1.5) | `no_answer_not_judged`, `answer_is_judged`, `high_iff`, `high_monotone` and fixed values in `srs24/Srs24/Impact.lean` | Lean | Lean build |
+| FR-4.5, FR-4.6 High first within one group, nothing added, removed or changed | `length_eq`, `mem_iff`, `no_high_same`, `others_keep_order`, `highs_keep_order` in `srs24/Srs24/Impact.lean` | Lean | Lean build |
 | FR-4.5 impact does not change a level | `inv_level` | `G_LEVEL` | Simulation |
 | FR-9.2 a finding question or a colour clash never ends the run | `inv_noStop` | `G_STOP` | Simulation |
 | FR-9.4 an empty picture costs one request and gives no judgement | `inv_blank` | `G_BLANK` | Simulation |
@@ -476,11 +514,23 @@ FR-6.8 is checked in SRS-20's model (`specs/quint/srs20_guardrails_settings.qnt`
 | `npm run test:formal:srs20` | 5,000 random runs of at most 25 steps; `unlockExhaustiveTest` 3 rules x 64 assignments; `migrationExhaustiveTest` 65,536 old states | No violation, both tests pass |
 | Mutant `G_KEEP_OFF = false` (`quint test`; `quint run --invariant=inv_keepOff --max-samples=5000 --max-steps=25`) | as shown | Both tests fail and `inv_keepOff` is violated |
 
+FR-4 in the cascade and in the two Lean projects:
+
+| Command (2026-12-26) | Bounds | Result |
+|---|---|---|
+| `npm run test:formal:srs16` | the random runs of the script; `lake build` of `specs/lean/srs16` | No violation, the build passes |
+| `npm run test:formal:srs24` | as in the first table, then `lake build` of `specs/lean/srs24` | 4 tests pass, no violation, the build passes |
+| Mutants of `G_CHECKS_FIRST`, `G_IMPACT_MAX`, `G_SOFT`: `quint run` on the invariant of each | 5,000 to 200,000 random runs of at most 25 steps | All 3 violated; `G_IMPACT_MAX` needs 200,000 |
+| Witnesses `w_impact`, `w_impactAfterConfirm`, `w_softFail` | 30,000 random runs of at most 25 steps | All 3 reached |
+
+The mutant of `G_BUDGET` in the cascade model was not caught in 1,000,000 random runs, and the model before this change does not catch it in 200,000 runs either. Apalache catches it (2026-12-26, on this model): `quint verify --invariant=inv_budget --max-steps=11` finds a violation. On the model without the mutant, `all_inv` holds in every run of at most 11 steps (98 s), and `w_fullBudget` is reached within 13 steps.
+
 ### 10.3 Simplifications
 - A request asks about at most 2 judgements in the model and 3 in the product, so that three screen problems can exceed the cap.
 - All judgements of one request get the same answers, and "sure" is a yes or no instead of a confidence.
 - One item stands for all finding questions and for `clash`. One of the three screen questions stands for all that a wireframe leaves out.
 - The two lint items share one impact answer. FR-6.8 and FR-4.9 are not in this model: the switches are in SRS-20's model (§10.2). SRS-16's own stages are only counted; `srs16_judge_cascade.qnt` models them.
+- The cascade model (`srs16_judge_cascade.qnt`) has 2 check slots (`CHECK_MAX`, 4 in the product) and 1 added unit (`IMPACT_MAX`, 2 in the product). Its two lint Warnings without a check stand for all such units. It always asks the breakers, so "no added unit without an Opinion question" is in Lean and AC-11 only.
 - "One of the two readings is sure" (FR-2.4) is one flag in the model. That the flag is computed right from two confidences is tested by AC-5, not here.
 - `inv_noStop`, `inv_blank` and `inv_route` also hold by construction while their guards are on. They state the rule, and the mutants show what breaks without it.
 - The finding question that stands for `clash` too has the level Warning in the model; `clash` is an Issue.
@@ -491,9 +541,11 @@ FR-6.8 is checked in SRS-20's model (`specs/quint/srs20_guardrails_settings.qnt`
 
 | Requirement | Why, and what checks it instead |
 |---|---|
-| FR-1.4 (order), FR-3.1, FR-3.6 (which part), FR-4.3, FR-4.6 | Sorting and geometry: unit tests (AC-1, AC-7, AC-11, AC-12, AC-20). The surface rule itself is proved in Lean in SRS-21 |
+| FR-1.4 (order), FR-3.1, FR-3.6 (which part) | Sorting and geometry: unit tests (AC-1, AC-7, AC-20). The surface rule itself is proved in Lean in SRS-21 |
+| FR-4.2, FR-4.3 (which unit and which 4 questions), the times of NFR-1 | Sorting and clocks: unit tests (AC-11), fake timers |
+| FR-4.6 across groups | `Impact.lean` covers one group; that a finding keeps a slot of its own group is a unit test over 500 seeded lists (AC-12) |
 | FR-1.5 (times) | Time is not modelled: AC-2 with a fake clock |
-| FR-4.4 thresholds (1.0, 2.0, 0.8) | The model has "sure" and four whole scores: AC-10 |
+| FR-4.4 in the code | `Impact.lean` takes whole hundredths; the reading of the model's floats and of a malformed answer: AC-10 |
 | FR-2.1 to FR-2.3, FR-4.1, FR-5, Appendix B | Wording and data: AC-5, AC-6, AC-21. Whether the questions are any good: S-2 |
 | FR-3.2, FR-3.5, FR-3.9 | Drawing and request contents: AC-7, AC-9, S-3 |
 | FR-4.7 to FR-4.9, FR-6.1, FR-6.2, FR-6.4, Appendix A | Interface, texts and storage: AC-13 to AC-16, AC-19 |
@@ -535,7 +587,7 @@ FR-6.8 is checked in SRS-20's model (`specs/quint/srs20_guardrails_settings.qnt`
 
 ## 12. Changes to other documents
 
-Made when this SRS is accepted, not before:
+Made when this SRS is accepted, not before. Part 4 (impact, FR-4) is built already, so its changes are made: `Budget.lean` (`j3Units`), `srs16_judge_cascade.qnt`, SRS-16 FR-3.5, FR-3.6, FR-4.3 and FR-5.3, and SRS-15 FR-21.4, each marked "changed by SRS-24 FR-4". The rest of the table is still to do.
 
 | Document | Change |
 |---|---|

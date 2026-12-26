@@ -50,6 +50,8 @@ Use the filter above the table to show all rules, only Lint or only Opinion.
 
 Findings that have **Show me** on appear in a list under the message box. Open it to see each finding with why it matters and, when it is known, a short fix. With Lint off, the list holds Opinion findings only.
 
+After the decision model has looked at a screen, a lint finding can also say its **impact**: how noticeable it is, High, Medium or Low. It is not a level: it never turns a Hint into a Warning, and a Low impact is no reason to skip a finding. Within one level, High findings come first. It is shown only when it is known, and only until the finding changes or the file is closed.
+
 - **Show** selects the shape in Penpot.
 - **Ignore** marks a finding as not a problem, or hides it for now.
 - **Ask the agent to fix these** puts a request for the open findings in the message box.

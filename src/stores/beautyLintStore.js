@@ -23,13 +23,14 @@ import { CONTENT_SAVE } from '@/utils/beautyEvents';
 import { $guardrailsV2 } from '@/stores/settingsStore';
 import { routeShow, lintLevel, lintWanted, lintRuleIds } from '@/utils/guardrailRouting';
 import { typeOn } from '@/utils/guardrailSettings';
-import { emptyOpinionList, mergeRun, markStale, pruneConfirmed, opinionCard, ignoredOpinionCard } from '@/utils/opinionList';
+import { emptyOpinionList, mergeRun, markStale, pruneConfirmed, opinionCard, ignoredOpinionCard, impactOfKey } from '@/utils/opinionList';
+import { highFirst } from '@/utils/judgeImpact';
 import { ruleById } from '@/utils/guardrailRules';
 import { $canvasSelection } from '@/stores/canvasSelectionStore';
 import { $fileSkills } from '@/stores/fileSkillsStore';
 import { $streamingMessage } from '@/stores/streamingMessageStore';
 import { bump, diffForLog, mergeCounts, C_FIELDS, ALL_FIELDS } from '@/stores/beautyLog';
-import { isJudgeRuleId } from '@/utils/judgeLog';
+import { isJudgeRuleId, IMPACT_FIELDS } from '@/utils/judgeLog';
 import { loadFile, saveFile, loadTotals, saveTotals, clearLog, CAPS } from '@/stores/beautyStorage';
 import { cleanLine, findingShapeIds } from '@/utils/beautySuggestions';
 import { createBoardAnalyser } from '@/utils/boardAnalysis';
@@ -111,14 +112,19 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
   const result = typeOn(v2, 'lint') ? lint.result : null;
   const findings = result?.findings ?? [];
   const visible = findings.filter((f) => isVisible(f, v2, file, opinion))
-    .map((f) => ({ ...f, shownLevel: shownLevelOf(f, v2, opinion), ...(opinion.confirmed[f.key] ? { confirmed: true } : {}) }));
+    .map((f) => {
+      const impact = impactOfKey(opinion, f.key); // SRS-24 FR-4.7, FR-4.8: only when it is known
+      return { ...f, shownLevel: shownLevelOf(f, v2, opinion), ...(opinion.confirmed[f.key] ? { confirmed: true } : {}), ...(impact ? { impact } : {}) };
+    });
   // FR-6.5, FR-6.6: the Opinion findings of the page on screen; they are about whole screens, so a selection keeps them
   const page = opinion.pageId ?? result?.scope.pageId ?? null;
   const judged = Object.values(opinion.items)
     .filter((e) => (page === null || e.pageId === null || e.pageId === page)
       && !file.ignored[e.ignoreKey] && !file.dismissed[e.key] && routeShow(v2, e.rule, e.level))
     .map(opinionCard);
-  const section = (level) => [...visible.filter((f) => f.shownLevel === level), ...judged.filter((f) => f.level === level)];
+  // SRS-24 FR-4.6: within one level the High impacts come first; the others keep their order
+  const byImpact = (cards, levelOf) => highFirst(cards, levelOf, (c) => c.impact === 'high');
+  const section = (level) => byImpact([...visible.filter((f) => f.shownLevel === level), ...judged.filter((f) => f.level === level)], () => level);
   const issues = section('issue');
   const warnings = section('warning');
   const hints = section('hint');
@@ -136,7 +142,9 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
     if (listed.has(key) || typeof d.rule !== 'string' || !d.rule.startsWith('J:')) continue;
     // FR-6.2: the stored label holds the model's numbers, so the rule's summary is shown (the card adds the full stop)
     const rule = ruleById(d.rule);
-    dismissed.push({ key, rule: d.rule, name: rule?.name, level: 'judge', message: rule?.summary.replace(/\.$/, '') ?? 'A judgement of the design judge', owner: { path: [] }, shapes: [], dismissReason: d.reason, judge: true });
+    // the screen's name is stored apart from the label; a dismissal stored before that has none
+    const path = typeof d.screen === 'string' ? [d.screen] : [];
+    dismissed.push({ key, rule: d.rule, name: rule?.name, level: 'judge', message: rule?.summary.replace(/\.$/, '') ?? 'A judgement of the design judge', owner: { path }, shapes: [], dismissReason: d.reason, judge: true });
   }
   const counts = { issues: issues.length, warnings: warnings.length, hints: hints.length };
   if (!result) return { visible, issues, warnings, hints, ignored, dismissed, counts, scopeLine: '', tree: [], loose: judged };
@@ -161,6 +169,7 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
     u.findings.push(f);
     for (let p = byId.get(u.parentId); p; p = byId.get(p.parentId)) p.below[k] += 1;
   }
+  for (const u of byId.values()) u.findings = byImpact(u.findings, (f) => f.shownLevel ?? f.level);
   const tree = [...byId.values()].filter((u) => u.owned.warnings + u.owned.hints + u.below.warnings + u.below.hints > 0);
   return { visible, issues, warnings, hints, ignored, dismissed, counts, scopeLine, tree, loose };
 }
@@ -172,7 +181,8 @@ export const $beautyView = computed([$beautyResult, $beautyFile, $guardrailsV2, 
 
 // ---------------------------------------------------------------- persistence and the log
 const toIgnoredArr = (m) => Object.entries(m).map(([k, v]) => [k, v.rule, v.level, v.reason, v.at, ...(typeof v.label === 'string' ? [v.label] : [])]);
-const toDismissedArr = (m) => Object.entries(m).map(([k, v]) => [k, v.rule, v.level, v.reason, v.agentId, v.at, ...(typeof v.label === 'string' ? [v.label] : [])]);
+const toDismissedArr = (m) => Object.entries(m).map(([k, v]) => [k, v.rule, v.level, v.reason, v.agentId, v.at,
+  ...(typeof v.label === 'string' || typeof v.screen === 'string' ? [v.label ?? null] : []), ...(typeof v.screen === 'string' ? [v.screen] : [])]);
 
 function trimMap(m, cap) {
   const keys = Object.keys(m);
@@ -212,7 +222,9 @@ function loadForFile(fileId) {
   const ignored = {};
   for (const [key, rule, level, reason, at, label] of s.ignored) ignored[key] = { rule, level, reason, at, ...(typeof label === 'string' ? { label } : {}) };
   const dismissed = {};
-  for (const [key, rule, level, reason, agentId, at, label] of s.dismissed) dismissed[key] = { rule, level, reason, agentId, at, ...(typeof label === 'string' ? { label } : {}) };
+  for (const [key, rule, level, reason, agentId, at, label, screen] of s.dismissed) {
+    dismissed[key] = { rule, level, reason, agentId, at, ...(typeof label === 'string' ? { label } : {}), ...(typeof screen === 'string' ? { screen } : {}) };
+  }
   seen = s.seen;
   fileCounts = s.counts;
   scores = s.scores;
@@ -543,6 +555,7 @@ export function recordGiven(conversationId, findings, { agentId = null, asNote =
       known[f.key] = {
         rule: f.rule, level: f.level, shapeIds: findingShapeIds(f), at: Date.now(), agentId,
         ...(typeof f.label === 'string' ? { label: cleanLine(f.label).slice(0, 160) } : {}),
+        ...(typeof f.screen === 'string' ? { screen: cleanLine(f.screen).slice(0, 160) } : {}),
         ...(asNote ? { note: true } : {}),
       };
     }
@@ -566,7 +579,7 @@ export function dismissSuggestion({ key, reason, conversationId, agentId = null 
   const file = $beautyFile.get();
   if (file.dismissed[key]) return { ok: true };
   const clean = cleanLine(reason).slice(0, 200);
-  const dismissed = trimMap({ ...file.dismissed, [key]: { rule: entry.rule, level: entry.level, reason: clean, agentId, at: Date.now(), ...(entry.label ? { label: entry.label } : {}) } }, CAPS.dismissed);
+  const dismissed = trimMap({ ...file.dismissed, [key]: { rule: entry.rule, level: entry.level, reason: clean, agentId, at: Date.now(), ...(entry.label ? { label: entry.label } : {}), ...(entry.screen ? { screen: entry.screen } : {}) } }, CAPS.dismissed);
   $beautyFile.set({ ...file, dismissed });
   count(entry.rule, entry.level, 'dismissedByAgent');
   persist();
@@ -605,6 +618,23 @@ export function countJudge(entries) {
     if (any) persist();
   } catch { /* the log never breaks a run */ }
 }
+
+/** SRS-24 FR-8.1: add impact counts ([[rule, level, field, n]]) of lint rules. Never throws. */
+export function countImpact(entries) {
+  try {
+    let any = false;
+    for (const e of Array.isArray(entries) ? entries : []) {
+      const [rule, level, field, n] = Array.isArray(e) ? e : [];
+      if (typeof rule !== 'string' || isJudgeRuleId(rule) || !IMPACT_FIELDS.includes(field) || !Number.isInteger(n) || n <= 0) continue;
+      count(rule, level, field, n);
+      any = true;
+    }
+    if (any) persist();
+  } catch { /* the log never breaks a run */ }
+}
+
+/** SRS-24 FR-4.7: the impact that is kept for a lint finding, or null. */
+export const impactOfFinding = (f) => impactOfKey($opinionList.get(), f?.key);
 
 // ---------------------------------------------------------------- Analyse (FR-5.7)
 export async function analyseUnit(unit) {

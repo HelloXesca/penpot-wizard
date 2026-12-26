@@ -1,14 +1,20 @@
 // SRS-16 FR-3, FR-4, FR-8, FR-14, FR-2.3, FR-5.5, FR-6.4, FR-11.2: the cascade of the decision-model judge.
 // One run on one screen: J-0 (the lint), J-1 (breakers), J-2 (the main questions), J-3 (one request per
 // flagged unit, at most 4), J-4 (the confirm stage, at most 2 requests). Stages run one after the other;
-// the requests of one stage run in parallel. At most 8 requests per run (Budget.lean, Quint inv_budget).
+// the requests of one stage run in parallel. Only the added units of SRS-24 run beside J-3 and J-4. At most 8 requests per run (Budget.lean, Quint inv_budget).
+//
+// SRS-24 FR-4: J-3 also asks how noticeable lint findings are, on the unit's picture, and pictures at most 2 more
+// units for that (judgeImpact.js). A request that holds impact questions only is soft: when it fails or is late, the
+// run goes on and those impacts are not judged (NFR-1). Those units are pictured and asked beside J-3 and J-4, never
+// before J-4 starts, and are joined at the end. No impact changes a reading, a level or an outcome.
 //
 // Never throws, never rejects. No store is read except through the default deps (late imports), no
 // network call is made here: every request goes through deps.decide. The P1 pure functions do the reading
 // and combining; this module only decides what to ask, in which order, and what to keep.
 // Not here (P4, P5): the block, keys, folding, toAgent / eligibility, the tool, the log.
 // SRS-20 FR-6.3, FR-6.4: `ask` limits the questions of a run to the rules that run (see askSet in guardrailRouting).
-import { QUESTION_SET, JUDGE_MODELS } from '../assets/judgeQuestions';
+import { QUESTION_SET, FOLLOW_UP_SET, JUDGE_MODELS } from '../assets/judgeQuestions';
+import { impactPlan, impactQuestion, readImpact } from './judgeImpact';
 import {
   readNoul, readScore, readCheck, judgeOfVerdict, pair, needsConfirm, settle, settleJudge, combine,
   asked as askedOf, mathsOf, checkFor, flaggedMeasurements, MAX_CHECKS, NOT_ASKED,
@@ -21,6 +27,9 @@ import { makeJudgePicture, pictureText, fitsLimits } from './judgePicture';
 import { lintRuleIds } from './guardrailRouting';
 
 export const RUN_LIMIT_MS = 30000; // FR-4.4
+export const IMPACT_TIMEOUT_MS = 4000; // SRS-24 NFR-1: an added picture or an impact-only request waits no longer
+export const IMPACT_MIN_LEFT_MS = 15000; // SRS-24 NFR-1: with less of the run left at J-3, no unit is added
+export const IMPACT_JOIN_MARGIN_MS = 100; // SRS-24 NFR-1: the run stops waiting for impacts this long before its limit
 export const MAX_CONFIRM_ITEMS = 6; // FR-8.2
 export const MAX_UNIT_PICTURES = 8; // bound on unit pictures tried in one run (not in the SRS; plan R-6)
 export const CACHE_MAX = 20; // FR-14.2
@@ -82,6 +91,8 @@ export function checkQuestions(unit, judge) {
   }
   return out;
 }
+
+const impactQuestionsOf = (subjects = []) => Object.fromEntries(subjects.map((s) => [s.name, impactQuestion(s)]));
 
 /** FR-8.2 (plan R-3): the options in the reverse order, `other` stays last. */
 export function reverseOptions(criteria) {
@@ -177,7 +188,7 @@ function defaultLintDep() {
  * One run on one screen. Never throws, never rejects.
  * @param {{ screenId: string, judge: 'jev'|'luna', route: 'openrouter'|'openai',
  *           context?: { medium?: string, category?: string, mood?: string },
- *           ask?: { breakers?: string[], pairs?: string[], checkRules?: string[] },
+ *           ask?: { breakers?: string[], pairs?: string[], checkRules?: string[], impact?: false },
  *           signal?: AbortSignal, deps?: object }} a
  *   deps (all optional): lint(screenId), picture({ kind, shapeId }), decide({ judge, route, picture, context,
  *   questions, signal }), isEnabled() (sync), now(), cache.
@@ -198,6 +209,7 @@ export async function runCascade(a) {
   const askBreakers = idsOf(askArg.breakers);
   const askPairs = idsOf(askArg.pairs);
   const askChecks = idsOf(askArg.checkRules);
+  const askImpact = askArg.impact !== false; // SRS-24 FR-4: on unless a test turns it off
   const breakersToAsk = QUESTION_SET.breakers.filter((b) => !askBreakers || askBreakers.includes(b.id));
   const pairsToAsk = QUESTION_SET.main.filter((q) => q.twin && (!askPairs || askPairs.includes(q.id)));
   const deps = {
@@ -212,8 +224,9 @@ export async function runCascade(a) {
   const S = {
     stage: 'start', stages: [], breakerStopped: false, failure: null, lint: null, lintInfo: null, screenPic: null,
     flagged: [], breakers: [], pairs: [], profile: [], units: [], entries: new Map(),
-    leftOut: { units: 0, tooSmall: 0, pictureFailed: 0, confirmItems: 0, confirmChecks: 0 },
+    leftOut: { units: 0, tooSmall: 0, pictureFailed: 0, confirmItems: 0, confirmChecks: 0, impactUnits: 0 },
     sent: 0, cached: 0, log: [], t0: 0,
+    measured: null, impacts: [], impactUnits: [], impactOf: new Map(), // SRS-24 FR-4
   };
   S.t0 = num(deps.now?.()) ?? 0;
 
@@ -237,18 +250,21 @@ export async function runCascade(a) {
   };
   const safePicture = (arg) => racing(call(() => deps.picture(arg)).catch(() => ({ ok: false, reason: 'error' })));
 
-  // ---- one stage: every request is launched in one synchronous loop, then awaited together
+  // ---- one stage: every request is launched in one synchronous loop, then awaited together.
+  // A soft request (SRS-24 NFR-1) never fails the stage: failed or late, its slot is null.
   async function askStage(stage, reqs) {
     const ctl = new AbortController();
     const link = () => ctl.abort();
     run.signal.addEventListener('abort', link, { once: true });
     const out = new Array(reqs.length);
     const launches = [];
+    const timers = [];
     try {
       for (const [i, r] of reqs.entries()) {
         guard();
         const names = Object.keys(r.questions);
-        const key = cacheKey({ judge, route, version: QUESTION_SET.version, base64: r.picture.base64, context: ctx.text, names });
+        const version = r.followUp ? `${QUESTION_SET.version}+${FOLLOW_UP_SET.version}` : QUESTION_SET.version; // FR-5.1
+        const key = cacheKey({ judge, route, version, base64: r.picture.base64, context: ctx.text, names });
         const entry = { stage, unitId: r.unitId, names, cached: false, ok: null, ms: null, usage: null, cost: null, error: null };
         S.log.push(entry);
         const hit = deps.cache.get(key);
@@ -259,14 +275,18 @@ export async function runCascade(a) {
           continue;
         }
         S.sent += 1;
+        const own = r.soft ? new AbortController() : null;
+        if (own) ctl.signal.addEventListener('abort', () => own.abort(), { once: true });
+        let late = false;
         const p = call(() => deps.decide({
           judge, route,
           picture: { base64: r.picture.base64, format: 'png', mediaType: 'image/png' },
-          context: ctx.text, questions: r.questions, signal: ctl.signal,
+          context: ctx.text, questions: r.questions, signal: (own ?? ctl).signal,
         })).then((res) => {
-          if (closed) return;
+          if (closed || late) return;
           if (!isPlain(res) || !isPlain(res.answers)) {
             Object.assign(entry, { ok: false, error: { kind: 'parse', status: null } });
+            if (own) { out[i] = null; return; }
             throw new StageFail('parse');
           }
           const usage = isPlain(res.usage) ? res.usage : null;
@@ -274,14 +294,29 @@ export async function runCascade(a) {
           deps.cache.set(key, res.answers);
           out[i] = res.answers;
         }, (err) => {
-          if (closed) return;
+          if (closed || late) return;
           const kind = err instanceof DecisionError ? err.kind : err instanceof StageFail ? err.kind : 'error';
           const status = err instanceof DecisionError ? err.status ?? null : null;
           Object.assign(entry, { ok: false, error: { kind, status } });
+          if (own) { out[i] = null; return; }
           throw err;
         });
         p.catch(() => {});
-        launches.push(p);
+        if (!own) {
+          launches.push(p);
+          continue;
+        }
+        launches.push(Promise.race([p, new Promise((resolve) => {
+          timers.push(setTimeout(() => {
+            if (entry.ok === null) {
+              late = true;
+              Object.assign(entry, { ok: false, error: { kind: 'timeout', status: null } });
+              out[i] = null;
+              own.abort();
+            }
+            resolve();
+          }, IMPACT_TIMEOUT_MS));
+        })]));
       }
       await racing(Promise.all(launches));
       return out;
@@ -291,7 +326,95 @@ export async function runCascade(a) {
       if (err instanceof StageFail) throw err;
       throw new StageFail(err instanceof DecisionError ? err.kind : 'error', err instanceof DecisionError ? err.status ?? null : null);
     } finally {
+      for (const t of timers) clearTimeout(t);
       run.signal.removeEventListener('abort', link);
+    }
+  }
+
+  // ---- SRS-24 NFR-1: the added units, beside J-3 and J-4. They take only the slots no check needs, so J-4 keeps its own.
+  let work = null; // { units: [{ u, ru, pic, asked, answers }], done, shut }
+
+  const within = (p, ms) => {
+    let wait;
+    const late = new Promise((resolve) => { wait = setTimeout(() => resolve({ ok: false, reason: 'late' }), ms); });
+    return Promise.race([p, late]).finally(() => clearTimeout(wait));
+  }
+
+  function recordImpacts(unitId, answers, subjects) {
+    for (const subject of subjects ?? []) {
+      const answered = answers !== null;
+      const answer = answered ? (answers[subject.name] ?? null) : null;
+      const level = readImpact(answer);
+      S.impacts.push({
+        unitId, rule: subject.rule, variant: subject.variant, subject: subject.id, name: subject.name,
+        answered, answer, level, keys: subject.findings.map((f) => f.key), warning: subject.level === 'warning',
+      });
+      if (answered) for (const f of subject.findings) S.impactOf.set(f, level);
+    }
+  }
+
+  function startImpactWork(units, { free, tried, screen, byUnit }) {
+    const mine = { units, byUnit, shut: false, done: null };
+    const over = () => mine.shut || closed;
+    mine.done = (async () => {
+      const ready = [];
+      let i = 0;
+      let made = tried;
+      while (ready.length < free && i < units.length && made < MAX_UNIT_PICTURES) {
+        const batch = units.slice(i, i + Math.min(free - ready.length, MAX_UNIT_PICTURES - made));
+        i += batch.length;
+        const pics = await racing(Promise.all(batch.map(({ u }) => {
+          if (u.unitId === screenId) return screen;
+          made += 1;
+          return within(safePicture({ kind: 'unit', shapeId: u.unitId }), IMPACT_TIMEOUT_MS);
+        })));
+        if (over()) return;
+        batch.forEach((q, j) => {
+          const p = pics[j];
+          if (p?.ok && fitsLimits(p)) { q.pic = p; ready.push(q); return; }
+          q.ru.status = p?.ok || p?.reason === 'size' ? 'too-small' : 'picture-error';
+          S.leftOut.impactUnits += 1;
+        });
+      }
+      for (const q of units.slice(i)) {
+        q.ru.status = 'over-budget';
+        S.leftOut.impactUnits += 1;
+      }
+      if (over()) return;
+      // one call each, so an answer that is there counts although another is not
+      await Promise.all(ready.map(async (q) => {
+        const questions = impactQuestionsOf(byUnit.get(q.u.unitId));
+        const asked = askStage('J-3', [{ unitId: q.u.unitId, picture: q.pic, questions, followUp: true, soft: true }]);
+        q.asked = true;
+        const [answers] = await asked;
+        if (!mine.shut && !closed) q.answers = answers;
+      }));
+    })().catch(() => {}); // a stop, the switch or the run limit: the run itself sees it
+    return mine;
+  }
+
+  /** Waits for the added units, at most to the end of the run. A stop ends the wait. */
+  async function joinImpacts() {
+    if (!work) return;
+    const left = RUN_LIMIT_MS - IMPACT_JOIN_MARGIN_MS - ((num(deps.now?.()) ?? S.t0) - S.t0);
+    if (left > 0) await racing(within(work.done, left));
+  }
+
+  /** What is not there now is not judged. Called once, when the run ends in any way. */
+  function collectImpacts() {
+    if (!work || work.shut) return;
+    work.shut = true;
+    for (const q of work.units) {
+      if (q.ru.status !== 'not-reached') continue;
+      if (!q.asked) { S.leftOut.impactUnits += 1; continue; }
+      const answers = q.answers ?? null;
+      q.ru.status = answers ? 'checked' : 'impact-failed';
+      if (answers) q.ru.picture = { width: q.pic.width, height: q.pic.height };
+      recordImpacts(q.u.unitId, answers, work.byUnit.get(q.u.unitId));
+    }
+    if (work.units.some((q) => q.asked) && !S.stages.includes('J-3') && S.failure?.stage !== 'J-3') {
+      const at = S.stages.indexOf('J-4');
+      S.stages.splice(at < 0 ? S.stages.length : at, 0, 'J-3');
     }
   }
 
@@ -327,6 +450,7 @@ export async function runCascade(a) {
       S.lint = lint;
       S.lintInfo = { ok: true, reason: null, truncated: !!lint.truncated, dropped: num(lint.dropped) ?? 0, findings: lint.findings.length };
       const measured = askChecks ? { ...lint, findings: lint.findings.filter((f) => askChecks.includes(f?.rule)) } : lint;
+      S.measured = measured;
       S.flagged = flaggedMeasurements(measured).units;
       S.units = S.flagged.map((u) => ({
         unitId: u.unitId, name: u.name, role: u.role, path: u.path, level: u.level, excess: u.excess,
@@ -385,31 +509,61 @@ export async function runCascade(a) {
     }
 
     // J-3 (FR-3.5, FR-3.6, FR-7): one request per flagged unit, at most 4 (plan R-6: the next unit takes the slot of one that cannot be pictured)
+    // SRS-24 FR-4.2, FR-4.3: each also asks the impact of its unit's lint findings, and a slot that no flagged unit
+    // fills goes to a unit with a lint Warning, at most 2.
     const checked = [];
-    if (S.lintInfo.ok && S.flagged.length) {
+    const opinionAsked = breakersToAsk.length > 0 || pairsToAsk.length > 0;
+    const plan = S.lintInfo.ok
+      ? impactPlan(S.measured, { checkUnitIds: S.flagged.map((u) => u.unitId), opinionAsked, enabled: askImpact })
+      : { byUnit: new Map(), added: [] };
+    let added = plan.added;
+    if (added.length && RUN_LIMIT_MS - ((num(deps.now?.()) ?? S.t0) - S.t0) < IMPACT_MIN_LEFT_MS) {
+      S.leftOut.impactUnits = added.length;
+      added = [];
+    }
+    if (S.lintInfo.ok && (S.flagged.length || added.length)) {
       S.stage = 'J-3';
       let i = 0;
       let tried = 0;
       while (checked.length < MAX_CHECKS && i < S.flagged.length && tried < MAX_UNIT_PICTURES) {
-        const batch = S.flagged.slice(i, i + Math.min(MAX_CHECKS - checked.length, MAX_UNIT_PICTURES - tried));
-        const base = i;
+        const batch = S.flagged.slice(i, i + Math.min(MAX_CHECKS - checked.length, MAX_UNIT_PICTURES - tried))
+          .map((u, j) => ({ u, ru: S.units[i + j] }));
         i += batch.length;
-        const pics = await racing(Promise.all(batch.map((u) => {
+        const pics = await racing(Promise.all(batch.map(({ u }) => {
           if (u.unitId === screenId) return pic;
           tried += 1;
           return safePicture({ kind: 'unit', shapeId: u.unitId });
         })));
-        batch.forEach((u, j) => {
+        batch.forEach((q, j) => {
           const p = pics[j];
-          const ru = S.units[base + j];
-          if (p?.ok && fitsLimits(p)) checked.push({ u, ru, pic: p });
-          else if (p?.ok || p?.reason === 'size') { ru.status = 'too-small'; S.leftOut.tooSmall += 1; }
-          else { ru.status = 'picture-error'; S.leftOut.pictureFailed += 1; }
+          if (p?.ok && fitsLimits(p)) { checked.push({ ...q, pic: p }); return; }
+          const small = p?.ok || p?.reason === 'size';
+          q.ru.status = small ? 'too-small' : 'picture-error';
+          S.leftOut[small ? 'tooSmall' : 'pictureFailed'] += 1;
         });
       }
-      for (let k = i; k < S.flagged.length; k += 1) { S.units[k].status = 'over-budget'; S.leftOut.units += 1; }
+      for (const ru of S.units.slice(i)) {
+        ru.status = 'over-budget';
+        S.leftOut.units += 1;
+      }
+      // the added units take what the checks left, and nothing here waits for them
+      if (added.length) {
+        const units = added.map((u) => {
+          const ru = {
+            unitId: u.unitId, name: u.name, role: u.role, path: u.path, level: u.level, excess: u.excess,
+            onScreenPicture: u.unitId === screenId, status: 'not-reached', picture: null, checks: [],
+          };
+          S.impactUnits.push(ru);
+          return { u: { ...u, checks: [] }, ru };
+        });
+        work = startImpactWork(units, { free: MAX_CHECKS - checked.length, tried, screen: pic, byUnit: plan.byUnit });
+      }
       if (checked.length) {
-        const res = await askStage('J-3', checked.map(({ u, pic: p }) => ({ unitId: u.unitId, picture: p, questions: checkQuestions(u, judge) })));
+        const res = await askStage('J-3', checked.map(({ u, pic: p }) => {
+          const impacts = impactQuestionsOf(plan.byUnit.get(u.unitId));
+          // checks first: their part of the request is the one of before SRS-24
+          return { unitId: u.unitId, picture: p, questions: { ...checkQuestions(u, judge), ...impacts }, followUp: Object.keys(impacts).length > 0 };
+        }));
         checked.forEach(({ u, ru, pic: p }, idx) => {
           const answers = res[idx];
           ru.status = 'checked';
@@ -426,6 +580,7 @@ export async function runCascade(a) {
             });
             return { id: row.id, rule: row.rule, type: row.type, answer, companion, confirm: null, findings };
           });
+          recordImpacts(u.unitId, answers, plan.byUnit.get(u.unitId));
         });
         S.stages.push('J-3');
       }
@@ -520,6 +675,7 @@ export async function runCascade(a) {
       return {
         key: f.key, rule: f.rule, level: f.level, unitId: f?.owner?.id ?? null, finding: f, maths, checkId: check?.id ?? null,
         judge0: j0, judge: j, asked: askedValue, outcome: combine(maths, askedValue), why,
+        impact: S.impactOf.get(f) ?? null, impactAsked: S.impactOf.has(f), // SRS-24 FR-4.5: nothing above reads it
       };
     });
     const usages = S.log.filter((e) => e.ok && !e.cached);
@@ -536,6 +692,8 @@ export async function runCascade(a) {
       pairs: dead ? [] : S.pairs.map((p) => ({ ...p, outcome: combine('fine', p.judge) })),
       profile: dead ? [] : S.profile,
       units: dead ? [] : S.units,
+      impacts: dead ? [] : S.impacts, // SRS-24 FR-4: one row per unit and subject asked
+      impactUnits: dead ? [] : S.impactUnits,
       findings,
       leftOut: S.leftOut,
       requests: S.sent, cached: S.cached,
@@ -549,6 +707,7 @@ export async function runCascade(a) {
   let status = 'done';
   try {
     await stages();
+    await joinImpacts();
     if (signal?.aborted) stop('aborted');
     else if (switchOff()) stop('off');
     if (halt) throw HALT;
@@ -561,6 +720,7 @@ export async function runCascade(a) {
       S.failure = { stage: S.stage, kind: err instanceof StageFail ? err.kind : 'error', status: err instanceof StageFail ? err.status : null };
     }
   } finally {
+    try { collectImpacts(); } catch { /* impacts never break a run */ }
     clearTimeout(timer);
     signal?.removeEventListener('abort', onAbort);
     closed = true;

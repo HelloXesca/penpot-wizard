@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { getActiveConversationId } from '@/stores/activeConversationStore';
 import { takeTurnBudget, TURN_LIMITS } from '@/stores/turnBudget';
-import { judgeAvailability, resolveScreen, runJudge, recordJudgements } from '@/stores/judgeStore';
+import { judgeAvailability, resolveScreen, runJudge, recordJudgements, recordImpactNotes } from '@/stores/judgeStore';
 import { MEDIA } from '@/utils/judgeCascade';
 import { JUDGE_MESSAGES } from '@/utils/judgeBlock';
 import { guardrailPictureFor, withPictureLine, pictureParts, guardrailToModelOutput } from '@/utils/guardrailPicture';
@@ -47,6 +47,7 @@ export async function runBeautyJudge({ shapeId, medium, category, mood } = {}, o
       nonce: options?.toolCallId ?? Date.now().toString(36),
     });
     if (r.given.length) recordJudgements(conversationId, r.given, { agentId, channel: 'A' });
+    if (r.impactGiven?.length) recordImpactNotes(conversationId, r.impactGiven, { agentId });
     // FR-7.1: one picture of the parts of the first items given, never a failure of the call
     const pic = r.given.length
       ? await guardrailPictureFor({

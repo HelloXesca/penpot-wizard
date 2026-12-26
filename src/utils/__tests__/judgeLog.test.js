@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest'
 import { QUESTION_SET } from '@/assets/judgeQuestions'
 import { judgementKey } from '../judgeBlock'
 import {
-  judgeRunCost, costText, judgeRunCounts, fixedJudgements, judgeLogRows, judgeShares, dropCandidate,
+  judgeRunCost, costText, judgeRunCounts, impactRunCounts, fixedJudgements, judgeLogRows, judgeShares, dropCandidate,
   judgeRunSummary, judgeReportLines, judgeQuestionLabel, JUDGE_QUESTION_IDS, J_Q_FIELDS, J_RUN_FIELDS, isJudgeRuleId,
 } from '../judgeLog'
 
@@ -265,5 +265,24 @@ describe('SRS-16 AC-11 FR-12.3, FR-12.4: rows and report', () => {
     expect(balance).not.toMatch(/nothing 0|breaker 0/)
     expect(lines.find((l) => l.includes('J:overlap'))).toMatch(/; candidate to drop from the question set$/)
     expect(judgeReportLines({})).toEqual([])
+  })
+})
+
+describe('SRS-24 AC-18 FR-8.1: the impact counts of a run', () => {
+  const q = (unitId, rule, level, over = {}) => ({ unitId, rule, name: `impact_${rule.toLowerCase().replace('-', '')}`, level, warning: true, ...over })
+  const impacts = [q('u1', 'B-3', 'high'), q('u1', 'B-1', 'medium', { warning: false }), q('u1', 'B-2', 'low'), q('u1', 'B-11', null)]
+  const log = (over = {}) => [entry('J-3', 'u1', impacts.map((x) => x.name), over)]
+
+  it('SRS-24 AC-18: one count per rule and level, not judged too', () => {
+    expect(impactRunCounts({ status: 'done', impacts, requestLog: log() })).toEqual([
+      ['B-3', 'warning', 'impactHigh', 1], ['B-1', 'hint', 'impactMedium', 1], ['B-2', 'warning', 'impactLow', 1], ['B-11', 'warning', 'impactNone', 1],
+    ])
+  })
+
+  it('SRS-24 AC-18: a cached run, a failed request and a dead run count nothing', () => {
+    expect(impactRunCounts({ status: 'done', impacts, requestLog: log({ cached: true }) })).toEqual([])
+    expect(impactRunCounts({ status: 'done', impacts, requestLog: log({ ok: false }) })).toEqual([])
+    for (const status of ['aborted', 'off']) expect(impactRunCounts({ status, impacts, requestLog: log() })).toEqual([])
+    expect(impactRunCounts(undefined)).toEqual([])
   })
 })

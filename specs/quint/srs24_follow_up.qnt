@@ -20,7 +20,7 @@ module srs24_follow_up {
   val G_SWITCH     = true  // FR-1.7: no request or delivery when off or stopped           -> inv_allowed
   val G_AGREE      = true  // FR-2.4, FR-3.4: two readings must agree, one of them sure   -> inv_agree
   val G_FROZEN     = true  // FR-3.3: a mark means the layer it was drawn on               -> inv_place
-  val G_SURE       = true  // FR-4.4: an unsure impact is "not judged"                     -> inv_impact
+  val G_SURE       = true  // FR-4.4: without a valid answer the impact is "not judged"     -> inv_impact
   val G_LEVEL      = true  // FR-4.5: impact never changes a level                         -> inv_level
   val G_KEEP       = true  // FR-1.6: a failed follow-up loses no judgement                -> inv_keep
   val G_KEEP_PLACE = true  // FR-3.7: a zoom never removes or replaces a known detail      -> inv_keepPlace
@@ -45,7 +45,8 @@ module srs24_follow_up {
   pure val MARKS = 0.to(1)
 
   // cSure and wSure: at least one of the two readings has a confidence of 0.8 or more (FR-2.4). Only that matters to the
-  // reading, so the two confidences are one flag; AC-5 tests them one by one.
+  // reading, so the two confidences are one flag; AC-5 tests them one by one. iSure: the impact question got a valid
+  // answer; its confidence is not used (FR-4.4, SRS-24 0.7).
   type Ans = { c1: int, c2: int, cSure: bool, w1: int, w2: int, wSure: bool, im: int, iSure: bool }
   type Detail = { cause: int, place: int, impact: int }
   type Asked = { j: int, settled: str, allowed: bool }

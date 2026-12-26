@@ -13,9 +13,11 @@
 import { QUESTION_SET } from '../assets/judgeQuestions';
 import { fnv1a36 } from './judgeHash';
 import { safeName } from './selectionContext';
-import { cleanLine, findingShapeIds, eligibleSuggestions, allFindingsForCheck, plural } from './beautySuggestions';
+import { cleanLine, findingShapeIds, eligibleSuggestions, allFindingsForCheck, jsonOf, plural } from './beautySuggestions';
+import { highFirst } from './judgeImpact';
+import { IMPACT_TEXT } from '../assets/findingTexts';
 import { ruleName } from './beautyRulesInfo';
-import { LEVEL_WORD, JUDGE_CHANNEL_ROUTE, routes, routedLevel, outcomeLevel } from './guardrailRouting';
+import { LEVEL_WORD, JUDGE_CHANNEL_ROUTE, lintLevel, routes, routeRequest, routedLevel, outcomeLevel } from './guardrailRouting';
 import { formatCost } from './usageLedger';
 
 export const JUDGEMENT_MAX = 8; // FR-9.4
@@ -24,6 +26,8 @@ export const UNSURE_MAX = 3; // FR-9.4
 export const JUDGE_LINE_MAX = 260; // one line; the maths message is cut with … to fit, the JSON never
 export const JUDGE_KEY_RE = /^j[0-9a-z]{1,13}$/;
 export const JUDGE_LEVEL = 'judge';
+export const JUDGE_TEXT_MAX_CHARS = 4000; // SRS-24 FR-7.4: the block and the "Measured, by impact" section together
+export const IMPACT_SECTION_MAX = 6;
 export const LABELS = Object.freeze({ breaker: 'Breaker', confirmed: 'Confirmed', perceptual: 'Looks wrong', probablyIntended: 'Probably intended', unsureItem: 'Unsure' });
 export const ORDER = Object.freeze(['breaker', 'confirmed', 'perceptual', 'probablyIntended', 'unsureItem']);
 export const judgeRuleId = (question) => `J:${question}`;
@@ -178,6 +182,7 @@ function mathsItem(x, f, run, age, folded = []) {
     key: x.key, kind: 'finding', outcome: x.outcome, own: false, question: x.checkId ?? f.rule,
     rule: f.rule, level: routedLevel(f, x), unitId: f.owner?.id ?? null, path: (f.owner?.path ?? []).map(clean), ids: firstIds,
     age, text, message, data: { ids: firstIds, judge }, finding: f, folded,
+    impact: x.impact ?? null, // SRS-24 FR-4.9
   };
 }
 
@@ -259,6 +264,7 @@ export function collectJudgements(run, o) {
     }
     kept.push(it);
   }
+  // SRS-24 NFR-1: impact plays no part here; formatJudgementsBlock adds it to the lines it has already chosen
   const all = [...items, ...kept].sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome));
   return { items: all, leftOut };
 }
@@ -282,11 +288,12 @@ const HEADER = [
 const LEGEND = 'older: it was there before this turn, or is about shapes you did not change. Change those only when the user asked you to review or fix that part.';
 const FOOTER = '</beauty-judgements>';
 
-function lineOf(it) {
+function lineOf(it, withImpact = false) {
   const age = it.age ? `, ${it.age === 'unknown' ? 'not tracked' : it.age}` : '';
   const tag = ` (${LEVEL_WORD[it.level] ?? LEVEL_WORD.hint}${age}${it.resent ? ', given earlier, still open' : ''})`;
   const head = `- [${it.key}] ${LABELS[it.outcome]}${tag}, ${it.path.join(' \u203a ')}: `;
-  const json = JSON.stringify({ ...it.data, ids: it.data.ids.map((i) => cleanLine(i)) });
+  const impact = withImpact && it.impact ? { impact: it.impact } : {}; // SRS-24 FR-4.9
+  const json = JSON.stringify({ ...it.data, ids: it.data.ids.map((i) => cleanLine(i)), ...impact });
   let text = it.text;
   let line = `${head}${text}. ${json}`;
   if (line.length > JUDGE_LINE_MAX && it.message && text.includes(it.message)) {
@@ -329,7 +336,49 @@ export function formatJudgementsBlock(items, { run, screenName, channel } = {}) 
   const lost = items.filter((i) => !given.includes(i)).reduce((n, i) => n + i.folded.length, 0);
   if (!given.length) return { block: '', given: [], more: items.length + lost };
   const more = items.length - given.length + lost;
-  return { block: assemble(lines, more, legend), given, more };
+  const block = assemble(lines, more, legend);
+  // SRS-24 FR-4.6, NFR-1: the lines chosen above, then with their impacts, High first among those of one outcome and
+  // level. When that does not fit, the block stays as without impact.
+  if (given.some((it) => it.impact)) {
+    const order = highFirst(given, (it) => `${it.outcome}|${it.level}`, (it) => it.impact === 'high');
+    const sorted = assemble(order.map((it) => lineOf(it, true)), more, legend);
+    if (sorted.length <= JUDGEMENT_MAX_CHARS) return { block: sorted, given: order, more };
+  }
+  return { block, given, more };
+}
+
+// ---------------------------------------------------------------- measured, by impact (SRS-24 FR-4.9)
+
+const IMPACT_ORDER = ['high', 'medium', 'low'];
+const LINT_KEY_RE = /^k[0-9a-z]{1,13}$/;
+const IMPACT_HEADER = 'Measured, by impact (how visible each is, not whether to fix it):';
+const impactTail = (n) => `and ${n} more; call beauty-check`;
+
+/**
+ * The lint findings of a run whose impact is known and that the block does not list: at most 6 lines, High first,
+ * within `room` characters. `listed`: the lint keys the block gave.
+ * @returns {{ text: string, given: object[] }} text '' when no line fits
+ */
+export function impactSection(run, { v2, ignored = {}, dismissed = {}, listed = new Set(), room = JUDGE_TEXT_MAX_CHARS } = {}) {
+  const rows = (run?.findings ?? []).filter((x) => x.impact && x.finding && LINT_KEY_RE.test(x.key ?? '')
+    && routeRequest(v2, x.finding.rule, lintLevel(x.finding)) && !ignored[x.key] && !dismissed[x.key] && !listed.has(x.key))
+    .map((x) => ({ f: x.finding, impact: x.impact }));
+  const rank = (r) => [IMPACT_ORDER.indexOf(r.impact), lintLevel(r.f) === 'hint' ? 1 : 0, -(Number(r.f.excess) || 0)];
+  rows.sort((a, b) => {
+    const [x, y] = [rank(a), rank(b)];
+    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  });
+  const lineFor = ({ f, impact }) => `- [${f.key}] ${cleanLine(ruleName(f))} (${LEVEL_WORD[lintLevel(f)]}), ${(f.owner?.path ?? []).map(clean).join(' \u203a ')}: Impact: ${IMPACT_TEXT[impact]}. ${jsonOf(f, false)}`;
+  const assemble = (lines) => [IMPACT_HEADER, ...lines, ...(rows.length > lines.length ? [impactTail(rows.length - lines.length)] : [])].join('\n');
+  const lines = [];
+  const given = [];
+  for (const r of rows.slice(0, IMPACT_SECTION_MAX)) {
+    const line = lineFor(r);
+    if (assemble([...lines, line]).length + 1 > room) break; // + the line break before the section
+    lines.push(line);
+    given.push(r.f);
+  }
+  return lines.length ? { text: assemble(lines), given } : { text: '', given: [] };
 }
 
 // ---------------------------------------------------------------- what the agent gets (FR-10, FR-12.2)
@@ -350,7 +399,7 @@ export const JUDGE_MESSAGES = {
 };
 
 /** The text the agent gets for a finished run (channel A). Pure. `rulesOff`: names of the Opinion rules that are off (FR-5.9). */
-export function judgeResultText({ run, block = '', rulesOff = [] }) {
+export function judgeResultText({ run, block = '', rulesOff = [], impact = '' }) {
   if (run?.status === 'off') {
     return run.offReason === 'decisions-off' ? JUDGE_MESSAGES.decisionsOff
       : run.offReason === 'key' ? JUDGE_MESSAGES.key(run.offProvider ?? 'provider')
@@ -368,7 +417,7 @@ export function judgeResultText({ run, block = '', rulesOff = [] }) {
   if (run?.lint && !run.lint.ok) notes.push('The measurements could not be read, so none was checked.');
   if (rulesOff.length) notes.push(JUDGE_MESSAGES.rulesOff(rulesOff));
   const body = block || (failed ? '' : JUDGE_MESSAGES.nothing + (profile ? `\n${profile}` : ''));
-  return [body, ...notes, failed ? JUDGE_MESSAGES.failed(run.failure?.stage ?? 'error') : ''].filter(Boolean).join('\n');
+  return [body, impact, ...notes, failed ? JUDGE_MESSAGES.failed(run.failure?.stage ?? 'error') : ''].filter(Boolean).join('\n');
 }
 
 /** FR-12.2: the one line of the tool's message. P5 replaces the cost part with SRS-14's estimate. */
@@ -394,5 +443,6 @@ export function givenRecord(item) {
   return {
     key: item.key, rule: item.rule, level: JUDGE_LEVEL, shapes: [{ id: item.unitId }],
     label: `${LABELS[item.outcome]}, ${item.path.join(' \u203a ')}: ${item.text}`.slice(0, 160),
+    screen: item.path.join(' \u203a '), // an own item's path is its screen; the card of a dismissal shows it
   };
 }

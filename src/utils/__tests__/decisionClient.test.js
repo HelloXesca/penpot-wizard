@@ -211,6 +211,7 @@ describe('SRS-16 AC-1 answers (FR-1.3)', () => {
     const c = normalizeAnswers({ q: { value: 'image', confidence: 0.8 } }, { q: QUESTIONS.first }).answers.q
     expect(c).toEqual({ type: 'choice', value: 'image', confidence: 0.8, probabilities: {} })
     const s = (a) => normalizeAnswers({ q: a }, { q: QUESTIONS.clutter }).answers.q
+    expect(s({ type: 'refusal' })).toBeNull() // SRS-24 FR-4.4: a refused question has no answer
     expect(s({ value: 3, confidence: 1 })).toEqual({ type: 'score', score: 3, confidence: 1 })
     expect(s({ score: 0, confidence: 0 })).toEqual({ type: 'score', score: 0, confidence: 0 })
   })

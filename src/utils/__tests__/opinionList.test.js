@@ -2,7 +2,7 @@
 import '@/stores/__tests__/beautyMemoryStorage' // FIRST (the fixtures use the settings store)
 import { describe, it, expect } from 'vitest'
 import {
-  CONFIRMED_MAX, emptyOpinionList, answeredQuestions, mergeRun, markStale, pruneConfirmed, opinionCard, ignoredOpinionCard,
+  CONFIRMED_MAX, IMPACTS_MAX, emptyOpinionList, answeredQuestions, mergeRun, markStale, pruneConfirmed, opinionCard, ignoredOpinionCard, impactOfKey,
 } from '../opinionList'
 import { judgementKey, opinionIgnoreKey } from '../judgeBlock'
 import { breakerRow, pairRow, runOf, judged } from './judgeBlockFixtures'
@@ -138,5 +138,53 @@ describe('SRS-24 AC-15 confirmations (FR-6.7)', () => {
     for (const over of [{ truncated: true }, { dropped: 1 }, { rules: ['B-1'] }, { scope: { kind: 'selection', pageId: 'p1' } }, { scope: { kind: 'page', pageId: 'p2' } }, { scope: { kind: 'page', pageId: null } }]) {
       expect(pruneConfirmed(s, result(over)), JSON.stringify(over)).toBe(s)
     }
+  })
+})
+
+describe('SRS-24 FR-6.7 an impact goes with its finding, as a confirmation does', () => {
+  const state = () => mergeRun(emptyOpinionList(), { ...runOf({}), impacts: [{ unitId: 'u1', rule: 'B-7', subject: 'B-7', answered: true, level: 'high', keys: ['kA'] }] },
+    { screen: A, pageId: 'p1', fingerprint: 'f', at: 1 })
+  const result = (over = {}) => ({ scope: { kind: 'page', pageId: 'p1' }, truncated: false, dropped: 0, rules: ['B-7'], findings: [], ...over })
+
+  it('SRS-24 FR-6.7: dropped when the whole page no longer has the finding, else kept', () => {
+    const s = state()
+    expect(impactOfKey(s, 'kA')).toBe('high')
+    expect(impactOfKey(pruneConfirmed(s, result()), 'kA')).toBeNull()
+    expect(pruneConfirmed(s, result({ findings: [{ key: 'kA' }] }))).toBe(s)
+    for (const over of [{ truncated: true }, { dropped: 1 }, { rules: ['B-1'] }, { scope: { kind: 'selection', pageId: 'p1' } }, { scope: { kind: 'page', pageId: 'p2' } }, { scope: { kind: 'page', pageId: null } }]) {
+      expect(pruneConfirmed(s, result(over)), JSON.stringify(over)).toBe(s)
+    }
+  })
+})
+
+describe('SRS-24 AC-19 the impact that is kept (FR-4.7)', () => {
+  const q = (over = {}) => ({ unitId: 'u1', rule: 'B-3', subject: 'B-3', answered: true, level: 'high', keys: ['k1', 'k2'], ...over })
+  const run = (impacts, over = {}) => ({ ...runOf({}), impacts, ...over })
+  const of = (s) => ['k1', 'k2', 'k3'].map((k) => impactOfKey(s, k))
+
+  it('SRS-24 AC-19: every key of the subject gets the level; a later unjudged answer removes it', () => {
+    const s = merge(emptyOpinionList(), run([q()]))
+    expect(of(s)).toEqual(['high', 'high', null])
+    expect(of(merge(s, run([q({ level: null })])))).toEqual([null, null, null])
+    expect(of(merge(s, run([q({ level: 'low', keys: ['k3'] })])))).toEqual([null, null, 'low'])
+  })
+
+  it('SRS-24 AC-19: another unit, another subject, a failed request and a dead run keep it', () => {
+    const s = merge(emptyOpinionList(), run([q()]))
+    expect(merge(s, run([q({ answered: false, level: null })]))).toBe(s)
+    expect(merge(s, run([q({ unitId: 'u2', level: null, keys: [] })]))).toBe(s)
+    expect(merge(s, run([q({ subject: 'B-5/cpl', level: null, keys: [] })]))).toBe(s)
+    expect(merge(s, run([]))).toBe(s)
+    for (const status of ['aborted', 'off']) expect(merge(s, run([q({ level: 'low' })], { status }))).toBe(s)
+    expect(Object.keys(s.items)).toEqual([])
+    expect(Object.keys(s.confirmed)).toEqual([])
+  })
+
+  it('SRS-24 AC-19: at most IMPACTS_MAX are kept, the newest', () => {
+    const keys = Array.from({ length: IMPACTS_MAX + 5 }, (_, i) => `n${i}`)
+    const s = merge(emptyOpinionList(), run([q({ keys })]))
+    expect(Object.keys(s.impacts)).toHaveLength(IMPACTS_MAX)
+    expect(impactOfKey(s, 'n0')).toBeNull()
+    expect(impactOfKey(s, keys.at(-1))).toBe('high')
   })
 })

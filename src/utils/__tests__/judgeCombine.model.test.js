@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   classify, flip, scoreVerdict, pair, mirror, needsConfirm, settle, settleJudge, pairOfJudge,
-  combine, hasQuestion, asked, toAgent, mathsOf, requestBudget, flaggedMeasurements, readCheck,
+  combine, hasQuestion, asked, toAgent, mathsOf, requestBudget, flaggedMeasurements, readCheck, j3Units,
   VERDICTS, PAIRS, JUDGES, MATHS, ASKED, OUTCOMES, MAX_REQUESTS, MAX_RUNS,
 } from '@/utils/judgeCombine'
 import { QUESTION_SET } from '@/assets/judgeQuestions'
@@ -355,5 +355,19 @@ describe('SRS-16 AC-6 seeded pipeline (2,000 random lint results and answers)', 
     }
     for (const o of ['confirmed', 'probablyIntended', 'mathsOnly']) expect(counts[o]).toBeGreaterThan(0)
     for (const r of ['B-5', 'B-6', 'B-7', 'B-8', 'B-9', 'B-10']) expect(rules.has(r)).toBe(true)
+  })
+})
+
+// SRS-24 AC-11 FR-4.3: j3Units against specs/lean/srs16/Srs16/Budget.lean, checks and warns 0..12, both opinion.
+describe('SRS-24 AC-11 the units of J-3', () => {
+  const lean = (c, w, o) => Math.min(c, 4) + (o ? Math.min(Math.min(w, 2), 4 - Math.min(c, 4)) : 0)
+  it('SRS-24 AC-11 FR-4.3: equals Budget.j3Units, at most 4, never pushes a check out', () => {
+    for (let c = 0; c <= 12; c += 1) for (let w = 0; w <= 12; w += 1) for (const o of [true, false]) {
+      const n = j3Units(c, w, o)
+      expect(n).toBe(lean(c, w, o))
+      expect(n).toBeLessThanOrEqual(4)
+      expect(n).toBeGreaterThanOrEqual(Math.min(c, 4))
+      if (!o) expect(n).toBe(Math.min(c, 4))
+    }
   })
 })

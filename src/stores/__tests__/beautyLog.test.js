@@ -125,3 +125,13 @@ describe('SRS-16 AC-9 FR-12.3 judge level in the log', () => {
     expect(text).toContain('All files\n  Nothing counted yet.')
   })
 })
+
+describe('SRS-24 AC-18 FR-8.1: the impact in the report', () => {
+  it('SRS-24 AC-18: a rule with impact counts gets a row and its counts in the report', () => {
+    let c = bump({}, 'B-3', 'warning', 'impactHigh', 2)
+    c = bump(c, 'B-3', 'warning', 'impactNone', 1)
+    expect(logRows(c).map((r) => r.rule)).toEqual(['B-3'])
+    expect(reportText({ fileCounts: mergeCounts(c, {}), totalCounts: {} })).toContain('; impact: high 2, medium 0, low 0, not judged 1')
+    expect(reportText({ fileCounts: bump({}, 'B-3', 'warning', 'shown'), totalCounts: {} })).not.toContain('impact:')
+  })
+})

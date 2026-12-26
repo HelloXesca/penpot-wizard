@@ -58,6 +58,22 @@ export const JUDGE_QUESTION_IDS = Object.freeze([
 ]);
 const KNOWN = new Set(JUDGE_QUESTION_IDS);
 
+/** SRS-24 FR-8.1: per lint rule and level, how often its impact was High, Medium, Low or not judged. */
+export const IMPACT_FIELDS = ['impactHigh', 'impactMedium', 'impactLow', 'impactNone'];
+const IMPACT_FIELD = { high: 'impactHigh', medium: 'impactMedium', low: 'impactLow' };
+
+/** A question served from the cache is not counted again (SRS-16 R-5), nor one whose request failed. */
+const freshIn = (log) => (unitId, name) => log.some((e) => e?.ok === true && e.cached === false
+  && (e.unitId ?? null) === (unitId ?? null) && Array.isArray(e.names) && e.names.includes(name));
+
+/** What the impact questions of a run add to the log: [[ruleId, 'warning' | 'hint', field, 1], …]. Pure. */
+export function impactRunCounts(run) {
+  if (!run || run.status === 'aborted' || run.status === 'off') return [];
+  const fresh = freshIn(Array.isArray(run.requestLog) ? run.requestLog : []);
+  return (run.impacts ?? []).filter((q) => fresh(q.unitId, q.name))
+    .map((q) => [q.rule, q.warning ? 'warning' : 'hint', IMPACT_FIELD[q.level] ?? 'impactNone', 1]);
+}
+
 const OUTCOME_FIELD = {
   breaker: 'oBreaker', confirmed: 'oConfirmed', perceptual: 'oPerceptual', probablyIntended: 'oProbablyIntended',
   mathsOnly: 'oMathsOnly', unsureItem: 'oUnsureItem', nothing: 'oNothing',
@@ -94,9 +110,7 @@ export function judgeRunCounts(run, cost = judgeRunCost([])) {
   }
   if (run.status === 'aborted' || run.status === 'off') return out;
 
-  // a question served from the cache is not counted again (R-5)
-  const fresh = (unitId, name) => log.some((e) => e?.ok === true && e.cached === false
-    && (e.unitId ?? null) === (unitId ?? null) && Array.isArray(e.names) && e.names.includes(name));
+  const fresh = freshIn(log);
   const question = (id, field, n = 1) => { if (KNOWN.has(id)) add(judgeRuleId(id), field, n); };
   const outcome = (id, o) => { if (OUTCOME_FIELD[o]) question(id, OUTCOME_FIELD[o]); };
 

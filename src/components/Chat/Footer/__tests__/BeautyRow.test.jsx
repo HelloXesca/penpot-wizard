@@ -1,6 +1,6 @@
 // SRS-15 AC-6, AC-20: the beauty check row and its list (FR-5, FR-7.1, FR-22.2, NFR-6).
 import '@/stores/__tests__/beautyMemoryStorage'
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { atom } from 'nanostores'
@@ -52,6 +52,8 @@ beforeEach(() => {
   document.body.appendChild(container)
   root = createRoot(container)
 })
+// nanostores unmounts a persistent store 1 s after its last read; let that happen before jsdom is torn down
+afterAll(() => new Promise((r) => setTimeout(r, 1100)))
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
@@ -482,5 +484,53 @@ describe('SRS-24 AC-14 to AC-16 Opinion findings in the list (FR-6.1 to FR-6.9)'
     expect(confirmedCard.querySelector('span').textContent).toBe('Warning')
     expect(icon(confirmedCard)).toBe(icon(warningCard))
     expect(icon(confirmedCard)).not.toBe(icon(hintCard))
+  })
+})
+
+describe('SRS-24 AC-14 the card of a lint finding with an impact (FR-6.1, FR-6.4)', () => {
+  const kept = (level) => act(() => {
+    store.recordOpinionRun({
+      run: { status: 'done', breakers: [], pairs: [], findings: [], impacts: [{ unitId: 'u1', rule: 'B-1', subject: 'B-1', answered: true, level, keys: ['k1'] }] },
+      screen: { id: 'u1', name: 'Pricing' }, pageId: 'p', fingerprint: 'fp1', startedAt: Date.now(),
+    })
+  })
+  const show = () => {
+    store.__reloadBeautyFile('f24impact')
+    act(() => settings.$guardrailsV2.set(emptyGuardrailsV2()))
+    setLint([F('k1')])
+    render()
+  }
+  const card = () => {
+    click(q('button[aria-controls="beauty-list"]'))
+    return q('[data-testid="beauty-finding"]')
+  }
+
+  it('SRS-24 AC-14: the impact stands between why it matters and try, in words, with no number', () => {
+    show()
+    kept('high')
+    expect([...card().children].map((el) => el.textContent)).toEqual([
+      'WarningOff centre',
+      'Home \u203a Pricing \u203a Button',
+      'What: "Buy" is 4 px right of centre in "Button".',
+      'Why it matters: It looks like a mistake, most of all in buttons and icons.',
+      'Impact: High, one of the first things you see.',
+      'Try: Move it 4 px left.',
+      'Source: Measured',
+      'ShowIgnore',
+    ])
+  })
+
+  it('SRS-24 AC-14 FR-4.8: without a known impact nothing is said', () => {
+    show()
+    kept(null)
+    expect(card().textContent).not.toContain('Impact')
+  })
+
+  it('SRS-24 AC-19: the draft of "Ask the agent to fix these" holds the impact', () => {
+    show()
+    kept('low')
+    card()
+    click(byText('Ask the agent to fix these'))
+    expect($draftRequest.get().text).toContain(' Impact: Low. Shapes:')
   })
 })

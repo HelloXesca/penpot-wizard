@@ -514,3 +514,142 @@ describe('SRS-24 AC-17 the lint blocks (FR-7.2 to FR-7.4, without impact)', () =
     for (const [k, n] of Object.entries(seen)) expect(n, k).toBeGreaterThan(10)
   })
 })
+
+describe('SRS-24 AC-17, AC-12 the impact in the blocks (FR-4.6, FR-4.9, FR-7.2)', () => {
+  const WHY = 'Why it matters: '
+  const HIGH = ' Impact: High, one of the first things you see.'
+  const linesOf = (block) => block.split('\n').filter((l) => l.startsWith('- '))
+  const keysOf = (block) => linesOf(block).map((l) => l.match(/\[(k\w+)\]/)?.[1] ?? null)
+  const by = (levels) => (finding) => levels[finding.key] ?? null
+  const tag = (list, age = 'new') => list.map((finding) => ({ finding, age, closed: null, stale: false }))
+  const strip = (l) => l.replace(/ Impact: [^.]*\./, '')
+  const hint = (key) => f(key, { rule: 'B-6', level: 'hint' })
+
+  it('SRS-24 AC-17 FR-7.2: the impact comes after the effect and before the fix; without one the block is the same', () => {
+    const list = [f('k1'), f('k2')]
+    const [line] = linesOf(formatSuggestionsBlock(list, { impactOf: by({ k1: 'high' }) }).block)
+    expect(line).toContain(`${WHY}${effectOf(list[0])}${HIGH} Fix: Move it 4 px left.`)
+    expect(formatSuggestionsBlock(list, { impactOf: () => null }).block).toBe(formatSuggestionsBlock(list).block)
+    expect(formatCheckBlock(tag(list), { impactOf: () => null }).block).toBe(formatCheckBlock(tag(list)).block)
+  })
+
+  it('SRS-24 AC-12 FR-4.6: High is first within its level; hints keep their slots; Medium and Low move nothing', () => {
+    const list = [f('k1'), hint('k2'), f('k3'), hint('k4'), f('k5')]
+    const out = formatSuggestionsBlock(list, { impactOf: by({ k5: 'high' }) })
+    expect(keysOf(out.block)).toEqual(['k5', 'k2', 'k1', 'k4', 'k3'])
+    expect(out.given.map((x) => x.key)).toEqual(['k5', 'k2', 'k1', 'k4', 'k3'])
+    for (const level of ['medium', 'low']) {
+      expect(keysOf(formatSuggestionsBlock(list, { impactOf: by({ k5: level }) }).block)).toEqual(['k1', 'k2', 'k3', 'k4', 'k5'])
+    }
+  })
+
+  it('SRS-24 AC-12 FR-4.6: in beauty-check a High older finding never passes a new one; a closed line stays and has no impact', () => {
+    const tagged = [...tag([f('k1'), f('k2')]), ...tag([f('k3'), f('k4')], 'older'),
+      ...tag([f('k5'), f('k6')]).map((t) => ({ ...t, closed: { by: 'user', reason: 'not a problem' } }))]
+    const out = formatCheckBlock(tagged, { impactOf: by({ k2: 'high', k4: 'high', k6: 'high' }) })
+    expect(keysOf(out.block)).toEqual(['k2', 'k1', 'k4', 'k3', null, null])
+    expect(out.given.map((x) => x.key)).toEqual(['k2', 'k1', 'k4', 'k3'])
+    for (const l of linesOf(out.block).slice(4)) expect(l).not.toContain('Impact')
+  })
+
+  it('SRS-24 AC-17 FR-7.4: in a too long line the effect goes before the impact, and the impact before the message is cut', () => {
+    const impactOf = by({ k1: 'high' })
+    const line = (n) => linesOf(formatSuggestionsBlock([f('k1', { message: 'm'.repeat(n), fix: null, measured: {} })], { impactOf }).block)[0]
+    let dropped = 0
+    for (let n = 200; n < 600; n += 1) {
+      const l = line(n)
+      expect(l.length).toBeLessThanOrEqual(LINE_MAX_CHARS)
+      expect(l).toContain('"ids":["s1","c1"]')
+      if (l.includes(WHY)) expect(l).toContain(HIGH)
+      if (!l.includes(HIGH)) { dropped += 1; expect(line(n - 1)).not.toContain(WHY) }
+    }
+    expect(dropped).toBeGreaterThan(0)
+  })
+
+  it('SRS-24 AC-17 FR-7.4: a full block loses the effects and keeps the impacts; one that cannot hold them is as without', () => {
+    const rules = ['B-1', 'B-2', 'B-3', 'B-6', 'B-7', 'B-8', 'B-9', 'B-10', 'B-11', 'Q-1', 'Q-2', 'Q-3', 'Q-4', 'Q-5', 'Q-6']
+    const list = (len) => rules.map((rule, i) => f(`k${i}`, { rule, message: 'm'.repeat(len), measured: {}, fix: null }))
+    const impactOf = () => 'high'
+    const seen = { effects: 0, plain: 0, without: 0 }
+    // one rule only: a single effect to give up, so the impacts of a full block have nowhere to go
+    const one = (len) => list(len).map((x) => ({ ...x, rule: 'B-1' }))
+    for (const [make, len] of [list, one].flatMap((m) => Array.from({ length: 231 }, (_, i) => [m, 100 + i]))) {
+      const a = formatSuggestionsBlock(make(len))
+      const b = formatSuggestionsBlock(make(len), { impactOf })
+      expect(b.given.length).toBe(a.given.length)
+      expect(b.block.length).toBeLessThanOrEqual(SUGGESTION_MAX_CHARS)
+      if (!b.block.includes('Impact:')) { seen.without += 1; expect(b.block).toBe(a.block) } else if (b.block.includes(WHY)) seen.effects += 1
+      else seen.plain += 1
+    }
+    for (const [k, n] of Object.entries(seen)) expect(n, k).toBeGreaterThan(0)
+  })
+
+  it('SRS-24 AC-12 NFR-1: 400 seeded lists: the same findings, the same more, within the limits, ids whole', () => {
+    const rules = [...new Set(lintFixtures().map((x) => x.rule))]
+    const seen = { impact: 0, effects: 0, dropped: 0, without: 0, moved: 0 }
+    for (let seed = 1; seed <= 400; seed += 1) {
+      const r = rng(seed)
+      const int = (n) => Math.floor(r() * n)
+      const long = [20, 120, 300, 600][int(4)]
+      const list = Array.from({ length: 1 + int(50) }, (_, i) => f(`k${i}`, {
+        rule: rules[int(rules.length)], level: r() < 0.7 ? 'warning' : 'hint', message: 'm'.repeat(1 + int(long)),
+        fix: r() < 0.8 ? { shapeId: 's1', text: 'x'.repeat(1 + int(long)) } : null, measured: { note: 'n'.repeat(int(long)) },
+      }))
+      const levels = Object.fromEntries(list.map((x) => [x.key, [null, null, 'high', 'medium', 'low'][int(5)]]))
+      for (const [format, items, cap] of [[formatSuggestionsBlock, list, SUGGESTION_MAX_CHARS], [formatCheckBlock, tag(list), CHECK_MAX_CHARS]]) {
+        const a = format(items)
+        const b = format(items, { impactOf: by(levels) })
+        expect(b.given.map((x) => x.key).sort()).toEqual(a.given.map((x) => x.key).sort())
+        expect(b.more).toBe(a.more)
+        expect(b.block.length).toBeLessThanOrEqual(cap)
+        for (const l of linesOf(b.block)) {
+          expect(l.length).toBeLessThanOrEqual(LINE_MAX_CHARS)
+          expect(l).toContain('"ids":["s1","c1"')
+        }
+        if (!b.block.includes('Impact:')) { seen.without += 1; continue } // no line has room for one
+        seen.impact += 1
+        if (keysOf(b.block).join() !== keysOf(a.block).join()) seen.moved += 1
+        if (!a.block.includes(WHY) || b.block.includes(WHY)) {
+          seen.effects += 1
+          if (a.block.includes(WHY) === b.block.includes(WHY) && !linesOf(b.block).some((l, i) => l.length > 400 || linesOf(a.block)[i].length > 400)) {
+            // the effect goes to the first line of its rule, which may be another one now
+            const noWhy = (l) => strip(l).replace(/ Why it matters: .*?(?= Fix: | \{)/, '')
+            const before = new Map(linesOf(a.block).map((l) => [keysOf(l)[0], noWhy(l)]))
+            for (const l of linesOf(b.block)) {
+              // a line without an impact is the line of before; one with it keeps its head and its ids
+              if (!l.includes(' Impact: ')) expect(noWhy(l)).toBe(before.get(keysOf(l)[0]))
+              else expect(noWhy(l).split(': ')[0]).toBe(before.get(keysOf(l)[0]).split(': ')[0])
+            }
+          }
+        } else seen.dropped += 1
+      }
+    }
+    for (const [k, n] of Object.entries(seen)) expect(n, k).toBeGreaterThan(0)
+  })
+})
+
+describe('SRS-24 AC-19 the fix request names the impact', () => {
+  it('SRS-24 AC-19: a lint line of the draft holds the level word after the fix', () => {
+    const text = buildFixRequest([f('k1', { impact: 'high' }), f('k2', { impact: 'medium' }), f('k3')])
+    const lines = text.split('\n').slice(1)
+    expect(lines[0]).toContain('Fix: Move it 4 px left. Impact: High. Shapes:')
+    expect(lines[1]).toContain(' Impact: Medium. Shapes:')
+    expect(lines[2]).not.toContain('Impact')
+  })
+})
+
+describe('SRS-24 AC-17 closed lines and the impact', () => {
+  it('SRS-24 FR-4.6: a dismissed finding says no impact and does not move', () => {
+    const f = (key) => ({ rule: 'B-3', level: 'warning', key, message: `Gaps of ${key}.`, shapes: [{ id: 'a', name: 'a' }], owner: { id: 'u', name: 'U', path: ['U'] }, measured: {}, excess: 1 })
+    const tagged = [
+      { finding: f('kopen'), age: 'new', closed: null },
+      { finding: f('kone'), age: 'new', closed: { by: 'agent', reason: 'meant' } },
+      { finding: f('ktwo'), age: 'new', closed: { by: 'user', reason: 'not a problem' } },
+    ]
+    const impactOf = (x) => (x.key === 'kopen' ? 'low' : x.key === 'ktwo' ? 'high' : null)
+    const lines = formatCheckBlock(tagged, { impactOf }).block.split('\n').filter((l) => l.startsWith('- '))
+    expect(lines.map((l) => /Gaps of (k\w+)/.exec(l)[1])).toEqual(['kopen', 'kone', 'ktwo'])
+    expect(lines[0]).toContain(' Impact: Low')
+    expect(lines.slice(1).join('\n')).not.toContain('Impact:')
+  })
+})

@@ -6,7 +6,7 @@
 //   classify, flip, scoreVerdict            Classify.lean (classify, flip, scoreVerdict)
 //   pair, mirror, needsConfirm, settle      Twins.lean (pair, mirror, needsConfirm, settle)
 //   combine, hasQuestion, asked, toAgent    Combine.lean (combine, hasQuestion, asked, toAgent)
-//   MAX_*, requestBudget                    Budget.lean (max*, requests)
+//   MAX_*, requestBudget, j3Units           Budget.lean (max*, requests, j3Units)
 // Not in the Lean model: readNoul, readScore, readChoice, readCheck (the choice reading, the balance
 // side), checkFor (the B-5 and B-9 variants), flaggedMeasurements (stale findings, ordering),
 // judgeOfVerdict, settleJudge.
@@ -34,6 +34,8 @@ export const OUTCOMES = Object.freeze(['confirmed', 'probablyIntended', 'mathsOn
 
 /** FR-3.6, NFR-2 (Budget.lean). Not part of the question set: changing a cap must not change `version`. */
 export const MAX_CHECKS = 4;
+export const MAX_IMPACT_UNITS = 2; // SRS-24 FR-4.3
+export const MAX_IMPACT_RULES = 4; // SRS-24 FR-4.2: impact questions per unit
 export const MAX_CONFIRM = 2;
 export const MAX_REQUESTS = 8;
 export const MAX_RUNS = 2;
@@ -242,4 +244,11 @@ const n = (x) => (Number.isFinite(x) ? Math.max(0, Math.floor(x)) : 0);
 /** Requests of one cascade: a breaker stops it after one; otherwise two, one per flagged unit (at most 4) and at most 2 to confirm. */
 export function requestBudget(breaker, units, confirms) {
   return breaker ? 1 : 2 + Math.min(n(units), MAX_CHECKS) + Math.min(n(confirms), MAX_CONFIRM);
+}
+
+/** SRS-24 FR-4.3: the units pictured in J-3. `checks` units have a check; `warns` more have a lint Warning and none. */
+export function j3Units(checks, warns, opinion) {
+  const n = (x) => (Number.isInteger(x) && x > 0 ? x : 0);
+  const c = Math.min(n(checks), MAX_CHECKS);
+  return c + (opinion ? Math.min(Math.min(n(warns), MAX_IMPACT_UNITS), MAX_CHECKS - c) : 0);
 }
