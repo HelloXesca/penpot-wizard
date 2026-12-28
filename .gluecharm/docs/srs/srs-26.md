@@ -1,6 +1,6 @@
-# SRS-24: Reuse guardrails
+# SRS-26: Reuse guardrails
 
-**Document ID:** SRS-24
+**Document ID:** SRS-26
 **Title:** Find designs that do not reuse what the project already has, warn the user and the agent, and fix them from the finding
 **Version:** 0.2
 **Status:** Draft. All decisions made by the product owner on 25 December 2026: every recommendation accepted (§8). No implementation yet. Formal model written and checked (§10). Version 0.2 applies the first review.
@@ -15,7 +15,8 @@
 - SRS-21 FR-6.5: a part that has an R-3 finding gets another flag (FR-1.7).
 - SRS-23 FR-2.4: a fix by the user also marks its source dirty (FR-3.14).
 
-**Used by:** SRS-25 (building and caring for the design system) uses the fix action contract, §5.1, as "SRS-24 FR-3"
+**Note on the number:** this document was SRS-24 until 28 December 2026. SRS-24 is now only "Clear findings". Older commits that say "SRS-24 reuse guardrails" mean this document.
+**Used by:** SRS-25 (building and caring for the design system) uses the fix action contract, §5.1, as "SRS-26 FR-3"
 **Source:** [`docs/penpot-research/researchdesigner.md`](../../../docs/penpot-research/researchdesigner.md), Proposal 2
 
 ## 1. Purpose
@@ -322,7 +323,7 @@ All are **decided**. On 25 December 2026 the product owner accepted every recomm
 | **D-2** | When does a fix ask first? | (a) Never: fastest, but a replacement can drop styling unseen. (b) Only when something can be lost: one click to link, two to replace. (c) Always: safest, two clicks for every colour | **(b)** |
 | **D-3** | May exact colour matches link by themselves? | (a) No, the user clicks: hundreds of old layers need some clicks. (b) Yes, for what the agent just drew: less work, but the file changes without a click, and a chance match gets linked | **(a)** now. Look again with AC-13 results |
 | **D-4** | Can a finding create a component (R-4)? | (a) Yes, with name and preview: quick, but the main stays in the screen, which SRS-25 then reports as wrongly placed. (b) Ask the agent first, the button later: slower and costs an AI reply, but the main goes to the design system's home | **(b)** |
-| **D-6** | Where do the new rules go in Settings? One decision for SRS-24 and SRS-25; it changes SRS-20 D-12 | (a) Two new topics, **Reuse** and **Design system**: easy to find and switch, but eight topics instead of six. (b) R rules under Consistency, and SRS-25's H rules outside the topics, as a group used only by the audit: six topics stay, but Consistency gets long and the H rules have no switches there | **(a)** |
+| **D-6** | Where do the new rules go in Settings? One decision for SRS-25 and SRS-26; it changes SRS-20 D-12 | (a) Two new topics, **Reuse** and **Design system**: easy to find and switch, but eight topics instead of six. (b) R rules under Consistency, and SRS-25's H rules outside the topics, as a group used only by the audit: six topics stay, but Consistency gets long and the H rules have no switches there | **(a)** |
 | **D-7** | Which pages are checked? | (a) The open page only: fast, but the user must open each page to learn where the library is not used. (b) A count per page for the whole file, with findings and buttons only for the open page: shows where to look, but takes longer to read | **(a)** for the first version |
 | **D-8** | A line under the agent's reply (FR-4.3)? | (a) Yes: the user learns at once what the agent left unlinked, but the chat gets one more kind of message. (b) No: findings show only in the list and the panel, and are easier to miss | **(a)** |
 
@@ -332,7 +333,7 @@ Settled in the text: token or library colour (FR-1.4), hints on by default but c
 
 ## 9. Acceptance criteria
 
-- **AC-1 (formal).** `npm run test:formal:srs24` passes, and `npm run test:formal:srs24:mutants` reports 0 problems (§10). Covers the requirements in §10.1, in the model.
+- **AC-1 (formal).** `npm run test:formal:srs26` passes, and `npm run test:formal:srs26:mutants` reports 0 problems (§10). Covers the requirements in §10.1, in the model.
 - **AC-2 (contract).** Each kind returns the FR-3.2 fields. Lossless findings run on one click, also when a token and a library colour both fit, and the result then offers the other. Lossy ones, and any with `choices`, change nothing before the preview button. The preview reads fresh values and lists losses. A test kind added outside this SRS, whose targets are assets with `pageId` null, works without changes to the contract code: its finding has a `subject` and no shapes, can be ignored and restored, shows library and folder, and has Show only for a component with a main in this file. Covers FR-3.1 to FR-3.4, FR-2.1, FR-2.4.
 - **AC-3 (safe apply).** With a fake Penpot: a target edited after the preview is skipped and the others are fixed; an unrelated text edit does not stop a link; a link the user made in the meantime is kept; an asset that is deleted or has a new value, a running turn, a running move, a wrong page and an asset of another file each change nothing, with the right text; an asset fix runs whatever page is open; an edit during a wait is respected and the placed instance is removed; a failure at each step of a replacement leaves the original; layers not named never change. After a fix, the SRS-23 source is dirty before any save event. Covers FR-3.5 to FR-3.7, FR-3.9, FR-3.10, FR-3.14.
 - **AC-4 (undo, by hand in Penpot).** For each kind, single and at the limit, one Ctrl+Z restores the design, and the finding returns. A click that changed nothing adds no step. Covers FR-3.8, FR-4.4, U-3, U-9.
@@ -350,7 +351,7 @@ Settled in the text: token or library colour (FR-1.4), hints on by default but c
 
 ## 10. Formal verification
 
-Model: [`specs/quint/srs24_reuse_guardrails.qnt`](../../../specs/quint/srs24_reuse_guardrails.qnt) (Quint 0.33.0). A state machine with three layers, two library items that are themselves targets (one in the open file's library, one in a connected library), two assets and two libraries. Users, collaborators and the agent can change the design between any two steps of check, ignore, preview, click, wait and undo.
+Model: [`specs/quint/srs26_reuse_guardrails.qnt`](../../../specs/quint/srs26_reuse_guardrails.qnt) (Quint 0.33.0). A state machine with three layers, two library items that are themselves targets (one in the open file's library, one in a connected library), two assets and two libraries. Users, collaborators and the agent can change the design between any two steps of check, ignore, preview, click, wait and undo.
 
 ### 10.1 Requirements covered
 
@@ -393,8 +394,8 @@ Covered in part:
 ### 10.3 Checks
 
 ```
-npm run test:formal:srs24            # typecheck, then all_inv with 20,000 samples of 30 steps
-npm run test:formal:srs24:mutants    # 20 mutants and 15 witnesses, same bounds
+npm run test:formal:srs26            # typecheck, then all_inv with 20,000 samples of 30 steps
+npm run test:formal:srs26:mutants    # 20 mutants and 15 witnesses, same bounds
 ```
 
 Quint must be on `PATH`. Result, 25 December 2026:

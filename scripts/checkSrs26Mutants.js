@@ -1,9 +1,9 @@
 /* eslint-disable no-console */
-// Non-vacuity checks of specs/quint/srs24_reuse_guardrails.qnt (SRS-24 §10.3).
+// Non-vacuity checks of specs/quint/srs26_reuse_guardrails.qnt (SRS-26 §10.3).
 //   1. mutants: each guard G_* is set to false in a scratch copy; the invariant named beside it must be violated.
 //   2. witnesses: each w_* value must be violated in the unchanged model, so the state it names is reached.
 //
-// Usage: node scripts/checkSrs24Mutants.js [samples] [steps]     (default 20000 and 30; quint must be on PATH)
+// Usage: node scripts/checkSrs26Mutants.js [samples] [steps]     (default 20000 and 30; quint must be on PATH)
 // Exit 1 when a mutant survives, a witness is not reached, or quint fails for another reason.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const SPEC = resolve(fileURLToPath(import.meta.url), '../../specs/quint/srs24_reuse_guardrails.qnt')
+const SPEC = resolve(fileURLToPath(import.meta.url), '../../specs/quint/srs26_reuse_guardrails.qnt')
 const samples = process.argv[2] ?? '20000'
 const steps = process.argv[3] ?? '30'
 
@@ -24,7 +24,7 @@ if (!guards.length || guards.length !== allGuards || !witnesses.length) {
   process.exit(1)
 }
 
-const dir = mkdtempSync(join(tmpdir(), 'srs24-'))
+const dir = mkdtempSync(join(tmpdir(), 'srs26-'))
 let bad = 0
 
 /** true: violated; false: no violation found; throws when quint fails for another reason. */

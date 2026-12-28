@@ -1,4 +1,4 @@
-// SRS-24: Reuse guardrails. The life of a reuse finding and of its fix action (the FR-3 contract).
+// SRS-26: Reuse guardrails. The life of a reuse finding and of its fix action (the FR-3 contract).
 //
 // Sub-systems (one state machine; any action can interleave with any other):
 //   D  design: three layers on the open page, and two library items that are targets of asset fixes
@@ -16,13 +16,13 @@
 //
 // The G_* vals are guards. All are true in the product model. Flipping one to false in a scratch
 // copy is the non-vacuity mutant: the invariant named beside it must then be violated. Run all of
-// them, and the reachability witnesses, with: npm run test:formal:srs24:mutants
+// them, and the reachability witnesses, with: npm run test:formal:srs26:mutants
 //
 // Abstractions: the re-check and the write are one atomic step, before and after the wait. A failed target
 // is a nondeterministic choice. Asset 0 or 1 is what value 0 or 1 matches; it is "same", "changed" (another
 // value) or "gone". Undo is a stack of whole designs, at most MAX_UNDO deep; an instance placed before a
 // wait is not in it. Times, wording, rule detection, limits, `choices` and new ids are not modelled.
-module srs24_reuse_guardrails {
+module srs26_reuse_guardrails {
   val G_RECHECK      = true // FR-3.6: a target that differs from the preview is skipped    -> applied_unchanged
   val G_RECHECK_WAIT = true // FR-3.6: the targets are checked again after a wait           -> applied_unchanged
   val G_LINK_STATE   = true // FR-3.6: a lossless fix compares the link, not only the value -> keeps_other_link
