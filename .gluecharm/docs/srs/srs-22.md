@@ -3,7 +3,7 @@
 **Document ID:** SRS-22
 **Title:** Get aipenpotwizard.app indexed, fix its metadata, and make it the page that search engines and AI assistants (ChatGPT, Claude, Perplexity, Gemini, Copilot) find, read and cite when people ask about AI in Penpot
 **Version:** 0.1
-**Status:** Parts 1 and 2 merged to the website's `develop`, release to `main` open as merge request 11. Part 3 (`/compare`) built and reviewed, not merged. Part 4: README and manifest changed, not merged; listing texts ready, posts to do. Search Console and Bing to do. `www` redirect and Penpot hub listing done. D-4 and D-9 confirmed 2026-12-21; the other decisions are proposals, built as proposed
+**Status:** Parts 1 to 3 live since 2026-12-28 and checked on the live site (§11.6). Part 4: README, manifest and Penpot hub listing done. To do by the product owner: Search Console, Bing, GitHub "About", community posts. FR-7 (monthly visibility checks) not started. D-4 and D-9 confirmed 2026-12-21; the other decisions are proposals, built as proposed
 **Last updated:** 2026-12-28
 **Repositories:** plugin `penpot-wizard` (this repo: this SRS, the formal model, `README.md`, `public/manifest.json`), website `penpot-ai-wizard` (most of the change)
 **Depends on:** SRS-11 (website content), SRS-13 (README), SRS-20 (guardrails pages on the site)
@@ -361,7 +361,7 @@ Deviations from the FRs, for the product owner to confirm:
 - **Still open:** FR-3.7 (Rich Results Test, Schema.org validator) runs on the deployed site. AC-4 and AC-5 also need the deploy.
 
 
-### 11.4 Part 3 (built 2026-12-28, not merged)
+### 11.4 Part 3 (built and released 2026-12-28)
 
 Branch `feat/srs-22-compare` of `penpot-ai-wizard`, from `origin/develop` at `c438f3b`. Four-role pattern: Opus orchestrator, Fable plan, Sonnet coder, Opus reviewer (PASS after one fix round, no blockers).
 
@@ -379,13 +379,28 @@ Deviation: 72F Design System Generator (named in FR-4.4) is left out. Its hub pa
 
 Checks run 2026-12-28: `npm run build` → "SEO check passed: 41 pages, 41 sitemap entries"; `npm test` → 99 tests, 99 pass, 0 skipped. The formal model already covered `/compare` and did not change.
 
-### 11.5 Part 4 (2026-12-28, not merged)
+### 11.5 Part 4 (2026-12-28, merged to `main`)
 
-- FR-6.2 and FR-6.3: the README's first paragraph and the manifest `description` are the one-liner. Branch `feat/srs-22-part-4` of this repo. The manifest change reaches users with the next plugin release.
+- FR-6.2 and FR-6.3: the README's first paragraph and the manifest `description` are the one-liner. Branch `feat/srs-22-part-4` of this repo. The manifest change is live.
 - FR-6.4 and the accounts of FR-2.4: texts and steps in `.gluecharm/docs/research/srs-22-launch-kit.md`.
 - Checks: `npm run check:readme`, ESLint and `npm run test:formal:srs22` ("Build completed successfully (11 jobs)") pass. In `vitest`, 4 tests of the script sandbox and its hardening fail on Node 23.7, with and without this change. The full `test:all` was not run.
 
-Still open: IndexNow (FR-2.4), FR-3.7, FR-7, and AC-2, AC-4 to AC-6 and AC-8 to AC-10, which need the deployed site or the accounts.
+### 11.6 Live checks (2026-12-28)
+
+| Criterion | Result |
+|---|---|
+| AC-2 | Pass: 41 pages in the sitemap, each with a unique title and description in range, canonical = `og:url` = `<loc>`, `og:image`, its own `twitter:title`, one `<h1>`, no `keywords` |
+| AC-3 | Pass: 308 |
+| AC-4 | Pass: 200, with the one-liner and `/compare` |
+| AC-5 | Partly: the Schema.org validator gives 0 errors and 0 warnings on home, `/compare`, `/authors` and one rule page. Google's Rich Results Test was not run |
+| AC-7 | Pass: listed on the Penpot hub |
+| AC-8 | Open: GitHub "About" still has the old text |
+| AC-10 | Not measured with PageSpeed Insights (daily quota used up). Local Lighthouse, mobile: performance 99 (home), 100 (install), 100 (compare); LCP 1.1 to 1.3 s, CLS 0 |
+| AC-6, AC-9 | Open: they need Search Console, Bing and time |
+
+Crawler access: Googlebot, bingbot, OAI-SearchBot, GPTBot, ClaudeBot, Claude-SearchBot and PerplexityBot user agents all get 200 on `/compare`.
+
+Follow-up, on branch `chore/srs-22-follow-up` of the website (not released yet): descriptive names for the 11 source links on `/compare` (Lighthouse SEO was 92 because of them), and the IndexNow key file in `public/` (FR-2.4). After the release, submit the sitemap URLs to IndexNow once.
 
 ## Sources (read 2026-12-21)
 
