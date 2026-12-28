@@ -12,7 +12,7 @@
 <h3 align="center">Prompt in. Editable Penpot design out.</h3>
 
 <p align="center">
-  An AI chat plugin for Penpot that builds screens, components and design systems as real Penpot layers, with your own OpenAI or OpenRouter key.
+  AI Wizard for Penpot is a free, open source Penpot plugin: you chat with AI agents that draw editable screens and design systems on your canvas, using your own OpenAI or OpenRouter key.
 </p>
 
 <p align="center">
