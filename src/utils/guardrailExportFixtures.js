@@ -179,7 +179,10 @@ export function opinionRun(questionId, outcome) {
     const judge = unsure ? 'unsure' : 'flags';
     const p = unsure ? 0.5 : 0.92;
     const row = look.type === 'choice'
-      ? { type: 'choice', option: 'several_compete', answer: { type: 'choice', value: 'several_compete', confidence: 0.9 } }
+      ? {
+        type: 'choice', option: 'several_compete', answer: { type: 'choice', value: 'several_compete', confidence: unsure ? 0.76 : 0.9 },
+        ...(unsure ? { second: { type: 'choice', value: 'several_compete', confidence: 0.7 }, weak: true } : {}),
+      }
       : { type: 'noul', answer: { type: 'noul', p }, verdict: unsure ? 'unsure' : 'yes' };
     return runOf({ findingQuestions: [{ id: questionId, ...row, judge0: judge, confirm: null, judge, answered: true, outcome }] });
   }

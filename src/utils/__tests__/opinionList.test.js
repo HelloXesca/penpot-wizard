@@ -4,9 +4,15 @@ import { describe, it, expect } from 'vitest'
 import {
   CONFIRMED_MAX, IMPACTS_MAX, emptyOpinionList, answeredQuestions, mergeRun, markStale, pruneConfirmed, opinionCard, ignoredOpinionCard, impactOfKey,
 } from '../opinionList'
-import { judgementKey, opinionIgnoreKey } from '../judgeBlock'
+import { judgementKey, opinionIgnoreKey, collectJudgements } from '../judgeBlock'
 import { questionVersion } from '@/assets/judgeQuestions'
-import { breakerRow, pairRow, runOf, judged } from './judgeBlockFixtures'
+import { breakerRow, pairRow, runOf, judged, collectOpts } from './judgeBlockFixtures'
+
+import { readFirstLook } from '../judgeFirstLook'
+import { GUARDRAIL_RULES } from '../guardrailRules'
+import { QUESTION_SET } from '../../assets/judgeQuestions'
+import { runCascade } from '../judgeCascade'
+import { fakeDeps, OMIT } from './judgeCascadeFixtures'
 
 const A = { id: 'A', name: 'Screen A' }
 const B = { id: 'B', name: 'Screen B' }
@@ -35,10 +41,10 @@ describe('SRS-24 AC-15 the life of an entry (FR-6.6)', () => {
     const s = merge(emptyOpinionList(), first())
     for (const status of ['aborted', 'off']) expect(merge(s, runOf({ status, pairs: [fine('structure')] }))).toBe(s)
     expect(merge(s, undefined)).toBe(s)
-    const half = { ...fine('structure'), twinAnswer: null }
+    const half = { ...fine('structure'), twinAnswer: null, judge: 'unsure' } // as the cascade leaves it
     expect(answeredQuestions(runOf({ pairs: [half] }))).toEqual([])
     expect(merge(s, runOf({ pairs: [half] }))).toBe(s)
-    expect(answeredQuestions(runOf({ breakers: [{ ...breakerRow('overlap', 1), answer: null }] }))).toEqual([])
+    expect(answeredQuestions(runOf({ breakers: [{ ...breakerRow('overlap', 1), answer: null, judge: 'unsure' }] }))).toEqual([])
   })
 
   it('SRS-24 AC-15: two screens do not touch each other', () => {
@@ -94,7 +100,7 @@ describe('SRS-24 AC-15 confirmations (FR-6.7)', () => {
 })
 
 describe('SRS-24 AC-14 the card (FR-6.1, FR-6.2)', () => {
-  it('SRS-24 AC-14: name, screen as path, the summary as What, no fix and no number', () => {
+  it('SRS-24 AC-14 AC-37: name, screen as path, the summary as What, the general advice as Try and no number', () => {
     const run = runOf({ breakers: [breakerRow('clash', 0.93)], pairs: [pairRow('structure', 0.2, 0.9)] })
     const items = merge(emptyOpinionList(), run).items
     const card = opinionCard(items['A|structure'])
@@ -102,7 +108,7 @@ describe('SRS-24 AC-14 the card (FR-6.1, FR-6.2)', () => {
       name: 'Unclear structure', level: 'warning', opinion: true, owner: { path: ['Screen A'] },
       message: 'The layout has no clear, orderly structure, or looks too dense', shapes: [{ id: 'A', name: 'Screen A' }],
     })
-    expect(card.fix).toBeUndefined()
+    expect(card.fix).toEqual({ text: 'Group related parts and line the groups up' })
     expect(opinionCard(items['A|clash'])).toMatchObject({ level: 'issue', message: 'Some colours clash with each other' })
     for (const e of Object.values(items)) expect(opinionCard(e).message).not.toMatch(/\d/)
   })
@@ -200,7 +206,7 @@ describe('SRS-24 finding questions and the information lines in the list', () =>
     const want = [
       [found('placeholder'), 'Placeholder content', 'Filler text or an empty image box is still there', 'Replace it with real content'],
       [found('cut_off'), 'Cut-off content', 'A text or picture is cut off by its box', 'Make the box larger or the content smaller'],
-      [found('uneven'), 'One part less finished', 'One part looks less finished than the rest', undefined],
+      [found('uneven'), 'One part less finished', 'One part looks less finished than the rest', 'Finish that part like the rest of the screen'],
       [found('stray'), 'Something left behind', 'Something looks left behind by accident', 'Delete it, or move it to where it belongs'],
       [found('stretched'), 'Distorted picture', 'A picture looks stretched or squashed', 'Restore its proportions and crop it instead'],
       [action('several_compete'), 'Unclear main action', 'Several actions look equally important', 'Keep one main button and calm the others'],
@@ -270,9 +276,9 @@ describe('SRS-24 AC-14, AC-15 what the follow-up found on an entry and its card'
     expect(`${c.message} ${c.fix.text}`).not.toMatch(/\d/)
   })
 
-  it('SRS-24 AC-14 FR-3.8: without a cause no Try; a whole screen keeps the screen as path; a Hint has nothing', () => {
+  it('SRS-24 AC-14 AC-37 FR-3.8: without a cause the general Try; a whole screen keeps the screen as path; a Hint has nothing', () => {
     const c = card(merge(emptyOpinionList(), run({ ...full, cause: null, place: null, whole: true, impact: null })))
-    expect(c.fix).toBeUndefined()
+    expect(c.fix).toEqual({ text: 'Group related parts and line the groups up' })
     expect(c.impact).toBeUndefined()
     expect(c.place).toBeUndefined()
     expect(c.owner.path).toEqual(['Screen A'])
@@ -290,5 +296,175 @@ describe('SRS-24 AC-14, AC-15 what the follow-up found on an entry and its card'
       .toEqual({ ...full, cause: 'no_grid' })
     expect(merge(s, run(null), { fingerprint: 'fp2' }).items['A|structure']).not.toHaveProperty('detail')
     expect(merge(s, runOf({ breakers: [breakerRow('overlap', 0.9)] })).items['A|structure']).toBe(s.items['A|structure'])
+  })
+})
+
+describe('SRS-24 AC-33, AC-34 a question asked again without a usable answer (FR-6.6)', () => {
+  const log = (names, ok = true) => [{ stage: 'J-1', ok, names }]
+  const NAMES = ['overlap', 'placeholder', 'main_action', 'main_action_b', 'structure', 'structure_twin']
+  const action = (over = {}) => ({
+    id: 'main_action', type: 'choice', option: 'several_compete', judge: 'flags', answered: true, outcome: 'perceptual', ...over,
+  })
+  const differ = () => action({ option: null, weak: false, judge: 'unsure', answered: false, outcome: 'nothing' })
+  const weak = () => action({ weak: true, judge: 'unsure', outcome: 'unsureItem' })
+  const before = () => merge(emptyOpinionList(), runOf({ findingQuestions: [action()] }))
+  const again = (row, over = {}) => runOf({ findingQuestions: [row], requestLog: log(NAMES), ...over })
+
+  it('SRS-24 AC-33: a weak row gives a Hint card without a Try', () => {
+    const entry = merge(emptyOpinionList(), runOf({ findingQuestions: [weak()] })).items['A|main_action']
+    expect(entry).toMatchObject({ level: 'hint', option: 'several_compete' })
+    const card = opinionCard(entry)
+    expect([card.message, card.fix]).toEqual(['Not sure: several actions look equally important', undefined])
+  })
+
+  it('SRS-24 AC-34: the entry stays, tagged and otherwise equal; the same run again changes nothing', () => {
+    const s = before()
+    const tagged = merge(s, again(differ()), { at: 9 })
+    expect(tagged.items['A|main_action']).toEqual({ ...s.items['A|main_action'], unconfirmed: true })
+    expect(opinionCard(tagged.items['A|main_action']).unconfirmed).toBe(true)
+    expect(opinionCard(s.items['A|main_action'])).not.toHaveProperty('unconfirmed')
+    expect(merge(tagged, again(differ()))).toBe(tagged)
+  })
+
+  it('SRS-24 AC-34: without proof of a reply nothing changes, the tag included', () => {
+    const tagged = merge(before(), again(differ()))
+    for (const s of [before(), tagged]) {
+      for (const run of [
+        again(differ(), { requestLog: log(NAMES, false) }),
+        again(differ(), { requestLog: [] }),
+        again(differ(), { requestLog: undefined }),
+        again(differ(), { requestLog: log(['overlap']) }),
+        again(differ(), { status: 'aborted' }),
+        again(differ(), { status: 'off' }),
+        again(differ(), { notJudged: true }),
+        again({ ...differ(), muted: true }),
+        runOf({ findingQuestions: [], requestLog: log(NAMES) }),
+      ]) expect(merge(s, run)).toBe(s)
+    }
+  })
+
+  it('SRS-24 AC-34: a later usable answer replaces the entry or clears it', () => {
+    const tagged = merge(before(), again(differ()))
+    for (const [row, level] of [[action(), 'warning'], [weak(), 'hint']]) {
+      const e = merge(tagged, again(row)).items['A|main_action']
+      expect(e.level).toBe(level)
+      expect(e).not.toHaveProperty('unconfirmed')
+    }
+    expect(merge(tagged, again(action({ option: 'one_clear', judge: 'fine', outcome: 'nothing' }))).items).toEqual({})
+  })
+
+  it('SRS-24 AC-34: two readings below 0.5 with none of 0.8 tag the old Warning; without proof of a reply nothing changes', () => {
+    const answer = (confidence) => ({ type: 'choice', value: 'several_compete', confidence })
+    const look = readFirstLook({ main_action: answer(0.45), main_action_b: answer(0.7) }, { findingIds: ['main_action'], screenId: 'A' })
+    const low = { ...look.findings.find((f) => f.id === 'main_action'), outcome: 'nothing' }
+    expect(low).toMatchObject({ answered: false, weak: false })
+    const s = before()
+    expect(merge(s, again(low)).items['A|main_action']).toEqual({ ...s.items['A|main_action'], unconfirmed: true })
+    expect(merge(s, again(low, { requestLog: undefined }))).toBe(s)
+  })
+
+  it('SRS-24 AC-34: an unsure answer of a stopped run tags and does not clear; a clear fine clears', () => {
+    const s = merge(emptyOpinionList(), runOf({ breakers: [breakerRow('overlap', 0.9)] }))
+    const row = (judge) => ({ ...breakerRow('overlap', 0.5, 'nothing'), judge })
+    expect(merge(s, runOf({ breakers: [row('unsure')], requestLog: log(['overlap']) })).items['A|overlap'].unconfirmed).toBe(true)
+    expect(merge(s, runOf({ breakers: [row('unsure')] }))).toBe(s)
+    expect(merge(s, runOf({ breakers: [row('fine')], requestLog: log(['overlap']) })).items).toEqual({})
+    const stopped = merge(before(), again({ ...weak(), outcome: 'nothing' }))
+    expect(stopped.items['A|main_action']).toMatchObject({ level: 'warning', unconfirmed: true })
+  })
+
+  it('SRS-24 AC-34: half a pair tags when the request held both names', () => {
+    const s = merge(emptyOpinionList(), runOf({ pairs: [pairRow('structure', 0.2, 0.9)] }))
+    const half = runOf({ pairs: [{ ...fine('structure'), twinAnswer: null, judge: 'unsure' }], requestLog: log(['structure', 'structure_twin']) })
+    expect(merge(s, half).items['A|structure'].unconfirmed).toBe(true)
+    expect(merge(s, { ...half, requestLog: log(['structure']) })).toBe(s)
+  })
+
+  it('SRS-24 AC-34: both tags may show; with no entry before nothing is created', () => {
+    const s = markStale(merge(before(), again(differ())))
+    expect(s.items['A|main_action']).toMatchObject({ stale: true, unconfirmed: true })
+    expect(opinionCard(s.items['A|main_action'])).toMatchObject({ stale: true, unconfirmed: true })
+    expect(merge(emptyOpinionList(), again(differ())).items).toEqual({})
+  })
+
+  it('SRS-24 AC-34: the agent gets the same with or without an old list', () => {
+    const run = again(differ())
+    const lone = collectJudgements(run, collectOpts())
+    merge(before(), run)
+    expect(collectJudgements(run, collectOpts())).toEqual(lone)
+  })
+})
+
+describe('SRS-24 AC-37 the general advice on a card (FR-6.1)', () => {
+  const entries = (over) => merge(emptyOpinionList(), runOf(over)).items
+
+  const found = (id, over = {}) => ({ id, type: 'noul', judge0: 'flags', judge: 'flags', answered: true, outcome: 'perceptual', answer: { type: 'noul', p: 0.9 }, ...over })
+
+  it('SRS-24 AC-37 an Issue and a Warning have it, a Hint has none, a finding question keeps its own, main_action has no general one', () => {
+    const issue = entries({ breakers: [breakerRow('overlap', 0.93)] })['A|overlap']
+    expect(opinionCard(issue).fix).toEqual({ text: 'Move the parts apart until nothing is covered' })
+    expect(opinionCard({ ...issue, level: 'warning' }).fix).toEqual({ text: 'Move the parts apart until nothing is covered' })
+    expect(opinionCard({ ...issue, level: 'hint' })).not.toHaveProperty('fix')
+    const stray = entries({ findingQuestions: [found('stray')] })['A|stray']
+    expect(opinionCard(stray).fix).toEqual({ text: 'Delete it, or move it to where it belongs' })
+    expect(opinionCard({ ...stray, level: 'hint' })).not.toHaveProperty('fix')
+    const main = entries({ findingQuestions: [found('main_action', { type: 'choice', option: 'several_compete' })] })['A|main_action']
+    expect(opinionCard({ ...main, option: 'nonsense' })).not.toHaveProperty('fix')
+  })
+})
+
+describe('SRS-24 AC-37 every Opinion Issue and Warning has a Try (FR-6.1)', () => {
+  const rules = GUARDRAIL_RULES.filter((r) => r.type === 'opinion')
+
+  it('SRS-24 AC-37: with no detail, for every rule and every fault of a finding question; a Hint has none', () => {
+    expect(rules).toHaveLength(19)
+    let cards = 0
+    for (const rule of rules) {
+      const question = QUESTION_SET.firstLook.findings.find((f) => f.id === rule.question)
+      const options = question?.type === 'choice' ? question.flags : [undefined]
+      for (const option of options) {
+        const entry = { rule: rule.id, option, screenId: 'A', screenName: 'Screen A', key: 'k', ignoreKey: 'i' }
+        for (const level of rule.reports.filter((l) => l !== 'hint')) {
+          expect(opinionCard({ ...entry, level }).fix?.text, `${rule.id} ${option} ${level}`).toBeTruthy()
+          cards += 1
+        }
+        expect(opinionCard({ ...entry, level: 'hint' }), rule.id).not.toHaveProperty('fix')
+      }
+    }
+    expect(cards).toBe(20)
+  })
+})
+
+describe('SRS-24 AC-34 a question that J-4 settles is answered, also when its first answer was missing (FR-6.6)', () => {
+  const noul = (p) => ({ type: 'noul', p })
+  const score = (value) => ({ type: 'score', score: value, confidence: 0.9 })
+  const before = () => merge(emptyOpinionList(), runOf({ breakers: [breakerRow('unreadable', 0.9)], pairs: [pairRow('structure', 0.2, 0.9)] }))
+  // J-1 leaves out `unreadable`, J-2 one half of `structure`; J-4 asks both again
+  const cascade = async (p, structure, twin) => {
+    const again = Object.fromEntries([1, 2].flatMap((k) => [
+      [`unreadable__r${k}`, noul(p)], [`structure__r${k}`, score(structure)], [`structure_twin__r${k}`, noul(twin)],
+    ]))
+    const f = fakeDeps({ answers: { unreadable: OMIT, structure_twin: OMIT, ...again } })
+    const run = await runCascade({ screenId: 'A', judge: 'luna', route: 'openrouter', deps: f.deps })
+    expect(f.calls.map((c) => c.stage)).toContain('J-4')
+    return run
+  }
+
+  it('SRS-24 AC-34: flagged by J-4, the entries are replaced and not tagged', async () => {
+    const s = before()
+    const after = merge(s, await cascade(0.95, 0.5, 0.95), { fingerprint: 'fp2' })
+    for (const id of ['A|unreadable', 'A|structure']) {
+      expect(after.items[id], id).not.toHaveProperty('unconfirmed')
+      expect(after.items[id].key, id).not.toBe(s.items[id].key)
+    }
+  })
+
+  it('SRS-24 AC-34: settled fine by J-4, the entries are cleared', async () => {
+    expect(merge(before(), await cascade(0.02, 2.6, 0.03)).items).toEqual({})
+  })
+
+  it('SRS-24 AC-34: still unsure after J-4, the entries are tagged', async () => {
+    const after = merge(before(), await cascade(0.5, 1.5, 0.5))
+    expect(Object.values(after.items).map((e) => [e.question, e.unconfirmed]).sort()).toEqual([['structure', true], ['unreadable', true]])
   })
 })

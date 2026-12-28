@@ -4,7 +4,7 @@ import { ownKey, opinionIgnoreKey, judgeRuleId } from './judgeBlock';
 import { outcomeLevel } from './guardrailRouting';
 import { ruleById } from './guardrailRules';
 import { NOT_ASKED } from './judgeCombine';
-import { findingText, causeText } from '../assets/findingTexts';
+import { findingText, causeText, generalAdvice } from '../assets/findingTexts';
 
 export const CONFIRMED_MAX = 200;
 export const IMPACTS_MAX = 500;
@@ -14,15 +14,23 @@ export const emptyOpinionList = () => ({ pageId: null, items: {}, confirmed: {},
 /** SRS-24 FR-4.7: the impact kept for a lint finding's key, or null. A changed finding has another key. */
 export const impactOfKey = (state, key) => state.impacts?.[key]?.level ?? null;
 
+// SRS-24 FR-6.6: a run that a breaker stopped gives 'nothing' for an unsure answer: that is no clear answer
+const usable = (row) => !(row.outcome === 'nothing' && row.judge === 'unsure');
+// the request that held the question (the first asking: J-1 or J-2; J-4 uses other names) succeeded
+const replied = (run, row) => (run.requestLog ?? []).some((e) => e?.ok === true
+  && [row.id, row.twinId].filter(Boolean).every((n) => e.names?.includes(n)));
+
 /**
- * The questions a run got an answer to (a pair needs both). A malformed answer counts: it reads unsure. SRS-24
+ * The questions a run got an answer to (a pair needs both). A malformed answer counts: it reads unsure. A breaker or a
+ * pair that J-4 settled as a problem or as fine is answered too, also when its first answer was missing. SRS-24
  * FR-9.4: a run on an almost empty picture answered none; FR-9.8: a finding question says itself whether it was.
  */
 export function answeredQuestions(run) {
   if (!run || run.status === 'aborted' || run.status === 'off' || run.notJudged) return [];
+  const settled = (row) => row.judge === 'flags' || row.judge === 'fine';
   return [
-    ...(run.breakers ?? []).filter((b) => b.answer != null),
-    ...(run.pairs ?? []).filter((p) => p.answer != null && p.twinAnswer != null),
+    ...(run.breakers ?? []).filter((b) => b.answer != null || settled(b)),
+    ...(run.pairs ?? []).filter((p) => (p.answer != null && p.twinAnswer != null) || settled(p)),
     ...(run.findingQuestions ?? []).filter((f) => f.answered),
   ].map((row) => row.id);
 }
@@ -42,7 +50,8 @@ function detailOf(row, old) {
 }
 
 /**
- * FR-6.6, FR-6.7: a run replaces the entries of the questions it got answers to, on its screen, and the
+ * FR-6.6, FR-6.7: a run replaces the entries of the questions it got a usable answer to, on its screen, and tags
+ * `unconfirmed` the entries of the questions whose request succeeded without one; it also replaces the
  * confirmations of the lint rules it asked again. FR-4.7: it also replaces the impacts of the units and subjects whose
  * question was answered. The same state back when nothing changes. Nothing of the answers themselves is kept (FR-6.2).
  * @param {{ screen: { id: string, name: string }, pageId: string|null, fingerprint: string, at: number, stale: boolean }} o
@@ -56,9 +65,16 @@ export function mergeRun(state, run, { screen, pageId = null, fingerprint, at, s
 
   const answered = new Set(answeredQuestions(run));
   for (const row of [...(run.breakers ?? []), ...(run.pairs ?? []), ...(run.findingQuestions ?? [])]) {
-    if (!answered.has(row.id)) continue;
     const id = `${screen.id}|${row.id}`;
     const old = items[id];
+    if (!answered.has(row.id) || !usable(row)) {
+      // FR-6.6: asked and replied, without a usable answer: the entry stays and says so
+      if (old && !old.unconfirmed && !run.notJudged && !row.muted && replied(run, row)) {
+        items[id] = { ...old, unconfirmed: true };
+        changed = true;
+      }
+      continue;
+    }
     if (old) { delete items[id]; changed = true; }
     const level = outcomeLevel(row.outcome);
     if (!level) continue;
@@ -157,8 +173,8 @@ function messageOf(rule, level, what) {
 const cardBase = (rule, level, what) => ({ rule: rule.id, level, opinion: true, name: rule.name, message: messageOf(rule, level, what) });
 
 /**
- * The object BeautyFinding takes. A breaker or a main question has no "Try" while its cause is not known. SRS-24: a
- * finding question has its own What and, for a Warning, its advice (Appendix C.2). An Issue or a Warning also gets
+ * The object BeautyFinding takes. SRS-24: while its cause is not known, an Issue or a Warning has the general advice of
+ * its rule (Appendix B.1) and a Hint has no "Try". A finding question has its own What and, for a Warning, its advice (Appendix C.2). An Issue or a Warning also gets
  * what J-5 found (FR-6.1, FR-3.8): the path of the place, the words and advice of the cause, the impact.
  */
 export function opinionCard(entry) {
@@ -166,7 +182,7 @@ export function opinionCard(entry) {
   const text = rule.kind === 'finding' ? findingText(rule.question, entry.option) : null;
   const d = entry.level === 'hint' ? null : entry.detail;
   const cause = d ? causeText(rule.question, d.cause) : null;
-  const fix = cause?.fix ?? (entry.level !== 'hint' ? text?.fix : null);
+  const fix = cause?.fix ?? (entry.level !== 'hint' ? (text?.fix ?? generalAdvice(rule.question)) : null);
   return {
     ...cardBase(rule, entry.level, cause?.what ?? text?.what),
     ...(fix ? { fix: { text: fix } } : {}),
@@ -177,6 +193,7 @@ export function opinionCard(entry) {
     owner: { id: entry.screenId, name: entry.screenName, path: [entry.screenName, ...(d?.place?.path ?? [])] },
     shapes: [{ id: entry.screenId, name: entry.screenName }],
     stale: entry.stale,
+    ...(entry.unconfirmed ? { unconfirmed: true } : {}),
   };
 }
 

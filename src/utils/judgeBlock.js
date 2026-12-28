@@ -15,7 +15,7 @@ import { fnv1a36 } from './judgeHash';
 import { safeName } from './selectionContext';
 import { cleanLine, findingShapeIds, eligibleSuggestions, allFindingsForCheck, jsonOf, plural } from './beautySuggestions';
 import { highFirst } from './judgeImpact';
-import { IMPACT_TEXT, findingText, causeText } from '../assets/findingTexts';
+import { IMPACT_TEXT, findingText, causeText, generalAdvice } from '../assets/findingTexts';
 import { INFO_MAX } from './judgeInventory';
 import { ruleName } from './beautyRulesInfo';
 import { LEVEL_WORD, JUDGE_CHANNEL_ROUTE, lintLevel, routes, routeRequest, routedLevel, outcomeLevel } from './guardrailRouting';
@@ -52,13 +52,14 @@ export const BREAKER_TEXT = {
   clash: { flags: 'colours clash', ask: 'do any colours clash?' },
   broken: { flags: 'the layout looks broken', ask: 'does the layout look broken?' },
 };
-// SRS-24 FR-9.8: the question of an Unsure line about a finding question (`main_action` has no Unsure)
+// SRS-24 FR-9.8: the question of an Unsure line about a finding question (`main_action`: by the option both chose)
 export const FINDING_ASK = {
   placeholder: 'is placeholder content left in the design?',
   cut_off: 'is a text or picture cut off by its box?',
   uneven: 'does one part look less finished than the rest?',
   stray: 'is something left behind by accident?',
   stretched: 'is a picture stretched or squashed?',
+  main_action: { several_compete: 'do several actions look equally important?', hard_to_find: 'is the main action hard to find?' },
 };
 // SRS-24 FR-9.7: [dropped, host]: one fault that two questions see is told once, by the host. These cases need no
 // follow-up; judgeFollowUp leaves their dropped problem out of J-5.
@@ -199,7 +200,10 @@ function pairItem(p, base) {
 function findingItem(q, base) {
   const sure = q.outcome === 'perceptual';
   const words = sure ? lowerFirst(findingText(q.id, q.option)?.what ?? q.id) : (FINDING_ASK[q.id] ?? q.id);
-  if (q.type === 'choice') return { ...base, kind: 'look', question: q.id, text: words, data: { ids: base.ids, choice: q.option } };
+  if (q.type === 'choice') {
+    const text = sure ? words : `${FINDING_ASK.main_action[q.option] ?? q.id} (two readings agree, neither is sure)`;
+    return { ...base, kind: 'look', question: q.id, text, data: { ids: base.ids, choice: q.option } };
+  }
   const first = num(q.answer?.p);
   const more = q.confirm ? q.confirm.answers.map((a) => num(a?.p)) : [];
   const numbers = `${fmt(first)}${q.confirm ? againOf(more) : ''}`;
@@ -372,20 +376,22 @@ function lineOf(it, withImpact = false) {
 
 /**
  * SRS-24 FR-7.1: the line of a judgement with what the follow-up found: the place in its path and first in its ids,
- * then cause, impact and advice. 'noAdvice' and 'short' give way for a full block or a long line; null: nothing to add.
+ * then cause, impact and advice. 'general' adds to 'full' the general advice of a problem whose cause is unclear (also
+ * with no detail) and gives way first; 'noAdvice' and 'short' give way for a full block or a long line; null: nothing to add.
  */
 function detailLine(it, mode) {
-  const d = it.own ? it.detail : null;
-  if (!d) return null;
+  if (!it.own) return null;
+  const d = it.detail ?? {};
   const cause = causeText(it.question, d.cause);
-  const advice = cause?.fix ?? (it.kind === 'look' ? findingText(it.question, it.option)?.fix : null);
+  const general = mode === 'general' && !cause && isProblem(it) ? generalAdvice(it.question) : null;
+  const advice = cause?.fix ?? (it.kind === 'look' ? findingText(it.question, it.option)?.fix : null) ?? general;
   const place = d.place?.id ? cleanLine(d.place.id) : null;
   const impact = IMPACT_TEXT[d.impact];
-  if (!cause && !place && !impact) return null;
+  if (!cause && !place && !impact && !general) return null;
   const extra = [
     cause ? ` Cause: ${lowerFirst(cause.what)}.` : '',
     impact ? ` Impact: ${mode === 'short' ? impact.split(',')[0] : impact}.` : '',
-    advice && mode === 'full' && it.outcome !== 'unsureItem' ? ` Try: ${advice}.` : '',
+    advice && (mode === 'general' || mode === 'full') && it.outcome !== 'unsureItem' ? ` Try: ${advice}.` : '',
   ].join('');
   const path = [...it.path, ...(place ? (d.place.path ?? []).map(clean).filter(Boolean) : [])];
   const tag = ` (${LEVEL_WORD[it.level] ?? LEVEL_WORD.hint}${it.resent ? ', given earlier, still open' : ''})`;
@@ -394,7 +400,7 @@ function detailLine(it, mode) {
   return `- [${it.key}] ${LABELS[it.outcome]}${tag}, ${path.join(' \u203a ')}: ${it.text}.${extra} ${json}`;
 }
 
-const MODES = ['full', 'noAdvice', 'short'];
+const MODES = ['general', 'full', 'noAdvice', 'short'];
 
 /** The longest form of a detailed line, from `mode` down, that fits a line; null: the line of before. */
 function fittingLine(it, mode) {
@@ -428,10 +434,12 @@ const isProblem = (it) => it.own && (it.outcome === 'breaker' || it.outcome === 
  *
  * `section(listed, room)` -> { text, given }: asked once, with the lint keys of the older lines. `olderMore`: the
  * count of the frozen layout. `absorbed`: the items a host tells.
+ * `general`: a test turns the general advice off to compare; the product never passes it.
+ *
  * @returns {{ block: string, given: object[], more: number, olderMore?: number, info?: string[], absorbed?: object[],
  *   section?: object }} block '' when no item fits
  */
-export function formatJudgementsBlock(items, { run, screenName, channel, section = null } = {}) {
+export function formatJudgementsBlock(items, { run, screenName, channel, section = null, general = true } = {}) {
   if (!items?.length) {
     return { block: '', given: [], more: 0, ...(section ? { section: section(new Set(), JUDGE_TEXT_MAX_CHARS) } : {}) };
   }
@@ -533,10 +541,10 @@ export function formatJudgementsBlock(items, { run, screenName, channel, section
   const rows = highFirst(last.rows, (i) => `${i.outcome}|${i.level}`, (i) => i.own && i.detail?.impact === 'high');
   const plain = rows.map((i) => last.lines[last.rows.indexOf(i)]);
   // SRS-24 FR-7.1, FR-7.4: cause, place, impact and advice only where everything chosen above still fits: first all
-  // of it, then without the advice, then with the short impact; else the lines stay as they are
+  // of it, then without the general advice, then without the advice, then with the short impact; else the lines stay
   let block = assemble(plain, last.more, legend, info);
   let given = rows;
-  for (const mode of MODES) {
+  for (const mode of general ? MODES : MODES.slice(1)) {
     const placed = new Map();
     const lines = rows.map((i, n) => {
       // `main_action` stands for the cause of `focal_point` only while that is unclear (FR-9.7)
@@ -546,7 +554,9 @@ export function formatJudgementsBlock(items, { run, screenName, channel, section
       return line ?? plain[n];
     });
     const detailed = assemble(lines, last.more, legend, info);
-    if (detailed.length <= limit) {
+    // SRS-24 FR-7.4: the general advice is taken only when the opening line with every request still fits too
+    const slack = mode === 'general' ? Math.max(0, header(requests).length - first.length) : 0;
+    if (detailed.length + slack <= limit) {
       block = detailed;
       given = rows.map((i) => placed.get(i) ?? i);
       break;
@@ -612,6 +622,7 @@ export const JUDGE_MESSAGES = {
   failed: (stage) => `The judge did not answer (${stage}). The measurements are unaffected; call beauty-check.`,
   stopped: 'The judge run was stopped.',
   nothing: 'The judge found nothing to add.',
+  categoryIgnored: 'The category was ignored: it is the name of the screen, not a kind of product.',
 };
 
 /** The text the agent gets for a finished run (channel A). Pure. `rulesOff`: names of the Opinion rules that are off (FR-5.9). */
@@ -632,6 +643,7 @@ export function judgeResultText({ run, block = '', rulesOff = [], impact = '' })
   if (small) notes.push(`${small} too small to picture.`);
   if (run?.lint && !run.lint.ok) notes.push('The measurements could not be read, so none was checked.');
   if (rulesOff.length) notes.push(JUDGE_MESSAGES.rulesOff(rulesOff));
+  if (run?.categoryIgnored) notes.push(JUDGE_MESSAGES.categoryIgnored); // SRS-24 FR-9.15
   // SRS-24 FR-9.4, FR-9.5: an empty picture gets its one line; a run with nothing to add still says what was seen
   // with no block the information lines take only what the section leaves of the 4,000 characters
   const bare = [JUDGE_MESSAGES.nothing, profile].filter(Boolean).join('\n');

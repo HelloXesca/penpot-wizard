@@ -2,7 +2,8 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { LINT_EFFECTS, OPINION_EFFECTS, VARIANT_EFFECTS, EFFECT_MAX_CHARS, FINDING_QUESTION_TEXT, findingText, effectOf } from '../findingTexts'
+import { LINT_EFFECTS, OPINION_EFFECTS, VARIANT_EFFECTS, EFFECT_MAX_CHARS, FINDING_QUESTION_TEXT, findingText, effectOf, CAUSE_ADVICE, GENERAL_ADVICE, GENERAL_ADVICE_MAX_CHARS, generalAdvice } from '../findingTexts'
+import { QUESTION_SET } from '@/assets/judgeQuestions'
 import { GUARDRAIL_RULES } from '@/utils/guardrailRules'
 import { BEAUTY_RULES, ruleName } from '@/utils/beautyRulesInfo'
 import { lintFixtures } from '@/utils/guardrailExportFixtures'
@@ -103,5 +104,25 @@ describe('SRS-24 AC-13 Opinion effects', () => {
 
   it('SRS-24 AC-13: the effect of J:structure', () => {
     expect(effectOf({ rule: 'J:structure' })).toBe('People cannot see how the content is organised.')
+  })
+})
+
+describe('SRS-24 AC-37 the general advices (Appendix B.1)', () => {
+  it('SRS-24 AC-37 one for each breaker, each question with a twin and uneven; short, plain and unlike every other advice', () => {
+    const ids = [...QUESTION_SET.breakers.map((b) => b.id), ...QUESTION_SET.main.filter((q) => q.twin).map((q) => q.id), 'uneven']
+    expect(ids).toHaveLength(14)
+    expect(Object.keys(GENERAL_ADVICE).sort()).toEqual([...ids].sort())
+    const known = [
+      ...Object.values(CAUSE_ADVICE).flatMap((c) => Object.values(c)),
+      ...Object.values(FINDING_QUESTION_TEXT).flatMap((row) => (row.what ? [row.fix] : Object.values(row).map((o) => o.fix))),
+    ]
+    for (const id of ids) {
+      const t = generalAdvice(id)
+      expect(t.length, id).toBeLessThanOrEqual(GENERAL_ADVICE_MAX_CHARS)
+      expect(t, id).toMatch(/^[A-Z][^0-9<>\n]*[a-z]$/)
+      expect(known, id).not.toContain(t)
+    }
+    expect(generalAdvice('main_action')).toBeNull()
+    expect(generalAdvice('toString')).toBeNull()
   })
 })

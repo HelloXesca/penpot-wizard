@@ -2,10 +2,11 @@
 // SRS-24 FR-7.1, FR-7.4, FR-4.6, FR-9.7: what the follow-up found in the judgements block. Pure: RunResults are made
 // by hand (judgeBlockFixtures.js), no store, no network.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { collectJudgements, formatJudgementsBlock, mergeProblems, JUDGE_DETAIL_LINE_MAX, JUDGE_TEXT_MAX_CHARS } from '../judgeBlock';
+import { collectJudgements, formatJudgementsBlock, impactSection, mergeProblems, JUDGE_DETAIL_LINE_MAX, JUDGE_TEXT_MAX_CHARS } from '../judgeBlock';
+import { GENERAL_ADVICE } from '@/assets/findingTexts';
 import { rng } from '@/plugin/__tests__/beautyFixtures';
 import { noNetwork } from './judgeCascadeFixtures';
-import { judged, breakerRow, pairRow, runOf, collectOpts, SCREEN } from './judgeBlockFixtures';
+import { judged, breakerRow, pairRow, runOf, collectOpts, SCREEN, V2 } from './judgeBlockFixtures';
 
 let fetchStub;
 beforeEach(() => { fetchStub = noNetwork(vi); });
@@ -195,5 +196,126 @@ describe('SRS-24 AC-27 FR-9.7 one fault is told once, in the cases that need a p
     expect(run([['pragnanz', 'perceptual', { cause: 'stray_parts' }], ['stray', 'perceptual'], ['overlap', 'perceptual']]))
       .toEqual(['stray>overlap', 'pragnanz>overlap']);
     expect(run([['pragnanz', 'perceptual', { cause: 'stray_parts' }], ['stray', 'unsureItem']])).toEqual([]);
+  });
+});
+
+const GENERAL_IDS = Object.keys(GENERAL_ADVICE);
+const BREAKER_IDS = ['overlap', 'unreadable', 'clash', 'broken'];
+/** The block without every " Try: <general advice>.". */
+const strip = (text) => Object.values(GENERAL_ADVICE).reduce((t, a) => t.split(` Try: ${a}.`).join(''), text);
+
+describe('SRS-24 AC-37 the general advice on the agent\'s line while the cause is unclear (FR-7.1)', () => {
+  const runWith = (id, over, outcome) => {
+    if (BREAKER_IDS.includes(id)) return runOf({ breakers: [{ ...breakerRow(id, 0.93, outcome ?? 'breaker'), ...over }] });
+    if (id === 'uneven') return runOf({ findingQuestions: [look(id, { ...(outcome ? { outcome } : {}), ...over })] });
+    return runOf({ pairs: [{ ...pairRow(id, 0.1, 0.9, outcome ?? 'perceptual'), ...over }] });
+  };
+
+  it('SRS-24 AC-37 the 14 rules: without a detail, with an empty one, and with a place and an impact but no cause', () => {
+    expect(GENERAL_IDS).toHaveLength(14);
+    for (const id of GENERAL_IDS) {
+      for (const d of [undefined, detail(), detail({ place: PLACE, impact: 'high' })]) {
+        const line = firstLine(block(runWith(id, d ? { detail: d } : {})));
+        expect(line, id).toContain(` Try: ${GENERAL_ADVICE[id]}. {"ids"`);
+      }
+      // the plain line with the advice before its data, nothing else
+      const plain = formatJudgementsBlock(block(runWith(id, {})).items, { run: runWith(id, {}), screenName: SCREEN.name, channel: 'B', general: false });
+      const line = firstLine(block(runWith(id, {})));
+      expect(strip(line), id).toBe(firstLine(plain));
+      expect(firstLine(plain), id).not.toContain(' Try: ');
+    }
+  });
+
+  it('SRS-24 AC-37 a known cause gives its own advice; an Unsure line and a maths note have none', () => {
+    const known = firstLine(block(runWith('structure', { detail: detail({ cause: 'no_groups' }) })));
+    expect(known).toContain(' Try: Group related parts and separate the groups.');
+    expect(known).not.toContain(GENERAL_ADVICE.structure);
+    for (const id of GENERAL_IDS) {
+      const out = block(runWith(id, { detail: detail({ impact: 'high' }) }, 'unsureItem'));
+      expect(out.block, id).toContain('Unsure');
+      expect(out.block, id).not.toContain(' Try: ');
+    }
+    expect(block(runOf({ entries: [judged()] })).block).not.toContain(' Try: ');
+  });
+});
+
+describe('SRS-24 AC-38 FR-7.4 the general advice gives way first (NFR-1)', () => {
+  const PAIR_IDS = GENERAL_IDS.filter((id) => !BREAKER_IDS.includes(id) && id !== 'uneven');
+  const LOOK_IDS = ['uneven', 'placeholder', 'cut_off', 'stray', 'stretched', 'main_action'];
+
+  /** Both texts of one list; asserts that they differ only by the general advice. */
+  const compare = (run, channel, where) => {
+    const section = channel === 'A' ? (listed, room) => impactSection(run, { v2: V2, listed, room }) : null;
+    const { items } = collectJudgements(run, collectOpts({ channel }));
+    const o = { run, screenName: SCREEN.name, channel, section };
+    const a = formatJudgementsBlock(items, o);
+    const b = formatJudgementsBlock(items, { ...o, general: false });
+    const keys = (x) => x.given.map((i) => i.key);
+    expect(keys(a), where).toEqual(keys(b));
+    expect(a.more, where).toBe(b.more);
+    expect(a.olderMore, where).toBe(b.olderMore);
+    expect(a.info, where).toEqual(b.info);
+    expect((a.absorbed ?? []).map((i) => i.key), where).toEqual((b.absorbed ?? []).map((i) => i.key));
+    expect(a.section, where).toEqual(b.section);
+    expect(strip(a.block), where).toBe(b.block);
+    const limit = JUDGE_TEXT_MAX_CHARS - (a.section?.text ? a.section.text.length + 1 : 0);
+    expect(a.block.length, where).toBeLessThanOrEqual(limit);
+    return { a, b, items };
+  };
+
+  it('SRS-24 AC-38 600 seeded lists, both channels: the text without the advice plus the advice, or exactly that text', () => {
+    let added = 0;
+    let same = 0;
+    let near = 0;
+    let longLine = 0;
+    for (const channel of ['A', 'B']) {
+      for (let seed = 1; seed <= 300; seed += 1) {
+        const rnd = rng(seed * 7 + (channel === 'A' ? 0 : 1));
+        const one = (l) => l[Math.floor(rnd() * l.length)];
+        const often = seed % 3 === 0 ? 0.95 : 0.4; // a third of the lists are full ones
+        const det = (id) => (rnd() < 0.3 ? {} : { detail: detail({
+          impact: one([null, 'high', 'medium', 'low']), cause: rnd() < 0.15 && id === 'structure' ? 'no_groups' : null,
+          place: one([null, { id: `p${id}`, name: 'n', path: ['n'.repeat(Math.floor(rnd() * (seed % 2 ? 300 : 60)))] }]),
+        }) });
+        const entries = Array.from({ length: Math.floor(rnd() * 9) }, (_, i) => judged({ over: { key: `kf${seed}x${i}`, message: `${'m'.repeat(20 + Math.floor(rnd() * 250))}.` } }));
+        const breakers = BREAKER_IDS.filter(() => rnd() < 0.15).map((id) => ({ ...breakerRow(id, 0.93), ...det(id) }));
+        const pairs = PAIR_IDS.filter(() => rnd() < often).map((id) => ({ ...pairRow(id, 0.1, 0.9, rnd() < 0.2 ? 'unsureItem' : 'perceptual'), ...det(id) }));
+        const findingQuestions = LOOK_IDS.filter(() => rnd() < often)
+          .map((id) => ({ ...look(id, id === 'main_action' ? { type: 'choice', option: 'hard_to_find' } : {}), ...det(id) }));
+        const run = runOf({
+          entries, breakers, pairs, findingQuestions, requests: 9 + Math.floor(rnd() * 3), followSent: Math.floor(rnd() * 3),
+          firstLook: { lines: Array.from({ length: Math.floor(rnd() * 4) }, () => 'i'.repeat(20 + Math.floor(rnd() * 200))) },
+        });
+        run.findings = run.findings.map((x) => ({ ...x, impact: one([null, 'high', 'low']) }));
+        const { a, b, items } = compare(run, channel, `${channel} ${seed}`);
+        if (a.block.length > b.block.length) added += 1;
+        else if (items.some((i) => i.own && i.outcome !== 'unsureItem' && GENERAL_IDS.includes(i.question) && !i.detail?.cause)) same += 1;
+        if (b.block.length > 3500) near += 1;
+        if (b.block.split('\n').some((l) => l.length > 360)) longLine += 1;
+      }
+    }
+    expect(added).toBeGreaterThan(100);
+    expect(same).toBeGreaterThan(20);
+    expect(near).toBeGreaterThan(20);
+    expect(longLine).toBeGreaterThan(5);
+  });
+
+  it('SRS-24 AC-38 at every size around the limit, also when the opening line with every request is longer', () => {
+    // a path of n characters, in names short enough to stay whole
+    const place = (id, n) => ({ id: `p${id}`, name: 'n', path: Array.from({ length: Math.ceil(n / 40) }, (_, i) => 'n'.repeat(Math.max(1, Math.min(40, n - 40 * i)))) });
+    const forms = new Set();
+    for (let pad = 0; pad < 1200; pad += 1) {
+      // the paths grow one character at a time, over the items in turn
+      const at = (i, id) => detail({ impact: 'high', place: place(id, 20 + Math.floor((pad + i) / 8)) });
+      const pairs = PAIR_IDS.map((id, i) => ({ ...pairRow(id, 0.1, 0.9), detail: at(i, id) }));
+      const findingQuestions = ['placeholder', 'cut_off', 'stray', 'stretched'].map((id, i) => ({ ...look(id), detail: at(i + 4, id) }));
+      const run = runOf({
+        pairs, findingQuestions, breakers: BREAKER_IDS.slice(0, 3).map((id) => breakerRow(id, 0.93)), requests: 10, followSent: 2,
+        firstLook: { lines: ['i'.repeat(300), 'i'.repeat(280)] },
+      });
+      const { a, b } = compare(run, 'B', `pad ${pad}`);
+      forms.add(a.block.length > b.block.length);
+    }
+    expect([...forms].sort()).toEqual([false, true]);
   });
 });

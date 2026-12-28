@@ -35,6 +35,11 @@
 //   are stored off (followVal). New guard G_NEW_FOLLOW, run newFollowExhaustiveTest. The state machine keeps its
 //   five rules; the new rule is checked on its own.
 //
+// Changed by SRS-24 FR-6.8 (v1.1), a new Hint level, 2026-12-28 (AC-35): `main_action` got a Hint level. Its stored,
+//   formerly inert Hint switch of a column (Show me, Send, End) is turned off when its Warning switch of that column is
+//   off, or no older Opinion rule has a Hint switch of that column on (hintVal). Guards G_HINT_FOLLOW and G_OLDER_ONLY
+//   (the other new rules do not count), run hintLevelExhaustiveTest. The state machine is unchanged.
+//
 // Sources the model is written against (as they are on main, 2026-12-20, and as SRS-20 changes them):
 //   src/stores/settingsStore.js (GUARDRAILS_DEFAULTS, decodeGuardrails, activeRuleIds, judgeEnabled)
 //   src/utils/beautySuggestions.js (eligibleSuggestions, allFindingsForCheck), src/stores/beautyReview.js (decide)
@@ -68,6 +73,8 @@ module srs20_guardrails_settings {
   val G_RULE_ACTIVE    = true  // FR-6.2, D-4: a rule with every live switch off is not run                   -> inv_runGate
   val G_KEEP_OFF       = true  // SRS-24 FR-6.8: after the update Show me is never the only switch on           -> inv_keepOff
   val G_NEW_FOLLOW     = true  // SRS-24 FR-6.8: new rules start off when every old Opinion rule is off -> newFollowExhaustiveTest
+  val G_HINT_FOLLOW    = true  // SRS-24 FR-6.8 (v1.1): a new Hint level never turns a rule on -> hintLevelExhaustiveTest
+  val G_OLDER_ONLY     = true  // SRS-24 FR-6.8 (v1.1): the Hint switches of other new rules do not count -> hintLevelExhaustiveTest
   val G_UNREPORTED     = true  // FR-4.4, D-3: a level the rule does not report has no switch                  -> inv_unreportedInert
   val G_RULE_AGG       = true  // FR-3.4: a rule row's tri-state reads all its live levels                     -> inv_ruleAgg, inv_headerCompose
   val G_FILTER_ONLY    = true  // FR-3.5: a header switch acts only on the rules the filter shows              -> inv_bulkScoped
@@ -184,6 +191,15 @@ module srs20_guardrails_settings {
   pure def oldOff(m: Key -> bool): bool = Set(3, 4).forall(r => not(ruleActive(m, r)))
   pure def followVal(m: Key -> bool, n: (str, int) -> bool, k: (str, int)): bool =
     if (G_NEW_FOLLOW and oldOff(m)) false else n.get(k)
+
+  // ---- SRS-24 FR-6.8 (v1.1): a rule of NEW_KEYS whose Hint level is new (newHintFollows). `n` is what is stored for
+  // it, the Hint part being the formerly inert value; rules 3 and 4 are the other Opinion rules (`m`).
+  pure def warnOn(n: (str, int) -> bool): bool = COLS.exists(c => n.get((c, WARN)))
+  // `newer`: the columns in which another new finding question has its Hint switch on
+  pure def olderHintOn(m: Key -> bool, newer: Set[str], c: str): bool =
+    Set(3, 4).exists(r => m.get((c, r, HINT))) or (not(G_OLDER_ONLY) and newer.contains(c))
+  pure def hintVal(m: Key -> bool, newer: Set[str], n: (str, int) -> bool, k: (str, int)): bool =
+    if (k._2 == HINT and G_HINT_FOLLOW and (not(n.get((k._1, WARN))) or not(olderHintOn(m, newer, k._1)))) false else n.get(k)
 
   // ---- migration from the SRS-15 / SRS-16 settings (FR-11)
   // What the old settings did for (column, rule, level). A confirmed hint reached the agent while
@@ -594,6 +610,27 @@ module srs20_guardrails_settings {
   run newFollowExhaustiveTest = all {
     assert(OLD_SWITCHES.size() == 12),
     assert(OLD_SWITCHES.powerset().forall(on => followOk(on, NEW_DEFAULT) and followOk(on, NEW_OFF))),
+  }
+
+  pure val HINT_SWITCHES: Set[Key] = KEYS.filter(k => (k._2 == 3 or k._2 == 4) and k._3 == HINT and reported(k._2, k._3))
+  pure def hintOk(on: Set[Key], newer: Set[str], nOn: Set[(str, int)]): bool =
+    val m = KEYS.mapBy(k => on.contains(k))
+    val n = NEW_KEYS.mapBy(k => nOn.contains(k))
+    val after = NEW_KEYS.mapBy(k => hintVal(m, newer, n, k))
+    and {
+      NEW_KEYS.filter(k => k._2 == WARN).forall(k => after.get(k) == n.get(k)),
+      NEW_KEYS.forall(k => after.get(k) implies n.get(k)),
+      // per column: the route asks the rule after the change exactly when its Warning switch was on (End included)
+      COLS.forall(c => (after.get((c, WARN)) or after.get((c, HINT))) == n.get((c, WARN))),
+      // per column: the Hint stays only with the Warning on and an older Opinion Hint on
+      COLS.forall(c => after.get((c, HINT))
+        == (n.get((c, HINT)) and n.get((c, WARN)) and Set(3, 4).exists(r => m.get((c, r, HINT))))),
+      NEW_KEYS.mapBy(k => hintVal(m, newer, after, k)) == after,
+    }
+  run hintLevelExhaustiveTest = all {
+    assert(HINT_SWITCHES.size() == 6 and NEW_KEYS.size() == 6),
+    assert(HINT_SWITCHES.powerset().forall(on => NEW_KEYS.powerset().forall(nOn =>
+      Set(Set(), COLS).forall(newer => hintOk(on, newer, nOn))))),
   }
 
   run unlockExhaustiveTest = all {

@@ -816,3 +816,52 @@ describe('SRS-24 AC-12, AC-15, AC-27 Opinion cards with what the follow-up found
     expect(view().warnings[0]).not.toHaveProperty('also')
   })
 })
+
+describe('SRS-24 AC-34 the not-confirmed cards in the list (FR-6.1, FR-9.7)', () => {
+  const entry = (question, over = {}) => ({
+    id: `u1|${question}`, key: `j${question}`, ignoreKey: `J:${question}@u1`, rule: `J:${question}`, question,
+    outcome: 'perceptual', level: 'warning', screenId: 'u1', screenName: 'Home', pageId: 'p', at: 1, stale: false, ...over,
+  })
+  const state = (entries, extra = {}) => ({ pageId: 'p', items: Object.fromEntries(entries.map((e) => [e.id, e])), confirmed: {}, impacts: {}, info: {}, ...extra })
+  const lint = F('k1')
+  const result = { scope: { kind: 'page', pageId: 'p', pageName: 'Home' }, checked: 1, findings: [lint], units: [unit()], truncated: false, dropped: 0, rules: ['B-1'] }
+  const view = (entries, res = result) => store.buildView({ result: res }, { ignored: {}, dismissed: {} }, emptyGuardrailsV2(), state(entries))
+  const high = (question, over) => entry(question, { detail: { cause: null, place: null, whole: true, impact: 'high', sharper: false }, ...over })
+  const order = (cards) => cards.map((c) => c.rule)
+
+  it('SRS-24 AC-34: in the Warnings section a tagged card is last, also with a High impact', () => {
+    const current = entry('structure')
+    expect(order(view([current, high('placeholder')]).warnings)).toEqual(['J:placeholder', 'B-1', 'J:structure'])
+    expect(order(view([current, high('placeholder', { unconfirmed: true })]).warnings)).toEqual(['B-1', 'J:structure', 'J:placeholder'])
+  })
+
+  it('SRS-24 AC-34: the same inside a unit of the tree and among the loose cards', () => {
+    const cards = [high('placeholder', { unconfirmed: true }), entry('structure')]
+    const inUnit = view(cards, { ...result, findings: [{ ...lint, owner: { ...lint.owner, id: 'u1' } }] })
+    expect(order(inUnit.tree[0].findings)).toEqual(['B-1', 'J:structure', 'J:placeholder'])
+    expect(order(view(cards, { ...result, units: [] }).loose)).toEqual(['J:structure', 'J:placeholder'])
+    expect(order(view(cards, null).loose)).toEqual(['J:structure', 'J:placeholder'])
+  })
+
+  it('SRS-24 AC-34: a tagged and a current finding do not merge; two of one state do', () => {
+    const action = (over) => entry('main_action', { option: 'several_compete', ...over })
+    for (const [a, b] of [[{ unconfirmed: true }, {}], [{}, { unconfirmed: true }]]) {
+      const cards = view([entry('focal_point', b), action(a)], null).warnings
+      expect(cards).toHaveLength(2)
+      expect(cards.find((c) => c.rule === 'J:focal_point').message).not.toBe('Several actions look equally important')
+    }
+    expect(view([entry('focal_point', { unconfirmed: true }), action({ unconfirmed: true })], null).warnings).toHaveLength(1)
+  })
+
+  it('SRS-24 AC-34: a run that only tags counts nothing as shown', () => {
+    settings.$guardrailsV2.set(emptyGuardrailsV2())
+    store.__reloadBeautyFile('f24tag')
+    const record = (run) => store.recordOpinionRun({ run, screen: { id: 'A', name: 'Screen A' }, pageId: 'p', fingerprint: 'fp1', startedAt: Date.now() })
+    record(runOf({ pairs: [pairRow('structure', 0.2, 0.9)] }))
+    const shown = () => store.$beautyLogView.get().total['J:structure']?.judge.shown
+    const before = shown()
+    record(runOf({ pairs: [{ ...pairRow('structure', 0.2, 0.9), twinAnswer: null, judge: 'unsure', outcome: 'nothing' }], requestLog: [{ ok: true, names: ['structure', 'structure_twin'] }] }))
+    expect(store.$beautyView.get().warnings[0].unconfirmed).toBe(true)
+    expect(shown()).toBe(before)
+  })
+})

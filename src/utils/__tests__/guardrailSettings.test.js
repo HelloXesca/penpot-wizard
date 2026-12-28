@@ -3,10 +3,10 @@ import '@/stores/__tests__/beautyMemoryStorage'; // FIRST: Node 26 hides jsdom's
 import { describe, it, expect } from 'vitest';
 import {
   emptyGuardrailsV2, decodeGuardrailsV2, normaliseGuardrailsV2, typeOn, levelSwitch, withTypeOn, withLevelSwitch,
-  migrateGuardrails, unlockShow, newRulesFollow, GUARDRAILS_V2_KEY,
+  migrateGuardrails, unlockShow, newRulesFollow, newHintFollows, GUARDRAILS_V2_KEY,
 } from '../guardrailSettings';
 import { GUARDRAIL_RULES, LEVELS, COLUMNS, CONFIRMED_WARNING_RULES } from '../guardrailRules';
-import { askSet, lintRuleIds } from '../guardrailRouting';
+import { askSet, lintRuleIds, ruleActive, endJudgeWanted } from '../guardrailRouting';
 
 const s = await import('@/stores/settingsStore');
 const old = (patch = {}) => s.decodeGuardrails(JSON.stringify({ ...s.GUARDRAILS_DEFAULTS, rules: {}, ...patch }));
@@ -237,7 +237,7 @@ describe('SRS-24 AC-16 Show me is live', () => {
         cases += 1;
       }
     }
-    expect(cases).toBe(22 * 16 + 4); // SRS-24 FR-9.9: five finding rules with two levels, main_action with one
+    expect(cases).toBe(23 * 16); // SRS-24 FR-9.9: six finding rules with two levels (main_action since v1.1)
   });
 
   it('SRS-24 AC-16: the migration from the old settings shows an Opinion level only when Send or End is on', () => {
@@ -278,5 +278,62 @@ describe('SRS-24 AC-28 new rules respect a user who turned every rule off (FR-6.
     expect(newRulesFollow(own)).toBe(own);
     const e = emptyGuardrailsV2();
     expect(newRulesFollow(e)).toBe(e);
+  });
+});
+
+describe('SRS-24 AC-35 the new Hint level of main_action never turns a rule on (FR-6.8)', () => {
+  const ID = 'J:main_action';
+  // `older`: the columns where one older Opinion rule has its Hint on (all other older Hint switches are off).
+  // `newer`: whether the Hint switches of the other new rules are stored off; else they are never stored (Send on).
+  const older = GUARDRAIL_RULES.filter((r) => r.type === 'opinion' && r.kind !== 'finding' && r.reports.includes('hint'));
+  const newer = GUARDRAIL_RULES.filter((r) => r.kind === 'finding' && r.id !== ID);
+  const bit = (mask, i) => ((mask >> i) & 1) === 1;
+  const assignment = (warning, hint, olderOn, newerOff) => {
+    let v = emptyGuardrailsV2();
+    COLUMNS.forEach((c, i) => {
+      v = withLevelSwitch(v, ID, 'warning', c, bit(warning, i));
+      for (const r of older) v = withLevelSwitch(v, r.id, 'hint', c, false);
+      if (bit(olderOn, i)) v = withLevelSwitch(v, older[0].id, 'hint', c, true);
+      if (newerOff) for (const r of newer) v = withLevelSwitch(v, r.id, 'hint', c, false);
+    });
+    const rules = { ...v.rules, [ID]: { ...v.rules[ID], hint: Object.fromEntries(COLUMNS.map((c, i) => [c, bit(hint, i)])) } };
+    return normaliseGuardrailsV2({ ...v, rules });
+  };
+
+  it('SRS-24 AC-35: for every stored assignment each route asks the rule exactly when its Warning switch of that column was on', () => {
+    for (let warning = 0; warning < 8; warning += 1) {
+      for (let hint = 0; hint < 8; hint += 1) {
+        for (let olderOn = 0; olderOn < 8; olderOn += 1) {
+          for (const newerOff of [false, true]) {
+            const label = `${warning} ${hint} ${olderOn} ${newerOff}`;
+            const v = assignment(warning, hint, olderOn, newerOff);
+            const after = newHintFollows(v);
+            let before = v; // as the registry without the Hint level read it
+            for (const c of COLUMNS) before = withLevelSwitch(before, ID, 'hint', c, false);
+            COLUMNS.forEach((c, i) => {
+              expect(levelSwitch(after, ID, 'warning', c), label).toBe(bit(warning, i));
+              expect(levelSwitch(after, ID, 'hint', c), label).toBe(bit(hint, i) && bit(warning, i) && bit(olderOn, i));
+              expect(levelSwitch(after, ID, 'warning', c) || levelSwitch(after, ID, 'hint', c), label).toBe(bit(warning, i));
+            });
+            expect(ruleActive(after, ID), label).toBe(warning !== 0);
+            for (const mode of ['request', 'end']) {
+              expect(askSet(after, mode).findings.includes('main_action'), `${label} ${mode}`)
+                .toBe(askSet(before, mode).findings.includes('main_action'));
+            }
+            expect(endJudgeWanted(after), label).toBe(endJudgeWanted(before));
+            expect(newHintFollows(after), label).toBe(after);
+          }
+        }
+      }
+    }
+  });
+
+  it('SRS-24 AC-35: a stored Hint End does not start a new run after the user turned every shown End switch off', () => {
+    let v = emptyGuardrailsV2();
+    for (const r of GUARDRAIL_RULES) for (const level of r.reports) v = withLevelSwitch(v, r.id, level, 'end', false);
+    v = normaliseGuardrailsV2({ ...v, rules: { ...v.rules, [ID]: { ...v.rules[ID], hint: { end: true } } } });
+    const after = newHintFollows(v);
+    expect(askSet(after, 'end').findings).toEqual([]);
+    expect(endJudgeWanted(after)).toBe(false);
   });
 });

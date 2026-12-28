@@ -268,7 +268,7 @@ describe('SRS-20 AC-3 the rules table', () => {
   it('SRS-20 AC-3 FR-3.4, FR-3.7: a rule with one reported level has no expand button, a level tag and three plain switches', () => {
     render(<Guardrails />)
     const one = GUARDRAIL_RULES.filter((r) => !view.isMultiLevel(r))
-    expect(one).toHaveLength(15)
+    expect(one).toHaveLength(14)
     for (const r of one) {
       const row = rowOf(r.id)
       expect(row.querySelector('[aria-expanded]')).toBeNull()
@@ -327,7 +327,7 @@ describe('SRS-20 AC-3 the rules table', () => {
         ? [byLabel(`Show me ${r.name}, all levels`), ...r.reports.map((l) => byLabel(view.levelSwitchLabel('show', r.name, l)))]
         : [byLabel(view.levelSwitchLabel('show', r.name, r.reports[0]))]
       expect(ctls.every(Boolean)).toBe(true)
-      expect(ctls).toHaveLength(view.isMultiLevel(r) ? 3 : 1) // main_action has one level
+      expect(ctls).toHaveLength(view.isMultiLevel(r) ? 3 : 1)
       for (const el of ctls) {
         expect(el.getAttribute('aria-disabled')).toBeNull()
         expect(el.getAttribute('title')).toBeNull()
@@ -385,13 +385,13 @@ describe('SRS-20 AC-3 the rules table', () => {
     render(<Guardrails />)
     expandAll()
     const multi = GUARDRAIL_RULES.filter(view.isMultiLevel)
-    expect(multi).toHaveLength(26)
+    expect(multi).toHaveLength(27)
     const childCount = multi.reduce((n, r) => n + r.reports.length, 0)
     expect(document.querySelectorAll('tr[data-level]')).toHaveLength(childCount)
     for (const r of multi) {
       expect(childRows(r.id).map((tr) => tr.getAttribute('data-level'))).toEqual(r.reports)
     }
-    expect(container.querySelectorAll('table [role="switch"]')).toHaveLength(15 * 3 + childCount * 3)
+    expect(container.querySelectorAll('table [role="switch"]')).toHaveLength(14 * 3 + childCount * 3)
     expect(tabText()).not.toMatch(/Not reported/i)
   })
 
@@ -410,7 +410,7 @@ describe('SRS-20 AC-3 the rules table', () => {
     render(<Guardrails />)
     expandAll()
     expect(container.querySelectorAll('thead [role="checkbox"]')).toHaveLength(3)
-    expect(container.querySelectorAll('tbody [role="checkbox"]')).toHaveLength(26 * 3)
+    expect(container.querySelectorAll('tbody [role="checkbox"]')).toHaveLength(27 * 3)
     expect(container.querySelector('[disabled]')).toBeNull()
     const named = [...container.querySelectorAll('button, a')]
     const labels = named.map((el) => el.getAttribute('aria-label') ?? el.textContent.trim())

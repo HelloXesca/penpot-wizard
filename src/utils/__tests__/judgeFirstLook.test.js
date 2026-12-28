@@ -78,7 +78,7 @@ describe('SRS-24 AC-27 the reading', () => {
     for (const v of ['several_compete', 'hard_to_find']) expect(main(choice(v), choice(v, 0.3))).toMatchObject({ judge: 'flags', option: v, answered: true })
     expect(main(choice('one_clear'), choice('one_clear'))).toMatchObject({ judge: 'fine', answered: true })
     expect(main(choice('several_compete'), choice('hard_to_find'))).toMatchObject({ judge: 'unsure', option: null, answered: false })
-    expect(main(choice('several_compete', 0.5), choice('several_compete', 0.5))).toMatchObject({ judge: 'unsure', answered: false })
+    expect(main(choice('several_compete', 0.5), choice('several_compete', 0.5))).toMatchObject({ judge: 'unsure', option: 'several_compete', weak: true, answered: true })
     expect(main(choice('several_compete'), null)).toMatchObject({ judge: 'unsure', answered: false })
   })
 
@@ -117,5 +117,40 @@ describe('SRS-24 AC-26 routes (FR-9.6)', () => {
     }
     expect(on({ wireframe: false, kind: null })).toEqual(none)
     expect(routeOf(null, { on: true })).toEqual(none)
+  })
+})
+
+describe('SRS-24 AC-33 two readings of main_action that agree without being sure', () => {
+  const read = (a, b) => readFirstLook({ main_action: a, main_action_b: b }, { findingIds: IDS, screenId: 'screen' })
+  const main = (a, b) => read(a, b).findings.find((f) => f.id === 'main_action')
+
+  it('SRS-24 AC-33: a fault at 0.76 and 0.70 is a weak row; the sure answer of the look stays empty', () => {
+    for (const v of ['several_compete', 'hard_to_find']) {
+      expect(main(choice(v, 0.76), choice(v, 0.7))).toMatchObject({ option: v, weak: true, judge0: 'unsure', judge: 'unsure', answered: true })
+      expect(read(choice(v, 0.76), choice(v, 0.7)).mainAction).toBeNull()
+    }
+    expect(main(choice('several_compete', 0.9), choice('several_compete', 0.3))).toMatchObject({ judge: 'flags', weak: false })
+  })
+
+  it('SRS-24 AC-33: a non-fault option, different options or a missing confidence give no answer', () => {
+    const none = { option: null, weak: false, answered: false }
+    expect(main(choice('one_clear', 0.5), choice('one_clear', 0.5))).toMatchObject(none)
+    expect(main(choice('several_compete', 0.5), choice('hard_to_find', 0.5))).toMatchObject(none)
+    expect(main(choice('several_compete', 0.5), choice('several_compete', null))).toMatchObject(none)
+    expect(main(choice('several_compete', 0.5), null)).toMatchObject(none)
+  })
+})
+
+describe('SRS-24 AC-33 the lower limit of 0.5 (FR-9.8, D-15)', () => {
+  const main = (a, b) => readFirstLook({ main_action: choice('several_compete', a), main_action_b: choice('several_compete', b) }, { findingIds: IDS, screenId: 'screen' })
+    .findings.find((f) => f.id === 'main_action')
+
+  it('SRS-24 AC-33: 0.5 and 0.799 are weak; below 0.5 with none of 0.8 is no answer', () => {
+    expect(main(0.5, 0.799)).toMatchObject({ weak: true, judge: 'unsure', answered: true })
+    expect(main(0.499, 0.79)).toMatchObject({ option: null, weak: false, answered: false, judge: 'unsure' })
+  })
+
+  it('SRS-24 AC-33: one reading of 0.8 flags, whatever the other', () => {
+    for (const [a, b] of [[0.49, 0.8], [0.3, 0.9]]) expect(main(a, b)).toMatchObject({ judge: 'flags', weak: false })
   })
 })

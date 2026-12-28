@@ -386,7 +386,7 @@ describe('SRS-24 AC-14 to AC-16 Opinion findings in the list (FR-6.1 to FR-6.9)'
     act(() => settings.$guardrailsV2.set(emptyGuardrailsV2()))
   })
 
-  it('SRS-24 AC-14: an Opinion Warning shows name, screen, What, Why it matters and its source, with no Try and no number', () => {
+  it('SRS-24 AC-14 AC-37: an Opinion Warning shows name, screen, What, Why it matters, the general Try and its source, and no number', () => {
     setLint([])
     record()
     render(); open()
@@ -396,10 +396,11 @@ describe('SRS-24 AC-14 to AC-16 Opinion findings in the list (FR-6.1 to FR-6.9)'
       'Pricing',
       'What: The layout has no clear, orderly structure, or looks too dense.',
       'Why it matters: People cannot see how the content is organised.',
+      'Try: Group related parts and line the groups up.',
       'Source: Opinion, can be wrong',
       'ShowIgnore',
     ])
-    expect(card.textContent).not.toMatch(/\d|J:|structure_twin|Try/)
+    expect(card.textContent).not.toMatch(/\d|J:|structure_twin/)
   })
 
   it('SRS-24 AC-14: an Issue has the hidden word Issue; a Hint reads "Not sure" and sits in the collapsed hints', () => {
@@ -441,7 +442,48 @@ describe('SRS-24 AC-14 to AC-16 Opinion findings in the list (FR-6.1 to FR-6.9)'
     render(); open()
     expect(cards()[0].textContent).toContain('May be out of date')
     click(byText('Ask the agent to fix these'))
-    expect($draftRequest.get().text).toContain('- Colours clash (opinion, can be wrong), Pricing: Some colours clash with each other. Screen: "Pricing" (id u1)')
+    expect($draftRequest.get().text).toContain('- Colours clash (opinion, can be wrong), Pricing: Some colours clash with each other. Try: Use fewer strong colours next to each other. Screen: "Pricing" (id u1)')
+  })
+
+  it('SRS-24 AC-34: a finding the latest review did not confirm has its tag, also with the out of date one', () => {
+    setLint([])
+    const screen = { id: 'u1', name: 'Pricing' }
+    const record = (run) => act(() => store.recordOpinionRun({ run, screen, pageId: 'p', fingerprint: 'fp1', startedAt: 0 }))
+    record(runOf({ breakers: [breakerRow('clash', 0.9)] }))
+    record(runOf({ breakers: [{ ...breakerRow('clash', 0.5, 'nothing'), judge: 'unsure' }], requestLog: [{ ok: true, names: ['clash'] }] }))
+    render(); open()
+    expect(cards()[0].textContent).toContain('Not confirmed by the latest review')
+    expect(cards()[0].textContent).toContain('May be out of date')
+  })
+
+  it('SRS-24 AC-15: with only not-confirmed findings there is no button; a current one brings it back without them', () => {
+    setLint([])
+    const screen = { id: 'u1', name: 'Pricing' }
+    const rec = (run, startedAt = Date.now()) => act(() => store.recordOpinionRun({ run, screen, pageId: 'p', fingerprint: 'fp1', startedAt }))
+    rec(runOf({ breakers: [breakerRow('clash', 0.9)] }))
+    rec(runOf({ breakers: [{ ...breakerRow('clash', 0.5, 'nothing'), judge: 'unsure' }], requestLog: [{ ok: true, names: ['clash'] }] }))
+    render(); open()
+    expect(cards()[0].textContent).toContain('Not confirmed by the latest review')
+    expect(byText('Ask the agent to fix these')).toBeUndefined()
+    setLint([F('k1')])
+    click(byText('Ask the agent to fix these'))
+    const { text } = $draftRequest.get()
+    expect(text).toContain('"Buy" (id s-k1)')
+    expect(text).not.toContain('Colours clash')
+    expect(text.split('\n')).toHaveLength(2)
+  })
+
+  it('SRS-24 AC-15: an Opinion finding that may be out of date is in the request', () => {
+    setLint([])
+    act(() => store.recordOpinionRun({
+      run: runOf({ breakers: [breakerRow('clash', 0.9)] }), screen: { id: 'u1', name: 'Pricing' }, pageId: 'p', fingerprint: 'fp1', startedAt: 0,
+    }))
+    setLint([F('k1')])
+    render(); open()
+    expect(container.textContent).toContain('May be out of date')
+    click(byText('Ask the agent to fix these'))
+    expect($draftRequest.get().text).toContain('Colours clash')
+    expect($draftRequest.get().text).toContain('"Buy" (id s-k1)')
   })
 
   it('SRS-24 AC-15: a confirmed hint is one card under Warnings; Check again only lints', async () => {

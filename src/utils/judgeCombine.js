@@ -10,7 +10,8 @@
 // Not in the Lean model: readNoul, readScore, readChoice, readCheck (the choice reading, the balance
 // side), checkFor (the B-5 and B-9 variants), flaggedMeasurements (stale findings, ordering),
 // judgeOfVerdict, settleJudge.
-// agreeChoice (SRS-24 FR-2.4) is in the Lean model of SRS-24: specs/lean/srs24/Srs24/FirstLook.lean (agree).
+// agreeChoice (SRS-24 FR-2.4) and weakAgreeChoice (FR-9.8) are in the Lean model of SRS-24:
+// specs/lean/srs24/Srs24/FirstLook.lean (agree, weak).
 //
 // Encoding: probabilities, scores and confidences are floats (0..1, 0..3, 0..1) where Lean has whole
 // percents and hundredths (p = k / 100). Deliberate difference: Lean takes any Nat; here a value
@@ -21,7 +22,7 @@
 // a = pair(q reworded 1, twin reworded 1), b = pair(q reworded 2, twin reworded 2), then
 // settle(p, a, b). A single question (breaker, check) is re-asked as two new Judges, then
 // settleJudge(j, a, b).
-import { QUESTION_SET } from '../assets/judgeQuestions';
+import { QUESTION_SET, WEAK_CHOICE_CONFIDENCE } from '../assets/judgeQuestions';
 
 const T = QUESTION_SET.thresholds;
 
@@ -100,6 +101,14 @@ export function agreeChoice(a, b, question) {
   if (typeof a.value !== 'string' || a.value === 'other' || !Object.hasOwn(question?.criteria ?? {}, a.value)) return null;
   const sure = (x) => inRange(x.confidence, 0, 1) && x.confidence >= T.choiceConfidence;
   return sure(a) || sure(b) ? a.value : null;
+}
+
+/** SRS-24 FR-9.8, D-15: the option both readings chose when both confidences are valid, at least 0.5 and below 0.8, or null. */
+export function weakAgreeChoice(a, b, question) {
+  if (a?.type !== 'choice' || b?.type !== 'choice' || a.value !== b.value) return null;
+  if (typeof a.value !== 'string' || a.value === 'other' || !Object.hasOwn(question?.criteria ?? {}, a.value)) return null;
+  const middle = (x) => inRange(x.confidence, 0, 1) && x.confidence >= WEAK_CHOICE_CONFIDENCE && x.confidence < T.choiceConfidence;
+  return middle(a) && middle(b) ? a.value : null;
 }
 
 /** A verdict on a single question as a Judge. `yesMeans` is 'flags' or 'fine'. */

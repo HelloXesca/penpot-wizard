@@ -1,6 +1,6 @@
 // SRS-24 FR-9: the first-look questions of J-1 and the reading of their answers. Pure: no store, no network.
 import { QUESTION_SET } from '../assets/judgeQuestions';
-import { readNoul, judgeOfVerdict, agreeChoice } from './judgeCombine';
+import { readNoul, judgeOfVerdict, agreeChoice, weakAgreeChoice } from './judgeCombine';
 import { readInventory, knownKind } from './judgeInventory';
 
 /** FR-8.2 (SRS-16 plan R-3): the options in the reverse order, `other` stays last. */
@@ -86,7 +86,8 @@ export function visibleLayers(tree, screenId, pic, stopAt = 3) {
 
 /**
  * What the first-look answers say. A finding row reads like a breaker; `main_action` needs both readings to agree
- * (FR-2.4) and is not answered otherwise. An unsure `blank`, `wireframe` or `screen_kind` counts as no answer (FR-9.8).
+ * (FR-2.4). Two readings with the same fault, both from 0.5 and below 0.8, make a `weak` row, which is Unsure (FR-9.8,
+ * D-15); otherwise it is not answered. An unsure `blank`, `wireframe` or `screen_kind` counts as no answer (FR-9.8).
  */
 export function readFirstLook(answers, { findingIds, cut = false, inventory = true, medium, tree = null, truncated = false, screenId, pic }) {
   const { findings, inventory: rows } = QUESTION_SET.firstLook;
@@ -96,10 +97,16 @@ export function readFirstLook(answers, { findingIds, cut = false, inventory = tr
     const answer = a[q.id] ?? null;
     if (q.type === 'choice') {
       const second = a[q.second.id] ?? null;
-      const option = agreeChoice(answer, second, q);
-      mainAction = option;
-      const judge = option === null ? 'unsure' : q.flags.includes(option) ? 'flags' : 'fine';
-      return { id: q.id, type: q.type, answer, second, option, verdict: 'unsure', judge0: judge, confirm: null, judge, answered: option !== null };
+      const strict = agreeChoice(answer, second, q);
+      const hinted = strict === null ? weakAgreeChoice(answer, second, q) : null;
+      const weak = hinted !== null && q.flags.includes(hinted);
+      mainAction = strict; // the inventory, the information lines and the log read the sure answer only
+      const option = strict ?? (weak ? hinted : null);
+      const judge = strict === null ? 'unsure' : q.flags.includes(strict) ? 'flags' : 'fine';
+      return {
+        id: q.id, type: q.type, answer, second, option, weak, verdict: 'unsure', judge0: judge, confirm: null, judge,
+        answered: option !== null,
+      };
     }
     const verdict = readNoul(answer);
     const judge0 = judgeOfVerdict(verdict, 'flags');

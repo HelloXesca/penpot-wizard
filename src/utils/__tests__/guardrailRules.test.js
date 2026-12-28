@@ -29,7 +29,7 @@ const APPENDIX_A = [
   ['J:structure', 'j-structure', 'opinion', 'composition', 'Unclear structure', 'W, H', 'W: S A; H: A'],
   ['J:pragnanz', 'j-pragnanz', 'opinion', 'composition', 'Hard to read at a glance', 'W, H', 'W: S A; H: A'],
   ['J:focal_point', 'j-focal-point', 'opinion', 'composition', 'No focal point', 'W, H', 'W: S A; H: A'],
-  ['J:main_action', 'j-main-action', 'opinion', 'composition', 'Unclear main action', 'W', 'W: S A'],
+  ['J:main_action', 'j-main-action', 'opinion', 'composition', 'Unclear main action', 'W, H', 'W: S A; H: A'],
   ['B-4', 'b-4', 'lint', 'readability', 'Low contrast', 'W', 'W: S A'],
   ['B-5', 'b-5', 'lint', 'readability', 'Type sizes too close', 'W (confirmed), H', 'W: S A; H: S'],
   ['Q-9', 'q-9', 'lint', 'readability', 'Small targets and text', 'W, H', 'W: S A; H: S'],
@@ -129,7 +129,7 @@ describe('SRS-20 AC-1 registry', () => {
       if (r.kind === 'breaker') { expect(breakers).toContain(r.id); expect(r.reports).toEqual(['issue', 'hint']); }
       else if (r.kind === 'finding') {
         expect(finding).toContain(r.id);
-        expect(r.reports).toEqual(r.id === 'J:main_action' ? ['warning'] : ['warning', 'hint']);
+        expect(r.reports).toEqual(['warning', 'hint']);
       } else { expect(r.kind).toBe('pair'); expect(pairs).toContain(r.id); expect(r.reports).toEqual(['warning', 'hint']); }
     }
     expect(opinion.filter((r) => r.kind === 'breaker')).toHaveLength(4);
@@ -156,13 +156,13 @@ describe('SRS-20 AC-1 registry', () => {
     }
   });
 
-  it('SRS-20 AC-1: reported levels: 30 Lint, 37 Opinion, 15 rules with one level', () => {
+  it('SRS-20 AC-1: reported levels: 30 Lint, 38 Opinion, 14 rules with one level', () => {
     const sum = (type) => GUARDRAIL_RULES.filter((r) => r.type === type).reduce((n, r) => n + r.reports.length, 0);
     expect(sum('lint')).toBe(30);
-    expect(sum('opinion')).toBe(37);
+    expect(sum('opinion')).toBe(38);
     const one = GUARDRAIL_RULES.filter((r) => r.reports.length === 1);
-    expect(one).toHaveLength(15);
-    expect(one.filter((r) => r.type !== 'lint').map((r) => r.id)).toEqual(['J:main_action']);
+    expect(one).toHaveLength(14);
+    expect(one.filter((r) => r.type !== 'lint')).toEqual([]);
     for (const r of GUARDRAIL_RULES) {
       expect(r.reports).toEqual(LEVELS.filter((l) => r.reports.includes(l)));
     }

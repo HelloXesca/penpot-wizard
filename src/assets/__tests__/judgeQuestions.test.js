@@ -3,7 +3,7 @@
 // What a machine cannot check (spike S-2 and review): one concern per question, positive phrasing
 // of the meaning, and that a rewording means the same as its original.
 import { describe, it, expect } from 'vitest'
-import { QUESTION_SET, FOLLOW_UP_SET, JUDGE_MODELS, DECISION_MODELS, QUESTION_VERSIONS, allQuestions, questionSetVersion, questionVersions, questionVersion } from '@/assets/judgeQuestions'
+import { QUESTION_SET, FOLLOW_UP_SET, JUDGE_MODELS, DECISION_MODELS, QUESTION_VERSIONS, allQuestions, questionSetVersion, questionVersions, questionVersion, WEAK_CHOICE_CONFIDENCE } from '@/assets/judgeQuestions'
 import { VARIANT_EFFECTS } from '@/assets/findingTexts'
 import { GUARDRAIL_RULES } from '@/utils/guardrailRules'
 import { impactQuestion } from '@/utils/judgeImpact'
@@ -289,6 +289,14 @@ describe('SRS-24 AC-29 a version per question', () => {
     expect(questionVersion('structure')).toBe(QUESTION_VERSIONS.structure)
     expect(questionVersion('blank')).toBe(version)
     expect(questionVersion('constructor')).toBe(version)
+  })
+
+  it('SRS-24 AC-33 D-15: the lower limit of the Hint is 0.5 and outside the versioned set, so it brings nothing back', () => {
+    expect(WEAK_CHOICE_CONFIDENCE).toBe(0.5)
+    expect(Object.values(QUESTION_SET.thresholds)).not.toContain(WEAK_CHOICE_CONFIDENCE)
+    expect(Object.keys(QUESTION_SET.thresholds)).toEqual(['yes', 'no', 'confidence', 'good', 'poor', 'choiceConfidence'])
+    expect(QUESTION_SET.version).toBe('1.6d28e2')
+    expect(QUESTION_VERSIONS.main_action).toBe('q89i12m')
   })
 
   it('SRS-24 AC-29: a new wording changes the version of that question only', () => {

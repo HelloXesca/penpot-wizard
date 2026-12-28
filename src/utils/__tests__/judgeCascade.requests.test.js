@@ -4,7 +4,7 @@
 import '@/stores/__tests__/beautyMemoryStorage'; // Node 26 hides jsdom's localStorage: install a MemoryStorage first
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
-  runCascade, buildContext, cleanContextValue, cacheKey, createJudgeCache, judgeCache, CACHE_MAX, RUN_LIMIT_MS,
+  runCascade, buildContext, cleanContextValue, cacheKey, createJudgeCache, judgeCache, CACHE_MAX, RUN_LIMIT_MS, categoryIsName,
 } from '../judgeCascade';
 import { DecisionError } from '../decisionClient';
 import { opinionImpactQuestions } from '../judgeFollowUp';
@@ -393,5 +393,20 @@ describe('SRS-16 AC-13 the session cache (FR-14)', () => {
     expect(key.length).toBeLessThan(200);
     judgeCache.clear();
     spy.mockRestore();
+  });
+});
+
+describe('SRS-24 AC-36 the category and the names of the screen (FR-9.15)', () => {
+  it('SRS-24 AC-36 whole equality after NFKC, lower case, without spaces and punctuation', () => {
+    const table = [
+      ['Landing Page', 'landing-page', true], ['LANDING  PAGE!', 'Landing page', true], ['\uFF2C\uFF41\uFF4E\uFF44\uFF49\uFF4E\uFF47 \uFF50\uFF41\uFF47\uFF45', 'Landing page', true],
+      ['Главная', 'главная!', true], ['登录 页面', '登录页面', true], ['หน้า แรก', 'หน้าแรก', true],
+      ['Pricing', 'Pricing page', false], ['Landing page', 'A1 Landing page', false], ['!!!', '\u2014', false], ['Página 1', 'pagina 1', false],
+      [7, '7', false], [null, 'null', false], ['', '', false], ['x', undefined, false],
+    ];
+    for (const [category, name, expected] of table) expect(categoryIsName(category, [name]), `${category} / ${name}`).toBe(expected);
+    expect(categoryIsName('Home', ['Other', 'home'])).toBe(true);
+    expect(categoryIsName('Home', [])).toBe(false);
+    expect(categoryIsName('Home')).toBe(false);
   });
 });

@@ -10,6 +10,7 @@ import { opinionImpactQuestions } from '../judgeFollowUp';
 import { firstLookQuestions } from '../judgeFirstLook';
 import { QUESTION_SET } from '@/assets/judgeQuestions';
 import { answeredQuestions } from '../opinionList';
+import { judgeDiagnostic } from '../judgeDiagnostic';
 import { judgeResultText, JUDGE_MESSAGES } from '../judgeBlock';
 import { rng } from '@/plugin/__tests__/beautyFixtures';
 import { fakeDeps, finding, lintOf, noNetwork, score, OMIT } from './judgeCascadeFixtures';
@@ -944,6 +945,47 @@ describe('SRS-24 AC-24 the first request', () => {
     expect(row(b.r, 'main_action')).toMatchObject({ judge: 'unsure', outcome: 'nothing', confirm: null });
   });
 
+  it('SRS-24 AC-33: a weak agreement on a fault is Unsure: not asked again, no follow-up', async () => {
+    const answers = { main_action: choice('several_compete', 0.76), main_action_b: choice('several_compete', 0.7), structure_twin: noul(0.5) };
+    const { r, calls } = await go({ fx: { answers } });
+    expect(row(r, 'main_action')).toMatchObject({ outcome: 'unsureItem', option: 'several_compete', weak: true, confirm: null });
+    expect(row(r, 'main_action').detail).toBeUndefined();
+    expect(stageCalls(calls, 'J-4').flatMap((c) => c.names).filter((n) => n.startsWith('main_action'))).toEqual([]);
+    expect(r.followUp?.asked ?? []).not.toContain('main_action');
+    const stopped = await go({ fx: { answers: { ...answers, overlap: noul(0.9) } } });
+    expect(row(stopped.r, 'main_action').outcome).toBe('nothing');
+    const sure = await go({ fx: { answers: { main_action: choice('several_compete', 0.9), main_action_b: choice('several_compete', 0.3) } } });
+    expect(row(sure.r, 'main_action').outcome).toBe('perceptual');
+    const differ = await go({ fx: { answers: { main_action: choice('several_compete', 0.76), main_action_b: choice('hard_to_find', 0.7) } } });
+    expect(row(differ.r, 'main_action').outcome).toBe('nothing');
+    const muted = fakeDeps({ answers: { ...answers, screen_kind: choice('collection') } });
+    const out = await runCascade({ ...base, deps: { ...muted.deps, routesOn: true } });
+    expect(row(out, 'main_action').outcome).toBe('nothing');
+  });
+
+  it('SRS-24 AC-33: below 0.5 with none of 0.8 gives nothing and asks nothing more; one of 0.8 is a Warning', async () => {
+    const two = (a, b) => ({ main_action: choice('several_compete', a), main_action_b: choice('several_compete', b) });
+    const low = await go({ fx: { answers: two(0.499, 0.79) } });
+    expect(row(low.r, 'main_action')).toMatchObject({ outcome: 'nothing', weak: false, answered: false });
+    expect(row(low.r, 'main_action').detail).toBeUndefined();
+    for (const stage of ['J-4', 'J-5']) {
+      expect(stageCalls(low.calls, stage).flatMap((c) => c.names).filter((n) => n.includes('main_action'))).toEqual([]);
+    }
+    expect(low.r.followUp?.asked ?? []).not.toContain('main_action');
+    const sure = await go({ fx: { answers: two(0.49, 0.8) } });
+    expect(row(sure.r, 'main_action').outcome).toBe('perceptual');
+  });
+
+  it('SRS-24 AC-39: after a J-4 that was sent and failed the lines say "no second reading", not that nothing was asked', async () => {
+    const answers = { overlap: noul(0.5), structure_twin: noul(0.5) };
+    const { r, calls } = await go({ fx: { answers, failOn: (c) => (c.stage === 'J-4' ? new DecisionError('http', 'x') : null) } });
+    expect(stageCalls(calls, 'J-4')).toHaveLength(1);
+    const lines = judgeDiagnostic(r);
+    expect(lines).toContain('overlap: unsure at 0.50, no second reading, kept as unsure');
+    expect(lines.find((l) => l.startsWith('structure: '))).toContain(', no second reading, ');
+    expect(lines.join('\n')).not.toContain('not asked');
+  });
+
   it('SRS-24 AC-28: without breakers the finding questions still make J-1; with neither there is none', async () => {
     const a = await go({ args: { ask: { breakers: [], findings: ['stray'] } } });
     expect(stageCalls(a.calls, 'J-1')[0].names.slice(0, 4)).toEqual(['stray', ...PICTURE]);
@@ -1142,5 +1184,43 @@ describe('SRS-24 NFR-1: what the first look may not take with it', () => {
     await runCascade({ ...base, deps: f.deps });
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ shapeIds: ['screen'], withTree: true }));
     spy.mockRestore();
+  });
+});
+
+describe('SRS-24 AC-36 a category that is the screen\'s name is ignored (FR-9.15)', () => {
+  const context = { medium: 'website', category: 'Pricing page', mood: 'calm' };
+  const named = {
+    'the name the tool found': { args: { screenName: 'pricing-page' } },
+    'the name the lint read': { fx: { lint: lintOf([], { units: [{ id: 'screen', name: 'Pricing Page' }] }) } },
+    'the name of the picture': { fx: { pictures: { screen: { name: 'Pricing page!' } } } },
+  };
+
+  for (const [what, { fx = {}, args = {} }] of Object.entries(named)) {
+    it(`SRS-24 AC-36 ${what}: not sent, not in the cache key, no typicality, and the result says so`, async () => {
+      const cache = createJudgeCache();
+      const { r, calls } = await go({ fx: { ...fx, cache }, args: { ...args, context } });
+      expect(calls.length).toBeGreaterThan(1);
+      for (const c of calls) expect(c.context).not.toContain('Category');
+      expect(calls.flatMap((c) => c.names)).not.toContain('typicality');
+      expect(r.context).toMatchObject({ medium: 'website', category: '', mood: 'calm' });
+      expect(r.categoryIgnored).toBe(true);
+      expect(judgeResultText({ run: r })).toContain(JUDGE_MESSAGES.categoryIgnored);
+      // the same cache keys as a run that was given no category
+      const second = await go({ fx: { ...fx, cache }, args: { ...args, context: { medium: 'website', mood: 'calm' } } });
+      expect(second.calls).toHaveLength(0);
+      expect(second.r).not.toHaveProperty('categoryIgnored');
+    });
+  }
+
+  it('SRS-24 AC-36 "Pricing" on the screen "Pricing page" is kept', async () => {
+    const { r, calls } = await go({
+      fx: { lint: lintOf([], { units: [{ id: 'screen', name: 'Pricing page' }] }), pictures: { screen: { name: 'Pricing page' } } },
+      args: { screenName: 'Pricing page', context: { ...context, category: 'Pricing' } },
+    });
+    for (const c of calls) expect(c.context).toContain('Category: Pricing.');
+    expect(calls.flatMap((c) => c.names)).toContain('typicality');
+    expect(r.context.category).toBe('Pricing');
+    expect(r).not.toHaveProperty('categoryIgnored');
+    expect(judgeResultText({ run: r })).not.toContain(JUDGE_MESSAGES.categoryIgnored);
   });
 });

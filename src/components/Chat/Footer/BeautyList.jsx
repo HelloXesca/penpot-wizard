@@ -7,7 +7,7 @@ import { $streamingMessage } from '@/stores/streamingMessageStore'
 import { requestDraft } from '@/stores/messageDraftStore'
 import { $guardrailsV2 } from '@/stores/settingsStore'
 import { lintWanted } from '@/utils/guardrailRouting'
-import { buildFixRequest } from '@/utils/beautySuggestions'
+import { buildFixRequest, fixRequestCards } from '@/utils/beautySuggestions'
 import styles from './BeautyRow.module.css'
 
 const LIMIT = 20
@@ -49,9 +49,12 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
   const byUnit = unitSwitch && !!result
   const checking = lint.status === 'checking'
 
+  // SRS-24 FR-6.5, D-16: the button and its text come from the same cards
+  const fixable = fixRequestCards([...view.issues, ...view.warnings])
+
   const ask = () => {
     if (streaming) return
-    requestDraft(buildFixRequest([...view.issues, ...view.warnings]))
+    requestDraft(buildFixRequest(fixable))
     onAsk?.()
   }
 
@@ -109,7 +112,7 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
           <Section title="Ignored" items={view.ignored} mode="ignored" />
         </Collapsible>
       )}
-      {view.issues.length + view.warnings.length > 0 && (
+      {fixable.length > 0 && (
         <div className={styles.footerBar}>
           <button
             type="button"

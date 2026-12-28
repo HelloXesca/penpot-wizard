@@ -620,3 +620,28 @@ describe('SRS-24 AC-4, AC-8 the follow-up of a run in the store', () => {
     expect(asked()).toEqual([])
   })
 })
+
+describe('SRS-24 AC-36 the category (FR-9.15)', () => {
+  it('SRS-24 AC-36 the board\'s name as category: not sent, not kept for the end-of-turn run, and the result says so', async () => {
+    const r = await run(IN('A', { category: 'screen a', mood: 'calm' }))
+    expect(world.fx.calls.length).toBeGreaterThan(0)
+    for (const c of world.fx.calls) expect(c.context).not.toContain('Category')
+    expect(J.lastJudgeContext('conv1')).toEqual({ medium: 'website', category: '', mood: 'calm' })
+    expect(r.payload.judgements.endsWith(JUDGE_MESSAGES.categoryIgnored)).toBe(true)
+  })
+
+  it('SRS-24 AC-36 the name is not kept even before the run has answered', async () => {
+    let seen = null
+    world.setFx({ answers: flagged() })
+    const { decide } = world.fx.deps
+    J.__setJudgeDeps({ ...world.fx.deps, decide: (a) => { seen ??= J.lastJudgeContext('conv1'); return decide(a) } })
+    await run(IN('A', { category: 'Screen A' }))
+    expect(seen).toEqual({ medium: 'website', category: undefined, mood: undefined })
+  })
+
+  it('SRS-24 AC-36 the schema asks for a kind of product, never the board\'s name', () => {
+    const d = tools.judgeTools[0].inputSchema.shape.category.description
+    expect(d).toContain('kind of product or business')
+    expect(d).toContain('Never the board\'s name')
+  })
+})

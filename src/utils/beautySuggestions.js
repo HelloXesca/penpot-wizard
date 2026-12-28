@@ -337,10 +337,18 @@ const safeId = (s) => String(s ?? '').replace(/[^A-Za-z0-9_-]/g, '');
 
 const levelOfCard = (f) => f.shownLevel ?? f.level; // SRS-24 FR-6.7: a confirmed hint is listed as a Warning
 
-/** The text for the message box: the Issues, then the Warnings, with their shape ids. Never hints (SRS-24 FR-6.5). */
+export const FIX_REQUEST_MAX = 20;
+
+/** SRS-24 FR-6.5, D-16: the cards the fix request holds: Issues, then Warnings, never one that is not confirmed (FR-6.6). */
+export function fixRequestCards(cards) {
+  const open = cards.filter((f) => !f.unconfirmed);
+  const at = (level) => open.filter((f) => levelOfCard(f) === level);
+  return [...at('issue'), ...at('warning')].slice(0, FIX_REQUEST_MAX);
+}
+
+/** The text for the message box: fixRequestCards with their shape ids. Never hints (SRS-24 FR-6.5). */
 export function buildFixRequest(cards) {
-  const issues = cards.filter((f) => levelOfCard(f) === 'issue');
-  const list = [...issues, ...cards.filter((f) => levelOfCard(f) === 'warning')].slice(0, 20);
+  const list = fixRequestCards(cards);
   if (!list.length) return '';
   const lines = list.map((f) => {
     const path = (f.owner?.path ?? []).join(' \u203a ');
@@ -359,5 +367,5 @@ export function buildFixRequest(cards) {
       .join(', ');
     return `- ${ruleName(f)}, ${path}: ${stop(f.message)}${fix}${impact} Shapes: ${shapes}`;
   });
-  return `Fix these beauty check ${issues.length ? 'issues and warnings' : 'warnings'}:\n${lines.join('\n')}`;
+  return `Fix these beauty check ${levelOfCard(list[0]) === 'issue' ? 'issues and warnings' : 'warnings'}:\n${lines.join('\n')}`;
 }

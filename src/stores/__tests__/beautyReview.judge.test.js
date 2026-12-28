@@ -560,3 +560,25 @@ describe('SRS-24 AC-25 FR-9.4: an almost empty picture at the end of the turn', 
     expect(judged.text.split(SEEN)).toHaveLength(2)
   })
 })
+
+describe('SRS-24 AC-36 the end-of-turn run and the category (FR-9.15)', () => {
+  it('SRS-24 AC-36 a kept category that is the name of the screen channel B judges is not sent, and stays kept', async () => {
+    await begin()
+    await runBeautyJudge({ shapeId: 'B', medium: 'website', category: 'Screen A' }, {})
+    setup({ findings: { A: [balanceFinding('A')], B: [] }, fx: { answers: flagged() } })
+    await R.endSuggestionTurn(DIRECTOR)
+    expect(world.fx.calls.length).toBeGreaterThan(0)
+    for (const c of world.fx.calls) expect(c.context).not.toContain('Category')
+    expect(J.lastJudgeContext('conv1').category).toBe('Screen A')
+  })
+})
+
+describe('SRS-24 AC-39 the end-of-turn review and the diagnostic (FR-8.4)', () => {
+  it('SRS-24 AC-39 the text of channel B holds no diagnostic line', async () => {
+    setup({ fx: { answers: flagged({ clash: noul(0.5), clash__r1: noul(0.5), clash__r2: noul(0.5) }) } })
+    const out = await decideAll()
+    expect(world.fx.calls.length).toBeGreaterThan(0)
+    expect(JSON.stringify(out)).toContain('beauty-judgements')
+    expect(JSON.stringify(out)).not.toMatch(/diagnostic|unsure at|not asked again|no second reading|not given/)
+  })
+})

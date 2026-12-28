@@ -424,6 +424,13 @@ export const QUESTION_VERSIONS = deepFreeze(questionVersions(CONTENT));
 /** The version a judgement key holds; the set's version for an id without one. */
 export const questionVersion = (id) => (Object.hasOwn(QUESTION_VERSIONS, id) ? QUESTION_VERSIONS[id] : QUESTION_SET.version);
 
+/**
+ * SRS-24 FR-9.8, D-15: both readings of `main_action` need at least this confidence for a Hint. Provisional until the
+ * test on real designs (S-2). Deliberately NOT in CONTENT.thresholds: the thresholds are in the version of every
+ * question (questionVersions), so adding it there would bring back everything the user closed.
+ */
+export const WEAK_CHOICE_CONFIDENCE = 0.5;
+
 // SRS-24 FR-2 to FR-5: the questions that follow up on a finding. Their own version, part of the cache key only,
 // never of a judgement key: it is deliberately outside CONTENT, so tuning them brings back nothing that was closed.
 // `problems`: the rule, or a variant of SRS-24 Appendix A, in plain words and without numbers. The levels are read

@@ -52,7 +52,7 @@ export const OPINION_EFFECTS = {
   'J:stretched': 'People and products look wrong, which reads as careless.',
 };
 
-/** SRS-24 Appendix C.2: What and Try of the finding questions. `uneven` has no Try: it comes from the cause. */
+/** SRS-24 Appendix C.2: What and Try of the finding questions. `uneven` has no Try of its own: its cause or the general advice gives it. */
 export const FINDING_QUESTION_TEXT = {
   placeholder: { what: 'Filler text or an empty image box is still there', fix: 'Replace it with real content' },
   cut_off: { what: 'A text or picture is cut off by its box', fix: 'Make the box larger or the content smaller' },
@@ -114,6 +114,26 @@ export const CAUSE_ADVICE = {
   },
   uneven: { loose_spacing: 'Use the spacing of the other parts', other_style: 'Apply the style of the rest' },
 };
+
+/** SRS-24 Appendix B.1: what to try while the cause is unclear. True whatever the cause is. No final full stop. */
+export const GENERAL_ADVICE = {
+  overlap: 'Move the parts apart until nothing is covered',
+  unreadable: 'Give the important text more contrast, more size or a plainer background',
+  clash: 'Use fewer strong colours next to each other',
+  broken: 'Put each part back in its place and make its box fit',
+  structure: 'Group related parts and line the groups up',
+  engagement: 'Give the screen one strong element: a visual, a heading or an accent colour',
+  colour: 'Use a palette that fits the mood, with clear contrast between its levels',
+  craft: 'Use the same spacing, text styles and shapes throughout',
+  proximity: 'Put related items closer together and unrelated ones further apart',
+  similarity: 'Give elements with the same role the same look',
+  figure_ground: 'Make the main elements stand out more from the background',
+  pragnanz: 'Arrange the parts into one simple layout',
+  focal_point: 'Make one element clearly stronger than the rest',
+  uneven: 'Finish that part like the rest of the screen',
+};
+export const GENERAL_ADVICE_MAX_CHARS = 80;
+export const generalAdvice = (question) => (Object.hasOwn(GENERAL_ADVICE, question) ? GENERAL_ADVICE[question] : null);
 
 /** `{ what, fix }` of a known cause, or null. The What has one source: the versioned data, since it goes to the model. */
 export function causeText(question, cause) {

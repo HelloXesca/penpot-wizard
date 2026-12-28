@@ -110,8 +110,7 @@ function buildOpinion() {
   const entries = [
     ...QUESTION_SET.breakers.map((q) => ({ q, kind: 'breaker', reports: ['issue', 'hint'] })),
     ...pairs.map((q) => ({ q, kind: 'pair', reports: ['warning', 'hint'] })),
-    // SRS-24 FR-9.8: `main_action` is asked twice already, so it has no Hint level
-    ...QUESTION_SET.firstLook.findings.map((q) => ({ q, kind: 'finding', reports: q.type === 'choice' ? ['warning'] : ['warning', 'hint'] })),
+    ...QUESTION_SET.firstLook.findings.map((q) => ({ q, kind: 'finding', reports: ['warning', 'hint'] })),
   ];
   const known = new Set(entries.map((e) => e.q.id));
   for (const k of Object.keys(OPINION_INFO)) if (!known.has(k)) throw new Error(`guardrailRules: ${k} is not a breaker, a pair or a finding question`);

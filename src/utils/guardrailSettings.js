@@ -136,6 +136,27 @@ export function newRulesFollow(v2) {
 }
 
 /**
+ * SRS-24 FR-6.8 (v1.1): `main_action` got a Hint level. Decided per column (Show me, Send, End): its Hint switch is
+ * stored off when its Warning switch of that column is off, or when no older Opinion rule (not a finding question) has
+ * a Hint switch of that column on. So no route starts to ask it. It never turns a switch on. Pure and idempotent; the
+ * same value back when nothing changes. Quint hintVal.
+ */
+export const NEW_HINT_RULES = Object.freeze(['J:main_action']);
+
+export function newHintFollows(v2) {
+  const older = GUARDRAIL_RULES.filter((r) => r.type === 'opinion' && r.kind !== 'finding' && r.reports.includes('hint'));
+  let next = v2;
+  for (const column of COLUMNS) {
+    const olderOff = older.every((r) => !levelSwitch(v2, r.id, 'hint', column));
+    for (const id of NEW_HINT_RULES) {
+      if (!olderOff && levelSwitch(v2, id, 'warning', column)) continue;
+      if (levelSwitch(next, id, 'hint', column)) next = withLevelSwitch(next, id, 'hint', column, false);
+    }
+  }
+  return next;
+}
+
+/**
  * FR-11.2 to FR-11.4: today's settings (the output of decodeGuardrails) to the v2 deltas, and the decision model.
  * All three levels of every rule are migrated, reported or not. `attachPicture` is not migrated (FR-7: a picture always goes with findings).
  */

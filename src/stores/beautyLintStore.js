@@ -109,14 +109,16 @@ function isVisible(f, v2, file, opinion) {
 }
 
 // SRS-24 FR-9.7: on each screen one fault is one card. Only the shown entries merge, so a hidden host takes nothing.
+// A not-confirmed entry (FR-6.6) and a current one never merge: an old opinion must not speak as current.
 function opinionCards(entries) {
   const screens = new Map();
   for (const e of entries) screens.set(e.screenId, [...(screens.get(e.screenId) ?? []), e]);
   const gone = new Set();
   const hostOf = new Map(); // host entry -> the `main_action` entry whose words its card takes
   const also = new Map(); // the `uneven` entry -> what else was seen at its part
+  const isProblem = (e) => e.outcome === 'breaker' || e.outcome === 'perceptual';
   for (const list of screens.values()) {
-    const { merged } = mergeProblems(list, (e) => e.question, (e) => e.outcome === 'breaker' || e.outcome === 'perceptual');
+    const merged = [true, false].flatMap((old) => mergeProblems(list.filter((e) => !!e.unconfirmed === old), (e) => e.question, isProblem).merged);
     for (const { dropped, host } of merged) {
       gone.add(dropped);
       // FR-9.7: as the cause of `focal_point`, so only while its own cause is unclear
@@ -152,7 +154,9 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
   const info = showWanted(v2, 'opinion') ? Object.values(opinion.info ?? {}).filter(onPage) : [];
   // SRS-24 FR-4.6: within one level the High impacts come first; the others keep their order
   const byImpact = (cards, levelOf) => highFirst(cards, levelOf, (c) => c.impact === 'high');
-  const section = (level) => byImpact([...visible.filter((f) => f.shownLevel === level), ...judged.filter((f) => f.level === level)], () => level);
+  // FR-6.6: then the not-confirmed cards go last, whatever their impact (lint cards never have the field)
+  const oldLast = (cards, levelOf) => highFirst(cards, levelOf, (c) => !c.unconfirmed);
+  const section = (level) => oldLast(byImpact([...visible.filter((f) => f.shownLevel === level), ...judged.filter((f) => f.level === level)], () => level), () => level);
   const issues = section('issue');
   const warnings = section('warning');
   const hints = section('hint');
@@ -175,7 +179,7 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
     dismissed.push({ key, rule: d.rule, name: rule?.name, level: 'judge', message: rule?.summary.replace(/\.$/, '') ?? 'A judgement of the design judge', owner: { path }, shapes: [], dismissReason: d.reason, judge: true });
   }
   const counts = { issues: issues.length, warnings: warnings.length, hints: hints.length };
-  if (!result) return { visible, issues, warnings, hints, ignored, dismissed, counts, scopeLine: '', tree: [], loose: judged, info };
+  if (!result) return { visible, issues, warnings, hints, ignored, dismissed, counts, scopeLine: '', tree: [], loose: oldLast(judged, (f) => f.level), info };
 
   const inScope = result.units.filter((u) => u.inScope).length;
   const where = result.scope.kind === 'selection'
@@ -197,9 +201,10 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
     u.findings.push(f);
     for (let p = byId.get(u.parentId); p; p = byId.get(p.parentId)) p.below[k] += 1;
   }
-  for (const u of byId.values()) u.findings = byImpact(u.findings, (f) => f.shownLevel ?? f.level);
+  const levelOf = (f) => f.shownLevel ?? f.level;
+  for (const u of byId.values()) u.findings = oldLast(byImpact(u.findings, levelOf), levelOf);
   const tree = [...byId.values()].filter((u) => u.owned.warnings + u.owned.hints + u.below.warnings + u.below.hints > 0);
-  return { visible, issues, warnings, hints, ignored, dismissed, counts, scopeLine, tree, loose, info };
+  return { visible, issues, warnings, hints, ignored, dismissed, counts, scopeLine, tree, loose: oldLast(loose, (f) => f.level), info };
 }
 
 // The view depends on the result object only, so a status flip (checking, idle) rebuilds nothing.

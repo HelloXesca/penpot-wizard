@@ -11,7 +11,7 @@
 import { $guardrailsV2, $describeSeen } from '@/stores/settingsStore';
 import { opinionGateNow, opinionRunsNow } from '@/stores/guardrailRoutingStore';
 import { $beautyFile, lintNow, getSuggestionContext, recordGiven, givenThisMessage, countJudge, countImpact, recordOpinionRun, opinionRunTarget, opinionRunCurrent } from '@/stores/beautyLintStore';
-import { runCascade } from '@/utils/judgeCascade';
+import { runCascade, categoryIsName } from '@/utils/judgeCascade';
 import { lintRuleIds, askSet, rulesOffNames, JUDGE_CHANNEL_ROUTE } from '@/utils/guardrailRouting';
 import {
   collectJudgements, formatJudgementsBlock, impactSection, unitFingerprint, givenRecord, judgeResultText, summaryLine, judgeRuleId,
@@ -73,7 +73,8 @@ export async function runJudge(a) {
   const target = opinionRunTarget(); // FR-6.6: the list gets this run only while this file is open
   judged.add(screenId);
   const key = conversationId ?? 'none';
-  if (channel === 'A' && a.context) lastContext.set(key, { medium: a.context.medium, category: a.context.category, mood: a.context.mood });
+  // SRS-24 FR-9.15: a category that is the screen's name is not kept for channel B
+  if (channel === 'A' && a.context) lastContext.set(key, { medium: a.context.medium, category: categoryIsName(a.context.category, [a.screenName]) ? undefined : a.context.category, mood: a.context.mood });
   let lintReply = null;
   const lint = async (id) => {
     const reply = await lintNow({ shapeIds: [id], rules: lintRuleIds($guardrailsV2.get()), withTree: true });
@@ -86,7 +87,7 @@ export async function runJudge(a) {
   let run;
   try {
     run = await runCascade({
-      screenId, judge, route, context: a.context, signal, ask,
+      screenId, screenName: a.screenName, judge, route, context: a.context, signal, ask,
       // SRS-24 FR-1: the follow-up stops when the file the run started on is gone
       deps: { ...deps, lint, isEnabled: () => opinionRunsNow() && wanted(), followWanted: () => opinionRunCurrent(target) },
     });
@@ -139,7 +140,7 @@ export async function runJudge(a) {
     const screen = { id: screenId, name: lintReply?.units?.find((u) => u.id === screenId)?.name ?? run.picture?.name ?? a.screenName ?? 'Screen' };
     // SRS-24 FR-6.6: the list gets the run whatever Send and End say; Show me decides in the view (FR-6.9: no run of its own)
     recordOpinionRun({ run, screen, pageId: lintReply?.scope?.pageId ?? null, fingerprint, startedAt, target });
-    const { items } = collectJudgements(run, {
+    const { items, leftOut } = collectJudgements(run, {
       channel, v2, ignored: file.ignored, dismissed: file.dismissed, context: suggestionContext,
       givenThisMessage: givenThisMessage(), screen, fingerprint,
     });
@@ -149,7 +150,7 @@ export async function runJudge(a) {
       run, screenName: screen.name, channel, section: channel === 'A' ? impacts : null,
     });
     return {
-      run, items, given, absorbed, block, more, screenName: screen.name,
+      run, items, given, absorbed, block, more, leftOut, screenName: screen.name,
       text: judgeResultText({ run, block, rulesOff: channel === 'A' ? rulesOffNames(v2, 'opinion') : [], impact: section.text }),
       summary: summaryLine(run, given.length, cost), records: given.map(givenRecord), impactGiven: section.given, cost,
     };

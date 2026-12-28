@@ -8,7 +8,7 @@ import { page, board, text, rect, button, rng } from '@/plugin/__tests__/beautyF
 import { ruleName } from '@/utils/beautyRulesInfo'
 import { effectOf } from '@/assets/findingTexts'
 import { lintFixtures } from '@/utils/guardrailExportFixtures'
-import { eligibleSuggestions, formatSuggestionsBlock, isUnitLevel, inSubtree, buildFixRequest, cleanLine, SUGGESTION_MAX_CHARS,
+import { eligibleSuggestions, formatSuggestionsBlock, isUnitLevel, inSubtree, buildFixRequest, fixRequestCards, cleanLine, SUGGESTION_MAX_CHARS,
   turnChecks, allFindingsForCheck, formatCheckBlock, leftOutNote, CHECK_MAX_CHARS, LINE_MAX_CHARS, CHECK_MAX, SUGGESTION_MAX } from '@/utils/beautySuggestions'
 
 const V2 = v2Old(null, { judge: true }) // Opinion on, so the confirmed Warning of B-8 is routed
@@ -165,6 +165,43 @@ describe('SRS-24 AC-15 the fix request with Opinion findings (FR-6.5)', () => {
     expect(lines).toHaveLength(20)
     expect(lines.filter((l) => l.includes('(opinion'))).toHaveLength(8)
     expect(lines.slice(0, 8).every((l) => l.includes('(opinion'))).toBe(true)
+  })
+})
+
+describe('SRS-24 AC-15 the fix request leaves out what is not confirmed (FR-6.5, D-16)', () => {
+  const op = (level, over = {}) => ({
+    key: 'j1', rule: 'J:clash', level, opinion: true, name: 'Colours clash', message: 'Some colours clash with each other',
+    owner: { id: 'A', name: 'Screen A', path: ['Screen A'] }, shapes: [{ id: 'A', name: 'Screen A' }], ...over,
+  })
+  const nc = (level = 'warning') => op(level, { unconfirmed: true })
+  const lines = (cards) => buildFixRequest(cards).split('\n').slice(1)
+
+  it('SRS-24 AC-15: only not-confirmed cards give no request', () => {
+    const cards = [nc('issue'), nc()]
+    expect(buildFixRequest(cards)).toBe('')
+    expect(fixRequestCards(cards)).toEqual([])
+  })
+
+  it('SRS-24 AC-15: a not-confirmed Issue is not named in the first line', () => {
+    const text = buildFixRequest([nc('issue'), f('k1')])
+    expect(text.split('\n')[0]).toBe('Fix these beauty check warnings:')
+    expect(text.split('\n')).toHaveLength(2)
+  })
+
+  it('SRS-24 AC-15: a card left out takes none of the 20 places', () => {
+    const current = [f('a'), f('b'), f('c')]
+    expect(lines([...Array.from({ length: 20 }, () => nc()), ...current])).toHaveLength(3)
+    const mixed = [...Array.from({ length: 25 }, (_, i) => f(`w${i}`)), ...Array.from({ length: 5 }, () => nc('issue'))]
+    expect(lines(mixed)).toHaveLength(20)
+    expect(buildFixRequest(mixed)).not.toContain('(opinion')
+  })
+
+  it('SRS-24 AC-15: out of date and confirmed cards are kept, and the choice is idempotent', () => {
+    const stale = op('warning', { stale: true })
+    const confirmed = f('k2', { level: 'hint', shownLevel: 'warning', confirmed: true })
+    const cards = [nc(), stale, confirmed, op('issue')]
+    expect(fixRequestCards(cards)).toEqual([cards[3], stale, confirmed])
+    expect(buildFixRequest(fixRequestCards(cards))).toBe(buildFixRequest(cards))
   })
 })
 

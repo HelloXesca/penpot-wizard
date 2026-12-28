@@ -66,13 +66,13 @@ Each question is asked twice, with the answers in another order. When the two re
 
 ## The list under the message box
 
-Findings that have **Show me** on appear in a list under the message box. Open it to see each finding with why it matters and, when it is known, a short fix. With Lint off, the list holds Opinion findings only.
+Findings that have **Show me** on appear in a list under the message box. Open it to see each finding with why it matters and, when there is one, a short fix. An Opinion Issue or Warning always has one; while the cause is not known it is a general one. An Opinion Hint has none. With Lint off, the list holds Opinion findings only. When a later check asks about an Opinion finding again and gets no clear answer, the finding stays, marked "Not confirmed by the latest review", below the others.
 
 After the decision model has looked at a screen, a lint finding can also say its **impact**: how noticeable it is, High, Medium or Low. It is not a level: it never turns a Hint into a Warning, and a Low impact is no reason to skip a finding. Within one level, High findings come first. It is shown only when it is known, and only until the finding changes or the file is closed.
 
 - **Show** selects the shape in Penpot.
 - **Ignore** marks a finding as not a problem, or hides it for now.
-- **Ask the agent to fix these** puts a request for the open findings in the message box.
+- **Ask the agent to fix these** puts a request for the open Issues and Warnings in the message box, at most 20. Findings marked "Not confirmed by the latest review" are left out; with only those left, the button is not shown.
 - **Restore** brings back a finding you ignored, or one the agent dismissed. You see the agent's reason.
 
 ## The decision model

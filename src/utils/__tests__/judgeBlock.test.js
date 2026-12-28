@@ -9,7 +9,7 @@ import {
 } from '../judgeBlock';
 import { BREAKER } from '../judgeCascade';
 import { toAgent } from '../judgeCombine';
-import { withLevelSwitch, withTypeOn } from '../guardrailSettings';
+import { withLevelSwitch, withTypeOn, emptyGuardrailsV2 } from '../guardrailSettings';
 import { questionVersion, QUESTION_SET } from '@/assets/judgeQuestions';
 import { page, board, rect, text, solid } from '@/plugin/__tests__/beautyFixtures';
 import { eligibleSuggestions } from '../beautySuggestions';
@@ -881,7 +881,8 @@ describe('SRS-24 the first look in the judgements block', () => {
     const items = collect(runOf({ pairs: [pairRow('craft', 0.1, 0.9)], findingQuestions: [found('uneven')] })).items
       .map((x) => (x.question === 'craft' ? { ...x, text: 'x', data: { ids: x.data.ids } } : x));
     const lay = (list, over = {}) => formatJudgementsBlock(list, { run: runOf(), screenName: 'Home', channel: 'B', ...over });
-    const alone = lay(items.filter((x) => x.question === 'craft'));
+    // the size is that of the line without the general advice, which gives way first (FR-7.4)
+    const alone = lay(items.filter((x) => x.question === 'craft'), { general: false });
     const tight = lay(items, { section: taking(4000 - alone.block.length) });
     expect([tight.given.map((x) => x.question), tight.block]).toEqual([['craft'], alone.block]);
     expect(lay(items).given.map((x) => x.question)).toEqual(['uneven']);
@@ -1041,5 +1042,35 @@ describe('SRS-24 the first look in the judgements block', () => {
       expect(text).not.toMatch(/\d/);
     }
     expect(judgeResultText({ run: runOf({ status: 'failed', failure: { stage: 'J-1', kind: 'timeout' } }) })).toContain(JUDGE_MESSAGES.failed('J-1'));
+  });
+});
+
+describe('SRS-24 AC-33 the Hint line of main_action', () => {
+  const weak = (option = 'several_compete') => ({
+    id: 'main_action', type: 'choice', option, weak: true, confirm: null, judge: 'unsure', answered: true, outcome: 'unsureItem',
+  });
+  const defaults = { v2: emptyGuardrailsV2() };
+
+  it('SRS-24 AC-33: the line asks by the option and holds no number; on request only while Hint End is off', () => {
+    for (const [option, words] of [['several_compete', 'do several actions look equally important?'], ['hard_to_find', 'is the main action hard to find?']]) {
+      const b = block(runOf({ findingQuestions: [weak(option)] }), defaults, 'A');
+      expect(linesOf(b.block)[0]).toContain(`Unsure (Hint), Home: ${words} (two readings agree, neither is sure).`);
+      expect(linesOf(b.block)[0]).not.toContain('Try:');
+      expect(jsonOf(linesOf(b.block)[0])).toEqual({ ids: ['screen'], choice: option });
+    }
+    expect(collect(runOf({ findingQuestions: [weak()] }), { ...defaults, channel: 'B' }).items).toEqual([]);
+  });
+
+  it('SRS-24 AC-33: it counts against UNSURE_MAX', () => {
+    const pairs = ['structure', 'pragnanz', 'proximity'].map((id) => pairRow(id, 0.5, 0.5, 'unsureItem'));
+    const b = block(runOf({ pairs, findingQuestions: [weak()] }), defaults, 'A');
+    expect(linesOf(b.block)).toHaveLength(UNSURE_MAX);
+    expect(b.block).not.toContain('two readings agree');
+  });
+
+  it('SRS-24 AC-33: it is not merged into focal_point: both lines stay', () => {
+    const b = block(runOf({ pairs: [pairRow('focal_point', 0.1, 0.9)], findingQuestions: [weak()] }), defaults, 'A');
+    expect(linesOf(b.block)).toHaveLength(2);
+    expect(b.block).not.toContain('; also ');
   });
 });

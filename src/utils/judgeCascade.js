@@ -58,6 +58,15 @@ const MEDIUM_LABEL = { website: 'website', app: 'app screen', ad: 'ad', poster: 
 
 // ---------------------------------------------------------------- context (FR-4.2)
 
+/** Letters, digits and marks of any script, NFKC, lower case. '' for a non-string. */
+export const nameKey = (s) => (typeof s === 'string' ? s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, '') : '');
+
+/** SRS-24 FR-9.15: is the category one of the screen's names? Whole equality; an empty key matches nothing. */
+export function categoryIsName(category, names) {
+  const k = nameKey(category);
+  return k !== '' && (names ?? []).some((n) => nameKey(n) === k);
+}
+
 /** One line, no angle brackets or double quotes, at most 80 characters. Non-strings give ''. */
 export function cleanContextValue(v) {
   if (typeof v !== 'string') return '';
@@ -202,6 +211,7 @@ function defaultLintDep() {
  * One run on one screen. Never throws, never rejects.
  * @param {{ screenId: string, judge: 'jev'|'luna', route: 'openrouter'|'openai',
  *           context?: { medium?: string, category?: string, mood?: string },
+ *           screenName?: string,  // SRS-24 FR-9.15: the name the caller found; the lint's and the picture's are tested too
  *           ask?: { breakers?: string[], pairs?: string[], findings?: string[], checkRules?: string[], inventory?: false,
  *                  impact?: false, followUp?: false },
  *           signal?: AbortSignal, deps?: object }} a
@@ -217,7 +227,16 @@ export async function runCascade(a) {
   const judge = args.judge;
   const route = args.route;
   const signal = args.signal;
-  const ctx = buildContext(isPlain(args.context) ? { medium: args.context.medium, category: args.context.category, mood: args.context.mood } : {});
+  const rawCtx = isPlain(args.context) ? { medium: args.context.medium, category: args.context.category, mood: args.context.mood } : {};
+  let ctx = buildContext(rawCtx);
+  // SRS-24 FR-9.15: a category that is a name of the screen is as if none was given; every name is tested before the first request
+  let categoryIgnored = false;
+  const dropCategory = (name) => {
+    if (categoryIgnored || !ctx.category || !categoryIsName(rawCtx.category, [name])) return;
+    categoryIgnored = true;
+    ctx = buildContext({ medium: rawCtx.medium, mood: rawCtx.mood });
+  };
+  dropCategory(args.screenName);
   const inj = isPlain(args.deps) ? args.deps : {};
   // SRS-20 FR-6.3, FR-6.4: the questions this run may ask; a missing field means all
   const askArg = isPlain(args.ask) ? args.ask : {};
@@ -481,6 +500,7 @@ export async function runCascade(a) {
       S.lintInfo = { ok: false, reason: 'failed', truncated: false, dropped: 0, findings: 0 };
     } else {
       S.lint = lint;
+      dropCategory(lint.units?.find((u) => u?.id === screenId)?.name);
       S.lintInfo = { ok: true, reason: null, truncated: !!lint.truncated, dropped: num(lint.dropped) ?? 0, findings: lint.findings.length };
       const measured = askChecks ? { ...lint, findings: lint.findings.filter((f) => askChecks.includes(f?.rule)) } : lint;
       S.measured = measured;
@@ -499,6 +519,7 @@ export async function runCascade(a) {
     const pic = await safePicture({ kind: 'screen', shapeId: screenId });
     if (!pic?.ok || !fitsLimits(pic)) throw new StageFail(pic?.ok ? 'size' : (pic?.reason ?? 'error'));
     S.screenPic = pic;
+    dropCategory(pic.name);
 
     // J-1 (FR-3.2, FR-3.3): made when a breaker or a finding question is asked (SRS-24 FR-9.9), so a breaker that is not
     // asked never stops the run (FR-6.4). The picture and inventory questions of SRS-24 go with it and never cause it.
@@ -662,7 +683,8 @@ export async function runCascade(a) {
       ...S.breakers.filter((b) => b.judge0 === 'unsure').map((b) => ({ kind: 'breaker', id: b.id, row: b })),
       ...S.pairs.filter((p) => needsConfirm(p.pair0)).map((p) => ({ kind: 'pair', id: p.id, row: p })),
       // SRS-24 FR-9.8: after today's items, so a finding question never takes their place. `main_action` was asked
-      // twice already, and a question with no answer at all is not an unsure one (NFR-1)
+      // twice already (a weak agreement is not asked again), and a question with no answer at all is not an unsure one
+      // (NFR-1)
       ...(S.look?.findings ?? []).filter((f) => f.type === 'noul' && f.judge0 === 'unsure' && f.answer !== null && !f.muted)
         .map((f) => ({ kind: 'finding', id: f.id, row: f })),
     ];
@@ -880,8 +902,8 @@ export async function runCascade(a) {
   function findingOutcome(row) {
     if (S.notJudged || row.muted) return 'nothing';
     if (row.judge === 'flags') return 'perceptual';
-    // a stopped run gives no unsure answer; `main_action` has no Hint level; no answer is no judgement
-    if (S.breakerStopped || row.type === 'choice' || row.answer === null) return 'nothing';
+    // a stopped run gives no unsure answer; no answer is no judgement; two readings of `main_action` that differ are none
+    if (S.breakerStopped || row.answer === null || (row.type === 'choice' && !row.weak)) return 'nothing';
     return combine('fine', row.judge);
   }
 
@@ -929,6 +951,7 @@ export async function runCascade(a) {
     const sum = (k) => usages.reduce((n, e) => n + (num(e.usage?.[k]) ?? 0), 0);
     return {
       status, judge, route, version: QUESTION_SET.version, screenId, context: ctx,
+      ...(categoryIgnored ? { categoryIgnored: true } : {}),
       stages: [...S.stages], breakerStopped: S.breakerStopped, failure: S.failure, ...limitOf(S.limit),
       lint: S.lintInfo,
       picture: dead || !S.screenPic ? null : {

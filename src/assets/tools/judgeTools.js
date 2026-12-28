@@ -9,6 +9,7 @@ import { takeTurnBudget, TURN_LIMITS } from '@/stores/turnBudget';
 import { judgeAvailability, resolveScreen, runJudge, recordJudgements, recordImpactNotes } from '@/stores/judgeStore';
 import { MEDIA } from '@/utils/judgeCascade';
 import { JUDGE_MESSAGES } from '@/utils/judgeBlock';
+import { judgeDiagnostic } from '@/utils/judgeDiagnostic';
 import { guardrailPictureFor, withPictureLine, pictureParts, guardrailToModelOutput } from '@/utils/guardrailPicture';
 
 export const JUDGE_TOOL_IDS = ['beauty-judge'];
@@ -57,6 +58,9 @@ export async function runBeautyJudge({ shapeId, medium, category, mood } = {}, o
       : {};
     const dead = r.run.status === 'off' || r.run.status === 'aborted';
     const limit = r.run.failure?.limit ?? r.run.limit; // SRS-24 R-17
+    // SRS-24 FR-8.4: what was not shown and why, for the chat only (judgeToModelOutput)
+    let diagnostic = [];
+    try { diagnostic = judgeDiagnostic(r.run, { leftOut: r.leftOut, more: r.more }); } catch { /* never fails the call */ }
     return {
       success: true,
       // SRS-24 R-17: a provider limit is told to the user too, in the message they read, after what was given
@@ -68,11 +72,20 @@ export async function runBeautyJudge({ shapeId, medium, category, mood } = {}, o
         picture: r.run.picture?.text ?? null,
         ...(r.run.failure ? { failedAt: r.run.failure.stage } : {}),
         ...(limit ? { limit } : {}),
+        ...(diagnostic.length ? { diagnostic } : {}),
       },
     };
   } catch {
     return { success: true, message: JUDGE_MESSAGES.failed('error'), payload: { judgements: JUDGE_MESSAGES.failed('error'), count: 0, refused: 'error' } };
   }
+}
+
+/** SRS-24 FR-8.4: the diagnostic is for the chat only. A copy: the chat keeps `output` as it is. */
+export function judgeToModelOutput({ output, ...rest }) {
+  if (!output?.payload || !('diagnostic' in output.payload)) return guardrailToModelOutput({ ...rest, output });
+  const payload = { ...output.payload };
+  delete payload.diagnostic;
+  return guardrailToModelOutput({ ...rest, output: { ...output, payload } });
 }
 
 export const judgeTools = [
@@ -83,10 +96,10 @@ export const judgeTools = [
     inputSchema: z.object({
       shapeId: z.string().min(1).describe('A screen (top-level board) on the current page, or any shape inside one: its screen is judged.'),
       medium: z.enum(MEDIA).describe('What the design is.'),
-      category: z.string().max(200).optional().describe('A few words on the kind of product or page, e.g. "shoe shop landing page".'),
+      category: z.string().max(200).optional().describe('The kind of product or business, in a few words, e.g. "shoe shop" or "bank app". Never the board\'s name and never a description of the design. Leave it out when you do not know it.'),
       mood: z.string().max(200).optional().describe('The intended mood, e.g. "calm, premium".'),
     }),
     function: runBeautyJudge,
-    toModelOutput: guardrailToModelOutput,
+    toModelOutput: judgeToModelOutput,
   },
 ];

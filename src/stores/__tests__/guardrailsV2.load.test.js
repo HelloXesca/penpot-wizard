@@ -50,7 +50,7 @@ describe('SRS-20 AC-12 migration at load', () => {
     expect(typeOn(s.$guardrailsV2.get(), 'lint')).toBe(false);
     expect(typeOn(s.$guardrailsV2.get(), 'opinion')).toBe(true);
     expect(localStorage.getItem('guardrails.v2')).toBe(v2);
-    expect(localStorage.getItem('guardrails.v2.rev')).toBe('2');
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('3');
   });
 });
 
@@ -72,7 +72,7 @@ describe('SRS-24 AC-16 the one-time change at load', () => {
       if (r.id === 'J:structure' && l === 'warning') continue;
       expect(g.levelSwitch(v2, r.id, l, 'show'), `${r.id} ${l}`).toBe(l !== 'hint');
     }
-    expect(localStorage.getItem('guardrails.v2.rev')).toBe('2');
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('3');
   });
 
   it('SRS-24 AC-16: with every Opinion rule off nothing is asked and nothing new is shown', async () => {
@@ -99,7 +99,7 @@ describe('SRS-24 AC-16 the one-time change at load', () => {
   it('SRS-24 AC-16: a fresh install has an empty v2 and the mark; an old hidden row gives no Opinion Show me', async () => {
     await load();
     expect(localStorage.getItem('guardrails.v2')).toBe('{"v":2,"types":{},"rules":{}}');
-    expect(localStorage.getItem('guardrails.v2.rev')).toBe('2');
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('3');
     wipe();
     seed('guardrails', JSON.stringify({ judge: true, showRow: false }));
     const s = await load();
@@ -124,7 +124,7 @@ describe('SRS-24 AC-28 the second one-time change at load', () => {
     const s = await load();
     for (const a of await asked(s)) expect([a.breakers, a.pairs, a.findings]).toEqual([[], [], []]);
     expect((await asked(s))[0].checkRules.length).toBeGreaterThan(0);
-    expect(localStorage.getItem('guardrails.v2.rev')).toBe('2');
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('3');
   });
 
   it('SRS-24 AC-28: from mark 1 with every old rule off the six new rules go off; from mark 2 nothing changes', async () => {
@@ -132,7 +132,7 @@ describe('SRS-24 AC-28 the second one-time change at load', () => {
     seed('guardrails.v2.rev', '1');
     let s = await load();
     for (const a of await asked(s)) expect(a.findings).toEqual([]);
-    expect(localStorage.getItem('guardrails.v2.rev')).toBe('2');
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('3');
     wipe();
     const raw = JSON.stringify({ v: 2, types: {}, rules: offRules(['show', 'send']) });
     seed('guardrails.v2', raw);
@@ -150,7 +150,7 @@ describe('SRS-24 AC-28 the second one-time change at load', () => {
     seed('guardrails.v2.rev', 'junk');
     s = await load();
     expect((await asked(s))[0].findings).toEqual([]);
-    expect(localStorage.getItem('guardrails.v2.rev')).toBe('2');
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('3');
   });
 
   it('SRS-24 AC-30: "Describe what the reviewer sees" is on unless the stored value is "false"', async () => {
@@ -198,3 +198,68 @@ describe('SRS-24 AC-16 the one-time change with a full storage', () => {
     expect(g.typeOn(s.$guardrailsV2.get(), 'opinion')).toBe(false)
   })
 })
+
+describe('SRS-24 AC-35 the third one-time change at load: the Hint of main_action', () => {
+  const stored = (rules) => seed('guardrails.v2', JSON.stringify({ v: 2, types: {}, rules }));
+  const lib = async () => ({
+    ...(await import('@/utils/guardrailSettings')), ...(await import('@/utils/guardrailRouting')),
+    ...(await import('@/utils/guardrailRules')),
+  });
+  const warningOff = { send: false, show: false, end: false };
+
+  it('SRS-24 AC-35: from mark 2 with the Warning of main_action off the rule stays off, also with a stored Hint End', async () => {
+    stored({ 'J:main_action': { warning: warningOff, hint: { end: true } } });
+    seed('guardrails.v2.rev', '2');
+    const s = await load();
+    const g = await lib();
+    expect(g.ruleActive(s.$guardrailsV2.get(), 'J:main_action')).toBe(false);
+    expect(g.askSet(s.$guardrailsV2.get(), 'request').findings).not.toContain('main_action');
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('3');
+  });
+
+  it('SRS-24 AC-35: from mark 2 with the rule on, the Hint is at its default', async () => {
+    stored({ 'J:main_action': { warning: { end: true } } });
+    seed('guardrails.v2.rev', '2');
+    const s = await load();
+    const g = await lib();
+    const v2 = s.$guardrailsV2.get();
+    expect(['show', 'send', 'end'].map((c) => g.levelSwitch(v2, 'J:main_action', 'hint', c))).toEqual([false, true, false]);
+    expect(localStorage.getItem('guardrails.v2.rev')).toBe('3');
+  });
+
+  it('SRS-24 AC-35: a migrated Hint End goes when the Warning End was turned off, and no end-of-turn run starts', async () => {
+    const { GUARDRAIL_RULES } = await import('@/utils/guardrailRules');
+    const rules = Object.fromEntries(GUARDRAIL_RULES.filter((r) => r.type === 'opinion' && r.kind !== 'finding')
+      .map((r) => [r.id, Object.fromEntries(r.reports.map((l) => [l, { end: false }]))]));
+    for (const r of GUARDRAIL_RULES.filter((x) => x.kind === 'finding')) rules[r.id] = { warning: { end: false } };
+    rules['J:main_action'] = { issue: { end: true }, warning: { end: false }, hint: { end: true } };
+    stored(rules);
+    seed('guardrails.v2.rev', '2');
+    const s = await load();
+    const g = await lib();
+    const v2 = s.$guardrailsV2.get();
+    expect(g.levelSwitch(v2, 'J:main_action', 'hint', 'end')).toBe(false);
+    expect(g.askSet(v2, 'end').findings).toEqual([]);
+    expect(g.endJudgeWanted(v2)).toBe(false);
+  });
+
+  it('SRS-24 AC-35: with Hint Send off for every older rule, main_action has it off, whatever the other new rules hold', async () => {
+    const { GUARDRAIL_RULES } = await import('@/utils/guardrailRules');
+    stored(Object.fromEntries(GUARDRAIL_RULES.filter((r) => r.type === 'opinion' && r.kind !== 'finding' && r.reports.includes('hint'))
+      .map((r) => [r.id, { hint: { send: false } }])));
+    seed('guardrails.v2.rev', '2');
+    const s = await load();
+    const g = await lib();
+    expect(g.levelSwitch(s.$guardrailsV2.get(), 'J:main_action', 'hint', 'send')).toBe(false);
+    expect(g.levelSwitch(s.$guardrailsV2.get(), 'J:main_action', 'warning', 'send')).toBe(true);
+  });
+
+  it('SRS-24 AC-35: with no mark and every older Opinion rule off, all six new rules are off, the Hint included', async () => {
+    const { GUARDRAIL_RULES } = await import('@/utils/guardrailRules');
+    stored(Object.fromEntries(GUARDRAIL_RULES.filter((r) => r.type === 'opinion' && r.kind !== 'finding')
+      .map((r) => [r.id, Object.fromEntries(r.reports.map((l) => [l, { send: false, end: false }]))])));
+    const s = await load();
+    const g = await lib();
+    for (const r of g.GUARDRAIL_RULES.filter((x) => x.kind === 'finding')) expect(g.ruleActive(s.$guardrailsV2.get(), r.id), r.id).toBe(false);
+  });
+});

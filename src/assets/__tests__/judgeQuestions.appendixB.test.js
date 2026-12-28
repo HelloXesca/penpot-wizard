@@ -4,10 +4,11 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { FOLLOW_UP_SET } from '@/assets/judgeQuestions'
-import { causeText } from '@/assets/findingTexts'
+import { causeText, GENERAL_ADVICE } from '@/assets/findingTexts'
 
 const SRS = readFileSync(resolve(process.cwd(), '.gluecharm/docs/srs/srs-24.md'), 'utf8')
-const TEXT = SRS.slice(SRS.indexOf('## Appendix B.'), SRS.indexOf('## Appendix C.'))
+const TEXT = SRS.slice(SRS.indexOf('## Appendix B.'), SRS.indexOf('### B.1 '))
+const GENERAL = SRS.slice(SRS.indexOf('### B.1 '), SRS.indexOf('## Appendix C.'))
 
 /** [question, cause, what, fix] of each row; a row with an empty first cell belongs to the question above. */
 function rows() {
@@ -32,5 +33,14 @@ describe('SRS-24 AC-6 the causes equal Appendix B', () => {
     expect(causeText('overlap', 'other')).toBeNull()
     expect(causeText('overlap', 'toString')).toBeNull()
     expect(causeText('nothing', 'x')).toBeNull()
+  })
+})
+
+describe('SRS-24 AC-37 the general advices equal Appendix B.1', () => {
+  it('SRS-24 AC-37: the 14 rows of B.1 are the 14 texts, character for character', () => {
+    const table = GENERAL.split('\n').filter((l) => l.startsWith('|')).slice(2)
+      .map((l) => l.trim().slice(1, -1).split('|').map((c) => c.trim().replaceAll('`', '')))
+    expect(Object.fromEntries(table)).toEqual(GENERAL_ADVICE)
+    expect(table).toHaveLength(14)
   })
 })

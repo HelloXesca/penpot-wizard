@@ -53,6 +53,7 @@ function BeautyFinding({ finding, mode = 'open' }) {
       {finding.fix?.text && <p className={styles.findingText}><b>Try:</b> {finding.fix.text}.</p>}
       {!judgement && <p className={styles.note}><span className={styles.visuallyHidden}>Source: </span>{source}</p>}
       {finding.stale && <span className={styles.tag}>May be out of date</span>}
+      {finding.unconfirmed && <span className={styles.tag}>Not confirmed by the latest review</span>}
       {mode === 'dismissed' && <p className={styles.note}>Reason: {finding.dismissReason}</p>}
       {mode === 'ignored' && <p className={styles.note}>{finding.ignoredReason === 'hide' ? 'Hidden for now' : 'Not a problem'}</p>}
       <div className={styles.actions}>
