@@ -4,7 +4,7 @@
 **Title:** Turn the AI Wizard plugin into a specialised design harness: the same core runs inside Penpot (the plugin, as today) and headless in Node (an MCP server and a CLI), so other agents such as Claude Code can open a design kept as files in a git repo, change it through the Plugin API under the wizard's guardrails, see it rendered, and save it back for a normal git commit
 **Version:** 0.2
 **Status:** Draft, for review. Decisions D-1 to D-7 given by the product owner on 2026-12-21 and 2026-12-22; open questions in §8.2
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
 **Note on the number:** this document was SRS-22 until 28 December 2026. SRS-22 is now only "Search and AI-assistant visibility for aipenpotwizard.app". Older commits that say "SRS-22 Design Harness" mean this document.
 
 ## 1. Purpose
@@ -323,9 +323,9 @@ The Rust evaluator could not be downloaded in the session that ran these checks 
 | Simulation | `quint run specs/quint/srs27_design_harness.qnt --backend=typescript --invariant=all_inv --max-samples=5000 --max-steps=25` (also `npm run test:formal:srs27`) | 5000 traces, 25 steps, 3 shapes, 27 designs, 2 sessions, at most 4 writes to disk per trace | No violation (37 s) |
 | Witnesses | `quint run ... --backend=typescript --invariant=<w> --max-samples=20000 --max-steps=25` for `w_conflictRefused`, `w_invalidRefused`, `w_capRefused`, `w_approvalRefused`, `w_pathRefused`, `w_savedAfterExt`, `w_approvedRemoval` | as shown | Each is violated, so each state is reachable: a save refused for a conflict, for an invalid design; a script refused over the cap, for a missing approval; a path refused; a save after an outside change; an approved removal applied |
 | Non-vacuity (mutants) | `sed -E "s/val G_x( *)= true/val G_x\1= false/"` into a scratch copy, then `quint run <copy> --backend=typescript --invariant=<inv> --max-samples=5000 --max-steps=25` | as above | Every guard in §10.1, when removed, violates its invariant (8 of 8) |
-| Apalache | `quint verify ...` | not run | Not run: Apalache could not be downloaded in this session. To do before "For review" is lifted |
+| Apalache (run 2026-12-29, Quint 0.33.0, Apalache 0.62.1) | `quint verify specs/quint/srs27_design_harness.qnt --invariant=all_inv --max-steps=10` | every trace of up to 10 steps, same model limits | No violation (15 s). With `G_LOCK` off in a scratch copy, a violation is found within 5 steps |
 
-A passing bounded check is evidence, not proof. The bounds are those in the table: 5000 random traces of 25 steps, 3 shapes with 3 values each, 2 sessions, a cap of 1 created shape per script, at most 4 writes to disk per trace.
+A passing bounded check is evidence, not proof. The bounds are those in the table: 5000 random traces of 25 steps, 3 shapes with 3 values each, 2 sessions, a cap of 1 created shape per script, at most 4 writes to disk per trace. Apalache checks every trace within those model limits, but only up to 10 steps.
 
 ### 10.4 Model 2: modularity against Penpot upgrades
 
@@ -350,8 +350,9 @@ Not covered by model 2: FR-9.2 lint (AC-20), FR-9.3 swapping adapters (AC-21), F
 | Simulation | `quint run specs/quint/srs27_upstream.qnt --backend=typescript --invariant=all_inv --max-samples=5000 --max-steps=30` (part of `npm run test:formal:srs27`) | 5000 traces, 30 steps, 3 releases, 5 Penpot parts, 5 modules | No violation (15 s) |
 | Witnesses | `quint run ... --invariant=<w> --max-samples=20000 --max-steps=30` | as shown | Each of the 4 is violated (reachable) |
 | Non-vacuity (mutants) | `sed -E "s/val G_x( *)= true/val G_x\1= false/"` into a scratch copy, then `quint run <copy> --backend=typescript --invariant=<inv> --max-samples=20000 --max-steps=30` | as above | Every guard, when removed, violates its invariant (5 of 5) |
+| Apalache (run 2026-12-29, Quint 0.33.0, Apalache 0.62.1) | `quint verify specs/quint/srs27_upstream.qnt --invariant=all_inv --max-steps=10` | every trace of up to 10 steps, same model limits | No violation (5 s). With `G_GATES` off in a scratch copy, a violation is found within 5 steps |
 
-A passing bounded check is evidence, not proof: 5000 random traces of 30 steps, at most 3 Penpot releases, each release breaking any subset of the five parts.
+A passing bounded check is evidence, not proof: 5000 random traces of 30 steps, at most 3 Penpot releases, each release breaking any subset of the five parts. Apalache checks every trace within those model limits, but only up to 10 steps.
 
 ## 11. Implementation notes
 
