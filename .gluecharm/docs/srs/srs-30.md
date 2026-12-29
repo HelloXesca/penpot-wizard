@@ -24,7 +24,7 @@ The website work of SRS-22 is live. What is left is mostly not code: tasks in Go
 | IndexNow | 41 URLs sent once, answer 202 (received, key check pending) |
 | Community posts | Texts ready in [`srs-22-launch-kit.md`](../research/srs-22-launch-kit.md), none published |
 | Structured data | Schema.org validator: 0 errors on 4 pages. Google's Rich Results Test not run |
-| Speed | Local Lighthouse, mobile: performance 99 to 100 on home, install and compare. PageSpeed Insights not run (daily quota used up) |
+| Speed | Local Lighthouse, mobile: performance 99 to 100 on home, install and compare. PageSpeed Insights: all three pages meet NFR-1 (§11.1) |
 | Visibility runs | None. The only baseline is the four web searches of 2026-12-21 (SRS-22 §2.3), which did not find the product |
 | "Last updated" on the site | Shows 2026-12-21. The plugin's `main` was last released on 2026-12-28 |
 
@@ -68,7 +68,7 @@ The website work of SRS-22 is live. What is left is mostly not code: tasks in Go
 
 ### FR-4: Remaining checks on the live site
 
-- **FR-4.1 (Claude)** Run Google's Rich Results Test on the home page, `/compare` and one rule page. Record the types found and any error.
+- **FR-4.1 (PO, or Claude with the PO's sign-in)** Run Google's Rich Results Test on the home page, `/compare` and one rule page. Record the types found and any error.
 - **FR-4.2 (Claude)** Run PageSpeed Insights, mobile, on the home page, `/install` and `/compare`, against the targets of NFR-1.
 
 ### FR-5: Keeping the site current
@@ -164,10 +164,10 @@ Fill in the date and the link when a task is done.
 | 1 | Press **Verify** in Search Console | FR-1.1 | PO | Now | |
 | 2 | Submit the sitemap, request indexing for 3 pages | FR-1.3 | PO | After 1 | |
 | 3 | Import into Bing, check the sitemap | FR-1.2 | PO | After 1 | |
-| 4 | Rich Results Test on 3 pages | FR-4.1 | Claude | Now | |
-| 5 | PageSpeed Insights on 3 pages | FR-4.2 | Claude | When the quota resets | |
-| 6 | Set the plugin release date on the site to 2026-12-28 | FR-5.3 | Claude | Now | |
-| 7 | Create the visibility log | FR-3.3 | Claude | Now | |
+| 4 | Rich Results Test on 3 pages | FR-4.1 | PO, or Claude with the PO's sign-in | Now | Tried 2026-12-29: the test asks for a Google sign-in |
+| 5 | PageSpeed Insights on 3 pages | FR-4.2 | Claude | Now | 2026-12-29, all pass, see §11.1 |
+| 6 | Set the plugin release date on the site to 2026-12-28 | FR-5.3 | Claude | Now | Built 2026-12-29, website merge request 16, not released |
+| 7 | Create the visibility log | FR-3.3 | Claude | Now | Built 2026-12-29, website merge request 16, not merged |
 | 8 | Baseline run | FR-3.1 | PO, Claude prepares | Before 9 | |
 | 9 | Penpot forum post | FR-2.1 | PO | After 8 | |
 | 10 | AlternativeTo listing | FR-2.1 | PO | After 9 | |
@@ -183,3 +183,13 @@ Fill in the date and the link when a task is done.
 **Each time it happens:** after a website release, send the changed pages to IndexNow (FR-5.1). After a Penpot release, check `/compare` again (FR-5.2). After a plugin release, update the date on the site (FR-5.3).
 
 **Not needed for closing:** oldest Penpot version (FR-5.4), WebP images (FR-5.5).
+
+### 11.1 PageSpeed Insights, mobile, 2026-12-29
+
+| Page | Performance | LCP | Total Blocking Time | CLS | Accessibility, best practices, SEO |
+|---|---|---|---|---|---|
+| Home | 98 | 1.1 s | 10 ms | 0.09 | 100, 100, 100 |
+| `/install` | 100 | 0.9 s | 0 ms | 0.005 | 100, 100, 100 |
+| `/compare` | 100 | 0.9 s | 0 ms | 0.011 | 100, 100, 100 |
+
+One lab run per page. There is no field data yet, because the pages have too few visitors. CLS on the home page is close to the 0.1 limit, so check it again after changes to that page.
