@@ -12,7 +12,7 @@
 <h3 align="center">Prompt in. Editable Penpot design out.</h3>
 
 <p align="center">
-  An AI chat plugin for Penpot that builds screens, components and design systems as real Penpot layers, with your own OpenAI or OpenRouter key.
+  AI Wizard for Penpot is a free, open source Penpot plugin: you chat with AI agents that draw editable screens and design systems on your canvas, using your own OpenAI or OpenRouter key.
 </p>
 
 <p align="center">
@@ -34,12 +34,15 @@
 
 ## Install
 
-1. In Penpot, open a file and open the **Plugins** dialog.
-2. Paste this manifest URL, choose **Install**, and allow the permissions:
-   ```
-   https://penpot-wizard.vercel.app/manifest.json
-   ```
-3. Open the plugin, choose OpenAI or OpenRouter, and paste your API key. It is checked straight away, and a model is picked for each level.
+1. **[Add AI Wizard to Penpot](https://design.penpot.app/#?plugin=https://penpot-wizard.vercel.app/manifest.json)** and allow the permissions. It is also on [Penpot Hub](https://penpot.app/penpothub/plugins/ai-wizard-for-penpot).
+2. Try it in the new file Penpot offers, or open it from the **Plugins** menu in any file.
+3. In the plugin, choose OpenAI or OpenRouter, and paste your API key. It is checked straight away, and a model is picked for each level.
+
+On a self-hosted Penpot, open a file, paste this manifest URL in the **Plugins** dialog and choose **Install**:
+
+```
+https://penpot-wizard.vercel.app/manifest.json
+```
 
 You pay your provider directly. Higher intelligence levels and image generation cost more per message; Low is the default.
 
