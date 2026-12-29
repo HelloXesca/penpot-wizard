@@ -214,3 +214,39 @@ describe('SRS-15 AC-1 lint tree scope (FR-19.8)', () => {
     expect(() => buildLintTree({ flags: {} })).toThrow('No current page')
   })
 })
+
+describe('SRS-28 AC-8 shadows', () => {
+  const shadow = (extra = {}) => ({ style: 'drop-shadow', blur: 8, offsetY: 2, color: { color: '#000000', opacity: 0.2 }, ...extra })
+  const WITH = [...NEED, 'strokes', 'shadows']
+
+  it('SRS-28 AC-8 FR-1.4: read only with the need, and only on boards and rectangles', () => {
+    const tree = page([board('S', 0, 0, 200, 200, [rect('a', 0, 0, 40, 40, { raw: { shadows: [shadow()] } }), text('t', 50, 0, 40, 20), ellipse('e', 100, 0, 40, 40)])])
+    expect(build(tree).fake.log.reads.shadows).toBeUndefined()
+    const { fake, result } = build(tree, { need: WITH })
+    expect(find(result.root, 'a').shadows).toEqual([{ inner: false }])
+    expect(fake.log.reads.shadows).toBe(3) // the page, the board S and the rectangle
+  })
+
+  it('SRS-28 AC-8 FR-1.4: hidden, faint and sizeless shadows are dropped; an inner shadow is marked', () => {
+    const none = [shadow({ hidden: true }), shadow({ color: { opacity: 0.02 } }), shadow({ blur: 0, offsetY: 0 })]
+    const tree = page([rect('a', 0, 0, 40, 40, { raw: { shadows: none } }), rect('b', 50, 0, 40, 40, { raw: { shadows: [shadow({ style: 'inner-shadow' })] } })])
+    const { result } = build(tree, { need: WITH })
+    expect(find(result.root, 'a').shadows).toBeUndefined()
+    expect(find(result.root, 'b').shadows).toEqual([{ inner: true }])
+  })
+
+  it('SRS-28 AC-8 FR-1.4: a light context shape has its strokes and shadows read only when the need holds shadows', () => {
+    const raw = { strokes: [{ strokeColor: '#cccccc', strokeOpacity: 1, strokeWidth: 1 }], shadows: [shadow()] }
+    // the target `k` is lifted to `W`; `N` is not a sibling of the target, so it is read light
+    const tree = page([board('S', 0, 0, 400, 400, [
+      board('B', 0, 0, 400, 200, [board('W', 0, 0, 100, 100, [rect('k', 10, 10, 40, 40)])]),
+      board('N', 0, 200, 400, 100, [], { raw }),
+    ])])
+    const read = (need) => find(build(tree, { need, shapeIds: ['k'] }).result.root, 'N')
+    const light = read([...NEED, 'strokes'])
+    expect(light.unread).toBe(true)
+    expect([light.strokes, light.shadows]).toEqual([undefined, undefined])
+    const withShadows = read(WITH)
+    expect([withShadows.strokes?.length, withShadows.shadows]).toEqual([1, [{ inner: false }]])
+  })
+})

@@ -27,7 +27,7 @@ const fail = (requestId, error) => {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const MAX_PRESENT = 500;
-const FIELD_GROUPS = new Set(['text', 'textBounds', 'layout', 'component', 'radius', 'library', 'strokes', 'tokens', 'componentIds']);
+const FIELD_GROUPS = new Set(['text', 'textBounds', 'layout', 'component', 'radius', 'library', 'strokes', 'tokens', 'componentIds', 'shadows']);
 
 export async function handleLintDesign(payload = {}) {
   const requestId = payload?.requestId;

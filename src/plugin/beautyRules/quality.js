@@ -1,4 +1,4 @@
-// Shared helpers of the quality rules Q-1 to Q-10 (SRS-17 §4, FR-1, FR-2.1, FR-2.2). Pure.
+// Shared helpers of the quality rules Q-1 to Q-12 (SRS-17 §4, FR-1, FR-2.1, FR-2.2). Pure.
 import { textContentBox } from './containers';
 import { containsBox, GUARD, mode, overlap1d, union } from './shared';
 
@@ -90,7 +90,7 @@ export function framed(ctx, info) {
 /** §4 Content box and FR-2.1 free edges of one part. */
 export function partBox(info) {
   const b = info.box;
-  const out = { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, w: b.w, h: b.h, freeLeft: false, freeRight: false };
+  const out = { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, w: b.w, h: b.h, freeLeft: false, freeRight: false, wraps: false };
   const n = info.node;
   if (n.type !== 'text') return out;
   const cb = textContentBox(n);
@@ -106,6 +106,7 @@ export function partBox(info) {
   out.x1 = xs[1];
   out.y0 = ys[0];
   out.y1 = ys[1];
+  out.wraps = wraps;
   if (wraps) {
     // the free edges of a wrapping text are the wrap column: the own box
     if (left) out.x0 = b.x0;

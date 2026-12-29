@@ -5,6 +5,7 @@ import {
   emptyGuardrailsV2, decodeGuardrailsV2, normaliseGuardrailsV2, typeOn, levelSwitch, withTypeOn, withLevelSwitch,
   migrateGuardrails, GUARDRAILS_V2_KEY,
 } from '../guardrailSettings';
+import { routeDraw } from '../guardrailRouting';
 import { GUARDRAIL_RULES, LEVELS, COLUMNS, isLocked } from '../guardrailRules';
 
 const s = await import('@/stores/settingsStore');
@@ -194,3 +195,28 @@ describe('SRS-20 AC-12 FR-11.2 migration', () => {
     for (const m of samples) expect(decodeGuardrailsV2(JSON.stringify(m.v2))).toEqual(m.v2);
   });
 });
+
+describe('SRS-28 AC-8 saved settings and the two card guardrails', () => {
+  const NEW = ['Q-11', 'Q-12']
+  const reads = (v2, id) => COLUMNS.map((c) => levelSwitch(v2, id, 'warning', c))
+
+  it('SRS-28 AC-8 FR-7.2: a stored guardrails.v2 from before SRS-28 gives the new rules their defaults', () => {
+    const v = decodeGuardrailsV2(JSON.stringify({ v: 2, types: {}, rules: { 'B-1': { warning: { show: false } } } }))
+    for (const id of NEW) {
+      expect(reads(v, id)).toEqual([true, true, false])
+      expect(v.rules[id]).toBeUndefined()
+      expect(routeDraw(v, id, 'warning')).toBe(true)
+      expect(routeDraw(withTypeOn(v, 'lint', false), id, 'warning')).toBe(false)
+    }
+  })
+
+  it('SRS-28 AC-8 FR-7.2: pre-v2 settings follow the old global switches, like every warning rule', () => {
+    const fresh = migrateGuardrails(s.decodeGuardrails(null), { primaryProvider: 'openai' })
+    for (const id of NEW) {
+      expect(fresh.v2.rules[id]).toBeUndefined()
+      expect(reads(fresh.v2, id)).toEqual([true, true, false])
+      expect(sw(mig({ suggest: false }), id, 'warning', 'send')).toBe(false)
+      expect(mig({ rules: { 'B-1': { show: false } } }).v2.rules[id]).toBeUndefined()
+    }
+  })
+})

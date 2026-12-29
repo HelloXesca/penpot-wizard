@@ -53,12 +53,12 @@ export const RULE_TYPES = deepFreeze([
 ]);
 
 const LINT_TOPIC = {
-  'B-3': 'spacing', 'B-6': 'spacing', 'Q-1': 'spacing', 'Q-2': 'spacing', 'Q-3': 'spacing', 'Q-4': 'spacing', 'Q-5': 'spacing',
+  'B-3': 'spacing', 'B-6': 'spacing', 'Q-1': 'spacing', 'Q-2': 'spacing', 'Q-3': 'spacing', 'Q-4': 'spacing', 'Q-5': 'spacing', 'Q-12': 'spacing',
   'B-1': 'composition', 'B-2': 'composition', 'B-7': 'composition', 'B-10': 'composition', 'B-10T': 'composition',
   'B-4': 'readability', 'B-5': 'readability', 'Q-9': 'readability',
   'B-8': 'colour',
   'B-9': 'consistency', 'B-11': 'consistency', 'Q-8': 'consistency',
-  'Q-6': 'finish', 'Q-7': 'finish', 'Q-10': 'finish',
+  'Q-6': 'finish', 'Q-7': 'finish', 'Q-10': 'finish', 'Q-11': 'finish',
 };
 
 // Names from Appendix A. Summaries: draft copy, to be reviewed by the product owner (SRS-20 P1).
@@ -118,7 +118,7 @@ function buildOpinion() {
 const lint = buildLint();
 const opinion = buildOpinion();
 
-/** FR-1.2: 35 rules, in table order (topic, lint before opinion). */
+/** FR-1.2: 37 rules, in table order (topic, lint before opinion). */
 export const GUARDRAIL_RULES = deepFreeze(
   TOPICS.flatMap((t) => [...lint.filter((r) => r.topic === t.id), ...opinion.filter((r) => r.topic === t.id)]),
 );
@@ -140,8 +140,9 @@ export const GUARDRAILS_INDEX_URL = 'https://aipenpotwizard.app/guardrails';
 /** FR-12.2 */
 export const ruleUrl = (id) => `${GUARDRAILS_INDEX_URL}/rules/${ruleSlug(id)}`;
 
-/** FR-13.7, D-20: add a slug when its page is approved and published; drop the list when all 35 are up. */
-// D-20: all 35 pages approved by the product owner (2026-12-21).
+/** FR-13.7, D-20: add a slug when its page is approved and published; drop the list when every rule has a page. */
+// D-20: 35 of the 37 pages are published (approved by the product owner, 2026-12-21); q-11 and q-12 (SRS-28) are not, so
+// their info link opens their topic on the index.
 export const PUBLISHED_RULE_SLUGS = Object.freeze([
   'b-3',
   'b-6',

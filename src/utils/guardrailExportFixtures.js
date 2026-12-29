@@ -65,6 +65,8 @@ const TREES = {
   'Q-9:warning': () => mob([tap(20)]),
   'Q-9:hint': () => mob([tap(32)]),
   'Q-10:hint': () => scr([board('K', 40, 100, 300, 200, [rect('in', 48, 108, 100, 60, { borderRadius: 24 }), rect('o', 200, 250, 20, 20)], { name: 'Card', fills: [solid('#f2f2f2')], borderRadius: 24 })]),
+  'Q-11:warning': () => scr([board('B', 0, 100, 400, 300, [board('K', 40, 140, 200, 260, [text('kt', 56, 156, 80, 20), text('kb', 56, 188, 120, 20)], { name: 'Card' })], { name: 'Band', fills: [solid('#f2f2f2')] })]),
+  'Q-12:warning': () => scr([board('K', 40, 100, 300, 160, [text('kt', 40, 116, 80, 20), text('kb', 40, 148, 120, 20)], { name: 'Card', fills: [solid('#f2f2f2')] })]),
 };
 
 // Names a sample line can show. The fixture builders name a shape by its id; these are what a designer would write.
@@ -83,6 +85,8 @@ const NAMES = {
   'Q-7:hint': { k1: 'Basic plan', k2: 'Pro plan' },
   'Q-8:hint': { k1: 'Card 1', k2: 'Card 2', k3: 'Card 3' },
   'Q-10:hint': { in: 'Chip', o: 'Dot' },
+  'Q-11:warning': { B: 'Plans', K: 'Basic plan', kt: 'Basic', kb: 'Free' },
+  'Q-12:warning': { K: 'Card', kt: 'Title', kb: 'Body' },
 };
 const PAGE_NAME = 'Landing';
 
@@ -110,7 +114,7 @@ export function lintFixture(rule, level) {
   return FOUND.get(id);
 }
 
-/** The 26 lint findings: one per lint rule and reported level that no judge confirms. */
+/** The 28 lint findings: one per lint rule and reported level that no judge confirms. */
 export const LINT_FIXTURE_IDS = Object.freeze(Object.keys(TREES));
 export const lintFixtures = () => LINT_FIXTURE_IDS.map((id) => lintFixture(...id.split(':')));
 
