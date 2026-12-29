@@ -1,6 +1,6 @@
 // PYA VULN-008: one user message cannot start unbounded sub-agent calls or scripts.
 import { describe, it, expect, beforeEach } from 'vitest'
-import { TURN_LIMITS, takeTurnBudget, resetTurnBudget, getTurnBudgetUse } from '../turnBudget'
+import { TURN_LIMITS, takeTurnBudget, resetTurnBudget, getTurnBudgetUse, takeGuardrailPicture, refundGuardrailPicture } from '../turnBudget'
 import { createCodeModeTools } from '@/assets/tools/codeModeTools'
 
 beforeEach(() => resetTurnBudget())
@@ -39,7 +39,7 @@ describe('SRS-15 AC-23 look-at budget (FR-24.9, NFR-7)', () => {
     takeTurnBudget('lookAts')
     takeTurnBudget('scripts')
     resetTurnBudget({ keepLookAts: true })
-    expect(getTurnBudgetUse()).toEqual({ delegations: 0, scripts: 0, lookAts: 1, judgeRuns: 0 })
+    expect(getTurnBudgetUse()).toEqual({ delegations: 0, scripts: 0, lookAts: 1, judgeRuns: 0, guardrailPictures: 0, guardrailPicturesEnd: 0 })
     resetTurnBudget()
     expect(getTurnBudgetUse().lookAts).toBe(0)
   })
@@ -61,5 +61,46 @@ describe('SRS-16 AC-5 judge run budget (FR-5.4)', () => {
     resetTurnBudget()
     expect(getTurnBudgetUse().judgeRuns).toBe(0)
     expect(takeTurnBudget('judgeRuns')).toBeNull()
+  })
+})
+
+describe('SRS-20 AC-8 guardrail picture budget (FR-7.3)', () => {
+  it('3 turn pictures pass, the 4th is refused, then the end slot passes once (total 4)', () => {
+    for (let i = 0; i < 3; i++) expect(takeGuardrailPicture('turn')).toBe(true)
+    expect(takeGuardrailPicture('turn')).toBe(false)
+    expect(takeGuardrailPicture('end')).toBe(true)
+    expect(takeGuardrailPicture('end')).toBe(false)
+    expect(getTurnBudgetUse().guardrailPictures).toBe(4)
+  })
+
+  it('end first, then exactly 3 turn pictures', () => {
+    expect(takeGuardrailPicture('end')).toBe(true)
+    for (let i = 0; i < 3; i++) expect(takeGuardrailPicture('turn')).toBe(true)
+    expect(takeGuardrailPicture('turn')).toBe(false)
+  })
+
+  it('refund gives a unit back', () => {
+    for (let i = 0; i < 3; i++) takeGuardrailPicture('turn')
+    refundGuardrailPicture('turn')
+    expect(takeGuardrailPicture('turn')).toBe(true)
+    takeGuardrailPicture('end')
+    refundGuardrailPicture('end')
+    expect(getTurnBudgetUse()).toMatchObject({ guardrailPictures: 3, guardrailPicturesEnd: 0 })
+    expect(takeGuardrailPicture('end')).toBe(true)
+  })
+
+  it('keepLookAts carries both counters; a plain reset zeroes them', () => {
+    takeGuardrailPicture('turn'); takeGuardrailPicture('end')
+    resetTurnBudget({ keepLookAts: true })
+    expect(getTurnBudgetUse()).toMatchObject({ guardrailPictures: 2, guardrailPicturesEnd: 1 })
+    resetTurnBudget()
+    expect(getTurnBudgetUse()).toMatchObject({ guardrailPictures: 0, guardrailPicturesEnd: 0 })
+  })
+
+  it('look-ats are a separate budget', () => {
+    for (let i = 0; i < 4; i++) takeGuardrailPicture(i === 3 ? 'end' : 'turn')
+    expect(getTurnBudgetUse().lookAts).toBe(0)
+    for (let i = 0; i < 8; i++) takeTurnBudget('lookAts')
+    expect(getTurnBudgetUse().guardrailPictures).toBe(4)
   })
 })

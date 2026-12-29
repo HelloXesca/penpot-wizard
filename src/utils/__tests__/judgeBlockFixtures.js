@@ -1,11 +1,14 @@
 // Hand-made RunResults for the SRS-16 block tests (plan-p3 section 4.4 shape). No store, no deps.
 import { QUESTION_SET } from '@/assets/judgeQuestions';
 import { mathsOf } from '../judgeCombine';
+import { v2Old } from '@/stores/__tests__/guardrailsTestKit';
 
 let seq = 0;
 const CHECK_OF = Object.fromEntries(QUESTION_SET.checks.map((c) => [c.rule, c]));
 
-export const SETTINGS = { suggest: true, includeHints: false, judgeIncludeUnsure: true, rules: {} };
+// SRS-20: the old settings through the real migration (Opinion on, End of turn on, as the old review round with the judge)
+export const v2Of = (patch = {}) => v2Old(null, { judge: true, reviewAfterTurn: true, ...patch });
+export const V2 = v2Of();
 // u1 is created (unit-level rules need it) and x is touched (the finding's shape)
 export const CONTEXT = { touchedIds: ['u1', 'x'], createdIds: ['u1'], baseline: { status: 'ok', keys: [] } };
 export const SCREEN = { id: 'screen', name: 'Home' };
@@ -75,5 +78,5 @@ export function runOf({ entries = [], breakers = [], pairs = [], profile = [], .
 }
 
 export const collectOpts = (over = {}) => ({
-  channel: 'B', settings: SETTINGS, ignored: {}, dismissed: {}, context: CONTEXT, givenThisMessage: [], screen: SCREEN, fingerprint: 'fp1', ...over,
+  channel: 'B', v2: V2, ignored: {}, dismissed: {}, context: CONTEXT, givenThisMessage: [], screen: SCREEN, fingerprint: 'fp1', ...over,
 });

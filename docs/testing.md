@@ -13,9 +13,9 @@ An AI plugin that edits your files has to be boring in the right places: it must
 | **3,700+** | unit and integration tests, run with Vitest |
 | **900+** | of those are sandbox security tests, built on 382 escape scripts |
 | **20+** | functional and performance runs in a real Penpot |
-| **21** | formal models: 15 in Quint (checked within bounds) and 6 Lean 4 projects |
+| **24** | formal models: 18 in Quint (checked within bounds) and 6 Lean 4 projects |
 
-<img src="../.github/assets/readme/tech-quality.svg" alt="Four stacked layers of confidence, fast and many at the bottom, slow and few at the top: more than 3,700 unit and integration tests; more than 20 runs in a real Penpot; more than 900 sandbox security tests; 15 bounded Quint models and 6 Lean 4 projects. A panel explains why layers: unit tests are fast, a real Penpot catches what mocks miss, formal models check every state within bounds." width="100%">
+<img src="../.github/assets/readme/tech-quality.svg" alt="Four stacked layers of confidence, fast and many at the bottom, slow and few at the top: more than 3,700 unit and integration tests; more than 20 runs in a real Penpot; more than 900 sandbox security tests; 18 bounded Quint models and 6 Lean 4 projects. A panel explains why layers: unit tests are fast, a real Penpot catches what mocks miss, formal models check every state within bounds." width="100%">
 
 Why layers? Unit tests are fast. A real Penpot catches what mocks miss. Formal models check every state, within bounds.
 
@@ -43,7 +43,7 @@ A special end-to-end build of the plugin (`npm run build:e2e`) runs checks insid
 
 Some parts of the plugin are state machines or small pieces of maths where a missed case is easy to miss in a test. We write those down as formal models:
 
-- **Quint** models describe how a feature moves from state to state, and the checker explores random runs looking for a state that breaks a rule. They cover code mode and its hardening, how agents hand off work, intelligence levels, skills and skills saved in the file, design-system building, the selection context, session cost, the guardrails and the design judge, diagrams in the chat, and the file hierarchy.
+- **Quint** models describe how a feature moves from state to state, and the checker explores random runs looking for a state that breaks a rule. They cover the privacy of the website analytics, the AI setup (providers, keys and models), code mode and its hardening, how agents hand off work, intelligence levels, skills and skills saved in the file, design-system building, the selection context, session cost, the guardrails and the design judge, the guardrails and models redesign, diagrams in the chat, and the file hierarchy.
 - **Lean 4** proofs check every case of small, finite models: which permissions the install guide must list, the README's layout and links, the maths of the beauty and quality rules, the judge's request budget, and image sizes and caching.
 
 `npm run test:formal` checks all of them. A passing bounded check is evidence, not proof: it says no rule broke in the runs and steps we explored, not that none ever can.

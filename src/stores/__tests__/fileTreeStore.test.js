@@ -1,13 +1,16 @@
 // @covers SRS-19 AC-6, AC-7, AC-8, AC-9, AC-10 (FR-3.8, FR-4.3, FR-4.6, FR-5, FR-6, FR-7.3);
+// @covers SRS-21 AC-1, SRS-21 AC-7, SRS-21 AC-11 (FR-1.3, FR-1.4, FR-2.1, FR-3.9, FR-6.6; D-5);
 // invariants inv_latest, inv_gotoShown, inv_gotoNotice of specs/quint/srs19_file_hierarchy.qnt.
 import '@/stores/__tests__/beautyMemoryStorage'
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
   $fileTree, $fileTreeExpanded, __setFileTreeTransport, __setFileTreeClock, resetFileTreeStoreForTests,
   loadFileTree, refreshFileTree, toggleNode, expandNode, expandAll, collapseAll, goToNode, dismissNotice,
+  $fileTreeView, $fileTreeFlagsOnly, fileTreeSend, setFileTreeView, setFileTreeFlagsOnly, shownFileTree, surfaceViewOf,
 } from '../fileTreeStore'
+import { geoFixture, plainFixture, geoReply } from '@/components/FileTreePanel/__tests__/geoFixture'
 import { ClientQueryType as T } from '@/types/types'
-import { goToFailedNotice } from '@/utils/fileTree'
+import { goToFailedNotice, expandableIds, visibleRows } from '@/utils/fileTree'
 
 const makeTree = (extra = {}) => ({
   currentPageId: 'p1',
@@ -44,7 +47,7 @@ describe('SRS-19 AC-9 loading', () => {
   it('SRS-19 AC-9 load sends GET_FILE_TREE with fromPanel and applies the reply', async () => {
     setTransport(() => okReply())
     await loadFileTree({ reset: true })
-    expect(calls).toEqual([{ type: T.GET_FILE_TREE, payload: { fromPanel: true } }])
+    expect(calls).toEqual([{ type: T.GET_FILE_TREE, payload: { fromPanel: true, geometry: true } }])
     expect($fileTree.get()).toMatchObject({ status: 'ready', error: null, loadedAt: 1000 })
     expect($fileTree.get().tree.pages).toHaveLength(2)
   })
@@ -252,5 +255,244 @@ describe('SRS-19 AC-10 error states', () => {
     expect($fileTree.get()).toMatchObject({ status: 'error', loadedAt: 1000 })
     expect($fileTree.get().tree).toBe(tree)
     expect($fileTree.get().error).toBeTruthy()
+  })
+})
+
+// ---- SRS-21 part 2 ----
+describe('SRS-21 AC-1 view and geometry', () => {
+  it('SRS-21 AC-1 open, Refresh and Retry send geometry in both views (D-17)', async () => {
+    setTransport(geoReply)
+    await loadFileTree({ reset: true })
+    expect($fileTreeView.get()).toBe('layers')
+    expect(calls[0].payload).toEqual({ fromPanel: true, geometry: true })
+    await refreshFileTree()
+    expect(calls[1].payload).toEqual({ fromPanel: true, geometry: true })
+    setFileTreeView('surface')
+    await refreshFileTree()
+    expect(calls[2].payload).toEqual({ fromPanel: true, geometry: true })
+    setTransport(() => ({ success: false, message: 'nope', payload: { error: 'x' } }))
+    await refreshFileTree()
+    expect($fileTree.get().status).toBe('error')
+    setTransport(geoReply)
+    await loadFileTree() // Retry
+    expect(calls[0].payload).toEqual({ fromPanel: true, geometry: true })
+    expect($fileTree.get().status).toBe('ready')
+  })
+
+  it('SRS-21 AC-1 switching views sends nothing, also while a read is in flight', async () => {
+    setTransport(geoReply)
+    await loadFileTree({ reset: true })
+    setFileTreeView('surface')
+    setFileTreeView('layers')
+    expect(calls).toHaveLength(1)
+    const d = deferred()
+    setTransport(() => d.promise)
+    const r = refreshFileTree()
+    setFileTreeView('surface')
+    setFileTreeView('layers')
+    expect(calls).toHaveLength(1)
+    d.resolve(okReply(geoFixture()))
+    await r
+    expect($fileTree.get().status).toBe('ready')
+  })
+
+  it('SRS-21 AC-1 a reset load keeps the view and flags-only choice', async () => {
+    setTransport(geoReply)
+    await loadFileTree({ reset: true })
+    setFileTreeView('surface')
+    setFileTreeFlagsOnly(true)
+    await vi.waitFor(() => expect($fileTree.get().status).toBe('ready'))
+    await loadFileTree({ reset: true })
+    expect($fileTreeView.get()).toBe('surface')
+    expect($fileTreeFlagsOnly.get()).toBe(true)
+    expect(calls.at(-1).payload).toEqual({ fromPanel: true, geometry: true })
+  })
+
+  it('SRS-21 AC-1 a reply to an older read is ignored; the newer geometry tree stays', async () => {
+    const first = deferred()
+    const second = deferred()
+    const queue = [first, second]
+    setTransport(() => queue.shift().promise)
+    const a = loadFileTree({ reset: true })
+    const b = refreshFileTree()
+    second.resolve(okReply(geoFixture()))
+    await b
+    first.resolve(okReply(plainFixture()))
+    await a
+    expect($fileTree.get().tree.geometry).toBe(true)
+  })
+
+  it('SRS-21 AC-1 a reply without geometry is not read again (no loop)', async () => {
+    setTransport(() => okReply(plainFixture()))
+    await loadFileTree({ reset: true })
+    setFileTreeView('surface')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(calls).toHaveLength(1)
+    expect($fileTree.get().tree.geometry).not.toBe(true)
+  })
+
+  it('SRS-21 AC-7 off screen and generic-name flags (from the same surface flags as could-be-a-component) are present in Layers right after open (FR-6.4)', async () => {
+    setTransport(geoReply)
+    await loadFileTree({ reset: true })
+    const shown = shownFileTree($fileTree.get().tree, 'layers', false)
+    expect(shown.flags.get('off')).toContain('off-screen')
+    expect(shown.flags.get('copy')).toContain('generic-name')
+  })
+
+  it('SRS-21 AC-1 a geometry tree serves Layers too', async () => {
+    setTransport(geoReply)
+    await loadFileTree({ reset: true })
+    setFileTreeView('surface')
+    await vi.waitFor(() => expect($fileTree.get().status).toBe('ready'))
+    setFileTreeView('layers')
+    const { tree } = $fileTree.get()
+    const shown = shownFileTree(tree, 'layers', false)
+    expect(shown.flags.get('off')).toContain('off-screen')
+    expect(shown.tree).toBe(tree)
+  })
+
+  it('SRS-21 AC-1 setFileTreeView ignores unknown values', async () => {
+    setTransport(geoReply)
+    setFileTreeView('grid')
+    setFileTreeView(undefined)
+    setFileTreeView('layers')
+    expect($fileTreeView.get()).toBe('layers')
+    expect(calls).toEqual([])
+  })
+})
+
+describe('SRS-21 AC-1 expansion per view', () => {
+  const surfaceLoaded = async () => {
+    setTransport(geoReply)
+    await loadFileTree({ reset: true })
+    setFileTreeView('surface')
+    await vi.waitFor(() => expect($fileTree.get().status).toBe('ready'))
+  }
+
+  it('SRS-21 AC-1 expanded ids are kept per view', async () => {
+    await surfaceLoaded()
+    expandNode('S')
+    expandNode('card')
+    expect($fileTreeExpanded.get().has('card')).toBe(true)
+    expandAll()
+    const surfaceSet = $fileTreeExpanded.get()
+    setFileTreeView('layers')
+    expect([...$fileTreeExpanded.get()]).toEqual(['p1'])
+    expandNode('S')
+    expect($fileTreeExpanded.get().has('S')).toBe(true)
+    setFileTreeView('surface')
+    expect($fileTreeExpanded.get()).toBe(surfaceSet)
+  })
+
+  it('SRS-21 AC-1 expandNode uses the shown tree of the current view', async () => {
+    await surfaceLoaded()
+    setFileTreeView('layers')
+    expandNode('card') // a leaf in Layers
+    expect($fileTreeExpanded.get().has('card')).toBe(false)
+    setFileTreeView('surface')
+    expandNode('card')
+    expect($fileTreeExpanded.get().has('card')).toBe(true)
+  })
+
+  it('SRS-21 AC-1 refresh keeps each view\'s expanded ids that still exist', async () => {
+    await surfaceLoaded()
+    expandNode('S')
+    expandNode('card')
+    setFileTreeView('layers')
+    expandNode('S')
+    expandNode('grp')
+    const smaller = geoFixture()
+    smaller.pages[0].children[0].children = smaller.pages[0].children[0].children.filter((n) => n.id !== 'grp')
+    setTransport(() => okReply(smaller))
+    await refreshFileTree()
+    expect([...$fileTreeExpanded.get()].sort()).toEqual(['S', 'p1'])
+    setFileTreeView('surface')
+    expect([...$fileTreeExpanded.get()].sort()).toEqual(['S', 'card', 'p1'])
+  })
+})
+
+describe('SRS-21 AC-1 memo', () => {
+  it('SRS-21 AC-1 surfaceViewOf and shownFileTree return the same objects for the same tree', async () => {
+    setTransport(geoReply)
+    await loadFileTree({ reset: true })
+    const { tree } = $fileTree.get()
+    expect(surfaceViewOf(tree)).toBe(surfaceViewOf(tree))
+    expect(shownFileTree(tree, 'surface', false).tree).toBe(shownFileTree(tree, 'surface', false).tree)
+    expect(shownFileTree(tree, 'surface', true).tree).toBe(shownFileTree(tree, 'surface', true).tree)
+    expect(shownFileTree(tree, 'layers', true).tree).toBe(shownFileTree(tree, 'layers', true).tree)
+    expect(shownFileTree(null, 'surface', true)).toMatchObject({ tree: null })
+    await refreshFileTree()
+    const next = $fileTree.get().tree
+    expect(next).not.toBe(tree)
+    expect(surfaceViewOf(next)).not.toBe(surfaceViewOf(tree))
+    expect(shownFileTree(next, 'surface', true).tree).not.toBe(shownFileTree(tree, 'surface', true).tree)
+  })
+})
+
+describe('SRS-21 AC-7 flags only', () => {
+  const ids = (shown) => visibleRows(shown.tree, expandableIds(shown.tree)).map((r) => r.id)
+
+  it('SRS-21 AC-7 Flags only filters either view and reveals the flagged rows', async () => {
+    setTransport(() => okReply(geoFixture()))
+    await loadFileTree({ reset: true })
+    setFileTreeFlagsOnly(true)
+    const layers = shownFileTree($fileTree.get().tree, 'layers', true)
+    expect(ids(layers)).toEqual(['p1', 'S', 'copy', 'off'])
+    expect(visibleRows(layers.tree, $fileTreeExpanded.get()).map((r) => r.id)).toEqual(['p1', 'S', 'copy', 'off'])
+    setFileTreeView('surface')
+    const surface = shownFileTree($fileTree.get().tree, 'surface', true)
+    expect(visibleRows(surface.tree, $fileTreeExpanded.get()).map((r) => r.id)).toEqual(['p1', 'S', 'card', 'off'])
+    setFileTreeFlagsOnly(false)
+    const whole = shownFileTree($fileTree.get().tree, 'surface', false)
+    expect(whole.tree).toBe(surfaceViewOf($fileTree.get().tree).tree)
+    expect(visibleRows(whole.tree, $fileTreeExpanded.get()).length).toBeGreaterThan(4)
+  })
+
+  it('SRS-21 AC-7 Flags only on a file without flags gives no pages', async () => {
+    const clean = { currentPageId: 'p', pages: [{ id: 'p', name: 'Page', isCurrent: true, children: [{ id: 'a', name: 'Header', type: 'board', children: [] }] }], nodeCount: 1, truncated: false }
+    setTransport(() => okReply(clean))
+    await loadFileTree({ reset: true })
+    setFileTreeFlagsOnly(true)
+    expect(shownFileTree($fileTree.get().tree, 'layers', true).tree.pages).toEqual([])
+    expect(shownFileTree($fileTree.get().tree, 'surface', true).tree.pages).toEqual([])
+  })
+})
+
+describe('SRS-21 AC-11 go to a stack', () => {
+  it('SRS-21 AC-11 go-to on a stack row in By surface sends every member id', async () => {
+    setTransport(() => okReply(geoFixture()))
+    await loadFileTree({ reset: true })
+    setFileTreeView('surface')
+    setTransport(() => ({ success: true, message: 'ok', payload: {} }))
+    expect(await goToNode('card')).toBe(true)
+    expect(calls).toEqual([{ type: T.FOCUS_SHAPES, payload: { shapeIds: ['card', 'copy'], select: true, zoom: true, fromPanel: true } }])
+  })
+
+  it('SRS-21 AC-11 the same id in Layers sends one id', async () => {
+    setTransport(() => okReply(geoFixture()))
+    await loadFileTree({ reset: true })
+    setTransport(() => ({ success: true, message: 'ok', payload: {} }))
+    await goToNode('card')
+    expect(calls[0].payload.shapeIds).toEqual(['card'])
+  })
+
+  it('SRS-21 AC-1 go-to on a page is unchanged in By surface', async () => {
+    setTransport(() => okReply(geoFixture()))
+    await loadFileTree({ reset: true })
+    setFileTreeView('surface')
+    setTransport(() => ({ success: true, message: 'ok', payload: {} }))
+    expect(await goToNode('p1')).toBe(true)
+    expect(calls).toEqual([{ type: T.OPEN_PAGE, payload: { pageId: 'p1', fromPanel: true } }])
+  })
+})
+
+describe('SRS-21 AC-12 transport', () => {
+  beforeEach(() => resetFileTreeStoreForTests())
+
+  it('SRS-21 AC-12 fileTreeSend uses the injected transport', async () => {
+    const seen = []
+    __setFileTreeTransport(async (type, payload) => { seen.push({ type, payload }); return { success: true, payload: {} } })
+    await fileTreeSend('X', { a: 1 })
+    expect(seen).toEqual([{ type: 'X', payload: { a: 1 } }])
   })
 })

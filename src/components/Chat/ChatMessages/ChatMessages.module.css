@@ -1,4 +1,6 @@
 .chatMessages {
+  /* contains the absolutely placed screen reader labels, which else stretch the panel's scroll height */
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;

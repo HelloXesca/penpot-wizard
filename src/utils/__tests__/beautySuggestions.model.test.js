@@ -5,6 +5,11 @@ import { describe, it, expect } from 'vitest'
 import { eligibleSuggestions, allFindingsForCheck } from '@/utils/beautySuggestions'
 import { recordGiven, dismissSuggestion, restoreDismissed, __resetBeautyLint, $beautyFile } from '@/stores/beautyLintStore'
 import { rng } from '@/plugin/__tests__/beautyFixtures'
+import { emptyGuardrailsV2, withTypeOn, withLevelSwitch } from '@/utils/guardrailSettings'
+
+// SRS-20: the world's `master` is the Lint type and `ruleOn` sets every live switch of the rule's Warning, so the
+// channel A oracle (Send) and the beauty-check oracle (rule on) stay one line each.
+const v2Of = (w) => RULES.reduce((v, id) => ['show', 'send', 'end'].reduce((x, c) => withLevelSwitch(x, id, 'warning', c, w.ruleOn[id]), v), withTypeOn(emptyGuardrailsV2(), 'lint', w.master))
 
 const RULES = ['B-1', 'B-2']
 const finding = (i) => ({
@@ -32,11 +37,11 @@ function trace(seed, guards, opts = {}, stats = {}, steps = 25) {
     else if (a === 'userRestore') { const k = [...w.dismissed][pick(Math.max(1, w.dismissed.size))]; if (k !== undefined) { restoreDismissed(k); w.dismissed.delete(k) } }
     else {
       const findings = ALL.filter((_, k) => w.present.has(k))
-      const settings = { suggest: w.master, includeHints: false, rules: Object.fromEntries(RULES.map((id) => [id, { suggest: w.ruleOn[id] }])) }
+      const v2 = v2Of(w)
       const context = { touchedIds: [...w.touched], createdIds: [], baseline: { status: 'ok', keys: [...w.baseline].map((k) => `k${k}`) } }
       const dismissed = $beautyFile.get().dismissed
       if (a === 'beautyCheck') {
-        const { findings: tagged } = allFindingsForCheck(findings, { settings, context, dismissed, guards })
+        const { findings: tagged } = allFindingsForCheck(findings, { v2, context, dismissed, guards })
         const open = tagged.filter((t) => !t.closed)
         if (Object.keys(guards).length === 0) {
           // the oracle is the Quint checkSet, written from the world state
@@ -61,8 +66,8 @@ function trace(seed, guards, opts = {}, stats = {}, steps = 25) {
         continue
       }
       let eligible
-      if (opts.aUsesFull) eligible = allFindingsForCheck(findings, { settings, context, dismissed, guards }).findings.filter((t) => !t.closed).map((t) => t.finding)
-      else eligible = eligibleSuggestions(findings, { settings, context, dismissed, guards }).eligible
+      if (opts.aUsesFull) eligible = allFindingsForCheck(findings, { v2, context, dismissed, guards }).findings.filter((t) => !t.closed).map((t) => t.finding)
+      else eligible = eligibleSuggestions(findings, { v2, context, dismissed, guards }).eligible
       for (const e of eligible) {
         const k = Number(e.key.slice(1))
         if (!w.master || !w.ruleOn[e.rule]) violations.add('inv_respectToggles')

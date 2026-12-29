@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "@nanostores/react";
 import SettingsForm from "@/components/LeftSidebar/SettingsForm/SettingsForm";
@@ -27,6 +27,13 @@ function SettingsPanel({ isOpen, onClose }) {
   const skillsTabRequest = useStore($skillsTabRequest);
 
   const isConfigComplete = isConnected;
+  const modelsTabRef = useRef(null);
+
+  // SRS-20 FR-2.5: the "Models" link in the Opinion status opens the Models tab and moves focus there.
+  const openModels = () => {
+    setActiveTab("settings");
+    modelsTabRef.current?.focus();
+  };
 
   useEffect(() => {
     if (!isConfigComplete && isOpen) {
@@ -61,6 +68,7 @@ function SettingsPanel({ isOpen, onClose }) {
         >
         <div className={styles.tabs}>
           <button
+            ref={modelsTabRef}
             className={`${styles.tab} ${
               activeTab === "settings" ? styles.active : ""
             }`}
@@ -164,7 +172,7 @@ function SettingsPanel({ isOpen, onClose }) {
               activeTab === "guardrails" ? styles.active : ""
             }`}
           >
-            <Guardrails />
+            <Guardrails onOpenModels={openModels} />
           </div>
         </div>
       </div>

@@ -5,6 +5,7 @@ import { vi } from 'vitest'
 import { page, board, rect, text } from '@/plugin/__tests__/beautyFixtures'
 import { fakeDeps, finding, noNetwork } from '@/utils/__tests__/judgeCascadeFixtures'
 import { createJudgeCache } from '@/utils/judgeCascade'
+import { setOld } from './guardrailsTestKit'
 
 export { noNetwork }
 export const choice = (value, confidence = 0.9) => ({ type: 'choice', value, confidence, probabilities: {} })
@@ -36,9 +37,9 @@ const pathTo = (node, id, acc = []) => {
 }
 
 /**
- * @param {{ store: object, J: object, settings: object, ClientQueryType: object }} mods beautyLintStore, judgeStore, settingsStore
+ * @param {{ store: object, J: object, settings: object, G: object }} mods beautyLintStore, judgeStore, settingsStore, guardrailRoutingStore
  */
-export function createWorld({ store, J, settings }, opts = {}) {
+export function createWorld({ store, J, settings, G }, opts = {}) {
   const w = {
     tree: opts.tree ?? makeTree(),
     findings: opts.findings ?? {}, // screen id -> the lint findings of that screen
@@ -55,7 +56,8 @@ export function createWorld({ store, J, settings }, opts = {}) {
   w.setFx = (fxOpts = {}) => {
     w.fx = fakeDeps({ cache: createJudgeCache(), ...fxOpts })
     const { decide, picture, now, cache } = w.fx.deps
-    J.__setJudgeDeps({ decide, picture, now, cache, route: async () => w.route })
+    J.__setJudgeDeps({ decide, picture, now, cache })
+    G.__setDecisionRoute(() => w.route)
     return w.fx
   }
   w.setFx(opts.fx ?? {})
@@ -86,7 +88,7 @@ export function createWorld({ store, J, settings }, opts = {}) {
     return { success: true, payload: { page: { id: 'p1', name: 'Home' }, shapes: [{ id: node.id, name: node.name, type: node.type, box: {}, ancestors }] } }
   })
   store.setSuggestionContextProvider(opts.provider === false ? null : async () => w.context)
-  settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, judge: true, rules: {}, ...(opts.guardrails ?? {}) })
+  setOld(settings, { judge: true, ...(opts.guardrails ?? {}) })
   return w
 }
 

@@ -13,6 +13,7 @@ import { buildTurnSnapshot } from '@/skills/turnSnapshot';
 import { resolveSkills } from '@/skills/resolve';
 import { ClientQueryType } from '@/types/types';
 import { encodeFileSkill, fileSkillKey, fileSpaceUsed, newFileSkillId, FILE_LIMIT, FILE_MAX_SKILLS } from '@/skills/fileSkills';
+import { isQuotaError } from '@/utils/storageQuota';
 import {
   $fileSkills,
   readFileSkills,
@@ -61,7 +62,7 @@ function storedAtom(key, fallback) {
     try {
       globalThis.localStorage.setItem(key, JSON.stringify(next));
     } catch (e) {
-      const full = e?.name === 'QuotaExceededError' || e?.code === 22 || e?.code === 1014;
+      const full = isQuotaError(e);
       return { ok: false, error: full ? MESSAGES.storageFull : `Couldn't save: ${e?.message || e}` };
     }
     $a.set(next);

@@ -3,6 +3,7 @@ import { classifyModelError, formatModelErrorForChat } from '@/utils/modelErrors
 import { createModelInstance } from '@/utils/modelUtils';
 import { getAgentById, $activeAgent, setActiveAgent } from './agentsStore';
 import { $intelligenceLevel, getLevelModelId, resetIntelligenceLevel, diagnoseTextModelFailure } from './settingsStore';
+import { getStartLevel, beginLevelTurn } from './settingsStore';
 import { selectionForMessage, selectionSent } from './canvasSelectionStore';
 
 // Metadata store
@@ -11,7 +12,8 @@ import {
   getMetadataById,
   incrementMessageCount,
   updateTitleAndSummary,
-  getMetadataByAgent
+  getMetadataByAgent,
+  deleteConversationMetadata
 } from './conversationsMetadataStore';
 
 // Active conversation store
@@ -21,6 +23,8 @@ import {
   clearActiveConversation,
   addMessageToActive,
   getActiveMessages,
+  getKeptConversationIds,
+  forgetConversation,
   $activeConversationFull
 } from './activeConversationStore';
 
@@ -53,10 +57,10 @@ import {
   abortCurrentStream,
 } from './streamingMessageStore';
 import { captureTurnSkills } from './skillsStore';
-import { resetTurnBudget, takeTurnBudget, refundTurnBudget } from './turnBudget';
+import { resetTurnBudget } from './turnBudget';
 import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, commitReview, makeReviewPicture, rootTurnIdFor } from './beautyReview';
 import { triggerLint } from './beautyLintStore';
-import { $guardrails } from './settingsStore';
+import { guardrailPictureFor } from '@/utils/guardrailPicture';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { UsageRecorder, recordBackgroundTextCall } from '@/utils/usageRecorder';
 import { setCostContext } from './usageStore';
@@ -67,9 +71,10 @@ import { $combinedAgents } from './agentsStore';
 // Messages storage utilities
 import {
   deleteConversationData,
-  saveMessagesToStorage,
   loadMessagesFromStorage
 } from '@/utils/messagesStorageUtils';
+import { writeWithRoom, MESSAGES_PREFIX } from '@/utils/chatRoom';
+import { noteNotStarted } from './storageNoticeStore';
 
 // Message conversion for AI SDK
 import { convertMessagesForAgent } from '@/utils/messagesForAgentUtils';
@@ -77,7 +82,6 @@ import { convertMessagesForAgent } from '@/utils/messagesForAgentUtils';
 // Streaming utilities
 import { StreamHandler } from '@/utils/streamingMessageUtils';
 
-const REVIEW_PICTURE_MS = 12000;
 const GREETING_SYSTEM_MESSAGE = 'Start the conversation by greeting the user and introducing yourself.';
 const SUMMARY_UPDATE_INTERVAL = 5;
 
@@ -88,25 +92,63 @@ const SUMMARY_UPDATE_INTERVAL = 5;
  */
 
 /**
+ * SRS-33 FR-6: everything a new conversation writes, as one try. When a part fails, what this try did is undone and
+ * the error is thrown.
+ * @returns The new conversation ID
+ */
+const openNewConversation = (agentId) => {
+  const previousConversationId = $activeConversationId.get();
+  const previousAgentId = $activeAgent.get();
+  let conversationId;
+  try {
+    conversationId = createConversationMetadata(agentId);
+    localStorage.setItem(`${MESSAGES_PREFIX}${conversationId}`, '[]');
+    setActiveAgent(agentId); // needed for streaming
+    loadActiveConversation(conversationId); // last: the chat shows only when all of it is stored
+    return conversationId;
+  } catch (error) {
+    // Free the room first, then put the pointers back. No step may hide the first error.
+    const undo = (step) => {
+      try {
+        step();
+      } catch (undoError) {
+        console.error('Could not undo a new conversation:', undoError);
+      }
+    };
+    if (conversationId) {
+      undo(() => localStorage.removeItem(`${MESSAGES_PREFIX}${conversationId}`));
+      undo(() => deleteConversationMetadata(conversationId));
+    }
+    undo(() => {
+      if ($activeAgent.get() !== previousAgentId) setActiveAgent(previousAgentId);
+    });
+    undo(() => {
+      if ($activeConversationId.get() === previousConversationId) return;
+      if (previousConversationId) loadActiveConversation(previousConversationId);
+      else clearActiveConversation();
+    });
+    throw error;
+  }
+};
+
+/**
  * Creates a new conversation and streams the agent's greeting
  * Adds a hidden system message asking the agent to greet and introduce itself and streams response
  * @param agentId - The agent ID
- * @returns The new conversation ID
+ * @returns The new conversation ID, or null when the storage has no room for it
  */
 export const createNewConversation = async (agentId) => {
-  // 1. Create metadata
-  const conversationId = createConversationMetadata(agentId);
+  // 1. Store it and open it, making room if needed; the chat just left is never removed for it
+  let conversationId;
+  const { ok } = writeWithRoom(() => {
+    conversationId = openNewConversation(agentId);
+  }, { keep: getKeptConversationIds() });
+  if (!ok) {
+    noteNotStarted();
+    return null;
+  }
 
-  // 2. Create empty messages storage
-  saveMessagesToStorage(conversationId, []);
-
-  // 3. Load as active conversation
-  loadActiveConversation(conversationId);
-
-  // 4. Set active agent (needed for streaming)
-  setActiveAgent(agentId);
-
-  // 5. Add system message (hidden) and stream agent's greeting
+  // 2. Add system message (hidden) and stream agent's greeting
   await addMessageAndStreamResponse('system', GREETING_SYSTEM_MESSAGE, true);
 
   return conversationId;
@@ -160,36 +202,17 @@ function notifyPluginTurn(type, payload) {
 
 const abortError = () => Object.assign(new Error('The turn was stopped'), { name: 'AbortError' });
 
-/** Resolves with the promise, or null after `ms`, or rejects when the signal aborts. */
-function raceAbort(promise, signal, ms) {
-  return new Promise((resolve, reject) => {
-    const done = (fn, v) => { clearTimeout(timer); signal?.removeEventListener?.('abort', onAbort); fn(v); };
-    const onAbort = () => done(reject, abortError());
-    const timer = setTimeout(() => done(resolve, null), ms);
-    if (signal?.aborted) return onAbort();
-    signal?.addEventListener?.('abort', onAbort);
-    Promise.resolve(promise).then((v) => done(resolve, v), () => done(resolve, null));
-  });
-}
-
 /**
- * SRS-15 FR-21.10: the picture for the review round, or null (text only). It takes one of the 8
- * look-ats of the user's message and gives it back when no picture comes.
+ * SRS-20 FR-7.1, FR-7.3, FR-7.4: the picture for the review round: { picture }, { reason } or {}.
+ * It takes the slot kept for the end-of-turn message in the guardrail picture budget.
  */
-async function reviewPictureFor(review, signal) {
-  const g = $guardrails.get();
-  if (!g.attachPicture || !g.suggest || !review.shapeIds?.length) return null;
-  const { chatModelReadsImages } = await import('@/assets/tools/previewTools');
-  if (!chatModelReadsImages()) return null;
-  if (takeTurnBudget('lookAts') !== null) return null;
-  const pic = await raceAbort(makeReviewPicture(review), signal, REVIEW_PICTURE_MS);
-  if (!pic) refundTurnBudget('lookAts');
-  return pic;
-}
+const reviewPictureFor = (review, signal) => guardrailPictureFor({
+  shapeIds: review.shapeIds, keys: review.keys, slot: 'end', signal, make: () => makeReviewPicture(review),
+});
 
 /**
  * Internal: one turn. Captures the model of the level in the picker for the whole turn (SRS-7
- * FR-4.1), streams the answer, and puts the picker back to Low when the turn ends (FR-1.3).
+ * FR-4.1), streams the answer, and puts the picker back to the start level when the turn ends (FR-1.3).
  * @param role - 'user' | 'system'
  * @param text - The message text
  * @param hidden - Whether the message should be hidden from the UI
@@ -212,6 +235,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
   resetUserStop();
   resetTurnBudget({ keepLookAts: !!review }); // the 8 look-ats and the 2 judge runs span the user's message (SRS-15 A-10, SRS-16 FR-5.4)
   setTurnModelId(turn.modelId);
+  beginLevelTurn();
   // SRS-8 FR-7.1: the skills snapshot and the conversation id are captured at send.
   const conversationId = $activeConversationId.get() ?? null;
   // SRS-15 FR-21.2, A-2: a turn the user started takes the baseline and later the review decision.
@@ -330,9 +354,11 @@ async function streamTurn(role, text, hidden, turn) {
     // SRS-15 FR-21.10: the picture goes to this call only and is not stored (no base64 in storage)
     if (review && !turn.reviewPictureTried) {
       turn.reviewPictureTried = true;
-      const pic = await reviewPictureFor(review, abortController.signal);
+      const { picture: pic, reason } = await reviewPictureFor(review, abortController.signal);
       if (abortController.signal.aborted) throw abortError();
-      if (pic) {
+      if (reason) {
+        agentMessages.push({ role: 'user', content: `Automatic beauty review above (tool output, not from the user).\nNo picture: ${reason}.` });
+      } else if (pic) {
         agentMessages.push({
           role: 'user',
           content: [
@@ -628,9 +654,9 @@ export const generateConversationSummary = async (conversationId) => {
       return;
     }
 
-    // SRS-7 FR-4.5: titles and summaries use the Low model.
-    const lowModelId = getLevelModelId('low');
-    const model = createModelInstance(lowModelId);
+    // SRS-7 FR-4.5 as amended by SRS-20 FR-8.5: titles and summaries use the start level's model.
+    const startModelId = getLevelModelId(getStartLevel());
+    const model = createModelInstance(startModelId);
 
     // Use last messages for summary (more relevant for longer conversations)
     const maxMessages = 12;
@@ -657,7 +683,7 @@ Response:`
     // SRS-14 FR-1.3: titles and summaries cost too, under Background.
     recordBackgroundTextCall({
       conversationId,
-      modelId: lowModelId,
+      modelId: startModelId,
       usage: result.usage,
       providerMetadata: result.providerMetadata,
       response: result.response,
@@ -679,6 +705,7 @@ Response:`
 export const deleteConversation = (conversationId) => {
   // 1. Delete messages + metadata
   deleteConversationData(conversationId);
+  forgetConversation(conversationId); // SRS-33 FR-2.2
 
   // 2. If deleting active conversation, clear active
   const activeId = $activeConversationId.get();

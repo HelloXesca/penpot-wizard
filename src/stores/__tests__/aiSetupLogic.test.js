@@ -6,6 +6,15 @@ import {
   imageProviderOf,
   isProviderInUse,
   migrateLegacySettings,
+  startLevelOf,
+  enabledLevels,
+  isLastLevelOn,
+  withLevelEnabled,
+  pickerAfterLevelChange,
+  decisionModelFor,
+  decisionSlug,
+  decisionSummaryText,
+  OPENAI_DECISION_TEXT,
 } from '@/stores/aiSetupLogic';
 
 describe('buildOpenaiModels', () => {
@@ -119,5 +128,83 @@ describe('migrateLegacySettings (FR-8)', () => {
   it('with no model but two valid keys, OpenAI is chosen first', () => {
     const m = migrateLegacySettings({ openaiApiKey: 'a', isValidatedOpenai: 'true', openrouterApiKey: 'b', isValidatedOpenrouter: 'true' });
     expect(m.primary).toBe('openai');
+  });
+});
+
+const ALL_ON = { ultra: true, high: true, medium: true, low: true };
+
+describe('SRS-20 AC-9 / AC-10 pure helpers', () => {
+  it('SRS-20 AC-9 FR-8.3: startLevelOf is the lowest level that is on', () => {
+    expect(startLevelOf(ALL_ON)).toBe('low');
+    expect(startLevelOf({ ...ALL_ON, low: false })).toBe('medium');
+    expect(startLevelOf({ ultra: true, high: false, medium: false, low: false })).toBe('ultra');
+  });
+
+  it('SRS-20 AC-9 FR-8.4: enabledLevels keeps Ultra-first order', () => {
+    expect(enabledLevels(ALL_ON)).toEqual(['ultra', 'high', 'medium', 'low']);
+    expect(enabledLevels({ ...ALL_ON, high: false, medium: false })).toEqual(['ultra', 'low']);
+  });
+
+  it('SRS-20 AC-9 FR-8.1, FR-8.2: withLevelEnabled refuses the last level off, unknown levels and non-booleans', () => {
+    const only = { ultra: false, high: false, medium: false, low: true };
+    expect(isLastLevelOn(only, 'low')).toBe(true);
+    expect(isLastLevelOn(ALL_ON, 'low')).toBe(false);
+    expect(withLevelEnabled(only, 'low', false)).toBe(only);
+    expect(withLevelEnabled(ALL_ON, 'junk', false)).toBe(ALL_ON);
+    expect(withLevelEnabled(ALL_ON, 'low', 'no')).toBe(ALL_ON);
+    expect(withLevelEnabled(ALL_ON, 'low', true)).toBe(ALL_ON);
+    expect(withLevelEnabled(ALL_ON, 'low', false)).toEqual({ ...ALL_ON, low: false });
+  });
+
+  it('SRS-20 AC-9 FR-8.3: pickerAfterLevelChange covers the four cases', () => {
+    const lowOff = { ...ALL_ON, low: false };
+    expect(pickerAfterLevelChange({ enabled: { ...ALL_ON, high: false }, picker: 'high', chosen: true }))
+      .toEqual({ picker: 'low', chosen: false });
+    expect(pickerAfterLevelChange({ enabled: { ...ALL_ON, high: false }, picker: 'high', chosen: false }))
+      .toEqual({ picker: 'low', chosen: false });
+    expect(pickerAfterLevelChange({ enabled: lowOff, picker: 'high', chosen: true }))
+      .toEqual({ picker: 'high', chosen: true });
+    expect(pickerAfterLevelChange({ enabled: lowOff, picker: 'low', chosen: false }))
+      .toEqual({ picker: 'medium', chosen: false });
+  });
+
+  it('SRS-20 AC-10 FR-9.4, FR-9.6: decision model and slug', () => {
+    expect(decisionModelFor('jev', 'openrouter')).toBe('jev');
+    for (const [w, p] of [['jev', 'openai'], ['jev', ''], ['x', 'openrouter'], [undefined, 'openai']]) {
+      expect(decisionModelFor(w, p)).toBe('luna');
+    }
+    expect(decisionSlug('luna', 'openai')).toBe('gpt-6-luna');
+    expect(decisionSlug('luna', 'openrouter')).toBe('openai/gpt-6-luna-decisions');
+    expect(decisionSlug('jev', 'openrouter')).toBe('typesafe/jev-1.14');
+    expect(decisionSlug('luna', '')).toBe('');
+    expect(OPENAI_DECISION_TEXT).toBe('OpenAI: gpt-6-luna (Decisions)');
+    expect(decisionSummaryText('luna', 'openai')).toBe('gpt-6-luna (Decisions)');
+    expect(decisionSummaryText('jev', 'openrouter')).toBe('typesafe/jev-1.14');
+  });
+
+  it('SRS-20 AC-10 FR-9.7: decision ids are never in the text or image lists', () => {
+    const oa = buildOpenaiModels([
+      { id: 'gpt-6-luna', created: 3 },
+      { id: 'gpt-6-luna-decisions', created: 2 },
+      { id: 'gpt-image-x-decisions', created: 1 },
+      { id: 'gpt-image-2.6-flare', created: 1 },
+    ]);
+    expect(oa.text.map((m) => m.id)).toEqual(['gpt-6-luna']);
+    expect(oa.image.map((m) => m.id)).toEqual(['gpt-image-2.6-flare']);
+
+    const or = (id, out = ['text']) => ({
+      id,
+      name: id,
+      supported_parameters: ['tools', 'structured_outputs'],
+      architecture: { input_modalities: ['text'], output_modalities: out },
+    });
+    const r = buildOpenrouterModels([
+      or('openai/gpt-6-luna'),
+      or('openai/gpt-6-luna-decisions', ['text', 'image']),
+      or('typesafe/jev-1.14', ['text', 'image']),
+      or('some/image-model', ['image']),
+    ]);
+    expect(r.text.map((m) => m.id)).toEqual(['openai/gpt-6-luna', 'some/image-model']);
+    expect(r.image.map((m) => m.id)).toEqual(['some/image-model']);
   });
 });

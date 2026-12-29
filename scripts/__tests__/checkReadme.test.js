@@ -42,8 +42,8 @@ describe('checkReadme on the real repo', () => {
 
 describe('checkReadme fails on broken fixtures (FR-16.1)', () => {
   it('a dead relative link', () => {
-    const p = broken((r) => readme(r, (t) => t + '\nSee [the guide](docs/ARCHITECTURE.md).\n'))
-    expect(p.join()).toMatch(/docs\/ARCHITECTURE\.md does not exist/)
+    const p = broken((r) => readme(r, (t) => t + '\nSee [the guide](docs/NOT-A-PAGE.md).\n'))
+    expect(p.join()).toMatch(/docs\/NOT-A-PAGE\.md does not exist/)
   })
 
   it('a dead image in HTML', () => {

@@ -10,6 +10,7 @@ import {
   PencilSquareIcon,
   ChatBubbleLeftRightIcon,
   PhotoIcon,
+  ScaleIcon,
 } from "@heroicons/react/24/outline";
 import {
   $primaryProvider,
@@ -22,12 +23,29 @@ import {
   $levelModelIds,
   $selectedImageModel,
   $isConnected,
+  $levelEnabled,
+  $startLevel,
+  $imagesEnabled,
+  $decisionsEnabled,
+  $decisionModel,
   choosePrimaryProvider,
   setImageProviderOverride,
   setLevelModel,
   setSelectedImageModel,
+  setLevelEnabled,
+  setImagesEnabled,
+  setDecisionsEnabled,
+  setDecisionModel,
 } from "@/stores/settingsStore";
-import { LEVELS, LEVEL_INFO, defaultModelForLevel } from "@/stores/aiSetupLogic";
+import {
+  LEVELS,
+  LEVEL_INFO,
+  defaultModelForLevel,
+  isLastLevelOn,
+  OPENAI_DECISION_TEXT,
+  decisionSummaryText,
+} from "@/stores/aiSetupLogic";
+import { DECISION_MODELS } from "@/assets/judgeQuestions";
 import ModelCombobox from "./ModelCombobox";
 import KeyField from "./KeyField";
 import { PROVIDER_INFO, CAPABILITY_ICONS, otherProvider } from "./providerInfo";
@@ -101,6 +119,7 @@ function SettingsForm() {
           </p>
           <LevelModelRows />
           <ImageModelRow />
+          <DecisionModelRow />
         </section>
       )}
 
@@ -185,12 +204,33 @@ function ProviderTag({ provider }) {
   );
 }
 
-/** SRS-7 FR-2: a text model per intelligence level, most capable first. */
+/** A switch before a model row's label. Disabled = aria-disabled, still focusable (SRS-20 NFR-3). */
+function RowSwitch({ id, label, checked, disabled = false, describedBy, onChange }) {
+  return (
+    <input
+      type="checkbox"
+      role="switch"
+      id={id}
+      aria-label={label}
+      checked={checked}
+      aria-disabled={disabled ? "true" : undefined}
+      aria-describedby={describedBy}
+      className={styles.rowSwitch}
+      onChange={(e) => {
+        if (!disabled) onChange(e.target.checked);
+      }}
+    />
+  );
+}
+
+/** SRS-7 FR-2: a text model per intelligence level, most capable first. SRS-20 FR-8: each level has a switch. */
 function LevelModelRows() {
   const primary = useStore($primaryProvider);
   const models = useStore($availableModels);
   const overrides = useStore($levelModels);
   const resolved = useStore($levelModelIds);
+  const enabled = useStore($levelEnabled);
+  const startLevel = useStore($startLevel);
   return (
     <div className={styles.modelRow}>
       <div className={styles.modelRowHeader}>
@@ -200,26 +240,42 @@ function LevelModelRows() {
         <ProviderTag provider={primary} />
       </div>
       <small className={styles.helpText}>
-        Pick the level for each message in the chat. Every message starts at Low.
+        Pick the level for each message in the chat. Every message starts at {LEVEL_INFO[startLevel].label}.
       </small>
       {LEVELS.map((level) => {
         const override = overrides[level];
         const stale = Boolean(override) && !models.some((m) => m.id === override);
         const defaultId = defaultModelForLevel(primary, level, models);
+        const on = enabled[level];
+        const last = isLastLevelOn(enabled, level);
         return (
           <div key={level} className={styles.levelRow}>
-            <label htmlFor={`level-model-${level}`} className={styles.levelRowLabel}>
-              {LEVEL_INFO[level].label}
-            </label>
-            <ModelCombobox
-              id={`level-model-${level}`}
-              models={models}
-              value={resolved[level]}
-              onChange={(id) => setLevelModel(level, id)}
-              disabled={models.length === 0}
-              placeholder="Search text models…"
-            />
-            {stale ? (
+            <div className={styles.levelRowHead}>
+              <RowSwitch
+                id={`level-on-${level}`}
+                label={`${LEVEL_INFO[level].label} level`}
+                checked={on}
+                disabled={last}
+                describedBy={[last ? `level-note-${level}` : null, on ? null : `level-off-${level}`].filter(Boolean).join(" ") || undefined}
+                onChange={(next) => setLevelEnabled(level, next)}
+              />
+              <label htmlFor={`level-model-${level}`} className={styles.levelRowLabel}>
+                {LEVEL_INFO[level].label}
+              </label>
+            </div>
+            <div className={on ? undefined : styles.rowOff}>
+              <ModelCombobox
+                id={`level-model-${level}`}
+                models={models}
+                value={resolved[level]}
+                onChange={(id) => setLevelModel(level, id)}
+                disabled={!on || models.length === 0}
+                placeholder="Search text models…"
+              />
+            </div>
+            {!on ? (
+              <small id={`level-off-${level}`} className={styles.helpText}>Off · not offered in the chat</small>
+            ) : stale ? (
               <small className={styles.helpText}>
                 <span className={styles.mono}>{override}</span> is no longer available. Using the default.
               </small>
@@ -229,6 +285,9 @@ function LevelModelRows() {
               </button>
             ) : (
               <small className={styles.helpText}>Default</small>
+            )}
+            {last && (
+              <small id={`level-note-${level}`} className={styles.helpText}>At least one level stays on</small>
             )}
           </div>
         );
@@ -244,6 +303,7 @@ function ImageModelRow() {
   const keyStatus = useStore($keyStatus);
   const models = useStore($availableImageModels);
   const selected = useStore($selectedImageModel);
+  const imagesOn = useStore($imagesEnabled);
   const [showOverride, setShowOverride] = useState(Boolean(override));
   const other = otherProvider(primary);
   const keyReady = keyStatus[imageProvider] === "valid";
@@ -251,30 +311,33 @@ function ImageModelRow() {
   return (
     <div className={styles.modelRow}>
       <div className={styles.modelRowHeader}>
+        <RowSwitch id="images-on" label="Images" checked={imagesOn} describedBy={imagesOn ? undefined : "images-off"} onChange={setImagesEnabled} />
         <label htmlFor="image-model" className={styles.rowLabel}>
           <PhotoIcon className={styles.icon} aria-hidden /> Images
         </label>
         <ProviderTag provider={imageProvider} />
-        <span className={styles.optionalTag}>Optional</span>
       </div>
 
       {keyReady && models.length > 0 ? (
         <>
-          <ModelCombobox
-            id="image-model"
-            models={models}
-            value={selected}
-            onChange={setSelectedImageModel}
-            placeholder="Search image models…"
-          />
-          {selected ? (
-            <button type="button" className={styles.textButton} onClick={() => setSelectedImageModel("")}>
-              Turn image generation off
-            </button>
-          ) : (
-            <small className={styles.helpText}>Image generation is off. Choose a model to turn it on.</small>
-          )}
+          <div className={imagesOn ? undefined : styles.rowOff}>
+            <ModelCombobox
+              id="image-model"
+              models={models}
+              value={selected}
+              onChange={setSelectedImageModel}
+              disabled={!imagesOn}
+              placeholder="Search image models…"
+            />
+          </div>
+          {!imagesOn ? (
+            <small id="images-off" className={styles.helpText}>Off · the agent cannot generate images</small>
+          ) : !selected ? (
+            <small className={styles.helpText}>Choose an image model.</small>
+          ) : null}
         </>
+      ) : !imagesOn ? (
+        <small id="images-off" className={styles.helpText}>Off · the agent cannot generate images</small>
       ) : keyReady ? (
         <small className={styles.helpText}>
           {PROVIDER_INFO[imageProvider].name} offers no image models for this key, so image generation is off.
@@ -316,11 +379,59 @@ function ImageModelRow() {
   );
 }
 
+/** SRS-20 FR-9.2 to FR-9.4: the decision model of the Opinion rules. Separate from the text models. */
+function DecisionModelRow() {
+  const primary = useStore($primaryProvider);
+  const on = useStore($decisionsEnabled);
+  const model = useStore($decisionModel);
+  const withCombobox = primary === "openrouter";
+  return (
+    <div className={styles.modelRow}>
+      <div className={styles.modelRowHeader}>
+        <RowSwitch id="decisions-on" label="Decisions" checked={on} describedBy="decisions-help" onChange={setDecisionsEnabled} />
+        {withCombobox ? (
+          <label htmlFor="decision-model" className={styles.rowLabel}>
+            <ScaleIcon className={styles.icon} aria-hidden /> Decisions
+          </label>
+        ) : (
+          <span className={styles.rowLabel}>
+            <ScaleIcon className={styles.icon} aria-hidden /> Decisions
+          </span>
+        )}
+        <ProviderTag provider={primary} />
+      </div>
+      <small id="decisions-help" className={styles.helpText}>
+        {on
+          ? "Used by Opinion rules in Guardrails. A separate model from your text models."
+          : "Off · Opinion rules in Guardrails do not run."}
+      </small>
+      <div className={on ? undefined : styles.rowOff}>
+        {withCombobox ? (
+          <ModelCombobox
+            id="decision-model"
+            models={DECISION_MODELS}
+            value={model}
+            onChange={setDecisionModel}
+            disabled={!on}
+            placeholder="Search decision models…"
+          />
+        ) : (
+          <span id="decision-model" className={styles.staticModel}>{OPENAI_DECISION_TEXT}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Summary({ onEdit }) {
   const primary = useStore($primaryProvider);
   const imageProvider = useStore($imageProvider);
   const levelModelIds = useStore($levelModelIds);
   const image = useStore($selectedImageModel);
+  const enabled = useStore($levelEnabled);
+  const imagesOn = useStore($imagesEnabled);
+  const decisionsOn = useStore($decisionsEnabled);
+  const decisionModel = useStore($decisionModel);
   return (
     <section className={styles.summary} aria-labelledby="setup-summary-title">
       <div className={styles.summaryHeader}>
@@ -337,16 +448,24 @@ function Summary({ onEdit }) {
         {LEVELS.map((level) => (
           <Fragment key={level}>
             <dt><ChatBubbleLeftRightIcon className={styles.icon} aria-hidden /> {LEVEL_INFO[level].label}</dt>
-            <dd className={styles.mono}>{levelModelIds[level]}</dd>
+            {enabled[level] ? <dd className={styles.mono}>{levelModelIds[level]}</dd> : <dd>Off</dd>}
           </Fragment>
         ))}
         <dt><PhotoIcon className={styles.icon} aria-hidden /> Images</dt>
         <dd>
-          {image ? (
+          {imagesOn && image ? (
             <>
               <span className={styles.mono}>{image}</span>
               {imageProvider !== primary && <> · {PROVIDER_INFO[imageProvider]?.name}</>}
             </>
+          ) : (
+            "Off"
+          )}
+        </dd>
+        <dt><ScaleIcon className={styles.icon} aria-hidden /> Decisions</dt>
+        <dd>
+          {decisionsOn && decisionSummaryText(decisionModel, primary) ? (
+            primary === "openai" ? decisionSummaryText(decisionModel, primary) : <span className={styles.mono}>{decisionSummaryText(decisionModel, primary)}</span>
           ) : (
             "Off"
           )}

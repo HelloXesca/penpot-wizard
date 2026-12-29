@@ -337,6 +337,18 @@ describe('quickjs engine: AC-4 resource limits', () => {
     expect((await run('return 7;')).result).toBe(7)
   })
 
+  // afterEach checks that every run disposed its runtime: a host stack overflow would poison it
+  it('AC-4 a deeply nested result never overflows the host stack; 1,000 levels still work', async () => {
+    expect((await run('let o = [];\nfor (let i = 0; i < 1000; i++) o = [o];\nreturn JSON.stringify(o).length;')).result).toBe(2002)
+    for (const depth of [5000, 10000, 20000, 50000]) {
+      for (const wrap of ['[o]', '{ o }']) {
+        const out = await run(`let o = [];\nfor (let i = 0; i < ${depth}; i++) o = ${wrap};\nreturn o;`)
+        expect(out.error, `${wrap} ${depth}`).toBeUndefined()
+        expect(out.result, `${wrap} ${depth}`).toMatchObject({ unserializable: true, message: expect.stringMatching(/stack overflow/) })
+      }
+    }
+  })
+
   it('FR-4.5 abort via signal stops a run that is awaiting', async () => {
     const ac = new AbortController()
     setTimeout(() => ac.abort(), 100)

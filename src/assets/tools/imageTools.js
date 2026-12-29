@@ -5,6 +5,7 @@ import { generateImageFromPrompt } from '@/utils/imageUtils';
 import { imageUrlDecision, hostOf, lastUserText } from '@/utils/imageUrlPolicy';
 import { requestApproval } from '@/stores/approvalStore';
 import { getActiveMessages } from '@/stores/activeConversationStore';
+import { $imagesEnabled } from '@/stores/settingsStore';
 
 export const imageTools = [
   {
@@ -29,6 +30,10 @@ export const imageTools = [
       height: z.number().positive().optional().describe('Optional. See width. Usually omit.'),
     }),
     function: async ({ shapeId, imagePrompt, width, height }) => {
+      // SRS-20 FR-9.1: Images is off in Settings > Models. No plugin message, no image request.
+      if (!$imagesEnabled.get()) {
+        return { ...ToolResponse, success: false, message: 'Image generation is turned off in Settings > Models.', payload: { error: 'images-off' } };
+      }
       try {
         let targetWidth = width;
         let targetHeight = height;

@@ -30,7 +30,7 @@ const msg = (extra) => ({ id: Math.random().toString(36), role: 'system', conten
 describe('SRS-15 AC-18 the review line (FR-21.4)', () => {
   it('SRS-15 AC-18: one suggestion', () => {
     const c = render([msg({ beautyReview: true, reviewCount: 1 })])
-    expect(c.textContent).toBe('Beauty review: 1 suggestion sent to the agent')
+    expect(c.textContent).toBe('Page check: 1 suggestion sent to the agent')
     expect(c.querySelector('[role="note"]')).toBeTruthy()
   })
 

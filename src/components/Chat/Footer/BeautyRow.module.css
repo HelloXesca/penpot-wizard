@@ -4,6 +4,7 @@
   position: relative;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
   min-height: 22px;
   margin-top: 2px;
@@ -69,15 +70,18 @@
 }
 
 .listHeader { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
-.scopeLine { flex: 1 1 140px; color: var(--foreground-secondary); }
+.title { flex: 1 1 140px; margin: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .tag { font-size: 11px; padding: 0 6px; border-radius: 6px; background: var(--background-quaternary); }
-.note { margin: 2px 0; color: var(--foreground-secondary); }
+.note { margin: 2px 0; color: var(--foreground-secondary); overflow-wrap: anywhere; }
 .heading { margin: 8px 0 4px; font-size: 12px; font-weight: 600; }
 .items { list-style: none; margin: 0; padding: 0; }
 .finding { padding: 6px 0; border-top: 1px solid var(--background-quaternary); }
-.findingTop { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.finding .finding { padding-left: 10px; } /* the places inside a group */
+.findingTop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 600; }
+.level { font-size: 11px; font-weight: 400; color: var(--foreground-secondary); }
 .path { direction: rtl; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--foreground-secondary); }
-.findingText { margin: 2px 0; }
+.findingText { margin: 2px 0; overflow-wrap: anywhere; }
+.findingText b { font-weight: 600; }
 .actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .footerBar { margin-top: 8px; display: flex; justify-content: flex-end; }
 
@@ -85,3 +89,7 @@
 .treeItem { padding: 2px 4px; border-radius: 6px; cursor: pointer; outline: none; }
 .treeChildren { list-style: none; margin: 0; padding-left: 14px; }
 .report { margin: 4px 0 4px 14px; }
+
+/* SRS-24 FR-11.6: what the list does not include */
+.aiBox { margin-top: 8px; padding: 0 8px 6px; border: 1px solid var(--background-quaternary); border-radius: 8px; }
+.aiLine { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 0; overflow-wrap: anywhere; }

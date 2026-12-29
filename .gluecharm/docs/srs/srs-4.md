@@ -332,6 +332,7 @@ FR-2.3 (masking), FR-3's timing and network behavior, FR-4.2 and FR-4.3 (which d
 |---|---|---|---|
 | Typecheck | `quint typecheck specs/quint/srs4_ai_setup.qnt` | none | Pass |
 | Simulation | `quint run specs/quint/srs4_ai_setup.qnt --invariant=all_inv --max-samples=5000 --max-steps=25` | 5000 random traces, 25 steps | No violation |
+| In `npm run test:formal` (2026-12-21) | `npm run test:formal:srs4` (typecheck plus the simulation above) | 5000 random traces, 25 steps | Pass, no violation. Run by `npm run test:all` from SRS-20 on |
 | Apalache | `quint verify specs/quint/srs4_ai_setup.qnt --invariant=all_inv --max-steps=10` | 10 steps, 2 providers (about 7 s) | No violation |
 | Witnesses | `quint run specs/quint/srs4_ai_setup.qnt --invariant=<w> --max-samples=20000 --max-steps=25` for `w_complete`, `w_mixedComplete`, `w_withImages`, `w_noImages` | as shown | Each `w_*` is violated, so each state is reachable: setup complete; complete with images from the other provider; complete with an image model; complete with no image model |
 | Non-vacuity (mutants) | for each guard `G_*`, `sed "s/val G_x = true/val G_x = false/"` into a scratch copy, then `quint run <copy> --invariant=<inv> --max-samples=5000 --max-steps=25` and `quint verify <copy> --invariant=<inv> --max-steps=10` | as above | 6 of 6 mutants violate the matching invariant in both simulation and Apalache (table below) |

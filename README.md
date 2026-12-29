@@ -12,7 +12,7 @@
 <h3 align="center">Prompt in. Editable Penpot design out.</h3>
 
 <p align="center">
-  An AI chat plugin for Penpot that builds screens, components and design systems as real Penpot layers, with your own OpenAI or OpenRouter key.
+  AI Wizard for Penpot is a free, open source Penpot plugin: you chat with AI agents that draw editable screens and design systems on your canvas, using your own OpenAI or OpenRouter key.
 </p>
 
 <p align="center">
@@ -34,12 +34,15 @@
 
 ## Install
 
-1. In Penpot, open a file and open the **Plugins** dialog.
-2. Paste this manifest URL, choose **Install**, and allow the permissions:
-   ```
-   https://penpot-wizard.vercel.app/manifest.json
-   ```
-3. Open the plugin, choose OpenAI or OpenRouter, and paste your API key. It is checked straight away, and a model is picked for each level.
+1. **[Add AI Wizard to Penpot](https://design.penpot.app/#?plugin=https://penpot-wizard.vercel.app/manifest.json)** and allow the permissions. It is also on [Penpot Hub](https://penpot.app/penpothub/plugins/ai-wizard-for-penpot).
+2. Try it in the new file Penpot offers, or open it from the **Plugins** menu in any file.
+3. In the plugin, choose OpenAI or OpenRouter, and paste your API key. It is checked straight away, and a model is picked for each level.
+
+On a self-hosted Penpot, open a file, paste this manifest URL in the **Plugins** dialog and choose **Install**:
+
+```
+https://penpot-wizard.vercel.app/manifest.json
+```
 
 You pay your provider directly. Higher intelligence levels and image generation cost more per message; Low is the default.
 
@@ -66,7 +69,7 @@ Screenshots and the full permission list: **[aipenpotwizard.app/install](https:/
   </tr>
   <tr>
     <td valign="top"><img src=".github/assets/readme/feature-privacy-byok.svg" width="240" alt=""><br><b>Your key, your browser</b><br>Your key stays in your browser. Requests go straight to the provider you chose, with no AI Wizard server in between.</td>
-    <td valign="top"><img src=".github/assets/readme/feature-guardrails.svg" width="240" alt=""><br><b><a href="docs/guardrails.md">A second look at every design</a></b><br>22 rules measure spacing, alignment, contrast and text fit. An optional design judge looks at a picture of the screen. Choose what you see and what the agent gets in Settings > Guardrails.</td>
+    <td valign="top"><img src=".github/assets/readme/feature-guardrails.svg" width="240" alt=""><br><b><a href="docs/guardrails.md">A second look at every design</a></b><br>Lint rules measure spacing, alignment, contrast and text fit. Opinion rules ask a decision model about a picture of the screen. Choose what you see and what the agent gets in Settings > Guardrails.</td>
   </tr>
 </table>
 
@@ -117,7 +120,7 @@ Four designs, one prompt each. The wizard writes and runs the design code direct
 ## How we test it
 
 - **3,700+ automated tests** for the agents, tools, stores and UI, run with Vitest.
-- **21 formal models** (15 in Quint, 6 in Lean 4) of how the plugin should behave, checked with `npm run test:formal`.
+- **24 formal models** (18 in Quint, 6 in Lean 4) of how the plugin should behave, checked with `npm run test:formal`.
 - **Sandbox security:** 900+ of those tests throw escape attempts, endless loops and memory abuse at the sandbox that runs agent scripts.
 - **Every change can be undone:** one undo step per change, and a saved version before the first big change in a message.
 

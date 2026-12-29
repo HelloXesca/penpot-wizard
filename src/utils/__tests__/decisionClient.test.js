@@ -6,8 +6,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  DECISION_ENDPOINTS, ASSET_KEY_RE, DecisionError, decide, judgeRoute, currentJudgeRoute, newAssetKey, normalizeAnswers,
+  DECISION_ENDPOINTS, ASSET_KEY_RE, DecisionError, decide, judgeRoute, newAssetKey, normalizeAnswers, buildRequest, limitKind,
 } from '../decisionClient'
+import { firstLookQuestions } from '../judgeFirstLook'
+import { breakerQuestions, confirmScreenQuestions } from '../judgeCascade'
+import { QUESTION_SET } from '../../assets/judgeQuestions'
 import { JUDGE_MODELS } from '../../assets/judgeQuestions'
 
 vi.mock('../../stores/settingsStore', () => ({
@@ -211,6 +214,7 @@ describe('SRS-16 AC-1 answers (FR-1.3)', () => {
     const c = normalizeAnswers({ q: { value: 'image', confidence: 0.8 } }, { q: QUESTIONS.first }).answers.q
     expect(c).toEqual({ type: 'choice', value: 'image', confidence: 0.8, probabilities: {} })
     const s = (a) => normalizeAnswers({ q: a }, { q: QUESTIONS.clutter }).answers.q
+    expect(s({ type: 'refusal' })).toBeNull() // SRS-24 FR-4.4: a refused question has no answer
     expect(s({ value: 3, confidence: 1 })).toEqual({ type: 'score', score: 3, confidence: 1 })
     expect(s({ score: 0, confidence: 0 })).toEqual({ type: 'score', score: 0, confidence: 0 })
   })
@@ -431,14 +435,13 @@ describe('SRS-16 AC-1 failures (FR-4.3)', () => {
   })
 })
 
-describe('SRS-16 AC-2 route and key state (FR-2.2, FR-2.4)', () => {
+describe('SRS-20 AC-11 FR-10.3 route and key state (FR-2.2, FR-2.4)', () => {
   const OR = { valid: ['sk-or', true], entered: ['sk-or', false], empty: ['', false] }
   const OA = { valid: ['sk-oa', true], invalid: ['sk-oa', false] }
   const oracle = (judge, primary, or, oa) => {
-    let route
-    if (judge === 'jev') route = 'openrouter'
-    else if (primary) route = primary
-    else return { available: false, route: null, reason: 'no-primary-provider', needs: null, message: 'Choose a provider first' }
+    if (!primary) return { available: false, route: null, reason: 'no-primary-provider', needs: null, message: 'Choose a provider first' }
+    if (judge === 'jev' && primary === 'openai') return { available: false, route: null, reason: 'no-route', needs: 'openrouter', message: 'Needs OpenRouter as your provider' }
+    const route = primary
     const ok = route === 'openrouter' ? or[1] && or[0] !== '' : oa[1] && oa[0] !== ''
     if (ok) return { available: true, route, reason: null, needs: null, message: '' }
     return { available: false, route, reason: 'no-valid-key', needs: route, message: route === 'openrouter' ? 'Needs an OpenRouter key' : 'Needs an OpenAI key' }
@@ -449,29 +452,35 @@ describe('SRS-16 AC-2 route and key state (FR-2.2, FR-2.4)', () => {
   }
   const settingsOf = (r) => ({ primaryProvider: r.primary, keys: { openrouter: r.or[0], openai: r.oa[0] }, valid: { openrouter: r.or[1], openai: r.oa[1] } })
 
-  it('SRS-16 AC-2 the full table matches the oracle (36 rows)', () => {
+  it('SRS-20 AC-11 FR-10.3 the full table matches the oracle (36 rows)', () => {
     expect(rows.length).toBe(36)
     for (const r of rows) expect(judgeRoute({ judge: r.judge, ...settingsOf(r), models: MODELS }), r.name).toEqual(oracle(r.judge, r.primary, r.or, r.oa))
   })
 
-  it('SRS-16 AC-2 spot checks', () => {
+  it('SRS-20 AC-11 FR-10.3 spot checks', () => {
     const k = { openrouter: 'sk-or', openai: 'sk-oa' }
-    expect(judgeRoute({ judge: 'jev', primaryProvider: 'openai', keys: k, valid: { openrouter: true, openai: false } })).toMatchObject({ available: true, route: 'openrouter' })
+    // Jev with OpenAI is unavailable even with a valid OpenRouter key
+    expect(judgeRoute({ judge: 'jev', primaryProvider: 'openai', keys: k, valid: { openrouter: true, openai: false } }))
+      .toMatchObject({ available: false, reason: 'no-route', message: 'Needs OpenRouter as your provider' })
+    // Luna on OpenAI never looks at the OpenRouter key
+    expect(judgeRoute({ judge: 'luna', primaryProvider: 'openai', keys: { openai: 'sk-oa' }, valid: { openai: true, openrouter: false } }))
+      .toMatchObject({ available: true, route: 'openai' })
+    // Jev on OpenRouter needs the OpenRouter key
+    expect(judgeRoute({ judge: 'jev', primaryProvider: 'openrouter', keys: k, valid: { openrouter: true } }))
+      .toMatchObject({ available: true, route: 'openrouter' })
     expect(judgeRoute({ judge: 'jev', primaryProvider: 'openrouter', keys: k, valid: { openrouter: false } })).toMatchObject({ available: false, message: 'Needs an OpenRouter key' })
     expect(judgeRoute({ judge: 'luna', primaryProvider: 'openai', keys: k, valid: { openai: false, openrouter: true } })).toMatchObject({ available: false, route: 'openai', message: 'Needs an OpenAI key' })
     expect(judgeRoute({ judge: 'luna', primaryProvider: 'openrouter', keys: k, valid: { openai: true, openrouter: false } })).toMatchObject({ available: false, needs: 'openrouter' })
     expect(judgeRoute({ judge: 'luna', primaryProvider: '', keys: k, valid: { openai: true, openrouter: true } }).reason).toBe('no-primary-provider')
     expect(judgeRoute({ judge: 'both', primaryProvider: 'openai', keys: k, valid: { openai: true } }).reason).toBe('unknown-judge')
-    expect(judgeRoute({ judge: 'jev', primaryProvider: 'openai', keys: { openrouter: '   ' }, valid: { openrouter: true } }).available).toBe(false)
+    expect(judgeRoute({ judge: 'jev', primaryProvider: 'openai', keys: { openrouter: 'sk-or' }, valid: { openrouter: true } }).available).toBe(false)
   })
 
   it('SRS-16 AC-2 the result never holds a key', () => {
     for (const r of rows) expect(JSON.stringify(judgeRoute({ judge: r.judge, ...settingsOf(r), models: MODELS }))).not.toMatch(/sk-o[ar]/)
   })
 
-  it('SRS-16 AC-2 currentJudgeRoute and the default key read the settings', async () => {
-    expect(await currentJudgeRoute('luna')).toMatchObject({ available: true, route: 'openai' })
-    expect(await currentJudgeRoute('jev')).toMatchObject({ available: false, needs: 'openrouter' })
+  it('SRS-16 AC-2 the default key reads the settings', async () => {
     const f = fakeFetch(json(OA_REPLY))
     await decide({ judge: 'luna', route: 'openai', picture: PICTURE, context: CONTEXT, questions: QUESTIONS, models: MODELS, fetchImpl: f })
     expect(f.calls[0].init.headers.Authorization).toBe('Bearer sk-oa-STORE')
@@ -547,5 +556,79 @@ describe('SRS-16 AC-2 one judge, no fallback (FR-2.4, NFR-4)', () => {
     expect(hits).toEqual([path.join('utils', 'decisionClient.js')])
     const own = fs.readFileSync(path.join(src, 'utils/decisionClient.js'), 'utf8')
     expect(own.split('\n').filter((l) => /^import\b/.test(l) && /from ['"]\.\.\/stores/.test(l))).toEqual([])
+  })
+})
+
+describe('SRS-24 AC-31 the explanations reach the model on both routes (FR-9.12)', () => {
+  const first = { ...breakerQuestions(), ...firstLookQuestions({ findingIds: QUESTION_SET.firstLook.findings.map((f) => f.id) }) }
+  const again = confirmScreenQuestions([{ kind: 'breaker', id: 'overlap' }, { kind: 'finding', id: 'stray' }])
+  const build = (route, questions) => buildRequest({ route, model: 'm', context: CONTEXT, picture: PICTURE, questions, assetKey: 'a1' }).body
+
+  it('SRS-24 AC-31: OpenAI carries each yes/no explanation in the instruction and a description per option', () => {
+    expect(Object.keys(first)).toHaveLength(53)
+    for (const questions of [first, again]) {
+      for (const q of build('openai', questions).questions) {
+        const src = questions[q.name]
+        if (src.type === 'noul') {
+          expect(q.instructions, q.name).toContain(` Answer yes when: ${src.criteria.true}`)
+          expect(q.instructions, q.name).toContain(` Answer no when: ${src.criteria.false}`)
+        } else {
+          expect(q.choices.map((c) => c.value), q.name).toEqual(Object.keys(src.criteria))
+          expect(q.choices.every((c) => c.description), q.name).toBe(true)
+        }
+      }
+    }
+  })
+
+  it('SRS-24 AC-31: OpenRouter carries criteria.true and criteria.false of every yes/no question', () => {
+    for (const questions of [first, again]) {
+      for (const [name, q] of Object.entries(build('openrouter', questions).questions)) {
+        if (q.type !== 'noul') continue
+        expect(typeof q.criteria.true, name).toBe('string')
+        expect(typeof q.criteria.false, name).toBe('string')
+      }
+    }
+  })
+
+  it('SRS-24 AC-31: a request with all 53 passes the check of the client on both routes', async () => {
+    for (const [route, reply] of [['openrouter', OR_REPLY], ['openai', OA_REPLY]]) {
+      const f = fakeFetch(json({ ...reply, answers: route === 'openai' ? [{ name: 'blank', type: 'predicate', probability: 0.1 }] : { blank: { noul: 0.1 } } }))
+      const r = await ask({ route, questions: first, fetchImpl: f })
+      expect(r.answers.blank).toEqual({ type: 'noul', p: 0.1 })
+      expect(f.calls).toHaveLength(1)
+    }
+  })
+
+  it('SRS-24 NFR-2: the length of the questions of the first request is pinned', () => {
+    // growth raises the cost of every run; update on purpose
+    expect(JSON.stringify(build('openai', first).questions).length).toBe(17085)
+  })
+
+  it('SRS-24 FR-9.8: a refusal of a yes/no or a choice question reads as no answer and still counts as matched', () => {
+    for (const q of [QUESTIONS.hidden, QUESTIONS.first]) {
+      expect(normalizeAnswers({ q: { type: 'refusal' } }, { q })).toEqual({ answers: { q: null }, matched: 1 })
+    }
+  })
+})
+
+describe('SRS-24 R-17 the limit of the provider', () => {
+  it('SRS-24 R-17: each limit is recognised by its words; another 429 is "rate"; another status is none', () => {
+    const k = (text) => limitKind(429, text)
+    expect(k('Rate limit reached on tokens per min (TPM): Limit 60000')).toBe('tokens-per-minute')
+    expect(k('limit: TPM')).toBe('tokens-per-minute')
+    expect(k('requests per minute exceeded')).toBe('requests-per-minute')
+    expect(k('on requests per day (RPD): Limit 50')).toBe('requests-per-day')
+    expect(k('You exceeded your current quota, please check your plan and billing details.')).toBe('quota')
+    expect(k('slow down')).toBe('rate')
+    expect(k(undefined)).toBe('rate')
+    for (const status of [400, 500, undefined]) expect(limitKind(status, 'tokens per min')).toBeNull()
+  })
+
+  it('SRS-24 R-17: a refused request carries the kind of limit and no provider text in its message', async () => {
+    const body = { error: { message: 'Rate limit reached for org-secret on tokens per min (TPM)' } }
+    const err = await ask({ fetchImpl: fakeFetch(json(body, 429)) }).catch((e) => e)
+    expect(err).toBeInstanceOf(DecisionError)
+    expect(err).toMatchObject({ status: 429, limit: 'tokens-per-minute' })
+    expect(err.message).toBe('Decision request failed (HTTP 429)')
   })
 })

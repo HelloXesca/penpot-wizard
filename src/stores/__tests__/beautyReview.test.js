@@ -2,11 +2,14 @@
 import '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
+// SRS-20 FR-7: these tests are not about pictures; the picture path would load lookAtTool and leave timers behind
+vi.mock('@/utils/guardrailPicture', async (orig) => ({ ...(await orig()), guardrailPictureFor: async () => ({}) }))
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class {} }))
 
 const store = await import('@/stores/beautyLintStore')
 const settings = await import('@/stores/settingsStore')
+const { setOld, setType, setAll, setSwitch } = await import('./guardrailsTestKit')
 const { $activeConversationId } = await import('@/stores/activeConversationStore')
 await import('@/stores/agentsStore') // enters the tools/stores import cycle from the stores side
 const R = await import('../beautyReview')
@@ -36,7 +39,7 @@ beforeEach(() => {
   store.__resetBeautyLint()
   R.__resetBeautyReview()
   R.installBeautyReview()
-  settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, reviewAfterTurn: true, rules: {} })
+  setOld(settings, { reviewAfterTurn: true })
   $activeConversationId.set('conv1')
   store.setLintRunner(async (req) => {
     requests.push(req)
@@ -76,7 +79,7 @@ describe('SRS-15 AC-18 baseline (FR-21.2)', () => {
     const c = await ctx()
     expect(c.baseline.status).toBe('failed')
     const { eligibleSuggestions } = await import('@/utils/beautySuggestions')
-    const { eligible } = eligibleSuggestions([F('k1', 's1'), F('k2', 's2')], { settings: settings.$guardrails.get(), context: c })
+    const { eligible } = eligibleSuggestions([F('k1', 's1'), F('k2', 's2')], { v2: settings.$guardrailsV2.get(), column: 'end', context: c })
     expect(eligible.map((f) => f.key)).toEqual(['k2']) // the touched pre-existing shape s1 is left out, the created s2 is in
   })
 
@@ -90,7 +93,8 @@ describe('SRS-15 AC-18 baseline (FR-21.2)', () => {
     ]) {
       R.__resetBeautyReview()
       planTransport()
-      settings.$guardrails.set({ ...settings.GUARDRAILS_DEFAULTS, suggest: !off, reviewAfterTurn: true, rules: {} })
+      setOld(settings, { reviewAfterTurn: true })
+      if (off) setType(settings, 'lint', false)
       planned = fn
       await begin()
       statuses.push((await ctx()).baseline.status)
@@ -204,43 +208,84 @@ describe('SRS-15 AC-18 the review decision (FR-21.4, FR-21.5)', () => {
     expect(await R.endSuggestionTurn({ ...DIRECTOR, userStopped: true })).toBeNull()
   })
 
-  it('SRS-15 AC-18 G_NO_RESEND: findings given during the turn are not sent again, and the text counts the open ones', async () => {
+  it('SRS-20 AC-5 FR-5.3, D-7: a finding given during the turn and still open is sent again, tagged', async () => {
     await ready([F('k1'), F('k2', 's2')])
     store.recordGiven('conv1', [F('k1')])
     const r = await R.endSuggestionTurn(DIRECTOR)
-    expect(r.keys).toEqual(['k2'])
-    expect(r.text).toContain('1 suggestion given earlier in this turn is still open.')
-    expect(r.text).not.toContain('[k1]')
+    expect(r.keys).toEqual(['k1', 'k2'])
+    expect(r.text).toContain('[k1] Off centre (Warning, given earlier, still open)')
+    expect(r.text).toContain('[k2] Off centre (Warning)')
+    expect(r.text).not.toContain('given earlier in this turn is still open')
   })
 
-  it('SRS-15 AC-18: nothing new means no review and no line', async () => {
+  it('SRS-20 AC-5 FR-5.3: nothing marked End of turn means no review although findings are open', async () => {
     await ready([F('k1')])
-    store.recordGiven('conv1', [F('k1')])
+    setAll(settings, 'end', false)
     expect(await R.endSuggestionTurn(DIRECTOR)).toBeNull()
+  })
+
+  it('SRS-20 AC-5 FR-5.3: End of turn alone is enough; Send plays no part. Send on with End off gives no review', async () => {
+    await ready([F('k1')])
+    setSwitch(settings, 'B-1', 'warning', 'send', false)
+    setAll(settings, 'end', false)
+    setSwitch(settings, 'B-1', 'warning', 'end', true)
+    const r = await R.endSuggestionTurn(DIRECTOR)
+    expect(r.keys).toEqual(['k1'])
+    R.cancelReview({ turnId: 1 })
+    await begin()
+    present = [F('k1')]
+    changes.changedIds = ['s1']
+    setSwitch(settings, 'B-1', 'warning', 'send', true)
+    setSwitch(settings, 'B-1', 'warning', 'end', false)
+    setAll(settings, 'end', false)
+    expect(await R.endSuggestionTurn(DIRECTOR)).toBeNull()
+  })
+
+  it('SRS-20 AC-5 FR-5.4: the extra turn happens iff the End set is not empty (Lint type x End switch x dismissed)', async () => {
+    for (const lintOn of [false, true]) for (const endOn of [false, true]) for (const dismissed of [false, true]) {
+      store.__resetBeautyLint()
+      store.setLintRunner(async (req) => reply(req))
+      R.__resetBeautyReview()
+      R.installBeautyReview()
+      planTransport()
+      setOld(settings, { reviewAfterTurn: true })
+      setType(settings, 'lint', lintOn)
+      setSwitch(settings, 'B-1', 'warning', 'end', endOn)
+      setAll(settings, 'end', false)
+      setSwitch(settings, 'B-1', 'warning', 'end', endOn)
+      present = [F('k0', 's1')]
+      await begin()
+      present = [F('k1')]
+      changes.changedIds = ['s1']
+      if (dismissed) store.recordGiven('conv1', [F('k1')])
+      if (dismissed) store.dismissSuggestion({ key: 'k1', reason: 'r', conversationId: 'conv1' })
+      const r = await R.endSuggestionTurn(DIRECTOR)
+      expect(r !== null, `lint ${lintOn} end ${endOn} dismissed ${dismissed}`).toBe(lintOn && endOn && !dismissed)
+    }
   })
 
   it('SRS-15 AC-18 FR-23.3: "Review after each turn" off gives none', async () => {
     await ready()
-    settings.setGuardrail('reviewAfterTurn', false)
+    setAll(settings, 'end', false)
     expect(await R.endSuggestionTurn(DIRECTOR)).toBeNull()
   })
 
-  it('SRS-15 AC-18 FR-23.2: the master switch off gives none', async () => {
+  it('SRS-15 AC-18 FR-23.2: the Lint type off gives none', async () => {
     await ready()
-    settings.setGuardrail('suggest', false)
+    setType(settings, 'lint', false)
     expect(await R.endSuggestionTurn(DIRECTOR)).toBeNull()
   })
 
   it('SRS-15 AC-18 FR-23.2: the master switch turned off while the lint runs gives none', async () => {
     await ready()
-    planned = async (req) => { settings.setGuardrail('suggest', false); return reply(req) }
+    planned = async (req) => { setType(settings, 'lint', false); return reply(req) }
     expect(await R.endSuggestionTurn(DIRECTOR)).toBeNull()
     expect(R.getReviewState().phase).toBe('idle')
   })
 
   it('SRS-15 AC-18: a rule switched off while the lint runs is not suggested', async () => {
     await ready()
-    planned = async (req) => { settings.setRuleSwitch('B-1', 'suggest', false); return reply(req) }
+    planned = async (req) => { setSwitch(settings, 'B-1', 'warning', 'end', false); return reply(req) }
     expect(await R.endSuggestionTurn(DIRECTOR)).toBeNull()
   })
 
@@ -296,16 +341,18 @@ describe('SRS-15 AC-18 the review decision (FR-21.4, FR-21.5)', () => {
 })
 
 describe('SRS-15 AC-18 beauty-check and the review (FR-21.4, FR-21.11)', () => {
-  it('SRS-15 AC-18 FR-21.4: what beauty-check gave is not resent by the review', async () => {
+  it('SRS-20 AC-5 FR-5.3, D-7: what beauty-check gave and is still open is sent again by the review, tagged', async () => {
     const { runBeautyCheck } = await import('@/assets/tools/beautyTools')
     present = [F('k0', 's1')]
     await begin()
     present = [F('k0', 's1'), F('k1', 's1')]
     changes.changedIds = ['s1']
     const res = await runBeautyCheck({}, { experimental_context: { delegationChain: ['dir'] } })
-    expect(res.payload.suggestions).toContain('[k1] Off centre (warning, new)')
+    expect(res.payload.suggestions).toContain('[k1] Off centre (Warning, new)')
     expect(store.wasGiven('conv1', 'k1')).toBe(true)
-    expect(await R.endSuggestionTurn(DIRECTOR)).toBeNull()
+    const first = await R.endSuggestionTurn(DIRECTOR)
+    expect(first.keys).toEqual(['k1'])
+    expect(first.text).toContain('[k1] Off centre (Warning, given earlier, still open)')
     R.__resetBeautyReview()
     R.installBeautyReview()
     planTransport()
@@ -316,6 +363,8 @@ describe('SRS-15 AC-18 beauty-check and the review (FR-21.4, FR-21.11)', () => {
     await runBeautyCheck({}, { experimental_context: { delegationChain: ['dir'] } })
     present = [F('k0', 's1'), F('k1', 's1'), F('k2', 's1')]
     const r = await R.endSuggestionTurn(DIRECTOR)
-    expect(r.keys).toEqual(['k2'])
+    expect(r.keys).toEqual(['k1', 'k2'])
+    expect(r.text).toContain('[k1] Off centre (Warning, given earlier, still open)')
+    expect(r.text).toContain('[k2] Off centre (Warning),')
   })
 })

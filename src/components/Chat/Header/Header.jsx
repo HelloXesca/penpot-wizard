@@ -1,10 +1,9 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { useStore } from '@nanostores/react'
 import {
   Cog6ToothIcon,
   ClockIcon,
   PlusIcon,
-  RectangleStackIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline'
 import { getAgentById } from '@/stores/agentsStore'
@@ -28,17 +27,21 @@ import { $activeConversationId } from '@/stores/activeConversationStore'
 import { goToNewConversation } from '@/stores/conversationActionsStore'
 import wizardIcon from '@/assets/wizard-hat-buddy.svg'
 import SessionCost from './SessionCost'
+import StethoscopeIcon from './StethoscopeIcon'
 import styles from './Header.module.css'
 
 const HOVER_TITLES = {
-  fileTree: 'File hierarchy',
-  closeFileTree: 'Close file hierarchy',
+  fileTree: 'Diagnosis',
+  closeFileTree: 'Close diagnosis',
   settings: 'Settings',
   history: 'Conversation history',
   new: 'New conversation',
   closeSettings: 'Close settings',
   closeHistory: 'Close history',
 }
+
+// SRS-29 FR-2.1: hover keys of the buttons that are not rendered while Settings is open
+const HIDDEN_IN_SETTINGS = new Set(['fileTree', 'closeFileTree', 'history', 'closeHistory', 'new'])
 
 function Header() {
   const [hoveredButton, setHoveredButton] = useState(null)
@@ -47,6 +50,12 @@ function Header() {
   const isFileTreeOpen = useStore($isFileTreePanelOpen)
   const activeConversationId = useStore($activeConversationId)
   const conversationsMetadata = useStore($conversationsMetadata)
+
+  // SRS-29 FR-2.1: a removed button reports no mouseleave, so forget its hover here. Keyed on the
+  // store because Settings can also open by itself.
+  useLayoutEffect(() => {
+    if (isSettingsOpen) setHoveredButton((h) => (HIDDEN_IN_SETTINGS.has(h) ? null : h))
+  }, [isSettingsOpen])
 
   const activeConversationMetadata = activeConversationId
     ? conversationsMetadata.find((m) => m.id === activeConversationId)
@@ -60,7 +69,7 @@ function Header() {
     if (hoveredButton) return HOVER_TITLES[hoveredButton]
     if (isSettingsOpen) return 'Settings'
     if (isHistoryPanelOpen) return 'Conversation history'
-    if (isFileTreeOpen) return 'File hierarchy'
+    if (isFileTreeOpen) return 'Diagnosis'
     if (!activeConversationId) return 'New conversation'
     return (
       activeConversationMetadata?.title ||
@@ -80,13 +89,14 @@ function Header() {
       </div>
 
       <div className={styles.rightSection}>
-        {/* SRS-19 FR-1.1: File hierarchy, immediately left of Settings */}
-        {isFileTreeOpen ? (
+        {/* SRS-19 FR-1.1: File hierarchy, immediately left of Settings.
+            SRS-29 FR-1.1: only the Settings button is rendered while Settings is open */}
+        {!isSettingsOpen && (isFileTreeOpen ? (
           <button
             className={styles.iconBtn}
             onClick={requestCloseFileTreePanel}
-            title="Close file hierarchy"
-            aria-label="Close file hierarchy"
+            title="Close diagnosis"
+            aria-label="Close diagnosis"
             onMouseEnter={() => setHoveredButton('closeFileTree')}
             onMouseLeave={() => setHoveredButton(null)}
           >
@@ -96,14 +106,14 @@ function Header() {
           <button
             className={styles.iconBtn}
             onClick={openFileTreePanel}
-            title="File hierarchy"
-            aria-label="Open file hierarchy"
+            title="Diagnosis"
+            aria-label="Open diagnosis"
             onMouseEnter={() => setHoveredButton('fileTree')}
             onMouseLeave={() => setHoveredButton(null)}
           >
-            <RectangleStackIcon className={styles.icon} />
+            <StethoscopeIcon className={styles.icon} />
           </button>
-        )}
+        ))}
         {isSettingsOpen ? (
           <button
             className={styles.iconBtn}
@@ -127,7 +137,7 @@ function Header() {
             <Cog6ToothIcon className={styles.icon} />
           </button>
         )}
-        {isHistoryPanelOpen ? (
+        {!isSettingsOpen && (isHistoryPanelOpen ? (
           <button
             className={styles.iconBtn}
             onClick={requestCloseConversationHistoryPanel}
@@ -149,17 +159,19 @@ function Header() {
           >
             <ClockIcon className={styles.icon} />
           </button>
+        ))}
+        {!isSettingsOpen && (
+          <button
+            className={`${styles.iconBtn} ${styles.newBtn}`}
+            onClick={goToNewConversation}
+            title="New conversation"
+            aria-label="New conversation"
+            onMouseEnter={() => setHoveredButton('new')}
+            onMouseLeave={() => setHoveredButton(null)}
+          >
+            <PlusIcon className={styles.icon} />
+          </button>
         )}
-        <button
-          className={`${styles.iconBtn} ${styles.newBtn}`}
-          onClick={goToNewConversation}
-          title="New conversation"
-          aria-label="New conversation"
-          onMouseEnter={() => setHoveredButton('new')}
-          onMouseLeave={() => setHoveredButton(null)}
-        >
-          <PlusIcon className={styles.icon} />
-        </button>
       </div>
     </header>
   )

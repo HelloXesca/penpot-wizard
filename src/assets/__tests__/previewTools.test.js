@@ -81,7 +81,7 @@ describe('render-preview', () => {
     const { initializeTools, getToolById } = await import('@/stores/toolsStore')
     await initializeTools()
     expect(getToolById('render-preview').instance.toModelOutput).toBe(previewToModelOutput)
-    expect(getToolById('check-layout').instance.toModelOutput).toBeUndefined()
+    expect(getToolById('check-layout').instance.toModelOutput).toBeTypeOf('function') // SRS-20 FR-7.5: the guardrail picture
   })
 
   it('the building agents can review: Drawer, Modifier and ComponentBuilder have both tools', async () => {

@@ -1,5 +1,7 @@
 // Groups the tool registry into categories people can scan and filter by.
-// Scriptable tools carry a `group`; the others are grouped by id.
+// Tools listed in ID_CATEGORY (and any id containing "image") are grouped by id,
+// theme tools go with the design tokens, and the rest by their registry `group`
+// when it names a category. Anything left over is "Other". Display only.
 import {
   CommandLineIcon,
   EyeIcon,
@@ -14,20 +16,38 @@ import {
   PhotoIcon,
   BookOpenIcon,
   WrenchScrewdriverIcon,
+  DocumentDuplicateIcon,
+  ViewfinderCircleIcon,
+  PuzzlePieceIcon,
+  BuildingLibraryIcon,
+  PaintBrushIcon,
+  ChatBubbleLeftRightIcon,
+  ClipboardDocumentCheckIcon,
+  ClockIcon,
+  ArrowUpOnSquareIcon,
 } from '@heroicons/react/24/outline';
 
 export const CATEGORY_ORDER = [
   'code',
   'query',
+  'pages',
+  'view',
   'shapes',
   'modify',
   'compound',
   'layout',
   'reorder',
+  'components',
+  'library',
+  'designSystem',
+  'tokens',
   'interactions',
   'flows',
-  'tokens',
   'media',
+  'comments',
+  'review',
+  'versions',
+  'export',
   'knowledge',
   'other',
 ];
@@ -35,15 +55,24 @@ export const CATEGORY_ORDER = [
 export const CATEGORY_LABELS = {
   code: 'Code mode',
   query: 'Read the file',
+  pages: 'Pages',
+  view: 'View & navigation',
   shapes: 'Create shapes',
   modify: 'Edit shapes',
   compound: 'Compound shapes',
   layout: 'Layout',
   reorder: 'Order & arrange',
+  components: 'Components',
+  library: 'Libraries & styles',
+  designSystem: 'Design system',
+  tokens: 'Design tokens',
   interactions: 'Interactions',
   flows: 'Flows',
-  tokens: 'Design tokens',
   media: 'Images & icons',
+  comments: 'Comments',
+  review: 'Design review',
+  versions: 'Versions',
+  export: 'Export & code',
   knowledge: 'Knowledge',
   other: 'Other',
 };
@@ -51,28 +80,48 @@ export const CATEGORY_LABELS = {
 export const CATEGORY_ICONS = {
   code: CommandLineIcon,
   query: EyeIcon,
+  pages: DocumentDuplicateIcon,
+  view: ViewfinderCircleIcon,
   shapes: SquaresPlusIcon,
   modify: PencilSquareIcon,
   compound: Square3Stack3DIcon,
   layout: ViewColumnsIcon,
   reorder: ArrowsUpDownIcon,
+  components: PuzzlePieceIcon,
+  library: BuildingLibraryIcon,
+  designSystem: PaintBrushIcon,
+  tokens: SwatchIcon,
   interactions: CursorArrowRaysIcon,
   flows: PlayCircleIcon,
-  tokens: SwatchIcon,
   media: PhotoIcon,
+  comments: ChatBubbleLeftRightIcon,
+  review: ClipboardDocumentCheckIcon,
+  versions: ClockIcon,
+  export: ArrowUpOnSquareIcon,
   knowledge: BookOpenIcon,
   other: WrenchScrewdriverIcon,
 };
 
-const CODE_IDS = new Set(['run-script', 'describe-api']);
-const KNOWLEDGE_IDS = new Set(['penpot-user-guide-rag', 'design-styles-rag']);
-const MEDIA_IDS = new Set(['get-icon-list', 'draw-icon', 'render-preview', 'look-at']);
+const ID_CATEGORY = new Map(
+  Object.entries({
+    code: ['run-script', 'describe-api'],
+    knowledge: ['penpot-user-guide-rag', 'design-styles-rag'],
+    media: ['get-icon-list', 'draw-icon', 'render-preview', 'look-at'],
+    query: ['get-user-data', 'get-active-users'],
+    comments: ['add-comment', 'list-comments', 'reply-comment', 'resolve-comment', 'delete-comment', 'comment-issues'],
+    review: ['beauty-check', 'beauty-judge', 'dismiss-suggestion', 'validate-file'],
+    versions: ['list-versions', 'save-version', 'pin-version', 'restore-version'],
+    view: ['open-page', 'focus-shapes', 'set-viewport', 'open-prototype'],
+    export: ['export-shapes', 'generate-code'],
+  }).flatMap(([category, ids]) => ids.map((id) => [id, category]))
+);
 
 export function getToolCategory(tool) {
-  if (CODE_IDS.has(tool.id)) return 'code';
-  if (KNOWLEDGE_IDS.has(tool.id)) return 'knowledge';
-  if (MEDIA_IDS.has(tool.id) || /image/i.test(tool.id)) return 'media';
-  if (tool.group && CATEGORY_LABELS[tool.group]) return tool.group;
+  const byId = ID_CATEGORY.get(tool.id);
+  if (byId) return byId;
+  if (/image/i.test(tool.id)) return 'media';
+  if (tool.group === 'themes') return 'tokens';
+  if (tool.group && Object.hasOwn(CATEGORY_LABELS, tool.group)) return tool.group;
   return 'other';
 }
 

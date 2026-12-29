@@ -4,9 +4,12 @@
 import '@/stores/__tests__/beautyMemoryStorage'; // Node 26 hides jsdom's localStorage: install a MemoryStorage first
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
-  runCascade, buildContext, cleanContextValue, cacheKey, createJudgeCache, judgeCache, CACHE_MAX, RUN_LIMIT_MS,
+  runCascade, buildContext, cleanContextValue, cacheKey, createJudgeCache, judgeCache, CACHE_MAX, RUN_LIMIT_MS, categoryIsName,
 } from '../judgeCascade';
 import { DecisionError } from '../decisionClient';
+import { opinionImpactQuestions } from '../judgeFollowUp';
+import { firstContext, firstLookQuestions } from '../judgeFirstLook';
+import { QUESTION_SET } from '@/assets/judgeQuestions';
 import { fakeDeps, finding, lintOf, noNetwork, pic } from './judgeCascadeFixtures';
 
 let fetchStub;
@@ -51,7 +54,8 @@ describe('SRS-16 AC-4 the context (FR-4.2)', () => {
     const { r, calls } = await go({ fx: { lint, answers: { overlap: noul(0.5), aligned: noul(0.5) } }, args: { context: { medium: 'app', category: 'banking', mood: 'calm' } } });
     expect(calls.length).toBeGreaterThanOrEqual(6);
     for (const c of calls) {
-      expect(c.context).toBe(r.context.text);
+      // SRS-24 FR-9.12: the first request adds fixed sentences before today's context
+      expect(c.context).toBe(c.stage === 'J-1' ? firstContext(r.context.text) : r.context.text);
       const sent = JSON.stringify([c.context, c.questions]);
       expect(sent).not.toMatch(/SECRET|B-10|B-7 on/);
     }
@@ -277,7 +281,10 @@ describe('SRS-16 AC-4 cost and usage (FR-12)', () => {
     expect(r.requestLog).toHaveLength(3);
     expect(r.requestLog.map((e) => e.stage)).toEqual(['J-1', 'J-2', 'J-3']);
     expect(r.requestLog[0]).toMatchObject({ unitId: null, cached: false, ok: true, ms: 5, cost: 0.0002, error: null });
-    expect(r.requestLog[0].names).toEqual(['overlap', 'unreadable', 'clash', 'broken']);
+    expect(r.requestLog[0].names).toEqual(['overlap', 'unreadable', 'clash', 'broken', // SRS-24 FR-9.1
+      ...Object.keys(firstLookQuestions({ findingIds: QUESTION_SET.firstLook.findings.map((f) => f.id) })),
+      // SRS-24 FR-4.2: the impacts of the findings these questions may give
+      ...Object.keys(opinionImpactQuestions(['overlap', 'unreadable', 'clash', 'broken', ...QUESTION_SET.firstLook.findings.map((f) => f.id)]))]);
     expect(r.requestLog[0].usage).toMatchObject({ inputTokens: 2000, outputTokens: 10 });
     expect(r.requestLog[1].cost).toBeNull();
     expect(r.requestLog[2].unitId).toBe('u1');
@@ -349,7 +356,7 @@ describe('SRS-16 AC-13 the session cache (FR-14)', () => {
     await go({ fx: { ...stop, answers: { overlap: noul(0.9) } } });
     const again = await go({ fx: { ...stop, answers: { overlap: noul(0.9) } } });
     expect(again.calls).toHaveLength(0);
-    expect(again.r).toMatchObject({ requests: 0, cached: 1, breakerStopped: true, status: 'done' });
+    expect(again.r).toMatchObject({ requests: 0, cached: 2, breakerStopped: true, status: 'done' }); // J-1 and J-5
   });
 
   it('SRS-16 AC-13 at most 20 entries, the oldest go first, a get refreshes an entry, a get returns a copy', () => {
@@ -386,5 +393,20 @@ describe('SRS-16 AC-13 the session cache (FR-14)', () => {
     expect(key.length).toBeLessThan(200);
     judgeCache.clear();
     spy.mockRestore();
+  });
+});
+
+describe('SRS-24 AC-36 the category and the names of the screen (FR-9.15)', () => {
+  it('SRS-24 AC-36 whole equality after NFKC, lower case, without spaces and punctuation', () => {
+    const table = [
+      ['Landing Page', 'landing-page', true], ['LANDING  PAGE!', 'Landing page', true], ['\uFF2C\uFF41\uFF4E\uFF44\uFF49\uFF4E\uFF47 \uFF50\uFF41\uFF47\uFF45', 'Landing page', true],
+      ['Главная', 'главная!', true], ['登录 页面', '登录页面', true], ['หน้า แรก', 'หน้าแรก', true],
+      ['Pricing', 'Pricing page', false], ['Landing page', 'A1 Landing page', false], ['!!!', '\u2014', false], ['Página 1', 'pagina 1', false],
+      [7, '7', false], [null, 'null', false], ['', '', false], ['x', undefined, false],
+    ];
+    for (const [category, name, expected] of table) expect(categoryIsName(category, [name]), `${category} / ${name}`).toBe(expected);
+    expect(categoryIsName('Home', ['Other', 'home'])).toBe(true);
+    expect(categoryIsName('Home', [])).toBe(false);
+    expect(categoryIsName('Home')).toBe(false);
   });
 });

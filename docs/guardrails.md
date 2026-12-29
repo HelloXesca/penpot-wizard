@@ -2,67 +2,112 @@
 
 [← Back to the README](../README.md#features)
 
-<img src="../.github/assets/readme/feature-guardrails.svg" alt="A board with two cards under a ruler. A dashed guide shows that one card is a few pixels out of line. Beside the board, a shield with a check mark and an eye stand for the rules and the design judge." width="360">
+<img src="../.github/assets/readme/feature-guardrails.svg" alt="A board with two cards under a ruler. A dashed guide shows that one card is a few pixels out of line. Beside the board, a shield with a check mark and an eye stand for the rules." width="360">
 
-Agents check their own work with a layout check and a preview. The guardrails add two more checks, and you decide what each one does in **Settings > Guardrails**:
+Guardrails check what the agent draws and send it their findings. They never block the agent or undo its work. You decide what each rule does in **Settings > Guardrails**.
 
-- **The beauty linter** measures the design in code, with fixed rules.
-- **The design judge** shows a picture of the screen to a decision model, for the things a ruler cannot measure. It is off until you switch it on.
+## Two rule types
 
-## The beauty linter
+Settings > Guardrails shows two cards, each with an **On** switch.
 
-The linter reads the shapes on the page and measures them. No AI is involved, so it is fast, free and gives the same answer every time. It runs on its own a moment after the canvas changes (never while an agent is working), and you can run it again at any time.
+- **Lint** measures the design in code. It gives the same answer every time, runs in the plugin and is free.
+- **Opinion** asks a decision model about a picture of one screen. It covers what a ruler cannot measure, such as whether the layout looks broken. It can be wrong. The card says "Less than 1 cent per screen".
 
-There are 22 rules in two groups.
+A type that is off does not run, and its findings reach neither you nor the agent.
 
-**Beauty** (12 rules): off-centre content, edges that are nearly aligned, uneven spacing, low text contrast (WCAG), type sizes too close to tell apart or lines too long, grouping, visual balance, colour harmony, near-duplicate values (colours, sizes or radii that differ by a hair), alignment lines, copies of one part that drift apart, and the rule of thirds.
+## Levels
 
-**Quality** (10 rules): uneven side margins, parts too close to an edge, lopsided empty space, an uneven spacing rhythm, crowded neighbours, text that does not fit its box, half-empty repeats, card paddings that differ, touch targets and text that are too small on mobile, and nested corner radii that do not match.
+Every finding has a level:
 
-Each finding is a **warning** or a **hint**. The rule of thirds is off by default, and balance is given to the agent but not shown in the list.
+- **Issue**: the design is broken or a reader is blocked. Fix it. Only Opinion rules report Issues.
+- **Warning**: a measurable slip or a clear problem. It should be fixed unless it is intended.
+- **Hint**: taste, or a finding the rule is not sure of. Worth a look.
 
-### What you see, and what the agent gets
+## Where a finding goes
 
-Findings appear in a row under the message box. Open it to see each finding with a short fix. **Show** selects the shape in Penpot, **Ignore** marks it as not a problem or hides it for now, and **Ask the agent to fix these** sends the warnings to the agent. If the agent dismisses a finding, you see its reason and can **Restore** it.
+For each rule and level you choose where its findings go. The table in Settings > Guardrails has three columns:
 
-The agent gets the measured issues about **what it just created or changed**, never about shapes it did not touch. It can fix a finding or dismiss it with a reason. When you ask it to review or polish existing work, it runs a full beauty check and gets every finding in scope.
+- **Show me**: where you see the finding. A lint finding is in **Page check**, under the message box. An Opinion finding is on the **AI review** card in the chat. It is on by default for Opinion rules at every level, and for most lint rules; a Hint of an Opinion rule is on the card behind "Show unsure opinions". Looking at either place never starts a review by the decision model. With Show me off for every lint rule there is no Page check row. To turn an Opinion rule off, turn off all three of its switches.
+- **Send to agent**: lint findings go to the agent while it draws, with a picture of the part. For Opinion rules this switch only keeps the rule on.
+- **End of turn**: the findings are sent again when the agent finishes, if they are still open. This costs one more agent reply per message.
 
-## The design judge
+When the agent asks for a check, it gets every level of every rule that is on, whatever the switches in the table say. A rule that is off is not run, even then.
 
-Some things cannot be measured: does the layout feel calm, does it look broken, do the colours fit the mood. When you switch on **Use a design judge**, the plugin sends a picture of the screen to a decision model and asks it short, fixed questions such as:
+## Six topics
 
-- Do any elements overlap so that content is hidden?
-- Is any important text hard to read against its background?
-- How clear and orderly is the structure?
-- Do elements with the same role look alike?
+The table groups the rules into six topics. Some examples:
 
-The agent can ask the judge about a screen it built, and the judge also runs in the review after each turn if you switch that on. The answers come back as scores and yes/no judgements with a confidence. A run makes at most 8 requests and costs under $0.002. A judgement the model is not sure about is marked **Unsure**.
+- **Spacing**: Uneven spacing, Crowded neighbours, Text on the card's edge, Related items apart.
+- **Composition**: Off centre, Nearly aligned, No focal point.
+- **Readability**: Low contrast, Type sizes too close, Unreadable text.
+- **Colour**: Colour harmony, Colours clash, Mismatched colours.
+- **Consistency**: Near-duplicate values, Card paddings, Inconsistent look for the same role.
+- **Finish**: Text that does not fit, Merged surfaces, Hidden content, Broken layout.
 
-You choose which model answers:
+Use the filter above the table to show all rules, only Lint or only Opinion.
 
-| Judge | Route | Notes |
-|---|---|---|
-| **OpenAI GPT-6 Luna** (default) | Through your main provider | Image input is production-ready |
-| **TypeSafe Jev** | Through OpenRouter | Cheaper. Image input is experimental at TypeSafe. Needs an OpenRouter key, used for the judge only |
+## The first request of the decision model
+
+The first request asks about one picture of the screen in one go:
+
+- Four breakers. Hidden content, unreadable text and a broken layout end the run. So does an almost empty picture, when the screen also has fewer than 3 visible layers; then you get one line, "Not judged: the picture is almost empty". Clashing colours are an Issue, and the run goes on.
+- Six rules on what is left undone or looks wrong: Placeholder content, Cut-off content, One part less finished, Unclear main action, Something left behind and Distorted picture. A rule that is off is not asked. Cut-off content is not asked when a long page was cut to its first screen.
+- What kind of screen it is, whether it is a wireframe, and 39 questions on what is seen on it. You and the agent get this as information, for example "Judged as: a landing page. Seen: header, hero, button." and, when a part that this kind of screen usually has is not seen, "No call to action is seen.". It can be wrong. These lines have no level and no Ignore.
+
+The switch **Describe what the reviewer sees** in Settings > Guardrails turns the 39 questions and the lines about what is seen off. With it on, the first request is about 11,500 tokens; with it off, about 4,000. A provider with a low limit per minute can refuse several checks in a row; the message of the agent's check then names the limit.
+
+Routes, which would let the kind of screen change what is asked next, are built and switched off until the two answers have been tested.
+
+## The follow-up
+
+When the decision model sees a problem, it is asked a second time about at most three of them: what causes each one, and where it is. For the "where", numbered tags are drawn on a copy of the picture; your design is not changed. When the answer points at one part, that part is pictured on its own and asked about once more. The finding then shows the part, the cause and what to try.
+
+Each question is asked twice, with the answers in another order. When the two readings differ, or neither is sure, the cause or place is left out; the product does not guess. A follow-up that fails or takes too long loses no finding. A run with a problem costs up to two requests more. How noticeable each problem is comes with the first answers, at no extra request.
+
+## Two places for findings
+
+- **AI review** is in the chat, where the review ran. It gives the decision model's opinions on one screen, as it looked when its picture was taken. It never updates: a new review makes a new card, and the older card says "A newer review of this screen is further down".
+- **Page check** is under the message box. It measures the current page, or your selection, in code. It updates after every change and costs nothing.
+
+The first time one of them has something to show, a note "Two kinds of checks" explains both. "Got it" closes it for good. There is no note while there is no Page check row.
+
+### The AI review card
+
+The card is titled "AI review: <screen>" and always says what it covers, for example "Covers this screen only, as it looked at 10:54 PM. AI opinions, so they can be wrong." It lists Issues, then Warnings, each with what is wrong, why it matters, how noticeable it is when that is known, and what to try. Unsure opinions are behind a link such as "Show 4 unsure opinions". When the page is edited after the picture, the card says "The page has changed since this review". A review that failed says what happened and that your design is unchanged.
+
+When a later review asks about a finding again and gets no clear answer, the finding stays, marked "Not confirmed by the latest review", below the others. One that was not asked again is marked "From an earlier review, not checked again".
+
+### Page check
+
+The line under the message box counts places, for example "Page check: 19 warnings, 29 hints on Page 1". Open it for the list. The list says what it covers: everything on the page, your selection only, or only part of the page when the check was cut off.
+
+Findings of the same rule and level are one group, for example "Off centre, 12 places", with one explanation. A rule that reports different kinds of problem has one group for each kind. For many rules the group also gives the smallest and the largest measurement. "Show all 12 places" selects them in Penpot. "List the 12 places" opens the single places, each with its own Show and Ignore. Ignore on a group ignores the places it has now; a place that appears later is listed.
+
+A measured hint that an AI review also noticed is listed as a Warning and says "Measured. An AI review noticed it too." While an AI review of this chat has open findings on the current page, the list ends with "Not included here: AI reviews" and a "Show in chat" button for each screen.
+
+After the decision model has looked at a screen, a measured finding can also say its **impact**: how noticeable it is, High, Medium or Low. It is not a level: it never turns a Hint into a Warning, and a Low impact is no reason to skip a finding. Within one level, High findings come first. It is shown only when it is known, and only until the finding changes or the file is closed.
+
+### Buttons in both places
+
+- **Show** selects the shape or the part in Penpot.
+- **Ignore** marks a finding as not a problem, or hides it for now. An ignored opinion stays ignored in later reviews of the same screen.
+- **Ask the agent to fix these** puts a request for the open Issues and Warnings in the message box, at most 20; you send it. On a card it holds the findings of that card. Findings marked "Not confirmed by the latest review" are left out.
+- **Review again** and **Try again** on a card also only write a message. No button starts a review by itself.
+- **Restore** brings back a finding you ignored, or one the agent dismissed. You see the agent's reason.
+
+## The decision model
+
+Opinion rules use a decision model, chosen in **Settings > Models** in the **Decisions** row. Turn the row off and Opinion rules do not run. The Opinion card then says "Not running: Decisions is off in Models."
+
+- With OpenAI as your provider, the model is "OpenAI: gpt-6-luna (Decisions)". It runs on the OpenAI Decisions endpoint.
+- With OpenRouter as your provider, you can choose Luna Decisions or TypeSafe Jev. Jev is only offered when OpenRouter is your primary provider. The OpenRouter picker lists them under their OpenRouter names (OpenAI and TypeSafe).
+
+The decision model uses the key of your primary provider. There is no separate key.
+
+If the Opinion card says "Not running: needs a valid key. Add it in Models.", open Settings > Models and add or fix the key of your primary provider.
 
 > [!NOTE]
-> The judge sends a picture of your design to the model you chose. With Jev, the picture goes to TypeSafe through OpenRouter.
-
-## Settings > Guardrails
-
-| Setting | Default | What it does |
-|---|---|---|
-| **Give suggestions to the agent** | On | The agent gets measured issues about what it just drew. Turn it off and the agent gets no suggestions, and the judge cannot be switched on. |
-| **Review after each turn** | Off | When a message ends, the agent gets one more turn to look at the findings it has not seen yet. Costs one more agent answer per message. |
-| **Include hints** | Off | Adds hints, not only warnings, to the suggestions. |
-| **Attach a picture to the review** | Off | Adds an image to each review, about 1,000 to 2,000 tokens. |
-| **Show findings under the message box** | On | Shows the findings row. |
-| **Show hints** | On | Shows hints in the row as well as warnings. |
-| **Use a design judge** | Off | Turns the judge on. |
-| **Judge in the review** | On | Judges one screen the agent changed, in the review after each turn. Needs **Review after each turn**. |
-| **Include unsure judgements** | On | Gives the agent up to 3 judgements marked Unsure. |
-
-Below the switches, a table lists every rule with its own **Show** and **Suggest** switches, and **Reset to defaults**. A log counts, for each rule and judge question, how often a finding was shown, fixed or dismissed by the agent, or restored by you. The log is kept in this browser only and never sent anywhere.
+> Opinion rules send a picture of one screen of your design to the decision model, through your primary provider. Lint rules run in the plugin. Their findings, with a picture of the part, go only to the agent's own model through your primary provider.
 
 ---
 

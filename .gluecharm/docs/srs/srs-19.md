@@ -1,9 +1,9 @@
-# SRS-19: File hierarchy panel
+# SRS-19: Diagnosis panel (was File hierarchy)
 
 **Document ID:** SRS-19
 **Title:** A panel, opened from the chat header, that shows the pages and layers of the open Penpot file as a tree, with expand and collapse, and a button per node that takes the user to that part of the design
-**Version:** 0.2
-**Status:** Implemented, merged to `main` (PR #21, `760c4b9`). Decisions D-1 to D-4 confirmed by the product owner
+**Version:** 0.3
+**Status:** Implemented, merged to `main` (PR #21, `760c4b9`). Decisions D-1 to D-4 confirmed by the product owner. v0.3 (branch `fix/file-tree-header-icon`, not yet merged): the panel is renamed "Diagnosis" and the header button uses a stethoscope icon (D-5)
 **Last updated:** 2026-12-20
 
 ## 1. Purpose
@@ -44,14 +44,14 @@ Users and agents talk about "the header of the pricing board" or "the card compo
 ## 5. Functional requirements
 
 ### FR-1: Header button
-- **FR-1.1** The chat header shows a "File hierarchy" button immediately left of the Settings button, with an outline heroicon of the same size and style as the others (`RectangleStackIcon`).
-- **FR-1.2** Its hover title (shown in the header title area like the other buttons) and accessible name are "File hierarchy" / "Open file hierarchy". When the panel is open the button becomes a close button (`XMarkIcon`, "Close file hierarchy"), as Settings and History do.
-- **FR-1.3** While the panel is open the header title reads "File hierarchy" and the session cost is hidden, as for Settings and History.
+- **FR-1.1** The chat header shows a "Diagnosis" button immediately left of the Settings button, with an outline stethoscope icon of the same size and style as the others' heroicons (`StethoscopeIcon` in `src/components/Chat/Header/StethoscopeIcon.jsx`, drawn on the Heroicons 24/outline grid because Heroicons has no stethoscope; D-5).
+- **FR-1.2** Its hover title (shown in the header title area like the other buttons) and accessible name are "Diagnosis" / "Open diagnosis". When the panel is open the button becomes a close button (`XMarkIcon`, "Close diagnosis"), as Settings and History do.
+- **FR-1.3** While the panel is open the header title reads "Diagnosis" and the session cost is hidden, as for Settings and History.
 
 ### FR-2: Panel open and close
 - **FR-2.1** A store `src/stores/fileTreePanelStore.js` with the same API as the other panel stores: `$isFileTreePanelOpen`, `$isFileTreePanelClosing`, `openFileTreePanel`, `closeFileTreePanel`, `requestCloseFileTreePanel`, `toggleFileTreePanel`.
-- **FR-2.2** The panel (`src/components/FileTreePanel/FileTreePanel.jsx`) is mounted in `Chat.jsx` next to the other two, rendered through a portal with the Penpot theme, `role="dialog"` and `aria-label="File hierarchy"`, and uses the same open and closing animation.
-- **FR-2.3** At most one of Settings, History and File hierarchy is open. Opening any of the three closes the other two. This is enforced in the stores' `open*` functions, so it also holds for the auto-open in `Chat.jsx` and for `SettingsToggleButton`.
+- **FR-2.2** The panel (`src/components/FileTreePanel/FileTreePanel.jsx`) is mounted in `Chat.jsx` next to the other two, rendered through a portal with the Penpot theme, `role="dialog"` and `aria-label="Diagnosis"`, and uses the same open and closing animation.
+- **FR-2.3** At most one of Settings, History and Diagnosis is open. Opening any of the three closes the other two. This is enforced in the stores' `open*` functions, so it also holds for the auto-open in `Chat.jsx` and for `SettingsToggleButton`.
 
 ### FR-3: Reading the tree (plugin)
 - **FR-3.1** A new query type `ClientQueryType.GET_FILE_TREE`, answered by `handleGetFileTree` in `src/plugin/fileTreeHandlers.js`. It is read only: it never writes a shape, page or flag (except that `naturalChildOrdering` is set and restored, as `withNaturalOrder` does), opens no page, changes no selection and is not an undo block.
@@ -112,6 +112,7 @@ Users and agents talk about "the header of the pricing board" or "the card compo
 | D-2 | Load when the panel opens and on Refresh; no live updates | Confirmed |
 | D-3 | Go-to reuses `FOCUS_SHAPES` (layers) and `OPEN_PAGE` (pages), with `fromPanel: true` | Confirmed |
 | D-4 | The three header panels are exclusive, enforced in the stores | Confirmed |
+| D-5 | The panel is renamed "Diagnosis" (it is to become the diagnostics tab) and its header button uses a stethoscope ("doctor") icon. User-facing texts only; code names (`fileTree*`, `FileTreePanel`, `GET_FILE_TREE`) and the Quint model are unchanged. Requested by the product owner on 2026-12-20 | Confirmed |
 
 ### 8.1 Checks to do in Penpot (manual)
 - **V-1** Open the panel on a file with several pages: all pages listed, current page expanded, order matches Penpot's layers panel.
@@ -123,8 +124,8 @@ Users and agents talk about "the header of the pricing board" or "the card compo
 
 | ID | Criterion | Covers |
 |---|---|---|
-| AC-1 | The header shows the File hierarchy button left of Settings; clicking it opens the panel and the button becomes "Close file hierarchy" | FR-1.1 to FR-1.3, FR-2.2 |
-| AC-2 | Opening any of Settings, History or File hierarchy (from the header, the store, `Chat.jsx` or `SettingsToggleButton`) closes the other two | FR-2.1, FR-2.3 |
+| AC-1 | The header shows the Diagnosis button left of Settings; clicking it opens the panel and the button becomes "Close diagnosis" | FR-1.1 to FR-1.3, FR-2.2 |
+| AC-2 | Opening any of Settings, History or Diagnosis (from the header, the store, `Chat.jsx` or `SettingsToggleButton`) closes the other two | FR-2.1, FR-2.3 |
 | AC-3 | `GET_FILE_TREE` on the fake Penpot returns all pages in file order, `isCurrent` and `currentPageId`, and layer nodes with id, name, type, children in layer order (top-most first), component name for an instance and `isMainComponent` for a main | FR-3.1 to FR-3.4 |
 | AC-4 | With `maxNodes`, `maxDepth` and an expired time budget, the result has at most `maxNodes` layers, none deeper than `maxDepth`, each layer's parent is present, and `truncated`/`truncatedReason`/`childrenTruncated` are set exactly when something was left out | FR-3.5 to FR-3.7 |
 | AC-5 | `GET_FILE_TREE` writes nothing: no shape, page, selection or undo change, and the order flag is restored; it is dispatched through the gate | FR-3.1, FR-3.8, NFR-2 |
@@ -186,7 +187,7 @@ A passing bounded check is evidence, not proof. The bounds are those in the tabl
 
 | Requirement | Where |
 |---|---|
-| FR-1.1 to FR-1.3 | `src/components/Chat/Header/Header.jsx` (button, hover titles, section title, session cost hidden); `.newBtn` in `Header.module.css` |
+| FR-1.1 to FR-1.3 | `src/components/Chat/Header/Header.jsx` (button, `StethoscopeIcon.jsx`, hover titles, section title, session cost hidden); `.newBtn` in `Header.module.css` |
 | FR-2.1 | `src/stores/fileTreePanelStore.js` |
 | FR-2.2 | `src/components/FileTreePanel/FileTreePanel.jsx` and `.module.css`; mounted in `src/components/Chat/Chat.jsx` |
 | FR-2.3, D-4 | `src/stores/headerPanels.js` (`registerHeaderPanel`, `closeOtherHeaderPanels`), called by `open*` in the three panel stores |
