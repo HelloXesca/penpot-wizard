@@ -3,7 +3,7 @@
 **Document ID:** SRS-33
 **Title:** Remove old conversations only when a write does not fit, and say which
 **Version:** 0.1
-**Status:** For review. Implemented on branch `fix/srs-33-chat-storage`. All automated checks pass (§9.3). The manual check of AC-8 is open
+**Status:** For review. Implemented on branch `fix/srs-33-chat-storage`. All automated checks pass (§9.3). Checked by hand in Chrome on 2026-12-29 (AC-8, and the clean-up at the real limit of 5,242,880 characters)
 **Last updated:** 2026-12-29
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-14 (usage ledger), SRS-24 (FR-10.13, "As built: Stored")
@@ -158,7 +158,7 @@ Line numbers are those of the code before the change.
 | AC-5 | The ledger goes and comes back with its conversation | `messagesStorage.room.test.js` |
 | AC-6 | A stored message write removes only when allowed, and stops at the first fit | `messagesStorage.patch.test.js` |
 | AC-7 | Every form of the full storage error is recognised, others are not | `storageQuota.test.js` |
-| AC-8 | The notice shows the texts of FR-5, also on the start page, and can be dismissed. Manual check: it fits a 320 px panel (open) | `storageNoticeStore.test.js`, `StorageNotice.test.jsx`, `Chat.note.test.jsx`, `messagesStorage.room.test.js` |
+| AC-8 | The notice shows the texts of FR-5, also on the start page, and can be dismissed. Manual check: it fits a 320 px panel (done 2026-12-29) | `storageNoticeStore.test.js`, `StorageNotice.test.jsx`, `Chat.note.test.jsx`, `messagesStorage.room.test.js` |
 | AC-9 | Starting a conversation is all or nothing; list writes do not throw | `srs33.newChat.test.js` |
 | AC-10 | A conversation that cannot be put back is removed whole and named | `messagesStorage.room.test.js` |
 
