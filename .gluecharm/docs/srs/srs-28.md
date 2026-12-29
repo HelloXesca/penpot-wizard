@@ -100,7 +100,7 @@ Q-2 no longer says "or make it touch the edge" or ", or to 0" when the part is a
 - **FR-7.1** Table entries, topics (Q-11 Finish, Q-12 Spacing); `stale` like the other geometry rules while the layout is pending.
 - **FR-7.2** No migration of saved settings. The new rules read their defaults (Warning: Show me on, Send to agent on, End of turn off).
 - **FR-7.3** The info link opens the topic on the index until the rule pages are published.
-- **FR-7.4** The export lists 37 rules.
+- **FR-7.4** The export lists 37 rules (43 with the six rules of SRS-24).
 
 ### FR-8: Q-11, touching cards (warning)
 

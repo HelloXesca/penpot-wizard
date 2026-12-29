@@ -89,16 +89,17 @@ export const deleteConversationData = (conversationId) => {
 };
 
 /**
- * Removes oldest conversations (excluding one) until under threshold
+ * Removes oldest conversations (excluding the ones to keep) until under threshold
  * @param options - Cleanup options
- * @param options.excludeConversationId - Conversation ID to skip
+ * @param options.excludeConversationId - Conversation ID to skip, or an array of them
  * @returns Number of conversations removed
  */
 export const cleanupOldestConversations = (options = {}) => {
   const { excludeConversationId } = options;
+  const keep = new Set([excludeConversationId].flat());
   const metadata = $conversationsMetadata.get();
   const candidates = metadata
-    .filter((conv) => conv.id !== excludeConversationId)
+    .filter((conv) => !keep.has(conv.id))
     .sort((a, b) => (a.createdAt?.getTime?.() ?? 0) - (b.createdAt?.getTime?.() ?? 0));
 
   let cleanedCount = 0;
@@ -219,6 +220,37 @@ export const addMessageToStorage = (conversationId, message) => {
     saveMessagesToStorage(conversationId, messages);
   } catch (error) {
     console.error('Error adding message to storage:', error);
+  }
+};
+
+/**
+ * Applies `fn` to one stored message. Writes nothing when no message has that id, so a deleted chat does not come back.
+ * A write that succeeds cleans up nothing. When storage is full and `cleanup` is off, nothing is written and no chat is
+ * removed. With `cleanup` on, the oldest chats are removed, never the written one or one of `keep` (the open one), and
+ * the write is tried once more; if it fails again, the stored message stays as it was.
+ * @returns true when it was written
+ */
+export const patchMessageInStorage = (conversationId, messageId, fn, { keep = [], cleanup = false } = {}) => {
+  try {
+    const messages = loadMessagesFromStorage(conversationId);
+    if (!messages.some(msg => msg.id === messageId)) return false;
+    const key = `${MESSAGES_PREFIX}${conversationId}`;
+    const serialized = JSON.stringify(
+      messages.map(msg => (msg.id === messageId ? fn(msg) : msg))
+        .map(msg => ({ ...msg, timestamp: msg.timestamp.toISOString() }))
+    );
+    try {
+      localStorage.setItem(key, serialized);
+    } catch (error) {
+      if (!isQuotaExceededError(error)) throw error;
+      if (!cleanup) return false;
+      cleanupOldestConversations({ excludeConversationId: [conversationId, ...keep] });
+      localStorage.setItem(key, serialized);
+    }
+    return true;
+  } catch (error) {
+    console.error('Error patching message in storage:', error);
+    return false;
   }
 };
 

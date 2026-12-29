@@ -1,4 +1,4 @@
-import { atom } from 'nanostores';
+import { atom, computed } from 'nanostores';
 
 /**
  * Store for the streaming message (V2)
@@ -15,6 +15,9 @@ import { atom } from 'nanostores';
  * Null when no message is streaming
  */
 export const $streamingMessage = atom(null);
+
+/** True while an answer streams. It changes only then, so who needs no more is not redrawn on every chunk. */
+export const $isStreaming = computed($streamingMessage, (message) => !!message?.isStreaming);
 
 /**
  * AbortController for cancelling the current stream

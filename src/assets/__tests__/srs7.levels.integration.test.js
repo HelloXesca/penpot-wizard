@@ -18,7 +18,14 @@ vi.mock('@/utils/modelUtils', () => ({
 }))
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class {} }))
-vi.mock('@/stores/activeConversationStore', () => ({ getActiveConversationId: () => 'conv' }))
+vi.mock('@/stores/activeConversationStore', async () => {
+  const { atom } = await import('nanostores')
+  return {
+    getActiveConversationId: () => 'conv',
+    $activeConversationId: atom('conv'), $activeConversationMessages: atom([]), // SRS-24 FR-10: read by aiReviewStore
+    setReviewClaimer: () => {}, patchMessageReviews: () => {},
+  }
+})
 
 const { createAgentInstance, $agentsData, setActiveAgent } = await import('@/stores/agentsStore')
 const { sendQueryToAgentTool } = await import('@/assets/tools/agentsTools')

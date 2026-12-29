@@ -10,7 +10,7 @@ function Guardrails({ onOpenModels }) {
         <p className={styles.eyebrow}>Design harness</p>
         <h3 className={styles.title}>Guardrails</h3>
         <p className={styles.lead}>Rules that keep the agent aligned with what you want. They check what the agent draws and send it findings to fix.</p>
-        <p className={styles.small}>They never block the agent. It fixes each finding or says why it left it, and you can undo what it dismissed in the list under the message box.</p>
+        <p className={styles.small}>They never block the agent. It fixes each finding or says why it left it, and you can undo what it dismissed in Page check or on the AI review card.</p>
       </header>
       <RuleTypes onOpenModels={onOpenModels} />
       <RulesTable />

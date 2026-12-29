@@ -72,7 +72,7 @@ describe('SRS-15 AC-8 counts, shares and report', () => {
     const counts = bump(bump({}, 'B-1', 'warning', 'shown', 4), 'B-1', 'warning', 'ignoredNotProblem', 1)
     expect(logRows(counts)).toHaveLength(1)
     expect(reportText({ fileCounts: counts, totalCounts: {}, scoresKept: 3, date: '2026-01-02' })).toBe([
-      'Beauty check log, 2026-01-02',
+      'Page check log, 2026-01-02',
       'This file',
       '  B-1 Off centre (warning): shown 4, ignored as not a problem 1, hidden 0, fixed 0, opened 0, suggested 0, fixed by the agent 0, dismissed by the agent 0, restored by you 0; ignored 25%, false positive (you) 25%, false positive (agent) n/a',
       'All files',
@@ -123,5 +123,15 @@ describe('SRS-16 AC-9 FR-12.3 judge level in the log', () => {
     const text = reportText({ fileCounts: c, totalCounts: {}, scoresKept: 0 })
     expect(text).toContain('This file\n  Design judge runs:')
     expect(text).toContain('All files\n  Nothing counted yet.')
+  })
+})
+
+describe('SRS-24 AC-18 FR-8.1: the impact in the report', () => {
+  it('SRS-24 AC-18: a rule with impact counts gets a row and its counts in the report', () => {
+    let c = bump({}, 'B-3', 'warning', 'impactHigh', 2)
+    c = bump(c, 'B-3', 'warning', 'impactNone', 1)
+    expect(logRows(c).map((r) => r.rule)).toEqual(['B-3'])
+    expect(reportText({ fileCounts: mergeCounts(c, {}), totalCounts: {} })).toContain('; impact: high 2, medium 0, low 0, not judged 1')
+    expect(reportText({ fileCounts: bump({}, 'B-3', 'warning', 'shown'), totalCounts: {} })).not.toContain('impact:')
   })
 })

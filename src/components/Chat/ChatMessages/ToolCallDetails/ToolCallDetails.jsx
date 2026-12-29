@@ -124,8 +124,8 @@ function getCallIconKey(toolName) {
  * @param {Object} props.toolCall - The tool call object
  * @param {boolean} props.isNested - Whether this is a nested tool call (affects styling)
  */
-function ToolCallDetails({ toolCall, isNested = false }) {
-  const [isExpanded, setIsExpanded] = useState(false)
+function ToolCallDetails({ toolCall, isNested = false, hiddenCalls, defaultOpen = false }) {
+  const [isExpanded, setIsExpanded] = useState(defaultOpen)
   
   // Filter output to only show success, payload, and error fields
   const filteredOutput = filterOutputFields(toolCall.output)
@@ -149,7 +149,9 @@ function ToolCallDetails({ toolCall, isNested = false }) {
   const formattedPayload = outputPayload != null ? formatData(outputPayload) : null
   const outputMessage = filteredOutput?.message ?? filteredOutput?.error
   const hasOutput = outputPayload != null || outputMessage != null
-  const hasNestedToolCalls = toolCall.toolCalls && toolCall.toolCalls.length > 0
+  // SRS-24 FR-10.1: a nested call that has an AI review card is drawn there, not here
+  const nestedCalls = (toolCall.toolCalls ?? []).filter((c) => !hiddenCalls?.has(c))
+  const hasNestedToolCalls = nestedCalls.length > 0
   const showPreview = (toolCall.toolName === 'render-preview' || (toolCall.toolName === 'look-at' && filteredOutput?.payload?.imageBytes > 0)) && effectiveState === 'success'
   // SRS-10 FR-8: exported files and generated code stay in the browser and show under the row
   const showFiles = (toolCall.toolName === 'export-shapes' || toolCall.toolName === 'export-file') && effectiveState === 'success'
@@ -237,12 +239,13 @@ function ToolCallDetails({ toolCall, isNested = false }) {
             <div className={styles.nestedToolCallsContainer}>
               <div className={styles.nestedToolCallLabel}>
                 <RectangleStackIcon className={styles.sectionIcon} aria-hidden />
-                Nested Tool Calls ({toolCall.toolCalls.length})
+                Nested Tool Calls ({nestedCalls.length})
               </div>
-              {toolCall.toolCalls.map((nestedCall, index) => (
+              {nestedCalls.map((nestedCall, index) => (
                 <ToolCallDetails
                   key={nestedCall.toolCallId || index}
                   toolCall={nestedCall}
+                  hiddenCalls={hiddenCalls}
                   isNested={true}
                 />
               ))}

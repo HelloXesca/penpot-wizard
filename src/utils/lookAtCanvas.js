@@ -170,3 +170,27 @@ export function drawSheet({ layout, cells }, f = factory) {
   });
   return canvas;
 }
+
+/**
+ * SRS-24 FR-3.2: the picture of a judge request with its marks: per mark a thin outline of the part and a tag, a dark
+ * square with a white border and the number. Sizes are fixed in picture px.
+ */
+export function drawMarked({ image, width, height, marks, colour }, f = factory) {
+  const canvas = f.create(width, height);
+  const { ctx } = canvas;
+  ctx.drawImage(image.source, 0, 0);
+  // the outlines first, so no outline runs through a tag
+  for (const { outline: o } of marks) halo(ctx, () => ctx.strokeRect(o.x, o.y, o.width, o.height), colour);
+  ctx.font = 'bold 14px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const { tag, n } of marks) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(tag.x, tag.y, tag.size, tag.size);
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(tag.x + 1, tag.y + 1, tag.size - 2, tag.size - 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(String(n), tag.x + tag.size / 2, tag.y + tag.size / 2 + 1);
+  }
+  return canvas;
+}

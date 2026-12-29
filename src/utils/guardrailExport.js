@@ -37,7 +37,7 @@ export const confirmedSample = (ruleId) => judgementSample(confirmedRun(ruleId),
 
 /** The line of an opinion rule: breaker issue, pair warning (Looks wrong), or the Unsure hint. */
 export function opinionSample(rule, level) {
-  const outcome = level === 'hint' ? 'unsureItem' : rule.kind === 'breaker' ? 'breaker' : 'perceptual';
+  const outcome = level === 'hint' ? 'unsureItem' : rule.kind === 'breaker' ? 'breaker' : 'perceptual'; // a finding question is 'perceptual'
   return judgementSample(opinionRun(rule.question, outcome));
 }
 
@@ -51,7 +51,14 @@ function tolKey(id) {
   return key;
 }
 
-const pick = (q, withReword = true) => ({ id: q.id, type: q.type, instructions: q.instructions, ...(withReword ? { rewordings: q.rewordings } : {}) });
+// SRS-24 FR-9.12: the explanations of a yes/no question; the options and the second wording of a choice asked twice
+const pick = (q, withReword = true) => ({
+  id: q.id, type: q.type, instructions: q.instructions,
+  ...(withReword && q.rewordings ? { rewordings: q.rewordings } : {}),
+  ...(q.type === 'noul' && q.criteria ? { explanation: q.criteria } : {}),
+  ...(q.second ? { second: q.second.instructions, options: q.criteria } : {}),
+});
+const questionsOf = { breaker: QUESTION_SET.breakers, pair: QUESTION_SET.main, finding: QUESTION_SET.firstLook.findings };
 
 function ruleEntry(r) {
   const levels = r.reports.map((level) => {
@@ -64,7 +71,7 @@ function ruleEntry(r) {
     const check = QUESTION_SET.checks.find((c) => c.rule === r.id);
     return { ...base, thresholds: r.id === 'B-10T' ? Object.fromEntries(THIRDS_KEYS.map((k) => [k, TOLERANCES.b10[k]])) : clone(TOLERANCES[tolKey(r.id)]), ...(check ? { check: pick(check, false) } : {}), levels };
   }
-  const q = r.kind === 'breaker' ? QUESTION_SET.breakers.find((b) => b.id === r.question) : QUESTION_SET.main.find((m) => m.id === r.question);
+  const q = questionsOf[r.kind].find((x) => x.id === r.question);
   return {
     ...base, kind: r.kind, question: pick(q),
     twin: q.twin ? { id: q.twin.id, instructions: q.twin.instructions, rewordings: clone(q.twin.rewordings) } : null,

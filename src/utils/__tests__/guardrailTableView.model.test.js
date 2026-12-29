@@ -1,9 +1,9 @@
-// SRS-20 AC-3 (FR-3.4, FR-3.5, FR-3.6, FR-4.4): the tri-state controls on the REAL 35-rule registry, against the
+// SRS-20 AC-3 (FR-3.4, FR-3.5, FR-4.4): the tri-state controls on the REAL 35-rule registry, against the
 // invariants of specs/quint/srs20_guardrails_settings.qnt (inv_ruleAgg, inv_headerCompose, inv_bulkScoped,
 // inv_bulkUniform, inv_rowUniform). Bounds: 200 seeds x 40 random steps (toggle one level switch, click a rule control,
 // click a header under a random filter, change the filter, toggle a type). A passing bounded run is evidence, not proof.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { GUARDRAIL_RULES, LEVELS, COLUMNS, isLocked, isReported } from '../guardrailRules';
+import { GUARDRAIL_RULES, LEVELS, COLUMNS, isReported } from '../guardrailRules';
 import { emptyGuardrailsV2, levelSwitch, withLevelSwitch, withTypeOn, typeOn } from '../guardrailSettings';
 import { FILTERS, inFilter, liveLevels, ruleAgg, headerAgg, clickRule, clickHeader, aggOf } from '../guardrailTableView';
 import { rng } from '@/plugin/__tests__/beautyFixtures';
@@ -27,7 +27,7 @@ function collect() {
       let info = { kind, column, filter };
       if (kind === 'level') {
         const rule = pick(r, GUARDRAIL_RULES);
-        const level = pick(r, LEVELS); // may be unreported or locked on purpose
+        const level = pick(r, LEVELS); // may be unreported on purpose
         v2 = withLevelSwitch(v2, rule.id, level, column, !levelSwitch(v2, rule.id, level, column));
       } else if (kind === 'rule') {
         const rule = pick(r, GUARDRAIL_RULES);
@@ -108,14 +108,11 @@ describe('SRS-20 AC-3 the tri-state controls on the real registry (bounded: 200 
     });
   }, 120000);
 
-  it('SRS-20 AC-3 FR-3.6, FR-4.4: no click ever stores a value for a locked or unreported switch', () => {
+  it('SRS-20 AC-3 FR-4.4: no click ever stores a value for an unreported switch', () => {
     walk(({ after }) => {
       const stored = JSON.parse(JSON.stringify(after));
       for (const [id, levels] of Object.entries(stored.rules)) {
-        for (const [level, cols] of Object.entries(levels)) for (const c of Object.keys(cols)) {
-          expect(isLocked(id, level, c)).toBe(false);
-          expect(isReported(id, level)).toBe(true);
-        }
+        for (const level of Object.keys(levels)) expect(isReported(id, level)).toBe(true);
       }
     });
   }, 120000);

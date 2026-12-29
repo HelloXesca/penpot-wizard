@@ -27,7 +27,7 @@ Every finding has a level:
 
 For each rule and level you choose where its findings go. The table in Settings > Guardrails has three columns:
 
-- **Show me**: the list under the message box. Opinion findings are never shown there, so this switch is locked off for them. It is also locked off for a Warning that needs the decision model to confirm it.
+- **Show me**: where you see the finding. A lint finding is in **Page check**, under the message box. An Opinion finding is on the **AI review** card in the chat. It is on by default for Opinion rules at every level, and for most lint rules; a Hint of an Opinion rule is on the card behind "Show unsure opinions". Looking at either place never starts a review by the decision model. With Show me off for every lint rule there is no Page check row. To turn an Opinion rule off, turn off all three of its switches.
 - **Send to agent**: lint findings go to the agent while it draws, with a picture of the part. For Opinion rules this switch only keeps the rule on.
 - **End of turn**: the findings are sent again when the agent finishes, if they are still open. This costs one more agent reply per message.
 
@@ -46,13 +46,53 @@ The table groups the rules into six topics. Some examples:
 
 Use the filter above the table to show all rules, only Lint or only Opinion.
 
-## The list under the message box
+## The first request of the decision model
 
-Findings that have **Show me** on appear in a list under the message box. Open it to see each finding with a short fix.
+The first request asks about one picture of the screen in one go:
 
-- **Show** selects the shape in Penpot.
-- **Ignore** marks a finding as not a problem, or hides it for now.
-- **Ask the agent to fix these** puts a request for the open findings in the message box.
+- Four breakers. Hidden content, unreadable text and a broken layout end the run. So does an almost empty picture, when the screen also has fewer than 3 visible layers; then you get one line, "Not judged: the picture is almost empty". Clashing colours are an Issue, and the run goes on.
+- Six rules on what is left undone or looks wrong: Placeholder content, Cut-off content, One part less finished, Unclear main action, Something left behind and Distorted picture. A rule that is off is not asked. Cut-off content is not asked when a long page was cut to its first screen.
+- What kind of screen it is, whether it is a wireframe, and 39 questions on what is seen on it. You and the agent get this as information, for example "Judged as: a landing page. Seen: header, hero, button." and, when a part that this kind of screen usually has is not seen, "No call to action is seen.". It can be wrong. These lines have no level and no Ignore.
+
+The switch **Describe what the reviewer sees** in Settings > Guardrails turns the 39 questions and the lines about what is seen off. With it on, the first request is about 11,500 tokens; with it off, about 4,000. A provider with a low limit per minute can refuse several checks in a row; the message of the agent's check then names the limit.
+
+Routes, which would let the kind of screen change what is asked next, are built and switched off until the two answers have been tested.
+
+## The follow-up
+
+When the decision model sees a problem, it is asked a second time about at most three of them: what causes each one, and where it is. For the "where", numbered tags are drawn on a copy of the picture; your design is not changed. When the answer points at one part, that part is pictured on its own and asked about once more. The finding then shows the part, the cause and what to try.
+
+Each question is asked twice, with the answers in another order. When the two readings differ, or neither is sure, the cause or place is left out; the product does not guess. A follow-up that fails or takes too long loses no finding. A run with a problem costs up to two requests more. How noticeable each problem is comes with the first answers, at no extra request.
+
+## Two places for findings
+
+- **AI review** is in the chat, where the review ran. It gives the decision model's opinions on one screen, as it looked when its picture was taken. It never updates: a new review makes a new card, and the older card says "A newer review of this screen is further down".
+- **Page check** is under the message box. It measures the current page, or your selection, in code. It updates after every change and costs nothing.
+
+The first time one of them has something to show, a note "Two kinds of checks" explains both. "Got it" closes it for good. There is no note while there is no Page check row.
+
+### The AI review card
+
+The card is titled "AI review: <screen>" and always says what it covers, for example "Covers this screen only, as it looked at 10:54 PM. AI opinions, so they can be wrong." It lists Issues, then Warnings, each with what is wrong, why it matters, how noticeable it is when that is known, and what to try. Unsure opinions are behind a link such as "Show 4 unsure opinions". When the page is edited after the picture, the card says "The page has changed since this review". A review that failed says what happened and that your design is unchanged.
+
+When a later review asks about a finding again and gets no clear answer, the finding stays, marked "Not confirmed by the latest review", below the others. One that was not asked again is marked "From an earlier review, not checked again".
+
+### Page check
+
+The line under the message box counts places, for example "Page check: 19 warnings, 29 hints on Page 1". Open it for the list. The list says what it covers: everything on the page, your selection only, or only part of the page when the check was cut off.
+
+Findings of the same rule and level are one group, for example "Off centre, 12 places", with one explanation. A rule that reports different kinds of problem has one group for each kind. For many rules the group also gives the smallest and the largest measurement. "Show all 12 places" selects them in Penpot. "List the 12 places" opens the single places, each with its own Show and Ignore. Ignore on a group ignores the places it has now; a place that appears later is listed.
+
+A measured hint that an AI review also noticed is listed as a Warning and says "Measured. An AI review noticed it too." While an AI review of this chat has open findings on the current page, the list ends with "Not included here: AI reviews" and a "Show in chat" button for each screen.
+
+After the decision model has looked at a screen, a measured finding can also say its **impact**: how noticeable it is, High, Medium or Low. It is not a level: it never turns a Hint into a Warning, and a Low impact is no reason to skip a finding. Within one level, High findings come first. It is shown only when it is known, and only until the finding changes or the file is closed.
+
+### Buttons in both places
+
+- **Show** selects the shape or the part in Penpot.
+- **Ignore** marks a finding as not a problem, or hides it for now. An ignored opinion stays ignored in later reviews of the same screen.
+- **Ask the agent to fix these** puts a request for the open Issues and Warnings in the message box, at most 20; you send it. On a card it holds the findings of that card. Findings marked "Not confirmed by the latest review" are left out.
+- **Review again** and **Try again** on a card also only write a message. No button starts a review by itself.
 - **Restore** brings back a finding you ignored, or one the agent dismissed. You see the agent's reason.
 
 ## The decision model

@@ -119,7 +119,7 @@ function SessionCost() {
           )}
           {summary.beautyReviewCost > 0 && (
             <p className={styles.note}>
-              Beauty review answers: {formatCost(summary.beautyReviewCost, { precise: true })} (included above)
+              Agent answers to Page check: {formatCost(summary.beautyReviewCost, { precise: true })} (included above)
             </p>
           )}
           {summary.calls > 0 && sourceLine(summary) && <p className={styles.note}>{sourceLine(summary)}.</p>}
