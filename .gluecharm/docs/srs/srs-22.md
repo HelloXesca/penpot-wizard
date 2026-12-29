@@ -3,8 +3,8 @@
 **Document ID:** SRS-22
 **Title:** Get aipenpotwizard.app indexed, fix its metadata, and make it the page that search engines and AI assistants (ChatGPT, Claude, Perplexity, Gemini, Copilot) find, read and cite when people ask about AI in Penpot
 **Version:** 0.1
-**Status:** Parts 1 to 3 live since 2026-12-28 and checked on the live site (§11.6). Part 4: README, manifest and Penpot hub listing done. To do by the product owner: Search Console, Bing, GitHub "About", community posts. FR-7 (monthly visibility checks) not started. D-4 and D-9 confirmed 2026-12-21; the other decisions are proposals, built as proposed
-**Last updated:** 2026-12-28
+**Status:** Website work done and live (§11.6). The open tasks (Search Console, Bing, community posts, remaining checks and the visibility runs) moved to [SRS-30](srs-30.md). D-4 and D-9 confirmed 2026-12-21; the other decisions are proposals, built as proposed
+**Last updated:** 2026-12-29
 **Repositories:** plugin `penpot-wizard` (this repo: this SRS, the formal model, `README.md`, `public/manifest.json`), website `penpot-ai-wizard` (most of the change)
 **Depends on:** SRS-11 (website content), SRS-13 (README), SRS-20 (guardrails pages on the site)
 
@@ -279,7 +279,7 @@ Mutation check (to show the theorems can fail), each reverted afterwards, build 
   | Bing Webmaster Tools verified, sitemap submitted, IndexNow on | | |
   | `www` → 308 in Vercel | https://www.aipenpotwizard.app/ (added to the project as a 308 redirect; checked with `curl -I`) | 2026-12-28 |
   | Penpot plugin hub submission | https://penpot.app/penpothub/plugins/ai-wizard-for-penpot | submitted 2026-12-21, seen live 2026-12-28 |
-  | GitHub "About" = one-liner | | |
+  | GitHub "About" = one-liner | https://github.com/HelloXesca/penpot-wizard | 2026-12-29 |
   | Penpot community forum post | | |
   | AlternativeTo listing | | |
   | Product Hunt | | |
@@ -394,13 +394,13 @@ Checks run 2026-12-28: `npm run build` → "SEO check passed: 41 pages, 41 sitem
 | AC-4 | Pass: 200, with the one-liner and `/compare` |
 | AC-5 | Partly: the Schema.org validator gives 0 errors and 0 warnings on home, `/compare`, `/authors` and one rule page. Google's Rich Results Test was not run |
 | AC-7 | Pass: listed on the Penpot hub |
-| AC-8 | Open: GitHub "About" still has the old text |
+| AC-8 | Pass: GitHub "About" changed to the one-liner on 2026-12-29 |
 | AC-10 | Not measured with PageSpeed Insights (daily quota used up). Local Lighthouse, mobile: performance 99 (home), 100 (install), 100 (compare); LCP 1.1 to 1.3 s, CLS 0 |
 | AC-6, AC-9 | Open: they need Search Console, Bing and time |
 
 Crawler access: Googlebot, bingbot, OAI-SearchBot, GPTBot, ClaudeBot, Claude-SearchBot and PerplexityBot user agents all get 200 on `/compare`.
 
-Follow-up, on branch `chore/srs-22-follow-up` of the website (not released yet): descriptive names for the 11 source links on `/compare` (Lighthouse SEO was 92 because of them), and the IndexNow key file in `public/` (FR-2.4). After the release, submit the sitemap URLs to IndexNow once.
+Follow-up, live since 2026-12-29: descriptive names for the 11 source links on `/compare` (Lighthouse SEO was 92 because of them), and the IndexNow key file (FR-2.4). All 41 sitemap URLs were sent to IndexNow once; the answer was 202 (received, key check pending).
 
 ## Sources (read 2026-12-21)
 
