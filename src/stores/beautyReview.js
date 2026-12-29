@@ -32,7 +32,7 @@ import {
   judgeAvailability, runJudge, recordJudgements, judgedThisMessage, lastJudgeContext, resetJudgeForMessage,
 } from '@/stores/judgeStore';
 import { pickReviewScreen } from '@/utils/judgeScreens';
-import { formatJudgementsBlock } from '@/utils/judgeBlock';
+import { formatJudgementsBlock, findNode } from '@/utils/judgeBlock';
 import { BLANK_ENDED_LINE, BLANK_SEEN_LINE } from '@/utils/judgeInventory';
 import { RUN_LIMIT_MS } from '@/utils/judgeCascade';
 
@@ -259,6 +259,8 @@ async function reviewJudgements({ turnId, reply, context, directorId }) {
     try {
       r = await Promise.race([
         runJudge({
+          // the name is for the AI review card only: as `screenName` it would change what is asked
+          reviewName: findNode(reply?.tree, screenId)?.name,
           channel: 'B', screenId, judge: av.judge, route: av.route, context: ctx, signal: ctl.signal, conversationId, agentId: directorId,
           nonce: `b${turnId}.${Date.now().toString(36)}`,
           stillWanted: () => {

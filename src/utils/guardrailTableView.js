@@ -9,7 +9,7 @@ export const FILTERS = Object.freeze(['all', 'lint', 'opinion']);
 export const LEVEL_NAMES = Object.freeze({ issue: 'Issue', warning: 'Warning', hint: 'Hint' });
 /** FR-3.3: the three columns, exact copy. */
 export const COLUMN_INFO = Object.freeze([
-  { id: 'show', name: 'Show me', description: 'In your list under the message box' },
+  { id: 'show', name: 'Show me', description: 'In Page check or on the AI review card' },
   { id: 'send', name: 'Send to agent', description: 'While the agent draws, with a picture of the part. When it asks for a check, it gets every level of the rules that are on' },
   { id: 'end', name: 'End of turn', description: 'Sent again when the agent finishes, if still open. Costs one more agent reply per message' },
 ]);

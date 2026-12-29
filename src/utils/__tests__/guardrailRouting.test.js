@@ -159,7 +159,7 @@ describe('SRS-20 AC-7 gate and run sets', () => {
     expect(lintWanted(D, ['end'])).toBe(false);
     expect(lintWanted(D, ['send', 'end'])).toBe(true);
     expect(showListEnabled(D)).toBe(true);
-    expect(showListEnabled(withTypeOn(D, 'lint', false))).toBe(true); // SRS-24 FR-6.8: Opinion findings are listed
+    expect(showListEnabled(withTypeOn(D, 'lint', false))).toBe(false); // SRS-24 AC-47: the row holds measured findings only
     expect(showListEnabled(withTypeOn(withTypeOn(D, 'lint', false), 'opinion', false))).toBe(false);
     expect(lintWanted(withTypeOn(D, 'lint', false))).toBe(false);
   });

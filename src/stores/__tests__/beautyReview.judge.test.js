@@ -582,3 +582,13 @@ describe('SRS-24 AC-39 the end-of-turn review and the diagnostic (FR-8.4)', () =
     expect(JSON.stringify(out)).not.toMatch(/diagnostic|unsure at|not asked again|no second reading|not given/)
   })
 })
+
+describe('SRS-24 AC-40 the AI review card of an end-of-turn review', () => {
+  it('SRS-24 AC-40: it ran by itself, has the screen name of the tree and no tool call', async () => {
+    const { $pendingReviews, $chatReviews, __resetAiReviews } = await import('@/stores/aiReviewStore')
+    __resetAiReviews()
+    await decideAll()
+    const records = [...$chatReviews.get().map((c) => c.record), ...$pendingReviews.get().filter((r) => r.conversationId !== 'conv1')]
+    expect(records.map((r) => [r.auto, r.toolCallId, r.screenName, r.status])).toEqual([[true, null, 'Screen A', 'finished']])
+  })
+})

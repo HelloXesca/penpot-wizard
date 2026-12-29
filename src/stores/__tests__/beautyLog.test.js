@@ -72,7 +72,7 @@ describe('SRS-15 AC-8 counts, shares and report', () => {
     const counts = bump(bump({}, 'B-1', 'warning', 'shown', 4), 'B-1', 'warning', 'ignoredNotProblem', 1)
     expect(logRows(counts)).toHaveLength(1)
     expect(reportText({ fileCounts: counts, totalCounts: {}, scoresKept: 3, date: '2026-01-02' })).toBe([
-      'Beauty check log, 2026-01-02',
+      'Page check log, 2026-01-02',
       'This file',
       '  B-1 Off centre (warning): shown 4, ignored as not a problem 1, hidden 0, fixed 0, opened 0, suggested 0, fixed by the agent 0, dismissed by the agent 0, restored by you 0; ignored 25%, false positive (you) 25%, false positive (agent) n/a',
       'All files',

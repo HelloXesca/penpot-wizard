@@ -45,6 +45,7 @@ export async function runBeautyJudge({ shapeId, medium, category, mood } = {}, o
     const r = await runJudge({
       channel: 'A', screenId: s.screenId, screenName: s.screenName, judge: av.judge, route: av.route,
       context: { medium, category, mood }, signal: options?.abortSignal, conversationId, agentId,
+      toolCallId: options?.toolCallId,
       nonce: options?.toolCallId ?? Date.now().toString(36),
     });
     if (r.given.length) recordJudgements(conversationId, r.given, { agentId, channel: 'A' });

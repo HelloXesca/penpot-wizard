@@ -2,10 +2,17 @@
 
 **Document ID:** SRS-24
 **Title:** The decision model is asked more in its first request, answers follow-up questions about each problem it sees (what causes it, where it is, how noticeable it is), and every guardrail finding, measured or judged, tells the user and the agent what is wrong, where, why it matters and what to do
-**Version:** 1.1
-**Status:** For review. All eight parts are built and reviewed (§11), with the routes of Part 8 switched off. The formal models are checked (§10). The decisions of §8.1 are built as proposed and wait for the product owner, and so do the texts of Appendices A to C
-**Last updated:** 2026-12-28
+**Version:** 1.2
+**Status:** Version 1.2 (FR-10 to FR-12) was approved for implementation by the product owner on 2026-12-28. Its Parts 1 and 2 are built (§11); Parts 3 and 4 are not. Up to version 1.1, all eight parts are built and reviewed (§11), with the routes of Part 8 switched off; the other decisions of §8.1 and the texts of Appendix A, Appendix B (the causes) and Appendix C wait for the product owner; those of Appendix B.1 are approved (D-17). The formal models are checked (§10)
+**Last updated:** 2026-12-29
 **Depends on:** SRS-15 (beauty linter, findings list), SRS-16 (judge cascade), SRS-17 (Q rules), SRS-20 (guardrail table and routing), SRS-21 (surface parent rule, reused for the marks)
+
+### Changes from version 1.1
+
+- **FR-10, FR-11, FR-12, AC-40 to AC-52, D-18 to D-21** Opinions move from the list under the message box to a card in the chat, "AI review". The list keeps the measured findings only and is called "Page check". Each says what it covers.
+- **FR-6.1, FR-6.5, FR-6.6, FR-6.8, FR-6.9** Where these speak of Opinion findings in the list, FR-10 to FR-12 replace the place. The parts of a card, the life of a finding and its Ignore stay. The Hint row of Show me changes once (D-20).
+- **§10.5** A second formal model.
+- **FR-7.4, NFR-1, AC-53, D-22** In the agent's text the Hint of `main_action` comes first among the Unsure lines; another Unsure line may give way.
 
 ### Changes from version 1.0
 
@@ -260,7 +267,7 @@ With this SRS both get:
 - **FR-7.1** Each line of `<beauty-judgements>` adds the cause, the place (path and layer id), the impact and the advice, when known. The layer id of the place comes first in the line's `ids`. *Version 1.1:* a Breaker or Looks wrong line of a rule of Appendix B.1 whose cause is unclear adds "Try:" with the general advice, also when J-5 found nothing or did not run. An Unsure line has no advice. A `focal_point` line that carries the words of `main_action` and has no cause gets the general advice of `focal_point`.
 - **FR-7.2** Each line of `<beauty-suggestions>` and of the `beauty-check` block adds the impact when known (FR-4.9). The effect is given once per rule and block, on the first line of that rule that has room for it.
 - **FR-7.3** The opening text of the lint blocks says what can and what cannot be wrong: "These are measured, so the numbers are exact. A difference can still be intended." The text of the judgements block stays: those can be wrong.
-- **FR-7.4** Limits: a lint line 480 characters (from 400), the suggestions block 5,000 (from 3,000), the `beauty-check` block 12,000 (from 8,000), a judgement line 420 (from 260), the judgements block 4,000 (from 2,000), "Measured, by impact" included. The lines of FR-9.5, FR-9.11 and FR-9.13 come after the opening text, at most 600 characters together. They are cut first: comparisons, then what is seen. Finding questions are listed with "Looks wrong" (SRS-16 FR-9.4). When a line is too long, the effect goes first, then the advice, then the message is cut as today. Ids are never cut. When a block would list fewer findings than without this SRS, its effects are left out. *As built (Part 5):* the lines of the judgements given before this SRS are chosen as before (8 lines, 2,000 characters). The finding questions come on top, in the room left of the 4,000 characters of the whole text. The older lines and the "Measured, by impact" section are laid out first, alone, and do not change. What is added gives way in this order: the information lines, the finding questions from the last, the added words of `main_action`, the longer "and N more" line. *As built (Part 6):* cause, place, impact and advice are added only where everything chosen above still fits the 4,000 characters; else first without the advice, then with the short impact, else not at all. A line of its own with details has at most 420 characters. The limits of 2,000 characters and 260 per older line stay. *Version 1.1:* the general advice gives way before everything else. It is added only when every line, cause, place, impact, advice of a known cause and information line of the text without it is still there, and the opening line with the full request count still fits. Else the text is exactly the text without it. A line with it has at most 420 characters, else that line is as without it.
+- **FR-7.4** Limits: a lint line 480 characters (from 400), the suggestions block 5,000 (from 3,000), the `beauty-check` block 12,000 (from 8,000), a judgement line 420 (from 260), the judgements block 4,000 (from 2,000), "Measured, by impact" included. The lines of FR-9.5, FR-9.11 and FR-9.13 come after the opening text, at most 600 characters together. They are cut first: comparisons, then what is seen. Finding questions are listed with "Looks wrong" (SRS-16 FR-9.4). When a line is too long, the effect goes first, then the advice, then the message is cut as today. Ids are never cut. When a block would list fewer findings than without this SRS, its effects are left out. *As built (Part 5):* the lines of the judgements given before this SRS are chosen as before (8 lines, 2,000 characters). The finding questions come on top, in the room left of the 4,000 characters of the whole text. The older lines and the "Measured, by impact" section are laid out first, alone, and do not change. What is added gives way in this order: the information lines, the finding questions from the last, the added words of `main_action`, the longer "and N more" line. *As built (Part 6):* cause, place, impact and advice are added only where everything chosen above still fits the 4,000 characters; else first without the advice, then with the short impact, else not at all. A line of its own with details has at most 420 characters. The limits of 2,000 characters and 260 per older line stay. *Version 1.1:* the general advice gives way before everything else. It is added only when every line, cause, place, impact, advice of a known cause and information line of the text without it is still there, and the opening line with the full request count still fits. Else the text is exactly the text without it. A line with it has at most 420 characters, else that line is as without it. *Changed by D-22:* an Unsure line (Hint) of `main_action` comes first among the Unsure lines. When it has no line in the layout above, the last Unsure lines of that layout give way to it, older ones included, as few as needed; they are counted in "and N more". Only Unsure lines give way: every other line, with its cause, place, impact and advice, the information lines, the opening line and "Measured, by impact" are exactly as without it, and all limits stay (3 Unsure lines, 4,000 characters, the line limits; ids are never cut). When that is not possible, also when the freed room would change another line, the text is exactly the text without the rule. Without that Hint (not given, dismissed, ignored or switched off) the text does not change.
 - **FR-7.5** The rules for what is given do not change: levels, dismissals, ages and the number of items stay as in SRS-15, SRS-16 and SRS-20, apart from FR-6.8.
 - **FR-7.6** The agents' instructions (`agentsTools.js`) explain the new parts: "Impact says how visible a finding is, not whether to fix it. Fix High first. Low or no impact is not a reason to dismiss: small slips add up. The place is where the reviewer looked, so check it with `look-at`. Seen and not seen are the reviewer's impression: check with `look-at` before you add or remove anything."
 
@@ -313,7 +320,7 @@ With this SRS both get:
   *As built (Parts 5 and 6):* all eight cases. `stray` or `placeholder` goes into `uneven` when both have the same layer id as place; `pragnanz` goes into `stray` when its cause is `stray_parts`; a host that is itself merged hands on to its own host. A finding is merged only into one that is given in the same channel. While the cause of `focal_point` is unclear, its card gets the What and the Try of `main_action`, and the line of the agent "; also ..."; a known cause is not replaced. In the agent's text a question goes into its host only when the host has a line; else it keeps its own.
 
   A Hint is no problem and is never merged. A finding that is not confirmed (FR-6.6) and a current one are never merged into each other.
-- **FR-9.8** Unsure answers. A yes/no finding question that is unsure is asked again in J-4 with its two other wordings, like a breaker. J-4 keeps its limit of 6 questions on the screen, and the order is breakers, main questions, finding questions, so the new questions never push out one of today's. One that finds no slot stays unsure and is given as a Hint where Hints are on, as today. `main_action` is already asked twice, so it is not asked again. *Changed in 1.1:* when both readings choose the same option, the option is "several compete" or "hard to find", both have a valid confidence of at least 0.5 (exactly 0.5 counts) and neither reaches 0.8, the answer is Unsure and is given as a Hint under the usual Hint switches and limits; it has no follow-up, no impact and is not merged. One reading of at least 0.8 gives a Warning, whatever the other one is. With one below 0.5 and none of at least 0.8, nothing is shown: the answer is not usable (FR-6.6) and has a diagnostic line (FR-8.4). A missing or malformed confidence gives no Hint. The 0.5 is provisional until S-2. It is a named value outside the versioned question set, because the thresholds are part of the version of every question: a change of it brings back nothing that was closed (FR-9.10). Any other `main_action` without a sure answer, and an unsure `blank`, `screen_kind` or `wireframe`, counts as no answer. *As built (Part 5):* a yes/no finding question without any answer gives nothing and is not asked again. An unknown `main_action` is not answered: an earlier entry of the screen stays and is tagged (FR-6.6). A J-4 request that holds finding questions only may fail without ending the run; the first reading then stands.
+- **FR-9.8** Unsure answers. A yes/no finding question that is unsure is asked again in J-4 with its two other wordings, like a breaker. J-4 keeps its limit of 6 questions on the screen, and the order is breakers, main questions, finding questions, so the new questions never push out one of today's. One that finds no slot stays unsure and is given as a Hint where Hints are on, as today. `main_action` is already asked twice, so it is not asked again. *Changed in 1.1:* when both readings choose the same option, the option is "several compete" or "hard to find", both have a valid confidence of at least 0.5 (exactly 0.5 counts) and neither reaches 0.8, the answer is Unsure and is given as a Hint under the usual Hint switches and limits (in the agent's text first among the Unsure lines, FR-7.4); it has no follow-up, no impact and is not merged. One reading of at least 0.8 gives a Warning, whatever the other one is. With one below 0.5 and none of at least 0.8, nothing is shown: the answer is not usable (FR-6.6) and has a diagnostic line (FR-8.4). A missing or malformed confidence gives no Hint. The 0.5 is provisional until S-2. It is a named value outside the versioned question set, because the thresholds are part of the version of every question: a change of it brings back nothing that was closed (FR-9.10). Any other `main_action` without a sure answer, and an unsure `blank`, `screen_kind` or `wireframe`, counts as no answer. *As built (Part 5):* a yes/no finding question without any answer gives nothing and is not asked again. An unknown `main_action` is not answered: an earlier entry of the screen stays and is tagged (FR-6.6). A J-4 request that holds finding questions only may fail without ending the run; the first reading then stands.
 - **FR-9.9** Rules. The six finding questions are Opinion rules in the guardrail table (SRS-20), which then has 41 rules (35 today): levels Warning and Hint, the defaults of the other Opinion rules, and the topics of Appendix C. A question is asked only when its rule runs. The picture and inventory questions are not rules. They are asked with the first request whenever that request is made, and never cause it: J-1 is made when a breaker or a finding rule runs. A run with only main questions or checks has no kind of screen, no routes and no list of what is seen. *As built (Part 5):* `cut_off` alone on a cut picture makes no J-1. The six slugs are not in `PUBLISHED_RULE_SLUGS` until their pages are in the website repository; their info icon opens the topic on the index. With all four breakers off, a failed J-1 does not end the run while main questions or checks are still to be asked; that run has no finding question and no information line. That J-1 has the 10 s of a normal request, and a provider limit it met is still told.
 - **FR-9.10** Versions. A judgement key holds the version of its own question, not of the whole set. Changing a wording then brings back only what was closed for that question. Moving to these keys, together with the new `broken`, brings back every closed Opinion finding **once**. The picture and inventory questions are part of the cache key only. *As built (Part 5):* the version of a question is a hash of the schema, the models, the thresholds, the scale and its own content, a pair with its twin. What the user ignored is stored by question and screen, without a version, and stays ignored.
 - **FR-9.11** What is seen. 39 yes/no questions ask whether one kind of thing is on the screen: "Is there a button?", "Is there a call to action?" (Appendix C.4). They ask for presence only: SRS-16 FR-13.2 forbids counting, and the file has the exact numbers. A yes from 0.8 is **seen**, a no from 0.2 down is **not seen**, and anything between is left out. On a picture that was cut to its first screen, `has_footer` and `has_screen` are not asked, and the context adds "The picture shows the top part of a longer page". The result is one sentence next to the line of FR-9.5: "Seen: header, hero, button, call to action, cards". It names what is seen, not what is missing.
@@ -329,9 +336,92 @@ With this SRS both get:
 - **FR-9.14** One setting, "Describe what the reviewer sees", on by default, switches off the 39 inventory questions and both comparisons. The questions are then not sent. *As built (Part 5):* stored in its own key, `guardrails.describe`, on by default. `screen_kind` is a picture question and is asked also when it is off.
 - **FR-9.15** The category. The `category` of `beauty-judge` is the kind of product or business, never the board's name or a description of the design; the tool's description says so. A category that equals a name of the screen (the one the tool found, the lint's, the picture's) is ignored. They are compared whole, after Unicode NFKC, in lower case, without spaces and punctuation; letters, digits and marks of any script stay; a value that is empty after that matches nothing. Containment is not tested: "Pricing" on the screen "Pricing page" stays. Ignored means as if none was given: not in the context text, not in the cache key, `typicality` is not asked, and it is not kept for the end-of-turn run. The end-of-turn run tests the kept category against its own screen. The result says: "The category was ignored: it is the name of the screen, not a kind of product."
 
+### Why FR-10 to FR-12 (version 1.2)
+
+Today one list under the message box holds two kinds of findings. Measured ones cover the whole page and follow every change. The decision model's opinions cover one screen at one moment. In the test in Penpot of 2026-12-28, four drawn screens gave 83 measured warnings and 29 hints. A list section shows 20, so an opinion can be pushed out of sight.
+
+This change gives each kind its own place, and each place says what it covers.
+
+| | AI review | Page check |
+|---|---|---|
+| Where | In the chat, where the review ran | Under the message box |
+| Covers | One screen, at the time of its picture | The current page, or the selection |
+| Made by | The decision model | Code |
+| Updated | Never. A new review makes a new card | After every change |
+| Costs | A little for each review | Nothing |
+
+### FR-10: AI review, in the chat
+
+- **FR-10.1 Place.** Every review that starts has one card in the chat, at the place where it ran. It takes the place of the raw `beauty-judge` box. When a sub-agent asked for the review, the card is not hidden inside the sub-agent's box. A review at the end of a turn has a card too. A review that was refused before it started (no key, limit reached, not a screen) keeps the tool box of today.
+- **FR-10.2 Heading and scope.** The title is "AI review: <screen>". Below it is always one scope line, also while the card is collapsed:
+
+  | Case | Scope line |
+  |---|---|
+  | Asked for | Covers this screen only, as it looked at 10:54 PM. AI opinions, so they can be wrong. |
+  | Ran by itself | Covers this screen only. Ran after the agent changed it at 10:52 PM. AI opinions, so they can be wrong. |
+  | Tall screen, only the first part judged | Covers the top part of this screen only, as it looked at 10:54 PM. AI opinions, so they can be wrong. |
+
+  The time is that of the picture, not of the answer. On another day the date is added.
+- **FR-10.3 Findings.** Issues first, then Warnings, each with the parts of FR-6.1 and the buttons Show and Ignore. The source line "Opinion, can be wrong" is left out, because the scope line says it.
+- **FR-10.4 Unsure opinions.** Opinions with the level Hint are behind "Show 4 unsure opinions". The rule's Show me switch for Hint decides whether they are counted there (D-20).
+- **FR-10.5 Open or collapsed.** A review the user asked for starts open. One that ran by itself starts collapsed, with its count and "Show findings". A card that a newer review replaces collapses. What the user opens or closes stays that way until the plugin is reloaded.
+- **FR-10.6 Newer review.** Only the latest finished review of a screen has Ignore, "Ask the agent to fix these" and "Review again". An older card says "A newer review of this screen is further down", and its findings can still be read.
+- **FR-10.7 Changed since.** When the page is edited after the picture was taken, also while the review is still running, the card gets the tag "The page has changed since this review" and the button "Review again". After a reload every card gets "The page may have changed since this review", because nobody watched the page.
+- **FR-10.8 Did not finish.** A failed review says what happened, that there are no opinions, and that the design is unchanged, with "Try again". It replaces nothing: the review before it stays the latest. A review that gave some answers before it failed counts as finished, and says "The review stopped early, so some questions have no answer". A stopped review says "Review stopped".
+- **FR-10.9 Findings from the review before.** The rules of FR-6.6 stay. A finding whose question got no usable answer this time is listed last, tagged "Not confirmed by the latest review". One whose question was not asked this time keeps its place, tagged "From an earlier review, not checked again".
+- **FR-10.10 Ask the agent.** The button names the number: "Ask the agent to fix these 2". It holds the open Issues and Warnings of this card. It leaves out ignored findings, unsure ones and those tagged "Not confirmed by the latest review" (D-16). When only unconfirmed findings are left, the card says "Review again to confirm these" and has no such button.
+- **FR-10.11 Nothing found.** "No issues or warnings on this screen." It is never "This screen is fine": the review can miss things.
+- **FR-10.12 Technical details.** The input and the output of the tool, with the diagnostic lines of FR-8.4, are behind "Technical details". No number of the model is on the card itself (FR-6.2).
+- **FR-10.13 After a reload.** The card is drawn again from what the chat has stored: rule, level, cause, place, impact, time, and whether it ran by itself. No picture and no answer of the model is stored for it. A chat saved before this version keeps the tool box of today.
+
+### FR-11: Page check, under the message box
+
+- **FR-11.1 Measured only.** The line and the list hold only measured findings. This replaces the first sentence of FR-6.1.
+- **FR-11.2 The line.**
+
+  | State | Text |
+  |---|---|
+  | Findings | Page check: 19 warnings, 29 hints on Page 1 |
+  | A selection is checked | Page check: 4 warnings in your selection only |
+  | Nothing found | Page check: no findings on Page 1 |
+  | Running | Page check: checking Page 1… |
+  | The agent is working | Page check: starts when the agent finishes |
+  | Failed | Page check did not finish on Page 1 · Try again |
+
+- **FR-11.3 Scope line of the list.** "Covers everything on this page. Measured by code, not AI, and updated after every change." For a selection: "Covers your selection only." When the check was cut off, it does not say "everything": "Covers the first 4,000 shapes on this page" or "Covers part of this page: the check stopped early to stay fast".
+- **FR-11.4 Groups.** Findings with the same rule and level are one group with one text and the number of places: "Off centre, 12 places". When the measurements differ, the group gives the smallest and the largest. "Show all 12 places" selects them all. A group opens to its single places, each with its own Show and Ignore. Ignore on a group ignores the places it has now, not later ones. The counts of FR-11.2 count places, not groups.
+- **FR-11.5 Confirmed by an AI review.** A measured hint that an opinion confirmed stays here as a Warning (FR-6.7), because the finding itself was measured. Its card says "Measured. An AI review noticed it too." It is not repeated in the chat card.
+- **FR-11.6 What is not here.** While a latest review in this chat has open findings on the current page, the list ends with a box "Not included here: AI reviews", with one line per screen and "Show in chat". That scrolls to the card, opens it and moves the focus to its title. The line under the message box does not count these findings.
+- **FR-11.7 Ask the agent.** At most 20 places go in one request (FR-6.5). With more, the button says "Ask the agent to fix the first 20".
+- **FR-11.8 Name.** "Page check" replaces "Beauty check" in every text people see, "Beauty review" in the chat line included. Names in code and in storage stay.
+
+### FR-12: Both places
+
+- **FR-12.1 One Ignore.** An ignored opinion is remembered by screen and question, as today. Ignore and Restore work at once in the card, in later reviews of the screen and in the box of FR-11.6. A card with ignored findings has "Show 1 ignored", with Restore.
+- **FR-12.2 Dismissed by the agent.** An opinion that the agent dismissed is listed in its card under "Dismissed by the agent". It is not counted and is not in the request.
+- **FR-12.3 No hidden cost.** No button starts a review by itself. "Review again", "Try again" on a review and "Ask the agent" write a message in the message box, and the user sends it. The limit of two reviews per message stays.
+- **FR-12.4 First time.** One note, "Two kinds of checks", explains both places when the first of the two has something to show. "Got it" closes it for good.
+- **FR-12.5 Accessible.** The card's title is a heading. Its state is announced once, when the review ends. "Show findings" has `aria-expanded`. Nothing is told by colour alone. Both places work at 320 px.
+- **FR-12.6 What the agent gets does not change.** This change is about what people see.
+
+*As built (version 1.2, Parts 1 and 2):*
+
+- **Stored.** A review is stored on its chat message (`aiReviews`), not in the output of the tool, so the agent's model cannot get it. No picture, no raw answer and no number of the model is in it; what is kept from the answers is the rule, the level, the cause, the place, the impact and, for `main_action`, the chosen fault. When the browser's storage is full, the oldest chats are removed, but never this one or the open one. A review is written up to three times, so it can remove more chats than a message does. When the review still does not fit, it is not saved: it is complete while its chat stays open. After that it reads "Review stopped", or its card is gone when not even its start could be saved, and an older card of the screen can become the latest again.
+- **Ran by itself** means the review at the end of a turn. The plugin cannot tell whether the user or the agent wanted a review that the agent asked for with `beauty-judge`, so such a review counts as asked for and starts open. Accepted by the product owner on 2026-12-29.
+- **How a review ended.** Failed: no request succeeded, or an unexpected error. Stopped early: it failed after at least one request had succeeded. Stopped: Stop, a new message or a change of chat during a review at the end of a turn, the Opinion rules or their End of turn switched off, or no question to ask. A failed or stopped review replaces nothing.
+- **Information lines** (FR-9.5, FR-9.11, FR-9.13) are on the card above its findings. They are not stored: they go when the page changes, when a newer review of the screen is there and after a reload.
+- **Another file.** A card of a file that is not open can be read only, because Ignore is kept per file.
+- **Show me** decides what a card lists. A card never says "No issues or warnings" when that switch hides an Issue or a Warning, when all were ignored or dismissed, or when the picture was almost empty. Hints that the switch hides are not mentioned.
+- **The row** under the message box exists only when a lint rule has Show me on (this replaces "The list with Lint off" of FR-6.8). With Lint off there is no row, and opinions are in the chat only. Accepted by the product owner on 2026-12-29.
+- **Old dismissals.** An opinion that the agent dismissed is listed on its card only. One without a card, from a chat saved before this version, is listed nowhere until a new review finds the same on the unchanged screen; that card has Restore. Accepted by the product owner on 2026-12-29.
+- **Technical details** are there for a review the agent asked for. One at the end of a turn has no tool call, and one whose message was discarded when another agent took over has lost it.
+- **Exception to FR-11.8.** The answer to `dismiss-suggestion` still says "beauty check list", because the agent's model gets it (FR-12.6).
+- **Late saves.** Penpot reports an edit when it saves, which can be seconds later. So a card can say that the page has changed when the edit was in the picture already. And until Penpot saves, a card does not yet show an edit made after its picture.
+- **Texts proposed for the product owner** that this SRS does not give are in `src/assets/reviewTexts.js`.
+
 ## 6. Non-functional requirements
 
-- **NFR-1 Only adds.** Every finding that SRS-15, SRS-16 and SRS-20 give is still given, at the same level, whatever J-5, the impact or the first-look questions answer. Exceptions, all for Opinion findings only: an almost empty picture (FR-9.4), the routes once they are on (FR-9.6), one finding instead of two (FR-9.7), and the narrower `broken` (FR-9.2).
+- **NFR-1 Only adds.** Every finding that SRS-15, SRS-16 and SRS-20 give is still given, at the same level, whatever J-5, the impact or the first-look questions answer. Exceptions, all for Opinion findings only: an almost empty picture (FR-9.4), the routes once they are on (FR-9.6), one finding instead of two (FR-9.7), the narrower `broken` (FR-9.2), and an Unsure line that gives way to the Hint of `main_action` in the agent's text (FR-7.4, D-22).
 - **NFR-2 Bounded cost.** At most 10 requests per run and 20 per user message. With SRS-16's estimate of 2,000 input tokens a request and SRS-20's price of $0.10 per 1M input tokens (Luna), that is at most about $0.002 per run and $0.004 per message before the new questions of FR-9. Measured on the OpenAI route: about 1,600 tokens for today's first request, with a picture of 1200 × 800 px. "Less than 1 cent per screen" (SRS-20 FR-2.4) still holds under that estimate. S-1 has to confirm the tokens. The new questions add no request. With their explanations the first request takes **about 11,500 tokens instead of 1,600** (measured, §8.3): each explained question costs about 190 tokens. That is about $0.001 more per run, so a run costs at most about $0.003 and a message $0.006. Without the inventory questions it is about 4,000 tokens. A run with a colour clash now costs as much as any other, instead of one request.
 - **NFR-3 Bounded time.** The run limit stays 30 s. A design without lint findings and problems is not slower. Lint Warnings can add at most 2 pictures and requests, which run at the same time as the other checks. Problems add one or two requests, one after the other.
 - **NFR-4 Pure reading.** Choosing the parts, reading the answers and merging the zoom are pure functions, tested without a network.
@@ -385,12 +475,18 @@ On 2026-12-25 the product owner asked to build the full SRS without waiting. "Pr
 | D-12 | How to ask about buttons, calls to action, fields and so on? | Yes or no per kind, not how many (FR-9.11). Information only until S-2 | Yes or no: decided. The rest: proposed |
 | D-13 | Say that a screen lacks a part that its kind usually needs? | Yes, as information (FR-9.13) | Proposed |
 | D-14 | Send the inventory questions in the first request or in one of their own? | In the first: it changes neither the answers nor the time (§8.3), and is one request less against the limits of R-17. A failed first request then also loses the breakers, as today | Proposed |
-| D-15 | Has the Hint of `main_action` a lower limit on its two confidences? | Yes: both need at least 0.5 (FR-9.8). Provisional until S-2 | Decided 2026-12-28 (product owner) |
+| D-15 | Has the Hint of `main_action` a lower limit on its two confidences? | Yes: both need at least 0.5 (FR-9.8). Provisional until S-2, which is postponed (§8.2) | Decided 2026-12-28 (product owner) |
 | D-16 | Does "Ask the agent to fix these" include a finding that is not confirmed? | No. One that may be out of date is included (FR-6.5) | Decided 2026-12-28 (product owner) |
-| D-17 | The general advice texts of Appendix B.1? | As in B.1 | Built as proposed, waits for the product owner |
+| D-17 | The general advice texts of Appendix B.1? | As in B.1 | Decided 2026-12-29 (product owner): approved as they are |
+| D-18 | The mockup says "This screen has changed since the review". The plugin only knows that something on the **page** changed | "The page has changed since this review". The mockup's text could be untrue | Decided 2026-12-28 (product owner) |
+| D-19 | Does "Review again" start the review at once? | No. It writes the message and the user sends it, so nothing is paid by surprise | Decided 2026-12-28 (product owner) |
+| D-20 | "Show N unsure opinions" would almost never appear, because Show me is off for these Hints | Turn it on once for the Opinion rules that already run. They stay behind the link and add no request. Someone who had switched them off on purpose has to do so again, because the plugin cannot tell the two apart | Decided 2026-12-28 (product owner) |
+| D-21 | Do findings that both a measurement and an AI review noticed go in Page check or in the chat? | Page check, as a Warning (FR-11.5) | Decided 2026-12-28 (product owner) |
+| D-22 | In the live run on screen B the Hint of `main_action` (0.59 and 0.72) was one of "5 not listed: no room", so the agent never got it. Should it come before the other unsure opinions? | Yes: first among the Unsure lines; a less important unsure opinion may drop out instead. Limits stay (FR-7.4) | Decided 2026-12-29 (product owner) |
 
 ### 8.2 Spikes, before the code of FR-1 to FR-4
 - **S-1 The API.** Run SRS-16 S-1 with a real key and add one marked picture with a cause, a place and an impact question. Check the confidence of `choice` answers, tokens and time. Send one J-3 request with and without impact questions: the check answers must not move by more than 0.05. Do the same with the four breakers, alone and with the 48 new questions, on OpenRouter (done for OpenAI, §8.3), and check that explanations of yes/no questions are accepted on OpenRouter too, and once with the first and second request merged.
+- **State (decided by the product owner on 2026-12-29).** The test on real designs (S-2) and the test through OpenRouter are postponed, not passed. So the limit of 0.5 of D-15 stays provisional, and the routes of FR-9.6 stay off.
 - **S-2 The questions.** On 20 screens labelled by the product owner (10 with a known problem, 5 with a fine page and one bad component, 5 clean): how often are cause, place and impact right, and how often unclear? A question stays only if it is right in at least 7 of 10 known answers. On clean screens, a followed-up problem counts as a false alarm. Test first the cause lists of `focal_point`, `proximity`, `structure` and `craft`, whose twins already say part of the answer.
   The first-look questions need 12 more screens: one with each fault (`placeholder`, `cut_off`, `uneven`, `stray`, `stretched`, competing actions), an empty picture, a wireframe, a page with skeleton states, a clean page with decorative shapes, a splash screen, and a poster with one word. A finding question stays only if it finds its fault and raises at most one false alarm on the clean screens. The product owner also labels the kind of all 32 screens, and marks which of the 39 things are on them. An inventory question stays only if its clear answers are right in at least 9 of 10 screens.
 - **S-3 The marks.** On 10 marked pictures, desktop and mobile: does the model read the right number when asked "which mark is on <an obvious part>?", and does the impact stay the same with and without marks (R-3)?
@@ -510,7 +606,7 @@ The limits of §8.3 hold here too.
 | AC-14 | The card shows the parts of FR-6.1 for a lint finding without a run, a lint finding with an impact, and an Opinion finding with known and with unclear details, the latter with the general advice (AC-37). No number from the model is shown | FR-6.1 to FR-6.4 |
 | AC-15 | Show, Ignore, Restore and "Ask the agent to fix these" work for an Opinion finding. An ignored one stays ignored after an edit and a new run. A run replaces only the questions it gave a usable answer to; an edit adds "May be out of date"; a confirmed hint is one card; Check again makes no model request. The request leaves out a finding that is not confirmed and keeps one that may be out of date; the button is shown only when a finding is left | FR-6.5 to FR-6.7, FR-6.9 |
 | AC-16 | Show me is live for Opinion rules, with the defaults of FR-6.8. Stored settings with Send and End off, for one level and for all rules: the same questions are asked after the update as before. The row shows with Lint off and Opinion on | FR-6.8 |
-| AC-17 | The agent's blocks hold the new parts, give an effect once per rule, stay in the limits of FR-7.4 with the information lines cut first, never cut an id, and never list fewer findings than without them. The instructions hold the text of FR-7.6. The general advice of AC-37 is the first to give way (AC-38) | FR-7 |
+| AC-17 | The agent's blocks hold the new parts, give an effect once per rule, stay in the limits of FR-7.4 with the information lines cut first, never cut an id, and never list fewer findings than without them (but AC-53). The instructions hold the text of FR-7.6. The general advice of AC-37 is the first to give way (AC-38) | FR-7 |
 | AC-18 | The log counts of FR-8.1 and FR-8.3 | FR-8 |
 | AC-19 | An impact found by a run is in the `beauty-judge` result, in the end-of-turn lint block, and in a later `beauty-check` and the list; it goes when the finding changes. When the judge fails, the end-of-turn block holds the same findings without it | FR-4.7, FR-4.9 |
 | AC-20 | The zoom: the part chosen at each tie-break; no zoom for a part with fewer than 2 parts or outside the size limits; a zoom answer never replaces a known cause or impact | FR-3.6, FR-3.7 |
@@ -533,6 +629,20 @@ The limits of §8.3 hold here too.
 | AC-37 | Each of the 14 rules of Appendix B.1 gives its general advice on an Issue or Warning card and in the agent's line while the cause is unclear, also without J-5; a known cause wins; a Hint and an Unsure line have none | FR-6.1, FR-7.1 |
 | AC-38 | Over 600 seeded lists and a sweep of sizes around the limit, the agent's text with general advice is the text without it plus the advice, or exactly the text without it | FR-7.4, NFR-1 |
 | AC-39 | The diagnostic lines: the cases of FR-8.4, at most 12 lines of 120 characters, only the fixed vocabulary, and not in what `toModelOutput` returns, in both branches | FR-8.4 |
+| AC-40 | A review by the main agent, by a sub-agent and at the end of a turn each give one card. A refused one gives the tool box | FR-10.1 |
+| AC-41 | Every card and the list have the right scope line in every state, collapsed ones too. "Everything" is never said after a check that was cut off | FR-10.2, FR-11.3 |
+| AC-42 | Asked for: open. By itself: collapsed. Replaced: collapsed. The user's choice wins over all three | FR-10.5 |
+| AC-43 | Two reviews of one screen: only the second has Ignore and Ask. If the second fails, the first keeps them | FR-10.6, FR-10.8 |
+| AC-44 | An edit after the picture and before the answer tags the card. After a reload every card is tagged | FR-10.7 |
+| AC-45 | The request holds exactly the open, confirmed Issues and Warnings of its card, and its number is the number on the button | FR-10.10, FR-11.7 |
+| AC-46 | Ignore in one card changes the box and a later review at once; Restore brings the finding back in all | FR-12.1 |
+| AC-47 | No opinion is in the line, the list or its counts. The box lists exactly the latest reviews with open findings on this page | FR-11.1, FR-11.6 |
+| AC-48 | 12 findings of one rule are one group and count as 12. Ignoring the group does not hide a thirteenth that comes later | FR-11.4 |
+| AC-49 | No button of either place makes a request to the decision model | FR-12.3 |
+| AC-50 | A stored chat draws its cards again, with no picture and no answer of the model in the stored data. An older chat still opens | FR-10.13 |
+| AC-51 | The agent's texts are the same as before this change for the same findings | FR-12.6 |
+| AC-52 | Changing the switches for D-20 asks no question that was not asked before | FR-10.4 |
+| AC-53 | With a Hint of `main_action`, the agent's text is the text without the rule with that line first among the Unsure lines and, when it had no line, without its last Unsure lines, as few as needed; no other line, no information line and nothing of "Measured, by impact" differs; "and N more" counts what has no line; the limits hold. Without that Hint, or with no room, the text is the same. Screen B (0.59 and 0.72, 7 other unsure opinions, "5 not listed: no room"), 600 seeded lists in both channels and a sweep around the limit | FR-7.4, NFR-1, D-22 |
 
 ## 10. Formal verification
 
@@ -586,6 +696,8 @@ Each rule has a guard in the model. Setting the guard to `false` gives a broken 
 | FR-7.4, AC-38: the general advice gives way first | `general_first`, `gives_way`, `nothing_lost` in `srs24/Srs24/Advice.lean` | Lean | Lean build |
 | FR-8.4, AC-39: the cap, and nothing of it to the model | `all_counted`, `lines_le`, `more_iff`, `chars_le`, `model_sees_none`, `rest_kept`, `forModel_idem` in `srs24/Srs24/Diagnostic.lean` | Lean | Lean build |
 | FR-8.4, AC-39: a number stays on its own side of a limit | `below_stays_below`, `reached_stays`, `moves_at_most_one` in `srs24/Srs24/Diagnostic.lean` | Lean | Lean build |
+| FR-7.4, NFR-1, D-22, AC-53: which lines give way | `no_hint_same`, `no_room_same`, `none_to_give_way`, `sure_kept`, `hint_first`, `given_when_room`, `nothing_new`, `move_perm` and fixed values in `srs24/Srs24/UnsureFirst.lean` | Lean | Lean build |
+| FR-7.4, D-22, AC-53: the count and the limits | `more_right`, `limits_kept` in `srs24/Srs24/UnsureFirst.lean` | Lean | Lean build |
 
 `quint test` also checks the reading functions and the zoom merge on fixed values (`readingTest`), the largest run of 10 requests with no third follow-up (`fullBudgetTest`), a failed follow-up after a breaker (`failedFollowUpKeepsBreakerTest`), and an empty picture (`blankTest`).
 
@@ -699,7 +811,20 @@ Version 1.1, fixes after review (FR-6.6, FR-6.8, FR-8.4; run 2026-12-29):
 | Code mutants, the named test file in a scratch copy: C17 the guard of the whole rule; C18 the other new rules count as older; C19, C20 a breaker or a pair that J-4 settled is not answered; C21 "not asked again" in the pair line | each mutant alone | All 5 fail: C17, C18 in `guardrailSettings.test.js`; C19, C20 in `opinionList.test.js`; C21 in `judgeCascade.test.js` |
 | The earlier mutants (M1 to M12, N1 to N4, D1, L1 to L8, C1 to C16), run again on this code | each mutant alone | All caught |
 
+D-22 (FR-7.4, NFR-1; run 2026-12-29):
+
+| Command | Bounds | Result |
+|---|---|---|
+| `npm run test:formal:srs24` | typecheck, `quint test` (4 tests), 10,000 random runs of at most 16 steps of `srs24_follow_up.qnt` and of at most 20 steps of `srs24_two_places.qnt`, `lake build` of `specs/lean/srs24` with `UnsureFirst.lean`; its theorems hold for all lists, all `ok` and all lengths, with fixed values for 6 cases | 4 tests pass, no violation, the build passes (23 jobs) |
+| Lean mutants, `lake build` of a scratch copy, one at a time: U1 the first `k` Unsure lines are kept; U2 `k` = 0 is never tried; U3 "and N more" does not drop the Hint; U4 the Hint goes after the Unsure lines | each mutant alone | All 4 fail the build: U1 `sure_kept`, `hint_first`, `more_right`, `limits_kept`; U2 `none_to_give_way`, `hint_first`, `given_when_room`, `more_right`; U3 `more_right`; U4 `sure_kept`, `hint_first`, `nothing_new`, `limits_kept`; all 4 also fail fixed values |
+| Code mutants, the `judgeBlock` tests in a scratch copy, one at a time: C22 the cap of 3 is not tested; C23 the first Unsure lines give way; C24 any line may give way; C25 the other lines are not compared; C26 an older line that gave way is not counted | each mutant alone | All 5 fail tests of AC-53: C22, C23 screen B, the last-lines test, the sweep, the seeded lists and the rebuild (and AC-33); C24 both no-room tests, the last-lines test, the sweep, the seeded lists and the rebuild; C25 the sweep and the seeded lists; C26 screen B, the seeded lists and the rebuild |
+| Code mutant C27: a Warning of `main_action` is treated as its Hint | alone | Fails 2 tests of AC-53: the text without a Hint, and the seeded lists. It survived the first version of the tests; the review found the gap |
+| The review: `formatJudgementsBlock` against the version of commit `cfd1974`, with a generator and rules of its own | 6,000 random lists without the Hint; 28,000 with it, both channels | Without the Hint the text and the return value are identical. With it, only the last Unsure lines gave way |
+
+The Quint models are unchanged: D-22 changes no request, no order of requests and no switch.
+
 ### 10.3 Simplifications
+- `UnsureFirst.lean`: a line is a key; the lines above the Unsure ones are one list; `ok` is given.
 - `hintLevelExhaustiveTest` has two older Opinion rules, and the Hint switches of the other new rules are one set of columns, all or none.
 - Confidences in `FirstLook.lean` are whole percents, so 0.499 and 0.799 are not values of the model. `Diagnostic.lean` takes thousandths, decimals instead of floats, one limit at a time, and only limits that are reached from below; the limit of a "no" (0.2) is tested in the code only.
 - The impact of all bad opinions of one request is one answer. Which problems are asked about, the marks, the answers and the times of J-5 are not in the cascade model.
@@ -732,8 +857,9 @@ Version 1.1, fixes after review (FR-6.6, FR-6.8, FR-8.4; run 2026-12-29):
 | FR-9.8 in the code | Not covered by a model: that `weakAgreeChoice` reads floats (0.5, 0.499, 0.799) and malformed values right (AC-33) |
 | FR-8.4, the printed numbers in the code | Not covered by a model: that `onItsSide` of judgeDiagnostic.js does with floats what `printed` does with decimals: a unit test over seeded values around every limit (AC-39) |
 | FR-9.15, the Unicode part | Not covered by a model: NFKC, the Unicode classes and lower-casing (the model takes `keep` and `fold` as given): unit tests (AC-36). That the cascade reads the context only after the three name tests, and that the end-of-turn run tests its own screen: unit tests |
-| FR-6.1, Appendix B.1, the texts | Not covered by a model: that the 14 texts are true whatever the cause, and their wording: the product owner |
+| FR-6.1, Appendix B.1, the texts | Not covered by a model: that the 14 texts are true whatever the cause, and their wording: approved by the product owner (D-17) |
 | FR-7.4, the lengths | Not covered by a model: the lengths of real lines (`firstFit` takes the block lengths as given, and that the block with general advice is not shorter than the one without): the with/without test (AC-38) |
+| FR-7.4 (D-22) in the code | Not covered by a model: the real lengths, that `ok` is computed as "fits and every other line is the same" (details, information lines, opening line), which lines are Unsure in the real order, and the counts `given`, `more`, `absorbed`: the tests of AC-53. In rare tight texts the Hint stays out although a line for it would fit, because the freed room gives another line a longer form: in the review 16 of 8,000 lists made to be tight, and none of 20,000 realistic ones |
 | FR-8.4, the paths and the words | Not covered by a model: that every path to a model uses `forModel` (the `Output` theorems are true by construction and state the rule only) and that the lines hold only the fixed vocabulary: the tests of AC-39 |
 | FR-6.1 (the tag), FR-9.7 (no merge across the two states), the order in the unit tree, that the cascade fills `requestLog` right | Not covered by a model: unit tests (AC-33, AC-34) |
 | FR-6.3 (320 px) | Not covered by a model: checked by hand on a rendered card |
@@ -743,9 +869,51 @@ Version 1.1, fixes after review (FR-6.6, FR-6.8, FR-8.4; run 2026-12-29):
 | FR-7, FR-8 | Text formatting and counting: AC-17, AC-18 |
 | NFR-2 (tokens and price), NFR-3 | Depend on the provider: S-1 |
 
+### 10.5 AI review and Page check (version 1.2)
+
+Model: [`specs/quint/srs24_two_places.qnt`](../../../specs/quint/srs24_two_places.qnt), Quint. `npm run test:formal:srs24` runs its type check and its random runs. It has two screens, two questions, two measured rules and at most four reviews. At any time the user can edit the page (also during a review), reload, ignore, restore, open, close and ask the agent.
+
+| Requirement | Invariant | Guards whose removal must break it |
+|---|---|---|
+| FR-10.5 | `inv_collapse`, `inv_toggle` | `G_COLLAPSE`, `G_TOGGLE` |
+| FR-10.6, FR-10.8 | `inv_latest` | `G_LATEST`, `G_FAILED` |
+| FR-10.7 | `inv_changed` | `G_CHANGED`, `G_CHANGED_RUN`, `G_RELOAD` |
+| FR-10.9, FR-10.10 | `inv_ask` | `G_ASK` |
+| FR-11.1 | `inv_separate` | `G_SEPARATE` |
+| FR-11.6 | `inv_box` | None of its own |
+| FR-12.1 | `inv_ignore` | `G_IGNORE` |
+| FR-12.3 | `inv_free` | `G_FREE` |
+
+Checks run on 2026-12-28 with Quint 0.33.0:
+
+| Command | Bounds | Result |
+|---|---|---|
+| `quint typecheck specs/quint/srs24_two_places.qnt` | | Passes |
+| `quint run specs/quint/srs24_two_places.qnt --invariant=all_inv --max-samples=10000 --max-steps=20` | 10,000 random runs of 20 steps | No violation |
+| The same with one guard at `false`, 5,000 runs of 20 steps | 11 broken variants | Each one is caught by its invariant |
+| Six states that must be reachable, 5,000 runs of 20 steps | | All six reached |
+| `quint verify specs/quint/srs24_two_places.qnt --invariant=all_inv --max-steps=8` (Apalache, needs Java) | Every run of at most 8 steps | No violation, 49 s |
+
+The type check and the 10,000 random runs were repeated on 2026-12-29 with Parts 1 and 2 built: no violation. The review also put each of the 11 guards at `false` again: each is caught. The model did not change. `quint verify` was not repeated.
+
+These checks are evidence within their bounds, not proof.
+
+**Simplifications.** The model marks every finished review after an edit; it has one page and one chat. It does not model a review that stopped early with some answers, or one the user stopped.
+
+**Not covered by a model:**
+
+| Requirement | What checks it instead |
+|---|---|
+| FR-10.1, FR-10.12, FR-10.13, FR-12.2, FR-12.5 | Unit tests on rendered cards and stored chats (AC-40, AC-50); keyboard and screen reader by hand |
+| FR-10.2, FR-10.3, FR-10.11, FR-11.2, FR-11.3, FR-11.8, FR-12.4 (texts) | Unit tests (AC-41) and the product owner |
+| FR-10.4 (settings) | Unit test (AC-52) and `hintShowExhaustiveTest` of the SRS-20 model (guard `G_HINT_SHOW`, all 4,096 assignments); `inv_listLint` for the row (FR-11.1) |
+| FR-11.4, FR-11.5, FR-11.7 (groups, limits) | Unit tests (AC-45, AC-48) |
+| FR-12.6 | The with/without test (AC-51) |
+| Layout at 320 px | By hand in Penpot |
+
 ## 11. Implementation
 
-**State on 2026-12-26:** Parts 1 and 3 to 8 are built, each with an independent review and tests; routes (Part 8) are off. Part 2 is done on drawn pages only (§8.3 to §8.8). Real designs, a run inside Penpot and the model through OpenRouter are still to be tried.
+**State on 2026-12-26:** Parts 1 and 3 to 8 are built, each with an independent review and tests; routes (Part 8) are off. Part 2 is done on drawn pages only (§8.3 to §8.8). Real designs (S-2) and the model through OpenRouter are postponed (§8.2); neither has passed.
 
 | Part | Content | Needs |
 |---|---|---|
@@ -774,6 +942,15 @@ Version 1.1, fixes after review (FR-6.6, FR-6.8, FR-8.4; run 2026-12-29):
 | `src/stores/beautyReview.js`, `src/assets/tools/judgeTools.js` | The impact at the end of the turn and on request (FR-4.9) |
 | `src/assets/tools/agentsTools.js` | The instructions of FR-7.6 |
 | `src/utils/judgeLog.js` | Counts |
+
+**Version 1.2, parts:**
+
+1. AI review card in the chat, with what is stored for it (FR-10, FR-12.1 to FR-12.3). Built.
+2. Page check without opinions: line, scope, box and names (FR-11 but FR-11.4). Built.
+3. Groups (FR-11.4, FR-11.7).
+4. First-time note, `docs/guardrails.md`, SRS-15, SRS-16 and SRS-20 texts.
+
+Parts 1 and 2 ship together. Otherwise opinions would show in both places, or in neither.
 
 ## 12. Changes to other documents
 
@@ -897,7 +1074,7 @@ Provisional until S-2. Each list also has `other`. The first column has each que
 | | `other_style` | Its colours, corners or text styles differ from the rest | Apply the style of the rest |
 
 ### B.1 General advice (version 1.1)
-Proposed texts, they wait for the product owner. Used while the cause is unclear. Each is true whatever the cause is.
+Texts approved by the product owner on 2026-12-29 (D-17). Used while the cause is unclear. Each is true whatever the cause is.
 
 | Question | Try |
 |---|---|

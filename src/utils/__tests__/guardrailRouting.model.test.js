@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest'
 import { GUARDRAIL_RULES, ruleById, LEVELS, COLUMNS } from '@/utils/guardrailRules'
 import { emptyGuardrailsV2, withTypeOn, withLevelSwitch } from '@/utils/guardrailSettings'
 import {
-  routeDraw, routeRequest, routeEnd, routeShow, ruleActive, typeOk, ruleRuns, opinionGate, lintRuleIds, askSet,
+  routeDraw, routeRequest, routeEnd, routeShow, ruleActive, typeOk, ruleRuns, opinionGate, lintRuleIds, askSet, showListEnabled,
 } from '@/utils/guardrailRouting'
 import { eligibleSuggestions, allFindingsForCheck } from '@/utils/beautySuggestions'
 import { collectJudgements } from '@/utils/judgeBlock'
@@ -187,6 +187,13 @@ function run(seed, mutant = null) {
   const showWant = new Set(openLint.filter((f) => O.show(sw, ty, f.rule, f.level)).map(keyOf))
   if (!setsEqual(showGot, showWant)) violations.add('inv_showRouting')
 
+  // the row under the message box (SRS-24 FR-11.1, showListSpec): the other lint rules are switched off first
+  const onlyFive = GUARDRAIL_RULES.filter((x) => x.type === 'lint' && !FIVE.includes(x.id))
+    .reduce((v, x) => x.reports.reduce((w, l) => withLevelSwitch(w, x.id, l, 'show', false), v), v2)
+  const rowWant = FIVE.some((id) => isLint(id) && LEVELS.some((l) => O.show(sw, ty, id, l)))
+  if (showListEnabled(onlyFive) !== rowWant) violations.add('inv_listLint')
+  if (!rowWant && FIVE.some((id) => !isLint(id) && LEVELS.some((l) => O.show(sw, ty, id, l)))) seen.opinionShownNoList = true
+
   // run gate
   const lintWant = GUARDRAIL_RULES.filter((x) => x.type === 'lint' && FIVE.includes(x.id) && O.ok(sw, ty, ctx, x.id)).map((x) => x.id).sort()
   const lintGot = lintRuleIds(v2).filter((id) => FIVE.includes(id)).sort()
@@ -209,7 +216,7 @@ describe('SRS-20 AC-5 routing against the Quint model, whole states (inv_drawRou
       Object.assign(seen, r.seen)
     }
     expect([...all]).toEqual([])
-    for (const k of ['drawHeldBack', 'hintOnRequest', 'ruleOffHeld', 'confirmedEnd', 'opinionEnd', 'openNoExtra']) expect(seen[k], `witness ${k}`).toBe(true)
+    for (const k of ['drawHeldBack', 'hintOnRequest', 'ruleOffHeld', 'confirmedEnd', 'opinionEnd', 'openNoExtra', 'opinionShownNoList']) expect(seen[k], `witness ${k}`).toBe(true)
   })
 
   it('SRS-20 AC-5: non-vacuity, a wrong route breaks its invariant', () => {

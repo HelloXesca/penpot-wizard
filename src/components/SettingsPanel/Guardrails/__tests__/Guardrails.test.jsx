@@ -66,7 +66,7 @@ describe('SRS-20 AC-2 the intro and the rule types', () => {
     expect(t).toContain('Design harness')
     expect(container.querySelector('h3').textContent).toBe('Guardrails')
     expect(t).toContain('Rules that keep the agent aligned with what you want. They check what the agent draws and send it findings to fix.')
-    expect(t).toContain('They never block the agent. It fixes each finding or says why it left it, and you can undo what it dismissed in the list under the message box.')
+    expect(t).toContain('They never block the agent. It fixes each finding or says why it left it, and you can undo what it dismissed in Page check or on the AI review card.')
     expect(t).not.toMatch(/\bissues\b/i)
   })
 

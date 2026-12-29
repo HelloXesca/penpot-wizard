@@ -1,6 +1,6 @@
 // SRS-24 FR-6.5 to FR-6.7, NFR-4: the Opinion findings of the list under the message box, and the opinions that
 // confirmed a lint finding. Pure: no store, no clock. Memory only: beautyLintStore holds the state.
-import { ownKey, opinionIgnoreKey, judgeRuleId } from './judgeBlock';
+import { ownKey, opinionIgnoreKey, judgeRuleId, mergeProblems } from './judgeBlock';
 import { outcomeLevel } from './guardrailRouting';
 import { ruleById } from './guardrailRules';
 import { NOT_ASKED } from './judgeCombine';
@@ -194,7 +194,38 @@ export function opinionCard(entry) {
     shapes: [{ id: entry.screenId, name: entry.screenName }],
     stale: entry.stale,
     ...(entry.unconfirmed ? { unconfirmed: true } : {}),
+    ...(entry.carried ? { carried: true } : {}),
   };
+}
+
+// SRS-24 FR-9.7: on each screen one fault is one card. Only the shown entries merge, so a hidden host takes nothing.
+// A not-confirmed entry (FR-6.6), a carried one (FR-10.9) and a current one never merge: an old opinion must not speak
+// as current.
+export function opinionCards(entries) {
+  const screens = new Map();
+  for (const e of entries) screens.set(e.screenId, [...(screens.get(e.screenId) ?? []), e]);
+  const gone = new Set();
+  const hostOf = new Map(); // host entry -> the `main_action` entry whose words its card takes
+  const also = new Map(); // the `uneven` entry -> what else was seen at its part
+  const isProblem = (e) => e.outcome === 'breaker' || e.outcome === 'perceptual';
+  for (const list of screens.values()) {
+    const tag = (e) => (e.unconfirmed ? 'u' : e.carried ? 'c' : 'n');
+    const merged = ['u', 'c', 'n'].flatMap((t) => mergeProblems(list.filter((e) => tag(e) === t), (e) => e.question, isProblem).merged);
+    for (const { dropped, host } of merged) {
+      gone.add(dropped);
+      // FR-9.7: as the cause of `focal_point`, so only while its own cause is unclear
+      if (dropped.question === 'main_action' && !host.detail?.cause) hostOf.set(host, dropped);
+      if (host.question === 'uneven' && (dropped.question === 'stray' || dropped.question === 'placeholder')) {
+        also.set(host, [...(also.get(host) ?? []), opinionCard(dropped).message]);
+      }
+    }
+  }
+  return entries.filter((e) => !gone.has(e)).map((e) => {
+    const card = { ...opinionCard(e), ...(also.has(e) ? { also: also.get(e) } : {}) };
+    if (!hostOf.has(e)) return card;
+    const { message, fix } = opinionCard(hostOf.get(e));
+    return { ...card, message, ...(fix ? { fix } : {}) };
+  });
 }
 
 const IGNORE_RE = /^J:([a-z_]+)@(.+)$/;

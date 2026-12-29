@@ -8,7 +8,7 @@ import { page, board, text, rect, button, rng } from '@/plugin/__tests__/beautyF
 import { ruleName } from '@/utils/beautyRulesInfo'
 import { effectOf } from '@/assets/findingTexts'
 import { lintFixtures } from '@/utils/guardrailExportFixtures'
-import { eligibleSuggestions, formatSuggestionsBlock, isUnitLevel, inSubtree, buildFixRequest, fixRequestCards, cleanLine, SUGGESTION_MAX_CHARS,
+import { eligibleSuggestions, formatSuggestionsBlock, isUnitLevel, inSubtree, buildFixRequest, fixRequest, fixRequestCards, cleanLine, SUGGESTION_MAX_CHARS,
   turnChecks, allFindingsForCheck, formatCheckBlock, leftOutNote, CHECK_MAX_CHARS, LINE_MAX_CHARS, CHECK_MAX, SUGGESTION_MAX } from '@/utils/beautySuggestions'
 
 const V2 = v2Old(null, { judge: true }) // Opinion on, so the confirmed Warning of B-8 is routed
@@ -135,7 +135,7 @@ describe('SRS-15 AC-19 the suggestions block (FR-21.6, FR-21.8)', () => {
 
   it('SRS-15 AC-6 FR-5.6: the fix request lists the warnings with ids and never a hint', () => {
     const text = buildFixRequest([f('k1'), f('k2', { level: 'hint' })])
-    expect(text.startsWith('Fix these beauty check warnings:\n- Off centre, Home')).toBe(true)
+    expect(text.startsWith('Fix these Page check warnings:\n- Off centre, Home')).toBe(true)
     expect(text).toContain('"Buy" (id s1), "Button" (id c1)')
     expect(text.split('\n')).toHaveLength(2)
     expect(buildFixRequest([f('k2', { level: 'hint' })])).toBe('')
@@ -150,7 +150,7 @@ describe('SRS-24 AC-15 the fix request with Opinion findings (FR-6.5)', () => {
 
   it('SRS-24 AC-15: Issues first, then Warnings, with both words in the first line; ids are cleaned', () => {
     const lines = buildFixRequest([f('k1'), op('issue')]).split('\n')
-    expect(lines[0]).toBe('Fix these beauty check issues and warnings:')
+    expect(lines[0]).toBe('Fix these Page check issues and warnings:')
     expect(lines[1]).toBe('- Colours clash (opinion, can be wrong), Screen A: Some colours clash with each other. Screen: "Screen A" (id A1)')
     expect(lines[2].startsWith('- Off centre, ')).toBe(true)
     expect(lines).toHaveLength(3)
@@ -184,7 +184,7 @@ describe('SRS-24 AC-15 the fix request leaves out what is not confirmed (FR-6.5,
 
   it('SRS-24 AC-15: a not-confirmed Issue is not named in the first line', () => {
     const text = buildFixRequest([nc('issue'), f('k1')])
-    expect(text.split('\n')[0]).toBe('Fix these beauty check warnings:')
+    expect(text.split('\n')[0]).toBe('Fix these Page check warnings:')
     expect(text.split('\n')).toHaveLength(2)
   })
 
@@ -688,5 +688,30 @@ describe('SRS-24 AC-17 closed lines and the impact', () => {
     expect(lines.map((l) => /Gaps of (k\w+)/.exec(l)[1])).toEqual(['kopen', 'kone', 'ktwo'])
     expect(lines[0]).toContain(' Impact: Low')
     expect(lines.slice(1).join('\n')).not.toContain('Impact:')
+  })
+})
+
+describe('SRS-24 AC-45 the button and its request (FR-10.10, FR-11.7)', () => {
+  const card = (i, over = {}) => ({
+    key: `k${i}`, rule: 'B-1', level: 'warning', message: 'm', owner: { id: 'u1', name: 'Button', path: ['Home'] },
+    shapes: [{ id: `s${i}`, name: 'Buy' }], ...over,
+  })
+  const many = (n) => Array.from({ length: n }, (_, i) => card(i))
+
+  it.each([[1, 'Ask the agent to fix this one', 1], [2, 'Ask the agent to fix these 2', 2], [20, 'Ask the agent to fix these 20', 20], [23, 'Ask the agent to fix the first 20', 20]])(
+    'SRS-24 AC-45: with %i open findings the number on the button is the number of lines in the request',
+    (n, label, lines) => {
+      const got = fixRequest(many(n), 'page')
+      expect([got.label, got.list.length, got.total]).toEqual([label, lines, n])
+      expect(got.text.split('\n')).toHaveLength(lines + 1)
+    },
+  )
+
+  it('SRS-24 AC-45: unconfirmed cards and hints are in neither; on the card the header says AI review', () => {
+    const got = fixRequest([card(1), card(2, { unconfirmed: true }), card(3, { level: 'hint' })], 'review')
+    expect(got.label).toBe('Ask the agent to fix this one')
+    expect(got.text.split('\n')[0]).toBe('Fix these AI review warnings:')
+    expect(fixRequest([card(4, { level: 'issue' })], 'review').text.split('\n')[0]).toBe('Fix these AI review issues and warnings:')
+    expect(fixRequest([card(2, { unconfirmed: true })], 'review')).toMatchObject({ label: '', text: '', total: 0 })
   })
 })

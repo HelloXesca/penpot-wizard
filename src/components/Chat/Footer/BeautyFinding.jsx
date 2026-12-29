@@ -2,11 +2,18 @@ import { useState, useRef, useEffect } from 'react'
 import { ExclamationCircleIcon, ExclamationTriangleIcon, LightBulbIcon, EyeIcon } from '@heroicons/react/24/outline'
 import { ruleName } from '@/utils/beautyRulesInfo'
 import { effectOf, IMPACT_TEXT } from '@/assets/findingTexts'
+import { REVIEW } from '@/assets/reviewTexts'
 import { showFinding, ignoreFinding, restoreIgnored, restoreDismissed } from '@/stores/beautyLintStore'
 import styles from './BeautyRow.module.css'
 
-/** SRS-15 FR-5.3, FR-7, FR-22.2, SRS-24 FR-6.1: one finding. mode: 'open' | 'ignored' | 'dismissed'. */
-function BeautyFinding({ finding, mode = 'open' }) {
+const ALL_ACTIONS = { show: true, ignore: true, restore: true }
+
+/**
+ * SRS-15 FR-5.3, FR-7, FR-22.2, SRS-24 FR-6.1: one finding. mode: 'open' | 'ignored' | 'dismissed'. SRS-24 FR-10.3,
+ * FR-10.6: on the AI review card the source and "May be out of date" are left out (the card says them), `actions` says
+ * which buttons it has, and `onNotice` takes what Show could not do.
+ */
+function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSource = false, hideStale = false, onNotice }) {
   const [asking, setAsking] = useState(false)
   const firstChoice = useRef(null)
   const ignoreButton = useRef(null)
@@ -20,7 +27,8 @@ function BeautyFinding({ finding, mode = 'open' }) {
       : level === 'warning' ? [ExclamationTriangleIcon, 'Warning', styles.warnIcon]
         : [LightBulbIcon, 'Hint', styles.hintIcon]
   const source = finding.opinion ? 'Opinion, can be wrong'
-    : finding.confirmed ? 'Measured, and visible to the decision model' : 'Measured'
+    : finding.confirmed ? 'Measured. An AI review noticed it too.' : 'Measured'
+  const show = () => showFinding(finding, onNotice ? { notify: onNotice } : undefined)
 
   useEffect(() => {
     if (asking) firstChoice.current?.focus()
@@ -42,8 +50,8 @@ function BeautyFinding({ finding, mode = 'open' }) {
     <li className={styles.finding} data-testid="beauty-finding">
       <div className={styles.findingTop}>
         <Icon className={`${styles.icon} ${tone}`} aria-hidden="true" />
-        <span className={styles.visuallyHidden}>{word}</span>
         <span>{name}</span>
+        <span className={styles.level}>{word}</span>
         {finding.copies > 1 && <span className={styles.note}>in {finding.copies} copies</span>}
       </div>
       <div className={styles.path} title={path}><bdi>{path}</bdi></div>
@@ -51,29 +59,30 @@ function BeautyFinding({ finding, mode = 'open' }) {
       {effect && <p className={styles.findingText}><b>Why it matters:</b> {effect}</p>}
       {finding.impact && <p className={styles.findingText}><b>Impact:</b> {IMPACT_TEXT[finding.impact]}.</p>}
       {finding.fix?.text && <p className={styles.findingText}><b>Try:</b> {finding.fix.text}.</p>}
-      {!judgement && <p className={styles.note}><span className={styles.visuallyHidden}>Source: </span>{source}</p>}
-      {finding.stale && <span className={styles.tag}>May be out of date</span>}
-      {finding.unconfirmed && <span className={styles.tag}>Not confirmed by the latest review</span>}
+      {!judgement && !hideSource && <p className={styles.note}><span className={styles.visuallyHidden}>Source: </span>{source}</p>}
+      {finding.stale && !hideStale && <span className={styles.tag}>May be out of date</span>}
+      {finding.unconfirmed && <span className={styles.tag}>{REVIEW.unconfirmed}</span>}
+      {finding.carried && <span className={styles.tag}>{REVIEW.carried}</span>}
       {mode === 'dismissed' && <p className={styles.note}>Reason: {finding.dismissReason}</p>}
       {mode === 'ignored' && <p className={styles.note}>{finding.ignoredReason === 'hide' ? 'Hidden for now' : 'Not a problem'}</p>}
       <div className={styles.actions}>
         {mode === 'open' && !asking && (
           <>
-            <button type="button" className={styles.smallButton} aria-label={`Show ${name} in Penpot`} onClick={() => showFinding(finding)}>Show</button>
-            <button type="button" ref={ignoreButton} className={styles.smallButton} onClick={() => setAsking(true)}>Ignore</button>
+            {actions.show && <button type="button" className={styles.smallButton} aria-label={`Show ${name} in Penpot`} onClick={show}>Show</button>}
+            {actions.ignore && <button type="button" ref={ignoreButton} className={styles.smallButton} onClick={() => setAsking(true)}>Ignore</button>}
           </>
         )}
-        {mode === 'open' && asking && (
+        {mode === 'open' && asking && actions.ignore && (
           <div role="group" aria-label="Why ignore this finding?" className={styles.actions} onKeyDown={onGroupKeyDown}>
             <button type="button" ref={firstChoice} className={styles.choice} onClick={() => ignoreFinding(finding, 'not-a-problem')}>Not a problem</button>
             <button type="button" className={styles.choice} onClick={() => ignoreFinding(finding, 'hide')}>Hide for now</button>
             <button type="button" className={styles.choice} onClick={cancel}>Cancel</button>
           </div>
         )}
-        {mode === 'ignored' && (
+        {mode === 'ignored' && actions.restore && (
           <button type="button" className={styles.smallButton} onClick={() => restoreIgnored(finding.ignoreKey ?? finding.key)}>Restore</button>
         )}
-        {mode === 'dismissed' && (
+        {mode === 'dismissed' && actions.restore && (
           <button type="button" className={styles.smallButton} onClick={() => restoreDismissed(finding.key)}>Restore</button>
         )}
       </div>

@@ -40,6 +40,13 @@
 //   off, or no older Opinion rule has a Hint switch of that column on (hintVal). Guards G_HINT_FOLLOW and G_OLDER_ONLY
 //   (the other new rules do not count), run hintLevelExhaustiveTest. The state machine is unchanged.
 //
+// Changed by SRS-24 v1.2 (FR-11.1, D-20, AC-47, AC-52), 2026-12-29: the row under the message box holds measured
+//   findings only, so it exists only for a lint rule with Show me (showListSpec, inv_listLint, guard G_LIST_LINT; the
+//   witness w_listWithoutLint is unreachable by design and is replaced by w_opinionShownNoList). The one-time change
+//   that turns Show me on for the Hint level of the Opinion rules that run is hintShowVal (guard G_HINT_SHOW, run
+//   hintShowExhaustiveTest). Like the other one-time changes it is not in the state machine, which starts from the
+//   migration only.
+//
 // Sources the model is written against (as they are on main, 2026-12-20, and as SRS-20 changes them):
 //   src/stores/settingsStore.js (GUARDRAILS_DEFAULTS, decodeGuardrails, activeRuleIds, judgeEnabled)
 //   src/utils/beautySuggestions.js (eligibleSuggestions, allFindingsForCheck), src/stores/beautyReview.js (decide)
@@ -75,6 +82,8 @@ module srs20_guardrails_settings {
   val G_NEW_FOLLOW     = true  // SRS-24 FR-6.8: new rules start off when every old Opinion rule is off -> newFollowExhaustiveTest
   val G_HINT_FOLLOW    = true  // SRS-24 FR-6.8 (v1.1): a new Hint level never turns a rule on -> hintLevelExhaustiveTest
   val G_OLDER_ONLY     = true  // SRS-24 FR-6.8 (v1.1): the Hint switches of other new rules do not count -> hintLevelExhaustiveTest
+  val G_LIST_LINT     = true  // SRS-24 FR-11.1: the row under the message box needs a lint rule with Show me -> inv_listLint
+  val G_HINT_SHOW = true // SRS-24 D-20: Hint Show me is turned on only for a rule that already runs -> hintShowExhaustiveTest
   val G_UNREPORTED     = true  // FR-4.4, D-3: a level the rule does not report has no switch                  -> inv_unreportedInert
   val G_RULE_AGG       = true  // FR-3.4: a rule row's tri-state reads all its live levels                     -> inv_ruleAgg, inv_headerCompose
   val G_FILTER_ONLY    = true  // FR-3.5: a header switch acts only on the rules the filter shows              -> inv_bulkScoped
@@ -174,7 +183,10 @@ module srs20_guardrails_settings {
 
   // the list under the message box (SRS-24 FR-6.8): Show me, for both types
   pure def routeShowSpec(sw: Key -> bool, ty: str -> bool, f: F): bool = typeOk(ty, f) and sw.get(("show", f._1, f._2))
-  pure def showListSpec(sw: Key -> bool, ty: str -> bool): bool = FINDINGS.exists(f => routeShowSpec(sw, ty, f))
+  // the row itself (SRS-24 FR-11.1): measured findings only
+  pure def showListSpec(sw: Key -> bool, ty: str -> bool): bool = FINDINGS.exists(f => isLint(f._1) and routeShowSpec(sw, ty, f))
+  pure def showList(sw: Key -> bool, ty: str -> bool): bool =
+    FINDINGS.exists(f => (not(G_LIST_LINT) or isLint(f._1)) and routeShowSpec(sw, ty, f))
 
   // ---- SRS-24 FR-6.8: the one-time change of stored v2 settings. Stored settings hold no Show value for an
   // Opinion level or a confirmed Warning, so they read the new default (on, Hint off) unless switched off here.
@@ -523,7 +535,11 @@ module srs20_guardrails_settings {
   // FR-4.4, D-3: the switches of a level a rule does not report never change (they keep the migrated or default value).
   val inv_unreportedInert = KEYS.filter(k => not(reported(k._2, k._3))).forall(k => sw.get(k) == migVal(old, k._1, k._2, k._3))
 
+  // SRS-24 FR-11.1, AC-47: the row under the message box exists only for measured findings.
+  val inv_listLint = showList(sw, typeOn) == showListSpec(sw, typeOn) and (showList(sw, typeOn) implies typeOn.get("lint"))
+
   val all_inv = and {
+    inv_listLint,
     inv_drawRouting, inv_requestRouting, inv_endRouting, inv_extraTurn, inv_runGate, inv_keepOff,
     inv_ruleAgg, inv_headerCompose, inv_bulkScoped, inv_bulkUniform, inv_rowUniform,
     inv_oneTextLevel, inv_pickerOn, inv_startLowest, inv_jevOpenRouter, inv_migration, inv_unreportedInert,
@@ -552,9 +568,10 @@ module srs20_guardrails_settings {
   val w_jevMigratedToLuna = not(untouched and old.judgeModel == "jev" and old.provider == "openai")
   val w_startNotLow = not(not(busy) and lowestOn(levelOn) != 0)
   val w_opinionOnAfterMigration = not(untouched and typeOn.get("opinion"))
-  // SRS-24 FR-6.8: an Opinion rule has Show me on after the update; the list exists with Lint off
+  // SRS-24 FR-6.8: an Opinion rule has Show me on after the update. FR-11.1: an opinion is shown (in the chat) while
+  // there is no row
   val w_opinionShown = not(untouched and KEYS.exists(k => k._1 == "show" and not(isLint(k._2)) and sw.get(k)))
-  val w_listWithoutLint = not(not(typeOn.get("lint")) and showListSpec(sw, typeOn))
+  val w_opinionShownNoList = not(not(showList(sw, typeOn)) and FINDINGS.exists(f => not(isLint(f._1)) and routeShowSpec(sw, typeOn, f)))
 
   // ---- exhaustive check of the migration (FR-11.2 to FR-11.4), run with `quint test`.
   // Every one of the 2^14 combinations of the old switches (8 globals, Show and Suggest of the three
@@ -636,5 +653,29 @@ module srs20_guardrails_settings {
   run unlockExhaustiveTest = all {
     assert(tuples(BOOLS, BOOLS, BOOLS, BOOLS, BOOLS, BOOLS).size() == 64),
     assert(Set(2, 3, 4).forall(r => tuples(BOOLS, BOOLS, BOOLS, BOOLS, BOOLS, BOOLS).forall(g => unlockOk(r, g)))),
+  }
+
+  // ---- SRS-24 D-20: the one-time change that turns Show me on for the Hint level of every Opinion rule that runs
+  // (hintShowOnce). AC-52: it asks no question that was not asked before. All 4,096 assignments of rules 3 and 4.
+  pure def hintShowVal(m: Key -> bool, k: Key): bool =
+    if (k._1 == "show" and k._3 == HINT and not(isLint(k._2)) and reported(k._2, HINT) and (not(G_HINT_SHOW) or ruleActive(m, k._2)))
+      true
+    else m.get(k)
+  // the Opinion rules whose questions a route asks (askSet)
+  pure def askRules(m: Key -> bool, mode: str): Set[int] =
+    Set(3, 4).filter(r => ruleActive(m, r) and (mode != "end" or LV.exists(l => reported(r, l) and m.get(("end", r, l)))))
+  pure def hintShowOk(on: Set[Key]): bool =
+    val m = KEYS.mapBy(k => on.contains(k))
+    val after = KEYS.mapBy(k => hintShowVal(m, k))
+    and {
+      Set("request", "end").forall(mode => askRules(after, mode) == askRules(m, mode)),
+      RULES.forall(r => ruleActive(after, r) == ruleActive(m, r)),
+      KEYS.forall(k => (k._1 != "show" or k._3 != HINT or isLint(k._2)) implies after.get(k) == m.get(k)),
+      Set(3, 4).forall(r => after.get(("show", r, HINT)) == (m.get(("show", r, HINT)) or ruleActive(m, r))),
+      KEYS.mapBy(k => hintShowVal(after, k)) == after,
+    }
+  run hintShowExhaustiveTest = all {
+    assert(OLD_SWITCHES.size() == 12),
+    assert(OLD_SWITCHES.powerset().forall(on => hintShowOk(on))),
   }
 }

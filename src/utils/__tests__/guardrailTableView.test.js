@@ -39,7 +39,7 @@ describe('SRS-20 AC-3 the Guardrails table view', () => {
 
   it('SRS-20 AC-3 FR-3.3: the three column names and descriptions are the exact copy; End of turn states the cost', () => {
     expect(COLUMN_INFO.map((c) => c.name)).toEqual(['Show me', 'Send to agent', 'End of turn']);
-    expect(COLUMN_INFO[0].description).toBe('In your list under the message box');
+    expect(COLUMN_INFO[0].description).toBe('In Page check or on the AI review card');
     expect(COLUMN_INFO[1].description).toBe('While the agent draws, with a picture of the part. When it asks for a check, it gets every level of the rules that are on');
     expect(COLUMN_INFO[2].description).toBe('Sent again when the agent finishes, if still open. Costs one more agent reply per message');
   });

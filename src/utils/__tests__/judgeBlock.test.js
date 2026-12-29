@@ -1061,11 +1061,12 @@ describe('SRS-24 AC-33 the Hint line of main_action', () => {
     expect(collect(runOf({ findingQuestions: [weak()] }), { ...defaults, channel: 'B' }).items).toEqual([]);
   });
 
-  it('SRS-24 AC-33: it counts against UNSURE_MAX', () => {
+  it('SRS-24 AC-33: it counts against UNSURE_MAX and comes first (AC-53)', () => {
     const pairs = ['structure', 'pragnanz', 'proximity'].map((id) => pairRow(id, 0.5, 0.5, 'unsureItem'));
     const b = block(runOf({ pairs, findingQuestions: [weak()] }), defaults, 'A');
     expect(linesOf(b.block)).toHaveLength(UNSURE_MAX);
-    expect(b.block).not.toContain('two readings agree');
+    expect(linesOf(b.block)[0]).toContain('two readings agree');
+    expect(b.block).not.toContain('do related elements sit together?');
   });
 
   it('SRS-24 AC-33: it is not merged into focal_point: both lines stay', () => {

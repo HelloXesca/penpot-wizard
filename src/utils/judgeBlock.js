@@ -422,6 +422,15 @@ function infoOf(run, room = INFO_MAX) {
 // SRS-24: what a finding question adds; every other item is one that was given before SRS-24 too
 const isLook = (it) => it.kind === 'look';
 const isProblem = (it) => it.own && (it.outcome === 'breaker' || it.outcome === 'perceptual');
+// SRS-24 D-22: the Hint of `main_action`; a run has at most one
+const isMainActionHint = (it) => isLook(it) && it.question === 'main_action' && it.outcome === 'unsureItem';
+
+/** SRS-24 D-22: `cand` is `before` with `hint` for the lines of `out`: the opening and every other line are equal. */
+function sameBut(cand, before, out, hint) {
+  const stay = before.rows.filter((i) => !out.has(i));
+  return cand.top === before.top && cand.rows.length === stay.length + 1 && cand.rows.includes(hint)
+    && stay.every((i) => cand.lineBy.get(i) === before.lineBy.get(i));
+}
 
 /**
  * The one layout of a run's text: the block, and on request the "Measured, by impact" section after it.
@@ -435,11 +444,12 @@ const isProblem = (it) => it.own && (it.outcome === 'breaker' || it.outcome === 
  * `section(listed, room)` -> { text, given }: asked once, with the lint keys of the older lines. `olderMore`: the
  * count of the frozen layout. `absorbed`: the items a host tells.
  * `general`: a test turns the general advice off to compare; the product never passes it.
+ * `hintFirst` (D-22): a test turns it off to compare; the product never passes it.
  *
  * @returns {{ block: string, given: object[], more: number, olderMore?: number, info?: string[], absorbed?: object[],
  *   section?: object }} block '' when no item fits
  */
-export function formatJudgementsBlock(items, { run, screenName, channel, section = null, general = true } = {}) {
+export function formatJudgementsBlock(items, { run, screenName, channel, section = null, general = true, hintFirst = true } = {}) {
   if (!items?.length) {
     return { block: '', given: [], more: 0, ...(section ? { section: section(new Set(), JUDGE_TEXT_MAX_CHARS) } : {}) };
   }
@@ -502,22 +512,22 @@ export function formatJudgementsBlock(items, { run, screenName, channel, section
     told.push(dropped);
     if (from === 'main_action') words.set(host, `; also ${dropped.text}`);
   }
-  const view = (shown, added) => {
+  const view = (shown, added, kept = order) => { // `kept`: the older lines that stay
     // FR-9.7: a question goes into its host when the host has a line (`craft` into `uneven`, `colour` into `clash`)
-    const { merged } = mergeProblems([...order, ...told, ...shown], (i) => i.question, isProblem);
+    const { merged } = mergeProblems([...kept, ...told, ...shown], (i) => i.question, isProblem);
     const isGone = new Set(merged.map((m) => m.dropped));
-    const gone = [...order, ...shown].filter((i) => isGone.has(i));
+    const gone = [...kept, ...shown].filter((i) => isGone.has(i));
     // one part, two faults: the line of `uneven` also tells what the other sees
     const also = new Map(added);
     for (const { dropped, host } of merged) {
       if (host.question !== 'uneven' || dropped.kind !== 'look') continue;
       also.set(host, `${also.get(host) ?? ''}; also ${lowerFirst(findingText(dropped.question)?.what ?? dropped.question)}`);
     }
-    const rows = [...order, ...shown].filter((i) => !isGone.has(i)).sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome));
+    const rows = [...kept, ...shown].filter((i) => !isGone.has(i)).sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome));
     const worded = (i) => (also.has(i) ? { ...i, text: `${i.text}${also.get(i)}` } : i);
     const lines = rows.map((i) => lineOf(worded(i), withImpact));
     const left = looks.filter((i) => !told.includes(i) && !shown.includes(i));
-    const full = olderMore + left.length;
+    const full = olderMore + (order.length - kept.length) + left.length;
     const fits = assemble(lines, full, legend).length <= limit;
     const more = fits ? full : olderMore;
     return { rows, worded, lines, more, fits, absorbed: [...told, ...gone], length: assemble(lines, more, legend).length };
@@ -531,39 +541,71 @@ export function formatJudgementsBlock(items, { run, screenName, channel, section
     shown.push(it);
     if (it.outcome === 'unsureItem') unsure += 1;
   }
-  const last = view(shown, added);
-  const out = { more: last.more, olderMore, ...(after ? { section: after } : {}) };
-  if (!last.rows.length) return { block: '', given: [], ...out };
-  // the information lines have their own room, after the opening text
-  const info = infoOf(run, limit - last.length - 1);
+  // the text of one choice of lines; `hint`: the Unsure line that goes first among the Unsure ones
+  const finish = (last, hint) => {
+    const out = { more: last.more, olderMore, ...(after ? { section: after } : {}) };
+    if (!last.rows.length) return { result: { block: '', given: [], ...out }, rows: [], top: '', lineBy: new Map() };
+    // the information lines have their own room, after the opening text
+    const info = infoOf(run, limit - last.length - 1);
 
-  // SRS-24 FR-4.6: a High impact goes first among the judgements of one outcome and level
-  const rows = highFirst(last.rows, (i) => `${i.outcome}|${i.level}`, (i) => i.own && i.detail?.impact === 'high');
-  const plain = rows.map((i) => last.lines[last.rows.indexOf(i)]);
-  // SRS-24 FR-7.1, FR-7.4: cause, place, impact and advice only where everything chosen above still fits: first all
-  // of it, then without the general advice, then without the advice, then with the short impact; else the lines stay
-  let block = assemble(plain, last.more, legend, info);
-  let given = rows;
-  for (const mode of general ? MODES : MODES.slice(1)) {
-    const placed = new Map();
-    const lines = rows.map((i, n) => {
-      // `main_action` stands for the cause of `focal_point` only while that is unclear (FR-9.7)
-      const line = fittingLine(i.question === 'focal_point' && i.detail?.cause ? i : last.worded(i), mode);
-      const at = line ? i.detail?.place?.id : null;
-      if (at) placed.set(i, { ...i, ids: [at, ...i.ids.filter((x) => x !== at)] });
-      return line ?? plain[n];
-    });
-    const detailed = assemble(lines, last.more, legend, info);
-    // SRS-24 FR-7.4: the general advice is taken only when the opening line with every request still fits too
-    const slack = mode === 'general' ? Math.max(0, header(requests).length - first.length) : 0;
-    if (detailed.length + slack <= limit) {
-      block = detailed;
-      given = rows.map((i) => placed.get(i) ?? i);
-      break;
+    // SRS-24 FR-4.6: a High impact goes first among the judgements of one outcome and level
+    const rows = [...highFirst(last.rows, (i) => `${i.outcome}|${i.level}`, (i) => i.own && i.detail?.impact === 'high')];
+    if (rows.includes(hint)) {
+      rows.splice(rows.indexOf(hint), 1);
+      const at = rows.findIndex((i) => i.outcome === 'unsureItem');
+      rows.splice(at < 0 ? rows.length : at, 0, hint);
     }
+    const plain = rows.map((i) => last.lines[last.rows.indexOf(i)]);
+    // SRS-24 FR-7.1, FR-7.4: cause, place, impact and advice only where everything chosen above still fits: first all
+    // of it, then without the general advice, then without the advice, then with the short impact; else the lines stay
+    let block = assemble(plain, last.more, legend, info);
+    let given = rows;
+    let used = plain;
+    for (const mode of general ? MODES : MODES.slice(1)) {
+      const placed = new Map();
+      const lines = rows.map((i, n) => {
+        // `main_action` stands for the cause of `focal_point` only while that is unclear (FR-9.7)
+        const line = fittingLine(i.question === 'focal_point' && i.detail?.cause ? i : last.worded(i), mode);
+        const at = line ? i.detail?.place?.id : null;
+        if (at) placed.set(i, { ...i, ids: [at, ...i.ids.filter((x) => x !== at)] });
+        return line ?? plain[n];
+      });
+      const detailed = assemble(lines, last.more, legend, info);
+      // SRS-24 FR-7.4: the general advice is taken only when the opening line with every request still fits too
+      const slack = mode === 'general' ? Math.max(0, header(requests).length - first.length) : 0;
+      if (detailed.length + slack <= limit) {
+        block = detailed;
+        given = rows.map((i) => placed.get(i) ?? i);
+        used = lines;
+        break;
+      }
+    }
+    const real = header(requests) + block.slice(first.length);
+    const fits = real.length <= limit;
+    return {
+      result: { block: fits ? real : block, info, given, absorbed: last.absorbed, ...out },
+      rows,
+      top: [fits ? header(requests) : first, ...info].join('\n'),
+      lineBy: new Map(rows.map((i, n) => [i, used[n]])),
+    };
+  };
+
+  const before = finish(view(shown, added), null);
+  // SRS-24 D-22, FR-7.4: the Hint of `main_action` comes first among the Unsure lines. Only Unsure lines give way to
+  // it, the last ones first and as few as needed; when that changes anything else, the text stays as it is.
+  const hint = hintFirst ? looks.find(isMainActionHint) : null;
+  if (!hint || !before.rows.length) return before.result;
+  if (shown.includes(hint)) return finish(view(shown, added), hint).result;
+  const unsureRows = before.rows.filter((i) => i.outcome === 'unsureItem'); // as displayed
+  for (let k = 0; k <= unsureRows.length; k += 1) {
+    if (unsureRows.length - k + 1 > UNSURE_MAX) continue;
+    const out = new Set(unsureRows.slice(unsureRows.length - k));
+    const next = view([...shown.filter((i) => !out.has(i)), hint], added, order.filter((i) => !out.has(i)));
+    if (!next.fits) continue; // with the right "and N more"
+    const cand = finish(next, hint);
+    if (sameBut(cand, before, out, hint)) return cand.result;
   }
-  const real = header(requests) + block.slice(first.length);
-  return { block: real.length <= limit ? real : block, info, given, absorbed: last.absorbed, ...out };
+  return before.result;
 }
 
 // ---------------------------------------------------------------- measured, by impact (SRS-24 FR-4.9)

@@ -97,8 +97,8 @@ export function lintWanted(v2, columns = COLUMNS) {
   return GUARDRAIL_RULES.some((r) => r.type === 'lint' && r.reports.some((l) => columns.some((c) => levelSwitch(v2, r.id, l, c))));
 }
 
-/** SRS-24 FR-6.8: the row under the message box exists when a rule of either type has Show me on (Quint showListSpec). */
-export const showListEnabled = (v2) => showWanted(v2, 'lint') || showWanted(v2, 'opinion');
+/** SRS-24 FR-11.1: the row under the message box holds measured findings, so it needs a lint rule with Show me (Quint showListSpec). */
+export const showListEnabled = (v2) => showWanted(v2, 'lint');
 
 /** FR-5.9, FR-10.4: names of the rules of `type` that are off (type on, not ruleActive). */
 export function rulesOffNames(v2, type) {

@@ -3,6 +3,7 @@
 import { ruleName } from './beautyRulesInfo';
 import { effectOf, IMPACT_TEXT } from '../assets/findingTexts';
 import { highFirst } from './judgeImpact';
+import { askLabel } from '../assets/reviewTexts';
 import { LEVELS } from './guardrailRules';
 import { LEVEL_WORD, lintLevel, routes, routeRequest } from './guardrailRouting';
 
@@ -346,8 +347,21 @@ export function fixRequestCards(cards) {
   return [...at('issue'), ...at('warning')].slice(0, FIX_REQUEST_MAX);
 }
 
-/** The text for the message box: fixRequestCards with their shape ids. Never hints (SRS-24 FR-6.5). */
-export function buildFixRequest(cards) {
+/**
+ * SRS-24 FR-10.10, FR-11.7: the button and its text, from one call, so the number on the button is the number of places
+ * in the request. `label` is '' when there is nothing to ask.
+ */
+export function fixRequest(cards, place = 'page') {
+  const total = cards.filter((f) => !f.unconfirmed && ['issue', 'warning'].includes(levelOfCard(f))).length;
+  const list = fixRequestCards(cards);
+  return { list, total, label: askLabel(total, list.length, FIX_REQUEST_MAX), text: buildFixRequest(cards, place) };
+}
+
+/**
+ * The text for the message box: fixRequestCards with their shape ids. Never hints (SRS-24 FR-6.5). `place` is where the
+ * button is: 'page' (Page check) or 'review' (the AI review card).
+ */
+export function buildFixRequest(cards, place = 'page') {
   const list = fixRequestCards(cards);
   if (!list.length) return '';
   const lines = list.map((f) => {
@@ -367,5 +381,5 @@ export function buildFixRequest(cards) {
       .join(', ');
     return `- ${ruleName(f)}, ${path}: ${stop(f.message)}${fix}${impact} Shapes: ${shapes}`;
   });
-  return `Fix these beauty check ${levelOfCard(list[0]) === 'issue' ? 'issues and warnings' : 'warnings'}:\n${lines.join('\n')}`;
+  return `Fix these ${place === 'review' ? 'AI review' : 'Page check'} ${levelOfCard(list[0]) === 'issue' ? 'issues and warnings' : 'warnings'}:\n${lines.join('\n')}`;
 }

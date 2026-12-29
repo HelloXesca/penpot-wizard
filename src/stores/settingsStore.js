@@ -36,7 +36,7 @@ import {
   decisionModelFor,
   imagesEnabledFromLegacy,
 } from './aiSetupLogic';
-import { GUARDRAILS_V2_KEY, emptyGuardrailsV2, decodeGuardrailsV2, migrateGuardrails, unlockShow, newRulesFollow, newHintFollows } from '@/utils/guardrailSettings';
+import { GUARDRAILS_V2_KEY, emptyGuardrailsV2, decodeGuardrailsV2, migrateGuardrails, unlockShow, newRulesFollow, newHintFollows, hintShowOnce } from '@/utils/guardrailSettings';
 
 const json = { encode: JSON.stringify, decode: JSON.parse };
 const bool = { encode: (v) => String(v), decode: (v) => v === 'true' };
@@ -536,7 +536,8 @@ const GUARDRAILS_REV_KEY = 'guardrails.v2.rev';
 /**
  * SRS-24 FR-6.8: the one-time changes that keep rules that are off, off. Rev 1: now that Show me is live (unlockShow).
  * Rev 2: the six new Opinion rules start off for a user with every older one off (newRulesFollow). Rev 3: the Hint level
- * of `main_action` starts off, per column, where its Warning or the older Opinion Hints were off (newHintFollows). Each runs once, marked by
+ * of `main_action` starts off, per column, where its Warning or the older Opinion Hints were off (newHintFollows). Rev 4:
+ * Show me of the Hint level goes on for every Opinion rule that runs (D-20, hintShowOnce). Each runs once, marked by
  * guardrails.v2.rev, so a user who later changes a switch keeps it. The order matters: only unlockShow can make "every
  * rule is off" true, and newHintFollows reads what newRulesFollow switched off. When the mark cannot be written (quota)
  * it runs again at the next load. Returns false when there was nothing to do.
@@ -548,16 +549,17 @@ export function upgradeGuardrailsOnce() {
   try {
     rev = Number(storage.getItem(GUARDRAILS_REV_KEY)) || 0;
   } catch { return false; }
-  if (rev >= 3) return false;
+  if (rev >= 4) return false;
   const now = $guardrailsV2.get();
   let next = now;
   if (rev < 1) next = unlockShow(next);
   if (rev < 2) next = newRulesFollow(next);
-  next = newHintFollows(next);
+  if (rev < 3) next = newHintFollows(next);
+  next = hintShowOnce(next);
   if (next !== now) setAtLoad($guardrailsV2, GUARDRAILS_V2_KEY, next, JSON.stringify(next));
   // the mark only once the change is stored, so it is made again at the next load otherwise
   try {
-    if (next === now || storage[GUARDRAILS_V2_KEY] === JSON.stringify(next)) storage.setItem(GUARDRAILS_REV_KEY, '3');
+    if (next === now || storage[GUARDRAILS_V2_KEY] === JSON.stringify(next)) storage.setItem(GUARDRAILS_REV_KEY, '4');
   } catch { /* quota: runs again at the next load */ }
   return true;
 }

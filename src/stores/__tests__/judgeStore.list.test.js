@@ -12,6 +12,8 @@ const G = await import('@/stores/guardrailRoutingStore')
 const { PluginMessageType } = await import('@/types/types')
 const { setType, setSwitch } = await import('./guardrailsTestKit')
 const J = await import('@/stores/judgeStore')
+const R = await import('@/stores/aiReviewStore')
+const { cardOfList } = await import('./cardOfList')
 const { text } = await import('@/plugin/__tests__/beautyFixtures')
 const { createWorld, noul, noNetwork } = await import('./judgeWorld')
 
@@ -22,13 +24,20 @@ const run = (channel = 'A') => J.runJudge({
   channel, screenId: 'A', judge: 'luna', route: 'openrouter', context: { medium: 'website', category: '', mood: '' }, nonce: `n${(seq += 1)}`,
 })
 const entries = () => Object.values(store.$opinionList.get().items)
-const listed = () => store.$beautyView.get().warnings.map((f) => f.rule)
+// SRS-24 FR-11.1: what a person sees of these entries is on the AI review card, of the page they are on
+const card = () => {
+  const opinion = store.$opinionList.get()
+  const items = Object.fromEntries(Object.entries(opinion.items).filter(([, e]) => opinion.pageId === null || e.pageId === null || e.pageId === opinion.pageId))
+  return cardOfList({ ...opinion, items }, { file: store.$beautyFile.get(), v2: settings.$guardrailsV2.get() })
+}
+const listed = () => card().cards.filter((f) => f.level === 'warning').map((f) => f.rule)
 
 beforeEach(() => {
   fetchStub = noNetwork(vi)
   localStorage.clear()
   store.__resetBeautyLint()
   J.__resetJudgeStore()
+  R.__resetAiReviews()
   // the pair `structure` fails: the main question says no and the twin says yes
   world = createWorld({ store, J, settings, G }, { findings: { A: [] }, fx: { answers: { structure: { type: 'score', score: 0.4, confidence: 0.9 }, structure_twin: noul(0.9) } } })
 })
@@ -62,7 +71,7 @@ describe('SRS-24 AC-15 a run feeds the list', () => {
     world.tree.children[0].children.push(text('a-new', 40, 200, 80, 10))
     await run()
     expect(entries()[0].key).not.toBe(first.key)
-    store.ignoreFinding(store.$beautyView.get().warnings[0], 'not-a-problem')
+    store.ignoreFinding(card().cards[0], 'not-a-problem')
     world.tree.children[0].children.push(text('a-new2', 40, 250, 80, 10))
     const r = await run()
     expect(listed()).toEqual([])
@@ -96,8 +105,8 @@ describe('SRS-24 AC-26, AC-32 the first look feeds the list', () => {
   it('SRS-24 AC-26: a finding question and the kind of screen reach the view', async () => {
     world.setFx({ answers: { placeholder: noul(0.95), screen_kind: { type: 'choice', value: 'form', confidence: 0.9, probabilities: {} } } })
     await run()
-    expect(store.$beautyView.get().warnings.map((c) => c.name)).toContain('Placeholder content')
-    expect(store.$beautyView.get().info.map((r) => r.lines)).toEqual([['Judged as: a form.']])
+    expect(card().cards.map((c) => c.name)).toContain('Placeholder content')
+    expect(Object.values(R.$reviewInfo.get())).toEqual([['Judged as: a form.']])
   })
 
   it('SRS-24 AC-30: with the setting off no inventory question is sent', async () => {

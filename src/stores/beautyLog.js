@@ -137,7 +137,7 @@ function section(title, counts) {
 /** FR-8.2 Copy report: plain text, no shape or file names. */
 export function reportText({ fileCounts, totalCounts, scoresKept = 0, date = '' }) {
   return [
-    `Beauty check log${date ? `, ${date}` : ''}`,
+    `Page check log${date ? `, ${date}` : ''}`,
     ...section('This file', fileCounts),
     ...section('All files', totalCounts),
     `Unit scores kept: ${scoresKept} lints`,

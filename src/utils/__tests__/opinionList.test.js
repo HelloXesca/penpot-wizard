@@ -2,7 +2,7 @@
 import '@/stores/__tests__/beautyMemoryStorage' // FIRST (the fixtures use the settings store)
 import { describe, it, expect } from 'vitest'
 import {
-  CONFIRMED_MAX, IMPACTS_MAX, emptyOpinionList, answeredQuestions, mergeRun, markStale, pruneConfirmed, opinionCard, ignoredOpinionCard, impactOfKey,
+  CONFIRMED_MAX, IMPACTS_MAX, emptyOpinionList, answeredQuestions, mergeRun, markStale, pruneConfirmed, opinionCard, opinionCards, ignoredOpinionCard, impactOfKey,
 } from '../opinionList'
 import { judgementKey, opinionIgnoreKey, collectJudgements } from '../judgeBlock'
 import { questionVersion } from '@/assets/judgeQuestions'
@@ -466,5 +466,28 @@ describe('SRS-24 AC-34 a question that J-4 settles is answered, also when its fi
   it('SRS-24 AC-34: still unsure after J-4, the entries are tagged', async () => {
     const after = merge(before(), await cascade(0.5, 1.5, 0.5))
     expect(Object.values(after.items).map((e) => [e.question, e.unconfirmed]).sort()).toEqual([['structure', true], ['unreadable', true]])
+  })
+})
+
+describe('SRS-24 AC-43 cards of one screen, merged (FR-9.7, FR-10.9)', () => {
+  const entries = (over = {}) => {
+    // `craft` goes into `uneven` (FR-9.7)
+    const items = Object.values(merge(emptyOpinionList(), runOf({
+      pairs: [pairRow('craft', 0.2, 0.9)], findingQuestions: [{ id: 'uneven', judge: 'flags', answered: true, outcome: 'perceptual' }],
+    })).items)
+    return items.map((e) => (e.question === 'craft' ? { ...e, ...over } : e))
+  }
+
+  it('SRS-24 AC-43: two current findings of one fault are one card', () => {
+    expect(opinionCards(entries())).toHaveLength(1)
+  })
+
+  it('SRS-24 AC-43: a carried entry and a current one of the same fault stay two cards', () => {
+    expect(opinionCards(entries({ carried: true }))).toHaveLength(2)
+  })
+
+  it('SRS-24 AC-43: the card of a carried entry has carried: true', () => {
+    const cards = opinionCards(entries({ carried: true }))
+    expect(cards.map((c) => !!c.carried).sort()).toEqual([false, true])
   })
 })
