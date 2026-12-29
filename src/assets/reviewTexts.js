@@ -95,6 +95,46 @@ export const PAGE = {
   boxLine: (screen, time) => `${screen}, ${time}`,
   showInChat: 'Show in chat',
   showInChatLabel: (screen) => `Show the AI review of ${screen} in the chat`,
+  // FR-11.4: groups
+  groupTitle: (name, n) => `${name}, ${n} places`,
+  showAll: (n) => `Show all ${n} places`,
+  showAllLabel: (name, n) => `Show all ${n} places of ${name} in Penpot`,
+  listPlaces: (n) => `List the ${n} places`,
+  hidePlaces: 'Hide the places',
+  restoreAll: (n) => `Restore all ${n} places`,
+  ignoreGroupAsk: 'Why ignore these places?',
+  // What a group says where the rule's description of Settings is not true for every finding of the group. The key is
+  // the rule and the variant ('' for none).
+  groupWhat: {
+    'B-1|': 'Content sits slightly off the centre of its box.',
+    'B-2|': 'Edges or centres that should line up are off by 2 px or less.',
+    'B-5|': 'Two text sizes differ too little to read as different levels.',
+    'B-6|': 'The gap between cards is not clearly larger than the gaps inside them.',
+    'B-10T|': 'The main subject is not in the centre, nor near where the thirds lines cross.',
+    'Q-9|': 'A text is smaller than 12 px, or a control on a mobile screen is smaller than 44 px.',
+    'B-5|cpl': 'Lines of text are too long or too short to read well: 45 to 75 characters per line read best.',
+    'B-5|lh': 'Line height is too tight or too loose: 1.2 to 2 reads best.',
+    'B-5|spread': 'Type sizes follow no common ratio.',
+    'B-9|many': 'One part of the design uses more different values than usual.',
+    'B-9|grid': 'Values are off the pixel grid that the rest follows.',
+    'B-9|icons': 'Icons that should match use different sizes or stroke widths.',
+    'Q-1|centre': 'A wide part sits off centre in its box.',
+  },
+  groupRange: (label, lo, hi) => `${label}: from ${lo} to ${hi}.`,
+  groupSame: (label, value) => `${label}: ${value} in every place.`,
+  groupFixDiffers: 'The fix differs per place. List the places to see it.',
+  someGone: 'Some of these places are no longer there. Showing the rest.',
+  moreRows: (n) => `and ${n} more`,
+};
+
+/** FR-12.4: the note that is shown once. */
+export const NOTE = {
+  title: 'Two kinds of checks',
+  reviewName: 'AI review',
+  review: 'gives opinions on one screen. It runs when you ask, or after the agent draws, and stays in the chat.',
+  pageName: 'Page check',
+  page: 'measures the current page, or your selection. It updates as you work, under the message box.',
+  close: 'Got it',
 };
 
 const MEASURED = 'Measured by code, not AI, and updated after every change.';

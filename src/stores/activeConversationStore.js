@@ -155,14 +155,15 @@ export const updateMessageInActive = (
 /**
  * SRS-24 FR-10: changes the AI reviews of a stored message, also of a conversation that is not the active one.
  * @param fn - (aiReviews[]) => aiReviews[]
+ * @param options.final - the last write of a review: only it may remove old chats when storage is full (FR-10.13)
  */
-export const patchMessageReviews = (conversationId, messageId, fn) => {
+export const patchMessageReviews = (conversationId, messageId, fn, { final = false } = {}) => {
   const patch = (msg) => ({ ...msg, aiReviews: fn(msg.aiReviews ?? []) });
   const current = $activeConversationMessages.get();
   if (conversationId === $activeConversationId.get() && current.some((msg) => msg.id === messageId)) {
     $activeConversationMessages.set(current.map((msg) => (msg.id === messageId ? patch(msg) : msg)));
   }
-  patchMessageInStorage(conversationId, messageId, patch, [$activeConversationId.get()]);
+  patchMessageInStorage(conversationId, messageId, patch, { keep: [$activeConversationId.get()], cleanup: final });
 };
 
 /**

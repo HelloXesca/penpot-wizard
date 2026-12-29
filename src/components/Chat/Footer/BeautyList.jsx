@@ -1,6 +1,7 @@
 import { useState, forwardRef } from 'react'
 import { useStore } from '@nanostores/react'
 import BeautyFinding from './BeautyFinding'
+import FindingGroup from './FindingGroup'
 import BeautyUnitTree from './BeautyUnitTree'
 import { $beautyLint, $beautyView, $beautyPage, checkAgain } from '@/stores/beautyLintStore'
 import { $isStreaming } from '@/stores/streamingMessageStore'
@@ -8,6 +9,7 @@ import { requestDraft } from '@/stores/messageDraftStore'
 import { $guardrailsV2 } from '@/stores/settingsStore'
 import { lintWanted } from '@/utils/guardrailRouting'
 import { fixRequest } from '@/utils/beautySuggestions'
+import { groupFindings, requestCards } from '@/utils/findingGroups'
 import { PAGE, scopeText } from '@/assets/reviewTexts'
 import { showInChat } from '@/stores/aiReviewStore'
 import { useAiBox } from './useAiBox'
@@ -15,14 +17,21 @@ import styles from './BeautyRow.module.css'
 
 const LIMIT = 20
 
-function Section({ title, items, mode = 'open' }) {
+/** SRS-24 FR-11.4: the heading counts places; the limit is one of rows, and a group is one row. */
+function Section({ title, items, mode = 'open', grouped = true }) {
+  const rows = grouped ? groupFindings(items) : items.map((f) => ({ id: f.key, findings: [f] }))
+  const rest = rows.slice(LIMIT).reduce((n, row) => n + row.findings.length, 0)
   return (
     <>
       <h3 className={styles.heading}>{title} ({items.length})</h3>
       <ul className={styles.items}>
-        {items.slice(0, LIMIT).map((f) => <BeautyFinding key={mode === 'ignored' ? f.ignoreKey ?? f.key : f.key} finding={f} mode={mode} />)}
+        {rows.slice(0, LIMIT).map(({ id, findings }) => {
+          if (findings.length > 1) return <FindingGroup key={id} group={{ id, findings }} mode={mode} />
+          const [f] = findings
+          return <BeautyFinding key={mode === 'ignored' ? f.ignoreKey ?? f.key : f.key} finding={f} mode={mode} keepFocus />
+        })}
       </ul>
-      {items.length > LIMIT && <p className={styles.note}>and {items.length - LIMIT} more</p>}
+      {rest > 0 && <p className={styles.note}>{PAGE.moreRows(rest)}</p>}
     </>
   )
 }
@@ -54,8 +63,8 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
   const byUnit = unitSwitch && !!result
   const checking = lint.status === 'checking'
 
-  // SRS-24 FR-11.7: the number on the button and its text come from the same call
-  const request = fixRequest([...view.issues, ...view.warnings], 'page')
+  // SRS-24 FR-11.7: the number on the button and its text come from the same call, in the order of the grouped list
+  const request = fixRequest(requestCards(view), 'page')
 
   const ask = () => {
     if (streaming) return
@@ -109,7 +118,7 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
 
       {view.dismissed.length > 0 && (
         <Collapsible label={`Dismissed by the agent (${view.dismissed.length})`} hideLabel={`Hide dismissed by the agent (${view.dismissed.length})`}>
-          <Section title="Dismissed by the agent" items={view.dismissed} mode="dismissed" />
+          <Section title="Dismissed by the agent" items={view.dismissed} mode="dismissed" grouped={false} />
         </Collapsible>
       )}
       {view.ignored.length > 0 && (

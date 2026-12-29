@@ -225,11 +225,12 @@ export const addMessageToStorage = (conversationId, message) => {
 
 /**
  * Applies `fn` to one stored message. Writes nothing when no message has that id, so a deleted chat does not come back.
- * A write that succeeds cleans up nothing. When storage is full, the oldest chats are removed, never the written one or
- * one of `keep` (the open one), and the write is tried once more; if it fails again, the stored message stays as it was.
+ * A write that succeeds cleans up nothing. When storage is full and `cleanup` is off, nothing is written and no chat is
+ * removed. With `cleanup` on, the oldest chats are removed, never the written one or one of `keep` (the open one), and
+ * the write is tried once more; if it fails again, the stored message stays as it was.
  * @returns true when it was written
  */
-export const patchMessageInStorage = (conversationId, messageId, fn, keep = []) => {
+export const patchMessageInStorage = (conversationId, messageId, fn, { keep = [], cleanup = false } = {}) => {
   try {
     const messages = loadMessagesFromStorage(conversationId);
     if (!messages.some(msg => msg.id === messageId)) return false;
@@ -242,6 +243,7 @@ export const patchMessageInStorage = (conversationId, messageId, fn, keep = []) 
       localStorage.setItem(key, serialized);
     } catch (error) {
       if (!isQuotaExceededError(error)) throw error;
+      if (!cleanup) return false;
       cleanupOldestConversations({ excludeConversationId: [conversationId, ...keep] });
       localStorage.setItem(key, serialized);
     }

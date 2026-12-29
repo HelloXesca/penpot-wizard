@@ -3,7 +3,7 @@
 **Document ID:** SRS-24
 **Title:** The decision model is asked more in its first request, answers follow-up questions about each problem it sees (what causes it, where it is, how noticeable it is), and every guardrail finding, measured or judged, tells the user and the agent what is wrong, where, why it matters and what to do
 **Version:** 1.2
-**Status:** Version 1.2 (FR-10 to FR-12) was approved for implementation by the product owner on 2026-12-28. Its Parts 1 and 2 are built (§11); Parts 3 and 4 are not. Up to version 1.1, all eight parts are built and reviewed (§11), with the routes of Part 8 switched off; the other decisions of §8.1 and the texts of Appendix A, Appendix B (the causes) and Appendix C wait for the product owner; those of Appendix B.1 are approved (D-17). The formal models are checked (§10)
+**Status:** Version 1.2 (FR-10 to FR-12) was approved for implementation by the product owner on 2026-12-28. Its four parts are built (§11). Up to version 1.1, all eight parts are built and reviewed (§11), with the routes of Part 8 switched off; the other decisions of §8.1 and the texts of Appendix A, Appendix B (the causes) and Appendix C wait for the product owner; those of Appendix B.1 are approved (D-17). The formal models are checked (§10)
 **Last updated:** 2026-12-29
 **Depends on:** SRS-15 (beauty linter, findings list), SRS-16 (judge cascade), SRS-17 (Q rules), SRS-20 (guardrail table and routing), SRS-21 (surface parent rule, reused for the marks)
 
@@ -13,6 +13,7 @@
 - **FR-6.1, FR-6.5, FR-6.6, FR-6.8, FR-6.9** Where these speak of Opinion findings in the list, FR-10 to FR-12 replace the place. The parts of a card, the life of a finding and its Ignore stay. The Hint row of Show me changes once (D-20).
 - **§10.5** A second formal model.
 - **FR-7.4, NFR-1, AC-53, D-22** In the agent's text the Hint of `main_action` comes first among the Unsure lines; another Unsure line may give way.
+- **FR-11.4, FR-12.4, §10.6, §12** Groups and the first-time note are built (Parts 3 and 4), with a Lean model of the groups and a Quint model of the note; the table of §12 says what is done.
 
 ### Changes from version 1.0
 
@@ -126,7 +127,7 @@ With this SRS both get:
 - A follow-up stage (J-5) with questions on cause and place, and an impact question for Opinion findings in the request that asks the question (FR-4.2).
 - An impact question for lint findings, in requests the cascade already makes.
 - A plain "why it matters" text for all 22 lint rules and 19 Opinion rules (13 of today and 6 new).
-- Opinion findings in the list under the message box.
+- Opinion findings in the list under the message box. *Replaced by FR-10 and FR-11.1 (version 1.2):* they are on the AI review card in the chat.
 - The new parts in the agent's blocks.
 
 ### 3.2 Out of scope (candidates for later SRSs)
@@ -236,7 +237,7 @@ With this SRS both get:
 - **FR-5.3** The cache (SRS-16 FR-14) covers J-5: a request with the same marked picture, context and questions is not sent twice.
 
 ### FR-6: What the user sees
-- **FR-6.1** Opinion findings appear in the list under the message box, in the sections Issues, Warnings and Hints. Each finding card has these parts, in this order:
+- **FR-6.1** Opinion findings appear in the list under the message box, in the sections Issues, Warnings and Hints. *Replaced by FR-10.3 and FR-11.1 (version 1.2):* Opinion findings are on the AI review card in the chat, and the list under the message box (Page check) holds measured findings only. The parts below stay, in both places. Each finding card has these parts, in this order:
 
   | Part | Lint | Opinion |
   |---|---|---|
@@ -246,20 +247,20 @@ With this SRS both get:
   | Why it matters | The rule's effect | The rule's effect |
   | Impact | "Impact: High, one of the first things you see". Left out when it is not known (FR-4.8) | The same |
   | Try | The fix, as today | The advice of the cause. While the cause is unclear, or was not asked, an Issue or a Warning has the general advice of its rule (Appendix B.1); a Hint has none. For a finding question, its advice of Appendix C; `uneven` has a general advice. A `focal_point` card that tells `main_action` (FR-9.7) keeps the advice of `main_action` |
-  | Source | "Measured" | "Opinion, can be wrong" |
+  | Source | "Measured". *Changed by FR-11.5:* "Measured. An AI review noticed it too." when an opinion confirmed it | "Opinion, can be wrong". *Replaced by FR-10.3:* left out on the card, whose scope line says it |
   | Tags | "May be out of date" (FR-6.6) | The same, and "Not confirmed by the latest review" (FR-6.6). Both may show |
 
 - **FR-6.2** No probabilities, scores or question ids are shown. A model's number looks more exact than it is (SRS-16 R-1). The diagnostic lines of FR-8.4 hold numbers and are never on a card or in the list.
 - **FR-6.3** "Why it matters" is always visible, not in a tooltip. A card stays readable at the panel's smallest width of 320 px.
 - **FR-6.4** Impact is written in words. It may have an icon, but never colour alone.
-- **FR-6.5** **Show** selects the place when it is known, else the screen. *As built (Part 6):* when the layer of the place is not found any more, Show falls back to the screen and says so; any other failure of Show gives its usual message. A run on the same key (the screen did not change) keeps the cause, place or impact that its own follow-up did not find. **Ignore** and **Restore** exist as for lint, but an ignored Opinion finding is remembered by screen and question, not by its key: the key changes with every edit of the screen, so the finding would come back at once. **Ask the agent to fix these** includes the open Issues and Warnings of both types, except one tagged "Not confirmed by the latest review", with the cause, the place and the impact. One that may be out of date is included. In the request to the agent the Issues come first, then the Warnings, at most 20 lines, counted after leaving out those; the first line names issues only when an included one is an Issue. The button is shown only when the request would hold a finding; the button and the text come from one function. *As built:* when only findings that are not confirmed are left, nothing says why the button is gone. An ignored Opinion finding is not given to the agent either.
-- **FR-6.6** Life of an Opinion finding in the list. It stays until it is ignored or dismissed, the file is closed, or a later run of the same screen gives a usable answer to the same question: a finding replaces it, a clear "fine" removes it. A run that asks fewer questions, or fails, replaces only the findings of the questions it got answers to. When the design was edited after the run, it gets the existing tag "May be out of date". Any change of the page after the run counts as an edit, because the background lint does not read the tree that a finer test needs. A page change keeps the findings; each is listed on its own page only. A breaker is answered when it has an answer, a pair when it has both, and either is also answered when J-4 settled it as a problem or as fine although its first answer was missing; an aborted or switched-off run replaces nothing. *Changed in 1.1:* when the request that held the question succeeded but gave no usable answer (no answer to it, half a pair, two readings of `main_action` that differ, two readings with the same fault of which one is below 0.5 and none reaches 0.8, or an unsure answer in a run that a breaker stopped), the finding stays, gets the tag "Not confirmed by the latest review", and is listed below every current finding of its level, lint findings included and whatever its impact, also inside a unit. An Unsure answer that gives a Hint is a usable answer. A failed request, a question that was not asked, a question a route left out and an almost empty picture change nothing, the tag included. The tag goes with the next usable answer.
-- **FR-6.7** A lint hint that an opinion confirmed is one card with the level Warning, never two cards. Its source reads "Measured, and visible to the decision model". It stays a Warning as long as the confirmation lasts. When Show me is off for the confirmed Warning and on for the Hint, the card is shown as a Hint. A screen judgement that SRS-16 FR-9.6 folds into a confirmed line keeps its own card in the list, because it can have its own cause and place; the agent's block folds it as today. Any lint finding that an opinion confirmed has this source; only a hint changes its level. A confirmation and an impact (FR-4.7) both last until the finding is gone from the lint (a result of the whole page, nothing cut off, its rule run), a later run asks the same unit and rule, or the file is closed. In the list, a Hint of an Opinion rule reads "Not sure: " and the rule's summary.
-- **FR-6.8** The **Show me** switch is no longer locked for Opinion rules and confirmed Warnings (this replaces the lock of SRS-20 FR-3.6 and FR-5.2). Defaults: Issue and Warning on, Hint off. The confirmed Warning of B-7 (Balance) is on by default too, although its list switch for hints is off.
+- **FR-6.5** **Show** selects the place when it is known, else the screen. *As built (Part 6):* when the layer of the place is not found any more, Show falls back to the screen and says so; any other failure of Show gives its usual message. A run on the same key (the screen did not change) keeps the cause, place or impact that its own follow-up did not find. **Ignore** and **Restore** exist as for lint, but an ignored Opinion finding is remembered by screen and question, not by its key: the key changes with every edit of the screen, so the finding would come back at once. **Ask the agent to fix these** includes the open Issues and Warnings of both types, except one tagged "Not confirmed by the latest review", with the cause, the place and the impact. One that may be out of date is included. In the request to the agent the Issues come first, then the Warnings, at most 20 lines, counted after leaving out those; the first line names issues only when an included one is an Issue. The button is shown only when the request would hold a finding; the button and the text come from one function. *As built:* when only findings that are not confirmed are left, nothing says why the button is gone. An ignored Opinion finding is not given to the agent either. *Changed in 1.2:* for an Opinion finding these buttons are on its AI review card (FR-10.6, FR-10.10); the request of Page check holds measured findings only, at most 20 places in the order of the grouped list (FR-11.7).
+- **FR-6.6** Life of an Opinion finding in the list. It stays until it is ignored or dismissed, the file is closed, or a later run of the same screen gives a usable answer to the same question: a finding replaces it, a clear "fine" removes it. A run that asks fewer questions, or fails, replaces only the findings of the questions it got answers to. When the design was edited after the run, it gets the existing tag "May be out of date". Any change of the page after the run counts as an edit, because the background lint does not read the tree that a finer test needs. A page change keeps the findings; each is listed on its own page only. A breaker is answered when it has an answer, a pair when it has both, and either is also answered when J-4 settled it as a problem or as fine although its first answer was missing; an aborted or switched-off run replaces nothing. *Changed in 1.1:* when the request that held the question succeeded but gave no usable answer (no answer to it, half a pair, two readings of `main_action` that differ, two readings with the same fault of which one is below 0.5 and none reaches 0.8, or an unsure answer in a run that a breaker stopped), the finding stays, gets the tag "Not confirmed by the latest review", and is listed below every current finding of its level, lint findings included and whatever its impact, also inside a unit. An Unsure answer that gives a Hint is a usable answer. A failed request, a question that was not asked, a question a route left out and an almost empty picture change nothing, the tag included. The tag goes with the next usable answer. *Changed in 1.2:* "the list" is the AI review card of the screen (FR-10.9); "May be out of date" is replaced there by the card's tag (FR-10.7).
+- **FR-6.7** A lint hint that an opinion confirmed is one card with the level Warning, never two cards. Its source reads "Measured, and visible to the decision model". *Replaced by FR-11.5 (version 1.2):* it reads "Measured. An AI review noticed it too." It stays a Warning as long as the confirmation lasts. When Show me is off for the confirmed Warning and on for the Hint, the card is shown as a Hint. A screen judgement that SRS-16 FR-9.6 folds into a confirmed line keeps its own card in the list, because it can have its own cause and place; the agent's block folds it as today. *Changed in 1.2:* that card is on the AI review card. Any lint finding that an opinion confirmed has this source; only a hint changes its level. A confirmation and an impact (FR-4.7) both last until the finding is gone from the lint (a result of the whole page, nothing cut off, its rule run), a later run asks the same unit and rule, or the file is closed. In the list, a Hint of an Opinion rule reads "Not sure: " and the rule's summary. *Changed in 1.2:* that text is on the AI review card, behind "Show unsure opinions" (FR-10.4).
+- **FR-6.8** The **Show me** switch is no longer locked for Opinion rules and confirmed Warnings (this replaces the lock of SRS-20 FR-3.6 and FR-5.2). Defaults: Issue and Warning on, Hint off. The confirmed Warning of B-7 (Balance) is on by default too, although its list switch for hints is off. *Changed in 1.2 (D-20):* Show me of the Hint level is then stored as on once, for the Opinion rules that run (FR-10.4).
   - **Rules that are off stay off.** A rule runs when any of its switches is on (SRS-20 FR-6.2), and today a user turns an Opinion rule off with Send to agent and End of turn. So, once, on the first start with this version: for each level whose Send and End are both off, Show me is stored as off. A test user with every Opinion rule off sees no new request and no new finding. The one-time change covers confirmed Warnings as well. For settings migrated from before SRS-20, Show me of these levels is on only when the old row was shown and Send or End is on (and, for a confirmed Warning, the rule's old Show).
   - **New rules respect that choice.** When every Opinion rule of today is off for a user, the six new rules start off too.
   - **Show me alone keeps a rule on.** The user then sees its findings, and the agent gets them on request, as for lint.
-  - **The list with Lint off.** The row under the message box exists when any rule of a type that is on has Show me on, so it can hold Opinion findings only.
+  - **The list with Lint off.** The row under the message box exists when any rule of a type that is on has Show me on, so it can hold Opinion findings only. *Replaced in 1.2 (FR-11.1, "As built: The row"):* the row exists only when a lint rule has Show me on; with Lint off there is no row and opinions are in the chat only.
   - *Changed in 1.1:* `main_action` gets a Hint level (FR-9.8). At the update each of its Hint switches (Show me, Send, End) is stored off when the Warning switch of that column is off, or when no older Opinion rule has a Hint switch of that column on; so each route asks the same questions as before (AC-35).
 - **FR-6.9** The list does not start a judge run. **Check again** repeats the lint only, as today, and costs nothing.
 
@@ -389,7 +390,7 @@ This change gives each kind its own place, and each place says what it covers.
   | Failed | Page check did not finish on Page 1 · Try again |
 
 - **FR-11.3 Scope line of the list.** "Covers everything on this page. Measured by code, not AI, and updated after every change." For a selection: "Covers your selection only." When the check was cut off, it does not say "everything": "Covers the first 4,000 shapes on this page" or "Covers part of this page: the check stopped early to stay fast".
-- **FR-11.4 Groups.** Findings with the same rule and level are one group with one text and the number of places: "Off centre, 12 places". When the measurements differ, the group gives the smallest and the largest. "Show all 12 places" selects them all. A group opens to its single places, each with its own Show and Ignore. Ignore on a group ignores the places it has now, not later ones. The counts of FR-11.2 count places, not groups.
+- **FR-11.4 Groups.** Findings with the same rule and level are one group with one text and the number of places: "Off centre, 12 places". When the measurements differ, the group gives the smallest and the largest. "Show all 12 places" selects them all. A group opens to its single places, each with its own Show and Ignore. Ignore on a group ignores the places it has now, not later ones. The counts of FR-11.2 count places, not groups. *As built:* see "Groups" and the bullets after it, below.
 - **FR-11.5 Confirmed by an AI review.** A measured hint that an opinion confirmed stays here as a Warning (FR-6.7), because the finding itself was measured. Its card says "Measured. An AI review noticed it too." It is not repeated in the chat card.
 - **FR-11.6 What is not here.** While a latest review in this chat has open findings on the current page, the list ends with a box "Not included here: AI reviews", with one line per screen and "Show in chat". That scrolls to the card, opens it and moves the focus to its title. The line under the message box does not count these findings.
 - **FR-11.7 Ask the agent.** At most 20 places go in one request (FR-6.5). With more, the button says "Ask the agent to fix the first 20".
@@ -400,13 +401,13 @@ This change gives each kind its own place, and each place says what it covers.
 - **FR-12.1 One Ignore.** An ignored opinion is remembered by screen and question, as today. Ignore and Restore work at once in the card, in later reviews of the screen and in the box of FR-11.6. A card with ignored findings has "Show 1 ignored", with Restore.
 - **FR-12.2 Dismissed by the agent.** An opinion that the agent dismissed is listed in its card under "Dismissed by the agent". It is not counted and is not in the request.
 - **FR-12.3 No hidden cost.** No button starts a review by itself. "Review again", "Try again" on a review and "Ask the agent" write a message in the message box, and the user sends it. The limit of two reviews per message stays.
-- **FR-12.4 First time.** One note, "Two kinds of checks", explains both places when the first of the two has something to show. "Got it" closes it for good.
+- **FR-12.4 First time.** One note, "Two kinds of checks", explains both places when the first of the two has something to show. "Got it" closes it for good. *As built:* there is no note while there is no Page check row; this waits for the product owner ("The note", below).
 - **FR-12.5 Accessible.** The card's title is a heading. Its state is announced once, when the review ends. "Show findings" has `aria-expanded`. Nothing is told by colour alone. Both places work at 320 px.
 - **FR-12.6 What the agent gets does not change.** This change is about what people see.
 
-*As built (version 1.2, Parts 1 and 2):*
+*As built (version 1.2):*
 
-- **Stored.** A review is stored on its chat message (`aiReviews`), not in the output of the tool, so the agent's model cannot get it. No picture, no raw answer and no number of the model is in it; what is kept from the answers is the rule, the level, the cause, the place, the impact and, for `main_action`, the chosen fault. When the browser's storage is full, the oldest chats are removed, but never this one or the open one. A review is written up to three times, so it can remove more chats than a message does. When the review still does not fit, it is not saved: it is complete while its chat stays open. After that it reads "Review stopped", or its card is gone when not even its start could be saved, and an older card of the screen can become the latest again.
+- **Stored.** A review is stored on its chat message (`aiReviews`), not in the output of the tool, so the agent's model cannot get it. No picture, no raw answer and no number of the model is in it; what is kept from the answers is the rule, the level, the cause, the place, the impact and, for `main_action`, the chosen fault. When the browser's storage is full, only the last write of a review, at its end, may remove the oldest chats, never this one or the open one. The writes at its start and for its picture are skipped then, and so remove nothing. When the start could not be saved and there is room at the end, the whole review is saved then. When it still does not fit, it is not saved: it is complete while its chat stays open. After that it reads "Review stopped", or its card is gone when not even its start could be saved, and an older card of the screen can become the latest again. A review that could not get a card because of an error goes on without one; nothing reads as running after it.
 - **Ran by itself** means the review at the end of a turn. The plugin cannot tell whether the user or the agent wanted a review that the agent asked for with `beauty-judge`, so such a review counts as asked for and starts open. Accepted by the product owner on 2026-12-29.
 - **How a review ended.** Failed: no request succeeded, or an unexpected error. Stopped early: it failed after at least one request had succeeded. Stopped: Stop, a new message or a change of chat during a review at the end of a turn, the Opinion rules or their End of turn switched off, or no question to ask. A failed or stopped review replaces nothing.
 - **Information lines** (FR-9.5, FR-9.11, FR-9.13) are on the card above its findings. They are not stored: they go when the page changes, when a newer review of the screen is there and after a reload.
@@ -417,6 +418,13 @@ This change gives each kind its own place, and each place says what it covers.
 - **Technical details** are there for a review the agent asked for. One at the end of a turn has no tool call, and one whose message was discarded when another agent took over has lost it.
 - **Exception to FR-11.8.** The answer to `dismiss-suggestion` still says "beauty check list", because the agent's model gets it (FR-12.6).
 - **Late saves.** Penpot reports an edit when it saves, which can be seconds later. So a card can say that the page has changed when the edit was in the picture already. And until Penpot saves, a card does not yet show an edit made after its picture.
+- **Groups (FR-11.4).** One group is one rule, one shown level and one variant: the variants of B-5, B-9 and Q-1 have their own name or effect (Appendix A) or say something else, and are groups of their own, so no text of a group is false for one of its places. B-5 type sizes with no common ratio are a group apart from sizes that are too close. In the Ignored section a group also has one reason. A group of one place is a single card.
+- **What a group says.** What: the rule's description of Settings, or a sentence of its own where that description is not true for every finding of the group (B-1; B-2; B-5, every kind; B-6; B-9 many values, off the grid and icons; B-10T; Q-1 off centre; Q-9). Why it matters: the effect. Try: the fix when every place has the same one, nothing when no place has one, else "The fix differs per place. List the places to see it." Impact, "An AI review noticed it too" and "May be out of date" are on the group only when they are true for all its places, else on the places.
+- **Smallest and largest.** Given where every place of the group has the same kind of measurement: B-1 (distance from the centre), B-2 (out of line by), B-3 (how far the gaps of a place differ from each other: "Gaps differ by"), B-4 (contrast), B-5 line length (characters per line) and line height, Q-1 off centre (distance from the centre), Q-2 (distance from the edge), Q-3 (empty space), Q-5 (gap), Q-6 text that does not fit (too big by), Q-9 (font size, with two decimals, or smaller side of a target; not when a group has both) and Q-10 (corner radius). Equal values read "... in every place." No range is given by B-6, B-7, B-8, B-9, B-10, B-10T, B-11, Q-4, Q-7 and Q-8, by B-5 type sizes, by Q-1 side margins and by Q-6 texts that collide: they measure several numbers that do not compare, or none.
+- **Order and limits.** A group stands where its first place stood, so a place with a High impact still leads. A section shows 20 rows; an open group shows all its places. The request holds the first 20 places in this order. "By unit" and "Dismissed by the agent" list single findings.
+- **Ignore on a group** is one step, counted once per place in the log, and "Restore all <n> places" in the Ignored section undoes it. With more than 500 ignores in a file the oldest are dropped (SRS-15 FR-7.3), which a group reaches sooner.
+- **Show all <n> places** selects the shapes of all places with one request. When some are gone, the rest is selected, Page check is measured again and then the list says "Some of these places are no longer there. Showing the rest." When none can be shown, it is measured again the same way before the list says "Couldn't show these shapes. They may have been deleted." Neither text is shown when another page was opened meanwhile. It does not make Page check cover "your selection only". Which group is open is forgotten when the list closes.
+- **The note (FR-12.4)** is between the chat and the message box, outside the scrolling chat, when a chat is open. The start page has no message box and no Page check row, so it has no note. It is not a chat message: it is not stored in a chat and no model gets it. It shows when the open chat has an AI review card or Page check lists a finding, not in standalone mode and not while no lint rule has Show me on. Not showing it while there is no Page check row departs from the text of FR-12.4 (the first of the two places with something to show can then be an AI review card) and waits for the product owner. "Got it" is stored in the browser (`checksNote:closed`); when the browser's storage is full it lasts until the next reload. The focus goes to the message box; while the agent is answering, to the Page check row, or to Stop when the row has no button.
 - **Texts proposed for the product owner** that this SRS does not give are in `src/assets/reviewTexts.js`.
 
 ## 6. Non-functional requirements
@@ -437,7 +445,7 @@ This change gives each kind its own place, and each place says what it covers.
 | R-2 | The two readings share one model and one picture, so they can agree and both be wrong | Accepted. The card says "Opinion, can be wrong". S-2 measures it |
 | R-3 | Marks hide or change what is judged | The judgements and, since §8.7, the impact are made before, on the clean picture (FR-3.2, FR-4.2). Marks are drawn only for J-5, which asks cause and place |
 | R-4 | The model misreads a small number | At most 8 marks; tags drawn at a fixed size in the picture; S-3 checks it |
-| R-5 | More text per finding makes the list longer | One sentence per part; hints stay collapsed; Opinion hints are off by default |
+| R-5 | More text per finding makes the list longer | One sentence per part; hints stay collapsed; Opinion hints are off by default *Changed by D-20:* Opinion hints are behind "Show unsure opinions" on the card. |
 | R-6 | The impact makes small details easier to ignore, which is the opposite of the goal. The model is weak on small things, so it may answer "only when you look for it" for most | Low is never sorted down (FR-4.6), the instruction says that it is no reason to dismiss (FR-7.6), and the counts of FR-8 show it. If the agent fixes fewer lint Warnings than before, the lint impact is no longer sent to it |
 | R-7 | The questions have been tested only on 14 simple pages drawn for the test (§8.3), not on real designs | S-1 and S-2 come first (§8.2) |
 | R-8 | On a flat design, lint findings belong to the screen, so their impact is judged on the whole screen and reads low | Accepted here; judging each surface is a later SRS (§3.2) |
@@ -698,6 +706,8 @@ Each rule has a guard in the model. Setting the guard to `false` gives a broken 
 | FR-8.4, AC-39: a number stays on its own side of a limit | `below_stays_below`, `reached_stays`, `moves_at_most_one` in `srs24/Srs24/Diagnostic.lean` | Lean | Lean build |
 | FR-7.4, NFR-1, D-22, AC-53: which lines give way | `no_hint_same`, `no_room_same`, `none_to_give_way`, `sure_kept`, `hint_first`, `given_when_room`, `nothing_new`, `move_perm` and fixed values in `srs24/Srs24/UnsureFirst.lean` | Lean | Lean build |
 | FR-7.4, D-22, AC-53: the count and the limits | `more_right`, `limits_kept` in `srs24/Srs24/UnsureFirst.lean` | Lean | Lean build |
+| FR-11.4, FR-11.7, AC-48: groups, their order and Ignore (§10.6) | `places_sum`, `nothing_lost`, `same_inside`, `ids_differ`, `first_leads`, `order_kept`, `firsts_in_order`, `request_starts_with_first`, `present_hidden`, `later_listed`, `only_its_keys` and fixed values in `srs24/Srs24/Groups.lean` | Lean | Lean build |
+| FR-12.4: the note closes for good and shows only with something to show (§10.6) | `inv_final`, `inv_something`, `inv_first`, `inv_only` in `srs24_first_note.qnt` | `G_FINAL`, `G_SOMETHING`, `G_ROW`, `G_EITHER`, `G_ONLY` | Simulation |
 
 `quint test` also checks the reading functions and the zoom merge on fixed values (`readingTest`), the largest run of 10 requests with no third follow-up (`fullBudgetTest`), a failed follow-up after a breaker (`failedFollowUpKeepsBreakerTest`), and an empty picture (`blankTest`).
 
@@ -823,6 +833,12 @@ D-22 (FR-7.4, NFR-1; run 2026-12-29):
 
 The Quint models are unchanged: D-22 changes no request, no order of requests and no switch.
 
+Version 1.2, Parts 3 and 4 (FR-11.4, FR-12.4; run 2026-12-29):
+
+| Command | Bounds | Result |
+|---|---|---|
+| `npm run test:formal:srs24` | typecheck, `quint test` (4 tests), 10,000 random runs of at most 16 steps of `srs24_follow_up.qnt`, of 20 steps of `srs24_two_places.qnt` and of 20 steps of `srs24_first_note.qnt`, `lake build` of `specs/lean/srs24` with `Groups.lean` | 4 tests pass, no violation, the build passes (25 jobs). Mutants and witnesses of the new models: §10.6 |
+
 ### 10.3 Simplifications
 - `UnsureFirst.lean`: a line is a key; the lines above the Unsure ones are one list; `ok` is given.
 - `hintLevelExhaustiveTest` has two older Opinion rules, and the Hint switches of the other new rules are one set of columns, all or none.
@@ -907,9 +923,52 @@ These checks are evidence within their bounds, not proof.
 | FR-10.1, FR-10.12, FR-10.13, FR-12.2, FR-12.5 | Unit tests on rendered cards and stored chats (AC-40, AC-50); keyboard and screen reader by hand |
 | FR-10.2, FR-10.3, FR-10.11, FR-11.2, FR-11.3, FR-11.8, FR-12.4 (texts) | Unit tests (AC-41) and the product owner |
 | FR-10.4 (settings) | Unit test (AC-52) and `hintShowExhaustiveTest` of the SRS-20 model (guard `G_HINT_SHOW`, all 4,096 assignments); `inv_listLint` for the row (FR-11.1) |
-| FR-11.4, FR-11.5, FR-11.7 (groups, limits) | Unit tests (AC-45, AC-48) |
+| FR-11.5, FR-11.7 (the label and the 20) | Unit tests (AC-45). Groups and their order are in §10.6 |
+| FR-11.4: the texts of a group, the range of measurements and which rules have one, "Show all" in Penpot, focus and 320 px | Not covered by a model: unit and component tests (AC-48) and by hand in Penpot. `Groups.lean` takes rule, level and variant as given. No range exists for B-6, B-7, B-8, B-9, B-10, B-10T, B-11, Q-4, Q-7, Q-8, B-5 type sizes, Q-1 side margins and Q-6 collisions |
+| "As built: Stored" (when a write may remove chats, a start that was not stored, an error at the start) | Not covered by a model: the browser's quota is not modelled; unit tests in `messagesStorage.patch.test.js` and `aiReviewStore.test.js` |
+| FR-12.4: the texts, the place of the note, focus, that it is no chat message | Unit and component tests (FR-12.4) and by hand |
 | FR-12.6 | The with/without test (AC-51) |
 | Layout at 320 px | By hand in Penpot |
+
+### 10.6 Groups and the first-time note (version 1.2, Parts 3 and 4)
+
+**Groups** (FR-11.4, FR-11.7, AC-48): [`specs/lean/srs24/Srs24/Groups.lean`](../../../specs/lean/srs24/Srs24/Groups.lean), Lean 4.37.1. Lean fits because grouping is a pure function of the list.
+
+| Theorem | Says |
+|---|---|
+| `places_sum`, `group_places_sum` | The places of all groups are as many as the findings |
+| `nothing_lost`, `group_nothing_lost` | Grouping adds and loses nothing |
+| `same_inside`, `ids_differ` | One rule, level and variant inside a group, and no two groups share them: every finding is in exactly one group |
+| `first_leads`, `order_kept`, `firsts_in_order` | A group stands where its first place stood, and its places keep the order of the list |
+| `request_starts_with_first` | The first finding of the list is in the request (FR-11.7) |
+| `present_hidden`, `later_listed`, `only_its_keys` | Ignore on a group hides the places it has now, never a later key, and remembers nothing else |
+| `twelve_one_group`, `thirteenth_listed`, `mixed` | Fixed values: AC-48 itself, and two rules mixed |
+
+**The note** (FR-12.4): [`specs/quint/srs24_first_note.qnt`](../../../specs/quint/srs24_first_note.qnt). Quint fits because closing is about what happens over time. State: closed, up to 2 cards, up to 2 listed findings, whether the Page check row exists.
+
+| Invariant | Says | Guards whose removal breaks it |
+|---|---|---|
+| `inv_final` | Once "Got it" was pressed the note is not shown again, also after a reload | `G_FINAL` |
+| `inv_something` | It shows only with something to show, while the row exists | `G_SOMETHING`, `G_ROW` |
+| `inv_first` | It shows as soon as either place has something, while the row exists, until it is closed | `G_EITHER` |
+| `inv_only` | Only "Got it" closes it | `G_ONLY` |
+
+Checks run on 2026-12-29:
+
+| Command | Bounds | Result |
+|---|---|---|
+| `lake build` in `specs/lean/srs24` | Proof for all lists; `twelve_one_group`, `thirteenth_listed` and `mixed` are fixed values | Builds (25 jobs), no `sorry` |
+| Lean mutants, `lake build Srs24.Groups` of a scratch copy, one at a time: M-G1 the first group holds its first finding only; M-G2 Ignore also remembers the next key; M-G3 the findings already grouped are grouped again; M-G4 the first place is put last | each mutant alone | All 4 fail the build: M-G1 `places_sum`, `nothing_lost`, `same_inside`, `order_kept` and the three fixed values; M-G2 `present_hidden`, `later_listed`, `only_its_keys`, `thirteenth_listed`; M-G3 `places_sum`, `nothing_lost`, `ids_from_list`, `ids_differ`, `order_kept`, `firsts_in_order` and the three fixed values; M-G4 `same_inside`, `first_leads`, `order_kept`, `firsts_in_order`, `request_starts_with_first`, `mixed` |
+| `quint typecheck specs/quint/srs24_first_note.qnt` (Quint 0.33.0) | | Passes |
+| `quint run specs/quint/srs24_first_note.qnt --invariant=all_inv --max-samples=10000 --max-steps=20` | 10,000 random runs of 20 steps | No violation |
+| The same with one guard at `false`, `--max-samples=5000`, each with its invariant | 5 broken variants | All 5 are caught |
+| Witnesses `w_shownByCard`, `w_shownByList`, `w_closedWithBoth`, `--max-samples=5000 --max-steps=20` | 5,000 random runs of 20 steps | All three reached |
+
+`src/utils/__tests__/findingGroups.model.test.js` checks the statements of `Groups.lean` on the code with 500 seeded lists of up to 40 findings (evidence, not proof). `checksNote.test.js` checks `checksNoteVisible` against `shown` of the Quint model.
+
+**Simplifications.** `Groups.lean` takes a finding as a key, a rule, a level and a variant. The note's model has one chat open at a time and counts up to 2; texts, the place of the note, standalone mode and full storage are not modelled. `quint verify` was not run for the note.
+
+These checks are evidence within their bounds, not proof.
 
 ## 11. Implementation
 
@@ -947,28 +1006,35 @@ These checks are evidence within their bounds, not proof.
 
 1. AI review card in the chat, with what is stored for it (FR-10, FR-12.1 to FR-12.3). Built.
 2. Page check without opinions: line, scope, box and names (FR-11 but FR-11.4). Built.
-3. Groups (FR-11.4, FR-11.7).
-4. First-time note, `docs/guardrails.md`, SRS-15, SRS-16 and SRS-20 texts.
+3. Groups (FR-11.4, FR-11.7). Built.
+4. First-time note, `docs/guardrails.md`, SRS-15, SRS-16 and SRS-20 texts. Built.
+
+| File (Parts 3 and 4) | Change |
+|---|---|
+| `src/utils/findingGroups.js`, `src/components/Chat/Footer/FindingGroup.jsx`, `focusAfter.js` (new) | Groups of Page check |
+| `src/utils/checksNote.js`, `src/stores/checksNoteStore.js`, `src/components/Chat/ChecksNote/ChecksNote.jsx` (new) | The first-time note |
 
 Parts 1 and 2 ship together. Otherwise opinions would show in both places, or in neither.
 
 ## 12. Changes to other documents
 
-Made when this SRS is accepted, not before. Part 4 (impact, FR-4) is built already, so its changes are made: `Budget.lean` (`j3Units`), `srs16_judge_cascade.qnt`, SRS-16 FR-3.5, FR-3.6, FR-4.3 and FR-5.3, and SRS-15 FR-21.4, each marked "changed by SRS-24 FR-4". The rest of the table is still to do.
+Checked row by row on 2026-12-29 with Part 4 of version 1.2. "Done" means the target says it, marked as changed by SRS-24, with nothing renumbered.
 
-| Document | Change |
-|---|---|
-| SRS-16 FR-3.2, FR-3.3, FR-8, FR-13 and its question tables, and `srs16_judge_cascade.qnt` (`inv_breakerStops`) | The first-look questions; only three breakers and `blank` end a run; a version per question |
-| SRS-16 FR-3.3, FR-3.5, FR-3.6, FR-7.1, FR-9.4, NFR-2, D-4 | J-5 after a breaker; units added for impact; 10 requests; new block limits; the user sees judgements |
-| SRS-15 FR-21.6, NFR-3, R-17, AC-19 | The new limits and opening text of the lint blocks (FR-7.3, FR-7.4) |
-| SRS-16 FR-5.3 and SRS-15 FR-21.4 | The text of the end-of-turn lint block is written after the judge; which findings are in it is still decided before |
-| `specs/lean/srs16/Srs16/Budget.lean` | `maxRequests` 10; `breaker_stops` becomes "at most 3 requests with a stopping breaker" (its own, the screen request and the zoom); `clean_design_two` keeps its meaning only without lint Warnings; `per_message` 20 |
-| SRS-20 FR-3.6, FR-5.2, FR-6.5, FR-11.7, §3.2, and `srs20_guardrails_settings.qnt` | Show me is live for Opinion rules and confirmed Warnings, and rules that are off stay off (FR-6.8). SRS-20 FR-6.3 and its Appendix A get the six new rules (41 in all) |
-| `judgeQuestions.test.js` (SRS-16 AC-12) | "Yes/no questions have no criteria" becomes "every yes/no question of the first request has both"; the pinned lists, counts and version |
-| `guardrailRules.js`, website rule pages | `PUBLISHED_RULE_SLUGS` and a page for each of the six rules; the summary of `broken` loses "or unfinished" |
-| Website page of `J:main_action` | A Hint sample, when the export is rebuilt (FR-9.8) |
-| `docs/guardrails.md` | "Opinion findings are never shown there" is no longer true; impact and the follow-up are explained |
-| SRS-16 FR-4.2, FR-5.1 | A category that is the screen's name is ignored (FR-9.15) |
+| Document | Change | State |
+|---|---|---|
+| SRS-16 FR-3.2, FR-3.3, FR-8, FR-13 and its question tables, and `srs16_judge_cascade.qnt` (`inv_breakerStops`) | The first-look questions; only three breakers and `blank` end a run; a version per question | Done |
+| SRS-16 FR-3.3, FR-3.5, FR-3.6, FR-7.1, FR-9.4, NFR-2, D-4 | J-5 after a breaker; units added for impact; 10 requests; new block limits; the user sees judgements | Done (2026-12-29: FR-7.1, FR-9.4 and D-4 added) |
+| SRS-15 FR-21.6, NFR-3, R-17, AC-19 | The new limits and opening text of the lint blocks (FR-7.3, FR-7.4) | Done (2026-12-29) |
+| SRS-16 FR-5.3 and SRS-15 FR-21.4 | The text of the end-of-turn lint block is written after the judge; which findings are in it is still decided before | Done |
+| `specs/lean/srs16/Srs16/Budget.lean` | `maxRequests` 10; `breaker_stops` becomes "at most 3 requests with a stopping breaker" (its own, the screen request and the zoom); `clean_design_two` keeps its meaning only without lint Warnings; `per_message` 20 | Done |
+| SRS-20 FR-3.6, FR-5.2, FR-6.5, FR-11.7, §3.2, and `srs20_guardrails_settings.qnt` | Show me is live for Opinion rules and confirmed Warnings, and rules that are off stay off (FR-6.8). SRS-20 FR-6.3 and its Appendix A get the six new rules (41 in all) | Done (2026-12-29: FR-6.5 and FR-11.7 marked). No formal file changes here |
+| `judgeQuestions.test.js` (SRS-16 AC-12) | "Yes/no questions have no criteria" becomes "every yes/no question of the first request has both"; the pinned lists, counts and version | Done |
+| `guardrailRules.js`, website rule pages | `PUBLISHED_RULE_SLUGS` and a page for each of the six rules; the summary of `broken` loses "or unfinished" | Summary of `broken`: done. The six slugs and their pages: not in this repository (website); the slugs follow the pages |
+| Website page of `J:main_action` | A Hint sample, when the export is rebuilt (FR-9.8) | Not in this repository (website) |
+| `docs/guardrails.md` | "Opinion findings are never shown there" is no longer true; impact and the follow-up are explained | Done (2026-12-29, version 1.2: two places, groups) |
+| SRS-16 FR-4.2, FR-5.1 | A category that is the screen's name is ignored (FR-9.15) | Done (2026-12-29) |
+
+SRS-15's own requirements for the list (FR-5, FR-6.6, FR-7) also carry notes for FR-11 (2026-12-29). Its formal models do not hold the list's sections or names, so none changed.
 
 ## Appendix A. Why it matters (effects)
 

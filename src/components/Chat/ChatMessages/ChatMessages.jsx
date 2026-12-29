@@ -5,6 +5,7 @@ import { $streamingMessage } from '@/stores/streamingMessageStore'
 import { $pendingReviews, $reviewFocus, $reviewAnnouncement, $chatReviews, $reviewWatch } from '@/stores/aiReviewStore'
 import { $beautyFile } from '@/stores/beautyLintStore'
 import { $guardrailsV2 } from '@/stores/settingsStore'
+import { $checksNoteShown } from '@/stores/checksNoteStore'
 import { reviewCardView } from '@/utils/aiReviewView'
 import { REVIEW } from '@/assets/reviewTexts'
 import MessageHistory from './MessageHistory'
@@ -43,9 +44,11 @@ function ChatMessages() {
   const conversationId = useStore($activeConversationId)
   const streamingMessage = useStore($streamingMessage)
   const pending = useStore($pendingReviews)
+  const noteShown = useStore($checksNoteShown) // the note takes height from the chat
   const messagesContainerRef = useRef(null)
   const hold = useRef(false) // SRS-24 FR-11.6: "Show in chat" keeps the card in view
   const lastTop = useRef(0)
+  const atEnd = useRef(true) // known before the box changes height; measuring after it is too late
   const lastUser = useRef(null)
   const [announcement, setAnnouncement] = useState({ n: 0, text: '' })
 
@@ -57,20 +60,33 @@ function ChatMessages() {
     setAnnouncement({ n: 0, text: '' })
   }, [conversationId])
 
+  const scrollToEnd = () => {
+    const box = messagesContainerRef.current
+    if (!box) return
+    box.scrollTop = box.scrollHeight
+    atEnd.current = true
+  }
+
   // Auto-scroll to bottom when messages change or streaming updates
   useEffect(() => {
     const user = messages.filter((m) => m.role === 'user' && !m.hidden).at(-1)?.id ?? null
     if (user !== lastUser.current) hold.current = false
     lastUser.current = user
-    if (!hold.current && messagesContainerRef.current) {
-      messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight
-    }
+    if (!hold.current) scrollToEnd()
   }, [messages, streamingMessage, pending])
+
+  // SRS-24 FR-12.4: the note changes the height of the box. Only a reader who was at the end is taken there again
+  useEffect(() => {
+    if (atEnd.current && !hold.current) scrollToEnd()
+  }, [noteShown])
 
   // only a scroll down to the end lets go; the jump to the card goes up
   const onScroll = (e) => {
     const { scrollTop, scrollHeight, clientHeight } = e.currentTarget
     if (scrollTop > lastTop.current && scrollHeight - scrollTop - clientHeight <= NEAR_BOTTOM) hold.current = false
+    // a scroll down that has not arrived yet (the smooth scroll to the end) does not change what was known
+    if (scrollHeight - scrollTop - clientHeight <= NEAR_BOTTOM) atEnd.current = true
+    else if (scrollTop < lastTop.current) atEnd.current = false
     lastTop.current = scrollTop
   }
 

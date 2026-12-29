@@ -893,3 +893,184 @@ describe('SRS-24 the watch an AI review card reads', () => {
     expect(store.$beautyLint.get().notice).toBeNull()
   })
 })
+
+describe('SRS-24 AC-48 Ignore and Show on a group of Page check (FR-11.4)', () => {
+  const places = (n, from = 0) => Array.from({ length: n }, (_, i) => F(`k${i + from}`))
+  const listed = () => store.$beautyView.get().warnings.map((f) => f.key)
+  const focusCalls = () => calls.filter((c) => c.type === ClientQueryType.FOCUS_SHAPES)
+  const start = async (list) => { findings = list; store.initBeautyLint(); await settle() }
+  const counted = (field) => store.$beautyLogView.get().file['B-1']?.warning?.[field] ?? 0
+
+  it('SRS-24 AC-48: Ignore on a group is one write and counts each place', async () => {
+    await start(places(12))
+    const writes = vi.spyOn(globalThis.localStorage, 'setItem')
+    const changes = []
+    const off = store.$beautyFile.listen((f) => changes.push(Object.keys(f.ignored).length))
+    expect(store.ignoreFindings(places(12), 'not-a-problem')).toBe(12)
+    off()
+    expect(changes).toEqual([12])
+    expect(writes.mock.calls.filter(([key]) => key.includes('file1'))).toHaveLength(1)
+    writes.mockRestore()
+    expect(counted('ignoredNotProblem')).toBe(12)
+    expect(listed()).toEqual([])
+    expect(store.ignoreFindings(places(12), 'hide')).toBe(0)
+  })
+
+  it('SRS-24 AC-48: a thirteenth place that comes later is listed (Groups.lean later_listed)', async () => {
+    await start(places(12))
+    store.ignoreFindings(places(12), 'hide')
+    findings = places(13)
+    await store.checkAgain()
+    expect(listed()).toEqual(['k12'])
+  })
+
+  it('SRS-24 FR-11.4: Restore all brings every place back in one write', async () => {
+    await start(places(12))
+    store.ignoreFindings(places(12), 'hide')
+    const changes = []
+    const off = store.$beautyFile.listen(() => changes.push(1))
+    store.restoreIgnoredMany(places(12).map((f) => f.key))
+    store.restoreIgnoredMany(['nothing'])
+    off()
+    expect(changes).toHaveLength(1)
+    expect(listed()).toHaveLength(12)
+  })
+
+  it('SRS-24 FR-11.4: Show all selects the union of the shapes in one request', async () => {
+    await start(places(2))
+    const shared = places(3).map((f) => ({ ...f, container: { id: 'c-all', name: 'Card' } }))
+    expect(await store.showFindings(shared)).toBe(true)
+    expect(focusCalls()).toHaveLength(1)
+    expect(focusCalls()[0].payload).toMatchObject({ shapeIds: ['s-k0', 'c-all', 's-k1', 's-k2'], select: true })
+    expect(counted('opened')).toBe(1)
+  })
+
+  const showThirty = async () => {
+    await start(places(30)) // 30 places, 60 shapes
+    await store.showFindings(places(30))
+    runner.mockClear()
+    return places(30).flatMap((f) => [f.shapes[0].id, f.container.id])
+  }
+  const selectCut = (ids, total) => applySelectionMessage({ seq: ++seq, pageId: 'p', pageName: 'Home', total, shapes: ids.map((id) => ({ id, name: id, type: 'rectangle' })) })
+
+  it('SRS-24 FR-11.4: showing a group of more than 50 shapes does not turn Page check into your selection only', async () => {
+    const ids = await showThirty()
+    selectCut(ids.slice(0, 50), 60)
+    await settle(2000)
+    expect(runner).not.toHaveBeenCalled()
+    expect(store.$beautyLint.get().scope).toBe('page')
+  })
+
+  it('SRS-24 FR-11.4: the same when Penpot adds a shape to a group of more than 50', async () => {
+    const ids = await showThirty()
+    selectCut(['parent', ...ids.slice(0, 49)], 61)
+    await settle(2000)
+    expect(runner).not.toHaveBeenCalled()
+    expect(store.$beautyLint.get().scope).toBe('page')
+  })
+
+  it('SRS-24 FR-11.4: a real selection after Show all is still taken', async () => {
+    await showThirty()
+    selectCut(Array.from({ length: 50 }, (_, i) => `mine-${i}`), 70)
+    await settle(2000)
+    expect(store.$beautyLint.get().scope).toBe('selection')
+  })
+
+  it('SRS-24 FR-11.4: when some places are gone, the rest is selected and the list says so', async () => {
+    await start(places(3))
+    store.__setBeautyTransport((type, payload) => {
+      calls.push({ type, payload })
+      return Promise.resolve(payload.shapeIds.includes('s-k1') ? { success: false, message: 'Shapes not found: s-k1, c-k1.' } : { success: true })
+    })
+    runner.mockClear()
+    expect(await store.showFindings(places(3))).toBe(true)
+    expect(focusCalls().map((c) => c.payload.shapeIds)).toEqual([['s-k0', 'c-k0', 's-k1', 'c-k1', 's-k2', 'c-k2'], ['s-k0', 'c-k0', 's-k2', 'c-k2']])
+    expect(runner).toHaveBeenCalledTimes(1) // the list is checked again
+    await settle(2000)
+    expect(store.$beautyLint.get().notice).toBe('Some of these places are no longer there. Showing the rest.')
+  })
+
+  it('SRS-24 FR-11.4: when every place is gone there is one request and the usual text', async () => {
+    await start(places(2))
+    store.__setBeautyTransport((type, payload) => {
+      calls.push({ type, payload })
+      return Promise.resolve({ success: false, message: `Shapes not found: ${payload.shapeIds.join(', ')}.` })
+    })
+    expect(await store.showFindings(places(2))).toBe(false)
+    expect(focusCalls()).toHaveLength(1)
+    expect(store.$beautyLint.get().notice).toBe("Couldn't show these shapes. They may have been deleted.")
+  })
+
+  const others = (total) => selectCut(Array.from({ length: 50 }, (_, i) => `mine-${i}`), total)
+
+  it('SRS-24 FR-11.4: after one place was shown twice, a selection of 80 other shapes is taken', async () => {
+    await start(places(1))
+    await store.showFinding(places(1)[0])
+    await store.showFinding(places(1)[0]) // the same selection: Penpot sends no message
+    others(80)
+    await settle(2000)
+    expect(store.$beautyLint.get().scope).toBe('selection')
+  })
+
+  it('SRS-24 FR-11.4: after a group of 60 shapes was shown twice, a selection of 120 others is taken', async () => {
+    await showThirty()
+    await store.showFindings(places(30))
+    others(120)
+    await settle(2000)
+    expect(store.$beautyLint.get().scope).toBe('selection')
+  })
+
+  it('SRS-24 FR-11.4: Restore all leaves an ignored finding outside the group ignored', async () => {
+    await start(places(3))
+    store.ignoreFindings(places(3), 'hide')
+    store.restoreIgnoredMany(places(2).map((f) => f.key))
+    expect(Object.keys(store.$beautyFile.get().ignored)).toEqual(['k2'])
+    expect(listed()).toEqual(['k0', 'k1'])
+  })
+
+  const allGone = () => store.__setBeautyTransport((type, payload) => {
+    calls.push({ type, payload })
+    return Promise.resolve({ success: false, message: `Shapes not found: ${payload.shapeIds.join(', ')}.` })
+  })
+  const firstGone = () => store.__setBeautyTransport((type, payload) => Promise.resolve(
+    payload.shapeIds.includes('s-k0') ? { success: false, message: 'Shapes not found: s-k0, c-k0.' } : { success: true }))
+
+  it('SRS-24 FR-11.4: the words for places that cannot be shown stay after the list is checked again', async () => {
+    await start(places(2))
+    allGone()
+    runner.mockClear()
+    await store.showFindings(places(2))
+    await settle(2000)
+    expect(runner).toHaveBeenCalledTimes(1)
+    expect(store.$beautyLint.get().notice).toBe("Couldn't show these shapes. They may have been deleted.")
+  })
+
+  it('SRS-24 FR-11.4: after a Show all that failed, the next selection is the user\'s', async () => {
+    await start(places(2))
+    allGone()
+    await store.showFindings(places(2))
+    select(['s-k0'])
+    await settle(2000)
+    expect(store.$beautyLint.get().scope).toBe('selection')
+  })
+
+  it.each([['some', firstGone], ['all', allGone]])('SRS-24 FR-11.4: no late words when the page changed during the check (%s gone)', async (_, gone) => {
+    await start(places(3))
+    gone()
+    runner.mockImplementationOnce(async (req) => { post(PluginMessageType.PAGE_CHANGE, { pageId: 'p2' }); return reply(req) })
+    await store.showFindings(places(3))
+    expect(store.$beautyPage.get().pageId).toBe('p2')
+    expect(store.$beautyLint.get().notice).toBeNull() // at once: a later check would take the words away anyway
+  })
+
+  it('SRS-24 FR-11.4: with 500 ignores, a group pushes out the oldest, never its own', async () => {
+    await start(places(12))
+    store.ignoreFindings(places(495, 100), 'hide')
+    store.ignoreFindings(places(12), 'hide')
+    const keys = Object.keys(store.$beautyFile.get().ignored)
+    expect(keys).toHaveLength(500)
+    expect(keys).not.toContain('k106')
+    expect(keys).toContain('k107')
+    expect(listed()).toEqual([])
+  })
+})

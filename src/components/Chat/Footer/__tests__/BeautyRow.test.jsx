@@ -190,6 +190,11 @@ describe('SRS-15 AC-6 the list (FR-5.2 to FR-5.4)', () => {
   it('SRS-15 AC-6 FR-5.4: 23 warnings show 20 and "and 3 more"; the 4,000-shape note', () => {
     setLint(Array.from({ length: 23 }, (_, i) => F(`k${i}`)), { truncated: true, truncatedReason: 'cap' })
     render(); open()
+    // SRS-24 FR-11.4: 23 places of one rule are one row; the 20 limit is of rows, seen on a section that lists singles
+    expect(container.querySelectorAll('[data-testid="beauty-group"]')).toHaveLength(1)
+    expect(q('h3').textContent).toBe('Warnings (23)')
+    act(() => store.$beautyFile.set({ fileId: null, ignored: {}, dismissed: Object.fromEntries(Array.from({ length: 23 }, (_, i) => [`k${i}`, { rule: 'B-1', level: 'warning', reason: 'x', agentId: 'drawer', at: 1 }])), saveFailed: false }))
+    click(byText('Dismissed by the agent (23)'))
     expect(container.querySelectorAll('[data-testid="beauty-finding"]')).toHaveLength(20)
     expect(container.textContent).toContain('and 3 more')
     expect(q('[data-testid="page-scope"]').textContent).toBe('Covers the first 4,000 shapes on this page. Measured by code, not AI, and updated after every change.')
@@ -225,7 +230,7 @@ describe('SRS-15 AC-6 the list (FR-5.2 to FR-5.4)', () => {
   })
 
   it('SRS-15 AC-7 FR-7.1: Ignore asks why; each reason hides the item; Show ignored and Restore bring it back; Escape in the group only cancels it', () => {
-    setLint([F('k1'), F('k2')])
+    setLint([F('k1'), F('k2', { rule: 'B-2' })]) // two rules: two single cards
     render(); open()
     click(container.querySelector('[data-testid="beauty-finding"] button:nth-of-type(2)'))
     const group = q('[role="group"][aria-label="Why ignore this finding?"]')
@@ -548,5 +553,149 @@ describe('SRS-24 AC-14 the card of a lint finding with an impact (FR-6.1, FR-6.4
     card()
     click(byText('Ask the agent to fix this one'))
     expect($draftRequest.get().text).toContain(' Impact: Low. Shapes:')
+  })
+})
+
+describe('SRS-24 AC-48 groups of Page check in the list (FR-11.4, FR-11.7)', () => {
+  const open = () => click(q('button[aria-controls="beauty-list"]'))
+  const groups = () => [...container.querySelectorAll('[data-testid="beauty-group"]')]
+  const cards = () => [...container.querySelectorAll('[data-testid="beauty-finding"]')]
+  const many = (n, over = {}) => Array.from({ length: n }, (_, i) => F(`k${i}`, typeof over === 'function' ? over(i) : over))
+  const headings = () => [...container.querySelectorAll('h3')].map((h) => h.textContent)
+  const frame = () => act(() => new Promise((r) => requestAnimationFrame(() => r())))
+  const inList = () => q('#beauty-list').contains(document.activeElement)
+  const list = (findings) => { setLint(findings); render(); open() }
+  const ignoreAll = (choice = 'Not a problem') => {
+    click([...groups()[0].querySelectorAll('button')].find((b) => b.textContent === 'Ignore'))
+    click(byText(choice))
+  }
+
+  it('SRS-24 AC-48: 12 findings of one rule are one group "Off centre, 12 places", and the row and the heading count 12', () => {
+    list(many(12, (i) => ({ measured: { offset: 2 + (i % 5) } })))
+    expect(byText('Page check: 12 warnings on Home')).toBeTruthy()
+    expect(headings()).toEqual(['Warnings (12)'])
+    expect(groups()).toHaveLength(1)
+    expect(cards()).toHaveLength(0)
+    expect([...groups()[0].querySelectorAll(':scope > div:first-child > span')].map((s) => s.textContent)).toEqual(['Off centre, 12 places', 'Warning'])
+    expect([...groups()[0].querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'What: Content sits slightly off the centre of its box. Distance from the centre: from 2 px to 6 px.',
+      'Why it matters: It looks like a mistake, most of all in buttons and icons.',
+      'Try: Move it 4 px left.',
+      'Source: Measured',
+    ])
+  })
+
+  it('SRS-24 FR-11.4: a group of one is the card of today', () => {
+    list([F('k1')])
+    expect(groups()).toHaveLength(0)
+    expect(cards()).toHaveLength(1)
+  })
+
+  it('SRS-24 FR-11.4: the group opens to its places with a button that has aria-expanded, each with Show and Ignore', () => {
+    list(many(12))
+    const toggle = byText('List the 12 places')
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    click(toggle)
+    expect(byText('Hide the places').getAttribute('aria-expanded')).toBe('true')
+    expect(document.getElementById(toggle.getAttribute('aria-controls')).children).toHaveLength(12)
+    expect(cards()).toHaveLength(12)
+    for (const c of cards()) expect([...c.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Show', 'Ignore'])
+  })
+
+  it('SRS-24 FR-11.4: "Show all 12 places" sends one request with every shape', async () => {
+    const send = vi.fn(async () => ({ success: true }))
+    store.__setBeautyTransport(send)
+    list(many(12))
+    const show = byText('Show all 12 places')
+    expect(show.getAttribute('aria-label')).toBe('Show all 12 places of Off centre in Penpot')
+    await act(async () => { show.click() })
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0][1].shapeIds).toHaveLength(24)
+  })
+
+  it('SRS-24 AC-48: Ignore on a group asks the two reasons, removes the group, and the focus stays in the list', async () => {
+    list([...many(12), F('z1', { rule: 'B-2' })])
+    click([...groups()[0].querySelectorAll('button')].find((b) => b.textContent === 'Ignore'))
+    const choice = q('[role="group"][aria-label="Why ignore these places?"]')
+    expect([...choice.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Not a problem', 'Hide for now', 'Cancel'])
+    expect(document.activeElement).toBe(choice.querySelector('button'))
+    act(() => { choice.querySelector('button').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    expect(q('#beauty-list')).not.toBeNull()
+    ignoreAll()
+    await frame()
+    expect(groups()).toHaveLength(0)
+    expect(cards()).toHaveLength(1)
+    expect(document.activeElement).toBe(cards()[0].querySelector('button')) // the next item
+    expect(Object.keys(store.$beautyFile.get().ignored)).toHaveLength(12)
+  })
+
+  it('SRS-24 AC-48: with nothing left after Ignore on a group the focus goes to "Check again"', async () => {
+    list(many(3))
+    ignoreAll('Hide for now')
+    await frame()
+    expect(inList()).toBe(true)
+    expect(document.activeElement.textContent).toBe('Check again')
+  })
+
+  it('SRS-24 FR-11.4: the Ignored section shows the group with "Restore all 12 places"; "Dismissed by the agent" and By unit stay single', async () => {
+    list(many(12))
+    ignoreAll()
+    click(byText('Show ignored'))
+    expect(groups()).toHaveLength(1)
+    expect(groups()[0].textContent).toContain('Not a problem')
+    expect([...groups()[0].querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Restore all 12 places', 'List the 12 places'])
+    click(byText('Restore all 12 places'))
+    await frame()
+    expect(headings()).toEqual(['Warnings (12)'])
+    expect(inList()).toBe(true)
+    act(() => store.$beautyFile.set({ fileId: null, ignored: {}, dismissed: Object.fromEntries(['k0', 'k1'].map((k) => [k, { rule: 'B-1', level: 'warning', reason: 'x', agentId: 'drawer', at: 1 }])), saveFailed: false }))
+    click(byText('Dismissed by the agent (2)'))
+    expect(groups()).toHaveLength(1) // the open ones only
+    expect(cards()).toHaveLength(2)
+    click(q('input[role="switch"]'))
+    expect(groups()).toHaveLength(0)
+  })
+
+  it('SRS-24 FR-11.4: the limit of 20 limits rows: 25 places in 2 groups show 2 rows and no "more"; 21 rules show 20 rows and "and 1 more"', () => {
+    list(many(25, (i) => (i % 2 ? { rule: 'B-2' } : {})))
+    expect(groups()).toHaveLength(2)
+    expect(container.textContent).not.toMatch(/and \d+ more/)
+    // ignored findings are listed whatever their rule is, so 21 rows can be made
+    const rules = Array.from({ length: 21 }, (_, i) => `X-${i}`)
+    const found = [...rules, 'X-20'].map((rule, i) => F(`x${i}`, { rule }))
+    setLint(found)
+    act(() => store.$beautyFile.set({ fileId: null, ignored: Object.fromEntries(found.map((f) => [f.key, { rule: f.rule, level: 'warning', reason: 'hide', at: 1 }])), dismissed: {}, saveFailed: false }))
+    click(byText('Show ignored'))
+    expect(headings()).toContain('Ignored (22)')
+    expect(cards()).toHaveLength(20)
+    expect(container.textContent).toContain('and 2 more') // the places of the row not shown
+  })
+
+  it('SRS-24 FR-11.4: an open group stays open after a re-check', () => {
+    list(many(3))
+    click(byText('List the 3 places'))
+    setLint(many(4))
+    expect(byText('Hide the places')).toBeTruthy()
+    expect(cards()).toHaveLength(4)
+  })
+
+  it('SRS-24 FR-11.7: the request holds the first 20 places in the order of the grouped list', () => {
+    list(many(23, (i) => (i % 2 ? { rule: 'B-2', message: `second ${i};` } : { message: `first ${i};` })))
+    click(byText('Ask the agent to fix the first 20'))
+    const said = $draftRequest.get().text.split('\n').slice(1).map((l) => l.match(/(first|second) \d+/)[0])
+    const even = Array.from({ length: 12 }, (_, i) => `first ${2 * i}`)
+    const odd = Array.from({ length: 8 }, (_, i) => `second ${2 * i + 1}`)
+    expect(said).toEqual([...even, ...odd])
+    $draftRequest.set(null)
+  })
+
+  it('SRS-24 FR-11.4: ignoring one place of an open group keeps the focus in the list', async () => {
+    list(many(3))
+    click(byText('List the 3 places'))
+    click([...cards()[1].querySelectorAll('button')].find((b) => b.textContent === 'Ignore'))
+    click(byText('Not a problem'))
+    await frame()
+    expect(cards()).toHaveLength(2)
+    expect(document.activeElement).toBe(cards()[1].querySelector('button')) // the next place
   })
 })

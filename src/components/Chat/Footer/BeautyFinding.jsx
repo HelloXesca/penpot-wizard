@@ -4,6 +4,7 @@ import { ruleName } from '@/utils/beautyRulesInfo'
 import { effectOf, IMPACT_TEXT } from '@/assets/findingTexts'
 import { REVIEW } from '@/assets/reviewTexts'
 import { showFinding, ignoreFinding, restoreIgnored, restoreDismissed } from '@/stores/beautyLintStore'
+import { focusAfterRemoval } from './focusAfter'
 import styles from './BeautyRow.module.css'
 
 const ALL_ACTIONS = { show: true, ignore: true, restore: true }
@@ -11,12 +12,14 @@ const ALL_ACTIONS = { show: true, ignore: true, restore: true }
 /**
  * SRS-15 FR-5.3, FR-7, FR-22.2, SRS-24 FR-6.1: one finding. mode: 'open' | 'ignored' | 'dismissed'. SRS-24 FR-10.3,
  * FR-10.6: on the AI review card the source and "May be out of date" are left out (the card says them), `actions` says
- * which buttons it has, and `onNotice` takes what Show could not do.
+ * which buttons it has, and `onNotice` takes what Show could not do. `keepFocus` (the list): the focus stays in the
+ * list when the item goes away.
  */
-function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSource = false, hideStale = false, onNotice }) {
+function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSource = false, hideStale = false, onNotice, keepFocus = false }) {
   const [asking, setAsking] = useState(false)
   const firstChoice = useRef(null)
   const ignoreButton = useRef(null)
+  const item = useRef(null)
   const name = finding.name ?? ruleName(finding)
   const path = (finding.owner?.path ?? []).join(' \u203a ')
   const level = finding.shownLevel ?? finding.level // SRS-24 FR-6.7: a confirmed hint is listed as a Warning
@@ -39,6 +42,13 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
     requestAnimationFrame(() => ignoreButton.current?.focus())
   }
 
+  const change = (fn) => {
+    const back = keepFocus ? focusAfterRemoval(item.current) : null
+    fn()
+    back?.()
+  }
+  const ignore = (reason) => change(() => ignoreFinding(finding, reason))
+
   const onGroupKeyDown = (e) => {
     if (e.key === 'Escape') {
       e.stopPropagation()
@@ -47,7 +57,7 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
   }
 
   return (
-    <li className={styles.finding} data-testid="beauty-finding">
+    <li className={styles.finding} data-testid="beauty-finding" ref={item}>
       <div className={styles.findingTop}>
         <Icon className={`${styles.icon} ${tone}`} aria-hidden="true" />
         <span>{name}</span>
@@ -74,16 +84,16 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
         )}
         {mode === 'open' && asking && actions.ignore && (
           <div role="group" aria-label="Why ignore this finding?" className={styles.actions} onKeyDown={onGroupKeyDown}>
-            <button type="button" ref={firstChoice} className={styles.choice} onClick={() => ignoreFinding(finding, 'not-a-problem')}>Not a problem</button>
-            <button type="button" className={styles.choice} onClick={() => ignoreFinding(finding, 'hide')}>Hide for now</button>
+            <button type="button" ref={firstChoice} className={styles.choice} onClick={() => ignore('not-a-problem')}>Not a problem</button>
+            <button type="button" className={styles.choice} onClick={() => ignore('hide')}>Hide for now</button>
             <button type="button" className={styles.choice} onClick={cancel}>Cancel</button>
           </div>
         )}
         {mode === 'ignored' && actions.restore && (
-          <button type="button" className={styles.smallButton} onClick={() => restoreIgnored(finding.ignoreKey ?? finding.key)}>Restore</button>
+          <button type="button" className={styles.smallButton} onClick={() => change(() => restoreIgnored(finding.ignoreKey ?? finding.key))}>Restore</button>
         )}
         {mode === 'dismissed' && actions.restore && (
-          <button type="button" className={styles.smallButton} onClick={() => restoreDismissed(finding.key)}>Restore</button>
+          <button type="button" className={styles.smallButton} onClick={() => change(() => restoreDismissed(finding.key))}>Restore</button>
         )}
       </div>
     </li>

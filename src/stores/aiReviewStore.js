@@ -38,9 +38,18 @@ let announceSeq = 0;
 
 const replaceIn = (list, record) => list.map((r) => (r.id === record.id ? record : r));
 
-/** Writes the record where it is now: on its message, or among the pending ones. */
-function write(record, messageId) {
-  if (messageId) patchMessageReviews(record.conversationId, messageId, (list) => replaceIn(list, record));
+/** Keeps the order the reviews started in. */
+const insertByStart = (list, record) => {
+  const at = list.findIndex((r) => r.startedAt > record.startedAt);
+  return at < 0 ? [...list, record] : [...list.slice(0, at), record, ...list.slice(at)];
+};
+/** The last write also adds a record whose start could not be stored (FR-10.13). */
+const upsert = (list, record) => (list.some((r) => r.id === record.id) ? replaceIn(list, record) : insertByStart(list, record));
+
+/** Writes the record where it is now: on its message, or among the pending ones. `final`: the run is over. */
+function write(record, messageId, { final = false } = {}) {
+  const change = final ? upsert : replaceIn;
+  if (messageId) patchMessageReviews(record.conversationId, messageId, (list) => change(list, record), { final });
   else $pendingReviews.set(replaceIn($pendingReviews.get(), record));
 }
 
@@ -52,16 +61,25 @@ export function reviewsOf(conversationId) {
   return [...messages.flatMap((m) => m.aiReviews ?? []), ...$pendingReviews.get().filter((r) => r.conversationId === conversationId)];
 }
 
+/** One step of taking a record back. A step that fails does not stop the next one. */
+const quietly = (step) => {
+  try { step(); } catch { /* a card never breaks a run */ }
+};
+
 /**
  * A run starts. A review that runs by itself goes on the last visible message at once; any other waits for the next
- * assistant message. Never throws; null on error.
+ * assistant message. Never throws; null on error, and then nothing of it is left: the run goes on without a card.
+ * No other way leaves a run "running": runJudge has nothing that can throw between this and the `try` whose `finally`
+ * calls endReview, endReview removes the id whatever its write did, and a reload empties `running`.
  */
 export function beginReview({ conversationId = null, toolCallId = null, auto = false, screenId, screenName, target }) {
+  let id = null;
+  let last;
   try {
     seq += 1;
-    const id = `rv_${Date.now().toString(36)}_${seq}_${Math.random().toString(36).slice(2, 6)}`;
+    id = `rv_${Date.now().toString(36)}_${seq}_${Math.random().toString(36).slice(2, 6)}`;
     const record = newRecord({ id, toolCallId, auto, conversationId, session: REVIEW_SESSION, target, screenId, screenName, now: Date.now() });
-    const last = auto && conversationId != null && conversationId === $activeConversationId.get()
+    last = auto && conversationId != null && conversationId === $activeConversationId.get()
       ? [...$activeConversationMessages.get()].reverse().find((m) => !m.hidden)
       : undefined;
     running.set(id, { record, messageId: last?.id ?? null });
@@ -70,6 +88,12 @@ export function beginReview({ conversationId = null, toolCallId = null, auto = f
     else $pendingReviews.set([...$pendingReviews.get(), record]);
     return id;
   } catch {
+    if (id !== null) {
+      running.delete(id);
+      quietly(() => $runningReviews.set([...running.keys()]));
+      quietly(() => $pendingReviews.set($pendingReviews.get().filter((r) => r.id !== id)));
+      if (last) quietly(() => patchMessageReviews(conversationId, last.id, (list) => list.filter((r) => r.id !== id)));
+    }
     return null;
   }
 }
@@ -92,10 +116,12 @@ export function endReview(id, { run, delivered = null, dropped = false, pictureA
   try {
     const list = reviewsOf(open.record.conversationId);
     const at = list.findIndex((r) => r.id === id);
-    const prev = list.slice(0, at < 0 ? list.length : at).reverse().find((r) => isFinished(r) && sameScreen(r, open.record)) ?? null;
+    // a record that is not in the list (its start was not stored) has only the reviews that started earlier before it
+    const before = at < 0 ? list.filter((r) => r.startedAt < open.record.startedAt) : list.slice(0, at);
+    const prev = before.reverse().find((r) => isFinished(r) && sameScreen(r, open.record)) ?? null;
     const { record, info } = finishRecord(open.record, prev, { run, delivered, dropped, pictureAt, cut, now: Date.now() });
     if (info.length) $reviewInfo.set({ ...$reviewInfo.get(), [id]: info });
-    write(record, open.messageId);
+    write(record, open.messageId, { final: true });
     status = record.status;
   } catch { /* a card never breaks a run */ }
   try {

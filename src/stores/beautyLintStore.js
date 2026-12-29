@@ -32,6 +32,7 @@ import { bump, diffForLog, mergeCounts, C_FIELDS, ALL_FIELDS } from '@/stores/be
 import { isJudgeRuleId, IMPACT_FIELDS } from '@/utils/judgeLog';
 import { loadFile, saveFile, loadTotals, saveTotals, clearLog, CAPS } from '@/stores/beautyStorage';
 import { cleanLine, findingShapeIds } from '@/utils/beautySuggestions';
+import { PAGE } from '@/assets/reviewTexts';
 import { createBoardAnalyser } from '@/utils/boardAnalysis';
 
 export const BURST_MS = 800;
@@ -409,7 +410,12 @@ function onSelection(sel) {
     const shown = new Set(showKey.split(','));
     const mine = new Set(ids);
     // only the first selection message after Show is its echo; a later one is the user's
-    const echo = ids.every((id) => shown.has(id)) || [...shown].every((id) => mine.has(id));
+    const foreign = ids.filter((id) => !shown.has(id)).length;
+    const cut = sel.total > ids.length; // the message holds the first 50 only
+    const echo = foreign === 0 || [...shown].every((id) => mine.has(id))
+      // a cut message where Penpot added some: some of the listed ones are ours, and at most the added ones are not. A
+      // second Show of the same shapes gets no message, so showKey can still wait when the user selects something else.
+      || (cut && foreign < ids.length && foreign <= sel.total - shown.size);
     showKey = null;
     if (echo) return;
   }
@@ -480,6 +486,51 @@ export function initBeautyLint() {
 }
 
 // ---------------------------------------------------------------- Show (FR-5.3)
+/** Selects and zooms to shapes. `notFound`: the plugin selected nothing because some are gone. */
+async function focusShapes(ids) {
+  showKey = [...ids].sort().join(',');
+  try {
+    const res = await transport(ClientQueryType.FOCUS_SHAPES, { shapeIds: ids, select: true, zoom: true, fromPanel: true });
+    const message = String(res?.message ?? '');
+    return { ok: !!res?.success, notFound: !res?.success && message.startsWith('Shapes not found'), message };
+  } catch {
+    return { ok: false, notFound: false, message: '' };
+  }
+}
+
+const CANNOT_SHOW = "Couldn't show these shapes. They may have been deleted.";
+
+/**
+ * SRS-24 FR-11.4: "Show all N places": the shapes of every place in one request. When some are gone the plugin selects
+ * nothing, so the rest is asked for once more. What could not be shown is said after the list is checked again, or the
+ * check would take the words away, and not at all when another page was opened meanwhile.
+ */
+export async function showFindings(list, { notify } = {}) {
+  const tell = typeof notify === 'function' ? notify : (notice) => setLint({ notice });
+  const ids = [...new Set(list.flatMap(findingShapeIds))];
+  if (!ids.length) return false;
+  count(list[0].rule, list[0].level, 'opened'); // one click
+  persist();
+  const page = $beautyPage.get();
+  const say = async (notice) => {
+    await checkAgain();
+    if ($beautyPage.get() === page) tell(notice);
+  };
+  const first = await focusShapes(ids);
+  if (first.ok) return true;
+  if (first.notFound) {
+    const gone = new Set(first.message.replace(/^Shapes not found: /, '').replace(/\.$/, '').split(', '));
+    const rest = ids.filter((id) => !gone.has(id));
+    if (rest.length > 0 && rest.length < ids.length && (await focusShapes(rest)).ok) {
+      await say(PAGE.someGone);
+      return true;
+    }
+  }
+  showKey = null;
+  await say(CANNOT_SHOW);
+  return false;
+}
+
 /**
  * The shapes Show selects: the finding's shapes and its container. SRS-24 FR-12: with `notify`, a failure text goes to
  * the caller (the card) instead of the list's notice.
@@ -487,57 +538,61 @@ export function initBeautyLint() {
 export async function showFinding(f, { notify } = {}) {
   const tell = typeof notify === 'function' ? notify : (notice) => setLint({ notice });
   const screen = findingShapeIds(f);
-  let notFound = false;
-  const focus = async (ids) => {
-    showKey = [...ids].sort().join(',');
-    try {
-      const res = await transport(ClientQueryType.FOCUS_SHAPES, { shapeIds: ids, select: true, zoom: true, fromPanel: true });
-      notFound = !res?.success && String(res?.message ?? '').startsWith('Shapes not found');
-      return !!res?.success;
-    } catch {
-      notFound = false;
-      return false;
-    }
-  };
   count(f.rule, f.opinion ? 'judge' : f.level, 'opened');
   persist();
   // SRS-24 FR-6.5: the place when it is known, else the screen; a place that is gone falls back to the screen
   const place = f.place?.id;
-  let ok = await focus(place ? [place] : screen);
+  let { ok, notFound } = await focusShapes(place ? [place] : screen);
   if (!ok && place && notFound) {
-    ok = await focus(screen);
+    ({ ok } = await focusShapes(screen));
     if (ok) tell('That part is no longer there. Showing the screen.');
   }
   if (!ok) {
     showKey = null;
-    tell("Couldn't show these shapes. They may have been deleted.");
+    tell(CANNOT_SHOW);
     triggerLint();
   }
   return ok;
 }
 
 // ---------------------------------------------------------------- Ignore (FR-7)
-export function ignoreFinding(f, reason) {
+/**
+ * FR-7, SRS-24 FR-11.4: ignores these findings (the places a group has now) in one write. A later key is not ignored.
+ * @returns how many were added
+ */
+export function ignoreFindings(list, reason) {
   const why = reason === 'hide' ? 'hide' : 'not-a-problem';
   const file = $beautyFile.get();
-  // SRS-24 FR-6.5: an Opinion card is remembered by screen and question, with the screen's name for the list
-  const key = f.ignoreKey ?? f.key;
-  if (file.ignored[key]) return;
-  const record = { rule: f.rule, level: f.level, reason: why, at: Date.now(), ...(f.opinion ? { label: f.owner.name } : {}) };
-  const ignored = trimMap({ ...file.ignored, [key]: record }, CAPS.ignored);
+  const at = Date.now();
+  const added = {};
+  const counted = [];
+  for (const f of list) {
+    // SRS-24 FR-6.5: an Opinion card is remembered by screen and question, with the screen's name for the list
+    const key = f.ignoreKey ?? f.key;
+    if (file.ignored[key] || added[key]) continue;
+    added[key] = { rule: f.rule, level: f.level, reason: why, at, ...(f.opinion ? { label: f.owner.name } : {}) };
+    counted.push(f);
+  }
+  if (!counted.length) return 0;
+  $beautyFile.set({ ...file, ignored: trimMap({ ...file.ignored, ...added }, CAPS.ignored) });
+  for (const f of counted) count(f.rule, f.opinion ? 'judge' : f.level, why === 'hide' ? 'ignoredHide' : 'ignoredNotProblem');
+  persist();
+  return counted.length;
+}
+
+export const ignoreFinding = (f, reason) => { ignoreFindings([f], reason); };
+
+export function restoreIgnoredMany(keys) {
+  const file = $beautyFile.get();
+  const there = keys.filter((key) => file.ignored[key]);
+  if (!there.length) return;
+  const ignored = { ...file.ignored };
+  for (const key of there) delete ignored[key];
   $beautyFile.set({ ...file, ignored });
-  count(f.rule, f.opinion ? 'judge' : f.level, why === 'hide' ? 'ignoredHide' : 'ignoredNotProblem');
   persist();
 }
 
-export function restoreIgnored(key) {
-  const file = $beautyFile.get();
-  if (!file.ignored[key]) return;
-  const ignored = { ...file.ignored };
-  delete ignored[key];
-  $beautyFile.set({ ...file, ignored });
-  persist();
-}
+export const restoreIgnored = (key) => restoreIgnoredMany([key]);
 
 // ---------------------------------------------------------------- suggestions given (FR-21.9, FR-22)
 // asNote (SRS-16 R-2): a judgement about a maths finding. The key can be dismissed, but it does not

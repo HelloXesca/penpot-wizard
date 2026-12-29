@@ -30,6 +30,7 @@ const { emptyGuardrailsV2, withLevelSwitch } = await import('@/utils/guardrailSe
 const { loadMessagesFromStorage } = await import('@/utils/messagesStorageUtils')
 const { ClientQueryType, PluginMessageType } = await import('@/types/types')
 const { CONTENT_SAVE } = await import('@/utils/beautyEvents')
+const N = await import('@/stores/checksNoteStore')
 const { default: ChatMessages } = await import('../ChatMessages')
 
 const item = (question, over = {}) => ({
@@ -378,6 +379,70 @@ describe('SRS-24 AC-50, FR-12 stored chats and the rest', () => {
     act(() => $streamingMessage.set({ role: 'assistant', content: 'a', isStreaming: true, toolCalls: [] }))
     expect(chat.scrollTop).toBe(40)
     show([user('u'), msg('m1', { aiReviews: [r] }), user('u2')])
+    expect(chat.scrollTop).toBe(1000)
+  })
+})
+
+describe('SRS-24 FR-12.4 the note and the scroll of the chat', () => {
+  it('SRS-24 FR-12.4 FR-11.6: "Show in chat" still keeps the card in view while the note appears and goes', () => {
+    N.__resetChecksNote()
+    const r = review(undefined, { auto: true })
+    show([user('u'), msg('m1', { aiReviews: [r] })])
+    const chat = container.firstElementChild
+    Object.defineProperty(chat, 'scrollHeight', { configurable: true, get: () => 1000 })
+    act(() => N.closeChecksNote())
+    expect(chat.scrollTop).toBe(1000) // the box changed height: back to the end
+    act(() => R.showInChat(r.id))
+    chat.scrollTop = 40
+    act(() => N.__resetChecksNote())
+    act(() => N.closeChecksNote())
+    expect(chat.scrollTop).toBe(40)
+  })
+})
+
+describe('SRS-24 FR-12.4 the note does not move a reader', () => {
+  // a chat of 1000 px in a box of 400 px: the end is at scrollTop 600
+  const chatAt = () => {
+    N.__resetChecksNote()
+    act(() => N.closeChecksNote())
+    show([user('u'), msg('m1', { aiReviews: [review()] })])
+    const chat = container.firstElementChild
+    Object.defineProperty(chat, 'scrollHeight', { configurable: true, get: () => 1000 })
+    Object.defineProperty(chat, 'clientHeight', { configurable: true, get: () => 400 })
+    const scrollTo = (top) => act(() => {
+      chat.scrollTop = top
+      chat.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    scrollTo(600)
+    return { chat, scrollTo }
+  }
+  const appear = () => act(() => N.__resetChecksNote())
+  const go = () => act(() => N.closeChecksNote())
+
+  it('SRS-24 FR-12.4: scrolled up stays where it is when the note appears and when it goes', () => {
+    const { chat, scrollTo } = chatAt()
+    scrollTo(100)
+    appear()
+    expect(chat.scrollTop).toBe(100)
+    go()
+    expect(chat.scrollTop).toBe(100)
+  })
+
+  it('SRS-24 FR-12.4: at the end stays at the end when the note appears and when it goes', () => {
+    const { chat } = chatAt()
+    appear()
+    expect(chat.scrollTop).toBe(1000)
+    chat.scrollTop = 580 // the box changed height; no scroll of the reader
+    go()
+    expect(chat.scrollTop).toBe(1000)
+  })
+
+  it('SRS-24 FR-12.4: the smooth scroll to the end, not there yet, still counts as at the end', () => {
+    const { chat, scrollTo } = chatAt()
+    scrollTo(100)
+    act(() => A.$activeConversationMessages.set([...A.$activeConversationMessages.get(), user('u2')]))
+    scrollTo(300) // on its way down
+    appear()
     expect(chat.scrollTop).toBe(1000)
   })
 })

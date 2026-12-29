@@ -30,9 +30,11 @@ const { changedTag } = await import('@/utils/aiReview')
 const { reviewCardView } = await import('@/utils/aiReviewView')
 const { convertMessagesForAgent } = await import('@/utils/messagesForAgentUtils')
 const { loadMessagesFromStorage } = await import('@/utils/messagesStorageUtils')
+const { $conversationsMetadata } = await import('@/stores/conversationsMetadataStore')
 const { PluginMessageType } = await import('@/types/types')
 const { CONTENT_SAVE } = await import('@/utils/beautyEvents')
 const { pic } = await import('@/utils/__tests__/judgeCascadeFixtures')
+const { pairRow } = await import('@/utils/__tests__/judgeBlockFixtures')
 const { setType, setSwitch } = await import('./guardrailsTestKit')
 const { createWorld, noul, noNetwork } = await import('./judgeWorld')
 
@@ -506,5 +508,119 @@ describe('SRS-24 review round 2: a late save that does not fit', () => {
     for (const off of offs) off()
     expect(seen).toContain('running')
     expect(seen).not.toContain('stopped')
+  })
+})
+
+describe('SRS-24 a review and a full storage, or an error at its start', () => {
+  const chats = ['older1', 'older2', 'older3', 'older4']
+  const metadata = () => {
+    for (const id of chats) localStorage.setItem(`messages_v2_${id}`, JSON.stringify([]))
+    $conversationsMetadata.set([...chats, 'conv1'].map((id, i) => ({ id, createdAt: new Date(i) })))
+  }
+  let spy
+  /** Storage takes no more of chat 1 while `full()` says so. */
+  const fill = (full) => {
+    const real = localStorage.setItem.bind(localStorage)
+    spy = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === 'messages_v2_conv1' && full()) throw new DOMException('full', 'QuotaExceededError')
+      real(key, value)
+    })
+    return spy
+  }
+  const begin = (over = {}) => R.beginReview({ conversationId: 'conv1', auto: true, screenId: 'A', screenName: 'Screen A', target: store.opinionRunTarget(), ...over })
+  const storedReviews = () => stored()[0].aiReviews ?? []
+  const later = () => new Promise((r) => setTimeout(r, 2))
+  afterEach(() => { spy?.mockRestore(); $conversationsMetadata.set([]) })
+
+  it('SRS-24 FR-10.13: a review cleans up at most once, at its end', () => {
+    say('assistant')
+    metadata()
+    const full = fill(() => true)
+    const id = begin()
+    R.markPicture(id, Date.now())
+    expect($conversationsMetadata.get()).toHaveLength(5) // the start and the picture removed nothing
+    R.endReview(id)
+    full.mockRestore()
+    expect($conversationsMetadata.get().map((c) => c.id)).toEqual(['older2', 'older3', 'older4', 'conv1'])
+  })
+
+  it('SRS-24 FR-10.13: when the start could not be stored, the end stores the whole review on its message', async () => {
+    say('assistant')
+    let full = true
+    const spy = fill(() => full)
+    const first = begin()
+    full = false
+    expect(storedReviews()).toEqual([])
+    await later()
+    const second = begin({ screenId: 'B', screenName: 'Screen B' })
+    R.endReview(first)
+    spy.mockRestore()
+    expect(storedReviews().map((r) => r.id)).toEqual([first, second]) // in the order the reviews started
+    expect(storedReviews()[0].status).not.toBe('running')
+    expect(records().map((r) => r.id)).toEqual([first, second])
+  })
+
+  it('SRS-24 FR-10.9: a review whose start was not stored carries nothing over from a later review', async () => {
+    say('assistant')
+    let full = true
+    const spy = fill(() => full)
+    const first = begin()
+    full = false
+    await later()
+    const second = begin()
+    open('conv2') // the chat is read from storage, which does not hold the first review
+    const end = (id, pairs) => R.endReview(id, {
+      run: { status: 'done', picture: {}, breakers: [], pairs, findings: [] },
+      delivered: { screen: { id: 'A', name: 'Screen A' }, pageId: 'p', fingerprint: 'f' },
+    })
+    end(second, [pairRow('structure', 0.2, 0.9)])
+    end(first, [])
+    spy.mockRestore()
+    const [a, b] = storedReviews()
+    expect(b.items.map((i) => i.question)).toEqual(['structure'])
+    expect(a.items).toEqual([])
+  })
+
+  it('SRS-24 FR-10.13: a review whose message is gone from storage writes nothing at its end', () => {
+    say('assistant')
+    const id = begin()
+    localStorage.setItem('messages_v2_conv1', JSON.stringify([]))
+    const spy = fill(() => false)
+    R.endReview(id)
+    expect(spy.mock.calls.filter(([key]) => key === 'messages_v2_conv1')).toHaveLength(0)
+    spy.mockRestore()
+    expect(stored()).toEqual([])
+  })
+
+  const onlyOnce = ($atom) => {
+    let thrown = false
+    return $atom.listen(() => { if (!thrown) { thrown = true; throw new Error('listener') } })
+  }
+  const nothingRunning = async () => {
+    expect(R.$runningReviews.get()).toEqual([])
+    expect(records().filter((r) => r.status === 'running')).toEqual([])
+    const id = begin()
+    expect(R.$runningReviews.get()).toEqual([id])
+    R.endReview(id)
+    expect(R.$runningReviews.get()).toEqual([])
+    expect(records().map((r) => r.id)).toEqual([id])
+  }
+
+  it('SRS-24 FR-10.8: an error while a review that was asked for starts leaves nothing running', async () => {
+    const off = onlyOnce(R.$pendingReviews)
+    expect(begin({ auto: false })).toBeNull()
+    off()
+    expect(pending()).toEqual([])
+    say('assistant')
+    await nothingRunning()
+  })
+
+  it('SRS-24 FR-10.8: an error while a review goes on its message leaves nothing running', async () => {
+    say('assistant')
+    const off = onlyOnce(A.$activeConversationMessages)
+    expect(begin()).toBeNull()
+    off()
+    expect(storedReviews()).toEqual([])
+    await nothingRunning()
   })
 })
