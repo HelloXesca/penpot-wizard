@@ -1,0 +1,48 @@
+/* SRS-24 FR-10: the AI review card. Colours come from the plugin's variables, so light and dark work; it wraps at 320 px. */
+.card {
+  box-sizing: border-box;
+  align-self: stretch;
+  flex-shrink: 0;
+  min-width: 0;
+  margin: 4px 0;
+  padding: 10px 12px;
+  background: var(--background-secondary);
+  color: var(--foreground-primary);
+  border: 1px solid var(--background-quaternary);
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.card p { margin: 4px 0; }
+
+.title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; font-weight: 600; border-radius: 6px; }
+.icon { width: 16px; height: 16px; flex-shrink: 0; color: var(--foreground-secondary); }
+.scope, .muted { color: var(--foreground-secondary); }
+.tag { display: inline-block; padding: 1px 6px; border-radius: 6px; background: var(--background-quaternary); }
+
+.summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 6px 0; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.actions:empty { display: none; }
+.more { margin-top: 4px; }
+
+.button, .primary, .link {
+  font: inherit;
+  color: var(--foreground-primary);
+  background: transparent;
+  border: 1px solid var(--background-quaternary);
+  border-radius: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.primary { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--background-primary); font-weight: 600; }
+.link { border: none; padding: 2px 0; text-decoration: underline; color: var(--foreground-secondary); }
+.button:hover { background: var(--background-quaternary); }
+.link:hover { color: var(--foreground-primary); }
+.primary[aria-disabled='true'] { opacity: 0.5; cursor: default; }
+.title:focus-visible, .button:focus-visible, .primary:focus-visible, .link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(106, 154, 132, 0.45);
+}

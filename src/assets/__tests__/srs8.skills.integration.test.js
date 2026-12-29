@@ -18,7 +18,14 @@ vi.mock('@/utils/streamingMessageUtils', () => ({
     async handleStream() { let t = ''; for await (const c of this.stream) if (c.type === 'text-delta') t += c.text; return t }
   },
 }))
-vi.mock('@/stores/activeConversationStore', () => ({ getActiveConversationId: () => 'conv' }))
+vi.mock('@/stores/activeConversationStore', async () => {
+  const { atom } = await import('nanostores')
+  return {
+    getActiveConversationId: () => 'conv',
+    $activeConversationId: atom('conv'), $activeConversationMessages: atom([]), // SRS-24 FR-10: read by aiReviewStore
+    setReviewClaimer: () => {}, patchMessageReviews: () => {},
+  }
+})
 
 const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } }
 const textStream = (text) => simulateReadableStream({ chunks: [

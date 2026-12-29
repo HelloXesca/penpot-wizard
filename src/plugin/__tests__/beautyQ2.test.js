@@ -109,3 +109,25 @@ describe('SRS-17 AC-3 Q-2 too close to the edge', () => {
     expect(q2(mirrorTree(tree)).findings[0].message).toBe('"w" is 3 px from the left edge and 2 px from the right edge of "Home"')
   })
 })
+
+describe('SRS-28 AC-7 Q-2 does not advise putting a text on the edge', () => {
+  const fix = (kids, extra) => q2(card(kids, extra)).findings[0].fix.text
+
+  it('SRS-28 AC-7 FR-6 a text near the edge', () => {
+    expect(fix([text('a', 103, 130, 60, 20)])).toBe('Move it to 16 px from the edge')
+  })
+
+  it('SRS-28 AC-7 FR-6 an unframed group with a text on that side', () => {
+    const group = bare('g', 103, 130, 80, 20, [text('a', 103, 130, 60, 20), rect('d', 170, 130, 13, 20)])
+    expect(fix([group])).toBe('Move it to 16 px from the edge')
+  })
+
+  it('SRS-28 AC-7 FR-6 a framed inner card with its text inside keeps the advice', () => {
+    const inner = board('in', 103, 116, 120, 52, [text('a', 119, 132, 60, 20)], { fills: [solid('#dddddd')] })
+    expect(fix([inner])).toBe('Move it to 16 px from the edge, or make it touch the edge')
+  })
+
+  it('SRS-28 AC-7 FR-6 a managed text: no padding of 0', () => {
+    expect(fix([text('a', 104, 130, 60, 20)], { layout: 'flex', dir: 'column' })).toBe('Set the left padding of "Card" to 16 px')
+  })
+})

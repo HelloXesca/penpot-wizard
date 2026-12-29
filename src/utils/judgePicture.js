@@ -1,7 +1,8 @@
 // SRS-16 FR-4.1, D-10: the picture of a screen or a design unit for the judge.
 // Pure frame helpers (no I/O) plus makeJudgePicture, which asks look-at for one picture.
 // makeLookAtPicture is imported late (beautyReview.js documents the import cycle).
-import { planTarget, planCell, planView, pictureSize, defaultMargin } from './lookAt';
+import { planTarget, planCell, planView, pictureSize, defaultMargin, pickOverlayColours } from './lookAt';
+import { drawMarked, sampleColours, getLookAtCanvasFactory } from './lookAtCanvas';
 
 export const PICTURE_MAX = 1568; // longest side, px
 export const PICTURE_MIN = 256; // shortest side, px
@@ -74,9 +75,33 @@ export async function makeJudgePicture(a) {
       cut: kind === 'screen' && firstScreenCut(box) !== null,
       shown: { width: crop.width, height: crop.height },
       full: { width: box.width, height: box.height },
+      // SRS-24 FR-3.2: where the picture's px are in the design, for the marks
+      view: { crop: { ...crop }, scale: r.view.scale, box: { ...box } },
     };
   } catch (err) {
     return { ok: false, reason: 'error', message: String(err?.message ?? err) };
+  }
+}
+
+/** Do two boxes agree within `t` design px on all four numbers? */
+export const sameBox = (a, b, t = 1) => !!a && !!b && ['x', 'y', 'width', 'height']
+  .every((k) => Number.isFinite(a[k]) && Number.isFinite(b[k]) && Math.abs(a[k] - b[k]) <= t);
+
+/**
+ * SRS-24 FR-3.2: the same picture with a numbered tag and a thin outline per mark. Never throws, never changes `pic`.
+ * @returns {Promise<object>} `{ ...pic, base64, marked: true }`, or `{ ok: false, reason: 'error' | 'size' }`
+ */
+export async function markPicture(pic, marks, { factory = getLookAtCanvasFactory() } = {}) {
+  try {
+    const bytes = Uint8Array.from(atob(pic.base64), (c) => c.charCodeAt(0));
+    const image = await factory.decode(bytes, 'image/png');
+    // a picture of another size would put every mark in the wrong place
+    if (image.width !== pic.width || image.height !== pic.height) return { ok: false, reason: 'size' };
+    const colour = pickOverlayColours(sampleColours(image, factory))[0];
+    const canvas = drawMarked({ image, width: pic.width, height: pic.height, marks, colour }, factory);
+    return { ...pic, base64: canvas.toBase64(), marked: true };
+  } catch {
+    return { ok: false, reason: 'error' };
   }
 }
 

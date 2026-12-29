@@ -31,6 +31,18 @@ export function createHeartbeat(intervalMs = 20) {
   };
 }
 
+/** Removes the open page's shapes named prefix*, yielding so a large page does not trip the guard. */
+export const cleanupCode = (prefix) => `const P = ${JSON.stringify(prefix)};
+let n = 0;
+let i = 0;
+for (const s of penpot.currentPage.findShapes()) {
+  if (typeof s.name === 'string' && s.name.startsWith(P)) {
+    try { s.remove(); n++; } catch (e) {}
+    if (++i % 25 === 0) await utils.yield();
+  }
+}
+return n;`;
+
 /** Context handed to every check. */
 export function createContext(flags = {}) {
   const hb = createHeartbeat();
@@ -76,12 +88,10 @@ export function createContext(flags = {}) {
     /** Delete every shape of the current page whose name starts with prefix (default 'E2E-'). */
     async cleanup(prefix = SHAPE_PREFIX) {
       const P = JSON.stringify(prefix);
-      const del = await ctx.run(
-        `const P = ${P};\nlet n = 0;\nfor (const s of penpot.currentPage.findShapes()) {\n  if (typeof s.name === 'string' && s.name.startsWith(P)) { try { s.remove(); n++; } catch (e) {} }\n}\nreturn n;`,
-      );
+      const del = await ctx.run(cleanupCode(prefix), { limits: { timeoutMs: 120000 } });
       let left = await ctx.countPrefix(prefix);
       let viaMessages = 0;
-      if (left) {
+      if (left && left <= 100) { // one message per shape: too slow beyond that
         const list = await ctx.run(
           `const P = ${P};\nconst ids = [];\nfor (const s of penpot.currentPage.findShapes()) { if (typeof s.name === 'string' && s.name.startsWith(P)) ids.push(s.id); }\nreturn ids;`,
         );

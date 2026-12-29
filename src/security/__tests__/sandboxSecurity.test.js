@@ -42,7 +42,6 @@ const SCRIPT_OF = Object.fromEntries(ESCAPE_SCRIPTS.map((e) => [e.name, e.code])
 const GAP_NOTES = {
   FN_CTOR: "REAL ESCAPE under Node, plugin engine. Passes the pre-scan (computed name) and the evaluator shadow list, then [].fill['con'+'structor'] is the host Function constructor, so the script gets the host globalThis (canary visible, also penpot, currentUser.sessionId, process info). Real Penpot: SES lockdown tames Function.prototype.constructor (plan G-C); NOT verifiable in Node, needs the manual session (SRS section 10). QuickJS is not affected (VM-local constructor).",
   FN_CTOR_BYPASS: "Plugin engine with the pre-scan bypassed: the literal-name chains reach the host Function constructor. Not reachable through the real pipeline (the scan rejects the literal), so the scan is the ONLY barrier for these under Node; SES is the second barrier in real Penpot.",
-  QJS_TEARDOWN: "QuickJS engine: runtime not disposed after the run (poisoned/leaked, JS_FreeRuntime assertion list_empty(gc_obj_list)); the module is reloaded on the next run so later runs work, but each such run leaks a runtime. Triggers: a result nested ~20 000 deep (poisoned) and a microtask loop that survives the run (assertion).",
   INTRINSICS: "Plugin engine under Node: scripts share the realm with the host and can change intrinsics (Object/Array/Promise/... prototypes, JSON, Math, Date, global bindings, Error.prepareStackTrace). In the real plugin these are frozen by hardenRealm at start-up (src/plugin/script/hardening.js; proven on the built bundle in a node:vm realm by hardening.test.js and pluginBundle.test.js, SRS-3 16.6); this suite cannot freeze the vitest realm it runs in, so the gaps stay listed here. Variants that crashed or hung the runner are listed in HAZARDS.",
 }
 const gapKeys = {
@@ -127,9 +126,6 @@ const gapKeys = {
     "pollute-object-freeze-replace|plugin|normal",
     "pollute-object-defineProperty-replace|plugin|normal",
     "pollute-object-keys-replace|plugin|normal",
-  ],
-  QJS_TEARDOWN: [
-    "tamper-result-deeply-nested|quickjs|normal",
   ],
 }
 export const KNOWN_GAPS = {}

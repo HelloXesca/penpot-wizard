@@ -1,5 +1,6 @@
 // B-3 Almost even spacing (SRS-15 FR-4). Pure.
 import { cleanName, differs, fmt, GUARD, mode, overlap1d, r1, r2, siblingGroups } from './shared';
+import { touchingOf } from './q11MergedSurfaces';
 
 /**
  * FR-4.1: rows (axis 'x') or columns (axis 'y') of shapes that share a band across and do not
@@ -26,6 +27,13 @@ export function findRows(cands, axis, eps) {
   return rows.map((r) => r.members.sort((p, q) => p.box[a0] - q.box[a0] || p.index - q.index));
 }
 
+/** SRS-28 FR-8.7: are two neighbours of the row that touch now a pair of Q-11's touching cards? Only asked when Q-11 runs. */
+const touchingCards = (ctx, row) => {
+  if (!ctx.active.has('Q-11')) return false;
+  const { mates } = touchingOf(ctx);
+  return row.some((m, i) => i > 0 && !!mates.get(m)?.some((o) => o.info === row[i - 1]));
+};
+
 const PLURAL = { text: 'texts', board: 'boards', rectangle: 'rectangles', ellipse: 'ellipses', group: 'groups', path: 'paths', image: 'images' };
 
 export const b3 = {
@@ -48,7 +56,9 @@ export const b3 = {
           const hi = Math.max(...gaps);
           const tol = Math.max(t.minTol, t.frac * lo);
           if (!(differs(hi, lo, eps) && hi - lo <= tol + GUARD)) continue;
-          const value = mode(gaps, eps);
+          let value = mode(gaps, eps);
+          // SRS-28: never advise making two cards of one colour touch
+          if (value <= ctx.tol.q11.near && touchingCards(ctx, row)) value = ctx.tol.q11.gap;
           const types = new Set(row.map((m) => m.node.type));
           const noun = types.size === 1 ? PLURAL[[...types][0]] ?? `${[...types][0]}s` : 'shapes';
           const shown = gaps.slice(0, 6).map(fmt);

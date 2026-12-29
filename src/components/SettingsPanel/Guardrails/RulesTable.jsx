@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { useStore } from '@nanostores/react'
 import { ChevronRightIcon, ChevronDownIcon, InformationCircleIcon } from '@heroicons/react/24/outline'
 import { $guardrailsV2 } from '@/stores/settingsStore'
-import { isLocked, ruleLinkUrl } from '@/utils/guardrailRules'
+import { ruleLinkUrl } from '@/utils/guardrailRules'
 import { levelSwitch, withLevelSwitch } from '@/utils/guardrailSettings'
 import {
-  COLUMN_INFO, LEVEL_NAMES, CONFIRMED_NOTE, LOCK_TITLE_OPINION, filterButtons, topicGroups, liveLevels, isMultiLevel,
-  ruleAgg, headerAgg, headerHasLive, clickRule, clickHeader, lockTitle, levelSwitchLabel, ruleControlLabel,
+  COLUMN_INFO, LEVEL_NAMES, CONFIRMED_NOTE, filterButtons, topicGroups, liveLevels, isMultiLevel,
+  ruleAgg, headerAgg, clickRule, clickHeader, levelSwitchLabel, ruleControlLabel,
   headerControlLabel,
 } from '@/utils/guardrailTableView'
 import Toggle from './Toggle'
@@ -49,23 +49,18 @@ function RulesTable() {
           <tr>
             <th scope="col" className={styles.ruleCol}>Rule</th>
             <th scope="col" className={styles.typeCol}>Type</th>
-            {COLUMN_INFO.map((c) => {
-              const hasLive = headerHasLive(filter, c.id)
-              return (
+            {COLUMN_INFO.map((c) => (
               <th key={c.id} scope="col" className={styles.switchCol}>
                 <span className={styles.colName}>{c.name}</span>
                 <Toggle
                   kind="checkbox"
                   state={headerAgg(v2, filter, c.id)}
                   label={headerControlLabel(c.id)}
-                  disabled={!hasLive}
-                  title={!hasLive ? LOCK_TITLE_OPINION : undefined}
                   describedBy={`gr-col-${c.id}-desc`}
                   onToggle={() => set((cur) => clickHeader(cur, filter, c.id))}
                 />
               </th>
-              )
-            })}
+            ))}
           </tr>
         </thead>
         {topicGroups(filter).map((group) => (
@@ -108,15 +103,12 @@ function RulesTable() {
                           state={ruleAgg(v2, rule, c.id)}
                           label={ruleControlLabel(c.id, rule.name)}
                           disabled={liveLevels(rule, c.id).length === 0}
-                          title={lockTitle(rule, null, c.id) ?? undefined}
                           onToggle={() => set((cur) => clickRule(cur, rule.id, c.id))}
                         />
                       ) : (
                         <Toggle
                           state={levelSwitch(v2, rule.id, rule.reports[0], c.id) ? 'on' : 'off'}
                           label={levelSwitchLabel(c.id, rule.name, rule.reports[0])}
-                          disabled={isLocked(rule.id, rule.reports[0], c.id)}
-                          title={lockTitle(rule, rule.reports[0], c.id) ?? undefined}
                           onToggle={() => set((cur) => withLevelSwitch(cur, rule.id, rule.reports[0], c.id, !levelSwitch(cur, rule.id, rule.reports[0], c.id)))}
                         />
                       )}
@@ -139,8 +131,6 @@ function RulesTable() {
                           <Toggle
                             state={levelSwitch(v2, rule.id, level, c.id) ? 'on' : 'off'}
                             label={levelSwitchLabel(c.id, rule.name, level)}
-                            disabled={isLocked(rule.id, level, c.id)}
-                            title={lockTitle(rule, level, c.id) ?? undefined}
                             onToggle={() => set((cur) => withLevelSwitch(cur, rule.id, level, c.id, !levelSwitch(cur, rule.id, level, c.id)))}
                           />
                         </td>

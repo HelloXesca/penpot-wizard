@@ -1,6 +1,9 @@
+import { useStore } from '@nanostores/react'
 import SafeMarkdown from './SafeMarkdown'
+import { $pendingReviews } from '@/stores/aiReviewStore'
+import { $activeConversationId } from '@/stores/activeConversationStore'
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
-import ToolCallDetails from './ToolCallDetails/ToolCallDetails'
+import ToolCallsWithReviews from './MessageReviews'
 import AgentBadge from './AgentBadge/AgentBadge'
 import styles from './ChatMessages.module.css'
 
@@ -11,7 +14,11 @@ import styles from './ChatMessages.module.css'
  * Much more efficient than re-rendering the entire message history
  */
 function StreamingMessageView({ message }) {
+  // SRS-24 FR-10.1: while streaming, the card takes the place of the running beauty-judge box
+  const pending = useStore($pendingReviews)
+  const conversationId = useStore($activeConversationId)
   if (!message) return null
+  const asked = pending.filter((r) => r.conversationId === conversationId && !r.auto)
 
   // Generate a temporary timestamp for display
   const timestamp = new Date().toLocaleTimeString()
@@ -21,16 +28,7 @@ function StreamingMessageView({ message }) {
       {/* Show agent badge for streaming assistant messages */}
       {message.agentId && <AgentBadge agentId={message.agentId} level={message.level} modelId={message.modelId} />}
       {/* Show tool calls above the message */}
-      {message.toolCalls && message.toolCalls.length > 0 && (
-        <div className={styles.toolCallsContainer}>
-          {message.toolCalls.map((toolCall, index) => (
-            <ToolCallDetails 
-              key={toolCall.toolCallId || index} 
-              toolCall={toolCall} 
-            />
-          ))}
-        </div>
-      )}
+      <ToolCallsWithReviews toolCalls={message.toolCalls} reviews={asked} />
       
       <div className={styles.messageContent}>
         {message.error ? (

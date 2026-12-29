@@ -37,6 +37,8 @@ const BREAKERS = new Set(QUESTION_SET.breakers.map((b) => b.id));
 const MAIN = new Map(QUESTION_SET.main.map((q) => [q.id, q]));
 const TWINS = new Set(QUESTION_SET.main.filter((q) => q.twin).map((q) => q.twin.id));
 const CHECKS = new Map(QUESTION_SET.checks.map((c) => [c.id, c]));
+// SRS-24: the finding questions and the two yes/no picture questions; the inventory answers unclear, so no line says it
+const LOOKS = new Set([...QUESTION_SET.firstLook.findings.filter((q) => q.type === 'noul').map((q) => q.id), 'blank', 'wireframe']);
 
 /** A confident "fine" answer for a question name, also for its __r1 / __r2 forms. */
 export function cleanAnswer(name) {
@@ -50,12 +52,29 @@ export function cleanAnswer(name) {
     return { type: 'noul', p: c.yes === 'fine' ? 0.95 : 0.03 };
   }
   if (base === 'balance_applies') return { type: 'noul', p: 0.95 };
+  if (LOOKS.has(base)) return { type: 'noul', p: 0.02 };
+  if (base === 'main_action' || base === 'main_action_b') return { type: 'choice', value: 'one_clear', confidence: 0.9, probabilities: {} };
+  if (base === 'screen_kind') return { type: 'choice', value: 'other', confidence: 0.9, probabilities: {} };
+  if (base.startsWith('has_')) return { type: 'noul', p: 0.5 };
   return null;
 }
 
+/** An answer to an impact question (SRS-24 FR-4.1). cleanAnswer leaves those unanswered. */
+export const score = (s, confidence = 0.9) => ({ type: 'score', score: s, confidence });
+
+/** SRS-24: a yes-or-nothing choice answer of J-5. cleanAnswer leaves those unanswered too. */
+export const choice = (value, confidence = 0.9) => ({ type: 'choice', value, confidence, probabilities: {} });
+
+/** A visible lint tree node; `over` may set fills, children, hidden, opacity, component, textBounds. */
+export const node = (id, x, y, width, height, over = {}) =>
+  ({ id, name: `name of ${id}`, type: 'board', x, y, width, height, hidden: false, opacity: 1, fills: [], children: [], ...over });
+
+export const screenTree = (screenId, children, over = {}) => node(screenId, 0, 0, 1440, 900, { children, ...over });
+
 export const stageOf = (names) => {
+  if (names.some((n) => /^(cause|place)_/.test(n))) return 'J-5';
   if (names.some((n) => /__r[12]$/.test(n))) return 'J-4';
-  if (names.some((n) => BREAKERS.has(n))) return 'J-1';
+  if (names.some((n) => BREAKERS.has(n)) || names.includes('blank')) return 'J-1';
   if (names.includes('calm')) return 'J-2';
   return 'J-3';
 };
@@ -75,6 +94,7 @@ export function fakeDeps({ lint = lintOf(), pictures = {}, answers = {}, failOn 
   const pictureCalls = [];
   const events = [];
   const pending = [];
+  const markCalls = [];
   const respond = (call) => {
     const out = {};
     for (const name of Object.keys(call.questions)) {
@@ -114,8 +134,12 @@ export function fakeDeps({ lint = lintOf(), pictures = {}, answers = {}, failOn 
     },
     now: () => 0,
     cache,
+    mark: async (picture, marks) => {
+      markCalls.push({ picture, marks });
+      return { ...picture, base64: `${picture.base64}#m${marks.length}`, marked: true };
+    },
   };
-  return { deps, calls, lintCalls, pictureCalls, events, pending, cache, release: (i) => pending[i].resolve(), fail: (i, err) => pending[i].reject(err) };
+  return { deps, markCalls, calls, lintCalls, pictureCalls, events, pending, cache, release: (i) => pending[i].resolve(), fail: (i, err) => pending[i].reject(err) };
 }
 
 /** Stub fetch so a stray network call fails the test. Returns the stub. */
