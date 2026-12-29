@@ -12,6 +12,7 @@
 //      then apply. Apply reads every target again in the same step. A lossy fix may have to wait after it
 //      placed the new instances: then it checks again after the wait, and removes what it placed when it
 //      does not go on (FR-3.6).
+//   A  what the agent is given: findings that are not hidden (FR-4.5, FR-6.6).
 //   S  library search: which libraries are connected and read; the empty-state claim (FR-4.6).
 //
 // The G_* vals are guards. All are true in the product model. Flipping one to false in a scratch
@@ -41,6 +42,7 @@ module srs26_reuse_guardrails {
   val G_REPORT       = true // FR-3.10: applied, skipped and failed are told apart          -> report_exact
   val G_IGNORE       = true // FR-4.5: an ignored finding stays hidden while unchanged      -> ignored_hidden
   val G_GROUP        = true // FR-4.5: an ignored group also hides later findings of it     -> group_hidden
+  val G_SEND         = true // FR-4.5, FR-6.6: a hidden finding is not given to the agent   -> hidden_not_sent
   val G_LINKED       = true // FR-1.3: a linked target is never reported                    -> linked_not_listed
   val G_PARTIAL      = true // FR-4.6: "none" is claimed only after a complete comparison   -> no_false_none
 
@@ -89,6 +91,10 @@ module srs26_reuse_guardrails {
   var repApplied: Set[int]
   var repSkipped: Set[int]
   var repFailed: Set[int]
+  // A
+  var sent: Set[Key]          // the findings last given to the agent
+  var sentHidden: bool        // ghost: one of them was hidden at that moment
+  var sentBesideGroup: bool   // ghost: at that moment a group was ignored, and another finding was given
   // S
   var connected: Set[int]
   var readLibs: Set[int]
@@ -128,6 +134,7 @@ module srs26_reuse_guardrails {
     lastUndoSteps' = 0,
     lastWorld' = { turn: false, moving: false, onPage: true, assets: ASSETS.mapBy(a => "same") },
     repApplied' = Set(), repSkipped' = Set(), repFailed' = Set(),
+    sent' = Set(), sentHidden' = false, sentBesideGroup' = false,
     connected' = Set(0), readLibs' = Set(), claim' = "", claimWasFull' = false,
   }
 
@@ -143,7 +150,9 @@ module srs26_reuse_guardrails {
     lastUndoSteps' = lastUndoSteps, lastWorld' = lastWorld,
     repApplied' = repApplied, repSkipped' = repSkipped, repFailed' = repFailed,
   }
+  action keepSent = all { sent' = sent, sentHidden' = sentHidden, sentBesideGroup' = sentBesideGroup }
   action keepSearch = all {
+    keepSent,
     connected' = connected, readLibs' = readLibs, claim' = claim, claimWasFull' = claimWasFull,
   }
 
@@ -300,10 +309,25 @@ module srs26_reuse_guardrails {
     keepWorld, keepFound, keepIgnored, keepFix, keepLast, keepSearch,
   }
 
+  // A: findings go to the agent, by the user's request or by the Send switch. The mutant looks only at
+  // the findings ignored one by one, so those of an ignored group are still given.
+  action giveToAgent = {
+    val given = found.filter(k => if (G_SEND) not(isIgnored(k)) else not(ignored.contains(k)))
+    all {
+      given != Set(),
+      sent' = given, sentHidden' = given.exists(k => isIgnored(k)),
+      sentBesideGroup' = (found.exists(k => LAYERS.contains(k.target) and ignoredGroups.contains(k.value))
+        and given.exists(k => not(isIgnored(k)))),
+      connected' = connected, readLibs' = readLibs, claim' = claim, claimWasFull' = claimWasFull,
+      lastKind' = lastKind,
+      keepDesign, keepWorld, keepFound, keepIgnored, keepFix, keepLast,
+    }
+  }
+
   // S
   action search(c: Set[int], r: Set[int]): bool = all {
     connected' = c, readLibs' = r.intersect(c), claim' = "", claimWasFull' = false, lastKind' = lastKind,
-    keepDesign, keepWorld, keepFound, keepIgnored, keepFix, keepLast,
+    keepDesign, keepWorld, keepFound, keepIgnored, keepFix, keepLast, keepSent,
   }
   // The empty state of the list, when there is no visible finding.
   action showEmpty = {
@@ -313,7 +337,7 @@ module srs26_reuse_guardrails {
       claim' = if (full or not(G_PARTIAL)) "none" else "none-in-checked",
       claimWasFull' = full,
       connected' = connected, readLibs' = readLibs, lastKind' = lastKind,
-      keepDesign, keepWorld, keepFound, keepIgnored, keepFix, keepLast,
+      keepDesign, keepWorld, keepFound, keepIgnored, keepFix, keepLast, keepSent,
     }
   }
 
@@ -337,7 +361,7 @@ module srs26_reuse_guardrails {
       openPreview(LAYERS, a), openPreview(ls, a), openPreview(Set(l), a), closePreview,
       click(LAYERS, a, Set()), click(ls, a, ls), click(Set(l), a, Set()),
       apply(Set()), apply(ls), place, finish(Set()), finish(ls),
-      undo, search(lib, lib), search(lib, Set(a)), showEmpty,
+      undo, giveToAgent, search(lib, lib), search(lib, Set(a)), showEmpty,
     }
   }
 
@@ -392,6 +416,8 @@ module srs26_reuse_guardrails {
   // FR-4.5
   val ignored_hidden = visible.intersect(ignored) == Set()
   val group_hidden = visible.forall(k => not(LAYERS.contains(k.target) and ignoredGroups.contains(k.value)))
+  // FR-4.5, FR-6.6: what the user hid, one by one or as a group, is not given to the agent.
+  val hidden_not_sent = not(sentHidden)
   // FR-1.3, FR-4.4: a check never lists a target that was linked when it ran.
   val linked_not_listed = found.forall(k => atCheck.get(k.target).link == 0)
   // FR-4.6
@@ -401,7 +427,7 @@ module srs26_reuse_guardrails {
     applied_unchanged, keeps_other_link, lossless_loses_nothing, only_named_changed, one_asset_per_fix,
     no_ignored_named, one_undo, no_fix_in_turn, no_fix_in_move, no_fix_off_page, only_own_assets,
     no_dead_link, no_changed_asset, failed_kept, no_leftover, report_exact, ignored_hidden, group_hidden,
-    linked_not_listed, no_false_none,
+    hidden_not_sent, linked_not_listed, no_false_none,
   }
 
   // Reachability witnesses: each must be VIOLATED, which shows that the state named is reached.
@@ -419,6 +445,7 @@ module srs26_reuse_guardrails {
   val w_fixed_then_checked = not(fixRan and repApplied != Set() and repApplied.forall(l => atCheck.get(l).link == 1))
   val w_ignored_reappears = not(visible.exists(k => ignored.exists(g => g.target == k.target and g.value != k.value)))
   val w_group_hides_new = not(found.exists(k => ignoredGroups.contains(k.value) and not(ignored.contains(k))))
+  val w_sent_beside_group = not(sentBesideGroup)
   val w_none = not(claim == "none")
   val w_none_in_checked = not(claim == "none-in-checked")
 }
