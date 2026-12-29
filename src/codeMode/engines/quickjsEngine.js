@@ -14,7 +14,7 @@
 //                                  quickjs-emscripten + @jitl/quickjs-singlefile-mjs-release-sync)
 //       getTools()                 -> Promise<tool[]> | tool[] (default: lazy scriptableTools)
 //       now, setTimer, clearTimer  clock and timers
-//       maxStackBytes              QuickJS stack limit (default 128 KiB, see MAX_STACK_BYTES)
+//       maxStackBytes              QuickJS stack limit (default 64 KiB, see MAX_STACK_BYTES)
 //       onTeardown(info)           called after every run: { disposed, error?, poisoned }
 //   quickjsEngine                  default instance
 //   registerQuickjsEngine(registry?) -> unregister   adds quickjsEngine to the default registry
@@ -57,8 +57,12 @@ import { registerEngine } from './selectEngine.js';
 export const QUICKJS_ENGINE_ID = 'quickjs';
 /** Model line = QuickJS stack line - WRAPPER_LINE_OFFSET (wrapper is `(async () => {\n`). */
 export const WRAPPER_LINE_OFFSET = 1;
-/** QuickJS stack limit. 512 KiB overflowed the host (wasm) stack in Node before QuickJS noticed. */
-export const MAX_STACK_BYTES = 128 * 1024;
+/**
+ * QuickJS stack limit. It must be reached before the host (wasm) stack runs out: a host overflow
+ * poisons the module and leaks a runtime. 512 KiB overflowed in Node, and so did 128 and 96 KiB
+ * with JSON.stringify of a deeply nested value; at 64 KiB QuickJS reports its own stack overflow.
+ */
+export const MAX_STACK_BYTES = 64 * 1024;
 /** How long teardown waits for host calls still in flight before SCRIPT_END. */
 export const INFLIGHT_GRACE_MS = 2_000;
 /** SCRIPT_BEGIN watchdog = timeoutMs + this. */
