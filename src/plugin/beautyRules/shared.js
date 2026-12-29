@@ -26,6 +26,9 @@ export const TOLERANCES = Object.freeze({
   q8: Object.freeze({ near: 2 }),
   q9: Object.freeze({ warn: 24, hint: 44, textWarn: 10, textHint: 12, mobile: 480 }),
   q10: Object.freeze({ zone: 2, slackMin: 2, slackFrac: 0.25 }),
+  // SRS-28 D-4
+  q11: Object.freeze({ colour: 2, hair: 0.5, near: 1, minSize: 80, bandMin: 24, gap: 16, maxGap: 64, peerRatio: 2, strokeMin: 0.1, maxCards: 200, maxChildren: 200, maxRuns: 32 }),
+  q12: Object.freeze({ pad: 16, padControl: 8, maxPad: 32, controlHeight: 80, maxTexts: 300, maxChildren: 200 }),
 });
 
 /** Per-rule shallow merge of `overrides` over TOLERANCES; the result is frozen. */

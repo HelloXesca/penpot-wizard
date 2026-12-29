@@ -1,0 +1,32 @@
+/* SRS-24 FR-12.4. Nothing has a fixed width, so it holds at 320 px. */
+.note {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 12px 8px;
+  padding: 12px;
+  border: 1px solid var(--background-quaternary);
+  border-radius: 10px;
+  background: var(--background-primary);
+  color: var(--foreground-primary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.title { margin: 0; font-size: 13px; line-height: 18px; }
+.line { display: flex; gap: 8px; margin: 0; overflow-wrap: anywhere; }
+.line span { min-width: 0; }
+.icon { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.button {
+  align-self: flex-start;
+  font: inherit;
+  color: var(--foreground-secondary);
+  background: transparent;
+  border: 1px solid var(--background-quaternary);
+  border-radius: 6px;
+  padding: 0 10px;
+  line-height: 22px;
+  cursor: pointer;
+}
+.button:hover { background-color: var(--background-quaternary); color: var(--foreground-primary); }
+.button:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(106, 154, 132, 0.45); }

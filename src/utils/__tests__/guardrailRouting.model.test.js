@@ -1,9 +1,10 @@
 // SRS-20 AC-4, AC-5, AC-6, AC-7 model test (FR-5.1, FR-5.2, FR-5.3, FR-5.4, FR-5.9, FR-6.1, FR-6.2, FR-6.3).
 // Invariants of specs/quint/srs20_guardrails_settings.qnt run against the real routing code:
-//   inv_drawRouting, inv_requestRouting, inv_endRouting, inv_extraTurn, inv_runGate (and the Show me route, FR-5.2).
+//   inv_drawRouting, inv_requestRouting, inv_endRouting, inv_extraTurn, inv_runGate (and the Show me route, FR-5.2,
+//   SRS-24 FR-6.8 routeShowSpec).
 // The ORACLE below is written from the Quint defs (typeOk, ruleActive, routeDrawSpec, routeReqSpec, routeEndSpec,
-// lockedSpec, produce's ok). It does not use guardrailRouting.js; that module is the code under test.
-// Bounds: part 1 is exhaustive per rule (all 35 rules, every assignment of the rule's live switches, 4 type combinations,
+// routeShowSpec, produce's ok). It does not use guardrailRouting.js; that module is the code under test.
+// Bounds: part 1 is exhaustive per rule (all 43 rules, every assignment of the rule's live switches, 4 type combinations,
 // 4 (Decisions, key) combinations); part 2 is 3,000 seeded whole states of the model's five rules (B-1, B-6, B-7,
 // J:overlap, J:structure). A passing bounded check is evidence, not proof.
 import '@/stores/__tests__/beautyMemoryStorage'
@@ -11,7 +12,7 @@ import { describe, it, expect } from 'vitest'
 import { GUARDRAIL_RULES, ruleById, LEVELS, COLUMNS } from '@/utils/guardrailRules'
 import { emptyGuardrailsV2, withTypeOn, withLevelSwitch } from '@/utils/guardrailSettings'
 import {
-  routeDraw, routeRequest, routeEnd, routeShow, ruleActive, typeOk, ruleRuns, opinionGate, lintRuleIds, askSet,
+  routeDraw, routeRequest, routeEnd, routeShow, ruleActive, typeOk, ruleRuns, opinionGate, lintRuleIds, askSet, showListEnabled,
 } from '@/utils/guardrailRouting'
 import { eligibleSuggestions, allFindingsForCheck } from '@/utils/beautySuggestions'
 import { collectJudgements } from '@/utils/judgeBlock'
@@ -23,17 +24,15 @@ import { fnd, judged, breakerRow, pairRow, runOf, CONTEXT, SCREEN } from './judg
 const reported = (r, l) => ruleById(r).reports.includes(l)
 const confirmed = (r, l) => ruleById(r).confirmed.includes(l)
 const isLint = (r) => ruleById(r).type === 'lint'
-const needsJudge = (r, l) => !isLint(r) || confirmed(r, l)
-const lockedSpec = (c, r, l) => c === 'show' && needsJudge(r, l)
-const live = (r) => { const out = []; for (const l of LEVELS) for (const c of COLUMNS) if (reported(r, l) && !lockedSpec(c, r, l)) out.push([c, l]); return out }
+const live = (r) => { const out = []; for (const l of LEVELS) for (const c of COLUMNS) if (reported(r, l)) out.push([c, l]); return out }
 const swGet = (sw, c, r, l) => sw[`${c}|${r}|${l}`] === true
 const O = {
   typeOk: (ty, r, l) => ty[ruleById(r).type] && (!confirmed(r, l) || ty.opinion),
-  ruleActive: (sw, r) => LEVELS.some((l) => COLUMNS.some((c) => reported(r, l) && !lockedSpec(c, r, l) && swGet(sw, c, r, l))),
+  ruleActive: (sw, r) => LEVELS.some((l) => COLUMNS.some((c) => reported(r, l) && swGet(sw, c, r, l))),
   draw: (sw, ty, r, l) => reported(r, l) && O.typeOk(ty, r, l) && swGet(sw, 'send', r, l),
   req: (sw, ty, r, l) => O.typeOk(ty, r, l) && O.ruleActive(sw, r) && reported(r, l),
   end: (sw, ty, r, l) => reported(r, l) && O.typeOk(ty, r, l) && swGet(sw, 'end', r, l),
-  show: (sw, ty, r, l) => reported(r, l) && ty.lint && isLint(r) && swGet(sw, 'show', r, l),
+  show: (sw, ty, r, l) => reported(r, l) && O.typeOk(ty, r, l) && swGet(sw, 'show', r, l),
   ok: (sw, ty, ctx, r) => ty[ruleById(r).type] && O.ruleActive(sw, r) && (isLint(r) || (ty.opinion && ctx.decisionsEnabled && ctx.primaryKeyValid)),
 }
 
@@ -51,7 +50,7 @@ const CTXS = [true, false].flatMap((d) => [true, false].map((k) => ({ decisionsE
 
 describe('SRS-20 AC-5 routing against the Quint model, exhaustive per rule (FR-5.1, FR-5.2, FR-5.3, FR-5.9, FR-6.1, FR-6.2)', () => {
   it('SRS-20 AC-5: every rule, every assignment of its live switches, 4 type combinations, 4 (Decisions, key) combinations', () => {
-    expect(GUARDRAIL_RULES.length).toBe(35)
+    expect(GUARDRAIL_RULES.length).toBe(43)
     let cases = 0
     let witnessConfirmed = 0
     const bad = []
@@ -188,6 +187,13 @@ function run(seed, mutant = null) {
   const showWant = new Set(openLint.filter((f) => O.show(sw, ty, f.rule, f.level)).map(keyOf))
   if (!setsEqual(showGot, showWant)) violations.add('inv_showRouting')
 
+  // the row under the message box (SRS-24 FR-11.1, showListSpec): the other lint rules are switched off first
+  const onlyFive = GUARDRAIL_RULES.filter((x) => x.type === 'lint' && !FIVE.includes(x.id))
+    .reduce((v, x) => x.reports.reduce((w, l) => withLevelSwitch(w, x.id, l, 'show', false), v), v2)
+  const rowWant = FIVE.some((id) => isLint(id) && LEVELS.some((l) => O.show(sw, ty, id, l)))
+  if (showListEnabled(onlyFive) !== rowWant) violations.add('inv_listLint')
+  if (!rowWant && FIVE.some((id) => !isLint(id) && LEVELS.some((l) => O.show(sw, ty, id, l)))) seen.opinionShownNoList = true
+
   // run gate
   const lintWant = GUARDRAIL_RULES.filter((x) => x.type === 'lint' && FIVE.includes(x.id) && O.ok(sw, ty, ctx, x.id)).map((x) => x.id).sort()
   const lintGot = lintRuleIds(v2).filter((id) => FIVE.includes(id)).sort()
@@ -210,7 +216,7 @@ describe('SRS-20 AC-5 routing against the Quint model, whole states (inv_drawRou
       Object.assign(seen, r.seen)
     }
     expect([...all]).toEqual([])
-    for (const k of ['drawHeldBack', 'hintOnRequest', 'ruleOffHeld', 'confirmedEnd', 'opinionEnd', 'openNoExtra']) expect(seen[k], `witness ${k}`).toBe(true)
+    for (const k of ['drawHeldBack', 'hintOnRequest', 'ruleOffHeld', 'confirmedEnd', 'opinionEnd', 'openNoExtra', 'opinionShownNoList']) expect(seen[k], `witness ${k}`).toBe(true)
   })
 
   it('SRS-20 AC-5: non-vacuity, a wrong route breaks its invariant', () => {

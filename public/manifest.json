@@ -1,6 +1,6 @@
 {
   "name": "AI Wizard for Penpot",
-  "description": "An AI-powered chat assistant for Penpot",
+  "description": "AI Wizard for Penpot is a free, open source Penpot plugin: you chat with AI agents that draw editable screens and design systems on your canvas, using your own OpenAI or OpenRouter key.",
   "code": "plugin.js",
   "icon": "icon.svg",
   "permissions": [

@@ -12,7 +12,8 @@ import {
   getMetadataById,
   incrementMessageCount,
   updateTitleAndSummary,
-  getMetadataByAgent
+  getMetadataByAgent,
+  deleteConversationMetadata
 } from './conversationsMetadataStore';
 
 // Active conversation store
@@ -22,6 +23,8 @@ import {
   clearActiveConversation,
   addMessageToActive,
   getActiveMessages,
+  getKeptConversationIds,
+  forgetConversation,
   $activeConversationFull
 } from './activeConversationStore';
 
@@ -68,9 +71,10 @@ import { $combinedAgents } from './agentsStore';
 // Messages storage utilities
 import {
   deleteConversationData,
-  saveMessagesToStorage,
   loadMessagesFromStorage
 } from '@/utils/messagesStorageUtils';
+import { writeWithRoom, MESSAGES_PREFIX } from '@/utils/chatRoom';
+import { noteNotStarted } from './storageNoticeStore';
 
 // Message conversion for AI SDK
 import { convertMessagesForAgent } from '@/utils/messagesForAgentUtils';
@@ -88,25 +92,63 @@ const SUMMARY_UPDATE_INTERVAL = 5;
  */
 
 /**
+ * SRS-33 FR-6: everything a new conversation writes, as one try. When a part fails, what this try did is undone and
+ * the error is thrown.
+ * @returns The new conversation ID
+ */
+const openNewConversation = (agentId) => {
+  const previousConversationId = $activeConversationId.get();
+  const previousAgentId = $activeAgent.get();
+  let conversationId;
+  try {
+    conversationId = createConversationMetadata(agentId);
+    localStorage.setItem(`${MESSAGES_PREFIX}${conversationId}`, '[]');
+    setActiveAgent(agentId); // needed for streaming
+    loadActiveConversation(conversationId); // last: the chat shows only when all of it is stored
+    return conversationId;
+  } catch (error) {
+    // Free the room first, then put the pointers back. No step may hide the first error.
+    const undo = (step) => {
+      try {
+        step();
+      } catch (undoError) {
+        console.error('Could not undo a new conversation:', undoError);
+      }
+    };
+    if (conversationId) {
+      undo(() => localStorage.removeItem(`${MESSAGES_PREFIX}${conversationId}`));
+      undo(() => deleteConversationMetadata(conversationId));
+    }
+    undo(() => {
+      if ($activeAgent.get() !== previousAgentId) setActiveAgent(previousAgentId);
+    });
+    undo(() => {
+      if ($activeConversationId.get() === previousConversationId) return;
+      if (previousConversationId) loadActiveConversation(previousConversationId);
+      else clearActiveConversation();
+    });
+    throw error;
+  }
+};
+
+/**
  * Creates a new conversation and streams the agent's greeting
  * Adds a hidden system message asking the agent to greet and introduce itself and streams response
  * @param agentId - The agent ID
- * @returns The new conversation ID
+ * @returns The new conversation ID, or null when the storage has no room for it
  */
 export const createNewConversation = async (agentId) => {
-  // 1. Create metadata
-  const conversationId = createConversationMetadata(agentId);
+  // 1. Store it and open it, making room if needed; the chat just left is never removed for it
+  let conversationId;
+  const { ok } = writeWithRoom(() => {
+    conversationId = openNewConversation(agentId);
+  }, { keep: getKeptConversationIds() });
+  if (!ok) {
+    noteNotStarted();
+    return null;
+  }
 
-  // 2. Create empty messages storage
-  saveMessagesToStorage(conversationId, []);
-
-  // 3. Load as active conversation
-  loadActiveConversation(conversationId);
-
-  // 4. Set active agent (needed for streaming)
-  setActiveAgent(agentId);
-
-  // 5. Add system message (hidden) and stream agent's greeting
+  // 2. Add system message (hidden) and stream agent's greeting
   await addMessageAndStreamResponse('system', GREETING_SYSTEM_MESSAGE, true);
 
   return conversationId;
@@ -663,6 +705,7 @@ Response:`
 export const deleteConversation = (conversationId) => {
   // 1. Delete messages + metadata
   deleteConversationData(conversationId);
+  forgetConversation(conversationId); // SRS-33 FR-2.2
 
   // 2. If deleting active conversation, clear active
   const activeId = $activeConversationId.get();

@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm'
 import { isLocalImageSrc } from '@/utils/imageSources'
 import { linkInfo } from '@/utils/linkInfo'
 import { mermaidSourceOf } from '@/utils/mermaidLoader'
+import { rehypeColourSwatches } from '@/utils/rehypeColourSwatches'
 import MermaidDiagram from './MermaidDiagram'
 import styles from './SafeMarkdown.module.css'
 
@@ -76,13 +77,21 @@ const finalComponents = {
 
 const remarkPlugins = [remarkGfm]
 
+// SRS-31: swatches next to hex codes, in final messages only (FR-31.4.1).
+const finalRehypePlugins = [[rehypeColourSwatches, { className: styles.hexColour, swatchClassName: styles.swatch }]]
+
 // react-markdown drops data: URLs by default; keep them (and blob:) for image sources only.
 const urlTransform = (url, key) => (key === 'src' && isLocalImageSrc(url) ? url : defaultUrlTransform(url))
 
 /** Chat Markdown, with GFM (tables, strikethrough, task lists, autolinks). Raw HTML is not rendered (react-markdown's default). */
 export default function SafeMarkdown({ children, streaming = false }) {
   return (
-    <ReactMarkdown remarkPlugins={remarkPlugins} components={streaming ? components : finalComponents} urlTransform={urlTransform}>
+    <ReactMarkdown
+      remarkPlugins={remarkPlugins}
+      rehypePlugins={streaming ? undefined : finalRehypePlugins}
+      components={streaming ? components : finalComponents}
+      urlTransform={urlTransform}
+    >
       {children}
     </ReactMarkdown>
   )

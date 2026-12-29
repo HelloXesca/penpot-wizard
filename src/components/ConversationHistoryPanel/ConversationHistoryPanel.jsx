@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { useStore } from '@nanostores/react';
 import { TrashIcon } from '@heroicons/react/24/outline';
-import { $conversationsMetadata } from '@/stores/conversationsMetadataStore';
+import { $conversationsMetadata, conversationLabel } from '@/stores/conversationsMetadataStore';
 import { $activeConversationId } from '@/stores/activeConversationStore';
 import { $penpotTheme } from '@/stores/penpotStore';
 import {
@@ -78,7 +78,7 @@ function ConversationHistoryPanel({ isOpen, onClose }) {
                 >
                   <div className={styles.itemContent}>
                     <div className={styles.itemSummary} title={conversation.summary || undefined}>
-                      {conversation.title || conversation.summary || 'New conversation'}
+                      {conversationLabel(conversation)}
                       {conversation.title && conversation.summary && (
                         <span className={styles.itemSummarySubtitle}> — {conversation.summary}</span>
                       )}

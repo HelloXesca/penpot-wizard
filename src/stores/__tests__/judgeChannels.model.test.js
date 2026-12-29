@@ -10,7 +10,7 @@
 //   inv_oneJudge     FR-2.3  every request of a run has the judge that was set when the run started
 // Bounds: 300 seeds x 14 steps. A passing bounded check is evidence, not proof.
 import '@/stores/__tests__/beautyMemoryStorage'
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest'
 
 // SRS-20 FR-7: these tests are not about pictures; the picture path would load lookAtTool and leave timers behind
 vi.mock('@/utils/guardrailPicture', async (orig) => ({ ...(await orig()), guardrailPictureFor: async () => ({}) }))
@@ -41,6 +41,8 @@ const tick = () => new Promise((r) => setTimeout(r, 0))
 
 let fetchStub
 beforeEach(() => { fetchStub = noNetwork(vi) })
+// nanostores unmounts a persistent store 1 s after its last read; let that happen before jsdom is torn down
+afterAll(() => new Promise((r) => setTimeout(r, 1100)))
 afterEach(() => {
   expect(fetchStub).not.toHaveBeenCalled()
   vi.unstubAllGlobals()

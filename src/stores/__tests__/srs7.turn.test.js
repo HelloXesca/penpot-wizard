@@ -31,6 +31,7 @@ vi.mock('@/stores/activeConversationStore', async () => {
   const { atom } = await import('nanostores')
   return {
     $activeConversationId: atom('conv'), $activeConversationFull: atom({ id: 'conv' }),
+    $activeConversationMessages: atom([]), setReviewClaimer: () => {}, patchMessageReviews: () => {}, // SRS-24 FR-10
     loadActiveConversation: vi.fn(), clearActiveConversation: vi.fn(),
     addMessageToActive: (m) => { added.push(m); return `id${added.length}` }, getActiveMessages: () => [],
   }

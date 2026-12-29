@@ -29,7 +29,14 @@ const model = new MockLanguageModelV3({
 vi.mock('@/utils/modelUtils', () => ({ createModelInstance: vi.fn(() => model) }))
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/utils/streamingMessageUtils', () => ({ StreamHandler: class {} }))
-vi.mock('@/stores/activeConversationStore', () => ({ getActiveConversationId: () => 'conv' }))
+vi.mock('@/stores/activeConversationStore', async () => {
+  const { atom } = await import('nanostores')
+  return {
+    getActiveConversationId: () => 'conv',
+    $activeConversationId: atom('conv'), $activeConversationMessages: atom([]), // SRS-24 FR-10: read by aiReviewStore
+    setReviewClaimer: () => {}, patchMessageReviews: () => {},
+  }
+})
 vi.mock('@/utils/pluginUtils', () => ({ sendMessageToPlugin: vi.fn() }))
 
 const { createAgentInstance, $agentsData, setActiveAgent } = await import('@/stores/agentsStore')

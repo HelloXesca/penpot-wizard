@@ -104,7 +104,7 @@ describe('SRS-14 AC-7: the breakdown (FR-7.2 to FR-7.4)', () => {
     add({ id: 'a', cost: 0.2, costSource: 'provider', tag: 'beauty-review' })
     render()
     act(() => button().click())
-    expect(q('[role="dialog"]').textContent).toContain('Beauty review answers: $0.20 (included above)')
+    expect(q('[role="dialog"]').textContent).toContain('Agent answers to Page check: $0.20 (included above)')
   })
 })
 

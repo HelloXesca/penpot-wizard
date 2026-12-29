@@ -77,3 +77,11 @@ describe('SRS-15 AC-7 / AC-8 storage', () => {
     expect(st.getItem('other')).toBe('1')
   })
 })
+
+describe('SRS-24 AC-15 an ignored Opinion finding (FR-6.5)', () => {
+  it('SRS-24 AC-15: a six-item ignored row survives save and load', () => {
+    const row = ['J:structure@A', 'J:structure', 'warning', 'not-a-problem', 5, 'Screen A']
+    saveFile('f1', { ...emptyFile(), ignored: [row] })
+    expect(loadFile('f1').ignored).toEqual([row])
+  })
+})

@@ -159,7 +159,7 @@ So the total is complete only when every call in the conversation finished and u
 - **FR-5.3** Totals are computed from the ledger (single source of truth) and kept up to date as entries arrive.
 
 ### FR-6: Saving
-- **FR-6.1** The ledger is saved in `localStorage` as `usage_v1_<conversation id>`, after each entry and when the conversation is saved. Deleting the conversation deletes it.
+- **FR-6.1** The ledger is saved in `localStorage` as `usage_v1_<conversation id>`, after each entry and when the conversation is saved. Deleting the conversation deletes it. Amended by [SRS-33](srs-33.md): the same when it removes a conversation to make room, and the ledger comes back with a conversation that is put back.
 - **FR-6.2** Opening a conversation reads its ledger and rebuilds the totals from it. Conversations from before this SRS have no ledger and show "No cost data for earlier messages".
 - **FR-6.3** A ledger keeps at most 2,000 entries. Past that, the oldest are folded into one entry per agent (`costSource` kept as the weakest of those folded: `unknown` over `estimate` over `provider`/`lookup`), so the totals do not change.
 
@@ -296,7 +296,7 @@ A passing bounded check is evidence, not proof. The bounds are those in the tabl
 | FR-1.5, FR-3.7 | `src/utils/imageUtils.js` calls `recordImageCall` (OpenRouter: `usage.cost` of the reply; OpenAI: `result.usage`) |
 | FR-2, FR-5, FR-6.2 | `src/stores/usageStore.js` (`$usageLedger`, `$usageSummary`, `recordUsage`, `updateUsageEntry`, `loadUsage`); `initUsageStore()` in `src/main.jsx` |
 | FR-5, FR-6.3, FR-7.1 | `src/utils/usageLedger.js` (`summarizeUsage`, `foldLedger`, `formatCost`) |
-| FR-6.1 | `src/utils/usageStorage.js`; `deleteConversationData` deletes the ledger |
+| FR-6.1 | `src/utils/usageStorage.js`; `deleteConversationData` deletes the ledger; `writeWithRoom` when SRS-33 removes a conversation |
 | FR-3.1 to FR-3.8 | `src/utils/usagePricing.js`; prices in `src/assets/openaiPrices.js`; the model picker's OpenRouter fetch fills the cache (`src/stores/settingsStore.js`) |
 | FR-7.1 to FR-7.5, NFR-4 | `src/components/Chat/Header/SessionCost.jsx` and `.module.css`, in `Header.jsx`; words in `src/utils/usageLabels.js` |
 | FR-7.6, D-2 | each stream sets a cost key (`setCostContext`) that its entries and its assistant messages carry; `AgentBadge.jsx` shows the answer's cost |
