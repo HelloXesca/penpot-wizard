@@ -142,8 +142,8 @@ export const GUARDRAILS_INDEX_URL = 'https://aipenpotwizard.app/guardrails';
 export const ruleUrl = (id) => `${GUARDRAILS_INDEX_URL}/rules/${ruleSlug(id)}`;
 
 /** FR-13.7, D-20: add a slug when its page is approved and published; drop the list when every rule has a page. */
-// D-20: 35 of the 43 pages are published (approved by the product owner, 2026-12-21). The six rules of SRS-24 FR-9.9 and
-// q-11 and q-12 (SRS-28) are not (the website is another repository), so their link opens their topic on the index.
+// D-20: all 43 rules are listed, the same list as the website's content/guardrails/published.json. The first 35 pages went
+// live on 2026-12-21; the six of SRS-24 FR-9.9 and q-11 and q-12 (SRS-28) are on the website's develop branch (2026-12-29).
 export const PUBLISHED_RULE_SLUGS = Object.freeze([
   'b-3',
   'b-6',
@@ -161,11 +161,13 @@ export const PUBLISHED_RULE_SLUGS = Object.freeze([
   'j-structure',
   'j-pragnanz',
   'j-focal-point',
+  'j-main-action',
   'b-4',
   'b-5',
   'q-9',
   'j-unreadable',
   'j-figure-ground',
+  'j-cut-off',
   'b-8',
   'j-clash',
   'j-colour',
@@ -176,10 +178,16 @@ export const PUBLISHED_RULE_SLUGS = Object.freeze([
   'q-6',
   'q-7',
   'q-10',
+  'q-11',
+  'q-12',
   'j-overlap',
   'j-broken',
   'j-engagement',
   'j-craft',
+  'j-placeholder',
+  'j-uneven',
+  'j-stray',
+  'j-stretched',
 ]);
 
 /** The link a rule's info icon opens: its own page when published, else its topic on the index. */
