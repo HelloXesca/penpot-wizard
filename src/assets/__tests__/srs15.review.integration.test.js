@@ -153,7 +153,7 @@ describe('SRS-15 AC-19 the review round with the real agent', () => {
 
     // the chat shows one line, not the block
     const c = renderHistory(messages)
-    expect(c.textContent).toContain('Beauty review: 1 suggestion sent to the agent')
+    expect(c.textContent).toContain('Page check: 1 suggestion sent to the agent')
     expect(c.textContent).not.toContain('<beauty-suggestions>')
     expect(c.textContent).toContain('I made the card.')
 

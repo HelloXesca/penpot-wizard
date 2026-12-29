@@ -16,7 +16,10 @@ const sent = []
 vi.mock('@/stores/conversationActionsStore', () => ({ sendUserMessage: async (t) => { sent.push(t) } }))
 vi.mock('@/stores/activeConversationStore', async () => {
   const { atom } = await import('nanostores')
-  return { $activeConversationFull: atom({ id: 'conv' }) }
+  return {
+    $activeConversationFull: atom({ id: 'conv' }), $activeConversationId: atom('conv'), $activeConversationMessages: atom([]),
+    setReviewClaimer: () => {}, patchMessageReviews: () => {},
+  }
 })
 vi.mock('../LevelPicker', () => ({ default: () => null }))
 

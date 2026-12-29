@@ -106,7 +106,7 @@ SRS-15's definitions apply (unit, part, role, owner, finding, warning, hint). Ne
 - **FR-3.1 Pairs.** For each framed unit (any role but icon) and each of its visible parts that is not its background: each of the four insets.
 - **FR-3.2 The rule.** A warning when an inset `d` has `eps < d < lo` (D-3: `lo` = 8 px; 4 px when the unit is a control). Full bleed (`d ≤ eps`) and clear margins are quiet. Free edges of texts are not checked (FR-2.1).
 - **FR-3.3** One finding per part, naming every crowded side.
-- **FR-3.4 Message and fix.** `"<part>" is <d> px from the <side> edge of "<unit>"`. Fix: `Move it to <m> px from the edge, or make it touch the edge`, where `m` is the unit's most used margin (Q-1) when it is at least `lo`, else `lo`.
+- **FR-3.4 Message and fix.** `"<part>" is <d> px from the <side> edge of "<unit>"`. Fix: `Move it to <m> px from the edge, or make it touch the edge`, where `m` is the unit's most used margin (Q-1) when it is at least `lo`, else `lo` (see SRS-28 FR-6).
 
 ### FR-4: Rule Q-3, empty space in a box (warning)
 - **FR-4.1 Boxes.** Framed units of role card or section with at least one part besides the background. Not: B-1 containers; flex boards whose `justifyContent` (column) or `alignItems` (row) centres the content on the vertical axis; boxes with an image part covering at least 50% of the box (a hero or a photo card); boxes in a row of siblings of the same height (within 2 px), where equal heights are the point of a row.

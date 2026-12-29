@@ -51,6 +51,10 @@ export const BEAUTY_RULES = [
     description: 'On a mobile screen a control is smaller than 44 px (24 px at the very least), or a text is smaller than 12 px.' },
   { id: 'Q-10', group: 'quality', name: 'Nested corner radii', levels: ['hint'], show: true, suggest: true,
     description: 'A rounded box in the corner of a rounded box has a larger radius than concentric corners need.' },
+  { id: 'Q-11', group: 'quality', name: 'Merged surfaces', levels: ['warning'], show: true, suggest: true,
+    description: 'A card ends on, sticks out onto or touches an area or a card of its own colour, so an edge cannot be seen or cards look like one.' },
+  { id: 'Q-12', group: 'quality', name: "Text on the card's edge", levels: ['warning'], show: true, suggest: true,
+    description: 'A text starts or ends exactly on the visible edge of the card or box it sits on, with no padding.' },
 ];
 
 const BY_ID = new Map(BEAUTY_RULES.map((r) => [r.id, r]));
@@ -62,9 +66,9 @@ export function ruleInfo(id) {
   return BY_ID.get(id) ?? { id, group: 'beauty', name: String(id), levels: [], description: '', show: true, suggest: true };
 }
 
-/** FR-5.3: the name of a finding's rule. B-5 is called "Line length" when P4 marks it so. */
+/** FR-5.3: the name of a finding's rule. B-5 is called "Line length" when it measured characters per line. */
 export function ruleName(finding) {
-  if (finding?.rule === 'B-5' && finding?.measured?.kind === 'lineLength') return 'Line length';
+  if (finding?.rule === 'B-5' && Number.isFinite(finding.measured?.cpl)) return 'Line length';
   return ruleInfo(finding?.rule).name;
 }
 

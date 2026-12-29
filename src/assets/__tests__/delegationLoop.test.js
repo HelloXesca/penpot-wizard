@@ -22,7 +22,14 @@ vi.mock('@/stores/streamingMessageStore', () => ({
   getAbortSignal: () => undefined, setPendingHandoff: vi.fn(), abortCurrentStream: vi.fn(), isUserStopRequested: () => false,
   getTurnHolders: () => [], setTurnHolders: vi.fn(),
 }))
-vi.mock('@/stores/activeConversationStore', () => ({ getActiveConversationId: () => 'conv' }))
+vi.mock('@/stores/activeConversationStore', async () => {
+  const { atom } = await import('nanostores')
+  return {
+    getActiveConversationId: () => 'conv',
+    $activeConversationId: atom('conv'), $activeConversationMessages: atom([]), // SRS-24 FR-10: read by aiReviewStore
+    setReviewClaimer: () => {}, patchMessageReviews: () => {},
+  }
+})
 vi.mock('@/utils/streamingMessageUtils', () => ({
   StreamHandler: class {
     constructor(stream) { this.stream = stream }

@@ -2,7 +2,7 @@ import { useStore } from '@nanostores/react'
 import { CalculatorIcon, EyeIcon } from '@heroicons/react/24/outline'
 import {
   $guardrailsV2, $decisionsEnabled, $decisionModel, $primaryProvider, $openaiApiKey, $openrouterApiKey,
-  $isValidatedOpenai, $isValidatedOpenrouter,
+  $isValidatedOpenai, $isValidatedOpenrouter, $describeSeen,
 } from '@/stores/settingsStore'
 import { opinionGateNow } from '@/stores/guardrailRoutingStore'
 import { RULE_TYPES } from '@/utils/guardrailRules'
@@ -22,6 +22,7 @@ function useOpinionGate() {
 function RuleTypes({ onOpenModels }) {
   const v2 = useStore($guardrailsV2)
   const gate = useOpinionGate()
+  const describe = useStore($describeSeen)
   return (
     <section aria-labelledby="gr-types-h" className={styles.section}>
       <h4 id="gr-types-h" className={styles.sectionTitle}>Rule types</h4>
@@ -41,6 +42,21 @@ function RuleTypes({ onOpenModels }) {
               <p className={styles.cardText}>{type.purpose}</p>
               <p className={styles.cardFacts}>{type.facts}</p>
               {type.price && <p className={styles.cardFacts}>{type.price}</p>}
+              {/* SRS-24 FR-9.14: a stored choice, so it is there also while the type is off */}
+              {type.id === 'opinion' && (
+                <>
+                  <div className={styles.describe}>
+                    <Toggle
+                      state={describe ? 'on' : 'off'}
+                      label="Describe what the reviewer sees"
+                      describedBy="gr-describe-note"
+                      onToggle={() => $describeSeen.set(!describe)}
+                    />
+                    <span aria-hidden="true">Describe what the reviewer sees</span>
+                  </div>
+                  <p id="gr-describe-note" className={styles.cardFacts}>Adds what is seen and what seems to be missing. Off makes the first request of a run about two thirds smaller.</p>
+                </>
+              )}
               {type.id === 'opinion' && (
                 <p role="status" className={styles.status}>
                   {status && (

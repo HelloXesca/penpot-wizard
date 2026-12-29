@@ -4,6 +4,7 @@
 const OPAQUE_OPACITY = 0.9;
 const MAX_CONTEXT_CHILDREN = 300;
 const MAX_CHAIN_STEPS = 40;
+const SHADOW_MIN_OPACITY = 0.04;
 const HEX = /^#?([0-9a-f]{6})$/i;
 
 /** Run `fn` with penpot.flags.naturalChildOrdering = true (children bottom first), then restore it. */
@@ -90,7 +91,39 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
     type !== 'text' && type !== 'group' &&
     (hasImage || arr.some((f) => (Number.isFinite(f?.fillOpacity) ? f.fillOpacity : 1) >= OPAQUE_OPACITY && !!(f?.fillColor || f?.fillImage || f?.fillColorGradient)));
   node.content = type === 'text' || hasImage;
-  if (light) return node;
+  // strokes, and (SRS-28 FR-1.4) the shadows that can be seen; also read on a context shape when Q-11 or Q-12 runs: its edge may separate it from a card
+  const edges = () => {
+    if (needs.has('strokes') && type !== 'text' && type !== 'group') {
+      group(() => {
+        const out = [];
+        for (const s of Array.from(get('strokes', []) ?? []).slice(0, 4)) {
+          const width = Number(s?.strokeWidth);
+          if (!(width > 0)) continue;
+          const hex = hexOf(s.strokeColor);
+          out.push({ color: hex ? '#' + hex : null, opacity: Number.isFinite(s.strokeOpacity) ? s.strokeOpacity : 1, width });
+        }
+        if (out.length) node.strokes = out;
+      });
+    }
+    // SRS-28 FR-1.4: the shadows that can be seen, only on boards and rectangles (the shapes Q-11 and Q-12 take for a card)
+    if (needs.has('shadows') && (type === 'board' || type === 'rectangle')) {
+      group(() => {
+        const out = [];
+        for (const s of Array.from(get('shadows', []) ?? []).slice(0, 4)) {
+          if (!s || s.hidden === true) continue;
+          const alpha = Number.isFinite(s.color?.opacity) ? s.color.opacity : 1;
+          const size = [s.blur, s.spread, s.offsetX, s.offsetY].reduce((a, v) => a + (Number.isFinite(v) ? Math.abs(v) : 0), 0);
+          if (alpha < SHADOW_MIN_OPACITY || !(size > 0)) continue;
+          out.push({ inner: s.style === 'inner-shadow' });
+        }
+        if (out.length) node.shadows = out;
+      });
+    }
+  };
+  if (light) {
+    if (needs.has('shadows')) edges();
+    return node;
+  }
 
   if (type === 'text') {
     group(() => {
@@ -163,18 +196,7 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
   }
   if (type === 'group') group(() => { if (typeof shape.isMask === 'function' && shape.isMask()) node.masked = true; });
   if (needs.has('radius')) group(() => { node.borderRadius = orNull(num(get('borderRadius', NaN))); });
-  if (needs.has('strokes') && type !== 'text' && type !== 'group') {
-    group(() => {
-      const out = [];
-      for (const s of Array.from(get('strokes', []) ?? []).slice(0, 4)) {
-        const width = Number(s?.strokeWidth);
-        if (!(width > 0)) continue;
-        const hex = hexOf(s.strokeColor);
-        out.push({ color: hex ? '#' + hex : null, opacity: Number.isFinite(s.strokeOpacity) ? s.strokeOpacity : 1, width });
-      }
-      if (out.length) node.strokes = out;
-    });
-  }
+  edges();
   if (needs.has('tokens') && type !== 'group') {
     group(() => {
       const t = get('tokens', null);

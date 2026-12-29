@@ -1,19 +1,21 @@
 import { useState, useRef, useEffect } from 'react'
 import { useStore } from '@nanostores/react'
-import { $beautyLint, $beautyView, checkAgain } from '@/stores/beautyLintStore'
+import { $beautyLint, $beautyView, $beautyPage, checkAgain } from '@/stores/beautyLintStore'
 import { $guardrailsV2 } from '@/stores/settingsStore'
 import { showListEnabled } from '@/utils/guardrailRouting'
 import { isStandaloneMode } from '@/utils/standaloneUtils'
+import { PAGE } from '@/assets/reviewTexts'
 import BeautyList from './BeautyList'
+import { useAiBox } from './useAiBox'
 import styles from './BeautyRow.module.css'
 
-const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
-
-/** SRS-15 FR-5.1: the beauty check row under the message box. */
+/** SRS-15 FR-5.1, SRS-24 FR-11.2: the Page check row under the message box. */
 function BeautyRow({ focusMessageBox }) {
   const lint = useStore($beautyLint)
   const view = useStore($beautyView)
+  const page = useStore($beautyPage)
   const v2 = useStore($guardrailsV2)
+  const box = useAiBox()
   const [open, setOpen] = useState(false)
   const rowRef = useRef(null)
   const buttonRef = useRef(null)
@@ -34,61 +36,59 @@ function BeautyRow({ focusMessageBox }) {
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
+  // SRS-24 FR-11.1: the row needs a lint rule with Show me
   if (!showListEnabled(v2) || isStandaloneMode) return null
 
-  const { issues = 0, warnings, hints } = view.counts
   const hasResult = !!lint.result
   const anyHidden = view.ignored.length + view.dismissed.length > 0
-  const noFindings = issues + warnings + hints === 0
-  const counts = `${issues > 0 ? `${plural(issues, 'issue')}, ` : ''}${plural(warnings, 'warning')}, ${plural(hints, 'hint')}`
-  const summary = noFindings ? 'Beauty check: no findings' : `Beauty check: ${counts}`
-  const label = noFindings
-    ? 'Beauty check, no findings, open the list'
-    : `Beauty check, ${counts}, open the list`
+  const hasBox = box.lines.length > 0
+  const noFindings = view.issues.length + view.warnings.length + view.hints.length === 0
+  const listable = hasResult || anyHidden || hasBox
+  const at = {
+    selection: (lint.result?.scope.kind ?? lint.scope) === 'selection',
+    pageName: lint.result?.scope.pageName || page.name,
+  }
+  const summary = noFindings ? PAGE.none(at) : PAGE.row({ ...at, counts: view.counts })
 
-  const toggleButton = (
+  const toggle = (text) => (
     <button
       type="button"
       ref={buttonRef}
       className={styles.rowButton}
       aria-expanded={open}
       aria-controls="beauty-list"
-      aria-label={label}
+      aria-label={PAGE.openList(text)}
       onClick={() => setOpen(!open)}
     >
-      {summary}
+      {text}
     </button>
   )
-  const again = (text = 'Check again') => (
+  const again = (text = PAGE.checkAgain) => (
     <button type="button" className={styles.linkButton} onClick={() => checkAgain()}>{text}</button>
   )
+  // a state text with the old counts next to it; with no result the state text itself opens the list, so that
+  // nothing says "no findings" about a page that was not measured
+  const state = (text, action = null) => {
+    if (!listable) return <><span className={styles.muted}>{text}</span>{action}</>
+    if (!hasResult) return <>{toggle(text)}{action}</>
+    return <><span className={styles.muted}>{text}</span>{action}{toggle(summary)}</>
+  }
 
   let content
   if (lint.status === 'waiting') {
-    // the button stays, so the open list keeps a focus target for Escape (FR-5.5)
-    content = (
-      <>
-        <span className={styles.muted}>Checking after the agent finishes</span>
-        {hasResult && toggleButton}
-      </>
-    )
+    content = state(PAGE.waiting)
   } else if (lint.status === 'failed') {
+    content = state(PAGE.failed(at), again(PAGE.tryAgain))
+  } else if (!hasResult) {
+    content = state(PAGE.checking(at))
+  } else if (noFindings) {
     content = (
       <>
-        <span className={styles.muted}>Beauty check failed</span>
-        {again()}
-        {hasResult && toggleButton}
-      </>
-    )
-  } else if (!hasResult) content = <span className={styles.muted}>Checking…</span>
-  else if (noFindings && !anyHidden) {
-    content = (
-      <>
-        <span className={styles.muted}>{summary}</span>
+        {anyHidden || hasBox ? toggle(summary) : <span className={styles.muted}>{summary}</span>}
         {again()}
       </>
     )
-  } else content = toggleButton
+  } else content = toggle(summary)
 
   return (
     <div
@@ -99,8 +99,14 @@ function BeautyRow({ focusMessageBox }) {
       onKeyDown={(e) => { if (open && e.key === 'Escape') { e.preventDefault(); close() } }}
     >
       {content}
-      {open && hasResult && (
-        <BeautyList ref={listRef} onClose={close} onAsk={() => { setOpen(false); focusMessageBox?.() }} />
+      {open && listable && (
+        <BeautyList
+          ref={listRef}
+          onClose={close}
+          onAsk={() => { setOpen(false); focusMessageBox?.() }}
+          // the card takes the focus, so it is not moved back to the row
+          onShowInChat={() => setOpen(false)}
+        />
       )}
     </div>
   )

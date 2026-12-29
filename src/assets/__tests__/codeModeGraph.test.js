@@ -1,7 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/stores/agentsStore', () => ({ getAgentById: vi.fn(), setActiveAgent: vi.fn(), $activeAgent: {}, initializeAgents: vi.fn() }))
-vi.mock('@/stores/activeConversationStore', () => ({ getActiveConversationId: vi.fn() }))
+vi.mock('@/stores/activeConversationStore', async () => {
+  const { atom } = await import('nanostores')
+  return {
+    getActiveConversationId: vi.fn(),
+    $activeConversationId: atom('conv'), $activeConversationMessages: atom([]), // SRS-24 FR-10: read by aiReviewStore
+    setReviewClaimer: () => {}, patchMessageReviews: () => {},
+  }
+})
 vi.mock('@/stores/streamingMessageStore', () => ({ setPendingHandoff: vi.fn(), abortCurrentStream: vi.fn() }))
 vi.mock('@/utils/agentUtils', () => ({ queryAgent: vi.fn() }))
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
