@@ -9,6 +9,12 @@
 //        component per variant set.
 // - S-6: replaceColor to a library colour does nothing; hex to hex ignores case.
 // - Versions: findVersions is unsorted; pin() only works on autosaves.
+// - Comments (live, 2026-12-29): findCommentThreads returns the threads of the whole file from any
+//   page; thread.page is the page it was called on. thread.board depends on that page: the board if
+//   it is there, the all-zero id on bare canvas, and id '' for a board that is not there (another
+//   page, or deleted). addCommentThread stores the page it was called on but takes the frame id from
+//   the OPEN page. Setting thread.resolved shows on that object at once but is saved later
+//   (options.resolveDelayMs); a re-read before then returns the old value.
 //
 // createFakePenpot10(options) -> { penpot, calls, history, messages, emit(event, arg), ...helpers }
 
@@ -25,6 +31,7 @@ export const TOKEN_TYPES_17 = [
   'borderRadius', 'shadow', 'color', 'dimension', 'fontFamilies', 'fontSizes', 'fontWeights', 'letterSpacing',
   'number', 'opacity', 'rotation', 'sizing', 'spacing', 'borderWidth', 'textCase', 'textDecoration', 'typography',
 ];
+const ZERO_UUID = '00000000-0000-0000-0000-000000000000';
 const TOKEN_NAME_RE = /^[a-zA-Z0-9_-][a-zA-Z0-9$_-]*(\.[a-zA-Z0-9$_-]+)*$/;
 
 const FONTS = [
@@ -52,6 +59,7 @@ export function createFakePenpot10(options = {}) {
   const records = new Map();
   const views = new WeakMap();
   const pages = [];
+  const commentReads = { total: 0, active: 0, max: 0 };
   let activePageId = null;
 
   function newPage(name) {
@@ -273,13 +281,23 @@ export function createFakePenpot10(options = {}) {
         return b ? view(b.id).addRulerGuide(orientation, value) : rulerGuide(page.rulerGuides, orientation, value);
       },
       removeRulerGuide(g) { page.rulerGuides = page.rulerGuides.filter((x) => x !== g); },
-      addCommentThread(content, position) { note('page.addCommentThread'); return Promise.resolve(threadView(page, addThread(page, content, position, user))); },
-      removeCommentThread(tv) { page.threads = page.threads.filter((t) => t !== tv.__raw); return Promise.resolve(); },
-      findCommentThreads(c = {}) {
+      async addCommentThread(content, position) {
+        note('page.addCommentThread');
+        const t = addThread(page, content, position, user, { frameId: frameAt(activePage(), position) });
+        if (options.dropNewThreads) page.threads.pop(); // test setup: the write is lost
+        await options.onAddThread?.(t);
+        return threadView(page, t);
+      },
+      removeCommentThread(tv) { dropThread(tv.__raw); return Promise.resolve(); },
+      async findCommentThreads(c = {}) {
         note('page.findCommentThreads');
-        return Promise.resolve(page.threads
+        await options.onFindThreads?.();
+        // The whole file's threads, whatever page this is. Threads of removed pages disappear with
+        // the page (not verified in Penpot).
+        return pages.flatMap((p) => p.threads)
+          .sort((a, b) => a.seqNumber - b.seqNumber)
           .filter((t) => (c.showResolved ? true : !t.resolved) && (c.onlyYours ? t.owner.id === user.id : true))
-          .map((t) => threadView(page, t)));
+          .map((t) => threadView(page, t));
       },
     };
   }
@@ -303,22 +321,56 @@ export function createFakePenpot10(options = {}) {
     page.threads.push(t);
     return t;
   }
+  /** Id of the deepest board of the page that contains the position. */
+  function frameAt(page, position) {
+    const depth = (r) => (r.parentId ? 1 + depth(records.get(r.parentId)) : 0);
+    const hits = [...records.values()].filter((r) => !r.removed && !r.root && r.pageId === page.id && r.type === 'board'
+      && position.x >= r.x && position.x <= r.x + r.width && position.y >= r.y && position.y <= r.y + r.height);
+    return hits.sort((a, b) => depth(b) - depth(a))[0]?.id;
+  }
+  function dropThread(raw) {
+    pages.forEach((p) => { p.threads = p.threads.filter((x) => x !== raw); });
+  }
   function threadView(page, t) {
+    let written; // what this object was told, saved or not
     return {
       __raw: t,
       get seqNumber() { return t.seqNumber; },
       get owner() { return t.owner; },
-      get board() { return t.boardId ? view(t.boardId) : undefined; },
+      get board() {
+        if (!t.frameId || t.frameId === ZERO_UUID) return { id: ZERO_UUID, name: 'Root Frame', type: 'board' };
+        return live(t.frameId)?.pageId === page.id ? view(t.frameId) : { id: '', name: null, type: null };
+      },
+      get page() { return pageView(page); }, // the page it was asked from, not the thread's page
       get position() { return t.position; },
       set position(p) { t.position = p; },
-      get resolved() { return t.resolved; },
-      set resolved(r) { note('thread.resolved'); t.resolved = !!r; },
-      findComments() { return Promise.resolve(t.comments.map((c) => ({ ...c, remove() {} }))); },
+      get resolved() { return written ?? t.resolved; },
+      set resolved(r) {
+        note('thread.resolved');
+        written = !!r;
+        if (options.ignoreResolve) return; // never saved
+        const save = () => { t.resolved = !!r; };
+        if (options.resolveDelayMs) setTimeout(save, options.resolveDelayMs);
+        else save();
+      },
+      async findComments() {
+        note('thread.findComments');
+        commentReads.total += 1;
+        commentReads.active += 1;
+        commentReads.max = Math.max(commentReads.max, commentReads.active);
+        try {
+          await options.onFindComments?.(t);
+          await Promise.resolve();
+          return t.comments.map((c) => ({ ...c, remove() {} }));
+        } finally {
+          commentReads.active -= 1;
+        }
+      },
       reply(content) { note('thread.reply'); const c = { user, date: new Date(clock += 1000), content }; t.comments.push(c); return Promise.resolve(c); },
       remove() {
         note('thread.remove');
         if (t.owner.id !== user.id) throw new Error('Only the owner can remove a thread');
-        page.threads = page.threads.filter((x) => x !== t);
+        dropThread(t);
       },
     };
   }
@@ -812,7 +864,8 @@ export function createFakePenpot10(options = {}) {
     themesRaw: themes,
     versionsRaw: versions,
     addVersion,
-    addForeignThread(pageId, content) { return addThread(pageById(pageId), content, { x: 0, y: 0 }, otherUser); },
+    addForeignThread(pageId, content, extra = {}) { return addThread(pageById(pageId), content, { x: 0, y: 0 }, otherUser, extra); },
+    commentReads,
     threads: (pageId) => pageById(pageId).threads,
     /** SRS-19 test setup: a record under any parent on any page (use extra for hidden, name, ...) */
     childOf(parentId, type = 'rect', extra = {}) {

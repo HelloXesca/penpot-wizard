@@ -105,6 +105,16 @@ Library colour `Spike / S6 Red` `#E5484D` (stored on shapes as `#e5484d`):
 
 `addCommentThread` 0.24 s; the thread has `seqNumber`, `board`, `owner`, `position`, `resolved` and no `id`. `reply`, `findComments`, `findCommentThreads({ showResolved })`, `resolved = true` and `remove()` work.
 
+Later finding (2026-12-29, live Penpot, 20 threads on 8 pages): comment threads are per file (every page returns all of them) and `thread.page` is the page of the call. This replaces an earlier note of that day, which was wrong about `thread.board`:
+
+| `thread.board.id`, from the page `findCommentThreads` was called on | Meaning |
+|---|---|
+| real id | the board is on that page |
+| `00000000-0000-0000-0000-000000000000` | bare canvas, page unknown (from any page) |
+| `""` (name and type `null`) | pinned on a board that is not on that page: another page, or a deleted board |
+
+`thread.resolved = x` returns before it is saved: an immediate re-read showed the old value 2 times out of 3. `addCommentThread` stores the page it was called on but takes the frame id from the open page (Penpot's source; seen in the backend records of comments added to closed pages), so the tools add comments only to the open page.
+
 ## Extra: versions
 
 `saveVersion` 0.2 s; fields `label`, `createdBy`, `createdAt`, `isAutosave` (no id). `findVersions` returned versions unsorted; autosaves are labelled `internal/snapshot/<n>`. Setting `label` works. `pin()` on a named version fails: "Only auto-saved versions can be pinned". `remove()` works.
