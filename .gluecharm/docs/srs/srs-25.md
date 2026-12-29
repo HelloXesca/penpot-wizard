@@ -2,17 +2,18 @@
 
 **Document ID:** SRS-25
 **Title:** Design a design system, audit it, and move a wrongly placed one into its default place, with guardrails on the health of the system itself
-**Version:** 0.2
-**Status:** Draft. All decisions made by the product owner on 25 December 2026: every recommendation accepted (§8). No implementation yet. Formal model written and checked (§10). Version 0.2 applies the first review.
-**Last updated:** 2026-12-25
+**Version:** 0.3
+**Status:** Draft. All decisions of §8 were made by the product owner on 25 December 2026: every recommendation accepted. The points of §8.1, new in version 0.3, were accepted on 29 December 2026. No implementation yet. Formal models written and checked (§10).
+**Last updated:** 2026-12-29
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (skills, audit, relocation, rules); website (rule pages, SRS-20 FR-13)
-**Depends on:** SRS-26 v0.2 (findings about assets, FR-2.4, and the fix action contract, FR-3), SRS-8 (skills), SRS-10 (library, token, page and version tools), SRS-15 and SRS-20 (rules, settings, routing), SRS-19 and SRS-21 (Diagnosis panel). SRS-23 (search) helps and is not required (FR-6.6)
+**Depends on:** SRS-26 v0.3 (findings about assets, FR-2.4, and the fix action contract, FR-3), SRS-8 (skills), SRS-10 (library, token, page and version tools), SRS-15 and SRS-20 (rules, settings, routing), SRS-24 v1.2 (Page check, its groups, "Why it matters", "Ask the agent to fix these"), SRS-19 and SRS-21 (Diagnosis panel). SRS-23 (search) helps and is not required (FR-6.6)
 **Amends** (those documents are not edited yet):
 - SRS-19 NFR-2 and SRS-21 NFR-2, "the panel does not change the design": the panel can now start a move, save the home and settle an interrupted move, each on a click. Reading and the audit still write nothing.
 - SRS-21 FR-1.1: the "Layers" and "By surface" control gets a third option (FR-4.8).
 - SRS-20 FR-5.2, as SRS-26 FR-4.9 does: the audit report also shows findings whose Show me is off (FR-4.8). SRS-20 D-12, six topics: there are now eight (SRS-26 D-6).
 - SRS-15 FR-21.2: a finding about an asset has no layers, so "caused by the agent" is decided another way (FR-6.7).
+- SRS-24 FR-6.5 and FR-11.7: "Ask the agent to fix these" leaves out H-1 and names assets (FR-6.5). SRS-24 FR-11.1 and FR-11.2: Page check gets a part that is not about the page, and its line counts it apart (FR-4.8). SRS-24 Appendix A: ten more effects (FR-6.8).
 - SRS-23 FR-2.4: a move by the user also marks the open file's source dirty (FR-5.6).
 
 **Source:** the product owner's request of 25 December 2026, and [`docs/penpot-research/researchdesigner.md`](../../../docs/penpot-research/researchdesigner.md)
@@ -20,6 +21,18 @@
 **Boundary with SRS-26.** SRS-26 is about *using* the system: unlinked values, parts drawn by hand, detached components. This SRS is about *building and caring for* the system. SRS-26 also owns the fix action contract. This SRS uses it and does not define it again.
 
 **[Later]** marks what is specified here but is not in the first version (§11).
+
+### Changes from version 0.2
+
+SRS-24 (clear findings) and SRS-28 (card guardrails) are now in the code.
+
+- **FR-6.5** "Ask the agent to fix these" now takes the first 20 Warnings of the list, so H-1 is left out by a rule of its own, and the line of a health finding names the asset.
+- **FR-6.5** Repeated findings are grouped from two on, as SRS-24 does, in place of from eleven on.
+- **FR-4.8** The list is now called Page check, and says what it covers. Health findings are about the file, so they have a part of their own there and are counted apart.
+- **FR-6.8** Each rule has a "Why it matters" text and is never asked for its impact.
+- **FR-6.1** The registry has 43 rules, not 35, and what a new rule needs is listed.
+- **§2** Read again in the code of 29 December 2026.
+- **§10** A Lean model of the request, shared with SRS-26.
 
 ## 1. Purpose
 
@@ -38,7 +51,7 @@
 
 ## 2. Current state
 
-Read in the code on 25 December 2026. Nothing was tested in Penpot for this SRS.
+Read in the code on 25 December 2026. The rows about this repository were checked again on 29 December 2026 (`develop` at 0d8e210); the plugin types and the earlier spike results were not. Nothing was tested in Penpot for this SRS.
 
 | Fact | Where |
 |---|---|
@@ -53,9 +66,10 @@ Read in the code on 25 December 2026. Nothing was tested in Penpot for this SRS.
 | Penpot ignores writes to a page that is not open, without an error. Appending to another page puts the shape on the open page | spike S-2, `.gluecharm/docs/plans/spike-results/srs10-spikes.md` |
 | Components can only be combined into a variant set when their mains are on one page | spike S-4, same file; `components.js:486-488` |
 | `File.validate()` lists broken references | types `:2043`; `src/plugin/api10/versions.js:106` |
-| Lint reads one page as a tree of layers. From the library it takes only this file's colours and text sizes | `src/plugin/beautyTree.js:327-336` |
+| Lint reads one page as a tree of layers. From the library it takes only this file's colours and text sizes | `src/plugin/beautyTree.js:348-359` |
 | The Diagnosis panel shows the layer tree in two views, "Layers" and "By surface", and no rule findings. Its reads stop at 2,000 layers or 4 s | `src/components/FileTreePanel/FileTreePanel.jsx:61`; `src/plugin/fileTreeHandlers.js:10` |
-| The findings list under the message box shows findings for the page or selection | SRS-26 §2 |
+| Page check, under the message box, shows the measured findings of the page or selection, in groups. Opinions are on AI review cards in the chat | SRS-26 §2, SRS-24 FR-10 and FR-11 |
+| **Ask the agent to fix these** takes the first 20 Warnings of Page check, whatever their rule, and names layers only | `fixRequestCards` and `buildFixRequest` in `src/utils/beautySuggestions.js` |
 | Penpot has calls to create, copy, open and share files (`ProjectFile`, `Project.createFile`). They are in `penpotMgmt`, which only a plugin of *global* scope gets, and ours is not one. Creating, copying and sharing ask for `content:write` and `library:write`, which our manifest has. Listing teams and creating projects ask for `manage:*`, which it does not have | types `:875-1045`; `public/manifest.json`; `.gluecharm/docs/plans/plugin-api-gaps.md`, section 1 |
 
 **Can a main component be moved?** The types (`node_modules/@penpot/plugin-types/index.d.ts`, 1.7.0) say that a board accepts a shape as a child (`appendChild`, `:293`) and that a component knows its main (`mainInstance`, `:3169`). They say nothing about moving a main, inside a page or between pages, or about its id afterwards. We found no test of it in this repository. It is an open question, with tests and fallbacks in §7.1 (T-1, T-2).
@@ -81,6 +95,7 @@ Read in the code on 25 December 2026. Nothing was tested in Penpot for this SRS.
 - **Component board:** a top-level board named `COMPONENTS` (any case), or one with at least three units in which every direct child is a unit, a label text, or a section. A **section** is a board or group whose children are all units or label texts. The same test makes a whole page count when its top level holds only these. A board that holds any other layer is a screen, also when most of its children are mains.
 - **Family:** the first part of a component's path (`Button` in `Button / Primary`), or its name when it has no path.
 - **Half-done unit:** a unit whose copy is already in the screen while its main has not left it (FR-5.16). **Screen:** any other top-level board, except the documentation board.
+- **Page check:** the line and the list of measured findings under the message box (SRS-24 FR-11). In this document "the list" means its list.
 - **Primitive set, role set:** a token set where at least 80% of the tokens have a plain value, or refer to another token.
 - **Area:** one line of the audit report (FR-4.2).
 
@@ -183,7 +198,11 @@ The numbers above and in FR-1.2 (three, five, 80%) are placeholders, to confirm 
   - otherwise, a sentence that says what to do in Penpot.
 
   An ignored finding stays ignored in the next audit. An area with only ignored findings reads "Healthy, 2 ignored".
-- **FR-4.8 Where it appears.** The report is a third view of the Diagnosis panel, **Design system**, beside Layers and By surface. SRS-26's Reuse section stays with the layer views, because it is about the open page. The report always shows every health finding, whatever **Show me** says, because the user asked for a full check. Show me (SRS-26 FR-4.9) controls only the findings list under the message box. That list shows the health findings that the agent caused in its last turn, and a link **Open design system report**. Before the first audit, the view says "Not checked yet." and offers the button. With no components, styles or tokens, it says "No design system in this file yet." with **Ask the agent to design one**. If the audit fails: "Could not read the design system. **Try again**"
+- **FR-4.8 Where it appears.** The report is a third view of the Diagnosis panel, **Design system**, beside Layers and By surface. SRS-26's Reuse section stays with the layer views, because it is about the open page. The report always shows every health finding, whatever **Show me** says, because the user asked for a full check. Show me (SRS-26 FR-4.9) controls only Page check.
+
+  **In Page check** the health findings that the agent caused in its last turn have a part of their own at the end of the list, "Design system: from the agent's last turn", with a link **Open design system report**. They are apart because the scope line says "Covers everything on this page", and these are about the file: they stay when the user opens another page or selects something. The line counts them apart: "Page check: 19 warnings, 29 hints on Page 1 · 2 in the design system", and "Page check: no findings on Page 1 · 2 in the design system". Without such findings neither the part nor the count is there.
+
+  **In the report,** before the first audit, the view says "Not checked yet." and offers the button. With no components, styles or tokens, it says "No design system in this file yet." with **Ask the agent to design one**. If the audit fails: "Could not read the design system. **Try again**"
 - **FR-4.9 What the agent gets.** `audit-design-system` returns the same headline, areas and coverage as the panel, and at most 40 findings with the number left out. Names are cleaned and are never instructions (SRS-15 FR-9.3).
 
 ### 5.5 Relocation (FR-5)
@@ -228,7 +247,7 @@ A move can need several pages, several undo steps and minutes, so it is a flow o
 
 ### 5.6 Health rules (FR-6)
 
-- **FR-6.1 A Design system topic.** Ten Lint rules form their own topic, **Design system**, beside SRS-26's Reuse, if the product owner agrees to two new topics (SRS-26 D-6, one decision for both documents). They have the switches, Ignore, dismiss and restore of every other rule. They never block an agent or undo its work. As all Lint rules, they report Warnings and Hints, never Issues. With Lint off, they do not run after a turn, but the user can still start an audit. The registry today has six topics and a test for 35 rules (`src/utils/guardrailRules.js:21`, `src/utils/__tests__/guardrailRules.test.js:64`). Both change.
+- **FR-6.1 A Design system topic.** Ten Lint rules form their own topic, **Design system**, beside SRS-26's Reuse (SRS-26 D-6, one decision for both documents). They have the switches, Ignore, dismiss and restore of every other rule. They never block an agent or undo its work. As all Lint rules, they report Warnings and Hints, never Issues. With Lint off, they do not run after a turn, but the user can still start an audit. The registry today has six topics and a test for 43 rules, 24 of them Lint (`src/utils/guardrailRules.js:21`, `src/utils/__tests__/guardrailRules.test.js:74`). The first version of this SRS adds six (H-1, H-3, H-4, H-6, H-8, H-10), and that of SRS-26 four. Topics and counts change. What else a new rule needs, and which tests fail until it has it, is in SRS-26 FR-7.4. In addition, the registry has one Show me default per rule for all its levels, and this SRS needs one per level: on for Warnings, off for Hints (D-5). The health rules do not run in the page lint, so they are left out of the rule list that the lint gets (`lintRuleIds`), and `beauty-check` does not list them. The agent gets them from `audit-design-system`.
 - **FR-6.2 Rules.**
 
 | Rule | Reports | Detection | Does the API allow it? | Level | Main button |
@@ -256,13 +275,34 @@ A move can need several pages, several undo steps and minutes, so it is a flow o
 | SRS-21 "Generic name" flag | The flag marks layers in the tree. H-3 checks the names of components, with the same word list, so the two agree |
 | B-4 Low contrast | B-4 measures text as drawn, inside components too. H-8 checks role pairs that may not be drawn anywhere |
 
-- **FR-6.5 When they run, and who gets them.** After an agent turn that changed components, styles or tokens, every rule but H-7 runs once. Only Warnings that are new since the turn began (FR-6.7) are shown in the list, by default (D-5). Of these, the ones of H-4, H-6, H-8 and H-10 are also sent to the agent. H-3 is sent only once AC-15 has measured its false alarms. **H-1 is never sent,** also not by **Ask the agent to fix these**: the agent has no safe way to move a main, and the finding would invite it to try by script. When an agent asks for the audit, H-1 comes with the sentence of FR-1.6. All rules run in an audit. None runs while the user edits by hand. More than 10 findings of one rule are one row: "42 components are out of place", with one button.
+- **FR-6.5 When they run, and who gets them.** After an agent turn that changed components, styles or tokens, every rule but H-7 runs once. Only Warnings that are new since the turn began (FR-6.7) are shown in the list, by default (D-5). Of these, the ones of H-4, H-6, H-8 and H-10 are also sent to the agent. H-3 is sent only once AC-15 has measured its false alarms. **H-1 is never sent:** the agent has no safe way to move a main, and the finding would invite it to try by script.
+
+  **Ask the agent to fix these** (SRS-24 FR-11.7) takes the open Warnings of Page check in the order of the list, at most 20. Health findings come last there, after those of SRS-26. H-1 is left out before the 20 are counted, so it is neither in the text nor in the number on the button, and with only H-1 open there is no button. The line of any other health finding names the asset with its type, id and library, because it has no layers: `Colour "Danger / Red" (id ..., this file)`.
+
+  When an agent asks for the audit, H-1 comes with the sentence of FR-1.6. All rules run in an audit. None runs while the user edits by hand. Two or more findings of one rule, level and variant are one group, in the report and in Page check, as SRS-24 FR-11.4 does: "42 components are out of place", with one main button and **List the 42 components**. It counts components, colours or tokens, not places. **Show all** is there only when every main is on the open page. **Ignore** on a group ignores the ones it has now, and a later one is listed again. The exception of SRS-26 FR-4.5 is for Reuse groups only.
 - **FR-6.6 Exceptions and missing parts.** Ignore covers one case, and the user's own home covers a whole structure. With fewer than 5 units, only H-6 and H-10 run, so a first component does not bring a list of complaints. When SRS-23's index is there, names, values and notes come from it, and a dirty source makes the area "Partial", with SRS-23's words ("still being indexed", "may be out of date"). The audit's own reader covers what the index does not hold, and everything when there is no index. Until the two fix kinds have a button, H-2 and H-3 offer **Ask the agent**.
 - **FR-6.7 Findings without layers.** Health findings are findings about an asset (SRS-26 FR-2.4): `shapes` is empty and `subject` names the asset.
   - **Subject:** the component, colour, text style or token. For H-4 it is the first of the group, for H-8 the text token, for a missing documentation board the file's library.
   - **Ignore key:** rule, asset id and measured value. The value is: the board it is in (H-1), the folder or set (H-2), the name (H-3), the sorted ids and the shared value (H-4), the missing words (H-5), the reference and the theme (H-6), nothing (H-7), the other token, the theme and the ratio to 0.1 (H-8), what is missing (H-9), the error code (H-10). If the value changes, it is a new finding.
   - **Show** selects the main of a component in this file. When it is on another page, the button is unavailable: "Open page Components to show this." (SRS-26 FR-2.4). Colours, text styles, tokens, and components without a main have no Show. The row gives their library and folder.
   - **New since the turn began:** SRS-15 FR-21.2 asks which layers the agent touched, which does not work here. Instead, the rules run once just before the agent's first write to a component, style or token in the turn, and the keys found are the baseline. Turns without such a write cost nothing. The baseline has at most 300 ms, as in SRS-15 (T-5 measures it). If it is not complete by then, no health finding of that turn is called new: none is listed or sent, and the report is marked "May be out of date".
+
+- **FR-6.8 Why it matters.** Each rule has one fixed sentence of at most 90 characters, as every lint rule (SRS-24 FR-6.1, Appendix A):
+
+| Rule | Why it matters |
+|---|---|
+| H-1 | "People and agents look in one place, miss it there, and build it again." |
+| H-2 | "People look in the other folder and do not find it." |
+| H-3 | "People cannot find it by its name, so they build it again." |
+| H-4 | "Some people use one and some the other, so the design drifts apart." |
+| H-5 | "People draw the missing state by hand, each time a little differently." |
+| H-6 | "What uses this token can get a wrong value, or none." |
+| H-7 | "Items that nobody uses make the right one harder to find." |
+| H-8 | "Text in these colours is hard to read wherever the pair is used." |
+| H-9 | "People have to guess when and how to use it." |
+| H-10 | "Copies may no longer follow the component." |
+
+  The decision model is never asked how noticeable a health finding is, because it is not something to see on a screen. All H rules are in the "never" list of `src/assets/judgeQuestions.js`, and their cards have no Impact line.
 
 ## 6. Non-functional requirements
 
@@ -312,6 +352,15 @@ All are **decided**. On 25 December 2026 the product owner accepted every recomm
 
 Whether the rules get their own topic is SRS-26 D-6. The meaning of "diagnostics" in the request is SRS-26 D-1 (both places). This SRS follows it: the report is in the Diagnosis panel, because areas and coverage do not fit a list about the page in view, and the agent's new findings are in the list (FR-4.8). Token names (FR-2.5), set names (FR-1.1) and the content of Starter (FR-2.2) are settled in the text.
 
+### 8.1 New in version 0.3
+
+These follow from SRS-24 and were chosen while writing this version. The product owner accepted all of them on 29 December 2026.
+
+1. Health findings have a part of their own in Page check, and the line counts them apart (FR-4.8).
+2. Ignoring a group of health findings follows SRS-24, not the exception for Reuse groups (FR-6.5).
+3. Findings are grouped from two on, not from eleven on (FR-6.5).
+4. The texts of FR-6.8 and FR-4.8.
+
 ## 9. Acceptance criteria
 
 - **AC-1 (formal).** The checks in §10.3 pass, mutants and witnesses included. Covers FR-4.3, FR-4.4, FR-5.3 to FR-5.9 and FR-5.16, in the model.
@@ -323,17 +372,19 @@ Whether the rules get their own topic is SRS-26 D-6. The meaning of "diagnostics
 - **AC-7 (skills, with a real model).** Ten requests, among them "audit my design system" and "put my components in the right place", open the right skill. With a partial report, the agent does not say "healthy", and its own judgements are under "My opinion". The rates are recorded. Manual. Covers FR-3.3.
 - **AC-8 (coverage).** With one page that cannot be read, a stopped audit, the layer limit reached, and a change half way, no area concerned is "Healthy" and the headline is "Partial". An edit after the report marks it "May be out of date". When it is built, the audit of a connected library shows the areas it cannot read as "Partial". Covers FR-4.1, FR-4.3 and FR-4.4.
 - **AC-9 (repeatable).** Two complete audits of an unchanged file are equal apart from the time, also when reads are made slow. "Fix first" follows FR-4.6 on a fixture with ties. Covers FR-4.2, FR-4.5 and FR-4.6.
-- **AC-10 (report).** Every state in FR-4.8 shows its text. With Show me off, a finding is in the report and not in the list. Each finding has the button of FR-6.2. An ignored finding stays ignored after a new audit. The tool's answer and the panel agree. Covers FR-4.7 to FR-4.9.
+- **AC-10 (report).** Every state in FR-4.8 shows its text. With Show me off, a finding is in the report and not in Page check. In Page check, health findings are in their own part, are not in the counts of the page, and stay when another page is opened. Each finding has the button of FR-6.2. An ignored finding stays ignored after a new audit. The tool's answer and the panel agree. Covers FR-4.7 to FR-4.9.
 - **AC-11 (plan).** Making a plan leaves the file unchanged. The units of FR-5.2 are listed with their reason. Approving is not possible until every page is read. No tool, script or chat message can approve or start a move. Covers FR-5.1, FR-5.2 and FR-5.4.
 - **AC-12 (move, in Penpot).** On a copy of a file with 12 strays, one of them a variant set, and copies on three pages and in a second file: after the move, the same component ids exist, every copy is linked, `validate()` finds nothing new, the screens measure the same apart from the block of the set, and no main overlaps another, in a plain and in a flex home board. Covers FR-5.3, FR-5.5, FR-5.14 and FR-5.17.
 - **AC-13 (trouble).** Unit tests with the fake Penpot stop the run after each write, make Penpot ignore a write, change a unit after the plan, switch page, start an agent turn, start a fix action, delete the copy, add an error to `validate()` before the run, open the file with a record from another session, and send `contentrollback`. Each ends as FR-5.6 to FR-5.10 and FR-5.16 say, with the text of FR-5.15. After a restart, the message appears, and both its buttons leave the screen with one of the two and not both. On one page, no stop leaves a half-done unit. If the version cannot be saved, nothing changes. Covers FR-5.6 to FR-5.10, FR-5.15 and FR-5.16.
 - **AC-14 (folders, tokens, files).** A folder change keeps the asset's id. A token move that would change a value in any theme is taken back. For [Later] items this runs when they are built. With T-2 set to "failed", the two ways out of FR-5.11 are offered. For W-6, the text of FR-5.13 is shown and nothing is shared or copied. Covers FR-5.11 to FR-5.13.
-- **AC-15 (rules).** Each rule has fixtures that must and must not report, among them roles that share a value (H-4), a token used only by another token (H-7), a pair that fails only in the dark theme (H-8), and each pair in FR-6.4. The two fix kinds pass SRS-26's contract tests and refuse tokens. The topic shows in Settings. The rules run when FR-6.5 says, 42 strays give one row, and no message to an agent contains H-1 as something to fix. Ignoring a finding hides it until its value changes. A problem that was there before the turn is not called new, also when the baseline ran out of time. A designer marks the H-3 and H-5 findings of three real files as right or wrong, and the rates are recorded. The cases of FR-6.6 behave as described. Rules marked [Later] are tested when they are built. Covers FR-6.1 to FR-6.7.
+- **AC-15 (rules).** Each rule has fixtures that must and must not report, among them roles that share a value (H-4), a token used only by another token (H-7), a pair that fails only in the dark theme (H-8), and each pair in FR-6.4. The two fix kinds pass SRS-26's contract tests and refuse tokens. The topic shows in Settings. The rules run when FR-6.5 says, 42 strays give one group, and no message to an agent contains H-1 as something to fix. With 5 H-1 Warnings and 3 others, the button says 3 and the text has 3 lines; with only H-1 there is no button. A line about an asset has its id. Ignoring a group does not hide one that comes later. Each rule has an effect of at most 90 characters and is never asked for its impact. Ignoring a finding hides it until its value changes. A problem that was there before the turn is not called new, also when the baseline ran out of time. A designer marks the H-3 and H-5 findings of three real files as right or wrong, and the rates are recorded. The cases of FR-6.6 behave as described. Rules marked [Later] are tested when they are built. Covers FR-6.1 to FR-6.8.
 - **AC-16 (quality).** Keyboard and screen reader checks of the view, the plan and a run, at 320 px. On the 2,000-component file, no read step is longer than NFR-1 allows. The audit, the rules and a move make no network request to an AI provider. Covers NFR-1 to NFR-3.
 
 ## 10. Formal verification
 
 Model: [`specs/quint/srs25_design_system_care.qnt`](../../../specs/quint/srs25_design_system_care.qnt) (Quint 0.33.0). It is a state machine with two parts. **Relocation** has four components (one in a screen on the home's page, two in screens on other pages, one already home), a plan, an approval, a record in the file and a run. The run can stop between any two steps, while the user edits components and deletes copies, and agent turns start. **Audit** has three areas that are read while the design changes.
+
+A second model, in Lean 4.37.1 and shared with SRS-26, is what "Ask the agent to fix these" holds: [`specs/lean/srs26/Srs26/Request.lean`](../../../specs/lean/srs26/Srs26/Request.lean).
 
 ### 10.1 Requirements covered
 
@@ -351,6 +402,8 @@ Model: [`specs/quint/srs25_design_system_care.qnt`](../../../specs/quint/srs25_d
 | FR-5.9 | `version_first` | Every write of a run comes after a version was saved for it | The run starts although no version was saved (`G_VERSION`) |
 | FR-4.3, FR-4.4 | `no_false_health` | "Healthy" and "Complete" are said only of areas that were read and had not changed | An unread area counts as healthy (`G_COVERAGE`). A change during the audit is not noticed (`G_REREAD`) |
 | FR-4.4 | `old_is_marked` | A report that no longer matches the design is marked | A change after the report does not mark it (`G_MARK_OLD`) |
+| FR-6.5 | `never_misplaced`, `no_button_iff`, `count_exact` (Lean) | H-1 is never in the request nor in the number on the button, and with only H-1 open there is no button | An example in the file shows that H-1 would be in it without the rule |
+| FR-6.5 | `page_first`, `never_pushed_out` (Lean) | Health findings push no finding of today's rules out of the request | An example in the file shows that without the order they could |
 
 **Covered in part only**
 - FR-5.3: `none_lost` rests on an assumption, that a move that Penpot applies keeps the component's id and links. That is the open question of T-1 and T-2, and the model does not answer it. It shows only that our own steps lose nothing if that holds.
@@ -364,35 +417,35 @@ Model: [`specs/quint/srs25_design_system_care.qnt`](../../../specs/quint/srs25_d
 - FR-1.1 to FR-1.7: choosing the home is a function of the file, tested with fixtures. AC-3, AC-4. FR-2.1 to FR-2.5, FR-3.1 to FR-3.6: agent behaviour, texts and tool lists. AC-5 to AC-7.
 - FR-4.1, FR-4.2, FR-4.5 to FR-4.9: scope, areas, equal results, order and layout. AC-8 to AC-10.
 - FR-5.1, FR-5.2, FR-5.10 to FR-5.15, FR-5.17: plan content, pages, fallbacks, folders, tokens, other files, texts, landing place. AC-11 to AC-14.
-- FR-6.1 to FR-6.7: detection, settings, baseline and fix kinds. AC-15. The fix action itself is modelled by SRS-26.
+- FR-6.1 to FR-6.8, but for the request of FR-6.5: detection, settings, baseline, groups, texts and fix kinds. AC-15. Groups are modelled by SRS-24 (`specs/lean/srs24/Srs24/Groups.lean`). The fix action itself is modelled by SRS-26.
 - NFR-1 to NFR-4: speed, accessibility, privacy and size. AC-6, AC-16. "Nothing to check" and the layer limit are not in the model, and a report is one step.
 
 ### 10.3 Checks
 
 ```
-npm run test:formal:srs25           # typecheck, then all_inv: 20,000 traces of 40 steps
+npm run test:formal:srs25           # typecheck, then all_inv: 20,000 traces of 40 steps, then lake build
 npm run test:formal:srs25:mutants   # all_inv twice, 16 mutants, 10 witnesses: same bounds, fixed seed
 ```
 
-Quint must be on `PATH`.
+Quint and Lean (`lake`) must be on `PATH`.
 
-Result, 25 December 2026:
+Result, 29 December 2026 (the Quint model did not change in version 0.3):
 
-- `npm run test:formal:srs25`: no type errors, no violation found in 20,000 traces of 40 steps.
+- `npm run test:formal:srs25`: no type errors, no violation found in 20,000 traces of 40 steps. `lake build`: no errors.
 - `npm run test:formal:srs25:mutants`: 0 problems. `all_inv` holds with all actions and with the relocation actions only. With one guard at a time off, all 16 mutants broke the invariant named beside them in §10.1.
 - Witnesses: all 10 states were reached: all strays moved; a half-done unit left by a stop; that unit finished; its copy removed; a copy that the user deleted, placed again; a changed component skipped; a run stopped by a failure; a later run that moves a component after a failure; a complete report; a partial report with a healthy area. The first uses only the steps that succeed (a subset of all steps), because random runs with trouble rarely move every stray within 40 steps.
 - The model found one mistake while this version was written: a run could start another unit while one was half done, fail there and stop, which left the first one half done. FR-5.16 now allows one half-done unit, and it is settled first.
 
-Bounds: 20,000 random traces of up to 40 steps, four components, three areas, at most two edits per component and five plans. This is a bounded random check, not an exhaustive one. It is evidence, not proof.
+Bounds: 20,000 random traces of up to 40 steps, four components, three areas, at most two edits per component and five plans. This is a bounded random check, not an exhaustive one. It is evidence, not proof. The theorems of the Lean model are proofs, for lists of any length, about the model and not about the code.
 
 ## 11. Build order
 
-Not started. Each part follows the four-role pattern in `CLAUDE.md`. Parts 1 and 2 need no test in Penpot apart from T-5, so they can start while T-1, T-6, T-2 and T-3 are run.
+Not started. Each part follows the four-role pattern in `CLAUDE.md`. Parts 1 and 2 need no test in Penpot apart from T-5, so they can start while T-1, T-6, T-2 and T-3 are run. Part 1 changes the Component Builder and the skills, as part 1 of SRS-26 and the work on SRS-23 do, so these are done one after the other.
 
 **First version**
 
 1. **Home and names:** FR-1 without moves, the Component Builder's lookup, one way to name tokens, the setup skill (FR-2). This alone stops new systems from landing in the wrong place. Building on a page of its own does not depend on T-2.
-2. **Rules and audit:** findings about assets (SRS-26 FR-2.4), H-1, H-3, H-4, H-6, H-8 and H-10, the report view, the audit skill, docs and rule pages. H-1 has **Show**. T-5 is measured here.
+2. **Rules and audit:** findings about assets (SRS-26 FR-2.4), the request without H-1 (FR-6.5), H-1, H-3, H-4, H-6, H-8 and H-10, the report view, the audit skill, docs and rule pages. H-1 has **Show**. T-5 is measured here.
 3. **Relocation on one page,** with its skill, after T-1 and T-6: FR-5 without FR-5.12.
 4. **Relocation between pages,** if T-2 passes, and then **Use the default place**.
 
