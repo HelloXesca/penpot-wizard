@@ -1,4 +1,4 @@
-// SRS-22: the Design Harness (a headless Penpot for agents, with the design kept as files in git).
+// SRS-27: the Design Harness (a headless Penpot for agents, with the design kept as files in git).
 // Sources to be modelled once built: the harness session (open / run-script / save / close), the
 // design-folder writer, the path guard and the destructive-action approval gate. Until then this
 // model is the specification the implementation must follow.
@@ -18,7 +18,7 @@
 //   shape cap is CAP = 1 created shape per script, so a script that creates two shapes is over it.
 // - Paths are abstracted to four places: the design folder, the renders folder, .git, anywhere else.
 // - A save is one atomic step (FR-6.5); crashes during a save are not modelled.
-module srs22_design_harness {
+module srs27_design_harness {
   val G_LOCK     = true // FR-6.6: one writing session per design folder
   val G_CONFLICT = true // FR-6.7: save refused when the folder changed on disk since open / reload
   val G_VALIDATE = true // FR-6.5: save refused when the working design is not valid

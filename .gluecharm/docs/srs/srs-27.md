@@ -1,10 +1,11 @@
-# SRS-22: Design Harness (a headless Penpot for agents, with the design kept in git)
+# SRS-27: Design Harness (a headless Penpot for agents, with the design kept in git)
 
-**Document ID:** SRS-22
+**Document ID:** SRS-27
 **Title:** Turn the AI Wizard plugin into a specialised design harness: the same core runs inside Penpot (the plugin, as today) and headless in Node (an MCP server and a CLI), so other agents such as Claude Code can open a design kept as files in a git repo, change it through the Plugin API under the wizard's guardrails, see it rendered, and save it back for a normal git commit
 **Version:** 0.2
 **Status:** Draft, for review. Decisions D-1 to D-7 given by the product owner on 2026-12-21 and 2026-12-22; open questions in §8.2
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-28
+**Note on the number:** this document was SRS-22 until 28 December 2026. SRS-22 is now only "Search and AI-assistant visibility for aipenpotwizard.app". Older commits that say "SRS-22 Design Harness" mean this document.
 
 ## 1. Purpose
 
@@ -47,7 +48,7 @@ Penpot is organised as separate apps (frontend, backend, exporter, render-wasm, 
 | 3, internal | render-wasm (Rust), the headless exporter path (`exporter/src/app/wasm/`) | Internal; the exporter path was added in August 2026 and moved again in December | 236, 16 | None (E3 would need it) |
 | 3, internal | Shared types and serialisers (`common/src/app/common/types`, `render_wasm`) | Internal | 160, 31 | None |
 
-SRS-22 v0.1 built the harness on tier 3: Penpot's frontend and renderer compiled for Node, with patches. Every release could break it. v0.2 depends on tier 1, plus a small and isolated piece of tier 2.
+SRS-27 v0.1 built the harness on tier 3: Penpot's frontend and renderer compiled for Node, with patches. Every release could break it. v0.2 depends on tier 1, plus a small and isolated piece of tier 2.
 
 ## 3. Scope
 
@@ -181,7 +182,7 @@ Each tool exists on MCP and as a CLI command (FR-7), with one Zod schema for bot
 
 ### FR-9: Modularity, so a new Penpot release needs no rebuild
 
-- **FR-9.1 Ports.** The core reaches Penpot only through four ports: **DesignPort** (run a script, read the tree, render: the Plugin API surface the plugin already uses), **FormatPort** (read and write `.penpot` and the design folder), **EnginePort** (start, stop, import a file, export a file, health) and **ViewPort** (renders for people, SRS-22 §FR-4.5). The core imports no engine adapter and no Penpot internal.
+- **FR-9.1 Ports.** The core reaches Penpot only through four ports: **DesignPort** (run a script, read the tree, render: the Plugin API surface the plugin already uses), **FormatPort** (read and write `.penpot` and the design folder), **EnginePort** (start, stop, import a file, export a file, health) and **ViewPort** (renders for people, SRS-27 §FR-4.5). The core imports no engine adapter and no Penpot internal.
 - **FR-9.2 Dependency rule, enforced.** Code is laid out as `core/`, `ports/` and `adapters/<name>/`. A lint rule fails the build when `core/` imports from `adapters/`, or when any file outside `adapters/engine-*/` names a Penpot image, URL path, RPC command or internal namespace. Each tier-2 dependency (§2.1) lives in one file of one adapter, with a contract test.
 - **FR-9.3 Swappable engines.** Every engine adapter implements the same EnginePort and passes the same contract tests. Adding or switching an adapter (E1, E2, E3) changes no file in `core/` or `ports/`.
 - **FR-9.4 One pin.** The lock file holds the Penpot release tag, the image digests, the Plugin API version and the file-format version it reads and writes. Moving to another Penpot release is a change to the lock file. Nothing else in the repo names a Penpot version.
@@ -280,8 +281,8 @@ Each tool exists on MCP and as a CLI command (FR-7), with one Zod schema for bot
 
 Two models, both Quint 0.33.1:
 
-1. [`specs/quint/srs22_design_harness.qnt`](../../../specs/quint/srs22_design_harness.qnt): the guardrails of a session (§10.1).
-2. [`specs/quint/srs22_upstream.qnt`](../../../specs/quint/srs22_upstream.qnt): modularity against Penpot upgrades (§10.4).
+1. [`specs/quint/srs27_design_harness.qnt`](../../../specs/quint/srs27_design_harness.qnt): the guardrails of a session (§10.1).
+2. [`specs/quint/srs27_upstream.qnt`](../../../specs/quint/srs27_upstream.qnt): modularity against Penpot upgrades (§10.4).
 
 Model 1:
 
@@ -314,12 +315,12 @@ State: the design folder on disk (three shapes, values 0 to 2, 0 meaning no file
 
 ### 10.3 Checks (run from the repo root, 2026-12-21)
 
-The Rust evaluator could not be downloaded in the session that ran these checks (GitHub release fetch forbidden), so all runs use `--backend=typescript`; the script `npm run test:formal:srs22` does too.
+The Rust evaluator could not be downloaded in the session that ran these checks (GitHub release fetch forbidden), so all runs use `--backend=typescript`; the script `npm run test:formal:srs27` does too.
 
 | Check | Command | Bounds | Result |
 |---|---|---|---|
-| Typecheck | `quint typecheck specs/quint/srs22_design_harness.qnt` | none | Pass |
-| Simulation | `quint run specs/quint/srs22_design_harness.qnt --backend=typescript --invariant=all_inv --max-samples=5000 --max-steps=25` (also `npm run test:formal:srs22`) | 5000 traces, 25 steps, 3 shapes, 27 designs, 2 sessions, at most 4 writes to disk per trace | No violation (37 s) |
+| Typecheck | `quint typecheck specs/quint/srs27_design_harness.qnt` | none | Pass |
+| Simulation | `quint run specs/quint/srs27_design_harness.qnt --backend=typescript --invariant=all_inv --max-samples=5000 --max-steps=25` (also `npm run test:formal:srs27`) | 5000 traces, 25 steps, 3 shapes, 27 designs, 2 sessions, at most 4 writes to disk per trace | No violation (37 s) |
 | Witnesses | `quint run ... --backend=typescript --invariant=<w> --max-samples=20000 --max-steps=25` for `w_conflictRefused`, `w_invalidRefused`, `w_capRefused`, `w_approvalRefused`, `w_pathRefused`, `w_savedAfterExt`, `w_approvedRemoval` | as shown | Each is violated, so each state is reachable: a save refused for a conflict, for an invalid design; a script refused over the cap, for a missing approval; a path refused; a save after an outside change; an approved removal applied |
 | Non-vacuity (mutants) | `sed -E "s/val G_x( *)= true/val G_x\1= false/"` into a scratch copy, then `quint run <copy> --backend=typescript --invariant=<inv> --max-samples=5000 --max-steps=25` | as above | Every guard in §10.1, when removed, violates its invariant (8 of 8) |
 | Apalache | `quint verify ...` | not run | Not run: Apalache could not be downloaded in this session. To do before "For review" is lifted |
@@ -345,8 +346,8 @@ Not covered by model 2: FR-9.2 lint (AC-20), FR-9.3 swapping adapters (AC-21), F
 
 | Check | Command | Bounds | Result (2026-12-22) |
 |---|---|---|---|
-| Typecheck | `quint typecheck specs/quint/srs22_upstream.qnt` | none | Pass |
-| Simulation | `quint run specs/quint/srs22_upstream.qnt --backend=typescript --invariant=all_inv --max-samples=5000 --max-steps=30` (part of `npm run test:formal:srs22`) | 5000 traces, 30 steps, 3 releases, 5 Penpot parts, 5 modules | No violation (15 s) |
+| Typecheck | `quint typecheck specs/quint/srs27_upstream.qnt` | none | Pass |
+| Simulation | `quint run specs/quint/srs27_upstream.qnt --backend=typescript --invariant=all_inv --max-samples=5000 --max-steps=30` (part of `npm run test:formal:srs27`) | 5000 traces, 30 steps, 3 releases, 5 Penpot parts, 5 modules | No violation (15 s) |
 | Witnesses | `quint run ... --invariant=<w> --max-samples=20000 --max-steps=30` | as shown | Each of the 4 is violated (reachable) |
 | Non-vacuity (mutants) | `sed -E "s/val G_x( *)= true/val G_x\1= false/"` into a scratch copy, then `quint run <copy> --backend=typescript --invariant=<inv> --max-samples=20000 --max-steps=30` | as above | Every guard, when removed, violates its invariant (5 of 5) |
 

@@ -1,4 +1,4 @@
-// SRS-22 FR-9: modularity against Penpot upgrades. Our code reaches Penpot only through ports;
+// SRS-27 FR-9: modularity against Penpot upgrades. Our code reaches Penpot only through ports;
 // only engine adapters know Penpot; a Penpot release can break only the adapters that depend on
 // what it changed; an upgrade edits only those adapters; the core is never edited for an upgrade.
 // The pin moves only when every contract test passes, and no engine reads a design newer than itself.
@@ -16,7 +16,7 @@
 // - The active engine adapter is E1 (Penpot as a black box). E3 (Penpot internals built for Node)
 //   exists but is not active, so its failures do not block an upgrade (FR-9.3).
 // - File-format versions: release r has format FMT(r), never lower than the release before.
-module srs22_upstream {
+module srs27_upstream {
   val G_PORTS    = true // FR-9.1: the core depends only on ports, never on Penpot
   val G_GATES    = true // FR-9.6: the pin moves only when no active module's contract test fails
   val G_LOCAL    = true // FR-9.7: an upgrade fix edits only a module whose contract test failed
