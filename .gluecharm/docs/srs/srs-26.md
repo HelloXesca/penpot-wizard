@@ -2,22 +2,36 @@
 
 **Document ID:** SRS-26
 **Title:** Find designs that do not reuse what the project already has, warn the user and the agent, and fix them from the finding
-**Version:** 0.2
-**Status:** Draft. All decisions made by the product owner on 25 December 2026: every recommendation accepted (§8). No implementation yet. Formal model written and checked (§10). Version 0.2 applies the first review.
-**Last updated:** 2026-12-25
+**Version:** 0.3
+**Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). No implementation yet. Formal models written and checked (§10).
+**Last updated:** 2026-12-29
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (rules, finding fields, fix actions, agent instructions); website (rule pages, SRS-20 FR-13)
-**Depends on:** SRS-10 (library and component handlers, the gate), SRS-15 (lint, findings, ignore), SRS-20 (topics, levels, switches), SRS-19 and SRS-21 (Diagnosis panel). SRS-23 (project search) improves FR-6 and is not required (FR-6.5)
+**Depends on:** SRS-10 (library and component handlers, the gate), SRS-15 (lint, findings, ignore), SRS-20 (topics, levels, switches), SRS-24 v1.2 (Page check, its groups, "Why it matters", "Ask the agent to fix these"), SRS-19 and SRS-21 (Diagnosis panel). SRS-23 (project search) improves FR-6 and is not required (FR-6.5)
 **Amends** (those documents are not edited yet):
 - SRS-19 NFR-2 and SRS-21 NFR-2, "the panel does not change the design". Reading still writes nothing, but the Diagnosis panel can now change the design through a fix button (D-1).
 - SRS-20 FR-5.2: "Show me" also governs the Diagnosis panel (FR-4.9). SRS-20 D-12, six topics: there are now eight (D-6).
 - SRS-15 FR-7.2: a whole group can be ignored with one entry (FR-4.5). SRS-15 NFR-1, "the lint never changes the file", still holds: a fix is not part of the lint.
+- SRS-24 FR-11.4: ignoring a group of Reuse findings also hides later ones on that page (FR-4.5, D-9), and a group also shares its asset (FR-4.2). SRS-24 FR-6.5 and FR-11.7: Reuse findings come last in their level, and their lines name the asset (FR-4.1, FR-5.6). SRS-24 Appendix A: six more effects (FR-2.5).
 - SRS-21 FR-6.5: a part that has an R-3 finding gets another flag (FR-1.7).
 - SRS-23 FR-2.4: a fix by the user also marks its source dirty (FR-3.14).
 
 **Note on the number:** this document was SRS-24 until 28 December 2026. SRS-24 is now only "Clear findings". Older commits that say "SRS-24 reuse guardrails" mean this document.
 **Used by:** SRS-25 (building and caring for the design system) uses the fix action contract, §5.1, as "SRS-26 FR-3"
 **Source:** [`docs/penpot-research/researchdesigner.md`](../../../docs/penpot-research/researchdesigner.md), Proposal 2
+
+### Changes from version 0.2
+
+SRS-24 (clear findings), SRS-28 (card guardrails) and SRS-31 (colour swatches) are now in the code. SRS-28 and SRS-31 change nothing here apart from the rule count. For SRS-24:
+
+- **FR-4.5, D-9** Ignoring a Reuse group stays an exception to SRS-24: it hides later findings too. The button says so: "Ignore on this page".
+- **FR-4.2** Groups follow SRS-24 and are split by asset as well.
+- **FR-1.6, FR-4.1, FR-5.6** Reuse findings come after the other rules of their level, so they never push them out of the list or of the request to the agent. A line of that request names the asset.
+- **FR-2.5** Each rule has a "Why it matters" text and is never asked for its impact.
+- **FR-4.1, FR-4.3, FR-4.6** The list is now called Page check. The button under a reply is "Open Page check", because "Review" now means an AI review. Page check also says which libraries were not compared.
+- **FR-7.4** What the rule registry and its tests need.
+- **§2** Read again in the code of 29 December 2026.
+- **§10** One more invariant, and a Lean model of the request.
 
 ## 1. Purpose
 
@@ -37,20 +51,22 @@
 
 ## 2. Current state
 
-Read in the code on 25 December 2026. Runtime behaviour was not tested for this SRS.
+Read in the code on 25 December 2026, and again on 29 December 2026 (`develop` at 0d8e210). The plugin API table was not read again: the package is still version 1.7.0. Runtime behaviour was not tested for this SRS.
 
 **Rules**
 
 - **An exact match is accepted silently.** B-9 finds colours that are *almost* the same. A layer whose colour equals a library colour counts as "from the library", linked or not (`src/plugin/beautyRules/parts.js:114`, `:119`, `:125`). So the most common reuse mistake is not reported.
 - **B-11 finds repeats that differ**, not repeats that should be a component (`src/plugin/beautyRules/b11RepeatedParts.js:82`).
-- **Lint knows only this file's library.** It reads the first 500 local colours and 200 local typography sizes (`src/plugin/beautyTree.js:327-337`). It reads the library link of a fill (`:41`) but not that of a stroke (`:166-177`).
-- **Fixes are text.** A finding has `fix: { action, shapeId, value, text }`. No code applies it. The user can only press **Show**, **Ignore** or, for all warnings together, **Ask the agent to fix these** (`src/components/Chat/Footer/BeautyFinding.jsx:52-53`, `BeautyList.jsx:107`).
+- **Lint knows only this file's library.** It reads the first 500 local colours and 200 local typography sizes (`src/plugin/beautyTree.js:348-359`). It reads the library link of a fill (`:42`) but not that of a stroke (`:95-105`).
+- **Fixes are text.** A finding has `fix: { action, shapeId, value, text }`. No code applies it: the card shows its text as "Try". The user can only press **Show**, **Ignore** or, for the first 20 warnings together, **Ask the agent to fix these** (`src/components/Chat/Footer/BeautyFinding.jsx:81-82`, `BeautyList.jsx:130-140`).
+- **Findings are grouped** by rule, level and variant (`src/utils/findingGroups.js`). A group has one Ignore, which hides the places it has now and not later ones (SRS-24 FR-11.4). It stores one entry per place.
+- **The request to the agent names layers only** (`buildFixRequest` in `src/utils/beautySuggestions.js`). It has no place for the id of a library asset.
 
-**The two places the word "diagnostics" can mean**
+**The two places the word "diagnostics" can mean.** SRS-24 added a third place with findings, the AI review card in the chat. It holds opinions only, so no finding of this SRS is there.
 
 | Place | Shows today | Actions today |
 |---|---|---|
-| **Findings list** under the message box (SRS-15, SRS-20) | Lint findings of the open page or the selection | Show, Ignore, Restore, Check again, Ask the agent |
+| **Page check** under the message box (SRS-15, SRS-20, SRS-24 FR-11) | Lint findings of the open page or the selection, in groups | Show, Ignore, Restore, Check again, Ask the agent |
 | **Diagnosis panel** (SRS-19, SRS-21) | The layer tree of the whole file, with four flags. One is "Could be a component": three or more alike in one screen (`src/utils/surfaceTree.js:16-22`, `:223`) | Go to the layer. No findings and no fix |
 
 **Agents**
@@ -77,7 +93,7 @@ Read in the code on 25 December 2026. Runtime behaviour was not tested for this 
 **In scope**
 - The fix action contract (§5.1) and the finding fields it needs (§5.3).
 - Six Reuse rules (§5.2), and fixes for them. Items marked **[Later]** are specified here but are not in the first version (§11).
-- Findings with fix buttons in the findings list and in the Diagnosis panel.
+- Findings with fix buttons in Page check and in the Diagnosis panel.
 - Instructions and tools that make Drawer, Modifier and Component Builder look, read and place before they draw.
 
 **Out of scope**
@@ -93,6 +109,8 @@ Read in the code on 25 December 2026. Runtime behaviour was not tested for this 
 - **Linked:** the layer names the asset, so it follows the asset when it changes. For a colour: a library reference on that fill or stroke, or a token on that property. For a component: the layer is part of an instance.
 - **Look-alike:** a drawn part with the structure and look of a component (FR-1.5).
 - **Copy, main:** an instance of a component, and the component's own original.
+- **Page check:** the line and the list of measured findings under the message box (SRS-24 FR-11). Version 0.2 called it the findings list.
+- **Reuse group:** findings of one Reuse rule and level about one asset (FR-4.2).
 - **Fix action:** a change offered on a finding, run by the user's click, under the contract in §5.1.
 - **Target:** one layer that a fix action changes.
 - **Lossless fix:** the design looks the same and nothing is lost. Any other fix is **lossy**.
@@ -170,7 +188,7 @@ FR numbers are stable ids. The contract comes first because SRS-25 builds on it.
   - **Strong:** same structure; same height within 1 px; same width within 1 px, unless the text differs; and the same colours, strokes, corner radii, font sizes and weights. Vector drawings must be equal once moved to the same origin, so two icon buttons with different icons are not a strong match.
   - **Weak:** same structure, size within 10%, a different look, and either all layer names equal or at least four layers. Equal names catch many clones and detached copies.
   - Text and image content are ignored: they are what an instance changes.
-- **FR-1.6 One finding per layer and property.** Findings with the same rule and asset are shown as one group (FR-4.2), and each keeps its own identity, so ignoring one does not depend on the others. Reuse findings have their own limit of 300 per check, so they never push out other rules. The list says how many were left out. When the limit was reached, a group shows "300+" in place of an exact count.
+- **FR-1.6 One finding per layer and property.** Findings with the same rule and asset are shown as one group (FR-4.2), and each keeps its own identity, so ignoring one does not depend on the others. Reuse findings have their own limit of 300 per check, and come after the other rules of their level (FR-4.1), so they never push out other rules. The scope line of Page check counts how many were left out ("Covers this page: 40 more findings are not listed", as today). When the limit was reached, a group shows "300+" in place of an exact count.
 - **FR-1.7 No double reports.**
 
 | Existing | Relation |
@@ -211,16 +229,35 @@ FR numbers are stable ids. The contract comes first because SRS-25 builds on it.
   - SRS-15 FR-21.2 sends the agent only findings on layers it touched, so it never sends an asset finding. A rule that needs this must define its own "new in this turn". SRS-25 does.
   - The rules of this SRS make no asset findings. SRS-25's health rules do.
 
+- **FR-2.5 Why it matters.** Each rule has one fixed sentence of at most 90 characters, as every lint rule (SRS-24 FR-6.1, Appendix A). They are on the card, on the group and in the agent's text:
+
+| Rule | Why it matters |
+|---|---|
+| R-1 | "When the library colour changes, this layer keeps the old one." |
+| R-2 | "It is close to a library style but not equal, so texts look uneven." |
+| R-3 | "When the component changes, this copy stays as it is." |
+| R-4 | "Each change has to be made in every copy by hand, so the copies drift apart." |
+| R-5 | "Later changes to the component do not reach it." |
+| R-6 | "When the token changes, this value stays behind." |
+
+  The decision model is never asked how noticeable a Reuse finding is, because a missing link cannot be seen in a picture. All R rules are in the "never" list of `src/assets/judgeQuestions.js`, with B-4, Q-9 and B-10T, and their cards have no Impact line.
+
 ### 5.4 What the user sees (FR-4)
 
-- **FR-4.1 Both places (D-1).** Reuse findings show in the findings list and in the Diagnosis panel, from one result and with the same interface component. Ignoring or fixing in one updates the other.
-  - **Findings list:** under Warnings and Hints, as other rules.
+- **FR-4.1 Both places (D-1).** Reuse findings show in Page check and in the Diagnosis panel, from one result and with the same interface component. Ignoring or fixing in one updates the other.
+  - **Page check:** under Warnings and Hints, after the findings of the other rules. The counts include them. A finding has the parts of an SRS-24 card (What, Why it matters, Try, "Measured") and, first among its buttons, the fix.
   - **Diagnosis panel:** a section above the tree with the heading "Reuse on page Checkout (the open page)", open when it has Warnings. Rows of the open page gain the flags "Not linked" and "Copy of a component", which also work with **Flags only**. Rows of other pages carry no Reuse flags, and the section says so: "Reuse is checked on the open page only." (D-7)
-- **FR-4.2 Groups.** Findings with the same rule and asset are one row: "12 layers use #D92D20 but are not linked to Danger / Red (Acme DS)." with **Link all 12**, **Show** (selects all 12) and **Ignore all 12**. **See each layer** opens the single findings.
-- **FR-4.3 After an agent's reply (D-8).** When a reply leaves new findings of R-1, R-3 (strong) or R-5 on layers the agent touched, the plugin adds a line under it: "This reply left 3 parts that do not use your library. **Review**". Review opens the list. The plugin writes it, so it does not depend on the model. The user can close it. It does not appear when "Show me" is off for those rules.
+- **FR-4.2 Groups.** Groups work as in SRS-24 FR-11.4: two or more findings are one row, a single one is a card, and counts are of places. A Reuse group shares rule, level **and asset**, so one fix fits all of it. Its text names the asset in place of the general text of the rule: "12 layers use #D92D20 but are not linked to Danger / Red (Acme DS)." Its buttons are **Link all 12**, **Show all 12 places**, **Ignore on this page** (FR-4.5) and **List the 12 places**, which opens the single findings. R-4 has no asset, so its findings are grouped and ignored exactly as SRS-24 says. In the Diagnosis panel the rows are the same.
+- **FR-4.3 After an agent's reply (D-8).** When a reply leaves new findings of R-1, R-3 (strong) or R-5 on layers the agent touched, the plugin adds a line under it: "This reply left 3 parts that do not use your library. **Open Page check**". The button opens the list and moves the focus to the first of them. It does not say "Review", because that now means an AI review, which costs money (SRS-24 FR-10). The plugin writes it, so it does not depend on the model. The user can close it. It does not appear when "Show me" is off for those rules.
 - **FR-4.4 After a fix.** The plugin checks again at once. A fixed finding is gone because the layer is now linked, not because it was hidden. If the user undoes the fix, the finding returns with the next check.
-- **FR-4.5 Ignore.** Ignore, Restore and the agent's dismissal work as in SRS-15. An ignored finding stays hidden until its measured value changes or the user restores it. **Ignore all** stores one entry (rule, asset and page), not one per layer. It hides the present and future findings of that pair on that page until the user restores it, and the list of ignored findings shows it as one row. At most 500 are kept per file, oldest dropped first (`src/stores/beautyStorage.js`), so in a very large file an old one can return.
-- **FR-4.6 Say what was compared.** The Reuse section states it: "Compared with this file and Acme DS. Not compared: Marketing Kit (not connected)." When there are no findings:
+- **FR-4.5 Ignore (D-9).** Ignore, Restore and the agent's dismissal of a single finding work as in SRS-15. An ignored finding stays hidden until its measured value changes or the user restores it. A Reuse group has **Ignore on this page** instead of Ignore:
+  - It hides the findings the group has now **and later ones** of the same rule, level and asset on that page, until the user restores it. This is an exception to SRS-24 FR-11.4, where a later place is listed again. The reason: a colour used on purpose, such as plain white, comes back with every new layer. The other groups of Page check keep SRS-24's rule.
+  - It asks for the reason as today. The question says what it does: "Why ignore these on this page? New ones will be hidden too."
+  - It stores one entry (rule, level, asset, page and reason), not one per place. Another page, another asset and the other level are not affected: ignoring weak matches never hides a strong one.
+  - The Ignored section shows it as one row, with the number it hides now, also when that is 0: "Danger / Red (Acme DS) on this page, 12 places", and **Restore on this page**. It is listed on its own page. Restoring it does not restore findings that were ignored one by one.
+  - What it hides is not counted, is not in the fix of FR-3.11, and is not given to the agent: not by Send to agent, not at the end of a turn and not by "Ask the agent to fix these". `beauty-check` lists it as ignored by the user, as today.
+  - At most 500 entries are kept per file, oldest dropped first (`src/stores/beautyStorage.js`), so in a very large file an old one can return.
+- **FR-4.6 Say what was compared.** The Reuse section states it: "Compared with this file and Acme DS. Not compared: Marketing Kit (not connected)." Page check has the second sentence too, under its scope line, when the comparison was partial: "Covers everything on this page" is about the layers and would otherwise promise too much. When there are no Reuse findings, the section says:
 
 | Situation | Text |
 |---|---|
@@ -233,7 +270,7 @@ FR numbers are stable ids. The contract comes first because SRS-25 builds on it.
 
 - **FR-4.7 Old findings.** A finding from an outdated check keeps its button, because FR-3.6 protects it. It carries the existing "Old result" or "May be out of date" tag.
 - **FR-4.8 Keyboard and screen readers.** Everything works by keyboard. Opening a preview moves focus to its heading. Escape closes the preview and returns to the button, without closing the list. After a fix, focus goes to the next finding, or to the section heading. Results are announced through a status region. In the tree, a flagged row's name includes its flags. Levels never rely on colour alone.
-- **FR-4.9 "Show me".** It means: shown to the user, in the findings list and in the Diagnosis panel. When it is off for a rule, neither place shows its findings, and the tree does not show its flag. SRS-25 states how its report differs.
+- **FR-4.9 "Show me".** It means: shown to the user, in Page check and in the Diagnosis panel. When it is off for a rule, neither place shows its findings, and the tree does not show its flag. SRS-25 states how its report differs.
 
 ### 5.5 The fixes (FR-5)
 
@@ -251,7 +288,7 @@ FR numbers are stable ids. The contract comes first because SRS-25 builds on it.
   There is no button, and `unavailable` gives the reason, when: the part is locked, rotated or flipped; it sits in a grid layout (until U-2 passes); or an interaction or flow elsewhere on the page points at it, since repairing that would change other layers. **Show** and **Ask the agent** remain. For R-5, when the structure has changed since the detach, texts are matched by unique layer name, and the preview lists those that find no match.
 - **FR-5.4 `create-component` (R-4, lossy, D-4) [Later].** The preview asks for a name, with a suggestion from the layer names, and refuses one already in the file's library. The first part becomes the main and stays where it is, and the preview says so: "The main stays in Checkout." The others are replaced as in FR-5.3. SRS-25 defines the home of the design system and would report such a main as wrongly placed, so until the button can place the main there, R-4 offers **Ask the agent**, which builds in that home once SRS-25 exists.
 - **FR-5.5 `use-token` (R-6) [Later].** Applies the token to that property. Several tokens with the same value are `choices`. It is lossless, except when a theme can switch the token's set. Then it is lossy, and the preview says the value can change with the theme.
-- **FR-5.6 Ask the agent.** A finding without a button offers **Ask the agent**, which puts a request for that finding in the message box, as **Ask the agent to fix these** does today. It is never sent by itself.
+- **FR-5.6 Ask the agent.** A finding without a button offers **Ask the agent**, which puts a request for that finding in the message box, as **Ask the agent to fix these** does today. It is never sent by itself. In both, the line of a Reuse finding names the asset with its id and library id, besides the layers, because the agent needs them to link or place it. **Ask the agent to fix these** keeps its limit of 20 places and takes them in the order of the list, so Reuse findings fill only the room that the other rules leave. Those with a fix button are included too: the button is free and exact, but the user may want one request for everything.
 
 ### 5.6 Agents (FR-6)
 
@@ -284,9 +321,11 @@ R-5 needs a default of its own, because today a Hint is not sent to the agent by
 - **FR-7.2** Saved settings do not change. New rules start with their defaults (SRS-20 stores only differences). With Lint off, no Reuse rule runs and FR-4.3 shows nothing.
 - **FR-7.3** `docs/guardrails.md` and the rule pages gain the rules as they ship, and the new topics (D-6). Until a page is published, its link goes to the topic (SRS-20 FR-13.7).
 
+- **FR-7.4 What the registry needs.** Today it has 43 rules, 24 of them Lint, in six topics (`src/utils/guardrailRules.js:21`). The first version adds four (R-1, R-3, R-4, R-5), and R-2 and R-6 follow when they are built. Each new rule needs, in the same change: its row in `beautyRulesInfo.js`, its topic, its effect (FR-2.5) in `findingTexts.js` and in Appendix A of SRS-24, and its place in the "never" list. Tests in three files fail until then: the counts and topics in `guardrailRules.test.js`, the effects in `findingTexts.test.js`, whose pattern for Appendix A reads only B and Q ids, and the "never" list in `judgeQuestions.test.js`. R-5 also needs a default per level, because the registry gives no Hint a Send switch that is on.
+
 ## 6. Non-functional requirements
 
-- **NFR-1 (speed of checks).** The Reuse rules keep the lint within its present limits: 4,000 layers, the plugin's read budget and the 2 s timeout (`src/stores/beautyLintStore.js:34`). Reading components never holds Penpot for more than 50 ms at a time (target, U-1).
+- **NFR-1 (speed of checks).** The Reuse rules keep the lint within its present limits: 4,000 layers, the plugin's read budget and the 2 s timeout (`src/stores/beautyLintStore.js:39`). Reading components never holds Penpot for more than 50 ms at a time (target, U-1).
 - **NFR-2 (speed of fixes).** A fix freezes Penpot for under 1 s at the FR-3.11 limits (target, U-5). Past 300 ms the button shows progress.
 - **NFR-3 (privacy).** Checks and fixes run on the user's computer and send nothing. Findings sent to the agent contain layer and asset names, including those of connected libraries, and go to the user's AI provider as today's findings do.
 - **NFR-4 (cost).** No AI call is made by a check, a preview or a fix.
@@ -315,7 +354,7 @@ R-5 needs a default of its own, because today a Hint is not sent to the agent by
 
 ## 8. Decisions
 
-All are **decided**. On 25 December 2026 the product owner accepted every recommendation, in writing. The last column is the option chosen. D-6 also decides the topics for SRS-25.
+All are **decided**. On 25 December 2026 the product owner accepted every recommendation, in writing, and D-9 on 29 December 2026. The last column is the option chosen. D-6 also decides the topics for SRS-25.
 
 | ID | Question | Options and cost to the user | Decided |
 |---|---|---|---|
@@ -326,32 +365,44 @@ All are **decided**. On 25 December 2026 the product owner accepted every recomm
 | **D-6** | Where do the new rules go in Settings? One decision for SRS-25 and SRS-26; it changes SRS-20 D-12 | (a) Two new topics, **Reuse** and **Design system**: easy to find and switch, but eight topics instead of six. (b) R rules under Consistency, and SRS-25's H rules outside the topics, as a group used only by the audit: six topics stay, but Consistency gets long and the H rules have no switches there | **(a)** |
 | **D-7** | Which pages are checked? | (a) The open page only: fast, but the user must open each page to learn where the library is not used. (b) A count per page for the whole file, with findings and buttons only for the open page: shows where to look, but takes longer to read | **(a)** for the first version |
 | **D-8** | A line under the agent's reply (FR-4.3)? | (a) Yes: the user learns at once what the agent left unlinked, but the chat gets one more kind of message. (b) No: findings show only in the list and the panel, and are easier to miss | **(a)** |
+| **D-9** | Does ignoring a Reuse group hide later findings of it on that page? (29 December 2026) | (a) Yes, with the button "Ignore on this page": a colour used on purpose does not come back with each new layer, but a later mistake with the same colour on that page is hidden too. (b) No, as every other group (SRS-24 FR-11.4): one rule for all groups, but the user ignores the same colour again and again | **(a)** |
 
 D-5 (remind the agent at the end of its turn) is no longer a decision. It is the default of an existing switch and is now in FR-7.1. Its number is not used again.
 
 Settled in the text: token or library colour (FR-1.4), hints on by default but closed, no saved version before a fix (undo is the way back), and no fix across pages.
 
+### 8.1 New in version 0.3
+
+These follow from SRS-24 and were chosen while writing this version. The product owner accepted all of them on 29 December 2026.
+
+1. Reuse findings come last in their level, so they give way first in the list and in the request to the agent (FR-4.1, FR-5.6).
+2. "Ask the agent to fix these" also includes findings that have their own fix button (FR-5.6).
+3. "Ignore on this page" does not cross levels (FR-4.5).
+4. The texts of FR-2.5, the question of FR-4.5 and the button "Open Page check" (FR-4.3).
+
 ## 9. Acceptance criteria
 
-- **AC-1 (formal).** `npm run test:formal:srs26` passes, and `npm run test:formal:srs26:mutants` reports 0 problems (§10). Covers the requirements in §10.1, in the model.
+- **AC-1 (formal).** `npm run test:formal:srs26` passes, and `npm run test:formal:srs26:mutants` reports 0 problems (§10). Covers the requirements in §10.1, in the models.
 - **AC-2 (contract).** Each kind returns the FR-3.2 fields. Lossless findings run on one click, also when a token and a library colour both fit, and the result then offers the other. Lossy ones, and any with `choices`, change nothing before the preview button. The preview reads fresh values and lists losses. A test kind added outside this SRS, whose targets are assets with `pageId` null, works without changes to the contract code: its finding has a `subject` and no shapes, can be ignored and restored, shows library and folder, and has Show only for a component with a main in this file. Covers FR-3.1 to FR-3.4, FR-2.1, FR-2.4.
 - **AC-3 (safe apply).** With a fake Penpot: a target edited after the preview is skipped and the others are fixed; an unrelated text edit does not stop a link; a link the user made in the meantime is kept; an asset that is deleted or has a new value, a running turn, a running move, a wrong page and an asset of another file each change nothing, with the right text; an asset fix runs whatever page is open; an edit during a wait is respected and the placed instance is removed; a failure at each step of a replacement leaves the original; layers not named never change. After a fix, the SRS-23 source is dirty before any save event. Covers FR-3.5 to FR-3.7, FR-3.9, FR-3.10, FR-3.14.
 - **AC-4 (undo, by hand in Penpot).** For each kind, single and at the limit, one Ctrl+Z restores the design, and the finding returns. A click that changed nothing adds no step. Covers FR-3.8, FR-4.4, U-3, U-9.
-- **AC-5 (several).** 240 equal colours give one row and "Link the first 100 of 240". The rest stay listed. An ignored layer is not linked. Two rules or assets are never mixed. With more findings than the limit, the row shows "300+". Covers FR-3.11, FR-4.2, FR-1.6.
+- **AC-5 (several).** 240 equal colours give one row and "Link the first 100 of 240". The rest stay listed. An ignored layer is not linked. Two rules, levels or assets are never mixed. With more findings than the limit, the row shows "300+". Covers FR-3.11, FR-4.2, FR-1.6.
 - **AC-6 (only the user).** No agent tool or script function runs a fix. After a user's fix, the turn record does not hold its layers. Covers FR-3.12.
-- **AC-7 (rules).** Fixtures for each rule: one that must be found, one just outside the limit, and each case of FR-1.3. Two assets of one type with the same value are offered in the FR-1.4 order, and a token and a library colour give one pick without `choices`. Neither a main nor its sibling variants are reported. Two icon buttons with different icons are not a strong match. A text that equals a library style is never reported. Covers FR-1.1 to FR-1.5, FR-1.8, FR-2.2, FR-2.3.
+- **AC-7 (rules).** Fixtures for each rule: one that must be found, one just outside the limit, and each case of FR-1.3. Two assets of one type with the same value are offered in the FR-1.4 order, and a token and a library colour give one pick without `choices`. Neither a main nor its sibling variants are reported. Two icon buttons with different icons are not a strong match. A text that equals a library style is never reported. Each rule has an effect of at most 90 characters and is never asked for its impact. Covers FR-1.1 to FR-1.5, FR-1.8, FR-2.2, FR-2.3, FR-2.5.
 - **AC-8 (no double reports).** A fixture for each row of FR-1.7 gives exactly the finding the table names. Covers FR-1.7.
 - **AC-9 (detach).** A detach by tool and one by script are each reported once and can be linked back. One by the user is not. After a reload R-5 is gone. Covers FR-1.9.
-- **AC-10 (both places and states).** The list and the Diagnosis panel show the same findings, and a change in one shows in the other. Every row of FR-4.6 appears in its situation, and "No missed reuse found" never appears after a partial comparison. With SRS-23, a library that its index calls dirty is shown so here. Rows of other pages have no Reuse flags. With "Show me" off, a rule appears in neither place. An old finding keeps its tag and button. An ignored finding returns only when its value changes. Ignoring a group stores one entry, hides a later finding of the same pair, and does not push out other ignored findings. Covers FR-4.1, FR-4.5 to FR-4.7, FR-4.9, FR-1.10.
+- **AC-10 (both places and states).** The list and the Diagnosis panel show the same findings, and a change in one shows in the other. Every row of FR-4.6 appears in its situation, Page check names the libraries that were not compared, and "No missed reuse found" never appears after a partial comparison. With SRS-23, a library that its index calls dirty is shown so here. Rows of other pages have no Reuse flags. With "Show me" off, a rule appears in neither place. An old finding keeps its tag and button. An ignored finding returns only when its value changes. **Ignore on this page** stores one entry and hides a later finding of the same group, but not one of another asset, level or page. Restoring it leaves findings ignored one by one ignored. What it hides is not counted, not fixed and not given to the agent by any route. A group of another rule, and one of R-4, still lists a later place again (SRS-24 AC-48). Covers FR-4.1, FR-4.5 to FR-4.7, FR-4.9, FR-1.10.
 - **AC-11 (access).** Every action works with the keyboard alone, focus moves as in FR-4.8, results are announced, and labels follow FR-3.13. Checked with one screen reader. Covers FR-4.8, FR-3.13.
 - **AC-12 (fixes in Penpot, by hand).** For each kind, the result matches the "kept" and "lost" lists of FR-5, in plain, group, flex and nested parents, with a variant, and with an asset from a connected library. Parts with a reason in FR-5.3 have no replace button but offer Ask the agent. A colour token on a layer with two fills opens a preview. Items marked [Later] are tested when they are built. Covers FR-5.1 to FR-5.6, U-2, U-4, U-6 to U-8.
 - **AC-13 (real file, report only).** On one real file with a library: findings per rule, how many a designer calls wrong, time of a check, and freeze of the largest fix. NFR-1 and NFR-2 pass or their numbers are changed here. No network request is made by a check, a preview or a fix. Covers NFR-1 to NFR-4.
-- **AC-14 (agents).** Tests check the tools and instructions of FR-6.2, the detach rule, the FR-6.4 note and the finding text of FR-6.6. By hand, with a model and with and without SRS-23: asked for a screen that needs an existing button, the Drawer places it. Report how often. Covers FR-6.1 to FR-6.6.
-- **AC-15 (chat line and settings).** The FR-4.3 line has the right count, opens the list, and is absent when nothing is left, or "Show me" or Lint is off. Saved settings are unchanged after the update. The docs list the topics chosen in D-6. A detach finding (R-5) is a Hint and is sent to the agent. Covers FR-4.3, FR-7.1 to FR-7.3.
+- **AC-14 (agents).** Tests check the tools and instructions of FR-6.2, the detach rule, the FR-6.4 note and the finding text of FR-6.6. The request of FR-5.6 has the ids of layer, asset and library, and 30 Reuse Warnings leave a B-4 Warning in it. By hand, with a model and with and without SRS-23: asked for a screen that needs an existing button, the Drawer places it. Report how often. Covers FR-5.6, FR-6.1 to FR-6.6.
+- **AC-15 (chat line and settings).** The FR-4.3 line has the right count, opens the list, and is absent when nothing is left, or "Show me" or Lint is off. Saved settings are unchanged after the update. The docs list the topics chosen in D-6. A detach finding (R-5) is a Hint and is sent to the agent. The registry and its tests hold the new rules. Covers FR-4.3, FR-7.1 to FR-7.4.
 
 ## 10. Formal verification
 
-Model: [`specs/quint/srs26_reuse_guardrails.qnt`](../../../specs/quint/srs26_reuse_guardrails.qnt) (Quint 0.33.0). A state machine with three layers, two library items that are themselves targets (one in the open file's library, one in a connected library), two assets and two libraries. Users, collaborators and the agent can change the design between any two steps of check, ignore, preview, click, wait and undo.
+Two models. **The life of a finding and its fix:** [`specs/quint/srs26_reuse_guardrails.qnt`](../../../specs/quint/srs26_reuse_guardrails.qnt) (Quint 0.33.0). A state machine with three layers, two library items that are themselves targets (one in the open file's library, one in a connected library), two assets and two libraries. Users, collaborators and the agent can change the design between any two steps of check, ignore, preview, click, wait, undo and giving findings to the agent.
+
+**The request to the agent:** [`specs/lean/srs26/Srs26/Request.lean`](../../../specs/lean/srs26/Srs26/Request.lean) (Lean 4.37.1). A pure function from the open Warnings to what "Ask the agent to fix these" holds. It covers the rules of SRS-25 too.
 
 ### 10.1 Requirements covered
 
@@ -370,10 +421,15 @@ Model: [`specs/quint/srs26_reuse_guardrails.qnt`](../../../specs/quint/srs26_reu
 | FR-3.10 | `report_exact` | Each named target is reported once, and "fixed" is true |
 | FR-3.11 | `one_asset_per_fix`, `no_ignored_named` | One fix uses one asset, and a one-click fix includes no ignored finding |
 | FR-4.5 | `ignored_hidden`, `group_hidden` | An ignored finding is hidden while its value is the same. An ignored group also hides later findings of it |
+| FR-4.5, FR-6.6 | `hidden_not_sent` | What the user hid, one by one or as a group, is not given to the agent |
 | FR-1.3, FR-4.4 | `linked_not_listed` | A target that was linked at the check is not listed, so a fixed one does not come back |
 | FR-4.6 | `no_false_none` | "No missed reuse found" (`none` in the model) is said only after every library was connected and read |
+| FR-1.6, FR-4.1, FR-5.6 | `page_first`, `never_pushed_out` (Lean) | However many Reuse findings there are, they push no finding of today's rules out of the request |
+| FR-5.6 | `from_list`, `at_most_max`, `count_exact`, `no_button_iff` (Lean) | The request holds only listed findings, at most 20. The number on the button is its length. There is no button when it is empty |
 
 Covered in part:
+- FR-4.5: the model has one page, one rule and one level, so that an entry stays with its own page, level and asset is covered only for the asset. The rest is a matter of the entry's key: AC-10. That R-4 follows SRS-24 is in `specs/lean/srs24/Srs24/Groups.lean`.
+- FR-5.6: the Lean model has the kinds and the limit, not the words or ids of a line (AC-14).
 - The model treats the re-check and write as one step, before and after a wait. That Penpot allows this, and groups it into one undo, is what U-3, U-8 and AC-4 test. An instance placed before a wait is not in the model's undo history.
 - FR-4.6 covers libraries, not a page that was read only in part, and it does not tell "may be out of date" from "still being indexed".
 - That a preview leaves out ignored findings is built into the model but has no invariant, because the user can ignore one after the preview opened.
@@ -381,31 +437,31 @@ Covered in part:
 
 ### 10.2 Not covered (not formalized)
 
-- FR-3.1, FR-3.2, FR-3.4, FR-3.13, FR-2.1 to FR-2.4, FR-4.1 to FR-4.3, FR-4.7 to FR-4.9: data shape, layout, wording and access. For FR-3.3, `choices` and the offer of the other asset. AC-2, AC-5, AC-7, AC-10, AC-11, AC-15.
+- FR-3.1, FR-3.2, FR-3.4, FR-3.13, FR-2.1 to FR-2.5, FR-4.1 (but the order), FR-4.2, FR-4.3, FR-4.7 to FR-4.9: data shape, layout, wording and access. For FR-3.3, `choices` and the offer of the other asset. AC-2, AC-5, AC-7, AC-10, AC-11, AC-15.
 - FR-3.11: limits. AC-5.
 - FR-3.12: who can call a fix is a matter of wiring. AC-6.
 - FR-3.14: one call to SRS-23, whose own model covers dirty sources. AC-3.
 - FR-1.1, FR-1.2, FR-1.4 to FR-1.10, and the main and variant exclusion of FR-1.3: matching rules and their limits are functions on data, tested with fixtures. AC-7 to AC-10.
-- FR-5.1 to FR-5.6: what Penpot keeps and loses. AC-12.
-- FR-6.1 to FR-6.6: instructions and model behaviour. AC-14.
-- FR-7.1 to FR-7.3: settings, already modelled by SRS-20 for any rule. AC-15.
+- FR-5.1 to FR-5.5: what Penpot keeps and loses. AC-12.
+- FR-6.1 to FR-6.6 (but `hidden_not_sent`): instructions and model behaviour. AC-14.
+- FR-7.1 to FR-7.4: settings, already modelled by SRS-20 for any rule, and the registry. AC-15.
 - NFR-1 to NFR-4: speed, privacy and cost. AC-13.
 
 ### 10.3 Checks
 
 ```
-npm run test:formal:srs26            # typecheck, then all_inv with 20,000 samples of 30 steps
-npm run test:formal:srs26:mutants    # 20 mutants and 15 witnesses, same bounds
+npm run test:formal:srs26            # typecheck, then all_inv with 20,000 samples of 30 steps, then lake build
+npm run test:formal:srs26:mutants    # 21 mutants and 16 witnesses, same bounds
 ```
 
-Quint must be on `PATH`. Result, 25 December 2026:
+Quint and Lean (`lake`) must be on `PATH`. Result, 29 December 2026:
 
-- `quint typecheck`: no errors.
+- `quint typecheck`: no errors. `lake build`: no errors.
 - `quint run`: no violation found in 20,000 traces of 30 steps.
-- Mutants: with one guard at a time set to `false`, the matching invariant was violated in all 20 cases: `G_RECHECK`, `G_RECHECK_WAIT`, `G_LINK_STATE`, `G_SCOPE`, `G_SAME_ASSET`, `G_SKIP_IGNORED`, `G_ONE_UNDO`, `G_TURN`, `G_MOVE`, `G_PAGE`, `G_OWN`, `G_ASSET_GONE`, `G_ASSET_VALUE`, `G_DELETE_LAST`, `G_CLEAN`, `G_REPORT`, `G_IGNORE`, `G_GROUP`, `G_LINKED`, `G_PARTIAL`. `lossless_loses_nothing` has no mutant of its own.
-- Witnesses: all 15 states were reached, among them one-click and previewed fixes of all three layers, a partly skipped fix, a failed target, a link applied after a text edit, a fix that went on and one that stopped after a wait, an asset fixed while another page was open, an undone fix, a group that hides a later finding, and both empty states.
+- Mutants: with one guard at a time set to `false`, the matching invariant was violated in all 21 cases: `G_RECHECK`, `G_RECHECK_WAIT`, `G_LINK_STATE`, `G_SCOPE`, `G_SAME_ASSET`, `G_SKIP_IGNORED`, `G_ONE_UNDO`, `G_TURN`, `G_MOVE`, `G_PAGE`, `G_OWN`, `G_ASSET_GONE`, `G_ASSET_VALUE`, `G_DELETE_LAST`, `G_CLEAN`, `G_REPORT`, `G_IGNORE`, `G_GROUP`, `G_SEND`, `G_LINKED`, `G_PARTIAL`. `lossless_loses_nothing` has no mutant of its own.
+- Witnesses: all 16 states were reached, among them one-click and previewed fixes of all three layers, a partly skipped fix, a failed target, a link applied after a text edit, a fix that went on and one that stopped after a wait, an asset fixed while another page was open, an undone fix, a group that hides a later finding, a finding given to the agent while an ignored group is held back, and both empty states.
 
-Bounds: 20,000 random traces of up to 30 steps, three layers, two library items, two assets, two libraries, an undo history of six. This is a bounded random check, not an exhaustive one. It is evidence, not proof.
+Bounds: 20,000 random traces of up to 30 steps, three layers, two library items, two assets, two libraries, an undo history of six. This is a bounded random check, not an exhaustive one. It is evidence, not proof. The theorems of the Lean model are proofs, for lists of any length, about the model and not about the code.
 
 ## 11. Build order
 
@@ -413,9 +469,9 @@ Not started. Each part follows the four-role pattern in `CLAUDE.md`.
 
 **First version**
 
-1. **Agents:** FR-6. It needs no spike and nothing from the other parts, so it can ship first.
+1. **Agents:** FR-6. It needs no spike and nothing from the other parts, so it can ship first. SRS-23, in progress on its own branch, will change the same agent files, and part 1 of SRS-25 changes the Component Builder. Do these one after the other, not at the same time.
 2. **Spikes for links:** U-3, U-7, U-8 and U-5, for `link-colour`.
-3. **Contract and R-1:** the FR-3 code, `link-colour`, groups, the settings, the button in the findings list. This alone covers the most common case.
+3. **Contract and R-1:** the FR-3 code, `link-colour`, groups by asset, **Ignore on this page**, the registry (FR-7.4), the settings, the button in Page check. It builds on the merged code of SRS-24. This alone covers the most common case.
 4. **Diagnosis panel** and the chat line (FR-4).
 5. **Spikes for components:** U-1, U-2 and U-6, then U-3, U-8 and U-5 again, for `replace-with-component`.
 6. **Components:** background reading, strong R-3, R-5, `replace-with-component`, and R-4 with **Ask the agent**. Then docs and rule pages.
