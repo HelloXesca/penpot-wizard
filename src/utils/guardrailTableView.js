@@ -22,7 +22,7 @@ export const inFilter = (filter, rule) => filter === 'all' || rule.type === filt
 
 const rulesIn = (filter) => GUARDRAIL_RULES.filter((r) => inFilter(filter, r));
 
-/** FR-3.1: 'All · 37', 'Lint · 24', 'Opinion · 13'. */
+/** FR-3.1: 'All · 43', 'Lint · 24', 'Opinion · 19'. */
 export function filterButtons() {
   return [
     { id: 'all', label: `All · ${GUARDRAIL_RULES.length}` },

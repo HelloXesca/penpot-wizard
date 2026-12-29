@@ -265,7 +265,7 @@ describe('SRS-24 AC-10 the impact question', () => {
   it('SRS-24 FR-5.1: its own version, derived from its content and pinned; the judgement version is unchanged', () => {
     const { version, ...own } = FOLLOW_UP_SET
     expect(version).toBe(`f${questionSetVersion(own)}`)
-    expect(version).toBe('f1.1gjrbj6')
+    expect(version).toBe('f1.1y8vcdg')
     const mutate = (fn) => { const c = structuredClone(own); fn(c.impact); return `f${questionSetVersion(c)}` }
     expect(mutate((i) => { i.problems['B-1'] = 'x' })).not.toBe(version)
     expect(mutate((i) => { i.criteria[0] = 'Invisible' })).not.toBe(version)
