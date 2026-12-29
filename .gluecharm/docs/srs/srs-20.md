@@ -2,12 +2,16 @@
 
 **Document ID:** SRS-20
 **Title:** One Rules table for every guardrail (24 Lint rules and 19 Opinion rules), with per-rule and per-level switches (Show me, Send to agent, End of turn) and a link from each rule to its own page on the website; on/off switches for every model row in Models and a new Decisions row that follows the primary provider
-**Version:** 0.6
-**Status:** In implementation: P1 to P6 built and merged; W1 built on the website branch `feat/srs-20-w1`; W2 not started
+**Version:** 0.7
+**Status:** In implementation: P1 to P6, W1 and W2 built. The plugin parts, W1 and the first 35 rule pages are in `main` of both repositories; the 8 newer rules (SRS-24, SRS-28) and their pages are on `develop`. Still open: spikes S-2 and S-3, the checks V-1 to V-9 in Penpot, and the product owner's validation of the judge (AC-18)
 **Last updated:** 2026-12-29
-**Repos:** plugin `penpot-wizard` (Settings > Guardrails, Settings > Models, the chat picker, the stores that route findings); website `penpot-ai-wizard` (an index and one page per published rule, 35 when all are up)
+**Repos:** plugin `penpot-wizard` (Settings > Guardrails, Settings > Models, the chat picker, the stores that route findings); website `penpot-ai-wizard` (an index and one page per published rule, 43 when all are up)
 **Depends on:** SRS-4 v0.6 (AI setup), SRS-7 (intelligence levels), SRS-11 (website content rules), SRS-15 v0.8 (beauty linter, suggestions, Guardrails tab), SRS-16 v0.5 (judge cascade), SRS-17 (Q rules)
 **Design source:** the product decisions of 2026-12-20 and the approved mock (canvas "Guardrails tab redesign mock", https://claude.ai/artifact/3scDHXcfZSiThvU4sDYfGj: boards Settings › Guardrails, Settings › Models, Models summary, Website › Rule page)
+
+### Changes in v0.7
+- **All 43 rule pages are in the plugin's list (FR-12.1, FR-13.7).** `PUBLISHED_RULE_SLUGS` gains the six rules of SRS-24 and Q-11 and Q-12 (SRS-28), so it matches the website's `published.json` on `develop`. The website release with these 8 pages must go live the same day as the plugin release: until then their ⓘ links would open a page that does not exist.
+- **Status of the website parts (§9, §11).** W1 and W2 are built, and merged on the website. Text elsewhere that says 35 pages describes the state when it was written.
 
 ### Changes in v0.6
 - SRS-28 (Q-11, Q-12) and SRS-24 (six finding questions) are together in the table: 43 rules, 24 Lint and 19 Opinion. Counts and Appendix A updated.
@@ -312,7 +316,7 @@ These are found by reading the mock against the code. Each is resolved in this S
   Opinion pages also carry, under "How it measures", the helper text that is kept out of the panel: which decision models answer it (Luna through either provider, Jev through OpenRouter), that the decision model is not the text model, and that a model may go easy on work of its own family.
 - **FR-13.5 Build checks.** `scripts/checkContent.mjs` gains: every slug of `rules.json` has a page in `out/` and a content file, and every content file has a slug; every page has the section ids of FR-13.4 and at least one level card, and no card for a level the export does not list; related ids exist; the index has the six topic anchors; the deny list applies to the new pages, with "proposed" and "planned" added. When the plugin repo sits next to the website (`../penpot-wizard`), the check runs its export and fails if it differs from `content/guardrails/rules.json`, ignoring the `plugin` field (the commit is outside the version hash and changes with every commit), as `checkManifest` does for the manifest; without the plugin repo that check is skipped (D-14).
 - **FR-13.6 Only what is built.** A page shows only levels the rule reports in the plugin version the export came from. Proposed definitions (mock M-4) are not published (SRS-11 FR-6.1, D-13).
-- **FR-13.7 Who writes it.** Facts (ids, names, levels, thresholds, questions, agent lines, defaults) come only from the export. The prose files and visuals are drafted by an agent from the export and from SRS-15, SRS-16 and SRS-17, and each page is reviewed and approved by the product owner before it is published. **Release order (D-20):** the plugin goes live first and the website the same day, with the index and every page approved so far. Pages are then published in batches by topic, each after the product owner reviews it. Until a rule's page is published, its ⓘ links to the rules index, at the rule's topic anchor (`/guardrails#<topic>`); the registry keeps the list of published slugs (`PUBLISHED_RULE_SLUGS`), the website keeps its own (`content/guardrails/published.json`, FR-13.1), and both lists are dropped when all 35 are up. *Changed by SRS-24 FR-9:* there are 41 rules; the pages of the six new ones are still to be written.
+- **FR-13.7 Who writes it.** Facts (ids, names, levels, thresholds, questions, agent lines, defaults) come only from the export. The prose files and visuals are drafted by an agent from the export and from SRS-15, SRS-16 and SRS-17, and each page is reviewed and approved by the product owner before it is published. **Release order (D-20):** the plugin goes live first and the website the same day, with the index and every page approved so far. Pages are then published in batches by topic, each after the product owner reviews it. Until a rule's page is published, its ⓘ links to the rules index, at the rule's topic anchor (`/guardrails#<topic>`); the registry keeps the list of published slugs (`PUBLISHED_RULE_SLUGS`), the website keeps its own (`content/guardrails/published.json`, FR-13.1), and both lists are dropped when all 35 are up. *Changed by SRS-24 FR-9 and SRS-28:* there are 43 rules; the pages of the 8 new ones are written and in both lists (v0.7).
 
 ## 6. Non-functional requirements
 
@@ -421,7 +425,7 @@ All decisions are taken. The research behind each is in [srs-20-decisions.md](sr
 
 ## 9. Acceptance criteria
 
-Status as of v0.4: AC-1 to AC-13 and AC-15 are met (each with the tests that cover it). AC-14 waits for W1 to be merged on the website, AC-16 and AC-17 are checked with each `npm run test:all`, and AC-18 waits for the spikes, the checks in Penpot and W2.
+Status as of v0.7: AC-1 to AC-13 and AC-15 are met (each with the tests that cover it). W1 is merged on the website, so AC-14 is checked by each website build. AC-16 and AC-17 are checked with each `npm run test:all`. AC-18 waits for spikes S-2 and S-3, the checks V-1 to V-9 in Penpot and the product owner's validation of the judge.
 
 | ID | Criterion | Covers |
 |---|---|---|
@@ -556,9 +560,9 @@ Every part follows the four-role pattern of CLAUDE.md on a feature branch, with 
 | P4 | Guardrails tab | P1, P2; D-9, D-18 | FR-2, FR-3, FR-12.1; AC-2, AC-3, AC-13 | **Built**, `c8cb079`; owner fixes `06dda19` (D-18 key text), `7c1661e` (FR-2.2 Off text), `ec4e6fd` (FR-9.3 label) |
 | P5 | Models: level, Images and Decisions switches, Decisions row, chip, summary; picker; removal of the judge-only key; the images migration (FR-11.6) | P1; S-2, D-10, D-16 | FR-8, FR-9, FR-10, FR-11.6; AC-9 to AC-11 | **Built**, `2250f93` |
 | P6 | Export script and pinned test (plugin) | P1 | FR-13.3; AC-15 | **Built**, `9e71070` (merge fix `2296088`) |
-| W1 | Website routes, template, index, checks, sitemap, prune step | P6 | FR-13.1, FR-13.2, FR-13.4, FR-13.5; AC-14 | **Built** on the website branch `feat/srs-20-w1` (`836c646`), not merged |
+| W1 | Website routes, template, index, checks, sitemap, prune step | P6 | FR-13.1, FR-13.2, FR-13.4, FR-13.5; AC-14 | **Built**, website `836c646`; merged to `develop` in `f3b8bbf` and in `main` (2026-12-21) |
 | Cleanup | Legacy `$guardrails` / `setGuardrail` and the one-time note removed; `docs/guardrails.md` and README rewritten; `drawerAgent` prompt | P3, P4 | FR-10.1, FR-11.4; §12 | **Built** (this version) |
-| W2 | Content and visuals, by topic, each approved | W1 | FR-13.6, FR-13.7; AC-18 | Not started |
+| W2 | Content and visuals, by topic, each approved | W1 | FR-13.6, FR-13.7; AC-18 | **Built**: 35 pages, website `7b7cf71`, published in `49151ad`, in `main` (2026-12-21). The 8 pages of the newer rules are on the website's `develop` (`4a7a133`, `5cb9d30`, `ca7ee19`; 2026-12-29), not in `main` yet |
 
 Release (D-20): the plugin parts go live first; W1 and the pages approved so far deploy the same day, right after the hosted plugin is checked; the rest of W2 ships in batches by topic.
 

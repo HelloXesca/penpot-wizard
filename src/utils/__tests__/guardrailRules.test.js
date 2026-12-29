@@ -231,13 +231,10 @@ describe('SRS-20 AC-1 registry', () => {
   });
 
   it('SRS-20 AC-1 FR-13.7 D-20: a published rule links to its page; an unpublished one to its topic on the index', () => {
-    // SRS-24: the pages of the six new rules are not up yet (the website is another repository), nor those of q-11 and q-12 (SRS-28 FR-7.3)
-    const missing = ['j-main-action', 'j-cut-off', 'j-placeholder', 'j-uneven', 'j-stray', 'j-stretched', 'q-11', 'q-12'];
-    expect([...PUBLISHED_RULE_SLUGS, ...missing].sort()).toEqual(GUARDRAIL_RULES.map((r) => r.slug).sort());
-    for (const r of GUARDRAIL_RULES) expect(ruleLinkUrl(r.id)).toBe(missing.includes(r.slug) ? `${GUARDRAILS_INDEX_URL}#${r.topic}` : ruleUrl(r.id));
-    expect(ruleLinkUrl('J:stray')).toBe(`${GUARDRAILS_INDEX_URL}#finish`);
-    expect(ruleLinkUrl('Q-11')).toBe(`${GUARDRAILS_INDEX_URL}#finish`);
-    expect(ruleLinkUrl('Q-12')).toBe(`${GUARDRAILS_INDEX_URL}#spacing`);
+    // All 43 rules are listed, as in the website's published.json (SRS-20 v0.7).
+    expect([...PUBLISHED_RULE_SLUGS].sort()).toEqual(GUARDRAIL_RULES.map((r) => r.slug).sort());
+    for (const r of GUARDRAIL_RULES) expect(ruleLinkUrl(r.id)).toBe(ruleUrl(r.id));
+    expect(ruleLinkUrl('Q-11', ['b-3'])).toBe(`${GUARDRAILS_INDEX_URL}#finish`);
     expect(ruleLinkUrl('B-3', [])).toBe(`${GUARDRAILS_INDEX_URL}#spacing`);
     expect(ruleLinkUrl('B-3', ['b-3'])).toBe(ruleUrl('B-3'));
     expect(ruleLinkUrl('nope')).toBe(GUARDRAILS_INDEX_URL);
