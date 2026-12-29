@@ -4,7 +4,8 @@
 **Title:** Skills (a `SKILL.md` plus reference files) live in the plugin, in the user's browser or inside the Penpot file. Agents see a short list and read skills through a small read-only file system, with `glob`, `read` and `grep` tools like coding agents use
 **Version:** 0.7 (2026-12-19)
 **Status:** Draft. Implemented, including file storage (FR-5) and the eight built-in skills. Run in Penpot on 2026-12-19: the automated S-1 rows, V-2, V-3, V-4, V-5, evaluation E-1 and a reload check for S-1 Q2 (§8). Still to do by a person: V-1 (second user), S-1 Q3 (viewer), Q5 (undo, inconclusive), Q6, Q7, and D-4 (decision); see §9 and §11
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-29
+**Amended by SRS-32 (2026-12-29):** `design-styles` has 47 styles, the skill files are the source and the RAG database is built from them. FR-11.5, FR-12.1, FR-12.2, Q-2 and the traceability table are changed to match. Measurements made before that date are left as they were.
 
 ### Changes from version 0.6
 Written after the first run of the `skills` group and three agent checks in Penpot (§8.1, §8.3).
@@ -375,9 +376,9 @@ These rules apply to built-in skills and are given as guidance in the skill edit
   - Files over 100 lines start with a contents list.
   - File names describe their content (`text-field.md`, not `c12.md`).
 - **FR-11.5** **Example: `design-styles`.**
-  - `SKILL.md` lists the 22 styles with one line each and the rule "always pick from this catalog; never invent a style".
+  - `SKILL.md` lists the 47 styles with one line each and the rule "always pick from this catalog; never invent a style".
   - `styles/<style>.md` holds intent, palettes, rules, typography, layout, accessibility, icon libraries and imagery for one style.
-  - An agent choosing a style reads `SKILL.md` (about 4K characters), then one or two style files (about 2–10K characters each).
+  - An agent choosing a style reads `SKILL.md` (about 8K characters), then one or two style files (about 1.3–2.6K characters each).
 
 ### FR-12: Default skills
 - **FR-12.1** The first release ships these built-in skills:
@@ -386,7 +387,7 @@ These rules apply to built-in skills and are given as guidance in the skill edit
   |---|---|---|
   | `icon-libraries` | The 11 icon libraries: an index, one file per library, and one list of icon names per style (`names/<library>-<style>.txt`), generated from `iconsToolCatalog.json` and `public/icon-lists/` by `scripts/buildIconLibrariesSkill.js` (`--check` reports a stale folder) | designer, illustrator |
   | `penpot-naming` | Naming rules for layers, boards and components, written by hand | drawer, component-builder, modifier |
-  | `design-styles` | The 22 visual styles (FR-11.5): an index and one file per style, curated from the RAG catalog | designer, web-projects-director, penpot-wizard |
+  | `design-styles` | The 47 visual styles (FR-11.5, SRS-32): an index and one file per style. The RAG database is built from these files by `scripts/buildDesignStylesRag.js` (`--check` reports a difference) | designer, web-projects-director, penpot-wizard |
   | `accessible-contrast` | WCAG 2.2 ratios, how to compute them, tested color pairs, states and dark mode (3 files) | designer, drawer, modifier |
   | `ui-components` | Sizes, spacing, anatomy and states of 16 common components, and touch target minimums (5 files: inputs, containers, navigation, indicators) | component-builder, drawer |
   | `screen-types` | Section order, content and frame sizes for 12 screen types (4 files: web pages, product screens, flows) | designer, planner, web-projects-director, penpot-wizard |
@@ -394,7 +395,7 @@ These rules apply to built-in skills and are given as guidance in the skill edit
   | `flex-grid-layouts` | Flex and grid board properties, child properties, patterns and common mistakes (2 files) | drawer, modifier, component-builder |
 
   A unit test checks that every agent id in a built-in skill's `agents` key exists.
-- **FR-12.2** All default skills are built. Nothing remains. `design-styles` was curated by hand from the RAG catalog (Q-2), with the 22 style names as a fixed expected list, and is evaluated by E-1. The other five are written by hand from the WCAG 2.2 formulas and from the tool and schema names in this repo. Their agent ids are checked by the test in FR-12.1.
+- **FR-12.2** All default skills are built. Nothing remains. `design-styles` was curated by hand from the RAG catalog (Q-2) and grown by SRS-32, with the 47 style names as a fixed expected list, and is evaluated by E-1. The other five are written by hand from the WCAG 2.2 formulas and from the tool and schema names in this repo. Their agent ids are checked by the test in FR-12.1.
 - **FR-12.3** `design-styles-rag` stays until evaluation E-1 shows the `design-styles` skill is at least as good (D-4). The Penpot user guide stays as RAG.
 
 ## 6. Non-functional requirements
@@ -431,7 +432,7 @@ These rules apply to built-in skills and are given as guidance in the skill edit
 | ID | Question | Proposed answer |
 |---|---|---|
 | Q-1 | Team-wide skills in a shared library file? | After S-1 shows that plugin data on a connected library can be read. It would be a scope between file and built-in |
-| Q-2 | Where is the source of truth for the design styles catalog? Only the built RAG database is in this repo | **Answered:** extracted once with `scripts/buildDesignStylesSkill.js`; the files in `src/assets/skills/design-styles/` are now the source |
+| Q-2 | Where is the source of truth for the design styles catalog? Only the built RAG database is in this repo | **Answered:** extracted once with `scripts/buildDesignStylesSkill.js`; the files in `src/assets/skills/design-styles/` are now the source. SRS-32 (2026-12-29) removed that script: `scripts/buildDesignStylesRag.js` builds the database from the files |
 | Q-3 | Should the RAG user guide also be mounted read-only in the skill file system (for example `/docs/penpot/…`) so agents can grep it? | Possible later. It would need the guide as files, not only as a database |
 
 | ID | Decision | Date |
@@ -734,7 +735,7 @@ A passing bounded check is evidence, not proof. Apalache explores 8 steps with 2
 | Requirement | Where | State |
 |---|---|---|
 | FR-1 | `src/skills/frontmatter.js`, `parseSkill.js`, `paths.js`, `hash.js` (`crypto.subtle`), `text.js` (invisible characters, delimiter escaping) | Done |
-| FR-2.1, FR-12 | `src/assets/skills/<name>/` (each with an `index.js` chunk), `src/skills/builtinSkills.js`, `scripts/buildIconLibrariesSkill.js`, `scripts/buildDesignStylesSkill.js` | Done: `icon-libraries`, `penpot-naming` and `design-styles` (22 styles, its own 43 KB chunk). `accessible-contrast`, `ui-components`, `screen-types`, `design-system-setup` and `flex-grid-layouts` (FR-12.2, 2 to 5 files each, by hand) |
+| FR-2.1, FR-12 | `src/assets/skills/<name>/` (each with an `index.js` chunk), `src/skills/builtinSkills.js`, `scripts/buildIconLibrariesSkill.js`, `scripts/buildDesignStylesRag.js` | Done: `icon-libraries`, `penpot-naming` and `design-styles` (47 styles since SRS-32, its own chunk). `accessible-contrast`, `ui-components`, `screen-types`, `design-system-setup` and `flex-grid-layouts` (FR-12.2, 2 to 5 files each, by hand) |
 | FR-2.4, FR-4, FR-5.3, FR-5.4, FR-6.2, FR-6.7 | `src/skills/resolve.js`, `src/skills/sticky.js` | Done |
 | FR-3, FR-4, FR-9, FR-10 | `src/stores/skillsStore.js`; `src/skills/overview.js` (what the Skills tab shows) | Done, personal and file scopes |
 | FR-5 | `src/plugin/skillHandlers.js` and `dispatch.js`; new `ClientQueryType` and `PluginMessageType.FILE_CHANGE` values; `filechange` and `contentrollback` forwarded in `plugin.js`; `src/skills/fileSkills.js` (encode, decode, limits); `src/stores/fileSkillsStore.js` (reads, last read, review notice); saving, editing, deleting and approving in `skillsStore.js`; the first read in `main.jsx` | Done. The runtime part of S-1 is still to run in Penpot (§8.1) |

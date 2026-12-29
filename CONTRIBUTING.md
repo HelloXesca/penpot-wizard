@@ -86,7 +86,7 @@ Skills are saved in three places: **built in** (`src/assets/skills/`, eight toda
 
 ### Knowledge search (RAG)
 
-Two databases are searched in the browser with [Orama](https://docs.oramasearch.com/): the Penpot user guide and design styles. They are built with [orama-persistence-generator](https://github.com/axelseis/orama-persistence-generator) and stored as `.zip` files in `public/`. Both use Orama's in-browser embeddings, so they need no API key. Icons are not a RAG: `src/assets/tools/iconsTool.js` searches `iconsToolCatalog.json` and the lists in `public/icon-lists/`.
+Two databases are searched in the browser with [Orama](https://docs.oramasearch.com/): the Penpot user guide and design styles. Both are stored as `.zip` files in `public/`. The user guide is built with [orama-persistence-generator](https://github.com/axelseis/orama-persistence-generator). The design styles are built from the skill files in `src/assets/skills/design-styles/`: edit a style there, then run `npm run rag:design-styles` (needs network). The tests fail while the two differ. Both use Orama's in-browser embeddings, so they need no API key. Icons are not a RAG: `src/assets/tools/iconsTool.js` searches `iconsToolCatalog.json` and the lists in `public/icon-lists/`.
 
 ### Messages between the UI and the plugin
 
