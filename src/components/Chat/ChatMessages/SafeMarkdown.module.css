@@ -59,3 +59,23 @@
   font-weight: 600;
   background: color-mix(in srgb, var(--foreground-secondary, #6c757d) 12%, transparent);
 }
+
+/* SRS-31 FR-31.2.1: the swatch and its code stay on one line. */
+.hexColour {
+  white-space: nowrap;
+}
+
+/* FR-31.3: the colour lies over a checkerboard, which shows through opacity. */
+.swatch {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  vertical-align: -1px;
+  border: 1px solid color-mix(in srgb, var(--foreground-secondary, #6c757d) 60%, transparent);
+  border-radius: 3px;
+  background:
+    linear-gradient(var(--swatch), var(--swatch)),
+    repeating-conic-gradient(#c8c8c8 0 25%, #fff 0 50%) 0 0 / 6px 6px;
+}
