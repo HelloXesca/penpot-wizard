@@ -1,0 +1,5 @@
+name = "srs32"
+defaultTargets = ["Srs32"]
+
+[[lean_lib]]
+name = "Srs32"

@@ -14,6 +14,8 @@ import {
 } from '../builtinSkills.js';
 import { parseSkill } from '../parseSkill.js';
 import { buildIconLibrariesSkill, parseIconList } from '../../../scripts/buildIconLibrariesSkill.js';
+import { contrastRatio, parseStyleFile } from '../../../scripts/buildDesignStylesRag.js';
+import googleFonts from '../../../scripts/__tests__/fixtures/googleFontsChecked.json';
 
 const root = path.resolve(__dirname, '../../..');
 const catalog = JSON.parse(readFileSync(path.join(root, 'src/assets/tools/iconsToolCatalog.json'), 'utf8'));
@@ -125,17 +127,28 @@ describe('SRS-8 AC-11: icon-libraries generator', () => {
   });
 });
 
-// SRS-8 FR-11.5, FR-12.2: the design-styles skill, extracted once from the RAG catalog (Q-2).
-const EXPECTED_STYLES = [
+// SRS-8 FR-11.5, FR-12.2, grown to 47 styles by SRS-32 FR-1. The skill files are the source (SRS-32 FR-3.1).
+const ORIGINAL_STYLES = [
   'ai-driven-design', 'alt-history', 'anti-ai-crafting', 'apothecary-aesthetic', 'art-deco', 'bauhaus',
   'classic-minimalism', 'glassmorphism', 'heritage-etch', 'imperfect-by-design-human-touch', 'imprinted',
   'kinetic-typography', 'minimalist-maximalism', 'multi-device-ux', 'narrative-pop', 'neobrutalism',
   'new-maximalism', 'organic-minimalism', 'pure-steel', 'swiss-style', 'tactile-maximalism', 'ultra-clean-industrial',
 ];
+const NEW_STYLES = [
+  'art-nouveau', 'constructivism', 'de-stijl', 'mid-century-modern', 'memphis', 'pop-art', 'psychedelic', 'grunge',
+  'y2k-chrome', 'frutiger-aero', 'vaporwave', 'synthwave', 'pixel-art',
+  'terminal', 'bento-grid', 'dark-precision', 'aurora-gradient', 'neumorphism', 'material-expressive',
+  'risograph', 'isometric', 'duotone',
+  'japandi', 'dark-academia', 'cottagecore',
+];
+const EXPECTED_STYLES = [...ORIGINAL_STYLES, ...NEW_STYLES].sort();
 
-describe('SRS-8 FR-11.5: design-styles', () => {
-  it('has exactly the 22 catalog styles, each linked from SKILL.md', async () => {
+describe('SRS-8 FR-11.5, SRS-32 AC-1: design-styles', () => {
+  it('has exactly the 47 catalog styles, each linked from SKILL.md', async () => {
     const { files } = await loadBuiltinSkill('builtin:design-styles');
+    expect(new Set(EXPECTED_STYLES).size).toBe(47);
+    expect(files['SKILL.md']).toContain('Catalog of 47 visual design styles');
+    expect(files['SKILL.md'].split('\n').filter((l) => l.startsWith('- **'))).toHaveLength(47);
     const styleFiles = Object.keys(files).filter((p) => p.startsWith('styles/')).sort();
     expect(styleFiles).toEqual(EXPECTED_STYLES.map((s) => `styles/${s}.md`));
     for (const s of EXPECTED_STYLES) expect(files['SKILL.md']).toContain(`(styles/${s}.md)`);
@@ -174,14 +187,21 @@ describe('SRS-8 FR-11.5: design-styles', () => {
     }
   });
 
-  it('splits catalog items only at a sentence end before ";"', async () => {
-    const { buildDesignStylesSkill } = await import('../../../scripts/buildDesignStylesSkill.js');
-    const doc = (section, rest) => ({ id: `x:${section}`, text: `style: x | name: X | section: ${section} | ${rest}` });
-    const files = buildDesignStylesSkill([
-      doc('intent', 'definition: D. | intentAndUse: A.; Ideal for B. | keywords: k'),
-      doc('rules', 'rules: **Decoration**: none; content is the visual.; **Grid**: strict.'),
-    ]);
-    expect(files['styles/x.md']).toContain('- **Decoration**: none; content is the visual.\n- **Grid**: strict.');
-    expect(files['SKILL.md']).toContain('- **X** ([styles/x.md](styles/x.md)): Ideal for B.');
+  it('SRS-32 AC-4: new styles have at least 2 palettes of 5 colors, text on background at least 7:1', async () => {
+    const { files } = await loadBuiltinSkill('builtin:design-styles');
+    for (const s of NEW_STYLES) {
+      const { palettes } = parseStyleFile(files[`styles/${s}.md`]);
+      expect(palettes.length, s).toBeGreaterThanOrEqual(2);
+      for (const { name, colors } of palettes) {
+        expect(colors, `${s} ${name}`).toHaveLength(5);
+        expect(contrastRatio(colors[0], colors[1]), `${s} ${name}`).toBeGreaterThanOrEqual(7);
+      }
+    }
+  });
+
+  it('SRS-32 AC-5: every font family of a new style was checked on Google Fonts', async () => {
+    const { files } = await loadBuiltinSkill('builtin:design-styles');
+    const used = new Set(NEW_STYLES.flatMap((s) => parseStyleFile(files[`styles/${s}.md`]).families.split(', ')));
+    expect([...used].sort()).toEqual(googleFonts.families);
   });
 });

@@ -157,7 +157,7 @@ const designStylesRag = {
       const dbInstance = await initializeOramaDb('designRagToolContents.zip', 'orama');
       const results = await searchOramaDb(query, {
         dbInstance,
-        limit: 6,
+        limit: 8,
         similarity: 0.3,
         embeddingModel: 'orama',
       });

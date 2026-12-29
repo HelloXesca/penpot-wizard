@@ -3,8 +3,8 @@
 **Document ID:** SRS-22
 **Title:** Get aipenpotwizard.app indexed, fix its metadata, and make it the page that search engines and AI assistants (ChatGPT, Claude, Perplexity, Gemini, Copilot) find, read and cite when people ask about AI in Penpot
 **Version:** 0.1
-**Status:** Parts 1 and 2 built and tested (not committed); Parts 3–4 to do. D-9 confirmed 2026-12-21; D-1 to D-8 are proposals (Part 1 proceeds with D-1 and D-2 as proposed). Penpot hub submission sent 2026-12-21
-**Last updated:** 2026-12-21
+**Status:** Website work done and live (§11.6). The open tasks (Search Console, Bing, community posts, remaining checks and the visibility runs) moved to [SRS-30](srs-30.md). D-4 and D-9 confirmed 2026-12-21; the other decisions are proposals, built as proposed
+**Last updated:** 2026-12-29
 **Repositories:** plugin `penpot-wizard` (this repo: this SRS, the formal model, `README.md`, `public/manifest.json`), website `penpot-ai-wizard` (most of the change)
 **Depends on:** SRS-11 (website content), SRS-13 (README), SRS-20 (guardrails pages on the site)
 
@@ -277,16 +277,16 @@ Mutation check (to show the theorems can fail), each reverted afterwards, build 
   |---|---|---|
   | Google Search Console verified, sitemap submitted | | |
   | Bing Webmaster Tools verified, sitemap submitted, IndexNow on | | |
-  | `www` → 308 in Vercel | | |
-  | Penpot plugin hub submission | submitted via https://penpot.app/penpothub/plugins/submit/plugin, awaiting review (add listing URL when published) | 2026-12-21 |
-  | GitHub "About" = one-liner | | |
+  | `www` → 308 in Vercel | https://www.aipenpotwizard.app/ (added to the project as a 308 redirect; checked with `curl -I`) | 2026-12-28 |
+  | Penpot plugin hub submission | https://penpot.app/penpothub/plugins/ai-wizard-for-penpot | submitted 2026-12-21, seen live 2026-12-28 |
+  | GitHub "About" = one-liner | https://github.com/HelloXesca/penpot-wizard | 2026-12-29 |
   | Penpot community forum post | | |
   | AlternativeTo listing | | |
   | Product Hunt | | |
 
 - Rich Results Test and validator runs (FR-3.7): record date and result here.
 
-### 11.1 Part 1 (built 2026-12-21, not committed)
+### 11.1 Part 1 (built 2026-12-21, merged to the website's `develop` 2026-12-22)
 
 Branch `feat/srs-22-seo` of `penpot-ai-wizard` (from `origin/develop` at `02307ae`), in the worktree `penpot-ai-wizard-srs22`. Four-role pattern: Fable plan, Sonnet coder, Opus reviewer (PASS, no blockers; one fix round with five of its findings).
 
@@ -310,7 +310,7 @@ Checks run 2026-12-21 in the worktree: `npm run build` → "SEO check passed: 40
 - **404 page** had two `<title>` tags (Next's own and the home default). Fixed in Part 2 with `app/not-found.jsx`.
 - `node --test` warns `MODULE_TYPELESS_PACKAGE_JSON` for `lib/seo.js`; harmless.
 
-### 11.3 Part 2 (built 2026-12-21, not committed)
+### 11.3 Part 2 (built 2026-12-21, merged to the website's `develop` 2026-12-22)
 
 Same branch and worktree as Part 1. Four-role pattern: Fable plan, Sonnet coder, Opus reviewer (PASS, no blockers; one fix round with its one should-fix and six nits). The scope also covers the rule-page `description` field the product owner added during Part 2 (11.2).
 
@@ -360,6 +360,47 @@ Deviations from the FRs, for the product owner to confirm:
   - why `user:read` is needed. The answer repeats the install page's "(your name)".
 - **Still open:** FR-3.7 (Rich Results Test, Schema.org validator) runs on the deployed site. AC-4 and AC-5 also need the deploy.
 
+
+### 11.4 Part 3 (built and released 2026-12-28)
+
+Branch `feat/srs-22-compare` of `penpot-ai-wizard`, from `origin/develop` at `c438f3b`. Four-role pattern: Opus orchestrator, Fable plan, Sonnet coder, Opus reviewer (PASS after one fix round, no blockers).
+
+| Requirement | Where |
+|---|---|
+| FR-4.4, D-4, D-9 | `app/compare/page.jsx`: five tools, an HTML table, a section per tool with its sources, "Which one should I use?", two questions, "Last checked: 2026-12-28" |
+| FR-3.5, FR-3.6 | `components/Breadcrumb.jsx` (shared with the rule pages) and a matching `BreadcrumbList`; no other JSON-LD |
+| FR-2.1, FR-2.6, FR-4.2 | Sitemap entry, footer link, `llms.txt` link, and a link in the home FAQ's MCP answer |
+| FR-3.1 | Penpot hub listing added to the home page's `sameAs` |
+| FR-8 | `checkSeo.mjs` also requires the top-level pages, a header or footer link to each, and the `/compare` breadcrumb, table, date, one-liner and "No MCP required"; a failing fixture for each |
+
+The claims about other tools were read again on their own pages on 2026-12-28. Changes from the draft: AVA can read and change libraries; penpot-mcp and Design MD Skills state no price; the claim that a plugin and the MCP server work on the same files was dropped, because no source states it.
+
+Deviation: 72F Design System Generator (named in FR-4.4) is left out. Its hub page is empty and its repository returns 404.
+
+Checks run 2026-12-28: `npm run build` → "SEO check passed: 41 pages, 41 sitemap entries"; `npm test` → 99 tests, 99 pass, 0 skipped. The formal model already covered `/compare` and did not change.
+
+### 11.5 Part 4 (2026-12-28, merged to `main`)
+
+- FR-6.2 and FR-6.3: the README's first paragraph and the manifest `description` are the one-liner. Branch `feat/srs-22-part-4` of this repo. The manifest change is live.
+- FR-6.4 and the accounts of FR-2.4: texts and steps in `.gluecharm/docs/research/srs-22-launch-kit.md`.
+- Checks: `npm run check:readme`, ESLint and `npm run test:formal:srs22` ("Build completed successfully (11 jobs)") pass. In `vitest`, 4 tests of the script sandbox and its hardening fail on Node 23.7, with and without this change. The full `test:all` was not run.
+
+### 11.6 Live checks (2026-12-28)
+
+| Criterion | Result |
+|---|---|
+| AC-2 | Pass: 41 pages in the sitemap, each with a unique title and description in range, canonical = `og:url` = `<loc>`, `og:image`, its own `twitter:title`, one `<h1>`, no `keywords` |
+| AC-3 | Pass: 308 |
+| AC-4 | Pass: 200, with the one-liner and `/compare` |
+| AC-5 | Partly: the Schema.org validator gives 0 errors and 0 warnings on home, `/compare`, `/authors` and one rule page. Google's Rich Results Test was not run |
+| AC-7 | Pass: listed on the Penpot hub |
+| AC-8 | Pass: GitHub "About" changed to the one-liner on 2026-12-29 |
+| AC-10 | Not measured with PageSpeed Insights (daily quota used up). Local Lighthouse, mobile: performance 99 (home), 100 (install), 100 (compare); LCP 1.1 to 1.3 s, CLS 0 |
+| AC-6, AC-9 | Open: they need Search Console, Bing and time |
+
+Crawler access: Googlebot, bingbot, OAI-SearchBot, GPTBot, ClaudeBot, Claude-SearchBot and PerplexityBot user agents all get 200 on `/compare`.
+
+Follow-up, live since 2026-12-29: descriptive names for the 11 source links on `/compare` (Lighthouse SEO was 92 because of them), and the IndexNow key file (FR-2.4). All 41 sitemap URLs were sent to IndexNow once; the answer was 202 (received, key check pending).
 
 ## Sources (read 2026-12-21)
 
