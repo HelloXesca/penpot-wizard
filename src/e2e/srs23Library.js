@@ -231,7 +231,9 @@ async function watcher(ctx) {
 
   const first = await markers();
   const lists = await probe(ctx, SRS23_PROBE.READ, { lists: true, entries: true }, 120000);
-  const libraries = lists.entries?.file?.lists?.connected?.length ?? 0;
+  const listed = lists.entries?.file?.lists?.connected;
+  if (!listed) throw new Error(`library lists not read: ${redact(lists.rows.find((r) => r.part === 'lists')?.error)}`);
+  const libraries = listed.length;
   if (!libraries) return nothing({ manual: true, detail: 'connect the library to this file and rerun' });
   if (first.components.length || first.tokenSets.length) {
     return nothing({ manual: true, detail: 'leftovers of an earlier run are in the library: run the writer once in the library file, it removes them, then rerun' });

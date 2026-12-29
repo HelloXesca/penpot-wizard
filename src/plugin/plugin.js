@@ -139,7 +139,7 @@ penpot.ui.onMessage(async (message) => {
   // E2E build only (SRS-23 research). In every other build this block and the import are removed.
   // It stays outside the try below: Rollup does not tree-shake inside try blocks. The probe never throws.
   if (import.meta.env.MODE === 'e2e' && isSrs23Probe(type)) {
-    const reply = await handleSrs23Probe(type, payload, penpot, privateRefs.now);
+    const reply = await handleSrs23Probe(type, payload, penpot, privateRefs.now, privateRefs);
     penpot.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
     return;
   }

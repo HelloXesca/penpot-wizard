@@ -9,9 +9,18 @@ import {
 const PARTS = Object.freeze(['components', 'colors', 'typographies', 'tokens']);
 const RUNS = 5;
 const READ_TIMEOUT_MS = 120000;
-const TURN_LIMIT_MS = 1000; // FR-2.8
+const TURN_READ_TIMEOUT_MS = 30000;
+const BACKGROUND_READ_TIMEOUT_MS = 60000;
+const TURN_LIMIT_MS = 1000; // FR-2.8: connected libraries only (D-13)
+const BACKGROUND_LIMIT_MS = 10000; // FR-2.10
 const CATCHUP_LIMIT_MS = 10000; // FR-2.5
 const INDEX_BUDGET_MS = 30000; // D-2 placeholder
+
+/** The longest each split check can wait in probe calls; its harness timeout must be longer (srs23Checks.js). */
+export const READ_WAITS_MS = Object.freeze({
+  turnStart: READ_TIMEOUT_MS + RUNS * TURN_READ_TIMEOUT_MS, // connected ids, then the timed reads
+  backgroundRead: RUNS * BACKGROUND_READ_TIMEOUT_MS,
+});
 
 /** One probe read; the entries are measured and dropped. */
 async function timedRead(ctx, payload, timeoutMs = READ_TIMEOUT_MS) {
@@ -30,11 +39,21 @@ async function connectedIds(ctx) {
   return reply.entries.file.lists.connected.map((l) => l.id);
 }
 
-const countOf = (rows, part) => rows.filter((r) => !part || r.part === part).reduce((n, r) => n + r.count, 0);
+/** Items of the rows; null when one of them was not read. */
+const countOf = (rows, part) => {
+  const mine = rows.filter((r) => !part || r.part === part);
+  return mine.some((r) => r.count === null || r.count === undefined) ? null : mine.reduce((n, r) => n + r.count, 0);
+};
+const shown = (n) => n ?? 'not read';
+
+const failedRow = (r) => r.payload.rows.find((x) => x.error)?.error;
+
+const placed = (x) => `on the open page ${shown(x?.here)}, not on the open page or on a deleted board ${shown(x?.elsewhere)}, page unknown ${shown(x?.unknown)}`;
 
 const rowError = (error) => (/permission/i.test(error) ? 'no permission' : redact(error));
 
 const spread = (list) => {
+  if (!list.length) return 'not measured';
   const s = stats(list);
   return `median ${s.median} ms, slowest ${s.max} ms`;
 };
@@ -99,18 +118,21 @@ async function libraryList(ctx) {
     const handler = [];
     const trips = [];
     const scripts = [];
-    let count = 0;
+    let count = null;
     let error = '';
     for (let i = 0; i < RUNS; i += 1) {
       const r = await timedRead(ctx, { sources, parts: ['components'], fields: 'count' });
+      if (failedRow(r)) { // a failed read gives no time and no count
+        error ||= failedRow(r);
+        continue;
+      }
       handler.push(r.scriptMs);
       trips.push(r.roundTripMs);
       count = countOf(r.payload.rows);
-      error = r.payload.rows.find((x) => x.error)?.error ?? error;
     }
     for (let i = 0; i < RUNS; i += 1) scripts.push((await runScript(ctx, countScript(sources))).ms);
     if (error) bad = true;
-    lines.push(`libs ${subset.map((i) => i + 1).join('+')}: ${count} components; handler ${spread(handler)}; script ${spread(scripts)}; round trip ${spread(trips)}${error ? `; NOT READ: ${redact(error)}` : ''}`);
+    lines.push(`libs ${subset.map((i) => i + 1).join('+')}: ${count === null ? 'not read' : `${count} components`}; handler ${spread(handler)}; script ${spread(scripts)}; round trip ${spread(trips)}${error ? `; NOT READ: ${redact(error)}` : ''}`);
   }
   const detail = `${RUNS} runs each; ${lines.join(' || ')}`;
   return bad ? { warn: true, detail } : { ok: true, detail };
@@ -127,17 +149,28 @@ async function indexRead(ctx) {
   for (const withMain of [false, true]) {
     const handler = [];
     const scripts = [];
-    let count = 0;
+    let count = null;
+    let error = '';
     for (let i = 0; i < RUNS; i += 1) {
       const r = await timedRead(ctx, { sources, parts: ['components'], fields: withMain ? 'index+main' : 'index' });
+      if (failedRow(r)) {
+        error ||= failedRow(r);
+        continue;
+      }
       handler.push(r.scriptMs);
       count = countOf(r.payload.rows);
-      if (r.payload.rows.some((x) => x.error)) bad = true;
     }
-    if (!count) return { manual: true, detail: 'no components to read: connect the test libraries, or add components to this file, and rerun' };
+    if (error) bad = true;
+    const label = withMain ? 'plus main shape' : 'id, name, path, variant data, note';
+    const note = error ? `; NOT READ: ${redact(error)}` : '';
+    if (count === 0 && !bad) return { manual: true, detail: 'no components to read: connect the test libraries, or add components to this file, and rerun' };
+    if (!count) {
+      lines.push(`${label}: ${count === null ? 'not read' : '0 components'}${note}`);
+      continue;
+    }
     for (let i = 0; i < RUNS; i += 1) scripts.push((await runScript(ctx, indexScript(ids, withMain))).ms);
     const per = (list) => ((stats(list).median * 1000) / count).toFixed(1);
-    lines.push(`${withMain ? 'plus main shape' : 'id, name, path, variant data, note'}: ${count} components; handler ${spread(handler)}, ${per(handler)} ms per 1000; script ${spread(scripts)}, ${per(scripts)} ms per 1000`);
+    lines.push(`${label}: ${count} components; handler ${spread(handler)}, ${per(handler)} ms per 1000; script ${spread(scripts)}, ${per(scripts)} ms per 1000${note}`);
   }
   const detail = `${ids.length ? '' : 'local library (no library connected): '}${RUNS} runs each; ${lines.join(' || ')}`;
   return bad ? { warn: true, detail } : { ok: true, detail };
@@ -163,11 +196,12 @@ async function fullRead(ctx) {
   for (const call of calls) {
     const r = await timedRead(ctx, { ...call.payload, entries: true });
     const items = countOf(r.payload.rows);
-    total.items += items;
+    total.items = items === null || total.items === null ? null : total.items + items;
     total.script += r.scriptMs;
     total.trip += r.roundTripMs;
     total.chars += r.chars;
-    lines.push(`${call.label}: ${items} items; script ${r.scriptMs} ms; round trip ${r.roundTripMs} ms; payload ${r.chars} chars`);
+    const places = r.payload.rows.find((x) => x.part === 'comments')?.extra;
+    lines.push(`${call.label}: ${items === null ? 'not read' : `${items} items`}; script ${r.scriptMs} ms; round trip ${r.roundTripMs} ms; payload ${r.chars} chars${places ? `; ${placed(places)}` : ''}`);
     for (const row of r.payload.rows) {
       if (row.truncated) problems.push(`${call.label} stopped at ${row.truncated === 'time' ? 'the time budget' : row.truncated}: the time is a lower bound`);
       if (row.error) problems.push(`${call.label}: ${row.part} not read: ${rowError(row.error)}`);
@@ -177,48 +211,98 @@ async function fullRead(ctx) {
     '1 run',
     ...problems,
     ...lines,
-    `total: ${total.items} items; script ${total.script} ms; round trip ${total.trip} ms; payload ${total.chars} chars; transfer and messaging ${total.trip - total.script} ms; D-2 placeholder ${INDEX_BUDGET_MS} ms`,
+    `total: ${total.items === null ? 'items not read' : `${total.items} items`}; script ${total.script} ms; round trip ${total.trip} ms; payload ${total.chars} chars; transfer and messaging ${total.trip - total.script} ms; D-2 placeholder ${INDEX_BUDGET_MS} ms`,
   ].join('; ');
   return problems.length ? { warn: true, detail } : { ok: true, detail };
 }
 
 // ---------------------------------------------------------------------------
-// 2c: the whole check at the start of a turn, one call
+// 2c: what a turn waits for, and what is read behind it (D-13)
 
-async function turnStart(ctx) {
-  const ids = await connectedIds(ctx);
+/** Whether a read came back without one of the [source, part] rows it asked for. */
+const rowMissing = (everyRead, wanted) => everyRead.some((rows) => wanted.some(([source, part]) => !rows.some((r) => r.source === source && r.part === part)));
+const MISSING = 'a row is missing from a read';
+
+/** RUNS reads of one payload: round trips, time per part, hash stability and row errors. */
+async function repeated(ctx, payload, timeoutMs, parts) {
   const reads = [];
-  for (let i = 0; i < RUNS; i += 1) {
-    reads.push(await timedRead(ctx, { sources: ids, parts: PARTS, fields: 'index', comments: true, lists: true }));
-  }
-  const rows = reads[reads.length - 1].payload.rows;
-  const lists = rows.find((r) => r.part === 'lists');
-  const trips = reads.map((r) => r.roundTripMs);
-  const s = stats(trips);
-  const perPart = [...PARTS, 'comments', 'lists']
-    .map((part) => `${part} ${stats(reads.map((r) => r.payload.rows.filter((x) => x.part === part).reduce((n, x) => n + x.ms, 0))).median}`)
-    .join(', ');
-  const stable = new Set(reads.map((r) => r.payload.hash)).size === 1;
+  for (let i = 0; i < RUNS; i += 1) reads.push(await timedRead(ctx, payload, timeoutMs));
   const errors = new Set();
   for (const r of reads) {
     for (const x of r.payload.rows) if (x.error) errors.add(`${x.part} not read: ${rowError(x.error)}`);
   }
+  const s = stats(reads.map((r) => r.roundTripMs));
+  const perPart = parts
+    .map((part) => `${part} ${stats(reads.map((r) => r.payload.rows.filter((x) => x.part === part).reduce((n, x) => n + x.ms, 0))).median}`)
+    .join(', ');
+  const stable = new Set(reads.map((r) => r.payload.hash)).size === 1;
+  const hash = () => {
+    if (errors.size) return 'hash not compared (a read failed)';
+    return stable ? `hash stable over ${RUNS} reads: yes` : `hash stable over ${RUNS} reads: NO (a hash that changes without a change cannot show a change)`;
+  };
+  return {
+    rows: reads[reads.length - 1].payload.rows,
+    everyRead: reads.map((r) => r.payload.rows),
+    s,
+    stable,
+    errors,
+    times: [
+      `round trip first ${s.first} ms, median ${s.median} ms, slowest ${s.max} ms`,
+      `in plugin median ${stats(reads.map((r) => r.scriptMs)).median} ms`,
+      `per part ms: ${perPart}`,
+      hash(),
+    ],
+  };
+}
+
+// the turn-start check: connected libraries only, one call (FR-2.8)
+async function turnStart(ctx) {
+  const ids = await connectedIds(ctx); // not timed
+  const { rows, everyRead, s, stable, errors, times } = await repeated(ctx, { sources: ids, parts: PARTS, fields: 'index' }, TURN_READ_TIMEOUT_MS, PARTS);
+  const missing = rowMissing(everyRead, ids.flatMap((id) => PARTS.map((part) => [id, part])));
+  const count = (part) => (rows.filter((r) => r.part === part).length < ids.length ? 'not read' : shown(countOf(rows, part)));
   const over = s.max > TURN_LIMIT_MS;
   const detail = [
     ...(over ? ['OVER THE LIMIT'] : []),
-    `libraries ${ids.length} (components ${countOf(rows, 'components')}, colours ${countOf(rows, 'colors')}, typographies ${countOf(rows, 'typographies')}, tokens ${countOf(rows, 'tokens')})`,
-    `comment threads ${countOf(rows, 'comments')}`,
-    `connectable libraries ${lists?.extra?.available ?? 'unknown'}`,
-    `round trip first ${s.first} ms, median ${s.median} ms, slowest ${s.max} ms`,
-    `in plugin median ${stats(reads.map((r) => r.scriptMs)).median} ms`,
-    `per part ms: ${perPart}`,
-    stable ? 'hash stable over 5 reads: yes' : 'hash stable over 5 reads: NO (a hash that changes without a change cannot be used for FR-2.8)',
-    `limit ${TURN_LIMIT_MS} ms (FR-2.8)`,
+    `libraries ${ids.length} (components ${count('components')}, colours ${count('colors')}, typographies ${count('typographies')}, tokens ${count('tokens')})`,
+    ...(missing ? [MISSING] : []),
+    ...times,
+    `limit ${TURN_LIMIT_MS} ms for every indexed field of the connected libraries, one call (FR-2.8)`,
+    'comments and library lists are not in this call (D-13): see BACKGROUND-read',
     ...errors,
     ...(ids.length ? [] : ['no library connected: the library part was not measured']),
   ].join('; ');
   if (over) return { ok: false, detail };
-  return !stable || errors.size || !ids.length ? { warn: true, detail } : { ok: true, detail };
+  return !stable || missing || errors.size || !ids.length ? { warn: true, detail } : { ok: true, detail };
+}
+
+// the background read: comments and library lists, one call the turn does not wait for (FR-2.10)
+async function backgroundRead(ctx) {
+  const { rows, everyRead, s, stable, errors, times } = await repeated(ctx, { comments: true, lists: true }, BACKGROUND_READ_TIMEOUT_MS, ['comments', 'lists']);
+  const missing = rowMissing(everyRead, [['file', 'comments'], ['file', 'lists']]);
+  const comments = rows.find((r) => r.part === 'comments');
+  const lists = rows.find((r) => r.part === 'lists');
+  const self = lists?.extra?.self;
+  const openFile = () => {
+    if (self === undefined) return 'open file in the connected libraries: not read';
+    return self ? 'the open file was listed in the connected libraries and skipped' : 'the open file was not listed in the connected libraries';
+  };
+  const over = s.max > BACKGROUND_LIMIT_MS;
+  const detail = [
+    ...(over ? ['OVER THE LIMIT'] : []),
+    comments && comments.count !== null && !comments.error
+      ? `comment threads ${comments.count} (comments ${shown(comments.extra?.comments)}, ${placed(comments.extra)})`
+      : 'comment threads not read',
+    ...(missing ? [MISSING] : []),
+    `connected libraries ${shown(lists?.count)}`,
+    openFile(),
+    `connectable libraries ${shown(lists?.extra?.available)}`,
+    ...times,
+    `limit ${BACKGROUND_LIMIT_MS} ms for the whole round trip (FR-2.10); the turn does not wait for it (D-13)`,
+    ...errors,
+  ].join('; ');
+  if (over) return { ok: false, detail };
+  return !stable || missing || errors.size ? { warn: true, detail } : { ok: true, detail };
 }
 
 // ---------------------------------------------------------------------------
@@ -230,10 +314,14 @@ const pageIds = async (ctx) => {
   return pages.map((p) => p.id);
 };
 
-/** The whole open file: local library and comments, then one screens call per page. */
+/**
+ * What a write makes dirty (FR-2.4, "Source"): the local library parts and every page's screens.
+ * contentsave does not say what changed, so all of it is read again. Comments are not file content
+ * (FR-2.10); connected libraries and the library lists have their own checks.
+ */
 async function readFile(ctx, pages, entries, problems) {
   const calls = [
-    { label: 'library and comments', payload: { sources: ['local'], parts: PARTS, fields: 'index', comments: true } },
+    { label: 'local library', payload: { sources: ['local'], parts: PARTS, fields: 'index' } },
     ...pages.map((pageId, i) => ({ label: `screens of page ${i + 1}`, payload: { screens: { pageId } } })),
   ];
   const total = { script: 0, trip: 0, chars: 0 };
@@ -288,6 +376,7 @@ const catchUp = (ctx) => withMade(ctx, async (made, origin) => {
     ...(incomplete.size ? [`INCOMPLETE READ, the times are a lower bound: ${[...incomplete].join(', ')}`] : []),
     `quiet ${TIMES.QUIET_MS} ms; one tool write: ${signalText(o)}`,
     `re-read of the open file (${pages.length} page${pages.length === 1 ? '' : 's'}): script ${again.script} ms, round trip R ${R} ms, payload ${again.chars} chars`,
+    'included: local components, colours, typography and tokens, and the screens of every page; not included: comments (FR-2.10), connected libraries, library lists',
     `change visible in the re-read: ${h1 !== h0 ? 'yes (h1 != h0)' : 'NO (h1 == h0)'}`,
     `file back to the start: ${h2 === h0 ? 'yes (h2 == h0)' : 'NO (h2 != h0)'}`,
     `stand-in catch-up after an agent write = ${R} ms`,
@@ -311,5 +400,6 @@ export const readChecks = Object.freeze({
   indexRead: guarded(indexRead),
   fullRead: guarded(fullRead),
   turnStart: guarded(turnStart),
+  backgroundRead: guarded(backgroundRead),
   catchUp: guarded(catchUp),
 });

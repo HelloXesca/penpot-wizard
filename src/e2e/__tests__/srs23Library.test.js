@@ -219,3 +219,16 @@ describe('SRS-23 AC-17: the watch gets its full time', () => {
     expect(JSON.stringify([out, report(kit)])).not.toContain('SECRET')
   })
 })
+
+describe('SRS-23 AC-17: library lists that cannot be read', () => {
+  it('SRS-23 AC-17: library lists that cannot be read are an error, not "connect the library"', async () => {
+    const reply = (type, payload) => (payload?.lists
+      ? { success: true, payload: { t: 0, ms: 1, hash: '', rows: [{ source: 'file', part: 'lists', count: null, ms: 1, hash: '', error: 'offline' }] } }
+      : undefined)
+    const library = { id: 'lib-1', name: 'L', components: [], colors: [], typographies: [], tokens: { sets: [] } }
+    const out = await libraryChecks.watcher(makeKit({ fakeOptions: { connected: [library] }, hooks: { reply } }).ctx)
+    expect(out.ok, out.detail).toBe(false)
+    expect(out.detail).toContain('library lists not read: offline')
+    expect(out.manual).toBeUndefined()
+  })
+})

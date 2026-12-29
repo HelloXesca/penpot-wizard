@@ -22,7 +22,8 @@ export function addSrs23Checks(add) {
   check(reads, 'T5-library-list', 'SRS-23 T-5', 'listing components per library and combination', readChecks.libraryList, 600000);
   check(reads, 'T4-index-read', 'SRS-23 T-4', 'reading the index fields, with and without the main shape', readChecks.indexRead, 600000);
   check(reads, 'FULL-first-read', 'SRS-23 AC-2 (first read)', 'everything a first index reads: time and payload', readChecks.fullRead, 1800000);
-  check(reads, 'TURN-start-check', 'SRS-23 AC-2 (turn start)', 'change check at the start of a turn (limit 1 s)', readChecks.turnStart, 600000);
+  check(reads, 'TURN-start-check', 'SRS-23 AC-2 (turn start)', 'turn-start check: connected libraries only (limit 1 s, FR-2.8)', readChecks.turnStart, 600000);
+  check(reads, 'BACKGROUND-read', 'SRS-23 AC-2 (background read)', 'background read: comments and library lists (limit 10 s, FR-2.10)', readChecks.backgroundRead, 600000);
   check(reads, 'CATCHUP-one-change', 'SRS-23 AC-2 (catch-up)', 'signal delay plus re-read after one write (limit 10 s)', readChecks.catchUp, 1800000);
 
   check(local, 'PERSON-edit', 'SRS-23 T-1/T-2 (user)', 'PERSON: move, undo and delete in this tab', signalChecks.personEdit, 900000);

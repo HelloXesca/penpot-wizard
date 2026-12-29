@@ -10,11 +10,96 @@ import { handleSrs23Probe, resetSrs23Probe, isSrs23Probe } from '@/plugin/e2eSrs
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
 import { ClientQueryType } from '@/types/types'
 
+const ZERO_ID = '00000000-0000-0000-0000-000000000000'
+
+/**
+ * Comments as real Penpot has them (SRS-23 7.2): findCommentThreads gives every thread of the file
+ * from any page and removeCommentThread goes by the thread alone. thread.board.id depends on the
+ * page the threads were asked on: the board's id when it is on that page, "" when it is not (another
+ * page, or a deleted board), all zeros on the bare canvas.
+ * Counts the calls. The raw threads stay in fake.threads(pageId).
+ */
+export function fileWideComments(fake) {
+  const pp = fake.penpot
+  const file = pp.currentFile
+  const rawPages = Object.getOwnPropertyDescriptor(file, 'pages').get
+  const rawCurrent = Object.getOwnPropertyDescriptor(pp, 'currentPage').get
+  const rawCreate = pp.createPage.bind(pp)
+  const c = {
+    threadCalls: 0, commentCalls: 0, inFlight: 0, maxInFlight: 0, removed: [],
+    failThreads: null, // Error: findCommentThreads rejects
+    nullThreads: false, // findCommentThreads resolves null
+    duplicate: false, // every thread is listed twice
+    reversed: false, // threads come newest first
+    failComments: null, // (seq) => Error | undefined
+    nullComments: null, // (seq) => boolean
+    failRemove: null, // (seq) => Error | undefined
+    hangRemove: null, // (seq) => boolean: the removal never settles (the real one has no reject)
+    delayRemove: null, // (seq) => Promise | undefined: the removal waits for it
+    ticks: null, // (seq) => microtasks before findComments settles (default 1)
+    reset() { Object.assign(c, { threadCalls: 0, commentCalls: 0, inFlight: 0, maxInFlight: 0, removed: [] }) },
+  }
+  const wrapThread = (tv, asked) => {
+    const raw = tv.__raw
+    const find = tv.findComments.bind(tv)
+    tv.findComments = async () => {
+      c.commentCalls += 1
+      c.inFlight += 1
+      c.maxInFlight = Math.max(c.maxInFlight, c.inFlight)
+      try {
+        for (let i = c.ticks?.(raw.seqNumber) ?? 1; i > 0; i -= 1) await null
+        const error = c.failComments?.(raw.seqNumber)
+        if (error) throw error
+        return c.nullComments?.(raw.seqNumber) ? null : await find()
+      } finally {
+        c.inFlight -= 1
+      }
+    }
+    const boardId = () => {
+      if (!raw.boardId) return ZERO_ID
+      return asked.getShapeById(raw.boardId) ? raw.boardId : ''
+    }
+    Object.defineProperty(tv, 'board', { get: () => ({ id: boardId() }), configurable: true })
+    return tv
+  }
+  const wrapPage = (pv) => {
+    if (!pv) return pv
+    pv.findCommentThreads = async (criteria = {}) => {
+      c.threadCalls += 1
+      if (c.failThreads) throw c.failThreads
+      if (c.nullThreads) return null
+      let all = []
+      // listed twice: two views of each thread, not one view twice (it would be wrapped twice)
+      for (const p of c.duplicate ? [...rawPages(), ...rawPages()] : rawPages()) all.push(...await p.findCommentThreads(criteria))
+      if (c.reversed) all.reverse()
+      return all.map((t) => wrapThread(t, pv))
+    }
+    pv.removeCommentThread = async (tv) => {
+      const error = c.failRemove?.(tv.__raw.seqNumber)
+      if (error) throw error
+      if (c.hangRemove?.(tv.__raw.seqNumber)) await new Promise(() => {})
+      await c.delayRemove?.(tv.__raw.seqNumber)
+      c.removed.push(tv.__raw.seqNumber)
+      for (const p of fake.pages()) {
+        const raw = fake.threads(p.id)
+        const i = raw.indexOf(tv.__raw)
+        if (i >= 0) raw.splice(i, 1) // in place: signature() and threads() read the raw pages
+      }
+    }
+    return pv
+  }
+  Object.defineProperty(file, 'pages', { get: () => rawPages().map(wrapPage), configurable: true })
+  Object.defineProperty(pp, 'currentPage', { get: () => wrapPage(rawCurrent()), configurable: true })
+  pp.createPage = () => wrapPage(rawCreate())
+  return c
+}
+
 export function makeKit({ saveDelay = 400, fakeOptions = {}, hooks = {} } = {}) {
   resetSrs23Probe()
   resetTurnState()
   const rev = { n: 80 }
   const fake = createFakePenpot10({ revn: () => rev.n, ...fakeOptions })
+  const comments = fileWideComments(fake)
   globalThis.penpot = fake.penpot
 
   const clock = { t: 0 }
@@ -52,6 +137,8 @@ export function makeKit({ saveDelay = 400, fakeOptions = {}, hooks = {} } = {}) 
     return out
   }
 
+  // as plugin.js passes its private timers
+  const pluginTimers = { setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (id) => clearTimeout(id) }
   const sent = []
   const payloads = []
   const runner = createScriptRunner({ tools: [], caps: { evaluator: 'function' } })
@@ -61,7 +148,7 @@ export function makeKit({ saveDelay = 400, fakeOptions = {}, hooks = {} } = {}) 
     const override = await hooks.reply?.(type, payload, options)
     if (override !== undefined) return override
     // structuredClone: what postMessage would refuse fails here too
-    if (isSrs23Probe(type)) return handleSrs23Probe(type, structuredClone(payload), fake.penpot, () => clock.t)
+    if (isSrs23Probe(type)) return handleSrs23Probe(type, structuredClone(payload), fake.penpot, () => clock.t, pluginTimers)
     if (type === 'SCRIPT_CAPS') return { success: true, payload: { evaluator: 'function', fetchRemoved: true, undoBlock: true, waitForSave: true } }
     if (type === 'SCRIPT_RUN') return tracked(() => runner.handleScriptRun(payload))
     if (type === 'SCRIPT_ABORT') return runner.handleScriptAbort(payload)
@@ -116,5 +203,5 @@ export function makeKit({ saveDelay = 400, fakeOptions = {}, hooks = {} } = {}) 
   }
   const queries = () => sent.filter((t) => !isSrs23Probe(t) && !String(t).startsWith('SCRIPT_'))
 
-  return { fake, ctx, clock, rev, at, sent, payloads, queries, storage, saveSoon, liveShapes, shapeNamed }
+  return { fake, comments, ctx, clock, rev, at, sent, payloads, queries, storage, saveSoon, liveShapes, shapeNamed }
 }

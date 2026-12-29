@@ -1,6 +1,7 @@
 // E2E-only (SRS-23 research). Plugin side of the measurement checks: change signals, timed reads,
 // marker lookup and cleanup. Production builds drop this whole module, so it has no imports and no
 // top-level side effects. Everything is read-only except CLEANUP, which removes marker items only.
+// Comments are read once per file read: one findCommentThreads, then findComments a few at a time.
 
 export const SRS23_PROBE = Object.freeze({
   SIGNALS: 'E2E_SRS23_SIGNALS', READ: 'E2E_SRS23_READ', MARKERS: 'E2E_SRS23_MARKERS', CLEANUP: 'E2E_SRS23_CLEANUP',
@@ -21,6 +22,21 @@ const errText = (e) => (e instanceof Error ? e.message : String(e));
 const list = (v) => Array.from(v ?? []);
 const attempt = (f, fallback) => { try { return f(); } catch { return fallback; } };
 const marked = (name) => String(name ?? '').startsWith(MARKER_PREFIX);
+const ZERO_ID = '00000000-0000-0000-0000-000000000000';
+const COMMENT_READS = 6; // findComments asks the backend: a few at a time
+const ALL_THREADS = Object.freeze({ onlyYours: false, showResolved: true });
+const REMOVE_WAIT_MS = 5000;
+// plugin.js passes its private ones: hardening deletes the global timers. Looked up only when used.
+const GLOBAL_TIMERS = Object.freeze({
+  setTimeout: (f, ms) => globalThis.setTimeout(f, ms),
+  clearTimeout: (id) => globalThis.clearTimeout(id),
+});
+
+/** A list Penpot must give. Null or undefined is a failed read, not an empty list. */
+function need(v, what) {
+  if (v === null || v === undefined) throw new Error(`Penpot returned no list for ${what}`);
+  return Array.from(v);
+}
 
 /** 32-bit FNV-1a. */
 export function fnv1a(text, seed = 0x811c9dc5) {
@@ -36,6 +52,71 @@ export const hex8 = (n) => (n >>> 0).toString(16).padStart(8, '0');
 /** Tests only: drops the listeners and the log. */
 export function resetSrs23Probe() {
   watch = { ids: {}, log: [], dropped: 0, unsupported: {} };
+}
+
+// ---------------------------------------------------------------------------
+// comments
+
+/**
+ * Every thread of the file, each once. findCommentThreads returns the whole file from any page
+ * (thread.page is only the page it was asked on), so it is called once: each call costs about 1 s.
+ */
+async function fileThreads(pp) {
+  const page = pp.currentPage ?? pagesOf(pp)[0];
+  if (!page) throw new Error('no page to read the comments from');
+  const bySeq = new Map();
+  for (const t of need(await page.findCommentThreads(ALL_THREADS), 'comment threads')) {
+    if (!Number.isFinite(t.seqNumber)) throw new Error('a comment thread has no number'); // they would merge into one
+    if (!bySeq.has(t.seqNumber)) bySeq.set(t.seqNumber, t);
+  }
+  return { page, threads: [...bySeq.values()] };
+}
+
+/**
+ * The comments of each thread, in the order of `threads`, COMMENT_READS at a time.
+ * After a failure no new read starts; the running ones settle, then the first error is thrown.
+ */
+async function commentsOf(threads) {
+  const out = new Array(threads.length);
+  let next = 0;
+  let failed = null; // an object: a rejection can be any value
+  const worker = async () => {
+    while (!failed && next < threads.length) {
+      const i = next;
+      next += 1;
+      try {
+        out[i] = need(await threads[i].findComments(), 'comments');
+      } catch (e) {
+        failed ??= { error: e };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(COMMENT_READS, threads.length) }, worker));
+  if (failed) throw failed.error;
+  return out;
+}
+
+/**
+ * Where a thread is, as far as the calling page tells: the board id is real (on that page), empty
+ * (another page or a deleted board) or all zeros (bare canvas, the same from any page).
+ */
+function placeOf(thread) {
+  const id = attempt(() => thread.board?.id, undefined);
+  if (typeof id !== 'string' || id === ZERO_ID) return 'unknown';
+  return id === '' ? 'elsewhere' : 'here';
+}
+
+/** The real removeCommentThread promise has no reject: a failed removal may never settle. */
+async function removeInTime(page, thread, timers) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = timers.setTimeout(() => reject(new Error(`the comment removal did not finish in ${REMOVE_WAIT_MS / 1000} s`)), REMOVE_WAIT_MS);
+  });
+  try {
+    await Promise.race([page.removeCommentThread(thread), late]);
+  } finally {
+    timers.clearTimeout(timer);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -94,14 +175,10 @@ function userState(pp) {
 
 async function commentState(pp, known) {
   try {
-    const page = pp.currentPage;
-    const threads = list(await page.findCommentThreads({ onlyYours: false, showResolved: true }));
-    const fresh = [];
-    for (const t of threads) {
-      if (known.includes(t.seqNumber)) continue;
-      const first = list(await t.findComments())[0];
-      fresh.push({ seq: t.seqNumber, marked: marked(first?.content), mine: !!t.owner && t.owner.id === pp.currentUser?.id });
-    }
+    const { threads } = await fileThreads(pp);
+    const unread = threads.filter((t) => !known.includes(t.seqNumber));
+    const comments = await commentsOf(unread);
+    const fresh = unread.map((t, i) => ({ seq: t.seqNumber, marked: marked(comments[i][0]?.content), mine: !!t.owner && t.owner.id === pp.currentUser?.id }));
     return { threads: threads.length, fresh };
   } catch (e) {
     const error = errText(e);
@@ -140,12 +217,17 @@ async function signals(pp, payload, now) {
 
 const isVariant = (c) => typeof c.isVariant === 'function' && !!c.isVariant();
 
-/** Every component, variants of a set included (library.components lists one per set). */
-function everyComponent(lib) {
+/**
+ * Every component, variants of a set included (library.components lists one per set). `strict` is for
+ * the timed read; markers and cleanup pass over a set without variants, as their items are never variants.
+ */
+function everyComponent(lib, strict = false) {
   const out = new Map();
-  for (const c of list(lib?.components)) {
+  for (const c of need(lib?.components, 'components')) {
     out.set(c.id, c);
-    if (isVariant(c) && c.variants) for (const v of list(c.variants.variantComponents())) out.set(v.id, v);
+    if (!isVariant(c)) continue;
+    const variants = c.variants?.variantComponents();
+    for (const v of strict ? need(variants, 'variants') : list(variants)) out.set(v.id, v);
   }
   return [...out.values()];
 }
@@ -171,11 +253,11 @@ const gradientText = (c) => (c.gradient ? attempt(() => JSON.stringify(c.gradien
 const PARTS = {
   components(lib, col, fields) {
     if (fields === 'count') {
-      const count = list(lib.components).length;
+      const count = need(lib.components, 'components').length;
       col.field(count);
       return { count };
     }
-    const all = everyComponent(lib);
+    const all = everyComponent(lib, true);
     for (const c of all) {
       const variant = isVariant(c);
       const entry = {
@@ -189,20 +271,20 @@ const PARTS = {
     return { count: all.length };
   },
   colors(lib, col) {
-    const all = list(lib.colors);
+    const all = need(lib.colors, 'colors');
     for (const c of all) col.add({ id: c.id, path: c.path, name: c.name, color: c.color ?? null, opacity: c.opacity ?? 1, gradient: gradientText(c) });
     return { count: all.length };
   },
   typographies(lib, col) {
-    const all = list(lib.typographies);
+    const all = need(lib.typographies, 'typographies');
     for (const t of all) col.add({ id: t.id, path: t.path, name: t.name, fontFamily: t.fontFamily, fontSize: t.fontSize });
     return { count: all.length };
   },
   tokens(lib, col) {
     let count = 0;
-    for (const set of list(lib.tokens?.sets)) {
+    for (const set of need(lib.tokens?.sets, 'token sets')) {
       const setName = set.name;
-      for (const t of list(set.tokens)) {
+      for (const t of need(set.tokens, 'tokens')) {
         const value = t.value;
         col.add({ set: setName, id: t.id, name: t.name, type: t.type, value: typeof value === 'string' ? value : JSON.stringify(value) });
         count += 1;
@@ -213,33 +295,44 @@ const PARTS = {
 };
 
 async function readComments(pp, col) {
-  let count = 0;
-  let total = 0;
-  for (const page of pagesOf(pp)) {
-    for (const thread of list(await page.findCommentThreads({ onlyYours: false, showResolved: true }))) {
-      const comments = list(await thread.findComments()).map((c) => ({ author: c.user?.name ?? null, content: c.content }));
-      col.add({ page: page.id, seq: thread.seqNumber, resolved: !!thread.resolved, comments });
-      count += 1;
-      total += comments.length;
-    }
-  }
-  return { count, extra: { comments: total } };
+  const { threads } = await fileThreads(pp);
+  const all = await commentsOf(threads);
+  const extra = { comments: 0, here: 0, elsewhere: 0, unknown: 0 };
+  // no page in the entries: it depends on the open page, so it would move the hash
+  const entries = threads.map((thread, i) => {
+    extra.comments += all[i].length;
+    extra[placeOf(thread)] += 1;
+    return { seq: thread.seqNumber, resolved: !!thread.resolved, comments: all[i].map((c) => ({ author: c.user?.name ?? null, content: c.content })) };
+  });
+  entries.sort((a, b) => a.seq - b.seq); // the hash must not move with the order Penpot answers in
+  for (const e of entries) col.add(e);
+  return { count: entries.length, extra };
+}
+
+/** library.connected can list the open file itself (SRS-23 7.2): it is skipped. */
+function connectedLibs(pp) {
+  const all = need(pp.library.connected, 'connected libraries');
+  const own = pp.library.local.id;
+  if (own === null || own === undefined) throw new Error('the open file has no id: it cannot be told apart from the connected libraries');
+  const libs = all.filter((l) => l.id !== own);
+  return { libs, self: all.length - libs.length };
 }
 
 /** The connected list is read first, so it survives a failing availableLibraries. */
 async function readLists(pp, col) {
-  const connected = list(pp.library.connected).map((l) => ({ id: l.id, name: l.name }));
-  let available = [];
+  const { libs, self } = connectedLibs(pp);
+  const connected = libs.map((l) => ({ id: l.id, name: l.name }));
+  let available = null;
   let error;
   try {
-    available = list(await pp.library.availableLibraries()).map((l) => ({ id: l.id, name: l.name }));
+    available = need(await pp.library.availableLibraries(), 'connectable libraries').map((l) => ({ id: l.id, name: l.name }));
   } catch (e) {
     error = errText(e);
   }
   for (const l of connected) col.field(l);
   col.field('|');
-  for (const l of available) col.field(l);
-  return { count: connected.length, extra: { available: available.length }, value: { connected, available }, ...(error ? { error } : {}) };
+  for (const l of available ?? []) col.field(l);
+  return { count: connected.length, extra: { available: available ? available.length : null, self }, value: { connected, available }, ...(error ? { error } : {}) };
 }
 
 /** One page, parents before children; stops at the node or time budget. */
@@ -249,7 +342,7 @@ function readScreens(pp, col, { pageId, maxNodes = 20000, budgetMs = 30000 }, no
   const start = now();
   let count = 0;
   let truncated;
-  const stack = list(page.root?.children).reverse().map((shape) => ({ shape, depth: 0 }));
+  const stack = need(page.root?.children, 'screens').reverse().map((shape) => ({ shape, depth: 0 }));
   while (stack.length) {
     if (count >= maxNodes) { truncated = 'maxNodes'; break; }
     if (now() - start > budgetMs) { truncated = 'time'; break; }
@@ -282,14 +375,14 @@ async function read(pp, payload, now) {
         out[source][part] = value ?? col.entries;
       }
     } catch (e) {
-      r = { source, part, count: 0, ms: now() - t0, hash: '', error: errText(e) };
+      r = { source, part, count: null, ms: now() - t0, hash: '', error: errText(e) };
     }
     rows.push(r);
   };
   for (const source of sources) {
     for (const part of parts) {
       await row(source, part, (col) => {
-        const lib = source === 'local' ? pp.library.local : list(pp.library.connected).find((l) => l.id === source);
+        const lib = source === 'local' ? pp.library.local : connectedLibs(pp).libs.find((l) => l.id === source);
         if (!lib) throw new Error('not connected');
         return PARTS[part](lib, col, fields);
       });
@@ -309,7 +402,7 @@ async function read(pp, payload, now) {
 
 /** Only the items the checks use, never other assets. */
 function markers(pp, { where = 'local' } = {}, now) {
-  const libs = where === 'connected' ? list(pp.library.connected) : [pp.library.local];
+  const libs = where === 'connected' ? connectedLibs(pp).libs : [pp.library.local];
   const out = { t: now(), components: [], colors: [], tokenSets: [], shapes: [], pages: [] };
   if (where !== 'connected') {
     // marker shapes of the open page and marker pages, to spot leftovers of a crashed run
@@ -335,14 +428,7 @@ function markers(pp, { where = 'local' } = {}, now) {
 
 const ownThread = (pp, thread, firstContent) => !!thread.owner && thread.owner.id === pp.currentUser?.id && marked(firstContent);
 
-async function findThread(pp, pageId, seq) {
-  const page = pageById(pp, pageId);
-  if (!page) return {};
-  const threads = list(await page.findCommentThreads({ onlyYours: false, showResolved: true }));
-  return { page, thread: threads.find((t) => t.seqNumber === seq) };
-}
-
-async function cleanup(pp, payload, now) {
+async function cleanup(pp, payload, now, timers) {
   const { components = [], shapes = [], tokenSets = [], threads = [], pages = [], sweep = false, openPage } = payload;
   const errors = [];
   const step = async (f) => {
@@ -354,6 +440,8 @@ async function cleanup(pp, payload, now) {
   };
   const component = (id) => everyComponent(pp.library.local).find((c) => c.id === id);
   const open = async (page) => { if (pp.currentPage?.id !== page.id) await pp.openPage(page); };
+  const seqs = [...new Set(threads.map((t) => t.seq))]; // the recorded page is not used: threads are file-wide
+  const firstComment = async (thread) => need(await thread.findComments(), 'comments')[0];
 
   for (const id of components) {
     await step(() => {
@@ -393,12 +481,15 @@ async function cleanup(pp, payload, now) {
       if (set && marked(set.name)) set.remove();
     });
   }
-  for (const { pageId, seq } of threads) {
+  if (seqs.length) {
     await step(async () => {
-      const { page, thread } = await findThread(pp, pageId, seq);
-      if (!thread) return;
-      const first = list(await thread.findComments())[0];
-      if (ownThread(pp, thread, first?.content)) await page.removeCommentThread(thread);
+      const { page, threads: all } = await fileThreads(pp);
+      for (const thread of all.filter((t) => seqs.includes(t.seqNumber))) {
+        await step(async () => {
+          const first = await firstComment(thread);
+          if (ownThread(pp, thread, first?.content)) await removeInTime(page, thread, timers); // by thread, whatever the page
+        });
+      }
     });
   }
   for (const id of pages) {
@@ -440,12 +531,30 @@ async function cleanup(pp, payload, now) {
       if (set) stays('token set', id, marked(set.name) ? undefined : 'name was changed');
     });
   }
-  for (const { pageId, seq } of threads) {
+  if (seqs.length) {
     await step(async () => {
-      const { thread } = await findThread(pp, pageId, seq);
-      if (!thread) return;
-      const first = list(await thread.findComments())[0];
-      stays('comment thread', seq, ownThread(pp, thread, first?.content) ? undefined : 'not ours');
+      const unread = (seq) => stays('comment thread', seq, 'not read'); // unknown is not "gone"
+      let all;
+      try {
+        ({ threads: all } = await fileThreads(pp));
+      } catch (e) {
+        seqs.forEach(unread);
+        throw e;
+      }
+      for (const seq of seqs) {
+        const thread = all.find((t) => t.seqNumber === seq);
+        if (!thread) continue;
+        await step(async () => {
+          let first;
+          try {
+            first = await firstComment(thread);
+          } catch (e) {
+            unread(seq);
+            throw e;
+          }
+          stays('comment thread', seq, ownThread(pp, thread, first?.content) ? undefined : 'not ours');
+        });
+      }
     });
   }
   for (const id of pages) {
@@ -458,13 +567,13 @@ async function cleanup(pp, payload, now) {
 }
 
 /** Never throws: an unknown type or a thrown error becomes { success:false, message }. */
-export async function handleSrs23Probe(type, payload, pp, now = Date.now) {
+export async function handleSrs23Probe(type, payload, pp, now = Date.now, timers = GLOBAL_TIMERS) {
   try {
     const input = payload ?? {};
     if (type === SRS23_PROBE.SIGNALS) return await signals(pp, input, now);
     if (type === SRS23_PROBE.READ) return await read(pp, input, now);
     if (type === SRS23_PROBE.MARKERS) return markers(pp, input, now);
-    if (type === SRS23_PROBE.CLEANUP) return await cleanup(pp, input, now);
+    if (type === SRS23_PROBE.CLEANUP) return await cleanup(pp, input, now, timers);
     return { success: false, message: `unknown command: ${type}` };
   } catch (e) {
     return { success: false, message: errText(e) };
