@@ -45,6 +45,7 @@ export function createFakePenpot10(options = {}) {
   const calls = [];
   const messages = [];
   const listeners = new Map();
+  const listenerIds = new Map(); // id returned by on() to { event, cb }
   const history = { begun: 0, finished: 0, open: 0 };
   const flags = { throwValidationErrors: false, naturalChildOrdering: false };
   let seq = 0;
@@ -625,7 +626,7 @@ export function createFakePenpot10(options = {}) {
       return compView(makeComponent(main, main.name));
     },
   };
-  const connected = [];
+  const connected = [...(options.connected ?? [])];
   const available = options.availableLibraries ?? [{ id: 'lib-shared', name: 'Shared UI', numColors: 3, numComponents: 5, numTypographies: 2 }];
 
   // ---------- versions ----------
@@ -674,7 +675,7 @@ export function createFakePenpot10(options = {}) {
   const file = {
     get id() { return localLibId; },
     get name() { return 'Test file'; },
-    get revn() { return 1; },
+    get revn() { return typeof options.revn === 'function' ? options.revn() : 1; },
     get pages() { return pages.filter((p) => !p.removed).map(pageView); },
     export() { note('file.export'); return Promise.reject(new Error('No matching clause: :penpot')); },
     findVersions() { note('file.findVersions'); return Promise.resolve(versions.map(versionView)); },
@@ -727,8 +728,19 @@ export function createFakePenpot10(options = {}) {
       findAllByName(n) { return FONTS.filter((x) => x.name.toLowerCase().includes(String(n).toLowerCase())).map(fontView); },
     },
     ui: { open() {}, sendMessage(m) { messages.push(m); }, onMessage() {} },
-    on(event, cb) { if (!listeners.has(event)) listeners.set(event, []); listeners.get(event).push(cb); return Symbol(event); },
-    off() {},
+    on(event, cb) {
+      if (!listeners.has(event)) listeners.set(event, []);
+      listeners.get(event).push(cb);
+      const id = Symbol(event);
+      listenerIds.set(id, { event, cb });
+      return id;
+    },
+    off(id) {
+      const l = listenerIds.get(id);
+      if (!l) return;
+      listeners.set(l.event, listeners.get(l.event).filter((cb) => cb !== l.cb));
+      listenerIds.delete(id);
+    },
     createPage() { note('createPage'); return pageView(newPage(`Page ${pages.length + 1}`)); },
     openPage(p) {
       note('openPage');

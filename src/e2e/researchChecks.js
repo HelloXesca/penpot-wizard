@@ -64,7 +64,7 @@ export function formatLarge(m) {
 // ---------------------------------------------------------------------------
 // shared
 
-const errorText = (r) => `${r.error?.type}: ${r.error?.message}`;
+export const errorText = (r) => `${r.error?.type}: ${r.error?.message}`;
 
 async function script(ctx, code, limits) {
   const r = await ctx.run(code, { surface: 'penpot', limits });
@@ -78,7 +78,7 @@ async function query(ctx, type, payload = {}) {
   return r.payload;
 }
 
-const message = (e) => (e instanceof Error ? e.message : String(e));
+export const message = (e) => (e instanceof Error ? e.message : String(e));
 
 // ---------------------------------------------------------------------------
 // S-3: a component with variants made on one page, placed on another

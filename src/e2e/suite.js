@@ -3,10 +3,10 @@
 import { runScript } from '@/codeMode/runScript.js';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { ClientQueryType } from '@/types/types';
-import { CHECKS, GROUPS, listCorpus, checkIdsForName } from './suiteDefs.js';
+import { CHECKS, GROUPS, RUN_ALL_GROUPS, listCorpus, checkIdsForName } from './suiteDefs.js';
 
 export const SHAPE_PREFIX = 'E2E-';
-export { GROUPS, CHECKS, listCorpus, checkIdsForName };
+export { GROUPS, RUN_ALL_GROUPS, CHECKS, listCorpus, checkIdsForName };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -59,6 +59,9 @@ export function createContext(flags = {}) {
     ClientQueryType,
     sleep,
     now,
+    wall: () => Date.now(),
+    say() {}, // runChecks replaces these two per check
+    stopRequested: () => false,
     unhandled: () => unhandled,
     dispose() {
       hb.stop();
@@ -127,12 +130,21 @@ export async function runChecks(checks, { onRow, shouldStop, flags } = {}) {
       try { await onRow?.({ ...base, status: 'RUN', ms: 0, detail: '' }); } catch { /* ignore */ }
       const t0 = now();
       let row;
+      // a check can show an instruction while it waits; ignored once the row has ended
+      let live = true;
+      ctx.say = (text) => {
+        if (!live) return;
+        try { onRow?.({ ...base, status: 'RUN', ms: Math.round(now() - t0), detail: String(text ?? '') }); } catch { /* ignore */ }
+      };
+      ctx.stopRequested = () => !!shouldStop?.();
       try {
         const out = await withTimeout(Promise.resolve(check.run(ctx)), check.timeoutMs || 120000, check.id);
         const status = out.manual ? 'MANUAL' : out.skip ? 'SKIP' : out.warn ? 'WARN' : out.ok ? 'PASS' : 'FAIL';
         row = { ...base, status, ms: Math.round(now() - t0), detail: String(out.detail ?? '') };
       } catch (err) {
         row = { ...base, status: 'FAIL', ms: Math.round(now() - t0), detail: `threw: ${err instanceof Error ? err.message : String(err)}` };
+      } finally {
+        live = false;
       }
       rows.push(row);
       onRow?.(row);

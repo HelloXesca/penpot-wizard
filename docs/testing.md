@@ -39,6 +39,8 @@ The test machine cannot reproduce Penpot's own lockdown of the plugin realm. Cas
 
 A special end-to-end build of the plugin (`npm run build:e2e`) runs checks inside a real Penpot file: security, functional, performance, skills and saving to the file. Mocks cannot tell us how Penpot really lays out text or stores data, so these runs can.
 
+**Project search measurements (SRS-23).** The end-to-end build also has measurement checks for project search. They are started one group at a time and are not part of "Run all". Two groups run by themselves: one records whether Penpot reports a change (the save event and the file's revision number) for scripts and for each agent tool, and one times the reads an index needs (libraries, screens, comments, the check of the libraries at the start of a turn, and the background read of comments and library lists). Three groups need a person: edits by hand in the same tab, an edit or a comment from a second tab or a second account, and a library edited in a second tab. While such a check waits, the panel shows what to do, step by step, and for how long. If nobody acts, the row ends as MANUAL ("not done"), never as PASS. Each check removes what it made and says so. One thing must be made by hand once, because Penpot's plugin API cannot delete it again: a library colour named `E2E-srs23-colour`. Results show counts, times and hashes, not design text.
+
 ## Formal models
 
 Some parts of the plugin are state machines or small pieces of maths where a missed case is easy to miss in a test. We write those down as formal models:

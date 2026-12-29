@@ -16,6 +16,7 @@ import { ensureCheckpoint, noteRollback } from './api10/turnState';
 import { createSelectionPublisher } from './selection';
 import { configureComments } from './api10/comments';
 import { CONTENT_SAVE } from '../utils/beautyEvents';
+import { isSrs23Probe, handleSrs23Probe } from './e2eSrs23Probe';
 
 // Private references captured BEFORE hardening (FR-4.7, Quint guard G_ORDER): the
 // script runner keeps working once the realm loses these globals.
@@ -135,6 +136,14 @@ penpot.ui.onMessage(async (message) => {
       },
     };
     penpot.ui.sendMessage(responseMessage);
+    return;
+  }
+
+  // E2E build only (SRS-23 research). In every other build this block and the import are removed.
+  // It stays outside the try below: Rollup does not tree-shake inside try blocks. The probe never throws.
+  if (import.meta.env.MODE === 'e2e' && isSrs23Probe(type)) {
+    const reply = await handleSrs23Probe(type, payload, penpot, privateRefs.now, privateRefs);
+    penpot.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
     return;
   }
 

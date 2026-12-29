@@ -8,8 +8,12 @@ import { quickjsEngine } from '@/codeMode/engines/quickjsEngine.js';
 import { GUARD_FN } from '@/codeMode/prepareScript.js';
 import { addSkillChecks } from './skillsChecks.js';
 import { addResearchChecks } from './researchChecks.js';
+import { addSrs23Checks, SRS23_GROUPS } from './srs23Checks.js';
 
-export const GROUPS = Object.freeze(['security', 'functional', 'corpus', 'perf', 'skills', 'research', 'research-s1', 'v4', 'persist-write', 'persist-read']);
+export const GROUPS = Object.freeze(['security', 'functional', 'corpus', 'perf', 'skills', 'research', 'research-s1', 'v4', 'persist-write', 'persist-read', ...SRS23_GROUPS]);
+// started one group at a time, never part of "Run all"
+export const ON_DEMAND_GROUPS = Object.freeze(['research', 'research-s1', 'v4', 'persist-write', 'persist-read', ...SRS23_GROUPS]);
+export const RUN_ALL_GROUPS = Object.freeze(GROUPS.filter((g) => !ON_DEMAND_GROUPS.includes(g)));
 
 // Optional: written by another agent (src/security/__tests__/escapeCorpus.js). No match = empty object.
 const escapeModules = import.meta.glob('../security/__tests__/escapeCorpus.js', { eager: true });
@@ -525,6 +529,7 @@ add('perf', 'PERF-summary', 'perf', 'perf summary (ms, median of 3)', async (ctx
 addSkillChecks(add);
 // Research checks (src/e2e/researchChecks.js), on demand only
 addResearchChecks(add);
+addSrs23Checks(add);
 
 export const CHECKS = Object.freeze(
   GROUPS.flatMap((g) => checks.filter((c) => c.group === g)),
