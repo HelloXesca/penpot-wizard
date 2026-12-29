@@ -37,12 +37,12 @@ When the agent asks for a check, it gets every level of every rule that is on, w
 
 The table groups the rules into six topics. Some examples:
 
-- **Spacing**: Uneven spacing, Crowded neighbours, Related items apart.
+- **Spacing**: Uneven spacing, Crowded neighbours, Text on the card's edge, Related items apart.
 - **Composition**: Off centre, Nearly aligned, No focal point.
 - **Readability**: Low contrast, Type sizes too close, Unreadable text.
 - **Colour**: Colour harmony, Colours clash, Mismatched colours.
 - **Consistency**: Near-duplicate values, Card paddings, Inconsistent look for the same role.
-- **Finish**: Text that does not fit, Hidden content, Broken layout.
+- **Finish**: Text that does not fit, Merged surfaces, Hidden content, Broken layout.
 
 Use the filter above the table to show all rules, only Lint or only Opinion.
 
