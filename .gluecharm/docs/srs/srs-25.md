@@ -1,0 +1,399 @@
+# SRS-25: Design system skills and guardrails
+
+**Document ID:** SRS-25
+**Title:** Design a design system, audit it, and move a wrongly placed one into its default place, with guardrails on the health of the system itself
+**Version:** 0.2
+**Status:** Draft. All decisions made by the product owner on 25 December 2026: every recommendation accepted (§8). No implementation yet. Formal model written and checked (§10). Version 0.2 applies the first review.
+**Last updated:** 2026-12-25
+**Author:** drafted by an AI agent for the product owner
+**Repositories:** plugin `penpot-wizard` (skills, audit, relocation, rules); website (rule pages, SRS-20 FR-13)
+**Depends on:** SRS-26 v0.2 (findings about assets, FR-2.4, and the fix action contract, FR-3), SRS-8 (skills), SRS-10 (library, token, page and version tools), SRS-15 and SRS-20 (rules, settings, routing), SRS-19 and SRS-21 (Diagnosis panel). SRS-23 (search) helps and is not required (FR-6.6)
+**Amends** (those documents are not edited yet):
+- SRS-19 NFR-2 and SRS-21 NFR-2, "the panel does not change the design": the panel can now start a move, save the home and settle an interrupted move, each on a click. Reading and the audit still write nothing.
+- SRS-21 FR-1.1: the "Layers" and "By surface" control gets a third option (FR-4.8).
+- SRS-20 FR-5.2, as SRS-26 FR-4.9 does: the audit report also shows findings whose Show me is off (FR-4.8). SRS-20 D-12, six topics: there are now eight (SRS-26 D-6).
+- SRS-15 FR-21.2: a finding about an asset has no layers, so "caused by the agent" is decided another way (FR-6.7).
+- SRS-23 FR-2.4: a move by the user also marks the open file's source dirty (FR-5.6).
+
+**Source:** the product owner's request of 25 December 2026, and [`docs/penpot-research/researchdesigner.md`](../../../docs/penpot-research/researchdesigner.md)
+
+**Boundary with SRS-26.** SRS-26 is about *using* the system: unlinked values, parts drawn by hand, detached components. This SRS is about *building and caring for* the system. SRS-26 also owns the fix action contract. This SRS uses it and does not define it again.
+
+**[Later]** marks what is specified here but is not in the first version (§11).
+
+## 1. Purpose
+
+**Problem.** The plugin can create colours, text styles, tokens and components, but it does not take care of the result. Components stay wherever they were drawn. Nobody can ask "is this design system healthy?" and get an answer. When the system is in the wrong place, the user has to move each part by hand and hope that nothing breaks.
+
+**Who is affected.** The designer who owns the system. Everyone who uses its components, in this file or in others. The agents, which look for the system in one place and build a second one when they do not find it (§2).
+
+**What the user will be able to do**
+
+| They ask or click | They get |
+|---|---|
+| "Design a design system for my app" | A short plan to confirm, then styles, tokens, components and a documentation board, in one known place (FR-2) |
+| "Make a design system from these screens" | A proposal built from what the screens already use, then the same (FR-2.4) |
+| "Audit my design system", or **Check design system** | A report with a clear result per area, and the fixes in order (FR-4) |
+| "Put the design system where it belongs", or **Plan the move** | A plan that lists every change. Nothing moves until they approve it (FR-5) |
+
+## 2. Current state
+
+Read in the code on 25 December 2026. Nothing was tested in Penpot for this SRS.
+
+| Fact | Where |
+|---|---|
+| The Component Builder looks for a board named `COMPONENTS` with `get-current-page`, so only on the open page. If it is not there, it is told to create one at x -1100. On another page, that means a second one | `src/assets/agents/componentBuilderAgent.js:43` |
+| The setup skill asks for another board, `Design system`, for documentation. It names no page, and says to show "a link to or a copy of the `COMPONENTS` board" | `src/assets/skills/design-system-setup/steps.md:55` |
+| **So the two boards do not match.** They are different things, nothing ties them together, and neither has a fixed page | the two rows above, and `src/assets/skills/penpot-naming/SKILL.md:23` |
+| `create-component` leaves the main component where the shapes were drawn, also inside a screen | `src/plugin/api10/components.js:232-258` |
+| Colours and text styles go into a folder named after the system. Component names carry no system name | `src/plugin/api10/designSystem.js:439-441`; `penpot-naming/SKILL.md`, "Components" |
+| The Designer prompt and the setup skill name tokens differently (`spacing.md`, `font.h1`; `space.4`, `font.size.lg`) | `src/assets/agents/designerAgent.js:39`; `steps.md`, "Example tokens" |
+| The setup skill tells its agents to draw the documentation board and check it with `render-preview`. The Designer's own list has no board, page or preview tool. It can only draw through scripts | `designerAgent.js:58-87` |
+| Library colours and text styles cannot be deleted by a plugin. Components and tokens can | `src/plugin/api10/composite.js:7`; types `:3073`, `:3140` |
+| Penpot ignores writes to a page that is not open, without an error. Appending to another page puts the shape on the open page | spike S-2, `.gluecharm/docs/plans/spike-results/srs10-spikes.md` |
+| Components can only be combined into a variant set when their mains are on one page | spike S-4, same file; `components.js:486-488` |
+| `File.validate()` lists broken references | types `:2043`; `src/plugin/api10/versions.js:106` |
+| Lint reads one page as a tree of layers. From the library it takes only this file's colours and text sizes | `src/plugin/beautyTree.js:327-336` |
+| The Diagnosis panel shows the layer tree in two views, "Layers" and "By surface", and no rule findings. Its reads stop at 2,000 layers or 4 s | `src/components/FileTreePanel/FileTreePanel.jsx:61`; `src/plugin/fileTreeHandlers.js:10` |
+| The findings list under the message box shows findings for the page or selection | SRS-26 §2 |
+| Penpot has calls to create, copy, open and share files (`ProjectFile`, `Project.createFile`). They are in `penpotMgmt`, which only a plugin of *global* scope gets, and ours is not one. Creating, copying and sharing ask for `content:write` and `library:write`, which our manifest has. Listing teams and creating projects ask for `manage:*`, which it does not have | types `:875-1045`; `public/manifest.json`; `.gluecharm/docs/plans/plugin-api-gaps.md`, section 1 |
+
+**Can a main component be moved?** The types (`node_modules/@penpot/plugin-types/index.d.ts`, 1.7.0) say that a board accepts a shape as a child (`appendChild`, `:293`) and that a component knows its main (`mainInstance`, `:3169`). They say nothing about moving a main, inside a page or between pages, or about its id afterwards. We found no test of it in this repository. It is an open question, with tests and fallbacks in §7.1 (T-1, T-2).
+
+## 3. Scope
+
+**In scope:** the default place, how a file's own structure is respected, and how the user changes it (FR-1); designing a system from nothing or from an existing design (FR-2), and the skills (FR-3); the audit and its report (FR-4), relocation (FR-5), and ten health rules (FR-6).
+
+**Out of scope**
+- What SRS-26 covers, including fixed values inside components where a token exists (R-6).
+- Moving a system from one file to another (D-1). FR-5.13 says what the user gets instead.
+- Changing a connected library. Its findings are read-only here.
+- Automatic repairs. Nothing is moved, renamed or merged without a click.
+- A numeric health score. It would hide which area is bad, and a partial read would still give a number.
+- New Opinion rules. The agent may add its own opinion, marked as such (FR-3.3).
+
+## 4. Definitions
+
+- **Unit:** one component with its main, or one whole variant set with its container. A set is never split.
+- **Home:** the place where the units belong in this file. FR-1.2 says how it is chosen.
+- **Default place:** the home when neither the user nor the file has set another (FR-1.1).
+- **Stray:** a unit that is not in the home.
+- **Component board:** a top-level board named `COMPONENTS` (any case), or one with at least three units in which every direct child is a unit, a label text, or a section. A **section** is a board or group whose children are all units or label texts. The same test makes a whole page count when its top level holds only these. A board that holds any other layer is a screen, also when most of its children are mains.
+- **Family:** the first part of a component's path (`Button` in `Button / Primary`), or its name when it has no path.
+- **Half-done unit:** a unit whose copy is already in the screen while its main has not left it (FR-5.16). **Screen:** any other top-level board, except the documentation board.
+- **Primitive set, role set:** a token set where at least 80% of the tokens have a plain value, or refer to another token.
+- **Area:** one line of the audit report (FR-4.2).
+
+The numbers above and in FR-1.2 (three, five, 80%) are placeholders, to confirm on real files in AC-3.
+
+## 5. Functional requirements
+
+### 5.1 The default place (FR-1)
+
+- **FR-1.1 Default place.**
+
+| Part | Default place |
+|---|---|
+| File | The open file and its own library |
+| Page | A page named `Design system` |
+| Components | A board named `COMPONENTS` on that page. Every unit is inside it, grouped by family |
+| Documentation | A board named `Documentation` on the same page, to the right of `COMPONENTS`. In older files the name `Design system` is still recognised |
+| Colours, text styles | Folder `<System name> / <Group>`, as `create-design-system` writes today |
+| Component names | `<Family> / <Variant>`, without the system name, as `penpot-naming` says today |
+| Tokens | Set `primitives` for plain values. One role set per mode (`light`, `dark`), or `roles` when there is one mode. Theme group `mode` |
+
+  The name `COMPONENTS` stays as it is today, so existing files and agents keep working. The documentation board gets its own name, because today it is called the same as the page. This place is for new systems. Existing ones are moved only once T-1 and T-2 pass (D-1).
+- **FR-1.2 Which home counts.** The first of these that applies:
+  1. **The user's choice** for this file.
+  2. **The file's own structure:** at least 5 units, and at least 80% of them on component boards, on any number of pages. All those boards are then the home. A team with one page per family is not told that it is wrong. Neither is a file from today's plugin, with `COMPONENTS` beside the screens (D-2). A system drawn inside screens never counts as a structure, because a screen is not a component board (§4).
+  3. **The default place.**
+- **FR-1.3 Say which one.** The report, the plan and the agent's answer always name the home and the reason: "Home: board COMPONENTS on page Design system (default)", "(your choice)" or "(this file's own structure)". **Change home** opens a list of pages and boards, with the default place on top. When the home is the file's own structure, the report adds: "This is not the default place." with **Use the default place**. That opens a plan (FR-5.1), and the new home is saved when the user approves it, so Cancel changes nothing. The button appears once T-1 and T-2 have passed. If a chosen place was deleted, the next rule applies and the report names it: "The place you chose no longer exists. Home: board COMPONENTS on page Design system (default)."
+- **FR-1.4 Where a stray goes.** With one home board, there. With several, to the board that already holds the same family, otherwise the one with the most units.
+- **FR-1.5 Storage.** The user's choice is saved in the Penpot file, so the team shares it (D-4). It holds only page and board ids, or "default". The plugin's own code writes it on the user's click, in its own key beside the file skills. Agents cannot write it (SRS-8 FR-8.7). A user who cannot edit the file keeps the choice until the plugin closes, and is told so.
+- **FR-1.6 Agents use it.** The Component Builder asks for the home with `get-design-system-home` instead of looking on the open page, and creates it if it does not exist. If it is on another page, the agent opens that page first, and the user goes back to their own page when the build ends, unless they moved in the meantime. Creating a component outside the home is not blocked. The tool's result says: "This component is outside the home. Do not move it. Tell the user to use Plan the move." (Until relocation is built, it ends with "Tell the user.") H-1 shows it to the user and is never sent to the agent (FR-6.5).
+- **FR-1.7 What "wrongly placed" means.**
+
+| ID | Variant | Can the plugin fix it? |
+|---|---|---|
+| W-1 | Main inside a screen, or loose on the page, on the same page as the home | Yes, if T-1 passes |
+| W-2 | Main on another page than the home, or in a second `COMPONENTS` board there | Only if T-2 passes. Otherwise FR-5.11 |
+| W-3 **[Later]** | Colour or text style outside the system's folder | Yes, if SRS-26 U-9 passes. The folder is a text field of the asset |
+| W-4 **[Later]** | Component in the wrong folder, compared with the rest of its family | A plain component: yes, if SRS-26 U-9 passes. A variant set: only if T-4 passes |
+| W-5 **[Later]** | Token in the wrong kind of set | Only if T-4 passes |
+| W-6 | The whole system is in a file of screens, not in a library file | Not with the plugin's present scope (§2, D-1). The plugin explains what to do (FR-5.13) |
+
+### 5.2 Designing a system (FR-2)
+
+- **FR-2.1 Look first.** Before it creates anything, the agent reads the file's library, its connected libraries and the home. If a system exists, it says so ("This file already uses Acme DS.") and asks whether to extend it, start a new one or stop.
+- **FR-2.2 Plan first.** The agent shows a short plan and waits for a yes: style, colours, text styles, scales, modes, components, and where it will all go. The user picks a size. **Starter:** one brand and one neutral ramp, status colours, 7 text styles, spacing, radii and 5 components. **Full:** everything in the setup skill. Atomic design is offered as a way to group components, never imposed.
+- **FR-2.3 Order and owners.** The Designer makes the colours, text styles, tokens and themes in one call. The Component Builder makes the components, their variants and the documentation board, because it has the board tools. Then the audit runs, and the agent reports its result. A failed step is named, with what was made and what was not. Asking again continues, and existing names are reused (SRS-10 FR-4.8).
+- **FR-2.4 From an existing design.** The agent reads what the chosen pages use and proposes a smaller set: which near-equal values become one, and the names. The user confirms before anything changes. Then it creates the styles and links the layers, page by page. One read covers at most 2,000 layers (`designSystem.js:20`), so larger pages are done in parts, and the agent says what is left.
+- **FR-2.5 One way to name tokens.** The Designer prompt and the skills use the names of the setup skill (`space.4`, `font.size.lg`, `radius.md`). An existing file keeps the names it has.
+
+### 5.3 Skills (FR-3)
+
+- **FR-3.1 The set.** Four skills. Three are new.
+
+| Skill | Triggers when the user wants to | Agents | Holds | Relation to today |
+|---|---|---|---|---|
+| `design-system-setup` | create a system, style guide, tokens or component library, from nothing or from screens | designer, component-builder, web-projects-director | Look first, plan, sizes, order, default place. Files: `steps.md`, and new `from-existing.md`, `documentation.md`, `atomic-design.md` | Extended. Closes the gaps in §2 |
+| `design-system-audit` | check, review or audit a system, or ask if it is consistent | penpot-wizard, web-projects-director, designer | How to run the audit, read coverage, explain areas and order the fixes. A short list of things to judge by eye | New |
+| `design-system-relocation` | move, tidy or gather components, or "put the design system in the right place" | penpot-wizard, web-projects-director, component-builder | The home, W-1 to W-6, how to ask for a plan, what to say when something cannot move. Never move mains by script, or delete and rebuild them | New |
+| `design-system-changes` | rename, merge, replace or retire a colour, token or component, or fix audit findings | designer, component-builder, modifier | What each change does to copies, to tokens (applied by name) and to other files. Which tool for which change. Retire before delete | New **[Later]**, with the fix kinds. No skill covers changing a live system |
+
+- **FR-3.2 Small edits.** `penpot-naming`: "the home" replaces "the board named `COMPONENTS`", and the documentation board is `Documentation`. `ui-components`: its state list is the one H-5 checks. `accessible-contrast`: how role pairs are named, as H-8 reads them. Their agents do not change.
+- **FR-3.3 Audit skill rules.** The agent uses the audit's results and does not work them out again. It never calls a system healthy when the report is partial. For H-1 it tells the user about **Plan the move** and moves nothing itself. What it judges by eye goes under "My opinion", apart from the measured results.
+- **FR-3.4 Limits.** Each `SKILL.md` stays under 8,000 characters, and the four together under 24,000, because an agent keeps at most 24,000 characters of opened skills (`src/skills/resolve.js:15`). Longer text goes into linked files, one level deep (SRS-8 FR-11.3). Built-in skills per agent after this SRS: designer 7, component-builder 6, web-projects-director 5, penpot-wizard 4, modifier 4. An agent sees at most 20 names, the user's own skills included.
+- **FR-3.5 Tools match skills.** Every tool that a skill names is registered. Each agent that gets the skill has the tool, or the skill says which agent does. New tools:
+
+| Tool | Does | Agents |
+|---|---|---|
+| `get-design-system-home` | Returns the home, the reason, and whether it exists | penpot-wizard, web-projects-director, designer, component-builder |
+| `audit-design-system` | Runs the audit, or returns the current one (FR-4) | the same four |
+| `plan-relocation` | Makes a plan and shows it to the user. Changes nothing. Comes with relocation | penpot-wizard, web-projects-director, component-builder |
+
+  The Component Builder also gets `open-page`. No tool approves or applies a move. None of the three is offered to scripts.
+- **FR-3.6 Not added.** No separate skill for tokens, documentation or atomic design (they are files inside the setup skill), and none for governance (nothing in the plugin supports it).
+
+### 5.4 Audit (FR-4)
+
+- **FR-4.1 Start and scope.** The user starts it with **Check design system** in the Diagnosis panel, or by asking an agent. It covers the open file. If the file has no system but uses a connected library, the report says: "This file has no design system of its own. It uses Acme DS." and adds "Open that file and check it there." **[Later]** **Check Acme DS** audits it from here, for names, duplicates, variants, tokens and contrast, as far as T-7 shows that they can be read. The other areas are then "Partial", and no fixes are offered (SRS-26 FR-3.7). A library that is not connected is not checked, and the report names it as SRS-23 FR-2.6 does.
+- **FR-4.2 Areas.** Every result is worked out in code, never by a model.
+
+| Area | Rules | Needs every page read |
+|---|---|---|
+| Place | H-1, H-2 **[Later]** | No. Each component gives its own main |
+| Names | H-3 | No |
+| Duplicates | H-4 | No |
+| Variants and states **[Later]** | H-5 | No |
+| Tokens | H-6 | No |
+| Use **[Later]** | H-7 | Yes |
+| Contrast | H-8, for each theme | No |
+| Documentation **[Later]** | H-9 | No |
+| File integrity | H-10 | No |
+
+- **FR-4.3 Results and coverage.** The words are those of SRS-23. An area is **Healthy**, **Needs work** (with counts), **Nothing to check** (it was read, and the file has no such items) or **Partial**. An area not read in full is always "Partial", with the reason and any problems found so far: "Use: partial. 3 of 12 pages were not read." The headline is "Complete" only when every area was read in full. Otherwise it is "Partial", with the list of what is missing. **Check again** starts over. **[Later]** **Check the rest** reads only what is missing. A value that cannot be worked out, such as a colour with a formula, makes its area partial.
+- **FR-4.4 Changes.** If the design changes while the audit runs, the areas concerned are read again or end as "Partial". If it changes afterwards, the report stays, marked "May be out of date", with **Check again**. Changes are noticed as in SRS-23 FR-2.4: agent writes, the user's own fixes and moves, `contentsave`, `contentrollback` and the file's revision number. `contentsave` arrives 3 to 4 s after an edit, and not for an edit made in another tab, which the revision number is there to catch (SRS-23 T-1, T-2 and FR-2.9). A report can therefore be a few seconds behind. A connected library sends no event, so its report shows the time of the check.
+- **FR-4.5 Repeatable.** Two complete audits of an unchanged file give the same results in the same order. The audit is limited by a count of layers (20,000, a placeholder), never by time, so a slow computer does not change the result. The user can stop it at any time and keeps a partial report.
+- **FR-4.6 Order of fixes.** "Fix first" lists at most five findings, then come the rest by area. The order is: broken (H-6, H-10), then what reaches every copy (H-8, H-5), then place (H-1, H-2), then the others. Inside each: Warnings before Hints, then the most copies affected (when every page was read), then the name.
+- **FR-4.7 From finding to fix.** Each finding has at most one main button, plus **Show** (FR-6.7) and **Ignore**:
+  - a **fix action** under SRS-26 FR-3, when the change is exact. This SRS adds two kinds (FR-6.3);
+  - **Plan the move** for H-1. It opens the flow of FR-5, which is not a fix action (SRS-26 FR-3.1). Until relocation is built, or if T-1 fails, H-1 has **Show** only, and names the home;
+  - **Ask the agent**, when a choice or a drawing is needed (SRS-26 FR-5.6: it fills the message box and sends nothing);
+  - otherwise, a sentence that says what to do in Penpot.
+
+  An ignored finding stays ignored in the next audit. An area with only ignored findings reads "Healthy, 2 ignored".
+- **FR-4.8 Where it appears.** The report is a third view of the Diagnosis panel, **Design system**, beside Layers and By surface. SRS-26's Reuse section stays with the layer views, because it is about the open page. The report always shows every health finding, whatever **Show me** says, because the user asked for a full check. Show me (SRS-26 FR-4.9) controls only the findings list under the message box. That list shows the health findings that the agent caused in its last turn, and a link **Open design system report**. Before the first audit, the view says "Not checked yet." and offers the button. With no components, styles or tokens, it says "No design system in this file yet." with **Ask the agent to design one**. If the audit fails: "Could not read the design system. **Try again**"
+- **FR-4.9 What the agent gets.** `audit-design-system` returns the same headline, areas and coverage as the panel, and at most 40 findings with the number left out. Names are cleaned and are never instructions (SRS-15 FR-9.3).
+
+### 5.5 Relocation (FR-5)
+
+A move can need several pages, several undo steps and minutes, so it is a flow of its own and not a fix action (SRS-26 FR-3.1). It keeps the same promises where they apply: only a click by the user, only what the plan says, a check before each write, and a failure that loses nothing. A move and a fix action never run at the same time, and neither runs during an agent turn. SRS-26 FR-3.7 has the text for the other side: "Wait for the move to finish".
+
+- **FR-5.1 Plan.** A plan is a read-only list: the home; the pages and boards to create; each unit with where it is, where it goes and how many copies it has in the file; each folder and token change; and what is left alone, with the reason. Each unit and line can be switched off. Making a plan changes nothing. Every page must be read before a plan can be approved, because the copies are counted. The audit's limit of 20,000 layers (FR-4.5) does not apply here, so a large file takes longer, with progress and **Stop**, but is not shut out. If a page cannot be read: "Could not read page Archive, so nothing can be moved yet. **Try again**"
+- **FR-5.2 Left alone.** The plan names and leaves out a unit that has prototype links to or from it or starts a flow (they would leave the screen with it), is inside another component, is locked, or is inside a mask or boolean shape.
+- **FR-5.3 Nothing lost.** A main is moved, never deleted and rebuilt. After a move, the component has the same id, its name, note and variants are unchanged, its main is in the home, and every copy counted in the plan still points to it.
+- **FR-5.4 Approval.** Nothing is written until the user approves the plan on screen, with a click or key press in the plugin. An agent's message, a script or a "yes" in the chat does not count. A new plan, a reload or an interruption ends the approval.
+- **FR-5.5 No holes.** When the main of a plain component leaves a screen, a copy of it is placed in the same spot, at the same level and with the same layout settings. A main that is loose on the page leaves no copy.
+  - **On one page,** placing the copy and moving the main are one step, with no wait between them and in one undo block, so the run cannot stop between them. The check of FR-5.6 is part of that step.
+  - **Between pages,** Penpot has to open the other page between the two writes. The copy comes first, and FR-5.16 covers a stop in between.
+  - **A variant set** leaves no copy, because a set is not one thing that a copy can stand for. The plan says so: "Checkout loses this block of 6 variants. The layers around it may move." The user can switch that unit off.
+- **FR-5.6 Check again.** Just before each unit is moved, the plugin checks that it is still as the plan showed it. If not, it is skipped and named in the result. Each unit that is moved marks the open file's search source as dirty at once (SRS-23 FR-2.4, as SRS-26 FR-3.14).
+- **FR-5.7 Failure.** Before the run, the plugin records the errors that `File.validate()` already gives. After each unit it reads back FR-5.3 and looks for new errors. If a move was not applied or adds an error, the plugin puts that unit back, removes the copy it placed, and stops the run. Units already moved stay moved. Putting a main back uses the same call that may just have failed. If it does not work, the plugin tries nothing else, names the unit and offers the saved version (FR-5.9). The same applies when Penpot undoes a change later (`contentrollback`).
+- **FR-5.8 Stop and resume.** A run can stop between units, and between the two writes of FR-5.5: the plugin closes, the user presses Stop, opens another page, or an agent turn starts. A run does not start during an agent turn or a fix. **Continue** first settles a half-done unit (FR-5.16), then makes a new plan of what is left, and the user approves it. Finished units are not touched again.
+- **FR-5.9 Undo.** Before the first change, the plugin saves a new version, "Before moving the design system", and does not start if that fails. It cannot reuse `ensureCheckpoint`, which saves once per turn and can answer with an older one when no turn runs (`src/plugin/api10/turnState.js:102-103`). On one page, each unit is one undo step. Between pages it can be two (T-6), and the plan says so. To undo everything, the result offers **Restore the version from before the move**, which asks first: "This also removes every change made since then, by anyone."
+- **FR-5.10 Pages.** The plan says which pages will be opened. The plugin opens them itself during the run and returns the user when done. The run knows its own page changes: it notes the page it asks for, and any other page that opens is the user's. Then the run pauses: "Paused: you opened another page. 4 of 12 moved."
+- **FR-5.11 When a unit cannot change page.** Until T-2 passes, units on other pages are listed under "The plugin can't move these", each with **Show**. The user has two ways out: **Use page <name> as the home**, where most units already are, or a `COMPONENTS` board on the page where the strays are. If moving by hand works (T-3), its steps are shown.
+- **FR-5.12 Folders and tokens [Later].** W-3 to W-5 are separate lines of the same plan. A token is moved by adding it to the right set, checking in every theme that all values are the same, and only then removing the old one. If a value changes, the new token is removed and the line fails. A plugin cannot change the order of sets (types `:5727`), so a clash caused by order is reported, not fixed.
+- **FR-5.13 System in a file of screens (W-6).** The report explains: "This file holds both screens and a design system. Other files can use the system if you share this file as a library in Penpot." The plugin does not do it: the calls exist, but only for a plugin of global scope (§2), which is D-1 (c). Whether files that use the old components would follow a system copied to another file is not known. Copying a file does not by itself remove the system from the first one.
+- **FR-5.14 Other files.** The plan says: "Other files may use these components. The plugin can't see them." If the ids do not change, their links should hold. T-1 checks it.
+- **FR-5.15 Texts (proposed).**
+
+| Moment | Text |
+|---|---|
+| Plan title and buttons | "Move 12 components to COMPONENTS on page Design system". **Move 12 components**, **Choose another place**, **Cancel** |
+| Each unit in a screen | "A copy stays in Checkout, so the screen looks the same." |
+| Progress | "Moving 4 of 12: Button / Primary" and **Stop** |
+| Done | "12 components moved. All copies in this file are still linked. A version from before the move is saved." |
+| Partly done | "9 of 12 moved. 2 changed since the plan and were skipped. 1 has prototype links and was left in place." **Continue** |
+| Interrupted, on opening | "A move was interrupted. Checkout has an extra copy of Button / Primary." **Finish the move**, **Remove the copy** |
+| Interrupted by someone else | "Someone else is moving components in this file. Wait until they finish." |
+| Failed | "Stopped at Button / Primary. Penpot did not apply the move, so it is back where it was. 4 of 12 moved." |
+| Nothing to do | "Everything is already in place." |
+- **FR-5.16 An interrupted move is never silent.** With the copy, in the same step, the plugin writes a record to the file's plugin data: the component, the screen, the id of the copy and the time. It clears the record when the unit is done or put back. One unit at a time can be half done.
+  - When the plugin opens, or a run stops, and a record is there, the user sees the message of FR-5.15 before any other result of this SRS, in the Diagnosis panel and above the message box. **Finish the move** is a click that approves that one unit as it is now, and saves a version first. **Remove the copy** leaves the main in its screen. No new plan starts until one of them is done. Closing the message keeps the record, and it returns the next time.
+  - The plugin reads the copy from Penpot, not from the record. If the copy is gone, it places a new one before it moves the main. If the main is already home, or both the main and the copy are as before the run, it clears the record and shows nothing.
+  - The record is in the file, so a colleague's plugin sees it too. While it is less than 2 minutes old (a placeholder) and belongs to another session, the plugin says that someone else is moving, and starts nothing. The record holds no name.
+- **FR-5.17 Where it lands.** In a flex or grid home board the unit is added as the last child. In any other board it is placed below the lowest child, left aligned, with 40 px between units and the units of one family next to each other. The board grows if needed. Units never land on top of each other. The plan says which of the two applies.
+
+### 5.6 Health rules (FR-6)
+
+- **FR-6.1 A Design system topic.** Ten Lint rules form their own topic, **Design system**, beside SRS-26's Reuse, if the product owner agrees to two new topics (SRS-26 D-6, one decision for both documents). They have the switches, Ignore, dismiss and restore of every other rule. They never block an agent or undo its work. As all Lint rules, they report Warnings and Hints, never Issues. With Lint off, they do not run after a turn, but the user can still start an audit. The registry today has six topics and a test for 35 rules (`src/utils/guardrailRules.js:21`, `src/utils/__tests__/guardrailRules.test.js:64`). Both change.
+- **FR-6.2 Rules.**
+
+| Rule | Reports | Detection | Does the API allow it? | Level | Main button |
+|---|---|---|---|---|---|
+| H-1 Component out of place | A stray (W-1, W-2) | Climb from `mainInstance()` to its top-level board, compare with the home | Yes. Reads work on any page | Warning | **Plan the move** (FR-4.7) |
+| H-2 Wrong folder or set **[Later]** | W-3, W-4, W-5 | Compare folder with the system's folder, and token kind with set kind. Values that mix both are left out | Yes | Hint | **Move to <folder>** (fix action). Tokens: **Plan the move** |
+| H-3 Unclear name | Default names (the word list of SRS-21's "Generic name", `src/utils/surfaceTree.js:12`, and `Component`, with or without a number), empty parts, one family in two spellings of case, an invalid variant name | Text match on name and folder; `variantError` is not empty | Yes | Warning for default and invalid names, else Hint | Case: **Rename to <name>** (fix action). Else **Ask the agent** |
+| H-4 Duplicate in the system | Two assets with the same folder and name; colours with the same value and opacity in one folder; equal text styles | Compare fields. Colours that share a value in different folders (roles) are not reported | Yes, but a plugin cannot delete colours or text styles | Warning for the same name, else Hint | **Ask the agent** links the layers to one. The user deletes the other in Assets |
+| H-5 Missing variants or states **[Later]** | An interactive family (list in `ui-components`) without focus or disabled; a set with a few gaps, only when at least 75% (a placeholder) of the combinations exist | Words in variant values and names; the values multiplied, compared with what exists. Few sets are meant to be complete, so a set with more gaps is taken as intended | Yes, but it depends on names | Hint | **Ask the agent** |
+| H-6 Broken token | A reference to a missing token, a circle, or no value in a theme that turns its set on | Resolve references per theme from `activeSets`, in set order. `resolvedValue` covers only the sets active now | Yes, with a resolver of our own (K-8) | Warning | **Ask the agent** |
+| H-7 Not used in this file **[Later]** | A token, colour or component without a use | Read every layer: `tokens`, colour references, copies. A token used by another token counts as used | Yes, except which text style a text uses (SRS-26 §2), so text styles are left out | Hint | None. "Other files may use it." |
+| H-8 Low contrast between roles | `text.*` on `surface.*`, and `on-X` on `X`, below 4.5:1, in each theme. Names with `disabled` or `inverse` are left out | WCAG formula on the resolved values | Yes, with the same resolver | Warning below 3:1. Hint from 3:1 to 4.5:1: "large text only" | **Ask the agent** |
+| H-9 Not documented **[Later]** | No documentation board in a system of 5 or more units; an interactive component without a note | Board name in the home; `annotation` is empty | Yes | Hint | **Ask the agent** |
+| H-10 Broken in Penpot | A component without a main; an error about a component or variant | `mainInstance()`, `File.validate()` | Yes | Warning | None. Shows Penpot's own text |
+
+- **FR-6.3 Two fix kinds [Later].** `rename-asset` (H-3, case only) and `move-asset-folder` (H-2) follow SRS-26 FR-3 with asset targets: `targets` of type `asset`, `pageId` null. They change only the name, or only the folder, of components, colours and text styles in the open file's own library. They never touch tokens or token sets, because tokens are applied by name and even a change of case could unlink layers (K-6). For the folder of a variant set, T-4 must pass too. They are declared as not lossless, so the preview always opens first. It gives old and new names and says that every file that uses this library gets the change (SRS-26 FR-3.5). Neither kind has a button until SRS-26 spike U-9 passes for it.
+- **FR-6.4 No double reports.**
+
+| Existing or SRS-26 rule | Relation |
+|---|---|
+| R-1, R-2, R-6 (value not linked) | They compare layers with assets. H-2, H-4 and H-7 compare assets with each other, or count uses. No health rule reports an unlinked value |
+| R-3, R-4 (look-alikes, could be a component) | They look at drawn parts and never compare a main with its own set. H-4 compares names and values of assets, never drawings. R-4 asks the agent, which builds in the home (FR-1.6), so its result is not an H-1 finding |
+| R-4's **Create a component** button, [Later] in SRS-26 | It leaves the main in its screen and says so. H-1 would list it in the next audit |
+| SRS-26 FR-6.4, the note about an equal name | It is in the tool's result, at once. H-4 then reports the same pair after the turn, and in the audit, when both are in this file. Both can appear for one action. That is intended: the note is advice, the finding stays until it is fixed or ignored |
+| SRS-21 "Generic name" flag | The flag marks layers in the tree. H-3 checks the names of components, with the same word list, so the two agree |
+| B-4 Low contrast | B-4 measures text as drawn, inside components too. H-8 checks role pairs that may not be drawn anywhere |
+
+- **FR-6.5 When they run, and who gets them.** After an agent turn that changed components, styles or tokens, every rule but H-7 runs once. Only Warnings that are new since the turn began (FR-6.7) are shown in the list, by default (D-5). Of these, the ones of H-4, H-6, H-8 and H-10 are also sent to the agent. H-3 is sent only once AC-15 has measured its false alarms. **H-1 is never sent,** also not by **Ask the agent to fix these**: the agent has no safe way to move a main, and the finding would invite it to try by script. When an agent asks for the audit, H-1 comes with the sentence of FR-1.6. All rules run in an audit. None runs while the user edits by hand. More than 10 findings of one rule are one row: "42 components are out of place", with one button.
+- **FR-6.6 Exceptions and missing parts.** Ignore covers one case, and the user's own home covers a whole structure. With fewer than 5 units, only H-6 and H-10 run, so a first component does not bring a list of complaints. When SRS-23's index is there, names, values and notes come from it, and a dirty source makes the area "Partial", with SRS-23's words ("still being indexed", "may be out of date"). The audit's own reader covers what the index does not hold, and everything when there is no index. Until the two fix kinds have a button, H-2 and H-3 offer **Ask the agent**.
+- **FR-6.7 Findings without layers.** Health findings are findings about an asset (SRS-26 FR-2.4): `shapes` is empty and `subject` names the asset.
+  - **Subject:** the component, colour, text style or token. For H-4 it is the first of the group, for H-8 the text token, for a missing documentation board the file's library.
+  - **Ignore key:** rule, asset id and measured value. The value is: the board it is in (H-1), the folder or set (H-2), the name (H-3), the sorted ids and the shared value (H-4), the missing words (H-5), the reference and the theme (H-6), nothing (H-7), the other token, the theme and the ratio to 0.1 (H-8), what is missing (H-9), the error code (H-10). If the value changes, it is a new finding.
+  - **Show** selects the main of a component in this file. When it is on another page, the button is unavailable: "Open page Components to show this." (SRS-26 FR-2.4). Colours, text styles, tokens, and components without a main have no Show. The row gives their library and folder.
+  - **New since the turn began:** SRS-15 FR-21.2 asks which layers the agent touched, which does not work here. Instead, the rules run once just before the agent's first write to a component, style or token in the turn, and the keys found are the baseline. Turns without such a write cost nothing. The baseline has at most 300 ms, as in SRS-15 (T-5 measures it). If it is not complete by then, no health finding of that turn is called new: none is listed or sent, and the report is marked "May be out of date".
+
+## 6. Non-functional requirements
+
+- **NFR-1 (speed).** Reading runs in steps of at most 50 ms (target, as SRS-26 NFR-1), so Penpot and the panel keep responding. After 1 s, progress is shown: "Reading page 4 of 12", with **Stop**. No total time is promised until T-5.
+- **NFR-2 (accessibility).** Everything works by keyboard and at 320 px. The view is a third option in the existing radio group. Results are words, never only colours. The plan is a dialog: focus goes to its heading, Escape cancels, and focus returns to the button that opened it. Progress is announced politely, a failure at once.
+- **NFR-3 (privacy).** The audit, the rules and the move run on the user's computer and use no AI model. When an agent uses a new tool, its result goes to the user's AI provider, as any tool result does.
+- **NFR-4 (prompt size).** Each new tool description is under 600 characters (SRS-10 NFR-3).
+
+## 7. Constraints and risks
+
+- **K-1 A move could break links.** This is the main risk. Relocation does not ship before T-1 and T-6 pass, and moves between pages not before T-2. FR-5.3 to FR-5.9 and FR-5.16 limit the damage to one unit.
+- **K-2 The default may be out of reach for old files.** It is a page of its own, so most strays in an existing file need a change of page. New systems start in the right place either way. If T-2 fails, old ones get FR-5.11.
+- **K-3 The user's view moves.** Penpot writes only to the open page, so building and moving change the page the user sees (FR-1.6, FR-5.10).
+- **K-4 False alarms.** The home, H-3, H-5 and H-8 depend on names and thresholds. AC-3 and AC-15 measure them on real files.
+- **K-5 Agents can still move mains by script.** The skill and the tool's result say not to, H-1 is never sent to it, and guardrails do not block. H-1 and H-10 find the result.
+- **K-6 Renaming a token may unlink layers.** Tokens are applied by name, not by id (types `:4347`). The changes skill treats a rename as a breaking change until T-4 is run.
+- **K-7 A half-done unit shows.** Between pages, a stop leaves the main and its copy in the same screen, side by side in a flex layout. FR-5.16 makes this visible and repairable. It does not prevent it.
+- **K-8 Tokens need a resolver of our own.** H-6 and H-8 need the value of every token in every theme, and Penpot gives it only for the sets active now. This is the largest piece of the first version, and its size was not estimated.
+
+### 7.1 Tests to run in Penpot
+
+None has been run. All need a running plugin and a copy of a file. They are in the order to run them. The ids are stable.
+
+| Test | Question | If it fails |
+|---|---|---|
+| **T-1** Same page | After `COMPONENTS.appendChild(main)`, for a plain component and a variant container: are the component id, all copies (same page, other page, another file) and the variants unchanged, does `validate()` find nothing new, does the main keep its size in a flex board, and does the screen with the copy measure the same to 0.5 px, also in flex and grid? | No relocation. H-1 keeps **Show**, for a move by hand |
+| **T-6** Undo and stop | Can copy and move on one page run without a wait, as one Ctrl+Z? Does writing the record add an undo step? When the tab closes during a run, are the copy and its record saved together or not at all? Does restoring the saved version bring every link back? | Not one Ctrl+Z: the plan says before the start that only the saved version can undo the move. Not without a wait, not saved together, or restoring fails: no relocation |
+| **T-2** Between pages | With the home page open, does appending a main from another page move it, with everything in T-1? | FR-5.11, and D-3 decides whether a rebuild is offered |
+| **T-3** By hand | In Penpot, does cutting on one page and pasting on another keep the main and its copies? | FR-5.11 shows no steps |
+| **T-5** Time | How long do the reads, one `validate()` and the baseline of FR-6.7 take on the 2,000-component test file and on one real file? | The limits, the check after each unit, or the baseline change |
+| **T-4** Names [Later] | Does changing the folder of a variant component keep its set? Does moving a token to another set, or renaming it, keep the layers linked and their values? | W-4 for sets, or W-5, is only reported |
+| **T-7** Connected library [Later] | Can the plugin read the names, variants, notes, tokens and themes of a connected library? (Its mains: SRS-26 U-1) | Those areas are "Partial" for a connected library, or **Check Acme DS** is not offered |
+
+Whether a rename or a new folder keeps an asset's id and is one undo step is SRS-26 U-9. `remove()` followed by `restore()` was considered as a second way to change page and dropped: it deletes the component for a moment, and the types say nothing about where the main returns.
+
+## 8. Decisions
+
+All are **decided**. On 25 December 2026 the product owner accepted every recommendation, in writing. The last column is the option chosen.
+
+| ID | Decision | Options, and what each costs the user | Decided |
+|---|---|---|---|
+| D-1 | What is the default place? | **(a)** For new systems, a page `Design system` with both boards. Easy to find and apart from the screens, but building opens another page. Existing systems are moved there only if T-1 and T-2 pass. **(b)** `COMPONENTS` beside the screens, as today. Most moves stay on one page, but the system stays mixed with screens. **(c)** A separate library file, which is what "wrongly placed" often means (W-6). Every file of the team can use it, but the plugin must become one of global scope, which can also see and change other files. That is a security decision (SRS-10 left it open), users would have to accept the change, and how to move components with their ids to another file is not known | (a). Option (c) is not part of this SRS |
+| D-2 | What if a file already has its own consistent structure? | **(a)** Respect it and say so. No false alarms, but files from today's plugin stay as they are until the user picks the default. **(b)** Always prefer the default. Every file looks alike, but teams are told that a good structure is wrong | (a) |
+| D-3 | If a component cannot change page with its id (T-2 fails), may the plugin rebuild it there and swap the copies? | **(a)** No. Safe, but the user moves it by hand or accepts another home. **(b)** Yes, after an extra warning. The move happens, but the component gets a new id, changes made on copies are kept only "when possible" (types `:4409-4411`), and copies in other files are not swapped | (a) |
+| D-4 | Who shares the chosen home? | **(a)** Saved in the file. The team and its agents agree, but one person's choice changes it for all. **(b)** Saved in this browser. Personal, but colleagues get different reports for the same file | (a) |
+| D-5 | Are the new rules on from the start? | **(a)** Yes. The list shows new Warnings after an agent turn, and those of H-4, H-6, H-8 and H-10 also go to the agent. H-1 never does (FR-6.5). Hints appear only in the report. Useful at once, with some new findings. **(b)** Off until switched on. Quiet, but few people will find them | (a) |
+
+Whether the rules get their own topic is SRS-26 D-6. The meaning of "diagnostics" in the request is SRS-26 D-1 (both places). This SRS follows it: the report is in the Diagnosis panel, because areas and coverage do not fit a list about the page in view, and the agent's new findings are in the list (FR-4.8). Token names (FR-2.5), set names (FR-1.1) and the content of Starter (FR-2.2) are settled in the text.
+
+## 9. Acceptance criteria
+
+- **AC-1 (formal).** The checks in §10.3 pass, mutants and witnesses included. Covers FR-4.3, FR-4.4, FR-5.3 to FR-5.9 and FR-5.16, in the model.
+- **AC-2 (Penpot tests).** T-1 to T-7 are run and recorded here before the parts that depend on them are built. Covers FR-5.3, FR-5.9, FR-5.11, FR-5.12 and FR-5.14.
+- **AC-3 (home).** With test files for: an empty file, today's plugin layout, one page per family, mains scattered in screens, a screen made mostly of mains, a saved choice, and a saved choice that was deleted, the home and its reason follow FR-1.2 and FR-1.3, each stray gets the target of FR-1.4, and each W variant is recognised. On at least three real files, a designer marks each H-1 finding as right or wrong, and the thresholds of §4 are confirmed or changed. Covers FR-1.1 to FR-1.4 and FR-1.7.
+- **AC-4 (home, storage and agents).** A choice made by one user is seen by a second. Agent tools and scripts cannot write it. A viewer's choice lasts until the plugin closes. **Use the default place** followed by Cancel saves nothing. With the home on another page, a build by the Component Builder ends with one `COMPONENTS` board in the file, and the user is back on their page. Covers FR-1.5 and FR-1.6.
+- **AC-5 (design, with a real model).** From nothing, and from three screens: the agent looks first, shows a plan and waits; the result is in the default place; asking again makes no duplicates; a forced failure names what is missing. Manual. Covers FR-2.1 to FR-2.4.
+- **AC-6 (skills).** Tests check the set, the size limits, the agents and the number of skills per agent, that every tool named exists and is held as FR-3.5 says, and that the Designer prompt and the skills name tokens the same way. Covers FR-2.5, FR-3.1, FR-3.2, FR-3.4 to FR-3.6 and NFR-4.
+- **AC-7 (skills, with a real model).** Ten requests, among them "audit my design system" and "put my components in the right place", open the right skill. With a partial report, the agent does not say "healthy", and its own judgements are under "My opinion". The rates are recorded. Manual. Covers FR-3.3.
+- **AC-8 (coverage).** With one page that cannot be read, a stopped audit, the layer limit reached, and a change half way, no area concerned is "Healthy" and the headline is "Partial". An edit after the report marks it "May be out of date". When it is built, the audit of a connected library shows the areas it cannot read as "Partial". Covers FR-4.1, FR-4.3 and FR-4.4.
+- **AC-9 (repeatable).** Two complete audits of an unchanged file are equal apart from the time, also when reads are made slow. "Fix first" follows FR-4.6 on a fixture with ties. Covers FR-4.2, FR-4.5 and FR-4.6.
+- **AC-10 (report).** Every state in FR-4.8 shows its text. With Show me off, a finding is in the report and not in the list. Each finding has the button of FR-6.2. An ignored finding stays ignored after a new audit. The tool's answer and the panel agree. Covers FR-4.7 to FR-4.9.
+- **AC-11 (plan).** Making a plan leaves the file unchanged. The units of FR-5.2 are listed with their reason. Approving is not possible until every page is read. No tool, script or chat message can approve or start a move. Covers FR-5.1, FR-5.2 and FR-5.4.
+- **AC-12 (move, in Penpot).** On a copy of a file with 12 strays, one of them a variant set, and copies on three pages and in a second file: after the move, the same component ids exist, every copy is linked, `validate()` finds nothing new, the screens measure the same apart from the block of the set, and no main overlaps another, in a plain and in a flex home board. Covers FR-5.3, FR-5.5, FR-5.14 and FR-5.17.
+- **AC-13 (trouble).** Unit tests with the fake Penpot stop the run after each write, make Penpot ignore a write, change a unit after the plan, switch page, start an agent turn, start a fix action, delete the copy, add an error to `validate()` before the run, open the file with a record from another session, and send `contentrollback`. Each ends as FR-5.6 to FR-5.10 and FR-5.16 say, with the text of FR-5.15. After a restart, the message appears, and both its buttons leave the screen with one of the two and not both. On one page, no stop leaves a half-done unit. If the version cannot be saved, nothing changes. Covers FR-5.6 to FR-5.10, FR-5.15 and FR-5.16.
+- **AC-14 (folders, tokens, files).** A folder change keeps the asset's id. A token move that would change a value in any theme is taken back. For [Later] items this runs when they are built. With T-2 set to "failed", the two ways out of FR-5.11 are offered. For W-6, the text of FR-5.13 is shown and nothing is shared or copied. Covers FR-5.11 to FR-5.13.
+- **AC-15 (rules).** Each rule has fixtures that must and must not report, among them roles that share a value (H-4), a token used only by another token (H-7), a pair that fails only in the dark theme (H-8), and each pair in FR-6.4. The two fix kinds pass SRS-26's contract tests and refuse tokens. The topic shows in Settings. The rules run when FR-6.5 says, 42 strays give one row, and no message to an agent contains H-1 as something to fix. Ignoring a finding hides it until its value changes. A problem that was there before the turn is not called new, also when the baseline ran out of time. A designer marks the H-3 and H-5 findings of three real files as right or wrong, and the rates are recorded. The cases of FR-6.6 behave as described. Rules marked [Later] are tested when they are built. Covers FR-6.1 to FR-6.7.
+- **AC-16 (quality).** Keyboard and screen reader checks of the view, the plan and a run, at 320 px. On the 2,000-component file, no read step is longer than NFR-1 allows. The audit, the rules and a move make no network request to an AI provider. Covers NFR-1 to NFR-3.
+
+## 10. Formal verification
+
+Model: [`specs/quint/srs25_design_system_care.qnt`](../../../specs/quint/srs25_design_system_care.qnt) (Quint 0.33.0). It is a state machine with two parts. **Relocation** has four components (one in a screen on the home's page, two in screens on other pages, one already home), a plan, an approval, a record in the file and a run. The run can stop between any two steps, while the user edits components and deletes copies, and agent turns start. **Audit** has three areas that are read while the design changes.
+
+### 10.1 Requirements covered
+
+| Requirement | Invariant | What it states | Mutants that break it |
+|---|---|---|---|
+| FR-5.3 | `none_lost` | Every component still exists and is still linked to its copies | The main is deleted and rebuilt (`G_KEEP_ID`) |
+| FR-5.4, FR-5.6 | `writes_approved` | Every write of a run was approved by the user, in the state the user saw | A run starts without approval (`G_APPROVAL`). A new plan keeps the old approval (`G_PLAN_BOUND`). A changed component is moved anyway (`G_RECHECK`) |
+| FR-5.5 | `no_hole` | A main that left a screen left a copy there, unless the user deleted that copy later | The main can leave before its copy is placed (`G_COPY_FIRST`). The run trusts the record, although the user deleted the copy (`G_READ_COPY`) |
+| FR-5.5 | `same_page_whole` | A unit on the home's page is never half done, however the run stops | A move on one page can stop half way (`G_ONE_STEP`) |
+| FR-5.16 | `half_is_recorded` | An extra copy in a screen is always named in the file's record, and at most one unit is half done | The copy is placed without a record (`G_RECORD`) |
+| FR-5.7 | `no_leftover` | When a run ends by itself, also after a failure, no unit is half done | A failed or skipped move leaves its copy (`G_CLEANUP`) |
+| FR-5.7 | `stops_on_failure` | After a failure the run moves nothing more | The run goes on after a failure (`G_STOP`) |
+| FR-5.8 | `idempotent` | Any number of runs leaves at most one copy per unit, and never touches what was already home | A resumed move places a second copy (`G_ONE_COPY`) |
+| FR-5.8 | `no_write_in_turn` | A run writes nothing during an agent turn or a fix | The run goes on during an agent turn (`G_TURN`) |
+| FR-5.9 | `version_first` | Every write of a run comes after a version was saved for it | The run starts although no version was saved (`G_VERSION`) |
+| FR-4.3, FR-4.4 | `no_false_health` | "Healthy" and "Complete" are said only of areas that were read and had not changed | An unread area counts as healthy (`G_COVERAGE`). A change during the audit is not noticed (`G_REREAD`) |
+| FR-4.4 | `old_is_marked` | A report that no longer matches the design is marked | A change after the report does not mark it (`G_MARK_OLD`) |
+
+**Covered in part only**
+- FR-5.3: `none_lost` rests on an assumption, that a move that Penpot applies keeps the component's id and links. That is the open question of T-1 and T-2, and the model does not answer it. It shows only that our own steps lose nothing if that holds.
+- FR-5.5: that a move on one page really is one step in Penpot is assumed (T-6). The variant set, which leaves no copy, is not modelled.
+- FR-5.7: a failed move is one that Penpot ignored. A unit that cannot be put back, errors from `validate()`, and `contentrollback` are not modelled (AC-13).
+- FR-5.8, FR-5.9, FR-5.16: Stop, a closed plugin and another page are one action. Undo and restoring are not modelled, and that copy and record are saved together is assumed (T-6). A second user is not modelled (AC-13).
+- FR-4.4: the model assumes that every change is noticed (AC-8).
+
+### 10.2 Not covered (not formalized)
+
+- FR-1.1 to FR-1.7: choosing the home is a function of the file, tested with fixtures. AC-3, AC-4. FR-2.1 to FR-2.5, FR-3.1 to FR-3.6: agent behaviour, texts and tool lists. AC-5 to AC-7.
+- FR-4.1, FR-4.2, FR-4.5 to FR-4.9: scope, areas, equal results, order and layout. AC-8 to AC-10.
+- FR-5.1, FR-5.2, FR-5.10 to FR-5.15, FR-5.17: plan content, pages, fallbacks, folders, tokens, other files, texts, landing place. AC-11 to AC-14.
+- FR-6.1 to FR-6.7: detection, settings, baseline and fix kinds. AC-15. The fix action itself is modelled by SRS-26.
+- NFR-1 to NFR-4: speed, accessibility, privacy and size. AC-6, AC-16. "Nothing to check" and the layer limit are not in the model, and a report is one step.
+
+### 10.3 Checks
+
+```
+npm run test:formal:srs25           # typecheck, then all_inv: 20,000 traces of 40 steps
+npm run test:formal:srs25:mutants   # all_inv twice, 16 mutants, 10 witnesses: same bounds, fixed seed
+```
+
+Quint must be on `PATH`.
+
+Result, 25 December 2026:
+
+- `npm run test:formal:srs25`: no type errors, no violation found in 20,000 traces of 40 steps.
+- `npm run test:formal:srs25:mutants`: 0 problems. `all_inv` holds with all actions and with the relocation actions only. With one guard at a time off, all 16 mutants broke the invariant named beside them in §10.1.
+- Witnesses: all 10 states were reached: all strays moved; a half-done unit left by a stop; that unit finished; its copy removed; a copy that the user deleted, placed again; a changed component skipped; a run stopped by a failure; a later run that moves a component after a failure; a complete report; a partial report with a healthy area. The first uses only the steps that succeed (a subset of all steps), because random runs with trouble rarely move every stray within 40 steps.
+- The model found one mistake while this version was written: a run could start another unit while one was half done, fail there and stop, which left the first one half done. FR-5.16 now allows one half-done unit, and it is settled first.
+
+Bounds: 20,000 random traces of up to 40 steps, four components, three areas, at most two edits per component and five plans. This is a bounded random check, not an exhaustive one. It is evidence, not proof.
+
+## 11. Build order
+
+Not started. Each part follows the four-role pattern in `CLAUDE.md`. Parts 1 and 2 need no test in Penpot apart from T-5, so they can start while T-1, T-6, T-2 and T-3 are run.
+
+**First version**
+
+1. **Home and names:** FR-1 without moves, the Component Builder's lookup, one way to name tokens, the setup skill (FR-2). This alone stops new systems from landing in the wrong place. Building on a page of its own does not depend on T-2.
+2. **Rules and audit:** findings about assets (SRS-26 FR-2.4), H-1, H-3, H-4, H-6, H-8 and H-10, the report view, the audit skill, docs and rule pages. H-1 has **Show**. T-5 is measured here.
+3. **Relocation on one page,** with its skill, after T-1 and T-6: FR-5 without FR-5.12.
+4. **Relocation between pages,** if T-2 passes, and then **Use the default place**.
+
+**Later,** each when the product owner asks for it. Nothing here is dropped: the two fix kinds and the changes skill (after part 3 of SRS-26, the contract, and its spike U-9); H-2, H-5, H-7 and H-9 with their areas in the report; FR-5.12 with W-3 to W-5 (T-4 for variant sets and tokens); **Check the rest**; **Check Acme DS** (after T-7).

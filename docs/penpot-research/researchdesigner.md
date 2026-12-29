@@ -275,7 +275,7 @@ The S-1 read needs a library connected to the file being checked (Assets, Librar
 
 1. Confirm the open decisions.
 2. ~~Run the speed test.~~ Done (see [Test results](#test-results)). Speed on a real file and on connected libraries is still untested.
-3. Write the **Project search** SRS with its formal test. The model should check that:
+3. Write the **Project search** SRS with its formal test. Drafted as SRS-23 (`.gluecharm/docs/srs/srs-23.md`), with `specs/quint/srs23_project_search.qnt`. The model should check that:
    - agents never get outdated results
    - partial searches always say they are partial
    - no agent sees another agent's skills
