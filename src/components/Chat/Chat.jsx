@@ -5,6 +5,7 @@ import CodeModeNotice from './CodeModeNotice/CodeModeNotice'
 import ToolApproval from './ToolApproval/ToolApproval'
 import StartPage from './StartPage/StartPage'
 import ChecksNote from './ChecksNote/ChecksNote'
+import StorageNotice from './StorageNotice/StorageNotice'
 import SettingsPanel from '@/components/SettingsPanel/SettingsPanel'
 import ConversationHistoryPanel from '@/components/ConversationHistoryPanel/ConversationHistoryPanel'
 import FileTreePanel from '@/components/FileTreePanel/FileTreePanel'
@@ -86,6 +87,7 @@ function Chat() {
       }
       {/* SRS-24 FR-12.4: with an open chat only: the start page has no message box, so no Page check row */}
       {activeConversationId && <ChecksNote />}
+      <StorageNotice />
       <CodeModeNotice />
       <ToolApproval />
       <Footer />

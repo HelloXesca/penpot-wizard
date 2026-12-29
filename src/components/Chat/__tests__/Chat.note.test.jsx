@@ -22,6 +22,7 @@ vi.mock('@/stores/checksNoteStore', async () => {
 })
 
 const A = await import('@/stores/activeConversationStore')
+const S = await import('@/stores/storageNoticeStore')
 const { default: Chat } = await import('../Chat')
 
 let container
@@ -47,5 +48,19 @@ describe('SRS-24 FR-12.4 where the note is', () => {
     act(() => A.$activeConversationId.set('conv'))
     expect(q('messages')).not.toBeNull()
     expect(q('checks-note')).not.toBeNull()
+  })
+})
+
+describe('SRS-33 AC-8 where the storage notice is', () => {
+  it('SRS-33 AC-8: it shows on the start page too', () => {
+    A.$activeConversationId.set(undefined)
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    act(() => root.render(<Chat />))
+    act(() => S.noteRemoved(['Landing page']))
+    expect(q('start-page')).not.toBeNull()
+    expect(q('storage-notice')).not.toBeNull()
+    act(() => S.dismissStorageNotice())
   })
 })
