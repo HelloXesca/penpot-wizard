@@ -13,7 +13,7 @@ import {
   deleteConversation
 } from '@/stores/conversationActionsStore'
 import { $activeAgent, $combinedAgents } from '@/stores/agentsStore'
-import { $conversationsMetadata } from '@/stores/conversationsMetadataStore'
+import { $conversationsMetadata, conversationLabel } from '@/stores/conversationsMetadataStore'
 import { isStreaming, setPendingAction } from '@/stores/streamingMessageStore'
 import { getAgentIconComponent } from '@/utils/agentIcons'
 import wizardIcon from '@/assets/wizard-hat-buddy.svg'
@@ -112,7 +112,7 @@ function StartPage() {
                   <TrashIcon className={styles.deleteConversationIcon} />
                 </button>
                 <div className={styles.conversationSummary} title={conversation.summary || undefined}>
-                  {conversation.title || conversation.summary || 'New conversation'}
+                  {conversationLabel(conversation)}
                 </div>
                 <div className={styles.conversationDate}>
                   <CalendarIcon className={styles.metaIcon} aria-hidden />

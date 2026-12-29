@@ -340,7 +340,7 @@ describe('SRS-24 review round 1', () => {
     open('conv2')
     say('user')
     $conversationsMetadata.set([{ id: 'conv1', createdAt: new Date(0) }, { id: 'conv2', createdAt: new Date(1) }])
-    localStorage.setItem('filler', 'x'.repeat(2_200_000)) // over 80% of the 5 MB quota
+    localStorage.setItem('filler', 'x'.repeat(2_200_000)) // over what the old 80% rule allowed (SRS-33)
     held.release()
     await done
     expect(stored('conv2')).toHaveLength(1)
@@ -474,7 +474,7 @@ describe('SRS-24 review round 2: a late save that does not fit', () => {
     const list = await metadata(['conv1', 'conv2'])
     const full = fill(() => true)
     await end()
-    expect(full.mock.calls.filter(([key]) => key === 'messages_v2_conv1')).toHaveLength(2) // the write and one retry
+    expect(full.mock.calls.filter(([key]) => key === 'messages_v2_conv1')).toHaveLength(1) // the write, and no retry because nothing was removed
     full.mockRestore()
     open('conv1')
     expect(records()[0].status).toBe('running') // the old stored message stays
@@ -535,13 +535,25 @@ describe('SRS-24 a review and a full storage, or an error at its start', () => {
   it('SRS-24 FR-10.13: a review cleans up at most once, at its end', () => {
     say('assistant')
     metadata()
-    const full = fill(() => true)
+    const full = fill(() => localStorage.getItem('messages_v2_older1') !== null)
     const id = begin()
     R.markPicture(id, Date.now())
     expect($conversationsMetadata.get()).toHaveLength(5) // the start and the picture removed nothing
     R.endReview(id)
     full.mockRestore()
     expect($conversationsMetadata.get().map((c) => c.id)).toEqual(['older2', 'older3', 'older4', 'conv1'])
+  })
+
+  it('SRS-33 AC-4, SRS-24 FR-10.13: a review end that cannot fit removes no chat', () => {
+    say('assistant')
+    metadata()
+    const full = fill(() => true)
+    const id = begin()
+    R.endReview(id)
+    expect($conversationsMetadata.get()).toHaveLength(5)
+    for (const chat of chats) expect(localStorage.getItem(`messages_v2_${chat}`)).not.toBeNull()
+    expect(full.mock.calls.filter(([key]) => key === 'messages_v2_conv1')).toHaveLength(6) // start, end, one per chat taken out
+    full.mockRestore()
   })
 
   it('SRS-24 FR-10.13: when the start could not be stored, the end stores the whole review on its message', async () => {

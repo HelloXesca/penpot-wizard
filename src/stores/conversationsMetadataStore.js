@@ -1,5 +1,6 @@
 import { persistentAtom } from '@nanostores/persistent';
 import { mergeSticky } from '@/skills/sticky';
+import { isQuotaError } from '@/utils/storageQuota';
 
 /**
  * Store for conversation metadata (V2)
@@ -32,9 +33,29 @@ export const $conversationsMetadata = persistentAtom(
   }
 );
 
+/** The name of a conversation as the interface shows it. */
+export const conversationLabel = (c) => c?.title || c?.summary || 'New conversation';
+
+/**
+ * SRS-33 FR-6: a list write that a full storage refuses is skipped, not thrown. A title or a count is not worth
+ * removing a chat, and a throw at the end of a turn would leave the chat stuck.
+ * @returns true when it was written
+ */
+const saveList = (next) => {
+  try {
+    $conversationsMetadata.set(next);
+    return true;
+  } catch (error) {
+    if (!isQuotaError(error)) throw error;
+    console.warn('Storage is full: the conversation list was not updated', error);
+    return false;
+  }
+};
+
 /**
  * Creates new conversation metadata
  * Note: This only creates metadata, not the actual messages store
+ * Throws when the storage is full: the caller runs it through writeWithRoom (SRS-33).
  * @param agentId - The agent ID
  * @returns The new conversation ID
  */
@@ -69,7 +90,7 @@ export const updateConversationMetadata = (
   const updatedMetadata = metadata.map(conv =>
     conv.id === conversationId ? { ...conv, ...updates } : conv
   );
-  $conversationsMetadata.set(updatedMetadata);
+  saveList(updatedMetadata);
 };
 
 /**
@@ -81,7 +102,7 @@ export const updateConversationMetadata = (
 export const deleteConversationMetadata = (conversationId) => {
   const metadata = $conversationsMetadata.get();
   const updatedMetadata = metadata.filter(conv => conv.id !== conversationId);
-  $conversationsMetadata.set(updatedMetadata);
+  saveList(updatedMetadata);
 };
 
 /**
@@ -118,7 +139,7 @@ export const incrementMessageCount = (conversationId) => {
       ? { ...conv, messageCount: conv.messageCount + 1 }
       : conv
   );
-  $conversationsMetadata.set(updatedMetadata);
+  saveList(updatedMetadata);
 };
 
 /**

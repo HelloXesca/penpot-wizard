@@ -48,6 +48,13 @@ describe('SRS-24 FR-10.13 a stored message and a full storage', () => {
     expect(writes()).toBe(2)
   })
 
+  it('SRS-33 AC-6, SRS-24 FR-10.13: the last write stops at the first chat that makes it fit', () => {
+    fill(() => localStorage.getItem(KEY('older')) !== null)
+    expect(patchMessageInStorage('mine', 'm-mine', patch, { keep: ['open'], cleanup: true })).toBe(true)
+    expect(localStorage.getItem(KEY('older'))).toBeNull()
+    expect(localStorage.getItem(KEY('newer'))).not.toBeNull()
+  })
+
   it('SRS-24 FR-10.13: a message that is gone is never written, with or without clean-up', () => {
     fill(() => true)
     expect(patchMessageInStorage('mine', 'gone', patch)).toBe(false)
