@@ -115,8 +115,8 @@ describe('SRS-16 AC-7 asked only when flagged and only with a question', () => {
     expect(r.units[0].checks.map((c) => c.id)).toEqual(['grouping'])
     for (const x of [{ findings: [] }, null, undefined, {}, { findings: 'x' }, 5, 'x']) expect(flaggedMeasurements(x)).toEqual({ units: [] })
   })
-  it('SRS-16 AC-7 FR-7.3 B-1 to B-4, B-11, B-10T and Q-1 to Q-10 are never asked', () => {
-    const ids = ['B-1', 'B-2', 'B-3', 'B-4', 'B-11', 'B-10T', ...Array.from({ length: 10 }, (_, i) => `Q-${i + 1}`), 'X-1']
+  it('SRS-16 AC-7 FR-7.3 B-1 to B-4, B-11, B-10T and Q-1 to Q-12 are never asked', () => {
+    const ids = ['B-1', 'B-2', 'B-3', 'B-4', 'B-11', 'B-10T', ...Array.from({ length: 12 }, (_, i) => `Q-${i + 1}`), 'X-1']
     const findings = ids.map((r) => F(r, MEAS[r] ?? {}))
     expect(flaggedMeasurements({ findings })).toEqual({ units: [] })
     for (const f of findings) {

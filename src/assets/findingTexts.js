@@ -27,6 +27,8 @@ export const LINT_EFFECTS = {
   'Q-8': 'Cards look inconsistent next to each other.',
   'Q-9': 'People tap the wrong thing or have to zoom in to read.',
   'Q-10': 'The corner looks uneven, because the gap changes around the curve.',
+  'Q-11': 'People cannot see where one card ends and the next area begins.',
+  'Q-12': 'The text looks cramped or cut off, so it is harder to read.',
 };
 
 /** Appendix A, the J: rows: the effect of an Opinion rule. */

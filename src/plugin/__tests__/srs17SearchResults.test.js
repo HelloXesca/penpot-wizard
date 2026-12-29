@@ -16,6 +16,8 @@ const EXPECTED = {
   'Q-8': [], // N-33: the time pill is control-sized; the two cards use 16 / 16 and 16 / 15 px
   'Q-9': [{ level: 'hint', owner: 'chip', shapes: ['chip'], message: '"Sort chip" is 32 px high; tap targets need at least 44 px' }],
   'Q-10': [], // the screen has no rounded corners
+  'Q-11': [], // SRS-28: no card on a band of its own colour
+  'Q-12': [], // SRS-28: no text on the edge of its card
   'Q-3': [{ level: 'warning', owner: 'card2', shapes: ['card2'], message: '"Card 2" has 60 px of empty space below its content and 15 px above' }],
 }
 
@@ -116,7 +118,7 @@ describe('SRS-17 AC-1 the Search Results screen', () => {
 describe('SRS-17 AC-2 the clean Search Results screen', () => {
   it('SRS-17 AC-2 the clean screen gives no Q finding', () => {
     expect(qLint(searchResultsClean()).findings).toEqual([])
-    expect(Q_RULES).toEqual(['Q-1', 'Q-2', 'Q-3', 'Q-4', 'Q-5', 'Q-6', 'Q-7', 'Q-8', 'Q-9', 'Q-10'])
+    expect(Q_RULES).toEqual(['Q-1', 'Q-2', 'Q-3', 'Q-4', 'Q-5', 'Q-6', 'Q-7', 'Q-8', 'Q-9', 'Q-10', 'Q-11', 'Q-12'])
   })
 })
 

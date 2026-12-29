@@ -1,7 +1,7 @@
 // SRS-20 AC-12, section 10, R-7: the JavaScript migration against the Quint model
 // specs/quint/srs20_guardrails_settings.qnt (oldEff, newEff, typeOk, inv_keepOff, ALL_OLD, migratedOk,
 // run migrationExhaustiveTest). Bounds: all 65,536 old combinations of the model (8 old globals, Show and Suggest of
-// three lint rules, one judge model, one provider), 5 rules, 3 columns, every reported level; plus all 41 rules on
+// three lint rules, one judge model, one provider), 5 rules, 3 columns, every reported level; plus all 43 rules on
 // 203 sampled old settings (3 hand-made, 200 seeded random). A passing bounded check is evidence, not proof.
 import '@/stores/__tests__/beautyMemoryStorage'; // FIRST
 import { describe, it, expect } from 'vitest';
@@ -106,7 +106,7 @@ describe('SRS-20 AC-12 migration against the Quint model', () => {
     expect(failures).toEqual([]);
   }, 30000);
 
-  it('SRS-20 AC-12 FR-11.2, FR-11.3: all 41 rules, on sampled old settings', () => {
+  it('SRS-20 AC-12 FR-11.2, FR-11.3: all 43 rules, on sampled old settings', () => {
     const table = GUARDRAIL_RULES.map((r) => ({ id: r.id, lint: r.type === 'lint', reports: r.reports, confirmed: r.confirmed }));
     const lintIds = BEAUTY_RULES.map((b) => b.id);
     const failures = [];

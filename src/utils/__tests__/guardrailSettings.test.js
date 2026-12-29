@@ -6,7 +6,7 @@ import {
   migrateGuardrails, unlockShow, newRulesFollow, newHintFollows, GUARDRAILS_V2_KEY,
 } from '../guardrailSettings';
 import { GUARDRAIL_RULES, LEVELS, COLUMNS, CONFIRMED_WARNING_RULES } from '../guardrailRules';
-import { askSet, lintRuleIds, ruleActive, endJudgeWanted } from '../guardrailRouting';
+import { askSet, lintRuleIds, ruleActive, endJudgeWanted, routeDraw } from '../guardrailRouting';
 
 const s = await import('@/stores/settingsStore');
 const old = (patch = {}) => s.decodeGuardrails(JSON.stringify({ ...s.GUARDRAILS_DEFAULTS, rules: {}, ...patch }));
@@ -337,3 +337,28 @@ describe('SRS-24 AC-35 the new Hint level of main_action never turns a rule on (
     expect(endJudgeWanted(after)).toBe(false);
   });
 });
+
+describe('SRS-28 AC-8 saved settings and the two card guardrails', () => {
+  const NEW = ['Q-11', 'Q-12']
+  const reads = (v2, id) => COLUMNS.map((c) => levelSwitch(v2, id, 'warning', c))
+
+  it('SRS-28 AC-8 FR-7.2: a stored guardrails.v2 from before SRS-28 gives the new rules their defaults', () => {
+    const v = decodeGuardrailsV2(JSON.stringify({ v: 2, types: {}, rules: { 'B-1': { warning: { show: false } } } }))
+    for (const id of NEW) {
+      expect(reads(v, id)).toEqual([true, true, false])
+      expect(v.rules[id]).toBeUndefined()
+      expect(routeDraw(v, id, 'warning')).toBe(true)
+      expect(routeDraw(withTypeOn(v, 'lint', false), id, 'warning')).toBe(false)
+    }
+  })
+
+  it('SRS-28 AC-8 FR-7.2: pre-v2 settings follow the old global switches, like every warning rule', () => {
+    const fresh = migrateGuardrails(s.decodeGuardrails(null), { primaryProvider: 'openai' })
+    for (const id of NEW) {
+      expect(fresh.v2.rules[id]).toBeUndefined()
+      expect(reads(fresh.v2, id)).toEqual([true, true, false])
+      expect(sw(mig({ suggest: false }), id, 'warning', 'send')).toBe(false)
+      expect(mig({ rules: { 'B-1': { show: false } } }).v2.rules[id]).toBeUndefined()
+    }
+  })
+})

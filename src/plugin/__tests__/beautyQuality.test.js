@@ -220,12 +220,22 @@ describe('SRS-17 §4 visibleBoxes of an icon', () => {
 describe('SRS-17 FR-1.1 registration', () => {
   it('SRS-17 FR-1.1: the Q rules are registered after B-11 and before B-10T', () => {
     const q = RULE_IDS.filter((id) => id.startsWith('Q-'))
-    expect(q).toEqual(['Q-1', 'Q-2', 'Q-3', 'Q-4', 'Q-5', 'Q-6', 'Q-7', 'Q-8', 'Q-9', 'Q-10'])
+    expect(q).toEqual(['Q-1', 'Q-2', 'Q-3', 'Q-4', 'Q-5', 'Q-6', 'Q-7', 'Q-8', 'Q-9', 'Q-10', 'Q-11', 'Q-12'])
     for (const id of q) {
       expect(RULE_IDS.indexOf(id)).toBeGreaterThan(RULE_IDS.indexOf('B-11'))
       expect(RULE_IDS.indexOf(id)).toBeLessThan(RULE_IDS.indexOf('B-10T'))
       expect(DEFAULT_RULE_IDS).toContain(id)
     }
+  })
+  it('SRS-28 AC-8 FR-1.1: Q-11 and Q-12 are warnings after Q-10, on by default, and ask for strokes and shadows', () => {
+    const at = (id) => RULE_IDS.indexOf(id)
+    expect([at('Q-11'), at('Q-12'), at('B-10T')]).toEqual([at('Q-10') + 1, at('Q-10') + 2, at('Q-10') + 3])
+    for (const id of ['Q-11', 'Q-12']) {
+      expect(RULES.find((r) => r.id === id).levels).toEqual(['warning'])
+      expect(DEFAULT_RULE_IDS).toContain(id)
+      expect(neededFields([id])).toEqual(expect.arrayContaining(['shadows', 'strokes']))
+    }
+    expect(neededFields(['Q-2'])).not.toContain('shadows')
   })
   it('SRS-17 FR-1.1: Q rules have the SRS-15 rule shape', () => {
     for (const r of RULES.filter((x) => x.id.startsWith('Q-'))) {
@@ -269,7 +279,7 @@ describe('SRS-17 FR-1.1 registration', () => {
   it('SRS-17 FR-1.3 SRS-17 FR-12.3: the fields the new rules ask for', () => {
     expect(neededFields(['Q-6'])).toContain('textBounds')
     expect(neededFields(['Q-10'])).toContain('radius')
-    const known = ['text', 'textBounds', 'layout', 'strokes', 'radius', 'component', 'componentIds']
+    const known = ['text', 'textBounds', 'layout', 'strokes', 'radius', 'component', 'componentIds', 'shadows']
     for (const r of RULES.filter((x) => x.id.startsWith('Q-'))) for (const f of r.need) expect(known, `${r.id}: ${f}`).toContain(f)
   })
   it('SRS-17 FR-12.1: the rule table and the registry agree', () => {

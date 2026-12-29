@@ -1,8 +1,8 @@
 # SRS-20: Guardrails and Models redesign
 
 **Document ID:** SRS-20
-**Title:** One Rules table for every guardrail (22 Lint rules and 13 Opinion rules), with per-rule and per-level switches (Show me, Send to agent, End of turn) and a link from each rule to its own page on the website; on/off switches for every model row in Models and a new Decisions row that follows the primary provider
-**Version:** 0.5
+**Title:** One Rules table for every guardrail (24 Lint rules and 19 Opinion rules), with per-rule and per-level switches (Show me, Send to agent, End of turn) and a link from each rule to its own page on the website; on/off switches for every model row in Models and a new Decisions row that follows the primary provider
+**Version:** 0.6
 **Status:** In implementation: P1 to P6 built and merged; W1 built on the website branch `feat/srs-20-w1`; W2 not started
 **Last updated:** 2026-12-29
 **Repos:** plugin `penpot-wizard` (Settings > Guardrails, Settings > Models, the chat picker, the stores that route findings); website `penpot-ai-wizard` (an index and one page per published rule, 35 when all are up)
@@ -125,7 +125,7 @@ These are found by reading the mock against the code. Each is resolved in this S
 ## 3. Scope
 
 ### 3.1 In scope
-- A rule registry: one list of the 35 rules with type, topic, name, summary, levels, defaults and page slug (FR-1).
+- A rule registry: one list of the 37 rules with type, topic, name, summary, levels, defaults and page slug (FR-1).
 - The Guardrails tab: intro, Rule types cards, the Rules table with filters, groups, levels, the three columns, header and row controls, and the ⓘ link (FR-2, FR-3, FR-12).
 - What Issue, Warning and Hint mean for each type, and how today's findings and judgements map to them (FR-4).
 - Routing of findings to the user and to the agent under the new switches (FR-5), when each rule runs (FR-6), pictures with findings (FR-7).
@@ -152,7 +152,7 @@ These are found by reading the mock against the code. Each is resolved in this S
 |---|---|
 | **Guardrail** | A rule that checks what the agent drew and advises it. It never blocks the agent. |
 | **Rule type** | A family of rules that run the same way. Today: **Lint** (SRS-15 and SRS-17 rules, measured in code) and **Opinion** (SRS-16 questions to a decision model). |
-| **Rule** | One row of the Rules table: one lint rule, or one opinion (a breaker, or a question with its twin). 22 Lint and 13 Opinion rules (Appendix A). |
+| **Rule** | One row of the Rules table: one lint rule, or one opinion (a breaker, or a question with its twin). 24 Lint and 13 Opinion rules (Appendix A). |
 | **Level** | How serious a finding is: **Issue** (fix it), **Warning** (should fix), **Hint** (worth a look) (FR-4.1). |
 | **Reported level** | A level that the rule can produce (FR-4.2, FR-4.3), including the Warning that a hint-only lint rule gives when an opinion confirms the hint (D-19). Only reported levels are shown (D-3). |
 | **Column** | One of the three per-level switches: **Show me** (the list under the message box), **Send to agent** (while the agent draws, channel A; for an Opinion rule and a confirmed Warning it only keeps the rule on, because no judge runs while the agent draws, FR-5.1), **End of turn** (sent again when the agent finishes, if still open). When the agent asks (channel C), it gets every reported level of a rule that is on, whatever these switches say (FR-5.9). |
@@ -187,7 +187,7 @@ These are found by reading the mock against the code. Each is resolved in this S
 - **FR-2.7** Removed from the tab (FR-10): the two group headings, the `suggest` master and its three sub-switches, "Show findings under the message box", "Show hints", "Reset to defaults", the Activity log table and its Copy report and Reset (D-9: not moved anywhere; the counting code stays as it is), the Design judge group (master, judge radio group, key field, "Judge in the review", "Include unsure judgements", same-family note).
 
 ### FR-3: The Rules table
-- **FR-3.1** One table, heading "Rules", with filter buttons above it: "All · 35", "Lint · 22", "Opinion · 13" (`aria-pressed`, in a group labelled "Filter by type"). The counts come from the registry. Default filter: All. The filter is not saved.
+- **FR-3.1** One table, heading "Rules", with filter buttons above it: "All · 37", "Lint · 24", "Opinion · 13" (`aria-pressed`, in a group labelled "Filter by type"). The counts come from the registry. Default filter: All. The filter is not saved.
 - **FR-3.2** Rows are grouped by topic (a `rowgroup` header per topic, with its counts, for example "Spacing · 7 lint · 1 opinion"). Topics with no row under the filter are not shown.
 - **FR-3.3** Columns: **Rule** (name, ⓘ, one-line summary), **Type** (badge Lint or Opinion), **Show me**, **Send to agent**, **End of turn**. Each of the last three headers has a header control and a short description (`aria-describedby`): Show me "In your list under the message box" (*changed by SRS-24 FR-11.8:* "In Page check or on the AI review card"); Send to agent "While the agent draws, with a picture of the part. When it asks for a check, it gets every level of the rules that are on" (D-6); End of turn "Sent again when the agent finishes, if still open. Costs one more agent reply per message".
 - **FR-3.4 Rule control.** Each rule row has, per column, a tri-state control: `role="checkbox"`, `aria-checked` `true` when every live switch of the rule in that column is on, `false` when none is, `mixed` otherwise; its label is "<Column> <rule name>, all levels". Activating it sets every live switch of the rule in that column on, unless all were on, then off. A rule with **one reported level** has no tri-state control: its row has that level's three switches (`role="switch"`, labels as in FR-3.7) and a small level tag (for example "Warning") after its name (D-3).
@@ -422,7 +422,7 @@ Status as of v0.4: AC-1 to AC-13 and AC-15 are met (each with the tests that cov
 
 | ID | Criterion | Covers |
 |---|---|---|
-| AC-1 | Unit tests of the registry: 35 rules, 22 Lint and 13 Opinion; every lint rule of `BEAUTY_RULES` present once with its levels, plus the confirmed Warning for exactly B-5, B-7, B-8 and B-10; every Opinion rule is a breaker or a twin pair of `QUESTION_SET`; every rule has one of the six `TOPICS`, with the counts of Appendix A; slugs follow FR-12.2 and are unique; `RULE_TYPES` drives the cards. **Met** (P1): `src/utils/__tests__/guardrailRules.test.js` | FR-1, FR-12.2, FR-12.3 |
+| AC-1 | Unit tests of the registry: 37 rules, 24 Lint and 13 Opinion; every lint rule of `BEAUTY_RULES` present once with its levels, plus the confirmed Warning for exactly B-5, B-7, B-8 and B-10; every Opinion rule is a breaker or a twin pair of `QUESTION_SET`; every rule has one of the six `TOPICS`, with the counts of Appendix A; slugs follow FR-12.2 and are unique; `RULE_TYPES` drives the cards. **Met** (P1): `src/utils/__tests__/guardrailRules.test.js` | FR-1, FR-12.2, FR-12.3 |
 | AC-2 | Component tests of the tab: the intro (with "findings", not "issues"); one card per type with only an On switch, both on for a new install; no Activity log or Copy report; the Opinion status lines; none of the removed controls is rendered. **Met** (P4): `src/components/SettingsPanel/Guardrails/__tests__/Guardrails.test.jsx`; `src/utils/__tests__/guardrailTableView.test.js` | FR-2, FR-10.1 |
 | AC-3 | Component tests of the table: filters and counts; six topic groups; columns and their descriptions; rule and header controls show on, off and mixed, set every live switch, and a header click changes only filtered rules and its column; Show me locked for opinions and for confirmed Warnings; expand shows only the reported levels, a rule with one level has no expand button and plain switches, and no row reads "Not reported"; the confirmed Warning row of B-5, B-7, B-8, B-10 has its note; roles and labels. **Met** (P4): `src/components/SettingsPanel/Guardrails/__tests__/Guardrails.test.jsx`; `src/utils/__tests__/guardrailTableView.test.js`, `guardrailTableView.model.test.js` | FR-3, FR-4.4, NFR-3 |
 | AC-4 | Unit tests: level mapping for lint findings and every judgement outcome; agent block lines use Issue, Warning, Hint; finding keys unchanged. **Met** (P2): `src/utils/__tests__/guardrailRouting.test.js`, `guardrailRouting.model.test.js`, `beautySuggestions.test.js`, `judgeBlock.test.js`; `src/assets/tools/__tests__/beautyTools.test.js` | FR-4.1 to FR-4.5 |
@@ -599,7 +599,9 @@ The website parts are done in `penpot-ai-wizard`, following its `site-structure`
 
 The SRS-4, SRS-7, SRS-11, SRS-15, SRS-16 and SRS-17 documents are not edited yet; they are updated when this SRS is accepted.
 
-## Appendix A: the 41 rules
+## Appendix A: the 43 rules
+
+SRS-28 added Q-11 and Q-12, and SRS-24 added the last six Opinion rules (2026-12).
 
 Defaults: **S** Show me, **A** Send to agent, **E** End of turn, for each reported level (W warning, H hint, I issue; "W (confirmed)" is the Warning an opinion confirms, D-19). Only reported levels are listed and shown (D-3). Show me is locked off for Opinion rules and confirmed Warnings (*changed by SRS-24 FR-6.8: on by default for Issue and Warning, off for Opinion Hint; the Opinion rows below read S as well for Issue and Warning*). Lint defaults come from `BEAUTY_RULES` (`show`, `suggest`); a confirmed Warning's Send is the rule's Suggest; Opinion defaults from SRS-16's defaults (unsure judgements included). Topics are decided (D-12): the mock's Layout is split into Spacing and Composition. The mock placed Uneven spacing and Related elements together in Layout (now Spacing), Off centre, Balance and Focal point in Layout (now Composition), Low contrast and Unreadable text in Readability, Colour harmony and Colours work together in Colour, Text that does not fit and Broken layout in Finish.
 
@@ -612,39 +614,41 @@ Defaults: **S** Show me, **A** Send to agent, **E** End of turn, for each report
 | 5 | Q-3 | q-3 | Lint | Spacing | Empty space | W | W: S A |
 | 6 | Q-4 | q-4 | Lint | Spacing | Spacing rhythm | H | H: S |
 | 7 | Q-5 | q-5 | Lint | Spacing | Crowded neighbours | W | W: S A |
-| 8 | J:proximity | j-proximity | Opinion | Spacing | Related items apart | W, H | W: A; H: A |
-| 9 | B-1 | b-1 | Lint | Composition | Off centre | W | W: S A |
-| 10 | B-2 | b-2 | Lint | Composition | Nearly aligned | W | W: S A |
-| 11 | B-7 | b-7 | Lint | Composition | Balance | W (confirmed), H | W: A; H: (none) |
-| 12 | B-10 | b-10 | Lint | Composition | Alignment lines | W (confirmed), H | W: A; H: S |
-| 13 | B-10T | b-10t | Lint | Composition | Rule of thirds | H | H: (none) |
-| 14 | J:structure | j-structure | Opinion | Composition | Unclear structure | W, H | W: A; H: A |
-| 15 | J:pragnanz | j-pragnanz | Opinion | Composition | Hard to read at a glance | W, H | W: A; H: A |
-| 16 | J:focal_point | j-focal-point | Opinion | Composition | No focal point | W, H | W: A; H: A |
-| 17 | B-4 | b-4 | Lint | Readability | Low contrast | W | W: S A |
-| 18 | B-5 | b-5 | Lint | Readability | Type sizes too close | W (confirmed), H | W: A; H: S |
-| 19 | Q-9 | q-9 | Lint | Readability | Small targets and text | W, H | W: S A; H: S |
-| 20 | J:unreadable | j-unreadable | Opinion | Readability | Unreadable text | I, H | I: A; H: A |
-| 21 | J:figure_ground | j-figure-ground | Opinion | Readability | Blends into the background | W, H | W: A; H: A |
-| 22 | B-8 | b-8 | Lint | Colour | Colour harmony | W (confirmed), H | W: A; H: S |
-| 23 | J:clash | j-clash | Opinion | Colour | Colours clash | I, H | I: A; H: A |
-| 24 | J:colour | j-colour | Opinion | Colour | Mismatched colours | W, H | W: A; H: A |
-| 25 | B-9 | b-9 | Lint | Consistency | Near-duplicate values | W, H | W: S A; H: S |
-| 26 | B-11 | b-11 | Lint | Consistency | Repeated parts | W | W: S A |
-| 27 | Q-8 | q-8 | Lint | Consistency | Card paddings | H | H: S |
-| 28 | J:similarity | j-similarity | Opinion | Consistency | Inconsistent look for the same role | W, H | W: A; H: A |
-| 29 | Q-6 | q-6 | Lint | Finish | Text that does not fit | W | W: S A |
-| 30 | Q-7 | q-7 | Lint | Finish | Incomplete repeats | H | H: S |
-| 31 | Q-10 | q-10 | Lint | Finish | Nested corner radii | H | H: S |
-| 32 | J:overlap | j-overlap | Opinion | Finish | Hidden content | I, H | I: A; H: A |
-| 33 | J:broken | j-broken | Opinion | Finish | Broken layout | I, H | I: A; H: A |
-| 34 | J:engagement | j-engagement | Opinion | Finish | Generic look | W, H | W: A; H: A |
-| 35 | J:craft | j-craft | Opinion | Finish | Rough details | W, H | W: A; H: A |
-| 36 | J:placeholder | j-placeholder | Opinion | Finish | Placeholder content | W, H | W: A; H: A |
-| 37 | J:cut_off | j-cut-off | Opinion | Readability | Cut-off content | W, H | W: A; H: A |
-| 38 | J:uneven | j-uneven | Opinion | Finish | One part less finished | W, H | W: A; H: A |
-| 39 | J:main_action | j-main-action | Opinion | Composition | Unclear main action | W, H | W: A; H: A |
-| 40 | J:stray | j-stray | Opinion | Finish | Something left behind | W, H | W: A; H: A |
-| 41 | J:stretched | j-stretched | Opinion | Finish | Distorted picture | W, H | W: A; H: A |
+| 8 | Q-12 | q-12 | Lint | Spacing | Text on the card's edge | W | W: S A |
+| 9 | J:proximity | j-proximity | Opinion | Spacing | Related items apart | W, H | W: A; H: A |
+| 10 | B-1 | b-1 | Lint | Composition | Off centre | W | W: S A |
+| 11 | B-2 | b-2 | Lint | Composition | Nearly aligned | W | W: S A |
+| 12 | B-7 | b-7 | Lint | Composition | Balance | W (confirmed), H | W: A; H: (none) |
+| 13 | B-10 | b-10 | Lint | Composition | Alignment lines | W (confirmed), H | W: A; H: S |
+| 14 | B-10T | b-10t | Lint | Composition | Rule of thirds | H | H: (none) |
+| 15 | J:structure | j-structure | Opinion | Composition | Unclear structure | W, H | W: A; H: A |
+| 16 | J:pragnanz | j-pragnanz | Opinion | Composition | Hard to read at a glance | W, H | W: A; H: A |
+| 17 | J:focal_point | j-focal-point | Opinion | Composition | No focal point | W, H | W: A; H: A |
+| 18 | B-4 | b-4 | Lint | Readability | Low contrast | W | W: S A |
+| 19 | B-5 | b-5 | Lint | Readability | Type sizes too close | W (confirmed), H | W: A; H: S |
+| 20 | Q-9 | q-9 | Lint | Readability | Small targets and text | W, H | W: S A; H: S |
+| 21 | J:unreadable | j-unreadable | Opinion | Readability | Unreadable text | I, H | I: A; H: A |
+| 22 | J:figure_ground | j-figure-ground | Opinion | Readability | Blends into the background | W, H | W: A; H: A |
+| 23 | B-8 | b-8 | Lint | Colour | Colour harmony | W (confirmed), H | W: A; H: S |
+| 24 | J:clash | j-clash | Opinion | Colour | Colours clash | I, H | I: A; H: A |
+| 25 | J:colour | j-colour | Opinion | Colour | Mismatched colours | W, H | W: A; H: A |
+| 26 | B-9 | b-9 | Lint | Consistency | Near-duplicate values | W, H | W: S A; H: S |
+| 27 | B-11 | b-11 | Lint | Consistency | Repeated parts | W | W: S A |
+| 28 | Q-8 | q-8 | Lint | Consistency | Card paddings | H | H: S |
+| 29 | J:similarity | j-similarity | Opinion | Consistency | Inconsistent look for the same role | W, H | W: A; H: A |
+| 30 | Q-6 | q-6 | Lint | Finish | Text that does not fit | W | W: S A |
+| 31 | Q-7 | q-7 | Lint | Finish | Incomplete repeats | H | H: S |
+| 32 | Q-10 | q-10 | Lint | Finish | Nested corner radii | H | H: S |
+| 33 | Q-11 | q-11 | Lint | Finish | Merged surfaces | W | W: S A |
+| 34 | J:overlap | j-overlap | Opinion | Finish | Hidden content | I, H | I: A; H: A |
+| 35 | J:broken | j-broken | Opinion | Finish | Broken layout | I, H | I: A; H: A |
+| 36 | J:engagement | j-engagement | Opinion | Finish | Generic look | W, H | W: A; H: A |
+| 37 | J:craft | j-craft | Opinion | Finish | Rough details | W, H | W: A; H: A |
+| 38 | J:placeholder | j-placeholder | Opinion | Finish | Placeholder content | W, H | W: A; H: A |
+| 39 | J:cut_off | j-cut-off | Opinion | Readability | Cut-off content | W, H | W: A; H: A |
+| 40 | J:uneven | j-uneven | Opinion | Finish | One part less finished | W, H | W: A; H: A |
+| 41 | J:main_action | j-main-action | Opinion | Composition | Unclear main action | W, H | W: A; H: A |
+| 42 | J:stray | j-stray | Opinion | Finish | Something left behind | W, H | W: A; H: A |
+| 43 | J:stretched | j-stretched | Opinion | Finish | Distorted picture | W, H | W: A; H: A |
 
-Totals: Spacing 8 (7 Lint, 1 Opinion), Composition 9 (5, 4), Readability 6 (3, 3), Colour 3 (1, 2), Consistency 4 (3, 1), Finish 11 (3, 8); 41 rules, 22 Lint and 19 Opinion. Checked against `BEAUTY_RULES` (22 entries, B-10T included, `src/utils/beautyRulesInfo.js`) and the 4 breakers, 9 pairs and 6 finding questions of `QUESTION_SET`. Reported levels: 30 Lint (14 rules with one level, 4 with Warning and Hint, 4 with a confirmed Warning and Hint) and 38 Opinion, 68 in all; the 14 one-level rules have no expand arrow (*changed by SRS-24 v1.1:* `J:main_action` also reports Hint). Opinion names for pairs and breakers are new and use the problem style (what is wrong, as "No focal point"), as chosen in P1; they follow the wording tables in `judgeBlock.js:41-58` and the mock where it named them. Checked on 2026-12-21 against the built code: every Opinion name and topic matches `OPINION_INFO` in `src/utils/guardrailRules.js`, and every lint name matches `BEAUTY_RULES`. The Opinion summaries in `OPINION_INFO` are draft copy for the product owner's review. End of turn is off for every rule by default. *Changed by SRS-24 FR-9:* rows 36 to 41 are the finding questions (in the panel each stands in its topic). Their names and summaries are draft copy.
+Totals: Spacing 9 (8 Lint, 1 Opinion), Composition 9 (5, 4), Readability 6 (3, 3), Colour 3 (1, 2), Consistency 4 (3, 1), Finish 12 (4, 8); 43 rules, 24 Lint and 19 Opinion. Checked against `BEAUTY_RULES` (24 entries, B-10T included, `src/utils/beautyRulesInfo.js`) and the 4 breakers, 9 pairs and 6 finding questions of `QUESTION_SET`. Reported levels: 30 Lint (14 rules with one level, 4 with Warning and Hint, 4 with a confirmed Warning and Hint) and 38 Opinion, 68 in all; the 14 one-level rules have no expand arrow (*changed by SRS-24 v1.1:* `J:main_action` also reports Hint). Opinion names for pairs and breakers are new and use the problem style (what is wrong, as "No focal point"), as chosen in P1; they follow the wording tables in `judgeBlock.js:41-58` and the mock where it named them. Checked on 2026-12-21 against the built code: every Opinion name and topic matches `OPINION_INFO` in `src/utils/guardrailRules.js`, and every lint name matches `BEAUTY_RULES`. The Opinion summaries in `OPINION_INFO` are draft copy for the product owner's review. End of turn is off for every rule by default. *Changed by SRS-24 FR-9:* rows 36 to 41 are the finding questions (in the panel each stands in its topic). Their names and summaries are draft copy.

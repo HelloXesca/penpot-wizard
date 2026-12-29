@@ -233,7 +233,7 @@ describe('SRS-24 AC-10 the impact question', () => {
 
   it('SRS-24 AC-10 FR-4.3: every lint rule has a phrase or is never asked, and every variant key is one of Appendix A', () => {
     expect(impact.never).toEqual(['B-4', 'Q-9', 'B-10T'])
-    expect(lintRules).toHaveLength(22)
+    expect(lintRules).toHaveLength(24)
     for (const rule of lintRules) expect(impact.never.includes(rule) !== Object.hasOwn(impact.problems, rule)).toBe(true)
     for (const id of subjects) {
       const [rule, variant] = id.split('/')
@@ -265,7 +265,7 @@ describe('SRS-24 AC-10 the impact question', () => {
   it('SRS-24 FR-5.1: its own version, derived from its content and pinned; the judgement version is unchanged', () => {
     const { version, ...own } = FOLLOW_UP_SET
     expect(version).toBe(`f${questionSetVersion(own)}`)
-    expect(version).toBe('f1.1m53c13')
+    expect(version).toBe('f1.1gjrbj6')
     const mutate = (fn) => { const c = structuredClone(own); fn(c.impact); return `f${questionSetVersion(c)}` }
     expect(mutate((i) => { i.problems['B-1'] = 'x' })).not.toBe(version)
     expect(mutate((i) => { i.criteria[0] = 'Invisible' })).not.toBe(version)

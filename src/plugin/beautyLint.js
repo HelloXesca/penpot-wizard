@@ -13,7 +13,7 @@ export const RULE_IDS = RULES.map((r) => r.id);
 export { DEFAULT_RULE_IDS };
 
 const SKIP_REASONS = ['hidden', 'transparent', 'tiny', 'invalid', 'rotated', 'mixed', 'depth', 'textUnknown', 'contrastUnknown', 'contrastCap', 'tooManyChildren'];
-const GEOMETRY = new Set(['B-1', 'B-2', 'B-3', 'B-5', 'B-6', 'B-10', 'B-11', 'Q-1', 'Q-2', 'Q-3', 'Q-4', 'Q-5', 'Q-6', 'Q-7', 'Q-8']);
+const GEOMETRY = new Set(['B-1', 'B-2', 'B-3', 'B-5', 'B-6', 'B-10', 'B-11', 'Q-1', 'Q-2', 'Q-3', 'Q-4', 'Q-5', 'Q-6', 'Q-7', 'Q-8', 'Q-11', 'Q-12']);
 
 /** Field groups the tree builder must read for these rules. */
 export function neededFields(ruleIds) {
@@ -39,6 +39,7 @@ export function lintDesign(root, options = {}) {
   const drafts = [];
   const cache = new Map();
   const ctx = {
+    active: new Set(active.map((r) => r.id)),
     index,
     tol,
     options,

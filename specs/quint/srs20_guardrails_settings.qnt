@@ -55,7 +55,7 @@
 //   The approved mock (canvas 17432a76…, Main.dc.html, Models.dc.html).
 //
 // Abstractions
-//   RULES 0..4: rules 0, 1 and 2 are Lint, rules 3 and 4 are Opinion (the product has 22 and 19).
+//   RULES 0..4: rules 0, 1 and 2 are Lint, rules 3 and 4 are Opinion (the product has 24 and 19).
 //   LV 0..2: Issue, Warning, Hint. Each rule reports only some levels (REPORTS), as in the product.
 //   A finding is (rule, level). Turn context (touched shapes, baseline, stale) is SRS-15's model and
 //   is folded into "present": a present finding has already passed those tests. A confirmed hint

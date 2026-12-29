@@ -65,6 +65,14 @@ describe('SRS-15 AC-1 LINT_DESIGN (the plugin reads the tree, the panel lints it
     await handleLintDesign({ need: ['textBounds'] })
     expect(fake.log.reads.textBounds).toBeGreaterThan(0)
   })
+  it('SRS-28 AC-8 FR-1.4: reads shadows when the field groups ask for them; an unknown group name is dropped', async () => {
+    const fake = fakePenpot(everything())
+    globalThis.penpot = fake.penpot
+    await handleLintDesign({ need: ['nonsense'] })
+    expect(fake.log.reads.shadows).toBeUndefined()
+    await handleLintDesign({ need: ['shadows', 'nonsense'] })
+    expect(fake.log.reads.shadows).toBeGreaterThan(0)
+  })
   it('labels the scope of a selection and of shape ids', async () => {
     globalThis.penpot = fakePenpot(everything(), { selection: ['btn'] }).penpot
     expect((await handleLintDesign({})).payload.scopeLabel).toBe('In the selection')

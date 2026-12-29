@@ -468,6 +468,8 @@ const FOLLOW_UP_CONTENT = {
       'Q-7': 'a box that looks emptier than its matching neighbours',
       'Q-8': 'cards with different inner paddings',
       'Q-10': 'an inner rounded corner that sits unevenly inside an outer one',
+      'Q-11': 'a card that merges with the area or card next to it',
+      'Q-12': 'text that sits right on the edge of its card',
     },
   },
   // SRS-24 FR-2, FR-3: cause and place, asked about a problem after the SRS-16 stages (stage J-5). `now`, `then`: the

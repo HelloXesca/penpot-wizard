@@ -13,27 +13,27 @@ const R = (id) => ruleById(id);
 const V0 = emptyGuardrailsV2();
 
 describe('SRS-20 AC-3 the Guardrails table view', () => {
-  it('SRS-20 AC-3 FR-3.1: the filter buttons read All · 41, Lint · 22, Opinion · 19 from the registry', () => {
+  it('SRS-20 AC-3 FR-3.1: the filter buttons read All · 43, Lint · 24, Opinion · 19 from the registry', () => {
     expect(filterButtons()).toEqual([
-      { id: 'all', label: 'All · 41' }, { id: 'lint', label: 'Lint · 22' }, { id: 'opinion', label: 'Opinion · 19' },
+      { id: 'all', label: 'All · 43' }, { id: 'lint', label: 'Lint · 24' }, { id: 'opinion', label: 'Opinion · 19' },
     ]);
-    expect(typeCount('lint')).toBe(22);
+    expect(typeCount('lint')).toBe(24);
     expect(typeCount('opinion')).toBe(19);
   });
 
   it('SRS-20 AC-3 FR-3.2: six topic groups with their counts under All; the label counts follow the filter; no group is empty', () => {
     expect(topicGroups('all').map((g) => g.label)).toEqual([
-      'Spacing · 7 lint · 1 opinion', 'Composition · 5 lint · 4 opinion', 'Readability · 3 lint · 3 opinion',
-      'Colour · 1 lint · 2 opinion', 'Consistency · 3 lint · 1 opinion', 'Finish · 3 lint · 8 opinion',
+      'Spacing · 8 lint · 1 opinion', 'Composition · 5 lint · 4 opinion', 'Readability · 3 lint · 3 opinion',
+      'Colour · 1 lint · 2 opinion', 'Consistency · 3 lint · 1 opinion', 'Finish · 4 lint · 8 opinion',
     ]);
-    expect(topicGroups('lint').map((g) => g.label)[0]).toBe('Spacing · 7 lint');
+    expect(topicGroups('lint').map((g) => g.label)[0]).toBe('Spacing · 8 lint');
     expect(topicGroups('opinion').map((g) => g.label)[0]).toBe('Spacing · 1 opinion');
     for (const f of ['all', 'lint', 'opinion']) {
       for (const g of topicGroups(f)) expect(g.rules.length).toBeGreaterThan(0);
     }
-    expect(topicGroups('lint').flatMap((g) => g.rules)).toHaveLength(22);
+    expect(topicGroups('lint').flatMap((g) => g.rules)).toHaveLength(24);
     expect(topicGroups('opinion').flatMap((g) => g.rules)).toHaveLength(19);
-    expect(topicGroups('all').flatMap((g) => g.rules)).toHaveLength(41);
+    expect(topicGroups('all').flatMap((g) => g.rules)).toHaveLength(43);
     expect(inFilter('lint', R('J:overlap'))).toBe(false);
   });
 

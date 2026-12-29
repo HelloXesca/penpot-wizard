@@ -51,6 +51,10 @@ export const BEAUTY_RULES = [
     description: 'On a mobile screen a control is smaller than 44 px (24 px at the very least), or a text is smaller than 12 px.' },
   { id: 'Q-10', group: 'quality', name: 'Nested corner radii', levels: ['hint'], show: true, suggest: true,
     description: 'A rounded box in the corner of a rounded box has a larger radius than concentric corners need.' },
+  { id: 'Q-11', group: 'quality', name: 'Merged surfaces', levels: ['warning'], show: true, suggest: true,
+    description: 'A card ends on, sticks out onto or touches an area or a card of its own colour, so an edge cannot be seen or cards look like one.' },
+  { id: 'Q-12', group: 'quality', name: "Text on the card's edge", levels: ['warning'], show: true, suggest: true,
+    description: 'A text starts or ends exactly on the visible edge of the card or box it sits on, with no padding.' },
 ];
 
 const BY_ID = new Map(BEAUTY_RULES.map((r) => [r.id, r]));
