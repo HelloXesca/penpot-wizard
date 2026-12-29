@@ -2,9 +2,9 @@
 
 **Document ID:** SRS-23
 **Title:** One search for the design assets in a project (components, colours, typography, tokens and skills, then screens), across the open file and its connected libraries
-**Version:** 0.4
-**Status:** Approved by the product owner on 25 December 2026 (v0.4). In implementation. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-10 were made by the product owner (D-1, D-6 to D-10 in a voice call on 24 December 2026; D-2, D-3 and D-4 confirmed in writing). D-11 was confirmed in writing on 25 December 2026. D-5 is a fact. D-12 is proposed and not decided (§8). Version 0.4 applies the third review.
-**Last updated:** 2026-12-25
+**Version:** 0.7
+**Status:** Approved by the product owner on 25 December 2026 (v0.4). In implementation. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-10 were made by the product owner (D-1, D-6 to D-10 in a voice call on 24 December 2026; D-2, D-3 and D-4 confirmed in writing). D-11 was confirmed in writing on 25 December 2026. D-5 is a fact. D-12 is proposed and not decided (§8). D-13 was decided by the product owner in writing on 29 December 2026. Version 0.4 applies the third review. Version 0.5 records the automatic measurements of 29 December 2026 (§7.2) and corrects the text they disproved (FR-2.8 to FR-2.10, §7); the product owner has not reviewed it yet. Version 0.6 applies D-13: comments and library lists are read in the background (FR-2.3, FR-2.4, FR-2.6, FR-2.8, FR-2.10 to FR-2.12, NFR-1, AC-2, AC-17, AC-19). Version 0.7 records all six groups of checks on a real design file (§7.3), corrects FR-2.9 and §7 on the revision number, and adds to FR-2.10 how comments are read. The product owner has not reviewed versions 0.5 to 0.7.
+**Last updated:** 2026-12-29
 **Repositories:** plugin `penpot-wizard` (this SRS, the formal model, the search code, the E2E checks)
 **Depends on:** SRS-8 (skill storage and the rule that each agent sees only its own skills), SRS-10 (library tools and the composite tools)
 **Source:** [`docs/penpot-research/researchdesigner.md`](../../../docs/penpot-research/researchdesigner.md), Proposal 1 and "Test results". Spike: [`docs/penpot-research/srs23-spike.md`](../../../docs/penpot-research/srs23-spike.md)
@@ -84,7 +84,8 @@ Comments are in scope: all comments are indexed, including other people's (D-7).
 - **Main groups:** the 10 first-level folders with the most items, with their counts, for example "Button (24)". The number 10 is to confirm in AC-9.
 - **Reusable asset:** a component, library colour, library typography or token.
 - **Panel:** the plugin's own window, where the chat and the agents run. It talks to the part of the plugin inside Penpot by messages.
-- **Turn-start check:** what the plugin re-reads when a turn starts (FR-2.8, FR-2.10).
+- **Turn-start check:** the read of the connected libraries that a turn waits for when it starts (FR-2.8).
+- **Background read:** the read of the comments and the library lists that begins with the turn, and that the turn does not wait for (FR-2.10).
 
 ## 5. Functional requirements
 
@@ -135,23 +136,24 @@ note: Main action on a screen. Also called: CTA.
   - **User edits in the open file:** the result matches the last save Penpot reported. An edit made in the 3 to 4 s before the search, and not yet reported, can be missing (T-2, §7.1). Whether the answer mentions this gap is D-12. The proposal is that it does not.
   - **Edits by other people in the open file:** the result includes every edit that has reached this copy of the file, or is `partial`. Penpot sends no save event for these edits, so the plugin compares the file's revision number (`revn`) before every search (FR-2.9). An edit still on its way from the other person's browser can be missing.
   - **Connected libraries:** the result matches the library as read in this turn's check (FR-2.8). A change published after that check is seen at the next one. In a long turn, the check can be many minutes old, and a `complete` answer does not say so.
-  - **Comments, and the lists of connected and unconnected libraries:** the result matches what the turn-start check read (FR-2.10). A change after that is seen in the next turn.
-- **FR-2.4** Each of these marks its source dirty: an agent's write, a script, a save of the open file reported by Penpot (`contentsave`), a changed revision number (FR-2.9), changes Penpot undid (`contentrollback`), a library that is newly connected, and a turn-start check that finds a change or is not done in time (FR-2.8, FR-2.10). The plugin knows at once when an agent connects a library. When the user connects one in Penpot, there is no event, so the plugin learns of it at the next turn start. Penpot does not report library changes, so a library publish on its own marks nothing.
+  - **Comments, and the lists of connected and unconnected libraries:** the result matches what this turn's background read found (FR-2.10). Until that read is done, the result is `partial`. A change after it is seen in the next turn.
+- **FR-2.4** Each of these marks its source dirty: an agent's write, a script, a save of the open file reported by Penpot (`contentsave`), a changed revision number (FR-2.9), changes Penpot undid (`contentrollback`), a library that is newly connected, a turn-start check that finds a change or is not done in time (FR-2.8), and the start of a turn, for the comments and the library lists, until the background read is done (FR-2.10). The plugin knows at once when an agent connects a library. When the user connects one in Penpot, there is no event, so the plugin learns of it at the next turn start. Penpot does not report library changes, so a library publish on its own marks nothing.
 - **FR-2.5** An index update never runs inside a write, and a write does not wait for the index. The index catches up in the background. **Late changes:** an update clears the dirty flag only if nothing marked the source dirty after the update started reading. Otherwise the source stays dirty and another update runs. **Catch-up limit:** after the last change to an indexed source, the source is clean again within 10 s on the 2,000-component file. The 10 s is a placeholder, **to measure in AC-2**. It does not apply to the first build, or to a library waiting for a check (FR-2.8).
-- **FR-2.6** A partial result has two separate lists. One names each dirty source, as "still being indexed" or "may be out of date". The other names each unconnected library. A library that was not checked in time is in the first list, as "may be out of date, checked N minutes ago". An agent can therefore tell "wait a few seconds" from "waiting will not help", and both from "the user would have to connect this library".
+- **FR-2.6** A partial result has two separate lists. One names each dirty source, as "still being indexed" or "may be out of date", and the comments or library lists that are "still being read" (FR-2.10). The other names each unconnected library. A library that was not checked in time is in the first list, as "may be out of date, checked N minutes ago". An agent can therefore tell "wait a few seconds" from "waiting will not help", and both from "the user would have to connect this library".
 - **FR-2.7** An agent never creates a reusable asset silently after a partial search. Before it creates one, it tells the user what was not fully searched, and it follows the three cases in D-8, with the means in FR-2.11 and FR-2.12. The rule applies to every agent that has the search tools and a tool that creates reusable assets. A specialist called by another agent cannot talk to the user, so it puts the statement in its report, and the agent that talks to the user passes it on. The agent instructions carry this rule.
-- **FR-2.8** A connected library counts as clean only if it was checked in the current turn and its index matches what the check read. The check covers every indexed field of every asset type in the library (FR-4.3), directly or through a hash of those fields. A count or a list of ids is not enough: it would miss a renamed component, an edited note or a changed colour. If the check fails, or does not finish within the check limit (1 s for the whole turn-start check, a placeholder; §7.1 says what was measured), the library is still searched, the answer is `partial`, and the library is labelled "may be out of date, checked N minutes ago". A library never checked since the plugin loaded is labelled "still being indexed". The check runs at the start of every turn (D-11). An unchecked library never counts toward a `complete` answer.
-- **FR-2.9** The index of the open file stores the file's revision number (`penpot.currentFile.revn`), read before the index build or update starts. Before every search the plugin reads the number again. If it differs, or cannot be read, the open file is dirty. This check finds other people's edits. It does not replace `contentsave`, because in the test the number did not change after a save made in the same tab (§7.1).
-- **FR-2.10 (rest of the turn-start check)** At turn start, inside the same check limit, the plugin also reads again:
-  - the list of connected libraries and the list of libraries that could be connected. If a list cannot be read in time, the answer is `partial`, and the second list in FR-2.6 says "The list of libraries could not be read".
-  - the comments of the open file. They are not part of the file's content, so it is likely that neither `contentsave` nor `revn` reports a new one. This is not tested. If they cannot be read in time, the open file counts as dirty, with the label "comments may be out of date". A comment written by an agent marks them dirty at once.
-- **FR-2.11 (wait and retry)** `glob` and `grep` take an option, `waitForFresh`. With it, the tool does two things before it answers. It waits until the sources that are being indexed or catching up are clean, for 10 s at most (a placeholder, D-8). It also runs the check again for each library that was not checked in time, at most once per turn. Then it searches and gives the usual status. This is how an agent "waits once" and "tries the check once more" in D-8. Without the option, a search never waits for the index.
+- **FR-2.8** A connected library counts as clean only if it was checked in the current turn and its index matches what the check read. The check covers every indexed field of every asset type in the library (FR-4.3), directly or through a hash of those fields. A count or a list of ids is not enough: it would miss a renamed component, an edited note or a changed colour. If the check fails, or does not finish within the check limit (1 s for all connected libraries together, a placeholder; comments and library lists are not part of it, D-13), the library is still searched, the answer is `partial`, and the library is labelled "may be out of date, checked N minutes ago". A library never checked since the plugin loaded is labelled "still being indexed". The check runs at the start of every turn (D-11). An unchecked library never counts toward a `complete` answer. Penpot's list of connected libraries can contain the open file itself (§7.2). The plugin skips that entry, so the file's own assets are not read or counted twice.
+- **FR-2.9** The index of the open file stores the file's revision number (`penpot.currentFile.revn`), read before the index build or update starts. Before every search the plugin reads the number again. If it differs, or cannot be read, the open file is dirty. This check finds other people's edits. It does not replace `contentsave`, and `contentsave` does not replace it. An edit from another tab changes the number and sends no save event. A save made in the same tab usually changes the number, but not always: on 25 December (§7.1) and once on 29 December, after a colour change (§7.3), the save event came and the number stayed the same. The plugin always needs both.
+- **FR-2.10 (background read, D-13)** At turn start the plugin also begins to read the items below again. The turn does not wait for them, and they do not count in the check limit of FR-2.8. A search that runs before they arrive is `partial` and says "still being read" for each one. If a read fails, or is not done after 10 s (a placeholder), it counts as failed for this turn:
+  - the list of connected libraries and the list of libraries that could be connected. If a list could not be read, the answer is `partial`, and the second list in FR-2.6 says "The list of libraries could not be read".
+  - the comments of the open file. They are not part of the file's content, and neither `contentsave` nor `revn` reported a new one in the test (§7.2). Reading them again is the only way found to see it. One call returns the threads of the whole file, so each thread is read once, a few at a time, and not once per page (§7.3). The page of a thread is not used to detect changes, because what Penpot tells about it depends on the page that is open. If they could not be read, the open file counts as dirty, with the label "comments may be out of date". A comment written by an agent marks them dirty at once.
+- **FR-2.11 (wait and retry)** `glob` and `grep` take an option, `waitForFresh`. With it, the tool does two things before it answers. It waits until the sources that are being indexed or catching up are clean and the background read (FR-2.10) is done, for 10 s at most in all (a placeholder, D-8). It also runs the check again for each library that was not checked in time, at most once per turn. Then it searches and gives the usual status. This is how an agent "waits once" and "tries the check once more" in D-8. Without the option, a search never waits for the index.
 - **FR-2.12 (asking before creating, D-8 case 1)** When an agent calls a tool that creates a reusable asset, and the last search in this turn was `partial` because a source is still being indexed or catching up, the plugin shows a card in the chat and waits for the user's answer. It uses the approval card that exists today (`src/stores/approvalStore.js`), which also works when a specialist makes the call.
   - The card names the asset and the sources, for example "Create component 'Date picker'? Checkout file is still being indexed, so a similar one may exist."
   - It offers "Create", "Do not create" and "Create, and do not ask again in this chat". Today's card has two choices, so the third is new.
   - The third answer is kept with the conversation's own data, where the chat's used skills are kept today (`src/stores/conversationsMetadataStore.js`). It ends with that chat.
   - After "Do not create", the agent creates nothing and says what it left out. Stopping the turn counts as "Do not create", as it does today.
   - The tools are `create-component`, `duplicate-component`, `create-library-colors`, `create-library-typographies`, `create-tokens-set`, `duplicate-tokens-set`, `create-design-system` and `promote-to-library`.
+  - The comments and the library lists do not cause the card on their own. An agent that searched too early waits once with `waitForFresh`. If they could not be read, it tells the user and continues, as in D-8 case 2.
   - A script that creates an asset does not go through this card. For scripts, only the instruction in FR-2.7 applies.
 - **FR-2.13 (skills)** Skills are not a source. They are read from the copy taken when the turn starts, as today, and they never make an answer `partial`.
 
@@ -193,7 +195,7 @@ The plugin shows the notices in FR-5.2 and FR-5.3 itself, attached to the agent'
 
 ## 6. Non-functional requirements
 
-- **NFR-1 (speed).** Indexing a 2,000-component file runs in the background. "Does not block" means that while it runs, the user can type and send messages, and an agent's turn starts without waiting for it. The one exception is the turn-start check (D-11, FR-2.10): a turn may wait for it up to the check limit in FR-2.8. How much an agent's turn may slow down during indexing is to set in AC-2. A search answered from a built index returns in under 1 s on that file. The 1 s is a target. It has not been tested.
+- **NFR-1 (speed).** Indexing a 2,000-component file runs in the background. "Does not block" means that while it runs, the user can type and send messages, and an agent's turn starts without waiting for it. The one exception is the turn-start check of the libraries (D-11): a turn may wait for it up to the check limit in FR-2.8. It does not wait for the comments and the library lists (D-13). How much an agent's turn may slow down during indexing is to set in AC-2. A search answered from a built index returns in under 1 s on that file. The 1 s is a target. It has not been tested.
 - **NFR-2 (memory).** The index for one file of 2,000 components stays under a fixed budget in MB, to set in AC-2 before release.
 - **NFR-3 (privacy).** The index as a whole stays in the plugin session (or in the browser, if D-2 changes) and is not written into Penpot. **Text from it does leave the session:** the turn summary, the search results and the items an agent reads are sent to the model provider the user chose, as part of the conversation. That text can include:
   - names of pages, boards, layers, components, colours, typography and tokens, and their values
@@ -212,7 +214,8 @@ The plugin shows the notices in FR-5.2 and FR-5.3 itself, attached to the agent'
 
   Known, from the installed plugin types and the spike:
   - Penpot has a `contentsave` event, sent after the open file is saved to the backend. In the test it arrived for scripts that changed something, for user edits and for undo. It did not arrive for an edit made in another tab (T-1, §7.1). The event does not say what changed, so the plugin has to re-read the file to find out.
-  - The open file has a revision number, `revn`. In the test it changed when an edit from another tab arrived, and not after a save in the same tab. In the one run of each case, the two signals together covered both. The API documentation says that `revn` changes "for every document update", which does not match the same-tab result, so the behaviour is not fully understood. The runs that are still missing are in §11, step 1.
+  - The open file has a revision number, `revn`. On 25 December it changed when an edit from another tab arrived, and not after a save in the same tab (one run of each, §7.1). On 29 December it changed after every measured change by a script or an agent tool in the same tab, except a new comment (§7.2). The API documentation says that `revn` changes "for every document update", which matches the second result. On a real file it changed after every measured change except a comment and one colour change, and after an edit from another tab (§7.3). The exceptions are not explained, so the plugin uses both signals.
+  - A new comment gives neither signal (§7.2). FR-2.10 reads the comments again at turn start for this reason.
   - Penpot has no event for changes in a connected library. They can only be found by reading the library again. The fallback is FR-2.8: a library not checked in time is labelled and makes the answer `partial`.
 
   Tests in a running plugin. T-1, T-2, T-3 and T-5 have been run, and T-4 has a stand-in result (§7.1):
@@ -236,7 +239,7 @@ Run in the E2E harness, with generated files in the Testing project: libraries S
 
 **T-3, library change without a reload: yes.** A component added to SRS23-lib-M was readable in the consumer about 0.9 s later, and its removal about 0.4 s later. Nothing was reloaded or accepted, and Penpot showed no update prompt. An earlier check on E2E-S1-Library agrees. Not tested: editing a component that the consumer already uses, which may show a prompt.
 
-The scripts for T-1 to T-5 are not in the repository yet, so these numbers cannot be repeated from it. Adding them is part of build step 1 (§11).
+The scripts behind the numbers in this section were not kept. The checks added since then repeat most of them (§7.2).
 
 **T-5, listing the components of all connected libraries:**
 
@@ -290,9 +293,112 @@ Limits: the other tab had the same user signed in, as a stand-in for a second pe
 - **D-2:** reading components comes nowhere near the 30 s that would favour browser storage. The plugin session stands, unless screens and layers turn out to be slow.
 - **D-8:** how long the first build takes is not measured. Reading component fields is fast, so for components alone it may be short.
 
+### 7.2 Automatic checks in the E2E harness (29 December 2026)
+
+The two groups that need no person, `srs23-signals` and `srs23-reads` (`src/e2e/srs23Checks.js`), run in Penpot 2.20.2 on SRS23-consumer, with the same three generated libraries as §7.1. Signals ran twice (the colour case once) and reads three times. How to run them: `docs/testing.md`.
+
+**Signals (T-1, T-2).** Delays are counted from just before the change is sent.
+
+| Change | `contentsave` | `revn` changed | Delay of the save |
+|---|---|---|---|
+| Nothing for 8 s; a script that changes nothing | No, as expected | No | - |
+| Script creates, renames or moves a board | Yes | Yes | 0.1 to 0.4 s |
+| Agent tools draw, modify and delete a shape | Yes | Yes | 3.1 to 3.4 s |
+| Agent tools create, modify and remove a token set | Yes | Yes | 3.1 to 3.4 s |
+| Agent tool changes a library colour, and changes it back | Yes | Yes | 3.2 and 3.4 s |
+| Agent tools create a page, and draw on it | Yes | Yes | 3.1 to 3.2 s |
+| Agent tool adds a comment | **No**, none in 12 s | **No** | - |
+
+**Turn-start check (AC-2, limit 1 s).** All fields of components, colours, typography and tokens in every connected library, plus comments and library lists. Five reads in each run:
+
+| Run | First | Median | Slowest | Result |
+|---|---|---|---|---|
+| 1 | 548 ms | 711 ms | 1,407 ms | **Over the limit** |
+| 2 | 598 ms | 623 ms | 700 ms | Within the limit |
+| 3 | 943 ms | 1,125 ms | 2,088 ms | **Over the limit** |
+
+Median time per part: components 57 to 60 ms, comments 210 to 440 ms, library lists 359 to 663 ms. The comments and the lists take most of the time although there were no comments and only four entries in the list. A likely reason is that they ask Penpot's server; this was not checked. The hash of the fields was the same in all five reads of each run.
+
+**Other reads**
+
+| Check | Result |
+|---|---|
+| T-5, listing 2,600 components | Median 15 to 17 ms, slowest 29 ms |
+| T-4, index fields of 2,600 components | Median 40 to 41 ms, slowest 58 ms |
+| T-4, the same plus the ID of the main shape | Median 412 to 415 ms, slowest 625 ms |
+| Everything a first index would read (2,605 items, 335,000 characters) | 0.58, 0.59 and 2.48 s, including the transfer to the panel. In the slow run, comments and library lists took 2.4 s of it |
+| Catch-up after one agent write (limit 10 s) | The save arrived after 3.1 to 4.2 s and re-reading the open file took 0.2 to 0.4 s: 3.4 to 4.4 s together |
+
+**The open file in its own list.** `penpot.library.connected` returned four libraries: S, M, L and SRS23-consumer itself. Penpot's Assets panel shows only the three. Whether this happens in every file was not checked.
+
+**What this means**
+- **Comments:** a new comment is found only by reading the comments again. FR-2.3 and FR-2.10 already work this way, so a comment added during a turn by another person is seen in the next one.
+- **AC-2:** the turn-start check, as it was designed then, failed. D-13 changed the design: only the libraries count in the 1 s. The check of the libraries alone was timed later (§7.3). The catch-up part is within its limit so far, without the index build.
+- **D-11:** re-reading the libraries themselves is fast. The slow parts are the comments and the lists, which were in the same check until D-13.
+- **D-2:** nothing here comes near 30 s, but this file has almost no screens, so the question about screens and layers stays open.
+
+**Limits of these numbers**
+- The libraries are generated and simple: no variants, notes, colours, typography or tokens. The open file was almost empty, with no comments. Real files may be slower.
+- No index exists, so building one is not measured.
+- One computer, one network and one afternoon. The times that seem to depend on the server varied by a factor of two or more.
+- **Not run here:** the groups that need a person. They ran later (§7.3). `contentrollback` was not triggered.
+
+### 7.3 All six groups on a real design file (29 December 2026)
+
+**File.** A real mobile app design, in Penpot 2.20.2: 8 pages with about 2,000 layers, 43 components, 29 colours and 20 comment threads, counting the test content. That was added first, with the owner's permission: one page with 12 components and 3 variant sets, 12 notes, the 20 comments and one colour. Two libraries were connected: a real design system with 724 components, and a small library made for the test. The steps "by a person" were done by an automated browser, with real key presses in the Penpot tab.
+
+**Finding: one call returns the comments of the whole file.** `page.findCommentThreads()` returns every thread of the file, whatever page it is called on. The checks used to call it on each page and read every thread each time: 160 reads for 20 threads. The board of a thread tells which page it is on, but only in part:
+
+| `thread.board.id` | Meaning |
+|---|---|
+| A real ID | The thread is on a board of the page the call was made on |
+| All zeros | The thread is on empty canvas. Its page cannot be known |
+| Empty | The thread is on a board that is not on that page: another page, or a deleted board |
+
+Calling it on all 8 pages at the same time, to find the page of every thread on a board, took 6 and 14 s. **Open point:** FR-1.8 gives comments the path `comments/<page>/<thread number>.md`. That path cannot be built for threads on empty canvas, and for the others it costs one call per page. To decide before comments are built (§11, step 4).
+
+**Reads, before and after the checks were fixed.** "Before" is the version that read every thread once per page and timed libraries, comments and lists together. "After" ran twice, with five reads in each run (one for the first read).
+
+| Check | Limit | Before | After |
+|---|---|---|---|
+| Turn-start check | 1 s | Median 31.9 and 32.7 s, **over the limit** | Libraries only: median 14 and 16 ms, slowest 21 ms |
+| Background read (comments and lists, FR-2.10) | 10 s | Was part of the check above | Median 1.1 and 1.0 s, slowest 1.3 s. Comments take about 0.8 s, lists about 0.3 s |
+| Catch-up after one agent write (FR-2.5) | 10 s | 30.3 and 40.4 s, **over the limit** | Save after 3.2 to 3.3 s, then 0.4 s to read the open file again: 3.6 s together. The slowest save seen, after an edit by hand, came after 6.0 s |
+| Everything a first index would read (2,912 items, 355,000 characters) | 30 s (D-2, a placeholder) | 24.0 and 39.0 s | 1.3 and 1.8 s |
+| T-4, index fields of 724 components | - | - | Median 8 and 9 ms in the script |
+
+**Signals**
+
+| Change | `contentsave` | `revn` changed | Delay of the save |
+|---|---|---|---|
+| Nothing for 8 s; a script that changes nothing | No, as expected | No | - |
+| Script creates, renames or moves a board | Yes | Yes | 0.2 to 0.5 s |
+| Agent tools draw, modify and delete a shape | Yes | Yes | 3.2 to 3.5 s |
+| Agent tools create, modify and remove a token set | Yes | Yes | 3.2 to 4.6 s |
+| Agent tool changes a library colour, and changes it back | Yes | **No**, then yes | 3.3 and 3.2 s |
+| Agent tools create a page, and draw on it | Yes | Yes | 3.2 and 3.5 s |
+| Agent tool adds a comment | **No**, none in 12 s | **No** | - |
+| By hand in the same tab: move, undo, delete | Yes | Yes | 6.0, 3.6 and 3.2 s |
+| Edit from a second tab | **No**, none in 20 s | Yes, in the same read as the edit | - |
+| Comment from a second tab | **No**, none in 20 s | **No** | - |
+
+**Library changed in another tab, without a reload (T-3).** All six changes were seen in the file that uses the library, 0.2 to 1.3 s after they were sent: a component added, renamed, given a note and removed, a colour changed, and a token changed.
+
+**What this means**
+- **AC-2:** the turn-start check and the catch-up are within their limits on a real file. AC-2 also needs an index (build time, search time, memory, a turn while indexing), so it is not passed yet.
+- **D-2:** a first read of a real file with screens took under 2 s, far from the 30 s that would favour browser storage. Building the index is not included.
+- **FR-2.9 and FR-2.4:** no single signal catches everything. Together they caught every change except comments, which FR-2.10 covers.
+- **D-11:** edits to components, colours and tokens in a library are seen without a reload, so re-reading at turn start is enough.
+
+**Limits of these numbers**
+- The second tab had the same user signed in. An edit by a **different user** was not tested.
+- The library in the last test was made for it, and the changed items were not used in the open file. Penpot may show an update prompt for items in use.
+- 20 threads is a small number. At about 0.2 s per thread, read 6 at a time, 200 threads would take about 7 s; this is an estimate, not a measurement.
+- One computer, one network and one day. `contentrollback` was not triggered.
+
 ## 8. Decisions
 
-**How these were recorded.** D-1 and D-6 to D-10 were decided by the product owner in a voice call on 24 December 2026, and D-2, D-3 and D-4 were confirmed in writing the same day. D-11 was confirmed in writing on 25 December 2026. D-12 is a proposal that the product owner has not decided.
+**How these were recorded.** D-1 and D-6 to D-10 were decided by the product owner in a voice call on 24 December 2026, and D-2, D-3 and D-4 were confirmed in writing the same day. D-11 was confirmed in writing on 25 December 2026. D-12 is a proposal that the product owner has not decided. D-13 was added on 29 December 2026 from the measurements in §7.2 and decided in writing the same day.
 
 | ID | Decision | Status | Chosen | Still open |
 |---|---|---|---|---|
@@ -306,8 +412,9 @@ Limits: the other tab had the same user signed in, as a stand-in for a second pe
 | D-8 | What an agent does after a partial search | Decided | C: depends on the reason, in the three cases below | The catch-up time in AC-2 sets the 10 s wait |
 | D-9 | Existing notes over 300 characters | Decided | A: keep and search them, and refuse new ones over 300 | Whether any exist (AC-11) |
 | D-10 | Target for component reuse | Decided | C: no target; measure the baseline and report | Nothing |
-| D-11 | Library freshness | Decided | (a): re-read every connected library at the start of each turn. Component fields measured well under 1 s for 2,600 components (§7.1) | The time for all fields and asset types (§11, step 1) |
+| D-11 | Library freshness | Decided | (a): re-read every connected library at the start of each turn. Component fields measured well under 1 s for 2,600 components (§7.1) | A library of more than 724 real components |
 | D-12 | Does an answer mention the 3 to 4 s gap after a user's own edit (FR-2.3) | **Proposed** | Proposal: no. A label would appear on every answer, for a rare case. The alternative is "as of the last save" on every answer | The product owner's decision |
+| D-13 | The turn-start check does not always finish in 1 s (§7.2) | Decided | (c): comments and library lists are read in the background, outside the limit | The 10 s in FR-2.10, a placeholder. Measured on 20 threads: about 1 s (§7.3) |
 
 **Still open before build:** D-12. The build can start with the proposal, because changing it later is one line of text in each answer. The runs in §11, step 1 come before step 3. D-3 still needs the threshold from the AC-6 trial, which does not block the build.
 
@@ -342,12 +449,22 @@ If more than one case applies, the agent asks if case 1 is still true after the 
 | (b) Re-read in the background on a timer | No wait. Answers can be stale between two reads, so a library not read in this turn is still labelled and the answer is `partial`. The regular reads may slow Penpot down |
 | (c) Do not check at each turn. Read when the plugin loads or a library is connected, and label library results "checked N minutes ago" | No wait, and the user can see how old the answer is. The answer is always `partial` when a library is connected, so the notice in FR-5.2 appears often, and a new library component can be missed until a reload |
 
-Chosen: **(a)**. The condition was a check under about 1 s for all connected libraries together, and library changes that appear without a reload. Both held in the tests (§7.1). If a real library is slower than the limit, FR-2.8 already covers it: the turn goes on, and the library is labelled.
+Chosen: **(a)**. The condition was a check under about 1 s for all connected libraries together, and library changes that appear without a reload. Both held in the tests for the libraries (§7.1, §7.2). Comments and library lists made the whole check slower than 1 s in two of three runs, so they moved out of it (D-13). If a real library is slower than the limit, FR-2.8 already covers it: the turn goes on, and the library is labelled.
+
+**D-13, the turn-start check is sometimes slower than 1 s (option (c)).** Reading the libraries takes about 60 ms. The comments and the library lists take the rest, and their time varies (§7.2).
+
+| Option | Effect |
+|---|---|
+| (a) Raise the limit, for example to 3 s | All 15 reads in §7.2 would pass. A turn can wait up to 3 s before it starts |
+| (b) Keep 1 s, and let each part pass or fail on its own | A slow list or comment read no longer makes the libraries count as unchecked. Answers are `partial` more often, because of comments or lists |
+| (c) Read the comments and lists in the background, outside the limit | The turn starts fast. A search early in the turn is `partial` until they arrive |
+
+Chosen: **(c)**. The turn waits only for the libraries, which are fast. The cost is that a search in the first second or two of a turn is often `partial`, because of comments or lists. An agent about to create an asset waits once (FR-2.11), so the user should rarely notice.
 
 ## 9. Acceptance criteria
 
 - **AC-1 (formal).** `npm run test:formal:srs23` passes (§10), and `npm run test:formal:srs23:mutants` reports 0 problems. Covers FR-2.1 to FR-2.4, the late-change rule of FR-2.5, FR-2.6, FR-3.1 and the unconnected-library part of FR-3.2, in the model.
-- **AC-2 (speed).** On the 2,000-component test file, with the E2E check "Run research (S-3, 2000 components)" plus timed steps, measure and record: the first index build (T-4), the time of the whole turn-start check with every indexed field (FR-2.8, FR-2.10), the catch-up time after one change, the memory used, the time of a search from a built index, and an agent-style turn with and without indexing running. Pass when a search takes under 1 s, the catch-up limit in FR-2.5 is met, and a turn starts while the index is building. The limits to pass are 10 s for the catch-up and 1 s for the turn-start check. If a measurement is over one of them, AC-2 fails until the product owner approves a new value in this SRS. The memory budget and the allowed slowdown have no value yet. The product owner sets both after the first measurement, and AC-2 cannot pass before that. Repeat on one real design file and one large connected library, and record the results. Covers FR-2.5, NFR-1 and NFR-2.
+- **AC-2 (speed).** On the 2,000-component test file, with the E2E check "Run research (S-3, 2000 components)" plus timed steps, measure and record: the first index build (T-4), the time of the turn-start check with every indexed field of the libraries (FR-2.8), the time of the background read (FR-2.10, check `BACKGROUND-read`), the catch-up time after one change, the memory used, the time of a search from a built index, and an agent-style turn with and without indexing running. Pass when a search takes under 1 s, the catch-up limit in FR-2.5 is met, and a turn starts while the index is building. The limits to pass are 10 s for the catch-up and 1 s for the turn-start check of the libraries. If a measurement is over one of them, AC-2 fails until the product owner approves a new value in this SRS. The memory budget and the allowed slowdown have no value yet. The product owner sets both after the first measurement, and AC-2 cannot pass before that. Repeat on one real design file and one large connected library, and record the results. Covers FR-2.5, NFR-1 and NFR-2.
 - **AC-3 (freshness in the harness).** In the E2E harness, in a separate test team that shares no library the file is not connected to, after an agent-style write the next search is `partial`, lists the dirty source, and marks matches from it "may be out of date". After the background index catches up, the same search is `complete` and contains the new item. Repeat for each kind of change in FR-2.4, and for the kinds in T-1, including the agent's drawing tools. `contentrollback` is tested with a fake Penpot, because it only fires when the backend refuses a change. **Late change:** with an update slowed down by the test, a write during the update leaves the source dirty when the update ends, and the next search is `partial`. If `revn` cannot be read, the search is `partial` (fake Penpot). For an edit by a second signed-in user (a second test account in the test team, still to be made), the first search after the edit reaches the file is `partial`, or contains the edit (FR-2.9). For a user edit, record the time until the source is marked dirty (T-2). Library changes are in AC-17. Covers FR-2.2 to FR-2.6 and FR-2.9.
 - **AC-4 (access).** A search by agent A never returns a skill that only agent B may use. The same search of project content by A and by B returns the same items. Covers FR-3.1 and FR-3.4.
 - **AC-5 (unconnected libraries).** With every connected source clean and one unconnected library, a search is `partial`, names the library in the unconnected list, has an empty dirty list, and returns nothing from that library. Covers FR-3.2, FR-2.2 and FR-2.6.
@@ -362,9 +479,9 @@ Chosen: **(a)**. The condition was a check under about 1 s for all connected lib
 - **AC-14 (no silent duplicates).** In the AC-6 trial, with a dirty source or an unconnected library, the agent tells the user before it creates a reusable asset, and follows D-8. Test each of its three cases, once with the agent that talks to the user and once with a specialist that it called. Manual. Covers FR-2.7.
 - **AC-15 (one set of tools).** Every agent that had the skill tools has `glob`, `grep` and `read` instead, and they work on `/project/`, `/libraries/` and `/skills/`. Each asset type built from FR-4.3 is found by a word in its searchable text. The built-in skills that named the old tools still work. A user-written skill, stored in the file and not edited, that calls `skill-glob`, `skill-grep` and `skill-read` also still works, and gets the same skill results as the new tools. Covers FR-1.1 and FR-4.3.
 - **AC-16 (counts when capped).** With more matches in the open file than the cap, and 38 matches in one connected library, a `grep` lists the file's matches first and says "38 more" for that library, by name, and the right number for the file. The same holds for `glob`. Covers FR-1.6.
-- **AC-17 (library freshness).** In the test team of AC-3: (1) after a check that finishes in time, the answer can be `complete`. (2) When the check is made to fail or to pass the limit, the turn still starts, the answer is `partial`, and the library is labelled "may be out of date, checked N minutes ago" with the right age. (3) A component published in the library is found after the next successful check. So are an edited note, a renamed component, a changed colour and a changed token. (4) A library that was never checked is labelled "still being indexed". (5) A library that the user connects in Penpot, and a comment written by another person, are found in the next turn. When the comments or the library lists cannot be read in time, the answer is `partial` with the words in FR-2.10. Covers FR-2.10, FR-2.8 and the library part of FR-2.3 and FR-2.4.
+- **AC-17 (library freshness).** In the test team of AC-3: (1) after a check that finishes in time, the answer can be `complete`. (2) When the check is made to fail or to pass the limit, the turn still starts, the answer is `partial`, and the library is labelled "may be out of date, checked N minutes ago" with the right age. (3) A component published in the library is found after the next successful check. So are an edited note, a renamed component, a changed colour and a changed token. (4) A library that was never checked is labelled "still being indexed". (5) A library that the user connects in Penpot, and a comment written by another person, are found in the next turn. (6) With a slow read of the comments or the library lists, the turn starts without waiting for it, a search before it is done is `partial` and says "still being read", and the same search after it is done no longer is for that reason. When the read fails or passes its limit, the answer is `partial` with the words in FR-2.10. Covers FR-2.10, FR-2.8 and the library part of FR-2.3 and FR-2.4.
 - **AC-18 (tree).** Unit tests check each row of the FR-1.8 table. They also cover two libraries with the same name, two components with the same path, and names with "/", "%", "." and "..", and an empty name. Every path that `glob` returns can be opened with `read`, and the file shows the real name and the id. A word that `read` shows is found by `grep`. Same-named assets in the file and in a library are both returned, the file's first. A changed skill does not change the status. Covers FR-1.7 to FR-1.10 and FR-2.13.
-- **AC-19 (wait and ask).** (1) With a source that becomes clean after 3 s, a search with `waitForFresh` answers after it is clean and is `complete`. With one that never does, it answers at the limit and is `partial`. (2) A library whose check failed is checked again by the first such search, and not by a second one in the same turn. (3) After a search that is partial because of indexing, `create-component` shows the card, also when a specialist calls it. "Do not create" leaves the library unchanged. "Do not ask again" creates it and shows no card later in that chat, and a new chat asks again. (4) A search that is partial only because of an unconnected library shows no card. Covers FR-2.11 and FR-2.12.
+- **AC-19 (wait and ask).** (1) With a source that becomes clean after 3 s, a search with `waitForFresh` answers after it is clean and is `complete`. With one that never does, it answers at the limit and is `partial`. (2) A library whose check failed is checked again by the first such search, and not by a second one in the same turn. (3) After a search that is partial because of indexing, `create-component` shows the card, also when a specialist calls it. "Do not create" leaves the library unchanged. "Do not ask again" creates it and shows no card later in that chat, and a new chat asks again. (4) A search that is partial only because of an unconnected library, or only because of the comments or the library lists, shows no card. Covers FR-2.11 and FR-2.12.
 
 ## 10. Formal verification
 
@@ -397,7 +514,7 @@ Covered in part only:
 - FR-2.7 (agent behaviour after a partial search): model behaviour, checked by hand in AC-14.
 - FR-2.8 (library check, its limit and its label): the model has no check, no time and no check that fails. An unchecked library is treated as dirty, and the model does cover that a dirty source makes the answer `partial`. The rest is checked by AC-17.
 - FR-2.9 (revision number check): the model has no revision number. It assumes that every change is detected. Checked by AC-3.
-- FR-2.10 to FR-2.13 (comments and library lists at turn start, waiting, the card, skills): not modelled. Checked by AC-17, AC-18 and AC-19.
+- FR-2.10 to FR-2.13 (the background read of comments and library lists, waiting, the card, skills): not modelled. Checked by AC-17, AC-18 and AC-19.
 - FR-3.3 (text is content, not instruction): checked by AC-10 and by review.
 - FR-3.4 (all agents see the same project content): the model has no per-agent rule for project content. Checked by AC-4.
 - FR-4.1 to FR-4.3: data formatting, matching and asset types, checked by AC-7, AC-11 and AC-15.
@@ -446,9 +563,11 @@ Bounds: 20,000 sampled traces of up to 30 steps. This is a bounded random check,
 
 ## 11. Implementation notes
 
-Not started. Build order:
+Step 1 is in progress. Build order:
 
-1. Add the T-1 to T-5 checks to the E2E harness, so that §7.1 can be repeated. Then run what is missing, with timed prototypes:
+1. Add the T-1 to T-5 checks to the E2E harness, so that §7.1 can be repeated. Then run what is missing, with timed prototypes.
+
+   **Status, 29 December 2026:** the checks are added, and all six groups have been run (§7.2, §7.3). The old check of the turn start was split to match D-13: `TURN-start-check` (libraries, 1 s) and `BACKGROUND-read` (comments and lists, 10 s). Still to run: an edit by a second account, and the AC-6 baseline. Comments give no signal; FR-2.3 and FR-2.10 already say so. The full list was:
    - a full first build including screens and layers, and the catch-up time (AC-2)
    - the whole turn-start check: all fields of components, colours, typography and tokens, the comments and the library lists
    - whether a library's renamed component, edited note, changed colour and changed token appear without a reload
@@ -459,7 +578,7 @@ Not started. Build order:
    Already known: `contentsave` misses other people's edits, there is no library event, and Penpot refuses a 301-character note. Measure the AC-6 baseline (D-10 is report only).
 2. Shared tools `glob`, `grep`, `read` over `/skills` (moving over from the skill-only tools, D-1) and `/project` (components, colours, typography, tokens).
 3. Per-source index with dirty flags, and the status on every answer (FR-2.1 to FR-2.7, FR-2.9, FR-2.11 to FR-2.13), with the progress line, notices and privacy text (FR-5.1 to FR-5.4). Agents do not get project search before these exist.
-4. Connected libraries with the turn-start check (FR-2.8, FR-2.10, D-11), then screens and layers, and comments (D-7).
+4. Connected libraries with the turn-start check (FR-2.8, D-11) and the background read (FR-2.10, D-13), then screens and layers, and comments (D-7). First decide the path of comments whose page is not known (§7.3).
 5. Annotation limit change to 300 (FR-4.1) and existing long notes (D-9).
 
 Any implementation bigger than a few lines follows the four-role pattern in `CLAUDE.md`.

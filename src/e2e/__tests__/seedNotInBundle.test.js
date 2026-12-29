@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 
 const SENTINEL = 'sk-test-sentinel-not-a-key'
 const out = mkdtempSync(join(tmpdir(), 'pw-prod-build-'))
@@ -14,7 +15,31 @@ const walk = (d) =>
     return statSync(p).isDirectory() ? walk(p) : [p]
   })
 
-afterAll(() => rmSync(out, { recursive: true, force: true }))
+// SRS-23: the measurement harness and its plugin probe exist in e2e builds only
+const SRS23_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'srs23-signals', 'SIG-control-none', 'run-srs23-', 'e2e-instructions', 'DO THIS NOW']
+const PLUGIN_TOKENS = ['E2E_SRS23_', 'E2E-srs23-']
+
+const temps = [out]
+const tempDir = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pw-srs23-build-'))
+  temps.push(dir)
+  return dir
+}
+const textOf = (d) => walk(d).filter((f) => /\.(js|css|html|json|map)$/.test(f)).map((f) => readFileSync(f, 'utf8'))
+
+const buildPlugin = (...args) => {
+  const dir = tempDir()
+  execFileSync('npx', ['vite', 'build', '-c', 'vite.config.plugin.js', ...args], {
+    stdio: 'pipe',
+    // as `npm run build` does: without vitest's NODE_ENV, so the output is comparable
+    env: { ...process.env, NODE_ENV: '', VITEST: '', PLUGIN_OUT_DIR: dir },
+  })
+  return join(dir, 'plugin.js')
+}
+let production
+const productionPlugin = () => { production ??= buildPlugin(); return production }
+
+afterAll(() => { for (const dir of temps) rmSync(dir, { recursive: true, force: true }) })
 
 describe('production UI build', () => {
   it('contains neither the E2E seed module, the E2E key nor the E2E test panel', () => {
@@ -34,6 +59,36 @@ describe('production UI build', () => {
       for (const token of ['E2EPanel', 'e2e-results', 'e2e-panel-root', 'mountE2EPanel', 'Clean up created shapes', 'E2E harness', 'PERF-ui-loop', 'AC13-', 'E2E-ac1', '__e2e/command', '__e2e/results']) {
         expect(text.includes(token), `${f} contains ${token}`).toBe(false)
       }
+      for (const token of SRS23_TOKENS) expect(text.includes(token), `${f} contains ${token}`).toBe(false)
     }
+  }, 300000)
+})
+
+describe('SRS-23 AC-3: the plugin probe and the harness stay out of production', () => {
+  it('SRS-23 AC-3: production plugin build has no SRS-23 probe', () => {
+    const text = readFileSync(productionPlugin(), 'utf8')
+    for (const token of PLUGIN_TOKENS) expect(text.includes(token), token).toBe(false)
+  }, 300000)
+
+  it.skipIf(!process.env.PW_PLUGIN_BASELINE_SHA256)('SRS-23 AC-3: production plugin build is byte-identical to the baseline', () => {
+    const sha = createHash('sha256').update(readFileSync(productionPlugin())).digest('hex')
+    expect(sha).toBe(process.env.PW_PLUGIN_BASELINE_SHA256)
+  }, 300000)
+
+  it('SRS-23 AC-3: e2e plugin build has the probe and passes the bundle check', () => {
+    const file = buildPlugin('--mode', 'e2e')
+    const text = readFileSync(file, 'utf8')
+    for (const token of PLUGIN_TOKENS) expect(text.includes(token), token).toBe(true)
+    execFileSync('node', ['scripts/checkPluginBundle.js', file], { stdio: 'pipe' })
+  }, 300000)
+
+  it('SRS-23 AC-3: e2e UI build has the harness', () => {
+    const dir = tempDir()
+    execFileSync('npx', ['vite', 'build', '--mode', 'e2e', '--outDir', dir, '--emptyOutDir'], {
+      stdio: 'pipe',
+      env: { ...process.env, VITE_E2E_OPENAI_KEY: SENTINEL, VITE_E2E_OPENAI_MODEL: 'sentinel-model' },
+    })
+    const text = textOf(dir).join('\n')
+    for (const token of [...SRS23_TOKENS, SENTINEL]) expect(text.includes(token), token).toBe(true)
   }, 300000)
 })

@@ -98,3 +98,31 @@ describe('E2E command channel', () => {
     await expect(ch.poll()).resolves.toBeUndefined()
   })
 })
+
+describe('SRS-23 T-1: command channel', () => {
+  const channel = (action, posts, runGroups) => createCommandChannel({
+    handlers: { runGroups, summarize: () => ({}), formatText: () => '' },
+    fetchFn: async (url, options) => {
+      if (url.endsWith('command')) return { status: 200, text: async () => JSON.stringify({ id: action, action }) }
+      posts.push(JSON.parse(options.body))
+      return {}
+    },
+  })
+
+  it('SRS-23 T-1: a waiting check posts its instruction as progress.say', async () => {
+    const posts = []
+    await channel('run-srs23-signals', posts, async (_label, _groups, { onRow }) => {
+      await onRow({ id: 'A', status: 'RUN', detail: '' }, [])
+      await onRow({ id: 'A', status: 'RUN', detail: 'press the key' }, [])
+      return []
+    }).poll()
+    expect(posts[0]).toEqual({ commandId: 'run-srs23-signals', progress: { id: 'A' } })
+    expect(posts[1]).toEqual({ commandId: 'run-srs23-signals', progress: { id: 'A', say: 'press the key' } })
+  })
+
+  it.each(['signals', 'reads', 'person-local', 'person-remote', 'lib-watch', 'lib-writer'])('SRS-23 T-1: run-srs23-%s runs its one group', async (name) => {
+    let groups
+    await channel(`run-srs23-${name}`, [], async (_label, g) => { groups = g; return [] }).poll()
+    expect(groups).toEqual([`srs23-${name}`])
+  })
+})
