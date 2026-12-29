@@ -27,7 +27,7 @@ beforeAll(async () => {
   code = outputs.find((o) => o.type === 'chunk').code
 }, 120000)
 
-function boot() {
+function boot(overrides = {}) {
   const fake = createFakePenpot()
   const sent = []
   let handler = null
@@ -41,6 +41,7 @@ function boot() {
     },
   }
   p.on = () => Symbol('l')
+  Object.defineProperties(p, Object.getOwnPropertyDescriptors(overrides))
   const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} }
   const ctx = vm.createContext({
     penpot: p,
@@ -61,6 +62,22 @@ function boot() {
   }
   return { fake, ctx, ask, handlerReady: () => typeof handler === 'function' }
 }
+
+describe('comments through plugin onMessage', () => {
+  it('SRS-10 FR-10.4: resolve waits with the private timer (the realm has no setTimeout)', async () => {
+    let saved = false
+    const thread = {
+      seqNumber: 1,
+      get resolved() { return saved },
+      set resolved(value) { setTimeout(() => { saved = value }, 200) },
+    }
+    const page = { id: 'p', name: 'P', findCommentThreads: () => Promise.resolve([thread]) }
+    const { ask, ctx } = boot({ currentPage: page })
+    expect(vm.runInContext('typeof setTimeout', ctx)).toBe('undefined')
+    const res = await ask(ClientQueryType.RESOLVE_COMMENT, { seqNumber: 1 })
+    expect(res).toMatchObject({ success: true, message: 'Thread #1 resolved.' })
+  })
+})
 
 describe('undo session through plugin onMessage', () => {
   it('has no forbidden tokens', () => {

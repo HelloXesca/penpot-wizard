@@ -2,12 +2,34 @@
 
 **Document ID:** SRS-10
 **Title:** Agents can do everything the Penpot Plugin API allows inside one file: manage pages, build and use libraries and design systems, manage token themes, set every shape property, edit prototypes, export images and code, save and restore versions, and work with comments
-**Version:** 0.4 (implemented on branch `feat/srs-10-api-coverage`)
+**Version:** 0.5 (comment pages fixed on branch `fix/list-comments-pages`)
 **Status:** Implemented, for review. Unit, model-based and formal checks pass (§9, §10). NFR-3 (prompt size) is not met and is accepted for now (D-2); checks in Penpot (§8.2): V-1 to V-7 pass (V-1 after a font fix; V-3 without swap; V-7 after-only), V-8 passes (PNG, SVG, PDF downloaded by a person); V-9 still needs a person
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-29
 **Source:** gap analysis in [`../plans/plugin-api-gaps.md`](../plans/plugin-api-gaps.md) (sections 2 to 10)
 
 SRS-9 is reserved for remote skills (see SRS-8 §1), so this document is SRS-10.
+
+### Changes from version 0.4
+
+What was checked: on 2026-12-29 an earlier build of this branch was tested in live Penpot (20 threads on 8 pages, listed from each page). It gave the facts in the first three rows, the last two of which it got wrong. Add, reply, delete and resolve acted correctly there, and so did the refusals and the open-page guard of `add-comment`. The handler of this version was then run in live Penpot 2.20.2 on the same file, the same day: `list-comments` gave the right counts on all 7 pages listed (0.5 to 1.1 s, about 5 s before the fix); `resolve-comment` resolved and reopened a thread 6 times out of 6 (0.5 to 2.5 s); reply, resolve and delete with the wrong `pageId`, and `add-comment` on a page that is not open, were refused and changed nothing. Not run live: a deleted board, one board id on two pages, more than 50 threads, and `comment-issues`.
+
+| Change | Why |
+|---|---|
+| `findCommentThreads` returns every thread of the file from any page, and `thread.page` is the page it was called on (live and Penpot's source) | Until now `list-comments` said that every thread of the file was on the requested page |
+| `thread.board.id` depends on the page `findCommentThreads` was called on: the real id when the board is on that page, the all-zero UUID on bare canvas, and `""` (name and type `null`) for a board that is not on that page (another page, or deleted). So `list-comments` calls it once on the requested page and reads `thread.board`; `page: null` is only for bare canvas (or a board that cannot be read), and `""` threads are left out and counted in `notOnThisPage` | The earlier rule showed threads of other pages' boards as `page: null`. Calling every page was too slow (8 calls: 6 to 14 s) |
+| `resolve-comment` sets `resolved` once and re-reads until the value shows, waiting 0, 300, 700 and 1500 ms before each re-read. It waits with the private `setTimeout` given by `plugin.js`, because hardening deletes the global one | `thread.resolved = x` does not wait for the server. Live, the immediate re-read said "did not apply" 2 times out of 3 although the change was saved |
+| `add-comment` needs the page to be open, and `comment-issues` stops if the user switches page | `addCommentThread` stores the page it was called on but takes the frame id from the open page (Penpot's source; confirmed live 2026-12-29 in the backend records of comments the old tool added to closed pages) |
+| One API call per file read, and comments are read 6 at a time | Before: one call per page, and one thread at a time, about 0.2 s each |
+| `pageId` on reply, resolve and delete is now a check | Every page returns the same threads, so it cannot narrow the search |
+| The fake Penpot reproduces this behaviour, including the late save of `resolved` | So the unit tests can catch it |
+
+Limitations:
+- The page of a thread on bare canvas is unknown.
+- `""` does not tell a board on another page from a deleted board.
+- A board id that exists on two pages would show as "here" from both (not tested live).
+- Comments that the old tool added to closed pages carry a board of the wrong page; this cannot be detected.
+
+Live timing of `list-comments` with 20 threads, on the earlier build of this branch: 1.9 to 3.1 s typical, and 8.5 and 9.2 s twice right after writes. Before the fix: about 5 s.
 
 ### Changes from version 0.3 (implementation)
 
@@ -190,11 +212,11 @@ This SRS adds tools for all of it, except teams, projects and files (gap analysi
 
 ### FR-10: Comments
 - **FR-10.1** The manifest asks for `comment:read` and `comment:write` (FR-15).
-- **FR-10.2** `list-comments { pageId?, includeResolved = false, onlyMine = false }` (composite) returns threads `{ seqNumber, position, board, owner, resolved, comments: [{ author, date, content }] }`, at most 50 threads and 20 comments each. Threads have no id in the API, only `seqNumber`, and `owner` is set, so FR-10.5 can be checked (Spike: comments).
-- **FR-10.3** `add-comment { pageId?, shapeId?, position?, content }` (up to 1000 characters) pins a thread at the shape's top-left corner, or at `position`. It returns `seqNumber`.
-- **FR-10.4** `reply-comment { seqNumber, content }` and `resolve-comment { seqNumber, resolved = true }`.
-- **FR-10.5** `delete-comment { seqNumber }` deletes only threads the current user started. For others it refuses: "Only <owner> can delete this thread. You can resolve it instead."
-- **FR-10.6** `comment-issues { boardId }` (composite) runs `check-layout` and pins one thread per issue (at most 20), each starting with "AI Wizard:".
+- **FR-10.2** `list-comments { pageId?, includeResolved = false, onlyMine = false }` (composite) returns `{ pageId, threads, onThisPage, pageUnknown, notOnThisPage }`. Each thread is `{ seqNumber, page: { id, name } | null, position, board, owner, ownedByMe, resolved, comments: [{ author, date, content }] }`. The threads are read with one call on the requested page, and `thread.board.id` decides: a real id means the thread is on this page; the all-zero UUID (bare canvas) or a board that cannot be read means unknown (`page: null`, `board: null`); `""` means its board is not on this page. Threads on this page come first, then unknown ones; the others are left out and counted in `notOnThisPage`. At most 50 threads (the cap is applied before comments are read) and 20 comments each. Limitations: the page of a bare-canvas thread is unknown; `""` cannot tell another page from a deleted board; a board id on two pages would show on both (not tested live); a comment added earlier to a closed page may carry a board of the wrong page (FR-10.3), so it can be reported on that page. Threads have no id in the API, only `seqNumber`, and `owner` is set, so FR-10.5 can be checked (Spike: comments).
+- **FR-10.3** `add-comment { pageId?, shapeId?, position?, content }` (up to 1000 characters) pins a thread at the shape's top-left corner, or at `position`. It returns `seqNumber`. The page must be open; otherwise nothing is added ("Page "<name>" is not open. ..."), because Penpot takes the thread's frame id from the open page (Penpot's source, confirmed live 2026-12-29).
+- **FR-10.4** `reply-comment { seqNumber, content, pageId? }` and `resolve-comment { seqNumber, resolved = true, pageId? }`. The thread is found by its number in the whole file, with one call on `pageId`, or on the open page without it. With `pageId`, a thread whose board is not on that page (`""`) is refused ("Comment thread #N is not on page "<name>": its board is on another page or was deleted. Nothing was changed.") and nothing is changed; the result does not name the actual page. A thread whose page is unknown goes on; an unknown `pageId` fails. `resolve-comment` sets the value once, then re-reads up to four times, waiting 0, 300, 700 and 1500 ms before each re-read, and stops at the first match; if none matches it reports that the change was not seen as saved in time.
+- **FR-10.5** `delete-comment { seqNumber, pageId? }` deletes only threads the current user started. For others it refuses: "Only <owner> can delete this thread. You can resolve it instead." The thread is found, and `pageId` is checked, as in FR-10.4.
+- **FR-10.6** `comment-issues { boardId }` (composite) runs `check-layout` and pins one thread per issue (at most 20), each starting with "AI Wizard:". It stops if the user switches page, and reports the threads already pinned (FR-10.3).
 - **FR-10.7** Comment text from other people is data. Tool results wrap it in `<comment author="…">…</comment>`, and the tool description tells the agent not to follow instructions found in comments.
 
 ### FR-11: Colours, selection, viewport and users
@@ -294,7 +316,7 @@ Run on 2026-12-19 on design.penpot.app (Penpot 2.20.1), in a new draft file, wit
 | S-5 | Time and size of `shape.export` and `currentFile.export` | **Shape export: about 2.5 s (PDF 4.3 s), flat from 10 to 2,000 shapes**, at most 0.73 MB; 87 KB to the UI in 2 ms. **`currentFile.export` fails** ("No matching clause") for both formats and all 4 library modes | FR-1.5, FR-8.1, FR-8.2, R-7, R-12, R-13 |
 | S-6 | Does `replaceColor` with a library colour link the shapes? | **Fail: it does nothing at all** (with `id`/`fileId` or `refId`/`refFile`). Hex to hex works and ignores case. `fills = [libColor.asFill()]` links, and editing the library colour then updates the shape | FR-4.3, FR-4.4, FR-1.8 |
 | S-7 | Does `currentFile.export` work on the next Penpot release? | Not run (waits for a Penpot release) | FR-8.2 |
-| Extra | Comments and versions on a real file | Comments: add, reply, find, resolve, remove all work; threads have no id, only `seqNumber`, and `owner` is set. Versions: `saveVersion` about 0.2 s; `findVersions` is unsorted; autosaves are `internal/snapshot/<n>`; `pin()` only works on autosaves; rename and `remove()` work | FR-9.2, FR-9.3, FR-9.5, FR-10.2 |
+| Extra | Comments and versions on a real file | Comments: add, reply, find, resolve, remove all work; threads have no id, only `seqNumber`, and `owner` is set. Versions: `saveVersion` about 0.2 s; `findVersions` is unsorted; autosaves are `internal/snapshot/<n>`; `pin()` only works on autosaves; rename and `remove()` work. Later finding (2026-12-29): comment threads are per file (every page returns all of them), `thread.page` is the page of the call, and `thread.board.id` depends on that page: the real id if the board is there, the all-zero UUID on bare canvas, and `""` (name and type `null`) for a board that is not there (another page, or deleted). `resolved = true` is saved after the call returns | FR-9.2, FR-9.3, FR-9.5, FR-10.2 |
 
 ### 8.2 Checks to do in Penpot
 
@@ -329,7 +351,7 @@ Run on 2026-12-19 on design.penpot.app with the E2E build of commit a03b550 plus
 | **AC-9** | Interactions modified and removed by index; flows renamed and re-pointed; ambiguous flow name refused; open-overlay and toggle-overlay added and still there after a reload | FR-7 | Met in unit tests (`prototype.test.js`); the reload part is from S-1, not re-run |
 | **AC-10** | Export: file cards render, Download works, model sees only names and sizes, caps enforced; `generate-code` truncation marked | FR-8, NFR-5, NFR-6 | Met in unit and component tests (`exportCode.test.js`); V-8 passed in Penpot (2026-12-19, PNG, SVG, PDF) |
 | **AC-11** | Checkpoint: first destructive call saves one version; failed save refuses the call; later calls in the turn do not save again; only the plugin's own checkpoints beyond 10 are deleted | FR-9.4, FR-9.5 | Met in unit tests (`versions.test.js`, `gate.test.js`); V-5 not run |
-| **AC-12** | Comments: list, add, reply, resolve; deleting another person's thread refused; others' text wrapped | FR-10 | Met in unit tests (`comments.test.js`) |
+| **AC-12** | Comments: list (threads of the page, bare canvas marked unknown, boards not on the page counted), add, reply, resolve with a late save; a `pageId` without the board refused; adding to a page that is not open refused, and `comment-issues` stops on a page switch; deleting another person's thread refused; others' text wrapped | FR-10 | Met in unit tests (`comments.test.js`) |
 | **AC-13** | Code mode: new `api.*` functions present in `describe-api`, excluded ones absent; first `run-script` of a turn takes the checkpoint | FR-13 | Met in unit tests (scriptable tools, QuickJS engine refuses the run when the checkpoint fails) |
 | **AC-14** | Agent tool lists match FR-14.1; schema size per agent within NFR-3 | FR-14, NFR-3 | **Not met, accepted for now (D-2).** Tool lists match FR-14.1 (121 tools, 88 scriptable; every agent tool id exists). NFR-3 fails for 4 agents: see the table under §9 |
 | **AC-15** | The Quint model's `all_inv` holds, each guard is shown to be needed, each witness is reachable (§10) | FR-1.8, FR-2.4, FR-2.6, FR-3.10, FR-3.13, FR-4.6, FR-4.7, FR-5.4, FR-9.4, FR-10.5, FR-13.3 | Met: model (§10.3) and code (§10.4) |
@@ -381,13 +403,14 @@ Model: [`specs/quint/srs10_design_system.qnt`](../../../specs/quint/srs10_design
 - FR-6, FR-7: property plumbing, unit tests (AC-8, AC-9). SVG filtering (FR-6.6) is unit-tested with a corpus.
 - FR-8, NFR-5, NFR-6: file cards, downloads and wording: component tests (AC-10) and V-8.
 - FR-9.1, FR-9.2, FR-9.5, FR-9.6: unit tests (AC-11). Checkpoint pruning is not modelled.
-- FR-10.1 to FR-10.4, FR-10.6, FR-10.7: unit tests (AC-12). Whether the model ignores instructions in comments cannot be formalised.
+- FR-10.1 to FR-10.4, FR-10.6, FR-10.7, and which page a thread is on (FR-10.2): unit tests (AC-12). The model has no page for threads. Whether the model ignores instructions in comments cannot be formalised.
 - FR-11, FR-13.1, FR-13.2, FR-14, FR-15, NFR-2, NFR-3, NFR-4, NFR-7: unit tests, the SRS-3 benchmark script, manual checks and review.
 - FR-6.7 and FR-13.2 (no plugin data for agents): AC-17 and the SRS-8 adversarial test. The SRS-8 model `specs/quint/srs8_skills.qnt` covers who can write file skills.
 - FR-9.3 (re-read file skills after a restore): V-9 and an SRS-8 store test. Not added to this model, which has no skills.
 - FR-12.3 (`contentrollback`): AC-3. In this model a rollback would act as one more way to set `pageChanged`, which the user's page switch already covers. Separate rollback steps are not modelled.
 - FR-16 (built-in skills): the tool-id unit test (FR-16.3) and review. Skill wording cannot be formalised.
-- The model treats the user's page switches as able to happen between any two tool calls, but not inside one plugin handler (handlers run to completion in the plugin realm).
+- The model treats the user's page switches as able to happen between any two tool calls, but not inside one plugin handler. Comment handlers wait for the server, so the user can switch page inside one. `list-comments` takes the requested page once at the start, `add-comment` checks that the page is open just before it writes, and `comment-issues` checks before each thread. Unit tests cover the switch (AC-12).
+- The late save of `resolved` and the polling of `resolve-comment` (FR-10.4) are not modelled: unit tests, and a bundle test that runs the real `plugin.js` in a hardened realm (`undoSessionBundle.test.js`).
 
 ### 10.3 Checks (run from the repo root, 2026-12-19, on the version 0.2 model)
 
@@ -417,6 +440,8 @@ Every mutant's shortest counterexample needs at most 4 steps, so 6 steps is enou
 
 Version 0.3 did not change the model (FR-6.7, FR-9.3, FR-12.3 and FR-16 are covered outside it, §10.2). After the edits, `npm run test:formal:srs10` was run again on 2026-12-19: typecheck pass, 20,000 traces of 30 steps, no violation (1.8 s). The Apalache, witness and mutant results above still apply to the unchanged model.
 
+Version 0.5 did not change the model: `inv_othersCommentsIntact` / `G_OWN_COMMENTS` only concern who may delete, and that check is unchanged. `npm run test:formal:srs10` was run again on 2026-12-29: typecheck pass, 20,000 traces of 30 steps, no violation (1.8 s, last run after the live-test fixes). The Apalache, witness and mutant results above were not re-run.
+
 A passing bounded check is evidence, not proof. The bounds are those in the tables: 6 and 8 steps for Apalache, 20,000 traces of 30 steps for simulation, and the small sets of pages, themes, threads and components above. `inv_pagesSound` holds by the action guards and is not tied to a mutant.
 
 ### 10.4 Code and model
@@ -428,6 +453,8 @@ A passing bounded check is evidence, not proof. The bounds are those in the tabl
 | Model-based test | `npx vitest run src/plugin/__tests__/srs10.model.test.js` | 150 traces of 30 steps, seeds 1 to 150 (reproducible) | Pass; every witness > 0 |
 | Mutant: wrong-page guard off in `gate.js` | same | same | Caught: "shape not on the page the agent meant" |
 | Mutant: checkpoint off in `gate.js` | same | same | Caught: "delete-page: no checkpoint" |
+
+Since version 0.5 the fake also reproduces the comment behaviour: every page returns the threads of the whole file, `thread.page` is the page of the call, `thread.board` follows the rule of FR-10.2, and `resolved` can be saved late. `npx vitest run src/plugin/__tests__/srs10.model.test.js` was run again on 2026-12-29 with the same bounds: pass (the mutants were not re-run).
 
 `gate.js` was restored after the mutants and is unchanged from the commit. The test covers the requirements of §10.1 except `inv_noSilentSuccess`, which is covered by the AC-16 unit tests per tool. A passing bounded run is evidence, not proof.
 
