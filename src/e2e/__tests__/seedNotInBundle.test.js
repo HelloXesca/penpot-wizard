@@ -27,7 +27,7 @@ const walk = (d) =>
   })
 
 // SRS-23: the measurement harness and its plugin probe exist in e2e builds only
-const SRS23_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'srs23-signals', 'SIG-control-none', 'run-srs23-', 'e2e-instructions', 'DO THIS NOW']
+const SRS23_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'srs23-signals', 'SIG-control-none', 'run-srs23-', 'e2e-instructions', 'DO THIS NOW', 'SEARCH-glob-read', 'srs23-search']
 const PLUGIN_TOKENS = ['E2E_SRS23_', 'E2E-srs23-']
 
 const temps = [out]

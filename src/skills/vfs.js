@@ -9,7 +9,8 @@ import { escapeSkillDelimiters, stripInvisible } from './text.js';
 import { SKILL_FILE } from './paths.js';
 
 export const ROOT = '/skills';
-// SRS-23 FR-1.1: the tree has three roots. Part 1 serves /skills only; part 2 adds the two below.
+// SRS-23 FR-1.1: the tree has three roots. This file serves /skills; src/projectSearch serves the
+// two below, behind its switch.
 export const NOT_YET_ROOTS = ['/project', '/libraries'];
 /** First segment of an absolute path or pattern, as "/name" ("" for "/"). */
 export const rootOf = (absolute) => {
@@ -33,6 +34,38 @@ export function normalizeVfsPath(p) {
     else parts.push(part);
   }
   return `/${parts.join('/')}`;
+}
+
+/**
+ * The lines of a file with their numbers, capped as `read` caps them. Block delimiters are escaped.
+ * @returns {{ totalLines:number, startLine:number, endLine:number, content:string, nextOffset?:number }}
+ */
+export function readLines(text, { offset = 1, limit = READ_LINES } = {}) {
+  const lines = text.split('\n');
+  if (lines.length > 1 && lines.at(-1) === '') lines.pop();
+  const start = Math.max(1, Math.floor(offset) || 1);
+  const maxLines = Math.max(1, Math.min(READ_LINES, Math.floor(limit) || READ_LINES));
+  const out = [];
+  let chars = 0;
+  let n = start;
+  for (; n <= lines.length && n < start + maxLines; n++) {
+    let line = lines[n - 1];
+    if (line.length > MAX_READ_LINE) line = `${line.slice(0, MAX_READ_LINE)}… [line cut at ${MAX_READ_LINE} characters]`;
+    const row = `${String(n).padStart(6)}\t${line}`;
+    if (chars + row.length + 1 > READ_CHARS && out.length) break;
+    out.push(row);
+    chars += row.length + 1;
+  }
+  const endLine = n - 1;
+  const result = {
+    totalLines: lines.length,
+    startLine: start,
+    endLine,
+    content: escapeSkillDelimiters(stripInvisible(out.join('\n'))),
+  };
+  if (start > lines.length) result.content = '';
+  if (endLine < lines.length) result.nextOffset = endLine + 1;
+  return result;
 }
 
 /**
@@ -73,35 +106,7 @@ export function createSkillVfs(skills) {
       if (isFolder(p)) return { ok: false, error: `${p} is a folder. Use glob to list its files.` };
       return { ok: false, error: `No such file: ${p}` };
     }
-    const lines = e.text.split('\n');
-    if (lines.length > 1 && lines.at(-1) === '') lines.pop();
-    const start = Math.max(1, Math.floor(offset) || 1);
-    const maxLines = Math.max(1, Math.min(READ_LINES, Math.floor(limit) || READ_LINES));
-    const out = [];
-    let chars = 0;
-    let n = start;
-    for (; n <= lines.length && n < start + maxLines; n++) {
-      let line = lines[n - 1];
-      if (line.length > MAX_READ_LINE) line = `${line.slice(0, MAX_READ_LINE)}… [line cut at ${MAX_READ_LINE} characters]`;
-      const row = `${String(n).padStart(6)}\t${line}`;
-      if (chars + row.length + 1 > READ_CHARS && out.length) break;
-      out.push(row);
-      chars += row.length + 1;
-    }
-    const endLine = n - 1;
-    const result = {
-      ok: true,
-      path: p,
-      totalLines: lines.length,
-      startLine: start,
-      endLine,
-      content: escapeSkillDelimiters(stripInvisible(out.join('\n'))),
-      skillId: e.skill.id,
-      file: e.rel,
-    };
-    if (start > lines.length) result.content = '';
-    if (endLine < lines.length) result.nextOffset = endLine + 1;
-    return result;
+    return { ok: true, path: p, ...readLines(e.text, { offset, limit }), skillId: e.skill.id, file: e.rel };
   }
 
   /** The files a grep covers: under `path` (a folder or a file) and matching `glob`. */
