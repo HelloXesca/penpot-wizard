@@ -3,7 +3,7 @@
 **Document ID:** SRS-5
 **Title:** Let the Drawer place real images, request image sizes the model accepts, and let building agents check their work the way a person sees it
 **Version:** 0.2 (FR-7 added and implemented 2026-12-18)
-**Status:** Implemented, pending the checks in Penpot in §8 (V-2 passed 2026-12-30)
+**Status:** Implemented; the checks in Penpot in §8 passed 2026-12-30 (V-1 to V-4), with two faults noted under the table
 **Last updated:** 2026-12-18
 
 ---
@@ -139,10 +139,12 @@ SRS-3 FR-1 defines `run-script` input as `{ code, description?, onError? }`; thi
 
 | ID | Check | Status |
 |---|---|---|
-| V-1 | `render-preview` returns an image for a 1440 x 1770 board; record time taken | Not run |
+| V-1 | `render-preview` returns an image for a 1440 x 1770 board; record time taken | **Pass, 3 of 3** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna). 1440 x 1770 px picture at scale 1 in 2.4, 2.4 and 2.8 s; it went to the model as a picture and shows in the chat |
 | V-2 | `check-layout` flags a text under a later card background, and is quiet after `bring-to-front-shape` | **Pass** (2026-12-30, build 16:20:07Z of `93ccae0`, through `api.checkLayout`): "covered" error by "Later card"; no issue after `bringToFrontShape` |
-| V-3 | `generate-image` with the default image model accepts the sizes of FR-2 | Not run (needs a key) |
-| V-4 | End to end: "hotel booking homepage with photos of the hotels" gives photos in the cards, a clean `check-layout` and a preview in the chat | Not run |
+| V-3 | `generate-image` with the default image model accepts the sizes of FR-2 | **Pass** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna as chat model, default image model, one picture per size). 512 x 512 asked for 1024 x 1024, 600 x 400 for 1536 x 1024, 400 x 600 for 1024 x 1536; all HTTP 200, 5.4 to 7.1 s, about $0.053 each |
+| V-4 | End to end: "hotel booking homepage with photos of the hotels" gives photos in the cards, a clean `check-layout` and a preview in the chat | **Pass, 1 run** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna, Drawer). Three generated photos in three cards, last `check-layout` 0 errors and 0 warnings on 59 shapes, preview in the chat, `run-script` rows show their description. $0.32 for the turn, of which about $0.106 per photo |
+
+**Faults found (2026-12-30).** (1) A create tool that fails while setting properties leaves its shape on the page and does not report it: `handleDrawShape` in `src/plugin/drawHandlers/shapeHandlers.js` creates the shape first and its `catch` does not remove it (3 of 3: font without that weight, unknown font, wrong fill). (2) `api.checkLayout` in the same script that draws a text misses "covered", because the text is still 1 x 1 px: `handleCheckLayout` in `src/plugin/reviewHandlers.js` does not wait for the layout (missed 2 of 2; found 2 of 2 after `waitForLayoutUpdate`)
 
 ## 9. Acceptance criteria
 
@@ -150,15 +152,15 @@ SRS-3 FR-1 defines `run-script` input as `{ code, description?, onError? }`; thi
 |---|---|---|---|
 | **AC-1** | In code mode the Drawer's tools include `run-script`, `describe-api`, `generate-image`, `set-image-from-url`; neither image tool is scriptable. | FR-1.1, FR-1.2 | Met (unit test) |
 | **AC-2** | The Drawer prompt states the image rules and the fallback message. | FR-1.3, FR-1.4 | Met (unit test on the prompt) |
-| **AC-3** | A 512 x 512 frame requests `1024x1024`; every gpt-image size meets the pixel budget; orientation is kept. | FR-2 | Met (Lean proof, model-based test, unit test); V-3 open |
+| **AC-3** | A 512 x 512 frame requests `1024x1024`; every gpt-image size meets the pixel budget; orientation is kept. | FR-2 | Met (Lean proof, model-based test, unit test); V-3 passed 2026-12-30 |
 | **AC-4** | A text under a later opaque shape is reported as covered with the covering shape; the right order is quiet; a hero image's own children are not reported. | FR-3.1, FR-3.2 | Met (Lean proof, unit and model-based tests); V-2 passed 2026-12-30 |
 | **AC-5** | Clipped, outside-parent and text-overlap cases are reported; content inside its clip, including 1 px thin shapes, is not. | FR-3.3 to FR-3.5 | Met (unit and model-based tests) |
 | **AC-6** | The order flag is restored; an unknown id fails cleanly; the whole page is checked without `shapeId`. | FR-3.6, FR-3.9 | Met (unit tests with a fake Penpot) |
 | **AC-7** | The chat result of `render-preview` holds no image bytes; the model gets text plus image; at most 8 cached; no export when the model cannot read images. | FR-4.2 to FR-4.4 | Met (Lean proof for the cache, unit and model-based tests) |
-| **AC-8** | Export is called with `{ type: 'png', scale }` at the right scale; export errors become `success: false`. | FR-4.1, FR-4.5 | Met (unit tests); V-1 open |
-| **AC-9** | Drawer, Modifier and ComponentBuilder have both review tools and name `check-layout` in their prompts. | FR-5 | Met (unit test); V-4 open |
-| **AC-10** | The chat shows the preview with caption, alt text and a toggle; after a reload, a note; at most 20 kept. | FR-6 | Met (component and store tests); look in the plugin (V-4) |
-| **AC-11** | A `run-script` row shows the description in the collapsed row; without one, the leading comment, else "Script, N lines" marked as fallback; other tools show none; the prompt and input description ask for it; the schema still accepts a call without it. | FR-7 | Met (helper and row render tests); look in the plugin (V-4) |
+| **AC-8** | Export is called with `{ type: 'png', scale }` at the right scale; export errors become `success: false`. | FR-4.1, FR-4.5 | Met (unit tests); V-1 passed 2026-12-30 |
+| **AC-9** | Drawer, Modifier and ComponentBuilder have both review tools and name `check-layout` in their prompts. | FR-5 | Met (unit test); V-4 passed 2026-12-30 with the Drawer |
+| **AC-10** | The chat shows the preview with caption, alt text and a toggle; after a reload, a note; at most 20 kept. | FR-6 | Met (component and store tests); preview seen in the plugin 2026-12-30 (V-4) |
+| **AC-11** | A `run-script` row shows the description in the collapsed row; without one, the leading comment, else "Script, N lines" marked as fallback; other tools show none; the prompt and input description ask for it; the schema still accepts a call without it. | FR-7 | Met (helper and row render tests); seen in the plugin 2026-12-30 (V-4) |
 
 ## 10. Formal verification
 

@@ -2,7 +2,7 @@
 
 **Document ID:** SRS-4
 **Title:** Redesign Settings > AI Settings so that choosing a provider, adding a key and picking models is one guided flow
-**Version:** 0.6 (implemented 2026-12-18; S-2 and S-3 closed 2026-12-30)
+**Version:** 0.6 (implemented 2026-12-18; S-2 and S-3 closed 2026-12-30; AC-12 checked in Penpot 2026-12-30)
 **Status:** Implemented; the key checks in §8 are done
 **Last updated:** 2026-12-18
 
@@ -304,7 +304,7 @@ With two providers and the primary provider always serving text, every mix is re
 | **AC-9** | With fresh settings, each capability's default is the table entry for that provider (FR-4.2a). With the table entry removed from the fetched list, the default is the cheapest model of that capability (FR-4.2b). | FR-4.2 | Met (unit tests) |
 | **AC-10** | Spikes S-1 to S-5 are closed: each section in §8 records its outcome and the requirements it names are updated. | §8 | S-1 to S-5 closed |
 | **AC-11** | No embedding control on the page; with no API key at all, both RAG tools still return results; local storage has no embedding keys after migration. | FR-8.4, FR-10 | Met (page and migration test; RAG without a key checked in S-1, RAG code unchanged) |
-| **AC-12** | `public/iconsRagToolContents.zip` is gone, the build passes, the icon tools still work, and the README describes the icon catalog. | FR-11 | File and README done; icon tools still to be checked in Penpot |
+| **AC-12** | `public/iconsRagToolContents.zip` is gone, the build passes, the icon tools still work, and the README describes the icon catalog. | FR-11 | Met. In Penpot (2026-12-30, build 17:23:20Z of `c9e1867`, Luna): the Drawer found and drew icons of Phosphor, Tabler and Lucide at 48 px |
 
 ## 10. Formal verification
 
@@ -378,4 +378,4 @@ Tests (all pass; full suite 44 files, 1617 tests):
 - `src/stores/__tests__/aiSetupLogic.test.js`: parsing, default table and fallback, provider-in-use rules, migration cases.
 - `src/stores/__tests__/settingsStore.aiSetup.test.js`: AC-1 to AC-7 scenarios on the real store with mocked OpenAI and OpenRouter, plus a model-based test: 300 seeded random sequences of 25 actions (choose provider, edit key, check key, override images, pick models, edit a key while its check is running), asserting the `all_inv` invariants of `specs/quint/srs4_ai_setup.qnt` after every step. This ties the Quint model to the code; it is bounded random testing, not proof.
 
-Still open: AC-8 typing a key by keyboard, AC-12 icon tools checked in Penpot.
+Still open: AC-8 typing a key by keyboard.

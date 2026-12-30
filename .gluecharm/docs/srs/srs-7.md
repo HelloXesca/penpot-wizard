@@ -3,7 +3,7 @@
 **Document ID:** SRS-7
 **Title:** A small picker in the message box (Ultra, High, Medium, Low) chooses the model for each message, and Settings chooses which model each level uses
 **Version:** 0.2 (implemented 2026-12-19)
-**Status:** Implemented; Spike S-1 passed 2026-12-30 (§8.1). V-1 and V-3 passed the same day. Pending: V-2 (§8.2)
+**Status:** Implemented; Spike S-1 passed 2026-12-30 (§8.1). V-1, V-2 and V-3 passed the same day (§8.2)
 **Last updated:** 2026-12-19
 
 ---
@@ -140,7 +140,7 @@ Ids with an ending, such as `-pro`, `-healthcare` and `:batch`, are in the lists
 | ID | Check | Status |
 |---|---|---|
 | V-1 | The picker fits next to the send button at the narrowest panel width, opens, and shows four options with model ids | **Pass** (2026-12-30, build 16:20:07Z of `93ccae0`). At 320 px the picker is 59 x 38 px beside the send button; four options with model ids. The open native list itself does not show in a screenshot |
-| V-2 | A message sent at High: the request goes to the High model (network panel); after the answer the picker shows Low | Not run |
+| V-2 | A message sent at High: the request goes to the High model (network panel); after the answer the picker shows Low | **Pass, 1 run** (2026-12-30, build 17:23:20Z of `c9e1867`, default models). The request went to `gpt-6.2-sol`, the picker was disabled during the turn and showed Low after it |
 | V-3 | Settings: change Ultra's model, use "Use the default", and check the summary lists the four levels | **Pass** (2026-12-30), by keyboard: "Use the default (gpt-6.3-astra)" works and the summary lists Ultra, High, Medium and Low, then Images and Decisions |
 
 ## 9. Acceptance criteria

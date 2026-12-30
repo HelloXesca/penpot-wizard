@@ -3,7 +3,7 @@
 **Document ID:** SRS-20
 **Title:** One Rules table for every guardrail (24 Lint rules and 19 Opinion rules), with per-rule and per-level switches (Show me, Send to agent, End of turn) and a link from each rule to its own page on the website; on/off switches for every model row in Models and a new Decisions row that follows the primary provider
 **Version:** 0.7
-**Status:** In implementation: P1 to P6, W1 and W2 built. The plugin parts, W1 and the first 35 rule pages are in `main` of both repositories; the 8 newer rules (SRS-24, SRS-28) and their pages are on `develop`. S-2 and S-3 passed on 2026-12-30, with one gap for the Drawer (§8.1). Still open: the checks V-2, V-5, V-6 and V-9 in Penpot (V-1, V-3, V-4, V-7 and V-8 passed on 2026-12-30, §8.2), and the product owner's validation of the judge (AC-18)
+**Status:** In implementation: P1 to P6, W1 and W2 built. The plugin parts, W1 and the first 35 rule pages are in `main` of both repositories; the 8 newer rules (SRS-24, SRS-28) and their pages are on `develop`. S-2 and S-3 passed on 2026-12-30, with one gap for the Drawer (§8.1). Still open: the checks V-5, V-6 and V-9 in Penpot (V-1 to V-4, V-7 and V-8 passed on 2026-12-30, §8.2), and the product owner's validation of the judge (AC-18)
 **Last updated:** 2026-12-29
 **Repos:** plugin `penpot-wizard` (Settings > Guardrails, Settings > Models, the chat picker, the stores that route findings); website `penpot-ai-wizard` (an index and one page per published rule, 43 when all are up)
 **Depends on:** SRS-4 v0.6 (AI setup), SRS-7 (intelligence levels), SRS-11 (website content rules), SRS-15 v0.8 (beauty linter, suggestions, Guardrails tab), SRS-16 v0.5 (judge cascade), SRS-17 (Q rules)
@@ -410,7 +410,7 @@ All decisions are taken. The research behind each is in [srs-20-decisions.md](sr
 | ID | Check | Status |
 |---|---|---|
 | V-1 | Upgrade a profile with old settings (`suggest` on, `includeHints` off, `reviewAfterTurn` on, `judge` on with Jev, OpenAI provider): the table shows Hint Send off, End of turn on for sent levels, Opinion on, Models > Decisions on Luna, and no one-time note (FR-11.4) | **Pass** (2026-12-30, build 16:20:07Z of `93ccae0`, panel 320 px). All values as described |
-| V-2 | Turn Low off: the picker starts at Medium, titles use Medium's model; turn levels off until one is left: its switch is locked and the chat shows that level as plain text, not a select | Not run |
+| V-2 | Turn Low off: the picker starts at Medium, titles use Medium's model; turn levels off until one is left: its switch is locked and the chat shows that level as plain text, not a select | **Pass, 1 run** (2026-12-30, build 17:23:20Z of `c9e1867`, default models). With Low off the picker starts at Medium, and greeting, turns and title all used `gpt-6.1-terra`. With one level left its switch is locked and the chat shows the text "Medium". Remark: the title came only at 10 messages, not 5, because the counter grows by 2 per turn (`src/stores/conversationActionsStore.js:460`) |
 | V-3 | Images off, then change the key and come back: still off | **Pass** (2026-12-30). Images stayed off after changing provider and back. A new key was not typed, by the rules of the trial |
 | V-4 | OpenRouter, pick Jev, switch provider to OpenAI and back: Decisions shows Luna | **Pass** (2026-12-30). Decisions showed Luna |
 | V-5 | Ask for a pricing page: the `check-layout` result carries a picture (network panel), at most 4 in the message | Not run |

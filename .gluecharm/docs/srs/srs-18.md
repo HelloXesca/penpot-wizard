@@ -3,7 +3,7 @@
 **Document ID:** SRS-18
 **Title:** Draw a ```` ```mermaid ```` code block in an assistant message as a diagram, loaded only when needed, safely, and with the source kept available
 **Version:** 0.2 (implemented 2026-12-20)
-**Status:** Implemented, reviewed (four-role pattern), merged to `main` (`5f59eac`). D-1 to D-6 implemented as proposed (to confirm, product owner). Formal model checked (§10). Open: V-1 to V-3 (need Penpot)
+**Status:** Implemented, reviewed (four-role pattern), merged to `main` (`5f59eac`). D-1 to D-6 implemented as proposed (to confirm, product owner). Formal model checked (§10). V-1 to V-3 passed in Penpot 2026-12-30 (§8.1)
 **Last updated:** 2026-12-20
 
 ### Changes from version 0.1 (implementation)
@@ -118,9 +118,9 @@ Agents often explain a plan, a flow or a component tree with a Mermaid diagram. 
 | D-6 | Allow links and remote images inside a diagram? | No: an `<a>` in the SVG would bypass the link guard (PYA VULN-013) and a remote image would leak data (SRS-8 FR-8.6) |
 
 ### 8.1 Checks in Penpot (by hand)
-- **V-1** In the Penpot plugin (light and dark), ask the agent for a flowchart and a sequence diagram: both draw, fit 320 px (wide ones scroll), labels are legible, "Show source" opens the code.
-- **V-2** Ask for invalid Mermaid: the code and the error line show, the rest of the chat works.
-- **V-3** Network tab: the Mermaid chunks load only after the first diagram.
+- **V-1** In the Penpot plugin (light and dark), ask the agent for a flowchart and a sequence diagram: both draw, fit 320 px (wide ones scroll), labels are legible, "Show source" opens the code. **Pass** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna). At 320 px a flowchart 406 px wide and a sequence diagram 966 px wide scroll inside the bubble, the page does not overflow, labels are 14 px, light and dark are legible, "Show source" works. Of 7 requests 6 drew; in one the model wrote quotes inside an unquoted label (`B[Open "Forgot password"]`) and the error line showed.
+- **V-2** Ask for invalid Mermaid: the code and the error line show, the rest of the chat works. **Pass, 3 of 3** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna).
+- **V-3** Network tab: the Mermaid chunks load only after the first diagram. **Pass** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna): 38 files and no Mermaid or DOMPurify after 15 other answers; 34 more files with the first diagram.
 
 ## 9. Acceptance criteria
 
@@ -202,4 +202,4 @@ Review (four-role pattern): round 1 found a MAJOR (CSS escapes and `image-set` p
 
 `npm run test:all` (2026-12-20): pass, exit 0 (166 test files, 3005 passed, 73 expected fail, 10 skipped; eslint, build, `check:plugin`, traceability, README and every formal check including `test:formal:srs18`).
 
-Not checked: drawing in a real browser and in Penpot's iframe, light and dark legibility, and the `<details>` style (V-1 to V-3).
+Drawing in Penpot's iframe, light and dark legibility and "Show source" were checked on 2026-12-30 (V-1 to V-3, §8.1).

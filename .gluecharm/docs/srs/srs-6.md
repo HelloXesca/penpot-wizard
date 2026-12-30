@@ -3,7 +3,7 @@
 **Document ID:** SRS-6
 **Title:** Stop agents from delegating to themselves, back up their call chain, or too deep, and stop conversation handoffs from bouncing between agents
 **Version:** 0.1 (implemented 2026-12-19)
-**Status:** Implemented, pending the checks in Penpot in §8
+**Status:** Implemented. In Penpot, 2026-12-30: V-3 passed; V-1 passed, but no agent tried to delegate, so the `self` refusal was not seen live. Pending: V-2 (§8)
 **Last updated:** 2026-12-19
 
 ---
@@ -103,9 +103,9 @@ The tool refuses, without handing over, and returns `success: false` with a reas
 
 | ID | Check | Status |
 |---|---|---|
-| V-1 | Repeat "add a page with the details of a hotel": no self-delegation; if the Director tries, the nested row shows the `self` refusal and the turn ends | Not run |
+| V-1 | Repeat "add a page with the details of a hotel": no self-delegation; if the Director tries, the nested row shows the `self` refusal and the turn ends | **Pass, 2 conversations** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna, Penpot Wizard). The first only asked for details; the second made the page and the screen itself. No delegation at all, and the turns ended. The Director was not given this request, so the refusal row was not seen |
 | V-2 | Read the saved tool call ids of an affected conversation (snippet in the session notes): different ids per level means FR-1 was the cause; equal ids means R-3 | Not run (waiting for the user's output) |
-| V-3 | A handoff to Designer and a handoff back in the same turn: the second is refused | Not run |
+| V-3 | A handoff to Designer and a handoff back in the same turn: the second is refused | **Pass, 3 of 3** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna). The handoff back never happened. In one run the agent called it and got the error `pingpong`; in two it did not call. Remark: the refused call shows as "success" in its chat row |
 
 ## 9. Acceptance criteria
 

@@ -3,7 +3,7 @@
 **Document ID:** SRS-12
 **Title:** The names of the objects selected in Penpot appear under the message box, and the agent receives them with the user's message, so the user can click an object and ask for a change to it
 **Version:** 0.2 (implemented 2026-12-19)
-**Status:** Implemented. Spike S-1 passed 2026-12-30 (§8.1). V-1 passed the same day (§8.2). Pending: the checks in Penpot V-2 to V-4
+**Status:** Implemented. Spike S-1 passed 2026-12-30 (§8.1). V-1, V-3 and V-4 passed the same day (§8.2). V-2 passed only in part: the agent often reads the page first
 **Last updated:** 2026-12-19
 
 ### Changes from version 0.1 (implementation)
@@ -190,9 +190,9 @@ Click to message, median of 10: **144 ms** with 500 objects on the page (138 to 
 | ID | Check | Status |
 |---|---|---|
 | V-1 | Click an object: the chip shows its name within 200 ms; shift-click a second: "+ 1 more"; click empty canvas: the chip goes away. At 320 px the send button stays on its row | **Pass** (2026-12-30, build 16:20:07Z of `93ccae0`). Name after 95 to 125 ms; "Selected: Home + 1 more"; empty canvas removes the chip after 95 ms; at 320 px the send button stays on its row. Clicks on the canvas were pointer events sent by a script, and the selection of two was set by a script |
-| V-2 | Select a button, type "make this red", send: the agent changes that button without reading the whole page first; the sent message shows "On: <name>" | Not run |
-| V-3 | Select an object, press ×, send "what's on this page?": the agent's request has no selection block (network panel); the chip comes back after the message | Not run |
-| V-4 | Select A, send a long task, select B while it runs: the sub-agents' queries mention A only; after the turn the chip shows B | Not run |
+| V-2 | Select a button, type "make this red", send: the agent changes that button without reading the whole page first; the sent message shows "On: <name>" | **In part** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna). The right button changed in 3 of 3 and "On: Buy button" showed. But in 2 of 3 the agent called `get-current-page` before the change. Cause: step 1 of the Modifier's prompt tells it to ("Call get-current-page or get-selected-shapes", `src/assets/agents/modifierAgent.js:37`) |
+| V-3 | Select an object, press ×, send "what's on this page?": the agent's request has no selection block (network panel); the chip comes back after the message | **Pass, 3 of 3** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna) |
+| V-4 | Select A, send a long task, select B while it runs: the sub-agents' queries mention A only; after the turn the chip shows B | **Pass, 3 of 3** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna, Director with sub-agents). Every request names A only; the chip shows B afterwards. Remark: when the message named another object than the selected one, the Drawer answered about the selected one in 2 of 2, against the rule "the message wins" |
 
 ## 9. Acceptance criteria
 
@@ -206,7 +206,7 @@ Click to message, median of 10: **144 ms** with 500 objects on the page (138 to 
 | **AC-6** | Integration test with the real `ToolLoopAgent` and `send-query-to-agent`: the sub-agent's query starts with the turn's selection block, also when the selection changed during the turn | FR-5.4, FR-6.1 | Met (`srs12.selection.integration.test.js`) |
 | **AC-7** | Names that contain `</penpot-selection>`, quotes, line breaks or instructions do not break the block | FR-5.2, NFR-5 | Met (`selectionContext.test.js`) |
 | **AC-8** | The Quint model's `all_inv` holds, each guard is shown to be needed, each witness is reachable (§10), `npm run test:formal:srs12` passes, and the model-based test passes | FR-1.3, FR-2.2, FR-3.5, FR-4.1, FR-5.4, FR-6.1 | Met (§10.3, §10.4) |
-| **AC-9** | V-1 to V-4 pass in Penpot | FR-3, FR-4, FR-5, FR-6 | V-1 passes (2026-12-30); V-2 to V-4 not run |
+| **AC-9** | V-1 to V-4 pass in Penpot | FR-3, FR-4, FR-5, FR-6 | Not met: V-1, V-3 and V-4 pass (2026-12-30); V-2 only in part |
 
 ## 10. Formal verification
 
