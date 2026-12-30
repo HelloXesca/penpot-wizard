@@ -3,7 +3,7 @@
 **Document ID:** SRS-31
 **Title:** Show the actual colour next to each hex code in an assistant message
 **Version:** 0.2
-**Status:** Implemented on branch `feature/srs-31-colour-swatches` (§11). The manual check in Penpot (AC-31.9) is open. Decisions D-1 to D-5 approved by the product owner on 2026-12-29 (§8)
+**Status:** Implemented on branch `feature/srs-31-colour-swatches` (§11). The manual check in Penpot (AC-31.9) passed 2026-12-30. Decisions D-1 to D-5 approved by the product owner on 2026-12-29 (§8)
 **Last updated:** 2026-12-29
 **Repository:** plugin `penpot-wizard`
 **Related:** SRS-18 (Mermaid diagrams), which changed the same component
@@ -101,7 +101,7 @@ Nobody can choose between these by reading them. With this SRS, a small square f
 - **AC-31.6** The swatch is hidden from screen readers and cannot take focus.
 - **AC-31.7** For a message that tries to add CSS or HTML after a hex code, such as `#FFB3C7;background:url(https://evil.example)`, the swatch's style holds only the colour, and nothing is loaded.
 - **AC-31.8** The existing tests for links, images, tables and Mermaid blocks pass unchanged.
-- **AC-31.9** In Penpot, in both themes, the swatches of §1 are easy to see and `#FFF3D6` and `#1F1F1F` have a visible edge (manual check).
+- **AC-31.9** In Penpot, in both themes, the swatches of §1 are easy to see and `#FFF3D6` and `#1F1F1F` have a visible edge (manual check). **Pass** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna): 15 swatches of 12 x 12 px in 3 answers; both themes looked at on one answer.
 - **AC-31.10** `package.json` has no new dependency, and the build and the timing meet NFR-31.3 and NFR-31.4.
 - **AC-31.11** `cd specs/lean/srs31 && lake build` passes.
 
@@ -174,7 +174,7 @@ Run from the repo root with Node 26 (the version in `.nvmrc`) and Quint 0.33.0.
 
 **In Chrome, outside Penpot.** The real message component, with the app's styles and a 340 px wide panel, in both themes: 23 of 23 expected swatches, 12 px each, none separated from its code. List items and table cells kept their height, and selecting the text gave the same result as without swatches. `#FFF3D6` and `#1F1F1F` had a visible edge, and the checkerboard showed for `#FFB3C780` and `#f0a8`. Swatches take some width, so a long line can wrap earlier.
 
-**Open:** AC-31.9, the check inside Penpot.
+**Inside Penpot (AC-31.9):** passed 2026-12-30.
 
 **Test runs.** Some tests that this change does not touch are sensitive to the environment:
 

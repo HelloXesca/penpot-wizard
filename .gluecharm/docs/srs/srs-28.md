@@ -3,7 +3,7 @@
 **Document ID:** SRS-28
 **Title:** Two card guardrails for the linter: merged surfaces (Q-11) and text on the card's edge (Q-12)
 **Version:** 0.1
-**Status:** Draft. D-1 and D-11 decided by the product owner; D-2 to D-10 proposed, to confirm by the product owner. Built; formal model checked (§10)
+**Status:** Draft. D-1 and D-11 decided by the product owner; D-2 to D-10 proposed, to confirm by the product owner. Built; formal model checked (§10). Smoke test in Penpot passed on 2026-12-30 (§13)
 **Last updated:** 2026-12-29
 **Depends on:** SRS-15 (lint, finding format), SRS-17 (Q rules), SRS-20 (rule registry and settings)
 
@@ -235,3 +235,12 @@ Which shapes are cards, surfaces and painters; rule registration and settings; p
 | FR-1.1, FR-7 | `beautyRules/index.js`, `shared.js`, `beautyLint.js`, `src/utils/beautyRulesInfo.js`, `guardrailRules.js`, `guardrailExportFixtures.js` |
 
 Results on 2026-12-29, Node 26: `npx vitest run` passes. Random fix runs: Q-11 for one card, 2,000 designs, 379 fixes with moves and 265 text only, all of the 4 one-edge and 6 two-edge cases; Q-12, 1,000 designs (some with a band under a part of the card), 267 with moves and 334 text only; no failure other than the revealed Q-12 findings that FR-3.4 allows; touching cards, 2,000 designs, fixes: 389 layout gap, 695 move, 274 shorten, 642 text only; rows and stacks in a band, 1,000 designs, 2,384 fixes applied one after another with no new finding. Q-11 and Q-12 on 250 cards in about 3,750 shapes: about 10 ms; Q-11 on 200 touching cards: about 6 ms.
+
+## 13. Smoke test in Penpot
+
+2026-12-30, build 16:20:07Z of `93ccae0`. **Pass.** On a page made for the test:
+
+- Q-11 was given for two cards that touch ("Card A" and "Card B") and for a card in a band ("Card in band" in "Band").
+- Q-12 was given for "Text on the edge", which touches the left edge of "Card C".
+
+Only the finding texts were read. No agent was asked to repair them.

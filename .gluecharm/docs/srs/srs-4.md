@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-4
 **Title:** Redesign Settings > AI Settings so that choosing a provider, adding a key and picking models is one guided flow
-**Version:** 0.6 (implemented 2026-12-18; S-2 and S-3 still need an API key)
-**Status:** Implemented, pending the key checks in §8
+**Version:** 0.6 (implemented 2026-12-18; S-2 and S-3 closed 2026-12-30; AC-12 checked in Penpot 2026-12-30)
+**Status:** Implemented; the key checks in §8 are done
 **Last updated:** 2026-12-18
 
 ---
@@ -133,9 +133,9 @@ Each open question has a spike that resolves it. The spikes are time-boxed; each
 
 | # | Question | Spike | Status |
 |---|---|---|---|
-| 1 | Which model is the default per provider and capability? | Rule **decided 2026-12-18**: the cheapest model of the latest generation (FR-4.2). The model IDs come from **S-2** (§8.2) | IDs proposed; key check pending |
+| 1 | Which model is the default per provider and capability? | Rule **decided 2026-12-18**: the cheapest model of the latest generation (FR-4.2). The model IDs come from **S-2** (§8.2) | Checked with real keys 2026-12-30 |
 | 2 | Are the bundled knowledge bases tied to one embedding model? | **S-1** (§8.1) | **Closed: no.** D-1 and D-2 taken |
-| 3 | Should setup require an image model, or is "images off" acceptable (FR-6.2)? | **S-3** (§8.3) | **Decided: optional** (D-3). Live transcript pending |
+| 3 | Should setup require an image model, or is "images off" acceptable (FR-6.2)? | **S-3** (§8.3) | **Decided: optional** (D-3). Transcript recorded 2026-12-30 |
 | 4 | Does OpenRouter serve embeddings for a normal key? | **S-4** (§8.4) | **Closed: yes**, and not needed after D-1 |
 | 5 | Should the text model also be overridable (FR-5.4)? | **S-5** (§8.5) | **Closed: no.** FR-5.4 stands |
 
@@ -144,7 +144,7 @@ Each open question has a spike that resolves it. The spikes are time-boxed; each
 - **D-2** (S-1): `public/iconsRagToolContents.zip` is deleted and the README fixed (FR-11; done in the same change as this version).
 - **D-3** (S-3): images are optional (FR-6.2).
 
-**Steps that still need an API key** (not run: no test key was available in this session): S-2 step 2 (IDs appear for a real key) and step 3 (one tool-calling agent turn per text default), and S-3 step 1 (Illustrator transcript with no image model). S-4 step 2 is no longer needed after D-1.
+**Steps that needed an API key** (run 2026-12-30, see §8.2 and §8.3): S-2 step 2 (IDs appear for a real key) and step 3 (one tool-calling agent turn per text default), and S-3 step 1 (Illustrator transcript with no image model). S-4 step 2 is no longer needed after D-1.
 
 Order: S-1 first (it can remove embeddings from the setup and make S-4 unnecessary), then S-2 and S-3, then S-4 if still needed, then S-5.
 
@@ -200,11 +200,11 @@ OpenAI's current text generation is GPT-6, in four tiers: Astra, Sol, Terra and 
 
 | Provider | Capability | Proposed default | Price (per 1M tokens) | Fits current filters? | Key check |
 |---|---|---|---|---|---|
-| OpenAI | Text | `gpt-6-luna` | $0.10 in, $0.50 out | Yes (not image, not embedding) | Pending |
-| OpenAI | Images | `gpt-image-2.6-flare` (the fast tier of the newest image family; same token rates as Sunburst) | $8 image in, $30 image out | Yes (`^gpt-image`) | Pending |
+| OpenAI | Text | `gpt-6-luna` | $0.10 in, $0.50 out | Yes (not image, not embedding) | Listed 2026-12-30; text: tool-calling turn passed |
+| OpenAI | Images | `gpt-image-2.6-flare` (the fast tier of the newest image family; same token rates as Sunburst) | $8 image in, $30 image out | Yes (`^gpt-image`) | Listed 2026-12-30 |
 | OpenAI | Embeddings | none: removed by D-1 | | | |
-| OpenRouter | Text | `openai/gpt-6-luna` (same model as the OpenAI default, so agent behavior is the same on both providers) | $0.10 in, $0.50 out | Yes: has `tools` and `structured_outputs` | Pending |
-| OpenRouter | Images | `google/gemini-3.1-flash-lite-image` (cheapest model of the newest image generation on OpenRouter) | $0.25 in, $1.50 out | Yes: output modality `image` | Pending |
+| OpenRouter | Text | `openai/gpt-6-luna` (same model as the OpenAI default, so agent behavior is the same on both providers) | $0.10 in, $0.50 out | Yes: has `tools` and `structured_outputs` | Listed 2026-12-30; text: tool-calling turn passed |
+| OpenRouter | Images | `google/gemini-3.1-flash-lite-image` (cheapest model of the newest image generation on OpenRouter) | $0.25 in, $1.50 out | Yes: output modality `image` | Listed 2026-12-30 |
 | OpenRouter | Embeddings | none: removed by D-1 | | | |
 
 Notes:
@@ -213,9 +213,9 @@ Notes:
 - Batch variants (`:batch`) are left out: they are not suitable for interactive use.
 - Fallback order for FR-4.2b (OpenAI, no prices): text `gpt-6-luna`, then `gpt-6.1-terra`; images `gpt-image-2.6-flare`, then `gpt-image-2.5-flare`.
 
-**Not run (needs a key):** step 2 (the IDs appear in the list for a real key) and step 3 (one tool-calling agent turn per text pick).
+**Steps 2 and 3, run 2026-12-30 with real keys.** All four picks and both fallbacks are in the fetched lists (OpenAI 95 ids, OpenRouter 460) and pass the filters. One tool-calling turn passed with each text pick (also with the picks of SRS-7 §8.1).
 
-**Status:** IDs proposed. Closes after steps 2 and 3.
+**Status:** closed.
 
 **Time box:** half a day. **Exit:** the table is in this section with the date checked, and every text pick completed a tool-calling turn. **Updates:** FR-4.2a (IDs), AC-9.
 
@@ -237,9 +237,9 @@ Notes:
 - Step 1, in part: with no image model, `generateImageFromPrompt` throws "Selected image model not found. Configure an image model in settings." (called directly in a dev build). The `generate-image` tool catches it and returns `success: false` with the message "Error generating image: Selected image model not found. Configure an image model in settings." (`src/assets/tools/imageTools.js`). The full tool could not run outside Penpot (its first step reads the target shape from the plugin), and no agent turn was run (needs a key).
 - Recommendation: images optional (D-3). The existing tool message already tells the user what to do; FR-6.2's row hint is the only addition.
 
-**Not run (needs a key):** an Illustrator agent turn with no image model, to record how the agent words the failure.
+**Step 1, run 2026-12-30 in Penpot** (Images off, Illustrator, `gpt-6-luna`, 3 runs). The tool answers "Image generation is turned off in Settings > Models." with the error `images-off` and sends no image request. The agent made the empty board and said, for example: "I couldn't add the photo because image generation is turned off in Penpot's Settings → Models. Once it's enabled, I can generate and place the red bicycle photo." The turn ended without an error in all 3 runs.
 
-**Status:** decided (D-3, optional). Closes when the step 1 transcript is recorded.
+**Status:** closed (D-3, optional).
 
 **Time box:** 2 hours. **Exit:** decision recorded with the step 1 transcript. **Updates:** FR-6.2, `inv_completeSound` stays as it is if images remain optional.
 
@@ -294,17 +294,17 @@ With two providers and the primary provider always serving text, every mix is re
 | ID | Criterion | Covers | Status |
 |----|-----------|--------|--------|
 | **AC-1** | A new user sees only the two provider options; after choosing one, only that provider's key field. | FR-1.1, FR-1.3 | Met (checked in a dev build, light theme) |
-| **AC-2** | Pasting a valid key shows "Verified" and fills the text and image rows with defaults of that provider, with no extra click. | FR-2.1, FR-4.2 | Met with a mocked provider (unit test); not yet with a real key (S-2) |
+| **AC-2** | Pasting a valid key shows "Verified" and fills the text and image rows with defaults of that provider, with no extra click. | FR-2.1, FR-4.2 | Met with a mocked provider (unit test). In Penpot, 2026-12-30: Enter in the field with the key already there gave "Verified" in about 3 s and filled the rows, no extra click. Pasting a key was not done |
 | **AC-3** | The text and image lists contain only models of the provider shown beside each. | FR-4.1 | Met (unit test) |
 | **AC-4** | Choosing OpenAI, then overriding images to OpenRouter, asks for the OpenRouter key and shows no OpenRouter model for text. | FR-5 | Met (unit test; key field checked in a dev build, dark theme) |
 | **AC-5** | Switching the primary provider clears all selections and the image override and keeps both stored keys. | FR-1.4 | Met (unit test) |
 | **AC-6** | A key rejected after being valid clears the models it served and re-locks the tabs. | FR-7.1 | Met (unit test; the rejected-key message checked in a dev build with a fake key) |
 | **AC-7** | A user upgraded with OpenRouter-only settings lands on the summary state with OpenRouter selected and no action. | FR-8 | Met (unit tests on the migration) |
-| **AC-8** | The key is masked by default; the whole flow works with the keyboard only. | FR-2.3, NFR-2 | Masking met; keyboard-only pass not yet done |
+| **AC-8** | The key is masked by default; the whole flow works with the keyboard only. | FR-2.3, NFR-2 | Masking met. Keyboard pass in Penpot 2026-12-30 (320 px): the whole form works, also the model lists, "Use the default" and the image switch. Left: typing a key (not allowed in the trial). Remark: focus drops to the page after "Use the default" and "Done" |
 | **AC-9** | With fresh settings, each capability's default is the table entry for that provider (FR-4.2a). With the table entry removed from the fetched list, the default is the cheapest model of that capability (FR-4.2b). | FR-4.2 | Met (unit tests) |
-| **AC-10** | Spikes S-1 to S-5 are closed: each section in §8 records its outcome and the requirements it names are updated. | §8 | S-1, S-4, S-5 closed; S-2 and S-3 need a key |
+| **AC-10** | Spikes S-1 to S-5 are closed: each section in §8 records its outcome and the requirements it names are updated. | §8 | S-1 to S-5 closed |
 | **AC-11** | No embedding control on the page; with no API key at all, both RAG tools still return results; local storage has no embedding keys after migration. | FR-8.4, FR-10 | Met (page and migration test; RAG without a key checked in S-1, RAG code unchanged) |
-| **AC-12** | `public/iconsRagToolContents.zip` is gone, the build passes, the icon tools still work, and the README describes the icon catalog. | FR-11 | File and README done; icon tools still to be checked in Penpot |
+| **AC-12** | `public/iconsRagToolContents.zip` is gone, the build passes, the icon tools still work, and the README describes the icon catalog. | FR-11 | Met. In Penpot (2026-12-30, build 17:23:20Z of `c9e1867`, Luna): the Drawer found and drew icons of Phosphor, Tabler and Lucide at 48 px |
 
 ## 10. Formal verification
 
@@ -350,7 +350,7 @@ A passing bounded check is evidence, not proof. The bounds are those in the tabl
 
 ## 11. Suggested phasing
 
-1. Finish S-2 and S-3 with an API key (§8), then fill in the default-model table (FR-4.2a).
+1. Done 2026-12-30: S-2 and S-3 with an API key (§8), and the default-model table (FR-4.2a).
 2. Settings store: primary provider and image override, per-provider fetching and defaults, removal of the embedding setting, migration (FR-3 to FR-8, FR-10), with unit tests.
 3. Setup page: provider cards, key step with automatic checking, model rows, summary state (FR-1, FR-2, FR-4, FR-6).
 4. Unlock the tabs on the new rule and fix the copy (FR-6.4, FR-9).
@@ -378,4 +378,4 @@ Tests (all pass; full suite 44 files, 1617 tests):
 - `src/stores/__tests__/aiSetupLogic.test.js`: parsing, default table and fallback, provider-in-use rules, migration cases.
 - `src/stores/__tests__/settingsStore.aiSetup.test.js`: AC-1 to AC-7 scenarios on the real store with mocked OpenAI and OpenRouter, plus a model-based test: 300 seeded random sequences of 25 actions (choose provider, edit key, check key, override images, pick models, edit a key while its check is running), asserting the `all_inv` invariants of `specs/quint/srs4_ai_setup.qnt` after every step. This ties the Quint model to the code; it is bounded random testing, not proof.
 
-Still open: S-2 (default IDs with a real key, one agent turn per text default), S-3 (Illustrator transcript), AC-8 keyboard-only pass, AC-12 icon tools checked in Penpot.
+Still open: AC-8 typing a key by keyboard.

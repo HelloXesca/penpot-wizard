@@ -3,7 +3,7 @@
 **Document ID:** SRS-19
 **Title:** A panel, opened from the chat header, that shows the pages and layers of the open Penpot file as a tree, with expand and collapse, and a button per node that takes the user to that part of the design
 **Version:** 0.3
-**Status:** Implemented, merged to `main` (PR #21, `760c4b9`). Decisions D-1 to D-4 confirmed by the product owner. v0.3 (branch `fix/file-tree-header-icon`, not yet merged): the panel is renamed "Diagnosis" and the header button uses a stethoscope icon (D-5)
+**Status:** Implemented, merged to `main` (PR #21, `760c4b9`). Decisions D-1 to D-4 confirmed by the product owner. v0.3 (branch `fix/file-tree-header-icon`, not yet merged): the panel is renamed "Diagnosis" and the header button uses a stethoscope icon (D-5). Checks V-1 to V-4 passed in Penpot on 2026-12-30 (§8.1)
 **Last updated:** 2026-12-20
 
 ## 1. Purpose
@@ -115,10 +115,10 @@ Users and agents talk about "the header of the pricing board" or "the card compo
 | D-5 | The panel is renamed "Diagnosis" (it is to become the diagnostics tab) and its header button uses a stethoscope ("doctor") icon. User-facing texts only; code names (`fileTree*`, `FileTreePanel`, `GET_FILE_TREE`) and the Quint model are unchanged. Requested by the product owner on 2026-12-20 | Confirmed |
 
 ### 8.1 Checks to do in Penpot (manual)
-- **V-1** Open the panel on a file with several pages: all pages listed, current page expanded, order matches Penpot's layers panel.
-- **V-2** Go to a layer on another page: Penpot opens the page, selects and zooms to it.
-- **V-3** Delete a layer in Penpot, then go to it from the (stale) tree: the notice appears; Refresh removes it.
-- **V-4** A file with more than 2000 layers shows the truncated note and the top levels of every page.
+- **V-1** Open the panel on a file with several pages: all pages listed, current page expanded, order matches Penpot's layers panel. **Pass (2026-12-30).**
+- **V-2** Go to a layer on another page: Penpot opens the page, selects and zooms to it. **Pass (2026-12-30).** With Enter on the go-to button: page opened, layer selected, centred, zoom 309%.
+- **V-3** Delete a layer in Penpot, then go to it from the (stale) tree: the notice appears; Refresh removes it. **Pass (2026-12-30).** "Couldn't go to "To delete". It may have been deleted or moved. Refresh to update the tree."
+- **V-4** A file with more than 2000 layers shows the truncated note and the top levels of every page. **Pass (2026-12-30).** 5,200 layers: "Showing the first 2000 layers", with the top levels of all 5 pages. Remark: with one layer left out the text says "1 more layers".
 
 ## 9. Acceptance criteria
 

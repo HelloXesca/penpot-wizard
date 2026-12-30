@@ -22,6 +22,7 @@ import { withTypeOn } from '@/utils/guardrailSettings';
 
 // Model ids are stored exactly as OpenAI returns them (see buildOpenaiModels).
 const DEFAULT_E2E_MODEL = 'gpt-4o-mini';
+export const NO_SEED_KEY = 'e2e-no-seed';
 const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
 
 const clean = (value) => (value || '').trim();
@@ -29,6 +30,8 @@ const clean = (value) => (value || '').trim();
 export function seedE2ESettings() {
   // Fail closed: a build that is served from anywhere else must not use the inlined keys.
   if (!LOCAL_HOSTS.includes(globalThis.location?.hostname)) return false;
+  // A check of what is kept over a reload sets this, so that the seed does not write over it.
+  if (globalThis.localStorage?.getItem(NO_SEED_KEY) === '1') return false;
 
   const keys = {
     openai: clean(import.meta.env.VITE_E2E_OPENAI_KEY),

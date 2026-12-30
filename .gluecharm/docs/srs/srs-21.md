@@ -3,7 +3,7 @@
 **Document ID:** SRS-21
 **Title:** The Diagnosis panel (SRS-19, renamed in v0.3) gets a "By surface" view that nests layers inside the shape that visually encloses them, a summary per screen, probable roles (button, card, area), flags for common problems, and a restrained use of colour so the richer tree stays easy to scan
 **Version:** 0.12
-**Status:** Built, awaiting manual check in Penpot. Decisions D-1 to D-22 confirmed by the product owner on 2026-12-20 (D-8 and D-9 after part 1; D-10 to D-13 answer Q-1 to Q-4 on 2026-12-21; D-14 to D-21 on 2026-12-21; D-22 on 2026-12-21)
+**Status:** Built. Checked by hand in Penpot on 2026-12-30 (end of §11.1): passes, except the crops of boards with a shadow or with overflow that is not clipped, and the reduced motion check was not run live. Decisions D-1 to D-22 confirmed by the product owner on 2026-12-20 (D-8 and D-9 after part 1; D-10 to D-13 answer Q-1 to Q-4 on 2026-12-21; D-14 to D-21 on 2026-12-21; D-22 on 2026-12-21)
 **Last updated:** 2026-12-21
 **Depends on:** SRS-19 v0.3 (Diagnosis panel, `GET_FILE_TREE`), branch `fix/file-tree-header-icon`
 
@@ -373,6 +373,14 @@ Part 1 (plugin read and pure panel functions) is built. Part 1b (the data side o
 
 Part 2 left for a hand check in Penpot (jsdom has no layout): at 320 px, both themes, a deep stack row with role, "not grouped", "+N stacked" and a flag dot still shows the go-to button; the summary wraps; the two bars fit; the dashed guide is soft; focus rings are visible. Part 3 left for a hand check in Penpot: thumbnails load while scrolling, the row and the go-to button hold at 320 px in both themes, the preview stays inside the panel, the pulse stops with reduced motion. D-22 left for a hand check in Penpot: crops align with the canvas for a board with and without clip, with a stroke and with a shadow; a 1440-wide screen; small buttons.
 
+Result of these checks, 2026-12-30, build 16:20:07Z of `93ccae0`:
+
+| Check | Result |
+|---|---|
+| a) Rows at 320 px, both themes | **Pass with a remark.** Go-to stays visible, the summary wraps, both bars fit, guides are dashed and soft, focus rings are visible. In a deep stack row the chips shrink to 22 to 27 px, so their text cannot be read, and the role and "not grouped" chips have no title |
+| b) Thumbnails and preview | **Pass.** Thumbnails load while scrolling; the preview opened with Space stays inside the panel (right edge 280 of 320 px, bottom 649 of 655 px) and Escape closes only the preview. **Reduced motion not run live:** the setting did not reach the panel's frame; the CSS rule that stops the pulse is there |
+| c) Crops (D-22) | **Pass** for boards that clip (with and without overflow), an outer and a centred stroke, a 1440 px screen, a 1440 x 3000 px screen and buttons of 80 x 32 and 24 px: edges at most about 0.3 px off in the design (1.2 px on the 3000 px screen). **Fail** for a board that does not clip and has overflow, and for a board with a shadow: the size matches no padding, so the fallback applies and the rows keep their own thumbnail (FR-8.11) |
+
 ### 11.2 Resolved during implementation
 
 - **A-1** A rotated layer (`rotation % 180 !== 0`) whose `bounds` read fails or is not finite gets no `box`. There is no fallback to the unrotated `x`/`y`. A non-finite `rotation` counts as 0. A rotated layer reads `rotation` and `bounds` only.
@@ -481,6 +489,6 @@ Part 2 left for a hand check in Penpot (jsdom has no layout): at 320 px, both th
 - **OQ-13** (A-47) Changing page inside Penpot (not through the panel) leaves the panel's current page stale; requests fail until Refresh.
 - **OQ-14** Answered by D-17 (no toggle). Was: (A-50) The toggle is hidden in Layers. Alternative: show it disabled.
 - **OQ-15** Answered by D-17 (no toggle). Was: (A-44) Thumbnails stay in memory while the toggle is off. Alternative: drop them on off.
-- **OQ-16** (D-22, A-60) What Penpot returns when a board is exported (whether a non-clipping board's PNG includes overflow, how sizes are rounded) is not known. When the size matches no padding the screen counts as failed and its rows keep their own thumbnails. Needs a hand check in Penpot.
+- **OQ-16** (D-22, A-60) What Penpot returns when a board is exported (whether a non-clipping board's PNG includes overflow, how sizes are rounded) is not known. When the size matches no padding the screen counts as failed and its rows keep their own thumbnails. **Answered on 2026-12-30:** the PNG of a non-clipping board includes the overflow (a 400 x 600 px board with 70 px of overflow gave 470 x 600 px). A shadow or a layer blur makes the picture larger than `paddingCandidates` expects (numbers in SRS-15 §8.8, L-6).
 - **OQ-17** (D-22, FR-8.10) A screen PNG of up to 2048 px travels through the plugin message channel in a batch with up to 5 other ids. A slow export could hit the 20 s transport timeout and fail the whole batch until Refresh (A-46). Alternative: send screen images in a batch of their own.
 - **OQ-18** (D-22, FR-8.10) On a tall screen the 2048 px cap lowers the scale (1440 × 3000 gives 0.68), so a 120 × 40 button crop is about 82 × 27 px shown in a 160 px preview. Alternative: a higher cap, or tiling.

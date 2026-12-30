@@ -3,7 +3,7 @@
 **Document ID:** SRS-29
 **Title:** Hide Diagnosis, Conversation history and New conversation in the chat header while Settings is open
 **Version:** 0.4 (FR-3.3: focus after opening a conversation)
-**Status:** Approved for implementation by the product owner on 28 December 2026 (D-1: right corner). Implemented on 29 December 2026, on `develop`. Not yet checked in a real browser or inside Penpot (§6). Formal model written and checked (§8)
+**Status:** Approved for implementation by the product owner on 28 December 2026 (D-1: right corner). Implemented on 29 December 2026, on `develop`. Checked in Penpot on 30 December 2026 (§6): everything passes. The title that stayed "Close settings" after a click was repaired and passed the same day. Formal model written and checked (§8)
 **Last updated:** 2026-12-30
 **Author:** drafted by an AI agent for the product owner
 **Depends on:** SRS-19 (header buttons, one panel at a time)
@@ -70,7 +70,14 @@ The tests are in `src/components/Chat/Header/__tests__/Header.settings.test.jsx`
 
 `npm run test:all` passed on 29 December 2026 with Node 26.15.1, the major version in `.nvmrc`.
 
-Still to check by hand in Penpot: the right-corner position (D-1), the buttons coming back after the real animation, the title when the header moves under a still pointer, and opening Settings with a real Enter or Space key.
+Checked by hand in Penpot on 2026-12-30 (build 16:14:56Z of `93ccae0`):
+
+| Check | Result |
+|---|---|
+| a) Right corner (D-1) | Pass. The button is 32 x 32 px, from x 432 to 464 in a 480 px panel, and also in the right corner at 320 px |
+| b) Buttons after the real animation | The buttons come back in the right order after about 0.3 s. **Fail for the title:** after closing with a click and a still pointer it stays "Close settings" until the pointer moves (`src/components/Chat/Header/Header.jsx`, about line 56). *Repaired since; checked again the same day: passes* |
+| c) Title when the header moves under a still pointer | Pass. Settings was opened with a key press while the pointer rested on the header |
+| d) Real Enter and Space | Pass. Both open Settings, focus goes to "Close settings" and the ring is visible |
 
 ## 7. Decisions
 
