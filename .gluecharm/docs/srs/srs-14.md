@@ -3,7 +3,7 @@
 **Document ID:** SRS-14
 **Title:** Show what each agent and each conversation has cost, using the cost OpenRouter returns with every call and, for OpenAI, an estimate from token counts and OpenRouter's public price list
 **Version:** 0.5 (implemented 2026-12-20)
-**Status:** Implemented, merged to `main` (PR #19, `27383b6`). D-1 decided; D-2 to D-5 implemented as proposed (to confirm, product owner). Open: Spike S-1 and V-1 to V-4 (need real keys and Penpot)
+**Status:** Implemented, merged to `main` (PR #19, `27383b6`). D-1 decided; D-2 to D-5 implemented as proposed (to confirm, product owner). Spike S-1 run 2026-12-30 except BYOK and the comparison with OpenAI's usage page (§9.1). Open: V-1 to V-4
 **Last updated:** 2026-12-20
 
 ### Changes from version 0.4 (implementation)
@@ -206,6 +206,19 @@ With a real key for each provider, in the panel:
 4. OpenRouter `:free` model: is `cost` 0 or missing?
 5. OpenAI Responses API, streaming: `usage.inputTokenDetails.cacheReadTokens` and `outputTokenDetails.reasoningTokens` in `finish-step`.
 6. Images: does OpenRouter's image reply carry `usage.cost`? Does OpenAI's `generateImage` return `usage` for every `gpt-image-*` model in the table, and does the cost from FR-3.7 match OpenAI's usage page?
+
+**Results (2026-12-30).** With real keys, `gpt-6-luna` unless named; step 2 also from the panel in Penpot.
+
+| Step | Result |
+|---|---|
+| 1 | Yes. `usage.cost` is in every `finish-step`, in USD |
+| 2 | The `gen-…` id is in the first raw chunk (1.6 to 3.7 s after sending). A stopped stream ends without it. The panel may read `/api/v1/generation`. The cost was there 8 s after the stop in one run and between 10 and 15 s in the other; before that the answer is 404 |
+| 3 | **Not run:** there is no BYOK key |
+| 4 | `cost` is there and is 0 (2 models) |
+| 5 | Yes, both numbers are in `finish-step` |
+| 6 | OpenRouter's image reply has `usage.cost` ($0.0341 for one 1,024 px picture). OpenAI returns `usage` (12 tokens in, 824 out, $0.0248 by FR-3.7), tried with one model. **Not compared** with OpenAI's usage page, which needs a sign-in |
+
+**Meaning.** FR-2 and FR-3 stay. The fallback of FR-2.4 (an `unknown` entry and a "+") still applies to stopped steps. It can be removed for most of them by reading the id from the first raw chunk (`includeRawChunks`). The lookups after 2, 5 and 15 s (`usageRecorder.js`) are only just late enough: one more at about 30 s would be safer.
 
 ### 9.2 Checks in Penpot
 - **V-1** A turn with the director and one specialist on OpenRouter: the breakdown has two rows, and the total matches the OpenRouter activity page for those generations within $0.0001.

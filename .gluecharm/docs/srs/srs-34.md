@@ -3,7 +3,7 @@
 **Document ID:** SRS-34
 **Title:** Less waiting between the message and the finished screens
 **Version:** 0.4
-**Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4); the baseline has not been run, and nothing has been tried in Penpot. The three formal models pass (§9.3)
+**Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4); the baseline has not been run. The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3)
 **Changed in 0.4:** what `agent-run` records and how the four prompts are kept (§2.2, FR-1); the order of the runs and the name of the test page (FR-1.3); columns of §10
 **Changed in 0.3:** the estimate for ten screens now covers every improvement, also workers and provider settings (§4); a test of scripts on full pages (S-9)
 **Changed in 0.2:** what other projects do with decision models and what we tried ourselves (§2.3, §2.4), fixes without the model (FR-9), edits by goal (FR-10), fast edits (FR-11), and a list of later ideas (§6.3). FR-2 to FR-8 are unchanged
@@ -55,7 +55,7 @@ The runs of 18 December are older than several fixes (Drawer in code mode, no de
 - **Scripts.** One script runs at a time. A second one waits 5 s and is then refused with `Busy` (`src/codeMode/config.js:48`, `src/codeMode/runScript.js`).
 - **Text.** Every piece of streamed text redraws the whole answer (`src/utils/streamingMessageUtils.js`). A new message redraws every message (`MessageHistory.jsx`).
 - **Knowledge base.** Two searches at once load the same guide twice. Each of the two guides loads its own copy of the search model (`src/utils/ragUtils.js`). Files are unpacked with `pako`; the browser's `DecompressionStream` took 44 to 54 ms against 99 to 121 ms (Chromium in a container, 5 runs per file).
-- **Measuring.** Every `agent-run` reply of the E2E build has `speed`, one record of the first turn (`src/e2e/speedRecord.js`): the values of FR-1.1, and the number of shapes at the top of the page before and after. With `speed: 'A'` to `'D'` the reply is `{ ok, speed }` only, so it holds no message or design content, and the run is kept in the browser (last 60). `speed-summary` gives the median, every value and a line for §10; `speed-clear` empties the list. `speed-spike` checks the probe, the script queue and D's screen without a model.
+- **Measuring.** Every `agent-run` reply of the E2E build has `speed`, one record of the first turn (`src/e2e/speedRecord.js`): the values of FR-1.1, and the number of shapes at the top of the page before and after. A speed run starts only when the page probe answers and the page's name starts with `E2E-speed`; C also needs the board "1 Dashboard", and is refused with `clean`. With `speed: 'A'` to `'D'` the reply is `{ ok, speed }` only, so it holds no message or design content, and the run is kept in the browser (last 60). `speed-summary` gives the median, every value and a line for §10; `speed-clear` empties the list. `speed-spike` checks the probe, the script queue and D's screen without a model.
 
 ### 2.3 What other projects do with decision models
 
@@ -108,7 +108,7 @@ From the browser model spike of 26 December (branch `spike/browser-ai-models`, `
 - `gpt-6-luna` answered 4 questions about a picture in 0.3 s (median) through our own `decisionClient.js`. The OpenRouter route, and so Jev, has never been tried.
 - Penpot gives the plugin's iframe only clipboard permissions, so the plugin cannot use the microphone.
 
-**Not known yet:** whether a decision model understands edits well enough (S-6), and whether the copy predicts what Penpot does (S-7).
+**Tried since, on 2026-12-30 (§6.2.1):** a decision model understands clear edits well enough on labels written by an agent (S-6), and the copy gave the same score as Penpot on half of the screens, to be repeated after a repair (S-7).
 
 ## 3. Scope
 
@@ -157,7 +157,7 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
   - **C, an edit:** a change of colour and spacing on the result of A, sent to the Modifier
   - **D, fix findings:** the message of "Ask the agent to fix these" for the Search Results screen (`srs17Fixtures.js`), sent to PenpotWizard
   - The texts are in `src/e2e/speedPrompts.js`. D's text holds shape ids, so it is made at run time: the run draws the screen, checks the page and takes the text of the button
-- **FR-1.3** Each prompt runs 3 times before and 3 times after a phase that affects it, with the same model, level, Penpot version and an empty test page (for D, a page with only that screen). The median and all values are written in §10. The test page's name starts with `E2E-speed`; only such a page can be emptied by the run (`clean: true`). C edits what A left, so the runs are A, C, A, C, A, C. A, B and D start on an empty page, C refuses an empty one.
+- **FR-1.3** Each prompt runs 3 times before and 3 times after a phase that affects it, with the same model, level, Penpot version and an empty test page (for D, a page with only that screen). The median and all values are written in §10. The test page's name starts with `E2E-speed`; only such a page can be emptied by the run (`clean: true`). C edits what A left, so the runs are A, C, A, C, A, C. A, B and D start on an empty page, C on a page with the board of A. A turn stopped by the user, also during the automatic review, counts as failed; the record says if a review ran (`reviewed`).
 - **FR-1.4** The records hold times, counts and names of tools. They hold no message, design content or key, and stay on the computer. Production builds do not contain the extra recording.
 - **FR-1.5** The runs use the product owner's key and cost money, so each round starts only after they agree. On 30 December 2026 they agreed to paid runs within a budget.
 
@@ -424,6 +424,44 @@ Also an estimate:
 | S-8 | Can a decision model choose the parts of a whole screen well enough? | First idea of §6.3 |
 | S-9 | How much slower do scripts get as the page fills? The same script with 0, 500, 1,000 and 2,000 plain shapes on the page, and how much of that is our own listing of shapes (T6 of the runtime testing plan) | FR-8 |
 
+### 6.2.1 Results of the trials (2026-12-30)
+
+Tried 2026-12-30 in Penpot (Chrome, e2e build of `62bb33c` plus the trial steps in `src/e2e/panelTrials.js`). Model `gpt-6-luna` at every level. File "E2E speed and trials", made for this.
+
+| ID | Result | What it means for the build |
+|---|---|---|
+| Recording (FR-1) | **Pass.** The first shape is seen about 0.1 s after it is drawn (3 runs). Waiting and running time of two scripts are kept apart (the second waited 1,171 ms, as long as the first ran). `clear` works on an `E2E-speed` page and refuses on another page, where the shape stayed. The page of prompt D is drawn with 25 warnings and a request text of 5,285 characters. Every key has a value or a null that can be explained; agent rows add up to the totals; no prompt text is kept. Against the panel's Usage the record is short by exactly the greeting (52,103 tokens in), which it leaves out on purpose. A run that delegates gives the sub-agent its own row (5 steps, 2 scripts, both credited to it) | The baseline of FR-1.3 can be run |
+| S-1 | **Pass.** The search model is Universal Sentence Encoder Lite, Apache 2.0, about 28.4 MB in 9 files. It is sent with `max-age=0`, so today it is downloaded again in each session. 25 MB in Cache API and in IndexedDB were both still there after a reload of Penpot, read back in 27 and 39 ms. The browser does not promise to keep them (`persisted` is false) | FR-7.3 and AC-13 can be built, with a download when the copy is gone. Tried on `localhost` only |
+| S-2 | **Pass.** During a script that drew 120 shapes on board A (3 runs), the layout check, the page check, reading a shape and an image request on board B gave the same results as alone, and A was complete. The three small reads took 7 to 26 ms. `look-at` waits for the script: 6.8 to 7.3 s, against 2.3 to 2.5 s alone. During a script without pauses, small reads wait too (about 3.5 s) | Phase 3 (FR-8) may be built. Pictures of one Drawer wait for the scripts of the others |
+| S-5 | **Seen on the way:** 90 to 95% of the input came from the provider's cache (4 runs) | Fewer steps save more time than shorter requests |
+| S-6 | **Pass, with labels by an agent.** See the table below | Phase 6 may be built on this evidence, after the product owner has checked the labels (AC-26) and said yes to D-11 |
+| S-7 | **Measured as far as possible** (FR-9 is not built). 10 screens: the copy and the real page scored the same on 5. On the other 5, all with auto layout, the real page had fewer warnings than the copy said (for example 6 became 4), and twice one hint more. On a dashboard drawn by an agent (122 shapes): 54 warnings before, 37 on the copy, 40 on the real page. No page became worse than before. Planning took 3 to 25 ms for 28 to 30 shapes and **1,544 ms for 122 shapes with 20 fixes** | Phase 5 can be built. FR-9.6 is needed: the copy is not exact with auto layout. The 300 ms of FR-9.4 does not hold on a full screen with one sequence, so the time limit must cut the search short. **Limit of this trial:** the reading of the real page asked for a wait for layout, which does not work today (SRS-15, FR-21.2, fault of 2026-12-30); only the wait for the save lay between writing and reading. Some of the differences with auto layout may come from that, so repeat S-7 after the repair. Not tried: 4 sequences side by side and putting back (AC-27 stays open) |
+| S-9 | **Scripts get 3.2 times slower** from an empty page to 2,000 plain shapes. See the table below | Ten screens are slower at the end than at the start, but much less than the components of §5 |
+
+**S-9.** A script that draws a board with 40 rectangles and waits for layout; median of 5. "Our listing" is `findShapes()`, which `scriptRunner.js` calls before and after each script.
+
+| Shapes on the page | Script (ms) | Drawing alone (ms) | One listing (ms) | Our two listings, share of the script | Script that does nothing (ms) |
+|---|---|---|---|---|---|
+| 0 | 607 | 331 | 6 | 2% | 111 |
+| 500 | 904 | 417 | 75 | 17% | 266 |
+| 1,000 | 1,271 | 562 | 145 | 23% | 405 |
+| 2,000 | 1,931 | 884 | 290 | 30% | 694 |
+
+The first three script times are worked out: the time of the 6 listings that the trial script made itself is taken off. The same sum gives 1,927 ms for 2,000 shapes, and 1,931 ms was measured without them.
+
+**S-6.** 100 edits in English and Spanish on 10 invented screens with numbered shape tables. **An agent wrote the edits and the labels, not a person**, and the messages are tidy. 50 edits set the limits; then the limits were frozen and 50 others, on other screens, checked them (40 that Fast edits could take, 10 that it must leave).
+
+| Model and route | Taken | Right, of those taken | Median / longest time | Cost of 50 |
+|---|---|---|---|---|
+| Luna, OpenAI | 28 (56%) | 28 | 201 / 580 ms | $0.0122 |
+| Luna, OpenRouter | 28 (56%) | 28 | 276 / 594 ms | about the same |
+| Jev, OpenRouter | 26 (52%) | 26 | 191 / 525 ms | $0.0045 |
+| Jev, OpenRouter's `v1` address | 23 (46%) | 23 | 182 / 317 ms | about the same |
+
+With 28 of 28 right, the true share is above about 90% with 95% confidence; it does not prove 95%. Lists of 100 and 200 shapes were accepted and answered rightly. Limits, Luna: operation 0.95, shape 0.75, goal 0.95, amount 0.85, colour 0.5, edge 0.9, alike 0.95; several, words and deletes at most 0.05. Jev: operation 0.9, shape 0.7, goal 0.95, amount 0.55, colour 0.9, edge 0.95, alike 0.95; several and words at most 0.1, deletes at most 0.05.
+
+**A cause of slow drawing that is not in this SRS.** A script that makes a text takes about 3 s longer than it needs to: 3,269 ms, against 300 ms when the same script ends with `await penpot.waitForLayoutUpdate(3000)` (median of 5). `scriptRunner.js:744` waits for the save without first waiting for layout. In a run of A this was about 15 to 18 s of 77 to 104 s. Proposed: wait for layout, with a limit, before the wait for the save.
+
 ### 6.3 Later ideas
 
 Not planned and not required. Kept here so that they are not lost.
@@ -557,7 +595,7 @@ npm run test:formal:srs34
 
 ## 10. Results
 
-Filled in by FR-1.3. Nothing has been measured yet.
+Filled in by FR-1.3. The baseline has not been run yet; the trial runs are below the table.
 
 The rows come from the `row` text of `speed-summary`. A `+` after a cost means that the price of at least one call is not known. Failed runs are left out of the numbers.
 
@@ -567,3 +605,12 @@ The rows come from the `row` text of `speed-summary`. A `+` after a cost means t
 | Baseline | B | | | | | | | | | |
 | Baseline | C | | | | | | | | | |
 | Baseline | D | | | | | | | | | |
+
+**Trial runs, 2026-12-30.** Made to try the recording, not the baseline. Level Low, `gpt-6-luna`.
+
+| Prompt | First output | First shape | Total | Steps | Input / cached / output tokens | Script run | Cost (USD) |
+|---|---|---|---|---|---|---|---|
+| A | 1.2 s | 18.0 s | 103.8 s | 16 | 331,173 / 309,162 / 9,790 | 21.7 s | 0.0107 |
+| A | 1.0 s | 16.8 s | 77.3 s | 11 | 210,726 / 191,671 / 7,454 | 17.7 s | 0.0080 |
+| A | 1.3 s | 21.4 s | 70.5 s | 10 | 180,515 / 162,414 / 7,445 | 11.9 s | 0.0076 |
+| C | 0.9 s | none (it edits inside a board) | 91.2 s | 13 | 1,277,816 / 1,216,470 / 6,142 | no scripts | 0.0229 |

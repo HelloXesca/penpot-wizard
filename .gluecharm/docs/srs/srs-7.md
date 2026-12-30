@@ -3,7 +3,7 @@
 **Document ID:** SRS-7
 **Title:** A small picker in the message box (Ultra, High, Medium, Low) chooses the model for each message, and Settings chooses which model each level uses
 **Version:** 0.2 (implemented 2026-12-19)
-**Status:** Implemented, pending Spike S-1 and the checks in Penpot (§8.2)
+**Status:** Implemented; Spike S-1 passed 2026-12-30 (§8.1). Pending: the checks in Penpot (§8.2)
 **Last updated:** 2026-12-19
 
 ---
@@ -124,7 +124,16 @@ This SRS adds an **intelligence level** that the user picks for each message fro
 
 **Exit:** a table of provider, tier, id and date checked in this section, and a passing tool-calling turn per id. **Updates:** FR-3.1, AC-4.
 
-**Status:** not run (needs real keys).
+**Status:** run 2026-12-30 with real keys, outside Penpot. **Pass:** FR-3.1 finds a model for every tier, and one tool-calling turn passed with each of the 8 ids (1.1 to 6.3 s). No fallback is needed.
+
+| Tier | OpenAI (95 ids) | OpenRouter (460 ids) |
+|---|---|---|
+| Low | `gpt-6-luna` | `openai/gpt-6-luna` |
+| Medium | `gpt-6.1-terra` | `openai/gpt-6.1-terra` |
+| High | `gpt-6.2-sol` | `openai/gpt-6.2-sol` |
+| Ultra | `gpt-6.3-astra` | `openai/gpt-6.3-astra` |
+
+Ids with an ending, such as `-pro`, `-healthcare` and `:batch`, are in the lists and are rightly not picked.
 
 ### 8.2 Checks to do in Penpot
 

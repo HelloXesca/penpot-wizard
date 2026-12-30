@@ -2,8 +2,10 @@
 // are kept. Pure: everything comes in as arguments. A record holds times, counts, ids of agents, models
 // and tools, and error types. Never a message, design content or a key.
 import { hasKnownCost } from '@/utils/usageLedger';
+import { lintLevel } from '@/utils/guardrailRouting';
 
 const RUN_SCRIPT = 'run-script';
+const DELEGATE = 'send-query-to-agent';
 const TOKEN_KEYS = ['inputTokens', 'cachedInputTokens', 'outputTokens', 'reasoningTokens'];
 export const SPEED_RUNS_KEY = 'e2e_speed_runs';
 export const SPEED_RUNS_CAP = 60;
@@ -16,32 +18,62 @@ const idOf = (c) => c.toolCallId || c.id;
 const callsIn = (e) => (Number.isInteger(e.calls) && e.calls > 0 ? e.calls : 1);
 const sum = (list, f) => list.reduce((n, x) => n + (f(x) || 0), 0);
 
-/** Every call with the agent that made it. */
+/**
+ * The agent a call gave work to, or null. The tool is always send-query-to-agent with the target in its
+ * input (agentsTools.js). A refused or invalid call reached no agent: its output is a failure with no
+ * error text, and it has no calls of its own.
+ */
+function delegatedTo(call, agentIds) {
+  const target = call.input?.agentId;
+  if (nameOf(call) !== DELEGATE || !agentIds.has(target)) return null;
+  const notRun = !call.toolCalls?.length && call.output?.success === false && typeof call.output.payload !== 'string';
+  return notRun ? null : target;
+}
+
+/** Every call with the agent that made it, and the agent it gave work to. */
 function walk(calls, agentId, agentIds, out = []) {
   for (const c of calls ?? []) {
-    out.push({ call: c, agentId });
-    const name = nameOf(c);
-    walk(c.toolCalls, agentIds.has(name) ? name : agentId, agentIds, out);
+    const target = delegatedTo(c, agentIds);
+    out.push({ call: c, agentId, target });
+    walk(c.toolCalls, target ?? agentId, agentIds, out);
   }
   return out;
 }
 
+/**
+ * The finding keys that are still left (prompt D): issues and warnings, also the dismissed ones, which
+ * the page check no longer lists. Dismissing one fixes nothing.
+ */
+export const lintKeysOf = (view) => [
+  ...view.issues, ...view.warnings, ...view.dismissed.filter((f) => lintLevel(f) !== 'hint'),
+].map((f) => f.key);
+
 const counted = (e) => hasKnownCost(e) || (Number.isFinite(e.cost) && Number.isInteger(e.calls));
 const usdOf = (entries) => (entries.some(counted) ? sum(entries.filter(counted), (e) => e.cost) : null);
 
-function agentRows({ agentId, totalMs, all, agentIds, callTimes, usageEntries }) {
+function agentRows({ agentId, totalMs, all, callTimes, usageEntries, holders }) {
   const rows = new Map();
   const row = (id) => {
     if (!rows.has(id)) rows.set(id, { agentId: id, runs: 0, totalMs: null });
     return rows.get(id);
   };
-  const top = row(agentId);
-  top.runs = 1;
-  top.totalMs = num(totalMs);
-  for (const { call } of all) {
-    const name = nameOf(call);
-    if (!agentIds.has(name)) continue;
-    const r = row(name);
+  // Who held the conversation: one agent for the whole turn, or each in turn after a handover.
+  const held = holders.filter((h, i) => i === 0 || h.agentId !== holders[i - 1].agentId);
+  if (held.length < 2) {
+    const top = row(agentId);
+    top.runs = 1;
+    top.totalMs = num(totalMs);
+  } else {
+    held.forEach((h, i) => {
+      const r = row(word(h.agentId) ?? 'unknown-agent');
+      const end = held[i + 1]?.start ?? totalMs;
+      r.runs += 1;
+      r.totalMs = (r.totalMs ?? 0) + Math.max(0, end - (i === 0 ? 0 : h.start));
+    });
+  }
+  for (const { call, target } of all) {
+    if (!target) continue;
+    const r = row(target);
     r.runs += 1;
     const times = callTimes?.get(idOf(call));
     if (times) r.totalMs = (r.totalMs ?? 0) + Math.max(0, (times.end ?? totalMs) - times.start);
@@ -82,13 +114,14 @@ function scriptRows({ agentId, all, scriptTimings }) {
 
 /** One run (SRS-34 FR-1.1). Every key is always there; what is not known is null. */
 export function buildSpeedRecord({
-  prompt = null, agentId, level = null, ok, errorType = null, totalMs, firstOutputMs = null,
-  firstShape = null, callTimes = null, calls = [], agentIds = [], usageEntries = null,
+  prompt = null, agentId, level = null, ok, errorType = null, reviewed = false, totalMs, firstOutputMs = null,
+  firstShape = null, callTimes = null, messages = [], holders = [], agentIds = [], usageEntries = null,
   scriptTimings = null, page = null, edit = null,
 }) {
   const ids = new Set(agentIds);
   const top = word(agentId) ?? 'unknown-agent';
-  const all = walk(calls, top, ids);
+  // each message's calls are its own agent's; `agentId` is the one the run started with
+  const all = messages.flatMap((m) => walk(m.toolCalls, word(m.agentId) ?? top, ids));
   const scripts = scriptRows({ agentId: top, all, scriptTimings });
   const toolNames = {};
   for (const { call } of all) toolNames[nameOf(call)] = (toolNames[nameOf(call)] ?? 0) + 1;
@@ -101,11 +134,12 @@ export function buildSpeedRecord({
     models: [...new Set(entries.map((e) => word(e.modelId)).filter(Boolean))],
     ok: ok === true,
     errorType: word(errorType),
+    reviewed: reviewed === true,
     firstOutputMs: num(firstOutputMs),
     firstShapeMs: num(firstShape?.ms),
     firstShapeSource: Number.isFinite(firstShape?.ms) ? firstShape.source : null,
     totalMs: num(totalMs),
-    agents: agentRows({ agentId: top, totalMs, all, agentIds: ids, callTimes, usageEntries }),
+    agents: agentRows({ agentId: top, totalMs, all, callTimes, usageEntries, holders }),
     tokens: Object.fromEntries(TOKEN_KEYS.map((k) => [k, usageEntries ? sum(entries, (e) => e[k]) : null])),
     cost: {
       usd: usdOf(entries),

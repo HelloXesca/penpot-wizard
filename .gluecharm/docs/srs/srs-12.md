@@ -3,7 +3,7 @@
 **Document ID:** SRS-12
 **Title:** The names of the objects selected in Penpot appear under the message box, and the agent receives them with the user's message, so the user can click an object and ask for a change to it
 **Version:** 0.2 (implemented 2026-12-19)
-**Status:** Implemented, not committed. Pending Spike S-1 and the checks in Penpot (V-1 to V-4)
+**Status:** Implemented. Spike S-1 passed 2026-12-30 (§8.1). Pending: the checks in Penpot (V-1 to V-4)
 **Last updated:** 2026-12-19
 
 ### Changes from version 0.1 (implementation)
@@ -160,7 +160,30 @@ With this SRS, the user clicks the object in Penpot, and its name appears under 
 
 **Exit:** a table of action, event fired (yes/no) and selection, in this section. **Updates:** FR-7.3 to FR-7.5, R-1, the `deleteShape` action in the model (§10).
 
-**Status:** not run.
+**Results (2026-12-30).** Tried 2026-12-30 in Penpot (Chrome, e2e build of `62bb33c` plus the trial steps in `src/e2e/panelTrials.js`). The log is what reaches the panel, so the times hold the 50 ms grouping of FR-1.4. Canvas actions were sent as pointer events by a script, keys as real key presses; one run of each action.
+
+| Action | Message? | Selection then | Time |
+|---|---|---|---|
+| Click | Yes | The object | 157 ms |
+| Shift-click a second one | Yes | Both | 151 ms |
+| Click empty canvas | Yes | Empty | 94 ms |
+| Click an object in a group | Yes | The group | 126 ms |
+| Double-click into the group | Yes, two | The group, then the object in it | 219 ms for the second |
+| Marquee | Yes, already while dragging | One, then both | before the button is let go |
+| Double-click a text and type | Yes, once, at the start | The text object; typing sends nothing | 126 ms |
+| Escape while editing | No | Stays the text | |
+| Escape with a selection | Yes | Empty | 92 ms |
+| Delete the selected object | Yes | Empty | |
+| Undo of the deletion | Yes | The object is back **and selected** | |
+| Select in the layers panel | Yes | The object | 102 ms |
+| A script sets `penpot.selection`, as `focus-shapes` does | Yes | The object | 72 ms |
+| Change of page | Yes | Empty, with the new page's name | |
+
+Click to message, median of 10: **144 ms** with 500 objects on the page (138 to 152), **236 ms** with 2,000 (224 to 256).
+
+**Meaning.** FR-7.3, FR-7.4 and FR-7.5 are confirmed as written, and the fallback in FR-7.3 is not needed. R-1 did not happen. The model's `deleteShape` is right: deleting a selected object sends an empty selection. The 200 ms of V-1 hold up to about 500 objects, not at 2,000.
+
+**Status:** closed.
 
 ### 8.2 Checks to do in Penpot
 
@@ -208,7 +231,7 @@ State: the objects that exist (three), Penpot's selection, the plugin's sequence
 - FR-3.1 to FR-3.4, FR-3.6, FR-4.3 (text, icons, layout at 320 px, tooltip, accessibility): visual and interaction requirements, checked by component tests (AC-3) and by hand (V-1).
 - FR-4.2, FR-4.4 (what is stored on the message): unit tests (AC-4).
 - FR-5.1 to FR-5.3, NFR-5 (block format, escaping, instructions): unit and corpus tests (AC-5, AC-7). Whether the model follows FR-5.3 is checked by hand (V-2) only.
-- FR-5.5, FR-6.2, FR-7.2 to FR-7.5: depend on Penpot's behaviour; Spike S-1 and V-1 to V-4. The model assumes that deleting a selected object fires `selectionchange` (to confirm in S-1).
+- FR-5.5, FR-6.2, FR-7.2 to FR-7.5: depend on Penpot's behaviour; Spike S-1 and V-1 to V-4. The model assumes that deleting a selected object fires `selectionchange` (confirmed in S-1, 2026-12-30).
 - NFR-1 to NFR-4: tests and V-1.
 - Names, types, pages and the agents' answers are not modelled.
 

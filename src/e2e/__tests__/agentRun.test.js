@@ -92,7 +92,7 @@ describe('agent-run', () => {
 })
 
 describe('agent-run speed record (SRS-34)', () => {
-  const RECORD_KEYS = ['v', 'prompt', 'agentId', 'level', 'models', 'ok', 'errorType', 'firstOutputMs', 'firstShapeMs',
+  const RECORD_KEYS = ['v', 'prompt', 'agentId', 'level', 'models', 'ok', 'errorType', 'reviewed', 'firstOutputMs', 'firstShapeMs',
     'firstShapeSource', 'totalMs', 'agents', 'tokens', 'cost', 'scripts', 'scriptChars', 'toolNames', 'page', 'edit']
   const script = (id, extra = {}) => ({
     toolCallId: id, toolName: 'run-script', state: 'success', input: { code: 'return 1' },
@@ -143,11 +143,13 @@ describe('agent-run speed record (SRS-34)', () => {
     return { deps, saved, run: (args) => createAgentRunner(deps)(args) }
   }
 
+  // the plugin's reply shapes (e2eSrs34Probe.js)
+  const page = (count, extra = {}) => ({ count, pageName: 'E2E-speed-1', hasBoardOfA: false, ...extra })
   const probeOf = (...reads) => {
     let i = 0
     let count = 0
     return {
-      watch: vi.fn(async () => ({ count })),
+      watch: vi.fn(async () => page(count)),
       read: vi.fn(async () => {
         const r = reads[Math.min(i++, reads.length - 1)]
         count = r.count
@@ -206,9 +208,10 @@ describe('agent-run speed record (SRS-34)', () => {
   it('SRS-34 AC-1: a speed run waits for a cost that arrives late, outside the time', async () => {
     let reads = 0
     const sleep = vi.fn(async () => {})
-    const entry = () => ({ id: 'l', agentId: 'drawer', generationId: 'g', ...(++reads > 3 ? { cost: 1, costSource: 'lookup' } : { cost: null, costSource: 'unknown' }) })
+    // OpenRouter's lookup answers after 2 + 5 + 15 s: the 24th read here
+    const entry = () => ({ id: 'l', agentId: 'drawer', generationId: 'g', ...(++reads > 23 ? { cost: 1, costSource: 'lookup' } : { cost: null, costSource: 'unknown' }) })
     let sent = false
-    const t = speedSetup({ extra: { sleep, getUsageEntries: () => (sent ? [entry()] : []) } })
+    const t = speedSetup({ probe: probeOf({ count: 0 }), extra: { sleep, getUsageEntries: () => (sent ? [entry()] : []) } })
     const send = t.deps.sendUserMessage
     t.deps.sendUserMessage = async (p) => { const out = await send(p); sent = true; return out }
     const r = await t.run({ speed: 'A' })
@@ -235,13 +238,13 @@ describe('agent-run speed record (SRS-34)', () => {
     expect(runSetupScript.mock.calls[0][0]).toContain('Search Results')
     expect(t.deps.sendUserMessage).toHaveBeenCalledWith('Fix these Page check warnings:')
     expect(r.speed.edit).toMatchObject({ findingsFixed: 2, findingsLeft: 2, doneBy: 'agent', readMs: null })
-    const empty = speedSetup({ extra: { runSetupScript, fixRequestText: async () => '' } })
+    const empty = speedSetup({ probe: probeOf({ count: 0 }), extra: { runSetupScript, fixRequestText: async () => '' } })
     expect(await empty.run({ speed: 'D' })).toMatchObject({ ok: false })
     expect(empty.deps.sendUserMessage).not.toHaveBeenCalled()
   })
 
   it('SRS-34 AC-1: a page that is not a speed page is not cleaned and nothing is sent', async () => {
-    const probe = { ...probeOf({ count: 3 }), watch: async () => ({ count: 3 }), clear: vi.fn(async () => { throw new Error('not a speed page') }) }
+    const probe = { ...probeOf({ count: 3 }), watch: async () => page(3), clear: vi.fn(async () => { throw new Error('not a speed page') }) }
     const t = speedSetup({ probe })
     expect(await t.run({ speed: 'A', clean: true })).toMatchObject({ ok: false, error: expect.stringContaining('not cleaned') })
     expect(await t.run({ speed: 'A' })).toMatchObject({ ok: false }) // shapes left on the page
@@ -249,10 +252,92 @@ describe('agent-run speed record (SRS-34)', () => {
     expect(t.deps.sendUserMessage).not.toHaveBeenCalled()
   })
 
+  it('SRS-34 AC-1: prompt C with clean refuses before anything is removed', async () => {
+    const probe = probeOf({ count: 1 })
+    const t = speedSetup({ probe })
+    expect(await t.run({ speed: 'C', clean: true })).toMatchObject({ ok: false })
+    expect(probe.clear).not.toHaveBeenCalled()
+    expect(t.deps.sendUserMessage).not.toHaveBeenCalled()
+  })
+
+  it('SRS-34 AC-1: a speed run needs the probe, a speed page and, for C, the board of A', async () => {
+    const watching = (reply) => ({ watch: async () => reply, read: async () => reply, clear: async () => ({ removed: 0 }) })
+    const cases = [
+      ['A', undefined],
+      ['A', { watch: async () => { throw new Error('no answer') }, read: async () => null }],
+      ['A', watching(page(0, { pageName: 'Home' }))],
+      ['B', watching(page(0, { pageName: 'Home' }))],
+      ['C', watching(page(2))], // shapes, but not the board of A
+    ]
+    for (const [speed, probe] of cases) {
+      const t = speedSetup({ probe })
+      expect(await t.run({ speed }), speed).toMatchObject({ ok: false })
+      expect(t.deps.createNewConversation).not.toHaveBeenCalled()
+      expect(t.deps.sendUserMessage).not.toHaveBeenCalled()
+    }
+    const ok = speedSetup({ probe: watching(page(1, { hasBoardOfA: true })) })
+    expect(await ok.run({ speed: 'C' })).toMatchObject({ ok: true })
+  })
+
+  it('SRS-34 AC-1: a Stop during the automatic review is not a good run', async () => {
+    let stopped = false
+    const t = speedSetup({ probe: probeOf({ count: 0 }), extra: { isUserStopRequested: () => stopped } })
+    const send = t.deps.sendUserMessage
+    const stored = t.deps.getMessages
+    let review = []
+    // the review turn, as conversationActionsStore stores it; the run returns the first turn's outcome
+    t.deps.sendUserMessage = async (p) => {
+      const out = await send(p)
+      stopped = true
+      review = [{ role: 'system', hidden: true, beautyReview: true }, { role: 'assistant', beautyReview: true, content: 'cancelled', agentId: 'drawer' }]
+      return out
+    }
+    t.deps.getMessages = () => [...stored(), ...review]
+    const r = await t.run({ speed: 'A' })
+    expect(r).toMatchObject({ ok: false, speed: { errorType: 'Stopped', reviewed: true } })
+  })
+
+  it('SRS-34 AC-1: after a handover the first agent keeps its calls and its time', async () => {
+    let now = 0
+    let listener
+    let streaming = null
+    let messages = []
+    const set = (value) => { streaming = value; listener?.() }
+    const first = [script('h1'), { toolCallId: 'p', toolName: 'pass-conversation-to-agent', state: 'started', input: { agentId: 'drawer' } }]
+    const t = speedSetup({
+      extra: {
+        now: () => now,
+        takeScriptTimings: () => [{ toolCallId: 'h1', waitMs: 0, runMs: 10, codeChars: 8, ok: true }, { toolCallId: 'h2', waitMs: 0, runMs: 20, codeChars: 8, ok: true }],
+        getStreaming: () => streaming,
+        getStreamingToolCalls: () => streaming?.toolCalls || [],
+        subscribeStreaming: (fn) => { listener = fn; return () => {} },
+        getMessages: () => messages,
+        // conversationActionsStore: finalizeStreaming drops the first message, then the next agent streams
+        sendUserMessage: async () => {
+          set({ id: 'm1', agentId: 'penpot-wizard', content: '', toolCalls: first })
+          now = 1000
+          set(null)
+          set({ id: 'm2', agentId: 'drawer', content: '', toolCalls: [script('h2')] })
+          now = 4000
+          set(null)
+          messages = [{ role: 'user' }, { role: 'assistant', agentId: 'drawer', content: 'done', toolCalls: [script('h2')] }]
+          return { outcome: 'done' }
+        },
+      },
+    })
+    const { speed } = await t.run({ prompt: 'p', agentId: 'penpot-wizard' })
+    expect(speed.toolNames).toEqual({ 'run-script': 2, 'pass-conversation-to-agent': 1 })
+    expect(speed.scripts.map((x) => x.agentId)).toEqual(['penpot-wizard', 'drawer'])
+    expect(speed.agents).toMatchObject([
+      { agentId: 'penpot-wizard', runs: 1, totalMs: 1000 },
+      { agentId: 'drawer', runs: 1, totalMs: 3000 },
+    ])
+  })
+
   it('SRS-34 AC-1: a failed turn still returns its times', async () => {
-    const failed = await speedSetup({ message: { errorType: 'Network' }, outcome: 'error' }).run({ speed: 'A' })
+    const failed = await speedSetup({ probe: probeOf({ count: 0 }), message: { errorType: 'Network' }, outcome: 'error' }).run({ speed: 'A' })
     expect(failed).toMatchObject({ ok: false, speed: { ok: false, errorType: 'Network', totalMs: 3000 } })
-    const stopped = await speedSetup({ outcome: 'stopped' }).run({ speed: 'A' })
+    const stopped = await speedSetup({ probe: probeOf({ count: 0 }), outcome: 'stopped' }).run({ speed: 'A' })
     expect(stopped.speed).toMatchObject({ ok: false, errorType: 'Stopped' })
     const probe = probeOf({ count: 0 })
     const thrown = await speedSetup({ throws: true, probe }).run({ speed: 'A' })

@@ -14,11 +14,12 @@ import { requestCards } from '@/utils/findingGroups.js'
 import { sendMessageToPlugin } from '@/utils/pluginUtils.js'
 import { SRS34_PROBE } from '@/plugin/e2eSrs34Probe.js'
 import { TRIALS_PROBE } from '@/plugin/e2eTrialsProbe.js'
+import { isPanelTrial, runPanelTrial } from './panelTrials.js'
 import { searchResultsScript } from './speedPrompts.js'
 import { takeScriptTimings } from './scriptTimings.js'
-import { createSpeedStore, summarizeRuns } from './speedRecord.js'
+import { createSpeedStore, lintKeysOf, summarizeRuns } from './speedRecord.js'
 import { createAgentRunner } from './agentRun.js'
-import { $streamingMessage } from '@/stores/streamingMessageStore.js'
+import { $streamingMessage, isUserStopRequested } from '@/stores/streamingMessageStore.js'
 import { $activeConversationMessages } from '@/stores/activeConversationStore.js'
 import { CHECKS, RUN_ALL_GROUPS, listCorpus, checkIdsForName, checksFor, runChecks, createContext, formatText, titleFor, summarize } from './suite.js'
 
@@ -62,8 +63,8 @@ async function probeCall(type) {
   return reply.payload
 }
 
-/** One step of the SRS-25 and SRS-26 trials, in the plugin. */
-const trial = ({ timeoutMs = 20000, ...payload }) => sendMessageToPlugin(TRIALS_PROBE, payload, { timeoutMs })
+/** One step of the trials: in the plugin, or in the panel for the `panel-` steps. */
+const trial = ({ timeoutMs = 20000, ...payload }) => isPanelTrial(payload.op) ? runPanelTrial(payload) : sendMessageToPlugin(TRIALS_PROBE, payload, { timeoutMs })
 const fileId = async () => (await trial({ op: 'file' }))?.payload?.fileId ?? null
 
 const speedProbe = {
@@ -205,6 +206,7 @@ export default function E2EPanel() {
         getSkillOn: () => $skillOn.get(),
         commitSkillOn: (v) => $skillOn.commit(v),
         setLevel: setIntelligenceLevel,
+        isUserStopRequested,
         subscribeStreaming: (fn) => $streamingMessage.listen(() => fn()),
         getStreaming: () => $streamingMessage.get(),
         getUsageEntries: () => $usageLedger.get().entries,
@@ -217,7 +219,7 @@ export default function E2EPanel() {
         },
         lintKeys: async () => {
           const view = await pageCheck()
-          return view ? [...view.issues, ...view.warnings].map((f) => f.key) : null
+          return view ? lintKeysOf(view) : null
         },
         saveSpeedRun: (record) => {
           speedStore.save(record)

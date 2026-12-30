@@ -11,7 +11,7 @@
 // Every reply has `speed`, the record of the first turn (speedRecord.js).
 
 import { isSkillToolId } from '@/skills/toolIds';
-import { SPEED_PROMPTS, searchResultsScript } from './speedPrompts.js';
+import { SPEED_PROMPTS, SPEED_PAGE_PREFIX, searchResultsScript } from './speedPrompts.js';
 import { buildSpeedRecord } from './speedRecord.js';
 
 export const RAG_TOOL_ID = 'design-styles-rag';
@@ -61,7 +61,8 @@ export function turnData(prompt, assistant) {
   };
 }
 
-const LATE_COST_STEPS = 20; // of 1 s: OpenRouter's cost can arrive 15 s after the call
+// of 1 s: OpenRouter's cost is looked up after 2, then 5, then 15 s (usageRecorder LOOKUP_DELAYS_MS), 22 s in all
+const LATE_COST_STEPS = 27;
 const CREATE_TOOL = (name) => String(name).startsWith('create-');
 const idOf = (c) => c.id || c.toolCallId;
 const ended = (c) => ['success', 'error'].includes(stateOf(c));
@@ -93,23 +94,29 @@ function firstShapeFromCalls(calls, callTimes) {
   return best;
 }
 
-/** Why a speed run cannot start, or null. Sets up the page: cleaning and, for D, the screen and its text. */
+/**
+ * Why a speed run cannot start, or null. Every speed run costs money, so it needs the page probe to say
+ * that the page is a speed page in the right state. Sets up the page: cleaning and, for D, the screen and
+ * its text.
+ */
 async function preparePage(deps, fixed, clean) {
+  const needsA = fixed.needs === 'resultOfA';
+  // before anything is removed: cleaning would delete the paid result that C edits
+  if (clean && needsA) return { error: `prompt ${fixed.id} edits the result of A: it cannot be run with clean` };
+  if (!deps.probe) return { error: 'this build has no page probe: no speed run' };
   if (clean) {
     try {
-      if (!deps.probe) throw new Error('this build cannot clean the page');
       await deps.probe.clear();
     } catch (e) {
       return { error: `not cleaned: ${e instanceof Error ? e.message : e}` };
     }
   }
-  const before = await attempt(deps.probe?.watch);
-  await attempt(deps.probe?.read);
-  const shapes = before?.count;
-  if (Number.isFinite(shapes)) {
-    if (fixed.needs === 'resultOfA' && shapes === 0) return { error: `prompt ${fixed.id} needs the result of A on the page; it is empty` };
-    if (fixed.needs !== 'resultOfA' && shapes > 0) return { error: `prompt ${fixed.id} needs an empty page; it has ${shapes} shapes` };
-  }
+  const before = await attempt(deps.probe.watch);
+  await attempt(deps.probe.read);
+  if (!Number.isFinite(before?.count)) return { error: 'the page probe gave no answer' };
+  if (!String(before.pageName).startsWith(SPEED_PAGE_PREFIX)) return { error: `open a page whose name starts with ${SPEED_PAGE_PREFIX}` };
+  if (needsA && !before.hasBoardOfA) return { error: `prompt ${fixed.id} needs the board of A; ${before.count ? 'it is not on the page' : 'the page is empty'}` };
+  if (!needsA && before.count > 0) return { error: `prompt ${fixed.id} needs an empty page; it has ${before.count} shapes` };
   if (fixed.needs !== 'searchResults') return { text: fixed.text };
   const drawn = await attempt(() => deps.runSetupScript(searchResultsScript()));
   if (!drawn?.success) return { error: 'the screen of prompt D was not drawn' };
@@ -138,7 +145,7 @@ async function turnEntries(deps, known, waitForCosts) {
  *         getSkillOn, commitSkillOn, setLevel, now, sleep? }
  * Measuring (SRS-34), each optional: subscribeStreaming(fn) -> stop, getStreaming(), getUsageEntries(),
  *         takeScriptTimings(), probe: { watch(), read(), clear() }, runSetupScript(code), fixRequestText(),
- *         lintKeys(), saveSpeedRun(record)
+ *         lintKeys(), saveSpeedRun(record), isUserStopRequested(). A speed run needs `probe`.
  */
 export function createAgentRunner(deps) {
   const now = deps.now || Date.now;
@@ -156,7 +163,7 @@ export function createAgentRunner(deps) {
     let timer;
     let stopSubscription;
     // SRS-34: what is measured of the first turn, from just before its message is sent.
-    let turn = null; // { startedAt, callTimes, firstOutputMs, known, page }
+    let turn = null; // { startedAt, callTimes, holders, firstOutputMs, known, page }
     let record = null;
     let probeRead = false;
     let lintBefore = null;
@@ -169,16 +176,33 @@ export function createAgentRunner(deps) {
       if (!turn || record || turn.done) return;
       const t = now() - turn.startedAt;
       const list = flattenCalls(deps.getStreamingToolCalls());
-      if (turn.firstOutputMs === null && (list.length || deps.getStreaming?.()?.content)) turn.firstOutputMs = t;
+      const streaming = deps.getStreaming?.();
+      if (turn.firstOutputMs === null && (list.length || streaming?.content)) turn.firstOutputMs = t;
+      // Kept by message: after a handover the chat drops the first agent's message, calls and all.
+      if (streaming?.id || list.length) {
+        const key = streaming?.id ?? '';
+        if (!turn.holders.has(key)) turn.holders.set(key, { agentId: streaming?.agentId ?? null, start: t, toolCalls: [] });
+        if (list.length) turn.holders.get(key).toolCalls = deps.getStreamingToolCalls();
+      }
       for (const c of list) {
         const k = idOf(c);
         if (!turn.callTimes.has(k)) turn.callTimes.set(k, { start: t, end: null });
         const times = turn.callTimes.get(k);
         if (times.end === null && ended(c)) times.end = t;
       }
-      if (list.length) turn.streamed = deps.getStreamingToolCalls();
     };
-    const finishRecord = async ({ assistant = [], outcome, thrown }) => {
+    /** The calls of the turn, each once, with the agent whose message holds it. */
+    const turnMessages = (holders, assistant) => {
+      const byId = new Map();
+      for (const message of [...holders, ...assistant]) { // the stored message is the complete one
+        for (const call of message.toolCalls || []) {
+          const key = idOf(call) ?? call;
+          byId.set(key, { agentId: message.agentId ?? byId.get(key)?.agentId ?? agentId, call });
+        }
+      }
+      return [...byId.values()].map((x) => ({ agentId: x.agentId, toolCalls: [x.call] }));
+    };
+    const finishRecord = async ({ assistant = [], outcome, thrown, stopped, reviewed }) => {
       const totalMs = now() - turn.startedAt;
       track();
       turn.done = true;
@@ -186,12 +210,13 @@ export function createAgentRunner(deps) {
       const probe = await readProbe();
       const scriptTimings = await attempt(deps.takeScriptTimings);
       const usageEntries = await turnEntries(deps, turn.known, !!fixed);
-      const stored = assistant.flatMap((m) => m.toolCalls || []);
-      const calls = stored.length ? stored : turn.streamed;
+      const holders = [...turn.holders.values()];
+      const messages = turnMessages(holders, assistant);
+      const calls = messages.flatMap((m) => m.toolCalls);
       const failed = assistant.find((m) => m.errorType);
       let errorType = failed?.errorType ?? null;
       if (thrown) errorType = thrown.name || 'Error';
-      else if (!errorType && outcome === 'stopped') errorType = 'Stopped';
+      else if (!errorType && (stopped || outcome === 'stopped')) errorType = 'Stopped'; // also a Stop in the review
       else if (!errorType && (outcome === 'error' || outcome === 'none')) errorType = 'NoAnswer';
       // The probe saw it, or it is worked out from the calls. A probe that saw no new shape on the page
       // stands: nothing was added to it (an edit inside a board).
@@ -210,7 +235,8 @@ export function createAgentRunner(deps) {
       }
       record = buildSpeedRecord({
         prompt: fixed?.id ?? null, agentId, level: level || assistant[0]?.level || null, ok: !errorType, errorType,
-        totalMs, firstOutputMs: turn.firstOutputMs, firstShape, callTimes: turn.callTimes, calls,
+        reviewed, totalMs, firstOutputMs: turn.firstOutputMs, firstShape, callTimes: turn.callTimes, messages,
+        holders: holders.map((h) => ({ agentId: h.agentId ?? agentId, start: h.start })),
         agentIds: deps.getAgents().map((a) => a.id), usageEntries, scriptTimings,
         page: { shapesBefore: turn.page.shapesBefore, shapesAfter: probe?.count }, edit,
       });
@@ -263,13 +289,16 @@ export function createAgentRunner(deps) {
           const watched = await attempt(deps.probe?.watch);
           const known = new Set((await attempt(deps.getUsageEntries))?.map((e) => e.id));
           stopSubscription = deps.subscribeStreaming?.(poll);
-          turn = { startedAt: now(), callTimes: new Map(), streamed: [], firstOutputMs: null, known, page: { shapesBefore: watched?.count } };
+          turn = { startedAt: now(), callTimes: new Map(), holders: new Map(), firstOutputMs: null, known, page: { shapesBefore: watched?.count } };
         }
         const sent = await deps.sendUserMessage(p);
         poll();
         const msgs = deps.getMessages().slice(before);
         const assistant = msgs.filter((m) => m.role === 'assistant');
-        if (!record) await finishRecord({ assistant, outcome: sent?.outcome });
+        if (!record) {
+          // the automatic review runs inside the send; the outcome is the first turn's only
+          await finishRecord({ assistant, outcome: sent?.outcome, stopped: !!deps.isUserStopRequested?.(), reviewed: msgs.some((m) => m.beautyReview) });
+        }
         turns.push(turnData(p, assistant));
         if (turns.length === 1) firstMsgs = assistant;
       }
