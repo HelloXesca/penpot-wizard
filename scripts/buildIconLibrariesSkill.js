@@ -17,6 +17,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const OUT_DIR = path.join(root, 'src/assets/skills/icon-libraries');
 const CATALOG = path.join(root, 'src/assets/tools/iconsToolCatalog.json');
 const LISTS_DIR = path.join(root, 'public/icon-lists');
+// The full path, as the skill tools need it: a relative one would be looked up under /skills/.
+const NAMES_DIR = '/skills/icon-libraries/names';
 
 /** Short, hand-written notes on each library's look. Libraries missing here get no note. */
 const CHARACTER = {
@@ -72,7 +74,7 @@ export function buildIconLibrariesSkill(catalog, lists) {
   for (const lib of libraries) {
     const rows = lib.styles.map((s) => {
       const key = `${lib.id}-${s.id}`;
-      const file = counts[key] ? `\`names/${key}.txt\`` : 'no list';
+      const file = counts[key] ? `\`${NAMES_DIR}/${key}.txt\`` : 'no list';
       return `| \`${s.id}\` | ${s.label} | ${counts[key]} | ${file} |`;
     });
     files[`libraries/${lib.id}.md`] = [
@@ -92,7 +94,7 @@ export function buildIconLibrariesSkill(catalog, lists) {
       '',
       '## Drawing an icon',
       '',
-      `1. Find the name: \`grep\` with a word (for example \`arrow\`) and the path \`names/${lib.id}-<style>.txt\`, or call \`get-icon-list\` with libraryId \`${lib.id}\` and the style id.`,
+      `1. Find the name: \`grep\` with a word (for example \`arrow\`) and the path \`${NAMES_DIR}/${lib.id}-<style>.txt\`, or call \`get-icon-list\` with libraryId \`${lib.id}\` and the style id.`,
       `2. Draw it with \`draw-icon\` (libraryId \`${lib.id}\`, styleId, iconName). Use the name exactly as listed.`,
       '',
     ]
@@ -133,9 +135,9 @@ export function buildIconLibrariesSkill(catalog, lists) {
     '',
     '## Finding an icon',
     '',
-    'Every style has a list of its icon names in `names/<library>-<style>.txt`, one name per line.',
+    `Every style has a list of its icon names in \`${NAMES_DIR}/<library>-<style>.txt\`, one name per line.`,
     '',
-    '- To find which libraries have an icon, `grep` a word over `names/` (for example `rocket`).',
+    `- To find which libraries have an icon, \`grep\` a word (for example \`rocket\`) with the path \`${NAMES_DIR}\`.`,
     '- To see one style\'s names, `read` its file, or call `get-icon-list`.',
     '- Pass the name to `draw-icon` exactly as listed. Never guess a name.',
     '',

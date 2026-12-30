@@ -51,10 +51,10 @@ A passing bounded formal check is evidence, not proof. Real-sandbox isolation, S
 
 Automated browser runs must never type a key into the settings form. A dev-only build mode seeds it instead.
 
-1. The owner adds `VITE_E2E_OPENAI_KEY=...` (optionally `VITE_E2E_OPENAI_MODEL=...`, default `gpt-4o-mini`) to the git-ignored `.env`. Use a short-lived, low-budget key.
-2. Run `npm run build:e2e`, then `npm run preview:e2e` (serves `dist-e2e` on `http://localhost:5175`). The generated `dist-e2e/manifest.json` sets `host` to that origin; load it in Penpot from `http://localhost:5175/manifest.json`.
-3. The key exists only in the git-ignored `dist-e2e` (it is inlined into the UI bundle in mode `e2e`). Normal builds do not contain the seed module or the variables (checked by `src/e2e/__tests__/seedNotInBundle.test.js`).
-4. Afterwards delete `dist-e2e` and revoke the key.
+1. The owner adds the keys to the git-ignored `.env.e2e.local`: `VITE_E2E_OPENAI_KEY`, `VITE_E2E_OPENROUTER_KEY`, or both. Use short-lived, low-budget keys. Optional: `VITE_E2E_PROVIDER` (`openai` or `openrouter`; without it OpenAI if its key is there), `VITE_E2E_MODEL` (every level), `VITE_E2E_OPENAI_MODEL` (default `gpt-4o-mini`), `VITE_E2E_OPENROUTER_MODEL` (without any model OpenRouter keeps the level defaults), `VITE_E2E_DECISION_MODEL` (`luna` or `jev`; Jev needs OpenRouter). The seed turns the Opinion rules (the judge) off.
+2. Run `npm run build:e2e`, then `npm run preview:e2e` (serves `dist-e2e` on `http://localhost:5176`; set `PW_E2E_PORT` for both commands to use another port, 5175 is refused). The generated `dist-e2e/manifest.json` sets `host` to that origin; load it in Penpot from `http://localhost:5176/manifest.json`.
+3. The keys exist only in the git-ignored `dist-e2e` (they are inlined into the UI bundle in mode `e2e`), and the seed uses them only when the UI is served from `localhost` or `127.0.0.1`. Normal builds do not contain the seed module or the variables (checked by `src/e2e/__tests__/seedNotInBundle.test.js`).
+4. Afterwards delete `dist-e2e` and revoke the keys.
 
 ## Benchmark (AC-2)
 
