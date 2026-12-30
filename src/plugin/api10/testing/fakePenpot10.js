@@ -93,6 +93,8 @@ export function createFakePenpot10(options = {}) {
     if (child.parentId && records.has(child.parentId)) {
       const old = records.get(child.parentId);
       old.childIds = old.childIds.filter((c) => c !== child.id);
+      // a grid's cell keeps the id of a shape that leaves it
+      if (old.grid && old !== parent && child.layoutCell?.row) (old.grid.stale ??= []).push({ ...child.layoutCell });
     }
     child.parentId = parent.id;
     const at = index === undefined ? parent.childIds.length : Math.max(0, Math.min(index, parent.childIds.length));
@@ -160,6 +162,8 @@ export function createFakePenpot10(options = {}) {
         // as Penpot's plugin API: childIds is bottom first; without natural ordering, or in a flex board, a
         // child is appended at the back
         attach(c, target, !flags.naturalChildOrdering || target.flex ? 0 : target.childIds.length);
+        // a layout moves a child that is not absolute to its place
+        if (target.grid && !c.layoutChild?.absolute) Object.assign(c, { x: target.x, y: target.y });
       },
       // and insertChild counts from the other end
       insertChild(i, child) {
@@ -272,14 +276,36 @@ export function createFakePenpot10(options = {}) {
           note(`${kind}.appendChild`);
           const c = recordOf(child);
           if (!c) return;
-          // a cell outside the tracks is refused
-          if (kind === 'grid' && !(row >= 1 && row <= layout.rows.length && column >= 1 && column <= layout.columns.length)) return;
+          if (kind === 'grid' && !(Number.isInteger(row) && row >= 0 && Number.isInteger(column) && column >= 0)) return;
+          if (kind === 'grid') gridAppend(rec, c, row, column);
           attach(c, rec, rec.childIds.length);
-          if (kind === 'grid') c.layoutCell = { ...c.layoutCell, row, column };
         },
       });
     }
     return layout;
+  }
+
+  // grid.appendChild, as Penpot's push-into-cell: a taken cell pushes the others on, also when it only
+  // still holds the id of a shape that has left (rec.grid.stale); a cell outside the tracks (0, 0 too)
+  // gives the first free one. Every append clears the ids of the shapes that left.
+  function gridAppend(rec, child, row, column) {
+    const columns = rec.grid.columns.length;
+    const at = (cell) => (cell.row - 1) * columns + cell.column - 1;
+    const cellOf = (n) => ({ row: Math.floor(n / columns) + 1, column: (n % columns) + 1 });
+    const others = rec.childIds.map((id) => records.get(id)).filter((r) => r !== child && r.layoutCell?.row && !r.layoutChild?.absolute);
+    const taken = new Map(others.map((r) => [at(r.layoutCell), r]));
+    for (const cell of rec.grid.stale ?? []) if (!taken.has(at(cell))) taken.set(at(cell), null);
+    const inside = row >= 1 && row <= rec.grid.rows.length && column >= 1 && column <= columns;
+    let n = inside ? at({ row, column }) : 0;
+    if (!inside) while (taken.has(n)) n += 1;
+    let end = n;
+    while (taken.has(end)) end += 1;
+    for (let i = end - 1; i >= n; i -= 1) {
+      const r = taken.get(i);
+      if (r) r.layoutCell = { ...r.layoutCell, ...cellOf(i + 1) };
+    }
+    child.layoutCell = { ...child.layoutCell, ...cellOf(n) };
+    rec.grid.stale = [];
   }
 
   function gridInsert(rec, child) {

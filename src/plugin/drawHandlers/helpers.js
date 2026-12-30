@@ -1,4 +1,4 @@
-import { pathCommandsToSvgString, placeInParent } from '../utils';
+import { pathCommandsToSvgString, appendToCell, placeInParent } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 import { applyTokensToShape } from './tokenHandlers';
 import { connectedLibraries } from '../api10/common';
@@ -201,7 +201,9 @@ export function setParamsToShape(shape, params) {
 
   if (layoutCell) {
     if (parent && parent.grid) {
-      if (!arrivedInGrid) parent.grid.appendChild(shape, layoutCell.row, layoutCell.column);
+      if (!arrivedInGrid && layoutCell.row !== undefined && layoutCell.column !== undefined) {
+        appendToCell(parent.grid, shape, layoutCell.row, layoutCell.column);
+      }
       Object.keys(layoutCell).forEach((key) => {
         // a new child has its cell; a row or a column alone would move it onto another child
         if (arrivedInGrid && (key === 'row' || key === 'column')) return;
