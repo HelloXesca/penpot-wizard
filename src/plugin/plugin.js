@@ -17,6 +17,7 @@ import { createSelectionPublisher } from './selection';
 import { configureComments } from './api10/comments';
 import { configureLayoutWait } from './layoutWait';
 import { configureLintPause } from './lintPause';
+import { configureTokenHandlers } from './drawHandlers/tokenHandlers';
 import { CONTENT_SAVE } from '../utils/beautyEvents';
 import { isSrs23Probe, handleSrs23Probe } from './e2eSrs23Probe';
 import { isSrs34Probe, handleSrs34Probe } from './e2eSrs34Probe';
@@ -48,6 +49,7 @@ configureScriptRunner({
 configureUndoSession({ refs: privateRefs, getPenpot: () => penpot });
 // SRS-10 FR-10.4: resolve waits for the save with the private timer
 configureComments({ refs: privateRefs });
+configureTokenHandlers({ refs: privateRefs });
 
 // SRS-15 FR-1.6: LINT_DESIGN and LOOK_AT wait for the layout with the private timer
 configureLayoutWait({ refs: privateRefs });

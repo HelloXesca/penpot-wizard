@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createFakePenpot10 } from '../testing/fakePenpot10'
 import { runGated, targetIds } from '../gate'
+import { handleApplyTokens } from '../../drawHandlers/tokenHandlers'
 import { beginTurn, endTurn, getTurnState, noteRollback, resetTurnState, CHECKPOINT_PREFIX, pruneCheckpoints } from '../turnState'
 import { enterOuterUndo, resetOuterUndo } from '../undoDepth'
 import { dispatchClientQuery } from '../../dispatch'
@@ -177,4 +178,43 @@ describe('turn queries', () => {
     await dispatchClientQuery(T.TURN_END, {})
     expect(getTurnState().active).toBe(false)
   })
+})
+
+describe('apply-tokens and its undo block (FR-1.3)', () => {
+  it('SRS-10 FR-1.3: the undo block of APPLY_TOKENS closes after the tokens are applied, exactly once', async () => {
+    const tokens = {}
+    const shape = { id: 's1', tokens, applyToken: (token, [attr]) => { setTimeout(() => { tokens[attr] = token.name }, 30) } }
+    const history = { begun: 0, finished: 0 }
+    globalThis.penpot = {
+      library: { local: { tokens: { sets: [{ active: true, tokens: [{ name: 'brand' }] }] } } },
+      currentPage: { getShapeById: () => shape },
+      history: { undoBlockBegin: () => { history.begun += 1; return 1 }, undoBlockFinish: () => { history.finished += 1 } },
+    }
+    const pending = runGated('APPLY_TOKENS', { shapeIds: ['s1'], assignments: [{ tokenName: 'brand', attr: 'fill' }] }, handleApplyTokens, { undo: true })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(history).toEqual({ begun: 1, finished: 0 })
+    expect((await pending).success).toBe(true)
+    expect(tokens.fill).toBe('brand')
+    expect(history).toEqual({ begun: 1, finished: 1 })
+  })
+})
+
+describe('apply-tokens on a slow file (FR-1.3)', () => {
+  it('SRS-10 FR-1.3: one layer that lands after 1.5 s is a success, and the undo block stays open until then', async () => {
+    const tokens = {}
+    const shape = { id: 's1', tokens, applyToken: (token, [attr]) => { setTimeout(() => { tokens[attr] = token.name }, 1500) } }
+    const history = { begun: 0, finished: 0 }
+    globalThis.penpot = {
+      library: { local: { tokens: { sets: [{ active: true, tokens: [{ name: 'brand' }] }] } } },
+      currentPage: { getShapeById: () => shape },
+      history: { undoBlockBegin: () => { history.begun += 1; return 1 }, undoBlockFinish: () => { history.finished += 1 } },
+    }
+    const pending = runGated('APPLY_TOKENS', { shapeIds: ['s1'], assignments: [{ tokenName: 'brand', attr: 'fill' }] }, handleApplyTokens, { undo: true })
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    expect(history).toEqual({ begun: 1, finished: 0 })
+    const r = await pending
+    expect(r.success, r.message).toBe(true)
+    expect(tokens.fill).toBe('brand')
+    expect(history).toEqual({ begun: 1, finished: 1 })
+  }, 10000)
 })

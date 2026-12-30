@@ -1,7 +1,7 @@
 // SRS-10 FR-5.4 to FR-5.7: token themes, set duplication, tokens source.
 // Quint: G_THEME_EXCLUSIVE, inv_oneThemePerGroup, inv_activeThemesExist.
 import { API10_QUERY_TYPES as Q } from './queryTypes';
-import { fail, notApplied, ok, pp } from './common';
+import { connectedLibraries, fail, notApplied, ok, pp } from './common';
 import { tokensNotEditable } from '../drawHandlers/tokenHandlers';
 
 const catalog = () => pp()?.library?.local?.tokens ?? null;
@@ -163,7 +163,7 @@ export function handleSetTokensSource(payload) {
   const { libraryId } = payload ?? {};
   const lib = pp()?.library;
   if (!lib) return fail('Library API not available.');
-  const candidates = [lib.local, ...Array.from(lib.connected ?? [])].filter(Boolean);
+  const candidates = [lib.local, ...connectedLibraries()].filter(Boolean);
   const target = candidates.find((l) => l.id === libraryId);
   if (!target) {
     return fail(`Library ${libraryId} is not this file or a connected library. Connect it first with connect-library.`);

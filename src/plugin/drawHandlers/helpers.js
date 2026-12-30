@@ -1,12 +1,13 @@
 import { pathCommandsToSvgString } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 import { applyTokensToShape } from './tokenHandlers';
+import { connectedLibraries } from '../api10/common';
 
 // ---------- SRS-10 FR-3.4, FR-3.6, FR-6.3: library links and font variants ----------
 
 function librariesFor(libraryId) {
   const lib = penpot.library;
-  const all = [lib?.local, ...Array.from(lib?.connected ?? [])].filter(Boolean);
+  const all = [lib?.local, ...connectedLibraries()].filter(Boolean);
   if (!libraryId) return all;
   const found = all.filter((l) => l.id === libraryId);
   if (!found.length) throw new Error(`Library ${libraryId} is not connected to this file. Use get-available-libraries and connect-library.`);
