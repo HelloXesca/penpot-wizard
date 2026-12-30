@@ -27,7 +27,7 @@ python3 scripts/srs-factory/status.py          # the same data as a table
 
 ## Good to know
 
-- **Estimated finish** adds up the `hours` of each stage and moves later when a stage runs over. It is a rough guess.
+- **Estimated finish** takes the planned `hours` of the work that is left and multiplies them by the pace so far. It gets earlier when a part finishes and slowly later while none does. It is a rough guess: parts of one stage count as equally long.
 - **Agent activity** is read from Claude Code's own logs on this computer. It shows what agents say and which steps they take, not commands or their output. Common key formats are hidden, but not every secret can be recognised, so do not share the page without reading it first.
 - **Agents per block** are sorted by name. Start the description of each agent with Orchestrate, Plan, Code, Fix, Review, Trial or Test. Active means it did something in the last 15 minutes, or waits for an agent that did.
 - **Only this computer** can open the page.
