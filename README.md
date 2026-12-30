@@ -107,7 +107,7 @@ Four designs, one prompt each. The wizard writes and runs the design code direct
 ## Privacy and security
 
 > [!NOTE]
-> Your API key stays in your browser. Your requests, design data, board previews, the comments the agents read and image prompts go straight to the provider you chose. There is no AI Wizard server in between.
+> Your API key stays in your browser. Your requests, design data, a short summary of the open file's components, colours, typography and tokens, the names of its libraries, board previews, the comments the agents read and image prompts go straight to the provider you chose. There is no AI Wizard server in between.
 
 - **Your key** is sent only to OpenAI or OpenRouter. The production build limits the plugin to those addresses, its own server and GitHub, where icons are downloaded.
 - **Analytics:** the hosted plugin sends anonymous page views to Vercel Web Analytics. No messages, designs or keys.

@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-23
 **Title:** One search for the design assets in a project (components, colours, typography, tokens and skills, then screens), across the open file and its connected libraries
-**Version:** 0.11
-**Status:** Approved by the product owner on 25 December 2026 (v0.4). In implementation. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-10 were made by the product owner (D-1, D-6 to D-10 in a voice call on 24 December 2026; D-2, D-3 and D-4 confirmed in writing). D-11 was confirmed in writing on 25 December 2026. D-5 is a fact. D-12 is proposed and not decided (§8). D-13 was decided by the product owner in writing on 29 December 2026. Version 0.4 applies the third review. Version 0.5 records the automatic measurements of 29 December 2026 (§7.2) and corrects the text they disproved (FR-2.8 to FR-2.10, §7). Version 0.6 applies D-13: comments and library lists are read in the background (FR-2.3, FR-2.4, FR-2.6, FR-2.8, FR-2.10 to FR-2.12, NFR-1, AC-2, AC-17, AC-19). Version 0.7 records all six groups of checks on a real design file (§7.3), corrects FR-2.9 and §7 on the revision number, and adds to FR-2.10 how comments are read. Version 0.8 records step 2 part 1: the three tools are renamed and serve `/skills` only (§11). It also records two approvals the product owner gave in writing on 29 December 2026: the rule changes of versions 0.5 to 0.7, and D-14 (the path of comments). The product owner has not reviewed the text on step 2 part 1 yet. Version 0.9 records step 2 part 2: `/project` in `glob`, `grep` and `read`, built and switched off (§11), with a Lean model of the paths (§10). It adds D-15 ("~" is escaped in paths), a decision taken by the agents that the product owner has to confirm. Version 0.10 records the first run of project search in Penpot (§7.4): it passed on a small file with odd names and on 2,000 components. Version 0.11 records the baseline of AC-6 (§7.5).
+**Version:** 0.12
+**Status:** Approved by the product owner on 25 December 2026 (v0.4). In implementation. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-10 were made by the product owner (D-1, D-6 to D-10 in a voice call on 24 December 2026; D-2, D-3 and D-4 confirmed in writing). D-11 was confirmed in writing on 25 December 2026. D-5 is a fact. D-12 is proposed and not decided (§8). D-13 was decided by the product owner in writing on 29 December 2026. Version 0.4 applies the third review. Version 0.5 records the automatic measurements of 29 December 2026 (§7.2) and corrects the text they disproved (FR-2.8 to FR-2.10, §7). Version 0.6 applies D-13: comments and library lists are read in the background (FR-2.3, FR-2.4, FR-2.6, FR-2.8, FR-2.10 to FR-2.12, NFR-1, AC-2, AC-17, AC-19). Version 0.7 records all six groups of checks on a real design file (§7.3), corrects FR-2.9 and §7 on the revision number, and adds to FR-2.10 how comments are read. Version 0.8 records step 2 part 1: the three tools are renamed and serve `/skills` only (§11). It also records two approvals the product owner gave in writing on 29 December 2026: the rule changes of versions 0.5 to 0.7, and D-14 (the path of comments). The product owner has not reviewed the text on step 2 part 1 yet. Version 0.9 records step 2 part 2: `/project` in `glob`, `grep` and `read`, built and switched off (§11), with a Lean model of the paths (§10). It adds D-15 ("~" is escaped in paths), a decision taken by the agents that the product owner has to confirm. Version 0.10 records the first run of project search in Penpot (§7.4): it passed on a small file with odd names and on 2,000 components. Version 0.11 records the baseline of AC-6 (§7.5). Version 0.12 records step 3: the index, the status, what the designer sees and the question before creating, with project search switched on (§11). It adds D-16 to D-18, decisions taken by the agents that the product owner has to confirm, and lists the new texts as drafts (§5.6). Step 3 has not been run in Penpot or with a real model yet.
 **Last updated:** 2026-12-30
 **Repositories:** plugin `penpot-wizard` (this SRS, the formal model, the search code, the E2E checks)
 **Depends on:** SRS-8 (skill storage and the rule that each agent sees only its own skills), SRS-10 (library tools and the composite tools)
@@ -192,6 +192,32 @@ The plugin shows the notices in FR-5.2 and FR-5.3 itself, attached to the agent'
 - **FR-5.2 (partial search)** When a reply used a search that was partial because of a dirty source, the reply carries a notice that names each one, for example "This search may have missed recent changes in: Checkout file." For a library it gives the age of the last check: "Acme DS was last checked 12 minutes ago." If a later search in the same reply covered the same sources and they were clean, the notice is not shown.
 - **FR-5.3 (unconnected library)** When a reply used a search that left out an unconnected library, a separate notice names it and says what to do, for example "Not searched: Marketing Kit. Connect this library to make it searchable." Each library is announced once per chat, not on every reply. With more than five, the notice names five, gives the total, and lets the user open the full list.
 - **FR-5.4 (privacy)** The user is told what search sends to their model provider (NFR-3) before the first turn summary is sent or the first index build starts, whichever comes first. Telling them "before the first search" would be too late, because the turn summary (FR-1.4) already sends group names. Until the text has been shown, no summary is sent and no index is built. Someone who updates from an earlier version sees it too, before their first turn after the update. The user can read it again later, in Settings. The text (D-6, decided) is: "To help agents reuse what your project already has, each message includes a short summary of this file and its connected libraries, and agents can search them. The names, notes, comments and text in the summary and the results are sent to the AI provider you chose. This can include content from other teams' libraries, and comments written by other people."
+
+### 5.6 Texts of step 3 (drafts for the product owner's review)
+
+All are in `src/projectSearch/uiTexts.js` unless another file is named. The privacy text of FR-5.4 is used word for word (D-6).
+
+| Where | Text |
+|---|---|
+| Privacy notice and Settings, heading | Project search |
+| Privacy notice | You can read this again in Settings. |
+| Privacy notice, button | Got it |
+| Settings | In this version agents search the open file’s components, colours, typographies and tokens. Connected libraries, screens and comments are not searched yet. |
+| Progress | Indexing {name}. You can keep working. (With a count, from step 4: Indexing {name}: {done} of {total} items. You can keep working.) {name} is "this file" for the open file |
+| Failure | {Name} could not be indexed, so searches of it are incomplete. |
+| Failure after an earlier index | {Name} could not be indexed again, so searches of it may miss recent changes. |
+| Failure, button | Try again |
+| Notice, partial search | This search may have missed recent changes in: {names}. |
+| Notice, not connected | Not searched: {name}. Connect this library to make it searchable. |
+| The same, several | Not searched: {names}. Connect these libraries to make them searchable. |
+| The same, more than five | Not searched: {five names} and {n} more ({total} libraries). Connect these libraries to make them searchable. Buttons: Show all {n}, Show fewer |
+| Notice, lists not read | The list of libraries could not be read, so a library may not have been searched. |
+| Notice, connected libraries (D-16) | Connected libraries are not searched yet: {names}. Agents can still use them with the library tools. |
+| Card, title | A similar one may already exist |
+| Card, text | {question} {reason}, so a similar one may exist. Questions: Create component "X"? Create component "X" as a copy? Copy a component? Create colours "A", "B", "C" and 2 more? Create typographies "H1"? Create token set "dark"? Copy a token set? Create design system "Acme"? Create library styles "Accent"? Reasons: This file is still being indexed; This file has changed since it was last indexed; This file could not be indexed |
+| Card, buttons | Do not create. Create. Create, and do not ask again in this chat |
+
+Texts that only agents read, also drafts: the tool descriptions (`src/assets/tools/skillFsTools.js`), the status sentences (`src/projectSearch/status.js`, `search.js`), the turn summary (`summary.js`), the instruction block (`instructions.js`) and the answer after "Do not create" (`createGuard.js`).
 
 ## 6. Non-functional requirements
 
@@ -455,7 +481,7 @@ The limit is 1 s (NFR-1), and the slowest search took 46 ms. The large file has 
 
 ## 8. Decisions
 
-**How these were recorded.** D-1 and D-6 to D-10 were decided by the product owner in a voice call on 24 December 2026, and D-2, D-3 and D-4 were confirmed in writing the same day. D-11 was confirmed in writing on 25 December 2026. D-12 is a proposal that the product owner has not decided. D-13 was added on 29 December 2026 from the measurements in §7.2 and decided in writing the same day. D-14 was added and decided in writing on 29 December 2026. D-15 was taken by the agents while building step 2 part 2, on 30 December 2026; the product owner has not confirmed it.
+**How these were recorded.** D-1 and D-6 to D-10 were decided by the product owner in a voice call on 24 December 2026, and D-2, D-3 and D-4 were confirmed in writing the same day. D-11 was confirmed in writing on 25 December 2026. D-12 is a proposal that the product owner has not decided. D-13 was added on 29 December 2026 from the measurements in §7.2 and decided in writing the same day. D-14 was added and decided in writing on 29 December 2026. D-15 was taken by the agents while building step 2 part 2, and D-16 to D-18 while building step 3, on 30 December 2026; the product owner has not confirmed them.
 
 | ID | Decision | Status | Chosen | Still open |
 |---|---|---|---|---|
@@ -474,6 +500,9 @@ The limit is 1 s (NFR-1), and the slowest search took 46 ms. The large file has 
 | D-13 | The turn-start check does not always finish in 1 s (§7.2) | Decided | (c): comments and library lists are read in the background, outside the limit | The 10 s in FR-2.10, a placeholder. Measured on 20 threads: about 1 s (§7.3). To test with a few hundred threads in step 4 |
 | D-14 | The path of a comment, because Penpot does not always tell its page (§7.3) | Decided | `comments/<thread number>.md` for every comment. The file shows the page when Penpot tells it | Nothing |
 | D-15 | Is "~" escaped in paths (FR-1.8) | **Taken by the agents, to confirm** | Yes: "~" becomes `%7E`, so a real name can never equal a suffixed path | The product owner's confirmation. Easy to undo while project search is off |
+| D-16 | Connected libraries while step 3 does not read them (FR-2.2, FR-2.8) | **Taken by the agents, to confirm** | Any answer is `partial` while a library is connected, or while the lists are unread or failed. The library is listed as "not searched in this version". It never causes the card, and `waitForFresh` does not wait for it | The product owner's confirmation. Ends with step 4 |
+| D-17 | Where `grep` searches when no path is given (FR-1.1) | **Taken by the agents, to confirm** | The design (`/project`). `/skills` only when the path or glob names it. A call with the old name `skill-grep` and no path still searches `/skills` | The product owner's confirmation |
+| D-18 | When the privacy text counts as shown (FR-5.4, D-6) | **Taken by the agents, to confirm** | When it is displayed on a visible panel with nothing over it, not when "Got it" is pressed | The product owner's confirmation. Waiting for the button is a one-line change |
 
 **Still open before build:** D-12. The build can start with the proposal, because changing it later is one line of text in each answer. The runs in §11, step 1 come before step 3. D-3 still needs the threshold from the AC-6 trial, which does not block the build.
 
@@ -571,7 +600,7 @@ Lean 4 model: [`specs/lean/srs23/Srs23/Paths.lean`](../../../specs/lean/srs23/Sr
 
 Two `example`s are the non-vacuity check: without the "~" escape two different items get the same path, and with it they do not.
 
-Model-based test of the code: [`src/projectSearch/__tests__/index.model.test.js`](../../../src/projectSearch/__tests__/index.model.test.js). Seeded random walks drive the real index, the real status and the real `glob` tool over two agents' skills, and check the invariants above after every step against a reference kept from the fake content. It covers FR-2.1, FR-2.2, FR-2.4, FR-2.5 (late changes), FR-2.6, FR-2.12 (the decision only), FR-3.1 and the unconnected-library part of FR-3.2. The decision on the card is a stand-in in the test until the card is built. In the runs that read all three sources the libraries stay connected, because the index has a fixed list of sources until step 4.
+Model-based test of the code: [`src/projectSearch/__tests__/index.model.test.js`](../../../src/projectSearch/__tests__/index.model.test.js). Seeded random walks drive the real index, the real status and the real `glob` tool over two agents' skills, and check the invariants above after every step against a reference kept from the fake content. It covers FR-2.1, FR-2.2, FR-2.4, FR-2.5 (late changes), FR-2.6, FR-2.12 (the decision only, with the product's own `needsCreateCard`), FR-3.1 and the unconnected-library part of FR-3.2. In the runs that read all three sources the libraries stay connected, because the index has a fixed list of sources until step 4.
 
 Guards (`G_DIRTY_CHECK`, `G_UNSEARCHED`, `G_SKILL_FILTER`, `G_REASONS`, `G_LATE_CHANGE`, `G_UNREAD`, `G_ASK`) are the product rules. Flipping each to `false` in a scratch copy is the non-vacuity mutant (§10.3). In `reasons_exact`, the two lists are compared with values computed in the same way, so that part of the invariant only has meaning against its mutant.
 
@@ -595,7 +624,9 @@ Covered in part only:
 - FR-3.3 (text is content, not instruction): checked by AC-10 and by review.
 - FR-3.4 (all agents see the same project content): the model has no per-agent rule for project content. Checked by AC-4.
 - FR-4.1 to FR-4.3: data formatting, matching and asset types, checked by AC-7, AC-11 and AC-15.
-- FR-5.1 to FR-5.4: interface and wording, checked by AC-13 and AC-12.
+- FR-5.1 to FR-5.4: interface and wording. Unit tests: `src/projectSearch/__tests__/notices.test.js`, `src/components/Chat/ProjectSearch/__tests__/`, `src/stores/__tests__/srs23.turn.test.js`. By hand: AC-13 and AC-12.
+- FR-1.4 (the turn summary): a size and content rule, checked by `summary.test.js`, `turnContext.test.js`, `srs23.turn.test.js` and `INDEX-summary`.
+- FR-2.12, the card: `createGuard.test.js` and `ToolApproval.test.jsx`; in Penpot `CARD-create`.
 - NFR-1, NFR-2: speed and memory, measured in AC-2.
 - NFR-3, NFR-4: privacy and stored chats, checked by AC-12.
 - AC-6: model behaviour, measured with a real model.
@@ -657,10 +688,16 @@ Run of 30 December 2026, step 3 (index and status), Quint 0.33.0:
 
 These are bounded checks: evidence, not proof.
 
+Re-run of 30 December 2026, version 0.12, with project search switched on (Quint 0.33.0):
+
+- `npm run test:formal:srs23` (20,000 samples, 30 steps): typecheck passed, `all_inv` had no violation (trace length 31), `lake build` built.
+- `npm run test:formal:srs23:mutants` (20,000 samples, 30 steps): 7 mutants killed, 9 witnesses reached. With random seeds the `complete` witness was often not reached (in most runs), so the script now looks for each witness under the fixed seeds 1 to 8 and takes the first that reaches it. Seed 2 reaches `complete`, seed 1 the others.
+- `index.model.test.js` (seed 23, 500 runs of 30 steps): passed, now with the product's `needsCreateCard`.
+
 
 ## 11. Implementation notes
 
-Step 1 is in progress; step 2 is done, with project search switched off. Build order:
+Step 1 is in progress; step 2 is done; step 3 is built and project search is switched on, not yet run in Penpot. Build order:
 
 1. Add the T-1 to T-5 checks to the E2E harness, so that §7.1 can be repeated. Then run what is missing, with timed prototypes.
 
@@ -679,6 +716,21 @@ Step 1 is in progress; step 2 is done, with project search switched off. Build o
 
    **Status, 30 December 2026, part 2 done, switched off:** `glob`, `grep` and `read` can serve `/project` (components and variant sets, colours, typography, tokens, and an `overview.md`), with the paths of FR-1.8, the counts per source of FR-1.6, and the main groups of FR-1.5 on an empty result. The content is read from the open file on every call, in one message to Penpot (`READ_PROJECT_ASSETS`), with no index. The code for `/libraries` works on any library the provider gives, but the plugin reads none yet, so `/libraries` still answers "not available yet". The switch is in `src/projectSearch/switch.js` and is off: agents and users see no change, nothing is read, and the tool descriptions and the default `grep` path (`/skills`) are those of part 1. Only tests and the E2E group `srs23-search` turn it on. A part that Penpot does not give is named in the result as not read. A part that is cut at 20,000 items, or has items Penpot fails to give, is named as read in part. Deferred: the tool descriptions, the default `grep` path, the status and dirty words, and the turn summary (step 3); reading libraries, screens and comments (step 4); long notes (step 5). Penpot results: §7.4.
 3. Per-source index with dirty flags, and the status on every answer (FR-2.1 to FR-2.7, FR-2.9, FR-2.11 to FR-2.13), with the progress line, notices and privacy text (FR-5.1 to FR-5.4). Agents do not get project search before these exist.
+   **Status, 30 December 2026, built and switched on:** the open file has one index in the panel (`src/projectSearch/index.js`), marked dirty by agent writes, scripts, saves, rollbacks and a changed revision number. Every answer has a status; `glob` and `grep` take `waitForFresh`. Each turn, and each sub-agent call, gets the summary of FR-1.4 once the privacy text has been shown. Agents are told the rule of FR-2.7, and the eight tools of FR-2.12 ask first. The designer sees the privacy text, the progress line, the notices and a Settings section (texts in §5.6).
+
+   How it behaves, beyond the requirements:
+   - The library lists are read at every turn start, without waiting. The summary is taken before that read starts, so it names the libraries of the last read; in the first turn after the panel opens it may name none.
+   - The index is also built when the panel opens, if the privacy text has been shown before.
+   - The summary never says "complete", because the revision number is not compared for it. It says `partial` when an answer would.
+   - A first build shorter than 300 ms shows no progress line. The line has no count in step 3, because the file is read in one message.
+   - The card takes the focus on itself, not on a button, so that a key meant for something else answers nothing.
+   - Skills-only answers have the status `complete` (FR-2.13).
+
+   Not covered yet, or not tested:
+   - Not run in Penpot: the E2E group `srs23-index`, `INDEX-summary` and `CARD-create` included. Not tried with a real model: AC-14, AC-6 "after", AC-10.
+   - `convert-to-component` also creates a component and is not in the list of FR-2.12, so it does not ask. Scripts do not ask either (FR-2.12). Only the instruction applies to both. To decide by the product owner.
+   - FR-2.8, comments and reading libraries (step 4). Until then a file with a connected library is never `complete` (D-16).
+   - AC-13 "counts up" (step 4), an edit by a second account, `contentrollback` in Penpot.
 4. Connected libraries with the turn-start check (FR-2.8, D-11) and the background read (FR-2.10, D-13), then screens and layers, and comments (D-7, D-14). Time the background read on a file with a few hundred comments: at about 0.2 s per thread, 6 at a time, 300 threads would reach the 10 s limit (an estimate), and then every answer about that file would be `partial`.
 5. Annotation limit change to 300 (FR-4.1) and existing long notes (D-9).
 
