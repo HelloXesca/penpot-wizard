@@ -2,12 +2,15 @@
 
 **Document ID:** SRS-20
 **Title:** One Rules table for every guardrail (24 Lint rules and 19 Opinion rules), with per-rule and per-level switches (Show me, Send to agent, End of turn) and a link from each rule to its own page on the website; on/off switches for every model row in Models and a new Decisions row that follows the primary provider
-**Version:** 0.7
+**Version:** 0.8
 **Status:** In implementation: P1 to P6, W1 and W2 built. The plugin parts, W1 and the first 35 rule pages are in `main` of both repositories; the 8 newer rules (SRS-24, SRS-28) and their pages are on `develop`. S-2 and S-3 passed on 2026-12-30, with one gap for the Drawer (§8.1). Still open: the checks V-5, V-6 and V-9 in Penpot (V-1 to V-4, V-7 and V-8 passed on 2026-12-30, §8.2), and the product owner's validation of the judge (AC-18)
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 **Repos:** plugin `penpot-wizard` (Settings > Guardrails, Settings > Models, the chat picker, the stores that route findings); website `penpot-ai-wizard` (an index and one page per published rule, 43 when all are up)
 **Depends on:** SRS-4 v0.6 (AI setup), SRS-7 (intelligence levels), SRS-11 (website content rules), SRS-15 v0.8 (beauty linter, suggestions, Guardrails tab), SRS-16 v0.5 (judge cascade), SRS-17 (Q rules)
 **Design source:** the product decisions of 2026-12-20 and the approved mock (canvas "Guardrails tab redesign mock", https://claude.ai/artifact/3scDHXcfZSiThvU4sDYfGj: boards Settings › Guardrails, Settings › Models, Models summary, Website › Rule page)
+
+### Changes in v0.8
+- **FR-8.5:** says how often titles are made and the note a stopped answer ends with.
 
 ### Changes in v0.7
 - **All 43 rule pages are in the plugin's list (FR-12.1, FR-13.7).** `PUBLISHED_RULE_SLUGS` gains the six rules of SRS-24 and Q-11 and Q-12 (SRS-28), so it matches the website's `published.json` on `develop`. The website release with these 8 pages must go live the same day as the plugin release: until then their ⓘ links would open a page that does not exist.
@@ -242,7 +245,7 @@ These are found by reading the mock against the code. Each is resolved in this S
 - **FR-8.2** At least one level stays on: the switch of the last level that is on is disabled, with the note "At least one level stays on".
 - **FR-8.3 Start level.** Every message starts at the start level (the lowest level that is on), and the picker returns to it when a turn ends (amends SRS-7 FR-1.3, which says Low). The help line reads "Pick the level for each message in the chat. Every message starts at <start level>." When, between turns, the picker's level is turned off, the picker moves to the start level. When the start level changes and the user has not picked a level since the last turn, the picker moves to it.
 - **FR-8.4** The chat's level picker lists only the levels that are on. `setIntelligenceLevel` ignores a level that is off. With one level on, the picker is replaced by that level's name as plain text, with the title "Turn on more levels in Settings > Models" (D-16); it is not a disabled select.
-- **FR-8.5** Titles and summaries use the start level's model (amends SRS-7 FR-4.5, "the Low level model").
+- **FR-8.5** Titles and summaries use the start level's model (amends SRS-7 FR-4.5, "the Low level model"). The title and summary are made once per 5 messages: after a turn in which the message count passed a multiple of 5. A turn the user stops ends its answer with "Stopped by you.".
 - **FR-8.6** A turn in progress keeps the model it captured (SRS-7 FR-4.1, FR-4.2), also when its level is turned off during the turn.
 - **FR-8.7** The Summary lists each level with its model, or "Off".
 

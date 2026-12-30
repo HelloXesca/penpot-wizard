@@ -2,14 +2,18 @@
 
 **Document ID:** SRS-15
 **Title:** A design linter that measures what the agents drew (centring, alignment, spacing, contrast, type scale, proximity, balance, colour harmony and consistency) at every level of the design, from the page to each section, component, control and icon, and shows its findings under the message box and gives them to the agent as suggestions, with on/off switches in a new Guardrails tab of Settings, and a `look-at` tool that lets the agent see any object, zoomed and in context
-**Version:** 0.8 (implemented, 2026-12-20)
+**Version:** 0.9 (`check-layout` waits for the layout, 2026-12-30)
 **Status:** Implemented, every part reviewed (four-role pattern), merged to `main` (PR #18, `a8f1383`). D-14, D-17 to D-19 decided; D-14 updated by the user on 2026-12-19 (`beauty-check` returns every finding, FR-21.11); D-1 to D-13, D-15, D-16 implemented as proposed, still to confirm (product owner). Spikes S-1 to S-7 run by reading code (§8): S-1, S-2, S-4, S-7 resolved; S-3, S-5, S-6 partly, with live checks listed in §8.8. Formal models checked (§10); live checks of 2026-12-30 (§8.8): V-2, V-3, V-6, V-7, V-9, L-1, L-2, L-7 and L-8 pass; V-5 and L-6 partly; **V-8 and L-3 fail (NFR-2 is not met)**; L-4 and L-5 partly; V-1, V-4 and V-10 to V-13 not run (AC-12)
-**Last updated:** 2026-12-29 (notes for SRS-24)
+**Last updated:** 2026-12-30
 
 Changes made by SRS-24 (FR-10, FR-11, FR-12). Nothing is renumbered; the lines below carry a note each.
 - **Name (FR-5.1, FR-5.5, FR-6.6, FR-21.4).** People read "Page check", not "Beauty check" (SRS-24 FR-11.8). Names in code and in storage stay.
 - **The line and the list (FR-5.1, FR-5.2, FR-5.4).** The line names the page or the selection and counts places; the list says what it covers and holds measured findings only (SRS-24 FR-11.1 to FR-11.3).
 - **Groups (FR-5.3, FR-5.4, FR-5.6, FR-7.1).** Findings of one rule are one group; the limit of 20 limits rows; Ignore on a group ignores its present places (SRS-24 FR-11.4, FR-11.7).
+
+### Changes from version 0.8
+
+- **FR-1.6:** `check-layout` and `comment-issues` wait for the layout.
 
 ### Changes from version 0.7 (beauty-check returns every finding)
 In a live test the user asked the agent to review screens that were already in the file. `beauty-check` answered "No beauty suggestions" with 5 findings left out, and its sentence counted 1. Decided by the user on 2026-12-19:
@@ -185,7 +189,7 @@ The explainer's own caveats shape the levels. The things it calls a "formula you
 - **FR-1.3** Hidden shapes, shapes with opacity ≤ 1%, and shapes smaller than 2 × 2 px are skipped. Rotated shapes (rotation not a multiple of 90°) are skipped by the geometry rules (B-1, B-2, B-3, B-6, B-10). Texts with `'mixed'` values are checked with their first range's values (S-4). `skipped` counts each case by reason.
 - **FR-1.4** All lengths are in px, rounded to 0.1 px in the finding. Ratios are rounded to 2 decimals. The rules compare unrounded values, but two lengths that differ by at most 0.05 px are equal for every rule (Penpot positions and text sizes are fractional; 24 and 24.0004 px are the same edge).
 - **FR-1.5** `units[]` gives, for every design unit in the scope, its id, name, role, path, its unit-level scores (B-5 spread, B-7, B-8, B-9 counts, B-10) even when they produce no finding, and the number of warnings and hints it owns and holds below it (FR-19.5). They feed the log (FR-8) and the unit tree in the list (FR-5.2).
-- **FR-1.6** Before every lint the plugin calls `penpot.waitForLayoutUpdate(500)` so that text boxes and flex layouts are up to date, also for a lint asked for in the middle of a turn (FR-21.1). It is called through an adapter (it rejects on timeout and is missing before Penpot 2.18, S-1) that reports `layout: ok | timeout | missing`; when it is not `ok`, findings are marked `stale` and are not suggested.
+- **FR-1.6** Before every lint the plugin calls `penpot.waitForLayoutUpdate(500)` so that text boxes and flex layouts are up to date, also for a lint asked for in the middle of a turn (FR-21.1). It is called through an adapter (it rejects on timeout and is missing before Penpot 2.18, S-1) that reports `layout: ok | timeout | missing`; when it is not `ok`, findings are marked `stale` and are not suggested. `check-layout` waits too, up to 1,000 ms: when the layout is not finished in that time it says so (`layoutSettled: false`), and `comment-issues` then pins nothing; on a Penpot without `waitForLayoutUpdate` it says the layout state is unknown.
 
 ### FR-2: Rule B-1, content off centre (warning)
 - **FR-2.1 Containers.** A shape is a container in three cases:

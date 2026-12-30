@@ -1,7 +1,8 @@
 // SRS-10 FR-6.4 to FR-6.6: masks, flatten, SVG import. Writes go through the gate with
 // { pageWrite, undo }: the target shapes are on the open page (FR-2.6, FR-2.7).
 import { API10_QUERY_TYPES as Q } from './queryTypes';
-import { brief, fail, notApplied, ok, pp } from './common';
+import { brief, errorText, fail, notApplied, ok, pp } from './common';
+import { removeCreated } from '../utils';
 import { findSvgProblems } from './svgFilter';
 
 const SVG_MAX_CHARS = 256 * 1024;
@@ -82,13 +83,19 @@ export function handleImportSvg(payload) {
   }
   const shape = pp().createShapeFromSvg(svg);
   if (!shape) return fail('Penpot could not read the SVG.');
-  shape.name = name;
-  if (parent) parent.appendChild(shape);
-  if (typeof width === 'number' && width > 0 && shape.width > 0) {
-    shape.resize(width, (shape.height * width) / shape.width);
+  try {
+    shape.name = name;
+    if (parent) parent.appendChild(shape);
+    if (typeof width === 'number' && width > 0 && shape.width > 0) {
+      shape.resize(width, (shape.height * width) / shape.width);
+    }
+    if (x !== undefined) shape.x = x;
+    if (y !== undefined) shape.y = y;
+  } catch (err) {
+    // SRS-10 FR-1.8: leave no half-made import behind
+    const left = removeCreated(shape);
+    return fail(`The SVG was not imported: ${errorText(err)}.${left.note ?? ''}`, left.shapeId ? { shapeId: left.shapeId } : {});
   }
-  if (x !== undefined) shape.x = x;
-  if (y !== undefined) shape.y = y;
 
   const after = page.getShapeById(shape.id);
   if (!after) return notApplied('the imported SVG');
