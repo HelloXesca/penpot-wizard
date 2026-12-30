@@ -27,6 +27,9 @@ body{grid-template-columns:360px minmax(0,1000px) minmax(0,1fr)}main{max-width:1
 #dia{display:block;width:100%;max-width:1900px;max-height:max(560px,calc(100vh - 130px));min-width:980px;height:auto;margin:20px 0 0;stroke:none;fill:none}
 #dia .frame{fill:var(--bg);stroke:var(--c0);stroke-width:1.5}#dia .blk{fill:var(--card);stroke:color-mix(in srgb,var(--c) 55%,var(--line));stroke-width:1.25}#dia .hd{fill:color-mix(in srgb,var(--c) 16%,var(--card))}#dia .on .blk{stroke:var(--run);stroke-width:2.5}
 #dia .w{stroke:var(--dim);stroke-width:1.5}#dia .bad{stroke:var(--c5)}#dia .opt{stroke-dasharray:5 4}#dia text{fill:var(--dim);font-size:12.5px;stroke:none}#dia text.bt{fill:var(--c5)}
+#dia .mv{stroke:var(--run);stroke-width:4;stroke-linecap:round;stroke-dasharray:.1 13;opacity:.75;animation:mv 1.8s linear infinite}#dia .gl{stroke:var(--run);stroke-width:7;filter:blur(6px);opacity:.3;animation:gl 2.8s ease-in-out infinite alternate}#dia .gl.fr{stroke-width:4;animation-name:gf}
+@keyframes mv{from{stroke-dashoffset:13.1}to{stroke-dashoffset:0}}@keyframes gl{from{opacity:.15}to{opacity:.6}}@keyframes gf{from{opacity:.08}to{opacity:.28}}
+#dia.still .mv,#dia.still .gl{animation:none}@media(prefers-reduced-motion:reduce){#dia .mv,#dia .gl{animation:none}}
 #dia .ar{fill:var(--dim)}#dia .arb{fill:var(--c5)}#dia .bx{font-size:13px;line-height:1.35;color:var(--ink);height:100%;overflow:hidden}#dia .bx header{display:flex;gap:8px;align-items:center;justify-content:flex-start;flex-wrap:nowrap;white-space:nowrap;height:34px;padding:0 10px;font-weight:600;font-size:14px}#dia .bx header svg{color:var(--c);width:18px;height:18px;stroke-width:1.5}#dia .bx header i{margin-left:auto;font-style:normal;background:var(--run);color:var(--card);border-radius:9px;padding:0 7px;font-size:12px;font-variant-numeric:tabular-nums}
 #dia .bx{position:relative}#dia .bx footer{position:absolute;left:1px;right:1px;bottom:1px;height:30px;padding:0 10px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);color:var(--run);font-weight:600;font-variant-numeric:tabular-nums}#dia .bx footer span{display:flex;gap:5px;align-items:center}#dia .bx footer svg{width:15px;height:15px;stroke-width:1.75}#dia .bx footer .z{color:var(--dim);font-weight:400}#dia .bx div{padding:8px 10px 0}#dia .bx em{display:block;font-style:normal;color:var(--c);font-weight:600}#dia .bx p{margin:0;color:var(--dim);font-size:13px}#dia .bx ul{list-style:none;margin:6px 0 0;padding:0;color:var(--run)}#dia .bx li{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.25;margin-bottom:3px}
 @media(max-width:2600px){body{grid-template-columns:320px minmax(0,1fr)}aside{grid-row:1/3}#flow{grid-column:2;position:static;height:auto;border-left:0;border-top:1px solid var(--line)}}
@@ -60,27 +63,33 @@ const X=[262,520,778,1036],Y=[104,436],F=[
  ['f-off','Off or left out','Output','','c5',0,Y[1]+182,110,null]]
 const BW=176,SN='http://www.w3.org/2000/svg',sv=(n,a,...k)=>{const e=document.createElementNS(SN,n);for(const i in a)e.setAttribute(i,a[i]);e.append(...k);return e}
 const AG={'f-trial':'trial','f-plan':'plan','f-code':'code','f-rev':'review','f-web':'test'},many=(n,w)=>`${n} ${w}${n===1?'':'s'}`
-let D0=null,G0=[]
+let D0=null,G0=[],sig0=''
 function flow(d=D0){if(!d)return;D0=d;const agents=r=>G0.filter(a=>a.active&&a.role===r).length
+ const sg=JSON.stringify([d.stages.flatMap(s=>s.parts.map(p=>[p.name,p.status,p.note])),['orchestrator','other',...Object.values(AG)].map(agents)]);if(sg===sig0&&$('dia'))return;sig0=sg
  const P=d.stages.flatMap(s=>s.parts),num=(...s)=>P.filter(p=>s.includes(p.status)).length,run=d.finished<d.total
  const s=sv('svg',{id:'dia',viewBox:'-2 0 1246 736',preserveAspectRatio:'xMinYMin',role:'img','aria-label':'Block diagram: the SRS and plan go to the orchestrator, which splits them into parts. Each part goes through trial, plan, code, review, automated checks and a test in Penpot, and is merged into develop. Problems go back to code. A part that still fails after 2 rounds is switched off or left out.'})
  for(const [id,c] of [['m','ar'],['mb','arb']])s.append(sv('defs',{},sv('marker',{id,viewBox:'0 0 8 8',refX:7,refY:4,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},sv('path',{d:'M0 0L8 4L0 8z',class:c}))))
  s.append(sv('rect',{x:244,y:8,width:998,height:684,rx:10,class:'frame'}))
- const T=(x,y,t,c='',a='middle')=>s.append(sv('text',{x,y,'text-anchor':a,class:c},t)),W=(d,c='',m='m')=>s.append(sv('path',{d,class:'w '+c,'marker-end':m?`url(#${m})`:'none'}))
+ const busy=i=>(AG[i]&&agents(AG[i])>0)||F.some(b=>b[0]===i&&b[8]&&b[8][0]!=='waiting'&&num(...b[8])>0)
+ // Movement would disturb time measurements on this computer, so it stops while one runs.
+ if(P.some(p=>!['waiting',...fin].includes(p.status)&&/measur|timing/i.test(p.name+p.note)))s.setAttribute('class','still')
+ if(agents('orchestrator'))s.append(sv('rect',{x:244,y:8,width:998,height:684,rx:10,class:'gl fr'}))
+ const T=(x,y,t,c='',a='middle')=>s.append(sv('text',{x,y,'text-anchor':a,class:c},t)),W=(d,c='',m='m',to)=>{s.append(sv('path',{d,class:'w '+c,'marker-end':m?`url(#${m})`:'none'}));if(to&&busy(to))s.append(sv('path',{d,class:'mv'}))}
  const fo=(x,y,w,h,e)=>{const o=sv('foreignObject',{x,y,width:w,height:h});o.append(e);return o}
  const t=el('div',null,'bx');t.style.setProperty('--c','var(--c0)');const oth=agents('other'),th=el('header',`Orchestrator, Opus: ${many(agents('orchestrator'),'active agent')}${oth?`, ${oth} on other work`:''}`);th.prepend(ic('f-orch'));t.append(th);s.append(fo(250,14,400,36,t))
  const h=Y[0]+95,g=Y[1]+95,mid=(i)=>(X[i]+BW+X[i+1])/2
  W(`M${BW} ${h-20}H${X[0]-3}`);T(210,h-28,'scope')
- for(const [i,w] of [[0,'question'],[1,'answer'],[2,'steps']]){W(`M${X[i]+BW} ${h}H${X[i+1]-3}`);T(mid(i),h-9,w)}
+ for(const [i,w,to] of [[0,'question','f-trial'],[1,'answer','f-plan'],[2,'steps','f-code']]){W(`M${X[i]+BW} ${h}H${X[i+1]-3}`,'','m',to);T(mid(i),h-9,w)}
  W(`M${X[0]+88} ${Y[0]}V72H${X[2]+88}V${Y[0]-3}`,'opt');T(X[1]+88,66,'no trial needed')
- W(`M${X[3]+130} ${Y[0]+214}V${Y[1]-3}`);T(X[3]+137,Y[1]-52,'code','', 'start')
- for(const [i,w] of [[2,'pass'],[1,'pass'],[0,'works']]){W(`M${X[i+1]} ${g}H${X[i]+BW+3}`);T(mid(i),g-9,w)}
+ W(`M${X[3]+130} ${Y[0]+214}V${Y[1]-3}`,'','m','f-rev');T(X[3]+137,Y[1]-52,'code','', 'start')
+ for(const [i,w,to] of [[2,'pass','f-chk'],[1,'pass','f-web'],[0,'works']]){W(`M${X[i+1]} ${g}H${X[i]+BW+3}`,'','m',to);T(mid(i),g-9,w)}
  W(`M${X[0]} ${Y[1]+55}H${BW+3}`);T(210,Y[1]+46,'merge')
  const j=Y[1]-60;W(`M${X[3]+50} ${Y[1]}V${Y[0]+217}`,'bad','mb');W(`M${X[2]+88} ${Y[1]}V${j}H${X[3]+50}`,'bad','');W(`M${X[1]+88} ${Y[1]}V${j}H${X[2]+88}`,'bad','')
  for(const x of [X[2]+88,X[3]+50])s.append(sv('circle',{cx:x,cy:j,r:3.5,class:'arb'}))
  T((X[1]+X[2])/2+88,j-9,'problems go back, at most 2 rounds','bt')
  const k=Y[1]+240;W(`M${X[3]+88} ${Y[1]+214}V${k}H${BW+3}`,'bad','mb');for(const i of [1,2]){W(`M${X[i]+88} ${Y[1]+214}V${k}`,'bad','');s.append(sv('circle',{cx:X[i]+88,cy:k,r:3.5,class:'arb'}))};T(X[0]+88,k-9,'still failing after 2 rounds','bt')
  for(const [i,n,who,x,c,bx,y,bh,st] of F){const q=st?P.filter(p=>st.includes(p.status)):[],w=st&&st[0]==='waiting',na=AG[i]?agents(AG[i]):0,G=sv('g',{class:na||q.length&&!w||w&&run?'on':''});G.style.setProperty('--c',`var(--${c})`)
+  if(na)G.append(sv('rect',{x:bx,y,width:BW,height:bh,rx:7,class:'gl'}))
   G.append(sv('rect',{x:bx,y,width:BW,height:bh,rx:7,class:'blk'}),sv('path',{d:`M${bx+1} ${y+34}V${y+7}q0-6 6-6H${bx+BW-7}q6 0 6 6V${y+34}z`,class:'hd'}))
   const b=el('div',null,'bx'),hd=el('header',n),c2=el('div');hd.prepend(ic(i));
   c2.append(el('em',who));if(x)c2.append(el('p',x))
