@@ -1,0 +1,148 @@
+/**
+ * SRS-23 FR-1.7 to FR-1.9: the project tree built from one snapshot (source.js), and the search
+ * over it. Pure. The open file comes first, then the libraries by name; assets are never merged.
+ */
+import { globToRegExp, absolutePattern } from '@/skills/glob';
+import { normalizeVfsPath, readLines } from '@/skills/vfs';
+import { naturalPath, sourceRoots, uniquePaths, TYPE_FOLDERS } from './paths.js';
+import { mainGroups, renderItem, renderOverview } from './render.js';
+
+const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const sourceOrder = (a, b) => (a.kind === b.kind ? compare(a.name, b.name) || compare(a.id, b.id) : a.kind === 'file' ? -1 : 1);
+
+/** The items of one source; variants of a set make one item, named after its first member. */
+function itemsOf(source, dropped) {
+  const usable = (list, part) =>
+    (list ?? []).filter((i) => {
+      if (typeof i?.id === 'string' && i.id) return true;
+      dropped.add(part);
+      return false;
+    });
+  const { components, colors, typographies, tokens } = source.assets;
+  const out = [];
+  const sets = new Map();
+  for (const c of usable(components, 'components')) {
+    if (!c.set) {
+      out.push({ kind: 'component', item: { ...c, type: 'component' } });
+      continue;
+    }
+    let set = sets.get(c.set);
+    if (!set) {
+      set = { type: 'component set', id: c.set, path: c.path, name: c.name, members: [] };
+      sets.set(c.set, set);
+      out.push({ kind: 'component', item: set });
+    }
+    set.members.push(c);
+  }
+  for (const c of usable(colors, 'colors')) out.push({ kind: 'color', item: { ...c, type: 'colour' } });
+  for (const t of usable(typographies, 'typographies')) out.push({ kind: 'typography', item: { ...t, type: 'typography' } });
+  for (const t of usable(tokens, 'tokens')) {
+    const { type: tokenKind, ...rest } = t;
+    out.push({ kind: 'token', item: { ...rest, type: 'token', kind: tokenKind } });
+  }
+  return out;
+}
+
+/** The files of one source: overview.md first, then one per item. */
+function sourceEntries(source, root) {
+  const dropped = new Set();
+  const items = itemsOf(source, dropped);
+  const used = new Set();
+  for (const x of items) {
+    x.base = naturalPath({ ...x.item, type: x.kind });
+    // Two token sets may hold the same token id: keep the ids apart.
+    let key = x.item.id;
+    while (used.has(key)) key = `${x.base}:${key}`;
+    used.add(key);
+    x.key = key;
+  }
+  const paths = uniquePaths(items.map((x) => ({ id: x.key, base: x.base })));
+  const entries = items.map((x) => {
+    const rel = `${paths.get(x.key)}.md`;
+    const text = renderItem(x.item, source.name);
+    return { rel, path: `${root}/${rel}`, text, size: text.length, sourceKey: source.key, id: x.item.id, type: x.item.type, name: x.item.name };
+  });
+  const counts = {};
+  for (const e of entries) {
+    const folder = e.rel.split('/')[0];
+    counts[folder] = (counts[folder] ?? 0) + 1;
+  }
+  const groups = mainGroups(entries);
+  // A part with items left out is reported like a part that was not read.
+  const unread = [...new Set([...(source.unread ?? []), ...dropped])];
+  const truncated = source.truncated ?? [];
+  const text = renderOverview({ name: source.name, unread, truncated }, counts, groups);
+  entries.push({ rel: 'overview.md', path: `${root}/overview.md`, text, size: text.length, sourceKey: source.key, id: source.id, type: 'overview', name: source.name });
+  entries.sort((a, b) => compare(a.path, b.path));
+  return { entries, source: { key: source.key, kind: source.kind, name: source.name, root, counts, groups, unread, truncated } };
+}
+
+const cache = new WeakMap(); // snapshot → tree
+
+/**
+ * @param {import('./source.js').ProjectSnapshot} snapshot
+ * @returns {{ entries: object[], sources: object[] }}
+ */
+export function buildProjectTree(snapshot) {
+  let tree = cache.get(snapshot);
+  if (tree) return tree;
+  const ordered = [...snapshot.sources].sort(sourceOrder);
+  const roots = sourceRoots(ordered);
+  const built = ordered.map((s) => sourceEntries(s, roots.get(s.key)));
+  tree = { entries: built.flatMap((b) => b.entries), sources: built.map((b) => b.source) };
+  cache.set(snapshot, tree);
+  return tree;
+}
+
+export const TYPE_FOLDER_NAMES = Object.freeze(Object.values(TYPE_FOLDERS));
+
+/** glob, read and grep over the tree. Paths and patterns here are absolute. */
+export function createProjectVfs(tree) {
+  const byPath = new Map(tree.entries.map((e) => [e.path, e]));
+  const isFolder = (p) => p === '/project' || p === '/libraries' || tree.entries.some((e) => e.path.startsWith(`${p}/`));
+
+  /** Not capped: the tool caps, after it has merged the roots. */
+  function glob({ pattern }) {
+    let re;
+    try {
+      re = globToRegExp(absolutePattern(pattern));
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+    const all = tree.entries.filter((e) => re.test(e.path));
+    const totals = {};
+    for (const e of all) totals[e.sourceKey] = (totals[e.sourceKey] ?? 0) + 1;
+    return { ok: true, paths: all.map((e) => ({ path: e.path, size: e.size })), totals };
+  }
+
+  function read({ path, offset, limit }) {
+    const p = normalizeVfsPath(path);
+    const e = byPath.get(p);
+    if (!e) return { ok: false, error: isFolder(p) ? `${p} is a folder. Use glob to list its files.` : `No such file: ${p}` };
+    return { ok: true, path: p, ...readLines(e.text, { offset, limit }) };
+  }
+
+  function grepFiles({ path, glob: fileGlob }) {
+    const p = normalizeVfsPath(path);
+    let files = tree.entries.filter((e) => p === '/' || e.path === p || e.path.startsWith(`${p}/`));
+    if (fileGlob) {
+      const full = fileGlob.includes('/');
+      let re;
+      try {
+        re = globToRegExp(full ? absolutePattern(fileGlob) : fileGlob);
+      } catch (e) {
+        return { ok: false, error: e.message };
+      }
+      files = files.filter((e) => re.test(full ? e.path : e.path.split('/').at(-1)));
+    }
+    return { ok: true, files: files.map((e) => ({ path: e.path, text: e.text, group: e.sourceKey })) };
+  }
+
+  return {
+    glob,
+    read,
+    grepFiles,
+    sourceOf: (path) => byPath.get(path)?.sourceKey,
+    paths: () => tree.entries.map((e) => e.path),
+  };
+}

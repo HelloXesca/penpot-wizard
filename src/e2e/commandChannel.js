@@ -8,7 +8,7 @@
 //   run-research-s1: S-1 connected-library read (plugin side, read-only); not part of run-all
 //   run-v4: automated SRS-8 check V-4 (/name), real model turns; not part of run-all
 //   run-srs23-signals | run-srs23-reads | run-srs23-person-local | run-srs23-person-remote | run-srs23-lib-watch
-//     | run-srs23-lib-writer: SRS-23 measurements; not part of run-all. The person checks need no reply:
+//     | run-srs23-lib-writer: SRS-23 measurements; run-srs23-search: project search (step 2). Not part of run-all. The person checks need no reply:
 //     they show the instruction (progress.say) and watch the file. Start LIB-watch and LIB-writer with the
 //     panel buttons: every open E2E tab polls the same command, so both tabs would run it.
 //   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level? }
@@ -46,6 +46,7 @@ export const GROUP_ACTIONS = {
   'run-srs23-person-remote': ['srs23-person-remote'],
   'run-srs23-lib-watch': ['srs23-lib-watch'],
   'run-srs23-lib-writer': ['srs23-lib-writer'],
+  'run-srs23-search': ['srs23-search'],
 };
 
 const slim = (r) => ({ id: r.id, ac: r.ac, name: r.name, status: r.status, ms: r.ms, detail: r.detail });

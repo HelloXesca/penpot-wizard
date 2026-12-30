@@ -1,0 +1,75 @@
+// SRS-23 AC-18: the project tree and the search over it.
+import { describe, it, expect } from 'vitest'
+import { buildProjectTree, createProjectVfs } from '../tree.js'
+import { assets, component, sample, snapshot, source, token } from './fixtures.js'
+
+const file = source('file', 'Checkout', sample('f'))
+const lib = source('library', 'Acme DS', sample('a'))
+const files = (root) => [
+  `${root}/colors/Brand/Primary 500.md`,
+  `${root}/components/Button.md`,
+  `${root}/components/Form/Date picker.md`,
+  `${root}/overview.md`,
+  `${root}/tokens/light/color.action.primary.md`,
+  `${root}/typography/Heading/H1.md`,
+]
+
+describe('SRS-23 AC-18 (FR-1.8): each row of the table', () => {
+  const tree = buildProjectTree(snapshot([lib, file]))
+
+  it('SRS-23 AC-18: overview, component, set, colour, typography and token, in the file and in a library', () => {
+    expect(tree.entries.map((e) => e.path)).toEqual([...files('/project'), ...files('/libraries/Acme DS')])
+  })
+
+  it('SRS-23 AC-18: a set is one file with all its components', () => {
+    const set = tree.entries.find((e) => e.path === '/project/components/Button.md')
+    expect(set).toMatchObject({ type: 'component set', id: 'f-set' })
+    expect(set.text).toContain('- f-m1   size=S\n- f-m2   size=M')
+  })
+
+  it('SRS-23 AC-18: every path of glob opens with read', () => {
+    const vfs = createProjectVfs(tree)
+    const { paths, totals } = vfs.glob({ pattern: '/{project,libraries}/**' })
+    expect(totals).toEqual({ project: 6, 'library:Acme DS': 6 })
+    for (const { path, size } of paths) {
+      expect(vfs.read({ path }).ok).toBe(true)
+      expect(size).toBeGreaterThan(0)
+    }
+    expect(vfs.read({ path: '/project/components' }).error).toBe('/project/components is a folder. Use glob to list its files.')
+    expect(vfs.read({ path: '/libraries' }).error).toMatch(/is a folder/)
+    expect(vfs.read({ path: '/project/nope.md' }).error).toBe('No such file: /project/nope.md')
+  })
+
+  it('SRS-23 AC-18 (FR-1.7): the same name in the file and a library is returned twice, the file first; libraries by name', () => {
+    const named = (name, id) => source('library', name, { components: [component(`${id}-b`, 'Button')] }, { id, key: id })
+    const t = buildProjectTree(snapshot([named('Zed', 'z'), named('Alpha', 'a'), source('file', 'F', { components: [component('f-b', 'Button')] })]))
+    expect(createProjectVfs(t).glob({ pattern: '/**/Button.md' }).paths.map((p) => p.path)).toEqual([
+      '/project/components/Button.md',
+      '/libraries/Alpha/components/Button.md',
+      '/libraries/Zed/components/Button.md',
+    ])
+  })
+
+  it('SRS-23 AC-18: the same token id in two sets still gives two files', () => {
+    const t = buildProjectTree(snapshot([source('file', 'F', { tokens: [token('same', 'a', 's'), token('same', 'b', 't'), token('same', 'b', 't ')] })]))
+    const paths = createProjectVfs(t).paths()
+    expect(paths).toHaveLength(4)
+    expect(new Set(paths).size).toBe(4)
+  })
+
+  it('SRS-23 AC-18: an unread part is named and adds no entries; an item without an id is left out and counted as not read', () => {
+    const t = buildProjectTree(
+      snapshot([{ ...source('file', 'F'), assets: assets({ components: [component(undefined, 'Broken')] }), unread: ['colors'] }])
+    )
+    expect(t.sources[0].unread).toEqual(['colors', 'components'])
+    expect(t.entries.map((e) => e.path)).toEqual(['/project/overview.md'])
+  })
+
+  it('SRS-23 AC-18: a source with no assets still has its overview, and the tree is built once per snapshot', () => {
+    const snap = snapshot([source('file', 'Empty')])
+    const t = buildProjectTree(snap)
+    expect(t.entries.map((e) => e.path)).toEqual(['/project/overview.md'])
+    expect(t.entries[0].text).toContain('components: 0')
+    expect(buildProjectTree(snap)).toBe(t)
+  })
+})

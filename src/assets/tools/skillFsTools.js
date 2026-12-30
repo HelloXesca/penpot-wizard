@@ -1,5 +1,6 @@
 /**
- * File tools glob, read, grep (SRS-23 FR-1.1, D-1), over /skills only for now; formerly
+ * File tools glob, read, grep (SRS-23 FR-1.1, D-1), over /skills, and over /project when the project
+ * search switch is on (off by default, SRS-23 step 2 part 2); formerly
  * skill-glob, skill-read, skill-grep (SRS-8 FR-6.3 to FR-6.5, FR-7.2, FR-7.3, FR-8.5).
  * Shaped after Claude Code's Glob, Read and Grep.
  *
@@ -13,6 +14,9 @@ import { absolutePattern } from '@/skills/glob';
 import { escapeSkillDelimiters } from '@/skills/text';
 import { getDefaultGrepRunner } from '@/skills/grepRunner';
 import { getTurnSkills, recordSkillUse } from '@/stores/streamingMessageStore';
+import { projectSearchOn } from '@/projectSearch/switch';
+import { createLiveProvider } from '@/projectSearch/source';
+import { createProjectSearch } from '@/projectSearch/search';
 
 export { SKILL_TOOL_IDS } from '@/skills/toolIds';
 export const MAX_RESULT_CHARS = 24000;
@@ -29,7 +33,7 @@ export const NARROWED_NO_MATCHES = 'No matches in the skill files searched. /pro
 export const notYetMessage = (root) =>
   `${root} is not available yet. This tool reads only /skills for now, so nothing under ${root} was searched. This does not mean the asset does not exist.`;
 
-// SRS-23 step 2 part 2: serve /project and /libraries here instead of refusing them.
+// With the project search switch off, /project and /libraries are refused.
 const notYet = (absolute, payload) => {
   // Any letter case, so "/Project/x" is not reported as a missing file.
   const root = rootOf(absolute).toLowerCase();
@@ -40,6 +44,19 @@ const outsideSkills = (absolute) => rootOf(absolute) !== ROOT;
 const forRefusal = (pattern) => normalizeVfsPath(absolutePattern(pattern));
 /** SRS-23 FR-1.5: what was searched; with a note when the request reached above /skills. */
 const scope = (wide) => ({ searched: [ROOT], ...(wide ? { scopeNote: SKILLS_ONLY_NOTE } : {}) });
+
+/** Matching lines with the block delimiters escaped (SRS-8 FR-8.5). */
+export const escapeHits = (results) =>
+  results.map((x) =>
+    'text' in x
+      ? {
+          ...x,
+          text: escapeSkillDelimiters(x.text),
+          ...(x.before ? { before: x.before.map(escapeSkillDelimiters) } : {}),
+          ...(x.after ? { after: x.after.map(escapeSkillDelimiters) } : {}),
+        }
+      : x
+  );
 
 /** The calling agent (FR-6.4). */
 export function callingAgent(context) {
@@ -79,11 +96,34 @@ export function fitResult(result, listKey, narrow) {
   return result;
 }
 
+/** The result of a read that found its file, within the caps. */
+function readAnswer(r) {
+  const { content, totalLines, startLine, endLine, nextOffset } = r;
+  const result = ok(`${r.path}, lines ${startLine}-${endLine} of ${totalLines}.`, {
+    path: r.path,
+    totalLines,
+    startLine,
+    endLine,
+    ...(nextOffset ? { nextOffset } : {}),
+    content,
+  });
+  const fitted = fitResult(result, 'content', 'Read fewer lines (limit) or continue with offset.');
+  if (fitted.payload.truncated) {
+    const shown = fitted.payload.content.split('\n').length;
+    fitted.payload.endLine = startLine + shown - 1;
+    fitted.payload.nextOffset = fitted.payload.endLine + 1;
+  }
+  return fitted;
+}
+
 /**
- * @param {{ getSnapshot: () => any, recordUse: (u:object) => void, runner: {search: Function} }} deps
+ * @param {{ getSnapshot: () => any, recordUse: (u:object) => void, runner: {search: Function},
+ *           project?: { isOn: () => boolean, provider: import('@/projectSearch/source').ProjectSourceProvider } }} deps
  */
-export function createSkillFsTools({ getSnapshot, recordUse, runner }) {
+export function createSkillFsTools({ getSnapshot, recordUse, runner, project }) {
   const cache = new WeakMap(); // snapshot → Map(agentId → vfs)
+  const search = project ? createProjectSearch({ provider: project.provider, runner, fitResult, notYet, escapeHits, readAnswer, ok, fail }) : null;
+  const projectOn = () => !!project?.isOn();
 
   function vfsFor(context) {
     const snapshot = getSnapshot();
@@ -108,6 +148,7 @@ Paths look like /skills/<name>/SKILL.md. A pattern that does not start with "/" 
     function: async ({ pattern }, options = {}) => {
       const ctx = vfsFor(options.experimental_context);
       if (!ctx) return fail(NOT_AVAILABLE);
+      if (projectOn() && search.globReaches(pattern)) return search.glob({ pattern }, ctx.vfs);
       const abs = absolutePattern(pattern);
       const refused = notYet(forRefusal(pattern), { pattern });
       if (refused) return refused;
@@ -144,28 +185,14 @@ Returns at most 400 lines or 24,000 characters; when there is more, use offset =
     function: async ({ path, offset, limit }, options = {}) => {
       const ctx = vfsFor(options.experimental_context);
       if (!ctx) return fail(NOT_AVAILABLE);
+      if (projectOn() && search.readReaches(path)) return search.read({ path, offset, limit });
       const refused = notYet(normalizeVfsPath(path), { path });
       if (refused) return refused;
       const r = ctx.vfs.read({ path, offset, limit });
       // A folder error stays as it is; only a missing file gets the note.
       if (!r.ok) return fail(r.error.startsWith('No such file:') ? `${r.error}. ${MISSING_FILE_NOTE}` : r.error, { path });
       if (isSkillLoad(r)) recordUse({ agentId: ctx.agentId, skillId: r.skillId, by: 'read' });
-      const { content, totalLines, startLine, endLine, nextOffset } = r;
-      const result = ok(`${r.path}, lines ${startLine}-${endLine} of ${totalLines}.`, {
-        path: r.path,
-        totalLines,
-        startLine,
-        endLine,
-        ...(nextOffset ? { nextOffset } : {}),
-        content,
-      });
-      const fitted = fitResult(result, 'content', 'Read fewer lines (limit) or continue with offset.');
-      if (fitted.payload.truncated) {
-        const shown = fitted.payload.content.split('\n').length;
-        fitted.payload.endLine = startLine + shown - 1;
-        fitted.payload.nextOffset = fitted.payload.endLine + 1;
-      }
-      return fitted;
+      return readAnswer(r);
     },
     // FR-7.3: stored outputs keep the line range, not the file text.
     toStoredOutput: (output) => {
@@ -193,6 +220,9 @@ Narrow with path (a skill folder or file, for example "/skills/icon-libraries/na
     function: async ({ pattern, path, glob: fileGlob, outputMode = 'files', context = 0, ignoreCase = false, limit = 100 }, options = {}) => {
       const ctx = vfsFor(options.experimental_context);
       if (!ctx) return fail(NOT_AVAILABLE);
+      if (projectOn() && search.grepReaches({ path, glob: fileGlob })) {
+        return search.grep({ pattern, path, glob: fileGlob, outputMode, context, ignoreCase, limit }, ctx.vfs);
+      }
       const p = normalizeVfsPath(path ?? ROOT);
       // A glob without a slash matches file names, so only one with a slash names a root.
       const globAbs = fileGlob?.includes('/') ? absolutePattern(fileGlob) : null;
@@ -205,16 +235,7 @@ Narrow with path (a skill folder or file, for example "/skills/icon-libraries/na
         ? await runner.search({ files: sel.files, pattern, ignoreCase, outputMode, context, limit })
         : { ok: true, mode: 'regex', outputMode, results: [], truncated: false, total: 0 };
       if (!r.ok) return fail(r.error, { pattern });
-      const results = r.results.map((x) =>
-        'text' in x
-          ? {
-              ...x,
-              text: escapeSkillDelimiters(x.text),
-              ...(x.before ? { before: x.before.map(escapeSkillDelimiters) } : {}),
-              ...(x.after ? { after: x.after.map(escapeSkillDelimiters) } : {}),
-            }
-          : x
-      );
+      const results = escapeHits(r.results);
       // FR-1.5: an empty result claims no more than what was searched.
       const searchedNothing = !sel.files.length;
       const narrowed = (p !== '/' && p !== ROOT) || !!fileGlob;
@@ -251,4 +272,5 @@ export const skillFsTools = createSkillFsTools({
   runner: {
     search: (req) => getDefaultGrepRunner().search(req),
   },
+  project: { isOn: projectSearchOn, provider: createLiveProvider() },
 });

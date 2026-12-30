@@ -44,6 +44,7 @@ import { handleCheckLayout, handleRenderPreview } from './reviewHandlers';
 import { handleLintDesign } from './lintHandlers';
 import { handleLookAt } from './lookAtHandlers';
 import { handleGetFileTree } from './fileTreeHandlers';
+import { handleReadProjectAssets } from './projectAssets';
 import { handleGetFileSkills, handleWriteFileSkill, handleDeleteFileSkill } from './skillHandlers';
 import { handleProbeLibrarySkills } from './e2eLibraryProbe';
 import { API10_HANDLERS } from './api10';
@@ -68,6 +69,9 @@ async function dispatchLegacy(type, payload) {
   switch (type) {
     case ClientQueryType.GET_FILE_SKILLS:
       return handleGetFileSkills(payload);
+
+    case ClientQueryType.READ_PROJECT_ASSETS:
+      return handleReadProjectAssets(payload);
 
     case ClientQueryType.SAVE_FILE_SKILL:
       return handleWriteFileSkill(payload);

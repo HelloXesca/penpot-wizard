@@ -17,14 +17,17 @@ export function cutLine(line, max = MAX_GREP_LINE) {
 
 /**
  * @param {object} req
- * @param {{path:string, text:string}[]} req.files
+ * @param {{path:string, text:string, group?:string}[]} req.files
  * @param {string} req.pattern
  * @param {boolean} [req.ignoreCase]
  * @param {boolean} [req.literal]     search for the exact text instead of a regex
  * @param {'files'|'content'|'count'} [req.outputMode]
  * @param {number} [req.context]
  * @param {number} [req.limit]
- * @returns {{ ok:true, mode:'regex'|'literal', outputMode:string, results:object[], truncated:boolean }
+ * @returns {{ ok:true, mode:'regex'|'literal', outputMode:string, results:object[], truncated:boolean,
+ *            totals?:Record<string, number> }
+ *          (totals, when files have a group: per group, matching lines in content mode, else files
+ *          with a match; counted past the cap, SRS-23 FR-1.6)
  *          | { ok:false, error:string }}
  */
 export function grepFiles({ files, pattern, ignoreCase = false, literal = false, outputMode = 'files', context = 0, limit = MAX_GREP_RESULTS }) {
@@ -40,19 +43,21 @@ export function grepFiles({ files, pattern, ignoreCase = false, literal = false,
   const ctx = Math.max(0, Math.min(MAX_CONTEXT, Math.floor(context) || 0));
   const results = [];
   let truncated = false;
+  const totals = files.some((f) => f.group !== undefined) ? {} : null;
 
-  outer: for (const { path, text } of files) {
+  for (const { path, text, group } of files) {
     const lines = text.split('\n');
     const hits = [];
     for (let i = 0; i < lines.length; i++) if (re.test(lines[i])) hits.push(i);
     if (!hits.length) continue;
+    if (totals && group !== undefined) totals[group] = (totals[group] ?? 0) + (outputMode === 'content' ? hits.length : 1);
 
     if (outputMode === 'content') {
       // one result per matching line, with its context
       for (const i of hits) {
         if (results.length >= max) {
           truncated = true;
-          break outer;
+          break;
         }
         const entry = { path, line: i + 1, text: cutLine(lines[i]) };
         if (ctx) {
@@ -61,18 +66,19 @@ export function grepFiles({ files, pattern, ignoreCase = false, literal = false,
         }
         results.push(entry);
       }
+    } else if (results.length >= max) {
+      truncated = true;
     } else {
-      if (results.length >= max) {
-        truncated = true;
-        break;
-      }
       results.push({ path, count: hits.length });
     }
+    // With groups the search goes on past the cap, to count what each one has.
+    if (truncated && !totals) break;
   }
 
   const out = { ok: true, mode: literal ? 'literal' : 'regex', outputMode, results, truncated };
   if (outputMode === 'count') {
     out.total = results.reduce((n, r) => n + r.count, 0);
   }
+  if (totals) out.totals = totals;
   return out;
 }
