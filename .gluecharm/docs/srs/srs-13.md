@@ -3,7 +3,7 @@
 **Document ID:** SRS-13
 **Title:** Rewrite the plugin's `README.md` so it shows the plugin before it explains it, every link and command in it works, and developer material moves to `CONTRIBUTING.md`
 **Version:** 0.2 (implemented 2026-12-19)
-**Status:** Implemented, not committed or pushed. D-1 to D-5 decided (product owner, 2026-12-19: take the proposals). FR-18.1 to FR-18.3 applied on GitHub. Open: FR-18.4 (social preview, by hand), V-1 (half done), V-2 (V-3 passed on 2026-12-30), the demo GIF (D-4)
+**Status:** Implemented, on `develop`. D-1 to D-5 decided (product owner, 2026-12-19: take the proposals). FR-18.1 to FR-18.3 applied on GitHub. Open: FR-18.4 (social preview, by hand), V-1 (half done), V-2 (V-3 passed on 2026-12-30), the demo GIF (D-4)
 **Last updated:** 2026-12-19
 **Repositories:** plugin `penpot-wizard` (this repo: `README.md`, new `CONTRIBUTING.md`, `.github/assets/readme/`, `scripts/checkReadme.js`, GitHub repo settings). Images are copied from the website repo `penpot-ai-wizard` (read only).
 

@@ -3,7 +3,7 @@
 **Document ID:** SRS-16
 **Title:** A cascade of requests to one decision model (TypeSafe Jev or OpenAI GPT-6 Luna, never both) that looks at a picture of what the agent drew and judges what the beauty linter's formulas cannot measure (focal point, clutter, grouping, whether a measured "problem" is visible at all), and gives its judgements to the agent as suggestions, in the same way as the linter's measurements (SRS-15)
 **Version:** 0.5 (as built, 2026-12-20)
-**Status:** Implemented (P1 to P5), merged to `main` (PR #22, `305c3ac`); the judge is off by default. Aligned with SRS-15 v0.8, SRS-14 v0.4 and SRS-17 v0.1. D-1 and D-2 decided (product owner, 2026-12-19). D-2a to D-11 to decide. S-1 run on 2026-12-30: request shapes and slugs confirmed with real keys, with three findings to fix before the judge is turned on (§8.1). S-3 sizes run. S-2: only its probes, no labels by people (§8.2), so the judge stays off by default. Formal models re-checked (§10)
+**Status:** Implemented (P1 to P5), merged to `main` (PR #22, `305c3ac`); the judge is off by default. Aligned with SRS-15 v0.8, SRS-14 v0.4 and SRS-17 v0.1. D-1 and D-2 decided (product owner, 2026-12-19). D-2a to D-11 to decide. S-1 run on 2026-12-30: request shapes and slugs confirmed with real keys, with three findings, all repaired since (§8.1); two were checked again in Penpot, the OpenAI key message was not. S-3 sizes run. S-2: only its probes, no labels by people (§8.2), so the judge stays off by default. Formal models re-checked (§10)
 **Last updated:** 2026-12-20
 **Depends on:** SRS-15 v0.8 (beauty linter, suggestions, `look-at`, Guardrails tab; on `main`), SRS-14 v0.4 (cost ledger and prices; on `main`), SRS-17 (more lint rules; on `main`), SRS-12 (selection), SRS-4 (provider keys)
 
@@ -472,7 +472,13 @@ A J-1 plus J-2 request (23 questions, a real screen) is 4,800 to 5,300 tokens wi
 **Findings.**
 1. **Luna on OpenRouter refuses good pictures now and then.** The same request was refused 15 times out of 73 (about 1 in 5; 5 of 13 from the panel, 10 of 60 outside) with 400 "This request requires moderation, and image moderation is not available on this endpoint". It does not depend on the address (`alpha` or `v1`) or on naming the provider. FR-4.3 ends a run at the first failed request, so with 2 requests about a third of the runs would stop, and with 8 about five in six. Luna on OpenAI and Jev were never refused for this. Proposed: repeat a request once or twice after exactly this answer. Until then Luna on OpenRouter should not be offered as the judge.
 2. **Jev refuses a picture with a side under 280 px** (279 refused, 280 accepted). FR-4.1 and `PICTURE_MIN` in `src/utils/judgePicture.js` say 256. Proposed: 280 for both judges.
-3. **A wrong OpenAI key looks like a broken network.** The 401 of `/v1/decisions` has no `access-control-allow-origin`, so the panel sees "Failed to fetch". `/v1/models` does send it, so the key check in Settings is not affected.
+3. **A wrong OpenAI key looks like a broken network.** The 401 of `/v1/decisions` has no `access-control-allow-origin`, so the panel sees "Failed to fetch". `/v1/models` does send it, so the key check in Settings is not affected. 
+
+**Repaired since (PR 66).** The results above are those of the trial.
+
+- Finding 1: the client sends a refused request again, at most twice (FR-4.3). Checked again (build 18:07:02Z of `0d82b45`): 58 requests for 49 questions, 9 refused, 49 of 49 answered. Not run: Stop during a repeat, and the cost of a refused try.
+- Finding 2: the smallest side is 280 px. Checked again (same build): a bar of 1,440 × 24 and a unit of 279 px gave accepted pictures with Jev, 12 of 12 requests.
+- Finding 3: a request with no reply now says that the key may be wrong. Repaired since, not checked again in Penpot.
 
 **Assumptions the code made until S-1 ran**, all confirmed for these requests (`src/utils/decisionClient.js`; parsing is defensive and anything malformed reads as unsure):
 
@@ -514,7 +520,7 @@ Scores hardly moved, except on the blank picture, where they should. One Luna an
 | Units of those screens and of an agent's dashboard, 24 × 24 to 1,140 × 56 | 17 | 17 | 333 px |
 | Extreme units, such as a bar of 1,440 × 24 | 6 | 6 | 258 px |
 
-None was left out as too small. The bar of 1,440 × 24 gives a picture 258 px high, which Jev refuses (§8.1, finding 2). A picture takes 2.2 to 2.8 s to make. **D-10 needs a change:** a normal phone screen of 390 × 844 counts as a long page, because "tall" starts at twice the width (`FIRST_SCREEN.tallRatio` 2 in `judgePicture.js`) and the cut for phones is 2.17 times. The picture then shows the whole screen, but the judge is told that it is the top of a longer page. *Changed on branch `fix/layout-wait-and-judge`:* the smallest side is now 280 px, and a narrow screen counts as tall from 2.4 times its width.
+None was left out as too small. The bar of 1,440 × 24 gives a picture 258 px high, which Jev refuses (§8.1, finding 2). A picture takes 2.2 to 2.8 s to make. **D-10 needs a change:** a normal phone screen of 390 × 844 counts as a long page, because "tall" starts at twice the width (`FIRST_SCREEN.tallRatio` 2 in `judgePicture.js`) and the cut for phones is 2.17 times. The picture then shows the whole screen, but the judge is told that it is the top of a longer page. *Changed on branch `fix/layout-wait-and-judge`:* the smallest side is now 280 px, and a narrow screen counts as tall from 2.4 times its width. Merged and checked again (build 18:07:02Z of `0d82b45`): boards of 390 × 844 and 360 × 800 were not cut, and 390 × 2,000 was cut to 390 × 846.
 
 ### 8.4 Checks to do in Penpot
 
