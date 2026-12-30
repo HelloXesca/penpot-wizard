@@ -8,7 +8,7 @@ import { findingShapeIds } from '@/utils/beautySuggestions';
 export const GUARDRAIL_PICTURE_MS = 12000;
 export const PICTURE_PARTS = 6;
 // SRS-20 FR-7.6: kept from the limit to draw the sheet from the parts exported by then
-export const PICTURE_DRAW_MS = 1500;
+export const PICTURE_DRAW_MS = 500;
 export const REASONS = {
   NO_IMAGES: 'the chat model does not read images',
   CAP: 'the picture limit for this message is reached',

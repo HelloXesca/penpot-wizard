@@ -13,7 +13,7 @@ import { $previewImages, clearPreviewImages } from '@/stores/previewImagesStore'
 import { resetTurnBudget, getTurnBudgetUse, isPictureSlow } from '@/stores/turnBudget';
 import { makeReviewPicture } from '@/stores/beautyReview';
 import { handleLookAt } from '@/plugin/lookAtHandlers';
-import { lookAt, lookAtToModelOutput, lookAtTools, makeLookAtPicture, clearLookAtCache, LOOK_AT_LIMIT } from '../tools/lookAtTool';
+import { lookAt, lookAtToModelOutput, lookAtTools, makeLookAtPicture, clearLookAtCache, LOOK_AT_LIMIT, PICTURE_EXPORTS_AT_ONCE } from '../tools/lookAtTool';
 import { setLookAtCanvasFactory } from '@/utils/lookAtCanvas';
 import { tools } from '../tools/index';
 import { scriptableTools } from '../tools/scriptableTools';
@@ -314,33 +314,57 @@ describe('SRS-20 AC-19 a picture with a time limit (FR-7.6, FR-7.7)', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('at 2.4 s a part and 10.5 s, four parts are drawn, two are named, no fifth export starts', async () => {
+  const inFlight = () => {
+    const seen = { now: 0, most: 0 };
+    const inner = send.getMockImplementation();
+    send.mockImplementation(async (type, payload) => {
+      if (payload.step !== 'export') return inner(type, payload);
+      seen.now += 1;
+      seen.most = Math.max(seen.most, seen.now);
+      try { return await inner(type, payload); } finally { seen.now -= 1; }
+    });
+    return seen;
+  };
+  const sentIds = () => send.mock.calls.filter((c) => c[1].step === 'export').map((c) => c[1].exports[0].id);
+
+  it('at 2.4 s a part: three at a time, one part per message, started in the order of the findings, all six in 4.8 s', async () => {
     const starts = slow(() => 2400);
-    const r = await picture({ deadline: Date.now() + 10_500 });
+    const seen = inFlight();
+    const r = await picture({ deadline: Date.now() + 11_500 });
     expect(r.ok).toBe(true);
-    expect(starts).toEqual([0, 2400, 4800, 7200]);
-    expect(r.missing).toEqual(['Screen', 'Icon 2']);
-    expect(calls(canvases.at(-1), 'drawImage')).toHaveLength(4);
-    expect(r.summary.shapes).toHaveLength(4);
-    expect(r.text).not.toContain('"Icon 2"');
+    expect(starts).toEqual([0, 0, 0, 2400, 2400, 2400]);
+    expect(seen.most).toBe(PICTURE_EXPORTS_AT_ONCE);
+    expect(sentIds()).toEqual(ids);
     expect(send.mock.calls.map((c) => c[1]).filter((p) => p.step === 'export').every((p) => p.exports.length === 1)).toBe(true);
+    expect(r.missing).toBeUndefined();
+    expect(calls(canvases.at(-1), 'drawImage')).toHaveLength(6);
   });
 
-  it('only the first part fits: a picture of it, the other five named', async () => {
-    slow(() => 6000);
-    const r = await picture({ deadline: Date.now() + 10_500 });
-    expect(r.ok).toBe(true);
-    expect(r.missing).toHaveLength(5);
-    expect(exportsSent()).toBe(1);
-    expect(calls(canvases.at(-1), 'drawImage')).toHaveLength(1);
+  it('a part starts only when a typical export still fits: at 6 s, three are drawn and three named', async () => {
+    const starts = slow(() => 6000);
+    const r = await picture({ deadline: Date.now() + 11_500 });
+    expect(starts).toEqual([0, 0, 0]);
+    expect(r.missing).toEqual(['Card', 'Screen', 'Icon 2']);
+    expect(calls(canvases.at(-1), 'drawImage')).toHaveLength(3);
+    expect(r.summary.shapes).toHaveLength(3);
+    expect(r.text).not.toContain('"Icon 2"');
   });
 
-  it('a later part slower than the others is not waited for past the deadline, and nothing starts after it', async () => {
-    slow((n) => (n === 2 ? 9000 : 2000));
-    const r = await picture({ deadline: Date.now() + 10_500 });
-    expect(r.ok).toBe(true);
-    expect(r.missing).toHaveLength(4);
-    expect(exportsSent()).toBe(3);
+  it('one slow first export does not cost the others: it is judged by the typical one, not the slowest', async () => {
+    slow((n) => (n === 0 ? 7000 : 2300));
+    const r = await picture({ deadline: Date.now() + 11_500 });
+    expect(r.missing).toBeUndefined();
+    expect(exportsSent()).toBe(6);
+  });
+
+  it('a part that does not come is not waited for past the deadline', async () => {
+    slow((n) => (n === 3 ? 30_000 : 2000));
+    let finished;
+    const t0 = Date.now();
+    const p = makeLookAtPicture(input, { deadline: t0 + 11_500 }).then((v) => { finished = Date.now() - t0; return v; });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect((await p).missing).toEqual(['Card']);
+    expect(finished).toBe(11_500);
   });
 
   it('no deadline (look-at itself): one export message with every part, nothing left out', async () => {
@@ -350,40 +374,81 @@ describe('SRS-20 AC-19 a picture with a time limit (FR-7.6, FR-7.7)', () => {
     expect(exportsSent()).toBe(1);
   });
 
-  it('seeds 1 to 30: every export starts before the deadline, and drawn + missing = all parts', async () => {
+  it('Penpot refuses exports that run together: they go on one at a time and no part is lost', async () => {
+    slow(() => 500);
+    const inner = send.getMockImplementation();
+    let now = 0;
+    const during = [];
+    send.mockImplementation(async (type, payload) => {
+      if (payload.step !== 'export') return inner(type, payload);
+      now += 1;
+      during.push(now);
+      const refused = now > 1;
+      const reply = await inner(type, payload);
+      now -= 1;
+      return refused ? { success: false, message: 'too many exports' } : reply;
+    });
+    const r = await picture({ deadline: Date.now() + 11_500 });
+    expect(r.missing).toBeUndefined();
+    expect(calls(canvases.at(-1), 'drawImage')).toHaveLength(6);
+    expect(during).toEqual([1, 2, 3, 3, 1, 1, 1, 1, 1]); // three, one more before the refusals arrive, then the rest alone
+  });
+
+  it('a part that always fails is tried once more, alone, and the others are kept', async () => {
+    slow(() => 500);
+    const inner = send.getMockImplementation();
+    send.mockImplementation(async (type, payload) => (payload.step === 'export' && payload.exports[0].id === 'lbl'
+      ? (await after(100), { success: false, message: 'boom' })
+      : inner(type, payload)));
+    const r = await picture({ deadline: Date.now() + 11_500 });
+    expect(r.ok).toBe(true);
+    expect(r.missing).toBeUndefined();
+    expect(sentIds().filter((id) => id === 'lbl')).toHaveLength(2);
+    expect(calls(canvases.at(-1), 'drawImage')).toHaveLength(5);
+    expect(r.text).toContain('could not be shown: boom');
+  });
+
+  it('seeds 1 to 30: at most three at once, every start and the end by the deadline, parts shown + named = 6', async () => {
     for (let seed = 1; seed <= 30; seed += 1) {
       let x = seed;
-      const rand = () => { x = (x * 48271) % 2147483647; return x % 5000; };
+      const rand = (n) => { x = (x * 48271) % 2147483647; return x % n; };
       send.mockReset();
       const t0 = Date.now();
-      const starts = slow(rand, t0);
+      const starts = slow(() => rand(8000), t0);
+      const inner = send.getMockImplementation();
+      send.mockImplementation(async (type, payload) => {
+        const reply = await inner(type, payload);
+        return payload.step === 'export' && seed % 2 && rand(5) === 0 ? { success: false, message: 'no' } : reply;
+      });
+      const seen = inFlight();
       let finished;
-      const p = makeLookAtPicture(input, { deadline: t0 + 10_500 }).then((v) => { finished = Date.now() - t0; return v; });
+      const p = makeLookAtPicture(input, { deadline: t0 + 11_500 }).then((v) => { finished = Date.now() - t0; return v; });
       await vi.advanceTimersByTimeAsync(60_000);
       const r = await p;
-      expect(starts.every((t) => t < 10_500)).toBe(true);
-      expect(finished).toBeLessThanOrEqual(10_500);
+      expect(seen.most).toBeLessThanOrEqual(PICTURE_EXPORTS_AT_ONCE);
+      expect(starts.every((t) => t < 11_500)).toBe(true);
+      expect(finished).toBeLessThanOrEqual(11_500);
       expect(r.summary.shapes.length + (r.missing?.length ?? 0)).toBe(6);
     }
   });
 
-  it('through the guardrail limit of 12 s: partial picture in time; a first part too slow gives no picture, and the next check does not wait', async () => {
+  it('through the guardrail limit of 12 s: partial picture in time; first parts too slow give no picture, and the next check does not wait', async () => {
     const ask = async (toolCallId, ms) => {
       let res;
       guardrailPictureFor({ shapeIds: ids, slot: 'turn', toolCallId }).then((r) => { res = r; });
       await vi.advanceTimersByTimeAsync(ms);
       return res;
     };
-    slow(() => 2400);
+    slow(() => 6000);
     const part = await ask('t1', 10_000);
-    expect(part.picture.missing).toEqual(['Screen']); // surroundings: 5 exports for the 6 parts, 4 fit
-    expect(withPictureLine('T', part)).toBe('T\nNot in the picture (no time): "Screen".');
+    expect(part.picture.missing).toEqual(['Card', 'Screen']); // surroundings: 5 exports for the 6 parts
+    expect(withPictureLine('T', part)).toBe('T\nNot in the picture (no time): "Card", "Screen".');
 
     send.mockClear();
     slow(() => 13_000);
     expect(await ask('t2', 12_001)).toEqual({ reason: REASONS.TIMEOUT });
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(exportsSent()).toBe(1); // nothing goes on after the panel gave up
+    expect(exportsSent()).toBe(3); // nothing goes on after the panel gave up
     expect(getTurnBudgetUse().guardrailPictures).toBe(1);
 
     send.mockClear();
@@ -403,11 +468,11 @@ describe('SRS-20 AC-19 a picture with a time limit (FR-7.6, FR-7.7)', () => {
       const stop = new AbortController();
       let res;
       guardrailPictureFor({ shapeIds: ids, slot, toolCallId: `stop-${slot}`, signal: stop.signal, make }).then((r) => { res = r; });
-      await vi.advanceTimersByTimeAsync(3000);
+      await vi.advanceTimersByTimeAsync(1000);
       stop.abort();
       await vi.advanceTimersByTimeAsync(60_000);
       expect(res).toEqual({ reason: REASONS.FAILED });
-      expect(exportsSent()).toBe(2);
+      expect(exportsSent()).toBe(3);
     }
     expect(isPictureSlow()).toBe(false);
   });
@@ -418,11 +483,11 @@ describe('SRS-20 AC-19 a picture with a time limit (FR-7.6, FR-7.7)', () => {
       await vi.advanceTimersByTimeAsync(60_000);
       return p;
     };
-    slow(() => 2400);
+    slow(() => 6000);
     const part = await ask();
     expect(part.base64).toBeTruthy();
-    expect(part.missing).toEqual(['Screen']);
-    expect(exportsSent()).toBe(4);
+    expect(part.missing).toEqual(['Card', 'Screen']);
+    expect(exportsSent()).toBe(3);
     send.mockImplementation(async (_type, payload) => {
       if (payload.step === 'inspect') await after(11_000);
       return handleLookAt(payload);

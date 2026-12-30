@@ -14,6 +14,8 @@ import {
 import { drawSheet, drawSingle, getLookAtCanvasFactory, sampleColours } from '@/utils/lookAtCanvas';
 
 export const LOOK_AT_LIMIT = TURN_LIMITS.lookAts;
+// SRS-20 FR-7.6: exports of a picture with a time limit that run at the same time
+export const PICTURE_EXPORTS_AT_ONCE = 3;
 const TIMEOUT_MS = 60_000;
 const CACHE_SIZE = 16;
 const MAX_SIDE = 2048;
@@ -40,35 +42,61 @@ const step = (payload) =>
 
 const LINT_OVERLAYS = ['bounds', 'centre', 'gaps', 'findings'];
 
-/** `promise`, or null when it has not answered in `ms`. */
-function within(promise, ms) {
-  let timer;
-  return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms); })])
-    .finally(() => clearTimeout(timer));
-}
+const median = (list) => [...list].sort((a, b) => a - b)[(list.length - 1) >> 1];
 
 /**
- * SRS-20 FR-7.6: one export per message, so the parts finished in time can be kept. A part after the first starts
- * only when the slowest one so far would still end by `deadline`, so no export is started that the caller will not
- * wait for. The first is not cut short here: the caller's own limit covers it. No export starts once `signal`
- * is aborted (the user pressed Stop).
+ * SRS-20 FR-7.6: one export per message, up to PICTURE_EXPORTS_AT_ONCE at a time, started in the order of `jobs`.
+ * A part starts only if a typical export (the median of those finished) would end by `deadline`, and none once
+ * `signal` is aborted (the user pressed Stop). At `deadline` the parts that have arrived are the answer; with none
+ * yet, the first to arrive is waited for: the caller's own limit covers it. When an export that ran next to others
+ * fails, it is tried again and every export from then on runs alone.
  * @returns {Promise<object>} the export reply; jobs without an image in it were left out for time
  */
-async function exportInTime(jobs, deadline, signal) {
-  const images = [];
-  let slowest = 0;
-  for (const job of jobs) {
-    const t = Date.now();
-    const left = deadline - t;
-    if (signal?.aborted || left <= 0 || (images.length && slowest > left)) break;
-    const sent = step({ step: 'export', exports: [job] });
-    const res = images.length ? await within(sent, left) : await sent;
-    if (!res) break;
-    if (!res.success && !images.length) return res;
-    images.push(res.success ? res.payload.images[0] : { ...job, error: res.message });
-    slowest = Math.max(slowest, Date.now() - t);
-  }
-  return { success: true, payload: { images } };
+function exportInTime(jobs, deadline, signal) {
+  return new Promise((resolve) => {
+    const queue = [...jobs];
+    const images = [];
+    const times = [];
+    let atOnce = PICTURE_EXPORTS_AT_ONCE;
+    let running = 0;
+    let done = false;
+    let timer = null;
+    const finish = () => {
+      done = true;
+      clearTimeout(timer);
+      resolve({ success: true, payload: { images } });
+    };
+    const arrived = () => images.some((im) => !im.error);
+    const start = async (job) => {
+      const t = Date.now();
+      const shared = atOnce > 1 && jobs.length > 1;
+      running += 1;
+      const res = await step({ step: 'export', exports: [job] });
+      running -= 1;
+      if (done) return;
+      const image = res.success ? res.payload.images[0] : { ...job, error: res.message };
+      if (image.error && shared) {
+        atOnce = 1;
+        queue.push(job);
+        queue.sort((a, b) => jobs.indexOf(a) - jobs.indexOf(b));
+      } else {
+        images.push(image);
+        if (!image.error) times.push(Date.now() - t);
+      }
+      if (Date.now() >= deadline && arrived()) finish();
+      else next();
+    };
+    function next() {
+      while (queue.length && running < atOnce) {
+        const left = deadline - Date.now();
+        if (signal?.aborted || left <= 0 || (times.length && median(times) > left)) break;
+        start(queue.shift());
+      }
+      if (!running) finish();
+    }
+    timer = setTimeout(() => { if (arrived()) finish(); }, Math.max(0, deadline - Date.now()));
+    next();
+  });
 }
 
 /**
