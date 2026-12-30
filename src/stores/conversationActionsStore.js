@@ -58,6 +58,10 @@ import {
   abortCurrentStream,
 } from './streamingMessageStore';
 import { captureTurnSkills } from './skillsStore';
+import { beginProjectTurn, privacyShown, projectIndex } from './projectIndexStore';
+import { projectSearchOn } from '@/projectSearch/switch';
+import { turnSummary } from '@/projectSearch/summary';
+import { appendTurnContext } from '@/utils/turnContext';
 import { resetTurnBudget } from './turnBudget';
 import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, commitReview, makeReviewPicture, rootTurnIdFor } from './beautyReview';
 import { triggerLint } from './beautyLintStore';
@@ -224,6 +228,23 @@ const reviewPictureFor = (review, signal) => guardrailPictureFor({
 });
 
 /**
+ * SRS-23 FR-1.4, FR-5.4: starts project search for a turn and returns the context blocks of the turn.
+ * The summary is taken before the turn starts its reads, so it holds the library names read last.
+ * Nothing is summarised before the privacy text has been shown.
+ */
+function beginProject(conversationId) {
+  let summary = '';
+  try {
+    if (privacyShown() && projectSearchOn()) summary = turnSummary(projectIndex.view());
+    beginProjectTurn({ conversationId });
+  } catch (error) {
+    // project search never holds up the chat
+    console.error('Project search did not start for this turn:', error);
+  }
+  return [summary].filter(Boolean);
+}
+
+/**
  * Internal: one turn. Captures the model of the level in the picker for the whole turn (SRS-7
  * FR-4.1), streams the answer, and puts the picker back to the start level when the turn ends (FR-1.3).
  * @param role - 'user' | 'system'
@@ -270,6 +291,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
       sticky: conversationId ? getStickySkills(conversationId) : [],
     });
     setTurnSkills(snapshot);
+    turn.context = beginProject(conversationId);
     if (snapshot?.invoked) recordSkillUse({ ...snapshot.invoked, by: 'user' });
     // SRS-10 FR-2.6, FR-9.4: the plugin keeps the page context and the checkpoint per turn.
     notifyPluginTurn(ClientQueryType.TURN_BEGIN, {
@@ -364,7 +386,7 @@ async function streamTurn(role, text, hidden, turn) {
 
     // 6. Prepare messages for the agent (includes toolCalls; message already in getActiveMessages)
     const currentMessages = getActiveMessages();
-    const agentMessages = convertMessagesForAgent(currentMessages);
+    const agentMessages = appendTurnContext(convertMessagesForAgent(currentMessages), turn.context);
     // SRS-15 FR-21.10: the picture goes to this call only and is not stored (no base64 in storage)
     if (review && !turn.reviewPictureTried) {
       turn.reviewPictureTried = true;
@@ -396,6 +418,7 @@ async function streamTurn(role, text, hidden, turn) {
         delegationChain: [activeAgentId],
         modelId: turn.modelId,
         ...(turn.selection ? { selection: turn.selection } : {}), // SRS-12 FR-5.4
+        ...(turn.context?.length ? { turnContext: turn.context } : {}), // SRS-23 FR-1.4
         ...mark, // SRS-15 FR-21.4, SRS-14 NFR-3: the review's tools and sub-agents are costed apart
       },
     });

@@ -5,6 +5,7 @@ import {
 import { getAbortSignal } from '@/stores/streamingMessageStore';
 import { StreamHandler } from '@/utils/streamingMessageUtils';
 import { withSelectionBlock } from '@/utils/selectionContext';
+import { appendTurnContext } from '@/utils/turnContext';
 import { UsageRecorder } from '@/utils/usageRecorder';
 
 /**
@@ -54,7 +55,7 @@ async function consumeStreamToText(fullStream, usage) {
  *   parentToolCallId: toolCallId,
  * });
  */
-export async function queryAgent({ id, query, parentToolCallId, delegationChain, modelId, selection }) {
+export async function queryAgent({ id, query, parentToolCallId, delegationChain, modelId, selection, turnContext }) {
   initializeAgents();
 
   const agent = getAgentById(id);
@@ -76,10 +77,16 @@ export async function queryAgent({ id, query, parentToolCallId, delegationChain,
 
   const abortSignal = getAbortSignal();
   const stream = await agent.instance.stream({
-    messages: [{ role: 'user', content }],
+    // SRS-23 FR-1.4: the sub-agent gets the turn's project summary with the query.
+    messages: appendTurnContext([{ role: 'user', content }], turnContext),
     ...(abortSignal && { abortSignal }),
     // SRS-7 FR-4.2: the sub-agent runs on the caller's turn model.
-    experimental_context: { delegationChain: chain, ...(modelId ? { modelId } : {}), ...(selection ? { selection } : {}) },
+    experimental_context: {
+      delegationChain: chain,
+      ...(modelId ? { modelId } : {}),
+      ...(selection ? { selection } : {}),
+      ...(turnContext?.length ? { turnContext } : {}),
+    },
   });
 
   // SRS-14 FR-5.1: the sub-agent's calls count for the sub-agent.
