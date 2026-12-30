@@ -1,10 +1,12 @@
 /**
  * Per-call skill settings for an agent (SRS-8 FR-6.1, FR-6.5, FR-6.6, FR-7.2, NFR-1).
  * Called from `prepareCall`; reads only the turn snapshot. An agent with no visible skills gets
- * exactly its previous instructions, and the skill tools are hidden from it.
+ * exactly its previous instructions, and the file tools are hidden from it while project search is
+ * off (SRS-23 FR-1.1).
  */
 import { buildSkillInstructions } from './resolve.js';
 import { SKILL_TOOL_IDS, LEGACY_SKILL_TOOL_IDS } from './toolIds.js';
+import { projectSearchOn } from '@/projectSearch/switch';
 
 /**
  * @param {string} agentId
@@ -20,7 +22,7 @@ export function skillCallSettings(agentId, args, snapshot) {
 
   const out = {};
   if (hasSkillTools) {
-    out.activeTools = visible ? toolNames : toolNames.filter((n) => !SKILL_TOOL_IDS.includes(n));
+    out.activeTools = visible || projectSearchOn() ? toolNames : toolNames.filter((n) => !SKILL_TOOL_IDS.includes(n));
   }
   const block = view ? buildSkillInstructions(view) : '';
   if (block) out.instructions = `${args?.instructions ?? ''}\n\n${block}`;
@@ -36,5 +38,21 @@ export async function repairLegacySkillToolCall({ toolCall, tools }) {
   const name = toolCall?.toolName;
   if (typeof name !== 'string' || !Object.hasOwn(LEGACY_SKILL_TOOL_IDS, name)) return null;
   const id = LEGACY_SKILL_TOOL_IDS[name];
-  return tools && Object.hasOwn(tools, id) ? { ...toolCall, toolName: id } : null;
+  if (!tools || !Object.hasOwn(tools, id)) return null;
+  const repaired = { ...toolCall, toolName: id };
+  return id === 'grep' && projectSearchOn() ? withSkillsPath(repaired) : repaired;
+}
+
+/**
+ * `skill-grep` searched the skills only. With project search on, `grep` without a path searches the
+ * design, so the old name gets its old default (AC-15). Input that is not JSON stays as it is.
+ */
+function withSkillsPath(toolCall) {
+  try {
+    const input = JSON.parse(toolCall.input);
+    if (!input || typeof input !== 'object' || input.path !== undefined) return toolCall;
+    return { ...toolCall, input: JSON.stringify({ ...input, path: '/skills' }) };
+  } catch {
+    return toolCall;
+  }
 }
