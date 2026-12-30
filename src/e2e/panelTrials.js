@@ -13,7 +13,9 @@ import { lintNow } from '@/stores/beautyLintStore.js'
 import { decide } from '@/utils/decisionClient.js'
 import { DEFAULT_RULE_IDS, lintDesign, neededFields } from '@/plugin/beautyLint'
 import { makeLookAtPicture } from '@/assets/tools/lookAtTool'
-import { makeJudgePicture } from '@/utils/judgePicture.js'
+import { makeJudgePicture, markPicture } from '@/utils/judgePicture.js'
+import { followContext, pickParts, placeTags, textBoxes } from '@/utils/judgeFollowUp.js'
+import { impactQuestion } from '@/utils/judgeImpact.js'
 import { breakerQuestions, buildContext, mainQuestions, reverseOptions } from '@/utils/judgeCascade.js'
 import { QUESTION_SET } from '@/assets/judgeQuestions'
 import { CHECK_STEPS } from './checkSteps.js'
@@ -222,6 +224,33 @@ async function judgeProbes({ shapeId, judge, route, medium = 'app' }) {
     }
   }
   return out
+}
+
+/**
+ * SRS-24 S-3: the marks the judge draws. Asks "which mark is on <layer name>" for every marked part, so the layers of
+ * the test screen are named as a person would describe them, and the impact of `impacts` with and without the marks.
+ */
+async function marksTrial({ shapeId, judge = 'luna', route = 'openai', medium = 'website', impacts = ['b1', 'b4', 'q5'] }) {
+  const pic = await makeJudgePicture({ kind: 'screen', shapeId })
+  if (!pic.ok) return pic
+  const { tree } = await readTree(shapeId)
+  const frame = { crop: pic.view.crop, scale: pic.view.scale }
+  const marks = placeTags(pickParts(tree, { id: shapeId }, frame), { width: pic.width, height: pic.height, texts: textBoxes(tree, shapeId, frame) })
+  const marked = marks.length ? await markPicture(pic, marks) : null
+  if (!marked?.marked) return { ok: false, reason: 'no-marks', marks: marks.length }
+  const text = buildContext({ medium }).text
+  const criteria = Object.fromEntries([...marks.map((m) => [m.key, `The part marked ${m.n}`]), ['other', 'None of these']])
+  const which = Object.fromEntries(marks.map((m) => [`which_${m.n}`, { type: 'choice', instructions: `Which numbered mark is on ${m.name}?`, criteria }]))
+  const impact = Object.fromEntries(impacts.map((id) => [`impact_${id}`, impactQuestion({ id })]))
+  const ask = async (p, questions, context) => {
+    const r = await decide({ judge, route, context, timeoutMs: 20000, picture: { base64: p.base64, format: 'png' }, questions })
+    return Object.fromEntries(Object.entries(r.answers).map(([id, a]) => [id, a.score ?? [a.value, a.confidence]]))
+  }
+  const read = await ask(marked, which, followContext(text, { marked: true }))
+  const clean = await ask(pic, impact, text)
+  const again = await ask(pic, impact, text)
+  const withMarks = await ask(marked, impact, followContext(text, { marked: true }))
+  return { size: [pic.width, pic.height], marks: marks.map((m) => ({ n: m.n, name: m.name, answer: read[`which_${m.n}`] })), clean, again, withMarks }
 }
 
 /** SRS-14 S-1 step 2: a stopped OpenRouter stream, its id, and the time until its cost can be read. */
@@ -457,6 +486,7 @@ const OPS = {
   'panel-decide': decideTrial,
   'panel-pictures': pictureSizes,
   'panel-probes': judgeProbes,
+  'panel-marks': marksTrial,
   'panel-stopped': stopped,
   'panel-selection': ({ on }) => selectionLog(on),
   'panel-copy': copyTrial,

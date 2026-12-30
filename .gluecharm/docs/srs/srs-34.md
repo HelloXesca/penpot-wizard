@@ -108,7 +108,7 @@ From the browser model spike of 26 December (branch `spike/browser-ai-models`, `
 - `gpt-6-luna` answered 4 questions about a picture in 0.3 s (median) through our own `decisionClient.js`. The OpenRouter route, and so Jev, has never been tried.
 - Penpot gives the plugin's iframe only clipboard permissions, so the plugin cannot use the microphone.
 
-**Tried since, on 2026-12-30 (§6.2.1):** a decision model understands clear edits well enough on labels written by an agent (S-6), and the copy gave the same score as Penpot on half of the screens, to be repeated after a repair (S-7).
+**Tried since, on 2026-12-30 (§6.2.1):** a decision model understands clear edits well enough on labels written by an agent (S-6), and the copy gave the same score as Penpot on half of the screens, and on 10 of 10 in a second, easier trial after a repair (S-7, §6.2.1).
 
 ## 3. Scope
 
@@ -460,7 +460,7 @@ The first three script times are worked out: the time of the 6 listings that the
 
 With 28 of 28 right, the true share is above about 90% with 95% confidence; it does not prove 95%. Lists of 100 and 200 shapes were accepted and answered rightly. Limits, Luna: operation 0.95, shape 0.75, goal 0.95, amount 0.85, colour 0.5, edge 0.9, alike 0.95; several, words and deletes at most 0.05. Jev: operation 0.9, shape 0.7, goal 0.95, amount 0.55, colour 0.9, edge 0.95, alike 0.95; several and words at most 0.1, deletes at most 0.05. 
 
-**S-7, later the same day.** The wait for layout that the S-7 row calls broken is repaired since. S-7 was not run again.
+**S-7, later the same day.** The wait for layout that the S-7 row calls broken is repaired since. *Run again on 2026-12-30 (`932545a`), 10 screens, 5 to 101 shapes, 5 of them with auto layout and wrapping texts: the copy and the real page gave **the same score on all 10**, and no box differed by more than 0.5 px. Only 5 screens had a fix to write, 2 of them with auto layout, so this is weaker than the first trial. Planning took 1 to 46 ms.* 
 
 **A cause of slow drawing that is not in this SRS.** A script that makes a text takes about 3 s longer than it needs to: 3,269 ms, against 300 ms when the same script ends with `await penpot.waitForLayoutUpdate(3000)` (median of 5). `scriptRunner.js:744` waits for the save without first waiting for layout. In a run of A this was about 15 to 18 s of 77 to 104 s. Proposed: wait for layout, with a limit, before the wait for the save. *Repaired since: after a script that wrote, the runner waits for layout (at most 3 s) before the wait for the save. Checked again (build 18:07:02Z of `0d82b45`, median of 5): a script that makes a text takes 245 ms and one that edits a text 240 ms, with `saved: true`.*
 
