@@ -225,18 +225,40 @@ const describeCounts = (counts, noun) => ['created', 'updated', 'reused']
 
 // ---------- handlers ----------
 
-export async function handleGetAvailableLibraries() {
+/**
+ * Real Penpot's availableLibraries() gives only the libraries that are not connected, and
+ * library.connected can hold the open file itself: the answer is built from both, without that file.
+ * With `namesOnly` (the panel's project index) no asset of a connected library is read for counts.
+ */
+export async function handleGetAvailableLibraries(payload) {
   const lib = pp()?.library;
-  const list = Array.from((await lib.availableLibraries()) ?? []);
-  const connected = new Set(connectedLibraries().map((l) => l.id));
-  const libraries = list.map((l) => ({
+  const own = lib?.local?.id;
+  const available = new Map(Array.from((await lib.availableLibraries()) ?? []).map((l) => [l.id, l]));
+  const count = (l, key) => {
+    try {
+      return Array.from(l[key] ?? []).length;
+    } catch {
+      return undefined;
+    }
+  };
+  const entry = (l, connected, listed) => ({
     id: l.id,
     name: l.name,
-    connected: connected.has(l.id),
-    colors: l.numColors,
-    components: l.numComponents,
-    typographies: l.numTypographies,
-  }));
+    connected,
+    ...(payload?.namesOnly
+      ? {}
+      : {
+          colors: listed?.numColors ?? count(l, 'colors'),
+          components: listed?.numComponents ?? count(l, 'components'),
+          typographies: listed?.numTypographies ?? count(l, 'typographies'),
+        }),
+  });
+  const connected = connectedLibraries();
+  const ids = new Set([own, ...connected.map((l) => l.id)]);
+  const libraries = [
+    ...connected.map((l) => entry(l, true, available.get(l.id))),
+    ...[...available.values()].filter((l) => !ids.has(l.id)).map((l) => entry(l, false, l)),
+  ];
   return ok(`Found ${libraries.length} shared librar${libraries.length === 1 ? 'y' : 'ies'}.`, { libraries });
 }
 
