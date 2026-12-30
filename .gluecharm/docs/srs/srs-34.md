@@ -2,16 +2,19 @@
 
 **Document ID:** SRS-34
 **Title:** Less waiting between the message and the finished screens
-**Version:** 0.1
-**Status:** For review. Nothing is implemented. The two formal models pass (§9.3)
+**Version:** 0.2
+**Status:** For review. Nothing is implemented. The three formal models pass (§9.3)
+**Changed in 0.2:** what other projects do with decision models and what we tried ourselves (§2.3, §2.4), fixes without the model (FR-9), edits by goal (FR-10), fast edits (FR-11), and a list of later ideas (§6.3). FR-2 to FR-8 are unchanged
 **Last updated:** 2026-12-30
 **Repository:** plugin `penpot-wizard`
-**Depends on:** SRS-3 (code mode), SRS-6 (delegation), SRS-10 (pages, tool lists), SRS-14 (token records), SRS-15 (page check)
-**Will amend, when built:** SRS-3 (time limit of a waiting script), SRS-6 (a second tool that delegates), SRS-10 FR-14 (tool lists), SRS-33 AC-3 (the greeting)
+**Depends on:** SRS-3 (code mode), SRS-6 (delegation), SRS-10 (pages, tool lists), SRS-12 (selection, clean names), SRS-14 (token records), SRS-15 and SRS-17 (page check and its fixes), SRS-16 and SRS-20 (decision model and its settings)
+**Will amend, when built:** SRS-3 (time limit of a waiting script), SRS-6 (a second tool that delegates), SRS-10 FR-14 (tool lists), SRS-15 FR-5.6 (a second button), SRS-16 FR-1 and NFR-6 (a request without a picture, with shape names), SRS-20 FR-9 (a new switch), SRS-33 AC-3 (the greeting)
 
 ## 1. Purpose
 
-The user waits too long for finished screens. Most of that time the model is writing code. This SRS makes the wizard ask for less code, take fewer steps and build several screens at once, and it removes delays the panel adds itself. Every phase is measured before and after, and a change that brings no clear gain is not kept.
+The user waits too long for finished screens. Most of that time the model is writing code. This SRS makes the wizard ask for less code, take fewer steps and build several screens at once, and it removes delays the panel adds itself. Small repairs and edits are worked out by code instead of being written by the model. Every phase is measured before and after, and a change that brings no clear gain is not kept.
+
+This is the one place for speed work. Ideas that are not planned yet are in §6.3.
 
 ## 2. State before this SRS
 
@@ -52,6 +55,59 @@ The runs of 18 December are older than several fixes (Drawer in code mode, no de
 - **Knowledge base.** Two searches at once load the same guide twice. Each of the two guides loads its own copy of the search model (`src/utils/ragUtils.js`). Files are unpacked with `pako`; the browser's `DecompressionStream` took 44 to 54 ms against 99 to 121 ms (Chromium in a container, 5 runs per file).
 - **Measuring.** The E2E command `agent-run` records the first shape only for tools named `create-…` (`src/e2e/agentRun.js`), so it misses shapes drawn by a script.
 
+### 2.3 What other projects do with decision models
+
+A decision model answers typed questions (pick one, yes or no, a score) in a fraction of a second and writes no text. The fast projects put it inside a loop in which code does the rest. All numbers are the authors' own.
+
+| Project | How it works | Reported | Read |
+|---|---|---|---|
+| [Browser Use](https://github.com/browser-use/jev-ultrafast) | One request asks for the action and for the target of **every** possible action. Answers that are not needed are ignored. A small language model writes only what must be typed | A flight search in 7.1 s, with 17 decision requests and 2 text requests | README |
+| [jev-browser](https://www.npmjs.com/package/jev-browser) | A language model sets a goal, the decision model does the steps, and a short status comes back instead of the page | 40 of 42 live tasks right | Package |
+| [doom-jev](https://github.com/mikespins/doom-jev) | Code steers and reacts. The model picks one of 6 moves every 120 ms; late answers are dropped | About 8 decisions a second | README |
+| [jev-snake](https://github.com/rumple/jev-snake) | Code plays out each safe move and describes the result in words. The model picks one | None found | Search results only |
+| [Google A2UI](https://developers.googleblog.com/fast-reliable-a2ui/) | The model picks the parts of a screen, code draws it with placeholders, a small language model writes the words | Structure in 0.1 to 0.3 s, whole screen in 0.8 to 1.7 s | Package; times from search results |
+| [jev-canvas](https://github.com/gaborishka/jev-canvas) | Drawing in tldraw by voice and pointing | About 350 ms per spoken word | Search results only |
+
+**It does not work everywhere:**
+
+| Finding | Source | Read |
+|---|---|---|
+| In 4,500 runs, success stayed close to the baseline in household tasks and fell more in two phone agents | [arXiv 2610.13092](https://arxiv.org/abs/2610.13092) | Abstract |
+| Faster decisions, but fewer tasks solved, because errors add up over many steps | [arXiv 2610.03935](https://arxiv.org/abs/2610.03935) | Abstract |
+| Leaving the choice of tool to a decision model cost 19 points of success when no confidence limit had been set from the agent's own runs | [arXiv 2610.21412](https://arxiv.org/abs/2610.21412) | Abstract |
+| With a language model taking over when the answer is unsure: 95% success with 73% fewer calls to the strong model (100 tasks) | [arXiv 2609.26532](https://arxiv.org/abs/2609.26532) | Abstract |
+| Good at judging what it is shown, poor at foreseeing what is not there | [arXiv 2610.01834](https://arxiv.org/abs/2610.01834) | Search results only |
+| Tetris, where looking ahead matters: 167 points, against 2,333 for simple rules | [jev-arcade](https://github.com/CankatSarac/jev-arcade) | Search results only |
+
+**What this SRS takes from it:**
+
+1. Ask everything in one request, also what may not be needed.
+2. Code looks ahead; a model only judges what is put in front of it.
+3. No long chains of decisions. The language model takes over when an answer is unsure, with a limit measured on our own edits.
+4. Code checks the result. A model never declares its own work done.
+
+We also have something that browser agents lack: **an edit can be tried on a copy before the page is touched.**
+
+### 2.4 What we tried ourselves
+
+On 30 December, in Node, with throwaway scripts on the plain trees of the tests. Nothing ran in Penpot.
+
+| Test | Result |
+|---|---|
+| Try 336 possible moves on the Search Results screen of SRS-17 (23 shapes) and lint each one | 0.5 s in all. 33 made the design better, 134 worse, 169 changed nothing |
+| Apply the linter's own fixes one by one, keeping what helps, on the same screen (9 warnings) | 2 or 3 warnings left, depending on which fix is taken first. 0.1 to 0.3 s |
+| The same on 20 copies of the clean screen, each with 4 shapes moved by a few pixels (120 warnings in all) | 2 left when following one sequence (21 ms per screen), 0 left when following the 4 best (64 ms) |
+| Which findings of Search Results have a fix that code can carry out | All 9 warnings, 4 of the 9 hints |
+| Size of one decision request: 11 questions and a table of shapes | About 1,000 tokens for 23 shapes, 2,400 for 89 and 4,800 for 199 (characters / 4) |
+| Parameters of the 84 script tools that are free text | About 5% of 1,700, a rough count by name. The rest are lists, yes or no, existing shapes, colours, tokens and numbers |
+
+From the browser model spike of 26 December (branch `spike/browser-ai-models`, `spike-results/browser-models/README.md`):
+
+- `gpt-6-luna` answered 4 questions about a picture in 0.3 s (median) through our own `decisionClient.js`. The OpenRouter route, and so Jev, has never been tried.
+- Penpot gives the plugin's iframe only clipboard permissions, so the plugin cannot use the microphone.
+
+**Not known yet:** whether a decision model understands edits well enough (S-6), and whether the copy predicts what Penpot does (S-7).
+
 ## 3. Scope
 
 **In scope**
@@ -63,6 +119,10 @@ The runs of 18 December are older than several fixes (Drawer in code mode, no de
 | **2** | Less to write and send: drawing helpers, smaller requests | FR-5, FR-6 |
 | **3** | Screens at the same time | FR-8 |
 | **4** | Knowledge base | FR-7 |
+| **5** | Worked out by code: fixes without the model, edits by goal | FR-9, FR-10 |
+| **6** | Fast edits with one decision request | FR-11 |
+
+Phase 5 needs only phase 0, and no decision model. Phase 6 needs phase 5, a good result of S-6 and the product owner's yes to D-11.
 
 Each phase is one or more parts of the four-role process in `CLAUDE.md` and is checked by the product owner before the next one.
 
@@ -73,6 +133,8 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 - Reads inside Penpot's tab (P1 to P9 of the runtime testing plan). Its tests T0 to T6 come first.
 - Changing the model of a sub-agent: SRS-7 uses one model for the whole turn.
 - Reasoning effort, OpenAI Fast mode, OpenRouter `:nitro` and prompt cache settings. They change cost or quality, so they are experiments first (§6.2).
+- Letting a decision model run a whole task step by step (§2.3).
+- The later ideas of §6.3.
 
 ## 4. Requirements
 
@@ -85,11 +147,13 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
   - input, cached input, output and reasoning tokens (from the SRS-14 records)
   - characters of script code
   - per script: time waiting for its turn, and time running
-- **FR-1.2** Three fixed prompts, kept in the repo:
+  - for phases 5 and 6: time to read, plan, write and check; findings fixed and left; whether code or the agent did the edit
+- **FR-1.2** Four fixed prompts, kept in the repo:
   - **A, one screen:** "1 Dashboard" of the Nova Bank brief, sent to the Drawer
   - **B, four screens:** the whole Nova Bank brief (`plans/m5-results/gallery/p1.txt`), sent to WebProjectsDirector
   - **C, an edit:** a change of colour and spacing on the result of A, sent to the Modifier
-- **FR-1.3** Each prompt runs 3 times before and 3 times after a phase that affects it, with the same model, level, Penpot version and an empty test page. The median and all values are written in §10.
+  - **D, fix findings:** the message of "Ask the agent to fix these" for the Search Results screen (`srs17Fixtures.js`), sent to PenpotWizard
+- **FR-1.3** Each prompt runs 3 times before and 3 times after a phase that affects it, with the same model, level, Penpot version and an empty test page (for D, a page with only that screen). The median and all values are written in §10.
 - **FR-1.4** The records hold times, counts and names of tools. They hold no message, design content or key, and stay on the computer. Production builds do not contain the extra recording.
 - **FR-1.5** The runs use the product owner's key and cost money, so each round starts only after they agree.
 
@@ -165,6 +229,51 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 - **FR-8.9** A Drawer is told to draw only inside its board and to look only at its own board. The chat shows each screen's progress under its name.
 - **FR-8.10** The page check of SRS-15 runs once, after all screens.
 
+### FR-9: Fixes without the model
+
+Today "Ask the agent to fix these" writes a message for an agent, although the linter has often already worked out the change.
+
+- **FR-9.1** The Page check list gets a button **Fix now**, and the agents that draw get a tool `fix-findings { shapeIds? }`. **Ask the agent to fix these** stays for what is left. The prompts of Drawer, Modifier and ComponentBuilder say to call the tool once after building, before repairing anything by hand.
+- **FR-9.2** Code carries out a finding's `fix` when it gives the shape, the value and one of these actions: `move`, `align`, `inset`, `margin`, `resize`, `height`, `separate`, `spacing`, `padding`, `gap`, `radius`, `font-size`, `colour`. Findings with `none` or `use-value` (it does not say which property) stay for the agent or the user.
+- **FR-9.3** Left alone: findings the user ignored or an agent dismissed, hidden and locked shapes, anything inside a component, and values that come from a token or the library.
+- **FR-9.4** The plan is made in the panel, on a copy of the tree the lint has read. Every possible fix is tried on the copy and scored: layout errors first, then warnings, then hints. A fix is kept only if the score gets better. The 4 best sequences are followed side by side. The plan ends when nothing helps, after 20 fixes or after 300 ms.
+- **FR-9.5** The plan is written with one message to the plugin, as one undo step. Before writing, the plugin compares the shapes with the values the plan started from. If one is different, nothing is written and the plan is made again, once.
+- **FR-9.6** When Penpot has updated the layout, the shapes are read and scored again. If the score is not better than before, the old values are put back in the same undo step. If the user changed the page meanwhile, nothing is put back and the result says so: a change the user made is never overwritten.
+- **FR-9.7** The user and the agent get a short result: what was fixed, what is left, and why. It includes the layout errors that are left, so the agent does not call `check-layout` as well.
+- **FR-9.8** After Stop no plan and no write starts. A write that has begun is still checked (FR-9.6), so the page is not left half done.
+- **FR-9.9** The lint itself still never changes the file (SRS-15 NFR-1). Fixing is a separate request that starts only from the button or an agent's tool call.
+
+### FR-10: Edits by goal
+
+The agent says what it wants in a few words, and code works out the numbers.
+
+- **FR-10.1** The agents that draw get a tool `adjust { shapeIds, goal, amount, alike }`:
+  - `goal`: `more-space`, `less-space`, `bigger`, `smaller`, `stronger`, `quieter` or `line-up`
+  - `amount`: `a-little`, `clearly` or `a-lot`
+  - `alike`: also change the shapes that repeat the same part
+- **FR-10.2** Code makes up to 400 possible edits from values the design already uses: spacing steps, text sizes, colours and tokens.
+- **FR-10.3** Each one is tried on the copy (FR-9.4). It is dropped if it goes the wrong way or adds a layout error or a warning.
+- **FR-10.4** Code takes the edit nearest to the asked amount, then the one with the best score, then the smallest change. If none is left, nothing is written and the tool says so.
+- **FR-10.5** FR-9.3 and FR-9.5 to FR-9.8 apply. "Better" here means: nearer to the goal, with no new layout error or warning.
+- **FR-10.6** The result is a status and what changed, in at most 500 characters. It does not repeat the shapes.
+
+### FR-11: Fast edits
+
+A short request for one small change is understood by the decision model and carried out by code. The agent gets everything else.
+
+- **FR-11.1** When **Fast edits** is on and a message has at most 300 characters and no attachment, the panel sends one decision request before the agent starts. It looks at the board of the selection, or at the only board of the page. With several boards and no selection, the agent gets the message at once.
+- **FR-11.2** The request holds the message, the selection and a numbered table of up to 200 shapes: name, type, first 40 characters of text, size and colour. It has no picture.
+- **FR-11.3** One request asks everything: the operation, the shape, only this one or all alike, the goal and amount of FR-10, a colour from the design, an edge to align to; and whether the message asks for more than one change, needs new words, or deletes something. Every list has "none of these". Answers the chosen operation does not need are ignored.
+- **FR-11.4** The edit is carried out only if every answer it needs reaches its limit, it is one change, it needs no new words, it deletes nothing, and FR-9.3 allows the shape. Each question has its own limit, set from S-6 and kept in one versioned file with the questions, as in SRS-16 FR-13.
+- **FR-11.5** Code carries it out with FR-10 or one existing tool, under FR-9.5 to FR-9.8. The chat shows a fixed sentence that says what changed. The message and that sentence stay in the conversation, so the agent knows about it later.
+- **FR-11.6** In every other case the agent gets the message unchanged. This includes a failed request, no answer after 800 ms, and an edit that was put back. An answer that comes later, or after Stop, is ignored.
+- **FR-11.7** A message is never carried out by both.
+- **FR-11.8** One request per message: no loop and no retry.
+- **FR-11.9** Fast edits has its own switch in Models > Decisions, off at first. Its text says that your message and the names, texts, sizes and colours of shapes are sent, and to whom: with Jev, to TypeSafe through OpenRouter. When it is off, nothing is sent.
+- **FR-11.10** Names and texts are cleaned as in SRS-12 FR-5.2 and marked as data. An answer can only be an item of a list, so a text hidden in a layer can at worst cause one allowed edit, which undo takes back.
+- **FR-11.11** The cost is recorded under "Fast edits" (SRS-14).
+- **FR-11.12** `src/utils/decisionClient.js` stays the only code that sends decision requests. It learns to send one without a picture.
+
 ### Non-functional
 
 - **NFR-1 Speed.** Targets are medians of FR-1 runs, to be confirmed with the baseline:
@@ -177,12 +286,15 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 | B, four screens | The four boards visible | Under 25 s |
 | B, four screens | Total time | **Under 90 s**, and at least 40% less than the baseline |
 | C, an edit | Total time | 25% less than the baseline |
+| C, an edit | Total time when Fast edits does it | Under 2 s |
+| D, fix findings | Total time with **Fix now** | Under 1.5 s |
 
 - **NFR-2 Panel.** Measured as in T7 and T8: an answer of 20,000 characters keeps the panel busy under 40% of the time, and adding a message to a chat of 120 takes under 50 ms.
 - **NFR-3 Quality does not drop.** For the same prompts, before and after are shown to the product owner without saying which is which. A change is kept only if the results are not worse, the layout check reports no more errors, and no asked-for part is missing.
 - **NFR-4 Cost.** Tokens per prompt are reported with every result. A change that makes the cost of a prompt over 10% higher needs the product owner's agreement.
 - **NFR-5 Safety.** The limits of SRS-3, SRS-6 and SRS-10 stay: what scripts may do, the budget per message, questions before deleting, and undo.
 - **NFR-6 Keep or remove.** A change stays only if its gain is larger than the spread between runs.
+- **NFR-7 Privacy.** Phases 0 to 5 send nothing new to anyone. Phase 6 sends what FR-11.9 says, only when the user has turned it on.
 
 ### Where the 90 s comes from
 
@@ -198,6 +310,40 @@ An estimate with the formula of §2.1, not a measurement:
 
 Questions to the user, repairs, slow answers and scripts waiting for each other come on top. The formula also depends on the model.
 
+### What ten screens would gain
+
+An estimate, not a measurement. No run of ten screens has been timed.
+
+| Added in the order of the phases | Total time | Saves | Share of the saving | On its own |
+|---|---|---|---|---|
+| Today: a director gives each screen to a Drawer, one after another | about 12 min | | | |
+| Phase 1: page summary (FR-3) | 11 min | 65 s | 12% | 65 s |
+| Phase 2: `ui` helpers (FR-5) | 10 min | 58 s | 10% | 58 s |
+| Phase 3: parallel screens, 4 at a time (FR-8) | 3.2 min | 411 s | 75% | 497 s |
+| Phase 5: fixes by code (FR-9) | 2.9 min | 17 s | 3% | 57 s |
+
+- **Expect 3 to 4 minutes,** with the same margin as the 90 s of prompt B. That is about 3 to 4 times faster.
+- **The parts overlap.** Once screens are drawn side by side, a second saved on every screen counts about 3 times instead of 10. Without phase 3 the total is about 9 min.
+- **5 Drawers at a time** instead of 4 would save about 40 s more here: ten screens then take 2 rounds instead of 3 (D-14).
+- **Assumed:** the formula of §2.1; 400 characters of brief and 650 of style per screen; per screen, 5 to 8 s of inspecting, 3,200 to 4,800 characters of code, 4 to 16 s of repairs, a check, a preview and a report; code fixes half to four fifths of the repairs.
+- **Today may be faster than 12 min.** If one Drawer draws all ten screens, the runs of §2.1 suggest 7 to 9 min, and the gain is about 2 to 3 times.
+- **Not counted:** questions to the user, a Planner or Designer run, images, components, and provider limits when several Drawers write at once. Two minutes of planning on both sides lower the gain from about 4 to about 3 times.
+- **No effect on this build:** the greeting (FR-2: 4 to 6 s, before the user types), smaller requests for Modifier and ComponentBuilder (FR-6), the knowledge base (FR-7: 4 to 8 s, once, if a guide is searched), and FR-10 and FR-11, which speed up later edits. FR-4 makes the panel smoother; its effect on total time is unknown.
+
+### Where the 1.5 s and 2 s come from
+
+Also an estimate:
+
+| Part | Time |
+|---|---|
+| Read the shapes (the limit of SRS-15) | 0.12 s |
+| Make the plan (the limit of FR-9.4) | 0.3 s |
+| Write 20 shapes at about 12 ms each (the time SRS-3 measured for creating one) | 0.25 s |
+| Read and check again | 0.15 s |
+| **Fix now** | **0.8 s** |
+| The decision request (0.3 s measured with `gpt-6-luna`, limit 0.8 s) | 0.3 to 0.8 s |
+| **Fast edits** | **1.1 to 1.6 s** |
+
 ## 5. Risks and limits
 
 - **Screens may look less alike** when separate Drawers build them. `style` is the only thing they share. NFR-3 decides; one possible fix is to build the repeated parts first.
@@ -209,6 +355,13 @@ Questions to the user, repairs, slow answers and scripts waiting for each other 
 - **The summary can be old** when the user edits during a turn.
 - **The greeting is in English only**, and always the same text.
 - **Code mode may be worse for small edits**, because a script is longer than one tool call. FR-6.3 checks it.
+- **The copy is not Penpot.** It does not model auto layout, text that wraps again, or constraints. FR-9.6 checks the real page, and S-7 measures how often the two differ.
+- **Tidy is not the same as good.** The linter measures order, not taste. A fix can remove something that was meant. The user can ignore a finding or undo, and NFR-3 decides.
+- **Taking the best fix each time can get stuck** with a few warnings left (§2.4). Those go to the agent.
+- **No decision model has been tried on edits.** If S-6 fails, phase 6 is not built. FR-9 and FR-10 do not depend on it.
+- **Fast edits costs time when it does not take the message:** up to 800 ms. The share it takes is reported with the results.
+- **OpenAI users get `gpt-6-luna`, not Jev.** Nearly all of §2.3 is about Jev.
+- **Shape names and texts go to the provider of the decision model**, which SRS-16 rules out today (D-11).
 - **Three runs are few.** Model times vary a lot. Results near a limit are run again.
 
 ## 6. Decisions and experiments
@@ -224,6 +377,13 @@ Questions to the user, repairs, slow answers and scripts waiting for each other 
 | D-5 | A failed screen keeps what was drawn. Only empty boards are removed |
 | D-6 | Heroicons for `ui.icon` |
 | D-7 | Quality decides over speed: a faster result that looks worse is not kept (NFR-3) |
+| D-8 | Fixes by code start only from the button or an agent's tool call, never by themselves |
+| D-9 | 4 sequences side by side, 20 fixes and 300 ms at most (FR-9.4) |
+| D-10 | The baseline decides whether phase 5 goes before phase 2: it does if repairs take a large part of A, B and D |
+| D-11 | **Fast edits may send shape names and texts to the decision model.** SRS-16 NFR-6 promises today that no names are sent. Off at first |
+| D-12 | No decision model runs a whole task step by step |
+| D-13 | Fast edits uses the decision model chosen in Models (SRS-20 FR-9.3), Luna or Jev, each with its own limits |
+| D-14 | **To decide:** 4 or 5 Drawers at a time (FR-8.3), and 8 or more screens per call (FR-8.1). As written, ten screens need two calls |
 
 ### 6.2 Experiments
 
@@ -234,6 +394,24 @@ Questions to the user, repairs, slow answers and scripts waiting for each other 
 | S-3 | How much time and quality does a lower reasoning effort change? | A later version |
 | S-4 | What do OpenAI Fast mode and OpenRouter `:nitro` gain, and cost? They would be a choice of the user, off at first | A later version |
 | S-5 | How much of the input is already read from the provider's cache? | A later version |
+| S-6 | Does a decision model understand edits? 100 labelled edits on real screens, in English and Spanish: 50 to set the limits, 50 to check. Luna and Jev, with time and cost. This also tries the OpenRouter route (SRS-16 S-1) and its newer `v1` address. **It costs money and needs keys, so it starts after the product owner agrees** | FR-11 |
+| S-7 | How often does the real page score differently from the copy? 10 screens, with auto layout and long texts | FR-9, FR-10 |
+| S-8 | Can a decision model choose the parts of a whole screen well enough? | First idea of §6.3 |
+
+### 6.3 Later ideas
+
+Not planned and not required. Kept here so that they are not lost.
+
+| Idea | Comes from | What it could bring | Needed first |
+|---|---|---|---|
+| **Screens from ready-made parts.** A decision model picks the type of screen, its sections and its style; code draws it at once with placeholders; the language model writes only the words | Google A2UI; [Jev Paints](https://github.com/danmana/jev-paints), which picks a palette, a style and a composition in one request | Something to see within seconds, and far less code to write | A set of parts that look good; S-8 |
+| **Several versions from one request.** The second and third choice of each answer give other designs | doom-jev also picks from the probabilities | Variety with no extra request | The idea above |
+| **Offer the next step.** After two similar cards, offer the next ones, already lined up | "Next edit" in code editors; our rules B-11 and Q-7 already find repeats | Work saved for the user | FR-10; a test whether the offers annoy |
+| **Same design, new data.** Only the texts and pictures of repeated parts change | Google A2UI skips the model when the shape of the data is the same | No drawing code for price or content changes | FR-10 |
+| **Choose agent, skill and level in one request** before the first step | arXiv 2609.26532 | One model step less when a director only passes work on | S-6 |
+| **Start while the user is still typing** | [A command palette](https://github.com/dabit3/macos-experiments/pull/250) that decides at every pause, in about 150 ms | The edit is ready when the user sends | FR-11; cost, and a yes to sending unsent text |
+| **Edit by voice**, with the selection as the pointing finger | jev-canvas | Hands-free changes | **Blocked today:** Penpot gives the plugin's iframe no microphone |
+| **A decision model in the browser** | Our spike of 26 December: a 15 MB image model with trained questions found 12 of 12 planted defects on synthetic screens, in 0.2 s in Node and 1.7 s in the iframe | No key, no cost, nothing sent | Real labelled screens; a test with text questions |
 
 ## 7. Acceptance criteria
 
@@ -242,7 +420,7 @@ Test titles carry `SRS-34 AC-n`.
 | ID | Criterion | Covers | Check |
 |---|---|---|---|
 | AC-1 | `agent-run` returns every value of FR-1.1, also for shapes drawn by a script; the records hold no content; a production build has no recording code | FR-1.1, FR-1.4 | Unit tests, search in the build |
-| AC-2 | §10 has the baseline: 3 prompts, 3 runs each | FR-1.2, FR-1.3 | Runs in Penpot |
+| AC-2 | §10 has the baseline: 4 prompts, 3 runs each | FR-1.2, FR-1.3 | Runs in Penpot |
 | AC-3 | A new chat shows the greeting with no model call, no hidden message and no cost entry; the user can send at once; old chats open | FR-2 | Unit and component tests |
 | AC-4 | The page block has the limits, the cleaned names and the free place of FR-3; it is missing after 300 ms; it is not stored and not in the instructions | FR-3 | Unit tests |
 | AC-5 | In the runs of A after phase 1, the first tool call is not an inspection of the page | FR-3.7 | Runs in Penpot |
@@ -258,7 +436,16 @@ Test titles carry `SRS-34 AC-n`.
 | AC-15 | Never over 4 Drawers and never over the budget; scripts one at a time, in order, none refused as `Busy` | FR-8.3, FR-8.4 | Unit tests |
 | AC-16 | One failure leaves the others alone; after Stop nothing starts; one result per screen; only empty boards of this call are removed | FR-8.5 to FR-8.8 | Unit tests |
 | AC-17 | The page check runs once, after the last screen | FR-8.10 | Unit test |
-| AC-18 | NFR-1, NFR-3 and NFR-4 are met for A, B and C | NFR-1, NFR-3, NFR-4 | Runs in Penpot, product owner |
+| AC-18 | NFR-1, NFR-3 and NFR-4 are met for A, B, C and D | NFR-1, NFR-3, NFR-4 | Runs in Penpot, product owner |
+| AC-19 | Every action of FR-9.2 gives the expected copy; findings and shapes of FR-9.3 are never touched | FR-9.2, FR-9.3 | Unit tests |
+| AC-20 | Every step of a plan improves the score, and the limits hold. Search Results ends with at most 3 warnings and no new layout error; 20 screens with moved shapes end with at most 2 warnings in all | FR-9.4 | Unit tests |
+| AC-21 | One undo step. A changed shape: nothing written, one new plan. A worse real page: old values back. A change by the user: never overwritten. After Stop: nothing starts | FR-9.5, FR-9.6, FR-9.8 | Unit tests with the fake Penpot, then in Penpot |
+| AC-22 | The button and the tool say what was fixed and what is left; the lint alone never writes | FR-9.1, FR-9.7, FR-9.9 | Component and unit tests |
+| AC-23 | For every goal and amount the edit goes the right way, uses values of the design and adds no layout error or warning; "nothing fits" writes nothing; the result has at most 500 characters | FR-10 | Unit tests |
+| AC-24 | With the switch off nothing is sent. With it on: one request, the limits and cleaned names of FR-11.2 and FR-11.10, no picture, a cost entry | FR-11.1 to FR-11.3, FR-11.8 to FR-11.12, NFR-7 | Unit tests |
+| AC-25 | An unsure answer, two changes, new words, a deletion, an error, 800 ms or a change that was put back: the agent gets the message unchanged. A late answer does nothing. Never both | FR-11.4 to FR-11.7 | Unit tests |
+| AC-26 | On the 50 check edits of S-6, at least 95% of the edits that Fast edits carries out are right. The share it takes is recorded | FR-11.4 | S-6, product owner |
+| AC-27 | S-7 is recorded, and FR-9.6 put back every change that did not help | FR-9.6 | Runs in Penpot |
 
 ## 8. Implementation plan
 
@@ -269,15 +456,18 @@ Test titles carry `SRS-34 AC-n`.
 | 2 | New `src/plugin/script/scriptUi.js`; `quickjsPrelude.js`; `src/codeMode/prompt.js`; `modifierAgent.js`, `componentBuilderAgent.js` |
 | 3 | New `src/assets/tools/buildScreensTool.js` and a plugin handler; `src/codeMode/runScript.js`; the two directors; the tool call view |
 | 4 | `src/utils/ragUtils.js`, `src/assets/tools/ragTools.js` |
+| 5 | New `src/utils/fixPlan.js` (pure) and `src/utils/goalEdits.js` (pure); a plugin handler that writes and puts back, with `src/plugin/script/undoSession.js`; `src/assets/tools/beautyTools.js`; the Page check list; `drawerAgent.js`, `modifierAgent.js`, `componentBuilderAgent.js` |
+| 6 | `src/utils/decisionClient.js`; new `src/assets/editQuestions.js` and `src/utils/fastEdit.js`; `src/stores/conversationActionsStore.js`; Models settings; `src/utils/usageRecorder.js` |
 
 Existing tests that will need a new expectation: the ones that expect a greeting from the model (`srs33.newChat.test.js`) and the ones that expect `Busy` after 5 s.
 
 ## 9. Formal verification
 
-Two Quint models of the **design**; no code exists yet. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`).
+Three Quint models of the **design**; no code exists yet. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`).
 
 - [`specs/quint/srs34_parallel_build.qnt`](../../../specs/quint/srs34_parallel_build.qnt): boards, Drawers, the script queue, the budget, failure and Stop.
 - [`specs/quint/srs34_stream_updates.qnt`](../../../specs/quint/srs34_stream_updates.qnt): when streamed text is drawn.
+- [`specs/quint/srs34_fast_edit.qnt`](../../../specs/quint/srs34_fast_edit.qnt): the plan on the copy, the write and its check, the decision request, the user's own changes, and Stop.
 
 ### 9.1 Requirements covered
 
@@ -296,15 +486,26 @@ Two Quint models of the **design**; no code exists yet. When a phase is built, a
 | `inv_order` | Text before the tool call | FR-4.3, AC-6 |
 | `inv_complete` | A closed message shows all its text | FR-4.4, AC-6 |
 | `inv_no_late` | No draw into a closed or another message | FR-4.5, AC-6 |
+| `inv_better`, `inv_bounded` | Every step of a plan improves the score, and a plan has a limit | FR-9.4, AC-20 |
+| `inv_protected` | Ignored findings and protected shapes are left alone | FR-9.3, AC-19 |
+| `inv_fresh` | Nothing is written from an old reading of the page | FR-9.5, AC-21 |
+| `inv_real` | A change that stays has made the real page better, unless the user changed the page meanwhile | FR-9.6, AC-21, AC-27 |
+| `inv_mine` | Putting back never overwrites a change of the user | FR-9.6, AC-21 |
+| `inv_undo` | One undo step, always closed | FR-9.5, AC-21 |
+| `inv_stop` (`srs34_fast_edit`) | Nothing is written after Stop | FR-9.8, FR-11.6, AC-21 |
+| `inv_consent`, `inv_one_request` | Nothing is sent when the switch is off, and never more than one request | FR-11.8, FR-11.9, NFR-7, AC-24 |
+| `inv_sure` | An unsure or unsuitable answer is not carried out | FR-11.4, AC-25 |
+| `inv_one_path` | When the agent has the message, no fast edit is on the page | FR-11.6, FR-11.7, AC-25 |
 
 ### 9.2 Not covered (not formalized)
 
 - **Speed, cost and quality:** FR-1, NFR-1 to NFR-4, NFR-6. They are measured.
-- **FR-2, FR-3, FR-5, FR-6, FR-7:** simple rules, text or limits, checked by unit tests.
+- **FR-2, FR-3, FR-5, FR-6, FR-7, FR-9.1, FR-9.2, FR-9.7, FR-9.9, FR-10.1 to FR-10.4, FR-10.6, FR-11.1 to FR-11.3, FR-11.5, FR-11.10 to FR-11.12:** simple rules, text or limits, checked by unit tests.
 - **FR-4.6, FR-4.7** and the length of the interval in FR-4.1. The model has intervals, not milliseconds.
 - **FR-8.1, FR-8.9, FR-8.10:** the tool's input, prompt text, the chat's view and the page check. That a Drawer stays inside its board is not guaranteed by anything.
 - **FR-8.2:** the free place and the vertical position. The model has one row with any of three starting points.
 - **FR-8.4:** that every wait ends. The invariants say what never happens; they do not prove progress.
+- **FR-9.4, FR-10.5, FR-11.4:** the score, the goal and the certainty of an answer are one number or a yes or no in the model. Following 4 sequences and the time limits are not modelled. How well a decision model answers is measured in S-6.
 - **NFR-5:** covered by the models of SRS-3, SRS-6 and SRS-10, not here.
 - The provider, the user changing the page during a build, and the JavaScript itself.
 
@@ -318,12 +519,13 @@ npm run test:formal:srs34
 |---|---|---|
 | `srs34_parallel_build` | 3,000 random runs of up to 40 steps; 4 screens, 3 Drawers at a time (3 and not 4, so that a screen has to wait), 2 scripts per screen, budget 6 with any use before, widths 390, 768 and 1440 | No violation (about 30 s) |
 | `srs34_stream_updates` | 5,000 random runs of up to 40 steps; 3 messages, 6 pieces of text each | No violation (about 2 s) |
+| `srs34_fast_edit` | 10,000 random runs of up to 25 steps; the three ways in, scores 0 to 6, at most 2 changes per plan and 2 changes by the user, switch on and off | No violation (about 7 s) |
 
 **This is evidence, not proof.** It is random simulation, so a rare order of events can be missed. `quint verify` was not run.
 
-**Rules broken on purpose.** Each `G_*` value was set to false in a scratch copy, 13 in the first model and 5 in the second. All 18 copies violate the invariant named beside the value.
+**Rules broken on purpose.** Each `G_*` value was set to false in a scratch copy, 13 in the first model, 5 in the second and 12 in the third. All 30 copies violate the invariant named beside the value.
 
-**States reached.** All `w_*` values are violated, so these states occur: three Drawers at once, two scripts waiting, all screens done (with `--step=stepNoTrouble`), done and failed together, a stopped build that keeps some boards, a used-up budget; and for the text: waiting text, a third message, a message closed with all its text.
+**States reached.** All `w_*` values are violated, so these states occur: three Drawers at once, two scripts waiting, all screens done (with `--step=stepNoTrouble`), done and failed together, a stopped build that keeps some boards, a used-up budget; and for the text: waiting text, a third message, a message closed with all its text; and for the edits: a fix and a fast edit that stay, a change that is put back, a second plan after the user changed the page, a user's change that is kept, the agent taking over with an answer still on its way, and that answer being ignored.
 
 `npm run check:traceability` covers only SRS-3, so it is no evidence for SRS-34.
 
@@ -336,3 +538,4 @@ Filled in by FR-1.3. Nothing has been measured yet.
 | Baseline | A | | | | | | |
 | Baseline | B | | | | | | |
 | Baseline | C | | | | | | |
+| Baseline | D | | | | | | |
