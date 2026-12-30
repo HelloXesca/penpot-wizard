@@ -46,8 +46,11 @@ export const SURFACES = Object.freeze(['both', 'api', 'penpot']);
 
 /** UI mutex: how long a run-script call waits for the previous one before `Busy`. */
 export const MUTEX_WAIT_MS = 5_000;
-/** SCRIPT_RUN reply timeout = limits.timeoutMs + this (layout wait, save wait, margin; plan 4.5). */
-export const SCRIPT_RUN_GRACE_MS = 45_000;
+/**
+ * SCRIPT_RUN reply timeout = limits.timeoutMs + this (plan 4.5): layout wait 10 s, api calls still in flight 2 s,
+ * layout wait after a script that wrote 3 s (SRS-3 FR-4.12), save wait 30 s, and 5 s margin.
+ */
+export const SCRIPT_RUN_GRACE_MS = 50_000;
 /** SCRIPT_CAPS reply timeout. */
 export const PROBE_TIMEOUT_MS = 5_000;
 /** How long a failed engine probe is cached before it is retried. */

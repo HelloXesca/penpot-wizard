@@ -94,6 +94,23 @@ describe('SRS-15 AC-7 triggers (FR-6)', () => {
     expect(runner).not.toHaveBeenCalled()
   })
 
+  it('SRS-15 AC-7 FR-6.4: a page switch during a long read shows no "did not finish" and drops the late answer', async () => {
+    for (const end of ['fails', 'answers']) {
+      store.__resetBeautyLint()
+      let finish
+      runner = vi.fn((req) => new Promise((resolve, reject) => { finish = end === 'fails' ? () => reject(new Error('The page changed while it was read')) : () => resolve(reply(req)) }))
+      store.setLintRunner(runner)
+      store.__setBeautyTransport(send)
+      store.initBeautyLint()
+      await settle()
+      post(PluginMessageType.PAGE_CHANGE, { pageId: 'p2' })
+      finish()
+      await settle(1)
+      expect(store.$beautyLint.get().status, end).not.toBe('failed')
+      expect(store.$beautyLint.get().result, end).toBeNull()
+    }
+  })
+
   it('SRS-15 AC-7 FR-6.4: a reply for an older request is dropped', async () => {
     const resolvers = []
     runner.mockImplementation((req) => new Promise((resolve) => { const n = resolvers.length; resolvers.push(() => resolve(reply(req, { findings: [F(`k${n}`)] }))) }))
@@ -118,7 +135,7 @@ describe('SRS-15 AC-7 triggers (FR-6)', () => {
     expect(store.$beautyLint.get().result.findings).toHaveLength(1)
     runner.mockImplementation(() => new Promise(() => {}))
     const p = store.checkAgain()
-    await settle(2001)
+    await settle(store.ROW_TIMEOUT_MS + 1)
     await p
     expect(store.$beautyLint.get().status).toBe('failed')
     expect(store.$beautyLogView.get().file['B-1']?.warning.fixed ?? 0).toBe(0)

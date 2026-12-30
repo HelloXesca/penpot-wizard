@@ -38,15 +38,56 @@ describe('SRS-16 AC-4 the first screen of a tall board (D-10)', () => {
   });
 });
 
+describe('SRS-16 D-10: phone screens', () => {
+  const phones = [[390, 844], [375, 812], [393, 852], [360, 800], [412, 915], [430, 932]];
+
+  it.each(phones)('SRS-16 D-10: phone screens are judged whole and not called cut (%i x %i)', (width, height) => {
+    expect(firstScreenCut({ x: 0, y: 0, width, height })).toBeNull();
+  });
+
+  it('SRS-16 D-10: 390 x 2,000 is still cut to 390 x 846', () => {
+    const cut = firstScreenCut({ x: 0, y: 0, width: 390, height: 2000 });
+    expect(cut.width).toBe(390);
+    expect(Math.round(cut.height)).toBe(846);
+  });
+
+  it('SRS-16 D-10: a cut is always shorter than the board', () => {
+    let cuts = 0;
+    for (let width = 100; width <= 2000; width += 7) {
+      for (let height = 50; height <= 6000; height += 13) {
+        const cut = firstScreenCut({ x: 0, y: 0, width, height });
+        if (!cut) continue;
+        cuts += 1;
+        expect(cut.height < height, `${width} x ${height}`).toBe(true);
+      }
+    }
+    expect(cuts).toBeGreaterThan(1000);
+  });
+});
+
 describe('SRS-16 AC-4 the size limits (FR-4.1)', () => {
-  it('SRS-16 AC-4 256 to 1,568 px on both sides', () => {
+  it('SRS-16 AC-4 280 to 1,568 px on both sides', () => {
     expect(PICTURE_MAX).toBe(1568);
-    expect(PICTURE_MIN).toBe(256);
-    expect(fitsLimits({ width: 1568, height: 256 })).toBe(true);
+    expect(PICTURE_MIN).toBe(280);
+    expect(fitsLimits({ width: 1568, height: 280 })).toBe(true);
     expect(fitsLimits({ width: 1569, height: 900 })).toBe(false);
     expect(fitsLimits({ width: 1440, height: 255 })).toBe(false);
     expect(fitsLimits({ width: NaN, height: 900 })).toBe(false);
     expect(fitsLimits(null)).toBe(false);
+  });
+
+  it('SRS-16 FR-4.1: a side of 279 px is outside the limits, 280 is inside', () => {
+    expect(fitsLimits({ width: 279, height: 900 })).toBe(false);
+    expect(fitsLimits({ width: 900, height: 279 })).toBe(false);
+    expect(fitsLimits({ width: 280, height: 280 })).toBe(true);
+  });
+
+  it('SRS-16 FR-4.1: a 1,440 x 24 bar gets a margin that gives at least 280 px', () => {
+    const bar = shape('bar', 1440, 24);
+    for (const f of [screenFrame(bar, ctx), unitFrame(bar, ctx)]) {
+      const p = plannedSize(bar, ctx, f?.margin); // null: look-at's default margin
+      expect(Math.min(p.width, p.height)).toBeGreaterThanOrEqual(280);
+    }
   });
 });
 
@@ -55,7 +96,7 @@ describe('SRS-16 AC-4 frames', () => {
     expect(screenFrame(shape('s', 1440, 900), ctx)).toEqual({ margin: 0 });
   });
 
-  it('SRS-16 AC-4 a screen too flat for 256 px gets the smallest ladder margin that fits, on the page background', () => {
+  it('SRS-16 AC-4 a screen too flat for 280 px gets the smallest ladder margin that fits, on the page background', () => {
     const s = shape('flat', 1440, 200);
     const f = screenFrame(s, ctx);
     expect(MARGIN_LADDER).toContain(f.margin);
@@ -63,7 +104,7 @@ describe('SRS-16 AC-4 frames', () => {
     for (const m of [0, ...MARGIN_LADDER.filter((x) => x < f.margin)]) expect(fitsLimits(plannedSize(s, ctx, m) ?? {})).toBe(false);
   });
 
-  it('SRS-16 AC-4 a tall screen is framed on its first screen; one that cannot reach 256 px is skipped', () => {
+  it('SRS-16 AC-4 a tall screen is framed on its first screen; one that cannot reach 280 px is skipped', () => {
     expect(screenFrame(shape('tall', 1440, 3200, [], 10, 20), ctx)).toEqual({ box: { x: 10, y: 20, width: 1440, height: 900 }, margin: 0 });
     expect(screenFrame(shape('thin', 10, 20000), ctx)).toEqual({ skip: 'size' });
     expect(screenFrame(shape('line', 6000, 4), ctx)).toEqual({ skip: 'size' });
@@ -140,7 +181,13 @@ describe('SRS-16 AC-4 makeJudgePicture on a fake Penpot', () => {
     expect(exportsOf('narrow')[0].scale).toBe(1.75);
   });
 
-  it('SRS-16 AC-4 a flat screen gets a margin so that it reaches 256 px', async () => {
+  it('SRS-16 D-10: a 390 x 844 phone screen is pictured whole and not called cut', async () => {
+    s.add({ id: 'phone', name: 'Phone', type: 'board', x: 6000, y: 0, width: 390, height: 844, clipContent: true, fills: s.fill('#ffffff') }, s.root);
+    const p = await makeJudgePicture({ kind: 'screen', shapeId: 'phone' });
+    expect(p).toMatchObject({ ok: true, cut: false, full: { width: 390, height: 844 } });
+  });
+
+  it('SRS-16 AC-4 a flat screen gets a margin so that it reaches 280 px', async () => {
     const p = await makeJudgePicture({ kind: 'screen', shapeId: 'short' });
     expect(p.ok).toBe(true);
     expect(fitsLimits(p)).toBe(true);
@@ -149,7 +196,7 @@ describe('SRS-16 AC-4 makeJudgePicture on a fake Penpot', () => {
     expect(p.full).toEqual({ width: 1440, height: 200 });
   });
 
-  it('SRS-16 AC-4 every picture made is within 256 to 1,568 px on both sides', async () => {
+  it('SRS-16 AC-4 every picture made is within 280 to 1,568 px on both sides', async () => {
     const made = [];
     for (const [kind, shapeId] of [['screen', 'screen'], ['screen', 'tall'], ['screen', 'narrow'], ['screen', 'short'], ['unit', 'card'], ['unit', 'btn'], ['unit', 'icon'], ['unit', 'lbl']]) {
       const p = await makeJudgePicture({ kind, shapeId });
@@ -167,7 +214,7 @@ describe('SRS-16 AC-4 makeJudgePicture on a fake Penpot', () => {
     expect(inspect.exports).toEqual([{ id: 'card', scale: 16 }]);
   });
 
-  it('SRS-16 AC-4 a picture that cannot reach 256 px is not made and nothing is exported', async () => {
+  it('SRS-16 AC-4 a picture that cannot reach 280 px is not made and nothing is exported', async () => {
     const p = await makeJudgePicture({ kind: 'unit', shapeId: 'sliver' });
     expect(p).toMatchObject({ ok: false, reason: 'size' });
     expect(stepsSent()).not.toContain('export');

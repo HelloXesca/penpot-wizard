@@ -18,6 +18,9 @@ import { scriptableTools } from '@/assets/tools/scriptableTools.js';
 export const RUN_SCRIPT_ID = 'run-script';
 export const DESCRIBE_API_ID = 'describe-api';
 export const EXECUTION_MODES = Object.freeze(['tools', 'hybrid', 'code']);
+// Scriptable tools a code-mode agent keeps as direct tools too (SRS-20 FR-7.1): only the tool call
+// gives check-layout's beauty suggestions and picture (SRS-15 FR-21.1).
+export const CODE_MODE_DIRECT_IDS = Object.freeze(['check-layout']);
 
 export const FALLBACK_NOTICE =
   'Code mode is unavailable (no script engine is reachable), so this agent is using the classic tools.';
@@ -41,7 +44,7 @@ export function resolveAgentToolset(agent, { engineAvailable = true, baseToolIds
     return { mode, effectiveMode: 'tools', toolIds: base, codeToolsEnabled: false, fallback: true, notice: FALLBACK_NOTICE };
   }
   const scriptable = new Set(scriptableTools.map((t) => t.id));
-  const kept = mode === 'code' ? base.filter((id) => !scriptable.has(id)) : base;
+  const kept = mode === 'code' ? base.filter((id) => !scriptable.has(id) || CODE_MODE_DIRECT_IDS.includes(id)) : base;
   const toolIds = unique([...kept, RUN_SCRIPT_ID, DESCRIBE_API_ID]);
   return { mode, effectiveMode: mode, toolIds, codeToolsEnabled: true, fallback: false, notice: undefined };
 }

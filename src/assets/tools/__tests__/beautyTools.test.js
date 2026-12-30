@@ -477,3 +477,47 @@ describe('SRS-24 AC-17 the agent instructions and the tool name what the follow-
     expect(COMMON_AGENT_INSTRUCTIONS).toContain(added)
   })
 })
+
+describe('SRS-15 FR-21.11 a page read in part', () => {
+  const PART = 'Only part of the page was read (3 shapes). Pass shapeId to check one board.'
+  const cut = () => store.setLintRunner(async (req) => ({ ...lintReply(req), truncated: true }))
+
+  it('SRS-15 FR-21.11: beauty-check never says there are no findings after a read in part', async () => {
+    cut()
+    findings = []
+    const none = await beautyCheck.function({})
+    expect(none.message).toBe(PART)
+    expect(none.payload.suggestions).toContain(PART)
+    expect(none.payload.suggestions).not.toMatch(/No (beauty )?findings/)
+    findings = [F('k1')]
+    const some = await beautyCheck.function({})
+    expect(some.message).toContain(PART)
+    expect(some.message).toContain('1 open finding')
+    expect(some.payload.suggestions).toContain(PART)
+    expect(some.payload.suggestions).toContain('[k1]')
+    expect(some.payload.suggestions).toContain('Every finding of the beauty linter in the part that was read, on the current page')
+  })
+
+  it('SRS-15 FR-21.11: after a shape read in part, the advice is a smaller part', async () => {
+    cut()
+    findings = []
+    const r = await beautyCheck.function({ shapeId: 's1' })
+    expect(r.message).toBe('Only part of the shape was read (3 shapes). Pass the shapeId of a smaller part.')
+  })
+
+  it('SRS-15 FR-21.1: check-layout says the page was read in part, and never "No beauty suggestions"', async () => {
+    const orig = (await import('@/utils/pluginUtils'))
+    const spy = vi.spyOn(orig, 'sendMessageToPlugin').mockResolvedValue(layoutResponse)
+    try {
+      cut()
+      findings = []
+      const none = await checkLayout.function({})
+      expect(none.payload.suggestions).toContain(PART)
+      expect(none.payload.suggestions).not.toContain('No beauty suggestions')
+      findings = [F('k1')]
+      const some = await checkLayout.function({})
+      expect(some.payload.suggestions).toContain(PART)
+      expect(some.payload.suggestions).toContain('[k1]')
+    } finally { spy.mockRestore() }
+  })
+})

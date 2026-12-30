@@ -66,6 +66,12 @@ return { boardId, ids };
 </example>
 `;
 
+// Raw calls that break things in Penpot 2.20.2, each with the api tool to use instead.
+const RAW_WARNINGS = {
+  'apply-tokens': (fn) => `Tokens: use api.${fn}. shape.applyToken removes a token that is already applied and applies late.`,
+  'create-library-colors': (fn) => `Library colours: use api.${fn} (a colour without a name stops the file from saving and cannot be deleted).`,
+};
+
 export function estimatePromptTokens(text) {
   return Math.ceil(String(text ?? '').length / 4);
 }
@@ -75,7 +81,15 @@ export function buildCodeModePrompt({ surface = 'both', tools = scriptableTools,
   const showRaw = effective !== 'api';
   const showApi = effective !== 'penpot';
   const parts = [RULES];
-  if (showRaw) parts.push(CHEAT_SHEET);
+  if (showRaw) {
+    // only in-scope tools are named, like the api list below
+    const names = buildFunctionNames(tools.map((t) => t.id));
+    const warnings = Object.entries(RAW_WARNINGS)
+      .filter(([id]) => surface !== 'penpot' && names.has(id))
+      .map(([id, text]) => `- ${text(names.get(id))}\n`)
+      .join('');
+    parts.push(CHEAT_SHEET.replace('</penpot_api>', () => `${warnings}</penpot_api>`));
+  }
   if (showApi) {
     const names = buildFunctionNames(scriptableTools.map((t) => t.id));
     const byGroup = new Map();

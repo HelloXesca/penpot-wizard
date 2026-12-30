@@ -4,7 +4,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 4px;
   min-height: 22px;
   margin-top: 2px;
@@ -16,6 +16,8 @@
 }
 
 .muted { font-style: italic; opacity: 0.75; }
+/* the row is one line: a long page name ends in an ellipsis, the title holds the full text */
+.muted, .rowButton { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 
 .rowButton, .linkButton, .smallButton, .choice {
   font: inherit;
@@ -29,7 +31,8 @@
   cursor: pointer;
 }
 
-.rowButton { display: inline-flex; align-items: center; gap: 6px; padding-left: 0; }
+.rowButton { display: block; padding-left: 0; }
+.linkButton { flex: none; }
 .rowButton:hover, .linkButton:hover, .smallButton:hover, .choice:hover {
   background-color: var(--background-quaternary);
   color: var(--foreground-primary);

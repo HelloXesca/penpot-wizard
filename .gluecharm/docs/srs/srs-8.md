@@ -265,7 +265,7 @@ Downloading skills from the internet is **SRS-9**. This SRS keeps the fields and
 - **FR-5.5** Collaborators' changes are seen the next time the panel reads the file (FR-5.2). Whether they arrive live is checked in S-1.
 - **FR-5.6** If a write fails or doesn't read back, the change is not applied. The plugin API has no edit-rights field, so the read-back is the check. The user sees: "Couldn't save to this file: `<reason>`. Save it as personal instead?"
 - **FR-5.7** A file holds at most 30 skills and 512,000 characters of skill data, counted as the length of the stored values. A save that would go over is refused, with the space used. S-1 checks that Penpot keeps this much (E2E rows `S1-Q1-one`, `S1-Q1-total`).
-- **FR-5.8** If S-1 confirms it, file skills travel with the file (duplicate, export and import). *S-1 Q2, 2026-12-30: confirmed for duplicate, not for export and import (§8.1).* Approvals are per file id, so in a copy each user reviews the skills again.
+- **FR-5.8** File skills travel with a duplicate of the file and with a version restore, not with a download (S-1 Q2, 2026-12-30). Approvals are per file id, so in a copy each user reviews the skills again.
 
 ### FR-6: Using skills: the skill file system
 - **FR-6.1** **Listing.** For each call, `prepareCall` adds a `<skills>` block to the agent's instructions, built from the snapshot. It has one line per listed skill: `- <name>: <description> (/skills/<name>/SKILL.md)`. With no listed skills there is no block.

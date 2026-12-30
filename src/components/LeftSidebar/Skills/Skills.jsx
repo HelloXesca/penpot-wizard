@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@nanostores/react'
 import { PlusIcon } from '@heroicons/react/24/outline'
 import {
@@ -39,7 +39,7 @@ async function filesOf(row, userSkills) {
   return (await loadBuiltinSkill(row.id)).files
 }
 
-function SkillRow({ row, agents, listedCount, onEdit, onDuplicate, onExport, onReview }) {
+function SkillRow({ row, agents, listedCount, onEdit, onDuplicate, onExport, onReview, onDeleted }) {
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -55,6 +55,7 @@ function SkillRow({ row, agents, listedCount, onEdit, onDuplicate, onExport, onR
     setBusy(false)
     setConfirming(false)
     run(r)
+    if (!r || r.ok) onDeleted(row.name)
   }
 
   return (
@@ -143,7 +144,7 @@ function FileGroupHint({ fileState }) {
     <>
       <p className={styles.hint}>
         Saved in {fileState.fileName ? `“${fileState.fileName}”` : 'this file'} for everyone who can open it. {used.count} of {FILE_MAX_SKILLS} skills,{' '}
-        {used.chars.toLocaleString('en-US')} of {FILE_LIMIT.toLocaleString('en-US')} characters used.
+        {used.chars.toLocaleString('en-US')} of {FILE_LIMIT.toLocaleString('en-US')} characters used. A downloaded .penpot file does not include them.
       </p>
       {fileState.error && <p className={styles.notice}>Couldn&apos;t read this file&apos;s skills just now: {fileState.error}</p>}
     </>
@@ -161,6 +162,27 @@ export default function Skills() {
   useEffect(() => {
     readFileSkills()
   }, [])
+
+  // SRS-8 FR-3: the clicked control goes away with its screen or row, so the focus is moved: to the title of the
+  // next screen (SkillEditor, SkillReview), or back in the list to the status text, else "New skill"
+  const statusRef = useRef(null)
+  const newRef = useRef(null)
+  const wantsFocus = useRef(false)
+  useEffect(() => {
+    if (!wantsFocus.current || screen.mode !== 'list') return
+    wantsFocus.current = false
+    const status = statusRef.current
+    ;(status ?? newRef.current)?.focus()
+    status?.scrollIntoView?.({ block: 'nearest' })
+  })
+  const toList = () => {
+    wantsFocus.current = true
+    setScreen({ mode: 'list' })
+  }
+  const onDeleted = (name) => {
+    wantsFocus.current = true
+    setMessage(`Deleted ${name}`)
+  }
 
   const fileAvailable = fileState.status === 'ready'
 
@@ -203,7 +225,7 @@ export default function Skills() {
       <SkillEditor
         initialFiles={screen.files}
         editing={!!screen.editingId}
-        onCancel={() => setScreen({ mode: 'list' })}
+        onCancel={toList}
         onReview={(files, ignored) => setScreen({ ...screen, mode: 'review', files, ignored })}
       />
     )
@@ -226,7 +248,7 @@ export default function Skills() {
           setMessage(
             (screen.editingId ? 'Saved. Agents use the new version from your next message.' : 'Skill added. Agents use it from your next message.') + where
           )
-          setScreen({ mode: 'list' })
+          toList()
         }}
       />
     )
@@ -241,10 +263,10 @@ export default function Skills() {
         agents={agents}
         defaultAgents={[]}
         listedCount={overview.listedCount}
-        onBack={() => setScreen({ mode: 'list' })}
+        onBack={toList}
         onDone={(r) => {
           setMessage(r?.message ?? '')
-          setScreen({ mode: 'list' })
+          toList()
         }}
       />
     )
@@ -254,14 +276,14 @@ export default function Skills() {
   return (
     <div className={styles.skillsContainer}>
       <div className={styles.actions}>
-        <button type="button" className={styles.createButton} onClick={() => setScreen({ mode: 'editor', files: { 'SKILL.md': SKILL_TEMPLATE } })}>
+        <button type="button" ref={newRef} className={styles.createButton} onClick={() => setScreen({ mode: 'editor', files: { 'SKILL.md': SKILL_TEMPLATE } })}>
           <PlusIcon className={styles.plusIcon} aria-hidden="true" /> New skill
         </button>
       </div>
       <p className={styles.hint}>
         Skills are guides your agents read when a task matches. Type / in the chat to use one directly.
       </p>
-      {message && <p role="status" className={styles.statusText}>{message}</p>}
+      {message && <p role="status" ref={statusRef} tabIndex={-1} className={styles.statusText}>{message}</p>}
 
       {overview.groups.map((g) => (
         <section key={g.scope} className={styles.group} aria-labelledby={`skills-group-${g.scope}`}>
@@ -286,6 +308,7 @@ export default function Skills() {
                   onDuplicate={onDuplicate}
                   onExport={onExport}
                   onReview={onReview}
+                  onDeleted={onDeleted}
                 />
               ))}
             </ul>

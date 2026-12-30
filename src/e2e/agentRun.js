@@ -94,6 +94,16 @@ function firstShapeFromCalls(calls, callTimes) {
   return best;
 }
 
+const onSpeedPage = (reply) => String(reply?.pageName ?? '').startsWith(SPEED_PAGE_PREFIX);
+
+/** Draws prompt D's screen for the free check (speed-spike 'fixture'): only on an empty speed page. */
+export async function drawFixtureOnEmptySpeedPage(probe, draw) {
+  const info = await probe.watch();
+  await probe.read();
+  if (!onSpeedPage(info) || info.count !== 0) throw new Error(`the screen is drawn only on an empty page whose name starts with ${SPEED_PAGE_PREFIX}`);
+  return draw();
+}
+
 /**
  * Why a speed run cannot start, or null. Every speed run costs money, so it needs the page probe to say
  * that the page is a speed page in the right state. Sets up the page: cleaning and, for D, the screen and
@@ -114,7 +124,7 @@ async function preparePage(deps, fixed, clean) {
   const before = await attempt(deps.probe.watch);
   await attempt(deps.probe.read);
   if (!Number.isFinite(before?.count)) return { error: 'the page probe gave no answer' };
-  if (!String(before.pageName).startsWith(SPEED_PAGE_PREFIX)) return { error: `open a page whose name starts with ${SPEED_PAGE_PREFIX}` };
+  if (!onSpeedPage(before)) return { error: `open a page whose name starts with ${SPEED_PAGE_PREFIX}` };
   if (needsA && !before.hasBoardOfA) return { error: `prompt ${fixed.id} needs the board of A; ${before.count ? 'it is not on the page' : 'the page is empty'}` };
   if (!needsA && before.count > 0) return { error: `prompt ${fixed.id} needs an empty page; it has ${before.count} shapes` };
   if (fixed.needs !== 'searchResults') return { text: fixed.text };
@@ -287,6 +297,11 @@ export function createAgentRunner(deps) {
         if (!turn) {
           await attempt(deps.takeScriptTimings); // empties what earlier scripts left
           const watched = await attempt(deps.probe?.watch);
+          // the greeting took a while: the page may not be the one that was checked
+          if (fixed && !onSpeedPage(watched)) {
+            await readProbe();
+            return { ok: false, wallMs: now() - started, error: `the open page is no longer a ${SPEED_PAGE_PREFIX} page: nothing was sent` };
+          }
           const known = new Set((await attempt(deps.getUsageEntries))?.map((e) => e.id));
           stopSubscription = deps.subscribeStreaming?.(poll);
           turn = { startedAt: now(), callTimes: new Map(), holders: new Map(), firstOutputMs: null, known, page: { shapesBefore: watched?.count } };

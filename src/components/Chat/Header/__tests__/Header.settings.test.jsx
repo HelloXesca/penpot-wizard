@@ -128,3 +128,20 @@ describe('SRS-29 AC-6 the other panels', () => {
     expect(labels()).toEqual(['Open diagnosis', 'Open settings', 'Close history', 'New conversation'])
   })
 })
+
+describe('SRS-29 FR-2.1 the title after a close button with a still pointer', () => {
+  const PANELS = [
+    ['settings', 'Open settings', 'Close settings', 'Settings', closeSettingsPanel],
+    ['Diagnosis', 'Open diagnosis', 'Close diagnosis', 'Diagnosis', closeFileTreePanel],
+    ['history', 'Open conversation history', 'Close history', 'Conversation history', closeConversationHistoryPanel],
+  ]
+
+  it.each(PANELS)('SRS-29 FR-2.1: after a click on the close button of %s with a still pointer the title reads the open name', (_name, openLabel, closeLabel, name, finishClosing) => {
+    click(buttonByLabel(openLabel))
+    fire(buttonByLabel(closeLabel), 'mouseover')
+    expect(title()).toBe(closeLabel)
+    click(buttonByLabel(closeLabel))
+    act(() => finishClosing()) // what the panel does when the animation ends
+    expect(title()).toBe(name)
+  })
+})

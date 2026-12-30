@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { dispatchClientQuery } from '../dispatch'
 import { handleLintDesign, waitForLayout } from '../lintHandlers'
+import { configureLintPause } from '../lintPause'
 import { ClientQueryType } from '../../types/types'
 import { board, button, fakePenpot, group, page, rect, solid, text } from './beautyFixtures'
 
@@ -130,4 +131,50 @@ describe('SRS-15 AC-1 waitForLayout', () => {
     expect((await handleLintDesign({})).payload.layout).toBe('ok')
   })
 
+})
+
+describe('SRS-15 NFR-2 LINT_DESIGN reads large pages in steps', () => {
+  const many = (n) => page([board('S', 0, 0, 40000, 100, Array.from({ length: n }, (_, i) => rect(`r${i}`, i * 6, 0, 5, 5)))])
+  // each look at the clock costs `ms`, so every slice ends soon
+  const slowClock = (ms) => {
+    let t = 0
+    return vi.spyOn(Date, 'now').mockImplementation(() => (t += ms))
+  }
+
+  it('SRS-15 NFR-2: a newer row request stops the older read', async () => {
+    const clock = slowClock(50)
+    globalThis.penpot = fakePenpot(many(100)).penpot
+    const [older, newer] = await Promise.all([
+      handleLintDesign({ requestId: 'a', row: true, readBudgetMs: 1600 }),
+      handleLintDesign({ requestId: 'b', row: true, readBudgetMs: 1600 }),
+    ])
+    clock.mockRestore()
+    expect(older.success).toBe(false)
+    expect(older.payload.error).toMatch(/newer check/)
+    expect(newer.success).toBe(true)
+  })
+
+  it('SRS-15 NFR-2: 5,200 shapes with a slow clock: more than 0 read, truncated time', async () => {
+    const clock = slowClock(10)
+    globalThis.penpot = fakePenpot(many(5200)).penpot
+    const r = await handleLintDesign({ requestId: 'big' })
+    clock.mockRestore()
+    expect(r.payload.shapes).toBeGreaterThanOrEqual(200)
+    expect(r.payload.truncated).toBe(true)
+    expect(r.payload.truncatedReason).toBe('time')
+  })
+
+  it('SRS-15 NFR-2: a request that is not the row\'s never pauses', async () => {
+    const set = vi.fn((f) => setTimeout(f, 0))
+    configureLintPause({ refs: { setTimeout: set } })
+    const clock = slowClock(50)
+    globalThis.penpot = fakePenpot(many(100)).penpot
+    const tool = await handleLintDesign({ requestId: 't', readBudgetMs: 2000 })
+    expect(tool.success).toBe(true)
+    expect(set).not.toHaveBeenCalled()
+    await handleLintDesign({ requestId: 'r', row: true })
+    expect(set).toHaveBeenCalled()
+    clock.mockRestore()
+    configureLintPause({ refs: {} })
+  })
 })

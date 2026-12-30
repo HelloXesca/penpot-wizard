@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   CheckCircleIcon,
   ChevronDownIcon,
@@ -59,6 +59,18 @@ function SettingsForm() {
   const keyStatus = useStore($keyStatus);
   const isConnected = useStore($isConnected);
   const [editing, setEditing] = useState(!isConnected);
+  // SRS-20 FR-2: "Done" goes away with the steps, so the focus moves to "Edit"
+  const editRef = useRef(null);
+  const focusEdit = useRef(false);
+  useEffect(() => {
+    if (editing || !focusEdit.current) return;
+    focusEdit.current = false;
+    editRef.current?.focus();
+  }, [editing]);
+  const done = () => {
+    focusEdit.current = true;
+    setEditing(false);
+  };
 
   // A setup that stops being complete (key rejected, provider changed) reopens the steps.
   useEffect(() => {
@@ -68,7 +80,7 @@ function SettingsForm() {
   if (isConnected && !editing) {
     return (
       <div className={styles.settingsForm}>
-        <Summary onEdit={() => setEditing(true)} />
+        <Summary onEdit={() => setEditing(true)} editRef={editRef} />
       </div>
     );
   }
@@ -127,7 +139,7 @@ function SettingsForm() {
         <div className={styles.readyBanner} role="status">
           <CheckCircleIcon className={styles.readyIcon} aria-hidden />
           <span>Ready. You can start chatting.</span>
-          <button type="button" className={styles.primaryButton} onClick={() => setEditing(false)}>
+          <button type="button" className={styles.primaryButton} onClick={done}>
             Done
           </button>
         </div>
@@ -280,7 +292,15 @@ function LevelModelRows() {
                 <span className={styles.mono}>{override}</span> is no longer available. Using the default.
               </small>
             ) : override ? (
-              <button type="button" className={styles.textButton} onClick={() => setLevelModel(level, "")}>
+              <button
+                type="button"
+                className={styles.textButton}
+                onClick={() => {
+                  setLevelModel(level, "");
+                  // this button goes away: the focus moves to the model field of the same level
+                  document.getElementById(`level-model-${level}`)?.focus();
+                }}
+              >
                 Use the default ({defaultId})
               </button>
             ) : (
@@ -423,7 +443,7 @@ function DecisionModelRow() {
   );
 }
 
-function Summary({ onEdit }) {
+function Summary({ onEdit, editRef }) {
   const primary = useStore($primaryProvider);
   const imageProvider = useStore($imageProvider);
   const levelModelIds = useStore($levelModelIds);
@@ -438,7 +458,7 @@ function Summary({ onEdit }) {
         <h3 id="setup-summary-title" className={styles.setupTitle}>
           <CheckCircleIcon className={styles.readyIcon} aria-hidden /> AI setup
         </h3>
-        <button type="button" className={styles.secondaryButton} onClick={onEdit}>
+        <button type="button" ref={editRef} className={styles.secondaryButton} onClick={onEdit}>
           <PencilSquareIcon className={styles.icon} aria-hidden /> Edit
         </button>
       </div>

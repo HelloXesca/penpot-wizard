@@ -132,7 +132,8 @@ export function paddingCandidates(style = {}) {
   const sw = Math.max(0, ...strokes.map(strokeReach));
   if (sw > 0) out.push({ name: 'stroke', left: sw, top: sw, right: sw, bottom: sw });
   const base = sw > 0 ? Math.ceil(Math.SQRT2 * sw) : 0;
-  const blur2 = 2 * (style.blur ?? 0);
+  // SRS-15 L-6, measured in Penpot: a layer blur alone pads 4 x blur per side
+  const blur2 = (sw > 0 || shadows.length ? 2 : 4) * (style.blur ?? 0);
   const ax = shadows.length ? Math.max(...shadows.map((d) => Math.abs(d.x) + 2 * d.spread + 2 * d.blur + 10)) : 0;
   const ay = shadows.length ? Math.max(...shadows.map((d) => Math.abs(d.y) + 2 * d.spread + 2 * d.blur + 10)) : 0;
   // `wasm`: the browser renderer, per side (asymmetric for an offset shadow). A guess from S-6, to be confirmed by the live S-6 check.
@@ -142,6 +143,11 @@ export function paddingCandidates(style = {}) {
   }
   if (base > 0 || shadows.length || blur2 > 0) {
     out.push({ name: 'exporter', left: base + ax + blur2, right: base + ax + blur2, top: base + ay + blur2, bottom: base + ay + blur2 });
+  }
+  // SRS-15 L-6, measured: a shadow alone pads twice the `exporter` row. How an offset splits that between the two
+  // sides of its axis is not known, so a shadow with an offset fits no row here and stays not exact.
+  if (shadows.length && !sw && !style.blur && shadows.every((d) => !d.x && !d.y)) {
+    out.push({ name: 'exporter2', left: 2 * ax, right: 2 * ax, top: 2 * ay, bottom: 2 * ay });
   }
   return out;
 }

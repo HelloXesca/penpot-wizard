@@ -18,7 +18,7 @@ import { isPanelTrial, runPanelTrial } from './panelTrials.js'
 import { searchResultsScript } from './speedPrompts.js'
 import { takeScriptTimings } from './scriptTimings.js'
 import { createSpeedStore, lintKeysOf, summarizeRuns } from './speedRecord.js'
-import { createAgentRunner } from './agentRun.js'
+import { createAgentRunner, drawFixtureOnEmptySpeedPage } from './agentRun.js'
 import { $streamingMessage, isUserStopRequested } from '@/stores/streamingMessageStore.js'
 import { $activeConversationMessages } from '@/stores/activeConversationStore.js'
 import { CHECKS, RUN_ALL_GROUPS, listCorpus, checkIdsForName, checksFor, runChecks, createContext, formatText, titleFor, summarize } from './suite.js'
@@ -90,7 +90,7 @@ async function speedSpike(step) {
     return takeScriptTimings()
   }
   if (step === 'fixture') {
-    const drawn = await setupScript(searchResultsScript())
+    const drawn = await drawFixtureOnEmptySpeedPage(speedProbe, () => setupScript(searchResultsScript()))
     const view = await pageCheck()
     return {
       drawn: drawn.success,

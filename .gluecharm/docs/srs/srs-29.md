@@ -44,6 +44,12 @@ Read in the code on 28 December 2026, before this change.
 - **FR-2.1** If the pointer was on a button that gets hidden, the header SHALL forget that hover. The title reads "Settings", and the old name does not come back when Settings closes.
 - **FR-2.2** When the user opens Settings with the keyboard, focus SHALL stay on the same button, which is now "Close settings".
 
+### FR-3: Panels and recent conversations
+
+- **FR-3.1** While Settings, Conversation history or Diagnosis is open, the page behind it SHALL be inert. The dialog that stops a running answer stays usable.
+- **FR-3.2** Delete conversation SHALL ask first: "Delete this conversation? It cannot be undone." with Delete and Cancel. Cancel and Escape keep the conversation and return the focus to the button.
+- **FR-3.3** A recent conversation SHALL be a button, so it opens by keyboard as well as by pointer.
+
 ## 5. Non-functional requirements
 
 - **NFR-1** The change is in the header only. The panel stores and their exclusivity (SRS-19 FR-2.3) do not change.
@@ -96,6 +102,7 @@ Model: [`specs/quint/srs29_settings_header.qnt`](../../../specs/quint/srs29_sett
 ### 8.2 Not covered
 
 - FR-2.2, AC-5 (focus) and the button order in FR-1.4: browser and layout behaviour, checked by component tests.
+- FR-3.1, FR-3.2, FR-3.3: DOM focus and event behaviour, not modelled. Component tests (`Chat.inert.test.jsx`, `StartPage.test.jsx`, `ConversationHistoryPanel.test.jsx`).
 - AC-6: the model lets the other panels open with all buttons shown, but has no invariant for it. Component test.
 - NFR-1, NFR-2 and D-1: scope and visual layout, checked in review.
 

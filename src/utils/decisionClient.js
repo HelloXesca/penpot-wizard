@@ -1,6 +1,6 @@
 // SRS-16 FR-1, FR-2.2, FR-2.4, FR-4.3, FR-12.1: the client of the Decisions API (OpenRouter and OpenAI).
-// The only place that talks to a Decisions endpoint (FR-1.1). One request per call: no retry, no
-// fallback (FR-2.4, NFR-4). Nothing under src/plugin/ imports this module (NFR-9).
+// The only place that talks to a Decisions endpoint (FR-1.1). One request per call: no fallback
+// (FR-2.4, NFR-4), and no retry but one case (FR-4.3): OpenRouter's "requires moderation" refusal. Nothing under src/plugin/ imports this module (NFR-9).
 // Request and answer shapes are ASSUMED (spike S-1 not run); see the S-1 table in the plan.
 import { JUDGE_MODELS } from '../assets/judgeQuestions';
 
@@ -11,13 +11,16 @@ export const DECISION_ENDPOINTS = Object.freeze({
 export const DECISION_TIMEOUT_MS = 10000; // FR-4.3, NFR-3
 export const DECISION_ERROR_KINDS = ['http', 'parse', 'timeout', 'aborted', 'config'];
 export const ASSET_KEY_RE = /^img-[0-9a-f]{8}$/;
+// FR-4.3: OpenRouter now and then refuses a harmless request with this; the same request is sent again
+export const MODERATION_REPEATS = 2;
+const MODERATION_RE = /requires moderation/i;
 
 const ROUTES = ['openrouter', 'openai'];
 const KEY_LIKE = /\b(sk-[A-Za-z0-9_-]{8,})/g;
 
 /** FR-4.3: every failure of a decision request. `message` is a fixed template (no response text, no key). */
 export class DecisionError extends Error {
-  constructor(kind, message, { status = null, judge = null, route = null, detail = '', limit = null } = {}) {
+  constructor(kind, message, { status = null, judge = null, route = null, detail = '', limit = null, refusal = null } = {}) {
     super(message);
     this.name = 'DecisionError';
     this.kind = kind;
@@ -26,6 +29,8 @@ export class DecisionError extends Error {
     this.route = route;
     this.detail = detail;
     this.limit = limit; // SRS-24 R-17: which limit of the provider refused the request (limitKind), else null
+    this.refusal = refusal; // 'moderation' for the refusal that is repeated, else null
+    this.tries = 1; // how many times decide() sent the request
   }
 }
 
@@ -274,7 +279,8 @@ const MESSAGES = {
 };
 
 /**
- * FR-1.1. The only function that calls a Decisions API. One request, no retry, no fallback.
+ * FR-1.1. The only function that calls a Decisions API. One request, no fallback. A moderation refusal of
+ * OpenRouter is sent again, at most MODERATION_REPEATS times, inside the same time limit (FR-4.3).
  * @param {object} a
  * @param {'jev'|'luna'} a.judge
  * @param {'openrouter'|'openai'} a.route from judgeRoute(); decide does not choose it
@@ -287,13 +293,14 @@ const MESSAGES = {
  * @param {number} [a.timeoutMs] default DECISION_TIMEOUT_MS
  * @param {object} [a.models] default JUDGE_MODELS
  * @param {() => number} [a.now] default () => performance.now()
+ * @param {() => boolean} [a.mayRepeat] sync, asked before each repeat: false sends nothing more (FR-11.2)
  * Answers: a noul, choice or score that is out of range becomes null, except that a choice with a valid option
  * but a bad or missing confidence keeps the value with confidence null (FR-6.4 reads confidence).
- * @returns {Promise<{ answers: object, usage: object, ms: number }>}
+ * @returns {Promise<{ answers: object, usage: object, ms: number, tries: number }>}
  * @throws {DecisionError}
  */
 export async function decide(a) {
-  const { judge, route, context, questions, signal, models = JUDGE_MODELS, timeoutMs = DECISION_TIMEOUT_MS, now = () => performance.now() } = a;
+  const { judge, route, context, questions, signal, models = JUDGE_MODELS, timeoutMs = DECISION_TIMEOUT_MS, now = () => performance.now(), mayRepeat = () => true } = a;
   const ctx = { judge: judge ?? null, route: route ?? null };
   const fail = (kind, message, extra = {}) => new DecisionError(kind, message, { ...ctx, ...extra });
   const { model, picture } = validate({ judge, route, picture: a.picture, context, questions, models });
@@ -328,7 +335,11 @@ export async function decide(a) {
       signal: controller.signal,
     });
     const text = await res.text();
-    if (!res.ok) throw fail('http', `Decision request failed (HTTP ${res.status})`, { status: res.status, detail: detailOf(text, apiKey), limit: limitKind(res.status, text) });
+    if (!res.ok) {
+      // the whole body is tested: `detail` is cut to a length that may not reach the words
+      const refusal = route === 'openrouter' && res.status === 400 && MODERATION_RE.test(text) ? 'moderation' : null;
+      throw fail('http', `Decision request failed (HTTP ${res.status})`, { status: res.status, detail: detailOf(text, apiKey), limit: limitKind(res.status, text), refusal });
+    }
     let json;
     try { json = JSON.parse(text); } catch { throw fail('parse', 'Decision answer was not JSON', { detail: clean(text, apiKey) }); }
     let raw = isPlain(json) ? json.answers : undefined;
@@ -340,13 +351,24 @@ export async function decide(a) {
   };
 
   const t0 = now();
+  let tries = 0;
   try {
-    const out = await Promise.race([exchange(), gone]);
-    return { ...out, ms: Math.round(now() - t0) };
+    for (;;) {
+      tries += 1;
+      try {
+        const out = await Promise.race([exchange(), gone]);
+        return { ...out, ms: Math.round(now() - t0), tries };
+      } catch (err) {
+        // one timer and one signal for all tries: nothing is sent after a time-out or a Stop
+        if (err?.refusal !== 'moderation' || why !== null || tries > MODERATION_REPEATS || !mayRepeat()) throw err;
+      }
+    }
   } catch (err) {
-    if (why) throw fail(why, MESSAGES[why](timeoutMs));
-    if (err instanceof DecisionError) throw err;
-    throw fail('http', 'Decision request failed (network)', { detail: clean(err?.message, apiKey) });
+    const out = why ? fail(why, MESSAGES[why](timeoutMs))
+      : err instanceof DecisionError ? err
+        : fail('http', 'Decision request failed (network)', { detail: clean(err?.message, apiKey) });
+    out.tries = tries;
+    throw out;
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', onAbort);

@@ -41,3 +41,18 @@ describe('no import cycle (fresh module graph, both orders)', () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 })
+
+describe('the direct check-layout of a code-mode agent', () => {
+  beforeEach(() => vi.resetModules())
+
+  it("SRS-20 FR-7.1: the Drawer's runtime has check-layout with toModelOutput", async () => {
+    const store = await import('@/stores/toolsStore.js')
+    const { resolveAgentToolset } = await import('@/codeMode/agentMode.js')
+    const { drawerAgent } = await import('../agents/drawerAgent.js')
+    await store.initializeTools()
+    const { toolIds } = resolveAgentToolset(drawerAgent, { engineAvailable: true })
+    const tool = store.getToolsByIds(toolIds).find((t) => t.id === 'check-layout')
+    expect(typeof tool?.instance?.toModelOutput).toBe('function')
+    expect(drawerAgent.system).toContain('Call check-layout as a tool, not inside a script')
+  })
+})

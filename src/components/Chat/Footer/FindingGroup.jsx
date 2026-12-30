@@ -66,7 +66,7 @@ function FindingGroup({ group, mode = 'open' }) {
             <button type="button" className={styles.smallButton} aria-label={PAGE.showAllLabel(v.name, v.count)} onClick={() => showFindings(group.findings)}>
               {PAGE.showAll(v.count)}
             </button>
-            <button type="button" ref={ignoreButton} className={styles.smallButton} onClick={() => setAsking(true)}>Ignore</button>
+            <button type="button" ref={ignoreButton} className={styles.smallButton} aria-label={PAGE.ignoreGroupLabel(v.name, v.count)} onClick={() => setAsking(true)}>Ignore</button>
           </>
         )}
         {mode === 'open' && asking && (

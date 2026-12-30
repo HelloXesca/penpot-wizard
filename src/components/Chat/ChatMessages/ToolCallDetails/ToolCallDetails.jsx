@@ -202,7 +202,8 @@ function ToolCallDetails({ toolCall, isNested = false, hiddenCalls, defaultOpen 
       {showFiles && <ExportFileCards toolCallId={toolCall.toolCallId} />}
       {showCode && <GeneratedCodeBlocks toolCallId={toolCall.toolCallId} />}
 
-      <div className={`${styles.toolCallBody} ${isExpanded ? styles.expanded : ''}`}>
+      {/* SRS-24 FR-12: a closed body is clipped, not removed, so it is made inert */}
+      <div className={`${styles.toolCallBody} ${isExpanded ? styles.expanded : ''}`} inert={!isExpanded}>
         <div className={styles.toolCallBodyContent}>
           {isScript && <ScriptCallDetails toolCall={toolCall} state={effectiveState} />}
 

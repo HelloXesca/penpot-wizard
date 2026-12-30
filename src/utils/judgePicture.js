@@ -5,8 +5,9 @@ import { planTarget, planCell, planView, pictureSize, defaultMargin, pickOverlay
 import { drawMarked, sampleColours, getLookAtCanvasFactory } from './lookAtCanvas';
 
 export const PICTURE_MAX = 1568; // longest side, px
-export const PICTURE_MIN = 256; // shortest side, px
-export const FIRST_SCREEN = Object.freeze({ tallRatio: 2, wideFrom: 768, wide: 0.625, narrow: 2.17 });
+export const PICTURE_MIN = 280; // shortest side, px
+// tallNarrow: phone screens reach 2.33 times their width, so a narrow board is cut only past 2.4
+export const FIRST_SCREEN = Object.freeze({ tallRatio: 2, tallNarrow: 2.4, wideFrom: 768, wide: 0.625, narrow: 2.17 });
 export const MARGIN_LADDER = Object.freeze([50, 100, 150, 200, 300, 400, 600, 800, 1000]);
 
 export const fitsLimits = (p) => {
@@ -14,12 +15,13 @@ export const fitsLimits = (p) => {
   return Number.isFinite(width) && Number.isFinite(height) && Math.max(width, height) <= PICTURE_MAX && Math.min(width, height) >= PICTURE_MIN;
 };
 
-/** D-10. The box of the first screen, or null when the board is not more than twice as high as wide. */
+/** D-10. The box of the first screen, or null when the board is not tall enough to be cut (and never a cut as tall as the board). */
 export function firstScreenCut(box) {
   if (!box || ![box.x, box.y, box.width, box.height].every(Number.isFinite) || box.width <= 0) return null;
-  if (!(box.height > FIRST_SCREEN.tallRatio * box.width)) return null;
-  const ratio = box.width >= FIRST_SCREEN.wideFrom ? FIRST_SCREEN.wide : FIRST_SCREEN.narrow;
-  return { x: box.x, y: box.y, width: box.width, height: ratio * box.width };
+  const wide = box.width >= FIRST_SCREEN.wideFrom;
+  if (!(box.height > (wide ? FIRST_SCREEN.tallRatio : FIRST_SCREEN.tallNarrow) * box.width)) return null;
+  const height = (wide ? FIRST_SCREEN.wide : FIRST_SCREEN.narrow) * box.width;
+  return height < box.height ? { x: box.x, y: box.y, width: box.width, height } : null;
 }
 
 /** The px size look-at would give this shape with this margin (no I/O). null when it cannot be planned. */

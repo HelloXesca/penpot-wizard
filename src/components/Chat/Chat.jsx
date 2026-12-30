@@ -77,20 +77,25 @@ function Chat() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
   }, [])
 
+  // SRS-29 FR-3.1: a header panel covers the page, so the keyboard must not reach behind it
+  const panelOpen = isSettingsPanelOpen || isConversationHistoryPanelOpen || isFileTreePanelOpen
+
   return (
     <div className={styles.chat}>
-      {!activeConversationId ? (
-          <StartPage />
-        ) : (
-          <ChatMessages />
-        )
-      }
-      {/* SRS-24 FR-12.4: with an open chat only: the start page has no message box, so no Page check row */}
-      {activeConversationId && <ChecksNote />}
-      <StorageNotice />
-      <CodeModeNotice />
-      <ToolApproval />
-      <Footer />
+      <div className={styles.page} inert={panelOpen}>
+        {!activeConversationId ? (
+            <StartPage />
+          ) : (
+            <ChatMessages />
+          )
+        }
+        {/* SRS-24 FR-12.4: with an open chat only: the start page has no message box, so no Page check row */}
+        {activeConversationId && <ChecksNote />}
+        <StorageNotice />
+        <CodeModeNotice />
+        <ToolApproval />
+        <Footer />
+      </div>
       
       {/* Settings panel */}
       <SettingsPanel

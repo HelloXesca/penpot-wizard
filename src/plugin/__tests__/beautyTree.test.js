@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { analyzeLayout } from '../layoutCheck'
-import { buildLintTree, readNode, withNaturalOrder } from '../beautyTree'
+import { buildLintTree, buildLintTreeSteps, readNode, withNaturalOrder } from '../beautyTree'
 import { board, button, ellipse, group, page, rect, solid, text } from './beautyFixtures'
 import { fakePenpot } from './beautyFixtures'
 
@@ -248,5 +248,53 @@ describe('SRS-28 AC-8 shadows', () => {
     expect([light.strokes, light.shadows]).toEqual([undefined, undefined])
     const withShadows = read(WITH)
     expect([withShadows.strokes?.length, withShadows.shadows]).toEqual([1, [{ inner: false }]])
+  })
+})
+
+describe('SRS-15 NFR-2 reading large pages', () => {
+  const many = (n) => page([board('S', 0, 0, 5000, 100, Array.from({ length: n }, (_, i) => rect(`r${i}`, i * 6, 0, 5, 5)))])
+
+  it('SRS-15 NFR-2: the clock starts after the page\'s children are read, and the first 200 shapes are read whatever the clock says', () => {
+    let t = 0
+    const fake = fakePenpot(many(50))
+    const rootShape = fake.penpot.currentPage.root
+    const get = Object.getOwnPropertyDescriptor(rootShape, 'children').get
+    Object.defineProperty(rootShape, 'children', { configurable: true, get: () => { t += 10000; return get() } })
+    const slowStart = buildLintTree(fake.penpot, { need: NEED, now: () => t, readBudgetMs: 120 })
+    expect(slowStart.truncatedReason).toBe(null)
+    expect(slowStart.shapes).toBe(52)
+    expect(slowStart.msRead).toBeGreaterThanOrEqual(10000)
+
+    let u = 0
+    const { result } = build(many(400), { now: () => (u += 1000), readBudgetMs: 120, minShapes: 200 })
+    expect(result.shapes).toBe(200)
+    expect(result.truncatedReason).toBe('time')
+  })
+
+  it('SRS-15 NFR-2: read in steps gives the same tree as read in one go', async () => {
+    const tree = page([board('S', 0, 0, 400, 400, [button('btn', { tx: 40 }), group('g', [rect('a', 0, 0, 10, 10), rect('b', 20, 0, 10, 10)])])])
+    for (const selection of [[], ['btn']]) {
+      const { msRead: _a, ...once } = buildLintTree(fakePenpot(tree, { selection }).penpot, { need: NEED })
+      let pauses = 0
+      const { msRead: _b, ...stepped } = await buildLintTreeSteps(fakePenpot(tree, { selection }).penpot, { need: NEED }, { pause: async () => { pauses += 1 }, sliceMs: 0 })
+      expect(stepped).toEqual(once)
+      expect(pauses).toBeGreaterThan(1)
+    }
+  })
+
+  it('SRS-15 NFR-2: read in steps pauses between slices and restores the child order before each pause', async () => {
+    const fake = fakePenpot(many(20))
+    const atPause = []
+    const result = await buildLintTreeSteps(fake.penpot, { need: NEED }, { pause: async () => { atPause.push(fake.flags.naturalChildOrdering) }, sliceMs: 0 })
+    expect(result.shapes).toBe(22)
+    expect(atPause.length).toBeGreaterThan(10)
+    expect(atPause.every((v) => v === false)).toBe(true)
+    expect(fake.flags.naturalChildOrdering).toBe(false)
+  })
+
+  it('SRS-15 NFR-2: read in steps stops when the page changes during a pause', async () => {
+    const fake = fakePenpot(many(20))
+    const pause = async () => { fake.penpot.currentPage = { id: 'other' } }
+    await expect(buildLintTreeSteps(fake.penpot, { need: NEED }, { pause, sliceMs: 0 })).rejects.toThrow('The page changed while it was read')
   })
 })

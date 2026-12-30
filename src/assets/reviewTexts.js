@@ -80,6 +80,9 @@ export const PAGE = {
     ? `Page check: ${countsText(counts)} in your selection only`
     : `Page check: ${countsText(counts)} on ${where(false, pageName)}`),
   none: ({ selection, pageName }) => `Page check: no findings ${selection ? 'in' : 'on'} ${where(selection, pageName)}`,
+  // SRS-15 FR-5.1: a page read in part is never said to have no findings
+  partNone: ({ selection, pageName }) => `Page check: only part of ${where(selection, pageName)} was read`,
+  partRow: ({ counts, selection, pageName }) => `Page check: ${countsText(counts)} in part of ${where(selection, pageName)}`,
   checking: ({ selection, pageName }) => `Page check: checking ${where(selection, pageName)}\u2026`,
   waiting: 'Page check: starts when the agent finishes',
   failed: ({ selection, pageName }) => `Page check did not finish on ${where(selection, pageName)}`,
@@ -103,6 +106,7 @@ export const PAGE = {
   hidePlaces: 'Hide the places',
   restoreAll: (n) => `Restore all ${n} places`,
   ignoreGroupAsk: 'Why ignore these places?',
+  ignoreGroupLabel: (name, n) => `Ignore the ${n} places of ${name}`,
   // What a group says where the rule's description of Settings is not true for every finding of the group. The key is
   // the rule and the variant ('' for none).
   groupWhat: {

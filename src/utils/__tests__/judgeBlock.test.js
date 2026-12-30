@@ -1045,6 +1045,29 @@ describe('SRS-24 the first look in the judgements block', () => {
   });
 });
 
+describe('SRS-16 FR-10.1: a request that got no reply', () => {
+  const noReply = (route, status = null) => judgeResultText({ run: runOf({ route, status: 'failed', failure: { stage: 'J-1', kind: 'http', status } }) });
+  const NETWORK = 'The judge could not be reached (J-1).';
+  const TAIL = 'The measurements are unaffected; call beauty-check.';
+
+  it('SRS-16 FR-10.1: a request with no reply on the OpenAI route names the key and the network', () => {
+    expect(noReply('openai')).toBe(`${NETWORK} With OpenAI this also happens when the key is wrong or may not use Decisions: the user can check it in Settings > Models. ${TAIL}`);
+  });
+
+  it('SRS-16 FR-10.1: on OpenRouter only the network', () => {
+    expect(noReply('openrouter')).toBe(`${NETWORK} ${TAIL}`);
+  });
+
+  it('SRS-16 FR-10.1: a 401, and on OpenAI a 403, ask for a valid key and keep the stage', () => {
+    for (const [route, provider, status] of [['openai', 'OpenAI', 401], ['openai', 'OpenAI', 403], ['openrouter', 'OpenRouter', 401]]) {
+      expect(noReply(route, status)).toBe(`${JUDGE_MESSAGES.key(provider)} ${JUDGE_MESSAGES.failed('J-1')}`);
+    }
+    // on OpenRouter a 403 can be a moderation refusal, so the key is not blamed
+    expect(noReply('openrouter', 403)).toBe(JUDGE_MESSAGES.failed('J-1'));
+    expect(noReply('openai', 500)).toBe(JUDGE_MESSAGES.failed('J-1'));
+  });
+});
+
 describe('SRS-24 AC-33 the Hint line of main_action', () => {
   const weak = (option = 'several_compete') => ({
     id: 'main_action', type: 'choice', option, weak: true, confirm: null, judge: 'unsure', answered: true, outcome: 'unsureItem',
