@@ -243,7 +243,7 @@ describe('SRS-15 AC-23, SRS-20 AC-8 the review picture (FR-21.10, FR-7)', () => 
 
   it('SRS-20 AC-8: attachPicture false (the default) still makes the picture; one guardrail picture, no look-at, nothing stored', async () => {
     await review()
-    expect(R.picture).toHaveBeenCalledWith(expect.objectContaining({ shapeIds: ['s1', 's2'], keys: ['k1', 'k2'] }))
+    expect(R.picture).toHaveBeenCalledWith(expect.objectContaining({ shapeIds: ['s1', 's2'], keys: ['k1', 'k2'] }), { deadline: expect.any(Number) })
     expect(imageParts(streams[1].messages)).toEqual([{ type: 'image', image: 'B64', mediaType: 'image/png' }])
     const last = streams[1].messages[streams[1].messages.length - 1]
     expect(last.role).toBe('user')

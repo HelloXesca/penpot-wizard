@@ -2,16 +2,19 @@
 // the end-of-turn message). A leaf helper: previewTools and lookAtTool are imported late (import cycles).
 // The picture reaches the model only: in tool results through toModelOutput, in the review as a
 // transient message. The chat never shows it and nothing stores it.
-import { takeGuardrailPicture, refundGuardrailPicture } from '@/stores/turnBudget';
+import { takeGuardrailPicture, refundGuardrailPicture, markPictureSlow, isPictureSlow } from '@/stores/turnBudget';
 import { findingShapeIds } from '@/utils/beautySuggestions';
 
 export const GUARDRAIL_PICTURE_MS = 12000;
 export const PICTURE_PARTS = 6;
+// SRS-20 FR-7.6: kept from the limit to draw the sheet from the parts exported by then
+export const PICTURE_DRAW_MS = 1500;
 export const REASONS = {
   NO_IMAGES: 'the chat model does not read images',
   CAP: 'the picture limit for this message is reached',
   FAILED: 'the export failed',
   TIMEOUT: 'it took too long',
+  SLOW: 'an earlier one took too long',
   NO_CALL: 'not available here',
 };
 
@@ -27,9 +30,9 @@ export function pictureParts(items, max = PICTURE_PARTS) {
 
 export const clearGuardrailPictureCache = () => { cache.clear(); };
 
-async function defaultMake(shapeIds, keys) {
+async function defaultMake(shapeIds, keys, deadline) {
   const { makeLookAtPicture } = await import('@/assets/tools/lookAtTool');
-  return makeLookAtPicture({ shapeIds, context: 'surroundings', overlays: ['findings'] }, { findingKeys: keys });
+  return makeLookAtPicture({ shapeIds, context: 'surroundings', overlays: ['findings'] }, { findingKeys: keys, deadline });
 }
 
 /**
@@ -42,7 +45,9 @@ export async function guardrailPictureFor({ shapeIds, keys = null, slot, toolCal
     readsImages = chatModelReadsImages;
     if (!chatModelReadsImages()) return { reason: REASONS.NO_IMAGES };
     if (slot === 'turn' && !toolCallId) return { reason: REASONS.NO_CALL };
+    if (isPictureSlow()) return { reason: REASONS.SLOW }; // FR-7.7: do not wait the whole limit again
     if (!takeGuardrailPicture(slot)) return { reason: REASONS.CAP };
+    const deadline = Date.now() + timeoutMs - PICTURE_DRAW_MS;
     let timer;
     let onAbort;
     const outcome = await new Promise((resolve) => {
@@ -50,13 +55,15 @@ export async function guardrailPictureFor({ shapeIds, keys = null, slot, toolCal
       onAbort = () => resolve('failed');
       if (signal?.aborted) return resolve('failed');
       signal?.addEventListener?.('abort', onAbort);
-      Promise.resolve().then(() => (make ? make() : defaultMake(shapeIds, keys))).then((r) => resolve(r), () => resolve('failed'));
+      Promise.resolve().then(() => (make ? make({ deadline }) : defaultMake(shapeIds, keys, deadline))).then((r) => resolve(r), () => resolve('failed'));
     });
     clearTimeout(timer);
     signal?.removeEventListener?.('abort', onAbort);
     if (outcome === 'timeout' || outcome === 'failed' || !outcome?.ok || !outcome.base64) {
       refundGuardrailPicture(slot);
-      return { reason: outcome === 'timeout' ? REASONS.TIMEOUT : REASONS.FAILED };
+      const slow = outcome === 'timeout' || !!outcome?.timedOut;
+      if (slow) markPictureSlow();
+      return { reason: slow ? REASONS.TIMEOUT : REASONS.FAILED };
     }
     if (toolCallId) {
       cache.set(toolCallId, { data: outcome.base64, mediaType: outcome.mediaType, text: outcome.text ?? '' });
@@ -68,8 +75,14 @@ export async function guardrailPictureFor({ shapeIds, keys = null, slot, toolCal
   }
 }
 
-/** Adds the "No picture" line to a block's text when there is a reason. */
-export const withPictureLine = (text, res) => (res?.reason ? `${text}\nNo picture: ${res.reason}.` : text);
+/** FR-7.6: the parts a picture does not hold, in one line, or ''. */
+export const missingLine = (picture) => (picture?.missing?.length ? `Not in the picture (no time): ${picture.missing.join(', ')}.` : '');
+
+/** Adds the "No picture" line to a block's text when there is a reason, or the line about missing parts. */
+export function withPictureLine(text, res) {
+  const line = res?.reason ? `No picture: ${res.reason}.` : missingLine(res?.picture);
+  return line ? `${text}\n${line}` : text;
+}
 
 /** AI SDK toModelOutput: the block text plus the picture, when it is cached and the model reads images. */
 export function guardrailToModelOutput({ toolCallId, output }) {

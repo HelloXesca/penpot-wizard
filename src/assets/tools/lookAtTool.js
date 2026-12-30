@@ -40,9 +40,40 @@ const step = (payload) =>
 
 const LINT_OVERLAYS = ['bounds', 'centre', 'gaps', 'findings'];
 
+/** `promise`, or null when it has not answered in `ms`. */
+function within(promise, ms) {
+  let timer;
+  return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms); })])
+    .finally(() => clearTimeout(timer));
+}
+
+/**
+ * SRS-20 FR-7.6: one export per message, so the parts finished in time can be kept. A part after the first starts
+ * only when the slowest one so far would still end by `deadline`, so no export is started that the caller will not
+ * wait for. The first is not cut short here: the caller's own limit covers it.
+ * @returns {Promise<object>} the export reply; jobs without an image in it were left out for time
+ */
+async function exportInTime(jobs, deadline) {
+  const images = [];
+  let slowest = 0;
+  for (const job of jobs) {
+    const t = Date.now();
+    const left = deadline - t;
+    if (left <= 0 || (images.length && slowest > left)) break;
+    const sent = step({ step: 'export', exports: [job] });
+    const res = images.length ? await within(sent, left) : await sent;
+    if (!res) break;
+    if (!res.success && !images.length) return res;
+    images.push(res.success ? res.payload.images[0] : { ...job, error: res.message });
+    slowest = Math.max(slowest, Date.now() - t);
+  }
+  return { success: true, payload: { images } };
+}
+
 /**
  * The picture (or, with `textOnly`, only the text) for 1 to 6 shapes. No budget and no cache: the tool wraps it, and the
- * review round (FR-21.10) calls it directly with overlays ['findings'] and `findingKeys`.
+ * review round (FR-21.10) calls it directly with overlays ['findings'] and `findingKeys`. With `deadline` (ms since
+ * 1970) the picture holds the parts exported by then and `missing` names the others (SRS-20 FR-7.6).
  */
 export async function makeLookAtPicture(input, opts = {}) {
   try {
@@ -52,7 +83,7 @@ export async function makeLookAtPicture(input, opts = {}) {
   }
 }
 
-async function pictureOf(input, { textOnly = false, findingKeys = null, frame = null } = {}) {
+async function pictureOf(input, { textOnly = false, findingKeys = null, frame = null, deadline = null } = {}) {
   const shapeIds = [...new Set(input?.shapeIds ?? [])];
   const context = input?.context ?? 'surroundings';
   const overlays = input?.overlays ?? [];
@@ -98,7 +129,8 @@ async function pictureOf(input, { textOnly = false, findingKeys = null, frame = 
 
   const jobs = new Map();
   for (const c of cells) if (!c.error) jobs.set(`${c.target.id}@${c.view.scale}`, { id: c.target.id, scale: c.view.scale });
-  const exported = await step({ step: 'export', exports: [...jobs.values()] });
+  const exports = [...jobs.values()];
+  const exported = deadline === null ? await step({ step: 'export', exports }) : await exportInTime(exports, deadline);
   if (!exported?.success) return fail(exported?.message || 'Could not export the shapes');
   const factory = getLookAtCanvasFactory();
   const images = new Map();
@@ -116,9 +148,15 @@ async function pictureOf(input, { textOnly = false, findingKeys = null, frame = 
     }
   }
 
+  // parts left out for time are not drawn: they are named instead
+  const late = (c) => deadline !== null && !c.error && !images.has(`${c.target.id}@${c.view.scale}`);
+  const missing = cells.filter(late).map((c) => c.name);
+  const shown = cells.filter((c) => !late(c));
+  if (missing.length && !shown.some((c) => !c.error)) return fail('Penpot took too long to export', { timedOut: true });
+
   const plans = [];
   const drawn = [];
-  for (const c of cells) {
+  for (const c of shown) {
     const im = c.error ? null : images.get(`${c.target.id}@${c.view.scale}`);
     if (im?.error) c.error = im.error;
     if (c.error) {
@@ -135,28 +173,29 @@ async function pictureOf(input, { textOnly = false, findingKeys = null, frame = 
     plans.push(plan);
     drawn.push({ plan, image: im.decoded });
   }
-  if (!plans.some(Boolean)) return fail(`Penpot returned no image (${cells.map((c) => c.error).filter(Boolean).join('; ')})`);
+  if (!plans.some(Boolean)) return fail(`Penpot returned no image (${shown.map((c) => c.error).filter(Boolean).join('; ')})`);
 
   let canvas;
   if (!sheet) {
-    const f = findings.filter((x) => cells[0].lint?.findingKeys?.includes(x.key));
+    const f = findings.filter((x) => shown[0].lint?.findingKeys?.includes(x.key));
     const legend = overlays.includes('findings') ? f.map((x) => `${x.n} [${x.key}] ${x.rule}: ${x.message}`.slice(0, 110)).slice(0, 8) : [];
     const fits = plans[0].height + legend.length * 16 + 8 <= MAX_SIDE;
     canvas = drawSingle({ plan: plans[0], image: drawn[0].image, legend: fits ? legend : [] }, factory);
   } else {
     canvas = drawSheet({
-      layout: sheetLayout(cells.length),
-      cells: cells.map((c, i) => ({ plan: plans[i], image: drawn[i]?.image, label: cellLabel({ name: c.name, path: c.path, scale: c.error ? null : c.view?.scale }) })),
+      layout: sheetLayout(shown.length),
+      cells: shown.map((c, i) => ({ plan: plans[i], image: drawn[i]?.image, label: cellLabel({ name: c.name, path: c.path, scale: c.error ? null : c.view?.scale }) })),
     }, factory);
   }
   const base64 = canvas.toBase64();
-  const text = textPart({ ...textArgs, plans });
+  const text = textPart({ ...textArgs, cells: shown, plans });
   const imageBytes = Math.floor((base64.length * 3) / 4) - (base64.match(/=*$/)[0].length);
   const allNotes = [...notes, ...plans.flatMap((p) => p?.notes ?? [])];
   return {
     ok: true, base64, mediaType: 'image/png', width: canvas.width, height: canvas.height, text, notes: allNotes,
-    view: sheet || !plans[0] ? null : { scale: plans[0].scale, crop: plans[0].crop, box: cells[0].box },
-    summary: summaryOf(cells, plans, [...new Set(plans.flatMap((p) => p?.overlaysDrawn ?? []))], allNotes, imageBytes, text, canvas),
+    ...(missing.length ? { missing } : {}),
+    view: sheet || !plans[0] ? null : { scale: plans[0].scale, crop: plans[0].crop, box: shown[0].box },
+    summary: summaryOf(shown, plans, [...new Set(plans.flatMap((p) => p?.overlaysDrawn ?? []))], allNotes, imageBytes, text, canvas),
   };
 }
 
