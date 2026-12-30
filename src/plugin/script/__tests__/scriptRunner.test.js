@@ -8,7 +8,8 @@ import { z } from 'zod'
 import { prepareScript, mapRuntimePosition } from '@/codeMode/prepareScript'
 import { createFakePenpot } from '@/codeMode/testing/fakePenpotApi'
 import { ADVERSARIAL_SCRIPTS } from '@/codeMode/__tests__/adversarialScripts'
-import { createScriptRunner, handleScriptRun, handleScriptAbort, normalizeLimits } from '../scriptRunner'
+import { createScriptRunner, handleScriptRun, handleScriptAbort, normalizeLimits, RUNNER_DEFAULT_LIMITS, INFLIGHT_GRACE_MS, AFTER_LAYOUT_WAIT_MS } from '../scriptRunner'
+import { SCRIPT_RUN_GRACE_MS } from '@/codeMode/config'
 
 let fake
 let savedPenpot
@@ -691,6 +692,35 @@ describe('SRS-3 FR-4.12: the layout wait after a script', () => {
     const res = await runner().handleScriptRun(payloadFor("penpot.currentPage.findShapes()[0].name = 'Renamed'"))
     expect(res.success).toBe(true)
     expect(tail().filter((c) => c === 'waitForLayoutUpdate')).toHaveLength(2)
+  })
+
+  it('SRS-3 FR-4.12: a script that writes only through api.* also waits for layout again', async () => {
+    const res = await runner().handleScriptRun(payloadFor('await api.createRectangle({ width: 10 })', { surface: 'api' }))
+    expect(res.success).toBe(true)
+    expect(tail()).toEqual(['waitForLayoutUpdate', 'history.undoBlockBegin', 'waitForLayoutUpdate', 'history.undoBlockFinish', 'waitForSave'])
+  })
+
+  it('SRS-3 FR-4.12: Stop during the second layout wait ends it at once, and the undo block is closed', async () => {
+    let waits = 0
+    fake.penpot.waitForLayoutUpdate = () => {
+      waits += 1
+      if (waits === 1) return Promise.resolve()
+      setTimeout(() => r.handleScriptAbort({ runId: 'stop-late' }), 5)
+      return new Promise(() => {})
+    }
+    const r = runner()
+    const t0 = Date.now()
+    const res = await r.handleScriptRun(payloadFor('penpot.createRectangle()', { runId: 'stop-late', limits: { layoutWaitMs: 10000 } }))
+    expect(Date.now() - t0).toBeLessThan(2000)
+    expect(waits).toBe(2)
+    expect(res.payload.undo.grouped).toBe(true)
+    expect(finishCount()).toBe(1)
+    expect(fake.calls).toContain('waitForSave')
+  })
+
+  it('SRS-3 FR-4.12: the reply timeout is longer than all the waits of a run together', () => {
+    const waits = RUNNER_DEFAULT_LIMITS.layoutWaitMs + INFLIGHT_GRACE_MS + AFTER_LAYOUT_WAIT_MS + RUNNER_DEFAULT_LIMITS.saveWaitMs
+    expect(SCRIPT_RUN_GRACE_MS).toBeGreaterThanOrEqual(waits + 5000)
   })
 
   it('SRS-3 FR-4.12: a read-only script makes no second layout wait', async () => {

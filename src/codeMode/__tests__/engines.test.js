@@ -133,12 +133,12 @@ describe('pluginEngine.probe', () => {
 describe('pluginEngine.run', () => {
   afterEach(() => vi.useRealTimers())
 
-  it('sends SCRIPT_RUN with the plan 4.5 payload and timeoutMs = limits.timeoutMs + 45 s', async () => {
+  it('sends SCRIPT_RUN with the plan 4.5 payload and timeoutMs = limits.timeoutMs + 50 s', async () => {
     const s = stubSend({ SCRIPT_RUN: async () => ({ success: true, payload: { ok: true, result: 1, logs: [], ops: 0, opsSucceeded: 0, createdShapeIds: [], undo: { grouped: true, rolledBack: false }, durationMs: 3 } }) })
     const out = await createPluginEngine({ send: s.send }).run({ runId: 'r1', prepared, limits, onError: 'rollback', surface: 'both', toolIds: ['a'] })
     expect(out).toMatchObject({ ok: true, result: 1, undo: { grouped: true } })
     const call = s.calls.find((c) => c.type === 'SCRIPT_RUN')
-    expect(call.opts).toEqual({ timeoutMs: 2000 + 45000 })
+    expect(call.opts).toEqual({ timeoutMs: 2000 + 50000 })
     expect(call.payload).toMatchObject({ runId: 'r1', source: prepared.source, lineOffset: 2, guardParams: ['__pwChk'], onError: 'rollback', surface: 'both', toolIds: ['a'], limits })
   })
 

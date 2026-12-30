@@ -673,7 +673,8 @@ export const JUDGE_MESSAGES = {
 function failureLine(run) {
   const { stage = 'error', kind, status = null } = run.failure ?? {};
   const provider = run.route === 'openai' ? 'OpenAI' : 'OpenRouter';
-  if (status === 401 || status === 403) return JUDGE_MESSAGES.key(provider);
+  // on OpenRouter a 403 can also be a moderation refusal, so only 401 blames the key there
+  if (status === 401 || (status === 403 && run.route === 'openai')) return `${JUDGE_MESSAGES.key(provider)} ${JUDGE_MESSAGES.failed(stage)}`;
   if (kind === 'http' && status === null) return JUDGE_MESSAGES.noReply(stage, provider);
   return JUDGE_MESSAGES.failed(stage);
 }

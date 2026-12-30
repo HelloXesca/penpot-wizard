@@ -293,13 +293,14 @@ const MESSAGES = {
  * @param {number} [a.timeoutMs] default DECISION_TIMEOUT_MS
  * @param {object} [a.models] default JUDGE_MODELS
  * @param {() => number} [a.now] default () => performance.now()
+ * @param {() => boolean} [a.mayRepeat] sync, asked before each repeat: false sends nothing more (FR-11.2)
  * Answers: a noul, choice or score that is out of range becomes null, except that a choice with a valid option
  * but a bad or missing confidence keeps the value with confidence null (FR-6.4 reads confidence).
  * @returns {Promise<{ answers: object, usage: object, ms: number, tries: number }>}
  * @throws {DecisionError}
  */
 export async function decide(a) {
-  const { judge, route, context, questions, signal, models = JUDGE_MODELS, timeoutMs = DECISION_TIMEOUT_MS, now = () => performance.now() } = a;
+  const { judge, route, context, questions, signal, models = JUDGE_MODELS, timeoutMs = DECISION_TIMEOUT_MS, now = () => performance.now(), mayRepeat = () => true } = a;
   const ctx = { judge: judge ?? null, route: route ?? null };
   const fail = (kind, message, extra = {}) => new DecisionError(kind, message, { ...ctx, ...extra });
   const { model, picture } = validate({ judge, route, picture: a.picture, context, questions, models });
@@ -359,7 +360,7 @@ export async function decide(a) {
         return { ...out, ms: Math.round(now() - t0), tries };
       } catch (err) {
         // one timer and one signal for all tries: nothing is sent after a time-out or a Stop
-        if (err?.refusal !== 'moderation' || why !== null || tries > MODERATION_REPEATS) throw err;
+        if (err?.refusal !== 'moderation' || why !== null || tries > MODERATION_REPEATS || !mayRepeat()) throw err;
       }
     }
   } catch (err) {

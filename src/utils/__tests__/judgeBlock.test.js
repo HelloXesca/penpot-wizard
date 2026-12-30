@@ -1058,11 +1058,12 @@ describe('SRS-16 FR-10.1: a request that got no reply', () => {
     expect(noReply('openrouter')).toBe(`${NETWORK} ${TAIL}`);
   });
 
-  it('SRS-16 FR-10.1: a 401 asks for a valid key', () => {
-    for (const status of [401, 403]) {
-      expect(noReply('openai', status)).toBe(JUDGE_MESSAGES.key('OpenAI'));
-      expect(noReply('openrouter', status)).toBe(JUDGE_MESSAGES.key('OpenRouter'));
+  it('SRS-16 FR-10.1: a 401, and on OpenAI a 403, ask for a valid key and keep the stage', () => {
+    for (const [route, provider, status] of [['openai', 'OpenAI', 401], ['openai', 'OpenAI', 403], ['openrouter', 'OpenRouter', 401]]) {
+      expect(noReply(route, status)).toBe(`${JUDGE_MESSAGES.key(provider)} ${JUDGE_MESSAGES.failed('J-1')}`);
     }
+    // on OpenRouter a 403 can be a moderation refusal, so the key is not blamed
+    expect(noReply('openrouter', 403)).toBe(JUDGE_MESSAGES.failed('J-1'));
     expect(noReply('openai', 500)).toBe(JUDGE_MESSAGES.failed('J-1'));
   });
 });
