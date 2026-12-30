@@ -29,7 +29,7 @@ The production build only lets the plugin reach those providers, its own host an
 - **An icon catalog**, so agents can find icons by name.
 - **Eight built-in skills**: accessible contrast, design styles, design-system setup, flex and grid layouts, icon libraries, Penpot naming, screen types and UI components.
 
-Agents read skills through a small read-only file system with three tools: `skill-glob`, `skill-read` and `skill-grep`. A skill is opened only when a task needs it, so a large catalog costs nothing until it is used.
+Agents read skills through a small read-only file system with three tools: `glob`, `read` and `grep`. For now these tools cover skills only. A skill is opened only when a task needs it, so a large catalog costs nothing until it is used.
 
 ## Where your own things are kept
 

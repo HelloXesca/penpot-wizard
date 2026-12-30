@@ -2,12 +2,20 @@
  * Read-only skill file system for one agent and one turn (SRS-8 FR-6.3, FR-6.4, FR-8.5).
  * Built from the agent's visible skills in the turn snapshot; it cannot see anything else.
  * Paths look like `/skills/<name>/SKILL.md` and `/skills/<name>/<path>`.
+ * Tools: glob, read, grep (SRS-23 D-1).
  */
 import { globToRegExp, absolutePattern } from './glob.js';
 import { escapeSkillDelimiters, stripInvisible } from './text.js';
 import { SKILL_FILE } from './paths.js';
 
 export const ROOT = '/skills';
+// SRS-23 FR-1.1: the tree has three roots. Part 1 serves /skills only; part 2 adds the two below.
+export const NOT_YET_ROOTS = ['/project', '/libraries'];
+/** First segment of an absolute path or pattern, as "/name" ("" for "/"). */
+export const rootOf = (absolute) => {
+  const s = String(absolute).split('/')[1] ?? '';
+  return s ? `/${s}` : '';
+};
 export const MAX_GLOB_RESULTS = 200;
 export const READ_LINES = 400;
 export const READ_CHARS = 24000;
@@ -40,7 +48,7 @@ export function createSkillVfs(skills) {
   entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const byPath = new Map(entries.map((e) => [e.path, e]));
 
-  const isFolder = (p) => p === ROOT || entries.some((e) => e.path.startsWith(`${p}/`));
+  const isFolder = (p) => p === '/' || p === ROOT || entries.some((e) => e.path.startsWith(`${p}/`));
 
   function glob({ pattern }) {
     let re;
@@ -62,7 +70,7 @@ export function createSkillVfs(skills) {
     const p = normalizeVfsPath(path);
     const e = byPath.get(p);
     if (!e) {
-      if (isFolder(p)) return { ok: false, error: `${p} is a folder. Use skill-glob to list its files.` };
+      if (isFolder(p)) return { ok: false, error: `${p} is a folder. Use glob to list its files.` };
       return { ok: false, error: `No such file: ${p}` };
     }
     const lines = e.text.split('\n');

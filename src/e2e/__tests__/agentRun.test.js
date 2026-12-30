@@ -15,7 +15,7 @@ function setup({ turnsMessages, failSend } = {}) {
     setAgents: (v) => { agents = v },
     buildAgentRuntime: vi.fn(() => ({ tools: { [RAG_TOOL_ID]: 1, 'create-rectangle': 2 }, instructions: 'i' })),
     createAgentInstance: vi.fn((o) => { built.push(Object.keys(o.tools)); return 'new' }),
-    withSkillTools: (t) => ({ ...t, 'skill-read': 3 }),
+    withSkillTools: (t) => ({ ...t, read: 3 }),
     createNewConversation: vi.fn(async () => {}),
     sendUserMessage: vi.fn(async () => {
       if (failSend) throw new Error('boom')
@@ -59,12 +59,20 @@ describe('agent-run', () => {
     const t = setup({ turnsMessages: [[asst('a')], [asst('b')]] })
     const run = createAgentRunner(t.deps)
     await run({ prompt: 'p', agentId: 'designer', arm: 'skill' })
-    expect(t.built[0]).toContain('skill-read')
+    expect(t.built[0]).toContain('read')
     expect(t.built[0]).not.toContain(RAG_TOOL_ID)
     expect(t.agents[0].instance).toBe('orig')
     await run({ prompt: 'p', agentId: 'designer', arm: 'rag' })
     expect(t.deps.commitSkillOn).toHaveBeenCalledWith({ x: false, [DESIGN_STYLES_SKILL_ID]: false })
     expect(t.skillOn).toEqual({ x: false })
+  })
+
+  it('SRS-23 AC-15: turnData counts read/grep/glob and the old names as skill calls', () => {
+    const call = (toolName) => ({ toolName, state: 'success', output: 'ab' })
+    for (const names of [['read', 'skill-read'], ['grep', 'skill-grep'], ['glob', 'skill-glob']]) {
+      const data = turnData('p', [asst('a', [...names.map(call), call('create-rectangle')])])
+      expect(data).toMatchObject({ skillCalls: 2, skillOutputChars: 4, toolCalls: 3 })
+    }
   })
 
   it('restores settings when a send throws', async () => {

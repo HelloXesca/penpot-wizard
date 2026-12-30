@@ -15,5 +15,5 @@ The largest set here. 2px stroke on a 24px grid, with a filled variant for part 
 
 ## Drawing an icon
 
-1. Find the name: `skill-grep` with a word (for example `arrow`) and the path `names/tabler-<style>.txt`, or call `get-icon-list` with libraryId `tabler` and the style id.
+1. Find the name: `grep` with a word (for example `arrow`) and the path `names/tabler-<style>.txt`, or call `get-icon-list` with libraryId `tabler` and the style id.
 2. Draw it with `draw-icon` (libraryId `tabler`, styleId, iconName). Use the name exactly as listed.

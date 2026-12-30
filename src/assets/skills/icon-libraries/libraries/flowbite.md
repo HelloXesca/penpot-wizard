@@ -15,5 +15,5 @@ Made for the Flowbite Tailwind UI kit; outline and solid sets for web UI.
 
 ## Drawing an icon
 
-1. Find the name: `skill-grep` with a word (for example `arrow`) and the path `names/flowbite-<style>.txt`, or call `get-icon-list` with libraryId `flowbite` and the style id.
+1. Find the name: `grep` with a word (for example `arrow`) and the path `names/flowbite-<style>.txt`, or call `get-icon-list` with libraryId `flowbite` and the style id.
 2. Draw it with `draw-icon` (libraryId `flowbite`, styleId, iconName). Use the name exactly as listed.

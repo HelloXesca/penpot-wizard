@@ -20,3 +20,10 @@ describe('SRS-15 AC-23 look-at chat row', () => {
     expect(row('check-layout', { imageBytes: 10 })).not.toMatch(/Preview image not kept/)
   })
 })
+
+describe('SRS-23 AC-15 saved file tool rows', () => {
+  it('SRS-23 AC-15 a saved call to skill-read still renders, with its name', () => {
+    expect(row('skill-read', { path: '/skills/x/SKILL.md' })).toContain('skill-read')
+    expect(row('read', { path: '/skills/x/SKILL.md' })).toContain('>read<')
+  })
+})

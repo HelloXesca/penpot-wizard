@@ -1,13 +1,15 @@
 /**
- * Skill file system tools: skill-glob, skill-read, skill-grep (SRS-8 FR-6.3 to FR-6.5, FR-7.2,
- * FR-7.3, FR-8.5). Shaped after Claude Code's Glob, Read and Grep.
+ * File tools glob, read, grep (SRS-23 FR-1.1, D-1), over /skills only for now; formerly
+ * skill-glob, skill-read, skill-grep (SRS-8 FR-6.3 to FR-6.5, FR-7.2, FR-7.3, FR-8.5).
+ * Shaped after Claude Code's Glob, Read and Grep.
  *
  * Access (FR-6.4): the calling agent is the last entry of experimental_context.delegationChain,
  * and it sees only its own visible skills in the turn snapshot. Everything else is "No such file".
  */
 import { z } from 'zod';
 import { ToolResponse } from '@/types/types';
-import { createSkillVfs, isSkillLoad, ROOT } from '@/skills/vfs';
+import { createSkillVfs, isSkillLoad, normalizeVfsPath, rootOf, NOT_YET_ROOTS, ROOT } from '@/skills/vfs';
+import { absolutePattern } from '@/skills/glob';
 import { escapeSkillDelimiters } from '@/skills/text';
 import { getDefaultGrepRunner } from '@/skills/grepRunner';
 import { getTurnSkills, recordSkillUse } from '@/stores/streamingMessageStore';
@@ -18,6 +20,26 @@ export const NOT_AVAILABLE = 'Skills are not available in this call.';
 
 const fail = (message, payload = {}) => ({ ...ToolResponse, success: false, message, payload });
 const ok = (message, payload) => ({ ...ToolResponse, success: true, message, payload });
+
+export const SKILLS_ONLY_NOTE = 'Only your skills (/skills) were searched. /project and /libraries are not available yet.';
+// SRS-23 FR-1.1: a miss must not read as a missing design asset.
+export const MISSING_FILE_NOTE = 'This tool reads only your skills (/skills). /project and /libraries are not available yet.';
+export const NOTHING_SEARCHED = 'No skill file matches this path or glob, so nothing was searched. /project and /libraries are not available yet.';
+export const NARROWED_NO_MATCHES = 'No matches in the skill files searched. /project and /libraries are not available yet.';
+export const notYetMessage = (root) =>
+  `${root} is not available yet. This tool reads only /skills for now, so nothing under ${root} was searched. This does not mean the asset does not exist.`;
+
+// SRS-23 step 2 part 2: serve /project and /libraries here instead of refusing them.
+const notYet = (absolute, payload) => {
+  // Any letter case, so "/Project/x" is not reported as a missing file.
+  const root = rootOf(absolute).toLowerCase();
+  return NOT_YET_ROOTS.includes(root) ? fail(notYetMessage(root), { ...payload, unavailable: root, searched: [] }) : null;
+};
+const outsideSkills = (absolute) => rootOf(absolute) !== ROOT;
+/** A pattern with `//`, `.` and `..` resolved; only for the refusal, matching takes it as written. */
+const forRefusal = (pattern) => normalizeVfsPath(absolutePattern(pattern));
+/** SRS-23 FR-1.5: what was searched; with a note when the request reached above /skills. */
+const scope = (wide) => ({ searched: [ROOT], ...(wide ? { scopeNote: SKILLS_ONLY_NOTE } : {}) });
 
 /** The calling agent (FR-6.4). */
 export function callingAgent(context) {
@@ -76,32 +98,43 @@ export function createSkillFsTools({ getSnapshot, recordUse, runner }) {
   }
 
   const glob = {
-    id: 'skill-glob',
-    name: 'SkillGlob',
-    description: `List files in your skills by glob pattern, sorted by path, with sizes.
-Paths look like /skills/<name>/SKILL.md. Supports *, **, ? and {a,b}. "/skills/*/SKILL.md" lists all your skills; "/skills/<name>/**" lists one skill's files. At most 200 results.`,
+    id: 'glob',
+    name: 'Glob',
+    description: `List files by glob pattern, sorted by path, with sizes. For now this tool covers only your skills (/skills). The design file (/project) and its libraries (/libraries) are not available here yet, so do not use it to look for components, colours, typography, tokens or screens.
+Paths look like /skills/<name>/SKILL.md. A pattern that does not start with "/" is taken under /skills/. Supports *, **, ? and {a,b}. "/skills/*/SKILL.md" lists all your skills; "/skills/<name>/**" lists one skill's files. At most 200 results.`,
     inputSchema: z.object({
       pattern: z.string().min(1).max(200).describe('Glob pattern, for example "/skills/*/SKILL.md" or "icon-libraries/libraries/*.md".'),
     }),
     function: async ({ pattern }, options = {}) => {
       const ctx = vfsFor(options.experimental_context);
       if (!ctx) return fail(NOT_AVAILABLE);
+      const abs = absolutePattern(pattern);
+      const refused = notYet(forRefusal(pattern), { pattern });
+      if (refused) return refused;
       const r = ctx.vfs.glob({ pattern });
       if (!r.ok) return fail(r.error, { pattern });
-      const result = ok(r.paths.length ? `${r.total} files match.` : 'No files match.', {
+      const wide = outsideSkills(abs);
+      const result = ok(r.paths.length ? `${r.total} files match.` : `No files match. ${SKILLS_ONLY_NOTE}`, {
         pattern,
         paths: r.paths,
+        // FR-1.6: the count is filled in after the fit, which may drop more paths.
+        ...(r.total ? { more: [{ source: ROOT, count: r.total }] } : {}),
+        ...(!r.paths.length || wide ? scope(wide) : {}),
         ...(r.truncated ? { truncated: true, narrow: 'Use a narrower pattern.' } : {}),
       });
-      return fitResult(result, 'paths', 'Use a narrower pattern.');
+      const fitted = fitResult(result, 'paths', 'Use a narrower pattern.');
+      const left = r.total - fitted.payload.paths.length;
+      if (left > 0) fitted.payload.more[0].count = left;
+      else delete fitted.payload.more;
+      return fitted;
     },
     toStoredOutput: (output) => output,
   };
 
   const read = {
-    id: 'skill-read',
-    name: 'SkillRead',
-    description: `Read a file from your skills, with line numbers. Read a skill's SKILL.md when the task matches its description; open other files only when SKILL.md points to them.
+    id: 'read',
+    name: 'Read',
+    description: `Read a file from your skills, with line numbers. For now this tool covers only your skills (/skills). The design file (/project) and its libraries (/libraries) are not available here yet. Read a skill's SKILL.md when the task matches its description; open other files only when SKILL.md points to them. A path that does not start with "/" is taken under /skills/.
 Returns at most 400 lines or 24,000 characters; when there is more, use offset = nextOffset.`,
     inputSchema: z.object({
       path: z.string().min(1).describe('File path, for example "/skills/penpot-naming/SKILL.md".'),
@@ -111,8 +144,11 @@ Returns at most 400 lines or 24,000 characters; when there is more, use offset =
     function: async ({ path, offset, limit }, options = {}) => {
       const ctx = vfsFor(options.experimental_context);
       if (!ctx) return fail(NOT_AVAILABLE);
+      const refused = notYet(normalizeVfsPath(path), { path });
+      if (refused) return refused;
       const r = ctx.vfs.read({ path, offset, limit });
-      if (!r.ok) return fail(r.error, { path });
+      // A folder error stays as it is; only a missing file gets the note.
+      if (!r.ok) return fail(r.error.startsWith('No such file:') ? `${r.error}. ${MISSING_FILE_NOTE}` : r.error, { path });
       if (isSkillLoad(r)) recordUse({ agentId: ctx.agentId, skillId: r.skillId, by: 'read' });
       const { content, totalLines, startLine, endLine, nextOffset } = r;
       const result = ok(`${r.path}, lines ${startLine}-${endLine} of ${totalLines}.`, {
@@ -140,9 +176,9 @@ Returns at most 400 lines or 24,000 characters; when there is more, use offset =
   };
 
   const grep = {
-    id: 'skill-grep',
-    name: 'SkillGrep',
-    description: `Search the text of your skills with a JavaScript regular expression.
+    id: 'grep',
+    name: 'Grep',
+    description: `Search the text of your skills with a JavaScript regular expression. For now this tool covers only your skills (/skills). The design file (/project) and its libraries (/libraries) are not available here yet, so an empty result says nothing about the design.
 outputMode: "files" (paths with match counts, default), "content" (matching lines with line numbers, with optional context lines) or "count".
 Narrow with path (a skill folder or file, for example "/skills/icon-libraries/names") and glob (file names, for example "*.md"). At most 100 results.`,
     inputSchema: z.object({
@@ -157,7 +193,13 @@ Narrow with path (a skill folder or file, for example "/skills/icon-libraries/na
     function: async ({ pattern, path, glob: fileGlob, outputMode = 'files', context = 0, ignoreCase = false, limit = 100 }, options = {}) => {
       const ctx = vfsFor(options.experimental_context);
       if (!ctx) return fail(NOT_AVAILABLE);
-      const sel = ctx.vfs.grepFiles({ path: path ?? ROOT, glob: fileGlob });
+      const p = normalizeVfsPath(path ?? ROOT);
+      // A glob without a slash matches file names, so only one with a slash names a root.
+      const globAbs = fileGlob?.includes('/') ? absolutePattern(fileGlob) : null;
+      const refused = notYet(p, { pattern, path: p }) ?? (globAbs ? notYet(forRefusal(fileGlob), { pattern, glob: fileGlob }) : null);
+      if (refused) return refused;
+      const wide = p === '/' || (globAbs ? outsideSkills(globAbs) : false);
+      const sel = ctx.vfs.grepFiles({ path: p === '/' ? ROOT : p, glob: fileGlob });
       if (!sel.ok) return fail(sel.error, { pattern });
       const r = sel.files.length
         ? await runner.search({ files: sel.files, pattern, ignoreCase, outputMode, context, limit })
@@ -173,16 +215,21 @@ Narrow with path (a skill folder or file, for example "/skills/icon-libraries/na
             }
           : x
       );
-      const result = ok(results.length ? `${results.length} results.` : 'No matches.', {
+      // FR-1.5: an empty result claims no more than what was searched.
+      const searchedNothing = !sel.files.length;
+      const narrowed = (p !== '/' && p !== ROOT) || !!fileGlob;
+      const noMatches = searchedNothing ? NOTHING_SEARCHED : narrowed ? NARROWED_NO_MATCHES : `No matches. ${SKILLS_ONLY_NOTE}`;
+      const result = ok(results.length ? `${results.length} results.` : noMatches, {
         pattern,
         outputMode,
         mode: r.mode,
         ...(r.notice ? { notice: r.notice } : {}),
         ...(outputMode === 'count' ? { total: r.total } : {}),
         results,
+        ...(searchedNothing ? { searched: [] } : !results.length || wide ? scope(wide) : {}),
         ...(r.truncated ? { truncated: true, narrow: 'Use a smaller limit, a path or a more specific pattern.' } : {}),
       });
-      return fitResult(result, 'results', 'Use a smaller limit, a path, or skill-read with an offset.');
+      return fitResult(result, 'results', 'Use a smaller limit, a path, or read with an offset.');
     },
     // FR-7.3: stored outputs keep paths, line numbers and counts, not file text.
     toStoredOutput: (output) => {
