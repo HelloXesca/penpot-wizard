@@ -1,17 +1,32 @@
-import pako from 'pako';
 import { restore } from '@orama/plugin-data-persistence';
 import { search } from '@orama/orama';
 import { pluginEmbeddings } from '@orama/plugin-embeddings';
 import '@tensorflow/tfjs-backend-webgl';
 
 const OPENROUTER_EMBEDDINGS_URL = 'https://openrouter.ai/api/v1/embeddings';
-const dbCache = new Map();
+// SRS-34 FR-7.1: the promise of each load is kept, so calls at once share one load. A failed load is
+// dropped from here, so the next call tries again.
+const guidePromises = new Map();
+let modelPromise = null;
+const hooked = new WeakSet(); // guides that already have the model's hooks
 
-function decompressGzip(compressedData) {
-  const bytes = compressedData instanceof ArrayBuffer
-    ? new Uint8Array(compressedData)
-    : new Uint8Array(compressedData);
-  return pako.ungzip(bytes, { to: 'uint8array' });
+const idleStats = () => ({ state: 'idle', loads: 0, failures: 0, source: null, files: 0, bytes: 0, kept: null, reason: null, ms: null });
+let modelStats = idleStats();
+
+const withKeptModel = (load) => load();
+
+/** SRS-34 FR-7.5: the browser's gzip reader; pako only where it is missing or fails. */
+async function unpack(buffer) {
+  if (typeof DecompressionStream === 'function') {
+    try {
+      const stream = new Response(buffer).body.pipeThrough(new DecompressionStream('gzip'));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    } catch {
+      // pako below
+    }
+  }
+  const { ungzip } = await import('pako');
+  return ungzip(new Uint8Array(buffer));
 }
 
 function isLikelyHex(bytes, sampleSize = 4096) {
@@ -46,6 +61,92 @@ async function getQueryEmbedding(query, apiKey, modelId) {
   return embedding;
 }
 
+async function readGuide(dbFile) {
+  const response = await fetch(`/${dbFile}`);
+  if (!response.ok) throw new Error(`Failed to load embeddings file: ${response.status}`);
+
+  const decompressedBytes = await unpack(await response.arrayBuffer());
+
+  const jsonText = new TextDecoder().decode(decompressedBytes);
+  try {
+    const parsed = JSON.parse(jsonText);
+    return await restore('binary', parsed);
+  } catch {
+    if (isLikelyHex(decompressedBytes)) return restore('binary', jsonText);
+    try {
+      return await restore('dpack', decompressedBytes);
+    } catch {
+      return restore('seqproto', decompressedBytes);
+    }
+  }
+}
+
+function loadGuide(dbFile, cacheKey) {
+  let guide = guidePromises.get(cacheKey);
+  if (!guide) {
+    guide = readGuide(dbFile);
+    guidePromises.set(cacheKey, guide);
+    guide.catch(() => {
+      if (guidePromises.get(cacheKey) === guide) guidePromises.delete(cacheKey);
+    });
+  }
+  return guide;
+}
+
+async function startModel() {
+  const stats = modelStats;
+  stats.loads += 1;
+  stats.state = 'loading';
+  const start = performance.now();
+  try {
+    const plugin = await withKeptModel(() => pluginEmbeddings({
+      embeddings: {
+        defaultProperty: 'embedding',
+        onInsert: { generate: false, properties: ['text'], verbose: false }
+      }
+    }), { onStats: (s) => Object.assign(stats, s) });
+    stats.state = 'ready';
+    stats.ms = Math.round(performance.now() - start);
+    return plugin;
+  } catch (error) {
+    stats.state = 'idle';
+    stats.failures += 1;
+    throw error;
+  }
+}
+
+/** SRS-34 FR-7.2: one search model for every guide. */
+function loadSearchModel() {
+  if (!modelPromise) {
+    const model = startModel();
+    modelPromise = model;
+    model.catch(() => {
+      if (modelPromise === model) modelPromise = null;
+    });
+  }
+  return modelPromise;
+}
+
+/**
+ * SRS-34 FR-7.4: loads the search model ahead of the first search. Never throws and logs nothing; a
+ * search after a failure loads again.
+ * @returns {Promise<boolean>} true when the model is ready
+ */
+export function warmUpSearchModel() {
+  return loadSearchModel().then(() => true, () => false);
+}
+
+/** What the model load did: counts, sizes and times. For the tests and the e2e measurements. */
+export function searchModelStats() {
+  return { ...modelStats };
+}
+
+export function __resetRagForTests() {
+  guidePromises.clear();
+  modelPromise = null;
+  modelStats = idleStats();
+}
+
 /**
  * Public API: Initialize Orama DB from a .zip file and load it.
  * @param {string} dbFile - Path to the gzipped .zip file (served from public/)
@@ -53,51 +154,20 @@ async function getQueryEmbedding(query, apiKey, modelId) {
  * @returns {Promise<object>} Orama database instance
  */
 export async function initializeOramaDb(dbFile, embeddingModel = 'orama') {
-  const cacheKey = `${dbFile}:${embeddingModel}`;
-  if (dbCache.has(cacheKey)) {
-    return dbCache.get(cacheKey);
-  }
-
-  const response = await fetch(`/${dbFile}`);
-  if (!response.ok) throw new Error(`Failed to load embeddings file: ${response.status}`);
-
-  const compressedData = await response.arrayBuffer();
-  const decompressedBytes = decompressGzip(compressedData);
-
-  let dbInstance;
-  const jsonText = new TextDecoder().decode(decompressedBytes);
-  try {
-    const parsed = JSON.parse(jsonText);
-    dbInstance = await restore('binary', parsed);
-  } catch {
-    if (isLikelyHex(decompressedBytes)) {
-      dbInstance = await restore('binary', jsonText);
-    } else {
-      try {
-        dbInstance = await restore('dpack', decompressedBytes);
-      } catch {
-        dbInstance = await restore('seqproto', decompressedBytes);
-      }
+  const [db, plugin] = await Promise.all([
+    loadGuide(dbFile, `${dbFile}:${embeddingModel}`),
+    embeddingModel === 'orama' ? loadSearchModel() : null,
+  ]);
+  if (plugin && !hooked.has(db)) {
+    hooked.add(db);
+    if (typeof plugin.beforeSearch === 'function') {
+      db.beforeSearch.push(async (...args) => plugin.beforeSearch(...args));
+    }
+    if (typeof plugin.beforeInsert === 'function') {
+      db.beforeInsert.push(async (...args) => plugin.beforeInsert(...args));
     }
   }
-
-  if (embeddingModel === 'orama') {
-    const embeddingsPlugin = await pluginEmbeddings({
-      embeddings: {
-        defaultProperty: 'embedding',
-        onInsert: { generate: false, properties: ['text'], verbose: false }
-      }
-    });
-    if (typeof embeddingsPlugin.beforeSearch === 'function') {
-      dbInstance.beforeSearch.push(async (...args) => embeddingsPlugin.beforeSearch(...args));
-    }
-    if (typeof embeddingsPlugin.beforeInsert === 'function') {
-      dbInstance.beforeInsert.push(async (...args) => embeddingsPlugin.beforeInsert(...args));
-    }
-  }
-
-  dbCache.set(cacheKey, dbInstance);
-  return dbInstance;
+  return db;
 }
 
 /**
