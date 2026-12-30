@@ -2,8 +2,9 @@
 
 **Document ID:** SRS-34
 **Title:** Less waiting between the message and the finished screens
-**Version:** 0.2
+**Version:** 0.3
 **Status:** For review. Nothing is implemented. The three formal models pass (§9.3)
+**Changed in 0.3:** the estimate for ten screens now covers every improvement, also workers and provider settings (§4); a test of scripts on full pages (S-9)
 **Changed in 0.2:** what other projects do with decision models and what we tried ourselves (§2.3, §2.4), fixes without the model (FR-9), edits by goal (FR-10), fast edits (FR-11), and a list of later ideas (§6.3). FR-2 to FR-8 are unchanged
 **Last updated:** 2026-12-30
 **Repository:** plugin `penpot-wizard`
@@ -128,8 +129,9 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 
 **Out of scope**
 
-- Service workers and new WebAssembly code. The slow parts are the model, the network and drawing, not computing.
-- Moving the knowledge base or QuickJS to a Web Worker. Looked at again if a freeze over 100 ms is still measured after phase 4.
+- Service workers. They answer network requests and keep files, and the browser stops them when they are idle, so they cannot do the heavy work. The one file worth keeping is the search model, and FR-7.3 covers it.
+- New WebAssembly code. The slow parts are the model, the network and drawing, not computing.
+- Moving the knowledge base or QuickJS to a Web Worker. It removes freezes and saves no waiting time. Looked at again if a freeze over 100 ms is still measured after phase 4.
 - Reads inside Penpot's tab (P1 to P9 of the runtime testing plan). Its tests T0 to T6 come first.
 - Changing the model of a sub-agent: SRS-7 uses one model for the whole turn.
 - Reasoning effort, OpenAI Fast mode, OpenRouter `:nitro` and prompt cache settings. They change cost or quality, so they are experiments first (§6.2).
@@ -328,7 +330,28 @@ An estimate, not a measurement. No run of ten screens has been timed.
 - **Assumed:** the formula of §2.1; 400 characters of brief and 650 of style per screen; per screen, 5 to 8 s of inspecting, 3,200 to 4,800 characters of code, 4 to 16 s of repairs, a check, a preview and a report; code fixes half to four fifths of the repairs.
 - **Today may be faster than 12 min.** If one Drawer draws all ten screens, the runs of §2.1 suggest 7 to 9 min, and the gain is about 2 to 3 times.
 - **Not counted:** questions to the user, a Planner or Designer run, images, components, and provider limits when several Drawers write at once. Two minutes of planning on both sides lower the gain from about 4 to about 3 times.
-- **No effect on this build:** the greeting (FR-2: 4 to 6 s, before the user types), smaller requests for Modifier and ComponentBuilder (FR-6), the knowledge base (FR-7: 4 to 8 s, once, if a guide is searched), and FR-10 and FR-11, which speed up later edits. FR-4 makes the panel smoother; its effect on total time is unknown.
+- **The largest unknown is Penpot itself.** In a test of 24 December, making components in batches of 100 went from 2 s for the first batch to 43 s for the twentieth. Scripts run one at a time, so phase 3 does not help here. If plain shapes slow down as much, ten screens of 90 shapes would need about 100 s of script time instead of 11 s, today and after the plan. S-9 measures it before phase 3.
+
+**Everything else on the list, for the same ten screens:**
+
+| Improvement | Saves here | What it is for |
+|---|---|---|
+| Written greeting (FR-2) | 4 to 6 s, before the user types | Every new chat |
+| Streaming and chat drawing (FR-4) | About 0: the reports are short | Long answers. At 20,000 characters, 4 s of text took 6 to 12 s to show |
+| Smaller requests (FR-6) | 0: no Modifier or ComponentBuilder here | Edits and components: faster starts, lower cost |
+| Knowledge base (FR-7) | 4 to 8 s, once, if the director searches a guide | The first search of a session |
+| Edits by goal, fast edits (FR-10, FR-11) | 0 | Changes after the build: 1 to 2 s for a small one |
+| Service worker | 0 more than FR-7 | It could keep the search model and the guides in the browser. FR-7.3 does that without one |
+| Web Worker for the knowledge base | 0 | No freeze of 0.2 to 0.6 s at the first search. The search takes as long as before |
+| Web Worker for QuickJS | 0 | QuickJS is the backup engine. A script that hangs could no longer freeze the panel for up to 5 s |
+| Web Worker for the page check and picture analysis | 0 | 22 to 58 ms each |
+| New WebAssembly or Rust code | 0 | The search itself takes 0.4 ms |
+| `DecompressionStream` (FR-7.5) | About 0.05 s, once | Part of FR-7 |
+| Reading less in Penpot's tab (P1 to P9) | Unknown (S-9) | Large files |
+| OpenAI Fast mode, OpenRouter `:nitro` (S-4) | 38 s more if the model writes 1.5 times as fast, 68 s if 2.5 times | Everything the model writes, at a higher price |
+| Lower reasoning effort (S-3), more prompt cache (S-5) | About 8 s more for every 0.5 s a step gets shorter | Every step |
+
+The last two rows start from the 2.9 min of the first table. The model speeds in them are examples. OpenAI names "up to 2.5 times" for one model in its [Fast mode](https://developers.openai.com/api/docs/guides/fast-mode); OpenRouter names no figure for [`:nitro`](https://openrouter.ai/docs/guides/routing/model-variants/nitro).
 
 ### Where the 1.5 s and 2 s come from
 
@@ -397,6 +420,7 @@ Also an estimate:
 | S-6 | Does a decision model understand edits? 100 labelled edits on real screens, in English and Spanish: 50 to set the limits, 50 to check. Luna and Jev, with time and cost. This also tries the OpenRouter route (SRS-16 S-1) and its newer `v1` address. **It costs money and needs keys, so it starts after the product owner agrees** | FR-11 |
 | S-7 | How often does the real page score differently from the copy? 10 screens, with auto layout and long texts | FR-9, FR-10 |
 | S-8 | Can a decision model choose the parts of a whole screen well enough? | First idea of §6.3 |
+| S-9 | How much slower do scripts get as the page fills? The same script with 0, 500, 1,000 and 2,000 plain shapes on the page, and how much of that is our own listing of shapes (T6 of the runtime testing plan) | FR-8 |
 
 ### 6.3 Later ideas
 
