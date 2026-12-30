@@ -699,6 +699,6 @@ Measured inside Penpot with `panelTimings.js` and made-up text, so compare them 
 | | Entry chunk | All files loaded at the start |
 |---|---|---|
 | Before | 2,514,552 bytes | 3,176,786 bytes |
-| After | 1,457,187 bytes | 2,122,021 bytes |
+| After | 1,457,199 bytes | 2,122,033 bytes |
 
 Not run: the search times, freezes, requests and the second session in Penpot (AC-13), and the background load in a real chat.
