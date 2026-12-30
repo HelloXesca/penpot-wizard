@@ -6,7 +6,8 @@
 // Sources to model once implemented: src/skills/resolve.js (usable, winners, listing, cap),
 // src/stores/skillsStore.js (library, on/off, assignments, approvals), src/stores/
 // streamingMessageStore.js (getTurnSkills: the snapshot), src/skills/vfs.js and
-// src/assets/tools/skillFsTools.js (skill-read, skill-grep, skill-glob: one access check),
+// src/assets/tools/skillFsTools.js (glob, read, grep, formerly skill-glob, skill-read,
+// skill-grep; SRS-23 D-1: one access check),
 // src/plugin/skillHandlers.js (file skills in shared plugin data).
 //
 // State: the library (slot 0 built-in, slots 1-2 personal, slots 3-4 stored in the Penpot file),
@@ -17,7 +18,7 @@
 // A slot stands for a skill id. The real code gives a re-added skill a new id; here a re-add
 // gets a fresh version from one global counter, so an old approval can never match it.
 // One `load` action stands for every file-system tool call that returns content from a skill
-// (skill-read, skill-grep matches, skill-glob paths): all share the same access check and read
+// (read, grep matches, glob paths): all share the same access check and read
 // the same snapshot (FR-6.4), and the hash covers every file of the skill. Every read makes the
 // skill sticky here; the product does so only for a read of SKILL.md from line 1 (a safe
 // over-approximation: more sticky entries can only add re-added bodies, which are checked).
@@ -264,7 +265,7 @@ module srs8_skills {
   }
 
   // FR-6.3 to FR-6.5, FR-7.2: an agent (user-facing or a sub-agent) reads a skill through the
-  // file system (skill-read, skill-grep or skill-glob).
+  // file system (read, grep or glob).
   action load(b, s) = {
     val visibleVer = visible.get(b).fold(NONE, (acc, e) => if (e._1 == s) e._2 else acc)
     all {

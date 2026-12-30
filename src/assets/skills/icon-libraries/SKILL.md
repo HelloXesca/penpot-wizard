@@ -38,6 +38,6 @@ Read the library file before using a library for the first time: it lists its st
 
 Every style has a list of its icon names in `names/<library>-<style>.txt`, one name per line.
 
-- To find which libraries have an icon, `skill-grep` a word over `names/` (for example `rocket`).
-- To see one style's names, `skill-read` its file, or call `get-icon-list`.
+- To find which libraries have an icon, `grep` a word over `names/` (for example `rocket`).
+- To see one style's names, `read` its file, or call `get-icon-list`.
 - Pass the name to `draw-icon` exactly as listed. Never guess a name.

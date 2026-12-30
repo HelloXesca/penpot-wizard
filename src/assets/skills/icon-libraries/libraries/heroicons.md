@@ -17,5 +17,5 @@ Made by the Tailwind CSS team. Small, clean set for product UI; outline on a 24p
 
 ## Drawing an icon
 
-1. Find the name: `skill-grep` with a word (for example `arrow`) and the path `names/heroicons-<style>.txt`, or call `get-icon-list` with libraryId `heroicons` and the style id.
+1. Find the name: `grep` with a word (for example `arrow`) and the path `names/heroicons-<style>.txt`, or call `get-icon-list` with libraryId `heroicons` and the style id.
 2. Draw it with `draw-icon` (libraryId `heroicons`, styleId, iconName). Use the name exactly as listed.

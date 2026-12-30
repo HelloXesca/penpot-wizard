@@ -2,7 +2,7 @@ import { atom, computed } from 'nanostores';
 import { tool } from 'ai';
 import { tools } from '@/assets/tools/index.js';
 import { AGENT_TOOL_IDS } from '@/assets/tools/agentsTools';
-import { SKILL_TOOL_IDS } from '@/skills/toolIds';
+import { SKILL_TOOL_IDS, currentToolId } from '@/skills/toolIds';
 import { withApproval } from './approvalStore';
 
 let toolsInitialized = false;
@@ -17,7 +17,9 @@ export const $userSelectableTools = computed($toolsData, (toolsData) =>
 
 /** SRS-8 FR-7.3: what the chat stores for a tool's output (the model still gets the full output). */
 export const storedToolOutput = (toolName, output) => {
-  const def = $toolsData.get().find((t) => t.id === toolName);
+  // SRS-23 FR-1.1: an old tool name stores what the new tool allows.
+  const id = currentToolId(toolName);
+  const def = $toolsData.get().find((t) => t.id === id);
   if (!def?.toStoredOutput) return output;
   try {
     return def.toStoredOutput(output);

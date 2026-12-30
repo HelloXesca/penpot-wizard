@@ -6,6 +6,7 @@
 **Status:** Draft. Implemented, including file storage (FR-5) and the eight built-in skills. Run in Penpot on 2026-12-19: the automated S-1 rows, V-2, V-3, V-4, V-5, evaluation E-1 and a reload check for S-1 Q2 (§8). Still to do by a person: V-1 (second user), S-1 Q3 (viewer), Q5 (undo, inconclusive), Q6, Q7, and D-4 (decision); see §9 and §11
 **Last updated:** 2026-12-29
 **Amended by SRS-32 (2026-12-29):** `design-styles` has 47 styles, the skill files are the source and the RAG database is built from them. FR-11.5, FR-12.1, FR-12.2, Q-2 and the traceability table are changed to match. Measurements made before that date are left as they were.
+**Amended by SRS-23 D-1 (2026-12-29):** the three tools are now `glob`, `read` and `grep`. Calls to `skill-glob`, `skill-read` and `skill-grep` still work and run the new tools. The FR-8.2 text now says "with the read tool". The text below keeps the old names where it records what was built and measured.
 
 ### Changes from version 0.6
 Written after the first run of the `skills` group and three agent checks in Penpot (§8.1, §8.3).

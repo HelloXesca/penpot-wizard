@@ -87,7 +87,7 @@ export function addSkillChecks(add) {
     return { ok: r?.payload?.conflict === true && now === '{"v":1}', detail: `conflict=${r?.payload?.conflict} value=${now}` };
   });
 
-  add('skills', 'V5-regex', 'V-5 / S-1 Q12', 'skill-grep runs a regular expression in a Worker', async () => {
+  add('skills', 'V5-regex', 'V-5 / S-1 Q12', 'grep runs a regular expression in a Worker', async () => {
     const runner = createWorkerRunner();
     const r = await runner.search({ files: [{ path: '/skills/x/SKILL.md', text: 'alpha\nbeta 42\n' }], pattern: '\\d+', outputMode: 'content' });
     return { ok: r.ok && r.mode === 'regex' && r.results.length === 1, detail: `mode=${r.mode} ${r.notice ?? ''} ${r.error ?? ''}` };

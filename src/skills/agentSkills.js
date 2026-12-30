@@ -4,7 +4,7 @@
  * exactly its previous instructions, and the skill tools are hidden from it.
  */
 import { buildSkillInstructions } from './resolve.js';
-import { SKILL_TOOL_IDS } from './toolIds.js';
+import { SKILL_TOOL_IDS, LEGACY_SKILL_TOOL_IDS } from './toolIds.js';
 
 /**
  * @param {string} agentId
@@ -25,4 +25,16 @@ export function skillCallSettings(agentId, args, snapshot) {
   const block = view ? buildSkillInstructions(view) : '';
   if (block) out.instructions = `${args?.instructions ?? ''}\n\n${block}`;
   return out;
+}
+
+/**
+ * SRS-23 FR-1.1, D-1: a call to an old tool name runs the new tool. Used as
+ * `experimental_repairToolCall`. `tools` is the set active in this step, so an agent whose file
+ * tools are hidden (no visible skills) gets the same "no such tool" as before.
+ */
+export async function repairLegacySkillToolCall({ toolCall, tools }) {
+  const name = toolCall?.toolName;
+  if (typeof name !== 'string' || !Object.hasOwn(LEGACY_SKILL_TOOL_IDS, name)) return null;
+  const id = LEGACY_SKILL_TOOL_IDS[name];
+  return tools && Object.hasOwn(tools, id) ? { ...toolCall, toolName: id } : null;
 }

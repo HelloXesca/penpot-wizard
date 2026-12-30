@@ -19,5 +19,5 @@ Six weights of the same icons (thin to bold, fill, duotone); good when one desig
 
 ## Drawing an icon
 
-1. Find the name: `skill-grep` with a word (for example `arrow`) and the path `names/phosphor-<style>.txt`, or call `get-icon-list` with libraryId `phosphor` and the style id.
+1. Find the name: `grep` with a word (for example `arrow`) and the path `names/phosphor-<style>.txt`, or call `get-icon-list` with libraryId `phosphor` and the style id.
 2. Draw it with `draw-icon` (libraryId `phosphor`, styleId, iconName). Use the name exactly as listed.

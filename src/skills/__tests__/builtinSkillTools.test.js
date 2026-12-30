@@ -35,6 +35,16 @@ describe('built-in skills name only registered tools (SRS-10 FR-16.3)', () => {
     expect(unknown).toEqual([])
   })
 
+  it('SRS-23 D-1: no built-in skill names skill-glob, skill-grep or skill-read', () => {
+    const textFiles = (dir) => readdirSync(dir).flatMap((name) => {
+      const p = join(dir, name)
+      if (statSync(p).isDirectory()) return textFiles(p)
+      return /\.(md|txt)$/.test(name) ? [p] : []
+    })
+    const old = textFiles(SKILLS_DIR).filter((f) => /skill-(glob|grep|read)/.test(readFileSync(f, 'utf8')))
+    expect(old.map((f) => f.slice(SKILLS_DIR.length + 1))).toEqual([])
+  })
+
   it('design-system-setup no longer says library styles are missing (FR-16.1)', () => {
     const text = readFileSync(join(SKILLS_DIR, 'design-system-setup/SKILL.md'), 'utf8')
     expect(text).not.toMatch(/not for library styles/)

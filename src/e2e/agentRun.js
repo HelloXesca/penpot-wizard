@@ -7,9 +7,11 @@
 //   arm 'rag'  : the design-styles skill is switched off for this run
 //   level      : SRS-7 intelligence level, set before every message (the app resets it after each turn)
 
+import { isSkillToolId } from '@/skills/toolIds';
+
 export const RAG_TOOL_ID = 'design-styles-rag';
 export const DESIGN_STYLES_SKILL_ID = 'builtin:design-styles';
-const OUTPUT_TOOLS = (name) => typeof name === 'string' && (name.startsWith('skill-') || name === RAG_TOOL_ID);
+const OUTPUT_TOOLS = (name) => typeof name === 'string' && (isSkillToolId(name) || name === RAG_TOOL_ID);
 
 const nameOf = (c) => c.toolName || c.name || c.id;
 const stateOf = (c) => c.status || c.state;
@@ -40,7 +42,7 @@ const briefInput = (input) => {
 export function turnData(prompt, assistant) {
   const top = assistant.flatMap((m) => m.toolCalls || []);
   const all = flattenCalls(top);
-  const skillCalls = all.filter((c) => String(nameOf(c)).startsWith('skill-'));
+  const skillCalls = all.filter((c) => isSkillToolId(nameOf(c)));
   const measured = all.filter((c) => OUTPUT_TOOLS(nameOf(c)));
   return {
     prompt,

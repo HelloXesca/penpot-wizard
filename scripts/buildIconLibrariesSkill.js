@@ -7,7 +7,7 @@
 // Sources: src/assets/tools/iconsToolCatalog.json (libraries, licences, styles) and
 // public/icon-lists/<library>-<style>.txt (comma-separated icon names, used by get-icon-list).
 // Output: SKILL.md (index), libraries/<id>.md (one per library) and names/<id>-<style>.txt
-// (one icon name per line, so skill-grep can search every library at once).
+// (one icon name per line, so grep can search every library at once).
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -92,7 +92,7 @@ export function buildIconLibrariesSkill(catalog, lists) {
       '',
       '## Drawing an icon',
       '',
-      `1. Find the name: \`skill-grep\` with a word (for example \`arrow\`) and the path \`names/${lib.id}-<style>.txt\`, or call \`get-icon-list\` with libraryId \`${lib.id}\` and the style id.`,
+      `1. Find the name: \`grep\` with a word (for example \`arrow\`) and the path \`names/${lib.id}-<style>.txt\`, or call \`get-icon-list\` with libraryId \`${lib.id}\` and the style id.`,
       `2. Draw it with \`draw-icon\` (libraryId \`${lib.id}\`, styleId, iconName). Use the name exactly as listed.`,
       '',
     ]
@@ -135,8 +135,8 @@ export function buildIconLibrariesSkill(catalog, lists) {
     '',
     'Every style has a list of its icon names in `names/<library>-<style>.txt`, one name per line.',
     '',
-    '- To find which libraries have an icon, `skill-grep` a word over `names/` (for example `rocket`).',
-    '- To see one style\'s names, `skill-read` its file, or call `get-icon-list`.',
+    '- To find which libraries have an icon, `grep` a word over `names/` (for example `rocket`).',
+    '- To see one style\'s names, `read` its file, or call `get-icon-list`.',
     '- Pass the name to `draw-icon` exactly as listed. Never guess a name.',
     '',
   ].join('\n');

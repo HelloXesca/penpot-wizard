@@ -1,5 +1,5 @@
 /**
- * Grep runner for skill-grep (SRS-8 FR-6.3). The tool receives a runner as a dependency;
+ * Grep runner for the grep tool (SRS-8 FR-6.3). The tool receives a runner as a dependency;
  * tests inject their own.
  *
  * In the plugin, each search runs in a new Web Worker that is terminated after `timeoutMs`.
