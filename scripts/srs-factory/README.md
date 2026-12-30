@@ -1,0 +1,34 @@
+# SRS Factory
+
+A small local page that shows how a long run of agents is going: stages, parts, time, estimated finish, money spent, and what each agent is doing. It is a development tool and is not part of the plugin.
+
+You need Python 3.9 or later. Nothing has to be installed.
+
+## Start
+
+1. Create the state folder next to the repository, named after it with `-run` at the end (`../penpot-wizard-run`).
+2. Copy `progress.example.json` there as `progress.json`, and fill in the start time, stages and parts. Stages 0 to 7 have their own icon and colour; others share one.
+3. Run `python3 scripts/srs-factory/server.py` and open <http://localhost:5190>.
+
+## Update
+
+```
+python3 scripts/srs-factory/update.py 1.1 coding --note "Writing the search index"
+python3 scripts/srs-factory/update.py 1.1 merged --pr 12
+python3 scripts/srs-factory/update.py --spend 0.35
+python3 scripts/srs-factory/status.py          # the same data as a table
+```
+
+| Status | Meaning |
+|---|---|
+| `waiting` | Not started |
+| `trial`, `planning`, `coding`, `review`, `checks`, `penpot-test` | In progress |
+| `merged`, `done`, `switched-off`, `left-out` | Finished |
+
+## Good to know
+
+- **Estimated finish** adds up the `hours` of each stage and moves later when a stage runs over. It is a rough guess.
+- **Agent activity** is read from Claude Code's own logs on this computer. It shows what agents say and which steps they take, not commands or their output. Common key formats are hidden, but not every secret can be recognised, so do not share the page without reading it first.
+- **Only this computer** can open the page.
+- **From another worktree,** set `SRS_FACTORY_STATE` to the state folder and `SRS_FACTORY_LOGS` to the log folder, because the defaults follow the path of the checkout.
+- `SRS_FACTORY_PORT` changes the port.
