@@ -64,7 +64,7 @@ function boot() {
     await handler({ source: MessageSourceName.Client, type, messageId, payload })
     return sent.find((m) => m.messageId === messageId)
   }
-  return { fake, ctx, ask, handlerReady: () => typeof handler === 'function' }
+  return { fake, penpot: p, ctx, ask, handlerReady: () => typeof handler === 'function' }
 }
 
 describe('plugin bundle with the script runner', () => {
@@ -75,6 +75,29 @@ describe('plugin bundle with the script runner', () => {
     // (approved by the product owner, 2026-12-19); the shipped, minified bundle keeps its 400 KB
     // limit in check:plugin.
     expect(code.length).toBeLessThan(720 * 1024)
+  })
+
+  it('SRS-3 FR-4.7: the plugin bundle never calls a removed global bare', () => {
+    expect(code.match(/(?<![.\w$])(setTimeout|setInterval|fetch)\s*\(/g)).toBeNull()
+  })
+
+  it('SRS-15 FR-1.6: after hardening, LINT_DESIGN and LOOK_AT wait for a slow layout and report it settled', async () => {
+    const { penpot, ask } = boot()
+    penpot.waitForLayoutUpdate = () => new Promise((r) => setTimeout(r, 30))
+    const draw = await ask(ClientQueryType.DRAW_SHAPE, { shapeType: 'rectangle', params: { name: 'Slow' } })
+    expect(draw.success).toBe(true)
+    const shapes = (await ask(ClientQueryType.GET_CURRENT_PAGE, {})).payload.shapes
+    const lint = await ask(ClientQueryType.LINT_DESIGN, { requestId: 'l1' })
+    expect(lint.payload.layout).toBe('ok')
+    const look = await ask(ClientQueryType.LOOK_AT, { step: 'tree', shapeIds: [shapes[0].id] })
+    expect(look.payload.layout).toBe('ok')
+
+    // a layout that never settles is reported after the wait, not at once
+    penpot.waitForLayoutUpdate = () => new Promise(() => {})
+    const t0 = Date.now()
+    const slow = await ask(ClientQueryType.LINT_DESIGN, { requestId: 'l2', waitMs: 100 })
+    expect(slow.payload.layout).toBe('timeout')
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(140)
   })
 
   it('hardens the realm at start-up and keeps the classic handlers working', async () => {

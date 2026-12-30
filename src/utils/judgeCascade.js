@@ -336,6 +336,7 @@ export async function runCascade(a) {
           }
           const usage = isPlain(res.usage) ? res.usage : null;
           Object.assign(entry, { ok: true, ms: num(res.ms), usage, cost: num(usage?.cost) });
+          if (res.tries > 1) entry.tries = res.tries; // FR-3.6: still one request
           deps.cache.set(key, res.answers);
           out[i] = res.answers;
         }, (err) => {
@@ -344,6 +345,7 @@ export async function runCascade(a) {
           const status = err instanceof DecisionError ? err.status ?? null : null;
           const limit = err instanceof DecisionError ? err.limit : null;
           Object.assign(entry, { ok: false, error: { kind, status, ...limitOf(limit) } });
+          if (err?.tries > 1) entry.tries = err.tries;
           if (own) { out[i] = null; return; }
           throw err;
         });

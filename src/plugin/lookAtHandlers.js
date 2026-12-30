@@ -6,6 +6,7 @@
 // Plugin realm (SES): no forbidden tokens, Date.now() only. Must not import beautyLint, beautyRules or designUnits.
 import { shapeOnCurrentPage } from './api10/common';
 import { buildLintTree } from './beautyTree';
+import { waitForLayout } from './layoutWait';
 
 const MAX_IDS = 6;
 const MAX_ANCESTORS = 40;
@@ -54,20 +55,6 @@ function ancestorsOf(shape, rootId) {
     p = read(p, 'parent', null);
   }
   return out;
-}
-
-async function waitForLayout(ms) {
-  const pp = globalThis.penpot;
-  if (typeof pp?.waitForLayoutUpdate !== 'function') return 'missing';
-  let timer;
-  try {
-    await Promise.race([pp.waitForLayoutUpdate(ms), new Promise((_, no) => { timer = setTimeout(() => no(new Error('timeout')), ms + 50); })]);
-    return 'ok';
-  } catch {
-    return 'timeout';
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 function styleOf(s) {

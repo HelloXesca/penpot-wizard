@@ -662,10 +662,21 @@ export const JUDGE_MESSAGES = {
   // SRS-24 R-17: the provider's limit, in fixed words
   limited: (limit) => `The decision model's provider refused the request: its limit on ${LIMIT_WORDS[limit] ?? LIMIT_WORDS.rate} was reached. The provider account needs a payment method or a higher tier. The measurements are unaffected.`,
   failed: (stage) => `The judge did not answer (${stage}). The measurements are unaffected; call beauty-check.`,
+  // the browser gives no reason: with OpenAI a refused key looks the same as a network failure
+  noReply: (stage, provider) => `The judge could not be reached (${stage}).${provider === 'OpenAI' ? ' With OpenAI this also happens when the key is wrong or may not use Decisions: the user can check it in Settings > Models.' : ''} The measurements are unaffected; call beauty-check.`,
   stopped: 'The judge run was stopped.',
   nothing: 'The judge found nothing to add.',
   categoryIgnored: 'The category was ignored: it is the name of the screen, not a kind of product.',
 };
+
+/** The line of a failed run: no reply, a refused key, or any other failure. */
+function failureLine(run) {
+  const { stage = 'error', kind, status = null } = run.failure ?? {};
+  const provider = run.route === 'openai' ? 'OpenAI' : 'OpenRouter';
+  if (status === 401 || status === 403) return JUDGE_MESSAGES.key(provider);
+  if (kind === 'http' && status === null) return JUDGE_MESSAGES.noReply(stage, provider);
+  return JUDGE_MESSAGES.failed(stage);
+}
 
 /** The text the agent gets for a finished run (channel A). Pure. `rulesOff`: names of the Opinion rules that are off (FR-5.9). */
 export function judgeResultText({ run, block = '', rulesOff = [], impact = '' }) {
@@ -694,7 +705,7 @@ export function judgeResultText({ run, block = '', rulesOff = [], impact = '' })
   const body = block || (failed ? '' : nothing);
   // SRS-24 R-17: a limit is said also when only a soft first request met it
   const limit = run?.failure?.limit ?? run?.limit;
-  const why = limit ? JUDGE_MESSAGES.limited(limit) : failed ? JUDGE_MESSAGES.failed(run.failure?.stage ?? 'error') : '';
+  const why = limit ? JUDGE_MESSAGES.limited(limit) : failed ? failureLine(run) : '';
   return [body, impact, ...notes, why].filter(Boolean).join('\n');
 }
 

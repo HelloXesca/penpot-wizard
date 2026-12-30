@@ -438,6 +438,23 @@ describe('SRS-16 FR-2.3 one judge for the whole run', () => {
   });
 });
 
+describe('SRS-16 FR-3.6 a repeated request', () => {
+  it('SRS-16 FR-3.6: a repeated request counts once in requests and in the log', async () => {
+    const f = fakeDeps();
+    const decide = f.deps.decide;
+    f.deps.decide = async (a) => {
+      const res = await decide(a);
+      return { ...res, tries: f.calls.length === 1 ? 3 : 1 };
+    };
+    const r = await runCascade({ ...base, deps: f.deps });
+    expect(r.status).toBe('done');
+    expect(r.requests).toBe(f.calls.length);
+    expect(r.requestLog).toHaveLength(f.calls.length);
+    expect(r.requestLog[0].tries).toBe(3);
+    for (const e of r.requestLog.slice(1)) expect(e).not.toHaveProperty('tries');
+  });
+});
+
 describe('SRS-16 FR-11.2 the switch', () => {
   it('SRS-16 AC-3 off from the start: no request, nothing kept', async () => {
     const { r, calls } = await go({ fx: { enabled: false, lint: lintOf([finding('B-10', 'u1')]) } });

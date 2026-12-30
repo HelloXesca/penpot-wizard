@@ -3,7 +3,7 @@
 // AC-5, AC-6, AC-8, AC-13 at logic level). Uses the in-memory fake penpot installed
 // as the global `penpot`, scripts prepared by the real prepareScript, and the real
 // `new Function` evaluator.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { z } from 'zod'
 import { prepareScript, mapRuntimePosition } from '@/codeMode/prepareScript'
 import { createFakePenpot } from '@/codeMode/testing/fakePenpotApi'
@@ -674,4 +674,51 @@ describe('adversarial corpus end to end (prepareScript + handleScriptRun)', () =
       expectCleanEnd()
     })
   }
+})
+
+describe('SRS-3 FR-4.12: the layout wait after a script', () => {
+  const tail = () => fake.calls.filter((c) => ['waitForLayoutUpdate', 'history.undoBlockBegin', 'history.undoBlockFinish', 'waitForSave'].includes(c))
+
+  it('SRS-3 FR-4.12: after a script that writes, the runner waits for layout and then for the save', async () => {
+    const res = await runner().handleScriptRun(payloadFor('penpot.createText("Hi")'))
+    expect(res.success).toBe(true)
+    // the second wait is inside the undo block, so a late layout change stays in the same undo step
+    expect(tail()).toEqual(['waitForLayoutUpdate', 'history.undoBlockBegin', 'waitForLayoutUpdate', 'history.undoBlockFinish', 'waitForSave'])
+  })
+
+  it('SRS-3 FR-4.12: a script that only sets a property also waits for layout again', async () => {
+    fake.penpot.createRectangle()
+    const res = await runner().handleScriptRun(payloadFor("penpot.currentPage.findShapes()[0].name = 'Renamed'"))
+    expect(res.success).toBe(true)
+    expect(tail().filter((c) => c === 'waitForLayoutUpdate')).toHaveLength(2)
+  })
+
+  it('SRS-3 FR-4.12: a read-only script makes no second layout wait', async () => {
+    const res = await runner().handleScriptRun(payloadFor('return penpot.currentPage.findShapes().length'))
+    expect(res.success).toBe(true)
+    expect(tail()).toEqual(['waitForLayoutUpdate', 'history.undoBlockBegin', 'history.undoBlockFinish', 'waitForSave'])
+  })
+
+  it('SRS-3 FR-4.12: a layout wait that hangs after the script is cut at 3 s and the save is still awaited', async () => {
+    const asked = []
+    fake.penpot.waitForLayoutUpdate = (ms) => {
+      asked.push(ms)
+      return asked.length === 1 ? Promise.resolve() : new Promise(() => {})
+    }
+    vi.useFakeTimers()
+    try {
+      let res = null
+      runner().handleScriptRun(payloadFor('penpot.createRectangle()', { limits: { layoutWaitMs: 10000 } })).then((r) => { res = r })
+      await vi.advanceTimersByTimeAsync(2900)
+      expect(asked).toEqual([10000, 3000])
+      expect(res).toBeNull()
+      expect(finishCount()).toBe(0)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(res.payload).toMatchObject({ ok: true, saved: true, undo: { grouped: true } })
+      expect(res.payload.logs.some((l) => l.includes('after the script did not settle within 3000 ms'))).toBe(true)
+      expect(fake.calls).toContain('waitForSave')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

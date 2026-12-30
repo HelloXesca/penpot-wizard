@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { resolveAgentToolset, selectApiTools, RUN_SCRIPT_ID, DESCRIBE_API_ID } from '../agentMode.js'
+import { resolveAgentToolset, selectApiTools, RUN_SCRIPT_ID, DESCRIBE_API_ID, CODE_MODE_DIRECT_IDS } from '../agentMode.js'
 import { scriptableTools } from '@/assets/tools/scriptableTools.js'
 
 const classic = ['get-current-page', 'create-rectangle', 'generate-image', 'send-query-to-agent']
@@ -29,7 +29,7 @@ describe('FR-7.1/7.2 mode matrix (resolveAgentToolset)', () => {
     const r = resolveAgentToolset(agent('code'), { engineAvailable: true })
     expect(r.toolIds).toEqual(['generate-image', 'send-query-to-agent', RUN_SCRIPT_ID, DESCRIBE_API_ID])
     const scriptable = new Set(scriptableTools.map((t) => t.id))
-    expect(r.toolIds.filter((id) => scriptable.has(id))).toEqual([])
+    expect(r.toolIds.filter((id) => scriptable.has(id) && !CODE_MODE_DIRECT_IDS.includes(id))).toEqual([])
   })
   it('does not duplicate run-script when the agent already lists it', () => {
     const r = resolveAgentToolset({ toolIds: [RUN_SCRIPT_ID], executionMode: 'hybrid' }, { engineAvailable: true })
@@ -46,6 +46,23 @@ describe('FR-7.1/7.2 mode matrix (resolveAgentToolset)', () => {
   })
   it('baseToolIds overrides agent.toolIds', () => {
     expect(resolveAgentToolset(agent('hybrid'), { engineAvailable: true, baseToolIds: ['x'] }).toolIds).toEqual(['x', RUN_SCRIPT_ID, DESCRIBE_API_ID])
+  })
+})
+
+describe('SRS-20 FR-7.1: check-layout in code mode', () => {
+  const withLint = { toolIds: ['create-rectangle', 'check-layout', 'get-shape', 'generate-image'] }
+
+  it('SRS-20 FR-7.1: a code-mode agent keeps check-layout as a direct tool and loses the other scriptable tools', () => {
+    const r = resolveAgentToolset({ ...withLint, executionMode: 'code' }, { engineAvailable: true })
+    expect(r.toolIds).toEqual(['check-layout', 'generate-image', RUN_SCRIPT_ID, DESCRIBE_API_ID])
+    expect(CODE_MODE_DIRECT_IDS).toEqual(['check-layout'])
+    // it stays in the script API too
+    expect(scriptableTools.map((t) => t.id)).toContain('check-layout')
+  })
+
+  it('SRS-20 FR-7.1: hybrid and classic lists are unchanged (SRS-3 AC-10)', () => {
+    expect(resolveAgentToolset({ ...withLint, executionMode: 'hybrid' }, { engineAvailable: true }).toolIds).toEqual([...withLint.toolIds, RUN_SCRIPT_ID, DESCRIBE_API_ID])
+    expect(resolveAgentToolset(withLint, { engineAvailable: true }).toolIds).toEqual(withLint.toolIds)
   })
 })
 

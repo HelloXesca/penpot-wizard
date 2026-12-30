@@ -3,22 +3,11 @@
 // src/utils/beautyLintClient.js, so lint work never blocks Penpot's tab and stays out of plugin.js.
 import { safeName } from '../utils/selectionContext';
 import { buildLintTree } from './beautyTree';
+import { waitForLayout } from './layoutWait';
+
+export { waitForLayout };
 
 const MAX_SHAPE_IDS = 50;
-
-/** FR-1.6: waits for Penpot's layout. Never throws. 'ok' | 'timeout' | 'missing'. */
-export async function waitForLayout(ms = 500, pp = globalThis.penpot) {
-  if (typeof pp?.waitForLayoutUpdate !== 'function') return 'missing';
-  let timer;
-  try {
-    const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve('timeout'), ms + 50); });
-    return await Promise.race([Promise.resolve(pp.waitForLayoutUpdate(ms)).then(() => 'ok'), timeout]);
-  } catch {
-    return 'timeout';
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 const fail = (requestId, error) => {
   const msg = error instanceof Error ? error.message : String(error);

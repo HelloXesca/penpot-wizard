@@ -632,3 +632,77 @@ describe('SRS-24 R-17 the limit of the provider', () => {
     expect(err.message).toBe('Decision request failed (HTTP 429)')
   })
 })
+
+// what OpenRouter was seen to answer now and then for a harmless request; the words may be far into the body
+const moderation = () => json({ error: { code: 400, message: 'Provider returned error. ' + 'x'.repeat(300) + ' This model requires moderation on OpenRouter.' } }, 400)
+// one reply per call, in order; the last one is kept
+const inTurn = (...replies) => {
+  let n = 0
+  return fakeFetch(() => replies[Math.min(n++, replies.length - 1)]())
+}
+
+describe('SRS-16 FR-4.3: the moderation refusal is repeated', () => {
+  it('SRS-16 FR-4.3: a moderation refusal on OpenRouter is repeated once and the second answer is returned', async () => {
+    const f = inTurn(moderation, () => json(OR_REPLY))
+    const r = await ask({ fetchImpl: f })
+    expect(r.answers).toEqual(EXPECTED)
+    expect(r.tries).toBe(2)
+    expect(f.calls.length).toBe(2)
+    expect(f.calls[1].init.body).toBe(f.calls[0].init.body)
+    expect((await ask({ fetchImpl: fakeFetch(json(OR_REPLY)) })).tries).toBe(1)
+  })
+
+  it('SRS-16 FR-4.3: two refusals can be followed by an answer', async () => {
+    const f = inTurn(moderation, moderation, () => json(OR_REPLY))
+    expect((await ask({ fetchImpl: f })).tries).toBe(3)
+    expect(f.calls.length).toBe(3)
+  })
+
+  it('SRS-16 FR-4.3: three refusals fail with HTTP 400 after exactly three requests', async () => {
+    const f = inTurn(moderation)
+    const e = await ask({ fetchImpl: f }).catch((x) => x)
+    expect(e).toBeInstanceOf(DecisionError)
+    expect(e).toMatchObject({ kind: 'http', status: 400, tries: 3 })
+    expect(f.calls.length).toBe(3)
+  })
+
+  it('SRS-16 FR-4.3: no other answer is repeated', async () => {
+    const cases = [
+      () => json({ error: { message: 'Invalid image data' } }, 400),
+      () => json({ error: { message: 'No' } }, 401),
+      () => json({ error: { message: 'This model requires moderation' } }, 429),
+      () => json({ error: { message: 'Down' } }, 500),
+      () => new Response('not json', { status: 200 }),
+      () => { throw new TypeError('Failed to fetch') },
+    ]
+    for (const reply of cases) {
+      const f = inTurn(reply)
+      await ask({ fetchImpl: f }).catch((x) => x)
+      expect(f.calls.length).toBe(1)
+    }
+    const oa = inTurn(moderation)
+    await ask({ route: 'openai', fetchImpl: oa }).catch((x) => x)
+    expect(oa.calls.length).toBe(1)
+  })
+
+  it('SRS-16 NFR-3: the repeats share the 10 s limit', async () => {
+    vi.useFakeTimers()
+    const f = fakeFetch(() => new Promise((resolve) => setTimeout(() => resolve(moderation()), 4000)))
+    let error = null
+    ask({ fetchImpl: f }).catch((x) => { error = x })
+    await vi.advanceTimersByTimeAsync(9999)
+    expect(error).toBeNull()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(error).toMatchObject({ kind: 'timeout' })
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(f.calls.length).toBe(3)
+  })
+
+  it('SRS-16 NFR-3: no repeat after Stop', async () => {
+    const ac = new AbortController()
+    const f = fakeFetch(() => { ac.abort(); return moderation() })
+    const e = await ask({ fetchImpl: f, signal: ac.signal }).catch((x) => x)
+    expect(e).toMatchObject({ kind: 'aborted' })
+    expect(f.calls.length).toBe(1)
+  })
+})
