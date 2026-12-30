@@ -15,6 +15,7 @@ import { scriptableTools } from '../assets/tools/scriptableTools';
 import { ensureCheckpoint, noteRollback } from './api10/turnState';
 import { createSelectionPublisher } from './selection';
 import { configureComments } from './api10/comments';
+import { configureTokenHandlers } from './drawHandlers/tokenHandlers';
 import { CONTENT_SAVE } from '../utils/beautyEvents';
 import { isSrs23Probe, handleSrs23Probe } from './e2eSrs23Probe';
 
@@ -45,6 +46,7 @@ configureScriptRunner({
 configureUndoSession({ refs: privateRefs, getPenpot: () => penpot });
 // SRS-10 FR-10.4: resolve waits for the save with the private timer
 configureComments({ refs: privateRefs });
+configureTokenHandlers({ refs: privateRefs });
 
 console.log('AI Agent Chat Plugin loaded successfully!')
 

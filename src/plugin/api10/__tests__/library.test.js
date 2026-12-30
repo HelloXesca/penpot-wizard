@@ -3,6 +3,7 @@ import { createFakePenpot10 } from '../testing/fakePenpot10'
 import { runGated } from '../gate'
 import { resetTurnState } from '../turnState'
 import { libraryHandlers } from '../library'
+import { connectedLibraries } from '../common'
 import { API10_QUERY_TYPES as Q } from '../queryTypes'
 import { toolsLibrary } from '@/assets/tools/toolsLibrary'
 
@@ -126,5 +127,50 @@ describe('library tools', () => {
     expect(toolsLibrary.map((t) => t.id)).toEqual(['get-available-libraries', 'connect-library', 'create-library-colors', 'modify-library-color', 'create-library-typographies', 'modify-library-typography', 'apply-typography'])
     for (const t of toolsLibrary) expect(t.description.length).toBeLessThan(600)
     expect(toolsLibrary[2].inputSchema.safeParse({ colors: [{ name: 'a', color: '#fff' }] }).success).toBe(true)
+  })
+})
+
+describe('the open file listed as its own library (FR-3.2)', () => {
+  // Penpot 2.20.2 can list the open file in library.connected.
+  const selfEntry = { id: 'file-1', name: 'Local file', colors: [], typographies: [], components: [] }
+  const other = { id: 'lib-other', name: 'Other', colors: [], typographies: [], components: [] }
+  beforeEach(() => {
+    fake = createFakePenpot10({
+      connected: [selfEntry, other],
+      availableLibraries: [{ id: 'file-1', name: 'Local file', numColors: 0, numComponents: 0, numTypographies: 0 }],
+    })
+    globalThis.penpot = fake.penpot
+  })
+
+  it('SRS-10 FR-3.2: connect-library refuses the open file\'s own id', async () => {
+    expect(fake.penpot.library.local.id).toBe('file-1')
+    const r = await call(Q.CONNECT_LIBRARY, { libraryId: 'file-1' })
+    expect(r.success).toBe(false)
+    expect(r.message).toMatch(/That is the open file itself.*get-library without libraryId/)
+  })
+  it('SRS-10 FR-3.2: get-available-libraries does not mark the open file as connected', async () => {
+    expect((await call(Q.GET_AVAILABLE_LIBRARIES, {})).payload.libraries[0]).toMatchObject({ id: 'file-1', connected: false })
+  })
+  it('SRS-10 FR-3.2: connectedLibraries leaves out the open file and keeps the others', () => {
+    expect(connectedLibraries()).toEqual([other])
+  })
+})
+
+describe('library names (FR-4.6)', () => {
+  it('SRS-10 FR-4.6: a colour or typography name with a blank last part is refused and nothing is created', async () => {
+    const c = await call(Q.CREATE_LIBRARY_COLORS, { colors: [{ name: 'Brand / ', color: '#000000' }] })
+    expect(c.success).toBe(false)
+    expect(c.message).toMatch(/a name is required/)
+    const t = await call(Q.CREATE_LIBRARY_TYPOGRAPHIES, { typographies: [{ name: 'Text /', fontFamily: 'Inter', fontSize: 16 }] })
+    expect(t.success).toBe(false)
+    expect(t.message).toMatch(/a name is required/)
+    expect(fake.colorsRaw).toHaveLength(0)
+    expect(fake.typographiesRaw).toHaveLength(0)
+  })
+  it('SRS-10 FR-4.6: modify-library-color writes the name without outer spaces', async () => {
+    const id = (await call(Q.CREATE_LIBRARY_COLORS, { colors: [{ name: 'A', color: '#111111' }] })).payload.colors[0].id
+    const r = await call(Q.MODIFY_LIBRARY_COLOR, { colorId: id, name: '  B  ' })
+    expect(r.success, r.message).toBe(true)
+    expect(fake.colorsRaw[0].name).toBe('B')
   })
 })

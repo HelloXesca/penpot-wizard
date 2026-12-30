@@ -1,5 +1,52 @@
 import { TOKEN_TYPES } from '../../types/tokensTypes';
 
+// SRS-10 FR-1.3: apply-tokens waits for Penpot to apply, so its undo block holds the change.
+const APPLY_POLL_MS = 10;
+const MAX_UNCONFIRMED = 20;
+let refs = {};
+
+/** plugin.js passes its private setTimeout: hardening deletes the global one. */
+export function configureTokenHandlers(deps) {
+  refs = deps.refs;
+}
+
+/** The token name Penpot reports on a shape for attr, under the tool's name or its camelCase form. */
+function appliedTokenName(shape, attr) {
+  try {
+    const tokens = shape.tokens;
+    return tokens?.[attr] ?? tokens?.[String(attr).replace(/-(\w)/g, (_, c) => c.toUpperCase())];
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * SRS-10 FR-1.8: applyToken removes a token that is already applied, so check first.
+ * `sent` is a token sent earlier in the same call that the shape may not show yet.
+ */
+function applyTokenOnce(shape, token, attr, sent) {
+  if ((sent ?? appliedTokenName(shape, attr)) === token.name) return 'already';
+  shape.applyToken(token, [attr]);
+  return 'applied';
+}
+
+/**
+ * Polls until every { shape, attr, tokenName } reads back, or the limit passes. Returns the ones
+ * that did not, and the time waited. Returns at once when there is no timer.
+ */
+async function waitForTokens(pairs) {
+  const timer = refs.setTimeout ?? globalThis.setTimeout;
+  const start = Date.now();
+  const limit = Math.min(3000, 500 + 20 * pairs.length);
+  const missing = (list) => list.filter((p) => appliedTokenName(p.shape, p.attr) !== p.tokenName);
+  let pending = missing(pairs);
+  while (pending.length && typeof timer === 'function' && Date.now() - start < limit) {
+    await new Promise((resolve) => { timer(resolve, APPLY_POLL_MS); });
+    pending = missing(pending);
+  }
+  return { pending, waited: Date.now() - start };
+}
+
 /** Penpot token names: [a-zA-Z0-9_-][a-zA-Z0-9$_-]*(.[a-zA-Z0-9$_-]+)*. Sanitize spaces and invalid chars. */
 function toPenpotTokenName(name) {
   let s = String(name ?? '').trim()
@@ -222,7 +269,7 @@ export function applyTokensToShape(shape, assignments) {
       continue;
     }
     try {
-      shape.applyToken(tokenProxy, [attr]);
+      applyTokenOnce(shape, tokenProxy, attr);
       result.applied += 1;
     } catch (err) {
       result.errors.push({ tokenName, attr, reason: err?.message || String(err) });
@@ -232,7 +279,7 @@ export function applyTokensToShape(shape, assignments) {
   return result;
 }
 
-export function handleApplyTokens(payload) {
+export async function handleApplyTokens(payload) {
   const { shapeIds, assignments } = payload || {};
 
   try {
@@ -247,7 +294,7 @@ export function handleApplyTokens(payload) {
     const orderedSets = [...activeSets, ...inactiveSets];
 
     const page = penpot.currentPage;
-    const shapeProxies = shapeIds
+    const shapeProxies = [...new Set(shapeIds)]
       .map(id => page.getShapeById(id))
       .filter(Boolean);
 
@@ -270,8 +317,13 @@ export function handleApplyTokens(payload) {
       return null;
     }
 
+    // The same assignment twice in one call could remove what the first one applied.
+    const unique = [...new Map(assignments.map((a) => [JSON.stringify([a.tokenName, a.attr]), a])).values()];
+
     const results = [];
-    for (const { tokenName, attr } of assignments) {
+    const sent = new Map(); // shape and attr to what was last sent, for the wait below
+    let alreadyApplied = 0;
+    for (const { tokenName, attr } of unique) {
       const tokenProxy = findToken(tokenName);
       if (!tokenProxy) {
         results.push({ tokenName, attr, applied: false, reason: `Token "${tokenName}" not found in any set` });
@@ -279,7 +331,9 @@ export function handleApplyTokens(payload) {
       }
       try {
         for (const shape of shapeProxies) {
-          shape.applyToken(tokenProxy, [attr]);
+          const key = JSON.stringify([shape.id, attr]);
+          if (applyTokenOnce(shape, tokenProxy, attr, sent.get(key)?.tokenName) === 'already') alreadyApplied += 1;
+          else sent.set(key, { shape, attr, tokenName: tokenProxy.name });
         }
         results.push({ tokenName, attr, applied: true });
       } catch (err) {
@@ -287,16 +341,28 @@ export function handleApplyTokens(payload) {
       }
     }
 
+    const { pending, waited } = await waitForTokens([...sent.values()]);
+
     const applied = results.filter(r => r.applied).length;
     const failed = results.filter(r => !r.applied);
 
+    let message = `Applied ${applied}/${unique.length} token(s) to ${shapeProxies.length} shape(s).`;
+    if (alreadyApplied) message += ` ${alreadyApplied} ${alreadyApplied === 1 ? 'was' : 'were'} already applied.`;
+    // Not a failure: Penpot may report some attributes under a name we do not know.
+    if (pending.length) message += ` Penpot had not confirmed ${pending.length} of ${sent.size} after ${waited} ms; check with get-current-page.`;
+
     return {
       success: true,
-      message: `Applied ${applied}/${assignments.length} token(s) to ${shapeProxies.length} shape(s).`,
+      message,
       payload: {
         applied,
-        total: assignments.length,
+        total: unique.length,
         shapesFound: shapeProxies.length,
+        alreadyApplied,
+        confirmed: sent.size - pending.length,
+        ...(pending.length > 0 && {
+          unconfirmed: pending.slice(0, MAX_UNCONFIRMED).map((p) => ({ shapeId: p.shape.id, tokenName: p.tokenName, attr: p.attr })),
+        }),
         ...(failed.length > 0 && { errors: failed }),
       },
     };

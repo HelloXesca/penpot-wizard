@@ -39,3 +39,11 @@ describe('FR-8.1 code-mode prompt', () => {
     expect(buildCodeModePrompt({ engine: 'quickjs' })).not.toContain('addFlexLayout')
   })
 })
+
+describe('SRS-10 FR-1.8: raw script rules for tokens and library colours', () => {
+  it('SRS-10 FR-1.8: the cheat sheet sends scripts to api.applyTokens and api.createLibraryColors', () => {
+    const p = buildCodeModePrompt({})
+    expect(p).toContain('use api.applyTokens')
+    expect(p).toContain('use api.createLibraryColors')
+  })
+})

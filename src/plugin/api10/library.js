@@ -2,7 +2,7 @@
 // applying typographies. Library colours and typographies cannot be deleted through the API
 // (R-1), so every input is checked first (FR-4.6) and equal items are reused (FR-4.8).
 import { API10_QUERY_TYPES as Q } from './queryTypes';
-import { closeMatches, errorText, fail, normalizeHex, notApplied, ok, pp } from './common';
+import { closeMatches, connectedLibraries, errorText, fail, nameProblem, normalizeHex, notApplied, ok, pp } from './common';
 import { runComposite } from './composite';
 
 export const MAX_ITEMS_PER_CALL = 50;
@@ -14,11 +14,11 @@ const localLib = () => pp()?.library?.local;
 export function libraryById(libraryId) {
   const lib = pp()?.library;
   if (!libraryId || libraryId === lib?.local?.id) return lib?.local ?? null;
-  return Array.from(lib?.connected ?? []).find((l) => l.id === libraryId) ?? null;
+  return connectedLibraries().find((l) => l.id === libraryId) ?? null;
 }
 
 export function findLibraryColor(colorId, libraryId) {
-  const libs = libraryId ? [libraryById(libraryId)] : [localLib(), ...Array.from(pp()?.library?.connected ?? [])];
+  const libs = libraryId ? [libraryById(libraryId)] : [localLib(), ...connectedLibraries()];
   for (const lib of libs) {
     const c = Array.from(lib?.colors ?? []).find((x) => x.id === colorId);
     if (c) return c;
@@ -27,7 +27,7 @@ export function findLibraryColor(colorId, libraryId) {
 }
 
 export function findTypography(typographyId, libraryId) {
-  const libs = libraryId ? [libraryById(libraryId)] : [localLib(), ...Array.from(pp()?.library?.connected ?? [])];
+  const libs = libraryId ? [libraryById(libraryId)] : [localLib(), ...connectedLibraries()];
   for (const lib of libs) {
     const t = Array.from(lib?.typographies ?? []).find((x) => x.id === typographyId);
     if (t) return t;
@@ -64,7 +64,8 @@ const itemKey = (path, name) => `${String(path ?? '').trim()}\u0000${String(name
 /** Problems with one colour spec (FR-4.6). */
 export function colorProblems(spec, label) {
   const out = [];
-  if (!spec || typeof spec.name !== 'string' || !spec.name.trim()) out.push(`${label}: a name is required.`);
+  const noName = nameProblem(spec?.name, label);
+  if (noName) out.push(noName);
   if (spec?.gradient === undefined && !normalizeHex(spec?.color)) {
     out.push(`${label}: "${spec?.color ?? ''}" is not a hex colour such as #1E66F5.`);
   }
@@ -105,7 +106,8 @@ export function findVariant(font, weight = '400', style = 'normal') {
 /** Problems with one typography spec, including the font lookup (FR-3.5, FR-4.6). */
 export function typographyProblems(spec, label) {
   const out = [];
-  if (!spec || typeof spec.name !== 'string' || !spec.name.trim()) out.push(`${label}: a name is required.`);
+  const noName = nameProblem(spec?.name, label);
+  if (noName) out.push(noName);
   if (!spec?.fontFamily) {
     out.push(`${label}: fontFamily is required.`);
     return out;
@@ -226,7 +228,7 @@ const describeCounts = (counts, noun) => ['created', 'updated', 'reused']
 export async function handleGetAvailableLibraries() {
   const lib = pp()?.library;
   const list = Array.from((await lib.availableLibraries()) ?? []);
-  const connected = new Set(Array.from(lib.connected ?? []).map((l) => l.id));
+  const connected = new Set(connectedLibraries().map((l) => l.id));
   const libraries = list.map((l) => ({
     id: l.id,
     name: l.name,
@@ -241,7 +243,10 @@ export async function handleGetAvailableLibraries() {
 export async function handleConnectLibrary(payload) {
   const { libraryId } = payload ?? {};
   const lib = pp()?.library;
-  if (Array.from(lib.connected ?? []).some((l) => l.id === libraryId)) {
+  if (libraryId === lib.local?.id) {
+    return fail('That is the open file itself. Its colours, typographies and components are already available: use get-library without libraryId.');
+  }
+  if (connectedLibraries().some((l) => l.id === libraryId)) {
     return ok('The library is already connected.', { library: librarySummary(libraryById(libraryId)), alreadyConnected: true });
   }
   let connected;
@@ -250,7 +255,7 @@ export async function handleConnectLibrary(payload) {
   } catch (err) {
     return fail(`Could not connect library ${libraryId}: ${errorText(err)}. Use get-available-libraries to list them.`);
   }
-  if (!Array.from(lib.connected ?? []).some((l) => l.id === libraryId)) return notApplied('connecting the library');
+  if (!connectedLibraries().some((l) => l.id === libraryId)) return notApplied('connecting the library');
   return ok(`Library "${connected?.name ?? libraryId}" connected.`, { library: librarySummary(connected) });
 }
 
@@ -298,12 +303,13 @@ export function handleModifyLibraryColor(payload) {
   const spec = { name: changes.name ?? color.name, path: changes.path ?? color.path, color: changes.color ?? color.color, opacity: changes.opacity ?? color.opacity, gradient: changes.gradient };
   const problems = colorProblems(spec.gradient === undefined ? spec : { ...spec, color: undefined }, `Colour "${color.name}"`);
   if (problems.length) return fail(problems.join(' '), { problems });
-  if (changes.name !== undefined) color.name = changes.name;
+  const name = changes.name?.trim();
+  if (name !== undefined) color.name = name;
   if (changes.path !== undefined) color.path = changes.path;
   if (changes.color !== undefined) color.color = normalizeHex(changes.color);
   if (changes.opacity !== undefined) color.opacity = changes.opacity;
   if (changes.gradient !== undefined) color.gradient = changes.gradient;
-  if ((changes.name !== undefined && color.name !== changes.name)
+  if ((name !== undefined && color.name !== name)
     || (changes.color !== undefined && normalizeHex(color.color) !== normalizeHex(changes.color))
     || (changes.opacity !== undefined && color.opacity !== changes.opacity)) {
     return notApplied(`the changes to colour "${spec.name}"`);

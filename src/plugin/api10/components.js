@@ -5,7 +5,7 @@
 // error on input it does not accept; switchVariant to an unknown value or position, or on a main or
 // plain instance, does nothing; library.components lists one component per variant set.
 import { API10_QUERY_TYPES as Q } from './queryTypes';
-import { brief, capList, fail, findShapeAnywhere, notApplied, ok, pp, shapeOnCurrentPage } from './common';
+import { brief, capList, connectedLibraries, fail, findShapeAnywhere, nameProblem, notApplied, ok, pp, shapeOnCurrentPage } from './common';
 import { runComposite } from './composite';
 
 // ---------- helpers ----------
@@ -16,7 +16,7 @@ const local = () => pp()?.library?.local ?? null;
 function libraryById(libraryId) {
   const loc = local();
   if (!libraryId || libraryId === loc?.id) return loc;
-  return Array.from(pp()?.library?.connected ?? []).find((l) => l.id === libraryId) ?? null;
+  return connectedLibraries().find((l) => l.id === libraryId) ?? null;
 }
 
 const libraryMissing = (libraryId) =>
@@ -48,7 +48,7 @@ function findComponent(componentId, libraryId) {
   if (live) return { comp: live, lib };
   const dead = Array.from(lib.deletedComponents ?? []).find((c) => c.id === componentId);
   if (dead) return { comp: dead, lib, deleted: true };
-  for (const other of [local(), ...Array.from(pp()?.library?.connected ?? [])]) {
+  for (const other of [local(), ...connectedLibraries()]) {
     if (!other || other.id === lib.id) continue;
     const c = allComponents(other).find((x) => x.id === componentId);
     if (c) return { error: `Component "${c.name}" is in library "${other.name}", not in "${lib.name}". Pass libraryId "${other.id}".` };
@@ -65,6 +65,9 @@ function liveComponent(componentId, libraryId) {
   }
   return r;
 }
+
+/** The refusal for a component name that was given but is empty, or null. */
+const badName = (name) => (name === undefined ? null : nameProblem(name, 'Component'));
 
 const fullName = (c) => (c.path ? `${c.path} / ${c.name}` : c.name);
 
@@ -231,6 +234,7 @@ export function handleGetLibrary(payload) {
 
 export function handleCreateComponent(payload) {
   const { shapeIds = [], name, path, annotation } = payload ?? {};
+  if (badName(name)) return fail(badName(name));
   const shapes = [];
   for (const id of shapeIds) {
     const r = shapeOnCurrentPage(id);
@@ -258,7 +262,9 @@ export function handleCreateComponent(payload) {
 }
 
 export function handleModifyComponent(payload) {
-  const { componentId, name, path, annotation } = payload ?? {};
+  const { componentId, path, annotation } = payload ?? {};
+  if (badName(payload?.name)) return fail(badName(payload.name));
+  const name = payload?.name?.trim();
   const r = findComponent(componentId);
   if (r.error) return fail(r.error);
   if (r.deleted) return fail(`Component "${r.comp.name}" was deleted. Restore it with restore-component first.`);
@@ -275,7 +281,9 @@ export function handleModifyComponent(payload) {
 }
 
 export function handleDuplicateComponent(payload) {
-  const { componentId, name } = payload ?? {};
+  const { componentId } = payload ?? {};
+  if (badName(payload?.name)) return fail(badName(payload.name));
+  const name = payload?.name?.trim();
   const r = liveComponent(componentId);
   if (r.error) return fail(r.error);
   const copy = r.comp.duplicate();
