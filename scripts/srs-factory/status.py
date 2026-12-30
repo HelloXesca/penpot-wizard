@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prints the hourly table. Finish times are estimates: hours per stage in progress.json, moved later when a stage overruns."""
+"""Prints the hourly table. Finish times are estimates: the planned hours of the work left, at the pace so far."""
 import json,datetime as d,sys
 from paths import PROGRESS
 J="--json" in sys.argv;rows=[]
@@ -20,6 +20,11 @@ print('| Stage | Finished | Time running | Estimated finish | Comments |\n|---|-
 over=bool(P) and all(p['status'] in fin for p in P)
 if over:n=max(f(p.get('finished') or p['updated']) for p in P)
 prev=n
+# A finished part counts whole and a part in progress counts half. The pace is the time used per planned hour of finished
+# work; two hours at the planned pace are added, so that one quick or slow part at the start does not decide it.
+def share(s):
+    q=[p for p in P if p['stage']==s];return sum(1 if p['status'] in fin else .5 if p['status']!='waiting' else 0 for p in q)/len(q) if q else 0
+earned=sum(EST[s]*share(s) for s in EST);pace=((n-f(j['started'])).total_seconds()/3600+2)/(earned+2)
 for s in EST:
     q=[p for p in P if p['stage']==s];act=[p for p in q if p['status']!='waiting'];done=[p for p in q if p['status'] in fin]
     h=d.timedelta(hours=EST[s])
@@ -27,9 +32,9 @@ for s in EST:
         a=min(map(st,act));b=max(f(p.get('finished') or p['updated']) for p in q);run=dur(a,b);eta='Finished '+when(b);com='; '.join(f"{p['name']}: {p['status']}" for p in q if p['status'] in('switched-off','left-out')) or 'All done'
     else:
         if act:
-            a=min(map(st,act));run=dur(a,n);e=max(a+h,n+h*(1-len(done)/max(1,len(q)))*0.5)
+            a=min(map(st,act));run=dur(a,n);e=prev+h*(1-share(s))*pace
             com='; '.join(f"{p['name']}: {p['status']}"+(f" ({p['note']})" if p['note'] else '') for p in act if p['status'] not in fin) or 'Between parts'
-        else:run='-';e=prev+h;com='Waiting'
+        else:run='-';e=prev+h*pace;com='Waiting'
         prev=max(prev,e);eta='~'+when(e)
     rows.append({'id':s,'name':NAME[s],'finished':len(done),'total':len(q),'state':'finished' if q and len(done)==len(q) else 'running' if act else 'waiting','running':run,'eta':when(b if q and len(done)==len(q) else e),'parts':[{**p,'running':dur(st(p),f(p['finished']) if p.get('finished') else f(p['updated']) if p['status'] in fin else n) if p['status']!='waiting' else ''} for p in q]})
     print(f"| {s}. {NAME[s]} | {len(done)} of {len(q)} | {run} | {eta} | {com} |")
@@ -38,4 +43,4 @@ print('\nBlocked:',j['blocked'] or 'nothing')
 print('\nRunning parts (raw):')
 for p in P:
     if p['status'] not in fin|{'waiting'}:print(' ',p['id'],p['lane'],p['name'],'|',p['status'],'| running',dur(st(p),n),'| last update',p['updated'],'| PR',p['pr'])
-if J:_p(json.dumps({'now':when(T.now()),'finished':sum(p['status'] in fin for p in P),'total':len(P),'running':dur(f(j['started']),n),'eta':when(prev),'eta_ms':int(prev.timestamp()*1000),'spent':j['spent_usd'],'budget':j['budget_usd'],'blocked':j['blocked'],'stages':rows}))
+if J:_p(json.dumps({'now':when(T.now()),'finished':sum(p['status'] in fin for p in P),'total':len(P),'running':dur(f(j['started']),n),'eta':when(prev),'pace':round(pace,2),'eta_ms':int(prev.timestamp()*1000),'spent':j['spent_usd'],'budget':j['budget_usd'],'blocked':j['blocked'],'stages':rows}))

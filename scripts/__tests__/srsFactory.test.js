@@ -137,4 +137,20 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     writeFileSync(join(dir, 'agent-c.jsonl'), line(1000, [{ type: 'tool_use', name: 'SubagentHandback', input: {} }]))
     expect(active()).toEqual({ o: false, c: false })
   })
+
+  it('brings the estimated finish forward when a part finishes, and pushes it back when the run is slow', () => {
+    const at = (h) => new Date(Date.now() - h * 3600e3 - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16)
+    const run = (hoursAgo, done) => {
+      const j = JSON.parse(readFileSync(join(DIR, 'progress.example.json'), 'utf8'))
+      j.started = at(hoursAgo)
+      j.parts.forEach((p, i) => { if (i < done) Object.assign(p, { status: 'done', started: at(hoursAgo), updated: at(0), finished: at(0) }) })
+      writeFileSync(join(state, 'progress.json'), JSON.stringify(j))
+      return status()
+    }
+    const [none, one, slow] = [run(1, 0), run(1, 1), run(6, 1)]
+    expect(one.eta_ms).toBeLessThan(none.eta_ms)
+    expect(one.pace).toBeCloseTo(1, 1)
+    expect(slow.pace).toBeGreaterThan(2)
+    expect(slow.eta_ms).toBeGreaterThan(one.eta_ms)
+  })
 })
