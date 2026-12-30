@@ -1,4 +1,4 @@
-import { curateShapeOutput } from './utils';
+import { curateShapeOutput, removeCreated } from './utils';
 import { findShapeAnywhere } from './api10/common';
 import { shapeKind } from './selection';
 
@@ -224,12 +224,13 @@ function applyBasicShapeParams(shape, params = {}) {
 export function handleCreateShapeFromSvg(payload) {
   const { svgString, params } = payload || {};
 
+  let group;
   try {
     if (!svgString || typeof svgString !== 'string') {
       throw new Error('svgString is required');
     }
 
-    const group = penpot.createShapeFromSvg(svgString);
+    group = penpot.createShapeFromSvg(svgString);
     if (!group) {
       throw new Error('Failed to create shape from SVG');
     }
@@ -244,11 +245,13 @@ export function handleCreateShapeFromSvg(payload) {
       },
     };
   } catch (error) {
+    const left = removeCreated(group);
     return {
       success: false,
-      message: `error creating svg shape: ${error}`,
+      message: `error creating svg shape: ${error}${left.note ?? ''}`,
       payload: {
         error: error instanceof Error ? error.message : String(error),
+        ...(left.shapeId && { shapeId: left.shapeId }),
       },
     };
   }

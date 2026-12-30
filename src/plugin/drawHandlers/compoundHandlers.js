@@ -7,8 +7,9 @@ const BOOLEAN_TYPES = ['union', 'difference', 'exclude', 'intersection'];
 export function handleCreateGroup(payload) {
   const { shapeIds, ...properties } = payload || {};
 
+  let group;
   try {
-    const group = penpot.group(
+    group = penpot.group(
       (shapeIds || []).map((shapeId) => penpot.currentPage?.getShapeById(shapeId))
     );
 
@@ -33,11 +34,21 @@ export function handleCreateGroup(payload) {
       },
     };
   } catch (error) {
+    // SRS-10 FR-1.8: ungroup, never remove: the group holds the user's shapes.
+    let left;
+    if (group) {
+      try {
+        penpot.ungroup(group);
+      } catch {
+        left = group.id;
+      }
+    }
     return {
       success: false,
-      message: `error creating group: ${error}`,
+      message: `error creating group: ${error}${left ? ` The group could not be undone: ${left}.` : ''}`,
       payload: {
         error: error instanceof Error ? error.message : String(error),
+        ...(left && { shapeId: left }),
       },
     };
   }
@@ -46,6 +57,7 @@ export function handleCreateGroup(payload) {
 export function handleCreateBoolean(payload) {
   const { boolType, shapeIds, ...params } = payload || {};
 
+  let booleanShape;
   try {
     if (!BOOLEAN_TYPES.includes(boolType)) {
       throw new Error(`Invalid boolType. Must be one of: ${BOOLEAN_TYPES.join(', ')}`);
@@ -62,7 +74,7 @@ export function handleCreateBoolean(payload) {
       return shape;
     });
 
-    const booleanShape = penpot.createBoolean(boolType, shapes);
+    booleanShape = penpot.createBoolean(boolType, shapes);
     if (!booleanShape) {
       throw new Error(`Failed to create boolean shape (${boolType})`);
     }
@@ -80,11 +92,14 @@ export function handleCreateBoolean(payload) {
     };
   } catch (error) {
     console.error('error creating boolean shape:', error);
+    // SRS-10 FR-1.8: the boolean holds the source shapes, so it stays; its id is reported.
+    const left = booleanShape?.id;
     return {
       success: false,
-      message: `error creating boolean shape: ${error}`,
+      message: `error creating boolean shape: ${error}${left ? ` The boolean shape was created and stays: ${left}.` : ''}`,
       payload: {
         error: error instanceof Error ? error.message : String(error),
+        ...(left && { shapeId: left }),
       },
     };
   }

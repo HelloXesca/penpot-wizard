@@ -1,4 +1,4 @@
-import { pathCommandsToSvgString, curateShapeOutput } from '../utils';
+import { pathCommandsToSvgString, curateShapeOutput, removeCreated } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape } from './helpers';
 
@@ -59,11 +59,13 @@ export function handleDrawShape(payload) {
     };
   } catch (error) {
     console.error('error drawing shape:', error);
+    const { shapeId, note = '' } = removeCreated(newShape);
     return {
       success: false,
-      message: `error drawing shape ${shapeType}: ${error}`,
+      message: `error drawing shape ${shapeType}: ${error}${note}`,
       payload: {
         error: error instanceof Error ? error.message : String(error),
+        ...(shapeId && { shapeId }),
       },
     };
   }
@@ -245,13 +247,12 @@ export function handleRotateShape(payload) {
 export function handleCloneShape(payload) {
   const { shapeId, ...params } = payload;
 
+  let clonedShape;
   try {
     const shape = penpot.currentPage?.getShapeById(shapeId);
     if (!shape) {
       throw new Error(`Shape with ID ${shapeId} not found`);
     }
-
-    let clonedShape;
 
     const libraryComponent = shape.component();
     if (libraryComponent) {
@@ -276,11 +277,13 @@ export function handleCloneShape(payload) {
       },
     };
   } catch (error) {
+    const left = removeCreated(clonedShape);
     return {
       success: false,
-      message: `error cloning shape ${shapeId}: ${error}`,
+      message: `error cloning shape ${shapeId}: ${error}${left.note ?? ''}`,
       payload: {
         error: error instanceof Error ? error.message : String(error),
+        ...(left.shapeId && { shapeId: left.shapeId }),
       },
     };
   }

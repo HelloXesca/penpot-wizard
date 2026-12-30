@@ -30,26 +30,26 @@ const label = { id: 'label', name: 'Label', type: 'text', x: 20, y: 20, width: 1
 const bg = { id: 'bg', name: 'Card bg', type: 'rectangle', x: 0, y: 0, width: 200, height: 100, fills: solid }
 
 describe('handleCheckLayout (CHECK_LAYOUT)', () => {
-  it('reads children in real z-order: background above label is an error', () => {
+  it('reads children in real z-order: background above label is an error', async () => {
     globalThis.penpot = fakePenpot(page([view([label, bg])])) // listed bottom -> top
-    const r = handleCheckLayout({ shapeId: 'view' })
+    const r = await handleCheckLayout({ shapeId: 'view' })
     expect(r.success).toBe(true)
     expect(r.payload.issues).toEqual([expect.objectContaining({ type: 'covered', shape: { id: 'label', name: 'Label' } })])
     expect(r.message).toMatch(/1 error/)
   })
 
-  it('label above background is clean, and the flag is restored afterwards', () => {
+  it('label above background is clean, and the flag is restored afterwards', async () => {
     globalThis.penpot = fakePenpot(page([view([bg, label])]))
-    const r = handleCheckLayout({ shapeId: 'view' })
+    const r = await handleCheckLayout({ shapeId: 'view' })
     expect(r.payload.issues).toEqual([])
     expect(r.message).toMatch(/No layout issues/)
     expect(globalThis.penpot.flags.naturalChildOrdering).toBe(false)
   })
 
-  it('checks the whole page when shapeId is omitted, and fails cleanly on an unknown id', () => {
+  it('checks the whole page when shapeId is omitted, and fails cleanly on an unknown id', async () => {
     globalThis.penpot = fakePenpot(page([view([label, bg])]))
-    expect(handleCheckLayout({}).payload.shapeId).toBe('root')
-    const bad = handleCheckLayout({ shapeId: 'nope' })
+    expect((await handleCheckLayout({})).payload.shapeId).toBe('root')
+    const bad = await handleCheckLayout({ shapeId: 'nope' })
     expect(bad).toMatchObject({ success: false })
     expect(bad.message).toMatch(/not found/)
   })
@@ -84,5 +84,30 @@ describe('handleRenderPreview (RENDER_PREVIEW)', () => {
     expect((await handleRenderPreview({})).message).toMatch(/shapeId is required/)
     const r = await handleRenderPreview({ shapeId: 'view' })
     expect(r).toMatchObject({ success: false, payload: { error: 'exporter down' } })
+  })
+})
+
+describe('SRS-15 FR-1.6: check-layout waits for the layout', () => {
+  // Text drawn in the same script is 1 x 1 until Penpot has laid it out.
+  const late = (waitForLayoutUpdate) => {
+    const fake = fakePenpot(page([view([label, bg])]))
+    const text = fake.currentPage.getShapeById('label')
+    Object.assign(text, { width: 1, height: 1 })
+    return { ...fake, waitForLayoutUpdate: waitForLayoutUpdate(() => Object.assign(text, { width: 100, height: 24 })) }
+  }
+
+  it('SRS-15 FR-1.6: finds covered text that was not laid out yet', async () => {
+    globalThis.penpot = late((settle) => async () => { settle() })
+    const r = await handleCheckLayout({ shapeId: 'view' })
+    expect(r.payload.issues).toEqual([expect.objectContaining({ type: 'covered' })])
+    expect(r.payload.layoutSettled).toBeUndefined()
+    expect(r.message).not.toMatch(/had not finished/)
+  })
+  it('SRS-15 FR-1.6: says so when the layout did not settle in time', async () => {
+    globalThis.penpot = late(() => () => Promise.reject(new Error('timeout')))
+    const r = await handleCheckLayout({ shapeId: 'view' })
+    expect(r.success).toBe(true)
+    expect(r.payload.layoutSettled).toBe(false)
+    expect(r.message).toMatch(/Penpot had not finished the layout/)
   })
 })

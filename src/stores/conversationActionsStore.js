@@ -86,6 +86,18 @@ const GREETING_SYSTEM_MESSAGE = 'Start the conversation by greeting the user and
 const SUMMARY_UPDATE_INTERVAL = 5;
 
 /**
+ * A turn adds two messages or more (a handoff adds three), so the count can pass a multiple of 5
+ * without landing on it: the title is due when this turn passed one.
+ */
+function scheduleTitle(conversationId, turn) {
+  const count = getMetadataById(conversationId)?.messageCount ?? 0;
+  const passed = (n) => Math.floor(n / SUMMARY_UPDATE_INTERVAL);
+  if (passed(count) > passed(turn.countBefore ?? count)) {
+    setTimeout(() => generateConversationSummary(conversationId), 1000);
+  }
+}
+
+/**
  * Conversation Actions Store (V2)
  * Orchestrates all conversation-related actions
  * Coordinates between metadata, active conversation, and streaming stores
@@ -325,6 +337,7 @@ async function streamTurn(role, text, hidden, turn) {
       return 'none';
     }
 
+    turn.countBefore ??= getMetadataById(activeConversation.id)?.messageCount ?? 0;
     incrementMessageCount(activeConversation.id);
 
     // A new user message starts a new turn: only the active agent has held it (SRS-6 FR-3).
@@ -411,14 +424,11 @@ async function streamTurn(role, text, hidden, turn) {
         addMessageToActive({
           role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark, // SRS-7: shown in the agent badge
           agentId: cancelMessage.agentId ?? activeAgentId,
-          content: messageContent + '\n\n⚠️ _Cancelado por el usuario_',
+          content: messageContent + '\n\n⚠️ _Stopped by you._',
           toolCalls: cancelMessage.toolCalls
         });
         incrementMessageCount(activeConversation.id);
-        const updatedMeta = getMetadataById(activeConversation.id);
-        if (updatedMeta && updatedMeta.messageCount >= SUMMARY_UPDATE_INTERVAL && updatedMeta.messageCount % SUMMARY_UPDATE_INTERVAL === 0) {
-          setTimeout(() => generateConversationSummary(activeConversation.id), 1000);
-        }
+        scheduleTitle(activeConversation.id, turn);
       }
       return 'stopped';
     }
@@ -455,13 +465,8 @@ async function streamTurn(role, text, hidden, turn) {
       incrementMessageCount(activeConversation.id);
     }
 
-    // 12. Generate/update summary every 5 messages
-    const updatedMetadata = getMetadataById(activeConversation.id);
-    if (updatedMetadata && updatedMetadata.messageCount >= SUMMARY_UPDATE_INTERVAL && updatedMetadata.messageCount % SUMMARY_UPDATE_INTERVAL === 0) {
-      setTimeout(() => {
-        generateConversationSummary(activeConversation.id);
-      }, 1000);
-    }
+    // 12. Generate/update the title and summary once per 5 messages
+    scheduleTitle(activeConversation.id, turn);
     return outcome;
   } catch (error) {
     console.error('Error sending message:', error);
@@ -491,14 +496,11 @@ async function streamTurn(role, text, hidden, turn) {
         addMessageToActive({
           role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark,
           agentId: cancelMessage.agentId ?? activeAgentId,
-          content: messageContent + '\n\n⚠️ _Cancelado por el usuario_',
+          content: messageContent + '\n\n⚠️ _Stopped by you._',
           toolCalls: cancelMessage.toolCalls
         });
         incrementMessageCount(activeConversation.id);
-        const updatedMeta = getMetadataById(activeConversation.id);
-        if (updatedMeta && updatedMeta.messageCount >= SUMMARY_UPDATE_INTERVAL && updatedMeta.messageCount % SUMMARY_UPDATE_INTERVAL === 0) {
-          setTimeout(() => generateConversationSummary(activeConversation.id), 1000);
-        }
+        scheduleTitle(activeConversation.id, turn);
       }
       return 'stopped';
     }
@@ -529,10 +531,7 @@ async function streamTurn(role, text, hidden, turn) {
     });
 
     incrementMessageCount(activeConversation.id);
-    const updatedMeta = getMetadataById(activeConversation.id);
-    if (updatedMeta && updatedMeta.messageCount >= SUMMARY_UPDATE_INTERVAL && updatedMeta.messageCount % SUMMARY_UPDATE_INTERVAL === 0) {
-      setTimeout(() => generateConversationSummary(activeConversation.id), 1000);
-    }
+    scheduleTitle(activeConversation.id, turn);
     return 'error';
   }
 }

@@ -246,7 +246,7 @@ export function handleCommentIssues(payload) {
     const page = pp().currentPage;
     const board = page.getShapeById(boardId);
     if (!board || board.type !== 'board') return fail(`Board ${boardId} not found on page "${page.name}".`);
-    const check = handleCheckLayout({ shapeId: boardId });
+    const check = await handleCheckLayout({ shapeId: boardId });
     if (!check.success) return check;
     const issues = Array.from(check.payload.issues ?? []);
     const pinned = [];

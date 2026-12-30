@@ -169,6 +169,20 @@ export function convertToBoard(shape) {
   return board;
 }
 
+/**
+ * SRS-10 FR-1.8: removes a shape a failed create left behind (only one that call created). Returns
+ * what to add to the failure: nothing, or the id of the shape that stayed.
+ */
+export function removeCreated(shape) {
+  if (!shape) return {};
+  try {
+    shape.remove();
+    return {};
+  } catch {
+    return { shapeId: shape.id, note: ` The shape it created could not be removed: ${shape.id}.` };
+  }
+}
+
 const idOf = (s) => (s && typeof s === 'object' && s.id != null ? s.id : undefined);
 
 /** SRS-10 FR-7.1: an interaction's action as plain data (ids instead of shape proxies). */
