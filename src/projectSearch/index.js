@@ -7,7 +7,8 @@
  * @typedef {object} SourceReader step 4 adds library refs and `check`; nothing else changes
  * @property {() => SourceRef[]} refs step 3: [{ key: 'project', kind: 'file', id: '', name: '' }]
  * @property {(ref: SourceRef, onProgress?: (p: {done: number, total?: number}) => void) => Promise<ProjectSource>} read
- * @property {() => Promise<number|null>} revn null or a rejection = cannot be read
+ * @property {() => Promise<number|{revn: number, id?: string}|null>} revn null or a rejection = cannot be read;
+ *   with an id, another file than the one indexed is told apart
  * @property {() => Promise<{ connected: {id: string, name: string}[], notConnected: {id: string, name: string}[] }>} lists
  * @property {(ref: SourceRef) => Promise<'same'|'changed'>} [check] FR-2.8, step 4
  *
@@ -166,11 +167,13 @@ export function createProjectIndex({
         if (!current()) return;
         r.snapshot = snapshot;
         sources = [...records.values()].map((x) => x.snapshot).filter(Boolean);
-        r.dirty = r.touched; // FR-2.5: a change after the start keeps the source dirty
+        // FR-2.5: a change after the start keeps the source dirty. So does a write that was running
+        // while the plugin read; the message at its end asks for the next read, not a timer.
+        r.dirty = r.touched || !!snapshot.writing;
         r.building = false;
         r.tries = 0;
         r.firstBuildMs ??= now() - started;
-        if (r.dirty) schedule(r);
+        if (r.touched) schedule(r);
         emit();
       },
       (e) => {
@@ -224,18 +227,23 @@ export function createProjectIndex({
     );
   }
 
-  /** FR-2.9: before every search. A number that differs or cannot be read makes the file dirty. */
-  async function checkRevn() {
+  /**
+   * FR-2.9: before every search. A number that differs or cannot be read makes the file dirty; another
+   * file id drops the index.
+   */
+  async function checkRevn(limitMs = limits.revnMs) {
     const r = records.get('project');
     if (!r?.snapshot || r.building || r.dirty || !canRead()) return;
     const { snapshot } = r;
-    let revn = null;
+    let read = null;
     try {
-      revn = await call(() => reader.revn(), limits.revnMs, 'the revision number');
+      read = await call(() => reader.revn(), limitMs, 'the revision number');
     } catch {
       // cannot be read
     }
     if (records.get('project') !== r || r.snapshot !== snapshot) return;
+    const { revn, id } = read && typeof read === 'object' ? read : { revn: read };
+    if (id !== undefined && snapshot.id !== undefined && id !== snapshot.id) return reset();
     if (revn === null || revn === undefined || revn !== snapshot.revn) markDirty('project', 'revn');
   }
 
@@ -246,16 +254,19 @@ export function createProjectIndex({
   }
 
   /** FR-2.11: true when every source is clean and the lists are read, false at the limit. */
-  function waitForFresh(limitMs = limits.waitMs) {
+  function waitForFresh(limitMs = limits.waitMs, signal) {
     if (isFresh()) return Promise.resolve(true);
-    if (!canRead()) return Promise.resolve(false);
+    if (!canRead() || signal?.aborted) return Promise.resolve(false);
     return new Promise((resolve) => {
       let timer = null;
+      const stop = () => done(false); // the user pressed Stop
       const done = (fresh) => {
         clearTimer(timer);
         waiters.delete(done);
+        signal?.removeEventListener('abort', stop);
         resolve(fresh);
       };
+      signal?.addEventListener('abort', stop);
       timer = setTimer(() => done(false), limitMs);
       waiters.add(done);
       // No debounce while somebody waits.
@@ -283,11 +294,14 @@ export function createProjectIndex({
     if (hadLists) refreshLists();
   }
 
-  async function load({ waitForFresh: wait = false } = {}) {
+  async function load({ waitForFresh: wait = false, signal } = {}) {
+    // FR-2.11: the limit of the wait holds for all of it, the revision checks included.
+    const end = now() + limits.waitMs;
+    const left = () => Math.max(0, end - now());
     await checkRevn();
-    if (wait) {
-      await waitForFresh();
-      await checkRevn();
+    if (wait && !signal?.aborted) {
+      await waitForFresh(left(), signal);
+      if (!signal?.aborted) await checkRevn(Math.min(limits.revnMs, left()));
     }
     // A source nobody has asked to build yet (no turn began) is built from now on.
     for (const r of records.values()) if (!r.snapshot && !r.failed) schedule(r);

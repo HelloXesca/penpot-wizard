@@ -15,7 +15,6 @@ import { fileURLToPath } from 'node:url'
 const SPEC = resolve(fileURLToPath(import.meta.url), '../../specs/quint/srs23_project_search.qnt')
 const samples = process.argv[2] ?? '20000'
 const steps = process.argv[3] ?? '30'
-const SEEDS = ['1', '2', '3', '4', '5', '6', '7', '8']
 
 const source = readFileSync(SPEC, 'utf8')
 const guards = [...source.matchAll(/^ {2}val (G_\w+)\s*= true .*-> (\w+)\s*$/gm)].map(([, guard, inv]) => ({ guard, inv }))
@@ -30,8 +29,8 @@ const dir = mkdtempSync(join(tmpdir(), 'srs23-'))
 let bad = 0
 
 /** true: violated; false: no violation found; throws when quint fails for another reason. */
-function violated(file, invariant, seed) {
-  const r = spawnSync('quint', ['run', file, `--invariant=${invariant}`, `--max-samples=${samples}`, `--max-steps=${steps}`, '--verbosity=1', ...(seed ? [`--seed=${seed}`] : [])], { encoding: 'utf8' })
+function violated(file, invariant) {
+  const r = spawnSync('quint', ['run', file, `--invariant=${invariant}`, `--max-samples=${samples}`, `--max-steps=${steps}`, '--verbosity=1'], { encoding: 'utf8' })
   if (r.error) throw r.error
   const out = `${r.stdout}${r.stderr}`
   if (/\[violation\]|Invariant violated/i.test(out)) return true
@@ -47,12 +46,10 @@ try {
     if (!ok) bad += 1
     console.log(`${ok ? 'killed  ' : 'SURVIVED'}  ${guard} = false -> ${inv}`)
   }
-  // Some states are rare in random runs (a complete answer is reached in about a third of them), so a
-  // witness is looked for under fixed seeds, one after the other: reproducible, and any one is enough.
   for (const w of witnesses) {
-    const seed = SEEDS.find((x) => violated(SPEC, w, x))
-    if (!seed) bad += 1
-    console.log(`${seed ? `reached (seed ${seed})` : 'NOT REACHED'}  ${w}`)
+    const ok = violated(SPEC, w)
+    if (!ok) bad += 1
+    console.log(`${ok ? 'reached' : 'NOT REACHED'}  ${w}`)
   }
 } finally {
   rmSync(dir, { recursive: true, force: true })

@@ -144,7 +144,7 @@ describe('SRS-23 step 3: the revision check and the write signal', () => {
     fakeFile()
     const local = vi.spyOn(globalThis.penpot.library, 'local', 'get')
     const out = handleReadProjectAssets({ only: 'revn' })
-    expect(out.payload).toEqual({ file: expect.objectContaining({ revn: 12 }) })
+    expect(out.payload).toEqual({ file: expect.objectContaining({ revn: 12 }), writing: false })
     expect(local).not.toHaveBeenCalled()
   })
 

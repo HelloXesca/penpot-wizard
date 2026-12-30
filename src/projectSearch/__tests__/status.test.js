@@ -68,14 +68,18 @@ describe('SRS-23 FR-2.2, FR-2.6: the status', () => {
     expect(isIndexing(s)).toBe(false)
   })
 
-  it.each(['failed', 'never'])('SRS-23 FR-2.10 lists that are "%s" make the answer partial', (phase) => {
+  it.each([
+    ['failed', 'listsUnreadable', 'The list of libraries could not be read'],
+    ['never', 'listsNotRead', 'The lists of libraries have not been read yet'],
+  ])('SRS-23 FR-2.10 lists that are "%s" make the answer partial', (phase, field, words) => {
     const s = run(view({}, { phase, connected: [], notConnected: [] }))
-    expect(s).toMatchObject({ status: 'partial', listsUnreadable: true })
-    expect(statusText(s)).toContain('The list of libraries could not be read')
+    expect(s).toMatchObject({ status: 'partial', [field]: true })
+    expect(statusText(s)).toContain(words)
+    if (phase === 'never') expect(statusText(s)).not.toContain('could not be read')
   })
 
   it('SRS-23 FR-2.2 a view without state is partial', () => {
-    expect(answerStatus({ sources: [] }, { sources: [FILE] })).toMatchObject({ status: 'partial', listsUnreadable: true, dirty: [] })
+    expect(answerStatus({ sources: [] }, { sources: [FILE] })).toMatchObject({ status: 'partial', listsNotRead: true, dirty: [] })
   })
 
   it('SRS-23 FR-2.2 parts not read, or read in part, make the answer partial', () => {
@@ -98,6 +102,9 @@ describe('SRS-23 FR-2.2, FR-2.6: the status', () => {
     expect(s.notConnectedTotal).toBe(22)
     expect(s.notRead).toHaveLength(20)
     expect(statusText(s)).toContain('(and 2 more)')
+    expect(s.librariesNotReadTotal).toBe(22)
+    expect(statusPayload(s).librariesNotReadTotal).toBe(22)
+    expect(statusText(s)).toMatch(/Connected libraries are not searched in this version: [^.]*\(and 2 more\)/)
   })
 
   it('SRS-23 FR-3.3 a name cannot open a block or add a line', () => {

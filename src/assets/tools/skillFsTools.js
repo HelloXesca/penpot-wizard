@@ -16,7 +16,7 @@ import { getDefaultGrepRunner } from '@/skills/grepRunner';
 import { getTurnSkills, recordSkillUse } from '@/stores/streamingMessageStore';
 import { projectSearchOn } from '@/projectSearch/switch';
 import { projectIndex, projectSearchGate } from '@/stores/projectIndexStore';
-import { createProjectSearch } from '@/projectSearch/search';
+import { createProjectSearch, rootHint } from '@/projectSearch/search';
 
 export { SKILL_TOOL_IDS } from '@/skills/toolIds';
 export const MAX_RESULT_CHARS = 24000;
@@ -174,6 +174,8 @@ export function createSkillFsTools({ getSnapshot, recordUse, runner, project }) 
   const notes = () => (projectOn() ? NOTES_ON : NOTES_OFF);
   // FR-2.2, FR-2.13: with project search on every result has a status, and skills are never out of date.
   const complete = () => (projectOn() ? { status: 'complete' } : {});
+  /** For a skills search that found nothing under a path that names a design folder. */
+  const hintFor = (path) => (projectOn() ? rootHint(path) : '');
 
   function vfsFor(context) {
     const snapshot = getSnapshot();
@@ -204,15 +206,17 @@ export function createSkillFsTools({ getSnapshot, recordUse, runner, project }) 
     function: async ({ pattern, waitForFresh: wait }, options = {}) => {
       const ctx = vfsFor(options.experimental_context);
       if (!ctx) return fail(NOT_AVAILABLE);
-      if (projectOn() && search.globReaches(pattern)) return search.glob({ pattern, waitForFresh: wait }, ctx.vfs);
+      if (projectOn() && search.globReaches(pattern)) return search.glob({ pattern, waitForFresh: wait, signal: options.abortSignal }, ctx.vfs);
       const abs = absolutePattern(pattern);
       const refused = notYet(forRefusal(pattern), { pattern });
       if (refused) return refused;
       const r = ctx.vfs.glob({ pattern });
       if (!r.ok) return fail(r.error, { pattern });
       const wide = outsideSkills(abs);
-      const result = ok(r.paths.length ? `${r.total} files match.` : `No files match. ${notes().skillsOnly}`, {
-        ...complete(),
+      const hint = r.paths.length ? '' : hintFor(abs);
+      const result = ok(r.paths.length ? `${r.total} files match.` : `No files match. ${notes().skillsOnly}${hint ? ` ${hint}` : ''}`, {
+        // A design folder asked for among the skills: nothing there passes for "complete".
+        ...(hint ? {} : complete()),
         pattern,
         paths: r.paths,
         // FR-1.6: the count is filled in after the fit, which may drop more paths.
@@ -248,7 +252,8 @@ export function createSkillFsTools({ getSnapshot, recordUse, runner, project }) 
       if (refused) return refused;
       const r = ctx.vfs.read({ path, offset, limit });
       // A folder error stays as it is; only a missing file gets the note.
-      if (!r.ok) return fail(r.error.startsWith('No such file:') ? `${r.error}. ${notes().missingFile}` : r.error, { path });
+      const hint = hintFor(normalizeVfsPath(path));
+      if (!r.ok) return fail(r.error.startsWith('No such file:') ? `${r.error}. ${notes().missingFile}${hint ? ` ${hint}` : ''}` : r.error, { path });
       if (isSkillLoad(r)) recordUse({ agentId: ctx.agentId, skillId: r.skillId, by: 'read' });
       return readAnswer(r, { payload: complete() });
     },
@@ -278,16 +283,18 @@ export function createSkillFsTools({ getSnapshot, recordUse, runner, project }) 
         glob: z.string().optional().describe('Only files whose name matches, for example "*.md".'),
         outputMode: z.enum(['files', 'content', 'count']).optional(),
         context: z.number().int().min(0).max(5).optional().describe('Lines before and after each match (content mode).'),
-        ignoreCase: z.boolean().optional(),
+        ignoreCase: on
+          ? z.boolean().optional().describe('Default: true for the design file, false for skills.')
+          : z.boolean().optional(),
         limit: z.number().int().min(1).max(100).optional(),
         ...(on ? { waitForFresh } : {}),
       });
     },
-    function: async ({ pattern, path, glob: fileGlob, outputMode = 'files', context = 0, ignoreCase = false, limit = 100, waitForFresh: wait }, options = {}) => {
+    function: async ({ pattern, path, glob: fileGlob, outputMode = 'files', context = 0, ignoreCase, limit = 100, waitForFresh: wait }, options = {}) => {
       const ctx = vfsFor(options.experimental_context);
       if (!ctx) return fail(NOT_AVAILABLE);
       if (projectOn() && search.grepReaches({ path, glob: fileGlob })) {
-        return search.grep({ pattern, path, glob: fileGlob, outputMode, context, ignoreCase, limit, waitForFresh: wait }, ctx.vfs);
+        return search.grep({ pattern, path, glob: fileGlob, outputMode, context, ignoreCase, limit, waitForFresh: wait, signal: options.abortSignal }, ctx.vfs);
       }
       const p = normalizeVfsPath(path ?? ROOT);
       // A glob without a slash matches file names, so only one with a slash names a root.
@@ -298,7 +305,7 @@ export function createSkillFsTools({ getSnapshot, recordUse, runner, project }) 
       const sel = ctx.vfs.grepFiles({ path: p === '/' ? ROOT : p, glob: fileGlob });
       if (!sel.ok) return fail(sel.error, { pattern });
       const r = sel.files.length
-        ? await runner.search({ files: sel.files, pattern, ignoreCase, outputMode, context, limit })
+        ? await runner.search({ files: sel.files, pattern, ignoreCase: !!ignoreCase, outputMode, context, limit })
         : { ok: true, mode: 'regex', outputMode, results: [], truncated: false, total: 0 };
       if (!r.ok) return fail(r.error, { pattern });
       const results = escapeHits(r.results);
@@ -306,8 +313,10 @@ export function createSkillFsTools({ getSnapshot, recordUse, runner, project }) 
       const searchedNothing = !sel.files.length;
       const narrowed = (p !== '/' && p !== ROOT) || !!fileGlob;
       const noMatches = searchedNothing ? notes().nothingSearched : narrowed ? notes().narrowed : `No matches. ${notes().skillsOnly}`;
-      const result = ok(results.length ? `${results.length} results.` : noMatches, {
-        ...complete(),
+      const hint = searchedNothing ? hintFor(p) : '';
+      const result = ok(results.length ? `${results.length} results.` : `${noMatches}${hint ? ` ${hint}` : ''}`, {
+        // Nothing was searched, so nothing is "complete".
+        ...(searchedNothing ? {} : complete()),
         pattern,
         outputMode,
         mode: r.mode,

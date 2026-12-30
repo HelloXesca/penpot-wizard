@@ -3,7 +3,8 @@
 // status (answerStatus) and the real glob tool over two agents' skills. After every step it checks
 // the invariants of the model against a reference kept from the fake content, not from the index:
 //   clean_means_fresh, complete_is_fresh, unsearched_flagged, unread_flagged, reasons_exact,
-//   skills_private, no_silent_create.
+//   skills_private, no_silent_create (the card is due while a source searched in this turn is out of date).
+// Long writes (marked at their start and end only) run over reads.
 // Covers FR-2.1, FR-2.2, FR-2.4, FR-2.5 (late changes), FR-2.6, FR-2.12 (the decision), FR-3.1 and the
 // unconnected-library part of FR-3.2.
 // Half the runs read the file alone, as built now, and connect and disconnect two libraries. The other
@@ -46,6 +47,7 @@ function world(readsLibraries) {
   const connected = new Set(readsLibraries ? LIBS : ['l1'])
   const pending = {}
   let revn = 1
+  const write = { running: false }
   const snapshotOf = (key) => ({
     key,
     kind: key === 'project' ? 'file' : 'library',
@@ -55,6 +57,7 @@ function world(readsLibraries) {
     assets: assets({ colors: [...content[key]].sort().map((i) => colour(`${key}-${i}`, i)) }),
     unread: [],
     truncated: [],
+    ...(key === 'project' && write.running ? { writing: true } : {}),
   })
   const reader = {
     refs: () => readable.map((key) => ({ key, kind: key === 'project' ? 'file' : 'library', id: key, name: NAMES[key] })),
@@ -68,12 +71,12 @@ function world(readsLibraries) {
       return { connected: named(LIBS.filter((l) => connected.has(l))), notConnected: named(LIBS.filter((l) => !connected.has(l))) }
     },
   }
-  return { readable, content, connected, pending, reader, bump: () => { revn += 1 } }
+  return { readable, content, connected, pending, reader, write, bump: () => { revn += 1 } }
 }
 
 const witness = {
   complete: 0, dirtyOnly: 0, unconnectedOnly: 0, unreadOnly: 0, bothReasons: 0, lateChange: 0,
-  cardShown: 0, declined: 0, skippedCard: 0,
+  cardShown: 0, declined: 0, skippedCard: 0, readWhileWriting: 0,
 }
 
 const skillOf = (agent) => ({ id: agent, name: `skill-${agent}`, scope: 'user', files: { 'SKILL.md': agent } })
@@ -105,6 +108,7 @@ async function runOnce(seed) {
     if (!w.readable.includes(key) || ref[key].snapshot) return
     ref[key].snapshot = sorted(w.content[key])
     ref[key].touched = false
+    ref[key].readWhileWriting = key === 'project' && w.write.running
     index.updateStart(key)
   }
   const finish = async (key) => {
@@ -114,7 +118,8 @@ async function runOnce(seed) {
     await running
     ref[key].indexed = ref[key].snapshot
     ref[key].snapshot = null
-    ref[key].dirty = ref[key].touched
+    ref[key].dirty = ref[key].touched || ref[key].readWhileWriting
+    if (ref[key].readWhileWriting) witness.readWhileWriting += 1
     if (ref[key].touched) witness.lateChange += 1
   }
   if (w.readable.length > 1) {
@@ -126,7 +131,8 @@ async function runOnce(seed) {
 
   let chat = 1
   let noAsk = false
-  let turnIndexing = false
+  const searchedInTurn = new Set()
+  const indexing = () => [...searchedInTurn].some((k) => ref[k].dirty)
   beginSearchTurn(chat)
 
   const search = async (agent) => {
@@ -156,7 +162,7 @@ async function runOnce(seed) {
     }
     expect(paths.filter((x) => x.startsWith('/skills/')), `skills_private ${where()}`).toEqual([`/skills/skill-${agent}/SKILL.md`])
 
-    turnIndexing = outdated.length > 0
+    for (const k of searched) if (k === 'project' || ref[k].indexed) searchedInTurn.add(k)
     if (outdated.length && !notConnected.length && !unread.length) witness.dirtyOnly += 1
     if (!outdated.length && notConnected.length && !unread.length) witness.unconnectedOnly += 1
     if (!outdated.length && !notConnected.length && unread.length) witness.unreadOnly += 1
@@ -164,10 +170,10 @@ async function runOnce(seed) {
   }
 
   const create = (item, answer) => {
-    const needed = turnIndexing && !noAsk
+    const needed = indexing() && !noAsk
     const asked = needsCreateCard({ toolId: 'create-component', last: lastSearch(), noAsk })
     expect(asked, `no_silent_create ${where()}`).toBe(needed)
-    if (turnIndexing && noAsk) witness.skippedCard += 1
+    if (indexing() && noAsk) witness.skippedCard += 1
     if (asked) witness.cardShown += 1
     if (asked && answer === 'decline') {
       witness.declined += 1
@@ -179,6 +185,9 @@ async function runOnce(seed) {
   }
 
   const actions = [
+    ['writeStart', () => { if (!w.write.running) { w.write.running = true; change('project') } }],
+    ['writeChange', () => { if (w.write.running) w.content.project.add(r.pick(ITEMS)) }],
+    ['writeEnd', () => { if (w.write.running) { w.write.running = false; change('project') } }],
     ['addToFile', () => { const i = r.pick(ITEMS); w.content.project.add(i); change('project') }],
     ['removeFromFile', () => { w.content.project.delete(r.pick(ITEMS)); change('project') }],
     ['publishToLibrary', () => { const l = r.pick(LIBS); w.content[l].add(r.pick(ITEMS)); change(l) }],
@@ -192,8 +201,8 @@ async function runOnce(seed) {
     ]),
     ['search', () => search(r.pick(AGENTS))],
     ['search', () => search(r.pick(AGENTS))],
-    ['turnStart', () => { beginSearchTurn(chat); turnIndexing = false }],
-    ['newChat', () => { chat += 1; beginSearchTurn(chat); noAsk = false; turnIndexing = false }],
+    ['turnStart', () => { beginSearchTurn(chat); searchedInTurn.clear() }],
+    ['newChat', () => { chat += 1; beginSearchTurn(chat); noAsk = false; searchedInTurn.clear() }],
     ['create', () => create(r.pick(ITEMS), r.pick(['create', 'decline', 'always']))],
     ['create', () => create(r.pick(ITEMS), r.pick(['create', 'decline', 'always']))],
   ]

@@ -48,8 +48,8 @@ function dirtyOf(view, sources) {
  * @param {{ sources: { key: string, root: string, name: string, unread?: string[], truncated?: string[] }[] }} reached
  *   the sources the request reached, the file also when nothing of it is indexed yet
  * @returns {{ status: 'complete'|'partial', dirty: {source: string, name?: string, state: string, failed?: true}[],
- *   notConnected: string[], notConnectedTotal: number, listsUnreadable?: true,
- *   notRead: {source: string, name?: string, part: string, why?: string}[] }}
+ *   notConnected: string[], notConnectedTotal: number, listsUnreadable?: true, listsNotRead?: true,
+ *   librariesNotReadTotal?: number, notRead: {source: string, name?: string, part: string, why?: string}[] }}
  */
 export function answerStatus(view, { sources }) {
   const lists = view.state?.lists ?? { phase: 'never', connected: [], notConnected: [] };
@@ -58,7 +58,9 @@ export function answerStatus(view, { sources }) {
   const own = (view.sources ?? []).find((s) => s.kind === 'file')?.id;
   const open = lists.notConnected.filter((l) => l.id !== own);
   const notConnected = open.slice(0, MAX_NAMES).map((l) => shownName(l.name));
-  const listsUnreadable = lists.phase === 'failed' || lists.phase === 'never';
+  // "Could not be read" is said of a read that failed, not of one nobody asked for (no turn began).
+  const listsUnreadable = lists.phase === 'failed';
+  const listsNotRead = lists.phase === 'never';
   const notRead = [];
   for (const s of sources) {
     for (const part of s.unread ?? []) notRead.push({ source: s.root, part });
@@ -66,27 +68,32 @@ export function answerStatus(view, { sources }) {
   }
   // P-1: a connected library the plugin does not read yet. Waiting does not help, so it is not "dirty".
   const searched = new Set((view.sources ?? []).filter((s) => s.kind === 'library').map((s) => s.id));
-  for (const l of lists.connected.filter((x) => !searched.has(x.id)).slice(0, MAX_NAMES)) {
+  const unread = lists.connected.filter((x) => !searched.has(x.id));
+  for (const l of unread.slice(0, MAX_NAMES)) {
     notRead.push({ source: '/libraries', name: shownName(l.name), part: 'all', why: WORDS.notSearched });
   }
-  const partial = !!(dirty.length || notConnected.length || notRead.length || listsUnreadable);
+  const partial = !!(dirty.length || notConnected.length || notRead.length || listsUnreadable || listsNotRead);
   return {
     status: partial ? 'partial' : 'complete',
     dirty,
     notConnected,
     notConnectedTotal: open.length,
     ...(listsUnreadable ? { listsUnreadable: true } : {}),
+    ...(listsNotRead ? { listsNotRead: true } : {}),
+    ...(unread.length > MAX_NAMES ? { librariesNotReadTotal: unread.length } : {}),
     notRead,
   };
 }
 
 /** The status as it goes into a payload: empty lists are left out, so a complete answer has only `status`. */
-export function statusPayload({ status, dirty, notConnected, notConnectedTotal, listsUnreadable, notRead }) {
+export function statusPayload({ status, dirty, notConnected, notConnectedTotal, listsUnreadable, listsNotRead, librariesNotReadTotal, notRead }) {
   return {
     status,
     ...(dirty.length ? { dirty } : {}),
     ...(notConnected.length ? { notConnected, notConnectedTotal } : {}),
     ...(listsUnreadable ? { listsUnreadable } : {}),
+    ...(listsNotRead ? { listsNotRead } : {}),
+    ...(librariesNotReadTotal ? { librariesNotReadTotal } : {}),
     ...(notRead.length ? { notRead } : {}),
   };
 }
@@ -106,7 +113,7 @@ function partSentences(notRead) {
 }
 
 /** Sentences for the agent. */
-export function statusText({ status, dirty, notConnected, notConnectedTotal, listsUnreadable, notRead }) {
+export function statusText({ status, dirty, notConnected, notConnectedTotal, listsUnreadable, listsNotRead, librariesNotReadTotal, notRead }) {
   const out = [`Status: ${status}.`];
   const real = dirty.filter((d) => d.source !== WORDS.lists);
   const named = (state) => real.filter((d) => d.state === state).map((d) => d.name).join(', ');
@@ -119,8 +126,9 @@ export function statusText({ status, dirty, notConnected, notConnectedTotal, lis
   out.push(...parts);
   const connected = notRead.filter((n) => n.part === 'all').map((n) => n.name);
   if (connected.length) {
+    const more = (librariesNotReadTotal ?? connected.length) - connected.length;
     out.push(
-      `Connected libraries are not searched in this version: ${connected.join(', ')}. Waiting will not help; use get-library for them if you have it.`
+      `Connected libraries are not searched in this version: ${connected.join(', ')}${more > 0 ? ` (and ${more} more)` : ''}. Waiting will not help; use get-library for them if you have it.`
     );
   }
   if (notConnected.length) {
@@ -130,6 +138,7 @@ export function statusText({ status, dirty, notConnected, notConnectedTotal, lis
     );
   }
   if (listsUnreadable) out.push('The list of libraries could not be read, so a library may be missing here.');
+  if (listsNotRead) out.push('The lists of libraries have not been read yet, so a library may be missing here.');
   if (parts.length || connected.length || notConnected.length) out.push('This does not mean that nothing exists there.');
   return out.join(' ');
 }

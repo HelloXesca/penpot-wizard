@@ -724,7 +724,8 @@ describe('SRS-23 AC-18: what glob lists, read opens and grep finds', () => {
     expect((await r.function({ path: 'brand/SKILL.md' }, by('a'))).payload.status).toBe('complete');
     expect(project.provider.load).not.toHaveBeenCalled();
     const design = await gr.function({ pattern: 'Primary' }, by('a'));
-    expect(design.payload.results.map((x) => x.path)).toEqual(['/project/colors/Brand/Primary 500.md']);
+    // SRS-23 FR-4.2: letter case is ignored in the design, so the token "color.action.primary" matches too.
+    expect(design.payload.results.map((x) => x.path)).toEqual(['/project/colors/Brand/Primary 500.md', '/project/tokens/light/color.action.primary.md']);
   });
 
   it('SRS-23 AC-18 a grep glob that names /project searches it when there is no path', async () => {

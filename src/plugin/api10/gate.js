@@ -13,7 +13,7 @@
 import { errorText, fail, pp, shapeOnCurrentPage } from './common';
 import { outerUndoOpen } from './undoDepth';
 import { beforeRequest, afterRequest } from './touched';
-import { noteProjectWrite } from '../projectAssets';
+import { beginProjectWrite, endProjectWrite } from '../projectAssets';
 import {
   checkPageWrite,
   ensureCheckpoint,
@@ -77,9 +77,9 @@ export async function runGated(type, payload, handler, meta = {}) {
   const ctx = { ensureCheckpoint, turn: getTurnState };
   const history = pp()?.history;
   const grouping = !!meta.undo && !outerUndoOpen() && typeof history?.undoBlockBegin === 'function';
-  // SRS-23 FR-2.4: every write marks the project index, before and after (a read may run between).
+  // SRS-23 FR-2.4: every write marks the project index, and counts as running until its handler ends.
   const writes = !!(meta.undo || meta.pageWrite || meta.destructive);
-  if (writes) noteProjectWrite();
+  if (writes) beginProjectWrite();
   let blockId;
   let result;
   try {
@@ -88,7 +88,7 @@ export async function runGated(type, payload, handler, meta = {}) {
   } catch (err) {
     result = fail(errorText(err));
   } finally {
-    if (writes) noteProjectWrite(meta.projectLists);
+    if (writes) endProjectWrite(meta.projectLists);
     if (grouping) {
       try {
         history.undoBlockFinish(blockId);

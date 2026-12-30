@@ -19,7 +19,7 @@ import { configureLayoutWait } from './layoutWait';
 import { configureLintPause } from './lintPause';
 import { configureTokenHandlers } from './drawHandlers/tokenHandlers';
 import { CONTENT_SAVE } from '../utils/beautyEvents';
-import { noteProjectWrite, setWriteNotifier } from './projectAssets';
+import { markScriptWrite, setWriteNotifier } from './projectAssets';
 import { isSrs23Probe, handleSrs23Probe } from './e2eSrs23Probe';
 import { isSrs34Probe, handleSrs34Probe } from './e2eSrs34Probe';
 import { TRIALS_PROBE, handleTrialsProbe } from './e2eTrialsProbe';
@@ -129,7 +129,6 @@ async function checkpointBeforeScript() {
 
 // SRS-23 FR-2.4: agents' writes (gate.js) and scripts mark the project index of the panel.
 setWriteNotifier((lists) => penpot.ui.sendMessage({ type: PluginMessageType.PROJECT_WRITE, payload: { lists } }));
-const SCRIPT_WRITES = [ClientQueryType.SCRIPT_RUN, ClientQueryType.SCRIPT_BEGIN, ClientQueryType.SCRIPT_END];
 
 penpot.ui.onMessage(async (message) => {
   const { type, messageId, payload, source } = message;
@@ -177,11 +176,7 @@ penpot.ui.onMessage(async (message) => {
     return;
   }
 
-  // A script may write through the raw API, which passes no gate: mark around the whole run.
-  const script = SCRIPT_WRITES.includes(type);
-  if (script) noteProjectWrite();
-
-  try {
+  const handle = async () => {
     if (type === ClientQueryType.GET_SELECTION) {
       responseMessage = { success: true, message: 'Current selection', payload: selectionPublisher.snapshot() };
     } else if (type === ClientQueryType.SCRIPT_CAPS) {
@@ -198,6 +193,11 @@ penpot.ui.onMessage(async (message) => {
     } else {
       responseMessage = await dispatchClientQuery(type, payload);
     }
+  };
+
+  try {
+    // A script may write through the raw API, which passes no gate: it counts as a write (SRS-23 FR-2.4).
+    await markScriptWrite(type, handle);
   } catch (err) {
     responseMessage = {
       success: false,
@@ -207,7 +207,6 @@ penpot.ui.onMessage(async (message) => {
       },
     };
   }
-  if (script) noteProjectWrite();
   const normalizedResponse = {
     source: MessageSourceName.Plugin,
     type,

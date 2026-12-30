@@ -13,9 +13,11 @@
 //      no source is left unsearched (FR-2.2, FR-2.3). Otherwise it is partial, and it names the
 //      out-of-date sources, the unconnected libraries and the connected libraries the plugin does not
 //      read in separate lists (FR-2.2, FR-2.6).
-//   C  create: an agent creates an asset in the file. After a search of this turn that found a source
-//      out of date, the user is asked first: create, do not create, or create and do not ask again in
-//      this chat (FR-2.12).
+//   W  writes: a long write or script marks the file when it begins and when it ends, and changes it in
+//      between. A read made while it runs does not leave the file clean (FR-2.4).
+//   C  create: an agent creates an asset in the file. While any source that a search of this turn
+//      reached is out of date, the user is asked first: create, do not create, or create and do not
+//      ask again in this chat (FR-2.12). A later search of the turn does not take a source away.
 //   K  skills: a search returns only the skills owned by the agent that asks (FR-3.1).
 //
 // The G_* vals are guards. All are true in the product model. Flipping one to false in a scratch
@@ -24,10 +26,9 @@
 // scripts/checkSrs23Mutants.js runs both (npm run test:formal:srs23:mutants).
 //
 // Abstractions: sources 0 (open file, always connected), 1 and 2 (libraries, connectable and
-// disconnectable). The set `readable` of sources the plugin reads is chosen once per run: the file alone
-// (what is built now: with a connected library no answer is complete) or all three (step 4). With
-// the file alone a complete answer is not reachable in the model, because library 1 starts
-// connected; in the product it is when there is no library at all. Items 1..3 per source. Four skills, owned by agent k % 2, two agents. Skills are
+// disconnectable). Chosen once per run: the set `readable` of sources the plugin reads, the file alone
+// (what is built now: with a connected library no answer is complete) or all three (step 4); and the
+// libraries connected at the start (none, one or both). Items 1..3 per source. Four skills, owned by agent k % 2, two agents. Skills are
 // fixed (they are not written in this model). Notes, names, layer tree, sizes, the read budget and
 // the result limits are not modelled. A search is one atomic step: the index is read at one instant.
 // An update reads its whole source at one instant (its start) and writes it at another (its finish).
@@ -41,7 +42,8 @@ module srs23_project_search {
   val G_REASONS      = true // FR-2.6: out-of-date sources and unconnected libraries are listed apart -> reasons_exact
   val G_LATE_CHANGE  = true // FR-2.5: an update does not clear a flag set after it started -> clean_means_fresh
   val G_UNREAD       = true // FR-2.2 (P-1): a search with a connected library that is not read is partial -> unread_flagged
-  val G_ASK          = true // FR-2.12: creating after a search that was partial for indexing needs the user's answer -> no_silent_create
+  val G_ASK          = true // FR-2.12: creating while a searched source is out of date needs the user's answer -> no_silent_create
+  val G_RUNNING      = true // FR-2.4: a read made while a write runs does not leave the file clean -> clean_means_fresh
 
   pure val FILE = 0
   pure val SOURCES = Set(0, 1, 2)
@@ -74,7 +76,9 @@ module srs23_project_search {
   var readable: Set[int]         // the sources the plugin reads; fixed for a run
   var lastUnread: Set[int]       // connected libraries the last answer names as not searched
   var trueUnread: Set[int]       // ghost: connected libraries that were not read at search time
-  var turnIndexing: bool         // the last search of this turn found a source out of date
+  var turnSearched: Set[int]     // the sources that the searches of this turn reached
+  var writing: bool              // a long write of the file is running
+  var readWhileWriting: bool     // the running update of the file read it while a write ran
   var noAsk: bool                // the user chose "do not ask again" in this chat
   var silentCreate: bool         // ghost: an asset was created without the question FR-2.12 requires
   var cardShown: bool            // ghost: the question was asked
@@ -86,11 +90,14 @@ module srs23_project_search {
 
   action init = {
    nondet read = oneOf(Set(Set(0), SOURCES))
+   nondet seen = oneOf(Set(Set(0), Set(0, 1), SOURCES))
    all {
     readable' = read,
+    writing' = false,
+    readWhileWriting' = false,
     lastUnread' = Set(),
     trueUnread' = Set(),
-    turnIndexing' = false,
+    turnSearched' = Set(),
     noAsk' = false,
     silentCreate' = false,
     cardShown' = false,
@@ -103,7 +110,7 @@ module srs23_project_search {
     snapshot' = SOURCES.mapBy(s => Set()),
     touched' = SOURCES.mapBy(s => false),
     keptDirty' = false,
-    connected' = Set(0, 1),
+    connected' = seen,
     lastStatus' = "none",
     lastFound' = Set(),
     lastMatchesTruth' = true,
@@ -137,7 +144,7 @@ module srs23_project_search {
     trueUnread' = trueUnread,
   }
   action keepCard = all {
-    turnIndexing' = turnIndexing,
+    turnSearched' = turnSearched,
     noAsk' = noAsk,
     silentCreate' = silentCreate,
     cardShown' = cardShown,
@@ -153,6 +160,8 @@ module srs23_project_search {
     building' = building,
     snapshot' = snapshot,
     keptDirty' = keptDirty,
+    writing' = writing,
+    readWhileWriting' = readWhileWriting,
   }
   // FR-2.4: every change marks its source dirty, also for an update that is already running.
   action markDirty(s: int): bool = all {
@@ -207,6 +216,8 @@ module srs23_project_search {
     snapshot' = snapshot.set(s, content.get(s)),
     touched' = touched.set(s, false),
     keptDirty' = keptDirty,
+    writing' = writing,
+    readWhileWriting' = if (s == FILE) writing else readWhileWriting,
     content' = content,
     dirty' = dirty,
     keepIndex,
@@ -214,19 +225,68 @@ module srs23_project_search {
   }
 
   // I: the update ends. The index gets what was read at the start, which may be old by now.
-  action updateFinish(s: int): bool = all {
+  action updateFinish(s: int): bool = {
+    val late = (G_LATE_CHANGE and touched.get(s)) or (G_RUNNING and s == FILE and readWhileWriting)
+    all {
     keepCard,
     readable' = readable,
     connected.contains(s),
     building.get(s),
     indexed' = indexed.set(s, snapshot.get(s)),
-    dirty' = dirty.set(s, G_LATE_CHANGE and touched.get(s)),
+    dirty' = dirty.set(s, late),
     building' = building.set(s, false),
     snapshot' = snapshot,
     touched' = touched,
-    keptDirty' = (keptDirty or (G_LATE_CHANGE and touched.get(s))),
+    keptDirty' = (keptDirty or late),
+    writing' = writing,
+    readWhileWriting' = readWhileWriting,
     connected' = connected,
     content' = content,
+    keepLast,
+    }
+  }
+
+  // W: a long write of the file. It is told when it begins and when it ends, not at each change.
+  action writeStart = all {
+    keepCard,
+    readable' = readable,
+    not(writing),
+    writing' = true,
+    readWhileWriting' = readWhileWriting,
+    markDirty(FILE),
+    content' = content,
+    building' = building,
+    snapshot' = snapshot,
+    keptDirty' = keptDirty,
+    keepIndex,
+    keepLast,
+  }
+
+  action writeChange(i: int): bool = all {
+    keepCard,
+    readable' = readable,
+    writing,
+    ITEMS.contains(i),
+    content' = content.set(FILE, content.get(FILE).union(Set(i))),
+    dirty' = dirty,
+    touched' = touched,
+    keepIndex,
+    keepUpdate,
+    keepLast,
+  }
+
+  action writeEnd = all {
+    keepCard,
+    readable' = readable,
+    writing,
+    writing' = false,
+    readWhileWriting' = readWhileWriting,
+    markDirty(FILE),
+    content' = content,
+    building' = building,
+    snapshot' = snapshot,
+    keptDirty' = keptDirty,
+    keepIndex,
     keepLast,
   }
 
@@ -282,7 +342,7 @@ module srs23_project_search {
       trueUnread' = unread,
       lastAgent' = a,
       lastSkills' = SKILLS.filter(k => not(G_SKILL_FILTER) or owner(k) == a),
-      turnIndexing' = outdated != Set(),
+      turnSearched' = turnSearched.union(searched),
       noAsk' = noAsk,
       silentCreate' = silentCreate,
       cardShown' = cardShown,
@@ -298,7 +358,7 @@ module srs23_project_search {
 
   // C: a new turn has no search yet; a new chat asks again.
   action turnStart = all {
-    turnIndexing' = false,
+    turnSearched' = Set(),
     noAsk' = noAsk,
     silentCreate' = silentCreate,
     cardShown' = cardShown,
@@ -312,7 +372,7 @@ module srs23_project_search {
   }
 
   action newChat = all {
-    turnIndexing' = false,
+    turnSearched' = Set(),
     noAsk' = false,
     silentCreate' = silentCreate,
     cardShown' = cardShown,
@@ -327,7 +387,8 @@ module srs23_project_search {
 
   // C: an agent asks to create item i in the file; `answer` is what the user says if asked.
   action create(i: int, answer: str): bool = {
-    val needed = turnIndexing and not(noAsk)
+    val indexing = turnSearched.exists(s => dirty.get(s))
+    val needed = indexing and not(noAsk)
     val asked = G_ASK and needed
     val creates = not(asked and answer == "decline")
     all {
@@ -337,8 +398,8 @@ module srs23_project_search {
       declined' = (declined or (asked and answer == "decline")),
       noAsk' = (noAsk or (asked and answer == "always")),
       silentCreate' = (silentCreate or (needed and not(asked) and creates)),
-      skippedCard' = (skippedCard or (turnIndexing and noAsk)),
-      turnIndexing' = turnIndexing,
+      skippedCard' = (skippedCard or (indexing and noAsk)),
+      turnSearched' = turnSearched,
       readable' = readable,
       content' = if (creates) content.set(FILE, content.get(FILE).union(Set(i))) else content,
       dirty' = if (creates) dirty.set(FILE, true) else dirty,
@@ -360,6 +421,7 @@ module srs23_project_search {
     disconnect(1), disconnect(2),
     search(0), search(1),
     turnStart, newChat,
+    writeStart, writeChange(2), writeChange(3), writeEnd,
     create(1, "create"), create(2, "decline"), create(3, "always"),
     create(1, "decline"), create(2, "always"), create(3, "create"),
   }
@@ -376,7 +438,7 @@ module srs23_project_search {
   // Any answer that left a connected library unread says so (FR-2.2, P-1).
   val unread_flagged = trueUnread == Set() or lastStatus == "partial"
 
-  // Nothing is created without the question after a search that found a source out of date (FR-2.12).
+  // Nothing is created without the question while a source searched in this turn is out of date (FR-2.12).
   val no_silent_create = not(silentCreate)
 
   // A search returns only the asking agent's skills (FR-3.1).
@@ -402,6 +464,7 @@ module srs23_project_search {
   val w_no_ask_skips_card = not(skippedCard)
   val w_both_reasons = not(lastOutdated != Set() and lastNotConnected != Set())
   val w_late_change = not(keptDirty)
+  val w_read_while_writing = not(readWhileWriting and building.get(FILE))
 
   val all_inv = and {
     clean_means_fresh,

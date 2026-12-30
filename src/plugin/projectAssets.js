@@ -9,17 +9,54 @@ export const MAX_ITEMS_PER_PART = 20000;
 // until the next read of the index.
 let notify = null;
 let sent = false;
+// Writes that have begun and not ended. A read made meanwhile says so (`writing`), and the panel then
+// keeps the file out of date until the message at the end brings a new read.
+let running = 0;
 
 export function setWriteNotifier(fn) {
   notify = fn;
   sent = false;
+  running = 0;
 }
 
-/** With `lists`, a library was connected: that message is always sent. */
+/** With `lists`, a library was connected: that message is always sent. It never throws. */
 export function noteProjectWrite(lists = false) {
   if (!notify || (sent && !lists)) return;
-  sent = true;
-  notify(lists);
+  try {
+    notify(lists);
+    sent = true;
+  } catch {
+    // the panel cannot be told now: the next mark tries again
+  }
+}
+
+export function beginProjectWrite() {
+  running += 1;
+  noteProjectWrite();
+}
+
+export function endProjectWrite(lists = false) {
+  running = Math.max(0, running - 1);
+  noteProjectWrite(lists);
+}
+
+/**
+ * The script messages of plugin.js. SCRIPT_RUN holds the whole run of the plugin engine, raw API
+ * writes included, so it counts as one running write, ended on every path. The QuickJS engine runs in
+ * the panel and writes only through tool messages, each counted by the gate; SCRIPT_BEGIN and
+ * SCRIPT_END only mark, so a lost SCRIPT_END cannot leave the file out of date for good.
+ */
+export async function markScriptWrite(type, handle) {
+  const run = type === 'SCRIPT_RUN';
+  const mark = type === 'SCRIPT_BEGIN' || type === 'SCRIPT_END';
+  if (run) beginProjectWrite();
+  if (mark) noteProjectWrite();
+  try {
+    return await handle();
+  } finally {
+    if (run) endProjectWrite();
+    if (mark) noteProjectWrite();
+  }
 }
 
 const errText = (e) => (e instanceof Error ? e.message : String(e));
@@ -134,7 +171,8 @@ export function handleReadProjectAssets(payload, pp = globalThis.penpot) {
   const truncated = [];
   // Read before the content, so a change made meanwhile shows as a newer number (FR-2.9).
   const info = file ? { id: file.id, name: text(file.name), revn: file.revn } : { id: '', name: '', revn: null };
-  if (payload?.only === 'revn') return { success: true, message: 'Project revision read', payload: { file: info } };
+  const writing = running > 0;
+  if (payload?.only === 'revn') return { success: true, message: 'Project revision read', payload: { file: info, writing } };
   for (const [part, read] of Object.entries(READERS)) {
     try {
       const lost = { any: false };
@@ -147,5 +185,5 @@ export function handleReadProjectAssets(payload, pp = globalThis.penpot) {
       parts[part] = { error: errText(e) };
     }
   }
-  return { success: true, message: 'Project assets read', payload: { file: info, parts, truncated, ms: Date.now() - started } };
+  return { success: true, message: 'Project assets read', payload: { file: info, writing, parts, truncated, ms: Date.now() - started } };
 }
