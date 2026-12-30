@@ -115,4 +115,26 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
       server.kill()
     }
   })
+
+  it.each([['Orchestrate stages 0 and 1', 'orchestrator'], ['Plan part 1.1', 'plan'], ['Code part 1.2', 'code'], ['Fix review findings', 'code'], ['Review the test build', 'review'], ['Trial U-3 in Penpot', 'trial'], ['Test SRS-24 in Penpot', 'test'], ['List open Penpot checks', 'test'], ['Look around', 'other']])('puts "%s" in the %s block', (name, role) => {
+    expect(py('-c', 'import sys,logs;print(logs.role(sys.argv[1]))', name).trim()).toBe(role)
+  })
+
+  it('counts a quiet orchestrator as active while its agent works, and not after it finished', () => {
+    const dir = join(state, 'logs/session/subagents')
+    mkdirSync(dir, { recursive: true })
+    const j = JSON.parse(readFileSync(join(state, 'progress.json'), 'utf8'))
+    j.started = '2026-01-01T09:00'
+    writeFileSync(join(state, 'progress.json'), JSON.stringify(j))
+    const line = (ms, content) => JSON.stringify({ type: 'assistant', timestamp: new Date(Date.now() - ms).toISOString(), message: { content } }) + '\n'
+    const say = [{ type: 'text', text: 'Hi' }]
+    writeFileSync(join(dir, 'agent-o.meta.json'), '{"description":"Orchestrate stage 1"}')
+    writeFileSync(join(dir, 'agent-o.jsonl'), line(3600e3, say))
+    writeFileSync(join(dir, 'agent-c.meta.json'), '{"description":"Code part 1","parentAgentId":"o"}')
+    writeFileSync(join(dir, 'agent-c.jsonl'), line(1000, say))
+    const active = () => Object.fromEntries(JSON.parse(py('-c', 'import json,logs;print(json.dumps(logs.collect()))')).agents.map((a) => [a.id, a.active]))
+    expect(active()).toEqual({ o: true, c: true })
+    writeFileSync(join(dir, 'agent-c.jsonl'), line(1000, [{ type: 'tool_use', name: 'SubagentHandback', input: {} }]))
+    expect(active()).toEqual({ o: false, c: false })
+  })
 })
