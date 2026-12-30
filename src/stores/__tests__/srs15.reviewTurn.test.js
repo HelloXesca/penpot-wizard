@@ -243,7 +243,7 @@ describe('SRS-15 AC-23, SRS-20 AC-8 the review picture (FR-21.10, FR-7)', () => 
 
   it('SRS-20 AC-8: attachPicture false (the default) still makes the picture; one guardrail picture, no look-at, nothing stored', async () => {
     await review()
-    expect(R.picture).toHaveBeenCalledWith(expect.objectContaining({ shapeIds: ['s1', 's2'], keys: ['k1', 'k2'] }), { deadline: expect.any(Number) })
+    expect(R.picture).toHaveBeenCalledWith(expect.objectContaining({ shapeIds: ['s1', 's2'], keys: ['k1', 'k2'] }), { deadline: expect.any(Number), signal: expect.any(AbortSignal) })
     expect(imageParts(streams[1].messages)).toEqual([{ type: 'image', image: 'B64', mediaType: 'image/png' }])
     const last = streams[1].messages[streams[1].messages.length - 1]
     expect(last.role).toBe('user')
@@ -251,6 +251,13 @@ describe('SRS-15 AC-23, SRS-20 AC-8 the review picture (FR-21.10, FR-7)', () => 
     expect(last.content[0].text).toContain('PIC TEXT')
     expect(JSON.stringify(added)).not.toContain('B64')
     expect(budget.getTurnBudgetUse()).toMatchObject({ guardrailPictures: 1, lookAts: 0 })
+  })
+
+  it('SRS-20 AC-19: a picture with parts left out for time names them in the review message (FR-7.6)', async () => {
+    R.picture.mockResolvedValue({ ok: true, base64: 'B64', mediaType: 'image/png', text: 'PIC TEXT', missing: ['Card', 'Button'] })
+    await review()
+    expect(imageParts(streams[1].messages)).toHaveLength(1)
+    expect(lastText(streams[1].messages)).toContain('PIC TEXT\nNot in the picture (no time): "Card", "Button".')
   })
 
   it('SRS-20 AC-8: the model does not read images: text with the reason, no picture, no budget', async () => {

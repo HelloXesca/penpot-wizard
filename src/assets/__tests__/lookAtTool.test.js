@@ -10,7 +10,8 @@ vi.mock('@/stores/settingsStore', async (importOriginal) => {
 
 import { $availableModels } from '@/stores/settingsStore';
 import { $previewImages, clearPreviewImages } from '@/stores/previewImagesStore';
-import { resetTurnBudget, getTurnBudgetUse } from '@/stores/turnBudget';
+import { resetTurnBudget, getTurnBudgetUse, isPictureSlow } from '@/stores/turnBudget';
+import { makeReviewPicture } from '@/stores/beautyReview';
 import { handleLookAt } from '@/plugin/lookAtHandlers';
 import { lookAt, lookAtToModelOutput, lookAtTools, makeLookAtPicture, clearLookAtCache, LOOK_AT_LIMIT } from '../tools/lookAtTool';
 import { setLookAtCanvasFactory } from '@/utils/lookAtCanvas';
@@ -356,10 +357,12 @@ describe('SRS-20 AC-19 a picture with a time limit (FR-7.6, FR-7.7)', () => {
       send.mockReset();
       const t0 = Date.now();
       const starts = slow(rand, t0);
-      let doneAt;
-      const r = await picture({ deadline: t0 + 10_500 }).then((v) => { doneAt = v; return v; });
+      let finished;
+      const p = makeLookAtPicture(input, { deadline: t0 + 10_500 }).then((v) => { finished = Date.now() - t0; return v; });
+      await vi.advanceTimersByTimeAsync(60_000);
+      const r = await p;
       expect(starts.every((t) => t < 10_500)).toBe(true);
-      expect(r).toBe(doneAt);
+      expect(finished).toBeLessThanOrEqual(10_500);
       expect(r.summary.shapes.length + (r.missing?.length ?? 0)).toBe(6);
     }
   });
@@ -374,7 +377,7 @@ describe('SRS-20 AC-19 a picture with a time limit (FR-7.6, FR-7.7)', () => {
     slow(() => 2400);
     const part = await ask('t1', 10_000);
     expect(part.picture.missing).toEqual(['Screen']); // surroundings: 5 exports for the 6 parts, 4 fit
-    expect(withPictureLine('T', part)).toBe(`T\nNot in the picture (no time): ${part.picture.missing.join(', ')}.`);
+    expect(withPictureLine('T', part)).toBe('T\nNot in the picture (no time): "Screen".');
 
     send.mockClear();
     slow(() => 13_000);
@@ -391,6 +394,51 @@ describe('SRS-20 AC-19 a picture with a time limit (FR-7.6, FR-7.7)', () => {
     resetTurnBudget();
     slow(() => 100);
     expect((await ask('t5', 5000)).picture.missing).toBeUndefined();
+  });
+
+  it('Stop: no export starts after it, on the tool path and on the review path', async () => {
+    for (const [slot, make] of [['turn', undefined], ['end', (o) => makeReviewPicture({ shapeIds: ids, keys: [] }, o)]]) {
+      send.mockClear();
+      slow(() => 2400);
+      const stop = new AbortController();
+      let res;
+      guardrailPictureFor({ shapeIds: ids, slot, toolCallId: `stop-${slot}`, signal: stop.signal, make }).then((r) => { res = r; });
+      await vi.advanceTimersByTimeAsync(3000);
+      stop.abort();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(res).toEqual({ reason: REASONS.FAILED });
+      expect(exportsSent()).toBe(2);
+    }
+    expect(isPictureSlow()).toBe(false);
+  });
+
+  it('the review picture: parts in time with the others named, and too slow passed on (the real makeReviewPicture)', async () => {
+    const ask = async () => {
+      const p = makeReviewPicture({ shapeIds: ids, keys: [] }, { deadline: Date.now() + 10_500 });
+      await vi.advanceTimersByTimeAsync(60_000);
+      return p;
+    };
+    slow(() => 2400);
+    const part = await ask();
+    expect(part.base64).toBeTruthy();
+    expect(part.missing).toEqual(['Screen']);
+    expect(exportsSent()).toBe(4);
+    send.mockImplementation(async (_type, payload) => {
+      if (payload.step === 'inspect') await after(11_000);
+      return handleLookAt(payload);
+    });
+    expect(await ask()).toMatchObject({ ok: false, timedOut: true });
+  });
+
+  it('parts ready but the sheet not drawn within 12 s: no picture, and the next check does not try (FR-7.7)', async () => {
+    const f = fakeCanvasFactory().factory;
+    setLookAtCanvasFactory({ ...f, decode: async (...a) => { await after(13_000); return f.decode(...a); } });
+    slow(() => 100);
+    let res;
+    guardrailPictureFor({ shapeIds: ids, slot: 'turn', toolCallId: 'draw' }).then((r) => { res = r; });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(res).toEqual({ reason: REASONS.TIMEOUT });
+    expect(isPictureSlow()).toBe(true);
   });
 
   it('inspect takes the whole time: no export at all, reported as too slow', async () => {

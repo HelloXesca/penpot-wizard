@@ -30,9 +30,9 @@ export function pictureParts(items, max = PICTURE_PARTS) {
 
 export const clearGuardrailPictureCache = () => { cache.clear(); };
 
-async function defaultMake(shapeIds, keys, deadline) {
+async function defaultMake(shapeIds, keys, limits) {
   const { makeLookAtPicture } = await import('@/assets/tools/lookAtTool');
-  return makeLookAtPicture({ shapeIds, context: 'surroundings', overlays: ['findings'] }, { findingKeys: keys, deadline });
+  return makeLookAtPicture({ shapeIds, context: 'surroundings', overlays: ['findings'] }, { findingKeys: keys, ...limits });
 }
 
 /**
@@ -55,7 +55,7 @@ export async function guardrailPictureFor({ shapeIds, keys = null, slot, toolCal
       onAbort = () => resolve('failed');
       if (signal?.aborted) return resolve('failed');
       signal?.addEventListener?.('abort', onAbort);
-      Promise.resolve().then(() => (make ? make({ deadline }) : defaultMake(shapeIds, keys, deadline))).then((r) => resolve(r), () => resolve('failed'));
+      Promise.resolve().then(() => (make ? make({ deadline, signal }) : defaultMake(shapeIds, keys, { deadline, signal }))).then((r) => resolve(r), () => resolve('failed'));
     });
     clearTimeout(timer);
     signal?.removeEventListener?.('abort', onAbort);
@@ -76,7 +76,7 @@ export async function guardrailPictureFor({ shapeIds, keys = null, slot, toolCal
 }
 
 /** FR-7.6: the parts a picture does not hold, in one line, or ''. */
-export const missingLine = (picture) => (picture?.missing?.length ? `Not in the picture (no time): ${picture.missing.join(', ')}.` : '');
+export const missingLine = (picture) => (picture?.missing?.length ? `Not in the picture (no time): ${picture.missing.map((n) => `"${n}"`).join(', ')}.` : '');
 
 /** Adds the "No picture" line to a block's text when there is a reason, or the line about missing parts. */
 export function withPictureLine(text, res) {

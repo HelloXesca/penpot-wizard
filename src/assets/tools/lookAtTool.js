@@ -50,16 +50,17 @@ function within(promise, ms) {
 /**
  * SRS-20 FR-7.6: one export per message, so the parts finished in time can be kept. A part after the first starts
  * only when the slowest one so far would still end by `deadline`, so no export is started that the caller will not
- * wait for. The first is not cut short here: the caller's own limit covers it.
+ * wait for. The first is not cut short here: the caller's own limit covers it. No export starts once `signal`
+ * is aborted (the user pressed Stop).
  * @returns {Promise<object>} the export reply; jobs without an image in it were left out for time
  */
-async function exportInTime(jobs, deadline) {
+async function exportInTime(jobs, deadline, signal) {
   const images = [];
   let slowest = 0;
   for (const job of jobs) {
     const t = Date.now();
     const left = deadline - t;
-    if (left <= 0 || (images.length && slowest > left)) break;
+    if (signal?.aborted || left <= 0 || (images.length && slowest > left)) break;
     const sent = step({ step: 'export', exports: [job] });
     const res = images.length ? await within(sent, left) : await sent;
     if (!res) break;
@@ -83,7 +84,7 @@ export async function makeLookAtPicture(input, opts = {}) {
   }
 }
 
-async function pictureOf(input, { textOnly = false, findingKeys = null, frame = null, deadline = null } = {}) {
+async function pictureOf(input, { textOnly = false, findingKeys = null, frame = null, deadline = null, signal = null } = {}) {
   const shapeIds = [...new Set(input?.shapeIds ?? [])];
   const context = input?.context ?? 'surroundings';
   const overlays = input?.overlays ?? [];
@@ -130,7 +131,7 @@ async function pictureOf(input, { textOnly = false, findingKeys = null, frame = 
   const jobs = new Map();
   for (const c of cells) if (!c.error) jobs.set(`${c.target.id}@${c.view.scale}`, { id: c.target.id, scale: c.view.scale });
   const exports = [...jobs.values()];
-  const exported = deadline === null ? await step({ step: 'export', exports }) : await exportInTime(exports, deadline);
+  const exported = deadline === null ? await step({ step: 'export', exports }) : await exportInTime(exports, deadline, signal);
   if (!exported?.success) return fail(exported?.message || 'Could not export the shapes');
   const factory = getLookAtCanvasFactory();
   const images = new Map();

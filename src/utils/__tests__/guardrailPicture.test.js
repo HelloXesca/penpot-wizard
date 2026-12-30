@@ -32,7 +32,7 @@ describe('guardrailPictureFor', () => {
     const r = await G.guardrailPictureFor({ ...base, shapeIds: ['a', 'b'] })
     expect(r.picture).toBe(OK)
     expect(makeLookAtPicture).toHaveBeenCalledTimes(1)
-    expect(makeLookAtPicture).toHaveBeenCalledWith({ shapeIds: ['a', 'b'], context: 'surroundings', overlays: ['findings'] }, { findingKeys: ['k'], deadline: expect.any(Number) })
+    expect(makeLookAtPicture).toHaveBeenCalledWith({ shapeIds: ['a', 'b'], context: 'surroundings', overlays: ['findings'] }, { findingKeys: ['k'], deadline: expect.any(Number), signal: undefined })
     expect(budget.getTurnBudgetUse()).toMatchObject({ guardrailPictures: 1, lookAts: 0 })
   })
 
