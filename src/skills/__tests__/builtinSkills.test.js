@@ -13,6 +13,7 @@ import {
   __test,
 } from '../builtinSkills.js';
 import { parseSkill } from '../parseSkill.js';
+import { createSkillVfs } from '../vfs.js';
 import { buildIconLibrariesSkill, parseIconList } from '../../../scripts/buildIconLibrariesSkill.js';
 import { contrastRatio, parseStyleFile } from '../../../scripts/buildDesignStylesRag.js';
 import googleFonts from '../../../scripts/__tests__/fixtures/googleFontsChecked.json';
@@ -119,6 +120,28 @@ describe('SRS-8 AC-11: icon-libraries generator', () => {
   it('matches the committed folder (run the generator after changing the catalog)', async () => {
     const skill = await loadBuiltinSkill('builtin:icon-libraries');
     expect(skill.files).toEqual(files);
+  });
+
+  it('names search paths that the skill tools find', async () => {
+    const skill = await loadBuiltinSkill('builtin:icon-libraries');
+    const vfs = createSkillVfs([skill]);
+    const styles = catalog.libraries.flatMap((l) => l.styles.map((s) => ({ library: l.id, style: s.id })));
+    let named = 0;
+    for (const [file, text] of Object.entries(skill.files).filter(([f]) => f.endsWith('.md'))) {
+      // every code span that points into the name lists
+      for (const [, raw] of text.matchAll(/`([^`\s]*\bnames(?:\/[^`\s]*)?)`/g)) {
+        named++;
+        const paths = raw.includes('<')
+          ? styles
+            .map((s) => raw.replace('<library>', s.library).replace('<style>', s.style))
+            .filter((p) => raw.includes('<library>') || styles.some((s) => p.endsWith(`/${s.library}-${s.style}.txt`)))
+          : [raw];
+        expect(paths.length, `${file}: ${raw}`).toBeGreaterThan(0);
+        for (const p of paths) expect(vfs.grepFiles({ path: p }).files.length, `${file}: ${p}`).toBeGreaterThan(0);
+      }
+    }
+    // the folder and the pattern in SKILL.md; the pattern and one path per style in the library files
+    expect(named).toBe(2 + catalog.libraries.length + styles.length);
   });
 
   it('marks libraries that need credit', () => {
