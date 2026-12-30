@@ -12,7 +12,7 @@
     "dev:penpot": "vite build -c vite.config.plugin.js && npm run check:plugin && NODE_ENV='development' vite build --watch",
     "build": "vite build -c vite.config.plugin.js && npm run check:plugin && vite build",
     "build:e2e": "node scripts/buildE2E.js",
-    "preview:e2e": "vite preview --outDir dist-e2e --port 5175 --strictPort",
+    "preview:e2e": "node scripts/previewE2E.js",
     "check:plugin": "node scripts/checkPluginBundle.js",
     "check:traceability": "node scripts/checkTraceability.js",
     "check:readme": "node scripts/checkReadme.js",
@@ -28,7 +28,7 @@
     "test:ui": "vitest --ui",
     "generate:icon-lists": "node scripts/generateIconLists.js",
     "test:all": "vitest run && eslint . --quiet && npm run build && npm run check:traceability && npm run check:readme && npm run test:formal",
-    "test:formal": "quint typecheck specs/quint/srs3_code_mode.qnt && quint typecheck specs/quint/srs3_hardening.qnt && quint typecheck specs/quint/srs3_orchestration.qnt && quint run specs/quint/srs3_code_mode.qnt --invariant=all_inv --max-samples=3000 --max-steps=20 && quint run specs/quint/srs3_hardening.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && quint run specs/quint/srs3_orchestration.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && npm run test:formal:srs3-probe && npm run test:formal:srs1 && npm run test:formal:srs4 && npm run test:formal:srs5 && npm run test:formal:srs6 && npm run test:formal:srs7 && npm run test:formal:srs8 && npm run test:formal:srs10 && npm run test:formal:srs11 && npm run test:formal:srs12 && npm run test:formal:srs13 && npm run test:formal:srs14 && npm run test:formal:srs15 && npm run test:formal:srs16 && npm run test:formal:srs17 && npm run test:formal:srs18 && npm run test:formal:srs19 && npm run test:formal:srs20 && npm run test:formal:srs21 && npm run test:formal:srs22 && npm run test:formal:srs23 && npm run test:formal:srs24 && npm run test:formal:srs25 && npm run test:formal:srs26 && npm run test:formal:srs27 && npm run test:formal:srs28 && npm run test:formal:srs29 && npm run test:formal:srs30 && npm run test:formal:srs31 && npm run test:formal:srs32 && npm run test:formal:srs33",
+    "test:formal": "quint typecheck specs/quint/srs3_code_mode.qnt && quint typecheck specs/quint/srs3_hardening.qnt && quint typecheck specs/quint/srs3_orchestration.qnt && quint run specs/quint/srs3_code_mode.qnt --invariant=all_inv --max-samples=3000 --max-steps=20 && quint run specs/quint/srs3_hardening.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && quint run specs/quint/srs3_orchestration.qnt --invariant=all_inv --max-samples=5000 --max-steps=25 && npm run test:formal:srs3-probe && npm run test:formal:srs1 && npm run test:formal:srs4 && npm run test:formal:srs5 && npm run test:formal:srs6 && npm run test:formal:srs7 && npm run test:formal:srs8 && npm run test:formal:srs10 && npm run test:formal:srs11 && npm run test:formal:srs12 && npm run test:formal:srs13 && npm run test:formal:srs14 && npm run test:formal:srs15 && npm run test:formal:srs16 && npm run test:formal:srs17 && npm run test:formal:srs18 && npm run test:formal:srs19 && npm run test:formal:srs20 && npm run test:formal:srs21 && npm run test:formal:srs22 && npm run test:formal:srs23 && npm run test:formal:srs24 && npm run test:formal:srs25 && npm run test:formal:srs26 && npm run test:formal:srs27 && npm run test:formal:srs28 && npm run test:formal:srs29 && npm run test:formal:srs30 && npm run test:formal:srs31 && npm run test:formal:srs32 && npm run test:formal:srs33 && npm run test:formal:srs34",
     "test:formal:srs3-probe": "quint typecheck specs/quint/srs3_probe_retry.qnt && quint run specs/quint/srs3_probe_retry.qnt --invariant=all_inv --max-samples=5000 --max-steps=30",
     "test:formal:srs1": "quint typecheck specs/quint/srs1_analytics.qnt && quint run specs/quint/srs1_analytics.qnt --invariant=all_inv --max-samples=3000 --max-steps=20",
     "test:formal:srs4": "quint typecheck specs/quint/srs4_ai_setup.qnt && quint run specs/quint/srs4_ai_setup.qnt --invariant=all_inv --max-samples=5000 --max-steps=25",
@@ -62,7 +62,8 @@
     "test:formal:srs30": "quint typecheck specs/quint/srs30_seo_follow_up.qnt && quint test specs/quint/srs30_seo_follow_up.qnt && quint run specs/quint/srs30_seo_follow_up.qnt --invariant=all_inv --max-samples=5000 --max-steps=40",
     "test:formal:srs31": "cd specs/lean/srs31 && lake build",
     "test:formal:srs32": "node scripts/genSrs32LeanData.js --check && cd specs/lean/srs32 && lake build",
-    "test:formal:srs33": "cd specs/lean/srs33 && lake build"
+    "test:formal:srs33": "cd specs/lean/srs33 && lake build",
+    "test:formal:srs34": "quint typecheck specs/quint/srs34_parallel_build.qnt && quint test specs/quint/srs34_parallel_build.qnt --backend=typescript && quint run specs/quint/srs34_parallel_build.qnt --backend=typescript --invariant=all_inv --max-samples=3000 --max-steps=40 && quint typecheck specs/quint/srs34_stream_updates.qnt && quint run specs/quint/srs34_stream_updates.qnt --backend=typescript --invariant=all_inv --max-samples=5000 --max-steps=40 && quint typecheck specs/quint/srs34_fast_edit.qnt && quint test specs/quint/srs34_fast_edit.qnt --backend=typescript && quint run specs/quint/srs34_fast_edit.qnt --backend=typescript --invariant=all_inv --max-samples=10000 --max-steps=25"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.18",

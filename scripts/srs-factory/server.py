@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Progress page, this computer only: http://localhost:5190"""
+import http.server,os,subprocess,sys,json,logs
+from paths import HERE as D,REPO
+PORT=int(os.environ.get('SRS_FACTORY_PORT') or 5190)
+HOSTS={f'localhost:{PORT}',f'127.0.0.1:{PORT}'}
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(s):
+        # Another website must not reach this page through a name that points to this computer.
+        if s.headers.get('Host') not in HOSTS:b,c,k=b'Forbidden','text/plain',403
+        elif s.path=='/':b,c,k=open(D+'/index.html','rb').read(),'text/html; charset=utf-8',200
+        elif s.path=='/icon.svg':b,c,k=open(REPO+'/public/icon.svg','rb').read(),'image/svg+xml',200
+        elif s.path=='/logs':
+            try:b,c,k=json.dumps(logs.collect()).encode(),'application/json',200
+            except Exception:b,c,k=b'{}','application/json',500
+        elif s.path=='/data':
+            r=subprocess.run([sys.executable,D+'/status.py','--json'],capture_output=True);b,c,k=(r.stdout,'application/json',200) if r.returncode==0 else (b'{}','application/json',500)
+        else:b,c,k=b'Not found','text/plain',404
+        s.send_response(k);s.send_header('Content-Type',c);s.send_header('Cache-Control','no-store');s.end_headers();s.wfile.write(b)
+    def log_message(s,*a):pass
+http.server.ThreadingHTTPServer(('127.0.0.1',PORT),H).serve_forever()

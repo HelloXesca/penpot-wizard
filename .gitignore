@@ -33,3 +33,6 @@ benchmark-results/
 
 # SRS-20 FR-13.3 export output
 /guardrail-rules.json
+
+# Python caches of scripts/srs-factory
+__pycache__/
