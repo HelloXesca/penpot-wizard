@@ -75,7 +75,7 @@ Checked by hand in Penpot on 2026-12-30 (build 16:14:56Z of `93ccae0`):
 | Check | Result |
 |---|---|
 | a) Right corner (D-1) | Pass. The button is 32 x 32 px, from x 432 to 464 in a 480 px panel, and also in the right corner at 320 px |
-| b) Buttons after the real animation | The buttons come back in the right order after about 0.3 s. **Fail for the title:** after closing with a click and a still pointer it stays "Close settings" until the pointer moves (`src/components/Chat/Header/Header.jsx`, about line 56) |
+| b) Buttons after the real animation | The buttons come back in the right order after about 0.3 s. **Fail for the title:** after closing with a click and a still pointer it stays "Close settings" until the pointer moves (`src/components/Chat/Header/Header.jsx`, about line 56). *Repaired since; checked again the same day: passes* |
 | c) Title when the header moves under a still pointer | Pass. Settings was opened with a key press while the pointer rested on the header |
 | d) Real Enter and Space | Pass. Both open Settings, focus goes to "Close settings" and the ring is visible |
 

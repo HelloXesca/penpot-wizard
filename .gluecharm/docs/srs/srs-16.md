@@ -3,7 +3,7 @@
 **Document ID:** SRS-16
 **Title:** A cascade of requests to one decision model (TypeSafe Jev or OpenAI GPT-6 Luna, never both) that looks at a picture of what the agent drew and judges what the beauty linter's formulas cannot measure (focal point, clutter, grouping, whether a measured "problem" is visible at all), and gives its judgements to the agent as suggestions, in the same way as the linter's measurements (SRS-15)
 **Version:** 0.5 (as built, 2026-12-20)
-**Status:** Implemented (P1 to P5), merged to `main` (PR #22, `305c3ac`); the judge is off by default. Aligned with SRS-15 v0.8, SRS-14 v0.4 and SRS-17 v0.1. D-1 and D-2 decided (product owner, 2026-12-19). D-2a to D-11 to decide. S-1 run on 2026-12-30: request shapes and slugs confirmed with real keys, with three findings, all repaired since (§8.1); two were checked again in Penpot, the OpenAI key message was not. S-3 sizes run. S-2: only its probes, no labels by people (§8.2), so the judge stays off by default. Checks in Penpot run on 2026-12-30 (§8.4). Formal models re-checked (§10)
+**Status:** Implemented (P1 to P5), merged to `main` (PR #22, `305c3ac`); the judge is off by default. Aligned with SRS-15 v0.8, SRS-14 v0.4 and SRS-17 v0.1. D-1 and D-2 decided (product owner, 2026-12-19). D-2a to D-11 to decide. S-1 run on 2026-12-30: request shapes and slugs confirmed with real keys, with three findings, all repaired since (§8.1); two were checked again in Penpot, the OpenAI key message was not. S-3 sizes run. S-2: only its probes, no labels by people (§8.2), so the judge stays off by default. Checks in Penpot run on 2026-12-30 (§8.4): V-1 fails (the agent never called the judge), V-2 and V-5 pass partly, V-10 not run, the others pass. Formal models re-checked (§10)
 **Last updated:** 2026-12-20
 **Depends on:** SRS-15 v0.8 (beauty linter, suggestions, `look-at`, Guardrails tab; on `main`), SRS-14 v0.4 (cost ledger and prices; on `main`), SRS-17 (more lint rules; on `main`), SRS-12 (selection), SRS-4 (provider keys)
 
@@ -472,7 +472,7 @@ A J-1 plus J-2 request (23 questions, a real screen) is 4,800 to 5,300 tokens wi
 **Findings.**
 1. **Luna on OpenRouter refuses good pictures now and then.** The same request was refused 15 times out of 73 (about 1 in 5; 5 of 13 from the panel, 10 of 60 outside) with 400 "This request requires moderation, and image moderation is not available on this endpoint". It does not depend on the address (`alpha` or `v1`) or on naming the provider. FR-4.3 ends a run at the first failed request, so with 2 requests about a third of the runs would stop, and with 8 about five in six. Luna on OpenAI and Jev were never refused for this. Proposed: repeat a request once or twice after exactly this answer. Until then Luna on OpenRouter should not be offered as the judge.
 2. **Jev refuses a picture with a side under 280 px** (279 refused, 280 accepted). FR-4.1 and `PICTURE_MIN` in `src/utils/judgePicture.js` say 256. Proposed: 280 for both judges.
-3. **A wrong OpenAI key looks like a broken network.** The 401 of `/v1/decisions` has no `access-control-allow-origin`, so the panel sees "Failed to fetch". `/v1/models` does send it, so the key check in Settings is not affected. 
+3. **A wrong OpenAI key looks like a broken network.** The 401 of `/v1/decisions` has no `access-control-allow-origin`, so the panel sees "Failed to fetch". `/v1/models` does send it, so the key check in Settings is not affected.
 
 **Repaired since (PR 66).** The results above are those of the trial.
 
