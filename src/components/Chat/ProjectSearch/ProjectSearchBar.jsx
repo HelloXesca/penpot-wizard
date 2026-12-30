@@ -15,6 +15,15 @@ import styles from './ProjectSearchBar.module.css'
 /** A first build shorter than this shows no line, so that nothing flickers. */
 export const PROGRESS_DELAY_MS = 300
 
+const STATUS_ID = 'project-search-status'
+
+/** A button that goes away leaves the focus on the message box, or on the status while the box is off. */
+function focusBack() {
+  const box = document.querySelector('textarea')
+  if (box && !box.disabled) box.focus()
+  else document.getElementById(STATUS_ID)?.focus()
+}
+
 const nameOf = (source) => (source.kind === 'file' ? PROGRESS_TEXTS.thisFile : source.name)
 
 /**
@@ -35,25 +44,43 @@ function ProjectSearchBar({ covered = false }) {
   )
 }
 
-/** The text counts as shown once it is on a visible page with nothing over it (FR-5.4). */
+/** After the browser has painted, so that a panel opened in the same commit is already over the chat. */
+function afterPaint(run) {
+  let timer = null
+  const frame = requestAnimationFrame(() => {
+    timer = setTimeout(run, 0)
+  })
+  return () => {
+    cancelAnimationFrame(frame)
+    clearTimeout(timer)
+  }
+}
+
+/** The text counts as shown once it is painted, on a visible page with nothing over it (FR-5.4). */
 function PrivacyNotice({ covered }) {
   const value = useStore($projectPrivacy)
   const closed = value === 'closed-1'
   useEffect(() => {
     if (closed || covered) return undefined
+    let cancel = () => {}
     const seen = () => {
-      if (document.visibilityState === 'visible') markPrivacyShown()
+      cancel()
+      cancel = afterPaint(() => {
+        if (document.visibilityState === 'visible') markPrivacyShown()
+      })
     }
     seen()
     document.addEventListener('visibilitychange', seen)
-    return () => document.removeEventListener('visibilitychange', seen)
+    return () => {
+      cancel()
+      document.removeEventListener('visibilitychange', seen)
+    }
   }, [closed, covered])
   if (closed) return null
 
   const close = () => {
     closePrivacyNotice()
-    // the button goes away: the focus moves to the message box
-    document.querySelector('textarea')?.focus()
+    focusBack()
   }
   return (
     <section className={styles.privacy} role="region" aria-labelledby="project-search-privacy">
@@ -69,7 +96,8 @@ function PrivacyNotice({ covered }) {
 function Progress() {
   const { sources } = useStore($projectIndex)
   const building = sources.filter((s) => s.phase === 'indexing' && !s.indexed)
-  const failed = sources.filter((s) => s.phase === 'failed')
+  // while a retry is pending there is nothing for the user to do
+  const failed = sources.filter((s) => s.phase === 'failed' && !s.retrying)
   const busy = building.length > 0
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -82,7 +110,7 @@ function Progress() {
   }, [busy])
 
   return (
-    <div className={styles.status}>
+    <div className={styles.status} id={STATUS_ID} tabIndex={-1}>
       {/* always present, so that a screen reader announces what appears in it */}
       <div role="status">
         {busy && slow && building.map((s) => (
@@ -100,7 +128,10 @@ function Progress() {
           type="button"
           className={styles.button}
           aria-label={`${PROGRESS_TEXTS.retry}: ${nameOf(s)}`}
-          onClick={() => retryIndex(s.key)}
+          onClick={() => {
+            retryIndex(s.key)
+            focusBack()
+          }}
         >
           {PROGRESS_TEXTS.retry}
         </button>

@@ -7,7 +7,7 @@ import { requestApproval } from '@/stores/approvalStore';
 import { getCreateWithoutAsking, setCreateWithoutAsking } from '@/stores/conversationsMetadataStore';
 import { stripInvisible } from '@/skills/text';
 import { isIndexing, WORDS } from './status.js';
-import { lastSearch, turnConversationId } from './turn.js';
+import { lastSearch, turnConversationId, waitForSearched } from './turn.js';
 import { CARD_TEXTS } from './uiTexts.js';
 
 export const CREATE_ASSET_TOOL_IDS = new Set([
@@ -65,8 +65,9 @@ function reason(last) {
   return sources
     .map((d) => {
       const name = d.source === '/project' ? 'This file' : d.name;
+      // past tense: the card may wait for the user while the index catches up
       if (d.failed) return `${name} could not be indexed`;
-      return d.state === WORDS.indexing ? `${name} is still being indexed` : `${name} has changed since it was last indexed`;
+      return d.state === WORDS.indexing ? `${name} was still being indexed` : `${name} had changed since it was last indexed`;
     })
     .join(' and ');
 }
@@ -76,12 +77,22 @@ export const createSummary = (toolId, input, last) => `${question(toolId, input)
 export const DECLINED_CREATE_MESSAGE =
   'The user chose not to create this, so nothing was created. Do not create it another way. Tell the user what you left out.';
 
+const declined = () => ({ success: false, message: DECLINED_CREATE_MESSAGE, payload: { declined: true } });
+
 /** Wraps a tool's execute so that it asks first when needed. Other tools are returned unchanged. */
 export function withCreateCheck(toolId, execute) {
   if (!CREATE_ASSET_TOOL_IDS.has(toolId)) return execute;
   return async (input, options) => {
     const conversationId = turnConversationId();
-    const last = lastSearch();
+    const noAsk = getCreateWithoutAsking(conversationId);
+    let last = lastSearch();
+    if (needsCreateCard({ toolId, last, noAsk })) {
+      // What made a source out of date is often the agent's own last write: give the index the time
+      // of waitForFresh first, and ask only about what is still out of date then.
+      await waitForSearched(options?.abortSignal);
+      if (options?.abortSignal?.aborted) return declined();
+      last = lastSearch();
+    }
     if (needsCreateCard({ toolId, last, noAsk: getCreateWithoutAsking(conversationId) })) {
       const answer = await requestApproval({
         toolId,
@@ -93,7 +104,7 @@ export function withCreateCheck(toolId, execute) {
         denyLabel: CARD_TEXTS.deny,
         alwaysLabel: CARD_TEXTS.always,
       });
-      if (!answer) return { success: false, message: DECLINED_CREATE_MESSAGE, payload: { declined: true } };
+      if (!answer) return declined();
       if (answer === 'always') setCreateWithoutAsking(conversationId);
     }
     return execute(input, options);

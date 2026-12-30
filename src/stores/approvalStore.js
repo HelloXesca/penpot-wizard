@@ -38,10 +38,14 @@ export function requestApproval({ toolId, summary, input, signal, title, approve
   });
 }
 
-/** The user's answer from the chat. 'always' counts only for a card that offers it. */
+/**
+ * The user's answer from the chat. 'always' counts only for a card that offers it, and answers the
+ * other cards that offer it too: they are of the same turn, so of the same chat (SRS-23 FR-2.12).
+ */
 export const respondToApproval = (id, answer) => {
   const offered = $pendingApprovals.get().find((r) => r.id === id)?.alwaysLabel;
-  settle(id, offered && answer === 'always' ? 'always' : Boolean(answer));
+  if (!offered || answer !== 'always') return settle(id, Boolean(answer));
+  for (const request of $pendingApprovals.get().filter((r) => r.alwaysLabel)) settle(request.id, 'always');
 };
 
 /** Declines everything still waiting (for example when the conversation changes). */

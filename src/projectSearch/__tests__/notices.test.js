@@ -70,3 +70,15 @@ describe('SRS-23 FR-5.3: libraries left out', () => {
     })
   })
 })
+
+describe('SRS-23 FR-5.2: handed-over replies and many libraries', () => {
+  it('SRS-23 AC-13: the searches kept from a handed-over reply count, and a later clean one clears them', () => {
+    expect(of({ ...reply('m1'), searchCalls: [partial()] })).toEqual({ m1: { partial: ['this file'] } })
+    expect(of({ ...reply('m1', clean), searchCalls: [partial()] })).toEqual({})
+  })
+
+  it('SRS-23 FR-5.3: connected libraries beyond the names given are counted', () => {
+    const payload = { notRead: [{ source: '/libraries', name: 'A', part: 'all' }], librariesNotReadTotal: 24 }
+    expect(of(reply('m1', partial(payload))).m1).toEqual({ unreadLibraries: ['A'], unreadMore: 23 })
+  })
+})

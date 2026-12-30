@@ -15,6 +15,12 @@ describe('SRS-23 FR-1.4: appendTurnContext', () => {
     expect(out.content).toEqual([{ type: 'text', text: 'x' }, { type: 'text', text: '<a/>' }])
   })
 
+  it.each(['system', 'assistant'])('SRS-23 AC-10: never joins a %s message: the blocks get a user message of their own', (role) => {
+    const messages = [{ role, content: 'x' }]
+    expect(appendTurnContext(messages, ['<a/>'])).toEqual([{ role, content: 'x' }, { role: 'user', content: '<a/>' }])
+    expect(messages).toHaveLength(1)
+  })
+
   it('SRS-23 AC-12: without blocks the messages are returned as they are', () => {
     const messages = [{ role: 'user', content: 'x' }]
     expect(appendTurnContext(messages, [])).toBe(messages)

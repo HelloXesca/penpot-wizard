@@ -62,6 +62,7 @@ import { beginProjectTurn, privacyShown, projectIndex } from './projectIndexStor
 import { projectSearchOn } from '@/projectSearch/switch';
 import { turnSummary } from '@/projectSearch/summary';
 import { appendTurnContext } from '@/utils/turnContext';
+import { isSkillToolId } from '@/skills/toolIds';
 import { resetTurnBudget } from './turnBudget';
 import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, commitReview, makeReviewPicture, rootTurnIdFor } from './beautyReview';
 import { triggerLint } from './beautyLintStore';
@@ -230,13 +231,14 @@ const reviewPictureFor = (review, signal) => guardrailPictureFor({
 /**
  * SRS-23 FR-1.4, FR-5.4: starts project search for a turn and returns the context blocks of the turn.
  * The summary is taken before the turn starts its reads, so it holds the library names read last.
- * Nothing is summarised before the privacy text has been shown.
+ * Nothing is summarised before the privacy text has been shown, nor for the greeting. The automatic
+ * review belongs to the user's turn, so it keeps what that turn searched (FR-2.12).
  */
-function beginProject(conversationId) {
+function beginProject(conversationId, { greeting, review }) {
   let summary = '';
   try {
-    if (privacyShown() && projectSearchOn()) summary = turnSummary(projectIndex.view());
-    beginProjectTurn({ conversationId });
+    if (!greeting && privacyShown() && projectSearchOn()) summary = turnSummary(projectIndex.view());
+    beginProjectTurn({ conversationId, keepSearches: review });
   } catch (error) {
     // project search never holds up the chat
     console.error('Project search did not start for this turn:', error);
@@ -291,7 +293,10 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
       sticky: conversationId ? getStickySkills(conversationId) : [],
     });
     setTurnSkills(snapshot);
-    turn.context = beginProject(conversationId);
+    turn.context = beginProject(conversationId, {
+      greeting: role === 'system' && text === GREETING_SYSTEM_MESSAGE,
+      review: !!review,
+    });
     if (snapshot?.invoked) recordSkillUse({ ...snapshot.invoked, by: 'user' });
     // SRS-10 FR-2.6, FR-9.4: the plugin keeps the page context and the checkpoint per turn.
     notifyPluginTurn(ClientQueryType.TURN_BEGIN, {
@@ -318,6 +323,20 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
     settle();
   }
 }
+
+/** The file-tool calls of a reply, those of sub-agents included. */
+const searchCallsOf = (toolCalls) =>
+  (toolCalls ?? []).flatMap((c) => [...(isSkillToolId(c.toolName) ? [c] : []), ...searchCallsOf(c.toolCalls)]);
+
+/**
+ * SRS-23 FR-5.2, FR-5.3: a reply that is handed over is not stored. Its searches are kept for the
+ * notices of the answer that follows.
+ */
+function keepSearches(turn, message) {
+  const calls = searchCallsOf(message?.toolCalls);
+  if (calls.length) turn.searchCalls = [...(turn.searchCalls ?? []), ...calls];
+}
+const keptSearches = (turn) => (turn.searchCalls?.length ? { searchCalls: turn.searchCalls.splice(0) } : {});
 
 /**
  * Internal: adds a message (user or system) and streams the assistant's response. A handoff
@@ -437,7 +456,7 @@ async function streamTurn(role, text, hidden, turn) {
       const handoff = getPendingHandoff();
       if (handoff) {
         clearPendingHandoff();
-        finalizeStreaming();
+        keepSearches(turn, finalizeStreaming());
         setActiveAgent(handoff.agentId);
         return streamTurn('system', handoff.handoffContent, false, turn);
       }
@@ -447,6 +466,7 @@ async function streamTurn(role, text, hidden, turn) {
         const messageContent = cancelMessage.content || '';
         addMessageToActive({
           role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark, // SRS-7: shown in the agent badge
+          ...keptSearches(turn),
           agentId: cancelMessage.agentId ?? activeAgentId,
           content: messageContent + '\n\n⚠️ _Stopped by you._',
           toolCalls: cancelMessage.toolCalls
@@ -480,6 +500,7 @@ async function streamTurn(role, text, hidden, turn) {
 
       addMessageToActive({
         role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark,
+        ...keptSearches(turn),
         agentId: finalMessage.agentId ?? activeAgentId,
         content,
         toolCalls: finalMessage.toolCalls,
@@ -509,7 +530,7 @@ async function streamTurn(role, text, hidden, turn) {
       const handoff = getPendingHandoff();
       if (handoff) {
         clearPendingHandoff();
-        finalizeStreaming(); // Discard current message, don't add to conversation
+        keepSearches(turn, finalizeStreaming()); // Discard current message, don't add to conversation
         setActiveAgent(handoff.agentId);
         return streamTurn('system', handoff.handoffContent, true, turn);
       }
@@ -519,6 +540,7 @@ async function streamTurn(role, text, hidden, turn) {
         const messageContent = cancelMessage.content || '';
         addMessageToActive({
           role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark,
+          ...keptSearches(turn),
           agentId: cancelMessage.agentId ?? activeAgentId,
           content: messageContent + '\n\n⚠️ _Stopped by you._',
           toolCalls: cancelMessage.toolCalls
@@ -549,6 +571,7 @@ async function streamTurn(role, text, hidden, turn) {
 
     addMessageToActive({
       role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark,
+      ...keptSearches(turn),
       content,
       toolCalls: finalMessage?.toolCalls,
       errorType: errorInfo.type

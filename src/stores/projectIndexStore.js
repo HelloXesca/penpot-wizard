@@ -9,7 +9,7 @@ import { PRIVACY_REFUSED } from '@/projectSearch/search';
 import { bindPluginSignals } from '@/projectSearch/signals';
 import { createLiveReader } from '@/projectSearch/source';
 import { projectSearchOn } from '@/projectSearch/switch';
-import { beginSearchTurn } from '@/projectSearch/turn';
+import { beginSearchTurn, turnConversationId } from '@/projectSearch/turn';
 
 export const $projectIndex = atom({ sources: [], lists: { phase: 'never', connected: [], notConnected: [] } });
 /** '' (not shown), 'shown-1' (displayed) or 'closed-1' ("Got it"). */
@@ -33,8 +33,8 @@ export const projectIndex = createProjectIndex({
   onChange: (state) => $projectIndex.set(state),
 });
 
-export function beginProjectTurn({ conversationId } = {}) {
-  beginSearchTurn(conversationId);
+export function beginProjectTurn({ conversationId, keepSearches = false } = {}) {
+  if (!(keepSearches && turnConversationId() === (conversationId ?? null))) beginSearchTurn(conversationId);
   projectIndex.beginTurn();
 }
 

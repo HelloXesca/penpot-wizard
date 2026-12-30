@@ -95,7 +95,8 @@ function Chat() {
         <StorageNotice />
         <CodeModeNotice />
         <ToolApproval />
-        <ProjectSearchBar covered={panelOpen} />
+        {/* SRS-23 FR-5.4: without a connection Settings opens over the chat, so nothing is read yet */}
+        <ProjectSearchBar covered={panelOpen || !isConnected} />
         <Footer />
       </div>
       

@@ -38,6 +38,7 @@ function ofReply(searches) {
   const unconnected = new Set();
   const unread = new Set();
   let unnamed = 0;
+  let unreadMore = 0;
   let listsUnreadable = false;
   for (const s of searches) {
     const now = (s.dirty ?? []).filter((d) => d.source !== WORDS.lists);
@@ -47,23 +48,26 @@ function ofReply(searches) {
     for (const d of now) dirty.set(d.source, shown(d.name ?? d.source));
     for (const name of s.notConnected ?? []) unconnected.add(shown(name));
     unnamed = Math.max(unnamed, (s.notConnectedTotal ?? 0) - (s.notConnected?.length ?? 0));
-    for (const n of s.notRead ?? []) if (n.part === 'all' && n.name) unread.add(shown(n.name));
+    const named = (s.notRead ?? []).filter((n) => n.part === 'all' && n.name);
+    for (const n of named) unread.add(shown(n.name));
+    unreadMore = Math.max(unreadMore, (s.librariesNotReadTotal ?? 0) - named.length);
     if (s.listsUnreadable) listsUnreadable = true;
   }
-  return { partial: [...dirty.values()], unconnected: [...unconnected], unnamed, unread: [...unread], listsUnreadable };
+  return { partial: [...dirty.values()], unconnected: [...unconnected], unnamed, unread: [...unread], unreadMore, listsUnreadable };
 }
 
 /**
  * @param {Array<{ id: string, role: string, hidden?: boolean, toolCalls?: object[] }>} messages
  * @returns {Map<string, { partial?: string[], unconnected?: { names: string[], total: number },
- *   listsUnreadable?: true, unreadLibraries?: string[] }>} only the messages with a notice
+ *   listsUnreadable?: true, unreadLibraries?: string[], unreadMore?: number }>} only the messages with a notice
  */
 export function noticesFor(messages) {
   const out = new Map();
   const announced = { unconnected: new Set(), unread: new Set(), lists: false };
   for (const message of messages ?? []) {
     if (message.role !== 'assistant' || message.hidden) continue;
-    const searches = callsOf(message.toolCalls).map(searchStatus).filter(Boolean);
+    // searchCalls: the searches of a reply that was handed over before it was stored
+    const searches = callsOf([...(message.searchCalls ?? []), ...(message.toolCalls ?? [])]).map(searchStatus).filter(Boolean);
     if (!searches.length) continue;
     const found = ofReply(searches);
     const notice = {};
@@ -76,6 +80,7 @@ export function noticesFor(messages) {
     const unread = found.unread.filter((n) => !announced.unread.has(n));
     if (unread.length) {
       notice.unreadLibraries = unread;
+      if (found.unreadMore) notice.unreadMore = found.unreadMore;
       for (const n of unread) announced.unread.add(n);
     }
     if (found.listsUnreadable && !announced.lists) {

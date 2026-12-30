@@ -1,6 +1,7 @@
 // SRS-23 FR-1.4, FR-5.4, AC-12: the project summary of a turn. Real: conversationActionsStore,
 // projectIndexStore. Mocked as in srs12.turn.test.js.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import './beautyMemoryStorage'
 
 const calls = []
 const sent = []
@@ -33,15 +34,16 @@ vi.mock('@/stores/activeConversationStore', async () => {
   return {
     $activeConversationId: atom('conv'), $activeConversationFull: atom({ id: 'conv' }),
     $activeConversationMessages: atom([]), setReviewClaimer: () => {}, patchMessageReviews: () => {}, // SRS-24 FR-10
-    loadActiveConversation: vi.fn(), clearActiveConversation: vi.fn(),
+    loadActiveConversation: vi.fn(), clearActiveConversation: vi.fn(), getKeptConversationIds: () => [], forgetConversation: vi.fn(),
     addMessageToActive: (m) => { added.push(m); return `id${added.length}` }, getActiveMessages: () => added.map((x) => ({ ...x })),
   }
 })
 const turnModels = []
 let aborting = []
 let handoff = null
+let finished = []
 vi.mock('@/stores/streamingMessageStore', () => ({
-  $streamingMessage: { get: () => null }, startStreaming: vi.fn(), finalizeStreaming: () => null, isStreaming: () => false,
+  $streamingMessage: { get: () => null }, startStreaming: vi.fn(), finalizeStreaming: () => finished.shift() ?? null, isStreaming: () => false,
   setPendingAction: vi.fn(), clearPendingAction: vi.fn(), getPendingAction: vi.fn(), cancelStreamingWithMessage: vi.fn(),
   setStreamingError: vi.fn(), createAbortController: () => new AbortController(), clearAbortController: vi.fn(),
   isStreamAborting: () => aborting.shift() || false, resetAbortFlag: vi.fn(),
@@ -68,6 +70,14 @@ vi.mock('openai', () => ({
 }))
 
 const toPlugin = []
+// the automatic review after a turn (SRS-15): only when a test asks for one
+let reviewDue = null
+vi.mock('@/stores/beautyReview', () => ({
+  beginSuggestionTurn: vi.fn(), endReviewTurn: vi.fn(), cancelReview: vi.fn(), commitReview: vi.fn(), makeReviewPicture: vi.fn(),
+  rootTurnIdFor: (id) => id,
+  endSuggestionTurn: async () => { const r = reviewDue; reviewDue = null; return r },
+}))
+vi.mock('@/utils/guardrailPicture', () => ({ guardrailPictureFor: async () => ({}) }))
 vi.mock('@/utils/pluginUtils', () => ({
   sendMessageToPlugin: vi.fn(async (type) => {
     toPlugin.push(type)
@@ -79,7 +89,9 @@ vi.mock('@/utils/pluginUtils', () => ({
   }),
 }))
 
-const { sendUserMessage } = await import('@/stores/conversationActionsStore')
+const { sendUserMessage, sendSystemMessage, createNewConversation } = await import('@/stores/conversationActionsStore')
+const turn = await import('@/projectSearch/turn')
+const { noticesFor } = await import('@/projectSearch/notices')
 const settings = await import('@/stores/settingsStore')
 const project = await import('@/stores/projectIndexStore')
 const { setProjectSearchOn } = await import('@/projectSearch/switch')
@@ -111,5 +123,65 @@ describe('SRS-23 AC-12: nothing is sent or read before the privacy text', () => 
     // neither stored nor added to an older message
     expect(added.map((m) => m.content)).toEqual(['hello', 'again'])
     expect(sent.at(-1)[0].content).toBe('hello')
+  })
+})
+
+const staleStatus = { status: 'partial', dirty: [{ source: '/project', name: 'this file', state: 'may be out of date' }] }
+const grepCall = { toolCallId: 't1', toolName: 'grep', input: { pattern: 'x' }, output: { success: true, payload: staleStatus } }
+const inSystem = () => sent.at(-1).filter((m) => m.role === 'system').map((m) => m.content).join()
+
+describe('SRS-23 FR-1.4: turns that do not end in the user message', () => {
+  beforeEach(async () => {
+    project.markPrivacyShown()
+    await vi.waitFor(() => expect(project.$projectIndex.get().sources[0].phase).toBe('clean'))
+    added.length = 0; sent.length = 0; calls.length = 0; finished = []; handoff = null; aborting = []
+  })
+
+  it('SRS-23 AC-10: a system message keeps its text, and the summary comes as a user message', async () => {
+    await sendSystemMessage('note', true)
+    expect(inSystem()).toBe('note')
+    expect(sent.at(-1).at(-1)).toMatchObject({ role: 'user', content: expect.stringMatching(/^<project-assets/) })
+  })
+
+  it('SRS-23 FR-1.4: the greeting has no summary', async () => {
+    await createNewConversation('a')
+    expect(JSON.stringify(sent.at(-1))).not.toContain('<project-assets')
+    expect(calls.at(-1)).not.toHaveProperty('turnContext')
+  })
+
+  it('SRS-23 AC-13: a handoff is one turn, keeps the searches, and its summary is in a user message', async () => {
+    const begin = vi.spyOn(project.projectIndex, 'beginTurn')
+    aborting = [true]
+    handoff = { agentId: 'b', handoffContent: 'over to you' }
+    finished = [{ toolCalls: [{ toolCallId: 'p', toolName: 'send-query-to-agent', toolCalls: [grepCall] }] }, { content: 'done' }]
+    await sendUserMessage('hand over')
+    expect(sent).toHaveLength(2)
+    expect(begin).toHaveBeenCalledTimes(1)
+    expect(inSystem()).toBe('over to you')
+    expect(sent.at(-1).at(-1)).toMatchObject({ role: 'user', content: expect.stringMatching(/^<project-assets/) })
+    const answer = added.at(-1)
+    expect(answer.searchCalls).toEqual([grepCall])
+    expect([...noticesFor([{ ...answer, id: 'm' }]).values()]).toEqual([{ partial: ['this file'] }])
+    begin.mockRestore()
+  })
+
+  it('SRS-23 FR-2.12: the automatic review keeps what the user turn searched', async () => {
+    let inReview
+    onFirstStream = () => turn.noteSearch(staleStatus)
+    agent.instance.stream.mockImplementationOnce(async ({ messages, experimental_context }) => {
+      sent.push(messages); calls.push(experimental_context); turn.noteSearch(staleStatus)
+      return { fullStream: (async function* () {})() }
+    }).mockImplementationOnce(async ({ messages, experimental_context }) => {
+      sent.push(messages); calls.push(experimental_context); inReview = turn.lastSearch()
+      return { fullStream: (async function* () {})() }
+    })
+    reviewDue = { text: 'review this', shapeIds: [], keys: [], count: 1 }
+    await sendUserMessage('draw')
+    expect(sent).toHaveLength(2)
+    expect(inReview?.dirty).toHaveLength(1)
+    expect(inSystem()).toContain('review this')
+    expect(inSystem()).not.toContain('<project-assets')
+    await sendUserMessage('next')
+    expect(turn.lastSearch()).toBeNull()
   })
 })

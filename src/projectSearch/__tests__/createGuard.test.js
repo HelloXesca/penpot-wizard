@@ -66,7 +66,7 @@ describe('SRS-23 FR-2.12: the three answers', () => {
     const request = await card()
     expect(request).toMatchObject({
       title: 'A similar one may already exist',
-      summary: 'Create component "Date picker"? This file is still being indexed, so a similar one may exist.',
+      summary: 'Create component "Date picker"? This file was still being indexed, so a similar one may exist.',
       denyLabel: 'Do not create',
       approveLabel: 'Create',
       alwaysLabel: 'Create, and do not ask again in this chat',
@@ -123,6 +123,45 @@ describe('SRS-23 FR-2.12: the three answers', () => {
   })
 })
 
+describe('SRS-23 FR-2.12: the wait before the question, and cards already waiting', () => {
+  const file = { key: 'project', root: '/project', name: '' }
+  const viewOf = (dirty) => () => ({ sources: [], state: { sources: { project: { dirty, indexed: true } }, lists: { phase: 'done', connected: [], notConnected: [] } } })
+  const searched = (waitForFresh, state) =>
+    noteSearch(indexing, { sources: [file], view: () => viewOf(state.dirty)(), waitForFresh })
+
+  it('SRS-23 AC-19(3): no card when the index catches up, for example after the agent own write', async () => {
+    const state = { dirty: true }
+    const wait = vi.fn(async () => { state.dirty = false })
+    searched(wait, state)
+    await ask()
+    expect(wait).toHaveBeenCalledOnce()
+    expect(run).toHaveBeenCalledOnce()
+    expect($pendingApprovals.get()).toEqual([])
+  })
+
+  it('SRS-23 AC-19(3): the card after the wait when the source is still not up to date; Stop during the wait declines', async () => {
+    const state = { dirty: true }
+    searched(async () => false, state)
+    const running = ask()
+    respondToApproval((await card()).id, false)
+    await running
+    const stop = new AbortController()
+    searched(async () => stop.abort(), state)
+    expect((await ask('create-component', {}, { abortSignal: stop.signal })).success).toBe(false)
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('SRS-23 AC-19(3): "do not ask again" also answers the cards already waiting', async () => {
+    noteSearch(indexing)
+    const both = Promise.all([ask('create-component', { name: 'a' }), ask('create-tokens-set', { name: 'b' })])
+    await vi.waitFor(() => expect($pendingApprovals.get()).toHaveLength(2))
+    respondToApproval($pendingApprovals.get()[0].id, 'always')
+    await both
+    expect(run).toHaveBeenCalledTimes(2)
+    expect($pendingApprovals.get()).toEqual([])
+  })
+})
+
 describe('SRS-23 FR-2.12: what the card says', () => {
   it.each([
     ['duplicate-component', {}, 'Copy a component?'],
@@ -134,7 +173,7 @@ describe('SRS-23 FR-2.12: what the card says', () => {
     ['create-design-system', { name: 'Acme' }, 'Create design system "Acme"?'],
     ['promote-to-library', { colors: [{ name: 'Accent' }] }, 'Create library styles "Accent"?'],
   ])('SRS-23 FR-2.12: %s', (toolId, input, question) => {
-    expect(createSummary(toolId, input, stale)).toBe(`${question} This file has changed since it was last indexed, so a similar one may exist.`)
+    expect(createSummary(toolId, input, stale)).toBe(`${question} This file had changed since it was last indexed, so a similar one may exist.`)
   })
 
   it('SRS-23 FR-2.12: a failed index is said to be so, and names are one line of at most 80 characters', () => {

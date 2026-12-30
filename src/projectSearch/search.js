@@ -115,7 +115,11 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
     ok(`${NOTHING_MATCHES_PATH} ${rootHint(asked) || DESIGN_ROOTS}`, { ...payload, [listKey]: [], searched: [] });
   /** What the card remembers of a search: the sources reached, read again when a creation is asked for. */
   const note = (status, reached) =>
-    noteSearch(status, { sources: reached, ...(provider.view ? { view: () => provider.view() } : {}) });
+    noteSearch(status, {
+      sources: reached,
+      ...(provider.view ? { view: () => provider.view() } : {}),
+      ...(provider.waitForFresh ? { waitForFresh: (signal) => provider.waitForFresh(undefined, signal) } : {}),
+    });
 
   const noLibraries = (loaded, roots, payload) =>
     roots.includes('/libraries') && !loaded.tree.sources.some((s) => s.kind === 'library')

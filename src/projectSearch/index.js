@@ -13,7 +13,7 @@
  * @property {(ref: SourceRef) => Promise<'same'|'changed'>} [check] FR-2.8, step 4
  *
  * @typedef {{ key: string, kind: string, name: string, phase: 'waiting'|'indexing'|'clean'|'stale'|'failed',
- *   dirty: boolean, indexed: boolean, building: boolean, firstBuildMs?: number, error?: string,
+ *   dirty: boolean, indexed: boolean, building: boolean, firstBuildMs?: number, error?: string, retrying?: true,
  *   progress?: {done: number, total?: number} }} SourceState
  * @typedef {{ phase: 'never'|'reading'|'done'|'failed', connected: {id: string, name: string}[],
  *   notConnected: {id: string, name: string}[] }} ListsState
@@ -107,6 +107,7 @@ export function createProjectIndex({
     building: r.building,
     ...(r.firstBuildMs === undefined ? {} : { firstBuildMs: r.firstBuildMs }),
     ...(r.failed ? { error: r.failed } : {}),
+    ...(r.retrying ? { retrying: true } : {}),
     ...(r.building && r.progress ? { progress: r.progress } : {}),
   });
 

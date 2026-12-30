@@ -22,7 +22,7 @@ export const PRIVACY_TEXTS = Object.freeze({
   button: 'Got it', // draft, owner's review
   // Settings only
   covered:
-    'In this version agents search the open file\u2019s components, colours, typographies and tokens. Connected libraries, screens and comments are not searched yet.', // draft, owner's review
+    'In this version agents search the open file\u2019s components, colours, typographies and tokens. Connected libraries, screens and comments are not searched yet. The names of libraries connected to this file, or available to connect, are sent to your AI provider too.', // draft, owner's review
 });
 
 const capital = (name) => name.charAt(0).toUpperCase() + name.slice(1);
@@ -49,7 +49,10 @@ export const NOTICE_TEXTS = Object.freeze({
     return `Not searched: ${names.join(', ')}. Connect ${names.length === 1 ? 'this library to make it' : 'these libraries to make them'} searchable.`; // draft, owner's review
   },
   showAll: (n) => `Show all ${n}`, // draft, owner's review
+  // the search gives twenty names at most, so with more the button does not say "all"
+  showMore: (n) => `Show ${n} names`, // draft, owner's review
   showFewer: 'Show fewer', // draft, owner's review
   listsUnreadable: 'The list of libraries could not be read, so a library may not have been searched.', // draft, owner's review
-  unreadLibraries: (names) => `Connected libraries are not searched yet: ${names.join(', ')}. Agents can still use them with the library tools.`, // draft, owner's review
+  unreadLibraries: (names, more = 0) =>
+    `Connected libraries are not searched yet: ${names.join(', ')}${more ? ` and ${more} more` : ''}. Agents can still use them with the library tools.`, // draft, owner's review
 });

@@ -9,21 +9,25 @@ import { answerStatus, WORDS } from './status.js';
 let conversation = null;
 let searched = new Map(); // source root -> { source, view } or { entry }
 let any = false;
+let wait = null;
 
 export function beginSearchTurn(conversationId) {
   conversation = conversationId ?? null;
   searched = new Map();
   any = false;
+  wait = null;
 }
 
 /**
  * A glob or grep that reached the design.
  * @param {object} status its status (status.js answerStatus)
- * @param {{ sources?: object[], view?: () => object }} [now] the sources reached, and the view of the
- *   index as it is at any later time. Without them the status itself is remembered.
+ * @param {{ sources?: object[], view?: () => object, waitForFresh?: (signal?: AbortSignal) => Promise<boolean> }} [now]
+ *   the sources reached, the view of the index as it is at any later time, and its wait. Without the
+ *   view the status itself is remembered.
  */
-export function noteSearch(status, { sources, view } = {}) {
+export function noteSearch(status, { sources, view, waitForFresh } = {}) {
   any = true;
+  if (waitForFresh) wait = waitForFresh;
   if (view) for (const source of sources ?? []) searched.set(source.root, { source, view });
   else for (const entry of status?.dirty ?? []) if (entry.source !== WORDS.lists) searched.set(entry.source, { entry });
 }
@@ -36,5 +40,10 @@ export function lastSearch() {
   );
   return { status: dirty.length ? 'partial' : 'complete', dirty };
 }
+
+/** Waits for the index that was searched to catch up (at most its usual limit, or until Stop). */
+export const waitForSearched = async (signal) => {
+  await wait?.(signal);
+};
 
 export const turnConversationId = () => conversation;

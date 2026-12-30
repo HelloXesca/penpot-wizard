@@ -6,13 +6,13 @@ import styles from './SearchNotices.module.css'
 /** SRS-23 FR-5.2, FR-5.3: what the searches of one reply missed, under its text. */
 function SearchNotices({ notice }) {
   if (!notice) return null
-  const { partial, unconnected, listsUnreadable, unreadLibraries } = notice
+  const { partial, unconnected, listsUnreadable, unreadLibraries, unreadMore } = notice
   return (
     <div className={styles.notices}>
       {partial && <p role="note" className={styles.notice}>{NOTICE_TEXTS.partial(partial)}</p>}
       {unconnected && <Unconnected {...unconnected} />}
       {listsUnreadable && <p role="note" className={styles.notice}>{NOTICE_TEXTS.listsUnreadable}</p>}
-      {unreadLibraries && <p role="note" className={styles.notice}>{NOTICE_TEXTS.unreadLibraries(unreadLibraries)}</p>}
+      {unreadLibraries && <p role="note" className={styles.notice}>{NOTICE_TEXTS.unreadLibraries(unreadLibraries, unreadMore)}</p>}
     </div>
   )
 }
@@ -27,7 +27,7 @@ function Unconnected({ names, total }) {
       <span>{NOTICE_TEXTS.unconnected(visible, total)}</span>
       {long && (
         <button type="button" className={styles.more} aria-expanded={all} onClick={() => setAll((v) => !v)}>
-          {all ? NOTICE_TEXTS.showFewer : NOTICE_TEXTS.showAll(names.length)}
+          {all ? NOTICE_TEXTS.showFewer : (total > names.length ? NOTICE_TEXTS.showMore : NOTICE_TEXTS.showAll)(names.length)}
         </button>
       )}
     </div>

@@ -33,6 +33,8 @@ let box
 const $ = (selector) => container.querySelector(selector)
 const text = () => container.textContent
 const render = (node) => act(() => root.render(node))
+/** The frame and the task after it. */
+const painted = () => act(() => new Promise((r) => setTimeout(r, 60)))
 const source = (more) => ({ key: 'project', kind: 'file', name: '', phase: 'indexing', indexed: false, ...more })
 const index = (...sources) => act(() => store.$projectIndex.set({ sources, lists: {} }))
 
@@ -54,8 +56,10 @@ afterEach(() => {
 })
 
 describe('SRS-23 FR-5.4: the privacy text', () => {
-  it('SRS-23 AC-12: a named region with the decided text, counted as shown when visible', () => {
+  it('SRS-23 AC-12: a named region with the decided text, counted as shown once painted', async () => {
     render(<ProjectSearchBar />)
+    expect(actions.markPrivacyShown).not.toHaveBeenCalled()
+    await painted()
     const region = $('[role="region"]')
     expect(document.getElementById(region.getAttribute('aria-labelledby')).textContent).toBe('Project search')
     expect(region.textContent).toContain(PRIVACY_TEXT)
@@ -63,14 +67,18 @@ describe('SRS-23 FR-5.4: the privacy text', () => {
     expect(actions.warmProjectIndex).toHaveBeenCalled()
   })
 
-  it('SRS-23 AC-12: not counted while a panel covers it or the page is hidden', () => {
-    render(<ProjectSearchBar covered />)
+  it('SRS-23 AC-12: not counted while a panel covers it or the page is hidden', async () => {
+    render(<ProjectSearchBar />)
+    render(<ProjectSearchBar covered />) // covered before the paint
+    await painted()
     expect(actions.markPrivacyShown).not.toHaveBeenCalled()
     const spy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     render(<ProjectSearchBar />)
+    await painted()
     expect(actions.markPrivacyShown).not.toHaveBeenCalled()
     spy.mockReturnValue('visible')
     act(() => document.dispatchEvent(new Event('visibilitychange')))
+    await painted()
     expect(actions.markPrivacyShown).toHaveBeenCalled()
     spy.mockRestore()
   })
@@ -104,6 +112,23 @@ describe('SRS-23 FR-5.1: progress and failure', () => {
     expect(text()).toContain('Indexing this file: 10 of 20 items.')
     index(source({ phase: 'clean', indexed: true }))
     expect(text()).toBe('')
+  })
+
+  it('SRS-23 AC-13: no failure line while a retry is pending', () => {
+    render(<ProjectSearchBar />)
+    index(source({ phase: 'failed', retrying: true }))
+    expect(text()).toBe('')
+    expect($('button')).toBeNull()
+  })
+
+  it('SRS-23 AC-13: after "Try again" the focus is on the message box, or on the status while it is off', () => {
+    render(<ProjectSearchBar />)
+    index(source({ phase: 'failed' }))
+    act(() => $('button').click())
+    expect(document.activeElement).toBe(box)
+    box.disabled = true
+    act(() => $('button').click())
+    expect(document.activeElement).toBe(document.getElementById('project-search-status'))
   })
 
   it('SRS-23 AC-13: a catch-up after an edit shows nothing', () => {
@@ -140,6 +165,15 @@ describe('SRS-23 FR-5.2, FR-5.3: the notices', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true')
   })
 
+  it('SRS-23 AC-13: more libraries than the search names: the button does not say "all", the count stays', () => {
+    const names = Array.from({ length: 20 }, (_, i) => `K${i}`)
+    render(<SearchNotices notice={{ unconnected: { names, total: 30 }, unreadLibraries: ['DS'], unreadMore: 7 }} />)
+    expect($('button').textContent).toBe('Show 20 names')
+    act(() => $('button').click())
+    expect(text()).toContain('and 10 more (30 libraries)')
+    expect(text()).toContain('Connected libraries are not searched yet: DS and 7 more.')
+  })
+
   it('SRS-23 AC-13: one library, unread lists and connected libraries', () => {
     render(<SearchNotices notice={{ unconnected: { names: ['Marketing Kit'], total: 1 }, listsUnreadable: true, unreadLibraries: ['DS'] }} />)
     expect(text()).toContain('Not searched: Marketing Kit. Connect this library to make it searchable.')
@@ -156,6 +190,8 @@ describe('SRS-23 FR-5.4: Settings', () => {
     const section = $('[aria-labelledby="project-search-title"]')
     expect(section.textContent).toContain(PRIVACY_TEXT)
     expect(section.textContent).toContain('Connected libraries, screens and comments are not searched yet.')
+    // NFR-3: what the decided text does not say
+    expect(section.textContent).toContain('The names of libraries connected to this file, or available to connect, are sent to your AI provider too.')
   })
 
   it('SRS-23 step 3: Settings has no section while project search is off', () => {
