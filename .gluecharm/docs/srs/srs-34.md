@@ -2,9 +2,10 @@
 
 **Document ID:** SRS-34
 **Title:** Less waiting between the message and the finished screens
-**Version:** 0.4
-**Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4); the baseline has not been run. The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3)
+**Version:** 0.5
+**Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3)
 **Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Not tried in Penpot: AC-13 and the times of §10 are not measured
+**Changed in 0.5:** the baseline and the answer to D-10 (§10); the record also lists the calls in order (§2.2); three free or cheap measurements of the panel (§2.2, §10)
 **Changed in 0.4:** what `agent-run` records and how the four prompts are kept (§2.2, FR-1); the order of the runs and the name of the test page (FR-1.3); columns of §10
 **Changed in 0.3:** the estimate for ten screens now covers every improvement, also workers and provider settings (§4); a test of scripts on full pages (S-9)
 **Changed in 0.2:** what other projects do with decision models and what we tried ourselves (§2.3, §2.4), fixes without the model (FR-9), edits by goal (FR-10), fast edits (FR-11), and a list of later ideas (§6.3). FR-2 to FR-8 are unchanged
@@ -56,7 +57,7 @@ The runs of 18 December are older than several fixes (Drawer in code mode, no de
 - **Scripts.** One script runs at a time. A second one waits 5 s and is then refused with `Busy` (`src/codeMode/config.js:48`, `src/codeMode/runScript.js`).
 - **Text.** Every piece of streamed text redraws the whole answer (`src/utils/streamingMessageUtils.js`). A new message redraws every message (`MessageHistory.jsx`).
 - **Knowledge base (before phase 4; FR-7 changes this).** Two searches at once load the same guide twice. Each of the two guides loads its own copy of the search model (`src/utils/ragUtils.js`). Files are unpacked with `pako`; the browser's `DecompressionStream` took 44 to 54 ms against 99 to 121 ms (Chromium in a container, 5 runs per file).
-- **Measuring.** Every `agent-run` reply of the E2E build has `speed`, one record of the first turn (`src/e2e/speedRecord.js`): the values of FR-1.1, and the number of shapes at the top of the page before and after. A speed run starts only when the page probe answers and the page's name starts with `E2E-speed`; C also needs the board "1 Dashboard", and is refused with `clean`. With `speed: 'A'` to `'D'` the reply is `{ ok, speed }` only, so it holds no message or design content, and the run is kept in the browser (last 60). `speed-summary` gives the median, every value and a line for §10; `speed-clear` empties the list. `speed-spike` checks the probe, the script queue and D's screen without a model.
+- **Measuring.** Every `agent-run` reply of the E2E build has `speed`, one record of the first turn (`src/e2e/speedRecord.js`): the values of FR-1.1, and the number of shapes at the top of the page before and after. A speed run starts only when the page probe answers and the page's name starts with `E2E-speed`; C also needs the board "1 Dashboard", and is refused with `clean`. With `speed: 'A'` to `'D'` the reply is `{ ok, speed }` only, so it holds no message or design content, and the run is kept in the browser (last 60). `speed-summary` gives the median, every value and a line for §10; `speed-clear` empties the list. The record also lists every call in order: tool, agent, start, end, size of the script and number of shapes it made, so the share of checks and repairs can be worked out. Three trial steps in `src/e2e/panelTimings.js` measure the panel: `panel-stream` (T7), `panel-chat` (T8) and `panel-greeting`. `speed-spike` checks the probe, the script queue and D's screen without a model.
 
 ### 2.3 What other projects do with decision models
 
@@ -416,7 +417,7 @@ Also an estimate:
 | D-7 | Quality decides over speed: a faster result that looks worse is not kept (NFR-3) |
 | D-8 | Fixes by code start only from the button or an agent's tool call, never by themselves |
 | D-9 | 4 sequences side by side, 20 fixes and 300 ms at most (FR-9.4) |
-| D-10 | The baseline decides whether phase 5 goes before phase 2: it does if repairs take a large part of A, B and D |
+| D-10 | The baseline decides whether phase 5 goes before phase 2: it does if repairs take a large part of A, B and D. **Measured (§10):** a large part of A and D, a small part of B. Proposed: phase 5 before phase 2 |
 | D-11 | **Fast edits may send shape names and texts to the decision model.** SRS-16 NFR-6 promises today that no names are sent. Off at first |
 | D-12 | No decision model runs a whole task step by step |
 | D-13 | Fast edits uses the decision model chosen in Models (SRS-20 FR-9.3), Luna or Jev, each with its own limits |
@@ -498,7 +499,7 @@ Test titles carry `SRS-34 AC-n`.
 | ID | Criterion | Covers | Check |
 |---|---|---|---|
 | AC-1 | `agent-run` returns every value of FR-1.1, also for shapes drawn by a script; the records hold no content; a production build has no recording code | FR-1.1, FR-1.4 | Unit tests (`agentRun.test.js`, `commandChannel.test.js`, `speedRecord.test.js`, `speedPrompts.test.js`, `scriptTimings.test.js`, `e2eSrs34Probe.test.js`), search in the build (`seedNotInBundle.test.js`) |
-| AC-2 | §10 has the baseline: 4 prompts, 3 runs each | FR-1.2, FR-1.3 | Runs in Penpot |
+| AC-2 | §10 has the baseline: 4 prompts, 3 runs each. **Met on 2026-12-30** | FR-1.2, FR-1.3 | Runs in Penpot |
 | AC-3 | A new chat shows the greeting with no model call, no hidden message and no cost entry; the user can send at once; old chats open | FR-2 | Unit and component tests |
 | AC-4 | The page block has the limits, the cleaned names and the free place of FR-3; it is missing after 300 ms; it is not stored and not in the instructions | FR-3 | Unit tests |
 | AC-5 | In the runs of A after phase 1, the first tool call is not an inspection of the page | FR-3.7 | Runs in Penpot |
@@ -529,7 +530,7 @@ Test titles carry `SRS-34 AC-n`.
 
 | Phase | Files |
 |---|---|
-| 0 | `src/e2e/agentRun.js`, `src/e2e/E2EPanel.jsx`, `src/e2e/commandChannel.js`; new `src/e2e/speedPrompts.js`, `speedRecord.js`, `scriptTimings.js`, new `src/plugin/e2eSrs34Probe.js`; `src/plugin/plugin.js`, `src/codeMode/runScript.js` (both only in the E2E build) |
+| 0 | `src/e2e/agentRun.js`, `src/e2e/E2EPanel.jsx`, `src/e2e/commandChannel.js`; new `src/e2e/speedPrompts.js`, `speedRecord.js`, `scriptTimings.js`, `panelTimings.js`, new `src/plugin/e2eSrs34Probe.js`; `src/plugin/plugin.js`, `src/codeMode/runScript.js` (both only in the E2E build) |
 | 1 | `src/stores/conversationActionsStore.js`, `StartPage.jsx`; new `src/utils/pageSummary.js` and a plugin handler; `src/utils/agentUtils.js`; `src/utils/streamingMessageUtils.js`; `MessageHistory.jsx`; `drawerAgent.js` |
 | 2 | New `src/plugin/script/scriptUi.js`; `quickjsPrelude.js`; `src/codeMode/prompt.js`; `modifierAgent.js`, `componentBuilderAgent.js` |
 | 3 | New `src/assets/tools/buildScreensTool.js` and a plugin handler; `src/codeMode/runScript.js`; the two directors; the tool call view |
@@ -620,16 +621,69 @@ npm run test:formal:srs34
 
 ## 10. Results
 
-Filled in by FR-1.3. The baseline has not been run yet; the trial runs are below the table.
+Filled in by FR-1.3. The baseline was run on 2026-12-30; the older trial runs are at the end.
 
-The rows come from the `row` text of `speed-summary`. A `+` after a cost means that the price of at least one call is not known. Failed runs are left out of the numbers.
+The rows come from the `row` text of `speed-summary` (B: worked out in the same way from the records, because one run was replaced, see below). A `+` after a cost means that the price of at least one call is not known. Failed runs are left out of the numbers.
 
 | Phase | Prompt | Model, level | First output | First shape | Total | Steps | Input / cached / output tokens | Script wait / run | Cost (USD) | Runs |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Baseline | A | | | | | | | | | |
-| Baseline | B | | | | | | | | | |
-| Baseline | C | | | | | | | | | |
-| Baseline | D | | | | | | | | | |
+| Baseline | A | gpt-6-luna, low | 1.4 s | 21.8 s | 139.3 s | 13 | 384,734 / 348,520 / 9,383 | 0.0 s / 2.9 s | 0.0127 | 3: 139.3, 160.3, 106.6 s |
+| Baseline | B | gpt-6-luna, low | 1.4 s | 86.0 s | 194.3 s | 25 | 1,411,181 / 1,282,545 / 23,688 | 0.0 s / 11.6 s | 0.0459 | 3: 197.0, 194.3, 180.2 s |
+| Baseline | C | gpt-6-luna, low | 1.4 s | none (it edits inside a board) | 168.5 s | 15 | 1,735,284 / 1,651,917 / 14,519 | 0.0 s / 1.2 s | 0.0314 | 3: 168.5, 207.0, 166.1 s |
+| Baseline | D | gpt-6-luna, low | 0.9 s | none (it repairs a board) | 144.1 s | 16 | 684,041 / 625,549 / 9,272 | 0.0 s / 2.2 s | 0.0182 | 3: 184.9, 144.1, 23.5 s |
+
+**Every value, in the order of the runs**
+
+| Prompt | First shape (s) | Steps | Input tokens | Output tokens | Cost (USD) | Findings on the page at the end |
+|---|---|---|---|---|---|---|
+| A | 21.8, 21.8, 16.6 | 14, 13, 12 | 384,734; 392,977; 284,610 | 9,383; 14,312; 8,245 | 0.0127, 0.0159, 0.0105 | 97, 116, 69 |
+| B | 86.0, 104.3, 63.6 | 25, 31, 25 | 1,561,280; 1,411,181; 1,177,124 | 24,992; 23,361; 23,688 | 0.0539, 0.0406, 0.0459 | 300 or more in each (the check stops at 300) |
+| C | none | 17, 15, 15 | 1,812,644; 1,735,284; 1,493,240 | 10,609; 19,359; 14,519 | 0.0314, 0.0366, 0.0298 | 95, 111, 68 |
+| D | none | 18, 16, 6 | 832,495; 684,041; 125,947 | 17,478; 9,272; 2,645 | 0.0246, 0.0182, 0.0043 | 12, 11, 36 |
+
+The findings are those of the page check, hints included. The layout check (`check-layout`) gave no errors and no warnings on the results of B, C3 and D, where it was asked again at the end; A1 ended with none in the run itself, and A2 and A3 were not noted.
+
+**How it was run.** Build of `d2e2979` plus the list of calls in the record, Penpot 2.20.2, Chrome on a Mac, nothing else running. File "E2E speed baseline", made for this, with one page, `E2E-speed`. Order: A, C, A, C, A, C, D, D, D, B, B, B. No run failed. Images on, AI judge off. The costs are estimates from token prices and leave out the greeting.
+
+**One run was replaced.** The second run of B left a token set in the file, so the third (154.7 s, first shape 28.5 s, $0.0384) did not start from the same state. It was left out and repeated with the file emptied. The first shape came early in it because the director did not ask the Planner and the Designer first. Its share of checks and repairs was 45%, against 16 to 20% in the runs that were kept, so "a small part of B" (below) rests on three runs.
+
+**What stands out**
+
+- **About a third of A is waiting for a picture that never comes.** With findings, `check-layout` and `beauty-check` also make a picture of the first 6 parts, with a limit of 12 s (`src/utils/guardrailPicture.js`). The plugin exports the parts one after the other (`src/plugin/lookAtHandlers.js`), at about 2.4 s each (6 parts: 14.1 s), so the limit runs out, the picture is dropped and the agent reads "No picture: it took too long". This cost 48, 48 and 36 s in the runs of A, and 24, 48 and 0 s in those of D. The failed picture also goes back into the budget, so each check waits again. It was read in the answers of the first run of A; for the others it is counted from the time (12.3 s or more). *Not repaired here.*
+- **The runs of A are slower than the trial runs of the same day** (70 to 104 s). The lost pictures may explain most of it; whether the trial runs lost pictures too is not known.
+- **B is drawn by the director, not by Drawers**, in 4 runs of 4. It writes about one script of 4,000 to 7,500 characters per screen (in two runs the first one failed and was written again), one after the other, and never calls the layout check.
+- **D varies most.** The third run took 23.5 s because it wrote only two scripts, did not check again and left 24 warnings; the other two left 3. Read the time of D together with the findings that are left.
+- **Quality to compare with (NFR-3).** In C1 the spending card ends under the tab bar, and in C2 the agent made the board 850 px high.
+
+**D-10: how much of the time goes into checks and repairs.** A step's time runs from the end of the step before it, so it includes the model's writing. The build ends with the last script that adds at least 20 shapes. What comes after it, except the closing answer, counts as check and repair, and so do earlier scripts that failed or added nothing once shapes were on the page. All of D counts.
+
+| Prompt | Checks and repairs, share of the time | Median | Median without the lost pictures |
+|---|---|---|---|
+| A | 61%, 66%, 57% | 61% (85 s of 139 s) | 41% |
+| B | 20%, 16%, 19% | 19% (35 s of 180 s) | 19% |
+| D | 97%, 98%, 91% | 97% | 97% |
+
+Repairs take a large part of A and D and a small part of B. **Recommendation:**
+
+1. Repair the lost picture first. It is small and saves at most about 36 to 48 s in A: a repaired picture still takes time to export.
+2. Then build **phase 5 before phase 2**. It takes nearly all of D, and the check and repair rounds of A.
+3. Do not let phase 3 wait for either of them. About half of B (45 to 56%) is drawing the screens, one after the other, and phase 5 hardly helps it. Planning, by the Planner and the Designer, takes another 23 to 43%, and phase 3 does not shorten that.
+
+The rule that sorts the steps is ours and simple, and three runs per prompt are few. The order is clear; the exact shares are not.
+
+**The panel, before phase 1**
+
+| Measure | Values | Median | Target |
+|---|---|---|---|
+| New chat (PenpotWizard): greeting starts to show | 1,337, 445, 682 ms | 682 ms | Under 100 ms |
+| New chat: ready to type | 2,127, 1,177, 1,304 ms | 1,304 ms | Under 100 ms |
+| Answer of 20,000 characters, 50 updates per second: panel busy | 100%, 100%, 100% (4 s of text took 4.7 to 4.8 s) | 100% | Under 40% |
+| Answer of 5,000 characters: panel busy | 40%, 37%, 36% | 37% | none |
+| Add a message to a chat of 120 | 15 values, 156 to 192 ms | about 180 ms | Under 50 ms |
+
+Measured inside Penpot with `panelTimings.js` and made-up text, so compare them with a repeat of the same steps, not with the numbers of 25 December. One of the three greetings came in Spanish, although nothing had been written in the chat.
+
+**Not measured:** other models and levels, a slower computer, and a blind comparison of the pictures (NFR-3), which needs the results of a later phase. The speed records (times and counts, no content), a log of the test steps, the pictures and the scripts are kept outside the repository, on the computer of the run.
 
 **Trial runs, 2026-12-30.** Made to try the recording, not the baseline. Level Low, `gpt-6-luna`.
 
