@@ -7,7 +7,7 @@ export const positionAdvice = (shapeType) => `
 export const parentAdvice = (shapeType) => `
   REMEMBER:
   use parentId to place the ${shapeType} inside a board, group, or component.
-  use parentIndex to define the index at which the ${shapeType} will be inserted in the parent, higher values appear on top of lower values and a value past the end means on top. In a flex board it is the place in the flow, and a value past the end means last. In a grid board use layoutCell (row, column) instead${shapeType === 'clone' ? ', with a modify tool after cloning' : ''}.
+  use parentIndex to define the index at which the ${shapeType} will be inserted in the parent, higher values appear on top of lower values and a value past the end means on top. In a flex board it is the place in the flow, and a value past the end means last. In a grid board parentIndex gives no place: a new child takes the first free cell (a full grid gets one more row or column), or give layoutCell with row and column, counted from 1${shapeType === 'clone' ? ', with a modify tool after cloning' : ''}.
 `;
 
 export const textPropertiesAdvice = `

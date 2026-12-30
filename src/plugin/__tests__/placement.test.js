@@ -1,13 +1,13 @@
 // Where a shape lands in its parent. The fake counts as Penpot does without naturalChildOrdering (the
 // default): parentIndex 0 is the back, appendChild adds at the back and insertChild counts from the top.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
-import { handleDrawShape, handleModifyShape } from '../drawHandlers/shapeHandlers'
+import { handleDrawShape, handleModifyShape, handleCloneShape } from '../drawHandlers/shapeHandlers'
 import { handleConvertShapesToBoard } from '../drawHandlers/convertHandlers'
 import { handleCreateShapeFromSvg } from '../mainHandlers'
+import { handleCreateGroup, handleCreateBoolean } from '../drawHandlers/compoundHandlers'
 import { handleImportSvg } from '../api10/shapes'
 import { componentHandlers } from '../api10/components'
-import { placeInParent } from '../utils'
 import { API10_QUERY_TYPES as Q } from '../api10/queryTypes'
 
 let fake
@@ -144,19 +144,6 @@ describe('SRS-10 FR-1.9: places in a layout, and past the end', () => {
     expect(flow(b)).toEqual(['a', 'b', 'c'])
     for (const id of ids) expect(fake.record(id).layoutChild.horizontalSizing).toBe('fill')
   })
-  it('SRS-10 FR-1.9: in a grid board insertChild chooses the cell, and layoutCell sets it', () => {
-    const b = layout('grid')
-    const calls = []
-    const shape = { id: 'x', setParentIndex: (i) => calls.push(['order', i]) }
-    const grid = { id: b, grid: {}, children: [1, 2, 3], insertChild: (i, s) => calls.push(['insert', i, s.id]) }
-    placeInParent(grid, shape)
-    placeInParent(grid, shape, 1)
-    placeInParent(grid, { ...shape, parent: { id: b } }) // stays
-    placeInParent(grid, { ...shape, parent: { id: b } }, 2)
-    expect(calls).toEqual([['insert', 3, 'x'], ['insert', 1, 'x'], ['order', 2]])
-    const c = make('c', b, { layoutCell: { row: 2, column: 3 } })
-    expect(fake.record(c).layoutCell).toMatchObject({ row: 2, column: 3 })
-  })
   it('SRS-10 FR-1.9: indexes 0, 1, 2 give the flow, in any drawing order', () => {
     const b = layout('flex')
     make('c', b, { parentIndex: 2 })
@@ -215,5 +202,235 @@ describe('SRS-10 FR-1.9: places in a layout, and past the end', () => {
     const [a] = three(b)
     modify(a, { parentId: b })
     expect(flow(b)).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('SRS-10 FR-1.9: a new child of a grid board gets a cell', () => {
+  const track = () => ({ type: 'flex', value: 1 })
+  const grid = (rows, columns, dir = 'row') => {
+    const b = board('Grid')
+    fake.record(b).grid = { dir, rows: Array.from({ length: rows }, track), columns: Array.from({ length: columns }, track) }
+    return b
+  }
+  const cell = (id) => `${fake.record(id).layoutCell?.row},${fake.record(id).layoutCell?.column}`
+  const cells = (b) => Object.fromEntries(fake.record(b).childIds.map((c) => [fake.record(c).name, cell(c)]))
+  const size = (b) => `${fake.record(b).grid.rows.length}x${fake.record(b).grid.columns.length}`
+  const many = (b, names) => names.split('').map((name) => make(name, b))
+
+  it('SRS-10 FR-1.9: with parentId only, in reading order', () => {
+    const b = grid(2, 3)
+    many(b, 'abcd')
+    expect(cells(b)).toEqual({ a: '1,1', b: '1,2', c: '1,3', d: '2,1' })
+    expect(fake.calls).not.toContain('grid.addRow')
+  })
+  it('SRS-10 FR-1.9: layoutCell in any order lands as asked, also with parentIndex', () => {
+    const b = grid(2, 3)
+    for (const [name, row, column] of [['d', 2, 2], ['a', 1, 1], ['c', 2, 1], ['b', 1, 3]]) {
+      make(name, b, { layoutCell: { row, column }, parentIndex: 1 })
+    }
+    expect(cells(b)).toEqual({ d: '2,2', a: '1,1', c: '2,1', b: '1,3' })
+    expect(fake.calls).not.toContain('shape.insertChild')
+    expect(fake.calls.filter((c) => c === 'grid.appendChild')).toHaveLength(4) // one per shape
+  })
+  it('SRS-10 FR-1.9: spans are taken, absolute children are not, and half a cell is not a place', () => {
+    const b = grid(3, 2)
+    make('wide', b, { layoutCell: { row: 1, column: 1, columnSpan: 2 } })
+    const [float] = many(b, 'f')
+    fake.record(float).layoutChild = { absolute: true }
+    make('x', b, { layoutCell: { row: 3 } })
+    make('tall', b, { layoutCell: { row: 2, column: 2, rowSpan: 2 } })
+    many(b, 'yz') // z: 3,2 is under the tall one, so a row is added
+    expect(cells(b)).toEqual({ wide: '1,1', f: '2,1', x: '2,1', tall: '2,2', y: '3,1', z: '4,1' })
+    expect(size(b)).toBe('4x2')
+  })
+  it.each([
+    ['row', { a: '1,1', b: '1,2', c: '2,1', d: '2,2', e: '3,1' }, '3x2'],
+    ['column', { a: '1,1', b: '2,1', c: '1,2', d: '2,2', e: '1,3' }, '2x3'],
+  ])('SRS-10 FR-1.9: a full grid with dir %s gets one more track', (dir, expected, after) => {
+    const b = grid(2, 2, dir)
+    many(b, 'abcde')
+    expect(cells(b)).toEqual(expected)
+    expect(size(b)).toBe(after)
+  })
+  it('SRS-10 FR-1.9: a grid without rows or columns gets them', () => {
+    const b = grid(0, 0)
+    many(b, 'ab')
+    expect(cells(b)).toEqual({ a: '1,1', b: '2,1' })
+    expect(size(b)).toBe('2x1')
+    const down = grid(0, 0, 'column')
+    many(down, 'cd')
+    expect(cells(down)).toEqual({ c: '1,1', d: '1,2' })
+    expect(size(down)).toBe('1x2')
+  })
+  it('SRS-10 FR-1.9: SVG, import, place-component, modify and clone get cells too', async () => {
+    const source = board('Chip')
+    const c = await componentHandlers[Q.CREATE_COMPONENT].run({ shapeIds: [source], name: 'Chip' })
+    const b = grid(2, 3)
+    handleCreateShapeFromSvg({ svgString: svg, params: { parentId: b, name: 'svg', zIndex: 0 } })
+    handleImportSvg({ svg, name: 'import', parentId: b })
+    await componentHandlers[Q.PLACE_COMPONENT].run({ componentId: c.payload.componentId, parentId: b, name: 'placed' }, {})
+    const loose = make('loose')
+    handleModifyShape({ shapeId: loose, propertiesToModify: { parentId: b } })
+    expect(handleCloneShape({ shapeId: make('other'), parentId: b, name: 'clone' }).success).toBe(true)
+    expect(cells(b)).toEqual({ svg: '1,1', import: '1,2', placed: '1,3', loose: '2,1', clone: '2,2' })
+  })
+  it('SRS-10 FR-1.9: convert-to-board keeps the cell and the spans', () => {
+    const b = grid(2, 3)
+    many(b, 'a')
+    const mid = make('mid', b, { layoutCell: { row: 2, column: 2, columnSpan: 2 } })
+    expect(handleConvertShapesToBoard({ shapeIds: [mid], name: 'wrap' }).success).toBe(true)
+    expect(cells(b)).toEqual({ a: '1,1', wrap: '2,2' })
+    const wrap = fake.record(b).childIds.map((id) => fake.record(id)).find((r) => r.name === 'wrap')
+    expect(wrap.layoutCell.columnSpan).toBe(2)
+  })
+  it('SRS-10 FR-1.9: layoutCell moves a child that is already there, and no layoutCell leaves it', () => {
+    const b = grid(2, 3)
+    const [a] = many(b, 'ab')
+    handleModifyShape({ shapeId: a, propertiesToModify: { parentId: b } })
+    expect(cell(a)).toBe('1,1')
+    handleModifyShape({ shapeId: a, propertiesToModify: { layoutCell: { row: 2, column: 3 } } })
+    expect(cell(a)).toBe('2,3')
+    handleModifyShape({ shapeId: a, propertiesToModify: { parentId: b, layoutCell: { row: 2, column: 1 } } })
+    expect(cell(a)).toBe('2,1')
+    expect(stack(b)).toEqual(['b', 'a'])
+    handleModifyShape({ shapeId: a, propertiesToModify: { parentIndex: 0 } })
+    expect(stack(b)).toEqual(['a', 'b'])
+    expect(cells(b)).toEqual({ a: '2,1', b: '1,2' })
+  })
+  it('SRS-10 FR-1.9: a cell past the tracks gets the rows and columns it needs', () => {
+    const b = grid(2, 3)
+    many(b, 'ab')
+    make('x', b, { layoutCell: { row: 4, column: 2 } })
+    expect(cells(b)).toEqual({ a: '1,1', b: '1,2', x: '4,2' })
+    expect(size(b)).toBe('4x3')
+    const [y] = many(b, 'y')
+    handleModifyShape({ shapeId: y, propertiesToModify: { layoutCell: { row: 2, column: 5 } } })
+    expect(cell(y)).toBe('2,5')
+    expect(size(b)).toBe('4x5')
+  })
+  it.each([
+    ['a row of 0', { row: 0, column: 1 }, /counted from 1/],
+    ['a negative column', { row: 1, column: -1 }, /counted from 1/],
+    ['half a row', { row: 1.5, column: 1 }, /whole numbers/],
+    ['more than 50 tracks away', { row: 40, column: 20 }, /more than 50/],
+  ])('SRS-10 FR-1.9: %s is refused', (_, layoutCell, message) => {
+    const b = grid(2, 3)
+    const r = handleDrawShape({ shapeType: 'rectangle', params: { name: 'x', parentId: b, layoutCell } })
+    expect(r.success).toBe(false)
+    expect(r.message).toMatch(message)
+    expect(size(b)).toBe('2x3')
+    expect(stack(b)).toEqual([])
+  })
+  it('SRS-10 FR-1.9: 50 new tracks are still added', () => {
+    const b = grid(2, 3)
+    make('x', b, { layoutCell: { row: 52, column: 1 } })
+    expect(size(b)).toBe('52x3')
+  })
+  it('SRS-10 FR-1.9: a taken cell pushes the others on', () => {
+    const b = grid(2, 3)
+    many(b, 'ab')
+    make('x', b, { layoutCell: { row: 1, column: 1 } })
+    expect(cells(b)).toEqual({ x: '1,1', a: '1,2', b: '1,3' })
+  })
+  it('SRS-10 FR-1.9: convert-to-board takes the old cell without pushing the neighbours', () => {
+    const b = grid(2, 3)
+    const [, second] = many(b, 'abcd')
+    expect(handleConvertShapesToBoard({ shapeIds: [second], name: 'wrap' }).success).toBe(true)
+    expect(cells(b)).toEqual({ a: '1,1', wrap: '1,2', c: '1,3', d: '2,1' })
+  })
+  it('SRS-10 FR-1.9: convert-to-board keeps a row span', () => {
+    const b = grid(2, 3)
+    const tall = make('tall', b, { layoutCell: { row: 1, column: 2, rowSpan: 2 } })
+    handleConvertShapesToBoard({ shapeIds: [tall], name: 'wrap' })
+    const wrap = fake.record(b).childIds.map((id) => fake.record(id)).find((r) => r.name === 'wrap')
+    expect(wrap.layoutCell).toMatchObject({ row: 1, column: 2, rowSpan: 2 })
+  })
+  it('SRS-10 FR-1.9: convert-to-board of an absolute child stays absolute, in no cell', () => {
+    const b = grid(2, 3)
+    many(b, 'a')
+    const float = make('float')
+    handleModifyShape({ shapeId: float, propertiesToModify: { parentId: b } })
+    Object.assign(fake.record(float), { layoutCell: undefined, layoutChild: { absolute: true }, x: 70, y: 80 })
+    handleConvertShapesToBoard({ shapeIds: [float], name: 'wrap' })
+    const wrap = fake.record(b).childIds.map((id) => fake.record(id)).find((r) => r.name === 'wrap')
+    expect(wrap.layoutChild.absolute).toBe(true)
+    expect(wrap.layoutCell?.row).toBeUndefined()
+    expect([wrap.x, wrap.y]).toEqual([70, 80])
+    expect(fake.calls.filter((c) => c === 'grid.appendChild')).toHaveLength(2) // a and float, not the board
+  })
+  const snapshot = (id) => JSON.stringify([fake.record(id).name, fake.record(id).fills, fake.record(id).layoutCell])
+  it.each([
+    ['row 0 alone', { row: 0 }, /counted from 1/],
+    ['a column span of 0', { columnSpan: 0 }, /counted from 1/],
+    ['half a row span', { rowSpan: 1.5 }, /whole numbers/],
+    ['row 80 alone', { row: 80 }, /more than 50/],
+    ['a row span of 200', { rowSpan: 200 }, /more than 50/],
+    ['cell and span together past the limit', { row: 30, column: 1, rowSpan: 30 }, /more than 50/],
+  ])('SRS-10 FR-1.9: %s is refused before anything is written', (_, layoutCell, message) => {
+    const b = grid(2, 3)
+    const [a] = many(b, 'a')
+    fake.record(a).fills = [{ fillColor: '#000000' }]
+    const before = snapshot(a)
+    const group = vi.spyOn(fake.penpot, 'group')
+    const change = { name: 'renamed', fills: [{ fillColor: '#ff0000' }], layoutCell }
+    for (const r of [
+      handleModifyShape({ shapeId: a, propertiesToModify: change, propertiesToRemove: ['fills'] }),
+      handleModifyShape({ shapeId: make('loose'), propertiesToModify: { ...change, parentId: b } }),
+      handleDrawShape({ shapeType: 'rectangle', params: { ...change, parentId: b } }),
+      handleCloneShape({ shapeId: a, ...change }),
+      handleCreateGroup({ shapeIds: [a], ...change }),
+      handleCreateBoolean({ boolType: 'union', shapeIds: [a, a], ...change }),
+    ]) {
+      expect(r.success, r.message).toBe(false)
+      expect(r.message).toMatch(message)
+    }
+    expect(snapshot(a)).toBe(before)
+    expect(stack(b)).toEqual(['a'])
+    expect(rootStack().filter((name) => name === 'renamed')).toEqual([])
+    expect(size(b)).toBe('2x3')
+    expect(fake.calls).not.toContain('shape.clone')
+    expect(group).not.toHaveBeenCalled()
+  })
+  it('SRS-10 FR-1.9: a row or a span alone that fits is set on a child that is there', () => {
+    const b = grid(2, 3)
+    const [a] = many(b, 'a')
+    const r = handleModifyShape({ shapeId: a, propertiesToModify: { layoutCell: { row: 3 } } })
+    expect(r.success, r.message).toBe(true)
+    expect(cell(a)).toBe('3,1')
+    expect(handleModifyShape({ shapeId: a, propertiesToModify: { layoutCell: { rowSpan: 49 } } }).success).toBe(true)
+    // the span counts from the row the child is in
+    expect(handleModifyShape({ shapeId: a, propertiesToModify: { layoutCell: { rowSpan: 51 } } }).success).toBe(false)
+  })
+  it('SRS-10 FR-1.9: convert-to-board of an absolute grid child moves nobody', () => {
+    const b = grid(2, 3)
+    many(b, 'a')
+    const float = make('float', b)
+    Object.assign(fake.record(float), { layoutCell: undefined, layoutChild: { absolute: true } })
+    many(b, 'bcd')
+    const before = cells(b)
+    delete before.float
+    expect(handleConvertShapesToBoard({ shapeIds: [float], name: 'wrap' }).success).toBe(true)
+    expect(cells(b)).toMatchObject(before)
+    expect(stack(b)).toEqual(['a', 'wrap', 'b', 'c', 'd'])
+  })
+  it('SRS-10 FR-1.9: convert-to-board of an absolute flex child stays absolute, in its place', () => {
+    const b = board('Row')
+    fake.record(b).flex = {}
+    make('a', b)
+    const float = make('float', b)
+    make('c', b)
+    fake.record(float).layoutChild = { absolute: true }
+    const before = stack(b)
+    handleConvertShapesToBoard({ shapeIds: [float], name: 'wrap' })
+    expect(stack(b)).toEqual(before.map((n) => (n === 'float' ? 'wrap' : n)))
+    const wrap = fake.record(b).childIds.map((id) => fake.record(id)).find((r) => r.name === 'wrap')
+    expect(wrap.layoutChild.absolute).toBe(true)
+  })
+  it('SRS-10 FR-1.9: converting a grid child without a cell puts the board into the grid', () => {
+    const b = grid(2, 3)
+    const [, lost] = many(b, 'ab')
+    delete fake.record(lost).layoutCell
+    expect(handleConvertShapesToBoard({ shapeIds: [lost], name: 'wrap' }).success).toBe(true)
+    expect(cells(b)).toEqual({ a: '1,1', wrap: '1,2' })
   })
 })

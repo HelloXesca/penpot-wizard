@@ -1,4 +1,4 @@
-import { pathCommandsToSvgString, placeInParent } from '../utils';
+import { pathCommandsToSvgString, appendToCell, checkLayoutCell, placeInParent } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 import { applyTokensToShape } from './tokenHandlers';
 import { connectedLibraries } from '../api10/common';
@@ -159,6 +159,7 @@ export function writeReport(done, shape, params) {
 }
 
 export function setParamsToShape(shape, params) {
+  checkLayoutCell(params.layoutCell, params.parentId, shape);
   const resolved = resolveLibraryColors(params);
   const { parentX, parentY, parentId, parentIndex, width, height, layoutChild, layoutCell, tokens, typographyId, libraryId, ...withInputOnly } = resolved.params;
   const rest = Object.fromEntries(Object.entries(withInputOnly).filter(([k]) => !INPUT_ONLY_KEYS.includes(k)));
@@ -186,10 +187,12 @@ export function setParamsToShape(shape, params) {
     shape.resize(width ?? shape.width, height ?? shape.height);
   }
 
+  let arrivedInGrid = false; // a new child of a grid: placeInParent gave it its cell
   if (parentId) {
     const parentShape = penpot.currentPage?.getShapeById(parentId) || penpot.currentPage?.root;
 
-    placeInParent(parentShape, shape, typeof parentIndex === 'number' ? parentIndex : undefined);
+    arrivedInGrid = !!parentShape.grid && shape.parent?.id !== parentShape.id;
+    placeInParent(parentShape, shape, typeof parentIndex === 'number' ? parentIndex : undefined, layoutCell);
   } else if (parentIndex !== undefined) {
     if (shape.parent) placeInParent(shape.parent, shape, parentIndex);
     else shape.setParentIndex(parentIndex);
@@ -199,8 +202,12 @@ export function setParamsToShape(shape, params) {
 
   if (layoutCell) {
     if (parent && parent.grid) {
-      parent.grid.appendChild(shape, layoutCell.row, layoutCell.column);
+      if (!arrivedInGrid && layoutCell.row !== undefined && layoutCell.column !== undefined) {
+        appendToCell(parent.grid, shape, layoutCell.row, layoutCell.column);
+      }
       Object.keys(layoutCell).forEach((key) => {
+        // a new child has its cell; a row or a column alone would move it onto another child
+        if (arrivedInGrid && (key === 'row' || key === 'column')) return;
         if (layoutCell[key] !== undefined) {
           shape.layoutCell[key] = layoutCell[key];
         }
@@ -291,6 +298,8 @@ export function applyModifyParamsToShape(shape, params = {}, paramsToRemove = []
   const filteredParams = Object.fromEntries(
     Object.entries(params).filter(([, v]) => v != null)
   );
+
+  checkLayoutCell(filteredParams.layoutCell, filteredParams.parentId, shape);
 
   (paramsToRemove || []).forEach((key) => {
     switch (key) {

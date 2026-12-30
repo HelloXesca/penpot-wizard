@@ -87,19 +87,87 @@ export function putAt(parent, shape, index) {
 }
 
 /**
+ * The first free cell of a grid in reading order (column by column for dir 'column'). A full grid
+ * gets one more row (or column), and a grid without tracks gets one.
+ */
+function freeCell(parent) {
+  const { grid } = parent;
+  const taken = new Set();
+  for (const child of Array.from(parent.children ?? [])) {
+    const cell = child.layoutCell;
+    if (child.layoutChild?.absolute || !cell?.row || !cell.column) continue;
+    for (let r = 0; r < (cell.rowSpan || 1); r++) {
+      for (let c = 0; c < (cell.columnSpan || 1); c++) taken.add(`${cell.row + r},${cell.column + c}`);
+    }
+  }
+  let rows = grid.rows?.length ?? 0;
+  let columns = grid.columns?.length ?? 0;
+  if (!rows) { grid.addRow('flex', 1); rows = 1; }
+  if (!columns) { grid.addColumn('flex', 1); columns = 1; }
+  const down = grid.dir === 'column';
+  for (let i = 0; i < rows * columns; i++) {
+    const row = 1 + (down ? i % rows : Math.floor(i / columns));
+    const column = 1 + (down ? Math.floor(i / rows) : i % columns);
+    if (!taken.has(`${row},${column}`)) return { row, column };
+  }
+  if (down) {
+    grid.addColumn('flex', 1);
+    return { row: 1, column: columns + 1 };
+  }
+  grid.addRow('flex', 1);
+  return { row: rows + 1, column: 1 };
+}
+
+const MAX_NEW_TRACKS = 50;
+
+/**
+ * Refuses a layoutCell before anything is written: every given value is a whole number from 1, and the
+ * rows and columns it needs, spans included, are at most MAX_NEW_TRACKS more than the grid has. The
+ * grid is that of `parentId`, else the one `shape` is in; a value not given is the child's own.
+ */
+export function checkLayoutCell(layoutCell, parentId, shape) {
+  if (!layoutCell) return;
+  const given = ['row', 'column', 'rowSpan', 'columnSpan'].filter((key) => layoutCell[key] != null);
+  if (!given.every((key) => Number.isInteger(layoutCell[key]) && layoutCell[key] >= 1)) {
+    throw new Error('layoutCell row, column, rowSpan and columnSpan are whole numbers, counted from 1.');
+  }
+  const parent = parentId ? penpot.currentPage?.getShapeById(parentId) : shape?.parent;
+  if (!parent?.grid) return;
+  const own = (shape?.parent?.id === parent.id && shape.layoutCell) || {};
+  const rows = parent.grid.rows?.length ?? 0;
+  const columns = parent.grid.columns?.length ?? 0;
+  const end = (at, span) => (layoutCell[at] ?? own[at] ?? 1) + (layoutCell[span] ?? own[span] ?? 1) - 1;
+  if (Math.max(0, end('row', 'rowSpan') - rows) + Math.max(0, end('column', 'columnSpan') - columns) > MAX_NEW_TRACKS) {
+    throw new Error(`This layoutCell needs more than ${MAX_NEW_TRACKS} new rows and columns (the grid is ${rows} x ${columns}).`);
+  }
+}
+
+/** Puts shape in the cell, adding the rows and columns it needs (checkLayoutCell limits them). */
+export function appendToCell(grid, shape, row, column) {
+  for (let i = grid.rows?.length ?? 0; i < row; i++) grid.addRow('flex', 1);
+  for (let i = grid.columns?.length ?? 0; i < column; i++) grid.addColumn('flex', 1);
+  grid.appendChild(shape, row, column);
+}
+
+/**
  * In a board without layout, a group or the page: at parentIndex `index`, on top without one. In a
  * flex board: `index` is the place in the flow, last without one. A shape already there stays without
  * an index. An index past the end is the end; nothing is kept for later.
- * A grid draws each child in its cell, whatever the order, and only insertChild moves cells: it is
- * left as it was, and layoutCell sets the cell.
+ * A grid draws each child in its cell, whatever the order. A new child goes in with only
+ * grid.appendChild, at `cell` (row and column, both) or the first free one: insertChild gives no cell
+ * in an empty grid and pushes the other children on.
  */
-export function placeInParent(parent, shape, index) {
+export function placeInParent(parent, shape, index, cell) {
   const wanted = typeof index === 'number';
   const here = !!shape.parent && shape.parent.id === parent.id;
   if (here && !wanted) return;
   if (parent.grid) {
-    if (here) shape.setParentIndex(index); // the layer order only: insertChild would leave a cell empty
-    else parent.insertChild(wanted ? index : (parent.children?.length ?? 0), shape);
+    if (here) {
+      shape.setParentIndex(index); // the layer order only, the cell stays
+      return;
+    }
+    const at = cell?.row !== undefined && cell.column !== undefined ? cell : freeCell(parent);
+    appendToCell(parent.grid, shape, at.row, at.column);
     return;
   }
   const last = (parent.children?.length ?? 0) - (here ? 1 : 0); // the last place, with the shape in

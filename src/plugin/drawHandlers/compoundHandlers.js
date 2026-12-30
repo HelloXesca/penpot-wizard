@@ -1,4 +1,4 @@
-import { curateShapeOutput } from '../utils';
+import { curateShapeOutput, checkLayoutCell } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 import { setParamsToShape } from './helpers';
 
@@ -27,6 +27,7 @@ export function handleCreateGroup(payload) {
       if (!shape) throw new Error(`Shape with ID ${shapeId} not found`);
       return shape;
     });
+    checkLayoutCell(properties.layoutCell, properties.parentId, shapes[0]);
     group = penpot.group(shapes);
 
     if (!group) {
@@ -95,6 +96,7 @@ export function handleCreateBoolean(payload) {
       return shape;
     });
 
+    checkLayoutCell(params.layoutCell, params.parentId, shapes[0]);
     booleanShape = penpot.createBoolean(boolType, shapes);
     if (!booleanShape) {
       throw new Error(`Failed to create boolean shape (${boolType})`);
