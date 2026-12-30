@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, readdirSync, readFileSync, statSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
+import { checkStartBundle } from '../../../scripts/checkStartBundle.js'
 
 const SENTINEL = 'sk-test-sentinel-not-a-key'
 const OR_SENTINEL = 'or-e2e-sentinel-not-a-key'
@@ -82,6 +83,11 @@ describe('production UI build', () => {
       for (const token of SRS34_TOKENS) expect(text.includes(token), `${f} contains ${token}`).toBe(false)
     }
   }, 300000)
+
+  it('SRS-34 AC-12: the start files hold no knowledge base code', () => {
+    // the folder the test above built
+    expect(checkStartBundle(out).problems).toEqual([])
+  })
 })
 
 describe('SRS-23 AC-3: the plugin probe and the harness stay out of production', () => {
