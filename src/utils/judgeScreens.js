@@ -11,7 +11,7 @@ const OTHER_PAGE_END = '". Call open-page';
 /**
  * From a LOOK_AT `inspect` answer for one shape (R-8). The other-page case is read from the text
  * of shapeOnCurrentPage in the plugin; judgeScreens.test.js pins it with the real function.
- * @returns {{ ok: true, screenId, screenName, pageId, pageName } | { ok: false, reason: 'other-page'|'not-found'|'not-a-screen'|'error', pageName?: string }}
+ * @returns {{ ok: true, screenId, screenName, pageId, pageName } | { ok: false, reason: 'other-page'|'not-found'|'not-an-id'|'not-a-screen'|'error', pageName?: string }}
  */
 export function screenOfInspect(res) {
   if (!res || typeof res !== 'object') return { ok: false, reason: 'error' };
@@ -34,6 +34,7 @@ export function screenOfInspect(res) {
     const raw = to >= from ? message.slice(from, to) : message.slice(from);
     return { ok: false, reason: 'other-page', pageName: cleanLine(safeName(raw)) };
   }
+  if (/for uuid/.test(message)) return { ok: false, reason: 'not-an-id' }; // Penpot: "invalid string '<name>' for uuid"
   if (/not found\.?$/.test(message)) return { ok: false, reason: 'not-found' };
   if (message.includes('That is the page itself')) return { ok: false, reason: 'not-a-screen' };
   return { ok: false, reason: 'error' };

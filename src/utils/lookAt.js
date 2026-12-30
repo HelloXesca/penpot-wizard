@@ -393,6 +393,8 @@ export function lintContext(tree, cells) {
       content = union(pc.content.map((c) => c.box));
     } else {
       const pair = p ? siblingButtons(p, tol).find((b) => b.text === info) : null;
+      // FR-19.6, as B-1: an icon's frame centres its glyph; the object may be the frame or the glyph
+      const frame = [p, info].find((i) => i?.isUnit && i.unit.role === 'icon' && i.node.type === 'board' && i.children.length);
       if (pair) {
         container = pair.box;
         content = fix(contentOf(info));
@@ -400,6 +402,9 @@ export function lintContext(tree, cells) {
         container = info;
         const c = info.container;
         content = c.kind === 'box' ? union([c.text, c.icon].filter(Boolean).map((t) => fix(contentOf(t)))) : union(c.content.map((x) => x.box));
+      } else if (frame) {
+        container = frame;
+        content = union(frame.children.map((x) => x.box));
       }
     }
     const set = subtree(info, new Set());

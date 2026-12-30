@@ -3,10 +3,11 @@ import { describe, it, expect } from 'vitest';
 import {
   MAX_ZOOM, zoomQuarters, defaultMargin, grow, planView, zoomLabel, pickAncestor, contains, clampCrop, pictureSize, toPicture, pngSize,
   exportOrigin, paddingCandidates, cellX, cellY, sheetLayout, cellLabel, mainColours, pickOverlayColours, containerGaps, rowGaps, planCell, planTarget,
-  OVERLAY_PALETTE,
+  OVERLAY_PALETTE, lintContext,
 } from '../lookAt';
 import { contrast, parseColour } from '../../plugin/colourMath';
 import { pngHeader } from '../../plugin/__tests__/lookAtFixtures';
+import { page as lintPage, board as lintBoard, group as lintGroup, path as lintPath } from '@/plugin/__tests__/beautyFixtures';
 
 const box = (x, y, width, height) => ({ x, y, width, height });
 const sq = (n) => box(0, 0, n, n);
@@ -334,5 +335,29 @@ describe('SRS-15 L-6 measured export padding', () => {
   it('SRS-15 L-6: a size that fits no row stays not exact', () => {
     // shadow 0/8 blur 12 as Penpot exports it: the split on the axis with an offset is not known
     expect(origin(256, 248, { shadows: [{ x: 0, y: 8, blur: 12, spread: 0 }] }).exact).toBe(false)
+  })
+})
+
+describe('SRS-15 FR-24.6: the centre lines of an icon in its frame', () => {
+  const tree = () => ({
+    layout: 'ok',
+    root: lintPage([lintBoard('Screen', 0, 0, 400, 400, [
+      lintBoard('frame', 100, 100, 24, 24, [lintGroup('glyph', [lintPath('a', 104, 104, 10, 10), lintPath('b', 108, 108, 10, 10)])]),
+    ])]),
+  })
+
+  it('SRS-15 FR-24.6: the frame is the container, for the frame itself and for its glyph', () => {
+    for (const [id, ancestorIds] of [['frame', ['Screen']], ['glyph', ['frame', 'Screen']]]) {
+      const l = lintContext(tree(), [{ id, ancestorIds }]).byId.get(id)
+      expect(l.container, id).toMatchObject({ id: 'frame' })
+      expect(l.content.box, id).toEqual({ x: 104, y: 104, width: 14, height: 14 })
+    }
+  })
+
+  it('SRS-15 FR-19.6: a small group on a screen is no icon frame: only a board is one', () => {
+    const t = { layout: 'ok', root: lintPage([lintBoard('Screen', 0, 0, 400, 400, [lintGroup('glyph', [lintPath('a', 104, 104, 10, 10), lintPath('b', 108, 108, 10, 10)])])]) }
+    for (const [id, ancestorIds] of [['glyph', ['Screen']], ['a', ['glyph', 'Screen']]]) {
+      expect(lintContext(t, [{ id, ancestorIds }]).byId.get(id).container, id).toBeNull()
+    }
   })
 })

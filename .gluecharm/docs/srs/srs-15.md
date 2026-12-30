@@ -394,7 +394,7 @@ The explainer's own caveats shape the levels. The things it calls a "formula you
 - **FR-24.5 Several objects.** With 2 to 6 ids, the objects are shown on one **sheet**, three per row, each in a 512 × 512 px cell with 16 px between cells, each cell at its own zoom and labelled with the object's name, path and zoom. Cells never overlap; the sheet is at most 1,568 × 1,040 px. This is how the agent compares repeated parts (FR-20), the icons of a toolbar, or two states of a component.
 - **FR-24.6 Overlays.** Drawn by the panel on the exported image, from the shapes' geometry mapped into the picture (the same zoom and origin as the image, so an overlay is exactly where the shape is):
   - `bounds`: the object's box, and its container's box (FR-2.1) if it has one;
-  - `centre`: the container's centre lines and the content's, so an off-centre label shows two lines;
+  - `centre`: the container's centre lines and the content's, so an off-centre label shows two lines. An icon's frame is the container of its glyph (FR-19.6).
   - `gaps`: the gaps of B-1, B-3 and B-6 with their values in px ("40" and "32");
   - `grid`: a 1 px grid when the zoom is 4 × or more, to see half-pixel edges and blurry icons;
   - `findings`: a numbered marker on each shape with a finding, and a legend with the finding keys (FR-9.1).
@@ -564,6 +564,8 @@ The explainer's own caveats shape the levels. The things it calls a "formula you
 - **A page that was not read counts as clean.** `buildLintTree` (`src/plugin/beautyTree.js`) starts its clock before it reads the children of the page. With 532 boards at the top that alone takes more than the 120 ms of `src/plugin/lintHandlers.js`, so 0 shapes are read, and the row (`src/components/Chat/Footer/BeautyRow.jsx`) says "no findings" and does not say that the check was cut. The row must say so whenever the result is truncated. *Repaired since (at least 200 shapes are read, and a cut read says "in part"). Checked again (build 18:07:02Z of `0d82b45`): on a page of 5,234 shapes the row said "300 warnings in part of Big". The "300+" form came later; checked (build 19:23:10Z of `7aa4b5c`): "300+ warnings in part of Big".*
 - **Shadow and blur padding** in `paddingCandidates` (`src/utils/lookAt.js`): see L-6. Until it is repaired, the overlays of `look-at` are off for these shapes. *Partly repaired since: a layer blur alone and a shadow without offset now fit; checked again (build 18:07:02Z of `0d82b45`). A shadow with an offset is still open and its overlays stay off.*
 - **The row takes two lines at 320 px**: see V-5. *Changed since; on a page of 5,234 shapes the row stayed on one line (22 px). The selection text of V-5 was not checked again.*
+- **Two misses of B-1, seen in Penpot (2026-12-30):** a label too high in its button because its box is top aligned, and an off-centre label whose box is as wide as the button. A repair was tried and left out because it reported designs that are fine.
+- **No centre lines for an SVG icon in its frame** (V-12). *Repaired since, not checked again in Penpot.*
 
 ## 9. Acceptance criteria
 
