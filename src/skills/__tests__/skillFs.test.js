@@ -5,7 +5,7 @@ import { grepFiles, MAX_GREP_LINE } from '../grep.js';
 import { createSkillVfs, normalizeVfsPath, isSkillLoad } from '../vfs.js';
 import { createWorkerRunner, literalRunner, LITERAL_NOTICE, TIMEOUT_ERROR } from '../grepRunner.js';
 import { createSkillFsTools, MAX_RESULT_CHARS, NOT_AVAILABLE, SKILLS_ONLY_NOTE, MISSING_FILE_NOTE, NOTHING_SEARCHED, NARROWED_NO_MATCHES, notYetMessage, callingAgent } from '../../assets/tools/skillFsTools.js';
-import { LIBRARIES_REFUSED } from '@/projectSearch/search';
+import { LIBRARIES_REFUSED, PRIVACY_REFUSED } from '@/projectSearch/search';
 import { repairLegacySkillToolCall, skillCallSettings } from '../agentSkills.js';
 import { setProjectSearchOn } from '@/projectSearch/switch';
 import { assets, colour, component, sample, snapshot, source } from '@/projectSearch/__tests__/fixtures.js';
@@ -602,13 +602,18 @@ describe('SRS-23 step 2: with the switch off nothing changes', () => {
       const call = () => skillFsTools[0].function({ pattern: '/project/**' }, by('a'));
       expect((await call()).message).toBe(notYetMessage('/project'));
       setProjectSearchOn(true);
-      // Play the plugin: answer the read it asks for.
+      expect((await call()).message).toBe(PRIVACY_REFUSED);
+      // Play the plugin: answer what the index asks for.
+      const asked = [];
       const post = vi.spyOn(window, 'postMessage').mockImplementation(({ messageId, type }) => {
-        expect(type).toBe('READ_PROJECT_ASSETS');
+        asked.push(type);
         const data = { source: MessageSourceName.Plugin, messageId, success: false, message: 'no plugin here' };
         queueMicrotask(() => window.dispatchEvent(new MessageEvent('message', { data })));
       });
-      expect((await call()).message).toContain('could not be read (no plugin here)');
+      const { markPrivacyShown } = await import('@/stores/projectIndexStore');
+      markPrivacyShown();
+      expect((await call()).payload).toMatchObject({ status: 'partial', paths: [] });
+      await vi.waitFor(() => expect(asked).toEqual(expect.arrayContaining(['READ_PROJECT_ASSETS', 'GET_AVAILABLE_LIBRARIES'])));
       post.mockRestore();
       clearTurnSkills();
     });

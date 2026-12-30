@@ -12,6 +12,8 @@ export const PluginMessageType = {
   THEME_CHANGE: 'THEME_CHANGE',
   // SRS-8 FR-5.2: the open file changed, or the backend rolled back changes (re-read file skills)
   FILE_CHANGE: 'FILE_CHANGE',
+  // SRS-23 FR-2.4: an agent's write or a script is changing the open file
+  PROJECT_WRITE: 'PROJECT_WRITE',
   // SRS-10 FR-12.1
   PAGE_CHANGE: 'PAGE_CHANGE',
   // SRS-12 FR-1.1: { seq, pageId, pageName, total, shapes: [{ id, name, type }] }

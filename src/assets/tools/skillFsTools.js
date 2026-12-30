@@ -15,7 +15,7 @@ import { escapeSkillDelimiters } from '@/skills/text';
 import { getDefaultGrepRunner } from '@/skills/grepRunner';
 import { getTurnSkills, recordSkillUse } from '@/stores/streamingMessageStore';
 import { projectSearchOn } from '@/projectSearch/switch';
-import { createLiveProvider } from '@/projectSearch/source';
+import { projectIndex, projectSearchGate } from '@/stores/projectIndexStore';
 import { createProjectSearch } from '@/projectSearch/search';
 
 export { SKILL_TOOL_IDS } from '@/skills/toolIds';
@@ -338,5 +338,5 @@ export const skillFsTools = createSkillFsTools({
   runner: {
     search: (req) => getDefaultGrepRunner().search(req),
   },
-  project: { isOn: projectSearchOn, provider: createLiveProvider() },
+  project: { isOn: projectSearchOn, provider: projectIndex, gate: projectSearchGate },
 });

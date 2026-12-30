@@ -408,7 +408,7 @@ export function handleApplyTypography(payload) {
 
 export const libraryHandlers = {
   [Q.GET_AVAILABLE_LIBRARIES]: { run: handleGetAvailableLibraries, gate: {} },
-  [Q.CONNECT_LIBRARY]: { run: handleConnectLibrary, gate: { undo: true } },
+  [Q.CONNECT_LIBRARY]: { run: handleConnectLibrary, gate: { undo: true, projectLists: true } },
   [Q.CREATE_LIBRARY_COLORS]: { run: handleCreateLibraryColors, gate: { undo: true } },
   [Q.MODIFY_LIBRARY_COLOR]: { run: handleModifyLibraryColor, gate: { undo: true } },
   [Q.CREATE_LIBRARY_TYPOGRAPHIES]: { run: handleCreateLibraryTypographies, gate: { undo: true } },

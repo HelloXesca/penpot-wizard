@@ -5,6 +5,23 @@
  */
 export const MAX_ITEMS_PER_PART = 20000;
 
+// FR-2.3, FR-2.4: the panel is told of a write at once, before the save event. One message is enough
+// until the next read of the index.
+let notify = null;
+let sent = false;
+
+export function setWriteNotifier(fn) {
+  notify = fn;
+  sent = false;
+}
+
+/** With `lists`, a library was connected: that message is always sent. */
+export function noteProjectWrite(lists = false) {
+  if (!notify || (sent && !lists)) return;
+  sent = true;
+  notify(lists);
+}
+
 const errText = (e) => (e instanceof Error ? e.message : String(e));
 const text = (v) => (v === null || v === undefined ? '' : String(v));
 
@@ -107,13 +124,17 @@ const READERS = {
   tokens: allTokens,
 };
 
-export function handleReadProjectAssets(_payload, pp = globalThis.penpot) {
+/** With `only: 'revn'` it gives the file and its revision number, for the check before a search. */
+export function handleReadProjectAssets(payload, pp = globalThis.penpot) {
   const started = Date.now();
   const file = pp?.currentFile;
+  // A write after this read is announced again (the late-change rule of FR-2.5).
+  if (payload?.only !== 'revn') sent = false;
   const parts = {};
   const truncated = [];
   // Read before the content, so a change made meanwhile shows as a newer number (FR-2.9).
   const info = file ? { id: file.id, name: text(file.name), revn: file.revn } : { id: '', name: '', revn: null };
+  if (payload?.only === 'revn') return { success: true, message: 'Project revision read', payload: { file: info } };
   for (const [part, read] of Object.entries(READERS)) {
     try {
       const lost = { any: false };

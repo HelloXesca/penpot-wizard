@@ -1,7 +1,7 @@
 /**
  * SRS-23 FR-1.10: where the project content comes from. The panel asks the plugin for it.
- * `ProjectSourceProvider` is the seam for what comes later: an index with dirty flags (step 3),
- * libraries, screens and comments (step 4).
+ * `ProjectSourceProvider` is the seam between the search and where its content comes from: the
+ * index with dirty flags (index.js, step 3), which reads the plugin through `createLiveReader`.
  *
  * @typedef {object} ProjectSource
  * @property {string} key
@@ -42,6 +42,30 @@ function snapshotOf(reply) {
     // Step 4 reads the connected libraries.
     notRead: ['/libraries'],
     ms,
+  };
+}
+
+/**
+ * The live plugin as the index reads it (index.js SourceReader).
+ * @returns {import('./index.js').SourceReader}
+ */
+export function createLiveReader({ send = (...args) => sendMessageToPlugin(...args), timeoutMs = READ_TIMEOUT_MS } = {}) {
+  // fromPanel: a read must not take the rollback notice of the agent's next write (gate.js).
+  const ask = (type, payload = {}) => send(type, { ...payload, fromPanel: true }, { timeoutMs });
+  return {
+    refs: () => [{ key: 'project', kind: 'file', id: '', name: '' }],
+    read: async () => snapshotOf(await ask(ClientQueryType.READ_PROJECT_ASSETS)).sources[0],
+    revn: async () => {
+      const reply = await ask(ClientQueryType.READ_PROJECT_ASSETS, { only: 'revn' });
+      return reply?.success ? reply.payload?.file?.revn ?? null : null;
+    },
+    lists: async () => {
+      const reply = await ask(ClientQueryType.GET_AVAILABLE_LIBRARIES);
+      const libraries = reply?.payload?.libraries;
+      if (!reply?.success || !Array.isArray(libraries)) throw new Error(reply?.message || 'the library lists could not be read');
+      const named = (list) => list.map(({ id, name }) => ({ id, name }));
+      return { connected: named(libraries.filter((l) => l.connected)), notConnected: named(libraries.filter((l) => !l.connected)) };
+    },
   };
 }
 
