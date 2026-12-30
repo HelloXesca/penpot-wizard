@@ -224,7 +224,8 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 How phase 4 does it:
 
 - **The kept copy (FR-7.3)** is in the Cache API, cache `wizard-search-model-v1`, under the addresses the model loader asks for. The loader takes no address and no fetch function, so `fetch` is wrapped while the model loads, only for those two addresses, and put back after. A manifest with the size and SHA-256 of each file is written last. A copy with a missing file, another size or hash, a `model.json` without its list of weights, or one that the loader refuses is deleted and downloaded again. Without the Cache API, without room or on any write error the model is downloaded as before. One tab writes at a time. `navigator.storage.persist()` is not asked for, because it may show a question.
-- **The background load (FR-7.4)** loads the model only, not the guides. It does not run after the greeting, after an answer with an error, or for an agent without a search tool.
+- **The background load (FR-7.4)** loads the model only, not the guides. It does not run after the greeting, after an answer with an error, or for an agent without a search tool. It starts when the panel is idle, and not if another answer has started by then (a handoff starts the next agent at once) or the user pressed Stop; the end of a later answer tries then. It is tried once per plugin session: after a try that failed, or whose copy could not be kept, there is no other background try in that session.
+- **A time limit (FR-7.1).** A load is shared, so one that never ends would block every later search. A guide or the model that is not loaded after 180 s counts as failed and can be tried again. It is a total time, generous because the model is about 28 MB; on a line slower than about 1.3 Mbit/s the first search fails instead of waiting. What was already being downloaded is not stopped, and a kept copy is not deleted for being slow. The limit does not cover the calls to the Cache API.
 
 ### FR-8: Several screens at the same time
 
@@ -304,7 +305,7 @@ A short request for one small change is understood by the decision model and car
 - **NFR-4 Cost.** Tokens per prompt are reported with every result. A change that makes the cost of a prompt over 10% higher needs the product owner's agreement.
 - **NFR-5 Safety.** The limits of SRS-3, SRS-6 and SRS-10 stay: what scripts may do, the budget per message, questions before deleting, and undo.
 - **NFR-6 Keep or remove.** A change stays only if its gain is larger than the spread between runs.
-- **NFR-7 Privacy.** Phases 0 to 5 send nothing new to anyone. Phase 6 sends what FR-11.9 says, only when the user has turned it on. With FR-7.4 the search model is also requested in chats that never search: the same request to the same hosts (`tfhub.dev`, `www.kaggle.com`, `storage.googleapis.com`) as today, with no data of the user in it, and at most once per browser while the kept copy lasts.
+- **NFR-7 Privacy.** Phases 0 to 5 send nothing new to anyone. Phase 6 sends what FR-11.9 says, only when the user has turned it on. With FR-7.4 the search model is also requested in chats that never search: the same request to the same hosts (`tfhub.dev`, `www.kaggle.com`, `storage.googleapis.com`) as today, with no data of the user in it. The background asks at most once per plugin session, also when that try fails or the copy cannot be kept; where the copy is kept, the model is downloaded once per browser while it lasts. A browser that cannot keep it downloads it once in each session with such a chat, and a search after a failed try asks again, as today.
 
 ### Where the 90 s comes from
 
@@ -507,7 +508,7 @@ Test titles carry `SRS-34 AC-n`.
 | AC-9 | `ui` gives the same shapes in both engines; positions, icon size, errors and the frozen object are tested; the sandbox security tests pass with `ui` | FR-5 | Unit and security tests |
 | AC-10 | Every built-in agent is within 60,000 characters | FR-6.2 | Unit test |
 | AC-11 | The quality gate of Modifier and ComponentBuilder is recorded | FR-6.3 | Runs in Penpot, product owner |
-| AC-12 | Two searches at once cause one load; both guides use one model; a failed load can be tried again; the start of the plugin does not load the code | FR-7 | Unit tests, build check. **Passes:** `ragUtils.test.js`, `ragUtils.model.test.js`, `ragWarmUp.test.js`, `searchModelCache.test.js`, `ragTools.test.js`, `checkStartBundle.test.js`, `seedNotInBundle.test.js` and `npm run check:start` (part of `npm run build`) |
+| AC-12 | Two searches at once cause one load; both guides use one model; a failed load can be tried again; the start of the plugin does not load the code | FR-7 | Unit tests, build check. **Passes:** `ragUtils.test.js`, `ragUtils.model.test.js`, `ragWarmUp.test.js`, `ragWarmUp.turn.test.js`, `searchModelCache.test.js`, `ragTools.test.js`, `checkStartBundle.test.js`, `seedNotInBundle.test.js` and `npm run check:start` (part of `npm run build`) |
 | AC-13 | A second session searches without downloading the model, if S-1 allows it | FR-7.3 | Browser check. **Not run yet.** `searchModelCache.test.js` shows it with a made-up Cache API; the trial step `panel-rag` (e2e build) measures it |
 | AC-14 | Boards are in one row, 60 px apart, right of everything, before any Drawer starts | FR-8.1, FR-8.2 | Unit tests |
 | AC-15 | Never over 4 Drawers and never over the budget; scripts one at a time, in order, none refused as `Busy` | FR-8.3, FR-8.4 | Unit tests |
@@ -585,6 +586,7 @@ Three Quint models of the **design** of phases that are not built, and one of ph
 - **Speed, cost and quality:** FR-1, NFR-1 to NFR-4, NFR-6. They are measured.
 - **FR-2, FR-3, FR-5, FR-6, FR-9.1, FR-9.2, FR-9.7, FR-9.9, FR-10.1 to FR-10.4, FR-10.6, FR-11.1 to FR-11.3, FR-11.5, FR-11.10 to FR-11.12:** simple rules, text or limits, checked by unit tests.
 - **FR-7.3, FR-7.5, FR-7.6:** browser storage, unpacking and build output. Checked by unit tests and the build check; the browser check of FR-7.3 is not run yet. The model of phase 4 has no bytes, no Cache API, no time and one tab. A search that waits on a background load that fails, fails with it; a later search tries again.
+- **When the background load starts (FR-7.4):** not after a handoff while the next agent answers, not after Stop, not after an answer with an error, not after the greeting, and once per session. The model has only an answer that ends, of an agent that can search or not, and it allows a new try after a failure, so it allows more than the code does. Checked by `ragWarmUp.test.js` and `ragWarmUp.turn.test.js` (real turns). The **time limit** of a load is not modelled either; `ragUtils.test.js` checks it.
 - **FR-4.6, FR-4.7** and the length of the interval in FR-4.1. The model has intervals, not milliseconds.
 - **FR-8.1, FR-8.9, FR-8.10:** the tool's input, prompt text, the chat's view and the page check. That a Drawer stays inside its board is not guaranteed by anything.
 - **FR-8.2:** the free place and the vertical position. The model has one row with any of three starting points.

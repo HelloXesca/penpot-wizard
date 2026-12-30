@@ -2,7 +2,7 @@
 // whose agent can search a guide. This file is part of the start of the plugin: ragUtils is only
 // imported when there is something to load (FR-7.6).
 import { RAG_TOOL_IDS } from '@/assets/tools/ragTools';
-import { $isStreaming, $streamingMessage } from '@/stores/streamingMessageStore';
+import { $isStreaming, $streamingMessage, isUserStopRequested } from '@/stores/streamingMessageStore';
 import { $activeAgent, $combinedAgents } from '@/stores/agentsStore';
 import { $activeConversationMessages } from '@/stores/activeConversationStore';
 
@@ -22,30 +22,29 @@ const whenIdle = (fn) => (globalThis.requestIdleCallback
 let stopCurrent = null;
 
 /**
- * Listens for the end of answers until the model is loaded. A failure is silent: it tries again after
- * the next answer, and a search loads the model itself. Calling it again does nothing.
+ * Listens for the end of answers until it has tried once to load the model. One try per session, however
+ * it ends: a failure is silent, and a search loads the model itself. Calling it again does nothing.
  * @returns {() => void} stop listening
  */
 export function initRagWarmUp({ load = loadModel, idle = whenIdle } = {}) {
   if (stopCurrent) return stopCurrent;
-  let running = false;
+  let changes = 0; // every start and end of an answer
   const unlisten = $isStreaming.listen((streaming, wasStreaming) => {
-    if (running || !shouldWarmUp({
+    changes += 1;
+    const change = changes;
+    if (!shouldWarmUp({
       wasStreaming,
       streaming,
       error: $streamingMessage.get()?.error,
       toolIds: $combinedAgents.get().find((a) => a.id === $activeAgent.get())?.toolIds,
       messages: $activeConversationMessages.get(),
     })) return;
-    running = true;
-    idle(async () => {
-      try {
-        if (await load() === true) unlisten();
-      } catch {
-        // the code did not load; the next answer tries again
-      } finally {
-        running = false;
-      }
+    idle(() => {
+      // Not in the middle of a turn (a handoff starts the next agent at once; that answer's end comes
+      // here again), and not after Stop.
+      if (change !== changes || isUserStopRequested()) return;
+      unlisten();
+      Promise.resolve().then(load).catch(() => {});
     });
   });
   stopCurrent = () => {

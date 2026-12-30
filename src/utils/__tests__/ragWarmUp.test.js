@@ -63,19 +63,33 @@ describe('SRS-34 AC-12: when the model loads in the background (FR-7.4)', () => 
     expect(load).not.toHaveBeenCalled();
   });
 
-  it('SRS-34 AC-12: a failure is silent and the next answer tries again', async () => {
-    const logs = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn'), vi.spyOn(console, 'log')];
-    load.mockRejectedValueOnce(new Error('the chunk did not load')).mockResolvedValueOnce(false);
+  it('SRS-34 AC-12: two answers that end before the panel is idle load once', async () => {
+    stop();
+    const waiting = [];
+    stop = initRagWarmUp({ load: (...args) => load(...args), idle: (fn) => waiting.push(fn) });
     await answer();
     await answer();
-    await answer();
-    await answer();
-    expect(load).toHaveBeenCalledTimes(3);
-    for (const log of logs) {
-      expect(log).not.toHaveBeenCalled();
-      log.mockRestore();
-    }
+    waiting.splice(0).forEach((fn) => fn());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(load).toHaveBeenCalledTimes(1);
   });
+
+  for (const [name, first] of [
+    ['throws', () => Promise.reject(new Error('the chunk did not load'))],
+    ['fails', () => Promise.resolve(false)],
+  ]) {
+    it(`SRS-34 AC-12: a try that ${name} is silent, and there is no other one in the session`, async () => {
+      const logs = ['error', 'warn', 'log'].map((level) => vi.spyOn(console, level));
+      load.mockImplementation(first);
+      await answer();
+      await answer();
+      expect(load).toHaveBeenCalledTimes(1);
+      for (const log of logs) {
+        expect(log).not.toHaveBeenCalled();
+        log.mockRestore();
+      }
+    });
+  }
 
   it('SRS-34 AC-12: does not import the knowledge base code at the start (FR-7.6)', () => {
     expect(readFileSync('src/utils/ragWarmUp.js', 'utf8')).not.toMatch(/^import .*ragUtils/m);

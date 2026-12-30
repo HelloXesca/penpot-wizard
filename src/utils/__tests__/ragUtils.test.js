@@ -6,7 +6,7 @@ import { create, insert } from '@orama/orama';
 import { persist } from '@orama/plugin-data-persistence';
 import { ungzip } from 'pako';
 import { pluginEmbeddings } from '@orama/plugin-embeddings';
-import { initializeOramaDb, warmUpSearchModel, searchModelStats, __resetRagForTests } from '../ragUtils';
+import { initializeOramaDb, warmUpSearchModel, searchModelStats, __resetRagForTests, LOAD_LIMIT_MS } from '../ragUtils';
 
 vi.mock('@tensorflow/tfjs-backend-webgl', () => ({}));
 vi.mock('@orama/plugin-embeddings', () => ({ pluginEmbeddings: vi.fn() }));
@@ -33,7 +33,10 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetched);
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('SRS-34 AC-12: each guide and the model load once', () => {
   it('SRS-34 AC-12: two calls at once share one load of a guide (FR-7.1)', async () => {
@@ -99,6 +102,36 @@ describe('SRS-34 AC-12: each guide and the model load once', () => {
     const db = await initializeOramaDb('a.zip', 'openai');
     expect(db.beforeSearch).toHaveLength(0);
     expect(pluginEmbeddings).not.toHaveBeenCalled();
+  });
+});
+
+describe('SRS-34 AC-12: a load that never ends does not block later searches (FR-7.1)', () => {
+  const never = () => new Promise(() => {});
+  const fakeTime = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+  it('SRS-34 AC-12: the model fails after the time limit and is loaded again', async () => {
+    pluginEmbeddings.mockImplementationOnce(never);
+    fakeTime();
+    let ready;
+    warmUpSearchModel().then((ok) => { ready = ok; });
+    await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS - 1);
+    expect(ready).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ready).toBe(false);
+    await expect(warmUpSearchModel()).resolves.toBe(true);
+    expect(pluginEmbeddings).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('SRS-34 AC-12: a guide fails after the time limit and is loaded again', async () => {
+    fetched.mockImplementationOnce(never);
+    fakeTime();
+    const first = expect(initializeOramaDb('a.zip', 'openai')).rejects.toThrow('too long');
+    await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS);
+    await first;
+    vi.useRealTimers();
+    await expect(initializeOramaDb('a.zip', 'openai')).resolves.toBeTruthy();
+    expect(fetched).toHaveBeenCalledTimes(2);
   });
 });
 

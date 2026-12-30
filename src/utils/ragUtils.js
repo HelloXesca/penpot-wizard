@@ -11,6 +11,18 @@ const guidePromises = new Map();
 let modelPromise = null;
 const hooked = new WeakSet(); // guides that already have the model's hooks
 
+// A load is shared, so one that never ends would block every later search: after this it has failed.
+// Generous, because the model is about 28 MB and nothing tells how far a download got.
+export const LOAD_LIMIT_MS = 180000;
+
+function withTimeLimit(promise) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new DOMException('The knowledge base took too long to load', 'TimeoutError')), LOAD_LIMIT_MS);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 const idleStats = () => ({ state: 'idle', loads: 0, failures: 0, source: null, files: 0, bytes: 0, kept: null, reason: null, ms: null });
 let modelStats = idleStats();
 
@@ -83,7 +95,7 @@ async function readGuide(dbFile) {
 function loadGuide(dbFile, cacheKey) {
   let guide = guidePromises.get(cacheKey);
   if (!guide) {
-    guide = readGuide(dbFile);
+    guide = withTimeLimit(readGuide(dbFile));
     guidePromises.set(cacheKey, guide);
     guide.catch(() => {
       if (guidePromises.get(cacheKey) === guide) guidePromises.delete(cacheKey);
@@ -98,12 +110,12 @@ async function startModel() {
   stats.state = 'loading';
   const start = performance.now();
   try {
-    const plugin = await withKeptModel(() => pluginEmbeddings({
+    const plugin = await withKeptModel(() => withTimeLimit(pluginEmbeddings({
       embeddings: {
         defaultProperty: 'embedding',
         onInsert: { generate: false, properties: ['text'], verbose: false }
       }
-    }), { onStats: (s) => Object.assign(stats, s) });
+    })), { onStats: (s) => Object.assign(stats, s) });
     stats.state = 'ready';
     stats.ms = Math.round(performance.now() - start);
     return plugin;

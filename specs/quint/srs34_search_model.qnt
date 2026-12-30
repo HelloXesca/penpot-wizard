@@ -1,5 +1,6 @@
 // SRS-34 FR-7.1, FR-7.2, FR-7.4: the guides and the search model load once, a failed load is tried again,
 // and the model may load in the background after an answer.
+// Not modelled: handoff, Stop, an answer with an error, the greeting, one try per session, the time limit.
 // Implementation: src/utils/ragUtils.js and src/utils/ragWarmUp.js. The same steps run on the real loader
 // in src/utils/__tests__/ragUtils.model.test.js.
 //

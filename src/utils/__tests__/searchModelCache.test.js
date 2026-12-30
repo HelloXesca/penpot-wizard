@@ -2,7 +2,7 @@
 // SRS-34 FR-7.3: the search model is kept between sessions, checked before use, and never in the way.
 import { describe, it, expect, vi } from 'vitest';
 import {
-  withKeptModel, isModelUrl, MODEL_CACHE, MANIFEST_KEY, MODEL_PREFIX, VOCAB_URL,
+  withKeptModel, keep, isModelUrl, MODEL_CACHE, MANIFEST_KEY, MODEL_PREFIX, VOCAB_URL,
 } from '../searchModelCache';
 
 const file = (name) => `${MODEL_PREFIX}${name}?tfjs-format=file`;
@@ -189,7 +189,9 @@ describe('SRS-34 AC-13: the model is kept between sessions (FR-7.3)', () => {
     const caches = fakeCaches();
     const fetch = network({ [SHARDS[1]]: null });
     const host = { fetch };
-    await expect(withKeptModel(loader(host), { caches, subtle: crypto.subtle, locks: freeLocks, host })).rejects.toThrow('download failed');
+    const load = loader(host);
+    await expect(withKeptModel(load, { caches, subtle: crypto.subtle, locks: freeLocks, host })).rejects.toThrow('download failed');
+    expect(load).toHaveBeenCalledTimes(1); // without a kept copy there is no second try
     expect(entries(caches).size).toBe(0);
     expect(host.fetch).toBe(fetch);
   });
@@ -241,5 +243,83 @@ describe('SRS-34 AC-12: keeping the model never stops the search (FR-7.3)', () =
     expect(host.fetch).toBe(later);
     // our wrapper, still in that chain, only passes requests on now
     await expect((await host.fetch(VOCAB_URL)).text()).resolves.toBe(FILES[VOCAB_URL]);
+  });
+});
+
+describe('SRS-34 AC-13: rules of the kept copy (FR-7.3)', () => {
+  it('SRS-34 AC-13: an answer that is not ok is never kept, also when the loader goes on', async () => {
+    const caches = fakeCaches();
+    await session(caches, { extra: [file('not-there')] });
+    expectGoodCopy(caches);
+  });
+
+  it('SRS-34 AC-13: only GET requests are answered from the copy', async () => {
+    const caches = fakeCaches();
+    await session(caches);
+    const fetch = network();
+    const host = { fetch };
+    await withKeptModel(async () => {
+      await host.fetch(VOCAB_URL, { method: 'HEAD' });
+      await host.fetch(new Request(VOCAB_URL, { method: 'POST', body: 'x' }));
+    }, { caches, subtle: crypto.subtle, locks: freeLocks, host });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('SRS-34 AC-13: after the load a wrapper that stayed in a chain answers nothing from the copy', async () => {
+    const caches = fakeCaches();
+    await session(caches);
+    const fetch = network();
+    const host = { fetch };
+    let through;
+    await withKeptModel(async () => {
+      through = host.fetch;
+      host.fetch = (...args) => through(...args);
+    }, { caches, subtle: crypto.subtle, locks: freeLocks, host });
+    await host.fetch(VOCAB_URL);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('SRS-34 AC-13: without crypto.subtle the copy is kept and used, checked by size and shape', async () => {
+    const caches = fakeCaches();
+    await session(caches, { subtle: null });
+    const { got, fetch } = await session(caches, { subtle: null });
+    expect(got).toEqual(FILES);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('SRS-34 AC-13: a bad copy is deleted whole before the download', async () => {
+    const caches = fakeCaches();
+    await session(caches);
+    entries(caches).delete(MANIFEST_KEY);
+    entries(caches).set(file('left-over'), new Response('old'));
+    await session(caches);
+    expectGoodCopy(caches);
+  });
+
+  it('SRS-34 AC-13: the old manifest is gone before the first file is written', async () => {
+    const caches = fakeCaches();
+    await session(caches);
+    const files = new Map(URLS.map((url) => [url, { bytes: new TextEncoder().encode(FILES[url]).buffer, type: 'text/plain' }]));
+    const open = caches.open;
+    const manifestThere = [];
+    caches.open = async (name) => {
+      const cache = await open(name);
+      return { ...cache, put: (key, response) => { manifestThere.push(entries(caches).has(MANIFEST_KEY)); return cache.put(key, response); } };
+    };
+    await expect(keep(files, { caches, subtle: crypto.subtle, locks: freeLocks })).resolves.toBe(true);
+    expect(manifestThere).toEqual(Array(URLS.length + 1).fill(false));
+  });
+
+  it('SRS-34 AC-13: a load that takes too long does not delete the copy or try again', async () => {
+    const caches = fakeCaches();
+    await session(caches);
+    const host = { fetch: network() };
+    const load = vi.fn(async () => {
+      await host.fetch(VOCAB_URL);
+      throw new DOMException('late', 'TimeoutError');
+    });
+    await expect(withKeptModel(load, { caches, subtle: crypto.subtle, locks: freeLocks, host })).rejects.toThrow('late');
+    expect(load).toHaveBeenCalledTimes(1);
+    expectGoodCopy(caches);
   });
 });

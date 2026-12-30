@@ -184,7 +184,8 @@ export async function withKeptModel(load, {
   try {
     value = await loadThroughFetch(load, kept, host, run);
   } catch (error) {
-    if (!run.served) throw error;
+    // too slow says nothing against the copy
+    if (!run.served || error?.name === 'TimeoutError') throw error;
     // the copy passed the check and the load still failed: delete it, one more try from the network
     await purge({ caches, locks });
     onStats({ reason: 'load-failed-with-copy' });
