@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { SPEED_PROMPTS, SPEED_PAGE_PREFIX, fixtureScript, searchResultsScript } from '../speedPrompts.js'
 import { searchResults } from '@/plugin/__tests__/srs17Fixtures'
-import { CLEARABLE_PAGE } from '@/plugin/e2eSrs34Probe'
+import { CLEARABLE_PAGE, BOARD_OF_A } from '@/plugin/e2eSrs34Probe'
 import { agents } from '@/assets/agents/agents'
 
 const brief = readFileSync(resolve(process.cwd(), '.gluecharm/docs/plans/m5-results/gallery/p1.txt'), 'utf8').replace(/\n$/, '')
@@ -36,6 +36,7 @@ describe('SRS-34 speed prompts', () => {
     expect(rules).toBe(lines.at(-1))
     expect(SPEED_PROMPTS.A.text).not.toContain('2 Transactions')
     expect(SPEED_PROMPTS.A.agentId).toBe('drawer')
+    expect(SPEED_PROMPTS.A.text).toContain(`board "${BOARD_OF_A}"`)
   })
 
   it('SRS-34 AC-1: the four prompts are frozen and name agents that exist', () => {

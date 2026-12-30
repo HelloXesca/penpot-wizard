@@ -31,7 +31,8 @@ const SRS23_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'srs23-signals', 'SIG-control-
 const PLUGIN_TOKENS = ['E2E_SRS23_', 'E2E-srs23-']
 
 // SRS-34 FR-1.4: the recording of the speed runs exists in e2e builds only
-const SRS34_TOKENS = ['E2E_SRS34_', 'e2e_speed_runs', 'speed-summary', 'Nova Bank']
+// codeChars: a key of the script times. Function names are renamed by the minifier, so none is looked for
+const SRS34_TOKENS = ['E2E_SRS34_', 'e2e_speed_runs', 'speed-summary', 'Nova Bank', 'codeChars']
 
 const temps = [out]
 const tempDir = () => {
@@ -76,7 +77,7 @@ describe('production UI build', () => {
       }
       for (const token of SRS23_TOKENS) expect(text.includes(token), `${f} contains ${token}`).toBe(false)
       // SRS-34 AC-1: a production build has no recording code
-      for (const token of [...SRS34_TOKENS, 'timeScriptRun']) expect(text.includes(token), `${f} contains ${token}`).toBe(false)
+      for (const token of SRS34_TOKENS) expect(text.includes(token), `${f} contains ${token}`).toBe(false)
     }
   }, 300000)
 })
@@ -127,7 +128,6 @@ describe('SRS-34 FR-1.4: the recording stays out of production', () => {
       env: { ...process.env, ...E2E_ENV },
     })
     const text = textOf(dir).join('\n')
-    // timeScriptRun is not looked for here: the minifier renames it
     for (const token of SRS34_TOKENS) expect(text.includes(token), token).toBe(true)
   }, 300000)
 })

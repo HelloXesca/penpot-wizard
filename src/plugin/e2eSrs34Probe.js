@@ -1,6 +1,7 @@
 // E2E-only (SRS-34 FR-1.1). Plugin side of the speed runs: when the first shape appears on the open
 // page, and emptying a speed page. Production builds drop this whole module, so it has no imports and
-// no top-level side effects. It replies with counts and a page name only.
+// no top-level side effects. It replies with counts, a page name and whether the
+// board of prompt A is there.
 //
 // Limit: while a script runs, the timer fires only when the script yields (every 50 ms by default, at
 // most 5 s), so the time can be late by that much. Only top-level shapes are counted: a shape drawn
@@ -10,6 +11,8 @@ export const SRS34_PROBE = Object.freeze({ WATCH: 'E2E_SRS34_WATCH', READ: 'E2E_
 export const isSrs34Probe = (type) => typeof type === 'string' && type.startsWith('E2E_SRS34_');
 // The same as SPEED_PAGE_PREFIX (src/e2e/speedPrompts.js): this module imports nothing.
 export const CLEARABLE_PAGE = 'E2E-speed';
+// The board prompt A asks for (speedPrompts.js): prompt C edits it.
+export const BOARD_OF_A = '1 Dashboard';
 
 let watch = null; // { page, base, startedAt, after, timer }
 
@@ -37,7 +40,8 @@ function start({ everyMs = 50, maxMs = 900000 } = {}, pp, now, timers) {
   };
   watch = current;
   current.timer = timers.setTimeout(tick, everyMs);
-  return okReply({ count: current.base, pageName: String(page.name ?? '') });
+  const hasBoardOfA = shapesOf(page).some((s) => s.type === 'board' && String(s.name ?? '').trim() === BOARD_OF_A);
+  return okReply({ count: current.base, pageName: String(page.name ?? ''), hasBoardOfA });
 }
 
 /** `timers` are plugin.js's private ones: hardening deletes the global timers. Never throws. */

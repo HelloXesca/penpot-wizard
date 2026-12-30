@@ -1,18 +1,29 @@
 import { describe, it, expect } from 'vitest'
-import { buildSpeedRecord, summarizeRuns, createSpeedStore, SPEED_RUNS_CAP } from '../speedRecord.js'
+import { buildSpeedRecord, lintKeysOf, summarizeRuns, createSpeedStore, SPEED_RUNS_CAP } from '../speedRecord.js'
+import { buildView } from '@/stores/beautyLintStore'
+import { $guardrailsV2 } from '@/stores/settingsStore'
+import { lintDesign } from '@/plugin/beautyLint'
+import { searchResults } from '@/plugin/__tests__/srs17Fixtures'
 
 const entry = (id, agentId, extra = {}) => ({ id, agentId, modelId: 'vendor/m-1', inputTokens: 100, cachedInputTokens: 10, outputTokens: 20, reasoningTokens: 1, cost: 0.25, costSource: 'provider', ...extra })
 const script = (toolCallId, extra = {}) => ({ toolCallId, toolName: 'run-script', state: 'success', input: { code: 'abcd' }, output: { success: true }, ...extra })
+// as the chat stores it: the tool is always send-query-to-agent, the target is in its input
 const delegated = {
-  toolCallId: 'd', toolName: 'drawer', state: 'success', toolCalls: [script('s1')],
+  toolCallId: 'd', toolName: 'send-query-to-agent', state: 'success', input: { agentId: 'drawer', query: 'q' },
+  output: { success: true, message: 'Received response from agent "drawer".', payload: 'done' }, toolCalls: [script('s1')],
 }
+const director = (...toolCalls) => [{ agentId: 'web-projects-director', toolCalls }]
 const base = { agentId: 'web-projects-director', agentIds: ['web-projects-director', 'drawer'], ok: true, totalMs: 9000 }
 
 describe('SRS-34 speed record', () => {
   it('SRS-34 AC-1: tokens and steps are counted per agent, sub-agents included', () => {
     const r = buildSpeedRecord({
       ...base,
-      calls: [delegated, { ...delegated, toolCallId: 'd2', toolCalls: [] }],
+      messages: director(delegated, { ...delegated, toolCallId: 'd2', toolCalls: [] }, {
+        // refused (the shape of agentsTools.js): not a run
+        toolCallId: 'd3', toolName: 'send-query-to-agent', state: 'success', input: { agentId: 'drawer', query: 'q' },
+        output: { success: false, message: 'no', payload: { error: 'turn-budget', delegationChain: ['web-projects-director'] } },
+      }),
       callTimes: new Map([['d', { start: 100, end: 1100 }], ['d2', { start: 200, end: 700 }]]),
       usageEntries: [entry('1', 'web-projects-director'), entry('2', 'drawer'), entry('3', 'drawer', { calls: 3 }), entry('4', 'background')],
     })
@@ -23,7 +34,7 @@ describe('SRS-34 speed record', () => {
     ])
     expect(r.tokens).toEqual({ inputTokens: 400, cachedInputTokens: 40, outputTokens: 80, reasoningTokens: 4 })
     expect(r.models).toEqual(['vendor/m-1'])
-    expect(r.toolNames).toEqual({ drawer: 2, 'run-script': 1 })
+    expect(r.toolNames).toEqual({ 'send-query-to-agent': 3, 'run-script': 1 })
     const noLedger = buildSpeedRecord({ ...base })
     expect(noLedger.agents[0]).toMatchObject({ steps: null, inputTokens: null, costUsd: null })
     expect(noLedger.tokens.inputTokens).toBeNull()
@@ -38,13 +49,23 @@ describe('SRS-34 speed record', () => {
   })
 
   it('SRS-34 AC-1: each script has its agent, its wait and its run time', () => {
-    const calls = [delegated, script('s2')]
+    const messages = director(delegated, script('s2'))
     const timings = [{ toolCallId: 's1', waitMs: 5, runMs: 7, codeChars: 4, ok: true, errorType: null }, { toolCallId: 's2', waitMs: 5000, runMs: 0, codeChars: 4, ok: false, errorType: 'Busy' }]
-    const r = buildSpeedRecord({ ...base, calls, scriptTimings: timings })
+    const r = buildSpeedRecord({ ...base, messages, scriptTimings: timings })
     expect(r.scripts).toMatchObject([{ agentId: 'drawer', waitMs: 5, runMs: 7 }, { agentId: 'web-projects-director', waitMs: 5000, errorType: 'Busy' }])
     expect(r.scriptChars).toBe(8)
-    const without = buildSpeedRecord({ ...base, calls })
+    const without = buildSpeedRecord({ ...base, messages })
     expect(without.scripts).toMatchObject([{ agentId: 'drawer', codeChars: 4, waitMs: null, runMs: null }, { agentId: 'web-projects-director' }])
+  })
+
+  it('SRS-34 AC-1: a finding the agent dismissed is still left, not fixed', () => {
+    const { findings } = lintDesign(searchResults())
+    const result = { findings, units: [], scope: { kind: 'page' } }
+    const view = (dismissed) => buildView({ result }, { ignored: {}, dismissed }, $guardrailsV2.get())
+    const before = lintKeysOf(view({}))
+    expect(before.length).toBeGreaterThan(1)
+    const after = lintKeysOf(view({ [before[0]]: { reason: 'intended' } }))
+    expect([...after].sort()).toEqual([...before].sort())
   })
 
   it('SRS-34 AC-1: the values of phases 5 and 6 are present and null', () => {
@@ -57,11 +78,11 @@ describe('SRS-34 speed record', () => {
     const r = buildSpeedRecord({
       ...base,
       prompt: 'A',
-      calls: [
+      messages: director(
         script('s', { input: { code: `${secret} ${key}` }, output: { success: false, result: secret, error: { type: 'ScriptError', message: secret } }, error: secret }),
         { toolCallId: 'x', toolName: `${secret} invented tool`, input: { prompt: secret }, output: key },
-        { ...delegated, input: { task: secret }, output: secret },
-      ],
+        { ...delegated, input: { agentId: 'drawer', query: secret }, output: secret },
+      ),
       usageEntries: [entry('1', 'drawer', { label: secret, apiKey: key, costKey: secret })],
       scriptTimings: [{ toolCallId: 's', code: secret, errorType: secret }],
     })

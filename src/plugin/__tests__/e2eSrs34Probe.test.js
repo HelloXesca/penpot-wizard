@@ -3,8 +3,8 @@ import { handleSrs34Probe, isSrs34Probe, SRS34_PROBE } from '../e2eSrs34Probe'
 
 function fakePage(name = 'E2E-speed-1') {
   const page = { name, root: { children: [] } }
-  page.add = (n = 'secret layer name') => {
-    const shape = { name: n, remove() { page.root.children = page.root.children.filter((s) => s !== shape) } }
+  page.add = (n = 'secret layer name', type = 'board') => {
+    const shape = { name: n, type, remove() { page.root.children = page.root.children.filter((s) => s !== shape) } }
     page.root.children = [...page.root.children, shape]
   }
   return page
@@ -50,6 +50,15 @@ describe('SRS-34 speed probe', () => {
     speed.add()
     expect((await call(SRS34_PROBE.CLEAR, speed)).payload).toEqual({ removed: 2 })
     expect(speed.root.children).toHaveLength(0)
+  })
+
+  it('SRS-34 AC-1: the probe says whether the board of A is on the page', async () => {
+    const page = fakePage()
+    page.add('1 Dashboard', 'rectangle')
+    expect((await call(SRS34_PROBE.WATCH, page)).payload.hasBoardOfA).toBe(false)
+    page.add('1 Dashboard', 'board')
+    expect((await call(SRS34_PROBE.WATCH, page)).payload.hasBoardOfA).toBe(true)
+    await call(SRS34_PROBE.READ, page)
   })
 
   it('SRS-34 AC-1: the probe replies with counts and a page name only', async () => {
