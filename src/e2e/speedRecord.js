@@ -112,6 +112,23 @@ function scriptRows({ agentId, all, scriptTimings }) {
   }));
 }
 
+/** Every call in order of its start, with counts only: shows how much of a run is spent on checks and repairs (D-10). */
+function callRows({ all, callTimes }) {
+  return all.map(({ call, agentId }) => {
+    const times = callTimes?.get(idOf(call));
+    const ids = call.output?.createdShapeIds;
+    return {
+      tool: nameOf(call),
+      agentId,
+      startMs: num(times?.start),
+      endMs: num(times?.end),
+      ok: (call.status || call.state) === 'success' && call.output?.success !== false,
+      codeChars: typeof call.input?.code === 'string' ? call.input.code.length : 0,
+      created: num(call.output?.createdShapeIdsTruncated) ?? (Array.isArray(ids) ? ids.length : null),
+    };
+  }).sort((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0));
+}
+
 /** One run (SRS-34 FR-1.1). Every key is always there; what is not known is null. */
 export function buildSpeedRecord({
   prompt = null, agentId, level = null, ok, errorType = null, reviewed = false, totalMs, firstOutputMs = null,
@@ -149,6 +166,7 @@ export function buildSpeedRecord({
     scripts,
     scriptChars: sum(scripts, (s) => s.codeChars),
     toolNames,
+    calls: callRows({ all, callTimes }),
     page: { shapesBefore: num(page?.shapesBefore), shapesAfter: num(page?.shapesAfter) },
     // phases 5 and 6 fill the times
     edit: {
