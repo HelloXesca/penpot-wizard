@@ -1,4 +1,5 @@
 import { TOKEN_TYPES } from '../../types/tokensTypes';
+import { notApplied } from '../api10/common';
 
 // SRS-10 FR-1.3: apply-tokens waits for Penpot to apply, so its undo block holds the change.
 const APPLY_POLL_MS = 10;
@@ -10,11 +11,22 @@ export function configureTokenHandlers(deps) {
   refs = deps.refs;
 }
 
-/** The token name Penpot reports on a shape for attr, under the tool's name or its camelCase form. */
+// Where shape.tokens uses another name than the tool's attr or its camelCase form
+// (Penpot 2.20.2, plugins/tokens.cljs).
+const PENPOT_ATTR_NAMES = {
+  r1: 'borderRadiusTopLeft', r2: 'borderRadiusTopRight', r3: 'borderRadiusBottomRight', r4: 'borderRadiusBottomLeft',
+  p1: 'paddingTop', p2: 'paddingRight', p3: 'paddingBottom', p4: 'paddingLeft',
+  m1: 'marginTop', m2: 'marginRight', m3: 'marginBottom', m4: 'marginLeft',
+  'font-family': 'fontFamilies',
+};
+
+const camelCase = (attr) => String(attr).replace(/-(\w)/g, (_, c) => c.toUpperCase());
+
+/** The token name Penpot reports on a shape for the tool's attr. */
 function appliedTokenName(shape, attr) {
   try {
     const tokens = shape.tokens;
-    return tokens?.[attr] ?? tokens?.[String(attr).replace(/-(\w)/g, (_, c) => c.toUpperCase())];
+    return tokens?.[attr] ?? tokens?.[PENPOT_ATTR_NAMES[attr] ?? camelCase(attr)];
   } catch {
     return undefined;
   }
@@ -343,29 +355,31 @@ export async function handleApplyTokens(payload) {
 
     const { pending, waited } = await waitForTokens([...sent.values()]);
 
-    const applied = results.filter(r => r.applied).length;
+    // FR-1.8: an assignment counts only when every layer it was sent to reads it back.
+    const notConfirmed = new Set(pending.map((p) => JSON.stringify([p.tokenName, p.attr])));
+    const applied = results.filter(r => r.applied && !notConfirmed.has(JSON.stringify([r.tokenName, r.attr]))).length;
     const failed = results.filter(r => !r.applied);
+    const confirmed = sent.size - pending.length;
+    const details = {
+      applied,
+      total: unique.length,
+      shapesFound: shapeProxies.length,
+      alreadyApplied,
+      confirmed,
+      ...(pending.length > 0 && {
+        unconfirmed: pending.slice(0, MAX_UNCONFIRMED).map((p) => ({ shapeId: p.shape.id, tokenName: p.tokenName, attr: p.attr })),
+      }),
+      ...(failed.length > 0 && { errors: failed }),
+    };
+    if (pending.length && !confirmed && !alreadyApplied) {
+      return notApplied(`the tokens (0 of ${sent.size} confirmed after ${waited} ms); check with get-current-page`, details);
+    }
 
     let message = `Applied ${applied}/${unique.length} token(s) to ${shapeProxies.length} shape(s).`;
     if (alreadyApplied) message += ` ${alreadyApplied} ${alreadyApplied === 1 ? 'was' : 'were'} already applied.`;
-    // Not a failure: Penpot may report some attributes under a name we do not know.
     if (pending.length) message += ` Penpot had not confirmed ${pending.length} of ${sent.size} after ${waited} ms; check with get-current-page.`;
 
-    return {
-      success: true,
-      message,
-      payload: {
-        applied,
-        total: unique.length,
-        shapesFound: shapeProxies.length,
-        alreadyApplied,
-        confirmed: sent.size - pending.length,
-        ...(pending.length > 0 && {
-          unconfirmed: pending.slice(0, MAX_UNCONFIRMED).map((p) => ({ shapeId: p.shape.id, tokenName: p.tokenName, attr: p.attr })),
-        }),
-        ...(failed.length > 0 && { errors: failed }),
-      },
-    };
+    return { success: true, message, payload: details };
   } catch (error) {
     return {
       success: false,

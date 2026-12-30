@@ -46,7 +46,9 @@ describe('token handlers use the plugin API 1.7 object signatures', () => {
 
 import { toTokenValue, handleGetTokensSets, handleModifyTokensSet, handleRemoveTokensSet, handleActivateTokensSet } from '../tokenHandlers.js'
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
-import { tokenSchema, API_TOKEN_TYPES } from '@/types/tokensTypes'
+import { tokenSchema, API_TOKEN_TYPES, TOKEN_ATTRS } from '@/types/tokensTypes'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 describe('SRS-10 FR-5.1: the 17 API token types and their values', () => {
   it('has exactly the API types: string and boolean gone, borderRadius, shadow, typography added', () => {
@@ -204,17 +206,73 @@ describe('SRS-10 FR-1.3: apply-tokens keeps its undo block open until Penpot app
     const start = Date.now()
     const r = await handleApplyTokens({ shapeIds: f.ids, assignments: [fill] })
     expect(Date.now() - start).toBeGreaterThanOrEqual(1100)
-    expect(r.success).toBe(true)
-    expect(r.message).toMatch(/had not confirmed 30 of 30 after \d+ ms; check with get-current-page/)
-    expect(r.payload.confirmed).toBe(0)
+    expect(r.success).toBe(false)
+    expect(r.message).toMatch(/^Penpot did not apply the tokens \(0 of 30 confirmed after \d+ ms\); check with get-current-page\./)
+    expect(r.payload).toMatchObject({ applied: 0, confirmed: 0, readBack: true })
     expect(r.payload.unconfirmed).toHaveLength(20)
     expect(r.payload.unconfirmed[0]).toEqual({ shapeId: 's0', tokenName: 'brand.primary', attr: 'fill' })
+  })
+  it('SRS-10 FR-1.8: only confirmed assignments count as applied, the rest are listed', async () => {
+    const f = fakeApply({ names: ['brand.primary', 'brand.accent'] })
+    const real = f.shapes[0].applyToken
+    f.shapes[0].applyToken = (token, attrs) => { if (token.name !== 'brand.accent') real(token, attrs) }
+    const r = await handleApplyTokens({ shapeIds: f.ids, assignments: [fill, { tokenName: 'brand.accent', attr: 'stroke-color' }] })
+    expect(r.success).toBe(true)
+    expect(r.message).toMatch(/^Applied 1\/2 token\(s\).*had not confirmed 1 of 2/)
+    expect(r.payload).toMatchObject({ applied: 1, total: 2, confirmed: 1 })
+    expect(r.payload.unconfirmed).toEqual([{ shapeId: 's0', tokenName: 'brand.accent', attr: 'stroke-color' }])
   })
   it('SRS-10 FR-1.3: with no timer the handler returns at once', async () => {
     const f = fakeApply({ land: false })
     vi.stubGlobal('setTimeout', undefined)
     const r = await handleApplyTokens({ shapeIds: f.ids, assignments: [fill] })
-    expect(r.success).toBe(true)
+    expect(r.success).toBe(false)
     expect(r.payload.unconfirmed).toHaveLength(1)
+  })
+})
+
+// The names Penpot 2.20.2 reports in shape.tokens (its plugins/tokens.cljs), written out on purpose.
+const PENPOT_NAMES = {
+  fill: 'fill', 'stroke-color': 'strokeColor',
+  r1: 'borderRadiusTopLeft', r2: 'borderRadiusTopRight', r3: 'borderRadiusBottomRight', r4: 'borderRadiusBottomLeft',
+  shadow: 'shadow', 'stroke-width': 'strokeWidth', width: 'width', height: 'height',
+  'layout-item-min-w': 'layoutItemMinW', 'layout-item-max-w': 'layoutItemMaxW',
+  'layout-item-min-h': 'layoutItemMinH', 'layout-item-max-h': 'layoutItemMaxH',
+  opacity: 'opacity', 'row-gap': 'rowGap', 'column-gap': 'columnGap',
+  p1: 'paddingTop', p2: 'paddingRight', p3: 'paddingBottom', p4: 'paddingLeft',
+  m1: 'marginTop', m2: 'marginRight', m3: 'marginBottom', m4: 'marginLeft',
+  x: 'x', y: 'y', rotation: 'rotation',
+  'font-size': 'fontSize', 'letter-spacing': 'letterSpacing', 'font-family': 'fontFamilies', 'font-weight': 'fontWeight',
+  'text-case': 'textCase', 'text-decoration': 'textDecoration', typography: 'typography', 'line-height': 'lineHeight',
+}
+
+describe('SRS-10 FR-1.8: the names Penpot reports for each token attribute', () => {
+  it.each(TOKEN_ATTRS)('SRS-10 FR-1.8: %s applied twice stays applied', async (attr) => {
+    const key = PENPOT_NAMES[attr]
+    const tokens = {}
+    const shape = {
+      id: 's0',
+      tokens,
+      applyToken: vi.fn((token) => { setTimeout(() => { if (tokens[key] === token.name) delete tokens[key]; else tokens[key] = token.name }, 5) }),
+    }
+    globalThis.penpot = {
+      library: { local: { tokens: { sets: [{ active: true, tokens: [{ name: 't' }] }] } } },
+      currentPage: { getShapeById: () => shape },
+    }
+    const input = { shapeIds: ['s0'], assignments: [{ tokenName: 't', attr }] }
+    const first = await handleApplyTokens(input)
+    const second = await handleApplyTokens(input)
+    await new Promise((done) => setTimeout(done, 20))
+    expect(first.payload).toMatchObject({ applied: 1, confirmed: 1 })
+    expect(second.payload).toMatchObject({ applied: 1, alreadyApplied: 1 })
+    expect(shape.applyToken).toHaveBeenCalledTimes(1)
+    expect(tokens).toEqual({ [key]: 't' })
+  })
+})
+
+describe('SRS-10 FR-1.3: wiring', () => {
+  it('SRS-10 FR-1.3: plugin.js gives the token handlers the private timer', () => {
+    const text = readFileSync(resolve(process.cwd(), 'src/plugin/plugin.js'), 'utf8')
+    expect(text).toMatch(/^configureTokenHandlers\(\{ refs: privateRefs \}\);/m)
   })
 })
