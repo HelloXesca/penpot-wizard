@@ -34,6 +34,7 @@ export async function runBeautyJudge({ shapeId, medium, category, mood } = {}, o
     if (!s.ok) {
       if (s.reason === 'other-page') return refuse('page', JUDGE_MESSAGES.otherPage(s.pageName));
       if (s.reason === 'not-found') return refuse('not-found', JUDGE_MESSAGES.notFound);
+      if (s.reason === 'not-an-id') return refuse('not-an-id', JUDGE_MESSAGES.needsId);
       if (s.reason === 'not-a-screen') return refuse('not-a-screen', JUDGE_MESSAGES.notAScreen);
       return refuse('error', JUDGE_MESSAGES.failed('shape'));
     }
@@ -95,7 +96,7 @@ export const judgeTools = [
     name: 'beautyJudge',
     description: 'Read only. Sends a picture of one screen to a decision model that answers what the measurements cannot: is there a focal point, is it cluttered, are related things grouped, is a measured issue visible. Returns a <beauty-judgements> block, with the cause, the place and the impact of up to 3 problems when the reviewer could tell: a reviewer\'s first glance, often right about big problems and unreliable about small ones. Judgements can be wrong: you decide, fix the real ones or call dismiss-suggestion with the key and a reason. Works on any screen (top-level board) of the current page, or on any shape inside one, whether or not you changed it. Each run costs the user a little. Call it once, after check-layout passes, not after every change; at most 2 runs per user message. With judgements the model also gets one picture of the first parts (at most 4 per user message). Not available in scripts.',
     inputSchema: z.object({
-      shapeId: z.string().min(1).describe('A screen (top-level board) on the current page, or any shape inside one: its screen is judged.'),
+      shapeId: z.string().min(1).describe('The id (not the name) of a screen (top-level board) on the current page, or of any shape inside one: its screen is judged.'),
       medium: z.enum(MEDIA).describe('What the design is.'),
       category: z.string().max(200).optional().describe('The kind of product or business, in a few words, e.g. "shoe shop" or "bank app". Never the board\'s name and never a description of the design. Leave it out when you do not know it.'),
       mood: z.string().max(200).optional().describe('The intended mood, e.g. "calm, premium".'),

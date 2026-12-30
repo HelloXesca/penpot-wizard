@@ -34,6 +34,7 @@ export function screenOfInspect(res) {
     const raw = to >= from ? message.slice(from, to) : message.slice(from);
     return { ok: false, reason: 'other-page', pageName: cleanLine(safeName(raw)) };
   }
+  if (/for uuid/.test(message)) return { ok: false, reason: 'not-an-id' }; // Penpot: "invalid string '<name>' for uuid"
   if (/not found\.?$/.test(message)) return { ok: false, reason: 'not-found' };
   if (message.includes('That is the page itself')) return { ok: false, reason: 'not-a-screen' };
   return { ok: false, reason: 'error' };

@@ -145,6 +145,18 @@ describe('SRS-16 AC-5 refusals take nothing (FR-10, FR-11.2)', () => {
   })
 })
 
+describe('SRS-16 FR-10.1: a name in place of an id', () => {
+  it('SRS-16 FR-10.1: the answer says that an id is needed, and the run is not counted', async () => {
+    // what Penpot answers to getShapeById with something that is no id
+    J.__setJudgeTransport(async () => ({ success: false, message: "Error looking at shapes: invalid string 'Home page' for uuid" }))
+    const r = await run(IN('Home page'))
+    expect(r.payload.refused).toBe('not-an-id')
+    expect(r.message).toBe('beauty-judge needs the id of the screen or of a shape in it, not its name.')
+    noCalls()
+    expect(getTurnBudgetUse().judgeRuns).toBe(0)
+  })
+})
+
 describe('SRS-16 AC-5 the run limit and Stop (FR-5.4, FR-5.5)', () => {
   it('SRS-16 AC-5: the third call in a message is refused without a request; resetTurnBudget() allows it again', async () => {
     await run(IN('A'))

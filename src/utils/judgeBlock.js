@@ -657,6 +657,7 @@ export const JUDGE_MESSAGES = {
   rulesOff: (names) => `Not checked, turned off in Settings > Guardrails: ${names.join(', ')}.`,
   otherPage: (name) => `That shape is on page ${name}; only the current page can be judged.`,
   notFound: 'That shape is not on the current page.',
+  needsId: 'beauty-judge needs the id of the screen or of a shape in it, not its name.',
   notAScreen: 'That shape is not inside a board; only screens (top-level boards) can be judged.',
   limit: (n) => `Limit reached: ${n} judge runs per message.`,
   // SRS-24 R-17: the provider's limit, in fixed words
