@@ -54,7 +54,10 @@ function dirtyOf(view, sources) {
 export function answerStatus(view, { sources }) {
   const lists = view.state?.lists ?? { phase: 'never', connected: [], notConnected: [] };
   const dirty = dirtyOf(view, sources);
-  const notConnected = lists.notConnected.slice(0, MAX_NAMES).map((l) => shownName(l.name));
+  // Penpot may list the open file itself among the libraries (FR-2.8): it is not one to connect.
+  const own = (view.sources ?? []).find((s) => s.kind === 'file')?.id;
+  const open = lists.notConnected.filter((l) => l.id !== own);
+  const notConnected = open.slice(0, MAX_NAMES).map((l) => shownName(l.name));
   const listsUnreadable = lists.phase === 'failed' || lists.phase === 'never';
   const notRead = [];
   for (const s of sources) {
@@ -71,7 +74,7 @@ export function answerStatus(view, { sources }) {
     status: partial ? 'partial' : 'complete',
     dirty,
     notConnected,
-    notConnectedTotal: lists.notConnected.length,
+    notConnectedTotal: open.length,
     ...(listsUnreadable ? { listsUnreadable: true } : {}),
     notRead,
   };

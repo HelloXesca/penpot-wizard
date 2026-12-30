@@ -41,6 +41,11 @@ describe('SRS-23 FR-2.2, FR-2.6: the status', () => {
     expect(isIndexing(s)).toBe(false)
   })
 
+  it('SRS-23 FR-2.8 the open file is not named as a library to connect', () => {
+    const v = view({}, lists({ notConnected: [lib('Checkout', 'f1')] }), [{ kind: 'file', id: 'f1' }])
+    expect(run(v).status).toBe('complete')
+  })
+
   it('SRS-23 FR-2.2 (P-1) a connected library that is not read: partial, in notRead only', () => {
     const s = run(view({}, lists({ connected: [lib('Acme DS')] })))
     expect(statusPayload(s)).toEqual({

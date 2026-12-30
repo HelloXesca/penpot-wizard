@@ -6,12 +6,10 @@ import { atom } from 'nanostores';
 import { persistentAtom } from '@nanostores/persistent';
 import { createProjectIndex } from '@/projectSearch/index';
 import { PRIVACY_REFUSED } from '@/projectSearch/search';
+import { bindPluginSignals } from '@/projectSearch/signals';
 import { createLiveReader } from '@/projectSearch/source';
 import { projectSearchOn } from '@/projectSearch/switch';
 import { beginSearchTurn } from '@/projectSearch/turn';
-import { PluginMessageType } from '@/types/types';
-import { CONTENT_SAVE } from '@/utils/beautyEvents';
-import { isFromPluginHost } from '@/utils/messageSource';
 
 export const $projectIndex = atom({ sources: [], lists: { phase: 'never', connected: [], notConnected: [] } });
 /** '' (not shown), 'shown-1' (displayed) or 'closed-1' ("Got it"). */
@@ -54,19 +52,4 @@ $projectPrivacy.listen(() => {
   wasShown = shown;
 });
 
-// The reason of each mark is for reading the code; the index treats them alike.
-if (typeof window !== 'undefined') {
-  window.addEventListener('message', (event) => {
-    if (!isFromPluginHost(event)) return; // PYA VULN-010
-    const { type, payload } = event.data ?? {};
-    if (type === CONTENT_SAVE) projectIndex.markDirty('project', 'save');
-    else if (type === PluginMessageType.PROJECT_WRITE) {
-      projectIndex.markDirty('project', 'write');
-      if (payload?.lists) projectIndex.refreshLists();
-    } else if (type === PluginMessageType.FILE_CHANGE) {
-      // Another file: nothing read before is about this one. A rollback or a version restore changed this one.
-      if (payload?.event === 'filechange') projectIndex.reset();
-      else projectIndex.markDirty('project', payload?.event);
-    }
-  });
-}
+if (typeof window !== 'undefined') bindPluginSignals(projectIndex);
