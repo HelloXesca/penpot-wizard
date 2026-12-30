@@ -1,4 +1,4 @@
-import { curateShapeOutput, putAt } from '../utils';
+import { curateShapeOutput, placeInParent, putAt } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 
 export function handleConvertShapesToBoard(payload) {
@@ -32,6 +32,9 @@ export function handleConvertShapesToBoard(payload) {
     const parent = targetShape.parent;
     const insertIndex = targetShape.parentIndex ?? 0;
 
+    // read before the shape leaves the grid
+    const cell = parent.grid ? { ...targetShape.layoutCell } : null;
+
     const board = penpot.createBoard();
 
     board.name = name || targetShape.name || 'Board';
@@ -43,7 +46,13 @@ export function handleConvertShapesToBoard(payload) {
     board.resize(targetShape.width, targetShape.height);
 
     board.appendChild(targetShape);
-    putAt(parent, board, insertIndex); // the board takes the shape's place (SRS-10 FR-1.9)
+    // the board takes the shape's place (SRS-10 FR-1.9)
+    if (cell) {
+      placeInParent(parent, board, undefined, cell);
+      for (const span of ['rowSpan', 'columnSpan']) if (cell[span] > 1) board.layoutCell[span] = cell[span];
+    } else {
+      putAt(parent, board, insertIndex);
+    }
 
     if (targetShape.type === PenpotShapeType.GROUP) {
       penpot.ungroup(targetShape);
