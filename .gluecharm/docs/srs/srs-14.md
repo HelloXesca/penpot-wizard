@@ -3,7 +3,7 @@
 **Document ID:** SRS-14
 **Title:** Show what each agent and each conversation has cost, using the cost OpenRouter returns with every call and, for OpenAI, an estimate from token counts and OpenRouter's public price list
 **Version:** 0.5 (implemented 2026-12-20)
-**Status:** Implemented, merged to `main` (PR #19, `27383b6`). D-1 decided; D-2 to D-5 implemented as proposed (to confirm, product owner). Open: Spike S-1 and V-1 to V-4 (need real keys and Penpot)
+**Status:** Implemented, merged to `main` (PR #19, `27383b6`). D-1 decided; D-2 to D-5 implemented as proposed (to confirm, product owner). Spike S-1 run 2026-12-30 except BYOK and the comparison with OpenAI's usage page (§9.1). V-1 (against OpenRouter's own record per call), V-3 and V-4 passed 2026-12-30 (§9.2). Open: V-2
 **Last updated:** 2026-12-20
 
 ### Changes from version 0.4 (implementation)
@@ -207,11 +207,24 @@ With a real key for each provider, in the panel:
 5. OpenAI Responses API, streaming: `usage.inputTokenDetails.cacheReadTokens` and `outputTokenDetails.reasoningTokens` in `finish-step`.
 6. Images: does OpenRouter's image reply carry `usage.cost`? Does OpenAI's `generateImage` return `usage` for every `gpt-image-*` model in the table, and does the cost from FR-3.7 match OpenAI's usage page?
 
+**Results (2026-12-30).** With real keys, `gpt-6-luna` unless named; step 2 also from the panel in Penpot.
+
+| Step | Result |
+|---|---|
+| 1 | Yes. `usage.cost` is in every `finish-step`, in USD |
+| 2 | The `gen-…` id is in the first raw chunk (1.6 to 3.7 s after sending). A stopped stream ends without it. The panel may read `/api/v1/generation`. The cost was there 8 s after the stop in one run and between 10 and 15 s in the other; before that the answer is 404 |
+| 3 | **Not run:** there is no BYOK key |
+| 4 | `cost` is there and is 0 (2 models) |
+| 5 | Yes, both numbers are in `finish-step` |
+| 6 | OpenRouter's image reply has `usage.cost` ($0.0341 for one 1,024 px picture). OpenAI returns `usage` (12 tokens in, 824 out, $0.0248 by FR-3.7), tried with one model. **Not compared** with OpenAI's usage page, which needs a sign-in |
+
+**Meaning.** FR-2 and FR-3 stay. The fallback of FR-2.4 (an `unknown` entry and a "+") still applies to stopped steps. It can be removed for most of them by reading the id from the first raw chunk (`includeRawChunks`). The lookups after 2, 5 and 15 s (`usageRecorder.js`) are only just late enough: one more at about 30 s would be safer.
+
 ### 9.2 Checks in Penpot
-- **V-1** A turn with the director and one specialist on OpenRouter: the breakdown has two rows, and the total matches the OpenRouter activity page for those generations within $0.0001.
-- **V-2** The same on OpenAI: the estimate is within 5% of the usage page for that day's calls (when they are the only calls).
-- **V-3** Stop mid-turn on OpenRouter: the total shows "+" and stays so (the stopped step has no generation id, FR-4.3). A step that finished without a cost (if S-1 finds any) gets it within about 20 s (FR-4).
-- **V-4** Reload the panel and reopen the conversation: the same totals.
+- **V-1** A turn with the director and one specialist on OpenRouter: the breakdown has two rows, and the total matches the OpenRouter activity page for those generations within $0.0001. **Pass, 1 run** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna), compared with OpenRouter's `/api/v1/generation`, not with the activity page (needs a sign-in). Two rows: Director 3 calls $0.0015, Planner 1 call $0.0007. All 4 costs are equal to OpenRouter's; total $0.002239155 on both sides.
+- **V-2** The same on OpenAI: the estimate is within 5% of the usage page for that day's calls (when they are the only calls). **Not run:** the usage page needs a sign-in.
+- **V-3** Stop mid-turn on OpenRouter: the total shows "+" and stays so (the stopped step has no generation id, FR-4.3). A step that finished without a cost (if S-1 finds any) gets it within about 20 s (FR-4). **Pass, 3 of 3** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna): "<$0.01+" at once and unchanged after 22 to 35 s, and still there after another message (2 of 2). No finished step came without a cost, so the late lookup was not seen. Remark: the stopped message says "Cancelado por el usuario" in the English app (`src/stores/conversationActionsStore.js:414` and `:494`). *The text is repaired since; checked again: "Stopped by you." (build 18:32:21Z of `ccb2821`, 1 run).*
+- **V-4** Reload the panel and reopen the conversation: the same totals. **Pass** (2026-12-30, 2 conversations): the same rows and totals, also the "+".
 
 ## 10. Acceptance criteria
 
@@ -223,7 +236,7 @@ With a real key for each provider, in the panel:
 | AC-4 | The estimate matches FR-3.3 for cached, uncached and cache-write input, an `overrides` tier and an image call; the id mapping of FR-3.2 (dated id, `:batch` skipped); unknown models give `unknown` | Unit tests on the price function with a saved copy of the list |
 | AC-5 | The late lookup sets the cost, updates the totals and clears "partial" when it was the only unknown entry (FR-4) | Unit test with fake timers and a mocked `fetch` |
 | AC-6 | After a reload the totals equal those before (FR-6.2) | Unit test with `MemoryStorage` |
-| AC-7 | Header and breakdown show the formats of FR-7.1 to FR-7.4, at 320 px and by keyboard | Component tests; V-1 by hand |
+| AC-7 | Header and breakdown show the formats of FR-7.1 to FR-7.4, at 320 px and by keyboard | Component tests; breakdown seen in Penpot at 320 px (V-1, 2026-12-30) |
 | AC-8 | The price cache holds only `openai/…` prices keyed by OpenAI id, is refreshed after 1 hour, falls back to the saved copy when the fetch fails, and gives `unknown` with neither (FR-3.1); the request has no `Authorization` header | Unit tests with a mocked `fetch` and `MemoryStorage` |
 | AC-9 | The model's invariants hold on the real store (FR-2, FR-5, FR-6) | Model-based test (§11.4) |
 | AC-10 | OpenAI image cost follows FR-3.7 for a `gpt-image-2` call with usage; a specialized text model (FR-3.8) is priced from the table, with its long-context price above 272K; the lookup order is OpenRouter's list, then the table, then `unknown`; `CHECKED_ON` in `src/assets/openaiPrices.js` is not older than 90 days | Unit tests on the price functions |

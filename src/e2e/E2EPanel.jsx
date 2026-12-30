@@ -13,6 +13,8 @@ import { fixRequest } from '@/utils/beautySuggestions.js'
 import { requestCards } from '@/utils/findingGroups.js'
 import { sendMessageToPlugin } from '@/utils/pluginUtils.js'
 import { SRS34_PROBE } from '@/plugin/e2eSrs34Probe.js'
+import { TRIALS_PROBE } from '@/plugin/e2eTrialsProbe.js'
+import { isPanelTrial, runPanelTrial } from './panelTrials.js'
 import { searchResultsScript } from './speedPrompts.js'
 import { takeScriptTimings } from './scriptTimings.js'
 import { createSpeedStore, lintKeysOf, summarizeRuns } from './speedRecord.js'
@@ -60,6 +62,10 @@ async function probeCall(type) {
   if (!reply?.success) throw new Error(reply?.message || 'no answer from the plugin')
   return reply.payload
 }
+
+/** One step of the trials: in the plugin, or in the panel for the `panel-` steps. */
+const trial = ({ timeoutMs = 20000, ...payload }) => isPanelTrial(payload.op) ? runPanelTrial(payload) : sendMessageToPlugin(TRIALS_PROBE, payload, { timeoutMs })
+const fileId = async () => (await trial({ op: 'file' }))?.payload?.fileId ?? null
 
 const speedProbe = {
   watch: () => probeCall(SRS34_PROBE.WATCH),
@@ -235,6 +241,8 @@ export default function E2EPanel() {
         adhoc: adhocRun,
         agentRun,
         speedSpike,
+        trial,
+        fileId,
         speedSummary: () => summarizeRuns(speedStore.all()),
         speedClear: () => {
           setLastSpeed(null)

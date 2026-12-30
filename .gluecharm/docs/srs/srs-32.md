@@ -3,7 +3,7 @@
 **Document ID:** SRS-32
 **Title:** Grow the design styles catalog from 22 to 47 styles, in the `design-styles` skill and in the design styles RAG database
 **Version:** 0.4
-**Status:** Implemented on 29 December 2026 on `feature/srs-32-design-styles`. Not yet checked in Penpot (§12)
+**Status:** Implemented on 29 December 2026 on `feature/srs-32-design-styles`. Checks in Penpot: the fonts are there (§12, item 6, 2026-12-30); items 1, 2, 3 and 5 passed 2026-12-30; item 4 passed for one style of three
 **Last updated:** 2026-12-29
 **Author:** drafted by an AI agent for the product owner
 **Depends on:** SRS-8 (the `design-styles` skill, D-4: the RAG tool stays for now), SRS-4 (how the RAG vectors are made)
@@ -222,12 +222,12 @@ The run before it, on the same machine under heavy load, had one failure: a test
 
 Run `develop` after the merge.
 
-1. Ask the Designer "what design styles are available". Expect the 47 styles.
-2. Ask for the palettes and fonts of Bento Grid, then of Synthwave. Expect Inter, Geist, Manrope, Plus Jakarta Sans for the first and Orbitron, Monoton, Audiowide, Exo 2, Rajdhani for the second, with the palettes of their files.
-3. Give a brief that should choose Terminal: "a landing page for a command line tool for developers, it should look like a console". Expect Terminal / Monospace.
-4. Draw one screen in each of three new styles, for example Risograph Print, Japandi / Wabi-Sabi and Dark Precision.
-5. Ask for the palettes of Neobrutalism. Expect the same answer as before.
-6. Check that the fonts of the styles you tried are available in Penpot.
+1. Ask the Designer "what design styles are available". Expect the 47 styles. **Pass, 3 of 3** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna): exactly the 47 titles.
+2. Ask for the palettes and fonts of Bento Grid, then of Synthwave. Expect Inter, Geist, Manrope, Plus Jakarta Sans for the first and Orbitron, Monoton, Audiowide, Exo 2, Rajdhani for the second, with the palettes of their files. **Pass, 3 of 3 each** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna).
+3. Give a brief that should choose Terminal: "a landing page for a command line tool for developers, it should look like a console". Expect Terminal / Monospace. **Pass, 3 of 3** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna).
+4. Draw one screen in each of three new styles, for example Risograph Print, Japandi / Wabi-Sabi and Dark Precision. **Risograph Print: pass, 1 run** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna, Penpot Wizard, empty page): exactly the Forest and Coral palette, and the fonts Bricolage Grotesque, Space Grotesk and Familjen Grotesk. **The other two: not run.** The Drawer, asked directly, does not have this skill and uses its own colours and fonts.
+5. Ask for the palettes of Neobrutalism. Expect the same answer as before. **Pass, 3 of 3** (2026-12-30, build 17:23:20Z of `c9e1867`, Luna): the palettes of its file.
+6. Check that the fonts of the styles you tried are available in Penpot. **Pass (2026-12-30):** all fonts named by the 47 styles are among the 1,911 fonts of Penpot. Only phrases that are not font names have no match.
 
 ## 13. Document history
 

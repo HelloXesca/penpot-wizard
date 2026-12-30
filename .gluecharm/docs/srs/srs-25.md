@@ -2,9 +2,9 @@
 
 **Document ID:** SRS-25
 **Title:** Design a design system, audit it, and move a wrongly placed one into its default place, with guardrails on the health of the system itself
-**Version:** 0.3
-**Status:** Draft. All decisions of §8 were made by the product owner on 25 December 2026: every recommendation accepted. The points of §8.1, new in version 0.3, were accepted on 29 December 2026. No implementation yet. Formal models written and checked (§10).
-**Last updated:** 2026-12-29
+**Version:** 0.4
+**Status:** Draft. All decisions of §8 were made by the product owner on 25 December 2026: every recommendation accepted. The points of §8.1, new in version 0.3, were accepted on 29 December 2026. No implementation yet. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.2): moving on one page works, moving to another page by the plugin does not, and by hand it does. The requirements were not changed.
+**Last updated:** 2026-12-30
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (skills, audit, relocation, rules); website (rule pages, SRS-20 FR-13)
 **Depends on:** SRS-26 v0.3 (findings about assets, FR-2.4, and the fix action contract, FR-3), SRS-8 (skills), SRS-10 (library, token, page and version tools), SRS-15 and SRS-20 (rules, settings, routing), SRS-24 v1.2 (Page check, its groups, "Why it matters", "Ask the agent to fix these"), SRS-19 and SRS-21 (Diagnosis panel). SRS-23 (search) helps and is not required (FR-6.6)
@@ -324,19 +324,35 @@ A move can need several pages, several undo steps and minutes, so it is a flow o
 
 ### 7.1 Tests to run in Penpot
 
-None has been run. All need a running plugin and a copy of a file. They are in the order to run them. The ids are stable.
+T-1, T-6, T-2, T-3 and T-5 were run on 30 December 2026 (details in §7.2). All need a running plugin and a copy of a file. They are in the order to run them. The ids are stable.
 
-| Test | Question | If it fails |
-|---|---|---|
-| **T-1** Same page | After `COMPONENTS.appendChild(main)`, for a plain component and a variant container: are the component id, all copies (same page, other page, another file) and the variants unchanged, does `validate()` find nothing new, does the main keep its size in a flex board, and does the screen with the copy measure the same to 0.5 px, also in flex and grid? | No relocation. H-1 keeps **Show**, for a move by hand |
-| **T-6** Undo and stop | Can copy and move on one page run without a wait, as one Ctrl+Z? Does writing the record add an undo step? When the tab closes during a run, are the copy and its record saved together or not at all? Does restoring the saved version bring every link back? | Not one Ctrl+Z: the plan says before the start that only the saved version can undo the move. Not without a wait, not saved together, or restoring fails: no relocation |
-| **T-2** Between pages | With the home page open, does appending a main from another page move it, with everything in T-1? | FR-5.11, and D-3 decides whether a rebuild is offered |
-| **T-3** By hand | In Penpot, does cutting on one page and pasting on another keep the main and its copies? | FR-5.11 shows no steps |
-| **T-5** Time | How long do the reads, one `validate()` and the baseline of FR-6.7 take on the 2,000-component test file and on one real file? | The limits, the check after each unit, or the baseline change |
-| **T-4** Names [Later] | Does changing the folder of a variant component keep its set? Does moving a token to another set, or renaming it, keep the layers linked and their values? | W-4 for sets, or W-5, is only reported |
-| **T-7** Connected library [Later] | Can the plugin read the names, variants, notes, tokens and themes of a connected library? (Its mains: SRS-26 U-1) | Those areas are "Partial" for a connected library, or **Check Acme DS** is not offered |
+| Test | Question | If it fails | Result, 30 December 2026 |
+|---|---|---|---|
+| **T-1** Same page | After `COMPONENTS.appendChild(main)`, for a plain component and a variant container: are the component id, all copies (same page, other page, another file) and the variants unchanged, does `validate()` find nothing new, does the main keep its size in a flex board, and does the screen with the copy measure the same to 0.5 px, also in flex and grid? | No relocation. H-1 keeps **Show**, for a move by hand | **Pass.** In a grid, only when the cells of the other layers are written back |
+| **T-6** Undo and stop | Can copy and move on one page run without a wait, as one Ctrl+Z? Does writing the record add an undo step? When the tab closes during a run, are the copy and its record saved together or not at all? Does restoring the saved version bring every link back? | Not one Ctrl+Z: the plan says before the start that only the saved version can undo the move. Not without a wait, not saved together, or restoring fails: no relocation | **Pass**, all four questions, with one limit: for closing the tab, the tab was reloaded, not closed, and that partial run was tried once. No fallback |
+| **T-2** Between pages | With the home page open, does appending a main from another page move it, with everything in T-1? | FR-5.11, and D-3 decides whether a rebuild is offered | **Fail.** Penpot refuses. FR-5.11 applies |
+| **T-3** By hand | In Penpot, does cutting on one page and pasting on another keep the main and its copies? | FR-5.11 shows no steps | **Pass**, so FR-5.11 can show the steps |
+| **T-5** Time | How long do the reads, one `validate()` and the baseline of FR-6.7 take on the 2,000-component test file and on one real file? | The limits, the check after each unit, or the baseline change | **Reads and `validate()`: pass. Baseline: fail** at 2,000 components, about 0.7 s against 300 ms. The baseline has to change. No real file was used |
+| **T-4** Names [Later] | Does changing the folder of a variant component keep its set? Does moving a token to another set, or renaming it, keep the layers linked and their values? | W-4 for sets, or W-5, is only reported | Not run (Later) |
+| **T-7** Connected library [Later] | Can the plugin read the names, variants, notes, tokens and themes of a connected library? (Its mains: SRS-26 U-1) | Those areas are "Partial" for a connected library, or **Check Acme DS** is not offered | Not run (Later) |
 
 Whether a rename or a new folder keeps an asset's id and is one undo step is SRS-26 U-9. `remove()` followed by `restore()` was considered as a second way to change page and dropped: it deletes the component for a moment, and the types say nothing about where the main returns.
+
+### 7.2 Results, 30 December 2026
+
+Build: e2e build of `e04ae24` plus the trial steps in `src/plugin/e2eTrialsProbe.js`, Penpot 2.20.2, Chrome on a Mac. Test files made for this: "E2E components A" (shared library), "E2E components B" (uses it), "E2E components 2000" (2,000 generated components of 4 layers each, shared). Undo was a real Cmd+Z on the Penpot canvas. Pages were read before and after, layer by layer.
+
+- **T-1.** Three plain components, in a plain board, a flex row and a grid, and one container with 2 variants were moved into a `COMPONENTS` board with a flex layout. Component ids, main ids, variants and sizes were the same. The copies on the same page, on another page and in another file were not changed and still pointed to the main. `validate()` gave 0 errors before and after. A new colour on a moved main reached the copies on both pages, and the other file after Penpot's own library update. With a copy left in its place (FR-5.5), the plain and flex screens measured exactly the same (0 px). In the **grid**, placing the copy moved a neighbour to another cell (200 px), also when the main left first. Writing the row and column of the other layers back gave 0 px. In a full grid the main must leave first, otherwise Penpot adds a column (SRS-26 §7.1, tried there with a replacement).
+- **T-6, one undo.** Copy, record and move ran in one go in 30 to 130 ms, and one Cmd+Z took all of it back, the record included. Tried on the three parent types with the undo block held open until the layout was done, and on the plain and flex ones with it closed at once. Holding it open is safer (SRS-26 §7.1, U-3).
+- **T-6, the record.** Writing it adds no undo step of its own, and undo also undoes the record. **For the build:** a record cleared later in another step can come back when the user undoes that step.
+- **T-6, stop.** Each unit was saved in one request that held the copy, the record and the move (3 of 3). When the tab was reloaded as soon as the copy and the record existed, neither was there afterwards. This was tried once. The tab was reloaded, not closed.
+- **T-6, restore.** A version saved by the plugin, then the moves, then restoring it by the plugin: both pages were as before, every link was back, the record was gone and `validate()` gave 0 errors. The plugin stayed open, although the types say it closes. Another file kept its links, but showed the mains in the old place until it got the library update.
+- **T-2.** With the home page open, `appendChild` of a plain main and of a variant container from another page gave "Cannot modify a page that is not currently active". Nothing changed on either page.
+- **T-3.** The main was selected, cut with Cmd+X on one page and pasted on the other. A plain main kept its id. A variant set kept its component and main ids, and only its container got a new one. Between the cut and the paste the copies had no main, and after it they were linked again: on both pages, in the other file and after a reload, with 0 errors. The paste was sent to the page as a paste event with the text Penpot had copied, to leave the computer's clipboard alone. The pasted main lands loose on the page and still has to be put in the board. Cutting leaves a hole: Penpot places no copy.
+- **T-5, on the 2,000-component file** (9 pages, 8,000 layers). Reading all mains with their layers: 1.5 to 1.8 s in steps of at most 34 ms. `validate()`: 48 to 91 ms, and 418 ms the first time after opening the file, so it can run after each unit. The reads of the FR-6.7 baseline: names 13 ms, mains 312 to 725 ms, their top-level boards 305 to 328 ms, `validate()` 50 ms, in all about 0.7 s, and 1.3 s the first time. The rules themselves are not built and not in these times. Without the place of the mains (H-1), names and `validate()` take about 65 ms.
+- **Not run:** T-5 on a real file. The largest test file was used instead, and it has no colours, tokens or copies.
+
+**What can be built.** Moving on one page, with the grid rule above. Between pages, only the steps by hand (FR-5.11). For the baseline, the choice is open: leave H-1 out of it, read it in steps before the turn, or accept "May be out of date" on files with more than roughly 800 components.
 
 ## 8. Decisions
 

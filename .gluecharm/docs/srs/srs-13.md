@@ -3,7 +3,7 @@
 **Document ID:** SRS-13
 **Title:** Rewrite the plugin's `README.md` so it shows the plugin before it explains it, every link and command in it works, and developer material moves to `CONTRIBUTING.md`
 **Version:** 0.2 (implemented 2026-12-19)
-**Status:** Implemented, not committed or pushed. D-1 to D-5 decided (product owner, 2026-12-19: take the proposals). FR-18.1 to FR-18.3 applied on GitHub. Open: FR-18.4 (social preview, by hand), V-1, V-2, V-3 (need Penpot or a pushed branch), the demo GIF (D-4)
+**Status:** Implemented, on `develop`. D-1 to D-5 decided (product owner, 2026-12-19: take the proposals). FR-18.1 to FR-18.3 applied on GitHub. Open: FR-18.4 (social preview, by hand), V-1 (half done), V-2 (V-3 passed on 2026-12-30), the demo GIF (D-4)
 **Last updated:** 2026-12-19
 **Repositories:** plugin `penpot-wizard` (this repo: `README.md`, new `CONTRIBUTING.md`, `.github/assets/readme/`, `scripts/checkReadme.js`, GitHub repo settings). Images are copied from the website repo `penpot-ai-wizard` (read only).
 
@@ -291,8 +291,8 @@ Numbers in "How we test it" (FR-11.2), measured on the working tree: `npx vitest
 | AC-1, AC-2, AC-3 | Pass: `npm run check:readme` prints "README check passed." On today's old README it reported 20 problems (8 dead links, wrong sections, 7 deny-list phrases, Node version, missing CONTRIBUTING.md) |
 | AC-4 | Pass: `npx vitest run scripts/__tests__/checkReadme.test.js`, 23 tests; each check fails on its broken fixture, and the badge test also passes when a workflow and a tag exist |
 | AC-5 | Pass: the grid has the 9 cards of `penpot-ai-wizard/app/page.jsx`, same order; headings are the card titles, sentences shortened to at most 25 words |
-| AC-6 | Partly: the 3 text SVGs rendered with fallback fonts (Quick Look) fit; two feature SVGs composited on `#0d1117` are readable with the FR-17.4 background. On github.com: not yet (V-3 needs a pushed branch) |
-| AC-7 | Not run: V-1 needs Penpot |
+| AC-6 | **Met (V-3, 2026-12-30,** `develop` on github.com): light and dark at 1280 px, and 390 px wide. The wordmark changes with the theme, the 3 SVGs with text are readable, 3 tables fit (324 px, nothing sticks out), the NOTE box is drawn. The Mermaid diagram is now in `CONTRIBUTING.md`: it is drawn in both themes, but it is wider than its frame (861 x 180 px), so only two of its boxes show until the reader moves it |
+| AC-7 | Partly (V-1, 2026-12-30): `npm run dev:penpot` built and served `manifest.json`, `plugin.js`, `index.html` and the icon on port 5174 with status 200, open to design.penpot.app. Not run: installing it in Penpot, because the trial was only allowed to install the test build |
 | AC-8 | Review: copy reused from the website where it exists; no claim beyond the old README and the website |
 | AC-9 | Partly (2026-12-19, approved by the product owner): `gh repo edit` set the description (FR-18.1, shortened to 116 characters: "with your OpenAI or OpenRouter key"), the homepage and the 10 topics; `gh repo view` confirms all three. Social preview (FR-18.4): not done, needs a person in Settings > General |
 | AC-10 | Pass: `npm run test:formal:srs13`, "Build completed successfully (11 jobs)", after the model update |
