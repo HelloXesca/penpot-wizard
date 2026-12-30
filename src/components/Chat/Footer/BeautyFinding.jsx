@@ -79,7 +79,7 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
         {mode === 'open' && !asking && (
           <>
             {actions.show && <button type="button" className={styles.smallButton} aria-label={`Show ${name} in Penpot`} onClick={show}>Show</button>}
-            {actions.ignore && <button type="button" ref={ignoreButton} className={styles.smallButton} onClick={() => setAsking(true)}>Ignore</button>}
+            {actions.ignore && <button type="button" ref={ignoreButton} className={styles.smallButton} aria-label={`Ignore ${name}`} onClick={() => setAsking(true)}>Ignore</button>}
           </>
         )}
         {mode === 'open' && asking && actions.ignore && (

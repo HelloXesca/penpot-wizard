@@ -214,7 +214,7 @@ async function playSeed(seed, seen) {
     const name = pick(['toggle', 'toggle', 'toggle', 'userSend', 'checkLayout', 'checkLayout', 'beautyCheck', 'beautyJudge', 'beautyJudge', 'turnEnd', 'turnEnd'])
     await actions[name]()
     // inv_runGate: a lint request lists only lint rules that run (the baseline lint of beginSuggestionTurn, with a read budget, compares keys over every rule)
-    for (const req of world.lints.slice(seenLints)) if (req.rules && req.readBudgetMs === undefined) for (const id of ['B-1', 'B-6', 'B-7']) if (req.rules.includes(id)) expect(tyOn(v2(), 'lint') && active(v2(), id), `seed ${seed}: inv_runGate lint request lists ${id}`).toBe(true)
+    for (const req of world.lints.slice(seenLints)) if (req.rules && (req.readBudgetMs === undefined || req.row)) for (const id of ['B-1', 'B-6', 'B-7']) if (req.rules.includes(id)) expect(tyOn(v2(), 'lint') && active(v2(), id), `seed ${seed}: inv_runGate lint request lists ${id}`).toBe(true)
     seenLints = world.lints.length
   }
 }

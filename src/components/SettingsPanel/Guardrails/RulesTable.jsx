@@ -92,7 +92,7 @@ function RulesTable() {
                       </a>
                       {!multi && <span className={styles.levelTag}>{LEVEL_NAMES[rule.reports[0]]}</span>}
                     </div>
-                    <span className={styles.summary}>{rule.summary}</span>
+                    <span className={styles.summary} title={rule.summary}>{rule.summary}</span>
                   </th>
                   <td className={styles.typeCell}><span className={`${styles.typeDot} ${styles[`typeDot_${rule.type}`]}`} aria-hidden="true" />{rule.type === 'lint' ? 'Lint' : 'Opinion'}</td>
                   {COLUMN_INFO.map((c) => (

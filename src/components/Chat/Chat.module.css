@@ -10,3 +10,10 @@
   background-position: center;
   background-repeat: no-repeat;
 }
+
+.page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}

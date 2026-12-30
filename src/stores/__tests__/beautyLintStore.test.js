@@ -118,7 +118,7 @@ describe('SRS-15 AC-7 triggers (FR-6)', () => {
     expect(store.$beautyLint.get().result.findings).toHaveLength(1)
     runner.mockImplementation(() => new Promise(() => {}))
     const p = store.checkAgain()
-    await settle(2001)
+    await settle(store.ROW_TIMEOUT_MS + 1)
     await p
     expect(store.$beautyLint.get().status).toBe('failed')
     expect(store.$beautyLogView.get().file['B-1']?.warning.fixed ?? 0).toBe(0)

@@ -37,6 +37,9 @@ import { createBoardAnalyser } from '@/utils/boardAnalysis';
 
 export const BURST_MS = 800;
 export const LINT_TIMEOUT_MS = 2000;
+// SRS-15 NFR-2: the row's own lint reads longer than a tool's, so that large pages are measured
+export const ROW_READ_MS = 1600;
+export const ROW_TIMEOUT_MS = 4000;
 const MAX_PRESENT = 500;
 const MAX_SELECTION_IDS = 50;
 
@@ -346,8 +349,8 @@ async function run() {
   let reply;
   try {
     reply = await withTimeout(
-      runner({ requestId, ...scopePayload(), rules: lintRuleIds($guardrailsV2.get()), present: presentIds() }, { send: transport }),
-      LINT_TIMEOUT_MS,
+      runner({ requestId, ...scopePayload(), rules: lintRuleIds($guardrailsV2.get()), present: presentIds(), row: true, readBudgetMs: ROW_READ_MS }, { send: transport }),
+      ROW_TIMEOUT_MS,
     );
   } catch (err) {
     if (requestId !== latestRequestId) return;

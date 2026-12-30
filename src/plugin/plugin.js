@@ -16,6 +16,7 @@ import { ensureCheckpoint, noteRollback } from './api10/turnState';
 import { createSelectionPublisher } from './selection';
 import { configureComments } from './api10/comments';
 import { configureLayoutWait } from './layoutWait';
+import { configureLintPause } from './lintPause';
 import { CONTENT_SAVE } from '../utils/beautyEvents';
 import { isSrs23Probe, handleSrs23Probe } from './e2eSrs23Probe';
 import { isSrs34Probe, handleSrs34Probe } from './e2eSrs34Probe';
@@ -50,6 +51,8 @@ configureComments({ refs: privateRefs });
 
 // SRS-15 FR-1.6: LINT_DESIGN and LOOK_AT wait for the layout with the private timer
 configureLayoutWait({ refs: privateRefs });
+// SRS-15 NFR-2: LINT_DESIGN reads large pages in slices, with the private timer between them
+configureLintPause({ refs: privateRefs });
 
 console.log('AI Agent Chat Plugin loaded successfully!')
 

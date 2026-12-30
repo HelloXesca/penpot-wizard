@@ -1,6 +1,5 @@
 import { useStore } from '@nanostores/react'
 import {
-  TrashIcon,
   ClockIcon,
   CalendarIcon,
   ChatBubbleLeftRightIcon,
@@ -9,13 +8,12 @@ import {
 } from '@heroicons/react/24/outline'
 import { 
   tryCreateNewConversation,
-  trySetActiveConversation,
-  deleteConversation
+  trySetActiveConversation
 } from '@/stores/conversationActionsStore'
 import { $activeAgent, $combinedAgents } from '@/stores/agentsStore'
 import { $conversationsMetadata, conversationLabel } from '@/stores/conversationsMetadataStore'
-import { isStreaming, setPendingAction } from '@/stores/streamingMessageStore'
 import { getAgentIconComponent } from '@/utils/agentIcons'
+import DeleteConversationButton from '@/components/ConversationHistoryPanel/DeleteConversationButton'
 import wizardIcon from '@/assets/wizard-hat-buddy.svg'
 import styles from './StartPage.module.css'
 
@@ -43,20 +41,8 @@ function StartPage() {
     trySetActiveConversation(conversationId)
   }
 
-  const handleDeleteConversation = (conversationId, e) => {
-    e.stopPropagation()
-    if (isStreaming()) {
-      setPendingAction({
-        type: 'delete_conversation',
-        data: { conversationId }
-      })
-      return
-    }
-    deleteConversation(conversationId)
-  }
-
   return (
-    <div className={styles.startPageContainer}>
+    <div className={styles.startPageContainer} data-list tabIndex={-1}>
       <div className={styles.mainContent}>
         <div className={styles.pageHeading}>
           <img className={styles.pageLogo} src={wizardIcon} alt="" aria-hidden="true" width="56" height="56" />
@@ -98,30 +84,29 @@ function StartPage() {
           </h3>
           <div className={styles.conversationGrid}>
             {agentConversations.map((conversation) => (
-              <div 
-                key={conversation.id}
-                className={styles.conversationCard}
-                onClick={() => handleLoadConversation(conversation.id)}
-              >
+              <div key={conversation.id} className={styles.conversationCard} data-conversation>
                 <button
-                  className={styles.deleteConversationButton}
-                  onClick={(e) => handleDeleteConversation(conversation.id, e)}
-                  title="Delete conversation"
-                  aria-label="Delete conversation"
+                  type="button"
+                  className={styles.openConversationButton}
+                  onClick={() => handleLoadConversation(conversation.id)}
                 >
-                  <TrashIcon className={styles.deleteConversationIcon} />
+                  <span className={styles.conversationSummary} title={conversation.summary || undefined}>
+                    {conversationLabel(conversation)}
+                  </span>
+                  <span className={styles.conversationDate}>
+                    <CalendarIcon className={styles.metaIcon} aria-hidden />
+                    {conversation.createdAt.toLocaleDateString()}
+                  </span>
+                  <span className={styles.conversationMessages}>
+                    <ChatBubbleLeftRightIcon className={styles.metaIcon} aria-hidden />
+                    {conversation.messageCount} {conversation.messageCount === 1 ? 'message' : 'messages'}
+                  </span>
                 </button>
-                <div className={styles.conversationSummary} title={conversation.summary || undefined}>
-                  {conversationLabel(conversation)}
-                </div>
-                <div className={styles.conversationDate}>
-                  <CalendarIcon className={styles.metaIcon} aria-hidden />
-                  {conversation.createdAt.toLocaleDateString()}
-                </div>
-                <div className={styles.conversationMessages}>
-                  <ChatBubbleLeftRightIcon className={styles.metaIcon} aria-hidden />
-                  {conversation.messageCount} {conversation.messageCount === 1 ? 'message' : 'messages'}
-                </div>
+                <DeleteConversationButton
+                  conversationId={conversation.id}
+                  className={styles.deleteConversationButton}
+                  iconClassName={styles.deleteConversationIcon}
+                />
               </div>
             ))}
           </div>

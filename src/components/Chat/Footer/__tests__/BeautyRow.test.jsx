@@ -699,3 +699,56 @@ describe('SRS-24 AC-48 groups of Page check in the list (FR-11.4, FR-11.7)', () 
     expect(document.activeElement).toBe(cards()[1].querySelector('button')) // the next place
   })
 })
+
+describe('SRS-15 a page read in part', () => {
+  const PART = { truncated: true, truncatedReason: 'time' }
+
+  it('SRS-15 FR-5.1, SRS-24 FR-11.3: a page read in part never says "no findings"; the row opens the list', () => {
+    render()
+    setLint([], PART)
+    expect(row().textContent).toBe('Page check: only part of Home was readCheck again')
+    click(q('button[aria-controls="beauty-list"]'))
+    expect(q('[data-testid="page-scope"]').textContent).toContain('Covers part of this page')
+    setLint([F('k1')], PART)
+    expect(byText('Page check: 1 warning in part of Home')).toBeTruthy()
+    setLint([], { ...PART, scope: { kind: 'selection', pageId: 'p', pageName: 'Home', shapeIds: ['a'] } })
+    expect(row().textContent).toContain('Page check: only part of your selection was read')
+    expect(row().textContent).not.toContain('no findings')
+  })
+
+  it('SRS-15 FR-5.1: row texts carry the full text as title', () => {
+    render()
+    setLint([F('k1')])
+    expect(q('button[aria-controls="beauty-list"]').getAttribute('title')).toBe('Page check: 1 warning on Home')
+    setLint([])
+    expect(byText('Page check: no findings on Home', 'span').getAttribute('title')).toBe('Page check: no findings on Home')
+    setLint([F('k1')], {}, { status: 'waiting' })
+    expect(byText('Page check: starts when the agent finishes', 'span').getAttribute('title')).toBe('Page check: starts when the agent finishes')
+  })
+
+  it('SRS-15 NFR-2: the row asks for the long read budget; lintNow keeps the short one', async () => {
+    const sent = []
+    store.__setBeautyTransport(async (_type, payload) => { sent.push(payload); return { success: false, message: 'no' } })
+    await act(async () => { await store.checkAgain() })
+    await act(async () => { await store.lintNow({ scope: 'page' }).catch(() => {}) })
+    store.__setBeautyTransport()
+    expect(sent[0]).toMatchObject({ row: true, readBudgetMs: 1600 })
+    expect(sent[1].row).toBeUndefined()
+    expect(sent[1].readBudgetMs).toBeUndefined()
+  })
+})
+
+describe('SRS-24 FR-12 the Ignore buttons', () => {
+  it('SRS-24 FR-12: each Ignore button names its finding', () => {
+    setLint([F('k1'), F('k2', { message: '"Buy" is 2 px below centre in "Button"' }), F('k3', { rule: 'B-6', level: 'hint' })])
+    render()
+    click(q('button[aria-controls="beauty-list"]'))
+    const ignores = () => [...container.querySelectorAll('button')].filter((b) => b.textContent === 'Ignore')
+    const groupLabel = ignores().map((b) => b.getAttribute('aria-label')).find((l) => l?.startsWith('Ignore the 2 places of '))
+    expect(groupLabel).toBeTruthy()
+    click(byText('List the 2 places'))
+    const labels = ignores().map((b) => b.getAttribute('aria-label'))
+    expect(labels.length).toBeGreaterThan(1)
+    expect(labels.every((l) => /^Ignore \S/.test(l ?? ''))).toBe(true)
+  })
+})

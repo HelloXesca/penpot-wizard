@@ -2,7 +2,8 @@
 // Plugin realm. The engine (beautyLint.js and beautyRules/) runs in the panel, see
 // src/utils/beautyLintClient.js, so lint work never blocks Penpot's tab and stays out of plugin.js.
 import { safeName } from '../utils/selectionContext';
-import { buildLintTree } from './beautyTree';
+import { buildLintTreeSteps } from './beautyTree';
+import { pause } from './lintPause';
 import { waitForLayout } from './layoutWait';
 
 export { waitForLayout };
@@ -16,17 +17,21 @@ const fail = (requestId, error) => {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const MAX_PRESENT = 500;
+const MAX_READ_BUDGET_MS = 2000;
+const MIN_SHAPES_READ = 200; // SRS-15 NFR-2: read whatever the clock says
+let rowRead = 0; // the newest request of the Page check row
 const FIELD_GROUPS = new Set(['text', 'textBounds', 'layout', 'component', 'radius', 'library', 'strokes', 'tokens', 'componentIds', 'shadows']);
 
 export async function handleLintDesign(payload = {}) {
   const requestId = payload?.requestId;
   try {
-    const { shapeIds, need, scope, readBudgetMs, present, waitMs } = payload ?? {};
+    const { shapeIds, need, scope, readBudgetMs, present, waitMs, row } = payload ?? {};
+    const mine = row ? ++rowRead : 0;
     if (shapeIds !== undefined && !(Array.isArray(shapeIds) && shapeIds.length <= MAX_SHAPE_IDS && shapeIds.every((s) => typeof s === 'string' && s))) {
       throw new Error(`shapeIds must be an array of at most ${MAX_SHAPE_IDS} non-empty strings`);
     }
     if (need !== undefined && !(Array.isArray(need) && need.every((r) => typeof r === 'string'))) throw new Error('need must be an array of strings');
-    const budget = Math.min(1000, Math.max(20, Number.isFinite(readBudgetMs) ? readBudgetMs : 120));
+    const budget = Math.min(MAX_READ_BUDGET_MS, Math.max(20, Number.isFinite(readBudgetMs) ? readBudgetMs : 120));
     const fields = ['text', 'layout', 'component', ...(need ?? []).filter((f) => FIELD_GROUPS.has(f))];
 
     const w0 = Date.now();
@@ -34,7 +39,12 @@ export async function handleLintDesign(payload = {}) {
     const msWait = Date.now() - w0;
 
     const pp = globalThis.penpot;
-    const build = buildLintTree(pp, { shapeIds, scope, need: fields, readBudgetMs: budget });
+    // a newer row request makes the answer of an older one useless, so its read stops at the next pause
+    const rest = async () => {
+      await pause();
+      if (row && mine !== rowRead) throw new Error('A newer check replaced this one');
+    };
+    const build = await buildLintTreeSteps(pp, { shapeIds, scope, need: fields, readBudgetMs: budget, minShapes: MIN_SHAPES_READ }, { pause: rest });
 
     // F-1: which of the ids the panel remembers still exist on this page (FR-8.1)
     let stillThere;

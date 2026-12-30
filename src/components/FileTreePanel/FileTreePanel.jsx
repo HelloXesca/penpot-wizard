@@ -181,9 +181,9 @@ function TreeNode({ node, kind, level, ctx, pageId }) {
         )}
         <span className={styles.tags}>
           {role && (
-            <span id={`ft-${node.id}-role`} className={styles.chip} data-tag="role" data-role={node.role}>{role}</span>
+            <span id={`ft-${node.id}-role`} className={styles.chip} data-tag="role" data-role={node.role} title={role}>{role}</span>
           )}
-          {node.notGrouped && <span className={styles.chip} data-tag="not-grouped">not grouped</span>}
+          {node.notGrouped && <span className={styles.chip} data-tag="not-grouped" title="not grouped">not grouped</span>}
           {stackText && (
             <span
               id={`ft-${node.id}-stack`}

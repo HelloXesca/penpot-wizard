@@ -227,7 +227,44 @@ function chainOf(shape) {
  * else the page. A selection is read in full, its ancestors as `chain`, their other children as
  * `context` (box only, children never read): FR-19.8.
  */
-export function buildLintTree(pp, { shapeIds, scope = 'auto', need = [], maxShapes = 4000, maxDepth = 30, readBudgetMs = 120, now = Date.now } = {}) {
+export function buildLintTree(pp, opts = {}) {
+  const run = createRead(pp, opts);
+  return run.finish(withNaturalOrder(pp, () => {
+    run.sliceStart();
+    let step;
+    do step = run.walk.next();
+    while (!step.done);
+    return step.value;
+  }));
+}
+
+/**
+ * SRS-15 NFR-2: the same read in slices, with `pause` between them so that Penpot stays usable. The child order is
+ * natural only while a slice runs. Throws when another page is shown after a pause. Without `pause` it is one slice.
+ */
+export async function buildLintTreeSteps(pp, opts = {}, { pause, sliceMs = 40 } = {}) {
+  const run = createRead(pp, opts);
+  const { now = Date.now } = opts;
+  const pageId = pp.currentPage.id;
+  for (;;) {
+    const step = withNaturalOrder(pp, () => {
+      const start = now();
+      run.sliceStart();
+      let next;
+      do next = run.walk.next();
+      while (!next.done && (!pause || now() - start < sliceMs));
+      run.sliceEnd();
+      return next;
+    });
+    if (step.done) return run.finish(step.value);
+    await pause();
+    if (pp.currentPage?.id !== pageId) throw new Error('The page changed while it was read');
+  }
+}
+
+// The read as a walk that yields after each shape. The budget counts reading time only, from the moment the children
+// of the page are fetched, and it cuts nothing before `minShapes` shapes are read.
+function createRead(pp, { shapeIds, scope = 'auto', need = [], maxShapes = 4000, maxDepth = 30, readBudgetMs = 120, minShapes = 0, now = Date.now }) {
   const page = pp?.currentPage;
   if (!page) throw new Error('No current page');
   const needs = new Set(need);
@@ -255,6 +292,9 @@ export function buildLintTree(pp, { shapeIds, scope = 'auto', need = [], maxShap
 
   let count = 0;
   let reason = null;
+  let spent = 0; // reading time of the slices that ended
+  let since = null; // where the time of the running slice is counted from; null before the clock starts
+  const overBudget = () => count >= minShapes && spent + (now() - since) > readBudgetMs;
   const fullIds = new Set();
   const chainIds = new Set();
   const parentIds = new Set();
@@ -286,9 +326,10 @@ export function buildLintTree(pp, { shapeIds, scope = 'auto', need = [], maxShap
     }
   };
 
-  const read = (shape, depth, mode, parentHasLayout, light) => {
+  function* read(shape, depth, mode, parentHasLayout, light) {
     const node = readNode(shape, { need: needs, parentHasLayout, light });
     count += 1;
+    yield;
     if (mode === 'context') {
       node.scope = 'context';
       node.unread = true;
@@ -297,13 +338,14 @@ export function buildLintTree(pp, { shapeIds, scope = 'auto', need = [], maxShap
     if (mode === 'chain') node.scope = 'chain';
     if (node.hidden) return node; // the lint skips hidden shapes and everything under them
     const kids = childrenOf(shape);
+    if (depth === 0) since = now();
     if (!kids.length) return node;
     const cut = (why) => {
       node.cut = why;
       reason = reason || why;
     };
     if (depth >= maxDepth) { cut('depth'); return node; }
-    if (now() - t0 > readBudgetMs) { cut('time'); return node; }
+    if (overBudget()) { cut('time'); return node; }
     const hasLayout = !!node.layout;
     if (mode === 'chain') {
       const picked = [];
@@ -321,51 +363,59 @@ export function buildLintTree(pp, { shapeIds, scope = 'auto', need = [], maxShap
         const isChain = chainIds.has(c.id);
         if (!isFull && !isChain && !keep.has(i)) continue;
         if (count >= maxShapes) { cut('cap'); break; }
-        if (now() - t0 > readBudgetMs) { cut('time'); break; }
-        if (isFull) picked.push(read(c, depth + 1, 'full', hasLayout, false));
-        else if (isChain) picked.push(read(c, depth + 1, 'chain', hasLayout, false));
-        else picked.push(read(c, depth + 1, 'context', hasLayout, !parentIds.has(shape.id)));
+        if (overBudget()) { cut('time'); break; }
+        if (isFull) picked.push(yield* read(c, depth + 1, 'full', hasLayout, false));
+        else if (isChain) picked.push(yield* read(c, depth + 1, 'chain', hasLayout, false));
+        else picked.push(yield* read(c, depth + 1, 'context', hasLayout, !parentIds.has(shape.id)));
       }
       node.children = picked;
       return node;
     }
     for (const c of kids) {
       if (count >= maxShapes) { cut('cap'); break; }
-      if (now() - t0 > readBudgetMs) { cut('time'); break; }
-      node.children.push(read(c, depth + 1, 'full', hasLayout, false));
+      if (overBudget()) { cut('time'); break; }
+      node.children.push(yield* read(c, depth + 1, 'full', hasLayout, false));
     }
     return node;
-  };
-
-  const root = withNaturalOrder(pp, () => read(rootShape, 0, kind === 'page' ? 'full' : 'chain', false, false));
-  root.name = String(page.name ?? '');
-  root.isPage = true;
-  root.clip = false;
-  root.fills = [];
-
-  let pageBackground = null;
-  try { pageBackground = isHexColour(page.background); } catch { /* no background */ }
-  let libraryColours = null;
-  if (needs.has('library')) {
-    try {
-      const list = pp.library?.local?.colors ?? [];
-      libraryColours = Array.from(list).slice(0, 500).map((c) => ({
-        id: c.id, name: String(c.name ?? ''), color: isHexColour(c.color), opacity: Number.isFinite(c.opacity) ? c.opacity : 1,
-      }));
-    } catch { libraryColours = []; }
-    try {
-      root.typographySizes = Array.from(pp.library?.local?.typographies ?? []).slice(0, 200).map((t) => num(t?.fontSize)).filter(Number.isFinite);
-    } catch { root.typographySizes = []; }
   }
 
+  const finish = (root) => {
+    root.name = String(page.name ?? '');
+    root.isPage = true;
+    root.clip = false;
+    root.fills = [];
+
+    let pageBackground = null;
+    try { pageBackground = isHexColour(page.background); } catch { /* no background */ }
+    let libraryColours = null;
+    if (needs.has('library')) {
+      try {
+        const list = pp.library?.local?.colors ?? [];
+        libraryColours = Array.from(list).slice(0, 500).map((c) => ({
+          id: c.id, name: String(c.name ?? ''), color: isHexColour(c.color), opacity: Number.isFinite(c.opacity) ? c.opacity : 1,
+        }));
+      } catch { libraryColours = []; }
+      try {
+        root.typographySizes = Array.from(pp.library?.local?.typographies ?? []).slice(0, 200).map((t) => num(t?.fontSize)).filter(Number.isFinite);
+      } catch { root.typographySizes = []; }
+    }
+
+    return {
+      root,
+      scope: { kind, pageId: page.id ?? null, pageName: String(page.name ?? ''), shapeIds: [...fullIds] },
+      pageBackground,
+      libraryColours,
+      shapes: count,
+      truncated: reason === 'cap' || reason === 'time',
+      truncatedReason: reason,
+      msRead: Math.max(0, now() - t0),
+    };
+  };
+
   return {
-    root,
-    scope: { kind, pageId: page.id ?? null, pageName: String(page.name ?? ''), shapeIds: [...fullIds] },
-    pageBackground,
-    libraryColours,
-    shapes: count,
-    truncated: reason === 'cap' || reason === 'time',
-    truncatedReason: reason,
-    msRead: Math.max(0, now() - t0),
+    walk: read(rootShape, 0, kind === 'page' ? 'full' : 'chain', false, false),
+    sliceStart: () => { if (since !== null) since = now(); },
+    sliceEnd: () => { if (since !== null) spent += now() - since; },
+    finish,
   };
 }

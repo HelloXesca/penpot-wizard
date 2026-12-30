@@ -28,6 +28,8 @@ function SettingsPanel({ isOpen, onClose }) {
 
   const isConfigComplete = isConnected;
   const modelsTabRef = useRef(null);
+  const skillsTabRef = useRef(null);
+  const focusSkillsTab = useRef(false);
 
   // SRS-20 FR-2.5: the "Models" link in the Opinion status opens the Models tab and moves focus there.
   const openModels = () => {
@@ -46,8 +48,16 @@ function SettingsPanel({ isOpen, onClose }) {
     if (skillsTabRequest > 0 && isConfigComplete) {
       openSettingsPanel();
       setActiveTab("skills");
+      focusSkillsTab.current = true;
     }
   }, [skillsTabRequest, isConfigComplete]);
+
+  // the "Review" button that asked for the tab is behind the panel now, so the focus moves to the tab
+  useEffect(() => {
+    if (!focusSkillsTab.current || activeTab !== "skills" || !skillsTabRef.current) return;
+    focusSkillsTab.current = false;
+    skillsTabRef.current.focus();
+  });
 
   const handleAnimationEnd = () => {
     if (isClosing) {
@@ -66,13 +76,18 @@ function SettingsPanel({ isOpen, onClose }) {
           aria-label="Settings panel"
           onAnimationEnd={handleAnimationEnd}
         >
-        <div className={styles.tabs}>
+        <div className={styles.tabs} role="tablist" aria-label="Settings">
           <button
             ref={modelsTabRef}
             className={`${styles.tab} ${
               activeTab === "settings" ? styles.active : ""
             }`}
             onClick={() => setActiveTab("settings")}
+            id="settings-tab-settings"
+            role="tab"
+            aria-selected={activeTab === "settings"}
+            aria-controls="settings-panel-settings"
+            title="Models"
           >
             <CpuChipIcon className={styles.tabIcon} aria-hidden="true" />
             Models
@@ -87,8 +102,12 @@ function SettingsPanel({ isOpen, onClose }) {
               activeTab === "agents" ? styles.active : ""
             } ${!isConfigComplete ? styles.disabled : ""}`}
             onClick={() => setActiveTab("agents")}
+            id="settings-tab-agents"
+            role="tab"
+            aria-selected={activeTab === "agents"}
+            aria-controls="settings-panel-agents"
             disabled={!isConfigComplete}
-            title={!isConfigComplete ? "Set up Models first" : undefined}
+            title={!isConfigComplete ? "Set up Models first" : "Agents"}
             aria-describedby={!isConfigComplete ? "settings-lock-hint" : undefined}
           >
             <UserGroupIcon className={styles.tabIcon} aria-hidden="true" />
@@ -99,20 +118,29 @@ function SettingsPanel({ isOpen, onClose }) {
               activeTab === "tools" ? styles.active : ""
             } ${!isConfigComplete ? styles.disabled : ""}`}
             onClick={() => setActiveTab("tools")}
+            id="settings-tab-tools"
+            role="tab"
+            aria-selected={activeTab === "tools"}
+            aria-controls="settings-panel-tools"
             disabled={!isConfigComplete}
-            title={!isConfigComplete ? "Set up Models first" : undefined}
+            title={!isConfigComplete ? "Set up Models first" : "Tools"}
             aria-describedby={!isConfigComplete ? "settings-lock-hint" : undefined}
           >
             <WrenchScrewdriverIcon className={styles.tabIcon} aria-hidden="true" />
             Tools
           </button>
           <button
+            ref={skillsTabRef}
             className={`${styles.tab} ${
               activeTab === "skills" ? styles.active : ""
             } ${!isConfigComplete ? styles.disabled : ""}`}
             onClick={() => setActiveTab("skills")}
+            id="settings-tab-skills"
+            role="tab"
+            aria-selected={activeTab === "skills"}
+            aria-controls="settings-panel-skills"
             disabled={!isConfigComplete}
-            title={!isConfigComplete ? "Set up Models first" : undefined}
+            title={!isConfigComplete ? "Set up Models first" : "Skills"}
             aria-describedby={!isConfigComplete ? "settings-lock-hint" : undefined}
           >
             <AcademicCapIcon className={styles.tabIcon} aria-hidden="true" />
@@ -123,8 +151,12 @@ function SettingsPanel({ isOpen, onClose }) {
               activeTab === "guardrails" ? styles.active : ""
             } ${!isConfigComplete ? styles.disabled : ""}`}
             onClick={() => setActiveTab("guardrails")}
+            id="settings-tab-guardrails"
+            role="tab"
+            aria-selected={activeTab === "guardrails"}
+            aria-controls="settings-panel-guardrails"
             disabled={!isConfigComplete}
-            title={!isConfigComplete ? "Set up Models first" : undefined}
+            title={!isConfigComplete ? "Set up Models first" : "Guardrails"}
             aria-describedby={!isConfigComplete ? "settings-lock-hint" : undefined}
           >
             <ShieldCheckIcon className={styles.tabIcon} aria-hidden="true" />
@@ -140,6 +172,9 @@ function SettingsPanel({ isOpen, onClose }) {
 
         <div className={styles.tabContent}>
           <div
+            id="settings-panel-settings"
+            role="tabpanel"
+            aria-labelledby="settings-tab-settings"
             className={`${styles.tabPanel} ${
               activeTab === "settings" ? styles.active : ""
             }`}
@@ -147,6 +182,9 @@ function SettingsPanel({ isOpen, onClose }) {
             <SettingsForm />
           </div>
           <div
+            id="settings-panel-agents"
+            role="tabpanel"
+            aria-labelledby="settings-tab-agents"
             className={`${styles.tabPanel} ${
               activeTab === "agents" ? styles.active : ""
             }`}
@@ -154,6 +192,9 @@ function SettingsPanel({ isOpen, onClose }) {
             <AgentsList />
           </div>
           <div
+            id="settings-panel-tools"
+            role="tabpanel"
+            aria-labelledby="settings-tab-tools"
             className={`${styles.tabPanel} ${
               activeTab === "tools" ? styles.active : ""
             }`}
@@ -161,6 +202,9 @@ function SettingsPanel({ isOpen, onClose }) {
             <Tools />
           </div>
           <div
+            id="settings-panel-skills"
+            role="tabpanel"
+            aria-labelledby="settings-tab-skills"
             className={`${styles.tabPanel} ${
               activeTab === "skills" ? styles.active : ""
             }`}
@@ -168,6 +212,9 @@ function SettingsPanel({ isOpen, onClose }) {
             <Skills />
           </div>
           <div
+            id="settings-panel-guardrails"
+            role="tabpanel"
+            aria-labelledby="settings-tab-guardrails"
             className={`${styles.tabPanel} ${
               activeTab === "guardrails" ? styles.active : ""
             }`}

@@ -1,0 +1,38 @@
+.confirm {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0 16px 12px;
+  font-size: 13px;
+  color: inherit;
+}
+
+.question {
+  margin: 0 0 8px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.danger,
+.secondary {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--background-quaternary);
+  background: var(--background-primary);
+  color: var(--foreground-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.danger {
+  border-color: var(--error-500, #d64545);
+  color: var(--error-500, #d64545);
+}
+
+.danger:focus-visible,
+.secondary:focus-visible {
+  outline: 2px solid var(--foreground-primary);
+  outline-offset: 2px;
+}

@@ -85,3 +85,9 @@ describe('SRS-19 AC-10 texts', () => {
     expect(notShownText({ childrenTruncated: true })).toBe('More layers not shown')
   })
 })
+
+describe('SRS-19 A-6 one layer left out', () => {
+  it('SRS-19 A-6: "1 more layer not shown"', () => {
+    expect(notShownText({ childCount: 4, children: [1, 2, 3] })).toBe('1 more layer not shown')
+  })
+})

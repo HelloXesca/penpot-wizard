@@ -133,6 +133,44 @@ describe('Skills tab (FR-3.1)', () => {
   })
 })
 
+describe('SRS-8 FR-3 focus after an action in the Skills tab', () => {
+  const inRow = (name, label) => [...[...container.querySelectorAll('li')].find((li) => li.textContent.includes(name)).querySelectorAll('button')].find((b) => b.textContent === label)
+  const focused = () => document.activeElement
+
+  it('SRS-8 FR-3: focus goes to the screen title after New skill and Review, and to the status text after Add skill and Delete', async () => {
+    await addPersonal('brand')
+    act(() => root.render(<Skills />))
+    act(() => button('New skill').click())
+    expect(focused().tagName).toBe('H3')
+    expect(focused().textContent).toBe('New skill')
+    act(() => button('Review').click())
+    expect(focused().textContent).toBe('Review the skill')
+    await flush()
+    for (let i = 0; i < 50 && button('Add skill')?.disabled; i += 1) await flush()
+    await act(async () => { button('Add skill').click() })
+    await flush()
+    expect(focused().getAttribute('role')).toBe('status')
+    expect(focused().textContent).toContain('Skill added.')
+    act(() => inRow('brand', 'Delete').click())
+    await act(async () => { [...container.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent === 'Delete').click() })
+    await flush()
+    expect(focused().getAttribute('role')).toBe('status')
+    expect(focused().textContent).toBe('Deleted brand')
+    act(() => button('New skill').click())
+    act(() => button('Cancel').click())
+    expect(focused()).not.toBe(document.body)
+  })
+
+  it('SRS-8 FR-5.8: the file group says a downloaded file has no skills', async () => {
+    __setFileSkillsTransport(createFakePenpotFile({ id: 'file-1', name: 'Brand book', userName: 'Ana' }).transport)
+    await readFileSkills()
+    act(() => root.render(<Skills />))
+    await flush()
+    const group = container.querySelector('[aria-labelledby="skills-group-file"]')
+    expect(group.textContent).toContain('A downloaded .penpot file does not include them.')
+  })
+})
+
 describe('Review screen (FR-8.3)', () => {
   const agents = [{ id: 'designer', name: 'Designer' }]
   const render = async (files) => {

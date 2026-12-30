@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { prepareSkill, addSkill, updateSkill, approveFileSkill, setSkillOn } from '@/stores/skillsStore'
 import { reviewHighlights, markInvisible } from '@/skills/text'
 import { formatSize } from '@/skills/overview'
@@ -43,6 +43,9 @@ export default function SkillReview({
   onDone,
 }) {
   const approving = mode === 'approve'
+  // SRS-8 FR-3: the control that opened this screen is gone, so the focus moves to the title
+  const titleRef = useRef(null)
+  useEffect(() => titleRef.current?.focus(), [])
   const [saveTo, setSaveTo] = useState(fileAvailable ? 'file' : 'personal')
   const [offerPersonal, setOfferPersonal] = useState(false)
   const [prepared, setPrepared] = useState(null)
@@ -116,7 +119,7 @@ export default function SkillReview({
 
   return (
     <section className={styles.review} aria-label="Review skill">
-      <h3 className={styles.title}>
+      <h3 ref={titleRef} tabIndex={-1} className={styles.title}>
         {approving ? `Review this file's skill \`${approveSkill.name}\`` : editingId ? 'Review your changes' : 'Review the skill'}
       </h3>
       <p className={styles.hint}>

@@ -37,6 +37,13 @@ describe('wrong-page guard (FR-2.6, FR-2.7)', () => {
     expect(r2.success).toBe(true)
   })
 
+  it('SRS-10 FR-2.6: the refusal names no field that a tool may lack', async () => {
+    beginTurn({ label: 'draw a card' })
+    fake.setActivePage(page2())
+    const r = await runGated('X', {}, okHandler, write)
+    expect(r.message).toBe('The user switched to page "Page 2" since you last read the page. Read it again, then repeat the call.')
+  })
+
   it('a late TURN_END from an earlier turn does not switch the guard off (PYA VULN-007)', async () => {
     beginTurn({ label: 'old', turnId: 1 })
     beginTurn({ label: 'new', turnId: 2 })

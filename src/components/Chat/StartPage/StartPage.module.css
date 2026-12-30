@@ -118,10 +118,27 @@
   background-color: var(--background-tertiary);
   border: 1px solid var(--background-quaternary);
   border-radius: 12px;
-  padding: 16px;
-  cursor: pointer;
   transition: all 0.2s ease;
   position: relative;
+}
+
+/* SRS-29 FR-3.3: the whole card opens the conversation, by pointer or keyboard */
+.openConversationButton {
+  display: block;
+  width: 100%;
+  padding: 16px;
+  border: none;
+  border-radius: inherit;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.openConversationButton:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
 }
 
 .conversationCard:hover {

@@ -1,6 +1,5 @@
 import { createPortal } from 'react-dom';
 import { useStore } from '@nanostores/react';
-import { TrashIcon } from '@heroicons/react/24/outline';
 import { $conversationsMetadata, conversationLabel } from '@/stores/conversationsMetadataStore';
 import { $activeConversationId } from '@/stores/activeConversationStore';
 import { $penpotTheme } from '@/stores/penpotStore';
@@ -9,11 +8,8 @@ import {
   requestCloseConversationHistoryPanel,
 } from '@/stores/conversationHistoryPanelStore';
 import { getAgentById } from '@/stores/agentsStore';
-import {
-  trySetActiveConversation,
-  deleteConversation,
-} from '@/stores/conversationActionsStore';
-import { isStreaming, setPendingAction } from '@/stores/streamingMessageStore';
+import { trySetActiveConversation } from '@/stores/conversationActionsStore';
+import DeleteConversationButton from './DeleteConversationButton';
 import styles from './ConversationHistoryPanel.module.css';
 
 function ConversationHistoryPanel({ isOpen, onClose }) {
@@ -39,18 +35,6 @@ function ConversationHistoryPanel({ isOpen, onClose }) {
     }
   };
 
-  const handleDeleteConversation = (conversationId, e) => {
-    e.stopPropagation();
-    if (isStreaming()) {
-      setPendingAction({
-        type: 'delete_conversation',
-        data: { conversationId },
-      });
-      return;
-    }
-    deleteConversation(conversationId);
-  };
-
   const shouldRender = isOpen || isClosing;
   if (!shouldRender) return null;
 
@@ -62,7 +46,7 @@ function ConversationHistoryPanel({ isOpen, onClose }) {
         aria-label="Conversation history"
         onAnimationEnd={handleAnimationEnd}
       >
-        <div className={styles.list}>
+        <div className={styles.list} data-list tabIndex={-1}>
           {sortedConversations.length === 0 ? (
             <p className={styles.empty}>No recent conversations</p>
           ) : (
@@ -74,32 +58,34 @@ function ConversationHistoryPanel({ isOpen, onClose }) {
                 <div
                   key={conversation.id}
                   className={`${styles.item} ${isActive ? styles.active : ''}`}
-                  onClick={() => handleConversationSelect(conversation.id)}
+                  data-conversation
                 >
-                  <div className={styles.itemContent}>
-                    <div className={styles.itemSummary} title={conversation.summary || undefined}>
+                  <button
+                    type="button"
+                    className={styles.itemContent}
+                    onClick={() => handleConversationSelect(conversation.id)}
+                    aria-current={isActive ? 'true' : undefined}
+                  >
+                    <span className={styles.itemSummary} title={conversation.summary || undefined}>
                       {conversationLabel(conversation)}
                       {conversation.title && conversation.summary && (
                         <span className={styles.itemSummarySubtitle}> — {conversation.summary}</span>
                       )}
-                    </div>
-                    <div className={styles.itemMeta}>
+                    </span>
+                    <span className={styles.itemMeta}>
                       <span className={styles.itemAgent}>
                         {agent?.name ?? 'Agente'}
                       </span>
                       <span className={styles.itemDate}>
                         {conversation.createdAt.toLocaleDateString()}
                       </span>
-                    </div>
-                  </div>
-                  <button
-                    className={styles.deleteBtn}
-                    onClick={(e) => handleDeleteConversation(conversation.id, e)}
-                    title="Delete conversation"
-                    aria-label="Delete conversation"
-                  >
-                    <TrashIcon className={styles.deleteIcon} />
+                    </span>
                   </button>
+                  <DeleteConversationButton
+                    conversationId={conversation.id}
+                    className={styles.deleteBtn}
+                    iconClassName={styles.deleteIcon}
+                  />
                 </div>
               );
             })
