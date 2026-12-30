@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { filesFromImport, readableOnImport } from '@/skills/overview'
 import styles from './Skills.module.css'
 
@@ -18,6 +18,9 @@ async function readEntries(fileList, useRelativePath) {
  *           onCancel: () => void }} props
  */
 export default function SkillEditor({ initialFiles, editing, onReview, onCancel }) {
+  // SRS-8 FR-3: the control that opened this screen is gone, so the focus moves to the title
+  const titleRef = useRef(null)
+  useEffect(() => titleRef.current?.focus(), [])
   const [skillMd, setSkillMd] = useState(initialFiles['SKILL.md'] ?? '')
   const [others, setOthers] = useState(() =>
     Object.entries(initialFiles).filter(([p]) => p !== 'SKILL.md').map(([path, text]) => ({ path, text }))
@@ -64,7 +67,7 @@ export default function SkillEditor({ initialFiles, editing, onReview, onCancel 
 
   return (
     <section className={styles.editor} aria-label={editing ? 'Edit skill' : 'New skill'}>
-      <h3 className={styles.title}>{editing ? 'Edit skill' : 'New skill'}</h3>
+      <h3 ref={titleRef} tabIndex={-1} className={styles.title}>{editing ? 'Edit skill' : 'New skill'}</h3>
       {!editing && (
         <div className={styles.actions}>
           <button type="button" className={styles.secondary} onClick={() => filesInput.current?.click()}>

@@ -348,3 +348,42 @@ describe('tool definitions', () => {
     for (const t of toolsComponents) expect(t.description.length, t.id).toBeLessThan(600)
   })
 })
+
+describe('component names (FR-3.7)', () => {
+  it('SRS-10 FR-3.7: create-component refuses a blank or "/"-only name and creates nothing', async () => {
+    const b = board('Card')
+    for (const name of ['', '   ', ' / ', 'Button / ']) {
+      const r = await call(Q.CREATE_COMPONENT, { shapeIds: [b.id], name })
+      expect(r.success, JSON.stringify(name)).toBe(false)
+      expect(r.message).toMatch(/a name is required/)
+    }
+    expect(fake.penpot.library.local.components).toHaveLength(0)
+  })
+  it('SRS-10 FR-3.7: modify-component and duplicate-component refuse a blank name and change nothing', async () => {
+    const c = await component('Chip')
+    for (const name of ['  ', ' / ']) {
+      const m = await call(Q.MODIFY_COMPONENT, { componentId: c.componentId, name, annotation: 'no' })
+      const d = await call(Q.DUPLICATE_COMPONENT, { componentId: c.componentId, name })
+      expect([m.success, d.success]).toEqual([false, false])
+    }
+    const [only, ...rest] = fake.penpot.library.local.components
+    expect(rest).toHaveLength(0)
+    expect(only.name).toBe('Chip')
+    expect(only.annotation).not.toBe('no')
+    const ok = await call(Q.MODIFY_COMPONENT, { componentId: c.componentId, name: '  Tag  ' })
+    expect(ok.success, ok.message).toBe(true)
+    expect(only.name).toBe('Tag')
+  })
+  it('SRS-10 FR-3.7: a component in another library is still named when connected lists the open file', async () => {
+    const dead = { id: 'x1', name: 'Remote', path: '' }
+    fake = createFakePenpot10({
+      connected: [
+        { id: 'file-1', name: 'Local file', components: [] },
+        { id: 'lib-other', name: 'Other', components: [dead] },
+      ],
+    })
+    globalThis.penpot = fake.penpot
+    const r = await call(Q.MODIFY_COMPONENT, { componentId: 'x1', name: 'New' })
+    expect(r.message).toBe('Component "Remote" is in library "Other", not in "Local file". Pass libraryId "lib-other".')
+  })
+})

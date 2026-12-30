@@ -48,7 +48,11 @@ function BeautyRow({ focusMessageBox }) {
     selection: (lint.result?.scope.kind ?? lint.scope) === 'selection',
     pageName: lint.result?.scope.pageName || page.name,
   }
-  const summary = noFindings ? PAGE.none(at) : PAGE.row({ ...at, counts: view.counts })
+  // SRS-24 FR-11.3: after a check that was cut off, the row says so and always opens the list
+  const partial = !!view.scope.truncated
+  const full = noFindings ? PAGE.none(at) : PAGE.row({ ...at, counts: view.counts })
+  const part = noFindings ? PAGE.partNone(at) : PAGE.partRow({ ...at, counts: view.counts })
+  const summary = partial ? part : full
 
   const toggle = (text) => (
     <button
@@ -58,6 +62,7 @@ function BeautyRow({ focusMessageBox }) {
       aria-expanded={open}
       aria-controls="beauty-list"
       aria-label={PAGE.openList(text)}
+      title={text}
       onClick={() => setOpen(!open)}
     >
       {text}
@@ -68,10 +73,11 @@ function BeautyRow({ focusMessageBox }) {
   )
   // a state text with the old counts next to it; with no result the state text itself opens the list, so that
   // nothing says "no findings" about a page that was not measured
+  const muted = (text) => <span className={styles.muted} title={text}>{text}</span>
   const state = (text, action = null) => {
-    if (!listable) return <><span className={styles.muted}>{text}</span>{action}</>
+    if (!listable) return <>{muted(text)}{action}</>
     if (!hasResult) return <>{toggle(text)}{action}</>
-    return <><span className={styles.muted}>{text}</span>{action}{toggle(summary)}</>
+    return <>{muted(text)}{action}{toggle(summary)}</>
   }
 
   let content
@@ -84,7 +90,7 @@ function BeautyRow({ focusMessageBox }) {
   } else if (noFindings) {
     content = (
       <>
-        {anyHidden || hasBox ? toggle(summary) : <span className={styles.muted}>{summary}</span>}
+        {anyHidden || hasBox || partial ? toggle(summary) : muted(summary)}
         {again()}
       </>
     )

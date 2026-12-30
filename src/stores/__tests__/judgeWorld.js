@@ -67,7 +67,7 @@ export function createWorld({ store, J, settings, G }, opts = {}) {
     const isPage = req.scope === 'page'
     const screenId = req.shapeIds?.[0]
     // the baseline lint of beginSuggestionTurn (a read budget is set) sees the page before the turn's changes
-    const fs = isPage && req.readBudgetMs !== undefined ? w.baselineFindings : isPage ? Object.values(w.findings).flat() : (w.findings[screenId] ?? [])
+    const fs = isPage && req.readBudgetMs !== undefined && !req.row ? w.baselineFindings : isPage ? Object.values(w.findings).flat() : (w.findings[screenId] ?? [])
     return {
       requestId: req.requestId, scope: { kind: isPage ? 'page' : 'shapes', pageId: 'p1', pageName: 'Home' }, checked: 3, findings: fs,
       units: screenId ? [{ id: screenId, name: `Screen ${screenId}`, shapes: 3 }] : [], truncated: false, dropped: 0, layout: 'ok', rules: req.rules,

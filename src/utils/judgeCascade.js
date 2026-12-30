@@ -216,7 +216,7 @@ function defaultLintDep() {
  *                  impact?: false, followUp?: false },
  *           signal?: AbortSignal, deps?: object }} a
  *   deps (all optional): lint(screenId), picture({ kind, shapeId }), decide({ judge, route, picture, context,
- *   questions, signal }), isEnabled() (sync), now(), cache, mark(picture, marks) (markPicture), followWanted() (sync:
+ *   questions, signal, mayRepeat }), isEnabled() (sync), now(), cache, mark(picture, marks) (markPicture), followWanted() (sync:
  *   false once the file the run started on is gone; J-5 then stops).
  * @returns {Promise<object>} the RunResult (see the SRS-16 plan, section 4.4)
  */
@@ -327,6 +327,7 @@ export async function runCascade(a) {
           judge, route,
           picture: { base64: r.picture.base64, format: 'png', mediaType: 'image/png' },
           context, questions: r.questions, signal: (own ?? ctl).signal,
+          mayRepeat: () => !halt && !switchOff(), // FR-11.2: a repeat sends the picture again
         })).then((res) => {
           if (closed || late) return;
           if (!isPlain(res) || !isPlain(res.answers)) {
@@ -336,6 +337,7 @@ export async function runCascade(a) {
           }
           const usage = isPlain(res.usage) ? res.usage : null;
           Object.assign(entry, { ok: true, ms: num(res.ms), usage, cost: num(usage?.cost) });
+          if (res.tries > 1) entry.tries = res.tries; // FR-3.6: still one request
           deps.cache.set(key, res.answers);
           out[i] = res.answers;
         }, (err) => {
@@ -344,6 +346,7 @@ export async function runCascade(a) {
           const status = err instanceof DecisionError ? err.status ?? null : null;
           const limit = err instanceof DecisionError ? err.limit : null;
           Object.assign(entry, { ok: false, error: { kind, status, ...limitOf(limit) } });
+          if (err?.tries > 1) entry.tries = err.tries;
           if (own) { out[i] = null; return; }
           throw err;
         });

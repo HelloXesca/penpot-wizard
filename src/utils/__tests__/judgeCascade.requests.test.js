@@ -61,15 +61,15 @@ describe('SRS-16 AC-4 the context (FR-4.2)', () => {
     }
   });
 
-  it('SRS-16 AC-4 the picture goes out as png with its media type; a screen picture outside 256 to 1,568 px ends the run at the picture', async () => {
+  it('SRS-16 AC-4 the picture goes out as png with its media type; a screen picture outside 280 to 1,568 px ends the run at the picture', async () => {
     const ok = await go();
     expect(ok.calls[0].picture).toEqual({ base64: 'AAAAscreen', format: 'png', mediaType: 'image/png' });
-    for (const over of [{ width: 1600, height: 900 }, { width: 1440, height: 200 }, { width: 1568, height: 255 }]) {
+    for (const over of [{ width: 1600, height: 900 }, { width: 1440, height: 200 }, { width: 1568, height: 279 }]) {
       const { r, calls } = await go({ fx: { pictures: { screen: over } } });
       expect(r).toMatchObject({ status: 'failed', requests: 0, failure: { stage: 'picture', kind: 'size' } });
       expect(calls).toHaveLength(0);
     }
-    const edge = await go({ fx: { pictures: { screen: { width: 1568, height: 256 } } } });
+    const edge = await go({ fx: { pictures: { screen: { width: 1568, height: 280 } } } });
     expect(edge.r.status).toBe('done');
     const gone = await go({ fx: { pictures: { screen: { ok: false, reason: 'error' } } } });
     expect(gone.r).toMatchObject({ status: 'failed', failure: { stage: 'picture', kind: 'error' }, requests: 0 });

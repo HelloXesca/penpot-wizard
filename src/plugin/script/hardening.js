@@ -64,7 +64,8 @@
 //   `__zod_globalConfig.jitless = true` before zod is evaluated.
 // - setTimeout/clearTimeout/Date.now: only used by the script runner, through
 //   the private refs returned here.
-// - The handlers and dispatch.js use no timers, no Function, no fetch.
+// - The handlers and dispatch.js use no Function and no fetch, and no global timer: the ones that
+//   wait (comments.js, layoutWait.js) get the private refs from plugin.js.
 //
 // PUBLIC API
 //   hardenRealm(refs?, { target = globalThis, freezeZod = true, freezeIntrinsics = true }?) -> refs

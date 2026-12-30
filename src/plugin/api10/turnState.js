@@ -87,10 +87,10 @@ export function checkPageWrite(pageId) {
     return `Page "${target.name}" is not open. Call open-page first, or ask the user to open it.`;
   }
   if (!pageId && state.observedPageId === null && state.active) {
-    return `The page may have changed since you last read it. Read page "${page.name}" again or pass pageId.`;
+    return `The page may have changed since you last read it. Read page "${page.name}" again, then repeat the call.`;
   }
   if (!pageId && state.observedPageId && state.observedPageId !== page.id) {
-    return `The user switched to page "${page.name}" since you last read the page. Read it again or pass pageId.`;
+    return `The user switched to page "${page.name}" since you last read the page. Read it again, then repeat the call.`;
   }
   return null;
 }

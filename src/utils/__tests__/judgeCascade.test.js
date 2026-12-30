@@ -3,7 +3,7 @@
 // stage, the switches. Every request goes to a fake decide; no network (fetch is stubbed to throw).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { runCascade, createJudgeCache, MAX_UNIT_PICTURES } from '../judgeCascade';
-import { DecisionError } from '../decisionClient';
+import { DecisionError, decide } from '../decisionClient';
 import { FOLLOW_UP_SET } from '@/assets/judgeQuestions';
 import { requestBudget, MAX_REQUESTS } from '../judgeCombine';
 import { opinionImpactQuestions } from '../judgeFollowUp';
@@ -435,6 +435,54 @@ describe('SRS-16 FR-2.3 one judge for the whole run', () => {
     }
     const none = await runCascade();
     expect(none.status).toBe('failed');
+  });
+});
+
+describe('SRS-16 FR-3.6 a repeated request', () => {
+  it('SRS-16 FR-3.6: a repeated request counts once in requests and in the log', async () => {
+    const f = fakeDeps();
+    const decide = f.deps.decide;
+    f.deps.decide = async (a) => {
+      const res = await decide(a);
+      return { ...res, tries: f.calls.length === 1 ? 3 : 1 };
+    };
+    const r = await runCascade({ ...base, deps: f.deps });
+    expect(r.status).toBe('done');
+    expect(r.requests).toBe(f.calls.length);
+    expect(r.requestLog).toHaveLength(f.calls.length);
+    expect(r.requestLog[0].tries).toBe(3);
+    for (const e of r.requestLog.slice(1)) expect(e).not.toHaveProperty('tries');
+  });
+});
+
+describe('SRS-16 FR-11.2 the switch and the moderation repeat', () => {
+  // the real client behind the real cascade: only the network is faked
+  const run = async (onSend) => {
+    let on = true;
+    const sent = [];
+    const fetchImpl = async () => {
+      sent.push(1);
+      onSend(() => { on = false; });
+      return new Response(JSON.stringify({ error: { message: 'This model requires moderation' } }), { status: 400 });
+    };
+    const f = fakeDeps();
+    f.deps.isEnabled = () => on;
+    f.deps.decide = (a) => decide({ ...a, apiKey: 'test-key', fetchImpl });
+    const r = await runCascade({ ...base, deps: f.deps });
+    return { r, sent };
+  };
+
+  it('SRS-16 FR-11.2: the picture is not sent again once the judge is switched off', async () => {
+    const { r, sent } = await run((off) => off());
+    expect(sent).toHaveLength(1);
+    expect(r.status).toBe('off');
+  });
+
+  it('SRS-16 FR-4.3: with the judge on, a refused request is sent three times and counts once', async () => {
+    const { r, sent } = await run(() => {});
+    expect(sent).toHaveLength(3);
+    expect(r).toMatchObject({ status: 'failed', requests: 1 });
+    expect(r.requestLog[0].tries).toBe(3); // SRS-16 FR-3.6: on a failed request too
   });
 });
 

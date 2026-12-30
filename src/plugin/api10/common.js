@@ -18,6 +18,21 @@ export const notApplied = (what, payload = {}) =>
 
 export const pp = () => globalThis.penpot;
 
+/** SRS-10 FR-3.2: connected libraries without the open file, which Penpot can list too. */
+export const connectedLibraries = () => {
+  const lib = pp()?.library;
+  const own = lib?.local?.id;
+  return Array.from(lib?.connected ?? []).filter((l) => l && l.id !== own);
+};
+
+/**
+ * SRS-10 FR-3.7, FR-4.6: the refusal for a name that is empty, blank or ends in "/", or null.
+ * Penpot cannot save a file with such a name.
+ */
+export const nameProblem = (name, what) => (typeof name === 'string' && name.split('/').pop().trim()
+  ? null
+  : `${what}: a name is required. Give a name that is not empty, for example "Button / Primary".`);
+
 export const pagesOf = () => {
   const file = pp()?.currentFile;
   return Array.from(file?.pages ?? []);

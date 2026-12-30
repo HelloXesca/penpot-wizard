@@ -180,3 +180,18 @@ describe('SRS-20 AC-9 / AC-10: the Summary', () => {
     expect(summary().Decisions).toBe('typesafe/jev-1.14')
   })
 })
+
+describe('SRS-20 FR-2 focus stays in the form', () => {
+  it('SRS-20 FR-2: focus stays in the form after "Use the default" and "Done"', () => {
+    S.$levelModels.set({ low: 'gpt-6.3-sol' })
+    openSteps()
+    const use = qa('button').find((b) => b.textContent.startsWith('Use the default'))
+    act(() => use.focus())
+    click(use)
+    expect(document.activeElement).toBe(q('#level-model-low'))
+    const done = byText('Done')
+    act(() => done.focus())
+    click(done)
+    expect(document.activeElement).toBe(byText('Edit'))
+  })
+})

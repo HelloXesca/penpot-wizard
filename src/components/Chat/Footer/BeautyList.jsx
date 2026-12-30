@@ -114,7 +114,7 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
           )}
         </>
       )}
-      {result && empty && !byUnit && <p className={styles.note}>No findings here.</p>}
+      {result && empty && !byUnit && <p className={styles.note}>{truncated ? 'No findings in the part that was read.' : 'No findings here.'}</p>}
 
       {view.dismissed.length > 0 && (
         <Collapsible label={`Dismissed by the agent (${view.dismissed.length})`} hideLabel={`Hide dismissed by the agent (${view.dismissed.length})`}>

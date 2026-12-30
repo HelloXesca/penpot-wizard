@@ -30,18 +30,10 @@ import SessionCost from './SessionCost'
 import StethoscopeIcon from './StethoscopeIcon'
 import styles from './Header.module.css'
 
-const HOVER_TITLES = {
-  fileTree: 'Diagnosis',
-  closeFileTree: 'Close diagnosis',
-  settings: 'Settings',
-  history: 'Conversation history',
-  new: 'New conversation',
-  closeSettings: 'Close settings',
-  closeHistory: 'Close history',
-}
-
-// SRS-29 FR-2.1: hover keys of the buttons that are not rendered while Settings is open
-const HIDDEN_IN_SETTINGS = new Set(['fileTree', 'closeFileTree', 'history', 'closeHistory', 'new'])
+// SRS-29 FR-2.1: hover keys name a slot, not a button: an open button and its close button are the same
+// element, so no mouseenter follows a click. The title is read from the stores at render.
+// Slots of the buttons that are not rendered while Settings is open:
+const HIDDEN_IN_SETTINGS = new Set(['fileTree', 'history', 'new'])
 
 function Header() {
   const [hoveredButton, setHoveredButton] = useState(null)
@@ -65,8 +57,15 @@ function Header() {
     ? getAgentById(activeConversationMetadata.agentId)
     : null
 
+  const hoverTitles = {
+    fileTree: isFileTreeOpen ? 'Close diagnosis' : 'Diagnosis',
+    settings: isSettingsOpen ? 'Close settings' : 'Settings',
+    history: isHistoryPanelOpen ? 'Close history' : 'Conversation history',
+    new: 'New conversation',
+  }
+
   const getSectionTitle = () => {
-    if (hoveredButton) return HOVER_TITLES[hoveredButton]
+    if (hoveredButton) return hoverTitles[hoveredButton]
     if (isSettingsOpen) return 'Settings'
     if (isHistoryPanelOpen) return 'Conversation history'
     if (isFileTreeOpen) return 'Diagnosis'
@@ -97,7 +96,7 @@ function Header() {
             onClick={requestCloseFileTreePanel}
             title="Close diagnosis"
             aria-label="Close diagnosis"
-            onMouseEnter={() => setHoveredButton('closeFileTree')}
+            onMouseEnter={() => setHoveredButton('fileTree')}
             onMouseLeave={() => setHoveredButton(null)}
           >
             <XMarkIcon className={styles.icon} />
@@ -120,7 +119,7 @@ function Header() {
             onClick={requestCloseSettingsPanel}
             title="Close settings"
             aria-label="Close settings"
-            onMouseEnter={() => setHoveredButton('closeSettings')}
+            onMouseEnter={() => setHoveredButton('settings')}
             onMouseLeave={() => setHoveredButton(null)}
           >
             <XMarkIcon className={styles.icon} />
@@ -143,7 +142,7 @@ function Header() {
             onClick={requestCloseConversationHistoryPanel}
             title="Close history"
             aria-label="Close history"
-            onMouseEnter={() => setHoveredButton('closeHistory')}
+            onMouseEnter={() => setHoveredButton('history')}
             onMouseLeave={() => setHoveredButton(null)}
           >
             <XMarkIcon className={styles.icon} />

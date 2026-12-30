@@ -318,3 +318,21 @@ describe('SRS-15 AC-22 draw plan (FR-24.4 to FR-24.6, FR-24.11)', () => {
     expect(q.dim.length).toBeGreaterThan(0);
   });
 });
+
+describe('SRS-15 L-6 measured export padding', () => {
+  const box = { x: 100, y: 100, width: 120, height: 80 }
+  const origin = (imgW, imgH, style) => exportOrigin({ box, scale: 1, imgW, imgH, style })
+
+  it('SRS-15 L-6: layer blur 6 pads 24 px per side', () => {
+    expect(origin(168, 128, { blur: 6 })).toMatchObject({ exact: true, x: 76, y: 76 })
+  })
+
+  it('SRS-15 L-6: a shadow without offset pads twice the exporter row', () => {
+    expect(origin(256, 216, { shadows: [{ x: 0, y: 0, blur: 12, spread: 0 }] })).toMatchObject({ exact: true, x: 32, y: 32 })
+  })
+
+  it('SRS-15 L-6: a size that fits no row stays not exact', () => {
+    // shadow 0/8 blur 12 as Penpot exports it: the split on the axis with an offset is not known
+    expect(origin(256, 248, { shadows: [{ x: 0, y: 8, blur: 12, spread: 0 }] }).exact).toBe(false)
+  })
+})

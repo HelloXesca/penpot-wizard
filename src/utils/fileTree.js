@@ -93,5 +93,5 @@ export function goToFailedNotice(name) {
 /** A-6: the muted row under an expanded node whose children were cut off. */
 export function notShownText(node) {
   const more = typeof node.childCount === 'number' ? node.childCount - (node.children?.length ?? 0) : 0;
-  return more > 0 ? `${more} more layers not shown` : 'More layers not shown';
+  return more > 0 ? `${more} more ${more === 1 ? 'layer' : 'layers'} not shown` : 'More layers not shown';
 }

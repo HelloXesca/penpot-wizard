@@ -50,7 +50,11 @@
 //   Promise (per-run handled subclass), __pwChk, __pwAwait }, raced by guard.race (deadline + abort)
 //   -> END OF RUN (every path): run token off, guard.end(), revokeGuardedPenpot, pending
 //   sleeps cancelled, console closed -> api calls still in flight awaited (bounded by
-//   INFLIGHT_GRACE_MS) -> undoBlockFinish EXACTLY once (if begun)
+//   INFLIGHT_GRACE_MS) -> only if the script wrote: waitForLayoutUpdate again (at most
+//   AFTER_LAYOUT_WAIT_MS; inside the undo block, so late layout changes stay in the same undo
+//   step; it also makes the save wait short) -> undoBlockFinish EXACTLY once (if begun).
+//   Every api.* call counts as an op, so a script that only reads through api.* waits too. The
+//   QuickJS engine has no such wait (an older gap).
 //   -> findShapes diff -> rollback (only a failed run with onError 'rollback'; AFTER the undo
 //   block is closed, as in the Quint model, so each deletion may add its own undo entry)
 //   -> flags restored (every path) -> waitForSave (bounded by saveWaitMs, raced) -> respond.
@@ -104,6 +108,8 @@ export const ERROR_TYPES = Object.freeze([
 const SELF_NAMED = new Set(['PermissionError', 'LoopBudgetExceeded', 'SyncSliceExceeded', 'Timeout', 'LimitExceeded', 'Aborted', 'EngineUnavailable']);
 /** How long the end of a run waits for api calls still in flight before closing the undo block. */
 export const INFLIGHT_GRACE_MS = 2000;
+/** The longest wait for the layout after a script that wrote something (FR-4.12). */
+export const AFTER_LAYOUT_WAIT_MS = 3000;
 
 const MAX_REPORTED_IDS = 1000;
 const MAX_STACK_CHARS = 4000;
@@ -579,6 +585,7 @@ export function createScriptRunner(deps = {}) {
     let rollbackFailures;
     const ungrouped = [];
     let untracked = [];
+    let wroteRaw = false; // a property set or a method that changes something, on the raw penpot
     let saved = 'unsupported';
 
     try {
@@ -637,7 +644,10 @@ export function createScriptRunner(deps = {}) {
         };
         proxy = surface === 'api' ? undefined : createGuardedPenpot(penpot, {
           guard, ledger, limits: { maxOps: limits.maxOps, maxCreatedShapes: limits.maxCreatedShapes }, runToken: () => run.live,
-          onWrite: deps.onWrite ?? noteScriptWrite, // SRS-15 FR-21.2: raw writes count as touched
+          onWrite: (info) => {
+            wroteRaw = true;
+            (deps.onWrite ?? noteScriptWrite)(info); // SRS-15 FR-21.2: raw writes count as touched
+          },
         });
         const api = surface === 'penpot' ? undefined : buildApi(selectTools(p), { ledger, guard, penpot, limits, inflight });
         utilsCtl = createScriptUtils({ maxSleepMs: limits.maxSleepMs, schedule, cancel, isLive, tick: guard.check });
@@ -675,6 +685,14 @@ export function createScriptRunner(deps = {}) {
         if (inflight.size) {
           const w = await boundedWait(() => Promise.allSettled([...inflight]), INFLIGHT_GRACE_MS, null);
           if (w.status === 'timeout') logs.note('pw', inflight.size + ' api call(s) were still running when the script ended');
+        }
+        // FR-4.12: let the layout settle before the undo block closes. Not for read-only scripts.
+        // Raw creates and api calls (reads too) are ledger ops; raw sets and changes come through onWrite.
+        if ((wroteRaw || ledger.ops > 0) && !run.aborted && typeof penpot.waitForLayoutUpdate === 'function') {
+          const ms = Math.min(limits.layoutWaitMs, AFTER_LAYOUT_WAIT_MS);
+          const r = await boundedWait(() => penpot.waitForLayoutUpdate(ms), ms, run);
+          if (r.status === 'timeout') logs.note('pw', 'waitForLayoutUpdate after the script did not settle within ' + ms + ' ms');
+          if (r.status === 'error') logs.note('pw', 'waitForLayoutUpdate after the script failed: ' + r.message);
         }
         if (undoBegun) {
           leaveOuterUndo();
