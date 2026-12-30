@@ -1,4 +1,4 @@
-import { pathCommandsToSvgString, appendToCell, placeInParent } from '../utils';
+import { pathCommandsToSvgString, appendToCell, checkLayoutCell, placeInParent } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 import { applyTokensToShape } from './tokenHandlers';
 import { connectedLibraries } from '../api10/common';
@@ -159,6 +159,7 @@ export function writeReport(done, shape, params) {
 }
 
 export function setParamsToShape(shape, params) {
+  checkLayoutCell(params.layoutCell, params.parentId, shape);
   const resolved = resolveLibraryColors(params);
   const { parentX, parentY, parentId, parentIndex, width, height, layoutChild, layoutCell, tokens, typographyId, libraryId, ...withInputOnly } = resolved.params;
   const rest = Object.fromEntries(Object.entries(withInputOnly).filter(([k]) => !INPUT_ONLY_KEYS.includes(k)));
@@ -297,6 +298,8 @@ export function applyModifyParamsToShape(shape, params = {}, paramsToRemove = []
   const filteredParams = Object.fromEntries(
     Object.entries(params).filter(([, v]) => v != null)
   );
+
+  checkLayoutCell(filteredParams.layoutCell, filteredParams.parentId, shape);
 
   (paramsToRemove || []).forEach((key) => {
     switch (key) {

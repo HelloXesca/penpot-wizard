@@ -161,6 +161,13 @@ export function createFakePenpot10(options = {}) {
         const target = rec.root && rec.pageId !== activePageId ? live(activePage().rootId) : rec;
         // as Penpot's plugin API: childIds is bottom first; without natural ordering, or in a flex board, a
         // child is appended at the back
+        // appended at the back of a grid, a new child takes the last taken cell and pushes its child on
+        if (target.grid?.columns?.length && c.parentId !== target.id && !flags.naturalChildOrdering) {
+          const at = (cell) => (cell.row - 1) * target.grid.columns.length + cell.column;
+          const last = target.childIds.map((id) => records.get(id).layoutCell).filter((cell) => cell?.row)
+            .sort((a, b) => at(a) - at(b)).pop();
+          if (last) gridAppend(target, c, last.row, last.column);
+        }
         attach(c, target, !flags.naturalChildOrdering || target.flex ? 0 : target.childIds.length);
         // a layout moves a child that is not absolute to its place
         if (target.grid && !c.layoutChild?.absolute) Object.assign(c, { x: target.x, y: target.y });
@@ -170,7 +177,7 @@ export function createFakePenpot10(options = {}) {
         const c = recordOf(child);
         if (!c) return;
         // grid, as measured: insertChild gives no cell in a grid without any, else it pushes children on
-        if (rec.grid && c.parentId !== rec.id) gridInsert(rec, c);
+        if (rec.grid && c.parentId !== rec.id) gridInsert(rec, c, i);
         attach(c, rec, !flags.naturalChildOrdering || rec.flex ? rec.childIds.length - i : i);
       },
       remove() { note('shape.remove'); if (writable(rec)) removeRec(rec); },
@@ -308,11 +315,12 @@ export function createFakePenpot10(options = {}) {
     rec.grid.stale = [];
   }
 
-  function gridInsert(rec, child) {
+  // insertChild(0) targets no cell: nobody moves
+  function gridInsert(rec, child, index) {
     const columns = rec.grid.columns?.length || 1;
     const celled = rec.childIds.map((id) => records.get(id)).filter((r) => r.layoutCell?.row);
     delete child.layoutCell;
-    if (!celled.length) return;
+    if (!celled.length || index === 0) return;
     const at = (cell) => (cell.row - 1) * columns + cell.column - 1;
     const cellOf = (n) => ({ row: Math.floor(n / columns) + 1, column: (n % columns) + 1 });
     const taken = new Set(celled.map((r) => at(r.layoutCell) + 1));

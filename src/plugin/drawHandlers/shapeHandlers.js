@@ -1,4 +1,4 @@
-import { pathCommandsToSvgString, curateShapeOutput, removeCreated } from '../utils';
+import { pathCommandsToSvgString, curateShapeOutput, removeCreated, checkLayoutCell } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape, writeReport } from './helpers';
 
@@ -248,6 +248,9 @@ export function handleCloneShape(payload) {
     if (!shape) {
       throw new Error(`Shape with ID ${shapeId} not found`);
     }
+
+    // before the clone exists: in a grid it would push its neighbours on
+    checkLayoutCell(params.layoutCell, params.parentId, shape);
 
     const libraryComponent = shape.component();
     if (libraryComponent) {

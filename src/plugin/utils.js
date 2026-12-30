@@ -120,18 +120,32 @@ function freeCell(parent) {
 
 const MAX_NEW_TRACKS = 50;
 
-/** Puts shape in the cell, adding the rows and columns it needs: rows and columns count from 1. */
+/**
+ * Refuses a layoutCell before anything is written: every given value is a whole number from 1, and the
+ * rows and columns it needs, spans included, are at most MAX_NEW_TRACKS more than the grid has. The
+ * grid is that of `parentId`, else the one `shape` is in; a value not given is the child's own.
+ */
+export function checkLayoutCell(layoutCell, parentId, shape) {
+  if (!layoutCell) return;
+  const given = ['row', 'column', 'rowSpan', 'columnSpan'].filter((key) => layoutCell[key] != null);
+  if (!given.every((key) => Number.isInteger(layoutCell[key]) && layoutCell[key] >= 1)) {
+    throw new Error('layoutCell row, column, rowSpan and columnSpan are whole numbers, counted from 1.');
+  }
+  const parent = parentId ? penpot.currentPage?.getShapeById(parentId) : shape?.parent;
+  if (!parent?.grid) return;
+  const own = (shape?.parent?.id === parent.id && shape.layoutCell) || {};
+  const rows = parent.grid.rows?.length ?? 0;
+  const columns = parent.grid.columns?.length ?? 0;
+  const end = (at, span) => (layoutCell[at] ?? own[at] ?? 1) + (layoutCell[span] ?? own[span] ?? 1) - 1;
+  if (Math.max(0, end('row', 'rowSpan') - rows) + Math.max(0, end('column', 'columnSpan') - columns) > MAX_NEW_TRACKS) {
+    throw new Error(`This layoutCell needs more than ${MAX_NEW_TRACKS} new rows and columns (the grid is ${rows} x ${columns}).`);
+  }
+}
+
+/** Puts shape in the cell, adding the rows and columns it needs (checkLayoutCell limits them). */
 export function appendToCell(grid, shape, row, column) {
-  if (![row, column].every((n) => Number.isInteger(n) && n >= 1)) {
-    throw new Error('layoutCell row and column are whole numbers, counted from 1.');
-  }
-  const rows = grid.rows?.length ?? 0;
-  const columns = grid.columns?.length ?? 0;
-  if (Math.max(0, row - rows) + Math.max(0, column - columns) > MAX_NEW_TRACKS) {
-    throw new Error(`Cell ${row}, ${column} needs more than ${MAX_NEW_TRACKS} new rows and columns (the grid is ${rows} x ${columns}).`);
-  }
-  for (let i = rows; i < row; i++) grid.addRow('flex', 1);
-  for (let i = columns; i < column; i++) grid.addColumn('flex', 1);
+  for (let i = grid.rows?.length ?? 0; i < row; i++) grid.addRow('flex', 1);
+  for (let i = grid.columns?.length ?? 0; i < column; i++) grid.addColumn('flex', 1);
   grid.appendChild(shape, row, column);
 }
 
