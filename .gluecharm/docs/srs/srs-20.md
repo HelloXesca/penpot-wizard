@@ -3,7 +3,7 @@
 **Document ID:** SRS-20
 **Title:** One Rules table for every guardrail (24 Lint rules and 19 Opinion rules), with per-rule and per-level switches (Show me, Send to agent, End of turn) and a link from each rule to its own page on the website; on/off switches for every model row in Models and a new Decisions row that follows the primary provider
 **Version:** 0.7
-**Status:** In implementation: P1 to P6, W1 and W2 built. The plugin parts, W1 and the first 35 rule pages are in `main` of both repositories; the 8 newer rules (SRS-24, SRS-28) and their pages are on `develop`. S-2 and S-3 passed on 2026-12-30, with one gap for the Drawer (§8.1). Still open: the checks V-1 to V-9 in Penpot, and the product owner's validation of the judge (AC-18)
+**Status:** In implementation: P1 to P6, W1 and W2 built. The plugin parts, W1 and the first 35 rule pages are in `main` of both repositories; the 8 newer rules (SRS-24, SRS-28) and their pages are on `develop`. S-2 and S-3 passed on 2026-12-30, with one gap for the Drawer (§8.1). Still open: the checks V-2, V-5, V-6 and V-9 in Penpot (V-1, V-3, V-4, V-7 and V-8 passed on 2026-12-30, §8.2), and the product owner's validation of the judge (AC-18)
 **Last updated:** 2026-12-29
 **Repos:** plugin `penpot-wizard` (Settings > Guardrails, Settings > Models, the chat picker, the stores that route findings); website `penpot-ai-wizard` (an index and one page per published rule, 43 when all are up)
 **Depends on:** SRS-4 v0.6 (AI setup), SRS-7 (intelligence levels), SRS-11 (website content rules), SRS-15 v0.8 (beauty linter, suggestions, Guardrails tab), SRS-16 v0.5 (judge cascade), SRS-17 (Q rules)
@@ -409,14 +409,14 @@ All decisions are taken. The research behind each is in [srs-20-decisions.md](sr
 
 | ID | Check | Status |
 |---|---|---|
-| V-1 | Upgrade a profile with old settings (`suggest` on, `includeHints` off, `reviewAfterTurn` on, `judge` on with Jev, OpenAI provider): the table shows Hint Send off, End of turn on for sent levels, Opinion on, Models > Decisions on Luna, and no one-time note (FR-11.4) | Not run |
+| V-1 | Upgrade a profile with old settings (`suggest` on, `includeHints` off, `reviewAfterTurn` on, `judge` on with Jev, OpenAI provider): the table shows Hint Send off, End of turn on for sent levels, Opinion on, Models > Decisions on Luna, and no one-time note (FR-11.4) | **Pass** (2026-12-30, build 16:20:07Z of `93ccae0`, panel 320 px). All values as described |
 | V-2 | Turn Low off: the picker starts at Medium, titles use Medium's model; turn levels off until one is left: its switch is locked and the chat shows that level as plain text, not a select | Not run |
-| V-3 | Images off, then change the key and come back: still off | Not run |
-| V-4 | OpenRouter, pick Jev, switch provider to OpenAI and back: Decisions shows Luna | Not run |
+| V-3 | Images off, then change the key and come back: still off | **Pass** (2026-12-30). Images stayed off after changing provider and back. A new key was not typed, by the rules of the trial |
+| V-4 | OpenRouter, pick Jev, switch provider to OpenAI and back: Decisions shows Luna | **Pass** (2026-12-30). Decisions showed Luna |
 | V-5 | Ask for a pricing page: the `check-layout` result carries a picture (network panel), at most 4 in the message | Not run |
 | V-6 | Turn End of turn on for one rule with an open finding: one extra reply; with nothing open: none | Not run |
-| V-7 | Click every ⓘ in the table: each opens the right page in a new tab | Not run |
-| V-8 | 320 px and keyboard only: filters, header and rule controls, expanding a rule, every switch | Not run |
+| V-7 | Click every ⓘ in the table: each opens the right page in a new tab | **Pass with a gap** (2026-12-30). 43 links, all in a new tab with `noopener`. 35 pages answered 200; 8 gave 404 on the live site until its next release: q-11, q-12, j-main-action, j-cut-off, j-placeholder, j-uneven, j-stray, j-stretched |
+| V-8 | 320 px and keyboard only: filters, header and rule controls, expanding a rule, every switch | **Pass with remarks** (2026-12-30), real keys. Everything can be reached and switched. Remarks: a rule's summary is cut to about 9 characters, the "Guardrails" tab is cut, and Tab goes through the hidden chat before it reaches the tabs |
 | V-9 | With a hint whose Send switch is off: `check-layout` does not give it, and `beauty-check` lists it; turn the rule's every switch off: `beauty-check` names it as turned off and lists none of its findings | Not run |
 
 ### 8.3 Open questions for the product owner

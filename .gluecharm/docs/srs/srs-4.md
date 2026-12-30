@@ -294,13 +294,13 @@ With two providers and the primary provider always serving text, every mix is re
 | ID | Criterion | Covers | Status |
 |----|-----------|--------|--------|
 | **AC-1** | A new user sees only the two provider options; after choosing one, only that provider's key field. | FR-1.1, FR-1.3 | Met (checked in a dev build, light theme) |
-| **AC-2** | Pasting a valid key shows "Verified" and fills the text and image rows with defaults of that provider, with no extra click. | FR-2.1, FR-4.2 | Met with a mocked provider (unit test); not yet with a real key (S-2) |
+| **AC-2** | Pasting a valid key shows "Verified" and fills the text and image rows with defaults of that provider, with no extra click. | FR-2.1, FR-4.2 | Met with a mocked provider (unit test). In Penpot, 2026-12-30: Enter in the field with the key already there gave "Verified" in about 3 s and filled the rows, no extra click. Pasting a key was not done |
 | **AC-3** | The text and image lists contain only models of the provider shown beside each. | FR-4.1 | Met (unit test) |
 | **AC-4** | Choosing OpenAI, then overriding images to OpenRouter, asks for the OpenRouter key and shows no OpenRouter model for text. | FR-5 | Met (unit test; key field checked in a dev build, dark theme) |
 | **AC-5** | Switching the primary provider clears all selections and the image override and keeps both stored keys. | FR-1.4 | Met (unit test) |
 | **AC-6** | A key rejected after being valid clears the models it served and re-locks the tabs. | FR-7.1 | Met (unit test; the rejected-key message checked in a dev build with a fake key) |
 | **AC-7** | A user upgraded with OpenRouter-only settings lands on the summary state with OpenRouter selected and no action. | FR-8 | Met (unit tests on the migration) |
-| **AC-8** | The key is masked by default; the whole flow works with the keyboard only. | FR-2.3, NFR-2 | Masking met; keyboard-only pass not yet done |
+| **AC-8** | The key is masked by default; the whole flow works with the keyboard only. | FR-2.3, NFR-2 | Masking met. Keyboard pass in Penpot 2026-12-30 (320 px): the whole form works, also the model lists, "Use the default" and the image switch. Left: typing a key (not allowed in the trial). Remark: focus drops to the page after "Use the default" and "Done" |
 | **AC-9** | With fresh settings, each capability's default is the table entry for that provider (FR-4.2a). With the table entry removed from the fetched list, the default is the cheapest model of that capability (FR-4.2b). | FR-4.2 | Met (unit tests) |
 | **AC-10** | Spikes S-1 to S-5 are closed: each section in §8 records its outcome and the requirements it names are updated. | §8 | S-1 to S-5 closed |
 | **AC-11** | No embedding control on the page; with no API key at all, both RAG tools still return results; local storage has no embedding keys after migration. | FR-8.4, FR-10 | Met (page and migration test; RAG without a key checked in S-1, RAG code unchanged) |
@@ -378,4 +378,4 @@ Tests (all pass; full suite 44 files, 1617 tests):
 - `src/stores/__tests__/aiSetupLogic.test.js`: parsing, default table and fallback, provider-in-use rules, migration cases.
 - `src/stores/__tests__/settingsStore.aiSetup.test.js`: AC-1 to AC-7 scenarios on the real store with mocked OpenAI and OpenRouter, plus a model-based test: 300 seeded random sequences of 25 actions (choose provider, edit key, check key, override images, pick models, edit a key while its check is running), asserting the `all_inv` invariants of `specs/quint/srs4_ai_setup.qnt` after every step. This ties the Quint model to the code; it is bounded random testing, not proof.
 
-Still open: AC-8 keyboard-only pass, AC-12 icon tools checked in Penpot.
+Still open: AC-8 typing a key by keyboard, AC-12 icon tools checked in Penpot.

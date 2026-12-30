@@ -3,7 +3,7 @@
 **Document ID:** SRS-32
 **Title:** Grow the design styles catalog from 22 to 47 styles, in the `design-styles` skill and in the design styles RAG database
 **Version:** 0.4
-**Status:** Implemented on 29 December 2026 on `feature/srs-32-design-styles`. Not yet checked in Penpot (§12)
+**Status:** Implemented on 29 December 2026 on `feature/srs-32-design-styles`. Checks in Penpot: the fonts are there (§12, item 6, 2026-12-30); items 1 to 5 not run
 **Last updated:** 2026-12-29
 **Author:** drafted by an AI agent for the product owner
 **Depends on:** SRS-8 (the `design-styles` skill, D-4: the RAG tool stays for now), SRS-4 (how the RAG vectors are made)
@@ -227,7 +227,7 @@ Run `develop` after the merge.
 3. Give a brief that should choose Terminal: "a landing page for a command line tool for developers, it should look like a console". Expect Terminal / Monospace.
 4. Draw one screen in each of three new styles, for example Risograph Print, Japandi / Wabi-Sabi and Dark Precision.
 5. Ask for the palettes of Neobrutalism. Expect the same answer as before.
-6. Check that the fonts of the styles you tried are available in Penpot.
+6. Check that the fonts of the styles you tried are available in Penpot. **Pass (2026-12-30):** all fonts named by the 47 styles are among the 1,911 fonts of Penpot. Only phrases that are not font names have no match.
 
 ## 13. Document history
 

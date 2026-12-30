@@ -3,7 +3,7 @@
 **Document ID:** SRS-24
 **Title:** The decision model is asked more in its first request, answers follow-up questions about each problem it sees (what causes it, where it is, how noticeable it is), and every guardrail finding, measured or judged, tells the user and the agent what is wrong, where, why it matters and what to do
 **Version:** 1.2
-**Status:** Version 1.2 (FR-10 to FR-12) was approved for implementation by the product owner on 2026-12-28. Its four parts are built (§11). Up to version 1.1, all eight parts are built and reviewed (§11), with the routes of Part 8 switched off; the other decisions of §8.1 and the texts of Appendix A, Appendix B (the causes) and Appendix C wait for the product owner; those of Appendix B.1 are approved (D-17). The formal models are checked (§10)
+**Status:** Version 1.2 (FR-10 to FR-12) was approved for implementation by the product owner on 2026-12-28. Its four parts are built (§11). Up to version 1.1, all eight parts are built and reviewed (§11), with the routes of Part 8 switched off; the other decisions of §8.1 and the texts of Appendix A, Appendix B (the causes) and Appendix C wait for the product owner; those of Appendix B.1 are approved (D-17). The formal models are checked (§10). Checked by hand in Penpot on 2026-12-30: groups, the first-time note and 320 px pass (§10.7); a pass by a person with a screen reader is still open
 **Last updated:** 2026-12-29
 **Depends on:** SRS-15 (beauty linter, findings list), SRS-16 (judge cascade), SRS-17 (Q rules), SRS-20 (guardrail table and routing), SRS-21 (surface parent rule, reused for the marks)
 
@@ -969,6 +969,16 @@ Checks run on 2026-12-29:
 **Simplifications.** `Groups.lean` takes a finding as a key, a rule, a level and a variant. The note's model has one chat open at a time and counts up to 2; texts, the place of the note, standalone mode and full storage are not modelled. `quint verify` was not run for the note.
 
 These checks are evidence within their bounds, not proof.
+
+### 10.7 Checks by hand in Penpot (version 1.2)
+
+2026-12-30, build 16:20:07Z of `93ccae0`. Panel 320 px wide, real key presses, no AI call.
+
+| Check | Result |
+|---|---|
+| (b) Groups in Page check (FR-11.4) | **Pass.** "Show all 2 places" selected the four layers of both places and zoomed to 130%; the list kept covering the page. Ignore opens its choice with focus on "Not a problem"; Escape closes only the choice and focus returns to Ignore. After ignoring, focus goes to the next item (16 to 14 warnings). "Restore all 2 places" brings the group back and focus goes to the next Restore |
+| (c) First-time note (FR-12.4) | **Pass.** The note "Two kinds of checks" closes with Enter on "Got it", focus goes to the message box, and it stays closed after a reload. Nothing sticks out, in the light and the dark theme |
+| (d) Screen reader (FR-10.1, NFR-6), accessibility tree only | **Pass with remarks.** The list is a dialog named "Page check" with headings of level 2 and 3; "Source: Measured" is in the text; Show buttons carry the rule's name; By unit is a tree with levels and works with the arrow keys. Remarks: every "Ignore" button has the same name, and in By unit the finding lists sit inside the tree without a tree role. **Not run:** listening with a real screen reader (needs a person) |
 
 ## 11. Implementation
 

@@ -3,7 +3,7 @@
 **Document ID:** SRS-5
 **Title:** Let the Drawer place real images, request image sizes the model accepts, and let building agents check their work the way a person sees it
 **Version:** 0.2 (FR-7 added and implemented 2026-12-18)
-**Status:** Implemented, pending the checks in Penpot in §8
+**Status:** Implemented, pending the checks in Penpot in §8 (V-2 passed 2026-12-30)
 **Last updated:** 2026-12-18
 
 ---
@@ -140,7 +140,7 @@ SRS-3 FR-1 defines `run-script` input as `{ code, description?, onError? }`; thi
 | ID | Check | Status |
 |---|---|---|
 | V-1 | `render-preview` returns an image for a 1440 x 1770 board; record time taken | Not run |
-| V-2 | `check-layout` flags a text under a later card background, and is quiet after `bring-to-front-shape` | Not run |
+| V-2 | `check-layout` flags a text under a later card background, and is quiet after `bring-to-front-shape` | **Pass** (2026-12-30, build 16:20:07Z of `93ccae0`, through `api.checkLayout`): "covered" error by "Later card"; no issue after `bringToFrontShape` |
 | V-3 | `generate-image` with the default image model accepts the sizes of FR-2 | Not run (needs a key) |
 | V-4 | End to end: "hotel booking homepage with photos of the hotels" gives photos in the cards, a clean `check-layout` and a preview in the chat | Not run |
 
@@ -151,7 +151,7 @@ SRS-3 FR-1 defines `run-script` input as `{ code, description?, onError? }`; thi
 | **AC-1** | In code mode the Drawer's tools include `run-script`, `describe-api`, `generate-image`, `set-image-from-url`; neither image tool is scriptable. | FR-1.1, FR-1.2 | Met (unit test) |
 | **AC-2** | The Drawer prompt states the image rules and the fallback message. | FR-1.3, FR-1.4 | Met (unit test on the prompt) |
 | **AC-3** | A 512 x 512 frame requests `1024x1024`; every gpt-image size meets the pixel budget; orientation is kept. | FR-2 | Met (Lean proof, model-based test, unit test); V-3 open |
-| **AC-4** | A text under a later opaque shape is reported as covered with the covering shape; the right order is quiet; a hero image's own children are not reported. | FR-3.1, FR-3.2 | Met (Lean proof, unit and model-based tests); V-2 open |
+| **AC-4** | A text under a later opaque shape is reported as covered with the covering shape; the right order is quiet; a hero image's own children are not reported. | FR-3.1, FR-3.2 | Met (Lean proof, unit and model-based tests); V-2 passed 2026-12-30 |
 | **AC-5** | Clipped, outside-parent and text-overlap cases are reported; content inside its clip, including 1 px thin shapes, is not. | FR-3.3 to FR-3.5 | Met (unit and model-based tests) |
 | **AC-6** | The order flag is restored; an unknown id fails cleanly; the whole page is checked without `shapeId`. | FR-3.6, FR-3.9 | Met (unit tests with a fake Penpot) |
 | **AC-7** | The chat result of `render-preview` holds no image bytes; the model gets text plus image; at most 8 cached; no export when the model cannot read images. | FR-4.2 to FR-4.4 | Met (Lean proof for the cache, unit and model-based tests) |
