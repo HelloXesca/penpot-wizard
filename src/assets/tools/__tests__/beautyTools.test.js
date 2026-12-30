@@ -495,6 +495,14 @@ describe('SRS-15 FR-21.11 a page read in part', () => {
     expect(some.message).toContain('1 open finding')
     expect(some.payload.suggestions).toContain(PART)
     expect(some.payload.suggestions).toContain('[k1]')
+    expect(some.payload.suggestions).toContain('Every finding of the beauty linter in the part that was read, on the current page')
+  })
+
+  it('SRS-15 FR-21.11: after a shape read in part, the advice is a smaller part', async () => {
+    cut()
+    findings = []
+    const r = await beautyCheck.function({ shapeId: 's1' })
+    expect(r.message).toBe('Only part of the shape was read (3 shapes). Pass the shapeId of a smaller part.')
   })
 
   it('SRS-15 FR-21.1: check-layout says the page was read in part, and never "No beauty suggestions"', async () => {

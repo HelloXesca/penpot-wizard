@@ -284,9 +284,9 @@ function tagOf(t) {
   return `${level}, ${t.age === 'unknown' ? 'not tracked' : t.age}${t.stale ? ', may be out of date' : ''}`;
 }
 const checkTail = (n) => `and ${n} more not listed; call beauty-check with the shapeId of one board or section to see them`;
-const checkHeader = (scope, anyUnknown) => [
+const checkHeader = (scope, anyUnknown, partial) => [
   '<beauty-suggestions>',
-  `Every finding of the beauty linter ${scope === 'shape' ? 'in the shape you named and below it' : 'on the current page'}, also from before this turn. ${MEASURED}`,
+  `Every finding of the beauty linter ${partial ? 'in the part that was read, ' : ''}${scope === 'shape' ? 'in the shape you named and below it' : 'on the current page'}, also from before this turn. ${MEASURED}`,
   'new: it appeared in this turn, on shapes you created or changed. older: it was there before, or is about shapes you did not change.',
   ...(anyUnknown ? ["not tracked: this turn's changes are unknown, so it may be yours or older."] : []),
   'Fix or dismiss the new ones. Change older ones only when the user asked you to review or fix that part; otherwise report them.',
@@ -295,9 +295,9 @@ const checkHeader = (scope, anyUnknown) => [
 ];
 
 /** @returns {{ block: string, given: object[], listed: number, more: number }} given = listed open findings */
-export function formatCheckBlock(tagged, { scope = 'page', impactOf = () => null } = {}) {
+export function formatCheckBlock(tagged, { scope = 'page', partial = false, impactOf = () => null } = {}) {
   if (!tagged.length) return { block: '', given: [], listed: 0, more: 0 };
-  const header = checkHeader(scope, tagged.some((t) => !t.closed && t.age === 'unknown'));
+  const header = checkHeader(scope, tagged.some((t) => !t.closed && t.age === 'unknown'), partial);
   const { lines, order } = layLines(tagged, {
     fixed: header.join('\n').length + FOOTER.length + 2,
     max: CHECK_MAX,

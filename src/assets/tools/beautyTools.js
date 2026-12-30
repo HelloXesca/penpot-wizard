@@ -22,7 +22,7 @@ const UNAVAILABLE = 'Beauty suggestions are not available right now.';
 
 // SRS-15 FR-21.11: after a read in part, nothing may say that there are no findings
 const partialNote = (reply, shapeId) => (reply.truncated
-  ? `Only part of the ${shapeId ? 'shape' : 'page'} was read (${reply.checked} shapes). Pass shapeId to check one board.`
+  ? `Only part of the ${shapeId ? 'shape' : 'page'} was read (${reply.checked} shapes). ${shapeId ? 'Pass the shapeId of a smaller part.' : 'Pass shapeId to check one board.'}`
   : null);
 
 const agentOf = (options) => {
@@ -78,7 +78,7 @@ export async function fullCheckFor({ shapeId } = {}, options) {
     const context = await getSuggestionContext({ pageId: reply.scope?.pageId ?? null });
     const file = $beautyFile.get();
     const { findings: tagged, counts } = allFindingsForCheck(findings, { v2, ignored: file.ignored, dismissed: file.dismissed, context });
-    const { block, given, listed, more } = formatCheckBlock(tagged, { scope: shapeId ? 'shape' : 'page', impactOf: impactOfFinding });
+    const { block, given, listed, more } = formatCheckBlock(tagged, { scope: shapeId ? 'shape' : 'page', partial: !!reply.truncated, impactOf: impactOfFinding });
     if (given.length) recordGiven(getActiveConversationId(), given, { channel: 'C', agentId: agentOf(options) });
     const partial = partialNote(reply, shapeId);
     const text = [partial, block || (partial ? null : empty), ...notes].filter(Boolean).join('\n');
