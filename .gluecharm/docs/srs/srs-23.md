@@ -2,9 +2,9 @@
 
 **Document ID:** SRS-23
 **Title:** One search for the design assets in a project (components, colours, typography, tokens and skills, then screens), across the open file and its connected libraries
-**Version:** 0.8
-**Status:** Approved by the product owner on 25 December 2026 (v0.4). In implementation. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-10 were made by the product owner (D-1, D-6 to D-10 in a voice call on 24 December 2026; D-2, D-3 and D-4 confirmed in writing). D-11 was confirmed in writing on 25 December 2026. D-5 is a fact. D-12 is proposed and not decided (§8). D-13 was decided by the product owner in writing on 29 December 2026. Version 0.4 applies the third review. Version 0.5 records the automatic measurements of 29 December 2026 (§7.2) and corrects the text they disproved (FR-2.8 to FR-2.10, §7). Version 0.6 applies D-13: comments and library lists are read in the background (FR-2.3, FR-2.4, FR-2.6, FR-2.8, FR-2.10 to FR-2.12, NFR-1, AC-2, AC-17, AC-19). Version 0.7 records all six groups of checks on a real design file (§7.3), corrects FR-2.9 and §7 on the revision number, and adds to FR-2.10 how comments are read. Version 0.8 records step 2 part 1: the three tools are renamed and serve `/skills` only (§11). It also records two approvals the product owner gave in writing on 29 December 2026: the rule changes of versions 0.5 to 0.7, and D-14 (the path of comments). The product owner has not reviewed the text on step 2 part 1 yet.
-**Last updated:** 2026-12-29
+**Version:** 0.9
+**Status:** Approved by the product owner on 25 December 2026 (v0.4). In implementation. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-10 were made by the product owner (D-1, D-6 to D-10 in a voice call on 24 December 2026; D-2, D-3 and D-4 confirmed in writing). D-11 was confirmed in writing on 25 December 2026. D-5 is a fact. D-12 is proposed and not decided (§8). D-13 was decided by the product owner in writing on 29 December 2026. Version 0.4 applies the third review. Version 0.5 records the automatic measurements of 29 December 2026 (§7.2) and corrects the text they disproved (FR-2.8 to FR-2.10, §7). Version 0.6 applies D-13: comments and library lists are read in the background (FR-2.3, FR-2.4, FR-2.6, FR-2.8, FR-2.10 to FR-2.12, NFR-1, AC-2, AC-17, AC-19). Version 0.7 records all six groups of checks on a real design file (§7.3), corrects FR-2.9 and §7 on the revision number, and adds to FR-2.10 how comments are read. Version 0.8 records step 2 part 1: the three tools are renamed and serve `/skills` only (§11). It also records two approvals the product owner gave in writing on 29 December 2026: the rule changes of versions 0.5 to 0.7, and D-14 (the path of comments). The product owner has not reviewed the text on step 2 part 1 yet. Version 0.9 records step 2 part 2: `/project` in `glob`, `grep` and `read`, built and switched off (§11), with a Lean model of the paths (§10). It adds D-15 ("~" is escaped in paths), a decision taken by the agents that the product owner has to confirm.
+**Last updated:** 2026-12-30
 **Repositories:** plugin `penpot-wizard` (this SRS, the formal model, the search code, the E2E checks)
 **Depends on:** SRS-8 (skill storage and the rule that each agent sees only its own skills), SRS-10 (library tools and the composite tools)
 **Source:** [`docs/penpot-research/researchdesigner.md`](../../../docs/penpot-research/researchdesigner.md), Proposal 1 and "Test results". Spike: [`docs/penpot-research/srs23-spike.md`](../../../docs/penpot-research/srs23-spike.md)
@@ -81,7 +81,7 @@ Comments are in scope: all comments are indexed, including other people's (D-7).
 - **Complete answer:** every searched source was clean when the search ran, and there was no unconnected library. FR-2.3 says what "clean" can and cannot promise.
 - **Partial answer:** any other answer. It gives its reasons in two separate lists (FR-2.6).
 - **Own skills:** the skills an agent may use under SRS-8 (assigned to it, switched on and, for skills stored in the file, reviewed by the user).
-- **Main groups:** the 10 first-level folders with the most items, with their counts, for example "Button (24)". The number 10 is to confirm in AC-9.
+- **Main groups:** the 10 first-level folders with the most items, with their counts, for example "Button (24)". The number 10 is to confirm in AC-9. A group's label is the type folder and the first folder, for example `components/Button (24)`, so that an agent can use it in `glob`; an item with no folder counts under the type folder alone, for example `components`. This label rule is also to confirm in AC-9.
 - **Reusable asset:** a component, library colour, library typography or token.
 - **Panel:** the plugin's own window, where the chat and the agents run. It talks to the part of the plugin inside Penpot by messages.
 - **Turn-start check:** the read of the connected libraries that a turn waits for when it starts (FR-2.8).
@@ -114,9 +114,9 @@ Comments are in scope: all comments are indexed, including other people's (D-7).
 
   Skills keep today's paths, `/skills/<name>/...`.
   - **Folders:** a "/" in an asset's Penpot path, or in a token set name, makes a folder. Spaces around it are removed.
-  - **Escaping:** in any other name (library, page, board, asset), "/" becomes `%2F` and "%" becomes `%25`. A name that is only "." or ".." gets `%2E` for each dot. An empty name becomes "Untitled". The file text always shows the real name.
+  - **Escaping:** in any other name (library, page, board, asset), "/" becomes `%2F`, "%" becomes `%25` and "~" becomes `%7E` (D-15: without this, a real name such as "Button ~1db3d0" can collide with the suffix below). "<" becomes `%3C`, so that names and folders cannot spell a block delimiter in a path. Control characters and invisible characters are written as `%XX` bytes too, so that no hidden text travels in a path. A single U+FE0F (the emoji mark) is left as it is; in a run of variation selectors it is written as bytes like the others. A name that is only "." or ".." gets `%2E` for each dot. An empty name, or a name of only spaces, becomes "Untitled". The file text shows the real name, without invisible characters.
   - **Same path twice:** when two items, or two libraries, would get the same path, all of them get " ~" and the last 6 characters of their id, for example `/libraries/Acme DS ~1db3d0/`. If those also match, the full id is used. The end of the id is used because Penpot ids made close together can start the same.
-- **FR-1.9 (what `read` returns)** `read` returns the item's file with line numbers, as `skill-read` does today. The first lines give the name, id, type and source. Then come the fields in FR-4.3 for that type, one per line, and for a screen its layers as an indented list. If the source is dirty, the answer says so, with the same words as FR-2.6. `grep` searches the same text that `read` returns, except for long notes (D-9). For example:
+- **FR-1.9 (what `read` returns)** `read` returns the item's file with line numbers, as `skill-read` does today. The first lines give the name, id, type and source. Then come the fields in FR-4.3 for that type, one per line, and for a screen its layers as an indented list. If the source is dirty, the answer says so, with the same words as FR-2.6. `grep` searches the same text that `read` returns, except for long notes (D-9). The file of a component set also lists the id of each of its components, with that component's variant values and note. Until step 5, notes are shown in full. For example:
 
 ```
 # Button
@@ -396,9 +396,13 @@ Calling it on all 8 pages at the same time, to find the page of every thread on 
 - 20 threads is a small number. At about 0.2 s per thread, read 6 at a time, 200 threads would take about 7 s; this is an estimate, not a measurement.
 - One computer, one network and one day. `contentrollback` was not triggered.
 
+### 7.4 Project search over the open file, in Penpot (step 2 part 2)
+
+Not run yet. The E2E group `srs23-search` (command `run-srs23-search`) checks that every path from `glob` opens with `read`, that a word of an item is found by `grep`, the load and search times, and that searching changes nothing. It is to run on the generated 2,000-component file and on the real design file of §7.3.
+
 ## 8. Decisions
 
-**How these were recorded.** D-1 and D-6 to D-10 were decided by the product owner in a voice call on 24 December 2026, and D-2, D-3 and D-4 were confirmed in writing the same day. D-11 was confirmed in writing on 25 December 2026. D-12 is a proposal that the product owner has not decided. D-13 was added on 29 December 2026 from the measurements in §7.2 and decided in writing the same day. D-14 was added and decided in writing on 29 December 2026.
+**How these were recorded.** D-1 and D-6 to D-10 were decided by the product owner in a voice call on 24 December 2026, and D-2, D-3 and D-4 were confirmed in writing the same day. D-11 was confirmed in writing on 25 December 2026. D-12 is a proposal that the product owner has not decided. D-13 was added on 29 December 2026 from the measurements in §7.2 and decided in writing the same day. D-14 was added and decided in writing on 29 December 2026. D-15 was taken by the agents while building step 2 part 2, on 30 December 2026; the product owner has not confirmed it.
 
 | ID | Decision | Status | Chosen | Still open |
 |---|---|---|---|---|
@@ -416,6 +420,7 @@ Calling it on all 8 pages at the same time, to find the page of every thread on 
 | D-12 | Does an answer mention the 3 to 4 s gap after a user's own edit (FR-2.3) | **Proposed** | Proposal: no. A label would appear on every answer, for a rare case. The alternative is "as of the last save" on every answer | The product owner's decision |
 | D-13 | The turn-start check does not always finish in 1 s (§7.2) | Decided | (c): comments and library lists are read in the background, outside the limit | The 10 s in FR-2.10, a placeholder. Measured on 20 threads: about 1 s (§7.3). To test with a few hundred threads in step 4 |
 | D-14 | The path of a comment, because Penpot does not always tell its page (§7.3) | Decided | `comments/<thread number>.md` for every comment. The file shows the page when Penpot tells it | Nothing |
+| D-15 | Is "~" escaped in paths (FR-1.8) | **Taken by the agents, to confirm** | Yes: "~" becomes `%7E`, so a real name can never equal a suffixed path | The product owner's confirmation. Easy to undo while project search is off |
 
 **Still open before build:** D-12. The build can start with the proposal, because changing it later is one line of text in each answer. The runs in §11, step 1 come before step 3. D-3 still needs the threshold from the AC-6 trial, which does not block the build.
 
@@ -500,6 +505,17 @@ Model: [`specs/quint/srs23_project_search.qnt`](../../../specs/quint/srs23_proje
 | FR-2.2, FR-2.6 | `reasons_exact` | An answer names exactly the dirty sources and exactly the unconnected libraries, in separate lists, and is `partial` exactly when one of the lists has an entry |
 | FR-3.1 | `skills_private` | A search returns only the asking agent's skills |
 
+Lean 4 model: [`specs/lean/srs23/Srs23/Paths.lean`](../../../specs/lean/srs23/Srs23/Paths.lean). It models the escaping of a name and the " ~id" suffix over lists of characters. It is a pure function, and a mistake would be silent: `read` would open the wrong asset.
+
+| Requirement | Theorem | What it states |
+|---|---|---|
+| FR-1.8 (escaping) | `esc_no_slash_tilde` | An escaped name holds no "/" and no "~" |
+| FR-1.8 (escaping), FR-3.3 | `esc_no_lt` | An escaped name holds no "<" |
+| FR-1.8 (escaping) | `esc_injective` | Different names give different escaped names |
+| FR-1.8 (same path twice) | `final_unique` | Among items with different ids, the same base and the same suffix mean the same item |
+
+Two `example`s are the non-vacuity check: without the "~" escape two different items get the same path, and with it they do not.
+
 Guards (`G_DIRTY_CHECK`, `G_UNSEARCHED`, `G_SKILL_FILTER`, `G_REASONS`, `G_LATE_CHANGE`) are the product rules. Flipping each to `false` in a scratch copy is the non-vacuity mutant (§10.3). In `reasons_exact`, the two lists are compared with values computed in the same way, so that part of the invariant only has meaning against its mutant.
 
 Covered in part only:
@@ -511,8 +527,8 @@ Covered in part only:
 
 ### 10.2 Not covered (not formalized)
 
-- FR-1.1 to FR-1.6 (tool shape, old tool names, read-only, caps, counts per source, summary size, empty results): interface and size rules, checked by AC-8, AC-9, AC-15 and AC-16. FR-1.1 for `/skills` (part 1) is checked by `src/assets/__tests__/srs8.skills.integration.test.js` (old and new names, stream and generate) and `src/skills/__tests__/skillFs.test.js`; the `/project` and `/libraries` parts of AC-15, and AC-16, are not checked yet.
-- FR-1.7 to FR-1.10 (order, paths, `read` output, where it runs): checked by AC-16 and AC-18.
+- FR-1.1 to FR-1.7, FR-1.9 and FR-1.10 (tool shape, old tool names, read-only, caps, counts per source, summary size, empty results, order, `read` output, where it runs): interface and size rules, not formalized. They are checked by AC-8, AC-9, AC-15, AC-16 and AC-18. FR-1.1 for `/skills` (part 1) is checked by `src/assets/__tests__/srs8.skills.integration.test.js` (old and new names, stream and generate) and `src/skills/__tests__/skillFs.test.js`. For `/project`, the tests are in `src/projectSearch/__tests__/`, `src/plugin/__tests__/projectAssets.test.js` and `src/skills/__tests__/skillFs.test.js`, AC-15 and AC-16 included. The `/libraries` parts of these are checked only with a fake library, because the plugin reads none yet (step 4).
+- FR-1.8, the parts outside the Lean model: that the JavaScript matches the model (checked by `src/projectSearch/__tests__/paths.model.test.js`, random, 2,000 cases, seed 23); joining the base, the suffix and ".md" into one string; the rules for ".", "..", empty names, folders, invisible characters and U+FE0F (unit tests, AC-18); the rows for libraries read from Penpot, screens and comments (step 4).
 - FR-2.5 (no index update inside a write, and the catch-up limit): only the late-change rule is modelled. The rest is timing, checked by AC-2 and AC-3.
 - FR-2.7 (agent behaviour after a partial search): model behaviour, checked by hand in AC-14.
 - FR-2.8 (library check, its limit and its label): the model has no check, no time and no check that fails. An unchecked library is treated as dirty, and the model does cover that a dirty source makes the answer `partial`. The rest is checked by AC-17.
@@ -533,6 +549,7 @@ Covered in part only:
 npm run test:formal:srs23
 # = quint typecheck specs/quint/srs23_project_search.qnt
 #   && quint run specs/quint/srs23_project_search.qnt --invariant=all_inv --max-samples=20000 --max-steps=30
+#   && cd specs/lean/srs23 && lake build
 ```
 
 Quint must be on `PATH` (as for the other `test:formal:*` scripts).
@@ -569,9 +586,14 @@ Re-run, 29 December 2026, version 0.8 (step 2 part 1, no change to the model), Q
 - `npm run test:formal:srs23` (20,000 samples, 30 steps): typecheck passed; `all_inv` had no violation (trace length 31). The mutants and witnesses were not re-run.
 - `npm run test:formal:srs8` (the skills and file storage models, 5,000 samples, 25 steps each; only comments changed): both typechecks passed; `all_inv` had no violation in either. It covers SRS-8 requirements, not the SRS-23 ones.
 
+Run of 30 December 2026, version 0.9 (step 2 part 2):
+
+- `npm run test:formal:srs23`: the Quint model is unchanged; typecheck passed, and `all_inv` had no violation (20,000 samples, 30 steps, trace length 31, Quint 0.33.0). The mutants and witnesses were not re-run.
+- `lake build` in `specs/lean/srs23` (Lean 4.37.1, no packages): built, with no `sorry` and no axioms of its own (`#print axioms` shows `propext`, `Classical.choice` and `Quot.sound`). The theorems hold for names, ids and item lists of any length, on the model.
+
 ## 11. Implementation notes
 
-Step 1 is in progress; step 2 part 1 is done. Build order:
+Step 1 is in progress; step 2 is done, with project search switched off. Build order:
 
 1. Add the T-1 to T-5 checks to the E2E harness, so that §7.1 can be repeated. Then run what is missing, with timed prototypes.
 
@@ -587,6 +609,8 @@ Step 1 is in progress; step 2 part 1 is done. Build order:
 2. Shared tools `glob`, `grep`, `read` over `/skills` (moving over from the skill-only tools, D-1) and `/project` (components, colours, typography, tokens).
 
    **Status, 29 December 2026, part 1 done:** `glob`, `grep` and `read` replace the skill-only tools for every agent, over `/skills` only. Project search is still not given to agents. A call on `/project` or `/libraries`, in any letter case, fails with "not available yet" and says this does not mean the asset is missing. A pattern that reaches these roots only through braces or wildcards (for example `/{project,libraries}/**`) is not refused: it gets an empty result that says they are not available yet. A missing file says that `read` covers skills only. An empty `glob` or `grep` result names what was searched, and `grep` says so when no skill file was searched. A capped `glob` says how many more files `/skills` has (FR-1.6). Deferred: `/project` and `/libraries` (part 2); the count for a capped `grep` (FR-1.6); main groups on an empty result (FR-1.5); order of sources (FR-1.7). No change to the formal model: FR-1.1 is not formalized (§10.2).
+
+   **Status, 30 December 2026, part 2 done, switched off:** `glob`, `grep` and `read` can serve `/project` (components and variant sets, colours, typography, tokens, and an `overview.md`), with the paths of FR-1.8, the counts per source of FR-1.6, and the main groups of FR-1.5 on an empty result. The content is read from the open file on every call, in one message to Penpot (`READ_PROJECT_ASSETS`), with no index. The code for `/libraries` works on any library the provider gives, but the plugin reads none yet, so `/libraries` still answers "not available yet". The switch is in `src/projectSearch/switch.js` and is off: agents and users see no change, nothing is read, and the tool descriptions and the default `grep` path (`/skills`) are those of part 1. Only tests and the E2E group `srs23-search` turn it on. A part that Penpot does not give is named in the result as not read. A part that is cut at 20,000 items, or has items Penpot fails to give, is named as read in part. Deferred: the tool descriptions, the default `grep` path, the status and dirty words, and the turn summary (step 3); reading libraries, screens and comments (step 4); long notes (step 5). Penpot results: §7.4.
 3. Per-source index with dirty flags, and the status on every answer (FR-2.1 to FR-2.7, FR-2.9, FR-2.11 to FR-2.13), with the progress line, notices and privacy text (FR-5.1 to FR-5.4). Agents do not get project search before these exist.
 4. Connected libraries with the turn-start check (FR-2.8, D-11) and the background read (FR-2.10, D-13), then screens and layers, and comments (D-7, D-14). Time the background read on a file with a few hundred comments: at about 0.2 s per thread, 6 at a time, 300 threads would reach the 10 s limit (an estimate), and then every answer about that file would be `partial`.
 5. Annotation limit change to 300 (FR-4.1) and existing long notes (D-9).

@@ -77,6 +77,8 @@ export const ClientQueryType = {
   GET_FILE_SKILLS: 'GET_FILE_SKILLS',
   SAVE_FILE_SKILL: 'SAVE_FILE_SKILL',
   DELETE_FILE_SKILL: 'DELETE_FILE_SKILL',
+  // SRS-23 FR-1.10: the assets of the open file, for project search.
+  READ_PROJECT_ASSETS: 'READ_PROJECT_ASSETS',
   // E2E build only (S-1 research): read-only probe of skill keys in connected libraries
   E2E_PROBE_LIBRARY_SKILLS: 'E2E_PROBE_LIBRARY_SKILLS',
 };
