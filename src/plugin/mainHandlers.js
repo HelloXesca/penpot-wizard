@@ -1,4 +1,4 @@
-import { curateShapeOutput, removeCreated } from './utils';
+import { curateShapeOutput, removeCreated, placeInParent } from './utils';
 import { findShapeAnywhere } from './api10/common';
 import { shapeKind } from './selection';
 
@@ -188,16 +188,7 @@ function applyBasicShapeParams(shape, params = {}) {
   if (!parent) {
     parent = penpot.currentPage?.root || null;
   }
-  if (parent) {
-    const insertIndex = typeof zIndex === 'number'
-      ? zIndex
-      : (parent.children?.length ?? 0);
-    if (typeof parent.insertChild === 'function') {
-      parent.insertChild(insertIndex, shape);
-    } else if (typeof parent.appendChild === 'function') {
-      parent.appendChild(shape);
-    }
-  }
+  if (parent) placeInParent(parent, shape, typeof zIndex === 'number' ? zIndex : undefined);
 
   if (name) {
     shape.name = name;

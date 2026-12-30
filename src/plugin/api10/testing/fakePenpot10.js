@@ -144,6 +144,9 @@ export function createFakePenpot10(options = {}) {
       get interactions() { return rec.interactions.map((i) => interactionView(rec, i)); },
       get rulerGuides() { return [...rec.rulerGuides]; },
       get tokens() { return {}; },
+      // a test makes a layout board with record(id).flex = {}
+      get flex() { return rec.flex ?? null; },
+      get grid() { return rec.grid ?? null; },
       resize(w, h) { note('shape.resize'); if (writable(rec)) { rec.width = w; rec.height = h; } },
       appendChild(child) {
         note('shape.appendChild');
@@ -151,9 +154,15 @@ export function createFakePenpot10(options = {}) {
         if (!c) throw new Error('appendChild expects a shape');
         // S-2: a root of another page lands on the active page
         const target = rec.root && rec.pageId !== activePageId ? live(activePage().rootId) : rec;
-        attach(c, target);
+        // as Penpot's plugin API: childIds is bottom first; without natural ordering, or in a flex board, a
+        // child is appended at the back
+        attach(c, target, !flags.naturalChildOrdering || target.flex ? 0 : target.childIds.length);
       },
-      insertChild(i, child) { const c = recordOf(child); if (c) attach(c, rec, i); },
+      // and insertChild counts from the other end
+      insertChild(i, child) {
+        const c = recordOf(child);
+        if (c) attach(c, rec, !flags.naturalChildOrdering || rec.flex ? rec.childIds.length - i : i);
+      },
       remove() { note('shape.remove'); if (writable(rec)) removeRec(rec); },
       clone() { note('shape.clone'); return view(cloneTree(rec, live(rec.parentId)).id); },
       setParentIndex(i) { const p = live(rec.parentId); if (p) { p.childIds = p.childIds.filter((c) => c !== rec.id); p.childIds.splice(i, 0, rec.id); } },

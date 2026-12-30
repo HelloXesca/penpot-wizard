@@ -1,5 +1,7 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { handleDrawShape, handleCloneShape, handleModifyShape } from '../shapeHandlers.js'
+import { handleModifyBoard } from '../boardHandlers.js'
+import { writeReport } from '../helpers.js'
 import { handleCreateGroup, handleCreateBoolean } from '../compoundHandlers.js'
 import { handleCreateShapeFromSvg } from '../../mainHandlers.js'
 import { handleImportSvg } from '../../api10/shapes.js'
@@ -184,5 +186,53 @@ describe('SRS-10 FR-1.8: a font or fill that Penpot did not take is reported', (
       expect(r.message).toBe('Shape modified successfully')
       expect(r.payload.notApplied).toBeUndefined()
     }
+  })
+})
+
+describe('SRS-10 FR-1.8: no false alarm, and no missed refusal', () => {
+  const report = (shape, params) => writeReport('Shape modified', { fontFamily: 'sourcesanspro', fontId: 'sourcesanspro', fills: [], ...shape }, params)
+  const sourceSans = { findByName: () => ({ name: 'Source Sans Pro', fontId: 'sourcesanspro' }) }
+  beforeEach(() => { globalThis.penpot = { fonts: { findByName: () => null } } })
+
+  it.each([
+    ['the family without spaces or capitals', {}, { fontFamily: 'Source Sans Pro' }],
+    ['a font given by id', { fontFamily: 'Other', fontId: 'f1' }, { fontFamily: 'Asked', fontId: 'f1' }],
+    ['mixed font', { fontFamily: 'mixed' }, { fontFamily: 'Asked' }],
+    ['mixed fills', { fills: 'mixed' }, { fills: [{ fillColor: '#000000' }] }],
+    ['a library colour', { fills: [{ fillColor: '#111111' }] }, { fills: [{ libraryColorId: 'c1', fillColor: '#222222' }] }],
+    ['a short hex colour', { fills: [{ fillColor: '#aabbcc' }] }, { fills: [{ fillColor: '#ABC' }] }],
+  ])('SRS-10 FR-1.8: %s is not reported', (_, shape, params) => {
+    expect(report(shape, params).message).toBe('Shape modified successfully')
+  })
+
+  it('SRS-10 FR-1.8: a font Penpot knows under the asked name, with another family text, is not reported', () => {
+    globalThis.penpot = { fonts: sourceSans }
+    expect(report({ fontFamily: 'ssp-regular' }, { fontFamily: 'Source Sans Pro' }).extra).toEqual({})
+    // a partial match of findByName is not the asked font
+    expect(report({ fontFamily: 'ssp-regular' }, { fontFamily: 'Source' }).extra).toEqual({ notApplied: ['fontFamily'] })
+  })
+
+  it.each([
+    ['opacity', { fills: [{ fillColor: '#000000', fillOpacity: 1 }] }, { fills: [{ fillColor: '#000000', fillOpacity: 0.2 }] }, 'fills'],
+    ['gradient', { fills: [{ fillColor: '#000000' }] }, { fills: [{ fillColorGradient: { type: 'linear', stops: [] } }] }, 'fills'],
+    ['image', { fills: [{ fillColor: '#000000' }] }, { fills: [{ fillImage: { id: 'i' } }] }, 'fills'],
+    ['font id alone', { fontId: 'sourcesanspro' }, { fontId: 'nope' }, 'fontId'],
+  ])('SRS-10 FR-1.8: a refused %s is reported', (_, shape, params, key) => {
+    expect(report(shape, params).extra).toEqual({ notApplied: [key] })
+  })
+
+  it('SRS-10 FR-1.8: modify-board says what was not applied', () => {
+    const shape = deafShape(['fills'], { type: 'board' })
+    world1(shape)
+    const r = handleModifyBoard({ boardId: 's1', propertiesToModify: { fills: [{ fillColor: '#ff0000' }] } })
+    expect(r.success).toBe(true)
+    expect(r.message).toBe('Board modified, but the fills were not applied.')
+    expect(r.payload.notApplied).toEqual(['fills'])
+  })
+
+  it('SRS-10 FR-1.8: an error that ends with a full stop does not give two', () => {
+    groupWorld()
+    penpot.group = () => { throw new Error('No shapes.') }
+    expect(groupIt().message).not.toContain('..')
   })
 })

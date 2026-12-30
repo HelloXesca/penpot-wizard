@@ -1,4 +1,4 @@
-import { pathCommandsToSvgString, curateShapeOutput, removeCreated } from '../utils';
+import { pathCommandsToSvgString, curateShapeOutput, removeCreated, applyPendingIndexes } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape, writeReport } from './helpers';
 
@@ -41,14 +41,7 @@ export function handleDrawShape(payload) {
       }
     }
 
-    if (newShape.parent) {
-      newShape.parent.children.forEach((child) => {
-        if (child.getPluginData('zIndex') !== '' && child.getPluginData('zIndex') !== null) {
-          console.log('set zindex by pluginData: ', child.getPluginData('zIndex'), child);
-          child.setParentIndex(child.getPluginData('zIndex'));
-        }
-      });
-    }
+    if (newShape.parent) applyPendingIndexes(newShape.parent);
 
     const report = writeReport('Shape drawn', newShape, params);
     return {

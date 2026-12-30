@@ -155,9 +155,9 @@ export function convertToBoard(shape) {
     board.appendChild(child);
   }
 
-  // If the original shape had a parent, add the board to that parent
+  // If the original shape had a parent, the board takes its place there
   if (parent && parent.appendChild) {
-    parent.appendChild(board);
+    putAt(parent, board, shape.parentIndex);
   }
 
   board.horizontalSizing = 'auto';
@@ -167,6 +167,46 @@ export function convertToBoard(shape) {
   shape.remove();
 
   return board;
+}
+
+// ---------- SRS-10 FR-1.9: where a shape lands in its parent ----------
+// parentIndex and setParentIndex count from the back. Without penpot.flags.naturalChildOrdering (the
+// default outside scripts, and what api.* calls use) appendChild adds at the back and insertChild
+// counts from the front, so neither is used for a place in the stack. Flex boards always count that way.
+
+const inLayout = (parent) => !!(parent?.flex || parent?.grid);
+
+/** Puts shape in parent at this parentIndex, whatever the ordering flag says. */
+export function putAt(parent, shape, index) {
+  parent.appendChild(shape);
+  shape.setParentIndex(index);
+}
+
+/**
+ * In a board without layout, a group or the page: at parentIndex `index`, on top without one (a shape
+ * already there stays). In a flex or grid board: `index` is the place in the flow, last without one.
+ */
+export function placeInParent(parent, shape, index) {
+  const wanted = typeof index === 'number';
+  if (inLayout(parent)) {
+    const count = parent.children?.length ?? 0;
+    parent.insertChild(wanted ? Math.min(index, count) : count, shape);
+    return;
+  }
+  if (!wanted && shape.parent && shape.parent.id === parent.id) return;
+  parent.appendChild(shape);
+  shape.setParentIndex(wanted ? index : parent.children.length - 1);
+}
+
+/**
+ * A parentIndex past the end is kept on the shape and set again as siblings arrive, lowest first.
+ */
+export function applyPendingIndexes(parent) {
+  const pending = Array.from(parent.children ?? [])
+    .map((child) => ({ child, index: child.getPluginData('zIndex') }))
+    .filter(({ index }) => index !== '' && index !== null);
+  if (!inLayout(parent)) pending.sort((a, b) => Number(a.index) - Number(b.index));
+  for (const { child, index } of pending) child.setParentIndex(Number(index));
 }
 
 /**

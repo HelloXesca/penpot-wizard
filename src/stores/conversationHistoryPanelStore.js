@@ -6,6 +6,7 @@ export const $isConversationHistoryPanelClosing = atom(false);
 
 export function openConversationHistoryPanel() {
   closeOtherHeaderPanels('history');
+  focusAfterClose = false;
   $isConversationHistoryPanelClosing.set(false);
   $isConversationHistoryPanelOpen.set(true);
 }
@@ -15,8 +16,19 @@ export function closeConversationHistoryPanel() {
   $isConversationHistoryPanelClosing.set(false);
 }
 
-export function requestCloseConversationHistoryPanel() {
+// SRS-29 FR-3.3: a conversation was opened from the panel, so the focus goes to the message box
+let focusAfterClose = false;
+
+export function requestCloseConversationHistoryPanel({ focusMessageBox = false } = {}) {
+  focusAfterClose = focusMessageBox === true;
   $isConversationHistoryPanelClosing.set(true);
+}
+
+/** Asked once, when the panel is gone. */
+export function takeMessageBoxFocus() {
+  const wanted = focusAfterClose;
+  focusAfterClose = false;
+  return wanted;
 }
 
 export function toggleConversationHistoryPanel() {

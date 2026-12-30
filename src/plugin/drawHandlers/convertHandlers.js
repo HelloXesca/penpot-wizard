@@ -1,4 +1,4 @@
-import { curateShapeOutput } from '../utils';
+import { curateShapeOutput, putAt } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 
 export function handleConvertShapesToBoard(payload) {
@@ -43,7 +43,7 @@ export function handleConvertShapesToBoard(payload) {
     board.resize(targetShape.width, targetShape.height);
 
     board.appendChild(targetShape);
-    parent.insertChild(insertIndex, board);
+    putAt(parent, board, insertIndex); // the board takes the shape's place (SRS-10 FR-1.9)
 
     if (targetShape.type === PenpotShapeType.GROUP) {
       penpot.ungroup(targetShape);

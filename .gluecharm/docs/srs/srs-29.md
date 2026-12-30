@@ -48,7 +48,7 @@ Read in the code on 28 December 2026, before this change.
 
 - **FR-3.1** While Settings, Conversation history or Diagnosis is open, the page behind it SHALL be inert. The dialog that stops a running answer stays usable.
 - **FR-3.2** Delete conversation SHALL ask first: "Delete this conversation? It cannot be undone." with Delete and Cancel. Cancel and Escape keep the conversation and return the focus to the button.
-- **FR-3.3** A recent conversation SHALL be a button, so it opens by keyboard as well as by pointer. After a conversation is opened from the history panel, the focus is in the message box.
+- **FR-3.3** A recent conversation SHALL be a button, so it opens by keyboard as well as by pointer. After a conversation is opened from the history panel, also after confirming the stop of an answer being written, the panel closes and the focus is in the message box.
 
 ## 5. Non-functional requirements
 

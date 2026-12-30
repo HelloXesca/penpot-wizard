@@ -66,7 +66,7 @@ export function handleCreateGroup(payload) {
     }
     return {
       success: false,
-      message: `error creating group: ${error}.${note}`,
+      message: `error creating group: ${String(error).replace(/\.$/, '')}.${note}`,
       payload: {
         error: error instanceof Error ? error.message : String(error),
         ...extra,

@@ -82,10 +82,11 @@ describe('comments (FR-10)', () => {
     board.name = 'Card'
     board.fills = [{ fillColor: '#FFFFFF', fillOpacity: 1 }]
     const text = fake.penpot.createText('Title')
-    board.appendChild(text)
     const cover = fake.penpot.createRectangle()
     cover.fills = [{ fillColor: '#000000', fillOpacity: 1 }]
+    // without natural ordering appendChild adds at the back: the text goes under the cover
     board.appendChild(cover)
+    board.appendChild(text)
     const r = await call(Q.COMMENT_ISSUES, { boardId: board.id })
     expect(r.success).toBe(true)
     expect(r.payload.pinned.length).toBeGreaterThan(0)
@@ -96,10 +97,11 @@ describe('comments (FR-10)', () => {
     board.name = 'Card'
     board.fills = [{ fillColor: '#FFFFFF', fillOpacity: 1 }]
     const text = fake.penpot.createText('Title')
-    board.appendChild(text)
     const cover = fake.penpot.createRectangle()
     cover.fills = [{ fillColor: '#000000', fillOpacity: 1 }]
+    // without natural ordering appendChild adds at the back: the text goes under the cover
     board.appendChild(cover)
+    board.appendChild(text)
     fake.penpot.waitForLayoutUpdate = () => Promise.reject(new Error('timeout'))
     const r = await call(Q.COMMENT_ISSUES, { boardId: board.id })
     expect(r.success).toBe(false)

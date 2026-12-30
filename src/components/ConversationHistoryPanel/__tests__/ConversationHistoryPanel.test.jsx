@@ -57,6 +57,8 @@ describe('SRS-29 FR-3 the Conversation history panel', () => {
     act(() => {
       for (const type of ['animationend', 'webkitAnimationEnd']) dialog.dispatchEvent(new Event(type, { bubbles: true }))
     })
+    // not in the same frame: the page behind the panel is still inert then
+    expect(document.activeElement).not.toBe(box)
     await act(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     expect(document.activeElement).toBe(box)
     box.remove()

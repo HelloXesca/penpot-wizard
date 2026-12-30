@@ -2,7 +2,7 @@
 // { pageWrite, undo }: the target shapes are on the open page (FR-2.6, FR-2.7).
 import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { brief, errorText, fail, notApplied, ok, pp } from './common';
-import { removeCreated } from '../utils';
+import { placeInParent, removeCreated } from '../utils';
 import { findSvgProblems } from './svgFilter';
 
 const SVG_MAX_CHARS = 256 * 1024;
@@ -85,7 +85,7 @@ export function handleImportSvg(payload) {
   if (!shape) return fail('Penpot could not read the SVG.');
   try {
     shape.name = name;
-    if (parent) parent.appendChild(shape);
+    if (parent) placeInParent(parent, shape);
     if (typeof width === 'number' && width > 0 && shape.width > 0) {
       shape.resize(width, (shape.height * width) / shape.width);
     }

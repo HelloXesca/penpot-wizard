@@ -1,4 +1,4 @@
-import { pathCommandsToSvgString } from '../utils';
+import { pathCommandsToSvgString, applyPendingIndexes, placeInParent } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 import { applyTokensToShape } from './tokenHandlers';
 import { connectedLibraries } from '../api10/common';
@@ -149,6 +149,8 @@ function sameFills(shape, asked) {
 export function writeReport(done, shape, params) {
   const missed = [];
   if (params?.fontFamily && !sameFont(shape, params)) missed.push(['fontFamily', `the font "${params.fontFamily}"`]);
+  else if (params?.fontId && !params.fontFamily && typeof shape.fontId === 'string' && shape.fontId !== 'mixed'
+    && shape.fontId !== params.fontId) missed.push(['fontId', `the font "${params.fontId}"`]);
   if (params?.fills != null && !sameFills(shape, params.fills)) missed.push(['fills', 'the fills']);
   if (!missed.length) return { message: `${done} successfully`, extra: {} };
   const what = missed.map(([, text]) => text).join(' and ');
@@ -187,10 +189,7 @@ export function setParamsToShape(shape, params) {
   if (parentId) {
     const parentShape = penpot.currentPage?.getShapeById(parentId) || penpot.currentPage?.root;
 
-    const insertIndex =
-      typeof parentIndex === 'number' ? parentIndex : (parentShape.children?.length ?? 0);
-
-    parentShape.insertChild(insertIndex, shape);
+    placeInParent(parentShape, shape, typeof parentIndex === 'number' ? parentIndex : undefined);
   } else if (parentIndex !== undefined) {
     shape.setParentIndex(parentIndex);
   }
@@ -233,13 +232,7 @@ export function setParamsToShape(shape, params) {
     }
   }
 
-  if (parent) {
-    parent.children.forEach((child) => {
-      if (child.getPluginData('zIndex') !== '' && child.getPluginData('zIndex') !== null) {
-        child.setParentIndex(child.getPluginData('zIndex'));
-      }
-    });
-  }
+  if (parent) applyPendingIndexes(parent);
 
   if (parentX !== undefined) {
     shape.parentX = parentX;

@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { $isConversationHistoryPanelOpen, requestCloseConversationHistoryPanel } from '@/stores/conversationHistoryPanelStore';
 import { classifyModelError, formatModelErrorForChat } from '@/utils/modelErrors';
 import { createModelInstance } from '@/utils/modelUtils';
 import { getAgentById, $activeAgent, setActiveAgent } from './agentsStore';
@@ -198,7 +199,7 @@ export const setActiveConversation = (conversationId) => {
 // One turn at a time (PYA VULN-003, VULN-007). Each turn has an id, sent with TURN_BEGIN and
 // TURN_END, so a turn that ends late cannot reset the state of the turn that followed it.
 let turnSeq = 0;
-let currentTurn = null; // { id, done: Promise }
+let currentTurn = null; // { id, turn, done: Promise }
 // How long the cancel dialog waits for a stopped turn to finish before going on.
 const TURN_SETTLE_MS = 5000;
 
@@ -243,7 +244,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
   }
   const turnId = ++turnSeq;
   let settle;
-  currentTurn = { id: turnId, done: new Promise((resolve) => { settle = resolve; }) };
+  currentTurn = { id: turnId, turn, done: new Promise((resolve) => { settle = resolve; }) };
   resetUserStop();
   resetTurnBudget({ keepLookAts: !!review }); // the 8 look-ats and the 2 judge runs span the user's message (SRS-15 A-10, SRS-16 FR-5.4)
   setTurnModelId(turn.modelId);
@@ -792,9 +793,14 @@ export const handleCancelStreaming = async () => {
         addMessageToActive({
           role: 'assistant',
           agentId: agentIdForCancel ?? undefined,
-          content: JSON.stringify({ text: '⚠️ Message cancelled by user' }),
+          content: JSON.stringify({ text: '⚠️ _Stopped by you._' }),
         });
         incrementMessageCount(currentConversationId);
+        if (turn) {
+          scheduleTitle(currentConversationId, turn.turn);
+          // the turn may still end by itself: it must not make the same title again
+          turn.turn.countBefore = getMetadataById(currentConversationId)?.messageCount;
+        }
       }
     }
   }
@@ -805,6 +811,8 @@ export const handleCancelStreaming = async () => {
       case 'switch_conversation':
         if (action.data?.conversationId) {
           setActiveConversation(action.data.conversationId);
+          // SRS-29 FR-3.3: the stop dialog was asked from the history panel
+          if ($isConversationHistoryPanelOpen.get()) requestCloseConversationHistoryPanel({ focusMessageBox: true });
         }
         break;
       
