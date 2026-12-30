@@ -2,7 +2,7 @@
 //   panel-stream   an answer of `chars` characters while its last 4 s of text arrive, through the real StreamHandler (T7)
 //   panel-chat     one message added to a chat of `messages` made-up messages, up to the next frame (T8)
 //   panel-greeting a new chat: until the greeting shows and until the user can type
-// Reached through the `trial` command. Replies hold times and counts, and the start of the greeting. Nothing is stored, except the
+// Reached through the `trial` command. Replies hold times and counts, and the length of the greeting, never its text. Nothing is stored, except the
 // conversation that `panel-greeting` starts.
 import { StreamHandler } from '@/utils/streamingMessageUtils'
 import { $streamingMessage, finalizeStreaming, startStreaming } from '@/stores/streamingMessageStore'
@@ -114,7 +114,7 @@ async function greetingTrial({ agentId = 'penpot-wizard' }) {
   try {
     await createNewConversation(agentId)
     const greeting = $activeConversationMessages.get().find((m) => m.role === 'assistant')
-    return { shownMs: shownMs ?? (greeting ? Math.round(now() - t) : null), readyMs: Math.round(now() - t), text: String(greeting?.content ?? '').slice(0, 200) }
+    return { shownMs: shownMs ?? (greeting ? Math.round(now() - t) : null), readyMs: Math.round(now() - t), chars: String(greeting?.content ?? '').length }
   } finally {
     stop()
   }

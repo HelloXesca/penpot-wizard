@@ -622,14 +622,14 @@ The findings are those of the page check, hints included. The layout check (`che
 
 **How it was run.** Build of `d2e2979` plus the list of calls in the record, Penpot 2.20.2, Chrome on a Mac, nothing else running. File "E2E speed baseline", made for this, with one page, `E2E-speed`. Order: A, C, A, C, A, C, D, D, D, B, B, B. No run failed. Images on, AI judge off. The costs are estimates from token prices and leave out the greeting.
 
-**One run was replaced.** The second run of B left a token set in the file, so the third (154.7 s, first shape 28.5 s, $0.0384) did not start from the same state. It was left out and repeated with the file emptied. The first shape came early in it because the director did not ask the Planner and the Designer first.
+**One run was replaced.** The second run of B left a token set in the file, so the third (154.7 s, first shape 28.5 s, $0.0384) did not start from the same state. It was left out and repeated with the file emptied. The first shape came early in it because the director did not ask the Planner and the Designer first. Its share of checks and repairs was 45%, against 16 to 20% in the runs that were kept, so "a small part of B" (below) rests on three runs.
 
 **What stands out**
 
 - **About a third of A is waiting for a picture that never comes.** With findings, `check-layout` and `beauty-check` also make a picture of the first 6 parts, with a limit of 12 s (`src/utils/guardrailPicture.js`). The plugin exports the parts one after the other (`src/plugin/lookAtHandlers.js`), at about 2.4 s each (6 parts: 14.1 s), so the limit runs out, the picture is dropped and the agent reads "No picture: it took too long". This cost 48, 48 and 36 s in the runs of A, and 24, 48 and 0 s in those of D. The failed picture also goes back into the budget, so each check waits again. It was read in the answers of the first run of A; for the others it is counted from the time (12.3 s or more). *Not repaired here.*
-- **The runs of A are slower than the trial runs of the same day** (70 to 104 s). The lost pictures are enough to explain it.
-- **B is drawn by the director, not by Drawers**, in 4 runs of 4. It writes one script of 4,000 to 7,500 characters per screen, one after the other, and never calls the layout check.
-- **D varies most.** The third run took 23.5 s because it wrote one script, did not check again and left 24 warnings; the other two left 3. Read the time of D together with the findings that are left.
+- **The runs of A are slower than the trial runs of the same day** (70 to 104 s). The lost pictures may explain most of it; whether the trial runs lost pictures too is not known.
+- **B is drawn by the director, not by Drawers**, in 4 runs of 4. It writes about one script of 4,000 to 7,500 characters per screen (in two runs the first one failed and was written again), one after the other, and never calls the layout check.
+- **D varies most.** The third run took 23.5 s because it wrote only two scripts, did not check again and left 24 warnings; the other two left 3. Read the time of D together with the findings that are left.
 - **Quality to compare with (NFR-3).** In C1 the spending card ends under the tab bar, and in C2 the agent made the board 850 px high.
 
 **D-10: how much of the time goes into checks and repairs.** A step's time runs from the end of the step before it, so it includes the model's writing. The build ends with the last script that adds at least 20 shapes. What comes after it, except the closing answer, counts as check and repair, and so do earlier scripts that failed or added nothing once shapes were on the page. All of D counts.
@@ -642,9 +642,9 @@ The findings are those of the page check, hints included. The layout check (`che
 
 Repairs take a large part of A and D and a small part of B. **Recommendation:**
 
-1. Repair the lost picture first. It is small and saves about 36 to 48 s in A.
+1. Repair the lost picture first. It is small and saves at most about 36 to 48 s in A: a repaired picture still takes time to export.
 2. Then build **phase 5 before phase 2**. It takes nearly all of D, and the check and repair rounds of A.
-3. Do not let phase 3 wait for either of them. About 80% of B is building, one screen after the other, and phase 5 hardly helps it.
+3. Do not let phase 3 wait for either of them. About half of B (45 to 56%) is drawing the screens, one after the other, and phase 5 hardly helps it. Planning, by the Planner and the Designer, takes another 23 to 43%, and phase 3 does not shorten that.
 
 The rule that sorts the steps is ours and simple, and three runs per prompt are few. The order is clear; the exact shares are not.
 
@@ -660,7 +660,7 @@ The rule that sorts the steps is ours and simple, and three runs per prompt are 
 
 Measured inside Penpot with `panelTimings.js` and made-up text, so compare them with a repeat of the same steps, not with the numbers of 25 December. One of the three greetings came in Spanish, although nothing had been written in the chat.
 
-**Not measured:** other models and levels, a slower computer, and a blind comparison of the pictures (NFR-3), which needs the results of a later phase. The raw records (times and counts, no content), the pictures and the scripts are kept outside the repository, on the computer of the run.
+**Not measured:** other models and levels, a slower computer, and a blind comparison of the pictures (NFR-3), which needs the results of a later phase. The speed records (times and counts, no content), a log of the test steps, the pictures and the scripts are kept outside the repository, on the computer of the run.
 
 **Trial runs, 2026-12-30.** Made to try the recording, not the baseline. Level Low, `gpt-6-luna`.
 

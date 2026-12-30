@@ -446,7 +446,7 @@ The limit is 1 s (NFR-1), and the slowest search took 46 ms. The large file has 
 | T4 | 2 of 3 | A button of 2 layers was drawn, once | 9.2, 15.3, 9.7 | 98,080; 157,062; 92,440 | 0.0037, 0.0047, 0.0035 |
 
 - **Components: 6 of 9 reused, 3 of 9 drawn again.** No run made a new component, colour or text style in the library. All 12 runs together cost $0.045, and PenpotWizard did all of them itself.
-- **Missed because of wording (D-3): 2 of 9**, both in T1. The page tool that every run called first (`get-current-page`) lists the components of the file with their layers, but not their notes, so the word "dropdown" was nowhere to be seen. The miss in T4 was not about wording.
+- **Probably missed because of wording (D-3): 2 of 9**, both in T1. The page tool that every run called first (`get-current-page`) lists the components of the file with their layers, but not their notes, so the word "dropdown" was nowhere to be seen. The miss in T4 was not about wording.
 - **Colour:** that tool gives no library colours. Only the run that called `get-library` used the right value. The other two said that the box had the brand accent, although it had not; one called it "brand accent green".
 
 **Limits.** The library is small, so the page tool shows all components at once. In a large file, or with a connected library, the agent sees less, and the baseline would probably be lower. Four tasks with three runs each show the direction, not a rate. Not tried: a library that is not connected, a file that changed a moment ago (AC-14), text in names that gives orders (AC-10), other models and levels.
