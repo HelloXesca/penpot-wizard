@@ -2,9 +2,9 @@
 
 **Document ID:** SRS-26
 **Title:** Find designs that do not reuse what the project already has, warn the user and the agent, and fix them from the finding
-**Version:** 0.3
-**Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). No implementation yet. Formal models written and checked (§10).
-**Last updated:** 2026-12-29
+**Version:** 0.4
+**Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). No implementation yet. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.1): colour links and replacements can have a button, with the conditions listed there. The requirements were not changed.
+**Last updated:** 2026-12-30
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (rules, finding fields, fix actions, agent instructions); website (rule pages, SRS-20 FR-13)
 **Depends on:** SRS-10 (library and component handlers, the gate), SRS-15 (lint, findings, ignore), SRS-20 (topics, levels, switches), SRS-24 v1.2 (Page check, its groups, "Why it matters", "Ask the agent to fix these"), SRS-19 and SRS-21 (Diagnosis panel). SRS-23 (project search) improves FR-6 and is not required (FR-6.5)
@@ -338,19 +338,35 @@ R-5 needs a default of its own, because today a Hint is not sent to the agent by
 - **Edits by others.** FR-3.6 covers edits that have reached this copy of the file. One still on its way is merged by Penpot, as with any manual edit.
 - **Agents may ignore instructions.** FR-4.3 and the rules do not depend on the model.
 
-**Spikes.** All run in Penpot, none has been run. They are listed in the order they are needed (§11).
+**Spikes.** All run in Penpot. All but U-9 and U-4 were run on 30 December 2026 (details in §7.1). They are listed in the order they are needed (§11).
 
-| ID | Question, and what counts as a pass | If it fails |
-|---|---|---|
-| **U-3** | Is each fix kind on layers one Ctrl+Z, and does it bring back the original with its id, texts and interactions? Include 100 links, and later 20 replacements at once | That kind has no button. **Ask the agent** remains (FR-3.8) |
-| **U-7** | Can a colour of a connected library, and a token, be applied and read back in the same step? After applying a colour token to a layer with two fills, are both fills as before? | That fix has no button until it can. If the second fill changes, FR-5.1 stays lossy there and the preview says what is lost |
-| **U-8** | For each kind, can re-check, write and read-back run without waiting? If a replacement must wait, is every target read again after the wait, and the new instance removed on a mismatch? | That kind has no button |
-| **U-5** | How long do 100 links and 20 replacements freeze Penpot? Pass: under 1 s each | Lower the limits in FR-3.11 |
-| **U-1** | Can the plugin read the layers, fills and paths inside a main of a *connected* library, for 2,000 components in steps of 50 ms or less? Pass: all readable, done within 30 s | R-3 compares with this file's components only, and FR-4.6 says that components of connected libraries were not compared |
-| **U-2** | Placed at the old index, does an instance keep the position, order and sizing in a plain board, group, flex and grid parent? Pass per parent type | No replace button in the parent types that fail |
-| **U-6** | What happens to comments, copied interactions and image fills after a replacement? Pass: all kept | The preview lists what is lost |
-| **U-9** | For the asset kinds of SRS-25: is a rename, and a change of folder, of a component, a colour and a typography one Ctrl+Z, and does the asset keep its id? | That asset kind has no button |
-| **U-4** [Later] | Does `createComponent` on one group or board keep its place, and is it one undo together with the replacements? | R-4 stays without a button |
+| ID | Question, and what counts as a pass | If it fails | Result, 30 December 2026 |
+|---|---|---|---|
+| **U-3** | Is each fix kind on layers one Ctrl+Z, and does it bring back the original with its id, texts and interactions? Include 100 links, and later 20 replacements at once | That kind has no button. **Ask the agent** remains (FR-3.8) | **Pass** for 1, 3 and 100 colour links, and for 1, 2 and 20 replacements, if the undo block stays open until Penpot has laid out the page. No fallback |
+| **U-7** | Can a colour of a connected library, and a token, be applied and read back in the same step? After applying a colour token to a layer with two fills, are both fills as before? | That fix has no button until it can. If the second fill changes, FR-5.1 stays lossy there and the preview says what is lost | **Library colour: pass. Token: fail.** The fallback applies: a token link has no button until it can wait, and it is lossy with more than one fill |
+| **U-8** | For each kind, can re-check, write and read-back run without waiting? If a replacement must wait, is every target read again after the wait, and the new instance removed on a mismatch? | That kind has no button | **Library colour: pass**, no wait. **Replacement: pass with a wait**. **Token: must wait** |
+| **U-5** | How long do 100 links and 20 replacements freeze Penpot? Pass: under 1 s each | Lower the limits in FR-3.11 | **Pass:** 100 links 0.26 and 0.31 s, 20 replacements 0.69 and 0.76 s. The limits of FR-3.11 can stay |
+| **U-1** | Can the plugin read the layers, fills and paths inside a main of a *connected* library, for 2,000 components in steps of 50 ms or less? Pass: all readable, done within 30 s | R-3 compares with this file's components only, and FR-4.6 says that components of connected libraries were not compared | **Pass:** 2,000 of 2,000 readable in 1.6 to 2.7 s. No fallback |
+| **U-2** | Placed at the old index, does an instance keep the position, order and sizing in a plain board, group, flex and grid parent? Pass per parent type | No replace button in the parent types that fail | **Plain board, group and flex: pass. Grid: fail** when no cell is free. The fallback applies to grid |
+| **U-6** | What happens to comments, copied interactions and image fills after a replacement? Pass: all kept | The preview lists what is lost | **Pass, with one exception:** a comment on a part that is itself a top-level board. The fallback applies to that case |
+| **U-9** | For the asset kinds of SRS-25: is a rename, and a change of folder, of a component, a colour and a typography one Ctrl+Z, and does the asset keep its id? | That asset kind has no button | Not run. Needed before the asset kinds of SRS-25 |
+| **U-4** [Later] | Does `createComponent` on one group or board keep its place, and is it one undo together with the replacements? | R-4 stays without a button | Not run (Later) |
+
+### 7.1 Results of the spikes, 30 December 2026
+
+Build: e2e build of `e04ae24` plus the trial steps in `src/plugin/e2eTrialsProbe.js`, Penpot 2.20.2, Chrome on a Mac. Test files made for this: "E2E components A" (shared library), "E2E components B" (uses it), "E2E components 2000" (2,000 generated components of 4 layers each, shared). Undo was a real Cmd+Z on the Penpot canvas, first proved on a plain rectangle. The page was read before and after, layer by layer: id, parent, order, position, size, fills, text, interactions, component and layout values.
+
+- **U-3, links.** One Cmd+Z brought back 1, 3 (a board with an interaction, a text, a layer with two fills) and 100 linked layers, with nothing different. A script that wrote nothing added no undo step. Strokes were not tried.
+- **U-3, replacements.** One Cmd+Z brought back 1, 2 and 20 replaced parts (10 in a flex list, 10 in a plain board) with their ids, texts and interactions. **Condition:** when the undo block closed at once, two Cmd+Z were needed, because Penpot adds its layout and text sizes as a second step. The block has to stay open until `waitForLayoutUpdate()` ends.
+- **U-7, library colour.** `asFill()` with the old opacity links that one fill, is read back in the same step, and leaves the second fill as it was.
+- **U-7, token.** `applyToken` works later: nothing could be read in the same step, and 100 layers took 0.7 s. It writes the **first** fill, whichever fill was meant. The other fill stays. It also sets the opacity to 100%, so a token link is lossy with one fill too, when that fill is not opaque. FR-5.1 does not say this yet. Applied to a layer that already has the token, it takes the token **off**. If the undo block closes at once, each layer is its own undo step. With the block held open, 100 layers were one.
+- **U-8.** Colour links: re-check, write and read-back ran with no wait. Replacements: placing, texts, image fills, interactions and removal can run with no wait, but in a flex or grid parent the position and size are right only after the layout, so the check of the new one needs the wait. The path "place, wait, read again, remove the new one" worked. Two points for the build: while both are in a flex parent, the old part changes size (350 to 220 px), so size and position cannot be in `expects`; and this path leaves an empty undo step, although FR-3.8 says that a click that changes nothing adds none.
+- **U-5.** Longest time the Penpot tab was blocked: 309 and 262 ms for 100 links, 763 and 691 ms for 20 replacements of 3 layers. 100 tokens took about 700 ms. Larger components will take longer, so 20 leaves little room.
+- **U-1.** 2,000 mains with 8,000 layers, 6,000 fills and 2,000 paths, none unreadable. Four runs of 2.7, 1.7, 1.6 and 2.6 s in all. The longest step was 32 to 50 ms in three runs and 60 ms in the first run after connecting the library, on a single main. A component added to the library while this file is open is listed, but has no main and cannot be placed until the file is opened again: it must count as not compared (FR-4.6). `library.connected` also lists the open file itself, so it must be left out.
+- **U-2.** Position, order, sizing (fill, fixed), alignment and grid cell were the same in a plain board, a group, a flex row, and a grid with a free cell. In a full grid, `appendChild` pushed the other layers to other cells and Penpot added a column. Writing the cells back did not remove the column. Taking the old part out first kept everything, but FR-3.9 says to remove the original last.
+- **U-6.** Interactions and image fills were kept, on a component of this file. A component of a connected library was placed too. Comments stay when they belong to the screen around the part. When the part is itself a top-level board, its comment stays at the same place but no longer belongs to a board, and undo does not repair that.
+
+**What can be built.** `link-colour` with a library colour: yes, up to 100. `link-colour` with a token: only after FR-3.6 is applied with a wait and the losses above are in the preview. `replace-with-component`: yes, up to 20, except in a grid parent, with the wait inside the undo block. R-3 can compare connected libraries.
 
 ## 8. Decisions
 

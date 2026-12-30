@@ -28,10 +28,10 @@ const walk = (d) =>
 
 // SRS-23: the measurement harness and its plugin probe exist in e2e builds only
 const SRS23_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'srs23-signals', 'SIG-control-none', 'run-srs23-', 'e2e-instructions', 'DO THIS NOW', 'SEARCH-glob-read', 'srs23-search']
-const PLUGIN_TOKENS = ['E2E_SRS23_', 'E2E-srs23-']
+const PLUGIN_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'E2E_TRIALS', 'e2e-trials-record']
 
 // SRS-34 FR-1.4: the recording of the speed runs exists in e2e builds only
-const SRS34_TOKENS = ['E2E_SRS34_', 'e2e_speed_runs', 'speed-summary', 'Nova Bank']
+const SRS34_TOKENS = ['E2E_TRIALS', 'E2E_SRS34_', 'e2e_speed_runs', 'speed-summary', 'Nova Bank']
 
 const temps = [out]
 const tempDir = () => {

@@ -150,4 +150,19 @@ describe('SRS-23 T-1: command channel', () => {
     expect(speedSpike).toHaveBeenCalledWith('watch')
     expect(posts).toEqual([{ commandId: 'k', spike: { count: 0 } }])
   })
+
+  it('SRS-25 T-1: a trial step is passed on, and a command for another file is left alone', async () => {
+    const trial = vi.fn(async () => ({ success: true }))
+    const fileId = async () => 'mine'
+    const cmds = [
+      { id: 'a', action: 'trial', file: 'other', args: { op: 'file' } },
+      { id: 'b', action: 'trial', file: 'mine', args: { op: 'file' } },
+    ]
+    const { ch, posts } = setup(cmds, { trial, fileId })
+    await ch.poll()
+    expect(posts).toEqual([])
+    await ch.poll()
+    expect(trial).toHaveBeenCalledExactlyOnceWith({ op: 'file' })
+    expect(posts).toEqual([{ commandId: 'b', trial: { success: true } }])
+  })
 })

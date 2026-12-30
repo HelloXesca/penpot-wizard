@@ -18,6 +18,7 @@ import { configureComments } from './api10/comments';
 import { CONTENT_SAVE } from '../utils/beautyEvents';
 import { isSrs23Probe, handleSrs23Probe } from './e2eSrs23Probe';
 import { isSrs34Probe, handleSrs34Probe } from './e2eSrs34Probe';
+import { TRIALS_PROBE, handleTrialsProbe } from './e2eTrialsProbe';
 
 // Private references captured BEFORE hardening (FR-4.7, Quint guard G_ORDER): the
 // script runner keeps working once the realm loses these globals.
@@ -151,6 +152,13 @@ penpot.ui.onMessage(async (message) => {
   // E2E build only (SRS-34 speed runs). Removed from every other build, like the block above.
   if (import.meta.env.MODE === 'e2e' && isSrs34Probe(type)) {
     const reply = await handleSrs34Probe(type, payload, penpot, privateRefs.now, privateRefs);
+    penpot.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
+    return;
+  }
+
+  // E2E build only (trials of SRS-25 and SRS-26). Removed from every other build, like the blocks above.
+  if (import.meta.env.MODE === 'e2e' && type === TRIALS_PROBE) {
+    const reply = await handleTrialsProbe(payload, penpot, privateRefs.now, privateRefs);
     penpot.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
     return;
   }

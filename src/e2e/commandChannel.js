@@ -18,6 +18,9 @@
 //   speed-clear  : { commandId, cleared: <runs removed> }
 //   speed-spike  : args { step: 'watch'|'read'|'clear'|'queue'|'fixture' }, free checks of the measuring, no model:
 //     { commandId, spike: <probe reply | script times of two scripts at once | counts of the page check of D's screen> }
+//   trial args: { op, ...payload, timeoutMs? }: one step of src/plugin/e2eTrialsProbe.js (SRS-25 and SRS-26
+//     trials) -> { commandId, trial: <reply> }
+//   any command may carry `file` (a Penpot file id): only the tab with that file open runs it
 //   adhoc args: { code, engine?: 'plugin'|'quickjs', onError?: 'keep'|'rollback' }
 // POST /__e2e/results  (Content-Type: application/json)
 //   run/ping done : { commandId, summary, rows: [{id,ac,name,status,ms,detail}], text }
@@ -95,6 +98,7 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
       const r = await handlers.agentRun({ ...what, executionMode: args?.executionMode ? String(args.executionMode) : undefined, followups: Array.isArray(args?.followups) ? args.followups.map(String) : [], arm: ['skill', 'rag', 'both'].includes(args?.arm) ? args.arm : 'both', level: args?.level ? String(args.level) : undefined });
       return post(r ? { commandId: id, agentRun: r } : { commandId: id, error: { message: 'busy' } });
     }
+    if (action === 'trial') return post({ commandId: id, trial: await handlers.trial(args ?? {}) });
     if (action === 'speed-summary') return post({ commandId: id, speed: handlers.speedSummary() });
     if (action === 'speed-clear') return post({ commandId: id, cleared: handlers.speedClear() });
     if (action === 'speed-spike') return post({ commandId: id, spike: await handlers.speedSpike(String(args?.step ?? '')) });
@@ -132,6 +136,7 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
       if (!text.trim()) return;
       const cmd = JSON.parse(text);
       if (!cmd || typeof cmd.id === 'undefined' || typeof cmd.action !== 'string' || seen.has(cmd.id)) return;
+      if (cmd.file && cmd.file !== await handlers.fileId()) return;
       seen.add(cmd.id);
       try {
         await execute(cmd);

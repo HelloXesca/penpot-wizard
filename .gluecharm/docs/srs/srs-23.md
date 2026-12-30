@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-23
 **Title:** One search for the design assets in a project (components, colours, typography, tokens and skills, then screens), across the open file and its connected libraries
-**Version:** 0.9
-**Status:** Approved by the product owner on 25 December 2026 (v0.4). In implementation. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-10 were made by the product owner (D-1, D-6 to D-10 in a voice call on 24 December 2026; D-2, D-3 and D-4 confirmed in writing). D-11 was confirmed in writing on 25 December 2026. D-5 is a fact. D-12 is proposed and not decided (§8). D-13 was decided by the product owner in writing on 29 December 2026. Version 0.4 applies the third review. Version 0.5 records the automatic measurements of 29 December 2026 (§7.2) and corrects the text they disproved (FR-2.8 to FR-2.10, §7). Version 0.6 applies D-13: comments and library lists are read in the background (FR-2.3, FR-2.4, FR-2.6, FR-2.8, FR-2.10 to FR-2.12, NFR-1, AC-2, AC-17, AC-19). Version 0.7 records all six groups of checks on a real design file (§7.3), corrects FR-2.9 and §7 on the revision number, and adds to FR-2.10 how comments are read. Version 0.8 records step 2 part 1: the three tools are renamed and serve `/skills` only (§11). It also records two approvals the product owner gave in writing on 29 December 2026: the rule changes of versions 0.5 to 0.7, and D-14 (the path of comments). The product owner has not reviewed the text on step 2 part 1 yet. Version 0.9 records step 2 part 2: `/project` in `glob`, `grep` and `read`, built and switched off (§11), with a Lean model of the paths (§10). It adds D-15 ("~" is escaped in paths), a decision taken by the agents that the product owner has to confirm.
+**Version:** 0.10
+**Status:** Approved by the product owner on 25 December 2026 (v0.4). In implementation. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-10 were made by the product owner (D-1, D-6 to D-10 in a voice call on 24 December 2026; D-2, D-3 and D-4 confirmed in writing). D-11 was confirmed in writing on 25 December 2026. D-5 is a fact. D-12 is proposed and not decided (§8). D-13 was decided by the product owner in writing on 29 December 2026. Version 0.4 applies the third review. Version 0.5 records the automatic measurements of 29 December 2026 (§7.2) and corrects the text they disproved (FR-2.8 to FR-2.10, §7). Version 0.6 applies D-13: comments and library lists are read in the background (FR-2.3, FR-2.4, FR-2.6, FR-2.8, FR-2.10 to FR-2.12, NFR-1, AC-2, AC-17, AC-19). Version 0.7 records all six groups of checks on a real design file (§7.3), corrects FR-2.9 and §7 on the revision number, and adds to FR-2.10 how comments are read. Version 0.8 records step 2 part 1: the three tools are renamed and serve `/skills` only (§11). It also records two approvals the product owner gave in writing on 29 December 2026: the rule changes of versions 0.5 to 0.7, and D-14 (the path of comments). The product owner has not reviewed the text on step 2 part 1 yet. Version 0.9 records step 2 part 2: `/project` in `glob`, `grep` and `read`, built and switched off (§11), with a Lean model of the paths (§10). It adds D-15 ("~" is escaped in paths), a decision taken by the agents that the product owner has to confirm. Version 0.10 records the first run of project search in Penpot (§7.4): it passed on a small file with odd names and on 2,000 components.
 **Last updated:** 2026-12-30
 **Repositories:** plugin `penpot-wizard` (this SRS, the formal model, the search code, the E2E checks)
 **Depends on:** SRS-8 (skill storage and the rule that each agent sees only its own skills), SRS-10 (library tools and the composite tools)
@@ -398,7 +398,28 @@ Calling it on all 8 pages at the same time, to find the page of every thread on 
 
 ### 7.4 Project search over the open file, in Penpot (step 2 part 2)
 
-Not run yet. The E2E group `srs23-search` (command `run-srs23-search`) checks that every path from `glob` opens with `read`, that a word of an item is found by `grep`, the load and search times, and that searching changes nothing. It is to run on the generated 2,000-component file and on the real design file of §7.3.
+The E2E group `srs23-search` (command `run-srs23-search`) checks that every path from `glob` opens with `read`, that a word of an item is found by `grep`, the load and search times, and that searching changes nothing.
+
+**Run on 30 December 2026. Passed on both files.** Build: e2e build of `e04ae24` plus the trial steps in `src/plugin/e2eTrialsProbe.js`, Penpot 2.20.2, Chrome on a Mac. Test files made for this: "E2E components A" (shared library), "E2E components B" (uses it), "E2E components 2000" (2,000 generated components of 4 layers each, shared). Three runs on the small file, all passed; the table shows the one with the most odd names. In another of them the slowest content `grep` took 19 ms. One run on the large file. Times are median, slowest.
+
+- **Small file:** 13 components (one is a set of 3 variants), 6 colours, 5 text styles and 2 tokens. Names with "/", "%", "~", "<", ">", ".", "..", "%2F", two components with the same name, and a colour and a text style with an empty name.
+- **Large file:** 2,000 generated components, no other assets.
+
+| Check | Small file, 27 files | 2,000 components, 2,001 files |
+|---|---|---|
+| SEARCH-off | Pass: refused, 0 reads | Pass: refused, 0 reads |
+| SEARCH-glob-read | Pass: 27 paths opened, 16 names escaped, 2 with a suffix | Pass: 200 paths opened (`glob` shows at most 200) |
+| SEARCH-read-grep | Pass: 10 of 10 words found (6 components, 1 colour, 1 text style, 2 tokens). Items without a word of 4 letters are not tried | Pass for components, 50 of 50 found. Shown as a warning, because the file has no other types |
+| SEARCH-timing: load (in the plugin) | 3, 4 ms (2, 3 ms) | 32, 32 ms (20, 20 ms) |
+| Fresh `glob`; fresh content `grep` | 3, 3 ms; 10, 10 ms | 38, 40 ms; 45, 46 ms |
+| Loaded `glob`; loaded content `grep` | 0, 0 ms; 6, 7 ms | 1, 1 ms; 6, 6 ms |
+| SEARCH-read-only | Pass: content and revision unchanged | Pass: the same, 200 shown and 1,801 counted |
+
+The limit is 1 s (NFR-1), and the slowest search took 46 ms. The large file has short names and no notes, so a real library gives more text per component.
+
+**Names Penpot does not accept.** A token name with "/", "%", "~", "<", a leading "." or no letters is refused, so these cannot reach the search. A colour with an empty name is accepted in the panel, but Penpot then fails to save the file until it is reopened. The small file was searched in that state too, and the colour was then dropped. An empty text style name was saved.
+
+**Not run:** the real design file of §7.3.
 
 ## 8. Decisions
 
