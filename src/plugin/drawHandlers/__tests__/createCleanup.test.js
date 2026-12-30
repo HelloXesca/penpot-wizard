@@ -71,3 +71,80 @@ describe('SRS-10 FR-1.8: a create that fails leaves no unreported shape', () => 
     expect(imported.remove).toHaveBeenCalledTimes(1)
   })
 })
+
+// Two shapes under different parents; grouping moves both into a group, moving the group moves them,
+// and ungrouping leaves them on the page root, as Penpot does.
+function groupWorld({ stuck = [], ungroup: ungroupImpl } = {}) {
+  const byId = new Map()
+  const make = (id, x, y) => {
+    const s = {
+      id, name: id, x, y, parent: null, children: [],
+      get parentIndex() { return this.parent ? this.parent.children.indexOf(this) : 0 },
+      insertChild(i, child) {
+        if (stuck.includes(child.id)) return
+        child.parent?.children.splice(child.parent.children.indexOf(child), 1)
+        this.children.splice(i, 0, child)
+        child.parent = this
+      },
+    }
+    byId.set(id, s)
+    return s
+  }
+  const root = make('root', 0, 0)
+  const board = make('board', 0, 0)
+  const [other, a, b] = [make('other', 5, 5), make('a', 0, 10), make('b', 10, 20)]
+  root.insertChild(0, board)
+  root.insertChild(1, a)
+  board.insertChild(0, other)
+  board.insertChild(1, b)
+  const group = make('g1', 0, 0)
+  Object.defineProperty(group, 'x', { get: () => 0, set: (v) => { group.children.forEach((c) => { c.x += v }) } })
+  Object.defineProperty(group, 'fills', { set: () => { throw new Error('Value not valid: fills') } })
+  globalThis.penpot = {
+    currentPage: { root, getShapeById: (id) => byId.get(id) ?? null },
+    group: (shapes) => { root.insertChild(root.children.length, group); shapes.forEach((s) => group.insertChild(group.children.length, s)); return group },
+    ungroup: ungroupImpl ?? (() => {
+      for (const c of [...group.children]) root.insertChild(root.children.length, c)
+      root.children.splice(root.children.indexOf(group), 1)
+      byId.delete('g1')
+    }),
+  }
+  return { root, board, a, b, group }
+}
+const groupIt = () => handleCreateGroup({ shapeIds: ['a', 'b'], x: 100, fills: 'wrong' })
+
+describe('SRS-10 FR-1.8: a failed create-group puts the shapes back', () => {
+  it('SRS-10 FR-1.8: each shape gets its parent, order and position back', () => {
+    const { root, board, a, b } = groupWorld()
+    const r = groupIt()
+    expect(r.success).toBe(false)
+    expect(root.children.map((c) => c.id)).toEqual(['board', 'a'])
+    expect(board.children.map((c) => c.id)).toEqual(['other', 'b'])
+    expect([a.x, a.y, b.x, b.y]).toEqual([0, 10, 10, 20])
+    expect(r.message).not.toMatch(/could not/)
+  })
+  it('SRS-10 FR-1.8: a shape that cannot be put back is listed by id', () => {
+    const world = groupWorld()
+    const insert = world.board.insertChild
+    world.board.insertChild = function (i, child) { if (child.id !== 'b') insert.call(this, i, child) }
+    const r = groupIt()
+    expect(r.message).toMatch(/could not be put back: b\./)
+    expect(r.payload.notRestored).toEqual(['b'])
+  })
+  it.each([
+    ['ungroup throws', () => { throw new Error('no') }],
+    ['ungroup does nothing', () => {}],
+  ])('SRS-10 FR-1.8: when %s the group id is reported', (_n, ungroup) => {
+    groupWorld({ ungroup })
+    const r = groupIt()
+    expect(r.message).toMatch(/The group could not be undone: g1\./)
+    expect(r.payload.shapeId).toBe('g1')
+  })
+  it('SRS-10 FR-1.8: a remove() that does nothing is noticed by reading back', () => {
+    const shape = shapeRefusing('fills')
+    globalThis.penpot = { createRectangle: () => shape, currentPage: { getShapeById: () => shape } }
+    const r = handleDrawShape({ shapeType: 'rectangle', params: { fills: 'wrong' } })
+    expect(r.message).toMatch(/could not be removed: new-1/)
+    expect(r.payload.shapeId).toBe('new-1')
+  })
+})

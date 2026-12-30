@@ -49,12 +49,13 @@ let aborting = []
 let finalMsg = null
 let streaming = false
 let userStop = false
+let handoffs = []
 vi.mock('@/stores/streamingMessageStore', () => ({
   $streamingMessage: { get: () => null }, startStreaming: vi.fn(), finalizeStreaming: () => finalMsg, isStreaming: () => streaming,
   setPendingAction: vi.fn(), clearPendingAction: vi.fn(), getPendingAction: vi.fn(), cancelStreamingWithMessage: vi.fn(),
   setStreamingError: vi.fn(), createAbortController: () => new AbortController(), clearAbortController: vi.fn(),
   isStreamAborting: () => aborting.shift() || false, resetAbortFlag: vi.fn(),
-  getPendingHandoff: () => null, clearPendingHandoff: vi.fn(),
+  getPendingHandoff: () => handoffs[0] ?? null, clearPendingHandoff: () => { handoffs.shift() },
   setTurnHolders: vi.fn(), setTurnModelId: vi.fn(),
   setTurnSkills: vi.fn(), getTurnSkillUses: () => [], clearTurnSkills: vi.fn(), recordSkillUse: vi.fn(),
   requestUserStop: vi.fn(), resetUserStop: vi.fn(), isUserStopRequested: () => userStop, abortCurrentStream: vi.fn(),
@@ -91,7 +92,7 @@ const T = () => R.begin.mock.calls[0][0].turnId // the turn counter is module st
 const begins = () => plugin.mock.calls.filter((c) => c[0] === 'TURN_BEGIN').map((c) => c[1])
 
 beforeEach(() => {
-  streams.length = 0; added.length = 0; aborting = []; finalMsg = null; streaming = false; userStop = false; canDismiss = true; reads = true
+  streams.length = 0; added.length = 0; aborting = []; finalMsg = null; streaming = false; userStop = false; handoffs = []; canDismiss = true; reads = true
   onStream = () => {}
   plugin.mockClear()
   for (const f of [...Object.values(R), lint.triggerLint]) f.mockReset()
@@ -343,5 +344,30 @@ describe('SRS-20 FR-8.5: how often the title is made, and the Stop note', () => 
     onStream = () => { throw Object.assign(new Error('aborted'), { name: 'AbortError' }) }
     await sendUserMessage('x')
     expect(added[added.length - 1].content).toBe('half\n\n⚠️ _Stopped by you._')
+  })
+})
+
+describe('SRS-20 FR-8.5: every way a turn ends makes the title when it is due', () => {
+  const fails = (name, message) => () => { throw Object.assign(new Error(message), { name }) }
+  it.each([
+    ['is stopped', 4, () => { onStream = () => { aborting = [true] } }],
+    ['is stopped by an abort error', 4, () => { onStream = fails('AbortError', 'aborted') }],
+    ['fails', 4, () => { onStream = fails('Error', 'boom') }],
+    // three messages: the user's, the handoff and the answer
+    ['hands over', 4, () => { handoffs = [{ agentId: 'a', handoffContent: 'go' }]; onStream = (n) => { if (n === 1) aborting = [true] } }],
+    ['hands over after an abort error', 4, () => { handoffs = [{ agentId: 'a', handoffContent: 'go' }]; onStream = (n) => { if (n === 1) fails('AbortError', 'aborted')() } }],
+    // the user's turn ends at 4; the review turn passes 5
+    ['has a review turn', 2, () => { R.end.mockResolvedValueOnce(REVIEW) }],
+  ])('SRS-20 FR-8.5: a turn that %s', async (_name, count, arrange) => {
+    vi.useFakeTimers()
+    meta.messageCount = count
+    meta.history = [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }]
+    titles.mockClear()
+    finalMsg = { content: 'half', agentId: 'a', toolCalls: [] }
+    arrange()
+    await sendUserMessage('x')
+    await vi.advanceTimersByTimeAsync(1000)
+    vi.useRealTimers()
+    expect(titles).toHaveBeenCalledTimes(1)
   })
 })

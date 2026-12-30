@@ -4,14 +4,46 @@ import { setParamsToShape } from './helpers';
 
 const BOOLEAN_TYPES = ['union', 'difference', 'exclude', 'intersection'];
 
+/** Where each shape is before it is grouped, so a failed create-group can put it back. */
+const placesOf = (shapes) => shapes.filter(Boolean)
+  .map((shape) => ({ shape, parent: shape.parent, index: shape.parentIndex, x: shape.x, y: shape.y }));
+
+/** Puts the shapes back after an ungroup; returns the ids of those that did not go back. */
+function putBack(places) {
+  const failed = [];
+  // lowest index first, so that each insert finds the shapes below it in place
+  for (const { shape, parent, index, x, y } of [...places].sort((a, b) => a.index - b.index)) {
+    try {
+      if (parent && (shape.parent?.id !== parent.id || shape.parentIndex !== index)) parent.insertChild(index, shape);
+      if (shape.x !== x) shape.x = x;
+      if (shape.y !== y) shape.y = y;
+      if ((parent && shape.parent?.id !== parent.id) || shape.x !== x || shape.y !== y) failed.push(shape.id);
+    } catch {
+      failed.push(shape.id);
+    }
+  }
+  return failed;
+}
+
+/** Ungroups and reads back (Penpot can ignore a call without an error, spike S-2). */
+function undone(group) {
+  try {
+    penpot.ungroup(group);
+    return !penpot.currentPage?.getShapeById(group.id);
+  } catch {
+    return false;
+  }
+}
+
 export function handleCreateGroup(payload) {
   const { shapeIds, ...properties } = payload || {};
 
   let group;
+  let places = [];
   try {
-    group = penpot.group(
-      (shapeIds || []).map((shapeId) => penpot.currentPage?.getShapeById(shapeId))
-    );
+    const shapes = (shapeIds || []).map((shapeId) => penpot.currentPage?.getShapeById(shapeId));
+    places = placesOf(shapes);
+    group = penpot.group(shapes);
 
     if (!group) {
       throw new Error('Failed to create group');
@@ -34,21 +66,22 @@ export function handleCreateGroup(payload) {
       },
     };
   } catch (error) {
-    // SRS-10 FR-1.8: ungroup, never remove: the group holds the user's shapes.
+    // SRS-10 FR-1.8: ungroup, never remove (the group holds the user's shapes), then put them back.
     let left;
+    let notRestored = [];
     if (group) {
-      try {
-        penpot.ungroup(group);
-      } catch {
-        left = group.id;
-      }
+      if (undone(group)) notRestored = putBack(places);
+      else left = group.id;
     }
+    let note = left ? ` The group could not be undone: ${left}.` : '';
+    if (notRestored.length) note += ` These shapes could not be put back: ${notRestored.join(', ')}.`;
     return {
       success: false,
-      message: `error creating group: ${error}${left ? ` The group could not be undone: ${left}.` : ''}`,
+      message: `error creating group: ${error}${note}`,
       payload: {
         error: error instanceof Error ? error.message : String(error),
         ...(left && { shapeId: left }),
+        ...(notRestored.length && { notRestored }),
       },
     };
   }

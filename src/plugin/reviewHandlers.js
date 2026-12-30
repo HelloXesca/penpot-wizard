@@ -6,6 +6,11 @@ import { waitForLayout } from './layoutWait';
 
 // SRS-15 FR-1.6: how long check-layout waits for Penpot's layout.
 const LAYOUT_WAIT_MS = 1000;
+const LAYOUT_NOTES = {
+  timeout: ' Penpot had not finished the layout, so some sizes may be old: check again.',
+  // Penpot before 2.18 cannot be asked
+  missing: ' In this Penpot version, whether the layout was finished is unknown.',
+};
 
 const errorResponse = (prefix, error) => {
   const msg = error instanceof Error ? error.message : String(error);
@@ -51,7 +56,7 @@ function resolveTarget(shapeId) {
 export async function handleCheckLayout(payload = {}) {
   try {
     // Text drawn just before is 1 x 1 until the layout is done.
-    const settled = (await waitForLayout(LAYOUT_WAIT_MS)) === 'ok';
+    const layout = await waitForLayout(LAYOUT_WAIT_MS); // 'ok' | 'timeout' | 'missing'
     const target = resolveTarget(payload.shapeId);
     const tree = withNaturalOrder(() => buildTree(target, { left: 4000 }));
     const result = analyzeLayout(tree, { maxIssues: 40 });
@@ -61,8 +66,14 @@ export async function handleCheckLayout(payload = {}) {
       : `${errors} error(s) and ${warnings} warning(s) in "${target.name}". Fix the errors, then check again.`;
     return {
       success: true,
-      message: settled ? summary : `${summary} Penpot had not finished the layout, so some sizes may be old: check again.`,
-      payload: { shapeId: target.id, name: target.name, ...result, ...(!settled && { layoutSettled: false }) },
+      message: `${summary}${LAYOUT_NOTES[layout] ?? ''}`,
+      payload: {
+        shapeId: target.id,
+        name: target.name,
+        ...result,
+        ...(layout === 'timeout' && { layoutSettled: false }),
+        ...(layout === 'missing' && { layoutSettled: 'unknown' }),
+      },
     };
   } catch (error) {
     return errorResponse('Error checking layout', error);

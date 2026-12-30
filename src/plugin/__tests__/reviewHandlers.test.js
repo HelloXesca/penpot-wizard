@@ -111,3 +111,13 @@ describe('SRS-15 FR-1.6: check-layout waits for the layout', () => {
     expect(r.message).toMatch(/Penpot had not finished the layout/)
   })
 })
+
+describe('SRS-15 FR-1.6: Penpot without waitForLayoutUpdate (before 2.18)', () => {
+  it('SRS-15 FR-1.6: says the layout state is unknown and does not ask to check again', async () => {
+    globalThis.penpot = fakePenpot(page([view([bg, label])]))
+    const r = await handleCheckLayout({ shapeId: 'view' })
+    expect(r.message).toMatch(/whether the layout was finished is unknown/)
+    expect(r.message).not.toMatch(/check again/i)
+    expect(r.payload.layoutSettled).toBe('unknown')
+  })
+})
