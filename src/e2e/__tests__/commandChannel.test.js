@@ -125,4 +125,29 @@ describe('SRS-23 T-1: command channel', () => {
     await channel(`run-srs23-${name}`, [], async (_label, g) => { groups = g; return [] }).poll()
     expect(groups).toEqual([`srs23-${name}`])
   })
+
+  it('SRS-34 AC-1: agent-run passes the speed prompt and nothing else from the command', async () => {
+    const agentRun = vi.fn(async () => ({ ok: true }))
+    const { ch } = setup([{ id: 's', action: 'agent-run', args: { speed: 'A', clean: true, prompt: 'other', agentId: 'planner' } }], { agentRun })
+    await ch.poll()
+    const sent = agentRun.mock.calls[0][0]
+    expect(sent).toMatchObject({ speed: 'A', clean: true })
+    expect(sent).not.toHaveProperty('prompt')
+    expect(sent).not.toHaveProperty('agentId')
+  })
+
+  it('SRS-34 AC-1: speed-summary returns compact JSON with the medians', async () => {
+    const speedSummary = () => ({ A: { n: 1, median: { totalMs: 5 } } })
+    const { ch, posts } = setup([{ id: 'm', action: 'speed-summary' }, { id: 'c', action: 'speed-clear' }], { speedSummary, speedClear: () => 2 })
+    await ch.poll(); await ch.poll()
+    expect(posts).toEqual([{ commandId: 'm', speed: { A: { n: 1, median: { totalMs: 5 } } } }, { commandId: 'c', cleared: 2 }])
+  })
+
+  it('SRS-34 AC-1: speed-spike runs one free check and returns its reply', async () => {
+    const speedSpike = vi.fn(async () => ({ count: 0 }))
+    const { ch, posts } = setup([{ id: 'k', action: 'speed-spike', args: { step: 'watch' } }], { speedSpike })
+    await ch.poll()
+    expect(speedSpike).toHaveBeenCalledWith('watch')
+    expect(posts).toEqual([{ commandId: 'k', spike: { count: 0 } }])
+  })
 })

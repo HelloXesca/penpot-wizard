@@ -1,0 +1,210 @@
+// E2E-only (SRS-34 FR-1.1, FR-1.4). The record of one speed run, the summary of several and where they
+// are kept. Pure: everything comes in as arguments. A record holds times, counts, ids of agents, models
+// and tools, and error types. Never a message, design content or a key.
+import { hasKnownCost } from '@/utils/usageLedger';
+
+const RUN_SCRIPT = 'run-script';
+const TOKEN_KEYS = ['inputTokens', 'cachedInputTokens', 'outputTokens', 'reasoningTokens'];
+export const SPEED_RUNS_KEY = 'e2e_speed_runs';
+export const SPEED_RUNS_CAP = 60;
+
+const num = (v) => (Number.isFinite(v) ? v : null);
+// Names only: a text that is not shaped like an id (a tool name the model made up) is not kept.
+const word = (v) => (typeof v === 'string' && /^[\w./:-]{1,100}$/.test(v) ? v : null);
+const nameOf = (c) => word(c.toolName || c.name) ?? 'other';
+const idOf = (c) => c.toolCallId || c.id;
+const callsIn = (e) => (Number.isInteger(e.calls) && e.calls > 0 ? e.calls : 1);
+const sum = (list, f) => list.reduce((n, x) => n + (f(x) || 0), 0);
+
+/** Every call with the agent that made it. */
+function walk(calls, agentId, agentIds, out = []) {
+  for (const c of calls ?? []) {
+    out.push({ call: c, agentId });
+    const name = nameOf(c);
+    walk(c.toolCalls, agentIds.has(name) ? name : agentId, agentIds, out);
+  }
+  return out;
+}
+
+const counted = (e) => hasKnownCost(e) || (Number.isFinite(e.cost) && Number.isInteger(e.calls));
+const usdOf = (entries) => (entries.some(counted) ? sum(entries.filter(counted), (e) => e.cost) : null);
+
+function agentRows({ agentId, totalMs, all, agentIds, callTimes, usageEntries }) {
+  const rows = new Map();
+  const row = (id) => {
+    if (!rows.has(id)) rows.set(id, { agentId: id, runs: 0, totalMs: null });
+    return rows.get(id);
+  };
+  const top = row(agentId);
+  top.runs = 1;
+  top.totalMs = num(totalMs);
+  for (const { call } of all) {
+    const name = nameOf(call);
+    if (!agentIds.has(name)) continue;
+    const r = row(name);
+    r.runs += 1;
+    const times = callTimes?.get(idOf(call));
+    if (times) r.totalMs = (r.totalMs ?? 0) + Math.max(0, (times.end ?? totalMs) - times.start);
+  }
+  for (const e of usageEntries ?? []) row(word(e.agentId) ?? 'unknown-agent');
+  return [...rows.values()].map((r) => {
+    const mine = usageEntries?.filter((e) => (word(e.agentId) ?? 'unknown-agent') === r.agentId);
+    return {
+      ...r,
+      steps: mine ? sum(mine, callsIn) : null,
+      ...Object.fromEntries(TOKEN_KEYS.map((k) => [k, mine ? sum(mine, (e) => e[k]) : null])),
+      costUsd: mine ? usdOf(mine) : null,
+    };
+  });
+}
+
+function scriptRows({ agentId, all, scriptTimings }) {
+  const agentOf = new Map(all.map((x) => [idOf(x.call), x.agentId]));
+  if (scriptTimings?.length) {
+    return scriptTimings.map((t) => ({
+      agentId: agentOf.get(t.toolCallId) ?? null,
+      waitMs: num(t.waitMs),
+      runMs: num(t.runMs),
+      codeChars: num(t.codeChars) ?? 0,
+      ok: t.ok === true,
+      errorType: word(t.errorType),
+    }));
+  }
+  return all.filter((x) => nameOf(x.call) === RUN_SCRIPT).map(({ call }) => ({
+    agentId: agentOf.get(idOf(call)) ?? agentId,
+    waitMs: null,
+    runMs: null,
+    codeChars: typeof call.input?.code === 'string' ? call.input.code.length : 0,
+    ok: call.output?.success === true,
+    errorType: word(call.output?.error?.type),
+  }));
+}
+
+/** One run (SRS-34 FR-1.1). Every key is always there; what is not known is null. */
+export function buildSpeedRecord({
+  prompt = null, agentId, level = null, ok, errorType = null, totalMs, firstOutputMs = null,
+  firstShape = null, callTimes = null, calls = [], agentIds = [], usageEntries = null,
+  scriptTimings = null, page = null, edit = null,
+}) {
+  const ids = new Set(agentIds);
+  const top = word(agentId) ?? 'unknown-agent';
+  const all = walk(calls, top, ids);
+  const scripts = scriptRows({ agentId: top, all, scriptTimings });
+  const toolNames = {};
+  for (const { call } of all) toolNames[nameOf(call)] = (toolNames[nameOf(call)] ?? 0) + 1;
+  const entries = usageEntries ?? [];
+  return {
+    v: 1,
+    prompt: word(prompt),
+    agentId: top,
+    level: word(level),
+    models: [...new Set(entries.map((e) => word(e.modelId)).filter(Boolean))],
+    ok: ok === true,
+    errorType: word(errorType),
+    firstOutputMs: num(firstOutputMs),
+    firstShapeMs: num(firstShape?.ms),
+    firstShapeSource: Number.isFinite(firstShape?.ms) ? firstShape.source : null,
+    totalMs: num(totalMs),
+    agents: agentRows({ agentId: top, totalMs, all, agentIds: ids, callTimes, usageEntries }),
+    tokens: Object.fromEntries(TOKEN_KEYS.map((k) => [k, usageEntries ? sum(entries, (e) => e[k]) : null])),
+    cost: {
+      usd: usdOf(entries),
+      estimated: entries.some((e) => e.costSource === 'estimate' || e.estimated === true),
+      partial: entries.some((e) => (Number.isInteger(e.unknownCalls) ? e.unknownCalls > 0 : !hasKnownCost(e))),
+    },
+    scripts,
+    scriptChars: sum(scripts, (s) => s.codeChars),
+    toolNames,
+    page: { shapesBefore: num(page?.shapesBefore), shapesAfter: num(page?.shapesAfter) },
+    // phases 5 and 6 fill the times
+    edit: {
+      readMs: num(edit?.readMs), planMs: num(edit?.planMs), writeMs: num(edit?.writeMs), checkMs: num(edit?.checkMs),
+      findingsFixed: num(edit?.findingsFixed), findingsLeft: num(edit?.findingsLeft), doneBy: word(edit?.doneBy),
+    },
+  };
+}
+
+const stepsOf = (r) => (r.agents.some((a) => a.steps !== null) ? sum(r.agents, (a) => a.steps) : null);
+const scriptTime = (r, key) => (r.scripts.every((s) => s[key] !== null) ? sum(r.scripts, (s) => s[key]) : null);
+const MEASURES = {
+  firstOutputMs: (r) => r.firstOutputMs,
+  firstShapeMs: (r) => r.firstShapeMs,
+  totalMs: (r) => r.totalMs,
+  steps: stepsOf,
+  ...Object.fromEntries(TOKEN_KEYS.map((k) => [k, (r) => r.tokens[k]])),
+  scriptWaitMs: (r) => scriptTime(r, 'waitMs'),
+  scriptRunMs: (r) => scriptTime(r, 'runMs'),
+  costUsd: (r) => r.cost.usd,
+};
+
+function median(values) {
+  if (!values.length) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+const seconds = (ms) => (ms === null ? '-' : `${(ms / 1000).toFixed(1)} s`);
+const count = (n) => (n === null ? '-' : String(Math.round(n)));
+
+/** The line of the table in §10 of the SRS. */
+function tableRow(phase, prompt, runs, m, values) {
+  const models = [...new Set(runs.flatMap((r) => r.models))].join(' + ') || '-';
+  const levels = [...new Set(runs.map((r) => r.level).filter(Boolean))].join(' + ') || '-';
+  const usd = m.costUsd === null ? '-' : `${m.costUsd.toFixed(4)}${runs.some((r) => r.cost.partial) ? '+' : ''}`;
+  const each = values.totalMs.map((v) => (v / 1000).toFixed(1)).join(', ');
+  return `| ${[
+    phase, prompt, `${models}, ${levels}`, seconds(m.firstOutputMs), seconds(m.firstShapeMs), seconds(m.totalMs), count(m.steps),
+    `${count(m.inputTokens)} / ${count(m.cachedInputTokens)} / ${count(m.outputTokens)}`,
+    `${seconds(m.scriptWaitMs)} / ${seconds(m.scriptRunMs)}`, usd, `${runs.length}: ${each} s`,
+  ].join(' | ')} |`;
+}
+
+/** Median and every value per prompt (FR-1.3). Failed runs are counted apart and kept out of the numbers. */
+export function summarizeRuns(records = [], phase = 'Baseline') {
+  const out = {};
+  for (const prompt of ['A', 'B', 'C', 'D']) {
+    const mine = records.filter((r) => r.prompt === prompt);
+    if (!mine.length) continue;
+    const runs = mine.filter((r) => r.ok);
+    const values = Object.fromEntries(Object.entries(MEASURES).map(([k, f]) => [k, runs.map(f).filter((v) => v !== null)]));
+    const medians = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, median(v)]));
+    const counts = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.length]));
+    out[prompt] = {
+      n: runs.length, failed: mine.length - runs.length, median: medians, values, counts,
+      row: tableRow(phase, prompt, runs, medians, values),
+    };
+  }
+  return out;
+}
+
+/** The last runs, in memory and in the given storage (localStorage), so a reload keeps them. */
+export function createSpeedStore(storage) {
+  let runs = [];
+  try {
+    const saved = JSON.parse(storage.getItem(SPEED_RUNS_KEY) ?? '[]');
+    if (Array.isArray(saved)) runs = saved;
+  } catch {
+    // unreadable: start again
+  }
+  const write = () => {
+    try {
+      storage.setItem(SPEED_RUNS_KEY, JSON.stringify(runs));
+    } catch {
+      // no room: the runs stay in memory
+    }
+  };
+  return {
+    all: () => [...runs],
+    save(record) {
+      runs = [...runs, record].slice(-SPEED_RUNS_CAP);
+      write();
+    },
+    clear() {
+      const removed = runs.length;
+      runs = [];
+      write();
+      return removed;
+    },
+  };
+}

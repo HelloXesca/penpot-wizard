@@ -7,6 +7,15 @@ import { createNewConversation, sendUserMessage } from '@/stores/conversationAct
 import { $agentsData, buildAgentRuntime, createAgentInstance, withSkillTools } from '@/stores/agentsStore.js'
 import { $skillOn } from '@/stores/skillsStore.js'
 import { setIntelligenceLevel } from '@/stores/settingsStore.js'
+import { $usageLedger } from '@/stores/usageStore.js'
+import { $beautyLint, $beautyView, checkAgain } from '@/stores/beautyLintStore.js'
+import { fixRequest } from '@/utils/beautySuggestions.js'
+import { requestCards } from '@/utils/findingGroups.js'
+import { sendMessageToPlugin } from '@/utils/pluginUtils.js'
+import { SRS34_PROBE } from '@/plugin/e2eSrs34Probe.js'
+import { searchResultsScript } from './speedPrompts.js'
+import { takeScriptTimings } from './scriptTimings.js'
+import { createSpeedStore, summarizeRuns } from './speedRecord.js'
 import { createAgentRunner } from './agentRun.js'
 import { $streamingMessage } from '@/stores/streamingMessageStore.js'
 import { $activeConversationMessages } from '@/stores/activeConversationStore.js'
@@ -43,11 +52,56 @@ const SRS23_BUTTONS = [
   ['srs23-lib-writer', 'SRS-23 library writer (run in the library file)'],
 ]
 
+// SRS-34: the speed runs kept for the summary, and the plugin side of measuring.
+const speedStore = createSpeedStore(window.localStorage)
+
+async function probeCall(type) {
+  const reply = await sendMessageToPlugin(type, {})
+  if (!reply?.success) throw new Error(reply?.message || 'no answer from the plugin')
+  return reply.payload
+}
+
+const speedProbe = {
+  watch: () => probeCall(SRS34_PROBE.WATCH),
+  read: () => probeCall(SRS34_PROBE.READ),
+  clear: () => probeCall(SRS34_PROBE.CLEAR),
+}
+
+/** A new page check; null when it did not finish, so that an old result is never used. */
+async function pageCheck() {
+  await checkAgain()
+  return $beautyLint.get().status === 'idle' ? $beautyView.get() : null
+}
+
+const setupScript = (code) => runScript({ code, agentCodeMode: { engine: 'plugin', limits: { timeoutMs: 20000 } } })
+
+/** The free checks of the measuring (command `speed-spike`). Replies with numbers, names and error types. */
+async function speedSpike(step) {
+  if (Object.hasOwn(speedProbe, step)) return speedProbe[step]()
+  if (step === 'queue') {
+    takeScriptTimings()
+    await Promise.all([1, 2].map(() => setupScript('await utils.sleep(1000); return 1;')))
+    return takeScriptTimings()
+  }
+  if (step === 'fixture') {
+    const drawn = await setupScript(searchResultsScript())
+    const view = await pageCheck()
+    return {
+      drawn: drawn.success,
+      errorType: drawn.error?.type ?? null,
+      counts: view?.counts ?? null,
+      fixTextChars: view ? fixRequest(requestCards(view), 'page').text.length : null,
+    }
+  }
+  throw new Error('step must be watch, read, clear, queue or fixture')
+}
+
 export default function E2EPanel() {
   const [rows, setRows] = useState([])
   const [running, setRunning] = useState('')
   const [hidden, setHidden] = useState(false)
   const [note, setNote] = useState('')
+  const [lastSpeed, setLastSpeed] = useState(() => speedStore.all().at(-1) ?? null)
   const [code, setCode] = useState("const r = penpot.createRectangle();\nr.name = 'E2E-adhoc';\nreturn { id: r.id };")
   const [engine, setEngine] = useState('plugin')
   const [adhoc, setAdhoc] = useState('')
@@ -146,6 +200,24 @@ export default function E2EPanel() {
         getSkillOn: () => $skillOn.get(),
         commitSkillOn: (v) => $skillOn.commit(v),
         setLevel: setIntelligenceLevel,
+        subscribeStreaming: (fn) => $streamingMessage.listen(() => fn()),
+        getStreaming: () => $streamingMessage.get(),
+        getUsageEntries: () => $usageLedger.get().entries,
+        takeScriptTimings,
+        probe: speedProbe,
+        runSetupScript: setupScript,
+        fixRequestText: async () => {
+          const view = await pageCheck()
+          return view ? fixRequest(requestCards(view), 'page').text : ''
+        },
+        lintKeys: async () => {
+          const view = await pageCheck()
+          return view ? [...view.issues, ...view.warnings].map((f) => f.key) : null
+        },
+        saveSpeedRun: (record) => {
+          speedStore.save(record)
+          setLastSpeed(record)
+        },
       })(args)
     } finally {
       busyRef.current = false
@@ -161,6 +233,12 @@ export default function E2EPanel() {
         cleanup,
         adhoc: adhocRun,
         agentRun,
+        speedSpike,
+        speedSummary: () => summarizeRuns(speedStore.all()),
+        speedClear: () => {
+          setLastSpeed(null)
+          return speedStore.clear()
+        },
         snapshot: () => rowsRef.current,
         listCorpus,
         checkIdsForName,
@@ -207,6 +285,7 @@ export default function E2EPanel() {
         <button style={S.btn} onClick={() => { stop.current = true }}>Stop after current</button>
         <button style={S.btn} onClick={() => setHidden(true)}>Hide</button>
       </div>
+      {lastSpeed && <div style={{ margin: '4px 0', wordBreak: 'break-word' }}>last speed record: {JSON.stringify(lastSpeed)}</div>}
       {note && <div style={{ fontWeight: 700, margin: '4px 0' }}>{note}</div>}
 
       <div style={{ fontSize: 16, fontWeight: 800, margin: '6px 0', background: s.FAIL ? COLORS.FAIL.bg : COLORS.PASS.bg, padding: 3 }}>

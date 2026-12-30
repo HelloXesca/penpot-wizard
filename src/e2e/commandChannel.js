@@ -12,6 +12,12 @@
 //     they show the instruction (progress.say) and watch the file. Start LIB-watch and LIB-writer with the
 //     panel buttons: every open E2E tab polls the same command, so both tabs would run it.
 //   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level? }
+//     SRS-34 speed run: { speed: 'A'|'B'|'C'|'D', clean?: true, level?, ... }; prompt and agentId are fixed
+//     (any sent are ignored) and the reply holds no text: { commandId, agentRun: { ok, speed } }
+//   speed-summary: { commandId, speed: { A: { n, failed, median, values, counts, row }, ... } } of the kept runs
+//   speed-clear  : { commandId, cleared: <runs removed> }
+//   speed-spike  : args { step: 'watch'|'read'|'clear'|'queue'|'fixture' }, free checks of the measuring, no model:
+//     { commandId, spike: <probe reply | script times of two scripts at once | counts of the page check of D's screen> }
 //   adhoc args: { code, engine?: 'plugin'|'quickjs', onError?: 'keep'|'rollback' }
 // POST /__e2e/results  (Content-Type: application/json)
 //   run/ping done : { commandId, summary, rows: [{id,ac,name,status,ms,detail}], text }
@@ -81,9 +87,16 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
       return post(r ? { commandId: id, adhoc: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'agent-run') {
-      const r = await handlers.agentRun({ prompt: String(args?.prompt ?? ''), agentId: String(args?.agentId || 'drawer'), executionMode: args?.executionMode ? String(args.executionMode) : undefined, followups: Array.isArray(args?.followups) ? args.followups.map(String) : [], arm: ['skill', 'rag', 'both'].includes(args?.arm) ? args.arm : 'both', level: args?.level ? String(args.level) : undefined });
+      // an unknown speed letter is passed on, so that the runner refuses it instead of running something else
+      const what = args?.speed === undefined || args.speed === null
+        ? { prompt: String(args?.prompt ?? ''), agentId: String(args?.agentId || 'drawer') }
+        : { speed: String(args.speed), clean: args.clean === true };
+      const r = await handlers.agentRun({ ...what, executionMode: args?.executionMode ? String(args.executionMode) : undefined, followups: Array.isArray(args?.followups) ? args.followups.map(String) : [], arm: ['skill', 'rag', 'both'].includes(args?.arm) ? args.arm : 'both', level: args?.level ? String(args.level) : undefined });
       return post(r ? { commandId: id, agentRun: r } : { commandId: id, error: { message: 'busy' } });
     }
+    if (action === 'speed-summary') return post({ commandId: id, speed: handlers.speedSummary() });
+    if (action === 'speed-clear') return post({ commandId: id, cleared: handlers.speedClear() });
+    if (action === 'speed-spike') return post({ commandId: id, spike: await handlers.speedSpike(String(args?.step ?? '')) });
     if (action === 'list-corpus') return post({ commandId: id, corpus: handlers.listCorpus() });
     let only;
     if (action === 'run-one') {

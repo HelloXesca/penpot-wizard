@@ -2,8 +2,9 @@
 
 **Document ID:** SRS-34
 **Title:** Less waiting between the message and the finished screens
-**Version:** 0.3
-**Status:** For review. Nothing is implemented. The three formal models pass (§9.3)
+**Version:** 0.4
+**Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4); the baseline has not been run, and nothing has been tried in Penpot. The three formal models pass (§9.3)
+**Changed in 0.4:** what `agent-run` records and how the four prompts are kept (§2.2, FR-1); the order of the runs and the name of the test page (FR-1.3); columns of §10
 **Changed in 0.3:** the estimate for ten screens now covers every improvement, also workers and provider settings (§4); a test of scripts on full pages (S-9)
 **Changed in 0.2:** what other projects do with decision models and what we tried ourselves (§2.3, §2.4), fixes without the model (FR-9), edits by goal (FR-10), fast edits (FR-11), and a list of later ideas (§6.3). FR-2 to FR-8 are unchanged
 **Last updated:** 2026-12-30
@@ -54,7 +55,7 @@ The runs of 18 December are older than several fixes (Drawer in code mode, no de
 - **Scripts.** One script runs at a time. A second one waits 5 s and is then refused with `Busy` (`src/codeMode/config.js:48`, `src/codeMode/runScript.js`).
 - **Text.** Every piece of streamed text redraws the whole answer (`src/utils/streamingMessageUtils.js`). A new message redraws every message (`MessageHistory.jsx`).
 - **Knowledge base.** Two searches at once load the same guide twice. Each of the two guides loads its own copy of the search model (`src/utils/ragUtils.js`). Files are unpacked with `pako`; the browser's `DecompressionStream` took 44 to 54 ms against 99 to 121 ms (Chromium in a container, 5 runs per file).
-- **Measuring.** The E2E command `agent-run` records the first shape only for tools named `create-…` (`src/e2e/agentRun.js`), so it misses shapes drawn by a script.
+- **Measuring.** Every `agent-run` reply of the E2E build has `speed`, one record of the first turn (`src/e2e/speedRecord.js`): the values of FR-1.1, and the number of shapes at the top of the page before and after. With `speed: 'A'` to `'D'` the reply is `{ ok, speed }` only, so it holds no message or design content, and the run is kept in the browser (last 60). `speed-summary` gives the median, every value and a line for §10; `speed-clear` empties the list. `speed-spike` checks the probe, the script queue and D's screen without a model.
 
 ### 2.3 What other projects do with decision models
 
@@ -144,7 +145,7 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 
 - **FR-1.1** `agent-run` also records:
   - time to the first text or tool call of the model
-  - time to the first shape on the page, also when a script draws it
+  - time to the first shape on the page, also when a script draws it. A probe in the E2E plugin looks every 50 ms for a new shape at the top level of the open page; while a script runs it looks only when the script yields, so the time can be late by up to 5 s. Without the probe the time is the end of the first script or `create-` tool that drew, which is later than the shape. The record says which (`firstShapeSource`). A shape drawn inside a board that was already there (C, D) does not count
   - total time and number of model steps, per agent
   - input, cached input, output and reasoning tokens (from the SRS-14 records)
   - characters of script code
@@ -152,12 +153,13 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
   - for phases 5 and 6: time to read, plan, write and check; findings fixed and left; whether code or the agent did the edit
 - **FR-1.2** Four fixed prompts, kept in the repo:
   - **A, one screen:** "1 Dashboard" of the Nova Bank brief, sent to the Drawer
-  - **B, four screens:** the whole Nova Bank brief (`plans/m5-results/gallery/p1.txt`), sent to WebProjectsDirector
+  - **B, four screens:** the whole Nova Bank brief (`.gluecharm/docs/plans/m5-results/gallery/p1.txt`), sent to WebProjectsDirector
   - **C, an edit:** a change of colour and spacing on the result of A, sent to the Modifier
   - **D, fix findings:** the message of "Ask the agent to fix these" for the Search Results screen (`srs17Fixtures.js`), sent to PenpotWizard
-- **FR-1.3** Each prompt runs 3 times before and 3 times after a phase that affects it, with the same model, level, Penpot version and an empty test page (for D, a page with only that screen). The median and all values are written in §10.
+  - The texts are in `src/e2e/speedPrompts.js`. D's text holds shape ids, so it is made at run time: the run draws the screen, checks the page and takes the text of the button
+- **FR-1.3** Each prompt runs 3 times before and 3 times after a phase that affects it, with the same model, level, Penpot version and an empty test page (for D, a page with only that screen). The median and all values are written in §10. The test page's name starts with `E2E-speed`; only such a page can be emptied by the run (`clean: true`). C edits what A left, so the runs are A, C, A, C, A, C. A, B and D start on an empty page, C refuses an empty one.
 - **FR-1.4** The records hold times, counts and names of tools. They hold no message, design content or key, and stay on the computer. Production builds do not contain the extra recording.
-- **FR-1.5** The runs use the product owner's key and cost money, so each round starts only after they agree.
+- **FR-1.5** The runs use the product owner's key and cost money, so each round starts only after they agree. On 30 December 2026 they agreed to paid runs within a budget.
 
 ### FR-2: Greeting without the model
 
@@ -443,7 +445,7 @@ Test titles carry `SRS-34 AC-n`.
 
 | ID | Criterion | Covers | Check |
 |---|---|---|---|
-| AC-1 | `agent-run` returns every value of FR-1.1, also for shapes drawn by a script; the records hold no content; a production build has no recording code | FR-1.1, FR-1.4 | Unit tests, search in the build |
+| AC-1 | `agent-run` returns every value of FR-1.1, also for shapes drawn by a script; the records hold no content; a production build has no recording code | FR-1.1, FR-1.4 | Unit tests (`agentRun.test.js`, `commandChannel.test.js`, `speedRecord.test.js`, `speedPrompts.test.js`, `scriptTimings.test.js`, `e2eSrs34Probe.test.js`), search in the build (`seedNotInBundle.test.js`) |
 | AC-2 | §10 has the baseline: 4 prompts, 3 runs each | FR-1.2, FR-1.3 | Runs in Penpot |
 | AC-3 | A new chat shows the greeting with no model call, no hidden message and no cost entry; the user can send at once; old chats open | FR-2 | Unit and component tests |
 | AC-4 | The page block has the limits, the cleaned names and the free place of FR-3; it is missing after 300 ms; it is not stored and not in the instructions | FR-3 | Unit tests |
@@ -475,7 +477,7 @@ Test titles carry `SRS-34 AC-n`.
 
 | Phase | Files |
 |---|---|
-| 0 | `src/e2e/agentRun.js`, `src/e2e/E2EPanel.jsx`, new `src/e2e/speedPrompts.js` |
+| 0 | `src/e2e/agentRun.js`, `src/e2e/E2EPanel.jsx`, `src/e2e/commandChannel.js`; new `src/e2e/speedPrompts.js`, `speedRecord.js`, `scriptTimings.js`, new `src/plugin/e2eSrs34Probe.js`; `src/plugin/plugin.js`, `src/codeMode/runScript.js` (both only in the E2E build) |
 | 1 | `src/stores/conversationActionsStore.js`, `StartPage.jsx`; new `src/utils/pageSummary.js` and a plugin handler; `src/utils/agentUtils.js`; `src/utils/streamingMessageUtils.js`; `MessageHistory.jsx`; `drawerAgent.js` |
 | 2 | New `src/plugin/script/scriptUi.js`; `quickjsPrelude.js`; `src/codeMode/prompt.js`; `modifierAgent.js`, `componentBuilderAgent.js` |
 | 3 | New `src/assets/tools/buildScreensTool.js` and a plugin handler; `src/codeMode/runScript.js`; the two directors; the tool call view |
@@ -557,9 +559,11 @@ npm run test:formal:srs34
 
 Filled in by FR-1.3. Nothing has been measured yet.
 
-| Phase | Prompt | Model, level | First shape | Total | Steps | Input / cached / output tokens | Runs |
-|---|---|---|---|---|---|---|---|
-| Baseline | A | | | | | | |
-| Baseline | B | | | | | | |
-| Baseline | C | | | | | | |
-| Baseline | D | | | | | | |
+The rows come from the `row` text of `speed-summary`. A `+` after a cost means that the price of at least one call is not known. Failed runs are left out of the numbers.
+
+| Phase | Prompt | Model, level | First output | First shape | Total | Steps | Input / cached / output tokens | Script wait / run | Cost (USD) | Runs |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Baseline | A | | | | | | | | | |
+| Baseline | B | | | | | | | | | |
+| Baseline | C | | | | | | | | | |
+| Baseline | D | | | | | | | | | |
