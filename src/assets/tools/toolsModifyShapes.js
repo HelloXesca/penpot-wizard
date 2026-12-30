@@ -223,7 +223,7 @@ export const toolsModifyShapes = [
     description: `
       Modifies an existing board in Penpot.
       Use parentId to place the board inside a board, group, or component.
-      Use parentIndex to define the index at which the board will be inserted in the parent, higher values appear on top of lower values.
+      Use parentIndex to define the index at which the board will be inserted in the parent, higher values appear on top of lower values (past the end: on top; in a flex or grid board: the place in the flow).
     `,
     inputSchema: modifyBoardSchema,
     function: async (input) => {

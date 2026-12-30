@@ -8,11 +8,10 @@ import { handleCreateShapeFromSvg } from '../mainHandlers'
 import { handleImportSvg } from '../api10/shapes'
 import { componentHandlers } from '../api10/components'
 import { API10_QUERY_TYPES as Q } from '../api10/queryTypes'
-import { convertToBoard } from '../utils'
 
 let fake
 beforeEach(() => {
-  fake = createFakePenpot10({ reverseChildrenWhenNotNatural: true })
+  fake = createFakePenpot10({ reverseChildrenWhenNotNatural: true, strictIndexes: true })
   globalThis.penpot = fake.penpot
 })
 afterEach(() => { delete globalThis.penpot })
@@ -98,14 +97,6 @@ describe('SRS-10 FR-1.9: in a board without layout or a group, a new child is on
     expect(handleConvertShapesToBoard({ shapeIds: [mid], name: 'wrap' }).success).toBe(true)
     expect(stack(b)).toEqual(['under', 'wrap', 'over'])
   })
-  it('SRS-10 FR-1.9: convertToBoard keeps the place among siblings', () => {
-    const b = board()
-    make('under', b)
-    const mid = make('mid', b)
-    make('over', b)
-    convertToBoard(fake.penpot.currentPage.getShapeById(mid))
-    expect(stack(b)).toEqual(['under', 'mid', 'over'])
-  })
 })
 
 describe('SRS-10 FR-1.9: in a flex or grid board, a new child is last in the flow', () => {
@@ -130,5 +121,93 @@ describe('SRS-10 FR-1.9: in a flex or grid board, a new child is last in the flo
     make('two', b, { parentIndex: 1 })
     make('three', b, { parentIndex: 2 })
     expect(flow(b)).toEqual(['one', 'two', 'three'])
+  })
+})
+
+describe('SRS-10 FR-1.9: places in a layout, and past the end', () => {
+  const layout = (kind) => {
+    const b = board('Box')
+    fake.record(b)[kind] = {}
+    return b
+  }
+  const flow = (id) => stack(id).reverse()
+  const modify = (shapeId, propertiesToModify) => {
+    const r = handleModifyShape({ shapeId, propertiesToModify })
+    expect(r.success, r.message).toBe(true)
+  }
+  const three = (b, more = {}) => ['a', 'b', 'c'].map((name) => make(name, b, more))
+
+  it.each(['flex', 'grid'])('SRS-10 FR-1.9: a %s board keeps the drawing order, also with layoutChild', (kind) => {
+    const b = layout(kind)
+    const ids = three(b, { layoutChild: { horizontalSizing: 'fill' } })
+    expect(flow(b)).toEqual(['a', 'b', 'c'])
+    for (const id of ids) expect(fake.record(id).layoutChild.horizontalSizing).toBe('fill')
+  })
+  it('SRS-10 FR-1.9: a grid cell is set and the place in the flow is kept', () => {
+    const b = layout('grid')
+    make('a', b)
+    make('b', b)
+    const c = make('c', b, { parentIndex: 1, layoutCell: { row: 2, column: 3 } })
+    expect(flow(b)).toEqual(['a', 'c', 'b'])
+    expect(fake.record(c).layoutCell).toMatchObject({ row: 2, column: 3 })
+  })
+  it('SRS-10 FR-1.9: indexes 0, 1, 2 give the flow, in any drawing order', () => {
+    const b = layout('flex')
+    make('c', b, { parentIndex: 2 })
+    make('a', b, { parentIndex: 0 })
+    make('b', b, { parentIndex: 1 })
+    expect(flow(b)).toEqual(['a', 'b', 'c'])
+  })
+  it('SRS-10 FR-1.9: past the end is last in the flow, on top in a plain board, and nothing is stored', () => {
+    const row = layout('flex')
+    make('one', row)
+    const far = make('far', row, { parentIndex: 9 })
+    make('next', row)
+    expect(flow(row)).toEqual(['one', 'far', 'next'])
+    modify(far, { parentIndex: 40 })
+    expect(flow(row)).toEqual(['one', 'next', 'far'])
+    const plain = board('Plain')
+    const button = make('button', plain, { parentIndex: 2 })
+    make('label', plain)
+    expect(stack(plain)).toEqual(['button', 'label'])
+    modify(button, { parentIndex: 40 })
+    expect(stack(plain)).toEqual(['label', 'button'])
+    modify(button, { parentIndex: -3 })
+    expect(stack(plain)).toEqual(['button', 'label'])
+    expect(fake.record(far).pluginData).toEqual({})
+    expect(fake.record(button).pluginData).toEqual({})
+  })
+  it('SRS-10 FR-1.9: an index an older version stored on a shape moves nothing', () => {
+    const b = board()
+    const old = make('old', b)
+    fake.record(old).pluginData.zIndex = '7'
+    make('new', b)
+    expect(stack(b)).toEqual(['old', 'new'])
+  })
+  it('SRS-10 FR-1.9: layoutChild.zIndex is the parentIndex, and past the end is the highest', () => {
+    const b = layout('flex')
+    make('a', b)
+    make('b', b)
+    make('c', b, { layoutChild: { zIndex: 12 } })
+    expect(flow(b)).toEqual(['c', 'a', 'b'])
+  })
+  it.each([
+    ['naming the parent', (b) => ({ parentId: b })],
+    ['without the parent', () => ({})],
+  ])('SRS-10 FR-1.9: a shape moves to a later and an earlier place in the flow, %s', (_, parent) => {
+    const b = layout('flex')
+    const [a, , c] = three(b)
+    modify(a, { ...parent(b), parentIndex: 1 })
+    expect(flow(b)).toEqual(['b', 'a', 'c'])
+    modify(a, { ...parent(b), parentIndex: 2 })
+    expect(flow(b)).toEqual(['b', 'c', 'a'])
+    modify(c, { ...parent(b), parentIndex: 0 })
+    expect(flow(b)).toEqual(['c', 'b', 'a'])
+  })
+  it('SRS-10 FR-1.9: naming the same flex board without an index keeps the place', () => {
+    const b = layout('flex')
+    const [a] = three(b)
+    modify(a, { parentId: b })
+    expect(flow(b)).toEqual(['a', 'b', 'c'])
   })
 })

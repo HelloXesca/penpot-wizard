@@ -1,4 +1,4 @@
-import { pathCommandsToSvgString, applyPendingIndexes, placeInParent } from '../utils';
+import { pathCommandsToSvgString, placeInParent } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 import { applyTokensToShape } from './tokenHandlers';
 import { connectedLibraries } from '../api10/common';
@@ -191,14 +191,17 @@ export function setParamsToShape(shape, params) {
 
     placeInParent(parentShape, shape, typeof parentIndex === 'number' ? parentIndex : undefined);
   } else if (parentIndex !== undefined) {
-    shape.setParentIndex(parentIndex);
+    if (shape.parent) placeInParent(shape.parent, shape, parentIndex);
+    else shape.setParentIndex(parentIndex);
   }
 
   const parent = shape.parent;
 
   if (layoutCell) {
     if (parent && parent.grid) {
+      const at = shape.parentIndex;
       parent.grid.appendChild(shape, layoutCell.row, layoutCell.column);
+      shape.setParentIndex(at); // the cell changes, the place in the flow does not
       Object.keys(layoutCell).forEach((key) => {
         if (layoutCell[key] !== undefined) {
           shape.layoutCell[key] = layoutCell[key];
@@ -210,10 +213,8 @@ export function setParamsToShape(shape, params) {
   if (layoutChild) {
     if (parent && shape.layoutChild) {
       if (layoutChild.zIndex !== undefined) {
-        shape.setParentIndex(layoutChild.zIndex);
-      }
-      if (parent.flex) {
-        parent.flex.appendChild(shape);
+        const last = (parent.children?.length ?? 1) - 1;
+        shape.setParentIndex(Math.max(0, Math.min(layoutChild.zIndex, last)));
       }
       Object.keys(layoutChild).forEach((key) => {
         if (layoutChild[key] === 'auto') {
@@ -224,15 +225,6 @@ export function setParamsToShape(shape, params) {
       });
     }
   }
-
-  if (parent && (layoutChild?.zIndex || parentIndex)) {
-    if (parent.children.length < (layoutChild?.zIndex || parentIndex)) {
-      shape.setPluginData('zIndex', (layoutChild?.zIndex || parentIndex).toString());
-      console.log('add zindex to plugindata: ', shape.getPluginData('zIndex'), shape);
-    }
-  }
-
-  if (parent) applyPendingIndexes(parent);
 
   if (parentX !== undefined) {
     shape.parentX = parentX;
