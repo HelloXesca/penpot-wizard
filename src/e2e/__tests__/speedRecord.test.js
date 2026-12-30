@@ -58,6 +58,20 @@ describe('SRS-34 speed record', () => {
     expect(without.scripts).toMatchObject([{ agentId: 'drawer', codeChars: 4, waitMs: null, runMs: null }, { agentId: 'web-projects-director' }])
   })
 
+  it('SRS-34 AC-1: the calls are listed in order of their start, with counts only', () => {
+    const drew = script('s1', { output: { success: true, createdShapeIds: ['a', 'b'] } })
+    const failed = script('s2', { output: { success: false } })
+    const r = buildSpeedRecord({
+      ...base, messages: director({ ...delegated, toolCalls: [failed, drew] }),
+      callTimes: new Map([['d', { start: 5, end: 90 }], ['s1', { start: 10, end: 20 }], ['s2', { start: 30, end: 40 }]]),
+    })
+    expect(r.calls).toEqual([
+      { tool: 'send-query-to-agent', agentId: 'web-projects-director', startMs: 5, endMs: 90, ok: true, codeChars: 0, created: null },
+      { tool: 'run-script', agentId: 'drawer', startMs: 10, endMs: 20, ok: true, codeChars: 4, created: 2 },
+      { tool: 'run-script', agentId: 'drawer', startMs: 30, endMs: 40, ok: false, codeChars: 4, created: null },
+    ])
+  })
+
   it('SRS-34 AC-1: a finding the agent dismissed is still left, not fixed', () => {
     const { findings } = lintDesign(searchResults())
     const result = { findings, units: [], scope: { kind: 'page' } }

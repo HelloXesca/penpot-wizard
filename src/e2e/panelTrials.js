@@ -19,6 +19,7 @@ import { impactQuestion } from '@/utils/judgeImpact.js'
 import { breakerQuestions, buildContext, mainQuestions, reverseOptions } from '@/utils/judgeCascade.js'
 import { QUESTION_SET } from '@/assets/judgeQuestions'
 import { CHECK_STEPS } from './checkSteps.js'
+import { TIMING_STEPS } from './panelTimings.js'
 
 const KEEP = 'e2e-trial-keep'
 const now = () => performance.now()
@@ -474,6 +475,7 @@ async function baselineTrial({ runs = 5 }) {
 
 const OPS = {
   ...CHECK_STEPS,
+  ...TIMING_STEPS,
   'panel-baseline': baselineTrial,
   'panel-replies': toolReplies,
   'panel-settings': settings,

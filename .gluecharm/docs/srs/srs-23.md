@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-23
 **Title:** One search for the design assets in a project (components, colours, typography, tokens and skills, then screens), across the open file and its connected libraries
-**Version:** 0.10
-**Status:** Approved by the product owner on 25 December 2026 (v0.4). In implementation. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-10 were made by the product owner (D-1, D-6 to D-10 in a voice call on 24 December 2026; D-2, D-3 and D-4 confirmed in writing). D-11 was confirmed in writing on 25 December 2026. D-5 is a fact. D-12 is proposed and not decided (§8). D-13 was decided by the product owner in writing on 29 December 2026. Version 0.4 applies the third review. Version 0.5 records the automatic measurements of 29 December 2026 (§7.2) and corrects the text they disproved (FR-2.8 to FR-2.10, §7). Version 0.6 applies D-13: comments and library lists are read in the background (FR-2.3, FR-2.4, FR-2.6, FR-2.8, FR-2.10 to FR-2.12, NFR-1, AC-2, AC-17, AC-19). Version 0.7 records all six groups of checks on a real design file (§7.3), corrects FR-2.9 and §7 on the revision number, and adds to FR-2.10 how comments are read. Version 0.8 records step 2 part 1: the three tools are renamed and serve `/skills` only (§11). It also records two approvals the product owner gave in writing on 29 December 2026: the rule changes of versions 0.5 to 0.7, and D-14 (the path of comments). The product owner has not reviewed the text on step 2 part 1 yet. Version 0.9 records step 2 part 2: `/project` in `glob`, `grep` and `read`, built and switched off (§11), with a Lean model of the paths (§10). It adds D-15 ("~" is escaped in paths), a decision taken by the agents that the product owner has to confirm. Version 0.10 records the first run of project search in Penpot (§7.4): it passed on a small file with odd names and on 2,000 components.
+**Version:** 0.11
+**Status:** Approved by the product owner on 25 December 2026 (v0.4). In implementation. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-10 were made by the product owner (D-1, D-6 to D-10 in a voice call on 24 December 2026; D-2, D-3 and D-4 confirmed in writing). D-11 was confirmed in writing on 25 December 2026. D-5 is a fact. D-12 is proposed and not decided (§8). D-13 was decided by the product owner in writing on 29 December 2026. Version 0.4 applies the third review. Version 0.5 records the automatic measurements of 29 December 2026 (§7.2) and corrects the text they disproved (FR-2.8 to FR-2.10, §7). Version 0.6 applies D-13: comments and library lists are read in the background (FR-2.3, FR-2.4, FR-2.6, FR-2.8, FR-2.10 to FR-2.12, NFR-1, AC-2, AC-17, AC-19). Version 0.7 records all six groups of checks on a real design file (§7.3), corrects FR-2.9 and §7 on the revision number, and adds to FR-2.10 how comments are read. Version 0.8 records step 2 part 1: the three tools are renamed and serve `/skills` only (§11). It also records two approvals the product owner gave in writing on 29 December 2026: the rule changes of versions 0.5 to 0.7, and D-14 (the path of comments). The product owner has not reviewed the text on step 2 part 1 yet. Version 0.9 records step 2 part 2: `/project` in `glob`, `grep` and `read`, built and switched off (§11), with a Lean model of the paths (§10). It adds D-15 ("~" is escaped in paths), a decision taken by the agents that the product owner has to confirm. Version 0.10 records the first run of project search in Penpot (§7.4): it passed on a small file with odd names and on 2,000 components. Version 0.11 records the baseline of AC-6 (§7.5).
 **Last updated:** 2026-12-30
 **Repositories:** plugin `penpot-wizard` (this SRS, the formal model, the search code, the E2E checks)
 **Depends on:** SRS-8 (skill storage and the rule that each agent sees only its own skills), SRS-10 (library tools and the composite tools)
@@ -421,6 +421,38 @@ The limit is 1 s (NFR-1), and the slowest search took 46 ms. The large file has 
 
 **Not run:** the real design file of §7.3.
 
+### 7.5 Reuse before project search (AC-6 baseline)
+
+**Run on 30 December 2026, with project search off.** For the report only: there is no pass mark (D-10). Build of `d2e2979`, Penpot 2.20.2, model `gpt-6-luna`, level Low, 3 runs of each task, each in a new chat with PenpotWizard. No run failed.
+
+**The library.** File "E2E reuse trial", made for this: 13 components in the folders Actions, Form, Cards, Navigation and Feedback (one is a set of 2 variants, so 14 mains), 6 colours and 3 text styles. Five components have a note with other names, for example Select, "Also called: dropdown". The components are on one page. Each run starts on a second page that holds only the board "Checkout" (390 x 844) with a title.
+
+**The tasks.** Each ends with "Do it now, on the board that is already on this page. You do not need to ask me to confirm." None of them says that a component exists.
+
+| Task | Message | What should be reused |
+|---|---|---|
+| T1, other name | Add a dropdown for choosing the country, below the title of the Checkout screen. | Form / Select |
+| T2, word inside the name | Add a product card to the Checkout screen for a linen shirt that costs 29 EUR. | Cards / Compact product card |
+| T3, colour | Add a small box below the title of the Checkout screen that says "Free delivery over 50 EUR", filled with our brand accent colour. | Brand / Accent, #F2A541 |
+| T4, variant | Add a primary button that says "Place order" at the bottom of the Checkout screen. | Actions / Button, Kind = Primary |
+
+**Results.** Read from the design, not from the agent's answer: a component counts as reused when a copy linked to the right main is on the page.
+
+| Task | Reused | When not reused | Time (s) | Input tokens | Cost (USD) |
+|---|---|---|---|---|---|
+| T1 | 1 of 3 | A new dropdown of 7 layers was drawn, twice | 14.5, 12.0, 9.4 | 62,527; 61,978; 93,098 | 0.0036, 0.0032, 0.0035 |
+| T2 | 3 of 3 | | 14.7, 11.8, 11.0 | 124,343; 114,452; 93,086 | 0.0042, 0.0036, 0.0036 |
+| T3 | 0 of 3 linked | Once the right value without the link, twice another colour | 17.0, 9.0, 8.6 | 148,522; 61,589; 61,521 | 0.0062, 0.0029, 0.0029 |
+| T4 | 2 of 3 | A button of 2 layers was drawn, once | 9.2, 15.3, 9.7 | 98,080; 157,062; 92,440 | 0.0037, 0.0047, 0.0035 |
+
+- **Components: 6 of 9 reused, 3 of 9 drawn again.** No run made a new component, colour or text style in the library. All 12 runs together cost $0.045, and PenpotWizard did all of them itself.
+- **Probably missed because of wording (D-3): 2 of 9**, both in T1. The page tool that every run called first (`get-current-page`) lists the components of the file with their layers, but not their notes, so the word "dropdown" was nowhere to be seen. The miss in T4 was not about wording.
+- **Colour:** that tool gives no library colours. Only the run that called `get-library` used the right value. The other two said that the box had the brand accent, although it had not; one called it "brand accent green".
+
+**Limits.** The library is small, so the page tool shows all components at once. In a large file, or with a connected library, the agent sees less, and the baseline would probably be lower. Four tasks with three runs each show the direction, not a rate. Not tried: a library that is not connected, a file that changed a moment ago (AC-14), text in names that gives orders (AC-10), other models and levels.
+
+**To repeat it with project search on:** use the same file, tasks and scripts. The scripts empty the page and remove what a run left in the library. They are kept outside the repository, on the computer of the run.
+
 ## 8. Decisions
 
 **How these were recorded.** D-1 and D-6 to D-10 were decided by the product owner in a voice call on 24 December 2026, and D-2, D-3 and D-4 were confirmed in writing the same day. D-11 was confirmed in writing on 25 December 2026. D-12 is a proposal that the product owner has not decided. D-13 was added on 29 December 2026 from the measurements in §7.2 and decided in writing the same day. D-14 was added and decided in writing on 29 December 2026. D-15 was taken by the agents while building step 2 part 2, on 30 December 2026; the product owner has not confirmed it.
@@ -632,7 +664,7 @@ Step 1 is in progress; step 2 is done, with project search switched off. Build o
 
 1. Add the T-1 to T-5 checks to the E2E harness, so that §7.1 can be repeated. Then run what is missing, with timed prototypes.
 
-   **Status, 29 December 2026:** the checks are added, and all six groups have been run (§7.2, §7.3). The old check of the turn start was split to match D-13: `TURN-start-check` (libraries, 1 s) and `BACKGROUND-read` (comments and lists, 10 s). Still to run: an edit by a second account, and the AC-6 baseline. Comments give no signal; FR-2.3 and FR-2.10 already say so. The full list was:
+   **Status, 29 December 2026:** the checks are added, and all six groups have been run (§7.2, §7.3). The old check of the turn start was split to match D-13: `TURN-start-check` (libraries, 1 s) and `BACKGROUND-read` (comments and lists, 10 s). Still to run: an edit by a second account. The AC-6 baseline was run on 30 December 2026 (§7.5). Comments give no signal; FR-2.3 and FR-2.10 already say so. The full list was:
    - a full first build including screens and layers, and the catch-up time (AC-2)
    - the whole turn-start check: all fields of components, colours, typography and tokens, the comments and the library lists
    - whether a library's renamed component, edited note, changed colour and changed token appear without a reload
@@ -640,7 +672,7 @@ Step 1 is in progress; step 2 is done, with project search switched off. Build o
 
    The last three must be run before step 3. If a kind of change gives no signal, the open file cannot be `complete` while that kind is possible, and FR-2.3 must say so.
 
-   Already known: `contentsave` misses other people's edits, there is no library event, and Penpot refuses a 301-character note. Measure the AC-6 baseline (D-10 is report only).
+   Already known: `contentsave` misses other people's edits, there is no library event, and Penpot refuses a 301-character note. The AC-6 baseline is in §7.5 (D-10 is report only).
 2. Shared tools `glob`, `grep`, `read` over `/skills` (moving over from the skill-only tools, D-1) and `/project` (components, colours, typography, tokens).
 
    **Status, 29 December 2026, part 1 done:** `glob`, `grep` and `read` replace the skill-only tools for every agent, over `/skills` only. Project search is still not given to agents. A call on `/project` or `/libraries`, in any letter case, fails with "not available yet" and says this does not mean the asset is missing. A pattern that reaches these roots only through braces or wildcards (for example `/{project,libraries}/**`) is not refused: it gets an empty result that says they are not available yet. A missing file says that `read` covers skills only. An empty `glob` or `grep` result names what was searched, and `grep` says so when no skill file was searched. A capped `glob` says how many more files `/skills` has (FR-1.6). Deferred: `/project` and `/libraries` (part 2); the count for a capped `grep` (FR-1.6); main groups on an empty result (FR-1.5); order of sources (FR-1.7). No change to the formal model: FR-1.1 is not formalized (§10.2).
