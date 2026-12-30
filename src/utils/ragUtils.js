@@ -2,6 +2,7 @@ import { restore } from '@orama/plugin-data-persistence';
 import { search } from '@orama/orama';
 import { pluginEmbeddings } from '@orama/plugin-embeddings';
 import '@tensorflow/tfjs-backend-webgl';
+import { withKeptModel } from './searchModelCache';
 
 const OPENROUTER_EMBEDDINGS_URL = 'https://openrouter.ai/api/v1/embeddings';
 // SRS-34 FR-7.1: the promise of each load is kept, so calls at once share one load. A failed load is
@@ -12,8 +13,6 @@ const hooked = new WeakSet(); // guides that already have the model's hooks
 
 const idleStats = () => ({ state: 'idle', loads: 0, failures: 0, source: null, files: 0, bytes: 0, kept: null, reason: null, ms: null });
 let modelStats = idleStats();
-
-const withKeptModel = (load) => load();
 
 /** SRS-34 FR-7.5: the browser's gzip reader; pako only where it is missing or fails. */
 async function unpack(buffer) {
