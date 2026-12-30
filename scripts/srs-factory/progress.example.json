@@ -1,0 +1,50 @@
+{
+  "started": "2026-01-31T09:00",
+  "spent_usd": 0,
+  "budget_usd": 25,
+  "blocked": [],
+  "stages": [
+    {
+      "id": "0",
+      "name": "Setup",
+      "hours": 1
+    },
+    {
+      "id": "1",
+      "name": "Build",
+      "hours": 4
+    }
+  ],
+  "parts": [
+    {
+      "id": "0.1",
+      "stage": "0",
+      "lane": "A",
+      "name": "Prepare the test build",
+      "status": "waiting",
+      "updated": null,
+      "pr": null,
+      "note": ""
+    },
+    {
+      "id": "1.1",
+      "stage": "1",
+      "lane": "A",
+      "name": "SRS-1 step 1",
+      "status": "waiting",
+      "updated": null,
+      "pr": null,
+      "note": ""
+    },
+    {
+      "id": "1.2",
+      "stage": "1",
+      "lane": "B",
+      "name": "SRS-2 step 1",
+      "status": "waiting",
+      "updated": null,
+      "pr": null,
+      "note": ""
+    }
+  ]
+}
