@@ -7,7 +7,7 @@ export const positionAdvice = (shapeType) => `
 export const parentAdvice = (shapeType) => `
   REMEMBER:
   use parentId to place the ${shapeType} inside a board, group, or component.
-  use parentIndex to define the index at which the ${shapeType} will be inserted in the parent, higher values appear on top of lower values.
+  use parentIndex to define the index at which the ${shapeType} will be inserted in the parent, higher values appear on top of lower values and a value past the end means on top. In a flex or grid board it is the place in the flow, and a value past the end means last.
 `;
 
 export const textPropertiesAdvice = `

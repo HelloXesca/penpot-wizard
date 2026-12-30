@@ -1,4 +1,4 @@
-import { pathCommandsToSvgString, curateShapeOutput, removeCreated, applyPendingIndexes } from '../utils';
+import { pathCommandsToSvgString, curateShapeOutput, removeCreated } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape, writeReport } from './helpers';
 
@@ -40,8 +40,6 @@ export function handleDrawShape(payload) {
         setParamsToShape(newShape, params);
       }
     }
-
-    if (newShape.parent) applyPendingIndexes(newShape.parent);
 
     const report = writeReport('Shape drawn', newShape, params);
     return {

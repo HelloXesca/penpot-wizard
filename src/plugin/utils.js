@@ -74,105 +74,10 @@ export function pathCommandsToSvgString(commands) {
   }).join(' ');
 }
 
-/**
- * Properties that can be copied from a shape to a board
- */
-const COPYABLE_BOARD_PROPERTIES = [
-  'name',
-  'x',
-  'y',
-  'rotation',
-  'flipX',
-  'flipY',
-  'borderRadius',
-  'opacity',
-  'blendMode',
-  'fills',
-  'strokes',
-  'shadows',
-  'blur',
-];
-
-/**
- * Converts any shape to a board while preserving its properties and children.
- * This is useful when you need to apply flex or grid layouts to shapes that
- * don't support addFlexLayout/addGridLayout methods (like groups).
- * 
- * @param shape - The shape to convert to a board
- * @returns The new board with the same properties and children
- * 
- * @example
- * ```js
- * const group = penpot.currentPage?.getShapeById(groupId);
- * const board = convertToBoard(group);
- * // Now you can add flex/grid layout to the board
- * board.addFlexLayout();
- * ```
- */
-export function convertToBoard(shape) {
-  if (!shape) {
-    throw new Error('Shape is required for conversion to board');
-  }
-
-  // If it's already a board, return it as-is
-  if (shape.type === 'board') {
-    return shape;
-  }
-
-  // Store original properties
-  const originalProps = {};
-  for (const key of COPYABLE_BOARD_PROPERTIES) {
-    if (shape[key]) {
-      originalProps[key] = shape[key];
-    }
-  }
-
-  // Store original dimensions
-  const _width = shape.width;
-  const _height = shape.height;
-
-  // Get the parent before we modify anything
-  const parent = shape.parent;
-
-  // Get children if the shape has any (groups have children)
-  const children = shape.children ? [...shape.children] : [];
-
-  // Create new board
-  const board = penpot.createBoard();
-  if (!board) {
-    throw new Error('Failed to create board');
-  }
-
-  // Copy properties to board
-  for (const [key, value] of Object.entries(originalProps)) {
-    if (value !== undefined) {
-      board[key] = value;
-    }
-  }
-
-  // Move children to the new board (if any)
-  for (const child of children) {
-    board.appendChild(child);
-  }
-
-  // If the original shape had a parent, the board takes its place there
-  if (parent && parent.appendChild) {
-    putAt(parent, board, shape.parentIndex);
-  }
-
-  board.horizontalSizing = 'auto';
-  board.verticalSizing = 'auto';
-  
-  // Remove the original shape
-  shape.remove();
-
-  return board;
-}
-
 // ---------- SRS-10 FR-1.9: where a shape lands in its parent ----------
 // parentIndex and setParentIndex count from the back. Without penpot.flags.naturalChildOrdering (the
 // default outside scripts, and what api.* calls use) appendChild adds at the back and insertChild
-// counts from the front, so neither is used for a place in the stack. Flex boards always count that way.
+// counts from the front (flex boards always do), so the place is always set with setParentIndex.
 
 const inLayout = (parent) => !!(parent?.flex || parent?.grid);
 
@@ -183,30 +88,19 @@ export function putAt(parent, shape, index) {
 }
 
 /**
- * In a board without layout, a group or the page: at parentIndex `index`, on top without one (a shape
- * already there stays). In a flex or grid board: `index` is the place in the flow, last without one.
+ * In a board without layout, a group or the page: at parentIndex `index`, on top without one. In a
+ * flex or grid board: `index` is the place in the flow, last without one. A shape already there stays
+ * without an index. An index past the end is the end; nothing is kept for later.
  */
 export function placeInParent(parent, shape, index) {
   const wanted = typeof index === 'number';
-  if (inLayout(parent)) {
-    const count = parent.children?.length ?? 0;
-    parent.insertChild(wanted ? Math.min(index, count) : count, shape);
-    return;
-  }
-  if (!wanted && shape.parent && shape.parent.id === parent.id) return;
-  parent.appendChild(shape);
-  shape.setParentIndex(wanted ? index : parent.children.length - 1);
-}
-
-/**
- * A parentIndex past the end is kept on the shape and set again as siblings arrive, lowest first.
- */
-export function applyPendingIndexes(parent) {
-  const pending = Array.from(parent.children ?? [])
-    .map((child) => ({ child, index: child.getPluginData('zIndex') }))
-    .filter(({ index }) => index !== '' && index !== null);
-  if (!inLayout(parent)) pending.sort((a, b) => Number(a.index) - Number(b.index));
-  for (const { child, index } of pending) child.setParentIndex(Number(index));
+  const here = !!shape.parent && shape.parent.id === parent.id;
+  if (here && !wanted) return;
+  const last = (parent.children?.length ?? 0) - (here ? 1 : 0); // the last place, with the shape in
+  const place = wanted ? Math.max(0, Math.min(index, last)) : last;
+  if (!here) parent.appendChild(shape);
+  // in a layout the flow runs from the front, the highest parentIndex
+  shape.setParentIndex(inLayout(parent) ? last - place : place);
 }
 
 /**

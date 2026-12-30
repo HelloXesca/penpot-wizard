@@ -1091,3 +1091,18 @@ describe('SRS-24 AC-48 Ignore and Show on a group of Page check (FR-11.4)', () =
     expect(listed()).toEqual([])
   })
 })
+
+describe('SRS-15 FR-5.1: a change in what was cut is a change', () => {
+  it('SRS-15 FR-5.1: the same listed findings with other cut ones give a new result', async () => {
+    const cut = (key) => ({ dropped: 1, cut: [{ rule: 'B-1', level: 'warning', key }] })
+    let over = cut('x1')
+    store.setLintRunner(async (req) => reply(req, over))
+    await store.checkAgain()
+    const first = store.$beautyLint.get().result
+    await store.checkAgain()
+    expect(store.$beautyLint.get().result).toBe(first)
+    over = cut('x2')
+    await store.checkAgain()
+    expect(store.$beautyLint.get().result.cut[0].key).toBe('x2')
+  })
+})

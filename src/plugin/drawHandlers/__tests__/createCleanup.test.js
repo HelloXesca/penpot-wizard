@@ -198,6 +198,7 @@ describe('SRS-10 FR-1.8: no false alarm, and no missed refusal', () => {
     ['the family without spaces or capitals', {}, { fontFamily: 'Source Sans Pro' }],
     ['a font given by id', { fontFamily: 'Other', fontId: 'f1' }, { fontFamily: 'Asked', fontId: 'f1' }],
     ['mixed font', { fontFamily: 'mixed' }, { fontFamily: 'Asked' }],
+    ['a font id on mixed text', { fontId: 'mixed' }, { fontId: 'f1' }],
     ['mixed fills', { fills: 'mixed' }, { fills: [{ fillColor: '#000000' }] }],
     ['a library colour', { fills: [{ fillColor: '#111111' }] }, { fills: [{ libraryColorId: 'c1', fillColor: '#222222' }] }],
     ['a short hex colour', { fills: [{ fillColor: '#aabbcc' }] }, { fills: [{ fillColor: '#ABC' }] }],
