@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-23
 **Title:** One search for the design assets in a project (components, colours, typography, tokens and skills, then screens), across the open file and its connected libraries
-**Version:** 0.7
-**Status:** Approved by the product owner on 25 December 2026 (v0.4). In implementation. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-10 were made by the product owner (D-1, D-6 to D-10 in a voice call on 24 December 2026; D-2, D-3 and D-4 confirmed in writing). D-11 was confirmed in writing on 25 December 2026. D-5 is a fact. D-12 is proposed and not decided (§8). D-13 was decided by the product owner in writing on 29 December 2026. Version 0.4 applies the third review. Version 0.5 records the automatic measurements of 29 December 2026 (§7.2) and corrects the text they disproved (FR-2.8 to FR-2.10, §7); the product owner has not reviewed it yet. Version 0.6 applies D-13: comments and library lists are read in the background (FR-2.3, FR-2.4, FR-2.6, FR-2.8, FR-2.10 to FR-2.12, NFR-1, AC-2, AC-17, AC-19). Version 0.7 records all six groups of checks on a real design file (§7.3), corrects FR-2.9 and §7 on the revision number, and adds to FR-2.10 how comments are read. The product owner has not reviewed versions 0.5 to 0.7.
+**Version:** 0.8
+**Status:** Approved by the product owner on 25 December 2026 (v0.4). In implementation. Formal model written and checked (§10). Decisions D-1 to D-4 and D-6 to D-10 were made by the product owner (D-1, D-6 to D-10 in a voice call on 24 December 2026; D-2, D-3 and D-4 confirmed in writing). D-11 was confirmed in writing on 25 December 2026. D-5 is a fact. D-12 is proposed and not decided (§8). D-13 was decided by the product owner in writing on 29 December 2026. Version 0.4 applies the third review. Version 0.5 records the automatic measurements of 29 December 2026 (§7.2) and corrects the text they disproved (FR-2.8 to FR-2.10, §7). Version 0.6 applies D-13: comments and library lists are read in the background (FR-2.3, FR-2.4, FR-2.6, FR-2.8, FR-2.10 to FR-2.12, NFR-1, AC-2, AC-17, AC-19). Version 0.7 records all six groups of checks on a real design file (§7.3), corrects FR-2.9 and §7 on the revision number, and adds to FR-2.10 how comments are read. Version 0.8 records step 2 part 1: the three tools are renamed and serve `/skills` only (§11). It also records two approvals the product owner gave in writing on 29 December 2026: the rule changes of versions 0.5 to 0.7, and D-14 (the path of comments). The product owner has not reviewed the text on step 2 part 1 yet.
 **Last updated:** 2026-12-29
 **Repositories:** plugin `penpot-wizard` (this SRS, the formal model, the search code, the E2E checks)
 **Depends on:** SRS-8 (skill storage and the rule that each agent sees only its own skills), SRS-10 (library tools and the composite tools)
@@ -91,7 +91,7 @@ Comments are in scope: all comments are indexed, including other people's (D-7).
 
 ### 5.1 Tools
 
-- **FR-1.1** Agents use one set of three tools, `glob`, `grep` and `read`, over the virtual tree `/project/` (the open file), `/libraries/<name>/` (each connected library) and `/skills/` (the agent's own skills). They replace the skill-only tools for every agent (D-1). Calls to the old names (`skill-glob`, `skill-grep`, `skill-read`) keep working and go to the new tools, so skills written by users run unchanged. Two libraries with the same name get different paths (FR-1.8).
+- **FR-1.1** Agents use one set of three tools, `glob`, `grep` and `read`, over the virtual tree `/project/` (the open file), `/libraries/<name>/` (each connected library) and `/skills/` (the agent's own skills). They replace the skill-only tools for every agent (D-1). Calls to the old names (`skill-glob`, `skill-grep`, `skill-read`) keep working and go to the new tools, so skills written by users run unchanged. Two libraries with the same name get different paths (FR-1.8). A call made with an old name that passes the input check is stored and shown in the chat under the new name. While an agent has no visible skills the tools are hidden from it, as in SRS-8 FR-6.5, under either name (until step 3).
 - **FR-1.2** The tools are read-only. They change nothing in Penpot.
 - **FR-1.3** Every result is capped at today's skill-tool limits: 200 paths (`glob`), 100 matches (`grep`), 400 lines (`read`), and 24,000 characters for any result. A capped result says it was capped and how to narrow the search. A cap does not change the status, and a capped result is never presented as "nothing else exists".
 - **FR-1.4** The summary given to each agent turn is at most 1,000 characters (to confirm in AC-9), however many components the file holds. It gives counts and the main groups.
@@ -110,7 +110,7 @@ Comments are in scope: all comments are indexed, including other people's (D-7).
 | Token | `tokens/<set>/<name>.md` | `/project/tokens/light/color.action.primary.md` |
 | Screen (open file only) | `pages/<page>/<board>.md`, one file per top-level board | `/project/pages/Checkout/Payment.md` |
 | Layers outside any board (open file only) | `pages/<page>/_loose layers.md` | `/project/pages/Checkout/_loose layers.md` |
-| Comment thread (open file only) | `comments/<page>/<thread number>.md` | `/project/comments/Checkout/12.md` |
+| Comment thread (open file only) | `comments/<thread number>.md`, with the page in the file when Penpot tells it (D-14) | `/project/comments/12.md` |
 
   Skills keep today's paths, `/skills/<name>/...`.
   - **Folders:** a "/" in an asset's Penpot path, or in a token set name, makes a folder. Spaces around it are removed.
@@ -355,7 +355,7 @@ Median time per part: components 57 to 60 ms, comments 210 to 440 ms, library li
 | All zeros | The thread is on empty canvas. Its page cannot be known |
 | Empty | The thread is on a board that is not on that page: another page, or a deleted board |
 
-Calling it on all 8 pages at the same time, to find the page of every thread on a board, took 6 and 14 s. **Open point:** FR-1.8 gives comments the path `comments/<page>/<thread number>.md`. That path cannot be built for threads on empty canvas, and for the others it costs one call per page. To decide before comments are built (§11, step 4).
+Calling it on all 8 pages at the same time, to find the page of every thread on a board, took 6 and 14 s. Until version 0.7, FR-1.8 gave comments the path `comments/<page>/<thread number>.md`. That path cannot be built for threads on empty canvas, and for the others it costs one call per page. D-14 changes it.
 
 **Reads, before and after the checks were fixed.** "Before" is the version that read every thread once per page and timed libraries, comments and lists together. "After" ran twice, with five reads in each run (one for the first read).
 
@@ -398,7 +398,7 @@ Calling it on all 8 pages at the same time, to find the page of every thread on 
 
 ## 8. Decisions
 
-**How these were recorded.** D-1 and D-6 to D-10 were decided by the product owner in a voice call on 24 December 2026, and D-2, D-3 and D-4 were confirmed in writing the same day. D-11 was confirmed in writing on 25 December 2026. D-12 is a proposal that the product owner has not decided. D-13 was added on 29 December 2026 from the measurements in §7.2 and decided in writing the same day.
+**How these were recorded.** D-1 and D-6 to D-10 were decided by the product owner in a voice call on 24 December 2026, and D-2, D-3 and D-4 were confirmed in writing the same day. D-11 was confirmed in writing on 25 December 2026. D-12 is a proposal that the product owner has not decided. D-13 was added on 29 December 2026 from the measurements in §7.2 and decided in writing the same day. D-14 was added and decided in writing on 29 December 2026.
 
 | ID | Decision | Status | Chosen | Still open |
 |---|---|---|---|---|
@@ -414,13 +414,14 @@ Calling it on all 8 pages at the same time, to find the page of every thread on 
 | D-10 | Target for component reuse | Decided | C: no target; measure the baseline and report | Nothing |
 | D-11 | Library freshness | Decided | (a): re-read every connected library at the start of each turn. Component fields measured well under 1 s for 2,600 components (§7.1) | A library of more than 724 real components |
 | D-12 | Does an answer mention the 3 to 4 s gap after a user's own edit (FR-2.3) | **Proposed** | Proposal: no. A label would appear on every answer, for a rare case. The alternative is "as of the last save" on every answer | The product owner's decision |
-| D-13 | The turn-start check does not always finish in 1 s (§7.2) | Decided | (c): comments and library lists are read in the background, outside the limit | The 10 s in FR-2.10, a placeholder. Measured on 20 threads: about 1 s (§7.3) |
+| D-13 | The turn-start check does not always finish in 1 s (§7.2) | Decided | (c): comments and library lists are read in the background, outside the limit | The 10 s in FR-2.10, a placeholder. Measured on 20 threads: about 1 s (§7.3). To test with a few hundred threads in step 4 |
+| D-14 | The path of a comment, because Penpot does not always tell its page (§7.3) | Decided | `comments/<thread number>.md` for every comment. The file shows the page when Penpot tells it | Nothing |
 
 **Still open before build:** D-12. The build can start with the proposal, because changing it later is one line of text in each answer. The runs in §11, step 1 come before step 3. D-3 still needs the threshold from the AC-6 trial, which does not block the build.
 
 ### 8.1 Notes on the decisions
 
-**D-1, effect on existing skills.** Thirteen built-in skill files (`icon-libraries` and `design-styles`) and the text agents get about skills (`src/skills/resolve.js`) name `skill-glob`, `skill-grep` or `skill-read`. We update those. Skills written by users or teams may name them too, and we cannot edit those. Editing a skill stored in a file also makes each user review it again (SRS-8). Calls to the old names keep working and go to the new tools, so existing skills run unchanged (FR-1.1, tested in AC-15). Agents are only shown the new names.
+**D-1, effect on existing skills.** Thirteen built-in skill files (`icon-libraries` and `design-styles`) and the text agents get about skills (`src/skills/resolve.js`) name `skill-glob`, `skill-grep` or `skill-read`. We update those. Skills written by users or teams may name them too, and we cannot edit those. Editing a skill stored in a file also makes each user review it again (SRS-8). Calls to the old names keep working and go to the new tools, so existing skills run unchanged (FR-1.1, tested in AC-15). Agents are only shown the new names. How: a repair step maps an old name to the new tool before the call is run (`src/skills/agentSkills.js`). The old names are not registered as tools.
 
 **D-2, when browser storage becomes the better default.** If the full first build measured in AC-2 is longer than 30 s (a placeholder), a user who reloads often would work with partial answers much of the time. Browser storage would then be the better default. It does not remove the need to re-read: changes made while the plugin was closed are not reported, so a stored index starts as "may be out of date". The user gets fuller partial answers sooner, not complete ones. NFR-3 and the D-6 text would also have to say that design text is stored on the computer.
 
@@ -460,6 +461,8 @@ Chosen: **(a)**. The condition was a check under about 1 s for all connected lib
 | (c) Read the comments and lists in the background, outside the limit | The turn starts fast. A search early in the turn is `partial` until they arrive |
 
 Chosen: **(c)**. The turn waits only for the libraries, which are fast. The cost is that a search in the first second or two of a turn is often `partial`, because of comments or lists. An agent about to create an asset waits once (FR-2.11), so the user should rarely notice.
+
+**D-14, the path of a comment.** The thread number is unique in the file, so the path works for every comment and does not change when a board is moved or a page is renamed. The cost is that agents cannot list the comments of one page by path.
 
 ## 9. Acceptance criteria
 
@@ -508,7 +511,7 @@ Covered in part only:
 
 ### 10.2 Not covered (not formalized)
 
-- FR-1.1 to FR-1.6 (tool shape, old tool names, read-only, caps, counts per source, summary size, empty results): interface and size rules, checked by AC-8, AC-9, AC-15 and AC-16.
+- FR-1.1 to FR-1.6 (tool shape, old tool names, read-only, caps, counts per source, summary size, empty results): interface and size rules, checked by AC-8, AC-9, AC-15 and AC-16. FR-1.1 for `/skills` (part 1) is checked by `src/assets/__tests__/srs8.skills.integration.test.js` (old and new names, stream and generate) and `src/skills/__tests__/skillFs.test.js`; the `/project` and `/libraries` parts of AC-15, and AC-16, are not checked yet.
 - FR-1.7 to FR-1.10 (order, paths, `read` output, where it runs): checked by AC-16 and AC-18.
 - FR-2.5 (no index update inside a write, and the catch-up limit): only the late-change rule is modelled. The rest is timing, checked by AC-2 and AC-3.
 - FR-2.7 (agent behaviour after a partial search): model behaviour, checked by hand in AC-14.
@@ -561,9 +564,14 @@ All five witnesses are reached with the same bounds: a `complete` answer, an ans
 
 Bounds: 20,000 sampled traces of up to 30 steps. This is a bounded random check, not an exhaustive one. It is evidence, not proof.
 
+Re-run, 29 December 2026, version 0.8 (step 2 part 1, no change to the model), Quint 0.33.0:
+
+- `npm run test:formal:srs23` (20,000 samples, 30 steps): typecheck passed; `all_inv` had no violation (trace length 31). The mutants and witnesses were not re-run.
+- `npm run test:formal:srs8` (the skills and file storage models, 5,000 samples, 25 steps each; only comments changed): both typechecks passed; `all_inv` had no violation in either. It covers SRS-8 requirements, not the SRS-23 ones.
+
 ## 11. Implementation notes
 
-Step 1 is in progress. Build order:
+Step 1 is in progress; step 2 part 1 is done. Build order:
 
 1. Add the T-1 to T-5 checks to the E2E harness, so that §7.1 can be repeated. Then run what is missing, with timed prototypes.
 
@@ -577,8 +585,10 @@ Step 1 is in progress. Build order:
 
    Already known: `contentsave` misses other people's edits, there is no library event, and Penpot refuses a 301-character note. Measure the AC-6 baseline (D-10 is report only).
 2. Shared tools `glob`, `grep`, `read` over `/skills` (moving over from the skill-only tools, D-1) and `/project` (components, colours, typography, tokens).
+
+   **Status, 29 December 2026, part 1 done:** `glob`, `grep` and `read` replace the skill-only tools for every agent, over `/skills` only. Project search is still not given to agents. A call on `/project` or `/libraries`, in any letter case, fails with "not available yet" and says this does not mean the asset is missing. A pattern that reaches these roots only through braces or wildcards (for example `/{project,libraries}/**`) is not refused: it gets an empty result that says they are not available yet. A missing file says that `read` covers skills only. An empty `glob` or `grep` result names what was searched, and `grep` says so when no skill file was searched. A capped `glob` says how many more files `/skills` has (FR-1.6). Deferred: `/project` and `/libraries` (part 2); the count for a capped `grep` (FR-1.6); main groups on an empty result (FR-1.5); order of sources (FR-1.7). No change to the formal model: FR-1.1 is not formalized (§10.2).
 3. Per-source index with dirty flags, and the status on every answer (FR-2.1 to FR-2.7, FR-2.9, FR-2.11 to FR-2.13), with the progress line, notices and privacy text (FR-5.1 to FR-5.4). Agents do not get project search before these exist.
-4. Connected libraries with the turn-start check (FR-2.8, D-11) and the background read (FR-2.10, D-13), then screens and layers, and comments (D-7). First decide the path of comments whose page is not known (§7.3).
+4. Connected libraries with the turn-start check (FR-2.8, D-11) and the background read (FR-2.10, D-13), then screens and layers, and comments (D-7, D-14). Time the background read on a file with a few hundred comments: at about 0.2 s per thread, 6 at a time, 300 threads would reach the 10 s limit (an estimate), and then every answer about that file would be `partial`.
 5. Annotation limit change to 300 (FR-4.1) and existing long notes (D-9).
 
 Any implementation bigger than a few lines follows the four-role pattern in `CLAUDE.md`.

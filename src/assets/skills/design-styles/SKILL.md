@@ -10,7 +10,7 @@ agents: designer, web-projects-director, penpot-wizard
 
 ## How to use it
 
-1. Choose a style from the list below by what the brief is for. To search by keyword, grep the `tags:` and `use-when:` lines, for example `skill-grep` with pattern `tags:.*(luxury|premium)` and path `/skills/design-styles/styles`.
+1. Choose a style from the list below by what the brief is for. To search by keyword, grep the `tags:` and `use-when:` lines, for example `grep` with pattern `tags:.*(luxury|premium)` and path `/skills/design-styles/styles`.
 2. Read only the chosen style's file (and a second one if you are comparing). Each file has: Intent, Palettes, Rules, Typography, Layout, Accessibility, Icon libraries and Imagery.
 3. Use one of its palettes as given, its font families, and its rules. Name the style and palette you used in your answer.
 

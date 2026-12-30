@@ -16,5 +16,5 @@ Regular and solid UI icons, plus a set of brand logos. Licence CC BY 4.0: credit
 
 ## Drawing an icon
 
-1. Find the name: `skill-grep` with a word (for example `arrow`) and the path `names/boxicons-<style>.txt`, or call `get-icon-list` with libraryId `boxicons` and the style id.
+1. Find the name: `grep` with a word (for example `arrow`) and the path `names/boxicons-<style>.txt`, or call `get-icon-list` with libraryId `boxicons` and the style id.
 2. Draw it with `draw-icon` (libraryId `boxicons`, styleId, iconName). Use the name exactly as listed.

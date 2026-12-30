@@ -6,7 +6,7 @@ import { AGENT_TOOL_IDS, COMMON_AGENT_INSTRUCTIONS } from '@/assets/tools/agents
 import { $isConnected } from '@/stores/settingsStore';
 import { createModelInstance } from '@/utils/modelUtils';
 import { getTurnModelId, getTurnSkills } from '@/stores/streamingMessageStore';
-import { skillCallSettings } from '@/skills/agentSkills';
+import { skillCallSettings, repairLegacySkillToolCall } from '@/skills/agentSkills';
 import { SKILL_TOOL_IDS } from '@/skills/toolIds';
 import { getToolsByIds } from '@/stores/toolsStore';
 import { createCodeModeTools } from '@/assets/tools/codeModeTools';
@@ -86,6 +86,8 @@ export const createAgentInstance = ({ instructions, tools, maxSteps, agentId }) 
   instructions,
   tools,
   stopWhen: stepCountIs(maxSteps ?? DEFAULT_MAX_STEPS),
+  // SRS-23 FR-1.1: old skill tool names (saved skills, user skills) run the new tools.
+  experimental_repairToolCall: repairLegacySkillToolCall,
   // SRS-8 FR-6.1, FR-6.5: skills listed and loaded for this agent come from the turn snapshot, so
   // agents are never rebuilt when skills change.
   prepareCall: (args) => ({
@@ -95,7 +97,7 @@ export const createAgentInstance = ({ instructions, tools, maxSteps, agentId }) 
   }),
 });
 
-/** SRS-8 FR-6.5: the skill file system tools, in every agent's toolset. */
+/** SRS-8 FR-6.5: the file tools (glob, read, grep), in every agent's toolset. */
 export const withSkillTools = (tools) => {
   const out = { ...tools };
   for (const t of getToolsByIds(SKILL_TOOL_IDS)) if (t.instance) out[t.id] = t.instance;

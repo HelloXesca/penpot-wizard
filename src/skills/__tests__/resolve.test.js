@@ -234,6 +234,13 @@ describe('SRS-8 AC-3: listing text (FR-6.1, FR-6.2, FR-8.2, FR-8.5)', () => {
   });
 });
 
+describe('SRS-23 D-1: the preamble names the new tool', () => {
+  it('SRS-23 D-1 says to use the read tool, and no old name', () => {
+    expect(SKILLS_PREAMBLE).toContain('with the read tool')
+    expect(SKILLS_PREAMBLE).not.toMatch(/skill-(glob|grep|read)/)
+  })
+})
+
 describe('SRS-8 FR-6.6: /name', () => {
   const w = [sk('personal', 'brand'), sk('builtin', 'penpot-naming')];
   it('matches only an exact winner name as the first word', () => {

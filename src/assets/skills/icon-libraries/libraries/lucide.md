@@ -14,5 +14,5 @@ Community fork of Feather. Consistent 2px stroke on a 24px grid; a safe default 
 
 ## Drawing an icon
 
-1. Find the name: `skill-grep` with a word (for example `arrow`) and the path `names/lucide-<style>.txt`, or call `get-icon-list` with libraryId `lucide` and the style id.
+1. Find the name: `grep` with a word (for example `arrow`) and the path `names/lucide-<style>.txt`, or call `get-icon-list` with libraryId `lucide` and the style id.
 2. Draw it with `draw-icon` (libraryId `lucide`, styleId, iconName). Use the name exactly as listed.

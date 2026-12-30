@@ -80,7 +80,7 @@ To add a tool: write it in the right file, add its `id` to the `toolIds` of the 
 
 ### Skills
 
-A skill is a folder with a `SKILL.md` (frontmatter with `name` and `description`, then Markdown instructions) and optional reference files, in the open Agent Skills format. Agents see each skill's name and description and open its files only when a task matches, with the read-only tools `skill-glob`, `skill-read` and `skill-grep`.
+A skill is a folder with a `SKILL.md` (frontmatter with `name` and `description`, then Markdown instructions) and optional reference files, in the open Agent Skills format. Agents see each skill's name and description and open its files only when a task matches, with the read-only tools `glob`, `read` and `grep` (called `skill-glob`, `skill-read` and `skill-grep` before; the old names still work).
 
 Skills are saved in three places: **built in** (`src/assets/skills/`, eight today), **personal** (the user's browser) or **in the file** (inside the Penpot file, for everyone who opens it). Users manage them in the **Skills** tab of Settings.
 
