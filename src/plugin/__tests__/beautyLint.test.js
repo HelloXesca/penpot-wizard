@@ -117,6 +117,8 @@ describe('SRS-15 AC-1 lintDesign', () => {
     const r = lintDesign(page([board('S', 0, 0, 500, 700, many)]), { rules: ['B-4'], maxFindings: 2 })
     expect(r.findings).toHaveLength(2)
     expect(r.dropped).toBe(3)
+    expect(r.cut.map((f) => [f.rule, f.level])).toEqual(Array(3).fill(['B-4', 'warning']))
+    expect(r.cut.every((f) => f.key && !r.findings.some((k) => k.key === f.key))).toBe(true)
     expect(r.units.find((u) => u.id === 'S').owned.warnings).toBe(5)
   })
   it('needs the fields of the rules it runs', () => {

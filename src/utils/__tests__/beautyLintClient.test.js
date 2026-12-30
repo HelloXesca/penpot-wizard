@@ -98,3 +98,13 @@ describe('SRS-16 AC-9 FR-9.5 withTree (the fingerprint and the screen of a shape
     expect(Object.keys(asked).filter((k) => !(k in plain))).toEqual(['tree'])
   })
 })
+
+describe('SRS-15 FR-5.1: runLint passes on what was cut', () => {
+  it('SRS-15 FR-5.1: the cut findings come with the reply', async () => {
+    globalThis.penpot = fakePenpot(world()).penpot
+    const r = await runLint({}, { send, options: { maxFindings: 1 } })
+    expect(r.dropped).toBeGreaterThan(0)
+    expect(r.cut).toHaveLength(r.dropped)
+    expect(r.cut[0]).toEqual({ rule: expect.any(String), level: expect.any(String), key: expect.any(String) })
+  })
+})

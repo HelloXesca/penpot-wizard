@@ -74,99 +74,57 @@ export function pathCommandsToSvgString(commands) {
   }).join(' ');
 }
 
-/**
- * Properties that can be copied from a shape to a board
- */
-const COPYABLE_BOARD_PROPERTIES = [
-  'name',
-  'x',
-  'y',
-  'rotation',
-  'flipX',
-  'flipY',
-  'borderRadius',
-  'opacity',
-  'blendMode',
-  'fills',
-  'strokes',
-  'shadows',
-  'blur',
-];
+// ---------- SRS-10 FR-1.9: where a shape lands in its parent ----------
+// parentIndex and setParentIndex count from the back. Without penpot.flags.naturalChildOrdering (the
+// default outside scripts, and what api.* calls use) appendChild adds at the back and insertChild
+// counts from the front (flex boards always do), so the place is set with setParentIndex (a grid is
+// different, see placeInParent).
+
+/** Puts shape in parent at this parentIndex, whatever the ordering flag says. */
+export function putAt(parent, shape, index) {
+  parent.appendChild(shape);
+  shape.setParentIndex(index);
+}
 
 /**
- * Converts any shape to a board while preserving its properties and children.
- * This is useful when you need to apply flex or grid layouts to shapes that
- * don't support addFlexLayout/addGridLayout methods (like groups).
- * 
- * @param shape - The shape to convert to a board
- * @returns The new board with the same properties and children
- * 
- * @example
- * ```js
- * const group = penpot.currentPage?.getShapeById(groupId);
- * const board = convertToBoard(group);
- * // Now you can add flex/grid layout to the board
- * board.addFlexLayout();
- * ```
+ * In a board without layout, a group or the page: at parentIndex `index`, on top without one. In a
+ * flex board: `index` is the place in the flow, last without one. A shape already there stays without
+ * an index. An index past the end is the end; nothing is kept for later.
+ * A grid draws each child in its cell, whatever the order, and only insertChild moves cells: it is
+ * left as it was, and layoutCell sets the cell.
  */
-export function convertToBoard(shape) {
-  if (!shape) {
-    throw new Error('Shape is required for conversion to board');
+export function placeInParent(parent, shape, index) {
+  const wanted = typeof index === 'number';
+  const here = !!shape.parent && shape.parent.id === parent.id;
+  if (here && !wanted) return;
+  if (parent.grid) {
+    if (here) shape.setParentIndex(index); // the layer order only: insertChild would leave a cell empty
+    else parent.insertChild(wanted ? index : (parent.children?.length ?? 0), shape);
+    return;
   }
+  const last = (parent.children?.length ?? 0) - (here ? 1 : 0); // the last place, with the shape in
+  const place = wanted ? Math.max(0, Math.min(index, last)) : last;
+  if (!here) parent.appendChild(shape);
+  // in a flex board the flow runs from the front, the highest parentIndex
+  shape.setParentIndex(parent.flex ? last - place : place);
+}
 
-  // If it's already a board, return it as-is
-  if (shape.type === 'board') {
-    return shape;
+/**
+ * SRS-10 FR-1.8: removes a shape a failed create left behind (only one that call created). Returns
+ * what to add to the failure: nothing, or the id of the shape that stayed. Penpot can ignore a
+ * remove() without an error (spike S-2), so it reads back.
+ */
+export function removeCreated(shape) {
+  if (!shape) return {};
+  // read now: after remove() the old object's id is "", and getShapeById("") throws
+  const { id } = shape;
+  try {
+    shape.remove();
+    if (!penpot.currentPage?.getShapeById(id)) return {};
+  } catch {
+    // reported below
   }
-
-  // Store original properties
-  const originalProps = {};
-  for (const key of COPYABLE_BOARD_PROPERTIES) {
-    if (shape[key]) {
-      originalProps[key] = shape[key];
-    }
-  }
-
-  // Store original dimensions
-  const _width = shape.width;
-  const _height = shape.height;
-
-  // Get the parent before we modify anything
-  const parent = shape.parent;
-
-  // Get children if the shape has any (groups have children)
-  const children = shape.children ? [...shape.children] : [];
-
-  // Create new board
-  const board = penpot.createBoard();
-  if (!board) {
-    throw new Error('Failed to create board');
-  }
-
-  // Copy properties to board
-  for (const [key, value] of Object.entries(originalProps)) {
-    if (value !== undefined) {
-      board[key] = value;
-    }
-  }
-
-  // Move children to the new board (if any)
-  for (const child of children) {
-    board.appendChild(child);
-  }
-
-  // If the original shape had a parent, add the board to that parent
-  if (parent && parent.appendChild) {
-    parent.appendChild(board);
-  }
-
-  board.horizontalSizing = 'auto';
-  board.verticalSizing = 'auto';
-  
-  // Remove the original shape
-  shape.remove();
-
-  return board;
+  return { shapeId: id, note: ` The shape it created could not be removed: ${id}.` };
 }
 
 const idOf = (s) => (s && typeof s === 'object' && s.id != null ? s.id : undefined);

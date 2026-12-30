@@ -246,8 +246,12 @@ export function handleCommentIssues(payload) {
     const page = pp().currentPage;
     const board = page.getShapeById(boardId);
     if (!board || board.type !== 'board') return fail(`Board ${boardId} not found on page "${page.name}".`);
-    const check = handleCheckLayout({ shapeId: boardId });
+    const check = await handleCheckLayout({ shapeId: boardId });
     if (!check.success) return check;
+    // SRS-15 FR-1.6: old sizes would pin wrong comments
+    if (check.payload.layoutSettled === false) {
+      return fail('Penpot had not finished the layout, so no comments were added. Try again.', { layoutSettled: false });
+    }
     const issues = Array.from(check.payload.issues ?? []);
     const pinned = [];
     for (const issue of issues.slice(0, MAX_ISSUE_THREADS)) {

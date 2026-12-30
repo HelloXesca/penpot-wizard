@@ -2,9 +2,9 @@
 
 **Document ID:** SRS-29
 **Title:** Hide Diagnosis, Conversation history and New conversation in the chat header while Settings is open
-**Version:** 0.3
+**Version:** 0.4 (FR-3.3: focus after opening a conversation)
 **Status:** Approved for implementation by the product owner on 28 December 2026 (D-1: right corner). Implemented on 29 December 2026, on `develop`. Not yet checked in a real browser or inside Penpot (§6). Formal model written and checked (§8)
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 **Author:** drafted by an AI agent for the product owner
 **Depends on:** SRS-19 (header buttons, one panel at a time)
 **Amends:** SRS-19 FR-1.1: the Diagnosis button is not shown while Settings is open. SRS-19 FR-2.3 stays as it is in the stores, but the header no longer offers a way to go straight from Settings to another panel.
@@ -48,7 +48,7 @@ Read in the code on 28 December 2026, before this change.
 
 - **FR-3.1** While Settings, Conversation history or Diagnosis is open, the page behind it SHALL be inert. The dialog that stops a running answer stays usable.
 - **FR-3.2** Delete conversation SHALL ask first: "Delete this conversation? It cannot be undone." with Delete and Cancel. Cancel and Escape keep the conversation and return the focus to the button.
-- **FR-3.3** A recent conversation SHALL be a button, so it opens by keyboard as well as by pointer.
+- **FR-3.3** A recent conversation SHALL be a button, so it opens by keyboard as well as by pointer. After a conversation is opened from the history panel, also after confirming the stop of an answer being written, the panel closes and the focus is in the message box.
 
 ## 5. Non-functional requirements
 

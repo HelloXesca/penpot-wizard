@@ -82,14 +82,31 @@ describe('comments (FR-10)', () => {
     board.name = 'Card'
     board.fills = [{ fillColor: '#FFFFFF', fillOpacity: 1 }]
     const text = fake.penpot.createText('Title')
-    board.appendChild(text)
     const cover = fake.penpot.createRectangle()
     cover.fills = [{ fillColor: '#000000', fillOpacity: 1 }]
+    // without natural ordering appendChild adds at the back: the text goes under the cover
     board.appendChild(cover)
+    board.appendChild(text)
     const r = await call(Q.COMMENT_ISSUES, { boardId: board.id })
     expect(r.success).toBe(true)
     expect(r.payload.pinned.length).toBeGreaterThan(0)
     expect(fake.threads(page1()).every((t) => t.comments[0].content.startsWith('AI Wizard: '))).toBe(true)
+  })
+  it('SRS-10 FR-10.6: comment-issues pins nothing while Penpot has not finished the layout', async () => {
+    const board = fake.penpot.createBoard()
+    board.name = 'Card'
+    board.fills = [{ fillColor: '#FFFFFF', fillOpacity: 1 }]
+    const text = fake.penpot.createText('Title')
+    const cover = fake.penpot.createRectangle()
+    cover.fills = [{ fillColor: '#000000', fillOpacity: 1 }]
+    // without natural ordering appendChild adds at the back: the text goes under the cover
+    board.appendChild(cover)
+    board.appendChild(text)
+    fake.penpot.waitForLayoutUpdate = () => Promise.reject(new Error('timeout'))
+    const r = await call(Q.COMMENT_ISSUES, { boardId: board.id })
+    expect(r.success).toBe(false)
+    expect(r.message).toMatch(/no comments were added.*try again/i)
+    expect((await call(Q.LIST_COMMENTS, {})).payload.threads).toHaveLength(0)
   })
 
   it('a missing comment permission becomes an instruction (FR-15.2)', async () => {

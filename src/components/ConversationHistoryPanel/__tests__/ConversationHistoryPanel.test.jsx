@@ -18,6 +18,7 @@ const actions = await import('@/stores/conversationActionsStore')
 const streaming = await import('@/stores/streamingMessageStore')
 const { $conversationsMetadata } = await import('@/stores/conversationsMetadataStore')
 const { default: Panel } = await import('../ConversationHistoryPanel')
+const { closeConversationHistoryPanel } = await import('@/stores/conversationHistoryPanelStore')
 
 let container
 let root
@@ -46,6 +47,24 @@ afterEach(() => {
 afterAll(() => new Promise((r) => setTimeout(r, 1100)))
 
 describe('SRS-29 FR-3 the Conversation history panel', () => {
+  it('SRS-29 FR-3.3: after opening a conversation the focus is in the message box', async () => {
+    const box = document.createElement('textarea')
+    box.setAttribute('data-message-box', '')
+    document.body.appendChild(box)
+    actions.trySetActiveConversation.mockReturnValueOnce(true)
+    click(rows()[0])
+    const dialog = body().querySelector('[role="dialog"]')
+    act(() => {
+      for (const type of ['animationend', 'webkitAnimationEnd']) dialog.dispatchEvent(new Event(type, { bubbles: true }))
+    })
+    // not in the same frame: the page behind the panel is still inert then
+    expect(document.activeElement).not.toBe(box)
+    await act(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    expect(document.activeElement).toBe(box)
+    box.remove()
+    closeConversationHistoryPanel()
+  })
+
   it('SRS-29 FR-3.2: Delete conversation asks first; Cancel keeps it, Delete removes it', () => {
     click(trash()[0])
     expect(body().querySelector('[role="alertdialog"]').textContent).toContain('Delete this conversation? It cannot be undone.')

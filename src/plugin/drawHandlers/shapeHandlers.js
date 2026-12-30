@@ -1,6 +1,6 @@
-import { pathCommandsToSvgString, curateShapeOutput } from '../utils';
+import { pathCommandsToSvgString, curateShapeOutput, removeCreated } from '../utils';
 import { PenpotShapeType } from '../../types/types';
-import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape } from './helpers';
+import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape, writeReport } from './helpers';
 
 export function handleDrawShape(payload) {
   const { shapeType, params } = payload;
@@ -41,29 +41,24 @@ export function handleDrawShape(payload) {
       }
     }
 
-    if (newShape.parent) {
-      newShape.parent.children.forEach((child) => {
-        if (child.getPluginData('zIndex') !== '' && child.getPluginData('zIndex') !== null) {
-          console.log('set zindex by pluginData: ', child.getPluginData('zIndex'), child);
-          child.setParentIndex(child.getPluginData('zIndex'));
-        }
-      });
-    }
-
+    const report = writeReport('Shape drawn', newShape, params);
     return {
       success: true,
-      message: 'Shape drawn successfully',
+      message: report.message,
       payload: {
         shape: curateShapeOutput(newShape),
+        ...report.extra,
       },
     };
   } catch (error) {
     console.error('error drawing shape:', error);
+    const { shapeId, note = '' } = removeCreated(newShape);
     return {
       success: false,
-      message: `error drawing shape ${shapeType}: ${error}`,
+      message: `error drawing shape ${shapeType}: ${error}${note}`,
       payload: {
         error: error instanceof Error ? error.message : String(error),
+        ...(shapeId && { shapeId }),
       },
     };
   }
@@ -80,11 +75,13 @@ export function handleModifyShape(payload) {
 
     shape = applyModifyParamsToShape(shape, propertiesToModify || {}, propertiesToRemove || []);
 
+    const report = writeReport('Shape modified', shape, propertiesToModify);
     return {
       success: true,
-      message: 'Shape modified successfully',
+      message: report.message,
       payload: {
         shape: curateShapeOutput(shape),
+        ...report.extra,
       },
     };
   } catch (error) {
@@ -245,13 +242,12 @@ export function handleRotateShape(payload) {
 export function handleCloneShape(payload) {
   const { shapeId, ...params } = payload;
 
+  let clonedShape;
   try {
     const shape = penpot.currentPage?.getShapeById(shapeId);
     if (!shape) {
       throw new Error(`Shape with ID ${shapeId} not found`);
     }
-
-    let clonedShape;
 
     const libraryComponent = shape.component();
     if (libraryComponent) {
@@ -268,19 +264,23 @@ export function handleCloneShape(payload) {
       setParamsToShape(clonedShape, params);
     }
 
+    const report = writeReport('Shape cloned', clonedShape, params);
     return {
       success: true,
-      message: 'Shape cloned successfully',
+      message: report.message,
       payload: {
         shape: curateShapeOutput(clonedShape),
+        ...report.extra,
       },
     };
   } catch (error) {
+    const left = removeCreated(clonedShape);
     return {
       success: false,
-      message: `error cloning shape ${shapeId}: ${error}`,
+      message: `error cloning shape ${shapeId}: ${error}${left.note ?? ''}`,
       payload: {
         error: error instanceof Error ? error.message : String(error),
+        ...(left.shapeId && { shapeId: left.shapeId }),
       },
     };
   }

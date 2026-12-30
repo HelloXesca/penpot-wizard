@@ -144,6 +144,12 @@ export function createFakePenpot10(options = {}) {
       get interactions() { return rec.interactions.map((i) => interactionView(rec, i)); },
       get rulerGuides() { return [...rec.rulerGuides]; },
       get tokens() { return {}; },
+      // a test makes a layout board with record(id).flex = {}
+      get flex() { return layoutView(rec, 'flex'); },
+      get grid() { return layoutView(rec, 'grid'); },
+      // Penpot has these only for the child of a layout board
+      get layoutChild() { const p = live(rec.parentId); return rec.layoutChild ?? (p?.flex || p?.grid ? (rec.layoutChild = {}) : undefined); },
+      get layoutCell() { const p = live(rec.parentId); return rec.layoutCell ?? (p?.grid ? (rec.layoutCell = {}) : undefined); },
       resize(w, h) { note('shape.resize'); if (writable(rec)) { rec.width = w; rec.height = h; } },
       appendChild(child) {
         note('shape.appendChild');
@@ -151,12 +157,19 @@ export function createFakePenpot10(options = {}) {
         if (!c) throw new Error('appendChild expects a shape');
         // S-2: a root of another page lands on the active page
         const target = rec.root && rec.pageId !== activePageId ? live(activePage().rootId) : rec;
-        attach(c, target);
+        // as Penpot's plugin API: childIds is bottom first; without natural ordering, or in a flex board, a
+        // child is appended at the back
+        attach(c, target, !flags.naturalChildOrdering || target.flex ? 0 : target.childIds.length);
       },
-      insertChild(i, child) { const c = recordOf(child); if (c) attach(c, rec, i); },
+      // and insertChild counts from the other end
+      insertChild(i, child) {
+        const c = recordOf(child);
+        if (c) attach(c, rec, !flags.naturalChildOrdering || rec.flex ? rec.childIds.length - i : i);
+      },
       remove() { note('shape.remove'); if (writable(rec)) removeRec(rec); },
       clone() { note('shape.clone'); return view(cloneTree(rec, live(rec.parentId)).id); },
-      setParentIndex(i) { const p = live(rec.parentId); if (p) { p.childIds = p.childIds.filter((c) => c !== rec.id); p.childIds.splice(i, 0, rec.id); } },
+      // strictIndexes: nothing may rely on what Penpot does with an index out of range
+      setParentIndex(i) { const p = live(rec.parentId); if (p && !(options.strictIndexes && (i < 0 || i >= p.childIds.length))) { p.childIds = p.childIds.filter((c) => c !== rec.id); p.childIds.splice(i, 0, rec.id); } },
       getPluginData(k) { return rec.pluginData[k] ?? ''; },
       setPluginData(k, v) { rec.pluginData[k] = String(v); },
       addInteraction(trigger, action, delay) {
@@ -234,6 +247,26 @@ export function createFakePenpot10(options = {}) {
     });
     views.set(v, rec.id);
     return v;
+  }
+
+  // flex.appendChild and grid.appendChild as Penpot's proxies, without natural ordering: the child is
+  // moved to the front (parentIndex), even when it is there already
+  function layoutView(rec, kind) {
+    const layout = rec[kind];
+    if (!layout) return null;
+    if (!layout.appendChild) {
+      Object.defineProperty(layout, 'appendChild', {
+        configurable: true,
+        value: (child, row, column) => {
+          note(`${kind}.appendChild`);
+          const c = recordOf(child);
+          if (!c) return;
+          attach(c, rec, rec.childIds.length);
+          if (kind === 'grid') c.layoutCell = { ...c.layoutCell, row, column };
+        },
+      });
+    }
+    return layout;
   }
 
   function interactionView(rec, raw) {

@@ -154,6 +154,7 @@ function Footer() {
           )}
           <textarea
             ref={textareaRef}
+            data-message-box
             value={message}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}

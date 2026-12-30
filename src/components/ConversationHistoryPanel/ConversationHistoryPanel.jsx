@@ -6,6 +6,7 @@ import { $penpotTheme } from '@/stores/penpotStore';
 import {
   $isConversationHistoryPanelClosing,
   requestCloseConversationHistoryPanel,
+  takeMessageBoxFocus,
 } from '@/stores/conversationHistoryPanelStore';
 import { getAgentById } from '@/stores/agentsStore';
 import { trySetActiveConversation } from '@/stores/conversationActionsStore';
@@ -25,13 +26,18 @@ function ConversationHistoryPanel({ isOpen, onClose }) {
   const handleAnimationEnd = () => {
     if (isClosing) {
       onClose();
+      // SRS-29 FR-3.3: the opened row goes away with the panel
+      if (takeMessageBoxFocus()) {
+        // a frame later: the page behind the panel is inert until the panel is gone
+        requestAnimationFrame(() => document.querySelector('[data-message-box]')?.focus());
+      }
     }
   };
 
   const handleConversationSelect = (conversationId) => {
     const switched = trySetActiveConversation(conversationId);
     if (switched) {
-      requestCloseConversationHistoryPanel();
+      requestCloseConversationHistoryPanel({ focusMessageBox: true });
     }
   };
 

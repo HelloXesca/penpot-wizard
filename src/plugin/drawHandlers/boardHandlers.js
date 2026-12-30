@@ -1,6 +1,6 @@
 import { curateShapeOutput } from '../utils';
 import { PenpotShapeType } from '../../types/types';
-import { applyModifyParamsToShape } from './helpers';
+import { applyModifyParamsToShape, writeReport } from './helpers';
 
 export function handleModifyBoard(payload) {
   const { shapeId, propertiesToModify, propertiesToRemove } = payload;
@@ -16,11 +16,13 @@ export function handleModifyBoard(payload) {
 
     board = applyModifyParamsToShape(board, propertiesToModify || {}, propertiesToRemove || []);
 
+    const report = writeReport('Board modified', board, propertiesToModify);
     return {
       success: true,
-      message: 'Board modified successfully',
+      message: report.message,
       payload: {
         board: curateShapeOutput(board),
+        ...report.extra,
       },
     };
   } catch (error) {

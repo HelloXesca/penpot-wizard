@@ -45,6 +45,7 @@ export async function runLint(request = {}, { send = sendMessageToPlugin, option
     truncated: result.truncated || p.truncated,
     truncatedReason: p.truncatedReason,
     dropped: result.dropped,
+    ...(result.cut ? { cut: result.cut } : {}),
     rules: result.rules,
     ms: p.msRead + msRules,
     msRead: p.msRead,

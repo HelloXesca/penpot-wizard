@@ -137,7 +137,8 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
     kind: result?.scope.kind ?? 'page',
     pageName: result?.scope.pageName ?? '',
     truncated: result?.truncated ? (result.truncatedReason === 'cap' ? 'cap' : 'time') : null,
-    dropped: result?.dropped ?? 0,
+    // SRS-15 FR-5.1: of the cut findings, only those the list would show count
+    dropped: result?.cut ? result.cut.filter((f) => isVisible(f, v2, file, opinion)).length : result?.dropped ?? 0,
     selectionTotal: result?.selectionTotal ?? 0,
   };
   if (!result) return { visible, issues, warnings, hints, ignored, dismissed, counts, scope, tree: [] };
@@ -336,7 +337,7 @@ function sameFindings(a, b) {
 }
 
 function signatureOf(result) {
-  return [result.scope.kind, result.scope.pageId, (result.scope.shapeIds ?? []).join(','), result.checked, result.truncated, result.findings.map((f) => f.key).join(',')].join('|');
+  return [result.scope.kind, result.scope.pageId, (result.scope.shapeIds ?? []).join(','), result.checked, result.truncated, result.findings.map((f) => f.key).join(','), (result.cut ?? []).map((f) => f.key).join(',')].join('|');
 }
 
 async function run() {

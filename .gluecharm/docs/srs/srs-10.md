@@ -2,12 +2,17 @@
 
 **Document ID:** SRS-10
 **Title:** Agents can do everything the Penpot Plugin API allows inside one file: manage pages, build and use libraries and design systems, manage token themes, set every shape property, edit prototypes, export images and code, save and restore versions, and work with comments
-**Version:** 0.6 (tokens, connected libraries and names fixed for Penpot 2.20.2 on branch `fix/tokens-libraries-names`)
+**Version:** 0.7 (failed creates are cleaned up, on branch `fix/create-title-texts`)
 **Status:** Implemented, for review. Unit, model-based and formal checks pass (§9, §10). NFR-3 (prompt size) is not met and is accepted for now (D-2); checks in Penpot (§8.2): V-1 to V-7 pass (V-1 after a font fix; V-3 without swap; V-7 after-only), V-8 passes (PNG, SVG, PDF downloaded by a person); V-9 still needs a person
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 **Source:** gap analysis in [`../plans/plugin-api-gaps.md`](../plans/plugin-api-gaps.md) (sections 2 to 10)
 
 SRS-9 is reserved for remote skills (see SRS-8 §1), so this document is SRS-10.
+
+### Changes from version 0.6
+
+- **FR-1.9:** new shapes are on top in boards without layout; before, they went behind.
+- **FR-1.8:** a failed create removes or undoes what it made, or reports the id; a refused font or fill is reported.
 
 ### Changes from version 0.4
 
@@ -107,7 +112,7 @@ This SRS adds tools for all of it, except teams, projects and files (gap analysi
 - Teams, projects and files (`penpotMgmt`): needs a global-scope plugin; separate decision (gap analysis section 1).
 - Deleting library colours and typographies: the Plugin API has no `remove()` for them. Agents tell the user to delete them in the Assets panel.
 - Undo (`Ctrl+Z`) from a tool: the API has no undo call.
-- Plugin data for agents (`getPluginData`, `setPluginData`, the shared variants, on any object). SRS-8 FR-8.7 denies it to agents because file skills live in shared plugin data; this SRS adds no tool that reads or writes it. The plugin's own handlers keep using it (`zIndex`, file skills).
+- Plugin data for agents (`getPluginData`, `setPluginData`, the shared variants, on any object). SRS-8 FR-8.7 denies it to agents because file skills live in shared plugin data; this SRS adds no tool that reads or writes it. The plugin's own handlers keep using it (file skills).
 - The events `shapechange`, `contentsave`, `logout`, `finish`. (`contentrollback` is already forwarded for SRS-8 and is used in FR-12.3.)
 - Images from URLs inside imported SVG (`createShapeFromSvgWithImages`): the Penpot server would fetch any URL (SRS-3 S19).
 
@@ -133,7 +138,8 @@ This SRS adds tools for all of it, except teams, projects and files (gap analysi
 - **FR-1.5** Tools that can run long (composites, export, versions, comments) pass `timeoutMs` to `sendMessageToPlugin`: 60 s, and 120 s for `export-shapes` and `export-file`. Each shape export takes about 2.5 s (4.5 s for PDF) whatever its size (Spike S-5).
 - **FR-1.6** Errors name the object and the rule broken, for example "Typography font "Inter Display" not found. Close matches: Inter, Inter Tight." Penpot validation errors are passed on (`penpot.flags.throwValidationErrors = true`).
 - **FR-1.7** Plugin-realm code keeps the SES rules (`npm run check:plugin`).
-- **FR-1.8** Read back after write. Penpot ignores some writes without an error (spikes S-2, S-4, S-6): any write to a shape on a page that is not active, `createVariantFromComponents` on input it does not accept (it returns `null`), `switchVariant` to a value or position that does not exist, and `replaceColor` to a library colour. So every write tool reads back what it set (ids created, property values, links, the component of an instance) and returns `success: false` with "Penpot did not apply <what>" when the read-back does not match. It never reports success for a change it cannot see. A read-back is local: Penpot's backend can still undo a write afterwards (`contentrollback`, SRS-8). FR-12.3 tells the agent when that happens. Penpot's `applyToken` removes a token that is already applied, so the token tools check first and leave it (Penpot 2.20.2). `apply-tokens` returns `success: false` when nothing it sent is confirmed in time and nothing was already applied; it says only that Penpot had not confirmed the tokens, not that they were not applied.
+- **FR-1.8** Read back after write. Penpot ignores some writes without an error (spikes S-2, S-4, S-6): any write to a shape on a page that is not active, `createVariantFromComponents` on input it does not accept (it returns `null`), `switchVariant` to a value or position that does not exist, and `replaceColor` to a library colour. So every write tool reads back what it set (ids created, property values, links, the component of an instance) and returns `success: false` with "Penpot did not apply <what>" when the read-back does not match. It never reports success for a change it cannot see. The one exception, a refused font or fill, is described at the end of this requirement. A read-back is local: Penpot's backend can still undo a write afterwards (`contentrollback`, SRS-8). FR-12.3 tells the agent when that happens. Penpot's `applyToken` removes a token that is already applied, so the token tools check first and leave it (Penpot 2.20.2). `apply-tokens` returns `success: false` when nothing it sent is confirmed in time and nothing was already applied; it says only that Penpot had not confirmed the tokens, not that they were not applied. A create that fails part way does not leave an unreported shape: the shape it made is removed (its id is reported if it is still there) and a boolean stays, because it holds the source shapes, and is reported. A failed `create-group` is ungrouped and nothing else is restored: the answer says the shapes are no longer grouped and may have moved, been turned or changed order, lists their ids, and asks to undo or check them; if the group is still there, its id is given. Outside a script Penpot does not throw for a font or fill it refuses, so `draw-shape`, `modify-shape`, `modify-board` and `clone-shape` read back the font (family, or `fontId` when no family is given) and the fills; when one was not applied the call still succeeds, keeps the shape, and says which.
+- **FR-1.9** A shape a tool puts in a parent (draw, modify, clone, SVG, place-component, convert-to-board) is on top in a board without layout, a group or the page unless a `parentIndex` says otherwise (0 is the back), in a flex board it is last in the flow, and a `parentIndex` is the place in the flow. In a grid board `layoutCell` (row and column) sets the place; `parentIndex` there gives no sure place, because Penpot chooses the cell. A shape already in that parent keeps its place when no `parentIndex` is given. A `parentIndex` past the end means on top, or last in the flow; nothing is stored for later, and an index an earlier version stored on a shape is ignored. `layoutChild.zIndex` is a raw `parentIndex` (higher is earlier in the flow), limited the same way.
 
 ### FR-2: Pages
 - **FR-2.1** `get-pages` returns every page: `{ id, name, isCurrent, shapeCount, boards: [{ id, name, width, height }] }` (top-level boards only). It counts as a page read (FR-2.6).

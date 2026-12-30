@@ -4,13 +4,30 @@ import { setParamsToShape } from './helpers';
 
 const BOOLEAN_TYPES = ['union', 'difference', 'exclude', 'intersection'];
 
+/** Ungroups and reads back (Penpot can ignore a call without an error, spike S-2). */
+function undone(group) {
+  // read now: after ungroup the old object's id is "", and getShapeById("") throws
+  const { id } = group;
+  try {
+    penpot.ungroup(group);
+    return { done: !penpot.currentPage?.getShapeById(id), id };
+  } catch {
+    return { done: false, id };
+  }
+}
+
 export function handleCreateGroup(payload) {
   const { shapeIds, ...properties } = payload || {};
 
+  let group;
   try {
-    const group = penpot.group(
-      (shapeIds || []).map((shapeId) => penpot.currentPage?.getShapeById(shapeId))
-    );
+    if (!Array.isArray(shapeIds) || shapeIds.length === 0) throw new Error('At least one shape ID is required');
+    const shapes = shapeIds.map((shapeId) => {
+      const shape = penpot.currentPage?.getShapeById(shapeId);
+      if (!shape) throw new Error(`Shape with ID ${shapeId} not found`);
+      return shape;
+    });
+    group = penpot.group(shapes);
 
     if (!group) {
       throw new Error('Failed to create group');
@@ -33,11 +50,26 @@ export function handleCreateGroup(payload) {
       },
     };
   } catch (error) {
+    // SRS-10 FR-1.8: ungroup, never remove: the group holds the user's shapes. They are not put
+    // back where they were (it did not work reliably in Penpot), so the answer says so.
+    let note = '';
+    let extra = {};
+    if (group) {
+      const { done, id } = undone(group);
+      if (done) {
+        note = ` The group was undone: the shapes are no longer grouped, and may have moved, been turned or changed order: ${shapeIds.join(', ')}. Undo the change or check them.`;
+        extra = { mayHaveChanged: shapeIds };
+      } else {
+        note = ` The group could not be undone: ${id}.`;
+        extra = { shapeId: id };
+      }
+    }
     return {
       success: false,
-      message: `error creating group: ${error}`,
+      message: `error creating group: ${String(error).replace(/\.$/, '')}.${note}`,
       payload: {
         error: error instanceof Error ? error.message : String(error),
+        ...extra,
       },
     };
   }
@@ -46,6 +78,7 @@ export function handleCreateGroup(payload) {
 export function handleCreateBoolean(payload) {
   const { boolType, shapeIds, ...params } = payload || {};
 
+  let booleanShape;
   try {
     if (!BOOLEAN_TYPES.includes(boolType)) {
       throw new Error(`Invalid boolType. Must be one of: ${BOOLEAN_TYPES.join(', ')}`);
@@ -62,7 +95,7 @@ export function handleCreateBoolean(payload) {
       return shape;
     });
 
-    const booleanShape = penpot.createBoolean(boolType, shapes);
+    booleanShape = penpot.createBoolean(boolType, shapes);
     if (!booleanShape) {
       throw new Error(`Failed to create boolean shape (${boolType})`);
     }
@@ -80,11 +113,14 @@ export function handleCreateBoolean(payload) {
     };
   } catch (error) {
     console.error('error creating boolean shape:', error);
+    // SRS-10 FR-1.8: the boolean holds the source shapes, so it stays; its id is reported.
+    const left = booleanShape?.id;
     return {
       success: false,
-      message: `error creating boolean shape: ${error}`,
+      message: `error creating boolean shape: ${error}${left ? ` The boolean shape was created and stays: ${left}.` : ''}`,
       payload: {
         error: error instanceof Error ? error.message : String(error),
+        ...(left && { shapeId: left }),
       },
     };
   }

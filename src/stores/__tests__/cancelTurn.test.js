@@ -138,3 +138,58 @@ describe('PYA VULN-014: Stop wins over a pending handoff', () => {
     abortCurrentStream()
   })
 })
+
+describe('SRS-29 FR-3.3 and SRS-20 FR-8.5: Cancel Message', () => {
+  it('SRS-29 FR-3.3: a conversation opened from the history panel closes the panel and asks for the message box', async () => {
+    const panel = await import('@/stores/conversationHistoryPanelStore')
+    const turn = sendUserMessage('hi')
+    await vi.waitFor(() => expect(signals).toHaveLength(1))
+    panel.openConversationHistoryPanel()
+    setPendingAction({ type: 'switch_conversation', data: { conversationId: 'other' } })
+    await handleCancelStreaming()
+    await turn
+    expect(panel.$isConversationHistoryPanelClosing.get()).toBe(true)
+    expect(panel.takeMessageBoxFocus()).toBe(true)
+    panel.closeConversationHistoryPanel()
+  })
+
+  it('SRS-20 FR-8.5: a turn that does not stop in 5 s ends with "Stopped by you." and still gets its title', async () => {
+    const { getMetadataById, incrementMessageCount, $conversationsMetadata } = await import('@/stores/conversationsMetadataStore')
+    $conversationsMetadata.set([{ id: 'conv', agentId: 'designer', title: '', summary: '', createdAt: new Date(), messageCount: 0 }])
+    for (let i = 0; i < 4; i += 1) incrementMessageCount('conv')
+    behave = () => new Promise(() => {}) // never answers, whatever the signal says
+    sendUserMessage('hi')
+    await vi.waitFor(() => expect(signals).toHaveLength(1))
+    expect(getMetadataById('conv').messageCount).toBe(5)
+    vi.useFakeTimers()
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      const done = handleCancelStreaming()
+      await vi.advanceTimersByTimeAsync(5000)
+      await done
+      expect(JSON.parse(added.at(-1).content).text).toBe('⚠️ _Stopped by you._')
+      expect(getMetadataById('conv').messageCount).toBe(6)
+      // the stuck turn may still end by itself: it counts from here, so it makes no second title
+      expect(getCurrentTurn().turn.countBefore).toBe(6)
+      // the title, made a second later
+      expect(timers.mock.calls.filter(([fn]) => /generateConversationSummary/.test(String(fn)))).toHaveLength(1)
+    } finally {
+      timers.mockRestore()
+      vi.clearAllTimers()
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('SRS-29 FR-3.3: the focus request of the history panel', () => {
+  it('SRS-29 FR-3.3: it is taken once, and opening the panel drops it', async () => {
+    const panel = await import('@/stores/conversationHistoryPanelStore')
+    panel.requestCloseConversationHistoryPanel({ focusMessageBox: true })
+    expect(panel.takeMessageBoxFocus()).toBe(true)
+    expect(panel.takeMessageBoxFocus()).toBe(false)
+    panel.requestCloseConversationHistoryPanel({ focusMessageBox: true })
+    panel.openConversationHistoryPanel()
+    expect(panel.takeMessageBoxFocus()).toBe(false)
+    panel.closeConversationHistoryPanel()
+  })
+})

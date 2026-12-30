@@ -1,4 +1,4 @@
-import { curateShapeOutput } from './utils';
+import { curateShapeOutput, removeCreated, placeInParent } from './utils';
 import { findShapeAnywhere } from './api10/common';
 import { shapeKind } from './selection';
 
@@ -188,16 +188,7 @@ function applyBasicShapeParams(shape, params = {}) {
   if (!parent) {
     parent = penpot.currentPage?.root || null;
   }
-  if (parent) {
-    const insertIndex = typeof zIndex === 'number'
-      ? zIndex
-      : (parent.children?.length ?? 0);
-    if (typeof parent.insertChild === 'function') {
-      parent.insertChild(insertIndex, shape);
-    } else if (typeof parent.appendChild === 'function') {
-      parent.appendChild(shape);
-    }
-  }
+  if (parent) placeInParent(parent, shape, typeof zIndex === 'number' ? zIndex : undefined);
 
   if (name) {
     shape.name = name;
@@ -224,12 +215,13 @@ function applyBasicShapeParams(shape, params = {}) {
 export function handleCreateShapeFromSvg(payload) {
   const { svgString, params } = payload || {};
 
+  let group;
   try {
     if (!svgString || typeof svgString !== 'string') {
       throw new Error('svgString is required');
     }
 
-    const group = penpot.createShapeFromSvg(svgString);
+    group = penpot.createShapeFromSvg(svgString);
     if (!group) {
       throw new Error('Failed to create shape from SVG');
     }
@@ -244,11 +236,13 @@ export function handleCreateShapeFromSvg(payload) {
       },
     };
   } catch (error) {
+    const left = removeCreated(group);
     return {
       success: false,
-      message: `error creating svg shape: ${error}`,
+      message: `error creating svg shape: ${error}${left.note ?? ''}`,
       payload: {
         error: error instanceof Error ? error.message : String(error),
+        ...(left.shapeId && { shapeId: left.shapeId }),
       },
     };
   }

@@ -2,6 +2,15 @@
 //   CHECK_LAYOUT   -> layer-order / clipping / overlap issues (layoutCheck.js)
 //   RENDER_PREVIEW -> PNG of a shape, exported by Penpot itself
 import { analyzeLayout, toLayoutNode } from './layoutCheck';
+import { waitForLayout } from './layoutWait';
+
+// SRS-15 FR-1.6: how long check-layout waits for Penpot's layout.
+const LAYOUT_WAIT_MS = 1000;
+const LAYOUT_NOTES = {
+  timeout: ' Penpot had not finished the layout, so some sizes may be old: check again.',
+  // Penpot before 2.18 cannot be asked
+  missing: ' In this Penpot version, whether the layout was finished is unknown.',
+};
 
 const errorResponse = (prefix, error) => {
   const msg = error instanceof Error ? error.message : String(error);
@@ -44,18 +53,27 @@ function resolveTarget(shapeId) {
   return root;
 }
 
-export function handleCheckLayout(payload = {}) {
+export async function handleCheckLayout(payload = {}) {
   try {
+    // Text drawn just before is 1 x 1 until the layout is done.
+    const layout = await waitForLayout(LAYOUT_WAIT_MS); // 'ok' | 'timeout' | 'missing'
     const target = resolveTarget(payload.shapeId);
     const tree = withNaturalOrder(() => buildTree(target, { left: 4000 }));
     const result = analyzeLayout(tree, { maxIssues: 40 });
     const { errors, warnings } = result.counts;
+    const summary = errors + warnings === 0
+      ? `No layout issues found in "${target.name}" (${result.checked} shapes checked).`
+      : `${errors} error(s) and ${warnings} warning(s) in "${target.name}". Fix the errors, then check again.`;
     return {
       success: true,
-      message: errors + warnings === 0
-        ? `No layout issues found in "${target.name}" (${result.checked} shapes checked).`
-        : `${errors} error(s) and ${warnings} warning(s) in "${target.name}". Fix the errors, then check again.`,
-      payload: { shapeId: target.id, name: target.name, ...result },
+      message: `${summary}${LAYOUT_NOTES[layout] ?? ''}`,
+      payload: {
+        shapeId: target.id,
+        name: target.name,
+        ...result,
+        ...(layout === 'timeout' && { layoutSettled: false }),
+        ...(layout === 'missing' && { layoutSettled: 'unknown' }),
+      },
     };
   } catch (error) {
     return errorResponse('Error checking layout', error);

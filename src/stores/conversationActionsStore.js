@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { $isConversationHistoryPanelOpen, requestCloseConversationHistoryPanel } from '@/stores/conversationHistoryPanelStore';
 import { classifyModelError, formatModelErrorForChat } from '@/utils/modelErrors';
 import { createModelInstance } from '@/utils/modelUtils';
 import { getAgentById, $activeAgent, setActiveAgent } from './agentsStore';
@@ -84,6 +85,18 @@ import { StreamHandler } from '@/utils/streamingMessageUtils';
 
 const GREETING_SYSTEM_MESSAGE = 'Start the conversation by greeting the user and introducing yourself.';
 const SUMMARY_UPDATE_INTERVAL = 5;
+
+/**
+ * A turn adds two messages or more (a handoff adds three), so the count can pass a multiple of 5
+ * without landing on it: the title is due when this turn passed one.
+ */
+function scheduleTitle(conversationId, turn) {
+  const count = getMetadataById(conversationId)?.messageCount ?? 0;
+  const passed = (n) => Math.floor(n / SUMMARY_UPDATE_INTERVAL);
+  if (passed(count) > passed(turn.countBefore ?? count)) {
+    setTimeout(() => generateConversationSummary(conversationId), 1000);
+  }
+}
 
 /**
  * Conversation Actions Store (V2)
@@ -186,7 +199,7 @@ export const setActiveConversation = (conversationId) => {
 // One turn at a time (PYA VULN-003, VULN-007). Each turn has an id, sent with TURN_BEGIN and
 // TURN_END, so a turn that ends late cannot reset the state of the turn that followed it.
 let turnSeq = 0;
-let currentTurn = null; // { id, done: Promise }
+let currentTurn = null; // { id, turn, done: Promise }
 // How long the cancel dialog waits for a stopped turn to finish before going on.
 const TURN_SETTLE_MS = 5000;
 
@@ -231,7 +244,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
   }
   const turnId = ++turnSeq;
   let settle;
-  currentTurn = { id: turnId, done: new Promise((resolve) => { settle = resolve; }) };
+  currentTurn = { id: turnId, turn, done: new Promise((resolve) => { settle = resolve; }) };
   resetUserStop();
   resetTurnBudget({ keepLookAts: !!review }); // the 8 look-ats and the 2 judge runs span the user's message (SRS-15 A-10, SRS-16 FR-5.4)
   setTurnModelId(turn.modelId);
@@ -325,6 +338,7 @@ async function streamTurn(role, text, hidden, turn) {
       return 'none';
     }
 
+    turn.countBefore ??= getMetadataById(activeConversation.id)?.messageCount ?? 0;
     incrementMessageCount(activeConversation.id);
 
     // A new user message starts a new turn: only the active agent has held it (SRS-6 FR-3).
@@ -411,14 +425,11 @@ async function streamTurn(role, text, hidden, turn) {
         addMessageToActive({
           role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark, // SRS-7: shown in the agent badge
           agentId: cancelMessage.agentId ?? activeAgentId,
-          content: messageContent + '\n\n⚠️ _Cancelado por el usuario_',
+          content: messageContent + '\n\n⚠️ _Stopped by you._',
           toolCalls: cancelMessage.toolCalls
         });
         incrementMessageCount(activeConversation.id);
-        const updatedMeta = getMetadataById(activeConversation.id);
-        if (updatedMeta && updatedMeta.messageCount >= SUMMARY_UPDATE_INTERVAL && updatedMeta.messageCount % SUMMARY_UPDATE_INTERVAL === 0) {
-          setTimeout(() => generateConversationSummary(activeConversation.id), 1000);
-        }
+        scheduleTitle(activeConversation.id, turn);
       }
       return 'stopped';
     }
@@ -455,13 +466,8 @@ async function streamTurn(role, text, hidden, turn) {
       incrementMessageCount(activeConversation.id);
     }
 
-    // 12. Generate/update summary every 5 messages
-    const updatedMetadata = getMetadataById(activeConversation.id);
-    if (updatedMetadata && updatedMetadata.messageCount >= SUMMARY_UPDATE_INTERVAL && updatedMetadata.messageCount % SUMMARY_UPDATE_INTERVAL === 0) {
-      setTimeout(() => {
-        generateConversationSummary(activeConversation.id);
-      }, 1000);
-    }
+    // 12. Generate/update the title and summary once per 5 messages
+    scheduleTitle(activeConversation.id, turn);
     return outcome;
   } catch (error) {
     console.error('Error sending message:', error);
@@ -491,14 +497,11 @@ async function streamTurn(role, text, hidden, turn) {
         addMessageToActive({
           role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark,
           agentId: cancelMessage.agentId ?? activeAgentId,
-          content: messageContent + '\n\n⚠️ _Cancelado por el usuario_',
+          content: messageContent + '\n\n⚠️ _Stopped by you._',
           toolCalls: cancelMessage.toolCalls
         });
         incrementMessageCount(activeConversation.id);
-        const updatedMeta = getMetadataById(activeConversation.id);
-        if (updatedMeta && updatedMeta.messageCount >= SUMMARY_UPDATE_INTERVAL && updatedMeta.messageCount % SUMMARY_UPDATE_INTERVAL === 0) {
-          setTimeout(() => generateConversationSummary(activeConversation.id), 1000);
-        }
+        scheduleTitle(activeConversation.id, turn);
       }
       return 'stopped';
     }
@@ -529,10 +532,7 @@ async function streamTurn(role, text, hidden, turn) {
     });
 
     incrementMessageCount(activeConversation.id);
-    const updatedMeta = getMetadataById(activeConversation.id);
-    if (updatedMeta && updatedMeta.messageCount >= SUMMARY_UPDATE_INTERVAL && updatedMeta.messageCount % SUMMARY_UPDATE_INTERVAL === 0) {
-      setTimeout(() => generateConversationSummary(activeConversation.id), 1000);
-    }
+    scheduleTitle(activeConversation.id, turn);
     return 'error';
   }
 }
@@ -793,9 +793,14 @@ export const handleCancelStreaming = async () => {
         addMessageToActive({
           role: 'assistant',
           agentId: agentIdForCancel ?? undefined,
-          content: JSON.stringify({ text: '⚠️ Message cancelled by user' }),
+          content: JSON.stringify({ text: '⚠️ _Stopped by you._' }),
         });
         incrementMessageCount(currentConversationId);
+        if (turn) {
+          scheduleTitle(currentConversationId, turn.turn);
+          // the turn may still end by itself: it must not make the same title again
+          turn.turn.countBefore = getMetadataById(currentConversationId)?.messageCount;
+        }
       }
     }
   }
@@ -806,6 +811,8 @@ export const handleCancelStreaming = async () => {
       case 'switch_conversation':
         if (action.data?.conversationId) {
           setActiveConversation(action.data.conversationId);
+          // SRS-29 FR-3.3: the stop dialog was asked from the history panel
+          if ($isConversationHistoryPanelOpen.get()) requestCloseConversationHistoryPanel({ focusMessageBox: true });
         }
         break;
       
