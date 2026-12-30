@@ -32,8 +32,10 @@ export function handleConvertShapesToBoard(payload) {
     const parent = targetShape.parent;
     const insertIndex = targetShape.parentIndex ?? 0;
 
-    // read before the shape leaves the grid
-    const cell = parent.grid ? { ...targetShape.layoutCell } : null;
+    // read before the shape leaves the layout; an absolute child has no cell and no place in the flow
+    const absolute = !!targetShape.layoutChild?.absolute;
+    const { row, column, rowSpan, columnSpan } = (!absolute && parent.grid && targetShape.layoutCell) || {};
+    const { x, y } = targetShape;
 
     const board = penpot.createBoard();
 
@@ -47,9 +49,22 @@ export function handleConvertShapesToBoard(payload) {
 
     board.appendChild(targetShape);
     // the board takes the shape's place (SRS-10 FR-1.9)
-    if (cell) {
-      placeInParent(parent, board, undefined, cell);
-      for (const span of ['rowSpan', 'columnSpan']) if (cell[span] > 1) board.layoutCell[span] = cell[span];
+    if (absolute) {
+      putAt(parent, board, insertIndex);
+      board.layoutChild.absolute = true;
+      board.x = x;
+      board.y = y;
+    } else if (parent.grid) {
+      if (row && column) {
+        // the old cell still holds the id of the shape that left, so an append there would push the
+        // neighbours on: an append at 0, 0 clears it first
+        parent.grid.appendChild(board, 0, 0);
+        parent.grid.appendChild(board, row, column);
+      } else {
+        placeInParent(parent, board);
+      }
+      if (rowSpan > 1) board.layoutCell.rowSpan = rowSpan;
+      if (columnSpan > 1) board.layoutCell.columnSpan = columnSpan;
     } else {
       putAt(parent, board, insertIndex);
     }
