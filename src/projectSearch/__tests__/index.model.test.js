@@ -15,7 +15,7 @@ import { describe, it, expect } from 'vitest'
 import { createSkillFsTools } from '@/assets/tools/skillFsTools.js'
 import { literalRunner } from '@/skills/grepRunner.js'
 import { createProjectIndex } from '../index.js'
-import { isIndexing } from '../status.js'
+import { needsCreateCard } from '../createGuard.js'
 import { beginSearchTurn, lastSearch } from '../turn.js'
 import { assets, colour } from './fixtures.js'
 
@@ -27,9 +27,6 @@ const LIBS = ['l1', 'l2']
 const KEYS = ['project', ...LIBS]
 const NAMES = { project: 'Checkout', l1: 'Lib one', l2: 'Lib two' }
 const ROOTS = { project: '/project', l1: '/libraries/Lib one', l2: '/libraries/Lib two' }
-
-// TODO(B): replace with needsCreateCard of '../createGuard.js' (plan step B3).
-const needsCard = ({ last, noAsk }) => !!last && isIndexing(last) && !noAsk
 
 /** Small seeded PRNG (mulberry32), so a failure prints a seed that reproduces it. */
 function rng(seed) {
@@ -168,7 +165,7 @@ async function runOnce(seed) {
 
   const create = (item, answer) => {
     const needed = turnIndexing && !noAsk
-    const asked = needsCard({ last: lastSearch(), noAsk })
+    const asked = needsCreateCard({ toolId: 'create-component', last: lastSearch(), noAsk })
     expect(asked, `no_silent_create ${where()}`).toBe(needed)
     if (turnIndexing && noAsk) witness.skippedCard += 1
     if (asked) witness.cardShown += 1
