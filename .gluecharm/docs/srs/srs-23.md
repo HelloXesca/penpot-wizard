@@ -514,16 +514,18 @@ Chosen: **(c)**. The turn waits only for the libraries, which are fast. The cost
 
 ## 10. Formal verification
 
-Model: [`specs/quint/srs23_project_search.qnt`](../../../specs/quint/srs23_project_search.qnt) (Quint 0.33.0). It is a state machine over the open file (source 0), two libraries (1 and 2), an index per source with dirty flags, and the last search's answer.
+Model: [`specs/quint/srs23_project_search.qnt`](../../../specs/quint/srs23_project_search.qnt) (Quint 0.33.0). It is a state machine over the open file (source 0), two libraries (1 and 2), an index per source with dirty flags, the last search's answer, and the creation of an asset with the question of FR-2.12. A run reads either the file alone (step 3) or all three sources (step 4).
 
 ### 10.1 Requirements covered
 
 | Requirement | Invariant | What it states |
 |---|---|---|
-| FR-2.1, FR-2.4, FR-2.5 (late changes) | `clean_means_fresh` | Every connected source that is not dirty is exactly what its index holds, also when a change lands while an index update is running |
+| FR-2.1, FR-2.4, FR-2.5 (late changes) | `clean_means_fresh` | Every connected source that is read and is not dirty is exactly what its index holds, also when a change lands while an index update is running |
 | FR-2.2, FR-2.3 | `complete_is_fresh` | A `complete` answer matched the searched content at search time, given that every change is detected at once (see below) |
 | FR-2.2, FR-3.2 | `unsearched_flagged` | An answer that left a connectable library out is `partial` |
-| FR-2.2, FR-2.6 | `reasons_exact` | An answer names exactly the dirty sources and exactly the unconnected libraries, in separate lists, and is `partial` exactly when one of the lists has an entry |
+| FR-2.2, FR-2.6 | `reasons_exact` | An answer names exactly the dirty sources, exactly the unconnected libraries and exactly the connected libraries that are not read, in separate lists, and is `partial` exactly when one of the lists has an entry |
+| FR-2.2 (connected libraries in step 3) | `unread_flagged` | An answer given while a connected library is not read is `partial` |
+| FR-2.12 | `no_silent_create` | After a search of the turn that found a source out of date, nothing is created without the question, unless the user chose "do not ask again" in that chat |
 | FR-3.1 | `skills_private` | A search returns only the asking agent's skills |
 
 Lean 4 model: [`specs/lean/srs23/Srs23/Paths.lean`](../../../specs/lean/srs23/Srs23/Paths.lean). It models the escaping of a name and the " ~id" suffix over lists of characters. It is a pure function, and a mistake would be silent: `read` would open the wrong asset.
@@ -537,7 +539,9 @@ Lean 4 model: [`specs/lean/srs23/Srs23/Paths.lean`](../../../specs/lean/srs23/Sr
 
 Two `example`s are the non-vacuity check: without the "~" escape two different items get the same path, and with it they do not.
 
-Guards (`G_DIRTY_CHECK`, `G_UNSEARCHED`, `G_SKILL_FILTER`, `G_REASONS`, `G_LATE_CHANGE`) are the product rules. Flipping each to `false` in a scratch copy is the non-vacuity mutant (§10.3). In `reasons_exact`, the two lists are compared with values computed in the same way, so that part of the invariant only has meaning against its mutant.
+Model-based test of the code: [`src/projectSearch/__tests__/index.model.test.js`](../../../src/projectSearch/__tests__/index.model.test.js). Seeded random walks drive the real index, the real status and the real `glob` tool over two agents' skills, and check the invariants above after every step against a reference kept from the fake content. It covers FR-2.1, FR-2.2, FR-2.4, FR-2.5 (late changes), FR-2.6, FR-2.12 (the decision only), FR-3.1 and the unconnected-library part of FR-3.2. The decision on the card is a stand-in in the test until the card is built. In the runs that read all three sources the libraries stay connected, because the index has a fixed list of sources until step 4.
+
+Guards (`G_DIRTY_CHECK`, `G_UNSEARCHED`, `G_SKILL_FILTER`, `G_REASONS`, `G_LATE_CHANGE`, `G_UNREAD`, `G_ASK`) are the product rules. Flipping each to `false` in a scratch copy is the non-vacuity mutant (§10.3). In `reasons_exact`, the two lists are compared with values computed in the same way, so that part of the invariant only has meaning against its mutant.
 
 Covered in part only:
 - FR-2.2: the "may be out of date" mark on each match is not modelled (AC-3).
@@ -554,7 +558,8 @@ Covered in part only:
 - FR-2.7 (agent behaviour after a partial search): model behaviour, checked by hand in AC-14.
 - FR-2.8 (library check, its limit and its label): the model has no check, no time and no check that fails. An unchecked library is treated as dirty, and the model does cover that a dirty source makes the answer `partial`. The rest is checked by AC-17.
 - FR-2.9 (revision number check): the model has no revision number. It assumes that every change is detected. Checked by AC-3.
-- FR-2.10 to FR-2.13 (the background read of comments and library lists, waiting, the card, skills): not modelled. Checked by AC-17, AC-18 and AC-19.
+- FR-2.10, FR-2.11 and FR-2.13 (the background read of comments and library lists, waiting, skills): not modelled. Checked by the tests of `src/projectSearch/` and by AC-17, AC-18 and AC-19.
+- FR-2.12: the model has the question, its three answers and "do not ask again". The card on the screen, the list of tools and Stop are not modelled (AC-19). The library lists never cause the card in the model, because they are not in it.
 - FR-3.3 (text is content, not instruction): checked by AC-10 and by review.
 - FR-3.4 (all agents see the same project content): the model has no per-agent rule for project content. Checked by AC-4.
 - FR-4.1 to FR-4.3: data formatting, matching and asset types, checked by AC-7, AC-11 and AC-15.
@@ -562,7 +567,7 @@ Covered in part only:
 - NFR-1, NFR-2: speed and memory, measured in AC-2.
 - NFR-3, NFR-4: privacy and stored chats, checked by AC-12.
 - AC-6: model behaviour, measured with a real model.
-- Model abstractions: the search is one atomic step, so the model does not check a search that reads the index while an update writes it. An update reads its whole source at one instant and writes it at another. A change in the middle of the read itself is not modelled; the late-change rule covers it, because such a change comes after the update started. Items are three per source, skills are fixed (four, owned by two agents), and notes, names, the layer tree and result limits are not modelled.
+- Model abstractions: a run reads either the file alone or all sources; with the file alone a `complete` answer is not reachable in the model, because library 1 starts connected, while in the product it is when there is no library at all. The search is one atomic step, so the model does not check a search that reads the index while an update writes it. An update reads its whole source at one instant and writes it at another. A change in the middle of the read itself is not modelled; the late-change rule covers it, because such a change comes after the update started. Items are three per source, skills are fixed (four, owned by two agents), and notes, names, the layer tree and result limits are not modelled.
 
 ### 10.3 Checks
 
@@ -611,6 +616,15 @@ Run of 30 December 2026, version 0.9 (step 2 part 2):
 
 - `npm run test:formal:srs23`: the Quint model is unchanged; typecheck passed, and `all_inv` had no violation (20,000 samples, 30 steps, trace length 31, Quint 0.33.0). The mutants and witnesses were not re-run.
 - `lake build` in `specs/lean/srs23` (Lean 4.37.1, no packages): built, with no `sorry` and no axioms of its own (`#print axioms` shows `propext`, `Classical.choice` and `Quot.sound`). The theorems hold for names, ids and item lists of any length, on the model.
+
+Run of 30 December 2026, step 3 (index and status), Quint 0.33.0:
+
+- `npm run test:formal:srs23` (20,000 samples, 30 steps): typecheck passed, `all_inv` had no violation (trace length 31), and `lake build` built.
+- `npm run test:formal:srs23:mutants` (20,000 samples, 30 steps): 7 mutants killed, 9 witnesses reached, 0 problems. New mutants: `G_UNREAD = false` violates `unread_flagged`, and `G_ASK = false` violates `no_silent_create`. New witnesses: an answer partial only because of a library that is not read, a question shown, a "do not create", and a creation without a question after "do not ask again".
+- `index.model.test.js` (seed 23, 500 runs of 30 steps): all checks held and each witness state was reached. `SRS23_MODEL_RUNS` and `SRS23_MODEL_STEPS` change the bounds.
+
+These are bounded checks: evidence, not proof.
+
 
 ## 11. Implementation notes
 
