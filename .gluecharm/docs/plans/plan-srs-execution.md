@@ -1,0 +1,202 @@
+# Plan: finish every SRS in `develop`
+
+**Status:** Approved by the product owner on 30 December 2026. In progress.
+**Goal:** every SRS in scope is built, tested in Penpot and merged into `develop`. Nothing goes to `main`; the product owner tests `develop` and decides on the release.
+**How it runs:** started once, then run to the end without questions.
+
+## 1. Scope
+
+| In scope | Work |
+|---|---|
+| SRS-4 to SRS-21, SRS-24, 28, 29, 31, 32, 33 | Already built. Run their open checks and fix what fails |
+| SRS-23, project search | Step 2 (part 2) to step 5 |
+| SRS-34, a faster wizard | Phases 0 to 6. The document is still on its own branch and is merged first |
+| SRS-26, reuse guardrails | All parts, including the "later" items |
+| SRS-25, design system care | All parts, including the "later" items |
+
+**Out of scope:** SRS-27 (stays a draft), releasing to `main`, the tasks of SRS-30, which need the product owner's accounts, and the website. New rules of SRS-25 and SRS-26 need a page there before the release; the texts are written and listed in the test guide.
+
+## 2. Flow
+
+There are three lanes. Two write code and one tests in the browser.
+
+- **Code lane A:** search, reuse and design systems (SRS-23, then 26, then 25).
+- **Code lane B:** speed (SRS-34), and fixes to finished SRSs.
+- **Browser lane:** trials and tests in Penpot, one at a time.
+
+```mermaid
+flowchart TD
+  S0["Stage 0: setup<br/>Save SRS-23 part 1, icon skill fix,<br/>keys in the test build, merge SRS-34 document"]
+
+  subgraph ST1["Stage 1: in parallel"]
+    A1["Lane A<br/>SRS-23 step 2 part 2<br/>(switched off)"]
+    B1["Lane B<br/>SRS-34 phase 0: recording<br/>Fixes to finished SRSs"]
+    C1["Browser<br/>Checks of finished SRSs<br/>Trials for SRS-16, 34, 26, 25"]
+    C1 -. "bugs found" .-> B1
+  end
+
+  S2["Stage 2: 'before' measurements<br/>ALONE, nothing else running"]
+
+  subgraph ST3["Stage 3: in parallel"]
+    A3a["Lane A<br/>SRS-23 step 3: index, status, notices"]
+    A3b["Lane A<br/>SRS-23 step 4: libraries, screens, comments<br/>SRS-23 step 5: 300-character notes"]
+    B3a["Lane B<br/>SRS-34 phase 4: knowledge base"]
+    B3b["Lane B<br/>SRS-34 phase 1: greeting, page summary, chat"]
+    A3a --> A3b
+    B3a --> B3b
+    A3a -- "turn code is free" --> B3b
+  end
+
+  A4a["Stage 4 starts ALONE<br/>SRS-26 part 1: agents"]
+
+  subgraph ST4["Stage 4: in parallel"]
+    A4b["Lane A<br/>SRS-26 part 3: fix buttons, colours"]
+    A4c["Lane A<br/>SRS-26 parts 4 and 6: panel, components"]
+    B4a["Lane B<br/>SRS-34 phase 2: drawing helpers, smaller requests"]
+    B4b["Lane B<br/>SRS-34 phase 3: several screens at once"]
+    A4b --> A4c
+    B4a --> B4b
+  end
+
+  A5a["Stage 5 starts ALONE<br/>SRS-25 part 1: home and names<br/>SRS-25 part 2: rules and audit"]
+
+  subgraph ST5["Stage 5: in parallel"]
+    A5b["Lane A<br/>SRS-25 parts 3 and 4: moving components"]
+    B5a["Lane B<br/>SRS-34 phase 5: fixes and edits by code"]
+    B5b["Lane B<br/>SRS-34 phase 6: fast edits, off by default"]
+    B5a --> B5b
+  end
+
+  S6["Stage 6: one at a time<br/>'Later' items of SRS-26, then SRS-25"]
+  S7["Stage 7: ALONE<br/>Full retest of develop, final fixes, test guide"]
+
+  S0 --> ST1 --> S2 --> ST3 --> A4a --> ST4 --> A5a --> ST5 --> S6 --> S7
+
+  classDef a fill:#dbeafe,stroke:#1d4ed8,color:#111827
+  classDef b fill:#dcfce7,stroke:#15803d,color:#111827
+  classDef c fill:#fef3c7,stroke:#b45309,color:#111827
+  classDef solo fill:#f3f4f6,stroke:#374151,color:#111827,stroke-width:2px
+  class A1,A3a,A3b,A4b,A4c,A5b a
+  class B1,B3a,B3b,B4a,B4b,B5a,B5b b
+  class C1 c
+  class S0,S2,A4a,A5a,S6,S7 solo
+```
+
+Blue is lane A, green is lane B, yellow is the browser lane, and grey runs alone. The browser lane also tests every part of stages 3 to 6 before it is merged (§4). Parts 2 and 5 of SRS-26 are trials, so they run in stage 1.
+
+## 3. What runs in parallel, and what does not
+
+| Shared thing | Rule | Why |
+|---|---|---|
+| Code | At most two parts at once, each in its own worktree and branch | More would load this computer; tests in unrelated files already time out under load |
+| Agent files (prompts and tool lists) | One part at a time: SRS-26 part 1, SRS-34 phases 2, 3 and 5, SRS-25 part 1 | They edit the same agents |
+| Page check and the rule list | One part at a time: SRS-26 parts 3 to 6, SRS-25 part 2, SRS-34 phase 5 | They edit the same list, cards and settings |
+| Code that starts a turn | One part at a time: SRS-23 step 3, SRS-34 phases 1 and 6 | They change the same moment in a conversation |
+| Browser | One agent at a time | It drives one signed-in Chrome |
+| Full test suites | One at a time, with at most 4 workers | Avoids false failures |
+| Timings | Nothing else running | Other work would distort the numbers |
+| Merges to `develop` | One at a time | The other lane then takes in `develop` and runs its tests again before its own merge |
+
+**Before each part,** its plan lists the files it will change. If the other lane has an open part with any of the same files, the new part waits, even where the diagram shows them side by side.
+
+**Order change allowed (SRS-34 D-10):** if the "before" measurements show that repairs take most of the time, phase 5 goes before phase 2, following the same rules.
+
+## 4. How one part is done
+
+```mermaid
+flowchart LR
+  T["Trial in Penpot,<br/>if the SRS asks for one"] --> P["Plan<br/>Fable"]
+  P --> C["Code and tests<br/>Sonnet"]
+  C --> R{"Independent review<br/>Opus"}
+  R -- "problems" --> C
+  R -- "pass" --> A["All automated and<br/>formal checks"]
+  A --> W["Test in Penpot<br/>Chrome DevTools"]
+  W -- "fails" --> C
+  W -- "pass" --> M["Pull request,<br/>merge to develop,<br/>update the SRS"]
+  R -- "still failing after 2 rounds" --> X["Leave switched off<br/>or out, record why"]
+  W -- "still failing after 2 rounds" --> X
+```
+
+An Opus orchestrator runs each part, as `CLAUDE.md` requires. The automated checks are `npm run test:all` and the matching `test:formal:*` script. Two rounds is the total for a part, from review and Penpot together. A part that still fails is merged only if it is switched off and changes nothing for users.
+
+## 5. Trials
+
+A trial answers a question about Penpot or a provider before code depends on it. If it fails, the fallback written in the SRS applies, usually leaving out that button or feature.
+
+| SRS | Trials | When |
+|---|---|---|
+| 16, AI judge | S-1 to S-3. S-1 is partly answered: on 30 December the formats and model names worked outside Penpot, for Luna and Jev | Stage 1 |
+| 4, 7, 12, 14, 20 | S-2 and S-3 for SRS-4 and 20; S-1 for SRS-7, 12 and 14 | Stage 1 |
+| 34, faster wizard | S-1, S-2, S-6, S-7 and S-9 | Stage 1 |
+| 34, for later ideas | S-3, S-4, S-5 and S-8 | Stage 7, if budget is left |
+| 26, colours | U-3, U-5, U-7, U-8 | Stage 1 |
+| 26, components | U-1, U-2, U-6, then U-3, U-5 and U-8 again | Stage 1 |
+| 25, moving components | T-1, T-6, T-2, T-3, T-5 | Stage 1. T-5 is timed again in stage 5 |
+| 26 and 25, later items | U-4, U-9, T-4, T-7 | Stage 6 |
+| 23, project search | Build time, memory and a few hundred comments (AC-2) | Stage 3 |
+
+## 6. Tests in Penpot with Chrome DevTools
+
+1. The agent opens a new test file in the signed-in Penpot and loads the test build from `localhost:5176`. The product owner's plugins, designs and server on port 5175 are not touched.
+2. It uses the panel like a person: clicks, types, sends messages, presses Ctrl+Z, reloads and changes page.
+3. It checks the design itself, not only the agent's reply, and reads network requests and console errors.
+4. New or changed screens are also checked at 320 px wide and with the keyboard only.
+5. A check that depends on an AI answer runs three times. It passes only if all three pass; otherwise the count is recorded and it is treated as a failure.
+6. The result goes into the SRS as pass, fail or not run, with the numbers.
+
+| SRS | Main thing to see working |
+|---|---|
+| 23 | An agent finds and reuses components, colours, screens and comments, and notices changes made by hand |
+| 34 | Several screens drawn at once, with no worse quality, and times before and after each phase |
+| 26 | Each fix button works, one Ctrl+Z undoes it, and nothing is lost |
+| 25 | A design system is built, audited and moved, and its copies stay linked |
+| Final retest | Every main flow again, on the final `develop` |
+
+## 7. Keys and cost
+
+- The keys are in `.env.e2e.local`, which git ignores and only test builds read. Agents never print them. Stage 0 adds the OpenRouter key to the test build, a check that keys are used only on `localhost`, and a setting for the port, which is fixed to 5175 today.
+- The limit is **$25 for both keys together**. OpenAI does not report a cost per request, so its share is estimated from tokens and prices. Requests with no known price count at the highest known price.
+
+| Share (proposal) | Use |
+|---|---|
+| $5 | Finished SRSs and trials |
+| $10 | Measurements before and after (SRS-23, SRS-34) |
+| $6 | Tests of new parts |
+| $4 | Final retest, kept until stage 7 |
+
+When a share runs out, its paid tests stop, the free ones continue, and what was not tested is listed.
+
+## 8. Decisions made without asking
+
+- **Open decisions:** the recommendation in the SRS. If there is none, the safer option that is easy to undo.
+- **Off by default:** the AI judge, and fast edits, which send layer names and texts to the decision model (SRS-34 D-11).
+- **SRS-34 D-14:** 4 Drawers at a time.
+- **SRS-23 D-12:** answers do not mention the 3 to 4 second gap after a person's own edit.
+- **Texts:** drafted by agents and marked for the product owner's review.
+- Every decision goes into one list, with what to change if the product owner disagrees.
+
+## 9. What agents cannot finish
+
+- Checks that need a second Penpot account, such as a colleague approving a skill saved in the file.
+- SRS-30: Search Console, public posts and monthly runs.
+- The product owner's judgement: the quality of the AI judge, and the final texts.
+
+## 10. Time and conditions
+
+**Estimate: 20 to 35 hours of running time.** One after the other it would be about 25 to 45 hours. The saving is limited because browser tests and timings cannot overlap. Both figures are rough, based on 45 to 75 minutes per part.
+
+During the run:
+
+- the Mac stays on, with Chrome open and signed in to Penpot
+- nobody else uses that Chrome window during browser tests
+- OpenRouter has credit (the account shows as free tier)
+
+If the Penpot sign-in or a key stops working, everything that does not need it continues, and the blocked tests are listed.
+
+## 11. Finished when
+
+- Every part in scope is merged into `develop`, or is recorded as switched off or left out, with the reason.
+- `npm run test:all` and all formal checks pass on the final `develop`.
+- The final retest in Penpot has a result for every main flow.
+- Every SRS has an up-to-date status.
+- The product owner has a test guide, the list of decisions, and the list of what was not tested.
