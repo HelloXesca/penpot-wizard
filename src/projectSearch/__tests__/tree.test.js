@@ -42,7 +42,7 @@ describe('SRS-23 AC-18 (FR-1.8): each row of the table', () => {
 
   it('SRS-23 AC-18 (FR-1.7): the same name in the file and a library is returned twice, the file first; libraries by name', () => {
     const named = (name, id) => source('library', name, { components: [component(`${id}-b`, 'Button')] }, { id, key: id })
-    const t = buildProjectTree(snapshot([named('Zed', 'z'), named('Alpha', 'a'), source('file', 'F', { components: [component('f-b', 'Button')] })]))
+    const t = buildProjectTree(snapshot([named('Zed', 'a'), named('Alpha', 'z'), source('file', 'F', { components: [component('f-b', 'Button')] })]))
     expect(createProjectVfs(t).glob({ pattern: '/**/Button.md' }).paths.map((p) => p.path)).toEqual([
       '/project/components/Button.md',
       '/libraries/Alpha/components/Button.md',
@@ -57,11 +57,12 @@ describe('SRS-23 AC-18 (FR-1.8): each row of the table', () => {
     expect(new Set(paths).size).toBe(4)
   })
 
-  it('SRS-23 AC-18: an unread part is named and adds no entries; an item without an id is left out and counted as not read', () => {
+  it('SRS-23 AC-18: an unread part is named and adds no entries; an item without an id is left out and its part is read in part', () => {
     const t = buildProjectTree(
       snapshot([{ ...source('file', 'F'), assets: assets({ components: [component(undefined, 'Broken')] }), unread: ['colors'] }])
     )
-    expect(t.sources[0].unread).toEqual(['colors', 'components'])
+    expect(t.sources[0].unread).toEqual(['colors'])
+    expect(t.sources[0].truncated).toEqual(['components'])
     expect(t.entries.map((e) => e.path)).toEqual(['/project/overview.md'])
   })
 
@@ -72,4 +73,19 @@ describe('SRS-23 AC-18 (FR-1.8): each row of the table', () => {
     expect(t.entries[0].text).toContain('components: 0')
     expect(buildProjectTree(snap)).toBe(t)
   })
+})
+
+describe('SRS-23 AC-9 (FR-1.5): a part that was not read is named after its folder', () => {
+  it.each([['components', 'components'], ['colors', 'colors'], ['typographies', 'typography'], ['tokens', 'tokens']])(
+    'SRS-23 AC-9 the part %s shows as %s',
+    (part, folder) => {
+      const tree = (extra) => buildProjectTree(snapshot([source('file', 'F', {}, extra)]))
+      const unread = tree({ unread: [part] })
+      expect(unread.sources[0].unread).toEqual([folder])
+      expect(unread.entries[0].text).toContain(`${folder}: 0 (not read)`)
+      const cut = tree({ truncated: [part] })
+      expect(cut.sources[0].truncated).toEqual([folder])
+      expect(cut.entries[0].text).toContain(`Read in part only: ${folder}`)
+    }
+  )
 })

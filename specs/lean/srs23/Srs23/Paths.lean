@@ -16,11 +16,12 @@ def hexDigit (n : Nat) : Char :=
 def unhex (c : Char) : Nat :=
   ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F'].idxOf c
 
-/-- "/", "%", "~" and the control characters U+0000 to U+001F become %XX. -/
+/-- "/", "%", "~", "<" and the control characters U+0000 to U+001F become %XX. -/
 def escChar (c : Char) : Text :=
   if c = '/' then ['%', '2', 'F']
   else if c = '%' then ['%', '2', '5']
   else if c = '~' then ['%', '7', 'E']
+  else if c = '<' then ['%', '3', 'C']
   else if c.toNat < 32 then ['%', hexDigit (c.toNat / 16), hexDigit (c.toNat % 16)]
   else [c]
 
@@ -32,11 +33,15 @@ def dec : Text → Text
   | c :: rest => c :: dec rest
   | [] => []
 
-theorem hex_facts : ∀ n, n < 16 → unhex (hexDigit n) = n ∧ hexDigit n ≠ '/' ∧ hexDigit n ≠ '~' := by
+theorem hex_facts : ∀ n, n < 16 →
+    unhex (hexDigit n) = n ∧ hexDigit n ≠ '/' ∧ hexDigit n ≠ '~' ∧ hexDigit n ≠ '<' := by
   decide
 
-theorem escChar_no_slash_tilde (c x : Char) (h : x ∈ escChar c) : x ≠ '/' ∧ x ≠ '~' := by
+theorem escChar_reserved (c x : Char) (h : x ∈ escChar c) : x ≠ '/' ∧ x ≠ '~' ∧ x ≠ '<' := by
   unfold escChar at h
+  split at h
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl <;> decide
   split at h
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
     rcases h with rfl | rfl | rfl <;> decide
@@ -53,16 +58,22 @@ theorem escChar_no_slash_tilde (c x : Char) (h : x ∈ escChar c) : x ≠ '/' �
     · decide
     · exact (hex_facts (c.toNat / 16) (by omega)).2
     · exact (hex_facts (c.toNat % 16) (by omega)).2
-  · rename_i h1 _ h3 _
+  · rename_i h1 _ h3 h4 _
     simp only [List.mem_cons, List.not_mem_nil, or_false] at h
     subst h
-    exact ⟨h1, h3⟩
+    exact ⟨h1, h3, h4⟩
 
 /-- An escaped name holds no "/" (it is one path segment) and no "~" (only a suffix has one). -/
 theorem esc_no_slash_tilde (s : Text) : '/' ∉ esc s ∧ '~' ∉ esc s := by
   constructor <;> intro h <;> obtain ⟨c, _, hx⟩ := List.mem_flatMap.mp h
-  · exact (escChar_no_slash_tilde c _ hx).1 rfl
-  · exact (escChar_no_slash_tilde c _ hx).2 rfl
+  · exact (escChar_reserved c _ hx).1 rfl
+  · exact (escChar_reserved c _ hx).2.1 rfl
+
+/-- No "<", so no name can spell a block delimiter, alone or joined with other names by "/". -/
+theorem esc_no_lt (s : Text) : '<' ∉ esc s := by
+  intro h
+  obtain ⟨c, _, hx⟩ := List.mem_flatMap.mp h
+  exact (escChar_reserved c _ hx).2.2 rfl
 
 theorem dec_plain (c : Char) (rest : Text) (h : c ≠ '%') : dec (c :: rest) = c :: dec rest := by
   rw [dec.eq_def]
@@ -84,12 +95,14 @@ theorem dec_escChar (c : Char) (rest : Text) : dec (escChar c ++ rest) = c :: de
   split
   · subst c; rfl
   split
+  · subst c; rfl
+  split
   · rename_i hc
     have hi := (hex_facts (c.toNat / 16) (by omega)).1
     have lo := (hex_facts (c.toNat % 16) (by omega)).1
     show Char.ofNat (16 * unhex (hexDigit (c.toNat / 16)) + unhex (hexDigit (c.toNat % 16))) :: dec rest = c :: dec rest
     rw [hi, lo, Nat.div_add_mod, Char.ofNat_toNat]
-  · rename_i h _ _
+  · rename_i h _ _ _
     exact dec_plain c rest h
 
 theorem dec_esc (s : Text) : dec (esc s) = s := by

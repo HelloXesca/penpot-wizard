@@ -122,7 +122,7 @@ function readAnswer(r) {
  */
 export function createSkillFsTools({ getSnapshot, recordUse, runner, project }) {
   const cache = new WeakMap(); // snapshot → Map(agentId → vfs)
-  const search = project ? createProjectSearch({ provider: project.provider, runner, fitResult, notYet, escapeHits, readAnswer, ok, fail }) : null;
+  const search = project ? createProjectSearch({ provider: project.provider, runner, maxChars: MAX_RESULT_CHARS, fitResult, notYet, escapeHits, readAnswer, ok, fail }) : null;
   const projectOn = () => !!project?.isOn();
 
   function vfsFor(context) {

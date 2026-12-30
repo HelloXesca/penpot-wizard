@@ -5,16 +5,23 @@
 import { hasInvisibleOrControl } from '@/skills/text';
 
 export const TYPE_FOLDERS = Object.freeze({ component: 'components', color: 'colors', typography: 'typography', token: 'tokens' });
+/** The parts the plugin reads, each with its folder. Results name a part by its folder. */
+export const PART_FOLDERS = Object.freeze({ components: 'components', colors: 'colors', typographies: 'typography', tokens: 'tokens' });
 export const UNTITLED = 'Untitled';
 
 const hex = (n) => `%${n.toString(16).toUpperCase().padStart(2, '0')}`;
 
 function escapeChar(ch) {
   // "~" too: a natural path then never holds it, so the " ~id" suffix cannot collide with a real name.
-  if (ch === '/' || ch === '%' || ch === '~' || ch.charCodeAt(0) < 32) return hex(ch.charCodeAt(0));
+  // "<" too: no name, alone or with its folders, can then spell a block delimiter in a path.
+  if (ch === '/' || ch === '%' || ch === '~' || ch === '<' || ch.charCodeAt(0) < 32) return hex(ch.charCodeAt(0));
   // Characters nobody can see must not travel to the model inside a path (as SRS-8 FR-8.4 for text).
   return hasInvisibleOrControl(ch) ? encodeURIComponent(ch) : ch;
 }
+
+const isSelector = (ch) => /^[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]$/u.test(ch ?? '');
+// A single U+FE0F is how an emoji is written and stays; in a run of selectors it can carry data.
+const inSelectorRun = (ch, i, all) => ch === '\uFE0F' && (isSelector(all[i - 1]) || isSelector(all[i + 1]));
 
 /** One name as one path segment. "%" is always escaped, so different names stay different. */
 export function escapeName(name) {
@@ -22,7 +29,9 @@ export function escapeName(name) {
   if (!s.trim()) return UNTITLED;
   if (s === '.') return '%2E';
   if (s === '..') return '%2E%2E';
-  return Array.from(s, escapeChar).join('');
+  return Array.from(s)
+    .map((ch, i, all) => (inSelectorRun(ch, i, all) ? encodeURIComponent(ch) : escapeChar(ch)))
+    .join('');
 }
 
 /** The folders of a Penpot path or a token set name: "/" separates them, spaces around it go. */

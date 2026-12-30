@@ -70,9 +70,9 @@ const groupsText = (groups) =>
 /**
  * @param {{ provider: import('./source.js').ProjectSourceProvider, runner: {search: Function},
  *           fitResult: Function, notYet: Function, escapeHits: Function, readAnswer: Function,
- *           ok: Function, fail: Function }} deps the last six are the file tools' own helpers
+ *           ok: Function, fail: Function, maxChars: number }} deps the file tools' own helpers and result cap
  */
-export function createProjectSearch({ provider, runner, fitResult, notYet, escapeHits, readAnswer, ok, fail }) {
+export function createProjectSearch({ provider, runner, maxChars, fitResult, notYet, escapeHits, readAnswer, ok, fail }) {
   async function load() {
     try {
       const snapshot = await provider.load();
@@ -96,7 +96,40 @@ export function createProjectSearch({ provider, runner, fitResult, notYet, escap
       : null;
 
   /**
-   * Caps the list, counts what was cut per source, and names what was searched when nothing was found.
+   * Nothing found: the sources searched and their main groups (FR-1.5). With many libraries, groups
+   * and then names are left out until the whole result fits (FR-1.3).
+   */
+  function emptyAnswer({ listKey, payload, items, sources, nothing, none, advice, notRead }) {
+    const grouped = nothing ? [] : sources.filter((s) => s.groups);
+    const build = (withGroups, withNames) => {
+      const named = sources.slice(0, withNames);
+      const shown = grouped.slice(0, withGroups);
+      const unnamed = sources.length - named.length;
+      const ungrouped = grouped.length - shown.length;
+      const cut = unnamed > 0 || ungrouped > 0;
+      const names = `${named.map(label).join(', ')}${unnamed ? ` and ${unnamed} more` : ''}`;
+      const left = ungrouped ? ` Main groups of ${ungrouped} sources are left out. ${advice}` : '';
+      const message = nothing ?? `${none} in ${names}.${groupsText(shown.map((s) => ({ label: label(s), groups: s.groups })))}${left}`;
+      return ok(`${message}${notRead.text}`, {
+        ...payload,
+        [listKey]: items,
+        searched: nothing ? [] : named.map((s) => ({ source: s.root, name: shownName(s.name) })),
+        ...(nothing ? {} : { groups: shown.map((s) => ({ source: s.root, name: shownName(s.name), groups: s.groups })) }),
+        ...(notRead.list.length ? { notRead: notRead.list } : {}),
+        ...(cut ? { truncated: true, narrow: advice } : {}),
+      });
+    };
+    let withGroups = grouped.length;
+    let withNames = sources.length;
+    let result = build(withGroups, withNames);
+    const tooLong = () => JSON.stringify(result).length > maxChars;
+    while (tooLong() && withGroups > 0) result = build(--withGroups, withNames);
+    while (tooLong() && withNames > 0) result = build(withGroups, --withNames);
+    return result;
+  }
+
+  /**
+   * Caps the list and counts what was cut per source.
    * @param {{ listKey: string, payload: object, items: object[], totals: object, keyOf: Function, sources: object[],
    *           nothing: string|null, found: Function, none: string, advice: string, wide: boolean, librariesNotRead: boolean }} a
    */
@@ -109,16 +142,7 @@ export function createProjectSearch({ provider, runner, fitResult, notYet, escap
     const plain = (more) => more.map((m) => ({ source: m.source, name: m.name, count: m.count }));
 
     if (empty) {
-      const groups = nothing ? [] : sources.filter((s) => s.groups).map((s) => ({ source: s.root, name: shownName(s.name), label: label(s), groups: s.groups.map((g) => ({ label: escapeSkillDelimiters(g.label), count: g.count })) }));
-      const message = nothing ?? `${none} in ${sources.map(label).join(', ')}.${groupsText(groups)}`;
-      const result = ok(`${message}${notRead.text}`, {
-        ...payload,
-        [listKey]: items,
-        searched: nothing ? [] : sources.map((s) => ({ source: s.root, name: shownName(s.name) })),
-        ...(nothing ? {} : { groups: groups.map((g) => ({ source: g.source, name: g.name, groups: g.groups })) }),
-        ...(notRead.list.length ? { notRead: notRead.list } : {}),
-      });
-      return fitResult(result, 'groups', advice);
+      return emptyAnswer({ listKey, payload, items, sources, nothing, none, advice, notRead });
     }
 
     // Counted as if nothing were shown, so that the fit leaves room for the final counts and message.
@@ -203,7 +227,9 @@ export function createProjectSearch({ provider, runner, fitResult, notYet, escap
 
   async function grep({ pattern, path, glob: fileGlob, outputMode, context, ignoreCase, limit }, skills) {
     const full = !!fileGlob?.includes('/');
-    const globPath = full ? lowerRoot(forRoot(fileGlob)) : null;
+    // A relative glob under an absolute path in /project or /libraries is taken inside that source.
+    const inSource = full && !fileGlob.trim().startsWith('/') && !!path?.trim().startsWith('/') && NOT_YET_ROOTS.includes(reachOf(normalizeVfsPath(path)));
+    const globPath = full && !inSource ? lowerRoot(forRoot(fileGlob)) : null;
     // No path, and a glob that names another root: the glob says where to look.
     const p = path === undefined && globPath && reachOf(globPath) !== ROOT ? '/' : lowerRoot(normalizeVfsPath(path ?? ROOT));
     const loaded = await load();
@@ -212,7 +238,7 @@ export function createProjectSearch({ provider, runner, fitResult, notYet, escap
     const refused = noLibraries(loaded, reaches, { pattern, path: p });
     if (refused) return refused;
     const wide = reaches.every((r) => r === '/');
-    const project = loaded.vfs.grepFiles({ path: p, glob: full ? globPath : fileGlob });
+    const project = loaded.vfs.grepFiles({ path: p, glob: globPath ?? fileGlob, inSource });
     if (!project.ok) return fail(project.error, { pattern });
     const inRange = (root) => canReach(p, root) && (!globPath || canReach(globPath, root));
     const files = [...project.files];

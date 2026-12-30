@@ -20,14 +20,38 @@ const isVariant = (c) => typeof c.isVariant === 'function' && !!c.isVariant();
  * Every component, each once. library.components lists one per variant set, so the others come from
  * the set, in its order. mainInstance() is never called: it was 10 times slower (SRS-23 7.1).
  */
-function everyComponent(lib) {
+function everyComponent(lib, lost) {
   const out = new Map();
+  const keep = (c) => { if (!out.has(c.id)) out.set(c.id, c); };
   for (const c of need(lib?.components, 'components')) {
     if (out.size > MAX_ITEMS_PER_PART) break;
-    if (isVariant(c)) for (const v of need(c.variants?.variantComponents(), 'variants')) if (!out.has(v.id)) out.set(v.id, v);
-    if (!out.has(c.id)) out.set(c.id, c);
+    // A set that cannot be read still leaves the component Penpot listed.
+    try {
+      if (isVariant(c)) for (const v of need(c.variants?.variantComponents(), 'variants')) keep(v);
+    } catch {
+      lost.any = true;
+    }
+    try {
+      keep(c);
+    } catch {
+      lost.any = true;
+    }
   }
   return [...out.values()];
+}
+
+/** Converts item by item: one that cannot be read is left out, and the part is then read in part. */
+function each(items, convert, lost) {
+  const out = [];
+  for (const item of items) {
+    if (out.length > MAX_ITEMS_PER_PART) break;
+    try {
+      out.push(convert(item));
+    } catch {
+      lost.any = true;
+    }
+  }
+  return out;
 }
 
 const componentOf = (c) => {
@@ -57,23 +81,29 @@ const colorOf = (c) => ({
 
 const typographyOf = (t) => ({ id: t.id, path: text(t.path), name: text(t.name), fontFamily: text(t.fontFamily), fontSize: text(t.fontSize) });
 
-function allTokens(lib) {
+function allTokens(lib, lost) {
   const out = [];
   for (const set of need(lib?.tokens?.sets, 'token sets')) {
-    const setName = text(set.name);
-    for (const t of need(set.tokens, 'tokens')) {
-      if (out.length > MAX_ITEMS_PER_PART) return out;
-      const value = t.value;
-      out.push({ set: setName, id: t.id, name: text(t.name), type: text(t.type), value: typeof value === 'string' ? value : JSON.stringify(value) });
+    if (out.length > MAX_ITEMS_PER_PART) break;
+    try {
+      const setName = text(set.name);
+      for (const t of each(need(set.tokens, 'tokens'), (token) => tokenOf(setName, token), lost)) out.push(t);
+    } catch {
+      lost.any = true;
     }
   }
   return out;
 }
 
+const tokenOf = (set, t) => {
+  const value = t.value;
+  return { set, id: t.id, name: text(t.name), type: text(t.type), value: typeof value === 'string' ? value : JSON.stringify(value) };
+};
+
 const READERS = {
-  components: (lib) => everyComponent(lib).map(componentOf),
-  colors: (lib) => need(lib?.colors, 'colors').slice(0, MAX_ITEMS_PER_PART + 1).map(colorOf),
-  typographies: (lib) => need(lib?.typographies, 'typographies').slice(0, MAX_ITEMS_PER_PART + 1).map(typographyOf),
+  components: (lib, lost) => each(everyComponent(lib, lost), componentOf, lost),
+  colors: (lib, lost) => each(need(lib?.colors, 'colors'), colorOf, lost),
+  typographies: (lib, lost) => each(need(lib?.typographies, 'typographies'), typographyOf, lost),
   tokens: allTokens,
 };
 
@@ -86,11 +116,11 @@ export function handleReadProjectAssets(_payload, pp = globalThis.penpot) {
   const info = file ? { id: file.id, name: text(file.name), revn: file.revn } : { id: '', name: '', revn: null };
   for (const [part, read] of Object.entries(READERS)) {
     try {
-      const items = file ? read(pp.library.local) : [];
-      if (items.length > MAX_ITEMS_PER_PART) {
-        items.length = MAX_ITEMS_PER_PART;
-        truncated.push(part);
-      }
+      const lost = { any: false };
+      const items = file ? read(pp.library.local, lost) : [];
+      const over = items.length > MAX_ITEMS_PER_PART;
+      if (over) items.length = MAX_ITEMS_PER_PART;
+      if (over || lost.any) truncated.push(part);
       parts[part] = { items };
     } catch (e) {
       parts[part] = { error: errText(e) };

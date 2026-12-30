@@ -110,3 +110,31 @@ describe('SRS-23 FR-1.10: the plugin read', () => {
     expect(Object.values(parts).map((p) => p.items)).toEqual([[], [], [], []])
   })
 })
+
+describe('SRS-23 FR-1.10: one item that cannot be read does not lose its part', () => {
+  const bad = (id) => ({ id, get name() { throw new Error('gone') }, get value() { throw new Error('gone') } })
+  const comp = (id, extra = {}) => ({ id, name: id, path: '', annotation: null, isVariant: () => false, ...extra })
+  const read = (local) =>
+    handleReadProjectAssets({}, {
+      currentFile: { id: 'f', name: 'F', revn: 1 },
+      library: { local: { components: [], colors: [], typographies: [], tokens: { sets: [] }, ...local } },
+    }).payload
+
+  it.each([
+    ['components', { components: [comp('a'), { ...comp('x'), get annotation() { throw new Error('gone') } }, comp('b')] }],
+    ['colors', { colors: [{ id: 'a' }, bad('x'), { id: 'b' }] }],
+    ['typographies', { typographies: [{ id: 'a' }, bad('x'), { id: 'b' }] }],
+    ['tokens', { tokens: { sets: [{ name: 's', tokens: [{ id: 'a' }, bad('x'), { id: 'b' }] }, { name: 't', tokens: null }] } }],
+  ])('SRS-23 FR-1.10: %s keeps the other items and is reported as read in part', (part, local) => {
+    const { parts, truncated } = read(local)
+    expect(parts[part].items.map((i) => i.id)).toEqual(['a', 'b'])
+    expect(truncated).toEqual([part])
+  })
+
+  it('SRS-23 FR-1.10: a set without its variants keeps the component Penpot listed', () => {
+    const head = comp('head', { isVariant: () => true, variants: { id: 'set', variantComponents: () => null }, variantProps: {} })
+    const { parts, truncated } = read({ components: [head, comp('b')] })
+    expect(parts.components.items.map((i) => i.id)).toEqual(['head', 'b'])
+    expect(truncated).toEqual(['components'])
+  })
+})

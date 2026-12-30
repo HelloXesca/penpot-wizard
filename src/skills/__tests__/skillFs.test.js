@@ -830,3 +830,40 @@ describe('SRS-23 FR-1.5: a file that cannot be read, and libraries not read yet'
     expect((await read.function({ path: '/Project/overview.md' }, by('a'))).payload.path).toBe('/project/overview.md');
   });
 });
+
+describe('SRS-23 AC-8 (FR-1.3): an empty result over many libraries stays within 24,000 characters', () => {
+  const libraries = (n) =>
+    Array.from({ length: n }, (_, i) =>
+      source('library', `Library ${i} ${'n'.repeat(60)}`, {
+        components: Array.from({ length: 12 }, (_, j) => component(`${i}-${j}`, 'x', `Folder ${j} ${'f'.repeat(80)}`)),
+      })
+    );
+
+  it.each([60, 600])('SRS-23 AC-8 %i libraries', async (n) => {
+    const [glob, , grep] = projectTools(snapshot([source('file', 'F'), ...libraries(n)]));
+    for (const out of [await grep.function({ pattern: 'zzz', path: '/' }, by('a')), await glob.function({ pattern: '/libraries/*/nope' }, by('a'))]) {
+      expect(JSON.stringify(out).length).toBeLessThanOrEqual(MAX_RESULT_CHARS);
+      expect(out.payload).toMatchObject({ truncated: true, narrow: expect.any(String) });
+      expect(out.message).toMatch(/^No (files match|matches) in /);
+      expect(out.message).toContain('left out');
+    }
+  });
+});
+
+describe('SRS-23 AC-18: a relative glob with a folder, under an absolute project path', () => {
+  const [, , grep] = projectTools(withLibrary());
+  const find = async (args) => (await grep.function({ pattern: 'id:', ...args }, by('a'))).payload.results.map((x) => x.path);
+
+  it('SRS-23 AC-18 is taken under the source of the path', async () => {
+    expect(await find({ path: '/project', glob: 'components/Form/*' })).toEqual(['/project/components/Form/Date picker.md']);
+    expect(await find({ path: '/libraries/Acme DS', glob: 'components/Form/*' })).toEqual(['/libraries/Acme DS/components/Form/Date picker.md']);
+    expect(await find({ path: '/Libraries', glob: 'components/Form/*' })).toEqual(['/libraries/Acme DS/components/Form/Date picker.md']);
+    expect(await find({ path: '/project/components', glob: 'components/Form/*' })).toEqual(['/project/components/Form/Date picker.md']);
+  });
+
+  it('SRS-23 AC-18 stays under /skills without such a path', async () => {
+    expect(await find({ path: '/', glob: 'brand/*.md' })).toEqual([]);
+    expect((await grep.function({ pattern: 'Primary', path: '/', glob: 'brand/*.md' }, by('a'))).payload.results).toEqual([{ path: '/skills/brand/colors.md', count: 1 }]);
+    expect(await find({ path: '/', glob: 'components/**' })).toEqual([]);
+  });
+});

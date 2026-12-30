@@ -13,7 +13,7 @@ const random = (seed) => () => {
 const next = random(23)
 const pick = (from) => from[Math.floor(next() * from.length)]
 const word = (alphabet, max) => Array.from({ length: Math.floor(next() * (max + 1)) }, () => pick(alphabet)).join('')
-const NAME = ['a', '/', '%', '~', '.', ' ']
+const NAME = ['a', '/', '%', '~', '.', ' ', '<']
 
 const items = () => {
   const ids = new Set()

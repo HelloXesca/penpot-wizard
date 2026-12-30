@@ -11,7 +11,7 @@
  * @property {number} [revn] the file's revision number, read before the content (FR-2.9)
  * @property {{components: object[], colors: object[], typographies: object[], tokens: object[]}} assets
  * @property {string[]} unread parts Penpot did not give
- * @property {string[]} [truncated] parts read only up to the item cap
+ * @property {string[]} [truncated] parts read in part: cut at the item cap, or with items Penpot failed to give
  *
  * @typedef {{ sources: ProjectSource[], notRead: string[], ms?: number }} ProjectSnapshot
  * @typedef {{ load: () => Promise<ProjectSnapshot> }} ProjectSourceProvider

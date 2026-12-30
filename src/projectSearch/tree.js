@@ -4,7 +4,7 @@
  */
 import { globToRegExp, absolutePattern } from '@/skills/glob';
 import { normalizeVfsPath, readLines } from '@/skills/vfs';
-import { naturalPath, sourceRoots, uniquePaths, TYPE_FOLDERS } from './paths.js';
+import { naturalPath, sourceRoots, uniquePaths, PART_FOLDERS, TYPE_FOLDERS } from './paths.js';
 import { mainGroups, renderItem, renderOverview } from './render.js';
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -68,9 +68,10 @@ function sourceEntries(source, root) {
     counts[folder] = (counts[folder] ?? 0) + 1;
   }
   const groups = mainGroups(entries);
-  // A part with items left out is reported like a part that was not read.
-  const unread = [...new Set([...(source.unread ?? []), ...dropped])];
-  const truncated = source.truncated ?? [];
+  // From here on a part goes by the name of its folder. One with items left out is read in part.
+  const folders = (parts) => [...new Set(parts.map((p) => PART_FOLDERS[p]))];
+  const unread = folders(source.unread ?? []);
+  const truncated = folders([...(source.truncated ?? []), ...dropped]);
   const text = renderOverview({ name: source.name, unread, truncated }, counts, groups);
   entries.push({ rel: 'overview.md', path: `${root}/overview.md`, text, size: text.length, sourceKey: source.key, id: source.id, type: 'overview', name: source.name });
   entries.sort((a, b) => compare(a.path, b.path));
@@ -122,18 +123,19 @@ export function createProjectVfs(tree) {
     return { ok: true, path: p, ...readLines(e.text, { offset, limit }) };
   }
 
-  function grepFiles({ path, glob: fileGlob }) {
+  /** With `inSource`, a glob with a slash is matched against the path inside each source. */
+  function grepFiles({ path, glob: fileGlob, inSource = false }) {
     const p = normalizeVfsPath(path);
     let files = tree.entries.filter((e) => p === '/' || e.path === p || e.path.startsWith(`${p}/`));
     if (fileGlob) {
       const full = fileGlob.includes('/');
       let re;
       try {
-        re = globToRegExp(full ? absolutePattern(fileGlob) : fileGlob);
+        re = globToRegExp(full && !inSource ? absolutePattern(fileGlob) : fileGlob);
       } catch (e) {
         return { ok: false, error: e.message };
       }
-      files = files.filter((e) => re.test(full ? e.path : e.path.split('/').at(-1)));
+      files = files.filter((e) => re.test(!full ? e.path.split('/').at(-1) : inSource ? e.rel : e.path));
     }
     return { ok: true, files: files.map((e) => ({ path: e.path, text: e.text, group: e.sourceKey })) };
   }
