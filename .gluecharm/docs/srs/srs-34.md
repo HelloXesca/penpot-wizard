@@ -4,6 +4,7 @@
 **Title:** Less waiting between the message and the finished screens
 **Version:** 0.4
 **Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4); the baseline has not been run. The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3)
+**Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Not tried in Penpot: AC-13 and the times of §10 are not measured
 **Changed in 0.4:** what `agent-run` records and how the four prompts are kept (§2.2, FR-1); the order of the runs and the name of the test page (FR-1.3); columns of §10
 **Changed in 0.3:** the estimate for ten screens now covers every improvement, also workers and provider settings (§4); a test of scripts on full pages (S-9)
 **Changed in 0.2:** what other projects do with decision models and what we tried ourselves (§2.3, §2.4), fixes without the model (FR-9), edits by goal (FR-10), fast edits (FR-11), and a list of later ideas (§6.3). FR-2 to FR-8 are unchanged
@@ -54,7 +55,7 @@ The runs of 18 December are older than several fixes (Drawer in code mode, no de
 - **Screens.** The AI SDK already runs several tool calls of one step at the same time, but no prompt asks a director to start several Drawers together.
 - **Scripts.** One script runs at a time. A second one waits 5 s and is then refused with `Busy` (`src/codeMode/config.js:48`, `src/codeMode/runScript.js`).
 - **Text.** Every piece of streamed text redraws the whole answer (`src/utils/streamingMessageUtils.js`). A new message redraws every message (`MessageHistory.jsx`).
-- **Knowledge base.** Two searches at once load the same guide twice. Each of the two guides loads its own copy of the search model (`src/utils/ragUtils.js`). Files are unpacked with `pako`; the browser's `DecompressionStream` took 44 to 54 ms against 99 to 121 ms (Chromium in a container, 5 runs per file).
+- **Knowledge base (before phase 4; FR-7 changes this).** Two searches at once load the same guide twice. Each of the two guides loads its own copy of the search model (`src/utils/ragUtils.js`). Files are unpacked with `pako`; the browser's `DecompressionStream` took 44 to 54 ms against 99 to 121 ms (Chromium in a container, 5 runs per file).
 - **Measuring.** Every `agent-run` reply of the E2E build has `speed`, one record of the first turn (`src/e2e/speedRecord.js`): the values of FR-1.1, and the number of shapes at the top of the page before and after. A speed run starts only when the page probe answers and the page's name starts with `E2E-speed`; C also needs the board "1 Dashboard", and is refused with `clean`. With `speed: 'A'` to `'D'` the reply is `{ ok, speed }` only, so it holds no message or design content, and the run is kept in the browser (last 60). `speed-summary` gives the median, every value and a line for §10; `speed-clear` empties the list. `speed-spike` checks the probe, the script queue and D's screen without a model.
 
 ### 2.3 What other projects do with decision models
@@ -220,6 +221,11 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 - **FR-7.5** Files are unpacked with `DecompressionStream`, or with `pako` where that is missing.
 - **FR-7.6** The knowledge base code is not loaded when the plugin opens.
 
+How phase 4 does it:
+
+- **The kept copy (FR-7.3)** is in the Cache API, cache `wizard-search-model-v1`, under the addresses the model loader asks for. The loader takes no address and no fetch function, so `fetch` is wrapped while the model loads, only for those two addresses, and put back after. A manifest with the size and SHA-256 of each file is written last. A copy with a missing file, another size or hash, a `model.json` without its list of weights, or one that the loader refuses is deleted and downloaded again. Without the Cache API, without room or on any write error the model is downloaded as before. One tab writes at a time. `navigator.storage.persist()` is not asked for, because it may show a question.
+- **The background load (FR-7.4)** loads the model only, not the guides. It does not run after the greeting, after an answer with an error, or for an agent without a search tool.
+
 ### FR-8: Several screens at the same time
 
 - **FR-8.1** The two directors get a tool `build-screens { style, screens: [{ name, width, height, content }] }`, for 2 to 8 screens. `style` is shared by all: colours, text sizes, spacing, token set and the parts that repeat, such as a tab bar. The directors' prompts say to use it when the screens are known.
@@ -298,7 +304,7 @@ A short request for one small change is understood by the decision model and car
 - **NFR-4 Cost.** Tokens per prompt are reported with every result. A change that makes the cost of a prompt over 10% higher needs the product owner's agreement.
 - **NFR-5 Safety.** The limits of SRS-3, SRS-6 and SRS-10 stay: what scripts may do, the budget per message, questions before deleting, and undo.
 - **NFR-6 Keep or remove.** A change stays only if its gain is larger than the spread between runs.
-- **NFR-7 Privacy.** Phases 0 to 5 send nothing new to anyone. Phase 6 sends what FR-11.9 says, only when the user has turned it on.
+- **NFR-7 Privacy.** Phases 0 to 5 send nothing new to anyone. Phase 6 sends what FR-11.9 says, only when the user has turned it on. With FR-7.4 the search model is also requested in chats that never search: the same request to the same hosts (`tfhub.dev`, `www.kaggle.com`, `storage.googleapis.com`) as today, with no data of the user in it, and at most once per browser while the kept copy lasts.
 
 ### Where the 90 s comes from
 
@@ -388,6 +394,11 @@ Also an estimate:
 - **OpenAI users get `gpt-6-luna`, not Jev.** Nearly all of §2.3 is about Jev.
 - **Shape names and texts go to the provider of the decision model**, which SRS-16 rules out today (D-11).
 - **Three runs are few.** Model times vary a lot. Results near a limit are run again.
+- **The browser may remove the kept search model at any time.** Then it is downloaded once more.
+- **The kept copy was tried on `localhost` only** (S-1). Penpot's own address may keep storage apart per site; check again after deploy.
+- **The files of the model are not pinned by hash.** The hashes find damage to our copy; they do not say what the server should send. This is as before.
+- **A background load can add noise** to the speed runs of other phases (FR-1) in a new browser. No speed run was made with it.
+- **The model library writes each search vector to the console** (`console.log` inside `@orama/plugin-embeddings`). Phase 4 does not change that.
 
 ## 6. Decisions and experiments
 
@@ -496,8 +507,8 @@ Test titles carry `SRS-34 AC-n`.
 | AC-9 | `ui` gives the same shapes in both engines; positions, icon size, errors and the frozen object are tested; the sandbox security tests pass with `ui` | FR-5 | Unit and security tests |
 | AC-10 | Every built-in agent is within 60,000 characters | FR-6.2 | Unit test |
 | AC-11 | The quality gate of Modifier and ComponentBuilder is recorded | FR-6.3 | Runs in Penpot, product owner |
-| AC-12 | Two searches at once cause one load; both guides use one model; a failed load can be tried again; the start of the plugin does not load the code | FR-7 | Unit tests, build check |
-| AC-13 | A second session searches without downloading the model, if S-1 allows it | FR-7.3 | Browser check |
+| AC-12 | Two searches at once cause one load; both guides use one model; a failed load can be tried again; the start of the plugin does not load the code | FR-7 | Unit tests, build check. **Passes:** `ragUtils.test.js`, `ragUtils.model.test.js`, `ragWarmUp.test.js`, `searchModelCache.test.js`, `ragTools.test.js`, `checkStartBundle.test.js`, `seedNotInBundle.test.js` and `npm run check:start` (part of `npm run build`) |
+| AC-13 | A second session searches without downloading the model, if S-1 allows it | FR-7.3 | Browser check. **Not run yet.** `searchModelCache.test.js` shows it with a made-up Cache API; the trial step `panel-rag` (e2e build) measures it |
 | AC-14 | Boards are in one row, 60 px apart, right of everything, before any Drawer starts | FR-8.1, FR-8.2 | Unit tests |
 | AC-15 | Never over 4 Drawers and never over the budget; scripts one at a time, in order, none refused as `Busy` | FR-8.3, FR-8.4 | Unit tests |
 | AC-16 | One failure leaves the others alone; after Stop nothing starts; one result per screen; only empty boards of this call are removed | FR-8.5 to FR-8.8 | Unit tests |
@@ -521,7 +532,7 @@ Test titles carry `SRS-34 AC-n`.
 | 1 | `src/stores/conversationActionsStore.js`, `StartPage.jsx`; new `src/utils/pageSummary.js` and a plugin handler; `src/utils/agentUtils.js`; `src/utils/streamingMessageUtils.js`; `MessageHistory.jsx`; `drawerAgent.js` |
 | 2 | New `src/plugin/script/scriptUi.js`; `quickjsPrelude.js`; `src/codeMode/prompt.js`; `modifierAgent.js`, `componentBuilderAgent.js` |
 | 3 | New `src/assets/tools/buildScreensTool.js` and a plugin handler; `src/codeMode/runScript.js`; the two directors; the tool call view |
-| 4 | `src/utils/ragUtils.js`, `src/assets/tools/ragTools.js` |
+| 4 | `src/utils/ragUtils.js`, `src/assets/tools/ragTools.js`, `src/main.jsx`; new `src/utils/searchModelCache.js`, `src/utils/ragWarmUp.js`, `scripts/checkStartBundle.js` (in `build`); new `src/e2e/ragTrial.js` (only in the E2E build); `specs/quint/srs34_search_model.qnt` |
 | 5 | New `src/utils/fixPlan.js` (pure) and `src/utils/goalEdits.js` (pure); a plugin handler that writes and puts back, with `src/plugin/script/undoSession.js`; `src/assets/tools/beautyTools.js`; the Page check list; `drawerAgent.js`, `modifierAgent.js`, `componentBuilderAgent.js` |
 | 6 | `src/utils/decisionClient.js`; new `src/assets/editQuestions.js` and `src/utils/fastEdit.js`; `src/stores/conversationActionsStore.js`; Models settings; `src/utils/usageRecorder.js` |
 
@@ -529,11 +540,12 @@ Existing tests that will need a new expectation: the ones that expect a greeting
 
 ## 9. Formal verification
 
-Three Quint models of the **design**; no code exists yet. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`).
+Three Quint models of the **design** of phases that are not built, and one of phase 4, which is. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`); for phase 4 it is `src/utils/__tests__/ragUtils.model.test.js`.
 
 - [`specs/quint/srs34_parallel_build.qnt`](../../../specs/quint/srs34_parallel_build.qnt): boards, Drawers, the script queue, the budget, failure and Stop.
 - [`specs/quint/srs34_stream_updates.qnt`](../../../specs/quint/srs34_stream_updates.qnt): when streamed text is drawn.
 - [`specs/quint/srs34_fast_edit.qnt`](../../../specs/quint/srs34_fast_edit.qnt): the plan on the copy, the write and its check, the decision request, the user's own changes, and Stop.
+- [`specs/quint/srs34_search_model.qnt`](../../../specs/quint/srs34_search_model.qnt): loading the guides and the search model, failures and new tries, and the background load.
 
 ### 9.1 Requirements covered
 
@@ -562,11 +574,17 @@ Three Quint models of the **design**; no code exists yet. When a phase is built,
 | `inv_consent`, `inv_one_request` | Nothing is sent when the switch is off, and never more than one request | FR-11.8, FR-11.9, NFR-7, AC-24 |
 | `inv_sure` | An unsure or unsuitable answer is not carried out | FR-11.4, AC-25 |
 | `inv_one_path` | When the agent has the message, no fast edit is on the page | FR-11.6, FR-11.7, AC-25 |
+| `inv_one_load` | A load in flight is shared, never started twice | FR-7.1, AC-12 |
+| `inv_retry` | A search fails only when a load it waited on failed; a failed load is forgotten | FR-7.1, AC-12 |
+| `inv_one_model` | One model, used by both guides | FR-7.2, AC-12 |
+| `inv_silent` | A failed background load shows nothing | FR-7.4 |
+| `inv_warm_gate` | A background load only after an answer of an agent that can search | FR-7.4 |
 
 ### 9.2 Not covered (not formalized)
 
 - **Speed, cost and quality:** FR-1, NFR-1 to NFR-4, NFR-6. They are measured.
-- **FR-2, FR-3, FR-5, FR-6, FR-7, FR-9.1, FR-9.2, FR-9.7, FR-9.9, FR-10.1 to FR-10.4, FR-10.6, FR-11.1 to FR-11.3, FR-11.5, FR-11.10 to FR-11.12:** simple rules, text or limits, checked by unit tests.
+- **FR-2, FR-3, FR-5, FR-6, FR-9.1, FR-9.2, FR-9.7, FR-9.9, FR-10.1 to FR-10.4, FR-10.6, FR-11.1 to FR-11.3, FR-11.5, FR-11.10 to FR-11.12:** simple rules, text or limits, checked by unit tests.
+- **FR-7.3, FR-7.5, FR-7.6:** browser storage, unpacking and build output. Checked by unit tests and the build check; the browser check of FR-7.3 is not run yet. The model of phase 4 has no bytes, no Cache API, no time and one tab. A search that waits on a background load that fails, fails with it; a later search tries again.
 - **FR-4.6, FR-4.7** and the length of the interval in FR-4.1. The model has intervals, not milliseconds.
 - **FR-8.1, FR-8.9, FR-8.10:** the tool's input, prompt text, the chat's view and the page check. That a Drawer stays inside its board is not guaranteed by anything.
 - **FR-8.2:** the free place and the vertical position. The model has one row with any of three starting points.
@@ -586,12 +604,15 @@ npm run test:formal:srs34
 | `srs34_parallel_build` | 3,000 random runs of up to 40 steps; 4 screens, 3 Drawers at a time (3 and not 4, so that a screen has to wait), 2 scripts per screen, budget 6 with any use before, widths 390, 768 and 1440 | No violation (about 30 s) |
 | `srs34_stream_updates` | 5,000 random runs of up to 40 steps; 3 messages, 6 pieces of text each | No violation (about 2 s) |
 | `srs34_fast_edit` | 10,000 random runs of up to 25 steps; the three ways in, scores 0 to 6, at most 2 changes per plan and 2 changes by the user, switch on and off | No violation (about 7 s) |
+| `srs34_search_model` | 5,000 random runs of up to 30 steps; 2 guides, 4 searches | No violation (about 8 s) |
 
 **This is evidence, not proof.** It is random simulation, so a rare order of events can be missed. `quint verify` was not run.
 
-**Rules broken on purpose.** Each `G_*` value was set to false in a scratch copy, 13 in the first model, 5 in the second and 12 in the third. All 30 copies violate the invariant named beside the value.
+**Rules broken on purpose.** Each `G_*` value was set to false in a scratch copy, 13 in the first model, 5 in the second and 12 in the third. All 30 copies violate the invariant named beside the value. In `srs34_search_model` the 5 values were set to false in the same way: all 5 copies violate theirs.
 
-**States reached.** All `w_*` values are violated, so these states occur: three Drawers at once, two scripts waiting, all screens done (with `--step=stepNoTrouble`), done and failed together, a stopped build that keeps some boards, a used-up budget; and for the text: waiting text, a third message, a message closed with all its text; and for the edits: a fix and a fast edit that stay, a change that is put back, a second plan after the user changed the page, a user's change that is kept, the agent taking over with an answer still on its way, and that answer being ignored.
+**States reached.** All `w_*` values are violated, so these states occur: three Drawers at once, two scripts waiting, all screens done (with `--step=stepNoTrouble`), done and failed together, a stopped build that keeps some boards, a used-up budget; and for the text: waiting text, a third message, a message closed with all its text; and for the edits: a fix and a fast edit that stay, a change that is put back, a second plan after the user changed the page, a user's change that is kept, the agent taking over with an answer still on its way, and that answer being ignored; and for the loads: both guides searched, a new try that worked, a background load done before the first search, a search that waited on it, and one that failed.
+
+`ragUtils.model.test.js`: 200 seeded walks (seed 34) of 25 steps of the same actions on the real `ragUtils.js` and `shouldWarmUp`, with the network and the model library answered by the test. All pass. Five copies of the code with one rule removed (a failed model load kept, a failed guide load kept, a guide not shared, the model not shared, hooks added twice) each fail it.
 
 `npm run check:traceability` covers only SRS-3, so it is no evidence for SRS-34.
 
@@ -616,3 +637,12 @@ The rows come from the `row` text of `speed-summary`. A `+` after a cost means t
 | A | 1.0 s | 16.8 s | 77.3 s | 11 | 210,726 / 191,671 / 7,454 | 17.7 s | 0.0080 |
 | A | 1.3 s | 21.4 s | 70.5 s | 10 | 180,515 / 162,414 / 7,445 | 11.9 s | 0.0076 |
 | C | 0.9 s | none (it edits inside a board) | 91.2 s | 13 | 1,277,816 / 1,216,470 / 6,142 | no scripts | 0.0229 |
+
+**Phase 4, 2026-12-30.** Only the size of the start is measured (`npm run check:start`, production build).
+
+| | Entry chunk | All files loaded at the start |
+|---|---|---|
+| Before | 2,514,552 bytes | 3,176,786 bytes |
+| After | 1,457,187 bytes | 2,122,021 bytes |
+
+Not run: the search times, freezes, requests and the second session in Penpot (AC-13), and the background load in a real chat.

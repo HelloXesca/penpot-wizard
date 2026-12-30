@@ -25,7 +25,7 @@ The production build only lets the plugin reach those providers, its own host an
 
 ## What ships inside the plugin
 
-- **The Penpot guide** and a **design-styles catalog**, searched in the browser with [Orama](https://docs.oramasearch.com/).
+- **The Penpot guide** and a **design-styles catalog**, searched in the browser with [Orama](https://docs.oramasearch.com/). The search model is downloaded once and kept in the browser.
 - **An icon catalog**, so agents can find icons by name.
 - **Eight built-in skills**: accessible contrast, design styles, design-system setup, flex and grid layouts, icon libraries, Penpot naming, screen types and UI components.
 
