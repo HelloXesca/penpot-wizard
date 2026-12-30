@@ -1,11 +1,15 @@
 // The E2E checks of the project index, against the fake Penpot. The kit does not run plugin.js, so
 // the test plays its two messages: a write (gate.js) and the save event.
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { makeKit } from './srs23TestKit.js'
 import { indexChecks } from '../srs23Index.js'
 import { addSrs23Checks, SRS23_GROUPS } from '../srs23Checks.js'
 import { setWriteNotifier } from '@/plugin/projectAssets.js'
-import { projectSearchOn } from '@/projectSearch/switch.js'
+import { projectSearchOn, setProjectSearchOn } from '@/projectSearch/switch.js'
+import { withCreateCheck } from '@/projectSearch/createGuard.js'
+
+// the checks turn the switch on themselves and put it back
+beforeEach(() => setProjectSearchOn(false))
 
 const saved = globalThis.penpot
 afterEach(() => {
@@ -28,6 +32,8 @@ function kitFor({ connected, availableLibraries = [] } = {}) {
   }
   kit = makeKit({ hooks, fakeOptions: { availableLibraries, ...(connected ? { connected } : {}) } })
   kit.ctx.indexQuietMs = 600
+  // the app's tool sends through the panel; here the same wrapper over the kit
+  kit.ctx.runTool = withCreateCheck('create-component', (input) => kit.ctx.send(kit.ctx.ClientQueryType.CREATE_COMPONENT, input))
   setWriteNotifier((lists) => fromPlugin('PROJECT_WRITE', { lists }))
   kit.fake.penpot.on('contentsave', () => fromPlugin('CONTENT_SAVE'))
   kit.fake.colorsRaw.push({ id: 'col-1', name: 'SECRETcolour', path: 'SECRETbrand', color: '#ff0000', opacity: 1 })

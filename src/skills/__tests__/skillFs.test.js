@@ -20,6 +20,10 @@ const brand = skill('brand', {
 const naming = skill('penpot-naming', { 'SKILL.md': '---\nname: penpot-naming\ndescription: d\n---\nName boards.\n' }, 'builtin');
 const secret = skill('secret', { 'SKILL.md': '---\nname: secret\ndescription: d\n---\nTOP SECRET primary\n' });
 
+// These cases are about /skills: project search is on by default since SRS-23 step 3 and is switched
+// off here. The cases with it on set it themselves.
+beforeEach(() => setProjectSearchOn(false));
+
 describe('glob (FR-6.3)', () => {
   it.each([
     ['/skills/*/SKILL.md', '/skills/brand/SKILL.md', true],

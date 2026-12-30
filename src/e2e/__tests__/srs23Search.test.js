@@ -1,9 +1,12 @@
 // The E2E checks of project search, against the fake Penpot.
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { makeKit } from './srs23TestKit.js'
 import { searchChecks } from '../srs23Search.js'
 import { addSrs23Checks, SRS23_GROUPS } from '../srs23Checks.js'
-import { projectSearchOn } from '@/projectSearch/switch.js'
+import { projectSearchOn, setProjectSearchOn } from '@/projectSearch/switch.js'
+
+// the checks turn the switch on themselves and put it back
+beforeEach(() => setProjectSearchOn(false))
 
 const saved = globalThis.penpot
 afterEach(() => { globalThis.penpot = saved })

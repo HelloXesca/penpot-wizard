@@ -44,10 +44,12 @@ export function addSrs23Checks(add) {
   check(index, 'INDEX-first-build', 'SRS-23 AC-2 (T-4)', 'first index build, 5 runs', indexChecks.firstBuild, 600000);
   check(index, 'INDEX-search-time', 'SRS-23 AC-2/NFR-1', 'search times from the built index', indexChecks.searchTime, 600000);
   check(index, 'INDEX-memory', 'SRS-23 AC-2/NFR-2', 'size of the index in characters', indexChecks.memory, 600000);
+  check(index, 'INDEX-summary', 'SRS-23 AC-9', 'the turn summary: size and counts', indexChecks.summary, 600000);
   check(index, 'INDEX-write', 'SRS-23 AC-3', 'partial after a write, complete after the catch-up (writes and removes a token set)', indexChecks.write, 600000);
   check(index, 'INDEX-kinds', 'SRS-23 AC-3/FR-2.4', 'kinds of change that mark the file (draws and removes marker shapes)', indexChecks.kinds, 900000);
   check(index, 'INDEX-late-change', 'SRS-23 AC-3', 'a write during a slow update (writes and removes a token set)', indexChecks.lateChange, 600000);
   check(index, 'INDEX-wait', 'SRS-23 AC-19', 'waitForFresh (writes and removes a token set)', indexChecks.wait, 600000);
   check(index, 'INDEX-lists', 'SRS-23 FR-5.3/AC-5', 'library lists, and the status with a connected library', indexChecks.lists, 600000);
   check(index, 'INDEX-read-only', 'SRS-23 AC-8/AC-12', 'building and searching change nothing', indexChecks.readOnly, 600000);
+  check(index, 'CARD-create', 'SRS-23 AC-19', 'the question before creating (draws shapes, makes and removes components)', indexChecks.card, 600000);
 }

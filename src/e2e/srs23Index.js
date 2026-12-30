@@ -1,14 +1,20 @@
 // E2E-only. SRS-23 step 3: the project index in a running Penpot (AC-2, AC-3, AC-5, AC-8, AC-12,
-// AC-19(1)). Every check builds its own index over ctx.send, with its own privacy gate, so the app's
-// index and the browser storage are not touched. INDEX-write, -kinds, -late-change and -wait change
-// the file and remove what they made: run them on a file made by the run. Results hold counts and
-// times only, never names or text.
+// AC-9, AC-19(1), AC-19(3)). Every check builds its own index over ctx.send, with its own privacy
+// gate, so the app's index and privacy setting are not touched. INDEX-write, -kinds, -late-change,
+// -wait and CARD-create change the file and remove what they made: run them on a file made by the
+// run. CARD-create also adds two chats to the list and removes them. Results hold counts and times
+// only, never names or text.
 import { createSkillFsTools } from '@/assets/tools/skillFsTools.js';
 import { createProjectIndex, LIMITS } from '@/projectSearch/index.js';
 import { bindPluginSignals } from '@/projectSearch/signals.js';
 import { createLiveReader, PARTS } from '@/projectSearch/source.js';
 import { buildProjectTree } from '@/projectSearch/tree.js';
+import { MAX_OVERVIEW_CHARS } from '@/projectSearch/render.js';
 import { PRIVACY_REFUSED } from '@/projectSearch/search.js';
+import { turnSummary } from '@/projectSearch/summary.js';
+import { beginSearchTurn } from '@/projectSearch/turn.js';
+import { $pendingApprovals, respondToApproval } from '@/stores/approvalStore.js';
+import { createConversationMetadata, deleteConversationMetadata } from '@/stores/conversationsMetadataStore.js';
 import { projectSearchOn, setProjectSearchOn } from '@/projectSearch/switch.js';
 import { getDefaultGrepRunner } from '@/skills/grepRunner.js';
 import { MARKER_PREFIX, SRS23_PROBE } from '@/plugin/e2eSrs23Probe.js';
@@ -430,4 +436,105 @@ async function readOnly(ctx) {
   });
 }
 
-export const indexChecks = Object.freeze({ gate, firstBuild, searchTime, memory, write, kinds, lateChange, wait, lists, readOnly });
+const summary = (ctx) =>
+  built(ctx, async (kit) => {
+    const view = kit.index.view();
+    const text = turnSummary(view);
+    const [{ assets }] = view.sources;
+    const counts = buildProjectTree(view).sources.find((s) => s.kind === 'file').counts;
+    const stated = text.match(/This file: (\d+) components?, (\d+) colours?, (\d+) typograph(?:y|ies), (\d+) tokens?/)?.slice(1).map(Number);
+    // Variant sets count as one component, as in the tree.
+    const expected = [counts.components ?? 0, assets.colors.length, assets.typographies.length, assets.tokens.length];
+    const right = JSON.stringify(stated) === JSON.stringify(expected);
+    return {
+      ok: right && text.length <= MAX_OVERVIEW_CHARS,
+      detail: `summary of ${text.length} characters (limit ${MAX_OVERVIEW_CHARS}); counts in it ${stated?.join(', ')}; in the index ${expected.join(', ')}`,
+    };
+  });
+
+/** The app's own create-component tool, with the question before creating (toolsStore.js). */
+async function appCreateComponent() {
+  const { initializeTools, getToolById } = await import('@/stores/toolsStore.js');
+  await initializeTools();
+  return (input, options) => getToolById('create-component').instance.execute(input, options);
+}
+
+const CARD_LABELS = Object.freeze({ decline: 'Do not create', always: 'Create, and do not ask again in this chat' });
+
+/** Answers the card with its button in the page; without one, through the store. */
+function answerCard(request, answer) {
+  const button = [...(globalThis.document?.querySelectorAll('[role="alertdialog"] button') ?? [])].find((b) => b.textContent === CARD_LABELS[answer]);
+  if (button) button.click();
+  else respondToApproval(request.id, answer === 'always' ? 'always' : false);
+  return !!button;
+}
+
+const card = (ctx) =>
+  built(ctx, async (kit, tools) => {
+    const create = ctx.runTool ?? (await appCreateComponent());
+    const reader = createLiveReader({ send: ctx.send });
+    const components = async () => (await reader.read(reader.refs()[0])).assets.components.length;
+    const { pageId } = await probe(ctx, SRS23_PROBE.SIGNALS, { op: 'read' });
+    const chats = [createConversationMetadata('e2e'), createConversationMetadata('e2e')];
+    const made = { shapes: [], components: [] };
+    const stop = new AbortController();
+    let inPage = true;
+
+    /** One creation after a search that was partial for indexing; `answer` presses the card, if any. */
+    async function attempt(chat, answer) {
+      const drawn = await ctx.send(ctx.ClientQueryType.DRAW_SHAPE, { pageId, shapeType: 'rectangle', params: { name: `${MARKER_PREFIX}card`, x: 0, y: 0, width: 10, height: 10 } });
+      const shapeId = drawn?.payload?.shape?.id;
+      if (!shapeId) throw new Error('the shape was not drawn');
+      made.shapes.push(shapeId);
+      beginSearchTurn(chat);
+      kit.hold();
+      kit.index.markDirty('project', 'check');
+      const search = await tools.glob({ pattern: '/project/**' });
+      kit.release();
+      const before = await components();
+      let done = null;
+      const running = create({ shapeIds: [shapeId], name: `${MARKER_PREFIX}card` }, { abortSignal: stop.signal }).then((out) => {
+        done = out;
+      });
+      const pending = () => $pendingApprovals.get().find((r) => r.toolId === 'create-component');
+      await until(ctx, () => done || pending(), 10000);
+      const request = pending();
+      if (request) {
+        await pause(POLL_MS); // the card renders
+        inPage = answerCard(request, answer) && inPage;
+      }
+      await running;
+      const { componentId, mainInstanceId } = done?.payload ?? {};
+      if (componentId) made.components.push(componentId);
+      // Penpot may wrap the shape in a new board: that is what stays on the page.
+      if (mainInstanceId && mainInstanceId !== shapeId) made.shapes.push(mainInstanceId);
+      return { partial: dirtyFile(search), asked: !!request, added: (await components()) - before };
+    }
+
+    try {
+      const declined = await attempt(chats[0], 'decline');
+      const always = await attempt(chats[0], 'always');
+      const after = await attempt(chats[0], 'decline');
+      const other = await attempt(chats[1], 'decline');
+      const ok =
+        [declined, always, after, other].every((a) => a.partial) &&
+        declined.asked && declined.added === 0 &&
+        always.asked && always.added === 1 &&
+        !after.asked && after.added === 1 &&
+        other.asked && other.added === 0;
+      const line = (name, a) => `${name}: asked ${a.asked}, components added ${a.added}`;
+      return {
+        ok,
+        warn: ok && !inPage,
+        detail: `${line('"Do not create"', declined)}; ${line('"do not ask again"', always)}; ${line('next in the same chat', after)}; ${line('another chat', other)}; card buttons in the page ${inPage}`,
+      };
+    } finally {
+      stop.abort();
+      kit.release();
+      for (const componentId of made.components) await ctx.send(ctx.ClientQueryType.DELETE_COMPONENT, { componentId });
+      for (const shapeId of made.shapes) await ctx.send(ctx.ClientQueryType.DELETE_SHAPE, { pageId, shapeId });
+      chats.forEach(deleteConversationMetadata);
+    }
+  });
+
+export const indexChecks = Object.freeze({ gate, firstBuild, searchTime, memory, summary, write, kinds, lateChange, wait, lists, readOnly, card });
