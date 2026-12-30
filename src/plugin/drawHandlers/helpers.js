@@ -110,6 +110,52 @@ export function pickFontVariant(shape, params) {
 
 const INPUT_ONLY_KEYS = ['pageId', 'typographyId', 'libraryId'];
 
+// ---------- SRS-10 FR-1.8: what Penpot did not take ----------
+// Outside a script Penpot does not throw for an unknown font or a fill it refuses: it keeps the old value.
+
+const fontKey = (name) => String(name ?? '').split(',')[0].replace(/["'\s_-]/g, '').toLowerCase();
+
+function sameFont(shape, params) {
+  const got = shape.fontFamily;
+  if (typeof got !== 'string' || got === 'mixed') return true; // cannot tell
+  if (fontKey(got) === fontKey(params.fontFamily)) return true;
+  if (params.fontId && shape.fontId === params.fontId) return true;
+  const font = penpot.fonts?.findByName?.(params.fontFamily);
+  return !!font && fontKey(font.name) === fontKey(params.fontFamily) && shape.fontId === font.fontId;
+}
+
+const hexKey = (colour) => String(colour ?? '').toLowerCase().replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3');
+
+/** Compares only what was asked for: Penpot adds defaults of its own. */
+function sameFill(asked, got) {
+  if (asked?.libraryColorId) return true; // checkColorLinks covers it
+  if (asked?.fillColor !== undefined && hexKey(got?.fillColor) !== hexKey(asked.fillColor)) return false;
+  if (asked?.fillOpacity !== undefined && !(Math.abs((got?.fillOpacity ?? 1) - asked.fillOpacity) <= 0.01)) return false;
+  return ['fillColorGradient', 'fillImage'].every((key) => !asked?.[key] || !!got?.[key]);
+}
+
+function sameFills(shape, asked) {
+  const got = shape.fills;
+  if (got === undefined || got === 'mixed') return true; // cannot tell
+  if (!Array.isArray(asked)) return false;
+  const list = Array.from(got);
+  return list.length === asked.length && asked.every((fill, i) => sameFill(fill, list[i]));
+}
+
+/**
+ * The message and payload part of a successful write: "<done> successfully", or what was not
+ * applied. The shape is kept either way. Only the font and the fills are read back.
+ */
+export function writeReport(done, shape, params) {
+  const missed = [];
+  if (params?.fontFamily && !sameFont(shape, params)) missed.push(['fontFamily', `the font "${params.fontFamily}"`]);
+  if (params?.fills != null && !sameFills(shape, params.fills)) missed.push(['fills', 'the fills']);
+  if (!missed.length) return { message: `${done} successfully`, extra: {} };
+  const what = missed.map(([, text]) => text).join(' and ');
+  const verb = missed.length > 1 || missed[0][0] === 'fills' ? 'were' : 'was';
+  return { message: `${done}, but ${what} ${verb} not applied.`, extra: { notApplied: missed.map(([key]) => key) } };
+}
+
 export function setParamsToShape(shape, params) {
   const resolved = resolveLibraryColors(params);
   const { parentX, parentY, parentId, parentIndex, width, height, layoutChild, layoutCell, tokens, typographyId, libraryId, ...withInputOnly } = resolved.params;

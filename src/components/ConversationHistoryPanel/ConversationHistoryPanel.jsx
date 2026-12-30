@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '@nanostores/react';
 import { $conversationsMetadata, conversationLabel } from '@/stores/conversationsMetadataStore';
@@ -22,15 +23,24 @@ function ConversationHistoryPanel({ isOpen, onClose }) {
     (a, b) => (b.createdAt?.getTime?.() ?? 0) - (a.createdAt?.getTime?.() ?? 0)
   );
 
+  // SRS-29 FR-3.3: the opened row goes away with the panel, so the focus moves to the message box
+  const focusMessageBox = useRef(false);
+
   const handleAnimationEnd = () => {
     if (isClosing) {
       onClose();
+      if (focusMessageBox.current) {
+        focusMessageBox.current = false;
+        // a frame later: the page behind the panel is inert until the panel is gone
+        requestAnimationFrame(() => document.querySelector('[data-message-box]')?.focus());
+      }
     }
   };
 
   const handleConversationSelect = (conversationId) => {
     const switched = trySetActiveConversation(conversationId);
     if (switched) {
+      focusMessageBox.current = true;
       requestCloseConversationHistoryPanel();
     }
   };

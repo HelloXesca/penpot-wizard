@@ -1,6 +1,6 @@
 import { pathCommandsToSvgString, curateShapeOutput, removeCreated } from '../utils';
 import { PenpotShapeType } from '../../types/types';
-import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape } from './helpers';
+import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape, writeReport } from './helpers';
 
 export function handleDrawShape(payload) {
   const { shapeType, params } = payload;
@@ -50,11 +50,13 @@ export function handleDrawShape(payload) {
       });
     }
 
+    const report = writeReport('Shape drawn', newShape, params);
     return {
       success: true,
-      message: 'Shape drawn successfully',
+      message: report.message,
       payload: {
         shape: curateShapeOutput(newShape),
+        ...report.extra,
       },
     };
   } catch (error) {
@@ -82,11 +84,13 @@ export function handleModifyShape(payload) {
 
     shape = applyModifyParamsToShape(shape, propertiesToModify || {}, propertiesToRemove || []);
 
+    const report = writeReport('Shape modified', shape, propertiesToModify);
     return {
       success: true,
-      message: 'Shape modified successfully',
+      message: report.message,
       payload: {
         shape: curateShapeOutput(shape),
+        ...report.extra,
       },
     };
   } catch (error) {
@@ -269,11 +273,13 @@ export function handleCloneShape(payload) {
       setParamsToShape(clonedShape, params);
     }
 
+    const report = writeReport('Shape cloned', clonedShape, params);
     return {
       success: true,
-      message: 'Shape cloned successfully',
+      message: report.message,
       payload: {
         shape: curateShapeOutput(clonedShape),
+        ...report.extra,
       },
     };
   } catch (error) {

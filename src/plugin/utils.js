@@ -176,13 +176,15 @@ export function convertToBoard(shape) {
  */
 export function removeCreated(shape) {
   if (!shape) return {};
+  // read now: after remove() the old object's id is "", and getShapeById("") throws
+  const { id } = shape;
   try {
     shape.remove();
-    if (!penpot.currentPage?.getShapeById(shape.id)) return {};
+    if (!penpot.currentPage?.getShapeById(id)) return {};
   } catch {
     // reported below
   }
-  return { shapeId: shape.id, note: ` The shape it created could not be removed: ${shape.id}.` };
+  return { shapeId: id, note: ` The shape it created could not be removed: ${id}.` };
 }
 
 const idOf = (s) => (s && typeof s === 'object' && s.id != null ? s.id : undefined);

@@ -1,14 +1,22 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { handleDrawShape, handleCloneShape } from '../shapeHandlers.js'
+import { handleDrawShape, handleCloneShape, handleModifyShape } from '../shapeHandlers.js'
 import { handleCreateGroup, handleCreateBoolean } from '../compoundHandlers.js'
 import { handleCreateShapeFromSvg } from '../../mainHandlers.js'
 import { handleImportSvg } from '../../api10/shapes.js'
 
 afterEach(() => { delete globalThis.penpot })
 
-// A shape that refuses one property, as Penpot does for an unknown font or a wrong fill.
+// As Penpot 2.20.2 does: an object that was removed or ungrouped has the id "", and asking for "" throws.
+const lookup = (find) => (id) => {
+  if (id === '') throw new Error("invalid string '' for uuid")
+  return find(id)
+}
+const emptyPage = { getShapeById: lookup(() => null) }
+
+// A shape that refuses one property, as Penpot does inside a script for an unknown font or a wrong fill.
 function shapeRefusing(prop, extra = {}) {
-  const shape = { id: 'new-1', name: 'New', type: 'text', width: 10, height: 10, children: [], remove: vi.fn(), ...extra }
+  const shape = { id: 'new-1', name: 'New', type: 'text', width: 10, height: 10, children: [], ...extra }
+  shape.remove ??= vi.fn(() => { shape.id = '' })
   Object.defineProperty(shape, prop, { set: () => { throw new Error(`Value not valid: ${prop}`) }, get: () => undefined, configurable: true })
   return shape
 }
@@ -21,15 +29,16 @@ describe('SRS-10 FR-1.8: a create that fails leaves no unreported shape', () => 
     ['board', 'fills', { fills: 'wrong' }],
   ])('SRS-10 FR-1.8: draw-shape removes the %s it created when %s is refused', (shapeType, prop, params) => {
     const shape = shapeRefusing(prop)
-    globalThis.penpot = { createText: () => shape, createRectangle: () => shape, createBoard: () => shape }
+    globalThis.penpot = { createText: () => shape, createRectangle: () => shape, createBoard: () => shape, currentPage: emptyPage }
     const r = handleDrawShape({ shapeType, params })
     expect(r.success).toBe(false)
     expect(shape.remove).toHaveBeenCalledTimes(1)
     expect(r.payload.shapeId).toBeUndefined()
+    expect(r.message).not.toMatch(/could not/)
   })
   it('SRS-10 FR-1.8: draw-shape reports the id when the removal fails too', () => {
     const shape = shapeRefusing('fills', { remove: () => { throw new Error('no') } })
-    globalThis.penpot = { createRectangle: () => shape }
+    globalThis.penpot = { createRectangle: () => shape, currentPage: emptyPage }
     const r = handleDrawShape({ shapeType: 'rectangle', params: { fills: 'wrong' } })
     expect(r.success).toBe(false)
     expect(r.message).toMatch(/could not be removed: new-1/)
@@ -38,18 +47,10 @@ describe('SRS-10 FR-1.8: a create that fails leaves no unreported shape', () => 
   it('SRS-10 FR-1.8: clone-shape removes the clone, never the source', () => {
     const clone = shapeRefusing('fills')
     const source = { id: 's', component: () => null, clone: () => clone, remove: vi.fn() }
-    globalThis.penpot = { currentPage: { getShapeById: () => source } }
+    globalThis.penpot = { currentPage: { getShapeById: lookup((id) => (id === 's' ? source : null)) } }
     expect(handleCloneShape({ shapeId: 's', fills: 'wrong' }).success).toBe(false)
     expect(clone.remove).toHaveBeenCalledTimes(1)
     expect(source.remove).not.toHaveBeenCalled()
-  })
-  it('SRS-10 FR-1.8: create-group ungroups, so the grouped shapes stay', () => {
-    const group = shapeRefusing('fills', { id: 'g1' })
-    const ungroup = vi.fn()
-    globalThis.penpot = { group: () => group, ungroup, currentPage: { getShapeById: (id) => ({ id }) } }
-    expect(handleCreateGroup({ shapeIds: ['a', 'b'], fills: 'wrong' }).success).toBe(false)
-    expect(ungroup).toHaveBeenCalledWith(group)
-    expect(group.remove).not.toHaveBeenCalled()
   })
   it('SRS-10 FR-1.8: create-boolean keeps the boolean (it holds the source shapes) and reports its id', () => {
     const bool = shapeRefusing('fills', { id: 'b1' })
@@ -62,7 +63,7 @@ describe('SRS-10 FR-1.8: a create that fails leaves no unreported shape', () => 
   })
   it('SRS-10 FR-1.8: an SVG shape is removed when a property is refused', () => {
     const shape = shapeRefusing('name')
-    globalThis.penpot = { createShapeFromSvg: () => shape, currentPage: { getShapeById: () => null } }
+    globalThis.penpot = { createShapeFromSvg: () => shape, currentPage: emptyPage }
     expect(handleCreateShapeFromSvg({ svgString: svg, params: { name: 'x' } }).success).toBe(false)
     const imported = shapeRefusing('name')
     globalThis.penpot.createShapeFromSvg = () => imported
@@ -72,64 +73,30 @@ describe('SRS-10 FR-1.8: a create that fails leaves no unreported shape', () => 
   })
 })
 
-// Two shapes under different parents; grouping moves both into a group, moving the group moves them,
-// and ungrouping leaves them on the page root, as Penpot does.
-function groupWorld({ stuck = [], ungroup: ungroupImpl } = {}) {
-  const byId = new Map()
-  const make = (id, x, y) => {
-    const s = {
-      id, name: id, x, y, parent: null, children: [],
-      get parentIndex() { return this.parent ? this.parent.children.indexOf(this) : 0 },
-      insertChild(i, child) {
-        if (stuck.includes(child.id)) return
-        child.parent?.children.splice(child.parent.children.indexOf(child), 1)
-        this.children.splice(i, 0, child)
-        child.parent = this
-      },
-    }
-    byId.set(id, s)
-    return s
-  }
-  const root = make('root', 0, 0)
-  const board = make('board', 0, 0)
-  const [other, a, b] = [make('other', 5, 5), make('a', 0, 10), make('b', 10, 20)]
-  root.insertChild(0, board)
-  root.insertChild(1, a)
-  board.insertChild(0, other)
-  board.insertChild(1, b)
-  const group = make('g1', 0, 0)
-  Object.defineProperty(group, 'x', { get: () => 0, set: (v) => { group.children.forEach((c) => { c.x += v }) } })
+// Two shapes and a page; grouping puts them in a group whose fill is refused.
+function groupWorld({ ungroup } = {}) {
+  const byId = new Map(['a', 'b'].map((id) => [id, { id, name: id }]))
+  const group = { id: 'g1', name: 'Group' }
   Object.defineProperty(group, 'fills', { set: () => { throw new Error('Value not valid: fills') } })
-  globalThis.penpot = {
-    currentPage: { root, getShapeById: (id) => byId.get(id) ?? null },
-    group: (shapes) => { root.insertChild(root.children.length, group); shapes.forEach((s) => group.insertChild(group.children.length, s)); return group },
-    ungroup: ungroupImpl ?? (() => {
-      for (const c of [...group.children]) root.insertChild(root.children.length, c)
-      root.children.splice(root.children.indexOf(group), 1)
-      byId.delete('g1')
-    }),
+  const world = {
+    currentPage: { getShapeById: lookup((id) => byId.get(id) ?? null) },
+    group: vi.fn(() => { byId.set('g1', group); return group }),
+    ungroup: vi.fn(ungroup ?? (() => { byId.delete('g1'); group.id = '' })),
   }
-  return { root, board, a, b, group }
+  globalThis.penpot = world
+  return world
 }
-const groupIt = () => handleCreateGroup({ shapeIds: ['a', 'b'], x: 100, fills: 'wrong' })
+const groupIt = (shapeIds = ['a', 'b']) => handleCreateGroup({ shapeIds, fills: 'wrong' })
 
-describe('SRS-10 FR-1.8: a failed create-group puts the shapes back', () => {
-  it('SRS-10 FR-1.8: each shape gets its parent, order and position back', () => {
-    const { root, board, a, b } = groupWorld()
+describe('SRS-10 FR-1.8: a create-group that fails', () => {
+  it('SRS-10 FR-1.8: undoes the group and says the shapes may have moved, turned or changed order', () => {
+    const world = groupWorld()
     const r = groupIt()
     expect(r.success).toBe(false)
-    expect(root.children.map((c) => c.id)).toEqual(['board', 'a'])
-    expect(board.children.map((c) => c.id)).toEqual(['other', 'b'])
-    expect([a.x, a.y, b.x, b.y]).toEqual([0, 10, 10, 20])
-    expect(r.message).not.toMatch(/could not/)
-  })
-  it('SRS-10 FR-1.8: a shape that cannot be put back is listed by id', () => {
-    const world = groupWorld()
-    const insert = world.board.insertChild
-    world.board.insertChild = function (i, child) { if (child.id !== 'b') insert.call(this, i, child) }
-    const r = groupIt()
-    expect(r.message).toMatch(/could not be put back: b\./)
-    expect(r.payload.notRestored).toEqual(['b'])
+    expect(world.ungroup).toHaveBeenCalledTimes(1)
+    expect(r.message).toMatch(/The group was undone: the shapes are no longer grouped, and may have moved, been turned or changed order: a, b\. Undo the change or check them\.$/)
+    expect(r.payload.mayHaveChanged).toEqual(['a', 'b'])
+    expect(r.payload.shapeId).toBeUndefined()
   })
   it.each([
     ['ungroup throws', () => { throw new Error('no') }],
@@ -139,109 +106,83 @@ describe('SRS-10 FR-1.8: a failed create-group puts the shapes back', () => {
     const r = groupIt()
     expect(r.message).toMatch(/The group could not be undone: g1\./)
     expect(r.payload.shapeId).toBe('g1')
+    expect(r.payload.mayHaveChanged).toBeUndefined()
+  })
+  it.each([
+    ['no ids', []],
+    ['an id that is not on the page', ['a', 'zz']],
+  ])('SRS-10 FR-1.8: with %s nothing is grouped', (_n, shapeIds) => {
+    const world = groupWorld()
+    expect(groupIt(shapeIds).success).toBe(false)
+    expect(world.group).not.toHaveBeenCalled()
   })
   it('SRS-10 FR-1.8: a remove() that does nothing is noticed by reading back', () => {
-    const shape = shapeRefusing('fills')
-    globalThis.penpot = { createRectangle: () => shape, currentPage: { getShapeById: () => shape } }
+    const shape = shapeRefusing('fills', { remove: () => {} })
+    globalThis.penpot = { createRectangle: () => shape, currentPage: { getShapeById: lookup(() => shape) } }
     const r = handleDrawShape({ shapeType: 'rectangle', params: { fills: 'wrong' } })
     expect(r.message).toMatch(/could not be removed: new-1/)
     expect(r.payload.shapeId).toBe('new-1')
   })
 })
 
-// Three shapes of one parent, others between them. The group lands where the lowest or the highest
-// was, and insertChild may count its index with or without the shape being moved.
-function orderWorld({ names = 'aqrbcs', lands = 'low', counts = 'without', flex = false, onGroup = () => {}, refuse = {} } = {}) {
-  const byId = new Map()
-  const make = (id) => {
-    const state = { x: id.charCodeAt(0), y: 7, width: 40, height: 20, rotation: 0, flipX: false, flipY: false }
-    const s = {
-      id, name: id, parent: null, children: [], state,
-      get parentIndex() { return this.parent.children.indexOf(this) },
-      resize(w, h) { if (!refuse[id]?.includes('size')) { state.width = w; state.height = h } },
-      insertChild(i, child) {
-        const from = child.parent?.children.indexOf(child) ?? -1
-        const at = counts === 'with' && child.parent === this && from >= 0 && from < i ? i - 1 : i
-        child.parent?.children.splice(from, 1)
-        this.children.splice(at, 0, child)
-        child.parent = this
+// Outside a script Penpot does not throw: it keeps the old value without a word.
+function deafShape(ignored = [], over = {}) {
+  const values = { fontFamily: 'sourcesanspro', fills: [{ fillColor: '#b1b2b5', fillOpacity: 1 }] }
+  const shape = { id: 's1', name: 'S', type: 'text', width: 10, height: 10, children: [], remove: vi.fn(), component: () => null, resize: () => {}, ...over }
+  for (const key of Object.keys(values)) {
+    Object.defineProperty(shape, key, {
+      enumerable: true,
+      get: () => values[key],
+      set: (v) => {
+        if (ignored.includes(key)) return
+        // Penpot adds its own defaults and writes colours in lower case
+        values[key] = key === 'fills' ? v.map((f) => ({ fillOpacity: 1, ...f, ...(f.fillColor && { fillColor: f.fillColor.toLowerCase() }) })) : v
       },
-    }
-    for (const key of Object.keys(state)) {
-      if (!(key in s)) Object.defineProperty(s, key, { get: () => state[key], set: (v) => { if (!refuse[id]?.includes(key)) state[key] = v } })
-    }
-    byId.set(id, s)
-    return s
+    })
   }
-  const root = make('root')
-  if (flex) root.flex = {}
-  for (const n of names) root.insertChild(root.children.length, make(n))
-  const group = make('g1')
-  Object.defineProperty(group, 'fills', { set: () => { onGroup(group.children); throw new Error('Value not valid: fills') } })
-  globalThis.penpot = {
-    currentPage: { root, getShapeById: (id) => byId.get(id) ?? null },
-    group: (shapes) => {
-      const places = shapes.map((s) => s.parentIndex)
-      const at = lands === 'low' ? Math.min(...places) : Math.max(...places) - shapes.length + 1
-      ;[...shapes].sort((a, b) => a.parentIndex - b.parentIndex).forEach((s) => group.insertChild(group.children.length, s))
-      root.insertChild(at, group)
-      return group
-    },
-    ungroup: () => {
-      const at = root.children.indexOf(group)
-      const inside = group.children.splice(0)
-      inside.forEach((c) => { c.parent = root })
-      root.children.splice(at, 1, ...inside)
-      byId.delete('g1')
-    },
-  }
-  const order = () => root.children.map((c) => c.id).join('')
-  return { root, order, get: (id) => byId.get(id) }
+  return shape
 }
-const group3 = (shapeIds = ['a', 'b', 'c']) => handleCreateGroup({ shapeIds, fills: 'wrong' })
+function world1(shape) {
+  globalThis.penpot = { createText: () => shape, createRectangle: () => shape, currentPage: { getShapeById: lookup(() => shape) } }
+}
 
-describe('SRS-10 FR-1.8: a failed create-group restores order and geometry', () => {
-  const cases = ['low', 'high'].flatMap((lands) => ['with', 'without'].flatMap((counts) =>
-    ['abc', 'cba', 'cab', 'bac'].map((ids) => [lands, counts, ids])))
-  it.each(cases)('SRS-10 FR-1.8: the order comes back (group lands %s, index %s the shape, ids %s)', (lands, counts, ids) => {
-    const world = orderWorld({ lands, counts })
-    const r = group3([...ids])
-    expect(world.order()).toBe('aqrbcs')
-    expect(r.payload.notRestored).toBeUndefined()
+describe('SRS-10 FR-1.8: a font or fill that Penpot did not take is reported', () => {
+  const red = [{ fillColor: '#FF0000' }]
+  it('SRS-10 FR-1.8: draw-shape says the font was not applied and keeps the shape', () => {
+    const shape = deafShape(['fontFamily'])
+    world1(shape)
+    const r = handleDrawShape({ shapeType: 'text', params: { characters: 'Hi', fontFamily: 'Nope Sans', fills: red } })
+    expect(r.success).toBe(true)
+    expect(r.message).toBe('Shape drawn, but the font "Nope Sans" was not applied.')
+    expect(r.payload.notApplied).toEqual(['fontFamily'])
+    expect(shape.remove).not.toHaveBeenCalled()
   })
-  it('SRS-10 FR-1.8: shapes left in the wrong order are listed', () => {
-    const world = orderWorld({ lands: 'high' })
-    world.root.insertChild = function (_i, child) { // ignores the index
-      child.parent?.children.splice(child.parentIndex, 1)
-      child.parent = this
-      this.children.push(child)
+  it('SRS-10 FR-1.8: draw, modify and clone say the fills were not applied', () => {
+    const shape = deafShape(['fills'])
+    shape.clone = () => shape
+    world1(shape)
+    const results = [
+      handleDrawShape({ shapeType: 'rectangle', params: { fills: red } }),
+      handleModifyShape({ shapeId: 's1', propertiesToModify: { fills: red } }),
+      handleCloneShape({ shapeId: 's1', fills: red }),
+    ]
+    for (const r of results) {
+      expect(r.success).toBe(true)
+      expect(r.message).toMatch(/, but the fills were not applied\.$/)
+      expect(r.payload.notApplied).toEqual(['fills'])
     }
-    expect(group3().payload.notRestored).toEqual(expect.arrayContaining(['a']))
   })
-  const change = (children) => children.forEach((c) => {
-    Object.assign(c, { rotation: 90, flipX: true, flipY: true, x: c.x + 100, y: c.y + 3 })
-    c.resize(80, 60)
-  })
-  it('SRS-10 FR-1.8: size, rotation, flips and position come back', () => {
-    const world = orderWorld({ onGroup: change })
-    const r = group3()
-    expect(world.get('b').state).toEqual({ x: 98, y: 7, width: 40, height: 20, rotation: 0, flipX: false, flipY: false })
-    expect(r.payload.notRestored).toBeUndefined()
-  })
-  it.each(['size', 'rotation', 'flipX', 'flipY', 'x'])('SRS-10 FR-1.8: a shape whose %s stays changed is listed', (what) => {
-    const refuse = {}
-    orderWorld({ refuse, onGroup: (children) => { change(children); refuse.b = [what] } })
-    expect(group3().payload.notRestored).toEqual(['b'])
-  })
-  it('SRS-10 FR-1.8: a difference under 0.5 px is not reported', () => {
-    const refuse = {}
-    orderWorld({ refuse, onGroup: (children) => { children.forEach((c) => { c.x += 0.2 }); refuse.b = ['x'] } })
-    expect(group3().payload.notRestored).toBeUndefined()
-  })
-  it('SRS-10 FR-1.8: in a flex parent only parent and order are checked', () => {
-    const refuse = {}
-    const world = orderWorld({ flex: true, refuse, onGroup: (children) => { children.forEach((c) => { c.x += 50 }); refuse.b = ['x'] } })
-    expect(group3().payload.notRestored).toBeUndefined()
-    expect(world.order()).toBe('aqrbcs')
+  it('SRS-10 FR-1.8: values Penpot writes its own way are not reported', () => {
+    const shape = deafShape()
+    world1(shape)
+    for (const params of [
+      { fontFamily: 'Source Sans Pro', fills: [{ fillColor: '#ABCDEF', fillOpacity: 0.5 }] },
+      { fills: [{ fillColorGradient: { type: 'linear', stops: [] } }] },
+      { fills: [] },
+    ]) {
+      const r = handleModifyShape({ shapeId: 's1', propertiesToModify: params })
+      expect(r.message).toBe('Shape modified successfully')
+      expect(r.payload.notApplied).toBeUndefined()
+    }
   })
 })

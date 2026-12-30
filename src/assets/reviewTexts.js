@@ -2,9 +2,13 @@
 // tests. None of these reaches a model (FR-12.6), except as the draft of a message the user reads and sends.
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-/** "1 issue, 2 warnings, 3 hints": the parts that are zero are left out. */
-export const countsText = ({ issues = 0, warnings = 0, hints = 0 }) =>
-  [[issues, 'issue'], [warnings, 'warning'], [hints, 'hint']].filter(([n]) => n > 0).map(([n, w]) => count(n, w)).join(', ');
+/**
+ * "1 issue, 2 warnings, 3 hints": the parts that are zero are left out. With `cut` the list stopped at
+ * the lint's limit, so the last part (the lowest kind, cut first) is "N+".
+ */
+export const countsText = ({ issues = 0, warnings = 0, hints = 0 }, cut = false) =>
+  [[issues, 'issue'], [warnings, 'warning'], [hints, 'hint']].filter(([n]) => n > 0)
+    .map(([n, w], i, parts) => (cut && i === parts.length - 1 ? `${n}+ ${w}s` : count(n, w))).join(', ');
 
 /** "10:54 PM", with the date on another day than `now`. */
 export function timeText(at, now = Date.now()) {
@@ -76,13 +80,13 @@ const where = (selection, pageName) => (selection ? 'your selection' : pageName 
 
 export const PAGE = {
   name: 'Page check',
-  row: ({ counts, selection, pageName }) => (selection
-    ? `Page check: ${countsText(counts)} in your selection only`
-    : `Page check: ${countsText(counts)} on ${where(false, pageName)}`),
+  row: ({ counts, selection, pageName, cut }) => (selection
+    ? `Page check: ${countsText(counts, cut)} in your selection only`
+    : `Page check: ${countsText(counts, cut)} on ${where(false, pageName)}`),
   none: ({ selection, pageName }) => `Page check: no findings ${selection ? 'in' : 'on'} ${where(selection, pageName)}`,
   // SRS-15 FR-5.1: a page read in part is never said to have no findings
   partNone: ({ selection, pageName }) => `Page check: only part of ${where(selection, pageName)} was read`,
-  partRow: ({ counts, selection, pageName }) => `Page check: ${countsText(counts)} in part of ${where(selection, pageName)}`,
+  partRow: ({ counts, selection, pageName, cut }) => `Page check: ${countsText(counts, cut)} in part of ${where(selection, pageName)}`,
   checking: ({ selection, pageName }) => `Page check: checking ${where(selection, pageName)}\u2026`,
   waiting: 'Page check: starts when the agent finishes',
   failed: ({ selection, pageName }) => `Page check did not finish on ${where(selection, pageName)}`,

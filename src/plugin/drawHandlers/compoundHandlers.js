@@ -4,79 +4,15 @@ import { setParamsToShape } from './helpers';
 
 const BOOLEAN_TYPES = ['union', 'difference', 'exclude', 'intersection'];
 
-/** Where and how each shape is before it is grouped, so a failed create-group can put it back. */
-const placesOf = (shapes) => shapes.filter(Boolean).map((shape) => ({
-  shape,
-  parent: shape.parent,
-  index: shape.parentIndex,
-  x: shape.x,
-  y: shape.y,
-  width: shape.width,
-  height: shape.height,
-  rotation: shape.rotation,
-  flipX: shape.flipX,
-  flipY: shape.flipY,
-}));
-
-/** Numbers within 0.5 px (or degrees) count as equal. */
-const near = (a, b) => a === b || Math.abs(a - b) <= 0.5;
-
-/** A flex or grid parent places its children itself. */
-const inLayout = (parent) => !!(parent?.flex || parent?.grid);
-
-/** Runs one restore step; what did not work shows in the read-back. */
-function attempt(step) {
-  try {
-    step();
-  } catch {
-    // reported by the read-back
-  }
-}
-
-function isBack({ shape, parent, index, x, y, width, height, rotation, flipX, flipY }) {
-  if (parent && (shape.parent?.id !== parent.id || shape.parentIndex !== index)) return false;
-  if (!near(shape.width, width) || !near(shape.height, height) || !near(shape.rotation, rotation)) return false;
-  if (shape.flipX !== flipX || shape.flipY !== flipY) return false;
-  return inLayout(parent) || (near(shape.x, x) && near(shape.y, y));
-}
-
-/** Puts the shapes back after an ungroup; returns the ids of those that did not go back. */
-function putBack(places) {
-  // All to the end of their old parent first, then lowest index first: each insert then finds the
-  // shapes below it in place, however insertChild counts.
-  for (const { shape, parent } of places) {
-    if (parent) attempt(() => parent.insertChild(parent.children.length, shape));
-  }
-  for (const { shape, parent, index } of [...places].sort((a, b) => a.index - b.index)) {
-    if (parent) attempt(() => parent.insertChild(index, shape));
-  }
-  for (const { shape, parent, x, y, width, height, rotation, flipX, flipY } of places) {
-    attempt(() => { if (!near(shape.rotation, rotation)) shape.rotation = rotation; });
-    attempt(() => { if (shape.flipX !== flipX) shape.flipX = flipX; });
-    attempt(() => { if (shape.flipY !== flipY) shape.flipY = flipY; });
-    attempt(() => { if (!near(shape.width, width) || !near(shape.height, height)) shape.resize(width, height); });
-    // position last: the steps above can move the shape
-    if (!inLayout(parent)) {
-      attempt(() => { if (!near(shape.x, x)) shape.x = x; });
-      attempt(() => { if (!near(shape.y, y)) shape.y = y; });
-    }
-  }
-  return places.filter((place) => {
-    try {
-      return !isBack(place);
-    } catch {
-      return true;
-    }
-  }).map((place) => place.shape.id);
-}
-
 /** Ungroups and reads back (Penpot can ignore a call without an error, spike S-2). */
 function undone(group) {
+  // read now: after ungroup the old object's id is "", and getShapeById("") throws
+  const { id } = group;
   try {
     penpot.ungroup(group);
-    return !penpot.currentPage?.getShapeById(group.id);
+    return { done: !penpot.currentPage?.getShapeById(id), id };
   } catch {
-    return false;
+    return { done: false, id };
   }
 }
 
@@ -84,10 +20,13 @@ export function handleCreateGroup(payload) {
   const { shapeIds, ...properties } = payload || {};
 
   let group;
-  let places = [];
   try {
-    const shapes = (shapeIds || []).map((shapeId) => penpot.currentPage?.getShapeById(shapeId));
-    places = placesOf(shapes);
+    if (!Array.isArray(shapeIds) || shapeIds.length === 0) throw new Error('At least one shape ID is required');
+    const shapes = shapeIds.map((shapeId) => {
+      const shape = penpot.currentPage?.getShapeById(shapeId);
+      if (!shape) throw new Error(`Shape with ID ${shapeId} not found`);
+      return shape;
+    });
     group = penpot.group(shapes);
 
     if (!group) {
@@ -111,22 +50,26 @@ export function handleCreateGroup(payload) {
       },
     };
   } catch (error) {
-    // SRS-10 FR-1.8: ungroup, never remove (the group holds the user's shapes), then put them back.
-    let left;
-    let notRestored = [];
+    // SRS-10 FR-1.8: ungroup, never remove: the group holds the user's shapes. They are not put
+    // back where they were (it did not work reliably in Penpot), so the answer says so.
+    let note = '';
+    let extra = {};
     if (group) {
-      if (undone(group)) notRestored = putBack(places);
-      else left = group.id;
+      const { done, id } = undone(group);
+      if (done) {
+        note = ` The group was undone: the shapes are no longer grouped, and may have moved, been turned or changed order: ${shapeIds.join(', ')}. Undo the change or check them.`;
+        extra = { mayHaveChanged: shapeIds };
+      } else {
+        note = ` The group could not be undone: ${id}.`;
+        extra = { shapeId: id };
+      }
     }
-    let note = left ? ` The group could not be undone: ${left}.` : '';
-    if (notRestored.length) note += ` These shapes could not be put back: ${notRestored.join(', ')}.`;
     return {
       success: false,
-      message: `error creating group: ${error}${note}`,
+      message: `error creating group: ${error}.${note}`,
       payload: {
         error: error instanceof Error ? error.message : String(error),
-        ...(left && { shapeId: left }),
-        ...(notRestored.length && { notRestored }),
+        ...extra,
       },
     };
   }
