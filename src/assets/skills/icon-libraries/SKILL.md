@@ -36,8 +36,8 @@ Read the library file before using a library for the first time: it lists its st
 
 ## Finding an icon
 
-Every style has a list of its icon names in `names/<library>-<style>.txt`, one name per line.
+Every style has a list of its icon names in `/skills/icon-libraries/names/<library>-<style>.txt`, one name per line.
 
-- To find which libraries have an icon, `grep` a word over `names/` (for example `rocket`).
+- To find which libraries have an icon, `grep` a word (for example `rocket`) with the path `/skills/icon-libraries/names`.
 - To see one style's names, `read` its file, or call `get-icon-list`.
 - Pass the name to `draw-icon` exactly as listed. Never guess a name.
