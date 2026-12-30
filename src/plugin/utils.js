@@ -77,8 +77,8 @@ export function pathCommandsToSvgString(commands) {
 // ---------- SRS-10 FR-1.9: where a shape lands in its parent ----------
 // parentIndex and setParentIndex count from the back. Without penpot.flags.naturalChildOrdering (the
 // default outside scripts, and what api.* calls use) appendChild adds at the back and insertChild
-// counts from the front (flex boards always do), so the place is always set with setParentIndex.
-
+// counts from the front (flex boards always do), so the place is set with setParentIndex (a grid is
+// different, see placeInParent).
 
 /** Puts shape in parent at this parentIndex, whatever the ordering flag says. */
 export function putAt(parent, shape, index) {
