@@ -14,7 +14,7 @@ export const CARD_TEXTS = Object.freeze({
 
 // D-6, decided by the owner.
 export const PRIVACY_TEXT =
-  'To help agents reuse what your project already has, each message includes a short summary of this file and its connected libraries, and agents can search them. The names, notes, comments and text in the summary and the results are sent to the AI provider you chose. This can include content from other teams\u2019 libraries, and comments written by other people.';
+  'To help agents reuse what your project already has, each message includes a short summary of this file and its connected libraries, and agents can search them. The names, notes, comments and text in the summary and the results are sent to the AI provider you chose. This can include content from other teams\' libraries, and comments written by other people.';
 
 export const PRIVACY_TEXTS = Object.freeze({
   heading: 'Project search', // draft, owner's review

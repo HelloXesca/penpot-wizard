@@ -1,10 +1,12 @@
-import { memo, Fragment } from 'react'
+import { memo, Fragment, useMemo } from 'react'
 import SafeMarkdown from './SafeMarkdown'
 import ToolCallsWithReviews from './MessageReviews'
 import AiReviewCard from './AiReviewCard'
 import AgentBadge from './AgentBadge/AgentBadge'
 import styles from './ChatMessages.module.css'
 import { selectionLabel, selectionTooltip } from '@/utils/selectionContext'
+import { noticesFor } from '@/projectSearch/notices'
+import SearchNotices from '../ProjectSearch/SearchNotices'
 
 /**
  * MessageHistory Component (V2)
@@ -13,6 +15,8 @@ import { selectionLabel, selectionTooltip } from '@/utils/selectionContext'
  * Only re-renders when the messages array actually changes
  */
 const MessageHistory = memo(({ messages }) => {
+  // SRS-23 FR-5.2, FR-5.3: what each reply's searches missed
+  const notices = useMemo(() => noticesFor(messages), [messages])
   return (
     <>
       {messages.map((message) => {
@@ -50,6 +54,7 @@ const MessageHistory = memo(({ messages }) => {
                   message.content
                 )}
               </div>
+              <SearchNotices notice={notices.get(message.id)} />
               {/* SRS-12 FR-4.3: what was selected in Penpot when this message was sent */}
               {message.role === 'user' && message.selection?.shapes?.length > 0 && (
                 <div

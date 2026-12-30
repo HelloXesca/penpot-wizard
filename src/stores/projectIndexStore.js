@@ -38,6 +38,16 @@ export function beginProjectTurn({ conversationId } = {}) {
   projectIndex.beginTurn();
 }
 
+/**
+ * When the panel opens and the privacy text has been shown before: build at once, so that the first
+ * turn has a summary. canRead still decides whether anything is read.
+ */
+export function warmProjectIndex() {
+  if (!privacyShown()) return;
+  projectIndex.start();
+  if (projectIndex.view().state.lists.phase === 'never') projectIndex.refreshLists();
+}
+
 export function retryIndex(key) {
   projectIndex.retry(key);
 }

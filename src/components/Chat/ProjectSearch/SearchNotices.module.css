@@ -1,0 +1,29 @@
+/* SRS-23 FR-5.2, FR-5.3. Nothing has a fixed width, so it fits a 320 px panel. */
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+.notice {
+  margin: 0;
+  padding: 6px 8px;
+  border-left: 3px solid var(--warning, #b8860b);
+  background: var(--background-secondary);
+  color: var(--foreground-primary);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.more {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.more:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }

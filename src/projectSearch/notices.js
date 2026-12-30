@@ -1,0 +1,88 @@
+/**
+ * SRS-23 FR-5.2, FR-5.3: the notices of each reply, built from the stored outputs of its searches,
+ * so that they do not depend on what the model says. Pure.
+ *
+ * A source that may have been missed is named until a later search of the same reply reaches it and
+ * finds it up to date. A library that was left out is named once per chat.
+ */
+import { currentToolId } from '@/skills/toolIds';
+import { createProjectSearch } from './search.js';
+import { WORDS } from './status.js';
+
+export const MAX_NOTICE_NAMES = 5;
+
+// Whether a call looked at the design, decided from its input the way the tools decide it.
+const { globReaches, readReaches, grepReaches } = createProjectSearch({});
+const REACHES = {
+  glob: (input) => typeof input?.pattern === 'string' && globReaches(input.pattern),
+  read: (input) => typeof input?.path === 'string' && readReaches(input.path),
+  grep: (input) => !!input && grepReaches(input),
+};
+
+/** Tool calls in the order they were made, those of sub-agents included. */
+const callsOf = (toolCalls) => (toolCalls ?? []).flatMap((c) => [c, ...callsOf(c.toolCalls)]);
+
+/** The status of a search of the design, or null for any other call. */
+function searchStatus(call) {
+  const id = currentToolId(call.toolName);
+  const payload = call.output?.payload;
+  if (!Object.hasOwn(REACHES, id) || !payload?.status || !REACHES[id](call.input)) return null;
+  return payload;
+}
+
+/** Names are escaped for the agent's text; the user sees them as they are (React escapes them). */
+const shown = (name) => String(name).replaceAll('&lt;', '<');
+
+function ofReply(searches) {
+  const dirty = new Map();
+  const unconnected = new Set();
+  const unread = new Set();
+  let unnamed = 0;
+  let listsUnreadable = false;
+  for (const s of searches) {
+    const now = (s.dirty ?? []).filter((d) => d.source !== WORDS.lists);
+    // A search that reached the design and does not name a source found it up to date. A search of a
+    // narrow path reaches only what is under it; this version has one source, the file.
+    for (const source of dirty.keys()) if (!now.some((d) => d.source === source)) dirty.delete(source);
+    for (const d of now) dirty.set(d.source, shown(d.name ?? d.source));
+    for (const name of s.notConnected ?? []) unconnected.add(shown(name));
+    unnamed = Math.max(unnamed, (s.notConnectedTotal ?? 0) - (s.notConnected?.length ?? 0));
+    for (const n of s.notRead ?? []) if (n.part === 'all' && n.name) unread.add(shown(n.name));
+    if (s.listsUnreadable) listsUnreadable = true;
+  }
+  return { partial: [...dirty.values()], unconnected: [...unconnected], unnamed, unread: [...unread], listsUnreadable };
+}
+
+/**
+ * @param {Array<{ id: string, role: string, hidden?: boolean, toolCalls?: object[] }>} messages
+ * @returns {Map<string, { partial?: string[], unconnected?: { names: string[], total: number },
+ *   listsUnreadable?: true, unreadLibraries?: string[] }>} only the messages with a notice
+ */
+export function noticesFor(messages) {
+  const out = new Map();
+  const announced = { unconnected: new Set(), unread: new Set(), lists: false };
+  for (const message of messages ?? []) {
+    if (message.role !== 'assistant' || message.hidden) continue;
+    const searches = callsOf(message.toolCalls).map(searchStatus).filter(Boolean);
+    if (!searches.length) continue;
+    const found = ofReply(searches);
+    const notice = {};
+    if (found.partial.length) notice.partial = found.partial;
+    const names = found.unconnected.filter((n) => !announced.unconnected.has(n));
+    if (names.length) {
+      notice.unconnected = { names, total: names.length + found.unnamed };
+      for (const n of names) announced.unconnected.add(n);
+    }
+    const unread = found.unread.filter((n) => !announced.unread.has(n));
+    if (unread.length) {
+      notice.unreadLibraries = unread;
+      for (const n of unread) announced.unread.add(n);
+    }
+    if (found.listsUnreadable && !announced.lists) {
+      notice.listsUnreadable = true;
+      announced.lists = true;
+    }
+    if (Object.keys(notice).length) out.set(message.id, notice);
+  }
+  return out;
+}
