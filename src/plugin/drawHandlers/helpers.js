@@ -186,10 +186,12 @@ export function setParamsToShape(shape, params) {
     shape.resize(width ?? shape.width, height ?? shape.height);
   }
 
+  let arrivedInGrid = false; // a new child of a grid: placeInParent gave it its cell
   if (parentId) {
     const parentShape = penpot.currentPage?.getShapeById(parentId) || penpot.currentPage?.root;
 
-    placeInParent(parentShape, shape, typeof parentIndex === 'number' ? parentIndex : undefined);
+    arrivedInGrid = !!parentShape.grid && shape.parent?.id !== parentShape.id;
+    placeInParent(parentShape, shape, typeof parentIndex === 'number' ? parentIndex : undefined, layoutCell);
   } else if (parentIndex !== undefined) {
     if (shape.parent) placeInParent(shape.parent, shape, parentIndex);
     else shape.setParentIndex(parentIndex);
@@ -199,8 +201,10 @@ export function setParamsToShape(shape, params) {
 
   if (layoutCell) {
     if (parent && parent.grid) {
-      parent.grid.appendChild(shape, layoutCell.row, layoutCell.column);
+      if (!arrivedInGrid) parent.grid.appendChild(shape, layoutCell.row, layoutCell.column);
       Object.keys(layoutCell).forEach((key) => {
+        // a new child has its cell; a row or a column alone would move it onto another child
+        if (arrivedInGrid && (key === 'row' || key === 'column')) return;
         if (layoutCell[key] !== undefined) {
           shape.layoutCell[key] = layoutCell[key];
         }

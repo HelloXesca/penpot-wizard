@@ -164,7 +164,10 @@ export function createFakePenpot10(options = {}) {
       // and insertChild counts from the other end
       insertChild(i, child) {
         const c = recordOf(child);
-        if (c) attach(c, rec, !flags.naturalChildOrdering || rec.flex ? rec.childIds.length - i : i);
+        if (!c) return;
+        // grid, as measured: insertChild gives no cell in a grid without any, else it pushes children on
+        if (rec.grid && c.parentId !== rec.id) gridInsert(rec, c);
+        attach(c, rec, !flags.naturalChildOrdering || rec.flex ? rec.childIds.length - i : i);
       },
       remove() { note('shape.remove'); if (writable(rec)) removeRec(rec); },
       clone() { note('shape.clone'); return view(cloneTree(rec, live(rec.parentId)).id); },
@@ -254,6 +257,14 @@ export function createFakePenpot10(options = {}) {
   function layoutView(rec, kind) {
     const layout = rec[kind];
     if (!layout) return null;
+    if (kind === 'grid' && !layout.addRow) {
+      layout.rows ??= [];
+      layout.columns ??= [];
+      layout.dir ??= 'row';
+      for (const [method, tracks] of [['addRow', 'rows'], ['addColumn', 'columns']]) {
+        Object.defineProperty(layout, method, { configurable: true, value: (type, value) => { note(`grid.${method}`); layout[tracks].push({ type, value: value ?? null }); } });
+      }
+    }
     if (!layout.appendChild) {
       Object.defineProperty(layout, 'appendChild', {
         configurable: true,
@@ -261,12 +272,28 @@ export function createFakePenpot10(options = {}) {
           note(`${kind}.appendChild`);
           const c = recordOf(child);
           if (!c) return;
+          // a cell outside the tracks is refused
+          if (kind === 'grid' && !(row >= 1 && row <= layout.rows.length && column >= 1 && column <= layout.columns.length)) return;
           attach(c, rec, rec.childIds.length);
           if (kind === 'grid') c.layoutCell = { ...c.layoutCell, row, column };
         },
       });
     }
     return layout;
+  }
+
+  function gridInsert(rec, child) {
+    const columns = rec.grid.columns?.length || 1;
+    const celled = rec.childIds.map((id) => records.get(id)).filter((r) => r.layoutCell?.row);
+    delete child.layoutCell;
+    if (!celled.length) return;
+    const at = (cell) => (cell.row - 1) * columns + cell.column - 1;
+    const cellOf = (n) => ({ row: Math.floor(n / columns) + 1, column: (n % columns) + 1 });
+    const taken = new Set(celled.map((r) => at(r.layoutCell) + 1));
+    for (const r of celled) r.layoutCell = { ...r.layoutCell, ...cellOf(at(r.layoutCell) + 1) };
+    let free = 0;
+    while (taken.has(free)) free += 1;
+    child.layoutCell = cellOf(free);
   }
 
   function interactionView(rec, raw) {
