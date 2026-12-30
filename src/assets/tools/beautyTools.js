@@ -20,6 +20,11 @@ const OFF_TEXT = 'Lint rules are off in Settings > Guardrails.';
 const NO_SUGGESTIONS = 'No beauty suggestions about what you changed in this turn.';
 const UNAVAILABLE = 'Beauty suggestions are not available right now.';
 
+// SRS-15 FR-21.11: after a read in part, nothing may say that there are no findings
+const partialNote = (reply, shapeId) => (reply.truncated
+  ? `Only part of the ${shapeId ? 'shape' : 'page'} was read (${reply.checked} shapes). Pass shapeId to check one board.`
+  : null);
+
 const agentOf = (options) => {
   const chain = options?.experimental_context?.delegationChain;
   return Array.isArray(chain) && chain.length ? chain[chain.length - 1] : null;
@@ -47,7 +52,8 @@ export async function suggestionsFor({ shapeId } = {}, options) {
     const { block, given, more } = formatSuggestionsBlock(eligible, { impactOf: impactOfFinding });
     if (given.length) recordGiven(getActiveConversationId(), given, { channel: 'A', agentId: agentOf(options) });
     const note = leftOutNote(leftOut);
-    const text = [block || NO_SUGGESTIONS, ...(note ? [note] : [])].join('\n');
+    const partial = partialNote(reply, shapeId);
+    const text = [partial, block || (partial ? null : NO_SUGGESTIONS), note].filter(Boolean).join('\n');
     return { text, count: given.length, more, leftOut, given };
   } catch {
     return { text: UNAVAILABLE, count: 0, more: 0, leftOut: {}, failed: true };
@@ -74,7 +80,9 @@ export async function fullCheckFor({ shapeId } = {}, options) {
     const { findings: tagged, counts } = allFindingsForCheck(findings, { v2, ignored: file.ignored, dismissed: file.dismissed, context });
     const { block, given, listed, more } = formatCheckBlock(tagged, { scope: shapeId ? 'shape' : 'page', impactOf: impactOfFinding });
     if (given.length) recordGiven(getActiveConversationId(), given, { channel: 'C', agentId: agentOf(options) });
-    return { text: [block || empty, ...notes].join('\n'), count: given.length, more, total: listed + more, counts, rulesOff, given };
+    const partial = partialNote(reply, shapeId);
+    const text = [partial, block || (partial ? null : empty), ...notes].filter(Boolean).join('\n');
+    return { text, partial, count: given.length, more, total: listed + more, counts, rulesOff, given };
   } catch {
     return { ...none, text: UNAVAILABLE, failed: true };
   }
@@ -94,8 +102,8 @@ export async function runBeautyCheck({ shapeId } = {}, options) {
   const r = await fullCheckFor({ shapeId }, options);
   const c = r.counts;
   const closed = (c.dismissed ?? 0) + (c.ignored ?? 0);
-  const message = r.off ? OFF_TEXT : r.failed ? UNAVAILABLE : r.total === 0 ? 'No findings.'
-    : `${plural(c.open, 'open finding')}: ${c.issues ? `${plural(c.issues, 'issue')}, ` : ''}${plural(c.warnings, 'warning')}, ${plural(c.hints, 'hint')}; ${c.notTracked ? "this turn's changes are not tracked" : `${c.new} new this turn`}.${closed ? ` ${closed} already dismissed or ignored.` : ''}${r.more ? ` ${r.more} not listed.` : ''}`;
+  const message = r.off ? OFF_TEXT : r.failed ? UNAVAILABLE : r.total === 0 ? r.partial ?? 'No findings.'
+    : `${r.partial ? `${r.partial} ` : ''}${plural(c.open, 'open finding')}: ${c.issues ? `${plural(c.issues, 'issue')}, ` : ''}${plural(c.warnings, 'warning')}, ${plural(c.hints, 'hint')}; ${c.notTracked ? "this turn's changes are not tracked" : `${c.new} new this turn`}.${closed ? ` ${closed} already dismissed or ignored.` : ''}${r.more ? ` ${r.more} not listed.` : ''}`;
   return {
     success: true,
     message,

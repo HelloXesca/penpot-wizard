@@ -65,6 +65,24 @@ describe('SRS-29 FR-3 the Conversation history panel', () => {
     expect(actions.deleteConversation).not.toHaveBeenCalled()
   })
 
+  it('SRS-29 FR-3.2: after a delete the focus goes to the next row, and to the list after the last one', async () => {
+    actions.deleteConversation.mockImplementation((id) => $conversationsMetadata.set($conversationsMetadata.get().filter((c) => c.id !== id)))
+    const frame = () => act(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    const remove = async () => {
+      act(() => trash()[0].focus())
+      click(trash()[0])
+      click(byText('Delete'))
+      await frame()
+    }
+    await remove()
+    expect(rows()).toHaveLength(1)
+    expect(document.activeElement).toBe(rows()[0])
+    await remove()
+    expect(rows()).toHaveLength(0)
+    expect(document.activeElement).toBe(body().querySelector('[data-list]'))
+    actions.deleteConversation.mockReset()
+  })
+
   it('SRS-29 FR-3.3: a recent conversation is a button and opens with a click', () => {
     expect(rows()).toHaveLength(2)
     expect(rows()[0].getAttribute('type')).toBe('button')

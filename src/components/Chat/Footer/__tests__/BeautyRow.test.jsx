@@ -709,6 +709,8 @@ describe('SRS-15 a page read in part', () => {
     expect(row().textContent).toBe('Page check: only part of Home was readCheck again')
     click(q('button[aria-controls="beauty-list"]'))
     expect(q('[data-testid="page-scope"]').textContent).toContain('Covers part of this page')
+    expect(q('#beauty-list').textContent).toContain('No findings in the part that was read.')
+    expect(q('#beauty-list').textContent).not.toContain('No findings here.')
     setLint([F('k1')], PART)
     expect(byText('Page check: 1 warning in part of Home')).toBeTruthy()
     setLint([], { ...PART, scope: { kind: 'selection', pageId: 'p', pageName: 'Home', shapeIds: ['a'] } })

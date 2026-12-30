@@ -433,6 +433,7 @@ function onPage(payload) {
   showKey = null;
   userScope = { kind: 'page' };
   lastGood = null;
+  latestRequestId = null; // a read of the page that was left may still fail or answer: both are dropped
   setLint({ result: null, old: false });
   triggerLint();
 }

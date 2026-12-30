@@ -39,12 +39,13 @@ export async function handleLintDesign(payload = {}) {
     const msWait = Date.now() - w0;
 
     const pp = globalThis.penpot;
-    // a newer row request makes the answer of an older one useless, so its read stops at the next pause
+    // Only the row's read pauses: a hidden tab slows timers down, and a tool's or the baseline's lint would time out.
+    // A newer row request makes the answer of an older one useless, so its read stops at the next pause.
     const rest = async () => {
       await pause();
-      if (row && mine !== rowRead) throw new Error('A newer check replaced this one');
+      if (mine !== rowRead) throw new Error('A newer check replaced this one');
     };
-    const build = await buildLintTreeSteps(pp, { shapeIds, scope, need: fields, readBudgetMs: budget, minShapes: MIN_SHAPES_READ }, { pause: rest });
+    const build = await buildLintTreeSteps(pp, { shapeIds, scope, need: fields, readBudgetMs: budget, minShapes: MIN_SHAPES_READ }, row ? { pause: rest } : {});
 
     // F-1: which of the ids the panel remembers still exist on this page (FR-8.1)
     let stillThere;

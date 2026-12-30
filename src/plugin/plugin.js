@@ -51,7 +51,7 @@ configureComments({ refs: privateRefs });
 
 // SRS-15 FR-1.6: LINT_DESIGN and LOOK_AT wait for the layout with the private timer
 configureLayoutWait({ refs: privateRefs });
-// SRS-15 NFR-2: LINT_DESIGN reads large pages in slices, with the private timer between them
+// SRS-15 NFR-2: the Page check row's LINT_DESIGN reads large pages in slices, with the private timer between them
 configureLintPause({ refs: privateRefs });
 
 console.log('AI Agent Chat Plugin loaded successfully!')

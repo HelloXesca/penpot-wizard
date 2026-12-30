@@ -120,7 +120,7 @@ describe('plugin bundle with the script runner', () => {
       value: { id: page.id, name: page.name, root: { id: rootShape.id, type: 'board', name: 'Root', children }, getShapeById: (id) => page.getShapeById(id) },
     })
     waits.length = 0
-    const lint = await ask(ClientQueryType.LINT_DESIGN, { requestId: 's1', readBudgetMs: 2000 })
+    const lint = await ask(ClientQueryType.LINT_DESIGN, { requestId: 's1', readBudgetMs: 2000, row: true })
     expect(lint.payload.shapes).toBe(4)
     expect(waits.filter((ms) => ms === 0).length).toBeGreaterThanOrEqual(2)
   })

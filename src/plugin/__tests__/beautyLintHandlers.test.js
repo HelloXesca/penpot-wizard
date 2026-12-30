@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { dispatchClientQuery } from '../dispatch'
 import { handleLintDesign, waitForLayout } from '../lintHandlers'
+import { configureLintPause } from '../lintPause'
 import { ClientQueryType } from '../../types/types'
 import { board, button, fakePenpot, group, page, rect, solid, text } from './beautyFixtures'
 
@@ -161,5 +162,19 @@ describe('SRS-15 NFR-2 LINT_DESIGN reads large pages in steps', () => {
     expect(r.payload.shapes).toBeGreaterThanOrEqual(200)
     expect(r.payload.truncated).toBe(true)
     expect(r.payload.truncatedReason).toBe('time')
+  })
+
+  it('SRS-15 NFR-2: a request that is not the row\'s never pauses', async () => {
+    const set = vi.fn((f) => setTimeout(f, 0))
+    configureLintPause({ refs: { setTimeout: set } })
+    const clock = slowClock(50)
+    globalThis.penpot = fakePenpot(many(100)).penpot
+    const tool = await handleLintDesign({ requestId: 't', readBudgetMs: 2000 })
+    expect(tool.success).toBe(true)
+    expect(set).not.toHaveBeenCalled()
+    await handleLintDesign({ requestId: 'r', row: true })
+    expect(set).toHaveBeenCalled()
+    clock.mockRestore()
+    configureLintPause({ refs: {} })
   })
 })
