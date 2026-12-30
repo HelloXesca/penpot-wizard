@@ -754,3 +754,42 @@ describe('SRS-24 FR-12 the Ignore buttons', () => {
     expect(labels.every((l) => /^Ignore \S/.test(l ?? ''))).toBe(true)
   })
 })
+
+describe('SRS-15 FR-5.1: a list cut at the lint limit', () => {
+  it('SRS-15 FR-5.1: the row and its accessible name say "N+", on the lowest kind listed', () => {
+    render()
+    setLint([F('k1'), F('k2')], { dropped: 5 })
+    expect(byText('Page check: 2+ warnings on Home')).toBeTruthy()
+    expect(row().querySelector('button[aria-controls="beauty-list"]').getAttribute('aria-label')).toBe('Page check: 2+ warnings on Home, open the list')
+    setLint([F('k1'), F('k3', { level: 'hint', rule: 'B-6' })], { dropped: 5 })
+    expect(byText('Page check: 1 warning, 1+ hints on Home')).toBeTruthy()
+    setLint([F('k1')], { dropped: 0 })
+    expect(byText('Page check: 1 warning on Home')).toBeTruthy()
+  })
+  it('SRS-29 FR-3.3: the message box can be found by the panel that returns the focus to it', () => {
+    render(<Footer />)
+    expect(container.querySelector('textarea[data-message-box]')).toBeTruthy()
+  })
+})
+
+describe('SRS-15 FR-5.1: what was cut from the list', () => {
+  const cut = (rule, level, n) => Array.from({ length: n }, (_, i) => ({ rule, level, key: `cut-${rule}-${i}` }))
+  beforeEach(() => act(() => settings.$guardrailsV2.set(emptyGuardrailsV2())))
+
+  it('SRS-15 FR-5.1: cut findings the list would not show give no "N+", and are not counted as not listed', () => {
+    act(() => setSwitch(settings, 'B-6', 'hint', 'show', false))
+    render()
+    setLint([F('k1')], { dropped: 5, cut: cut('B-6', 'hint', 5) })
+    expect(byText('Page check: 1 warning on Home')).toBeTruthy()
+    click(q('button[aria-controls="beauty-list"]'))
+    expect(q('[data-testid="page-scope"]').textContent).toContain('Covers everything on this page.')
+  })
+
+  it('SRS-15 FR-5.1: cut findings the list would show give "N+", also in a page read in part', () => {
+    render()
+    setLint([F('k1')], { dropped: 2, cut: cut('B-1', 'warning', 2) })
+    expect(byText('Page check: 1+ warnings on Home')).toBeTruthy()
+    setLint([F('k1')], { dropped: 2, cut: cut('B-1', 'warning', 2), truncated: true, truncatedReason: 'time' })
+    expect(byText('Page check: 1+ warnings in part of Home')).toBeTruthy()
+  })
+})

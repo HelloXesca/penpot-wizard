@@ -7,6 +7,7 @@
 import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { brief, capList, connectedLibraries, fail, findShapeAnywhere, nameProblem, notApplied, ok, pp, shapeOnCurrentPage } from './common';
 import { runComposite } from './composite';
+import { placeInParent } from '../utils';
 
 // ---------- helpers ----------
 
@@ -359,7 +360,7 @@ export async function handlePlaceComponent(payload) {
       ledger.add({ kind: 'instance', id: inst.id, name: inst.name, remove: () => inst.remove() });
       if (!pp().currentPage?.getShapeById(inst.id)) throw new Error('Penpot did not put the instance on the open page');
       if (parent) {
-        parent.appendChild(inst);
+        placeInParent(parent, inst);
         if (inst.parent?.id !== parent.id) throw new Error(`Penpot did not put the instance in "${parent.name}"`);
       }
       if (x !== undefined) inst.x = x;

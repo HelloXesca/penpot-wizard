@@ -47,6 +47,7 @@ function BeautyRow({ focusMessageBox }) {
   const at = {
     selection: (lint.result?.scope.kind ?? lint.scope) === 'selection',
     pageName: lint.result?.scope.pageName || page.name,
+    cut: view.scope.dropped > 0, // the lint keeps at most 300 findings
   }
   // SRS-24 FR-11.3: after a check that was cut off, the row says so and always opens the list
   const partial = !!view.scope.truncated

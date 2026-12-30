@@ -107,6 +107,8 @@ export function lintDesign(root, options = {}) {
     }
   }
   const dropped = Math.max(0, findings.length - maxFindings);
+  // SRS-15 FR-5.1: what was cut, so the panel counts only what its list would have shown
+  const cut = findings.slice(maxFindings).map(({ rule, level, key }) => ({ rule, level, key }));
   if (dropped) findings = findings.slice(0, maxFindings);
 
   return {
@@ -116,6 +118,7 @@ export function lintDesign(root, options = {}) {
     units: publicUnits(index),
     truncated: index.truncated || index.order.some((i) => i.node.cut === 'cap' || i.node.cut === 'time'),
     dropped,
+    ...(dropped ? { cut } : {}),
     rules: active.map((r) => r.id),
   };
 }
