@@ -1,11 +1,13 @@
 // Builds plugin bundle + UI into dist-e2e (mode "e2e") and writes a manifest.json
-// pointing at the preview origin. Dev-only: the output may contain VITE_E2E_OPENAI_KEY.
+// pointing at the preview origin. Dev-only: the output may contain VITE_E2E_OPENAI_KEY
+// and VITE_E2E_OPENROUTER_KEY.
 import { execFileSync } from 'node:child_process'
 import { rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { e2eOrigin } from './e2eConfig.js'
 
 const OUT = 'dist-e2e'
-const ORIGIN = 'http://localhost:5175'
+const ORIGIN = e2eOrigin()
 let buildId = new Date().toISOString()
 try {
   buildId += ' ' + execFileSync('git', ['rev-parse', '--short', 'HEAD']).toString().trim()

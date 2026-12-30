@@ -29,6 +29,7 @@ python3 scripts/srs-factory/status.py          # the same data as a table
 
 - **Estimated finish** adds up the `hours` of each stage and moves later when a stage runs over. It is a rough guess.
 - **Agent activity** is read from Claude Code's own logs on this computer. It shows what agents say and which steps they take, not commands or their output. Common key formats are hidden, but not every secret can be recognised, so do not share the page without reading it first.
+- **Agents per block** are sorted by name. Start the description of each agent with Orchestrate, Plan, Code, Fix, Review, Trial or Test. Active means it did something in the last 15 minutes, or waits for an agent that did.
 - **Only this computer** can open the page.
 - **From another worktree,** set `SRS_FACTORY_STATE` to the state folder and `SRS_FACTORY_LOGS` to the log folder, because the defaults follow the path of the checkout.
 - `SRS_FACTORY_PORT` changes the port.

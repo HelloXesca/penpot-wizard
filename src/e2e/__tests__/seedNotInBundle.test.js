@@ -7,6 +7,17 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 
 const SENTINEL = 'sk-test-sentinel-not-a-key'
+const OR_SENTINEL = 'or-e2e-sentinel-not-a-key'
+// Every variable the seed reads, so no build here can take a real key from an env file.
+const E2E_ENV = {
+  VITE_E2E_OPENAI_KEY: SENTINEL,
+  VITE_E2E_OPENROUTER_KEY: OR_SENTINEL,
+  VITE_E2E_PROVIDER: 'openrouter',
+  VITE_E2E_MODEL: 'sentinel-shared-model',
+  VITE_E2E_OPENAI_MODEL: 'sentinel-model',
+  VITE_E2E_OPENROUTER_MODEL: 'sentinel-or-model',
+  VITE_E2E_DECISION_MODEL: 'sentinel-decision-model',
+}
 const out = mkdtempSync(join(tmpdir(), 'pw-prod-build-'))
 
 const walk = (d) =>
@@ -32,7 +43,7 @@ const buildPlugin = (...args) => {
   execFileSync('npx', ['vite', 'build', '-c', 'vite.config.plugin.js', ...args], {
     stdio: 'pipe',
     // as `npm run build` does: without vitest's NODE_ENV, so the output is comparable
-    env: { ...process.env, NODE_ENV: '', VITEST: '', PLUGIN_OUT_DIR: dir },
+    env: { ...process.env, ...E2E_ENV, NODE_ENV: '', VITEST: '', PLUGIN_OUT_DIR: dir },
   })
   return join(dir, 'plugin.js')
 }
@@ -45,14 +56,15 @@ describe('production UI build', () => {
   it('contains neither the E2E seed module, the E2E key nor the E2E test panel', () => {
     execFileSync('npx', ['vite', 'build', '--outDir', out, '--emptyOutDir'], {
       stdio: 'pipe',
-      env: { ...process.env, VITE_E2E_OPENAI_KEY: SENTINEL, VITE_E2E_OPENAI_MODEL: 'sentinel-model' },
+      env: { ...process.env, ...E2E_ENV },
     })
     const files = walk(out).filter((f) => /\.(js|css|html|json|map)$/.test(f))
     expect(files.length).toBeGreaterThan(0)
     for (const f of files) {
       const text = readFileSync(f, 'utf8')
-      expect(text.includes(SENTINEL), f).toBe(false)
-      expect(text.includes('sentinel-model'), f).toBe(false)
+      for (const value of [SENTINEL, OR_SENTINEL, 'sentinel-shared-model', 'sentinel-model', 'sentinel-or-model', 'sentinel-decision-model', 'VITE_E2E_']) {
+        expect(text.includes(value), `${f} contains ${value}`).toBe(false)
+      }
       expect(text.includes('seedE2E'), f).toBe(false)
       expect(text.includes('E2E seed applied'), f).toBe(false)
       // the in-Penpot harness panel (E2EPanel, suite, suiteDefs, mountPanel)
@@ -68,6 +80,7 @@ describe('SRS-23 AC-3: the plugin probe and the harness stay out of production',
   it('SRS-23 AC-3: production plugin build has no SRS-23 probe', () => {
     const text = readFileSync(productionPlugin(), 'utf8')
     for (const token of PLUGIN_TOKENS) expect(text.includes(token), token).toBe(false)
+    for (const key of [SENTINEL, OR_SENTINEL]) expect(text.includes(key), key).toBe(false)
   }, 300000)
 
   it.skipIf(!process.env.PW_PLUGIN_BASELINE_SHA256)('SRS-23 AC-3: production plugin build is byte-identical to the baseline', () => {
@@ -79,6 +92,8 @@ describe('SRS-23 AC-3: the plugin probe and the harness stay out of production',
     const file = buildPlugin('--mode', 'e2e')
     const text = readFileSync(file, 'utf8')
     for (const token of PLUGIN_TOKENS) expect(text.includes(token), token).toBe(true)
+    // the plugin never needs a key
+    for (const key of [SENTINEL, OR_SENTINEL]) expect(text.includes(key), key).toBe(false)
     execFileSync('node', ['scripts/checkPluginBundle.js', file], { stdio: 'pipe' })
   }, 300000)
 
@@ -86,9 +101,9 @@ describe('SRS-23 AC-3: the plugin probe and the harness stay out of production',
     const dir = tempDir()
     execFileSync('npx', ['vite', 'build', '--mode', 'e2e', '--outDir', dir, '--emptyOutDir'], {
       stdio: 'pipe',
-      env: { ...process.env, VITE_E2E_OPENAI_KEY: SENTINEL, VITE_E2E_OPENAI_MODEL: 'sentinel-model' },
+      env: { ...process.env, ...E2E_ENV },
     })
     const text = textOf(dir).join('\n')
-    for (const token of [...SRS23_TOKENS, SENTINEL]) expect(text.includes(token), token).toBe(true)
+    for (const token of [...SRS23_TOKENS, SENTINEL, OR_SENTINEL]) expect(text.includes(token), token).toBe(true)
   }, 300000)
 })
