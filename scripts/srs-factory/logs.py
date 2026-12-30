@@ -9,6 +9,13 @@ KEY=re.compile(r'''\b(?:sk-|gh[pousr]_|github_pat_|glpat-|xox[a-z]-|AIza|AKIA|AS
 START=d.datetime.fromisoformat(json.load(open(PROGRESS))['started']).timestamp()
 ts=lambda s:d.datetime.fromisoformat(s.replace('Z','+00:00')).timestamp()
 clean=lambda s,n=400:(lambda x:x[:n]+('…' if len(x)>n else ''))(KEY.sub('[key]',re.sub(r'\s+',' ',str(s))).strip())
+ROLES=[('orchestrator',r'orchestrat'),('trial',r'trial|spike'),('plan',r'plan'),('code',r'code|fix|build|implement'),('review',r'review'),('test',r'test|check|penpot|browser')]
+def role(name):
+    """The block of the diagram an agent belongs to: by its first word, else by the first role word in its name."""
+    w=name.lower()
+    for r,p in ROLES:
+        if re.match(rf'(?:{p})',w):return r
+    return next((r for r,p in ROLES if re.search(rf'\b(?:{p})',w)),'other')
 def step(n,i):
     b=os.path.basename(str(i.get('file_path','')))
     if n=='Bash':return 'cmd',clean(i.get('description') or 'Ran a command')
@@ -53,8 +60,14 @@ def collect():
             try:m=json.load(open(f[:-6]+'.meta.json'))
             except (OSError,ValueError):m={}
             i=os.path.basename(f)[6:-6]
-            ag.append({'id':i,'name':clean(m.get('description','Agent'),80),'model':m.get('model',''),'last':a['last'],'active':not a['end'] and now-a['last']<900})
+            name=clean(m.get('description','Agent'),80)
+            ag.append({'id':i,'name':name,'role':role(name),'parent':m.get('parentAgentId'),'end':a['end'],'model':m.get('model',''),'last':a['last'],'active':not a['end'] and now-a['last']<900})
             ev+=[{'t':t,'a':i,'k':k,'x':v,'n':len(a['ev'])-z} for z,(t,k,v) in enumerate(a['ev'])]
+        # An agent that waits for another one is quiet, but still at work.
+        by={g['id']:g for g in ag}
+        for g in ag:
+            p=by.get(g['parent']) if g['active'] else None;seen=set()
+            while p and p['id'] not in seen and not p['end']:seen.add(p['id']);p['active']=True;p=by.get(p['parent'])
         ev.sort(key=lambda e:-e['t'])
         ev=[e for z,e in enumerate(ev) if e.pop('n')<=20 or z<600]  # the newest 600, and at least 20 of every agent
         return {'agents':sorted(ag,key=lambda g:(not g['active'],-g['last'])),'events':ev}
