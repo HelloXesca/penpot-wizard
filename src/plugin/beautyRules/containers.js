@@ -20,37 +20,10 @@ export function textContentBox(node) {
 
 const BUTTON_NAME = /button|btn|chip|tag|badge|pill/i;
 
-export const isButtonLike = (node) => !!node.component || BUTTON_NAME.test(String(node.name ?? ''));
-
-/** Penpot gives null for a top alignment. */
-export const isTopAligned = (node) => node.type === 'text' && (node.verticalAlign ?? 'top') === 'top';
-
-/**
- * FR-2.2: the rows of a top-aligned text whose lines were not measured, when it is clearly one line
- * (no break, and a width that holds its characters). null otherwise.
- */
-export function topLine(node) {
-  const chars = String(node.characters ?? '');
-  const count = node.charCount ?? chars.length;
-  if (!isTopAligned(node) || !Number.isFinite(node.fontSize) || chars.includes('\n') || count > chars.length) return null;
-  if (count * node.fontSize * 0.6 > node.width) return null;
-  const own = boxOf(node);
-  return [own.y0, own.y0 + Math.min(own.h, node.fontSize * (node.lineHeight ?? 1.2))];
-}
-
 export const hasCentringSignal = (boxNode, textNode) =>
   textNode.align === 'center' || !!boxNode.component || BUTTON_NAME.test(String(boxNode.name ?? ''));
 
 const isText = (i) => i.node.type === 'text';
-
-/** FR-2.1 case 2: the text is in the shape; or its box is no larger, only shifted, and its glyphs are all inside. */
-function sitsIn(S, T, eps) {
-  if (containsBox(S.box, T.box, eps)) return true;
-  if (T.box.w > S.box.w + eps || T.box.h > S.box.h + eps) return false;
-  const c = textContentBox(T.node);
-  const glyphs = { x0: c.x ? c.x[0] : T.box.x0, x1: c.x ? c.x[1] : T.box.x1, y0: c.y ? c.y[0] : T.box.y0, y1: c.y ? c.y[1] : T.box.y1 };
-  return containsBox(S.box, glyphs, eps);
-}
 
 /**
  * FR-2.1 cases 1 and 3, for one node.
@@ -102,7 +75,7 @@ export function siblingButtons(parentInfo, tol) {
         (S.node.type === 'rectangle' || S.node.type === 'board') &&
         S.box.h <= tol.b1.maxHeight &&
         !S.rotated &&
-        sitsIn(S, T, eps),
+        containsBox(S.box, T.box, eps),
     );
     let best = null;
     for (const S of cands) {

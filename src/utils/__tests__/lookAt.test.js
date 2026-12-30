@@ -353,4 +353,11 @@ describe('SRS-15 FR-24.6: the centre lines of an icon in its frame', () => {
       expect(l.content.box, id).toEqual({ x: 104, y: 104, width: 14, height: 14 })
     }
   })
+
+  it('SRS-15 FR-19.6: a small group on a screen is no icon frame: only a board is one', () => {
+    const t = { layout: 'ok', root: lintPage([lintBoard('Screen', 0, 0, 400, 400, [lintGroup('glyph', [lintPath('a', 104, 104, 10, 10), lintPath('b', 108, 108, 10, 10)])])]) }
+    for (const [id, ancestorIds] of [['glyph', ['Screen']], ['a', ['glyph', 'Screen']]]) {
+      expect(lintContext(t, [{ id, ancestorIds }]).byId.get(id).container, id).toBeNull()
+    }
+  })
 })

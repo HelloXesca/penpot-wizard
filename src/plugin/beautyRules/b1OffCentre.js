@@ -1,5 +1,5 @@
 // B-1 Off centre (SRS-15 FR-2). Pure.
-import { buttonsOf, isButtonLike, isTopAligned, textContentBox, topLine } from './containers';
+import { buttonsOf, textContentBox } from './containers';
 import { cleanName, fmt, labelOf, moveWord, r1, r2, union } from './shared';
 
 const EDGE_WORDS = { x: ['right of', 'left of'], y: ['below', 'above'] };
@@ -13,13 +13,12 @@ function check(ctx, { kind, container, icon, content, axes, signal, text }) {
     let c0;
     let c1;
     let source = 'box';
-    let filled = false; // a top-aligned label whose box fills the button: the gap below is no intent
     if (kind === 'flex' || kind === 'icon') {
       const u = union(content.map((c) => c.box));
       [c0, c1] = axis === 'x' ? [u.x0, u.x1] : [u.y0, u.y1];
     } else {
       const tb = textContentBox(text.node);
-      const iv = tb[axis] ?? (axis === 'y' ? topLine(text.node) : null);
+      const iv = tb[axis];
       if (!iv) {
         if (!ctx.cache.get('textUnknown:' + text.node.id)) {
           ctx.cache.set('textUnknown:' + text.node.id, true);
@@ -29,11 +28,6 @@ function check(ctx, { kind, container, icon, content, axes, signal, text }) {
       }
       source = tb.source;
       [c0, c1] = iv;
-      const n = text.node;
-      // one line, top aligned by default, in a box as high as the button: nobody chose that place
-      filled = axis === 'y' && !icon && n.growType === 'fixed' && isTopAligned(n) && isButtonLike(cNode)
-        && Math.abs(text.box.y0 - container.box.y0) <= t.minPx && Math.abs(text.box.y1 - container.box.y1) <= t.minPx
-        && c1 - c0 < 1.5 * n.fontSize * (n.lineHeight ?? 1.2);
       if (icon) {
         c0 = Math.min(c0, axis === 'x' ? icon.box.x0 : icon.box.y0);
         c1 = Math.max(c1, axis === 'x' ? icon.box.x1 : icon.box.y1);
@@ -46,7 +40,7 @@ function check(ctx, { kind, container, icon, content, axes, signal, text }) {
     const size = k1 - k0;
     const tol = Math.max(t.minPx, (kind === 'icon' ? t.iconFrac : axis === 'x' ? t.hFrac : t.vFrac) * size);
     const band = kind === 'flex' || kind === 'icon' || signal ? t.bandSignal : t.bandPlain;
-    if (!(l >= 0 && r >= 0 && Math.abs(l - r) > tol && (filled || (l <= band * r && r <= band * l)))) continue;
+    if (!(l >= 0 && r >= 0 && Math.abs(l - r) > tol && l <= band * r && r <= band * l)) continue;
     const d = (l - r) / 2;
     const move = r1(-d);
     const dir = EDGE_WORDS[axis][d > 0 ? 0 : 1];
@@ -85,7 +79,6 @@ function check(ctx, { kind, container, icon, content, axes, signal, text }) {
         ...mv,
         text:
           `Move ${icon ? 'them' : 'it'} ${fmt(Math.abs(d))} px ${moveWord(mv.dx, mv.dy)}` +
-          (filled ? ', or set the text\'s vertical alignment to centre' : '') +
           (!hasLayout && (cNode.type === 'board' || cNode.type === 'group')
             ? ` or give "${cName}" a flex layout with centred items`
             : ''),
