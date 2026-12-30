@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { createAgentRunner, flattenCalls, turnData, RAG_TOOL_ID, DESIGN_STYLES_SKILL_ID } from '../agentRun.js'
+import { createAgentRunner, drawFixtureOnEmptySpeedPage, flattenCalls, turnData, RAG_TOOL_ID, DESIGN_STYLES_SKILL_ID } from '../agentRun.js'
 import { addSkillChecks } from '../skillsChecks.js'
 import { SPEED_PROMPTS } from '../speedPrompts.js'
 
@@ -332,6 +332,29 @@ describe('agent-run speed record (SRS-34)', () => {
       { agentId: 'penpot-wizard', runs: 1, totalMs: 1000 },
       { agentId: 'drawer', runs: 1, totalMs: 3000 },
     ])
+  })
+
+  it('SRS-34 AC-1: the fixture spike draws on an empty speed page only', async () => {
+    const draw = vi.fn(async () => ({ success: true }))
+    const probe = (reply) => ({ watch: async () => reply, read: vi.fn(async () => reply) })
+    for (const reply of [page(0, { pageName: 'Home' }), page(2), undefined]) {
+      await expect(drawFixtureOnEmptySpeedPage(probe(reply), draw)).rejects.toThrow('E2E-speed')
+    }
+    expect(draw).not.toHaveBeenCalled()
+    const empty = probe(page(0))
+    await expect(drawFixtureOnEmptySpeedPage(empty, draw)).resolves.toEqual({ success: true })
+    expect(empty.read).toHaveBeenCalled() // the watch is stopped
+  })
+
+  it('SRS-34 AC-1: a page changed during the greeting stops the run before the message is sent', async () => {
+    const probe = probeOf({ count: 0 })
+    let watches = 0
+    probe.watch = async () => page(0, (watches += 1) > 1 ? { pageName: 'Home' } : {})
+    const t = speedSetup({ probe })
+    expect(await t.run({ speed: 'A' })).toMatchObject({ ok: false, error: expect.stringContaining('E2E-speed') })
+    expect(t.deps.createNewConversation).toHaveBeenCalled()
+    expect(t.deps.sendUserMessage).not.toHaveBeenCalled()
+    expect(probe.read).toHaveBeenCalledTimes(2) // the second watch is stopped too
   })
 
   it('SRS-34 AC-1: a failed turn still returns its times', async () => {
