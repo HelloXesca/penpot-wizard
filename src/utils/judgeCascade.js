@@ -216,7 +216,7 @@ function defaultLintDep() {
  *                  impact?: false, followUp?: false },
  *           signal?: AbortSignal, deps?: object }} a
  *   deps (all optional): lint(screenId), picture({ kind, shapeId }), decide({ judge, route, picture, context,
- *   questions, signal }), isEnabled() (sync), now(), cache, mark(picture, marks) (markPicture), followWanted() (sync:
+ *   questions, signal, mayRepeat }), isEnabled() (sync), now(), cache, mark(picture, marks) (markPicture), followWanted() (sync:
  *   false once the file the run started on is gone; J-5 then stops).
  * @returns {Promise<object>} the RunResult (see the SRS-16 plan, section 4.4)
  */
@@ -327,6 +327,7 @@ export async function runCascade(a) {
           judge, route,
           picture: { base64: r.picture.base64, format: 'png', mediaType: 'image/png' },
           context, questions: r.questions, signal: (own ?? ctl).signal,
+          mayRepeat: () => !halt && !switchOff(), // FR-11.2: a repeat sends the picture again
         })).then((res) => {
           if (closed || late) return;
           if (!isPlain(res) || !isPlain(res.answers)) {
