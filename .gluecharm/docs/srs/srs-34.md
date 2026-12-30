@@ -4,7 +4,7 @@
 **Title:** Less waiting between the message and the finished screens
 **Version:** 0.5
 **Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3)
-**Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Not tried in Penpot: AC-13 and the times of §10 are not measured
+**Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Tried in Penpot on 2026-12-31: AC-13 passes and the gain is clear for the first search of a session (§10, NFR-6), so the phase is kept
 **Changed in 0.5:** the baseline and the answer to D-10 (§10); the record also lists the calls in order (§2.2); three free or cheap measurements of the panel (§2.2, §10)
 **Changed in 0.4:** what `agent-run` records and how the four prompts are kept (§2.2, FR-1); the order of the runs and the name of the test page (FR-1.3); columns of §10
 **Changed in 0.3:** the estimate for ten screens now covers every improvement, also workers and provider settings (§4); a test of scripts on full pages (S-9)
@@ -397,7 +397,7 @@ Also an estimate:
 - **Shape names and texts go to the provider of the decision model**, which SRS-16 rules out today (D-11).
 - **Three runs are few.** Model times vary a lot. Results near a limit are run again.
 - **The browser may remove the kept search model at any time.** Then it is downloaded once more.
-- **The kept copy was tried on `localhost` only** (S-1). Penpot's own address may keep storage apart per site; check again after deploy.
+- **The kept copy was tried on `localhost` only** (S-1, AC-13). Penpot's own address may keep storage apart per site; check again after deploy.
 - **The files of the model are not pinned by hash.** The hashes find damage to our copy; they do not say what the server should send. This is as before.
 - **A background load can add noise** to the speed runs of other phases (FR-1) in a new browser. No speed run was made with it.
 - **The model library writes each search vector to the console** (`console.log` inside `@orama/plugin-embeddings`). Phase 4 does not change that.
@@ -509,8 +509,8 @@ Test titles carry `SRS-34 AC-n`.
 | AC-9 | `ui` gives the same shapes in both engines; positions, icon size, errors and the frozen object are tested; the sandbox security tests pass with `ui` | FR-5 | Unit and security tests |
 | AC-10 | Every built-in agent is within 60,000 characters | FR-6.2 | Unit test |
 | AC-11 | The quality gate of Modifier and ComponentBuilder is recorded | FR-6.3 | Runs in Penpot, product owner |
-| AC-12 | Two searches at once cause one load; both guides use one model; a failed load can be tried again; the start of the plugin does not load the code | FR-7 | Unit tests, build check. **Passes:** `ragUtils.test.js`, `ragUtils.model.test.js`, `ragWarmUp.test.js`, `ragWarmUp.turn.test.js`, `searchModelCache.test.js`, `ragTools.test.js`, `checkStartBundle.test.js`, `seedNotInBundle.test.js` and `npm run check:start` (part of `npm run build`) |
-| AC-13 | A second session searches without downloading the model, if S-1 allows it | FR-7.3 | Browser check. **Not run yet.** `searchModelCache.test.js` shows it with a made-up Cache API; the trial step `panel-rag` (e2e build) measures it |
+| AC-12 | Two searches at once cause one load; both guides use one model; a failed load can be tried again; the start of the plugin does not load the code | FR-7 | Unit tests, build check. **Passes:** `ragUtils.test.js`, `ragUtils.model.test.js`, `ragWarmUp.test.js`, `ragWarmUp.turn.test.js`, `searchModelCache.test.js`, `ragTools.test.js`, `checkStartBundle.test.js`, `seedNotInBundle.test.js` and `npm run check:start` (part of `npm run build`). Seen in Penpot too: two searches at once made one load, and the second guide used the same model (§10). A retry after a failed load is only in the unit tests |
+| AC-13 | A second session searches without downloading the model, if S-1 allows it | FR-7.3 | Browser check. **Passes** (2026-12-31, Penpot, `localhost` build, §10): after a reload of the tab the first search made no model request, also in the network list of the browser. `searchModelCache.test.js` covers the faults with a made-up Cache API |
 | AC-14 | Boards are in one row, 60 px apart, right of everything, before any Drawer starts | FR-8.1, FR-8.2 | Unit tests |
 | AC-15 | Never over 4 Drawers and never over the budget; scripts one at a time, in order, none refused as `Busy` | FR-8.3, FR-8.4 | Unit tests |
 | AC-16 | One failure leaves the others alone; after Stop nothing starts; one result per screen; only empty boards of this call are removed | FR-8.5 to FR-8.8 | Unit tests |
@@ -586,7 +586,7 @@ Three Quint models of the **design** of phases that are not built, and one of ph
 
 - **Speed, cost and quality:** FR-1, NFR-1 to NFR-4, NFR-6. They are measured.
 - **FR-2, FR-3, FR-5, FR-6, FR-9.1, FR-9.2, FR-9.7, FR-9.9, FR-10.1 to FR-10.4, FR-10.6, FR-11.1 to FR-11.3, FR-11.5, FR-11.10 to FR-11.12:** simple rules, text or limits, checked by unit tests.
-- **FR-7.3, FR-7.5, FR-7.6:** browser storage, unpacking and build output. Checked by unit tests and the build check; the browser check of FR-7.3 is not run yet. The model of phase 4 has no bytes, no Cache API, no time and one tab. A search that waits on a background load that fails, fails with it; a later search tries again.
+- **FR-7.3, FR-7.5, FR-7.6:** browser storage, unpacking and build output. Checked by unit tests and the build check, and FR-7.3 also in Penpot (§10). The model of phase 4 has no bytes, no Cache API, no time and one tab. A search that waits on a background load that fails, fails with it; a later search tries again.
 - **When the background load starts (FR-7.4):** not after a handoff while the next agent answers, not after Stop, not after an answer with an error, not after the greeting, and once per session. The model has only an answer that ends, of an agent that can search or not, and it allows a new try after a failure, so it allows more than the code does. Checked by `ragWarmUp.test.js` and `ragWarmUp.turn.test.js` (real turns). The **time limit** of a load is not modelled either; `ragUtils.test.js` checks it.
 - **FR-4.6, FR-4.7** and the length of the interval in FR-4.1. The model has intervals, not milliseconds.
 - **FR-8.1, FR-8.9, FR-8.10:** the tool's input, prompt text, the chat's view and the page check. That a Drawer stays inside its board is not guaranteed by anything.
@@ -694,11 +694,40 @@ Measured inside Penpot with `panelTimings.js` and made-up text, so compare them 
 | A | 1.3 s | 21.4 s | 70.5 s | 10 | 180,515 / 162,414 / 7,445 | 11.9 s | 0.0076 |
 | C | 0.9 s | none (it edits inside a board) | 91.2 s | 13 | 1,277,816 / 1,216,470 / 6,142 | no scripts | 0.0229 |
 
-**Phase 4, 2026-12-30.** Only the size of the start is measured (`npm run check:start`, production build).
+**Phase 4, size of the start, 2026-12-30** (`npm run check:start`, production build).
 
 | | Entry chunk | All files loaded at the start |
 |---|---|---|
 | Before | 2,514,552 bytes | 3,176,786 bytes |
 | After | 1,457,199 bytes | 2,122,033 bytes |
 
-Not run: the search times, freezes, requests and the second session in Penpot (AC-13), and the background load in a real chat.
+**Phase 4, in Penpot, 2026-12-31.** Before: `94173ed` (the measuring step only). After: `71938be`. E2E builds from `localhost`, Chrome 159 on a Mac, one test file, builds alternated, 3 runs each. A session is the panel closed and opened again. The load of the computer was 2.5 to 4.7 and no tests or builds were running. Trial step `panel-rag`, no model call. Each cell has the three runs, then the median.
+
+| Measure | Before | After |
+|---|---|---|
+| First search, model not in the browser | 8.1, 10.4, 9.8 s: **9.8 s** | 10.3, 8.8, 8.7 s: **8.8 s** (no clear difference) |
+| First search of a later session | 1.7, 3.0, 13.2 s: **3.0 s** if the panel is opened again at once; as the row above after some minutes | 0.68, 0.60, 0.66 s: **0.66 s** |
+| First search after the background load (from the kept copy) | none | 0.53, 0.55, 0.48 s: **0.53 s**; the load took 0.13 s, with no long task |
+| Later searches, same guide (5 in a row) | 20 to 39 ms, median **23 ms** | 21 to 38 ms, median **23 ms** |
+| First search of the second guide | 6.4, 1.6, 2.3 s: **2.3 s** | 0.35, 0.35, 0.37 s: **0.35 s** |
+| Longest freeze, first search (all sessions) | 313 to 336 ms: **318 ms** | 207 to 276 ms: **218 ms** with the kept copy, 214 ms with a download, 265 ms after the background load |
+| Longest freeze, first search of the second guide | 216, 220, 218 ms: **218 ms** | 153, 153, 175 ms: **153 ms** |
+| Model requests, first search of a later session | 9 | **0** |
+| Two searches at once, new session (one run) | 2 guide loads, 18 model requests | 1 guide load, 9 model requests |
+| Start of the panel: first text field | 231 to 315 ms, 6 runs: 250 ms | 146 to 319 ms, 9 runs: 214 ms (inside the spread) |
+| Script files loaded until then (E2E build) | 3,609,931 bytes | 2,556,070 bytes |
+
+A quick reopening is faster in the build before because the browser's own cache can still answer: the server hands out the same signed address for a short time, and the files then come back as "not changed" (304). Later the address changes and all 28 MB are downloaded again. So the first-search row is the fair comparison for a session on another day.
+
+**Is the gain clear (NFR-6)? Yes, for the first search of a session:** 0.60 to 0.68 s against 8.1 to 10.4 s on another day, and against 1.7 s in the best quick reopening. The second guide and the freeze are also better by more than the spread. There is **no gain** in the very first download, in later searches, or that can be shown in the start of the panel on this computer: there the files come from `localhost`, so 1 MB less costs almost nothing. Over a real network it was not measured. A freeze of more than 100 ms is still there in the first search of each guide (§3, Web Worker).
+
+**The other checks (AC-12, AC-13)**
+
+- After a reload of the tab: `source: 'kept'`, 0 model requests, and none to `tfhub.dev`, `www.kaggle.com` or `storage.googleapis.com` in the network list. In a session that downloads, the same list shows them.
+- The cache holds 10 entries: the 9 files (28,369,009 bytes) and the manifest, each file with its hash.
+- `forget`, then a search: downloaded again and kept again.
+- A damaged copy, one session each: one byte changed at the same size, a file deleted, the manifest deleted, `model.json` cut in half. Each time the model was downloaded again, the search worked with the same results, and the copy was whole again.
+- The results of three queries (two guides) are the same before and after: same ids, order and addresses, and scores that differ by at most 0.00001.
+- **The background load (FR-7.4)**, in one real chat with PenpotWizard (`gpt-6-luna`, Low, about $0.002 with the greeting; the answer alone $0.0001), with the kept copy deleted first. The greeting ended, and nothing was loaded in the 7 s before the question was sent. The search code started to load when the answer ended, then the model (4.1 s). The next search made no model request and took 0.54 s.
+
+**Not run:** the build on its public address, another browser or computer, a full disk, two tabs at once, a handoff or Stop in a real chat, and the retry after a failed download. The unit tests cover a full disk, the lock between tabs, the handoff, Stop and the retry, with made-up browser parts.
