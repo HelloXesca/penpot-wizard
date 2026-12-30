@@ -1,8 +1,9 @@
 import { TOKEN_TYPES } from '../../types/tokensTypes';
-import { notApplied } from '../api10/common';
+import { fail } from '../api10/common';
 
 // SRS-10 FR-1.3: apply-tokens waits for Penpot to apply, so its undo block holds the change.
 const APPLY_POLL_MS = 10;
+const APPLY_LIMIT_MS = 3000; // a slow file can take seconds, for one layer too
 const MAX_UNCONFIRMED = 20;
 let refs = {};
 
@@ -49,10 +50,9 @@ function applyTokenOnce(shape, token, attr, sent) {
 async function waitForTokens(pairs) {
   const timer = refs.setTimeout ?? globalThis.setTimeout;
   const start = Date.now();
-  const limit = Math.min(3000, 500 + 20 * pairs.length);
   const missing = (list) => list.filter((p) => appliedTokenName(p.shape, p.attr) !== p.tokenName);
   let pending = missing(pairs);
-  while (pending.length && typeof timer === 'function' && Date.now() - start < limit) {
+  while (pending.length && typeof timer === 'function' && Date.now() - start < APPLY_LIMIT_MS) {
     await new Promise((resolve) => { timer(resolve, APPLY_POLL_MS); });
     pending = missing(pending);
   }
@@ -372,12 +372,13 @@ export async function handleApplyTokens(payload) {
       ...(failed.length > 0 && { errors: failed }),
     };
     if (pending.length && !confirmed && !alreadyApplied) {
-      return notApplied(`the tokens (0 of ${sent.size} confirmed after ${waited} ms); check with get-current-page`, details);
+      const unknown = `Penpot had not confirmed the tokens after ${waited} ms (0 of ${sent.size}). They may still be applied: check with get-current-page before trying again.`;
+      return fail(unknown, { readBack: true, ...details });
     }
 
     let message = `Applied ${applied}/${unique.length} token(s) to ${shapeProxies.length} shape(s).`;
     if (alreadyApplied) message += ` ${alreadyApplied} ${alreadyApplied === 1 ? 'was' : 'were'} already applied.`;
-    if (pending.length) message += ` Penpot had not confirmed ${pending.length} of ${sent.size} after ${waited} ms; check with get-current-page.`;
+    if (pending.length) message += ` Penpot had not confirmed ${pending.length} of ${sent.size} after ${waited} ms. ${pending.length === 1 ? 'It' : 'They'} may still be applied: check with get-current-page before trying again.`;
 
     return { success: true, message, payload: details };
   } catch (error) {

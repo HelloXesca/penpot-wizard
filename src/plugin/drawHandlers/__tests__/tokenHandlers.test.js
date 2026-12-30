@@ -205,23 +205,23 @@ describe('SRS-10 FR-1.3: apply-tokens keeps its undo block open until Penpot app
     const f = fakeApply({ layers: 30, land: false })
     const start = Date.now()
     const r = await handleApplyTokens({ shapeIds: f.ids, assignments: [fill] })
-    expect(Date.now() - start).toBeGreaterThanOrEqual(1100)
+    expect(Date.now() - start).toBeGreaterThanOrEqual(3000)
     expect(r.success).toBe(false)
-    expect(r.message).toMatch(/^Penpot did not apply the tokens \(0 of 30 confirmed after \d+ ms\); check with get-current-page\./)
+    expect(r.message).toMatch(/^Penpot had not confirmed the tokens after \d+ ms \(0 of 30\)\. They may still be applied: check with get-current-page before trying again\.$/)
     expect(r.payload).toMatchObject({ applied: 0, confirmed: 0, readBack: true })
     expect(r.payload.unconfirmed).toHaveLength(20)
     expect(r.payload.unconfirmed[0]).toEqual({ shapeId: 's0', tokenName: 'brand.primary', attr: 'fill' })
-  })
+  }, 10000)
   it('SRS-10 FR-1.8: only confirmed assignments count as applied, the rest are listed', async () => {
     const f = fakeApply({ names: ['brand.primary', 'brand.accent'] })
     const real = f.shapes[0].applyToken
     f.shapes[0].applyToken = (token, attrs) => { if (token.name !== 'brand.accent') real(token, attrs) }
     const r = await handleApplyTokens({ shapeIds: f.ids, assignments: [fill, { tokenName: 'brand.accent', attr: 'stroke-color' }] })
     expect(r.success).toBe(true)
-    expect(r.message).toMatch(/^Applied 1\/2 token\(s\).*had not confirmed 1 of 2/)
+    expect(r.message).toMatch(/^Applied 1\/2 token\(s\).*had not confirmed 1 of 2 after \d+ ms\. It may still be applied: check with get-current-page before trying again\./)
     expect(r.payload).toMatchObject({ applied: 1, total: 2, confirmed: 1 })
     expect(r.payload.unconfirmed).toEqual([{ shapeId: 's0', tokenName: 'brand.accent', attr: 'stroke-color' }])
-  })
+  }, 10000)
   it('SRS-10 FR-1.3: with no timer the handler returns at once', async () => {
     const f = fakeApply({ land: false })
     vi.stubGlobal('setTimeout', undefined)
