@@ -148,3 +148,100 @@ describe('SRS-10 FR-1.8: a failed create-group puts the shapes back', () => {
     expect(r.payload.shapeId).toBe('new-1')
   })
 })
+
+// Three shapes of one parent, others between them. The group lands where the lowest or the highest
+// was, and insertChild may count its index with or without the shape being moved.
+function orderWorld({ names = 'aqrbcs', lands = 'low', counts = 'without', flex = false, onGroup = () => {}, refuse = {} } = {}) {
+  const byId = new Map()
+  const make = (id) => {
+    const state = { x: id.charCodeAt(0), y: 7, width: 40, height: 20, rotation: 0, flipX: false, flipY: false }
+    const s = {
+      id, name: id, parent: null, children: [], state,
+      get parentIndex() { return this.parent.children.indexOf(this) },
+      resize(w, h) { if (!refuse[id]?.includes('size')) { state.width = w; state.height = h } },
+      insertChild(i, child) {
+        const from = child.parent?.children.indexOf(child) ?? -1
+        const at = counts === 'with' && child.parent === this && from >= 0 && from < i ? i - 1 : i
+        child.parent?.children.splice(from, 1)
+        this.children.splice(at, 0, child)
+        child.parent = this
+      },
+    }
+    for (const key of Object.keys(state)) {
+      if (!(key in s)) Object.defineProperty(s, key, { get: () => state[key], set: (v) => { if (!refuse[id]?.includes(key)) state[key] = v } })
+    }
+    byId.set(id, s)
+    return s
+  }
+  const root = make('root')
+  if (flex) root.flex = {}
+  for (const n of names) root.insertChild(root.children.length, make(n))
+  const group = make('g1')
+  Object.defineProperty(group, 'fills', { set: () => { onGroup(group.children); throw new Error('Value not valid: fills') } })
+  globalThis.penpot = {
+    currentPage: { root, getShapeById: (id) => byId.get(id) ?? null },
+    group: (shapes) => {
+      const places = shapes.map((s) => s.parentIndex)
+      const at = lands === 'low' ? Math.min(...places) : Math.max(...places) - shapes.length + 1
+      ;[...shapes].sort((a, b) => a.parentIndex - b.parentIndex).forEach((s) => group.insertChild(group.children.length, s))
+      root.insertChild(at, group)
+      return group
+    },
+    ungroup: () => {
+      const at = root.children.indexOf(group)
+      const inside = group.children.splice(0)
+      inside.forEach((c) => { c.parent = root })
+      root.children.splice(at, 1, ...inside)
+      byId.delete('g1')
+    },
+  }
+  const order = () => root.children.map((c) => c.id).join('')
+  return { root, order, get: (id) => byId.get(id) }
+}
+const group3 = (shapeIds = ['a', 'b', 'c']) => handleCreateGroup({ shapeIds, fills: 'wrong' })
+
+describe('SRS-10 FR-1.8: a failed create-group restores order and geometry', () => {
+  const cases = ['low', 'high'].flatMap((lands) => ['with', 'without'].flatMap((counts) =>
+    ['abc', 'cba', 'cab', 'bac'].map((ids) => [lands, counts, ids])))
+  it.each(cases)('SRS-10 FR-1.8: the order comes back (group lands %s, index %s the shape, ids %s)', (lands, counts, ids) => {
+    const world = orderWorld({ lands, counts })
+    const r = group3([...ids])
+    expect(world.order()).toBe('aqrbcs')
+    expect(r.payload.notRestored).toBeUndefined()
+  })
+  it('SRS-10 FR-1.8: shapes left in the wrong order are listed', () => {
+    const world = orderWorld({ lands: 'high' })
+    world.root.insertChild = function (_i, child) { // ignores the index
+      child.parent?.children.splice(child.parentIndex, 1)
+      child.parent = this
+      this.children.push(child)
+    }
+    expect(group3().payload.notRestored).toEqual(expect.arrayContaining(['a']))
+  })
+  const change = (children) => children.forEach((c) => {
+    Object.assign(c, { rotation: 90, flipX: true, flipY: true, x: c.x + 100, y: c.y + 3 })
+    c.resize(80, 60)
+  })
+  it('SRS-10 FR-1.8: size, rotation, flips and position come back', () => {
+    const world = orderWorld({ onGroup: change })
+    const r = group3()
+    expect(world.get('b').state).toEqual({ x: 98, y: 7, width: 40, height: 20, rotation: 0, flipX: false, flipY: false })
+    expect(r.payload.notRestored).toBeUndefined()
+  })
+  it.each(['size', 'rotation', 'flipX', 'flipY', 'x'])('SRS-10 FR-1.8: a shape whose %s stays changed is listed', (what) => {
+    const refuse = {}
+    orderWorld({ refuse, onGroup: (children) => { change(children); refuse.b = [what] } })
+    expect(group3().payload.notRestored).toEqual(['b'])
+  })
+  it('SRS-10 FR-1.8: a difference under 0.5 px is not reported', () => {
+    const refuse = {}
+    orderWorld({ refuse, onGroup: (children) => { children.forEach((c) => { c.x += 0.2 }); refuse.b = ['x'] } })
+    expect(group3().payload.notRestored).toBeUndefined()
+  })
+  it('SRS-10 FR-1.8: in a flex parent only parent and order are checked', () => {
+    const refuse = {}
+    const world = orderWorld({ flex: true, refuse, onGroup: (children) => { children.forEach((c) => { c.x += 50 }); refuse.b = ['x'] } })
+    expect(group3().payload.notRestored).toBeUndefined()
+    expect(world.order()).toBe('aqrbcs')
+  })
+})
