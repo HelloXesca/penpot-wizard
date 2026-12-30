@@ -30,6 +30,9 @@ const walk = (d) =>
 const SRS23_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'srs23-signals', 'SIG-control-none', 'run-srs23-', 'e2e-instructions', 'DO THIS NOW', 'SEARCH-glob-read', 'srs23-search']
 const PLUGIN_TOKENS = ['E2E_SRS23_', 'E2E-srs23-']
 
+// SRS-34 FR-1.4: the recording of the speed runs exists in e2e builds only
+const SRS34_TOKENS = ['E2E_SRS34_', 'e2e_speed_runs', 'speed-summary', 'Nova Bank']
+
 const temps = [out]
 const tempDir = () => {
   const dir = mkdtempSync(join(tmpdir(), 'pw-srs23-build-'))
@@ -72,6 +75,8 @@ describe('production UI build', () => {
         expect(text.includes(token), `${f} contains ${token}`).toBe(false)
       }
       for (const token of SRS23_TOKENS) expect(text.includes(token), `${f} contains ${token}`).toBe(false)
+      // SRS-34 AC-1: a production build has no recording code
+      for (const token of [...SRS34_TOKENS, 'timeScriptRun']) expect(text.includes(token), `${f} contains ${token}`).toBe(false)
     }
   }, 300000)
 })
@@ -105,5 +110,24 @@ describe('SRS-23 AC-3: the plugin probe and the harness stay out of production',
     })
     const text = textOf(dir).join('\n')
     for (const token of [...SRS23_TOKENS, SENTINEL, OR_SENTINEL]) expect(text.includes(token), token).toBe(true)
+  }, 300000)
+})
+
+describe('SRS-34 FR-1.4: the recording stays out of production', () => {
+  it('SRS-34 AC-1: a production build has no recording code', () => {
+    // the UI of the production build is searched in the first test of this file
+    expect(readFileSync(productionPlugin(), 'utf8').includes('E2E_SRS34_')).toBe(false)
+  }, 300000)
+
+  it('SRS-34 AC-1: the e2e build has the recording', () => {
+    expect(readFileSync(buildPlugin('--mode', 'e2e'), 'utf8').includes('E2E_SRS34_')).toBe(true)
+    const dir = tempDir()
+    execFileSync('npx', ['vite', 'build', '--mode', 'e2e', '--outDir', dir, '--emptyOutDir'], {
+      stdio: 'pipe',
+      env: { ...process.env, ...E2E_ENV },
+    })
+    const text = textOf(dir).join('\n')
+    // timeScriptRun is not looked for here: the minifier renames it
+    for (const token of SRS34_TOKENS) expect(text.includes(token), token).toBe(true)
   }, 300000)
 })
