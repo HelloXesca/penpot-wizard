@@ -199,9 +199,7 @@ export function setParamsToShape(shape, params) {
 
   if (layoutCell) {
     if (parent && parent.grid) {
-      const at = shape.parentIndex;
       parent.grid.appendChild(shape, layoutCell.row, layoutCell.column);
-      shape.setParentIndex(at); // the cell changes, the place in the flow does not
       Object.keys(layoutCell).forEach((key) => {
         if (layoutCell[key] !== undefined) {
           shape.layoutCell[key] = layoutCell[key];

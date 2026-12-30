@@ -79,7 +79,6 @@ export function pathCommandsToSvgString(commands) {
 // default outside scripts, and what api.* calls use) appendChild adds at the back and insertChild
 // counts from the front (flex boards always do), so the place is always set with setParentIndex.
 
-const inLayout = (parent) => !!(parent?.flex || parent?.grid);
 
 /** Puts shape in parent at this parentIndex, whatever the ordering flag says. */
 export function putAt(parent, shape, index) {
@@ -89,18 +88,25 @@ export function putAt(parent, shape, index) {
 
 /**
  * In a board without layout, a group or the page: at parentIndex `index`, on top without one. In a
- * flex or grid board: `index` is the place in the flow, last without one. A shape already there stays
- * without an index. An index past the end is the end; nothing is kept for later.
+ * flex board: `index` is the place in the flow, last without one. A shape already there stays without
+ * an index. An index past the end is the end; nothing is kept for later.
+ * A grid draws each child in its cell, whatever the order, and only insertChild moves cells: it is
+ * left as it was, and layoutCell sets the cell.
  */
 export function placeInParent(parent, shape, index) {
   const wanted = typeof index === 'number';
   const here = !!shape.parent && shape.parent.id === parent.id;
   if (here && !wanted) return;
+  if (parent.grid) {
+    if (here) shape.setParentIndex(index); // the layer order only: insertChild would leave a cell empty
+    else parent.insertChild(wanted ? index : (parent.children?.length ?? 0), shape);
+    return;
+  }
   const last = (parent.children?.length ?? 0) - (here ? 1 : 0); // the last place, with the shape in
   const place = wanted ? Math.max(0, Math.min(index, last)) : last;
   if (!here) parent.appendChild(shape);
-  // in a layout the flow runs from the front, the highest parentIndex
-  shape.setParentIndex(inLayout(parent) ? last - place : place);
+  // in a flex board the flow runs from the front, the highest parentIndex
+  shape.setParentIndex(parent.flex ? last - place : place);
 }
 
 /**

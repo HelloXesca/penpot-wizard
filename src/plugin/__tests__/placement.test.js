@@ -7,6 +7,7 @@ import { handleConvertShapesToBoard } from '../drawHandlers/convertHandlers'
 import { handleCreateShapeFromSvg } from '../mainHandlers'
 import { handleImportSvg } from '../api10/shapes'
 import { componentHandlers } from '../api10/components'
+import { placeInParent } from '../utils'
 import { API10_QUERY_TYPES as Q } from '../api10/queryTypes'
 
 let fake
@@ -43,7 +44,7 @@ describe('SRS-10 FR-1.9: in a board without layout or a group, a new child is on
     make('second', b, { parentIndex: 1 })
     expect(stack(b)).toEqual(['back', 'second', 'a', 'b', 'c'])
   })
-  it('SRS-10 FR-1.9: indexes past the end keep their order, however they arrive', () => {
+  it('SRS-10 FR-1.9: indexes past the end keep their order', () => {
     const b = board()
     make('five', b, { parentIndex: 5 })
     make('six', b, { parentIndex: 6 })
@@ -99,7 +100,7 @@ describe('SRS-10 FR-1.9: in a board without layout or a group, a new child is on
   })
 })
 
-describe('SRS-10 FR-1.9: in a flex or grid board, a new child is last in the flow', () => {
+describe('SRS-10 FR-1.9: in a flex board, a new child is last in the flow', () => {
   const flexBoard = () => {
     const b = board('Row')
     fake.record(b).flex = {}
@@ -137,18 +138,23 @@ describe('SRS-10 FR-1.9: places in a layout, and past the end', () => {
   }
   const three = (b, more = {}) => ['a', 'b', 'c'].map((name) => make(name, b, more))
 
-  it.each(['flex', 'grid'])('SRS-10 FR-1.9: a %s board keeps the drawing order, also with layoutChild', (kind) => {
-    const b = layout(kind)
+  it('SRS-10 FR-1.9: a flex board keeps the drawing order, also with layoutChild', () => {
+    const b = layout('flex')
     const ids = three(b, { layoutChild: { horizontalSizing: 'fill' } })
     expect(flow(b)).toEqual(['a', 'b', 'c'])
     for (const id of ids) expect(fake.record(id).layoutChild.horizontalSizing).toBe('fill')
   })
-  it('SRS-10 FR-1.9: a grid cell is set and the place in the flow is kept', () => {
+  it('SRS-10 FR-1.9: in a grid board insertChild chooses the cell, and layoutCell sets it', () => {
     const b = layout('grid')
-    make('a', b)
-    make('b', b)
-    const c = make('c', b, { parentIndex: 1, layoutCell: { row: 2, column: 3 } })
-    expect(flow(b)).toEqual(['a', 'c', 'b'])
+    const calls = []
+    const shape = { id: 'x', setParentIndex: (i) => calls.push(['order', i]) }
+    const grid = { id: b, grid: {}, children: [1, 2, 3], insertChild: (i, s) => calls.push(['insert', i, s.id]) }
+    placeInParent(grid, shape)
+    placeInParent(grid, shape, 1)
+    placeInParent(grid, { ...shape, parent: { id: b } }) // stays
+    placeInParent(grid, { ...shape, parent: { id: b } }, 2)
+    expect(calls).toEqual([['insert', 3, 'x'], ['insert', 1, 'x'], ['order', 2]])
+    const c = make('c', b, { layoutCell: { row: 2, column: 3 } })
     expect(fake.record(c).layoutCell).toMatchObject({ row: 2, column: 3 })
   })
   it('SRS-10 FR-1.9: indexes 0, 1, 2 give the flow, in any drawing order', () => {
