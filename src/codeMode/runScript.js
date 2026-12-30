@@ -29,6 +29,7 @@ import { formatError } from './errorFormat.js';
 import { createEngineRegistry, defaultRegistry } from './engines/selectEngine.js';
 import { createPluginEngine, pluginEngine } from './engines/pluginEngine.js';
 import { registerQuickjsEngine } from './engines/quickjsEngine.js';
+import { timeScriptRun } from '../e2e/scriptTimings.js';
 
 // The plugin engine is always part of the default registry.
 try {
@@ -288,7 +289,7 @@ const UNEXPECTED = {
   message: 'The script runner failed unexpectedly.',
 };
 
-export async function runScript({ code, onError, agentCodeMode, signal, toolCallId, deps = {} } = {}) {
+async function runScriptCore({ code, onError, agentCodeMode, signal, toolCallId, deps = {} } = {}) {
   let now = () => Date.now();
   let t0 = 0;
   let release = null;
@@ -423,4 +424,12 @@ export async function runScript({ code, onError, agentCodeMode, signal, toolCall
       // dev logging must never break a run
     }
   }
+}
+
+/** The public entry point (see the top of this file). */
+export function runScript(args) {
+  // E2E build only (SRS-34 FR-1.1): times each script. In every other build this branch and the import
+  // are removed. It stays outside any try block: Rollup does not tree-shake inside try blocks.
+  if (import.meta.env.MODE === 'e2e') return timeScriptRun(runScriptCore, uiMutex, args ?? {});
+  return runScriptCore(args);
 }
