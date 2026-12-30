@@ -4,12 +4,13 @@
 import { signalChecks } from './srs23Signals.js';
 import { readChecks } from './srs23Reads.js';
 import { libraryChecks } from './srs23Library.js';
+import { searchChecks } from './srs23Search.js';
 
-export const SRS23_GROUPS = Object.freeze(['srs23-signals', 'srs23-reads', 'srs23-person-local', 'srs23-person-remote', 'srs23-lib-watch', 'srs23-lib-writer']);
+export const SRS23_GROUPS = Object.freeze(['srs23-signals', 'srs23-reads', 'srs23-person-local', 'srs23-person-remote', 'srs23-lib-watch', 'srs23-lib-writer', 'srs23-search']);
 
 export function addSrs23Checks(add) {
   const check = (group, id, ac, name, run, timeoutMs) => add(group, id, ac, name, run, { timeoutMs });
-  const [signals, reads, local, remote, watch, writer] = SRS23_GROUPS;
+  const [signals, reads, local, remote, watch, writer, search] = SRS23_GROUPS;
 
   check(signals, 'SIG-control-none', 'SRS-23 T-1', 'no change: saves and revn over 8 s', signalChecks.control, 120000);
   check(signals, 'SIG-script', 'SRS-23 T-1/T-2', 'signals after scripts: no change, create, rename, move', signalChecks.script, 300000);
@@ -31,4 +32,10 @@ export function addSrs23Checks(add) {
   check(remote, 'REMOTE-comment', 'SRS-23 FR-2.10 (comment)', 'PERSON: comment from a second tab or account', signalChecks.remoteComment, 500000);
   check(watch, 'LIB-watch', 'SRS-23 T-3', 'PERSON: library edits seen without a reload', libraryChecks.watcher, 600000);
   check(writer, 'LIB-writer', 'SRS-23 T-3 (writer)', 'library writer: six edits to its own items', libraryChecks.writer, 400000);
+
+  check(search, 'SEARCH-off', 'SRS-23 step 2', 'switch off: /project is refused and nothing is read', searchChecks.off, 120000);
+  check(search, 'SEARCH-glob-read', 'SRS-23 AC-18', 'every path of glob opens with read', searchChecks.globRead, 600000);
+  check(search, 'SEARCH-read-grep', 'SRS-23 AC-18/AC-15', 'a word of an item is found by grep', searchChecks.readGrep, 600000);
+  check(search, 'SEARCH-timing', 'SRS-23 NFR-1/AC-2', 'load, tree and search times', searchChecks.timing, 600000);
+  check(search, 'SEARCH-read-only', 'SRS-23 AC-8', 'searching changes nothing', searchChecks.readOnly, 600000);
 }

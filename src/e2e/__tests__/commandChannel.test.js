@@ -120,7 +120,7 @@ describe('SRS-23 T-1: command channel', () => {
     expect(posts[1]).toEqual({ commandId: 'run-srs23-signals', progress: { id: 'A', say: 'press the key' } })
   })
 
-  it.each(['signals', 'reads', 'person-local', 'person-remote', 'lib-watch', 'lib-writer'])('SRS-23 T-1: run-srs23-%s runs its one group', async (name) => {
+  it.each(['signals', 'reads', 'person-local', 'person-remote', 'lib-watch', 'lib-writer', 'search'])('SRS-23 T-1: run-srs23-%s runs its one group', async (name) => {
     let groups
     await channel(`run-srs23-${name}`, [], async (_label, g) => { groups = g; return [] }).poll()
     expect(groups).toEqual([`srs23-${name}`])
