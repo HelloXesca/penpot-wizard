@@ -1,10 +1,11 @@
 // Where a shape lands in its parent. The fake counts as Penpot does without naturalChildOrdering (the
 // default): parentIndex 0 is the back, appendChild adds at the back and insertChild counts from the top.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
 import { handleDrawShape, handleModifyShape, handleCloneShape } from '../drawHandlers/shapeHandlers'
 import { handleConvertShapesToBoard } from '../drawHandlers/convertHandlers'
 import { handleCreateShapeFromSvg } from '../mainHandlers'
+import { handleCreateGroup, handleCreateBoolean } from '../drawHandlers/compoundHandlers'
 import { handleImportSvg } from '../api10/shapes'
 import { componentHandlers } from '../api10/components'
 import { API10_QUERY_TYPES as Q } from '../api10/queryTypes'
@@ -356,5 +357,80 @@ describe('SRS-10 FR-1.9: a new child of a grid board gets a cell', () => {
     expect(wrap.layoutCell?.row).toBeUndefined()
     expect([wrap.x, wrap.y]).toEqual([70, 80])
     expect(fake.calls.filter((c) => c === 'grid.appendChild')).toHaveLength(2) // a and float, not the board
+  })
+  const snapshot = (id) => JSON.stringify([fake.record(id).name, fake.record(id).fills, fake.record(id).layoutCell])
+  it.each([
+    ['row 0 alone', { row: 0 }, /counted from 1/],
+    ['a column span of 0', { columnSpan: 0 }, /counted from 1/],
+    ['half a row span', { rowSpan: 1.5 }, /whole numbers/],
+    ['row 80 alone', { row: 80 }, /more than 50/],
+    ['a row span of 200', { rowSpan: 200 }, /more than 50/],
+    ['cell and span together past the limit', { row: 30, column: 1, rowSpan: 30 }, /more than 50/],
+  ])('SRS-10 FR-1.9: %s is refused before anything is written', (_, layoutCell, message) => {
+    const b = grid(2, 3)
+    const [a] = many(b, 'a')
+    fake.record(a).fills = [{ fillColor: '#000000' }]
+    const before = snapshot(a)
+    const group = vi.spyOn(fake.penpot, 'group')
+    const change = { name: 'renamed', fills: [{ fillColor: '#ff0000' }], layoutCell }
+    for (const r of [
+      handleModifyShape({ shapeId: a, propertiesToModify: change, propertiesToRemove: ['fills'] }),
+      handleModifyShape({ shapeId: make('loose'), propertiesToModify: { ...change, parentId: b } }),
+      handleDrawShape({ shapeType: 'rectangle', params: { ...change, parentId: b } }),
+      handleCloneShape({ shapeId: a, ...change }),
+      handleCreateGroup({ shapeIds: [a], ...change }),
+      handleCreateBoolean({ boolType: 'union', shapeIds: [a, a], ...change }),
+    ]) {
+      expect(r.success, r.message).toBe(false)
+      expect(r.message).toMatch(message)
+    }
+    expect(snapshot(a)).toBe(before)
+    expect(stack(b)).toEqual(['a'])
+    expect(rootStack().filter((name) => name === 'renamed')).toEqual([])
+    expect(size(b)).toBe('2x3')
+    expect(fake.calls).not.toContain('shape.clone')
+    expect(group).not.toHaveBeenCalled()
+  })
+  it('SRS-10 FR-1.9: a row or a span alone that fits is set on a child that is there', () => {
+    const b = grid(2, 3)
+    const [a] = many(b, 'a')
+    const r = handleModifyShape({ shapeId: a, propertiesToModify: { layoutCell: { row: 3 } } })
+    expect(r.success, r.message).toBe(true)
+    expect(cell(a)).toBe('3,1')
+    expect(handleModifyShape({ shapeId: a, propertiesToModify: { layoutCell: { rowSpan: 49 } } }).success).toBe(true)
+    // the span counts from the row the child is in
+    expect(handleModifyShape({ shapeId: a, propertiesToModify: { layoutCell: { rowSpan: 51 } } }).success).toBe(false)
+  })
+  it('SRS-10 FR-1.9: convert-to-board of an absolute grid child moves nobody', () => {
+    const b = grid(2, 3)
+    many(b, 'a')
+    const float = make('float', b)
+    Object.assign(fake.record(float), { layoutCell: undefined, layoutChild: { absolute: true } })
+    many(b, 'bcd')
+    const before = cells(b)
+    delete before.float
+    expect(handleConvertShapesToBoard({ shapeIds: [float], name: 'wrap' }).success).toBe(true)
+    expect(cells(b)).toMatchObject(before)
+    expect(stack(b)).toEqual(['a', 'wrap', 'b', 'c', 'd'])
+  })
+  it('SRS-10 FR-1.9: convert-to-board of an absolute flex child stays absolute, in its place', () => {
+    const b = board('Row')
+    fake.record(b).flex = {}
+    make('a', b)
+    const float = make('float', b)
+    make('c', b)
+    fake.record(float).layoutChild = { absolute: true }
+    const before = stack(b)
+    handleConvertShapesToBoard({ shapeIds: [float], name: 'wrap' })
+    expect(stack(b)).toEqual(before.map((n) => (n === 'float' ? 'wrap' : n)))
+    const wrap = fake.record(b).childIds.map((id) => fake.record(id)).find((r) => r.name === 'wrap')
+    expect(wrap.layoutChild.absolute).toBe(true)
+  })
+  it('SRS-10 FR-1.9: converting a grid child without a cell puts the board into the grid', () => {
+    const b = grid(2, 3)
+    const [, lost] = many(b, 'ab')
+    delete fake.record(lost).layoutCell
+    expect(handleConvertShapesToBoard({ shapeIds: [lost], name: 'wrap' }).success).toBe(true)
+    expect(cells(b)).toEqual({ a: '1,1', wrap: '1,2' })
   })
 })

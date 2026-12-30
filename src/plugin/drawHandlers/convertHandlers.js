@@ -50,7 +50,13 @@ export function handleConvertShapesToBoard(payload) {
     board.appendChild(targetShape);
     // the board takes the shape's place (SRS-10 FR-1.9)
     if (absolute) {
-      putAt(parent, board, insertIndex);
+      if (parent.grid) {
+        // appendChild would take the last cell and push its child on; insertChild at 0 takes none
+        parent.insertChild(0, board);
+        board.setParentIndex(insertIndex);
+      } else {
+        putAt(parent, board, insertIndex);
+      }
       board.layoutChild.absolute = true;
       board.x = x;
       board.y = y;
