@@ -41,7 +41,7 @@ Use one radius scale for the whole design (for example 4, 8, 12, 16, full).
 
 ## States to draw
 
-- Every interactive component (button, input, select, checkbox, radio, toggle, tab, link): default, hover (desktop), focus, pressed, disabled. The design system check looks for focus and disabled in these families, by the words in variant names and values.
+- Every interactive component (button, input, select, checkbox, radio, toggle, tab, link): default, hover (desktop), focus, pressed, disabled.
 - Inputs and selects also: filled, error (with message), and optionally success.
 - Toggle, checkbox and radio: off, on, and for checkbox also indeterminate.
 - Lists and tables: loading, empty and error states exist even if the user did not ask; say which you drew.

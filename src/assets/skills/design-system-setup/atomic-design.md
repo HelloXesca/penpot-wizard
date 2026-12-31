@@ -15,4 +15,4 @@ Offer it as a way to group components. Use it only when the user says yes, or th
 - Molecules: a few atoms that work as one, such as a field with its label and message, or a search bar.
 - Organisms: larger blocks made of molecules and atoms, such as a header, a form or a product card list.
 
-The levels are sections inside the home: one labelled board per level (`Atoms`, `Molecules`, `Organisms`) inside `COMPONENTS`, holding its families. Component names do not change: they stay `<Family> / <Variant>` (`Button / Primary`), without the level. An existing system that already has levels in its paths keeps them.
+The levels are sections inside the home: one labelled board per level (`Atoms`, `Molecules`, `Organisms`) inside `COMPONENTS`, holding its families. Add level boards only in a board named `COMPONENTS`: when the home is another place, do not add them. Component names do not change: they stay `<Family> / <Variant>` (`Button / Primary`), without the level. An existing system that already has levels in its paths keeps them.
