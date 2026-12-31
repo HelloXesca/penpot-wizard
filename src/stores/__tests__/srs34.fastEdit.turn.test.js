@@ -54,11 +54,12 @@ vi.mock('@/utils/pluginUtils', () => ({
   }),
 }))
 
-const { sendUserMessage, sendSystemMessage } = await import('@/stores/conversationActionsStore')
+const { sendUserMessage, sendSystemMessage, trySetActiveConversation, handleCancelStreaming } = await import('@/stores/conversationActionsStore')
 const A = await import('@/stores/activeConversationStore')
 const S = await import('@/stores/settingsStore')
 const { createConversationMetadata, getMetadataById } = await import('@/stores/conversationsMetadataStore')
-const { isStreaming, requestUserStop, resetUserStop } = await import('@/stores/streamingMessageStore')
+const { isStreaming, requestUserStop, resetUserStop, setPendingHandoff, abortCurrentStream, getAbortSignal, $streamingMessage } = await import('@/stores/streamingMessageStore')
+const { loadMessagesFromStorage } = await import('@/utils/messagesStorageUtils')
 const { setFastEditsBuilt } = await import('@/utils/fastEditSwitch')
 
 const DONE = 'Done: colour of "a", #111111 to #333333. To undo, click the canvas and press Ctrl+Z (Cmd+Z on Mac).'
@@ -196,6 +197,109 @@ describe('SRS-34 AC-25: code or the agent, never both', () => {
     await sendSystemMessage('note', true)
     await sendUserMessage('hidden', true)
     expect(sent).toHaveLength(2)
+    expect(edits()).toEqual([])
+    expect(decisions).toBe(0)
+  })
+})
+
+// --- what else can happen while the switch is on ---
+
+const gate = () => {
+  let open
+  const closed = new Promise((resolve) => { open = resolve })
+  return { open, closed }
+}
+/** Sends the message and holds its write until `release` is called. */
+async function holdWrite() {
+  const written = gate()
+  const release = gate()
+  plugin.onWrite = () => { plugin.onWrite = null; written.open(); return release.closed }
+  const done = sendUserMessage('make the title grey')
+  await written.closed
+  return { done, release: release.open }
+}
+const storedIn = (id) => loadMessagesFromStorage(id).map(({ role, content, fastEdit }) => ({ role, content, ...(fastEdit ? { fastEdit } : {}) }))
+
+describe('SRS-34 AC-25: a fast edit that ends after its turn was left', () => {
+  afterEach(() => vi.useRealTimers())
+
+  /** The cancel dialog: the user goes to another conversation and the write does not end within its 5 s. */
+  const leave = async () => {
+    const other = createConversationMetadata('modifier')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    expect(trySetActiveConversation(other)).toBe(false)
+    const cancelled = handleCancelStreaming()
+    await vi.advanceTimersByTimeAsync(5000)
+    await cancelled
+    vi.useRealTimers()
+    expect(A.getActiveConversationId()).toBe(other)
+    return other
+  }
+
+  it('SRS-34 AC-25: the cancel dialog and a conversation switch: the sentence goes to the turn\'s own conversation', async () => {
+    const { done, release } = await holdWrite()
+    const other = await leave()
+    release()
+    await done
+    expect(storedIn(other)).toEqual([])
+    expect(storedIn(conversationId).at(-1)).toEqual({ role: 'assistant', content: DONE, fastEdit: true })
+    expect(storedIn(conversationId)).toHaveLength(3) // the message, "Stopped by you" of the dialog, the sentence
+    expect(sent).toEqual([])
+    noTurnEnd()
+  })
+
+  it('SRS-34 AC-25: put back after the turn was left: no agent, nothing stored in either conversation', async () => {
+    const { done, release } = await holdWrite()
+    const other = await leave()
+    findNode(plugin.tree, 'a').fills = [{ ...solid('#111111'), get color() { return '#111111' }, set color(v) {} }]
+    release()
+    await done
+    expect(storedIn(other)).toEqual([])
+    expect(storedIn(conversationId)).toHaveLength(2)
+    expect(sent).toEqual([])
+  })
+
+  it.each([['kept', ['make the title grey', 'and the note', DONE, 'second']], ['put back', ['make the title grey', 'and the note', 'second']]])(
+    'SRS-34 AC-25: a second message during a fast edit that is %s keeps its own answer and Stop', async (end, contents) => {
+    const { done, release } = await holdWrite()
+    const answering = gate()
+    const finish = gate()
+    agent.instance.stream.mockImplementationOnce(async ({ messages }) => {
+      sent.push(messages)
+      return { fullStream: (async function* () { answering.open(); await finish.closed; yield { type: 'text-delta', text: 'second' } })() }
+    })
+    decideWith = (request) => answer(request, 0.5)
+    const second = sendUserMessage('and the note')
+    await answering.closed
+    const bubble = $streamingMessage.get().id
+    const signal = getAbortSignal()
+    if (end === 'put back') findNode(plugin.tree, 'a').fills = [{ ...solid('#111111'), get color() { return '#111111' }, set color(v) {} }]
+    release()
+    await done
+    expect($streamingMessage.get()?.id).toBe(bubble)
+    expect(getAbortSignal()).toBe(signal)
+    expect(signal.aborted).toBe(false)
+    finish.open()
+    await second
+    expect(stored().map((m) => m.content)).toEqual(contents)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('SRS-34 AC-25: a handoff: the next agent starts without a second request', async () => {
+    decideWith = (request) => answer(request, 0.5)
+    agent.instance.stream.mockImplementationOnce(async ({ messages }) => {
+      sent.push(messages)
+      return { fullStream: (async function* () { setPendingHandoff({ agentId: 'drawer', handoffContent: 'go on' }); abortCurrentStream(); yield { type: 'text-delta', text: '' } })() }
+    })
+    await sendUserMessage('make the title grey')
+    expect(sent).toHaveLength(2)
+    expect(decisions).toBe(1)
+    expect(stored().at(-1)).toEqual({ role: 'assistant', content: 'ok' })
+  })
+
+  it('SRS-34 AC-24: a /skill message goes to the agent without a read of the design or a request', async () => {
+    await sendUserMessage('/tidy-up the title')
+    expect(sent).toHaveLength(1)
     expect(edits()).toEqual([])
     expect(decisions).toBe(0)
   })

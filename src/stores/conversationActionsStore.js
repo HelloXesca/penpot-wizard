@@ -24,6 +24,7 @@ import {
   loadActiveConversation,
   clearActiveConversation,
   addMessageToActive,
+  addMessageTo,
   getActiveMessages,
   getKeptConversationIds,
   forgetConversation,
@@ -437,17 +438,21 @@ async function streamTurn(role, text, hidden, turn) {
       const fast = await tryFast({
         text, selection: turn.selection, signal: abortController.signal, conversationId: activeConversation.id,
       });
-      if (fast.taken) {
+      // A write can outlast the 5 s the cancel dialog waits: the dialog then closes this turn's answer, and another
+      // turn may be streaming by now. Its answer and its Stop are not ours to touch.
+      const ours = $streamingMessage.get()?.id === assistantMessageId;
+      if (ours && fast.taken) {
         clearAbortController();
         resetAbortFlag(); // a Stop during the write: the write was checked to its end (FR-9.8)
-        if (finalizeStreaming()) {
-          // sent to the model in later turns, so the agent knows what was done (FR-11.5)
-          addMessageToActive({ role: 'assistant', agentId: activeAgentId, content: fast.sentence, fastEdit: true });
-          incrementMessageCount(activeConversation.id);
-        }
-        scheduleTitle(activeConversation.id, turn);
-        return 'fast';
+        finalizeStreaming();
       }
+      if (fast.taken) {
+        // in the turn's own conversation, and sent to the model in later turns (FR-11.5)
+        const message = { role: 'assistant', agentId: activeAgentId, content: fast.sentence, fastEdit: true };
+        if (addMessageTo(activeConversation.id, message)) incrementMessageCount(activeConversation.id);
+        if (ours) scheduleTitle(activeConversation.id, turn);
+      }
+      if (fast.taken || !ours) return 'fast';
       if (abortController.signal.aborted) throw abortError();
     }
 

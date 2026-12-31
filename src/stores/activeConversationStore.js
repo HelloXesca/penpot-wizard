@@ -151,6 +151,22 @@ export const addMessageToActive = (
 };
 
 /**
+ * Adds a message to a conversation that may no longer be the open one. A deleted conversation does not come back.
+ * @returns True if the message was added
+ */
+export const addMessageTo = (conversationId, message) => {
+  if (!$conversationsMetadata.get().some((c) => c.id === conversationId)) return false;
+  if ($activeConversationId.get() === conversationId) return Boolean(addMessageToActive(message));
+  addMessageToStorageUtil(conversationId, {
+    ...message,
+    id: `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+    timestamp: new Date(),
+    isStreaming: false
+  }, { keep: getKeptConversationIds() });
+  return true;
+};
+
+/**
  * Updates a message in the active conversation
  * Updates both the atom and localStorage
  * @param messageId - The message ID to update
