@@ -1,6 +1,6 @@
 // SRS-15 FR-5.6, FR-21: pure helpers for what the beauty check says to the agent. No store
 // imports: the tools and the tests pass state in.
-import { ruleName } from './beautyRulesInfo';
+import { isReuseRule, ruleName } from './beautyRulesInfo';
 import { effectOf, IMPACT_TEXT } from '../assets/findingTexts';
 import { highFirst } from './judgeImpact';
 import { askLabel } from '../assets/reviewTexts';
@@ -159,9 +159,18 @@ export function jsonOf(f, withMeasured = true) {
   return JSON.stringify(body);
 }
 
+const TOOL_OF_ASSET = { colour: 'replace-color', token: 'apply-tokens' };
+
+/** SRS-26 FR-5.6, FR-6.6: the asset of a Reuse finding, its ids and the tool that links it. '' without an asset. */
+function assetPart(f) {
+  const a = f.asset;
+  const tool = TOOL_OF_ASSET[a?.type];
+  return tool ? ` Asset: "${cleanLine(a.name)}" (id ${safeId(a.id)}, library id ${safeId(a.libraryId)}). Tool: ${tool}.` : '';
+}
+
 /**
  * One finding. SRS-24 FR-7.4: a line over its limit loses the effect, then the measured numbers, then the fix, then
- * the impact, and last the end of its message. The ids are never cut. `rich` false is the line from before SRS-24: a
+ * the impact, and last the end of its message. The ids and the asset are never cut. `rich` false is the line from before SRS-24: a
  * lower limit, no effect, and a message cut as if the fix were still there.
  */
 function lineOf(f, { tag = LEVEL_WORD[lintLevel(f)], keyed = true, brief = false, rich = true, withEffect = false, impact = null } = {}) {
@@ -173,8 +182,9 @@ function lineOf(f, { tag = LEVEL_WORD[lintLevel(f)], keyed = true, brief = false
   const why = effect ? `${WHY}${effect}` : '';
   const imp = !brief && impact ? `${IMPACT}${IMPACT_TEXT[impact]}.` : '';
   const head = `- ${keyed ? `[${f.key}] ` : ''}${cleanLine(ruleName(f))} (${tag}), ${path}: `;
-  const full = jsonOf(f, !brief);
-  const ids = jsonOf(f, false);
+  const asset = assetPart(f);
+  const full = `${asset} ${jsonOf(f, !brief)}`.trimStart();
+  const ids = `${asset} ${jsonOf(f, false)}`.trimStart();
   const tries = [
     `${message}${why}${imp}${fix} ${full}`, `${message}${imp}${fix} ${full}`, `${message}${imp}${fix} ${ids}`,
     ...(rich || imp ? [`${message}${imp} ${ids}`] : []),
@@ -343,7 +353,8 @@ export const FIX_REQUEST_MAX = 20;
 /** SRS-24 FR-6.5, D-16: the cards the fix request holds: Issues, then Warnings, never one that is not confirmed (FR-6.6). */
 export function fixRequestCards(cards) {
   const open = cards.filter((f) => !f.unconfirmed);
-  const at = (level) => open.filter((f) => levelOfCard(f) === level);
+  // SRS-26 FR-4.1: inside a level the Reuse findings come last, so they never push out another rule's
+  const at = (level) => open.filter((f) => levelOfCard(f) === level).sort((a, b) => isReuseRule(a.rule) - isReuseRule(b.rule));
   return [...at('issue'), ...at('warning')].slice(0, FIX_REQUEST_MAX);
 }
 
@@ -379,7 +390,7 @@ export function buildFixRequest(cards, place = 'page') {
     const shapes = [...(f.shapes ?? []), ...(f.container ? [f.container] : [])]
       .map((s) => `"${s.name}" (id ${safeId(s.id)})`)
       .join(', ');
-    return `- ${ruleName(f)}, ${path}: ${stop(f.message)}${fix}${impact} Shapes: ${shapes}`;
+    return `- ${ruleName(f)}, ${path}: ${stop(f.message)}${fix}${impact} Shapes: ${shapes}${assetPart(f) && `.${assetPart(f)}`}`;
   });
   return `Fix these ${place === 'review' ? 'AI review' : 'Page check'} ${levelOfCard(list[0]) === 'issue' ? 'issues and warnings' : 'warnings'}:\n${lines.join('\n')}`;
 }
