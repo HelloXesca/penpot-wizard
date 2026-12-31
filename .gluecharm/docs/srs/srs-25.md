@@ -3,7 +3,7 @@
 **Document ID:** SRS-25
 **Title:** Design a design system, audit it, and move a wrongly placed one into its default place, with guardrails on the health of the system itself
 **Version:** 0.4
-**Status:** Draft. All decisions of §8 were made by the product owner on 25 December 2026: every recommendation accepted. The points of §8.1, new in version 0.3, were accepted on 29 December 2026. Part 1 of the build order (§11) is built (31 December 2026): the home, the Component Builder's lookup, one way to name tokens and the setup skill. It has not been tried in Penpot or with a real model (§9.1). Parts 2 to 4 and the Later items are not built. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.2): moving on one page works, moving to another page by the plugin does not, and by hand it does. The requirements were not changed.
+**Status:** Draft. All decisions of §8 were made by the product owner on 25 December 2026: every recommendation accepted. The points of §8.1, new in version 0.3, were accepted on 29 December 2026. Part 1 of the build order (§11) is built (31 December 2026): the home, the Component Builder's lookup, one way to name tokens and the setup skill. Part 2 is built (31 December 2026): findings about assets, the six rules H-1, H-3, H-4, H-6, H-8 and H-10, the audit and its report, and the audit skill. Neither part has been tried in Penpot or with a real model (§9.1, §9.2). Parts 3 and 4 and the Later items are not built. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.2): moving on one page works, moving to another page by the plugin does not, and by hand it does. The requirements were not changed.
 **Last updated:** 2026-12-31
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (skills, audit, relocation, rules); website (rule pages, SRS-20 FR-13)
@@ -355,6 +355,8 @@ Build: e2e build of `e04ae24` plus the trial steps in `src/plugin/e2eTrialsProbe
 - **T-5, on the 2,000-component file** (9 pages, 8,000 layers). Reading all mains with their layers: 1.5 to 1.8 s in steps of at most 34 ms. `validate()`: 48 to 91 ms, and 418 ms the first time after opening the file, so it can run after each unit. The reads of the FR-6.7 baseline: names 13 ms, mains 312 to 725 ms, their top-level boards 305 to 328 ms, `validate()` 50 ms, in all about 0.7 s, and 1.3 s the first time. The rules themselves are not built and not in these times. Without the place of the mains (H-1), names and `validate()` take about 65 ms.
 - **Not run:** T-5 on a real file. The largest test file was used instead, and it has no colours, tokens or copies.
 
+**The built audit and baseline (part 2), times open.** The trial steps of the test build take them, on test files in Penpot: `ds-fixture` makes most of a file "E2E health", `ds-baseline` gives the time of each part of the FR-6.7 baseline and whether 300 ms would have held it, and `panel-ds-audit` runs the audit three times and gives the times, the longest step (one message to the plugin and its reply), the findings per rule and whether the three reports are equal. The times in this document for the built code are to come from that test. **Not run on 31 December 2026:** all three, on every file. The times of T-5 above are from the trial reads, not from the built rules.
+
 **What can be built.** Moving on one page, with the grid rule above. Between pages, only the steps by hand (FR-5.11). For the baseline, the choice is open: leave H-1 out of it, read it in steps before the turn, or accept "May be out of date" on files with more than roughly 800 components.
 
 ## 8. Decisions
@@ -415,6 +417,21 @@ Also open:
 - FR-2.1, connected libraries: no tool lists them with their ids, so the skill says "each connected library you know by id".
 - Question for the product owner: a script can still call `open-page`, and `create-page` with `open: true`, and the user is not taken back from such a page. Refusing both from scripts would change SRS-10.
 - The view says "This is not the default place." and offers no button: **Use the default place** and **Plan the move** come with relocation.
+
+### 9.2 Results of part 2, 31 December 2026
+
+Unit tests with the fake Penpot and fixtures; all pass in `dsReads`, `dsAuditStore`, `dsAudit.model`, `healthRequest.model`, `report`, `rules`, `tokenResolver`, `BeautyHealth`, `HealthReport`, `DesignSystemView`, `designSystemTools`, `builtinSkills` and `e2eTrialsProbe` (13 files, 265 tests). Nothing below ran in Penpot or with a model.
+
+| AC | Result |
+|---|---|
+| AC-1 | Pass (§10.3): the checks, the mutants and the witnesses, and the two model tests that follow the audit part and the request on the real code. The relocation part of the model is not built (part 3) |
+| AC-6 | Pass for parts 1 and 2: the audit skill, the skills per agent (designer 6, component-builder 4, web-projects-director 4, penpot-wizard 3, modifier 3), the size limits, the tools that the skills name, and `audit-design-system` held by its four agents. **Open:** the relocation and changes skills, and with them the numbers of FR-3.4. `ui-components` has no sentence about what the check looks for: that check is H-5, which is Later |
+| AC-8 | Pass on fixtures: a stopped audit, the layer limit, one change and a second change half way, a part that cannot be read, and an edit after the report, with and without a change signal. **Open:** the same in Penpot; an edit in a second tab. The audit of a connected library is Later |
+| AC-9 | Pass: two audits of an unchanged file are equal, also when every read is slow; the layer limit ends at the same component; "Fix first" on a fixture with ties. **Open:** on a real file in Penpot |
+| AC-10 | Pass on fixtures: the states of FR-4.8, Show me off, the part of Page check and its count, the button of each finding, Ignore over a new audit and Restore, and the tool's answer beside the panel. **Open:** by eye in Penpot |
+| AC-15 | Pass on fixtures for H-1, H-3, H-4, H-6, H-8 and H-10: what they must and must not report, the groups, the request without H-1, the after-turn check and the baseline that ran out of time, and fewer than 5 components. **Open:** a designer's marks of the H-3 findings of three real files and their rates; the false alarms of H-8 on names (K-4); the fix kinds, H-5 and the other Later rules |
+| AC-16 | Pass in part: the audit calls only the plugin, progress changes at most every 3 s, and the focus stays in the view after Ignore and Stop. **Open:** a screen reader, the keyboard through the whole view, 320 px, and the longest read step on the 2,000-component file |
+| AC-7 | **Open.** Manual, with a real model |
 
 ## 10. Formal verification
 
@@ -481,9 +498,24 @@ Result, 31 December 2026, on the code of part 1 (the models did not change):
 
 These cover the requirements of §10.1. None of the requirements of part 1 (FR-1, FR-2, FR-3) is in a model (§10.2).
 
+Result, 31 December 2026, on the code of part 2 (the models did not change):
+
+- `npm run test:formal:srs25`: no type errors, no violation found in 20,000 traces of 40 steps (seed `0x9d312132065a3bd0`). `lake build`: no errors (7 jobs).
+- `npm run test:formal:srs25:mutants`: 16 mutants, 10 witnesses, 0 problems, 20,000 samples of 40 steps, fixed seed `0x25`.
+- `npm run test:formal:srs26`: no violation found in 20,000 traces of 30 steps (seed `0xb64a8bd370f896db`); `lake build` with no errors (7 jobs). Covers the request of FR-6.5.
+- `npm run test:formal:srs15`: no violation found in 5,000 traces of 25 steps (seed `0xc1b776639cf89147`); `lake build` with no errors (27 jobs). The rounds that carry the health findings to the agent.
+- `npm run test:formal:srs20`: no violation found in 5,000 traces of 25 steps (seed `0xd70d965373c6436b`); `quint test`, 5 passing. The settings of the rules.
+
+**Model tests on the code.** `npx vitest run dsAudit.model healthRequest.model`: all pass on 31 December 2026.
+
+- `src/stores/__tests__/dsAudit.model.test.js` follows the audit part of the Quint model (`no_false_health`, `old_is_marked`) on the real store, rules, report and plugin reads, over the areas Place, Names and Tokens (AC-1, FR-4.3, FR-4.4). Bounds: 300 seeded walks of 40 steps (`MODEL_RUNS` for more). Not followed: the code takes one change for a change of every area, which is stronger than the model, and the relocation part is not built.
+- `src/utils/__tests__/healthRequest.model.test.js` follows `Request.lean` and its theorems on the real `fixRequest` (AC-1, FR-6.5). Bounds: 1,000 seeded lists of up to 45 findings of the four kinds.
+
+A passing bounded check is evidence, not proof.
+
 ## 11. Build order
 
-Part 1 is built (31 December 2026); what is open for it is in §9.1. Parts 2 to 4 and the Later items are not started. Each part follows the four-role pattern in `CLAUDE.md`. Parts 1 and 2 need no test in Penpot apart from T-5, so they can start while T-1, T-6, T-2 and T-3 are run. Part 1 changes the Component Builder and the skills, as part 1 of SRS-26 and the work on SRS-23 do, so these are done one after the other.
+Parts 1 and 2 are built (31 December 2026); what is open for them is in §9.1 and §9.2. T-5 on the built code is open (§7.2). Parts 3 and 4 and the Later items are not started. Each part follows the four-role pattern in `CLAUDE.md`. Parts 1 and 2 need no test in Penpot apart from T-5, so they can start while T-1, T-6, T-2 and T-3 are run. Part 1 changes the Component Builder and the skills, as part 1 of SRS-26 and the work on SRS-23 do, so these are done one after the other.
 
 **First version**
 
