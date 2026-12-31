@@ -107,7 +107,7 @@ export function withPageReturn(toolId, fn) {
     if (!visit) {
       const before = (await read({ part: 'open' }).catch(() => null))?.openPageId;
       // another build may have noted its page while this one asked
-      if (before && !visit) visit = { before, expected: before, own: new Set([before]), during: null, calls: 0 };
+      if (before && !visit) visit = { before, expected: before, own: new Set(), during: null, calls: 0 };
     }
     const run = visit;
     if (!run) return fn(input, options);
