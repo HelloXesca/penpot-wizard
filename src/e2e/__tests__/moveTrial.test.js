@@ -1,12 +1,16 @@
 // SRS-25 AC-12: the trial steps of a move, run on the fake file. In Penpot they are run by hand (test build only).
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, onTestFinished, vi } from 'vitest'
 import { dispatchClientQuery } from '@/plugin/dispatch'
 import { handleTrialsProbe } from '@/plugin/e2eTrialsProbe'
 import { resetMove } from '@/plugin/moveHandlers'
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
 import { resetDsHomeStoreForTests, __setDsHomeTransport } from '@/stores/dsHomeStore'
 import { $dsMove, checkRecord, resetDsMoveStoreForTests } from '@/stores/dsMoveStore'
-import { moveTrial } from '../moveTrial'
+import { moveTrial, relocationTrial } from '../moveTrial'
+import { relocationBuilt, setRelocationBuilt } from '@/utils/relocationSwitch'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 const timers = { setTimeout: (f, ms) => setTimeout(f, ms) }
 const probe = (payload) => handleTrialsProbe(payload, globalThis.penpot, Date.now, timers)
@@ -59,6 +63,16 @@ describe('SRS-25 trial steps for a move', () => {
     expect($dsMove.get().notice.kind).toBe('interrupted')
   })
 
+  it('AC-12: the trial turns relocation on for itself and puts the switch back', async () => {
+    file()
+    setRelocationBuilt(false)
+    await probe({ op: 'ds-move-fixture' })
+    const out = await moveTrial()
+    expect(out.units.map((u) => u.outcome)).toEqual(Array(10).fill('fixed'))
+    expect(relocationBuilt()).toBe(false)
+    setRelocationBuilt(true)
+  })
+
   it('nothing is made in a file whose name does not start with "E2E"', async () => {
     const fake = file('Home file')
     for (const op of ['ds-move-fixture', 'ds-record']) expect((await probe({ op })).success, op).toBe(false)
@@ -70,5 +84,17 @@ describe('SRS-25 trial steps for a move', () => {
     await expect(moveTrial()).rejects.toThrow('only on a file whose name starts with "E2E"')
     expect($dsMove.get().state).toBe('idle')
     expect(fake.calls.filter((c) => c.startsWith('set:') || c.startsWith('create') || c.startsWith('saveVersion'))).toEqual([])
+  })
+  it('ds-relocation leaves relocation on in the panel and the plugin, and off again; only on a test file', async () => {
+    file()
+    onTestFinished(() => setRelocationBuilt(true))
+    setRelocationBuilt(false)
+    expect(await relocationTrial()).toEqual({ on: true, notice: null })
+    expect(relocationBuilt()).toBe(true)
+    expect(await relocationTrial({ on: false })).toEqual({ on: false, notice: null })
+    expect(relocationBuilt()).toBe(false)
+    file('Kit')
+    await expect(relocationTrial()).rejects.toThrow('only on a file whose name starts with "E2E"')
+    expect(relocationBuilt()).toBe(false)
   })
 })

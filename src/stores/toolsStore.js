@@ -7,15 +7,21 @@ import { withApproval } from './approvalStore';
 import { withCreateCheck } from '@/projectSearch/createGuard';
 import { withHomeNote, withPageReturn } from './dsToolHooks';
 import { BUILD_SCREENS_ID } from '@/utils/screenBuild';
+import { onRelocationSwitch, relocationBuilt } from '@/utils/relocationSwitch';
 
 let toolsInitialized = false;
 
 // Base atom for tools data
 export const $toolsData = atom(tools);
 
+// SRS-25 §9.4: while relocation is switched off, no agent, list or lookup gets its tool
+const $relocation = atom(relocationBuilt());
+onRelocationSwitch(() => $relocation.set(relocationBuilt()));
+const offered = (t) => t.id !== 'plan-relocation' || relocationBuilt();
+
 /** Tools available for user selection (excludes system agent tools and the skill tools, SRS-8 FR-6.5) */
-export const $userSelectableTools = computed($toolsData, (toolsData) =>
-  toolsData.filter((t) => !AGENT_TOOL_IDS.includes(t.id) && !SKILL_TOOL_IDS.includes(t.id) && t.id !== BUILD_SCREENS_ID)
+export const $userSelectableTools = computed([$toolsData, $relocation], (toolsData) =>
+  toolsData.filter((t) => offered(t) && !AGENT_TOOL_IDS.includes(t.id) && !SKILL_TOOL_IDS.includes(t.id) && t.id !== BUILD_SCREENS_ID)
 );
 
 /** SRS-8 FR-7.3: what the chat stores for a tool's output (the model still gets the full output). */
@@ -34,12 +40,12 @@ export const storedToolOutput = (toolName, output) => {
 // Derived functions for getters
 export const getToolById = (toolId) => {
   const toolsData = $toolsData.get();
-  return toolsData.find(t => t.id === toolId) || null;
+  return toolsData.find(t => t.id === toolId && offered(t)) || null;
 };
 
 export const getToolsByIds = (toolIds) => {
   const toolsData = $toolsData.get();
-  return toolsData.filter(tool => toolIds.includes(tool.id))
+  return toolsData.filter(tool => toolIds.includes(tool.id) && offered(tool))
 };
 
 // Initialize tools uniformly - all tools have a function property

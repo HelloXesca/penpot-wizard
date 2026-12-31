@@ -1,5 +1,6 @@
 // SRS-25 FR-4, FR-6: the words of the health rules and of the audit report. Drafts for the owner, but for the words
-// the SRS gives. Panel only: no imports.
+// the SRS gives. Panel only: it imports nothing but the build switch of relocation.
+import { onRelocationSwitch, relocationBuilt } from '../utils/relocationSwitch';
 export const AREA_NAMES = Object.freeze({
   place: 'Place', names: 'Names', duplicates: 'Duplicates', tokens: 'Tokens', contrast: 'Contrast', integrity: 'File integrity',
 });
@@ -37,7 +38,7 @@ export const MESSAGES = Object.freeze({
 
 /** What to do, in Penpot or by asking the agent. */
 export const WHAT_TO_DO = Object.freeze({
-  'H-1': 'Plan the move puts it in the home.',
+  get 'H-1'() { return relocationBuilt() ? 'Plan the move puts it in the home.' : 'Move it into the home by hand.'; },
   otherPage: "The plugin can't move it to another page. Plan the move shows what you can do.",
   secondBoard: "The plugin can't move it. Drag it into the home yourself.",
   'H-3': 'Name it <Family> / <Variant>.',
@@ -48,7 +49,12 @@ export const WHAT_TO_DO = Object.freeze({
 });
 
 /** FR-1.6: said with a component outside the home, to the agent that made it or asked for a check. */
-export const OUTSIDE_HOME = 'This component is outside the home. Do not move it. Tell the user to use Plan the move.';
+export let OUTSIDE_HOME;
+const sayOutsideHome = () => {
+  OUTSIDE_HOME = `This component is outside the home. Do not move it. Tell the user${relocationBuilt() ? ' to use Plan the move' : ''}.`;
+};
+sayOutsideHome();
+onRelocationSwitch(sayOutsideHome);
 
 export const TYPE_WORDS = Object.freeze({ component: 'Component', colour: 'Colour', typography: 'Text style', token: 'Token' });
 const NOUN_OF = Object.freeze({

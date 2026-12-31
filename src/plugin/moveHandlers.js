@@ -1,6 +1,7 @@
 // SRS-25 FR-5: the run of a move, one unit per message so that Stop, a page change and a turn take effect between two.
 // Only the panel sends these, after the user's click. MOVE_BEGIN saves a version and gives the id that MOVE_UNIT needs.
 import { ClientQueryType as T } from '../types/types';
+import { relocationBuilt } from '../utils/relocationSwitch';
 import { fail, findShapeAnywhere, ok, pp } from './api10/common';
 import { outerUndoOpen } from './api10/undoDepth';
 import { handleSaveVersion } from './api10/versions';
@@ -24,11 +25,13 @@ export const resetMove = () => {
 setMoveProbe(moveRunning);
 
 const refuse = (reason) => fail(reason, { reason });
+// SRS-25 §9.4: while relocation is switched off nothing starts and nothing is written
+const off = () => !relocationBuilt() && 'off';
 // a script run or an open session would put the move into its own undo step
 const busy = (ctx) => (ctx.turn().active && 'turn') || (fixRunning() && 'fix') || (outerUndoOpen() && 'script') || null;
 
 async function begin({ label, finish }, ctx) {
-  const why = busy(ctx) || (moveRunning() && 'busy');
+  const why = off() || busy(ctx) || (moveRunning() && 'busy');
   if (why) return refuse(why);
   const record = readRecord();
   if (record && record.by !== pp().currentUser?.sessionId && Date.now() - record.at < OTHER_MS) return refuse('other');
@@ -50,14 +53,14 @@ async function begin({ label, finish }, ctx) {
 
 // D-5.3-5: the home board that does not exist yet, with the id of the run as every write of it
 function board({ runId, params }, ctx) {
-  const why = busy(ctx) || (run?.id !== runId && 'gone');
+  const why = off() || busy(ctx) || (run?.id !== runId && 'gone');
   if (why) return refuse(why);
   run.at = Date.now();
   return handleDrawShape({ shapeType: 'board', params });
 }
 
 async function unit({ runId, target, expects }, ctx) {
-  const why = busy(ctx) || (run?.id !== runId && 'gone');
+  const why = off() || busy(ctx) || (run?.id !== runId && 'gone');
   if (why) return refuse(why);
   const penpot = pp();
   const pageId = penpot.currentPage.id;
@@ -93,7 +96,7 @@ async function unit({ runId, target, expects }, ctx) {
  * so when the copy is elsewhere. Also used after a rollback.
  */
 async function back({ unitId, copyId, componentId: named, remove }, ctx) {
-  const why = busy(ctx);
+  const why = off() || busy(ctx);
   if (why) return refuse(why);
   const main = unitId ? findShapeAnywhere(unitId)?.shape : null;
   // a main that is gone is named by the panel

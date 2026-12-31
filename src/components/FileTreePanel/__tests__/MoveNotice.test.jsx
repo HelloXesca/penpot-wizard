@@ -37,7 +37,7 @@ describe('MoveNotice', () => {
     await render(<MoveNotice next={() => null} />)
     await check()
     expect(said('status')).toContain(INTERRUPTED)
-    expect(read('src/components/Chat/Footer/Footer.jsx')).toMatch(/<MoveNotice next=\{messageBox\} \/>\s*<div className=\{styles.inputContainer\}>/)
+    expect(read('src/components/Chat/Footer/Footer.jsx')).toMatch(/relocationBuilt\(\) && <MoveNotice next=\{messageBox\} \/>\}\s*<div className=\{styles.inputContainer\}>/)
     expect(read('src/main.jsx')).toMatch(/^checkRecord\(\);/m)
   })
 

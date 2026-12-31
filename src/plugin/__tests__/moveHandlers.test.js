@@ -9,6 +9,10 @@ import { resetMove, moveRunning } from '../moveHandlers.js'
 import { enterOuterUndo, resetOuterUndo } from '../api10/undoDepth.js'
 import { copiesOf } from '../dsReads.js'
 import { moveFile } from './moveFixtures.js'
+import { setRelocationBuilt } from '../../utils/relocationSwitch.js'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 beforeEach(() => { resetMove(); resetTurnState(); resetTouched() })
 afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks(); setWriteNotifier(() => {}); resetOuterUndo() })
@@ -250,5 +254,29 @@ describe('SRS-25 the run in the plugin', () => {
     const copy = s.component.instance()
     s.shape(s.board('Other')).appendChild(copy)
     expect((await send(T.MOVE_BACK, { unitId: s.unit, copyId: copy.id })).payload).toEqual({ removed: false, copyLeft: true })
+  })
+})
+
+describe('SRS-25 the switch in the plugin', () => {
+  afterEach(() => setRelocationBuilt(true))
+
+  it('AC-11: while relocation is switched off no move message saves, writes or clears anything', async () => {
+    const s = scene()
+    const { payload: { runId } } = await begin()
+    resetMove()
+    setRecord(s)
+    setRelocationBuilt(false)
+    s.f.calls.length = 0
+    const was = snapshot(s)
+    const sentNow = [
+      await begin(),
+      await move(s, runId),
+      await send(T.MOVE_BOARD, { runId, pageId: s.p1.id, params: { name: 'COMPONENTS' } }),
+      await send(T.MOVE_BACK, { componentId: s.component.id }),
+    ]
+    expect(sentNow.map((r) => r.payload.reason)).toEqual(['off', 'off', 'off', 'off'])
+    expect(moveRunning()).toBe(false)
+    expect(snapshot(s)).toBe(was)
+    expect(s.f.calls).toEqual([])
   })
 })

@@ -8,6 +8,7 @@ import { isFromPluginHost } from '@/utils/messageSource';
 import { HOME, inHome, placeKind, storedOf } from '@/utils/dsHome';
 import { buildPlan, chosen, INITIAL_MOVE, leftText, recordAction, runReducer } from '@/utils/dsMove';
 import { MOVE_TEXTS } from '@/assets/moveTexts';
+import { relocationBuilt } from '@/utils/relocationSwitch';
 import { $dsHomeMarks, chooseHome, readHome, WORK_MS } from '@/stores/dsHomeStore';
 import { $fix, $moveRunning } from '@/stores/fixStore';
 import { $isStreaming } from '@/stores/streamingMessageStore';
@@ -135,6 +136,8 @@ async function readPlan(only, later = false, homeAs = null) {
 
 /** FR-5.1. Refused while a record waits: it is settled first (FR-5.16). */
 export async function makePlan({ later = false, homeAs = null } = {}) {
+  // SRS-25 §9.4: nothing is read while relocation is switched off
+  if (!relocationBuilt()) return null;
   // a run that is starting keeps its plan, and so its result
   if (stateIs('running') || stateIs('reading') || (locked && stateIs('approved'))) return null;
   // a unit in flight of a stopped run is not settled yet
@@ -148,6 +151,7 @@ export async function makePlan({ later = false, homeAs = null } = {}) {
  * board that does not exist yet is first listed in a plan, and saved by its run (D-5.4-3). Refused as a plan is.
  */
 export async function takeWayOut(way) {
+  if (!relocationBuilt()) return null;
   if (way.way === 'board' && !way.boardId) return makePlan({ homeAs: { pageId: way.pageId } });
   if (stateIs('running') || stateIs('reading') || locked) return null;
   await ended;
@@ -408,6 +412,7 @@ const interrupted = (unit, text) => {
 };
 
 async function judgeRecord() {
+  if (!relocationBuilt()) return false;
   try {
     const read = await readRecord();
     const { record } = read;
@@ -605,7 +610,7 @@ function onPageChange(pageId) {
 }
 
 function onMessage(event) {
-  if (!isFromPluginHost(event)) return; // PYA VULN-010
+  if (!relocationBuilt() || !isFromPluginHost(event)) return; // PYA VULN-010
   const { type, payload } = event.data ?? {};
   if (type === PluginMessageType.PAGE_CHANGE) {
     onPageChange(payload?.pageId);

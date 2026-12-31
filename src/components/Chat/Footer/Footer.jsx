@@ -10,6 +10,7 @@ import LevelPicker from './LevelPicker'
 import SlashMenu from './SlashMenu'
 import SkillNotices from './SkillNotices'
 import MoveNotice from './MoveNotice'
+import { relocationBuilt } from '@/utils/relocationSwitch'
 import SelectionChip from './SelectionChip'
 import BeautyRow from './BeautyRow'
 import { initBeautyLint } from '@/stores/beautyLintStore'
@@ -149,7 +150,7 @@ function Footer() {
   return (
     <footer className={styles.footer}>
       <SkillNotices />
-      <MoveNotice next={messageBox} />
+      {relocationBuilt() && <MoveNotice next={messageBox} />}
       <div className={styles.inputContainer}>
         <div className={styles.inputWrap}>
           {menuOpen && !isStreaming && (

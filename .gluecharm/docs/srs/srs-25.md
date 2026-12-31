@@ -3,7 +3,7 @@
 **Document ID:** SRS-25
 **Title:** Design a design system, audit it, and move a wrongly placed one into its default place, with guardrails on the health of the system itself
 **Version:** 0.4
-**Status:** Draft. All decisions of §8 were made by the product owner on 25 December 2026: every recommendation accepted. The points of §8.1, new in version 0.3, were accepted on 29 December 2026. Part 1 of the build order (§11) is built (31 December 2026): the home, the Component Builder's lookup, one way to name tokens and the setup skill. Part 2 is built (31 December 2026): findings about assets, the six rules H-1, H-3, H-4, H-6, H-8 and H-10, the audit and its report, and the audit skill. Part 3 is built (31 December 2026): relocation on the page of the home, the message about an interrupted move, `plan-relocation` and the relocation skill. Part 4 is built (31 December 2026) as the fallback of FR-5.11: moving between pages is not built (T-2 failed); what the plugin can't move is listed with two ways out and the steps by hand, and the report says the text of FR-5.13. Part 2 was tried in Penpot and works; some limits were missed or not proven (§9.2). For the other parts see §9.1 to §9.4. The Later items are not built. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.2): moving on one page works, moving to another page by the plugin does not, and by hand it does. The requirements were not changed.
+**Status:** Draft. All decisions of §8 were made by the product owner on 25 December 2026: every recommendation accepted. The points of §8.1, new in version 0.3, were accepted on 29 December 2026. Part 1 of the build order (§11) is built (31 December 2026): the home, the Component Builder's lookup, one way to name tokens and the setup skill. Part 2 is built (31 December 2026): findings about assets, the six rules H-1, H-3, H-4, H-6, H-8 and H-10, the audit and its report, and the audit skill. Part 3 is built (31 December 2026) and **switched off**: relocation on the page of the home, the message about an interrupted move, `plan-relocation` and the relocation skill. The test in Penpot found faults in moving (§9.3), so users and agents meet none of parts 3 and 4. Part 4 is built (31 December 2026), and switched off with it, as the fallback of FR-5.11: moving between pages is not built (T-2 failed); what the plugin can't move is listed with two ways out and the steps by hand, and the report says the text of FR-5.13. Part 2 was tried in Penpot and works; some limits were missed or not proven (§9.2). For the other parts see §9.1 to §9.4. The Later items are not built. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.2): moving on one page works, moving to another page by the plugin does not, and by hand it does. The requirements were not changed.
 **Last updated:** 2026-12-31
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (skills, audit, relocation, rules); website (rule pages, SRS-20 FR-13)
@@ -364,6 +364,39 @@ Build: e2e build of `e04ae24` plus the trial steps in `src/plugin/e2eTrialsProbe
 
 **What can be built.** Moving on one page, with the grid rule above. Between pages, only the steps by hand (FR-5.11). For the baseline, the choice is open: leave H-1 out of it, read it in steps before the turn, or accept "May be out of date" on files with more than roughly 800 components.
 
+### 7.3 Diagnosis of moving a component (T-8)
+
+Added on 31 December 2026 at the request of the product owner. The test of part 3 in Penpot found three faults, and it kept too little to show their cause: for the first it kept only the name of the check that failed (`box`). The next test must record enough to show the cause **before** anybody writes a repair. It is part 6.9 of [the execution plan](../plans/plan-srs-execution.md). It repairs nothing and switches nothing on.
+
+**What was seen.** The cause of all three is presumed, not proven: Penpot had not finished its layout.
+
+| Fault | Seen | Not known |
+|---|---|---|
+| **D-A** In a new file the run stops at the third component of a screen with a grid | 2 of 2 tries | Whether the copy stands wrong, or the place of the main was read too early |
+| **D-B** Another page is opened during a move: the main lies outside the home board until the next move into it | 1 try | Whether Penpot drops the layout when the page changes |
+| **D-C** The tab is reloaded during a move: the copy stands at 0,0 of the page and the screen has lost its button | 1 try | Whether a position written by the plugin would stay in a flex or grid screen |
+
+**What is recorded,** for each unit that is moved, in the test build only:
+
+- **LOG-1 Places.** Position, size and cell of the main, the copy, the parent and the parent's other children: before the write, right after it, after each wait, and about 100, 500 and 2,000 ms later.
+- **LOG-2 Waits.** The result (`ok`, `timeout` or `missing`) and the duration of each wait for the layout. Today the result is ignored.
+- **LOG-3 Failed check.** Which check, which layer, the expected and the measured values.
+- **LOG-4 Page and record.** The open page at each step. After a reload: what the record of FR-5.16 held, whether the copy was there, where it stood, and which action was chosen.
+- **LOG-5 No effect.** The log does not delay or change the move. It is not in the build that users get, it is not shown to them, and it is sent nowhere.
+
+**The test.** First D-A without the late reads, as a control: if the fault is gone with them, the log changes the result. Then each fault at least 5 times, each time on a new test file. D-A is also run with the third unit moved first, for comparison.
+
+**The result** is a table of the numbers in this section, and for each fault one of two answers, with the evidence:
+
+- **Cause shown:** the numbers name the step where the place becomes wrong, and they are the same in every try that failed.
+- **Cause not shown:** anything else, also when the fault did not come back.
+
+The product owner decides about a repair after reading this result. Until then parts 3 and 4 stay switched off.
+
+**Known gap.** The fake Penpot of the unit tests ends the wait for the layout at once and has no real places in a grid. A passing unit test therefore says nothing about these faults.
+
+**Result:** not run.
+
 ## 8. Decisions
 
 All are **decided**. On 25 December 2026 the product owner accepted every recommendation, in writing. The last column is the option chosen.
@@ -405,6 +438,7 @@ These follow from SRS-24 and were chosen while writing this version. The product
 - **AC-14 (folders, tokens, files).** A folder change keeps the asset's id. A token move that would change a value in any theme is taken back. For [Later] items this runs when they are built. With T-2 set to "failed", the two ways out of FR-5.11 are offered. For W-6, the text of FR-5.13 is shown and nothing is shared or copied. Covers FR-5.11 to FR-5.13.
 - **AC-15 (rules).** Each rule has fixtures that must and must not report, among them roles that share a value (H-4), a token used only by another token (H-7), a pair that fails only in the dark theme (H-8), and each pair in FR-6.4. The two fix kinds pass SRS-26's contract tests and refuse tokens. The topic shows in Settings. The rules run when FR-6.5 says, 42 strays give one group, and no message to an agent contains H-1 as something to fix. With 5 H-1 Warnings and 3 others, the button says 3 and the text has 3 lines; with only H-1 there is no button. A line about an asset has its id. Ignoring a group does not hide one that comes later. Each rule has an effect of at most 90 characters and is never asked for its impact. Ignoring a finding hides it until its value changes. A problem that was there before the turn is not called new, also when the baseline ran out of time. A designer marks the H-3 and H-5 findings of three real files as right or wrong, and the rates are recorded. The cases of FR-6.6 behave as described. Rules marked [Later] are tested when they are built. Covers FR-6.1 to FR-6.8.
 - **AC-16 (quality).** Keyboard and screen reader checks of the view, the plan and a run, at 320 px. On the 2,000-component file, no read step is longer than NFR-1 allows. The audit, the rules and a move make no network request to an AI provider. Covers NFR-1 to NFR-3.
+- **AC-17 (diagnosis, by hand in Penpot).** The test of §7.3 is run as written, and its table and the answer for each fault are recorded there. LOG-1 to LOG-4 have a value for every unit moved, or the reason why not. The control run without the late reads shows the same fault. The build for users holds none of the log (LOG-5). Covers LOG-1 to LOG-5.
 
 ### 9.1 Results of part 1, 31 December 2026
 
@@ -443,16 +477,32 @@ Unit tests with the fake Penpot and fixtures; all pass in `dsReads`, `dsAuditSto
 
 ### 9.3 Results of part 3, 31 December 2026
 
-Unit tests with the fake Penpot and fixtures; all pass in `dsLanding`, `moveKind`, `moveHandlers`, `dsReads`, `dsMove`, `dsMoveStore`, `dsMove.model`, `MovePlan`, `MoveRun`, `MoveNotice`, `moveTrial`, `designSystemTools`, `builtinSkills`, `dsToolHooks`, `dsToolHooks.wiring`, `dsToolHooks.script` and `requestSize` (17 files, 311 tests). The trials in Penpot are the tester's and are not recorded here yet.
+Unit tests with the fake Penpot and fixtures; all pass in `dsLanding`, `moveKind`, `moveHandlers`, `dsReads`, `dsMove`, `dsMoveStore`, `dsMove.model`, `MovePlan`, `MoveRun`, `MoveNotice`, `moveTrial`, `designSystemTools`, `builtinSkills`, `dsToolHooks`, `dsToolHooks.wiring`, `dsToolHooks.script` and `requestSize` (17 files, 311 tests).
+
+**Built and switched off.** `src/utils/relocationSwitch.js` holds one constant, `false`; only the tests and the E2E checks set it. In the test build the panel trial step `ds-relocation` turns it on until the plugin closes, on a file whose name starts with E2E, so that the diagnosis of §7.3 can use the buttons and the agents. While it is off there is no **Plan the move**, no move message in the chat or in Diagnosis, no `plan-relocation` for any agent or in the Tools list, no relocation skill, the audit skill and the texts of H-1 and of a component outside the home are those of part 2, and the plugin refuses `MOVE_BEGIN`, `MOVE_BOARD`, `MOVE_UNIT` and `MOVE_BACK`. `relocationSwitch.test.js` compares tool ids, request texts, skills and the report with those of the version without parts 3 and 4. A choice of **Change home** that has since become a component counts as lost also with the switch off (§9.4).
+
+**Why it is off.** Three faults of the test in Penpot, not repaired. Their cause is presumed, not proven: the layout was not finished when the plugin read it.
+
+| Fault | Seen |
+|---|---|
+| In a new file the run stops at the third component of a screen with a grid layout. It was put back cleanly. The check is `box` of `shifted()` in `moveKind.js`. The same unit moves when it is the first of a later run | 2 of 2 tries |
+| Another page is opened while a unit is written: that main stays outside the board until the next move | 1 try |
+| The tab is reloaded during a unit: the copy stands at 0,0 and the screen lost its button | 1 try |
+
+**What passed in Penpot.** A plan of 10 units. Undo, 3 of 3. A plain home grows. Ordinary layers report `left`/`top`, so they are not refused as bound. Margins and widths are kept. **Stop**, 3 of 3. **Restore**. The messages of an interrupted run. 90 to 158 ms per unit over 24 units, the longest message 523 ms. Copies on three pages and in another file stay linked. `validate()` finds nothing after. With a model, a plan was asked for 6 of 6 times and nothing moved without approval.
+
+Small points seen: skipped units are counted, not named; nothing says that **Restore** worked; **Continue** is offered when nothing can move.
+
+**Not tested in Penpot:** a **Link** fix during a run, a home with a layer bound right or bottom, a screen reader.
 
 | AC | Result |
 |---|---|
 | AC-1 | Pass (§10.3): the relocation part too, with the module `srs25_one_page` and the model test on the real code. Bounded checks, and between runs only for the file (§10.3) |
 | AC-6 | Pass for parts 1 to 3: the relocation skill, the skills per agent (designer 6, component-builder 5, web-projects-director 5, penpot-wizard 4, modifier 3), the size limits, the tools that the skills name, and `plan-relocation` held by its three agents and no script. **Open:** the changes skill, and with it the numbers of FR-3.4 |
 | AC-7 | **Open.** Manual, with a real model |
-| AC-11 | Pass on fixtures: a plan writes nothing, the units of FR-5.2 are listed with their reason, approval needs every page read, and neither a tool result, a chat message nor a script approves or starts a move. `plan-relocation` shows its plan when the turn ends, not approved. **Open:** the same in Penpot |
-| AC-12 | **Open** in Penpot. On fixtures: the landing place (a seeded test), a flex, a plain and a grid home, a variant set, and the file the trial makes (12 strays, a locked and a linked one left alone). Not on fixtures: a second file's links, and whether the screens measure the same |
-| AC-13 | Pass on fixtures: a stop, an ignored write, a unit changed after the plan, a page change, an agent turn, a fix, a deleted copy, a new error of `validate()`, a record of another session, `contentrollback`, a version that cannot be saved, and the message with both its buttons after a restart. **Open:** the same in Penpot, the closed tab with it |
+| AC-11 | Pass on fixtures: a plan writes nothing, the units of FR-5.2 are listed with their reason, approval needs every page read, and neither a tool result, a chat message nor a script approves or starts a move. `plan-relocation` shows its plan when the turn ends, not approved. In Penpot with a model: 6 of 6 plans, nothing moved without approval |
+| AC-12 | **Not passed** in Penpot (the faults above). On fixtures: the landing place (a seeded test), a flex, a plain and a grid home, a variant set, and the file the trial makes (12 strays, a locked and a linked one left alone). Not on fixtures: a second file's links, and whether the screens measure the same |
+| AC-13 | Pass on fixtures: a stop, an ignored write, a unit changed after the plan, a page change, an agent turn, a fix, a deleted copy, a new error of `validate()`, a record of another session, `contentrollback`, a version that cannot be saved, and the message with both its buttons after a restart. In Penpot, **not passed** for another page and a reloaded tab during a unit (above) |
 | AC-16 | Pass in part: the move calls only the plugin; the dialog takes and returns the focus, cancels with Escape and keeps the focus while the version is saved; progress is polite and a failure is an alert. **Open:** a screen reader, the keyboard through a whole run, 320 px by eye, and the longest read step on the 2,000-component file |
 
 Also open:
@@ -461,7 +511,7 @@ Also open:
 
 ### 9.4 Results of part 4, 31 December 2026
 
-On the fake Penpot and in jsdom. Nothing was tried in Penpot or with a real model.
+Built and switched off with part 3 (§9.3). The table is from the fake Penpot and jsdom; the trial in Penpot follows it. No fault was found in part 4 itself; it is off because it rests on part 3.
 
 | Criterion | Result |
 |---|---|
@@ -471,9 +521,15 @@ On the fake Penpot and in jsdom. Nothing was tried in Penpot or with a real mode
 | AC-4 | **Use the default place** followed by Cancel is not testable: the button is not built |
 | AC-7 | **Open.** Manual, with a real model |
 
-After the review: a board chosen with **Change home** that has since become a component counts as a lost choice (FR-1.3), so the next rule of FR-1.2 applies and nothing is moved into a component. The home says "The place you chose is now a component." (draft, not in the SRS: FR-1.3 words only a deleted place). Tested on the plan, the home view and a deleted place, which keeps its words.
+After the review: a board chosen with **Change home** that has since become a component counts as a lost choice (FR-1.3), so the next rule of FR-1.2 applies and nothing is moved into a component. The home says "The place you chose is now a component." (draft, not in the SRS: FR-1.3 words only a deleted place). Tested on the plan, the home view and a deleted place, which keeps its words. This too is off with the switch.
 
-**Open, by hand in Penpot:** the two ways out on a file with two pages, the steps by hand as a user reads them, and that Cmd+Z takes back the board and the saved choice step by step.
+**The trial in Penpot,** 31 December 2026, one run of each without a model:
+
+- Passed: the list, with **Show** on the right page; no button to move when nothing can move; **Use page <name> as the home** saves only the choice; with a new `COMPONENTS` board, Cancel creates nothing, and Approve creates it, moves 5 units with their copies left, saves the home, 5 undo steps take back the units and one more the choice, and the empty board stays; an existing board; by hand, a main and a variant set cut and pasted keep their id and copies, and undo of the cut brings the component back; the sentence of a mixed file; "The place you chose is now a component."; 320 px.
+- The paste was given to Penpot's own paste handler, not a real key press.
+- With a model, 3 runs each. "Put my components in the right place": 3 of 3 (the skill, a plan, it says it can't move them and names the ways, nothing moved). "Move my buttons to the Design system page": 3 of 3, but it does not test a refusal, since the buttons were already home.
+- Seen: when a component is cut and not pasted, the report says nothing about the loss, and File integrity stays healthy while a copy has no main; "Each component is one undo step." is also shown when nothing can move; **Change home** offers copies as homes.
+- Not tested: a viewer account, a second account, a screen reader, the network tab.
 
 ## 10. Formal verification
 
@@ -524,6 +580,7 @@ A third model, in Lean, is the two ways out of FR-5.11: [`specs/lean/srs26/Srs26
 - Of FR-5.11: the texts, the order of the dialog, **Show** and the steps by hand, which are a fact of Penpot (T-3). The Lean model has one home, not several home boards, and no reasons for leaving a unit alone. The Quint model has no change of home by the user. FR-5.13 is a text, tested for AC-14.
 - FR-6.1 to FR-6.8, but for the request of FR-6.5: detection, settings, baseline, groups, texts and fix kinds. AC-15. Groups are modelled by SRS-24 (`specs/lean/srs24/Srs24/Groups.lean`). The fix action itself is modelled by SRS-26.
 - NFR-1 to NFR-4: speed, accessibility, privacy and size. AC-6, AC-16. "Nothing to check" and the layer limit are not in the model, and a report is one step.
+- LOG-1 to LOG-5 (§7.3): what a test build records about the timing of Penpot's layout, which the models do not have: they treat a move as one step. No formal test covers them. AC-17.
 
 ### 10.3 Checks
 
@@ -574,6 +631,8 @@ Result, 31 December 2026, on the code of part 4 (the Quint model did not change;
 
 `src/stores/__tests__/dsMove.model.test.js` follows `srs25_one_page` on the real store, handlers and move of one unit (AC-1, FR-5.3 to FR-5.9, FR-5.11 first sentence). Bounds: 300 seeded walks of 40 steps (`MODEL_RUNS` for more) with one stray on the page of the home, and 300 with two; the first ones reach a stop, a turn, a page change and a closed plugin inside a run. The file is read and checked between runs only, not between the writes of a run. Not followed: the record, **Finish the move**, **Remove the copy** and a unit that cannot be put back, which the unit tests cover. Eight sabotaged runs show that it can fail.
 
+Result, 31 December 2026, with relocation switched off (§9.3; the models did not change): `npm run test:formal:srs25`: no violation found in 20,000 traces of 40 steps of `all_inv` (seed `0xb08c9219893f4265`) and of `one_page_inv` (seed `0xb6d6a67245f76c59`); `lake build` with no errors (9 jobs). The mutants were not run again. The switch itself is not in a model: `relocationSwitch.test.js` tests it (AC-11).
+
 **Model tests of the audit and the request.** `npx vitest run dsAudit.model healthRequest.model`: all pass on 31 December 2026.
 
 - `src/stores/__tests__/dsAudit.model.test.js` follows the audit part of the Quint model (`no_false_health`, `old_is_marked`) on the real store, rules, report and plugin reads, over the areas Place, Names and Tokens (AC-1, FR-4.3, FR-4.4). Bounds: 300 seeded walks of 40 steps (`MODEL_RUNS` for more). Not followed: the code takes one change for a change of every area, which is stronger than the model, and the relocation part is not built.
@@ -583,7 +642,7 @@ A passing bounded check is evidence, not proof.
 
 ## 11. Build order
 
-Parts 1 to 3 are built, and part 4 as the fallback of FR-5.11 since T-2 failed (31 December 2026); what is open for them is in §9.1 to §9.4. T-5 on the built code missed the limits of NFR-1 and FR-6.7 on the 2,000-component file (§7.2). The Later items are not started. Each part follows the four-role pattern in `CLAUDE.md`. Parts 1 and 2 need no test in Penpot apart from T-5, so they can start while T-1, T-6, T-2 and T-3 are run. Part 1 changes the Component Builder and the skills, as part 1 of SRS-26 and the work on SRS-23 do, so these are done one after the other.
+Parts 1 and 2 are built. Part 3, and part 4 as the fallback of FR-5.11 since T-2 failed, are built and switched off (31 December 2026): the faults of §9.3 are repaired before the switch is turned on. What is open is in §9.1 to §9.4. T-5 on the built code missed the limits of NFR-1 and FR-6.7 on the 2,000-component file (§7.2). The Later items are not started. Each part follows the four-role pattern in `CLAUDE.md`. Parts 1 and 2 need no test in Penpot apart from T-5, so they can start while T-1, T-6, T-2 and T-3 are run. Part 1 changes the Component Builder and the skills, as part 1 of SRS-26 and the work on SRS-23 do, so these are done one after the other.
 
 **First version**
 

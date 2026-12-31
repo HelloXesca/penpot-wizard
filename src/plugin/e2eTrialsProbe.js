@@ -10,6 +10,7 @@ import { FIX_KINDS } from './fixKinds';
 import { DS_HOME_KEY, DS_MOVE_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 import { handleReadDs, takeDsBaseline } from './dsReads';
 import { addSetCompat, addTokenCompat } from './drawHandlers/tokenHandlers';
+import { switchRelocation } from '../e2e/relocationOp.js';
 
 export const TRIALS_PROBE = 'E2E_TRIALS';
 export const RECORD_KEY = 'e2e-trials-record';
@@ -557,6 +558,8 @@ function measure({ pageId }, pp) {
 const OPS = {
   'ds-baseline': dsBaseline,
   'ds-testfile': (p, pp) => { testFileOnly(pp); return ok({}); },
+  // on for a test file only; `was` puts it back
+  'ds-move-switch': ({ on }, pp) => { testFileOnly(pp); return ok({ was: switchRelocation(on) }); },
   'ds-fixture': dsFixture,
   'ds-move-fixture': moveFixture,
   'ds-record': moveRecord,

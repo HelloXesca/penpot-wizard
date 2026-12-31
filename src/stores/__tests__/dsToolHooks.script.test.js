@@ -1,6 +1,10 @@
 // SRS-25 FR-1.6: the result of a script that made components outside the home says so, on the real runner.
 import './beautyMemoryStorage'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { setRelocationBuilt } from '@/utils/relocationSwitch'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 let onScript
 vi.mock('@/utils/pluginUtils', async () => {

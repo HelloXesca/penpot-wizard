@@ -5,6 +5,10 @@ import { areaText, buildReport, fixOrder, headlineText, reportForAgent, unreadAr
 import { groupFindings, groupView } from '../../findingGroups.js'
 import { comp, colour, token, set, theme, ds, plainFive } from './healthFixtures.js'
 import { OUTSIDE_HOME } from '../../../assets/healthTexts.js'
+import { setRelocationBuilt } from '../../relocationSwitch.js'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 const FULL = { names: true, tokens: true, extras: true, errors: true, places: { done: 5, total: 5, layers: 40, capped: false }, changed: false }
 

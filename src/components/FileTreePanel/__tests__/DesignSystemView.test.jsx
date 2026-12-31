@@ -1,7 +1,7 @@
 // SRS-25 AC-3, AC-4, NFR-2: the design system view of the Diagnosis panel.
 import { readFileSync } from 'node:fs'
 import '@/stores/__tests__/beautyMemoryStorage'
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import FileTreePanel from '../FileTreePanel'
@@ -13,6 +13,7 @@ import { readHome, __setDsHomeTransport, resetDsHomeStoreForTests } from '@/stor
 import { dispatchClientQuery } from '@/plugin/dispatch'
 import { ClientQueryType as T } from '@/types/types'
 import { storedOf } from '@/utils/dsHome'
+import { setRelocationBuilt } from '@/utils/relocationSwitch'
 import { buildFile, names } from '@/utils/__tests__/dsHomeFixtures'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -93,7 +94,9 @@ describe('the design system view', () => {
     expect(sentences()[0]).toBe('The place you chose no longer exists. Home: board COMPONENTS on page Design system (default)')
   })
 
-  it('AC-3: a chosen board that became a component says so', async () => {
+  it('AC-3: a chosen board that became a component says so, with relocation switched on', async () => {
+    setRelocationBuilt(true)
+    onTestFinished(() => setRelocationBuilt(false))
     const b = await open([{ name: 'Page 1', loose: ['Card'] }])
     b.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', storedOf({ pageId: b.pageIds[0], boardId: b.ids.Card }))
     await act(async () => { await readHome({ force: true }) })

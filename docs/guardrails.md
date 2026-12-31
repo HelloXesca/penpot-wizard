@@ -58,7 +58,7 @@ These rules check the components, colours, text styles and tokens of the file. T
 
 | Rule | Reports | Level | Default |
 |---|---|---|---|
-| Component out of place | A component that is not in the home of the design system | Warning | Show me and Plan the move. Never sent to the agent |
+| Component out of place | A component that is not in the home of the design system | Warning | Show me. Never sent to the agent |
 | Unclear name | A default name, an invalid variant name (Warnings), an empty part, one family written in two ways (Hints) | Warning, Hint | Show me for Warnings. Never sent to the agent for now |
 | Duplicate in the system | Two assets with the same folder and name (Warning), equal colours in one folder or equal text styles (Hint) | Warning, Hint | Show me and Send to agent for Warnings |
 | Broken token | A reference to a missing token, a circle, or no value in a theme | Warning | Show me and Send to agent |
@@ -66,8 +66,6 @@ These rules check the components, colours, text styles and tokens of the file. T
 | Broken in Penpot | A component without a main, or an error of Penpot about a component or variant | Warning | Show me and Send to agent |
 
 With fewer than 5 components only Broken token and Broken in Penpot report.
-
-Plan the move moves a component only on the page of its home. For a component on another page, the plan shows what you can do: use another page as the home, or move it by hand.
 
 ## The first request of the decision model
 

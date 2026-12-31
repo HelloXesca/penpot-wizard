@@ -1,7 +1,8 @@
 // E2E-only (SRS-25 AC-12 and NFR-1): one move of the open E2E file through the real store, with the time of
 // each message and the boxes of every page before and after. The trial approves the plan itself.
 import { sendMessageToPlugin } from '@/utils/pluginUtils.js'
-import { $dsMove, __setDsMoveTransport, approve, makePlan, startRun } from '@/stores/dsMoveStore.js'
+import { $dsMove, __setDsMoveTransport, approve, checkRecord, makePlan, startRun } from '@/stores/dsMoveStore.js'
+import { relocationBuilt, setRelocationBuilt } from '@/utils/relocationSwitch.js'
 
 const trial = async (op, args = {}) => {
   const res = await sendMessageToPlugin('E2E_TRIALS', { op, ...args })
@@ -19,6 +20,32 @@ async function boxes() {
 export async function moveTrial() {
   // it approves a move by itself: refused on any file that is not a test file, before anything is read
   await trial('ds-testfile')
+  // relocation is switched off for users: on in the panel and in the plugin for this trial only
+  const wasHere = relocationBuilt()
+  const { was } = await trial('ds-move-switch', { on: true })
+  setRelocationBuilt(true)
+  try {
+    return await measured()
+  } finally {
+    setRelocationBuilt(wasHere)
+    await trial('ds-move-switch', { on: was })
+  }
+}
+
+/**
+ * Relocation on (or off) in the panel and in the plugin until the plugin is closed, for a trial by hand with the buttons,
+ * the messages and the agents (part 6.9 of the plan). Like the trial above only on a test file. After a reload it is off
+ * again: switching it on then also looks for an interrupted move, as opening the plugin would.
+ */
+export async function relocationTrial({ on = true } = {}) {
+  await trial('ds-testfile')
+  await trial('ds-move-switch', { on })
+  setRelocationBuilt(on)
+  if (on) await checkRecord()
+  return { on: relocationBuilt(), notice: $dsMove.get().notice?.kind ?? null }
+}
+
+async function measured() {
   const sent = []
   const before = await boxes()
   __setDsMoveTransport(async (type, payload) => {

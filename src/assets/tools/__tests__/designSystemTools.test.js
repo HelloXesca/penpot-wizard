@@ -21,6 +21,10 @@ import { agents } from '../../agents/agents.js'
 import { createFakePenpot10 } from '../../../plugin/api10/testing/fakePenpot10.js'
 import { headlineText, areaText, reportForAgent } from '../../../utils/health/report.js'
 import { OUTSIDE_HOME } from '../../../assets/healthTexts.js'
+import { setRelocationBuilt } from '@/utils/relocationSwitch'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 const [tool] = designSystemTools
 const planTool = designSystemTools.find((t) => t.id === 'plan-relocation')
