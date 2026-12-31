@@ -177,7 +177,7 @@ export const toolsModifyShapes = [
     id: 'clone-shape',
     name: 'CloneShapeTool',
     description: `
-      Creates a copy of a shape or an instance of a component.
+      Creates a copy of a shape. For a component use place-component, which also sets the variant and the texts.
 
       ${positionAdvice('clone')}
       ${parentAdvice('clone')}

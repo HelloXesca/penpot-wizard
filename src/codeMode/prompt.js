@@ -66,10 +66,11 @@ return { boardId, ids };
 </example>
 `;
 
-// Raw calls that break things in Penpot 2.20.2, each with the api tool to use instead.
+// Raw calls to avoid, each with the api tool to use instead.
 const RAW_WARNINGS = {
   'apply-tokens': (fn) => `Tokens: use api.${fn}. shape.applyToken removes a token that is already applied and applies late.`,
   'create-library-colors': (fn) => `Library colours: use api.${fn} (a colour without a name stops the file from saving and cannot be deleted).`,
+  'place-component': (fn) => `Components: use api.${fn} to place a copy (variant and texts in one call). Do not detach a copy (shape.detach()) unless the user asks or nothing else can do the task; then say so in your reply.`,
 };
 
 export function estimatePromptTokens(text) {
