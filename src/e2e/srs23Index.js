@@ -1,7 +1,7 @@
 // E2E-only. SRS-23 step 3: the project index in a running Penpot (AC-2, AC-3, AC-5, AC-8, AC-12,
 // AC-9, AC-19(1), AC-19(3)). Every check builds its own index over ctx.send, with its own privacy
 // gate, so the app's index and privacy setting are not touched. INDEX-write, -kinds, -late-change,
-// -wait and CARD-create change the file and remove what they made: run them on a file made by the
+// -wait, CARD-create and NOTE-limit change the file and remove what they made: run them on a file made by the
 // run. CARD-create also adds two chats to the list and removes them. Results hold counts and times
 // only, never names or text.
 import { createSkillFsTools } from '@/assets/tools/skillFsTools.js';
@@ -11,6 +11,7 @@ import { createLiveReader, PARTS } from '@/projectSearch/source.js';
 import { buildProjectTree } from '@/projectSearch/tree.js';
 import { MAX_OVERVIEW_CHARS } from '@/projectSearch/render.js';
 import { PRIVACY_REFUSED } from '@/projectSearch/search.js';
+import { MAX_NOTE } from '@/projectSearch/notes.js';
 import { turnSummary } from '@/projectSearch/summary.js';
 import { beginSearchTurn } from '@/projectSearch/turn.js';
 import { $pendingApprovals, respondToApproval } from '@/stores/approvalStore.js';
@@ -538,4 +539,47 @@ const card = (ctx) =>
     }
   });
 
-export const indexChecks = Object.freeze({ gate, firstBuild, searchTime, memory, summary, write, kinds, lateChange, wait, lists, readOnly, card });
+/** AC-11: the note limit, on a marker component that is made and removed. */
+const noteLimit = (ctx) =>
+  built(ctx, async (kit, tools) => {
+    const { pageId } = await probe(ctx, SRS23_PROBE.SIGNALS, { op: 'read' });
+    const name = `${MARKER_PREFIX}note`;
+    const atLimit = `${'n'.repeat(MAX_NOTE - 5)}zzend`;
+    let shapeId = null;
+    let componentId = null;
+    let mainId = null;
+    try {
+      const drawn = await ctx.send(ctx.ClientQueryType.DRAW_SHAPE, { pageId, shapeType: 'rectangle', params: { name, x: 0, y: 0, width: 10, height: 10 } });
+      shapeId = drawn?.payload?.shape?.id ?? null;
+      if (!shapeId) throw new Error('the shape was not drawn');
+      const made = await ctx.send(ctx.ClientQueryType.CREATE_COMPONENT, { shapeIds: [shapeId], name });
+      ({ componentId = null, mainInstanceId: mainId = null } = made?.payload ?? {});
+      if (!componentId) throw new Error('the component was not made');
+
+      const saved = await ctx.send(ctx.ClientQueryType.MODIFY_COMPONENT, { componentId, annotation: atLimit });
+      const readBack = saved?.payload?.annotation === atLimit;
+      await kit.index.updateStart('project');
+      const page = await tools.read({ path: `/project/components/${name}.md` });
+      const readInFull = JSON.stringify(page.payload).includes(atLimit);
+      const long = await ctx.send(ctx.ClientQueryType.MODIFY_COMPONENT, { componentId, annotation: `${atLimit}x` });
+      const refused = !long?.success && String(long?.message).includes(String(MAX_NOTE + 1));
+
+      // Past our tool: what Penpot itself takes. The emoji count 1 or 2 each, by how it counts.
+      const rawNote = (note) => probe(ctx, SRS23_PROBE.SIGNALS, { op: 'note', componentId, note });
+      await rawNote(atLimit);
+      const over = await rawNote(`${atLimit}x`);
+      const emoji = await rawNote(`${'n'.repeat(MAX_NOTE - 10)}${'\u{1F600}'.repeat(10)}`);
+      const ok = readBack && readInFull && refused;
+      const raw = (r) => `threw ${r.threw}, stored ${r.stored}, kept length ${r.keptLength}`;
+      return {
+        ok,
+        warn: ok && over.stored,
+        detail: `${MAX_NOTE} characters: read back equal ${readBack}, in full in read ${readInFull}; ${MAX_NOTE + 1} by our tool refused with the length ${refused}; raw API, ${MAX_NOTE + 1}: ${raw(over)}; raw API, ${MAX_NOTE} visible with 10 emoji (length ${MAX_NOTE + 10}): ${raw(emoji)}`,
+      };
+    } finally {
+      if (componentId) await ctx.send(ctx.ClientQueryType.DELETE_COMPONENT, { componentId });
+      for (const id of new Set([shapeId, mainId])) if (id) await ctx.send(ctx.ClientQueryType.DELETE_SHAPE, { pageId, shapeId: id });
+    }
+  });
+
+export const indexChecks = Object.freeze({ gate, firstBuild, searchTime, memory, summary, write, kinds, lateChange, wait, lists, readOnly, card, noteLimit });

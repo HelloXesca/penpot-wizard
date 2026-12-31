@@ -1,14 +1,14 @@
 // SRS-8 AC-5: file system tools (vfs.js, skillFsTools.js, grepRunner.js, grep.js, glob.js).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { globToRegExp } from '../glob.js';
-import { grepFiles, MAX_GREP_LINE } from '../grep.js';
+import { cutLine, grepFiles, MAX_GREP_LINE } from '../grep.js';
 import { createSkillVfs, normalizeVfsPath, isSkillLoad } from '../vfs.js';
 import { createWorkerRunner, literalRunner, LITERAL_NOTICE, TIMEOUT_ERROR } from '../grepRunner.js';
 import { createSkillFsTools, MAX_RESULT_CHARS, NOT_AVAILABLE, SKILLS_ONLY_NOTE, MISSING_FILE_NOTE, NOTHING_SEARCHED, NARROWED_NO_MATCHES, notYetMessage, callingAgent } from '../../assets/tools/skillFsTools.js';
 import { LIBRARIES_REFUSED, PRIVACY_REFUSED } from '@/projectSearch/search';
 import { repairLegacySkillToolCall, skillCallSettings } from '../agentSkills.js';
 import { setProjectSearchOn } from '@/projectSearch/switch';
-import { assets, colour, component, sample, snapshot, source } from '@/projectSearch/__tests__/fixtures.js';
+import { assets, colour, component, member, sample, snapshot, source } from '@/projectSearch/__tests__/fixtures.js';
 import { ToolResponse, MessageSourceName } from '@/types/types';
 
 const skill = (name, files, scope = 'personal') => ({ id: `${scope}-${name}`, name, scope, files });
@@ -725,7 +725,8 @@ describe('SRS-23 AC-18: what glob lists, read opens and grep finds', () => {
     expect(project.provider.load).not.toHaveBeenCalled();
     const design = await gr.function({ pattern: 'Primary' }, by('a'));
     // SRS-23 FR-4.2: letter case is ignored in the design, so the token "color.action.primary" matches too.
-    expect(design.payload.results.map((x) => x.path)).toEqual(['/project/colors/Brand/Primary 500.md', '/project/tokens/light/color.action.primary.md']);
+    // D-17: the file first, then the connected libraries.
+    expect(design.payload.results.map((x) => x.path)).toEqual(['/project', '/libraries/Acme DS'].flatMap((root) => [`${root}/colors/Brand/Primary 500.md`, `${root}/tokens/light/color.action.primary.md`]));
   });
 
   it('SRS-23 AC-18 a grep glob that names /project searches it when there is no path', async () => {
@@ -748,8 +749,9 @@ describe('SRS-23 AC-7 (FR-4.2): words in notes and names', () => {
 
 describe('SRS-23 AC-8 (FR-1.3): the caps hold over project sources', () => {
   const colours = Array.from({ length: 300 }, (_, i) => colour(`id-${i}`, `${String(i).padStart(3, '0')} ${'q'.repeat(150)}`));
-  const long = component('long', 'Long', '', Array.from({ length: 900 }, (_, i) => `line ${i} ${'w'.repeat(100)}`).join('\n'));
-  const [glob, read, grep] = projectTools(snapshot([source('file', 'F', { colors: colours, components: [long] })]));
+  // A set of 900 members makes a long file; one note cannot (cut at 300 characters, D-9).
+  const long = Array.from({ length: 900 }, (_, i) => member(`m${i}`, 'long', 'Long', { n: String(i) }, `line ${i} ${'w'.repeat(100)}`));
+  const [glob, read, grep] = projectTools(snapshot([source('file', 'F', { colors: colours, components: long })]));
   const fits = (r) => expect(JSON.stringify(r).length).toBeLessThanOrEqual(MAX_RESULT_CHARS);
 
   it('SRS-23 AC-8 glob: fewer than 200 when they do not fit, with the rest counted', async () => {
@@ -877,7 +879,7 @@ describe('SRS-23 AC-8 (FR-1.3): an empty result over many libraries stays within
       expect(out.message).toMatch(/^No (files match|matches) in /);
       expect(out.message).toContain('left out');
     }
-  });
+  }, 20000); // 600 libraries take about 4 s, close to the default limit
 });
 
 describe('SRS-23 AC-18: a relative glob with a folder, under an absolute project path', () => {
@@ -897,3 +899,14 @@ describe('SRS-23 AC-18: a relative glob with a folder, under an absolute project
     expect(await find({ path: '/', glob: 'components/**' })).toEqual([]);
   });
 });
+
+describe('SRS-23 D-9: a long grep line shows the part with the match', () => {
+  it('SRS-23 D-9: shows the start, or the part around a match further on', () => {
+    const line = `${'a'.repeat(500)}needle${'b'.repeat(500)}`
+    const [hit] = grepFiles({ files: [{ path: 'p', text: line }], pattern: 'needle', outputMode: 'content' }).results
+    expect(hit.text).toBe(`…${'a'.repeat(100)}needle${'b'.repeat(194)}…`)
+    expect(cutLine(line, 300, /a/.exec(line))).toBe(`${'a'.repeat(300)}…`)
+    const end = `${'a'.repeat(500)}needle`
+    expect(cutLine(end, 300, /needle/.exec(end))).toBe(`…${'a'.repeat(294)}needle`)
+  })
+})

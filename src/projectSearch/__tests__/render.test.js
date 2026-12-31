@@ -100,3 +100,37 @@ describe('SRS-23 AC-9 (part, FR-1.4): overview and main groups', () => {
     expect(text).toContain('Read in part only: components')
   })
 })
+
+describe('SRS-23 D-9 (FR-1.9, AC-11): long component notes', () => {
+  const item = (note) => ({ type: 'component', id: 'c', name: 'Select', path: '', note });
+  const body = (note) => renderItem(item(note), 'F').trimEnd().split('\n').slice(2);
+  const line = (n) => `note length: ${n} characters. Only the first 300 are shown. An agent cannot save this note until it is 300 characters or fewer: tell the user.`;
+
+  it('shows 300 characters in full with no extra line', () => {
+    expect(body('a'.repeat(300))).toEqual([`note: ${'a'.repeat(300)}`]);
+    expect(renderItem(item('a'.repeat(300)), 'F', { whole: true })).toBe(renderItem(item('a'.repeat(300)), 'F'));
+  });
+
+  it('cuts 412 characters, says so and gives grep the whole note on the same line', () => {
+    const note = `${'a'.repeat(300)}${'b'.repeat(100)}\ndropdown123`;
+    expect(body(note)).toEqual([`note: ${'a'.repeat(300)}`, `  ${line(412)}`]);
+    const whole = renderItem(item(note), 'F', { whole: true }).trimEnd().split('\n').slice(2);
+    expect(whole).toEqual([`note: ${note.replace('\n', ' ')}`, `  ${line(412)}`]);
+  });
+
+  it('cuts a long note with line breaks and keeps further lines indented', () => {
+    expect(body(`one\ntwo ${'a'.repeat(400)}`)).toEqual(['note: one', `  two ${'a'.repeat(292)}`, `  ${line(408)}`]);
+  });
+
+  it('takes "too long" and the length from the stored note, invisible characters included', () => {
+    const note = `${'a'.repeat(299)}${'\u200B'.repeat(5)}`;
+    expect(body(note)).toEqual([`note: ${'a'.repeat(299)}`, '  The note has 304 characters. An agent cannot save this note until it is 300 characters or fewer: tell the user.']);
+  });
+
+  it('cuts the long note of a set member', () => {
+    const set = { type: 'component set', id: 's', name: 'Button', path: '', members: [{ id: 'm1', props: {}, note: 'z'.repeat(301) }, { id: 'm2', props: {}, note: 'short' }] };
+    const text = renderItem(set, 'F');
+    expect(text).toContain(`  note: ${'z'.repeat(300)}\n    ${line(301)}\n`);
+    expect(renderItem(set, 'F', { whole: true })).toContain(`  note: ${'z'.repeat(301)}\n    ${line(301)}\n`);
+  });
+});

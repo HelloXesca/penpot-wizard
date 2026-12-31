@@ -223,7 +223,19 @@ async function signals(pp, payload, now) {
     if (shape && marked(shape.name)) shape.remove();
     return okReply({ removed: !!shape });
   }
-  // The plugin data keys of the file and of its library (SRS-23 AC-12: nothing is written).
+  // A note written with the raw API to a marker component, past our limit (SRS-23 AC-11). Penpot
+  // counts in its own way; the reply holds what it kept, as a length.
+  if (payload.op === 'note') {
+    const comp = list(pp.library.local.components).find((c) => c.id === payload.componentId);
+    if (!comp || !marked(comp.name)) return { success: false, message: 'not a marker component' };
+    let threw = false;
+    try {
+      comp.annotation = payload.note;
+    } catch {
+      threw = true;
+    }
+    return okReply({ threw, stored: comp.annotation === payload.note, keptLength: (comp.annotation ?? '').length });
+  }
   if (payload.op === 'keys') {
     const keysOf = (holder) => list(attempt(() => holder.getPluginDataKeys(), [])).sort();
     return okReply({ file: keysOf(pp.currentFile), library: keysOf(pp.library.local) });

@@ -11,8 +11,12 @@ export const MAX_CONTEXT = 5;
 
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export function cutLine(line, max = MAX_GREP_LINE) {
-  return line.length > max ? `${line.slice(0, max)}…` : line;
+/** At most `max` characters of a line: its start, or the part around a match that ends further on. */
+export function cutLine(line, max = MAX_GREP_LINE, match = null) {
+  if (line.length <= max) return line;
+  const late = match && match.index + match[0].length > max;
+  const start = late ? Math.max(0, Math.min(match.index - Math.floor(max / 3), line.length - max)) : 0;
+  return `${start ? '…' : ''}${line.slice(start, start + max)}${start + max < line.length ? '…' : ''}`;
 }
 
 /**
@@ -59,7 +63,7 @@ export function grepFiles({ files, pattern, ignoreCase = false, literal = false,
           truncated = true;
           break;
         }
-        const entry = { path, line: i + 1, text: cutLine(lines[i]) };
+        const entry = { path, line: i + 1, text: cutLine(lines[i], MAX_GREP_LINE, re.exec(lines[i])) };
         if (ctx) {
           entry.before = lines.slice(Math.max(0, i - ctx), i).map((l) => cutLine(l));
           entry.after = lines.slice(i + 1, i + 1 + ctx).map((l) => cutLine(l));

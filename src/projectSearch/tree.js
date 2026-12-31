@@ -66,7 +66,10 @@ function sourceEntries(source, root) {
   const entries = items.map((x) => {
     const rel = `${paths.get(x.key)}.md`;
     const text = renderItem(x.item, source.name);
-    return { rel, path: `${root}/${rel}`, text, size: text.length, sourceKey: source.key, part: 'assets', id: x.item.id, type: x.item.type, name: x.item.name };
+    // D-9: `grep` searches long notes in full; `read` shows them cut.
+    const whole = renderItem(x.item, source.name, { whole: true });
+    const full = whole === text ? {} : { full: whole };
+    return { rel, path: `${root}/${rel}`, text, ...full, size: text.length, sourceKey: source.key, part: 'assets', id: x.item.id, type: x.item.type, name: x.item.name };
   });
   const counts = {};
   for (const e of entries) {
@@ -165,7 +168,7 @@ export function createProjectVfs(tree) {
       }
       files = files.filter((e) => re.test(!full ? e.path.split('/').at(-1) : inSource ? e.rel : e.path));
     }
-    return { ok: true, files: files.map((e) => ({ path: e.path, text: e.text, group: e.sourceKey })) };
+    return { ok: true, files: files.map((e) => ({ path: e.path, text: e.full ?? e.text, group: e.sourceKey })) };
   }
 
   return {

@@ -42,7 +42,7 @@ Measured or read from the code on 2026-12-24. Line references are to the code on
 - **Library tools match the start of a name.** `get-library` reads colours, typography, components, variants and a token summary, from this file or a connected library. It filters by the start of a path or name only, and returns up to 200 items per list (`src/plugin/api10/components.js`). A word in the middle of a name, or in a note, does not match.
 - **Unconnected libraries are listed, not read.** `get-available-libraries` lists shared libraries, including ones not connected.
 - **The file tree stops early.** The default limit is 2,000 nodes and 4,000 ms (`src/plugin/fileTreeHandlers.js:10`).
-- **Annotation length disagrees.** Our tool accepts 1,000 characters (`src/assets/tools/toolsComponents.js:36`). Penpot accepts 300. This was tested at runtime on 24 December 2026: writing 301 characters to a library component fails with an error, and nothing is stored (spike, S-C).
+- **Annotation length disagrees.** Our tool accepts 1,000 characters (`src/assets/tools/toolsComponents.js:36`). Penpot accepts 300. This was tested at runtime on 24 December 2026: writing 301 characters to a library component fails with an error, and nothing is stored (spike, S-C). Fixed in step 5.
 - **The Drawer is told to clone.** Its instructions say to clone components with `clone-shape` (`src/assets/agents/drawerAgent.js:69`). `place-component` exists but is not used for this. Fixing the instructions is part of the design-system work (see "Using the design system correctly" in the research doc), not this SRS.
 - **Two agents can read comments today.** Only the main wizard agent (`penpotWizardAgent.js`) and the web projects director (`webprojectsDirectorAgent.js`) list `list-comments`. The README already tells users that "the comments the agents read" go to their provider.
 - **The Modifier has no library tools.** `src/assets/agents/modifierAgent.js` does not list `get-library` or `place-component`.
@@ -116,7 +116,7 @@ Comments are in scope: all comments are indexed, including other people's (D-7).
   - **Folders:** a "/" in an asset's Penpot path, or in a token set name, makes a folder. Spaces around it are removed.
   - **Escaping:** in any other name (library, page, board, asset), "/" becomes `%2F`, "%" becomes `%25` and "~" becomes `%7E` (D-15: without this, a real name such as "Button ~1db3d0" can collide with the suffix below). "<" becomes `%3C`, so that names and folders cannot spell a block delimiter in a path. Control characters and invisible characters are written as `%XX` bytes too, so that no hidden text travels in a path. A single U+FE0F (the emoji mark) is left as it is; in a run of variation selectors it is written as bytes like the others. A name that is only "." or ".." gets `%2E` for each dot. An empty name, or a name of only spaces, becomes "Untitled". The file text shows the real name, without invisible characters.
   - **Same path twice:** when two items, or two libraries, would get the same path, all of them get " ~" and the last 6 characters of their id, for example `/libraries/Acme DS ~1db3d0/`. If those also match, the full id is used. The end of the id is used because Penpot ids made close together can start the same.
-- **FR-1.9 (what `read` returns)** `read` returns the item's file with line numbers, as `skill-read` does today. The first lines give the name, id, type and source. Then come the fields in FR-4.3 for that type, one per line, and for a screen its layers as an indented list. If the source is dirty, the answer says so, with the same words as FR-2.6. `grep` searches the same text that `read` returns, except for long notes (D-9). The file of a component set also lists the id of each of its components, with that component's variant values and note. Until step 5, notes are shown in full. For example:
+- **FR-1.9 (what `read` returns)** `read` returns the item's file with line numbers, as `skill-read` does today. The first lines give the name, id, type and source. Then come the fields in FR-4.3 for that type, one per line, and for a screen its layers as an indented list. If the source is dirty, the answer says so, with the same words as FR-2.6. `grep` searches the same text that `read` returns, except for long notes (D-9). The file of a component set also lists the id of each of its components, with that component's variant values and note. A note over 300 characters is cut in `read`, with its length (D-9); `grep` searches the note in full: the rest follows on the line where the cut is, so line numbers are those of `read`, and a long line in a `grep` answer shows the part around the match. For example:
 
 ```
 # Button
@@ -617,6 +617,15 @@ Covered in part only:
 - FR-2.6: the model does not tell "still being indexed" from "may be out of date", or give the age of a library check. All are dirty (AC-3, AC-13, AC-17).
 - FR-3.2: that an unconnected library is never read is checked by AC-5.
 
+Lean 4 model of the note limit: [`specs/lean/srs23/Srs23/Notes.lean`](../../../specs/lean/srs23/Srs23/Notes.lean), over lists of characters and any limit. That the JavaScript matches it is checked by `src/projectSearch/__tests__/notes.model.test.js` (random, 2,000 notes, seed 23).
+
+| Requirement | Theorem | What it states |
+|---|---|---|
+| D-9 | `shown_le`, `short_unchanged` | `read` shows no more than the limit, and a note within it as it is |
+| D-9 | `nothing_lost` | The shown part and the rest are the whole note |
+| D-9 | `never_cut_silently` | There is a rest, and so a "longer" line, exactly when the note is over the limit |
+| FR-4.1 | `refuse_iff` | A note is refused exactly when it is over the limit |
+
 ### 10.2 Not covered (not formalized)
 
 - FR-1.1 to FR-1.7, FR-1.9 and FR-1.10 (tool shape, old tool names, read-only, caps, counts per source, summary size, empty results, order, `read` output, where it runs): interface and size rules, not formalized. They are checked by AC-8, AC-9, AC-15, AC-16 and AC-18. FR-1.1 for `/skills` (part 1) is checked by `src/assets/__tests__/srs8.skills.integration.test.js` (old and new names, stream and generate) and `src/skills/__tests__/skillFs.test.js`. For `/project`, the tests are in `src/projectSearch/__tests__/`, `src/plugin/__tests__/projectAssets.test.js` and `src/skills/__tests__/skillFs.test.js`, AC-15 and AC-16 included. The `/libraries` parts of these are checked only with a fake library, because the plugin reads none yet (step 4).
@@ -631,7 +640,7 @@ Covered in part only:
 - FR-2.12: the model has the question, its three answers and "do not ask again". The card on the screen, the list of tools and Stop are not modelled (AC-19). The library lists never cause the card in the model, because they are not in it.
 - FR-3.3 (text is content, not instruction): checked by AC-10 and by review.
 - FR-3.4 (all agents see the same project content): the model has no per-agent rule for project content. Checked by AC-4.
-- FR-4.1 to FR-4.3: data formatting, matching and asset types, checked by AC-7, AC-11 and AC-15.
+- FR-4.1 to FR-4.3: data formatting, matching and asset types, checked by AC-7, AC-11 and AC-15. FR-4.1 and D-9 are covered in part by `Notes.lean` (§10.1). Not formalized: the count in UTF-16 units, moving the cut back by one unit when it would fall between the two halves of a surrogate pair (one emoji), invisible characters, the texts, how `grep` joins the rest to its line, and that Penpot itself refuses 301 characters.
 - FR-5.1 to FR-5.4: interface and wording. Unit tests: `src/projectSearch/__tests__/notices.test.js`, `src/components/Chat/ProjectSearch/__tests__/`, `src/stores/__tests__/srs23.turn.test.js`. By hand: AC-13 and AC-12.
 - FR-1.4 (the turn summary): a size and content rule, checked by `summary.test.js`, `turnContext.test.js`, `srs23.turn.test.js` and `INDEX-summary`.
 - FR-2.12, the card: `createGuard.test.js` and `ToolApproval.test.jsx`; in Penpot `CARD-create`.
@@ -717,6 +726,10 @@ Run of 31 December 2026, step 3 after the second review (Quint 0.33.0):
 - `index.model.test.js` (seed 23, 500 runs of 30 steps): passed.
 
 
+Step 5 (long notes), 31 December 2026:
+
+- `npm run test:formal:srs23` (20,000 samples, 30 steps): typecheck passed, `all_inv` had no violation, `lake build` built `Notes.lean`. The theorems hold for any length, on the model. The mutants and witnesses were not re-run.
+
 ## 11. Implementation notes
 
 Step 1 is in progress; step 2 is done; step 3 is built and project search is switched on, not yet run in Penpot. Build order:
@@ -760,5 +773,17 @@ Step 1 is in progress; step 2 is done; step 3 is built and project search is swi
    - AC-13 "counts up" (step 4), an edit by a second account, `contentrollback` in Penpot.
 4. Connected libraries with the turn-start check (FR-2.8, D-11) and the background read (FR-2.10, D-13), then screens and layers, and comments (D-7, D-14). Time the background read on a file with a few hundred comments: at about 0.2 s per thread, 6 at a time, 300 threads would reach the 10 s limit (an estimate), and then every answer about that file would be `partial`.
 5. Annotation limit change to 300 (FR-4.1) and existing long notes (D-9).
+
+   **Status, 31 December 2026, step 5 built, not run in Penpot or with a model. It is not done until `NOTE-limit` has run in Penpot.** `create-component` and `modify-component` refuse a note over 300 characters and change nothing, both in the tool's input check and in the plugin. `read` cuts a stored long note and `grep` searches all of it. Whether a note is too long, and the length stated, are those of the stored note. Tested with unit tests and the fake Penpot only: a stored long note cannot be made in Penpot. The E2E check `NOTE-limit` (group `srs23-index`) is written and passes on the fake; in Penpot it also records how Penpot counts emoji. The E2E build may hold its probes in up to 440 KB; the production limit stays 400 KB.
+
+   Decisions taken by the agents, to confirm: the length is counted as JavaScript does (UTF-16 units), so it is never looser than Penpot; a component with a stored long note can still be renamed or moved, and the answer says the note cannot be saved as it is; `get-library` still returns notes in full; the instructions block has no line about the limit, because it would pass the 400 characters of its first rule.
+
+   Draft texts, for the product owner's review (`src/projectSearch/notes.js`, `src/assets/tools/toolsComponents.js`):
+
+   - Refusal: "The note has N characters; Penpot accepts at most 300. Nothing was changed. Shorten it, or tell the user that it does not fit."
+   - In `read`: "note length: N characters. Only the first 300 are shown. An agent cannot save this note until it is 300 characters or fewer: tell the user."
+   - After a rename: "The note has N characters. An agent cannot save this note until it is 300 characters or fewer: tell the user."
+   - In `read`, when the stored note is over 300 but nothing is cut (invisible characters): the text "After a rename" below.
+   - Tool field: "Note shown in the component panel, at most 300 characters." (`create-component` adds: "Put other names for the component here, for example "Also called: dropdown".")
 
 Any implementation bigger than a few lines follows the four-role pattern in `CLAUDE.md`.
