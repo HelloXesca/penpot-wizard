@@ -56,10 +56,10 @@ The boards are made first, in one row to the right of everything on the page, 60
 More than ${MAX_SCREENS} screens: call it again with the rest when it has returned.
 `
 
-const childOutput = ({ status, boardId, layout = null, reason, report }) => ({
+const childOutput = ({ status, boardId, layout, reason, report }) => ({
   success: status === 'done',
   message: status === 'done' ? 'Done' : reason ?? 'Stopped',
-  payload: { status, boardId, layout, ...(reason && { reason }), ...(report && { report }) },
+  payload: { status, boardId, ...(layout !== undefined && { layout }), ...(reason && { reason }), ...(report && { report }) },
 })
 const closeChild = (childId, screen) => updateToolCall(childId, {
   state: screen.status === 'done' ? 'success' : 'error', output: childOutput(screen),

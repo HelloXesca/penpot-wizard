@@ -2,9 +2,7 @@ import { useState } from 'react'
 import {
   ChevronRightIcon,
   ArrowPathIcon,
-  CheckCircleIcon,
   XCircleIcon,
-  EllipsisHorizontalCircleIcon,
   ArrowDownTrayIcon,
   ArrowUpTrayIcon,
   RectangleStackIcon,
@@ -20,6 +18,9 @@ import PreviewImage from './PreviewImage'
 import ExportFileCards from './ExportFileCards'
 import GeneratedCodeBlocks from './GeneratedCodeBlocks'
 import { normalizeScriptOutput, scriptIntent } from './scriptCallHelpers'
+import BuildScreensProgress from './BuildScreensProgress'
+import { getStateDisplay } from './stateDisplay'
+import { BUILD_SCREENS_ID, SCREEN_CALL } from '@/utils/screenBuild'
 
 /**
  * Filters output to only include success, payload, and error fields
@@ -89,22 +90,6 @@ function formatData(data) {
 }
 
 /**
- * Gets the appropriate icon and color for tool call state
- */
-function getStateDisplay(state) {
-  switch (state) {
-    case 'started':
-      return { Icon: ArrowPathIcon, color: 'var(--foreground-secondary)', label: 'Running', spin: true }
-    case 'success':
-      return { Icon: CheckCircleIcon, color: '#51cf66', label: 'Done' }
-    case 'error':
-      return { Icon: XCircleIcon, color: '#ff6b6b', label: 'Failed' }
-    default:
-      return { Icon: EllipsisHorizontalCircleIcon, color: 'var(--foreground-secondary)', label: 'Pending' }
-  }
-}
-
-/**
  * Icon for the called tool: its category icon (same as Settings → Tools),
  * a person for a sub-agent call, a wrench otherwise.
  */
@@ -135,7 +120,9 @@ function ToolCallDetails({ toolCall, isNested = false, hiddenCalls, defaultOpen 
     filteredOutput.success === false
   const isScript = toolCall.toolName === 'run-script'
   const scriptOutput = isScript ? normalizeScriptOutput(toolCall.output) : null
-  const intent = isScript ? scriptIntent(toolCall.input) : null
+  // a screen's row of build-screens says which screen it is, where a script says what it does
+  const intent = isScript ? scriptIntent(toolCall.input)
+    : toolCall.toolName === SCREEN_CALL && toolCall.input?.screen ? { text: toolCall.input.screen } : null
   const effectiveState =
     toolCall.state === 'success' && (isOutputFailure || (scriptOutput && !scriptOutput.success))
       ? 'error'
@@ -198,6 +185,7 @@ function ToolCallDetails({ toolCall, isNested = false, hiddenCalls, defaultOpen 
         </span>
       </div>
 
+      {toolCall.toolName === BUILD_SCREENS_ID && <BuildScreensProgress toolCall={toolCall} />}
       {showPreview && <PreviewImage toolCallId={toolCall.toolCallId} />}
       {showFiles && <ExportFileCards toolCallId={toolCall.toolCallId} />}
       {showCode && <GeneratedCodeBlocks toolCallId={toolCall.toolCallId} />}
