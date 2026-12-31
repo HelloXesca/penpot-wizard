@@ -6,6 +6,13 @@ import { persist } from '@orama/plugin-data-persistence'
 
 vi.mock('@tensorflow/tfjs-backend-webgl', () => ({}))
 
+// true once anything imported ragUtils (SRS-34 FR-7.6)
+const ragUtils = vi.hoisted(() => ({ loaded: false }))
+vi.mock('@/utils/ragUtils', (original) => {
+  ragUtils.loaded = true
+  return original()
+})
+
 vi.mock('@orama/plugin-embeddings', () => ({
   pluginEmbeddings: vi.fn(async () => ({
     beforeSearch: async (_db, params) => {
@@ -91,6 +98,11 @@ describe('ragTools', () => {
     vi.restoreAllMocks()
   })
 
+  it('SRS-34 AC-12: importing the tools does not load the knowledge base code (FR-7.6)', () => {
+    expect(ragTools.map(t => t.id)).toEqual(['penpot-user-guide-rag', 'design-styles-rag'])
+    expect(ragUtils.loaded).toBe(false)
+  })
+
   describe('penpot-user-guide-rag', () => {
     it('returns ToolResponse with success, message and payload.results', async () => {
       const fileBuffer = await createMinimalOramaFixture()
@@ -115,6 +127,7 @@ describe('ragTools', () => {
       expect(response.payload).toHaveProperty('results')
       expect(response.payload.results).toBeInstanceOf(Array)
       expect(response.success).toBe(true)
+      expect(ragUtils.loaded).toBe(true)
       expect(response.payload.results.length).toBeGreaterThan(0)
 
       // Response must be JSON-serializable for AI SDK stream
