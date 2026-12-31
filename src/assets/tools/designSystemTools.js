@@ -2,7 +2,8 @@
 // bundle does not import this file.
 import { z } from 'zod';
 import { readHome } from '@/stores/dsHomeStore';
-import { familyPlace, homeText, HOME, placeWords } from '@/utils/dsHome';
+import { BUILDER_ID } from '@/stores/dsToolHooks';
+import { familyPlace, homeText, HOME, HOME_TEXTS, placeWords } from '@/utils/dsHome';
 import { cleanLine } from '@/utils/beautySuggestions';
 
 const UNREADABLE = 'Could not read the design system.';
@@ -10,8 +11,13 @@ const UNREADABLE = 'Could not read the design system.';
 const clean = (place) => ({ ...place, pageName: cleanLine(place.pageName), ...(place.boardName === null ? {} : { boardName: cleanLine(place.boardName) }) });
 
 /** Where the target is, and what to do to build there. */
-function directions(home, target, openPageId) {
+function directions(home, target, openPageId, builds) {
   const open = target.pageId === openPageId;
+  // only the Component Builder opens and creates the place; the others are not told to
+  if (!builds && !(home.exists && open)) {
+    const where = home.exists ? `It is on page ${target.pageName}.` : HOME_TEXTS.missing;
+    return ` ${where} The Component Builder opens or creates it when it builds.`;
+  }
   const goTo = `call open-page with pageId ${target.pageId}`;
   if (home.exists) return open ? ' It is on the open page.' : ` It is on page ${target.pageName}: ${goTo} first.`;
   if (!target.pageId) {
@@ -20,7 +26,8 @@ function directions(home, target, openPageId) {
   return ` The page exists; ${open ? '' : `${goTo}, then `}create a board named ${HOME.board} on it.`;
 }
 
-export async function runGetDesignSystemHome({ family } = {}) {
+export async function runGetDesignSystemHome({ family } = {}, options) {
+  const builds = options?.experimental_context?.delegationChain?.at(-1) === BUILDER_ID;
   const state = await readHome();
   if (state.status !== 'ready') return { success: false, message: UNREADABLE, payload: { error: UNREADABLE } };
   const { home, units, openPageId } = state;
@@ -34,7 +41,7 @@ export async function runGetDesignSystemHome({ family } = {}) {
   }
   return {
     success: true,
-    message: `${cleanLine(homeText(home))}.${which}${directions(home, target, openPageId)}`,
+    message: `${cleanLine(homeText(home))}.${which}${directions(home, target, openPageId, builds)}`,
     payload: { reason: home.reason, exists: home.exists, places, target, openPageId, documentation: home.documentation },
   };
 }

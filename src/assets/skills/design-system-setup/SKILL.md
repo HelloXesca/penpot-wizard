@@ -20,13 +20,13 @@ Look first, show a plan and wait for a yes, then build in this order. Each layer
 - Light and dark
 - Files
 
+Only the agent that talks to the user asks about a plan and waits. A called agent carries out what its caller sent and uses the design system that exists. When you call one, send the approved plan and say it was approved.
+
 ## Look first
 
 Before you create anything, read the file: `get-library` (this file, and each connected library you know by id), `get-tokens-sets` and `get-design-system-home`. If a system exists, say so ("This file already uses Acme DS.") and ask: extend it, start a new one, or stop. An existing file keeps the token names it has.
 
 ## Plan first
-
-Only the agent that talks to the user waits for a yes to a plan; a called agent returns the plan, or carries out what its caller already had approved.
 
 Show a short plan and wait for a yes: style, colors, text styles, scales, modes, components, and where it all goes (the home that `get-design-system-home` names). Ask for the size. Starter: one brand and one neutral ramp, status colors, 7 text styles, spacing, radii and 5 components (Button, Input, Card, Badge, Avatar). Full: everything in this skill, with the sizes of [steps.md](steps.md). For a system made from existing screens, see [from-existing.md](from-existing.md). Grouping components by atomic design is an offer, never a rule: [atomic-design.md](atomic-design.md).
 

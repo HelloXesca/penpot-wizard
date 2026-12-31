@@ -206,7 +206,25 @@ describe('SRS-25 AC-4, AC-6: the home and token names', () => {
 
   it('AC-4: it is told to open the page first and never to make a second board', () => {
     expect(builder).toContain('call the open-page tool (not from a script) with that pageId first')
+    expect(builder).toContain('create it with the create-page and create-board tools (create-page not from a script)')
     expect(builder).toContain('Never create a second COMPONENTS board')
+  })
+
+  it('AC-4 (FR-1.6): nothing is opened or created before there is a component to make', () => {
+    expect(builder).toContain('First do the search of step 2: open and create nothing until there is a component to make.')
+  })
+
+  it('AC-4: a home that is a whole page takes the components directly', () => {
+    expect(builder).toContain('(parentId: the home board; none when the home is a whole page)')
+    expect(builder).toContain('Run check-layout on the home board (on the new components when the home is a whole page)')
+    expect(builder).toContain('render-preview once on the same')
+  })
+
+  it('AC-6 (FR-2.2, FR-2.3): the Designer always follows the setup skill and builds in one call', () => {
+    expect(designerAgent.system).toContain('Then follow the design-system-setup skill, also in an empty file: look first, plan and size.')
+    expect(designerAgent.system).toContain('3. Call create-design-system once, with the colors, text styles, token sets and themes of the plan')
+    expect(designerAgent.system).not.toContain('Call create-tokens-set with tokens')
+    expect(designerAgent.toolIds).toContain('create-design-system')
   })
 
   it('AC-6 (FR-2.5): every token name in the Designer prompt has the form of the setup skill', () => {
