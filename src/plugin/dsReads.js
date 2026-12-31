@@ -12,6 +12,7 @@ const MAX_BOARDS = 200;
 const MAX_CHILDREN = 2000;
 const NAMED = /^\s*(components|documentation|design system)\s*$/i;
 let reading = null; // the list and the top layers already sent, kept between the steps
+const readings = {}; // one per caller: the panel, the audit and the baseline can be between steps at once
 
 // asked once per layer: its board and its page both count it
 const isUnit = (s) => (reading.kinds[s.id] ??= !!(s.isVariantContainer?.() || s.isComponentMainInstance?.()));
@@ -84,8 +85,8 @@ function itemOf(c, tops) {
   return item;
 }
 
-function places({ from, workMs = 12 }) {
-  if (!from || !reading) reading = { all: allComponents(pp().library.local), entries: new Map(), kinds: {}, layers: 0 };
+function places({ from, workMs = 12, by }) {
+  reading = (from && readings[by]) || { all: allComponents(pp().library.local), entries: new Map(), kinds: {}, layers: 0 };
   const { all } = reading;
   const items = [];
   const tops = [];
@@ -93,7 +94,7 @@ function places({ from, workMs = 12 }) {
   let next = from || 0;
   while (next < all.length && (!items.length || Date.now() - start < workMs)) items.push(itemOf(all[next++], tops));
   const payload = { items, tops, next: next < all.length ? next : null, layers: reading.layers };
-  if (payload.next === null) reading = null;
+  readings[by] = payload.next === null ? null : reading;
   return ok('', payload);
 }
 
@@ -147,11 +148,7 @@ export function takeDsBaseline(maxMs = 300) {
     () => { b.extras = extras(); },
     () => { b.errors = Array.from(pp().currentFile.validate() ?? [], ({ code, hint, shapeId, pageId }) => ({ code, hint, shapeId, pageId })); },
     () => { b.home = home().payload; },
-    () => {
-      const kept = reading; // the panel can be in the middle of its own steps
-      b.places = places({ workMs: maxMs - (Date.now() - start) }).payload;
-      reading = kept;
-    },
+    () => { b.places = places({ workMs: maxMs - (Date.now() - start), by: 'baseline' }).payload; },
   ];
   try {
     for (const step of steps) if (Date.now() - start < maxMs) step();
