@@ -2,14 +2,16 @@
 
 **Document ID:** SRS-34
 **Title:** Less waiting between the message and the finished screens
-**Version:** 0.5
+**Version:** 0.6
 **Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3)
+**Phase 1 (FR-2 to FR-4):** built. Unit and component tests, the model test of FR-4 and both builds pass. **Not yet tried in Penpot**: AC-5 and AC-8 are open, no time or cost has been measured, and which of FR-2 to FR-4 are kept (NFR-6) is not decided. The new texts are drafts for the product owner (FR-2, FR-3)
 **Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Tried in Penpot on 2026-12-31: AC-13 passes and the gain is clear for the first search of a session (§10, NFR-6), so the phase is kept
+**Changed in 0.6:** phase 1 as built (§2.2, FR-2 to FR-4, §5, §7 to §10)
 **Changed in 0.5:** the baseline and the answer to D-10 (§10); the record also lists the calls in order (§2.2); three free or cheap measurements of the panel (§2.2, §10)
 **Changed in 0.4:** what `agent-run` records and how the four prompts are kept (§2.2, FR-1); the order of the runs and the name of the test page (FR-1.3); columns of §10
 **Changed in 0.3:** the estimate for ten screens now covers every improvement, also workers and provider settings (§4); a test of scripts on full pages (S-9)
 **Changed in 0.2:** what other projects do with decision models and what we tried ourselves (§2.3, §2.4), fixes without the model (FR-9), edits by goal (FR-10), fast edits (FR-11), and a list of later ideas (§6.3). FR-2 to FR-8 are unchanged
-**Last updated:** 2026-12-30
+**Last updated:** 2026-12-31
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (code mode), SRS-6 (delegation), SRS-10 (pages, tool lists), SRS-12 (selection, clean names), SRS-14 (token records), SRS-15 and SRS-17 (page check and its fixes), SRS-16 and SRS-20 (decision model and its settings)
 **Will amend, when built:** SRS-3 (time limit of a waiting script), SRS-6 (a second tool that delegates), SRS-10 FR-14 (tool lists), SRS-15 FR-5.6 (a second button), SRS-16 FR-1 and NFR-6 (a request without a picture, with shape names), SRS-20 FR-9 (a new switch), SRS-33 AC-3 (the greeting)
@@ -38,7 +40,7 @@ The runs of 18 December are older than several fixes (Drawer in code mode, no de
 
 ### 2.2 What the code does today
 
-- **Greeting.** Every new chat sends a hidden message that asks the model to greet (`src/stores/conversationActionsStore.js:85`, `:152`). The user cannot send until it ends (`Footer.jsx:75`). Every built-in agent has a written `greeting`, and nothing uses it. The hidden message also stays in the history sent with later messages.
+- **Greeting.** A new chat shows the agent's written `greeting` with no model call (FR-2). Before phase 1, every new chat sent a hidden message that asked the model to greet, and the user could not send until it ended. Chats from then still hold that message and send it with later messages.
 - **Request size.** Characters of instructions and tool schemas per request, counted on 30 December with the code engine available. Tokens are characters / 4, not the provider's count.
 
 | Agent | Tools | Characters | About tokens |
@@ -57,7 +59,7 @@ The runs of 18 December are older than several fixes (Drawer in code mode, no de
 - **Scripts.** One script runs at a time. A second one waits 5 s and is then refused with `Busy` (`src/codeMode/config.js:48`, `src/codeMode/runScript.js`).
 - **Text.** Until FR-4, every piece of streamed text redraws the whole answer (`src/utils/streamingMessageUtils.js`); FR-4.1 to FR-4.6 now limit this. A new message redraws every message (`MessageHistory.jsx`).
 - **Knowledge base (before phase 4; FR-7 changes this).** Two searches at once load the same guide twice. Each of the two guides loads its own copy of the search model (`src/utils/ragUtils.js`). Files are unpacked with `pako`; the browser's `DecompressionStream` took 44 to 54 ms against 99 to 121 ms (Chromium in a container, 5 runs per file).
-- **Measuring.** Every `agent-run` reply of the E2E build has `speed`, one record of the first turn (`src/e2e/speedRecord.js`): the values of FR-1.1, and the number of shapes at the top of the page before and after. A speed run starts only when the page probe answers and the page's name starts with `E2E-speed`; C also needs the board "1 Dashboard", and is refused with `clean`. With `speed: 'A'` to `'D'` the reply is `{ ok, speed }` only, so it holds no message or design content, and the run is kept in the browser (last 60). `speed-summary` gives the median, every value and a line for §10; `speed-clear` empties the list. The record also lists every call in order: tool, agent, start, end, size of the script and number of shapes it made, so the share of checks and repairs can be worked out. Three trial steps in `src/e2e/panelTimings.js` measure the panel: `panel-stream` (T7), `panel-chat` (T8) and `panel-greeting`. `speed-spike` checks the probe, the script queue and D's screen without a model.
+- **Measuring.** Every `agent-run` reply of the E2E build has `speed`, one record of the first turn (`src/e2e/speedRecord.js`): the values of FR-1.1, and the number of shapes at the top of the page before and after. A speed run starts only when the page probe answers and the page's name starts with `E2E-speed`; C also needs the board "1 Dashboard", and is refused with `clean`. With `speed: 'A'` to `'D'` the reply is `{ ok, speed }` only, so it holds no message or design content, and the run is kept in the browser (last 60). `speed-summary` gives the median, every value and a line for §10; `speed-clear` empties the list. The record also lists every call in order: tool, agent, start, end, size of the script and number of shapes it made, so the share of checks and repairs can be worked out. Four trial steps in `src/e2e/panelTimings.js` measure the panel: `panel-stream` (T7, also the number of draws and the usual time between them), `panel-chat` (T8), `panel-greeting` (also the number of answers started) and `panel-summary` (the page block of FR-3: time and counts). `speed-spike` checks the probe, the script queue and D's screen without a model.
 
 ### 2.3 What other projects do with decision models
 
@@ -171,15 +173,46 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 - **FR-2.4** The greeting has no cost entry. It is saved by the same rules as any message (SRS-33).
 - **FR-2.5** Chats saved before this change open as before.
 
+**Built.** `src/utils/greeting.js` and `createNewConversation`.
+
+- The greeting is stored with `greeting: true` and is **not sent to the model**: some providers refuse a chat that starts with an assistant message, and it costs no tokens. The model therefore does not know that it greeted.
+- It counts as one message (before, the hidden request and the answer counted as two), so the title of a chat can come one message later.
+- No turn starts: no checkpoint, no skills, no project summary (SRS-23) and no usage record.
+- **Drafts for the owner's review:** the nine `greeting.en` texts in `src/assets/agents/*Agent.js`, which the user now sees as they are, and `I'm {name}. What would you like to do?`.
+
 ### FR-3: Page summary
 
-- **FR-3.1** A message to an agent that draws starts with a `<penpot-page>` block, so that the agent does not have to inspect the page first. This also applies to work given to a sub-agent, with a new summary each time.
+- **FR-3.1** A message to an agent that draws carries a `<penpot-page>` block, so that the agent does not have to inspect the page first. This also applies to work given to a sub-agent, with a new summary each time.
 - **FR-3.2** Content: page name and id; up to 20 top-level boards with name, id, position and size, and how many more there are; the free place for a new board; up to 10 active token sets by name.
-- **FR-3.3** The free place is 200 px to the right of everything at the top level of the page, at the height of the highest top-level board. On an empty page it is 0, 0.
+- **FR-3.3** The free place is 200 px to the right of everything at the top level of the page, at the height of the highest top-level board (of the highest shape when there is no board). On an empty page it is 0, 0.
 - **FR-3.4** Names are data. They are cleaned like the names in the selection block (SRS-12 FR-5.2), and the common instructions say so.
 - **FR-3.5** Only the top level of the open page is read. After 300 ms without an answer the message goes without a summary; it never holds up the chat.
 - **FR-3.6** The block belongs to the newest message only. It is not stored and not shown to the user. It is never put in the instructions, so the start of the request stays the same for the provider's cache.
 - **FR-3.7** The Drawer's prompt says to use the summary and not to inspect the page before building.
+
+**Built.** `src/plugin/pageSummary.js` (the read), `src/utils/pageSummary.js` (the text and who gets it).
+
+- The block goes where SRS-23's project summary goes (`src/utils/turnContext.js`): after the text of the newest message when that is the user's, else (handoff, automatic review) in a user message of its own. Never in a system message.
+- It is read anew for every stream: each user turn, each handoff, the review and each sub-agent. It is not part of the turn context that sub-agents receive. A Stop during the read ends the turn with no model call.
+- "An agent that draws" is one with a tool that puts something on the page: a `create-` or `modify-` tool, `clone-shape`, `place-component`, `group-shapes`, `apply-tokens`, `draw-icon`, `generate-image` or `set-image-from-url`. Of the built-in agents, all but the Planner.
+- A turned shape counts with its bounds for the free place.
+- Size: the production `plugin.js` went from 379.4 to 380.3 KB (limit 400). The E2E test build was 39 bytes under 400 KB before and is 400.9 KB now, so **its** limit was raised to 420 KB (`scripts/buildE2E.js`); it is never shipped.
+- The Modifier's prompt also says to take ids from the selection or page block when they are enough. The block lists only top-level boards, so an edit inside a board still needs a read.
+
+**Drafts for the owner's review.** The block (model-facing, not shown to the user):
+
+```
+<penpot-page name="Home" id="…">
+The open page when this message was sent. It may have changed since: read a shape before you change it.
+Top-level boards (20 of 23):
+- "1 Dashboard" (id …) at 0, 0, size 390 x 844
+and 3 more boards
+Free place for a new board: x 1640, y 0
+Active token sets: "Core", "Brand" and 2 more
+</penpot-page>
+```
+
+With no board the list is the line `No boards.`, and with no active token set that line is left out. The prompt texts are the `<page>` part of the common instructions (`agentsTools.js`), workflow step 1 of the Drawer, and the first tool rule and workflow step 1 of the Modifier.
 
 ### FR-4: Smooth chat
 
@@ -396,7 +429,11 @@ Also an estimate:
 - **More calls run when the user presses Stop**, so more tokens may be lost.
 - **Undo.** Each script is its own undo step, so scripts of different screens alternate in the history.
 - **If the user changes page during a build**, writes are refused by the check of SRS-10 FR-2.6, as today.
-- **The summary can be old** when the user edits during a turn.
+- **The summary can be old** when the user edits during a turn, or another agent draws.
+- **The greeting is not in the model's history**, so a reply to a question in it ("What do you need?") reaches the model without the question.
+- **The page block changes the newest message only**, so in the next turn the provider's cache ends there, as with SRS-23's summary. It adds up to about 550 tokens to each request of an agent that draws (estimate from its largest size; not measured).
+- **The block does not stop a read.** The reading tools are still there; AC-5 measures whether the model uses them.
+- **While an answer streams**, a link or footnote defined in another block shows as plain text until the answer ends (FR-4).
 - **The greeting is in English only**, and always the same text.
 - **Code mode may be worse for small edits**, because a script is longer than one tool call. FR-6.3 checks it.
 - **The copy is not Penpot.** It does not model auto layout, text that wraps again, or constraints. FR-9.6 checks the real page, and S-7 measures how often the two differ.
@@ -511,12 +548,12 @@ Test titles carry `SRS-34 AC-n`.
 |---|---|---|---|
 | AC-1 | `agent-run` returns every value of FR-1.1, also for shapes drawn by a script; the records hold no content; a production build has no recording code | FR-1.1, FR-1.4 | Unit tests (`agentRun.test.js`, `commandChannel.test.js`, `speedRecord.test.js`, `speedPrompts.test.js`, `scriptTimings.test.js`, `e2eSrs34Probe.test.js`), search in the build (`seedNotInBundle.test.js`) |
 | AC-2 | §10 has the baseline: 4 prompts, 3 runs each. **Met on 2026-12-30** | FR-1.2, FR-1.3 | Runs in Penpot |
-| AC-3 | A new chat shows the greeting with no model call, no hidden message and no cost entry; the user can send at once; old chats open | FR-2 | Unit and component tests |
-| AC-4 | The page block has the limits, the cleaned names and the free place of FR-3; it is missing after 300 ms; it is not stored and not in the instructions | FR-3 | Unit tests |
-| AC-5 | In the runs of A after phase 1, the first tool call is not an inspection of the page | FR-3.7 | Runs in Penpot |
+| AC-3 | A new chat shows the greeting with no model call, no hidden message and no cost entry; the user can send at once; old chats open | FR-2 | Unit and component tests. **Passes:** `srs34.greeting.test.jsx`. Not yet seen in Penpot |
+| AC-4 | The page block has the limits, the cleaned names and the free place of FR-3; it is missing after 300 ms; it is not stored and not in the instructions | FR-3 | Unit tests. **Passes:** `plugin/__tests__/pageSummary.test.js`, `utils/__tests__/pageSummary.test.js`, `srs34.pageSummary.turn.test.js` (made-up page and plugin; not yet read from a real page) |
+| AC-5 | In the runs of A after phase 1, the first tool call is not an inspection of the page | FR-3.7 | Runs in Penpot. **Not run yet** |
 | AC-6 | With fake timers: draws per interval, all text drawn at the end, after Stop, error and handoff, text before a tool call, no late draw | FR-4.1 to FR-4.6 | Unit tests. **Passes:** `streamUpdates.test.js`, `streamingMessageUtils.updates.test.js`, `streamUpdates.model.test.js` |
 | AC-7 | A new message in a chat of 120 formats one message | FR-4.7 | Component test. **Passes:** `MessageHistory.memo.test.jsx` (also with a search notice in the chat), `MessageItem.test.jsx` |
-| AC-8 | NFR-2 is met | NFR-2 | T7 and T8 again |
+| AC-8 | NFR-2 is met | NFR-2 | T7 and T8 again. **Not run yet** |
 | AC-9 | `ui` gives the same shapes in both engines; positions, icon size, errors and the frozen object are tested; the sandbox security tests pass with `ui` | FR-5 | Unit and security tests |
 | AC-10 | Every built-in agent is within 60,000 characters | FR-6.2 | Unit test |
 | AC-11 | The quality gate of Modifier and ComponentBuilder is recorded | FR-6.3 | Runs in Penpot, product owner |
@@ -542,7 +579,7 @@ Test titles carry `SRS-34 AC-n`.
 | Phase | Files |
 |---|---|
 | 0 | `src/e2e/agentRun.js`, `src/e2e/E2EPanel.jsx`, `src/e2e/commandChannel.js`; new `src/e2e/speedPrompts.js`, `speedRecord.js`, `scriptTimings.js`, `panelTimings.js`, new `src/plugin/e2eSrs34Probe.js`; `src/plugin/plugin.js`, `src/codeMode/runScript.js` (both only in the E2E build) |
-| 1 | `src/stores/conversationActionsStore.js`, `StartPage.jsx`; new `src/utils/pageSummary.js` and a plugin handler; `src/utils/agentUtils.js`; new `src/utils/streamUpdates.js`, `src/utils/streamingMessageUtils.js`; `MessageHistory.jsx`; `drawerAgent.js`; `scripts/checkSrs34Mutants.js` |
+| 1 | `src/stores/conversationActionsStore.js`, `src/utils/messagesForAgentUtils.js`, new `src/utils/greeting.js`; new `src/plugin/pageSummary.js` and `src/utils/pageSummary.js`; `src/plugin/plugin.js`, `src/utils/agentUtils.js`; `agentsTools.js`, `drawerAgent.js`, `modifierAgent.js`; new `src/utils/streamUpdates.js` and `markdownBlocks.js`, `src/utils/streamingMessageUtils.js`; `MessageHistory.jsx`, new `MessageItem.jsx`, `SafeMarkdown.jsx`, `StreamingMessageView.jsx`; `src/e2e/panelTimings.js`; `scripts/checkSrs34Mutants.js`, `scripts/buildE2E.js` |
 | 2 | New `src/plugin/script/scriptUi.js`; `quickjsPrelude.js`; `src/codeMode/prompt.js`; `modifierAgent.js`, `componentBuilderAgent.js` |
 | 3 | New `src/assets/tools/buildScreensTool.js` and a plugin handler; `src/codeMode/runScript.js`; the two directors; the tool call view |
 | 4 | `src/utils/ragUtils.js`, `src/assets/tools/ragTools.js`, `src/main.jsx`; new `src/utils/searchModelCache.js`, `src/utils/ragWarmUp.js`, `scripts/checkStartBundle.js` (in `build`); new `src/e2e/ragTrial.js` (only in the E2E build); `specs/quint/srs34_search_model.qnt` |
@@ -634,6 +671,8 @@ npm run test:formal:srs34
 `npm run check:traceability` covers only SRS-3, so it is no evidence for SRS-34.
 
 ## 10. Results
+
+**After phase 1: not measured yet.** To be run in Penpot: the panel steps (`panel-greeting`, `panel-summary`, `panel-stream`, `panel-chat`) on the build before and after, A, C and D three times each (AC-5: the first tool call of A), and the NFR-6 answer for FR-2, FR-3, FR-4 and, on its own, the block formatting of FR-4. Speed, cost and quality of phase 1 are therefore not known.
 
 Filled in by FR-1.3. The baseline was run on 2026-12-30; the older trial runs are at the end.
 
