@@ -18,6 +18,7 @@ import { getToolsByIds } from '@/stores/toolsStore';
 import { createCodeModeTools } from '@/assets/tools/codeModeTools';
 import { resolveAgentToolset, selectApiTools, RUN_SCRIPT_ID, DESCRIBE_API_ID } from '@/codeMode/agentMode';
 import { buildCodeModePrompt } from '@/codeMode/prompt';
+import { getsUi } from '@/codeMode/uiHelpers';
 import { resolveCodeModeConfig } from '@/codeMode/config';
 import { $codeModeStatus } from '@/codeMode/status';
 import { createProbeRetry } from '@/codeMode/probeRetry';
@@ -134,7 +135,7 @@ export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
   if (agent.reuseFirst) instructions += '\n' + reuseInstructions({ searchOn: projectSearchOn() });
 
   if (toolset.codeToolsEnabled) {
-    for (const def of createCodeModeTools({ codeMode: agent.codeMode })) {
+    for (const def of createCodeModeTools({ codeMode: agent.codeMode, ui: getsUi(agent) })) {
       if (!toolset.toolIds.includes(def.id)) continue;
       tools[def.id] = tool({
         description: def.description,

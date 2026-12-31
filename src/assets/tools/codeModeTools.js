@@ -1,7 +1,7 @@
 // Code-mode tools: `run-script` and `describe-api` (SRS-3 FR-1.1, FR-3.1, FR-3.2, FR-4.5, AC-8).
 //
 // createCodeModeTools(agentCtx?) -> [runScriptDef, describeApiDef]   (registry-shaped definitions)
-//   agentCtx = { codeMode?: agent.codeMode config }
+//   agentCtx = { codeMode?: agent.codeMode config, ui?: scripts and docs have the `ui` helpers }
 //   execute (`function`) takes (args, options) like every tool here; `options.abortSignal` (AI SDK)
 //   is forwarded to runScript, which never throws.
 //
@@ -51,6 +51,7 @@ function engineConfig(codeMode) {
 
 export function createCodeModeTools(agentCtx = {}) {
   const codeMode = agentCtx?.codeMode;
+  const ui = agentCtx?.ui === true;
 
   const runScriptTool = {
     id: RUN_SCRIPT_ID,
@@ -71,6 +72,7 @@ export function createCodeModeTools(agentCtx = {}) {
         code: input?.code,
         onError: input?.onError,
         agentCodeMode: config,
+        ui,
         signal: options?.abortSignal,
         toolCallId: options?.toolCallId,
         deps: { apiFnNames },

@@ -50,7 +50,8 @@ export function createFakePenpot10(options = {}) {
   const flags = { throwValidationErrors: false, naturalChildOrdering: false };
   let seq = 0;
   let clock = Date.UTC(2026, 11, 19, 10, 0, 0);
-  const nextId = (p) => `${p}-${++seq}`;
+  // options.uuids: ids the tool schemas accept, as Penpot's are
+  const nextId = (p) => (options.uuids ? `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}` : `${p}-${++seq}`);
   const note = (n) => calls.push(n);
   const user = Object.freeze({ id: 'user-me', name: 'Me', color: '#FF0000', avatarUrl: 'https://x/a.png', sessionId: 's-me' });
   const otherUser = Object.freeze({ id: 'user-other', name: 'Other', color: '#00FF00', avatarUrl: 'https://x/b.png', sessionId: 's-o' });
@@ -234,11 +235,16 @@ export function createFakePenpot10(options = {}) {
       get variants() { const s = sets.get(rec.variantSetId); return s ? variantsView(s) : null; },
       addRulerGuide(orientation, value) { const g = rulerGuide(rec.rulerGuides, orientation, value, view(rec.id)); return g; },
       removeRulerGuide(g) { rec.rulerGuides = rec.rulerGuides.filter((x) => x !== g); },
+      addFlexLayout() { note('board.addFlexLayout'); rec.flex = {}; return layoutView(rec, 'flex'); },
       // texts
       getRange(start, end) { return { shape: view(rec.id), start, end, __textId: rec.id }; },
       applyTypography(t) { note('text.applyTypography'); if (writable(rec)) applyTypo(rec, t); },
     };
     const v = new Proxy(methods, {
+      // options.relative: the values are also seen by `key in shape`, as Penpot's getters are
+      has(target, key) {
+        return key in target || (options.relative && ['x', 'y', 'width', 'height', 'name'].includes(key));
+      },
       get(target, key) {
         if (key === 'id') return rec.id;
         if (key === 'type') return rec.type === 'rect' ? 'rectangle' : rec.type;
@@ -255,6 +261,11 @@ export function createFakePenpot10(options = {}) {
         note(`set:${String(key)}`);
         if (!writable(rec)) return true; // S-2: ignored without an error
         if (key === 'name' && typeof value !== 'string') return true;
+        // options.relative: parentX and parentY move the shape, as Penpot's do
+        if (options.relative && (key === 'parentX' || key === 'parentY')) {
+          const axis = key === 'parentX' ? 'x' : 'y';
+          rec[axis] = (records.get(rec.parentId)?.[axis] ?? 0) + value;
+        }
         rec[key] = Array.isArray(value) ? value.map((x) => (x && typeof x === 'object' ? { ...x } : x)) : value;
         return true;
       },

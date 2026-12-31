@@ -24,6 +24,7 @@ export const CREATED_SHAPE_PAYLOAD_KEYS = {
   'create-boolean': ['shape'],
   'clone-shape': ['shape'],
   'group-shapes': ['group'],
+  'import-svg': ['shape'], // ui.icon draws with it (SRS-34 FR-5.3)
 };
 
 // Query tools not useful in scripts.
