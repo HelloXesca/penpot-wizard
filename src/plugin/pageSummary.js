@@ -23,7 +23,7 @@ export function freePlace(shapes) {
 }
 
 // a turned shape covers what its bounds say, not its own x, y, width and height
-const box = (s) => {
+export const box = (s) => {
   const { x, y, width, height } = s.rotation % 180 ? s.bounds : s
   return { type: s.type, x, y, width, height }
 }

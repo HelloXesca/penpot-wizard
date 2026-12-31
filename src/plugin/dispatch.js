@@ -48,6 +48,7 @@ import { handleReadProjectAssets } from './projectAssets';
 import { handleLibraryCheck } from './projectLibraries';
 import { handleScreensRead } from './projectScreens';
 import { handleCommentsRead } from './projectComments';
+import { handleScreenBoards } from './screenBoards';
 import { handleGetFileSkills, handleWriteFileSkill, handleDeleteFileSkill } from './skillHandlers';
 import { handleProbeLibrarySkills } from './e2eLibraryProbe';
 import { API10_HANDLERS } from './api10';
@@ -96,6 +97,9 @@ async function dispatchLegacy(type, payload) {
 
     case ClientQueryType.DELETE_FILE_SKILL:
       return handleDeleteFileSkill(payload);
+
+    case ClientQueryType.SCREEN_BOARDS:
+      return handleScreenBoards(payload);
 
     case ClientQueryType.DRAW_SHAPE:
       return handleDrawShape(payload);

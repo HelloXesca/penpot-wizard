@@ -7,6 +7,7 @@ const write = { pageWrite: true, undo: true };
 
 export const LEGACY_GATE = Object.freeze({
   [T.DRAW_SHAPE]: write,
+  [T.SCREEN_BOARDS]: write,
   [T.CREATE_SHAPE_FROM_SVG]: write,
   [T.CREATE_GROUP]: write,
   [T.MODIFY_BOARD]: write,

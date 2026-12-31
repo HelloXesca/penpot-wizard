@@ -31,6 +31,7 @@ export const ClientQueryType = {
   GET_SELECTION: 'GET_SELECTION',
   // SRS-34 FR-3: the open page in short, for the block on the newest message (answered by plugin.js)
   PAGE_SUMMARY: 'PAGE_SUMMARY',
+  SCREEN_BOARDS: 'SCREEN_BOARDS', // SRS-34 FR-8.2
   GET_SHAPE: 'GET_SHAPE',
   GET_FONTS: 'GET_FONTS',
   CHECK_LAYOUT: 'CHECK_LAYOUT',
