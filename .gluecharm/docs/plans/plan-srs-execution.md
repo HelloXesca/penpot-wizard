@@ -68,7 +68,7 @@ flowchart TD
     B5a --> B5b
   end
 
-  S6["Stage 6: one at a time<br/>Repair round for SRS-34 phases 3 and 5<br/>'Later' items of SRS-26, then SRS-25<br/>Website: pages of the new rules<br/>SRS-35: changelog page, then its posts"]
+  S6["Stage 6: one at a time<br/>Repair round for SRS-34 phases 2, 3 and 5<br/>'Later' items of SRS-26, then SRS-25<br/>Website: pages of the new rules<br/>SRS-35: changelog page, then its posts"]
   S7["Stage 7: ALONE<br/>Full retest of develop, final fixes, test guide"]
 
   S0 --> ST1 --> S2 --> ST3 --> A4a --> ST4 --> A5a --> ST5 --> S6 --> S7
@@ -152,12 +152,16 @@ Added on 31 December 2026 at the request of the product owner. The website's gua
 - **Done when:** `npm run build`, `npm run build:preview` and the website's tests pass with the plugin repository next to it.
 - **Limits:** its own worktree, from the website's latest `develop`. A rule page goes into `published.json` only after the product owner has approved it. The product owner agreed on 31 December 2026 to merge this work into the website's `develop` on GitLab, with every new page hidden until it is approved. Never into `main`.
 
-### Extra repair round for SRS-34 phases 3 and 5
+### Extra repair round for SRS-34 phases 2, 3 and 5
 
-Both phases were merged switched off after two rounds. On 31 December 2026 the product owner approved one more round for them, in stage 6, before the full retest.
+Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken out because it was not faster. On 31 December 2026 the product owner asked to repair all three, in stage 6, before the full retest.
 
 - **Phase 5, fixes by code (part 6.3):** correct the side margin rule, so that it leaves the content of a card alone. Find the cause of the two smaller faults (a label 4 px off centre, a bottom bar that ends too early). Undo a repair that pushes something to the edge of its card or off centre. Compare new pictures of the three old screens and a few new ones. Build the button and the agent tools only if no screen looks worse.
 - **Phase 3, several screens at once (part 6.4):** repair the wrong "failed" in files with more than about 5,000 layers, then run the speed and quality comparison.
+- **Phase 2, drawing helpers and scripts for two more agents (part 6.8):** start again from the code before the commits `d9becd3` and `867b42f`. Each piece is measured and decided by itself, with 3 runs before and 3 after:
+  - *Component Builder:* measure script mode again. It was 18% faster and 41% cheaper with one run each, and every checklist passed; the mark is 20% faster.
+  - *Modifier:* find why it leaves places unchanged and stops at its step limit, repair that, and measure again. Every checklist must pass.
+  - *Drawing helpers:* find why scripts became longer and slower (known: each text waits about 70 ms), try a smaller set, and measure again.
 - **Switched on only if** the part passes its review and the test in Penpot, is clearly faster and looks no worse (D-7). Otherwise it stays off, and there is no further round.
 
 ## 5. Trials

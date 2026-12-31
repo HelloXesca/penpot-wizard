@@ -132,6 +132,15 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(list()).toEqual([])
   })
 
+  it('links a part that is off to its repair part', () => {
+    py('update.py', '0.1', 'switched-off')
+    const other = JSON.parse(readFileSync(join(state, 'progress.json'), 'utf8')).parts[1].id
+    for (const wrong of ['0.1', '9.9']) expect(spawnSync('python3', ['update.py', '0.1', '--repair', wrong], { cwd: DIR, env: env() }).status).not.toBe(0)
+    py('update.py', '0.1', '--repair', other)
+    expect(JSON.parse(py('-c', 'import json,off;print(json.dumps(off.collect()))'))).toMatchObject([{ id: '0.1', repair: other }])
+    expect(status().stages[0].parts[0]).toMatchObject({ status: 'switched-off', repair: other })
+  })
+
   it('lists every finished part, with its text if there is one', () => {
     const list = () => JSON.parse(py('-c', 'import json,off;print(json.dumps(off.finished()))'))
     expect(list()).toMatchObject({ groups: [], parts: [] })
