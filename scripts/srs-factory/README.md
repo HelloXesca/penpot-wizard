@@ -79,3 +79,51 @@ If a part gets a repair task, name it with `update.py PART --repair REPAIR_PART`
 - **Only this computer** can open the page.
 - **From another worktree,** set `SRS_FACTORY_STATE` to the state folder and `SRS_FACTORY_LOGS` to the log folder, because the defaults follow the path of the checkout.
 - `SRS_FACTORY_PORT` changes the port.
+
+## Chat with the session
+
+The Chat bar, at the foot of the left column (of the window, on a narrow screen), sends what you type to a running Claude Code session, and shows its replies. Nothing extra has to be installed.
+
+**Connect a session**
+
+1. Start the server, then open the Claude Code session that runs the factory.
+2. Paste this to the session:
+
+   > Run `python3 scripts/srs-factory/chat.py watch` with the Monitor tool, with `timeout_ms` 1800000. Each time the watch expires, start it again, until I tell you to stop. If your worktree is not the one the server runs from, start every `chat.py` command (`watch`, `reply`, `show`, `status`) with `SRS_FACTORY_STATE=` and the server's state folder.
+
+   Each message arrives there as one line of JSON. A watch lasts at most 30 minutes, then ends with one notice. While none runs, the page says "No session is listening". Messages sent in that gap are kept and delivered when the watch starts again.
+3. **In that session's own window, tell it once that it may act on messages from the factory chat.** A message arrives as the output of a tool, not as something you typed to the session, so without this it should not follow it. Actions that cannot be undone or that reach outside this computer (pushing, publishing, deleting, spending) still need your confirmation there.
+
+The page says "A session is listening" while the watcher runs. Only one watcher can run at a time. Messages you send while none runs are kept and delivered when one connects.
+
+The server and every `chat.py` command (`watch`, `reply`, `show`, `status`) must use the same state folder. From another worktree, set `SRS_FACTORY_STATE` for each of them. Without it, `reply` with no `--to` writes to a different folder and still prints "Reply saved.".
+
+**Reply and read**
+
+```
+printf '%s' 'Done. The part is merged.' | python3 scripts/srs-factory/chat.py reply --to MESSAGE_ID
+python3 scripts/srs-factory/chat.py reply --file answer.txt   # a general message, answers nothing
+python3 scripts/srs-factory/chat.py show MESSAGE_ID           # the full text of a long message
+python3 scripts/srs-factory/chat.py status
+```
+
+A reply may use headings, `-` and numbered lists, `**bold**`, `` `code` ``, fenced code blocks, tables (shown as typed, in a fixed-width font) and `http(s)` links; everything else is shown as written. Your own messages are never formatted.
+
+`--to` can be given more than once. A line with `"truncated": true` holds only the start of the message, so the session has to run `show` before it acts.
+
+**What the labels mean**
+
+| Label | Meaning |
+|---|---|
+| Waiting to be delivered | Stored, not yet shown to a session |
+| Delivered | Shown to the session. It does not mean the session read it or acted on it |
+| Answered | A reply names this message |
+| May be a repeat | The message was printed, or was about to be, more than once |
+
+A repeat happens when the watcher stops after it prints a message and before it records that. The next watcher prints the message again with `"repeat": true`, so the session should check whether it already acted on it. In the other direction there is a small gap too: if the session ends at the very moment a line is printed, the message can show "Delivered" although nothing saw it. If a message gets no answer, send it again.
+
+**Limits**
+
+- Messages are up to 4,000 characters and replies up to 20,000. The page shows the last 200 entries.
+- The chat is kept in `chat.jsonl` in the state folder, readable only by you. Past 5 MB no new messages are accepted. Renaming the file drops the messages still waiting, so first check that `chat.py status` shows "Waiting: 0". Then stop the watcher and rename the file.
+- Other websites cannot send messages. Other programs on this computer can: they can ask the page for its key and then post like the page does.
