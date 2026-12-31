@@ -1,8 +1,11 @@
-// SRS-25 FR-3.5: the home of the design system and its check, for the agents. Panel code: not scriptable, and
+// SRS-25 FR-3.5: the home of the design system, its check and the plan of a move, for the agents. Panel code: not scriptable, and
 // the plugin bundle does not import this file.
 import { z } from 'zod';
 import { readHome } from '@/stores/dsHomeStore';
 import { currentOrRun, runAudit } from '@/stores/dsAuditStore';
+import { $dsMove, planForAgent } from '@/stores/dsMoveStore';
+import { leftText } from '@/utils/dsMove';
+import { MOVE_TEXTS } from '@/assets/moveTexts';
 import { getActiveConversationId } from '@/stores/activeConversationStore';
 import { recordGiven } from '@/stores/beautyLintStore';
 import { BUILDER_ID } from '@/stores/dsToolHooks';
@@ -77,6 +80,37 @@ export async function runAuditDesignSystem({ again } = {}, options) {
   };
 }
 
+const MAX_NAMED = 40;
+
+/** The first names of a list, and how many it leaves out. */
+const named = (list, text, join) => {
+  const more = list.length - MAX_NAMED;
+  return `${list.slice(0, MAX_NAMED).map(text).join(join)}${more > 0 ? `${join}and ${more} more` : ''}`;
+};
+const are = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// FR-5.4: the tool only reads. The plan it leaves is not approved, and only the dialog approves
+export async function runPlanRelocation() {
+  const plan = await planForAgent();
+  if (!plan) {
+    const { notice } = $dsMove.get();
+    const first = notice?.kind === 'interrupted' ? ' The user has to choose Finish the move or Remove the copy in the plugin first.' : '';
+    const error = notice ? `${cleanLine(notice.text)}${first}` : 'A move is being read or run. Ask again when it ends.';
+    return { success: false, message: error, payload: { error } };
+  }
+  const units = plan.units.map((u) => ({ name: cleanLine(u.name) }));
+  const left = plan.left.map((u) => ({ name: cleanLine(u.name), reason: leftText(u.why) }));
+  const parts = [`${cleanLine(plan.homeText)}.`];
+  if (units.length) {
+    parts.push(`${are(units.length, 'component', 'components')} can be moved: ${named(units, (u) => u.name, ', ')}.`);
+  } else if (left.length) parts.push('No component can be moved.');
+  if (left.length) parts.push(`${are(left.length, 'is', 'are')} left alone. ${named(left, (u) => `${u.name}: ${u.reason}`, ' ')}`);
+  parts.push(units.length + left.length
+    ? 'The plan is shown to the user after your reply. Tell them to open it and approve it there.'
+    : MOVE_TEXTS.nothing);
+  return { success: true, message: parts.join(' '), payload: { canMove: units.length, leftAlone: left.length } };
+}
+
 export const designSystemTools = [
   {
     id: 'get-design-system-home',
@@ -95,5 +129,12 @@ export const designSystemTools = [
       again: z.boolean().optional().describe('Run a new check.'),
     }),
     function: runAuditDesignSystem,
+  },
+  {
+    id: 'plan-relocation',
+    name: 'planRelocation',
+    description: "Makes a plan to move the components that are outside the home of this file's design system into it, and shows the plan to the user. It changes nothing. Only the user can approve and start the move, in the plugin: you cannot. Returns what would move, what is left alone and why. Never move a main component yourself, by tool or by script.",
+    inputSchema: z.object({}),
+    function: runPlanRelocation,
   },
 ];

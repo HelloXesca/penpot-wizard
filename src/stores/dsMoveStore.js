@@ -11,12 +11,15 @@ import { MOVE_TEXTS } from '@/assets/moveTexts';
 import { $dsHomeMarks, readHome, WORK_MS } from '@/stores/dsHomeStore';
 import { $fix, $moveRunning } from '@/stores/fixStore';
 import { $isStreaming } from '@/stores/streamingMessageStore';
+import { openFileTreePanel } from '@/stores/fileTreePanelStore';
+import { setFileTreeView } from '@/stores/fileTreeStore';
 
 const PAUSE_MS = 30;
 const PROGRESS_AFTER_MS = 1000;
 const ROLLBACK_MS = 10000; // Penpot tells of an undone change a few seconds after the write
 const RETRY_MS = 3000; // a copy that could not be removed yet is tried again
 const CHECK_TRIES = 3;
+const SHOW_MS = 50; // the message box takes the focus back first when a turn ends
 
 export const $dsMove = atom(INITIAL_MOVE);
 
@@ -105,7 +108,7 @@ async function readUnits(ids, state, mine) {
 }
 
 /** A new plan of the units `only` names, else of all that are out of place. It writes nothing. */
-async function readPlan(only) {
+async function readPlan(only, later = false) {
   const mine = ++reading;
   dispatch({ type: 'reading' });
   planMarks = $dsHomeMarks.get();
@@ -120,7 +123,7 @@ async function readPlan(only) {
     const all = only ? [...held, ...units.filter((u) => !inHome(u, state.home))] : state.units;
     const plan = buildPlan({ id: `plan-${++plans}`, home: state.home, units: all, pages: state.pages, ...read });
     // the plan of one unit is that of Finish the move: its click is the approval, and no dialog shows it
-    dispatch({ type: 'planned', plan: { ...plan, quiet: !!only } });
+    dispatch({ type: 'planned', plan: { ...plan, quiet: !!only, later } });
     return $dsMove.get().plan;
   } catch {
     if (mine === reading) dispatch({ type: 'read-failed', notice: { kind: 'read', text: MOVE_TEXTS.systemUnread } });
@@ -129,13 +132,31 @@ async function readPlan(only) {
 }
 
 /** FR-5.1. Refused while a record waits: it is settled first (FR-5.16). */
-export async function makePlan() {
+export async function makePlan({ later = false } = {}) {
   // a run that is starting keeps its plan, and so its result
-  if (stateIs('running') || stateIs('reading') || (locked && stateIs('approved'))) return;
+  if (stateIs('running') || stateIs('reading') || (locked && stateIs('approved'))) return null;
   // a unit in flight of a stopped run is not settled yet
   await ended;
-  if (await extraCopies() || stateIs('reading') || await judgeRecord()) return;
-  await readPlan();
+  if (await extraCopies() || stateIs('reading') || await judgeRecord()) return null;
+  return readPlan(null, later);
+}
+
+// D-5.3-11: the plan of the agent's tool is shown when the turn ends, never during it
+function showPlan() {
+  const { state, plan } = $dsMove.get();
+  if (state !== 'planned' || !plan.later || $isStreaming.get() || !(plan.units.length + plan.left.length)) return;
+  patch({ plan: { ...plan, later: false } });
+  openFileTreePanel();
+  setFileTreeView('system');
+}
+// after the message box has taken the focus back
+const showSoon = () => setTimeout(showPlan, SHOW_MS);
+
+/** FR-3.5: a plan that is not approved, for plan-relocation. */
+export async function planForAgent() {
+  const plan = await makePlan({ later: true });
+  if (plan && !$isStreaming.get()) showSoon();
+  return plan;
 }
 
 export const approve = () => dispatch({ type: 'approve' });
@@ -584,7 +605,10 @@ if (typeof window !== 'undefined') window.addEventListener('message', onMessage)
 
 $isStreaming.listen((streaming) => {
   if (streaming) dispatch({ type: 'turn' });
-  else retryBacks();
+  else {
+    retryBacks();
+    showSoon();
+  }
 });
 
 export function __setDsMoveTransport(fn) {

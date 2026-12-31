@@ -46,7 +46,7 @@ export const WHAT_TO_DO = Object.freeze({
 });
 
 /** FR-1.6: said with a component outside the home, to the agent that made it or asked for a check. */
-export const OUTSIDE_HOME = 'This component is outside the home. Do not move it. Tell the user.';
+export const OUTSIDE_HOME = 'This component is outside the home. Do not move it. Tell the user to use Plan the move.';
 
 export const TYPE_WORDS = Object.freeze({ component: 'Component', colour: 'Colour', typography: 'Text style', token: 'Token' });
 const NOUN_OF = Object.freeze({

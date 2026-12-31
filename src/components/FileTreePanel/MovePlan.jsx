@@ -88,6 +88,6 @@ function Dialog({ onChooseAnother, fallback }) {
 
 export default function MovePlan(props) {
   const { plan, state } = useStore($dsMove);
-  const shown = (state === 'planned' || state === 'approved') && !plan.quiet && plan.units.length + plan.left.length > 0;
+  const shown = (state === 'planned' || state === 'approved') && !plan.quiet && !plan.later && plan.units.length + plan.left.length > 0;
   return shown ? <Dialog {...props} /> : null;
 }

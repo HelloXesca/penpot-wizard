@@ -55,7 +55,7 @@ describe('the note about a component outside the home', () => {
       expect(out.message).toBe(`Component created. ${OUTSIDE_HOME}`)
       expect(out.payload).toEqual({ ...made.payload, outsideHome: true })
     }
-    expect(OUTSIDE_HOME).toBe('This component is outside the home. Do not move it. Tell the user.')
+    expect(OUTSIDE_HOME).toBe('This component is outside the home. Do not move it. Tell the user to use Plan the move.')
     const inside = result('Button / 1')
     expect(await create(inside)).toBe(inside)
   })
