@@ -29,6 +29,8 @@ export const ClientQueryType = {
   GET_SELECTED_SHAPES: 'GET_SELECTED_SHAPES',
   // SRS-12 FR-1.2: the selection with names, types and seq (answered by plugin.js)
   GET_SELECTION: 'GET_SELECTION',
+  // SRS-34 FR-3: the open page in short, for the block on the newest message (answered by plugin.js)
+  PAGE_SUMMARY: 'PAGE_SUMMARY',
   GET_SHAPE: 'GET_SHAPE',
   GET_FONTS: 'GET_FONTS',
   CHECK_LAYOUT: 'CHECK_LAYOUT',
