@@ -416,6 +416,23 @@ describe('SRS-26 AC-3 what was not read before the removal', () => {
     expect([...new Set(ids)]).toEqual([part.id])
     expect(steps).toBeGreaterThan(1)
   })
+
+  it('NFR-1: two checks at once each read the whole page, also the layers inside boards', async () => {
+    const part = card(root())
+    const holder = board(root(), { name: 'Holder' })
+    rect(holder, 'link').addInteraction('click', { type: 'navigate-to', destination: part })
+    for (let i = 0; i < 400; i++) rect(root(), `r${i}`)
+    const reader = () => ({ from: 0, ids: [] })
+    const both = [reader(), reader()]
+    while (both.some((r) => r.from !== null)) {
+      for (const r of both.filter((x) => x.from !== null)) {
+        const { payload: p } = await dispatchClientQuery(T.READ_POINTED, { ids: [part.id], from: r.from })
+        r.ids.push(...p.ids)
+        r.from = p.next
+      }
+    }
+    expect(both.map((r) => r.ids)).toEqual([[part.id], [part.id]])
+  })
 })
 
 // review round 2
@@ -502,6 +519,23 @@ describe('SRS-26 AC-3 the read-back is not stricter than what the part holds', (
     expect(seen[0].self).toBe(1)
     expect((await replace([part], c)).fixed).toHaveLength(1)
     expect(instancesOf(c)[0].interactions).toHaveLength(0)
+  })
+
+  it('AC-12 (FR-3.4): the usual constraints of a parent are not named as a loss, as Penpot gives them to the instance too', async () => {
+    const c = component()
+    const main = fake.record(c.mainInstance().id)
+    const part = card(root())
+    const lines = async () => (await look(payload([part], c))).seen[0].settings.filter((t) => t.startsWith('constraints'))
+    Object.assign(main, { constraintsHorizontal: null, constraintsVertical: null })
+    Object.assign(fake.record(part.id), { constraintsHorizontal: 'left', constraintsVertical: 'top' })
+    expect(await lines()).toEqual([])
+    Object.assign(main, { constraintsHorizontal: 'left', constraintsVertical: 'top' })
+    Object.assign(fake.record(part.id), { constraintsHorizontal: null, constraintsVertical: null })
+    expect(await lines()).toEqual([])
+    fake.record(part.id).constraintsHorizontal = 'right'
+    expect(await lines()).toEqual(['constraints of "Card"'])
+    main.constraintsHorizontal = 'right' // the instance does not take them over
+    expect(await lines()).toEqual(['constraints of "Card"'])
   })
 
   it('AC-12 (FR-3.4): a hidden layer the component has too is not a loss; applied tokens that go are named', async () => {

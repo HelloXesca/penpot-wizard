@@ -84,20 +84,30 @@ export function pointedAt(pp, parts, shapes = pp.currentPage.findShapes()) {
   return out;
 }
 
-const STEP = 300;
-let scan = null; // the page's layers, kept between the steps
+const STEP = 150;
+const scans = new Map(); // the layers still to read, by the number of the scan: two checks can overlap
+let scanned = 0;
 
 /** READ_POINTED: asked after a check, which of its candidates have no button for this (FR-5.3). A step per message. */
 export function handleReadPointed({ ids = [], from = 0 }) {
   const pp = penpotNow();
   try {
     const page = pp.currentPage;
-    if (!from || scan?.page !== page.id) scan = { page: page.id, shapes: Array.from(page.findShapes()) };
-    const parts = ids.map((id) => page.getShapeById(id)).filter(Boolean);
-    const found = [...pointedAt(pp, parts, scan.shapes.slice(from, from + STEP))];
-    const next = from + STEP < scan.shapes.length ? from + STEP : null;
-    if (next === null) scan = null;
-    return ok('Pointed', { ids: found, next });
+    const id = from || (scanned += 1);
+    // from board to board: asking Penpot for all layers at once holds it for half a second on a large page (NFR-1)
+    if (!from) scans.set(id, { page: page.id, left: [...page.root.children] });
+    if (scans.size > 4) scans.delete(scans.keys().next().value);
+    const { left } = scans.get(id)?.page === page.id ? scans.get(id) : { left: [] };
+    const step = [];
+    while (left.length && step.length < STEP) {
+      const layer = left.pop();
+      step.push(layer);
+      for (const child of layer.children ?? []) left.push(child);
+    }
+    const parts = ids.map((part) => page.getShapeById(part)).filter(Boolean);
+    const found = [...pointedAt(pp, parts, step)];
+    if (!left.length) scans.delete(id);
+    return ok('Pointed', { ids: found, next: left.length ? id : null });
   } catch (e) {
     return fail(String(e?.message ?? e));
   }
@@ -123,6 +133,12 @@ function pairs(oldShape, other) {
   return from.map((o, i) => [o, alike ? to[i] : (only(from, o.name) && only(to, o.name)) || (i ? null : to[0])]);
 }
 
+/** Penpot gives a placed layer the constraints of its new parent: only others than those can be lost by the part itself. */
+const ownConstraints = (s) => {
+  const usual = s.parent.type === 'group' ? 'scale' : null;
+  return [[s.constraintsHorizontal, 'left'], [s.constraintsVertical, 'top']].some(([v, first]) => v && v !== (usual ?? first));
+};
+
 /** What has no match in the main, and which settings of the matched layers are not those of the main (FR-3.4). */
 function differences(shape, main) {
   const unmatched = { texts: [], pictures: [], layers: [] };
@@ -133,7 +149,7 @@ function differences(shape, main) {
     if (o.hidden && !n?.hidden) hidden.push(String(o.name));
     if (o.type === 'text' && n?.type !== 'text') unmatched.texts.push(String(o.characters));
     else if (!n && !o.hidden) (pictures(o) ? unmatched.pictures : unmatched.layers).push(String(o.name));
-    if (n) for (const [what, keys] of Object.entries(LOOKS)) if (values(o, keys) !== values(n, keys)) settings.push(`${what} of "${o.name}"`);
+    if (n) for (const [what, keys] of Object.entries(LOOKS)) if (o === shape && what === 'constraints' ? ownConstraints(o) : values(o, keys) !== values(n, keys)) settings.push(`${what} of "${o.name}"`);
   }
   return { unmatched, settings, hidden };
 }
