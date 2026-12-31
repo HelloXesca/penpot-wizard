@@ -44,6 +44,9 @@ The table groups the rules into seven topics. Some examples:
 - **Consistency**: Near-duplicate values, Card paddings, Inconsistent look for the same role.
 - **Finish**: Text that does not fit, Merged surfaces, Hidden content, Broken layout.
 - **Reuse**: Colour not linked. A fill or stroke has exactly the colour of a library colour or an active colour token, but is not linked to it. It is a Warning, on **Show me** and **Send to agent** by default. Layers inside a copy of a component are not reported. The findings are also in the **Diagnosis** panel, in its Reuse section, and a layer with one is marked "Not linked" in the tree.
+- **Reuse**: Copy of a component. A group or board has the structure, size and look of a component of this file or of a connected library, but is not an instance of it. It is a Warning, on **Show me** and **Send to agent** by default. **Replace with** the component opens a preview of what is kept and what is lost, and one undo takes it back. Not reported: instances, a main compared with its own component or variant set, hidden layers, parts of more than 60 layers and parts that only look similar.
+- **Reuse**: Could be a component. Three or more parts of one screen are alike and none is an instance. It is a Hint, on **Show me** by default. Its button is **Ask the agent**.
+- **Reuse**: Detached by the agent. The agent detached an instance in this session, so it no longer follows its component. It is a Hint, on **Show me** and **Send to agent** by default. **Link back to** the component works as the replacement above. The notes are kept until the plugin is reloaded; a detach made by you is not reported.
 
 Use the filter above the table to show all rules, only Lint or only Opinion.
 
