@@ -35,5 +35,7 @@ Small repairs are unlimited. Big repairs are limited to 3 per part, counting rev
 - **Everything else is big.** If a problem comes back after a small repair, the next repair of it is big.
 - **Who decides:** the reviewer or tester who found the problem, never the coder who repairs it. If in doubt, it is big.
 - **Count per part,** never per half of a part or per agent. The orchestrator records both numbers, and the reviewer compares them with the commits.
-- **After the third big repair,** a part that still fails is switched off or left out, with the reason recorded. Only the user can approve another big repair.
+- **After the third big repair,** a part that still fails is switched off or left out, with the reason recorded. No further repair is tried on a guess.
+- **Then a spike follows, without asking.** The orchestrator adds two parts to the plan and the factory page: a spike that finds the cause and tries out possible solutions in Penpot, and a repair part that builds the solution the spike proved. The repair part has its own count and its own limit.
+- **Once per problem.** If the spike finds no solution, or the repair part reaches its limit too, the part stays off and the user decides.
 - Every repair, small ones too, is reviewed and tested again before the part is done.
