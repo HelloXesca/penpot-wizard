@@ -42,7 +42,10 @@ describe('SRS-34 AC-17: the page check and a build', () => {
     const result = await buildScreens({ style: 's', screens }, { toolCallId: 'c' }, {
       places: createLimiter(4),
       queue: (fn) => fn(),
-      send: async (type, payload) => (payload.removeEmpty || !payload.screens
+      send: async (type, payload) => (payload.maxDepth
+        // every board holds a layer
+        ? { success: true, payload: { pages: [{ id: 'p', children: screens.map((s) => ({ id: `b${s.name}`, children: [{}] })) }] } }
+        : payload.removeEmpty || !payload.screens
         ? { success: true, payload: { removed: [], counts: { errors: 0, warnings: 0 } } }
         : { success: true, payload: { boards: screens.map((s) => ({ ...s, id: `b${s.name}`, x: 0, y: 0 })), page: { pageId: 'p', boards: [] } } }),
       runDrawer: async () => { post(CONTENT_SAVE); await vi.advanceTimersByTimeAsync(2000); return 'report' },

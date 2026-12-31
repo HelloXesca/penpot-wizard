@@ -227,6 +227,11 @@
   transition: background-color 0.2s;
 }
 
+.toolCallHeader:focus-visible {
+  /* inside the row: the container clips what is outside */
+  outline-offset: -2px;
+}
+
 .toolCallHeader:hover {
   background-color: var(--background-tertiary);
 }
@@ -240,6 +245,7 @@
 }
 
 .toolCallExpandIcon {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   font-size: 10px;
@@ -254,11 +260,16 @@
 .toolCallName {
   font-weight: 500;
   color: var(--foreground-primary);
-  flex-shrink: 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* run-script: one-line intent next to the tool name (SRS-5 FR-7) */
 .toolCallIntent {
+  /* gives way before the tool name */
+  flex-shrink: 1000;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -272,6 +283,8 @@
 
 .toolCallStateIcon {
   font-size: 14px;
+  flex-shrink: 0;
+  margin-left: 6px;
 }
 
 .toolCallBody {

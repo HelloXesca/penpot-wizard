@@ -30,6 +30,7 @@ describe('SRS-23 FR-1.4: the summary of a sub-agent call', () => {
     const [{ messages, experimental_context }] = stream.mock.calls[0]
     expect(messages[0].content).not.toContain('<project-assets')
     expect(experimental_context).not.toHaveProperty('turnContext')
+    expect(experimental_context).not.toHaveProperty('screenPage')
   })
 })
 
@@ -54,5 +55,12 @@ describe('SRS-34 FR-8.3: what a caller can hand to a sub-agent call', () => {
     await expect(queryAgent({ id: 'b', query: {}, parentToolCallId: 'p', failOnStreamError: true })).rejects.toThrow('rate limit')
     await expect(queryAgent({ id: 'b', query: {}, parentToolCallId: 'p' })).resolves.toBe('report')
     failing.error = undefined
+  })
+
+  it('SRS-34 FR-8: a Drawer of build-screens gets the page of its boards in its tool context', async () => {
+    stream.mockClear()
+    const screenPage = { id: 'p1' }
+    await queryAgent({ id: 'b', query: { query: 'q' }, screenPage })
+    expect(stream.mock.calls[0][0].experimental_context.screenPage).toBe(screenPage)
   })
 })

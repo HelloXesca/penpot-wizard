@@ -13,7 +13,7 @@ import { sendMessageToPlugin } from '@/utils/pluginUtils'
 import { pageBlock } from '@/utils/pageSummary'
 import {
   BUILD_SCREENS_ID, SCREEN_CALL, MAX_DRAWERS, MIN_SCREENS, MAX_SCREENS, SKIPPED,
-  createLimiter, drawerQuery, screenResult, summaryOf,
+  createLimiter, drawerQuery, screenResult, summaryOf, pageChangedReason,
 } from '@/utils/screenBuild'
 import { ClientQueryType } from '@/types/types'
 
@@ -74,6 +74,16 @@ async function drawScreen({ screen, board, childId, others, style, page, chain, 
   // the signal of this Drawer alone: aborted when it ends, so none of its scripts waits or runs on
   const own = new AbortController()
   const abort = () => own.abort()
+  // set when a script was refused because another page is open: the screen has failed, and its Drawer ends
+  let refused
+  const screenPage = {
+    id: page.pageId,
+    refused: () => {
+      refused = pageChangedReason(page.pageName)
+      setTimeout(abort) // after the script's result has reached the stream
+      return refused
+    },
+  }
   signal?.addEventListener('abort', abort, { once: true })
   updateToolCall(childId, { state: 'started' })
   try {
@@ -87,10 +97,13 @@ async function drawScreen({ screen, board, childId, others, style, page, chain, 
       page: pageBlock(page, { ownBoard: board }),
       abortSignal: own.signal,
       failOnStreamError: true,
+      screenPage,
     })
-    return isStopped() ? { status: 'stopped' } : { status: 'done', report }
+    if (isStopped()) return { status: 'stopped' }
+    return refused ? { status: 'failed', reason: refused } : { status: 'done', report }
   } catch (error) {
     if (isStopped()) return { status: 'stopped' }
+    if (refused) return { status: 'failed', reason: refused }
     return { status: 'failed', reason: String(error?.message ?? error).slice(0, REASON_CHARS) }
   } finally {
     own.abort()
@@ -112,6 +125,13 @@ async function countLayers(ask, pageId, ids) {
     return node.childrenTruncated ? node.childCount ?? null : node.children?.length ?? 0
   })
   return { counts, why: reply.success ? 'the board was not read.' : reply.message }
+}
+
+/** "Done" is said only for a board seen to hold something, so no screen is taken back later. */
+async function confirmDrawn(ask, pageId, boardId, result) {
+  const { counts: [layers], why } = await countLayers(ask, pageId, [boardId])
+  if (layers > 0) return result
+  return { ...result, status: 'failed', reason: layers === 0 ? EMPTY_REASON : `Could not be checked: ${why}` }
 }
 
 /**
@@ -174,7 +194,9 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
       context: experimental_context,
       runDrawer,
     }), signal)
-    ended[i] = result === SKIPPED ? { status: 'stopped' } : result
+    // outside the places, so the next Drawer does not wait for this read
+    const checked = result.status === 'done' ? await confirmDrawn(ask, page.pageId, boards[i].id, result) : result
+    ended[i] = result === SKIPPED || (result.status === 'done' && isStopped()) ? { status: 'stopped' } : checked
     closeChild(children[i], { ...ended[i], boardId: boards[i].id })
   }))
   signal?.removeEventListener('abort', markStopped)
@@ -186,7 +208,7 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
     pageId: page.pageId, removeEmpty: true, shapeIds: boards.map((b) => b.id),
   }))
   const removed = new Set(cleared.success ? cleared.payload?.removed : [])
-  // Not removed (another page is open, or no answer): a board still has to show that something is on it
+  // Not removed (another page is open, or no answer): the empty boards are counted
   const read = cleared.success
     ? undefined
     : await queue(() => countLayers(ask, page.pageId, boards.map((b) => b.id)))
@@ -195,11 +217,8 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
   let emptyBoardsLeft = 0
   for (const [i, screen] of screens.entries()) {
     const gone = removed.has(boards[i].id)
-    const layers = read?.counts[i]
-    let { status, reason, report } = results[i]
-    if (layers === 0) emptyBoardsLeft += 1
-    if (status === 'done' && (gone || layers === 0)) { status = 'failed'; reason = EMPTY_REASON }
-    else if (status === 'done' && layers === null) { status = 'failed'; reason = `Could not be checked: ${read.why}` }
+    const { status, reason, report } = results[i]
+    if (read?.counts[i] === 0) emptyBoardsLeft += 1
     let layout = null
     if (!gone && !isStopped()) {
       const checked = await ask(ClientQueryType.CHECK_LAYOUT, { shapeId: boards[i].id })

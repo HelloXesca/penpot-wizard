@@ -22,6 +22,10 @@ export const BUILD_SCREENS_INSTRUCTIONS = `<build_screens>
 - One new screen, an edit, components or tokens: work as before.
 </build_screens>`
 
+// what the plugin says to a script whose screen's page is not the open one
+export const PAGE_CHANGED = 'opened another page'
+export const pageChangedReason = (pageName) => `The user ${PAGE_CHANGED}. This screen is on page "${pageName}", so nothing was drawn.`
+
 export const SKIPPED = Object.freeze({ skipped: true })
 
 /** FIFO limit of `max` at a time. run() answers SKIPPED, without calling fn, when the signal aborts first. */

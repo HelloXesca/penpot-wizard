@@ -392,6 +392,16 @@ describe('runScript: UI mutex (Quint runningHasUndo, oneUndoPerScript)', () => {
     expect(engine.run).not.toHaveBeenCalled()
   })
 
+  it('AC-16: a signal already aborted when the engine is picked gives the queue back', async () => {
+    const ac = new AbortController()
+    const engine = fakeEngine('plugin', undefined, () => new Promise(() => {}))
+    const d = deps({ engines: [engine] })
+    const mutex = { ...d.mutex, acquire: async (s) => { const release = await d.mutex.acquire(s); ac.abort(); return release } }
+    const call = await runScript({ code: 'return 1', signal: ac.signal, deps: { ...d, mutex } })
+    expect(call.error.type).toBe('Aborted')
+    expect(d.mutex.locked()).toBe(false)
+  })
+
   it('createMutex with waitMs still answers busy', async () => {
     vi.useFakeTimers()
     const m = createMutex({ waitMs: 5000 })

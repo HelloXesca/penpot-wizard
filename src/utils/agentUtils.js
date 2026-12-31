@@ -73,7 +73,7 @@ async function pageForSubAgent(agent, given = {}) {
  * });
  */
 export async function queryAgent({
-  id, query, parentToolCallId, delegationChain, modelId, selection, turnContext, page: givenPage, abortSignal: givenSignal, failOnStreamError,
+  id, query, parentToolCallId, delegationChain, modelId, selection, turnContext, page: givenPage, abortSignal: givenSignal, failOnStreamError, screenPage,
 }) {
   initializeAgents();
 
@@ -106,6 +106,7 @@ export async function queryAgent({
       ...(modelId ? { modelId } : {}),
       ...(selection ? { selection } : {}),
       ...(turnContext?.length ? { turnContext } : {}),
+      ...(screenPage && { screenPage }),
     },
   });
 

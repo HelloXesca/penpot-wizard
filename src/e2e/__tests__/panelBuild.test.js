@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import '@/stores/toolsStore'
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
 import { handleScreenBoards } from '@/plugin/screenBoards'
+import { handleGetFileTree } from '@/plugin/fileTreeHandlers'
 import { readPageSummary } from '@/plugin/pageSummary'
 import { $streamingMessage } from '@/stores/streamingMessageStore'
 import { panelBuild, standInCode } from '../panelBuild'
@@ -21,6 +22,7 @@ afterEach(() => { delete globalThis.penpot })
 
 const send = async (type, payload) => {
   if (type === ClientQueryType.SCREEN_BOARDS) return handleScreenBoards(payload)
+  if (type === ClientQueryType.GET_FILE_TREE) return handleGetFileTree(payload)
   if (type === ClientQueryType.PAGE_SUMMARY) return { success: true, payload: readPageSummary(penpot) }
   return { success: true, payload: { counts: { errors: 0, warnings: 0 } } }
 }

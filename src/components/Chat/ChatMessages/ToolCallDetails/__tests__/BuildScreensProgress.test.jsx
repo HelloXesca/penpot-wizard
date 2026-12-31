@@ -49,7 +49,7 @@ describe('FR-8.9: the list of screens', () => {
   it('counts the done ones in a polite live region, with no control in the list and the full name in title', () => {
     const long = 'x'.repeat(80)
     const out = html(screen(long, 'success', { status: 'done' }), screen('b', 'started'))
-    expect(out).toContain('aria-live="polite">1 of 2 done<')
+    expect(out).toContain('aria-live="polite" aria-atomic="true">1 of 2 done<')
     expect(out.match(/aria-live/g)).toHaveLength(1)
     expect(out).toContain('aria-label="Screens"')
     expect(out).toContain(`title="${long}"`)
@@ -69,5 +69,6 @@ describe('FR-8.9: the list of screens', () => {
     expect(other).not.toContain('aria-label="Screens"')
     const row = renderToStaticMarkup(<ToolCallDetails toolCall={screen('1 Home', 'started')} />)
     expect(row).toMatch(/title="1 Home">1 Home<\/span>/)
+    expect(row).not.toContain('>build-screen<')
   })
 })

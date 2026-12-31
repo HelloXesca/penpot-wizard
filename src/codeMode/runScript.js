@@ -2,7 +2,7 @@
 // plan v2 sections 4.3 and WP-1.7; Quint model specs/quint/srs3_code_mode.qnt).
 //
 // PUBLIC API
-//   runScript({ code, onError?, agentCodeMode?, signal?, toolCallId?, deps? }) -> Promise<RunScriptResult>
+//   runScript({ code, onError?, agentCodeMode?, signal?, toolCallId?, pageId?, deps? }) -> Promise<RunScriptResult>
 //     NEVER throws (also when injected deps throw).
 //     deps (all optional, for tests and WP-1.8):
 //       sendMessageToPlugin  stub for the plugin bridge (builds a private plugin engine)
@@ -306,12 +306,13 @@ const UNEXPECTED = {
 
 // null when the signal aborts first: the queue is held, and the load of the fallback engine has no limit
 const untilAborted = (promise, signal) => (signal ? new Promise((resolve, reject) => {
+  if (signal.aborted) { resolve(null); return; }
   const abort = () => resolve(null);
   signal.addEventListener('abort', abort, { once: true });
   promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
 }) : promise);
 
-async function runScriptCore({ code, onError, agentCodeMode, signal, toolCallId, deps = {} } = {}) {
+async function runScriptCore({ code, onError, agentCodeMode, signal, toolCallId, pageId, deps = {} } = {}) {
   let now = () => Date.now();
   let t0 = 0;
   let release = null;
@@ -416,7 +417,7 @@ async function runScriptCore({ code, onError, agentCodeMode, signal, toolCallId,
         runId: typeof toolCallId === 'string' && toolCallId ? toolCallId : randomId(),
         code, prepared, limits,
         onError: onError === 'rollback' ? 'rollback' : 'keep',
-        surface, apiFnNames, toolIds: config.apiToolIds, signal,
+        surface, apiFnNames, toolIds: config.apiToolIds, pageId, signal,
       });
     } catch (err) {
       registry.invalidate?.(engine.id);

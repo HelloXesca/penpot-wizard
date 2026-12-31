@@ -6,7 +6,7 @@
 **Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3)
 **Phase 1 (FR-2 to FR-4):** built. Unit and component tests, the model test of FR-4 and both builds pass. Measured in Penpot on 2026-12-31 (§10): AC-3, AC-5 and AC-8 pass. The greeting, the drawing rate, the formatting in blocks and the memo bring a clear gain (NFR-6). The page summary (FR-3) brings a gain for the Drawer and none that is clear for the Modifier; it is now sent to the Drawer only (D-15, taken by the agents, to confirm). Still open: the blind comparison of the pictures by the product owner (NFR-3) and a try with a real mouse wheel or trackpad. The new texts are drafts for the product owner (FR-2, FR-3)
 **Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Tried in Penpot on 2026-12-31: AC-13 passes and the gain is clear for the first search of a session (§10, NFR-6), so the phase is kept
-**Phase 3 (screens at the same time, FR-8):** built on 2026-12-31. Unit and component tests, the model test of FR-8 and both builds pass, and the parallel model was run again (§9.3). **Not yet tried in Penpot, and not measured** (§10): whether it is kept (NFR-6) is open. The new texts (the tool's description, the block of the directors, the message and rules of a Drawer, the words in the chat) are drafts for the product owner
+**Phase 3 (screens at the same time, FR-8):** built on 2026-12-31. Unit and component tests, the model test of FR-8 and both builds pass, and the parallel model was run again (§9.3). **The free trial ran in Penpot (§10); no run with a model, so it is not measured:** whether it is kept (NFR-6) is open. The new texts (the tool's description, the block of the directors, the message and rules of a Drawer, the words in the chat) are drafts for the product owner
 **Changed in 0.8:** phase 3 as built (§2.2, FR-3.1, FR-8, §5 to §10)
 **Changed in 0.7:** the page summary goes to the Drawer only (FR-3, D-15, §10)
 **Changed in 0.6:** phase 1 as built (§2.2, FR-2 to FR-4, §5, §7 to §10)
@@ -298,10 +298,12 @@ How phase 4 does it:
 - **The 4 places are shared** by all `build-screens` calls of the panel.
 - **The queue rule of FR-8.4 applies to every script,** not only to those of this tool. The board message and the removal of empty boards wait in the same queue.
 - **A Drawer that drew nothing fails** ("Nothing was drawn inside its board.") and its board is removed. When the removal is refused or gets no answer (the user opened another page), the layers of each board are read without opening its page: a board with none leaves its screen failed and is named as left on the page, and one that cannot be read leaves it failed with "Could not be checked: <why>". A screen whose stream reported an error (for example a rate limit) also fails, with that text.
+- **"Done" is said once the board is seen to hold something** (a read as soon as its Drawer ends), so the count in the chat does not go back.
+- **Another page during a build** (§5): the script of a screen carries the id of its board's page and the runner refuses to start it on another one. The screen fails with "The user opened another page. This screen is on page "<name>", so nothing was drawn." and its Drawer is ended.
 - **Each Drawer has its own abort signal,** aborted when it ends, so no script of it waits or runs on. It gets the turn's project summary, not the selection block.
 - The result's layout check is the plain plugin check of each board that stays, with counts only; after Stop there is none. The Drawer's report stays in the chat and is not in the answer to the director.
 - Stop during the board message: the boards are made, no Drawer starts, and the empty boards are removed. A board message that times out leaves its boards on the page, as the tool has no ids for them.
-- Size: the production `plugin.js` is 353.1 KB (limit 400), 0.8 KB more; the E2E build is 380.0 KB (limit 440).
+- Size: the production `plugin.js` is 353.2 KB (limit 400), 0.9 KB more; the E2E build is 380.1 KB (limit 440).
 
 ### FR-9: Fixes without the model
 
@@ -450,7 +452,7 @@ Also an estimate:
 - **A Drawer has no time limit of its own;** a provider that never answers holds the tool, as with `send-query-to-agent`.
 - **More calls run when the user presses Stop**, so more tokens may be lost.
 - **Undo.** Each script is its own undo step, so scripts of different screens alternate in the history.
-- **If the user changes page during a build**, writes are refused by the check of SRS-10 FR-2.6, as today. The empty boards then stay, and the result says how many.
+- **If the user changes page during a build,** `api.*` writes are refused by the check of SRS-10 FR-2.6, and a script of a screen does not start. **A script already running when the page changes is not covered:** its raw `penpot` calls can land on the new page. The page is checked once, at the start of the script. Empty boards then stay, and the result says how many.
 - **The summary can be old** when the user edits during a turn, or another agent draws.
 - **The greeting is not in the model's history**, so a reply to a question in it ("What do you need?") reaches the model without the question.
 - **The page block changes the newest message only**, so in the next turn the provider's cache ends there, as with SRS-23's summary. At its largest (20 boards and 10 token sets with 80-character names) it is about 4,500 characters, about 1,100 tokens (characters / 4), on each request of the Drawer; with short names it is far less. Not measured on real pages.
@@ -849,7 +851,9 @@ The prompts, 3 runs each (median, lowest to highest):
 
 **Not measured:** B, other models and levels, a slower computer, a page with many boards (the summary was read on a page with at most one), and a real mouse wheel or trackpad.
 
-**Phase 3, in Penpot (not run yet).** Before is the branch's base, after is its head, in turns, same model and level as the baseline. The free trial `panel-build` (no model) checks AC-14 to AC-16 and the saving of scripts first.
+**Phase 3, in Penpot: the free trial, 31 December 2026** (no model). 10 of 12 steps passed. The boards were made in 78 ms. 8 screens with scripts of 8 s took 134.6 s, with waits up to 25.4 s, none refused and never more than 4 at once. Stop was answered after 3.4 s. 9 undos. `saved` was true for every script that ended well; the longest time without a save was 1.5 s, or 8.5 s with the 8 s scripts, so no pause is needed. Among what failed: after another page was opened, raw calls of the running Drawers drew on it (a loose shape from each of 8). Changed since and not run again in Penpot: that, "Done" before the board check, and the list at 320 px.
+
+**Phase 3, in Penpot, with a model (not run yet).** Before is the branch's base, after is its head, in turns, same model and level as the baseline. The free trial `panel-build` (no model) checks AC-14 to AC-16 and the saving of scripts first.
 
 | Measure | Before | After |
 |---|---|---|

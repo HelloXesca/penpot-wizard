@@ -169,7 +169,8 @@ function ToolCallDetails({ toolCall, isNested = false, hiddenCalls, defaultOpen 
             aria-hidden
           />
           <CallIcon className={styles.toolCallKindIcon} aria-hidden />
-          <span className={styles.toolCallName}>{toolCall.toolName}</span>
+          {/* a screen's row has room for the screen's name only */}
+          {!(intent && toolCall.toolName === SCREEN_CALL) && <span className={styles.toolCallName}>{toolCall.toolName}</span>}
           {intent && (
             <span
               className={`${styles.toolCallIntent} ${intent.source === 'fallback' ? styles.toolCallIntentFallback : ''}`}

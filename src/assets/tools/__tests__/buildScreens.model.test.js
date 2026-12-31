@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 import '@/stores/toolsStore'
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
 import { handleScreenBoards, SCREEN_GAP } from '@/plugin/screenBoards'
+import { dispatchClientQuery } from '@/plugin/dispatch'
 import { buildScreens } from '../buildScreensTool'
 import { createLimiter } from '@/utils/screenBuild'
 import { runScript, createMutex } from '@/codeMode/runScript'
@@ -120,9 +121,11 @@ async function walk(seed) {
     style: 's',
     screens: Array.from({ length: N }, (_, i) => ({ name: `Screen ${i}`, width: pick([390, 768, 1440]), height: 844, content: 'c' })),
   }, { toolCallId: 'c', abortSignal: stop.signal }, {
-    send: async (type, payload) => (type === ClientQueryType.SCREEN_BOARDS
-      ? handleScreenBoards(payload)
-      : { success: true, payload: { counts: { errors: 0, warnings: 0 } } }),
+    send: async (type, payload) => {
+      if (type === ClientQueryType.SCREEN_BOARDS) return handleScreenBoards(payload)
+      if (type === ClientQueryType.GET_FILE_TREE) return dispatchClientQuery(type, payload)
+      return { success: true, payload: { counts: { errors: 0, warnings: 0 } } }
+    },
     queue: async (fn, signal) => {
       const release = await mutex.acquire(signal)
       if (release === 'aborted') return { aborted: true }

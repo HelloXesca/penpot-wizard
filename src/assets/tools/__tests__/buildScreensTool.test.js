@@ -39,6 +39,7 @@ afterEach(() => { delete globalThis.penpot })
 const send = async (type, payload) => {
   sent.push({ type, payload })
   if (type === ClientQueryType.SCREEN_BOARDS) return handleScreenBoards(payload)
+  if (type === ClientQueryType.GET_FILE_TREE) return dispatchClientQuery(type, payload)
   return { success: true, payload: { counts: { errors: 0, warnings: 1 } } }
 }
 
@@ -392,6 +393,26 @@ describe('SRS-34 FR-8.5 to FR-8.8: failures, Stop, the result', () => {
       },
     })
     expect(r.payload.screens.map((x) => x.reason)).toEqual(Array(2).fill('Could not be checked: the board was not read.'))
+  })
+
+  it('FR-8.9: a screen is Done only once its board is seen to hold something, and is not taken back', async () => {
+    const states = []
+    const r = await run({ style: 's', screens: screens(3) }, {
+      runDrawer: async ({ query }) => {
+        const n = Number(query.screen.name.split(' ')[0])
+        if (n !== 2) draw(query.board.id)
+        return 'report'
+      },
+      send: async (type, payload) => {
+        states.push([0, 1, 2].map((i) => getToolCallById(`call-1:${i}`)?.state))
+        return send(type, payload)
+      },
+    })
+    expect(r.payload.screens.map((x) => x.status)).toEqual(['done', 'failed', 'done'])
+    expect(states.map((s) => s[1])).not.toContain('success')
+    // the first screen is Done before the boards are cleared: progress shows early
+    const clearing = sent.findIndex((m) => m.payload.removeEmpty)
+    expect(states[clearing][0]).toBe('success')
   })
 
   it('AC-16: a Drawer that ends in AbortError without a Stop has failed', async () => {

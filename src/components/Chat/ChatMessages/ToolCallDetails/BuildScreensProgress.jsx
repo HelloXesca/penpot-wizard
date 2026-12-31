@@ -38,7 +38,7 @@ function BuildScreensProgress({ toolCall }) {
     <div className={styles.screens}>
       <div className={styles.title}>
         <span>Screens</span>
-        <span aria-live="polite">{done} of {calls.length} done</span>
+        <span aria-live="polite" aria-atomic="true">{`${done} of ${calls.length} done`}</span>
       </div>
       <ul className={styles.list} aria-label="Screens">
         {calls.map((call) => {
