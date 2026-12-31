@@ -26,6 +26,9 @@
 //     SRS-25 T-5, no model, on a file named E2E...: { op: 'ds-fixture' }, { op: 'ds-baseline' }, { op: 'panel-ds-audit', runs? }
 //     SRS-34 phase 3, no model, on a page named E2E-speed...: { op: 'panel-build', screens?, widths?, fail?, empty?, slowMs?, stopAfterMs?, chat? }
 //     SRS-34 phase 4, no model: { op: 'panel-rag', step: 'search'|'warm'|'stats'|'forget', tool?, query?, times?, together? }
+//     SRS-34 phase 6: { op: 'panel-fastedit', text, answers?: {operation, shape, goal, amount, colour, edge, alike},
+//       holdMs?, stopAfterMs?, forceWorse? } (no model with `answers`) or { cases: [{no, text, rows, colours}] } (paid);
+//       { op: 'panel-fastedit-set', built?, on? } turns fast edits on for trials in the chat (until the panel reloads)
 //   any command may carry `file` (a Penpot file id): only the tab with that file open runs it
 //   adhoc args: { code, engine?: 'plugin'|'quickjs', onError?: 'keep'|'rollback' }
 // POST /__e2e/results  (Content-Type: application/json)

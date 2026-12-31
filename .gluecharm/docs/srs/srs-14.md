@@ -123,6 +123,7 @@ So the total is complete only when every call in the conversation finished and u
 - **FR-1.1** Every stream handler (the user's agent, `queryAgent`, `streamAgentWithMessages`) reads the `finish-step` parts of `fullStream`: `usage` (input, cached input, output and reasoning tokens) and `providerMetadata`. It does not read the final `finish` part's `totalUsage` (FR-2.3).
 - **FR-1.2** For OpenRouter, the cost is `providerMetadata.openrouter.usage.cost`. The generation id is the step's `response.id`.
 - **FR-1.3** `generateConversationSummary` and `generateImageFromPrompt` record their usage too, under the agent `background`.
+- *Added by SRS-34 FR-11.11 (built, switched off):* a fast edit's decision request is recorded as background under "Fast edits (Luna)" or "Fast edits (Jev)"; when fast edits are built in, the Background row reads "Background (titles, images, design judge, fast edits)".
 - **FR-1.5** `generateOpenRouterImage` reads `usage.cost` and `id` from the reply it already parses. `generateImageFromPrompt` for OpenAI reads `result.usage` (input and output tokens) and the size and quality from `providerMetadata.openai.images`.
 - **FR-1.4** Each entry names the agent that ran the call (its `agentId`) and the model the call used (the turn's model, SRS-7 FR-4).
 

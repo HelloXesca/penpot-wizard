@@ -11,6 +11,7 @@ import {
   ChatBubbleLeftRightIcon,
   PhotoIcon,
   ScaleIcon,
+  BoltIcon,
 } from "@heroicons/react/24/outline";
 import {
   $primaryProvider,
@@ -28,6 +29,11 @@ import {
   $imagesEnabled,
   $decisionsEnabled,
   $decisionModel,
+  $fastEditsEnabled,
+  $openaiApiKey,
+  $openrouterApiKey,
+  $isValidatedOpenai,
+  $isValidatedOpenrouter,
   choosePrimaryProvider,
   setImageProviderOverride,
   setLevelModel,
@@ -36,6 +42,7 @@ import {
   setImagesEnabled,
   setDecisionsEnabled,
   setDecisionModel,
+  setFastEditsEnabled,
 } from "@/stores/settingsStore";
 import {
   LEVELS,
@@ -46,6 +53,8 @@ import {
   decisionSummaryText,
 } from "@/stores/aiSetupLogic";
 import { DECISION_MODELS } from "@/assets/judgeQuestions";
+import { judgeRoute } from "@/utils/decisionClient";
+import { fastEditsBuilt } from "@/utils/fastEditSwitch";
 import { projectSearchOn } from "@/projectSearch/switch";
 import { PRIVACY_TEXT, PRIVACY_TEXTS } from "@/projectSearch/uiTexts";
 import ModelCombobox from "./ModelCombobox";
@@ -135,6 +144,7 @@ function SettingsForm() {
           <LevelModelRows />
           <ImageModelRow />
           <DecisionModelRow />
+          {fastEditsBuilt() && <FastEditsRow />}
         </section>
       )}
 
@@ -456,6 +466,32 @@ function DecisionModelRow() {
           <span id="decision-model" className={styles.staticModel}>{OPENAI_DECISION_TEXT}</span>
         )}
       </div>
+    </div>
+  );
+}
+
+/** SRS-34 FR-11.9: rendered only when fast edits are built in. It needs a decision route, not the Decisions switch. */
+function FastEditsRow() {
+  const primary = useStore($primaryProvider);
+  const model = useStore($decisionModel);
+  const on = useStore($fastEditsEnabled);
+  const keys = { openai: useStore($openaiApiKey), openrouter: useStore($openrouterApiKey) };
+  const valid = { openai: useStore($isValidatedOpenai), openrouter: useStore($isValidatedOpenrouter) };
+  const route = judgeRoute({ judge: model, primaryProvider: primary, keys, valid });
+  const to = primary === "openai" ? "OpenAI" : `${model === "jev" ? "TypeSafe" : "OpenAI"} through OpenRouter`;
+  const sent = `your message and the names, texts, sizes and colours of the shapes of the board are sent to ${to}. No picture is sent.`;
+  let help = `Off · every message goes to the agent. If you turn it on, ${sent}`;
+  if (!route.available) help = route.message;
+  else if (on) help = `A short message that asks for one small change is done at once, without the agent. To decide, ${sent}`;
+  return (
+    <div className={styles.modelRow}>
+      <div className={styles.modelRowHeader}>
+        <RowSwitch id="fast-edits-on" label="Fast edits" checked={on} disabled={!route.available} describedBy="fast-edits-help" onChange={setFastEditsEnabled} />
+        <span className={styles.rowLabel}>
+          <BoltIcon className={styles.icon} aria-hidden /> Fast edits
+        </span>
+      </div>
+      <small id="fast-edits-help" className={styles.helpText}>{help}</small>
     </div>
   );
 }

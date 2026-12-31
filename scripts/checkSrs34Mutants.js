@@ -3,6 +3,7 @@
 // removed at a time, one mutant for each guard of the Quint model beside it. Every mutant must fail its test.
 //   FR-4: src/utils/__tests__/streamUpdates.model.test.js (specs/quint/srs34_stream_updates.qnt)
 //   FR-9, FR-10: src/utils/__tests__/fixRun.model.test.js (specs/quint/srs34_fast_edit.qnt)
+//   FR-11: src/utils/__tests__/fastEdit.model.test.js (the same model, kind "edit")
 //   FR-8: src/assets/tools/__tests__/buildScreens.model.test.js (specs/quint/srs34_parallel_build.qnt)
 // Not mutated: G_FRAMES, as the Drawers need the ids of the answer of the board message, so no single change
 // starts them before the boards exist.
@@ -25,6 +26,9 @@ const QUEUE = 'src/codeMode/runScript.js'
 const PLAN = 'src/utils/fixPlan.js'
 const RUN = 'src/utils/fixRun.js'
 const WRITE = 'src/plugin/planWrite.js'
+const EDIT = 'src/utils/fastEdit.js'
+const ONE = 'src/utils/fastEditRun.js'
+const ASK = 'src/utils/decisionClient.js'
 
 const STREAM_MUTANTS = [
   { guard: 'G_GROUP', inv: 'inv_rate', file: GATE, from: 'if (timer !== null) return\n', to: '\n' },
@@ -43,6 +47,16 @@ const FAST_EDIT_MUTANTS = [
   { guard: 'G_MINE', inv: 'inv_mine', file: WRITE, from: ' || changedOf(run.after).length', to: '' },
   { guard: 'G_UNDO', inv: 'inv_undo', file: WRITE, from: '  await waitForLayout(1000);\n  kept =', to: '  deps.end({ runId });\n  await waitForLayout(1000);\n  kept =' },
   { guard: 'G_STOP', inv: 'inv_stop', file: RUN, from: "if (stopped()) return result('stopped');\n\n    const message", to: 'const message' },
+]
+
+const DECISION_MUTANTS = [
+  { guard: 'G_CONSENT', inv: 'inv_consent', file: ONE, from: "if (!enabled) return no('off');", to: '' },
+  { guard: 'G_BUILT', inv: 'inv_consent', file: ONE, from: "if (!fastEditsBuilt()) return no('off');", to: '' },
+  { guard: 'G_ONCE', inv: 'inv_one_request', file: ONE, from: 'mayRepeat: () => false', to: 'mayRepeat: () => true' },
+  { guard: 'G_SURE', inv: 'inv_sure', file: EDIT, from: '(a.confidence ?? 0) >= limits[name]', to: 'true' },
+  { guard: 'G_LATE', inv: 'inv_one_path', file: ASK, from: 'await Promise.race([exchange(), gone])', to: 'await exchange()' },
+  { guard: 'G_STOP', inv: 'inv_stop', file: ONE, from: 'attachments, signal, conversationId }, {', to: 'attachments, conversationId, signal: unused }, {', also: [{ file: ONE, from: 'const no = (why) =>', to: 'const signal = undefined;\n  const no = (why) =>' }] },
+  { guard: 'G_QUIET', inv: 'inv_stop_quiet', file: ONE, from: "return no(result.status === 'stopped' ? 'stopped' : result.why ?? result.status);", to: 'return { taken: false, why: result.why ?? result.status };' },
 ]
 
 const BUILD_MUTANTS = [
@@ -77,6 +91,7 @@ const SUITES = [
   { test: 'src/utils/__tests__/streamUpdates.model.test.js', mutants: STREAM_MUTANTS },
   { test: 'src/assets/tools/__tests__/buildScreens.model.test.js', mutants: BUILD_MUTANTS },
   { test: 'src/utils/__tests__/fixRun.model.test.js', mutants: FAST_EDIT_MUTANTS },
+  { test: 'src/utils/__tests__/fastEdit.model.test.js', mutants: DECISION_MUTANTS },
 ]
 
 async function passes(test, mutant) {

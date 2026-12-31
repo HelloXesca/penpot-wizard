@@ -136,6 +136,11 @@ function validate({ judge, route, picture, context, questions, models }) {
       if (!isPlain(c) || ['true', 'false'].some((k) => c[k] !== undefined && typeof c[k] !== 'string')) throw bad(`Bad criteria ("${name}")`);
     }
   }
+  // SRS-34 FR-11.12: a request may go without a picture; one that is given is checked as before
+  if (picture === undefined) {
+    if (typeof context !== 'string') throw bad('The context must be a string');
+    return { model: slug };
+  }
   if (!isPlain(picture) || !isStr(picture.base64)) throw bad('No picture');
   const MIME = { 'image/png': 'png', 'image/jpeg': 'jpeg' };
   let base64 = picture.base64;
@@ -173,8 +178,8 @@ function openaiQuestion(name, q) {
   return { type: 'score', name, instructions: q.instructions, levels: q.criteria.map((description, i) => ({ label: String(i), description })) };
 }
 
-/** FR-1.2. Pure. Returns { url, body }. */
-export function buildRequest({ route, model, context, picture: { base64, format }, questions, assetKey }) {
+/** FR-1.2. Pure. Returns { url, body }. Without a picture the body has no image part and no assets. */
+export function buildRequest({ route, model, context, picture, questions, assetKey }) {
   if (route === 'openai') {
     return {
       url: DECISION_ENDPOINTS.openai,
@@ -182,7 +187,7 @@ export function buildRequest({ route, model, context, picture: { base64, format 
         model,
         input: [{ role: 'user', content: [
           { type: 'input_text', text: context },
-          { type: 'input_image', image_url: `data:image/${format};base64,${base64}` },
+          ...(picture ? [{ type: 'input_image', image_url: `data:image/${picture.format};base64,${picture.base64}` }] : []),
         ] }],
         questions: Object.entries(questions).map(([name, q]) => openaiQuestion(name, q)),
       },
@@ -192,8 +197,8 @@ export function buildRequest({ route, model, context, picture: { base64, format 
     url: DECISION_ENDPOINTS.openrouter,
     body: {
       model,
-      state: [context, assetKey],
-      assets: { [assetKey]: { type: 'image', format, data_base64: base64 } },
+      state: picture ? [context, assetKey] : [context],
+      ...(picture ? { assets: { [assetKey]: { type: 'image', format: picture.format, data_base64: picture.base64 } } } : {}),
       questions: Object.fromEntries(Object.entries(questions).map(([name, q]) => [name, authored(q)])),
     },
   };
@@ -284,7 +289,7 @@ const MESSAGES = {
  * @param {object} a
  * @param {'jev'|'luna'} a.judge
  * @param {'openrouter'|'openai'} a.route from judgeRoute(); decide does not choose it
- * @param {{ base64: string, format?: 'png'|'jpeg', mediaType?: string }} a.picture
+ * @param {{ base64: string, format?: 'png'|'jpeg', mediaType?: string }} [a.picture] none for SRS-34 FR-11
  * @param {string} a.context
  * @param {object} a.questions OpenRouter form, keyed by name
  * @param {AbortSignal} [a.signal]
@@ -308,8 +313,8 @@ export async function decide(a) {
   const apiKey = String((a.apiKey ?? await settingsKey(route)) ?? '').trim();
   if (signal?.aborted) throw fail('aborted', MESSAGES.aborted()); // the abort may land while the key is read
   if (apiKey === '') throw fail('config', `No API key for the ${route} route`);
-  let assetKey = newAssetKey();
-  for (let i = 0; context.includes(assetKey); i += 1) {
+  let assetKey = picture ? newAssetKey() : undefined;
+  for (let i = 0; picture && context.includes(assetKey); i += 1) {
     if (i >= 5) throw fail('config', 'Could not draw a free asset key');
     assetKey = newAssetKey();
   }

@@ -2,13 +2,16 @@
 
 **Document ID:** SRS-34
 **Title:** Less waiting between the message and the finished screens
-**Version:** 0.10
-**Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3)
+**Version:** 0.12
+**Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3). **Phase 6 is built and switched off** (below)
 **Phase 1 (FR-2 to FR-4):** built. Unit and component tests, the model test of FR-4 and both builds pass. Measured in Penpot on 2026-12-31 (§10): AC-3, AC-5 and AC-8 pass. The greeting, the drawing rate, the formatting in blocks and the memo bring a clear gain (NFR-6). The page summary (FR-3) brings a gain for the Drawer and none that is clear for the Modifier; it is now sent to the Drawer only (D-15, taken by the agents, to confirm). Still open: the blind comparison of the pictures by the product owner (NFR-3) and a try with a real mouse wheel or trackpad. The new texts are drafts for the product owner (FR-2, FR-3)
 **Phase 2 (drawing helpers and smaller requests, FR-5 and FR-6):** built, measured, not kept (D-7), on 2026-12-31 (§10). None of the three units passed the rule fixed before the runs: the `ui` helpers (their code is removed), code mode for Modifier and code mode for ComponentBuilder (the switch `CODE_MODE_AGENTS` is kept, empty). Users have what they had before the phase. Kept from the branch, because it repairs faults that exist without the phase or serves measuring: shadows keep their offsets, what `api.importSvg` creates is in the ledger of a script, a test of the size of every agent's request, the record fields of script characters and helper calls, and the fixed edits and components of the gate with their checklists (test build only). **Open for the product owner:** the blind look at the pictures (NFR-3), whether to measure ComponentBuilder again with 3 runs each (§10), and AC-10, which is not met without code mode
 **Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Tried in Penpot on 2026-12-31: AC-13 passes and the gain is clear for the first search of a session (§10, NFR-6), so the phase is kept
 **Phase 3 (screens at the same time, FR-8):** built on 2026-12-31, **switched off** (§10: a known fault). The change of the script queue (no `Busy` after 5 s, FR-8.4) is on for all. Unit and component tests, the model test of FR-8 and both builds pass, and the parallel model was run again (§9.3). **The free trial ran in Penpot (§10); no run with a model, so it is not measured:** whether it is kept (NFR-6) is open. The new texts (the tool's description, the block of the directors, the message and rules of a Drawer, the words in the chat) are drafts for the product owner
 **Phase 5, engine (FR-9, FR-10):** built behind no button and no tool, so no user and no agent can start it. The unit tests of AC-19, AC-20, AC-21 and AC-23, the model test on the real code with its mutants and both builds pass. **Tried in Penpot on 2026-12-31 and kept switched off (D-7):** writing, checking and undo work, but on 3 of 3 screens the repaired page looks worse although its score is better (§10). The button, the tools, the prompts and the texts are not built
+**Phase 6 (fast edits, FR-11):** built, switched off; waits for the owner's check of the labels (AC-26) and D-11. **A user cannot switch it on:** there is no row in Models, nothing is read or sent and the turn is as before, until `fastEditsBuilt()` in `src/utils/fastEditSwitch.js` is changed in the code. Unit, component and turn tests, the model test with its mutants, the formal model and the production build pass (§9.3, §10). **Tried in Penpot on 2026-12-31** through the test build (§10): the normal state and the free checks pass; with a model, a good part of the messages still goes to the agent. AC-26 is not claimed. The new texts (the row in Models, the sentence in the chat, "Fast edit" over it) are drafts for the product owner
+**Changed in 0.12:** phase 6 tried in Penpot (§7, §10)
+**Changed in 0.11:** phase 6 as built, off (FR-11, §5, §7, §9, §10)
 **Changed in 0.10:** phase 2 measured and not kept (§4 FR-5 and FR-6, §7 to §10)
 **Changed in 0.9:** phase 2 as built (§8, §9.2, §9.4)
 **Changed in 0.8:** phase 3 as built (§2.2, FR-3.1, FR-8, §5 to §10) and the engine of phase 5 as built (§2.2, §5, §6.1, §7 to §10)
@@ -361,6 +364,16 @@ A short request for one small change is understood by the decision model and car
 - **FR-11.11** The cost is recorded under "Fast edits" (SRS-14).
 - **FR-11.12** `src/utils/decisionClient.js` stays the only code that sends decision requests. It learns to send one without a picture.
 
+**Built, off.** FR-11 is built behind `fastEditsBuilt()`, which is false. Only tests and the trial step `panel-fastedit-set` of the test build can set it. How the built code does it:
+
+- **Where.** In the turn, after the user's message is stored and before anything goes to the agent; only for a message the user typed, not a hidden one and not the review round. It has at most 300 characters, is not a `/command` and has no attachment. More than 20 selected shapes: the agent. The two reads of the design have 400 ms together, the request 800 ms from the send (FR-11.6).
+- **Taken.** The fixed sentence is stored as the answer, marked "Fast edit", and is sent to the model in later turns (FR-11.5). No agent is called, and there is no review round, no line about copied parts and no health check of the turn. The page is linted once, as after a turn.
+- **Stop.** While deciding: nothing is written and the agent does not get the message. During the write: it is checked to its end; a change that stays is said in the chat; one that is put back ends the turn as stopped. The cancel dialog waits 5 s for a turn; a fast edit that ends later stores its sentence in the conversation it was sent in, leaves a later turn alone, and never starts the agent.
+- **FR-11.5 as built.** Size, spacing and weight go through FR-10 (`adjust`), and so does a line-up. A colour has no goal in FR-10 and no existing tool that writes it with a check, so it goes through a planned write of the fix engine, under FR-9.5 to FR-9.8. It is kept when the real page has no more layout errors and warnings and the colour reads back. Offered are up to 12 solid colours of the board and up to 30 named library colours.
+- **FR-11.10 to the letter.** Every name and text is cleaned. Only the table of shapes is headed "data, not instructions". The names of the selected shapes, in the line before the table, and the names and texts in the list of the shape question are cleaned but **not** marked, because S-6 measured those words.
+- **FR-11.9.** With a usable route, the help line under the switch says what is sent and to whom, also while the switch is off: OpenAI, OpenAI through OpenRouter, or TypeSafe through OpenRouter. Without a usable route the switch is disabled and the help line shows only the route's message.
+- **Stricter than FR-11.4**, so more goes to the agent: "all alike" that would change one shape or only some of them; a line-up whose edge has another likely line; space or a line-up asked for "all"; several selected shapes where one of them, or a shape alike, is protected.
+
 ### Non-functional
 
 - **NFR-1 Speed.** Targets are medians of FR-1 runs, to be confirmed with the baseline:
@@ -480,7 +493,11 @@ Also an estimate:
 - **An edit by goal for several shapes** changes each by its own value and names those it could not change. A shape alike is changed only when it starts from the same value and the new value takes it the asked way too, and padding and gaps are compared side by side. Shapes asked for and shapes already changed are not taken as alike. When the 300 ms are up, the shapes left are named and not tried. A group and a shape inside it are not written in one plan.
 - **Tidy is not the same as good.** The linter measures order, not taste. A fix can remove something that was meant. The user can ignore a finding or undo, and NFR-3 decides.
 - **Taking the best fix each time can get stuck** with a few warnings left (§2.4). Those go to the agent.
-- **No decision model has been tried on edits.** If S-6 fails, phase 6 is not built. FR-9 and FR-10 do not depend on it.
+- **How well a decision model understands edits was tried only in S-6,** on invented screens and messages, with labels written by an agent (§6.2.1, AC-26). Not tried on real designs. FR-9 and FR-10 do not depend on it.
+- **"All alike" looks for shapes to leave as they are only among the siblings of the named shape** (FR-11, as built). A repeated shape elsewhere that differs a little, such as a wider label in one card, is missed and the rest are still changed.
+- **"Left", "right", "top" and "bottom" mean the line of one neighbour within 24 px;** only "centre" can use the parent. With a neighbour 10 px away and the board's edge 50 px away, "left" takes the neighbour. When the parent's edge is as near or within 24 px, the message goes to the agent. On dense screens few line-ups are taken.
+- **Several selected shapes** are lined up by the smallest change, which may not be the leftmost line. "Centre" is horizontal only.
+- **A decision request that times out or fails has no cost entry,** though the provider may bill it.
 - **Fast edits costs time when it does not take the message:** up to 800 ms. The share it takes is reported with the results.
 - **OpenAI users get `gpt-6-luna`, not Jev.** Nearly all of §2.3 is about Jev.
 - **Shape names and texts go to the provider of the decision model**, which SRS-16 rules out today (D-11).
@@ -625,6 +642,8 @@ Test titles carry `SRS-34 AC-n`.
 | AC-26 | On the 50 check edits of S-6, at least 95% of the edits that Fast edits carries out are right. The share it takes is recorded | FR-11.4 | S-6, product owner |
 | AC-27 | S-7 is recorded, and FR-9.6 put back every change that did not help | FR-9.6 | Runs in Penpot. **Recorded** (§10): put-back works; the phase is off for the way results look |
 
+**Phase 6 as built.** AC-24 passes by unit, component and turn tests (`fastEditRun.test.js`, `decisionClient.test.js`, `SettingsForm.test.jsx`, `srs34.fastEdit.turn.test.js`). AC-25 passes by unit and turn tests (`fastEdit.test.js`, `fastEditRun.test.js`, `fastEdit.model.test.js`, `srs34.fastEdit.turn.test.js`), with a made-up plugin and made-up answers. In Penpot (§10): AC-24 was seen in the normal state (no row, no request) and by the limits tried there; of AC-25, the cases tried there (a forced worse result, an answer held 900 ms, Stop) pass, and the others rest on the tests. **AC-26 is not met and not claimed:** the labels of S-6 were written by an agent and no person has checked them, and S-6 scored what the model understood, not the edit that code carries out. Scored with the built decision (`npm run srs34:s6:score`, stored answers, no network): Luna understood 28 of the 28 check edits it takes on both routes, Jev 23 of 23 on OpenRouter's `v1` address; after the later rules 17 to 26 (Luna) and 15 to 22 (Jev) are still taken (`.gluecharm/docs/plans/spike-results/srs34-s6/`). The 26 of 26 that §6.2.1 reports for Jev on the plugin's address **cannot be reproduced:** those answers were replaced by the later run on the `v1` address.
+
 ## 8. Implementation plan
 
 | Phase | Files |
@@ -641,7 +660,7 @@ Existing tests that will need a new expectation: the ones that expect a greeting
 
 ## 9. Formal verification
 
-Four Quint models: one of the **design** of a phase that is not built (fast edits, phase 6; its fix engine is built), and three of code that is: streamed text (FR-4), phase 3 and phase 4. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`); for FR-4 it is `src/utils/__tests__/streamUpdates.model.test.js` and for phase 4 `src/utils/__tests__/ragUtils.model.test.js`; for FR-9 and FR-10 it is `src/utils/__tests__/fixRun.model.test.js`.
+Four Quint models: one of fast edits and the fix engine (phase 6, built and switched off, and phase 5), and three of streamed text (FR-4), phase 3 and phase 4. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`); for FR-4 it is `src/utils/__tests__/streamUpdates.model.test.js` and for phase 4 `src/utils/__tests__/ragUtils.model.test.js`; for FR-9 and FR-10 it is `src/utils/__tests__/fixRun.model.test.js`.
 
 - [`specs/quint/srs34_parallel_build.qnt`](../../../specs/quint/srs34_parallel_build.qnt): boards, Drawers, the script queue, the budget, failure and Stop.
 - [`specs/quint/srs34_stream_updates.qnt`](../../../specs/quint/srs34_stream_updates.qnt): when streamed text is drawn.
@@ -673,9 +692,10 @@ Four Quint models: one of the **design** of a phase that is not built (fast edit
 | `inv_mine` | Putting back never overwrites a change of the user | FR-9.6, AC-21 |
 | `inv_undo` | One undo step, always closed | FR-9.5, AC-21 |
 | `inv_stop` (`srs34_fast_edit`) | Nothing is written after Stop | FR-9.8, FR-11.6, AC-21 |
-| `inv_consent`, `inv_one_request` | Nothing is sent when the switch is off, and never more than one request | FR-11.8, FR-11.9, NFR-7, AC-24 |
+| `inv_consent`, `inv_one_request` | Nothing is sent when the switch is off or fast edits are not built in, and never more than one request | FR-11.8, FR-11.9, NFR-7, AC-24 |
 | `inv_sure` | An unsure or unsuitable answer is not carried out | FR-11.4, AC-25 |
 | `inv_one_path` | When the agent has the message, no fast edit is on the page | FR-11.6, FR-11.7, AC-25 |
+| `inv_stop_quiet` | After Stop the agent does not get the message, also after a put-back | FR-11.6, AC-25 |
 | `inv_one_load` | A load in flight is shared, never started twice | FR-7.1, AC-12 |
 | `inv_retry` | A search fails only when a load it waited on failed; a failed load is forgotten | FR-7.1, AC-12 |
 | `inv_one_model` | One model, used by both guides | FR-7.2, AC-12 |
@@ -710,7 +730,7 @@ npm run test:formal:srs34
 |---|---|---|
 | `srs34_parallel_build` | 3,000 random runs of up to 40 steps; 4 screens, 3 Drawers at a time (3 and not 4, so that a screen has to wait), 2 scripts per screen, budget 6 with any use before, widths 390, 768 and 1440 | No violation (2026-12-31, about 15 to 20 s) |
 | `srs34_stream_updates` (run again on 2026-12-31) | 5,000 random runs of up to 40 steps; 3 messages, 6 pieces of text each; with a message dropped from outside | No violation (about 2 s) |
-| `srs34_fast_edit` | 10,000 random runs of up to 25 steps; the three ways in, scores 0 to 6, at most 2 changes per plan and 2 changes by the user, switch on and off | No violation (about 7 s; 4 s on 2026-12-31, with the model test below) |
+| `srs34_fast_edit` | 10,000 random runs of up to 25 steps; the three ways in, scores 0 to 6, at most 2 changes per plan and 2 changes by the user, switch on and off, built in or not | No violation (about 5 s, Quint 0.33.0, 2026-12-31, with phase 6 built) |
 | `srs34_search_model` | 5,000 random runs of up to 30 steps; 2 guides, 4 searches | No violation (about 8 s) |
 
 **This is evidence, not proof.** It is random simulation, so a rare order of events can be missed. `quint verify` was not run.
@@ -726,6 +746,8 @@ npm run test:formal:srs34
 `ragUtils.model.test.js`: 200 seeded walks (seed 34) of 25 steps of the same actions on the real `ragUtils.js` and `shouldWarmUp`, with the network and the model library answered by the test. All pass. Five copies of the code with one rule removed (a failed model load kept, a failed guide load kept, a guide not shared, the model not shared, hooks added twice) each fail it.
 
 `fixRun.model.test.js` (2026-12-31, FR-9.3 to FR-9.6, FR-9.8, FR-10.5): 300 seeded walks (seeds 34500 to 34799) of up to 25 steps of the model's actions on the real `fixRun.js`, the real plan and the real `planWrite.js` behind the message dispatcher, with the fake Penpot, a small made-up lint, shapes moved at random by the layout, and edits of the user and Stop between any two steps. All invariants hold after every step, and these are reached: applied, put back, read again and applied, a user's change kept, a full plan, stopped, nothing helps. `npm run test:formal:srs34:mutants` now has 8 more copies of the code with one rule removed (`G_BETTER`, `G_BOUND`, `G_PROTECT`, `G_FRESH`, `G_REAL`, `G_MINE`, `G_UNDO`, `G_STOP`): all 13 fail their test. It does not cover the score as three numbers, the 4 sequences, the clock, or a change by the user to a shape the plan does not write.
+
+`fastEdit.model.test.js` (2026-12-31, FR-11.4, FR-11.6 to FR-11.9): 300 seeded walks (seeds 34600 to 34899) of up to 40 steps of the model's actions for a fast edit on the real `tryFastEdit`, decision client, fix engine and `planWrite.js` behind the message dispatcher, on a fake Penpot with made-up answers. The model's invariants are checked at each write and at the end of each walk. `srs34.fastEdit.turn.test.js`: 60 seeded turns (seeds 1 to 60) on the real turn code, with a good, unsure or failed answer and Stop never, while deciding or while writing; the agent is called only when no edit is on the page and nothing stopped the turn (FR-11.7). `npm run test:formal:srs34:mutants` removes 7 rules of fast edits one at a time (`G_CONSENT`, `G_BUILT`, `G_ONCE`, `G_SURE`, `G_LATE`, `G_STOP`, `G_QUIET`). **Run on 2026-12-31 with phase 6 built:** `npm run test:formal:srs34` passed (Quint 0.33.0, bounds in the table) and `npm run test:formal:srs34:mutants` found 0 problems in 33 mutants of the code. Seeded testing and random simulation: evidence, not proof. The fork in the turn and the row in Models are not in the Quint model; the turn and component tests cover them.
 
 `npm run check:traceability` covers only SRS-3, so it is no evidence for SRS-34.
 
@@ -1010,3 +1032,23 @@ Free, no model, e2e build, with the trial steps `panel-copy`, `panel-fix` and `p
 | Panel reloaded during `holdMs` | 8 s later the undo block is closed | **Fails:** the block was still open after 12 s and closed at 27 s, not by the plugin's own 8 s timer |
 | Plugin reads: padding and gap of a flex, `fontWeight` as text, `borderRadius` 0, a layer that is hidden, `parentX` and `boardX` in a board and in a group, `horizontalSizing` of a layout child | What is written compares equal when read back | Exact in a board; a child of a group is refused (above). Sizing reads `fill`, `fix`, `auto` |
 | Does `penpot.currentFile.revn` rise after a hand edit before the save? | Recorded | It rises about 3 s after the edit: of no use |
+
+**Phase 6, fast edits: built, switched off** (31 December 2026). Production build: phase 6 adds no plugin code (`dist/plugin.js` is byte for byte the one without it), and the engine is a file of its own that is loaded only when fast edits are built in. To turn it on: the product owner checks the labels of S-6 and says yes to D-11, the edits made on real designs are looked at (AC-26), then `fastEditsBuilt()` is changed.
+
+**Phase 6 in Penpot** (31 December 2026).
+
+- **Normal state:** no row in Models and no decision request, also with a stored "on".
+- **Free checks that passed** (trial steps of the test build): an adjust, a colour change and a line-up; undo after the adjust and after the colour change (**undo after the line-up was not tried**); a forced worse result changed nothing (by the trial step, not in the chat); a locked shape, a component copy, a message over 300 characters and a `/skill` message were not taken; with two boards and no selection there was no request; Stop aborts and nothing is written; an answer held 900 ms was not taken; the row in Models works by keyboard. **No screen reader was tried.**
+- **Weak: large boards.** On a board of 425 shapes the two reads took 299 to 388 ms of the 400 ms allowed, and 2 of 3 chat messages went to the agent. On a small board they took 15 to 22 ms.
+
+With a model, paid:
+
+| Check | Model | Result |
+|---|---|---|
+| The 50 check edits of S-6 | Luna (OpenAI) | 28 taken, 28 of 28 right; answer median 192 ms, longest 1,629 ms, 2 over 800 ms. The trial step waits longer than the chat does, so in the chat up to 2 of the 28 would go to the agent |
+| The same | Jev (OpenRouter) | 24 taken, 24 of 24 right; median 174 ms, longest 615 ms, none over 800 ms |
+| 12 real edits on a dashboard of 97 shapes, once each | Luna | 7 taken, all on the right shape and in the right direction: 4 of 4 adjust, 1 of 3 colour, 2 of 3 line-up; 0.9 to 1.4 s, median 1.2 s. 5 went to the agent with nothing changed: 2 were meant to, 3 were not. "Much bigger" gave only 13 to 14 px |
+
+The real edits cost about $0.022. **The labels are the agents' own and the product owner has not checked them;** "right" on the 50 means the change was understood, not that the edit on a design is good. **AC-26 is not met and not claimed.** The 12 edits are not FR-1 runs, so NFR-1 (under 2 s when Fast edits does the edit) is not shown by them, though each taken one was under 2 s. The share taken on users' own messages is not measured.
+
+**An older fault, found while building phase 6, not repaired:** the cancel dialog waits 5 s for a turn to stop. An agent's reply that arrives after that is stored in the conversation that is then open, not in the one the message was sent in, and the late turn can close the answer of a newer turn. Fast edits does not do this (FR-11, as built).
