@@ -95,7 +95,7 @@ export const RUNNER_DEFAULT_LIMITS = Object.freeze({
   saveWaitMs: 30000,
 });
 
-const MAX_LIMIT = Object.freeze({ timeoutMs: 600000, layoutWaitMs: 60000, saveWaitMs: 120000, maxSleepMs: 600000 });
+export const MAX_LIMIT = Object.freeze({ timeoutMs: 600000, layoutWaitMs: 60000, saveWaitMs: 120000, maxSleepMs: 600000 });
 
 export const ERROR_TYPES = Object.freeze([
   'SyntaxError', 'ScriptError', 'ApiValidationError', 'ApiCallError', 'PermissionError',

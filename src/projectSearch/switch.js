@@ -1,9 +1,9 @@
 /**
- * SRS-23 step 2 part 2: the switch for project search (/project in glob, grep and read).
- * Off by default, so nothing changes for users or agents until step 3 turns it on. Only tests and
- * the E2E checks call the setter; a test reads the sources to keep it so.
+ * SRS-23: the switch for project search (/project in glob, grep and read, the index, the turn
+ * summary and what the designer sees). On since step 3 (FR-1.1). Only tests and the E2E checks call
+ * the setter; a test reads the sources to keep it so.
  */
-let on = false;
+let on = true;
 
 export const projectSearchOn = () => on;
 

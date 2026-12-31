@@ -802,9 +802,11 @@ export function createFakePenpot10(options = {}) {
     },
     library: {
       get local() { return library; },
-      get connected() { return [...connected]; },
+      // As real Penpot: the connected list can hold the open file, and the available one only
+      // the libraries that are not connected (SRS-23, seen in 2.20).
+      get connected() { return connected.some((c) => c.id === localLibId) ? [...connected] : [library, ...connected]; },
       tokensSource: library,
-      availableLibraries() { return Promise.resolve(available); },
+      availableLibraries() { return Promise.resolve(available.filter((a) => a.id !== localLibId && !connected.some((c) => c.id === a.id))); },
       connectLibrary(id) {
         note('library.connectLibrary');
         const a = available.find((l) => l.id === id);

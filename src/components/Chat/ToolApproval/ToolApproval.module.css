@@ -32,6 +32,19 @@
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+/* SRS-23 FR-2.12: three answers, one per row in a narrow panel. */
+@media (max-width: 360px) {
+  .three {
+    flex-direction: column;
+  }
 }
 
 .button {

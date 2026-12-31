@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createFakePenpot10 } from '../testing/fakePenpot10'
 import { runGated, targetIds } from '../gate'
+import { handleReadProjectAssets, setWriteNotifier } from '../../projectAssets'
 import { handleApplyTokens } from '../../drawHandlers/tokenHandlers'
 import { beginTurn, endTurn, getTurnState, noteRollback, resetTurnState, CHECKPOINT_PREFIX, pruneCheckpoints } from '../turnState'
 import { enterOuterUndo, resetOuterUndo } from '../undoDepth'
@@ -217,4 +218,38 @@ describe('apply-tokens on a slow file (FR-1.3)', () => {
     expect(tokens.fill).toBe('brand')
     expect(history).toEqual({ begun: 1, finished: 1 })
   }, 10000)
+})
+
+describe('SRS-23 FR-2.4: every write marks the project index', () => {
+  const marks = []
+  beforeEach(() => {
+    marks.length = 0
+    setWriteNotifier((lists) => marks.push(lists))
+  })
+  afterEach(() => setWriteNotifier(null))
+  const read = () => handleReadProjectAssets({}, globalThis.penpot)
+
+  it.each([['pageWrite', { pageWrite: true }], ['undo', { undo: true }], ['destructive', { destructive: true }]])(
+    'SRS-23 AC-3 a %s handler is marked before it runs and again after a read in between',
+    async (_name, meta) => {
+      await runGated('X', {}, async () => {
+        expect(marks).toHaveLength(1)
+        read()
+        return { success: true }
+      }, meta)
+      expect(marks).toHaveLength(2)
+    }
+  )
+
+  it('SRS-23 AC-3 a write that fails is marked, a read is not', async () => {
+    await runGated('X', {}, async () => ({ success: true }), {})
+    expect(marks).toEqual([])
+    await runGated('X', {}, async () => { throw new Error('boom') }, { undo: true })
+    expect(marks).toEqual([false])
+  })
+
+  it('SRS-23 FR-2.4 connecting a library asks for the lists after the handler', async () => {
+    await runGated('X', {}, async () => ({ success: true }), { undo: true, projectLists: true })
+    expect(marks).toEqual([false, true])
+  })
 })

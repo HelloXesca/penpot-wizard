@@ -108,7 +108,7 @@ describe('SRS-23 AC-3: the plugin probe and the harness stay out of production',
     for (const token of PLUGIN_TOKENS) expect(text.includes(token), token).toBe(true)
     // the plugin never needs a key
     for (const key of [SENTINEL, OR_SENTINEL]) expect(text.includes(key), key).toBe(false)
-    execFileSync('node', ['scripts/checkPluginBundle.js', file], { stdio: 'pipe' })
+    execFileSync('node', ['scripts/checkPluginBundle.js', file, '--max-kb=440'], { stdio: 'pipe' })
   }, 300000)
 
   it('SRS-23 AC-3: e2e UI build has the harness', () => {

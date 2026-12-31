@@ -19,6 +19,7 @@ import { configureLayoutWait } from './layoutWait';
 import { configureLintPause } from './lintPause';
 import { configureTokenHandlers } from './drawHandlers/tokenHandlers';
 import { CONTENT_SAVE } from '../utils/beautyEvents';
+import { markScriptWrite, setWriteNotifier } from './projectAssets';
 import { isSrs23Probe, handleSrs23Probe } from './e2eSrs23Probe';
 import { isSrs34Probe, handleSrs34Probe } from './e2eSrs34Probe';
 import { TRIALS_PROBE, handleTrialsProbe } from './e2eTrialsProbe';
@@ -126,6 +127,9 @@ async function checkpointBeforeScript() {
   return ck.ok ? null : { success: false, message: ck.message, payload: { error: ck.message, checkpointFailed: true } };
 }
 
+// SRS-23 FR-2.4: agents' writes (gate.js) and scripts mark the project index of the panel.
+setWriteNotifier((lists) => penpot.ui.sendMessage({ type: PluginMessageType.PROJECT_WRITE, payload: { lists } }));
+
 penpot.ui.onMessage(async (message) => {
   const { type, messageId, payload, source } = message;
 
@@ -172,7 +176,7 @@ penpot.ui.onMessage(async (message) => {
     return;
   }
 
-  try {
+  const handle = async () => {
     if (type === ClientQueryType.GET_SELECTION) {
       responseMessage = { success: true, message: 'Current selection', payload: selectionPublisher.snapshot() };
     } else if (type === ClientQueryType.SCRIPT_CAPS) {
@@ -189,6 +193,11 @@ penpot.ui.onMessage(async (message) => {
     } else {
       responseMessage = await dispatchClientQuery(type, payload);
     }
+  };
+
+  try {
+    // A script may write through the raw API, which passes no gate: it counts as a write (SRS-23 FR-2.4).
+    await markScriptWrite(type, handle);
   } catch (err) {
     responseMessage = {
       success: false,

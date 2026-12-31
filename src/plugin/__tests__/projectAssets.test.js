@@ -1,6 +1,6 @@
 // SRS-23 FR-1.10 and FR-1.2: the plugin read of the open file's assets, against the fake Penpot.
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { handleReadProjectAssets, MAX_ITEMS_PER_PART } from '../projectAssets'
+import { handleReadProjectAssets, noteProjectWrite, setWriteNotifier, MAX_ITEMS_PER_PART } from '../projectAssets'
 import { dispatchClientQuery } from '../dispatch'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
 import { ClientQueryType } from '../../types/types'
@@ -136,5 +136,34 @@ describe('SRS-23 FR-1.10: one item that cannot be read does not lose its part', 
     const { parts, truncated } = read({ components: [head, comp('b')] })
     expect(parts.components.items.map((i) => i.id)).toEqual(['head', 'b'])
     expect(truncated).toEqual(['components'])
+  })
+})
+
+describe('SRS-23 step 3: the revision check and the write signal', () => {
+  it('SRS-23 FR-2.9 only: "revn" gives the file and its number, and reads no asset', () => {
+    fakeFile()
+    const local = vi.spyOn(globalThis.penpot.library, 'local', 'get')
+    const out = handleReadProjectAssets({ only: 'revn' })
+    expect(out.payload).toEqual({ file: expect.objectContaining({ revn: 12 }), writing: false })
+    expect(local).not.toHaveBeenCalled()
+  })
+
+  it('SRS-23 FR-2.3 one message until the next index read; a connected library is always told', () => {
+    fakeFile()
+    const notify = vi.fn()
+    setWriteNotifier(notify)
+    noteProjectWrite()
+    noteProjectWrite()
+    handleReadProjectAssets({ only: 'revn' })
+    noteProjectWrite()
+    expect(notify).toHaveBeenCalledTimes(1)
+    handleReadProjectAssets({})
+    noteProjectWrite()
+    expect(notify).toHaveBeenCalledTimes(2)
+    noteProjectWrite(true)
+    expect(notify.mock.lastCall).toEqual([true])
+    setWriteNotifier(null)
+    noteProjectWrite(true)
+    expect(notify).toHaveBeenCalledTimes(3)
   })
 })

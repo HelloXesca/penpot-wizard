@@ -78,20 +78,22 @@ function sourceEntries(source, root) {
   return { entries, source: { key: source.key, kind: source.kind, name: source.name, root, counts, groups, unread, truncated } };
 }
 
-const cache = new WeakMap(); // snapshot → tree
+// Keyed on the list of sources: the index gives the same list until one of them changes, so a change of
+// status alone does not build the tree again.
+const cache = new WeakMap(); // snapshot.sources → tree
 
 /**
  * @param {import('./source.js').ProjectSnapshot} snapshot
  * @returns {{ entries: object[], sources: object[] }}
  */
 export function buildProjectTree(snapshot) {
-  let tree = cache.get(snapshot);
+  let tree = cache.get(snapshot.sources);
   if (tree) return tree;
   const ordered = [...snapshot.sources].sort(sourceOrder);
   const roots = sourceRoots(ordered);
   const built = ordered.map((s) => sourceEntries(s, roots.get(s.key)));
   tree = { entries: built.flatMap((b) => b.entries), sources: built.map((b) => b.source) };
-  cache.set(snapshot, tree);
+  cache.set(snapshot.sources, tree);
   return tree;
 }
 

@@ -209,6 +209,22 @@ async function signals(pp, payload, now) {
   if (payload.op === 'start') return okReply(startListening(pp, now));
   if (payload.op === 'stop') return okReply(stopListening(pp, now));
   if (payload.op === 'read') return okReply(await readSignalState(pp, payload, now));
+  // A raw change that passes no gate, as a person's edit does: a marker rectangle drawn or removed.
+  if (payload.op === 'touch') {
+    const shape = pp.createRectangle();
+    shape.name = `${MARKER_PREFIX}index`;
+    return okReply({ shapeId: shape.id });
+  }
+  if (payload.op === 'untouch') {
+    const shape = pp.currentPage.getShapeById(payload.shapeId);
+    if (shape && marked(shape.name)) shape.remove();
+    return okReply({ removed: !!shape });
+  }
+  // The plugin data keys of the file and of its library (SRS-23 AC-12: nothing is written).
+  if (payload.op === 'keys') {
+    const keysOf = (holder) => list(attempt(() => holder.getPluginDataKeys(), [])).sort();
+    return okReply({ file: keysOf(pp.currentFile), library: keysOf(pp.library.local) });
+  }
   return { success: false, message: `unknown signals op ${payload.op}` };
 }
 

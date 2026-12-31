@@ -148,11 +148,26 @@ describe('the open file listed as its own library (FR-3.2)', () => {
     expect(r.success).toBe(false)
     expect(r.message).toMatch(/That is the open file itself.*get-library without libraryId/)
   })
-  it('SRS-10 FR-3.2: get-available-libraries does not mark the open file as connected', async () => {
-    expect((await call(Q.GET_AVAILABLE_LIBRARIES, {})).payload.libraries[0]).toMatchObject({ id: 'file-1', connected: false })
+  it('SRS-10 FR-3.2: get-available-libraries does not list the open file', async () => {
+    const { libraries } = (await call(Q.GET_AVAILABLE_LIBRARIES, {})).payload
+    expect(libraries.map((l) => l.id)).toEqual(['lib-other'])
   })
   it('SRS-10 FR-3.2: connectedLibraries leaves out the open file and keeps the others', () => {
     expect(connectedLibraries()).toEqual([other])
+  })
+})
+
+describe('get-available-libraries (SRS-23 FR-2.10)', () => {
+  // Real Penpot: availableLibraries() holds only what is not connected.
+  it('SRS-23 FR-2.10 reports connected libraries as connected, also after connect-library', async () => {
+    fake = createFakePenpot10({ availableLibraries: [{ id: 'lib-shared', name: 'Shared UI', numColors: 3, numComponents: 5, numTypographies: 2 }] })
+    globalThis.penpot = fake.penpot
+    const list = async (payload = {}) => (await call(Q.GET_AVAILABLE_LIBRARIES, payload)).payload.libraries
+    expect(await list()).toEqual([{ id: 'lib-shared', name: 'Shared UI', connected: false, colors: 3, components: 5, typographies: 2 }])
+    await call(Q.CONNECT_LIBRARY, { libraryId: 'lib-shared' })
+    expect(await fake.penpot.library.availableLibraries()).toEqual([])
+    expect(await list()).toEqual([{ id: 'lib-shared', name: 'Shared UI', connected: true, colors: 0, components: 0, typographies: 0 }])
+    expect(await list({ namesOnly: true })).toEqual([{ id: 'lib-shared', name: 'Shared UI', connected: true }])
   })
 })
 
