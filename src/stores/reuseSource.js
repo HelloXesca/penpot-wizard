@@ -1,5 +1,5 @@
 // SRS-26 FR-1.10: the connected libraries' colours come from the SRS-23 index when it can read, else from the lint read.
-import { projectIndex, privacyShown } from '@/stores/projectIndexStore';
+import { $projectIndex, projectIndex, privacyShown } from '@/stores/projectIndexStore';
 import { projectSearchOn } from '@/projectSearch/switch';
 import { WORDS } from '@/projectSearch/status';
 
@@ -21,8 +21,46 @@ export function indexForReuse() {
   return { usable: true, sources, notConnected: lists.notConnected.filter((l) => l.id !== own).map(({ name }) => ({ name })) };
 }
 
-/** What the lint client needs to compare with: the index, or a read of the libraries by the plugin. */
+// Without the index the plugin reads up to 10 libraries of 500 colours in one go, so they are read once and kept: until
+// Check again, a fix that found its asset changed, or another file. A library connected meanwhile is seen then.
+let libraries = null;
+export const forgetLibraries = () => { libraries = null; };
+
+/** What the lint client needs to compare with: the index, or the libraries kept from a read, or a new read. */
 export function reuseDeps() {
   const index = indexForReuse();
-  return { index, needsLibraries: index === null };
+  return {
+    index,
+    needsLibraries: index === null && libraries === null,
+    libraries: index === null ? libraries : null,
+    keep: (read) => { libraries = read; },
+  };
+}
+
+export const INDEX_LINT_MS = 3000;
+
+/** Calls `onChange` when what R-1 takes from the index changed, at most every INDEX_LINT_MS. A lint changes no index. */
+export function watchReuseIndex(onChange, { read = indexForReuse, store = $projectIndex } = {}) {
+  const signature = () => JSON.stringify(read());
+  let last = signature();
+  let timer = null;
+  let since = -Infinity;
+  const check = () => {
+    timer = null;
+    const now = signature();
+    if (now === last) return;
+    last = now;
+    since = Date.now();
+    onChange();
+  };
+  const stop = store.listen(() => {
+    if (timer !== null) return;
+    const wait = since + INDEX_LINT_MS - Date.now();
+    if (wait > 0) timer = setTimeout(check, wait);
+    else check();
+  });
+  return () => {
+    stop();
+    if (timer !== null) clearTimeout(timer);
+  };
 }

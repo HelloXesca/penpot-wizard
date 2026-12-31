@@ -6,7 +6,11 @@ export const THIS_FILE = 'this file';
 const NOT_CONNECTED = 'not connected';
 const UNREAD = WORDS.commentsFailed; // "could not be read"
 
-const hexOf = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null);
+const hexOf = (v) => {
+  if (typeof v !== 'string') return null;
+  const long = /^#[0-9a-f]{3}$/i.test(v) ? v.replace(/[0-9a-f]/gi, '$&$&') : v;
+  return /^#[0-9a-f]{6}$/i.test(long) ? long.toLowerCase() : null;
+};
 const nameOf = (c) => [c.path, c.name].map((p) => String(p ?? '').trim()).filter(Boolean).join(' / ');
 
 const colourAssets = (list, libraryId, libraryName, local) => (list ?? []).flatMap((c) => {

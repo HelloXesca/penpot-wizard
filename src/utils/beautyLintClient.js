@@ -4,6 +4,7 @@ import { DEFAULT_RULE_IDS, RULE_IDS, lintDesign, neededFields } from '../plugin/
 import { ClientQueryType } from '../types/types';
 import { sendMessageToPlugin } from './pluginUtils';
 import { reuseAssets } from './reuseAssets';
+import { groupIgnoreKey } from './reuseIgnore';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -23,7 +24,11 @@ export async function runLint(request = {}, { send = sendMessageToPlugin, option
   if (!res?.success) throw new Error(res?.payload?.error ?? res?.message ?? 'The lint failed');
   const p = res.payload;
   if (!p?.tree) throw new Error(p?.pluginUnavailable ? 'The plugin is not connected' : 'The plugin sent no design tree');
-  const assets = ruleIds.includes('R-1') ? reuseAssets({ read: p, index: reuse?.index ?? null }) : null;
+  if (p.libraries) reuse?.keep?.(p.libraries);
+  const read = !p.libraries && reuse?.libraries ? { ...p, libraries: reuse.libraries } : p;
+  const assets = ruleIds.includes('R-1') ? reuseAssets({ read, index: reuse?.index ?? null }) : null;
+  const pageId = p.scope?.pageId ?? null;
+  const hidden = reuse?.ignored ?? {};
   const t0 = Date.now();
   const result = lintDesign(p.tree, {
     ...options,
@@ -31,7 +36,9 @@ export async function runLint(request = {}, { send = sendMessageToPlugin, option
     pageBackground: p.pageBackground,
     libraryColours: p.libraryColours,
     layoutStale: p.layout !== 'ok',
-    ...(assets ? { reuse: { colours: assets.colours, tokens: assets.tokens, pageId: p.scope?.pageId ?? null } } : {}),
+    ...(assets ? { reuse: { colours: assets.colours, tokens: assets.tokens, pageId } } : {}),
+    // SRS-26 FR-4.5: what a group entry hides is kept for its count and does not use up the Reuse limit
+    ...(assets ? { freeReuse: (f) => !!f.asset && !!hidden[groupIgnoreKey({ rule: f.rule, level: f.level, asset: f.asset, pageId })] } : {}),
   });
   const msRules = Date.now() - t0;
   const warnings = result.findings.filter((f) => f.level === 'warning').length;

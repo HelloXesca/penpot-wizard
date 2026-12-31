@@ -161,3 +161,39 @@ describe('SRS-26 undo, turn record and index', () => {
     expect(seen.length).toBeGreaterThan(0)
   })
 })
+
+describe('SRS-26 FR-3.9 read back', () => {
+  const link = FIX_KINDS['link-colour']
+  afterEach(() => registerFixKind('link-colour', link))
+
+  it('AC-3: a write that changes another fill, or the opacity, is failed and put back', async () => {
+    for (const spoil of [(list) => [list[0], { ...list[1], fillColor: '#111111' }], (list) => [{ ...list[0], fillOpacity: 0.2 }, list[1]]]) {
+      const a = layer({ fills: [{ fillColor: '#D92D20', fillOpacity: 1 }, { fillColor: '#000000', fillOpacity: 1 }] })
+      registerFixKind('link-colour', { ...link, write: (...args) => { link.write(...args); a.fills = spoil(Array.from(a.fills)) } })
+      const before = JSON.stringify(fills(a))
+      expect((await apply(payload([a]))).payload).toMatchObject({ fixed: [], failed: [a.id] })
+      expect(JSON.stringify(fills(a))).toBe(before)
+    }
+  })
+
+  it('AC-3: a layer that could not be put back is "unknown", not "failed"', async () => {
+    const a = layer()
+    registerFixKind('link-colour', { ...link, wrote: () => false, restore: () => {} })
+    expect((await apply(payload([a]))).payload).toMatchObject({ fixed: [], failed: [], unknown: [a.id] })
+  })
+
+  it('FR-3.6: without the value of the asset nothing is written, and a 3 digit hex is the same colour', async () => {
+    const a = layer()
+    expect(await reason(payload([a], { asset: { type: 'colour', id: colour.id } }))).toBe('bad')
+    colour.color = '#F00'
+    a.fills = [{ fillColor: '#ff0000', fillOpacity: 1 }]
+    const p = payload([a], { expects: [[paint({ color: '#ff0000' })]], asset: { type: 'colour', id: colour.id, value: { color: '#ff0000', opacity: 1 } } })
+    expect((await check(p)).payload.fixed).toEqual([a.id])
+  })
+
+  it('FR-3.4: a kind may give its preview what it read now', async () => {
+    registerFixKind('test-preview', { ...link, preview: (pp, { targets }) => ({ lost: `${targets.length} name` }) })
+    expect((await check(payload([layer()], { kind: 'test-preview' }))).payload.preview).toEqual({ lost: '1 name' })
+    delete FIX_KINDS['test-preview']
+  })
+})

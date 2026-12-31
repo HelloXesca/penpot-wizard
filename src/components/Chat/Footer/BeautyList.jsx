@@ -113,7 +113,7 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
         <h2 className={styles.title}>{PAGE.heading(result?.scope.pageName || page.name)}</h2>
         {result && lint.old && <span className={styles.tag}>Old result</span>}
         {lintWanted(v2) && (
-          <button type="button" className={styles.smallButton} aria-disabled={checking} onClick={() => { if (!checking) { clearFixResult(); checkAgain() } }}>
+          <button type="button" className={styles.smallButton} aria-disabled={checking} onClick={() => { if (!checking) { clearFixResult(); checkAgain({ freshLibraries: true }) } }}>
             {checking ? 'Checking…' : PAGE.checkAgain}
           </button>
         )}

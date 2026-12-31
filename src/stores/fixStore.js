@@ -24,21 +24,24 @@ export function refusalOf(action, { streaming = $isStreaming.get(), running = $f
 
 export const refusalOfText = (action, code) => refusalText(code, { pageName: pageName(), libraryName: action.asset?.libraryName });
 
+const names = (choice) => ({ pageName: pageName(), libraryName: choice?.libraryName, asset: choice });
+
 const message = (action, asset) => ({
   kind: action.kind,
   pageId: action.pageId,
   targets: action.targets,
   expects: action.expects,
   asset,
-  args: KIND_TEXTS[action.kind].args(asset),
+  args: KIND_TEXTS[action.kind].args(asset, action),
 });
 
 async function ask(type, action, asset) {
   try {
     const res = await sendFromPanel(type, message(action, asset));
-    return res?.success ? res.payload : { reason: res?.payload?.reason ?? 'bad' };
+    if (res?.success) return res.payload;
+    return { reason: res?.payload?.outcomeUnknown ? 'lost' : res?.payload?.reason ?? 'bad' };
   } catch {
-    return { reason: 'bad' };
+    return { reason: 'lost' };
   }
 }
 
@@ -52,7 +55,8 @@ export async function openPreview(action, choice = action.asset) {
     preview: {
       id, action, choice,
       parts: reply.reason ? null : previewOf(action, reply, choice),
-      refusal: reply.reason ? resultText(action, reply, { pageName: pageName(), libraryName: choice.libraryName }) : null,
+      // a preview writes nothing, so a lost answer is told as any other failed read
+      refusal: reply.reason ? resultText(action, reply.reason === 'lost' ? { reason: 'bad' } : reply, names(choice)) : null,
     },
   });
 }
@@ -72,18 +76,34 @@ export async function runFix(action, { choice = action.asset, fromPreview = fals
     await openPreview(action, choice);
     return null;
   }
+  // running until the list is checked again: the old button must not run twice (FR-3.7)
   set({ running: actionId(action), result: null });
-  const reply = await ask(ClientQueryType.APPLY_FIX, action, choice);
-  set({ running: null, preview: null });
-  await checkAgain();
+  let reply;
+  try {
+    reply = await ask(ClientQueryType.APPLY_FIX, action, choice);
+    set({ preview: null });
+    const stale = reply.reason === 'asset-gone' || reply.reason === 'asset-changed';
+    await checkAgain({ freshLibraries: stale });
+  } finally {
+    set({ running: null });
+  }
   // FR-3.10: a lossy fix that found the design changed shows a new preview instead
-  if (!action.lossless && !reply.reason && !reply.fixed?.length && !reply.failed?.length) {
+  if (!action.lossless && !reply.reason && !reply.fixed?.length && !reply.failed?.length && !reply.unknown?.length) {
     await openPreview(action, choice);
     return null;
   }
-  const text = resultText(action, reply, { pageName: pageName(), libraryName: choice.libraryName });
+  const text = resultText(action, reply, names(choice));
+  // the text goes when a later check lists what was fixed again, as after an undo (FR-3.10)
+  fixed = { ids: new Set(reply.fixed ?? []), asset: action.asset?.id ?? null, seen: $beautyLint.get().result };
   set({ result: text });
   return text;
 }
+
+let fixed = null;
+$beautyLint.listen(({ result }) => {
+  if (!fixed || !result || result === fixed.seen || !$fix.get().result) return;
+  const back = result.findings.some((f) => (f.asset?.id ?? null) === fixed.asset && f.action?.targets.some((t) => fixed.ids.has(t.id)));
+  if (back) set({ result: null });
+});
 
 $beautyPage.listen(() => set({ preview: null, result: null }));

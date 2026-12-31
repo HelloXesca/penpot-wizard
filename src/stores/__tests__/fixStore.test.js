@@ -79,8 +79,10 @@ describe('SRS-26 fix store', () => {
   it('a refusal of the plugin and a lost reply are told', async () => {
     answer = () => ({ success: false, payload: { reason: 'asset-gone' } })
     expect(await fix.runFix(action())).toBe('Nothing was changed. Danger / Red is no longer in Acme DS.')
+    lints = 0
     answer = () => { throw new Error('timeout') }
-    expect(await fix.runFix(action())).toBe('Nothing was changed. Check again.')
+    expect(await fix.runFix(action())).toBe('Penpot did not answer, so it is not known if the change was made. Check again.')
+    expect(lints).toBe(1) // checked again by itself
   })
 
   it('AC-5: an ignored layer is not among the targets, AC-13: only the plugin transport is asked', async () => {
@@ -89,5 +91,38 @@ describe('SRS-26 fix store', () => {
     await fix.runFix(bulkAction([F('a'), F('b')]))
     expect(sent[0].payload.targets.map((t) => t.id)).toEqual(['a', 'b'])
     expect(sent.every((m) => [T.APPLY_FIX, T.CHECK_FIX].includes(m.type))).toBe(true)
+  })
+})
+
+describe('SRS-26 fix store, review round 1', () => {
+  const report = (findings) => async (req) => ({ requestId: req.requestId, scope: { kind: 'page', pageId: 'p', pageName: 'Home' }, checked: 1, skipped: {}, findings, units: [], truncated: false, dropped: 0, rules: req.rules })
+
+  it('FR-3.7: a fix is running until the list was checked again, so the old button cannot run twice', async () => {
+    let release
+    store.setLintRunner(async (req) => { await new Promise((r) => { release = r }); return report([])(req) })
+    const first = fix.runFix(action())
+    await new Promise((r) => setTimeout(r, 5))
+    expect(await fix.runFix(action())).toBe('Another fix is running')
+    release()
+    expect(await first).toContain('Linked 1 layer.')
+    expect(fix.$fix.get()).toMatchObject({ running: null, result: expect.stringContaining('Linked 1 layer.') })
+    expect(sent.filter((m) => m.type === T.APPLY_FIX)).toHaveLength(1)
+  })
+
+  it('FR-3.10: "asset gone" names the asset that was chosen', async () => {
+    const a = withChoices()
+    answer = () => ({ success: false, payload: { reason: 'asset-gone' } })
+    expect(await fix.runFix(a, { choice: a.asset.choices[0], fromPreview: true })).toBe('Nothing was changed. Danger / Red is no longer in Zeta.')
+  })
+
+  it('FR-3.10: the result goes when a later check lists the fixed layer again, as after an undo', async () => {
+    await fix.runFix(action())
+    const back = { key: 'k', rule: 'R-1', level: 'warning', shapes: [{ id: 'a' }], asset: asset(), action: action() }
+    store.setLintRunner(report([{ ...back, key: 'other', shapes: [{ id: 'z' }], action: action({ targets: [{ type: 'layer', id: 'z' }] }) }]))
+    await store.checkAgain()
+    expect(fix.$fix.get().result).toContain('Linked')
+    store.setLintRunner(report([back]))
+    await store.checkAgain()
+    expect(fix.$fix.get().result).toBeNull()
   })
 })

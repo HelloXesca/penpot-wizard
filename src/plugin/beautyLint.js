@@ -119,6 +119,7 @@ export function lintDesign(root, options = {}) {
   const over = [];
   for (const f of findings) {
     const isReuse = reuseIds.has(f.rule);
+    if (isReuse && options.freeReuse?.(f)) { kept.push(f); continue; }
     (isReuse ? (reused += 1) <= maxReuse : (others += 1) <= maxFindings) ? kept.push(f) : over.push(f);
   }
   const dropped = over.length;

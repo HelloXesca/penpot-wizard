@@ -1,5 +1,6 @@
 // SRS-24 FR-6.5 to FR-6.7, NFR-4: the Opinion findings of the list under the message box, and the opinions that
 // confirmed a lint finding. Pure: no store, no clock. Memory only: beautyLintStore holds the state.
+import { droppedOthers } from './beautyRulesInfo';
 import { ownKey, opinionIgnoreKey, judgeRuleId, mergeProblems } from './judgeBlock';
 import { outcomeLevel } from './guardrailRouting';
 import { ruleById } from './guardrailRules';
@@ -139,7 +140,7 @@ export function mergeRun(state, run, { screen, pageId = null, fingerprint, at, s
  */
 export function pruneConfirmed(state, result) {
   const pageId = result?.scope?.pageId ?? null;
-  if (pageId === null || result.scope.kind !== 'page' || result.truncated || result.dropped > 0) return state;
+  if (pageId === null || result.scope.kind !== 'page' || result.truncated || droppedOthers(result) > 0) return state;
   const present = new Set(result.findings.map((f) => f.key));
   const prune = (map = {}) => {
     const gone = Object.entries(map)

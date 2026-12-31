@@ -42,7 +42,7 @@ function FixPreview({ action, preview, onApply, onClose, disabled }) {
       )}
       {choices.length > 0 && (
         <fieldset className={styles.choices}>
-          <legend>Link to</legend>
+          <legend>{KIND_TEXTS[action.kind].legend}</legend>
           {choices.map((c) => (
             <label key={`${c.libraryId}:${c.id}`}>
               <input type="radio" name={radioName} checked={c.id === choice.id && c.libraryId === choice.libraryId} onChange={() => openPreview(action, c)} />
@@ -52,7 +52,7 @@ function FixPreview({ action, preview, onApply, onClose, disabled }) {
         </fieldset>
       )}
       <div className={styles.actions}>
-        {parts && (
+        {parts?.usable > 0 && (
           <button type="button" className={styles.smallButton} aria-label={label} aria-disabled={disabled} onClick={() => { if (!disabled) onApply(choice) }}>{label}</button>
         )}
         <button type="button" className={styles.smallButton} onClick={close}>Cancel</button>

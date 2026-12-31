@@ -34,7 +34,7 @@ import { loadFile, saveFile, loadTotals, saveTotals, clearLog, CAPS } from '@/st
 import { cleanLine, findingShapeIds } from '@/utils/beautySuggestions';
 import { PAGE } from '@/assets/reviewTexts';
 import { createBoardAnalyser } from '@/utils/boardAnalysis';
-import { reuseDeps } from '@/stores/reuseSource';
+import { forgetLibraries, reuseDeps, watchReuseIndex } from '@/stores/reuseSource';
 import { assetLabel, effectiveIgnored, groupIgnoreKey, ignoredGroupsOnPage } from '@/utils/reuseIgnore';
 
 export const BURST_MS = 800;
@@ -229,7 +229,8 @@ const hiddenKeys = () => new Set([...Object.keys($beautyFile.get().ignored), ...
 
 function updateLog(prev, next) {
   const stored = $beautyFile.get();
-  const file = { ...stored, ignored: effectiveIgnored(stored.ignored, next.findings, next.scope.pageId) };
+  // what a group entry hides left the list by the user's choice, so it is not counted as fixed
+  const file = { ...stored, ignored: effectiveIgnored(stored.ignored, [...(prev?.findings ?? []), ...next.findings], next.scope.pageId) };
   const v2 = $guardrailsV2.get();
   const turn = turnProbe();
   const diff = diffForLog({
@@ -345,6 +346,12 @@ function sameFindings(a, b) {
   return a.signature === b.signature;
 }
 
+/** SRS-26: what R-1 compares with; what the user's group entries hide does not use up its limit (FR-4.5, FR-1.6). */
+function lintReuse({ readLibraries = true } = {}) {
+  const deps = reuseDeps();
+  return { ...deps, needsLibraries: deps.needsLibraries && readLibraries, ignored: $beautyFile.get().ignored };
+}
+
 function signatureOf(result) {
   return [result.scope.kind, result.scope.pageId, (result.scope.shapeIds ?? []).join(','), result.checked, result.truncated, result.findings.map((f) => f.key).join(','), (result.cut ?? []).map((f) => f.key).join(','), result.reuse ? JSON.stringify(result.reuse) : ''].join('|');
 }
@@ -359,7 +366,7 @@ async function run() {
   let reply;
   try {
     reply = await withTimeout(
-      runner({ requestId, ...scopePayload(), rules: lintRuleIds($guardrailsV2.get()), present: presentIds(), row: true, readBudgetMs: ROW_READ_MS }, { send: transport, reuse: reuseDeps() }),
+      runner({ requestId, ...scopePayload(), rules: lintRuleIds($guardrailsV2.get()), present: presentIds(), row: true, readBudgetMs: ROW_READ_MS }, { send: transport, reuse: lintReuse() }),
       ROW_TIMEOUT_MS,
     );
   } catch (err) {
@@ -398,8 +405,9 @@ async function run() {
 export const sendFromPanel = (type, payload) => transport(type, { ...payload, fromPanel: true }, { timeoutMs: FIX_TIMEOUT_MS });
 
 /** FR-6.3: Check again. Allowed during a turn (FR-6.2 stops only the automatic lint). */
-export async function checkAgain() {
+export async function checkAgain({ freshLibraries = false } = {}) {
   clearTimer();
+  if (freshLibraries) forgetLibraries();
   await run();
 }
 
@@ -408,10 +416,10 @@ export async function checkAgain() {
  * `withTree` (SRS-16): the reply also holds the lint tree.
  * @returns the lint payload; throws when the lint fails
  */
-export async function lintNow({ scope, shapeIds, rules, readBudgetMs, waitMs, timeoutMs = LINT_TIMEOUT_MS, present, withTree = false } = {}) {
+export async function lintNow({ scope, shapeIds, rules, readBudgetMs, waitMs, timeoutMs = LINT_TIMEOUT_MS, present, withTree = false, readLibraries = true } = {}) {
   const requestId = globalThis.crypto?.randomUUID?.() ?? `n${++seq}`;
   const reply = await withTimeout(
-    runner({ requestId, scope, shapeIds, rules: rules ?? lintRuleIds($guardrailsV2.get()), readBudgetMs, waitMs, present, ...(withTree ? { withTree: true } : {}) }, { send: transport, reuse: reuseDeps() }),
+    runner({ requestId, scope, shapeIds, rules: rules ?? lintRuleIds($guardrailsV2.get()), readBudgetMs, waitMs, present, ...(withTree ? { withTree: true } : {}) }, { send: transport, reuse: lintReuse({ readLibraries }) }),
     timeoutMs,
   );
   if (reply?.requestId !== requestId) throw new Error('The lint answered another request');
@@ -459,6 +467,7 @@ function onWindowMessage(event) {
   else if (type === PluginMessageType.FILE_CHANGE) {
     if (payload?.event === 'contentrollback' || payload?.event === 'restore') { noteEdit(); triggerLint(); }
     else if (payload?.event === 'filechange') {
+      forgetLibraries();
       forgetOpinions();
       lastGood = null;
       setLint({ result: null, old: false, status: 'idle' });
@@ -478,6 +487,7 @@ export function initBeautyLint() {
   unsubscribers = [
     $fileSkills.listen((fs) => {
       if (fs.fileId !== $beautyFile.get().fileId) {
+        forgetLibraries();
         forgetOpinions({ keepEdit: $beautyFile.get().fileId === null && $designWatch.get().epoch === 0 });
         loadForFile(fs.fileId);
         lastGood = null;
@@ -497,6 +507,8 @@ export function initBeautyLint() {
       if (sig !== prevRules) { prevRules = sig; triggerLint(); }
     }),
   ];
+  // SRS-26 FR-4.6: a library that was indexed, changed or connected is compared without waiting for an edit
+  unsubscribers.push(watchReuseIndex(() => { if (lintRuleIds($guardrailsV2.get()).includes('R-1')) triggerLint(); }));
   window.addEventListener('message', onWindowMessage);
   unsubscribers.push(() => window.removeEventListener('message', onWindowMessage));
   triggerLint();
@@ -611,6 +623,7 @@ export function ignoreGroupOnPage(group, reason) {
   $beautyFile.set({ ...file, ignored: trimMap({ ...file.ignored, [key]: entry }, CAPS.ignored) });
   for (const f of group.findings) count(f.rule, f.level, why === 'hide' ? 'ignoredHide' : 'ignoredNotProblem');
   persist();
+  if ($beautyLint.get().result?.reuseCapped) triggerLint(); // the freed places can be listed now
 }
 
 /** Removes the group entry only; findings ignored one by one stay ignored. */
@@ -755,6 +768,7 @@ export function __resetBeautyLint() {
   userScope = { kind: 'page' };
   showKey = null;
   lastGood = null;
+  forgetLibraries();
   fileCounts = {}; totalCounts = {}; seen = []; scores = [];
   pendingAgent = []; given = {}; givenMessage = new Set();
   forgetOpinions();

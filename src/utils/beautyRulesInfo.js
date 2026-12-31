@@ -71,6 +71,9 @@ export function ruleInfo(id) {
 /** SRS-26: the Reuse rules come after the others, and name an asset. */
 export const isReuseRule = (id) => ruleInfo(id).group === 'reuse';
 
+/** SRS-26 FR-1.6: how many findings of the other rules a lint left out. */
+export const droppedOthers = (reply) => (reply.cut ? reply.cut.filter((f) => !isReuseRule(f.rule)).length : reply.dropped ?? 0);
+
 /** FR-5.3: the name of a finding's rule. B-5 is called "Line length" when it measured characters per line. */
 export function ruleName(finding) {
   if (finding?.rule === 'B-5' && Number.isFinite(finding.measured?.cpl)) return 'Line length';
