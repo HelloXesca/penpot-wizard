@@ -70,6 +70,14 @@ async function streamTrial({ chars = 20000, perSecond = 50, seconds = 4 }) {
     }
   }
   startStreaming('e2e-timing', null)
+  // SRS-34 FR-4.1: when the shown text changed. Times only.
+  const drawnAt = []
+  let length = 0
+  const unlisten = $streamingMessage.listen((m) => {
+    if (!m || m.content.length === length) return
+    length = m.content.length
+    drawnAt.push(now())
+  })
   try {
     const stop = busyMeter()
     const t = now()
@@ -77,8 +85,11 @@ async function streamTrial({ chars = 20000, perSecond = 50, seconds = 4 }) {
     await frame()
     const ms = now() - t
     const { busy, longest } = stop()
-    return { chars, updates, ms: Math.round(ms), busyPercent: Math.round((100 * busy) / ms), longestMs: round(longest), shown: document.body.textContent.includes('Another point, a bit longer') }
+    const gaps = drawnAt.slice(1).map((at, i) => at - drawnAt[i])
+    const intervalMs = gaps.length ? Math.round(middle(gaps)) : null
+    return { draws: drawnAt.length, intervalMs, chars, updates, ms: Math.round(ms), busyPercent: Math.round((100 * busy) / ms), longestMs: round(longest), shown: document.body.textContent.includes('Another point, a bit longer') }
   } finally {
+    unlisten()
     finalizeStreaming()
   }
 }

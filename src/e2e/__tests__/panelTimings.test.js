@@ -22,6 +22,10 @@ describe('SRS-34 NFR-2 panel timings', () => {
     $activeConversationMessages.set(mine)
     const s = await TIMING_STEPS['panel-stream']({ chars: 1000, perSecond: 100, seconds: 0.1 })
     expect(s).toMatchObject({ chars: 1000, updates: 10 })
+    // SRS-34 FR-4.1: ten pieces 10 ms apart are drawn fewer times than they arrive
+    expect(s.draws).toBeGreaterThan(1)
+    expect(s.draws).toBeLessThan(10)
+    expect(s.intervalMs).toBeGreaterThan(0)
     expect($streamingMessage.get()).toBeNull()
     const c = await TIMING_STEPS['panel-chat']({ messages: 4, runs: 2 })
     expect(c.addMs).toHaveLength(2)
