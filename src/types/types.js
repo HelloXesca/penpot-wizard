@@ -92,6 +92,11 @@ export const ClientQueryType = {
   // SRS-25 FR-1: where the components are and the chosen home.
   READ_DS: 'READ_DS',
   SAVE_DS_HOME: 'SAVE_DS_HOME',
+  MOVE_BEGIN: 'MOVE_BEGIN', // SRS-25 FR-5: the panel's run of a move, never a tool
+  MOVE_BOARD: 'MOVE_BOARD',
+  MOVE_UNIT: 'MOVE_UNIT',
+  MOVE_BACK: 'MOVE_BACK',
+  MOVE_END: 'MOVE_END',
   // SRS-23 FR-1.10: the assets of the open file, for project search.
   READ_PROJECT_ASSETS: 'READ_PROJECT_ASSETS',
   // E2E build only (S-1 research): read-only probe of skill keys in connected libraries

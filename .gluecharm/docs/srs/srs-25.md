@@ -3,7 +3,7 @@
 **Document ID:** SRS-25
 **Title:** Design a design system, audit it, and move a wrongly placed one into its default place, with guardrails on the health of the system itself
 **Version:** 0.4
-**Status:** Draft. All decisions of §8 were made by the product owner on 25 December 2026: every recommendation accepted. The points of §8.1, new in version 0.3, were accepted on 29 December 2026. Part 1 of the build order (§11) is built (31 December 2026): the home, the Component Builder's lookup, one way to name tokens and the setup skill. Part 2 is built (31 December 2026): findings about assets, the six rules H-1, H-3, H-4, H-6, H-8 and H-10, the audit and its report, and the audit skill. Neither part has been tried in Penpot or with a real model (§9.1, §9.2). Parts 3 and 4 and the Later items are not built. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.2): moving on one page works, moving to another page by the plugin does not, and by hand it does. The requirements were not changed.
+**Status:** Draft. All decisions of §8 were made by the product owner on 25 December 2026: every recommendation accepted. The points of §8.1, new in version 0.3, were accepted on 29 December 2026. Part 1 of the build order (§11) is built (31 December 2026): the home, the Component Builder's lookup, one way to name tokens and the setup skill. Part 2 is built (31 December 2026): findings about assets, the six rules H-1, H-3, H-4, H-6, H-8 and H-10, the audit and its report, and the audit skill. Part 3 is built (31 December 2026): relocation on the page of the home, the message about an interrupted move, `plan-relocation` and the relocation skill. Part 4 is built (31 December 2026) as the fallback of FR-5.11: moving between pages is not built (T-2 failed); what the plugin can't move is listed with two ways out and the steps by hand, and the report says the text of FR-5.13. No part has been accepted in Penpot or tried with a real model (§9.1 to §9.4). The Later items are not built. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.2): moving on one page works, moving to another page by the plugin does not, and by hand it does. The requirements were not changed.
 **Last updated:** 2026-12-31
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (skills, audit, relocation, rules); website (rule pages, SRS-20 FR-13)
@@ -128,7 +128,7 @@ The numbers above and in FR-1.2 (three, five, 80%) are placeholders, to confirm 
 - **FR-1.5 Storage.** The user's choice is saved in the Penpot file, so the team shares it (D-4). It holds only page and board ids, or "default". The plugin's own code writes it on the user's click, in its own key beside the file skills. Agents cannot write it (SRS-8 FR-8.7). A user who cannot edit the file keeps the choice until the plugin closes, and is told so.
   *As built (part 1; not yet accepted by the product owner):* key `ds.home` beside the file skills, as `{"v":1,"home":"default"}` or `{"v":1,"home":{"pageId":…,"boardId":…}}`. Plugin data is in the undo history of Penpot (T-6), so Cmd+Z on the canvas can take a saved choice back; the next read shows the home that then counts.
 - **FR-1.6 Agents use it.** The Component Builder asks for the home with `get-design-system-home` instead of looking on the open page, and creates it if it does not exist. If it is on another page, the agent opens that page first, and the user goes back to their own page when the build ends, unless they moved in the meantime. Creating a component outside the home is not blocked. The tool's result says: "This component is outside the home. Do not move it. Tell the user to use Plan the move." (Until relocation is built, it ends with "Tell the user.") H-1 shows it to the user and is never sent to the agent (FR-6.5).
-  *As built (part 1; not yet accepted by the product owner):* the panel adds the sentence to the results of `create-component` and `convert-to-component`; a component made by a script gets none. To save a read of the whole file (an estimate, not measured: 2 to 4 s in a large one), the new component is first compared with the last home read for this file, also when the file changed since: if that home was moved meanwhile, the sentence can be missing, never wrongly added. The user is taken back after a run of the Component Builder only. A page opened from a script, with `create-page` with `open: true`, is not followed, and the user is not taken back from it.
+  *As built (part 1; not yet accepted by the product owner):* the panel adds the sentence to the results of `create-component` and `convert-to-component`. A `run-script` that made components, one or more of them outside the home, gets one note: the sentence for one, "N of these components are outside the home. Do not move them. Tell the user to use Plan the move." for more (the decision that a script's result has no note, D-5.1-5, is withdrawn: in Penpot the agent made components with scripts). Components are found by comparing the file's list before and after the script, at most 20 are checked, a rolled back script gets none, and the fallback script engine (QuickJS) reports none. For a script, one read places all the components; what seems outside is compared with the pages, boards and choice of the moment, and if it still seems outside the whole file is read once and decides. To save a read of the whole file (an estimate, not measured: 2 to 4 s in a large one), the new component is first compared with the last home read for this file, also when the file changed since, and only one that seems outside makes the file be read again. If the home was moved meanwhile, the sentence can be missing. The user is taken back after a run of the Component Builder only, to the page they chose last: a page they moved to during the build counts, and if no page is opened after it, nobody is moved. A page opened from a script, with `create-page` with `open: true`, is not followed, and the user is not taken back from it.
 - **FR-1.7 What "wrongly placed" means.**
 
 | ID | Variant | Can the plugin fix it? |
@@ -226,6 +226,7 @@ A move can need several pages, several undo steps and minutes, so it is a flow o
 - **FR-5.9 Undo.** Before the first change, the plugin saves a new version, "Before moving the design system", and does not start if that fails. It cannot reuse `ensureCheckpoint`, which saves once per turn and can answer with an older one when no turn runs (`src/plugin/api10/turnState.js:102-103`). On one page, each unit is one undo step. Between pages it can be two (T-6), and the plan says so. To undo everything, the result offers **Restore the version from before the move**, which asks first: "This also removes every change made since then, by anyone."
 - **FR-5.10 Pages.** The plan says which pages will be opened. The plugin opens them itself during the run and returns the user when done. The run knows its own page changes: it notes the page it asks for, and any other page that opens is the user's. Then the run pauses: "Paused: you opened another page. 4 of 12 moved."
 - **FR-5.11 When a unit cannot change page.** Until T-2 passes, units on other pages are listed under "The plugin can't move these", each with **Show**. The user has two ways out: **Use page <name> as the home**, where most units already are, or a `COMPONENTS` board on the page where the strays are. If moving by hand works (T-3), its steps are shown.
+  *As built (part 4; the owner accepted the creation of the board):* when the `COMPONENTS` board of the second way does not exist, the click opens a plan that lists it under "Will be created" and the units of that page. The approved run creates the board, saves the choice with its id and then moves the units. Cancel creates and saves nothing.
 - **FR-5.12 Folders and tokens [Later].** W-3 to W-5 are separate lines of the same plan. A token is moved by adding it to the right set, checking in every theme that all values are the same, and only then removing the old one. If a value changes, the new token is removed and the line fails. A plugin cannot change the order of sets (types `:5727`), so a clash caused by order is reported, not fixed.
 - **FR-5.13 System in a file of screens (W-6).** The report explains: "This file holds both screens and a design system. Other files can use the system if you share this file as a library in Penpot." The plugin does not do it: the calls exist, but only for a plugin of global scope (§2), which is D-1 (c). Whether files that use the old components would follow a system copied to another file is not known. Copying a file does not by itself remove the system from the first one.
 - **FR-5.14 Other files.** The plan says: "Other files may use these components. The plugin can't see them." If the ids do not change, their links should hold. T-1 checks it.
@@ -403,24 +404,26 @@ These follow from SRS-24 and were chosen while writing this version. The product
 
 ### 9.1 Results of part 1, 31 December 2026
 
-Unit tests with the fake Penpot and fixtures; all pass in `dsReads`, `dsHome`, `dsHomeStore`, `dsToolHooks`, `dsToolHooks.wiring`, `srs23.turn`, `DesignSystemView`, `designSystemTools`, `skillHandlers`, `builtinSkills`, `agentRuntime` and `toolRegistry` (`*.test.js` and `*.test.jsx`, 185 tests). Nothing below ran in Penpot or with a model.
+Unit tests with the fake Penpot and fixtures; all pass in `dsReads`, `dsHome`, `dsHomeStore`, `dsToolHooks`, `dsToolHooks.wiring`, `dsToolHooks.script`, `srs23.turn`, `DesignSystemView`, `designSystemTools`, `skillHandlers`, `builtinSkills`, `agentRuntime` and `toolRegistry` (`*.test.js` and `*.test.jsx`, 196 tests). The tests do not run in Penpot or with a model; what a first trial in Penpot with a model found is said in the rows.
 
 | AC | Result |
 |---|---|
 | AC-3 | Pass on fixtures: the seven files named above, the target of a stray (FR-1.4) and W-1, W-2 and W-6 (FR-1.7). **Open:** the three real files and the thresholds of §4; H-1 comes with part 2 |
-| AC-4 | Pass on fixtures: a saved choice is seen by the next read; no tool sends the save and a script cannot write the key; a file that does not keep it leaves the choice for the session; a build ends on the user's page unless they moved. **Open:** a second account and a viewer in Penpot; that a build ends with one `COMPONENTS` board (only the instruction is tested); **Use the default place** is not built |
-| AC-5 | **Open.** Manual, with a real model |
+| AC-4 | Pass on fixtures: a saved choice is seen by the next read; no tool sends the save and a script cannot write the key; a file that does not keep it leaves the choice for the session; a build ends on the user's page unless they moved; a script that made components outside the home says so. In Penpot, 0 of 3 replies told the user about a component outside the home, because it was made with a script; repaired since, not tried again. **Open:** a second account and a viewer in Penpot; that a build ends with one `COMPONENTS` board (only the instruction is tested); **Use the default place** is not built |
+| AC-5 | **Open.** Manual, with a real model. A first trial with an existing system: 3 of 3 replies named it, showed a plan and waited, 0 of 3 offered to extend it, start a new one or stop; the skill and two prompts were changed since, not tried again. Penpot Wizard does not get the setup skill (FR-3.1); its own prompt now carries the plan and the question (below) |
 | AC-6 | Pass for what part 1 has: the setup skill and its four files, the size limits, the skills per agent today (designer 5, component-builder 4, web-projects-director 3, penpot-wizard 2, modifier 3), the tools that skills name, and the token names. **Open:** the audit, relocation and changes skills, and with them the numbers of FR-3.4. Three cases older than this SRS, where an agent gets a skill that names a tool it lacks, are listed in `builtinSkills.test.js` (`screen-types` for the designer, `ui-components` for the drawer) |
 
 Also open:
 - A file with 1 to 4 units in a board named `COMPONENTS` beside its screens has the default home (FR-1.2 asks for 5), so the Component Builder makes a second `COMPONENTS` board on the page `Design system`.
+- NFR-1: the pages and boards are read in steps, page by page (in Penpot, one call for all pages held it 309 to 325 ms on a file of 9 pages; repaired, not measured again). Listing one page with 900 top layers still holds Penpot for about 140 ms, above the 50 ms of a step. It happens once per page and read, and cannot be split.
+- Found in Penpot and repaired, not tried again: in an empty file Penpot Wizard, asked for a design system, showed no plan and no Starter or Full question and had everything made. It does not get the setup skill, so its prompt now says to show the plan, ask and wait.
 - FR-2.1, connected libraries: no tool lists them with their ids, so the skill says "each connected library you know by id".
 - Question for the product owner: a script can still call `create-page` with `open: true`, and the user is not taken back from that page. Refusing it from scripts would change SRS-10.
-- The view says "This is not the default place." and offers no button: **Use the default place** and **Plan the move** come with relocation.
+- The view says "This is not the default place." and offers no button: **Use the default place** and **Plan the move** come with relocation (**Plan the move** was built in part 3).
 
 ### 9.2 Results of part 2, 31 December 2026
 
-Unit tests with the fake Penpot and fixtures; all pass in `dsReads`, `dsAuditStore`, `dsAudit.model`, `healthRequest.model`, `report`, `rules`, `tokenResolver`, `BeautyHealth`, `HealthReport`, `DesignSystemView`, `designSystemTools`, `builtinSkills`, `e2eTrialsProbe` and `dsAuditTrial` (14 files, 270 tests). Nothing below ran in Penpot or with a model.
+Unit tests with the fake Penpot and fixtures; all pass in `dsReads`, `dsAuditStore`, `dsAudit.model`, `healthRequest.model`, `report`, `rules`, `tokenResolver`, `BeautyHealth`, `HealthReport`, `DesignSystemView`, `designSystemTools`, `builtinSkills`, `e2eTrialsProbe` and `dsAuditTrial` (14 files, 278 tests). Nothing below ran in Penpot or with a model.
 
 | AC | Result |
 |---|---|
@@ -433,11 +436,49 @@ Unit tests with the fake Penpot and fixtures; all pass in `dsReads`, `dsAuditSto
 | AC-16 | Pass in part: the audit calls only the plugin, progress changes at most every 3 s, and the focus stays in the view after Ignore and Stop. **Open:** a screen reader, the keyboard through the whole view, 320 px, and the longest read step on the 2,000-component file |
 | AC-7 | **Open.** Manual, with a real model |
 
+### 9.3 Results of part 3, 31 December 2026
+
+Unit tests with the fake Penpot and fixtures; all pass in `dsLanding`, `moveKind`, `moveHandlers`, `dsReads`, `dsMove`, `dsMoveStore`, `dsMove.model`, `MovePlan`, `MoveRun`, `MoveNotice`, `moveTrial`, `designSystemTools`, `builtinSkills`, `dsToolHooks`, `dsToolHooks.wiring`, `dsToolHooks.script` and `requestSize` (17 files, 311 tests). The trials in Penpot are the tester's and are not recorded here yet.
+
+| AC | Result |
+|---|---|
+| AC-1 | Pass (§10.3): the relocation part too, with the module `srs25_one_page` and the model test on the real code. Bounded checks, and between runs only for the file (§10.3) |
+| AC-6 | Pass for parts 1 to 3: the relocation skill, the skills per agent (designer 6, component-builder 5, web-projects-director 5, penpot-wizard 4, modifier 3), the size limits, the tools that the skills name, and `plan-relocation` held by its three agents and no script. **Open:** the changes skill, and with it the numbers of FR-3.4 |
+| AC-7 | **Open.** Manual, with a real model |
+| AC-11 | Pass on fixtures: a plan writes nothing, the units of FR-5.2 are listed with their reason, approval needs every page read, and neither a tool result, a chat message nor a script approves or starts a move. `plan-relocation` shows its plan when the turn ends, not approved. **Open:** the same in Penpot |
+| AC-12 | **Open** in Penpot. On fixtures: the landing place (a seeded test), a flex, a plain and a grid home, a variant set, and the file the trial makes (12 strays, a locked and a linked one left alone). Not on fixtures: a second file's links, and whether the screens measure the same |
+| AC-13 | Pass on fixtures: a stop, an ignored write, a unit changed after the plan, a page change, an agent turn, a fix, a deleted copy, a new error of `validate()`, a record of another session, `contentrollback`, a version that cannot be saved, and the message with both its buttons after a restart. **Open:** the same in Penpot, the closed tab with it |
+| AC-16 | Pass in part: the move calls only the plugin; the dialog takes and returns the focus, cancels with Escape and keeps the focus while the version is saved; progress is polite and a failure is an alert. **Open:** a screen reader, the keyboard through a whole run, 320 px by eye, and the longest read step on the 2,000-component file |
+
+Also open:
+- A unit on another page than its home is listed as left alone (FR-5.11, first sentence). Its **Show** button in the plan and **Use page <name> as the home** came with part 4 (§9.4).
+- A colleague's run is not seen through the record, because the record of a unit does not outlive its step: two people who move at the same time are not kept apart (FR-5.16).
+
+### 9.4 Results of part 4, 31 December 2026
+
+On the fake Penpot and in jsdom. Nothing was tried in Penpot or with a real model.
+
+| Criterion | Result |
+|---|---|
+| AC-2 | The build follows T-2 (failed: nothing is written on another page, and **Use the default place** is not offered) and T-3 (passed: the steps by hand are shown) |
+| AC-14 | Pass for the parts that are not [Later]: with T-2 failed the units on other pages are listed under "The plugin can't move these" with **Show** and the two ways out; a way that is already the home is not offered; for W-6 the text of FR-5.13 is in the report and in the audit's answer, and showing it sends nothing. **Later:** folders and tokens |
+| AC-16 | Pass in part: the part is made of buttons and lists in reading order, **Show** says why it is unavailable, and the buttons wrap. **Open:** a screen reader, 320 px by eye |
+| AC-4 | **Use the default place** followed by Cancel is not testable: the button is not built |
+| AC-7 | **Open.** Manual, with a real model |
+
+After the review: a board chosen with **Change home** that has since become a component counts as a lost choice (FR-1.3), so the next rule of FR-1.2 applies and nothing is moved into a component. The home says "The place you chose is now a component." (draft, not in the SRS: FR-1.3 words only a deleted place). Tested on the plan, the home view and a deleted place, which keeps its words.
+
+**Open, by hand in Penpot:** the two ways out on a file with two pages, the steps by hand as a user reads them, and that Cmd+Z takes back the board and the saved choice step by step.
+
 ## 10. Formal verification
 
 Model: [`specs/quint/srs25_design_system_care.qnt`](../../../specs/quint/srs25_design_system_care.qnt) (Quint 0.33.0). It is a state machine with two parts. **Relocation** has four components (one in a screen on the home's page, two in screens on other pages, one already home), a plan, an approval, a record in the file and a run. The run can stop between any two steps, while the user edits components and deletes copies, and agent turns start. **Audit** has three areas that are read while the design changes.
 
 A second model, in Lean 4.37.1 and shared with SRS-26, is what "Ask the agent to fix these" holds: [`specs/lean/srs26/Srs26/Request.lean`](../../../specs/lean/srs26/Srs26/Request.lean).
+
+**What is built.** A plugin cannot move a main to another page (T-2), so the constant `CROSS_PAGE` says whether a unit off the home's page can be planned and written. The module `srs25_design_system_care` and its mutants keep it `true`, so that the design of §5.5 stays checked as approved. `srs25_one_page` sets it `false` and has two strays on the page of the home, so that a run can stop between two of them; the mutant `one_mut_stop` shows that going on after a failure is seen there.
+
+A third model, in Lean, is the two ways out of FR-5.11: [`specs/lean/srs26/Srs26/WaysOut.lean`](../../../specs/lean/srs26/Srs26/WaysOut.lean).
 
 ### 10.1 Requirements covered
 
@@ -447,6 +488,11 @@ A second model, in Lean 4.37.1 and shared with SRS-26, is what "Ask the agent to
 | FR-5.4, FR-5.6 | `writes_approved` | Every write of a run was approved by the user, in the state the user saw | A run starts without approval (`G_APPROVAL`). A new plan keeps the old approval (`G_PLAN_BOUND`). A changed component is moved anyway (`G_RECHECK`) |
 | FR-5.5 | `no_hole` | A main that left a screen left a copy there, unless the user deleted that copy later | The main can leave before its copy is placed (`G_COPY_FIRST`). The run trusts the record, although the user deleted the copy (`G_READ_COPY`) |
 | FR-5.5 | `same_page_whole` | A unit on the home's page is never half done, however the run stops | A move on one page can stop half way (`G_ONE_STEP`) |
+| FR-5.11 (first sentence) | `other_page_left` | In `srs25_one_page`, a unit off the home's page is never written and has no copy or record | `CROSS_PAGE = true` breaks it |
+| FR-1.7 (W-1, W-2), FR-5.11 | `split` (Lean) | Every unit out of place is either one the plugin can move or one it can't, never both | The model test: a plan told that T-2 passed |
+| FR-5.11, FR-1.2 rule 1 | `page_home_none_left_there`, `board_home_all_movable_there` (Lean) | With a page as the home no unit on it is out of place; with a board as the home every one on its page can be moved. The second is wider than the code: a stray in a second `COMPONENTS` board stays | |
+| FR-5.11 | `left_counts`, `most_units_least_left` (Lean) | What a way says it leaves and what is on its page are all the units; the page with the most units leaves the fewest | The model test: the page with the fewest units |
+| FR-5.11 | `choice_moves_nothing` (Lean) | Taking a way moves no unit | |
 | FR-5.16 | `half_is_recorded` | An extra copy in a screen is always named in the file's record, and at most one unit is half done | The copy is placed without a record (`G_RECORD`) |
 | FR-5.7 | `no_leftover` | When a run ends by itself, also after a failure, no unit is half done | A failed or skipped move leaves its copy (`G_CLEANUP`) |
 | FR-5.7 | `stops_on_failure` | After a failure the run moves nothing more | The run goes on after a failure (`G_STOP`) |
@@ -469,15 +515,16 @@ A second model, in Lean 4.37.1 and shared with SRS-26, is what "Ask the agent to
 
 - FR-1.1 to FR-1.7: choosing the home is a function of the file, tested with fixtures. AC-3, AC-4. FR-2.1 to FR-2.5, FR-3.1 to FR-3.6: agent behaviour, texts and tool lists. AC-5 to AC-7.
 - FR-4.1, FR-4.2, FR-4.5 to FR-4.9: scope, areas, equal results, order and layout. AC-8 to AC-10.
-- FR-5.1, FR-5.2, FR-5.10 to FR-5.15, FR-5.17: plan content, pages, fallbacks, folders, tokens, other files, texts, landing place. AC-11 to AC-14.
+- FR-5.1, FR-5.2, FR-5.10, FR-5.12 to FR-5.15, FR-5.17: plan content, pages, folders, tokens, other files, texts, landing place. AC-11 to AC-14.
+- Of FR-5.11: the texts, the order of the dialog, **Show** and the steps by hand, which are a fact of Penpot (T-3). The Lean model has one home, not several home boards, and no reasons for leaving a unit alone. The Quint model has no change of home by the user. FR-5.13 is a text, tested for AC-14.
 - FR-6.1 to FR-6.8, but for the request of FR-6.5: detection, settings, baseline, groups, texts and fix kinds. AC-15. Groups are modelled by SRS-24 (`specs/lean/srs24/Srs24/Groups.lean`). The fix action itself is modelled by SRS-26.
 - NFR-1 to NFR-4: speed, accessibility, privacy and size. AC-6, AC-16. "Nothing to check" and the layer limit are not in the model, and a report is one step.
 
 ### 10.3 Checks
 
 ```
-npm run test:formal:srs25           # typecheck, then all_inv: 20,000 traces of 40 steps, then lake build
-npm run test:formal:srs25:mutants   # all_inv twice, 16 mutants, 10 witnesses: same bounds, fixed seed
+npm run test:formal:srs25           # typecheck, all_inv and one_page_inv: 20,000 traces of 40 steps each, then lake build
+npm run test:formal:srs25:mutants   # all_inv twice, one_page_inv, 17 mutants, 10 witnesses: same bounds, fixed seed
 ```
 
 Quint and Lean (`lake`) must be on `PATH`.
@@ -506,7 +553,23 @@ Result, 31 December 2026, on the code of part 2 (the models did not change):
 - `npm run test:formal:srs15`: no violation found in 5,000 traces of 25 steps (seed `0xc1b776639cf89147`); `lake build` with no errors (27 jobs). The rounds that carry the health findings to the agent.
 - `npm run test:formal:srs20`: no violation found in 5,000 traces of 25 steps (seed `0xd70d965373c6436b`); `quint test`, 5 passing. The settings of the rules.
 
-**Model tests on the code.** `npx vitest run dsAudit.model healthRequest.model`: all pass on 31 December 2026.
+Result, 31 December 2026, on the code of part 3 (the Quint model has `CROSS_PAGE`, `SAME` as a constant and `srs25_one_page`):
+
+- `npm run test:formal:srs25`: no type errors; no violation found in 20,000 traces of 40 steps of `all_inv` (seed `0x3c96283ae605a742`) and of `one_page_inv` (seed `0x4d911cea7fc1f3eb`). `lake build`: no errors (7 jobs).
+- `npm run test:formal:srs25:mutants`: 0 problems, fixed seed `0x25`. All 17 mutants broke their invariant, all 10 witnesses were reached, `other_page_left` is broken with `CROSS_PAGE = true`, and a whole move is reached in `srs25_one_page`.
+- `npm run test:formal:srs26`: no violation found in 20,000 traces of 30 steps (seed `0x5c7466b367dcf20d`); `lake build` with no errors (7 jobs).
+
+Result, 31 December 2026, on the code of part 4 (the Quint model did not change; `WaysOut.lean` is new):
+
+- `npm run test:formal:srs25`: no type errors; no violation found in 20,000 traces of 40 steps of `all_inv` (seed `0x24fb4f76ee580bfb`) and of `one_page_inv` (seed `0x706a28f6a4dac189`). `lake build`: no errors (9 jobs).
+- `npm run test:formal:srs25:mutants`: 17 mutants, 10 witnesses, 0 problems, 20,000 samples of 40 steps.
+- `npm run test:formal:srs26`: no violation found in 20,000 traces of 30 steps (seed `0x7843e3968e49e7d4`); `lake build` with no errors (9 jobs).
+
+`src/utils/__tests__/waysOut.model.test.js` follows `WaysOut.lean` on the real `decideHome`, `placeKind`, `buildPlan`, `cantMove` and `waysOut` (AC-14, FR-5.11, FR-1.2 rule 1, FR-1.7). Bounds: 1,000 seeded files of 1 to 6 pages and up to 30 units. Two sabotaged runs show that it can fail. The walks of `dsMove.model.test.js` have one more run in which the user takes a way out, which moves the home between the two pages: every invariant holds and no write takes a unit to another page (300 walks of 40 steps).
+
+`src/stores/__tests__/dsMove.model.test.js` follows `srs25_one_page` on the real store, handlers and move of one unit (AC-1, FR-5.3 to FR-5.9, FR-5.11 first sentence). Bounds: 300 seeded walks of 40 steps (`MODEL_RUNS` for more) with one stray on the page of the home, and 300 with two; the first ones reach a stop, a turn, a page change and a closed plugin inside a run. The file is read and checked between runs only, not between the writes of a run. Not followed: the record, **Finish the move**, **Remove the copy** and a unit that cannot be put back, which the unit tests cover. Eight sabotaged runs show that it can fail.
+
+**Model tests of the audit and the request.** `npx vitest run dsAudit.model healthRequest.model`: all pass on 31 December 2026.
 
 - `src/stores/__tests__/dsAudit.model.test.js` follows the audit part of the Quint model (`no_false_health`, `old_is_marked`) on the real store, rules, report and plugin reads, over the areas Place, Names and Tokens (AC-1, FR-4.3, FR-4.4). Bounds: 300 seeded walks of 40 steps (`MODEL_RUNS` for more). Not followed: the code takes one change for a change of every area, which is stronger than the model, and the relocation part is not built.
 - `src/utils/__tests__/healthRequest.model.test.js` follows `Request.lean` and its theorems on the real `fixRequest` (AC-1, FR-6.5). Bounds: 1,000 seeded lists of up to 45 findings of the four kinds.
@@ -515,7 +578,7 @@ A passing bounded check is evidence, not proof.
 
 ## 11. Build order
 
-Parts 1 and 2 are built (31 December 2026); what is open for them is in §9.1 and §9.2. T-5 on the built code is open (§7.2). Parts 3 and 4 and the Later items are not started. Each part follows the four-role pattern in `CLAUDE.md`. Parts 1 and 2 need no test in Penpot apart from T-5, so they can start while T-1, T-6, T-2 and T-3 are run. Part 1 changes the Component Builder and the skills, as part 1 of SRS-26 and the work on SRS-23 do, so these are done one after the other.
+Parts 1 to 3 are built, and part 4 as the fallback of FR-5.11 since T-2 failed (31 December 2026); what is open for them is in §9.1 to §9.4. T-5 on the built code is open (§7.2). The Later items are not started. Each part follows the four-role pattern in `CLAUDE.md`. Parts 1 and 2 need no test in Penpot apart from T-5, so they can start while T-1, T-6, T-2 and T-3 are run. Part 1 changes the Component Builder and the skills, as part 1 of SRS-26 and the work on SRS-23 do, so these are done one after the other.
 
 **First version**
 

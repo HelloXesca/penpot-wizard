@@ -1,5 +1,6 @@
 // SRS-25 FR-4.2, FR-4.3, FR-4.6, FR-4.9: the report of an audit, as data for the panel and as text for the agent.
 // Pure. An area that was not read in full is never healthy (model: makeReport of srs25_design_system_care.qnt).
+import { MOVE_TEXTS } from '../../assets/moveTexts';
 import { AGENT_TEXT, AREA_NAMES, FEW_REASON, HOME_UNKNOWN, LEFT_OUT, OUTSIDE_HOME, REASONS, areaText, headlineText } from '../../assets/healthTexts';
 import { effectOf } from '../../assets/findingTexts';
 import { WORDS } from '../../projectSearch/status';
@@ -7,7 +8,7 @@ import { ruleName } from '../beautyRulesInfo';
 import { cleanLine, subjectPart } from '../beautySuggestions';
 import { safeName } from '../selectionContext';
 import { groupId } from '../findingGroups';
-import { homeText } from '../dsHome';
+import { homeText, mixedFile } from '../dsHome';
 import { fewUnits } from './rules';
 import { viewedSets } from './tokenResolver';
 
@@ -133,7 +134,11 @@ export function buildReport({ ds, findings, ignored = {}, read, stopped = false 
   const ordered = [...groups.values()];
   const rest = ordered.slice(FIX_FIRST).flat();
   const bare = assetCount(ds) === 0 && tokenCount(ds.sets) === 0 && sources.names === true && sources.tokens === true;
+  // FR-5.13: a component board that was not read would pass for a screen
+  const { done, total, capped } = sources.places;
+  const allPlaces = done === total && !capped && !stopped;
   return {
+    mixed: allPlaces && mixedFile(ds.home, ds.pages, ds.tops, ds.units),
     headline: missing.length ? 'partial' : 'complete',
     missing,
     areas,
@@ -169,6 +174,8 @@ export function reportForAgent(report, { old = false, home = report.home, max = 
     ...(report.empty === 'no-system' ? [AGENT_TEXT.noSystem] : []),
     ...(report.empty === 'library-only' ? [AGENT_TEXT.libraryOnly(report.libraries.used.map(cleanLine).join(', '))] : []),
     ...report.areas.map(areaText),
+    // FR-5.13: the agent says what the report says (D-5.4-7)
+    ...(report.mixed ? [MOVE_TEXTS.mixedFile] : []),
     ...(shown.length ? [AGENT_TEXT.list(shown.length, findings.length), ...shown.map(lineOf)] : [AGENT_TEXT.none]),
   ].join('\n');
 }

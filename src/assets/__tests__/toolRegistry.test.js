@@ -9,7 +9,7 @@ vi.mock('@/stores/activeConversationStore', async () => {
     setReviewClaimer: () => {}, patchMessageReviews: () => {},
   }
 })
-vi.mock('@/stores/streamingMessageStore', () => ({ setPendingHandoff: vi.fn(), abortCurrentStream: vi.fn() }))
+vi.mock('@/stores/streamingMessageStore', () => ({ setPendingHandoff: vi.fn(), abortCurrentStream: vi.fn(), $isStreaming: { get: () => false, listen: () => {} } }))
 vi.mock('@/utils/agentUtils', () => ({ queryAgent: vi.fn() }))
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/utils/ragUtils', () => ({ initializeOramaDb: vi.fn(), searchOramaDb: vi.fn() }))
@@ -73,5 +73,14 @@ describe('tool registry', () => {
         expect(readFileSync(`${dir}/${f}`, 'utf8'), f).not.toMatch(/SAVE_DS_HOME/)
       }
     }
+  })
+})
+
+// SRS-25 FR-5.4: a move is approved and run from the panel only
+describe('SRS-25 move messages', () => {
+  it('AC-11 (FR-5.4): no tool sends MOVE_BEGIN, MOVE_UNIT, MOVE_BACK or MOVE_END', () => {
+    const sources = import.meta.glob(['../tools/*.js', '../../stores/dsToolHooks.js'], { query: '?raw', import: 'default', eager: true })
+    expect(Object.keys(sources).length).toBeGreaterThan(5)
+    for (const [file, text] of Object.entries(sources)) expect(text, file).not.toMatch(/MOVE_(BEGIN|BOARD|UNIT|BACK|END)/)
   })
 })

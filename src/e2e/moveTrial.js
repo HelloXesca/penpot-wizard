@@ -1,0 +1,52 @@
+// E2E-only (SRS-25 AC-12 and NFR-1): one move of the open E2E file through the real store, with the time of
+// each message and the boxes of every page before and after. The trial approves the plan itself.
+import { sendMessageToPlugin } from '@/utils/pluginUtils.js'
+import { $dsMove, __setDsMoveTransport, approve, makePlan, startRun } from '@/stores/dsMoveStore.js'
+
+const trial = async (op, args = {}) => {
+  const res = await sendMessageToPlugin('E2E_TRIALS', { op, ...args })
+  if (!res?.success) throw new Error(res?.message ?? `The trial op ${op} failed.`)
+  return res.payload
+}
+
+async function boxes() {
+  const { pages } = await trial('pages')
+  const out = {}
+  for (const page of pages) out[page.name] = (await trial('ds-measure', { pageId: page.id })).boxes
+  return out
+}
+
+export async function moveTrial() {
+  // it approves a move by itself: refused on any file that is not a test file, before anything is read
+  await trial('ds-testfile')
+  const sent = []
+  const before = await boxes()
+  __setDsMoveTransport(async (type, payload) => {
+    const t = performance.now()
+    const res = await sendMessageToPlugin(type, payload)
+    const { fixed, skipped, failed, unknown, why } = res?.payload ?? {}
+    const outcome = Object.entries({ fixed, skipped, failed, unknown }).find(([, ids]) => ids?.length)?.[0]
+    sent.push({ type, ms: Math.round(performance.now() - t), unit: payload?.target?.id, outcome, why })
+    return res
+  })
+  try {
+    await makePlan()
+    const { plan, notice } = $dsMove.get()
+    if (!plan) return { units: [], notice: notice?.kind ?? null }
+    approve()
+    await startRun()
+    const { state, run } = $dsMove.get()
+    const longest = sent.reduce((a, b) => (b.ms > a.ms ? b : a))
+    return {
+      state,
+      run,
+      left: plan.left.map((u) => u.why),
+      units: sent.filter((m) => m.unit).map(({ unit, ms, outcome, why }) => ({ unit, ms, outcome, why })),
+      longest: { type: longest.type, ms: longest.ms },
+      before,
+      after: await boxes(),
+    }
+  } finally {
+    __setDsMoveTransport(null)
+  }
+}

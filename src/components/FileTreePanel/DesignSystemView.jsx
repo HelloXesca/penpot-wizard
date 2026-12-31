@@ -7,6 +7,9 @@ import { $dsAudit, checkAgain, checkRevision, stopAudit } from '@/stores/dsAudit
 import { askDraft } from '@/components/Chat/Footer/askHealth';
 import HomePicker from './HomePicker';
 import HealthReport from './HealthReport';
+import MoveNotice from '@/components/Chat/Footer/MoveNotice';
+import MovePlan from './MovePlan';
+import MoveRun from './MoveRun';
 import panel from './FileTreePanel.module.css';
 import styles from './DesignSystemView.module.css';
 
@@ -77,6 +80,8 @@ export default function DesignSystemView() {
   const [picking, setPicking] = useState(false);
   const change = useRef(null);
   const heading = useId();
+  const title = useRef(null);
+  const [toTitle] = useState(() => () => title.current);
 
   useEffect(() => { readHome(); }, []);
   const marks = useStore($dsHomeMarks);
@@ -106,8 +111,12 @@ export default function DesignSystemView() {
 
   return (
     <section className={styles.view} aria-labelledby={heading}>
-      <h3 id={heading} className={styles.heading}>Design system</h3>
-      <div role="status">
+      <h3 id={heading} ref={title} data-ds-title tabIndex={-1} className={styles.heading}>Design system</h3>
+      {/* FR-5.16: before any other result */}
+      <MoveNotice inPanel next={toTitle} />
+      <MoveRun fallback={title} />
+      <MovePlan fallback={title} onChooseAnother={() => setPicking(true)} />
+      <div role="status" data-home>
         {failed && <p>Could not read the design system.</p>}
         {!failed && !home && <p>Reading…</p>}
         {!failed && home && (

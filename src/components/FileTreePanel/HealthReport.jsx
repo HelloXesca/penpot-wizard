@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { Collapsible, Section } from '@/components/Chat/Footer/FindingSections';
 import { ShowNotice } from '@/components/Chat/Footer/findingContext';
 import { areaText, headlineText } from '@/utils/health/report';
+import { MOVE_TEXTS } from '@/assets/moveTexts';
 import styles from './HealthReport.module.css';
 
 export default function HealthReport({ report, old }) {
-  const { areas, libraries, fixFirst, rest, ignored } = report;
+  const { areas, libraries, fixFirst, rest, ignored, mixed } = report;
   // what a Show could not do, until the next click or the next report
   const [notice, setNotice] = useState(null);
   return (
@@ -18,7 +19,12 @@ export default function HealthReport({ report, old }) {
         </div>
         <div role="status">{notice?.report === report && <p>{notice.text}</p>}</div>
         <ul className={styles.areas}>
-          {areas.map((a) => <li key={a.id}>{areaText(a)}</li>)}
+          {areas.map((a) => (
+            <li key={a.id}>
+              {areaText(a)}
+              {a.id === 'place' && mixed && <p>{MOVE_TEXTS.mixedFile}</p>}
+            </li>
+          ))}
         </ul>
         {libraries.notConnected.length > 0 && (
           <p>{libraries.notConnected.map((name) => `Not checked: ${name} (not connected).`).join(' ')}</p>

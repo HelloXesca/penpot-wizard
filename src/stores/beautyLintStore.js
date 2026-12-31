@@ -552,6 +552,14 @@ async function focusShapes(ids) {
 
 const CANNOT_SHOW = "Couldn't show these shapes. They may have been deleted.";
 
+/** SRS-25 FR-5.11: selects one main outside a finding. Null when it was shown, else the words that say it was not. */
+export async function showMain(mainId) {
+  const { ok } = await focusShapes([mainId]);
+  if (ok) return null;
+  showKey = null;
+  return CANNOT_SHOW;
+}
+
 /**
  * SRS-24 FR-11.4: "Show all N places": the shapes of every place in one request. When some are gone the plugin selects
  * nothing, so the rest is asked for once more. What could not be shown is said after the list is checked again, or the

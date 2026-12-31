@@ -9,6 +9,7 @@ import { $fileSkills } from '@/stores/fileSkillsStore'
 import LevelPicker from './LevelPicker'
 import SlashMenu from './SlashMenu'
 import SkillNotices from './SkillNotices'
+import MoveNotice from './MoveNotice'
 import SelectionChip from './SelectionChip'
 import BeautyRow from './BeautyRow'
 import { initBeautyLint } from '@/stores/beautyLintStore'
@@ -22,6 +23,7 @@ import styles from './Footer.module.css'
 function Footer() {
   const [message, setMessage] = useState('')
   const textareaRef = useRef(null)
+  const [messageBox] = useState(() => () => textareaRef.current)
   // SRS-8 FR-6.6: the / menu
   const [menuIndex, setMenuIndex] = useState(0)
   const [menuClosedFor, setMenuClosedFor] = useState(null)
@@ -147,6 +149,7 @@ function Footer() {
   return (
     <footer className={styles.footer}>
       <SkillNotices />
+      <MoveNotice next={messageBox} />
       <div className={styles.inputContainer}>
         <div className={styles.inputWrap}>
           {menuOpen && !isStreaming && (

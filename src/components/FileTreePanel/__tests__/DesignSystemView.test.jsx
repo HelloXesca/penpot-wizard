@@ -9,7 +9,7 @@ import { REREAD_MS } from '../DesignSystemView'
 import { __setFileTreeTransport, resetFileTreeStoreForTests, setFileTreeView, setFileTreeFlagsOnly } from '@/stores/fileTreeStore'
 import { closeFileTreePanel } from '@/stores/fileTreePanelStore'
 import { resetFileTreeThumbsForTests } from '@/stores/fileTreeThumbsStore'
-import { __setDsHomeTransport, resetDsHomeStoreForTests } from '@/stores/dsHomeStore'
+import { readHome, __setDsHomeTransport, resetDsHomeStoreForTests } from '@/stores/dsHomeStore'
 import { dispatchClientQuery } from '@/plugin/dispatch'
 import { ClientQueryType as T } from '@/types/types'
 import { storedOf } from '@/utils/dsHome'
@@ -27,7 +27,7 @@ const click = async (el) => { await act(async () => { el.click() }); await flush
 const key = (el, k) => act(() => { el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })) })
 const button = (name) => qa('button').find((b) => b.textContent === name)
 const view = () => q('section[aria-labelledby]')
-const sentences = () => [...view().querySelector('[role="status"]').querySelectorAll('p')].map((p) => p.textContent)
+const sentences = () => [...view().querySelector('[data-home]').querySelectorAll('p')].map((p) => p.textContent)
 const render = async () => {
   await act(async () => root.render(<FileTreePanel isOpen onClose={() => {}} />))
   await flush()
@@ -77,6 +77,12 @@ describe('the design system view', () => {
     expect(sentences()).toEqual(["Home: board COMPONENTS on page Page 1 (this file's own structure)", 'This is not the default place.'])
   })
 
+  it('AC-4 (FR-1.3): with T-2 failed "Use the default place" is not offered, also for a file\'s own structure', async () => {
+    await open(STRUCTURE)
+    expect(button('Use the default place')).toBeUndefined()
+    expect(button('Change home')).toBeDefined()
+  })
+
   it('AC-3 (FR-1.3): a structure that is the default place is not called another one', async () => {
     await open([{ name: 'Design system', boards: [{ name: 'COMPONENTS', units: names('Button', 6) }] }])
     expect(sentences()).toEqual(["Home: board COMPONENTS on page Design system (this file's own structure)"])
@@ -85,6 +91,13 @@ describe('the design system view', () => {
   it('AC-3: the deleted choice is named', async () => {
     await open([{ name: 'Page 1' }], storedOf({ pageId: 'gone', boardId: null }))
     expect(sentences()[0]).toBe('The place you chose no longer exists. Home: board COMPONENTS on page Design system (default)')
+  })
+
+  it('AC-3: a chosen board that became a component says so', async () => {
+    const b = await open([{ name: 'Page 1', loose: ['Card'] }])
+    b.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', storedOf({ pageId: b.pageIds[0], boardId: b.ids.Card }))
+    await act(async () => { await readHome({ force: true }) })
+    expect(sentences()[0]).toBe('The place you chose is now a component. Home: board COMPONENTS on page Design system (default)')
   })
 
   it('AC-4: Change home lists the default place first, then pages and boards', async () => {

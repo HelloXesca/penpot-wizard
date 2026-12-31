@@ -148,4 +148,12 @@ describe('SAVE_DS_HOME (SRS-25 FR-1.5)', () => {
       .toThrow(expect.objectContaining({ name: 'PermissionError' }))
     expect(f.calls).toEqual([])
   })
+
+  it('AC-11 (SRS-25 FR-5.16): a script cannot write ds.move', () => {
+    const f = createFakePenpot10()
+    const guarded = createGuardedPenpot(f.penpot, { guard: createGuard({ limits: {} }), ledger: createLedger() })
+    expect(() => guarded.currentFile.setSharedPluginData(SKILLS_NAMESPACE, 'ds.move', ''))
+      .toThrow(expect.objectContaining({ name: 'PermissionError' }))
+    expect(f.calls).toEqual([])
+  })
 })

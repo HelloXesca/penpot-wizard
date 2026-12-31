@@ -1,0 +1,878 @@
+// SRS-25 part 3: the store of a move on the plugin's own handlers and a fake file.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import {
+  $dsMove, makePlan, approve, startRun, stopRun, toggleUnit, continueMove, finishMove, removeCopy, closeNotice,
+  restoreVersion, checkRecord, takeWayOut, cancelPlan, __setDsMoveTransport, resetDsMoveStoreForTests,
+} from '../dsMoveStore.js'
+import { $dsHome, readHome, __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
+import { $dsAudit, runAudit, __setDsAuditTransport, resetDsAuditStoreForTests } from '../dsAuditStore.js'
+import { placeKind, storedOf } from '../../utils/dsHome.js'
+import { $fix, $moveRunning, refusalOf, runFix } from '../fixStore.js'
+import { $streamingMessage } from '../streamingMessageStore.js'
+import { dispatchClientQuery } from '../../plugin/dispatch.js'
+import { resetMove } from '../../plugin/moveHandlers.js'
+import { beginTurn, resetTurnState } from '../../plugin/api10/turnState.js'
+import { ClientQueryType as T, PluginMessageType } from '../../types/types.js'
+import { resultText } from '../../utils/dsMove.js'
+import { moveFile } from '../../plugin/__tests__/moveFixtures.js'
+
+let calls
+let hook
+const post = (type, payload = {}) => window.dispatchEvent(new MessageEvent('message', { data: { type, payload } }))
+const sent = (type) => calls.filter((c) => c.type === type)
+const moves = () => calls.filter((c) => /^MOVE_/.test(c.type))
+const state = () => $dsMove.get()
+const text = () => resultText(state())
+
+beforeEach(() => {
+  calls = []
+  hook = async () => {}
+  resetDsMoveStoreForTests()
+  resetDsHomeStoreForTests()
+  resetMove()
+  resetTurnState()
+})
+afterEach(() => {
+  resetDsMoveStoreForTests()
+  resetDsHomeStoreForTests()
+  $streamingMessage.set(null)
+  $fix.set({ running: null, preview: null, result: null })
+  delete globalThis.penpot
+  vi.restoreAllMocks()
+})
+
+/** A file with a home board and `names` as mains in one screen. */
+function scene(names = ['Button / A', 'Button / B', 'Chip / C'], options) {
+  const s = moveFile(options)
+  // the home is this board by the user's choice: with few units the default would name another
+  s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home',
+    JSON.stringify({ v: 1, home: { pageId: s.p1.id, boardId: s.home } }))
+  const screenId = s.screen('flex')
+  const units = names.map((n) => s.main(screenId, n))
+  const transport = async (type, payload) => {
+    calls.push({ type, payload })
+    const reply = await dispatchClientQuery(type, payload)
+    await hook(type, payload, reply)
+    return reply
+  }
+  __setDsMoveTransport(transport)
+  __setDsHomeTransport(transport)
+  const inHome = () => units.filter((id) => s.shape(id).parent.id === s.home)
+  const copies = (id) => s.kids(screenId).filter((k) => k !== id && !s.shape(k).isComponentMainInstance())
+  return { ...s, screenId, units, inHome, copies }
+}
+const planned = async (names, options) => {
+  const s = scene(names, options)
+  await makePlan()
+  return s
+}
+const run = async () => {
+  approve()
+  await startRun()
+}
+const fileOf = (s) => JSON.stringify([s.screenId, s.home].map((id) => s.kids(id)))
+/** The state a put-back that failed leaves: a copy beside its main, and the record. */
+const halfDone = (s, { by = 's-me', at = Date.now() } = {}) => {
+  const [id] = s.units
+  const component = s.componentOf(id)
+  const copy = component.instance()
+  s.shape(s.screenId).appendChild(copy)
+  s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.move',
+    JSON.stringify({ v: 1, c: component.id, s: s.screenId, copy: copy.id, at, by }))
+  return { id, copy: copy.id, component }
+}
+
+describe('dsMoveStore: the plan', () => {
+  it('AC-11: making a plan leaves the file unchanged', async () => {
+    const s = scene()
+    const was = fileOf(s)
+    s.f.calls.length = 0
+    await makePlan()
+    expect(state().state).toBe('planned')
+    expect(state().plan.units.map((u) => u.name)).toEqual(['Button / A', 'Button / B', 'Chip / C'])
+    expect(fileOf(s)).toBe(was)
+    expect(s.f.calls).toEqual([])
+    expect(moves()).toEqual([])
+  })
+
+  it('AC-11: a page that cannot be read gives the text and no plan', async () => {
+    const s = scene()
+    const bad = s.board('Old', {}, s.p2.id)
+    Object.defineProperty(s.f.record(bad), 'interactions', { get() { throw new Error('gone') } })
+    await makePlan()
+    expect(state()).toMatchObject({ state: 'idle', plan: null, notice: { text: 'Could not read page Page 2, so nothing can be moved yet.' } })
+  })
+
+  it('AC-11 (FR-5.4): without approve() no MOVE message is sent; a tool result, a chat "yes" and a script are not an approval', async () => {
+    await planned()
+    await startRun()
+    post(PluginMessageType.PROJECT_WRITE, {})
+    $streamingMessage.set({ isStreaming: false, content: 'yes' })
+    await startRun()
+    expect(moves()).toEqual([])
+    expect(state().state).toBe('planned')
+  })
+})
+
+describe('dsMoveStore: the run', () => {
+  it('AC-13: the approved units are moved after a saved version, one message each', async () => {
+    const s = await planned()
+    toggleUnit(s.units[2])
+    await run()
+    expect(s.inHome()).toEqual(s.units.slice(0, 2))
+    expect(sent(T.MOVE_UNIT)).toHaveLength(2)
+    expect(moves().map((c) => c.type)).toEqual([T.MOVE_BEGIN, T.MOVE_UNIT, T.MOVE_UNIT, T.MOVE_END])
+    expect(state()).toMatchObject({ state: 'done', version: { label: 'Before moving the design system' } })
+    expect(text()).toBe('2 components moved. All copies in this file are still linked. A version from before the move is saved.')
+    expect($moveRunning.get()).toBe(false)
+    // the family lands beside its mate
+    expect(sent(T.MOVE_UNIT)[1].payload.expects.mates).toEqual([s.units[0]])
+  })
+
+  it('AC-13: Stop ends the run after the unit in flight; the rest is not sent', async () => {
+    const s = await planned()
+    hook = async (type) => { if (type === T.MOVE_UNIT) stopRun() }
+    await run()
+    expect(sent(T.MOVE_UNIT)).toHaveLength(1)
+    expect(s.inHome()).toEqual([s.units[0]])
+    expect(text()).toBe('Stopped. 1 of 3 moved.')
+  })
+
+  it('AC-13: on one page no stop leaves a half-done unit', async () => {
+    const names = Array.from({ length: 12 }, (_, i) => `Item / ${String(i).padStart(2, '0')}`)
+    for (let stopAt = 1; stopAt <= 15; stopAt += 1) {
+      resetDsMoveStoreForTests()
+      resetDsHomeStoreForTests()
+      resetMove()
+      const s = await planned(names)
+      let n = 0
+      hook = async (type) => { if (/^MOVE_/.test(type) && ++n === stopAt) stopRun() }
+      await run()
+      for (const id of s.units) {
+        const home = s.shape(id).parent.id === s.home
+        const copies = s.kids(s.screenId).filter((k) => !s.shape(k).isComponentMainInstance() && s.shape(k).component().id === s.componentOf(id).id)
+        expect(copies.length, `stop at ${stopAt}`).toBe(home ? 1 : 0)
+      }
+      expect(s.record(), `stop at ${stopAt}`).toBeNull()
+    }
+  })
+
+  it('AC-13 (FR-5.10): another page opened by the user pauses the run; the page the run asked for does not', async () => {
+    const s = await planned()
+    hook = async (type) => { if (type === T.MOVE_UNIT && sent(T.MOVE_UNIT).length === 1) post(PluginMessageType.PAGE_CHANGE, { pageId: s.p2.id }) }
+    await run()
+    expect(text()).toBe('Paused: you opened another page. 1 of 3 moved.')
+    expect(sent(T.OPEN_PAGE)).toEqual([])
+
+    resetDsMoveStoreForTests()
+    resetDsHomeStoreForTests()
+    resetMove()
+    calls = []
+    const other = scene()
+    other.f.setActivePage(other.p2.id)
+    hook = async (type, payload) => { if (type === T.OPEN_PAGE) post(PluginMessageType.PAGE_CHANGE, { pageId: payload.pageId }) }
+    await makePlan()
+    await run()
+    expect(state().state).toBe('done')
+    expect(sent(T.OPEN_PAGE).map((c) => c.payload.pageId)).toEqual([other.p1.id, other.p2.id])
+    expect(other.f.activePageId()).toBe(other.p2.id)
+  })
+
+  it('AC-13: a turn that starts stops the run before the next unit', async () => {
+    const s = await planned()
+    hook = async (type) => { if (type === T.MOVE_UNIT) $streamingMessage.set({ isStreaming: true }) }
+    await run()
+    expect(sent(T.MOVE_UNIT)).toHaveLength(1)
+    expect(s.inHome()).toEqual([s.units[0]])
+    expect(text()).toBe('Stopped: the agent started working. 1 of 3 moved.')
+  })
+
+  it('AC-13: a fix that runs keeps the run from starting, and a run keeps a fix from starting', async () => {
+    await planned()
+    $fix.set({ running: 'x', preview: null, result: null })
+    await run()
+    expect(moves()).toEqual([])
+    expect(state().notice.text).toBe('A move cannot start while a fix is running.')
+    $fix.set({ running: null, preview: null, result: null })
+    let refusal
+    let said
+    hook = async (type) => {
+      if (type !== T.MOVE_UNIT) return
+      refusal = refusalOf({ pageId: null })
+      said = await runFix({ pageId: null, kind: 'x', targets: [] })
+    }
+    await run()
+    expect(refusal).toBe('move')
+    expect(said).toBe('Wait for the move to finish')
+  })
+
+  it('AC-13: a unit changed after the plan is skipped and named in the result', async () => {
+    const s = await planned()
+    s.f.record(s.units[1]).blocked = true
+    await run()
+    expect(s.inHome()).toEqual([s.units[0], s.units[2]])
+    expect(text()).toBe('2 of 3 moved. 1 changed since the plan and was skipped.')
+  })
+
+  it('AC-13: a failure stops the run; units already moved stay moved', async () => {
+    const s = await planned()
+    s.f.control.ignore = (name, id) => name === 'appendChild' && id === s.units[1] && s.shape(id).parent.id === s.screenId
+    await run()
+    expect(sent(T.MOVE_UNIT)).toHaveLength(2)
+    expect(s.inHome()).toEqual([s.units[0]])
+    expect(text()).toBe('Stopped at Button / B. Penpot did not apply the move, so it is back where it was. 1 of 3 moved.')
+  })
+
+  const takeBack = async (s, id) => {
+    // Penpot takes the move back and leaves the copy
+    s.shape(s.screenId).appendChild(s.shape(id))
+    post(PluginMessageType.FILE_CHANGE, { event: 'contentrollback' })
+    await new Promise((r) => setTimeout(r, 0))
+  }
+  const copiesOfFirst = (s) => s.copies(s.units[0]).filter((k) => s.shape(k).component().id === s.componentOf(s.units[0]).id)
+
+  it('AC-13: contentrollback after a unit removes its copy and stops with the Failed text', async () => {
+    const s = await planned()
+    hook = async (type) => { if (type === T.MOVE_UNIT && sent(T.MOVE_UNIT).length === 2) await takeBack(s, s.units[0]) }
+    await run()
+    expect(sent(T.MOVE_BACK)).toHaveLength(1)
+    expect(copiesOfFirst(s)).toEqual([])
+    expect(state().state).toBe('failed')
+    expect(text()).toBe('Stopped at Button / A. Penpot did not apply the move, so it is back where it was. 1 of 3 moved.')
+    expect(sent(T.MOVE_UNIT)).toHaveLength(2)
+  })
+
+  it('AC-13: contentrollback within 10 s of the last unit counts too, later it does not', async () => {
+    let now = 5_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const s = await planned(['Button / A'])
+    await run()
+    now += 4000
+    await takeBack(s, s.units[0])
+    expect(copiesOfFirst(s)).toEqual([])
+    expect(text()).toBe('Stopped at Button / A. Penpot did not apply the move, so it is back where it was. 0 of 1 moved.')
+    calls = []
+    now += 7000
+    await takeBack(s, s.units[0])
+    expect(moves()).toEqual([])
+  })
+
+  it('AC-13: Continue makes a new plan of what is left and needs a new approval', async () => {
+    const s = await planned()
+    hook = async (type) => { if (type === T.MOVE_UNIT) stopRun() }
+    await run()
+    hook = async () => {}
+    await continueMove()
+    expect(state()).toMatchObject({ state: 'planned', approvedId: null })
+    expect(state().plan.units.map((u) => u.id)).toEqual(s.units.slice(1))
+    await startRun()
+    expect(sent(T.MOVE_UNIT)).toHaveLength(1)
+  })
+
+  it('AC-13 (FR-5.9): Restore sends the version of this run', async () => {
+    const s = await planned()
+    await restoreVersion()
+    expect(sent(T.RESTORE_VERSION)).toEqual([])
+    await run()
+    const { version } = state()
+    await restoreVersion()
+    expect(sent(T.RESTORE_VERSION)[0].payload).toMatchObject({ createdAt: version.createdAt, label: version.label })
+    expect(s.f.calls).toContain('version.restore')
+    expect(state().state).toBe('idle')
+  })
+
+  it('D-5.3-5: a missing home board is created on its page before the first unit', async () => {
+    const s = scene()
+    s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', JSON.stringify({ v: 1, home: 'default' }))
+    s.f.penpot.currentFile.pages[0].name = 'Design system'
+    s.shape(s.home).name = 'Forms'
+    s.f.shapeOn(s.p1.id, 'rect', { x: -500, y: 0, width: 10, height: 10 })
+    await makePlan()
+    expect(state().plan.create).toEqual([{ pageId: s.p1.id, pageName: 'Design system', name: 'COMPONENTS' }])
+    await run()
+    expect(sent(T.MOVE_BOARD)).toHaveLength(1)
+    const board = s.f.penpot.currentPage.findShapes({ name: 'COMPONENTS' })[0]
+    expect(s.kids(board.id)).toEqual(expect.arrayContaining(s.units))
+    expect(board.x + board.width).toBeLessThan(-500)
+    expect(state().state).toBe('done')
+  })
+})
+
+describe('dsMoveStore: the record (FR-5.16)', () => {
+  it('AC-13 (FR-5.16): with a record the notice appears before a plan can be made; Remove the copy leaves the main', async () => {
+    const s = scene()
+    const { id, copy } = halfDone(s)
+    await makePlan()
+    expect(state()).toMatchObject({ state: 'idle', plan: null })
+    expect(state().notice).toMatchObject({ kind: 'interrupted', text: 'A move was interrupted. Checkout has an extra copy of Button / A.' })
+    await removeCopy()
+    expect(s.shape(copy)).toBeUndefined()
+    expect(s.shape(id).parent.id).toBe(s.screenId)
+    expect(s.record()).toBeNull()
+    expect(state().notice).toBeNull()
+  })
+
+  it('AC-13 (FR-5.16): Finish the move saves a version, moves the main and places no second copy', async () => {
+    const s = scene()
+    const { id, copy, component } = halfDone(s)
+    await checkRecord()
+    s.f.calls.length = 0
+    await finishMove()
+    expect(s.f.calls).toContain('file.saveVersion')
+    expect(s.f.calls).not.toContain('component.instance')
+    expect(s.shape(id).parent.id).toBe(s.home)
+    expect(s.kids(s.screenId).filter((k) => s.shape(k).component?.()?.id === component.id)).toEqual([copy])
+    expect(s.record()).toBeNull()
+    expect(state().notice).toBeNull()
+    expect(sent(T.MOVE_UNIT)).toHaveLength(1)
+  })
+
+  it('AC-13: a copy the user deleted is placed again by Finish the move', async () => {
+    const s = scene()
+    const { id, copy, component } = halfDone(s)
+    await checkRecord()
+    s.shape(copy).remove()
+    // the main and no copy in its screen is as before the run: nothing to repair
+    await finishMove()
+    expect(s.record()).toBeNull()
+    expect(state().notice).toBeNull()
+    // with the main elsewhere than its screen the question stays, and a new copy is placed
+    const other = s.board('Other screen')
+    s.shape(halfDone(s).copy).remove()
+    s.shape(other).appendChild(s.shape(id))
+    await checkRecord()
+    expect(state().notice.kind).toBe('interrupted')
+    await finishMove()
+    expect(s.shape(id).parent.id).toBe(s.home)
+    expect(s.kids(other).filter((k) => s.shape(k).component?.()?.id === component.id)).toHaveLength(1)
+  })
+
+  it('AC-13: a record of another session shows "Someone else..." and starts nothing', async () => {
+    const s = scene()
+    halfDone(s, { by: 'them' })
+    await makePlan()
+    expect(state()).toMatchObject({ state: 'idle', notice: { kind: 'other', text: 'Someone else is moving components in this file. Wait until they finish.' } })
+    await finishMove()
+    await removeCopy()
+    expect(moves()).toEqual([])
+    expect(s.record()).not.toBeNull()
+  })
+
+  it('AC-13: closing the notice keeps the record, and it returns the next time', async () => {
+    const s = scene()
+    halfDone(s)
+    await checkRecord()
+    closeNotice()
+    expect(state().notice).toBeNull()
+    expect(s.record()).not.toBeNull()
+    await checkRecord()
+    expect(state().notice.kind).toBe('interrupted')
+  })
+
+  it('AC-13 (FR-5.16): a record whose main is home is cleared with no word', async () => {
+    const s = scene()
+    const { id } = halfDone(s)
+    s.shape(s.home).appendChild(s.shape(id))
+    expect(await checkRecord()).toBe(false)
+    expect(s.record()).toBeNull()
+    expect(state().notice).toBeNull()
+  })
+
+  it('AC-16 (NFR-3): only the plugin transport is called', async () => {
+    const fetched = vi.fn()
+    vi.stubGlobal('fetch', fetched)
+    await planned()
+    await run()
+    expect(fetched).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+})
+
+const tick = () => new Promise((r) => setTimeout(r, 0))
+const rollBack = async (s, id) => {
+  s.shape(s.screenId).appendChild(s.shape(id))
+  post(PluginMessageType.FILE_CHANGE, { event: 'contentrollback', shapeIds: [id] })
+  await tick()
+}
+const copiesOfUnit = (s, id) => s.copies(id).filter((k) => s.shape(k).component().id === s.componentOf(id).id).length
+
+describe('dsMoveStore: rollbacks, races and refusals', () => {
+  it('AC-13 (FR-5.7): a rollback told late, of an earlier unit, removes its copy and ends "all linked"', async () => {
+    const s = await planned()
+    hook = async (type) => { if (type === T.MOVE_UNIT && sent(T.MOVE_UNIT).length === 3) await rollBack(s, s.units[0]) }
+    await run()
+    expect(copiesOfUnit(s, s.units[0])).toBe(0)
+    expect(text()).toBe('Stopped at Button / A. Penpot did not apply the move, so it is back where it was. 2 of 3 moved.')
+  })
+
+  it('AC-13 (FR-5.7): a rollback of the unit in flight, before its answer, is found at the end', async () => {
+    const s = await planned(['Button / A'])
+    hook = async (type) => { if (type === T.MOVE_UNIT) await rollBack(s, s.units[0]) }
+    await run()
+    expect(copiesOfUnit(s, s.units[0])).toBe(0)
+    expect(state().state).toBe('failed')
+  })
+
+  it('AC-13 (FR-5.7): a removal that is refused waits with a notice and is tried again', async () => {
+    const s = await planned(['Button / A'])
+    await run()
+    s.shape(s.screenId).appendChild(s.shape(s.units[0]))
+    s.f.setActivePage(s.p2.id)
+    post(PluginMessageType.FILE_CHANGE, { event: 'contentrollback' })
+    await vi.waitFor(() => expect(state().notice?.kind).toBe('rollback'))
+    expect(state().state).toBe('failed')
+    expect(copiesOfUnit(s, s.units[0])).toBe(1)
+    s.f.setActivePage(s.p1.id)
+    post(PluginMessageType.PAGE_CHANGE, { pageId: s.p1.id })
+    await vi.waitFor(() => expect(state().notice).toBeNull())
+    expect(copiesOfUnit(s, s.units[0])).toBe(0)
+  })
+
+  it('AC-13 (FR-5.4): another choice of units while the version is saved ends the approval, and nothing moves', async () => {
+    const s = await planned()
+    approve()
+    const first = startRun()
+    toggleUnit(s.units[0])
+    approve()
+    await first
+    expect(sent(T.MOVE_UNIT)).toEqual([])
+    expect(s.inHome()).toEqual([])
+    expect(state()).toMatchObject({ state: 'planned', approvedId: null })
+  })
+
+  it('AC-13: a second start beside a run does nothing and leaves the lock of the first', async () => {
+    const s = await planned()
+    approve()
+    let locked
+    hook = async (type) => { if (type === T.MOVE_UNIT) locked ??= $moveRunning.get() }
+    await Promise.all([startRun(), startRun()])
+    expect(sent(T.MOVE_BEGIN)).toHaveLength(1)
+    expect(locked).toBe(true)
+    expect(s.inHome()).toHaveLength(3)
+    expect(state().state).toBe('done')
+  })
+
+  it.each([
+    ['a turn', () => $streamingMessage.set({ isStreaming: true }), 'Stopped: the agent started working. 0 of 3 moved.'],
+    ['Stop', () => stopRun(), 'Stopped. 0 of 3 moved.'],
+  ])('AC-13 (FR-5.8): after %s no home board is made', async (_name, end, said) => {
+      const s = scene()
+      s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', JSON.stringify({ v: 1, home: 'default' }))
+      s.f.penpot.currentFile.pages[0].name = 'Design system'
+      s.shape(s.home).name = 'Forms'
+      await makePlan()
+      hook = async (type, payload) => { if (type === T.READ_DS && payload.part === 'units' && !payload.ids.length) end() }
+      await run()
+      expect(text()).toBe(said)
+      expect(sent(T.MOVE_BOARD)).toEqual([])
+      expect(s.f.penpot.currentPage.findShapes({ name: 'COMPONENTS' })).toEqual([])
+    })
+
+  it('AC-13 (FR-5.16): a grid unit that cannot be put back after a turn says so and leaves no hole', async () => {
+    const s = moveFile()
+    s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', JSON.stringify({ v: 1, home: { pageId: s.p1.id, boardId: s.home } }))
+    const screenId = s.screen('grid')
+    const unit = s.main(screenId, 'Button / A', { x: 0, y: 0 })
+    s.f.record(unit).layoutCell = { row: 1, column: 1, rowSpan: 1, columnSpan: 1 }
+    const transport = async (type, payload) => dispatchClientQuery(type, payload)
+    __setDsMoveTransport(transport)
+    __setDsHomeTransport(transport)
+    s.f.control.ignore = (name, id) => name === 'appendChild' && id === unit && s.shape(unit).parent.id === s.home
+    s.f.penpot.waitForLayoutUpdate = async () => { beginTurn({ label: 'x', turnId: 't' }) }
+    await makePlan()
+    await run()
+    expect(text()).toBe('Stopped at Button / A. It could not be put back. Restore the version from before the move.')
+    expect(s.kids(screenId)).toHaveLength(1)
+  })
+
+  it('AC-13 (FR-5.10): a page change during the wait counts the unit that is home', async () => {
+    const s = await planned()
+    let n = 0
+    s.f.penpot.waitForLayoutUpdate = async () => {
+      if (++n !== 1) return
+      s.f.setActivePage(s.p2.id)
+      post(PluginMessageType.PAGE_CHANGE, { pageId: s.p2.id })
+    }
+    await run()
+    expect(text()).toBe('Paused: you opened another page. 1 of 3 moved.')
+    expect(s.record()).toBeNull()
+  })
+
+  it('AC-13: Continue and Restore during a unit in flight wait for the run to end', async () => {
+    const s = await planned()
+    let n = 0
+    let later
+    let restoring
+    s.f.penpot.waitForLayoutUpdate = async () => {
+      if (++n !== 1) return
+      stopRun()
+      later = continueMove()
+      restoring = restoreVersion()
+      for (let i = 0; i < 10; i += 1) await tick()
+      expect(sent(T.MOVE_BACK)).toEqual([])
+      expect(sent(T.RESTORE_VERSION)).toEqual([])
+      expect(s.record()).not.toBeNull()
+    }
+    await run()
+    await Promise.all([later, restoring])
+    const types = calls.map((c) => c.type)
+    expect(types.indexOf(T.MOVE_END)).toBeLessThan(types.lastIndexOf(T.READ_DS))
+    expect(s.inHome()).toHaveLength(1)
+  })
+
+  it('AC-13 (FR-5.16): Remove the copy on a copy put elsewhere says so and removes nothing', async () => {
+    const s = scene()
+    const { copy } = halfDone(s)
+    s.shape(s.board('Other')).appendChild(s.shape(copy))
+    await checkRecord()
+    await removeCopy()
+    expect(state().notice.text).toBe('The copy of Button / A is no longer in Checkout, so it was not removed. To keep it, choose Finish the move: it stays where it is and a new copy is placed in Checkout. If you do not want it, delete it and choose Remove the copy.')
+    expect(s.shape(copy)).toBeTruthy()
+    expect(s.record()).not.toBeNull()
+  })
+
+  /** Two moved units that Penpot took back while another page is open. */
+  const twoWaiting = async () => {
+    const s = await planned(['Button / A', 'Button / B'])
+    await run()
+    for (const id of s.units) s.shape(s.screenId).appendChild(s.shape(id))
+    s.f.setActivePage(s.p2.id)
+    post(PluginMessageType.FILE_CHANGE, { event: 'contentrollback' })
+    await vi.waitFor(() => expect(state().notice?.kind).toBe('rollback'))
+    return s
+  }
+
+  it('AC-13 (FR-5.7): a new plan first removes the waiting copies, on their page, and comes back', async () => {
+    const s = await twoWaiting()
+    await makePlan()
+    expect(s.units.map((id) => copiesOfUnit(s, id))).toEqual([0, 0])
+    expect(s.f.activePageId()).toBe(s.p2.id)
+    expect(state().state).toBe('planned')
+  })
+
+  it('AC-13 (FR-5.7): while a copy cannot be removed no plan is made and no run starts', async () => {
+    const s = await planned(['Button / A', 'Button / B'])
+    await run()
+    s.shape(s.screenId).appendChild(s.shape(s.units[0]))
+    // the plugin refuses a removal while a turn runs
+    beginTurn({ label: 'x', turnId: 't' })
+    post(PluginMessageType.FILE_CHANGE, { event: 'contentrollback' })
+    await vi.waitFor(() => expect(state().notice?.kind).toBe('rollback'))
+    calls = []
+    await makePlan()
+    expect(calls.filter((c) => c.payload.part === 'copies')).toEqual([])
+    expect(state().notice.kind).toBe('rollback')
+  })
+
+  it('AC-13 (FR-5.7): an approved plan does not run while a copy waits', async () => {
+    const s = await planned()
+    hook = async (type) => { if (type === T.MOVE_UNIT && sent(T.MOVE_UNIT).length === 1) stopRun() }
+    await run()
+    await continueMove()
+    approve()
+    s.shape(s.screenId).appendChild(s.shape(s.units[0]))
+    beginTurn({ label: 'x', turnId: 't' })
+    post(PluginMessageType.FILE_CHANGE, { event: 'contentrollback' })
+    await vi.waitFor(() => expect(state().notice?.kind).toBe('rollback'))
+    calls = []
+    if (state().state !== 'approved') approve()
+    await startRun()
+    expect(sent(T.MOVE_BEGIN)).toEqual([])
+    expect(state().notice.kind).toBe('rollback')
+  })
+
+  it('AC-13 (FR-5.7): a closed message about a waiting copy comes back with the next plan, and shows while it is removed', async () => {
+    const s = await twoWaiting()
+    closeNotice()
+    let during
+    hook = async (type) => { if (type === T.MOVE_BACK) during ??= state().notice?.kind }
+    await makePlan()
+    expect(during).toBe('rollback')
+    expect(state().state).toBe('planned')
+    s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.move', '')
+  })
+
+  it('AC-13 (FR-5.16): a finish that cannot read the pages keeps the message and no plan', async () => {
+    const s = scene()
+    halfDone(s)
+    await checkRecord()
+    hook = async (type, payload, reply) => {
+      if (type === T.READ_DS && payload.part === 'copies') reply.payload = { ...reply.payload, failed: { pageName: 'Screens' } }
+    }
+    await finishMove()
+    expect(state()).toMatchObject({ state: 'idle', plan: null })
+    expect(state().notice).toMatchObject({ kind: 'interrupted', why: 'Could not read page Screens, so nothing can be moved yet.' })
+    expect(sent(T.MOVE_BEGIN)).toEqual([])
+  })
+
+  it('AC-13 (FR-5.16): a finish that is refused leaves no hidden plan', async () => {
+    const s = scene()
+    halfDone(s)
+    await checkRecord()
+    hook = async (type, _payload, reply) => {
+      if (type === T.MOVE_BEGIN) Object.assign(reply, { success: false, payload: { reason: 'version' } })
+    }
+    await finishMove()
+    expect(state()).toMatchObject({ state: 'idle', plan: null })
+    expect(state().notice).toMatchObject({ kind: 'interrupted', why: 'The version could not be saved, so nothing was moved.' })
+  })
+
+  it('AC-11: a design system that cannot be read gives its own text', async () => {
+    scene()
+    __setDsHomeTransport(async () => ({ success: false }))
+    await makePlan()
+    expect(state().notice).toEqual({ kind: 'read', text: 'The design system could not be read.' })
+  })
+
+  it('AC-13: another file stops the retries', async () => {
+    const s = await twoWaiting()
+    calls = []
+    hook = async (type) => { if (type === T.MOVE_BACK && sent(T.MOVE_BACK).length === 1) post(PluginMessageType.FILE_CHANGE, { event: 'filechange' }) }
+    post(PluginMessageType.PAGE_CHANGE, { pageId: s.p2.id })
+    for (let i = 0; i < 20; i += 1) await tick()
+    expect(sent(T.MOVE_BACK)).toHaveLength(1)
+  })
+
+  it('AC-13 (FR-5.7): a copy put elsewhere before its removal is said and kept', async () => {
+    const s = await planned(['Button / A'])
+    await run()
+    const copy = s.kids(s.screenId).find((k) => !s.shape(k).isComponentMainInstance())
+    s.shape(s.board('Other')).appendChild(s.shape(copy))
+    s.shape(s.screenId).appendChild(s.shape(s.units[0]))
+    post(PluginMessageType.FILE_CHANGE, { event: 'contentrollback' })
+    await vi.waitFor(() => expect(state().notice?.kind).toBe('kept'))
+    expect(state().notice.text).toBe('The copy of Button / A is not where it was placed, so it was not removed. Delete it yourself if you do not want it.')
+    expect(s.shape(copy)).toBeTruthy()
+  })
+
+  it('AC-13 (FR-5.6): a prototype link added after the plan leaves that unit where it is', async () => {
+    const s = await planned()
+    const other = s.board('Other')
+    s.shape(other).addInteraction('click', { type: 'navigate-to', destination: s.shape(s.units[1]) })
+    post(PluginMessageType.PROJECT_WRITE, {})
+    await run()
+    expect(s.inHome()).toEqual([s.units[0], s.units[2]])
+    expect(text()).toBe('2 of 3 moved. 1 has prototype links and was left in place.')
+  })
+
+  it('AC-12 (FR-5.17): a unit that a bound layer holds back is said with its reason', async () => {
+    const s = scene(['Button / A'])
+    delete s.f.record(s.home).flex
+    s.inside(s.home, 'rect', { x: 1040, y: 40, width: 100, height: 700, constraintsVertical: 'bottom' })
+    await makePlan()
+    await run()
+    expect(state().state).toBe('done')
+    expect(text()).toBe('0 of 1 moved. 1 left in place: the home board has to grow, and a layer in it would move with it.')
+  })
+
+  it.each([[2, null], [99, 'unchecked']])('AC-13 (FR-5.7): a read after the run that fails %d times is repeated, then said', async (times, kind) => {
+    await planned(['Button / A'])
+    let failed = 0
+    hook = async (type, payload) => {
+      if (type === T.READ_DS && payload.part === 'units' && sent(T.MOVE_UNIT).length && failed < times) {
+        failed += 1
+        throw new Error('lost')
+      }
+    }
+    await run()
+    expect(failed).toBe(Math.min(times, 3))
+    expect(state().notice?.kind ?? null).toBe(kind)
+  })
+})
+
+describe('dsMoveStore: the ways out (FR-5.11)', () => {
+  /** Home board on page 1; `far` mains in a screen of page 2 and one in a screen of page 1. */
+  const twoPages = (far = ['Card / A', 'Card / B'], { kit = false } = {}) => {
+    const s = scene(['Button / A'])
+    const screens = s.board('Second', {}, s.p2.id)
+    const units = far.map((n) => s.main(screens, n))
+    const home2 = kit ? s.board('COMPONENTS', { x: 1000, flex: { dir: 'row' } }, s.p2.id) : null
+    return { ...s, far: units, screens, home2 }
+  }
+  const stored = (s) => s.f.penpot.currentFile.getSharedPluginData('penpot-ai-wizard', 'ds.home')
+  const pageWay = (w) => w.way === 'page'
+  const boardWay = (w) => w.way === 'board'
+  const places = (s) => JSON.stringify([s.screenId, s.screens, s.home, s.home2].filter(Boolean).map((id) => s.kids(id)))
+
+  afterEach(() => resetDsAuditStoreForTests())
+
+  it('AC-14: "Use page Screens as the home" writes the choice and nothing else', async () => {
+    const s = twoPages()
+    await makePlan()
+    const way = state().plan.ways.find(pageWay)
+    expect(way.pageId).toBe(s.p2.id)
+    const was = places(s)
+    calls.length = 0
+    await takeWayOut(way)
+    expect(stored(s)).toBe(storedOf({ pageId: s.p2.id, boardId: null }))
+    expect(places(s)).toBe(was)
+    expect(moves()).toEqual([])
+    expect(sent(T.SAVE_DS_HOME)).toHaveLength(1)
+    expect(state()).toMatchObject({ state: 'idle', plan: null })
+  })
+
+  it('AC-14: afterwards the units of that page are no strays and the report is marked "May be out of date"', async () => {
+    const s = twoPages()
+    __setDsAuditTransport(dispatchClientQuery)
+    await makePlan()
+    await runAudit()
+    expect($dsAudit.get()).toMatchObject({ status: 'done', old: false })
+    await takeWayOut(state().plan.ways.find(pageWay))
+    const home = await readHome()
+    expect(home.units.filter((u) => s.far.includes(u.id)).map((u) => placeKind(u, home.home))).toEqual([null, null])
+    expect($dsAudit.get().old).toBe(true)
+  })
+
+  it('AC-14: the second way with a board that exists writes the choice, and its strays can then be planned and moved', async () => {
+    const s = twoPages(undefined, { kit: true })
+    await makePlan()
+    const way = state().plan.ways.find(boardWay)
+    expect(way.boardId).toBe(s.home2)
+    await takeWayOut(way)
+    expect(stored(s)).toBe(storedOf({ pageId: s.p2.id, boardId: s.home2 }))
+    expect(moves()).toEqual([])
+    await makePlan()
+    expect(state().plan.units.map((u) => u.id)).toEqual(s.far)
+    await run()
+    expect(s.kids(s.home2).sort()).toEqual([...s.far].sort())
+  })
+
+  it('AC-14: without a board the plan lists it under "Will be created"; Cancel writes nothing', async () => {
+    const s = twoPages()
+    await makePlan()
+    const was = [stored(s), places(s)]
+    s.f.calls.length = 0
+    await takeWayOut(state().plan.ways.find(boardWay))
+    expect(state().state).toBe('planned')
+    expect(state().plan.create).toEqual([{ pageId: s.p2.id, pageName: 'Page 2', name: 'COMPONENTS' }])
+    expect(state().plan.units.map((u) => u.id)).toEqual(s.far)
+    cancelPlan()
+    expect([stored(s), places(s)]).toEqual(was)
+    expect(s.f.calls).toEqual([])
+    expect(moves()).toEqual([])
+    expect(sent(T.SAVE_DS_HOME)).toEqual([])
+  })
+
+  it('AC-14: approved, the board is created, the choice holds its id, and the units of that page are moved', async () => {
+    const s = twoPages()
+    await makePlan()
+    await takeWayOut(state().plan.ways.find(boardWay))
+    await run()
+    const [id] = sent(T.MOVE_UNIT).map((c) => c.payload.expects.homeId)
+    expect(s.shape(id).name).toBe('COMPONENTS')
+    expect(stored(s)).toBe(storedOf({ pageId: s.p2.id, boardId: id }))
+    expect(s.kids(id).sort()).toEqual([...s.far].sort())
+    expect(calls.findIndex((c) => c.type === T.SAVE_DS_HOME)).toBeGreaterThan(calls.findIndex((c) => c.type === T.MOVE_BOARD))
+    expect(calls.findIndex((c) => c.type === T.SAVE_DS_HOME)).toBeLessThan(calls.findIndex((c) => c.type === T.MOVE_UNIT))
+    expect(state().state).toBe('done')
+    expect($dsHome.get().openPageId).toBeTruthy()
+  })
+
+  it('AC-14: a choice the file does not keep stops the run before any unit, and the board is named', async () => {
+    twoPages()
+    const transport = async (type, payload) => {
+      calls.push({ type, payload })
+      if (type === T.SAVE_DS_HOME) return { success: false, message: 'no', payload: {} }
+      return dispatchClientQuery(type, payload)
+    }
+    __setDsHomeTransport(transport)
+    await makePlan()
+    await takeWayOut(state().plan.ways.find(boardWay))
+    await run()
+    expect(sent(T.MOVE_UNIT)).toEqual([])
+    expect(state()).toMatchObject({ state: 'paused', run: { reason: 'home' } })
+    expect(text()).toBe('Stopped: the choice of the home was not saved. Board COMPONENTS on page Page 2 was created. 0 of 2 moved.')
+    expect($dsHome.get().notice).toBe('The choice could not be saved.')
+    expect(sent(T.MOVE_END)).toHaveLength(1)
+  })
+
+  it.each([
+    ['Stop', () => stopRun(), 'Stopped. 0 of 2 moved.'],
+    ['a turn', () => $streamingMessage.set({ isStreaming: true }), 'Stopped: the agent started working. 0 of 2 moved.'],
+  ])('AC-14: %s between the board and the choice saves nothing and names the board that stays', async (_name, act, first) => {
+    for (const at of [T.MOVE_BOARD, T.READ_DS]) {
+      resetDsMoveStoreForTests()
+      resetDsHomeStoreForTests()
+      resetMove()
+      $streamingMessage.set(null)
+      calls = []
+      const s = twoPages()
+      await makePlan()
+      await takeWayOut(state().plan.ways.find(boardWay))
+      const was = stored(s)
+      let made = false
+      let done = false
+      // while the board is made, and while the home is read again for the save
+      hook = async (type) => {
+        if (type === T.MOVE_BOARD) {
+          made = true
+          // the plugin tells of its write, so the home is read again before the save
+          post(PluginMessageType.PROJECT_WRITE)
+        }
+        if (!done && made && type === at) {
+          done = true
+          act()
+        }
+      }
+      await run()
+      hook = async () => {}
+      expect(done).toBe(true)
+      expect(stored(s)).toBe(was)
+      expect(sent(T.SAVE_DS_HOME)).toEqual([])
+      expect(sent(T.MOVE_UNIT)).toEqual([])
+      expect(text()).toBe(`${first} Board COMPONENTS on page Page 2 was created and stays. The home was not changed.`)
+    }
+  })
+
+  it('AC-11 (FR-1.2): a chosen board that became a component is no home: the plan neither moves it nor moves into it', async () => {
+    const s = scene(['Button / A'])
+    s.f.penpot.library.local.createComponent([s.shape(s.home)])
+    await makePlan()
+    const { plan } = state()
+    expect(plan.homeText).toContain('The place you chose is now a component.')
+    expect(plan.units.concat(plan.left).map((u) => u.to?.boardId)).not.toContain(s.home)
+    expect(plan.homeText).not.toContain('(your choice)')
+  })
+
+  it('AC-14: a viewer\'s way out lasts for the session and says so', async () => {
+    const s = twoPages()
+    const viewer = async (type, payload) => (type === T.SAVE_DS_HOME
+      ? { success: false, message: 'read only', payload: { readBack: true } }
+      : dispatchClientQuery(type, payload))
+    __setDsHomeTransport(viewer)
+    await makePlan()
+    await takeWayOut(state().plan.ways.find(pageWay))
+    expect($dsHome.get().notice).toBe('You cannot edit this file, so this choice lasts until the plugin closes.')
+    expect($dsHome.get().home.places[0].pageId).toBe(s.p2.id)
+  })
+
+  it('AC-14: no message tries to write a unit on another page', async () => {
+    const s = twoPages()
+    await makePlan()
+    await run()
+    const far = sent(T.MOVE_UNIT).filter((c) => s.far.includes(c.payload.target.id))
+    expect(far).toEqual([])
+    expect(sent(T.MOVE_UNIT)).toHaveLength(1)
+  })
+
+  it('AC-14: a way out is refused while a run goes on', async () => {
+    twoPages()
+    await makePlan()
+    const way = state().plan.ways.find(pageWay)
+    let during
+    hook = async (type) => { if (type === T.MOVE_UNIT) during = await takeWayOut(way) }
+    await run()
+    expect(during).toBeNull()
+    expect(sent(T.SAVE_DS_HOME)).toEqual([])
+  })
+
+  it('AC-14: a way out is refused while a record waits', async () => {
+    const s = twoPages()
+    await makePlan()
+    const way = state().plan.ways.find(pageWay)
+    halfDone(s)
+    await checkRecord()
+    expect(await takeWayOut(way)).toBeNull()
+    expect(sent(T.SAVE_DS_HOME)).toEqual([])
+  })
+})

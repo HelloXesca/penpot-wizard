@@ -9,7 +9,7 @@ vi.mock('@/stores/activeConversationStore', async () => {
     setReviewClaimer: () => {}, patchMessageReviews: () => {},
   }
 })
-vi.mock('@/stores/streamingMessageStore', () => ({ setPendingHandoff: vi.fn(), abortCurrentStream: vi.fn() }))
+vi.mock('@/stores/streamingMessageStore', () => ({ setPendingHandoff: vi.fn(), abortCurrentStream: vi.fn(), $isStreaming: { get: () => false, listen: () => {} } }))
 vi.mock('@/utils/agentUtils', () => ({ queryAgent: vi.fn() }))
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/utils/ragUtils', () => ({ initializeOramaDb: vi.fn(), searchOramaDb: vi.fn() }))

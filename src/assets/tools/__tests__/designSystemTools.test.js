@@ -10,11 +10,20 @@ import { buildFile, names } from '../../../utils/__tests__/dsHomeFixtures.js'
 import { $dsAudit, runAudit, __setDsAuditTransport, resetDsAuditStoreForTests } from '../../../stores/dsAuditStore.js'
 import { $beautyFile, dismissSuggestion } from '../../../stores/beautyLintStore.js'
 import { $activeConversationId } from '../../../stores/activeConversationStore.js'
+import { $dsMove, approve, startRun, checkRecord, __setDsMoveTransport, resetDsMoveStoreForTests } from '../../../stores/dsMoveStore.js'
+import { $isFileTreePanelOpen, closeFileTreePanel } from '../../../stores/fileTreePanelStore.js'
+import { $fileTreeView, setFileTreeView } from '../../../stores/fileTreeStore.js'
+import { $streamingMessage } from '../../../stores/streamingMessageStore.js'
+import { $openUserTurns } from '../../../stores/userTurnStore.js'
+import { resetMove } from '../../../plugin/moveHandlers.js'
+import { moveFile } from '../../../plugin/__tests__/moveFixtures.js'
+import { agents } from '../../agents/agents.js'
 import { createFakePenpot10 } from '../../../plugin/api10/testing/fakePenpot10.js'
-import { headlineText, areaText } from '../../../utils/health/report.js'
+import { headlineText, areaText, reportForAgent } from '../../../utils/health/report.js'
 import { OUTSIDE_HOME } from '../../../assets/healthTexts.js'
 
 const [tool] = designSystemTools
+const planTool = designSystemTools.find((t) => t.id === 'plan-relocation')
 const run = (pages) => {
   const b = buildFile(pages)
   globalThis.penpot = b.f.penpot
@@ -190,5 +199,152 @@ describe('audit-design-system', () => {
   it('FR-3.5: it is registered and not offered to scripts', () => {
     expect(tools.map((t) => t.id)).toContain('audit-design-system')
     expect(scriptableTools.map((t) => t.id)).not.toContain('audit-design-system')
+  })
+})
+
+describe('plan-relocation', () => {
+  let calls
+  const scene = (names = ['Button / A', 'Button / B']) => {
+    const m = moveFile()
+    m.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home',
+      JSON.stringify({ v: 1, home: { pageId: m.p1.id, boardId: m.home } }))
+    const screen = m.screen('flex')
+    const units = names.map((n) => m.main(screen, n))
+    calls = []
+    const transport = async (type, payload) => { calls.push({ type, payload }); return dispatchClientQuery(type, payload) }
+    __setDsHomeTransport(transport)
+    __setDsMoveTransport(transport)
+    return { ...m, screen, units }
+  }
+  const later = () => new Promise((r) => setTimeout(r, 80))
+  beforeEach(() => {
+    resetDsMoveStoreForTests()
+    resetMove()
+    closeFileTreePanel()
+    setFileTreeView('layers')
+  })
+  afterEach(() => { resetDsMoveStoreForTests(); $streamingMessage.set(null); $openUserTurns.set(0) })
+
+  it('AC-11: plan-relocation changes nothing and approves nothing', async () => {
+    const m = scene()
+    m.f.record(m.units[1]).blocked = true
+    const r = await planTool.function({})
+    expect(r.success).toBe(true)
+    expect(r.message).toContain('1 component can be moved: Button / A. 1 is left alone. Button / B: It is locked.')
+    expect(r.message).toContain('The plan is shown to the user after your reply. Tell them to approve it there.')
+    expect(r.payload).toEqual({ canMove: 1, leftAlone: 1 })
+    expect(calls.filter((c) => /^MOVE_/.test(c.type))).toEqual([])
+    expect($dsMove.get()).toMatchObject({ state: 'planned', approvedId: null })
+    await startRun()
+    expect(calls.filter((c) => /^MOVE_/.test(c.type))).toEqual([])
+    expect(m.shape(m.units[0]).parent.id).toBe(m.screen)
+  })
+
+  it('AC-14: the result names the units that can\'t move and the ways out', async () => {
+    const m = scene(['Button / A'])
+    const screen = m.board('Second', {}, m.p2.id)
+    m.f.penpot.currentFile.pages[1].name = 'Screens'
+    m.main(screen, 'Card / A')
+    const r = await planTool.function({})
+    expect(r.message).toContain('1 component can be moved: Button / A. 1 is on another page than the home: Card / A. The plugin can\'t move it. In the plan the user can use page Page 1 as the home, use a COMPONENTS board on page Screens, or move it by hand.')
+    expect(r.payload).toEqual({ canMove: 1, leftAlone: 1 })
+    expect(calls.filter((c) => /^MOVE_|^SAVE_/.test(c.type))).toEqual([])
+  })
+
+  it('AC-14: with only units of another page there is nothing to approve, and the list has the ways out', async () => {
+    const m = scene([])
+    m.main(m.board('Second', {}, m.p2.id), 'Card / A')
+    const { message } = await planTool.function({})
+    expect(message).toContain('There is nothing to approve. The user can choose a way out in the list.')
+    expect(message).not.toContain('approve it')
+  })
+
+  it('AC-11 (D-5.3-11): the plan opens the view when the turn ends, never during it', async () => {
+    scene()
+    $streamingMessage.set({ isStreaming: true })
+    await planTool.function({})
+    await later()
+    expect($isFileTreePanelOpen.get()).toBe(false)
+    expect($dsMove.get().plan.later).toBe(true)
+    $streamingMessage.set(null)
+    await later()
+    expect($isFileTreePanelOpen.get()).toBe(true)
+    expect($fileTreeView.get()).toBe('system')
+    expect($dsMove.get()).toMatchObject({ state: 'planned', approvedId: null, plan: { later: false } })
+    // the plan is still the one the dialog can approve
+    approve()
+    expect($dsMove.get().state).toBe('approved')
+  })
+
+  it('AC-11 (D-5.3-11): the plan stays hidden between the reply and the review round', async () => {
+    scene()
+    $openUserTurns.set(1)
+    $streamingMessage.set({ isStreaming: true })
+    await planTool.function({})
+    $streamingMessage.set(null)
+    await later()
+    expect($isFileTreePanelOpen.get()).toBe(false)
+    $streamingMessage.set({ isStreaming: true })
+    $streamingMessage.set(null)
+    await later()
+    expect($isFileTreePanelOpen.get()).toBe(false)
+    $openUserTurns.set(0)
+    await later()
+    expect($isFileTreePanelOpen.get()).toBe(true)
+  })
+
+  it('AC-11: with only left-alone components there is nothing to approve', async () => {
+    const m = scene(['Button / A'])
+    m.f.record(m.units[0]).blocked = true
+    const { message } = await planTool.function({})
+    expect(message).toContain('The list is shown to the user after your reply. There is nothing to approve.')
+    expect(message).not.toContain('approve it')
+  })
+
+  it('AC-13 (FR-5.9): after a failed move the tool keeps the result and its saved version', async () => {
+    scene()
+    $dsMove.set({ ...$dsMove.get(), state: 'failed', version: { label: 'v', createdAt: 'now' } })
+    const r = await planTool.function({})
+    expect(r).toMatchObject({ success: false, message: 'The last move failed. The user has to choose Continue or restore the version in the plugin first.' })
+    expect(calls).toEqual([])
+    expect($dsMove.get()).toMatchObject({ state: 'failed', version: { label: 'v' } })
+  })
+
+  it('AC-11: with nothing to move it says so and opens nothing', async () => {
+    scene([])
+    expect((await planTool.function({})).message).toContain('Everything is already in place.')
+    await later()
+    expect($isFileTreePanelOpen.get()).toBe(false)
+  })
+
+  it('AC-13 (FR-5.16): with a record it makes no plan and says what the user has to do', async () => {
+    const m = scene()
+    const component = m.componentOf(m.units[0])
+    const copy = component.instance()
+    m.shape(m.screen).appendChild(copy)
+    m.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.move',
+      JSON.stringify({ v: 1, c: component.id, s: m.screen, copy: copy.id, at: Date.now(), by: 's-me' }))
+    await checkRecord()
+    const r = await planTool.function({})
+    expect(r.success).toBe(false)
+    expect(r.message).toContain('A move was interrupted.')
+    expect(r.message).toContain('The user has to choose Finish the move or Remove the copy in the plugin first.')
+  })
+
+  it('NFR-4, FR-3.5: the description is under 600 characters; three agents have the tool and no script does', () => {
+    expect(planTool.description.length).toBeLessThan(600)
+    expect(agents.filter((a) => a.toolIds.includes('plan-relocation')).map((a) => a.id).sort())
+      .toEqual(['component-builder', 'penpot-wizard', 'web-projects-director'])
+    expect(scriptableTools.map((t) => t.id ?? t)).not.toContain('plan-relocation')
+    expect(tools.map((t) => t.id)).toContain('plan-relocation')
+  })
+})
+
+describe('audit-design-system and a system in a file of screens', () => {
+  it('AC-14 (FR-5.13): the audit result carries the sentence for a mixed file, and not for a file with only a system', async () => {
+    const report = { headline: 'complete', findings: [], areas: [], home: 'Home: x', libraries: { used: [] }, mixed: true }
+    const sentence = 'This file holds both screens and a design system. Other files can use the system if you share this file as a library in Penpot.'
+    expect(reportForAgent(report)).toContain(sentence)
+    expect(reportForAgent({ ...report, mixed: false })).not.toContain(sentence)
   })
 })

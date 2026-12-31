@@ -19,6 +19,7 @@ export const HOME = {
 export const HOME_TEXTS = {
   notDefault: 'This is not the default place.',
   missing: 'It does not exist yet.',
+  nowComponent: 'The place you chose is now a component.',
   change: 'Change home',
   sessionOnly: 'You cannot edit this file, so this choice lasts until the plugin closes.',
   notSaved: 'The choice could not be saved.',
@@ -70,10 +71,13 @@ const placeOfTop = (top, pages) => (top.type === 'page'
   ? { pageId: top.id, pageName: top.name, boardId: null, boardName: null }
   : { pageId: top.pageId, pageName: pageName(pages, top.pageId), boardId: top.id, boardName: top.name });
 
+/** The board of a page that is named COMPONENTS. A main or a variant set of that name is a unit, not a board. */
+export const componentsBoard = (page, unitIds) => page?.boards?.find((b) => same(b.name, HOME.board) && !unitIds.has(b.id)) ?? null;
+
 /** The component place that holds a unit: its board, else its page when the whole page holds only units; else null. */
-function componentPlace(unit, pages, pageTops) {
+function componentPlace(unit, pages, pageTops, unitIds) {
   const { top } = unit;
-  if (isComponentBoard(top) && !isDocumentation(top, boardsOfPage(pages, top.pageId))) return placeOfTop(top, pages);
+  if (isComponentBoard(top) && !unitIds.has(top.id) && !isDocumentation(top, boardsOfPage(pages, top.pageId))) return placeOfTop(top, pages);
   const page = pageTops.get(top.pageId);
   return page && holdsOnlyUnits(page) && top.other === 0 ? placeOfTop(page, pages) : null;
 }
@@ -96,7 +100,8 @@ function inFileOrder(places, pages) {
 function structureOf(pages, units, tops) {
   if (units.length < HOME.minUnits) return null;
   const pageTops = new Map(tops.filter((t) => t.type === 'page').map((t) => [t.id, t]));
-  const found = units.map((u) => componentPlace(u, pages, pageTops)).filter(Boolean);
+  const unitIds = new Set(units.map((u) => u.id));
+  const found = units.map((u) => componentPlace(u, pages, pageTops, unitIds)).filter(Boolean);
   if (found.length < HOME.share * units.length) return null;
   const wholePages = new Set(found.filter((p) => !p.boardId).map((p) => p.pageId));
   const places = new Map(found
@@ -106,9 +111,10 @@ function structureOf(pages, units, tops) {
 }
 
 /** The default place (FR-1.1), with null ids for what does not exist. Of several, the first in page order (D-5.1-3). */
-function defaultPlace(pages) {
+function defaultPlace(pages, units) {
+  const unitIds = new Set(units.map((u) => u.id));
   const named = pages.filter((p) => same(p.name, HOME.page));
-  const boardOn = (p) => p.boards.find((b) => same(b.name, HOME.board));
+  const boardOn = (p) => componentsBoard(p, unitIds);
   const page = named.find(boardOn) ?? named[0];
   const board = page && boardOn(page);
   return {
@@ -137,13 +143,16 @@ export function storedOf(choice) {
   });
 }
 
-/** The place a saved choice names, or null when its page or board is gone. */
-function chosenPlace({ pageId, boardId }, pages) {
+/** The place a saved choice names; null when its page or board is gone, 'component' when the board is one now. */
+function chosenPlace({ pageId, boardId }, pages, units) {
   const page = pages.find((p) => p.id === pageId);
   if (!page) return null;
   if (boardId === null) return { pageId, pageName: page.name, boardId: null, boardName: null };
   const board = page.boards.find((b) => b.id === boardId);
-  return board ? { pageId, pageName: page.name, boardId, boardName: board.name } : null;
+  if (!board) return null;
+  // moving into it would put components inside a component
+  if (units.some((u) => u.id === boardId)) return 'component';
+  return { pageId, pageName: page.name, boardId, boardName: board.name };
 }
 
 /** The documentation board on a page of the home, or null. */
@@ -162,7 +171,7 @@ export const isDefaultPlace = ({ places: [place, ...more] }) => !more.length
 
 /**
  * FR-1.2: the user's choice, else the file's own structure, else the default place.
- * @returns {{ reason: 'choice'|'structure'|'default', places: object[], exists: boolean, choiceLost: boolean, documentation: ?object }}
+ * @returns {{ reason: 'choice'|'structure'|'default', places: object[], exists: boolean, choiceLost: boolean|'component', documentation: ?object }}
  */
 export function decideHome({ stored, pages, units, tops }) {
   const choice = parseStored(stored);
@@ -171,17 +180,18 @@ export function decideHome({ stored, pages, units, tops }) {
   });
   let lost = false;
   if (choice === DEFAULT_CHOICE) {
-    const { place, exists } = defaultPlace(pages);
+    const { place, exists } = defaultPlace(pages, units);
     return result('choice', [place], exists);
   }
   if (choice) {
-    const place = chosenPlace(choice, pages);
-    if (place) return result('choice', [place], true);
-    lost = true;
+    const place = chosenPlace(choice, pages, units);
+    if (place && place !== 'component') return result('choice', [place], true);
+    // true, or why the place is lost
+    lost = place ?? true;
   }
   const structure = structureOf(pages, units, tops);
   if (structure) return { ...result('structure', structure, true), choiceLost: lost };
-  const { place, exists } = defaultPlace(pages);
+  const { place, exists } = defaultPlace(pages, units);
   return { ...result('default', [place], exists), choiceLost: lost };
 }
 
@@ -236,7 +246,8 @@ export function placesWords(places) {
 
 /** FR-1.3: the home and why it counts. */
 export function homeText(home) {
-  return `${home.choiceLost ? LOST : ''}Home: ${placesWords(home.places)} (${REASONS[home.reason]})`;
+  const lost = home.choiceLost === 'component' ? `${HOME_TEXTS.nowComponent} ` : home.choiceLost && LOST;
+  return `${lost || ''}Home: ${placesWords(home.places)} (${REASONS[home.reason]})`;
 }
 
 /** The list of Change home: the default place first, then each page and under it its boards. A main is no board to choose. */

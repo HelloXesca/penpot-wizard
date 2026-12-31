@@ -1,12 +1,13 @@
 // E2E-only (trials of SRS-25 section 7.1 and SRS-26 section 7). The few steps an ad-hoc script may not
 // do: pages, plugin data, versions, building a large test library and timed reads of it. Production
-// builds drop this whole module, so it has no top-level side effects. It imports the code the product runs:
-// the checked write, the token writes and the baseline of the design system check.
+// builds drop this whole module, so it has no top-level side effects. It imports the code the product runs: the
+// checked write, the token writes, the baseline of the design system check and the names of the record of a move.
 //
 // It writes only what an op names. Replies hold ids, counts, times and error codes.
 
 import { runCheckedWrites } from './checkedWrite';
 import { FIX_KINDS } from './fixKinds';
+import { DS_HOME_KEY, DS_MOVE_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 import { handleReadDs, takeDsBaseline } from './dsReads';
 import { addSetCompat, addTokenCompat } from './drawHandlers/tokenHandlers';
 
@@ -409,9 +410,157 @@ async function dsFixture(p, pp, now, pause) {
   return ok({ ...made, failed, byHand: 'Delete the main of one component on the canvas and note what Penpot keeps.' });
 }
 
+// ---------- SRS-25 part 3: a file to move, the record of a half-done move, and boxes to compare ----------
+
+function newBoard(pp, name, x, y, width, height) {
+  const board = pp.createBoard();
+  board.name = name;
+  board.resize(width, height);
+  board.x = x;
+  board.y = y;
+  return board;
+}
+
+/** A main at this spot of the page, with one layer, not yet in any board. */
+function newMain(pp, name, x, y) {
+  const board = newBoard(pp, name, x, y, 120, 40);
+  const layer = pp.createRectangle();
+  layer.resize(100, 24);
+  layer.x = x + 10;
+  layer.y = y + 8;
+  board.appendChild(layer);
+  pp.library.local.createComponent([board]);
+  return board;
+}
+
+async function newPage(pp, name) {
+  const page = pp.createPage();
+  page.name = name;
+  await pp.openPage(page, false);
+  return page;
+}
+
+/** A copy of each component on the open page, in a row. */
+const copiesHere = (components) => components.forEach((component, i) => {
+  const copy = component.instance();
+  copy.x = (i % 6) * 160;
+  copy.y = 600 + Math.floor(i / 6) * 80;
+});
+
+/** The file of plan 5.4: units at home on one page, five mains in screens on another, copies on a third. */
+async function pagesFixture(pp, home, componentsOf) {
+  const units = ['Button / Primary', 'Button / Secondary', 'Button / Ghost'].map((name, i) => {
+    const main = newMain(pp, name, -780, 20 + i * 60);
+    home.appendChild(main);
+    return main;
+  });
+  await newPage(pp, 'Screens');
+  const screen = newBoard(pp, 'Checkout', 0, 0, 600, 500);
+  for (let i = 0; i < 5; i += 1) {
+    const main = newMain(pp, `Card / Item ${i + 1}`, 20, 20 + i * 70);
+    screen.appendChild(main);
+    units.push(main);
+  }
+  const components = units.map(componentsOf);
+  await newPage(pp, 'Uses');
+  copiesHere(components);
+  return units.length;
+}
+
+/** 12 strays in a plain, a flex and a grid screen and loose on the page, with copies on three pages. */
+async function strayFixture(pp, componentsOf) {
+  const plain = newBoard(pp, 'Screen plain', 0, 0, 600, 500);
+  const flex = newBoard(pp, 'Screen flex', 700, 0, 700, 200);
+  flex.addFlexLayout().dir = 'row';
+  const gridBoard = newBoard(pp, 'Screen grid', 1500, 0, 600, 300);
+  const grid = gridBoard.addGridLayout();
+  for (let i = 0; i < 2; i += 1) {
+    grid.addRow('flex', 1);
+    grid.addColumn('flex', 1);
+  }
+  const units = [];
+  const unit = (name, x, y) => {
+    const main = newMain(pp, name, x, y);
+    units.push(main);
+    return main;
+  };
+  const variants = Array.from({ length: 6 }, (_, i) => newMain(pp, `Chip / State ${i + 1}`, 20 + (i % 3) * 140, 300 + Math.floor(i / 3) * 60));
+  const set = pp.createVariantFromComponents(variants);
+  plain.appendChild(set);
+  units.push(set);
+  for (const [i, name] of ['Card / Base', 'Card / Locked', 'Input / Text'].entries()) plain.appendChild(unit(name, 20, 20 + i * 70));
+  units[2].blocked = true;
+  const buttons = ['Primary', 'Secondary', 'Ghost', 'Linked'].map((name, i) => unit(`Button / ${name}`, 720 + i * 140, 20));
+  for (const button of buttons) flex.appendChild(button);
+  buttons[3].addInteraction('click', { type: 'navigate-to', destination: plain });
+  for (const [i, name] of ['Avatar / Small', 'Avatar / Large', 'Badge / New'].entries()) {
+    grid.appendChild(unit(name, 1500, 0), 1 + Math.floor(i / 2), 1 + (i % 2));
+  }
+  unit('Icon / Loose', 0, 800);
+  const components = units.map(componentsOf);
+  copiesHere(components);
+  for (const name of ['Copies A', 'Copies B']) {
+    await newPage(pp, name);
+    copiesHere(components);
+  }
+  return units.length;
+}
+
+async function moveFixture({ plain = false, pages = false }, pp) {
+  testFileOnly(pp);
+  const first = pp.currentPage;
+  first.name = pages ? 'Design system' : 'E2E move';
+  const home = newBoard(pp, 'COMPONENTS', -800, 0, 600, 600);
+  if (!plain) {
+    const flex = home.addFlexLayout();
+    flex.dir = 'row';
+    flex.wrap = 'wrap';
+  }
+  // the home is this board by choice: the screens with mains would else count as the file's own structure
+  pp.currentFile.setSharedPluginData(SKILLS_NAMESPACE, DS_HOME_KEY, JSON.stringify({ v: 1, home: { pageId: first.id, boardId: home.id } }));
+  // the component of a main, or of the first variant of a set: instance() places a copy of it
+  const componentsOf = (main) => (main.isVariantContainer?.() ? main.variants.variantComponents()[0] : main.component());
+  const units = pages ? await pagesFixture(pp, home, componentsOf) : await strayFixture(pp, componentsOf);
+  await pp.openPage(first, false);
+  return ok({ units, homeId: home.id, pageId: first.id });
+}
+
+/** The state a put-back that failed leaves: a copy beside its main, and the record. */
+function moveRecord({ unitId, other = false }, pp) {
+  testFileOnly(pp);
+  const main = pp.currentPage.getShapeById(unitId);
+  const component = main?.component?.();
+  if (!component) throw new Error('main not found on the open page');
+  const copy = component.instance();
+  main.parent.appendChild(copy);
+  let top = main;
+  while (top.parent?.parent) top = top.parent;
+  const by = other ? 'someone-else' : pp.currentUser.sessionId;
+  pp.currentFile.setSharedPluginData(SKILLS_NAMESPACE, DS_MOVE_KEY,
+    JSON.stringify({ v: 1, c: component.id, s: top === main ? null : top.id, copy: copy.id, at: Date.now(), by }));
+  return ok({ copyId: copy.id });
+}
+
+/** The box of every layer of a page (the open one when none is named). */
+function measure({ pageId }, pp) {
+  const page = pageId ? list(pp.currentFile.pages).find((x) => x.id === pageId) : pp.currentPage;
+  if (!page) throw new Error('page not found');
+  const boxes = [];
+  const visit = (shape) => {
+    boxes.push({ id: shape.id, name: shape.name, parent: shape.parent?.id ?? null, x: shape.x, y: shape.y, w: shape.width, h: shape.height });
+    for (const child of list(shape.children)) visit(child);
+  };
+  for (const child of list(page.root.children)) visit(child);
+  return ok({ pageId: page.id, boxes });
+}
+
 const OPS = {
   'ds-baseline': dsBaseline,
+  'ds-testfile': (p, pp) => { testFileOnly(pp); return ok({}); },
   'ds-fixture': dsFixture,
+  'ds-move-fixture': moveFixture,
+  'ds-record': moveRecord,
+  'ds-measure': measure,
   'tokens-of': tokensOf,
   'link-stroke': linkStroke,
   file: (p, pp) => ok({ fileId: pp.currentFile?.id ?? null, revn: pp.currentFile?.revn ?? null, pageId: pp.currentPage?.id ?? null }),

@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10.js'
 import { dispatchClientQuery } from '../dispatch.js'
 import { ClientQueryType as T } from '../../types/types.js'
-import { takeDsBaseline, resetDsBaseline, forgetDsReads } from '../dsReads.js'
+import { takeDsBaseline, resetDsBaseline, forgetDsReads, copiesOf } from '../dsReads.js'
 
 afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks() })
 
@@ -140,6 +140,8 @@ describe('READ_DS home', () => {
       openPageId: s.p1.id,
       stored: '{"v":1,"home":"default"}',
       pages: [{ id: s.p1.id, name: 'Page 1', boards: [{ id: board, name: 'COMPONENTS' }] }, { id: s.p2.id, name: 'Page 2', boards: [] }],
+      total: 2,
+      next: null,
     })
     await s.read({ part: 'places' })
     expect(s.f.calls).toEqual([])
@@ -148,6 +150,22 @@ describe('READ_DS home', () => {
 })
 
 describe('READ_DS on large files', () => {
+  it('NFR-1: the home is read page by page, at least one in a step, and each step says where the next starts', async () => {
+    const s = setup()
+    const first = await s.read({ part: 'home', workMs: -1 })
+    expect(first.pages.map((p) => p.id)).toEqual([s.p1.id])
+    expect(first.next).toBe(1)
+    const last = await s.read({ part: 'home', from: first.next, workMs: -1 })
+    expect(last.pages.map((p) => p.id)).toEqual([s.p2.id])
+    expect(last.next).toBeNull()
+  })
+
+  it('NFR-1: the open page and the ids of the pages are given without reading any board', async () => {
+    const s = setup()
+    s.on(s.p1.id, 'board', 'COMPONENTS')
+    expect(await s.read({ part: 'open' })).toEqual({ openPageId: s.p1.id, pageIds: [s.p1.id, s.p2.id] })
+  })
+
   it('AC-3, AC-4: a file with no stored choice reads as no choice, also past 200 boards of a page', async () => {
     const s = setup()
     for (let i = 0; i < 201; i++) s.on(s.p1.id, 'board', `Screen ${i}`)
@@ -156,7 +174,7 @@ describe('READ_DS on large files', () => {
     expect(r.pages[0].boards).toHaveLength(200)
   })
 
-  it('FR-1.6: where gives the top layer and the page of one component, without the list of them all', async () => {
+  it('FR-1.6: where gives the top layer and the page of each component asked for, without the list of them all', async () => {
     const s = setup()
     const board = s.on(s.p1.id, 'board', 'Screen')
     const main = s.inside(board, 'board', 'A')
@@ -164,8 +182,10 @@ describe('READ_DS on large files', () => {
     s.component(main)
     s.component(loose)
     const [a, b] = s.f.components()
-    expect(await s.read({ part: 'where', id: a.id })).toEqual({ id: board, pageId: s.p1.id })
-    expect(await s.read({ part: 'where', id: b.id })).toEqual({ id: loose, pageId: s.p2.id })
+    expect(await s.read({ part: 'where', ids: [a.id, b.id] }))
+      .toEqual({ tops: [{ id: board, pageId: s.p1.id }, { id: loose, pageId: s.p2.id }] })
+    // one that is gone is left out, the others are still placed
+    expect(await s.read({ part: 'where', ids: ['gone', b.id] })).toEqual({ tops: [{ id: loose, pageId: s.p2.id }] })
   })
 
   it('AC-3: past 200 boards of a page, the boards of the design system and the chosen one are still sent', async () => {
@@ -354,6 +374,21 @@ describe('READ_DS repair', () => {
     expect(r.places.items).toHaveLength(2)
   })
 
+  it('AC-15 (NFR-1): a baseline whose time ran out before the last page is not complete', async () => {
+    const s = two()
+    const times = []
+    vi.spyOn(Date, 'now').mockImplementation(() => times.shift() ?? 0)
+    const file = s.f.penpot.currentFile
+    const real = file.getSharedPluginData
+    // the step of the pages sees its time used after the first page
+    vi.spyOn(file, 'getSharedPluginData').mockImplementation((...args) => { times.push(0, 1000); return real.apply(file, args) })
+    takeDsBaseline(300)
+    const r = await s.read({ part: 'baseline' })
+    expect(r.home.next).toBe(1)
+    expect(r.places.next).toBeNull()
+    expect(r).toMatchObject({ taken: true, complete: false })
+  })
+
   it('AC-15: a baseline with a cut list is not complete', async () => {
     const s = two()
     for (let i = 0; i <= 20000; i++) s.f.penpot.library.local.createColor()
@@ -361,5 +396,157 @@ describe('READ_DS repair', () => {
     const r = await s.read({ part: 'baseline' })
     expect(r.names.truncated).toContain('colors')
     expect(r.complete).toBe(false)
+  })
+})
+
+describe('READ_DS units and copies (SRS-25 part 3)', () => {
+  const unitsOfIds = (s, ids, extra = {}) => s.read({ part: 'units', ids, ...extra })
+  const copiesAll = async (s, units = []) => {
+    let r = await s.read({ part: 'copies', start: true, units, workMs: 1000 })
+    while (!r.done && !r.failed) r = await s.read({ part: 'copies', workMs: 1000 })
+    return r
+  }
+  const mainIn = (s, parent, name) => {
+    const id = s.inside(parent, 'board', name)
+    s.component(id)
+    return id
+  }
+
+  it('AC-11 (FR-5.2): a unit inside another component, a locked one, one in a mask, one in a boolean and one with an interaction each say why', async () => {
+    const s = setup()
+    const screen = s.on(s.p1.id, 'board', 'Checkout')
+    const outer = s.inside(screen, 'board', 'Outer')
+    const nested = mainIn(s, outer, 'Nested')
+    s.component(outer)
+    const locked = mainIn(s, screen, 'Locked')
+    s.f.record(locked).blocked = true
+    const maskGroup = s.inside(screen, 'group', 'Masked')
+    s.f.record(maskGroup).mask = true
+    const masked = mainIn(s, maskGroup, 'InMask')
+    const bool = s.inside(screen, 'boolean', 'Shape')
+    const inBool = mainIn(s, bool, 'InBool')
+    const linked = mainIn(s, screen, 'Linked')
+    s.view(s.inside(linked, 'rect', 'hit')).addInteraction('click', { type: 'previous-screen' })
+    const free = mainIn(s, screen, 'Free')
+    const r = await unitsOfIds(s, [nested, locked, masked, inBool, linked, free])
+    expect(Object.fromEntries(r.units.map((u) => [u.name, u.why]))).toEqual({
+      Nested: 'nested', Locked: 'locked', InMask: 'mask', InBool: 'boolean', Linked: 'links', Free: null,
+    })
+  })
+
+  it('AC-11: a unit that another layer links to, and one that starts a flow, are named by the read of the copies', async () => {
+    const s = setup()
+    const screen = s.on(s.p1.id, 'board', 'Checkout')
+    const target = mainIn(s, screen, 'Target')
+    const starter = mainIn(s, screen, 'Starter')
+    const other = mainIn(s, screen, 'Other')
+    const button = s.on(s.p2.id, 'board', 'Button')
+    s.f.record(button).interactions.push({ trigger: 'click', action: { type: 'navigate-to', destination: s.view(target) } })
+    s.f.penpot.currentFile.pages[0].createFlow('Start', s.view(starter))
+    const r = await copiesAll(s, [target, starter, other])
+    expect(r.linksTo).toEqual([target])
+    expect(r.flows).toEqual([starter])
+  })
+
+  it('AC-11 (FR-5.1): copies are counted on every page, nested ones too, mains not', async () => {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'Kit')
+    const main = mainIn(s, board, 'Chip')
+    const component = s.f.penpot.library.local.components[0]
+    const here = component.instance()
+    s.f.setActivePage(s.p2.id)
+    const deep = s.on(s.p2.id, 'board', 'Screen')
+    const there = component.instance()
+    s.view(deep).appendChild(there)
+    s.f.setActivePage(s.p1.id)
+    const before = s.f.calls.length
+    const r = await copiesAll(s, [main])
+    expect(r.counts).toEqual({ [component.id]: 2 })
+    expect(copiesOf(component.id).sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+      [{ id: here.id, pageId: s.p1.id }, { id: there.id, pageId: s.p2.id }].sort((a, b) => a.id.localeCompare(b.id)))
+    expect(r.page).toMatchObject({ index: 2, of: 2 })
+    expect(s.f.calls.slice(before)).toEqual([])
+  })
+
+  it('AC-11: a page that cannot be read stops the read and is named', async () => {
+    const s = setup()
+    s.on(s.p1.id, 'board', 'A')
+    const bad = s.on(s.p2.id, 'board', 'Archive board')
+    Object.defineProperty(s.f.record(bad), 'interactions', { get() { throw new Error('gone') } })
+    const r = await copiesAll(s)
+    expect(r).toMatchObject({ done: false, failed: { pageName: 'Page 2' } })
+    expect((await s.read({ part: 'copies' })).error).toBe('The read was dropped.')
+  })
+
+  it('NFR-1: a step ends when its time is used and reads at least one layer', async () => {
+    const s = setup()
+    for (let i = 0; i < 5; i += 1) s.on(s.p1.id, 'rect', `r${i}`)
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 10))
+    const first = await s.read({ part: 'copies', start: true, workMs: 0 })
+    expect(first).toMatchObject({ done: false, layers: 1 })
+    const second = await s.read({ part: 'copies', workMs: 25 })
+    expect(second.layers).toBeGreaterThan(1)
+    expect(second.done).toBe(false)
+  })
+
+  it('NFR-1: units are read in steps, the boxes with the first', async () => {
+    const s = setup()
+    const screen = s.on(s.p1.id, 'board', 'Checkout')
+    const ids = ['A', 'B', 'C'].map((n) => mainIn(s, screen, n))
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 10))
+    const first = await unitsOfIds(s, ids, { homeIds: [screen], workMs: 0 })
+    expect(first).toMatchObject({ next: 1, units: [{ name: 'A' }], home: [{ id: screen }] })
+    const second = await unitsOfIds(s, ids, { homeIds: [screen], from: first.next, workMs: 1000 })
+    expect(second).toMatchObject({ next: null, units: [{ name: 'B' }, { name: 'C' }], home: [] })
+  })
+
+  it('NFR-1: the counts of the copies come once, with the last step', async () => {
+    const s = setup()
+    for (let i = 0; i < 3; i += 1) s.on(s.p1.id, 'rect', `r${i}`)
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 10))
+    const first = await s.read({ part: 'copies', start: true, workMs: 0 })
+    expect(first.done).toBe(false)
+    expect(first).not.toHaveProperty('counts')
+    expect(await s.read({ part: 'copies', workMs: 1000 })).toMatchObject({ done: true, counts: {}, linksTo: [], flows: [] })
+  })
+
+  it('AC-11 (FR-5.2): a variant set that is alone in a group is left, with its reason', async () => {
+    const s = setup()
+    const screen = s.on(s.p1.id, 'board', 'Checkout')
+    const set = s.f.penpot.createVariantFromComponents(['Chip / A', 'Chip / B'].map((n) => s.view(mainIn(s, screen, n))))
+    const group = s.inside(screen, 'group', 'Wrap')
+    s.view(group).appendChild(s.view(set.id))
+    expect((await unitsOfIds(s, [set.id])).units[0].why).toBe('alone')
+    s.view(group).appendChild(s.view(s.inside(screen, 'rect', 'bg')))
+    expect((await unitsOfIds(s, [set.id])).units[0].why).toBeNull()
+  })
+
+  it('AC-11: the reads write nothing', async () => {
+    const s = setup()
+    const screen = s.on(s.p1.id, 'board', 'Checkout')
+    const main = mainIn(s, screen, 'Free')
+    const before = s.f.calls.length
+    await unitsOfIds(s, [main], { homeIds: [screen] })
+    await copiesAll(s, [main])
+    expect(s.f.calls.slice(before)).toEqual([])
+    expect(s.f.history.begun).toBe(0)
+  })
+
+  it('FR-5.5: a unit in a grid gives its cell, one loose on the page says so', async () => {
+    const s = setup()
+    const screen = s.on(s.p1.id, 'board', 'Grid screen')
+    s.f.record(screen).grid = { rows: [{}], columns: [{}, {}] }
+    const inGrid = mainIn(s, screen, 'Cell')
+    s.f.record(inGrid).layoutCell = { row: 1, column: 2, rowSpan: 1, columnSpan: 1 }
+    const loose = s.on(s.p1.id, 'board', 'Loose')
+    s.component(loose)
+    const r = await unitsOfIds(s, [inGrid, loose, 'nothing'], { homeIds: [screen] })
+    expect(r.units).toHaveLength(2)
+    expect(r.units[0]).toMatchObject({ parent: 'grid', cell: { row: 1, column: 2 }, kind: 'plain', top: screen, topName: 'Grid screen' })
+    expect(r.units[1]).toMatchObject({ parent: 'none', cell: null, kind: 'loose', top: null })
+    expect(r.home).toEqual([{ id: screen, layout: 'grid', box: { x: 0, y: 0, width: 100, height: 100 } }])
   })
 })

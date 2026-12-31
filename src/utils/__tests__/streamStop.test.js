@@ -5,6 +5,7 @@ const updates = []
 let stopped = false
 vi.mock('@/stores/streamingMessageStore', () => ({
   updateStreamingContent: vi.fn(),
+  $isStreaming: { get: () => false, listen: () => {} },
   addToolCall: vi.fn(),
   setStreamingError: vi.fn(),
   updateToolCall: (id, change) => updates.push({ id, ...change }),
