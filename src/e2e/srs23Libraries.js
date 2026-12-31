@@ -124,7 +124,7 @@ const never = async (ctx) => {
     if (!kit.libraries().length) return NO_LIBRARY;
     const p = await search(kit);
     const states = (p.dirty ?? []).filter((d) => d.source.startsWith('/libraries'));
-    const ok = p.status === 'partial' && states.length === kit.libraries().length && states.every((d) => d.state === 'still being indexed');
+    const ok = p.status === 'partial' && states.length === kit.libraries().length && states.every((d) => d.state === 'not read yet' && d.unchecked);
     return { ok, detail: `${kit.libraries().length} libraries never checked: ${said(p)}` };
   } catch (e) {
     return { ok: false, detail: `threw: ${errText(e)}` };

@@ -93,9 +93,9 @@ export function createLiveReader({ send = (...args) => sendMessageToPlugin(...ar
         : snapshotOf(await ask(ClientQueryType.READ_PROJECT_ASSETS)).sources[0],
     check: async (known) => {
       const reply = await ask(ClientQueryType.READ_PROJECT_ASSETS, { part: 'check', known });
-      const { connected, libraries } = reply?.payload ?? {};
+      const { file, connected, libraries } = reply?.payload ?? {};
       if (!reply?.success || !Array.isArray(connected) || !libraries) throw new Error(reply?.message || 'the libraries could not be checked');
-      return { connected, libraries: Object.fromEntries(Object.entries(libraries).map(([id, answer]) => [id, checked(answer)])) };
+      return { ...(file ? { file: { id: file.id } } : {}), connected, libraries: Object.fromEntries(Object.entries(libraries).map(([id, answer]) => [id, checked(answer)])) };
     },
     revn: async () => {
       const reply = await ask(ClientQueryType.READ_PROJECT_ASSETS, { only: 'revn' });

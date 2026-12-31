@@ -46,7 +46,9 @@ export function turnSummary(view) {
   const status = answerStatus(view, { sources: file ? known : [UNINDEXED, ...known] });
   const own = (view.sources ?? []).find((s) => s.kind === 'file')?.id;
   const read = state.lists.phase === 'done';
-  const connected = read ? state.lists.connected.map((l) => l.name) : [];
+  // Libraries that are searched come from the records, which the check gives before the lists are read.
+  const named = view.readsLibraries ? (view.refs ?? []).filter((r) => r.kind === 'library') : read ? state.lists.connected : [];
+  const connected = named.map((l) => l.name);
   const unconnected = read ? state.lists.notConnected.filter((l) => l.id !== own).map((l) => l.name) : [];
 
   const build = (groups, libraries) =>

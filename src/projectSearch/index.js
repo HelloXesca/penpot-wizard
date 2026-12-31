@@ -28,7 +28,7 @@
 export const LIMITS = Object.freeze({
   debounceMs: 150, waitMs: 10000, listsMs: 10000, revnMs: 1000, readMs: 10000, retryMs: [1000, 4000],
   checkMs: 1000, checkReadMs: 10000, commentsMs: 10000, commentsHardMs: 60000, screensReadMs: 60000, pageReadMs: 10000,
-  interestMs: 120000, maxDebounceMs: 5000,
+  interestMs: 120000, maxDebounceMs: 5000, checkRounds: 20,
 });
 
 const ASSETS = 'project';
@@ -65,7 +65,6 @@ export function createProjectIndex({
   let turn = 0;
   let epoch = 0;
   let running = null; // { turn, epoch, again, promise }
-  let checkFailed = false;
   let recheckedTurn = -1;
   // Lists and checks both give the connected set; an answer asked before the applied one does not count.
   let asked = 0;
@@ -180,6 +179,8 @@ export function createProjectIndex({
   const isFresh = (wants = everything) => lists.phase !== 'reading' && wanted(wants).every((r) => !r.dirty && !r.building && !r.unchecked);
 
   const isLibrary = (r) => r.ref.kind === 'library' && !!reader.check;
+  /** A library this request reaches was not checked, or is out of date. */
+  const needsCheck = (wants) => wanted(wants).some((r) => isLibrary(r) && (r.unchecked || r.dirty));
   /** Only libraries are left, and their check was already tried again this turn: waiting will not help. */
   const isStuck = (wants) =>
     !!reader.check && !running && recheckedTurn === turn && lists.phase !== 'reading' &&
@@ -376,7 +377,8 @@ export function createProjectIndex({
     const stale = () => me.epoch !== epoch || me.turn !== turn;
     const settle = () => libraryRecords().forEach((r) => { r.building = false; });
     const started = now();
-    for (let more = true; more;) {
+    // The limit ends a plugin that always leaves one more for later: what is left stays unchecked.
+    for (let more = true, round = 1; more; round += 1) {
       me.again = false;
       const known = {};
       for (const r of libraryRecords()) {
@@ -400,11 +402,12 @@ export function createProjectIndex({
       if (stale()) break;
       settle();
       if (failure !== null) {
-        checkFailed = true;
         for (const r of libraryRecords()) if (!r.snapshot) r.failed = failure;
         break;
       }
-      checkFailed = false;
+      // FR-2.4: a reply about another file than the one indexed drops the index.
+      const mine = records.get(ASSETS)?.snapshot?.id;
+      if (mine && reply.file?.id !== undefined && reply.file.id !== mine) return reset();
       syncFrom(seq, reply.connected);
       let later = false;
       let got = 0;
@@ -417,13 +420,17 @@ export function createProjectIndex({
           applyCheck(r, answer, known, now() - started);
         }
       }
-      assemble();
-      more = (later && got > 0) || me.again;
+      if (got) assemble();
+      more = ((later && got > 0) || me.again) && round < limits.checkRounds;
     }
     if (running !== me) return;
     running = null;
     settle();
-    emit();
+    // FR-2.11: somebody waits for a library that this run left behind: the retry of the turn, at once.
+    if (recheckedTurn !== turn && canRead() && [...waiters].some((w) => needsCheck(w.wants))) {
+      recheckedTurn = turn;
+      checkLibraries();
+    } else emit();
   }
 
   /** FR-2.8: reads the connected libraries again. Calls in the same turn share the running check. */
@@ -515,7 +522,7 @@ export function createProjectIndex({
       // No debounce while somebody waits.
       for (const r of wanted(wants)) if (r.dirty && !isLibrary(r)) updateStart(r.ref.key);
       // FR-2.11: a library check that failed or left a library unchecked is tried again, once per turn.
-      if (!running && recheckedTurn !== turn && (checkFailed || wanted(wants).some((r) => isLibrary(r) && (r.unchecked || r.dirty)))) {
+      if (!running && recheckedTurn !== turn && needsCheck(wants)) {
         recheckedTurn = turn;
         checkLibraries();
       } else if (isStuck(wants)) done(false);
@@ -536,7 +543,6 @@ export function createProjectIndex({
     build();
     epoch += 1;
     running = null;
-    checkFailed = false;
     applied = ++asked;
     const hadLists = lists.phase !== 'never';
     listsRun += 1;

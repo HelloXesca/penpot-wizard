@@ -21,6 +21,7 @@ function make() {
   reader.lists = async () => ({ connected: named(), notConnected: [] })
   reader.check = async (known) => {
     set.calls.push(known)
+    const { fail } = set // as it was when the check was asked
     const reply = {
       connected: set.connected ?? named(),
       libraries: Object.fromEntries([...libs].map(([id, l]) => {
@@ -31,7 +32,7 @@ function make() {
       })),
     }
     if (set.delay) await new Promise((r) => setTimeout(r, set.delay))
-    if (set.fail) throw new Error(set.fail)
+    if (fail) throw new Error(fail)
     return reply
   }
   const index = createProjectIndex({ reader })
@@ -99,14 +100,125 @@ describe('SRS-23 FR-2.8: the turn-start check', () => {
     expect((await statusOf(kit)).status).toBe('complete')
   })
 
-  it('SRS-23 AC-17(4) a library never checked is still being indexed', async () => {
+  it('SRS-23 AC-17(4) a library whose first read is running is still being indexed', async () => {
     const kit = make()
-    kit.set.fail = 'no'
+    kit.set.delay = 1e9
     await kit.turn()
     const out = await statusOf(kit)
     expect(out.status).toBe('partial')
-    expect(out.dirty).toEqual([{ source: '/libraries/Acme DS', name: 'Acme DS', state: 'still being indexed', failed: true }])
+    expect(out.dirty).toEqual([{ source: '/libraries/Acme DS', name: 'Acme DS', state: 'still being indexed' }])
     expect(isIndexing(out)).toBe(true)
+  })
+
+  it.each([
+    ['the check fails', (s) => { s.fail = 'no' }],
+    ['the library fails', (s) => { s.error = 'broken' }],
+  ])('SRS-23 D-8 case 2: never read because %s: named as not read, no card, no advice to wait', async (_name, broken) => {
+    const kit = make()
+    broken(kit.set)
+    await kit.turn()
+    const found = await kit.grep({ pattern: 'acme-red' })
+    expect(found.payload.dirty).toEqual([
+      { source: '/libraries/Acme DS', name: 'Acme DS', state: 'not read yet', failed: true, unchecked: true },
+    ])
+    expect(isIndexing(found.payload)).toBe(false)
+    expect(found.message).toContain('Could not be read, so not searched: Acme DS. Waiting will not help.')
+    expect(found.message).not.toContain('waitForFresh')
+    expect(found.message).not.toContain('comments')
+  })
+
+  it.each([
+    ['fails', (s) => { s.fail = 'no' }],
+    ['leaves the library out', (s) => { s.error = 'busy' }],
+  ])('SRS-23 FR-2.11 a check that %s while a search waits is tried again at once', async (_name, broken) => {
+    const kit = make()
+    await kit.turn()
+    kit.set.delay = 1500
+    broken(kit.set)
+    kit.index.beginTurn()
+    await tick(LIMITS.checkMs)
+    const before = kit.set.calls.length
+    let out = null
+    kit.search({ waitForFresh: true }).then((r) => { out = r })
+    await tick(100)
+    kit.set.delay = 0
+    // The reply on its way was made before this: the fake throws after its delay.
+    await tick(300)
+    expect(kit.set.calls).toHaveLength(before)
+    Object.assign(kit.set, { fail: null })
+    if (kit.set.error) kit.set.error = null
+    await tick(200)
+    expect(kit.set.calls).toHaveLength(before + 1)
+    expect(out.payload.status).toBe('complete')
+  })
+
+  it('SRS-23 FR-2.11 the wait ends when the retry of the turn is used and fails', async () => {
+    const kit = make()
+    await kit.turn()
+    kit.set.delay = 1500
+    kit.set.fail = 'no'
+    kit.index.beginTurn()
+    await tick(LIMITS.checkMs)
+    let out = null
+    kit.search({ waitForFresh: true }).then((r) => { out = r })
+    await tick(2500) // 0.5 s left of the first check, 1.5 s of the retry
+    expect(out.payload.status).toBe('partial')
+  })
+
+  it('SRS-23 FR-2.11 a search of the file alone does not try the libraries again', async () => {
+    const kit = make()
+    kit.set.fail = 'no'
+    await kit.turn()
+    const before = kit.set.calls.length
+    const search = kit.search({ pattern: '/project/**', waitForFresh: true })
+    await tick(100)
+    await search
+    expect(kit.set.calls).toHaveLength(before)
+  })
+
+  it('SRS-23 FR-2.8 a check that finds every library the same builds no new list of sources', async () => {
+    const kit = make()
+    await kit.turn()
+    const { sources } = kit.index.view()
+    await kit.index.checkLibraries()
+    expect(kit.index.view().sources).toBe(sources)
+  })
+
+  it('SRS-23 FR-2.4 a check reply about another file drops the index', async () => {
+    const kit = make()
+    await kit.turn()
+    const check = kit.reader.check
+    const reads = vi.spyOn(kit.reader, 'read')
+    let other = true
+    kit.reader.check = async (known) => ({ ...(await check(known)), ...(other ? { file: { id: 'another' } } : {}) })
+    const index = createProjectIndex({ reader: kit.reader })
+    index.beginTurn()
+    await tick(LIMITS.debounceMs)
+    const before = reads.mock.calls.length
+    await index.checkLibraries()
+    other = false
+    await tick(LIMITS.debounceMs)
+    expect(reads.mock.calls.length).toBeGreaterThan(before)
+  })
+
+  it('SRS-23 FR-2.8 a plugin that always leaves one for later is asked a limited number of times', async () => {
+    const kit = make()
+    let calls = 0
+    kit.reader.check = async () => {
+      calls += 1
+      const one = { source: { key: 'lib:l1', kind: 'library', id: 'l1', name: 'Acme DS', hash: `h${calls}`, assets: assets({}), unread: [], truncated: [] } }
+      return { connected: [{ id: 'l1', name: 'Acme DS' }, { id: 'l2', name: 'Kit' }], libraries: { l1: one, l2: { later: true } } }
+    }
+    await kit.index.checkLibraries()
+    expect(calls).toBe(LIMITS.checkRounds)
+    expect(kit.lib('l2')).toMatchObject({ indexed: false, building: false })
+  })
+
+  it('SRS-23 FR-1.4 the summary names the checked libraries while the lists are still being read', async () => {
+    const kit = make()
+    kit.reader.lists = () => new Promise(() => {})
+    await kit.turn()
+    expect(turnSummary(kit.index.view())).toContain('Connected libraries: Acme DS')
   })
 
   it.each([

@@ -49,12 +49,14 @@ function dirtyOf(view, sources, now) {
   for (const source of sources) {
     const state = states[source.key];
     if (!state?.dirty && !state?.unchecked) continue;
-    // A library that was never read is "still being indexed", checked or not.
-    const unchecked = !!state.unchecked && !!state.indexed;
+    // A library that was never read is "still being indexed" while its first read runs. When that read
+    // failed, waiting will not help (D-8 case 2): it is "not read yet", as one that was not checked.
+    const neverRead = state.kind === 'library' && !state.indexed && state.phase === 'failed';
+    const unchecked = neverRead || (!!state.unchecked && !!state.indexed);
     list.push({
       source: source.root,
       name: labelOf(source),
-      state: stateWord(source, state),
+      state: neverRead ? WORDS.unread : stateWord(source, state),
       ...(state.phase === 'failed' ? { failed: true } : {}),
       ...(unchecked ? { unchecked: true } : {}),
       ...(unchecked && state.checkedAt !== undefined ? { checked: Math.max(0, Math.floor((now - state.checkedAt) / 60000)) } : {}),
@@ -145,9 +147,11 @@ export function statusText({ status, dirty, notConnected, notConnectedTotal, lis
   if (named(WORDS.stale)) out.push(`May be out of date: ${named(WORDS.stale)}.`);
   if (named(WORDS.comments)) out.push('The comments of this file may be out of date: they could not all be read.'); // draft
   if (named(WORDS.unread)) out.push('The comments have not been read yet.'); // draft
-  if (real.some((d) => d.failed)) out.push('The last attempt to read it failed.');
+  const neverRead = real.filter((d) => d.unchecked && d.state === WORDS.unread);
+  if (real.some((d) => d.failed && !neverRead.includes(d))) out.push('The last attempt to read it failed.');
   if (waitable.length) out.push('Search again with waitForFresh: true to wait for it.');
-  const unchecked = real.filter((d) => d.unchecked);
+  if (neverRead.length) out.push(`Could not be read, so not searched: ${neverRead.map((d) => d.name).join(', ')}. Waiting will not help.`); // draft
+  const unchecked = real.filter((d) => d.unchecked && !neverRead.includes(d));
   if (unchecked.length) {
     const age = (m) => (m === undefined ? '' : `, checked ${m < 1 ? 'less than a minute' : `${m} minute${m === 1 ? '' : 's'}`} ago`);
     out.push(
@@ -173,7 +177,7 @@ export function statusText({ status, dirty, notConnected, notConnectedTotal, lis
   }
   if (listsUnreadable) out.push('The list of libraries could not be read, so a library may be missing here.');
   if (listsNotRead) out.push('The lists of libraries have not been read yet, so a library may be missing here.');
-  if (parts.length || connected.length || notConnected.length) out.push('This does not mean that nothing exists there.');
+  if (parts.length || connected.length || notConnected.length || neverRead.length) out.push('This does not mean that nothing exists there.');
   return out.join(' ');
 }
 
