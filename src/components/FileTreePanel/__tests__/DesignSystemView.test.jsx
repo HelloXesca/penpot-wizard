@@ -67,6 +67,8 @@ describe('the design system view', () => {
   it('AC-3 (FR-1.3): the view names the home and the reason', async () => {
     await open([{ name: 'Page 1' }])
     expect(view().querySelector('h3').textContent).toBe('Design system')
+    // SRS-25 §9.4: with relocation switched off nothing stands between the title and the home
+    expect(view().querySelector('h3').nextElementSibling).toBe(view().querySelector('[data-home]'))
     expect(sentences()).toEqual(['Home: board COMPONENTS on page Design system (default)', 'It does not exist yet.'])
     expect(qa('[role="tree"]')).toEqual([])
     expect(button('Flags only')).toBeUndefined()

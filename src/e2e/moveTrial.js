@@ -2,6 +2,7 @@
 // each message and the boxes of every page before and after. The trial approves the plan itself.
 import { sendMessageToPlugin } from '@/utils/pluginUtils.js'
 import { $dsMove, __setDsMoveTransport, approve, checkRecord, makePlan, startRun } from '@/stores/dsMoveStore.js'
+import { PluginMessageType } from '@/types/types'
 import { relocationBuilt, setRelocationBuilt } from '@/utils/relocationSwitch.js'
 
 const trial = async (op, args = {}) => {
@@ -32,16 +33,27 @@ export async function moveTrial() {
   }
 }
 
+function offWithFile(event) {
+  if (event.data?.type !== PluginMessageType.FILE_CHANGE || event.data.payload?.event !== 'filechange') return
+  relocationTrial({ on: false }).catch(() => {}) // the panel is off at once below, whatever the plugin says
+  setRelocationBuilt(false)
+}
+
 /**
  * Relocation on (or off) in the panel and in the plugin until the plugin is closed, for a trial by hand with the buttons,
  * the messages and the agents (part 6.9 of the plan). Like the trial above only on a test file. After a reload it is off
- * again: switching it on then also looks for an interrupted move, as opening the plugin would.
+ * again: switching it on then also looks for an interrupted move, as opening the plugin would. Another file, or a new
+ * name of this one, may be a real design: it is off from then on. Off works on every file.
  */
 export async function relocationTrial({ on = true } = {}) {
-  await trial('ds-testfile')
+  if (on) await trial('ds-testfile')
   await trial('ds-move-switch', { on })
   setRelocationBuilt(on)
-  if (on) await checkRecord()
+  window.removeEventListener('message', offWithFile)
+  if (on) {
+    window.addEventListener('message', offWithFile)
+    await checkRecord()
+  }
   return { on: relocationBuilt(), notice: $dsMove.get().notice?.kind ?? null }
 }
 
