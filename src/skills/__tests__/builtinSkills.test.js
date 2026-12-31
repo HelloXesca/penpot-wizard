@@ -272,6 +272,13 @@ describe('SRS-25 AC-6: design system skills', () => {
     expect(named.filter((n) => !notTools.has(n) && !ids.has(n))).toEqual([]);
   });
 
+  it('AC-6 (FR-2.2): atomic design groups by boards in the home and leaves the names as they are', async () => {
+    const text = (await skill()).files['atomic-design.md'];
+    expect(text).toContain('one labelled board per level (`Atoms`, `Molecules`, `Organisms`) inside `COMPONENTS`');
+    expect(text).toContain('they stay `<Family> / <Variant>` (`Button / Primary`), without the level');
+    expect(text).not.toContain('Atoms / ');
+  });
+
   it('AC-6 (FR-3.6): there is no skill for tokens, documentation, atomic design or governance', () => {
     const names = builtinSkillHeaders().map((h) => h.name).join(' ');
     expect(names).not.toMatch(/token|documentation|atomic|governance/);
