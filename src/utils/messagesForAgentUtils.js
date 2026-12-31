@@ -4,7 +4,8 @@ import { withSelectionBlock } from '@/utils/selectionContext';
  * Converts messages from localStorage / getActiveMessages() format to AI SDK format.
  *
  * - User messages: passed as-is (hidden ones skipped)
- * - Assistant messages: only text content
+ * - Assistant messages: only text content. The written greeting (SRS-34 FR-2) is left out: some providers
+ *   refuse a chat that starts with an assistant message. Greetings of older chats have no mark and are sent.
  * - System messages: passed as-is (e.g. handoff context)
  *
  * @param messages - Array of messages in storage format
@@ -22,6 +23,7 @@ export function convertMessagesForAgent(messages) {
         content: withSelectionBlock(msg.content ?? '', msg.selection)
       });
     } else if (msg.role === 'assistant') {
+      if (msg.greeting === true) continue;
       const textContent = (msg.content && String(msg.content).trim()) || '';
       if (textContent) {
         result.push({ role: 'assistant', content: textContent });

@@ -82,13 +82,15 @@ import {
 import { writeWithRoom, MESSAGES_PREFIX } from '@/utils/chatRoom';
 import { noteNotStarted } from './storageNoticeStore';
 
+// SRS-34 FR-2: the written greeting
+import { greetingFor } from '@/utils/greeting';
+
 // Message conversion for AI SDK
 import { convertMessagesForAgent } from '@/utils/messagesForAgentUtils';
 
 // Streaming utilities
 import { StreamHandler } from '@/utils/streamingMessageUtils';
 
-const GREETING_SYSTEM_MESSAGE = 'Start the conversation by greeting the user and introducing yourself.';
 const SUMMARY_UPDATE_INTERVAL = 5;
 
 /**
@@ -150,8 +152,8 @@ const openNewConversation = (agentId) => {
 };
 
 /**
- * Creates a new conversation and streams the agent's greeting
- * Adds a hidden system message asking the agent to greet and introduce itself and streams response
+ * Creates a new conversation with the agent's written greeting (SRS-34 FR-2). No model call and no turn,
+ * so the user can write at once. The greeting is stored and shown, and not sent to the model.
  * @param agentId - The agent ID
  * @returns The new conversation ID, or null when the storage has no room for it
  */
@@ -166,8 +168,10 @@ export const createNewConversation = async (agentId) => {
     return null;
   }
 
-  // 2. Add system message (hidden) and stream agent's greeting
-  await addMessageAndStreamResponse('system', GREETING_SYSTEM_MESSAGE, true);
+  // 2. Add the greeting
+  const agent = $combinedAgents.get().find((a) => a.id === agentId) ?? { id: agentId };
+  const messageId = addMessageToActive({ role: 'assistant', agentId, content: greetingFor(agent), greeting: true });
+  if (messageId) incrementMessageCount(conversationId);
 
   return conversationId;
 };
@@ -231,13 +235,13 @@ const reviewPictureFor = (review, signal) => guardrailPictureFor({
 /**
  * SRS-23 FR-1.4, FR-5.4: starts project search for a turn and returns the context blocks of the turn.
  * The summary is taken before the turn starts its reads, so it holds the library names read last.
- * Nothing is summarised before the privacy text has been shown, nor for the greeting. The automatic
- * review belongs to the user's turn, so it keeps what that turn searched (FR-2.12).
+ * Nothing is summarised before the privacy text has been shown. The automatic review belongs to the
+ * user's turn, so it keeps what that turn searched (FR-2.12).
  */
-function beginProject(conversationId, { greeting, review }) {
+function beginProject(conversationId, { review }) {
   let summary = '';
   try {
-    if (!greeting && privacyShown() && projectSearchOn()) summary = turnSummary(projectIndex.view());
+    if (privacyShown() && projectSearchOn()) summary = turnSummary(projectIndex.view());
     beginProjectTurn({ conversationId, keepSearches: review });
   } catch (error) {
     // project search never holds up the chat
@@ -293,10 +297,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
       sticky: conversationId ? getStickySkills(conversationId) : [],
     });
     setTurnSkills(snapshot);
-    turn.context = beginProject(conversationId, {
-      greeting: role === 'system' && text === GREETING_SYSTEM_MESSAGE,
-      review: !!review,
-    });
+    turn.context = beginProject(conversationId, { review: !!review });
     if (snapshot?.invoked) recordSkillUse({ ...snapshot.invoked, by: 'user' });
     // SRS-10 FR-2.6, FR-9.4: the plugin keeps the page context and the checkpoint per turn.
     notifyPluginTurn(ClientQueryType.TURN_BEGIN, {
