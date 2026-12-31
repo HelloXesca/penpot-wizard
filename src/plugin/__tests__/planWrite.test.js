@@ -1,0 +1,216 @@
+// SRS-34 FR-9.5, FR-9.6: PLAN_WRITE and PLAN_SETTLE.
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
+import { dispatchClientQuery } from '../dispatch'
+import { beginTurn, resetTurnState } from '../api10/turnState'
+import { handleTurnChanges, resetTouched } from '../api10/touched'
+import { configurePlanWrite } from '../planWrite'
+import { abandonAll, beginSession, configureUndoSession, endSession, hasSession, openSessionCount } from '../script/undoSession'
+import { ClientQueryType as T } from '../../types/types'
+
+let fake
+let timers
+beforeEach(() => {
+  fake = createFakePenpot10()
+  globalThis.penpot = fake.penpot
+  timers = []
+  configureUndoSession({ refs: { setTimeout: (fn, ms) => timers.push({ fn, ms }) - 1, clearTimeout: () => {} }, getPenpot: () => fake.penpot })
+  configurePlanWrite({ begin: beginSession, end: endSession, busy: openSessionCount, open: hasSession })
+  resetTurnState()
+  resetTouched()
+})
+afterEach(() => { abandonAll(); delete globalThis.penpot })
+
+const shape = (extra = {}, make = 'createRectangle') => {
+  const s = fake.penpot[make]()
+  Object.assign(fake.record(s.id), { x: 10, y: 20, width: 100, height: 40, borderRadius: 0, fills: [{ fillColor: '#FF0000', fillOpacity: 0.5 }], ...extra })
+  return s
+}
+const read = (s, ...keys) => Object.fromEntries(keys.map((k) => [k, s[k]]))
+const box = (s) => ({ id: s.id, x: s.x, y: s.y, width: s.width, height: s.height })
+const rec = (s) => fake.record(s.id)
+const moveX = (s, x) => [{ id: s.id, x }, box(s)]
+/** pairs of [write, expect]; `near` entries are expectations without a write */
+const message = (pairs, near = [], over = {}) => ({
+  runId: 'r1', pageId: fake.penpot.currentPage.id, shapeIds: pairs.map(([w]) => w.id), writes: pairs.map(([w]) => w),
+  expects: [...pairs.map(([, e]) => e), ...near], fromPanel: true, ...over,
+})
+const write = async (m) => (await dispatchClientQuery(T.PLAN_WRITE, m)).payload
+const settle = async (keep, runId = 'r1') => (await dispatchClientQuery(T.PLAN_SETTLE, { runId, keep, fromPanel: true })).payload
+const setters = () => fake.calls.filter((c) => c.startsWith('set:') || c === 'shape.resize').length
+
+describe('SRS-34 AC-21 the write of a plan', () => {
+  it('SRS-34 AC-21: a plan is one undo block, closed at the end', async () => {
+    for (const keep of [true, false]) {
+      const a = shape()
+      const before = { ...fake.history }
+      expect((await write(message([moveX(a, 40)]))).status).toBe('written')
+      expect(fake.history.open).toBe(1)
+      expect((await settle(keep)).status).toBe(keep ? 'kept' : 'back')
+      expect(fake.history).toMatchObject({ open: 0, begun: before.begun + 1, finished: before.finished + 1 })
+      expect(a.x).toBe(keep ? 40 : 10)
+    }
+  })
+
+  it('SRS-34 AC-21: every key is written, and a fill keeps the other fills and its opacity', async () => {
+    const a = shape({ fills: [{ fillColor: '#FF0000', fillOpacity: 0.5 }, { fillColor: '#000000', fillOpacity: 1 }] })
+    const t = shape({ fontSize: '14', fontWeight: '400', growType: 'auto-width' }, 'createBoard')
+    const b = shape({ flex: { rowGap: 4, columnGap: 0, topPadding: 2, rightPadding: 2, bottomPadding: 2, leftPadding: 2 } }, 'createBoard')
+    const r = await write(message([
+      [{ id: a.id, width: 120, height: 50, fill: '#00ff00', borderRadius: 8 }, { ...box(a), fill: '#ff0000', borderRadius: 0 }],
+      [{ id: t.id, width: 130, height: 40, fontSize: '16', fontWeight: '700', growType: 'fixed' }, { ...box(t), fontSize: '14', fontWeight: '400', growType: 'auto-width' }],
+      [{ id: b.id, rowGap: 8, topPadding: 16 }, { ...box(b), rowGap: 4, topPadding: 2 }],
+    ]))
+    expect(r.status).toBe('written')
+    expect(r.changedShapeIds).toEqual([a.id, t.id, b.id])
+    expect(a.width).toBe(120)
+    expect(a.fills).toEqual([{ fillColor: '#00ff00', fillOpacity: 0.5 }, { fillColor: '#000000', fillOpacity: 1 }])
+    expect(read(t, 'fontSize', 'fontWeight', 'growType')).toEqual({ fontSize: '16', fontWeight: '700', growType: 'fixed' })
+    expect(rec(b).flex).toMatchObject({ rowGap: 8, topPadding: 16 })
+    await settle(false)
+    expect(read(t, 'width', 'fontSize', 'fontWeight', 'growType')).toEqual({ width: 100, fontSize: '14', fontWeight: '400', growType: 'auto-width' })
+    expect(rec(b).flex).toMatchObject({ rowGap: 4, topPadding: 2 })
+    expect(read(a, 'width', 'height', 'borderRadius')).toEqual({ width: 100, height: 40, borderRadius: 0 })
+  })
+
+  it('SRS-34 AC-21: a shape that changed since the reading: nothing is written, and it is named', async () => {
+    const a = shape()
+    const b = shape()
+    const parent = shape({}, 'createBoard')
+    const m = message([moveX(a, 40), moveX(b, 40)], [box(parent)])
+    rec(b).x = 11
+    rec(parent).width = 90
+    const before = setters()
+    expect(await write(m)).toMatchObject({ status: 'refused', changed: [b.id, parent.id], locked: [] })
+    b.remove()
+    expect((await write(m)).changed).toContain(b.id)
+    expect(setters()).toBe(before)
+    expect(fake.history.begun).toBe(0)
+  })
+
+  it('SRS-34 AC-21: a locked, hidden, component, token or library-styled shape: nothing is written, and it is named', async () => {
+    const free = shape()
+    const cases = [{ blocked: true }, { hidden: true }, { componentId: 'c' }, { tokens: { fill: 'a' } }, { typographyRefId: 'ty', fontSize: '14' }, { fills: [{ fillColor: '#FF0000', fillColorRefId: 'col' }] }]
+    for (const extra of cases) {
+      const s = shape(extra)
+      const w = extra.typographyRefId ? [{ id: s.id, fontSize: '16' }, { ...box(s), fontSize: '14' }]
+        : extra.fills ? [{ id: s.id, fill: '#000000' }, { ...box(s), fill: '#ff0000' }] : moveX(s, 40)
+      const before = setters()
+      expect(await write(message([moveX(free, 40), w])), JSON.stringify(extra)).toMatchObject({ status: 'refused', locked: [s.id], changed: [] })
+      expect(setters()).toBe(before)
+    }
+  })
+
+  it('SRS-34 AC-21: put back writes the old values in the same block and waits for the layout', async () => {
+    const a = shape()
+    let waits = 0
+    fake.penpot.waitForLayoutUpdate = async () => { waits += 1; expect(fake.history.open).toBe(1) }
+    await write(message([moveX(a, 40)]))
+    expect((await settle(false)).status).toBe('back')
+    expect(a.x).toBe(10)
+    expect(waits).toBe(2)
+    expect(fake.history).toMatchObject({ begun: 1, finished: 1 })
+  })
+
+  it('SRS-34 AC-21: a shape the user changed after the write: nothing is put back', async () => {
+    for (const change of [(r) => { r.x = 200 }, (r) => { r.fills = [{ fillColor: '#123456' }] }, (r) => { r.removed = true }]) {
+      const a = shape()
+      const b = shape()
+      await write(message([moveX(a, 40), [{ id: b.id, fill: '#00ff00' }, { ...box(b), fill: '#ff0000' }]]))
+      change(rec(b))
+      const before = setters()
+      expect((await settle(false)).status).toBe('user')
+      expect(setters()).toBe(before)
+      expect(a.x).toBe(40)
+      expect(fake.history.open).toBe(0)
+    }
+  })
+
+  it('SRS-34 AC-21: a change the user makes while the layout is awaited is not overwritten', async () => {
+    for (const change of [(r) => { r.x = 200 }, (r) => { r.fills = [{ fillColor: '#123456' }] }]) {
+      const a = shape()
+      fake.penpot.waitForLayoutUpdate = async () => change(rec(a))
+      await write(message([[{ id: a.id, x: 40, fill: '#00ff00' }, { ...box(a), fill: '#ff0000' }]]))
+      fake.penpot.waitForLayoutUpdate = async () => {}
+      expect((await settle(false)).status).toBe('user')
+    }
+  })
+
+  it('SRS-34 AC-21: another page open at settle: nothing is put back, the block is closed', async () => {
+    const a = shape()
+    await write(message([moveX(a, 40)]))
+    const other = fake.penpot.createPage()
+    await fake.penpot.openPage(other)
+    expect((await settle(false)).status).toBe('user')
+    expect(fake.history.open).toBe(0)
+    expect(fake.record(a.id).x).toBe(40)
+  })
+
+  it('SRS-34 AC-21: a write that fails puts back what was written', async () => {
+    const a = shape()
+    const b = shape()
+    Object.defineProperty(rec(b), 'x', { get: () => 10, set: () => { throw new Error('no') }, enumerable: true })
+    expect((await write(message([moveX(a, 40), moveX(b, 40)]))).status).toBe('failed')
+    expect(a.x).toBe(10)
+    expect(fake.history).toMatchObject({ begun: 1, finished: 1, open: 0 })
+    // a write that Penpot ignores is a failure too
+    const c = shape({ fontSize: '14' })
+    Object.defineProperty(rec(c), 'fontSize', { get: () => '14', set: () => {}, enumerable: true })
+    expect((await write(message([moveX(a, 40), [{ id: c.id, fontSize: '16' }, { ...box(c), fontSize: '14' }]]))).status).toBe('failed')
+    expect(a.x).toBe(10)
+    expect(fake.history.open).toBe(0)
+  })
+
+  it('SRS-34 AC-21: refused while a script\'s undo session or another plan is open', async () => {
+    const a = shape()
+    beginSession({ runId: 'script' })
+    expect((await write(message([moveX(a, 40)]))).status).toBe('busy')
+    endSession({ runId: 'script' })
+    await write(message([moveX(a, 40)]))
+    expect((await write(message([moveX(a, 50)], [], { runId: 'r2' }))).status).toBe('busy')
+    expect(a.x).toBe(40)
+    expect((await settle(false, 'r2')).status).toBe('gone')
+    expect((await settle(false)).status).toBe('back')
+  })
+
+  it('SRS-34 AC-21: without a settle the watchdog closes the block once', async () => {
+    const a = shape()
+    await write(message([moveX(a, 40)]))
+    const watchdog = timers.find((t) => t.ms === 8000)
+    watchdog.fn()
+    watchdog.fn()
+    expect(fake.history).toMatchObject({ begun: 1, finished: 1, open: 0 })
+    expect((await settle(false)).status).toBe('gone')
+    expect(a.x).toBe(40)
+    expect((await write(message([moveX(a, 50)], [], { runId: 'r2' }))).status).toBe('written')
+  })
+
+  it('SRS-34 AC-21: the block is still open while the layout is awaited', async () => {
+    const a = shape()
+    const seen = []
+    fake.penpot.waitForLayoutUpdate = async () => { seen.push(fake.history.open) }
+    await write(message([moveX(a, 40)]))
+    expect(seen).toEqual([1])
+  })
+
+  it('SRS-34 FR-9.5: the page guard refuses another page', async () => {
+    const a = shape()
+    const m = message([moveX(a, 40)])
+    const other = fake.penpot.createPage()
+    await fake.penpot.openPage(other)
+    const r = await dispatchClientQuery(T.PLAN_WRITE, m)
+    expect(r.success).toBe(false)
+    expect(r.payload.pageGuard).toBe(true)
+    expect(fake.record(a.id).x).toBe(10)
+  })
+
+  it('SRS-15 AC-24: a plan from the panel is not in the turn\'s changes, one from an agent is', async () => {
+    for (const fromPanel of [true, false]) {
+      beginTurn({ turnId: `t${fromPanel}`, label: '' })
+      const a = shape()
+      await write(message([moveX(a, 40)], [], { fromPanel }))
+      await settle(true)
+      expect(handleTurnChanges().payload.changedIds.includes(a.id)).toBe(!fromPanel)
+    }
+  })
+})

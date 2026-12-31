@@ -13,6 +13,7 @@ import { designSystemHandlers } from './designSystem';
 import { shapeHandlers10 } from './shapes';
 import { prototypeHandlers } from './prototype';
 import { fixHandlers } from '../fixHandlers';
+import { planHandlers } from '../planWrite';
 
 export const API10_HANDLERS = Object.freeze({
   ...turnHandlers,
@@ -28,4 +29,5 @@ export const API10_HANDLERS = Object.freeze({
   ...shapeHandlers10,
   ...prototypeHandlers,
   ...fixHandlers,
+  ...planHandlers,
 });
