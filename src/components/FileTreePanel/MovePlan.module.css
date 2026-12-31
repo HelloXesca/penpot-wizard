@@ -1,0 +1,18 @@
+/* SRS-25 NFR-2: the plan covers the panel and scrolls by itself, at 320 px too. */
+.dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow-y: auto;
+  padding: 12px;
+  background: var(--background-primary);
+  color: var(--foreground-primary);
+  overflow-wrap: anywhere;
+}
+
+.dialog h3, .dialog h4 { margin: 0 0 8px; font-size: 12px; }
+.dialog p { margin: 0 0 4px; }
+.list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; padding: 0; list-style: none; }
+.unit { display: flex; align-items: flex-start; gap: 6px; font-weight: 600; }
+.lines { padding-left: 22px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

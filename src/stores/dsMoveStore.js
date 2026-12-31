@@ -6,7 +6,7 @@ import { ClientQueryType as T, PluginMessageType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { isFromPluginHost } from '@/utils/messageSource';
 import { HOME, inHome, placeKind } from '@/utils/dsHome';
-import { buildPlan, chosen, INITIAL_MOVE, recordAction, runReducer } from '@/utils/dsMove';
+import { buildPlan, chosen, INITIAL_MOVE, leftText, recordAction, runReducer } from '@/utils/dsMove';
 import { MOVE_TEXTS } from '@/assets/moveTexts';
 import { $dsHomeMarks, readHome, WORK_MS } from '@/stores/dsHomeStore';
 import { $fix, $moveRunning } from '@/stores/fixStore';
@@ -118,10 +118,9 @@ async function readPlan(only) {
     // the whole home says which board holds a family (FR-1.4), also for a plan of one unit
     held = state.units.filter((u) => inHome(u, state.home));
     const all = only ? [...held, ...units.filter((u) => !inHome(u, state.home))] : state.units;
-    dispatch({
-      type: 'planned',
-      plan: buildPlan({ id: `plan-${++plans}`, home: state.home, units: all, pages: state.pages, ...read }),
-    });
+    const plan = buildPlan({ id: `plan-${++plans}`, home: state.home, units: all, pages: state.pages, ...read });
+    // the plan of one unit is that of Finish the move: its click is the approval, and no dialog shows it
+    dispatch({ type: 'planned', plan: { ...plan, quiet: !!only } });
     return $dsMove.get().plan;
   } catch {
     if (mine === reading) dispatch({ type: 'read-failed', notice: { kind: 'read', text: MOVE_TEXTS.refused.lost } });
@@ -391,14 +390,24 @@ export async function finishMove() {
   const { action, unit: main } = await judge(read);
   const plan = action === 'ask' ? await readPlan(main.id) : null;
   const unit = plan?.units[0];
+  // the message of the record stays, with what stood in the way
+  const still = (why) => noticed({ ...interrupted(main, (name, screen) => MOVE_TEXTS.interrupted(screen, name)), why });
   if (!unit) {
-    await judgeRecord();
+    const left = plan?.left[0];
+    if (!left) {
+      await judgeRecord();
+      return;
+    }
+    dispatch({ type: 'new-plan' });
+    still(MOVE_TEXTS.cannotFinish(leftText(left.why)));
     return;
   }
   // the copy is read from Penpot; one that is gone or elsewhere is placed again
   if (read.copy?.pageId === unit.from.pageId) unit.copyId = read.copy.id;
   approve();
   await startRun({ finish: read.record.c });
+  const { notice } = $dsMove.get();
+  if (notice?.kind === 'refused') still(notice.text);
 }
 
 /** FR-5.16: the main stays in its screen and the copy goes. */
@@ -436,6 +445,7 @@ export async function restoreVersion() {
   if (!version || stateIs('running')) return;
   const res = await send(T.RESTORE_VERSION, { createdAt: version.createdAt, label: version.label });
   if (res.success) dispatch({ type: 'new-plan' });
+  else noticed({ kind: 'restore', text: MOVE_TEXTS.restoreFailed });
 }
 
 // a page that is not open takes no write: it is opened and the user's comes back

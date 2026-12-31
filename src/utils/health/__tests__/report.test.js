@@ -133,7 +133,7 @@ describe('SRS-25 AC-15 (FR-6.5) groups', () => {
     expect(more).toEqual([])
     expect(groupView(group)).toMatchObject({
       count: 42, what: '42 components are out of place', listLabel: 'List the 42 components',
-      title: 'Component out of place, 42 components', fix: 'Move it into the home by hand.', ignoreOnPage: false, showPageId: 'p1',
+      title: 'Component out of place, 42 components', fix: 'Plan the move puts it in the home.', ignoreOnPage: false, showPageId: 'p1',
     })
     expect(groupView(group).shapeIds).toHaveLength(42)
   })

@@ -23,7 +23,7 @@ describe('SRS-25 FR-6.2 H-1 component out of place', () => {
     expect(message('x')).toBe('Button / Primary is in Checkout, not in the home (board COMPONENTS on page Design system).')
     expect(message('y')).toBe('Button / Ghost is loose on page Screens. The home is board COMPONENTS on page Design system.')
     expect(message('z')).toBe('Button / Link is on page Screens. The home is board COMPONENTS on page Design system.')
-    expect(found[0].fix.text).toBe('Move it into the home by hand.')
+    expect(found[0].fix.text).toBe('Plan the move puts it in the home.')
     expect(found.find((f) => f.subject.id === 'x').subject).toMatchObject({ mainId: 'm-x', mainPageId: 'p1', mainPageName: 'Design system' })
   })
 

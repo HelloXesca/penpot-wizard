@@ -130,17 +130,22 @@ export function runReducer(s, event) {
       return s.state === 'planned' || s.state === 'approved' ? { ...unapproved(s), plan: toggleUnit(s.plan, event.id) } : s;
     case 'approve':
       return s.state === 'planned' && chosen(s.plan).length ? { ...s, state: 'approved', approvedId: s.plan.id, notice: null } : s;
-    case 'begin-ok':
+    case 'begin-ok': {
       if (s.state !== 'approved' || s.approvedId !== s.plan.id || event.planId !== s.plan.id) return s;
+      // how many of the plan stay where they are, by reason
+      const left = {};
+      for (const { why } of s.plan.left) left[why] = (left[why] ?? 0) + 1;
+      if (event.linked) left.links = (left.links ?? 0) + event.linked;
       return {
         ...s,
         state: 'running',
         version: event.version,
         run: {
           total: chosen(s.plan).length - (event.linked ?? 0), moved: 0, skipped: 0, bound: 0, name: null, reason: null, stuck: false,
-          links: s.plan.left.filter((u) => u.why === 'links').length + (event.linked ?? 0),
+          left,
         },
       };
+    }
     case 'begin-failed':
       return s.state === 'approved' ? { ...unapproved(s), notice: event.notice } : s;
     case 'unit-start':
@@ -179,18 +184,22 @@ export function runReducer(s, event) {
   }
 }
 
+/** True when the run left something of its plan where it was. */
+export const movable = (run) => run.moved < run.total || !!run.skipped || Object.keys(run.left).length > 0;
+
 /** FR-5.15: the sentence for where the run or the plan stands, or null. */
 export function resultText({ state, run, plan }) {
   if (state === 'planned') return plan.units.length || plan.left.length ? null : T.nothing;
   if (state === 'paused') return T.paused[run.reason](run.moved, run.total);
   if (state === 'failed') return run.stuck ? T.stuck(run.name) : T.failed(run.name, run.moved, run.total);
   if (state !== 'done') return null;
-  if (run.moved === run.total && !run.skipped && !run.links) return T.done(run.moved);
+  if (!movable(run)) return T.done(run.moved);
+  const left = Object.entries(run.left);
   return [
-    T.partly(run.moved, run.total + run.links),
+    T.partly(run.moved, run.total + left.reduce((n, [, count]) => n + count, 0)),
     run.skipped ? T.skipped(run.skipped) : null,
     run.bound ? T.boundLeft(run.bound) : null,
-    run.links ? T.linksLeft(run.links) : null,
+    ...left.map(([why, n]) => T.leftRun[why](n)),
   ].filter(Boolean).join(' ');
 }
 

@@ -1,0 +1,108 @@
+// SRS-25 FR-5.16: the message of an interrupted move, in both places.
+import { viewSetup, view, file, halfDone, render, q, button, click, flush } from './moveViewKit'
+import { readFileSync } from 'node:fs'
+import { describe, it, expect } from 'vitest'
+import { act } from 'react'
+import MoveNotice from '@/components/Chat/Footer/MoveNotice'
+import { $dsMove, checkRecord, makePlan } from '@/stores/dsMoveStore'
+import { ClientQueryType as T } from '@/types/types'
+
+viewSetup()
+
+const INTERRUPTED = 'A move was interrupted. Checkout has an extra copy of Button / A.'
+const check = async () => {
+  await act(async () => { await checkRecord() })
+  await flush()
+}
+const read = (path) => readFileSync(path, 'utf8')
+
+describe('MoveNotice', () => {
+  it('AC-13: the interrupted notice is in the panel before the home and any report', async () => {
+    const s = file()
+    halfDone(s)
+    await render()
+    await check()
+    const all = document.body.textContent
+    expect(all).toContain(INTERRUPTED)
+    expect(all.indexOf(INTERRUPTED)).toBeLessThan(all.indexOf('Home:'))
+    expect(button('Finish the move')).toBeTruthy()
+    expect(button('Remove the copy')).toBeTruthy()
+  })
+
+  it('AC-13: the same message stands above the message box, and the plugin looks for a record when it opens', async () => {
+    const s = file()
+    halfDone(s)
+    await render(<MoveNotice next={() => null} />)
+    await check()
+    expect(q('[role="status"]').textContent).toContain(INTERRUPTED)
+    expect(read('src/components/Chat/Footer/Footer.jsx')).toMatch(/<MoveNotice next=\{messageBox\} \/>\s*<div className=\{styles.inputContainer\}>/)
+    expect(read('src/main.jsx')).toMatch(/^checkRecord\(\);/m)
+  })
+
+  it('AC-13: closing the notice keeps the record, and the focus goes on', async () => {
+    const s = file()
+    halfDone(s)
+    const box = document.body.appendChild(document.createElement('textarea'))
+    await render(<MoveNotice next={() => box} />)
+    await check()
+    await click(button('Close'))
+    expect(document.body.textContent).not.toContain(INTERRUPTED)
+    expect(document.activeElement).toBe(box)
+    expect(s.record()).not.toBeNull()
+    box.remove()
+  })
+
+  it('AC-13 (FR-5.15): someone else is moving, with no button but Close', async () => {
+    const s = file()
+    halfDone(s, 'them')
+    await render()
+    await check()
+    expect(document.body.textContent).toContain('Someone else is moving components in this file. Wait until they finish.')
+    expect(button('Finish the move')).toBeUndefined()
+  })
+
+  it('AC-13 (FR-5.2, FR-5.16): Finish the move on a unit that is left alone gives its reason', async () => {
+    const s = file()
+    halfDone(s)
+    s.f.record(s.units[0]).blocked = true
+    await render()
+    await check()
+    await click(button('Finish the move'))
+    await flush()
+    expect(document.body.textContent).toContain("The move can't be finished. It is locked.")
+    expect(button('Remove the copy')).toBeTruthy()
+    expect(q('[role="dialog"][aria-modal]')).toBeNull()
+    expect(view.calls.map((c) => c.type)).not.toContain(T.MOVE_BEGIN)
+  })
+
+  it('AC-13 (FR-5.8): a finish that is refused keeps both buttons and says why', async () => {
+    const s = file()
+    halfDone(s)
+    await render()
+    await check()
+    view.hook = async (type, _payload, reply) => {
+      if (type === T.MOVE_BEGIN) Object.assign(reply, { success: false, payload: { reason: 'version' } })
+    }
+    await click(button('Finish the move'))
+    await flush()
+    expect(document.body.textContent).toContain('The version could not be saved, so nothing was moved.')
+    expect(button('Finish the move')).toBeTruthy()
+    expect($dsMove.get().notice.kind).toBe('interrupted')
+    await act(async () => { await makePlan() })
+    expect($dsMove.get().plan?.quiet ?? true).toBe(true)
+  })
+
+  it('AC-13: Finish the move shows no dialog and moves the unit', async () => {
+    const s = file()
+    halfDone(s)
+    await render()
+    await check()
+    let shown = false
+    view.hook = async () => { shown ||= !!q('[role="dialog"][aria-modal]') }
+    await click(button('Finish the move'))
+    await flush()
+    expect(shown).toBe(false)
+    expect(s.shape(s.units[0]).parent.id).toBe(s.home)
+    expect(s.record()).toBeNull()
+  })
+})

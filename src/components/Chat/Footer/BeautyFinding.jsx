@@ -13,6 +13,8 @@ import { useStore } from '@nanostores/react'
 import { singleFixRequest } from '@/utils/beautySuggestions'
 import { asksAgent, isReuseRule } from '@/utils/beautyRulesInfo'
 import { askHealth } from './askHealth'
+import { planTheMove } from '@/components/FileTreePanel/planTheMove'
+import { MOVE_TEXTS } from '@/assets/moveTexts'
 import { assetLabel } from '@/utils/reuseIgnore'
 import styles from './BeautyRow.module.css'
 
@@ -105,6 +107,9 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
       <div className={styles.actions}>
         {mode === 'open' && !asking && (
           <>
+            {finding.rule === 'H-1' && (
+              <button type="button" className={styles.smallButton} aria-label={`${MOVE_TEXTS.planMove}: ${name}`} onClick={(e) => planTheMove(e.currentTarget)}>{MOVE_TEXTS.planMove}</button>
+            )}
             {action && !action.unavailable && <FixButton action={action} item={item} layerName={layerName} />}
             {(action?.unavailable || (!action && (isReuseRule(finding.rule) || asksAgent(finding)))) && (
               <button type="button" className={styles.smallButton} aria-disabled={streaming} title={streaming ? 'Wait for the agent to finish' : undefined} aria-label={`Ask the agent about ${name}`} onClick={() => { if (streaming) return; if (asksAgent(finding)) askHealth(finding); else requestDraft(singleFixRequest(finding)) }}>

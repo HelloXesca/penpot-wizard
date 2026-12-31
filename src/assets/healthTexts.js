@@ -37,7 +37,7 @@ export const MESSAGES = Object.freeze({
 
 /** What to do, in Penpot or by asking the agent. */
 export const WHAT_TO_DO = Object.freeze({
-  'H-1': 'Move it into the home by hand.',
+  'H-1': 'Plan the move puts it in the home.',
   'H-3': 'Name it <Family> / <Variant>.',
   'H-4': 'Link the layers to one of them. Then delete the other in Assets.',
   'H-6': 'Point it to a token that exists, or give it a value.',

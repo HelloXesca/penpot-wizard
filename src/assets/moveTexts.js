@@ -1,5 +1,6 @@
 // SRS-25 FR-5.15: every word of a move. Those of the SRS are kept word for word; the others are drafts.
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const stayed = (one, many) => (n) => `${n} ${n === 1 ? `${one} and was` : `${many} and were`} left in place.`;
 const where = ({ pageName, topName }) => (topName ? `board ${topName} on page ${pageName}` : `page ${pageName}`);
 
 export const MOVE_TEXTS = {
@@ -34,6 +35,11 @@ export const MOVE_TEXTS = {
   copyMoved: (name, screen) => `The copy of ${name} is no longer in ${screen}, so it was not removed. To keep it, choose Finish the move: it stays where it is and a new copy is placed in ${screen}. If you do not want it, delete it and choose Remove the copy.`,
   copyKept: (name) => `The copy of ${name} is not where it was placed, so it was not removed. Delete it yourself if you do not want it.`,
   unchecked: "The plugin couldn't check that Penpot kept every move. Look at your screens for extra copies.",
+  cannotFinish: (reason) => `The move can't be finished. ${reason}`,
+  restoreFailed: "The version could not be restored. Restore it in Penpot's version history.",
+  close: 'Close',
+  closeMessage: 'Close message',
+  readingStart: 'Reading the pages…',
   otherFiles: "Other files may use these components. The plugin can't see them.",
   undoStep: 'Each component is one undo step.',
   reading: (i, n) => `Reading page ${i} of ${n}`,
@@ -45,7 +51,18 @@ export const MOVE_TEXTS = {
   partly: (moved, total) => `${moved} of ${total} moved.`,
   skipped: (n) => `${n} changed since the plan and ${n === 1 ? 'was' : 'were'} skipped.`,
   boundLeft: (n) => `${n} left in place: the home board has to grow, and a layer in it would move with it.`,
-  linksLeft: (n) => (n === 1 ? '1 has prototype links and was left in place.' : `${n} have prototype links and were left in place.`),
+  // one sentence for each reason of `left`, in the partly done text
+  leftRun: {
+    links: stayed('has prototype links', 'have prototype links'),
+    flow: stayed('starts a flow', 'start a flow'),
+    nested: stayed('is inside another component', 'are inside another component'),
+    locked: stayed('is locked', 'are locked'),
+    mask: stayed('is inside a mask', 'are inside a mask'),
+    boolean: stayed('is inside a boolean shape', 'are inside a boolean shape'),
+    alone: stayed('is the only layer of its group', 'are the only layers of their groups'),
+    'other-page': stayed('is on another page than its home', 'are on other pages than their home'),
+    'second-board': stayed('is in a second COMPONENTS board', 'are in a second COMPONENTS board'),
+  },
   continue: 'Continue',
   failed: (name, moved, total) => `Stopped at ${name}. Penpot did not apply the move, so it is back where it was. ${moved} of ${total} moved.`,
   stuck: (name) => `Stopped at ${name}. It could not be put back. Restore the version from before the move.`,
