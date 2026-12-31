@@ -1,13 +1,17 @@
-// E2E-only (SRS-34 NFR-1 and NFR-2). Times of the panel itself, without a model except for `panel-greeting`:
+// E2E-only (SRS-34 NFR-1 and NFR-2). Times of the panel itself, without a model:
 //   panel-stream   an answer of `chars` characters while its last 4 s of text arrive, through the real StreamHandler (T7)
 //   panel-chat     one message added to a chat of `messages` made-up messages, up to the next frame (T8)
 //   panel-greeting a new chat: until the greeting shows and until the user can type
+//   panel-summary  the page block of FR-3: time and counts
 // Reached through the `trial` command. Replies hold times and counts, and the length of the greeting, never its text. Nothing is stored, except the
 // conversation that `panel-greeting` starts.
 import { StreamHandler } from '@/utils/streamingMessageUtils'
 import { $streamingMessage, finalizeStreaming, startStreaming } from '@/stores/streamingMessageStore'
 import { $activeConversationId, $activeConversationMessages } from '@/stores/activeConversationStore'
 import { createNewConversation } from '@/stores/conversationActionsStore'
+import { sendMessageToPlugin } from '@/utils/pluginUtils'
+import { pageBlock, PAGE_SUMMARY_MS } from '@/utils/pageSummary'
+import { ClientQueryType } from '@/types/types'
 
 const now = () => performance.now()
 const round = (v) => Math.round(v * 10) / 10
@@ -117,18 +121,47 @@ async function chatTrial({ messages = 120, runs = 5 }) {
   }
 }
 
-/** Paid while the greeting comes from the model. Ready = no answer running, so the text field is open. */
+/**
+ * A new chat, up to the frame that shows it: the time until the greeting is in the list and until the text field is
+ * open (no answer running). `modelCalls` is the number of answers started meanwhile: 0 with a written greeting.
+ */
 async function greetingTrial({ agentId = 'penpot-wizard' }) {
+  const started = new Set()
   const t = now()
-  let shownMs = null
-  const stop = $streamingMessage.listen((m) => { if (m?.content && shownMs === null) shownMs = Math.round(now() - t) })
+  const stop = $streamingMessage.listen((m) => { if (m) started.add(m.id) })
   try {
     await createNewConversation(agentId)
+    await frame()
+    const ms = Math.round(now() - t)
     const greeting = $activeConversationMessages.get().find((m) => m.role === 'assistant')
-    return { shownMs: shownMs ?? (greeting ? Math.round(now() - t) : null), readyMs: Math.round(now() - t), chars: String(greeting?.content ?? '').length }
+    return { shownMs: greeting ? ms : null, readyMs: $streamingMessage.get() ? null : ms, modelCalls: started.size, chars: String(greeting?.content ?? '').length }
   } finally {
     stop()
   }
 }
 
-export const TIMING_STEPS = { 'panel-stream': streamTrial, 'panel-chat': chatTrial, 'panel-greeting': greetingTrial }
+/** The page block of SRS-34 FR-3 as the panel would get it now: the time and counts, never a name. */
+async function summaryTrial() {
+  const t = now()
+  let reply = null
+  try {
+    reply = await sendMessageToPlugin(ClientQueryType.PAGE_SUMMARY, null, { timeoutMs: PAGE_SUMMARY_MS })
+  } catch {
+    // no answer in time: no block
+  }
+  const ms = round(now() - t)
+  const data = reply?.success ? reply.payload : null
+  const block = pageBlock(data)
+  return {
+    ms,
+    hasBlock: !!block,
+    boards: data?.boards?.length ?? null,
+    moreBoards: data?.moreBoards ?? null,
+    tokenSets: data?.tokenSets?.length ?? null,
+    freeX: data?.free?.x ?? null,
+    freeY: data?.free?.y ?? null,
+    chars: block.length,
+  }
+}
+
+export const TIMING_STEPS = { 'panel-stream': streamTrial, 'panel-chat': chatTrial, 'panel-greeting': greetingTrial, 'panel-summary': summaryTrial }
