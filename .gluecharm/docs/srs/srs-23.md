@@ -778,7 +778,7 @@ Chosen: **(a)**. The condition was a check under about 1 s for all connected lib
 
 Chosen: **(c)**. The turn waits only for the libraries, which are fast. The cost is that a search in the first second or two of a turn is often `partial`, because of comments or lists. An agent about to create an asset waits once (FR-2.11), so the user should rarely notice.
 
-**D-14, the path of a comment.** The thread number is unique in the file, so the path works for every comment and does not change when a board is moved or a page is renamed. The cost is that agents cannot list the comments of one page by path.
+**D-14, the path of a comment.** The thread number is unique in the file, so the path works for every comment and does not change when a board is moved or a page is renamed. The cost is that agents cannot list the comments of one page by path. Where Penpot does not tell the page, the file says `page: not known`: without that line a model once named a wrong screen (§7.8; the line was not tried with a model).
 
 ## 9. Acceptance criteria
 

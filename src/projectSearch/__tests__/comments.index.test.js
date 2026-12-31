@@ -173,7 +173,7 @@ describe('SRS-23 AC-18, AC-15: the files under comments/', () => {
     expect(tree.entries.find((e) => e.path === '/project/comments/12.md').text).toBe(
       '# Comment 12\nid: 12   type: comment thread   source: F\nresolved: yes\npage: Checkout\nboard: Pay ment\ncomments: 2\n- Ana: first\n    resolved: no\n- Bo: zebra\n    … (text cut, 9000 characters)\n'
     )
-    expect(tree.entries.find((e) => e.path === '/project/comments/3.md').text).not.toContain('page:')
+    expect(tree.entries.find((e) => e.path === '/project/comments/3.md').text).toContain('\npage: not known\n')
     expect(vfs.glob({ pattern: '/project/comments/*.md' }).paths).toHaveLength(2)
     expect(vfs.grepFiles({ path: '/project' }).files.filter((f) => f.text.includes('zebra'))).toHaveLength(1)
     expect(vfs.recordOf('/project/comments/3.md')).toBe('project#comments')

@@ -20,8 +20,8 @@ function render(thread, sourceName) {
     `# Comment ${thread.seq}`,
     `id: ${thread.seq}   type: comment thread   source: ${oneLine(sourceName)}`,
     `resolved: ${thread.resolved ? 'yes' : 'no'}`,
-    // D-14: the page and the board only when Penpot tells them.
-    ...(thread.page === undefined ? [] : [`page: ${oneLine(thread.page)}`]),
+    // D-14: the page and the board only when Penpot tells them; said, or a model guesses the page.
+    thread.page === undefined ? 'page: not known' : `page: ${oneLine(thread.page)}`,
     ...(thread.board === undefined ? [] : [`board: ${oneLine(thread.board)}`]),
     ...(thread.old ? ['not read again in this turn: these comments are from an earlier read'] : []), // draft
     `comments: ${thread.total ?? thread.comments.length}`,
