@@ -276,9 +276,18 @@ describe('SRS-25 repair: the report on screen', () => {
     await click(button('Not a problem'))
     expect(findingOf('Broken token')).toBeUndefined()
     await click(button('Ignored (1)'))
+    container.setAttribute('role', 'dialog') // as in the panel
     await click(inside(findingOf('Broken token'), 'Restore'))
     expect($beautyFile.get().ignored).toEqual({})
     expect(inside(findingOf('Broken token'), 'Ignore')).toBeDefined()
+    expect(document.activeElement).toBe(container.querySelector('[data-focus-home]'))
+  })
+
+  it('AC-10 (FR-4.7): with no conversation open, Ask the agent says that the request waits', async () => {
+    show({ report: reportOf() })
+    await click(inside(findingOf('Broken token'), 'Ask the agent'))
+    expect(text()).toContain('Choose an agent first. The request will be in the message box.')
+    expect($draftRequest.get().text).toContain('color.gone')
   })
 })
 

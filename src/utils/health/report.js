@@ -1,7 +1,7 @@
 // SRS-25 FR-4.2, FR-4.3, FR-4.6, FR-4.9: the report of an audit, as data for the panel and as text for the agent.
 // Pure. An area that was not read in full is never healthy (model: makeReport of srs25_design_system_care.qnt).
 import { MOVE_TEXTS } from '../../assets/moveTexts';
-import { AGENT_TEXT, AREA_NAMES, FEW_REASON, HOME_UNKNOWN, LEFT_OUT, OUTSIDE_HOME, REASONS, areaText, headlineText } from '../../assets/healthTexts';
+import { AGENT_TEXT, AREA_NAMES, FEW_CONTRAST, FEW_REASON, HOME_UNKNOWN, LEFT_OUT, OUTSIDE_HOME, REASONS, areaText, headlineText } from '../../assets/healthTexts';
 import { effectOf } from '../../assets/findingTexts';
 import { WORDS } from '../../projectSearch/status';
 import { ruleName } from '../beautyRulesInfo';
@@ -120,7 +120,7 @@ export function buildReport({ ds, findings, ignored = {}, read, stopped = false 
     let state = found.length ? 'needs-work' : 'healthy';
     let reason = null;
     if (partial) [state, reason] = ['partial', partial];
-    else if (few || !hasItems(area, ds)) [state, reason] = ['nothing', few ? FEW_REASON : null];
+    else if (few || !hasItems(area, ds)) [state, reason] = ['nothing', few ? (area.id === 'contrast' ? FEW_CONTRAST : FEW_REASON) : null];
     const left = area.id === 'tokens' && !partial ? tokenCount(ds.sets) - viewedCount(ds) : 0;
     return { id: area.id, name: area.name, state, ...counts, why: reason, ...(left ? { note: LEFT_OUT(left) } : {}) };
   });

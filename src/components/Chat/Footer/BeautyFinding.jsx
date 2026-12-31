@@ -112,7 +112,7 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
             )}
             {action && !action.unavailable && <FixButton action={action} item={item} layerName={layerName} />}
             {(action?.unavailable || (!action && (isReuseRule(finding.rule) || asksAgent(finding)))) && (
-              <button type="button" className={styles.smallButton} aria-disabled={streaming} title={streaming ? 'Wait for the agent to finish' : undefined} aria-label={`Ask the agent about ${name}`} onClick={() => { if (streaming) return; if (asksAgent(finding)) askHealth(finding); else requestDraft(singleFixRequest(finding)) }}>
+              <button type="button" className={styles.smallButton} aria-disabled={streaming} title={streaming ? 'Wait for the agent to finish' : undefined} aria-label={`Ask the agent about ${name}`} onClick={() => { if (streaming) return; if (asksAgent(finding)) askHealth(finding, tell); else requestDraft(singleFixRequest(finding)) }}>
                 Ask the agent
               </button>
             )}

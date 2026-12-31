@@ -339,6 +339,7 @@ describe('SRS-15 AC-6 FR-5.6 Ask the agent to fix these', () => {
     expect(sendUserMessage).not.toHaveBeenCalled()
     expect($draftRequest.get()).toBeNull()
     expect(q('#beauty-list')).toBeNull()
+    expect(document.activeElement).toBe(ta)
   })
 
   it('SRS-24 AC-45 FR-11.7: the button names the number; over 20 it says the first 20', () => {
