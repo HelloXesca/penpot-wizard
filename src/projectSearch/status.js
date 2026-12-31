@@ -150,7 +150,7 @@ export function statusText({ status, dirty, notConnected, notConnectedTotal, lis
   const neverRead = real.filter((d) => d.unchecked && d.state === WORDS.unread);
   if (real.some((d) => d.failed && !neverRead.includes(d))) out.push('The last attempt to read it failed.');
   if (waitable.length) out.push('Search again with waitForFresh: true to wait for it.');
-  if (neverRead.length) out.push(`Could not be read, so not searched: ${neverRead.map((d) => d.name).join(', ')}. Waiting will not help.`); // draft
+  if (neverRead.length) out.push(`Could not be read, so not searched: ${neverRead.map((d) => d.name).join(', ')}. Waiting will not help; searching once with waitForFresh: true tries the check again.`); // draft
   const unchecked = real.filter((d) => d.unchecked && !neverRead.includes(d));
   if (unchecked.length) {
     const age = (m) => (m === undefined ? '' : `, checked ${m < 1 ? 'less than a minute' : `${m} minute${m === 1 ? '' : 's'}`} ago`);

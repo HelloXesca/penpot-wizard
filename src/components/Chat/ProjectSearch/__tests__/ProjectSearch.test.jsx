@@ -186,6 +186,8 @@ describe('SRS-23 FR-5.2, FR-5.3: the notices', () => {
     render(<SearchNotices notice={{ partial: ['Acme DS'], checked: [{ name: 'Acme DS', minutes: 12 }], failed: ['Kit'] }} />)
     expect(text()).toContain('This search may have missed recent changes in: Acme DS. Acme DS was last checked 12 minutes ago.')
     expect(text()).toContain('Could not be read, so not searched: Kit.')
+    render(<SearchNotices notice={{ unreadYet: ['Icons'] }} />)
+    expect(text()).toContain('Not searched yet, still being indexed: Icons.')
     render(<SearchNotices notice={{ partial: ['Acme DS'], checked: [{ name: 'Acme DS', minutes: 0 }] }} />)
     expect(text()).toContain('Acme DS was last checked less than a minute ago.')
   })

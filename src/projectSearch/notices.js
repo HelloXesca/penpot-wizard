@@ -56,11 +56,14 @@ function ofReply(searches) {
   const entries = [...dirty.values()];
   // A library that could not be read at all was not searched: it has no "recent changes" to miss.
   const failed = entries.filter((d) => d.unchecked && d.state === WORDS.unread);
-  const partial = entries.filter((d) => !failed.includes(d));
+  // Nor has one whose first read is still running.
+  const unreadYet = entries.filter((d) => d.source.startsWith('/libraries/') && d.state === WORDS.indexing);
+  const partial = entries.filter((d) => !failed.includes(d) && !unreadYet.includes(d));
   return {
     partial: partial.map((d) => d.name),
     checked: partial.filter((d) => d.checked !== undefined).map((d) => ({ name: d.name, minutes: d.checked })),
     failed: failed.map((d) => d.name),
+    unreadYet: unreadYet.map((d) => d.name),
     unconnected: [...unconnected],
     unnamed,
     unread: [...unread],
@@ -71,7 +74,7 @@ function ofReply(searches) {
 
 /**
  * @param {Array<{ id: string, role: string, hidden?: boolean, toolCalls?: object[] }>} messages
- * @returns {Map<string, { partial?: string[], checked?: {name: string, minutes: number}[], failed?: string[],
+ * @returns {Map<string, { partial?: string[], checked?: {name: string, minutes: number}[], failed?: string[], unreadYet?: string[],
  *   unconnected?: { names: string[], total: number },
  *   listsUnreadable?: true, unreadLibraries?: string[], unreadMore?: number }>} only the messages with a notice
  */
@@ -88,6 +91,7 @@ export function noticesFor(messages) {
     if (found.partial.length) notice.partial = found.partial;
     if (found.checked.length) notice.checked = found.checked;
     if (found.failed.length) notice.failed = found.failed;
+    if (found.unreadYet.length) notice.unreadYet = found.unreadYet;
     const names = found.unconnected.filter((n) => !announced.unconnected.has(n));
     if (names.length) {
       notice.unconnected = { names, total: names.length + found.unnamed };

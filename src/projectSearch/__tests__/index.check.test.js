@@ -113,7 +113,7 @@ describe('SRS-23 FR-2.8: the turn-start check', () => {
   it.each([
     ['the check fails', (s) => { s.fail = 'no' }],
     ['the library fails', (s) => { s.error = 'broken' }],
-  ])('SRS-23 D-8 case 2: never read because %s: named as not read, no card, no advice to wait', async (_name, broken) => {
+  ])('SRS-23 D-8 case 2: never read because %s: named as not read, no card, one more try', async (_name, broken) => {
     const kit = make()
     broken(kit.set)
     await kit.turn()
@@ -122,8 +122,8 @@ describe('SRS-23 FR-2.8: the turn-start check', () => {
       { source: '/libraries/Acme DS', name: 'Acme DS', state: 'not read yet', failed: true, unchecked: true },
     ])
     expect(isIndexing(found.payload)).toBe(false)
-    expect(found.message).toContain('Could not be read, so not searched: Acme DS. Waiting will not help.')
-    expect(found.message).not.toContain('waitForFresh')
+    expect(found.message).toContain('Could not be read, so not searched: Acme DS. Waiting will not help; searching once with waitForFresh: true tries the check again.')
+    expect(found.message).not.toContain('to wait for it')
     expect(found.message).not.toContain('comments')
   })
 
@@ -165,14 +165,37 @@ describe('SRS-23 FR-2.8: the turn-start check', () => {
     expect(out.payload.status).toBe('partial')
   })
 
-  it('SRS-23 FR-2.11 a search of the file alone does not try the libraries again', async () => {
+  it('SRS-23 FR-2.11 a wait for the file alone does not try a failed check again', async () => {
     const kit = make()
     kit.set.fail = 'no'
     await kit.turn()
     const before = kit.set.calls.length
+    kit.reader.add('new-one')
+    kit.index.markDirty()
     const search = kit.search({ pattern: '/project/**', waitForFresh: true })
     await tick(100)
-    await search
+    expect((await search).payload.status).toBe('complete')
+    expect(kit.set.calls).toHaveLength(before)
+  })
+
+  it('SRS-23 FR-2.11 a check that fails under a wait for the file alone is not tried again', async () => {
+    const kit = make()
+    await kit.turn()
+    const read = kit.reader.read
+    kit.reader.read = () => new Promise((resolve) => setTimeout(() => resolve(read()), 3000))
+    kit.set.delay = 1500
+    kit.set.fail = 'no'
+    kit.index.beginTurn()
+    await tick(LIMITS.checkMs)
+    const before = kit.set.calls.length
+    kit.index.markDirty()
+    let out = null
+    kit.search({ pattern: '/project/**', waitForFresh: true }).then((r) => { out = r })
+    await tick(1000) // the check has failed, the file is still being read
+    expect(out).toBeNull()
+    expect(kit.set.calls).toHaveLength(before)
+    await tick(3000)
+    expect(out.payload.status).toBe('complete')
     expect(kit.set.calls).toHaveLength(before)
   })
 

@@ -72,4 +72,9 @@ describe('SRS-23 step 3: the live reader', () => {
       await expect(reader.read(reader.refs()[0])).rejects.toThrow()
     }
   })
+
+  it('SRS-23 FR-2.4 the check passes on which file it answered about', async () => {
+    const send = async () => ({ success: true, payload: { file: { id: 'f2', name: 'F', revn: 1 }, connected: [], libraries: {} } })
+    expect(await createLiveReader({ send }).check({})).toEqual({ file: { id: 'f2' }, connected: [], libraries: {} })
+  })
 })
