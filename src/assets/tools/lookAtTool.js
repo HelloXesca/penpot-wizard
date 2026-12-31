@@ -14,6 +14,8 @@ import {
 import { drawSheet, drawSingle, getLookAtCanvasFactory, sampleColours } from '@/utils/lookAtCanvas';
 
 export const LOOK_AT_LIMIT = TURN_LIMITS.lookAts;
+// SRS-20 FR-7.6: exports of a picture with a time limit that run at the same time
+export const PICTURE_EXPORTS_AT_ONCE = 3;
 const TIMEOUT_MS = 60_000;
 const CACHE_SIZE = 16;
 const MAX_SIDE = 2048;
@@ -40,9 +42,73 @@ const step = (payload) =>
 
 const LINT_OVERLAYS = ['bounds', 'centre', 'gaps', 'findings'];
 
+const median = (list) => [...list].sort((a, b) => a - b)[(list.length - 1) >> 1];
+
+/**
+ * SRS-20 FR-7.6: one export per message, up to PICTURE_EXPORTS_AT_ONCE at a time, started in the order of `jobs`.
+ * A part starts only if a typical export (the median of those finished) would end by `deadline`, and none once
+ * `signal` is aborted (the user pressed Stop). At `deadline` the parts that have arrived are the answer; with none
+ * yet, the first to arrive is waited for: the caller's own limit covers it. When an export that ran next to others
+ * fails, it is tried again and every export from then on runs alone; if it fails alone too, that part is broken and
+ * the rest run together again, once per picture.
+ * @returns {Promise<object>} the export reply; jobs without an image in it were left out for time
+ */
+function exportInTime(jobs, deadline, signal) {
+  return new Promise((resolve) => {
+    const queue = [...jobs];
+    const images = [];
+    const times = [];
+    const failed = new Set(); // jobs that failed next to others
+    let atOnce = PICTURE_EXPORTS_AT_ONCE;
+    let falls = 0; // times the exports went back to one at a time
+    let running = 0;
+    let done = false;
+    let timer = null;
+    const finish = () => {
+      done = true;
+      clearTimeout(timer);
+      resolve({ success: true, payload: { images } });
+    };
+    const arrived = () => images.some((im) => !im.error);
+    const start = async (job) => {
+      const t = Date.now();
+      const shared = atOnce > 1 && jobs.length > 1;
+      running += 1;
+      const res = await step({ step: 'export', exports: [job] });
+      running -= 1;
+      if (done) return;
+      const image = (res.success && res.payload?.images?.[0]) || { ...job, error: (!res.success && res.message) || 'Penpot returned no image' };
+      if (image.error && shared) {
+        if (atOnce > 1) falls += 1;
+        atOnce = 1;
+        failed.add(job);
+        queue.push(job);
+        queue.sort((a, b) => jobs.indexOf(a) - jobs.indexOf(b));
+      } else {
+        images.push(image);
+        if (!image.error) times.push(Date.now() - t);
+        else if (failed.has(job) && falls < 2) atOnce = PICTURE_EXPORTS_AT_ONCE;
+      }
+      if (Date.now() >= deadline && arrived()) finish();
+      else next();
+    };
+    function next() {
+      while (queue.length && running < atOnce) {
+        const left = deadline - Date.now();
+        if (signal?.aborted || left <= 0 || (times.length && median(times) > left)) break;
+        start(queue.shift());
+      }
+      if (!running) finish();
+    }
+    timer = setTimeout(() => { if (arrived()) finish(); }, Math.max(0, deadline - Date.now()));
+    next();
+  });
+}
+
 /**
  * The picture (or, with `textOnly`, only the text) for 1 to 6 shapes. No budget and no cache: the tool wraps it, and the
- * review round (FR-21.10) calls it directly with overlays ['findings'] and `findingKeys`.
+ * review round (FR-21.10) calls it directly with overlays ['findings'] and `findingKeys`. With `deadline` (ms since
+ * 1970) the picture holds the parts exported by then and `missing` names the others (SRS-20 FR-7.6).
  */
 export async function makeLookAtPicture(input, opts = {}) {
   try {
@@ -52,7 +118,7 @@ export async function makeLookAtPicture(input, opts = {}) {
   }
 }
 
-async function pictureOf(input, { textOnly = false, findingKeys = null, frame = null } = {}) {
+async function pictureOf(input, { textOnly = false, findingKeys = null, frame = null, deadline = null, signal = null } = {}) {
   const shapeIds = [...new Set(input?.shapeIds ?? [])];
   const context = input?.context ?? 'surroundings';
   const overlays = input?.overlays ?? [];
@@ -98,7 +164,8 @@ async function pictureOf(input, { textOnly = false, findingKeys = null, frame = 
 
   const jobs = new Map();
   for (const c of cells) if (!c.error) jobs.set(`${c.target.id}@${c.view.scale}`, { id: c.target.id, scale: c.view.scale });
-  const exported = await step({ step: 'export', exports: [...jobs.values()] });
+  const exports = [...jobs.values()];
+  const exported = deadline === null ? await step({ step: 'export', exports }) : await exportInTime(exports, deadline, signal);
   if (!exported?.success) return fail(exported?.message || 'Could not export the shapes');
   const factory = getLookAtCanvasFactory();
   const images = new Map();
@@ -116,9 +183,15 @@ async function pictureOf(input, { textOnly = false, findingKeys = null, frame = 
     }
   }
 
+  // parts left out for time are not drawn: they are named instead
+  const late = (c) => deadline !== null && !c.error && !images.has(`${c.target.id}@${c.view.scale}`);
+  const missing = cells.filter(late).map((c) => c.name);
+  const shown = cells.filter((c) => !late(c));
+  if (missing.length && !shown.some((c) => !c.error)) return fail('Penpot took too long to export', { timedOut: true });
+
   const plans = [];
   const drawn = [];
-  for (const c of cells) {
+  for (const c of shown) {
     const im = c.error ? null : images.get(`${c.target.id}@${c.view.scale}`);
     if (im?.error) c.error = im.error;
     if (c.error) {
@@ -135,28 +208,29 @@ async function pictureOf(input, { textOnly = false, findingKeys = null, frame = 
     plans.push(plan);
     drawn.push({ plan, image: im.decoded });
   }
-  if (!plans.some(Boolean)) return fail(`Penpot returned no image (${cells.map((c) => c.error).filter(Boolean).join('; ')})`);
+  if (!plans.some(Boolean)) return fail(`Penpot returned no image (${shown.map((c) => c.error).filter(Boolean).join('; ')})`);
 
   let canvas;
   if (!sheet) {
-    const f = findings.filter((x) => cells[0].lint?.findingKeys?.includes(x.key));
+    const f = findings.filter((x) => shown[0].lint?.findingKeys?.includes(x.key));
     const legend = overlays.includes('findings') ? f.map((x) => `${x.n} [${x.key}] ${x.rule}: ${x.message}`.slice(0, 110)).slice(0, 8) : [];
     const fits = plans[0].height + legend.length * 16 + 8 <= MAX_SIDE;
     canvas = drawSingle({ plan: plans[0], image: drawn[0].image, legend: fits ? legend : [] }, factory);
   } else {
     canvas = drawSheet({
-      layout: sheetLayout(cells.length),
-      cells: cells.map((c, i) => ({ plan: plans[i], image: drawn[i]?.image, label: cellLabel({ name: c.name, path: c.path, scale: c.error ? null : c.view?.scale }) })),
+      layout: sheetLayout(shown.length),
+      cells: shown.map((c, i) => ({ plan: plans[i], image: drawn[i]?.image, label: cellLabel({ name: c.name, path: c.path, scale: c.error ? null : c.view?.scale }) })),
     }, factory);
   }
   const base64 = canvas.toBase64();
-  const text = textPart({ ...textArgs, plans });
+  const text = textPart({ ...textArgs, cells: shown, plans });
   const imageBytes = Math.floor((base64.length * 3) / 4) - (base64.match(/=*$/)[0].length);
   const allNotes = [...notes, ...plans.flatMap((p) => p?.notes ?? [])];
   return {
     ok: true, base64, mediaType: 'image/png', width: canvas.width, height: canvas.height, text, notes: allNotes,
-    view: sheet || !plans[0] ? null : { scale: plans[0].scale, crop: plans[0].crop, box: cells[0].box },
-    summary: summaryOf(cells, plans, [...new Set(plans.flatMap((p) => p?.overlaysDrawn ?? []))], allNotes, imageBytes, text, canvas),
+    ...(missing.length ? { missing } : {}),
+    view: sheet || !plans[0] ? null : { scale: plans[0].scale, crop: plans[0].crop, box: shown[0].box },
+    summary: summaryOf(shown, plans, [...new Set(plans.flatMap((p) => p?.overlaysDrawn ?? []))], allNotes, imageBytes, text, canvas),
   };
 }
 
