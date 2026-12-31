@@ -1,18 +1,99 @@
 /**
- * SRS-23 FR-1.9, package B (plan 3.2 B2): the screens of the open file, page by page. Not built yet:
- * while BUILT is false the live reader gives no screens record.
+ * SRS-23 FR-1.9, package B (plan 3.2 B2): the screens of the open file, page by page.
+ *
+ * A read takes several messages, so the file may change between them. When the revision number, the
+ * list of pages or the layers of a page differ, or a write is running, the result says `writing`, and
+ * the index keeps the screens out of date. A change the user makes is seen here only once Penpot has
+ * saved it (FR-2.3); the save then marks the screens again.
  *
  * @typedef {{ name: string, type: string, depth: number, text?: string, cut?: number }} Node
  * @typedef {{ id: string, name: string, boards: { id: string, name: string, nodes: Node[] }[], loose: Node[] }} Page
  */
-export const BUILT = false;
+export const BUILT = true;
+
+/** Layers read per file (plan 3.2 Q-8): what is over it is said, as "read in part only". */
+export const MAX_LAYERS = 20000;
+export const PAGE_NODES = 4000;
+/** As LIMITS.screensReadMs of index.js: past it the index has given this read up. */
+const READ_MS = 60000;
+
+const listOf = (reply) => JSON.stringify(reply.pages.map((p) => [p.id, p.name, p.top ?? null, p.error ?? null]));
 
 /**
- * @param {(payload: object) => Promise<object>} _ask a read of the plugin: { part: 'pages' } or
- *   { part: 'screens', pageId, from, maxNodes }; it gives the reply's payload or throws
- * @param {(p: { done: number, total?: number }) => void} [_onProgress] pages read
+ * @param {(payload: object) => Promise<object>} ask a read of the plugin: { part: 'pages' } or
+ *   { part: 'screens', pageId, from, maxNodes, limit }; it gives the reply's payload or throws
+ * @param {(p: { done: number, total?: number }) => void} [onProgress] pages read
  * @returns {Promise<{ pages: Page[], revn?: number, truncated?: ['screens'], writing?: true }>}
  */
-export async function readScreens(_ask, _onProgress) {
-  throw new Error('not built');
+export async function readScreens(ask, onProgress = () => {}) {
+  const started = Date.now();
+  const first = await ask({ part: 'pages' });
+  const total = first.pages.length;
+  const revn = first.file?.revn;
+  let changed = false;
+  let inPart = false;
+  let layers = 0;
+  const note = (reply) => {
+    if (reply.writing || reply.file?.revn !== revn || reply.file?.id !== first.file?.id) changed = true;
+  };
+  note(first);
+
+  const pages = [];
+  for (const [done, { id, name, top, error }] of first.pages.entries()) {
+    const page = { id, name, boards: [], loose: [] };
+    pages.push(page);
+    // Per page: a duplicated page may hold layers with the same ids.
+    const seen = new Set();
+    onProgress({ done, total });
+    if (error) {
+      inPart = true;
+      continue;
+    }
+    let from = 0;
+    while (from !== null) {
+      const limit = MAX_LAYERS - layers;
+      if (limit <= 0) {
+        if (top > from) inPart = true;
+        break;
+      }
+      if (Date.now() - started > READ_MS) throw new Error('reading the screens took too long');
+      const reply = await ask({ part: 'screens', pageId: id, from, maxNodes: Math.min(PAGE_NODES, limit), limit });
+      note(reply);
+      if (reply.gone) {
+        changed = true;
+        break;
+      }
+      if (reply.error) {
+        inPart = true;
+        break;
+      }
+      if (reply.top !== top) changed = true;
+      if (reply.lost || reply.capped) inPart = true;
+      for (const item of reply.items) {
+        // A board that moved between two messages can come twice.
+        if (seen.has(item.id)) {
+          changed = true;
+          continue;
+        }
+        seen.add(item.id);
+        layers += item.nodes.length;
+        if (item.nodes.some((n) => n.cut)) inPart = true;
+        if (item.board) page.boards.push({ id: item.id, name: item.name, nodes: item.nodes.slice(1) });
+        else for (const node of item.nodes) page.loose.push(node);
+      }
+      if (reply.next !== null && !(reply.next > from)) throw new Error('the plugin did not move on');
+      from = reply.next;
+    }
+  }
+  if (total) onProgress({ done: total, total });
+
+  const last = await ask({ part: 'pages' });
+  note(last);
+  if (listOf(last) !== listOf(first)) changed = true;
+  return {
+    pages,
+    ...(typeof revn === 'number' ? { revn } : {}),
+    ...(inPart ? { truncated: ['screens'] } : {}),
+    ...(changed ? { writing: true } : {}),
+  };
 }

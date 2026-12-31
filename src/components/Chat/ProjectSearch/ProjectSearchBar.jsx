@@ -26,6 +26,19 @@ function focusBack() {
 
 const nameOf = (source) => (source.kind === 'file' ? PROGRESS_TEXTS.thisFile : source.name)
 
+/** The records of the open file share one line: the first one given (assets, then screens) speaks for it. */
+function perFile(sources) {
+  const lines = new Map()
+  for (const s of sources) {
+    const file = s.kind === 'file' ? 'file' : s.key
+    if (!lines.has(file)) lines.set(file, [])
+    lines.get(file).push(s)
+  }
+  return [...lines.values()]
+}
+
+const lineOf = (s) => (s.part === 'screens' ? PROGRESS_TEXTS.pages : PROGRESS_TEXTS.indexing)(nameOf(s), s.progress)
+
 /**
  * SRS-23 FR-5.1, FR-5.4: above the message box, the privacy text (once) and the progress or failure
  * of the first index build. `covered`: a panel lies over the chat, so nothing here is seen.
@@ -95,9 +108,9 @@ function PrivacyNotice({ covered }) {
 /** Short catch-ups after an edit show nothing. */
 function Progress() {
   const { sources } = useStore($projectIndex)
-  const building = sources.filter((s) => s.phase === 'indexing' && !s.indexed)
+  const building = perFile(sources.filter((s) => s.phase === 'indexing' && !s.indexed))
   // while a retry is pending there is nothing for the user to do
-  const failed = sources.filter((s) => s.phase === 'failed' && !s.retrying)
+  const failed = perFile(sources.filter((s) => s.phase === 'failed' && !s.retrying))
   const busy = building.length > 0
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -113,29 +126,32 @@ function Progress() {
     <div className={styles.status} id={STATUS_ID} tabIndex={-1}>
       {/* always present, so that a screen reader announces what appears in it */}
       <div role="status">
-        {busy && slow && building.map((s) => (
-          <p key={s.key} className={styles.progress}>{PROGRESS_TEXTS.indexing(nameOf(s), s.progress)}</p>
+        {busy && slow && building.map(([s]) => (
+          <p key={s.key} className={styles.progress}>{lineOf(s)}</p>
         ))}
-        {failed.map((s) => (
+        {failed.map(([s]) => (
           <p key={s.key} className={styles.progress}>
             {s.indexed ? PROGRESS_TEXTS.failedAgain(nameOf(s)) : PROGRESS_TEXTS.failed(nameOf(s))}
           </p>
         ))}
       </div>
-      {failed.map((s) => (
-        <button
-          key={s.key}
-          type="button"
-          className={styles.button}
-          aria-label={`${PROGRESS_TEXTS.retry}: ${nameOf(s)}`}
-          onClick={() => {
-            retryIndex(s.key)
-            focusBack()
-          }}
-        >
-          {PROGRESS_TEXTS.retry}
-        </button>
-      ))}
+      {failed.map((records) => {
+        const [s] = records
+        return (
+          <button
+            key={s.key}
+            type="button"
+            className={styles.button}
+            aria-label={`${PROGRESS_TEXTS.retry}: ${nameOf(s)}`}
+            onClick={() => {
+              records.forEach((r) => retryIndex(r.key))
+              focusBack()
+            }}
+          >
+            {PROGRESS_TEXTS.retry}
+          </button>
+        )
+      })}
     </div>
   )
 }

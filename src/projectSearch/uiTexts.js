@@ -33,6 +33,10 @@ export const PROGRESS_TEXTS = Object.freeze({
     progress?.total
       ? `Indexing ${name}: ${progress.done} of ${progress.total} items. You can keep working.` // draft, owner's review
       : `Indexing ${name}. You can keep working.`, // draft, owner's review
+  pages: (name, progress) =>
+    progress?.total
+      ? `Indexing ${name}: page ${Math.min(progress.done + 1, progress.total)} of ${progress.total}. You can keep working.` // draft, owner's review
+      : `Indexing ${name}. You can keep working.`, // draft, owner's review
   failed: (name) => `${capital(name)} could not be indexed, so searches of it are incomplete.`, // draft, owner's review
   failedAgain: (name) => `${capital(name)} could not be indexed again, so searches of it may miss recent changes.`, // draft, owner's review
   retry: 'Try again', // draft, owner's review

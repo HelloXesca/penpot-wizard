@@ -7,12 +7,13 @@ import { libraryChecks } from './srs23Library.js';
 import { searchChecks } from './srs23Search.js';
 import { indexChecks } from './srs23Index.js';
 import { scaleChecks } from './srs23Scale.js';
+import { screenChecks } from './srs23Screens.js';
 
-export const SRS23_GROUPS = Object.freeze(['srs23-signals', 'srs23-reads', 'srs23-person-local', 'srs23-person-remote', 'srs23-lib-watch', 'srs23-lib-writer', 'srs23-search', 'srs23-index', 'srs23-scale']);
+export const SRS23_GROUPS = Object.freeze(['srs23-signals', 'srs23-reads', 'srs23-person-local', 'srs23-person-remote', 'srs23-lib-watch', 'srs23-lib-writer', 'srs23-search', 'srs23-index', 'srs23-scale', 'srs23-screens']);
 
 export function addSrs23Checks(add) {
   const check = (group, id, ac, name, run, timeoutMs) => add(group, id, ac, name, run, { timeoutMs });
-  const [signals, reads, local, remote, watch, writer, search, index, scale] = SRS23_GROUPS;
+  const [signals, reads, local, remote, watch, writer, search, index, scale, screens] = SRS23_GROUPS;
 
   check(signals, 'SIG-control-none', 'SRS-23 T-1', 'no change: saves and revn over 8 s', signalChecks.control, 120000);
   check(signals, 'SIG-script', 'SRS-23 T-1/T-2', 'signals after scripts: no change, create, rename, move', signalChecks.script, 300000);
@@ -61,4 +62,12 @@ export function addSrs23Checks(add) {
   check(scale, 'SCALE-screens-make', 'SRS-23 AC-2', 'adds boards of 100 layers on 4 pages up to args.target (default 2000)', scaleChecks.screensMake, 1500000);
   check(scale, 'SCALE-screens-read', 'SRS-23 AC-2/NFR-2', 'reading, rendering and searching the screens', scaleChecks.screensRead, 900000);
   check(scale, 'SCALE-library-check', 'SRS-23 AC-2/FR-2.8', 'connected list and hash of each connected library', scaleChecks.libraryCheck, 600000);
+
+  check(screens, 'SCREENS-build', 'SRS-23 AC-2/AC-13', 'first read of the screens: time, pages counted up, longest slice', screenChecks.build, 600000);
+  check(screens, 'SCREENS-search', 'SRS-23 AC-15/AC-18', 'paths open; layer names and texts are found', screenChecks.search, 900000);
+  check(screens, 'SCREENS-catch-up', 'SRS-23 AC-2/AC-3', 'partial after a write, then found (draws and removes a marker shape)', screenChecks.catchUp, 600000);
+  check(screens, 'SCREENS-other-page', 'SRS-23 AC-3', 'a shape drawn on a page that is not open is found', screenChecks.otherPage, 600000);
+  check(screens, 'SCREENS-during-read', 'SRS-23 AC-3', 'a write between two messages of a read (draws and removes a marker shape)', screenChecks.duringRead, 600000);
+  check(screens, 'SCREENS-idle', 'SRS-23 FR-2.5', 'no screen is read while nobody needs it (draws and removes a marker shape)', screenChecks.idle, 600000);
+  check(screens, 'SCREENS-read-only', 'SRS-23 AC-8', 'reading the screens changes nothing', screenChecks.readOnly, 600000);
 }
