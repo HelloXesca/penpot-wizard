@@ -450,8 +450,10 @@ describe('dsMoveStore: rollbacks, races and refusals', () => {
     expect(state().state).toBe('done')
   })
 
-  it.each([['a turn', () => $streamingMessage.set({ isStreaming: true })], ['Stop', () => stopRun()]])(
-    'AC-13 (FR-5.8): after %s no home board is made', async (_name, end) => {
+  it.each([
+    ['a turn', () => $streamingMessage.set({ isStreaming: true }), 'Stopped: the agent started working. 0 of 3 moved.'],
+    ['Stop', () => stopRun(), 'Stopped. 0 of 3 moved.'],
+  ])('AC-13 (FR-5.8): after %s no home board is made', async (_name, end, said) => {
       const s = scene()
       s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', JSON.stringify({ v: 1, home: 'default' }))
       s.f.penpot.currentFile.pages[0].name = 'Design system'
@@ -459,7 +461,7 @@ describe('dsMoveStore: rollbacks, races and refusals', () => {
       await makePlan()
       hook = async (type, payload) => { if (type === T.READ_DS && payload.part === 'units' && !payload.ids.length) end() }
       await run()
-      expect(text()).toMatch(/^Stopped.*0 of 3 moved\.$/)
+      expect(text()).toBe(said)
       expect(sent(T.MOVE_BOARD)).toEqual([])
       expect(s.f.penpot.currentPage.findShapes({ name: 'COMPONENTS' })).toEqual([])
     })
