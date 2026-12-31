@@ -6,7 +6,7 @@ import { effectOf, IMPACT_TEXT } from '../assets/findingTexts';
 import { highFirst } from './judgeImpact';
 import { askLabel } from '../assets/reviewTexts';
 import { LEVELS } from './guardrailRules';
-import { LEVEL_WORD, lintLevel, routes, routeRequest } from './guardrailRouting';
+import { LEVEL_WORD, lintLevel, routes, routeRequest, routeShow } from './guardrailRouting';
 
 export const SUGGESTION_MAX = 15;
 export const SUGGESTION_MAX_CHARS = 5000;
@@ -60,6 +60,24 @@ export function turnChecks(f, context) {
     : notAllMade; // FR-21.2 fallback
   const isTouched = isUnitLevel(f) ? created.has(f.owner?.id) : ids.some((id) => touched.has(id));
   return { inBaseline, touched: isTouched };
+}
+
+export const REUSE_LINE_RULES = ['R-1', 'R-3', 'R-5'];
+
+/**
+ * SRS-26 FR-4.3: what a turn left that does not use the library: new findings on layers the agent touched, of the
+ * rules with "Show me" on (R-3 only when it is strong, a Warning). Without the turn's context nothing is counted.
+ * `shows` is a test option (routeShow).
+ */
+export function reuseLeft(findings, { v2, ignored = {}, dismissed = {}, context = null, shows = routeShow } = {}) {
+  if (!context) return [];
+  return findings.filter((f) => {
+    const level = lintLevel(f);
+    if (!REUSE_LINE_RULES.includes(f.rule) || (f.rule === 'R-3' && level !== 'warning')) return false;
+    if (!shows(v2, f.rule, level) || ignored[f.key] || dismissed[f.key]) return false;
+    const t = turnChecks(f, context);
+    return !t.inBaseline && t.touched;
+  });
 }
 
 /**

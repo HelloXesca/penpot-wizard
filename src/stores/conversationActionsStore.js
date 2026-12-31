@@ -66,6 +66,7 @@ import { isSkillToolId } from '@/skills/toolIds';
 import { resetTurnBudget } from './turnBudget';
 import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, commitReview, makeReviewPicture, rootTurnIdFor } from './beautyReview';
 import { triggerLint } from './beautyLintStore';
+import { noteReuseLeft } from './reuseLineStore';
 import { guardrailPictureFor, missingLine } from '@/utils/guardrailPicture';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { UsageRecorder, recordBackgroundTextCall } from '@/utils/usageRecorder';
@@ -654,23 +655,31 @@ async function runUserTurn(text, hidden) {
   } catch {
     review = null;
   }
+  // SRS-26 FR-4.3: a turn that ended well and was not stopped may get the line under its reply
+  const noteLeft = async (outcome) => {
+    if (outcome === 'done' && !isUserStopRequested()) await noteReuseLeft({ conversationId: run.conversationId });
+  };
   if (!review) {
+    await noteLeft(run.outcome);
     triggerLint(); // the row's lint, held back by the probe while the turn and the decision ran
     return run;
   }
   // A message sent, a conversation or an agent change in the gap cancels the review (A-11).
   if (currentTurn || isStreaming() || $activeConversationId.get() !== run.conversationId || $activeAgent.get() !== directorId) {
     cancelReview({ turnId: run.turnId });
+    await noteLeft(run.outcome);
     triggerLint();
     return run;
   }
   commitReview({ turnId: run.turnId }); // from here the round is counted and its keys are given
+  let reviewRun = null;
   try {
-    await addMessageAndStreamResponse('system', review.text, true, {
+    reviewRun = await addMessageAndStreamResponse('system', review.text, true, {
       rootTurnId: run.turnId, level: run.turn.level, modelId: run.turn.modelId, ...review,
     });
   } finally {
     endReviewTurn({ turnId: run.turnId });
+    await noteLeft(reviewRun?.outcome);
     triggerLint();
   }
   return run;

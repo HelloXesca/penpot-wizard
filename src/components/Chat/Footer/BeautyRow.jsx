@@ -5,6 +5,7 @@ import { $guardrailsV2 } from '@/stores/settingsStore'
 import { showListEnabled } from '@/utils/guardrailRouting'
 import { isStandaloneMode } from '@/utils/standaloneUtils'
 import { PAGE } from '@/assets/reviewTexts'
+import { $pageCheckRequest } from '@/stores/reuseLineStore'
 import BeautyList from './BeautyList'
 import { useAiBox } from './useAiBox'
 import styles from './BeautyRow.module.css'
@@ -17,6 +18,7 @@ function BeautyRow({ focusMessageBox }) {
   const v2 = useStore($guardrailsV2)
   const box = useAiBox()
   const [open, setOpen] = useState(false)
+  const [asked, setAsked] = useState(null) // SRS-26 FR-4.3: what the line under a reply wants to see
   const rowRef = useRef(null)
   const buttonRef = useRef(null)
   const listRef = useRef(null)
@@ -32,9 +34,21 @@ function BeautyRow({ focusMessageBox }) {
       if (rowRef.current && !rowRef.current.contains(e.target)) setOpen(false)
     }
     document.addEventListener('mousedown', onDown)
-    listRef.current?.querySelector('button, input')?.focus()
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
+
+  useEffect(() => $pageCheckRequest.listen((request) => {
+    setAsked(request)
+    setOpen(true)
+  }), [])
+
+  useEffect(() => {
+    if (!open) return
+    const list = listRef.current
+    const first = asked && [...list?.querySelectorAll('[data-keys]') ?? []]
+      .find((el) => el.dataset.keys.split(' ').some((k) => asked.keys.includes(k)))
+    ;(first ?? list)?.querySelector('button, input')?.focus()
+  }, [open, asked])
 
   // SRS-24 FR-11.1: the row needs a lint rule with Show me
   if (!showListEnabled(v2) || isStandaloneMode) return null
@@ -64,7 +78,7 @@ function BeautyRow({ focusMessageBox }) {
       aria-controls="beauty-list"
       aria-label={PAGE.openList(text)}
       title={text}
-      onClick={() => setOpen(!open)}
+      onClick={() => { setAsked(null); setOpen(!open) }}
     >
       {text}
     </button>
@@ -108,7 +122,9 @@ function BeautyRow({ focusMessageBox }) {
       {content}
       {open && listable && (
         <BeautyList
+          key={asked?.n ?? 0}
           ref={listRef}
+          focusKeys={asked?.keys}
           onClose={close}
           onAsk={() => { setOpen(false); focusMessageBox?.() }}
           // the card takes the focus, so it is not moved back to the row

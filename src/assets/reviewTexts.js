@@ -78,6 +78,13 @@ export const askLabel = (total, listed, max) => {
 
 const where = (selection, pageName) => (selection ? 'your selection' : pageName || 'this page');
 
+/** SRS-26 FR-4.3: the line under a reply. The singular is a draft (D-4.3-3). */
+export const REUSE_LINE = {
+  text: (n) => (n === 1 ? 'This reply left 1 part that does not use your library.' : `This reply left ${n} parts that do not use your library.`),
+  open: 'Open Page check',
+  close: 'Dismiss',
+};
+
 export const PAGE = {
   name: 'Page check',
   row: ({ counts, selection, pageName, cut }) => (selection

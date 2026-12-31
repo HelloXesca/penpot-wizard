@@ -14,6 +14,9 @@ Object.defineProperty(globalThis, 'localStorage', { value: new MemoryStorage(), 
 
 // The fake agent streams until its abort signal fires, unless `behave` returns first.
 let behave = null
+let finish = false // the reply ends by itself
+const noted = vi.hoisted(() => vi.fn())
+vi.mock('@/stores/reuseLineStore', () => ({ noteReuseLeft: noted }))
 const signals = []
 vi.mock('@/stores/agentsStore', async () => {
   const { atom } = await import('nanostores')
@@ -26,6 +29,7 @@ vi.mock('@/stores/agentsStore', async () => {
         return {
           fullStream: (async function* () {
             yield { type: 'text-delta', text: 'working' }
+            if (finish) return
             await new Promise((resolve, reject) => {
               if (abortSignal.aborted) return reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
               abortSignal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))
@@ -77,6 +81,8 @@ const turnTypes = () => pluginCalls.filter((c) => /^TURN_/.test(c.type)).map((c)
 beforeEach(() => {
   localStorage.clear()
   behave = null
+  finish = false
+  noted.mockClear()
   signals.length = 0
   added.length = 0
   pluginCalls.length = 0
@@ -110,6 +116,24 @@ describe('PYA VULN-003: Cancel Message stops the turn', () => {
     await turn
     expect(signals[0].aborted).toBe(true)
     expect(isStreaming()).toBe(false)
+  })
+})
+
+describe('SRS-26 FR-4.3: the line under a reply', () => {
+  it('AC-15: a turn that was stopped or failed gets no line', async () => {
+    const stopped = sendUserMessage('one')
+    await vi.waitFor(() => expect(signals).toHaveLength(1))
+    requestUserStop()
+    await stopped
+    behave = () => { throw new Error('boom') }
+    await sendUserMessage('two')
+    expect(noted).not.toHaveBeenCalled()
+  })
+
+  it('AC-15: a turn that ended well asks what was left', async () => {
+    finish = true
+    await sendUserMessage('three')
+    expect(noted).toHaveBeenCalledWith({ conversationId: 'conv' })
   })
 })
 

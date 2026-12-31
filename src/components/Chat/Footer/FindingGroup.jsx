@@ -56,7 +56,7 @@ function FindingGroup({ group, mode = 'open' }) {
   const ask = v.ignoreOnPage ? PAGE.ignoreOnPageAsk : PAGE.ignoreGroupAsk
 
   return (
-    <li className={styles.finding} data-testid="beauty-group" ref={item}>
+    <li className={styles.finding} data-testid="beauty-group" data-keys={group.findings.map((f) => f.key).join(' ')} ref={item}>
       <div className={styles.findingTop}>
         <Icon className={`${styles.icon} ${tone}`} aria-hidden="true" />
         <span>{v.title}</span>

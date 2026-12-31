@@ -1,6 +1,7 @@
 // SRS-26 part 3: what the agent is told about a Reuse finding.
 import { describe, it, expect } from 'vitest'
-import { buildFixRequest, eligibleSuggestions, fixRequestCards, formatCheckBlock, formatSuggestionsBlock, LINE_MAX_CHARS } from '../beautySuggestions'
+import { buildFixRequest, eligibleSuggestions, fixRequestCards, formatCheckBlock, formatSuggestionsBlock, LINE_MAX_CHARS, reuseLeft } from '../beautySuggestions'
+import { effectiveIgnored, groupIgnoreKey } from '../reuseIgnore'
 import { v2Old } from '@/stores/__tests__/guardrailsTestKit'
 
 const V2 = v2Old(null)
@@ -52,5 +53,33 @@ describe('SRS-26 Reuse findings for the agent', () => {
     const context = { baseline: { status: 'ok', keys: [] }, createdIds: [], touchedIds: ['s1'] }
     expect(eligibleSuggestions([reuse(1)], { v2: V2, context }).eligible).toHaveLength(1)
     expect(eligibleSuggestions([reuse(1)], { v2: V2, column: 'end', context }).eligible).toEqual([])
+  })
+})
+
+describe('SRS-26 FR-4.3 what a reply left', () => {
+  const found = (n, extra = {}) => reuse(n, extra)
+  const context = { touchedIds: ['s1', 's2', 's3', 's4', 's5'], createdIds: ['s1', 's2', 's3', 's4', 's5'], baseline: { status: 'ok', keys: ['k5'] } }
+  const count = (findings, over = {}) => reuseLeft(findings, { v2: V2, context, ...over }).map((f) => f.key)
+
+  it('AC-15 (FR-4.3): the count is of new R-1, strong R-3 and R-5 findings on layers the agent touched', () => {
+    const list = [found(1), found(2, { rule: 'R-3' }), found(3, { rule: 'R-5' }), found(4, { rule: 'R-3', level: 'hint' })]
+    expect(count(list, { shows: () => true })).toEqual(['k1', 'k2', 'k3'])
+    expect(count([found(1)])).toEqual(['k1'])
+  })
+
+  it('AC-15: a finding of the baseline, one on a layer the agent did not touch, an ignored one, one hidden by a group entry and one of another rule are not counted', () => {
+    const list = [found(1), found(2), found(5), found(9), { ...low, key: 'k3', shapes: [{ id: 's3' }] }]
+    const group = groupIgnoreKey({ rule: 'R-1', level: 'warning', asset, pageId: 'p' })
+    expect(count(list, { ignored: { k2: {} } })).toEqual(['k1'])
+    expect(count(list, { dismissed: { k1: {} } })).toEqual(['k2'])
+    expect(count(list, { ignored: effectiveIgnored({ [group]: { reason: 'hide' } }, list, 'p') })).toEqual([])
+  })
+
+  it('AC-15: with Show me off for a rule its findings are not counted', () => {
+    expect(count([found(1)], { v2: { ...V2, rules: { ...V2.rules, 'R-1': { warning: { show: false } } } } })).toEqual([])
+  })
+
+  it('AC-15: without the turn\'s context nothing is counted', () => {
+    expect(count([found(1)], { context: null })).toEqual([])
   })
 })

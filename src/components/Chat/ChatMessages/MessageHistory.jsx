@@ -1,6 +1,8 @@
 import { memo, useMemo } from 'react'
+import { useStore } from '@nanostores/react'
 import MessageItem from './MessageItem'
 import { noticesFor } from '@/projectSearch/notices'
+import { $reuseLines } from '@/stores/reuseLineStore'
 
 /**
  * MessageHistory Component (V2)
@@ -11,10 +13,11 @@ import { noticesFor } from '@/projectSearch/notices'
 const MessageHistory = memo(({ messages }) => {
   // SRS-23 FR-5.2, FR-5.3: what each reply's searches missed
   const notices = useMemo(() => noticesFor(messages), [messages])
+  const lines = useStore($reuseLines) // SRS-26 FR-4.3
   return (
     <>
       {messages.map((message) => (
-        <MessageItem key={message.id} message={message} notice={notices.get(message.id)} />
+        <MessageItem key={message.id} message={message} notice={notices.get(message.id)} line={lines[message.id]} />
       ))}
     </>
   )

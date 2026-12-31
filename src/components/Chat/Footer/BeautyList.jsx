@@ -18,7 +18,7 @@ import { useAiBox } from './useAiBox'
 import styles from './BeautyRow.module.css'
 
 /** SRS-15 FR-5.2 to FR-5.6: the findings list above the row. */
-const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown, onAsk, onShowInChat }, ref) {
+const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown, onAsk, onShowInChat, focusKeys }, ref) {
   const lint = useStore($beautyLint)
   const view = useStore($beautyView)
   const streaming = useStore($isStreaming)
@@ -44,6 +44,10 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
     showInChat(id)
     onShowInChat?.()
   }
+
+  // SRS-26 FR-4.3: the hints are open when the first finding asked for is one of them
+  const wanted = (items) => !!focusKeys && items.some((f) => focusKeys.includes(f.key))
+  const hintAsked = wanted(view.hints) && !wanted(view.issues) && !wanted(view.warnings)
 
   const empty = view.issues.length + view.warnings.length + view.hints.length === 0
   const truncated = view.scope.truncated === 'cap' || view.scope.truncated === 'time'
@@ -82,7 +86,7 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
           {view.issues.length > 0 && <Section title="Issues" items={view.issues} />}
           {view.warnings.length > 0 && <Section title="Warnings" items={view.warnings} />}
           {view.hints.length > 0 && (
-            <Collapsible label={`Show ${view.hints.length} ${view.hints.length === 1 ? 'hint' : 'hints'}`} hideLabel="Hide hints">
+            <Collapsible label={`Show ${view.hints.length} ${view.hints.length === 1 ? 'hint' : 'hints'}`} hideLabel="Hide hints" startOpen={hintAsked}>
               <Section title="Hints" items={view.hints} />
             </Collapsible>
           )}

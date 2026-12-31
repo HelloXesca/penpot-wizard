@@ -74,7 +74,7 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
   }
 
   return (
-    <li className={styles.finding} data-testid="beauty-finding" ref={item}>
+    <li className={styles.finding} data-testid="beauty-finding" data-keys={finding.key} ref={item}>
       <div className={styles.findingTop}>
         <Icon className={`${styles.icon} ${tone}`} aria-hidden="true" />
         <span>{name}</span>
