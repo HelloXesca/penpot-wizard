@@ -79,6 +79,31 @@ function noteRefusal(annotation) {
 
 const fullName = (c) => (c.path ? `${c.path} / ${c.name}` : c.name);
 
+/** SRS-26 FR-6.4: said when another component has this name. It never blocks or fails. */
+function sameName(comp) {
+  const full = fullName(comp);
+  let libs = [local()];
+  try {
+    libs = [local(), ...connectedLibraries()];
+  } catch {
+    // only this file is compared then
+  }
+  for (const lib of libs) {
+    try {
+      const hit = lib && allComponents(lib).find((c) => c.id !== comp.id && fullName(c) === full);
+      if (hit) {
+        return {
+          note: ` A component with this name exists: ${full} (${lib.name}). Use place-component if it fits.`,
+          ids: { sameName: { componentId: hit.id, libraryId: lib.id } },
+        };
+      }
+    } catch {
+      // a library that cannot be read must not fail the creation
+    }
+  }
+  return { note: '', ids: {} };
+}
+
 function mainInfo(comp) {
   let main = null;
   try {
@@ -268,7 +293,8 @@ export function handleCreateComponent(payload) {
   if (split.name && after.name !== split.name) return notApplied(`the component name "${split.name}"`, { componentId: comp.id });
   if (split.path && after.path !== split.path) return notApplied(`the component path "${split.path}"`, { componentId: comp.id });
   const { mainInstanceId } = mainInfo(after);
-  return ok(`Component "${fullName(after)}" created.`, { componentId: after.id, mainInstanceId, name: after.name, path: after.path });
+  const same = sameName(after);
+  return ok(`Component "${fullName(after)}" created.${same.note}`, { componentId: after.id, mainInstanceId, name: after.name, path: after.path, ...same.ids });
 }
 
 export function handleModifyComponent(payload) {
@@ -308,7 +334,8 @@ export function handleDuplicateComponent(payload) {
   const after = allComponents(local()).find((x) => x.id === copy.id);
   if (!after) return notApplied('the duplicate component');
   if (name && after.name !== name) return notApplied(`the name "${name}"`, { componentId: copy.id });
-  return ok(`Component "${fullName(after)}" created as a copy of "${fullName(r.comp)}".`, componentOut(after));
+  const same = sameName(after);
+  return ok(`Component "${fullName(after)}" created as a copy of "${fullName(r.comp)}".${same.note}`, { ...componentOut(after), ...same.ids });
 }
 
 export function handleDeleteComponent(payload) {

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { createAgentRunner, drawFixtureOnEmptySpeedPage, flattenCalls, turnData, RAG_TOOL_ID, DESIGN_STYLES_SKILL_ID } from '../agentRun.js'
 import { addSkillChecks } from '../skillsChecks.js'
 import { SPEED_PROMPTS } from '../speedPrompts.js'
+import { projectSearchOn } from '@/projectSearch/switch.js'
 
 function setup({ turnsMessages, failSend } = {}) {
   let agents = [{ id: 'designer', instance: 'orig', executionMode: 'tools', maxSteps: 5 }]
@@ -413,5 +414,29 @@ describe('run-v4 checks', () => {
     const out = await collect().find((c) => c.id === 'V4-a').run({ v4Deps: d })
     expect(out.ok).toBe(false)
     expect(left()).toBe(0)
+  })
+})
+
+describe('SRS-26 AC-14: agent-run with project search off', () => {
+  it('AC-14: the agent is rebuilt and run with search off, and put back', async () => {
+    const t = setup({ turnsMessages: [[asst('a')]] })
+    const seen = []
+    t.deps.buildAgentRuntime = vi.fn(() => { seen.push(projectSearchOn()); return { tools: { grep: { description: 'on text' } }, instructions: 'i' } })
+    t.deps.fileToolDefs = () => [{ id: 'grep', get description() { return projectSearchOn() ? 'on text' : 'off text' }, inputSchema: 's' }]
+    const texts = []
+    t.deps.createAgentInstance = vi.fn((o) => { texts.push(o.tools.grep.description); return 'new' })
+    await createAgentRunner(t.deps)({ prompt: 'p', agentId: 'designer', projectSearch: false })
+    expect(seen).toEqual([false])
+    expect(texts).toEqual(['off text'])
+    expect(projectSearchOn()).toBe(true)
+    expect(t.agents[0].instance).toBe('orig')
+  })
+
+  it('AC-14: the switch is back on after a run that throws', async () => {
+    const t = setup({ failSend: true })
+    const r = await createAgentRunner(t.deps)({ prompt: 'p', agentId: 'designer', projectSearch: false })
+    expect(r.ok).toBe(false)
+    expect(projectSearchOn()).toBe(true)
+    expect(t.agents[0].instance).toBe('orig')
   })
 })

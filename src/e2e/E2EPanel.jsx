@@ -19,6 +19,7 @@ import { searchResultsScript } from './speedPrompts.js'
 import { takeScriptTimings } from './scriptTimings.js'
 import { createSpeedStore, lintKeysOf, summarizeRuns } from './speedRecord.js'
 import { createAgentRunner, drawFixtureOnEmptySpeedPage } from './agentRun.js'
+import { skillFsTools } from '@/assets/tools/skillFsTools.js'
 import { $streamingMessage, isUserStopRequested } from '@/stores/streamingMessageStore.js'
 import { $activeConversationMessages } from '@/stores/activeConversationStore.js'
 import { CHECKS, RUN_ALL_GROUPS, listCorpus, checkIdsForName, checksFor, runChecks, createContext, formatText, titleFor, summarize } from './suite.js'
@@ -199,6 +200,7 @@ export default function E2EPanel() {
         buildAgentRuntime,
         createAgentInstance,
         withSkillTools,
+        fileToolDefs: () => skillFsTools,
         createNewConversation,
         sendUserMessage,
         getStreamingToolCalls: () => $streamingMessage.get()?.toolCalls || [],

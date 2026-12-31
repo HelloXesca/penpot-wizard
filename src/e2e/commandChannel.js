@@ -14,7 +14,7 @@
 //   run-srs23-screens: SRS-23 step 4, the screens in Penpot; its write checks only on a file named "E2E ..."
 //   run-srs23-comments | run-srs23-comments-person: SRS-23 step 4, the comments in Penpot
 //   run-srs23-scale args { check: 'SCALE-...', target? }: SRS-23 step 4 sizes, one check per command
-//   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level? }
+//   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch?: false }
 //     SRS-34 speed run: { speed: 'A'|'B'|'C'|'D', clean?: true, level?, ... }; prompt and agentId are fixed
 //     (any sent are ignored) and the reply holds no text: { commandId, agentRun: { ok, speed } }
 //   speed-summary: { commandId, speed: { A: { n, failed, median, values, counts, row }, ... } } of the kept runs
@@ -107,7 +107,7 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
       const what = args?.speed === undefined || args.speed === null
         ? { prompt: String(args?.prompt ?? ''), agentId: String(args?.agentId || 'drawer') }
         : { speed: String(args.speed), clean: args.clean === true };
-      const r = await handlers.agentRun({ ...what, executionMode: args?.executionMode ? String(args.executionMode) : undefined, followups: Array.isArray(args?.followups) ? args.followups.map(String) : [], arm: ['skill', 'rag', 'both'].includes(args?.arm) ? args.arm : 'both', level: args?.level ? String(args.level) : undefined });
+      const r = await handlers.agentRun({ ...what, executionMode: args?.executionMode ? String(args.executionMode) : undefined, followups: Array.isArray(args?.followups) ? args.followups.map(String) : [], arm: ['skill', 'rag', 'both'].includes(args?.arm) ? args.arm : 'both', level: args?.level ? String(args.level) : undefined, projectSearch: args?.projectSearch === false ? false : undefined });
       return post(r ? { commandId: id, agentRun: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'trial') return post({ commandId: id, trial: await handlers.trial(args ?? {}) });

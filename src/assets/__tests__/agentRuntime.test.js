@@ -22,6 +22,9 @@ vi.mock('@/stores/toolsStore', () => {
 
 import { buildAgentRuntime, identityInstructions } from '../../stores/agentsStore.js'
 import { drawerAgent } from '../agents/drawerAgent.js'
+import { modifierAgent } from '../agents/modifierAgent.js'
+import { componentBuilderAgent } from '../agents/componentBuilderAgent.js'
+import { readFileSync } from 'node:fs'
 import { resolveAgentToolset } from '@/codeMode/agentMode.js'
 import { scriptableTools } from '@/assets/tools/scriptableTools.js'
 import { setProjectSearchOn } from '@/projectSearch/switch.js'
@@ -127,5 +130,65 @@ describe('agent improvements from the design runs', () => {
     const built = (id) => buildAgentRuntime({ ...classicAgent, id, delegates: false }, { engineAvailable: true }).instructions
     expect(built('drawer')).toBe(withPageInstructions('<common/><untrusted_content>', drawerAgent) + 'SYS')
     expect(built('modifier')).toBe('<common/><untrusted_content>SYS')
+  })
+})
+
+describe('SRS-26 AC-14: tools of FR-6.2', () => {
+  it("AC-14: the Drawer's scripts get replace-color, and still not delete-page or manage-instance", () => {
+    expect(drawerAgent.codeMode.apiToolIds).toContain('replace-color')
+    expect(drawerAgent.codeMode.apiToolIds).not.toContain('delete-page')
+    expect(drawerAgent.codeMode.apiToolIds).not.toContain('manage-instance')
+  })
+  it('AC-14: without an engine the Drawer has the reuse tools and keeps clone-shape', () => {
+    const { toolIds } = resolveAgentToolset(drawerAgent, { engineAvailable: false, baseToolIds: drawerAgent.toolIds })
+    expect(toolIds).toEqual(expect.arrayContaining(['replace-color', 'get-library', 'place-component', 'switch-variant', 'clone-shape']))
+  })
+  it('AC-14: with an engine the Drawer reaches them through scripts, not as classic calls', () => {
+    const { toolIds } = resolveAgentToolset(drawerAgent, { engineAvailable: true, baseToolIds: drawerAgent.toolIds })
+    for (const id of ['replace-color', 'get-library', 'place-component', 'switch-variant']) expect(toolIds).not.toContain(id)
+  })
+  it('AC-14: the Modifier has get-library and place-component', () => {
+    expect(modifierAgent.toolIds).toEqual(expect.arrayContaining(['get-library', 'place-component']))
+  })
+})
+
+describe('SRS-26 AC-14: instructions of FR-6.2 and FR-6.3', () => {
+  const builders = [drawerAgent, modifierAgent, componentBuilderAgent]
+
+  it('AC-14 (FR-6.2): no agent text, description or header tells to clone a component', () => {
+    const headers = ['drawerAgent', 'modifierAgent', 'componentBuilderAgent']
+      .map((f) => readFileSync(`src/assets/agents/${f}.js`, 'utf8').split('*/')[0])
+    for (const text of [...headers, ...builders.flatMap((a) => [a.system, a.description])]) {
+      expect(text).not.toMatch(/clone components?\b|for clone-shape|clone-shape for component/i)
+    }
+    expect(drawerAgent.description).toContain('places existing components with place-component')
+    expect(drawerAgent.system).toContain('place a copy of a component wherever one fits')
+    expect(drawerAgent.system).toContain('place a component that exists with place-component')
+    expect(drawerAgent.system).toContain('Use clone-shape only to copy a part that is not a component.')
+  })
+
+  it('AC-14 (FR-6.2): the Drawer is told how to link a colour (libraryColorId, replace-color)', () => {
+    expect(drawerAgent.system).toContain('libraryColorId when you create the shape, or replace-color with the library colour as target')
+  })
+
+  it('AC-14 (FR-6.2): the Component Builder looks first and extends a variant set', () => {
+    expect(componentBuilderAgent.system).toContain('2. Before you create a component, look for it (<reuse_first>)')
+    expect(componentBuilderAgent.system).toContain('do not create or place it: only report its id (and libraryId) for the Drawer')
+    expect(componentBuilderAgent.system).toContain('in this file, extend its variant set (modify-variant-set with addVariant, or create-variant-set')
+    expect(componentBuilderAgent.system).toContain("The set of a component in a connected library can only be changed in that library's file: tell the user so.")
+    expect(componentBuilderAgent.system).toContain('Say which components you reused and which you created, with what you searched.')
+    expect(componentBuilderAgent.description).toContain('place-component')
+  })
+
+  it('AC-14 (FR-6.2): the Modifier follows the order of work before it draws a new part', () => {
+    expect(modifierAgent.system).toContain('Before you draw a new part (a button, a card, an input), follow <reuse_first>.')
+    expect(modifierAgent.system).toContain('for a component use place-component')
+  })
+
+  it('AC-14 (FR-6.6): the route for findings is the one that exists', async () => {
+    const { COMMON_AGENT_INSTRUCTIONS: common } = await vi.importActual('@/assets/tools/agentsTools')
+    expect(common).toContain('the block lists only findings in what you created or changed in this turn')
+    expect(common).toContain('dismiss the rest with `dismiss-suggestion` and a reason')
+    expect(common).toContain('fix older findings only in what the user asked you to review or fix')
   })
 })

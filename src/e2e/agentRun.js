@@ -2,7 +2,9 @@
 // follow-ups in the SAME conversation (SRS-8 V-2 sticky skills), with an evaluation arm (E-1).
 // All store access goes through `deps` so the logic is unit-testable.
 //
-// args: { prompt, agentId, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level? }
+// args: { prompt, agentId, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch? }
+//   projectSearch: false: SRS-26 AC-14, this run has project search off (the agent is rebuilt; it is
+//                switched back on afterwards). Agents it delegates to keep the prompt they were built with.
 //   arm 'skill': the agent has no design-styles-rag tool for this run
 //   arm 'rag'  : the design-styles skill is switched off for this run
 //   level      : SRS-7 intelligence level, set before every message (the app resets it after each turn)
@@ -13,6 +15,7 @@
 import { isSkillToolId } from '@/skills/toolIds';
 import { SPEED_PROMPTS, SPEED_PAGE_PREFIX, searchResultsScript } from './speedPrompts.js';
 import { buildSpeedRecord } from './speedRecord.js';
+import { projectSearchOn, setProjectSearchOn } from '@/projectSearch/switch';
 
 export const RAG_TOOL_ID = 'design-styles-rag';
 export const DESIGN_STYLES_SKILL_ID = 'builtin:design-styles';
@@ -152,14 +155,17 @@ async function turnEntries(deps, known, waitForCosts) {
 /**
  * deps: { getAgents, setAgents, buildAgentRuntime, createAgentInstance, withSkillTools,
  *         createNewConversation, sendUserMessage, getStreamingToolCalls, getMessages,
- *         getSkillOn, commitSkillOn, setLevel, now, sleep? }
+ *         getSkillOn, commitSkillOn, setLevel, now, sleep?, fileToolDefs? }
  * Measuring (SRS-34), each optional: subscribeStreaming(fn) -> stop, getStreaming(), getUsageEntries(),
  *         takeScriptTimings(), probe: { watch(), read(), clear() }, runSetupScript(code), fixRequestText(),
  *         lintKeys(), saveSpeedRun(record), isUserStopRequested(). A speed run needs `probe`.
  */
 export function createAgentRunner(deps) {
   const now = deps.now || Date.now;
-  return async function agentRun({ prompt, agentId, executionMode, followups = [], arm = 'both', level, speed, clean }) {
+  return async function agentRun({ prompt, agentId, executionMode, followups = [], arm = 'both', level, speed, clean, projectSearch }) {
+    const searchWasOn = projectSearchOn();
+    const searchOff = projectSearch === false;
+    const rebuild = () => !!(executionMode || arm === 'skill' || searchOff);
     const started = now();
     let fixed = null;
     if (speed !== undefined) {
@@ -254,11 +260,16 @@ export function createAgentRunner(deps) {
     };
     try {
       if (!original) return { ok: false, wallMs: 0, error: `no agent ${agentId}` };
-      if (executionMode || arm === 'skill') {
+      if (searchOff) setProjectSearchOn(false);
+      if (rebuild()) {
         const base = { ...original, ...(executionMode ? { executionMode } : {}) };
         const { tools, instructions } = deps.buildAgentRuntime(base, { engineAvailable: true });
         const withSkills = deps.withSkillTools(tools);
         if (arm === 'skill') delete withSkills[RAG_TOOL_ID];
+        // the file tools' texts were read when the app started, with search on: read them again
+        for (const def of (searchOff && deps.fileToolDefs?.()) || []) {
+          if (withSkills[def.id]) withSkills[def.id] = { ...withSkills[def.id], description: def.description, inputSchema: def.inputSchema };
+        }
         const instance = deps.createAgentInstance({ instructions, tools: withSkills, maxSteps: base.maxSteps, agentId });
         deps.setAgents(deps.getAgents().map((a) => (a.id === agentId ? { ...a, ...(executionMode ? { executionMode } : {}), instance } : a)));
       }
@@ -347,7 +358,8 @@ export function createAgentRunner(deps) {
       stopSubscription?.();
       if (turn && !probeRead) await readProbe(); // stops the plugin's timer
       if (skillOnChanged) deps.commitSkillOn(prevSkillOn);
-      if (original && (executionMode || arm === 'skill')) {
+      if (searchOff) setProjectSearchOn(searchWasOn);
+      if (original && rebuild()) {
         // put the agent entry back as it was (instance and execution mode)
         deps.setAgents(deps.getAgents().map((a) => (a.id === agentId ? original : a)));
       }

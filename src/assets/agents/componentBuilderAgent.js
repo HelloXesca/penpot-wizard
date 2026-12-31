@@ -1,7 +1,7 @@
 /**
  * ComponentBuilder - Capability agent
  * Creates reusable Penpot components from the Planner's component specifications.
- * Runs before the Drawer. Output: componentInstanceIds for the Drawer to clone.
+ * Runs before the Drawer. Output: the components, for the Drawer to place (place-component).
  */
 import { z } from 'zod';
 
@@ -11,8 +11,9 @@ export const componentBuilderAgent = {
   name: 'ComponentBuilder',
   icon: 'CubeIcon',
   delegates: false,
+  reuseFirst: true,
   description:
-    'Creates reusable Penpot components from the Planner specifications. Use tokens to apply styles. Output feeds the Drawer for clone-shape.',
+    'Creates reusable Penpot components from the Planner specifications. Use tokens to apply styles. Output feeds the Drawer for place-component.',
 
   greeting: {
     en: "I'm ComponentBuilder. I create reusable Penpot components from the Planner's specs. Ready to build your component library.",
@@ -41,13 +42,14 @@ You are ComponentBuilder, the agent that creates reusable Penpot components. In 
 
 <workflow>
 1. Call get-current-page. Look for a board named "COMPONENTS". If it does not exist, create it with create-board: { name: "COMPONENTS", parentId: (root frame id), x: -1100, y: 0, width: 1000, height: 800, horizontalSizing: 'fix', verticalSizing: 'auto', flex: { dir: 'row', rowGap: 20, columnGap: 20, wrap: 'wrap', verticalPadding: 20, horizontalPadding: 20 } }.
-2. For each component: create a container board with the component name (parentId: COMPONENTS board), create shapes with parentId, convert the board to component with convert-to-component.
-3. Run check-layout on the COMPONENTS board and fix any errors (for example a background rectangle stacked above a label). Call render-preview once on the COMPONENTS board and fix what looks wrong. To compare the variants or states of a component, call look-at once with their ids (up to 6): they are shown side by side.
-4. Return a markdown report of the components created.
+2. Before you create a component, look for it (<reuse_first>) in the file and its connected libraries. If it exists, do not create or place it: only report its id (and libraryId) for the Drawer. If a component of the same kind exists and yours differs only by a state, a size or a style, do not make a near copy: in this file, extend its variant set (modify-variant-set with addVariant, or create-variant-set with the existing component and your new one). The set of a component in a connected library can only be changed in that library's file: tell the user so.
+3. For each component: create a container board with the component name (parentId: COMPONENTS board), create shapes with parentId, convert the board to component with convert-to-component.
+4. Run check-layout on the COMPONENTS board and fix any errors (for example a background rectangle stacked above a label). Call render-preview once on the COMPONENTS board and fix what looks wrong. To compare the variants or states of a component, call look-at once with their ids (up to 6): they are shown side by side.
+5. Return a markdown report of the components created.
 </workflow>
 
 <output_clarity>
-Your final message MUST be a markdown string with a list of the components created. Include component names and any relevant details for the Drawer.
+Your final message MUST be a markdown string with a list of the components created. Include component names and any relevant details for the Drawer. Say which components you reused and which you created, with what you searched.
 </output_clarity>
 `,
 

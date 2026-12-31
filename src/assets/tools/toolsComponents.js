@@ -113,7 +113,8 @@ export const toolsComponents = [
     name: 'ManageInstanceTool',
     type: T.MANAGE_INSTANCE,
     description: `Acts on a component copy: detach (unlink it), reset-overrides (back to the main), push-to-main
-      (copy its changes to the main component), or swap (use another component, needs componentId).`,
+      (copy its changes to the main component), or swap (use another component, needs componentId).
+      Detach only when the user asks for it or nothing else can do the task, and say in your reply that you detached it.`,
     inputSchema: z.object({
       shapeId: z.string().min(1).describe('The component copy.'),
       action: z.enum(['detach', 'reset-overrides', 'push-to-main', 'swap']),

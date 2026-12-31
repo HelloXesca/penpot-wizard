@@ -6,6 +6,7 @@ import { componentHandlers } from '../components'
 import { API10_QUERY_TYPES as Q } from '../queryTypes'
 import { handleGetShape } from '../../mainHandlers'
 import { toolsComponents } from '@/assets/tools/toolsComponents'
+import { createApiFacade } from '../../script/apiFacade'
 
 let fake
 const call = (type, payload) => runGated(type, payload, componentHandlers[type].run, componentHandlers[type].gate)
@@ -429,5 +430,88 @@ describe('component notes hold at most 300 characters (SRS-23 FR-4.1, AC-11, D-9
     const shortened = await call(Q.MODIFY_COMPONENT, { componentId: c.componentId, annotation: 'n'.repeat(300) })
     expect(shortened.success).toBe(true)
     expect(shortened.payload.noteTooLong).toBeUndefined()
+  })
+})
+
+describe('SRS-26 AC-14: a new component with the name of an existing one (FR-6.4)', () => {
+  const remote = { id: 'r1', name: 'Button', path: '' }
+  const useLibraries = (...libs) => {
+    fake = createFakePenpot10({ connected: libs })
+    globalThis.penpot = fake.penpot
+  }
+  const create = (name) => call(Q.CREATE_COMPONENT, { shapeIds: [board(name).id], name })
+
+  it('AC-14 (FR-6.4): create-component with a name of this file still creates it and adds the note and ids', async () => {
+    const first = await component('Actions / Button')
+    const r = await create('Actions / Button')
+    expect(r.success).toBe(true)
+    expect(r.message).toBe('Component "Actions / Button" created. A component with this name exists: Actions / Button (Local file). Use place-component if it fits.')
+    expect(r.payload.sameName).toEqual({ componentId: first.componentId, libraryId: fake.penpot.library.local.id })
+    expect(r.payload.componentId).not.toBe(first.componentId)
+    expect(fake.penpot.library.local.components).toHaveLength(2)
+  })
+
+  it('AC-14 (FR-6.4): the same for a component of a connected library, with its libraryId', async () => {
+    useLibraries({ id: 'lib-ds', name: 'Acme DS', components: [remote] })
+    const r = await create('Button')
+    expect(r.message).toContain('A component with this name exists: Button (Acme DS). Use place-component if it fits.')
+    expect(r.payload.sameName).toEqual({ componentId: 'r1', libraryId: 'lib-ds' })
+  })
+
+  it('AC-14 (FR-6.4): duplicate-component adds the note; with a new free name it does not', async () => {
+    const first = await component('Chip')
+    const same = await call(Q.DUPLICATE_COMPONENT, { componentId: first.componentId })
+    expect(same.success, same.message).toBe(true)
+    expect(same.message).toContain('A component with this name exists: Chip (Local file).')
+    expect(same.payload.sameName).toEqual({ componentId: first.componentId, libraryId: fake.penpot.library.local.id })
+    const free = await call(Q.DUPLICATE_COMPONENT, { componentId: first.componentId, name: 'Tag' })
+    expect(free.success, free.message).toBe(true)
+    expect(free.message).not.toContain('A component with this name exists')
+    expect(free.payload.sameName).toBeUndefined()
+  })
+
+  it('AC-14 (FR-6.4): convert-to-component (the alias, no name) gets the note', async () => {
+    await component('Box')
+    const r = await componentHandlers[Q.CREATE_COMPONENT].run({ shapeIds: [board('Box').id] })
+    expect(r.message).toContain('A component with this name exists: Box (Local file).')
+  })
+
+  it('AC-14 (FR-6.4): another path or name gives no note, and the new one is not compared with itself', async () => {
+    await component('Actions / Button')
+    for (const name of ['Form / Button', 'Button', 'Actions / Link']) {
+      const r = await create(name)
+      expect(r.message, name).toBe(`Component "${name}" created.`)
+      expect(r.payload.sameName).toBeUndefined()
+    }
+  })
+
+  it('AC-14 (FR-6.4): a library whose components cannot be read does not fail the creation', async () => {
+    useLibraries(
+      { id: 'lib-bad', name: 'Broken', get components() { throw new Error('unreadable') } },
+      { id: 'lib-ds', name: 'Acme DS', components: [remote] },
+    )
+    const r = await create('Button')
+    expect(r.success, r.message).toBe(true)
+    expect(r.payload.sameName).toEqual({ componentId: 'r1', libraryId: 'lib-ds' })
+  })
+
+  it('AC-14 (FR-6.4): an unreadable list of connected libraries does not fail the creation', async () => {
+    const first = await component('Chip')
+    Object.defineProperty(fake.penpot.library, 'connected', { get() { throw new Error('unreadable') } })
+    const r = await create('Chip')
+    expect(r.success, r.message).toBe(true)
+    expect(r.payload.sameName).toEqual({ componentId: first.componentId, libraryId: fake.penpot.library.local.id })
+  })
+
+  it('AC-14 (FR-6.4): a script sees the ids in the result of api.createComponent', async () => {
+    const first = await component('Chip')
+    const def = toolsComponents.find((t) => t.id === 'create-component')
+    const api = createApiFacade({
+      tools: [{ ...def, function: (args) => call(Q.CREATE_COMPONENT, args) }],
+      ledger: { add() {}, ids: () => [], countOp() {} },
+      guard: { checkNow() {} },
+    })
+    const r = await api.createComponent({ shapeIds: [board('Chip').id], name: 'Chip' })
+    expect(r.sameName).toEqual({ componentId: first.componentId, libraryId: fake.penpot.library.local.id })
   })
 })
