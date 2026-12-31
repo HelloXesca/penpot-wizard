@@ -3,6 +3,7 @@ import { persistentAtom } from '@nanostores/persistent';
 import { ToolLoopAgent, tool, stepCountIs } from 'ai';
 import { agents } from '@/assets/agents/agents';
 import { AGENT_TOOL_IDS, COMMON_AGENT_INSTRUCTIONS } from '@/assets/tools/agentsTools';
+import { withPageInstructions } from '@/utils/pageSummary';
 import { projectSearchInstructions } from '@/projectSearch/instructions';
 import { projectSearchOn } from '@/projectSearch/switch';
 import { $isConnected } from '@/stores/settingsStore';
@@ -120,7 +121,7 @@ export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
     return acc;
   }, {});
   // Common instructions prepended to all agents (not in agent config)
-  let instructions = COMMON_AGENT_INSTRUCTIONS + (agent.system || '');
+  let instructions = withPageInstructions(COMMON_AGENT_INSTRUCTIONS, agent) + (agent.system || '');
   // SRS-6 FR-4: agents that can delegate learn their own id, so they never pick themselves.
   if (agent.delegates !== false) instructions += '\n' + identityInstructions(agent.id);
 

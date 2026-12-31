@@ -2,10 +2,11 @@
 
 **Document ID:** SRS-34
 **Title:** Less waiting between the message and the finished screens
-**Version:** 0.6
+**Version:** 0.7
 **Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3)
-**Phase 1 (FR-2 to FR-4):** built. Unit and component tests, the model test of FR-4 and both builds pass. Measured in Penpot on 2026-12-31 (§10): AC-3, AC-5 and AC-8 pass. The greeting, the drawing rate, the formatting in blocks and the memo bring a clear gain (NFR-6). The page summary (FR-3) brings a gain for the Drawer and none that is clear for the Modifier; the advice is to keep it for the Drawer only, and that is not decided yet. Still open: the blind comparison of the pictures by the product owner (NFR-3) and a try with a real mouse wheel or trackpad. The new texts are drafts for the product owner (FR-2, FR-3)
+**Phase 1 (FR-2 to FR-4):** built. Unit and component tests, the model test of FR-4 and both builds pass. Measured in Penpot on 2026-12-31 (§10): AC-3, AC-5 and AC-8 pass. The greeting, the drawing rate, the formatting in blocks and the memo bring a clear gain (NFR-6). The page summary (FR-3) brings a gain for the Drawer and none that is clear for the Modifier; it is now sent to the Drawer only (D-15, taken by the agents, to confirm). Still open: the blind comparison of the pictures by the product owner (NFR-3) and a try with a real mouse wheel or trackpad. The new texts are drafts for the product owner (FR-2, FR-3)
 **Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Tried in Penpot on 2026-12-31: AC-13 passes and the gain is clear for the first search of a session (§10, NFR-6), so the phase is kept
+**Changed in 0.7:** the page summary goes to the Drawer only (FR-3, D-15, §10)
 **Changed in 0.6:** phase 1 as built (§2.2, FR-2 to FR-4, §5, §7 to §10)
 **Changed in 0.5:** the baseline and the answer to D-10 (§10); the record also lists the calls in order (§2.2); three free or cheap measurements of the panel (§2.2, §10)
 **Changed in 0.4:** what `agent-run` records and how the four prompts are kept (§2.2, FR-1); the order of the runs and the name of the test page (FR-1.3); columns of §10
@@ -182,22 +183,22 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 
 ### FR-3: Page summary
 
-- **FR-3.1** A message to an agent that draws carries a `<penpot-page>` block, so that the agent does not have to inspect the page first. This also applies to work given to a sub-agent, with a new summary each time.
+- **FR-3.1** A message to an agent on the page summary list carries a `<penpot-page>` block, so that the agent does not have to inspect the page first. The list holds the Drawer only (D-15). This also applies when the Drawer works as a sub-agent, with a new summary each time. All other agents get no block, and their prompts say nothing about it.
 - **FR-3.2** Content: page name and id; up to 20 top-level boards with name, id, position and size, and how many more there are; the free place for a new board; up to 10 active token sets by name.
 - **FR-3.3** The free place is 200 px to the right of everything at the top level of the page, at the height of the highest top-level board (of the highest shape when there is no board). On an empty page it is 0, 0.
-- **FR-3.4** Names are data. They are cleaned like the names in the selection block (SRS-12 FR-5.2), and the common instructions say so.
+- **FR-3.4** Names are data. They are cleaned like the names in the selection block (SRS-12 FR-5.2), and the common instructions of the agents on the list say so.
 - **FR-3.5** Only the top level of the open page is read. After 300 ms without an answer the message goes without a summary; it never holds up the chat.
 - **FR-3.6** The block belongs to the newest message only. It is not stored and not shown to the user. It is never put in the instructions, so the start of the request stays the same for the provider's cache.
 - **FR-3.7** The Drawer's prompt says to use the summary and not to inspect the page before building.
 
-**Built.** `src/plugin/pageSummary.js` (the read), `src/utils/pageSummary.js` (the text and who gets it).
+**Built.** `src/plugin/pageSummary.js` (the read), `src/utils/pageSummary.js` (the text, the list `PAGE_SUMMARY_AGENT_IDS` and the part of the common instructions).
 
 - The block goes where SRS-23's project summary goes (`src/utils/turnContext.js`): after the text of the newest message when that is the user's, else (handoff, automatic review) in a user message of its own. Never in a system message.
 - It is read anew for every stream: each user turn, each handoff, the review and each sub-agent. It is not part of the turn context that sub-agents receive. A Stop during the read ends the turn with no model call.
-- "An agent that draws" is one in code mode (`executionMode: 'code'`, its scripts can draw whatever its tool list), or one with a tool that puts something on the page: a `create-` or `modify-` tool, `clone-shape`, `place-component`, `group-shapes`, `apply-tokens`, `draw-icon`, `generate-image` or `set-image-from-url`. Of the built-in agents, all but the Planner. A user-made agent in `hybrid` mode with only reading tools gets no block, although its scripts can draw: counting every `hybrid` agent would include the Planner. Such an agent reads the page itself, as before.
+- **To add an agent:** measure it first, with and without the block, as in §10 (speed, cost and the quality of the result, at least 3 runs each). Only if the gain is clear and nothing is worse (NFR-6, D-7), add its id to the list and say in its own prompt how to use the block. The free place of FR-3.3 is also used by later phases (FR-8.2), whatever the list holds.
 - A turned shape counts with its bounds for the free place.
 - Size: the production `plugin.js` went from 379.4 to 380.3 KB (limit 400). The E2E test build was 39 bytes under 400 KB before and is 400.9 KB now; **its** limit is 440 KB (`scripts/buildE2E.js`, set with SRS-23), and it is never shipped.
-- The Modifier's prompt also says to take ids from the selection or page block when they are enough. The block lists only top-level boards, so an edit inside a board still needs a read.
+- The Modifier's prompt is as it was before this phase.
 
 **Drafts for the owner's review.** The block (model-facing, not shown to the user):
 
@@ -212,7 +213,7 @@ Active token sets: "Core", "Brand" and 2 more
 </penpot-page>
 ```
 
-With no board the list is the line `No boards.`, and with no active token set that line is left out. The prompt texts are the `<page>` part of the common instructions (`agentsTools.js`), workflow step 1 of the Drawer, and the first tool rule and workflow step 1 of the Modifier.
+With no board the list is the line `No boards.`, and with no active token set that line is left out. The prompt texts are the `<page>` part of the common instructions, added for the agents on the list (`src/utils/pageSummary.js`), and workflow step 1 of the Drawer.
 
 ### FR-4: Smooth chat
 
@@ -432,7 +433,7 @@ Also an estimate:
 - **If the user changes page during a build**, writes are refused by the check of SRS-10 FR-2.6, as today.
 - **The summary can be old** when the user edits during a turn, or another agent draws.
 - **The greeting is not in the model's history**, so a reply to a question in it ("What do you need?") reaches the model without the question.
-- **The page block changes the newest message only**, so in the next turn the provider's cache ends there, as with SRS-23's summary. At its largest (20 boards and 10 token sets with 80-character names) it is about 4,500 characters, about 1,100 tokens (characters / 4), on each request of an agent that draws; with short names it is far less. Not measured on real pages.
+- **The page block changes the newest message only**, so in the next turn the provider's cache ends there, as with SRS-23's summary. At its largest (20 boards and 10 token sets with 80-character names) it is about 4,500 characters, about 1,100 tokens (characters / 4), on each request of the Drawer; with short names it is far less. Not measured on real pages.
 - **The block does not stop a read.** The reading tools are still there; AC-5 measures whether the model uses them.
 - **While an answer streams**, a link or footnote defined in another block shows as plain text until the answer ends (FR-4).
 - **The greeting is in English only**, and always the same text.
@@ -471,6 +472,7 @@ Also an estimate:
 | D-12 | No decision model runs a whole task step by step |
 | D-13 | Fast edits uses the decision model chosen in Models (SRS-20 FR-9.3), Luna or Jev, each with its own limits |
 | D-14 | **To decide:** 4 or 5 Drawers at a time (FR-8.3), and 8 or more screens per call (FR-8.1). As written, ten screens need two calls |
+| D-15 | **Taken by the agents, to confirm.** The page summary (FR-3) is sent to the Drawer only, by the rule of NFR-6 and D-7. Drawer: first shape 12.8 s with it, 20.5 s without. Modifier: no step saved, and 3 of 6 results had a serious fault with it against 0 of 6 without. The other agents were not measured. To undo or widen it: the list in `src/utils/pageSummary.js` |
 
 ### 6.2 Experiments
 
@@ -550,8 +552,8 @@ Test titles carry `SRS-34 AC-n`.
 | AC-1 | `agent-run` returns every value of FR-1.1, also for shapes drawn by a script; the records hold no content; a production build has no recording code | FR-1.1, FR-1.4 | Unit tests (`agentRun.test.js`, `commandChannel.test.js`, `speedRecord.test.js`, `speedPrompts.test.js`, `scriptTimings.test.js`, `e2eSrs34Probe.test.js`), search in the build (`seedNotInBundle.test.js`) |
 | AC-2 | §10 has the baseline: 4 prompts, 3 runs each. **Met on 2026-12-30** | FR-1.2, FR-1.3 | Runs in Penpot |
 | AC-3 | A new chat shows the greeting with no model call, no hidden message and no cost entry; the user can send at once; old chats open | FR-2 | Unit and component tests. **Passes:** `srs34.greeting.test.jsx`. Seen in Penpot (§10): the written text shows in 4 to 12 ms with no model call. That old chats open was checked only in the tests |
-| AC-4 | The page block has the limits, the cleaned names and the free place of FR-3; it is missing after 300 ms; it is not stored and not in the instructions | FR-3 | Unit tests. **Passes:** `plugin/__tests__/pageSummary.test.js`, `utils/__tests__/pageSummary.test.js`, `srs34.pageSummary.turn.test.js` (made-up page and plugin; not yet read from a real page) |
-| AC-5 | In the runs of A after phase 1, the first tool call is not an inspection of the page | FR-3.7 | Runs in Penpot. **Passes** (2026-12-31, §10): in 5 runs of 5 the first call reads skills, and no run inspects the page before it draws. Without the summary 5 runs of 6 did, with a script that was not the first call |
+| AC-4 | The page block has the limits, the cleaned names and the free place of FR-3; it goes to the agents on the list only, whose instructions alone speak of it; it is missing after 300 ms; it is not stored and not in the instructions | FR-3 | Unit tests. **Passes:** `plugin/__tests__/pageSummary.test.js`, `utils/__tests__/pageSummary.test.js`, `srs34.pageSummary.turn.test.js`, `agentRuntime.test.js` (made-up page and plugin). Read from a real page in Penpot (§10) |
+| AC-5 | In the runs of A after phase 1 (the Drawer, the one agent with the block), the first tool call is not an inspection of the page | FR-3.7 | Runs in Penpot. **Passes** (2026-12-31, §10): in 5 runs of 5 the first call reads skills, and no run inspects the page before it draws. Without the summary 5 runs of 6 did, with a script that was not the first call |
 | AC-6 | With fake timers: draws per interval, all text drawn at the end, after Stop, error and handoff, text before a tool call, no late draw | FR-4.1 to FR-4.6 | Unit tests. **Passes:** `streamUpdates.test.js`, `streamingMessageUtils.updates.test.js`, `streamUpdates.model.test.js` |
 | AC-7 | A new message in a chat of 120 formats one message | FR-4.7 | Component test. **Passes:** `MessageHistory.memo.test.jsx` (also with a search notice in the chat), `MessageItem.test.jsx` |
 | AC-8 | NFR-2 is met | NFR-2 | T7 and T8 again. **Passes** (2026-12-31, §10): 20,000 characters keep the panel busy 7% of the time (5 to 7%), a new message in a chat of 120 takes 8.4 ms (8.2 to 9.2) |
@@ -815,7 +817,7 @@ The prompts, 3 runs each (median, lowest to highest):
 - **A, for the Drawer: the summary helps.** Without it the Drawer first reads the script guide and runs a small script that only inspects the page, and then draws. With it the first script draws. The ranges of the first shape do not overlap, but the gap is small (13.0 against 13.6 s) and the runs are few. The totals and the cost are better by the median, with ranges that overlap.
 - **C, for the Modifier: no step is saved.** The block lists only top-level boards and an edit needs what is inside, so it reads the page in every run. The time and the cost are better by the median, but the ranges overlap and no cause was found.
 - **C, quality.** 3 of the 6 results have a serious fault (the gradient lost twice, two icons lost once), against none of the 6 without the summary. That may be chance. The donut segment out of place is not caused by FR-3: it happens in every build.
-- **Advice:** keep the summary for the Drawer, and take the block and the new prompt texts away from the Modifier. That mix has not been measured itself. The other agents that draw were not compared (D has no run without FR-3, B was not run).
+- **Decision (D-15, taken by the agents, to confirm), by NFR-6 and D-7:** the summary stays for the Drawer only (first shape 12.8 s against 20.5 s). For the Modifier it brought nothing that is clear, and its quality was worse, so the block and the new prompt texts are taken away from it. The other agents get no block until they are measured. This mix has not been run in Penpot: the Drawer's prompt and block are the measured ones, and the Modifier's prompts are those from before phase 1.
 
 **Not measured:** B, other models and levels, a slower computer, a page with many boards (the summary was read on a page with at most one), and a real mouse wheel or trackpad.
 

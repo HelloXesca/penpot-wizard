@@ -2,7 +2,7 @@
 // plugin is played by the window that receives the query.
 // @covers SRS-34 FR-3.1 FR-3.2 FR-3.4 FR-3.5
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { pageBlock, fetchPageBlock, agentDraws, pageBlockFor, PAGE_SUMMARY_MS } from '../pageSummary.js'
+import { pageBlock, fetchPageBlock, getsPageSummary, pageBlockFor, PAGE_SUMMARY_MS } from '../pageSummary.js'
 import { agents } from '@/assets/agents/agents'
 import { MessageSourceName } from '@/types/types'
 
@@ -95,23 +95,17 @@ describe('SRS-34 AC-4: asking the plugin (FR-3.5)', () => {
 })
 
 describe('SRS-34 AC-4: which agents get the block (FR-3.1)', () => {
-  it('all built-in agents but the Planner', () => {
-    expect(agents.filter((a) => !agentDraws(a)).map((a) => a.id)).toEqual(['planner'])
+  it('of the built-in agents, the Drawer only', () => {
+    expect(agents.filter(getsPageSummary).map((a) => a.id)).toEqual(['drawer'])
     expect(agents.length).toBeGreaterThan(5)
   })
 
-  it('an agent in code mode draws with its scripts, whatever its tool list', () => {
-    expect(agentDraws({ executionMode: 'code', toolIds: ['get-fonts'] })).toBe(true)
-    expect(agentDraws({ executionMode: 'code' })).toBe(true)
-    expect(agentDraws({ executionMode: 'hybrid', toolIds: ['get-fonts'] })).toBe(false)
-  })
-
-  it('a user-made agent by its tools; the plugin is not asked for one that does not draw', async () => {
-    expect(agentDraws({ toolIds: ['create-board'] })).toBe(true)
-    expect(agentDraws({ toolIds: ['get-current-page'] })).toBe(false)
-    expect(agentDraws({})).toBe(false)
+  it('by the id on the list, not by what the agent can do; the plugin is not asked for another', async () => {
     const queries = plugin({ success: true, payload: data() })
-    expect(await pageBlockFor({ toolIds: ['get-fonts'] })).toBe('')
+    for (const agent of [{ id: 'modifier', executionMode: 'code' }, { id: 'mine', toolIds: ['create-board'] }, {}, undefined]) {
+      expect(await pageBlockFor(agent)).toBe('')
+    }
     expect(queries).toEqual([])
+    expect(await pageBlockFor({ id: 'drawer' })).toBe(pageBlock(data()))
   })
 })

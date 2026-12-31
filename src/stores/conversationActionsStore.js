@@ -84,7 +84,7 @@ import { noteNotStarted } from './storageNoticeStore';
 
 // SRS-34 FR-2 and FR-3: the written greeting, the block about the open page
 import { greetingFor } from '@/utils/greeting';
-import { agentDraws, fetchPageBlock } from '@/utils/pageSummary';
+import { getsPageSummary, fetchPageBlock } from '@/utils/pageSummary';
 
 // Message conversion for AI SDK
 import { convertMessagesForAgent } from '@/utils/messagesForAgentUtils';
@@ -235,7 +235,8 @@ const reviewPictureFor = (review, signal) => guardrailPictureFor({
 
 /**
  * SRS-23 FR-1.4, FR-5.4: starts project search for a turn and returns the context blocks of the turn.
- * The summary is taken before the turn starts its reads, so it holds the library names read last.
+ * The summary is taken after the library check (1 s at most). The library names are read again meanwhile:
+ * until the new ones are there, it holds those read last.
  * Nothing is summarised before the privacy text has been shown. The automatic review belongs to the
  * user's turn, so it keeps what that turn searched (FR-2.12).
  */
@@ -414,9 +415,9 @@ async function streamTurn(role, text, hidden, turn) {
     // not part of turn.context, which sub-agents get as it is.
     // SRS-23 FR-2.8: the turn waits for the check of the libraries, at the same time.
     let page = '';
-    const draws = agentDraws(agent);
-    if (draws || turn.projectContext) {
-      const [block, context] = await Promise.all([draws ? fetchPageBlock() : '', turn.projectContext]);
+    const summary = getsPageSummary(agent);
+    if (summary || turn.projectContext) {
+      const [block, context] = await Promise.all([summary ? fetchPageBlock() : '', turn.projectContext]);
       page = block;
       if (context) turn.context = context;
       if (abortController.signal.aborted) throw abortError();

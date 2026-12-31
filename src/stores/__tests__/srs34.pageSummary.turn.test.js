@@ -6,9 +6,8 @@ import './beautyMemoryStorage'
 
 const sent = [] // { agent, messages, context }
 let during = null
-const agentOf = (id, toolIds) => ({
+const agentOf = (id) => ({
   id,
-  toolIds,
   instance: {
     stream: vi.fn(async ({ messages, experimental_context }) => {
       sent.push({ agent: id, messages, context: experimental_context })
@@ -18,9 +17,7 @@ const agentOf = (id, toolIds) => ({
     }),
   },
 })
-const agents = {
-  a: agentOf('a', ['create-board']), b: agentOf('b', ['modify-board']), planner: agentOf('planner', ['get-device-size-presets']),
-}
+const agents = { drawer: agentOf('drawer'), modifier: agentOf('modifier'), planner: agentOf('planner') }
 
 // the automatic review after a turn (SRS-15): only when a test asks for one
 let reviewDue = null
@@ -33,11 +30,18 @@ vi.mock('@/utils/guardrailPicture', async (original) => ({ ...(await original())
 
 vi.mock('@/stores/agentsStore', async () => {
   const { atom } = await import('nanostores')
-  const $activeAgent = atom('a')
+  const $activeAgent = atom('drawer')
   return {
     getAgentById: (id) => agents[id], initializeAgents: () => {}, $activeAgent,
-    setActiveAgent: (id) => $activeAgent.set(id), $combinedAgents: atom([{ id: 'a' }, { id: 'planner' }]),
+    setActiveAgent: (id) => $activeAgent.set(id), $combinedAgents: atom([{ id: 'drawer' }, { id: 'modifier' }, { id: 'planner' }]),
   }
+})
+
+// the library check of SRS-23: at once unless a test holds it
+let libraries = null
+vi.mock('@/stores/projectIndexStore', async (original) => {
+  const real = await original()
+  return { ...real, beginProjectTurn: (turn) => libraries?.() ?? real.beginProjectTurn(turn) }
 })
 
 let boards = []
@@ -67,8 +71,9 @@ const text = (m) => (typeof m.content === 'string' ? m.content : JSON.stringify(
 const withBlock = (messages) => messages.filter((m) => text(m).includes('<penpot-page '))
 
 beforeEach(() => {
-  A.loadActiveConversation(createConversationMetadata('a'))
-  $activeAgent.set('a')
+  A.loadActiveConversation(createConversationMetadata('drawer'))
+  $activeAgent.set('drawer')
+  libraries = null
   sent.length = 0; reads.length = 0; boards = []; answers = true; during = null; reviewDue = null; onRead = null
   resetUserStop()
 })
@@ -93,7 +98,7 @@ describe('SRS-34 AC-4: the block in a turn', () => {
     expect(messages.at(-1)).toMatchObject({ role: 'user', content: expect.stringMatching(/^<penpot-page /) })
   })
 
-  it('is read again after a handoff, and only for an agent that draws', async () => {
+  it('is read again after a handoff, and only for an agent on the list', async () => {
     during = async function* () {
       boards = [{ id: 'new', name: 'Drawn meanwhile' }]
       setPendingHandoff({ agentId: 'planner', handoffContent: 'plan this' })
@@ -101,20 +106,22 @@ describe('SRS-34 AC-4: the block in a turn', () => {
       yield { type: 'text-delta', text: '' }
     }
     await sendUserMessage('draw and hand over')
-    expect(sent.map((s) => s.agent)).toEqual(['a', 'planner'])
+    expect(sent.map((s) => s.agent)).toEqual(['drawer', 'planner'])
     expect(withBlock(sent[1].messages)).toEqual([])
     expect(reads).toHaveLength(1)
   })
 
-  it('is on the request of the agent that draws after a handoff, and on that of the automatic review', async () => {
+  it('is on the request of the Drawer after a handoff, and on that of the automatic review it answers', async () => {
+    $activeAgent.set('modifier')
     during = async function* () {
       boards = [{ id: 'new', name: 'Drawn meanwhile' }]
-      setPendingHandoff({ agentId: 'b', handoffContent: 'fix this' })
+      setPendingHandoff({ agentId: 'drawer', handoffContent: 'draw this' })
       abortCurrentStream()
       yield { type: 'text-delta', text: '' }
     }
     await sendUserMessage('draw and hand over')
-    expect(sent.map((s) => s.agent)).toEqual(['a', 'b'])
+    expect(sent.map((s) => s.agent)).toEqual(['modifier', 'drawer'])
+    expect(withBlock(sent[0].messages)).toEqual([])
     expect(text(sent[1].messages.at(-1))).toMatch(/^<penpot-page [\s\S]*Drawn meanwhile/)
 
     sent.length = 0
@@ -124,6 +131,24 @@ describe('SRS-34 AC-4: the block in a turn', () => {
     const review = sent[1].messages
     expect(review.filter((m) => m.role === 'system').map(text)).toContain('review this')
     expect(text(review.at(-1))).toMatch(/^<penpot-page /)
+  })
+
+  it('is read while the library check of the turn is still under way, and both are waited for', async () => {
+    let done
+    libraries = () => new Promise((resolve) => { done = resolve })
+    const turn = sendUserMessage('hello')
+    await vi.waitFor(() => expect(reads).toHaveLength(1))
+    expect(sent).toEqual([])
+    done()
+    await turn
+    expect(withBlock(sent[0].messages)).toHaveLength(1)
+  })
+
+  it('is not read when the user talks to an agent that is not on the list', async () => {
+    $activeAgent.set('modifier')
+    await sendUserMessage('change it')
+    expect(sent[0].messages).toEqual([{ role: 'user', content: 'change it' }])
+    expect(reads).toEqual([])
   })
 
   it('is left out after 300 ms without an answer (FR-3.5)', async () => {
@@ -146,8 +171,8 @@ describe('SRS-34 AC-4: the block in a turn', () => {
 })
 
 const calls = {
-  queryAgent: () => queryAgent({ id: 'a', query: { query: 'x' } }),
-  streamAgentWithMessages: () => streamAgentWithMessages({ id: 'a', messages: [{ role: 'user', content: 'x' }] }),
+  queryAgent: () => queryAgent({ id: 'drawer', query: { query: 'x' } }),
+  streamAgentWithMessages: () => streamAgentWithMessages({ id: 'drawer', messages: [{ role: 'user', content: 'x' }] }),
 }
 
 describe.each(Object.entries(calls))('SRS-34 AC-4: Stop while %s reads the page', (name, call) => {
@@ -170,18 +195,18 @@ describe.each(Object.entries(calls))('SRS-34 AC-4: Stop while %s reads the page'
 })
 
 describe('SRS-34 AC-4: the block for a sub-agent (FR-3.1)', () => {
-  it('is added to a conversation passed to an agent that draws', async () => {
+  it('is added to a conversation passed to the Drawer', async () => {
     const messages = [{ role: 'user', content: 'earlier' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'go' }]
-    await streamAgentWithMessages({ id: 'a', messages })
+    await streamAgentWithMessages({ id: 'drawer', messages })
     expect(withBlock(sent[0].messages)).toEqual([sent[0].messages.at(-1)])
     expect(sent[0].messages.at(-1).content).toMatch(/^go\n\n<penpot-page /)
     expect(messages.at(-1).content).toBe('go') // the caller's list is not changed
   })
 
   it('is read anew for each call, and is not handed down with the turn context', async () => {
-    await queryAgent({ id: 'a', query: { query: 'one' }, turnContext: ['<summary/>'] })
+    await queryAgent({ id: 'drawer', query: { query: 'one' }, turnContext: ['<summary/>'] })
     boards = [{ id: 'new', name: 'Second board' }]
-    await queryAgent({ id: 'a', query: { query: 'two' }, turnContext: ['<summary/>'] })
+    await queryAgent({ id: 'drawer', query: { query: 'two' }, turnContext: ['<summary/>'] })
     const [one, two] = sent.map((s) => s.messages[0].content)
     expect(one).toMatch(/"query":"one"\}\n\n<summary\/>\n\n<penpot-page [\s\S]*No boards\./)
     expect(two).toContain('Second board')
@@ -189,9 +214,10 @@ describe('SRS-34 AC-4: the block for a sub-agent (FR-3.1)', () => {
     expect(reads).toHaveLength(2)
   })
 
-  it('is not read for a sub-agent that does not draw', async () => {
+  it('is not read for a sub-agent that is not on the list', async () => {
     await queryAgent({ id: 'planner', query: { query: 'plan' } })
-    expect(sent[0].messages[0].content).not.toContain('penpot-page')
+    await queryAgent({ id: 'modifier', query: { query: 'change' } })
+    expect(sent.map((s) => s.messages[0].content).join()).not.toContain('penpot-page')
     expect(reads).toEqual([])
   })
 })

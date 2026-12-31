@@ -35,7 +35,7 @@ async function consumeStreamToText(fullStream, usage) {
 }
 
 /**
- * SRS-34 FR-3.1: the page block of a sub-agent, and the signal of the turn that asked for it. The signal is
+ * SRS-34 FR-3.1: the page block of a sub-agent (only the listed agents have one), and the signal of the turn that asked for it. The signal is
  * taken before the wait: after it, Stop has removed it, or it is that of the next turn.
  * @throws {Error} AbortError when the turn was stopped meanwhile
  */
@@ -88,7 +88,7 @@ export async function queryAgent({ id, query, parentToolCallId, delegationChain,
   // SRS-12 FR-5.4: the sub-agent gets the turn's selection block before the query.
   const content = withSelectionBlock(json, selection);
 
-  // SRS-34 FR-3.1: a new summary of the page for every sub-agent that draws.
+  // SRS-34 FR-3.1: a new summary of the page for every call of a sub-agent that gets one.
   const { page, abortSignal } = await pageForSubAgent(agent);
   const stream = await agent.instance.stream({
     // SRS-23 FR-1.4: the sub-agent gets the turn's project summary with the query.
