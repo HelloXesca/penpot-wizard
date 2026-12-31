@@ -15,7 +15,7 @@
 | SRS-25, design system care | All parts, including the "later" items |
 | SRS-35, changelog on the website | Page, posts and the step for every finished part. Added on 31 December 2026 at the request of the product owner |
 
-**Out of scope:** SRS-27 (stays a draft), releasing to `main`, the tasks of SRS-30, which need the product owner's accounts, and the website except for the changelog (SRS-35). New rules of SRS-25 and SRS-26 need a page there before the release; the texts are written and listed in the test guide.
+**Out of scope:** SRS-27 (stays a draft), releasing to `main`, the tasks of SRS-30, which need the product owner's accounts, and the website except for the changelog (SRS-35) and the pages of the new rules of SRS-26 and SRS-25 (part 6.7).
 
 ## 2. Flow
 
@@ -68,7 +68,7 @@ flowchart TD
     B5a --> B5b
   end
 
-  S6["Stage 6: one at a time<br/>Repair round for SRS-34 phases 3 and 5<br/>'Later' items of SRS-26, then SRS-25<br/>SRS-35: changelog page, then its posts"]
+  S6["Stage 6: one at a time<br/>Repair round for SRS-34 phases 3 and 5<br/>'Later' items of SRS-26, then SRS-25<br/>Website: pages of the new rules<br/>SRS-35: changelog page, then its posts"]
   S7["Stage 7: ALONE<br/>Full retest of develop, final fixes, test guide"]
 
   S0 --> ST1 --> S2 --> ST3 --> A4a --> ST4 --> A5a --> ST5 --> S6 --> S7
@@ -141,6 +141,16 @@ Added on 31 December 2026 at the request of the product owner. Every finished pa
 - **Draft first:** the post stays hidden on the live site until the product owner releases the plugin.
 - **A part that is switched off or left out** gets no post until it is switched on.
 - **Where:** the website repository, through a merge request into its `develop` branch on GitLab, as the product owner agreed on 31 December 2026 (SRS-35 D-6). Never into `main`, which is the live site.
+
+### Pages for the new rules (part 6.7)
+
+Added on 31 December 2026 at the request of the product owner. The website's guardrails page gets the four rules of SRS-26: R-1 Colour not linked, R-3 Copy of a component, R-4 Could be a component and R-5 Detached by the agent, in the new topic Reuse (SRS-20 FR-13). The new rules of SRS-25 get their own pages too.
+
+- **When:** after the "later" items of SRS-26 and SRS-25 (6.1 and 6.2), so that the rule list is final and is copied once.
+- **Work:** copy the rules with `npm run sync:guardrails`; add the topic to the page and to `scripts/checkContent.mjs`; write the text and draw the good and the bad picture of each rule.
+- **Which rules:** every rule that the plugin exports and the website does not have yet. The number is known when 6.2 is finished.
+- **Done when:** `npm run build`, `npm run build:preview` and the website's tests pass with the plugin repository next to it.
+- **Limits:** its own worktree, from the website's latest `develop`. A rule page goes into `published.json` only after the product owner has approved it. The product owner agreed on 31 December 2026 to merge this work into the website's `develop` on GitLab, with every new page hidden until it is approved. Never into `main`.
 
 ### Extra repair round for SRS-34 phases 3 and 5
 

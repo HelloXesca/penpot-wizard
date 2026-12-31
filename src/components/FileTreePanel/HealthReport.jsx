@@ -13,7 +13,7 @@ export default function HealthReport({ report, old }) {
   return (
     <ShowNotice.Provider value={(text) => setNotice({ text, report })}>
       <div className={styles.report} onClickCapture={() => setNotice(null)}>
-        <div role="status">
+        <div role="status" tabIndex={-1} data-focus-home>
           <p className={styles.headline}>{headlineText(report)}</p>
           {old && <p>May be out of date</p>}
         </div>

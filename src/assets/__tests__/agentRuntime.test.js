@@ -107,6 +107,9 @@ describe('agent improvements from the design runs', () => {
     expect(drawerAgent.system).not.toMatch(/tokens on EVERY shape/i)
     expect(drawerAgent.system).toMatch(/never stop after creating empty boards/i)
   })
+  it('SRS-25 AC-5: the agents that build a design system have 40 steps too', () => {
+    expect([designerAgent.maxSteps, componentBuilderAgent.maxSteps]).toEqual([40, 40])
+  })
   it('the drawer can place photos: image tools stay classic calls next to run-script, never in scripts', () => {
     const { toolIds, effectiveMode } = resolveAgentToolset(drawerAgent, { engineAvailable: true })
     expect(effectiveMode).toBe('code')
