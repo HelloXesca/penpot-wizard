@@ -6,7 +6,7 @@ import {
   FLAG_IDS, FLAG_LABELS, GENERIC_NAME_WORDS, boxOf, buildSurfaceView, componentCandidatesFlagged, encloses,
   filterFlagged, flagsLabel, focusIdsOf, isContainer, isGenericName, keyLt, overlaps, pickStacks, pickSurfaceParents,
   roleOf, rowFlags, stacked, summaryText, summaryParts, roleLabel, stackedLabel, iconKind, ICON_KINDS, surfaceTruncatedNote,
-  SURFACE_TRUNCATED_NOTE,
+  SURFACE_TRUNCATED_NOTE, mergeFlags, reuseFlags, heldFlags,
 } from '../surfaceTree'
 
 const L = (id, type, x, y, w, h, extra = {}) => ({
@@ -543,14 +543,14 @@ describe('SRS-21 AC-7: flags', () => {
   })
 
   it('SRS-21 AC-7 ids, labels and order', () => {
-    expect(FLAG_IDS).toEqual(['generic-name', 'hidden', 'off-screen', 'could-be-component'])
-    expect(FLAG_LABELS).toEqual({ 'generic-name': 'Generic name', hidden: 'Hidden', 'off-screen': 'Off screen', 'could-be-component': 'Could be a component' })
+    expect(FLAG_IDS).toEqual(['generic-name', 'hidden', 'off-screen', 'could-be-component', 'not-linked', 'copy-of-component'])
+    expect(FLAG_LABELS).toEqual({ 'generic-name': 'Generic name', hidden: 'Hidden', 'off-screen': 'Off screen', 'could-be-component': 'Could be a component', 'not-linked': 'Not linked', 'copy-of-component': 'Copy of a component' })
     expect(flagsLabel(['off-screen', 'generic-name'])).toBe('Generic name; Off screen')
     expect(flagsLabel([])).toBe('')
     // D-9 changed this: plain rectangles are not candidates, so the fixture uses groups that hold a layer.
     const g = (id, y, extra = {}) => L(id, 'group', 500, y, 100, 100, { children: [L(id + 'k', 'text', 510, y + 10, 10, 10)], ...extra })
     const { flags } = build([g('Group 1', 10, { hidden: true }), g('x2', 200), g('x3', 400)])
-    expect(flags.get('Group 1')).toEqual(FLAG_IDS)
+    expect(flags.get('Group 1')).toEqual(FLAG_IDS.slice(0, 4))
   })
 
   it('SRS-21 AC-7 flags only filter the tree', () => {
@@ -1000,5 +1000,39 @@ describe('SRS-21 AC-1, AC-11: labels', () => {
     expect(surfaceTruncatedNote('Only part of the file was read.')).toBe('Only part of the file was read. ' + SURFACE_TRUNCATED_NOTE)
     expect(surfaceTruncatedNote(null)).toBe(null)
     expect(surfaceTruncatedNote('')).toBe(null)
+  })
+})
+
+describe('SRS-26 Reuse flags', () => {
+  const f = (rule, ...ids) => ({ rule, shapes: ids.map((id) => ({ id })) })
+
+  it('AC-10 (FR-4.1): a layer with an R-1 finding is flagged "Not linked"', () => {
+    const flags = mergeFlags(new Map(), reuseFlags([f('R-1', 'a'), f('R-1', 'a'), f('B-4', 'b')]))
+    expect(rowFlags({ id: 'a' }, flags)).toEqual(['not-linked'])
+    expect(flags.has('b')).toBe(false)
+  })
+
+  it('AC-8 (FR-1.7): a part with an R-3 finding says "Copy of a component" and no longer "Could be a component"', () => {
+    const base = new Map([['a', ['could-be-component']], ['b', ['could-be-component']]])
+    const flags = mergeFlags(base, reuseFlags([f('R-3', 'a')]))
+    expect(flagsLabel(rowFlags({ id: 'a' }, flags))).toBe('Copy of a component')
+    expect(rowFlags({ id: 'b' }, flags)).toEqual(['could-be-component'])
+    expect(base.get('a')).toEqual(['could-be-component'])
+  })
+
+  it('AC-11 (FR-4.8): the label of a row lists the Reuse flags after the others', () => {
+    const flags = mergeFlags(new Map([['a', ['hidden', 'generic-name']]]), reuseFlags([f('R-1', 'a')]))
+    expect(flagsLabel(rowFlags({ id: 'a' }, flags))).toBe('Generic name; Hidden; Not linked')
+  })
+})
+
+describe('SRS-26 FR-4.1 the flags while a selection is checked', () => {
+  const f = (id) => ({ rule: 'R-1', shapes: [{ id }] })
+  const page = { pageId: 'p', findings: [f('a'), f('b')] }
+
+  it('AC-10: the flags of the page stay; the layers that were checked take the new ones', () => {
+    expect(heldFlags(page, { pageId: 'p', findings: [f('c')] }, ['b', 'c']).findings.map((x) => x.shapes[0].id)).toEqual(['a', 'c'])
+    expect(heldFlags(page, { pageId: 'q', findings: [] }, ['b']).findings).toEqual([])
+    expect(heldFlags(null, page, ['a'])).toBe(page)
   })
 })

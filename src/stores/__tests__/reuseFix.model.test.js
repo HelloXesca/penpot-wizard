@@ -4,9 +4,12 @@
 // state. After every step the invariants of the model are checked, under the model's names.
 // Covers FR-1.3, FR-3.3, FR-3.5 to FR-3.11, FR-4.4 to FR-4.6, FR-6.6. MODEL_RUNS raises the number of walks.
 //
-// Not followed in this part: `place`, `finish` and the wait (G_RECHECK_WAIT, G_DELETE_LAST, G_CLEAN, no_leftover: the
-// replacements of part 6), and no_fix_in_move (SRS-25; only its hook is tested, in fixHandlers.test.js). The lossy fix
-// and the asset fix are kinds registered by this test.
+// The second walk below follows `place`, `finish` and the wait between them on the replacement of part 6: the real R-3,
+// fixStore, fix handlers and replaceKind on three drawn parts and a component of this file and of a connected library.
+// One difference from the model: it says a fix that changed nothing adds no undo step; the code leaves one empty step
+// when it placed an instance and removed it again (U-8).
+// Not followed: no_fix_in_move (SRS-25; only its hook is tested, in fixHandlers.test.js). The lossy fix and the asset fix
+// of the first walk are kinds registered by this test.
 import '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect, afterAll } from 'vitest'
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
@@ -19,6 +22,7 @@ import { effectiveIgnored, parseGroupIgnoreKey } from '@/utils/reuseIgnore'
 import { eligibleSuggestions, fixRequest } from '@/utils/beautySuggestions'
 import { reuseEmptyText } from '@/utils/reuseAssets'
 import { WORDS } from '@/projectSearch/status'
+import { partSignature } from '@/utils/reuseParts'
 import { ClientQueryType as T } from '@/types/types'
 
 const store = await import('@/stores/beautyLintStore')
@@ -190,7 +194,8 @@ async function makeWorld(sabotage) {
   })
   store.setLintRunner((req, deps) => {
     w.atCheck = snap()
-    return runLint(req, { send: deps.send, reuse: { index: w.index, needsLibraries: w.index === null } })
+    const mains = Object.fromEntries([fake.penpot.library.local.id, 'acme'].map((id) => [id, { status: 'done', mains: [] }]))
+    return runLint(req, { send: deps.send, reuse: { index: w.index, needsLibraries: w.index === null, mains } })
   })
   return w
 }
@@ -393,7 +398,7 @@ async function walk(seed, sabotage, reached) {
       await store.checkAgain()
       if (shownFindings(sabotage).length || !result()?.reuse) return []
       const comparison = sabotage === 'complete' ? { ...result().reuse, complete: true } : result().reuse
-      const text = reuseEmptyText(comparison)
+      const { text } = reuseEmptyText(comparison)
       if (text === NONE) reached.none = true
       else reached.noneInChecked = true
       return text === NONE && w.mode !== 'full' ? ['no_false_none'] : []
@@ -443,5 +448,299 @@ describe('SRS-26 model on the real code', () => {
   ])('the walks are not empty: the sabotage "%s" is found', async (sabotage, expected) => {
     const { names } = await walks(sabotage)
     for (const name of expected) expect(names).toContain(name)
+  }, 120000)
+})
+
+// ---------------------------------------------------------------- place, the wait, finish
+const replace = FIX_KINDS['replace-with-component']
+
+/** Kinds that leave out one guard; the walks must find each. */
+const REPLACE_SABOTAGE = {
+  // the check after the wait always passes
+  blindCheck: {
+    settle: (target, pp, args, expects, made) => {
+      const now = pp.currentPage.getShapeById(target.id) && replace.look(target, pp, args).expects
+      return replace.settle(target, pp, args, now || expects, made, true)
+    },
+  },
+  // the original goes before the second check
+  removeFirst: {
+    write: (target, pp, ...rest) => {
+      replace.write(target, pp, ...rest)
+      pp.currentPage.getShapeById(target.id).remove()
+    },
+  },
+  // the instance of a stopped target stays
+  leftover: {
+    settle: (target, pp, args, expects, made, go) => replace.settle(target, pp, args, expects, go ? made : { ...made, id: 'none' }, go),
+  },
+}
+
+async function makeParts(sabotage) {
+  const acme = { id: 'acme', name: 'Acme DS', colors: [], components: [], typographies: [] }
+  const fake = createFakePenpot10({ connected: [acme] })
+  globalThis.penpot = fake.penpot
+  resetTurnState()
+  const pp = fake.penpot
+  const card = (x, y, name) => {
+    const b = pp.createBoard()
+    b.x = x
+    b.y = y
+    b.resize(120, 40)
+    b.name = name
+    const icon = pp.createRectangle()
+    icon.name = 'Icon'
+    b.appendChild(icon)
+    icon.resize(16, 16)
+    icon.x = x + 8
+    icon.y = y + 8
+    const label = pp.createText('Buy')
+    label.name = 'Label'
+    b.appendChild(label)
+    label.resize(60, 20)
+    label.x = x + 40
+    label.y = y + 10
+    return b
+  }
+  const home = pp.currentPage
+  const elsewhere = pp.createPage()
+  const component = () => pp.library.local.createComponent([card(900, 0, 'Product')])
+  const components = [component()]
+  // the main of the connected component is not a layer of this page
+  await pp.openPage(elsewhere)
+  components.push(component())
+  await pp.openPage(home)
+  acme.components.push(components[1])
+  const libraries = [pp.library.local.id, 'acme']
+  Object.defineProperty(pp.library.local, 'components', { configurable: true, get: () => (components[0].gone ? [] : [components[0]]) })
+  const parts = [0, 1, 2].map((i) => card(0, i * 60, `Card ${i}`).id)
+
+  const shape = (id) => pp.currentPage.getShapeById(id)
+  const all = () => Array.from(home.findShapes())
+  const describeShape = (s) => [s.parent?.id, s.name, s.characters, s.x, s.y, s.interactions?.length ?? 0]
+  const snap = () => new Map(all().map((s) => [s.id, JSON.stringify(describeShape(s))]))
+  const under = (id) => {
+    const own = shape(id)
+    return own ? JSON.stringify([describeShape(own), Array.from(own.children).map(describeShape)]) : null
+  }
+  const instances = () => all().filter((s) => s.isComponentCopyInstance?.() || (s.component?.() && !s.isComponentMainInstance?.() && s.isComponentRoot?.()))
+
+  registerFixKind('replace-with-component', { ...replace, ...REPLACE_SABOTAGE[sabotage] })
+  store.__resetBeautyLint()
+  setOld(settings)
+  $streamingMessage.set(null)
+  fix.$fix.set({ running: null, preview: null, result: null })
+  store.$beautyPage.set({ pageId: home.id, name: 'Page 1' })
+
+  const w = { mainId: components[0].mainInstance().id, fake, pp, home, elsewhere, parts, components, shape, snap, under, instances, removedByUser: new Set(), turn: false, hold: false, release: null, reply: null }
+  pp.waitForLayoutUpdate = () => {
+    if (!w.hold) return Promise.resolve()
+    w.hold = false
+    return new Promise((r) => { w.release = r })
+  }
+  store.__setBeautyTransport(async (type, payload) => {
+    const res = await dispatchClientQuery(type, payload)
+    if (type === T.APPLY_FIX) w.reply = res
+    return res
+  })
+  store.setLintRunner(async (req, deps) => {
+    const mains = {}
+    for (const libraryId of libraries) {
+      const { payload } = await dispatchClientQuery(T.READ_MAINS, { libraryId, workMs: 1000 })
+      const libraryName = libraryId === 'acme' ? 'Acme DS' : 'this file'
+      mains[libraryId] = {
+        status: 'done',
+        mains: (payload?.items ?? []).filter((i) => i.tree).map((i) => ({ id: i.id, name: i.name, path: i.path, libraryId, libraryName, set: null, props: null, signature: partSignature(i.tree) })),
+      }
+    }
+    return runLint({ ...req, rules: ['R-3'] }, { send: deps.send, reuse: { index: null, needsLibraries: true, mains } })
+  })
+  return w
+}
+
+async function replaceWalk(seed, sabotage, reached) {
+  const w = await makeParts(sabotage)
+  const rnd = rngOf(seed * 6007 + 29)
+  const pick = (list) => list[rnd(list.length)]
+  const trace = []
+  let flying = null // { done, action, pre, atPreview, begun, failOn }
+  const opened = new Map() // preview id -> the parts as the preview read them
+  const offered = () => store.$beautyView.get().warnings.filter((f) => f.rule === 'R-3' && f.action && !f.action.unavailable)
+  const editable = () => w.parts.filter((id) => w.shape(id))
+
+  /** The wait resolves; `bad`: one call of Penpot fails from here on. */
+  const finish = async () => {
+    if (!flying) return []
+    const { done, action, atPreview, before, begun } = flying
+    const atWait = w.snap()
+    const partsAtWait = new Map(action.targets.map((t) => [t.id, w.under(t.id)]))
+    const mainAtWait = w.under(w.mainId)
+    const world = { turn: w.turn, onPage: w.pp.currentPage.id === w.home.id, main: w.components.map((c) => c.gone) }
+    if (rnd(4) === 0) {
+      const step = pick(['shape.remove', 'set:name'])
+      let failed = false
+      w.fake.control.failOn = (n) => n === step && !failed && (failed = true)
+    }
+    w.release?.()
+    await done
+    w.fake.control.failOn = null
+    w.release = null
+    flying = null
+    if (w.pp.currentPage.id !== w.home.id) await w.pp.openPage(w.home)
+    store.$beautyPage.set({ pageId: w.home.id, name: 'Page 1' })
+    return check({ action, atPreview, atWait, partsAtWait, mainAtWait, before, begun, world })
+  }
+
+  const check = ({ action, atPreview, atWait, partsAtWait, mainAtWait, before, begun, world }) => {
+    const bad = []
+    const named = action.targets.map((t) => t.id)
+    const reply = w.reply?.success ? w.reply.payload : null
+    const gone = named.filter((id) => partsAtWait.get(id) && !w.shape(id))
+    const after = w.snap()
+    const added = w.instances().filter((s) => !before.has(s.id))
+    const unknown = reply?.unknown ?? []
+    if (gone.some((id) => partsAtWait.get(id) !== atPreview.get(id))) bad.push('applied_unchanged')
+    for (const [id, was] of atWait) {
+      const inNamed = (shapeId) => named.includes(shapeId) || named.includes(w.shape(shapeId)?.parent?.id)
+      // the layers of the named parts and of the new instances may go; nothing else changes
+      if (after.has(id) && after.get(id) !== was && !inNamed(id)) bad.push('only_named_changed')
+    }
+    if (gone.length && world.turn) bad.push('no_fix_in_turn')
+    if (gone.length && !world.onPage) bad.push('no_fix_off_page')
+    if (gone.length && world.main[w.components.findIndex((c) => c.id === action.asset.id)]) bad.push('no_dead_link')
+    if (gone.length && action.asset.id === w.components[0].id && mainAtWait !== atPreview.get(w.mainId)) bad.push('no_changed_asset')
+    if (!reply) {
+      if (gone.length || added.length) bad.push('report_exact')
+      return bad
+    }
+    const { fixed, skipped, failed } = reply
+    const told = [...fixed, ...skipped, ...failed, ...unknown]
+    if (told.length !== named.length || new Set(told).size !== named.length || !named.every((id) => told.includes(id))) bad.push('report_exact')
+    if (JSON.stringify([...fixed].sort()) !== JSON.stringify([...gone].sort())) bad.push('report_exact')
+    if (named.some((id) => !fixed.includes(id) && !unknown.includes(id) && atPreview.get(id) && !w.removedByUser.has(id) && !w.shape(id))) bad.push('failed_kept')
+    if (added.length > fixed.length + unknown.length) bad.push('no_leftover')
+    if (w.fake.history.begun - begun !== 1 || w.fake.history.open !== 0) bad.push('one_undo')
+    if (fixed.length) reached.wentOn = true
+    if (skipped.length) reached.stopped = true
+    if (failed.length) reached.failed = true
+    if (fixed.length === 3) reached.all = true
+    return bad
+  }
+
+  const steps = {
+    async edit() {
+      const id = pick(editable())
+      if (!id) return
+      const part = w.shape(id)
+      if (w.pp.currentPage.id !== w.home.id) return
+      const what = rnd(3)
+      if (what === 0) Array.from(part.children).find((s) => s.name === 'Label').characters = `t${rnd(3)}`
+      else if (what === 1) part.name = `Card ${rnd(5)}`
+      else if (rnd(3) === 0) {
+        part.remove()
+        w.removedByUser.add(id)
+      }
+    },
+    async world() {
+      const what = rnd(6)
+      if (what === 0) {
+        w.turn = !w.turn
+        if (w.turn) beginTurn({ turnId: 't', label: '' })
+        else endTurn({ turnId: 't' })
+        $streamingMessage.set(w.turn ? { isStreaming: true } : null)
+      } else if (what === 1) {
+        const off = w.pp.currentPage.id === w.home.id
+        await w.pp.openPage(off ? w.elsewhere : w.home)
+        store.$beautyPage.set({ pageId: off ? w.elsewhere.id : w.home.id, name: 'Page' })
+      } else if (what === 2 && flying) w.components[0].gone = true
+      else if (what === 3 && flying && w.pp.currentPage.id === w.home.id && w.shape(w.mainId)) {
+        Array.from(w.shape(w.mainId).children).find((s) => s.name === 'Label').characters = `m${rnd(3)}`
+      }
+      else {
+        if (w.turn) endTurn({ turnId: 't' })
+        w.turn = false
+        $streamingMessage.set(null)
+        await w.pp.openPage(w.home)
+        store.$beautyPage.set({ pageId: w.home.id, name: 'Page 1' })
+        w.components[0].gone = false
+      }
+    },
+    async check() { if (w.pp.currentPage.id === w.home.id) await store.checkAgain() },
+    async ignore() {
+      const f = pick(offered())
+      if (f && rnd(3) === 0) store.ignoreFinding(f, 'hide')
+    },
+    async openPreview() {
+      // fixes are followed on one page; another one is only somewhere to go during the wait
+      if (flying || w.pp.currentPage.id !== w.home.id || store.$beautyLint.get().result?.scope.pageId !== w.home.id) return
+      const list = offered()
+      const f = pick(list)
+      if (!f) return
+      const action = rnd(2) ? f.action : bulkAction(list.filter((x) => x.asset.id === f.asset.id))
+      const read = new Map(Array.from(w.home.root.children, (s) => [s.id, w.under(s.id)]))
+      await fix.openPreview(action)
+      opened.set(fix.$fix.get().preview?.id, read)
+    },
+    /** The click of the preview, up to the wait. */
+    async place() {
+      const preview = fix.$fix.get().preview
+      if (flying || w.pp.currentPage.id !== w.home.id || !preview?.parts?.send?.targets.length) return
+      const begun = w.fake.history.begun
+      const before = new Set(w.instances().map((s) => s.id))
+      w.reply = null
+      w.hold = true
+      let over = false
+      const done = fix.runFix(preview.action, { fromPreview: true }).then(() => { over = true })
+      for (let i = 0; i < 200 && !over && !w.release; i++) await Promise.resolve()
+      w.hold = false
+      if (w.release) flying = { done, action: { targets: preview.parts.send.targets, asset: preview.action.asset }, atPreview: opened.get(preview.id), before, begun }
+      else await done
+    },
+    finish,
+  }
+  const names = [...Object.keys(steps), 'openPreview', 'openPreview', 'place', 'place', 'finish', 'finish', 'check']
+
+  let first = null
+  await store.checkAgain()
+  for (let i = 0; i < STEPS; i++) {
+    const name = pick(names)
+    trace.push(name)
+    const bad = (await steps[name]()) ?? []
+    if (!bad.length) continue
+    first ??= { seed, step: i, broken: [], trace: [...trace] }
+    first.broken = [...new Set([...first.broken, ...bad])]
+    if (!sabotage) break
+  }
+  await finish()
+  return first
+}
+
+async function replaceWalks(sabotage, runs = RUNS) {
+  const reached = {}
+  const broken = []
+  for (let seed = 1; seed <= runs; seed++) {
+    const bad = await replaceWalk(seed, sabotage, reached)
+    if (bad) broken.push(bad)
+    if (bad && !sabotage) break
+  }
+  return { reached, broken, names: new Set(broken.flatMap((b) => b.broken)) }
+}
+
+describe('SRS-26 model on the real code: place, wait and finish', () => {
+  afterAll(() => registerFixKind('replace-with-component', replace))
+
+  it('AC-1, AC-3: no walk breaks an invariant while a replacement waits and ends', async () => {
+    const { reached, broken } = await replaceWalks(null)
+    expect(broken).toEqual([])
+    expect(reached).toMatchObject({ wentOn: true, stopped: true, failed: true, all: true })
+  }, 120000)
+
+  it.each([
+    ['blindCheck', 'applied_unchanged'],
+    ['removeFirst', 'failed_kept'],
+    ['leftover', 'no_leftover'],
+  ])('the walks are not empty: the sabotage "%s" is found', async (sabotage, expected) => {
+    const { names } = await replaceWalks(sabotage)
+    expect(names).toContain(expected)
   }, 120000)
 })

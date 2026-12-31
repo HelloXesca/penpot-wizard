@@ -105,6 +105,19 @@ describe('Skills tab (FR-3.1)', () => {
     expect($userSkills.get()).toEqual([])
   })
 
+  it('SRS-29: Escape closes the delete question only, and the focus returns to Delete', async () => {
+    await addPersonal('brand')
+    act(() => root.render(<Skills />))
+    const row = [...container.querySelectorAll('li')].find((li) => li.textContent.includes('brand'))
+    const del = [...row.querySelectorAll('button')].find((b) => b.textContent === 'Delete')
+    act(() => del.click())
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    act(() => { row.querySelector('[role="alertdialog"] button').dispatchEvent(event) })
+    expect(event.defaultPrevented).toBe(true)
+    expect(row.querySelector('[role="alertdialog"]')).toBeNull()
+    expect(document.activeElement).toBe(del)
+  })
+
   it('New skill goes from the editor to the review screen and adds the skill', async () => {
     act(() => root.render(<Skills />))
     act(() => button('New skill').click())

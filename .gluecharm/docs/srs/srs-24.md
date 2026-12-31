@@ -1084,6 +1084,9 @@ Draft texts, for the product owner to review. At most 90 characters each. Some r
 | Q-11 | Merged surfaces | People cannot see where one card ends and the next card or area begins. |
 | Q-12 | Text on the card's edge | The text looks cramped or cut off, so it is harder to read. |
 | R-1 | Colour not linked | When the library colour changes, this layer keeps the old one. |
+| R-3 | Copy of a component | When the component changes, this copy stays as it is. |
+| R-4 | Could be a component | Each change has to be made in every copy by hand, so the copies drift apart. |
+| R-5 | Detached by the agent | Later changes to the component do not reach it. |
 | J:proximity | Related items apart | People connect items with the wrong neighbour. |
 | J:structure | Unclear structure | People cannot see how the content is organised. |
 | J:pragnanz | Hard to read at a glance | People need longer to understand what the page offers. |

@@ -302,7 +302,7 @@ describe('SRS-20 AC-5 the channels follow (rule, level) switches', () => {
     const r = await beautyCheck.function({})
     expect(requests).toHaveLength(0)
     expect(r.payload.suggestions.startsWith('No beauty findings on the current page.\nNot checked, turned off in Settings > Guardrails: ')).toBe(true)
-    expect(r.payload.rulesOff).toHaveLength(25)
+    expect(r.payload.rulesOff).toHaveLength(28)
   })
 
   it('SRS-20 AC-4 FR-5.8: the agent rules state the level words', () => {

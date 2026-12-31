@@ -12,6 +12,7 @@ vi.mock('react-markdown', () => ({
 
 import MessageHistory from '../MessageHistory'
 import { NOTICE_TEXTS } from '@/projectSearch/uiTexts'
+import { $reuseLines } from '@/stores/reuseLineStore'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -55,5 +56,18 @@ describe('SRS-34 AC-7: MessageHistory', () => {
     expect(formatted).not.toHaveBeenCalled()
     expect(noticed()).toBe(Boolean(second.toolCalls))
     expect(container.textContent).toContain('text 122')
+  })
+})
+
+describe('SRS-26 FR-4.3: MessageHistory', () => {
+  it('a message without a line is not drawn again when another gets one', () => {
+    const messages = Array.from({ length: 6 }, (_, i) => made(i))
+    messages.forEach((m) => { m.timestamp = new Date(0); vi.spyOn(m.timestamp, 'toLocaleTimeString') }) // one call per draw
+    show(messages)
+    messages.forEach((m) => m.timestamp.toLocaleTimeString.mockClear())
+    act(() => $reuseLines.set({ m5: { count: 2, keys: ['k'], closed: false } }))
+    expect(messages.map((m) => m.timestamp.toLocaleTimeString.mock.calls.length)).toEqual([0, 0, 0, 0, 0, 1])
+    expect(container.textContent).toContain('This reply left 2 parts that do not use your library.')
+    act(() => $reuseLines.set({}))
   })
 })

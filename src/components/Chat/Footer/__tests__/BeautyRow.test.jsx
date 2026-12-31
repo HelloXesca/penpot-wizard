@@ -625,7 +625,7 @@ describe('SRS-24 AC-48 groups of Page check in the list (FR-11.4, FR-11.7)', () 
     await frame()
     expect(groups()).toHaveLength(0)
     expect(cards()).toHaveLength(1)
-    expect(document.activeElement).toBe(cards()[0].querySelector('button')) // the next item
+    expect(document.activeElement).toBe(cards()[0]) // the next item itself, not one of its buttons
     expect(Object.keys(store.$beautyFile.get().ignored)).toHaveLength(12)
   })
 
@@ -696,7 +696,7 @@ describe('SRS-24 AC-48 groups of Page check in the list (FR-11.4, FR-11.7)', () 
     click(byText('Not a problem'))
     await frame()
     expect(cards()).toHaveLength(2)
-    expect(document.activeElement).toBe(cards()[1].querySelector('button')) // the next place
+    expect(document.activeElement).toBe(cards()[1]) // the next place itself
   })
 })
 

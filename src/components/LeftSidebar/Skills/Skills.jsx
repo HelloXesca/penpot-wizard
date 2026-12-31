@@ -42,6 +42,7 @@ async function filesOf(row, userSkills) {
 function SkillRow({ row, agents, listedCount, onEdit, onDuplicate, onExport, onReview, onDeleted }) {
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const deleteButton = useRef(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const agentNames = row.agents.map((id) => agents.find((a) => a.id === id)?.name ?? id)
@@ -56,6 +57,14 @@ function SkillRow({ row, agents, listedCount, onEdit, onDuplicate, onExport, onR
     setConfirming(false)
     run(r)
     if (!r || r.ok) onDeleted(row.name)
+  }
+
+  // Escape closes the question only
+  const onConfirmKeyDown = (e) => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    setConfirming(false)
+    deleteButton.current?.focus()
   }
 
   return (
@@ -97,12 +106,12 @@ function SkillRow({ row, agents, listedCount, onEdit, onDuplicate, onExport, onR
         {canCopy && <button type="button" className={styles.link} onClick={() => onDuplicate(row)}>Duplicate</button>}
         {canCopy && <button type="button" className={styles.link} onClick={() => onExport(row)}>Export</button>}
         {row.editable && (
-          <button type="button" className={styles.link} onClick={() => setConfirming(true)}>Delete</button>
+          <button type="button" ref={deleteButton} className={styles.link} onClick={() => setConfirming(true)}>Delete</button>
         )}
       </div>
 
       {confirming && (
-        <div className={styles.confirm} role="alertdialog" aria-label={`Delete ${row.name}`}>
+        <div className={styles.confirm} role="alertdialog" aria-label={`Delete ${row.name}`} onKeyDown={onConfirmKeyDown}>
           <p>
             Delete `{row.name}`? Agents stop using it from your next message.
             {row.scope === 'file' && ' It is removed from this file for everyone.'}

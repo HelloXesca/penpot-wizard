@@ -1,0 +1,32 @@
+/* SRS-26 FR-4.1: the frame of the Reuse section; its findings look as in Page check (BeautyRow.module.css). */
+.section {
+  min-width: 0;
+  padding: 4px 10px 8px;
+  border-bottom: 1px solid var(--ft-separator);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.heading { margin: 0; font-size: 12px; }
+
+.disclosure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  width: 100%;
+  padding: 4px 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ft-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.disclosure:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(106, 154, 132, 0.45); }
+.chevron { width: 14px; height: 14px; flex-shrink: 0; }
+.counts { font-weight: 400; color: var(--ft-muted); }

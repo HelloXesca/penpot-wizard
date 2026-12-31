@@ -60,7 +60,7 @@ const LINT_TOPIC = {
   'B-8': 'colour',
   'B-9': 'consistency', 'B-11': 'consistency', 'Q-8': 'consistency',
   'Q-6': 'finish', 'Q-7': 'finish', 'Q-10': 'finish', 'Q-11': 'finish',
-  'R-1': 'reuse',
+  'R-1': 'reuse', 'R-3': 'reuse', 'R-4': 'reuse', 'R-5': 'reuse',
 };
 
 // Names from Appendix A. Summaries: draft copy, to be reviewed by the product owner (SRS-20 P1).
@@ -102,7 +102,7 @@ function buildLint() {
     // FR-11.7, FR-4.4: defaults for every level, reported or not
     const defaults = Object.fromEntries(LEVELS.map((l) => [l, confirmed.includes(l)
       ? { show: true, send: r.suggest, end: false }
-      : { show: r.show, send: l !== 'hint' && r.suggest, end: false }]));
+      : { show: r.show, send: (l !== 'hint' || r.sendHint === true) && r.suggest, end: false }]));
     return { id: r.id, type: 'lint', topic, name: r.name, summary: r.description, reports, confirmed, defaults, slug: ruleSlug(r.id) };
   });
 }
@@ -128,7 +128,7 @@ function buildOpinion() {
 const lint = buildLint();
 const opinion = buildOpinion();
 
-/** FR-1.2, SRS-24 FR-9.9, SRS-28, SRS-26: 44 rules, 25 Lint, seven topics, in table order (topic, lint before opinion). */
+/** FR-1.2, SRS-24 FR-9.9, SRS-28, SRS-26: 47 rules, 28 Lint, seven topics, in table order (topic, lint before opinion). */
 export const GUARDRAIL_RULES = deepFreeze(
   TOPICS.flatMap((t) => [...lint.filter((r) => r.topic === t.id), ...opinion.filter((r) => r.topic === t.id)]),
 );

@@ -63,6 +63,8 @@ describe('SRS-26 FR-4.2, FR-4.5 Reuse groups in the list', () => {
     expect(byText('Ignore')).toBeUndefined()
     click(byText('Ignore on this page'))
     expect(container.textContent).toContain('Why ignore these on this page? New ones will be hidden too.')
+    // a second Enter must not answer a question that was not read
+    expect(document.activeElement.textContent).toBe('Cancel')
     click(byText('Not a problem'))
     await frame()
     expect(container.querySelector('[data-testid="beauty-group"]')).toBeNull()
@@ -247,5 +249,216 @@ describe('SRS-26 fix buttons in Page check', () => {
     click(byText('Restore'))
     await frame()
     expect(cards()).toHaveLength(2)
+  })
+
+  it('AC-11 (D2): after a fix or Ignore the focus is on the next finding itself, so a second Enter changes nothing', async () => {
+    render()
+    const [a, b] = two()
+    setLint([a, b])
+    next = [b]
+    act(() => firstButton(cards()[0]).focus())
+    click(firstButton(cards()[0]))
+    await settle()
+    expect(document.activeElement).toBe(cards()[0])
+    expect(cards()[0].tabIndex).toBe(-1)
+    setLint([a, b])
+    click([...cards()[0].querySelectorAll('button')].find((x) => x.textContent === 'Ignore'))
+    click(byText('Not a problem'))
+    await frame()
+    expect(document.activeElement).toBe(cards()[0])
+  })
+
+  it('AC-11 (D2): after a partial fix of a group the focus is on the group, not on its Link button', async () => {
+    render()
+    const many = Array.from({ length: 103 }, (_, i) => Fx(`k${i}`))
+    setLint(many)
+    next = many.slice(100)
+    act(() => byText('Link the first 100 of 103').focus())
+    click(byText('Link the first 100 of 103'))
+    await settle()
+    expect(document.activeElement).toBe(container.querySelector('[data-testid="beauty-group"]'))
+  })
+
+  it('AC-5 (D4): a cut count reads "300+" in the heading, the row and the buttons, and never "all"', () => {
+    render()
+    setLint(Array.from({ length: 301 }, (_, i) => Fx(`k${i}`)), { reuseCapped: true, dropped: 60 })
+    expect(container.textContent).toContain('Warnings (300+)')
+    expect(container.textContent).toContain(', 300+ places')
+    expect(byText('Link the first 100 of 300+').getAttribute('aria-label')).toContain('the first 100 of 300+ layers')
+    expect(byText('Show the 300+ places')).toBeTruthy()
+    expect(byText('List the 300+ places')).toBeTruthy()
+    expect(container.textContent).not.toContain('301')
+  })
+
+  it('AC-5 (D4): a small group of a cut check is not "all"', () => {
+    render()
+    setLint(Array.from({ length: 78 }, (_, i) => Fx(`k${i}`)), { reuseCapped: true, dropped: 60 })
+    expect(byText('Link the first 78 of 78+')).toBeTruthy()
+    expect(byText('Link all 78')).toBeUndefined()
+    expect(container.textContent).toContain('Warnings (78+)')
+  })
+
+  const token = { ...asset, type: 'token', id: 't', name: 'color.danger' }
+  const Ft = (k, over = {}) => F(k, { asset: token, action: action(k, { asset: token, unavailable: UNAVAILABLE.token, other: action(k) }), ...over })
+
+  it('AC-12 (D6): a group of token findings has "Use ... instead" for all its layers', async () => {
+    render()
+    setLint([Ft('k1'), Ft('k2')])
+    expect(byText('Ask the agent')).toBeTruthy()
+    click(byText('Use Danger / Red (Acme DS) instead'))
+    await settle()
+    expect(sent.map((m) => m.type)).toEqual([T.APPLY_FIX])
+    expect(sent[0].payload.targets.map((t) => t.id)).toEqual(['s-k1', 's-k2'])
+  })
+
+  it('AC-12 (D6): above the limit the button says how many it links', () => {
+    render()
+    setLint(Array.from({ length: 103 }, (_, i) => Ft(`k${i}`)))
+    expect(byText('Use Danger / Red (Acme DS) instead for the first 100 of 103')).toBeTruthy()
+  })
+
+  const named = (el) => document.getElementById(el.getAttribute('aria-labelledby'))?.textContent
+  /** Enter on what has the focus: it presses a button, and does nothing on a card or a heading. */
+  const enter = () => { if (document.activeElement.tagName === 'BUTTON') click(document.activeElement) }
+  const press = async (b) => { act(() => b.focus()); enter(); await settle() }
+  const applied = () => sent.filter((m) => m.type === T.APPLY_FIX).length
+
+  it('AC-11: a focused card, group and ignored group are named by their title', () => {
+    render()
+    setLint([Fx('k1'), Fx('k2', {}, {}), Fx('k3', { asset: { ...asset, id: 'z' } }, { asset: { ...asset, id: 'z' } })])
+    expect(named(container.querySelector('[data-testid="beauty-group"]'))).toContain('2 places')
+    expect(named(cards()[0])).toContain('Warning')
+    click(byText('Ignore on this page'))
+    click(byText('Not a problem'))
+    click(byText('Show ignored'))
+    expect(named(container.querySelector('[data-testid="ignored-group"]'))).toContain('on this page, 2 places')
+  })
+
+  it('AC-11: Enter twice on a fix, on Ignore, on Restore and on Check again changes the design once at most', async () => {
+    render()
+    const [a, b] = two()
+    setLint([a, b])
+    next = [b]
+    await press(firstButton(cards()[0]))
+    enter()
+    await settle()
+    expect(applied()).toBe(1)
+    setLint([a, b])
+    next = [a, b]
+    await press([...cards()[0].querySelectorAll('button')].find((x) => x.textContent === 'Ignore'))
+    enter() // the reason
+    await settle()
+    enter()
+    await settle()
+    expect(applied()).toBe(1)
+    click(byText('Show ignored'))
+    await press(byText('Restore'))
+    enter()
+    await settle()
+    await press(byText('Check again'))
+    enter()
+    await settle()
+    expect(applied()).toBe(1)
+  })
+
+  it('AC-11 (FR-4.8): a group of two, one place fixed: the focus is on the finding that is left', async () => {
+    render()
+    setLint([Fx('k1'), Fx('k2')])
+    next = [Fx('k2')]
+    click(byText('List the 2 places'))
+    await press(firstButton(cards()[0]))
+    expect(cards()).toHaveLength(1)
+    expect(document.activeElement).toBe(cards()[0])
+    enter()
+    await settle()
+    expect(applied()).toBe(1)
+  })
+
+  it('AC-5: "Show N hints" reads a cut count as the rest does', () => {
+    render()
+    setLint([Fx('k1', { rule: 'B-6', level: 'hint' }), Fx('k2', { rule: 'B-6', level: 'hint' })], { reuseCapped: true, dropped: 3 })
+    expect(byText('Show 2+ hints')).toBeTruthy()
+  })
+})
+
+describe('SRS-26 replace buttons in Page check', () => {
+  const component = { type: 'component', id: 'k', libraryId: 'acme', libraryName: 'Acme DS', name: 'Card' }
+  const R3 = (over = {}) => F('r3', {
+    rule: 'R-3', asset: component, shapes: [{ id: 's', name: 'Card 3' }],
+    action: actionFor('replace-with-component', { targets: [{ type: 'layer', id: 's' }], expects: [[]], pageId: 'p', asset: component, lossless: false, ...over }),
+  })
+  let answer
+  beforeEach(() => {
+    fix.$fix.set({ running: null, preview: null, result: null })
+    store.__setBeautyTransport((type) => answer(type))
+  })
+  const card = () => container.querySelector('[data-testid="beauty-finding"]')
+
+  for (const [rule, name, wording, what, button] of [
+    ['R-3', 'a component copied twice', undefined, '2 parts look like the component Card (Acme DS) but are not linked to it.', 'Replace all 2'],
+    ['R-5', 'two parts the agent detached', 'link-back', 'The agent detached 2 parts from Card (Acme DS). They no longer follow the component.', 'Link back all 2'],
+  ]) {
+    it(`FR-4.2: ${name} is one group with its text, one button and one Ignore on this page`, async () => {
+      render()
+      const part = (id) => ({ ...R3({ targets: [{ type: 'layer', id }], wording }), key: id, rule, level: rule === 'R-5' ? 'hint' : 'warning', shapes: [{ id, name: `Card ${id}` }] })
+      setLint([part('s1'), part('s2')], { rules: [rule] })
+      if (rule === 'R-5') click(byText('Show 2 hints'))
+      expect(container.querySelector('[data-testid="beauty-group"]').textContent).toContain(what)
+      expect(byText(button)).toBeDefined()
+      click(byText('Ignore on this page'))
+      click(byText('Not a problem'))
+      await frame()
+      expect(container.querySelector('[data-testid="beauty-group"]')).toBeNull()
+    })
+  }
+
+  it('AC-12: a part with a reason has no replace button, shows the reason and offers Ask the agent', () => {
+    render()
+    setLint([R3({ unavailable: UNAVAILABLE.pointedAt })], { rules: ['R-3'] })
+    expect(card().textContent).toContain(UNAVAILABLE.pointedAt)
+    expect(byText('Replace with Card')).toBeUndefined()
+    expect(byText('Ask the agent')).toBeDefined()
+  })
+
+  it('AC-12: a preview that finds the part blocked shows the reason and Ask the agent in place of the button', async () => {
+    answer = async () => ({ success: true, payload: { fixed: ['s'], skipped: [], failed: [], seen: [{ name: 'Card 3', blocked: 'locked', mixed: [] }] } })
+    render()
+    setLint([R3()], { rules: ['R-3'] })
+    click(byText('Replace with Card'))
+    await settle()
+    const preview = container.querySelector('[data-testid="fix-preview"]')
+    expect(preview.textContent).toContain(UNAVAILABLE.locked)
+    expect([...preview.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Ask the agent', 'Cancel'])
+  })
+
+  it('AC-11: after the preview button the card itself has the focus, so a second Enter changes nothing', async () => {
+    const sent = []
+    answer = async (type) => {
+      sent.push(type)
+      return type === T.CHECK_FIX
+        ? { success: true, payload: { fixed: ['s'], skipped: [], failed: [], seen: [{ name: 'Card 3', expects: {}, mainHash: 'h', mixed: [] }] } }
+        : { success: true, payload: { fixed: [], skipped: [], failed: ['s'] } }
+    }
+    store.setLintRunner(async (req) => ({ requestId: req.requestId, scope: { kind: 'page', pageId: 'p', pageName: 'Home' }, checked: 1, skipped: {}, findings: [R3()], units: [], truncated: false, dropped: 0, rules: req.rules }))
+    render()
+    setLint([R3()], { rules: ['R-3'] })
+    click(byText('Replace with Card'))
+    await settle()
+    const confirm = [...container.querySelectorAll('[data-testid="fix-preview"] button')].find((b) => b.textContent === 'Replace with Card')
+    confirm.focus()
+    click(confirm)
+    await settle()
+    expect(document.activeElement).toBe(card())
+    expect(sent.filter((t) => t === T.APPLY_FIX)).toHaveLength(1)
+  })
+
+  it('NFR-2: the button says "Replacing…" while it runs', async () => {
+    answer = () => new Promise(() => {})
+    render()
+    setLint([R3()], { rules: ['R-3'] })
+    act(() => { fix.$fix.set({ running: null, preview: null, result: null }) })
+    fix.runFix(R3().action, { fromPreview: true })
+    await settle()
+    expect(card().textContent).toContain('Replacing…')
   })
 })

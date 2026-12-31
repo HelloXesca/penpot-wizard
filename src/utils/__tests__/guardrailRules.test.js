@@ -57,6 +57,9 @@ const APPENDIX_A = [
   ['J:stray', 'j-stray', 'opinion', 'finish', 'Something left behind', 'W, H', 'W: S A; H: A'],
   ['J:stretched', 'j-stretched', 'opinion', 'finish', 'Distorted picture', 'W, H', 'W: S A; H: A'],
   ['R-1', 'r-1', 'lint', 'reuse', 'Colour not linked', 'W', 'W: S A'], // SRS-26 FR-7.1
+  ['R-3', 'r-3', 'lint', 'reuse', 'Copy of a component', 'W', 'W: S A'],
+  ['R-4', 'r-4', 'lint', 'reuse', 'Could be a component', 'H', 'H: S'],
+  ['R-5', 'r-5', 'lint', 'reuse', 'Detached by the agent', 'H', 'H: S A'],
 ];
 
 const LEVEL_OF = { I: 'issue', W: 'warning', H: 'hint' };
@@ -71,9 +74,9 @@ function parseDefaults(s) {
 }
 
 describe('SRS-20 AC-1 registry', () => {
-  it('SRS-20 AC-1 FR-1.2: 44 rules, 25 Lint and 19 Opinion, in Appendix A order', () => {
-    expect(GUARDRAIL_RULES).toHaveLength(44);
-    expect(GUARDRAIL_RULES.filter((r) => r.type === 'lint')).toHaveLength(25);
+  it('SRS-20 AC-1 FR-1.2: 47 rules, 28 Lint and 19 Opinion, in Appendix A order', () => {
+    expect(GUARDRAIL_RULES).toHaveLength(47);
+    expect(GUARDRAIL_RULES.filter((r) => r.type === 'lint')).toHaveLength(28);
     expect(GUARDRAIL_RULES.filter((r) => r.type === 'opinion')).toHaveLength(19);
     expect(GUARDRAIL_RULES.map((r) => r.id)).toEqual(APPENDIX_A.map((r) => r[0]));
     for (const [id, slug, type, topic, name] of APPENDIX_A) {
@@ -157,9 +160,16 @@ describe('SRS-20 AC-1 registry', () => {
     expect(levelSwitch(stored, 'B-1', 'warning', 'send')).toBe(false);
   });
 
+  it('AC-15 (SRS-26 FR-7.1): R-5 is a Hint that is shown and sent, not at the end of a turn; R-4 is shown and not sent; R-3 is shown and sent', () => {
+    expect(ruleById('R-5').defaults.hint).toEqual({ show: true, send: true, end: false });
+    expect(ruleById('R-4').defaults.hint).toEqual({ show: true, send: false, end: false });
+    expect(ruleById('R-3').defaults.warning).toEqual({ show: true, send: true, end: false });
+    for (const id of ['R-3', 'R-4', 'R-5']) expect(ruleById(id).topic).toBe('reuse');
+  });
+
   it('SRS-20 AC-1 FR-1.4 D-12: seven topics, Appendix A counts, table order', () => {
     expect(TOPICS.map((t) => t.id)).toEqual(['spacing', 'composition', 'readability', 'colour', 'consistency', 'finish', 'reuse']);
-    const counts = [[8, 1], [5, 4], [3, 3], [1, 2], [3, 1], [4, 8], [1, 0]];
+    const counts = [[8, 1], [5, 4], [3, 3], [1, 2], [3, 1], [4, 8], [4, 0]];
     TOPICS.forEach((t, i) => {
       const rows = GUARDRAIL_RULES.filter((r) => r.topic === t.id);
       expect([rows.filter((r) => r.type === 'lint').length, rows.filter((r) => r.type === 'opinion').length]).toEqual(counts[i]);
@@ -173,12 +183,12 @@ describe('SRS-20 AC-1 registry', () => {
     }
   });
 
-  it('SRS-20 AC-1: reported levels: 33 Lint, 38 Opinion, 17 rules with one level', () => {
+  it('SRS-20 AC-1: reported levels: 36 Lint, 38 Opinion, 20 rules with one level', () => {
     const sum = (type) => GUARDRAIL_RULES.filter((r) => r.type === type).reduce((n, r) => n + r.reports.length, 0);
-    expect(sum('lint')).toBe(33);
+    expect(sum('lint')).toBe(36);
     expect(sum('opinion')).toBe(38);
     const one = GUARDRAIL_RULES.filter((r) => r.reports.length === 1);
-    expect(one).toHaveLength(17);
+    expect(one).toHaveLength(20);
     expect(one.filter((r) => r.type !== 'lint')).toEqual([]);
     for (const r of GUARDRAIL_RULES) {
       expect(r.reports).toEqual(LEVELS.filter((l) => r.reports.includes(l)));
@@ -207,7 +217,8 @@ describe('SRS-20 AC-1 registry', () => {
         else if (!r.confirmed.includes(l)) {
           const b = BEAUTY_RULES.find((x) => x.id === r.id);
           expect(r.defaults[l].show).toBe(b.show);
-          expect(r.defaults[l].send).toBe(l !== 'hint' && b.suggest);
+          // SRS-26 FR-7.1: the one Hint that is sent by default is R-5
+          expect(r.defaults[l].send).toBe((l !== 'hint' || r.id === 'R-5') && b.suggest);
         }
       }
     }
@@ -242,12 +253,12 @@ describe('SRS-20 AC-1 registry', () => {
   });
 
   it('SRS-20 AC-1 FR-12.3: slugs are unique', () => {
-    expect(new Set(GUARDRAIL_RULES.map((r) => r.slug)).size).toBe(44);
+    expect(new Set(GUARDRAIL_RULES.map((r) => r.slug)).size).toBe(47);
   });
 
   it('SRS-20 AC-1 FR-13.7 D-20: a published rule links to its page; an unpublished one to its topic on the index', () => {
-    // All rules with a page are listed, as in the website's published.json (SRS-20 v0.7); SRS-26 FR-7.3: R-1 has none yet.
-    const published = GUARDRAIL_RULES.filter((r) => r.id !== 'R-1');
+    // All rules with a page are listed, as in the website's published.json (SRS-20 v0.7); SRS-26 FR-7.3: the Reuse rules have none yet.
+    const published = GUARDRAIL_RULES.filter((r) => r.topic !== 'reuse');
     expect([...PUBLISHED_RULE_SLUGS].sort()).toEqual(published.map((r) => r.slug).sort());
     for (const r of published) expect(ruleLinkUrl(r.id)).toBe(ruleUrl(r.id));
     expect(ruleLinkUrl('R-1')).toBe(`${GUARDRAILS_INDEX_URL}#reuse`);

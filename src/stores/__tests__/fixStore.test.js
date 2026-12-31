@@ -126,3 +126,27 @@ describe('SRS-26 fix store, review round 1', () => {
     expect(fix.$fix.get().result).toBeNull()
   })
 })
+
+describe('SRS-26 a replacement', () => {
+  const component = { type: 'component', id: 'k', libraryId: 'acme', libraryName: 'Acme DS', name: 'Card' }
+  const replace = () => actionFor('replace-with-component', {
+    targets: [{ type: 'layer', id: 'a' }, { type: 'layer', id: 'b' }], expects: [[], []], pageId: 'p', asset: component, lossless: false,
+  })
+  const look = (over) => ({ name: 'A', expects: { all: 'x', geo: 'y' }, part: null, main: null, mainHash: 'h', mixed: [], ...over })
+
+  it('AC-3: the click sends what the preview read, not what the check read, and leaves out a blocked part', async () => {
+    answer = (type) => (type === T.CHECK_FIX
+      ? { success: true, payload: { fixed: ['a', 'b'], skipped: [], failed: [], seen: [look(), look({ pointedAt: true })] } }
+      : { success: true, payload: { fixed: ['a'], skipped: [], failed: [] } })
+    let reread = 0
+    const stop = fix.onLayersChanged(() => { reread += 1 })
+    const a = replace()
+    expect(await fix.runFix(a)).toBeNull()
+    expect(sent.map((m) => m.type)).toEqual([T.CHECK_FIX])
+    await fix.runFix(a, { fromPreview: true })
+    stop()
+    expect(sent.at(-1)).toMatchObject({ type: T.APPLY_FIX, payload: { targets: [{ id: 'a' }], expects: [{ all: 'x', geo: 'y' }], asset: { value: 'h' } } })
+    expect(sent.at(-1).payload.targets).toHaveLength(1)
+    expect(reread).toBe(1)
+  })
+})

@@ -34,7 +34,8 @@ import { loadFile, saveFile, loadTotals, saveTotals, clearLog, CAPS } from '@/st
 import { cleanLine, findingShapeIds } from '@/utils/beautySuggestions';
 import { PAGE } from '@/assets/reviewTexts';
 import { createBoardAnalyser } from '@/utils/boardAnalysis';
-import { forgetLibraries, reuseDeps, watchReuseIndex } from '@/stores/reuseSource';
+import { forgetLibraries, indexForReuse, refreshLibraryLists, recheckLibraries, reuseDeps, watchReuseIndex } from '@/stores/reuseSource';
+import { configureMains, mainsForReuse, readMains, resetMains } from '@/stores/reuseMainsStore';
 import { assetLabel, effectiveIgnored, groupIgnoreKey, ignoredGroupsOnPage } from '@/utils/reuseIgnore';
 
 export const BURST_MS = 800;
@@ -124,7 +125,7 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
   const hidden = { ...file, ignored: effectiveIgnored(file.ignored, [...findings, ...(result?.cut ?? [])], pageId) };
   const visible = findings.filter((f) => isVisible(f, v2, hidden, opinion))
     .map((f) => {
-      const capped = result.reuseCapped && f.asset ? { capped: true } : {};
+      const capped = result.reuseCapped && f.asset && (!result.cut || result.cut.some((c) => c.rule === f.rule)) ? { capped: true } : {};
       const impact = impactOfKey(opinion, f.key); // SRS-24 FR-4.7, FR-4.8: only when it is known
       return { ...f, ...capped, shownLevel: shownLevelOf(f, v2, opinion), ...(opinion.confirmed[f.key] ? { confirmed: true } : {}), ...(impact ? { impact } : {}) };
     });
@@ -349,7 +350,7 @@ function sameFindings(a, b) {
 /** SRS-26: what R-1 compares with; what the user's group entries hide does not use up its limit (FR-4.5, FR-1.6). */
 function lintReuse({ readLibraries = true } = {}) {
   const deps = reuseDeps();
-  return { ...deps, needsLibraries: deps.needsLibraries && readLibraries, ignored: $beautyFile.get().ignored };
+  return { ...deps, needsLibraries: deps.needsLibraries && readLibraries, ignored: $beautyFile.get().ignored, mains: mainsForReuse(), startMains: (localId) => { readMains({ localId }); } };
 }
 
 function signatureOf(result) {
@@ -401,14 +402,28 @@ async function run() {
   lastGood = $beautyLint.get().result;
 }
 
+// SRS-26 FR-1.10: each library that was read is compared at once
+configureMains({ send: (type, payload) => sendFromPanel(type, payload), done: () => triggerLint(), isTurn: () => turnProbe() });
+
 /** SRS-26 FR-3: a message of a fix button, through the store's transport. */
 export const sendFromPanel = (type, payload) => transport(type, { ...payload, fromPanel: true }, { timeoutMs: FIX_TIMEOUT_MS });
 
 /** FR-6.3: Check again. Allowed during a turn (FR-6.2 stops only the automatic lint). */
 export async function checkAgain({ freshLibraries = false } = {}) {
   clearTimer();
-  if (freshLibraries) forgetLibraries();
+  if (freshLibraries) {
+    forgetLibraries();
+    // before the check, so that a library connected or disconnected since is seen by it
+    if (!turnProbe()) setLint({ status: 'checking' });
+    await refreshLibraryLists();
+    await recheckLibraries();
+    // the components too; the old reading counts as out of date until this one ends
+    readMains({ force: true });
+    clearTimer(); // the index's own change asked for a lint: this one is it
+  }
   await run();
+  // without the search index the check itself found the connected libraries: their components are read now
+  if (freshLibraries && !indexForReuse()) readMains({ force: true });
 }
 
 /**
@@ -416,10 +431,10 @@ export async function checkAgain({ freshLibraries = false } = {}) {
  * `withTree` (SRS-16): the reply also holds the lint tree.
  * @returns the lint payload; throws when the lint fails
  */
-export async function lintNow({ scope, shapeIds, rules, readBudgetMs, waitMs, timeoutMs = LINT_TIMEOUT_MS, present, withTree = false, readLibraries = true } = {}) {
+export async function lintNow({ scope, shapeIds, rules, readBudgetMs, waitMs, timeoutMs = LINT_TIMEOUT_MS, present, withTree = false, readLibraries = true, sliced = false } = {}) {
   const requestId = globalThis.crypto?.randomUUID?.() ?? `n${++seq}`;
   const reply = await withTimeout(
-    runner({ requestId, scope, shapeIds, rules: rules ?? lintRuleIds($guardrailsV2.get()), readBudgetMs, waitMs, present, ...(withTree ? { withTree: true } : {}) }, { send: transport, reuse: lintReuse({ readLibraries }) }),
+    runner({ requestId, scope, shapeIds, rules: rules ?? lintRuleIds($guardrailsV2.get()), readBudgetMs, waitMs, present, ...(withTree ? { withTree: true } : {}), ...(sliced ? { sliced } : {}) }, { send: transport, reuse: lintReuse({ readLibraries }) }),
     timeoutMs,
   );
   if (reply?.requestId !== requestId) throw new Error('The lint answered another request');
@@ -468,6 +483,7 @@ function onWindowMessage(event) {
     if (payload?.event === 'contentrollback' || payload?.event === 'restore') { noteEdit(); triggerLint(); }
     else if (payload?.event === 'filechange') {
       forgetLibraries();
+      resetMains();
       forgetOpinions();
       lastGood = null;
       setLint({ result: null, old: false, status: 'idle' });
@@ -488,6 +504,7 @@ export function initBeautyLint() {
     $fileSkills.listen((fs) => {
       if (fs.fileId !== $beautyFile.get().fileId) {
         forgetLibraries();
+        resetMains();
         forgetOpinions({ keepEdit: $beautyFile.get().fileId === null && $designWatch.get().epoch === 0 });
         loadForFile(fs.fileId);
         lastGood = null;
@@ -508,7 +525,7 @@ export function initBeautyLint() {
     }),
   ];
   // SRS-26 FR-4.6: a library that was indexed, changed or connected is compared without waiting for an edit
-  unsubscribers.push(watchReuseIndex(() => { if (lintRuleIds($guardrailsV2.get()).includes('R-1')) triggerLint(); }));
+  unsubscribers.push(watchReuseIndex(() => { if (lintRuleIds($guardrailsV2.get()).some((r) => r === 'R-1' || r === 'R-3')) triggerLint(); }));
   window.addEventListener('message', onWindowMessage);
   unsubscribers.push(() => window.removeEventListener('message', onWindowMessage));
   triggerLint();

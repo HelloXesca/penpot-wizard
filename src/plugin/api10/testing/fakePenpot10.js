@@ -23,7 +23,7 @@ const SHAPE_PROPS = [
   'visible', 'hidden', 'blocked', 'proportionLock', 'constraintsHorizontal', 'constraintsVertical',
   'fixedWhenScrolling', 'rotation', 'flipX', 'flipY', 'borderRadius',
   'guides', 'showInViewMode', 'clipContent', 'characters', 'fontFamily', 'fontId', 'fontVariantId',
-  'fontWeight', 'fontStyle', 'fontSize', 'lineHeight', 'letterSpacing', 'textTransform', 'growType',
+  'fontWeight', 'fontStyle', 'fontSize', 'lineHeight', 'letterSpacing', 'textTransform', 'textDecoration', 'growType',
   'horizontalSizing', 'verticalSizing', 'content',
 ];
 
@@ -51,7 +51,12 @@ export function createFakePenpot10(options = {}) {
   let seq = 0;
   let clock = Date.UTC(2026, 11, 19, 10, 0, 0);
   const nextId = (p) => `${p}-${++seq}`;
-  const note = (n) => calls.push(n);
+  // `control.failOn(name)` true: that call throws, as a Penpot call that fails part way
+  const control = {};
+  const note = (n) => {
+    calls.push(n);
+    if (control.failOn?.(n)) throw new Error(`[fake] ${n} failed`);
+  };
   const user = Object.freeze({ id: 'user-me', name: 'Me', color: '#FF0000', avatarUrl: 'https://x/a.png', sessionId: 's-me' });
   const otherUser = Object.freeze({ id: 'user-other', name: 'Other', color: '#00FF00', avatarUrl: 'https://x/b.png', sessionId: 's-o' });
 
@@ -199,7 +204,7 @@ export function createFakePenpot10(options = {}) {
       remove() { note('shape.remove'); if (writable(rec)) removeRec(rec); },
       clone() { note('shape.clone'); return view(cloneTree(rec, live(rec.parentId)).id); },
       // strictIndexes: nothing may rely on what Penpot does with an index out of range
-      setParentIndex(i) { const p = live(rec.parentId); if (p && !(options.strictIndexes && (i < 0 || i >= p.childIds.length))) { p.childIds = p.childIds.filter((c) => c !== rec.id); p.childIds.splice(i, 0, rec.id); } },
+      setParentIndex(n) { const p = live(rec.parentId); const i = options.indexCountsSelf && p && p.childIds.indexOf(rec.id) < n ? n - 1 : n; if (p && !(options.strictIndexes && (i < 0 || i >= p.childIds.length))) { p.childIds = p.childIds.filter((c) => c !== rec.id); p.childIds.splice(i, 0, rec.id); } },
       getPluginData(k) { return rec.pluginData[k] ?? ''; },
       setPluginData(k, v) { rec.pluginData[k] = String(v); },
       addInteraction(trigger, action, delay) {
@@ -223,7 +228,7 @@ export function createFakePenpot10(options = {}) {
       isComponentHead() { return !!rec.componentId; },
       componentRoot() { return rec.componentId ? view(rec.id) : null; },
       component() { const c = comps.get(rec.componentId); return c ? compView(c) : null; },
-      detach() { note('shape.detach'); if (writable(rec)) rec.componentId = null; },
+      detach() { note('shape.detach'); if (writable(rec) && !rec.keepInstance) rec.componentId = null; },
       resetOverrides() { note('shape.resetOverrides'); },
       updateMain() { note('shape.updateMain'); },
       swapComponent(cv) { note('shape.swapComponent'); const c = cv && comps.get(cv.id); if (c && writable(rec)) rec.componentId = c.id; },
@@ -964,6 +969,7 @@ export function createFakePenpot10(options = {}) {
   return {
     penpot,
     calls,
+    control,
     history,
     messages,
     flags,

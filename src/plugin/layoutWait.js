@@ -8,6 +8,22 @@ export function configureLayoutWait(deps) {
   refs = deps.refs;
 }
 
+/** Waits for Penpot to save. False only when Penpot says it did not: the server can refuse a change and undo it. */
+export async function savedByPenpot(ms = 5000, pp = globalThis.penpot) {
+  if (typeof pp?.waitForSave !== 'function') return true;
+  const set = refs.setTimeout ?? globalThis.setTimeout;
+  const clear = refs.clearTimeout ?? globalThis.clearTimeout;
+  let timer;
+  try {
+    const timeout = new Promise((resolve) => { timer = set(() => resolve(true), ms + 50); });
+    return await Promise.race([Promise.resolve(pp.waitForSave(ms)).then(() => true), timeout]);
+  } catch (e) {
+    return !/rolled back/i.test(String(e?.message ?? e));
+  } finally {
+    clear(timer);
+  }
+}
+
 /** FR-1.6: waits for Penpot's layout. Never throws. 'ok' | 'timeout' | 'missing'. */
 export async function waitForLayout(ms = 500, pp = globalThis.penpot) {
   if (typeof pp?.waitForLayoutUpdate !== 'function') return 'missing';

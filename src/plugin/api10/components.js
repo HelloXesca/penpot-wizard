@@ -8,6 +8,8 @@ import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { brief, capList, connectedLibraries, fail, findShapeAnywhere, nameProblem, notApplied, ok, pp, shapeOnCurrentPage } from './common';
 import { runComposite } from './composite';
 import { placeInParent } from '../utils';
+import { forgetDetach, noteDetach } from './detached';
+import { savedByPenpot } from '../layoutWait';
 import { MAX_NOTE, longNoteKept, noteLength, tooLongMessage } from '../../projectSearch/notes';
 
 // ---------- helpers ----------
@@ -59,7 +61,7 @@ function findComponent(componentId, libraryId) {
 }
 
 /** FR-3.10: a component that place, swap and switch may target. */
-function liveComponent(componentId, libraryId) {
+export function liveComponent(componentId, libraryId) {
   const r = findComponent(componentId, libraryId);
   if (r.error) return r;
   if (r.deleted) {
@@ -472,7 +474,7 @@ export async function handlePlaceComponent(payload) {
 
 // ---------- FR-3.11 manage-instance ----------
 
-export function handleManageInstance(payload) {
+export async function handleManageInstance(payload) {
   const { shapeId, action, componentId, libraryId } = payload ?? {};
   const r = shapeOnCurrentPage(shapeId);
   if (r.error) return fail(r.error);
@@ -484,9 +486,13 @@ export function handleManageInstance(payload) {
   }
   switch (action) {
     case 'detach': {
+      noteDetach(s);
       s.detach();
       const after = pp().currentPage.getShapeById(shapeId);
-      if (after?.isComponentInstance?.()) return notApplied(`detaching "${s.name}"`);
+      if (after?.isComponentInstance?.()) {
+        forgetDetach(shapeId);
+        return notApplied(`detaching "${s.name}"`);
+      }
       return ok(`"${s.name}" is no longer linked to its component.`, { shapeId, action });
     }
     case 'reset-overrides':
@@ -494,6 +500,7 @@ export function handleManageInstance(payload) {
       return ok(`Overrides of "${s.name}" reset to the main component.`, { shapeId, action });
     case 'push-to-main':
       s.updateMain();
+      if (!(await savedByPenpot())) return notApplied(`pushing "${s.name}" to its main component: it took the change back`);
       return ok(`Changes of "${s.name}" pushed to the main component "${s.component()?.name}".`, { shapeId, action, componentId: componentIdOf(s) });
     case 'swap': {
       if (isMain) return fail(`Shape "${s.name}" is the main of its component and cannot be swapped.`);

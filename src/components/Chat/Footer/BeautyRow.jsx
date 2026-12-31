@@ -5,6 +5,8 @@ import { $guardrailsV2 } from '@/stores/settingsStore'
 import { showListEnabled } from '@/utils/guardrailRouting'
 import { isStandaloneMode } from '@/utils/standaloneUtils'
 import { PAGE } from '@/assets/reviewTexts'
+import { placesText } from '@/utils/fixActions'
+import { $pageCheckRequest } from '@/stores/reuseLineStore'
 import BeautyList from './BeautyList'
 import { useAiBox } from './useAiBox'
 import styles from './BeautyRow.module.css'
@@ -17,9 +19,11 @@ function BeautyRow({ focusMessageBox }) {
   const v2 = useStore($guardrailsV2)
   const box = useAiBox()
   const [open, setOpen] = useState(false)
+  const [asked, setAsked] = useState(null) // SRS-26 FR-4.3: what the line under a reply wants to see
   const rowRef = useRef(null)
   const buttonRef = useRef(null)
   const listRef = useRef(null)
+  const toFocus = useRef(null) // 'first', or the request whose finding is not on screen yet
 
   const close = () => {
     setOpen(false)
@@ -32,27 +36,75 @@ function BeautyRow({ focusMessageBox }) {
       if (rowRef.current && !rowRef.current.contains(e.target)) setOpen(false)
     }
     document.addEventListener('mousedown', onDown)
-    listRef.current?.querySelector('button, input')?.focus()
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
-  // SRS-24 FR-11.1: the row needs a lint rule with Show me
-  if (!showListEnabled(v2) || isStandaloneMode) return null
-
-  const hasResult = !!lint.result
-  const anyHidden = view.ignored.length + view.ignoredGroups.length + view.dismissed.length > 0
-  const hasBox = box.lines.length > 0
-  const noFindings = view.issues.length + view.warnings.length + view.hints.length === 0
-  const listable = hasResult || anyHidden || hasBox
   const at = {
     selection: (lint.result?.scope.kind ?? lint.scope) === 'selection',
     pageName: lint.result?.scope.pageName || page.name,
     cut: view.scope.dropped > 0, // the lint keeps at most 300 findings
   }
+  const hasResult = !!lint.result
+  const counts = { issues: placesText(view.issues), warnings: placesText(view.warnings), hints: placesText(view.hints) }
+  const anyHidden = view.ignored.length + view.ignoredGroups.length + view.dismissed.length > 0
+  const hasBox = box.lines.length > 0
+  const noFindings = view.issues.length + view.warnings.length + view.hints.length === 0
+  const listable = hasResult || anyHidden || hasBox
+  useEffect(() => $pageCheckRequest.listen((request) => {
+    toFocus.current = request
+    setAsked(request)
+    setOpen(true)
+  }), [])
+
+  // The focus goes to the first control of the list, or (SRS-26 FR-4.3) to the finding asked for. A check may draw
+  // that one later: it is awaited until the user moves the focus or closes the list.
+  useEffect(() => {
+    const list = listRef.current
+    const wanted = toFocus.current
+    if (!open || !wanted) return undefined
+    if (!list) { // no result to list yet: wait, unless the user goes elsewhere meanwhile
+      const drop = () => { toFocus.current = null }
+      document.addEventListener('focusin', drop)
+      return () => document.removeEventListener('focusin', drop)
+    }
+    const controls = (el) => el?.querySelector('button, input')
+    // the finding itself, not its first button: that one fixes it, and a second Enter must change nothing
+    const item = (el) => { el.tabIndex = -1; el.focus() }
+    const found = () => [...list.querySelectorAll('[data-keys]')]
+      .find((el) => el.dataset.keys.split(' ').some((k) => wanted.keys.includes(k)))
+    const now = wanted === 'first' ? list : found()
+    if (now) {
+      toFocus.current = null
+      if (now === list) controls(list)?.focus()
+      else item(now)
+      return undefined
+    }
+    controls(list)?.focus()
+    const fallback = document.activeElement
+    const stop = () => {
+      observer.disconnect()
+      document.removeEventListener('focusin', onFocusIn)
+    }
+    const done = () => { toFocus.current = null; stop() }
+    const onFocusIn = (e) => { if (e.target !== fallback) done() }
+    const observer = new MutationObserver(() => {
+      const el = found()
+      if (!el) return
+      done()
+      item(el)
+    })
+    observer.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-keys'] })
+    document.addEventListener('focusin', onFocusIn)
+    return stop
+  }, [open, asked, listable])
+
+  // SRS-24 FR-11.1: the row needs a lint rule with Show me
+  if (!showListEnabled(v2) || isStandaloneMode) return null
+
   // SRS-24 FR-11.3: after a check that was cut off, the row says so and always opens the list
   const partial = !!view.scope.truncated
-  const full = noFindings ? PAGE.none(at) : PAGE.row({ ...at, counts: view.counts })
-  const part = noFindings ? PAGE.partNone(at) : PAGE.partRow({ ...at, counts: view.counts })
+  const full = noFindings ? PAGE.none(at) : PAGE.row({ ...at, counts })
+  const part = noFindings ? PAGE.partNone(at) : PAGE.partRow({ ...at, counts })
   const summary = partial ? part : full
 
   const toggle = (text) => (
@@ -64,7 +116,7 @@ function BeautyRow({ focusMessageBox }) {
       aria-controls="beauty-list"
       aria-label={PAGE.openList(text)}
       title={text}
-      onClick={() => setOpen(!open)}
+      onClick={() => { toFocus.current = open ? null : 'first'; setAsked(null); setOpen(!open) }}
     >
       {text}
     </button>
@@ -108,7 +160,9 @@ function BeautyRow({ focusMessageBox }) {
       {content}
       {open && listable && (
         <BeautyList
+          key={asked?.n ?? 0}
           ref={listRef}
+          focusKeys={asked?.keys}
           onClose={close}
           onAsk={() => { setOpen(false); focusMessageBox?.() }}
           // the card takes the focus, so it is not moved back to the row

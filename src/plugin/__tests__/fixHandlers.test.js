@@ -210,3 +210,50 @@ describe('SRS-26 FR-3.9 the other fills, as Penpot gives them back', () => {
     expect((await apply(payload([a]))).payload).toMatchObject({ fixed: [a.id], failed: [] })
   })
 })
+
+describe('SRS-26 FR-3.6 a kind that waits, in the handler', () => {
+  let stop
+  beforeEach(() => {
+    stop = null
+    registerFixKind('wait-test', {
+      target: 'layer',
+      max: 2,
+      check: () => (stop ? { reason: stop } : { args: {} }),
+      read: (t) => ({ t }),
+      same: () => true,
+      write: () => {},
+      wrote: () => true,
+      restore: () => true,
+      settle: (t, _pp, _a, _e, _m, go) => (go ? 'fixed' : 'skipped'),
+    })
+  })
+  afterEach(() => { delete FIX_KINDS['wait-test'] })
+  const p = (ids) => ({ kind: 'wait-test', pageId: fake.penpot.currentPage.id, targets: ids.map((id) => ({ type: 'layer', id })), expects: ids.map(() => null), args: {}, fromPanel: true })
+  const during = (change) => { fake.penpot.waitForLayoutUpdate = async () => change() }
+
+  it('AC-4 (FR-3.8): both passes and both waits are inside one undo block', async () => {
+    const open = []
+    during(() => open.push(fake.history.open))
+    expect((await apply(p(['a']))).payload.fixed).toEqual(['a'])
+    expect(open).toEqual([1, 1])
+    expect(fake.history.begun).toBe(1)
+  })
+
+  it('AC-3: a turn, a deleted asset or another page during the wait stops it, with the reason', async () => {
+    during(() => beginTurn({ turnId: 't' }))
+    expect((await apply(p(['a']))).payload).toMatchObject({ fixed: [], skipped: ['a'], reason: 'turn' })
+    endTurn({ turnId: 't' })
+    during(() => { stop = 'asset-gone' })
+    expect((await apply(p(['a']))).payload).toMatchObject({ skipped: ['a'], reason: 'asset-gone' })
+    stop = null
+    const first = fake.penpot.currentPage
+    const other = fake.penpot.createPage()
+    during(() => fake.penpot.openPage(other))
+    expect((await apply(p(['a']))).payload).toMatchObject({ skipped: ['a'], reason: 'page' })
+    expect(first.id).not.toBe(other.id)
+  })
+
+  it('AC-5 (FR-3.11): more targets than the kind allows are refused', async () => {
+    expect((await apply(p(['a', 'b', 'c']))).payload.reason).toBe('bad')
+  })
+})

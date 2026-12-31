@@ -114,7 +114,7 @@ function EditAgentForm({ agentToEdit, onClose }) {
   const isFormValid = formData.name && formData.technical_name && formData.description && formData.prompt;
 
   return (
-    <div className={styles.fullscreenContainer}>
+    <div data-keeps-escape className={styles.fullscreenContainer}>
       {/* Header with close button */}
       <div className={styles.header}>
         <h3 className={styles.title}>
