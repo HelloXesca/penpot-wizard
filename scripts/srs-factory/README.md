@@ -40,6 +40,8 @@ The block "Off or left out" and the part's row link to `/off`. That page lists e
 } }
 ```
 
+To mark places in a pair, add `points` (`n`, `text`) and `marksBefore` and `marksAfter` (`n`, `good`, and `x`, `y`, `w`, `h` in percent of the picture). `how` is a line above the pictures that explains the marks.
+
 Every field is optional. Pictures are PNG files in `shots/` in the state folder. Only pictures named in `off.json` are served.
 
 ## Good to know
