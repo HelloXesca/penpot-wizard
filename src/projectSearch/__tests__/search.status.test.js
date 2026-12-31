@@ -217,3 +217,26 @@ describe('SRS-23 AC-15, FR-1.1: old names and agents without skills', () => {
     vi.restoreAllMocks()
   })
 })
+
+describe('SRS-23 AC-11: grep over a long note', () => {
+  afterEach(() => setProjectSearchOn(false))
+
+  it('SRS-23 D-9: a word past character 300 is found and counted, and its file opens with read', async () => {
+    setProjectSearchOn(true)
+    const reader = fakeReader()
+    reader.read = ((read) => async (...args) => {
+      const snapshot = await read(...args)
+      return { ...snapshot, assets: { ...snapshot.assets, components: [component('c1', 'Select', '', `${'a'.repeat(300)} dropdown`)] } }
+    })(reader.read)
+    const k = await ready({ reader })
+    const found = await k.grep({ pattern: 'dropdown' })
+    expect(found.payload.results).toEqual([{ path: '/project/components/Select.md', count: 1 }])
+    const counted = await k.grep({ pattern: 'dropdown', outputMode: 'count' })
+    expect(counted.payload.total).toBe(1)
+    const lines = await k.grep({ pattern: 'dropdown', outputMode: 'content' })
+    expect(JSON.stringify(lines.payload.results)).toContain('note, from character 301 (c1)')
+    const page = await k.read({ path: '/project/components/Select.md' })
+    expect(page.success).toBe(true)
+    expect(JSON.stringify(page.payload)).not.toContain('dropdown')
+  })
+})

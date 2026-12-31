@@ -52,4 +52,5 @@ export function addSrs23Checks(add) {
   check(index, 'INDEX-lists', 'SRS-23 FR-5.3/AC-5', 'library lists, and the status with a connected library', indexChecks.lists, 600000);
   check(index, 'INDEX-read-only', 'SRS-23 AC-8/AC-12', 'building and searching change nothing', indexChecks.readOnly, 600000);
   check(index, 'CARD-create', 'SRS-23 AC-19', 'the question before creating (draws shapes, makes and removes components)', indexChecks.card, 600000);
+  check(index, 'NOTE-limit', 'SRS-23 AC-11', 'the note limit, ours and Penpot\'s (makes and removes a component)', indexChecks.noteLimit, 600000);
 }

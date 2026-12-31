@@ -89,3 +89,23 @@ describe('SRS-23 AC-9 (FR-1.5): a part that was not read is named after its fold
     }
   )
 })
+
+describe('SRS-23 AC-11, D-9: a long note is read cut and searched in full', () => {
+  const note = `first marker ${'a'.repeat(300)} dropdown`
+  const vfs = createProjectVfs(buildProjectTree(snapshot([source('file', 'F', { components: [component('c1', 'Select', '', note)] })])))
+  const [file] = vfs.grepFiles({ path: '/project/components' }).files
+  const shown = vfs.read({ path: file.path })
+
+  it('SRS-23 D-9: read shows 300 characters and says the note is longer', () => {
+    expect(shown.content).not.toContain('dropdown')
+    expect(shown.content).toContain(`note length: ${note.length} characters`)
+  })
+
+  it('SRS-23 D-9: grep has the rest after the lines of read, which keep their numbers', () => {
+    const lines = file.text.trimEnd().split('\n')
+    const read = shown.content.trimEnd().split('\n')
+    expect(lines).toHaveLength(read.length + 1)
+    expect(lines.at(-1)).toMatch(/^note, from character 301 \(c1\): a+ dropdown$/)
+    expect(file.text.startsWith(buildProjectTree(snapshot([source('file', 'F', { components: [component('c1', 'Select', '', note)] })])).entries[0].text)).toBe(true)
+  })
+})

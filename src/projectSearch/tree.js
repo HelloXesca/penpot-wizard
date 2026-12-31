@@ -5,7 +5,7 @@
 import { globToRegExp, absolutePattern } from '@/skills/glob';
 import { normalizeVfsPath, readLines } from '@/skills/vfs';
 import { naturalPath, sourceRoots, uniquePaths, PART_FOLDERS, TYPE_FOLDERS } from './paths.js';
-import { mainGroups, renderItem, renderOverview } from './render.js';
+import { mainGroups, noteRests, renderItem, renderOverview } from './render.js';
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const sourceOrder = (a, b) => (a.kind === b.kind ? compare(a.name, b.name) || compare(a.id, b.id) : a.kind === 'file' ? -1 : 1);
@@ -60,7 +60,10 @@ function sourceEntries(source, root) {
   const entries = items.map((x) => {
     const rel = `${paths.get(x.key)}.md`;
     const text = renderItem(x.item, source.name);
-    return { rel, path: `${root}/${rel}`, text, size: text.length, sourceKey: source.key, id: x.item.id, type: x.item.type, name: x.item.name };
+    // D-9: what `read` cuts from long notes is searched too, after the last line of the file.
+    const more = noteRests(x.item);
+    const full = more.length ? { full: `${text}${more.join('\n')}\n` } : {};
+    return { rel, path: `${root}/${rel}`, text, ...full, size: text.length, sourceKey: source.key, id: x.item.id, type: x.item.type, name: x.item.name };
   });
   const counts = {};
   for (const e of entries) {
@@ -139,7 +142,7 @@ export function createProjectVfs(tree) {
       }
       files = files.filter((e) => re.test(!full ? e.path.split('/').at(-1) : inSource ? e.rel : e.path));
     }
-    return { ok: true, files: files.map((e) => ({ path: e.path, text: e.text, group: e.sourceKey })) };
+    return { ok: true, files: files.map((e) => ({ path: e.path, text: e.full ?? e.text, group: e.sourceKey })) };
   }
 
   return {
