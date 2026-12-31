@@ -1,0 +1,133 @@
+// SRS-25 AC-3, AC-4, NFR-2: the design system view of the Diagnosis panel.
+import '@/stores/__tests__/beautyMemoryStorage'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import FileTreePanel from '../FileTreePanel'
+import { __setFileTreeTransport, resetFileTreeStoreForTests, setFileTreeView, setFileTreeFlagsOnly } from '@/stores/fileTreeStore'
+import { closeFileTreePanel } from '@/stores/fileTreePanelStore'
+import { resetFileTreeThumbsForTests } from '@/stores/fileTreeThumbsStore'
+import { __setDsHomeTransport, resetDsHomeStoreForTests } from '@/stores/dsHomeStore'
+import { dispatchClientQuery } from '@/plugin/dispatch'
+import { ClientQueryType as T } from '@/types/types'
+import { storedOf } from '@/utils/dsHome'
+import { buildFile, names } from '@/utils/__tests__/dsHomeFixtures'
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+let container
+let root
+let calls
+const flush = () => act(async () => { await new Promise((r) => setTimeout(r)) })
+const q = (sel) => document.body.querySelector(sel)
+const qa = (sel) => [...document.body.querySelectorAll(sel)]
+const click = async (el) => { await act(async () => { el.click() }); await flush() }
+const key = (el, k) => act(() => { el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })) })
+const button = (name) => qa('button').find((b) => b.textContent === name)
+const view = () => q('section[aria-labelledby]')
+const sentences = () => [...view().querySelector('[role="status"]').querySelectorAll('p')].map((p) => p.textContent)
+const render = async () => {
+  await act(async () => root.render(<FileTreePanel isOpen onClose={() => {}} />))
+  await flush()
+}
+const open = async (pages, stored) => {
+  const b = buildFile(pages)
+  globalThis.penpot = b.f.penpot
+  if (stored) b.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', stored)
+  __setDsHomeTransport(async (type, payload) => { calls.push(type); return dispatchClientQuery(type, payload) })
+  setFileTreeView('system')
+  await render()
+  return b
+}
+const STRUCTURE = [{ name: 'Page 1', boards: [{ name: 'COMPONENTS', units: names('Button', 6) }, { name: 'Forms' }] }]
+
+beforeEach(() => {
+  resetFileTreeStoreForTests()
+  resetFileTreeThumbsForTests()
+  resetDsHomeStoreForTests()
+  closeFileTreePanel()
+  calls = []
+  __setFileTreeTransport(() => new Promise(() => {}))
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  resetFileTreeStoreForTests()
+  resetDsHomeStoreForTests()
+  delete globalThis.penpot
+})
+
+describe('the design system view', () => {
+  it('AC-3 (FR-1.3): the view names the home and the reason', async () => {
+    await open([{ name: 'Page 1' }])
+    expect(view().querySelector('h3').textContent).toBe('Design system')
+    expect(sentences()).toEqual(['Home: board COMPONENTS on page Design system (default)', 'It does not exist yet.'])
+    expect(qa('[role="tree"]')).toEqual([])
+    expect(button('Flags only')).toBeUndefined()
+    expect(button('Expand all')).toBeUndefined()
+  })
+
+  it('AC-3: "This is not the default place." only for a structure', async () => {
+    await open(STRUCTURE)
+    expect(sentences()).toEqual(["Home: board COMPONENTS on page Page 1 (this file's own structure)", 'This is not the default place.'])
+  })
+
+  it('AC-3: the deleted choice is named', async () => {
+    await open([{ name: 'Page 1' }], storedOf({ pageId: 'gone', boardId: null }))
+    expect(sentences()[0]).toBe('The place you chose no longer exists. Home: board COMPONENTS on page Design system (default)')
+  })
+
+  it('AC-4: Change home lists the default place first, then pages and boards', async () => {
+    await open(STRUCTURE)
+    await click(button('Change home'))
+    expect(qa('label').map((l) => l.textContent)).toEqual([
+      'Default place: board COMPONENTS on page Design system', 'Page Page 1', 'Board COMPONENTS on page Page 1', 'Board Forms on page Page 1', 'Page Page 2',
+    ])
+    expect(qa('input[type="radio"]').findIndex((r) => r.checked)).toBe(2)
+  })
+
+  it('AC-4: nothing is sent before "Use this place"', async () => {
+    await open(STRUCTURE)
+    await click(button('Change home'))
+    await click(qa('input[type="radio"]')[3])
+    expect(calls).not.toContain(T.SAVE_DS_HOME)
+    await click(button('Cancel'))
+    expect(calls).not.toContain(T.SAVE_DS_HOME)
+    await click(button('Change home'))
+    await click(qa('input[type="radio"]')[3])
+    await click(button('Use this place'))
+    expect(calls).toContain(T.SAVE_DS_HOME)
+    expect(sentences()).toEqual(['Home: board Forms on page Page 1 (your choice)'])
+    expect(qa('[role="region"]')).toEqual([])
+  })
+
+  it('NFR-2: the view is the third radio and the arrow keys reach it', async () => {
+    __setDsHomeTransport(async () => ({ success: false }))
+    await render()
+    const radios = () => qa('[role="radiogroup"][aria-label="View"] [role="radio"]')
+    expect(radios().map((r) => r.textContent)).toEqual(['Layers', 'By surface', 'Design system'])
+    radios()[0].focus()
+    await key(radios()[0], 'ArrowLeft')
+    await flush()
+    expect(radios()[2].getAttribute('aria-checked')).toBe('true')
+    expect(sentences()).toEqual(['Could not read the design system.'])
+    expect(button('Try again')).toBeDefined()
+    // flags only, chosen in another view, does not break this one
+    await act(async () => setFileTreeFlagsOnly(true))
+    expect(view()).not.toBeNull()
+    await act(async () => setFileTreeFlagsOnly(false))
+  })
+
+  it('NFR-2: the picker takes the focus, Escape returns it and the panel stays open', async () => {
+    await open(STRUCTURE)
+    await click(button('Change home'))
+    expect(document.activeElement.textContent).toBe('Choose the home')
+    await key(document.activeElement, 'Escape')
+    expect(qa('[role="region"]')).toEqual([])
+    expect(document.activeElement).toBe(button('Change home'))
+    expect(q('[role="dialog"]')).not.toBeNull()
+  })
+})

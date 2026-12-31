@@ -1,0 +1,19 @@
+/* SRS-25 FR-4.8: spacing only; the colours are those of the panel. */
+.view {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 12px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.view p { margin: 0 0 4px; }
+.heading { margin: 0; font-size: 12px; }
+.picker { display: flex; flex-direction: column; gap: 8px; min-width: 0; width: 100%; }
+.choices { display: flex; flex-direction: column; gap: 4px; }
+.choice { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }

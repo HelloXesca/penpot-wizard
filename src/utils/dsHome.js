@@ -218,7 +218,7 @@ export function mixedFile(home, pages, tops, units) {
     && !home.places.some((p) => p.boardId === board.id || (p.boardName === null && p.pageId === page.id))));
 }
 
-const placeWords = (p) => (p.boardName === null ? `page ${p.pageName}` : `board ${p.boardName} on page ${p.pageName}`);
+export const placeWords = (p) => (p.boardName === null ? `page ${p.pageName}` : `board ${p.boardName} on page ${p.pageName}`);
 
 function placesWords(places) {
   if (places.length === 1) return placeWords(places[0]);
