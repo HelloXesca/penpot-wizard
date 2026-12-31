@@ -357,6 +357,54 @@ describe('SRS-20 AC-19 a picture with a time limit (FR-7.6, FR-7.7)', () => {
     expect(exportsSent()).toBe(6);
   });
 
+  it('judged by the median, not the slowest: a first export of 6 s among 3.1 s ones costs no part', async () => {
+    slow((n) => (n === 0 ? 6000 : 3100));
+    const r = await picture({ deadline: Date.now() + 11_500 });
+    expect(r.missing).toBeUndefined();
+    expect(exportsSent()).toBe(6);
+  });
+
+  it('nothing by the deadline: the picture is made when the first part arrives, without waiting for the others', async () => {
+    slow((n) => (n === 0 ? 11_700 : 20_000));
+    let finished;
+    const t0 = Date.now();
+    const p = makeLookAtPicture(input, { deadline: t0 + 11_500 }).then((v) => { finished = Date.now() - t0; return v; });
+    await vi.advanceTimersByTimeAsync(60_000);
+    const r = await p;
+    expect(r.ok).toBe(true);
+    expect(finished).toBe(11_700);
+    expect(r.missing).toHaveLength(5);
+    expect(exportsSent()).toBe(3);
+  });
+
+  it('a success reply without images is a failed part, and the others are kept', async () => {
+    slow(() => 500);
+    const inner = send.getMockImplementation();
+    send.mockImplementation(async (type, payload) => (payload.step === 'export' && payload.exports[0].id === 'lbl'
+      ? { success: true, payload: {} }
+      : inner(type, payload)));
+    const r = await picture({ deadline: Date.now() + 11_500 });
+    expect(r.ok).toBe(true);
+    expect(calls(canvases.at(-1), 'drawImage')).toHaveLength(5);
+    expect(r.text).toContain('could not be shown: Penpot returned no image');
+  });
+
+  it('a part that fails alone too is broken, not the parallelism: the rest run three at a time again', async () => {
+    const starts = slow(() => 500);
+    const inner = send.getMockImplementation();
+    send.mockImplementation(async (type, payload) => (payload.step === 'export' && payload.exports[0].id === 'icon'
+      ? (await after(100), { success: false, message: 'boom' })
+      : inner(type, payload)));
+    const seen = inFlight();
+    const r = await picture({ deadline: Date.now() + 11_500 });
+    expect(calls(canvases.at(-1), 'drawImage')).toHaveLength(5);
+    expect(r.missing).toBeUndefined();
+    expect(sentIds().filter((id) => id === 'icon')).toHaveLength(2);
+    expect(seen.most).toBe(3);
+    // lbl and btn run with the first try; the retry runs alone; then card, screen and icon2 together
+    expect(starts).toEqual([0, 0, 600, 600, 600]);
+  });
+
   it('a part that does not come is not waited for past the deadline', async () => {
     slow((n) => (n === 3 ? 30_000 : 2000));
     let finished;
