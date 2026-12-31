@@ -30,8 +30,10 @@ const walk = (d) =>
 // SRS-23: the measurement harness and its plugin probe exist in e2e builds only
 const SRS23_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'srs23-signals', 'SIG-control-none', 'run-srs23-', 'e2e-instructions', 'DO THIS NOW', 'SEARCH-glob-read', 'srs23-search',
   // the trial steps that send provider requests (panelTrials.js, checkSteps.js) and the no-seed switch
-  'e2e-trial-keep', 'panel-decide', 'panel-rag', 'check-background', 'panel-greeting', 'panel-summary', 'e2e-no-seed', 'panel-fix', 'panel-adjust', 'panel-conversations']
-const PLUGIN_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'E2E_TRIALS', 'e2e-trials-record']
+  'e2e-trial-keep', 'panel-decide', 'panel-rag', 'check-background', 'panel-greeting', 'panel-summary', 'e2e-no-seed', 'panel-fix', 'panel-adjust', 'panel-conversations',
+  // SRS-25 section 7.3: the panel's side of the log of a move
+  'e2e-move-log', 'ds-move-diag', 'E2E_MOVE_NOW']
+const PLUGIN_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'E2E_TRIALS', 'e2e-trials-record', 'E2E_MOVE_LOG', 'ds-move-log', 'ds-move-state']
 
 // SRS-34 FR-1.4: the recording of the speed runs exists in e2e builds only
 // codeChars: a key of the script times. Function names are renamed by the minifier, so none is looked for

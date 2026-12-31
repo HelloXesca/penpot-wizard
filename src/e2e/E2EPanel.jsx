@@ -15,6 +15,7 @@ import { sendMessageToPlugin } from '@/utils/pluginUtils.js'
 import { SRS34_PROBE } from '@/plugin/e2eSrs34Probe.js'
 import { TRIALS_PROBE } from '@/plugin/e2eTrialsProbe.js'
 import { isPanelTrial, runPanelTrial } from './panelTrials.js'
+import { startMoveLogSink } from './moveDiag.js'
 import { searchResultsScript } from './speedPrompts.js'
 import { takeScriptTimings } from './scriptTimings.js'
 import { createSpeedStore, lintKeysOf, summarizeRuns } from './speedRecord.js'
@@ -258,7 +259,12 @@ export default function E2EPanel() {
       },
     })
     channel.start()
-    return () => channel.stop()
+    // SRS-25 section 7.3: the entries of the log of a move are kept from the start on
+    const stopMoveLog = startMoveLogSink()
+    return () => {
+      stopMoveLog()
+      channel.stop()
+    }
   }, [runGroups, cleanup, adhocRun, agentRun])
 
   const s = summarize(rows)

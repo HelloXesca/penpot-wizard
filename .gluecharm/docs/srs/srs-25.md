@@ -395,7 +395,26 @@ The product owner decides about a repair after reading this result. Until then p
 
 **Known gap.** The fake Penpot of the unit tests ends the wait for the layout at once and has no real places in a grid. A passing unit test therefore says nothing about these faults.
 
-**Result:** not run.
+**Result, 31 December 2026** (test build of part 6.9, about 40 new test files, load 2 to 24): **cause shown for all three.** The presumed cause, a layout that was not finished, is right for D-B and D-C and wrong for D-A.
+
+| Fault | Tries that failed | Where the place becomes wrong |
+|---|---|---|
+| **D-A** | All 14 tries in which the unit of cell 1,1 was moved before the one of cell 2,1, and none of the others; the numbers were logged in 13 | In the layout after the move of the unit in cell 1,1. Its neighbour in cell 2,1 then stands one column too far right (x 1800 instead of 1500) although its cell still says 2,1: 18 of 18. After the unit in cell 1,2: 0 of 18. So the **old box of the next unit**, read before its write, is wrong, and the copy (1500) is right |
+| **D-B** | 5 of 5 with another page opened right after the write; whole at 10 ms (1) and at 30 ms (2) | Penpot never runs the layout of that write. The original keeps its old place outside the home board, also 2 s later and after its page is open again. Both waits still answer `ok` |
+| **D-C** | 3 of 3 in which Penpot saved between the write and the layout | The file then holds the copy, the record and the new parent, but not the places from the layout. The copy stands at 0,0 (flex and grid), the original outside the home |
+
+What else the numbers show:
+
+- **D-A does not depend on a new file or on being third.** It failed also after a reload and 60 s at rest (2 of 2) and as the second unit (1 of 1). It does not heal by waiting: same place after 2 s, after a reload and after holding the check for 2 s. It healed only when the grid was laid out again.
+- **D-A can do damage without a word.** With the unit of cell 2,1 moved first, the run ends "done", 10 of 10, but the copy of that unit stands one column too far right for good (3 of 3). The check compares the cells of the neighbours, not their places.
+- **D-B:** in a plain screen the unit outside the home was counted as moved (2 of 2). A real mouse click hit the moment on the second attempt.
+- **D-C, the records:** the record of FR-5.16 was in the file after every reload that came between the write and its clearing. It is enough to find the copy, not to put it back: it holds no place, order or cell. The log in the browser held the id of the copy, its box, parent and cell in every try, but it can be ahead of the file (once it said `fixed` for a unit that was never saved). After the reload the plugin says "someone else is moving" for 2 minutes and then clears the record without a word.
+- **Waits:** 43 to 128 ms, always `ok`, no `timeout` and no `missing`. Nothing moved later by itself.
+- **Control:** the same fault without the late reads (2 of 2) and with the log off (1 of 1).
+
+Limits: one grid of 2 by 2. The half-saved state of D-C was reached by aiming the reload and holding back Penpot's own question "leave site?", so its frequency here says nothing about how often users meet it. Not tried: closing the tab instead of reloading it. That Penpot lays the grid out from an in-between arrangement is presumed.
+
+`waits`, `places` and `late` of the trial step `ds-move-diag` give the log (`src/plugin/moveLog.js`, `src/e2e/moveDiag.js`); it is not in the build for users. The repair is SRS-36.
 
 ## 8. Decisions
 
@@ -632,6 +651,8 @@ Result, 31 December 2026, on the code of part 4 (the Quint model did not change;
 `src/stores/__tests__/dsMove.model.test.js` follows `srs25_one_page` on the real store, handlers and move of one unit (AC-1, FR-5.3 to FR-5.9, FR-5.11 first sentence). Bounds: 300 seeded walks of 40 steps (`MODEL_RUNS` for more) with one stray on the page of the home, and 300 with two; the first ones reach a stop, a turn, a page change and a closed plugin inside a run. The file is read and checked between runs only, not between the writes of a run. Not followed: the record, **Finish the move**, **Remove the copy** and a unit that cannot be put back, which the unit tests cover. Eight sabotaged runs show that it can fail.
 
 Result, 31 December 2026, with relocation switched off (§9.3; the models did not change): `npm run test:formal:srs25`: no violation found in 20,000 traces of 40 steps of `all_inv` (seed `0xb08c9219893f4265`) and of `one_page_inv` (seed `0xb6d6a67245f76c59`); `lake build` with no errors (9 jobs). The mutants were not run again. The switch itself is not in a model: `relocationSwitch.test.js` tests it (AC-11).
+
+Result, 31 December 2026, with the log of §7.3 (test build only; the models did not change): `npm run test:formal:srs25`: no violation found in 20,000 traces of 40 steps of `all_inv` and of `one_page_inv`; `lake build` with no errors (9 jobs). `moveLog.test.js` compares a move with and without the log: same order, writes and result (LOG-5).
 
 **Model tests of the audit and the request.** `npx vitest run dsAudit.model healthRequest.model`: all pass on 31 December 2026.
 
