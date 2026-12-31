@@ -5,6 +5,7 @@ import { AGENT_TOOL_IDS } from '@/assets/tools/agentsTools';
 import { SKILL_TOOL_IDS, currentToolId } from '@/skills/toolIds';
 import { withApproval } from './approvalStore';
 import { withCreateCheck } from '@/projectSearch/createGuard';
+import { BUILD_SCREENS_ID } from '@/utils/screenBuild';
 
 let toolsInitialized = false;
 
@@ -13,7 +14,7 @@ export const $toolsData = atom(tools);
 
 /** Tools available for user selection (excludes system agent tools and the skill tools, SRS-8 FR-6.5) */
 export const $userSelectableTools = computed($toolsData, (toolsData) =>
-  toolsData.filter((t) => !AGENT_TOOL_IDS.includes(t.id) && !SKILL_TOOL_IDS.includes(t.id))
+  toolsData.filter((t) => !AGENT_TOOL_IDS.includes(t.id) && !SKILL_TOOL_IDS.includes(t.id) && t.id !== BUILD_SCREENS_ID)
 );
 
 /** SRS-8 FR-7.3: what the chat stores for a tool's output (the model still gets the full output). */

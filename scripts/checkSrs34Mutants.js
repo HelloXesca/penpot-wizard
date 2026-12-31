@@ -1,9 +1,12 @@
 /* eslint-disable no-console */
-// Non-vacuity checks of the SRS-34 test models (SRS-34 §9): the real code is run by each model test with one rule
-//   removed at a time, one mutant for each guard of its Quint model that the code has
-//   (specs/quint/srs34_stream_updates.qnt for FR-4, srs34_fast_edit.qnt for FR-9 and FR-10). Every mutant must fail
-//   the test.
-//   The source files are not written to: the change is made while vitest loads the module.
+// Non-vacuity checks of the SRS-34 test models (SRS-34 §9): the real code is run by a model test with one rule
+// removed at a time, one mutant for each guard of the Quint model beside it. Every mutant must fail its test.
+//   FR-4: src/utils/__tests__/streamUpdates.model.test.js (specs/quint/srs34_stream_updates.qnt)
+//   FR-9, FR-10: src/utils/__tests__/fixRun.model.test.js (specs/quint/srs34_fast_edit.qnt)
+//   FR-8: src/assets/tools/__tests__/buildScreens.model.test.js (specs/quint/srs34_parallel_build.qnt)
+// Not mutated: G_FRAMES, as the Drawers need the ids of the answer of the board message, so no single change
+// starts them before the boards exist.
+// The source files are not written to: the change is made while vitest loads the module.
 //
 // Usage: node scripts/checkSrs34Mutants.js
 // Exit 1 when the unchanged code fails, a mutant survives, or a mutant no longer matches the code.
@@ -14,6 +17,10 @@ import { fileURLToPath } from 'node:url'
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..')
 const GATE = 'src/utils/streamUpdates.js'
 const HANDLER = 'src/utils/streamingMessageUtils.js'
+const TOOL = 'src/assets/tools/buildScreensTool.js'
+const PURE = 'src/utils/screenBuild.js'
+const BOARDS = 'src/plugin/screenBoards.js'
+const QUEUE = 'src/codeMode/runScript.js'
 
 const PLAN = 'src/utils/fixPlan.js'
 const RUN = 'src/utils/fixRun.js'
@@ -38,8 +45,37 @@ const FAST_EDIT_MUTANTS = [
   { guard: 'G_STOP', inv: 'inv_stop', file: RUN, from: "if (stopped()) return result('stopped');\n\n    const message", to: 'const message' },
 ]
 
+const BUILD_MUTANTS = [
+  { guard: 'G_LAYOUT', inv: 'inv_apart', file: BOARDS, from: 'x + w + gap', to: 'x + w' },
+  { guard: 'G_LIMIT', inv: 'inv_limit', file: PURE, from: 'if (active < max) {', to: 'if (true) {' },
+  { guard: 'G_BUDGET', inv: 'inv_budget', file: TOOL, from: "if (takeTurnBudget('delegations')) return", to: "if (takeTurnBudget('delegations') && false) return" },
+  { guard: 'G_ONE', inv: 'inv_one_script', file: QUEUE, from: 'if (!held) {', to: 'if (true) {' },
+  { guard: 'G_NOBUSY', inv: 'inv_never_busy', file: QUEUE, from: 'createMutex({ waitMs } = {})', to: 'createMutex({ waitMs = 5000 } = {})' },
+  { guard: 'G_FIFO', inv: 'inv_fifo', file: QUEUE, from: 'const next = queue.shift();', to: 'const next = queue.pop();' },
+  { guard: 'G_RELEASE', inv: 'inv_no_ghost', file: TOOL, from: 'own.abort()\n    signal?.removeEventListener', to: 'signal?.removeEventListener' },
+  {
+    guard: 'G_ALONE', inv: 'inv_alone', file: TOOL, from: "return { status: 'failed', reason: String(error", to: "throw error\n    return { status: 'failed', reason: String(error",
+    also: [{ file: TOOL, from: 'await Promise.allSettled(', to: 'await Promise.all(' }],
+  },
+  {
+    guard: 'G_STOP', inv: 'inv_stop', file: TOOL, from: "if (isStopped()) return { status: 'stopped' }\n  const check", to: 'const check',
+    also: [
+      { file: PURE, from: "signal?.addEventListener('abort', leave, { once: true })\n", to: '\n' },
+      { file: PURE, from: 'return signal?.aborted ? SKIPPED : await fn()', to: 'return await fn()' },
+    ],
+  },
+  {
+    guard: 'G_ALL', inv: 'inv_all', file: TOOL, from: 'await Promise.allSettled(', to: 'await Promise.race(',
+    also: [{ file: TOOL, from: 'String(settled[i].reason?.message ?? settled[i].reason)', to: "String('early')" }],
+  },
+  { guard: 'G_CLEAN', inv: 'inv_clean', file: BOARDS, from: '!removeCreated(board).shapeId', to: 'false' },
+  { guard: 'G_KEEP', inv: 'inv_keep', file: BOARDS, from: '!board.children?.length && ', to: '' },
+  { guard: 'G_DRAWN', inv: 'inv_done_drawn', file: TOOL, from: 'if (layers > 0) return result', to: 'return result' },
+]
+
 const SUITES = [
   { test: 'src/utils/__tests__/streamUpdates.model.test.js', mutants: STREAM_MUTANTS },
+  { test: 'src/assets/tools/__tests__/buildScreens.model.test.js', mutants: BUILD_MUTANTS },
   { test: 'src/utils/__tests__/fixRun.model.test.js', mutants: FAST_EDIT_MUTANTS },
 ]
 

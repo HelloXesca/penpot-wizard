@@ -6,8 +6,9 @@
 **Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3)
 **Phase 1 (FR-2 to FR-4):** built. Unit and component tests, the model test of FR-4 and both builds pass. Measured in Penpot on 2026-12-31 (§10): AC-3, AC-5 and AC-8 pass. The greeting, the drawing rate, the formatting in blocks and the memo bring a clear gain (NFR-6). The page summary (FR-3) brings a gain for the Drawer and none that is clear for the Modifier; it is now sent to the Drawer only (D-15, taken by the agents, to confirm). Still open: the blind comparison of the pictures by the product owner (NFR-3) and a try with a real mouse wheel or trackpad. The new texts are drafts for the product owner (FR-2, FR-3)
 **Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Tried in Penpot on 2026-12-31: AC-13 passes and the gain is clear for the first search of a session (§10, NFR-6), so the phase is kept
+**Phase 3 (screens at the same time, FR-8):** built on 2026-12-31, **switched off** (§10: a known fault). The change of the script queue (no `Busy` after 5 s, FR-8.4) is on for all. Unit and component tests, the model test of FR-8 and both builds pass, and the parallel model was run again (§9.3). **The free trial ran in Penpot (§10); no run with a model, so it is not measured:** whether it is kept (NFR-6) is open. The new texts (the tool's description, the block of the directors, the message and rules of a Drawer, the words in the chat) are drafts for the product owner
 **Phase 5, engine (FR-9, FR-10):** built behind no button and no tool, so no user and no agent can start it. The unit tests of AC-19, AC-20, AC-21 and AC-23, the model test on the real code with its mutants and both builds pass. **Not yet tried in Penpot** (§10). The button, the tools, the prompts and the texts come with the wiring
-**Changed in 0.8:** the engine of phase 5 as built (§2.2, §5, §6.1, §7 to §10)
+**Changed in 0.8:** phase 3 as built (FR-3.1, FR-8) and the engine of phase 5 as built (§2.2, §5, §6.1, §7 to §10)
 **Changed in 0.7:** the page summary goes to the Drawer only (FR-3, D-15, §10)
 **Changed in 0.6:** phase 1 as built (§2.2, FR-2 to FR-4, §5, §7 to §10)
 **Changed in 0.5:** the baseline and the answer to D-10 (§10); the record also lists the calls in order (§2.2); three free or cheap measurements of the panel (§2.2, §10)
@@ -59,7 +60,7 @@ The runs of 18 December are older than several fixes (Drawer in code mode, no de
 | Planner | 8 | 23,258 | 5,800 |
 
 - **Screens.** The AI SDK already runs several tool calls of one step at the same time, but no prompt asks a director to start several Drawers together.
-- **Scripts.** One script runs at a time. A second one waits 5 s and is then refused with `Busy` (`src/codeMode/config.js:48`, `src/codeMode/runScript.js`).
+- **Scripts.** One script runs at a time. Until FR-8.4 a second one waited 5 s and was then refused with `Busy`; now it waits its turn, or until Stop (`src/codeMode/runScript.js`, `createMutex`).
 - **Text.** Until FR-4, every piece of streamed text redraws the whole answer (`src/utils/streamingMessageUtils.js`); FR-4.1 to FR-4.6 now limit this. A new message redraws every message (`MessageHistory.jsx`).
 - **Knowledge base (before phase 4; FR-7 changes this).** Two searches at once load the same guide twice. Each of the two guides loads its own copy of the search model (`src/utils/ragUtils.js`). Files are unpacked with `pako`; the browser's `DecompressionStream` took 44 to 54 ms against 99 to 121 ms (Chromium in a container, 5 runs per file).
 - **Measuring.** Every `agent-run` reply of the E2E build has `speed`, one record of the first turn (`src/e2e/speedRecord.js`): the values of FR-1.1, and the number of shapes at the top of the page before and after. A speed run starts only when the page probe answers and the page's name starts with `E2E-speed`; C also needs the board "1 Dashboard", and is refused with `clean`. With `speed: 'A'` to `'D'` the reply is `{ ok, speed }` only, so it holds no message or design content, and the run is kept in the browser (last 60). `speed-summary` gives the median, every value and a line for §10; `speed-clear` empties the list. The record also lists every call in order: tool, agent, start, end, size of the script and number of shapes it made, so the share of checks and repairs can be worked out. Four trial steps in `src/e2e/panelTimings.js` measure the panel: `panel-stream` (T7, also the number of draws and the usual time between them), `panel-chat` (T8), `panel-greeting` (also the number of answers started) and `panel-summary` (the page block of FR-3: time and counts). `speed-spike` checks the probe, the script queue and D's screen without a model.
@@ -194,6 +195,8 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 - **FR-3.6** The block belongs to the newest message only. It is not stored and not shown to the user. It is never put in the instructions, so the start of the request stays the same for the provider's cache.
 - **FR-3.7** The Drawer's prompt says to use the summary and not to inspect the page before building.
 
+**A Drawer of build-screens (FR-8) differs from FR-3.1:** its block is made by the tool, once, from the answer of the message that made the boards, and names its own board only, with no free place. It is not read anew for each Drawer: small reads wait about 3.5 s during a script without pauses (S-2), longer than the 300 ms limit.
+
 **Built.** `src/plugin/pageSummary.js` (the read), `src/utils/pageSummary.js` (the text, the list `PAGE_SUMMARY_AGENT_IDS` and the part of the common instructions).
 
 - The block goes where SRS-23's project summary goes (`src/utils/turnContext.js`): after the text of the newest message when that is the user's, else (handoff, automatic review) in a user message of its own. Never in a system message.
@@ -289,6 +292,22 @@ How phase 4 does it:
 - **FR-8.8** At the end, boards of this call with nothing in them are removed. A board with something in it always stays.
 - **FR-8.9** A Drawer is told to draw only inside its board and to look only at its own board. The chat shows each screen's progress under its name.
 - **FR-8.10** The page check of SRS-15 runs once, after all screens.
+
+**Built, switched off.** `BUILD_SCREENS_AGENT_IDS` (`screenBuild.js`) is empty, so no agent has the tool or its block; `web-projects-director` and `penpot-wizard` in it turn it on, after the repair in §10. Also on for all: the tool-call row keeps its focus outline inside the row and cuts long names with an ellipsis in a narrow panel. The fault that keeps it off is in §10. The change of the script queue (FR-8.4) does not depend on the switch: it is on for all.
+
+`src/assets/tools/buildScreensTool.js` (the tool), `src/utils/screenBuild.js` (the limit of 4, the message of a Drawer, the block of the directors, the result), `src/plugin/screenBoards.js` (the boards), `src/codeMode/runScript.js` (the queue without a time limit), `src/utils/agentUtils.js`, `src/utils/pageSummary.js`, and `BuildScreensProgress.jsx` in the chat.
+
+- **One switch.** The tool and the block are given to the agents of the list `BUILD_SCREENS_AGENT_IDS` (`screenBuild.js`), as the last part of their instructions; the director files are unchanged. An empty list takes both out. The tool is not offered to user-made agents.
+- **One call per screen.** Under `build-screens` each screen has its own `build-screen` call, with its Drawer's calls inside, so a failure marks only that screen.
+- **The 4 places are shared** by all `build-screens` calls of the panel.
+- **The queue rule of FR-8.4 applies to every script,** not only to those of this tool. The board message and the removal of empty boards wait in the same queue.
+- **A Drawer that drew nothing fails** ("Nothing was drawn inside its board.") and its board is removed. When the removal is refused or gets no answer (the user opened another page), the layers of each board are read without opening its page: a board with none leaves its screen failed and is named as left on the page, and one that cannot be read leaves it failed with "Could not be checked: <why>". A screen whose stream reported an error (for example a rate limit) also fails, with that text.
+- **"Done" is said once the board is seen to hold something** (a read as soon as its Drawer ends), so the count in the chat does not go back.
+- **Another page during a build** (§5): the script of a screen carries the id of its board's page and the runner refuses to start it on another one. The screen fails with "The user opened another page. This screen is on page "<name>", so nothing was drawn." and its Drawer is ended.
+- **Each Drawer has its own abort signal,** aborted when it ends, so no script of it waits or runs on. It gets the turn's project summary, not the selection block.
+- The result's layout check is the plain plugin check of each board that stays, with counts only; after Stop there is none. The Drawer's report stays in the chat and is not in the answer to the director.
+- Stop during the board message: the boards are made, no Drawer starts, and the empty boards are removed. A board message that times out leaves its boards on the page, as the tool has no ids for them.
+- Size: the production `plugin.js` is 353.2 KB (limit 400), 0.9 KB more; the E2E build is 380.1 KB (limit 440).
 
 ### FR-9: Fixes without the model
 
@@ -431,9 +450,13 @@ Also an estimate:
 - **Screens may look less alike** when separate Drawers build them. `style` is the only thing they share. NFR-3 decides; one possible fix is to build the repeated parts first.
 - **Nothing stops a script from drawing outside its board.** It is a rule in the prompt; the layout check only sees some cases.
 - **The provider may refuse several calls at once** (rate limit). The SDK tries again; a screen that still fails is reported (FR-8.7).
+- **A turn runs at most 80 scripts** for all agents together. 8 screens with 10 scripts each would reach it. The limit is not raised; the Drawer is told to use 2 to 4 scripts.
+- **Pictures** (`look-at`, `render-preview`, the layout check's picture) of one Drawer wait for the scripts of the others (S-2), and a first picture that runs out of time turns pictures off for the message.
+- **Steps and tokens per single Drawer are not recorded:** usage records carry the agent's id only, so the row `drawer` sums all of them.
+- **A Drawer has no time limit of its own;** a provider that never answers holds the tool, as with `send-query-to-agent`.
 - **More calls run when the user presses Stop**, so more tokens may be lost.
 - **Undo.** Each script is its own undo step, so scripts of different screens alternate in the history.
-- **If the user changes page during a build**, writes are refused by the check of SRS-10 FR-2.6, as today.
+- **If the user changes page during a build,** `api.*` writes are refused by the check of SRS-10 FR-2.6, and a script of a screen does not start. **A script already running when the page changes is not covered:** its raw `penpot` calls can land on the new page. The page is checked once, at the start of the script. Empty boards then stay, and the result says how many.
 - **The summary can be old** when the user edits during a turn, or another agent draws.
 - **The greeting is not in the model's history**, so a reply to a question in it ("What do you need?") reaches the model without the question.
 - **The page block changes the newest message only**, so in the next turn the provider's cache ends there, as with SRS-23's summary. At its largest (20 boards and 10 token sets with 80-character names) it is about 4,500 characters, about 1,100 tokens (characters / 4), on each request of the Drawer; with short names it is far less. Not measured on real pages.
@@ -469,7 +492,7 @@ Also an estimate:
 |---|---|
 | D-1 | One SRS for the plan, built and approved phase by phase |
 | D-2 | The written greeting replaces the model's greeting |
-| D-3 | 4 Drawers at a time. With 3, the fourth screen would have to wait for a place, and prompt B would miss its target |
+| D-3 | 4 Drawers at a time. With 3, the fourth screen would have to wait for a place, and prompt B would miss its target. **As built:** 4 |
 | D-4 | Boards are created by code before the Drawers start, so they cannot overlap and the user sees something early |
 | D-5 | A failed screen keeps what was drawn. Only empty boards are removed |
 | D-6 | Heroicons for `ui.icon` |
@@ -480,8 +503,9 @@ Also an estimate:
 | D-11 | **Fast edits may send shape names and texts to the decision model.** SRS-16 NFR-6 promises today that no names are sent. Off at first |
 | D-12 | No decision model runs a whole task step by step |
 | D-13 | Fast edits uses the decision model chosen in Models (SRS-20 FR-9.3), Luna or Jev, each with its own limits |
-| D-14 | **To decide:** 4 or 5 Drawers at a time (FR-8.3), and 8 or more screens per call (FR-8.1). As written, ten screens need two calls |
+| D-14 | **To decide:** 4 or 5 Drawers at a time (FR-8.3), and 8 or more screens per call (FR-8.1). As written, ten screens need two calls. **As built:** 4 and 8 |
 | D-15 | **Taken by the agents, to confirm.** The page summary (FR-3) is sent to the Drawer only, by the rule of NFR-6 and D-7. Drawer: first shape 12.8 s with it, 20.5 s without. Modifier: no step saved, and 3 of 6 results had a serious fault with it against 0 of 6 without. The runs are few: the ranges of the Drawer only just miss each other (13.0 s against 13.6 s; 5 and 3 runs), and the faults of the Modifier may be chance. The other agents were not measured; the director, which draws prompt B itself, gets no summary either. To undo or widen it: the list in `src/utils/pageSummary.js` |
+| D-16 | **Taken by the agents, to confirm,** in phase 3: (a) a Drawer of build-screens gets its page block from the tool, with its own board only (FR-3.1 asks for a new summary each time); (b) the queue without a time limit applies to every script; (c) a Drawer that drew nothing counts as failed and its board is removed; (d) `build-screens` is not offered to user-made agents |
 | D-5.5-1 | **Taken by the agents, to confirm.** Layout warnings count as warnings in the score of FR-9.4, so a hint cannot be traded for a clipped text |
 | D-5.5-2 | **Taken by the agents, to confirm.** The score is the sum over regions, each linted as a read of that board is |
 | D-5.5-3 | **Taken by the agents, to confirm.** The copy places the children of the simplest flex again after a gap or padding fix; any other layout is marked as not modelled |
@@ -579,10 +603,10 @@ Test titles carry `SRS-34 AC-n`.
 | AC-11 | The quality gate of Modifier and ComponentBuilder is recorded | FR-6.3 | Runs in Penpot, product owner |
 | AC-12 | Two searches at once cause one load; both guides use one model; a failed load can be tried again; the start of the plugin does not load the code | FR-7 | Unit tests, build check. **Passes:** `ragUtils.test.js`, `ragUtils.model.test.js`, `ragWarmUp.test.js`, `ragWarmUp.turn.test.js`, `searchModelCache.test.js`, `ragTools.test.js`, `checkStartBundle.test.js`, `seedNotInBundle.test.js` and `npm run check:start` (part of `npm run build`). Seen in Penpot too: two searches at once made one load, and the second guide used the same model (§10). A retry after a failed load is only in the unit tests |
 | AC-13 | A second session searches without downloading the model, if S-1 allows it | FR-7.3 | Browser check. **Passes** (2026-12-31, Penpot, `localhost` build, §10): after a reload of the tab the first search made no model request, also in the network list of the browser. `searchModelCache.test.js` covers the faults with a made-up Cache API |
-| AC-14 | Boards are in one row, 60 px apart, right of everything, before any Drawer starts | FR-8.1, FR-8.2 | Unit tests |
-| AC-15 | Never over 4 Drawers and never over the budget; scripts one at a time, in order, none refused as `Busy` | FR-8.3, FR-8.4 | Unit tests |
-| AC-16 | One failure leaves the others alone; after Stop nothing starts; one result per screen; only empty boards of this call are removed | FR-8.5 to FR-8.8 | Unit tests |
-| AC-17 | The page check runs once, after the last screen | FR-8.10 | Unit test |
+| AC-14 | Boards are in one row, 60 px apart, right of everything, before any Drawer starts | FR-8.1, FR-8.2 | Unit tests. Built, switched off. **Passes:** `screenBoards.test.js`, `buildScreensTool.test.js`, `buildScreens.agents.test.js`, `buildScreens.model.test.js` |
+| AC-15 | Never over 4 Drawers and never over the budget; scripts one at a time, in order, none refused as `Busy` | FR-8.3, FR-8.4 | Unit tests. Built, switched off. **Passes:** `screenBuild.test.js`, `buildScreensTool.test.js`, `runScript.test.js`, `buildScreens.model.test.js` |
+| AC-16 | One failure leaves the others alone; after Stop nothing starts; one result per screen; only empty boards of this call are removed | FR-8.5 to FR-8.8 | Unit tests. Built, switched off. **Passes:** `buildScreensTool.test.js`, `screenBoards.test.js`, `buildScreens.model.test.js` |
+| AC-17 | The page check runs once, after the last screen | FR-8.10 | Unit test. Built, switched off. **Passes:** `srs34.pageCheckOnce.test.js` |
 | AC-18 | NFR-1, NFR-3 and NFR-4 are met for A, B, C and D | NFR-1, NFR-3, NFR-4 | Runs in Penpot, product owner |
 | AC-19 | Every action of FR-9.2 gives the expected copy; findings and shapes of FR-9.3 are never touched | FR-9.2, FR-9.3 | Unit tests. **Passes:** `fixCopy.test.js`, `fixPlan.actions.test.js` |
 | AC-20 | Every step of a plan improves the score, and the limits hold. Search Results ends with at most 3 warnings and no new layout error; 20 screens with moved shapes end with at most 2 warnings in all | FR-9.4 | Unit tests. **Passes:** `fixPlan.search.test.js`. The 20 screens, with 4 shapes each moved on one axis, end with 2 warnings; with both axes moved they end with 3 |
@@ -601,16 +625,16 @@ Test titles carry `SRS-34 AC-n`.
 | 0 | `src/e2e/agentRun.js`, `src/e2e/E2EPanel.jsx`, `src/e2e/commandChannel.js`; new `src/e2e/speedPrompts.js`, `speedRecord.js`, `scriptTimings.js`, `panelTimings.js`, new `src/plugin/e2eSrs34Probe.js`; `src/plugin/plugin.js`, `src/codeMode/runScript.js` (both only in the E2E build) |
 | 1 | `src/stores/conversationActionsStore.js`, `src/utils/messagesForAgentUtils.js`, new `src/utils/greeting.js`; new `src/plugin/pageSummary.js` and `src/utils/pageSummary.js`; `src/plugin/plugin.js`, `src/utils/agentUtils.js`; `agentsTools.js`, `drawerAgent.js`, `modifierAgent.js`; new `src/utils/streamUpdates.js` and `markdownBlocks.js`, `src/utils/streamingMessageUtils.js`; `MessageHistory.jsx`, new `MessageItem.jsx`, `SafeMarkdown.jsx`, `StreamingMessageView.jsx`; `src/e2e/panelTimings.js`; `scripts/checkSrs34Mutants.js`, `scripts/buildE2E.js` |
 | 2 | New `src/plugin/script/scriptUi.js`; `quickjsPrelude.js`; `src/codeMode/prompt.js`; `modifierAgent.js`, `componentBuilderAgent.js` |
-| 3 | New `src/assets/tools/buildScreensTool.js` and a plugin handler; `src/codeMode/runScript.js`; the two directors; the tool call view |
+| 3 | New `src/assets/tools/buildScreensTool.js`, `src/utils/screenBuild.js`, `src/plugin/screenBoards.js`, `BuildScreensProgress.jsx`; `src/codeMode/runScript.js`, `src/stores/agentsStore.js`, `src/utils/agentUtils.js`, `src/utils/pageSummary.js`, `ToolCallDetails.jsx`; `src/e2e/speedRecord.js`, new `src/e2e/panelBuild.js`; `specs/quint/srs34_parallel_build.qnt`, `scripts/checkSrs34Mutants.js` |
 | 4 | `src/utils/ragUtils.js`, `src/assets/tools/ragTools.js`, `src/main.jsx`; new `src/utils/searchModelCache.js`, `src/utils/ragWarmUp.js`, `scripts/checkStartBundle.js` (in `build`); new `src/e2e/ragTrial.js` (only in the E2E build); `specs/quint/srs34_search_model.qnt` |
 | 5 | New `src/utils/fixPlan.js` (pure) and `src/utils/goalEdits.js` (pure); a plugin handler that writes and puts back, with `src/plugin/script/undoSession.js`; `src/assets/tools/beautyTools.js`; the Page check list; `drawerAgent.js`, `modifierAgent.js`, `componentBuilderAgent.js`. Engine, as built: `src/utils/fixCopy.js`, `fixRun.js`, `src/plugin/planWrite.js`, `src/plugin/api10/index.js`, `touched.js`, `src/types/types.js`, `src/e2e/panelTrials.js`, `scripts/checkSrs34Mutants.js` |
 | 6 | `src/utils/decisionClient.js`; new `src/assets/editQuestions.js` and `src/utils/fastEdit.js`; `src/stores/conversationActionsStore.js`; Models settings; `src/utils/usageRecorder.js` |
 
-Existing tests that will need a new expectation: the ones that expect a greeting from the model (`srs33.newChat.test.js`) and the ones that expect `Busy` after 5 s.
+Existing tests that will need a new expectation: the ones that expect a greeting from the model (`srs33.newChat.test.js`) and, done in phase 3, the ones that expected `Busy` after 5 s.
 
 ## 9. Formal verification
 
-Four Quint models. Those of phase 3 and phase 6 are of the **design**; the others are of code that is built: streamed text (FR-4) and phase 4. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`); for FR-4 it is `src/utils/__tests__/streamUpdates.model.test.js` and for phase 4 `src/utils/__tests__/ragUtils.model.test.js`; for FR-9 and FR-10 it is `src/utils/__tests__/fixRun.model.test.js`.
+Four Quint models: one of the **design** of a phase that is not built (fast edits, phase 6; its fix engine is built), and three of code that is: streamed text (FR-4), phase 3 and phase 4. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`); for FR-4 it is `src/utils/__tests__/streamUpdates.model.test.js` and for phase 4 `src/utils/__tests__/ragUtils.model.test.js`; for FR-9 and FR-10 it is `src/utils/__tests__/fixRun.model.test.js`.
 
 - [`specs/quint/srs34_parallel_build.qnt`](../../../specs/quint/srs34_parallel_build.qnt): boards, Drawers, the script queue, the budget, failure and Stop.
 - [`specs/quint/srs34_stream_updates.qnt`](../../../specs/quint/srs34_stream_updates.qnt): when streamed text is drawn.
@@ -629,6 +653,7 @@ Four Quint models. Those of phase 3 and phase 6 are of the **design**; the other
 | `inv_stop` | Nothing starts after Stop | FR-8.6, AC-16 |
 | `inv_all` | The tool returns only when all screens ended, with a result for each | FR-8.7, AC-16 |
 | `inv_clean`, `inv_keep` | Empty boards go, drawn ones stay | FR-8.8, AC-16 |
+| `inv_done_drawn` | No screen is done with nothing drawn | FR-8.7, FR-8.8, AC-16 |
 | `inv_rate` | At most one draw of new text per interval | FR-4.1, AC-6 |
 | `inv_will_show` | Waiting text always has a timer | FR-4.2, AC-6 |
 | `inv_order` | Text before the tool call | FR-4.3, AC-6 |
@@ -658,8 +683,11 @@ Four Quint models. Those of phase 3 and phase 6 are of the **design**; the other
 - **When the background load starts (FR-7.4):** not after a handoff while the next agent answers, not after Stop, not after an answer with an error, not after the greeting, and once per session. The model has only an answer that ends, of an agent that can search or not, and it allows a new try after a failure, so it allows more than the code does. Checked by `ragWarmUp.test.js` and `ragWarmUp.turn.test.js` (real turns). The **time limit** of a load is not modelled either; `ragUtils.test.js` checks it.
 - **FR-4.6, FR-4.7** and the length of the interval in FR-4.1. The model has intervals, not milliseconds.
 - **The cutting of a streaming answer into blocks** (FR-4, built for NFR-2) is not in the model. `markdownBlocks.test.js` checks on seeded random texts that no text is lost, that a block once cut stays, and that the blocks formatted one by one look like the whole formatted at once. That is a test of chosen kinds of Markdown, not of all Markdown.
-- **FR-8.1, FR-8.9, FR-8.10:** the tool's input, prompt text, the chat's view and the page check. That a Drawer stays inside its board is not guaranteed by anything.
+- **FR-8.1, FR-8.9:** the tool's input, prompt text and the chat's view. That a Drawer stays inside its board is not guaranteed by anything. The layout of the list at 320 px is checked by hand.
+- **FR-8.10:** checked by a unit test only (`srs34.pageCheckOnce.test.js`).
+- **FR-8 in the model:** two calls sharing the 4 places, the layout check of the result, the child calls of the chat and the page block of a Drawer are not in it; unit tests cover them.
 - **FR-8.2:** the free place and the vertical position. The model has one row with any of three starting points.
+- **A refused or unanswered removal of the empty boards** (FR-8.5, FR-8.8) is not a step of the model or of the model test, which always remove. `buildScreensTool.test.js` checks it, with the page changed through the real gate and with a time-out.
 - **FR-8.4:** that every wait ends. The invariants say what never happens; they do not prove progress.
 - **FR-9.4, FR-10.5, FR-11.4:** the score, the goal and the certainty of an answer are one number or a yes or no in the model. Following 4 sequences and the time limits are not modelled. How well a decision model answers is measured in S-6.
 - **NFR-5:** covered by the models of SRS-3, SRS-6 and SRS-10, not here.
@@ -673,18 +701,20 @@ npm run test:formal:srs34
 
 | Model | Bounds | Result |
 |---|---|---|
-| `srs34_parallel_build` | 3,000 random runs of up to 40 steps; 4 screens, 3 Drawers at a time (3 and not 4, so that a screen has to wait), 2 scripts per screen, budget 6 with any use before, widths 390, 768 and 1440 | No violation (about 30 s) |
+| `srs34_parallel_build` | 3,000 random runs of up to 40 steps; 4 screens, 3 Drawers at a time (3 and not 4, so that a screen has to wait), 2 scripts per screen, budget 6 with any use before, widths 390, 768 and 1440 | No violation (2026-12-31, about 15 to 20 s) |
 | `srs34_stream_updates` (run again on 2026-12-31) | 5,000 random runs of up to 40 steps; 3 messages, 6 pieces of text each; with a message dropped from outside | No violation (about 2 s) |
 | `srs34_fast_edit` | 10,000 random runs of up to 25 steps; the three ways in, scores 0 to 6, at most 2 changes per plan and 2 changes by the user, switch on and off | No violation (about 7 s; 4 s on 2026-12-31, with the model test below) |
 | `srs34_search_model` | 5,000 random runs of up to 30 steps; 2 guides, 4 searches | No violation (about 8 s) |
 
 **This is evidence, not proof.** It is random simulation, so a rare order of events can be missed. `quint verify` was not run.
 
-**Rules broken on purpose.** Each `G_*` value was set to false in a scratch copy, 13 in the first model, 5 in the second and 12 in the third. All 30 copies violate the invariant named beside the value. In `srs34_search_model` the 5 values were set to false in the same way: all 5 copies violate theirs.
+**Rules broken on purpose.** Each `G_*` value was set to false in a scratch copy, 14 in the first model (2026-12-31), 5 in the second and 12 in the third. All 31 copies violate the invariant named beside the value. In `srs34_search_model` the 5 values were set to false in the same way: all 5 copies violate theirs.
 
 **States reached.** All `w_*` values are violated, so these states occur: three Drawers at once, two scripts waiting, all screens done (with `--step=stepNoTrouble`), done and failed together, a stopped build that keeps some boards, a used-up budget; and for the text: waiting text, a third message, a message closed with all its text; and for the edits: a fix and a fast edit that stay, a change that is put back, a second plan after the user changed the page, a user's change that is kept, the agent taking over with an answer still on its way, and that answer being ignored; and for the loads: both guides searched, a new try that worked, a background load done before the first search, a search that waited on it, and one that failed.
 
 `streamUpdates.model.test.js` (2026-12-31, FR-4.1 to FR-4.5): 300 seeded walks (seeds 34000 to 34299) of up to 40 steps of the model's actions on the real `StreamHandler` and streaming store, with 3 messages and 6 pieces of text each, the pieces and the timers fired by the test, also timers that were cleared. All invariants hold after every step and `w_waiting`, `w_third_message` and `w_closed_after_wait` are reached. `npm run test:formal:srs34:mutants` (not in `test:all`) removes one rule at a time from the code, one per `G_*` value: all 5 copies fail the test. It does not cover the interval in milliseconds or the text of a sub-agent; `streamUpdates.test.js` and `streamingMessageUtils.updates.test.js` check those with fake timers.
+
+`buildScreens.model.test.js` (2026-12-31, FR-8.2 to FR-8.8): 300 seeded walks of up to 40 steps (then drained until the tool returns) of the model's actions on the real `buildScreens`, limiter, script queue, `runScript`, turn budget, delegation check and board handler, on a fake page, with 4 screens, 3 places, 2 scripts per screen and 0 to 6 calls left; every tenth walk has no failure and no Stop. All invariants of the model hold after every step, and three Drawers at once, two waiting scripts, all done, done and failed together, a stopped build that keeps some boards and a used-up budget are reached. `npm run test:formal:srs34:mutants` removes one rule at a time from the code, 13 mutants, one per guard: all fail the test. **Not mutated:** `G_FRAMES`, as the Drawers need the ids in the answer of the board message, so no single change starts them before the boards exist. It is seeded testing, evidence and not proof.
 
 `ragUtils.model.test.js`: 200 seeded walks (seed 34) of 25 steps of the same actions on the real `ragUtils.js` and `shouldWarmUp`, with the network and the model library answered by the test. All pass. Five copies of the code with one rule removed (a failed model load kept, a failed guide load kept, a guide not shared, the model not shared, hooks added twice) each fail it.
 
@@ -840,6 +870,23 @@ The prompts, 3 runs each (median, lowest to highest):
 - **This mix, checked in Penpot on 2026-12-31 (`23119ed`, one run each of A and C, no timing, $0.064 with one search question): works.** In the request bodies the Drawer gets the block and its prompt text, also as a sub-agent; the Modifier, PenpotWizard and the ComponentBuilder get neither. A and C ended without a failed call and with 0 layout errors; the first drawing script of A used the free place from the block. In the picture of C the gradient is kept, but the circles on the balance card can no longer be seen and a donut segment is out of place. Greeting, streaming, Page Up, End and the search question work, and the console shows no error of the plugin. One run each says nothing about how often a fault comes; a real mouse wheel was not tried.
 
 **Not measured:** B, other models and levels, a slower computer, a page with many boards (the summary was read on a page with at most one), and a real mouse wheel or trackpad.
+
+**Phase 3: built, switched off** (31 December 2026). The last review found a fault, and the two repair rounds of the run were used: when `GET_FILE_TREE` cannot count the layers of a board (for example over 5,000 nodes in all pages), a screen that was drawn is called failed ("Could not be checked"). Known repair, not made: when the count is null, leave the screen's row as Drawing and decide from the answer of the removal: kept is done, removed is failed, a refused removal is "Could not be checked". The change of the script queue (no `Busy` after 5 s) is on for all.
+
+**Phase 3, in Penpot: the free trial, 31 December 2026** (no model). 10 of 12 steps passed. The boards were made in 78 ms. 8 screens with scripts of 8 s took 134.6 s, with waits up to 25.4 s, none refused and never more than 4 at once. Stop was answered after 3.4 s. 9 undos. `saved` was true for every script that ended well; the longest time without a save was 1.5 s, or 8.5 s with the 8 s scripts, so no pause is needed. Among what failed: after another page was opened, raw calls of the running Drawers drew on it (a loose shape from each of 8). Changed since and not run again in Penpot: that, "Done" before the board check, and the list at 320 px.
+
+**Phase 3, in Penpot, with a model (not run yet).** Before is the branch's base, after is its head, in turns, same model and level as the baseline. The free trial `panel-build` (no model) checks AC-14 to AC-16 and the saving of scripts first.
+
+| Measure | Before | After |
+|---|---|---|
+| B: total time, 3 runs each | to be measured | to be measured |
+| B: first shape (the four boards) | to be measured | to be measured |
+| B: steps, tokens, cost | to be measured | to be measured |
+| B: script wait and run | to be measured | to be measured |
+| B: `build-screens` called first, Drawers at once | to be measured | to be measured |
+| B: screens done, layout errors, missing parts, look of one app | to be measured | to be measured |
+| A and D: total time | to be measured | to be measured |
+| Saving: scripts with `saved` other than true | to be measured | to be measured |
 
 **Phase 4, size of the start, 2026-12-30** (`npm run check:start`, production build).
 

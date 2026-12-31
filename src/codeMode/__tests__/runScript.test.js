@@ -2,7 +2,7 @@
 // AC-6, AC-8, AC-9).
 // Quint mapping (specs/quint/srs3_code_mode.qnt):
 //   - runningHasUndo / oneUndoPerScript : "mutex" tests: engine.run calls never overlap, so at
-//                                         most one undo block is open; a waiter gets Busy after 5 s.
+//                                         most one undo block is open; a waiter waits its turn (SRS-34 FR-8.4).
 //   - fallbackIsClean                   : "rejected scripts never reach the plugin" and
 //                                         "EngineUnavailable" tests: hostCalls == 0, no undo block.
 //   - failureReportsOps                 : "failure reports ops and created IDs" tests: every failed,
@@ -12,9 +12,9 @@
 //   - capRespected                      : limits sent to the engine are the clamped ones.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { z } from 'zod'
-import { runScript, createMutex, shapeLogs, shapeResultValue } from '../runScript'
+import { runScript, createMutex, withScriptQueue, shapeLogs, shapeResultValue } from '../runScript'
 import { ERROR_TYPES } from '../errorFormat'
-import { LIMIT_BOUNDS } from '../config'
+import { DEFAULT_LIMITS, LIMIT_BOUNDS } from '../config'
 import { createFakePenpot } from '../testing/fakePenpotApi'
 import { createScriptRunner } from '@/plugin/script/scriptRunner'
 import {
@@ -322,29 +322,121 @@ describe('runScript: UI mutex (Quint runningHasUndo, oneUndoPerScript)', () => {
     expect(engine.run).toHaveBeenCalledTimes(3)
   })
 
-  it('third call waits then gets Busy after 5 s while the lock is held', async () => {
+  it('AC-15: a script that waits 60 s still runs, in the order it arrived', async () => {
     vi.useFakeTimers()
     let releaseFirst
-    const engine = fakeEngine('plugin', () => new Promise((r) => { releaseFirst = () => r(okOutcome()) }))
+    const codes = []
+    const engine = fakeEngine('plugin', async (req) => {
+      codes.push(req.code)
+      if (codes.length === 1) await new Promise((r) => { releaseFirst = r })
+      return okOutcome()
+    })
+    const d = deps({ engines: [engine] })
+    const calls = ['return 1', 'return 2', 'return 3'].map((code) => runScript({ code, deps: d }))
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(engine.run).toHaveBeenCalledTimes(1)
+    releaseFirst()
+    await vi.advanceTimersByTimeAsync(0)
+    const results = await Promise.all(calls)
+    expect(results.map((r) => r.success)).toEqual([true, true, true])
+    expect(codes).toEqual(['return 1', 'return 2', 'return 3'])
+    expect(d.mutex.locked()).toBe(false)
+  })
+
+  it('AC-15: a waiting script leaves the queue on abort and the next one runs', async () => {
+    vi.useFakeTimers()
+    let releaseFirst
+    const codes = []
+    const engine = fakeEngine('plugin', async (req) => {
+      codes.push(req.code)
+      if (codes.length === 1) await new Promise((r) => { releaseFirst = r })
+      return okOutcome()
+    })
     const d = deps({ engines: [engine] })
     const first = runScript({ code: 'return 1', deps: d })
     await vi.advanceTimersByTimeAsync(0)
-    const second = runScript({ code: 'return 2', deps: d })
+    const ac = new AbortController()
+    const second = runScript({ code: 'return 2', signal: ac.signal, deps: d })
     const third = runScript({ code: 'return 3', deps: d })
-    let secondDone = null
-    second.then((r) => { secondDone = r })
-    await vi.advanceTimersByTimeAsync(4999)
-    expect(secondDone).toBeNull()
-    await vi.advanceTimersByTimeAsync(1)
-    const [r2, r3] = await Promise.all([second, third])
-    expect(r2.error.type).toBe('Busy')
-    expect(r3.error.type).toBe('Busy')
-    expectConforms(r3)
-    expect(engine.run).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    ac.abort()
+    expect((await second).error.type).toBe('Aborted')
     releaseFirst()
+    await vi.advanceTimersByTimeAsync(0)
     expect((await first).success).toBe(true)
-    // the lock is free again
+    expect((await third).success).toBe(true)
+    expect(codes).toEqual(['return 1', 'return 3'])
+  })
+
+  it('AC-15: each script ahead ends by its own time limit, so the wait ends', async () => {
+    vi.useFakeTimers()
+    const engine = fakeEngine('plugin', (req) => new Promise((r) => {
+      setTimeout(() => r({ ok: false, error: { name: 'Timeout', message: 'too slow' } }), req.limits.timeoutMs)
+    }))
+    const d = deps({ engines: [engine] })
+    const calls = [1, 2, 3].map(() => runScript({ code: 'return 1', deps: d }))
+    await vi.advanceTimersByTimeAsync(3 * DEFAULT_LIMITS.timeoutMs)
+    expect((await Promise.all(calls)).map((r) => r.error.type)).toEqual(['Timeout', 'Timeout', 'Timeout'])
     expect(d.mutex.locked()).toBe(false)
+  })
+
+  it('AC-16: a script stopped while the engine loads gives the queue back', async () => {
+    const ac = new AbortController()
+    const engine = fakeEngine('plugin', undefined, () => new Promise(() => {}))
+    const d = deps({ engines: [engine] })
+    const call = runScript({ code: 'return 1', signal: ac.signal, deps: d })
+    await new Promise((r) => setTimeout(r))
+    ac.abort()
+    expect((await call).error.type).toBe('Aborted')
+    expect(d.mutex.locked()).toBe(false)
+    expect(engine.run).not.toHaveBeenCalled()
+  })
+
+  it('AC-16: a signal already aborted when the engine is picked gives the queue back', async () => {
+    const ac = new AbortController()
+    const engine = fakeEngine('plugin', undefined, () => new Promise(() => {}))
+    const d = deps({ engines: [engine] })
+    const mutex = { ...d.mutex, acquire: async (s) => { const release = await d.mutex.acquire(s); ac.abort(); return release } }
+    const call = await runScript({ code: 'return 1', signal: ac.signal, deps: { ...d, mutex } })
+    expect(call.error.type).toBe('Aborted')
+    expect(d.mutex.locked()).toBe(false)
+  })
+
+  it('createMutex with waitMs still answers busy', async () => {
+    vi.useFakeTimers()
+    const m = createMutex({ waitMs: 5000 })
+    const d = deps({ mutex: m, engines: [fakeEngine()] })
+    const release = await m.acquire()
+    const call = runScript({ code: 'return 1', deps: d })
+    await vi.advanceTimersByTimeAsync(5000)
+    const r = await call
+    expect(r.error.type).toBe('Busy')
+    expectConforms(r)
+    release()
+    expect(m.locked()).toBe(false)
+  })
+
+  it('withScriptQueue runs fn between two scripts and releases on throw', async () => {
+    const order = []
+    let releaseFirst
+    const running = withScriptQueue(async () => {
+      order.push('first starts')
+      await new Promise((r) => { releaseFirst = r })
+      order.push('first ends')
+    })
+    const failing = withScriptQueue(async () => { order.push('second'); throw new Error('boom') })
+    const last = withScriptQueue(async () => { order.push('third'); return 3 })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(order).toEqual(['first starts'])
+    releaseFirst()
+    await running
+    await expect(failing).rejects.toThrow('boom')
+    expect(await last).toBe(3)
+    expect(order).toEqual(['first starts', 'first ends', 'second', 'third'])
+    const ac = new AbortController()
+    ac.abort()
+    expect(await withScriptQueue(() => 'never', ac.signal)).toEqual({ aborted: true })
   })
 
   it('aborting a waiter removes it from the queue', async () => {

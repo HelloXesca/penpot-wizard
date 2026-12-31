@@ -4,6 +4,7 @@ import { ToolLoopAgent, tool, stepCountIs } from 'ai';
 import { agents } from '@/assets/agents/agents';
 import { AGENT_TOOL_IDS, COMMON_AGENT_INSTRUCTIONS } from '@/assets/tools/agentsTools';
 import { withPageInstructions } from '@/utils/pageSummary';
+import { BUILD_SCREENS_ID, BUILD_SCREENS_INSTRUCTIONS, getsBuildScreens } from '@/utils/screenBuild';
 import { projectSearchInstructions } from '@/projectSearch/instructions';
 import { reuseInstructions } from '@/assets/agents/reuseInstructions';
 import { projectSearchOn } from '@/projectSearch/switch';
@@ -114,7 +115,11 @@ export const withSkillTools = (tools) => {
 
 export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
   // Leaf agents (delegates: false) do not get the delegation tools; they only build.
-  const classicIds = [...(agent.delegates === false ? [] : AGENT_TOOL_IDS), ...(agent.toolIds || [])];
+  const classicIds = [
+    ...(agent.delegates === false ? [] : AGENT_TOOL_IDS),
+    ...(getsBuildScreens(agent) ? [BUILD_SCREENS_ID] : []), // SRS-34 FR-8.1
+    ...(agent.toolIds || []),
+  ];
   const toolset = resolveAgentToolset(agent, { engineAvailable, baseToolIds: classicIds });
   const classic = getToolsByIds(toolset.toolIds.filter((id) => id !== RUN_SCRIPT_ID && id !== DESCRIBE_API_ID));
   const tools = classic.reduce((acc, t) => {
@@ -147,6 +152,8 @@ export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
   }
   // SRS-23 FR-2.7: only while project search is on.
   if (projectSearchOn()) instructions += '\n' + projectSearchInstructions(agent, toolset);
+  // SRS-34 FR-8.1: last, so it stands after what the code mode block says about run-script.
+  if (getsBuildScreens(agent)) instructions += '\n' + BUILD_SCREENS_INSTRUCTIONS;
   return { tools, instructions, toolset };
 };
 

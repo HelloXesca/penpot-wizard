@@ -22,7 +22,8 @@
 //   { runId: string, source: string (prepareScript(code).source, NOT wrapped),
 //     lineOffset?: number (prepared.lineOffset, default 2), limits?: Partial<RUNNER_DEFAULT_LIMITS>,
 //     onError?: 'keep' | 'rollback', surface?: 'penpot' | 'api' | 'both' (default 'both'),
-//     apiFnNames?: string[], toolIds?: string[] }
+//     apiFnNames?: string[], toolIds?: string[],
+//     pageId?: string (refused with 'Aborted' when it is not the open page; checked at the start only) }
 //
 // EngineOutcome (plan 4.4, plus a few extra fields)
 //   { ok, engine: 'plugin', runId, surface,
@@ -596,6 +597,9 @@ export function createScriptRunner(deps = {}) {
         if (r.status === 'error') logs.note('pw', 'waitForLayoutUpdate failed: ' + r.message);
       }
       if (run.aborted) throw makeError('Aborted', 'PW_ABORTED: the run was aborted before the script started', 'PW_ABORTED');
+
+      // SRS-34 FR-8: a script of one screen starts only with its page open (raw penpot is not gated)
+      if (p.pageId && penpot.currentPage?.id !== p.pageId) throw makeError('Aborted', 'PW_PAGE: The user opened another page.', 'PW_ABORTED');
 
       // 2. snapshot for the side-effect diff
       const before = snapshotIds(penpot);
