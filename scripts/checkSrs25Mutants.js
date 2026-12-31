@@ -1,6 +1,7 @@
 /* eslint-disable no-console */
 // Non-vacuity checks of specs/quint/srs25_design_system_care.qnt (SRS-25 §10.3).
-//   1. product: all_inv must hold, with all actions and with the relocation actions only.
+//   1. product: all_inv must hold, with all actions and with the relocation actions only. In srs25_one_page
+//      one_page_inv must hold and v_same_moved be violated; other_page_left must be violated in the product.
 //   2. mutants: each `module mut_* { // <invariant>` has one guard G_* off; that invariant must be violated.
 //   3. witnesses: each w_* value must be violated in the product model, so the state it names is reached.
 //
@@ -13,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 
 const SPEC = resolve(fileURLToPath(import.meta.url), '../../specs/quint/srs25_design_system_care.qnt')
 const PRODUCT = 'srs25_design_system_care'
+const ONE_PAGE = 'srs25_one_page'
 const samples = process.argv[2] ?? '20000'
 const steps = process.argv[3] ?? '40'
 
@@ -46,6 +48,10 @@ const report = (ok, yes, no, text) => {
   console.log(`${ok ? yes : no}  ${text}`)
 }
 for (const step of ['step', 'stepReloc']) report(!violated(PRODUCT, 'all_inv', step), 'holds   ', 'VIOLATED', `all_inv (${step})`)
+// what is built (FR-5.11): the one-page module; other_page_left must depend on the constant, and a move must happen
+report(!violated(ONE_PAGE, 'one_page_inv', 'stepReloc'), 'holds   ', 'VIOLATED', `one_page_inv (${ONE_PAGE})`)
+report(violated(PRODUCT, 'other_page_left', 'stepReloc'), 'broken  ', 'HOLDS', 'other_page_left with CROSS_PAGE = true')
+report(violated(ONE_PAGE, 'v_same_moved', 'stepReloc'), 'reached ', 'NOT REACHED', `v_same_moved (${ONE_PAGE})`)
 for (const { main, inv, off } of mutants) report(violated(main, inv, stepFor(inv)), 'killed  ', 'SURVIVED', `${off[0]} = false -> ${inv}`)
 for (const w of witnesses) report(violated(PRODUCT, w, stepFor(w)), 'reached ', 'NOT REACHED', w)
 console.log(`${mutants.length} mutants, ${witnesses.length} witnesses, ${bad} problem(s). ${samples} samples, ${steps} steps.`)
