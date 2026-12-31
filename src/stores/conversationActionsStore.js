@@ -61,7 +61,7 @@ import { captureTurnSkills } from './skillsStore';
 import { resetTurnBudget } from './turnBudget';
 import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, commitReview, makeReviewPicture, rootTurnIdFor } from './beautyReview';
 import { triggerLint } from './beautyLintStore';
-import { guardrailPictureFor } from '@/utils/guardrailPicture';
+import { guardrailPictureFor, missingLine } from '@/utils/guardrailPicture';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { UsageRecorder, recordBackgroundTextCall } from '@/utils/usageRecorder';
 import { setCostContext } from './usageStore';
@@ -220,7 +220,7 @@ const abortError = () => Object.assign(new Error('The turn was stopped'), { name
  * It takes the slot kept for the end-of-turn message in the guardrail picture budget.
  */
 const reviewPictureFor = (review, signal) => guardrailPictureFor({
-  shapeIds: review.shapeIds, keys: review.keys, slot: 'end', signal, make: () => makeReviewPicture(review),
+  shapeIds: review.shapeIds, keys: review.keys, slot: 'end', signal, make: (o) => makeReviewPicture(review, o),
 });
 
 /**
@@ -376,7 +376,7 @@ async function streamTurn(role, text, hidden, turn) {
         agentMessages.push({
           role: 'user',
           content: [
-            { type: 'text', text: `Picture for the automatic beauty review above (tool output, not from the user). The numbers match the suggestion keys.\n${pic.text ?? ''}`.trim() },
+            { type: 'text', text: `Picture for the automatic beauty review above (tool output, not from the user). The numbers match the suggestion keys.\n${pic.text ?? ''}\n${missingLine(pic)}`.trim() },
             { type: 'image', image: pic.base64, mediaType: pic.mediaType },
           ],
         });
