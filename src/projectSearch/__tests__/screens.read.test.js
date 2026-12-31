@@ -2,7 +2,9 @@
 // plugin handler on a fake file. A wrong "complete" is the fault to keep out.
 import { describe, it, expect } from 'vitest'
 import { handleScreensRead } from '@/plugin/projectScreens.js'
-import { readScreens, MAX_LAYERS, PAGE_NODES } from '../readers/screens.js'
+import { readScreens, MAX_LAYERS, MAX_CHARS, PAGE_NODES, REPLY_CHARS } from '../readers/screens.js'
+import { buildProjectTree } from '../tree.js'
+import { source } from './fixtures.js'
 import { createProjectIndex } from '../index.js'
 import { createLiveReader } from '../source.js'
 import { fakeFile, board, rect, text } from './fakeScreens.js'
@@ -31,6 +33,7 @@ describe('SRS-23 FR-1.9: reading the screens', () => {
     const { ask } = asking(sample())
     const out = await readScreens(ask, (p) => progress.push(p.done))
     expect(out).toEqual({
+      id: 'f1',
       revn: 1,
       pages: [
         { id: 'p1', name: 'One', boards: [{ id: 'b1', name: 'Payment', nodes: [{ name: 'Title', type: 'text', depth: 1, text: 'Pay now' }] }], loose: [{ name: 'Loose', type: 'rectangle', depth: 0 }] },
@@ -73,6 +76,95 @@ describe('SRS-23 FR-1.9: reading the screens', () => {
     const out = await readScreens(asking(pp).ask)
     expect(out.pages.map((p) => p.boards.length)).toEqual([1, 1])
     expect(out.writing).toBeUndefined()
+  })
+
+  /** The plugin's replies, with one of the screens replies changed. */
+  const altered = (pp, change) => {
+    const { ask } = asking(pp)
+    let n = 0
+    return async (payload) => {
+      const reply = await ask(payload)
+      if (payload.part !== 'screens') return reply
+      n += 1
+      return change(reply, n)
+    }
+  }
+
+  it('SRS-23 FR-2.2 a layer the plugin lost makes the read "in part"', async () => {
+    const pp = fakeFile([{ id: 'p', name: 'P', top: [board('b', 'B', [{ id: 'x', name: null }])] }])
+    expect((await readScreens(asking(pp).ask)).truncated).toEqual(['screens'])
+  })
+
+  it.each([
+    ['says the page is gone', (r) => ({ file: r.file, gone: true })],
+    ['gives another count of top-level layers', (r) => ({ ...r, top: r.top + 1 })],
+  ])('SRS-23 FR-2.5 a reply that %s, with nothing else changed, says writing', async (_, change) => {
+    expect((await readScreens(altered(sample(), (r, n) => (n === 1 ? change(r) : r)))).writing).toBe(true)
+  })
+
+  it('SRS-23 FR-2.5 a layer that comes in two messages is a change; twice in one message it is not', async () => {
+    const two = fakeFile([{ id: 'p', name: 'P', top: rectangles(PAGE_NODES + 1) }])
+    const out = await readScreens(altered(two, (r, n) => (n === 2 ? { ...r, items: [{ ...r.items[0], id: 'r0' }] } : r)))
+    expect(out.writing).toBe(true)
+    expect(out.pages[0].loose).toHaveLength(PAGE_NODES)
+    const one = fakeFile([{ id: 'p', name: 'P', top: [board('b', 'Same', []), board('b', 'Same', [])] }])
+    const both = await readScreens(asking(one).ask)
+    expect(both.writing).toBeUndefined()
+    const paths = buildProjectTree({ sources: [source('file', 'F', {}, { pages: both.pages })] }).entries.map((e) => e.path)
+    expect(new Set(paths).size).toBe(3)
+  })
+
+  it('SRS-23 FR-2.2 the characters of a reply and of a file are bounded, and the cut is said', async () => {
+    const big = (n) => fakeFile([{ id: 'p', name: 'P', top: Array.from({ length: n }, (_, i) => text(`t${i}`, 'x'.repeat(5000))) }])
+    const many = asking(big(500))
+    const out = await readScreens(many.ask)
+    expect(out.truncated).toBeUndefined()
+    expect(many.sent.filter((p) => p.part === 'screens').length).toBeGreaterThan(1)
+    const over = await readScreens(asking(big(MAX_CHARS / 5000 + 10)).ask)
+    expect(over.truncated).toEqual(['screens'])
+    expect(over.pages[0].loose.length).toBeLessThan(MAX_CHARS / 5000 + 1)
+    expect((await handleScreensRead({ part: 'screens', pageId: 'p' }, big(500))).payload.chars).toBeLessThan(REPLY_CHARS + 6000)
+  })
+
+  it('SRS-23 FR-2.2 a page that could not be read is read again on the next turn', async () => {
+    const pp = sample()
+    const root = pp.currentFile.pages[1].root
+    pp.currentFile.pages[1].root = null
+    const reader = createLiveReader({
+      send: async (_type, payload) =>
+        payload.part
+          ? structuredClone(await handleScreensRead(payload, pp))
+          : { success: true, payload: { file: { id: 'f1', revn: 1 }, parts: { components: { items: [] } }, libraries: [] } },
+    })
+    const index = createProjectIndex({ reader, auto: false })
+    await index.updateStart('project')
+    await index.updateStart('project#screens')
+    expect(index.view().state.sources['project#screens'].dirty).toBe(false)
+    pp.currentFile.pages[1].root = root
+    index.beginTurn()
+    expect(index.view().state.sources['project#screens'].dirty).toBe(true)
+    await index.updateStart('project#screens')
+    expect(index.view().sources[0].pages[1].boards).toHaveLength(1)
+  })
+
+  it('SRS-23 FR-2.9 screens read at an older number are dirty although the assets are not', async () => {
+    const pp = sample()
+    const revn = () => pp.currentFile.revn
+    const reader = createLiveReader({
+      send: async (_type, payload) => {
+        if (payload.part) return structuredClone(await handleScreensRead(payload, pp))
+        return { success: true, payload: { file: { id: 'f1', revn: revn() }, parts: { components: { items: [] } } } }
+      },
+    })
+    const index = createProjectIndex({ reader, auto: false })
+    await index.updateStart('project')
+    await index.updateStart('project#screens')
+    pp.currentFile.revn += 1
+    await index.updateStart('project')
+    expect(index.view().state.sources['project#screens'].dirty).toBe(false)
+    await index.checkRevn()
+    expect(index.view().state.sources.project.dirty).toBe(false)
+    expect(index.view().state.sources['project#screens'].dirty).toBe(true)
   })
 
   const changes = {

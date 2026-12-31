@@ -63,6 +63,8 @@ export function addSrs23Checks(add) {
   check(scale, 'SCALE-screens-read', 'SRS-23 AC-2/NFR-2', 'reading, rendering and searching the screens', scaleChecks.screensRead, 900000);
   check(scale, 'SCALE-library-check', 'SRS-23 AC-2/FR-2.8', 'connected list and hash of each connected library', scaleChecks.libraryCheck, 600000);
 
+  // first: it needs a file that was just loaded
+  check(screens, 'SCREENS-fresh', 'SRS-23 AC-15', 'reload Penpot first: pages never opened give the same layers as opened ones', screenChecks.fresh, 600000);
   check(screens, 'SCREENS-build', 'SRS-23 AC-2/AC-13', 'first read of the screens: time, pages counted up, longest slice', screenChecks.build, 600000);
   check(screens, 'SCREENS-search', 'SRS-23 AC-15/AC-18', 'paths open; layer names and texts are found', screenChecks.search, 900000);
   check(screens, 'SCREENS-catch-up', 'SRS-23 AC-2/AC-3', 'partial after a write, then found (draws and removes a marker shape)', screenChecks.catchUp, 600000);

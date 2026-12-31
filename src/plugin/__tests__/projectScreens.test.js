@@ -1,6 +1,6 @@
 // SRS-23 step 4, package B (plan 3.2 B1): the plugin read of pages and layers, over a fake file.
 import { describe, it, expect, afterEach } from 'vitest'
-import { handleScreensRead, MAX_TEXT, SLICE_MS } from '../projectScreens'
+import { handleScreensRead, MAX_TEXT, SLICE_MS, SLOW_PAUSE_MS } from '../projectScreens'
 import { setWriteNotifier, beginProjectWrite, endProjectWrite } from '../projectAssets'
 import { configureLintPause } from '../lintPause'
 import { dispatchClientQuery } from '../dispatch'
@@ -87,6 +87,30 @@ describe('SRS-23 FR-1.9: pages and layers', () => {
     expect(pauses).toBeGreaterThan(0)
     expect(out.maxSliceMs).toBeGreaterThanOrEqual(SLICE_MS)
     expect(out.maxSliceMs).toBeLessThan(SLICE_MS * 3)
+  })
+
+  it('SRS-23 NFR-1 after a pause that took long (a hidden tab) the slices get longer', async () => {
+    let clock = 0
+    let pauses = 0
+    const count = async (asked) => {
+      pauses = 0
+      configureLintPause({ refs: { setTimeout: (f) => { pauses += 1; clock += asked; f() } } })
+      const pp = fakeFile([{ id: 'p1', name: 'P', top: Array.from({ length: 200 }, (_, i) => rect(`r${i}`)) }])
+      await read(pp, {}, () => (clock += 1))
+      return pauses
+    }
+    const visible = await count(0)
+    expect(await count(SLOW_PAUSE_MS * 10)).toBeLessThan(visible / 5)
+  })
+
+  it('SRS-23 NFR-1 the longest slice counts the list of pages and the children of a page', async () => {
+    let clock = 0
+    const slow = (value) => ({ get children() { clock += 70; return value } })
+    const pp = fakeFile([{ id: 'p1', name: 'P', top: [] }])
+    Object.defineProperty(pp.currentFile.pages[0], 'root', { get: () => slow([]) })
+    const listed = (await handleScreensRead({ part: 'pages' }, pp, () => clock)).payload
+    expect(listed.maxSliceMs).toBeGreaterThanOrEqual(70)
+    expect((await read(pp, {}, () => clock)).payload.maxSliceMs).toBeGreaterThanOrEqual(70)
   })
 
   it('SRS-23 FR-2.5 a write that runs, or begins between two slices, is said', async () => {

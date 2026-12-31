@@ -19,6 +19,13 @@ function layerLine(node, base) {
 const fileText = (title, fields, nodes, base) =>
   [`# ${title}`, ...fields, `layers: ${nodes.length}`, ...nodes.map((n) => layerLine(n, base))].join('\n') + '\n';
 
+const pageFolderNames = (pages) => uniquePaths(pages.map((p) => ({ id: p.id, base: escapeName(p.name) })));
+
+/** The folder of every page, also of one with no file. */
+export function screenFolders(source, root) {
+  return [...pageFolderNames(source.pages ?? []).values()].map((name) => `${root}/pages/${name}`);
+}
+
 /**
  * @param {import('./source.js').ProjectSource} source its `pages`, when read
  * @param {string} root the root of the source, "/project"
@@ -26,7 +33,7 @@ const fileText = (title, fields, nodes, base) =>
  */
 export function screenEntries(source, root) {
   const pages = source.pages ?? [];
-  const folders = uniquePaths(pages.map((p) => ({ id: p.id, base: escapeName(p.name) })));
+  const folders = pageFolderNames(pages);
   const from = oneLine(source.name);
   const out = [];
   for (const page of pages) {
@@ -36,12 +43,18 @@ export function screenEntries(source, root) {
     };
     // The loose name is taken whether or not the page has loose layers, so that a board of that name
     // keeps its path when one appears.
-    const boards = page.boards.map((b) => ({ id: b.id, base: escapeName(b.name) }));
+    // Two boards with one id keep two files.
+    const used = new Set();
+    const boards = page.boards.map((b, i) => {
+      const id = used.has(b.id) ? `${b.id}:${i}` : b.id;
+      used.add(id);
+      return { id, base: escapeName(b.name), board: b };
+    });
     const names = uniquePaths([...boards, { id: '', base: LOOSE_NAME }]);
     const pageLine = `page: ${oneLine(page.name)}`;
-    for (const board of page.boards) {
+    for (const { id: key, board } of boards) {
       const fields = [`id: ${oneLine(board.id)}   type: screen   source: ${from}`, pageLine];
-      add(names.get(board.id), fileText(oneLine(board.name), fields, board.nodes, 1), board.id, 'screen', board.name);
+      add(names.get(key), fileText(oneLine(board.name), fields, board.nodes, 1), board.id, 'screen', board.name);
     }
     if (page.loose.length) {
       const fields = [`type: loose layers   source: ${from}`, pageLine];

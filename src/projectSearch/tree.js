@@ -7,7 +7,7 @@ import { normalizeVfsPath, readLines } from '@/skills/vfs';
 import { naturalPath, sourceRoots, uniquePaths, PART_FOLDERS, TYPE_FOLDERS } from './paths.js';
 import { mainGroups, renderItem, renderOverview } from './render.js';
 import { commentEntries } from './commentsTree.js';
-import { screenEntries } from './screensTree.js';
+import { screenEntries, screenFolders } from './screensTree.js';
 
 /** The files of a source beyond its assets, after them in this order (D-11: assets first). */
 const EXTRA = [['screens', screenEntries], ['comments', commentEntries]];
@@ -83,11 +83,15 @@ function sourceEntries(source, root) {
   const folders = (parts) => [...new Set(parts.map((p) => PART_FOLDERS[p]))];
   const unread = folders(source.unread ?? []);
   const truncated = folders([...(source.truncated ?? []), ...dropped]);
-  const text = renderOverview({ name: source.name, unread, truncated }, counts, groups);
+  // The overview is judged with the assets only: it does not speak of the screens or comments, whose
+  // read may be older. A search that reaches them does.
+  const ofAssets = truncated.filter((f) => f !== 'pages' && f !== 'comments');
+  const text = renderOverview({ name: source.name, unread, truncated: ofAssets }, counts, groups);
   entries.push({ rel: 'overview.md', path: `${root}/overview.md`, text, size: text.length, sourceKey: source.key, part: 'assets', id: source.id, type: 'overview', name: source.name });
   for (const e of extra) entries.push(e);
   entries.sort((a, b) => RANK[a.part] - RANK[b.part] || compare(a.path, b.path));
-  return { entries, source: { key: source.key, kind: source.kind, name: source.name, root, counts, groups, unread, truncated } };
+  const emptyOk = screenFolders(source, root);
+  return { entries, source: { key: source.key, kind: source.kind, name: source.name, root, counts, groups, unread, truncated, folders: emptyOk } };
 }
 
 // Keyed on the list of sources: the index gives the same list until one of them changes, so a change of

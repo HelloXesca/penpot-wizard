@@ -153,6 +153,51 @@ describe('SRS-23 FR-2.6, FR-2.12: a search is judged on what its path reaches', 
   })
 })
 
+describe('SRS-23 FR-2.11: a waiter and a read that ends out of date', () => {
+  it('SRS-23 FR-2.11 reads again at once after a write that ran, a few times at most', async () => {
+    const { reader, index } = await built()
+    const read = reader.read
+    let writing = 1
+    reader.read = async (ref) => {
+      const out = await read(ref)
+      return ref.part === 'screens' && writing-- > 0 ? { ...out, writing: true } : out
+    }
+    index.markDirty('project#screens')
+    const waited = index.waitForFresh(LIMITS.waitMs, undefined, (s) => s.part === 'screens')
+    await tick(1)
+    await expect(waited).resolves.toBe(true)
+    expect(reader.counts.screens).toBe(3)
+    writing = Infinity
+    index.markDirty('project#screens')
+    const never = index.waitForFresh(100, undefined, (s) => s.part === 'screens')
+    await tick(100)
+    await expect(never).resolves.toBe(false)
+    expect(reader.counts.screens).toBe(7) // one read and three more
+  })
+
+  it('SRS-23 FR-2.11 a mark while somebody waits is read with no debounce', async () => {
+    const { reader, index } = await built()
+    reader.hang.add('comments')
+    index.markDirty('project#comments')
+    index.waitForFresh(100) // held open by the comments
+    index.markDirty()
+    await tick(1)
+    expect(reader.counts.assets).toBe(2)
+  })
+})
+
+describe('SRS-23 FR-2.2: a path and a glob that exclude each other', () => {
+  it.each([
+    { pattern: 'x', path: '/project/components', glob: '/project/pages/**' },
+    { pattern: 'x', path: '/project/pages', glob: '/project/components/**' },
+  ])('SRS-23 FR-2.6 %o searches nothing and has no status', async (args) => {
+    const { grep } = await built()
+    const out = await grep(args)
+    expect(out.payload).toMatchObject({ results: [], searched: [] })
+    expect(out.payload.status).toBeUndefined()
+  })
+})
+
 describe('SRS-23 FR-2.8: library records', () => {
   const libs = [{ id: 'b', name: 'Acme' }, { id: 'a', name: 'Acme' }]
 

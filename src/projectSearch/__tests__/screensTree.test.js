@@ -55,3 +55,14 @@ describe('SRS-23 AC-18 (FR-1.8, FR-1.9): screens', () => {
     for (const { path } of globbed) expect(all.read({ path }).ok).toBe(true)
   })
 })
+
+describe('SRS-23: the overview and empty pages', () => {
+  it('SRS-23 FR-2.2 the overview does not say that the screens were read in part', () => {
+    const tree = buildProjectTree(snapshot([source('file', 'F', {}, { pages: [], truncated: ['screens'] })]))
+    expect(tree.entries.find((e) => e.path === '/project/overview.md').text).not.toContain('Read in part')
+    expect(tree.sources[0].truncated).toEqual(['pages'])
+  })
+  it('SRS-23 FR-1.8 a page with no layers has its folder', () => {
+    expect(treeOf([page('p1', 'Empty')]).sources[0].folders).toEqual(['/project/pages/Empty'])
+  })
+})

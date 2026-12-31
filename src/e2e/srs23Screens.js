@@ -7,6 +7,7 @@ import { createProjectIndex, LIMITS } from '@/projectSearch/index.js';
 import { bindPluginSignals } from '@/projectSearch/signals.js';
 import { createLiveReader } from '@/projectSearch/source.js';
 import { buildProjectTree, createProjectVfs } from '@/projectSearch/tree.js';
+import { readScreens } from '@/projectSearch/readers/screens.js';
 import { oneLine } from '@/projectSearch/render.js';
 import { projectSearchOn, setProjectSearchOn } from '@/projectSearch/switch.js';
 import { getDefaultGrepRunner } from '@/skills/grepRunner.js';
@@ -54,6 +55,7 @@ function ownIndex(ctx, { auto = true, limits = {} } = {}) {
   const kit = { marks: [], progress: [], messages: 0, maxSliceMs: 0, workMs: 0, after: null };
   const send = async (type, payload, options) => {
     const reply = await ctx.send(type, payload, options);
+    if (payload?.part === 'pages') kit.maxSliceMs = Math.max(kit.maxSliceMs, reply?.payload?.maxSliceMs ?? 0);
     if (payload?.part === 'screens') {
       kit.messages += 1;
       kit.maxSliceMs = Math.max(kit.maxSliceMs, reply?.payload?.maxSliceMs ?? 0);
@@ -313,6 +315,44 @@ const idle = writing((ctx) =>
   )
 );
 
+/** The layers the plugin gives for each page, in the order of the pages. */
+async function layersPerPage(ctx) {
+  const snapshot = await readScreens(async (payload) => {
+    const reply = await ctx.send(ctx.ClientQueryType.READ_PROJECT_ASSETS, { ...payload, fromPanel: true });
+    if (!reply?.success) throw new Error(reply?.message || 'the plugin could not read it');
+    return reply.payload;
+  });
+  return snapshot.pages.map((p) => p.loose.length + p.boards.reduce((n, b) => n + b.nodes.length + 1, 0));
+}
+
+/**
+ * Does a page that was never opened give its layers, or an empty list that passes for an empty page?
+ * Only a file loaded just before this check can tell: the operator reloads the Penpot tab first. Pages
+ * are opened and the first one opened again; nothing is written.
+ */
+const fresh = async (ctx) => {
+  try {
+    const before = await layersPerPage(ctx);
+    const opened = await ctx.run(
+      `const back = penpot.currentPage;
+for (const page of penpot.currentFile.pages) await penpot.openPage(page);
+await penpot.openPage(back);
+return penpot.currentFile.pages.length;`,
+      { surface: 'penpot' }
+    );
+    if (!opened.success) return { ok: false, detail: 'the pages could not be opened' };
+    const after = await layersPerPage(ctx);
+    const differ = after.filter((n, i) => n !== before[i]).length + Math.abs(after.length - before.length);
+    return {
+      ok: !differ,
+      warn: !differ && after.length < 2,
+      detail: `${after.length} pages; layers before opening ${before.join(', ')}; after ${after.join(', ')}; pages that differ ${differ}. Valid only if the Penpot tab was reloaded just before`,
+    };
+  } catch (e) {
+    return { ok: false, detail: `threw: ${errText(e)}` };
+  }
+};
+
 async function state(ctx) {
   const signals = await probe(ctx, SRS23_PROBE.SIGNALS, { op: 'read' });
   const keys = await probe(ctx, SRS23_PROBE.SIGNALS, { op: 'keys' });
@@ -335,4 +375,4 @@ async function readOnly(ctx) {
   );
 }
 
-export const screenChecks = Object.freeze({ build, search, catchUp, otherPage, duringRead, idle, readOnly });
+export const screenChecks = Object.freeze({ fresh, build, search, catchUp, otherPage, duringRead, idle, readOnly });

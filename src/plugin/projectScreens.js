@@ -7,6 +7,15 @@ import { readHead } from './projectAssets';
 import { pause } from './lintPause';
 
 export const SLICE_MS = 8;
+/** A hidden tab slows timers to about 1 s: a pause that took long is followed by longer slices. */
+export const SLOW_PAUSE_MS = 100;
+export const HIDDEN_SLICE_MS = 200;
+/** A reply stops after the top-level layer that passes this many characters of names and texts. */
+export const MAX_REPLY_CHARS = 2000000;
+/** Characters of a whole file, also the hard cut of one reply. */
+export const MAX_CHARS = 20000000;
+/** A rough count of what a layer adds to a reply beyond its name and text. */
+const NODE_CHARS = 40;
 export const MAX_NODES = 4000;
 /** Layers in one reply, also inside one top-level layer: the cap of a whole file (plan 3.2 Q-8). */
 export const MAX_LAYERS = 20000;
@@ -28,16 +37,47 @@ function pageList(pp) {
   return pages;
 }
 
-function listPages(pp) {
-  return pageList(pp).map((page) => {
+/** Slices of the walk: `turn()` pauses when the current one is used up; `end()` gives the figures. */
+function slicer(now) {
+  let start = now();
+  let budget = SLICE_MS;
+  let maxSliceMs = 0;
+  let workMs = 0;
+  const close = () => {
+    const ms = now() - start;
+    workMs += ms;
+    maxSliceMs = Math.max(maxSliceMs, ms);
+  };
+  return {
+    async turn() {
+      if (now() - start < budget) return;
+      close();
+      const asked = now();
+      await pause();
+      start = now();
+      if (start - asked > SLOW_PAUSE_MS) budget = HIDDEN_SLICE_MS;
+    },
+    end() {
+      close();
+      return { maxSliceMs, workMs };
+    },
+  };
+}
+
+async function listPages(pp, now) {
+  const slices = slicer(now);
+  const pages = [];
+  for (const page of pageList(pp)) {
+    await slices.turn();
     const entry = { id: String(page.id), name: String(page.name ?? '') };
     try {
       entry.top = topOf(page).length;
     } catch {
       entry.error = 'the page could not be read';
     }
-    return entry;
-  });
+    pages.push(entry);
+  }
+  return { pages, ...slices.end() };
 }
 
 /**
@@ -63,36 +103,26 @@ function nodeOf(shape, depth, out) {
 
 /**
  * Walks the top-level layers of a page from index `from`, parents before children, and stops after the
- * one that passes `maxNodes`. `limit` cuts inside a layer too (`capped`).
+ * one that passes `maxNodes` or `maxChars`. `limit` and `charLimit` cut inside a layer too (`capped`).
  */
-async function readPage(pp, page, { from = 0, maxNodes = MAX_NODES, limit = MAX_LAYERS }, now) {
+async function readPage(page, { from = 0, maxNodes = MAX_NODES, limit = MAX_LAYERS, maxChars = MAX_REPLY_CHARS, charLimit = MAX_CHARS }, now) {
+  // Started before topOf: asking for the children of a large page is work too.
+  const slices = slicer(now);
   const top = topOf(page);
-  const started = now();
-  let sliceStart = started;
-  let maxSliceMs = 0;
-  let workMs = 0;
   let count = 0;
+  let chars = 0;
   const out = { items: [], lost: false, capped: false };
-  const endSlice = () => {
-    const ms = now() - sliceStart;
-    workMs += ms;
-    maxSliceMs = Math.max(maxSliceMs, ms);
-  };
   let index = from;
-  while (index < top.length && count < maxNodes && !out.capped) {
+  while (index < top.length && count < maxNodes && chars < maxChars && !out.capped) {
     const item = { id: '', name: '', type: '', board: false, nodes: [] };
     const stack = [{ shape: top[index], depth: 0 }];
     index += 1;
     while (stack.length) {
-      if (count >= limit) {
+      if (count >= limit || chars >= charLimit) {
         out.capped = true;
         break;
       }
-      if (now() - sliceStart >= SLICE_MS) {
-        endSlice();
-        await pause();
-        sliceStart = now();
-      }
+      await slices.turn();
       const { shape, depth } = stack.pop();
       try {
         const { node, children } = nodeOf(shape, depth, out);
@@ -103,6 +133,7 @@ async function readPage(pp, page, { from = 0, maxNodes = MAX_NODES, limit = MAX_
         }
         item.nodes.push(node);
         count += 1;
+        chars += NODE_CHARS + node.name.length + (node.text?.length ?? 0);
         for (let i = children.length - 1; i >= 0; i -= 1) stack.push({ shape: children[i], depth: depth + 1 });
       } catch {
         out.lost = true;
@@ -110,20 +141,22 @@ async function readPage(pp, page, { from = 0, maxNodes = MAX_NODES, limit = MAX_
     }
     if (item.id) out.items.push(item);
   }
-  endSlice();
-  return { ...out, next: index < top.length && !out.capped ? index : null, top: top.length, maxSliceMs, workMs };
+  return { ...out, chars, next: index < top.length && !out.capped ? index : null, top: top.length, ...slices.end() };
 }
 
 export async function handleScreensRead(payload, pp = globalThis.penpot, now = Date.now) {
   // Read before the content, so a change made meanwhile shows as a newer number (FR-2.9).
   const head = readHead(pp);
-  if (payload?.part === 'pages') return ok({ ...head, pages: listPages(pp) });
+  if (payload?.part === 'pages') {
+    const listed = await listPages(pp, now);
+    return ok({ ...head, writing: head.writing || readHead(pp).writing, ...listed });
+  }
   const page = pageList(pp).find((p) => p.id === payload?.pageId);
   // Deleted since the list of pages was read.
   if (!page) return ok({ ...head, gone: true });
   let read;
   try {
-    read = await readPage(pp, page, payload, now);
+    read = await readPage(page, payload, now);
   } catch {
     return ok({ ...head, error: 'the page could not be read' });
   }

@@ -14,6 +14,9 @@ export const BUILT = true;
 /** Layers read per file (plan 3.2 Q-8): what is over it is said, as "read in part only". */
 export const MAX_LAYERS = 20000;
 export const PAGE_NODES = 4000;
+/** Characters of names and texts, per reply (soft) and per file. */
+export const REPLY_CHARS = 2000000;
+export const MAX_CHARS = 20000000;
 /** As LIMITS.screensReadMs of index.js: past it the index has given this read up. */
 const READ_MS = 60000;
 
@@ -21,9 +24,9 @@ const listOf = (reply) => JSON.stringify(reply.pages.map((p) => [p.id, p.name, p
 
 /**
  * @param {(payload: object) => Promise<object>} ask a read of the plugin: { part: 'pages' } or
- *   { part: 'screens', pageId, from, maxNodes, limit }; it gives the reply's payload or throws
+ *   { part: 'screens', pageId, from, maxNodes, limit, maxChars, charLimit }; it gives the reply's payload or throws
  * @param {(p: { done: number, total?: number }) => void} [onProgress] pages read
- * @returns {Promise<{ pages: Page[], revn?: number, truncated?: ['screens'], writing?: true }>}
+ * @returns {Promise<{ id?: string, pages: Page[], revn?: number, truncated?: ['screens'], again?: true, writing?: true }>}
  */
 export async function readScreens(ask, onProgress = () => {}) {
   const started = Date.now();
@@ -32,7 +35,12 @@ export async function readScreens(ask, onProgress = () => {}) {
   const revn = first.file?.revn;
   let changed = false;
   let inPart = false;
+  // A page Penpot did not give: the next turn reads again.
+  let again = false;
   let layers = 0;
+  let chars = 0;
+  // Ids of the earlier replies of the current page.
+  let seen = new Set();
   const note = (reply) => {
     if (reply.writing || reply.file?.revn !== revn || reply.file?.id !== first.file?.id) changed = true;
   };
@@ -43,21 +51,31 @@ export async function readScreens(ask, onProgress = () => {}) {
     const page = { id, name, boards: [], loose: [] };
     pages.push(page);
     // Per page: a duplicated page may hold layers with the same ids.
-    const seen = new Set();
+    seen = new Set();
     onProgress({ done, total });
     if (error) {
       inPart = true;
+      again = true;
       continue;
     }
     let from = 0;
     while (from !== null) {
       const limit = MAX_LAYERS - layers;
-      if (limit <= 0) {
+      const charLimit = MAX_CHARS - chars;
+      if (limit <= 0 || charLimit <= 0) {
         if (top > from) inPart = true;
         break;
       }
       if (Date.now() - started > READ_MS) throw new Error('reading the screens took too long');
-      const reply = await ask({ part: 'screens', pageId: id, from, maxNodes: Math.min(PAGE_NODES, limit), limit });
+      const reply = await ask({
+        part: 'screens',
+        pageId: id,
+        from,
+        maxNodes: Math.min(PAGE_NODES, limit),
+        limit,
+        maxChars: Math.min(REPLY_CHARS, charLimit),
+        charLimit,
+      });
       note(reply);
       if (reply.gone) {
         changed = true;
@@ -65,13 +83,17 @@ export async function readScreens(ask, onProgress = () => {}) {
       }
       if (reply.error) {
         inPart = true;
+        again = true;
         break;
       }
       if (reply.top !== top) changed = true;
       if (reply.lost || reply.capped) inPart = true;
+      chars += reply.chars;
+      const earlier = seen;
+      seen = new Set(earlier);
       for (const item of reply.items) {
         // A board that moved between two messages can come twice.
-        if (seen.has(item.id)) {
+        if (earlier.has(item.id)) {
           changed = true;
           continue;
         }
@@ -91,9 +113,11 @@ export async function readScreens(ask, onProgress = () => {}) {
   note(last);
   if (listOf(last) !== listOf(first)) changed = true;
   return {
+    id: first.file?.id,
     pages,
     ...(typeof revn === 'number' ? { revn } : {}),
     ...(inPart ? { truncated: ['screens'] } : {}),
+    ...(again ? { again: true } : {}),
     ...(changed ? { writing: true } : {}),
   };
 }

@@ -41,6 +41,7 @@ export const PROGRESS_TEXTS = Object.freeze({
   failedAgain: (name) => `${capital(name)} could not be indexed again, so searches of it may miss recent changes.`, // draft, owner's review
   retry: 'Try again', // draft, owner's review
   thisFile: 'this file', // draft, owner's review
+  thisScreens: 'the screens of this file', // draft, owner's review
 });
 
 /** The notices under a reply (FR-5.2, FR-5.3). */

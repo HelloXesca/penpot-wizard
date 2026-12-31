@@ -37,6 +37,9 @@ function perFile(sources) {
   return [...lines.values()]
 }
 
+/** When only the screens failed, the rest of the file is searched: the text says which. */
+const failedName = (records) => (records.every((r) => r.part === 'screens') ? PROGRESS_TEXTS.thisScreens : nameOf(records[0]))
+
 const lineOf = (s) => (s.part === 'screens' ? PROGRESS_TEXTS.pages : PROGRESS_TEXTS.indexing)(nameOf(s), s.progress)
 
 /**
@@ -129,11 +132,15 @@ function Progress() {
         {busy && slow && building.map(([s]) => (
           <p key={s.key} className={styles.progress}>{lineOf(s)}</p>
         ))}
-        {failed.map(([s]) => (
-          <p key={s.key} className={styles.progress}>
-            {s.indexed ? PROGRESS_TEXTS.failedAgain(nameOf(s)) : PROGRESS_TEXTS.failed(nameOf(s))}
-          </p>
-        ))}
+        {failed.map((records) => {
+          const [s] = records
+          const name = failedName(records)
+          return (
+            <p key={s.key} className={styles.progress}>
+              {s.indexed ? PROGRESS_TEXTS.failedAgain(name) : PROGRESS_TEXTS.failed(name)}
+            </p>
+          )
+        })}
       </div>
       {failed.map((records) => {
         const [s] = records
@@ -142,7 +149,7 @@ function Progress() {
             key={s.key}
             type="button"
             className={styles.button}
-            aria-label={`${PROGRESS_TEXTS.retry}: ${nameOf(s)}`}
+            aria-label={`${PROGRESS_TEXTS.retry}: ${failedName(records)}`}
             onClick={() => {
               records.forEach((r) => retryIndex(r.key))
               focusBack()
