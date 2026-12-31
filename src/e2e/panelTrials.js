@@ -27,7 +27,7 @@ import { ragTrial } from './ragTrial.js'
 import { TIMING_STEPS } from './panelTimings.js'
 import { panelBuild } from './panelBuild.js'
 import { conversationTools } from './conversationTools.js'
-import { moveTrial } from './moveTrial.js'
+import { moveTrial, relocationTrial } from './moveTrial.js'
 
 const KEEP = 'e2e-trial-keep'
 const now = () => performance.now()
@@ -498,6 +498,7 @@ const OPS = {
   'panel-build': panelBuild,
   'panel-conversations': conversationTools,
   'ds-move': moveTrial,
+  'ds-relocation': relocationTrial,
 }
 
 export const isPanelTrial = (op) => Object.hasOwn(OPS, String(op))
