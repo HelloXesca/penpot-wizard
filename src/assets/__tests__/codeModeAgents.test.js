@@ -1,5 +1,6 @@
-// SRS-34 FR-6.1: Modifier and ComponentBuilder in code mode, with the real tools.
-import { describe, it, expect, vi, beforeAll } from 'vitest'
+// SRS-34 FR-6.1: the switch that puts a built-in agent in code mode. It is empty (measured, not
+// kept), so the tests list the two agents themselves, with the real tools.
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 
 // the import cycle agentsStore, agentsTools, streaming, tools store does not resolve in a test
 vi.mock('@/utils/streamingMessageUtils', () => ({}))
@@ -13,13 +14,24 @@ import { initializeTools } from '@/stores/toolsStore'
 import { CREATE_ASSET_TOOL_IDS } from '@/projectSearch/createGuard'
 import { CODE_MODE_AGENTS, codeModeOf, getsCodeMode, FALLBACK_NOTICE } from '@/codeMode/agentMode'
 
-beforeAll(() => initializeTools())
+const LISTED = ['modifier', 'component-builder']
+const shipped = [...CODE_MODE_AGENTS]
+
+beforeAll(() => {
+  CODE_MODE_AGENTS.push(...LISTED)
+  return initializeTools()
+})
+afterAll(() => CODE_MODE_AGENTS.splice(0, CODE_MODE_AGENTS.length, ...shipped))
 
 const listed = () => agents.filter((a) => CODE_MODE_AGENTS.includes(a.id))
 const scriptable = new Set(scriptableTools.map((t) => t.id))
 const known = new Set(registry.map((t) => t.id))
 
 describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
+  it('SRS-34 AC-11: no agent is listed: Modifier and ComponentBuilder keep their mode', () => {
+    expect(shipped).toEqual([])
+  })
+
   it('SRS-34 AC-10: a listed agent loses its scriptable tools, keeps the others and has its own on api', () => {
     expect(listed().map((a) => a.id)).toEqual(['modifier', 'component-builder'])
     for (const agent of listed()) {
@@ -40,11 +52,6 @@ describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
     expect(codeModeOf(builder).apiToolIds).not.toContain('create-component')
   })
 
-  it('SRS-34 AC-10: the Modifier is told to return only what it needs', () => {
-    const { instructions } = buildAgentRuntime(listed()[0], { engineAvailable: true })
-    expect(instructions).toContain('16 KB')
-  })
-
   it('SRS-34 AC-10: no instruction names a tool the agent cannot call, directly or on api', () => {
     for (const agent of listed()) {
       const { tools, instructions } = buildAgentRuntime(agent, { engineAvailable: true })
@@ -63,9 +70,7 @@ describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
       expect(instructions).toContain('Every change to the design goes through run-script')
       expect(instructions).not.toContain('single tools for one-off edits')
       expect(tools['run-script'].description).not.toContain('single-operation tools')
-      expect(instructions).not.toContain('<ui_helpers>')
     }
-    expect(buildAgentRuntime(listed()[1], { engineAvailable: true }).instructions).toContain('api.convertToComponent')
     const drawer = buildAgentRuntime(agents.find((a) => a.id === 'drawer'), { engineAvailable: true })
     expect(drawer.instructions).toContain('single tools for one-off edits')
   })

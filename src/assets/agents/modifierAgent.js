@@ -10,8 +10,6 @@ export const modifierAgent = {
   icon: 'AdjustmentsHorizontalIcon',
   delegates: false,
   reuseFirst: true,
-  // SRS-34 FR-6.1: said only while the agent is in CODE_MODE_AGENTS
-  scriptHint: '- Filter in the script and return only the ids and values you need: a returned page is cut at 16 KB.',
   description:
     'Modifies existing shapes in the Penpot project from free-form instructions. Use get-current-page or get-selected-shapes to identify shapes to modify.',
 
