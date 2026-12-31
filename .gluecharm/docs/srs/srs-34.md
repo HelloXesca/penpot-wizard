@@ -947,7 +947,7 @@ A quick reopening is faster in the build before because the browser's own cache 
 
 **Not run:** the build on its public address, another browser or computer, a full disk, two tabs at once, a handoff or Stop in a real chat, and the retry after a failed download. The unit tests cover a full disk, the lock between tabs, the handoff, Stop and the retry, with made-up browser parts.
 
-**Phase 2, in Penpot: measured, not kept** (31 December 2026, `gpt-6-luna`, Low). Before is the branch's base, after is the branch with the part. Medians of 3 runs each for A to C. Two runs before and one more were replaced (load of the computer, a network error). One kept run before (A5) also had a high load, which favours the build after, so the outcome does not depend on it.
+**Phase 2, in Penpot: measured, not kept** (31 December 2026, `gpt-6-luna`, Low). Before is the branch's base, after is the branch with the part. Medians of 3 runs each for A to C. Two runs before and one more were replaced (load of the computer, a network error). One kept run before also had a high load, which favours the build after, so the outcome does not depend on it.
 
 | Prompt | Measure | Before | After |
 |---|---|---|---|
@@ -960,7 +960,7 @@ A quick reopening is faster in the build before because the browser's own cache 
 | | Cost | $0.0467 | $0.0530 |
 | | Script characters | 33,327 | 39,310 |
 | C, recolour (Modifier in code mode) | Total time | 128.2 s | 94.3 s |
-| | Cost (the ranges do not overlap) | $0.0291 | $0.0154 (-47%) |
+| | Cost (neither the times nor the costs overlap) | $0.0291 | $0.0154 (-47%) |
 
 | Edits E2 to E5 (Modifier, once each) | E2 | E3 | E4 | E5 |
 |---|---|---|---|---|
@@ -969,15 +969,15 @@ A quick reopening is faster in the build before because the browser's own cache 
 
 E2 misses its checklist in both builds.
 
-**Components K1 to K5** (ComponentBuilder, once each; K1 to K3 run again after, and the repeats count, as fixed beforehand, because another job had run on the computer). Sum 360.8 s before, 295.2 s after (-18.2%; the rule asks for -20%), faster in 4 of 5, 5 of 5 checklists in both, cost $0.0769 before and $0.0454 after (-41%). With the first times: faster in 3 of 5, -19.5%.
+**Components K1 to K5** (ComponentBuilder, once each; K1 to K3 run again after, and the repeats count, as fixed beforehand, because another job had run on the computer). Sum 360.8 s before, 295.2 s after (-18.2%; the rule asks for -20%), faster in 4 of 5, 5 of 5 checklists in both, cost $0.0769 before and $0.0454 after (-41%). With the first times: faster in 3 of 5, -19.6%.
 
 **Outcome, by the rule fixed before the runs (NFR-6, D-7):**
 
 - **`ui` helpers: not kept.** Both prompts were slower and dearer, with longer scripts. A used the helpers in 2 of 3 runs after; the run without them was slow too (124.4 s), so the slowdown of A cannot be put on the helpers alone. In B, asked parts were missing in 3 of 3 runs after.
-- **Code mode for Modifier: not kept.** The gate of FR-6.3 fails. C was quicker and cheaper, but its checklist was missed in 3 of 3 runs after (violet was left) and one run ended at the step limit; before, 2 of 4 met it. One run after was quick partly because it recoloured less.
+- **Code mode for Modifier: not kept.** The gate of FR-6.3 fails. C was quicker and cheaper, but its checklist was missed in 3 of 3 runs after; before, 2 of 4 met it. The edit E5 met its checklist after (4 of 4) and not before (3 of 4), but ended at the step limit without a closing answer; E2 missed its checklist in both builds. One run after was quick partly because it recoloured less.
 - **Code mode for ComponentBuilder: not kept, narrowly.** It meets every checklist and is much cheaper, but the gain in time is under the mark. One run each is weak evidence. **Question for the product owner:** measure it again with 3 runs each?
 
-**Checked without a model, and passed:** positions, icons, shadows, one undo, rollback, the error texts, and both script engines alike. The helper for texts took 70 ms per text, because it waits until Penpot has measured the text. Spent on this phase: $0.79. **Not checked:** without a script engine; the request sizes from the network; a blind look at the pictures (the product owner's).
+**Checked without a model, and passed:** positions, icons, shadows, one undo, rollback, the error texts, and both script engines alike. The helper for texts took 70 ms per text, because it waits until Penpot has measured the text. Spent on this phase: $0.79. **Not done, though the plan had it:** two more runs of B where the ranges overlapped, and a second try of the missed edit E2 in both builds; neither could change the outcome. **Not checked:** without a script engine; the request sizes from the network; a blind look at the pictures (the product owner's).
 
 **Faults found on the way that are older than this phase (open):**
 
