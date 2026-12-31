@@ -5,6 +5,7 @@ import { $guardrailsV2 } from '@/stores/settingsStore'
 import { showListEnabled } from '@/utils/guardrailRouting'
 import { isStandaloneMode } from '@/utils/standaloneUtils'
 import { PAGE } from '@/assets/reviewTexts'
+import { placesText } from '@/utils/fixActions'
 import { $pageCheckRequest } from '@/stores/reuseLineStore'
 import BeautyList from './BeautyList'
 import { useAiBox } from './useAiBox'
@@ -44,6 +45,7 @@ function BeautyRow({ focusMessageBox }) {
     cut: view.scope.dropped > 0, // the lint keeps at most 300 findings
   }
   const hasResult = !!lint.result
+  const counts = { issues: placesText(view.issues), warnings: placesText(view.warnings), hints: placesText(view.hints) }
   const anyHidden = view.ignored.length + view.ignoredGroups.length + view.dismissed.length > 0
   const hasBox = box.lines.length > 0
   const noFindings = view.issues.length + view.warnings.length + view.hints.length === 0
@@ -98,8 +100,8 @@ function BeautyRow({ focusMessageBox }) {
 
   // SRS-24 FR-11.3: after a check that was cut off, the row says so and always opens the list
   const partial = !!view.scope.truncated
-  const full = noFindings ? PAGE.none(at) : PAGE.row({ ...at, counts: view.counts })
-  const part = noFindings ? PAGE.partNone(at) : PAGE.partRow({ ...at, counts: view.counts })
+  const full = noFindings ? PAGE.none(at) : PAGE.row({ ...at, counts })
+  const part = noFindings ? PAGE.partNone(at) : PAGE.partRow({ ...at, counts })
   const summary = partial ? part : full
 
   const toggle = (text) => (

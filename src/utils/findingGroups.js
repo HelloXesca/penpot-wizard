@@ -5,6 +5,7 @@ import { findingShapeIds } from './beautySuggestions';
 import { variantOf, effectOf } from '../assets/findingTexts';
 import { PAGE } from '../assets/reviewTexts';
 import { assetLabel } from './reuseIgnore';
+import { placesText } from './fixActions';
 
 // B-5's type sizes with no common ratio have the name and effect of sizes that are close, but not the same What
 const kindOf = (f) => variantOf(f) ?? (f.rule === 'B-5' && Number.isFinite(f.measured?.spread) ? 'spread' : '');
@@ -81,7 +82,7 @@ export function groupView({ id, findings }) {
   const fixes = findings.map((f) => f.fix?.text ?? '');
   const sameFix = fixes.every((t) => t === fixes[0]);
   const { asset } = first;
-  const countText = `${count}${findings.some((f) => f.capped) ? '+' : ''}`;
+  const countText = placesText(findings);
   return {
     ...(asset ? { asset, ignoreOnPage: true } : {}),
     countText,
@@ -93,7 +94,7 @@ export function groupView({ id, findings }) {
     title: PAGE.groupTitle(name, countText),
     what: asset ? PAGE.reuseWhat(countText, asset.value.color.toUpperCase(), assetLabel(asset)) : PAGE.groupWhat[`${first.rule}|${kindOf(first)}`] ?? (ruleInfo(first.rule).description || `${first.message}.`),
     range: groupRange(findings),
-    effect: effectOf(first),
+    effect: effectOf(first, new Set(findings.flatMap(findingShapeIds)).size),
     impact: first.impact && findings.every((f) => f.impact === first.impact) ? first.impact : null,
     fix: !sameFix ? PAGE.groupFixDiffers : fixes[0] ? `${fixes[0]}.` : null,
     source: findings.every((f) => f.confirmed) ? 'Measured. An AI review noticed it too.' : 'Measured',

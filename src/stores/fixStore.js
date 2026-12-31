@@ -1,6 +1,6 @@
 // SRS-26 FR-3: runs a fix from a button, only on the user's click (FR-3.12). Only the plugin is asked.
 import { atom } from 'nanostores';
-import { $beautyLint, $beautyPage, checkAgain, sendFromPanel } from '@/stores/beautyLintStore';
+import { $beautyLint, $beautyPage, $designWatch, checkAgain, sendFromPanel } from '@/stores/beautyLintStore';
 import { $isStreaming } from '@/stores/streamingMessageStore';
 import { actionId, KIND_TEXTS, needsPreview, previewOf, refusalText, resultText } from '@/utils/fixActions';
 import { ClientQueryType } from '@/types/types';
@@ -69,6 +69,7 @@ export async function runFix(action, { choice = action.asset, fromPreview = fals
   const why = refusalOf(action);
   if (why) {
     const text = refusalOfText(action, why);
+    watch = null;
     set({ result: text });
     return text;
   }
@@ -78,6 +79,9 @@ export async function runFix(action, { choice = action.asset, fromPreview = fals
   }
   // running until the list is checked again: the old button must not run twice (FR-3.7)
   set({ running: actionId(action), result: null });
+  // counted from before the change, as the fix's own save may arrive while the list is checked again
+  const after = { saves: 0, seen: null };
+  watch = after;
   let reply;
   try {
     reply = await ask(ClientQueryType.APPLY_FIX, action, choice);
@@ -93,17 +97,23 @@ export async function runFix(action, { choice = action.asset, fromPreview = fals
     return null;
   }
   const text = resultText(action, reply, names(choice));
-  // the text goes when a later check lists what was fixed again, as after an undo (FR-3.10)
-  fixed = { ids: new Set(reply.fixed ?? []), asset: action.asset?.id ?? null, seen: $beautyLint.get().result };
-  set({ result: text });
+  // Penpot saves the change of the fix once; a save after that is a change that undo would take back first
+  after.own = reply.fixed?.length || reply.unknown?.length || reply.reason === 'lost' ? 1 : 0;
+  after.seen = $beautyLint.get().result;
+  set({ result: after.saves > after.own ? null : text });
   return text;
 }
 
-let fixed = null;
+// FR-3.10: the text goes at the first change of the design after the fix that is not the fix itself
+let watch = null;
+$designWatch.listen(() => {
+  if (!watch) return;
+  watch.saves += 1;
+  if (watch.seen && watch.saves > watch.own && $fix.get().result) set({ result: null });
+});
+// a check that finds something else than the one after the fix means the same, as after an undo
 $beautyLint.listen(({ result }) => {
-  if (!fixed || !result || result === fixed.seen || !$fix.get().result) return;
-  const back = result.findings.some((f) => (f.asset?.id ?? null) === fixed.asset && f.action?.targets.some((t) => fixed.ids.has(t.id)));
-  if (back) set({ result: null });
+  if (watch?.seen && result && result !== watch.seen && $fix.get().result) set({ result: null });
 });
 
 $beautyPage.listen(() => set({ preview: null, result: null }));

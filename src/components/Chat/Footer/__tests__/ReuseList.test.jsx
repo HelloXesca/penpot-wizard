@@ -248,4 +248,115 @@ describe('SRS-26 fix buttons in Page check', () => {
     await frame()
     expect(cards()).toHaveLength(2)
   })
+
+  it('AC-11 (D2): after a fix or Ignore the focus is on the next finding itself, so a second Enter changes nothing', async () => {
+    render()
+    const [a, b] = two()
+    setLint([a, b])
+    next = [b]
+    act(() => firstButton(cards()[0]).focus())
+    click(firstButton(cards()[0]))
+    await settle()
+    expect(document.activeElement).toBe(cards()[0])
+    expect(cards()[0].tabIndex).toBe(-1)
+    setLint([a, b])
+    click([...cards()[0].querySelectorAll('button')].find((x) => x.textContent === 'Ignore'))
+    click(byText('Not a problem'))
+    await frame()
+    expect(document.activeElement).toBe(cards()[0])
+  })
+
+  it('AC-11 (D2): after a partial fix of a group the focus is on the group, not on its Link button', async () => {
+    render()
+    const many = Array.from({ length: 103 }, (_, i) => Fx(`k${i}`))
+    setLint(many)
+    next = many.slice(100)
+    act(() => byText('Link the first 100 of 103').focus())
+    click(byText('Link the first 100 of 103'))
+    await settle()
+    expect(document.activeElement).toBe(container.querySelector('[data-testid="beauty-group"]'))
+  })
+
+  it('AC-4 (D3): the save of the fix keeps its text, the next change of the design takes it away', async () => {
+    render()
+    setLint([Fx('k1')])
+    click(firstButton(cards()[0]))
+    await settle()
+    act(() => store.$designWatch.set({ ...store.$designWatch.get(), lastEditAt: 1 }))
+    expect(fix.$fix.get().result).toContain('Ctrl+Z')
+    act(() => store.$designWatch.set({ ...store.$designWatch.get(), lastEditAt: 2 }))
+    expect(fix.$fix.get().result).toBeNull()
+  })
+
+  it('AC-4 (D3): a later check that finds something else takes the text away', async () => {
+    render()
+    setLint([Fx('k1')])
+    click(firstButton(cards()[0]))
+    await settle()
+    expect(fix.$fix.get().result).toContain('Ctrl+Z')
+    setLint([Fx('k9')])
+    expect(fix.$fix.get().result).toBeNull()
+  })
+
+  it('AC-4 (D3): "Nothing was changed" goes at the first change of the design', async () => {
+    store.__setBeautyTransport(async () => ({ success: true, payload: { fixed: [], skipped: ['s-k1'], failed: [] } }))
+    render()
+    next = [Fx('k1')]
+    setLint(next)
+    click(firstButton(cards()[0]))
+    await settle()
+    expect(fix.$fix.get().result).toContain('Nothing was changed.')
+    act(() => store.$designWatch.set({ ...store.$designWatch.get(), lastEditAt: 3 }))
+    expect(fix.$fix.get().result).toBeNull()
+  })
+
+  it('AC-5 (D4): a cut count reads "300+" in the heading, the row and the buttons, and never "all"', () => {
+    render()
+    setLint(Array.from({ length: 301 }, (_, i) => Fx(`k${i}`)), { reuseCapped: true, dropped: 60 })
+    expect(container.textContent).toContain('Warnings (300+)')
+    expect(container.textContent).toContain(', 300+ places')
+    expect(byText('Link the first 100 of 300+').getAttribute('aria-label')).toContain('the first 100 of 300+ layers')
+    expect(byText('Show the 300+ places')).toBeTruthy()
+    expect(byText('List the 300+ places')).toBeTruthy()
+    expect(container.textContent).not.toContain('301')
+  })
+
+  it('AC-5 (D4): a small group of a cut check is not "all"', () => {
+    render()
+    setLint(Array.from({ length: 78 }, (_, i) => Fx(`k${i}`)), { reuseCapped: true, dropped: 60 })
+    expect(byText('Link the first 78 of 78+')).toBeTruthy()
+    expect(byText('Link all 78')).toBeUndefined()
+    expect(container.textContent).toContain('Warnings (78+)')
+  })
+
+  const token = { ...asset, type: 'token', id: 't', name: 'color.danger' }
+  const Ft = (k, over = {}) => F(k, { asset: token, action: action(k, { asset: token, unavailable: UNAVAILABLE.token, other: action(k) }), ...over })
+
+  it('AC-12 (D6): a group of token findings has "Use ... instead" for all its layers', async () => {
+    render()
+    setLint([Ft('k1'), Ft('k2')])
+    expect(byText('Ask the agent')).toBeTruthy()
+    click(byText('Use Danger / Red (Acme DS) instead'))
+    await settle()
+    expect(sent.map((m) => m.type)).toEqual([T.APPLY_FIX])
+    expect(sent[0].payload.targets.map((t) => t.id)).toEqual(['s-k1', 's-k2'])
+  })
+
+  it('AC-12 (D6): above the limit the button says how many it links', () => {
+    render()
+    setLint(Array.from({ length: 103 }, (_, i) => Ft(`k${i}`)))
+    expect(byText('Use Danger / Red (Acme DS) instead for the first 100 of 103')).toBeTruthy()
+  })
+
+  it('AC-7 (D7): the effect of R-1 fits a token and a group', () => {
+    render()
+    setLint([Fx('k1')])
+    expect(container.textContent).toContain('When the library colour changes, this layer keeps the old one.')
+    setLint([Ft('k1')])
+    expect(container.textContent).toContain('When the token changes, this layer keeps the old one.')
+    setLint([Fx('k1'), Fx('k2')])
+    expect(container.textContent).toContain('When the library colour changes, these layers keep the old one.')
+    setLint([Ft('k1'), Ft('k2')])
+    expect(container.textContent).toContain('When the token changes, these layers keep the old one.')
+  })
 })

@@ -79,6 +79,7 @@ function FindingGroup({ group, mode = 'open' }) {
                 Ask the agent
               </button>
             )}
+            {bulk?.other && !bulk.other.unavailable && <FixButton action={bulk.other} item={item} label={bulk.otherLabel} />}
             <button type="button" className={styles.smallButton} aria-label={PAGE.showAllLabel(v.name, v.countText)} onClick={() => showFindings(group.findings)}>
               {PAGE.showAll(v.countText)}
             </button>

@@ -14,6 +14,7 @@ import { routeShow } from '@/utils/guardrailRouting'
 import { typeOn } from '@/utils/guardrailSettings'
 import { comparedText, reuseEmptyText, REUSE_TEXTS } from '@/utils/reuseAssets'
 import { isStandaloneMode } from '@/utils/standaloneUtils'
+import { placesText } from '@/utils/fixActions'
 import { WORDS } from '@/projectSearch/status'
 import { countsText, PAGE, scopeText } from '@/assets/reviewTexts'
 import findingStyles from '@/components/Chat/Footer/BeautyRow.module.css'
@@ -54,7 +55,7 @@ function ReuseSection() {
   const comparison = result?.reuse ?? null
   const ignored = view.ignored.filter((f) => isReuseRule(f.rule))
   const hidden = ignored.length + view.ignoredGroups.length
-  const counts = countsText({ warnings: warnings.length, hints: hints.length })
+  const counts = countsText({ warnings: placesText(warnings), hints: placesText(hints) })
   const empty = warnings.length + hints.length === 0 && comparison
     ? reuseEmptyText(comparison, { hasAssets: comparison.assets > 0 })
     : null
@@ -92,7 +93,7 @@ function ReuseSection() {
           {!result && !checking && <p className={findingStyles.note}>{REUSE_TEXTS.notChecked}</p>}
           {warnings.length > 0 && <Section title="Warnings" items={warnings} />}
           {hints.length > 0 && (
-            <Collapsible label={`Show ${hints.length} ${hints.length === 1 ? 'hint' : 'hints'}`} hideLabel="Hide hints">
+            <Collapsible label={`Show ${placesText(hints)} ${hints.length === 1 ? 'hint' : 'hints'}`} hideLabel="Hide hints">
               <Section title="Hints" items={hints} />
             </Collapsible>
           )}

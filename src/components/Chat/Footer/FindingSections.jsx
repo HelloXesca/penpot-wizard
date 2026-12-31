@@ -5,6 +5,7 @@ import { focusAfterRemoval } from './focusAfter'
 import { restoreGroupOnPage } from '@/stores/beautyLintStore'
 import { groupFindings } from '@/utils/findingGroups'
 import { PAGE } from '@/assets/reviewTexts'
+import { placesText } from '@/utils/fixActions'
 import styles from './BeautyRow.module.css'
 
 const LIMIT = 20
@@ -19,7 +20,7 @@ export function Section({ title, items, mode = 'open', grouped = true, wanted })
   const rest = items.length - drawn.reduce((n, row) => n + row.findings.length, 0)
   return (
     <>
-      <h3 className={styles.heading} tabIndex={-1}>{title} ({items.length})</h3>
+      <h3 className={styles.heading} tabIndex={-1}>{title} ({placesText(items)})</h3>
       <ul className={styles.items}>
         {drawn.map(({ id, findings }) => {
           if (findings.length > 1) return <FindingGroup key={id} group={{ id, findings }} mode={mode} />

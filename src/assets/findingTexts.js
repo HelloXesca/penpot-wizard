@@ -170,9 +170,20 @@ const variantRow = (finding) => VARIANT_EFFECTS[finding?.rule]?.find((v) => v.is
 /** The variant of Appendix A a finding is, or null. */
 export const variantOf = (finding) => variantRow(finding)?.variant ?? null;
 
-/** The effect of a finding, or '' when its rule has none. */
-export function effectOf(finding) {
+// SRS-26 FR-2.5 gives the sentence for one layer and a library colour; the others are drafts
+const R1_EFFECTS = {
+  'colour|many': 'When the library colour changes, these layers keep the old one.',
+  'token|one': 'When the token changes, this layer keeps the old one.',
+  'token|many': 'When the token changes, these layers keep the old one.',
+};
+
+/** The effect of a finding, or '' when its rule has none. `layers`: how many it is said of, for a group. */
+export function effectOf(finding, layers = 1) {
   const rule = finding?.rule;
+  if (rule === 'R-1') {
+    const row = R1_EFFECTS[`${finding.asset?.type === 'token' ? 'token' : 'colour'}|${layers > 1 ? 'many' : 'one'}`];
+    if (row) return row;
+  }
   return variantRow(finding)?.effect ?? LINT_EFFECTS[rule] ?? OPINION_EFFECTS[rule] ?? '';
 }
 
