@@ -5,6 +5,7 @@ import { agents } from '@/assets/agents/agents';
 import { AGENT_TOOL_IDS, COMMON_AGENT_INSTRUCTIONS } from '@/assets/tools/agentsTools';
 import { withPageInstructions } from '@/utils/pageSummary';
 import { projectSearchInstructions } from '@/projectSearch/instructions';
+import { reuseInstructions } from '@/assets/agents/reuseInstructions';
 import { projectSearchOn } from '@/projectSearch/switch';
 import { $isConnected } from '@/stores/settingsStore';
 import { createModelInstance } from '@/utils/modelUtils';
@@ -124,6 +125,8 @@ export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
   let instructions = withPageInstructions(COMMON_AGENT_INSTRUCTIONS, agent) + (agent.system || '');
   // SRS-6 FR-4: agents that can delegate learn their own id, so they never pick themselves.
   if (agent.delegates !== false) instructions += '\n' + identityInstructions(agent.id);
+  // SRS-26 FR-6.1, FR-6.5: the agents that build look for a component before they draw.
+  if (agent.reuseFirst) instructions += '\n' + reuseInstructions({ searchOn: projectSearchOn() });
 
   if (toolset.codeToolsEnabled) {
     for (const def of createCodeModeTools({ codeMode: agent.codeMode })) {

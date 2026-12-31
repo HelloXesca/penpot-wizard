@@ -9,6 +9,7 @@ export const modifierAgent = {
   name: 'Modifier',
   icon: 'AdjustmentsHorizontalIcon',
   delegates: false,
+  reuseFirst: true,
   description:
     'Modifies existing shapes in the Penpot project from free-form instructions. Use get-current-page or get-selected-shapes to identify shapes to modify.',
 

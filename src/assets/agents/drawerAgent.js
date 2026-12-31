@@ -30,6 +30,7 @@ export const drawerAgent = {
   // of classic tool schemas on every request; code mode ~6k (benchmark, SRS-3 16.7). The long builds need more steps.
   maxSteps: 40,
   delegates: false,
+  reuseFirst: true,
   executionMode: 'code',
   // SRS-10 FR-14.1: of the SRS-10 tools, scripts get only these; SRS-26 FR-6.2 added replace-color.
   codeMode: { engine: 'auto', surface: 'both', apiToolIds: DRAWER_API_TOOL_IDS },

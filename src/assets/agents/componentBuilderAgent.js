@@ -11,6 +11,7 @@ export const componentBuilderAgent = {
   name: 'ComponentBuilder',
   icon: 'CubeIcon',
   delegates: false,
+  reuseFirst: true,
   description:
     'Creates reusable Penpot components from the Planner specifications. Use tokens to apply styles. Output feeds the Drawer for clone-shape.',
 
