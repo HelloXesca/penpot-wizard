@@ -120,6 +120,9 @@ export const sendQueryToAgentTool = {
         modelId: experimental_context?.modelId, // SRS-7 FR-4.2
         selection: experimental_context?.selection, // SRS-12 FR-5.4
         turnContext: experimental_context?.turnContext, // SRS-23 FR-1.4
+        // SRS-25 AC-5: an agent that was cut off or met an error must not be taken for done
+        failOnStreamError: true,
+        failWhenCut: true,
       });
 
       return {
@@ -128,6 +131,7 @@ export const sendQueryToAgentTool = {
         payload: response,
       };
     } catch (error) {
+      if (isUserStopRequested()) return { success: false, message: 'The user stopped this turn.', payload: { error: 'stopped' } };
       return {
         success: false,
         message: `Failed to query agent "${agentId}": ${error.message}`,
