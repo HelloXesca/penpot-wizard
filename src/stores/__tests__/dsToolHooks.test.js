@@ -111,8 +111,9 @@ describe('the note in a large file', () => {
 
   it('AC-4 (FR-1.6): another write in between makes the next creation read the file again', async () => {
     await make('A')
-    await dispatchClientQuery(T.CREATE_PAGE, { name: 'New' })
     await make('B')
+    await dispatchClientQuery(T.CREATE_PAGE, { name: 'New' })
+    await make('C')
     expect(full()).toBe(2)
   })
 })
