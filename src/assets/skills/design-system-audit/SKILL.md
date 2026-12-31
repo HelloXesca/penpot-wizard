@@ -50,7 +50,7 @@ Say how many findings there are in all, and how many the list left out. Fix noth
 
 Tell the user which components are outside the home, and where the home is. Move nothing yourself, by tool or by script, and do not delete and rebuild them.
 
-The user can move them with **Plan the move** in the report: the plugin shows a plan and moves only what the user approves, and only components on the same page as their home. The Penpot Wizard, the Web Projects Director and the Component Builder can ask for that plan with `plan-relocation`.
+The user can move them with **Plan the move** in the report: the plugin shows a plan and moves only what the user approves, and only components on the same page as their home; for the others the plan shows what the user can do. The Penpot Wizard, the Web Projects Director and the Component Builder can ask for that plan with `plan-relocation`.
 
 ## My opinion
 

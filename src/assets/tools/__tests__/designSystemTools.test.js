@@ -18,7 +18,7 @@ import { resetMove } from '../../../plugin/moveHandlers.js'
 import { moveFile } from '../../../plugin/__tests__/moveFixtures.js'
 import { agents } from '../../agents/agents.js'
 import { createFakePenpot10 } from '../../../plugin/api10/testing/fakePenpot10.js'
-import { headlineText, areaText } from '../../../utils/health/report.js'
+import { headlineText, areaText, reportForAgent } from '../../../utils/health/report.js'
 import { OUTSIDE_HOME } from '../../../assets/healthTexts.js'
 
 const [tool] = designSystemTools
@@ -239,6 +239,17 @@ describe('plan-relocation', () => {
     expect(m.shape(m.units[0]).parent.id).toBe(m.screen)
   })
 
+  it('AC-14: the result names the units that can\'t move and the ways out', async () => {
+    const m = scene(['Button / A'])
+    const screen = m.board('Second', {}, m.p2.id)
+    m.f.penpot.currentFile.pages[1].name = 'Screens'
+    m.main(screen, 'Card / A')
+    const r = await planTool.function({})
+    expect(r.message).toContain('1 component can be moved: Button / A. 1 is on another page than the home: Card / A. The plugin can\'t move it. In the plan the user can use page Page 1 as the home, use a COMPONENTS board on page Screens, or move it by hand.')
+    expect(r.payload).toEqual({ canMove: 1, leftAlone: 1 })
+    expect(calls.filter((c) => /^MOVE_|^SAVE_/.test(c.type))).toEqual([])
+  })
+
   it('AC-11 (D-5.3-11): the plan opens the view when the turn ends, never during it', async () => {
     scene()
     $streamingMessage.set({ isStreaming: true })
@@ -283,5 +294,14 @@ describe('plan-relocation', () => {
       .toEqual(['component-builder', 'penpot-wizard', 'web-projects-director'])
     expect(scriptableTools.map((t) => t.id ?? t)).not.toContain('plan-relocation')
     expect(tools.map((t) => t.id)).toContain('plan-relocation')
+  })
+})
+
+describe('audit-design-system and a system in a file of screens', () => {
+  it('AC-14 (FR-5.13): the audit result carries the sentence for a mixed file, and not for a file with only a system', async () => {
+    const report = { headline: 'complete', findings: [], areas: [], home: 'Home: x', libraries: { used: [] }, mixed: true }
+    const sentence = 'This file holds both screens and a design system. Other files can use the system if you share this file as a library in Penpot.'
+    expect(reportForAgent(report)).toContain(sentence)
+    expect(reportForAgent({ ...report, mixed: false })).not.toContain(sentence)
   })
 })

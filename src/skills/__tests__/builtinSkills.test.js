@@ -312,6 +312,15 @@ describe('SRS-25 AC-6: design system skills', () => {
     expect(text).toContain('Never delete a component and rebuild it in the home');
   });
 
+  it('AC-14 (FR-5.11, D-3): the relocation skill names the ways out and the steps by hand and forbids a rebuild', async () => {
+    const text = await textOf('design-system-relocation');
+    expect(text).toContain("The plugin can't move these");
+    expect(text).toContain('up to two ways out');
+    expect(text).toContain('by hand');
+    expect(text).toContain('Never rebuild a component on another page, and never cut and paste one by script.');
+    expect(text).toContain('share this file as a library in Penpot.');
+  });
+
   it('AC-6 (FR-3.3): design-system-audit names Plan the move', async () => {
     expect(await textOf('design-system-audit')).toContain('**Plan the move**');
   });

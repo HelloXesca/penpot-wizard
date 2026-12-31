@@ -4,7 +4,7 @@
 import { findingKey } from '../../plugin/beautyRules/shared';
 import { blend, contrast } from '../../plugin/colourMath';
 import { MESSAGES, WHAT_TO_DO } from '../../assets/healthTexts';
-import { HOME, familyOf, inHome, placeKind, placesWords } from '../dsHome';
+import { HOME, familyOf, inHome, placeKind, placesWords, strayTarget } from '../dsHome';
 import { GENERIC_NAME_WORDS } from '../surfaceTree';
 import { safeName } from '../selectionContext';
 import { colourOf, resolveThemes } from './tokenResolver';
@@ -64,7 +64,10 @@ function outOfPlace(ds) {
     else if (loose) message = MESSAGES.stray.loosePage(name, page, words);
     else if (onHomePage) message = MESSAGES.stray.second(name, HOME.board, page, words);
     else message = MESSAGES.stray.page(name, page, words);
-    return draft({ variant: kind, value: `${kind}:${top.id}`, subject: component(ds, c), message, todo: WHAT_TO_DO['H-1'] });
+    // FR-5.11: what Plan the move can do depends on the page the unit would go to
+    const away = strayTarget(unit, ds.home, ds.units).pageId !== top.pageId;
+    const todo = (away && WHAT_TO_DO.otherPage) || (kind === 'W-2' && WHAT_TO_DO.secondBoard) || WHAT_TO_DO['H-1'];
+    return draft({ variant: kind, value: `${kind}:${top.id}`, subject: component(ds, c), message, todo });
   }).filter(Boolean);
 }
 

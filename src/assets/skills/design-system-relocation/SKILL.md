@@ -16,7 +16,7 @@ Call `get-design-system-home`. It names the page and board where components belo
 
 - A main component inside a screen, or loose on the page, on the home's page. The plugin can move it.
 - A main component on another page than its home, or in a second `COMPONENTS` board there. The plugin can't move it.
-- The whole system in a file of screens instead of a library file. The plugin does not move it. Other files can use it if the user shares this file as a library in Penpot.
+- The whole system in a file of screens instead of a library file. The plugin does not move it, share it or copy it to another file. When the audit says it, say: "This file holds both screens and a design system. Other files can use the system if you share this file as a library in Penpot."
 
 A variant set counts as one component.
 
@@ -35,12 +35,22 @@ The plugin leaves a component where it is when:
 - it is locked;
 - it is on another page than its home.
 
-Say the reason the plan gives. For a component on another page, say that the plugin can't move it. The report in the plugin shows where it is, and the user has two ways out: choose the page where most components are as the home with **Change home**, or add a `COMPONENTS` board on the page where the strays are.
+Say the reason the plan gives.
+
+## A component on another page
+
+Say that the plugin can't move it. The plan lists these under "The plugin can't move these", with **Show**, and offers the user up to two ways out, which change the home and move nothing by themselves:
+
+- use the page that holds most components as the home;
+- use a `COMPONENTS` board on the page where most of the strays are. If there is none, a plan creates it after the user approves.
+
+The user can also move one by hand: open its page and select it, cut it, open the page of the home, paste, and then use **Plan the move**. Its copies have no main component between the cut and the paste, so nothing else is done in between. Cutting it out of a screen leaves a gap.
 
 ## Never
 
 - Never move a main component yourself, by tool or by script.
 - Never delete a component and rebuild it in the home: its copies would lose their link.
+- Never rebuild a component on another page, and never cut and paste one by script.
 - Never say that something moved. Only the plugin's own result says that.
 
 ## After an interrupted move

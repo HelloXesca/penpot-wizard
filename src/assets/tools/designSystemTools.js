@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { readHome } from '@/stores/dsHomeStore';
 import { currentOrRun, runAudit } from '@/stores/dsAuditStore';
 import { $dsMove, planForAgent } from '@/stores/dsMoveStore';
-import { leftText } from '@/utils/dsMove';
+import { byHandSteps, cantMove, CREATE_FOR_WAY_OUT, leftText } from '@/utils/dsMove';
 import { MOVE_TEXTS } from '@/assets/moveTexts';
 import { getActiveConversationId } from '@/stores/activeConversationStore';
 import { recordGiven } from '@/stores/beautyLintStore';
@@ -89,6 +89,22 @@ const named = (list, text, join) => {
 };
 const are = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+/** FR-5.11: the units on another page, and what the user can do about them. */
+function otherPage(cant, ways) {
+  const one = cant.length === 1;
+  const options = [
+    ...ways.filter((w) => w.way === 'page' || w.boardId || CREATE_FOR_WAY_OUT)
+      .map((w) => (w.way === 'page'
+        ? `use page ${cleanLine(w.pageName)} as the home`
+        : `use a COMPONENTS board on page ${cleanLine(w.pageName)}`)),
+    ...(byHandSteps(cant).length ? [`move ${one ? 'it' : 'them'} by hand`] : []),
+  ];
+  const can = options.length
+    ? ` In the plan the user can ${options.length > 1 ? `${options.slice(0, -1).join(', ')}, or ${options.at(-1)}` : options[0]}.`
+    : '';
+  return `${are(cant.length, 'is', 'are')} on another page than the home: ${named(cant, (u) => cleanLine(u.name), ', ')}. The plugin can't move ${one ? 'it' : 'them'}.${can}`;
+}
+
 // FR-5.4: the tool only reads. The plan it leaves is not approved, and only the dialog approves
 export async function runPlanRelocation() {
   const plan = await planForAgent();
@@ -99,16 +115,18 @@ export async function runPlanRelocation() {
     return { success: false, message: error, payload: { error } };
   }
   const units = plan.units.map((u) => ({ name: cleanLine(u.name) }));
-  const left = plan.left.map((u) => ({ name: cleanLine(u.name), reason: leftText(u.why) }));
+  const cant = cantMove(plan);
+  const left = plan.left.filter((u) => u.why !== 'other-page').map((u) => ({ name: cleanLine(u.name), reason: leftText(u.why) }));
   const parts = [`${cleanLine(plan.homeText)}.`];
   if (units.length) {
     parts.push(`${are(units.length, 'component', 'components')} can be moved: ${named(units, (u) => u.name, ', ')}.`);
-  } else if (left.length) parts.push('No component can be moved.');
+  } else if (plan.left.length) parts.push('No component can be moved.');
   if (left.length) parts.push(`${are(left.length, 'is', 'are')} left alone. ${named(left, (u) => `${u.name}: ${u.reason}`, ' ')}`);
-  parts.push(units.length + left.length
+  if (cant.length) parts.push(otherPage(cant, plan.ways));
+  parts.push(units.length + plan.left.length
     ? 'The plan is shown to the user after your reply. Tell them to open it and approve it there.'
     : MOVE_TEXTS.nothing);
-  return { success: true, message: parts.join(' '), payload: { canMove: units.length, leftAlone: left.length } };
+  return { success: true, message: parts.join(' '), payload: { canMove: units.length, leftAlone: plan.left.length } };
 }
 
 export const designSystemTools = [

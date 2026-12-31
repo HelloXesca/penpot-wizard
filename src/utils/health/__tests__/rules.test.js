@@ -23,8 +23,22 @@ describe('SRS-25 FR-6.2 H-1 component out of place', () => {
     expect(message('x')).toBe('Button / Primary is in Checkout, not in the home (board COMPONENTS on page Design system).')
     expect(message('y')).toBe('Button / Ghost is loose on page Screens. The home is board COMPONENTS on page Design system.')
     expect(message('z')).toBe('Button / Link is on page Screens. The home is board COMPONENTS on page Design system.')
-    expect(found[0].fix.text).toBe('Plan the move puts it in the home.')
+    // FR-5.11: the plugin moves a component only on the page of its home
+    expect(found.map((f) => f.fix.text)).toEqual([
+      "The plugin can't move it to another page. Plan the move shows what you can do.",
+      "The plugin can't move it to another page. Plan the move shows what you can do.",
+      'Plan the move puts it in the home.',
+    ])
     expect(found.find((f) => f.subject.id === 'x').subject).toMatchObject({ mainId: 'm-x', mainPageId: 'p1', mainPageName: 'Design system' })
+  })
+
+  it('AC-15 (H-1): a main in a second COMPONENTS board is told to be dragged in', () => {
+    const tops = [
+      { id: 'home', name: 'COMPONENTS', type: 'board', pageId: 'p1', units: 5, other: 0, cut: false },
+      { id: 'more', name: 'COMPONENTS', type: 'board', pageId: 'p1', units: 1, other: 0, cut: false },
+    ]
+    const found = of({ components: [...plainFive(), stray('x', 'Button / Primary', 'more')], tops, stored: '{"v":1,"home":{"pageId":"p1","boardId":"home"}}' }, 'H-1')
+    expect(found.map((f) => [f.variant, f.fix.text])).toEqual([['W-2', "The plugin can't move it. Drag it into the home yourself."]])
   })
 
   it('AC-15 (H-1): a variant set is one finding', () => {
