@@ -277,7 +277,7 @@ describe('SRS-34 FR-8.5 to FR-8.8: failures, Stop, the result', () => {
   it('AC-16: a script of a Drawer that failed leaves the queue', async () => {
     const mutex = createMutex()
     const release = await mutex.acquire()
-    const engine = { id: 'plugin', prepareMode: 'instrument', probe: async () => ({ available: true }), run: vi.fn() }
+    const engine = { id: 'plugin', prepareMode: 'instrument', probe: async () => ({ ok: true }), run: vi.fn() }
     let script
     await run({ style: 's', screens: screens(2) }, {
       runDrawer: async (args) => {
