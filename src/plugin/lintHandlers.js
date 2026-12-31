@@ -20,7 +20,7 @@ const MAX_PRESENT = 500;
 const MAX_READ_BUDGET_MS = 2000;
 const MIN_SHAPES_READ = 200; // SRS-15 NFR-2: read whatever the clock says
 let rowRead = 0; // the newest request of the Page check row
-const FIELD_GROUPS = new Set(['text', 'textBounds', 'layout', 'component', 'radius', 'library', 'strokes', 'tokens', 'componentIds', 'shadows', 'reuse']);
+const FIELD_GROUPS = new Set(['text', 'textBounds', 'layout', 'component', 'radius', 'library', 'strokes', 'tokens', 'componentIds', 'shadows', 'reuse', 'parts']);
 
 export async function handleLintDesign(payload = {}) {
   const requestId = payload?.requestId;

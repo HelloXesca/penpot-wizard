@@ -47,6 +47,26 @@ function toPaints(fills) {
   });
 }
 
+/** FNV-1a, 32 bit. */
+export function hashOf(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
+const MAX_COMMANDS = 400;
+
+/** SRS-26 FR-1.5: the drawing of a path, the same wherever it sits. */
+function pathSigOf(get, x, y) {
+  const list = Array.from(get('commands', null) ?? []);
+  if (!list.length) return hashOf(String(get('d', '') ?? ''));
+  const out = list.slice(0, MAX_COMMANDS).map((c) => c.command + Object.entries(c.params ?? {}).map(([k, v]) => {
+    const n = typeof v === 'number' ? Math.round((v - (/^(c[12])?x$/.test(k) ? x : /^(c[12])?y$/.test(k) ? y : 0)) * 10) / 10 : v;
+    return `${k}${n}`;
+  }).join());
+  return hashOf(out.join(';') + list.length);
+}
+
 /** One shape -> one node, without children. Never throws. */
 export function readNode(shape, { need = [], parentHasLayout = false, light = false } = {}) {
   const needs = need instanceof Set ? need : new Set(need);
@@ -204,6 +224,15 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
     });
   }
   if (type === 'group') group(() => { if (typeof shape.isMask === 'function' && shape.isMask()) node.masked = true; });
+  if (needs.has('parts')) {
+    if (type === 'path' || type === 'boolean' || type === 'svg-raw') group(() => { node.pathSig = pathSigOf(get, node.x, node.y); });
+    if (type === 'group' || type === 'board') {
+      group(() => {
+        if (get('blocked', false) === true) node.locked = true;
+        if (get('flipX', false) === true || get('flipY', false) === true) node.flipped = true;
+      });
+    }
+  }
   if (needs.has('radius')) group(() => { node.borderRadius = orNull(num(get('borderRadius', NaN))); });
   edges();
   if (needs.has('tokens') && type !== 'group') {

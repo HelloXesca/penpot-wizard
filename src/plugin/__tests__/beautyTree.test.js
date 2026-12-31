@@ -298,3 +298,28 @@ describe('SRS-15 NFR-2 reading large pages', () => {
     await expect(buildLintTreeSteps(fake.penpot, { need: NEED }, { pause, sliceMs: 0 })).rejects.toThrow('The page changed while it was read')
   })
 })
+
+describe('SRS-26 what the read gives for parts', () => {
+  const path = (x, y, dx = 0) => ({
+    id: 'p', type: 'path', x, y, width: 10, height: 10,
+    commands: [{ command: 'move-to', params: { x, y } }, { command: 'curve-to', params: { c1x: x + 1, c1y: y + 2, c2x: x + 3, c2y: y + 4, x: x + 10 + dx, y: y + 10 } }],
+  })
+  const read = (shape) => readNode(shape, { need: ['parts'] })
+
+  it('AC-7 (FR-1.5): two paths with the same drawing at two places have one signature, another drawing has another', () => {
+    expect(read(path(0, 0)).pathSig).toBe(read(path(300.02, 77)).pathSig)
+    expect(read(path(0, 0)).pathSig).not.toBe(read(path(0, 0, 2)).pathSig)
+  })
+
+  it('AC-12 (FR-5.3): a locked and a flipped group say so', () => {
+    expect(read({ id: 'g', type: 'group', blocked: true }).locked).toBe(true)
+    expect(read({ id: 'g', type: 'board', flipY: true }).flipped).toBe(true)
+  })
+
+  it('NFR-1: without parts a node is as before', () => {
+    const keys = Object.keys(readNode({ id: 'g', type: 'group', blocked: true, flipX: true }))
+    expect(keys).not.toContain('locked')
+    expect(keys).not.toContain('flipped')
+    expect(Object.keys(readNode(path(0, 0)))).not.toContain('pathSig')
+  })
+})
