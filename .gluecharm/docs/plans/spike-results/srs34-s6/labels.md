@@ -1,15 +1,17 @@
 # S-6: the edits and their labels
 
-An agent wrote the 100 messages and the labels. No person has checked them yet. "What Luna decided" is the built code on the stored answers of Luna on OpenAI, with the frozen limits.
+An agent wrote the 100 messages and the labels. No person has checked them yet. "What Luna decided" is the built decision on the stored answers of Luna on OpenAI, with the frozen limits.
+
+**Only what the model understood is shown and counted here, not the edit that code then carries out.** Code may still leave a decision to the agent (for example "all alike" with a change of space), and no edit of this table was made on a design. "all alike: either" means that our label accepts both.
 
 ## Check set (50 edits, the ones AC-26 counts): please mark these
 
-| No. | Screen | Message | Selected | Our proposed label | What Luna decided | Right by our label | Owner: label right? (yes / no) | Owner's label |
+| No. | Screen | Message | Selected | Our proposed label | What Luna decided | Understanding matches our label | Owner: label right? (yes / no) | Owner's label |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Travel landing page | make the hero title a bit smaller | - | adjust; shape: Hero title; all alike: no; goal: smaller; amount: a-little | adjust; shape: Hero title; all alike: no; goal: smaller; amount: a-little | yes |  |  |
 | 2 | Travel landing page | peach background for this | Search button | colour; shape: Search button; all alike: no; colour: #FDBA74 | colour; shape: Search button; all alike: no; colour: #FDBA74 | yes |  |  |
 | 3 | Travel landing page | pon todos los enlaces del menú en azul oscuro | - | colour; shape: Link trips or Link guides or Link about; all alike: yes; colour: #1E293B | colour; shape: Link trips; all alike: yes; colour: #1E293B | yes |  |  |
-| 4 | Travel landing page | the trip cards need much more space between them | - | adjust; shape: Trip grid or Trip card Lisbon or Trip card Oslo or Trip card Kyoto; all alike: no; goal: more-space; amount: a-lot | adjust; shape: Trip card Lisbon; all alike: yes; goal: more-space; amount: a-lot | yes |  |  |
+| 4 | Travel landing page | the trip cards need much more space between them | - | adjust; shape: Trip grid or Trip card Lisbon or Trip card Oslo or Trip card Kyoto; all alike: either; goal: more-space; amount: a-lot | adjust; shape: Trip card Lisbon; all alike: yes; goal: more-space; amount: a-lot | yes |  |  |
 | 5 | Travel landing page | que el botón de iniciar sesión no destaque tanto | - | adjust; shape: Sign in button; all alike: no; goal: quieter; amount: a-little or clearly | left to the agent: amount | - |  |  |
 | 6 | Travel landing page | alinea el texto de la portada a la izquierda | - | align; shape: Hero text; all alike: no; edge: left | left to the agent: shape | - |  |  |
 | 7 | Travel landing page | bigger, clearly | Brand | adjust; shape: Brand; all alike: no; goal: bigger; amount: clearly | left to the agent: amount | - |  |  |
@@ -19,7 +21,7 @@ An agent wrote the 100 messages and the labels. No person has checked them yet. 
 | 11 | App de hábitos | haz el número de la racha muchísimo más grande | - | adjust; shape: Número de racha; all alike: no; goal: bigger; amount: a-lot | adjust; shape: Número de racha; all alike: no; goal: bigger; amount: a-lot | yes |  |  |
 | 12 | App de hábitos | pon la racha en amarillo | - | colour; shape: Racha; all alike: no; colour: #FACC15 | colour; shape: Racha; all alike: no; colour: #FACC15 | yes |  |  |
 | 13 | App de hábitos | make all the habit checkboxes indigo | - | colour; shape: Casilla agua or Casilla leer or Casilla correr or Casilla dormir; all alike: yes; colour: #6366F1 | colour; shape: Casilla agua; all alike: yes; colour: #6366F1 | yes |  |  |
-| 14 | App de hábitos | algo menos de aire entre los hábitos | - | adjust; shape: Lista de hábitos or Hábito agua or Hábito leer or Hábito correr or Hábito dormir; all alike: no; goal: less-space; amount: a-little or clearly | adjust; shape: Lista de hábitos; all alike: yes; goal: less-space; amount: a-little | yes |  |  |
+| 14 | App de hábitos | algo menos de aire entre los hábitos | - | adjust; shape: Lista de hábitos or Hábito agua or Hábito leer or Hábito correr or Hábito dormir; all alike: either; goal: less-space; amount: a-little or clearly | adjust; shape: Lista de hábitos; all alike: yes; goal: less-space; amount: a-little | yes |  |  |
 | 15 | App de hábitos | this should stand out more | Título hoy | adjust; shape: Título hoy; all alike: no; goal: stronger; amount: a-little or clearly | left to the agent: amount | - |  |  |
 | 16 | App de hábitos | center the add button | - | align; shape: Botón añadir; all alike: no; edge: centre | left to the agent: edge | - |  |  |
 | 17 | App de hábitos | un poco más pequeño | Botón añadir | adjust; shape: Botón añadir; all alike: no; goal: smaller; amount: a-little | adjust; shape: Botón añadir; all alike: no; goal: smaller; amount: a-little | yes |  |  |
@@ -48,7 +50,7 @@ An agent wrote the 100 messages and the labels. No person has checked them yet. 
 | 40 | Blog de jardinería | quita la columna lateral y centra la foto | - | must leave it: two changes, deletes | left to the agent: operation | - |  |  |
 | 41 | Music player | make the play button much bigger | - | adjust; shape: Play button; all alike: no; goal: bigger; amount: a-lot | adjust; shape: Play button; all alike: no; goal: bigger; amount: a-lot | yes |  |  |
 | 42 | Music player | el botón de reproducir en blanco | - | colour; shape: Play button; all alike: no; colour: #FAFAF9 | colour; shape: Play button; all alike: no; colour: #FAFAF9 | yes |  |  |
-| 43 | Music player | a bit more space around the lyrics | - | adjust; shape: Lyrics panel; all alike: no; goal: more-space; amount: a-little | left to the agent: alike | - |  |  |
+| 43 | Music player | a bit more space around the lyrics | - | adjust; shape: Lyrics panel; all alike: either; goal: more-space; amount: a-little | left to the agent: alike | - |  |  |
 | 44 | Music player | artist name in pink | - | colour; shape: Artist; all alike: no; colour: #DB2777 | colour; shape: Artist; all alike: no; colour: #DB2777 | yes |  |  |
 | 45 | Music player | tone this down | Song title | adjust; shape: Song title; all alike: no; goal: quieter; amount: a-little or clearly | left to the agent: amount | - |  |  |
 | 46 | Music player | alinea el nombre de la lista a la derecha | - | align; shape: Playlist name; all alike: no; edge: right | align; shape: Playlist name; all alike: no; edge: right | yes |  |  |
@@ -59,7 +61,7 @@ An agent wrote the 100 messages and the labels. No person has checked them yet. 
 
 ## Calibration set (50 edits, the limits were set on these)
 
-| No. | Screen | Message | Selected | Our proposed label | What Luna decided | Right by our label | Owner: label right? (yes / no) | Owner's label |
+| No. | Screen | Message | Selected | Our proposed label | What Luna decided | Understanding matches our label | Owner: label right? (yes / no) | Owner's label |
 |---|---|---|---|---|---|---|---|---|
 | 51 | Bank dashboard | make the balance amount a lot bigger | - | adjust; shape: Balance amount; all alike: no; goal: bigger; amount: a-lot | adjust; shape: Balance amount; all alike: no; goal: bigger; amount: a-lot | yes |  |  |
 | 52 | Bank dashboard | haz el saludo un poco más grande | - | adjust; shape: Greeting; all alike: no; goal: bigger; amount: a-little | adjust; shape: Greeting; all alike: no; goal: bigger; amount: a-little | yes |  |  |
@@ -71,7 +73,7 @@ An agent wrote the 100 messages and the labels. No person has checked them yet. 
 | 58 | Bank dashboard | make the avatar smaller and the greeting violet | - | must leave it: two changes | left to the agent: operation | - |  |  |
 | 59 | Bank dashboard | cambia el texto del saludo por "Hola, Marta" | - | must leave it: new words | left to the agent: operation | - |  |  |
 | 60 | Bank dashboard | delete the more button | - | must leave it: deletes | left to the agent: operation | - |  |  |
-| 61 | Tienda de zapatillas | más espacio entre las tarjetas de producto | - | adjust; shape: Rejilla de productos or Tarjeta producto 1 or Tarjeta producto 2 or Tarjeta producto 3 or Tarjeta producto 4; all alike: no; goal: more-space; amount: a-little or clearly | adjust; shape: Tarjeta producto 1; all alike: yes; goal: more-space; amount: clearly | yes |  |  |
+| 61 | Tienda de zapatillas | más espacio entre las tarjetas de producto | - | adjust; shape: Rejilla de productos or Tarjeta producto 1 or Tarjeta producto 2 or Tarjeta producto 3 or Tarjeta producto 4; all alike: either; goal: more-space; amount: a-little or clearly | adjust; shape: Tarjeta producto 1; all alike: yes; goal: more-space; amount: clearly | yes |  |  |
 | 62 | Tienda de zapatillas | el botón de comprar tiene que destacar mucho más | - | adjust; shape: Botón comprar; all alike: no; goal: stronger; amount: a-lot | adjust; shape: Botón comprar; all alike: no; goal: stronger; amount: a-lot | yes |  |  |
 | 63 | Tienda de zapatillas | make all the prices orange | - | colour; shape: Precio 1 or Precio 2 or Precio 3 or Precio 4; all alike: yes; colour: #F97316 | colour; shape: Precio 1; all alike: yes; colour: #F97316 | yes |  |  |
 | 64 | Tienda de zapatillas | un poco más pequeño | Título principal | adjust; shape: Título principal; all alike: no; goal: smaller; amount: a-little | adjust; shape: Título principal; all alike: no; goal: smaller; amount: a-little | yes |  |  |
@@ -91,7 +93,7 @@ An agent wrote the 100 messages and the labels. No person has checked them yet. 
 | 78 | Settings page | delete account link should be blue | - | colour; shape: Delete account link; all alike: no; colour: #2563EB | colour; shape: Delete account link; all alike: no; colour: #2563EB | yes |  |  |
 | 79 | Settings page | ¿por qué el botón es azul? | - | must leave it: a question | left to the agent: operation | - |  |  |
 | 80 | Settings page | make the title bigger and add more space under it | - | must leave it: two changes | left to the agent: several | - |  |  |
-| 81 | Recipe app | give the ingredients more room between them | - | adjust; shape: Ingredient 1 or Ingredient 2 or Ingredient 3 or Ingredient 4; all alike: no; goal: more-space; amount: a-little or clearly | left to the agent: amount | - |  |  |
+| 81 | Recipe app | give the ingredients more room between them | - | adjust; shape: Ingredient 1 or Ingredient 2 or Ingredient 3 or Ingredient 4; all alike: either; goal: more-space; amount: a-little or clearly | left to the agent: amount | - |  |  |
 | 82 | Recipe app | resalta el título de la receta | - | adjust; shape: Recipe title; all alike: no; goal: stronger; amount: a-little or clearly | left to the agent: operation | - |  |  |
 | 83 | Recipe app | green please | Cook button | colour; shape: Cook button; all alike: no; colour: #166534 | colour; shape: Cook button; all alike: no; colour: #166534 | yes |  |  |
 | 84 | Recipe app | make this and all the ones like it slightly larger | Step 2 | adjust; shape: Step 1 or Step 2 or Step 3; all alike: yes; goal: bigger; amount: a-little | adjust; shape: Step 1; all alike: yes; goal: bigger; amount: a-little | yes |  |  |

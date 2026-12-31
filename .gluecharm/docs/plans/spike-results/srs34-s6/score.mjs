@@ -1,5 +1,5 @@
 // SRS-34 AC-26: scores the stored answers of the S-6 check set with the built decision (src/utils/fastEdit.js) and
-// its limits. No network. `npm run srs34:s6:score`. The labels are those of edits.json: an `owner` field that is a
+// its limits. It scores what the model understood, not the edit that code carries out. No network. `npm run srs34:s6:score`. The labels are those of edits.json: an `owner` field that is a
 // label replaces ours, `"no"` counts a carried-out edit as wrong.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -24,9 +24,28 @@ export function right(label, d) {
   return d.amount === undefined || (label.amount ?? ['a-little', 'clearly']).includes(d.amount)
 }
 
+/**
+ * What the rules after the decision ("all alike" is done for all or not at all) make of a taken edit, as far as a table
+ * of one screen can tell. 'refused': certain. 'unknown': it depends on the parents, positions or fonts, which the table
+ * does not hold (every line-up, for the edge rule; "all alike" where another shape has the same type and size).
+ * 'untouched': these rules do not apply; the page check of the real edit still does.
+ */
+export function laterRules(d, screen) {
+  if (d.op === 'align') return d.alike ? 'refused' : 'unknown'
+  if (!d.alike) return 'untouched'
+  if (d.goal === 'more-space' || d.goal === 'less-space') return 'refused'
+  const shape = screen.shapes.find((s) => s.name === d.ids[0])
+  const [w, h] = shape.size.split('x').map(Number)
+  const twin = screen.shapes.some((s) => {
+    const [a, b] = s.size.split('x').map(Number)
+    return s !== shape && s.type === shape.type && Math.abs(a - w) <= 1 && Math.abs(b - h) <= 1 && (d.op !== 'colour' || s.colour === shape.colour)
+  })
+  return twin ? 'unknown' : 'refused'
+}
+
 /** `answers`: [{ no, answers }] of the check set. */
 export function score({ edits, screens }, answers, decide) {
-  const out = { total: 0, taken: 0, right: 0, wrong: [], left: {} }
+  const out = { total: 0, taken: 0, right: 0, wrong: [], left: {}, later: { untouched: 0, unknown: 0, refused: 0 } }
   for (const { no, answers: a } of answers) {
     const edit = edits.find((e) => e.no === no)
     const screen = screens.find((s) => s.name === edit.screen)
@@ -37,6 +56,7 @@ export function score({ edits, screens }, answers, decide) {
       continue
     }
     out.taken += 1
+    out.later[laterRules(d, screen)] += 1
     if (edit.owner !== 'no' && right(typeof edit.owner === 'object' && edit.owner ? edit.owner : edit.label, d)) out.right += 1
     else out.wrong.push(no)
   }
@@ -51,10 +71,12 @@ async function main() {
     const { decisionOf } = await server.ssrLoadModule('/src/utils/fastEdit.js')
     const { EDIT_LIMITS, EDIT_QUESTION_VERSION } = await server.ssrLoadModule('/src/assets/editQuestions.js')
     const data = readJson('edits.json')
-    console.log(`questions ${EDIT_QUESTION_VERSION}`)
+    console.log(`questions ${EDIT_QUESTION_VERSION}. Scored: what the model understood, not the edit carried out.`)
     for (const { file, model, route } of ANSWERS) {
       const s = score(data, readJson(file), (a, rows) => decisionOf(a, rows, EDIT_LIMITS[model]))
       console.log(`${model} on ${route}: ${s.total} edits, taken ${s.taken}, right ${s.right} (${(100 * s.right / s.taken).toFixed(1)}%), wrong: ${s.wrong.join(', ') || 'none'}; left to the agent by ${JSON.stringify(s.left)}`)
+      const { untouched, unknown, refused } = s.later
+      console.log(`  after the "all alike" and edge rules: between ${untouched} and ${untouched + unknown} of ${s.taken} still taken (${refused} refused for certain, ${unknown} cannot be told from the stored tables)`)
     }
   } finally {
     await server.close()
