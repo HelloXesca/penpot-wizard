@@ -293,6 +293,26 @@ describe('SRS-25 AC-6: design system skills', () => {
     expect(text).toContain('under the heading "My opinion"');
   });
 
+  it('AC-6 (FR-2.3): the setup skill runs the audit after a build and reports it, for agents that hold the tool', async () => {
+    const text = await textOf('design-system-setup');
+    expect(text).toContain('After a build, call `audit-design-system` and report its headline and areas.');
+    const header = builtinSkillHeaders().find((h) => h.name === 'design-system-setup');
+    for (const agent of agents.filter((a) => header.agents.includes(a.id))) expect(agent.toolIds, agent.id).toContain('audit-design-system');
+    // room for later parts
+    expect(text.length).toBeLessThanOrEqual(7700);
+  });
+
+  it('AC-6 (FR-3.3): design-system-audit says what the check looks at, who repairs what and where Show is', async () => {
+    const text = await textOf('design-system-audit');
+    expect(text).toContain('Tokens are not compared.');
+    expect(text).toContain('a component named only "Button" is not reported');
+    expect(text).toContain('Show only on those about components that have a main');
+    expect(text).toContain('a broken token or a contrast finding: the Designer');
+    expect(text).toContain('the user deletes the extra one in Assets');
+    expect(text).toContain('a file integrity finding: the user, in Penpot');
+    expect(text).not.toContain('tokens or components that are in the system twice');
+  });
+
   it('AC-6 (FR-3.2): accessible-contrast says the check measures the role pairs', async () => {
     expect(await textOf('accessible-contrast'))
       .toContain('The design system check measures these pairs in every theme; names with `disabled` or `inverse` are left out.');

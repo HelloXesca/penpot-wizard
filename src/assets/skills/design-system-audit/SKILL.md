@@ -27,8 +27,8 @@ The check covers the open file only. When the report says the file has no design
 Give one sentence per area, in the order of the report: its name, its word (healthy, needs work, nothing to check or partial) and its counts.
 
 - **Place**: whether the components are in the home of the design system.
-- **Names**: component names that do not follow `Family / Variant`, or that are written in two ways.
-- **Duplicates**: colours, text styles, tokens or components that are in the system twice.
+- **Names**: default names (such as "Rectangle" or "Component 3"), empty parts of a name, variant names that Penpot calls invalid, and one family spelled in two ways. Nothing else about a name is checked: a component named only "Button" is not reported.
+- **Duplicates**: colours, text styles or components with the same folder and name, colours with one value in one folder, and equal text styles. Tokens are not compared.
 - **Tokens**: tokens that have no value, point to a token that does not exist, or point at each other.
 - **Contrast**: pairs of role colour tokens that are hard to read in a theme.
 - **File integrity**: errors that Penpot finds in the file and its libraries.
@@ -39,8 +39,10 @@ Give one sentence per area, in the order of the report: its name, its word (heal
 
 The findings come in the order to fix them. Name the first five, each with what to do and who does it:
 
-- a broken token, a duplicate colour or a duplicate text style: the Designer;
-- a component name or a duplicate component: the Component Builder.
+- a broken token or a contrast finding: the Designer changes the token values;
+- a component name or a duplicate component: the Component Builder;
+- a duplicate colour or text style: an agent can link the layers to one of them, and the user deletes the extra one in Assets, which no agent can do;
+- a file integrity finding: the user, in Penpot. A component without a main is restored in Assets or deleted there; no agent repairs it.
 
 Say how many findings there are in all, and how many the list left out. Fix nothing until the user asks.
 
@@ -54,4 +56,4 @@ The check measures. What you judge by eye, such as whether the colours make a se
 
 ## The report in the plugin
 
-The user sees the same report in the Diagnosis panel, under **Design system**, with Show and Ignore on each finding.
+The user sees the same report in the Diagnosis panel, under **Design system**, with Ignore on each finding, and Show only on those about components that have a main.

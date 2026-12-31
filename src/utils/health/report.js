@@ -5,6 +5,7 @@ import { effectOf } from '../../assets/findingTexts';
 import { WORDS } from '../../projectSearch/status';
 import { ruleName } from '../beautyRulesInfo';
 import { cleanLine, subjectPart } from '../beautySuggestions';
+import { safeName } from '../selectionContext';
 import { groupId } from '../findingGroups';
 import { homeText } from '../dsHome';
 import { fewUnits } from './rules';
@@ -148,7 +149,7 @@ export function buildReport({ ds, findings, ignored = {}, read, stopped = false 
 
 function lineOf(f) {
   const s = f.subject;
-  const where = s.path ? `${s.libraryName} › ${cleanLine(s.path)}` : s.libraryName;
+  const where = s.path ? `${s.libraryName} › ${safeName(s.path)}` : s.libraryName;
   const effect = effectOf(f);
   return `- [${f.key}] ${ruleName(f)} (${f.level === 'warning' ? 'Warning' : 'Hint'}), ${where}: ${cleanLine(f.message)}`
     + `${effect ? ` Why: ${effect}` : ''}${subjectPart(f)}${f.rule === 'H-1' ? ` ${OUTSIDE_HOME}` : ''}`;

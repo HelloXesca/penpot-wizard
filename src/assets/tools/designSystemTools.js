@@ -81,7 +81,7 @@ export const designSystemTools = [
   {
     id: 'get-design-system-home',
     name: 'getDesignSystemHome',
-    description: "Returns the home of this file's design system: the page and board where components belong, the reason (your choice, this file's own structure, or the default place) and whether it exists. Call it before you create a component or a documentation board. With family it names the one board for that family. It only reads.",
+    description: "Returns the home of this file's design system: the page and board where components belong, why it is the home and whether it exists. Call it before you create a component or a documentation board. With family it names the one board for that family. It only reads.",
     inputSchema: z.object({
       family: z.string().max(80).optional().describe('Component family, e.g. "Button".'),
     }),
@@ -90,9 +90,9 @@ export const designSystemTools = [
   {
     id: 'audit-design-system',
     name: 'auditDesignSystem',
-    description: "Checks this file's design system in code and returns the result: a headline (Complete or Partial), one line per area (Place, Names, Duplicates, Tokens, Contrast, File integrity) and up to 40 findings in the order to fix them. Returns the current report when there is one; again: true runs a new check. Never call a system healthy when the headline is Partial. It only reads.",
+    description: "Checks this file's design system in code: a headline, one line per area and up to 40 findings in the order to fix them. Never call a system healthy when the headline is Partial. Read only.",
     inputSchema: z.object({
-      again: z.boolean().optional().describe('Run a new check, also when there is a report.'),
+      again: z.boolean().optional().describe('Run a new check.'),
     }),
     function: runAuditDesignSystem,
   },
