@@ -226,7 +226,7 @@ describe('SRS-23 AC-11: grep over a long note', () => {
     const reader = fakeReader()
     reader.read = ((read) => async (...args) => {
       const snapshot = await read(...args)
-      return { ...snapshot, assets: { ...snapshot.assets, components: [component('c1', 'Select', '', `${'a'.repeat(300)} dropdown`)] } }
+      return { ...snapshot, assets: { ...snapshot.assets, components: [component('c1', 'Select', '', `${'a'.repeat(296)} dropdown ${'b'.repeat(400)} synonym`)] } }
     })(reader.read)
     const k = await ready({ reader })
     const found = await k.grep({ pattern: 'dropdown' })
@@ -234,7 +234,10 @@ describe('SRS-23 AC-11: grep over a long note', () => {
     const counted = await k.grep({ pattern: 'dropdown', outputMode: 'count' })
     expect(counted.payload.total).toBe(1)
     const lines = await k.grep({ pattern: 'dropdown', outputMode: 'content' })
-    expect(JSON.stringify(lines.payload.results)).toContain('note, from character 301 (c1)')
+    expect(lines.payload.results[0].text).toContain('dropdown')
+    const far = await k.grep({ pattern: 'synonym', outputMode: 'content' })
+    expect(far.payload.results[0].text).toContain('synonym')
+    expect(far.payload.results[0].text.length).toBeLessThanOrEqual(302)
     const page = await k.read({ path: '/project/components/Select.md' })
     expect(page.success).toBe(true)
     expect(JSON.stringify(page.payload)).not.toContain('dropdown')

@@ -1,7 +1,7 @@
 // SRS-8 AC-5: file system tools (vfs.js, skillFsTools.js, grepRunner.js, grep.js, glob.js).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { globToRegExp } from '../glob.js';
-import { grepFiles, MAX_GREP_LINE } from '../grep.js';
+import { cutLine, grepFiles, MAX_GREP_LINE } from '../grep.js';
 import { createSkillVfs, normalizeVfsPath, isSkillLoad } from '../vfs.js';
 import { createWorkerRunner, literalRunner, LITERAL_NOTICE, TIMEOUT_ERROR } from '../grepRunner.js';
 import { createSkillFsTools, MAX_RESULT_CHARS, NOT_AVAILABLE, SKILLS_ONLY_NOTE, MISSING_FILE_NOTE, NOTHING_SEARCHED, NARROWED_NO_MATCHES, notYetMessage, callingAgent } from '../../assets/tools/skillFsTools.js';
@@ -898,3 +898,14 @@ describe('SRS-23 AC-18: a relative glob with a folder, under an absolute project
     expect(await find({ path: '/', glob: 'components/**' })).toEqual([]);
   });
 });
+
+describe('SRS-23 D-9: a long grep line shows the part with the match', () => {
+  it('SRS-23 D-9: shows the start, or the part around a match further on', () => {
+    const line = `${'a'.repeat(500)}needle${'b'.repeat(500)}`
+    const [hit] = grepFiles({ files: [{ path: 'p', text: line }], pattern: 'needle', outputMode: 'content' }).results
+    expect(hit.text).toBe(`…${'a'.repeat(100)}needle${'b'.repeat(194)}…`)
+    expect(cutLine(line, 300, /a/.exec(line))).toBe(`${'a'.repeat(300)}…`)
+    const end = `${'a'.repeat(500)}needle`
+    expect(cutLine(end, 300, /needle/.exec(end))).toBe(`…${'a'.repeat(294)}needle`)
+  })
+})

@@ -2,8 +2,10 @@
 # SRS-23 FR-4.1 and D-9: the limit of a component note
 
 Mirrors `src/projectSearch/notes.js` (`splitNote`, the refusal). A note is a list of characters and
-`n` is the limit (300 in the code). Not modelled: the UTF-16 count, the cut moving back by one so that
-it does not split a surrogate pair, the wording of the texts, and that Penpot itself refuses 301.
+`n` is the limit (300 in the code). Not modelled: the count in UTF-16 units; that the cut is one unit
+earlier when it would fall between the two halves of a surrogate pair (one emoji); invisible characters
+removed before the cut, while the length stated is that of the stored note; line breaks of the rest
+becoming spaces in the line `grep` searches; the wording; and that Penpot itself refuses 301.
 That the JavaScript matches this model is checked by a random test
 (`src/projectSearch/__tests__/notes.model.test.js`), not proved.
 -/
@@ -12,7 +14,7 @@ namespace Srs23.Notes
 /-- What `read` shows. -/
 def shown (n : Nat) (s : List Char) : List Char := s.take n
 
-/-- What `read` leaves out and `grep` still searches. -/
+/-- What `read` leaves out. `grep` searches it, joined to the shown part on the same line. -/
 def rest (n : Nat) (s : List Char) : List Char := s.drop n
 
 /-- Whether saving the note is refused. -/
@@ -22,8 +24,8 @@ def refuse (n : Nat) (s : List Char) : Bool := decide (s.length > n)
 theorem shown_le (n : Nat) (s : List Char) : (shown n s).length ≤ n := by
   simp only [shown, List.length_take]; omega
 
-/-- D-9: the shown part and the rest are the whole note, so a search over both misses nothing
-of either part. -/
+/-- D-9: the shown part followed by the rest is the whole note, so the line `grep` searches holds it
+all, a word across the cut included. -/
 theorem nothing_lost (n : Nat) (s : List Char) : shown n s ++ rest n s = s :=
   List.take_append_drop n s
 

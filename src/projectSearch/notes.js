@@ -20,7 +20,7 @@ export function splitNote(note) {
 export const tooLongMessage = (length) =>
   `The note has ${length} characters; Penpot accepts at most ${MAX_NOTE}. Nothing was changed. Shorten it, or tell the user that it does not fit.`;
 
-const CANNOT_SAVE = `An agent cannot save this note until it is ${MAX_NOTE} or fewer: tell the user.`;
+const CANNOT_SAVE = `An agent cannot save this note until it is ${MAX_NOTE} characters or fewer: tell the user.`;
 
 /** The line under a note that `read` cuts. */
 export const longNoteLine = (length) =>
