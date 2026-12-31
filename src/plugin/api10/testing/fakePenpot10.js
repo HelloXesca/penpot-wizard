@@ -21,7 +21,7 @@
 const SHAPE_PROPS = [
   'name', 'x', 'y', 'fills', 'strokes', 'shadows', 'blur', 'backgroundBlur', 'exports', 'opacity', 'blendMode',
   'visible', 'hidden', 'blocked', 'proportionLock', 'constraintsHorizontal', 'constraintsVertical',
-  'fixedWhenScrolling', 'rotation', 'flipX', 'flipY', 'borderRadius', 'parentX', 'parentY',
+  'fixedWhenScrolling', 'rotation', 'flipX', 'flipY', 'borderRadius',
   'guides', 'showInViewMode', 'clipContent', 'characters', 'fontFamily', 'fontId', 'fontVariantId',
   'fontWeight', 'fontStyle', 'fontSize', 'lineHeight', 'letterSpacing', 'textTransform', 'growType',
   'horizontalSizing', 'verticalSizing', 'content',
@@ -82,6 +82,18 @@ export function createFakePenpot10(options = {}) {
     return rec;
   }
 
+  // parentX and boardX are x seen from the parent or from the nearest board; writing them moves the shape with its content
+  const shiftTree = (rec, key, d) => {
+    rec[key] += d;
+    rec.childIds.forEach((c) => shiftTree(records.get(c), key, d));
+  };
+  const originOf = (rec, key, boardOnly) => {
+    let p = records.get(rec.parentId);
+    while (boardOnly && p && p.type !== 'board') p = records.get(p.parentId);
+    return p && !p.root ? p[key] : 0;
+  };
+  const RELATIVE = { parentX: ['x', false], parentY: ['y', false], boardX: ['x', true], boardY: ['y', true] };
+
   const live = (id) => {
     const r = records.get(id);
     return r && !r.removed ? r : null;
@@ -141,6 +153,10 @@ export function createFakePenpot10(options = {}) {
         // SRS-19: opt-in model of Flags.naturalChildOrdering (false: top-most first, true: bottom first)
         return options.reverseChildrenWhenNotNatural && !flags.naturalChildOrdering ? list.reverse() : list;
       },
+      get parentX() { return rec.x - originOf(rec, 'x'); },
+      get parentY() { return rec.y - originOf(rec, 'y'); },
+      get boardX() { return rec.x - originOf(rec, 'x', true); },
+      get boardY() { return rec.y - originOf(rec, 'y', true); },
       get width() { return rec.width; },
       get height() { return rec.height; },
       get bounds() { return { x: rec.x, y: rec.y, width: rec.width, height: rec.height }; },
@@ -257,6 +273,12 @@ export function createFakePenpot10(options = {}) {
         return undefined;
       },
       set(target, key, value) {
+        if (RELATIVE[key]) {
+          note(`set:${key}`);
+          const [axis, boardOnly] = RELATIVE[key];
+          if (writable(rec)) shiftTree(rec, axis, value + originOf(rec, axis, boardOnly) - rec[axis]);
+          return true;
+        }
         if (!SHAPE_PROPS.includes(key)) throw new Error(`[fake] property ${String(key)} is not settable`);
         note(`set:${String(key)}`);
         if (!writable(rec)) return true; // S-2: ignored without an error

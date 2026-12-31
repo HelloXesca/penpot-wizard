@@ -8,8 +8,9 @@
 **Phase 2 (drawing helpers and smaller requests, FR-5 and FR-6):** built on 2026-12-31, **not yet measured**: nothing was run in Penpot or with a model, so AC-11, the quality gate (FR-6.3) and whether each unit is kept (NFR-6) are open. `ui` is on for the Drawer and the WebProjectsDirector (`UI_HELPER_AGENT_IDS`), code mode for Modifier and ComponentBuilder (`CODE_MODE_AGENTS`; the tools that ask on a card before they create an asset, SRS-23 FR-2.12, stay direct); emptying a list takes its unit out, and with both empty every agent has the instructions and tools it had before (tested). Unit, component, security and plugin tests and both builds pass. The model-facing texts (the `ui` prompt and details, the rules for code mode, the gate prompts) are drafts for the product owner
 **Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Tried in Penpot on 2026-12-31: AC-13 passes and the gain is clear for the first search of a session (§10, NFR-6), so the phase is kept
 **Phase 3 (screens at the same time, FR-8):** built on 2026-12-31, **switched off** (§10: a known fault). The change of the script queue (no `Busy` after 5 s, FR-8.4) is on for all. Unit and component tests, the model test of FR-8 and both builds pass, and the parallel model was run again (§9.3). **The free trial ran in Penpot (§10); no run with a model, so it is not measured:** whether it is kept (NFR-6) is open. The new texts (the tool's description, the block of the directors, the message and rules of a Drawer, the words in the chat) are drafts for the product owner
+**Phase 5, engine (FR-9, FR-10):** built behind no button and no tool, so no user and no agent can start it. The unit tests of AC-19, AC-20, AC-21 and AC-23, the model test on the real code with its mutants and both builds pass. **Tried in Penpot on 2026-12-31 and kept switched off (D-7):** writing, checking and undo work, but on 3 of 3 screens the repaired page looks worse although its score is better (§10). The button, the tools, the prompts and the texts are not built
 **Changed in 0.9:** phase 2 as built (§8, §9.2, §9.4)
-**Changed in 0.8:** phase 3 as built (§2.2, FR-3.1, FR-8, §5 to §10)
+**Changed in 0.8:** phase 3 as built (§2.2, FR-3.1, FR-8, §5 to §10) and the engine of phase 5 as built (§2.2, §5, §6.1, §7 to §10)
 **Changed in 0.7:** the page summary goes to the Drawer only (FR-3, D-15, §10)
 **Changed in 0.6:** phase 1 as built (§2.2, FR-2 to FR-4, §5, §7 to §10)
 **Changed in 0.5:** the baseline and the answer to D-10 (§10); the record also lists the calls in order (§2.2); three free or cheap measurements of the panel (§2.2, §10)
@@ -65,6 +66,7 @@ The runs of 18 December are older than several fixes (Drawer in code mode, no de
 - **Text.** Until FR-4, every piece of streamed text redraws the whole answer (`src/utils/streamingMessageUtils.js`); FR-4.1 to FR-4.6 now limit this. A new message redraws every message (`MessageHistory.jsx`).
 - **Knowledge base (before phase 4; FR-7 changes this).** Two searches at once load the same guide twice. Each of the two guides loads its own copy of the search model (`src/utils/ragUtils.js`). Files are unpacked with `pako`; the browser's `DecompressionStream` took 44 to 54 ms against 99 to 121 ms (Chromium in a container, 5 runs per file).
 - **Measuring.** Every `agent-run` reply of the E2E build has `speed`, one record of the first turn (`src/e2e/speedRecord.js`): the values of FR-1.1, and the number of shapes at the top of the page before and after. A speed run starts only when the page probe answers and the page's name starts with `E2E-speed`; C also needs the board "1 Dashboard", and is refused with `clean`. With `speed: 'A'` to `'D'` the reply is `{ ok, speed }` only, so it holds no message or design content, and the run is kept in the browser (last 60). `speed-summary` gives the median, every value and a line for §10; `speed-clear` empties the list. The record also lists every call in order: tool, agent, start, end, size of the script and number of shapes it made, so the share of checks and repairs can be worked out. Four trial steps in `src/e2e/panelTimings.js` measure the panel: `panel-stream` (T7, also the number of draws and the usual time between them), `panel-chat` (T8), `panel-greeting` (also the number of answers started) and `panel-summary` (the page block of FR-3: time and counts). `speed-spike` checks the probe, the script queue and D's screen without a model.
+- **Fixes and goal edits (phase 5, engine).** Planned in the panel: `src/utils/fixCopy.js` (the copy and its score), `fixPlan.js` (the linter's fixes as writes, the shapes left alone, the search), `goalEdits.js` (edits by goal) and `fixRun.js` (read, plan, write, check, settle). The plugin writes in `src/plugin/planWrite.js`, by two messages in one undo step: `PLAN_WRITE` compares what the plan expects and writes, `PLAN_SETTLE` keeps the change or puts the old values back. Nothing in the product calls them yet.
 
 ### 2.3 What other projects do with decision models
 
@@ -465,6 +467,12 @@ Also an estimate:
 - **The greeting is in English only**, and always the same text.
 - **Code mode may be worse for small edits**, because a script is longer than one tool call. FR-6.3 checks it.
 - **The copy is not Penpot.** It does not model auto layout, text that wraps again, or constraints. FR-9.6 checks the real page, and S-7 measures how often the two differ.
+- **The copy models the simplest flex only** (as built): one line that does not wrap, children packed at the start, no margins, no fill sizes. A gap or padding fix in another layout does not improve the copy and is left to the agent.
+- **A change that is put back leaves an undo step** that changes nothing.
+- **Changes of the user that are not noticed or not apart.** A change to a shape that the plan does not write (nor its parent), made between the reading and the writing, is not noticed. The undo block is open between the write and the check, so an edit by the user in that moment joins the same step. A resize by hand during the wait for layout, of a shape that was just written, is not told apart from what the layout did; the same holds for a move by hand where a layout can move that shape (it is in a flex or grid board or in a group, or a board above it was resized).
+- **A shape with a token is left alone whole**, and so are a component's root and turned shapes. Also left alone: a shape inside a locked or hidden parent, a radius where the four corners differ, and a resize of a shape whose size is fill or fit-content.
+- **A check that cannot judge keeps the write** and says that it was not checked: the second reading fails, is of another page, or Penpot had not finished the layout. Nothing is planned from such a first reading; a Penpot that cannot report its layout at all (no `waitForLayoutUpdate`) gets no fix and no edit by goal, and is told so. A shape the user deleted, or another page opened, while the layout is awaited: the write stays and nothing is put back. A write that Penpot does not answer in time is reported as of unknown outcome.
+- **An edit by goal for several shapes** changes each by its own value and names those it could not change. A shape alike is changed only when it starts from the same value and the new value takes it the asked way too, and padding and gaps are compared side by side. Shapes asked for and shapes already changed are not taken as alike. When the 300 ms are up, the shapes left are named and not tried. A group and a shape inside it are not written in one plan.
 - **Tidy is not the same as good.** The linter measures order, not taste. A fix can remove something that was meant. The user can ignore a finding or undo, and NFR-3 decides.
 - **Taking the best fix each time can get stuck** with a few warnings left (§2.4). Those go to the agent.
 - **No decision model has been tried on edits.** If S-6 fails, phase 6 is not built. FR-9 and FR-10 do not depend on it.
@@ -500,6 +508,14 @@ Also an estimate:
 | D-14 | **To decide:** 4 or 5 Drawers at a time (FR-8.3), and 8 or more screens per call (FR-8.1). As written, ten screens need two calls. **As built:** 4 and 8 |
 | D-15 | **Taken by the agents, to confirm.** The page summary (FR-3) is sent to the Drawer only, by the rule of NFR-6 and D-7. Drawer: first shape 12.8 s with it, 20.5 s without. Modifier: no step saved, and 3 of 6 results had a serious fault with it against 0 of 6 without. The runs are few: the ranges of the Drawer only just miss each other (13.0 s against 13.6 s; 5 and 3 runs), and the faults of the Modifier may be chance. The other agents were not measured; the director, which draws prompt B itself, gets no summary either. To undo or widen it: the list in `src/utils/pageSummary.js` |
 | D-16 | **Taken by the agents, to confirm,** in phase 3: (a) a Drawer of build-screens gets its page block from the tool, with its own board only (FR-3.1 asks for a new summary each time); (b) the queue without a time limit applies to every script; (c) a Drawer that drew nothing counts as failed and its board is removed; (d) `build-screens` is not offered to user-made agents |
+| D-5.5-1 | **Taken by the agents, to confirm.** Layout warnings count as warnings in the score of FR-9.4, so a hint cannot be traded for a clipped text |
+| D-5.5-2 | **Taken by the agents, to confirm.** The score is the sum over regions, each linted as a read of that board is |
+| D-5.5-3 | **Taken by the agents, to confirm.** The copy places the children of the simplest flex again after a gap or padding fix; any other layout is marked as not modelled |
+| D-5.5-4 | **Taken by the agents, to confirm.** Fewer than 4 sequences are followed when the clock is short |
+| D-5.5-5 | **Taken by the agents, to confirm.** Two plugin messages in one undo block, write and then settle, because the score of FR-9.6 is worked out in the panel. An 8 s watchdog closes the block |
+| D-5.5-6 | **Taken by the agents, to confirm.** A shape with any token is left alone whole, and a component's root too |
+| D-5.5-7 | **Taken by the agents, to confirm.** FR-10 uses the 300 ms of FR-9.4; a-little, clearly and a-lot aim at the ratios 1.2, 1.5 and 2 |
+| D-5.5-8 | **Taken by the agents, to confirm.** Token values are not yet candidate values of an edit by goal, and no token is linked |
 
 ### 6.2 Experiments
 
@@ -594,15 +610,15 @@ Test titles carry `SRS-34 AC-n`.
 | AC-16 | One failure leaves the others alone; after Stop nothing starts; one result per screen; only empty boards of this call are removed | FR-8.5 to FR-8.8 | Unit tests. Built, switched off. **Passes:** `buildScreensTool.test.js`, `screenBoards.test.js`, `buildScreens.model.test.js` |
 | AC-17 | The page check runs once, after the last screen | FR-8.10 | Unit test. Built, switched off. **Passes:** `srs34.pageCheckOnce.test.js` |
 | AC-18 | NFR-1, NFR-3 and NFR-4 are met for A, B, C and D | NFR-1, NFR-3, NFR-4 | Runs in Penpot, product owner |
-| AC-19 | Every action of FR-9.2 gives the expected copy; findings and shapes of FR-9.3 are never touched | FR-9.2, FR-9.3 | Unit tests |
-| AC-20 | Every step of a plan improves the score, and the limits hold. Search Results ends with at most 3 warnings and no new layout error; 20 screens with moved shapes end with at most 2 warnings in all | FR-9.4 | Unit tests |
-| AC-21 | One undo step. A changed shape: nothing written, one new plan. A worse real page: old values back. A change by the user: never overwritten. After Stop: nothing starts | FR-9.5, FR-9.6, FR-9.8 | Unit tests with the fake Penpot, then in Penpot |
-| AC-22 | The button and the tool say what was fixed and what is left; the lint alone never writes | FR-9.1, FR-9.7, FR-9.9 | Component and unit tests |
-| AC-23 | For every goal and amount the edit goes the right way, uses values of the design and adds no layout error or warning; "nothing fits" writes nothing; the result has at most 500 characters | FR-10 | Unit tests |
+| AC-19 | Every action of FR-9.2 gives the expected copy; findings and shapes of FR-9.3 are never touched | FR-9.2, FR-9.3 | Unit tests. **Passes:** `fixCopy.test.js`, `fixPlan.actions.test.js` |
+| AC-20 | Every step of a plan improves the score, and the limits hold. Search Results ends with at most 3 warnings and no new layout error; 20 screens with moved shapes end with at most 2 warnings in all | FR-9.4 | Unit tests. **Passes:** `fixPlan.search.test.js`. The 20 screens, with 4 shapes each moved on one axis, end with 2 warnings; with both axes moved they end with 3 |
+| AC-21 | One undo step. A changed shape: nothing written, one new plan. A worse real page: old values back. A change by the user: never overwritten. After Stop: nothing starts | FR-9.5, FR-9.6, FR-9.8 | Unit tests with the fake Penpot, then in Penpot. **Passes** with the fake Penpot: `planWrite.test.js`, `fixRun.test.js`, `fixRun.model.test.js`. In Penpot: open (§10) |
+| AC-22 | The button and the tool say what was fixed and what is left; the lint alone never writes | FR-9.1, FR-9.7, FR-9.9 | Component and unit tests. Open until the button and the tool are built; the result of the run is tested in `fixRun.test.js` |
+| AC-23 | For every goal and amount the edit goes the right way, uses values of the design and adds no layout error or warning; "nothing fits" writes nothing; the result has at most 500 characters | FR-10 | Unit tests. **Passes:** `goalEdits.test.js` |
 | AC-24 | With the switch off nothing is sent. With it on: one request, the limits and cleaned names of FR-11.2 and FR-11.10, no picture, a cost entry | FR-11.1 to FR-11.3, FR-11.8 to FR-11.12, NFR-7 | Unit tests |
 | AC-25 | An unsure answer, two changes, new words, a deletion, an error, 800 ms or a change that was put back: the agent gets the message unchanged. A late answer does nothing. Never both | FR-11.4 to FR-11.7 | Unit tests |
 | AC-26 | On the 50 check edits of S-6, at least 95% of the edits that Fast edits carries out are right. The share it takes is recorded | FR-11.4 | S-6, product owner |
-| AC-27 | S-7 is recorded, and FR-9.6 put back every change that did not help | FR-9.6 | Runs in Penpot |
+| AC-27 | S-7 is recorded, and FR-9.6 put back every change that did not help | FR-9.6 | Runs in Penpot. **Recorded** (§10): put-back works; the phase is off for the way results look |
 
 ## 8. Implementation plan
 
@@ -613,14 +629,14 @@ Test titles carry `SRS-34 AC-n`.
 | 2 | New `src/codeMode/uiHelpers.js`, `agentMode.js`, `src/assets/uiIcons.js` (made by `scripts/buildUiIcons.js`), `src/utils/requestSize.js`, `scripts/checkUiBundle.js` (in `build`); `runScript.js`, `prompt.js`, `apiDocs.js`, `codeModeTools.js`, `scriptableTools.js`, `agentsStore.js`, `componentBuilderAgent.js`; `src/e2e/speedPrompts.js`, `agentRun.js`, `speedRecord.js`. `ui` is source text that the panel puts around a script, not plugin code, so `plugin.js` grows only by the entry that records imported icons (23 bytes) |
 | 3 | New `src/assets/tools/buildScreensTool.js`, `src/utils/screenBuild.js`, `src/plugin/screenBoards.js`, `BuildScreensProgress.jsx`; `src/codeMode/runScript.js`, `src/stores/agentsStore.js`, `src/utils/agentUtils.js`, `src/utils/pageSummary.js`, `ToolCallDetails.jsx`; `src/e2e/speedRecord.js`, new `src/e2e/panelBuild.js`; `specs/quint/srs34_parallel_build.qnt`, `scripts/checkSrs34Mutants.js` |
 | 4 | `src/utils/ragUtils.js`, `src/assets/tools/ragTools.js`, `src/main.jsx`; new `src/utils/searchModelCache.js`, `src/utils/ragWarmUp.js`, `scripts/checkStartBundle.js` (in `build`); new `src/e2e/ragTrial.js` (only in the E2E build); `specs/quint/srs34_search_model.qnt` |
-| 5 | New `src/utils/fixPlan.js` (pure) and `src/utils/goalEdits.js` (pure); a plugin handler that writes and puts back, with `src/plugin/script/undoSession.js`; `src/assets/tools/beautyTools.js`; the Page check list; `drawerAgent.js`, `modifierAgent.js`, `componentBuilderAgent.js` |
+| 5 | New `src/utils/fixPlan.js` (pure) and `src/utils/goalEdits.js` (pure); a plugin handler that writes and puts back, with `src/plugin/script/undoSession.js`; `src/assets/tools/beautyTools.js`; the Page check list; `drawerAgent.js`, `modifierAgent.js`, `componentBuilderAgent.js`. Engine, as built: `src/utils/fixCopy.js`, `fixRun.js`, `src/plugin/planWrite.js`, `src/plugin/api10/index.js`, `touched.js`, `src/types/types.js`, `src/e2e/panelTrials.js`, `scripts/checkSrs34Mutants.js` |
 | 6 | `src/utils/decisionClient.js`; new `src/assets/editQuestions.js` and `src/utils/fastEdit.js`; `src/stores/conversationActionsStore.js`; Models settings; `src/utils/usageRecorder.js` |
 
 Existing tests that will need a new expectation: the ones that expect a greeting from the model (`srs33.newChat.test.js`) and, done in phase 3, the ones that expected `Busy` after 5 s.
 
 ## 9. Formal verification
 
-One Quint model of the **design** of a phase that is not built (fast edits), and three of code that is: streamed text (FR-4), phase 3 and phase 4. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`); for FR-4 it is `src/utils/__tests__/streamUpdates.model.test.js`, for phase 3 `src/assets/tools/__tests__/buildScreens.model.test.js` and for phase 4 `src/utils/__tests__/ragUtils.model.test.js`.
+Four Quint models: one of the **design** of a phase that is not built (fast edits, phase 6; its fix engine is built), and three of code that is: streamed text (FR-4), phase 3 and phase 4. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`); for FR-4 it is `src/utils/__tests__/streamUpdates.model.test.js` and for phase 4 `src/utils/__tests__/ragUtils.model.test.js`; for FR-9 and FR-10 it is `src/utils/__tests__/fixRun.model.test.js`.
 
 - [`specs/quint/srs34_parallel_build.qnt`](../../../specs/quint/srs34_parallel_build.qnt): boards, Drawers, the script queue, the budget, failure and Stop.
 - [`specs/quint/srs34_stream_updates.qnt`](../../../specs/quint/srs34_stream_updates.qnt): when streamed text is drawn.
@@ -679,7 +695,7 @@ One Quint model of the **design** of a phase that is not built (fast edits), and
 - **NFR-5:** covered by the models of SRS-3, SRS-6 and SRS-10, not here.
 - The provider, the user changing the page during a build, and the JavaScript itself.
 
-### 9.3 Checks (2026-12-30, Quint 0.35.1, from the repo root; `srs34_parallel_build` again on 2026-12-31)
+### 9.3 Checks (2026-12-30, run again on 2026-12-31, Quint 0.35.1, from the repo root)
 
 ```
 npm run test:formal:srs34
@@ -689,7 +705,7 @@ npm run test:formal:srs34
 |---|---|---|
 | `srs34_parallel_build` | 3,000 random runs of up to 40 steps; 4 screens, 3 Drawers at a time (3 and not 4, so that a screen has to wait), 2 scripts per screen, budget 6 with any use before, widths 390, 768 and 1440 | No violation (2026-12-31, about 15 to 20 s) |
 | `srs34_stream_updates` (run again on 2026-12-31) | 5,000 random runs of up to 40 steps; 3 messages, 6 pieces of text each; with a message dropped from outside | No violation (about 2 s) |
-| `srs34_fast_edit` | 10,000 random runs of up to 25 steps; the three ways in, scores 0 to 6, at most 2 changes per plan and 2 changes by the user, switch on and off | No violation (about 7 s) |
+| `srs34_fast_edit` | 10,000 random runs of up to 25 steps; the three ways in, scores 0 to 6, at most 2 changes per plan and 2 changes by the user, switch on and off | No violation (about 7 s; 4 s on 2026-12-31, with the model test below) |
 | `srs34_search_model` | 5,000 random runs of up to 30 steps; 2 guides, 4 searches | No violation (about 8 s) |
 
 **This is evidence, not proof.** It is random simulation, so a rare order of events can be missed. `quint verify` was not run.
@@ -703,6 +719,8 @@ npm run test:formal:srs34
 `buildScreens.model.test.js` (2026-12-31, FR-8.2 to FR-8.8): 300 seeded walks of up to 40 steps (then drained until the tool returns) of the model's actions on the real `buildScreens`, limiter, script queue, `runScript`, turn budget, delegation check and board handler, on a fake page, with 4 screens, 3 places, 2 scripts per screen and 0 to 6 calls left; every tenth walk has no failure and no Stop. All invariants of the model hold after every step, and three Drawers at once, two waiting scripts, all done, done and failed together, a stopped build that keeps some boards and a used-up budget are reached. `npm run test:formal:srs34:mutants` removes one rule at a time from the code, 13 mutants, one per guard: all fail the test. **Not mutated:** `G_FRAMES`, as the Drawers need the ids in the answer of the board message, so no single change starts them before the boards exist. It is seeded testing, evidence and not proof.
 
 `ragUtils.model.test.js`: 200 seeded walks (seed 34) of 25 steps of the same actions on the real `ragUtils.js` and `shouldWarmUp`, with the network and the model library answered by the test. All pass. Five copies of the code with one rule removed (a failed model load kept, a failed guide load kept, a guide not shared, the model not shared, hooks added twice) each fail it.
+
+`fixRun.model.test.js` (2026-12-31, FR-9.3 to FR-9.6, FR-9.8, FR-10.5): 300 seeded walks (seeds 34500 to 34799) of up to 25 steps of the model's actions on the real `fixRun.js`, the real plan and the real `planWrite.js` behind the message dispatcher, with the fake Penpot, a small made-up lint, shapes moved at random by the layout, and edits of the user and Stop between any two steps. All invariants hold after every step, and these are reached: applied, put back, read again and applied, a user's change kept, a full plan, stopped, nothing helps. `npm run test:formal:srs34:mutants` now has 8 more copies of the code with one rule removed (`G_BETTER`, `G_BOUND`, `G_PROTECT`, `G_FRESH`, `G_REAL`, `G_MINE`, `G_UNDO`, `G_STOP`): all 13 fail their test. It does not cover the score as three numbers, the 4 sequences, the clock, or a change by the user to a shape the plan does not write.
 
 `npm run check:traceability` covers only SRS-3, so it is no evidence for SRS-34.
 
@@ -925,3 +943,29 @@ A quick reopening is faster in the build before because the browser's own cache 
 - **The background load (FR-7.4)**, in one real chat with PenpotWizard (`gpt-6-luna`, Low, about $0.002 with the greeting; the answer alone $0.0001), with the kept copy deleted first. The greeting ended, and nothing was loaded in the 7 s before the question was sent. The search code started to load when the answer ended, then the model (4.1 s). The next search made no model request and took 0.54 s.
 
 **Not run:** the build on its public address, another browser or computer, a full disk, two tabs at once, a handoff or Stop in a real chat, and the retry after a failed download. The unit tests cover a full disk, the lock between tabs, the handoff, Stop and the retry, with made-up browser parts.
+
+**Phase 5, engine, in Penpot: works, but not kept for users** (31 December 2026, build 0cd1d63, load 6 to 18, so times are rough).
+
+- **Why it stays off (D-7, NFR-3).** The score got better and the picture worse on all 3 screens that were compared: a dashboard drawn by an agent (24 to 11 warnings) with the icon of one tile 24 px off, nearly outside it, three labels 4 px off centre and a bottom bar that no longer reaches the edge; a page of 5 panels (6 to 4) with the text of 3 panels on the panel's edge; a list of cards (17 to 3) with every dot at the card's edge. Better: contrast, small text, card edges.
+- **Cause.** When a card, its icon and its text are siblings, the rule for side margins (Q-1) takes the content of the card for a part of the screen, and no rule counts the damage. The same finding goes to agents today.
+- **What it needs before it can be on:** Q-1 must leave out what lies on a card; a fix must not move content nearer to the edge of the surface under it; then a new comparison of pictures.
+- **A child of a group cannot be moved:** Penpot gives `boardX` relative to the parent when read, and takes it relative to the board when written, so the compare refuses (safe, but one such move blocks its plan).
+- After a put-back, the first Cmd+Z shows nothing (an empty step). A hand edit made in the about 0.1 s between writing and checking joins the undo step.
+
+Free, no model, e2e build, with the trial steps `panel-copy`, `panel-fix` and `panel-adjust`. Plugin size: 359.7 KB of 400 KB in the production build, 388.0 KB of 440 KB in the test build.
+
+| Check | Pass | Result |
+|---|---|---|
+| `panel-copy` on the 10 screens of S-7 and the 122-shape dashboard: shapes, before, copy, real, planning time, depth, width, lints, cut | Planning at most 300 ms plus one try on every screen; no screen worse than before | No screen worse by score. 2 to 58 ms, dashboard (118 shapes) 215 ms. Copy and real page scored the same on 5 of 13 |
+| `panel-fix` on the same screens: status, the four times, copy and real score the same or not (AC-27) | Recorded | 12 of 13 applied, 1 without a helpful fix. Dashboard: read 76, plan 246, write 252, check 54 ms |
+| One undo after an applied fix with moves, with a gap in auto layout, and with a font size; one more undo | The page is as before, layer by layer; the second undo takes nothing of the fix | Passes: 0 differences for font size, move, resize, radius with colour, gap with padding, group, text |
+| `panel-fix` with `forceWorse` | `unchanged`, the page as before; whether Penpot shows an empty step | Passes; an empty undo step is left |
+| `panel-fix` with `forceWorse` and `holdMs`, a written shape moved by hand meanwhile | `kept`, the move by hand is still there | Passes, also for a deleted shape and another page opened |
+| A shape moved between the reading and the writing | Nothing written the first time, then a new plan | Not tried as a real race; wrong old values are refused |
+| A fix in a card that its board's layout moves (gap change and a move inside the card) | The page ends as the copy said; `forceWorse` puts it back | Passes, exact place, no extra 8 px (sent by hand) |
+| A resize of a fill and of a fit-content child; a radius with four different corners | Not written | Passes: left alone |
+| A locked shape, a shape in a locked board and a component copy among the findings | Neither is written; the others are | Passes: left alone, the others fixed |
+| `panel-adjust`, the 7 goals on a flex card, a row of 3 texts and a text | Right way, a value of the design, one undo | Right way, 41 to 222 ms, often nothing that fits; undo not tried here |
+| Panel reloaded during `holdMs` | 8 s later the undo block is closed | **Fails:** the block was still open after 12 s and closed at 27 s, not by the plugin's own 8 s timer |
+| Plugin reads: padding and gap of a flex, `fontWeight` as text, `borderRadius` 0, a layer that is hidden, `parentX` and `boardX` in a board and in a group, `horizontalSizing` of a layout child | What is written compares equal when read back | Exact in a board; a child of a group is refused (above). Sizing reads `fill`, `fix`, `auto` |
+| Does `penpot.currentFile.revn` rise after a hand edit before the save? | Recorded | It rises about 3 s after the edit: of no use |

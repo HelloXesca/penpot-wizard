@@ -117,6 +117,8 @@ export function abandonAll() {
   return { closed };
 }
 
+export const hasSession = (runId) => sessions.has(runId);
+
 export function openSessionCount() {
   return sessions.size;
 }
