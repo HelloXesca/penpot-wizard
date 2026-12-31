@@ -9,7 +9,7 @@ import { singleFixRequest } from '@/utils/beautySuggestions'
 import { assetLabel } from '@/utils/reuseIgnore'
 import styles from './BeautyRow.module.css'
 
-const lines = (value) => [].concat(value ?? []).map((text) => <p key={text} className={styles.findingText}>{text}</p>)
+const lines = (value) => [].concat(value ?? []).map((text, i) => <p key={i} className={styles.findingText}>{text}</p>)
 
 /** SRS-26 FR-3.4: what a fix would do, read fresh when it opens. It changes nothing until its button is used. */
 function FixPreview({ action, preview, onApply, onClose, disabled }) {

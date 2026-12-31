@@ -273,7 +273,13 @@ export const replaceWithComponent = {
       const old = at(pp, target.id);
       const copy = at(pp, made.id);
       const takeBack = (outcome) => (removeCreated(copy).note ? 'unknown' : outcome);
-      const now = go && old && !args.pointed().has(target.id) && print(old);
+      let free = false;
+      try {
+        free = !args.pointed().has(target.id);
+      } catch {
+        // not known who points at it: the part stays
+      }
+      const now = go && old && free && print(old);
       // FR-3.6: in a layout both are moved and sized by Penpot while they are beside each other
       if (!now || now.all !== expects.all || !(old.parent.flex || now.geo === expects.geo)) return takeBack('skipped');
       made.why = missing(pp, old, copy, made);
