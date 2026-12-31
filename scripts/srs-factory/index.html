@@ -45,7 +45,8 @@ const I={"parts": ["M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 
 const $=i=>document.getElementById(i),fin=['merged','done','switched-off','left-out'],open={}
 const W={waiting:'Waiting',trial:'Trial',planning:'Planning',coding:'Coding',review:'In review',checks:'Running checks','penpot-test':'Testing in Penpot',merged:'Merged',done:'Done','switched-off':'Switched off','left-out':'Left out'}
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e}
-const stat=s=>{const t=el('td'),off=s==='switched-off'||s==='left-out',b=el('span',null,'st '+(s==='waiting'||off?'dim':fin.includes(s)?'s-ok':'s-run'));b.append(ic(s==='waiting'?'wait':off?'off':fin.includes(s)?'ok':'run'),W[s]??s);t.append(b);return t}
+const offs=P=>P.filter(p=>(p.status==='switched-off'||p.status==='left-out')&&!p.repair).length
+const stat=(s,rep)=>{const t=el('td'),off=s==='switched-off'||s==='left-out',b=el('span',null,'st '+(s==='waiting'||off?'dim':fin.includes(s)?'s-ok':'s-run'));b.append(ic(s==='waiting'?'wait':off?'off':fin.includes(s)?'ok':'run'),rep&&off?'Repair in '+rep:W[s]??s);t.append(b);return t}
 let end=null,left=0
 function tick(){const c=$('cd');if(end===null)return;if(!left){c.textContent='Finished';return}const s=Math.round((end-Date.now())/1000);c.textContent=s<=0?'Running late':`${Math.floor(s/3600)}h ${String(Math.floor(s/60)%60).padStart(2,'0')}m ${String(s%60).padStart(2,'0')}s`}
 setInterval(tick,1000)
@@ -96,9 +97,9 @@ function flow(d=D0){if(!d)return;D0=d;const agents=r=>G0.filter(a=>a.active&&a.r
   c2.append(el('em',who));if(x)c2.append(el('p',x))
   const u=el('ul'),li=v=>{const l=el('li',v);l.title=v;u.append(l)}
   if(w)li(`${q.length} parts waiting`);else{q.slice(0,q.length>2?1:2).forEach(p=>li(p.name));if(q.length>2)li(`and ${q.length-1} more`)}
-  if(n==='develop')li(`${num('merged','done')} parts finished`);if(i==='f-off')li(many(num('switched-off','left-out'),'part'))
+  if(n==='develop')li(`${num('merged','done')} parts finished`);if(i==='f-off')li(many(offs(P),'part'))
   c2.append(u);b.append(hd,c2);if(st&&!w){const ft=el('footer');ft.append(el('span',many(q.length,'part')));if(AG[i]){const s=el('span',many(na,'agent'));s.prepend(ic('f-orch'));ft.append(s)}for(const e of ft.children)if(!parseInt(e.textContent))e.className='z';b.append(ft)}
-  if(i==='f-off'&&num('switched-off','left-out')){const a=el('a','See why, with pictures');a.href='/off';a.className='why';c2.append(a)}
+  if(i==='f-off'&&offs(P)){const a=el('a','See why, with pictures');a.href='/off';a.className='why';c2.append(a)}
   if(n==='develop'&&num('merged','done')){const a=el('a','See what was built');a.href='/done';a.className='why';c2.append(a)}
   G.append(fo(bx,y,BW,bh,b));s.append(G)}
  $('diaw').replaceChildren(s)}
@@ -114,7 +115,7 @@ async function load(){try{
   D.style.setProperty('--c',`var(--c${s.id},var(--c0))`);const box=el('span',null,'ic');box.append(ic(I[s.id]?s.id:'0'));const tx=el('div');a.className='t';a.append(box,tx);tx.append(el('b',`${s.id}. ${s.name}`),el('small',s.state==='finished'?'Finished':s.state==='waiting'?'Waiting':act.length?act.length+(act.length>1?' parts':' part')+' in progress':'Between parts'))
   const e=el('div',null,'n');e.append(el('small',s.state==='finished'?'Finished':'Estimated finish'),s.eta);const t=el('div',null,'n');t.append(el('small','Running'),s.running==='-'?'–':s.running);const c=el('div',null,'n');c.append(el('small','Parts'),`${s.finished} of ${s.total}`)
   S.append(a,c,t,e,ic('chev','chev'));const w=el('div',null,'wrap'),T=el('table'),h=el('tr');['Part','Status','Running','Comments'].forEach(x=>h.append(el('th',x)));T.append(h)
-  for(const p of s.parts){const q=el('tr');const z=stat(p.status);if(p.status==='switched-off'||p.status==='left-out'){const a=el('a','See why');a.href='/off#p'+p.id;a.setAttribute('aria-label','See why: '+p.name);z.append(el('br'),a)}else if(fin.includes(p.status)){const a=el('a','Details');a.href='/done#p'+p.id;a.setAttribute('aria-label','Details: '+p.name);z.append(el('br'),a)}q.append(el('td',p.name),z,el('td',p.running||'–','n'),el('td',[p.note,p.pr&&'PR #'+p.pr].filter(Boolean).join('. ')||'–'));T.append(q)}
+  for(const p of s.parts){const q=el('tr');const z=stat(p.status,p.repair);if(p.status==='switched-off'||p.status==='left-out'){const a=el('a','See why');a.href='/off#p'+p.id;a.setAttribute('aria-label','See why: '+p.name);z.append(el('br'),a)}else if(fin.includes(p.status)){const a=el('a','Details');a.href='/done#p'+p.id;a.setAttribute('aria-label','Details: '+p.name);z.append(el('br'),a)}q.append(el('td',p.name),z,el('td',p.running||'–','n'),el('td',[p.note,p.pr&&'PR #'+p.pr].filter(Boolean).join('. ')||'–'));T.append(q)}
   w.append(T);D.append(S,w);return D}))
 }catch{$('spin').hidden=true;$('upd').className='bad';$('upd').textContent='Not updating. '+last}}
 let sig=''
