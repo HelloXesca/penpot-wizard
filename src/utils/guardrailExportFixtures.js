@@ -7,6 +7,9 @@ import { lintDesign } from '../plugin/beautyLint';
 import { board, button, mapTree, page, rect, solid, text } from '../plugin/__tests__/beautyFixtures';
 import { bare, card, filled, image } from '../plugin/__tests__/beautyP4Fixtures';
 import { partSignature } from './reuseParts';
+import { isHealthRule } from './beautyRulesInfo';
+import { runHealth } from './health/rules';
+import { toDs } from './health/sources';
 
 // The lint findings are produced by running the real rules on small shape trees, so the messages, fix texts and
 // numbers are the plugin's own. Keys are the rules' own (deterministic for a fixed tree). A tree that stops
@@ -120,8 +123,47 @@ function named(tree, names = {}) {
 }
 
 const FOUND = new Map();
+// SRS-25: a small design system, with a home of five components and one of everything the health rules report
+const HEALTH_PAGES = [{ id: 'page', name: 'Design system', boards: [{ id: 'home', name: 'COMPONENTS' }, { id: 'screen', name: 'Checkout' }] }];
+const HEALTH_TOPS = [
+  { id: 'home', name: 'COMPONENTS', type: 'board', pageId: 'page', units: 5, other: 0 },
+  { id: 'screen', name: 'Checkout', type: 'board', pageId: 'page', units: 1, other: 2 },
+];
+const part = (id, path, name, top = 'home') => ({ id, path, name, top, main: `main-${id}`, unit: `main-${id}` });
+const COMPONENTS = [
+  part('card', 'Card', 'Product'), part('input', 'Input', 'Text field'), part('tag', 'Tag', 'New'), part('avatar', 'Avatar', 'Small'),
+  part('badge', 'Badge', 'Count'), part('button', 'Button', 'Primary', 'screen'),
+];
+const HEALTH_COLOURS = [
+  { id: 'primary', path: 'Brand', name: 'Primary 500', color: '#2563eb', opacity: 1 },
+  { id: 'blue', path: 'Brand', name: 'Blue', color: '#2563eb', opacity: 1 },
+];
+const tokenOf = (name, value) => ({ id: name.replaceAll('.', '-'), name, type: 'color', value });
+const HEALTH_TOKENS = [
+  tokenOf('color.action', '{color.brand}'), tokenOf('color.surface', '#ffffff'),
+  tokenOf('color.text', '#949494'), tokenOf('color.text.muted', '#aaaaaa'),
+];
+const healthDs = () => toDs({
+  home: { file: { id: 'file' }, pages: HEALTH_PAGES, stored: '{"v":1,"home":{"pageId":"page","boardId":"home"}}' },
+  items: [...COMPONENTS, part('default', 'Card', 'Rectangle'), { id: 'lost', path: 'Card', name: 'Lost', noMain: true }],
+  tops: HEALTH_TOPS,
+  names: {
+    components: [...COMPONENTS, part('default', 'Card', 'Rectangle'), part('other', 'card', 'Wide'), part('lost', 'Card', 'Lost')],
+    colors: [...HEALTH_COLOURS, { ...HEALTH_COLOURS[0], id: 'primary-2', color: '#1d4ed8' }],
+    typographies: [],
+  },
+  tokens: { sets: [{ setId: 'roles', name: 'roles', active: true, tokens: HEALTH_TOKENS }], themes: [] },
+});
+
+function healthFixture(rule, level) {
+  const f = runHealth(healthDs(), { rules: [rule] }).find((x) => x.level === level);
+  if (!f) throw new Error(`guardrailExportFixtures: the design system fixture no longer produces ${rule} ${level}`);
+  return f;
+}
+
 /** The finding of `rule` at `level`, produced by the real rule on its fixture tree. Throws when it is not produced. */
 export function lintFixture(rule, level) {
+  if (isHealthRule(rule)) return healthFixture(rule, level);
   const id = `${rule}:${level}`;
   if (!FOUND.has(id)) {
     const build = TREES[id];

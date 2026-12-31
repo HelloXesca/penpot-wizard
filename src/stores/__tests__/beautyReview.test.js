@@ -404,3 +404,61 @@ describe('SRS-26 FR-6.6 the baseline and what it was compared with', () => {
     expect(eligible.map((f) => f.key)).toEqual(['k-made', 'k-own'])
   })
 })
+
+describe('SRS-25 AC-15 (D-5) the health findings in the review round', () => {
+  const H = (rule, key, extra = {}) => ({
+    key, rule, level: 'warning', area: 'duplicates', shapes: [], fix: { text: 'Link them.' }, message: '2 colours are named Accent.',
+    subject: { assetType: 'colour', id: 'c1', libraryId: 'f', libraryName: 'this file', name: 'Accent', path: '' }, ...extra,
+  })
+  const quiet = async () => { present = []; await begin() }
+
+  it('AC-15 (D-5): a new H-4 Warning is sent to the agent in the review round', async () => {
+    await quiet()
+    const r = await R.endSuggestionTurn({ ...DIRECTOR, health: [H('H-4', 'khealth1')] })
+    expect(r.text).toContain('<design-system-findings>')
+    expect(r.text).toContain('Colour "Accent" (id c1, this file).')
+    expect(r.count).toBe(1)
+    expect(r.keys).toEqual(['khealth1'])
+    R.commitReview({ turnId: 1 })
+    expect(store.wasGiven('conv1', 'khealth1')).toBe(true)
+  })
+
+  it('AC-15: a new H-1 Warning starts no review', async () => {
+    await quiet()
+    expect(await R.endSuggestionTurn({ ...DIRECTOR, health: [H('H-1', 'khealth2')] })).toBeNull()
+  })
+
+  it('AC-15: with Send off for H-6 it is not sent', async () => {
+    setSwitch(settings, 'H-6', 'warning', 'send', false)
+    await quiet()
+    expect(await R.endSuggestionTurn({ ...DIRECTOR, health: [H('H-6', 'khealth3')] })).toBeNull()
+  })
+
+  it('AC-15: a stopped turn sends nothing', async () => {
+    await quiet()
+    expect(await R.endSuggestionTurn({ ...DIRECTOR, userStopped: true, health: [H('H-4', 'khealth4')] })).toBeNull()
+  })
+})
+
+describe('SRS-25 AC-15 (D-5) what drops a health finding while the review is decided', () => {
+  const H6 = { key: 'kh6', rule: 'H-6', level: 'warning', area: 'tokens', shapes: [], fix: { text: 'x' }, message: 'a has no value.', subject: { assetType: 'token', id: 't1', libraryId: 'f', libraryName: 'this file', name: 'a', path: 'core' } }
+  const end = () => R.endSuggestionTurn({ ...DIRECTOR, health: [H6] })
+
+  it('AC-15: Send turned off during the lint', async () => {
+    await begin()
+    planned = async (req) => { setSwitch(settings, 'H-6', 'warning', 'send', false); return reply(req) }
+    expect(await end()).toBeNull()
+  })
+
+  it.each(['ignored', 'dismissed'])('AC-15: %s before the decision', async (where) => {
+    await begin()
+    store.$beautyFile.set({ ...store.$beautyFile.get(), [where]: { kh6: { rule: 'H-6', reason: 'x' } } })
+    expect(await end()).toBeNull()
+  })
+
+  it('AC-15: a lint that fails does not lose them', async () => {
+    await begin()
+    planned = () => Promise.reject(new Error('x'))
+    expect((await end()).keys).toEqual(['kh6'])
+  })
+})

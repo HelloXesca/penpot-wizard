@@ -1,4 +1,5 @@
-// SRS-25 FR-1.6, FR-3.5: get-design-system-home.
+// SRS-25 FR-1.6, FR-3.5: get-design-system-home, audit-design-system.
+import '../../../stores/__tests__/beautyMemoryStorage' // FIRST
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { designSystemTools } from '../designSystemTools.js'
 import { tools } from '../index.js'
@@ -6,6 +7,12 @@ import { scriptableTools } from '../scriptableTools.js'
 import { __setDsHomeTransport, resetDsHomeStoreForTests } from '../../../stores/dsHomeStore.js'
 import { dispatchClientQuery } from '../../../plugin/dispatch.js'
 import { buildFile, names } from '../../../utils/__tests__/dsHomeFixtures.js'
+import { $dsAudit, runAudit, __setDsAuditTransport, resetDsAuditStoreForTests } from '../../../stores/dsAuditStore.js'
+import { $beautyFile, dismissSuggestion } from '../../../stores/beautyLintStore.js'
+import { $activeConversationId } from '../../../stores/activeConversationStore.js'
+import { createFakePenpot10 } from '../../../plugin/api10/testing/fakePenpot10.js'
+import { headlineText, areaText } from '../../../utils/health/report.js'
+import { OUTSIDE_HOME } from '../../../assets/healthTexts.js'
 
 const [tool] = designSystemTools
 const run = (pages) => {
@@ -83,5 +90,105 @@ describe('get-design-system-home', () => {
   it('FR-3.5: it is registered and not offered to scripts', () => {
     expect(tools.map((t) => t.id)).toContain('get-design-system-home')
     expect(scriptableTools.map((t) => t.id)).not.toContain('get-design-system-home')
+  })
+})
+
+const audit = designSystemTools[1]
+
+/** A file with `strays` components outside the home, and `names` pairs of colours of one name. */
+function auditFile({ strays = 0, names: pairs = 1 } = {}) {
+  const fake = createFakePenpot10()
+  globalThis.penpot = fake.penpot
+  const [p1, p2] = fake.pages()
+  const lib = fake.penpot.library.local
+  const component = (page, board, name) => {
+    const main = fake.childOf(board, 'board', { name })
+    lib.createComponent([fake.penpot.currentFile.pages[page].getShapeById(main)])
+  }
+  const home = fake.shapeOn(p1.id, 'board', { name: 'COMPONENTS' })
+  for (const n of ['One', 'Two', 'Three', 'Four', 'Five']) component(0, home, `Card / ${n}`)
+  const screen = fake.shapeOn(p2.id, 'board', { name: 'Checkout' })
+  for (let i = 0; i < strays; i++) component(1, screen, `Card / S${String(i).padStart(2, '0')}`)
+  for (let i = 0; i < pairs * 2; i++) Object.assign(lib.createColor(), { name: `Primary ${Math.floor(i / 2)}`, color: '#2563eb' })
+}
+
+describe('audit-design-system', () => {
+  let messages
+  beforeEach(() => {
+    resetDsAuditStoreForTests()
+    messages = 0
+    __setDsAuditTransport(async (type, payload) => {
+      messages++
+      return structuredClone(await dispatchClientQuery(type, payload))
+    })
+    $beautyFile.set({ fileId: 'f', ignored: {}, dismissed: {}, saveFailed: false })
+  })
+  afterEach(() => resetDsAuditStoreForTests())
+
+  it('AC-10 (FR-4.9): the tool and the panel give the same headline, areas and coverage', async () => {
+    auditFile({ strays: 2 })
+    await runAudit()
+    const { report } = $dsAudit.get()
+    const r = await audit.function({})
+    expect(r.success).toBe(true)
+    expect(r.payload.headline).toBe(report.headline)
+    expect(r.payload.areas).toEqual(report.areas)
+    const lines = r.message.split('\n')
+    expect(lines[0]).toBe(`Design system check: ${headlineText(report)}.`.replace('..', '.'))
+    expect(lines.slice(2, 2 + report.areas.length)).toEqual(report.areas.map(areaText))
+  })
+
+  it('AC-10: the current report is returned, and again: true runs a new check', async () => {
+    auditFile({ strays: 2 })
+    await audit.function({})
+    const first = messages
+    await audit.function({})
+    expect(messages - first).toBeLessThan(first / 2)
+    const before = messages
+    await audit.function({ again: true })
+    expect(messages - before).toBe(first)
+  })
+
+  it('AC-10: at most 40 findings and the number left out', async () => {
+    auditFile({ names: 45 })
+    const r = await audit.function({})
+    expect(r.payload.findings).toHaveLength(40)
+    expect(r.payload.leftOut).toBeGreaterThanOrEqual(5)
+    expect(r.message).toContain(`(40 of ${40 + r.payload.leftOut}; ${r.payload.leftOut} left out):`)
+    expect(r.message.split('\n').filter((l) => l.startsWith('- ['))).toHaveLength(40)
+  })
+
+  it('AC-15 (FR-6.5): an H-1 line carries the sentence of FR-1.6', async () => {
+    auditFile({ strays: 1 })
+    const r = await audit.function({})
+    expect(r.message.split('\n').filter((l) => l.endsWith(OUTSIDE_HOME))).toHaveLength(1)
+  })
+
+  it('AC-15 (FR-6.5): a listed finding can be dismissed by its key', async () => {
+    auditFile({ strays: 1 })
+    const r = await audit.function({})
+    const [{ key }] = r.payload.findings
+    expect(dismissSuggestion({ key, reason: 'meant', conversationId: $activeConversationId.get() })).toEqual({ ok: true })
+  })
+
+  it('AC-1 (FR-4.1): a file with no system says so', async () => {
+    const fake = createFakePenpot10()
+    globalThis.penpot = fake.penpot
+    const r = await audit.function({})
+    expect(r.message).toContain('\nNo design system in this file yet.\n')
+  })
+
+  it('AC-10: a check that fails says so', async () => {
+    __setDsAuditTransport(async () => { throw new Error('x') })
+    expect(await audit.function({})).toMatchObject({ success: false, message: 'Could not read the design system.' })
+  })
+
+  it('NFR-4: the description is under 600 characters', () => {
+    expect(audit.description.length).toBeLessThan(600)
+  })
+
+  it('FR-3.5: it is registered and not offered to scripts', () => {
+    expect(tools.map((t) => t.id)).toContain('audit-design-system')
+    expect(scriptableTools.map((t) => t.id)).not.toContain('audit-design-system')
   })
 })

@@ -87,5 +87,6 @@ Your final output must be self-contained. Include all style data explicitly: pal
     'connect-library',
     // SRS-25 FR-3.5
     'get-design-system-home',
+    'audit-design-system',
   ],
 };

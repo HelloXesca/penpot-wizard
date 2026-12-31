@@ -17,7 +17,6 @@ Look first, show a plan and wait for a yes, then build in this order. Each layer
 - Library styles or tokens
 - Tools
 - Token naming
-- Light and dark
 - Files
 
 Only the agent that talks to the user asks about a plan and waits. A called agent carries out what its caller sent and uses the design system that exists. If the user approved a plan, send it to the agent you call and say so.
@@ -40,7 +39,7 @@ The Designer makes colors, text styles, tokens and themes in one `create-design-
 4. **Spacing scale**, then **radii**, then **elevation** (shadows), then border widths and opacity if needed.
 5. **Components.** Inside the home, grouped by family: button, input, card and the others the product needs, using only the system's styles (see the `ui-components` skill if it is available).
 6. **Documentation board.** On the page of the home: [documentation.md](documentation.md).
-7. **Report.** Say what was made and where. If a step failed, name it, with what was made and what was not. When asked again, go on from there: styles and components with the same path and name are reused, not made twice.
+7. **Report.** After a build, call `audit-design-system` and report its headline and areas. Say what was made and where. If a step failed, name it, with what was made and what was not. When asked again, go on from there: styles and components with the same path and name are reused, not made twice.
 
 ## The default place
 
@@ -64,6 +63,7 @@ A full system usually has both: library colors and typographies for the palette 
 ## Tools
 
 - `get-design-system-home`: where components belong, and why.
+- `audit-design-system` (Designer, Component Builder, Web Projects Director): after a build.
 - `open-page`: the Component Builder opens the page of the home; the user is taken back afterwards.
 - `get-library` and `get-tokens-sets` (Designer, Component Builder): read what exists.
 - `create-design-system` (Designer): colors, typographies, token sets and themes in one call and one undo step. It checks the whole input first and writes nothing if anything is wrong. Give it a `name`: it becomes the folder of the library colors and typographies.
@@ -87,15 +87,9 @@ A full system usually has both: library colors and typographies for the palette 
 - Lowercase, English, no spaces.
 - Library colors and typographies use a path with `/` instead: `Brand / Primary 500`, `Heading / H1`.
 
-## Light and dark
-
-- Make the set `primitives`, and one set of role tokens per mode (`light`, `dark`) with the same role names and different values; with one mode, one set `roles`.
-- Make a theme group `mode` with the themes `light` and `dark`, each holding `primitives` and its role set. Switch with `activate-token-theme` (Designer).
-- Check every role pair in both modes (see the `accessible-contrast` skill if it is available).
-
 ## Files
 
-- [steps.md](steps.md): a step-by-step call plan with examples, and the scale sizes.
+- [steps.md](steps.md): the call plan, examples, scale sizes, light and dark modes.
 - [from-existing.md](from-existing.md): a system made from existing screens.
 - [documentation.md](documentation.md): the documentation board.
 - [atomic-design.md](atomic-design.md): grouping components by atomic design, when the user wants it.

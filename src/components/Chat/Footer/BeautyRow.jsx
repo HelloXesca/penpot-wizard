@@ -49,7 +49,8 @@ function BeautyRow({ focusMessageBox }) {
   const anyHidden = view.ignored.length + view.ignoredGroups.length + view.dismissed.length > 0
   const hasBox = box.lines.length > 0
   const noFindings = view.issues.length + view.warnings.length + view.hints.length === 0
-  const listable = hasResult || anyHidden || hasBox
+  const inSystem = view.health.warnings.length + view.health.hints.length
+  const listable = hasResult || anyHidden || hasBox || inSystem > 0
   useEffect(() => $pageCheckRequest.listen((request) => {
     toFocus.current = request
     setAsked(request)
@@ -105,7 +106,7 @@ function BeautyRow({ focusMessageBox }) {
   const partial = !!view.scope.truncated
   const full = noFindings ? PAGE.none(at) : PAGE.row({ ...at, counts })
   const part = noFindings ? PAGE.partNone(at) : PAGE.partRow({ ...at, counts })
-  const summary = partial ? part : full
+  const summary = `${partial ? part : full}${inSystem ? PAGE.healthCount(inSystem) : ''}`
 
   const toggle = (text) => (
     <button
@@ -143,7 +144,7 @@ function BeautyRow({ focusMessageBox }) {
   } else if (noFindings) {
     content = (
       <>
-        {anyHidden || hasBox || partial ? toggle(summary) : muted(summary)}
+        {anyHidden || hasBox || partial || inSystem ? toggle(summary) : muted(summary)}
         {again()}
       </>
     )

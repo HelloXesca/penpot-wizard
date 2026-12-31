@@ -9,6 +9,7 @@ import {
   RULE_TYPES, GUARDRAIL_RULES, COLUMNS, CONFIRMED_WARNING_RULES, ruleById, isReported, isConfirmedWarning,
 } from './guardrailRules';
 import { typeOn, levelSwitch } from './guardrailSettings';
+import { isHealthRule, HEALTH_NOT_SENT } from './beautyRulesInfo';
 
 /** FR-4.1, FR-4.5: the words the agent and the user read. */
 export const LEVEL_WORD = Object.freeze({ issue: 'Issue', warning: 'Warning', hint: 'Hint' });
@@ -85,16 +86,19 @@ export function ruleRuns(v2, ruleId, ctx) {
   return typeOn(v2, rule.type) && ruleActive(v2, ruleId) && (rule.type !== 'opinion' || opinionGate(v2, ctx).ok);
 }
 
+// SRS-25 FR-6.1: the health rules are Lint rules of their own run; the page lint never gets them
+const pageLint = (r) => r.type === 'lint' && !isHealthRule(r.id);
+
 /** FR-6.2, FR-6.5: ids of the lint rules that run, in registry order. [] when Lint is off. */
 export function lintRuleIds(v2) {
   if (!typeOn(v2, 'lint')) return [];
-  return GUARDRAIL_RULES.filter((r) => r.type === 'lint' && ruleActive(v2, r.id)).map((r) => r.id);
+  return GUARDRAIL_RULES.filter((r) => pageLint(r) && ruleActive(v2, r.id)).map((r) => r.id);
 }
 
 /** FR-6.5: Lint is on and some lint rule has a live switch on in one of `columns`. */
 export function lintWanted(v2, columns = COLUMNS) {
   if (!typeOn(v2, 'lint')) return false;
-  return GUARDRAIL_RULES.some((r) => r.type === 'lint' && r.reports.some((l) => columns.some((c) => levelSwitch(v2, r.id, l, c))));
+  return GUARDRAIL_RULES.some((r) => pageLint(r) && r.reports.some((l) => columns.some((c) => levelSwitch(v2, r.id, l, c))));
 }
 
 /** SRS-24 FR-11.1: the row under the message box holds measured findings, so it needs a lint rule with Show me (Quint showListSpec). */
@@ -103,8 +107,23 @@ export const showListEnabled = (v2) => showWanted(v2, 'lint');
 /** FR-5.9, FR-10.4: names of the rules of `type` that are off (type on, not ruleActive). */
 export function rulesOffNames(v2, type) {
   if (!typeOn(v2, type)) return [];
-  return GUARDRAIL_RULES.filter((r) => r.type === type && !ruleActive(v2, r.id)).map((r) => r.name);
+  return GUARDRAIL_RULES.filter((r) => r.type === type && !isHealthRule(r.id) && !ruleActive(v2, r.id)).map((r) => r.name);
 }
+
+/** The switch that decides whether a health finding goes to the agent after a turn (D-5.2-2). */
+export const HEALTH_SEND_COLUMN = 'send';
+
+/** SRS-25 FR-6.5: the health rules that run after a turn: Lint is on, and Show me or Send is on at a level. */
+export function healthRuleIds(v2) {
+  if (!typeOn(v2, 'lint')) return [];
+  return GUARDRAIL_RULES.filter((r) => isHealthRule(r.id) && r.reports.some((l) => ['show', HEALTH_SEND_COLUMN].some((c) => levelSwitch(v2, r.id, l, c))))
+    .map((r) => r.id);
+}
+
+export const healthWanted = (v2) => healthRuleIds(v2).length > 0;
+
+export const healthSends = (v2, ruleId, level) => !HEALTH_NOT_SENT.includes(ruleId) && isReported(ruleId, level)
+  && typeOk(v2, ruleId, level) && levelSwitch(v2, ruleId, level, HEALTH_SEND_COLUMN);
 
 const hasEnd = (v2, rule) => rule.reports.some((l) => levelSwitch(v2, rule.id, l, 'end'));
 

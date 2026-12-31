@@ -6,6 +6,7 @@
 // The panel reads the result with GET_TURN_CHANGES (handleTurnChanges) to decide which beauty
 // findings may go to the agent. Dependency-free except pp(); plugin realm (SES): no forbidden
 // tokens, Date.now() only.
+import { resetDsBaseline, takeDsBaseline } from '../dsReads';
 import { pp } from './common';
 import { noteDetach } from './detached';
 
@@ -26,6 +27,8 @@ const fresh = () => ({
   global: false, // an imprecise path ran (component main, tokens, library, restore, page)
   reasons: [],
   overflow: false,
+  health: false, // SRS-25 FR-6.7: a health rule is wanted, so a baseline is taken before the first asset write
+  baselined: false,
 });
 
 let t = fresh();
@@ -45,6 +48,18 @@ for (const [k, list] of Object.entries(KINDS)) for (const ty of list.split(' '))
 
 /** The kind letters of a query type, or undefined when it is not classified. */
 export const kindOf = (type) => KIND_OF[type];
+
+// the writes of a component, variant set, library colour or text style, token, token set, theme or design system
+const ASSET_WRITE = /^(CREATE|MODIFY|DELETE|RESTORE|DUPLICATE|REMOVE|ACTIVATE)_(COMPONENT|VARIANT_SET|LIBRARY_|TOKEN|DESIGN_)|^(PROMOTE_TO_LIBRARY|SET_TOKENS_SOURCE|CONVERT_SHAPES_TO_COMPONENT)$/;
+// the same for a raw write of a script: what is in this file's library, and the calls that make a component
+const SCRIPT_ASSET_PATH = /^penpot\.library\.local\b/;
+const SCRIPT_ASSET_CALL = /^(createComponent|createVariantFromComponents|combineAsVariants|transformInVariant)$/;
+
+function takeBaseline() {
+  if (!t.health || t.baselined) return;
+  t.baselined = true; // once: a second read would hold what the turn wrote
+  takeDsBaseline();
+}
 
 const ID_KEYS = ['shapeId', 'parentId', 'boardId', 'groupId'];
 const ID_LIST_KEYS = ['shapeIds'];
@@ -150,13 +165,16 @@ function descendantIds(shape, skip) {
  * TURN_BEGIN. A review turn (`review: true` and the same rootTurnId) keeps what the user's turn
  * recorded. The panel makes rootTurnId unique per session, so a reloaded panel never inherits old ids.
  */
-export function beginTouched({ turnId = null, rootTurnId = null, review = false } = {}) {
+export function beginTouched({ turnId = null, rootTurnId = null, review = false, health = false } = {}) {
   if (review === true && rootTurnId != null && rootTurnId === t.rootTurnId) {
     t.active = true;
     t.turnId = turnId;
+    t.health = health;
     return;
   }
   t = fresh();
+  resetDsBaseline();
+  t.health = health;
   t.active = true;
   t.turnId = turnId;
   t.rootTurnId = rootTurnId ?? turnId;
@@ -180,6 +198,7 @@ export function resetTouched() {
  */
 export function beforeRequest(type, payload, meta = {}) {
   if (!t.active || payload?.fromPanel === true) return null;
+  if (ASSET_WRITE.test(type)) takeBaseline();
   let kind = KIND_OF[type];
   if (kind === 'n') return null;
   if (!kind) {
@@ -238,6 +257,8 @@ export function noteScriptWrite(info) {
     const { owner, key, args, path } = info ?? {};
     if (key === 'detach' && owner) noteDetach(owner);
     if (!t.active) return;
+    // as(Fill) and apply(ToText) use an asset and write none
+    if ((SCRIPT_ASSET_PATH.test(path) && !/^(as|apply)/.test(key)) || SCRIPT_ASSET_CALL.test(key)) takeBaseline();
     const mark = (shape) => {
       const id = shape?.id;
       if (typeof id !== 'string' || !id) return;

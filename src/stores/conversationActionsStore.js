@@ -4,7 +4,8 @@ import { classifyModelError, formatModelErrorForChat } from '@/utils/modelErrors
 import { createModelInstance } from '@/utils/modelUtils';
 import { getAgentById, $activeAgent, setActiveAgent } from './agentsStore';
 import { $intelligenceLevel, getLevelModelId, resetIntelligenceLevel, diagnoseTextModelFailure } from './settingsStore';
-import { getStartLevel, beginLevelTurn } from './settingsStore';
+import { getStartLevel, beginLevelTurn, $guardrailsV2 } from './settingsStore';
+import { healthWanted } from '@/utils/guardrailRouting';
 import { selectionForMessage, selectionSent } from './canvasSelectionStore';
 
 // Metadata store
@@ -64,9 +65,10 @@ import { turnSummary } from '@/projectSearch/summary';
 import { appendTurnContext } from '@/utils/turnContext';
 import { isSkillToolId } from '@/skills/toolIds';
 import { resetTurnBudget } from './turnBudget';
+import { healthAfterTurn } from './dsAuditStore';
 import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, commitReview, makeReviewPicture, rootTurnIdFor } from './beautyReview';
 import { triggerLint } from './beautyLintStore';
-import { noteReuseLeft } from './reuseLineStore';
+import { closeReuseLine, noteReuseLeft } from './reuseLineStore';
 import { guardrailPictureFor, missingLine } from '@/utils/guardrailPicture';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { UsageRecorder, recordBackgroundTextCall } from '@/utils/usageRecorder';
@@ -315,6 +317,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
       rootTurnId: rootTurnIdFor(review ? review.rootTurnId : turnId),
       ...(review ? { review: true } : {}),
       label: role === 'user' ? String(text ?? '').slice(0, 60) : '',
+      health: healthWanted($guardrailsV2.get()), // SRS-25 FR-6.7: the plugin keeps a baseline before an asset write
     });
     if (snapshot?.invoked) turn.skill = snapshot.invoked.name;
     const outcome = await streamTurn(role, text, hidden, turn);
@@ -646,33 +649,45 @@ async function runUserTurn(text, hidden) {
   const run = await addMessageAndStreamResponse('user', text, hidden);
   if (!run?.userStarted) return run;
   const directorId = $activeAgent.get();
+  const directorCanDismiss = (getAgentById(directorId)?.toolIds ?? []).includes('dismiss-suggestion');
+  // SRS-26 FR-4.3: a turn that ended well and was not stopped may get the line under its reply
+  // Not awaited: the turn does not wait for a read of the page
+  const noteLeft = (outcome) => (outcome === 'done' && !isUserStopRequested() ? noteReuseLeft({ conversationId: run.conversationId }) : null);
+  let line = null;
+  let shown = false;
+  // the reply is taken, and the page linted, before a wait in which the user may write
+  const showNow = () => {
+    shown = true;
+    line = noteLeft(run.outcome);
+    triggerLint();
+  };
+  // SRS-25 FR-6.5: what the turn left in the design system, before the review is decided. Only a turn that can have a
+  // review waits for it
+  const waits = run.outcome === 'done' && !isUserStopRequested() && directorCanDismiss;
+  const asked = healthAfterTurn({ turnId: run.turnId, superseded: () => turnSeq !== run.turnId, ...(waits ? { onWait: showNow } : {}) }).catch(() => null);
+  const health = waits ? await asked : null;
   let review = null;
   try {
     review = await endSuggestionTurn({
+      health: health?.send ?? [],
       turnId: run.turnId,
       outcome: run.outcome,
       userStopped: isUserStopRequested(),
       directorId,
-      directorCanDismiss: (getAgentById(directorId)?.toolIds ?? []).includes('dismiss-suggestion'),
+      directorCanDismiss,
     });
   } catch {
     review = null;
   }
-  // SRS-26 FR-4.3: a turn that ended well and was not stopped may get the line under its reply
-  // Not awaited: the turn does not wait for a read of the page
-  const noteLeft = (outcome) => {
-    if (outcome === 'done' && !isUserStopRequested()) noteReuseLeft({ conversationId: run.conversationId });
-  };
   if (!review) {
-    noteLeft(run.outcome);
-    triggerLint(); // the row's lint, held back by the probe while the turn and the decision ran
+    // the row's lint, held back by the probe while the turn and the decision ran
+    if (!shown) showNow();
     return run;
   }
   // A message sent, a conversation or an agent change in the gap cancels the review (A-11).
   if (currentTurn || isStreaming() || $activeConversationId.get() !== run.conversationId || $activeAgent.get() !== directorId) {
     cancelReview({ turnId: run.turnId });
-    noteLeft(run.outcome);
-    triggerLint();
+    if (!shown) showNow();
     return run;
   }
   commitReview({ turnId: run.turnId }); // from here the round is counted and its keys are given
@@ -683,7 +698,9 @@ async function runUserTurn(text, hidden) {
     });
   } finally {
     endReviewTurn({ turnId: run.turnId });
-    noteLeft(reviewRun?.outcome);
+    healthAfterTurn({ turnId: run.turnId, superseded: () => turnSeq !== reviewRun?.turnId }).catch(() => {}); // lists only: the round is used
+    // the line moves to the review's reply
+    if (noteLeft(reviewRun?.outcome)) Promise.resolve(line).then((id) => id && closeReuseLine(id));
     triggerLint();
   }
   return run;

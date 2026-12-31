@@ -557,6 +557,8 @@ export function createFakePenpot10(options = {}) {
       get annotation() { return c.annotation; },
       set annotation(a) { c.annotation = a; },
       get variants() { return set() ? variantsView(set()) : null; },
+      get variantError() { return c.variantError ?? ''; },
+      set variantError(e) { c.variantError = e; },
       get variantProps() { return { ...c.variantProps }; },
       mainInstance() { return view(c.mainId); },
       instance() {

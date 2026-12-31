@@ -4,9 +4,10 @@ import { ClientQueryType, PluginMessageType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { isFromPluginHost } from '@/utils/messageSource';
 import { decideHome, inHome } from '@/utils/dsHome';
+import { OUTSIDE_HOME } from '@/assets/healthTexts';
 import { $dsHome, readHome, readPages } from './dsHomeStore';
 
-export const OUTSIDE_HOME = 'This component is outside the home. Do not move it. Tell the user.';
+export { OUTSIDE_HOME };
 export const outsideMany = (n) => `${n} of these components are outside the home. Do not move them. Tell the user.`;
 export const BUILDER_ID = 'component-builder';
 const CREATES = ['create-component', 'convert-to-component'];

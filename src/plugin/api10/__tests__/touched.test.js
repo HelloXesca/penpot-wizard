@@ -1,6 +1,6 @@
 // SRS-15 AC-24 (FR-21.2, S-7): the plugin records the shapes the agent created or changed in
 // this turn, from every write path, and nothing the user does by hand.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createFakePenpot10 } from '../testing/fakePenpot10'
 import { runGated } from '../gate'
 import { beginTurn, endTurn, resetTurnState } from '../turnState'
@@ -349,5 +349,90 @@ describe('SRS-15 AC-24 raw script writes (noteScriptWrite)', () => {
     begin()
     expect(() => noteScriptWrite(null)).not.toThrow()
     expect(() => noteScriptWrite({ owner: { get id() { throw new Error('x') } }, key: 'a', args: [1], path: 3 })).not.toThrow()
+  })
+})
+
+describe('SRS-25 FR-6.7 the baseline before the first asset write', () => {
+  const start = (turnId = 1, extra = {}) => beginTurn({ label: 'x', turnId, rootTurnId: turnId, health: true, ...extra })
+  const baseline = async () => (await dispatchClientQuery(T.READ_DS, { fromPanel: true, part: 'baseline' })).payload
+  const createColor = () => dispatchClientQuery(T.CREATE_LIBRARY_COLORS, { colors: [{ name: 'Brand / Red', color: '#ff0000' }] })
+  const names = (b) => b.names.parts.components.items.map((c) => c.name)
+
+  it('AC-15 (FR-6.7): the first asset write of a turn takes the baseline, before the handler runs', async () => {
+    const board = fake.penpot.createBoard()
+    start()
+    expect(await baseline()).toEqual({ taken: false })
+    const r = await dispatchClientQuery(T.CREATE_COMPONENT, { shapeIds: [board.id], name: 'Card' })
+    expect(r.success).toBe(true)
+    expect(fake.penpot.library.local.components).toHaveLength(1)
+    const b = await baseline()
+    expect(b.taken).toBe(true)
+    expect(names(b)).toEqual([])
+  })
+
+  it('AC-15: a second write takes none', async () => {
+    start()
+    expect((await createColor()).success).toBe(true)
+    await createColor()
+    expect((await baseline()).names.parts.colors.items).toEqual([])
+  })
+
+  it('AC-15: a turn without an asset write reads nothing', async () => {
+    const validate = vi.spyOn(fake.penpot.currentFile, 'validate')
+    start()
+    await dispatchClientQuery(T.DRAW_SHAPE, { shapeType: 'rectangle', params: { name: 'a' } })
+    expect(validate).not.toHaveBeenCalled()
+    expect(await baseline()).toEqual({ taken: false })
+  })
+
+  it('AC-15: every registered query type is an asset write or is not, as this table says', async () => {
+    const writes = [
+      'CREATE_COMPONENT', 'MODIFY_COMPONENT', 'DUPLICATE_COMPONENT', 'DELETE_COMPONENT', 'RESTORE_COMPONENT',
+      'CREATE_VARIANT_SET', 'MODIFY_VARIANT_SET', 'CONVERT_SHAPES_TO_COMPONENT', 'CREATE_LIBRARY_COLORS',
+      'MODIFY_LIBRARY_COLOR', 'CREATE_LIBRARY_TYPOGRAPHIES', 'MODIFY_LIBRARY_TYPOGRAPHY', 'CREATE_DESIGN_SYSTEM',
+      'PROMOTE_TO_LIBRARY', 'CREATE_TOKENS_SET', 'MODIFY_TOKENS_SET', 'ACTIVATE_TOKENS_SET', 'REMOVE_TOKENS_SET',
+      'DUPLICATE_TOKENS_SET', 'SET_TOKENS_SOURCE', 'CREATE_TOKEN_THEME', 'MODIFY_TOKEN_THEME', 'ACTIVATE_TOKEN_THEME',
+      'DELETE_TOKEN_THEME',
+    ]
+    const taken = []
+    let turn = 0
+    for (const type of Object.values(T)) {
+      start((turn += 1))
+      beforeRequest(type, {})
+      if ((await baseline()).taken) taken.push(type)
+    }
+    expect(taken.sort()).toEqual([...writes].sort())
+  })
+
+  it('AC-15: a raw script write to the library takes it too', async () => {
+    const takenBy = async (info) => {
+      start(Math.floor(Math.random() * 1e9))
+      noteScriptWrite(info)
+      return (await baseline()).taken
+    }
+    expect(await takenBy({ owner: null, key: 'createColor', args: [], path: 'penpot.library.local' })).toBe(true)
+    expect(await takenBy({ owner: null, key: 'name', args: null, path: 'penpot.library.local.colors[0]' })).toBe(true)
+    expect(await takenBy({ owner: null, key: 'createVariantFromComponents', args: [[]], path: 'penpot' })).toBe(true)
+    expect(await takenBy({ owner: null, key: 'asFill', args: [], path: 'penpot.library.local.colors[0]' })).toBe(false)
+    expect(await takenBy({ owner: null, key: 'name', args: null, path: 'penpot.library.connected[0].colors[0]' })).toBe(false)
+    expect(await takenBy({ owner: { id: 's1' }, key: 'fills', args: null, path: 'penpot.currentPage.root' })).toBe(false)
+  })
+
+  it('AC-15: the review turn keeps the baseline of its turn', async () => {
+    start(1)
+    await createColor()
+    beginTurn({ label: 'x', turnId: 2, rootTurnId: 1, review: true, health: true })
+    await createColor()
+    expect((await baseline()).names.parts.colors.items).toEqual([])
+    start(3)
+    expect(await baseline()).toEqual({ taken: false })
+  })
+
+  it('AC-15: without health in TURN_BEGIN nothing is read', async () => {
+    const validate = vi.spyOn(fake.penpot.currentFile, 'validate')
+    beginTurn({ label: 'x', turnId: 1 })
+    expect((await createColor()).success).toBe(true)
+    expect(validate).not.toHaveBeenCalled()
+    expect(await baseline()).toEqual({ taken: false })
   })
 })

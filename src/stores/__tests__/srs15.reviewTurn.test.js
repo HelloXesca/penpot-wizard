@@ -76,6 +76,11 @@ vi.mock('@/stores/beautyReview', () => ({
   beginSuggestionTurn: (...a) => R.begin(...a), endSuggestionTurn: (...a) => R.end(...a),
   rootTurnIdFor: (id) => `s:${id}`, commitReview: (...a) => R.commit(...a), endReviewTurn: (...a) => R.endReview(...a), cancelReview: (...a) => R.cancel(...a), makeReviewPicture: (...a) => R.picture(...a),
 }))
+const health = vi.fn(async () => null)
+vi.mock('@/stores/dsAuditStore', () => ({ healthAfterTurn: (...a) => health(...a) }))
+const noted = vi.fn(async () => 'line1')
+const closed = vi.fn()
+vi.mock('@/stores/reuseLineStore', () => ({ noteReuseLeft: (...a) => noted(...a), closeReuseLine: (...a) => closed(...a) }))
 const lint = { triggerLint: vi.fn() }
 vi.mock('@/stores/beautyLintStore', () => lint)
 let reads = true
@@ -95,6 +100,9 @@ beforeEach(() => {
   streams.length = 0; added.length = 0; aborting = []; finalMsg = null; streaming = false; userStop = false; handoffs = []; canDismiss = true; reads = true
   onStream = () => {}
   plugin.mockClear()
+  health.mockClear()
+  noted.mockClear()
+  closed.mockClear()
   for (const f of [...Object.values(R), lint.triggerLint]) f.mockReset()
   R.end.mockResolvedValue(null)
   R.picture.mockResolvedValue({ ok: true, base64: 'B64', mediaType: 'image/png', text: 'PIC TEXT' })
@@ -113,7 +121,7 @@ describe('SRS-15 AC-18 the review turn (FR-21.4, FR-21.9)', () => {
     finalMsg = { content: 'done', agentId: 'a', toolCalls: [] }
     await sendUserMessage('make a card')
     expect(R.begin).toHaveBeenCalledWith({ turnId: T(), conversationId: 'conv' })
-    expect(R.end).toHaveBeenCalledWith({ turnId: T(), outcome: 'done', userStopped: false, directorId: 'a', directorCanDismiss: true })
+    expect(R.end).toHaveBeenCalledWith({ turnId: T(), outcome: 'done', userStopped: false, directorId: 'a', directorCanDismiss: true, health: [] })
     expect(added.map((m) => m.role)).toEqual(['user', 'assistant', 'system', 'assistant'])
     expect(added[2]).toMatchObject({ role: 'system', content: 'REVIEW TEXT', hidden: true, beautyReview: true, reviewCount: 2 })
     expect(added[0].beautyReview).toBeUndefined()
@@ -128,11 +136,21 @@ describe('SRS-15 AC-18 the review turn (FR-21.4, FR-21.9)', () => {
     expect(R.end).toHaveBeenCalledTimes(1) // and never decides again (G_NO_CHAIN by structure)
   })
 
+  it('SRS-25 AC-15 (FR-6.5): the new health findings are asked for before the review is decided, and once more after it', async () => {
+    health.mockResolvedValueOnce({ send: ['H'] })
+    R.end.mockResolvedValueOnce(REVIEW)
+    await sendUserMessage('make a card')
+    expect(health.mock.calls.map(([a]) => a.turnId)).toEqual([T(), T()])
+    expect(R.end.mock.calls[0][0].health).toEqual(['H'])
+    expect(health.mock.invocationCallOrder[0]).toBeLessThan(R.end.mock.invocationCallOrder[0])
+  })
+
   it('SRS-15 AC-18: TURN_BEGIN carries the same rootTurnId for both turns', async () => {
     R.end.mockResolvedValueOnce(REVIEW)
     await sendUserMessage('make a card')
     expect(begins()).toMatchObject([{ turnId: T(), rootTurnId: `s:${T()}` }, { turnId: T() + 1, rootTurnId: `s:${T()}`, review: true }])
     expect(begins()[0].review).toBeUndefined()
+    expect(begins()[0].health).toBe(true) // SRS-25 AC-15 (FR-6.7)
   })
 
   it('SRS-15 AC-18: the review runs on the level and model of the user message, although the picker went back to Low', async () => {
@@ -376,5 +394,41 @@ describe('SRS-20 FR-8.5: every way a turn ends makes the title when it is due', 
     await vi.advanceTimersByTimeAsync(1000)
     vi.useRealTimers()
     expect(titles).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('SRS-25 repair: the turn and the design system check', () => {
+  const never = () => new Promise(() => {})
+
+  it.each([
+    ['Stop', () => { userStop = true }],
+    ['an error', () => { finalMsg = { content: '', error: 'boom', agentId: 'a' } }],
+    ['an agent that cannot dismiss', () => { canDismiss = false }],
+  ])('SRS-25 AC-15: after %s the turn does not wait for the check', async (_n, setup) => {
+    setup()
+    health.mockImplementationOnce(never)
+    await sendUserMessage('x')
+    expect(health).toHaveBeenCalledTimes(1)
+    expect(R.end).toHaveBeenCalledWith(expect.objectContaining({ health: [] }))
+  })
+
+  it('SRS-25 AC-15: the Reuse line and the page lint come before the wait, once', async () => {
+    let release
+    health.mockImplementationOnce(({ onWait }) => { onWait(); return new Promise((r) => { release = r }) })
+    const sent = sendUserMessage('x')
+    await vi.waitFor(() => expect(noted).toHaveBeenCalledTimes(1))
+    expect(lint.triggerLint).toHaveBeenCalled()
+    expect(R.end).not.toHaveBeenCalled()
+    release(null)
+    await sent
+    expect(noted).toHaveBeenCalledTimes(1)
+  })
+
+  it('SRS-25 AC-15: a review after the wait moves the line to its own reply', async () => {
+    health.mockImplementationOnce(async ({ onWait }) => { onWait(); return { send: ['H'] } })
+    R.end.mockResolvedValueOnce(REVIEW)
+    await sendUserMessage('x')
+    expect(noted).toHaveBeenCalledTimes(2)
+    expect(closed).toHaveBeenCalledWith('line1')
   })
 })

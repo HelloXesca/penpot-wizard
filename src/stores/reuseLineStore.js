@@ -36,7 +36,7 @@ function lastReply() {
   return null;
 }
 
-/** After a turn that ended well. Any failure means no line. */
+/** After a turn that ended well. Any failure means no line; returns the id of the message that got one. */
 export async function noteReuseLeft({ conversationId }) {
   try {
     if (isStandaloneMode) return;
@@ -55,7 +55,9 @@ export async function noteReuseLeft({ conversationId }) {
     const left = reuseLeft(reply.findings, {
       v2: $guardrailsV2.get(), ignored: effectiveIgnored(file.ignored, reply.findings, pageId), dismissed: file.dismissed, context,
     });
-    if (left.length && $activeConversationId.get() === conversationId) $reuseLines.set({ ...$reuseLines.get(), [message.id]: { count: left.length, keys: left.map((f) => f.key), closed: false } });
+    if (!left.length || $activeConversationId.get() !== conversationId) return;
+    $reuseLines.set({ ...$reuseLines.get(), [message.id]: { count: left.length, keys: left.map((f) => f.key), closed: false } });
+    return message.id;
   } catch {
     // the line is a help only
   }

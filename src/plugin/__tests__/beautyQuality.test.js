@@ -284,8 +284,8 @@ describe('SRS-17 FR-1.1 registration', () => {
   })
   it('SRS-17 FR-12.1: the rule table and the registry agree', () => {
     for (const r of BEAUTY_RULES) {
-      expect(['beauty', 'quality', 'reuse']).toContain(r.group)
-      expect(r.id.startsWith({ quality: 'Q-', reuse: 'R-', beauty: 'B-' }[r.group]), r.id).toBe(true)
+      expect(['beauty', 'quality', 'reuse', 'health']).toContain(r.group)
+      expect(r.id.startsWith({ quality: 'Q-', reuse: 'R-', beauty: 'B-', health: 'H-' }[r.group]), r.id).toBe(true)
     }
     const tableQ = BEAUTY_RULES.filter((r) => r.group === 'quality')
     expect(tableQ.map((r) => r.id)).toEqual(RULE_IDS.filter((id) => id.startsWith('Q-')))

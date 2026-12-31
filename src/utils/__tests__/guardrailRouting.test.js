@@ -5,6 +5,7 @@ import { ORDER } from '../judgeBlock';
 import {
   LEVEL_WORD, JUDGE_CHANNEL_ROUTE, lintLevel, outcomeLevel, routedLevel, typeOk, ruleActive, routeDraw, routeRequest,
   routeEnd, routeShow, routes, opinionGate, ruleRuns, lintRuleIds, lintWanted, showListEnabled, showWanted, rulesOffNames, askSet, endJudgeWanted,
+  healthRuleIds, healthWanted, healthSends,
 } from '../guardrailRouting';
 
 const D = emptyGuardrailsV2();
@@ -147,7 +148,8 @@ describe('SRS-20 AC-7 gate and run sets', () => {
     expect(endJudgeWanted(end)).toBe(true);
   });
   it('SRS-20 AC-7 lintRuleIds: defaults run every lint rule except B-10T, Lint off gives none', () => {
-    const lint = GUARDRAIL_RULES.filter((r) => r.type === 'lint').map((r) => r.id);
+    // SRS-25 FR-6.1: the health rules have their own run
+    const lint = GUARDRAIL_RULES.filter((r) => r.type === 'lint' && r.topic !== 'design-system').map((r) => r.id);
     expect(lintRuleIds(D)).toEqual(lint.filter((id) => id !== 'B-10T'));
     expect(lintRuleIds(withTypeOn(D, 'lint', false))).toEqual([]);
     expect(rulesOffNames(D, 'lint')).toEqual(['Rule of thirds']);
@@ -180,5 +182,31 @@ describe('SRS-24 AC-16 Show me keeps a rule on', () => {
     expect(showWanted(withTypeOn(D, 'lint', false), 'lint')).toBe(false);
     expect(showWanted(withTypeOn(D, 'lint', false), 'opinion')).toBe(true);
     expect(routeShow(D, 'J:overlap', 'warning')).toBe(false);
+  });
+});
+
+describe('SRS-25 AC-15 the health rules and the routing', () => {
+  const HEALTH = ['H-1', 'H-3', 'H-4', 'H-6', 'H-8', 'H-10'];
+
+  it('AC-15 (FR-6.1): the page lint and beauty-check get no health rule', () => {
+    for (const id of HEALTH) expect(lintRuleIds(D)).not.toContain(id);
+    expect(lintWanted(sw(D, 'H-4', 'warning', 'end', true), ['end'])).toBe(false);
+    expect(rulesOffNames(sw(sw(D, 'H-4', 'warning', 'show', false), 'H-4', 'warning', 'send', false), 'lint')).toEqual(['Rule of thirds']);
+  });
+
+  it('AC-15: with Lint off no health rule runs after a turn', () => {
+    expect(healthRuleIds(D)).toEqual(HEALTH);
+    expect(healthWanted(D)).toBe(true);
+    expect(healthRuleIds(withTypeOn(D, 'lint', false))).toEqual([]);
+    expect(healthWanted(withTypeOn(D, 'lint', false))).toBe(false);
+    expect(healthRuleIds(sw(sw(D, 'H-6', 'warning', 'show', false), 'H-6', 'warning', 'send', false))).not.toContain('H-6');
+  });
+
+  it('AC-15: H-1 and H-3 are not sent with their Send switch on', () => {
+    for (const id of ['H-1', 'H-3']) expect(healthSends(sw(D, id, 'warning', 'send', true), id, 'warning'), id).toBe(false);
+    expect(healthSends(D, 'H-4', 'warning')).toBe(true);
+    expect(healthSends(D, 'H-4', 'hint')).toBe(false);
+    expect(healthSends(sw(D, 'H-6', 'warning', 'send', false), 'H-6', 'warning')).toBe(false);
+    expect(healthSends(withTypeOn(D, 'lint', false), 'H-4', 'warning')).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10.js'
 import { dispatchClientQuery } from '../dispatch.js'
 import { ClientQueryType as T } from '../../types/types.js'
+import { takeDsBaseline, resetDsBaseline, forgetDsReads } from '../dsReads.js'
 
 afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks() })
 
@@ -236,5 +237,164 @@ describe('READ_DS on large files', () => {
     const r = await s.read({ part: 'places', workMs: 1000 })
     expect(r.items).toHaveLength(6)
     expect(lists).toEqual({ page: 1, board: 1 + 1 }) // the board once for itself and once as a child of its page
+  })
+})
+
+describe('READ_DS extras and baseline', () => {
+  function assets() {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'COMPONENTS')
+    s.component(s.inside(board, 'board', 'Card'))
+    const lib = s.f.penpot.library.local
+    lib.createColor()
+    lib.createTypography()
+    lib.tokens.addSet({ name: 'primitives', active: true }).addToken({ type: 'color', name: 'color.a', value: '#000000' })
+    return s
+  }
+  // the order in which the parts are read, by what each one asks first
+  function logReads(s, log, slow = () => {}) {
+    const lib = s.f.penpot.library.local
+    const file = s.f.penpot.currentFile
+    const spy = (object, key, name, access) => {
+      const real = access ? Object.getOwnPropertyDescriptor(object, key).get : object[key]
+      const wrapped = function (...args) { log.push(name); slow(name); return real.apply(this, args) }
+      vi.spyOn(object, key, ...(access ? [access] : [])).mockImplementation(wrapped)
+    }
+    spy(lib, 'components', 'names', 'get')
+    spy(lib.tokens, 'themes', 'tokens', 'get')
+    spy(file, 'validate', 'validate')
+    spy(file, 'getSharedPluginData', 'places')
+  }
+
+  it('AC-15 (FR-6.7): the baseline is read in the order names, tokens, validate, places', async () => {
+    const s = assets()
+    const log = []
+    logReads(s, log)
+    takeDsBaseline()
+    expect([...new Set(log)]).toEqual(['names', 'tokens', 'validate', 'places'])
+    const r = await s.read({ part: 'baseline' })
+    expect(r).toMatchObject({ taken: true, complete: true })
+    expect(r.names.parts.components.items.map((c) => c.name)).toEqual(['Card'])
+    expect(r.names.parts.colors.items).toHaveLength(1)
+    expect(r.tokens.sets[0].tokens).toHaveLength(1)
+    expect(r.extras.typographies).toHaveLength(1)
+    expect(r.errors).toEqual([])
+    expect(r.places.items).toHaveLength(1)
+    expect(r.home.pages.length).toBeGreaterThan(0)
+  })
+
+  it('AC-15: at the time limit it stops and says it is not complete', async () => {
+    const s = assets()
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const log = []
+    logReads(s, log, (name) => { if (name === 'validate') now += 400 })
+    takeDsBaseline(300)
+    expect(log).not.toContain('places')
+    const r = await s.read({ part: 'baseline' })
+    expect(r).toMatchObject({ taken: true, complete: false, ms: 400 })
+    expect(r.places).toBeUndefined()
+  })
+
+  it('AC-15: a failing read gives no baseline and breaks nothing', async () => {
+    const s = assets()
+    vi.spyOn(s.f.penpot.currentFile, 'validate').mockImplementation(() => { throw new Error('boom') })
+    expect(() => takeDsBaseline()).not.toThrow()
+    expect(await s.read({ part: 'baseline' })).toEqual({ taken: false })
+  })
+
+  it('AC-15: it leaves the panel\'s own steps as they were', async () => {
+    const s = assets()
+    const board = s.on(s.p1.id, 'board', 'More')
+    s.component(s.inside(board, 'board', 'Chip'))
+    resetDsBaseline()
+    const first = await s.read({ part: 'places', from: 0, workMs: 0 })
+    expect(first.next).toBe(1)
+    takeDsBaseline()
+    const second = await s.read({ part: 'places', from: 1, workMs: 1000 })
+    expect(second.items.map((i) => i.name)).toEqual(['Chip'])
+    expect(second.tops.map((t) => t.name)).toEqual(['More'])
+  })
+
+  it('FR-6.2: extras give the variant error and the fields of a text style', async () => {
+    const s = assets()
+    const lib = s.f.penpot.library.local
+    lib.components[0].variantError = 'Invalid name'
+    const r = await s.read({ part: 'extras' })
+    expect(r.variantErrors).toEqual([{ id: lib.components[0].id, error: 'Invalid name' }])
+    expect(r.typographies).toEqual([{ id: lib.typographies[0].id, fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: null }])
+    expect(r.connected).toEqual([])
+  })
+})
+
+describe('READ_DS repair', () => {
+  function two() {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'COMPONENTS')
+    for (const name of ['A', 'B']) s.component(s.inside(board, 'board', name))
+    return s
+  }
+
+  it('AC-9 (FR-4.5): the layer limit ends a step at the same component, however much time is left', async () => {
+    const s = two()
+    const r = await s.read({ part: 'places', from: 0, workMs: 1000, limit: 1 })
+    expect(r.items.map((i) => i.name)).toEqual(['A'])
+    expect(r.next).toBe(1)
+  })
+
+  it('NFR-1: a release, or the limit, lets go of what a run kept', async () => {
+    for (const end of [{ part: 'release', by: 'audit' }, { part: 'places', by: 'audit', from: 1, limit: 1 }]) {
+      const s = two()
+      await s.read({ part: 'places', by: 'audit', from: 0, workMs: 0 })
+      await s.read(end)
+      // a run that starts over sends the board again
+      const again = await s.read({ part: 'places', by: 'audit', from: 1, workMs: 1000 })
+      expect(again.tops.map((t) => t.name)).toContain('COMPONENTS')
+    }
+  })
+
+  it('AC-15: another file drops the baseline', async () => {
+    const s = two()
+    takeDsBaseline(10000)
+    forgetDsReads()
+    expect(await s.read({ part: 'baseline' })).toEqual({ taken: false })
+  })
+
+  it('AC-15 (FR-6.7): validate is left out when too little of the time is left, and the baseline is not complete', async () => {
+    const s = two()
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const validate = vi.spyOn(s.f.penpot.currentFile, 'validate')
+    const real = Object.getOwnPropertyDescriptor(s.f.penpot.library.local, 'components').get
+    vi.spyOn(s.f.penpot.library.local, 'components', 'get').mockImplementationOnce(function () { now += 200; return real.call(this) })
+    takeDsBaseline(300)
+    expect(validate).not.toHaveBeenCalled()
+    const r = await s.read({ part: 'baseline' })
+    expect(r).toMatchObject({ taken: true, complete: false })
+    expect(r.places.items).toHaveLength(2)
+  })
+
+  it('AC-15 (NFR-1): a baseline whose time ran out before the last page is not complete', async () => {
+    const s = two()
+    const times = []
+    vi.spyOn(Date, 'now').mockImplementation(() => times.shift() ?? 0)
+    const file = s.f.penpot.currentFile
+    const real = file.getSharedPluginData
+    // the step of the pages sees its time used after the first page
+    vi.spyOn(file, 'getSharedPluginData').mockImplementation((...args) => { times.push(0, 1000); return real.apply(file, args) })
+    takeDsBaseline(300)
+    const r = await s.read({ part: 'baseline' })
+    expect(r.home.next).toBe(1)
+    expect(r.places.next).toBeNull()
+    expect(r).toMatchObject({ taken: true, complete: false })
+  })
+
+  it('AC-15: a baseline with a cut list is not complete', async () => {
+    const s = two()
+    for (let i = 0; i <= 20000; i++) s.f.penpot.library.local.createColor()
+    takeDsBaseline(100000)
+    const r = await s.read({ part: 'baseline' })
+    expect(r.names.truncated).toContain('colors')
+    expect(r.complete).toBe(false)
   })
 })

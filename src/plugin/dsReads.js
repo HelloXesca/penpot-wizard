@@ -1,9 +1,10 @@
 // SRS-25 FR-1: what the panel needs to say where the components belong. Reads only, and nothing is decided
 // here but what kind each child is: the rule of §4 runs in the panel. The components are read in short steps
 // that the panel asks for, so the plugin needs no timer.
-import { findShapeAnywhere, ok, pagesOf, pp } from './api10/common';
+import { connectedLibraries, findShapeAnywhere, ok, pagesOf, pp } from './api10/common';
 import { allComponents } from './api10/components';
-import { readHead } from './projectAssets';
+import { handleGetTokensSets } from './drawHandlers/tokenHandlers';
+import { readHead, readLibraryParts } from './projectAssets';
 import { DS_HOME_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 
 const MAX_PAGES = 100;
@@ -11,6 +12,7 @@ const MAX_BOARDS = 200;
 const MAX_CHILDREN = 2000;
 const NAMED = /^\s*(components|documentation|design system)\s*$/i;
 let reading = null; // the list and the top layers already sent, kept between the steps
+const readings = {}; // one per caller: the panel, the audit and the baseline can be between steps at once
 
 // asked once per layer: its board and its page both count it
 const isUnit = (s) => (reading.kinds[s.id] ??= !!(s.isVariantContainer?.() || s.isComponentMainInstance?.()));
@@ -84,16 +86,18 @@ function itemOf(c, tops) {
   return item;
 }
 
-function places({ from, workMs = 12 }) {
-  if (!from || !reading) reading = { all: allComponents(pp().library.local), entries: new Map(), kinds: {}, layers: 0 };
+function places({ from, workMs = 12, by, limit = Infinity }) {
+  reading = (from && readings[by]) || { all: allComponents(pp().library.local), entries: new Map(), kinds: {}, layers: 0 };
   const { all } = reading;
   const items = [];
   const tops = [];
   const start = Date.now();
   let next = from || 0;
-  while (next < all.length && (!items.length || Date.now() - start < workMs)) items.push(itemOf(all[next++], tops));
+  // FR-4.5: the limit is a count of layers, tested after each component, so that no timing changes where a run ends
+  while (next < all.length && (!items.length || (reading.layers < limit && Date.now() - start < workMs))) items.push(itemOf(all[next++], tops));
   const payload = { items, tops, next: next < all.length ? next : null, layers: reading.layers };
-  if (payload.next === null) reading = null;
+  readings[by] = payload.next === null || reading.layers >= limit ? null : reading;
+  reading = null;
   return ok('', payload);
 }
 
@@ -134,7 +138,73 @@ function where({ ids }) {
   }) });
 }
 
-const PARTS = { home, open, places, where };
+// what the audit needs beyond the names (FR-6.2): variant errors, the fields of the text styles, the libraries
+function extras() {
+  const lib = pp().library.local;
+  return {
+    variantErrors: allComponents(lib).filter((c) => c.variantError).map((c) => ({ id: c.id, error: c.variantError })),
+    typographies: Array.from(lib.typographies, (t) => ({
+      id: t.id, fontWeight: t.fontWeight, fontStyle: t.fontStyle, lineHeight: t.lineHeight, letterSpacing: t.letterSpacing, textTransform: t.textTransform,
+    })),
+    connected: connectedLibraries().map((l) => l.name),
+  };
+}
+
+// FR-6.7: what the system was before the agent's first asset write. One read in one go, cheapest first, and no
+// part is started after the limit.
+let baseline = null;
+export const resetDsBaseline = () => { baseline = null; };
+
+/** Another file: nothing that was read says anything about it. */
+export function forgetDsReads() {
+  Object.keys(readings).forEach((by) => delete readings[by]);
+  resetDsBaseline();
+}
+
+// Penpot's validate() reads the whole file in one call (418 ms the first time on a large one)
+const VALIDATE_REST_MS = 150;
+
+export function takeDsBaseline(maxMs = 300, onStep) {
+  const start = Date.now();
+  const b = {};
+  const steps = [
+    ['names', () => { b.names = readLibraryParts(pp().library.local); }],
+    ['tokens', () => { b.tokens = handleGetTokensSets().payload; }],
+    ['extras', () => { b.extras = extras(); }],
+    // it cannot be cut, so it does not start with little time left
+    ['validate', () => {
+      if (maxMs - (Date.now() - start) < VALIDATE_REST_MS) return;
+      b.errors = Array.from(pp().currentFile.validate() ?? [], ({ code, shapeId }) => ({ code, shapeId }));
+    }],
+    ['home', () => { b.home = home({ workMs: maxMs - (Date.now() - start) }).payload; }],
+    ['places', () => {
+      b.places = places({ workMs: maxMs - (Date.now() - start), by: 'baseline' }).payload;
+      delete readings.baseline; // it is never continued
+    }],
+  ];
+  try {
+    for (const [name, step] of steps) {
+      if (Date.now() - start >= maxMs) continue;
+      const at = Date.now();
+      step();
+      onStep?.(name, Date.now() - at); // the T-5 trial of the test build
+    }
+    b.complete = !!b.errors && b.home?.next === null && b.places?.next === null && !b.names.truncated.length && !!b.tokens.sets
+      && !Object.values(b.names.parts).some((p) => p.error);
+    b.ms = Date.now() - start;
+    baseline = b;
+  } catch {
+    baseline = null;
+  }
+}
+
+// the audit was stopped between two steps
+function release({ by }) {
+  delete readings[by];
+  return ok('', {});
+}
+
+const PARTS = { home, open, places, where, release, extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
 
 // only the panel sends this: a missing file or component throws, and the gate answers with the error
 export const handleReadDs = (payload) => PARTS[payload.part](payload);

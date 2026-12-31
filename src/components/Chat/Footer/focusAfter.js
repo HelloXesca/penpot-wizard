@@ -30,7 +30,8 @@ export function focusAfterRemoval(el, { heading = false } = {}) {
     if (kept && !(heading && (active === document.body || active.dataset.fix !== undefined))) return
     let to = kept ? el : null
     for (let i = 0; !to?.isConnected && i < order.length; i += 1) to = order[i]?.()
-    if (!to?.isConnected) to = dialog?.querySelector('button, input')
+    // a report names its own place: the first button of the panel is a view tab
+    if (!to?.isConnected) to = dialog?.querySelector('[data-focus-home]') ?? dialog?.querySelector('button, input')
     if (to?.matches('li')) to.tabIndex = -1
     to?.focus()
   })

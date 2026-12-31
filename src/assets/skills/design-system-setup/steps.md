@@ -6,6 +6,7 @@
 - Example library styles
 - Example tokens
 - Scale sizes
+- Light and dark
 - Documentation board
 
 ## Call plan
@@ -61,6 +62,12 @@ Radii are applied with the attribute names `r1` to `r4` in `apply-tokens`; shado
 - Spacing: base 4, steps 4, 8, 12, 16, 20, 24, 32, 40, 48, 64.
 - Radii (`borderRadius` tokens): none, sm 4, md 8, lg 12, xl 16, full 9999.
 - Elevation (`shadow` tokens): 3 to 5 levels (none, sm, md, lg, xl), each with a y-offset and blur growing together.
+
+## Light and dark
+
+- Make the set `primitives`, and one set of role tokens per mode (`light`, `dark`) with the same role names and different values; with one mode, one set `roles`.
+- Make a theme group `mode` with the themes `light` and `dark`, each holding `primitives` and its role set. Switch with `activate-token-theme` (Designer).
+- Check every role pair in both modes (see the `accessible-contrast` skill if it is available).
 
 ## Documentation board
 

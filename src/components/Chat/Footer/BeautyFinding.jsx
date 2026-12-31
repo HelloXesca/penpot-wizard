@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useId } from 'react'
+import { useState, useRef, useEffect, useId, useContext } from 'react'
 import { ExclamationCircleIcon, ExclamationTriangleIcon, LightBulbIcon, EyeIcon } from '@heroicons/react/24/outline'
 import { ruleName } from '@/utils/beautyRulesInfo'
 import { effectOf, IMPACT_TEXT } from '@/assets/findingTexts'
@@ -7,13 +7,17 @@ import { showFinding, ignoreFinding, restoreIgnored, restoreDismissed } from '@/
 import { focusAfterRemoval } from './focusAfter'
 import FixButton from './FixButton'
 import { requestDraft } from '@/stores/messageDraftStore'
-import { $beautyPage } from '@/stores/beautyLintStore'
+import { ShowNotice, useOpenPageId } from './findingContext'
 import { $isStreaming } from '@/stores/streamingMessageStore'
 import { useStore } from '@nanostores/react'
 import { singleFixRequest } from '@/utils/beautySuggestions'
-import { isReuseRule } from '@/utils/beautyRulesInfo'
+import { asksAgent, isReuseRule } from '@/utils/beautyRulesInfo'
+import { askHealth } from './askHealth'
 import { assetLabel } from '@/utils/reuseIgnore'
 import styles from './BeautyRow.module.css'
+
+// a message of the health rules ends with a full stop already
+const bare = (s) => String(s ?? '').replace(/\.$/, '')
 
 const ALL_ACTIONS = { show: true, ignore: true, restore: true }
 
@@ -30,7 +34,8 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
   const item = useRef(null)
   const titleId = useId()
   const name = finding.name ?? ruleName(finding)
-  const page = useStore($beautyPage)
+  const openPageId = useOpenPageId()
+  const notify = useContext(ShowNotice)
   const streaming = useStore($isStreaming)
   const { subject, action } = finding
   // SRS-26 FR-2.4: a finding about a library asset shows the library and the asset's folder, not a layer path
@@ -38,7 +43,7 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
     ? [subject.libraryName, ...String(subject.path ?? '').split('/').map((p) => p.trim()).filter(Boolean)].join(' \u203a ')
     : (finding.owner?.path ?? []).join(' \u203a ')
   const canShow = !subject || (subject.assetType === 'component' && !!subject.mainId)
-  const otherPage = subject?.mainPageId && page.pageId && subject.mainPageId !== page.pageId
+  const otherPage = subject?.mainPageId && openPageId && subject.mainPageId !== openPageId
   const showReason = otherPage ? `Open page ${subject.mainPageName} to show this.` : null
   const layerName = finding.shapes?.[0]?.name
   const level = finding.shownLevel ?? finding.level // SRS-24 FR-6.7: a confirmed hint is listed as a Warning
@@ -50,7 +55,8 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
         : [LightBulbIcon, 'Hint', styles.hintIcon]
   const source = finding.opinion ? 'Opinion, can be wrong'
     : finding.confirmed ? 'Measured. An AI review noticed it too.' : 'Measured'
-  const show = () => showFinding(finding, onNotice ? { notify: onNotice } : undefined)
+  const tell = onNotice ?? notify
+  const show = () => showFinding(finding, tell ? { notify: tell } : undefined)
 
   useEffect(() => {
     if (asking) firstChoice.current?.focus()
@@ -84,10 +90,10 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
         {finding.copies > 1 && <span className={styles.note}>in {finding.copies} copies</span>}
       </div>
       <div className={styles.path} title={path}><bdi>{path}</bdi></div>
-      <p className={styles.findingText}><b>What:</b> {finding.message}.{finding.also?.map((s) => ` ${s}.`).join('')}</p>
+      <p className={styles.findingText}><b>What:</b> {bare(finding.message)}.{finding.also?.map((s) => ` ${s}.`).join('')}</p>
       {effect && <p className={styles.findingText}><b>Why it matters:</b> {effect}</p>}
       {finding.impact && <p className={styles.findingText}><b>Impact:</b> {IMPACT_TEXT[finding.impact]}.</p>}
-      {finding.fix?.text && <p className={styles.findingText}><b>Try:</b> {finding.fix.text}.</p>}
+      {finding.fix?.text && <p className={styles.findingText}><b>Try:</b> {bare(finding.fix.text)}.</p>}
       {!judgement && !hideSource && <p className={styles.note}><span className={styles.visuallyHidden}>Source: </span>{source}</p>}
       {finding.stale && !hideStale && <span className={styles.tag}>May be out of date</span>}
       {finding.unconfirmed && <span className={styles.tag}>{REVIEW.unconfirmed}</span>}
@@ -100,8 +106,8 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
         {mode === 'open' && !asking && (
           <>
             {action && !action.unavailable && <FixButton action={action} item={item} layerName={layerName} />}
-            {(action?.unavailable || (!action && isReuseRule(finding.rule))) && (
-              <button type="button" className={styles.smallButton} aria-disabled={streaming} title={streaming ? 'Wait for the agent to finish' : undefined} aria-label={`Ask the agent about ${name}`} onClick={() => { if (!streaming) requestDraft(singleFixRequest(finding)) }}>
+            {(action?.unavailable || (!action && (isReuseRule(finding.rule) || asksAgent(finding)))) && (
+              <button type="button" className={styles.smallButton} aria-disabled={streaming} title={streaming ? 'Wait for the agent to finish' : undefined} aria-label={`Ask the agent about ${name}`} onClick={() => { if (streaming) return; if (asksAgent(finding)) askHealth(finding, tell); else requestDraft(singleFixRequest(finding)) }}>
                 Ask the agent
               </button>
             )}
