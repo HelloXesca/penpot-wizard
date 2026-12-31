@@ -315,6 +315,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
       rootTurnId: rootTurnIdFor(review ? review.rootTurnId : turnId),
       ...(review ? { review: true } : {}),
       label: role === 'user' ? String(text ?? '').slice(0, 60) : '',
+      health: false, // SRS-25 FR-6.7
     });
     if (snapshot?.invoked) turn.skill = snapshot.invoked.name;
     const outcome = await streamTurn(role, text, hidden, turn);

@@ -1,9 +1,10 @@
 // SRS-25 FR-1: what the panel needs to say where the components belong. Reads only, and nothing is decided
 // here but what kind each child is: the rule of §4 runs in the panel. The components are read in short steps
 // that the panel asks for, so the plugin needs no timer.
-import { findShapeAnywhere, ok, pagesOf, pp } from './api10/common';
+import { connectedLibraries, findShapeAnywhere, ok, pagesOf, pp } from './api10/common';
 import { allComponents } from './api10/components';
-import { readHead } from './projectAssets';
+import { handleGetTokensSets } from './drawHandlers/tokenHandlers';
+import { readHead, readLibraryParts } from './projectAssets';
 import { DS_HOME_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 
 const MAX_PAGES = 100;
@@ -120,7 +121,50 @@ function where({ id }) {
   return ok('', { id: top.id, pageId: findShapeAnywhere(top.id).page.id });
 }
 
-const PARTS = { home, places, where };
+// what the audit needs beyond the names (FR-6.2): variant errors, the fields of the text styles, the libraries
+function extras() {
+  const lib = pp().library.local;
+  return {
+    variantErrors: allComponents(lib).filter((c) => c.variantError).map((c) => ({ id: c.id, error: c.variantError })),
+    typographies: Array.from(lib.typographies, (t) => ({
+      id: t.id, fontWeight: t.fontWeight, fontStyle: t.fontStyle, lineHeight: t.lineHeight, letterSpacing: t.letterSpacing, textTransform: t.textTransform,
+    })),
+    connected: connectedLibraries().map((l) => l.name),
+  };
+}
+
+// FR-6.7: what the system was before the agent's first asset write. One read in one go, cheapest first, and no
+// part is started after the limit.
+let baseline = null;
+export const resetDsBaseline = () => { baseline = null; };
+
+export function takeDsBaseline(maxMs = 300) {
+  const start = Date.now();
+  const b = {};
+  const steps = [
+    () => { b.names = readLibraryParts(pp().library.local); },
+    () => { b.tokens = handleGetTokensSets().payload; },
+    () => { b.extras = extras(); },
+    () => { b.errors = Array.from(pp().currentFile.validate() ?? [], ({ code, hint, shapeId, pageId }) => ({ code, hint, shapeId, pageId })); },
+    () => { b.home = home().payload; },
+    () => {
+      const kept = reading; // the panel can be in the middle of its own steps
+      b.places = places({ workMs: maxMs - (Date.now() - start) }).payload;
+      reading = kept;
+    },
+  ];
+  try {
+    for (const step of steps) if (Date.now() - start < maxMs) step();
+    b.complete = b.places?.next === null && !b.names.truncated.length && !!b.tokens.sets
+      && !Object.values(b.names.parts).some((p) => p.error);
+    b.ms = Date.now() - start;
+    baseline = b;
+  } catch {
+    baseline = null;
+  }
+}
+
+const PARTS = { home, places, where, extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
 
 // only the panel sends this: a missing file or component throws, and the gate answers with the error
 export const handleReadDs = (payload) => PARTS[payload.part](payload);

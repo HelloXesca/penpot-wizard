@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10.js'
 import { dispatchClientQuery } from '../dispatch.js'
 import { ClientQueryType as T } from '../../types/types.js'
+import { takeDsBaseline, resetDsBaseline } from '../dsReads.js'
 
 afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks() })
 
@@ -199,5 +200,92 @@ describe('READ_DS on large files', () => {
     Object.defineProperty(s.f.record(other), 'isMain', { get: () => (asked += 1, true) })
     await s.read({ part: 'places', workMs: 1000 })
     expect(asked).toBe(1)
+  })
+})
+
+describe('READ_DS extras and baseline', () => {
+  function assets() {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'COMPONENTS')
+    s.component(s.inside(board, 'board', 'Card'))
+    const lib = s.f.penpot.library.local
+    lib.createColor()
+    lib.createTypography()
+    lib.tokens.addSet({ name: 'primitives', active: true }).addToken({ type: 'color', name: 'color.a', value: '#000000' })
+    return s
+  }
+  // the order in which the parts are read, by what each one asks first
+  function logReads(s, log, slow = () => {}) {
+    const lib = s.f.penpot.library.local
+    const file = s.f.penpot.currentFile
+    const spy = (object, key, name, access) => {
+      const real = access ? Object.getOwnPropertyDescriptor(object, key).get : object[key]
+      const wrapped = function (...args) { log.push(name); slow(name); return real.apply(this, args) }
+      vi.spyOn(object, key, ...(access ? [access] : [])).mockImplementation(wrapped)
+    }
+    spy(lib, 'components', 'names', 'get')
+    spy(lib.tokens, 'themes', 'tokens', 'get')
+    spy(file, 'validate', 'validate')
+    spy(file, 'getSharedPluginData', 'places')
+  }
+
+  it('AC-15 (FR-6.7): the baseline is read in the order names, tokens, validate, places', async () => {
+    const s = assets()
+    const log = []
+    logReads(s, log)
+    takeDsBaseline()
+    expect([...new Set(log)]).toEqual(['names', 'tokens', 'validate', 'places'])
+    const r = await s.read({ part: 'baseline' })
+    expect(r).toMatchObject({ taken: true, complete: true })
+    expect(r.names.parts.components.items.map((c) => c.name)).toEqual(['Card'])
+    expect(r.names.parts.colors.items).toHaveLength(1)
+    expect(r.tokens.sets[0].tokens).toHaveLength(1)
+    expect(r.extras.typographies).toHaveLength(1)
+    expect(r.errors).toEqual([])
+    expect(r.places.items).toHaveLength(1)
+    expect(r.home.pages.length).toBeGreaterThan(0)
+  })
+
+  it('AC-15: at the time limit it stops and says it is not complete', async () => {
+    const s = assets()
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const log = []
+    logReads(s, log, (name) => { if (name === 'validate') now += 400 })
+    takeDsBaseline(300)
+    expect(log).not.toContain('places')
+    const r = await s.read({ part: 'baseline' })
+    expect(r).toMatchObject({ taken: true, complete: false, ms: 400 })
+    expect(r.places).toBeUndefined()
+  })
+
+  it('AC-15: a failing read gives no baseline and breaks nothing', async () => {
+    const s = assets()
+    vi.spyOn(s.f.penpot.currentFile, 'validate').mockImplementation(() => { throw new Error('boom') })
+    expect(() => takeDsBaseline()).not.toThrow()
+    expect(await s.read({ part: 'baseline' })).toEqual({ taken: false })
+  })
+
+  it('AC-15: it leaves the panel\'s own steps as they were', async () => {
+    const s = assets()
+    const board = s.on(s.p1.id, 'board', 'More')
+    s.component(s.inside(board, 'board', 'Chip'))
+    resetDsBaseline()
+    const first = await s.read({ part: 'places', from: 0, workMs: 0 })
+    expect(first.next).toBe(1)
+    takeDsBaseline()
+    const second = await s.read({ part: 'places', from: 1, workMs: 1000 })
+    expect(second.items.map((i) => i.name)).toEqual(['Chip'])
+    expect(second.tops.map((t) => t.name)).toEqual(['More'])
+  })
+
+  it('FR-6.2: extras give the variant error and the fields of a text style', async () => {
+    const s = assets()
+    const lib = s.f.penpot.library.local
+    lib.components[0].variantError = 'Invalid name'
+    const r = await s.read({ part: 'extras' })
+    expect(r.variantErrors).toEqual([{ id: lib.components[0].id, error: 'Invalid name' }])
+    expect(r.typographies).toEqual([{ id: lib.typographies[0].id, fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: null }])
+    expect(r.connected).toEqual([])
   })
 })
