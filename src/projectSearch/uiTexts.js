@@ -22,7 +22,7 @@ export const PRIVACY_TEXTS = Object.freeze({
   button: 'Got it', // draft, owner's review
   // Settings only
   covered:
-    'In this version agents search the open file\u2019s components, colours, typographies and tokens. Connected libraries, screens and comments are not searched yet. The names of libraries connected to this file, or available to connect, are sent to your AI provider too.', // draft, owner's review
+    'Agents search the open file\u2019s components (with their notes), colours, typographies, tokens, screens (layer names and the text on them) and comments, also those written by other people, and the components, colours, typographies and tokens of connected libraries. The names of libraries available to connect are sent to your AI provider too.', // draft, owner's review
 });
 
 const capital = (name) => name.charAt(0).toUpperCase() + name.slice(1);
@@ -33,15 +33,24 @@ export const PROGRESS_TEXTS = Object.freeze({
     progress?.total
       ? `Indexing ${name}: ${progress.done} of ${progress.total} items. You can keep working.` // draft, owner's review
       : `Indexing ${name}. You can keep working.`, // draft, owner's review
+  pages: (name, progress) =>
+    progress?.total
+      ? `Indexing ${name}: page ${Math.min(progress.done + 1, progress.total)} of ${progress.total}. You can keep working.` // draft, owner's review
+      : `Indexing ${name}. You can keep working.`, // draft, owner's review
   failed: (name) => `${capital(name)} could not be indexed, so searches of it are incomplete.`, // draft, owner's review
   failedAgain: (name) => `${capital(name)} could not be indexed again, so searches of it may miss recent changes.`, // draft, owner's review
   retry: 'Try again', // draft, owner's review
   thisFile: 'this file', // draft, owner's review
+  thisScreens: 'the screens of this file', // draft, owner's review
 });
 
 /** The notices under a reply (FR-5.2, FR-5.3). */
 export const NOTICE_TEXTS = Object.freeze({
   partial: (names) => `This search may have missed recent changes in: ${names.join(', ')}.`, // draft, owner's review
+  lastChecked: (name, minutes) =>
+    `${name} was last checked ${minutes < 1 ? 'less than a minute' : `${minutes} minute${minutes === 1 ? '' : 's'}`} ago.`, // draft, owner's review
+  notRead: (names) => `Could not be read, so not searched: ${names.join(', ')}.`, // draft, owner's review
+  unreadYet: (names) => `Not searched yet, still being indexed: ${names.join(', ')}.`, // draft, owner's review
   unconnected: (names, total) => {
     if (total > names.length) {
       return `Not searched: ${names.join(', ')} and ${total - names.length} more (${total} libraries). Connect these libraries to make them searchable.`; // draft, owner's review

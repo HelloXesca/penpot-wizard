@@ -261,7 +261,9 @@ export async function handleGetAvailableLibraries(payload) {
     ...connected.map((l) => entry(l, true, available.get(l.id))),
     ...[...available.values()].filter((l) => !ids.has(l.id)).map((l) => entry(l, false, l)),
   ];
-  return ok(`Found ${libraries.length} shared librar${libraries.length === 1 ? 'y' : 'ies'}.`, { libraries });
+  // The panel's project index tells the files apart by this id (SRS-23 FR-2.4).
+  const file = payload?.namesOnly ? pp()?.currentFile?.id : undefined;
+  return ok(`Found ${libraries.length} shared librar${libraries.length === 1 ? 'y' : 'ies'}.`, { libraries, ...(file ? { file: { id: file } } : {}) });
 }
 
 export async function handleConnectLibrary(payload) {

@@ -6,7 +6,7 @@ import { hasInvisibleOrControl } from '@/skills/text';
 
 export const TYPE_FOLDERS = Object.freeze({ component: 'components', color: 'colors', typography: 'typography', token: 'tokens' });
 /** The parts the plugin reads, each with its folder. Results name a part by its folder. */
-export const PART_FOLDERS = Object.freeze({ components: 'components', colors: 'colors', typographies: 'typography', tokens: 'tokens' });
+export const PART_FOLDERS = Object.freeze({ components: 'components', colors: 'colors', typographies: 'typography', tokens: 'tokens', screens: 'pages', comments: 'comments' });
 export const UNTITLED = 'Untitled';
 
 const hex = (n) => `%${n.toString(16).toUpperCase().padStart(2, '0')}`;

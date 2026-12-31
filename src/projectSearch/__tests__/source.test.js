@@ -57,7 +57,7 @@ describe('SRS-23 step 3: the live reader', () => {
       return payload.only ? { success: true, payload: { file: { revn: 7 } } } : fileReply
     })
     const reader = createLiveReader({ send })
-    expect(reader.refs()).toEqual([{ key: 'project', kind: 'file', id: '', name: '' }])
+    expect(reader.refs().map((r) => r.key)).toEqual(['project', 'project#screens', 'project#comments'])
     expect(await reader.read(reader.refs()[0])).toMatchObject({ key: 'project', revn: 7 })
     expect(await reader.revn()).toEqual({ revn: 7, id: undefined })
     expect(await reader.lists()).toEqual({ connected: [{ id: 'a', name: 'A' }], notConnected: [{ id: 'b', name: 'B' }] })
@@ -71,5 +71,10 @@ describe('SRS-23 step 3: the live reader', () => {
       await expect(reader.lists()).rejects.toThrow()
       await expect(reader.read(reader.refs()[0])).rejects.toThrow()
     }
+  })
+
+  it('SRS-23 FR-2.4 the check passes on which file it answered about', async () => {
+    const send = async () => ({ success: true, payload: { file: { id: 'f2', name: 'F', revn: 1 }, connected: [], libraries: {} } })
+    expect(await createLiveReader({ send }).check({})).toEqual({ file: { id: 'f2' }, connected: [], libraries: {} })
   })
 })

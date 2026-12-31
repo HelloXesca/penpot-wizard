@@ -70,6 +70,9 @@ vi.mock('openai', () => ({
 }))
 
 const toPlugin = []
+// the connected library of a test, and whether its check never answers (SRS-23 FR-2.8)
+let connectedLibrary = null
+let checkHangs = false
 // the automatic review after a turn (SRS-15): only when a test asks for one
 let reviewDue = null
 vi.mock('@/stores/beautyReview', () => ({
@@ -79,12 +82,21 @@ vi.mock('@/stores/beautyReview', () => ({
 }))
 vi.mock('@/utils/guardrailPicture', () => ({ guardrailPictureFor: async () => ({}) }))
 vi.mock('@/utils/pluginUtils', () => ({
-  sendMessageToPlugin: vi.fn(async (type) => {
+  sendMessageToPlugin: vi.fn(async (type, payload) => {
     toPlugin.push(type)
+    if (type === 'READ_PROJECT_ASSETS' && payload?.part === 'check') {
+      if (checkHangs) return new Promise(() => {})
+      const connected = connectedLibrary ? [connectedLibrary] : []
+      const libraries = Object.fromEntries(connected.map((l) => [l.id, { source: { key: `lib:${l.id}`, kind: 'library', ...l, hash: 'h', parts: { components: { items: [] }, colors: { items: [] }, typographies: { items: [] }, tokens: { items: [] } } } }]))
+      return { success: true, payload: { connected, libraries } }
+    }
     if (type === 'READ_PROJECT_ASSETS') {
       return { success: true, payload: { file: { id: 'f', name: 'Checkout', revn: 1 }, parts: { components: { items: [] }, colors: { items: [{ id: 'c1', name: 'Accent', color: '#ff0000' }] }, typographies: { items: [] }, tokens: { items: [] } } } }
     }
-    if (type === 'GET_AVAILABLE_LIBRARIES') return { success: true, payload: { libraries: [{ id: 'l', name: 'Marketing Kit', connected: false }] } }
+    if (type === 'GET_AVAILABLE_LIBRARIES') {
+      const connected = connectedLibrary ? [{ ...connectedLibrary, connected: true }] : []
+      return { success: true, payload: { libraries: [...connected, { id: 'l', name: 'Marketing Kit', connected: false }] } }
+    }
     return { success: true }
   }),
 }))
@@ -184,5 +196,33 @@ describe('SRS-23 FR-1.4: turns that do not end in the user message', () => {
     expect(inSystem()).not.toContain('<project-assets')
     await sendUserMessage('next')
     expect(turn.lastSearch()).toBeNull()
+  })
+})
+
+describe('SRS-23 FR-2.8, D-11: the turn and the check of the libraries', () => {
+  beforeEach(async () => {
+    project.markPrivacyShown()
+    await vi.waitFor(() => expect(project.$projectIndex.get().sources[0].phase).toBe('clean'))
+    added.length = 0; sent.length = 0; calls.length = 0; finished = []; handoff = null; aborting = []
+  })
+
+  it('SRS-23 FR-2.8: the summary of the turn names the library that the check found', async () => {
+    connectedLibrary = { id: 'acme', name: 'Acme DS' }
+    await sendUserMessage('hello')
+    expect(newest()).toContain('Connected libraries: Acme DS')
+    connectedLibrary = null
+  })
+
+  it('SRS-23 AC-17(2): a check that never answers holds the turn for 1 s, then it starts', async () => {
+    connectedLibrary = { id: 'acme', name: 'Acme DS' }
+    checkHangs = true
+    const from = Date.now()
+    await sendUserMessage('slow')
+    expect(sent).toHaveLength(1)
+    expect(Date.now() - from).toBeGreaterThanOrEqual(900)
+    expect(added[0].content).toBe('slow')
+    expect(newest()).toContain('<project-assets status="partial">')
+    checkHangs = false
+    connectedLibrary = null
   })
 })

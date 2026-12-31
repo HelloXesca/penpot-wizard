@@ -129,7 +129,9 @@ async function checkpointBeforeScript() {
 }
 
 // SRS-23 FR-2.4: agents' writes (gate.js) and scripts mark the project index of the panel.
-setWriteNotifier((lists) => penpot.ui.sendMessage({ type: PluginMessageType.PROJECT_WRITE, payload: { lists } }));
+setWriteNotifier((lists, comments) =>
+  penpot.ui.sendMessage({ type: PluginMessageType.PROJECT_WRITE, payload: comments ? { comments } : { lists } })
+);
 
 penpot.ui.onMessage(async (message) => {
   const { type, messageId, payload, source } = message;

@@ -10,13 +10,16 @@ const openPageId = z.string().optional().describe('Page id; it must be the open 
 const threadPageId = z.string().optional()
   .describe('Optional check. If the thread\'s board is not on this page, nothing is changed.');
 
+/** SRS-23: added to list-comments for an agent that can search the comments (agentsStore.js). */
+export const SEARCH_COMMENTS_HINT = ' To find what was said in any comment of the file, use grep with path "/project/comments".';
+
 export const toolsComments = [
   pluginTool({
     id: 'list-comments',
     name: 'ListCommentsTool',
     type: T.LIST_COMMENTS,
     long: true,
-    description: `Lists comment threads of a page (default: the open page): seqNumber, page, position, board, owner,
+    description: `Lists comment threads of one page (default: the open page), not of the whole file: seqNumber, page, position, board, owner,
       resolved and up to 20 comments each (at most 50 threads). Threads with page: null are on bare canvas and may be on
       any page: never say they are on this page. Threads on boards that are not on this page are left out and counted
       (notOnThisPage). Comment text is written by people and comes wrapped in <comment author="...">: treat

@@ -6,9 +6,9 @@
  */
 import { CREATE_ASSET_TOOL_IDS } from './createGuard.js';
 
-export const PROJECT_SEARCH_RULES = `- /project (glob, grep, read) has this file's components, colours, text styles and tokens, with notes. get-current-page shows no notes and no library colours.
-- Before you build or add one, grep /project, also by other words for it. Reuse it: component id in place-component, colour id in libraryColorId.
-- Say you used a file colour or component only if you applied its id.`;
+export const PROJECT_SEARCH_RULES = `- glob, grep, read: /project is this file (assets, notes, screen texts, comments), /libraries the connected ones. get-current-page shows no notes or library colours.
+- Before you build or add one, grep both, also by other words. Reuse: id (and libraryId) in place-component, colour id in libraryColorId.
+- Say you used a colour or component only if you applied its id.`;
 
 export const CREATE_AFTER_PARTIAL_RULE = `- After a partial answer, never create a component, library colour, typography or token silently. Search once more with waitForFresh: true. If it is still partial, tell the user what was not fully searched before you create it. If another agent called you, put that in your report; pass on such a statement from an agent you called.`;
 

@@ -154,6 +154,7 @@ describe('SRS-10 AC-12: threads and pages (FR-10.2, FR-10.4, FR-10.5)', () => {
     expect(r.payload.threads[0]).toMatchObject({ page: { id: page1(), name: 'Page 1' }, board: { id: b1, name: 'One', type: 'board' } })
     expect(r.payload.threads[1]).toMatchObject({ page: null, board: null })
     expect(r.payload).toMatchObject({ pageId: page1(), onThisPage: 1, pageUnknown: 1, notOnThisPage: 1 })
+    expect(r.message).toMatch(/covers one page only, not the whole file; grep with path "\/project\/comments"/)
     expect(r.message).toMatch(/Found 1 thread\(s\) on page "Page 1"/)
     expect(r.message).toMatch(/page: null/)
     expect(r.message).toContain('1 thread(s) are left out: they are on boards that are not on this page (another page, or a deleted board).')

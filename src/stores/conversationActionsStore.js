@@ -239,16 +239,20 @@ const reviewPictureFor = (review, signal) => guardrailPictureFor({
  * Nothing is summarised before the privacy text has been shown. The automatic review belongs to the
  * user's turn, so it keeps what that turn searched (FR-2.12).
  */
-function beginProject(conversationId, { review }) {
-  let summary = '';
+async function beginProject(conversationId, { review }) {
   try {
-    if (privacyShown() && projectSearchOn()) summary = turnSummary(projectIndex.view());
-    beginProjectTurn({ conversationId, keepSearches: review });
+    // The lists are read again from here; the summary keeps the last ones until the new ones arrive.
+    const before = projectIndex.view().state.lists;
+    await beginProjectTurn({ conversationId, keepSearches: review });
+    if (!privacyShown() || !projectSearchOn()) return [];
+    const view = projectIndex.view();
+    const lists = view.state.lists.phase === 'done' ? view.state.lists : before;
+    return [turnSummary({ ...view, state: { ...view.state, lists } })].filter(Boolean);
   } catch (error) {
     // project search never holds up the chat
     console.error('Project search did not start for this turn:', error);
+    return [];
   }
-  return [summary].filter(Boolean);
 }
 
 /**
@@ -298,7 +302,8 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
       sticky: conversationId ? getStickySkills(conversationId) : [],
     });
     setTurnSkills(snapshot);
-    turn.context = beginProject(conversationId, { review: !!review });
+    // Awaited in streamTurn, after the message is on screen: the library check takes up to 1 s.
+    turn.projectContext = beginProject(conversationId, { review: !!review });
     if (snapshot?.invoked) recordSkillUse({ ...snapshot.invoked, by: 'user' });
     // SRS-10 FR-2.6, FR-9.4: the plugin keeps the page context and the checkpoint per turn.
     notifyPluginTurn(ClientQueryType.TURN_BEGIN, {
@@ -407,9 +412,13 @@ async function streamTurn(role, text, hidden, turn) {
 
     // SRS-34 FR-3: read for every stream (a handoff or the review sees what was drawn meanwhile), and
     // not part of turn.context, which sub-agents get as it is.
+    // SRS-23 FR-2.8: the turn waits for the check of the libraries, at the same time.
     let page = '';
-    if (agentDraws(agent)) {
-      page = await fetchPageBlock();
+    const draws = agentDraws(agent);
+    if (draws || turn.projectContext) {
+      const [block, context] = await Promise.all([draws ? fetchPageBlock() : '', turn.projectContext]);
+      page = block;
+      if (context) turn.context = context;
       if (abortController.signal.aborted) throw abortError();
     }
 

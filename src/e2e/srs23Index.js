@@ -27,7 +27,7 @@ const CATCH_UP_LIMIT_MS = 10000; // FR-2.5
 const POLL_MS = 25;
 const QUIET_MS = 4000; // no mark for this long before a change: a save comes 3 to 4 s after a write
 const SLOW_MS = 1500;
-const WAIT_LIMIT_MS = 2000;
+const WAIT_LIMIT_MS = LIMITS.waitMs; // the product's: all of /project is waited for
 const MARKER_SET = `${MARKER_PREFIX}index-set`;
 const MARKER_TOKEN = 'e2e.srs23.index';
 const AS = Object.freeze({ experimental_context: { delegationChain: ['e2e'] } });
@@ -404,7 +404,8 @@ const lists = (ctx) =>
       const out = await tools.glob({ pattern: '/project/**' });
       if (out.payload.status === 'complete') complete += 1;
     }
-    const honest = !read.connected.length && !read.notConnected.length ? true : complete === 0;
+    // Connected libraries are searched (step 4): only one that is not connected forbids "complete".
+    const honest = !read.notConnected.length || complete === 0;
     const detail = `lists read in ${ms} ms; connected ${read.connected.length} (probe ${connected.length}), not connected ${read.notConnected.length} (probe ${notConnected}); ${complete} of 10 searches complete`;
     return { ok: same && honest, warn: same && honest && !read.connected.length, detail };
   });

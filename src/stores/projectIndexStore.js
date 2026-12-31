@@ -33,9 +33,10 @@ export const projectIndex = createProjectIndex({
   onChange: (state) => $projectIndex.set(state),
 });
 
+/** @returns {Promise<void>} resolves when the library check is done, after 1 s at most (FR-2.8) */
 export function beginProjectTurn({ conversationId, keepSearches = false } = {}) {
   if (!(keepSearches && turnConversationId() === (conversationId ?? null))) beginSearchTurn(conversationId);
-  projectIndex.beginTurn();
+  return projectIndex.beginTurn();
 }
 
 /**
@@ -46,6 +47,7 @@ export function warmProjectIndex() {
   if (!privacyShown()) return;
   projectIndex.start();
   if (projectIndex.view().state.lists.phase === 'never') projectIndex.refreshLists();
+  projectIndex.checkLibraries();
 }
 
 export function retryIndex(key) {
@@ -58,6 +60,7 @@ $projectPrivacy.listen(() => {
   if (shown && !wasShown) {
     projectIndex.start();
     projectIndex.refreshLists();
+    projectIndex.checkLibraries();
   }
   wasShown = shown;
 });
