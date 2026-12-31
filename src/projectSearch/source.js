@@ -28,6 +28,20 @@ import * as screens from './readers/screens.js';
 export const PARTS = Object.freeze(['components', 'colors', 'typographies', 'tokens']);
 export const READ_TIMEOUT_MS = 10000;
 
+/** The reply's four parts as a source holds them: the items, and the parts Penpot did not give. */
+const contentOf = (parts) => ({
+  assets: Object.fromEntries(PARTS.map((p) => [p, parts[p]?.items ?? []])),
+  unread: PARTS.filter((p) => !parts[p]?.items),
+});
+
+/** One library of a check reply, as the index takes it. */
+function checked(answer) {
+  const source = answer?.source;
+  if (!source) return answer;
+  const { parts = {}, truncated = [], ...rest } = source;
+  return { source: { ...rest, ...contentOf(parts), truncated } };
+}
+
 /** @returns {ProjectSnapshot} */
 function snapshotOf(reply) {
   const { file, parts, truncated = [], ms, writing } = reply?.payload ?? {};
@@ -40,13 +54,12 @@ function snapshotOf(reply) {
         id: file?.id ?? '',
         name: file?.name ?? '',
         revn: file?.revn,
-        assets: Object.fromEntries(PARTS.map((p) => [p, parts[p]?.items ?? []])),
-        unread: PARTS.filter((p) => !parts[p]?.items),
+        ...contentOf(parts),
         truncated,
         ...(writing ? { writing } : {}),
       },
     ],
-    // Step 4 reads the connected libraries.
+    // This provider reads the open file alone; the index reads the libraries through `check`.
     notRead: ['/libraries'],
     ms,
   };
@@ -78,7 +91,12 @@ export function createLiveReader({ send = (...args) => sendMessageToPlugin(...ar
       ref?.part
         ? PART_READERS[ref.part](askPart, onProgress, previous)
         : snapshotOf(await ask(ClientQueryType.READ_PROJECT_ASSETS)).sources[0],
-    // A: check(known) goes here; with it the index reads the connected libraries.
+    check: async (known) => {
+      const reply = await ask(ClientQueryType.READ_PROJECT_ASSETS, { part: 'check', known });
+      const { connected, libraries } = reply?.payload ?? {};
+      if (!reply?.success || !Array.isArray(connected) || !libraries) throw new Error(reply?.message || 'the libraries could not be checked');
+      return { connected, libraries: Object.fromEntries(Object.entries(libraries).map(([id, answer]) => [id, checked(answer)])) };
+    },
     revn: async () => {
       const reply = await ask(ClientQueryType.READ_PROJECT_ASSETS, { only: 'revn' });
       const { file, writing } = reply?.payload ?? {};

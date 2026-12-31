@@ -11,7 +11,6 @@ export const WORDS = Object.freeze({
   reading: 'still being read',
   comments: 'comments may be out of date',
   unread: 'not read yet',
-  unchecked: 'not checked in this turn',
   notSearched: 'not searched in this version',
   inPart: 'read in part only',
   lists: 'library lists',
@@ -41,8 +40,7 @@ function stateWord(source, state) {
     if (state.indexed && (state.late || state.phase === 'failed')) return WORDS.comments;
     return !state.indexed && state.phase === 'waiting' ? WORDS.unread : WORDS.reading;
   }
-  if (!state.indexed) return WORDS.indexing;
-  return state.unchecked && !state.building ? WORDS.unchecked : WORDS.stale;
+  return state.indexed ? WORDS.stale : WORDS.indexing;
 }
 
 function dirtyOf(view, sources, now) {
@@ -140,18 +138,20 @@ function partSentences(notRead) {
 export function statusText({ status, dirty, notConnected, notConnectedTotal, listsUnreadable, listsNotRead, librariesNotReadTotal, notRead }) {
   const out = [`Status: ${status}.`];
   const real = dirty.filter((d) => d.source !== WORDS.lists);
-  const named = (state) => real.filter((d) => d.state === state).map((d) => d.name).join(', ');
+  // A library not checked in this turn is said on its own, with the age of its check: waiting will not help.
+  const waitable = real.filter((d) => !d.unchecked);
+  const named = (state) => waitable.filter((d) => d.state === state).map((d) => d.name).join(', ');
   if (named(WORDS.indexing)) out.push(`Still being indexed: ${named(WORDS.indexing)}.`);
   if (named(WORDS.stale)) out.push(`May be out of date: ${named(WORDS.stale)}.`);
   if (named(WORDS.comments)) out.push('The comments of this file may be out of date: they could not all be read.'); // draft
   if (named(WORDS.unread)) out.push('The comments have not been read yet.'); // draft
   if (real.some((d) => d.failed)) out.push('The last attempt to read it failed.');
-  if (real.some((d) => d.state !== WORDS.unchecked)) out.push('Search again with waitForFresh: true to wait for it.');
+  if (waitable.length) out.push('Search again with waitForFresh: true to wait for it.');
   const unchecked = real.filter((d) => d.unchecked);
   if (unchecked.length) {
-    const ago = (m) => (m === undefined ? '' : ` (checked ${m < 1 ? 'less than a minute' : `${m} minute${m === 1 ? '' : 's'}`} ago)`);
+    const age = (m) => (m === undefined ? '' : `, checked ${m < 1 ? 'less than a minute' : `${m} minute${m === 1 ? '' : 's'}`} ago`);
     out.push(
-      `Not checked in this turn: ${unchecked.map((d) => `${d.name}${ago(d.checked)}`).join(', ')}. Waiting will not help; searching once with waitForFresh: true tries the check again.` // draft
+      `${unchecked.map((d) => `${d.name}: ${WORDS.stale}${age(d.checked)}.`).join(' ')} Waiting will not help; searching once with waitForFresh: true tries the check again.` // draft
     );
   }
   const reading = [named(WORDS.reading), dirty.some((d) => d.source === WORDS.lists) ? 'the lists of libraries' : ''].filter(Boolean);

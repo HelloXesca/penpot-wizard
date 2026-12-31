@@ -62,6 +62,7 @@ export const GROUP_ACTIONS = {
   'run-srs23-search': ['srs23-search'],
   'run-srs23-index': ['srs23-index'],
   'run-srs23-scale': ['srs23-scale'],
+  'run-srs23-libraries': ['srs23-libraries'],
 };
 
 const slim = (r) => ({ id: r.id, ac: r.ac, name: r.name, status: r.status, ms: r.ms, detail: r.detail });

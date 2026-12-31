@@ -7,12 +7,13 @@ import { libraryChecks } from './srs23Library.js';
 import { searchChecks } from './srs23Search.js';
 import { indexChecks } from './srs23Index.js';
 import { scaleChecks } from './srs23Scale.js';
+import { libraryCheckChecks } from './srs23Libraries.js';
 
-export const SRS23_GROUPS = Object.freeze(['srs23-signals', 'srs23-reads', 'srs23-person-local', 'srs23-person-remote', 'srs23-lib-watch', 'srs23-lib-writer', 'srs23-search', 'srs23-index', 'srs23-scale']);
+export const SRS23_GROUPS = Object.freeze(['srs23-signals', 'srs23-reads', 'srs23-person-local', 'srs23-person-remote', 'srs23-lib-watch', 'srs23-lib-writer', 'srs23-search', 'srs23-index', 'srs23-scale', 'srs23-libraries']);
 
 export function addSrs23Checks(add) {
   const check = (group, id, ac, name, run, timeoutMs) => add(group, id, ac, name, run, { timeoutMs });
-  const [signals, reads, local, remote, watch, writer, search, index, scale] = SRS23_GROUPS;
+  const [signals, reads, local, remote, watch, writer, search, index, scale, libraries] = SRS23_GROUPS;
 
   check(signals, 'SIG-control-none', 'SRS-23 T-1', 'no change: saves and revn over 8 s', signalChecks.control, 120000);
   check(signals, 'SIG-script', 'SRS-23 T-1/T-2', 'signals after scripts: no change, create, rename, move', signalChecks.script, 300000);
@@ -61,4 +62,11 @@ export function addSrs23Checks(add) {
   check(scale, 'SCALE-screens-make', 'SRS-23 AC-2', 'adds boards of 100 layers on 4 pages up to args.target (default 2000)', scaleChecks.screensMake, 1500000);
   check(scale, 'SCALE-screens-read', 'SRS-23 AC-2/NFR-2', 'reading, rendering and searching the screens', scaleChecks.screensRead, 900000);
   check(scale, 'SCALE-library-check', 'SRS-23 AC-2/FR-2.8', 'connected list and hash of each connected library', scaleChecks.libraryCheck, 600000);
+
+  check(libraries, 'LIB-check-time', 'SRS-23 AC-2/FR-2.8', 'time of the turn-start check, 5 turns', libraryCheckChecks.checkTime, 600000);
+  check(libraries, 'LIB-complete', 'SRS-23 AC-17(1)', 'complete after a check in time', libraryCheckChecks.complete, 600000);
+  check(libraries, 'LIB-slow', 'SRS-23 AC-17(2)', 'a slow and a failed check: partial, labelled with the age', libraryCheckChecks.slow, 600000);
+  check(libraries, 'LIB-never', 'SRS-23 AC-17(4)', 'never checked: still being indexed', libraryCheckChecks.never, 600000);
+  check(libraries, 'LIB-own-file', 'SRS-23 FR-2.8', 'the open file is not a library', libraryCheckChecks.ownFile, 600000);
+  check(libraries, 'LIB-search', 'SRS-23 AC-15/AC-18', 'every path of /libraries opens, a word is found', libraryCheckChecks.search, 900000);
 }

@@ -196,16 +196,16 @@ describe('SRS-23 FR-2.8: library records', () => {
     const status = answerStatus(view, { sources: [{ ...lib, root: '/libraries/Acme DS' }], now: 12 * 60000 })
     expect(status.status).toBe('partial')
     expect(status.dirty[0]).toMatchObject({ unchecked: true, checked: 12 })
-    expect(statusText(status)).toContain('Not checked in this turn: Acme DS (checked 12 minutes ago).')
+    expect(statusText(status)).toContain('Acme DS: may be out of date, checked 12 minutes ago. Waiting will not help')
     expect(statusText(status)).not.toContain('to wait for it')
     expect(isIndexing(status)).toBe(false)
   })
 })
 
 describe('SRS-23: parts that are not built leave step 3 as it was', () => {
-  it('SRS-23 FR-1.10 the live reader has the file record only, and no library check', () => {
+  it('SRS-23 FR-1.10 the live reader has the file record only, and checks libraries', () => {
     const reader = createLiveReader({ send: async () => ({}) })
     expect(reader.refs().map((r) => r.key)).toEqual(['project'])
-    expect(reader.check).toBeUndefined()
+    expect(reader.check).toBeTypeOf('function')
   })
 })

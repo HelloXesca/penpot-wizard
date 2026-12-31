@@ -61,6 +61,15 @@ export function createProjectIndex({
   let sources = []; // the snapshots; the same array until one of them is replaced (tree.js caches on it)
   const waiters = new Set(); // { wants, done }
   let interestAt = -Infinity; // when a turn began or a search wanted the screens
+  // FR-2.8: the library check. One run per turn at a time; `epoch` changes with the file.
+  let turn = 0;
+  let epoch = 0;
+  let running = null; // { turn, epoch, again, promise }
+  let checkFailed = false;
+  let recheckedTurn = -1;
+  // Lists and checks both give the connected set; an answer asked before the applied one does not count.
+  let asked = 0;
+  let applied = 0;
 
   const recordOf = (ref) => ({
     ref,
@@ -170,9 +179,18 @@ export function createProjectIndex({
   const wanted = (wants) => [...records.values()].filter((r) => wants(stateOf(r)));
   const isFresh = (wants = everything) => lists.phase !== 'reading' && wanted(wants).every((r) => !r.dirty && !r.building && !r.unchecked);
 
+  const isLibrary = (r) => r.ref.kind === 'library' && !!reader.check;
+  /** Only libraries are left, and their check was already tried again this turn: waiting will not help. */
+  const isStuck = (wants) =>
+    !!reader.check && !running && recheckedTurn === turn && lists.phase !== 'reading' &&
+    wanted(wants).every((r) => isLibrary(r) || (!r.dirty && !r.building));
+
   function emit() {
     cached = null;
-    for (const waiter of [...waiters]) if (isFresh(waiter.wants)) waiter.done(true);
+    for (const waiter of [...waiters]) {
+      if (isFresh(waiter.wants)) waiter.done(true);
+      else if (isStuck(waiter.wants)) waiter.done(false);
+    }
     const { state } = view();
     onChange({ sources: Object.values(state.sources), lists: state.lists });
   }
@@ -191,7 +209,8 @@ export function createProjectIndex({
 
   /** An update later: never inside the write that asked for it (FR-2.5). Marks in the meantime join it. */
   function schedule(r, ms = debounceOf(r), retrying = false) {
-    if (!auto || !canRead() || r.building || r.timer !== null) return;
+    // Libraries are read through the check only: at turn start, on waitForFresh and on retry.
+    if (!auto || !canRead() || r.building || r.timer !== null || isLibrary(r)) return;
     // Screens are read again only while somebody needs them: a designer who is not chatting pays nothing.
     if (r.ref.part === 'screens' && now() - interestAt > limits.interestMs) return;
     r.retrying = retrying;
@@ -205,10 +224,10 @@ export function createProjectIndex({
   function updateStart(key) {
     const r = records.get(key);
     if (!r) return Promise.resolve();
+    // A library is read through the check only (plan 3.2 Q-4).
+    if (isLibrary(r)) return checkLibraries();
     if (r.building) return r.promise;
     if (!canRead()) return Promise.resolve();
-    // A library is read through the check only (plan 3.2 Q-4).
-    if (r.ref.kind === 'library' && reader.check) return checkLibraries();
     cancelTimer(r);
     r.building = true;
     r.touched = false;
@@ -277,26 +296,36 @@ export function createProjectIndex({
   function refreshLists() {
     if (!canRead()) return Promise.resolve();
     const run = ++listsRun;
+    const seq = ++asked;
     lists = { phase: 'reading', ...NO_LISTS };
     emit();
-    const end = (next) => {
+    const end = (next, connected) => {
       if (run !== listsRun) return;
       lists = next;
+      // Before anybody is told the lists are read: a new library must not be missing then.
+      const added = !!reader.check && !!connected && syncFrom(seq, connected);
       emit();
+      if (!added) return;
+      // A newly connected library is checked now (FR-2.4); a running check may not know it.
+      if (running) running.again = true;
+      else checkLibraries();
     };
     return call(() => reader.lists(), limits.listsMs, 'the library lists').then(
-      (read) => {
-        end({ phase: 'done', connected: read.connected, notConnected: read.notConnected });
-        if (reader.check && run === listsRun) syncLibraries(read.connected);
-      },
+      (read) => end({ phase: 'done', connected: read.connected, notConnected: read.notConnected }, read.connected),
       () => end({ phase: 'failed', ...NO_LISTS })
     );
   }
 
-  /** One record per connected library. Without a check in the reader nothing calls this. */
-  function syncLibraries(connected) {
+  /**
+   * One record per connected library, from an answer asked at `seq`. It does not tell the listeners.
+   * @returns whether a library is new
+   */
+  function syncFrom(seq, connected) {
+    if (seq < applied) return false;
+    applied = seq;
     const keys = new Set(connected.map((l) => `lib:${l.id}`));
     let changed = false;
+    let added = false;
     for (const [key, r] of records) {
       if (r.ref.kind !== 'library' || keys.has(key)) continue;
       cancelTimer(r);
@@ -306,19 +335,105 @@ export function createProjectIndex({
     for (const { id, name } of connected) {
       const key = `lib:${id}`;
       const r = records.get(key);
-      if (!r) records.set(key, recordOf({ key, kind: 'library', id, name }));
-      else if (r.ref.name !== name) r.ref = { ...r.ref, name };
+      if (!r) {
+        records.set(key, { ...recordOf({ key, kind: 'library', id, name }), unchecked: true });
+        added = true;
+      } else if (r.ref.name !== name) r.ref = { ...r.ref, name };
       else continue;
       changed = true;
     }
-    if (!changed) return;
-    assemble();
+    if (changed) assemble();
+    return added;
+  }
+
+  function syncLibraries(connected) {
+    syncFrom(++asked, connected);
     emit();
   }
 
-  /** FR-2.8, package A: the check of the connected libraries. Nothing yet. */
+  const libraryRecords = () => [...records.values()].filter((r) => r.ref.kind === 'library');
+
+  /** What one reply says about one library. */
+  function applyCheck(r, answer, known, ms) {
+    if (answer.same) {
+      // Only of the content this check was told about.
+      if (!r.snapshot || r.snapshot.hash !== known[r.ref.id]) return;
+    } else if (answer.source) {
+      r.snapshot = answer.source;
+      r.firstBuildMs ??= ms;
+    } else {
+      if (answer.error) r.failed = String(answer.error);
+      return;
+    }
+    r.dirty = r.touched;
+    r.unchecked = false;
+    r.checkedAt = now();
+    r.failed = null;
+  }
+
+  /** One check, repeated while the reply leaves libraries for later or a new one appeared. */
+  async function runCheck(me) {
+    const stale = () => me.epoch !== epoch || me.turn !== turn;
+    const settle = () => libraryRecords().forEach((r) => { r.building = false; });
+    const started = now();
+    for (let more = true; more;) {
+      me.again = false;
+      const known = {};
+      for (const r of libraryRecords()) {
+        r.touched = false;
+        if (r.snapshot) known[r.ref.id] = r.snapshot.hash;
+        else {
+          r.building = true;
+          r.failed = null;
+        }
+      }
+      const seq = ++asked;
+      emit();
+      let reply = null;
+      let failure = null;
+      try {
+        reply = await call(() => reader.check(known), limits.checkReadMs, 'the library check');
+      } catch (e) {
+        failure = message(e);
+      }
+      // A reply of an older turn, or of another file, says nothing about now. A newer run owns the records.
+      if (stale()) break;
+      settle();
+      if (failure !== null) {
+        checkFailed = true;
+        for (const r of libraryRecords()) if (!r.snapshot) r.failed = failure;
+        break;
+      }
+      checkFailed = false;
+      syncFrom(seq, reply.connected);
+      let later = false;
+      let got = 0;
+      for (const r of libraryRecords()) {
+        const answer = reply.libraries[r.ref.id];
+        if (!answer) continue;
+        if (answer.later) later = true;
+        else {
+          if (answer.source) got += 1;
+          applyCheck(r, answer, known, now() - started);
+        }
+      }
+      assemble();
+      more = (later && got > 0) || me.again;
+    }
+    if (running !== me) return;
+    running = null;
+    settle();
+    emit();
+  }
+
+  /** FR-2.8: reads the connected libraries again. Calls in the same turn share the running check. */
   function checkLibraries() {
-    return Promise.resolve();
+    if (!reader.check || !canRead()) return Promise.resolve();
+    if (running && running.turn === turn && running.epoch === epoch) return running.promise;
+    const me = { turn, epoch, again: false, promise: null };
+    running = me;
+    me.promise = runCheck(me);
+    return me.promise;
   }
 
   /**
@@ -347,11 +462,13 @@ export function createProjectIndex({
   }
 
   /**
-   * The start of a turn. Resolves when the library check is done or after checkMs (package A); it never
-   * rejects.
+   * The start of a turn. Every library is unchecked from here (D-11). Resolves when the library check
+   * is done or after checkMs; it never rejects. A later reply of the same turn still counts (Q-6).
    */
   function beginTurn() {
+    turn += 1;
     interestAt = now();
+    for (const r of libraryRecords()) if (reader.check) r.unchecked = true;
     start();
     refreshLists();
     // C: comments have no signal of their own, so each turn reads them again, without the debounce.
@@ -359,8 +476,16 @@ export function createProjectIndex({
       markDirty(COMMENTS);
       updateStart(COMMENTS);
     }
-    // A: every library is unchecked from here; the check starts and the turn waits at most checkMs.
-    return Promise.resolve();
+    if (!reader.check || !canRead()) return Promise.resolve();
+    const done = checkLibraries();
+    return new Promise((resolve) => {
+      const timer = setTimer(resolve, limits.checkMs);
+      const end = () => {
+        clearTimer(timer);
+        resolve();
+      };
+      done.then(end, end);
+    });
   }
 
   const noteInterest = (wants) => {
@@ -388,8 +513,12 @@ export function createProjectIndex({
       timer = setTimer(() => done(false), limitMs);
       waiters.add(waiter);
       // No debounce while somebody waits.
-      for (const r of wanted(wants)) if (r.dirty) updateStart(r.ref.key);
-      // A: libraries that were not checked in time are checked again here, once per turn.
+      for (const r of wanted(wants)) if (r.dirty && !isLibrary(r)) updateStart(r.ref.key);
+      // FR-2.11: a library check that failed or left a library unchecked is tried again, once per turn.
+      if (!running && recheckedTurn !== turn && (checkFailed || wanted(wants).some((r) => isLibrary(r) && (r.unchecked || r.dirty)))) {
+        recheckedTurn = turn;
+        checkLibraries();
+      } else if (isStuck(wants)) done(false);
     });
   }
 
@@ -405,11 +534,18 @@ export function createProjectIndex({
   function reset() {
     for (const r of records.values()) cancelTimer(r);
     build();
+    epoch += 1;
+    running = null;
+    checkFailed = false;
+    applied = ++asked;
     const hadLists = lists.phase !== 'never';
     listsRun += 1;
     lists = { phase: 'never', ...NO_LISTS };
     start();
-    if (hadLists) refreshLists();
+    if (hadLists) {
+      refreshLists();
+      checkLibraries();
+    }
   }
 
   async function load({ waitForFresh: wait = false, signal, wants = everything } = {}) {
