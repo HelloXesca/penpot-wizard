@@ -28,7 +28,7 @@ describe('SRS-34 script times', () => {
   })
 
   it('SRS-34 AC-1: a refused script reports the wait and no running time', async () => {
-    const queue = createMutex()
+    const queue = createMutex({ waitMs: 5000 })
     const first = timed(args(queue, () => sleep(9000)))
     const busy = timed(args(queue))
     const stop = new AbortController()
