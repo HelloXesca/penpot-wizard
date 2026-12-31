@@ -83,6 +83,8 @@ async function read() {
 
 /** The home of the open file, read again when it was never read, something changed since, or `force`. */
 export async function readHome({ force = false } = {}) {
+  // a read that runs may be older than what a forced one is asked for
+  if (force && reading) await reading;
   const state = $dsHome.get();
   if (!force && !reading && state.status === 'ready' && readAt === $dsHomeMarks.get()) return state;
   if (!reading) {

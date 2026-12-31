@@ -234,6 +234,14 @@ describe('dsHomeStore', () => {
     }
   })
 
+  it('FR-1.2: a forced read asked while a read runs is a new one', async () => {
+    const b = file()
+    connect(b.f)
+    const first = readHome()
+    await Promise.all([first, readHome({ force: true }), readHome({ force: true })])
+    expect(reads()).toBe(2)
+  })
+
   it('NFR-1: the places of several steps are put together', async () => {
     const b = file()
     globalThis.penpot = b.f.penpot

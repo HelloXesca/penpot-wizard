@@ -165,6 +165,8 @@ describe('READ_DS on large files', () => {
     const [a, b] = s.f.components()
     expect(await s.read({ part: 'where', ids: [a.id, b.id] }))
       .toEqual({ tops: [{ id: board, pageId: s.p1.id }, { id: loose, pageId: s.p2.id }] })
+    // one that is gone is left out, the others are still placed
+    expect(await s.read({ part: 'where', ids: ['gone', b.id] })).toEqual({ tops: [{ id: loose, pageId: s.p2.id }] })
   })
 
   it('AC-3: past 200 boards of a page, the boards of the design system and the chosen one are still sent', async () => {

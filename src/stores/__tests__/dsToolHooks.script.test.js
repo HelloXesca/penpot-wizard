@@ -77,9 +77,9 @@ describe('the note on a script that made components', () => {
     reads = []
     const out = await run(convert(x) + convert(y))
     expect(out).toMatchObject({ success: true, note: MANY(2) })
-    // one read for the two components, and no read of the whole file: the home was read before
+    // one read places the two components, and one read of the whole file decides that they are outside
     expect(reads.filter((r) => r === 'where')).toHaveLength(1)
-    expect(full()).toBe(0)
+    expect(full()).toBe(1)
   })
 
   it('AC-4: a script that makes no component reads nothing', async () => {
@@ -108,6 +108,17 @@ describe('the note on a script that made components', () => {
     expect(out.success).toBe(true)
     expect(out.note).toBeUndefined()
     expect(full()).toBe(0)
+  })
+
+  it('AC-4: a script that fills an empty COMPONENTS board has no note: the whole file is read once and decides', async () => {
+    use([{ name: 'Page 1', boards: [{ name: 'Screen', other: 1 }, { name: 'COMPONENTS' }] }])
+    await readHome()
+    reads = []
+    const out = await run(Array.from({ length: 6 }, (_, i) => convert(inside('Page 1/COMPONENTS', `Button ${i}`))).join(''))
+    expect(out.success).toBe(true)
+    expect(out.createdComponentIds).toHaveLength(6)
+    expect(out.note).toBeUndefined()
+    expect(full()).toBe(1)
   })
 
   it('AC-4: with no home read yet the file is read once', async () => {

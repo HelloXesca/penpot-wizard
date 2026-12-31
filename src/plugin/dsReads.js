@@ -119,8 +119,10 @@ function home() {
 function where({ ids }) {
   readHead(pp());
   const all = pp().library.local.components;
-  return ok('', { tops: ids.map((id) => {
-    const { top } = climb(all.find((c) => c.id === id).mainInstance());
+  return ok('', { tops: ids.flatMap((id) => {
+    const main = all.find((c) => c.id === id)?.mainInstance();
+    if (!main) return []; // gone since: the others are still placed
+    const { top } = climb(main);
     return { id: top.id, pageId: findShapeAnywhere(top.id).page.id };
   }) });
 }

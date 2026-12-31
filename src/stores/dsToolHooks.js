@@ -45,27 +45,27 @@ async function madeInHome(componentId) {
 }
 
 /**
- * How many of the components a script made stand outside the home. One read places them all. The whole file is
- * read only when no home was read; a known one that seems to miss some is decided again with the pages, boards
- * and choice the file has now, which is a small read.
+ * How many of the components a script made stand outside the home. One read places them all. When some seem
+ * outside, the pages, boards and choice of the moment are tried first (a small read); if some still do, the whole
+ * file is read, once, and decides: the script can have filled the home itself.
  */
 async function countOutside(ids) {
-  let { home } = $dsHome.get();
-  const known = !!home;
-  if (!known) {
-    const state = await readHome();
-    if (state.status !== 'ready') return 0;
-    home = state.home;
+  const { home } = $dsHome.get();
+  const tops = async () => (await read({ part: 'where', ids }))?.tops ?? [];
+  const missed = (list, where) => list.filter((top) => !inHome({ top }, where));
+  let outside;
+  if (home) {
+    outside = missed(await tops(), home);
+    const now = outside.length ? await read({ part: 'home' }) : null;
+    if (now) {
+      const { session, units, tops: seen } = $dsHome.get();
+      outside = missed(outside, decideHome({ stored: session ?? now.stored, pages: now.pages, units, tops: seen }));
+    }
+    if (!outside.length) return 0;
   }
-  const tops = (await read({ part: 'where', ids }))?.tops ?? [];
-  let outside = tops.filter((top) => !inHome({ top }, home));
-  const now = known && outside.length ? await read({ part: 'home' }) : null;
-  if (now) {
-    const { session, units, tops: known0 } = $dsHome.get();
-    const fresh = decideHome({ stored: session ?? now.stored, pages: now.pages, units, tops: known0 });
-    outside = outside.filter((top) => !inHome({ top }, fresh));
-  }
-  return outside.length;
+  const state = await readHome({ force: true });
+  if (state.status !== 'ready') return 0;
+  return missed(outside ?? (await tops()), state.home).length;
 }
 
 /** The result of a script, with one note when components it made are outside the home. Nothing else changes. */
