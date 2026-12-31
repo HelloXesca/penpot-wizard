@@ -126,3 +126,17 @@ describe('SRS-25 FR-6.5 a health group', () => {
   })
 })
 
+
+describe('SRS-25 FR-6.1 an ignored health finding', () => {
+  it('AC-10: is under "Show ignored" in Page check, and Restore brings it back', async () => {
+    const f = H('H-4', 1)
+    found([f])
+    act(() => { ignoreFindings([f], 'not-a-problem') })
+    await openList()
+    await click(button('Show ignored'))
+    expect(list().textContent).toContain('Problem 1.')
+    await click(button('Restore'))
+    expect($beautyFile.get().ignored).toEqual({})
+    expect(list().textContent).toContain("Design system: from the agent's last turn (1)")
+  })
+})

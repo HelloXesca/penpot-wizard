@@ -92,9 +92,9 @@ export function ruleInfo(id) {
 export const isReuseRule = (id) => ruleInfo(id).group === 'reuse';
 
 export const isHealthRule = (id) => ruleInfo(id).group === 'health';
-/** SRS-25 FR-6.5: never sent to the agent after a turn, whatever their switches say. H-3 until AC-15 has its rates. */
 /** SRS-25 FR-6.2: the health findings whose main button is "Ask the agent". */
 export const asksAgent = (f) => isHealthRule(f?.rule) && f.rule !== 'H-1' && f.rule !== 'H-10';
+/** SRS-25 FR-6.5: never sent to the agent after a turn, whatever their switches say. H-3 until AC-15 has its rates. */
 export const HEALTH_NOT_SENT = Object.freeze(['H-1', 'H-3']);
 
 /** SRS-26 FR-1.6: how many findings of the other rules a lint left out. */

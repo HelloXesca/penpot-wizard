@@ -23,13 +23,13 @@ let calls
 /** Runs around every message: may change the reply or send a signal. */
 let around
 
-function build() {
+function build(units = ['One', 'Two', 'Three', 'Four', 'Five']) {
   fake = createFakePenpot10()
   globalThis.penpot = fake.penpot
   const [p1] = fake.pages()
   const lib = fake.penpot.library.local
   const board = fake.shapeOn(p1.id, 'board', { name: 'COMPONENTS' })
-  for (const name of ['One', 'Two', 'Three', 'Four', 'Five']) {
+  for (const name of units) {
     const main = fake.childOf(board, 'board', { name: `Card / ${name}` })
     lib.createComponent([fake.penpot.currentFile.pages[0].getShapeById(main)])
   }
@@ -423,5 +423,168 @@ describe('SRS-25 repair: what a run may claim', () => {
     await currentOrRun()
     expect($dsAudit.get().old).toBe(false)
     expect(calls.some((c) => isPlaces(c.payload))).toBe(true)
+  })
+})
+
+describe('SRS-25 repair: new since the turn began', () => {
+  const begin = async (write, extra) => {
+    await dispatchClientQuery(T.TURN_BEGIN, { turnId: 1, rootTurnId: 'r1', health: true })
+    takeDsBaseline(10000)
+    write?.(fake.penpot.library.local)
+    calls = []
+    return healthAfterTurn({ turnId: 1, ...extra })
+  }
+  const another = (lib) => Object.assign(lib.createColor(), { name: 'Accent', color: '#ff0000' })
+  const duplicate = (lib) => { another(lib); another(lib) }
+  const nameOf = (f) => `${f.rule} ${f.subject.name}`
+  const tokenSet = (name, value) => {
+    const { tokens } = fake.penpot.library.local
+    const s = tokens.sets[0] ?? tokens.addSet({ name: 'core', active: true })
+    s.addToken({ type: 'color', name, value })
+  }
+  const component = (name) => {
+    const page = fake.penpot.currentFile.pages[0]
+    const main = fake.childOf(fake.shapeOn(fake.pages()[0].id, 'board', { name: 'COMPONENTS' }), 'board', { name })
+    fake.penpot.library.local.createComponent([page.getShapeById(main)])
+  }
+
+  it('AC-15 (FR-6.7): old problems are not new when the turn makes the fifth component', async () => {
+    build(['One', 'Two', 'Three', 'Four'])
+    const result = await begin((lib) => { component('Card / Five'); duplicate(lib) })
+    expect(result.fresh.map(nameOf)).toContain('H-4 Accent')
+    expect(result.fresh.map(nameOf)).not.toContain('H-4 Primary')
+  })
+
+  it('AC-15 (FR-6.7): the baseline is judged with the home of the new check', async () => {
+    const page = fake.penpot.currentFile.pages[0]
+    const main = fake.childOf(fake.shapeOn(fake.pages()[0].id, 'board', { name: 'Screen' }), 'board', { name: 'Card / Stray' })
+    fake.shapeOn(fake.pages()[0].id, 'rect', { name: 'bg' })
+    fake.childOf(page.getShapeById(main).parent.id, 'rect', { name: 'bg' })
+    fake.penpot.library.local.createComponent([page.getShapeById(main)])
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (payload.part === 'baseline') reply.payload.home.stored = JSON.stringify({ v: 1, home: { pageId: page.id, boardId: page.getShapeById(main).parent.id } })
+      return reply
+    }
+    await begin()
+    expect($dsAudit.get().report.findings.map(nameOf)).toContain('H-1 Stray')
+    expect($healthTurn.get().findings.map(nameOf)).not.toContain('H-1 Stray')
+  })
+
+  it('AC-15: a value that cannot be worked out does not silence the new token findings', async () => {
+    tokenSet('color.mix', 'color-mix(in srgb, red, blue)')
+    const result = await begin(() => tokenSet('color.broken', '{gone}'))
+    expect(area('tokens').state).toBe('partial')
+    expect(result.fresh.map(nameOf)).toContain('H-6 color.broken')
+  })
+
+  it('AC-15: an old index makes no finding new', async () => {
+    __setDsAuditIndex(async () => {
+      const reply = await dispatchClientQuery(T.READ_PROJECT_ASSETS, { fromPanel: true })
+      const names = Object.fromEntries(['components', 'colors', 'typographies'].map((p) => [p, reply.payload.parts[p].items]))
+      return { names, why: 'stale' }
+    })
+    expect((await begin(duplicate)).fresh).toEqual([])
+  })
+
+  /** A save from Penpot while the places are read, and one more while the cheap reads are made again. */
+  const changingOnce = () => {
+    let places = 0
+    let tokens = 0
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (isPlaces(payload) && ++places === 1) noteDesignSignal({ type: CONTENT_SAVE })
+      if (type === T.GET_TOKENS_SETS && ++tokens === 2) noteDesignSignal({ type: CONTENT_SAVE })
+      return reply
+    }
+  }
+
+  it('AC-15: a save that falls into the check makes it check once more', async () => {
+    changingOnce()
+    const result = await begin(duplicate)
+    expect(result.fresh.map(nameOf)).toContain('H-4 Accent')
+    expect($dsAudit.get().report.headline).toBe('complete')
+    expect(calls.filter((c) => c.payload.part === 'home')).toHaveLength(3)
+  })
+
+  it('AC-15: no second check when a new turn has begun', async () => {
+    changingOnce()
+    const result = await begin(duplicate, { superseded: () => true })
+    expect(result.fresh).toEqual([])
+    expect(calls.filter((c) => c.payload.part === 'home')).toHaveLength(2)
+  })
+
+  it('AC-15: a check that already runs is not taken for the one after the turn', async () => {
+    let release
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (type === T.GET_TOKENS_SETS && !release) await new Promise((r) => { release = r })
+      return reply
+    }
+    await dispatchClientQuery(T.TURN_BEGIN, { turnId: 1, rootTurnId: 'r1', health: true })
+    takeDsBaseline(10000)
+    runAudit()
+    await sleep(20)
+    duplicate(fake.penpot.library.local)
+    const after = healthAfterTurn({ turnId: 1 })
+    await sleep(20)
+    release()
+    expect((await after).fresh.map(nameOf)).toContain('H-4 Accent')
+  })
+
+  it('AC-15: another file opened during the check says nothing', async () => {
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (isPlaces(payload)) noteDesignSignal({ type: M.FILE_CHANGE, payload: { event: 'filechange' } })
+      return reply
+    }
+    expect(await begin(duplicate)).toBeNull()
+    expect($healthTurn.get().findings).toEqual([])
+  })
+
+  it('AC-15: it says when the turn has a check to wait for', async () => {
+    const onWait = vi.fn()
+    await begin(duplicate, { onWait })
+    expect(onWait).toHaveBeenCalledTimes(1)
+    onWait.mockClear()
+    await dispatchClientQuery(T.TURN_BEGIN, { turnId: 2, rootTurnId: 'r2', health: true })
+    await healthAfterTurn({ turnId: 2, onWait })
+    expect(onWait).not.toHaveBeenCalled()
+  })
+})
+
+describe('SRS-25 repair: progress and the home', () => {
+  it('AC-16: progress changes at most every 3 s', async () => {
+    vi.useFakeTimers()
+    let places = 0
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (isPlaces(payload) && ++places < 20) reply.payload.next = places
+      if (isPlaces(payload)) await sleep(470)
+      return reply
+    }
+    const seen = []
+    const stop = $dsAudit.listen(({ progress }) => { if (progress && progress !== seen.at(-1)?.progress) seen.push({ progress, at: Date.now() }) })
+    await finish(runAudit())
+    stop()
+    expect(seen.length).toBeGreaterThan(1)
+    for (let i = 1; i < seen.length; i++) expect(seen[i].at - seen[i - 1].at).toBeGreaterThanOrEqual(3000)
+  })
+
+  it('AC-10 (FR-1.3): a home that changes, also for the session only, makes the report old', async () => {
+    const before = $dsHome.get()
+    let file
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (payload.part === 'home') file = reply.payload.file.id
+      return reply
+    }
+    await runAudit()
+    const read = { ...before, status: 'ready', fileId: file, stored: '', session: null }
+    $dsHome.set(read)
+    expect($dsAudit.get().old).toBe(false)
+    $dsHome.set({ ...read, session: JSON.stringify({ v: 1, home: 'default' }) })
+    expect($dsAudit.get().old).toBe(true)
+    $dsHome.set(before)
   })
 })

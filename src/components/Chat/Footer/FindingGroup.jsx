@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useId } from 'react'
+import { useState, useRef, useEffect, useId, useContext } from 'react'
 import { ExclamationCircleIcon, ExclamationTriangleIcon, LightBulbIcon } from '@heroicons/react/24/outline'
 import BeautyFinding from './BeautyFinding'
 import { focusAfterRemoval } from './focusAfter'
@@ -10,10 +10,11 @@ import { bulkAction } from '@/utils/fixActions'
 import { singleFixRequest } from '@/utils/beautySuggestions'
 import { asksAgent } from '@/utils/beautyRulesInfo'
 import { askHealth } from './askHealth'
+import { ShowNotice, useOpenPageId } from './findingContext'
 import { groupView } from '@/utils/findingGroups'
 import { IMPACT_TEXT } from '@/assets/findingTexts'
 import { PAGE } from '@/assets/reviewTexts'
-import { $beautyPage, showFindings, ignoreFindings, ignoreGroupOnPage, restoreIgnoredMany } from '@/stores/beautyLintStore'
+import { showFindings, ignoreFindings, ignoreGroupOnPage, restoreIgnoredMany } from '@/stores/beautyLintStore'
 import styles from './BeautyRow.module.css'
 
 /** SRS-24 FR-11.4: two or more places of one rule as one item. mode: 'open' | 'ignored'. */
@@ -27,10 +28,11 @@ function FindingGroup({ group, mode = 'open' }) {
   const ignoreButton = useRef(null)
   const v = groupView(group)
   const streaming = useStore($isStreaming)
-  const page = useStore($beautyPage)
+  const openPageId = useOpenPageId()
+  const notify = useContext(ShowNotice)
   // SRS-25 FR-6.5: a health group shows all only when every main is on the open page
   const health = !!group.findings[0].area // it counts assets, not places
-  const showable = !health || (!!v.showPageId && v.showPageId === page.pageId)
+  const showable = !health || (!!v.showPageId && v.showPageId === openPageId)
   const bulk = mode === 'open' && v.ignoreOnPage ? bulkAction(group.findings) : null
   const [Icon, word, tone] = v.level === 'issue' ? [ExclamationCircleIcon, 'Issue', styles.warnIcon]
     : v.level === 'warning' ? [ExclamationTriangleIcon, 'Warning', styles.warnIcon]
@@ -93,7 +95,7 @@ function FindingGroup({ group, mode = 'open' }) {
             )}
             {bulk?.other && !bulk.other.unavailable && <FixButton action={bulk.other} item={item} label={bulk.otherLabel} />}
             {showable && (
-              <button type="button" className={styles.smallButton} aria-label={health ? `Show all ${v.countText}: ${v.name}` : PAGE.showAllLabel(v.name, v.countText)} onClick={() => showFindings(group.findings)}>
+              <button type="button" className={styles.smallButton} aria-label={health ? `Show all ${v.countText}: ${v.name}` : PAGE.showAllLabel(v.name, v.countText)} onClick={() => showFindings(group.findings, notify ? { notify } : undefined)}>
                 {health ? `Show all ${v.countText}` : PAGE.showAll(v.countText)}
               </button>
             )}

@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { $dsHome, $dsHomeMarks, readHome } from '@/stores/dsHomeStore';
 import { homeText, HOME_TEXTS, isDefaultPlace } from '@/utils/dsHome';
-import { $dsAudit, checkAgain, checkRevision, runAudit, stopAudit } from '@/stores/dsAuditStore';
+import { $dsAudit, checkAgain, checkRevision, stopAudit } from '@/stores/dsAuditStore';
 import { askDraft } from '@/components/Chat/Footer/askHealth';
 import HomePicker from './HomePicker';
 import HealthReport from './HealthReport';
@@ -24,34 +24,36 @@ function Audit() {
   // an edit made in another tab sends no signal
   useEffect(() => { checkRevision(); }, []);
   const action = (label, onClick) => <button type="button" className={panel.textBtn} onClick={onClick}>{label}</button>;
+  const running = status === 'running';
+  const failed = status === 'failed';
+  const label = (running && 'Checking…') || (failed && 'Try again') || (report ? 'Check again' : 'Check design system');
 
-  if (status === 'none') return <><p>Not checked yet.</p>{action('Check design system', runAudit)}</>;
-  if (status === 'running') {
-    return (
-      <>
-        <div role="status">
-          <p>{progress ? `Reading components ${number(progress.done)} of ${number(progress.total)}` : 'Checking…'}</p>
-        </div>
-        {progress && action('Stop', stopAudit)}
-      </>
-    );
-  }
-  if (status === 'failed') {
-    return <><div role="alert"><p>Could not read the design system.</p></div>{action('Try again', checkAgain)}</>;
-  }
-  if (!report.empty) return <HealthReport report={report} old={old} />;
+  // the report on screen stays while a check runs: open lists, the scroll and the focus are the user's
   return (
     <>
-      {old && <><p>May be out of date</p>{action('Check again', checkAgain)}</>}
-      {report.empty === 'library-only' ? (
+      {status === 'none' && <p>Not checked yet.</p>}
+      {failed && <div role="alert"><p>Could not read the design system.</p></div>}
+      <div role="status">
+        {running && progress && <p>{`Reading components ${number(progress.done)} of ${number(progress.total)}`}</p>}
+      </div>
+      {/* one button in one place, so that it keeps the focus whatever the check does */}
+      <button type="button" className={panel.textBtn} aria-disabled={running} onClick={() => { if (!running) checkAgain(); }}>{label}</button>
+      {running && progress && action('Stop', stopAudit)}
+      {report && !report.empty && <HealthReport report={report} old={old} />}
+      {report?.empty && (
         <>
-          <p>This file has no design system of its own. It uses {report.libraries.used.join(', ')}.</p>
-          <p>Open that file and check it there.</p>
-        </>
-      ) : (
-        <>
-          <p>No design system in this file yet.</p>
-          {action('Ask the agent to design one', () => askDraft('Design a design system for this file.'))}
+          {old && <p>May be out of date</p>}
+          {report.empty === 'library-only' ? (
+            <>
+              <p>This file has no design system of its own. It uses {report.libraries.used.join(', ')}.</p>
+              <p>Open that file and check it there.</p>
+            </>
+          ) : (
+            <>
+              <p>No design system in this file yet.</p>
+              {action('Ask the agent to design one', () => askDraft('Design a design system for this file.'))}
+            </>
+          )}
         </>
       )}
     </>

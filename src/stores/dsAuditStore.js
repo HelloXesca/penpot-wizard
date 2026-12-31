@@ -7,7 +7,7 @@ import { isFromPluginHost } from '@/utils/messageSource';
 import { CONTENT_SAVE } from '@/utils/beautyEvents';
 import { toDs } from '@/utils/health/sources';
 import { runHealth } from '@/utils/health/rules';
-import { buildReport } from '@/utils/health/report';
+import { buildReport, outOfDateAreas } from '@/utils/health/report';
 import { projectIndex, privacyShown } from '@/stores/projectIndexStore';
 import { projectSearchOn } from '@/projectSearch/switch';
 import { $beautyFile } from '@/stores/beautyLintStore';
@@ -20,6 +20,7 @@ import { $dsHome, WORK_MS } from '@/stores/dsHomeStore';
 export const MAX_LAYERS = 20000;
 const PAUSE_MS = 30;
 const PROGRESS_AFTER_MS = 1000;
+const PROGRESS_EVERY_MS = 3000; // a screen reader says each change
 const INDEX_WAIT_MS = 1000;
 const MAX_ERRORS = 5000;
 const NAME_PARTS = ['components', 'colors', 'typographies'];
@@ -128,8 +129,11 @@ async function audit(run) {
   const halted = () => run.stop || file0 !== generation;
   const got = { read: {}, items: [], tops: [], layers: 0, done: false, capped: false };
   let shown = false;
+  let said = 0;
   got.progress = () => {
-    if (shown && file0 === generation) patch({ progress: { done: got.items.length, total: componentsOf(got.names).length } });
+    if (!shown || file0 !== generation || Date.now() - said < PROGRESS_EVERY_MS) return;
+    said = Date.now();
+    patch({ progress: { done: got.items.length, total: componentsOf(got.names).length } });
   };
   const timer = setTimeout(() => {
     shown = true;
@@ -157,10 +161,11 @@ async function audit(run) {
     }
     if (file0 !== generation) return $dsAudit.get();
     const state = $dsHome.get();
+    const session = state.fileId === got.home?.file.id ? state.session : null;
     const ds = toDs({
       home: got.home ?? { file: { id: '' }, pages: [], stored: '' },
       items: got.items, tops: got.tops, names: got.names, tokens: got.tokens, extras: got.extras, errors: got.errors,
-      session: state.fileId === got.home?.file.id ? state.session : null,
+      session,
       partialPlaces: !got.done, namesRead: got.read.names === true,
     });
     const total = ds.components.length;
@@ -170,7 +175,10 @@ async function audit(run) {
       changed,
       ...(got.notConnected ? { notConnected: got.notConnected } : {}),
     };
-    last = { ds, findings: runHealth(ds), read, stopped: run.stop, revn };
+    last = {
+      ds, findings: runHealth(ds), read, stopped: run.stop, revn,
+      fileId: got.home?.file.id, choice: session ?? got.home?.stored,
+    };
     patch({ status: 'done', report: report(), old: false, progress: null });
     dropSolved();
   } catch {
@@ -198,8 +206,9 @@ function dropSolved() {
 /**
  * FR-6.5, FR-6.7: after a turn, what the health rules find now and did not find in what the plugin kept from before the
  * turn's first asset write. `send` is what goes to the agent. Null when nothing could be said.
+ * `onWait` is called when there is a check to wait for; `superseded` tells that a new turn has begun.
  */
-export async function healthAfterTurn({ turnId } = {}) {
+export async function healthAfterTurn({ turnId, onWait, superseded = () => false } = {}) {
   const v2 = $guardrailsV2.get();
   const rules = healthRuleIds(v2);
   if (isStandaloneMode || !rules.length) return null;
@@ -215,19 +224,25 @@ export async function healthAfterTurn({ turnId } = {}) {
   if (!base.complete) {
     if ($dsAudit.get().report) patch({ old: true });
   } else {
+    onWait?.();
     // one that already runs may have read before the turn's writes
     if (running) await running.promise;
     await runAudit();
+    // Penpot saves a few seconds after the last write, which can fall into the check: once more, once
+    if (file0 === generation && last?.read.changed && !superseded()) await runAudit();
     if ($dsAudit.get().status !== 'done' || file0 !== generation) return null;
     const session = $dsHome.get().fileId === base.home.file.id ? $dsHome.get().session : null;
     const before = toDs({
       home: base.home, items: base.places.items, tops: base.places.tops, names: base.names, tokens: base.tokens,
       extras: base.extras, errors: base.errors, session,
     });
-    const known = new Set(runHealth(before, { rules }).map((f) => f.key));
+    // the same home and every rule, so that a turn that tips either makes no old problem new
+    const then = { ...before, home: last.ds.home, homeKnown: last.ds.homeKnown };
+    const known = new Set(runHealth(then, { rules, anySize: true }).map((f) => f.key));
     const { ignored } = $beautyFile.get();
-    const partial = new Set($dsAudit.get().report.areas.filter((a) => a.state === 'partial').map((a) => a.id));
-    fresh = last.findings.filter((f) => rules.includes(f.rule) && !partial.has(f.area)
+    // a value that cannot be worked out, or a limit, leaves the other findings of the area true
+    const unsure = outOfDateAreas(last.read, last.stopped);
+    fresh = last.findings.filter((f) => rules.includes(f.rule) && !unsure.has(f.area)
       && !known.has(f.key) && !ignored[f.key]);
   }
   // a dismissed one stays listed under "Dismissed by the agent", where it can be restored (FR-6.1)
@@ -289,6 +304,14 @@ export function noteDesignSignal({ type, payload } = {}) {
   changes += 1;
   if ($dsAudit.get().report) patch({ old: true });
 }
+
+// FR-1.3: another home, also one the file did not keep, and the report is about the old one
+const choiceOf = (s) => (s.status === 'ready' ? s.session ?? s.stored : undefined);
+$dsHome.listen((state, before) => {
+  const choice = choiceOf(state);
+  if (!last || choice === undefined || choiceOf(before) === undefined || choiceOf(before) === choice) return;
+  if (state.fileId === last.fileId && choice !== last.choice && $dsAudit.get().report) patch({ old: true });
+});
 
 // Ignore and Restore build the report again from the same findings, without a read
 $beautyFile.listen(() => {

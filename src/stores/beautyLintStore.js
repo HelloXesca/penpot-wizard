@@ -137,10 +137,11 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList(), healthFo
   const warnings = section('warning');
   const hints = section('hint');
   // SRS-24 FR-11.1: measured findings only; what an AI review said is on its card, ignored and dismissed ones too
-  const ignored = findings.filter((f) => file.ignored[f.key]).map((f) => ({ ...f, ignoredReason: file.ignored[f.key].reason }));
+  const shownInSystem = healthFound.filter((f) => routeShow(v2, f.rule, f.level));
+  const ignored = [...findings, ...shownInSystem].filter((f) => file.ignored[f.key]).map((f) => ({ ...f, ignoredReason: file.ignored[f.key].reason }));
   const ignoredGroups = result ? ignoredGroupsOnPage(file.ignored, findings, pageId) : [];
   // SRS-25 FR-4.8: about the file, not the page, so they are apart and in none of the counts
-  const inSystem = healthFound.filter((f) => routeShow(v2, f.rule, f.level) && !file.ignored[f.key]);
+  const inSystem = shownInSystem.filter((f) => !file.ignored[f.key]);
   const open = inSystem.filter((f) => !file.dismissed[f.key]);
   const health = { warnings: open.filter((f) => f.level === 'warning'), hints: open.filter((f) => f.level === 'hint') };
   const dismissed = [...findings, ...inSystem].filter((f) => file.dismissed[f.key]).map((f) => ({ ...f, dismissReason: file.dismissed[f.key].reason }));

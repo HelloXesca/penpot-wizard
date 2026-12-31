@@ -274,14 +274,15 @@ export const fewUnits = (ds) => ds.namesRead && unitCount(ds) < FEW_UNITS;
 
 /**
  * @param {object} ds from sources.toDs; the rules write what they could not measure into `ds.coverage`
- * @param {{ rules?: string[] }} options the ids of the rules that run, all of them without it
+ * @param {{ rules?: string[] }} options the ids of the rules that run, all of them without it;
+ *   `anySize` also runs those that wait for 5 components
  * @returns the findings, by rule, level, name and key
  */
-export function runHealth(ds, { rules } = {}) {
+export function runHealth(ds, { rules, anySize = false } = {}) {
   const resolved = resolveThemes(ds);
   ds.coverage = { formula: resolved.notWorkedOut, contrastUnknown: 0, contrastCut: false, pairs: 0 };
   // FR-6.6: a first component does not bring a list of complaints
-  const few = fewUnits(ds);
+  const few = !anySize && fewUnits(ds);
   const findings = [];
   const seen = new Set();
   for (const rule of HEALTH_RULES) {

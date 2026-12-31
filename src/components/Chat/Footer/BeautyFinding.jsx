@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useId } from 'react'
+import { useState, useRef, useEffect, useId, useContext } from 'react'
 import { ExclamationCircleIcon, ExclamationTriangleIcon, LightBulbIcon, EyeIcon } from '@heroicons/react/24/outline'
 import { ruleName } from '@/utils/beautyRulesInfo'
 import { effectOf, IMPACT_TEXT } from '@/assets/findingTexts'
@@ -7,7 +7,7 @@ import { showFinding, ignoreFinding, restoreIgnored, restoreDismissed } from '@/
 import { focusAfterRemoval } from './focusAfter'
 import FixButton from './FixButton'
 import { requestDraft } from '@/stores/messageDraftStore'
-import { $beautyPage } from '@/stores/beautyLintStore'
+import { ShowNotice, useOpenPageId } from './findingContext'
 import { $isStreaming } from '@/stores/streamingMessageStore'
 import { useStore } from '@nanostores/react'
 import { singleFixRequest } from '@/utils/beautySuggestions'
@@ -34,7 +34,8 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
   const item = useRef(null)
   const titleId = useId()
   const name = finding.name ?? ruleName(finding)
-  const page = useStore($beautyPage)
+  const openPageId = useOpenPageId()
+  const notify = useContext(ShowNotice)
   const streaming = useStore($isStreaming)
   const { subject, action } = finding
   // SRS-26 FR-2.4: a finding about a library asset shows the library and the asset's folder, not a layer path
@@ -42,7 +43,7 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
     ? [subject.libraryName, ...String(subject.path ?? '').split('/').map((p) => p.trim()).filter(Boolean)].join(' \u203a ')
     : (finding.owner?.path ?? []).join(' \u203a ')
   const canShow = !subject || (subject.assetType === 'component' && !!subject.mainId)
-  const otherPage = subject?.mainPageId && page.pageId && subject.mainPageId !== page.pageId
+  const otherPage = subject?.mainPageId && openPageId && subject.mainPageId !== openPageId
   const showReason = otherPage ? `Open page ${subject.mainPageName} to show this.` : null
   const layerName = finding.shapes?.[0]?.name
   const level = finding.shownLevel ?? finding.level // SRS-24 FR-6.7: a confirmed hint is listed as a Warning
@@ -54,7 +55,8 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
         : [LightBulbIcon, 'Hint', styles.hintIcon]
   const source = finding.opinion ? 'Opinion, can be wrong'
     : finding.confirmed ? 'Measured. An AI review noticed it too.' : 'Measured'
-  const show = () => showFinding(finding, onNotice ? { notify: onNotice } : undefined)
+  const tell = onNotice ?? notify
+  const show = () => showFinding(finding, tell ? { notify: tell } : undefined)
 
   useEffect(() => {
     if (asking) firstChoice.current?.focus()

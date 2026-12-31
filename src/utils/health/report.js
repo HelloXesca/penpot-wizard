@@ -50,6 +50,11 @@ function why(area, ds, read) {
   return contrastUnknown ? REASONS.unmeasured(contrastUnknown) : null;
 }
 
+/** The areas that may speak of another state of the design (FR-4.4): changed, stopped, or read from an old index. */
+export const outOfDateAreas = (read, stopped) => new Set(AREAS
+  .filter((a) => stopped || isChanged(a, read.changed) || (a.reads.includes('names') && INDEX_WORDS[read.names]))
+  .map((a) => a.id));
+
 const tokenCount = (sets) => sets.reduce((n, s) => n + s.tokens.length, 0);
 // only these are resolved, so only these are checked
 const viewedCount = (ds) => {

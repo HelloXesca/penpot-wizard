@@ -4,9 +4,11 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import DesignSystemView from '../DesignSystemView'
-import { $dsAudit, resetDsAuditStoreForTests, __setDsAuditTransport } from '@/stores/dsAuditStore'
-import { resetDsHomeStoreForTests, __setDsHomeTransport } from '@/stores/dsHomeStore'
-import { $beautyFile, $beautyPage, ignoreFindings } from '@/stores/beautyLintStore'
+import { $dsAudit, runAudit, resetDsAuditStoreForTests, __setDsAuditTransport } from '@/stores/dsAuditStore'
+import { $dsHome, resetDsHomeStoreForTests, __setDsHomeTransport } from '@/stores/dsHomeStore'
+import { $beautyFile, $beautyPage, ignoreFindings, __setBeautyTransport } from '@/stores/beautyLintStore'
+import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
+import { dispatchClientQuery } from '@/plugin/dispatch'
 import { $draftRequest } from '@/stores/messageDraftStore'
 import { $guardrailsV2 } from '@/stores/settingsStore'
 import { emptyGuardrailsV2, withLevelSwitch } from '@/utils/guardrailSettings'
@@ -53,6 +55,8 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   $guardrailsV2.set(emptyGuardrailsV2())
+  __setBeautyTransport()
+  delete globalThis.penpot
 })
 
 const findingOf = (name, part = '') => qa('[data-testid="beauty-finding"]').find((li) => li.textContent.includes(name) && li.textContent.includes(part))
@@ -180,5 +184,99 @@ describe('SRS-25 AC-15 (FR-6.5) a group of health findings', () => {
     expect(inside(group(), 'Ask the agent')).toBeUndefined()
     act(() => { $beautyPage.set({ pageId: 'p1', name: 'Design system' }) })
     expect(inside(group(), 'Show all 2')).toBeDefined()
+  })
+})
+
+/** The plugin's own handlers on a fake Penpot, so that the report on screen is the store's. */
+function plugin(around) {
+  const fake = createFakePenpot10()
+  globalThis.penpot = fake.penpot
+  const lib = fake.penpot.library.local
+  lib.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'color', name: 'color.a', value: '{gone}' })
+  const calls = []
+  __setDsAuditTransport(async (type, payload) => {
+    calls.push(payload)
+    const reply = structuredClone(await dispatchClientQuery(type, payload))
+    return around ? around(type, payload, reply) : reply
+  })
+  return calls
+}
+
+describe('SRS-25 repair: the report on screen', () => {
+  it('AC-16: while a check runs the report stays, and the one button stays in place', () => {
+    show({ report: reportOf() })
+    const again = button('Check again')
+    again.focus()
+    show({ status: 'running', report: reportOf() })
+    expect(document.activeElement).toBe(again)
+    expect(again.textContent).toBe('Checking…')
+    expect(again.getAttribute('aria-disabled')).toBe('true')
+    expect(findingOf('Broken token')).toBeDefined()
+    show({ report: reportOf() })
+    expect(document.activeElement).toBe(again)
+    expect(again.textContent).toBe('Check again')
+  })
+
+  it('AC-10: before the first page change, a main on another page than the open one has Show unavailable', () => {
+    $beautyPage.set({ pageId: null, name: '' })
+    act(() => { $dsHome.set({ ...$dsHome.get(), openPageId: 'p2' }) })
+    const report = reportOf()
+    report.findings.forEach((f) => { if (f.rule === 'H-1') Object.assign(f.subject, { mainPageId: 'p1', mainPageName: 'Design system' }) })
+    show({ report })
+    expect(inside(findingOf('Component out of place'), 'Show').getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('AC-10: what Show could not do is said in a status line of the report', async () => {
+    __setBeautyTransport(async () => ({ success: false }))
+    show({ report: reportOf() })
+    await click(inside(findingOf('Component out of place'), 'Show'))
+    expect(qa('[role="status"]').map((e) => e.textContent).join(' ')).toContain("Couldn't show")
+  })
+
+  it('AC-8: Stop ends the check', async () => {
+    let release
+    const calls = plugin(async (type, payload, reply) => {
+      if (payload.fromPanel && reply.payload?.sets) await new Promise((r) => { release = r })
+      return reply
+    })
+    let done
+    await act(async () => { done = runAudit(); await new Promise((r) => setTimeout(r, 30)) })
+    show({ ...$dsAudit.get(), progress: { done: 1, total: 2 } })
+    await click(button('Stop'))
+    await act(async () => { release(); await done })
+    expect(calls.some((c) => c.part === 'places')).toBe(false)
+    expect(text()).toContain('Partial. Not read in full')
+  })
+
+  it('AC-8: opening the view notices an edit that sent no signal', async () => {
+    let revn = 1
+    plugin((type, payload, reply) => {
+      if (payload.only === 'revn') reply.payload.file.revn = revn
+      return reply
+    })
+    await act(async () => { await runAudit() })
+    act(() => root.unmount())
+    revn = 2
+    root = createRoot(container)
+    await act(async () => { root.render(<DesignSystemView />); await new Promise((r) => setTimeout(r, 30)) })
+    expect(text()).toContain('May be out of date')
+  })
+
+  it('AC-10 (FR-4.1): a library that is not connected is named', () => {
+    const report = reportOf()
+    show({ report: { ...report, libraries: { used: [], notConnected: ['Acme DS'] } } })
+    expect(text()).toContain('Not checked: Acme DS (not connected).')
+  })
+
+  it('AC-10: Restore, pressed, brings the finding back', async () => {
+    plugin()
+    await act(async () => { await runAudit() })
+    await click(inside(findingOf('Broken token'), 'Ignore'))
+    await click(button('Not a problem'))
+    expect(findingOf('Broken token')).toBeUndefined()
+    await click(button('Ignored (1)'))
+    await click(inside(findingOf('Broken token'), 'Restore'))
+    expect($beautyFile.get().ignored).toEqual({})
+    expect(inside(findingOf('Broken token'), 'Ignore')).toBeDefined()
   })
 })
