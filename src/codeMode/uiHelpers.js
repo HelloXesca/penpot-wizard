@@ -5,7 +5,7 @@
 //   UI_HELPER_AGENT_IDS  the agents that get `ui`; emptying it switches the unit off
 //   UI_TOOL_IDS          the tools the helpers call, added to the scope of such a run
 //   getsUi(agent)
-//   makeUi(api, icons)   -> frozen { box, text, icon, frame }
+//   makeUi(api, icons, sleep)  -> frozen { box, text, icon, frame }
 //   addUi(source, code)  -> { source, headLength }   the prepared script with `ui` in front of it
 //   UI_PROMPT, UI_DOCS, UI_INDEX
 
@@ -16,7 +16,7 @@ export const UI_TOOL_IDS = ['create-rectangle', 'create-text', 'create-board', '
 export const getsUi = (agent) => !agent?.isUserCreated && UI_HELPER_AGENT_IDS.includes(agent?.id);
 
 // makeUi runs from its own text (toString): it must not use any name from outside itself.
-export function makeUi(api, icons) {
+export function makeUi(api, icons, sleep) {
   const PAINT = ['x', 'y', 'width', 'height', 'fill', 'radius', 'stroke', 'shadow', 'name', 'tokens'];
   const OPTIONS = {
     box: PAINT,
@@ -57,10 +57,17 @@ export function makeUi(api, icons) {
     if (helper === 'icon' && first === 'width') return 'size';
     return FIELDS[first] || first;
   };
+  // checked here: Penpot's own refusal of a colour names neither the helper nor the option
+  const colour = (helper, option, value) => {
+    if (typeof value === 'string' && !/^#[0-9a-fA-F]{3,8}$/.test(value)) fail(helper, option, 'the colour must be "#rrggbb"');
+  };
   const paint = (helper, o) => {
     const stroke = o.stroke === undefined ? undefined : check(helper, o.stroke, ['color', 'width'], 'stroke options');
     const shadow = o.shadow === undefined ? undefined : check(helper, o.shadow, ['x', 'y', 'blur', 'color', 'opacity'], 'shadow options');
     const or = (value, other) => (value === undefined ? other : value);
+    colour(helper, 'fill', o.fill);
+    colour(helper, 'stroke', stroke && stroke.color);
+    colour(helper, 'shadow', shadow && shadow.color);
     return {
       width: o.width,
       height: o.height,
@@ -131,13 +138,24 @@ export function makeUi(api, icons) {
     const parentId = parentOf('text', parent);
     if (typeof words !== 'string' && typeof words !== 'number') throw new Error('ui.text: the second argument is the text, a string');
     const p = at(o);
+    colour('text', 'color', o.color);
     const r = await api.createText(clean({
       parentId, parentX: p.x, parentY: p.y, characters: String(words), width: o.width,
       growType: o.width === undefined ? 'auto-width' : 'auto-height',
       fontSize: o.size, fontWeight: o.weight, align: o.align, name: o.name, tokens: o.tokens,
       fills: o.color === undefined ? undefined : [{ fillColor: o.color }],
     }));
-    const shape = r.shape.height === undefined ? (await api.getShape({ shapeId: r.shape.id })).shape : r.shape;
+    // Penpot measures a new text later, and says 1 until then
+    let shape = r.shape;
+    for (const ms of [20, 40, 80, 160, 200]) {
+      if (shape.height > 1) break;
+      try {
+        await sleep(ms);
+        shape = (await api.getShape({ shapeId: r.shape.id })).shape;
+      } catch {
+        break; // the text is made: return what is known of it
+      }
+    }
     return made(shape, o);
   });
 
@@ -181,12 +199,12 @@ export function makeUi(api, icons) {
 // The head stays on the first line, so line numbers do not move. The script stays the body of a
 // function, so it may declare what it likes, `ui` too; __pwUi is hoisted and stands after the script,
 // where its lines do not count.
-const UI_HEAD = 'const ui=__pwUi(api);return (async()=>{';
+const UI_HEAD = 'const ui=__pwUi(api,utils.sleep);return (async()=>{';
 
 /** The icons are added only to a script that may draw one. */
 export function addUi(source, code) {
   const icons = /icon/.test(code) ? JSON.stringify(UI_ICONS) : '{}';
-  return { source: `${UI_HEAD}${source}\n})()\nfunction __pwUi(api){return (${makeUi.toString()})(api,${icons})}`, headLength: UI_HEAD.length };
+  return { source: `${UI_HEAD}${source}\n})()\nfunction __pwUi(api,sleep){return (${makeUi.toString()})(api,${icons},sleep)}`, headLength: UI_HEAD.length };
 }
 
 export const UI_PROMPT = `<ui_helpers>
@@ -212,6 +230,7 @@ type Paint = { x?: number; y?: number; width?: number; height?: number; fill?: "
   stroke?: { color?: "#rrggbb"; width?: number };
   shadow?: { x?: number; y?: number; blur?: number; color?: "#rrggbb"; opacity?: number };
   name?: string; tokens?: { tokenName: string; attr: string }[] };  // tokens as in api.createRectangle
+// In a frame with layout, x and y are not used: the layout places the children, and the returned x, y are not their place.
 ui.frame(parent: Parent | null, options?: Paint & { layout?: "row" | "column"; gap?: number; padding?: number }): Promise<Made>;
 ui.box(parent: Parent, options?: Paint): Promise<Made>;
 ui.text(parent: Parent, text: string, options?: { x?: number; y?: number; width?: number; size?: number; weight?: number;

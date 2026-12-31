@@ -46,8 +46,18 @@ function rig() {
   return { fake, registry }
 }
 
-async function run(engine, code, { ui = true, onError, limits, apiToolIds = DRAWER_IDS } = {}) {
+async function run(engine, code, { ui = true, onError, limits, apiToolIds = DRAWER_IDS, textHeight } = {}) {
   const { fake, registry } = rig()
+  if (textHeight !== undefined) {
+    // Penpot measures a new text later: 1 at first
+    const create = fake.penpot.createText
+    fake.penpot.createText = (words) => {
+      const text = create(words)
+      fake.record(text.id).height = 1
+      if (textHeight) setTimeout(() => { fake.record(text.id).height = textHeight }, 40)
+      return text
+    }
+  }
   const config = { engine, apiToolIds, limits: { ...LIMITS, ...limits } }
   const names = buildFunctionNames(scriptableTools.map((t) => t.id))
   const apiFnNames = selectApiTools(config).map((t) => names.get(t.id))
@@ -136,6 +146,16 @@ describe('SRS-34 AC-9: ui in both engines', () => {
         expect(r.error, code).toBeUndefined()
         expect(r.result, code).toBe(result)
       }
+    })
+
+    it(`SRS-34 AC-9: ui.text returns the height once Penpot has measured it (${engine})`, async () => {
+      const code = 'const f = await ui.frame(null, {});\nconst t = await ui.text(f, "a", { width: 100 });\nreturn t.height'
+      const later = await run(engine, code, { textHeight: 64 })
+      expect(later.r.error).toBeUndefined()
+      expect(later.r.result).toBe(64)
+      const never = await run(engine, code, { textHeight: 0 })
+      expect(never.r.error).toBeUndefined()
+      expect(never.r.result).toBe(1)
     })
 
     it(`SRS-34 AC-9: a script with its own ui keeps it (${engine})`, async () => {

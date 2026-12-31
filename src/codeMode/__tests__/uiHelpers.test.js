@@ -65,6 +65,34 @@ describe('SRS-34 AC-9: the ui helpers', () => {
     expect(calls.at(-1)[1]).toMatchObject({ x: 500, y: 600, width: 24 })
   })
 
+  it('SRS-34 AC-9: a text waits until Penpot has measured it, and only so long', async () => {
+    const late = (heights) => {
+      const waits = []
+      const api = {
+        createText: async () => ({ shape: { id: 't', width: 1, height: 1 } }),
+        getShape: async () => ({ shape: { id: 't', width: 90, height: heights.shift() ?? 1 } }),
+      }
+      return { waits, ui: makeUi(api, UI_ICONS, async (ms) => { waits.push(ms) }) }
+    }
+    const soon = late([1, 64])
+    expect(await soon.ui.text('p', 'a')).toMatchObject({ width: 90, height: 64 })
+    expect(soon.waits).toHaveLength(2)
+
+    const never = late([])
+    expect(await never.ui.text('p', 'a')).toMatchObject({ height: 1 })
+    expect(never.waits[0]).toBe(20)
+    expect(never.waits.reduce((a, b) => a + b, 0)).toBe(500)
+  })
+
+  it('SRS-34 AC-9: a colour that is none names the helper and the option', async () => {
+    const { ui, calls } = recording()
+    await expect(ui.box('p', { fill: 'red' })).rejects.toThrow('ui.box: option "fill"')
+    await expect(ui.box('p', { stroke: { color: 'red' } })).rejects.toThrow('ui.box: option "stroke"')
+    await expect(ui.frame(null, { shadow: { color: 'red' } })).rejects.toThrow('ui.frame: option "shadow"')
+    await expect(ui.text('p', 'a', { color: 'red' })).rejects.toThrow('ui.text: option "color"')
+    expect(calls).toEqual([])
+  })
+
   it('SRS-34 AC-9: only null puts a frame on the page', async () => {
     const { ui, calls } = recording()
     await expect(ui.frame(undefined, { width: 10 })).rejects.toThrow('ui.frame: give a parent')
@@ -154,7 +182,7 @@ describe('SRS-34 AC-9: the ui helpers', () => {
     expect(() => prepareScript(`const make = ${makeUi.toString()};\nreturn 1`, { maxCodeBytes: 1e6 })).not.toThrow()
     const { source } = addUi('return 1', 'ui.icon')
     expect(findSesForbiddenTokens(source)).toEqual([])
-    expect(source.split('\n')[0]).toBe('const ui=__pwUi(api);return (async()=>{return 1')
+    expect(source.split('\n')[0]).toBe('const ui=__pwUi(api,utils.sleep);return (async()=>{return 1')
   })
 
   it('SRS-34 AC-9: the icons travel only with a script that may draw one', () => {
