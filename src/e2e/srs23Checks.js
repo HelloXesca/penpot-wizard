@@ -6,12 +6,13 @@ import { readChecks } from './srs23Reads.js';
 import { libraryChecks } from './srs23Library.js';
 import { searchChecks } from './srs23Search.js';
 import { indexChecks } from './srs23Index.js';
+import { scaleChecks } from './srs23Scale.js';
 
-export const SRS23_GROUPS = Object.freeze(['srs23-signals', 'srs23-reads', 'srs23-person-local', 'srs23-person-remote', 'srs23-lib-watch', 'srs23-lib-writer', 'srs23-search', 'srs23-index']);
+export const SRS23_GROUPS = Object.freeze(['srs23-signals', 'srs23-reads', 'srs23-person-local', 'srs23-person-remote', 'srs23-lib-watch', 'srs23-lib-writer', 'srs23-search', 'srs23-index', 'srs23-scale']);
 
 export function addSrs23Checks(add) {
   const check = (group, id, ac, name, run, timeoutMs) => add(group, id, ac, name, run, { timeoutMs });
-  const [signals, reads, local, remote, watch, writer, search, index] = SRS23_GROUPS;
+  const [signals, reads, local, remote, watch, writer, search, index, scale] = SRS23_GROUPS;
 
   check(signals, 'SIG-control-none', 'SRS-23 T-1', 'no change: saves and revn over 8 s', signalChecks.control, 120000);
   check(signals, 'SIG-script', 'SRS-23 T-1/T-2', 'signals after scripts: no change, create, rename, move', signalChecks.script, 300000);
@@ -52,4 +53,12 @@ export function addSrs23Checks(add) {
   check(index, 'INDEX-lists', 'SRS-23 FR-5.3/AC-5', 'library lists, and the status with a connected library', indexChecks.lists, 600000);
   check(index, 'INDEX-read-only', 'SRS-23 AC-8/AC-12', 'building and searching change nothing', indexChecks.readOnly, 600000);
   check(index, 'CARD-create', 'SRS-23 AC-19', 'the question before creating (draws shapes, makes and removes components)', indexChecks.card, 600000);
+
+  // one at a time, chosen by args.check: see srs23Scale.js
+  check(scale, 'SCALE-comments-make', 'SRS-23 AC-2', 'adds marker comment threads up to args.target (default 300)', scaleChecks.commentsMake, 1500000);
+  check(scale, 'SCALE-comments-read', 'SRS-23 AC-2/FR-2.10', 'list and read times of the comment threads', scaleChecks.commentsRead, 2400000);
+  check(scale, 'SCALE-comments-remove', 'SRS-23 AC-2', 'removes its own marker threads', scaleChecks.commentsRemove, 1500000);
+  check(scale, 'SCALE-screens-make', 'SRS-23 AC-2', 'adds boards of 100 layers on 4 pages up to args.target (default 2000)', scaleChecks.screensMake, 1500000);
+  check(scale, 'SCALE-screens-read', 'SRS-23 AC-2/NFR-2', 'reading, rendering and searching the screens', scaleChecks.screensRead, 900000);
+  check(scale, 'SCALE-library-check', 'SRS-23 AC-2/FR-2.8', 'connected list and hash of each connected library', scaleChecks.libraryCheck, 600000);
 }

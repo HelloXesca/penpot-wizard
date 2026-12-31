@@ -21,7 +21,9 @@ rmSync(OUT, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
 
 run('npx', ['vite', 'build', '-c', 'vite.config.plugin.js', '--mode', 'e2e', '--outDir', OUT], { PLUGIN_OUT_DIR: OUT })
-run('node', ['scripts/checkPluginBundle.js', `${OUT}/plugin.js`])
+// The test build is unminified and holds the measurement probes: it has its own limit. The shipped
+// bundle keeps 400 KB (`npm run check:plugin`).
+run('node', ['scripts/checkPluginBundle.js', `${OUT}/plugin.js`, '--max-kb=440'])
 run('npx', ['vite', 'build', '--mode', 'e2e', '--outDir', OUT], { VITE_E2E_BUILD_ID: buildId })
 run('node', ['scripts/checkStartBundle.js', OUT])
 

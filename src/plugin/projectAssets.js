@@ -175,22 +175,14 @@ const READERS = {
   tokens: allTokens,
 };
 
-/** With `only: 'revn'` it gives the file and its revision number, for the check before a search. */
-export function handleReadProjectAssets(payload, pp = globalThis.penpot) {
-  const started = Date.now();
-  const file = pp?.currentFile;
-  // A write after this read is announced again (the late-change rule of FR-2.5).
-  if (payload?.only !== 'revn') sent = false;
+/** The four asset parts of one library object; with no library, four empty lists. A part that fails says why. */
+export function readLibraryParts(lib) {
   const parts = {};
   const truncated = [];
-  // Read before the content, so a change made meanwhile shows as a newer number (FR-2.9).
-  const info = file ? { id: file.id, name: text(file.name), revn: file.revn } : { id: '', name: '', revn: null };
-  const writing = isWriting();
-  if (payload?.only === 'revn') return { success: true, message: 'Project revision read', payload: { file: info, writing } };
   for (const [part, read] of Object.entries(READERS)) {
     try {
       const lost = { any: false };
-      const items = file ? read(pp.library.local, lost) : [];
+      const items = lib ? read(lib, lost) : [];
       const over = items.length > MAX_ITEMS_PER_PART;
       if (over) items.length = MAX_ITEMS_PER_PART;
       if (over || lost.any) truncated.push(part);
@@ -199,5 +191,19 @@ export function handleReadProjectAssets(payload, pp = globalThis.penpot) {
       parts[part] = { error: errText(e) };
     }
   }
+  return { parts, truncated };
+}
+
+/** With `only: 'revn'` it gives the file and its revision number, for the check before a search. */
+export function handleReadProjectAssets(payload, pp = globalThis.penpot) {
+  const started = Date.now();
+  const file = pp?.currentFile;
+  // A write after this read is announced again (the late-change rule of FR-2.5).
+  if (payload?.only !== 'revn') sent = false;
+  // Read before the content, so a change made meanwhile shows as a newer number (FR-2.9).
+  const info = file ? { id: file.id, name: text(file.name), revn: file.revn } : { id: '', name: '', revn: null };
+  const writing = isWriting();
+  if (payload?.only === 'revn') return { success: true, message: 'Project revision read', payload: { file: info, writing } };
+  const { parts, truncated } = readLibraryParts(file ? pp.library.local : null);
   return { success: true, message: 'Project assets read', payload: { file: info, writing, parts, truncated, ms: Date.now() - started } };
 }

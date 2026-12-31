@@ -670,9 +670,9 @@ describe('SRS-23 AC-3: probe entry point', () => {
     expect((await handleSrs23Probe('E2E_SRS23_X', {}, {})).success).toBe(false)
     expect(await handleSrs23Probe(SRS23_PROBE.MARKERS, {}, {})).toMatchObject({ success: false })
   })
-  it('SRS-23 AC-3: the source passes the plugin bundle token check and imports nothing', () => {
+  it('SRS-23 AC-3: the source passes the plugin bundle token check and imports only the asset reader', () => {
     const source = readFileSync(resolve(__dirname, '../../plugin/e2eSrs23Probe.js'), 'utf8')
     expect(findForbiddenTokens(source)).toEqual([])
-    expect(source).not.toMatch(/^import /m)
+    expect(source.match(/^import .*$/gm)).toEqual(["import { readLibraryParts } from './projectAssets.js';"])
   })
 })
