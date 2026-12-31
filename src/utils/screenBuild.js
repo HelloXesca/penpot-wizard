@@ -10,7 +10,8 @@ export const MIN_SCREENS = 2
 export const MAX_SCREENS = 8
 
 /** The agents that get the tool and its block. Empty: nobody has them. */
-export const BUILD_SCREENS_AGENT_IDS = ['web-projects-director', 'penpot-wizard']
+// Off (SRS-34 §10 says why); 'web-projects-director' and 'penpot-wizard' turn it on.
+export const BUILD_SCREENS_AGENT_IDS = []
 export const getsBuildScreens = (agent) => BUILD_SCREENS_AGENT_IDS.includes(agent?.id) && agent.delegates !== false
 
 export const BUILD_SCREENS_INSTRUCTIONS = `<build_screens>
@@ -72,7 +73,7 @@ export function createLimiter(max) {
 }
 
 const DRAWER_RULES = [
-  'Your board exists and is empty. Start your first script with penpot.currentPage.getShapeById(board.id) and put everything inside it. Do not create another board on the page. Do not move or rename your board and do not change its width; make it taller only if the content needs it.',
+  'Your board exists and is empty. Start your first script with penpot.currentPage.getShapeById(board.id) and put everything inside it. Do not create another board on the page: your board is the view, so the step of your workflow that creates one does not apply. Do not move or rename your board and do not change its width; make it taller only if the content needs it.',
   'Other Drawers are building the other screens on this page right now. Never read, change, check or delete the other screens or anything else on the page outside your board. Searching the library and placing components is fine. Do not call get-current-page.',
   'The other screens use the same layer names. Find your shapes by the ids your own scripts returned or through your board\'s children, never by name on the whole page.',
   'check-layout, render-preview and look-at: only with your board\'s id or ids inside it.',

@@ -2,7 +2,7 @@
 // @covers SRS-34 FR-8.3 FR-8.6 FR-8.7
 import { describe, it, expect } from 'vitest'
 import {
-  SKIPPED, createLimiter, drawerQuery, screenResult, summaryOf, getsBuildScreens,
+  SKIPPED, createLimiter, drawerQuery, screenResult, summaryOf, BUILD_SCREENS_AGENT_IDS, getsBuildScreens,
 } from '../screenBuild'
 
 // seeded, so a failure repeats
@@ -106,11 +106,17 @@ describe('the Drawer message and the result', () => {
     expect(left.message).toBe('1 of 1 screens built. 2 empty boards were left on the page.')
   })
 
-  it('FR-8.1: only the two directors get the tool', () => {
-    expect(getsBuildScreens({ id: 'penpot-wizard' })).toBe(true)
-    expect(getsBuildScreens({ id: 'web-projects-director' })).toBe(true)
-    expect(getsBuildScreens({ id: 'drawer' })).toBe(false)
-    expect(getsBuildScreens({ id: 'penpot-wizard', delegates: false })).toBe(false)
-    expect(getsBuildScreens(undefined)).toBe(false)
+  it('FR-8.1: shipped switched off; only the listed directors get the tool, never a leaf', () => {
+    expect(getsBuildScreens({ id: 'penpot-wizard' })).toBe(false)
+    BUILD_SCREENS_AGENT_IDS.push('web-projects-director', 'penpot-wizard')
+    try {
+      expect(getsBuildScreens({ id: 'penpot-wizard' })).toBe(true)
+      expect(getsBuildScreens({ id: 'web-projects-director' })).toBe(true)
+      expect(getsBuildScreens({ id: 'drawer' })).toBe(false)
+      expect(getsBuildScreens({ id: 'penpot-wizard', delegates: false })).toBe(false)
+      expect(getsBuildScreens(undefined)).toBe(false)
+    } finally {
+      BUILD_SCREENS_AGENT_IDS.splice(0)
+    }
   })
 })
