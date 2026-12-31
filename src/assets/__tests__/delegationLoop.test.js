@@ -163,3 +163,23 @@ describe('SRS-6: the reported self-delegation loop', () => {
     expect(setPendingHandoff).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'planner' }))
   })
 })
+
+describe('SRS-25 AC-5: an agent that ends without a word', () => {
+  // it is called by the penpot-wizard; its model only ever calls a tool, so it meets its step limit
+  const run = (text) => {
+    const model = new MockLanguageModelV3({ doStream: async () => ({ stream: text ? textStream(text) : toolCallStream('x', { agentId: 'planner', query: 'q' }) }) })
+    const work = tool({ inputSchema: sendQueryToAgentTool.inputSchema, execute: async () => 'ok' })
+    registry.set('planner', { id: 'planner', instance: new ToolLoopAgent({ model, tools: { 'send-query-to-agent': work }, stopWhen: stepCountIs(2) }) })
+    return sendQueryToAgentTool.function({ agentId: 'planner', query: 'build' }, { toolCallId: 'p', experimental_context: { delegationChain: ['penpot-wizard'] } })
+  }
+
+  it('its caller is told that the work may be unfinished', async () => {
+    const out = await run('')
+    expect(out).toMatchObject({ success: false, payload: { error: 'no-answer' } })
+    expect(out.message).toContain('Do not report the work as complete')
+  })
+
+  it('an answer is passed on as before', async () => {
+    expect(await run('done')).toMatchObject({ success: true, payload: 'done' })
+  })
+})

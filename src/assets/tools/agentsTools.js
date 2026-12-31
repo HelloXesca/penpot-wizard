@@ -71,6 +71,10 @@ const agentsListDescription = agents
   .map((a) => `- ${a.id}: ${(a.description || a.name || '')}`)
   .join('\n');
 
+/** What the caller reads when an agent ended without a text. */
+const noAnswer = (agentId) => `Agent "${agentId}" stopped without an answer, probably at its step limit. It may have done part of the work. `
+  + 'Read what it made, then ask only for what is missing. Do not report the work as complete before that.';
+
 /**
  * Tool that allows an agent to send a query to another agent and receive its response.
  * Use this to delegate specialized tasks (design systems, drawing, modification, etc.)
@@ -121,6 +125,9 @@ export const sendQueryToAgentTool = {
         selection: experimental_context?.selection, // SRS-12 FR-5.4
         turnContext: experimental_context?.turnContext, // SRS-23 FR-1.4
       });
+
+      // An agent at its step limit ends without a word (seen in Penpot): the caller must not take that for done.
+      if (!String(response ?? '').trim()) return { success: false, message: noAnswer(agentId), payload: { error: 'no-answer' } };
 
       return {
         success: true,
