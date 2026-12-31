@@ -706,3 +706,54 @@ describe('SRS-16 FR-4.3: the moderation refusal is repeated', () => {
     expect(f.calls.length).toBe(1)
   })
 })
+
+describe('SRS-34 FR-11.12: a request without a picture', () => {
+  const bare = (over = {}) => ask({ picture: undefined, ...over })
+
+  it('SRS-34 AC-24: a request without a picture has no image part (OpenAI) and no assets (OpenRouter)', async () => {
+    const oa = fakeFetch(json(OA_REPLY))
+    await bare({ route: 'openai', fetchImpl: oa })
+    expect(oa.calls[0].body.input[0].content).toEqual([{ type: 'input_text', text: CONTEXT }])
+    const or = fakeFetch(json(OR_REPLY))
+    await bare({ fetchImpl: or })
+    expect(or.calls[0].body.state).toEqual([CONTEXT])
+    expect(or.calls[0].body).not.toHaveProperty('assets')
+  })
+
+  it('SRS-34 AC-24: with a picture the body is unchanged', () => {
+    const args = { model: 'm', context: CONTEXT, picture: PICTURE, questions: { hidden: QUESTIONS.hidden }, assetKey: 'img-0a1b2c3d' }
+    expect(JSON.stringify(buildRequest({ route: 'openai', ...args }).body)).toBe(JSON.stringify({
+      model: 'm',
+      input: [{ role: 'user', content: [{ type: 'input_text', text: CONTEXT }, { type: 'input_image', image_url: 'data:image/png;base64,iVBORw0KGgo=' }] }],
+      questions: [{ type: 'predicate', name: 'hidden', instructions: QUESTIONS.hidden.instructions }],
+    }))
+    expect(JSON.stringify(buildRequest({ route: 'openrouter', ...args }).body)).toBe(JSON.stringify({
+      model: 'm',
+      state: [CONTEXT, 'img-0a1b2c3d'],
+      assets: { 'img-0a1b2c3d': { type: 'image', format: 'png', data_base64: 'iVBORw0KGgo=' } },
+      questions: { hidden: { type: 'noul', instructions: QUESTIONS.hidden.instructions } },
+    }))
+  })
+
+  it('SRS-34 AC-24: a picture that is given but empty is still refused', async () => {
+    await expect(ask({ picture: {} })).rejects.toMatchObject({ kind: 'config' })
+    await expect(ask({ picture: null })).rejects.toMatchObject({ kind: 'config' })
+  })
+
+  it('SRS-34 AC-24: mayRepeat false sends one request after a moderation refusal', async () => {
+    const f = fakeFetch(() => moderation())
+    await expect(bare({ fetchImpl: f, mayRepeat: () => false })).rejects.toMatchObject({ refusal: 'moderation', tries: 1 })
+    expect(f.calls).toHaveLength(1)
+  })
+
+  it('SRS-34 FR-11.12: only decisionClient.js talks to a Decisions address', () => {
+    const src = path.join(process.cwd(), 'src')
+    const sources = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const p = path.join(dir, e.name)
+      if (e.isDirectory()) return e.name === '__tests__' ? [] : sources(p)
+      return /\.(js|jsx|ts|tsx)$/.test(e.name) ? [p] : []
+    })
+    const callers = sources(src).filter((f) => /\/decisions['"`]|DECISION_ENDPOINTS/.test(fs.readFileSync(f, 'utf8')))
+    expect(callers.map((f) => path.relative(src, f))).toEqual(['utils/decisionClient.js'])
+  })
+})
