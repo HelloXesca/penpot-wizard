@@ -193,6 +193,7 @@ function lowContrast(ds, resolved) {
     const theme = view.name === null ? null : safeName(view.name);
     const colours = new Map([...view.tokens].filter(([, t]) => t.type === 'color'));
     const pairs = pairsOf(colours);
+    ds.coverage.pairs += pairs.length;
     if (pairs.length > MAX_PAIRS) ds.coverage.contrastCut = true;
     for (const [textName, surfaceName] of pairs.slice(0, MAX_PAIRS)) {
       const text = colours.get(textName);
@@ -250,6 +251,9 @@ export const HEALTH_RULES = Object.freeze([
 const LEVEL_RANK = { warning: 0, hint: 1 };
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
+/** The units of the names, so that a file whose places were not all read is not taken for a small one. */
+export const unitCount = (ds) => new Set(ds.components.filter((c) => !c.noMain).map((c) => c.set ?? c.id)).size;
+
 /**
  * @param {object} ds from sources.toDs; the rules write what they could not measure into `ds.coverage`
  * @param {{ rules?: string[] }} options the ids of the rules that run, all of them without it
@@ -257,9 +261,9 @@ const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
  */
 export function runHealth(ds, { rules } = {}) {
   const resolved = resolveThemes(ds);
-  ds.coverage = { formula: resolved.notWorkedOut, contrastUnknown: 0, contrastCut: false };
+  ds.coverage = { formula: resolved.notWorkedOut, contrastUnknown: 0, contrastCut: false, pairs: 0 };
   // FR-6.6: a first component does not bring a list of complaints
-  const few = ds.units.length < FEW_UNITS;
+  const few = unitCount(ds) < FEW_UNITS;
   const findings = [];
   const seen = new Set();
   for (const rule of HEALTH_RULES) {

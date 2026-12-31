@@ -1,5 +1,6 @@
 // SRS-15 FR-5.6, FR-21: pure helpers for what the beauty check says to the agent. No store
 // imports: the tools and the tests pass state in.
+import { TYPE_WORDS } from '../assets/healthTexts';
 import { isReuseRule, ruleName } from './beautyRulesInfo';
 import { safeName } from './selectionContext';
 import { effectOf, IMPACT_TEXT } from '../assets/findingTexts';
@@ -180,6 +181,15 @@ export function jsonOf(f, withMeasured = true) {
   const first = f.fix?.shapeId && ids.includes(f.fix.shapeId) ? [f.fix.shapeId, ...ids.filter((i) => i !== f.fix.shapeId)] : ids;
   const body = { ids: first.map((i) => cleanLine(i)), ...(withMeasured ? cleanDeep(f.measured ?? {}) : {}) };
   return JSON.stringify(body);
+}
+
+/** SRS-25 FR-6.5: the asset of a health finding, by type, name, id and library. '' for the file's library itself. */
+export function subjectPart(f) {
+  const a = f.subject;
+  const type = TYPE_WORDS[a?.assetType];
+  if (!type) return '';
+  const label = a.assetType !== 'token' && a.path ? `${a.path} / ${a.name}` : a.name;
+  return ` ${type} "${cleanLine(label)}" (id ${safeId(a.id)}, ${cleanLine(a.libraryName)}).`;
 }
 
 const TOOL_OF_ASSET = { colour: 'replace-color', token: 'apply-tokens', component: 'place-component' };

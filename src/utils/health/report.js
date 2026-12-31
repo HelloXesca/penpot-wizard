@@ -1,0 +1,150 @@
+// SRS-25 FR-4.2, FR-4.3, FR-4.6, FR-4.9: the report of an audit, as data for the panel and as text for the agent.
+// Pure. An area that was not read in full is never healthy (model: makeReport of srs25_design_system_care.qnt).
+import { AGENT_TEXT, AREA_NAMES, FEW_REASON, OUTSIDE_HOME, REASONS, areaText, headlineText } from '../../assets/healthTexts';
+import { effectOf } from '../../assets/findingTexts';
+import { WORDS } from '../../projectSearch/status';
+import { ruleName } from '../beautyRulesInfo';
+import { cleanLine, subjectPart } from '../beautySuggestions';
+import { groupId } from '../findingGroups';
+import { placesWords } from '../dsHome';
+import { FEW_UNITS, unitCount } from './rules';
+
+export { areaText, headlineText };
+
+export const AREAS = Object.freeze([
+  { id: 'place', rules: ['H-1'], reads: ['names', 'places'], items: 'components', few: true },
+  { id: 'names', rules: ['H-3'], reads: ['names', 'extras'], items: 'components', few: true },
+  { id: 'duplicates', rules: ['H-4'], reads: ['names', 'extras'], items: 'assets', few: true },
+  { id: 'tokens', rules: ['H-6'], reads: ['tokens'], items: 'tokens' },
+  { id: 'contrast', rules: ['H-8'], reads: ['tokens'], items: 'pairs', few: true },
+  { id: 'integrity', rules: ['H-10'], reads: ['names', 'errors', 'places'], items: 'integrity' },
+].map((a) => Object.freeze({ ...a, name: AREA_NAMES[a.id] })));
+
+const INDEX_WORDS = { indexing: WORDS.indexing, stale: WORDS.stale };
+
+/** Why a source was not read in full, or null. A source is `true`, or a reason of REASONS or of SRS-23. */
+function whySource(source, read) {
+  if (source === 'places') {
+    const { done, total, capped, failed, stopped } = read.places;
+    if (failed) return REASONS.failed;
+    if (capped) return REASONS.layers;
+    if (done < total) return REASONS.components(done, total);
+    return stopped ? REASONS.stopped : null;
+  }
+  const value = read[source];
+  return value === true ? null : INDEX_WORDS[value] ?? REASONS[value ?? 'stopped'];
+}
+
+// `changed`: 'places' when the cheap reads were made again but the places were not, 'all' after a second change
+const isChanged = (area, changed) => changed === 'all' || (changed === 'places' && area.reads.includes('places'));
+
+function why(area, ds, read) {
+  if (isChanged(area, read.changed)) return REASONS.changed;
+  const own = area.reads.map((s) => whySource(s, read)).find(Boolean);
+  if (own) return own;
+  const { formula, contrastUnknown, contrastCut } = ds.coverage;
+  if ((area.id === 'tokens' || area.id === 'contrast') && formula) return REASONS.formula(formula);
+  if (area.id !== 'contrast') return null;
+  if (contrastCut) return REASONS.pairs;
+  return contrastUnknown ? REASONS.unmeasured(contrastUnknown) : null;
+}
+
+const tokenCount = (ds) => ds.sets.reduce((n, s) => n + s.tokens.length, 0);
+const assetCount = (ds) => ds.components.length + ds.colours.length + ds.typographies.length;
+
+function hasItems(area, ds) {
+  switch (area.items) {
+    case 'components': return ds.components.length > 0;
+    case 'assets': return assetCount(ds) > 0;
+    case 'tokens': return tokenCount(ds) > 0;
+    case 'pairs': return ds.coverage.pairs > 0;
+    default: return ds.components.length > 0 || ds.errors.length > 0;
+  }
+}
+
+const labelOf = (s) => (s.path ? `${s.path} / ${s.name}` : s.name);
+const RANK = { 'H-6': 0, 'H-10': 0, 'H-8': 1, 'H-1': 2, 'H-3': 3, 'H-4': 3 };
+const LEVEL_RANK = { warning: 0, hint: 1 };
+const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** FR-4.6: broken, then contrast, then place, then the rest; Warnings first; then the name (D-5.2-11). */
+export const fixOrder = (findings) => [...findings].sort((a, b) => RANK[a.rule] - RANK[b.rule]
+  || LEVEL_RANK[a.level] - LEVEL_RANK[b.level]
+  || compare(labelOf(a.subject), labelOf(b.subject))
+  || compare(a.key, b.key));
+
+export const FIX_FIRST = 5;
+
+/**
+ * @param {object} p
+ * @param {object} p.ds the data the findings come from, after runHealth
+ * @param {object} p.read per source `names`, `tokens`, `extras`, `errors`: `true` or why not; `places`: `{ done, total,
+ *   layers, capped }`; `changed`: false | 'places' | 'all'
+ * @param {object} [p.ignored] key -> `{ reason }`
+ */
+export function buildReport({ ds, findings, ignored = {}, read, stopped = false }) {
+  const open = findings.filter((f) => !ignored[f.key]);
+  const gone = findings.filter((f) => ignored[f.key]).map((f) => ({ ...f, ignoredReason: ignored[f.key].reason }));
+  const sources = stopped ? { ...read, places: { ...read.places, stopped: true } } : read;
+  const areas = AREAS.map((area) => {
+    const own = (list) => list.filter((f) => area.rules.includes(f.rule));
+    const found = own(open);
+    const counts = {
+      warnings: found.filter((f) => f.level === 'warning').length,
+      hints: found.filter((f) => f.level === 'hint').length,
+      ignored: own(gone).length,
+    };
+    const partial = why(area, ds, sources);
+    const few = area.few && unitCount(ds) < FEW_UNITS;
+    let state = found.length ? 'needs-work' : 'healthy';
+    let reason = null;
+    if (partial) [state, reason] = ['partial', partial];
+    else if (few || !hasItems(area, ds)) [state, reason] = ['nothing', few ? FEW_REASON : null];
+    return { id: area.id, name: area.name, state, ...counts, why: reason };
+  });
+  const missing = areas.filter((a) => a.state === 'partial').map((a) => ({ area: a.name, why: a.why }));
+
+  const groups = new Map();
+  for (const f of fixOrder(open)) {
+    const id = groupId(f);
+    groups.set(id, [...(groups.get(id) ?? []), f]);
+  }
+  const ordered = [...groups.values()];
+  const rest = ordered.slice(FIX_FIRST).flat();
+  const bare = assetCount(ds) === 0 && tokenCount(ds) === 0 && sources.names === true && sources.tokens === true;
+  return {
+    headline: missing.length ? 'partial' : 'complete',
+    missing,
+    areas,
+    findings: open,
+    ignored: gone,
+    fixFirst: ordered.slice(0, FIX_FIRST).flat(),
+    rest: AREAS.map((a) => ({ id: a.id, name: a.name, findings: rest.filter((f) => a.rules.includes(f.rule)) })).filter((a) => a.findings.length),
+    empty: bare ? (ds.connected.length ? 'library-only' : 'no-system') : null,
+    libraries: { used: ds.connected, notConnected: (read.notConnected ?? []).map(cleanLine) },
+    home: `Home: ${placesWords(ds.home.places)}`,
+  };
+}
+
+function lineOf(f) {
+  const s = f.subject;
+  const where = s.path ? `${s.libraryName} › ${cleanLine(s.path)}` : s.libraryName;
+  const effect = effectOf(f);
+  return `- [${f.key}] ${ruleName(f)} (${f.level === 'warning' ? 'Warning' : 'Hint'}), ${where}: ${cleanLine(f.message)}`
+    + `${effect ? ` Why: ${effect}` : ''}${subjectPart(f)}${f.rule === 'H-1' ? ` ${OUTSIDE_HOME}` : ''}`;
+}
+
+/** FR-4.9: the same headline, areas and coverage as the panel, and at most `max` findings in the order to fix them. */
+export function reportForAgent(report, { old = false, home = report.home, max = 40 } = {}) {
+  const head = report.headline === 'complete'
+    ? `${AGENT_TEXT.title}Complete.`
+    : `${AGENT_TEXT.title}Partial. Not read in full: ${report.missing.map((m) => `${m.area} (${m.why})`).join(', ')}.`;
+  const findings = fixOrder(report.findings);
+  const shown = findings.slice(0, max);
+  return [
+    old ? `${head} ${AGENT_TEXT.old}` : head,
+    `${cleanLine(home)}.`,
+    ...report.areas.map(areaText),
+    ...(shown.length ? [AGENT_TEXT.list(shown.length, findings.length), ...shown.map(lineOf)] : [AGENT_TEXT.none]),
+  ].join('\n');
+}

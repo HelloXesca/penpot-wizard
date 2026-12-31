@@ -7,7 +7,7 @@ export const AREA_NAMES = Object.freeze({
 const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]);
 const inTheme = (theme) => (theme ? ` in theme ${theme}` : '');
 const tokensMore = (n) => (n ? ` ${n} ${n === 1 ? 'token depends' : 'tokens depend'} on it.` : '');
-const NOUNS = { component: 'components', colour: 'colours', typography: 'text styles' };
+const NOUNS = { component: 'components', colour: 'colours', typography: 'text styles' }; // names used twice
 
 export const MESSAGES = Object.freeze({
   stray: {
@@ -41,4 +41,72 @@ export const WHAT_TO_DO = Object.freeze({
   'H-6': 'Point it to a token that exists, or give it a value.',
   'H-8': 'Use a darker or lighter step for one of the two.',
   noMain: 'Restore it in Assets, or delete it.',
+});
+
+/** FR-1.6: said with a component outside the home, to the agent that made it or asked for a check. */
+export const OUTSIDE_HOME = 'This component is outside the home. Do not move it. Tell the user.';
+
+export const TYPE_WORDS = Object.freeze({ component: 'Component', colour: 'Colour', typography: 'Text style', token: 'Token' });
+const PLURALS = Object.freeze({ component: 'components', colour: 'colours', typography: 'text styles', token: 'tokens', library: 'errors' });
+/** What a group counts: the assets, or the pairs of H-8. */
+export const nounOf = (rule, assetType) => (rule === 'H-8' ? 'role pairs' : PLURALS[assetType]);
+
+/** What a group of two or more says, by rule and variant. */
+export const GROUP_WHAT = Object.freeze({
+  'H-1|W-1': (n) => `${n} components are out of place`,
+  'H-1|W-2': (n) => `${n} components are out of place`,
+  'H-3|default': (n) => `${n} components have a default name`,
+  'H-3|variant': (n) => `${n} variant names are invalid`,
+  'H-3|empty': (n) => `${n} names have an empty part`,
+  'H-3|case': (n) => `${n} families are written in two ways`,
+  'H-4|name': (n) => `${n} names are used twice`,
+  'H-4|value': (n) => `${n} colour values are used twice`,
+  'H-4|style': (n) => `${n} text styles are used twice`,
+  'H-6|missing': (n) => `${n} tokens are broken`,
+  'H-6|circle': (n) => `${n} circles of tokens are broken`,
+  'H-6|empty': (n) => `${n} tokens have no value`,
+  'H-8|contrast': (n) => `${n} role pairs have low contrast`,
+  'H-10|no-main': (n) => `${n} components are broken in Penpot`,
+  'H-10|error': (n) => `${n} errors are reported by Penpot`,
+});
+export const listLabel = (n, noun) => `List the ${n} ${noun}`;
+
+const count = (n) => n.toLocaleString('en-US');
+const some = (n, one, many) => `${count(n)} ${n === 1 ? one : many}`;
+
+/** The reasons of a partial area (FR-4.3). `indexing` and `stale` are the words of SRS-23. */
+export const REASONS = Object.freeze({
+  stopped: 'stopped',
+  failed: 'could not be read',
+  part: 'only part was read',
+  changed: 'the design changed during the check',
+  components: (done, total) => `${count(done)} of ${count(total)} components were read`,
+  layers: 'the limit of 20,000 layers was reached',
+  formula: (n) => `${some(n, 'colour uses', 'colours use')} a formula`,
+  unmeasured: (n) => `${some(n, 'pair', 'pairs')} could not be measured`,
+  pairs: 'the limit of 2,000 pairs was reached',
+});
+export const FEW_REASON = 'fewer than 5 components';
+
+const STATES = Object.freeze({ healthy: 'healthy', 'needs-work': 'needs work', nothing: 'nothing to check', partial: 'partial' });
+const tally = (a) => [a.warnings && some(a.warnings, 'warning', 'warnings'), a.hints && some(a.hints, 'hint', 'hints')].filter(Boolean).join(', ');
+const sentence = (s) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
+
+/** FR-4.3: one line per area. */
+export function areaText(a) {
+  const ignored = a.ignored ? `${count(a.ignored)} ignored` : '';
+  const found = [tally(a), ignored].filter(Boolean).join(', ');
+  if (a.state === 'partial') return [`${a.name}: partial.`, sentence(a.why), tally(a) && `${tally(a)} so far.`, ignored && sentence(ignored)].filter(Boolean).join(' ');
+  if (a.state === 'needs-work') return `${a.name}: needs work. ${found}.`;
+  if (a.state === 'nothing') return `${a.name}: nothing to check.${a.why ? ` ${sentence(a.why)}` : ''}`;
+  return `${a.name}: ${STATES.healthy}${ignored ? `, ${ignored}` : ''}.`;
+}
+
+export const headlineText = (report) => (report.headline === 'complete' ? 'Complete' : `Partial. Not read in full: ${report.missing.map((m) => m.area).join(', ')}.`);
+
+export const AGENT_TEXT = Object.freeze({
+  title: 'Design system check: ',
+  old: 'It may be out of date.',
+  none: 'No findings.',
+  list: (shown, total) => `Findings, in the order to fix them (${shown < total ? `${shown} of ${total}; ${total - shown} left out` : shown}):`,
 });
