@@ -3,7 +3,7 @@
 **Document ID:** SRS-26
 **Title:** Find designs that do not reuse what the project already has, warn the user and the agent, and fix them from the finding
 **Version:** 0.4
-**Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). Part 1 of §11 (agents, FR-6.1 to FR-6.5, and the existing route of FR-6.6) is built (pull request into `develop`, 31 December 2026), part 3 (the fix action contract, R-1 and `link-colour`) on `feat/srs26-part3-contract`, part 4 (the Diagnosis panel and the line under a reply) on `feat/srs26-part4-panel`, and part 6 (the component rules and `replace-with-component`) on `feat/srs26-part6-components`; the Later items of §11 are not. Part 3 was tried in Penpot on 31 December 2026; parts 4 and 6 not yet (the spikes of part 5 were). Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.1): colour links and replacements can have a button, with the conditions listed there. What the trials showed to be wrong is corrected in FR-3.6, FR-3.8, FR-3.9 and FR-5.1 (see below). These corrections follow the trial and were made in the unattended run of 31 December 2026; the product owner has not read the new wording yet.
+**Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). Part 1 of §11 (agents, FR-6.1 to FR-6.5, and the existing route of FR-6.6) is built (pull request into `develop`, 31 December 2026), part 3 (the fix action contract, R-1 and `link-colour`) on `feat/srs26-part3-contract`, part 4 (the Diagnosis panel and the line under a reply) on `feat/srs26-part4-panel`, and part 6 (the component rules and `replace-with-component`) on `feat/srs26-part6-components`; the Later items of §11 are not. Parts 3, 4 and 6 were tried in Penpot on 31 December 2026 (§9). Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.1): colour links and replacements can have a button, with the conditions listed there. What the trials showed to be wrong is corrected in FR-3.6, FR-3.8, FR-3.9 and FR-5.1 (see below). These corrections follow the trial and were made in the unattended run of 31 December 2026; the product owner has not read the new wording yet.
 **Last updated:** 2026-12-31
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (rules, finding fields, fix actions, agent instructions); website (rule pages, SRS-20 FR-13)
@@ -446,7 +446,7 @@ Tests with a fake Penpot. Tried in Penpot on 31 December 2026 (build 1b74d0b, a 
 
 ### Results of part 4, 31 December 2026
 
-Tests with a fake Penpot and a test browser (jsdom). Nothing in this list was tried in Penpot, with a screen reader or at 320 px.
+Tests with a fake Penpot and a test browser (jsdom), then a trial in Penpot on 31 December 2026: the section and its flags, single and bulk fixes with one undo each, ignore and restore, the line under a reply, a selection, five tabs at 320 px, and Escape all work. With a model (3 runs) the line showed in 1 of 3; in the other two the agent had repaired or dismissed what it left. Not tried: a screen reader.
 
 - **What it shows before part 6:** R-1 only. No row can say "Copy of a component" until R-3 is built.
 - **AC-10:** met in both places for R-1: the same findings and buttons, a change in one shows in the other, the texts of FR-4.6 (the section says the "no library" text also without the SRS-23 index, when there is nothing at all to compare with), **Try again** for a library that may be out of date, flags on the rows of the open page only, "Show me". Not checked by hand: a dirty library of the SRS-23 index.
@@ -457,17 +457,26 @@ Tests with a fake Penpot and a test browser (jsdom). Nothing in this list was tr
 
 ### Results of part 6, 31 December 2026
 
-Tests with a fake Penpot and a test browser (jsdom). The code of this part was not tried in Penpot, with a screen reader or with a model.
+Tests with a fake Penpot and a test browser (jsdom), then a trial in Penpot on 31 December 2026. Not tried: a screen reader, and a run with a model that uses these rules.
+
+**In Penpot:**
+
+- Replaced correctly: parts in a plain board, a group, a flex row and a flex column, with pictures, all 16 flex settings, variants, a component of a connected library, a top board with a comment. Several parts of one parent keep the layer order. One undo takes back 1, 2 or 20 replacements exactly, ids included. What was kept and lost was what the preview said.
+- No button, with a reason: a part in a grid, locked, flipped, a main component, a part that a prototype link points at. A rotated part is not found at all.
+- A library changed, connected or disconnected is seen after **Check again**, with and without project search.
+- **Speed (NFR-2, AC-13).** On a page of 3,764 layers, 20 replacements held Penpot for 2.3 s and then 1.1 s: **the target of 1 s is missed**. A repeated reading of the page was then taken out (the new number is in decisions.md of the run, or not measured again). On a small page 0.6 s and 0.2 s. The check runs in steps of 50 to 70 ms, with one of up to 138 ms.
+- Repaired after the trial: flex parts with several children were never replaced; the user's selection was lost; a group of component findings closed the panel; hundreds of colour findings pushed the copies of components off the list.
+- Known: a change made less than 0.1 s before the click shares its undo step with the replacement. The preview names constraints that differ from the component's, also where the instance comes out right.
+
 
 - **AC-3:** met for `replace-with-component`: a part edited, deleted or (in a plain parent) moved during the wait keeps its place and the placed instance is removed; a failure at placing, position, name, text, interaction or removal leaves the part and no instance; a component changed or gone since the preview changes nothing. Also tested: several parts of one parent keep every place in the layer order; a change after the preview of an effect, export setting, font or text style, picture, stroke or interaction leaves the part; a part goes only when its instance holds its texts, pictures, name, interactions, place or flex settings (margins and size limits included). Not seen: a style change inside a text that already has mixed styles.
-- **AC-4:** by hand, not run. With the fake, 1, 2 and 20 replacements are one undo block each.
+- **AC-4:** met in Penpot (above). With the fake, 1, 2 and 20 replacements are one undo block each.
 - **AC-7:** met for R-3 (strong), R-4 and R-5. **AC-8:** met for the rows of R-3, R-4 and R-5. **AC-9:** met by tool and by script with the fake; not after a real reload.
-- **AC-12:** by hand, not run. Tested with the fake: what is kept in a plain and a flex parent, no button for a part that is locked, flipped, rotated, in a grid, a main component itself, or pointed at from outside, and the lines of the preview.
+- **AC-12:** met in Penpot (above). Also tested with the fake: what is kept in a plain and a flex parent, no button for a part that is locked, flipped, rotated, in a grid, a main component itself, or pointed at from outside, and the lines of the preview.
 - **AC-13:** not measured for the background reading.
 - The preview also lists layers, texts and pictures with no match, hidden layers, and opacity, blend mode, text style and constraints that differ. When the page changes during the wait, the result says that an extra instance may be there.
 - **Read-back.** The part goes only when the instance holds what the part sets. Pictures are compared by their id. A flex setting left at its default, such as no size limit, may stay as the component has it (the preview names a size limit of the component). An own interaction aimed at the part itself is not copied, and the preview says so. When the instance does not match, the result says so and the reply holds which comparison failed (for a trial; also in the console).
 - **AC-10 (FR-4.6), after a trial of part 4:** with project search on, **Check again** reads the lists and the connected libraries again before it checks; a library that was not read counts as "may be out of date". The components are read again too, and the old reading counts as out of date until that ends. While a selection is checked, the other rows of the Diagnosis tree keep the flags of the last page check. Without a click on Check again a change made in a connected library since the last agent turn is not seen.
-- To try in Penpot: the layer order after a bulk replacement (the rule of `setParentIndex` is taken from its code, and both readings of it are tested).
 - **AC-15:** met for R-5 (Hint, sent to the agent by default).
 - A part that is itself a main component has no button, with the reason "This part is a main component.": replacing it would take the component from its copies. The SRS does not name this case (FR-1.3 excludes only a main's own component and its siblings, and FR-5.3 does not list it); the finding is still shown.
 - A push to a main that Penpot takes back is now reported as not applied (the fault noted under AC-14).
@@ -562,10 +571,10 @@ Parts 1 to 6 are built; the Later items are not started. Each part follows the f
 3. **Contract and R-1:** the FR-3 code, `link-colour`, groups by asset, **Ignore on this page**, the registry (FR-7.4), the settings, the button in Page check. It builds on the merged code of SRS-24. This alone covers the most common case.
    - **Built, 31 December 2026,** and tried in Penpot (see the results above). No button for a token (U-7); strokes have one since their trial (`STROKE_FIX` in `src/utils/fixActions.js`). Trial steps `link-stroke` and `tokens-of` are in the e2e build. Left for later parts: the six "no findings" texts of FR-4.6 are built but shown only with the Diagnosis panel (part 4), and the hook for a design system move always answers no (SRS-25). The Send default of R-5 comes with R-5.
 4. **Diagnosis panel** and the chat line (FR-4).
-   - **Built, 31 December 2026,** and not yet tried in Penpot: the Reuse section of the Diagnosis panel, the flags on its rows, and the line under a reply (§9, "Results of part 4").
+   - **Built, 31 December 2026,** and tried in Penpot: the Reuse section of the Diagnosis panel, the flags on its rows, and the line under a reply (§9, "Results of part 4").
 5. **Spikes for components:** U-1, U-2 and U-6, then U-3, U-8 and U-5 again, for `replace-with-component`.
 6. **Components:** background reading, strong R-3, R-5, `replace-with-component`, and R-4 with **Ask the agent**. Then docs and rule pages.
-   - **Built, 31 December 2026,** and not yet tried in Penpot (§9, "Results of part 6"). `docs/guardrails.md` has the three rules; the rule pages of the website are not written.
+   - **Built, 31 December 2026,** and tried in Penpot (§9, "Results of part 6"). `docs/guardrails.md` has the three rules; the rule pages of the website are not written.
 
 **Later,** each when the owner asks for it: R-2, weak R-3 matches, R-6, the button on B-9 findings, and the R-4 button (spike U-4, and the home of SRS-25).
 

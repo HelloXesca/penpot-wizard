@@ -73,6 +73,7 @@ export function replacePreview(action, asset, seen = []) {
   const out = read.filter(({ s }) => reasonOf(s));
   const name = assetLabel(asset);
   const one = action.targets.length === 1 ? open[0]?.s : null;
+  const unmatched = open.some(({ s }) => s.unmatched?.texts?.length || s.unmatched?.pictures?.length);
   const flex = open.some(({ s }) => s.parent === 'flex');
   const lost = [open.length > 1 ? 'The ids of the layers, so notes or tools that point at them no longer do.' : 'The id of the layer, so notes or tools that point at it no longer do.'];
   if (one) lost.push(...losses(one));
@@ -81,7 +82,11 @@ export function replacePreview(action, asset, seen = []) {
     if (more.length) lost.push(`${s.name}: ${more.join(' ')}`);
   }
   const changes = [one ? `Replace "${one.name}" with an instance of ${name}.` : `Replace ${parts(open.length)} with instances of ${name}.`];
-  if (one?.main && one.part && size(one.part) !== size(one.main)) changes.push(`Size: ${size(one.part)} to ${size(one.main)}`);
+  const sizes = open.filter(({ s }) => s.main && s.part && size(s.part) !== size(s.main)).map(({ s }) => size(s.part));
+  if (sizes.length) {
+    const [from, more] = [[...new Set(sizes)], sizes.length < open.length ? ` (${parts(sizes.length)})` : ''];
+    changes.push(`Size: ${from.slice(0, 3).join(', ')}${from.length > 3 ? ` and ${from.length - 3} more` : ''} to ${size(open.find(({ s }) => s.main).s.main)}${more}`);
+  }
   const reasons = [...new Set(out.map(({ s }) => reasonOf(s)))];
   if (out.length && open.length) changes.push(`${parts(out.length)} ${out.length === 1 ? 'is' : 'are'} left out. ${reasons.join(' ')}`);
   const effects = [
@@ -93,7 +98,7 @@ export function replacePreview(action, asset, seen = []) {
   return {
     changes: blocked ? [] : changes,
     stays: blocked ? null : [
-      'Text content, image fills, position, layer order, layer name and the own interactions of the part stay.',
+      `Text content${unmatched ? ' and image fills that have a match in the component' : ', image fills'}, position, layer order, layer name and the own interactions of the part stay.`,
       flex ? 'Its place and sizing in the flex layout stay.' : null,
     ].filter(Boolean).join(' '),
     lost: blocked ? [] : lost,

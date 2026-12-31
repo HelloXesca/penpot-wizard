@@ -9,7 +9,7 @@ import { singleFixRequest } from '@/utils/beautySuggestions'
 import { assetLabel } from '@/utils/reuseIgnore'
 import styles from './BeautyRow.module.css'
 
-const lines = (value) => [].concat(value ?? []).map((text) => <p key={text} className={styles.findingText}>{text}</p>)
+const lines = (value) => [].concat(value ?? []).map((text, i) => <p key={i} className={styles.findingText}>{text}</p>)
 
 /** SRS-26 FR-3.4: what a fix would do, read fresh when it opens. It changes nothing until its button is used. */
 function FixPreview({ action, preview, onApply, onClose, disabled }) {
@@ -50,6 +50,7 @@ function FixPreview({ action, preview, onApply, onClose, disabled }) {
         <>
           {lines(parts.changes)}
           {lines(parts.stays)}
+          {Array.isArray(parts.lost) && parts.lost.length > 0 && <p className={styles.findingText}><b>What is lost:</b></p>}
           {lines(parts.lost)}
           {lines(parts.count)}
           {lines(parts.effects)}
@@ -69,7 +70,7 @@ function FixPreview({ action, preview, onApply, onClose, disabled }) {
       )}
       <div className={styles.actions}>
         {parts?.usable > 0 && (
-          <button type="button" className={styles.smallButton} aria-label={label} aria-disabled={disabled} onClick={() => { if (!disabled) onApply(choice) }}>{label}</button>
+          <button type="button" className={`${styles.smallButton} ${styles.main}`} aria-label={label} aria-disabled={disabled} onClick={() => { if (!disabled) onApply(choice) }}>{label}</button>
         )}
         {findings.length > 0 && (
           <button type="button" className={styles.smallButton} aria-disabled={streaming} onClick={() => { if (!streaming) requestDraft(singleFixRequest(findings)) }}>Ask the agent</button>
