@@ -15,7 +15,6 @@ afterEach(() => { delete globalThis.penpot })
 
 const screen = (name, width = 390, height = 844) => ({ name, width, height })
 const top = () => Array.from(penpot.currentPage.root.children)
-const at = (id) => fake.record(id)
 
 describe('SRS-34 FR-8.2: the boards of a build', () => {
   it('rowOf leaves the gap between the boards', () => {
