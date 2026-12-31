@@ -149,7 +149,7 @@ function differences(shape, main) {
     if (o.hidden && !n?.hidden) hidden.push(String(o.name));
     if (o.type === 'text' && n?.type !== 'text') unmatched.texts.push(String(o.characters));
     else if (!n && !o.hidden) (pictures(o) ? unmatched.pictures : unmatched.layers).push(String(o.name));
-    if (n) for (const [what, keys] of Object.entries(LOOKS)) if (values(o, keys) !== values(n, keys) && (o !== shape || what !== 'constraints' || ownConstraints(o))) settings.push(`${what} of "${o.name}"`);
+    if (n) for (const [what, keys] of Object.entries(LOOKS)) if (o === shape && what === 'constraints' ? ownConstraints(o) : values(o, keys) !== values(n, keys)) settings.push(`${what} of "${o.name}"`);
   }
   return { unmatched, settings, hidden };
 }

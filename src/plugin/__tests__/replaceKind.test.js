@@ -534,6 +534,8 @@ describe('SRS-26 AC-3 the read-back is not stricter than what the part holds', (
     expect(await lines()).toEqual([])
     fake.record(part.id).constraintsHorizontal = 'right'
     expect(await lines()).toEqual(['constraints of "Card"'])
+    main.constraintsHorizontal = 'right' // the instance does not take them over
+    expect(await lines()).toEqual(['constraints of "Card"'])
   })
 
   it('AC-12 (FR-3.4): a hidden layer the component has too is not a loss; applied tokens that go are named', async () => {
