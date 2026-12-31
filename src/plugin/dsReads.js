@@ -116,7 +116,6 @@ function home() {
 
 // FR-1.6: where one new component stands, so that its creation needs no read of the whole file
 function where({ id }) {
-  readHead(pp());
   const { top } = climb(pp().library.local.components.find((c) => c.id === id).mainInstance());
   return ok('', { id: top.id, pageId: findShapeAnywhere(top.id).page.id });
 }

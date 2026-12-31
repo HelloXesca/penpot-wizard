@@ -25,7 +25,6 @@ export const $dsHomeMarks = atom(1);
 
 let transport = null;
 let readAt = 0; // the count the shown read started at
-let keptAt = 0; // the count up to which the shown home also holds for a new component
 let reading = null; // the read that runs
 let generation = 0; // grows with another file: what was asked before is about the old one
 let pageChanges = 0;
@@ -91,17 +90,6 @@ export async function readHome({ force = false } = {}) {
     reading = run;
   }
   return reading;
-}
-
-/** The home, when nothing changed it since it was read, or only new components did (`keepHome`); else null. */
-export function knownHome() {
-  const marks = $dsHomeMarks.get();
-  return readAt === marks || keptAt === marks ? $dsHome.get().home : null;
-}
-
-/** A component's creation moves no place: the home holds up to `marks`. The next question still reads. */
-export function keepHome(marks) {
-  keptAt = marks;
 }
 
 /**

@@ -86,34 +86,47 @@ describe('the note about a component outside the home', () => {
 
 describe('the note in a large file', () => {
   const create = withHomeNote('create-component', (input) => dispatchClientQuery(T.CREATE_COMPONENT, input))
-  const make = (name, board = 'Page 1/Screen') =>
-    create({ shapeIds: [b.f.childOf(b.ids[board], 'board', { name })], name }, other)
+  /** A component in a board of the page that is opened for it; a creation that fails fails the test. */
+  const make = async (name, board = 'Page 1/Screen', pageId = b.pageIds[0]) => {
+    b.f.setActivePage(pageId)
+    const made = await create({ shapeIds: [b.f.childOf(b.ids[board], 'board', { name })], name }, other)
+    expect(made).toMatchObject({ success: true })
+    return made
+  }
   const full = () => sent.filter((s) => s.payload.part === 'places' && !s.payload.from).length
 
   beforeEach(() => setWriteNotifier((lists) =>
     window.dispatchEvent(new MessageEvent('message', { data: { type: PluginMessageType.PROJECT_WRITE, payload: { lists } } }))))
   afterEach(() => setWriteNotifier(null))
 
-  it('AC-4 (FR-1.6): of three components in a row only the first reads the whole file', async () => {
-    for (const name of ['A', 'B', 'C']) expect((await make(name)).payload.outsideHome).toBe(true)
+  const draw = () =>
+    dispatchClientQuery(T.DRAW_SHAPE, { shapeType: 'rectangle', params: { name: 'x', x: 0, y: 0, width: 9, height: 9 } })
+
+  it('AC-4 (FR-1.6): draw and convert inside the home, again and again: no full read after the first', async () => {
+    for (const name of ['A', 'B', 'C']) {
+      await draw()
+      expect((await make(name, 'Design system/COMPONENTS', b.pageIds[1])).payload.outsideHome).toBeUndefined()
+    }
     expect(full()).toBe(1)
     // the next question reads in full
     await readHome()
     expect(full()).toBe(2)
   })
 
-  it('AC-4 (FR-1.6): with the home known before, no creation reads the whole file, inside it or outside', async () => {
+  it('AC-4 (FR-1.6): a component that seems outside is decided on a full read', async () => {
     await readHome()
+    await draw()
     expect((await make('A')).payload.outsideHome).toBe(true)
-    expect((await make('In', 'Design system/COMPONENTS')).payload.outsideHome).toBeUndefined()
-    expect(full()).toBe(1)
+    expect(full()).toBe(2)
   })
 
-  it('AC-4 (FR-1.6): another write in between makes the next creation read the file again', async () => {
-    await make('A')
-    await make('B')
-    await dispatchClientQuery(T.CREATE_PAGE, { name: 'New' })
-    await make('C')
+  it('AC-4 (FR-1.6): a component in a home made after the last read has no note', async () => {
+    b = buildFile([{ name: 'Page 1', boards: [{ name: 'Screen', other: 1 }] }])
+    globalThis.penpot = b.f.penpot
+    await readHome()
+    const page = (await dispatchClientQuery(T.CREATE_PAGE, { name: 'Design system' })).payload.pageId
+    b.ids.Home = b.f.shapeOn(page, 'board', { name: 'COMPONENTS' })
+    expect((await make('A', 'Home', page)).payload.outsideHome).toBeUndefined()
     expect(full()).toBe(2)
   })
 })

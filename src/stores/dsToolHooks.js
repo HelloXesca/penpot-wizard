@@ -4,7 +4,7 @@ import { ClientQueryType, PluginMessageType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { isFromPluginHost } from '@/utils/messageSource';
 import { inHome } from '@/utils/dsHome';
-import { $dsHomeMarks, keepHome, knownHome, readHome } from './dsHomeStore';
+import { $dsHome, readHome } from './dsHomeStore';
 
 export const OUTSIDE_HOME = 'This component is outside the home. Do not move it. Tell the user.';
 export const BUILDER_ID = 'component-builder';
@@ -30,17 +30,14 @@ async function madeUnit(componentId) {
 }
 
 /**
- * Whether the new component is in the home. With the home known before the write only the component is asked
- * for: a read of the whole file takes seconds in a large one.
+ * Whether the new component is in the home. A read of the whole file takes seconds in a large one, so the last
+ * home read of this file, old or not, is tried first with the component alone: it can only miss a note.
  */
-async function madeInHome(componentId, known) {
-  if (known) {
-    const marks = $dsHomeMarks.get();
+async function madeInHome(componentId) {
+  const { home } = $dsHome.get();
+  if (home) {
     const top = await read({ part: 'where', id: componentId });
-    if (top) {
-      keepHome(marks);
-      return inHome({ top }, known);
-    }
+    if (top && inHome({ top }, home)) return true;
   }
   const { state, unit } = await madeUnit(componentId);
   return !unit || state.status !== 'ready' || inHome(unit, state.home);
@@ -49,12 +46,11 @@ async function madeInHome(componentId, known) {
 export function withHomeNote(toolId, fn) {
   if (!CREATES.includes(toolId)) return fn;
   return async (input, options) => {
-    const known = knownHome();
     const result = await fn(input, options);
     const componentId = result?.success ? result.payload?.componentId : null;
     if (!componentId) return result;
     try {
-      if (await madeInHome(componentId, known)) return result;
+      if (await madeInHome(componentId)) return result;
       return { ...result, message: `${result.message} ${OUTSIDE_HOME}`, payload: { ...result.payload, outsideHome: true } };
     } catch {
       return result; // the check never changes what the creation did
