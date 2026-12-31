@@ -1,7 +1,7 @@
 /**
  * SRS-23 FR-1.10: where the project content comes from. The panel asks the plugin for it.
- * `ProjectSourceProvider` is the seam for what comes later: an index with dirty flags (step 3),
- * libraries, screens and comments (step 4).
+ * `ProjectSourceProvider` is the seam between the search and where its content comes from: the
+ * index with dirty flags (index.js, step 3), which reads the plugin through `createLiveReader`.
  *
  * @typedef {object} ProjectSource
  * @property {string} key
@@ -12,6 +12,7 @@
  * @property {{components: object[], colors: object[], typographies: object[], tokens: object[]}} assets
  * @property {string[]} unread parts Penpot did not give
  * @property {string[]} [truncated] parts read in part: cut at the item cap, or with items Penpot failed to give
+ * @property {true} [writing] a write was running when the plugin read it
  *
  * @typedef {{ sources: ProjectSource[], notRead: string[], ms?: number }} ProjectSnapshot
  * @typedef {{ load: () => Promise<ProjectSnapshot> }} ProjectSourceProvider
@@ -24,7 +25,7 @@ export const READ_TIMEOUT_MS = 10000;
 
 /** @returns {ProjectSnapshot} */
 function snapshotOf(reply) {
-  const { file, parts, truncated = [], ms } = reply?.payload ?? {};
+  const { file, parts, truncated = [], ms, writing } = reply?.payload ?? {};
   if (!reply?.success || !parts) throw new Error(reply?.success ? 'the plugin is not available' : reply?.message || 'the plugin could not read it');
   return {
     sources: [
@@ -37,11 +38,39 @@ function snapshotOf(reply) {
         assets: Object.fromEntries(PARTS.map((p) => [p, parts[p]?.items ?? []])),
         unread: PARTS.filter((p) => !parts[p]?.items),
         truncated,
+        ...(writing ? { writing } : {}),
       },
     ],
     // Step 4 reads the connected libraries.
     notRead: ['/libraries'],
     ms,
+  };
+}
+
+/**
+ * The live plugin as the index reads it (index.js SourceReader).
+ * @returns {import('./index.js').SourceReader}
+ */
+export function createLiveReader({ send = (...args) => sendMessageToPlugin(...args), timeoutMs = READ_TIMEOUT_MS } = {}) {
+  // fromPanel: a read must not take the rollback notice of the agent's next write (gate.js).
+  const ask = (type, payload = {}) => send(type, { ...payload, fromPanel: true }, { timeoutMs });
+  return {
+    refs: () => [{ key: 'project', kind: 'file', id: '', name: '' }],
+    read: async () => snapshotOf(await ask(ClientQueryType.READ_PROJECT_ASSETS)).sources[0],
+    revn: async () => {
+      const reply = await ask(ClientQueryType.READ_PROJECT_ASSETS, { only: 'revn' });
+      const { file, writing } = reply?.payload ?? {};
+      // A write that is running counts as "cannot be read": the file is then out of date.
+      if (!reply?.success || writing || (file?.revn ?? null) === null) return null;
+      return { revn: file.revn, id: file.id };
+    },
+    lists: async () => {
+      const reply = await ask(ClientQueryType.GET_AVAILABLE_LIBRARIES, { namesOnly: true });
+      const libraries = reply?.payload?.libraries;
+      if (!reply?.success || !Array.isArray(libraries)) throw new Error(reply?.message || 'the library lists could not be read');
+      const named = (list) => list.map(({ id, name }) => ({ id, name }));
+      return { connected: named(libraries.filter((l) => l.connected)), notConnected: named(libraries.filter((l) => !l.connected)) };
+    },
   };
 }
 

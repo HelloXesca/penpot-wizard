@@ -87,8 +87,9 @@ export function reviewHighlights(text) {
   };
 }
 
-// <skill, </skill, <skills, </skills, <loaded_skills, </loaded_skills (any case).
-const DELIMITER_RE = /<(\/?)(loaded_skills|skills|skill)(?![A-Za-z0-9_])/gi;
+// <skill, </skill, <skills, </skills, <loaded_skills, </loaded_skills, and <project-content,
+// </project-content around design text (SRS-23 FR-3.3). Any case.
+const DELIMITER_RE = /<(\/?)(loaded_skills|skills|skill|project-content)(?![A-Za-z0-9_])/gi;
 
 /** Escapes the block delimiters so skill text cannot close or open a block (FR-8.5). */
 export function escapeSkillDelimiters(text) {

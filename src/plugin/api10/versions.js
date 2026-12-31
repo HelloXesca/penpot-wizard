@@ -77,14 +77,19 @@ export async function handleRestoreVersion(payload) {
   const { createdAt, label } = payload ?? {};
   const { version, error } = await findVersion(createdAt, label);
   if (error) return fail(error);
-  version.restore();
+  const restoring = version.restore();
   // FR-9.3: the page may have changed under the agent, and so may the file's skills (SRS-8)
   markPageContextChanged();
-  try {
-    pp().ui?.sendMessage?.({ type: PluginMessageType.FILE_CHANGE, payload: { event: 'restore' } });
-  } catch (err) {
-    console.warn('[versions] could not tell the panel about the restore: ' + errorText(err));
-  }
+  const tellPanel = () => {
+    try {
+      pp().ui?.sendMessage?.({ type: PluginMessageType.FILE_CHANGE, payload: { event: 'restore' } });
+    } catch (err) {
+      console.warn('[versions] could not tell the panel about the restore: ' + errorText(err));
+    }
+  };
+  tellPanel();
+  // SRS-23 FR-2.4: a restore that answers later is told again when it is done. It is not awaited.
+  if (typeof restoring?.then === 'function') restoring.then(tellPanel, () => {});
   return ok(`Version "${versionOut(version).label}" (${iso(version.createdAt)}) restored. Read the page again before you change anything.`, {
     restored: versionOut(version),
   });

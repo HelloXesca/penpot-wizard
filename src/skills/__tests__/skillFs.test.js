@@ -5,6 +5,7 @@ import { grepFiles, MAX_GREP_LINE } from '../grep.js';
 import { createSkillVfs, normalizeVfsPath, isSkillLoad } from '../vfs.js';
 import { createWorkerRunner, literalRunner, LITERAL_NOTICE, TIMEOUT_ERROR } from '../grepRunner.js';
 import { createSkillFsTools, MAX_RESULT_CHARS, NOT_AVAILABLE, SKILLS_ONLY_NOTE, MISSING_FILE_NOTE, NOTHING_SEARCHED, NARROWED_NO_MATCHES, notYetMessage, callingAgent } from '../../assets/tools/skillFsTools.js';
+import { LIBRARIES_REFUSED, PRIVACY_REFUSED } from '@/projectSearch/search';
 import { repairLegacySkillToolCall, skillCallSettings } from '../agentSkills.js';
 import { setProjectSearchOn } from '@/projectSearch/switch';
 import { assets, colour, component, member, sample, snapshot, source } from '@/projectSearch/__tests__/fixtures.js';
@@ -18,6 +19,10 @@ const brand = skill('brand', {
 });
 const naming = skill('penpot-naming', { 'SKILL.md': '---\nname: penpot-naming\ndescription: d\n---\nName boards.\n' }, 'builtin');
 const secret = skill('secret', { 'SKILL.md': '---\nname: secret\ndescription: d\n---\nTOP SECRET primary\n' });
+
+// These cases are about /skills: project search is on by default since SRS-23 step 3 and is switched
+// off here. The cases with it on set it themselves.
+beforeEach(() => setProjectSearchOn(false));
 
 describe('glob (FR-6.3)', () => {
   it.each([
@@ -548,7 +553,9 @@ describe('SRS-23 AC-10 (FR-3.3): context lines are escaped too', () => {
 
 // SRS-23 step 2 part 2: /project in glob, read and grep, behind the switch.
 const fakeProject = (snap, { on = true } = {}) => {
-  const provider = { load: vi.fn(async () => (typeof snap === 'function' ? snap() : snap)) };
+  // As the index gives it when the lists are read and there is no library to name.
+  const state = { sources: {}, lists: { phase: 'done', connected: [], notConnected: [] } };
+  const provider = { load: vi.fn(async () => ({ state, ...(await (typeof snap === 'function' ? snap() : snap)) })) };
   return { isOn: () => on, provider };
 };
 const projectTools = (snap, perAgent = { a: { visible: [brand] } }, extra = {}) =>
@@ -572,10 +579,22 @@ describe('SRS-23 step 2: with the switch off nothing changes', () => {
     expect(project.provider.load).not.toHaveBeenCalled();
   });
 
-  it('SRS-23 step 2: the descriptions are the same with the switch on or off', () => {
-    const off = toolsFor({});
-    const on = projectTools(withLibrary());
-    expect(on.map((t) => t.description)).toEqual(off.map((t) => t.description));
+  it('SRS-23 FR-4.3 with the switch on the descriptions name the project and what is not covered', () => {
+    const texts = (tools) => tools.map((t) => t.description);
+    const off = texts(toolsFor({}));
+    const on = texts(projectTools(withLibrary()));
+    for (const [i, text] of on.entries()) {
+      expect(text).not.toBe(off[i]);
+      expect(text).toContain('/project');
+      expect(text.length).toBeLessThan(1100);
+    }
+    for (const text of [on[0], on[2]]) expect(text).toMatch(/Not covered yet: connected libraries.*screens and comments/);
+  });
+
+  it('SRS-23 FR-2.11 waitForFresh is in the glob and grep inputs only with the switch on', () => {
+    const keys = (tools) => [tools[0], tools[2]].map((t) => 'waitForFresh' in t.inputSchema.shape);
+    expect(keys(toolsFor({}))).toEqual([false, false]);
+    expect(keys(projectTools(withLibrary()))).toEqual([true, true]);
   });
 
   describe('SRS-23 step 2: the default tools follow the switch', () => {
@@ -587,13 +606,18 @@ describe('SRS-23 step 2: with the switch off nothing changes', () => {
       const call = () => skillFsTools[0].function({ pattern: '/project/**' }, by('a'));
       expect((await call()).message).toBe(notYetMessage('/project'));
       setProjectSearchOn(true);
-      // Play the plugin: answer the read it asks for.
+      expect((await call()).message).toBe(PRIVACY_REFUSED);
+      // Play the plugin: answer what the index asks for.
+      const asked = [];
       const post = vi.spyOn(window, 'postMessage').mockImplementation(({ messageId, type }) => {
-        expect(type).toBe('READ_PROJECT_ASSETS');
+        asked.push(type);
         const data = { source: MessageSourceName.Plugin, messageId, success: false, message: 'no plugin here' };
         queueMicrotask(() => window.dispatchEvent(new MessageEvent('message', { data })));
       });
-      expect((await call()).message).toContain('could not be read (no plugin here)');
+      const { markPrivacyShown } = await import('@/stores/projectIndexStore');
+      markPrivacyShown();
+      expect((await call()).payload).toMatchObject({ status: 'partial', paths: [] });
+      await vi.waitFor(() => expect(asked).toEqual(expect.arrayContaining(['READ_PROJECT_ASSETS', 'GET_AVAILABLE_LIBRARIES'])));
       post.mockRestore();
       clearTurnSkills();
     });
@@ -613,7 +637,7 @@ describe('SRS-23 AC-16 (FR-1.6): counts per source when capped', () => {
       { source: '/project', name: 'Checkout', count: 50 },
       { source: '/libraries/Acme DS', name: 'Acme DS', count: 38 },
     ]);
-    expect(out.message).toBe('Showing 100 of 188. 50 more in this file, 38 more in Acme DS. Use a smaller limit, a path or a more specific pattern.');
+    expect(out.message).toBe('Showing 100 of 188. 50 more in this file, 38 more in Acme DS. Use a smaller limit, a path or a more specific pattern. Status: complete.');
     expect(out.payload.truncated).toBe(true);
   });
 
@@ -625,7 +649,7 @@ describe('SRS-23 AC-16 (FR-1.6): counts per source when capped', () => {
       { source: '/project', name: 'Checkout', count: 50 },
       { source: '/libraries/Acme DS', name: 'Acme DS', count: 38 },
     ]);
-    expect(out.message).toBe('Showing 200 of 288. 50 more in this file, 38 more in Acme DS. Use a narrower pattern.');
+    expect(out.message).toBe('Showing 200 of 288. 50 more in this file, 38 more in Acme DS. Use a narrower pattern. Status: complete.');
     expect(JSON.stringify(out).length).toBeLessThanOrEqual(MAX_RESULT_CHARS);
   });
 
@@ -643,11 +667,11 @@ describe('SRS-23 AC-18: what glob lists, read opens and grep finds', () => {
   it('SRS-23 AC-18 every path opens with read and shows the real name and id', async () => {
     const out = await glob.function({ pattern: '/{project,libraries}/**' }, by('a'));
     expect(out.payload.paths).toHaveLength(12);
-    expect(out.message).toBe('12 files match.');
+    expect(out.message).toBe('12 files match. Status: complete.');
     for (const { path } of out.payload.paths) {
       const r = await read.function({ path }, by('a'));
       expect(r.success, path).toBe(true);
-      expect(r.payload.content).toMatch(/^ {5}1\t# /);
+      expect(r.payload.content).toMatch(/^<project-content>\n {5}1\t# /);
       if (!path.endsWith('overview.md')) expect(r.payload.content).toMatch(/^ {5}2\tid: [fa]-/m);
     }
     expect(read.toStoredOutput(await read.function({ path: '/project/overview.md' }, by('a'))).payload).not.toHaveProperty('content');
@@ -689,13 +713,19 @@ describe('SRS-23 AC-18: what glob lists, read opens and grep finds', () => {
     expect(out.payload.paths.map((p) => p.path.split('/')[1])).toEqual([...Array(6).fill('project'), ...Array(6).fill('libraries'), ...Array(3).fill('skills')]);
   });
 
-  it('SRS-23 AC-18 a skill path, and the default grep, stay as before', async () => {
+  it('SRS-23 AC-18 skill paths stay as before, and a grep with no path searches the design', async () => {
     const project = fakeProject(withLibrary());
     const [g, r, gr] = toolsFor({ a: { visible: [brand] } }, { project });
-    expect((await gr.function({ pattern: 'Primary' }, by('a'))).payload.results).toEqual([{ path: '/skills/brand/colors.md', count: 1 }]);
+    const skills = await gr.function({ pattern: 'Primary', path: '/skills' }, by('a'));
+    expect(skills.payload.results).toEqual([{ path: '/skills/brand/colors.md', count: 1 }]);
+    expect(skills.payload.status).toBe('complete');
+    expect((await gr.function({ pattern: 'Primary', glob: '/skills/**' }, by('a'))).payload.results).toEqual(skills.payload.results);
     expect((await g.function({ pattern: '**/SKILL.md' }, by('a'))).payload.paths).toHaveLength(1);
-    expect((await r.function({ path: 'brand/SKILL.md' }, by('a'))).success).toBe(true);
+    expect((await r.function({ path: 'brand/SKILL.md' }, by('a'))).payload.status).toBe('complete');
     expect(project.provider.load).not.toHaveBeenCalled();
+    const design = await gr.function({ pattern: 'Primary' }, by('a'));
+    // SRS-23 FR-4.2: letter case is ignored in the design, so the token "color.action.primary" matches too.
+    expect(design.payload.results.map((x) => x.path)).toEqual(['/project/colors/Brand/Primary 500.md', '/project/tokens/light/color.action.primary.md']);
   });
 
   it('SRS-23 AC-18 a grep glob that names /project searches it when there is no path', async () => {
@@ -773,11 +803,10 @@ describe('SRS-23 AC-9 (FR-1.5): nothing found', () => {
     const out = await g.function({ pattern: '/project/colors/**' }, by('a'));
     expect(out.payload.notRead).toEqual([
       { source: '/project', part: 'colors' },
-      { source: '/project', part: 'components' },
-      { source: '/libraries', part: 'all' },
+      { source: '/project', part: 'components', why: 'read in part only' },
     ]);
+    expect(out.payload.status).toBe('partial');
     expect(out.message).toContain('Not read: colors in this file.');
-    expect(out.message).toContain('/libraries is not available yet');
     expect(out.message).toContain('does not mean that nothing exists');
     expect((await r.function({ path: '/project/colors/x.md' }, by('a'))).message).toContain('Not read: colors in this file.');
   });
@@ -819,14 +848,15 @@ describe('SRS-23 FR-1.5: a file that cannot be read, and libraries not read yet'
     }
   });
 
-  it('SRS-23 FR-1.1 /libraries answers "not available yet" while they are not read; /Project/x works', async () => {
+  it('SRS-23 FR-1.1 /libraries says it is not searched while libraries are not read; /Project/x works', async () => {
     const [glob, read, grep] = projectTools(snapshot([source('file', 'F', assets())], ['/libraries']));
     for (const out of [
       await glob.function({ pattern: '/libraries/**' }, by('a')),
       await read.function({ path: '/LIBRARIES/Acme DS/overview.md' }, by('a')),
       await grep.function({ pattern: 'x', path: '/libraries' }, by('a')),
     ]) {
-      expect(out.message).toBe(notYetMessage('/libraries'));
+      expect(out.message).toBe(LIBRARIES_REFUSED);
+      expect(out.payload).toMatchObject({ unavailable: '/libraries', searched: [] });
     }
     expect((await read.function({ path: '/Project/overview.md' }, by('a'))).payload.path).toBe('/project/overview.md');
   });

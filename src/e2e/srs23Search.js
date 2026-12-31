@@ -36,11 +36,12 @@ function toolsFor(provider) {
 const fixed = (snapshot) => ({ load: async () => snapshot });
 
 async function withSearch(on, body) {
+  const before = projectSearchOn();
   setProjectSearchOn(on);
   try {
     return await body();
   } finally {
-    setProjectSearchOn(false);
+    setProjectSearchOn(before);
   }
 }
 
@@ -114,7 +115,8 @@ async function globRead(ctx) {
         const r = await tools.read({ path });
         const e = byPath.get(path);
         const content = r.success ? r.payload.content : '';
-        const [first = '', second = ''] = content.split('\n');
+        // without the line that opens the content markers (FR-3.3)
+        const [first = '', second = ''] = content.split('\n').slice(content.startsWith('<project-content>') ? 1 : 0);
         const shows = !!e && (e.type === 'overview' || (first.endsWith(`# ${escapeSkillDelimiters(oneLine(e.name))}`) && second.includes(`id: ${oneLine(e.id)}`)));
         if (!shows) failedReads += 1;
       }

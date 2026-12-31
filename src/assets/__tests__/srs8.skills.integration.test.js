@@ -70,6 +70,10 @@ const model = new MockLanguageModelV3({
   },
 })
 
+// SRS-8 behaviour, and the old tool names: project search (on by default since SRS-23 step 3) is off
+// here. With it on, the tools stay even without skills (skillFs.test.js).
+const { setProjectSearchOn } = await import('@/projectSearch/switch')
+setProjectSearchOn(false)
 const { createAgentInstance, buildAgentRuntime, withSkillTools, $agentsData, setActiveAgent } = await import('@/stores/agentsStore')
 const { sendQueryToAgentTool } = await import('@/assets/tools/agentsTools')
 const { skillFsTools } = await import('@/assets/tools/skillFsTools')

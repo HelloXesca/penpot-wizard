@@ -33,7 +33,7 @@ describe('SRS-23 AC-2: measurement groups', () => {
   })
   it('SRS-23 AC-2: every group has a check and an action', () => {
     const groups = GROUPS.filter((g) => g.startsWith('srs23-'))
-    expect(groups).toHaveLength(7)
+    expect(groups).toHaveLength(8)
     for (const g of groups) {
       expect(CHECKS.some((c) => c.group === g), g).toBe(true)
       expect(Object.values(GROUP_ACTIONS).some((v) => v.length === 1 && v[0] === g), g).toBe(true)
