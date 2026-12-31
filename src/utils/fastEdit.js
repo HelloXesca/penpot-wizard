@@ -147,6 +147,49 @@ export function decisionOf(answers, rows, limits) {
   return out;
 }
 
+// --------------------------------------------------------------- what must not be done in part
+
+// shapes of one parent that a user would count as "alike": for texts the same font, for the rest the same type
+const sameKind = (a, b) => a.type === b.type && (a.type !== 'text' || (a.fontSize === b.fontSize && a.fontWeight === b.fontWeight));
+
+/**
+ * "All alike" (FR-11.4) is not carried out when it would change no other shape, or leave a sibling of the same kind as it
+ * is. `alikeOf` (FR-10) never matches two shapes of one parent. `done` names a sibling that already has the value.
+ */
+function partOfAll(idx, id, written, done = () => false) {
+  if (![...written].some((w) => w !== id)) return true;
+  const { node, parent } = idx.get(id);
+  return (parent?.children ?? []).some((c) => c !== node && !c.hidden && sameKind(c, node) && !written.has(c.id) && !done(c));
+}
+
+const LINE_AT = {
+  left: (n) => n.x, centre: (n) => n.x + n.width / 2, right: (n) => n.x + n.width, top: (n) => n.y, bottom: (n) => n.y + n.height,
+};
+const NEAR_PX = 24; // NEIGHBOUR_PX of goalEdits.js
+
+/** True when the edge named has another line the user may as well mean: of a neighbour, or of the parent. */
+function otherLine(idx, write, edge) {
+  const { node, parent } = idx.get(write.id);
+  const at = LINE_AT[edge];
+  const to = at({ ...node, ...write });
+  const far = (n) => Math.abs(at(node) - at(n));
+  const lines = (parent?.children ?? []).filter((c) => c !== node && !c.hidden && far(c) > 0.5 && far(c) <= NEAR_PX);
+  if (parent && !parent.isPage && far(parent) <= Math.max(NEAR_PX, Math.abs(at(node) - to))) lines.push(parent);
+  return lines.some((n) => Math.abs(at(n) - to) > 0.5);
+}
+
+/**
+ * Why the edit picked by runAdjust is not to be written, else null. An edit of several selected shapes is all or
+ * nothing, as for a colour. With one shape lined up, the edge must have one line only.
+ */
+export const vetoOf = ({ ids, alike, edge }) => (tree, picked) => {
+  if (picked.skipped?.length) return picked.skipped[0].why;
+  const idx = indexTree(tree);
+  if (alike && partOfAll(idx, ids[0], new Set(picked.writes.map((w) => w.id)))) return 'alike';
+  if (edge && ids.length === 1 && otherLine(idx, picked.writes[0], edge)) return 'edge';
+  return null;
+};
+
 // --------------------------------------------------------------- a colour as a planned write
 
 const fillOf = (n) => solidOf(n)?.toLowerCase() ?? null;
@@ -197,6 +240,7 @@ export function colourPlan(page, { ids, alike = false, colour, locked = new Set(
     for (const n of alikeOf(idx, ids[0])) if (fillOf(n) === same && may(n.id)) all.add(n.id);
   }
   const writes = [...all].filter((id) => fillOf(idx.get(id).node) !== to).map((id) => ({ id, fill: to }));
+  if (alike && ids.length === 1 && partOfAll(idx, ids[0], new Set(writes.map((w) => w.id)), (n) => fillOf(n) === to)) return plan([], 'alike');
   return plan(parentsFirst(idx, writes), 'nothing-helps');
 }
 

@@ -13,20 +13,22 @@ const screen = () => page([board('S', 0, 0, 400, 800, [
 ], { name: 'Home' })])
 
 /** A made-up plugin over one tree. */
-function world({ boards = 1, hold = 0, lose = false } = {}) {
-  const w = { tree: screen(), sent: [] }
+function world({ boards = 1, hold = 0, lose = false, start = screen(), onCheck } = {}) {
+  const w = { tree: start, sent: [] }
   let before = null
   w.send = async (type, payload) => {
     w.sent.push({ type, payload })
     if (type === T.PAGE_SUMMARY) return { success: true, payload: { boards: Array.from({ length: boards }, () => ({ id: 'S' })), moreBoards: 0 } }
     if (type === T.LINT_DESIGN) {
       if (hold) await new Promise((resolve) => setTimeout(resolve, hold))
+      if (before) onCheck?.()
       return { success: true, payload: { tree: structuredClone(w.tree), pageBackground: '#ffffff', libraryColours: [], layout: 'ok', scope: { pageId: 'p1' } } }
     }
     if (type === T.PLAN_WRITE) {
       if (lose) throw new Error('no answer')
       before = structuredClone(w.tree)
-      for (const { id, fill, fontSize } of payload.writes) {
+      for (const { id, fill, fontSize, parentX } of payload.writes) {
+        if (parentX !== undefined) findNode(w.tree, id).x = parentX
         if (fill) findNode(w.tree, id).fills[0].color = fill
         if (fontSize) findNode(w.tree, id).fontSize = Number(fontSize)
       }
@@ -193,5 +195,108 @@ describe('SRS-34 AC-25 code or the agent', () => {
     const d = deps(world())
     expect((await ask(d, { signal: stop.signal })).why).toBe('stopped')
     expect(d.fetchImpl).not.toHaveBeenCalled()
+  })
+})
+
+// --------------------------------------------------------------- never a part of the edit
+
+const label = (id, x, y, extra) => text(id, x, y, 100, 20, { fontSize: 16, fills: [solid('#111111')], ...extra })
+const head = () => text('head', 20, 700, 200, 30, { fontSize: 24, fills: [solid('#333333')] })
+const home = (...children) => page([board('S', 0, 0, 400, 800, [...children, head()], { name: 'Home' })])
+const card = (i, extra, more = []) => board(`card${i}`, 20, i * 100, 200, 60, [label(`t${i}`, 30, i * 100 + 10, extra), ...more], { name: `card${i}` })
+const select = (...ids) => ({ pageId: 'p1', total: ids.length, shapes: ids.map((id) => ({ id })) })
+
+/** One message about `id`, its number looked up in the table of the request. */
+async function about(start, over, { id = 't0', selection = select(id), alike = 1, ...extra } = {}) {
+  const w = world({ start, ...extra })
+  const fetch = (url, init) => {
+    const list = JSON.parse(init.body).questions.find((q) => q.name === 'shape').choices
+    const body = reply({ shape: list.find((c) => c.description.startsWith(`${id} (`)).value, ...over })
+    return body.text().then((t) => new Response(t.replace('"name":"alike","type":"predicate","probability":0', `"name":"alike","type":"predicate","probability":${alike}`)))
+  }
+  const out = await ask(deps(w, fetch), { selection })
+  return { out, written: w.writes().flatMap((s) => s.payload.writes.map((x) => x.id)).sort(), w }
+}
+
+const refused = (why) => ({ taken: false, why })
+const COLOUR = { operation: 'colour', colour: '#333333' }
+
+describe('SRS-34 AC-25 "all alike" is done for all or not at all', () => {
+  it('SRS-34 AC-25: siblings of one parent, of equal size, of different widths, texts: nothing written', async () => {
+    const equal = home(label('t0', 20, 20), label('t1', 20, 60), label('t2', 20, 100))
+    const widths = home(label('t0', 20, 20), { ...label('t1', 20, 60), width: 140 }, { ...label('t2', 20, 100), width: 180 })
+    for (const start of [equal, widths]) {
+      for (const over of [{}, COLOUR]) {
+        const got = await about(structuredClone(start), over)
+        expect(got.out).toEqual(refused('alike'))
+        expect(got.written).toEqual([])
+      }
+    }
+  })
+
+  it('SRS-34 AC-25: align and space with "all" go to the agent', async () => {
+    for (const over of [{ operation: 'align', edge: 'left' }, { goal: 'more-space' }, { goal: 'less-space' }]) {
+      const got = await about(home(card(0), card(1)), over)
+      expect(got.out, JSON.stringify(over)).toEqual(refused('alike'))
+      expect(got.written).toEqual([])
+    }
+  })
+
+  it('SRS-34 AC-25: equal texts each in its own slot are all written', async () => {
+    for (const over of [{}, COLOUR]) {
+      const got = await about(home(card(0), card(1), card(2)), over)
+      expect(got.out).toMatchObject({ taken: true, result: { status: 'applied' } })
+      expect(got.written).toEqual(['t0', 't1', 't2'])
+    }
+  })
+
+  it('SRS-34 AC-25: a sibling of the same kind that would be left as it is: nothing written', async () => {
+    const more = () => [label('extra', 30, 40)]
+    const start = () => home(card(0, {}, more()), card(1, {}, [label('other', 30, 140, { fontSize: 24 })]))
+    for (const over of [{}, COLOUR]) expect((await about(start(), over)).out).toEqual(refused('alike'))
+    // one that has the colour already is done
+    const done = home(card(0, {}, [label('extra', 30, 40, { fills: [solid('#333333')] })]), card(1, {}, [label('x', 30, 140, { fontSize: 9 })]))
+    done.children[0].children[1].children[1].hidden = true
+    const got = await about(done, COLOUR)
+    expect(got.out).toMatchObject({ taken: true })
+    expect(got.written).toEqual(['t0', 't1'])
+  })
+})
+
+describe('SRS-34 AC-25 other edits that would be done in part', () => {
+  it('SRS-34 AC-25: several selected and one protected: not taken, for a size as for a colour', async () => {
+    const start = () => home(label('t0', 20, 20), label('t1', 20, 60, { tokens: ['fill'] }))
+    for (const over of [{}, COLOUR]) {
+      const got = await about(start(), over, { alike: 0, selection: select('t0', 't1') })
+      expect(got.out).toEqual(refused('protected'))
+      expect(got.written).toEqual([])
+    }
+  })
+
+  it('SRS-34 AC-25: an edge with one line is taken; with the parent or another neighbour as likely, not', async () => {
+    const lined = (x, ...others) => about(home(label('t0', x, 20), ...others), { operation: 'align', edge: 'left' }, { alike: 0 })
+    expect((await lined(64, label('n', 60, 60))).out).toMatchObject({ taken: true })
+    for (const got of [await lined(14, label('n', 30, 60)), await lined(100, label('n', 96, 60), label('m', 110, 100))]) {
+      expect(got.out).toEqual(refused('edge'))
+      expect(got.written).toEqual([])
+    }
+  })
+
+  it('SRS-34 AC-25: Stop during the check and a put-back: stopped, the agent is not started', async () => {
+    const stop = new AbortController()
+    const w = world({ onCheck: () => stop.abort() })
+    const d = deps(w, () => reply({ operation: 'colour', colour: '#333333' }))
+    const send = w.send
+    w.send = async (type, payload) => (type === T.PLAN_WRITE ? (await send(type, payload), w.tree = screen(), { success: true, payload: { status: 'written' } }) : send(type, payload))
+    expect(await ask({ ...d, send: w.send }, { signal: stop.signal })).toEqual({ taken: false, why: 'stopped' })
+    expect(w.sent.at(-1)).toMatchObject({ type: T.PLAN_SETTLE, payload: { keep: false } })
+  })
+
+  it('SRS-34 AC-25: a sentence that cannot be made: the edit stays taken', async () => {
+    const w = world()
+    const out = await ask({ ...deps(w), say: () => { throw new Error('no words') } })
+    expect(out.taken).toBe(true)
+    expect(out.sentence).toContain('The design was changed, but the change cannot be described.')
+    expect(findNode(w.tree, 'a').fontSize).toBe(24)
   })
 })

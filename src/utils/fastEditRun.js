@@ -5,13 +5,17 @@ import { DEFAULT_RULE_IDS } from '../plugin/beautyLint';
 import * as settingsStore from '../stores/settingsStore';
 import { ClientQueryType } from '../types/types';
 import { decide as decideRequest, judgeRoute } from './decisionClient';
-import { boardOf, colourList, colourPlan, decisionOf, editContext, eligible, onlyBoard, questionsFor, sentenceOf, shapeTable } from './fastEdit';
+import { boardOf, colourList, colourPlan, decisionOf, editContext, eligible, onlyBoard, questionsFor, sentenceOf, shapeTable, vetoOf } from './fastEdit';
 import { fastEditsBuilt } from './fastEditSwitch';
 import { lintOptionsOf, reader, runAdjust, runPlannedWrite } from './fixRun';
 import { sendMessageToPlugin } from './pluginUtils';
 import { recordDecisionCall } from './usageRecorder';
 
 const rand = () => Math.random().toString(36).slice(2, 8);
+// an edit that is on the page is never handed to the agent, also when it cannot be said (FR-11.7)
+const UNSAID = 'The design was changed, but the change cannot be described. To undo, click the canvas and press Ctrl+Z (Cmd+Z on Mac).';
+// an "all" of these has no meaning code can carry out: alikeOf gives no line-up, and space "between them" is not inside each
+const notForAll = ({ op, goal }) => op === 'align' || goal === 'more-space' || goal === 'less-space';
 
 /** The settings, read once per message. The "Fast edits" setting of Models is not there yet: then it is off. */
 export function currentSettings() {
@@ -73,7 +77,7 @@ function carryOut(decision, { send, signal }) {
     });
   }
   const what = op === 'align' ? { goal: 'line-up', line: edge } : { goal, amount };
-  return runAdjust({ shapeIds: ids, alike, ...what, signal, fromPanel: true }, { send });
+  return runAdjust({ shapeIds: ids, alike, ...what, veto: vetoOf(decision), signal, fromPanel: true }, { send });
 }
 
 /**
@@ -83,6 +87,7 @@ function carryOut(decision, { send, signal }) {
  */
 export async function tryFastEdit({ text, selection = null, attachments, signal, conversationId }, {
   send = sendMessageToPlugin, decide = decideRequest, record = recordDecisionCall, settings = currentSettings, readMs = READ_MS,
+  say = sentenceOf,
 } = {}) {
   const no = (why) => ({ taken: false, why: signal?.aborted ? 'stopped' : why });
   try {
@@ -101,7 +106,8 @@ export async function tryFastEdit({ text, selection = null, attachments, signal,
     if (signal?.aborted) return no();
 
     const questions = questionsFor(board.rows, board.colours);
-    // FR-11.8: one request, also after a refusal
+    // FR-11.8: one request, also after a refusal. One that times out or fails gives no usage, so it has no cost
+    // entry, although the provider may still charge for it: no cost is guessed.
     const answer = await decide({
       judge, route, context: editContext({ text: text.trim(), rows: board.rows }), questions, signal, timeoutMs: ASK_MS, mayRepeat: () => false,
     });
@@ -112,12 +118,20 @@ export async function tryFastEdit({ text, selection = null, attachments, signal,
     if (signal?.aborted) return no();
     const decision = decisionOf(answer.answers, board.rows, EDIT_LIMITS[judge]);
     if (!decision.take) return no(decision.why);
+    if (decision.alike && notForAll(decision)) return no('alike');
 
     const result = await carryOut(decision, { send, signal });
     // an unanswered write may be on the page, so the agent does not get the message too (FR-11.7)
     const taken = result.status === 'applied' || result.status === 'kept' || result.outcomeUnknown === true;
-    if (!taken) return result.status === 'stopped' ? { taken: false, why: 'stopped' } : { taken: false, why: result.why ?? result.status };
-    return { taken: true, sentence: sentenceOf(result), result: { ...result, edit: { ...result.edit, askMs: answer.ms } } };
+    // `no` says 'stopped' after Stop, also when the write was checked and put back: the agent is not started
+    if (!taken) return no(result.status === 'stopped' ? 'stopped' : result.why ?? result.status);
+    let sentence;
+    try {
+      sentence = say(result);
+    } catch {
+      sentence = UNSAID;
+    }
+    return { taken: true, sentence, result: { ...result, edit: { ...result.edit, askMs: answer.ms } } };
   } catch (error) {
     return no(error?.kind ?? 'error');
   }
