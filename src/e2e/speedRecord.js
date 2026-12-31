@@ -210,7 +210,7 @@ function callRows({ all, callTimes }) {
 export function buildSpeedRecord({
   prompt = null, agentId, level = null, ok, errorType = null, reviewed = false, totalMs, firstOutputMs = null,
   firstShape = null, callTimes = null, messages = [], holders = [], agentIds = [], usageEntries = null,
-  scriptTimings = null, page = null, edit = null,
+  scriptTimings = null, page = null, edit = null, checks = null,
 }) {
   const ids = new Set(agentIds);
   const top = word(agentId) ?? 'unknown-agent';
@@ -250,6 +250,8 @@ export function buildSpeedRecord({
     screens,
     build: buildRow(all, screens),
     page: { shapesBefore: num(page?.shapesBefore), shapesAfter: num(page?.shapesAfter) },
+    // the checklist of a run of the gate (FR-6.3): counts only
+    checks: checks && { passed: num(checks.passed), total: num(checks.total), findings: num(checks.findings) },
     // phases 5 and 6 fill the times
     edit: {
       readMs: num(edit?.readMs), planMs: num(edit?.planMs), writeMs: num(edit?.writeMs), checkMs: num(edit?.checkMs),
@@ -300,7 +302,9 @@ function tableRow(phase, prompt, runs, m, values) {
 /** Median and every value per prompt (FR-1.3). Failed runs are counted apart and kept out of the numbers. */
 export function summarizeRuns(records = [], phase = 'Baseline') {
   const out = {};
-  for (const prompt of ['A', 'B', 'C', 'D']) {
+  // A to D first, then the runs of the gate in the order of their names
+  const prompts = ['A', 'B', 'C', 'D', ...[...new Set(records.map((r) => r.prompt))].filter((p) => /^[EK]\d$/.test(p)).sort()];
+  for (const prompt of prompts) {
     const mine = records.filter((r) => r.prompt === prompt);
     if (!mine.length) continue;
     const runs = mine.filter((r) => r.ok);
