@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { agents } from '../../assets/agents/agents.js';
+import { tools } from '../../assets/tools/index.js';
 import {
   builtinSkillHeaders,
   brokenBuiltinSkills,
@@ -226,5 +227,63 @@ describe('SRS-8 FR-11.5, SRS-32 AC-1: design-styles', () => {
     const { files } = await loadBuiltinSkill('builtin:design-styles');
     const used = new Set(NEW_STYLES.flatMap((s) => parseStyleFile(files[`styles/${s}.md`]).families.split(', ')));
     expect([...used].sort()).toEqual(googleFonts.families);
+  });
+});
+
+describe('SRS-25 AC-6: design system skills', () => {
+  const FILES = ['steps.md', 'from-existing.md', 'documentation.md', 'atomic-design.md'];
+  const skill = () => loadBuiltinSkill('builtin:design-system-setup');
+  const textOf = async (name) => (await loadBuiltinSkill(`builtin:${name}`)).files['SKILL.md'];
+
+  it('AC-6 (FR-3.1): design-system-setup has its four files, each linked from SKILL.md', async () => {
+    const { files } = await skill();
+    expect(Object.keys(files).sort()).toEqual(['SKILL.md', ...FILES].sort());
+    for (const file of FILES) expect(files['SKILL.md']).toContain(`(${file})`);
+  });
+
+  it('AC-6 (FR-3.4): SKILL.md is under 8,000 characters and the design system skills together under 24,000', async () => {
+    // the audit, relocation and changes skills of FR-3.1 join this count with their parts
+    const skills = builtinSkillHeaders().filter((h) => h.name.startsWith('design-system-'));
+    let total = 0;
+    for (const h of skills) {
+      const { length } = await textOf(h.name);
+      expect(length, h.name).toBeLessThan(8000);
+      total += length;
+    }
+    expect(total).toBeLessThan(24000);
+  });
+
+  it('AC-6 (FR-3.4): built-in skills per agent', () => {
+    // FR-3.4 ends at designer 7, component-builder 6, web-projects-director 5, penpot-wizard 4 and modifier 4:
+    // design-system-audit comes with part 2, design-system-relocation and design-system-changes later
+    const per = ['designer', 'component-builder', 'web-projects-director', 'penpot-wizard', 'modifier']
+      .map((id) => [id, builtinSkillHeaders().filter((h) => h.agents.includes(id)).length]);
+    expect(Object.fromEntries(per))
+      .toEqual({ designer: 5, 'component-builder': 4, 'web-projects-director': 3, 'penpot-wizard': 2, modifier: 3 });
+  });
+
+  it('AC-6 (FR-3.5): every tool a design system skill names in backticks is registered', async () => {
+    const ids = new Set(tools.map((t) => t.id));
+    const { files } = await skill();
+    const named = Object.values(files).flatMap((text) => [...text.matchAll(/`([a-z]+(?:-[a-z]+)+)`/g)].map((m) => m[1]));
+    // other skills and two apply-tokens attributes, not tools
+    const notTools = new Set([...builtinSkillHeaders().map((h) => h.name), 'row-gap', 'font-size']);
+    expect(named.length).toBeGreaterThan(20);
+    expect(named.filter((n) => !notTools.has(n) && !ids.has(n))).toEqual([]);
+  });
+
+  it('AC-6 (FR-3.6): there is no skill for tokens, documentation, atomic design or governance', () => {
+    const names = builtinSkillHeaders().map((h) => h.name).join(' ');
+    expect(names).not.toMatch(/token|documentation|atomic|governance/);
+  });
+
+  it('AC-6 (FR-3.2): penpot-naming names the home and Documentation; ui-components lists the interactive families; accessible-contrast names the two pair forms', async () => {
+    const naming = await textOf('penpot-naming');
+    expect(naming).toContain('a board named `COMPONENTS` on a page named `Design system`');
+    expect(naming).toContain('The documentation board is named `Documentation`.');
+    expect(await textOf('ui-components')).toContain('Every interactive component (button, input, select, checkbox, radio, toggle, tab, link)');
+    const contrast = await textOf('accessible-contrast');
+    expect(contrast).toContain('`text.*` goes on `surface.*`');
+    expect(contrast).toContain('`on-X` goes on `X`');
   });
 });
