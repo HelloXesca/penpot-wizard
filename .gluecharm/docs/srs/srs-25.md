@@ -3,8 +3,8 @@
 **Document ID:** SRS-25
 **Title:** Design a design system, audit it, and move a wrongly placed one into its default place, with guardrails on the health of the system itself
 **Version:** 0.4
-**Status:** Draft. All decisions of §8 were made by the product owner on 25 December 2026: every recommendation accepted. The points of §8.1, new in version 0.3, were accepted on 29 December 2026. No implementation yet. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.2): moving on one page works, moving to another page by the plugin does not, and by hand it does. The requirements were not changed.
-**Last updated:** 2026-12-30
+**Status:** Draft. All decisions of §8 were made by the product owner on 25 December 2026: every recommendation accepted. The points of §8.1, new in version 0.3, were accepted on 29 December 2026. Part 1 of the build order (§11) is built (31 December 2026): the home, the Component Builder's lookup, one way to name tokens and the setup skill. It has not been tried in Penpot or with a real model (§9.1). Parts 2 to 4 and the Later items are not built. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.2): moving on one page works, moving to another page by the plugin does not, and by hand it does. The requirements were not changed.
+**Last updated:** 2026-12-31
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (skills, audit, relocation, rules); website (rule pages, SRS-20 FR-13)
 **Depends on:** SRS-26 v0.3 (findings about assets, FR-2.4, and the fix action contract, FR-3), SRS-8 (skills), SRS-10 (library, token, page and version tools), SRS-15 and SRS-20 (rules, settings, routing), SRS-24 v1.2 (Page check, its groups, "Why it matters", "Ask the agent to fix these"), SRS-19 and SRS-21 (Diagnosis panel). SRS-23 (search) helps and is not required (FR-6.6)
@@ -51,7 +51,7 @@ SRS-24 (clear findings) and SRS-28 (card guardrails) are now in the code.
 
 ## 2. Current state
 
-Read in the code on 25 December 2026. The rows about this repository were checked again on 29 December 2026 (`develop` at 0d8e210); the plugin types and the earlier spike results were not. Nothing was tested in Penpot for this SRS.
+Read in the code on 25 December 2026. The rows about this repository were checked again on 29 December 2026 (`develop` at 0d8e210); the plugin types and the earlier spike results were not. Nothing was tested in Penpot for this SRS. The first five rows describe the code before part 1.
 
 | Fact | Where |
 |---|---|
@@ -122,10 +122,13 @@ The numbers above and in FR-1.2 (three, five, 80%) are placeholders, to confirm 
   1. **The user's choice** for this file.
   2. **The file's own structure:** at least 5 units, and at least 80% of them on component boards, on any number of pages. All those boards are then the home. A team with one page per family is not told that it is wrong. Neither is a file from today's plugin, with `COMPONENTS` beside the screens (D-2). A system drawn inside screens never counts as a structure, because a screen is not a component board (§4).
   3. **The default place.**
+  *As built (part 1; not yet accepted by the product owner):* a component without a main is not counted in the 5 and the 80%. The names `Design system`, `COMPONENTS` and `Documentation` are compared without case and outer spaces. Any text layer counts as a label text (§4).
 - **FR-1.3 Say which one.** The report, the plan and the agent's answer always name the home and the reason: "Home: board COMPONENTS on page Design system (default)", "(your choice)" or "(this file's own structure)". **Change home** opens a list of pages and boards, with the default place on top. When the home is the file's own structure, the report adds: "This is not the default place." with **Use the default place**. That opens a plan (FR-5.1), and the new home is saved when the user approves it, so Cancel changes nothing. The button appears once T-1 and T-2 have passed. If a chosen place was deleted, the next rule applies and the report names it: "The place you chose no longer exists. Home: board COMPONENTS on page Design system (default)."
 - **FR-1.4 Where a stray goes.** With one home board, there. With several, to the board that already holds the same family, otherwise the one with the most units.
 - **FR-1.5 Storage.** The user's choice is saved in the Penpot file, so the team shares it (D-4). It holds only page and board ids, or "default". The plugin's own code writes it on the user's click, in its own key beside the file skills. Agents cannot write it (SRS-8 FR-8.7). A user who cannot edit the file keeps the choice until the plugin closes, and is told so.
+  *As built (part 1; not yet accepted by the product owner):* key `ds.home` beside the file skills, as `{"v":1,"home":"default"}` or `{"v":1,"home":{"pageId":…,"boardId":…}}`. Plugin data is in the undo history of Penpot (T-6), so Cmd+Z on the canvas can take a saved choice back; the next read shows the home that then counts.
 - **FR-1.6 Agents use it.** The Component Builder asks for the home with `get-design-system-home` instead of looking on the open page, and creates it if it does not exist. If it is on another page, the agent opens that page first, and the user goes back to their own page when the build ends, unless they moved in the meantime. Creating a component outside the home is not blocked. The tool's result says: "This component is outside the home. Do not move it. Tell the user to use Plan the move." (Until relocation is built, it ends with "Tell the user.") H-1 shows it to the user and is never sent to the agent (FR-6.5).
+  *As built (part 1; not yet accepted by the product owner):* the panel adds the sentence to the results of `create-component` and `convert-to-component`; a component made by a script gets none. To save a read of the whole file (2 to 4 s in a large one), the new component is first compared with the last home read for this file, also when the file changed since: if that home was moved meanwhile, the sentence can be missing, never wrongly added. The user is taken back after a run of the Component Builder only. A page opened by a script, not by the `open-page` tool, is not followed, and the user is not taken back from it.
 - **FR-1.7 What "wrongly placed" means.**
 
 | ID | Variant | Can the plugin fix it? |
@@ -396,6 +399,22 @@ These follow from SRS-24 and were chosen while writing this version. The product
 - **AC-15 (rules).** Each rule has fixtures that must and must not report, among them roles that share a value (H-4), a token used only by another token (H-7), a pair that fails only in the dark theme (H-8), and each pair in FR-6.4. The two fix kinds pass SRS-26's contract tests and refuse tokens. The topic shows in Settings. The rules run when FR-6.5 says, 42 strays give one group, and no message to an agent contains H-1 as something to fix. With 5 H-1 Warnings and 3 others, the button says 3 and the text has 3 lines; with only H-1 there is no button. A line about an asset has its id. Ignoring a group does not hide one that comes later. Each rule has an effect of at most 90 characters and is never asked for its impact. Ignoring a finding hides it until its value changes. A problem that was there before the turn is not called new, also when the baseline ran out of time. A designer marks the H-3 and H-5 findings of three real files as right or wrong, and the rates are recorded. The cases of FR-6.6 behave as described. Rules marked [Later] are tested when they are built. Covers FR-6.1 to FR-6.8.
 - **AC-16 (quality).** Keyboard and screen reader checks of the view, the plan and a run, at 320 px. On the 2,000-component file, no read step is longer than NFR-1 allows. The audit, the rules and a move make no network request to an AI provider. Covers NFR-1 to NFR-3.
 
+### 9.1 Results of part 1, 31 December 2026
+
+Unit tests with the fake Penpot and fixtures; 10 test files of this part, 167 tests, all pass, and the test in `toolRegistry.test.js` that no tool sends the save. Nothing below ran in Penpot or with a model.
+
+| AC | Result |
+|---|---|
+| AC-3 | Pass on fixtures: the seven files named above, the target of a stray (FR-1.4) and W-1, W-2 and W-6 (FR-1.7). **Open:** the three real files and the thresholds of §4; H-1 comes with part 2 |
+| AC-4 | Pass on fixtures: a saved choice is seen by the next read; no tool sends the save and a script cannot write the key; a file that does not keep it leaves the choice for the session; a build ends on the user's page unless they moved. **Open:** a second account and a viewer in Penpot; that a build ends with one `COMPONENTS` board (only the instruction is tested); **Use the default place** is not built |
+| AC-5 | **Open.** Manual, with a real model |
+| AC-6 | Pass for what part 1 has: the setup skill and its four files, the size limits, the skills per agent today (designer 5, component-builder 4, web-projects-director 3, penpot-wizard 2, modifier 3), the tools that skills name, and the token names. **Open:** the audit, relocation and changes skills, and with them the numbers of FR-3.4. Three cases older than this SRS, where an agent gets a skill that names a tool it lacks, are listed in `builtinSkills.test.js` (`screen-types` for the designer, `ui-components` for the drawer) |
+
+Also open:
+- A file with 1 to 4 units in a board named `COMPONENTS` beside its screens has the default home (FR-1.2 asks for 5), so the Component Builder makes a second `COMPONENTS` board on the page `Design system`.
+- FR-2.1, connected libraries: no tool lists them with their ids, so the skill says "each connected library you know by id".
+- The view says "This is not the default place." and offers no button: **Use the default place** and **Plan the move** come with relocation.
+
 ## 10. Formal verification
 
 Model: [`specs/quint/srs25_design_system_care.qnt`](../../../specs/quint/srs25_design_system_care.qnt) (Quint 0.33.0). It is a state machine with two parts. **Relocation** has four components (one in a screen on the home's page, two in screens on other pages, one already home), a plan, an approval, a record in the file and a run. The run can stop between any two steps, while the user edits components and deletes copies, and agent turns start. **Audit** has three areas that are read while the design changes.
@@ -454,9 +473,16 @@ Result, 29 December 2026 (the Quint model did not change in version 0.3):
 
 Bounds: 20,000 random traces of up to 40 steps, four components, three areas, at most two edits per component and five plans. This is a bounded random check, not an exhaustive one. It is evidence, not proof. The theorems of the Lean model are proofs, for lists of any length, about the model and not about the code.
 
+Result, 31 December 2026, on the code of part 1 (the models did not change):
+
+- `npm run test:formal:srs25`: no type errors, no violation found in 20,000 traces of 40 steps (seed `0x4da6891d58406c58`). `lake build`: no errors (7 jobs).
+- `npm run test:formal:srs25:mutants`: 16 mutants, 10 witnesses, 0 problems, 20,000 samples of 40 steps.
+
+These cover the requirements of §10.1. None of the requirements of part 1 (FR-1, FR-2, FR-3) is in a model (§10.2).
+
 ## 11. Build order
 
-Not started. Each part follows the four-role pattern in `CLAUDE.md`. Parts 1 and 2 need no test in Penpot apart from T-5, so they can start while T-1, T-6, T-2 and T-3 are run. Part 1 changes the Component Builder and the skills, as part 1 of SRS-26 and the work on SRS-23 do, so these are done one after the other.
+Part 1 is built (31 December 2026); what is open for it is in §9.1. Parts 2 to 4 and the Later items are not started. Each part follows the four-role pattern in `CLAUDE.md`. Parts 1 and 2 need no test in Penpot apart from T-5, so they can start while T-1, T-6, T-2 and T-3 are run. Part 1 changes the Component Builder and the skills, as part 1 of SRS-26 and the work on SRS-23 do, so these are done one after the other.
 
 **First version**
 
