@@ -18,7 +18,18 @@ const agentOf = (id, toolIds) => ({
     }),
   },
 })
-const agents = { a: agentOf('a', ['create-board']), planner: agentOf('planner', ['get-device-size-presets']) }
+const agents = {
+  a: agentOf('a', ['create-board']), b: agentOf('b', ['modify-board']), planner: agentOf('planner', ['get-device-size-presets']),
+}
+
+// the automatic review after a turn (SRS-15): only when a test asks for one
+let reviewDue = null
+vi.mock('@/stores/beautyReview', () => ({
+  beginSuggestionTurn: vi.fn(), endReviewTurn: vi.fn(), cancelReview: vi.fn(), commitReview: vi.fn(), makeReviewPicture: vi.fn(),
+  rootTurnIdFor: (id) => id,
+  endSuggestionTurn: async () => { const r = reviewDue; reviewDue = null; return r },
+}))
+vi.mock('@/utils/guardrailPicture', async (original) => ({ ...(await original()), guardrailPictureFor: async () => ({}) }))
 
 vi.mock('@/stores/agentsStore', async () => {
   const { atom } = await import('nanostores')
@@ -31,11 +42,13 @@ vi.mock('@/stores/agentsStore', async () => {
 
 let boards = []
 let answers = true
+let onRead = null
 const reads = []
 vi.mock('@/utils/pluginUtils', () => ({
   sendMessageToPlugin: vi.fn(async (type, payload, options) => {
     if (type !== 'PAGE_SUMMARY') return { success: true, payload: {} }
     reads.push(options)
+    onRead?.()
     if (!answers) return new Promise((resolve, reject) => setTimeout(() => reject(new Error('no answer')), options.timeoutMs))
     return { success: true, payload: { pageId: 'p', pageName: 'Home', boards: [...boards], free: { x: 0, y: 0 }, tokenSets: [] } }
   }),
@@ -45,8 +58,10 @@ const { sendUserMessage, sendSystemMessage } = await import('@/stores/conversati
 const { $activeAgent } = await import('@/stores/agentsStore')
 const A = await import('@/stores/activeConversationStore')
 const { createConversationMetadata } = await import('@/stores/conversationsMetadataStore')
-const { setPendingHandoff, abortCurrentStream, requestUserStop } = await import('@/stores/streamingMessageStore')
-const { queryAgent } = await import('@/utils/agentUtils')
+const {
+  setPendingHandoff, abortCurrentStream, requestUserStop, createAbortController, getAbortSignal, resetUserStop,
+} = await import('@/stores/streamingMessageStore')
+const { queryAgent, streamAgentWithMessages } = await import('@/utils/agentUtils')
 
 const text = (m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))
 const withBlock = (messages) => messages.filter((m) => text(m).includes('<penpot-page '))
@@ -54,7 +69,8 @@ const withBlock = (messages) => messages.filter((m) => text(m).includes('<penpot
 beforeEach(() => {
   A.loadActiveConversation(createConversationMetadata('a'))
   $activeAgent.set('a')
-  sent.length = 0; reads.length = 0; boards = []; answers = true; during = null
+  sent.length = 0; reads.length = 0; boards = []; answers = true; during = null; reviewDue = null; onRead = null
+  resetUserStop()
 })
 
 describe('SRS-34 AC-4: the block in a turn', () => {
@@ -90,6 +106,26 @@ describe('SRS-34 AC-4: the block in a turn', () => {
     expect(reads).toHaveLength(1)
   })
 
+  it('is on the request of the agent that draws after a handoff, and on that of the automatic review', async () => {
+    during = async function* () {
+      boards = [{ id: 'new', name: 'Drawn meanwhile' }]
+      setPendingHandoff({ agentId: 'b', handoffContent: 'fix this' })
+      abortCurrentStream()
+      yield { type: 'text-delta', text: '' }
+    }
+    await sendUserMessage('draw and hand over')
+    expect(sent.map((s) => s.agent)).toEqual(['a', 'b'])
+    expect(text(sent[1].messages.at(-1))).toMatch(/^<penpot-page [\s\S]*Drawn meanwhile/)
+
+    sent.length = 0
+    reviewDue = { text: 'review this', shapeIds: [], keys: [], count: 1 }
+    await sendUserMessage('draw again')
+    expect(sent).toHaveLength(2)
+    const review = sent[1].messages
+    expect(review.filter((m) => m.role === 'system').map(text)).toContain('review this')
+    expect(text(review.at(-1))).toMatch(/^<penpot-page /)
+  })
+
   it('is left out after 300 ms without an answer (FR-3.5)', async () => {
     answers = false
     const started = Date.now()
@@ -109,7 +145,39 @@ describe('SRS-34 AC-4: the block in a turn', () => {
   })
 })
 
+const calls = {
+  queryAgent: () => queryAgent({ id: 'a', query: { query: 'x' } }),
+  streamAgentWithMessages: () => streamAgentWithMessages({ id: 'a', messages: [{ role: 'user', content: 'x' }] }),
+}
+
+describe.each(Object.entries(calls))('SRS-34 AC-4: Stop while %s reads the page', (name, call) => {
+  it('does not call the model', async () => {
+    createAbortController()
+    onRead = () => requestUserStop()
+    await expect(call()).rejects.toMatchObject({ name: 'AbortError' })
+    expect(sent).toEqual([])
+  })
+
+  it('does not take the signal of a turn started meanwhile', async () => {
+    createAbortController()
+    let next
+    onRead = () => { next = createAbortController().signal }
+    await expect(call()).rejects.toMatchObject({ name: 'AbortError' })
+    expect(sent).toEqual([])
+    expect(getAbortSignal()).toBe(next)
+    expect(next.aborted).toBe(false)
+  })
+})
+
 describe('SRS-34 AC-4: the block for a sub-agent (FR-3.1)', () => {
+  it('is added to a conversation passed to an agent that draws', async () => {
+    const messages = [{ role: 'user', content: 'earlier' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'go' }]
+    await streamAgentWithMessages({ id: 'a', messages })
+    expect(withBlock(sent[0].messages)).toEqual([sent[0].messages.at(-1)])
+    expect(sent[0].messages.at(-1).content).toMatch(/^go\n\n<penpot-page /)
+    expect(messages.at(-1).content).toBe('go') // the caller's list is not changed
+  })
+
   it('is read anew for each call, and is not handed down with the turn context', async () => {
     await queryAgent({ id: 'a', query: { query: 'one' }, turnContext: ['<summary/>'] })
     boards = [{ id: 'new', name: 'Second board' }]

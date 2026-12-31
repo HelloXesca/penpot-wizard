@@ -194,7 +194,7 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 
 - The block goes where SRS-23's project summary goes (`src/utils/turnContext.js`): after the text of the newest message when that is the user's, else (handoff, automatic review) in a user message of its own. Never in a system message.
 - It is read anew for every stream: each user turn, each handoff, the review and each sub-agent. It is not part of the turn context that sub-agents receive. A Stop during the read ends the turn with no model call.
-- "An agent that draws" is one with a tool that puts something on the page: a `create-` or `modify-` tool, `clone-shape`, `place-component`, `group-shapes`, `apply-tokens`, `draw-icon`, `generate-image` or `set-image-from-url`. Of the built-in agents, all but the Planner.
+- "An agent that draws" is one in code mode (`executionMode: 'code'`, its scripts can draw whatever its tool list), or one with a tool that puts something on the page: a `create-` or `modify-` tool, `clone-shape`, `place-component`, `group-shapes`, `apply-tokens`, `draw-icon`, `generate-image` or `set-image-from-url`. Of the built-in agents, all but the Planner.
 - A turned shape counts with its bounds for the free place.
 - Size: the production `plugin.js` went from 379.4 to 380.3 KB (limit 400). The E2E test build was 39 bytes under 400 KB before and is 400.9 KB now, so **its** limit was raised to 420 KB (`scripts/buildE2E.js`); it is never shipped.
 - The Modifier's prompt also says to take ids from the selection or page block when they are enough. The block lists only top-level boards, so an edit inside a board still needs a read.
@@ -431,7 +431,7 @@ Also an estimate:
 - **If the user changes page during a build**, writes are refused by the check of SRS-10 FR-2.6, as today.
 - **The summary can be old** when the user edits during a turn, or another agent draws.
 - **The greeting is not in the model's history**, so a reply to a question in it ("What do you need?") reaches the model without the question.
-- **The page block changes the newest message only**, so in the next turn the provider's cache ends there, as with SRS-23's summary. It adds up to about 550 tokens to each request of an agent that draws (estimate from its largest size; not measured).
+- **The page block changes the newest message only**, so in the next turn the provider's cache ends there, as with SRS-23's summary. At its largest (20 boards and 10 token sets with 80-character names) it is about 4,500 characters, about 1,100 tokens (characters / 4), on each request of an agent that draws; with short names it is far less. Not measured on real pages.
 - **The block does not stop a read.** The reading tools are still there; AC-5 measures whether the model uses them.
 - **While an answer streams**, a link or footnote defined in another block shows as plain text until the answer ends (FR-4).
 - **The greeting is in English only**, and always the same text.

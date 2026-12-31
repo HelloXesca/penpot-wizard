@@ -100,6 +100,12 @@ describe('SRS-34 AC-4: which agents get the block (FR-3.1)', () => {
     expect(agents.length).toBeGreaterThan(5)
   })
 
+  it('an agent in code mode draws with its scripts, whatever its tool list', () => {
+    expect(agentDraws({ executionMode: 'code', toolIds: ['get-fonts'] })).toBe(true)
+    expect(agentDraws({ executionMode: 'code' })).toBe(true)
+    expect(agentDraws({ executionMode: 'hybrid', toolIds: ['get-fonts'] })).toBe(false)
+  })
+
   it('a user-made agent by its tools; the plugin is not asked for one that does not draw', async () => {
     expect(agentDraws({ toolIds: ['create-board'] })).toBe(true)
     expect(agentDraws({ toolIds: ['get-current-page'] })).toBe(false)

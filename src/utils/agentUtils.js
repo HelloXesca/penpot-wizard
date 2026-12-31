@@ -35,6 +35,18 @@ async function consumeStreamToText(fullStream, usage) {
 }
 
 /**
+ * SRS-34 FR-3.1: the page block of a sub-agent, and the signal of the turn that asked for it. The signal is
+ * taken before the wait: after it, Stop has removed it, or it is that of the next turn.
+ * @throws {Error} AbortError when the turn was stopped meanwhile
+ */
+async function pageForSubAgent(agent) {
+  const abortSignal = getAbortSignal();
+  const page = await pageBlockFor(agent);
+  if (abortSignal?.aborted) throw Object.assign(new Error('The turn was stopped'), { name: 'AbortError' });
+  return { page, abortSignal };
+}
+
+/**
  * Sends a query to an agent and returns its text response.
  * Use this from within a tool's execute to delegate work to an agent.
  *
@@ -77,8 +89,7 @@ export async function queryAgent({ id, query, parentToolCallId, delegationChain,
   const content = withSelectionBlock(json, selection);
 
   // SRS-34 FR-3.1: a new summary of the page for every sub-agent that draws.
-  const page = await pageBlockFor(agent);
-  const abortSignal = getAbortSignal();
+  const { page, abortSignal } = await pageForSubAgent(agent);
   const stream = await agent.instance.stream({
     // SRS-23 FR-1.4: the sub-agent gets the turn's project summary with the query.
     messages: appendTurnContext([{ role: 'user', content }], [...(turnContext ?? []), page]),
@@ -123,8 +134,7 @@ export async function streamAgentWithMessages({ id, messages, parentToolCallId, 
     throw new Error(`Agent not initialized: ${id}`);
   }
 
-  const page = await pageBlockFor(agent);
-  const abortSignal = getAbortSignal();
+  const { page, abortSignal } = await pageForSubAgent(agent);
   const stream = await agent.instance.stream({
     messages: appendTurnContext(messages, [page]),
     ...(abortSignal && { abortSignal }),

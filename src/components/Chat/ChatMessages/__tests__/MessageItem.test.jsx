@@ -10,6 +10,9 @@ vi.mock('react-markdown', () => ({
   defaultUrlTransform: (url) => url,
 }))
 
+// not memoised itself, so it counts the drawings of the message it is in
+const badges = vi.hoisted(() => vi.fn())
+vi.mock('../AgentBadge/AgentBadge', () => ({ default: ({ agentId }) => { badges(agentId); return null } }))
 vi.mock('../AiReviewCard', () => ({ default: ({ review }) => <div>card {review.id}</div> }))
 
 import MessageItem from '../MessageItem'
@@ -44,6 +47,14 @@ describe('SRS-34 AC-7: MessageItem', () => {
     act(() => root.render(list([...answered, made(122, 'user')])))
     expect(formatted).not.toHaveBeenCalled()
     expect(container.textContent).toContain('text 122')
+  })
+
+  it('SRS-34 AC-7: a new message draws only itself, not the others', () => {
+    const messages = [1, 3, 5].map((i) => ({ ...made(i), agentId: `agent ${i}` }))
+    act(() => root.render(list(messages)))
+    badges.mockClear()
+    act(() => root.render(list([...messages, { ...made(7), agentId: 'agent 7' }])))
+    expect(badges.mock.calls).toEqual([['agent 7']])
   })
 
   it('draws a message again when only its AI reviews change, without formatting its text again', () => {

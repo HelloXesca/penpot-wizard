@@ -14,9 +14,9 @@ const DRAWING_TOOL_IDS = new Set([
   'clone-shape', 'place-component', 'group-shapes', 'apply-tokens', 'draw-icon', 'generate-image', 'set-image-from-url',
 ]);
 
-/** FR-3.1: does the agent draw? Decided from its tool list. */
-export const agentDraws = (agent) =>
-  !!agent?.toolIds?.some((id) => DRAWING_TOOL_IDS.has(id) || id.startsWith('create-') || id.startsWith('modify-'));
+/** FR-3.1: does the agent draw? In code mode its scripts can; else it is decided from its tool list. */
+export const agentDraws = (agent) => agent?.executionMode === 'code'
+  || !!agent?.toolIds?.some((id) => DRAWING_TOOL_IDS.has(id) || id.startsWith('create-') || id.startsWith('modify-'));
 
 const numbers = (...values) => values.every(Number.isFinite);
 const round = Math.round;
