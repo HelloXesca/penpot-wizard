@@ -1,0 +1,114 @@
+// SRS-34 FR-8: the pure parts of build-screens.
+// @covers SRS-34 FR-8.3 FR-8.6 FR-8.7
+import { describe, it, expect } from 'vitest'
+import {
+  SKIPPED, createLimiter, drawerQuery, screenResult, summaryOf, getsBuildScreens,
+} from '../screenBuild'
+
+// seeded, so a failure repeats
+const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
+const tick = () => new Promise((r) => setTimeout(r))
+
+describe('createLimiter', () => {
+  it('AC-15: never more than max at once, in the order asked', async () => {
+    const random = rng(7)
+    for (let round = 0; round < 50; round += 1) {
+      const max = 1 + Math.floor(random() * 4)
+      const limiter = createLimiter(max)
+      const started = []
+      const running = []
+      let peak = 0
+      const all = Array.from({ length: 10 }, (_, i) => limiter.run(() => new Promise((end) => {
+        started.push(i)
+        running.push(end)
+        peak = Math.max(peak, limiter.active())
+        expect(running.length).toBeLessThanOrEqual(max)
+      })))
+      while (started.length < 10 || running.length) {
+        await tick()
+        const k = Math.floor(random() * running.length)
+        if (running.length) running.splice(k, 1)[0]()
+      }
+      await Promise.all(all)
+      expect(peak).toBeLessThanOrEqual(max)
+      expect(started).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+      expect(limiter.active()).toBe(0)
+    }
+  })
+
+  it('AC-16: nothing starts after abort, and the waiting ones are skipped', async () => {
+    const limiter = createLimiter(1)
+    const stop = new AbortController()
+    const started = []
+    let end
+    const first = limiter.run(() => { started.push(1); return new Promise((r) => { end = r }) }, stop.signal)
+    const second = limiter.run(() => started.push(2), stop.signal)
+    await tick()
+    expect(limiter.waiting()).toBe(1)
+    stop.abort()
+    expect(await second).toBe(SKIPPED)
+    expect(limiter.waiting()).toBe(0)
+    end('a')
+    expect(await first).toBe('a')
+    expect(await limiter.run(() => started.push(3), stop.signal)).toBe(SKIPPED)
+    expect(started).toEqual([1])
+    expect(limiter.active()).toBe(0)
+  })
+
+  it('AC-16: a place comes back when fn throws', async () => {
+    const limiter = createLimiter(1)
+    const bad = limiter.run(async () => { throw new Error('boom') })
+    const next = limiter.run(async () => 'next')
+    await expect(bad).rejects.toThrow('boom')
+    expect(await next).toBe('next')
+    expect(limiter.active()).toBe(0)
+  })
+})
+
+describe('the Drawer message and the result', () => {
+  const board = { id: 'b-2', name: '2 Tx', x: 450, y: 0, width: 390, height: 844 }
+
+  it('FR-8.3: the style, its own content, its board id and the other names, not the other contents', () => {
+    const q = drawerQuery({
+      screen: { name: '2 Tx', width: 390, height: 844, content: 'seven rows' },
+      board, style: 'dark, Inter', others: ['1 Home', '3 Send'],
+    })
+    expect(q.board).toEqual(board)
+    expect(q.screen.content).toBe('seven rows')
+    expect(q.style).toBe('dark, Inter')
+    expect(q.otherScreens).toEqual(['1 Home', '3 Send'])
+    expect(q.rules.join(' ')).toMatch(/Do not create another board/)
+  })
+
+  it('FR-8.7: one entry per screen, counted in the message', () => {
+    const screens = [
+      screenResult({ name: 'a', status: 'done', boardId: '1', layout: { errors: 0, warnings: 2 } }),
+      screenResult({ name: 'b', status: 'failed', boardId: '2', reason: 'no' }),
+    ]
+    expect(summaryOf(screens)).toEqual({
+      success: true,
+      message: '1 of 2 screens built. 1 failed.',
+      payload: { screens, emptyBoardsRemoved: 0 },
+    })
+    expect(screens[0]).not.toHaveProperty('reason')
+    expect(screens[1]).toMatchObject({ layout: null, reason: 'no' })
+  })
+
+  it('FR-8.6: after Stop it is not a success, and no screen built at all is not either', () => {
+    const done = screenResult({ name: 'a', status: 'done', boardId: '1' })
+    const stopped = screenResult({ name: 'b', status: 'stopped' })
+    expect(summaryOf([done, stopped], { userStopped: true })).toMatchObject({
+      success: false, message: 'Stopped by the user. 1 of 2 screens built.',
+    })
+    expect(summaryOf([stopped, stopped]).success).toBe(false)
+    expect(summaryOf([done], { emptyBoardsLeft: true }).payload.emptyBoardsLeft).toBe(true)
+  })
+
+  it('FR-8.1: only the two directors get the tool', () => {
+    expect(getsBuildScreens({ id: 'penpot-wizard' })).toBe(true)
+    expect(getsBuildScreens({ id: 'web-projects-director' })).toBe(true)
+    expect(getsBuildScreens({ id: 'drawer' })).toBe(false)
+    expect(getsBuildScreens({ id: 'penpot-wizard', delegates: false })).toBe(false)
+    expect(getsBuildScreens(undefined)).toBe(false)
+  })
+})
