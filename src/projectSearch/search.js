@@ -34,6 +34,7 @@ const FOLDER_WORDS = Object.freeze({
   typographies: '/project/typography',
   tokens: '/project/tokens',
   pages: '/project/pages',
+  comments: '/project/comments',
 });
 
 /** For a path or pattern that names a design folder in the wrong place: where it is. '' otherwise. */

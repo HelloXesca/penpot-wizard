@@ -117,5 +117,7 @@ describe('SRS-23 FR-5.2: only a search that reaches a source clears it', () => {
     expect(of(reply('m1', partial({ dirty: [never] }))).m1).toEqual({ failed: ['Kit'] })
     const running = at('/libraries/Kit', 'Kit', { state: 'still being indexed' })
     expect(of(reply('m1', partial({ dirty: [running] }))).m1).toEqual({ unreadYet: ['Kit'] })
+    const comments = at('/project/comments', 'the comments of this file', { state: 'could not be read', failed: true })
+    expect(of(reply('m1', partial({ dirty: [comments] }))).m1).toEqual({ failed: ['the comments of this file'] })
   })
 })

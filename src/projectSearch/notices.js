@@ -54,10 +54,10 @@ function ofReply(searches) {
     if (s.listsUnreadable) listsUnreadable = true;
   }
   const entries = [...dirty.values()];
-  // A library that could not be read at all was not searched: it has no "recent changes" to miss.
-  const failed = entries.filter((d) => d.unchecked && d.state === WORDS.unread);
+  // A source that could not be read at all was not searched: it has no "recent changes" to miss.
+  const failed = entries.filter((d) => (d.unchecked && d.state === WORDS.unread) || d.state === WORDS.commentsFailed);
   // Nor has one whose first read is still running.
-  const unreadYet = entries.filter((d) => d.source.startsWith('/libraries/') && d.state === WORDS.indexing);
+  const unreadYet = entries.filter((d) => d.state === WORDS.indexing);
   const partial = entries.filter((d) => !failed.includes(d) && !unreadYet.includes(d));
   return {
     partial: partial.map((d) => d.name),
