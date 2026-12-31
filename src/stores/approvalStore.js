@@ -9,6 +9,9 @@ import { needsApproval } from '@/assets/tools/approvalTools';
 export const $pendingApprovals = atom([]);
 
 const resolvers = new Map();
+// Tool calls whose card was still waiting when the turn was stopped: they did nothing.
+const stoppedWaiting = new Set();
+export const wasStoppedWaiting = (toolCallId) => stoppedWaiting.has(toolCallId);
 let seq = 0;
 
 const DECLINED_MESSAGE =
@@ -28,13 +31,20 @@ function settle(id, approved) {
  * stopped (the abort signal fires) before the user answers. With `alwaysLabel` the card has a third
  * answer, which resolves 'always'.
  */
-export function requestApproval({ toolId, summary, input, signal, title, approveLabel, denyLabel, alwaysLabel }) {
+export function requestApproval({ toolId, toolCallId, summary, input, signal, title, approveLabel, denyLabel, alwaysLabel }) {
   if (signal?.aborted) return Promise.resolve(false);
   const id = `approval_${++seq}`;
   return new Promise((resolve) => {
     resolvers.set(id, resolve);
     $pendingApprovals.set([...$pendingApprovals.get(), { id, toolId, summary, input, title, approveLabel, denyLabel, alwaysLabel }]);
-    signal?.addEventListener('abort', () => settle(id, false), { once: true });
+    signal?.addEventListener(
+      'abort',
+      () => {
+        if (toolCallId && resolvers.has(id)) stoppedWaiting.add(toolCallId);
+        settle(id, false);
+      },
+      { once: true }
+    );
   });
 }
 
@@ -85,6 +95,7 @@ export function withApproval(toolId, execute) {
   return async (input, options) => {
     const approved = await requestApproval({
       toolId,
+      toolCallId: options?.toolCallId,
       summary: summarizeToolCall(toolId, input),
       input,
       signal: options?.abortSignal,

@@ -68,3 +68,22 @@ describe('SRS-23 FR-2.12: the card with three answers', () => {
     await expect(answer).resolves.toBe(true)
   })
 })
+
+describe('a card in a scrolling area', () => {
+  it.each([
+    ['two', { toolId: 'delete-page', summary: 'S' }],
+    ['three', three()],
+  ])('a new card with %s answers is scrolled to its start', (_name, request) => {
+    const scrolled = []
+    Element.prototype.scrollIntoView = function (options) {
+      scrolled.push([this.getAttribute('role'), options])
+    }
+    try {
+      show(request)
+      expect(scrolled).toEqual([['alertdialog', { block: 'start' }]])
+      expect(document.activeElement).toBe(_name === 'two' ? box : card())
+    } finally {
+      delete Element.prototype.scrollIntoView
+    }
+  })
+})

@@ -90,13 +90,16 @@ function Chat() {
             <ChatMessages />
           )
         }
-        {/* SRS-24 FR-12.4: with an open chat only: the start page has no message box, so no Page check row */}
-        {activeConversationId && <ChecksNote />}
-        <StorageNotice />
-        <CodeModeNotice />
-        <ToolApproval />
-        {/* SRS-23 FR-5.4: without a connection Settings opens over the chat, so nothing is read yet */}
-        <ProjectSearchBar covered={panelOpen || !isConnected} />
+        {/* In a small panel the notices scroll on their own, so the message box never leaves the view */}
+        <div className={styles.notices} data-testid="chat-notices">
+          {/* SRS-24 FR-12.4: with an open chat only: the start page has no message box, so no Page check row */}
+          {activeConversationId && <ChecksNote />}
+          <StorageNotice />
+          <CodeModeNotice />
+          <ToolApproval />
+          {/* SRS-23 FR-5.4: without a connection Settings opens over the chat, so nothing is read yet */}
+          <ProjectSearchBar covered={panelOpen || !isConnected} />
+        </div>
         <Footer />
       </div>
       

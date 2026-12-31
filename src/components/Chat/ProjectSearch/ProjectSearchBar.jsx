@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@nanostores/react'
 import {
   $projectIndex,
@@ -72,23 +72,38 @@ function afterPaint(run) {
   }
 }
 
-/** The text counts as shown once it is painted, on a visible page with nothing over it (FR-5.4). */
+/**
+ * The text counts as shown once it is painted, on a visible page with nothing over it (FR-5.4). It lies
+ * in an area that scrolls, so its end, the button, must also have been in view.
+ */
 function PrivacyNotice({ covered }) {
   const value = useStore($projectPrivacy)
   const closed = value === 'closed-1'
+  const end = useRef(null)
   useEffect(() => {
     if (closed || covered) return undefined
     let cancel = () => {}
+    let inView = typeof IntersectionObserver === 'undefined' // then only the paint can be checked
     const seen = () => {
       cancel()
       cancel = afterPaint(() => {
-        if (document.visibilityState === 'visible') markPrivacyShown()
+        if (inView && document.visibilityState === 'visible') markPrivacyShown()
       })
+    }
+    let observer = null
+    if (!inView) {
+      // clipping by the scrolling area counts: an entry is in view only where it can be seen
+      observer = new IntersectionObserver((entries) => {
+        inView = entries.at(-1).intersectionRatio >= 0.9
+        if (inView) seen()
+      }, { threshold: [0, 0.9] })
+      observer.observe(end.current)
     }
     seen()
     document.addEventListener('visibilitychange', seen)
     return () => {
       cancel()
+      observer?.disconnect()
       document.removeEventListener('visibilitychange', seen)
     }
   }, [closed, covered])
@@ -103,7 +118,7 @@ function PrivacyNotice({ covered }) {
       <h2 id="project-search-privacy" className={styles.title}>{PRIVACY_TEXTS.heading}</h2>
       <p className={styles.line}>{PRIVACY_TEXT}</p>
       <p className={styles.line}>{PRIVACY_TEXTS.again}</p>
-      <button type="button" className={styles.button} onClick={close}>{PRIVACY_TEXTS.button}</button>
+      <button ref={end} type="button" className={styles.button} onClick={close}>{PRIVACY_TEXTS.button}</button>
     </section>
   )
 }

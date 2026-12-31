@@ -4,10 +4,15 @@ import {
   addToolCall,
   setStreamingError,
   updateToolCall,
+  isUserStopRequested,
 } from '@/stores/streamingMessageStore';
+import { wasStoppedWaiting } from '@/stores/approvalStore';
 import { InvalidToolInputError, NoSuchToolError } from 'ai';
 import { storedToolOutput } from '@/stores/toolsStore';
 import { formatValidationErrorToPayload, formatToolOutputError } from '@/utils/validationErrorFormatter';
+
+export const STOPPED_BEFORE_CREATING = 'The user stopped the turn before answering, so this was not done.';
+export const STOPPED_BEFORE_RESULT = 'The user stopped the turn before this tool returned a result.';
 
 export class StreamHandler {
   /**
@@ -177,6 +182,14 @@ export class StreamHandler {
       // After stream completes, check for any tool calls that never got a result
       // This handles cases where validation fails before the tool executes
       // and the SDK doesn't emit a tool-result or error chunk with toolCallId
+      // A stopped turn leaves its calls without a result: that is the reason, not their input.
+      if (this.pendingToolCalls.size > 0 && isUserStopRequested()) {
+        for (const toolCallId of this.pendingToolCalls.keys()) {
+          const message = wasStoppedWaiting(toolCallId) ? STOPPED_BEFORE_CREATING : STOPPED_BEFORE_RESULT;
+          updateToolCall(toolCallId, { state: 'error', error: message, output: { success: false, message } });
+        }
+        this.pendingToolCalls.clear();
+      }
       if (this.pendingToolCalls.size > 0) {
         console.warn(`Found ${this.pendingToolCalls.size} tool call(s) that never completed.`);
         

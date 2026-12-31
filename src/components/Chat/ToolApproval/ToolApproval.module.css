@@ -24,7 +24,7 @@
   margin: 0 0 10px;
   font-size: 13px;
   line-height: 1.4;
-  color: var(--foreground-secondary, #6c757d);
+  color: var(--foreground-primary, #212529);
   overflow-wrap: anywhere;
 }
 
@@ -72,9 +72,9 @@
 
 .approve {
   background: var(--accent-primary);
-  color: white;
+  color: var(--background-primary, white);
 }
 
 .approve:hover {
-  background: var(--accent-primary-hover);
+  background: var(--accent-tertiary);
 }

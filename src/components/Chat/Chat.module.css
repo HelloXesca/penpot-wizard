@@ -17,3 +17,12 @@
   flex: 1;
   min-height: 0;
 }
+
+/* Takes the height of what it holds, and gives it up (scrolling) before the footer would leave the view. */
+.notices {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
