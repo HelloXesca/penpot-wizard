@@ -210,6 +210,7 @@ async function walk(seed, reached, { approves = true, deaf = false, two = false 
         await startRun()
         const { state, run } = $dsMove.get()
         if (state === 'failed' && !run.stuck) reached.add('stopped by a failure')
+        if (state === 'paused') reached.add(`paused by a ${run.reason}`)
         if ((state === 'done' || (state === 'failed' && !run.stuck)) && w.comps.some((c) => c.screen && inScreen(w, c) && copiesIn(w, c).length)) log.oops.push('no_leftover')
       }
     } else {
@@ -217,6 +218,7 @@ async function walk(seed, reached, { approves = true, deaf = false, two = false 
     }
     if (dead) {
       // the plugin was closed: what was in memory is gone, the file stays
+      reached.add('closed inside a run')
       reset()
       __setDsMoveTransport(transport)
       __setDsHomeTransport((type, payload) => dispatchClientQuery(type, payload))
@@ -242,7 +244,10 @@ describe('SRS-25 the model of a move on one page, on the real code', () => {
   it('AC-1 (FR-5.3 to FR-5.9, FR-5.11): every invariant holds after every step, and the walks are not empty', async () => {
     const reached = new Set()
     expect(await first(RUNS, {}, reached)).toBeNull()
-    expect([...reached].sort()).toEqual(['moved', 'moved after a failure', 'skipped', 'stopped by a failure'])
+    expect([...reached].sort()).toEqual([
+      'closed inside a run', 'moved', 'moved after a failure', 'paused by a page', 'paused by a stop', 'paused by a turn', 'skipped',
+      'stopped by a failure',
+    ])
   }, 600000)
 
   const approvedAtOnce = (s, e, real) => {
