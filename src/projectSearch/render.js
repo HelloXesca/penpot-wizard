@@ -4,6 +4,7 @@
  */
 import { stripInvisible } from '@/skills/text';
 import { TYPE_FOLDERS } from './paths.js';
+import { MAX_NOTE, longNoteKept, longNoteLine, noteLength, splitNote } from './notes.js';
 
 export const MAX_OVERVIEW_CHARS = 1000;
 export const NOT_COVERED = Object.freeze(['screens', 'comments']);
@@ -13,11 +14,20 @@ const MAX_LABEL = 60;
 export const oneLine = (value) => stripInvisible(value).replace(/[\r\n]+/g, ' ');
 const field = (name, value) => (value === undefined || value === null || value === '' ? [] : [`${name}: ${oneLine(value)}`]);
 
-/** `note:` with its further lines indented, so they cannot pass for fields. */
-function noteLines(note, indent = '') {
+/**
+ * `note:` with its further lines indented, so they cannot pass for fields. A long note is cut (D-9).
+ * With `whole`, for `grep`, the rest follows on the line where the cut is, so every line keeps its number
+ * and a word across the cut is found. "Too long" and the length are those of the stored note.
+ */
+function noteLines(note, indent, whole) {
   if (!note) return [];
-  const [first, ...rest] = stripInvisible(note).split(/\r\n|\r|\n/);
-  return [`${indent}note: ${first}`, ...rest.map((l) => `${indent}  ${l}`)];
+  const { shown, rest } = splitNote(stripInvisible(note));
+  const [first, ...more] = shown.split(/\r\n|\r|\n/);
+  const lines = [`${indent}note: ${first}`, ...more.map((l) => `${indent}  ${l}`)];
+  if (whole && rest) lines[lines.length - 1] += rest.replace(/[\r\n]+/g, ' ');
+  const length = noteLength(note);
+  if (length > MAX_NOTE) lines.push(`${indent}  ${rest ? longNoteLine(length) : longNoteKept(length)}`);
+  return lines;
 }
 
 const propsText = (props) => Object.entries(props ?? {}).map(([k, v]) => `${oneLine(k)}=${oneLine(v)}`).join(', ');
@@ -45,12 +55,12 @@ function colourLines(item) {
 }
 
 const BODY = {
-  component: (i) => [...field('path', i.path), ...noteLines(i.note)],
-  'component set': (i) => [
+  component: (i, whole) => [...field('path', i.path), ...noteLines(i.note, '', whole)],
+  'component set': (i, whole) => [
     ...field('path', i.path),
     ...variantsLine(i.members),
     ...field('components', i.members.length),
-    ...i.members.flatMap((m) => [`- ${oneLine(m.id)}   ${propsText(m.props)}`.trimEnd(), ...noteLines(m.note, '  ')]),
+    ...i.members.flatMap((m) => [`- ${oneLine(m.id)}   ${propsText(m.props)}`.trimEnd(), ...noteLines(m.note, '  ', whole)]),
   ],
   colour: (i) => [...field('path', i.path), ...colourLines(i)],
   typography: (i) => [...field('path', i.path), ...field('font family', i.fontFamily), ...field('font size', i.fontSize)],
@@ -60,9 +70,10 @@ const BODY = {
 /**
  * @param {{ type: 'component'|'component set'|'colour'|'typography'|'token', id: string, name: string }} item
  * @param {string} sourceName
+ * @param {{ whole?: boolean }} [options] `whole`: long notes in full, for `grep` (D-9)
  */
-export function renderItem(item, sourceName) {
-  return [`# ${oneLine(item.name)}`, `id: ${oneLine(item.id)}   type: ${item.type}   source: ${oneLine(sourceName)}`, ...BODY[item.type](item)].join('\n') + '\n';
+export function renderItem(item, sourceName, { whole = false } = {}) {
+  return [`# ${oneLine(item.name)}`, `id: ${oneLine(item.id)}   type: ${item.type}   source: ${oneLine(sourceName)}`, ...BODY[item.type](item, whole)].join('\n') + '\n';
 }
 
 /**

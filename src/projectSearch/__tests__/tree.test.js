@@ -1,7 +1,7 @@
 // SRS-23 AC-18: the project tree and the search over it.
 import { describe, it, expect } from 'vitest'
 import { buildProjectTree, createProjectVfs } from '../tree.js'
-import { assets, component, sample, snapshot, source, token } from './fixtures.js'
+import { assets, component, member, sample, snapshot, source, token } from './fixtures.js'
 
 const file = source('file', 'Checkout', sample('f'))
 const lib = source('library', 'Acme DS', sample('a'))
@@ -88,4 +88,27 @@ describe('SRS-23 AC-9 (FR-1.5): a part that was not read is named after its fold
       expect(cut.entries[0].text).toContain(`Read in part only: ${folder}`)
     }
   )
+})
+
+describe('SRS-23 AC-11, D-9: a long note is read cut and searched in full', () => {
+  const note = `${'a'.repeat(296)} dropdown ${'b'.repeat(50)}\nlast`
+  const items = {
+    'a single component': [component('c1', 'Select', '', note)],
+    'a set member': [member('m1', 's', 'Select', { size: 'S' }, note), member('m2', 's', 'Select', { size: 'M' }, 'short')],
+  }
+
+  it.each(Object.entries(items))('SRS-23 D-9: %s: a word across the cut is on its own line, once', (_, components) => {
+    const vfs = createProjectVfs(buildProjectTree(snapshot([source('file', 'F', { components })])))
+    const [file] = vfs.grepFiles({ path: '/project/components' }).files
+    const read = vfs.read({ path: file.path }).content.split('\n')
+    const searched = file.text.split('\n')
+    expect(read.join('\n')).not.toContain('dropdown')
+    expect(searched).toHaveLength(vfs.read({ path: file.path }).totalLines + 1)
+    const hits = searched.filter((l) => l.includes('dropdown'))
+    expect(hits).toHaveLength(1)
+    expect(hits[0]).toMatch(/note: a+ dropdown b+ last$/)
+    // the line that `read` shows cut has the same number
+    const at = searched.indexOf(hits[0])
+    expect(read[at]).toContain('note: aaa')
+  })
 })
