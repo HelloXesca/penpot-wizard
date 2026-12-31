@@ -82,8 +82,9 @@ import {
 import { writeWithRoom, MESSAGES_PREFIX } from '@/utils/chatRoom';
 import { noteNotStarted } from './storageNoticeStore';
 
-// SRS-34 FR-2: the written greeting
+// SRS-34 FR-2 and FR-3: the written greeting, the block about the open page
 import { greetingFor } from '@/utils/greeting';
+import { agentDraws, fetchPageBlock } from '@/utils/pageSummary';
 
 // Message conversion for AI SDK
 import { convertMessagesForAgent } from '@/utils/messagesForAgentUtils';
@@ -404,9 +405,17 @@ async function streamTurn(role, text, hidden, turn) {
     // The user may have pressed Stop before the stream existed.
     if (isUserStopRequested()) abortCurrentStream();
 
+    // SRS-34 FR-3: read for every stream (a handoff or the review sees what was drawn meanwhile), and
+    // not part of turn.context, which sub-agents get as it is.
+    let page = '';
+    if (agentDraws(agent)) {
+      page = await fetchPageBlock();
+      if (abortController.signal.aborted) throw abortError();
+    }
+
     // 6. Prepare messages for the agent (includes toolCalls; message already in getActiveMessages)
     const currentMessages = getActiveMessages();
-    const agentMessages = appendTurnContext(convertMessagesForAgent(currentMessages), turn.context);
+    const agentMessages = appendTurnContext(convertMessagesForAgent(currentMessages), [...(turn.context ?? []), page]);
     // SRS-15 FR-21.10: the picture goes to this call only and is not stored (no base64 in storage)
     if (review && !turn.reviewPictureTried) {
       turn.reviewPictureTried = true;

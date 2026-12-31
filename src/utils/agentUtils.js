@@ -6,6 +6,7 @@ import { getAbortSignal } from '@/stores/streamingMessageStore';
 import { StreamHandler } from '@/utils/streamingMessageUtils';
 import { withSelectionBlock } from '@/utils/selectionContext';
 import { appendTurnContext } from '@/utils/turnContext';
+import { pageBlockFor } from '@/utils/pageSummary';
 import { UsageRecorder } from '@/utils/usageRecorder';
 
 /**
@@ -75,10 +76,12 @@ export async function queryAgent({ id, query, parentToolCallId, delegationChain,
   // SRS-12 FR-5.4: the sub-agent gets the turn's selection block before the query.
   const content = withSelectionBlock(json, selection);
 
+  // SRS-34 FR-3.1: a new summary of the page for every sub-agent that draws.
+  const page = await pageBlockFor(agent);
   const abortSignal = getAbortSignal();
   const stream = await agent.instance.stream({
     // SRS-23 FR-1.4: the sub-agent gets the turn's project summary with the query.
-    messages: appendTurnContext([{ role: 'user', content }], turnContext),
+    messages: appendTurnContext([{ role: 'user', content }], [...(turnContext ?? []), page]),
     ...(abortSignal && { abortSignal }),
     // SRS-7 FR-4.2: the sub-agent runs on the caller's turn model.
     experimental_context: {
@@ -120,9 +123,10 @@ export async function streamAgentWithMessages({ id, messages, parentToolCallId, 
     throw new Error(`Agent not initialized: ${id}`);
   }
 
+  const page = await pageBlockFor(agent);
   const abortSignal = getAbortSignal();
   const stream = await agent.instance.stream({
-    messages,
+    messages: appendTurnContext(messages, [page]),
     ...(abortSignal && { abortSignal }),
     experimental_context: {
       delegationChain: Array.isArray(delegationChain) && delegationChain.length ? delegationChain : [id],
