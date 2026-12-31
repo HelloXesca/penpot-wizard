@@ -9,8 +9,9 @@ import { WORDS } from '@/projectSearch/status'
 import { REASONS } from '@/assets/healthTexts'
 import {
   $dsAudit, runAudit, stopAudit, checkAgain, currentOrRun, checkRevision, noteDesignSignal,
-  healthAfterTurn, $healthTurn, __setDsAuditTransport, __setDsAuditIndex, resetDsAuditStoreForTests,
+  healthAfterTurn, __setDsAuditTransport, __setDsAuditIndex, resetDsAuditStoreForTests,
 } from '../dsAuditStore'
+import { $healthTurn } from '../healthTurnStore'
 import { takeDsBaseline } from '@/plugin/dsReads'
 import { $beautyFile, ignoreFindings, restoreIgnored } from '../beautyLintStore'
 import { $guardrailsV2 } from '../settingsStore'

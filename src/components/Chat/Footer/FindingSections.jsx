@@ -14,13 +14,14 @@ const LIMIT = 20
  * SRS-24 FR-11.4: the heading counts places; the limit is one of rows, and a group is one row. A row that holds one of
  * `wanted` (finding keys, SRS-26 FR-4.3) is drawn past the limit too.
  */
-export function Section({ title, items, mode = 'open', grouped = true, wanted }) {
+export function Section({ title, items, mode = 'open', grouped = true, wanted, children }) {
   const rows = grouped ? groupFindings(items) : items.map((f) => ({ id: f.key, findings: [f] }))
   const drawn = rows.filter((row, i) => i < LIMIT || (wanted && row.findings.some((f) => wanted.includes(f.key))))
   const rest = items.length - drawn.reduce((n, row) => n + row.findings.length, 0)
   return (
     <>
       <h3 className={styles.heading} tabIndex={-1}>{title} ({placesText(items)})</h3>
+      {children}
       <ul className={styles.items}>
         {drawn.map(({ id, findings }) => {
           if (findings.length > 1) return <FindingGroup key={id} group={{ id, findings }} mode={mode} />

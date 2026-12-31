@@ -18,6 +18,7 @@ import { ClientQueryType, PluginMessageType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { runLint as defaultRunLint } from '@/utils/beautyLintClient';
 import { isStandaloneMode } from '@/utils/standaloneUtils';
+import { $healthTurn } from '@/stores/healthTurnStore';
 import { isFromPluginHost } from '@/utils/messageSource';
 import { CONTENT_SAVE } from '@/utils/beautyEvents';
 import { $guardrailsV2 } from '@/stores/settingsStore';
@@ -116,7 +117,7 @@ function isVisible(f, v2, file, opinion) {
   return !file.ignored[keyOf(f)] && !file.dismissed[keyOf(f)];
 }
 
-export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
+export function buildView(lint, file, v2, opinion = emptyOpinionList(), healthFound = []) {
   // a result from before the Lint type was switched off is not refreshed, so it is not shown
   const result = typeOn(v2, 'lint') ? lint.result : null;
   const findings = result?.findings ?? [];
@@ -138,7 +139,11 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
   // SRS-24 FR-11.1: measured findings only; what an AI review said is on its card, ignored and dismissed ones too
   const ignored = findings.filter((f) => file.ignored[f.key]).map((f) => ({ ...f, ignoredReason: file.ignored[f.key].reason }));
   const ignoredGroups = result ? ignoredGroupsOnPage(file.ignored, findings, pageId) : [];
-  const dismissed = findings.filter((f) => file.dismissed[f.key]).map((f) => ({ ...f, dismissReason: file.dismissed[f.key].reason }));
+  // SRS-25 FR-4.8: about the file, not the page, so they are apart and in none of the counts
+  const inSystem = healthFound.filter((f) => routeShow(v2, f.rule, f.level) && !file.ignored[f.key]);
+  const open = inSystem.filter((f) => !file.dismissed[f.key]);
+  const health = { warnings: open.filter((f) => f.level === 'warning'), hints: open.filter((f) => f.level === 'hint') };
+  const dismissed = [...findings, ...inSystem].filter((f) => file.dismissed[f.key]).map((f) => ({ ...f, dismissReason: file.dismissed[f.key].reason }));
   const counts = { issues: issues.length, warnings: warnings.length, hints: hints.length };
   // FR-11.3: what the list says it covers is made from these (reviewTexts.scopeText)
   const scope = {
@@ -150,7 +155,7 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
     dropped: result?.cut ? result.cut.filter((f) => isVisible(f, v2, hidden, opinion)).length : result?.dropped ?? 0,
     selectionTotal: result?.selectionTotal ?? 0,
   };
-  if (!result) return { visible, issues, warnings, hints, ignored, ignoredGroups, dismissed, counts, scope, tree: [] };
+  if (!result) return { visible, issues, warnings, hints, ignored, ignoredGroups, dismissed, counts, scope, health, tree: [] };
 
   // the unit tree (FR-5.2a): owned and below recomputed over what is visible
   const byId = new Map(result.units.map((u) => [u.id, { ...u, owned: { warnings: 0, hints: 0 }, below: { warnings: 0, hints: 0 }, findings: [] }]));
@@ -164,13 +169,13 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
   }
   for (const u of byId.values()) u.findings = byImpact(u.findings);
   const tree = [...byId.values()].filter((u) => u.owned.warnings + u.owned.hints + u.below.warnings + u.below.hints > 0);
-  return { visible, issues, warnings, hints, ignored, ignoredGroups, dismissed, counts, scope, tree };
+  return { visible, issues, warnings, hints, ignored, ignoredGroups, dismissed, counts, scope, health, tree };
 }
 
 // The view depends on the result object only, so a status flip (checking, idle) rebuilds nothing.
 const $beautyResult = computed($beautyLint, (l) => l.result);
-export const $beautyView = computed([$beautyResult, $beautyFile, $guardrailsV2, $opinionList],
-  (result, file, v2, opinion) => buildView({ result }, file, v2, opinion));
+export const $beautyView = computed([$beautyResult, $beautyFile, $guardrailsV2, $opinionList, $healthTurn],
+  (result, file, v2, opinion, turn) => buildView({ result }, file, v2, opinion, turn.findings));
 
 // ---------------------------------------------------------------- persistence and the log
 const toIgnoredArr = (m) => Object.entries(m).map(([k, v]) => [k, v.rule, v.level, v.reason, v.at, ...(typeof v.label === 'string' ? [v.label] : [])]);

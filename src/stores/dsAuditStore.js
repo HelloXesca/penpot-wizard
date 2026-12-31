@@ -11,6 +11,7 @@ import { buildReport } from '@/utils/health/report';
 import { projectIndex, privacyShown } from '@/stores/projectIndexStore';
 import { projectSearchOn } from '@/projectSearch/switch';
 import { $beautyFile } from '@/stores/beautyLintStore';
+import { $healthTurn } from '@/stores/healthTurnStore';
 import { $guardrailsV2 } from '@/stores/settingsStore';
 import { healthRuleIds, healthSends } from '@/utils/guardrailRouting';
 import { isStandaloneMode } from '@/utils/standaloneUtils';
@@ -26,8 +27,6 @@ const NAME_PARTS = ['components', 'colors', 'typographies'];
 const INITIAL = { status: 'none', report: null, old: false, progress: null, startedAt: 0 };
 
 export const $dsAudit = atom(INITIAL);
-/** D-5.2-10: the new findings of the last turn that wrote an asset (Page check shows them apart). */
-export const $healthTurn = atom({ turnId: null, findings: [] });
 
 /** FR-6.6: names and colours from the SRS-23 index, when it may read; null: the audit reads them itself. */
 const liveIndex = async () => {
@@ -221,12 +220,15 @@ export async function healthAfterTurn({ turnId } = {}) {
       extras: base.extras, errors: base.errors, session,
     });
     const known = new Set(runHealth(before, { rules }).map((f) => f.key));
-    const { ignored, dismissed } = $beautyFile.get();
+    const { ignored } = $beautyFile.get();
     const partial = new Set($dsAudit.get().report.areas.filter((a) => a.state === 'partial').map((a) => a.id));
     fresh = last.findings.filter((f) => rules.includes(f.rule) && !partial.has(f.area)
-      && !known.has(f.key) && !ignored[f.key] && !dismissed[f.key]);
+      && !known.has(f.key) && !ignored[f.key]);
   }
+  // a dismissed one stays listed under "Dismissed by the agent", where it can be restored (FR-6.1)
   $healthTurn.set({ turnId, findings: fresh });
+  const { dismissed } = $beautyFile.get();
+  fresh = fresh.filter((f) => !dismissed[f.key]);
   return { fresh, send: fresh.filter((f) => healthSends(v2, f.rule, f.level)) };
 }
 
