@@ -11,7 +11,10 @@ import { $activeConversationMessages } from '@/stores/activeConversationStore.js
 import { BASELINE_READ_MS, BASELINE_TIMEOUT_MS, BASELINE_WAIT_MS, provideSuggestionContext } from '@/stores/beautyReview.js'
 import { lintNow } from '@/stores/beautyLintStore.js'
 import { decide } from '@/utils/decisionClient.js'
-import { DEFAULT_RULE_IDS, lintDesign, neededFields } from '@/plugin/beautyLint'
+import { DEFAULT_RULE_IDS, neededFields } from '@/plugin/beautyLint'
+import { applyWrites, better, indexTree, scoreOf } from '@/utils/fixCopy.js'
+import { planFixes } from '@/utils/fixPlan.js'
+import { lintOptionsOf, pluginWrites, reader, runAdjust, runFix } from '@/utils/fixRun.js'
 import { makeLookAtPicture } from '@/assets/tools/lookAtTool'
 import { makeJudgePicture, markPicture } from '@/utils/judgePicture.js'
 import { followContext, pickParts, placeTags, textBoxes } from '@/utils/judgeFollowUp.js'
@@ -295,117 +298,72 @@ function selectionLog(on) {
   return out
 }
 
-// --- SRS-34 S-7: the fixes on a copy of the tree against the same writes in Penpot --------------
+// --- SRS-34 S-7: the planner's copy against the same writes in Penpot, and the two runs ---------
 
-const MOVES = new Set(['move', 'align', 'inset', 'margin'])
-const shift = (n, dx, dy) => {
-  n.x += dx
-  n.y += dy
-  if (n.textBounds) { n.textBounds.x += dx; n.textBounds.y += dy }
-  for (const c of n.children ?? []) shift(c, dx, dy)
-}
-const byId = (n, map = new Map()) => { map.set(n.id, n); for (const c of n.children ?? []) byId(c, map); return map }
-
-/** The writes of a fix, or null when it is not one of FR-9.2's actions or gives no value. */
-function writesOf(fix) {
-  const one = (shapeId, set) => (shapeId ? [{ shapeId, ...set }] : null)
-  if (!fix) return null
-  if (MOVES.has(fix.action) || (fix.action === 'resize' && fix.moves?.length && fix.width === undefined && fix.height === undefined)) {
-    const list = fix.moves?.length ? fix.moves : [fix]
-    const out = list.filter((m) => m.shapeId && (m.dx || m.dy || m.width || m.height)).map((m) => ({ shapeId: m.shapeId, dx: m.dx ?? 0, dy: m.dy ?? 0, ...(m.width ? { width: m.width } : {}), ...(m.height ? { height: m.height } : {}) }))
-    return out.length ? out : null
-  }
-  if (fix.action === 'resize' || fix.action === 'height') return fix.width || fix.height ? one(fix.shapeId, { ...(fix.width ? { width: fix.width } : {}), ...(fix.height ? { height: fix.height } : {}) }) : null
-  if (fix.action === 'font-size' && fix.value) return one(fix.shapeId, { fontSize: fix.value })
-  if (fix.action === 'radius' && Number.isFinite(fix.value)) return one(fix.shapeId, { borderRadius: fix.value })
-  if (fix.action === 'colour' && fix.value) return one(fix.shapeId, { colour: fix.value })
-  if (fix.action === 'gap' && Number.isFinite(fix.value)) return one(fix.shapeId, { gap: fix.value })
-  if (fix.action === 'padding' && Number.isFinite(fix.value)) return one(fix.shapeId, { padding: fix.value })
-  return null
-}
-
-function applyToCopy(tree, writes) {
-  const copy = structuredClone(tree)
-  const map = byId(copy)
-  for (const w of writes) {
-    const n = map.get(w.shapeId)
-    if (!n) return null
-    if (w.dx || w.dy) shift(n, w.dx ?? 0, w.dy ?? 0)
-    if (w.width) n.width = w.width
-    if (w.height) n.height = w.height
-    if (w.fontSize) {
-      const k = w.fontSize / (n.fontSize || w.fontSize)
-      n.fontSize = w.fontSize
-      if (n.textBounds) { n.textBounds.width *= k; n.textBounds.height *= k }
-    }
-    if (w.borderRadius !== undefined) n.borderRadius = w.borderRadius
-    if (w.colour && n.fills?.[0]) n.fills[0].color = w.colour
-    if (w.gap !== undefined) { n.rowGap = w.gap; n.columnGap = w.gap }
-    if (w.padding !== undefined) for (const s of ['Top', 'Right', 'Bottom', 'Left']) n[`padding${s}`] = w.padding
-  }
-  return copy
-}
-
-async function readTree(shapeId) {
-  const r = await sendMessageToPlugin(ClientQueryType.LINT_DESIGN, { requestId: 'trial', shapeIds: [shapeId], need: neededFields(DEFAULT_RULE_IDS), fromPanel: true, readBudgetMs: 1000, waitMs: 2000 })
-  if (!r?.success) throw new Error('the tree was not read')
-  return r.payload
-}
+const treeReader = (shapeId) => reader({ send: sendMessageToPlugin, shapeIds: [shapeId], rules: DEFAULT_RULE_IDS })
+const readTree = (shapeId) => treeReader(shapeId)()
 
 async function copyTrial({ shapeId, cap = 20 }) {
-  const first = await readTree(shapeId)
-  const lint = (tree, p = first) => lintDesign(tree, { rules: DEFAULT_RULE_IDS, pageBackground: p.pageBackground, libraryColours: p.libraryColours, layoutStale: false })
-  const score = (l) => l.findings.reduce((n, f) => n + (f.level === 'warning' ? 100 : 1), 0)
-  const count = (l) => ({ warnings: l.findings.filter((f) => f.level === 'warning').length, hints: l.findings.filter((f) => f.level !== 'warning').length })
-  let tree = first.tree
-  let cur = lint(tree)
-  const before = count(cur)
-  const kept = []
+  const read = treeReader(shapeId)
+  const first = await read()
+  const lintOptions = lintOptionsOf(first, DEFAULT_RULE_IDS)
   const t0 = now()
-  while (kept.length < cap) {
-    let best = null
-    for (const f of cur.findings) {
-      const writes = writesOf(f.fix)
-      const next = writes && applyToCopy(tree, writes)
-      if (!next) continue
-      const l = lint(next)
-      if (score(l) < score(cur) && (!best || score(l) < score(best.l))) best = { l, next, writes, rule: f.rule, action: f.fix.action }
-    }
-    if (!best) break
-    tree = best.next
-    cur = best.l
-    kept.push(best)
-  }
+  const plan = planFixes(first.tree, { lintOptions, maxSteps: cap })
   const planMs = ms(t0)
-  const writes = kept.flatMap((k) => k.writes)
-  const code = `const old = [];
-for (const w of ${JSON.stringify(writes)}) {
-  const s = penpot.currentPage.getShapeById(w.shapeId);
-  old.push({ id: s.id, x: s.x, y: s.y, width: s.width, height: s.height });
-  if (w.width || w.height) s.resize(w.width || s.width, w.height || s.height);
-  if (w.dx) s.x += w.dx;
-  if (w.dy) s.y += w.dy;
-  if (w.fontSize) s.fontSize = String(w.fontSize);
-  if (w.borderRadius !== undefined) s.borderRadius = w.borderRadius;
-  if (w.colour) s.fills = [{ fillColor: w.colour, fillOpacity: 1 }];
-  const l = s.flex || s.grid;
-  if (l && w.gap !== undefined) { l.rowGap = w.gap; l.columnGap = w.gap; }
-  if (l && w.padding !== undefined) { l.topPadding = w.padding; l.rightPadding = w.padding; l.bottomPadding = w.padding; l.leftPadding = w.padding; }
-}
-return old.length;`
-  const wrote = writes.length ? await script(code) : null
-  const after = await readTree(shapeId)
-  const real = lint(after.tree, after)
-  const copyNodes = byId(tree)
-  const realNodes = byId(after.tree)
-  const off = [...copyNodes].filter(([id, n]) => { const r = realNodes.get(id); return r && ['x', 'y', 'width', 'height'].some((k) => Math.abs(r[k] - n[k]) > 0.5) })
+  const copy = applyWrites(first.tree, plan.writes)
+  let status = null
+  let writeError = null
+  if (plan.writes.length) {
+    const runId = `trial-copy-${Date.now()}`
+    const message = pluginWrites(first.tree, plan)
+    const reply = await sendMessageToPlugin(ClientQueryType.PLAN_WRITE, { runId, pageId: first.scope?.pageId, shapeIds: message.writes.map((w) => w.id), ...message, fromPanel: true })
+    status = reply?.payload?.status ?? null
+    writeError = reply?.success ? null : reply?.message?.slice(0, 200) ?? null
+    if (status === 'written') await sendMessageToPlugin(ClientQueryType.PLAN_SETTLE, { runId, keep: true, fromPanel: true })
+  }
+  const after = await read()
+  const score = (tree) => scoreOf(tree, { lintOptions }).score
+  const counts = ([errors, warnings, hints]) => ({ errors, warnings, hints })
+  const real = score(after.tree)
+  const copyNodes = indexTree(copy)
+  const realNodes = indexTree(after.tree)
+  const off = [...copyNodes].filter(([id, { node }]) => { const r = realNodes.get(id)?.node; return r && ['x', 'y', 'width', 'height'].some((k) => Math.abs(r[k] - node[k]) > 0.5) })
   return {
-    shapes: copyNodes.size, before, copy: count(cur), real: count(real), planMs, kept: kept.map((k) => `${k.rule} ${k.action}`),
-    wrote: wrote?.success ?? null, writeError: wrote?.error?.message?.slice(0, 200) ?? null,
-    differ: off.length, differNames: off.slice(0, 6).map(([, n]) => n.name),
-    sameScore: score(cur) === score(real), worseThanBefore: score(real) >= score(lint(first.tree)) && writes.length > 0,
+    shapes: copyNodes.size, before: counts(plan.base), copy: counts(plan.score), real: counts(real), planMs, kept: plan.steps.map((s) => `${s.rule} ${s.action}`),
+    wrote: status && status === 'written', writeError, differ: off.length, differNames: off.slice(0, 6).map(([, { node }]) => node.name),
+    sameScore: String(plan.score) === String(real), worseThanBefore: plan.writes.length > 0 && !better(real, plan.base), stats: plan.stats,
   }
 }
+
+/** The messages of one run, with what a trial can force: the check reads the tree from before, or the write holds. */
+function trialSend({ forceWorse, holdMs }) {
+  let before = null
+  let wrote = false
+  return async (type, payload) => {
+    if (type === ClientQueryType.LINT_DESIGN && wrote && forceWorse) return before
+    const reply = await sendMessageToPlugin(type, payload)
+    if (type === ClientQueryType.LINT_DESIGN && !wrote) before = reply
+    if (type === ClientQueryType.PLAN_WRITE && reply?.payload?.status === 'written') {
+      wrote = true
+      if (holdMs) await new Promise((r) => setTimeout(r, holdMs))
+    }
+    return reply
+  }
+}
+
+/** A run's result without the names of the design. */
+const noNames = ({ steps, left, name, container, change, ...rest }) => ({
+  ...rest,
+  steps: steps.map((s) => ({ ...s, shapes: s.shapes.length })),
+  left: left.map(({ rule, level, why }) => ({ rule, level, why })),
+  ...(change ? { change: { kind: change.kind, old: change.old, value: change.value, writes: change.writes.length } } : {}),
+})
+
+const fixTrial = async ({ shapeId, forceWorse, holdMs }) =>
+  noNames(await runFix({ shapeIds: shapeId ? [shapeId] : undefined, fromPanel: true }, { send: trialSend({ forceWorse, holdMs }) }))
+
+const adjustTrial = async ({ shapeIds, goal, amount, alike, forceWorse, holdMs }) =>
+  noNames(await runAdjust({ shapeIds, goal, amount, alike, fromPanel: true }, { send: trialSend({ forceWorse, holdMs }) }))
 
 // --- settings, the panel's own screens, and what a request carries ------------------------------
 
@@ -493,6 +451,8 @@ const OPS = {
   'panel-stopped': stopped,
   'panel-selection': ({ on }) => selectionLog(on),
   'panel-copy': copyTrial,
+  'panel-fix': fixTrial,
+  'panel-adjust': adjustTrial,
   'panel-rag': ragTrial,
 }
 

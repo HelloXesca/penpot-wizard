@@ -165,7 +165,8 @@ describe('SRS-34 AC-22 the result', () => {
   it('SRS-34 AC-22: the result names what was fixed, what is left and why, and the layout errors left', async () => {
     const covered = () => {
       const tree = searchResults()
-      tree.children[0].children.push(text('hidden-under', 20, 700, 100, 20, { name: 'Under' }), rect('over', 0, 690, 300, 60, { name: 'Over' }))
+      // both in a component: left alone, so the layout error stays however far the search gets
+      tree.children[0].children.push(text('hidden-under', 20, 700, 100, 20, { name: 'Under', component: true }), rect('over', 0, 690, 300, 60, { name: 'Over', component: true }))
       return tree
     }
     const result = await run(world(covered()))

@@ -179,11 +179,11 @@ export async function runPlannedWrite({ read, plan, send = sendMessageToPlugin, 
 
 // --------------------------------------------------------------- the two requests
 
-const lintOptionsOf = (page, rules) => ({
+export const lintOptionsOf = (page, rules) => ({
   rules, pageBackground: page.pageBackground, libraryColours: page.libraryColours, layoutStale: false,
 });
 
-const reader = ({ send, shapeIds, rules }) => async () => {
+export const reader = ({ send, shapeIds, rules }) => async () => {
   const reply = await send(ClientQueryType.LINT_DESIGN, {
     requestId: `plan-read-${(runs += 1)}`,
     ...(shapeIds?.length ? { shapeIds } : { scope: 'page' }),
