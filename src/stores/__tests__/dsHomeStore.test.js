@@ -1,6 +1,6 @@
 // SRS-25 FR-1.2, FR-1.5, NFR-1: the panel's home of the design system, on the plugin's own handlers.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { $dsHome, readHome, chooseHome, __setDsHomeTransport, resetDsHomeStoreForTests, WORK_MS } from '../dsHomeStore.js'
+import { $dsHome, readHome, readPages, chooseHome, __setDsHomeTransport, resetDsHomeStoreForTests, WORK_MS } from '../dsHomeStore.js'
 import { dispatchClientQuery } from '../../plugin/dispatch.js'
 import { setWriteNotifier } from '../../plugin/projectAssets.js'
 import { runGetDesignSystemHome } from '../../assets/tools/designSystemTools.js'
@@ -232,6 +232,47 @@ describe('dsHomeStore', () => {
     } finally {
       setWriteNotifier(null)
     }
+  })
+
+  it('FR-1.2: a forced read asked while a read runs is a new one', async () => {
+    const b = file()
+    connect(b.f)
+    const first = readHome()
+    await Promise.all([first, readHome({ force: true }), readHome({ force: true })])
+    expect(reads()).toBe(2)
+  })
+
+  it('NFR-1: a page deleted between two steps does not hide the next one: the read begins again', async () => {
+    const steps = { all: ['a', 'b', 'c'] }
+    const step = async ({ from }) => {
+      const read = { file: { id: 'f' }, total: steps.all.length, pages: [{ id: steps.all[from] }], next: from + 1 < steps.all.length ? from + 1 : null }
+      if (from === 1 && steps.all.length === 3) steps.all = ['b', 'c']
+      return read
+    }
+    // the first two steps read three pages; the third would be past the end of two
+    expect((await readPages(step)).pages.map((p) => p.id)).toEqual(['b', 'c'])
+    let n = 0
+    expect(await readPages(async ({ from }) => ({ file: { id: `f${(n += 1)}` }, total: 2, pages: [], next: from ? null : 1 }))).toBeNull()
+  })
+
+  it('NFR-1: the pages of several steps are put together, and a step that fails gives no home without boards', async () => {
+    const b = buildFile([{ name: 'Page 1' }, { name: 'Page 2', boards: [{ name: 'COMPONENTS', units: names('Button', 6) }] }])
+    globalThis.penpot = b.f.penpot
+    let broken = false
+    __setDsHomeTransport(async (type, payload) => {
+      calls.push({ type, payload })
+      if (broken && payload.part === 'home' && payload.from) return { success: false, message: 'x' }
+      return dispatchClientQuery(type, { ...payload, workMs: -1 })
+    })
+    await readHome()
+    expect(calls.filter((c) => c.payload.part === 'home').map((c) => c.payload.from)).toEqual([0, 1])
+    expect($dsHome.get().pages.map((p) => p.name)).toEqual(['Page 1', 'Page 2'])
+    const read = text()
+    broken = true
+    await readHome({ force: true })
+    expect($dsHome.get().status).toBe('error')
+    expect($dsHome.get().pages).toHaveLength(2)
+    expect(text()).toBe(read)
   })
 
   it('NFR-1: the places of several steps are put together', async () => {

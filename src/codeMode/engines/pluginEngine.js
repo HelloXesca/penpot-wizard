@@ -70,6 +70,7 @@ export function normalizeOutcome(response, { durationMs = 0 } = {}) {
     durationMs: Number.isFinite(p.durationMs) ? p.durationMs : durationMs,
   };
   if (Number.isFinite(p.createdShapeIdsTruncated)) out.createdCount = p.createdShapeIdsTruncated;
+  if (Array.isArray(p.createdComponentIds)) out.createdComponentIds = p.createdComponentIds;
   if (Array.isArray(p.undo?.rollbackFailures)) out.undo.rollbackFailures = p.undo.rollbackFailures.map(String);
   if (Array.isArray(p.undo?.ungrouped) && p.undo.ungrouped.length) out.undo.ungrouped = p.undo.ungrouped.map(String);
   if (Number.isFinite(p.iterations)) out.iterations = p.iterations;

@@ -235,7 +235,7 @@ describe('SRS-25 FR-1.6: the end of a turn and the page of the user', () => {
   const visit = async () => {
     hooks.__setDsHooksTransport(async (type, payload) => {
       if (type === 'OPEN_PAGE') opened.push(payload.pageId)
-      return { success: true, payload: { openPageId: page, pages: [{ id: 'mine' }, { id: 'home' }] } }
+      return { success: true, payload: { openPageId: page, pageIds: ['mine', 'home'] } }
     })
     await open({ pageId: 'home' }, { experimental_context: { delegationChain: ['component-builder'] } })
     page = 'home'

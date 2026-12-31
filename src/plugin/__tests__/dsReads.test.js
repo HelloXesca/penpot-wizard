@@ -140,6 +140,8 @@ describe('READ_DS home', () => {
       openPageId: s.p1.id,
       stored: '{"v":1,"home":"default"}',
       pages: [{ id: s.p1.id, name: 'Page 1', boards: [{ id: board, name: 'COMPONENTS' }] }, { id: s.p2.id, name: 'Page 2', boards: [] }],
+      total: 2,
+      next: null,
     })
     await s.read({ part: 'places' })
     expect(s.f.calls).toEqual([])
@@ -148,6 +150,22 @@ describe('READ_DS home', () => {
 })
 
 describe('READ_DS on large files', () => {
+  it('NFR-1: the home is read page by page, at least one in a step, and each step says where the next starts', async () => {
+    const s = setup()
+    const first = await s.read({ part: 'home', workMs: -1 })
+    expect(first.pages.map((p) => p.id)).toEqual([s.p1.id])
+    expect(first.next).toBe(1)
+    const last = await s.read({ part: 'home', from: first.next, workMs: -1 })
+    expect(last.pages.map((p) => p.id)).toEqual([s.p2.id])
+    expect(last.next).toBeNull()
+  })
+
+  it('NFR-1: the open page and the ids of the pages are given without reading any board', async () => {
+    const s = setup()
+    s.on(s.p1.id, 'board', 'COMPONENTS')
+    expect(await s.read({ part: 'open' })).toEqual({ openPageId: s.p1.id, pageIds: [s.p1.id, s.p2.id] })
+  })
+
   it('AC-3, AC-4: a file with no stored choice reads as no choice, also past 200 boards of a page', async () => {
     const s = setup()
     for (let i = 0; i < 201; i++) s.on(s.p1.id, 'board', `Screen ${i}`)
@@ -156,7 +174,7 @@ describe('READ_DS on large files', () => {
     expect(r.pages[0].boards).toHaveLength(200)
   })
 
-  it('FR-1.6: where gives the top layer and the page of one component, without the list of them all', async () => {
+  it('FR-1.6: where gives the top layer and the page of each component asked for, without the list of them all', async () => {
     const s = setup()
     const board = s.on(s.p1.id, 'board', 'Screen')
     const main = s.inside(board, 'board', 'A')
@@ -164,8 +182,10 @@ describe('READ_DS on large files', () => {
     s.component(main)
     s.component(loose)
     const [a, b] = s.f.components()
-    expect(await s.read({ part: 'where', id: a.id })).toEqual({ id: board, pageId: s.p1.id })
-    expect(await s.read({ part: 'where', id: b.id })).toEqual({ id: loose, pageId: s.p2.id })
+    expect(await s.read({ part: 'where', ids: [a.id, b.id] }))
+      .toEqual({ tops: [{ id: board, pageId: s.p1.id }, { id: loose, pageId: s.p2.id }] })
+    // one that is gone is left out, the others are still placed
+    expect(await s.read({ part: 'where', ids: ['gone', b.id] })).toEqual({ tops: [{ id: loose, pageId: s.p2.id }] })
   })
 
   it('AC-3: past 200 boards of a page, the boards of the design system and the chosen one are still sent', async () => {
@@ -200,6 +220,23 @@ describe('READ_DS on large files', () => {
     Object.defineProperty(s.f.record(other), 'isMain', { get: () => (asked += 1, true) })
     await s.read({ part: 'places', workMs: 1000 })
     expect(asked).toBe(1)
+  })
+
+  it('NFR-1: the layers of a page and of a board are listed once, however many components stand there', async () => {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'COMPONENTS')
+    for (const name of ['A', 'B', 'C']) s.component(s.inside(board, 'board', name))
+    for (const name of ['D', 'E', 'F']) s.component(s.on(s.p1.id, 'board', name))
+    const lists = { page: 0, board: 0 }
+    const watch = (rec, key) => {
+      const ids = rec.childIds
+      Object.defineProperty(rec, 'childIds', { get: () => (lists[key] += 1, ids) })
+    }
+    watch(s.f.record(board), 'board')
+    watch(s.f.record(s.f.penpot.currentPage.root.id), 'page')
+    const r = await s.read({ part: 'places', workMs: 1000 })
+    expect(r.items).toHaveLength(6)
+    expect(lists).toEqual({ page: 1, board: 1 + 1 }) // the board once for itself and once as a child of its page
   })
 })
 
@@ -335,6 +372,21 @@ describe('READ_DS repair', () => {
     const r = await s.read({ part: 'baseline' })
     expect(r).toMatchObject({ taken: true, complete: false })
     expect(r.places.items).toHaveLength(2)
+  })
+
+  it('AC-15 (NFR-1): a baseline whose time ran out before the last page is not complete', async () => {
+    const s = two()
+    const times = []
+    vi.spyOn(Date, 'now').mockImplementation(() => times.shift() ?? 0)
+    const file = s.f.penpot.currentFile
+    const real = file.getSharedPluginData
+    // the step of the pages sees its time used after the first page
+    vi.spyOn(file, 'getSharedPluginData').mockImplementation((...args) => { times.push(0, 1000); return real.apply(file, args) })
+    takeDsBaseline(300)
+    const r = await s.read({ part: 'baseline' })
+    expect(r.home.next).toBe(1)
+    expect(r.places.next).toBeNull()
+    expect(r).toMatchObject({ taken: true, complete: false })
   })
 
   it('AC-15: a baseline with a cut list is not complete', async () => {

@@ -113,6 +113,7 @@ export const INFLIGHT_GRACE_MS = 2000;
 export const AFTER_LAYOUT_WAIT_MS = 3000;
 
 const MAX_REPORTED_IDS = 1000;
+const MAX_CHECKED_COMPONENTS = 20;
 const MAX_STACK_CHARS = 4000;
 const PREVIEW_BYTES = 1024;
 const STACK_POSITION_RE = /<anonymous>:(\d+):(\d+)/;
@@ -410,6 +411,15 @@ function describeError(err, lineOffset) {
   return out;
 }
 
+// SRS-25 FR-1.6: the components of the file, to tell which ones a run made (by api.* or raw calls)
+function componentIds(penpot) {
+  try {
+    return penpot.library.local.components.map((c) => c.id);
+  } catch {
+    return null;
+  }
+}
+
 function snapshotIds(penpot) {
   try {
     const page = penpot.currentPage;
@@ -586,6 +596,7 @@ export function createScriptRunner(deps = {}) {
     let rollbackFailures;
     const ungrouped = [];
     let untracked = [];
+    let componentsBefore = null;
     let wroteRaw = false; // a property set or a method that changes something, on the raw penpot
     let saved = 'unsupported';
 
@@ -603,6 +614,7 @@ export function createScriptRunner(deps = {}) {
 
       // 2. snapshot for the side-effect diff
       const before = snapshotIds(penpot);
+      componentsBefore = componentIds(penpot);
 
       // 3. flags on the REAL penpot (scripts cannot touch flags: denied in the proxy)
       try {
@@ -787,6 +799,11 @@ export function createScriptRunner(deps = {}) {
         durationMs: 0,
       };
       if (createdAll.length > MAX_REPORTED_IDS) outcome.createdShapeIdsTruncated = createdAll.length;
+      if (componentsBefore && !rolledBack) {
+        const had = new Set(componentsBefore);
+        const made = (componentIds(penpot) ?? []).filter((id) => !had.has(id));
+        if (made.length) outcome.createdComponentIds = made.slice(0, MAX_CHECKED_COMPONENTS);
+      }
       if (rolledBack) outcome.undo.rollbackFailures = rollbackFailures;
       if (ungrouped.length) outcome.undo.ungrouped = ungrouped;
       if (failed) outcome.error = describeError(error, lineOffset);
