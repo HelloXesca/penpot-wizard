@@ -173,7 +173,9 @@ describe('SRS-26 AC-14: instructions of FR-6.2 and FR-6.3', () => {
 
   it('AC-14 (FR-6.2): the Component Builder looks first and extends a variant set', () => {
     expect(componentBuilderAgent.system).toContain('2. Before you create a component, look for it (<reuse_first>)')
-    expect(componentBuilderAgent.system).toContain('extend its variant set (modify-variant-set with addVariant, or create-variant-set')
+    expect(componentBuilderAgent.system).toContain('do not create or place it: only report its id (and libraryId) for the Drawer')
+    expect(componentBuilderAgent.system).toContain('in this file, extend its variant set (modify-variant-set with addVariant, or create-variant-set')
+    expect(componentBuilderAgent.system).toContain("The set of a component in a connected library can only be changed in that library's file: tell the user so.")
     expect(componentBuilderAgent.system).toContain('Say which components you reused and which you created, with what you searched.')
     expect(componentBuilderAgent.description).toContain('place-component')
   })

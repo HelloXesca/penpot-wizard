@@ -82,7 +82,13 @@ const fullName = (c) => (c.path ? `${c.path} / ${c.name}` : c.name);
 /** SRS-26 FR-6.4: said when another component has this name. It never blocks or fails. */
 function sameName(comp) {
   const full = fullName(comp);
-  for (const lib of [local(), ...connectedLibraries()]) {
+  let libs = [local()];
+  try {
+    libs = [local(), ...connectedLibraries()];
+  } catch {
+    // only this file is compared then
+  }
+  for (const lib of libs) {
     try {
       const hit = lib && allComponents(lib).find((c) => c.id !== comp.id && fullName(c) === full);
       if (hit) {

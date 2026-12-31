@@ -495,6 +495,14 @@ describe('SRS-26 AC-14: a new component with the name of an existing one (FR-6.4
     expect(r.payload.sameName).toEqual({ componentId: 'r1', libraryId: 'lib-ds' })
   })
 
+  it('AC-14 (FR-6.4): an unreadable list of connected libraries does not fail the creation', async () => {
+    const first = await component('Chip')
+    Object.defineProperty(fake.penpot.library, 'connected', { get() { throw new Error('unreadable') } })
+    const r = await create('Chip')
+    expect(r.success, r.message).toBe(true)
+    expect(r.payload.sameName).toEqual({ componentId: first.componentId, libraryId: fake.penpot.library.local.id })
+  })
+
   it('AC-14 (FR-6.4): a script sees the ids in the result of api.createComponent', async () => {
     const first = await component('Chip')
     const def = toolsComponents.find((t) => t.id === 'create-component')
