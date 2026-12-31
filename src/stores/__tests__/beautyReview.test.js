@@ -385,3 +385,22 @@ describe('SRS-26 FR-1.6 the baseline and cut Reuse findings', () => {
     expect(eligible.map((f) => f.key)).toEqual(['k-new'])
   })
 })
+
+describe('SRS-26 FR-6.6 the baseline and what it was compared with', () => {
+  const r1 = (key, id) => F(key, id, { rule: 'R-1', asset: { type: 'colour', id: 'b', libraryId: 'acme', libraryName: 'Acme DS', name: 'Red' } })
+  const own = F('k-own', 's1', { rule: 'R-1', asset: { type: 'colour', id: 'c', libraryId: 'me', libraryName: 'this file', name: 'Red' } })
+
+  it.each([
+    ['nothing was read before the turn', { compared: ['this file'], notCompared: [], complete: false }],
+    ['the library was still being indexed', { compared: ['this file'], notCompared: [{ name: 'Acme DS', why: 'still being indexed' }], complete: false }],
+  ])('AC-14: an old layer of a connected library is not sent as new when %s', async (_, reuse) => {
+    present = []
+    planned = (req) => reply(req, { reuse })
+    await begin()
+    changes = { ...changes, changedIds: ['s1'], createdIds: ['s2'] }
+    const c = await ctx()
+    const { eligibleSuggestions } = await import('@/utils/beautySuggestions')
+    const { eligible } = eligibleSuggestions([r1('k-old', 's1'), r1('k-made', 's2'), own], { v2: settings.$guardrailsV2.get(), context: c })
+    expect(eligible.map((f) => f.key)).toEqual(['k-made', 'k-own'])
+  })
+})

@@ -89,7 +89,7 @@ async function takeBaseline(turnId) {
       // keys of what was cut are old all the same
       if (reply.truncated || droppedOthers(reply) > 0) baseline = { status: 'truncated', keys: [], pageId: null };
       else if (reply.layout === 'timeout') baseline = { status: 'failed', keys: [], pageId: null };
-      else baseline = { status: 'ok', keys: [...reply.findings, ...(reply.cut ?? [])].map((f) => f.key), pageId: reply.scope?.pageId ?? null };
+      else baseline = { status: 'ok', keys: [...reply.findings, ...(reply.cut ?? [])].map((f) => f.key), pageId: reply.scope?.pageId ?? null, compared: reply.reuse?.compared };
     } catch {
       baseline = { status: 'failed', keys: [], pageId: null };
     }
@@ -132,7 +132,7 @@ export async function provideSuggestionContext({ pageId } = {}) {
   const b = st.baseline;
   const samePage = b.pageId != null && b.pageId === (pageId ?? p.pageId);
   const baseline = b.status === 'ok' && samePage
-    ? { status: 'ok', keys: b.keys }
+    ? { status: 'ok', keys: b.keys, ...(b.compared ? { compared: b.compared } : {}) }
     : { status: b.status === 'ok' ? 'missing' : b.status, keys: [] };
   return {
     touchedIds: [...(p.changedIds ?? []), ...(p.parentIds ?? [])],

@@ -1,5 +1,6 @@
 // SRS-26 FR-3, FR-5.1: what each fix kind reads, compares and writes. A kind is one checkedWrite kind plus
 // `target` ('layer' or 'asset') and `check(pp, payload)` -> { args } or { reason }.
+import { sameValue } from './checkedWrite';
 import { findLibraryColor } from './drawHandlers/helpers';
 
 const OPACITY_EPS = 0.01 + 1e-9;
@@ -73,7 +74,7 @@ const linkColour = {
     return linked && Object.entries(before.lists).every(([property, list]) => {
       const now = Array.from(shape[LISTS[property].key]);
       const named = new Set(expects.filter((e) => e.property === property).map((e) => e.index));
-      return now.length === list.length && list.every((paint, i) => named.has(i) || JSON.stringify(now[i]) === JSON.stringify(paint));
+      return now.length === list.length && list.every((paint, i) => named.has(i) || sameValue(now[i], paint));
     });
   },
   restore(target, pp, read) {

@@ -197,3 +197,16 @@ describe('SRS-26 FR-3.9 read back', () => {
     delete FIX_KINDS['test-preview']
   })
 })
+
+describe('SRS-26 FR-3.9 the other fills, as Penpot gives them back', () => {
+  const link = FIX_KINDS['link-colour']
+  afterEach(() => registerFixKind('link-colour', link))
+  const other = { fillOpacity: 0.5, fillColorGradient: { type: 'linear', startX: 0.1, stops: [{ color: '#000000', offset: 0 }] } }
+  const again = { fillColorGradient: { stops: [{ offset: 0, color: '#000000', opacity: null }], startX: 0.10000000001, type: 'linear' }, fillImage: null, fillOpacity: 0.5 }
+
+  it('AC-3: another key order, null for missing and rounding do not undo a good link', async () => {
+    const a = layer({ fills: [{ fillColor: '#D92D20', fillOpacity: 1 }, other] })
+    registerFixKind('link-colour', { ...link, write: (...args) => { link.write(...args); a.fills = [a.fills[0], again] } })
+    expect((await apply(payload([a]))).payload).toMatchObject({ fixed: [a.id], failed: [] })
+  })
+})

@@ -11,6 +11,14 @@ const attempt = (fn) => {
   }
 };
 
+/** Equal as Penpot may give a value back: keys in any order, null for a missing key, numbers rounded. */
+export function sameValue(a, b) {
+  if (a == null || b == null) return a == null && b == null;
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= 1e-3;
+  if (typeof a !== 'object' || typeof b !== 'object') return a === b;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => sameValue(a[k], b[k]));
+}
+
 /**
  * A failed target is put back and read again: `failed` when it is as it was, `unknown` when that is not so.
  * @returns {Promise<{ fixed: string[], skipped: string[], failed: string[], unknown?: string[] }>} each target id once
@@ -34,7 +42,7 @@ export async function runCheckedWrites(pp, kind, { targets, expects, args }, { d
     if (done) out.fixed.push(target.id);
     else {
       attempt(() => kind.restore(target, pp, before));
-      const back = attempt(() => JSON.stringify(kind.read(target, pp, expects[i])) === JSON.stringify(before));
+      const back = attempt(() => sameValue(kind.read(target, pp, expects[i]), before));
       if (back) out.failed.push(target.id);
       else (out.unknown ??= []).push(target.id);
     }

@@ -1,6 +1,7 @@
 // SRS-15 FR-5.6, FR-21: pure helpers for what the beauty check says to the agent. No store
 // imports: the tools and the tests pass state in.
 import { isReuseRule, ruleName } from './beautyRulesInfo';
+import { safeName } from './selectionContext';
 import { effectOf, IMPACT_TEXT } from '../assets/findingTexts';
 import { highFirst } from './judgeImpact';
 import { askLabel } from '../assets/reviewTexts';
@@ -50,9 +51,13 @@ export function turnChecks(f, context) {
   const ids = findingShapeIds(f);
   const created = new Set(context.createdIds ?? []);
   const touched = new Set([...(context.touchedIds ?? []), ...created]);
+  const notAllMade = !ids.every((id) => created.has(id));
+  // SRS-26 FR-6.6: the baseline says nothing about a library it was not compared with (not read, or still indexed)
+  const compared = context.baseline?.compared;
+  const unknown = !!compared && !!f.asset && isReuseRule(f.rule) && !compared.some((name) => safeName(name) === f.asset.libraryName);
   const inBaseline = context.baseline?.status === 'ok'
-    ? (context.baseline.keys ?? []).includes(f.key)
-    : !ids.every((id) => created.has(id)); // FR-21.2 fallback
+    ? (context.baseline.keys ?? []).includes(f.key) || (unknown && notAllMade)
+    : notAllMade; // FR-21.2 fallback
   const isTouched = isUnitLevel(f) ? created.has(f.owner?.id) : ids.some((id) => touched.has(id));
   return { inBaseline, touched: isTouched };
 }

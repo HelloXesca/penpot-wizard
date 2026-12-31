@@ -24,16 +24,18 @@ export function indexForReuse() {
 // Without the index the plugin reads up to 10 libraries of 500 colours in one go, so they are read once and kept: until
 // Check again, a fix that found its asset changed, or another file. A library connected meanwhile is seen then.
 let libraries = null;
-export const forgetLibraries = () => { libraries = null; };
+let generation = 0; // a read under way when the libraries were forgotten is of the old file
+export const forgetLibraries = () => { libraries = null; generation += 1; };
 
 /** What the lint client needs to compare with: the index, or the libraries kept from a read, or a new read. */
 export function reuseDeps() {
   const index = indexForReuse();
+  const asked = generation;
   return {
     index,
     needsLibraries: index === null && libraries === null,
     libraries: index === null ? libraries : null,
-    keep: (read) => { libraries = read; },
+    keep: (read) => { if (asked === generation) libraries = read; },
   };
 }
 

@@ -113,3 +113,17 @@ describe('SRS-26 FR-4.5 the log', () => {
     expect(store.$beautyLogView.get().file['R-1'].warning.fixed).toBe(0)
   })
 })
+
+describe('SRS-26 libraries of another file', () => {
+  it('NFR-1: a read that was under way when the file changed is not kept', async () => {
+    const { forgetLibraries, reuseDeps } = await import('@/stores/reuseSource')
+    forgetLibraries()
+    const under = reuseDeps()
+    forgetLibraries()
+    under.keep([{ id: 'old', name: 'Old file library', colours: [] }])
+    expect(reuseDeps()).toMatchObject({ needsLibraries: true, libraries: null })
+    reuseDeps().keep([])
+    expect(reuseDeps().needsLibraries).toBe(false)
+    forgetLibraries()
+  })
+})
