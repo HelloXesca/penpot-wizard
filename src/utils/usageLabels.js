@@ -1,9 +1,11 @@
 // SRS-14 FR-7, D-2: the words around the numbers (shared by the header and the agent badge).
 import { getAgentById } from '@/stores/agentsStore';
 import { BACKGROUND_AGENT_ID, entriesForKey, formatCost, summarizeUsage } from '@/utils/usageLedger';
+import { fastEditsBuilt } from '@/utils/fastEditSwitch';
 
 export function agentLabel(agentId) {
-  if (agentId === BACKGROUND_AGENT_ID) return 'Background (titles, images, design judge, fast edits)';
+  // SRS-34 FR-11.11: fast edits are named only where they can run
+  if (agentId === BACKGROUND_AGENT_ID) return `Background (titles, images, design judge${fastEditsBuilt() ? ', fast edits' : ''})`;
   return getAgentById(agentId)?.name || agentId;
 }
 
