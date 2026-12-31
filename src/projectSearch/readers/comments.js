@@ -54,11 +54,14 @@ export async function readComments(ask, onProgress = () => {}, previous) {
   let lastError = 'the comments were not read in time';
 
   /** One pass over `seqs`; gives those that could not be read. */
-  async function pass(seqs, size) {
+  async function pass(seqs, size, first = false) {
     const failed = [];
     for (let i = 0; i < seqs.length; i += size) {
       if (Date.now() - started >= READ_MS) return [...failed, ...seqs.slice(i)];
       const batch = seqs.slice(i, i + size);
+      // Two batches with no thread at all (or all of them, when fewer): nothing gets through, as when
+      // Penpot refuses every thread. Stop, so a turn does not ask hundreds of times.
+      if (first && i >= size * 2 && !read.size) throw new Error(lastError);
       let reply;
       try {
         reply = await ask({ part: 'comments', seqs: batch });
@@ -89,8 +92,9 @@ export async function readComments(ask, onProgress = () => {}, previous) {
   }
 
   onProgress({ done: 0, total });
-  let missed = await pass(inOrder(newest, before).map((t) => t.seq), BATCH);
-  if (missed.length && !changed) missed = await pass(missed, RETRY_BATCH);
+  let missed = await pass(inOrder(newest, before).map((t) => t.seq), BATCH, true);
+  // Fewer than two batches and nothing read: the second pass is skipped too, and the throw below says why.
+  if (missed.length && !changed && read.size) missed = await pass(missed, RETRY_BATCH);
   // Nothing at all could be read: a failed read, so that the index keeps the old texts as out of date
   // and tries again. "Read in part" would pass them for current.
   if (total && !read.size && !changed) throw new Error(lastError);

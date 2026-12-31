@@ -96,6 +96,25 @@ describe('SRS-23 FR-2.10: the comment reader', () => {
     }, () => {}, { comments: [{ seq: 1, resolved: false, comments: [{ author: 'A', text: 'old' }] }] })).rejects.toThrow('no reply')
   })
 
+  it.each([
+    [300, 2],
+    [BATCH + 1, 2],
+    [5, 1],
+  ])('SRS-23 FR-2.10 with %i threads all refused, a read asks in %i batches and no more', async (n, expected) => {
+    const none = plugin(listed(n), () => ({ error: 'boom' }))
+    await expect(readComments(none.ask)).rejects.toThrow('boom')
+    expect(none.batches).toHaveLength(expected)
+    expect(none.batches.flat()).toHaveLength(Math.min(n, BATCH * 2))
+  })
+
+  it('SRS-23 FR-2.2 one thread that gets through in the first two batches lets the read go on', async () => {
+    const some = plugin(listed(BATCH * 4), (seq) => (seq === BATCH * 2 + 1 ? [{ author: 'A', text: 'ok' }] : { error: 'x' }))
+    const out = await readComments(some.ask)
+    expect(out).toMatchObject({ truncated: ['comments'] })
+    expect(out.comments).toHaveLength(1)
+    expect(some.batches.length).toBeGreaterThan(4)
+  })
+
   it('SRS-23 FR-2.2 a thread that keeps an earlier text says so in its file', async () => {
     const some = plugin(listed(2), (seq) => (seq === 1 ? { error: 'x' } : [{ author: 'A', text: 'new' }]))
     const out = await readComments(some.ask, () => {}, { comments: [{ seq: 1, resolved: false, comments: [{ author: 'A', text: 'old' }] }] })
