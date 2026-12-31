@@ -127,4 +127,89 @@ describe('dsHomeStore', () => {
     await readHome()
     expect($dsHome.get().status).toBe('error')
   })
+
+  it('FR-1.5: a read that runs while another file is opened shows the new file', async () => {
+    const a = file()
+    const other = buildFile([{ name: 'B page', boards: [{ name: 'COMPONENTS', units: names('Tag', 7) }] }])
+    let release
+    const hold = new Promise((r) => { release = r })
+    globalThis.penpot = a.f.penpot
+    __setDsHomeTransport(async (type, payload) => {
+      const res = await dispatchClientQuery(type, payload)
+      if (payload.part === 'places' && globalThis.penpot === a.f.penpot) await hold
+      return res
+    })
+    const running = readHome()
+    await new Promise((r) => setTimeout(r))
+    globalThis.penpot = other.f.penpot
+    post(PluginMessageType.FILE_CHANGE, { event: 'filechange' })
+    await new Promise((r) => setTimeout(r))
+    const again = readHome()
+    release()
+    for (const state of [await running, await again, $dsHome.get()]) {
+      expect(homeText(state.home)).toBe("Home: board COMPONENTS on page B page (this file's own structure)")
+    }
+  })
+
+  it('FR-1.5: a choice made as another file opens is not saved in it', async () => {
+    const a = file()
+    connect(a.f)
+    const saving = chooseHome(forms(a))
+    post(PluginMessageType.FILE_CHANGE, { event: 'filechange' })
+    await new Promise((r) => setTimeout(r))
+    await saving
+    expect(calls.map((c) => c.type)).not.toContain(T.SAVE_DS_HOME)
+  })
+
+  it('FR-1.6: the page changed during a read is the open page', async () => {
+    const b = file()
+    globalThis.penpot = b.f.penpot
+    __setDsHomeTransport(async (type, payload) => {
+      const res = await dispatchClientQuery(type, payload)
+      if (payload.part === 'places') {
+        post(PluginMessageType.PAGE_CHANGE, { pageId: 'p9' })
+        await new Promise((r) => setTimeout(r))
+      }
+      return res
+    })
+    await readHome()
+    expect($dsHome.get().openPageId).toBe('p9')
+    post(PluginMessageType.PAGE_CHANGE, { pageId: 'p10' })
+    await new Promise((r) => setTimeout(r))
+    expect($dsHome.get().openPageId).toBe('p10')
+  })
+
+  it('AC-4: a save that failed for another reason is said, and the file is read again', async () => {
+    const b = file()
+    connect(b.f)
+    __setDsHomeTransport(async (type, payload) => (type === T.SAVE_DS_HOME
+      ? { success: false, message: 'The plugin did not answer in time.', payload: { error: 'timeout', outcomeUnknown: true } }
+      : (calls.push({ type, payload }), dispatchClientQuery(type, payload))))
+    await chooseHome(forms(b))
+    expect($dsHome.get()).toMatchObject({ session: null, notice: HOME_TEXTS.notSaved })
+    expect(reads()).toBe(2)
+    expect(text()).toBe(STRUCTURE)
+  })
+
+  it('AC-4: the notice of a conflict goes at the next read', async () => {
+    const b = file()
+    connect(b.f)
+    await readHome()
+    b.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', '{"v":1,"home":"default"}')
+    await chooseHome(forms(b))
+    expect($dsHome.get().notice).not.toBeNull()
+    await readHome({ force: true })
+    expect($dsHome.get().notice).toBeNull()
+  })
+
+  it('NFR-1: the places of several steps are put together', async () => {
+    const b = file()
+    globalThis.penpot = b.f.penpot
+    __setDsHomeTransport(async (type, payload) => (calls.push({ type, payload }),
+      dispatchClientQuery(type, { ...payload, workMs: -1 })))
+    await readHome()
+    expect(calls.filter((c) => c.payload.part === 'places').map((c) => c.payload.from)).toEqual([0, 1, 2, 3, 4, 5])
+    expect($dsHome.get().units).toHaveLength(6)
+    expect(text()).toBe(STRUCTURE)
+  })
 })

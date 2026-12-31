@@ -20,10 +20,16 @@ const INITIAL = {
 
 export const $dsHome = atom(INITIAL);
 
+/** Counts the change signals; the open view follows it. */
+export const $dsHomeMarks = atom(1);
+
 let transport = null;
-let marks = 1; // counts the change signals
 let readAt = 0; // the count the shown read started at
 let reading = null; // the read that runs
+let generation = 0; // grows with another file: what was asked before is about the old one
+let pageChanges = 0;
+
+const mark = () => $dsHomeMarks.set($dsHomeMarks.get() + 1);
 
 const send = (type, payload) => (transport ?? sendMessageToPlugin)(type, { ...payload, fromPanel: true });
 const patch = (p) => $dsHome.set({ ...$dsHome.get(), ...p });
@@ -39,31 +45,37 @@ async function ask(payload) {
 
 async function read() {
   // a change that arrives while the read runs leaves it old (D-5.1-8)
-  const at = marks;
+  const at = $dsHomeMarks.get();
+  const [file0, page0] = [generation, pageChanges];
   patch({ status: 'loading' });
   try {
     const { file, openPageId, stored, pages } = await ask({ part: 'home' });
     const items = [];
     const tops = [];
     let from = 0;
-    while (from !== null) {
+    while (from !== null && file0 === generation) {
       const step = await ask({ part: 'places', from, workMs: WORK_MS });
       items.push(...step.items);
       tops.push(...step.tops);
       from = step.next;
       if (from !== null) await new Promise((r) => setTimeout(r, PAUSE_MS));
     }
+    if (file0 !== generation) return readHome();
     const before = $dsHome.get();
     const sameFile = before.fileId === null || before.fileId === file.id;
+    const session = sameFile ? before.session : null;
     const next = {
       ...before,
-      status: 'ready', fileId: file.id, openPageId, stored, pages, tops, units: unitsOf(items, tops),
-      session: sameFile ? before.session : null,
-      notice: sameFile ? before.notice : null,
+      status: 'ready', fileId: file.id, stored, pages, tops, units: unitsOf(items, tops), session,
+      // a page change that arrived meanwhile is newer than the page the read started on
+      openPageId: page0 === pageChanges ? openPageId : before.openPageId,
+      // a notice about one save is over with the next read
+      notice: session === null ? null : HOME_TEXTS.sessionOnly,
     };
     readAt = at;
     $dsHome.set({ ...next, home: decide(next) });
   } catch {
+    if (file0 !== generation) return readHome();
     patch({ status: 'error' });
   }
   return $dsHome.get();
@@ -72,15 +84,23 @@ async function read() {
 /** The home of the open file, read again when it was never read, something changed since, or `force`. */
 export async function readHome({ force = false } = {}) {
   const state = $dsHome.get();
-  if (!force && !reading && state.status === 'ready' && readAt === marks) return state;
-  reading ??= read().finally(() => { reading = null; });
+  if (!force && !reading && state.status === 'ready' && readAt === $dsHomeMarks.get()) return state;
+  if (!reading) {
+    const run = read().finally(() => { if (reading === run) reading = null; });
+    reading = run;
+  }
   return reading;
 }
 
-/** FR-1.5: saves the user's choice in the file; a file that does not keep it leaves it for the session. */
-export async function chooseHome(choice) {
+/**
+ * FR-1.5: saves the user's choice in the file; a file that does not keep it leaves it for the session.
+ * `cancelled` is asked once the file is read; `onSend` is called when the choice is on its way.
+ */
+export async function chooseHome(choice, { cancelled, onSend } = {}) {
+  const file0 = generation;
   let state = await readHome();
-  if (state.status !== 'ready') return state;
+  if (state.status !== 'ready' || file0 !== generation || cancelled?.()) return state;
+  onSend?.();
   const value = storedOf(choice);
   let res;
   try {
@@ -88,25 +108,35 @@ export async function chooseHome(choice) {
   } catch (err) {
     res = { success: false, message: err instanceof Error ? err.message : String(err) };
   }
+  if (file0 !== generation) return $dsHome.get();
+  const { conflict, fileChanged, readBack } = res.payload ?? {};
   if (!failed(res)) patch({ stored: value, session: null, notice: null });
-  else if (res.payload?.conflict || res.payload?.fileChanged) {
-    state = await readHome({ force: true });
-    patch({ notice: res.message });
+  else if (readBack) patch({ session: value, notice: HOME_TEXTS.sessionOnly });
+  else {
+    await readHome({ force: true });
+    patch({ notice: conflict || fileChanged ? res.message : HOME_TEXTS.notSaved });
     return $dsHome.get();
-  } else patch({ session: value, notice: HOME_TEXTS.sessionOnly });
-  patch({ home: decide($dsHome.get()) });
+  }
+  state = $dsHome.get();
+  patch({ home: decide(state) });
   return $dsHome.get();
 }
 
 function onMessage(event) {
   if (!isFromPluginHost(event)) return; // PYA VULN-010
   const { type, payload } = event.data ?? {};
-  if (type === PluginMessageType.PAGE_CHANGE) patch({ openPageId: payload?.pageId ?? null });
-  else if (type === CONTENT_SAVE || (type === PluginMessageType.PROJECT_WRITE && !payload?.comments)) marks += 1;
+  if (type === PluginMessageType.PAGE_CHANGE) {
+    pageChanges += 1;
+    patch({ openPageId: payload?.pageId ?? null });
+  } else if (type === CONTENT_SAVE || (type === PluginMessageType.PROJECT_WRITE && !payload?.comments)) mark();
   else if (type === PluginMessageType.FILE_CHANGE) {
-    marks += 1;
     // another file: nothing read or chosen before is about this one
-    if (payload?.event === 'filechange') $dsHome.set(INITIAL);
+    if (payload?.event === 'filechange') {
+      generation += 1;
+      reading = null;
+      $dsHome.set(INITIAL);
+    }
+    mark();
   }
 }
 
@@ -119,6 +149,7 @@ export function __setDsHomeTransport(fn) {
 export function resetDsHomeStoreForTests() {
   transport = null;
   reading = null;
-  marks += 1;
+  generation += 1;
   $dsHome.set(INITIAL);
+  mark();
 }

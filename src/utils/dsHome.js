@@ -21,6 +21,7 @@ export const HOME_TEXTS = {
   missing: 'It does not exist yet.',
   change: 'Change home',
   sessionOnly: 'You cannot edit this file, so this choice lasts until the plugin closes.',
+  notSaved: 'The choice could not be saved.',
 };
 
 const REASONS = { default: 'default', choice: 'your choice', structure: "this file's own structure" };

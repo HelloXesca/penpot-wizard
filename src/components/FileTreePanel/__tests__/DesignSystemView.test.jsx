@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import FileTreePanel from '../FileTreePanel'
+import { REREAD_MS } from '../DesignSystemView'
 import { __setFileTreeTransport, resetFileTreeStoreForTests, setFileTreeView, setFileTreeFlagsOnly } from '@/stores/fileTreeStore'
 import { closeFileTreePanel } from '@/stores/fileTreePanelStore'
 import { resetFileTreeThumbsForTests } from '@/stores/fileTreeThumbsStore'
@@ -134,5 +135,83 @@ describe('the design system view', () => {
     expect(qa('[role="region"]')).toEqual([])
     expect(document.activeElement).toBe(button('Change home'))
     expect(q('[role="dialog"]')).not.toBeNull()
+  })
+
+  const held = () => {
+    let release
+    const hold = new Promise((r) => { release = r })
+    return { hold, release }
+  }
+  const changed = async () => {
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'CONTENT_SAVE', payload: {} } }))
+    await flush()
+  }
+  const stored = (b) => b.f.penpot.currentFile.getSharedPluginData('penpot-ai-wizard', 'ds.home')
+
+  it('AC-4: Cancel while the file is still read saves nothing', async () => {
+    const b = await open(STRUCTURE)
+    const { hold, release } = held()
+    __setDsHomeTransport(async (type, payload) => {
+      calls.push(type)
+      if (payload.part === 'home') await hold
+      return dispatchClientQuery(type, payload)
+    })
+    await changed()
+    await click(button('Change home'))
+    await click(qa('input[type="radio"]')[3])
+    await click(button('Use this place'))
+    expect(button('Saving…').disabled).toBe(true)
+    expect(button('Cancel').disabled).toBe(false)
+    await click(button('Cancel'))
+    release()
+    await flush()
+    await flush()
+    expect(calls).not.toContain(T.SAVE_DS_HOME)
+    expect(stored(b)).toBe('')
+  })
+
+  it('AC-4: once the choice is sent, neither Cancel nor Escape closes the list', async () => {
+    const b = await open(STRUCTURE)
+    const { hold, release } = held()
+    __setDsHomeTransport(async (type, payload) => {
+      if (type === T.SAVE_DS_HOME) await hold
+      return dispatchClientQuery(type, payload)
+    })
+    await click(button('Change home'))
+    await click(qa('input[type="radio"]')[3])
+    await click(button('Use this place'))
+    expect(button('Saving…').disabled).toBe(true)
+    expect(button('Cancel').disabled).toBe(true)
+    await key(q('[role="region"]'), 'Escape')
+    expect(qa('[role="region"]')).toHaveLength(1)
+    release()
+    await flush()
+    await flush()
+    expect(qa('[role="region"]')).toEqual([])
+    expect(stored(b)).not.toBe('')
+  })
+
+  it('AC-3: the open view reads again after a change', async () => {
+    const b = await open([{ name: 'Page 1' }])
+    b.f.penpot.currentFile.pages[0].name = 'Design system'
+    b.f.shapeOn(b.pageIds[0], 'board', { name: 'COMPONENTS' })
+    await changed()
+    await act(async () => { await new Promise((r) => setTimeout(r, REREAD_MS + 100)) })
+    expect(sentences()).toEqual(['Home: board COMPONENTS on page Design system (default)'])
+  })
+
+  it('AC-4: a saved default place is the preselected row, and stays "default"', async () => {
+    const b = await open([{ name: 'Design system', boards: [{ name: 'COMPONENTS' }] }], storedOf('default'))
+    await click(button('Change home'))
+    expect(qa('input[type="radio"]').findIndex((r) => r.checked)).toBe(0)
+    await click(button('Use this place'))
+    expect(stored(b)).toBe(storedOf('default'))
+  })
+
+  it('AC-4: a long list is cut and says how many places are not shown', async () => {
+    await open([{ name: 'Page 1', boards: Array.from({ length: 120 }, (_, i) => ({ name: `S${i}` })) }])
+    await click(button('Change home'))
+    expect(qa('input[type="radio"]')).toHaveLength(100)
+    expect(q('[role="region"]').textContent).toContain('23 more places are not shown.')
   })
 })
