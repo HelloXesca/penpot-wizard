@@ -1,6 +1,7 @@
 // E2E-only (SRS-34 FR-1.1, FR-1.4). The record of one speed run, the summary of several and where they
 // are kept. Pure: everything comes in as arguments. A record holds times, counts, ids of agents, models
 // and tools, and error types. Never a message, design content or a key.
+import * as acorn from 'acorn';
 import { hasKnownCost } from '@/utils/usageLedger';
 import { lintLevel } from '@/utils/guardrailRouting';
 import { BUILD_SCREENS_ID, SCREEN_CALL } from '@/utils/screenBuild';
@@ -115,6 +116,34 @@ function scriptRows({ agentId, all, scriptTimings }) {
   }));
 }
 
+// SRS-34 phase 2: the use of `ui` in the model's code, and what it still spends on helpers of its own.
+const UI_CALL = /\bui\s*\.\s*(box|text|icon|frame)\b/g;
+const isFunction = (n) => n?.type === 'FunctionDeclaration' || n?.type === 'ArrowFunctionExpression' || n?.type === 'FunctionExpression';
+
+/** Characters of the functions a script declares (the outer ones), a rough count. 0 when it cannot be read. */
+function helperCharsOf(code) {
+  let ast;
+  try {
+    ast = acorn.parse(code, { ecmaVersion: 'latest', allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true });
+  } catch {
+    return 0;
+  }
+  let chars = 0;
+  const visit = (node) => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node.type !== 'string') return undefined;
+    if (node.type === 'FunctionDeclaration' || (node.type === 'VariableDeclarator' && isFunction(node.init))) {
+      chars += node.end - node.start;
+      return undefined;
+    }
+    return Object.values(node).forEach(visit);
+  };
+  visit(ast);
+  return chars;
+}
+
+const codeOf = (all) => all.filter((x) => nameOf(x.call) === RUN_SCRIPT && typeof x.call.input?.code === 'string').map((x) => x.call.input.code);
+
 const savedOf = (call) => ([true, false, 'timeout', 'unsupported'].includes(call.output?.saved) ? call.output.saved : null);
 const createdOf = (call) => (Array.isArray(call.output?.createdShapeIds) ? call.output.createdShapeIds.length : 0);
 const flat = (calls) => (calls ?? []).flatMap((c) => [c, ...flat(c.toolCalls)]);
@@ -214,6 +243,8 @@ export function buildSpeedRecord({
     },
     scripts,
     scriptChars: sum(scripts, (s) => s.codeChars),
+    uiCalls: sum(codeOf(all), (code) => code.match(UI_CALL)?.length),
+    helperChars: sum(codeOf(all), helperCharsOf),
     toolNames,
     calls: callRows({ all, callTimes }),
     screens,
@@ -234,6 +265,9 @@ const MEASURES = {
   firstShapeMs: (r) => r.firstShapeMs,
   totalMs: (r) => r.totalMs,
   steps: stepsOf,
+  scriptChars: (r) => r.scriptChars,
+  uiCalls: (r) => r.uiCalls ?? null,
+  helperChars: (r) => r.helperChars ?? null,
   ...Object.fromEntries(TOKEN_KEYS.map((k) => [k, (r) => r.tokens[k]])),
   scriptWaitMs: (r) => scriptTime(r, 'waitMs'),
   scriptRunMs: (r) => scriptTime(r, 'runMs'),
