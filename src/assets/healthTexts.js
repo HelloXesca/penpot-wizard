@@ -94,7 +94,7 @@ export const REASONS = Object.freeze({
 });
 export const FEW_REASON = 'fewer than 5 components';
 // FR-6.6: the colours are there, the rule waits for a system of 5
-export const FEW_CONTRAST = 'checked from 5 components';
+export const FEW_CONTRAST = 'needs at least 5 components';
 export const HOME_UNKNOWN = 'Home: not known, not every component was read';
 /** Said in the line of Tokens. */
 export const LEFT_OUT = (n) => some(n, 'token is in sets that are off and was not checked.', 'tokens are in sets that are off and were not checked.');
