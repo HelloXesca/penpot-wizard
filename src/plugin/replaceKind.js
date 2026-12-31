@@ -132,6 +132,7 @@ export const replaceWithComponent = {
         mainHash: print(main).all,
         parent: parent.flex ? 'flex' : parent.grid ? 'grid' : null,
         inMain,
+        isMain: !!shape.isComponentMainInstance?.(),
         name: String(shape.name),
         blocked: blocked(shape),
         own: shape.interactions?.length ?? 0,

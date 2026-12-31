@@ -46,6 +46,10 @@ describe('SRS-26 the preview of a replacement', () => {
     expect(preview(seen({ topBoard: true, comments: null })).lost.at(-1)).toMatch(/^Comments on this board, if any/)
   })
 
+  it('AC-12: a part that is itself a main component says so among what is lost', () => {
+    expect(preview(seen({ isMain: true })).lost[1]).toMatch(/^It is a main component\./)
+  })
+
   it('AC-12 (R-5): texts without a match are listed', () => {
     const main = card('m')
     main.children.pop()

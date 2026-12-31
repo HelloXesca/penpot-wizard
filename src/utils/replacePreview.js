@@ -25,6 +25,7 @@ function pairs(part, main) {
 /** What one part loses besides its id. */
 function losses(seen) {
   const out = [];
+  if (seen.isMain) out.push('It is a main component. Its component loses it, and the copies of that component no longer have a main.');
   if (seen.part && seen.main) {
     const differ = [];
     const texts = [];
