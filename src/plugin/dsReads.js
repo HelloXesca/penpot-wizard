@@ -58,10 +58,11 @@ function entryOf(top, loose, tops) {
   const known = entries.get(top.id);
   if (known) return known;
   const { page } = findShapeAnywhere(top.id);
-  const add = ({ id, name }, type, { children }) => {
+  const add = ({ id, name }, type, layer) => {
     if (entries.has(id)) return;
     entries.set(id, id);
-    tops.push({ id, name, type, pageId: page.id, ...count(children) });
+    // `children` only for a new one: Penpot takes 143 ms to list 900 layers of a page
+    tops.push({ id, name, type, pageId: page.id, ...count(layer.children) });
   };
   // the page too: it counts as a component place when its top level holds only units, texts and sections (§4)
   add(page, 'page', page.root);
