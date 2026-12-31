@@ -10,6 +10,7 @@ import HealthReport from './HealthReport';
 import MoveNotice from '@/components/Chat/Footer/MoveNotice';
 import MovePlan from './MovePlan';
 import MoveRun from './MoveRun';
+import { relocationBuilt } from '@/utils/relocationSwitch';
 import panel from './FileTreePanel.module.css';
 import styles from './DesignSystemView.module.css';
 
@@ -112,10 +113,14 @@ export default function DesignSystemView() {
   return (
     <section className={styles.view} aria-labelledby={heading}>
       <h3 id={heading} ref={title} data-ds-title tabIndex={-1} className={styles.heading}>Design system</h3>
-      {/* FR-5.16: before any other result */}
-      <MoveNotice inPanel next={toTitle} />
-      <MoveRun fallback={title} />
-      <MovePlan fallback={title} onChooseAnother={() => setPicking(true)} />
+      {relocationBuilt() && (
+        <>
+          {/* FR-5.16: before any other result */}
+          <MoveNotice inPanel next={toTitle} />
+          <MoveRun fallback={title} />
+          <MovePlan fallback={title} onChooseAnother={() => setPicking(true)} />
+        </>
+      )}
       <div role="status" data-home>
         {failed && <p>Could not read the design system.</p>}
         {!failed && !home && <p>Reading…</p>}

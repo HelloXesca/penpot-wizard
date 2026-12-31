@@ -6,6 +6,10 @@ import { comp, colour, style, token, set, theme, ds, plainFive, TOPS } from './h
 import { GENERIC_NAME_WORDS } from '../../surfaceTree.js'
 import { lintDesign } from '../../../plugin/beautyLint.js'
 import { board, page, rect, solid, text } from '../../../plugin/__tests__/beautyFixtures.js'
+import { setRelocationBuilt } from '../../relocationSwitch.js'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 const run = (input, rules) => runHealth(ds(input), { rules })
 const of = (input, rule) => run(input, [rule])

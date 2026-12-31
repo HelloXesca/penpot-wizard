@@ -15,6 +15,10 @@ import { emptyGuardrailsV2, withLevelSwitch } from '@/utils/guardrailSettings'
 import { runHealth } from '@/utils/health/rules'
 import { buildReport } from '@/utils/health/report'
 import { comp, colour, token, set, ds, plainFive } from '@/utils/health/__tests__/healthFixtures.js'
+import { setRelocationBuilt } from '@/utils/relocationSwitch'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 

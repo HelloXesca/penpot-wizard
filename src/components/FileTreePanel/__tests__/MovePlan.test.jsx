@@ -12,6 +12,7 @@ import { PluginMessageType } from '@/types/types'
 import { $isFileTreePanelOpen } from '@/stores/fileTreePanelStore'
 import { $fileTreeView, setFileTreeView } from '@/stores/fileTreeStore'
 import { planTheMove } from '../planTheMove'
+import { setRelocationBuilt } from '@/utils/relocationSwitch'
 import { ClientQueryType as T } from '@/types/types'
 
 viewSetup()
@@ -118,6 +119,18 @@ describe('MovePlan', () => {
     expect($isFileTreePanelOpen.get()).toBe(true)
     expect($fileTreeView.get()).toBe('system')
     expect($dsMove.get().state).toBe('planned')
+  })
+
+  it('AC-11: while relocation is switched off no finding has the button, and the view has no plan', async () => {
+    setRelocationBuilt(false)
+    file()
+    await render(<><ul><BeautyFinding finding={finding('h1')} /></ul><ul><FindingGroup group={{ id: 'g', findings: [finding('h2'), finding('h3')] }} /></ul></>)
+    expect(button('Plan the move')).toBeUndefined()
+    await render()
+    await plan()
+    expect(dialog()).toBeNull()
+    expect(view.calls.some((c) => c.type === T.MOVE_BEGIN || c.payload?.part === 'record')).toBe(false)
+    setRelocationBuilt(true)
   })
 
   it('AC-16 (NFR-2): while the version is saved the dialog says so and keeps the focus, and Plan the move leaves the run alone', async () => {

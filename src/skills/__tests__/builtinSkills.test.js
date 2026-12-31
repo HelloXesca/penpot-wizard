@@ -19,6 +19,10 @@ import { createSkillVfs } from '../vfs.js';
 import { buildIconLibrariesSkill, parseIconList } from '../../../scripts/buildIconLibrariesSkill.js';
 import { contrastRatio, parseStyleFile } from '../../../scripts/buildDesignStylesRag.js';
 import googleFonts from '../../../scripts/__tests__/fixtures/googleFontsChecked.json';
+import { setRelocationBuilt } from '@/utils/relocationSwitch';
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true);
 
 const root = path.resolve(__dirname, '../../..');
 const catalog = JSON.parse(readFileSync(path.join(root, 'src/assets/tools/iconsToolCatalog.json'), 'utf8'));

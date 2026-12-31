@@ -7,6 +7,10 @@ import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
 import { resetDsHomeStoreForTests, __setDsHomeTransport } from '@/stores/dsHomeStore'
 import { $dsMove, checkRecord, resetDsMoveStoreForTests } from '@/stores/dsMoveStore'
 import { moveTrial } from '../moveTrial'
+import { relocationBuilt, setRelocationBuilt } from '@/utils/relocationSwitch'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 const timers = { setTimeout: (f, ms) => setTimeout(f, ms) }
 const probe = (payload) => handleTrialsProbe(payload, globalThis.penpot, Date.now, timers)
@@ -57,6 +61,16 @@ describe('SRS-25 trial steps for a move', () => {
     expect((await probe({ op: 'ds-record', unitId: unit.id })).success).toBe(true)
     await checkRecord()
     expect($dsMove.get().notice.kind).toBe('interrupted')
+  })
+
+  it('AC-12: the trial turns relocation on for itself and puts the switch back', async () => {
+    file()
+    setRelocationBuilt(false)
+    await probe({ op: 'ds-move-fixture' })
+    const out = await moveTrial()
+    expect(out.units.map((u) => u.outcome)).toEqual(Array(10).fill('fixed'))
+    expect(relocationBuilt()).toBe(false)
+    setRelocationBuilt(true)
   })
 
   it('nothing is made in a file whose name does not start with "E2E"', async () => {

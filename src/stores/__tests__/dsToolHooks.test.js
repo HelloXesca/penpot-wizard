@@ -8,6 +8,10 @@ import { dispatchClientQuery } from '../../plugin/dispatch.js'
 import { setWriteNotifier } from '../../plugin/projectAssets.js'
 import { ClientQueryType as T, PluginMessageType } from '../../types/types.js'
 import { buildFile, names } from '../../utils/__tests__/dsHomeFixtures.js'
+import { setRelocationBuilt } from '@/utils/relocationSwitch'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 let b
 let sent

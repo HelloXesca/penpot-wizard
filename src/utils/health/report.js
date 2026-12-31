@@ -9,6 +9,7 @@ import { cleanLine, subjectPart } from '../beautySuggestions';
 import { safeName } from '../selectionContext';
 import { groupId } from '../findingGroups';
 import { homeText, mixedFile } from '../dsHome';
+import { relocationBuilt } from '../relocationSwitch';
 import { fewUnits } from './rules';
 import { viewedSets } from './tokenResolver';
 
@@ -138,7 +139,7 @@ export function buildReport({ ds, findings, ignored = {}, read, stopped = false 
   const { done, total, capped } = sources.places;
   const allPlaces = done === total && !capped && !stopped;
   return {
-    mixed: allPlaces && mixedFile(ds.home, ds.pages, ds.tops, ds.units),
+    mixed: relocationBuilt() && allPlaces && mixedFile(ds.home, ds.pages, ds.tops, ds.units),
     headline: missing.length ? 'partial' : 'complete',
     missing,
     areas,

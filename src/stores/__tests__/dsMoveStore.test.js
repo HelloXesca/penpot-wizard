@@ -15,6 +15,10 @@ import { beginTurn, resetTurnState } from '../../plugin/api10/turnState.js'
 import { ClientQueryType as T, PluginMessageType } from '../../types/types.js'
 import { resultText } from '../../utils/dsMove.js'
 import { moveFile } from '../../plugin/__tests__/moveFixtures.js'
+import { setRelocationBuilt } from '../../utils/relocationSwitch.js'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 let calls
 let hook
@@ -874,5 +878,24 @@ describe('dsMoveStore: the ways out (FR-5.11)', () => {
     await checkRecord()
     expect(await takeWayOut(way)).toBeNull()
     expect(sent(T.SAVE_DS_HOME)).toEqual([])
+  })
+})
+
+describe('dsMoveStore: switched off', () => {
+  afterEach(() => setRelocationBuilt(true))
+
+  it('AC-11: nothing is read or sent: no plan, no way out, no record check, also for another file', async () => {
+    const s = scene()
+    halfDone(s)
+    setRelocationBuilt(false)
+    expect(await makePlan()).toBeNull()
+    expect(await takeWayOut({ way: 'page', pageId: s.p1.id })).toBeNull()
+    expect(await checkRecord()).toBe(false)
+    post(PluginMessageType.FILE_CHANGE, { event: 'filechange' })
+    await approve()
+    await startRun()
+    expect(calls).toEqual([])
+    expect(state().notice).toBeNull()
+    expect(state().state).toBe('idle')
   })
 })

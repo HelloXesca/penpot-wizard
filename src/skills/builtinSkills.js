@@ -7,6 +7,7 @@
  */
 import { parseSkill } from './parseSkill.js';
 import { hashInput } from './hash.js';
+import { onRelocationSwitch, relocationBuilt } from '../utils/relocationSwitch.js';
 
 const SKILL_MDS = import.meta.glob('../assets/skills/*/SKILL.md', { query: '?raw', import: 'default', eager: true });
 const LOADERS = import.meta.glob('../assets/skills/*/index.js', { import: 'default' });
@@ -14,6 +15,16 @@ const LOADERS = import.meta.glob('../assets/skills/*/index.js', { import: 'defau
 export const BUILTIN_PREFIX = 'builtin:';
 
 const folderOf = (globPath) => globPath.split('/').at(-2);
+
+// SRS-25 §9.4: while relocation is switched off its skill is not there, and the audit skill says nothing of it.
+// SKILL.md of the audit holds the text for that; with the switch on, its last sentence on moving is replaced.
+const RELOCATION_SKILL = 'design-system-relocation';
+const AUDIT_SKILL = 'design-system-audit';
+const BY_HAND = ' For now the user moves them by hand.';
+const BY_PLAN = '\n\nThe user can move them with **Plan the move** in the report: the plugin shows a plan and moves only what the user approves, and only components on the same page as their home; for the others the plan shows what the user can do. The Penpot Wizard, the Web Projects Director and the Component Builder can ask for that plan with `plan-relocation`.';
+
+/** The SKILL.md of a built-in as the switch has it. */
+const skillText = (folder, text) => (folder === AUDIT_SKILL && relocationBuilt() ? text.replace(BY_HAND, () => BY_PLAN) : text);
 
 /** FNV-1a, 32 bit, as hex. Enough to tell two plugin builds' SKILL.md apart. */
 function fnv1a(text) {
@@ -32,8 +43,10 @@ function fnv1a(text) {
 function buildHeaders(skillMds = SKILL_MDS) {
   const headers = [];
   const broken = [];
-  for (const [globPath, text] of Object.entries(skillMds)) {
+  for (const [globPath, source] of Object.entries(skillMds)) {
     const folder = folderOf(globPath);
+    if (folder === RELOCATION_SKILL && !relocationBuilt()) continue;
+    const text = skillText(folder, source);
     const parsed = parseSkill({ 'SKILL.md': text }, { scope: 'builtin' });
     if (!parsed.ok) {
       broken.push({ folder, errors: parsed.errors });
@@ -60,16 +73,16 @@ function buildHeaders(skillMds = SKILL_MDS) {
   return { headers, broken };
 }
 
-const { headers: HEADERS, broken: BROKEN } = buildHeaders();
+let built = buildHeaders();
 
 /** @returns {object[]} built-in skill headers, sorted by name */
 export function builtinSkillHeaders() {
-  return HEADERS;
+  return built.headers;
 }
 
 /** Built-ins that failed to parse at build time (should be empty; AC-2 checks it). */
 export function brokenBuiltinSkills() {
-  return BROKEN;
+  return built.broken;
 }
 
 export function isBuiltinId(id) {
@@ -78,6 +91,12 @@ export function isBuiltinId(id) {
 
 const loaded = new Map(); // id → parsed skill
 const pending = new Map(); // id → Promise
+
+onRelocationSwitch(() => {
+  built = buildHeaders();
+  loaded.clear();
+  pending.clear();
+});
 
 /** The loaded skill (with all files), or undefined if its chunk has not been loaded. */
 export function getLoadedBuiltin(id) {
@@ -92,13 +111,14 @@ export function getLoadedBuiltin(id) {
 export function loadBuiltinSkill(id) {
   if (loaded.has(id)) return Promise.resolve(loaded.get(id));
   if (pending.has(id)) return pending.get(id);
-  const header = HEADERS.find((h) => h.id === id);
+  const header = built.headers.find((h) => h.id === id);
   const loader = header && LOADERS[`../assets/skills/${header.name}/index.js`];
   if (!loader) return Promise.reject(new Error(`Unknown built-in skill: ${id}`));
   const p = loader()
     .then((raw) => {
       const files = {};
       for (const [k, v] of Object.entries(raw)) files[k.replace(/^\.\//, '')] = v;
+      files['SKILL.md'] = skillText(header.name, files['SKILL.md']);
       const parsed = parseSkill(files, { scope: 'builtin' });
       if (!parsed.ok) throw new Error(`Built-in skill ${header.name} does not parse: ${parsed.errors.join('; ')}`);
       const skill = { ...parsed.skill, id, scope: 'builtin', hash: header.hash };

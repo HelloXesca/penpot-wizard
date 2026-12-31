@@ -15,6 +15,10 @@ import { dispatchClientQuery } from '@/plugin/dispatch'
 import { resetMove } from '@/plugin/moveHandlers'
 import { resetTurnState } from '@/plugin/api10/turnState'
 import { moveFile } from '@/plugin/__tests__/moveFixtures'
+import { setRelocationBuilt } from '@/utils/relocationSwitch'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 

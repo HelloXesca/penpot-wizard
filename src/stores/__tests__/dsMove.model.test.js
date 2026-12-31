@@ -14,6 +14,10 @@ import { moveUnit } from '../../plugin/moveKind.js'
 import { beginTurn, resetTurnState } from '../../plugin/api10/turnState.js'
 import { ClientQueryType as T, PluginMessageType } from '../../types/types.js'
 import { moveFile } from '../../plugin/__tests__/moveFixtures.js'
+import { setRelocationBuilt } from '../../utils/relocationSwitch.js'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 const sabotage = vi.hoisted(() => ({ reduce: null, plan: null, save: false }))
 vi.mock('../../utils/dsMove.js', async (original) => {

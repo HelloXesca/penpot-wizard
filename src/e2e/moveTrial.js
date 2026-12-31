@@ -2,6 +2,7 @@
 // each message and the boxes of every page before and after. The trial approves the plan itself.
 import { sendMessageToPlugin } from '@/utils/pluginUtils.js'
 import { $dsMove, __setDsMoveTransport, approve, makePlan, startRun } from '@/stores/dsMoveStore.js'
+import { relocationBuilt, setRelocationBuilt } from '@/utils/relocationSwitch.js'
 
 const trial = async (op, args = {}) => {
   const res = await sendMessageToPlugin('E2E_TRIALS', { op, ...args })
@@ -19,6 +20,19 @@ async function boxes() {
 export async function moveTrial() {
   // it approves a move by itself: refused on any file that is not a test file, before anything is read
   await trial('ds-testfile')
+  // relocation is switched off for users: on in the panel and in the plugin for this trial only
+  const wasHere = relocationBuilt()
+  const { was } = await trial('ds-move-switch', { on: true })
+  setRelocationBuilt(true)
+  try {
+    return await measured()
+  } finally {
+    setRelocationBuilt(wasHere)
+    await trial('ds-move-switch', { on: was })
+  }
+}
+
+async function measured() {
   const sent = []
   const before = await boxes()
   __setDsMoveTransport(async (type, payload) => {
