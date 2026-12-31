@@ -2,8 +2,10 @@
 // handlers and kind. Seeded walks on a fake file; MODEL_RUNS for more of them. Not followed here: the record, Finish
 // the move, Remove the copy and a unit that cannot be put back (their own tests), as the model reaches a half-done
 // unit only between pages.
+// The walks with `ways` add one step the model has not: the user takes a way out (FR-5.11), which moves the home
+// between the two pages.
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { $dsMove, approve, makePlan, startRun, stopRun, cancelPlan, __setDsMoveTransport, resetDsMoveStoreForTests } from '../dsMoveStore.js'
+import { $dsMove, approve, makePlan, startRun, stopRun, cancelPlan, takeWayOut, __setDsMoveTransport, resetDsMoveStoreForTests } from '../dsMoveStore.js'
 import { __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
 import { $streamingMessage } from '../streamingMessageStore.js'
 import { dispatchClientQuery } from '../../plugin/dispatch.js'
@@ -80,11 +82,18 @@ function world(two) {
 const inScreen = (w, c) => w.shape(c.main)?.parent.id === c.screen
 const copiesIn = (w, c) => (c.screen ? w.kids(c.screen).filter((id) => id !== c.main && w.shape(id).component?.()?.id === c.id) : [])
 
+const homeNow = (w) => JSON.parse(w.f.penpot.currentFile.getSharedPluginData('penpot-ai-wizard', 'ds.home')).home
+const pageOf = (w, id) => w.f.penpot.currentFile.pages.find((p) => p.getShapeById(id))?.id
+/** The COMPONENTS board of the second page, or null while there is none. */
+const secondBoard = (w) => w.f.penpot.currentFile.pages.find((p) => p.id === w.p2.id).root.children.find((s) => s.name === 'COMPONENTS')?.id ?? null
+
 /** The invariants of one_page_inv, read from the file and from the log of writes. */
 function broken(w, log) {
   const out = []
   const record = JSON.parse(w.record() ?? 'null')
   for (const c of w.comps) {
+    // the home of the moment: a way out changes it
+    const here = !!c.screen && pageOf(w, c.screen) === homeNow(w).pageId
     const main = w.shape(c.main)
     const whole = main && main.component?.()?.id === c.id && w.shape(c.far)?.component?.()?.id === c.id
     if (!whole) {
@@ -92,22 +101,24 @@ function broken(w, log) {
       continue
     }
     const copies = copiesIn(w, c)
-    if (c.screen && main.parent.id === w.home && !copies.length && !log.userGone.has(c.n)) out.push('no_hole')
-    if (c.here && inScreen(w, c) && copies.length) out.push('same_page_whole')
+    if (c.screen && !inScreen(w, c) && !copies.length && !log.userGone.has(c.n)) out.push('no_hole')
+    if (here && inScreen(w, c) && copies.length) out.push('same_page_whole')
     if (c.screen && inScreen(w, c) && copies.length && record?.c !== c.id) out.push('half_is_recorded')
     if (copies.length > 1 || (c.n === 4 && main.parent.id !== w.home)) out.push('idempotent')
-    if (c.screen && !c.here && (!inScreen(w, c) || copies.length || record?.c === c.id)) out.push('other_page_left')
+    if (c.screen && pageOf(w, c.main) !== pageOf(w, c.screen)) out.push('other_page_left')
+    // a unit that was moved while its page was the home's stays where it is after a way out
+    if (c.screen && !log.ways && !here && (!inScreen(w, c) || copies.length || record?.c === c.id)) out.push('other_page_left')
   }
   return [...out, ...log.oops]
 }
 
 /** One walk. Returns the first broken invariant, and notes what the walk reached. */
-async function walk(seed, reached, { approves = true, deaf = false, two = false } = {}) {
+async function walk(seed, reached, { approves = true, deaf = false, two = false, ways = false } = {}) {
   reset()
   const next = random(seed)
   const chance = (p) => next() < p
   const w = world(two)
-  const log = { oops: [], userGone: new Set() }
+  const log = { oops: [], userGone: new Set(), ways }
   let seen = new Set()
   let turn = false
   let dead = false
@@ -160,6 +171,8 @@ async function walk(seed, reached, { approves = true, deaf = false, two = false 
     const c = type === T.MOVE_UNIT ? w.comps.find((x) => x.main === payload.target.id) : null
     const name = c && w.shape(c.main)?.component?.()?.name
     const wasTurn = turn
+    // no write takes a unit to another page than its screen's
+    const across = c && pageOf(w, payload.expects.homeId) !== pageOf(w, c.screen)
     const versions = w.f.versionsRaw.length
     const reply = await dispatchClientQuery(type, payload)
     if (type === T.MOVE_BEGIN && reply.success) {
@@ -170,6 +183,8 @@ async function walk(seed, reached, { approves = true, deaf = false, two = false 
       const { fixed = [], failed: bad = [] } = reply.payload
       if (failed && (fixed.length || bad.length)) log.oops.push('stops_on_failure')
       if (fixed.length) {
+        if (across) log.oops.push('other_page_left')
+        if (ways && c.n > 1) reached.add('moved on the second page')
         if (!seen.has(`${c.id}|${name}`)) log.oops.push('writes_approved')
         if (!version) log.oops.push('version_first')
         if (wasTurn) log.oops.push('no_write_in_turn')
@@ -189,7 +204,18 @@ async function walk(seed, reached, { approves = true, deaf = false, two = false 
   __setDsMoveTransport(transport)
   __setDsHomeTransport((type, payload) => dispatchClientQuery(type, payload))
 
+  const wayOut = async () => {
+    const second = homeNow(w).pageId === w.p1.id
+    await takeWayOut({ way: 'board', pageId: second ? w.p2.id : w.p1.id, boardId: second ? secondBoard(w) : w.home })
+    if ($dsMove.get().state === 'planned') {
+      seen = new Set()
+      reached.add('planned a board to be made')
+    }
+    if (homeNow(w).pageId === w.p2.id) reached.add('home on the second page')
+  }
+
   for (let i = 0; i < STEPS; i += 1) {
+    if (ways && chance(0.12)) await wayOut()
     const at = next()
     if (at < 0.08) user.edit()
     else if (at < 0.14) user.deleteCopy()
@@ -294,6 +320,12 @@ describe('SRS-25 the model of a move on one page, on the real code', () => {
   ])('AC-1: with %s the walks break %s', async (_name, invariant, set, options) => {
     set()
     expect(await first(RUNS, options)).toBe(invariant)
+  }, 600000)
+
+  it('AC-14 (FR-5.11): the invariants hold while ways out move the home between the two pages', async () => {
+    const reached = new Set()
+    expect(await first(RUNS, { ways: true }, reached)).toBeNull()
+    expect([...reached]).toEqual(expect.arrayContaining(['planned a board to be made', 'home on the second page', 'moved on the second page', 'moved']))
   }, 600000)
 
   it('AC-1 (FR-5.7): with two units on the page a run stops at the failure', async () => {
