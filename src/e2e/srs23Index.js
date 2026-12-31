@@ -470,9 +470,7 @@ function answerCard(request, answer) {
 }
 
 const card = (ctx) =>
-  built(
-    ctx,
-    async (kit, tools) => {
+  built(ctx, async (kit, tools) => {
     const create = ctx.runTool ?? (await appCreateComponent());
     const reader = createLiveReader({ send: ctx.send });
     const components = async () => (await reader.read(reader.refs()[0])).assets.components.length;
@@ -492,21 +490,20 @@ const card = (ctx) =>
       kit.hold();
       kit.index.markDirty('project', 'check');
       const search = await tools.glob({ pattern: '/project/**' });
-      // held until the card is answered: the tool waits for this index before it asks
+      kit.release();
       const before = await components();
       let done = null;
       const running = create({ shapeIds: [shapeId], name: `${MARKER_PREFIX}card` }, { abortSignal: stop.signal }).then((out) => {
         done = out;
       });
       const pending = () => $pendingApprovals.get().find((r) => r.toolId === 'create-component');
-      await until(ctx, () => done || pending(), 20000);
+      await until(ctx, () => done || pending(), 10000);
       const request = pending();
       if (request) {
         await pause(POLL_MS); // the card renders
         inPage = answerCard(request, answer) && inPage;
       }
       await running;
-      kit.release();
       const { componentId, mainInstanceId } = done?.payload ?? {};
       if (componentId) made.components.push(componentId);
       // Penpot may wrap the shape in a new board: that is what stays on the page.
@@ -538,9 +535,6 @@ const card = (ctx) =>
       for (const shapeId of made.shapes) await ctx.send(ctx.ClientQueryType.DELETE_SHAPE, { pageId, shapeId });
       chats.forEach(deleteConversationMetadata);
     }
-    },
-    // the tool waits this long for the held index before it asks
-    { limits: { waitMs: WAIT_LIMIT_MS } }
-  );
+  });
 
 export const indexChecks = Object.freeze({ gate, firstBuild, searchTime, memory, summary, write, kinds, lateChange, wait, lists, readOnly, card });

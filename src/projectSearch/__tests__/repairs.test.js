@@ -5,8 +5,11 @@ import { createSkillFsTools } from '@/assets/tools/skillFsTools.js'
 import { literalRunner } from '@/skills/grepRunner.js'
 import {
   handleReadProjectAssets, markScriptWrite, noteProjectWrite, setWriteNotifier,
+  SCRIPT_WRITE_MAX_MS, TOOL_WRITE_MAX_MS,
 } from '@/plugin/projectAssets'
 import { runGated } from '@/plugin/api10/gate'
+import { MAX_LIMIT } from '@/plugin/script/scriptRunner'
+import { handleGetAvailableLibraries } from '@/plugin/api10/library'
 import { versionHandlers } from '@/plugin/api10/versions'
 import { API10_QUERY_TYPES as Q } from '@/plugin/api10/queryTypes'
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
@@ -264,31 +267,93 @@ describe('SRS-23 FR-4.2 and the content note', () => {
 })
 
 describe('SRS-23 FR-2.12: several searches in one turn', () => {
-  it('SRS-23 FR-2.12 a later search that is clean does not hide a source still being indexed', async () => {
-    const reader = fakeReader()
-    const k = await ready({ reader })
+  const file = { key: 'project', root: '/project' }
+  const library = { key: 'l1', root: '/libraries/Kit' }
+  const partial = { dirty: [{ source: '/project', name: 'this file', state: 'may be out of date' }] }
+  const clean = { dirty: [] }
+
+  it('SRS-23 FR-2.12 only a clean search of the same source clears it; an index update does not', async () => {
+    const k = await ready()
     k.index.markDirty()
     await k.glob({ pattern: '/project/**' })
-    await k.glob({ pattern: '/skills/**' }) // another agent's search that is clean
+    await k.glob({ pattern: '/skills/**' })
     await k.grep({ pattern: 'x', path: '/nowhere' })
     expect(card()).toBe(true)
-    expect(lastSearch().dirty).toEqual([expect.objectContaining({ source: '/project' })])
     await k.index.updateStart('project')
+    expect(card()).toBe(true) // the search that was made is still the partial one
+    await k.glob({ pattern: '/project/**' })
     expect(card()).toBe(false)
+  })
+
+  it('SRS-23 FR-2.12 writes after a clean search never make the card due', async () => {
+    const k = await ready()
+    await k.glob({ pattern: '/project/**' })
     k.index.markDirty()
-    expect(card()).toBe(true)
+    expect(card()).toBe(false)
+  })
+
+  it('SRS-23 FR-2.12 a clean search of another source changes nothing', () => {
+    noteSearch(partial, { sources: [file] })
+    noteSearch(clean, { sources: [library] })
+    noteSearch(clean, { sources: [] })
+    expect(lastSearch().dirty.map((d) => d.source)).toEqual(['/project'])
     beginSearchTurn('c1')
     expect(lastSearch()).toBeNull()
   })
 
-  it('SRS-23 FR-2.12 a search of other sources does not replace the ones searched before', () => {
-    const file = { key: 'project', kind: 'file', id: 'f', root: '/project', name: '' }
-    const library = { key: 'l1', kind: 'library', id: 'l1', root: '/libraries/Kit', name: 'Kit' }
-    const state = { sources: { project: { dirty: true, phase: 'stale' }, l1: { dirty: false, phase: 'clean' } }, lists: { phase: 'read', connected: [], notConnected: [] } }
-    const view = () => ({ state, sources: [file, library] })
-    noteSearch({}, { sources: [file], view })
-    noteSearch({}, { sources: [library], view }) // another sub-agent, clean
-    expect(lastSearch().dirty.map((d) => d.source)).toEqual(['/project'])
-    expect(card()).toBe(true)
+  // The accepted gap (SRS-23 FR-2.12): two sub-agents on one source, the later clean one wins.
+  it('SRS-23 FR-2.12 a later clean search of the same source clears it, also of another agent', () => {
+    noteSearch(partial, { sources: [file] })
+    noteSearch(clean, { sources: [file] })
+    expect(card()).toBe(false)
+  })
+})
+
+describe('SRS-23 FR-3.3: an empty design folder', () => {
+  it.each([false, true])('SRS-23 FR-3.3 grep of a folder with nothing in it has its status and is remembered (dirty: %s)', async (dirty) => {
+    const k = await ready()
+    if (dirty) k.index.markDirty()
+    const out = await k.grep({ pattern: 'x', path: '/project/colors' })
+    expect(out.payload.status).toBe(dirty ? 'partial' : 'complete')
+    expect(out.payload.results).toEqual([])
+    expect(out.payload.searched.map((s) => s.source)).toEqual(['/project'])
+    expect(out.message).not.toContain('nothing was searched')
+    expect(card()).toBe(dirty)
+    expect(lastSearch()).not.toBeNull()
+  })
+})
+
+describe('SRS-23 FR-2.4: a write that never ends', () => {
+  it.each([
+    ['a tool write', TOOL_WRITE_MAX_MS, (hold) => runGated('X', {}, hold, { pageWrite: true, undo: true })],
+    ['a script run', SCRIPT_WRITE_MAX_MS, (hold) => markScriptWrite('SCRIPT_RUN', hold)],
+  ])('SRS-23 FR-2.4 %s is not counted after its longest time, and its late end still marks', async (_name, max, start) => {
+    const { told } = fakePlugin()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    let end
+    const running = start(() => new Promise((resolve) => { end = () => resolve({ success: true }) }))
+    await Promise.resolve()
+    clock.mockReturnValue(1000 + max - 1)
+    expect(writing()).toBe(true)
+    clock.mockReturnValue(1000 + max)
+    expect(handleReadProjectAssets({}).payload.writing).toBe(false)
+    told.mockClear()
+    end()
+    await running
+    expect(told).toHaveBeenCalledTimes(1)
+    clock.mockRestore()
+  })
+
+  it('SRS-23 FR-2.4 the script time covers the largest limits and waits', () => {
+    expect(SCRIPT_WRITE_MAX_MS).toBeGreaterThanOrEqual(MAX_LIMIT.timeoutMs + MAX_LIMIT.layoutWaitMs + MAX_LIMIT.saveWaitMs + 5000)
+  })
+})
+
+describe('SRS-23 FR-2.10: a list of connected libraries that Penpot does not give', () => {
+  it('SRS-23 FR-2.10 is a failed read, not an empty list', async () => {
+    const { fake } = fakePlugin()
+    Object.defineProperty(fake.penpot.library, 'connected', { get: () => null, configurable: true })
+    const out = await handleGetAvailableLibraries({})
+    expect(out.success).toBe(false)
   })
 })

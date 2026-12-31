@@ -15,9 +15,9 @@
 //      read in separate lists (FR-2.2, FR-2.6).
 //   W  writes: a long write or script marks the file when it begins and when it ends, and changes it in
 //      between. A read made while it runs does not leave the file clean (FR-2.4).
-//   C  create: an agent creates an asset in the file. While any source that a search of this turn
-//      reached is out of date, the user is asked first: create, do not create, or create and do not
-//      ask again in this chat (FR-2.12). A later search of the turn does not take a source away.
+//   C  create: an agent creates an asset in the file. When the latest search of this turn that reached a
+//      source found it out of date, the user is asked first: create, do not create, or create and do
+//      not ask again in this chat (FR-2.12, D-8). Only a later clean search of that source takes it away.
 //   K  skills: a search returns only the skills owned by the agent that asks (FR-3.1).
 //
 // The G_* vals are guards. All are true in the product model. Flipping one to false in a scratch
@@ -42,7 +42,7 @@ module srs23_project_search {
   val G_REASONS      = true // FR-2.6: out-of-date sources and unconnected libraries are listed apart -> reasons_exact
   val G_LATE_CHANGE  = true // FR-2.5: an update does not clear a flag set after it started -> clean_means_fresh
   val G_UNREAD       = true // FR-2.2 (P-1): a search with a connected library that is not read is partial -> unread_flagged
-  val G_ASK          = true // FR-2.12: creating while a searched source is out of date needs the user's answer -> no_silent_create
+  val G_ASK          = true // FR-2.12: creating after the latest search of a source found it out of date needs the user's answer -> no_silent_create
   val G_RUNNING      = true // FR-2.4: a read made while a write runs does not leave the file clean -> clean_means_fresh
 
   pure val FILE = 0
@@ -76,7 +76,7 @@ module srs23_project_search {
   var readable: Set[int]         // the sources the plugin reads; fixed for a run
   var lastUnread: Set[int]       // connected libraries the last answer names as not searched
   var trueUnread: Set[int]       // ghost: connected libraries that were not read at search time
-  var turnSearched: Set[int]     // the sources that the searches of this turn reached
+  var turnDirty: Set[int]        // sources that the latest search of this turn to reach them found out of date
   var writing: bool              // a long write of the file is running
   var readWhileWriting: bool     // the running update of the file read it while a write ran
   var noAsk: bool                // the user chose "do not ask again" in this chat
@@ -97,7 +97,7 @@ module srs23_project_search {
     readWhileWriting' = false,
     lastUnread' = Set(),
     trueUnread' = Set(),
-    turnSearched' = Set(),
+    turnDirty' = Set(),
     noAsk' = false,
     silentCreate' = false,
     cardShown' = false,
@@ -144,7 +144,7 @@ module srs23_project_search {
     trueUnread' = trueUnread,
   }
   action keepCard = all {
-    turnSearched' = turnSearched,
+    turnDirty' = turnDirty,
     noAsk' = noAsk,
     silentCreate' = silentCreate,
     cardShown' = cardShown,
@@ -342,7 +342,7 @@ module srs23_project_search {
       trueUnread' = unread,
       lastAgent' = a,
       lastSkills' = SKILLS.filter(k => not(G_SKILL_FILTER) or owner(k) == a),
-      turnSearched' = turnSearched.union(searched),
+      turnDirty' = turnDirty.exclude(searched).union(outdated),
       noAsk' = noAsk,
       silentCreate' = silentCreate,
       cardShown' = cardShown,
@@ -358,7 +358,7 @@ module srs23_project_search {
 
   // C: a new turn has no search yet; a new chat asks again.
   action turnStart = all {
-    turnSearched' = Set(),
+    turnDirty' = Set(),
     noAsk' = noAsk,
     silentCreate' = silentCreate,
     cardShown' = cardShown,
@@ -372,7 +372,7 @@ module srs23_project_search {
   }
 
   action newChat = all {
-    turnSearched' = Set(),
+    turnDirty' = Set(),
     noAsk' = false,
     silentCreate' = silentCreate,
     cardShown' = cardShown,
@@ -387,7 +387,7 @@ module srs23_project_search {
 
   // C: an agent asks to create item i in the file; `answer` is what the user says if asked.
   action create(i: int, answer: str): bool = {
-    val indexing = turnSearched.exists(s => dirty.get(s))
+    val indexing = turnDirty != Set()
     val needed = indexing and not(noAsk)
     val asked = G_ASK and needed
     val creates = not(asked and answer == "decline")
@@ -399,7 +399,7 @@ module srs23_project_search {
       noAsk' = (noAsk or (asked and answer == "always")),
       silentCreate' = (silentCreate or (needed and not(asked) and creates)),
       skippedCard' = (skippedCard or (indexing and noAsk)),
-      turnSearched' = turnSearched,
+      turnDirty' = turnDirty,
       readable' = readable,
       content' = if (creates) content.set(FILE, content.get(FILE).union(Set(i))) else content,
       dirty' = if (creates) dirty.set(FILE, true) else dirty,
@@ -438,7 +438,7 @@ module srs23_project_search {
   // Any answer that left a connected library unread says so (FR-2.2, P-1).
   val unread_flagged = trueUnread == Set() or lastStatus == "partial"
 
-  // Nothing is created without the question while a source searched in this turn is out of date (FR-2.12).
+  // Nothing is created without the question when the latest search of a source found it out of date (FR-2.12).
   val no_silent_create = not(silentCreate)
 
   // A search returns only the asking agent's skills (FR-3.1).

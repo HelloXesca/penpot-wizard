@@ -113,14 +113,6 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
   /** Nothing has this path: no status, so it passes neither for "complete" nor for a search of the file. */
   const reachedNothing = (listKey, payload, asked) =>
     ok(`${NOTHING_MATCHES_PATH} ${rootHint(asked) || DESIGN_ROOTS}`, { ...payload, [listKey]: [], searched: [] });
-  /** What the card remembers of a search: the sources reached, read again when a creation is asked for. */
-  const note = (status, reached) =>
-    noteSearch(status, {
-      sources: reached,
-      ...(provider.view ? { view: () => provider.view() } : {}),
-      ...(provider.waitForFresh ? { waitForFresh: (signal) => provider.waitForFresh(undefined, signal) } : {}),
-    });
-
   const noLibraries = (loaded, roots, payload) =>
     roots.includes('/libraries') && !loaded.tree.sources.some((s) => s.kind === 'library')
       ? fail(LIBRARIES_REFUSED, { ...payload, unavailable: '/libraries', searched: [] })
@@ -251,7 +243,7 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
     }
     const { status, stale, missing, reached } = judge(loaded, sources, (root) => canReach(absolute, root));
     if (!sources.length && !missing) return reachedNothing('paths', { pattern }, absolute);
-    if (reached.length) note(status, reached);
+    if (reached.length) noteSearch(status, { sources: reached });
     return answer({
       listKey: 'paths',
       payload: { pattern },
@@ -344,11 +336,11 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
       sources.push(SKILLS);
     }
     const { status, stale, missing, reached } = judge(loaded, sources, inRange);
-    if (!files.length && !missing) return reachedNothing('results', { pattern, outputMode }, path ?? fileGlob);
+    if (!sources.length && !missing) return reachedNothing('results', { pattern, outputMode }, path ?? fileGlob);
     const r = await searchFiles(files, { pattern, ignoreCase, outputMode, context, limit });
     if (signal?.aborted) return fail(STOPPED, { pattern });
     if (!r.ok) return fail(r.error, { pattern });
-    if (reached.length) note(status, reached);
+    if (reached.length) noteSearch(status, { sources: reached });
     const groupOf = new Map(files.map((f) => [f.path, f.group]));
     const unit = outputMode === 'content' ? ['matching line', 'matching lines'] : ['result', 'results'];
     return answer({
@@ -364,7 +356,7 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
       totals: r.totals ?? {},
       keyOf: (x) => groupOf.get(x.path),
       sources,
-      nothing: files.length ? null : NOTHING_INDEXED,
+      nothing: sources.length ? null : NOTHING_INDEXED,
       found: (n) => ` ${unit[n === 1 ? 0 : 1]}`,
       none: 'No matches',
       advice: 'Use a smaller limit, a path or a more specific pattern.',

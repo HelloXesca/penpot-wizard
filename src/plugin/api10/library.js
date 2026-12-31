@@ -233,6 +233,8 @@ const describeCounts = (counts, noun) => ['created', 'updated', 'reused']
 export async function handleGetAvailableLibraries(payload) {
   const lib = pp()?.library;
   const own = lib?.local?.id;
+  // No list is a failed read, not a file without libraries (SRS-23 FR-2.10).
+  if (!lib?.connected) return fail('Penpot did not give the list of connected libraries, so no list is returned. Try again.');
   const available = new Map(Array.from((await lib.availableLibraries()) ?? []).map((l) => [l.id, l]));
   const count = (l, key) => {
     try {

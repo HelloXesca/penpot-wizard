@@ -3,7 +3,8 @@
 // status (answerStatus) and the real glob tool over two agents' skills. After every step it checks
 // the invariants of the model against a reference kept from the fake content, not from the index:
 //   clean_means_fresh, complete_is_fresh, unsearched_flagged, unread_flagged, reasons_exact,
-//   skills_private, no_silent_create (the card is due while a source searched in this turn is out of date).
+//   skills_private, no_silent_create (the card is due when the latest search of this turn that reached a
+//   source found it out of date).
 // Long writes (marked at their start and end only) run over reads.
 // Covers FR-2.1, FR-2.2, FR-2.4, FR-2.5 (late changes), FR-2.6, FR-2.12 (the decision), FR-3.1 and the
 // unconnected-library part of FR-3.2.
@@ -131,8 +132,8 @@ async function runOnce(seed) {
 
   let chat = 1
   let noAsk = false
-  const searchedInTurn = new Set()
-  const indexing = () => [...searchedInTurn].some((k) => ref[k].dirty)
+  const foundDirty = new Set()
+  const indexing = () => foundDirty.size > 0
   beginSearchTurn(chat)
 
   const search = async (agent) => {
@@ -162,7 +163,10 @@ async function runOnce(seed) {
     }
     expect(paths.filter((x) => x.startsWith('/skills/')), `skills_private ${where()}`).toEqual([`/skills/skill-${agent}/SKILL.md`])
 
-    for (const k of searched) if (k === 'project' || ref[k].indexed) searchedInTurn.add(k)
+    for (const k of searched) {
+      if (outdated.includes(k)) foundDirty.add(k)
+      else if (k === 'project' || ref[k].indexed) foundDirty.delete(k)
+    }
     if (outdated.length && !notConnected.length && !unread.length) witness.dirtyOnly += 1
     if (!outdated.length && notConnected.length && !unread.length) witness.unconnectedOnly += 1
     if (!outdated.length && !notConnected.length && unread.length) witness.unreadOnly += 1
@@ -201,8 +205,8 @@ async function runOnce(seed) {
     ]),
     ['search', () => search(r.pick(AGENTS))],
     ['search', () => search(r.pick(AGENTS))],
-    ['turnStart', () => { beginSearchTurn(chat); searchedInTurn.clear() }],
-    ['newChat', () => { chat += 1; beginSearchTurn(chat); noAsk = false; searchedInTurn.clear() }],
+    ['turnStart', () => { beginSearchTurn(chat); foundDirty.clear() }],
+    ['newChat', () => { chat += 1; beginSearchTurn(chat); noAsk = false; foundDirty.clear() }],
     ['create', () => create(r.pick(ITEMS), r.pick(['create', 'decline', 'always']))],
     ['create', () => create(r.pick(ITEMS), r.pick(['create', 'decline', 'always']))],
   ]

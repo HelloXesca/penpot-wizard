@@ -79,7 +79,7 @@ export async function runGated(type, payload, handler, meta = {}) {
   const grouping = !!meta.undo && !outerUndoOpen() && typeof history?.undoBlockBegin === 'function';
   // SRS-23 FR-2.4: every write marks the project index, and counts as running until its handler ends.
   const writes = !!(meta.undo || meta.pageWrite || meta.destructive);
-  if (writes) beginProjectWrite();
+  const write = writes ? beginProjectWrite() : null;
   let blockId;
   let result;
   try {
@@ -88,7 +88,7 @@ export async function runGated(type, payload, handler, meta = {}) {
   } catch (err) {
     result = fail(errorText(err));
   } finally {
-    if (writes) endProjectWrite(meta.projectLists);
+    if (writes) endProjectWrite(write, meta.projectLists);
     if (grouping) {
       try {
         history.undoBlockFinish(blockId);

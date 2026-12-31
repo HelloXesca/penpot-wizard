@@ -7,7 +7,7 @@ import { requestApproval } from '@/stores/approvalStore';
 import { getCreateWithoutAsking, setCreateWithoutAsking } from '@/stores/conversationsMetadataStore';
 import { stripInvisible } from '@/skills/text';
 import { isIndexing, WORDS } from './status.js';
-import { lastSearch, turnConversationId, waitForSearched } from './turn.js';
+import { lastSearch, turnConversationId } from './turn.js';
 import { CARD_TEXTS } from './uiTexts.js';
 
 export const CREATE_ASSET_TOOL_IDS = new Set([
@@ -84,15 +84,7 @@ export function withCreateCheck(toolId, execute) {
   if (!CREATE_ASSET_TOOL_IDS.has(toolId)) return execute;
   return async (input, options) => {
     const conversationId = turnConversationId();
-    const noAsk = getCreateWithoutAsking(conversationId);
-    let last = lastSearch();
-    if (needsCreateCard({ toolId, last, noAsk })) {
-      // What made a source out of date is often the agent's own last write: give the index the time
-      // of waitForFresh first, and ask only about what is still out of date then.
-      await waitForSearched(options?.abortSignal);
-      if (options?.abortSignal?.aborted) return declined();
-      last = lastSearch();
-    }
+    const last = lastSearch();
     if (needsCreateCard({ toolId, last, noAsk: getCreateWithoutAsking(conversationId) })) {
       const answer = await requestApproval({
         toolId,

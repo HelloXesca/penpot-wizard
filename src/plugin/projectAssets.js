@@ -10,13 +10,23 @@ export const MAX_ITEMS_PER_PART = 20000;
 let notify = null;
 let sent = false;
 // Writes that have begun and not ended. A read made meanwhile says so (`writing`), and the panel then
-// keeps the file out of date until the message at the end brings a new read.
-let running = 0;
+// keeps the file out of date until the message at the end brings a new read. A write that never ends is
+// not counted after its longest time, so it cannot leave the file out of date until a reload.
+export const TOOL_WRITE_MAX_MS = 60000;
+// The largest script limits and waits of scriptRunner.js: layout wait 60 s, the script 600 s, calls
+// still in flight 2 s, second layout wait 3 s, save wait 120 s.
+export const SCRIPT_WRITE_MAX_MS = 785000;
+const running = new Set();
+const isWriting = () => {
+  const now = Date.now();
+  for (const write of running) if (now - write.start >= write.maxMs) running.delete(write);
+  return running.size > 0;
+};
 
 export function setWriteNotifier(fn) {
   notify = fn;
   sent = false;
-  running = 0;
+  running.clear();
 }
 
 /** With `lists`, a library was connected: that message is always sent. It never throws. */
@@ -30,13 +40,17 @@ export function noteProjectWrite(lists = false) {
   }
 }
 
-export function beginProjectWrite() {
-  running += 1;
+/** @returns the write, to give to endProjectWrite */
+export function beginProjectWrite(maxMs = TOOL_WRITE_MAX_MS) {
+  const write = { start: Date.now(), maxMs };
+  running.add(write);
   noteProjectWrite();
+  return write;
 }
 
-export function endProjectWrite(lists = false) {
-  running = Math.max(0, running - 1);
+/** Also marks when the write was no longer counted: a late end still makes the file out of date. */
+export function endProjectWrite(write, lists = false) {
+  running.delete(write);
   noteProjectWrite(lists);
 }
 
@@ -49,12 +63,12 @@ export function endProjectWrite(lists = false) {
 export async function markScriptWrite(type, handle) {
   const run = type === 'SCRIPT_RUN';
   const mark = type === 'SCRIPT_BEGIN' || type === 'SCRIPT_END';
-  if (run) beginProjectWrite();
+  const write = run ? beginProjectWrite(SCRIPT_WRITE_MAX_MS) : null;
   if (mark) noteProjectWrite();
   try {
     return await handle();
   } finally {
-    if (run) endProjectWrite();
+    if (run) endProjectWrite(write);
     if (mark) noteProjectWrite();
   }
 }
@@ -171,7 +185,7 @@ export function handleReadProjectAssets(payload, pp = globalThis.penpot) {
   const truncated = [];
   // Read before the content, so a change made meanwhile shows as a newer number (FR-2.9).
   const info = file ? { id: file.id, name: text(file.name), revn: file.revn } : { id: '', name: '', revn: null };
-  const writing = running > 0;
+  const writing = isWriting();
   if (payload?.only === 'revn') return { success: true, message: 'Project revision read', payload: { file: info, writing } };
   for (const [part, read] of Object.entries(READERS)) {
     try {
