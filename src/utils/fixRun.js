@@ -265,7 +265,7 @@ export function runFix({ shapeIds, rules = DEFAULT_RULE_IDS, skipKeys = new Set(
 }
 
 /**
- * FR-10: one small edit by goal. The whole page is read: the values come from the design. `veto(tree, picked)` may name
+ * FR-10: one small edit by goal. The whole page is read: the values come from the design. `veto(tree, picked, locked)` may name
  * why the picked edit is not to be written (SRS-34 FR-11).
  */
 export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, line = null, veto, rules = DEFAULT_RULE_IDS, skipKeys = new Set(), signal, fromPanel = false }, { send = sendMessageToPlugin, now, runId, planOptions } = {}) {
@@ -277,7 +277,7 @@ export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, l
       const found = picked.regions.flatMap((r) => r.findings);
       const issues = picked.regions.flatMap((r) => r.issues);
       const { edit: change, name, container, skipped } = picked;
-      const refused = picked.writes.length ? veto?.(page.tree, picked) : null;
+      const refused = picked.writes.length ? veto?.(page.tree, picked, locked) : null;
       return {
         writes: refused ? [] : picked.writes, expects: picked.expects, near: picked.near, why: refused ?? picked.why, base: picked.base, score: picked.score,
         found, issues, left: found.map((f) => ({ ...f, why: 'not-tried' })),

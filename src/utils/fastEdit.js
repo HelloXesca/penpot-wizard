@@ -162,6 +162,9 @@ function partOfAll(idx, id, written, done = () => false) {
   return (parent?.children ?? []).some((c) => c !== node && !c.hidden && sameKind(c, node) && !written.has(c.id) && !done(c));
 }
 
+/** A shape `alikeOf` matches that may not be written would be left out of "all" without a word: the edit is not made. */
+const protectedMatch = (idx, id, keys, locked) => alikeOf(idx, id).some((n) => protectedWhy({ ...keys, id: n.id }, idx, locked));
+
 const LINE_AT = {
   left: (n) => n.x, centre: (n) => n.x + n.width / 2, right: (n) => n.x + n.width, top: (n) => n.y, bottom: (n) => n.y + n.height,
 };
@@ -182,9 +185,10 @@ function otherLine(idx, write, edge) {
  * Why the edit picked by runAdjust is not to be written, else null. An edit of several selected shapes is all or
  * nothing, as for a colour. With one shape lined up, the edge must have one line only.
  */
-export const vetoOf = ({ ids, alike, edge }) => (tree, picked) => {
+export const vetoOf = ({ ids, alike, edge }) => (tree, picked, locked) => {
   if (picked.skipped?.length) return picked.skipped[0].why;
   const idx = indexTree(tree);
+  if (alike && protectedMatch(idx, ids[0], picked.writes.find((w) => w.id === ids[0]), locked)) return 'protected';
   if (alike && partOfAll(idx, ids[0], new Set(picked.writes.map((w) => w.id)))) return 'alike';
   if (edge && ids.length === 1 && otherLine(idx, picked.writes[0], edge)) return 'edge';
   return null;
@@ -236,6 +240,7 @@ export function colourPlan(page, { ids, alike = false, colour, locked = new Set(
   if (!ids.length || !ids.every(may)) return plan([], 'protected');
   const all = new Set(ids);
   if (alike && ids.length === 1) {
+    if (protectedMatch(idx, ids[0], { fill: to }, locked)) return plan([], 'protected');
     const same = fillOf(idx.get(ids[0]).node);
     for (const n of alikeOf(idx, ids[0])) if (fillOf(n) === same && may(n.id)) all.add(n.id);
   }

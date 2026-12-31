@@ -20,12 +20,12 @@ The last column is a range because code now leaves to the agent an "all alike" t
 
 SRS-34 §6.2.1 also reports 26 of 26 for Jev on the address the plugin uses. Those answers cannot be scored again: the later run on the `v1` address was saved under the same file name and replaced them.
 
-With 28 of 28 right, the true share is above about 90% with 95% confidence; it does not prove 95%.
+With 28 of 28 understood, the true share is above about 90% with 95% confidence; it does not prove 95%.
 
 Limits of the built code, known and not covered:
 
 - "All alike" looks for other shapes to leave as they are only among the siblings of the named shape. A repeated shape elsewhere that differs a little (a wider label in one card) is missed and the rest are still changed.
-- "Left" and the other edges mean the line of one neighbour within 24 px, or of the parent. With several shapes selected the line is picked by the smallest change, which may not be the leftmost.
+- "Left", "right", "top" and "bottom" mean the line of one neighbour within 24 px; only "centre" can also use the parent. So with a neighbour 10 px away and the board's edge 50 px away, "left" takes the neighbour. When the parent's edge is as near or within 24 px, the message goes to the agent. With several shapes selected the line is picked by the smallest change, which may not be the leftmost.
 - "Centre" means the horizontal centre only.
 
 Not measured by S-6: the built plugin in Penpot, and a colour list made from the design (most colours without a name; S-6 had 5 named colours per screen).
@@ -40,6 +40,7 @@ Not measured by S-6: the built plugin in Penpot, and a colour list made from the
    - What makes a colour edit "better" (FR-9.6), and which colours are "of the design"? Built: kept when the real page has no more layout errors and warnings and the colour reads back; offered are up to 12 solid colours of the board and up to 30 named library colours.
    - Several selected shapes: FR-11.3 has one shape question. Built: the edit runs on the selected shapes, and the shape named must be one of them.
    - A message that starts a command (`/name`) goes to the agent. Is that right?
+   - Should "all alike" include shapes side by side in one parent? Today it does not, so such a message goes to the agent.
 
 AC-26 asks that at least 95% of the edits that Fast edits **carries out** are right, by **your** labels. Your marks check what was understood; the edits themselves still have to be made on real designs and looked at before AC-26 can be claimed.
 

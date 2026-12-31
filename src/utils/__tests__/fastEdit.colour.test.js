@@ -65,9 +65,13 @@ describe('SRS-34 AC-25 a colour edit', () => {
     expect(w.sent.map((s) => s.type)).toEqual([T.LINT_DESIGN])
   })
 
-  it('SRS-34 AC-25: all alike takes only those with the same colour that may be written', async () => {
+  it('SRS-34 AC-25: all alike takes only those with the same colour, and nothing when one may not be written', async () => {
     const row = (id, y, extra) => board(`k${id}`, 0, y, 200, 60, [text(id, 10, y + 10, 100, 20, { fills: [solid('#111111')], ...extra })], { name: `k${id}` })
-    const w = world(page([board('S', 0, 0, 400, 800, [row('a', 0), row('b', 100), row('c', 200, { fills: [solid('#333333')] }), row('d', 300, { tokens: ['fill'] })], { name: 'Home' })]))
+    const screen = (...more) => page([board('S', 0, 0, 400, 800, [row('a', 0), row('b', 100), row('c', 200, { fills: [solid('#333333')] }), ...more], { name: 'Home' })])
+    const linked = world(screen(row('d', 300, { tokens: ['fill'] })))
+    expect(await run(linked, ['a'], { alike: true })).toMatchObject({ status: 'unchanged', why: 'protected' })
+    expect(linked.sent.map((s) => s.type)).toEqual([T.LINT_DESIGN])
+    const w = world(screen())
     const result = await run(w, ['a'], { alike: true })
     expect(result.status).toBe('applied')
     expect(w.sent.find((s) => s.type === T.PLAN_WRITE).payload.shapeIds.sort()).toEqual(['a', 'b'])

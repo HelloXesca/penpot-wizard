@@ -300,3 +300,30 @@ describe('SRS-34 AC-25 other edits that would be done in part', () => {
     expect(findNode(w.tree, 'a').fontSize).toBe(24)
   })
 })
+
+describe('SRS-34 AC-25 "all alike" with a protected match', () => {
+  it('SRS-34 AC-25: a match linked to a token: nothing written, for a size as for a colour', async () => {
+    for (const over of [{}, COLOUR]) {
+      const got = await about(home(card(0), card(1), card(2, { tokens: ['fill'] })), over)
+      expect(got.out).toEqual(refused('protected'))
+      expect(got.written).toEqual([])
+    }
+  })
+
+  it('SRS-34 AC-25: a match the plugin finds locked: no second write', async () => {
+    for (const over of [{}, COLOUR]) {
+      const w = world({ start: home(card(0), card(1), card(2)) })
+      const send = w.send
+      w.send = async (type, payload) => (type === T.PLAN_WRITE
+        ? (w.sent.push({ type, payload }), { success: true, payload: { status: 'refused', locked: ['t2'], changed: [] } })
+        : send(type, payload))
+      const fetch = (url, init) => {
+        const list = JSON.parse(init.body).questions.find((q) => q.name === 'shape').choices
+        return reply({ shape: list.find((c) => c.description.startsWith('t0 (')).value, ...over }).text()
+          .then((t) => new Response(t.replace('"name":"alike","type":"predicate","probability":0', '"name":"alike","type":"predicate","probability":1')))
+      }
+      expect(await ask(deps(w, fetch), { selection: select('t0') })).toEqual(refused('protected'))
+      expect(w.writes()).toHaveLength(1)
+    }
+  })
+})
