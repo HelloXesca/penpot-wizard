@@ -8,7 +8,7 @@ _p=print
 def print(*a):
     if not J:_p(*a)
 T=d.datetime;f=T.fromisoformat
-j=json.load(open(PROGRESS));P=j['parts'];fin={'merged','done','switched-off','left-out'};LIMIT=2
+j=json.load(open(PROGRESS));P=j['parts'];fin={'merged','done','switched-off','left-out'};LIMIT=off.BIG_LIMIT
 EST={x['id']:x['hours'] for x in j['stages']}
 NAME={x['id']:x['name'] for x in j['stages']}
 n=T.now()
@@ -24,8 +24,11 @@ def outcome(p):
     if not r['ok']:t+=f" ({p['status'].replace('-',' ')}"+(f", {r['note'][0].lower()+r['note'][1:]}" if r['note'] else '')+')'
     return f"{p['id']} {p['name']}: {t}"
 def reps(p):
-    k=p.get('rounds') or 0
-    return f", {k} repair round{'s' if k>1 else ''}"+(f' (limit {LIMIT})' if k>LIMIT else '') if k else ''
+    s,b,u=off.repairs(p);k=s+b+(u or 0)
+    if not k:return ''
+    w=[f'{s} small']*bool(s)+[f'{b} big'+(f', over the limit of {LIMIT}' if b>LIMIT else '')]*bool(b)+[f'{u} with kind not recorded' if s+b else 'kind not recorded']*bool(u)
+    if u is None:return f", {', '.join(w)} recorded, earlier repairs not counted"
+    return f", {k} repair{'s' if k>1 else ''} ({', '.join(w)})"
 F=sum(p['status'] in fin for p in P)
 print(f"Now {when(n)}. Finished {F} of {len(P)} parts"+(f": {F-bad(P)} successful, {bad(P)} not working" if bad(P) else ', all successful' if F else '')+".\n")
 print('| Stage | Finished | Time running | Estimated finish | Comments |\n|---|---|---|---|---|')
@@ -48,13 +51,14 @@ for s in EST:
             com='; '.join(f"{p['id']} {p['name']}: {p['status']}"+(f" ({p['note']})" if p['note'] else '')+reps(p) for p in act if p['status'] not in fin) or 'Between parts'
         else:run='-';e=prev+h*pace;com='Waiting'
         prev=max(prev,e);eta='~'+when(e)
-    rows.append({'id':s,'name':NAME[s],'finished':len(done),'not_working':bad(q),'total':len(q),'state':'finished' if q and len(done)==len(q) else 'running' if act else 'waiting','running':run,'eta':when(b if q and len(done)==len(q) else e),'parts':[{**p,'result':R[p['id']],'rounds':p.get('rounds'),'running':dur(st(p),f(p['finished']) if p.get('finished') else f(p['updated']) if p['status'] in fin else n) if p['status']!='waiting' else ''} for p in q]})
+    rows.append({'id':s,'name':NAME[s],'finished':len(done),'not_working':bad(q),'total':len(q),'state':'finished' if q and len(done)==len(q) else 'running' if act else 'waiting','running':run,'eta':when(b if q and len(done)==len(q) else e),'parts':[{**p,'result':R[p['id']],'rounds':p.get('rounds'),**dict(zip(('small','big','no_kind'),off.repairs(p))),'running':dur(st(p),f(p['finished']) if p.get('finished') else f(p['updated']) if p['status'] in fin else n) if p['status']!='waiting' else ''} for p in q]})
     print(f"| {s}. {NAME[s]} | {len(done)} of {len(q)}{nw(q)} | {run} | {eta} | {com} |")
 print(f"| **Total** | **{sum(p['status'] in fin for p in P)} of {len(P)}{nw(P)}** | **{dur(f(j['started']),n)}** | **~{when(prev)}** | Spent ${j['spent_usd']:.2f} of ${j['budget_usd']} |")
 print('\nBlocked:',j['blocked'] or 'nothing')
-print(f'More than {LIMIT} repair rounds:',', '.join(f"{p['id']} ({p['rounds']})" for p in P if (p.get('rounds') or 0)>LIMIT) or 'none')
+print(f'More than {LIMIT} big repairs:',', '.join(f"{p['id']} ({off.repairs(p)[1]})" for p in P if off.repairs(p)[1]>LIMIT) or 'none')
+print('Running parts with a repair of a kind not recorded:',', '.join(f"{p['id']} ({off.repairs(p)[2]})" for p in P if p['status'] not in fin|{'waiting'} and off.repairs(p)[2]) or 'none')
 print('Finished but not described on /done or /off:',', '.join(off.missing()) or 'none')
 print('\nRunning parts (raw):')
 for p in P:
     if p['status'] not in fin|{'waiting'}:print(' ',p['id'],p['lane'],p['name'],'|',p['status'],'| running',dur(st(p),n),'| last update',p['updated'],'| PR',p['pr'])
-if J:_p(json.dumps({'now':when(T.now()),'finished':sum(p['status'] in fin for p in P),'successful':F-bad(P),'not_working':bad(P),'total':len(P),'running':dur(f(j['started']),n),'eta':when(prev),'pace':round(pace,2),'eta_ms':int(prev.timestamp()*1000),'spent':j['spent_usd'],'budget':j['budget_usd'],'blocked':j['blocked'],'rounds_limit':LIMIT,'stages':rows}))
+if J:_p(json.dumps({'now':when(T.now()),'finished':sum(p['status'] in fin for p in P),'successful':F-bad(P),'not_working':bad(P),'total':len(P),'running':dur(f(j['started']),n),'eta':when(prev),'pace':round(pace,2),'eta_ms':int(prev.timestamp()*1000),'spent':j['spent_usd'],'budget':j['budget_usd'],'blocked':j['blocked'],'big_limit':LIMIT,'stages':rows}))

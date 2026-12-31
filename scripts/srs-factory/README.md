@@ -14,6 +14,8 @@ You need Python 3.9 or later. Nothing has to be installed.
 
 ```
 python3 scripts/srs-factory/update.py 1.1 coding --note "Writing the search index"
+python3 scripts/srs-factory/update.py 1.1 coding --kind big --by reviewer   # back to coding: counts the repair and its kind
+python3 scripts/srs-factory/update.py 1.1 --kind small --by tester          # gives the kind to a repair counted without one
 python3 scripts/srs-factory/update.py 1.1 merged --pr 12
 python3 scripts/srs-factory/update.py 1.1 --text part-1.1.json   # its text on /done or /off
 python3 scripts/srs-factory/update.py --spend 0.35
@@ -29,11 +31,15 @@ python3 scripts/srs-factory/status.py          # the same data as a table
 
 The column "ID" is the part id that `update.py` takes, and every part has its own.
 
-The column "Result" shows how a finished part turned out. "Successful": it is merged or done. "Not working": it is switched off or left out. "Repaired in X": it was off, and its repair part X is merged or done (also through a chain of repairs); this counts as successful. A dash means the part is not finished. The column "Status" shows "Merged" for a switched-off part that has a pull request: its code is in, but users do not get it, which is why "Result" says it does not work. The totals show how many finished parts are successful and how many are not working. "Finished" and the estimated finish still count the work of parts that are not working. The number not working can be higher than the one in the block "Off or left out", because that block leaves out parts with a repair part.
+The column "Result" shows how a finished part turned out. "Successful": it is merged or done. "Not working": it is switched off or left out. "Repaired in X": it was off, and its repair part X is merged or done (also through a chain of repairs); this counts as successful. A dash means the part is not finished. The column "Status" shows "Merged" for a switched-off part that has a pull request: its code is in, but users do not get it, which is why "Result" says it does not work. The totals show how many finished parts are successful and how many are not working. "Finished" and the estimated finish still count the work of parts that are not working. The block "Off or left out" shows the same number of parts not working, and below it how many of them have a repair part.
 
 The column "Plan to fix" says, for a part that is not working, whether a repair is planned, running or finished, and links to the part that does it. It reads the part named with `--repair` (see below). "Needs your decision" shows what the product owner has to decide, set with `update.py PART --owner TEXT` (an empty text removes it). "No repair planned" means that neither is set. A dash means there is nothing to fix.
 
-The column "Repair rounds" counts how often a part went back to `coding` after `review`, `checks` or `penpot-test` found a problem; the first coding is not one. `update.py` counts this itself for a part that starts from `waiting`. "Not counted" means nobody counted that part, while 0 means it needed no repair. The limit is 2 rounds; a higher number is marked. `--rounds N` sets the number, for example `update.py 1.1 --rounds 3`. If a part goes back to `coding` only to switch it off, that is not a repair: use `update.py 1.1 coding --rounds N` with the number it already has.
+The column "Repair rounds" counts how often a part went back to `coding` after `review`, `checks` or `penpot-test` found a problem; the first coding is not one. `update.py` counts this itself for a part that starts from `waiting`. "Not counted" means nobody counted that part, while 0 means it needed no repair.
+
+Each repair is small or big. Small repairs have no limit; big repairs are limited to 3 per part. The reviewer or tester who found the problem decides the kind, never the coder, so `--kind`, `--small` and `--big` need `--by reviewer` or `--by tester`. A move back to `coding` without `--kind` is counted as "kind not recorded", and `update.py PART --kind small --by tester` gives it a kind later. Older records show "Kind not recorded" and are never marked. More than 3 big repairs is marked with an icon and words. After the third big repair, a part that still fails is switched off or left out, and then a spike part and one repair part follow. This happens once per problem: if a repair part (one named with `--repair`) reaches the limit too, it stays off and the product owner decides.
+
+`--rounds N`, `--small N` and `--big N` correct the numbers, for example `update.py 1.1 --rounds 3 --small 2 --big 1 --by reviewer`; the total cannot be lower than small plus big. When the same command moves the part back to `coding`, that repair is counted too: `update.py 1.1 coding --big 2 --by reviewer` sets big to 2 and also adds 1 to the total. If a part goes back to `coding` only to switch it off, that is not a repair: use `update.py 1.1 coding --rounds N` with the number it already has.
 
 ## Describe the finished parts
 
@@ -69,7 +75,7 @@ To mark places in a pair, add `points` (`n`, `text`) and `marksBefore` and `mark
 
 A text for `/done` needs `title`, `group` and `result`, and one for `/off` needs `title` and `why`. The other fields are optional. Pictures are PNG files in `shots/` in the state folder. Only pictures named in `off.json` or `done.json` are served.
 
-If a part gets a repair task, name it with `update.py PART --repair REPAIR_PART`. The part then leaves the block "Off or left out" and is listed on `/off` under "To be repaired". In that block the repair part stands for it from then on: if the repair fails and that part is switched off, it is counted there. In the column "Result" the first part stays "Not working" until a repair works. Then `/off` lists it under "Repaired".
+If a part gets a repair task, name it with `update.py PART --repair REPAIR_PART`. The block "Off or left out" then counts it as having a repair part, and `/off` lists it under "To be repaired". In the column "Result" the first part stays "Not working" until a repair works. Then `/off` lists it under "Repaired".
 
 ## Good to know
 

@@ -20,7 +20,7 @@ body{display:grid;grid-template-columns:380px minmax(0,1fr)}main{width:100%}
 aside{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--card);border-right:1px solid var(--line)}
 .lh{padding:24px 20px 12px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 10px;align-items:center}.lh h2,.lh p{grid-column:1/-1;margin:0}.lh h2{font-size:17px}.lh p{font-size:13px}
 select{font:inherit;font-size:14px;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
-#log{list-style:none;margin:0;padding:4px 20px 20px;overflow-y:auto;flex:1;min-height:0}#log li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4;overflow-wrap:anywhere}#log svg{width:18px;height:18px;margin-top:1px;color:var(--dim)}
+#log{overflow-anchor:none;list-style:none;margin:0;padding:4px 20px 20px;overflow-y:auto;flex:1;min-height:0}#log li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4;overflow-wrap:anywhere}#log svg{width:18px;height:18px;margin-top:1px;color:var(--dim)}
 #log small{display:flex;justify-content:space-between;gap:8px;color:var(--dim);font-size:12.5px}#log small span:last-child{flex:none;font-variant-numeric:tabular-nums}.k-say svg{color:var(--c3)!important}.k-edit svg{color:var(--c1)!important}.k-agent svg{color:var(--c4)!important}.k-web svg{color:var(--c2)!important}.k-done svg{color:var(--ok)!important}
 @media(max-width:1100px){body{display:block}aside{position:static;height:380px;border-right:0;border-bottom:1px solid var(--line)}}
 body{grid-template-columns:360px minmax(0,1000px) minmax(0,1fr)}main{max-width:1000px}
@@ -32,21 +32,40 @@ body{grid-template-columns:360px minmax(0,1000px) minmax(0,1fr)}main{max-width:1
 @keyframes mv{from{stroke-dashoffset:13.1}to{stroke-dashoffset:0}}@keyframes gl{from{opacity:.15}to{opacity:.6}}@keyframes gf{from{opacity:.08}to{opacity:.28}}
 #dia.still .mv,#dia.still .gl{animation:none}@media(prefers-reduced-motion:reduce){#dia .mv,#dia .gl{animation:none}}
 #dia .ar{fill:var(--dim)}#dia .arb{fill:var(--c5)}#dia .bx{font-size:13px;line-height:1.35;color:var(--ink);height:100%;overflow:hidden}#dia .bx header{display:flex;gap:8px;align-items:center;justify-content:flex-start;flex-wrap:nowrap;white-space:nowrap;height:34px;padding:0 10px;font-weight:600;font-size:14px}#dia .bx header svg{color:var(--c);width:18px;height:18px;stroke-width:1.5}#dia .bx header i{margin-left:auto;font-style:normal;background:var(--run);color:var(--card);border-radius:9px;padding:0 7px;font-size:12px;font-variant-numeric:tabular-nums}
-#dia .bx{position:relative}#dia .bx footer{position:absolute;left:1px;right:1px;bottom:1px;height:30px;padding:0 10px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);color:var(--run);font-weight:600;font-variant-numeric:tabular-nums}#dia .bx footer span{display:flex;gap:5px;align-items:center}#dia .bx footer svg{width:15px;height:15px;stroke-width:1.75}#dia .bx footer .z{color:var(--dim);font-weight:400}#dia .bx div{padding:8px 10px 0}#dia .bx em{display:block;font-style:normal;color:var(--c);font-weight:600}#dia .bx p{margin:0;color:var(--dim);font-size:13px}#dia .bx ul{list-style:none;margin:6px 0 0;padding:0;color:var(--run)}#dia .bx li{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.25;margin-bottom:3px}
+#dia .bx{display:flex;flex-direction:column}#dia .bx header{flex:none}#dia .bx>div{flex:1 0 auto}#dia .bx footer{flex:none;margin:0 1px 1px;height:30px;padding:0 10px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);color:var(--run);font-weight:600;font-variant-numeric:tabular-nums}#dia .bx footer span{display:flex;gap:5px;align-items:center}#dia .bx footer svg{width:15px;height:15px;stroke-width:1.75}#dia .bx footer .z{color:var(--dim);font-weight:400}#dia .bx div{padding:8px 10px 0}#dia .bx em{display:block;font-style:normal;color:var(--c);font-weight:600}#dia .bx p{margin:0;color:var(--dim);font-size:13px}#dia .bx ul{list-style:none;margin:6px 0 0;padding:0;color:var(--run)}#dia .bx li{line-height:1.25;margin-bottom:3px}
 @media(max-width:2600px){body{grid-template-columns:320px minmax(0,1fr)}aside{grid-row:1/3}#flow{grid-column:2;position:static;height:auto;border-left:0;border-top:1px solid var(--line)}}
 @media(max-width:1100px){body{display:block}}
 a{color:var(--run)}a:focus-visible{outline:2px solid var(--run);outline-offset:2px;border-radius:2px}#dia .why{display:inline-block;margin-top:4px;font-weight:600}
+#dia .bx li .nm{display:block;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#dia .bx li .ov{display:flex;gap:5px;color:var(--bad);font-weight:600}#dia .bx .ov svg{width:15px;height:15px;flex:none}#dia.tall{max-height:none}#dia .bx li.over{color:var(--bad)}
 </style></head><body><aside aria-label="Agent activity"><div class="lh"><h2>Agent activity</h2><label for="who" class="dim">Show</label><select id="who"><option value="">All agents</option></select><p id="act" class="dim"></p></div><ol id="log" tabindex="0" aria-label="Latest steps first"></ol></aside><main>
 <header><div class="brand"><img src="/icon.svg" alt=""><div><h1>SRS Factory by Xesca<span id="spin" role="img" aria-label="Running" title="Running" hidden></span></h1><p>Project: Penpot Wizard</p></div></div><div class="cd"><small>Estimated time left</small><span id="cd" role="timer">–</span><span id="upd" role="status">Loading</span></div></header>
 <dl><div><dt><span class="i0" data-i="parts" style="display:flex"></span>Finished parts</dt><dd id="fin">–</dd><small id="res" class="dim"></small></div><div><dt><span class="i1" data-i="time" style="display:flex"></span>Time running</dt><dd id="run">–</dd></div><div><dt><span class="i2" data-i="eta" style="display:flex"></span>Estimated finish</dt><dd id="eta">–</dd><small id="pace" class="dim"></small></div><div><dt><span class="i3" data-i="usd" style="display:flex"></span>Spent on AI calls</dt><dd id="usd">–</dd></div></dl>
 <div class="bar"><i id="bar" style="width:0"></i><i id="barx" style="width:0"></i></div><p id="blocked"></p><div id="stages"></div></main>
-<section id="flow" aria-labelledby="fh"><h2 id="fh">How each part is built</h2><p class="dim">Blocks with a blue outline have work in them now. Each shows its parts and its active agents.</p><div id="diaw"></div></section>
+<section id="flow" aria-labelledby="fh"><h2 id="fh">How each part is built</h2><p class="dim">Blocks with a blue outline have work in them now. Each shows its parts and its active agents. Small repairs have no limit. After 3 big repairs a part that still fails is switched off or left out; a spike part and one repair part follow.</p><div id="diaw"></div></section>
 <script>
 const I={"parts": ["M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"], "time": ["M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"], "eta": ["M3 3v1.5M3 21v-6m0 0 2.77-.693a9 9 0 0 1 6.208.682l.108.054a9 9 0 0 0 6.086.71l3.114-.732a48.524 48.524 0 0 1-.005-10.499l-3.11.732a9 9 0 0 1-6.085-.711l-.108-.054a9 9 0 0 0-6.208-.682L3 4.5M3 15V4.5"], "usd": ["M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z"], "0": ["M11.42 15.17 17.25 21A2.652 2.652 0 0 0 21 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 1 1-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 0 0 4.486-6.336l-3.276 3.277a3.004 3.004 0 0 1-2.25-2.25l3.276-3.276a4.5 4.5 0 0 0-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085m-1.745 1.437L5.909 7.5H4.5L2.25 3.75l1.5-1.5L7.5 4.5v1.409l4.26 4.26m-1.745 1.437 1.745-1.437m6.615 8.206L15.75 15.75M4.867 19.125h.008v.008h-.008v-.008Z"], "1": ["M9.75 3.104v5.714a2.25 2.25 0 0 1-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 0 1 4.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0 1 12 15a9.065 9.065 0 0 0-6.23-.693L5 14.5m14.8.8 1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0 1 12 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5"], "2": ["M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z"], "3": ["m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"], "4": ["M14.25 6.087c0-.355.186-.676.401-.959.221-.29.349-.634.349-1.003 0-1.036-1.007-1.875-2.25-1.875s-2.25.84-2.25 1.875c0 .369.128.713.349 1.003.215.283.401.604.401.959v0a.64.64 0 0 1-.657.643 48.39 48.39 0 0 1-4.163-.3c.186 1.613.293 3.25.315 4.907a.656.656 0 0 1-.658.663v0c-.355 0-.676-.186-.959-.401a1.647 1.647 0 0 0-1.003-.349c-1.036 0-1.875 1.007-1.875 2.25s.84 2.25 1.875 2.25c.369 0 .713-.128 1.003-.349.283-.215.604-.401.959-.401v0c.31 0 .555.26.532.57a48.039 48.039 0 0 1-.642 5.056c1.518.19 3.058.309 4.616.354a.64.64 0 0 0 .657-.643v0c0-.355-.186-.676-.401-.959a1.647 1.647 0 0 1-.349-1.003c0-1.035 1.008-1.875 2.25-1.875 1.243 0 2.25.84 2.25 1.875 0 .369-.128.713-.349 1.003-.215.283-.4.604-.4.959v0c0 .333.277.599.61.58a48.1 48.1 0 0 0 5.427-.63 48.05 48.05 0 0 0 .582-4.717.532.532 0 0 0-.533-.57v0c-.355 0-.676.186-.959.401-.29.221-.634.349-1.003.349-1.035 0-1.875-1.007-1.875-2.25s.84-2.25 1.875-2.25c.37 0 .713.128 1.003.349.283.215.604.401.96.401v0a.656.656 0 0 0 .658-.663 48.422 48.422 0 0 0-.37-5.36c-1.886.342-3.81.574-5.766.689a.578.578 0 0 1-.61-.58v0Z"], "5": ["M4.098 19.902a3.75 3.75 0 0 0 5.304 0l6.401-6.402M6.75 21A3.75 3.75 0 0 1 3 17.25V4.125C3 3.504 3.504 3 4.125 3h5.25c.621 0 1.125.504 1.125 1.125v4.072M6.75 21a3.75 3.75 0 0 0 3.75-3.75V8.197M6.75 21h13.125c.621 0 1.125-.504 1.125-1.125v-5.25c0-.621-.504-1.125-1.125-1.125h-4.072M10.5 8.197l2.88-2.88c.438-.439 1.15-.439 1.59 0l3.712 3.713c.44.44.44 1.152 0 1.59l-2.879 2.88M6.75 17.25h.008v.008H6.75v-.008Z"], "6": ["M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z"], "7": ["M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z"], "wait": ["M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"], "run": ["M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"], "ok": ["M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"], "off": ["M15 12H9m12 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"], "chev": ["m19.5 8.25-7.5 7.5-7.5-7.5"], "bad": ["M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z"], "l-say": ["M2.25 12.76c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.076-4.076a1.526 1.526 0 0 1 1.037-.443 48.282 48.282 0 0 0 5.68-.494c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z"], "l-cmd": ["m6.75 7.5 3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0 0 21 18V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v12a2.25 2.25 0 0 0 2.25 2.25Z"], "l-read": ["M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"], "l-edit": ["m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10"], "l-agent": ["M18 7.5v3m0 0v3m0-3h3m-3 0h-3m-2.25-4.125a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0ZM3 19.235v-.11a6.375 6.375 0 0 1 12.75 0v.109A12.318 12.318 0 0 1 9.374 21c-2.331 0-4.512-.645-6.374-1.766Z"], "l-web": ["M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0 1 12 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 0 1 3 12c0-1.605.42-3.113 1.157-4.418"], "f-orch": ["M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z"], "f-trial": ["M9.75 3.104v5.714a2.25 2.25 0 0 1-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 0 1 4.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0 1 12 15a9.065 9.065 0 0 0-6.23-.693L5 14.5m14.8.8 1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0 1 12 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5"], "f-plan": ["M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25ZM6.75 12h.008v.008H6.75V12Zm0 3h.008v.008H6.75V15Zm0 3h.008v.008H6.75V18Z"], "f-code": ["M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5"], "f-rev": ["M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z", "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"], "f-chk": ["M11.35 3.836c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m8.9-4.414c.376.023.75.05 1.124.08 1.131.094 1.976 1.057 1.976 2.192V16.5A2.25 2.25 0 0 1 18 18.75h-2.25m-7.5-10.5H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V18.75m-7.5-10.5h6.375c.621 0 1.125.504 1.125 1.125v9.375m-8.25-3 1.5 1.5 3-3.75"], "f-web": ["M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0 1 12 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 0 1 3 12c0-1.605.42-3.113 1.157-4.418"], "f-ok": ["M9 12.75 11.25 15 15 9.75M21 12c0 1.268-.63 2.39-1.593 3.068a3.745 3.745 0 0 1-1.043 3.296 3.745 3.745 0 0 1-3.296 1.043A3.745 3.745 0 0 1 12 21c-1.268 0-2.39-.63-3.068-1.593a3.746 3.746 0 0 1-3.296-1.043 3.745 3.745 0 0 1-1.043-3.296A3.745 3.745 0 0 1 3 12c0-1.268.63-2.39 1.593-3.068a3.745 3.745 0 0 1 1.043-3.296 3.746 3.746 0 0 1 3.296-1.043A3.746 3.746 0 0 1 12 3c1.268 0 2.39.63 3.068 1.593a3.746 3.746 0 0 1 3.296 1.043 3.746 3.746 0 0 1 1.043 3.296A3.745 3.745 0 0 1 21 12Z"], "f-in": ["M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"], "f-split": ["m7.848 8.25 1.536.887M7.848 8.25a3 3 0 1 1-5.196-3 3 3 0 0 1 5.196 3Zm1.536.887a2.165 2.165 0 0 1 1.083 1.839c.005.351.054.695.14 1.024M9.384 9.137l2.077 1.199M7.848 15.75l1.536-.887m-1.536.887a3 3 0 1 1-5.196 3 3 3 0 0 1 5.196-3Zm1.536-.887a2.165 2.165 0 0 0 1.083-1.838c.005-.352.054-.695.14-1.025m-1.223 2.863 2.077-1.199m0-3.328a4.323 4.323 0 0 1 2.068-1.379l5.325-1.628a4.5 4.5 0 0 1 2.48-.044l.803.215-7.794 4.5m-2.882-1.664A4.33 4.33 0 0 0 10.607 12m3.736 0 7.794 4.5-.802.215a4.5 4.5 0 0 1-2.48-.043l-5.326-1.629a4.324 4.324 0 0 1-2.068-1.379M14.343 12l-2.882 1.664"], "f-off": ["M15 12H9m12 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"]};const ic=(k,c)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');if(c)s.setAttribute('class',c);for(const d of I[k]){const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',d);s.append(p)}return s};document.querySelectorAll('[data-i]').forEach(e=>e.append(ic(e.dataset.i)))
 const $=i=>document.getElementById(i),fin=['merged','done','switched-off','left-out'],open={}
 const W={waiting:'Waiting',trial:'Trial',planning:'Planning',coding:'Coding',review:'In review',checks:'Running checks','penpot-test':'Testing in Penpot',merged:'Merged',done:'Done','switched-off':'Switched off','left-out':'Left out'}
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e}
-const offs=P=>P.filter(p=>(p.status==='switched-off'||p.status==='left-out')&&!p.repair).length
+// The refresh changes the page in place, so that focus, selection, scroll and open stages stay.
+// Every node is written only when it differs. Nodes with data-k are matched by that key, the others by position and name.
+const att=(n,k,v)=>{if(n.getAttribute(k)!==v)n.setAttribute(k,v)}
+const put=(n,t)=>{if(n.textContent===t)return;const c=n.firstChild;if(c&&c.nodeType===3&&!c.nextSibling)c.data=t;else n.textContent=t}
+const key=n=>n.nodeType===1?n.getAttribute('data-k'):null,same=(x,y)=>x.nodeType===y.nodeType&&x.nodeName===y.nodeName&&x.namespaceURI===y.namespaceURI
+// "open" is left alone: it belongs to the user.
+function morph(a,b){if(a.nodeType===3){if(a.data!==b.data)a.data=b.data;return}
+ for(const n of a.getAttributeNames())if(n!=='open'&&!b.hasAttribute(n))a.removeAttribute(n)
+ for(const n of b.getAttributeNames())if(n!=='open')att(a,n,b.getAttribute(n))
+ kids(a,b)}
+function kids(a,b){const next=[...b.childNodes],keep=new Set(next.map(key)),old=new Map();for(const c of a.childNodes)if(key(c)!=null)old.set(key(c),c)
+ let at=a.firstChild
+ const drop=()=>{const x=at;at=at.nextSibling;x.remove()}
+ for(const c of next){while(at&&key(at)!=null&&!keep.has(key(at)))drop()
+  const k=key(c);let m=k!=null?old.get(k):at&&key(at)==null?at:null
+  if(!m||!same(m,c)){a.insertBefore(c,at);continue}
+  if(m===at)at=at.nextSibling;else a.insertBefore(m,at)
+  morph(m,c)}
+ while(at)drop()}
 const stat=p=>{const s=p.status,t=el('td'),off=s==='switched-off'||s==='left-out',b=el('span',null,'st '+(s==='waiting'||off?'dim':fin.includes(s)?'s-ok':'s-run'));b.append(ic(s==='waiting'?'wait':off?'off':fin.includes(s)?'ok':'run'),s==='switched-off'&&p.pr?W.merged:W[s]??s);t.append(b);return t}
 const res=p=>{const t=el('td'),r=p.result;if(!r){t.textContent='–';t.className='dim';return t}const b=el('span',null,'st '+(r.ok?'s-ok':'s-bad'));b.append(ic(r.ok?'ok':'bad'),r.label);t.append(b);if(!r.ok&&p.pr&&p.status==='switched-off')t.append(el('small',W[p.status],'dim'));return t}
 // Which part repairs a part that is not working, through a chain of repairs. The link opens the stage of that part
@@ -54,11 +73,19 @@ const plan=(p,by)=>{const t=el('td');if(!p.result||!p.repair&&p.result.ok){t.tex
  let r=by[p.repair];const seen=[p.id];while(r&&r.result&&!r.result.ok&&by[r.repair]&&!seen.includes(r.id)){seen.push(r.id);r=by[r.repair]}
  if(!r){t.append(p.owner?el('span','Needs your decision','st s-bad'):el('span','No repair planned','dim'));if(p.owner)t.append(el('small',p.owner));return t}
  const wait=r.status==='waiting',ok=r.result?.ok,b=el('span',null,'st '+(ok?'s-ok':r.result?'s-bad':wait?'':'s-run')),a=el('a','part '+r.id);b.append(ic(ok?'ok':r.result?'bad':wait?'wait':'run'),ok?'Repaired':r.result?'Repair failed':wait?'Repair planned':'Being repaired')
- a.href='#r'+r.id;a.setAttribute('aria-label',`Go to part ${r.id}: ${r.name}`);a.onclick=e=>{e.preventDefault();const q=$('r'+r.id),D=q.closest('details');open[r.stage]=D.open=true;q.scrollIntoView({block:'center'});q.focus({preventScroll:true})}
+ a.href='#r'+r.id;a.setAttribute('aria-label',`Go to part ${r.id}: ${r.name}`)
  const m=el('small');m.append('in ',a);t.append(b,m);return t}
-const reps=(p,max)=>{const t=el('td',null,'n'),n=p.rounds,w=p.status==='waiting';if(w||n==null){t.textContent=w?'–':'Not counted';t.classList.add('dim')}else t.append(el('span',n>max?`${n} (limit ${max})`:String(n),n>max?'st s-bad':'st'));return t}
+const reps=(p,L,fixes)=>{const t=el('td',null,'n'),w=p.status==='waiting',s=p.small||0,b=p.big||0,u=p.no_kind===undefined?p.rounds:p.no_kind
+ if(w||u==null&&!s&&!b){t.textContent=w?'–':'Not counted';t.classList.add('dim');return t}
+ if(u!=null)t.append(el('span',String(s+b+u),'st'))
+ if(s)t.append(el('small',`${s} small`))
+ if(b>L){const m=el('small',null,'s-bad'),x=el('span',null,'st');x.append(ic('bad'),`${b} big, over the limit of ${L}`);m.append(x);t.append(m)}else if(b)t.append(el('small',`${b} big, limit ${L}`))
+ if(u)t.append(el('small',s+b?`${u} with kind not recorded`:'Kind not recorded','dim'))
+ if(u==null)t.append(el('small','Earlier repairs not counted','dim'))
+ if(b>=L&&!fin.includes(p.status))t.append(el('small',fixes?'If it still fails: it stays off and you decide':'If it still fails: off or left out, then a spike part and one repair part','dim'))
+ return t}
 let end=null,left=0
-function tick(){const c=$('cd');if(end===null)return;if(!left){c.textContent='Finished';return}const s=Math.round((end-Date.now())/1000);c.textContent=s<=0?'Running late':`${Math.floor(s/3600)}h ${String(Math.floor(s/60)%60).padStart(2,'0')}m ${String(s%60).padStart(2,'0')}s`}
+function tick(){const c=$('cd');if(end===null)return;if(!left){put(c,'Finished');return}const s=Math.round((end-Date.now())/1000);put(c,s<=0?'Running late':`${Math.floor(s/3600)}h ${String(Math.floor(s/60)%60).padStart(2,'0')}m ${String(s%60).padStart(2,'0')}s`)}
 setInterval(tick,1000)
 // Functional block diagram. Each block: icon, title, who does it, what it does, colour, position, height, statuses it holds
 const X=[262,520,778,1036],Y=[104,436],F=[
@@ -75,73 +102,112 @@ const X=[262,520,778,1036],Y=[104,436],F=[
  ['f-off','Off or left out','Output','','c5',0,Y[1]+182,116,null]]
 const BW=176,SN='http://www.w3.org/2000/svg',sv=(n,a,...k)=>{const e=document.createElementNS(SN,n);for(const i in a)e.setAttribute(i,a[i]);e.append(...k);return e}
 const AG={'f-trial':'trial','f-plan':'plan','f-code':'code','f-rev':'review','f-web':'test'},many=(n,w)=>`${n} ${w}${n===1?'':'s'}`
-let D0=null,G0=[],sig0=''
-function flow(d=D0){if(!d)return;D0=d;const agents=r=>G0.filter(a=>a.active&&a.role===r).length
- const sg=JSON.stringify([d.stages.flatMap(s=>s.parts.map(p=>[p.name,p.status,p.note])),['orchestrator','other',...Object.values(AG)].map(agents)]);if(sg===sig0&&$('dia'))return;sig0=sg
- const P=d.stages.flatMap(s=>s.parts),num=(...s)=>P.filter(p=>s.includes(p.status)).length,run=d.finished<d.total
- const s=sv('svg',{id:'dia',viewBox:'-2 0 1246 736',preserveAspectRatio:'xMinYMin',role:'group','aria-label':'Block diagram: the SRS and plan go to the orchestrator, which splits them into parts. Each part goes through trial, plan, code, review, automated checks and a test in Penpot, and is merged into develop. Problems go back to code. A part that still fails after 2 rounds is switched off or left out.'})
+let D0=null,G0=[],sig0='',EX=[0,0,0] // EX: what the two rows and the off block need beyond the estimate
+function flow(d=D0,pass=0){if(!d)return;D0=d;const agents=r=>G0.filter(a=>a.active&&a.role===r).length
+ const sg=JSON.stringify([d.stages.flatMap(s=>s.parts.map(p=>[p.id,p.name,p.status,p.note,p.repair,p.rounds,p.small,p.big,p.result?.ok])),d.not_working,d.big_limit,['orchestrator','other',...Object.values(AG)].map(agents)])
+ if(!pass){if(sg===sig0&&$('dia'))return;if(sg!==sig0)EX=[0,0,0]}sig0=sg
+ const P=d.stages.flatMap(s=>s.parts),num=(...s)=>P.filter(p=>s.includes(p.status)).length,run=d.finished<d.total,L=d.big_limit??3
+ const held=st=>st?P.filter(p=>st.includes(p.status)):[]
+ // The two rows of blocks grow with their lists; this is an estimate, and the browser adds what it still lacks.
+ const need=([,,,x,,,,,st])=>34+8+18+18*Math.ceil(x.length/22)+6+(st?.[0]==='waiting'?20:held(st).reduce((n,p)=>n+38+(p.big>L?34:0),0))+10+30
+ const tallest=y=>Math.max(214,...F.filter(b=>b[6]===y&&b[7]===214).map(need))
+ const H0=tallest(Y[0])+EX[0],H1=tallest(Y[1])+EX[1],y1=Y[1]+H0-214,k=y1+H1+26,vh=k+74+EX[2]
+ const s=sv('svg',{id:'dia',viewBox:`-2 0 1246 ${vh}`,preserveAspectRatio:'xMinYMin',role:'group','aria-label':'Block diagram: the SRS and plan go to the orchestrator, which splits them into parts. Each part goes through trial, plan, code, review, automated checks and a test in Penpot, and is merged into develop. Problems go back to code. Small repairs have no limit. A part that still fails after '+L+' big repairs is switched off or left out. Then a spike part finds the cause and one repair part builds the solution.'})
  for(const [id,c] of [['m','ar'],['mb','arb']])s.append(sv('defs',{},sv('marker',{id,viewBox:'0 0 8 8',refX:7,refY:4,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},sv('path',{d:'M0 0L8 4L0 8z',class:c}))))
- s.append(sv('rect',{x:244,y:8,width:998,height:684,rx:10,class:'frame'}))
+ s.append(sv('rect',{x:244,y:8,width:998,height:y1+H1+34,rx:10,class:'frame'}))
  const busy=i=>(AG[i]&&agents(AG[i])>0)||F.some(b=>b[0]===i&&b[8]&&b[8][0]!=='waiting'&&num(...b[8])>0)
  // Movement would disturb time measurements on this computer, so it stops while one runs.
- if(P.some(p=>!['waiting',...fin].includes(p.status)&&/measur|timing/i.test(p.name+p.note)))s.setAttribute('class','still')
- if(agents('orchestrator'))s.append(sv('rect',{x:244,y:8,width:998,height:684,rx:10,class:'gl fr'}))
+ if(P.some(p=>!['waiting',...fin].includes(p.status)&&/measur|timing/i.test(p.name+p.note)))s.classList.add('still')
+ if(vh>750)s.classList.add('tall')
+ if(agents('orchestrator'))s.append(sv('rect',{x:244,y:8,width:998,height:y1+H1+34,rx:10,class:'gl fr'}))
  const T=(x,y,t,c='',a='middle')=>s.append(sv('text',{x,y,'text-anchor':a,class:c},t)),W=(d,c='',m='m',to)=>{s.append(sv('path',{d,class:'w '+c,'marker-end':m?`url(#${m})`:'none'}));if(to&&busy(to))s.append(sv('path',{d,class:'mv'}))}
  const fo=(x,y,w,h,e)=>{const o=sv('foreignObject',{x,y,width:w,height:h});o.append(e);return o}
  const t=el('div',null,'bx');t.style.setProperty('--c','var(--c0)');const oth=agents('other'),th=el('header',`Orchestrator, Opus: ${many(agents('orchestrator'),'active agent')}${oth?`, ${oth} on other work`:''}`);th.prepend(ic('f-orch'));t.append(th);s.append(fo(250,14,400,36,t))
- const h=Y[0]+95,g=Y[1]+95,mid=(i)=>(X[i]+BW+X[i+1])/2
+ const h=Y[0]+95,g=y1+95,mid=(i)=>(X[i]+BW+X[i+1])/2
  W(`M${BW} ${h-20}H${X[0]-3}`);T(210,h-28,'scope')
  for(const [i,w,to] of [[0,'question','f-trial'],[1,'answer','f-plan'],[2,'steps','f-code']]){W(`M${X[i]+BW} ${h}H${X[i+1]-3}`,'','m',to);T(mid(i),h-9,w)}
  W(`M${X[0]+88} ${Y[0]}V72H${X[2]+88}V${Y[0]-3}`,'opt');T(X[1]+88,66,'no trial needed')
- W(`M${X[3]+130} ${Y[0]+214}V${Y[1]-3}`,'','m','f-rev');T(X[3]+137,Y[1]-52,'code','', 'start')
+ W(`M${X[3]+130} ${Y[0]+H0}V${y1-3}`,'','m','f-rev');T(X[3]+137,y1-52,'code','', 'start')
  for(const [i,w,to] of [[2,'pass','f-chk'],[1,'pass','f-web'],[0,'works']]){W(`M${X[i+1]} ${g}H${X[i]+BW+3}`,'','m',to);T(mid(i),g-9,w)}
- W(`M${X[0]} ${Y[1]+55}H${BW+3}`);T(210,Y[1]+46,'merge')
- const j=Y[1]-60;W(`M${X[3]+50} ${Y[1]}V${Y[0]+217}`,'bad','mb');W(`M${X[2]+88} ${Y[1]}V${j}H${X[3]+50}`,'bad','');W(`M${X[1]+88} ${Y[1]}V${j}H${X[2]+88}`,'bad','')
+ W(`M${X[0]} ${y1+55}H${BW+3}`);T(210,y1+46,'merge')
+ const j=y1-60;W(`M${X[3]+50} ${y1}V${Y[0]+H0+3}`,'bad','mb');W(`M${X[2]+88} ${y1}V${j}H${X[3]+50}`,'bad','');W(`M${X[1]+88} ${y1}V${j}H${X[2]+88}`,'bad','')
  for(const x of [X[2]+88,X[3]+50])s.append(sv('circle',{cx:x,cy:j,r:3.5,class:'arb'}))
- T((X[1]+X[2])/2+88,j-9,'problems go back, at most 2 rounds','bt')
- const k=Y[1]+240;W(`M${X[3]+88} ${Y[1]+214}V${k}H${BW+3}`,'bad','mb');for(const i of [1,2]){W(`M${X[i]+88} ${Y[1]+214}V${k}`,'bad','');s.append(sv('circle',{cx:X[i]+88,cy:k,r:3.5,class:'arb'}))};T(X[0]+88,k-9,'still failing after 2 rounds','bt')
- for(const [i,n,who,x,c,bx,y,bh,st] of F){const q=st?P.filter(p=>st.includes(p.status)):[],w=st&&st[0]==='waiting',na=AG[i]?agents(AG[i]):0,G=sv('g',{class:na||q.length&&!w||w&&run?'on':''});G.style.setProperty('--c',`var(--${c})`)
+ T((X[1]+X[2])/2+88,j-9,`problems go back, at most ${L} big repairs`,'bt')
+ W(`M${X[3]+88} ${y1+H1}V${k}H${BW+3}`,'bad','mb');for(const i of [1,2]){W(`M${X[i]+88} ${y1+H1}V${k}`,'bad','');s.append(sv('circle',{cx:X[i]+88,cy:k,r:3.5,class:'arb'}))};T(X[0]+88,k-9,`still failing after ${L} big repairs`,'bt')
+ for(const [i,n,who,x,c,bx,y0,h0,st] of F){const off=i==='f-off',y=off?k-84:y0<Y[1]?y0:y1,bh=off?156+EX[2]:h0!==214?h0:y0<Y[1]?H0:H1,q=held(st),w=st&&st[0]==='waiting',na=AG[i]?agents(AG[i]):0,G=sv('g',{'data-k':i+':'+n,class:na||q.length&&!w||w&&run?'on':''});G.style.setProperty('--c',`var(--${c})`)
   if(na)G.append(sv('rect',{x:bx,y,width:BW,height:bh,rx:7,class:'gl'}))
   G.append(sv('rect',{x:bx,y,width:BW,height:bh,rx:7,class:'blk'}),sv('path',{d:`M${bx+1} ${y+34}V${y+7}q0-6 6-6H${bx+BW-7}q6 0 6 6V${y+34}z`,class:'hd'}))
   const b=el('div',null,'bx'),hd=el('header',n),c2=el('div');hd.prepend(ic(i));
   c2.append(el('em',who));if(x)c2.append(el('p',x))
   const u=el('ul'),li=v=>{const l=el('li',v);l.title=v;u.append(l)}
-  if(w)li(`${q.length} parts waiting`);else{q.slice(0,q.length>2?1:2).forEach(p=>li(p.name));if(q.length>2)li(`and ${q.length-1} more`)}
-  if(n==='develop')li(`${num('merged','done')} parts finished`);if(i==='f-off')li(many(offs(P),'part'))
+  if(w)li(`${q.length} parts waiting`);else for(const p of q){const l=el('li'),r=p.no_kind,k=(p.small||0)+(p.big||0),t=k+(r||0);l.setAttribute('data-k',p.id);l.title=p.name
+   l.append(el('b',p.id),` · ${r==null?k?`repair round ${k}+`:'repairs not counted':t?'repair round '+t:'no repair yet'}`,el('span',p.name,'nm'))
+   if(p.big>L){l.className='over';const o=el('span',null,'ov');o.append(ic('bad'),`Over the limit: ${p.big} big repairs, limit ${L}`);l.append(o)}u.append(l)}
+  if(n==='develop')li(`${num('merged','done')} parts finished`)
+  const gone=off?num('switched-off','left-out'):0
+  if(off){li(`${many(d.not_working,'part')} not working`);const M=P.filter(p=>p.result&&!p.result.ok&&p.repair).length
+   if(d.not_working)li(`${M} of ${d.not_working} ${M===1?'has':'have'} a repair part`);else if(gone)li(`${many(gone,'part')} repaired`)}
   c2.append(u);b.append(hd,c2);if(st&&!w){const ft=el('footer');ft.append(el('span',many(q.length,'part')));if(AG[i]){const s=el('span',many(na,'agent'));s.prepend(ic('f-orch'));ft.append(s)}for(const e of ft.children)if(!parseInt(e.textContent))e.className='z';b.append(ft)}
-  if(i==='f-off'&&offs(P)){const a=el('a','See why, with pictures');a.href='/off';a.className='why';c2.append(a)}
+  if(gone){const a=el('a','See why, with pictures');a.href='/off';a.className='why';c2.append(a)}
   if(n==='develop'&&num('merged','done')){const a=el('a','See what was built');a.href='/done';a.className='why';c2.append(a)}
-  G.append(fo(bx,y,BW,bh,b));s.append(G)}
- $('diaw').replaceChildren(s)}
+  const o=fo(bx,y,BW,bh,b);if(h0===214||off)o.setAttribute('data-row',off?2:y0<Y[1]?0:1);G.append(o);s.append(G)}
+ const was=$('dia')
+ if(was){const f=was.contains(document.activeElement)?document.activeElement:null;morph(was,s);if(f?.isConnected&&document.activeElement!==f)f.focus({preventScroll:true})}else $('diaw').append(s)
+ // Browsers only: without layout both heights are 0.
+ const add=[0,0,0];for(const o of $('dia').querySelectorAll('[data-row]')){const b=o.firstChild,n=b.scrollHeight-b.clientHeight,r=+o.getAttribute('data-row');if(n>1)add[r]=Math.max(add[r],n)}
+ if(add.some(Boolean)&&pass<2){add.forEach((n,r)=>EX[r]+=n);flow(d,pass+1)}}
 let last=''
-const sx={} // sideways scroll of each stage's table, kept over the rebuild
+const sx={},was={},ST=$('stages') // sideways scroll of each stage's table, and the state each stage had last time
+const stage=id=>[...ST.children].find(D=>D.getAttribute('data-k')===id)
+// Listeners sit on the container: a node that is kept over a refresh must not hold data of an earlier one.
+ST.addEventListener('click',e=>{const S=e.target.closest('summary');if(S)open[S.parentNode.getAttribute('data-k')]=!S.parentNode.open
+ const a=e.target.closest('a[href^="#r"]');if(!a)return;e.preventDefault()
+ const q=$(a.getAttribute('href').slice(1));if(!q)return;const D=q.closest('details');open[D.getAttribute('data-k')]=D.open=true;q.scrollIntoView({block:'center'});q.focus({preventScroll:true})})
+ST.addEventListener('scroll',e=>{if(e.target.className==='wrap')sx[e.target.parentNode.getAttribute('data-k')]=e.target.scrollLeft},true)
+ST.addEventListener('toggle',e=>{const D=e.target;if(D.open)D.lastElementChild.scrollLeft=sx[D.getAttribute('data-k')]||0},true)
 async function load(){try{
  const r=await fetch('/data');if(!r.ok)throw 0;const d=await r.json()
- $('fin').textContent=`${d.finished} of ${d.total}`;$('run').textContent=d.running;const pc=Math.round(Math.abs(1-d.pace)*100);$('pace').textContent=d.finished>=d.total?'':pc<3?'Pace so far: as planned':`Pace so far: ${pc}% ${d.pace<1?'faster':'slower'} than planned`;flow(d);end=d.eta_ms;left=d.total-d.finished;tick();$('spin').hidden=d.finished>=d.total;$('eta').textContent=d.eta;$('usd').textContent=`$${d.spent.toFixed(2)} of $${d.budget}`
- $('bar').style.width=100*d.successful/d.total+'%';$('barx').style.width=100*d.not_working/d.total+'%';$('res').textContent=!d.finished?'':d.not_working?`${d.successful} successful, ${d.not_working} not working`:'All successful';$('blocked').textContent=d.blocked.length?'Blocked: '+d.blocked.join('; '):'Nothing is blocked';$('blocked').prepend(ic(d.blocked.length?'bad':'ok'));$('blocked').className=d.blocked.length?'bad':'dim'
- document.title=`${d.finished}/${d.total} SRS Factory`;$('upd').className='';$('upd').textContent='Updated '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});last=$('upd').textContent
- const by=Object.fromEntries(d.stages.flatMap(s=>s.parts).map(p=>[p.id,p]))
- $('stages').replaceChildren(...d.stages.map(s=>{const D=el('details',null,s.state);D.open=open[s.id]??s.state==='running'
+ put($('fin'),`${d.finished} of ${d.total}`);put($('run'),d.running);const pc=Math.round(Math.abs(1-d.pace)*100);put($('pace'),d.finished>=d.total?'':pc<3?'Pace so far: as planned':`Pace so far: ${pc}% ${d.pace<1?'faster':'slower'} than planned`);flow(d);end=d.eta_ms;left=d.total-d.finished;tick();if($('spin').hidden!==d.finished>=d.total)$('spin').hidden=d.finished>=d.total;put($('eta'),d.eta);put($('usd'),`$${d.spent.toFixed(2)} of $${d.budget}`)
+ att($('bar'),'style',`width: ${100*d.successful/d.total}%`);att($('barx'),'style',`width: ${100*d.not_working/d.total}%`);put($('res'),!d.finished?'':d.not_working?`${d.successful} successful, ${d.not_working} not working`:'All successful')
+ const bl=document.createDocumentFragment();bl.append(ic(d.blocked.length?'bad':'ok'),d.blocked.length?'Blocked: '+d.blocked.join('; '):'Nothing is blocked');kids($('blocked'),bl);att($('blocked'),'class',d.blocked.length?'bad':'dim')
+ document.title=`${d.finished}/${d.total} SRS Factory`;att($('upd'),'class','');put($('upd'),'Updated '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false}));last=$('upd').textContent
+ const by=Object.fromEntries(d.stages.flatMap(s=>s.parts).map(p=>[p.id,p])),fixes=new Set(Object.values(by).map(p=>p.repair))
+ const next=document.createDocumentFragment();next.append(...d.stages.map(s=>{const D=el('details',null,s.state);D.setAttribute('data-k',s.id);D.open=open[s.id]??s.state==='running'
   const S=el('summary'),a=el('div'),act=s.parts.filter(p=>p.status!=='waiting'&&!fin.includes(p.status))
-  S.onclick=()=>{open[s.id]=!D.open}
   D.style.setProperty('--c',`var(--c${s.id},var(--c0))`);const sm=el('small',s.state==='finished'?'Finished':s.state==='waiting'?'Waiting':act.length?act.length+(act.length>1?' parts':' part')+' in progress':'Between parts');if(s.not_working)sm.append(el('span',`, ${s.not_working} not working`,'s-bad'));
   const box=el('span',null,'ic');box.append(ic(I[s.id]?s.id:'0'));const tx=el('div');a.className='t';a.append(box,tx);tx.append(el('b',`${s.id}. ${s.name}`),sm)
   const e=el('div',null,'n');e.append(el('small',s.state==='finished'?'Finished':'Estimated finish'),s.eta);const t=el('div',null,'n');t.append(el('small','Running'),s.running==='-'?'–':s.running);const c=el('div',null,'n');c.append(el('small','Parts'),`${s.finished} of ${s.total}`)
-  S.append(a,c,t,e,ic('chev','chev'));const w=el('div',null,'wrap');w.onscroll=()=>{sx[s.id]=w.scrollLeft};D.ontoggle=()=>{w.scrollLeft=sx[s.id]||0};const T=el('table'),h=el('tr');['ID','Part','Status','Result','Plan to fix','Repair rounds','Running','Comments'].forEach((x,i)=>h.append(el('th',x,i?'':'id')));T.append(h)
-  for(const p of s.parts){const q=el('tr');q.id='r'+p.id;q.tabIndex=-1;const z=stat(p),id=el('th',p.id,'id');id.scope='row';if(p.status==='switched-off'||p.status==='left-out'){const a=el('a','See why');a.href='/off#p'+p.id;a.setAttribute('aria-label','See why: '+p.name);z.append(el('br'),a)}else if(fin.includes(p.status)){const a=el('a','Details');a.href='/done#p'+p.id;a.setAttribute('aria-label','Details: '+p.name);z.append(el('br'),a)}q.append(id,el('td',p.name),z,res(p),plan(p,by),reps(p,d.rounds_limit),el('td',p.running||'–','n'),el('td',[p.note,p.pr&&'PR #'+p.pr].filter(Boolean).join('. ')||'–'));T.append(q)}
+  S.append(a,c,t,e,ic('chev','chev'));const w=el('div',null,'wrap');const T=el('table'),h=el('tr');['ID','Part','Status','Result','Plan to fix','Repair rounds','Running','Comments'].forEach((x,i)=>h.append(el('th',x,i?'':'id')));T.append(h)
+  for(const p of s.parts){const q=el('tr');q.id='r'+p.id;q.setAttribute('data-k',p.id);q.tabIndex=-1;const z=stat(p),id=el('th',p.id,'id');id.scope='row';if(p.status==='switched-off'||p.status==='left-out'){const a=el('a','See why');a.href='/off#p'+p.id;a.setAttribute('aria-label','See why: '+p.name);z.append(el('br'),a)}else if(fin.includes(p.status)){const a=el('a','Details');a.href='/done#p'+p.id;a.setAttribute('aria-label','Details: '+p.name);z.append(el('br'),a)}q.append(id,el('td',p.name),z,res(p),plan(p,by),reps(p,d.big_limit??3,fixes.has(p.id)),el('td',p.running||'–','n'),el('td',[p.note,p.pr&&'PR #'+p.pr].filter(Boolean).join('. ')||'–'));T.append(q)}
   w.append(T);D.append(S,w);return D}))
- for(const D of $('stages').children)D.ontoggle()
-}catch{$('spin').hidden=true;$('upd').className='bad';$('upd').textContent='Not updating. '+last}}
-let sig=''
+ const f=ST.contains(document.activeElement)?document.activeElement:null,fr=f?.closest('tr')?.id,fs=f?.closest('details')?.getAttribute('data-k')
+ kids(ST,next)
+ // A stage opens once when it starts, and never closes by itself.
+ for(const s of d.stages){if(was[s.id]!=='running'&&s.state==='running'&&open[s.id]===undefined)stage(s.id).open=true;was[s.id]=s.state}
+ if(f&&document.activeElement!==f)(f.isConnected?f:(fr&&$(fr))||stage(fs)?.querySelector('summary'))?.focus({preventScroll:true})
+}catch{$('spin').hidden=true;att($('upd'),'class','bad');put($('upd'),'Not updating. '+last)}}
+let sig='',agentsNext=null
+// An open list must not change under the pointer. While the select is focused the newest agents only wait here, and
+// go in when the list is about to open, after a choice, and on blur.
+function agentList(){if(!agentsNext)return;const w=$('who'),v=w.value,o=document.createDocumentFragment()
+ o.append(...[new Option('All agents',''),...agentsNext.map(a=>new Option(a.name+(a.active?' (active)':''),a.id))].map(x=>{x.setAttribute('data-k',x.value);return x}))
+ kids(w,o);w.value=agentsNext.some(a=>a.id===v)?v:'';agentsNext=null}
 async function logs(){try{const r=await fetch('/logs');if(!r.ok)throw 0;const d=await r.json(),w=$('who'),v=w.value,by=Object.fromEntries(d.agents.map(a=>[a.id,a]))
  G0=d.agents;flow();
  const g=JSON.stringify([v,d.events[0],d.events.length,d.agents.map(a=>[a.id,a.active])]);if(g===sig)return;sig=g
- w.replaceChildren(new Option('All agents',''),...d.agents.map(a=>new Option(a.name+(a.active?' (active)':''),a.id)));w.value=by[v]?v:''
- const n=d.agents.filter(a=>a.active).length;$('act').className='dim';$('act').textContent=`${n} active in the last 15 minutes, ${d.agents.length} started so far`
- const L=$('log'),h=L.scrollHeight,y=L.scrollTop
- L.replaceChildren(...d.events.filter(e=>!w.value||e.a===w.value).slice(0,250).map(e=>{const l=el('li',null,'k-'+e.k),b=el('div'),s=el('small');s.append(el('span',by[e.a]?.name),el('span',new Date(e.t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false})));b.append(s,el('div',e.x));l.append(ic(e.k==='done'?'ok':'l-'+e.k),b);return l}))
- if(y>10)L.scrollTop=y+L.scrollHeight-h
-}catch{sig='';$('act').className='s-bad';$('act').textContent='The activity list is not updating'}}
-$('who').onchange=logs;logs();setInterval(logs,5000)
+ agentsNext=d.agents;if(document.activeElement!==w)agentList()
+ if(v&&!by[v])w.value=''
+ const n=d.agents.filter(a=>a.active).length;att($('act'),'class','dim');put($('act'),`${n} active in the last 15 minutes, ${d.agents.length} started so far`)
+ const L=$('log'),seen={},next=document.createDocumentFragment()
+ // Alike entries are numbered from the oldest, so that a new one on top does not rename the others.
+ next.append(...d.events.filter(e=>!w.value||e.a===w.value).slice(0,250).reverse().map(e=>{const l=el('li',null,'k-'+e.k),b=el('div'),s=el('small'),id=`${e.a}|${e.t}|${e.k}|${e.x}`;seen[id]=(seen[id]||0)+1;l.setAttribute('data-k',seen[id]>1?id+'#'+seen[id]:id);s.append(el('span',by[e.a]?.name),el('span',new Date(e.t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false})));b.append(s,el('div',e.x));l.append(ic(e.k==='done'?'ok':'l-'+e.k),b);return l}).reverse())
+ // Reading further down: the first entry in view that stays is held where it is. The height alone does not show a
+ // change when as many entries leave at the bottom as come in on top.
+ const top=l=>l.getBoundingClientRect().top-L.getBoundingClientRect().top,stay=new Set([...next.children].map(key))
+ const a=L.scrollTop>10&&[...L.children].find(l=>stay.has(key(l))&&l.getBoundingClientRect().bottom>L.getBoundingClientRect().top),was=a&&top(a)
+ kids(L,next)
+ if(a)L.scrollTop+=top(a)-was
+}catch{sig='';att($('act'),'class','s-bad');put($('act'),'The activity list is not updating')}}
+$('who').onchange=()=>{agentList();logs()};$('who').onblur=$('who').onpointerdown=agentList;$('who').onkeydown=e=>{if([' ','Enter','ArrowDown','ArrowUp','F4'].includes(e.key))agentList()};logs();setInterval(logs,5000)
 load();setInterval(load,30000)
 </script></body></html>
