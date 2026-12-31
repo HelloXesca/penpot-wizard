@@ -1,9 +1,15 @@
 // SRS-25 FR-5: the plan of a move and the run as a state machine. Pure: it works on what the plugin read.
 import { MOVE_TEXTS as T } from '../assets/moveTexts';
-import { homeText, placeKind, strayTarget } from './dsHome';
+import { HOME, homeText, placeKind, strayTarget } from './dsHome';
 
 /** A record younger than this and of another session is somebody else's move (FR-5.16, a placeholder). */
 export const OTHER_MS = 120000;
+
+// the trials of §7.2: a plugin cannot move a main to another page (T-2), by hand it can be done (T-3)
+export const T2_PASSED = false;
+export const T3_PASSED = true;
+/** A home board that does not exist is created by an approved plan (D-5.4-3); false: the user is told to make it. */
+export const CREATE_FOR_WAY_OUT = true;
 
 const full = ({ path, name }) => (path ? `${path} / ${name}` : name);
 const by = (...keys) => (a, b) => {
@@ -14,11 +20,51 @@ const by = (...keys) => (a, b) => {
   return 0;
 };
 
+const sameName = (a, b) => String(a ?? '').trim().toLowerCase() === b.toLowerCase();
+
+/**
+ * FR-5.11: the two ways out for units on another page than the home: the page that holds the most units, and a
+ * COMPONENTS board on the page that holds the most units the plugin can't move. Ties go to the first page. `here`
+ * counts the units on that page and `left` those that would then be on another page than the home. A way that is
+ * the home of today is left out.
+ */
+export function waysOut({ units, home, pages }) {
+  const stranded = units.filter((u) => placeKind(u, home) && strayTarget(u, home, units).pageId !== u.top.pageId);
+  if (!stranded.length) return [];
+  const count = (list, pageId) => list.filter((u) => u.top.pageId === pageId).length;
+  const most = (list) => pages.reduce((best, p) => (count(list, p.id) > (best ? count(list, best.id) : 0) ? p : best), null);
+  const unitIds = new Set(units.map((u) => u.id));
+  const way = (kind, page, boardId) => {
+    const here = count(units, page.id);
+    return { way: kind, pageId: page.id, pageName: page.name, boardId, here, left: units.length - here };
+  };
+  const full = most(units);
+  const strays = most(stranded);
+  const board = strays.boards?.find((b) => sameName(b.name, HOME.board) && !unitIds.has(b.id));
+  const [place] = home.places;
+  const isHome = (w) => home.places.length === 1 && place.pageId === w.pageId
+    && (w.way === 'page' ? place.boardName === null : !!w.boardId && place.boardId === w.boardId);
+  return [way('page', full, null), way('board', strays, board?.id ?? null)].filter((w) => !isHome(w));
+}
+
+/** The home a plan is made for when its board has yet to be made. */
+function homeOn({ pageId, create }, pages) {
+  const page = pages.find((p) => p.id === pageId);
+  const board = page?.boards?.find((b) => sameName(b.name, create));
+  const place = { pageId, pageName: page?.name ?? '', boardId: board?.id ?? null, boardName: board?.name ?? create };
+  return { reason: 'choice', places: [place], exists: !!board, choiceLost: false };
+}
+
 /**
  * FR-5.1, FR-5.2: what would move and what is left alone. `units` are those of `unitsOf`, `states` what the plugin
- * read of the strays, `homes` the layout of the home boards. A unit that was not read is not listed.
+ * read of the strays, `homes` the layout of the home boards. A unit that was not read is not listed. `homeAs`
+ * `{ pageId, create }` makes the plan for that board in place of `home`, and `crossPage` says that T-2 passed.
  */
-export function buildPlan({ id, home, units, states, counts = {}, linksTo = [], flows = [], homes = [], pages = [] }) {
+export function buildPlan({
+  id, home: counted, units, states, counts = {}, linksTo = [], flows = [], homes = [], pages = [], homeAs = null,
+  crossPage = T2_PASSED,
+}) {
+  const home = homeAs ? homeOn(homeAs, pages) : counted;
   const stateOf = new Map(states.map((s) => [s.id, s]));
   const pageName = (pageId) => pages.find((p) => p.id === pageId)?.name ?? '';
   const create = new Map();
@@ -34,10 +80,11 @@ export function buildPlan({ id, home, units, states, counts = {}, linksTo = [], 
     const why = state.why
       ?? (linksTo.includes(unit.id) ? 'links' : null)
       ?? (flows.includes(unit.id) ? 'flow' : null)
-      ?? (to.pageId !== state.pageId ? 'other-page' : null)
-      ?? (kind === 'W-2' ? 'second-board' : null);
+      ?? (!crossPage && to.pageId !== state.pageId ? 'other-page' : null)
+      ?? (kind === 'W-2' && to.pageId === state.pageId ? 'second-board' : null);
     if (why) {
-      left.push({ id: unit.id, name: full(state), where: from, why });
+      const target = why === 'other-page' ? { to: { pageId: to.pageId, pageName: to.pageName, boardName: to.boardName } } : {};
+      left.push({ id: unit.id, name: full(state), where: from, why, ...target });
       continue;
     }
     if (!to.boardId) create.set(to.pageId, { pageId: to.pageId, pageName: to.pageName, name: to.boardName });
@@ -65,8 +112,23 @@ export function buildPlan({ id, home, units, states, counts = {}, linksTo = [], 
     pages: [...new Map(moves.map((u) => [u.from.pageId, { pageId: u.from.pageId, pageName: u.from.pageName }])).values()],
     units: moves,
     left,
+    // a plan for a way that was taken offers no other one
+    ways: homeAs ? [] : waysOut({ units, home, pages }),
+    homeAs: homeAs && { pageId: homeAs.pageId, boardId: home.places[0].boardId, pageName: home.places[0].pageName, boardName: home.places[0].boardName },
     readOk: true,
   };
+}
+
+/** FR-5.11: the units of a plan that are on another page than the home, in plan order. */
+export const cantMove = (plan) => (plan?.left ?? []).filter((u) => u.why === 'other-page').map(({ id, name, where, to }) => (
+  // the id of a unit is that of its main, or of the container of its set
+  { id, name, pageId: where.pageId, pageName: where.pageName, topName: where.topName, mainId: id, to }
+));
+
+/** The steps by hand for the first of those units, or none while T-3 did not pass (D-5.4-5). */
+export function byHandSteps(cant, t3 = T3_PASSED) {
+  const [first] = cant;
+  return t3 && first ? T.byHand(first.pageName, first.to) : [];
 }
 
 export const chosen = (plan) => (plan?.units ?? []).filter((u) => u.on);
@@ -76,6 +138,35 @@ export const toggleUnit = (plan, id) => ({ ...plan, id: `${plan.id}*`, units: pl
 
 export const leftText = (why) => T.left[why] ?? '';
 
+const movedTitle = (on) => {
+  const targets = [...new Map(on.map((u) => [u.to.boardId ?? u.to.pageId, u.to])).values()];
+  return targets.length === 1 ? T.title(on.length, targets[0].boardName, targets[0].pageName) : T.titleSeveral(on.length);
+};
+
+export function planTitle(plan) {
+  if (plan.units.length) return movedTitle(chosen(plan));
+  return cantMove(plan).length ? T.noneByPlugin : T.leftOnly;
+}
+
+/** The part "The plugin can't move these", or null. */
+function cantLines(plan) {
+  const units = cantMove(plan);
+  if (!units.length) return null;
+  return {
+    units,
+    ways: (plan.ways ?? []).map((w) => {
+      const byUser = w.way === 'board' && !w.boardId && !CREATE_FOR_WAY_OUT;
+      return {
+        ...w,
+        label: (w.way === 'page' && T.usePage(w.pageName)) || (w.boardId ? T.useBoard(w.pageName) : T.newBoard(w.pageName)),
+        line: w.way === 'page' ? T.pageLine(w.here, w.left) : T.boardLine(w.here, w.left),
+        sentence: byUser ? T.makeBoard(w.pageName) : null,
+      };
+    }),
+    steps: byHandSteps(units),
+  };
+}
+
 const noteOf = (u) => {
   if (u.from.loose) return T.loose;
   return u.kind === 'set' ? T.losesSet(u.from.topName, u.state.variants) : T.copyStays(u.from.topName);
@@ -84,10 +175,8 @@ const noteOf = (u) => {
 /** The texts of a plan, for the dialog and for the agent's tool. */
 export function planLines(plan, openPageId = null) {
   const on = chosen(plan);
-  const targets = [...new Map(on.map((u) => [u.to.boardId ?? u.to.pageId, u.to])).values()];
   return {
-    title: (!plan.units.length && T.leftOnly)
-      || (targets.length === 1 ? T.title(on.length, targets[0].boardName, targets[0].pageName) : T.titleSeveral(on.length)),
+    title: planTitle(plan),
     home: plan.homeText,
     button: T.move(on.length),
     created: plan.create.map((c) => T.created(c.name, c.pageName)),
@@ -98,7 +187,8 @@ export function planLines(plan, openPageId = null) {
       name: u.name,
       lines: [T.fromTo(u.from, u.to.boardName, u.to.pageName), T.copies(u.copies), noteOf(u), T.lands[u.lands]],
     })),
-    left: plan.left.map((u) => ({ id: u.id, name: u.name, reason: leftText(u.why) })),
+    left: plan.left.filter((u) => u.why !== 'other-page').map((u) => ({ id: u.id, name: u.name, reason: leftText(u.why) })),
+    cant: cantLines(plan),
     footer: [T.otherFiles, T.undoStep],
   };
 }

@@ -1,6 +1,8 @@
 // SRS-25 FR-5.15: every word of a move. Those of the SRS are kept word for word; the others are drafts.
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const stayed = (one, many) => (n) => `${n} ${n === 1 ? `${one} and was` : `${many} and were`} left in place.`;
+const onPage = (here, total) => `${here} of ${count(total, 'component')} ${here === 1 ? 'is' : 'are'} on this page.`;
+const paste = 'Ctrl+V, or Cmd+V on a Mac. Do nothing else between cutting and pasting: until you paste, its copies have no main component.';
 const where = ({ pageName, topName }) => (topName ? `board ${topName} on page ${pageName}` : `page ${pageName}`);
 
 export const MOVE_TEXTS = {
@@ -72,6 +74,27 @@ export const MOVE_TEXTS = {
     stop: (moved, total) => `Stopped. ${moved} of ${total} moved.`,
   },
   nothing: 'Everything is already in place.',
+  // FR-5.11: the heading, "Use page <name> as the home" and the text of FR-5.13 are those of the SRS
+  cantTitle: "The plugin can't move these",
+  cantWhy: 'They are on another page than the home, and Penpot does not let a plugin move a component to another page.',
+  noneByPlugin: 'No component can be moved by the plugin yet',
+  usePage: (page) => `Use page ${page} as the home`,
+  useBoard: (page) => `Use COMPONENTS on page ${page} as the home`,
+  newBoard: (page) => `Use a new COMPONENTS board on page ${page}`,
+  makeBoard: (page) => `Create a board named COMPONENTS on page ${page}, then choose it with Change home.`,
+  pageLine: (here, left) => `${onPage(here, here + left)} ${left || 'None'} would be outside the home.`,
+  boardLine: (here, left) => `${onPage(here, here + left)} ${left || 'None'} would be on ${left === 1 || !left ? 'another page' : 'other pages'} than the home.`,
+  byHandTitle: 'Or move one by hand',
+  byHand: (fromPage, { pageId, pageName, boardName }) => [
+    `Open page ${fromPage} and select the component (Show selects it).`,
+    'Cut it: Ctrl+X, or Cmd+X on a Mac.',
+    pageId ? `Open page ${pageName} and paste: ${paste}` : `Make a page named ${pageName}, open it and paste: ${paste}`,
+    boardName === null
+      ? `The component is now on page ${pageName}, which is the home.`
+      : `The component is now loose on the page. Plan the move puts it in ${boardName}.`,
+  ],
+  byHandGap: 'Cutting a component out of a screen leaves a gap. Penpot places no copy there.',
+  mixedFile: 'This file holds both screens and a design system. Other files can use the system if you share this file as a library in Penpot.',
   systemUnread: 'The design system could not be read.',
   leftOnly: 'Nothing can be moved',
   saving: 'Saving a version…',

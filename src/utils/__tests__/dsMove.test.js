@@ -1,6 +1,10 @@
 // SRS-25 part 3: the plan of a move and the run as a state machine (FR-5.1 to FR-5.4, FR-5.7, FR-5.15 to FR-5.17).
 import { describe, it, expect } from 'vitest'
-import { buildPlan, chosen, toggleUnit, planLines, runReducer, resultText, recordAction, INITIAL_MOVE, OTHER_MS } from '../dsMove.js'
+import {
+  buildPlan, chosen, toggleUnit, planLines, runReducer, resultText, recordAction, INITIAL_MOVE, OTHER_MS, cantMove, waysOut,
+  byHandSteps, planTitle, T2_PASSED, T3_PASSED,
+} from '../dsMove.js'
+import { MOVE_TEXTS } from '../../assets/moveTexts.js'
 
 const pages = [{ id: 'p1', name: 'Design system' }, { id: 'p2', name: 'Screens' }]
 const home = (places, reason = 'default') => ({ reason, places, exists: true, choiceLost: false })
@@ -155,5 +159,104 @@ describe('SRS-25 the run', () => {
     expect(recordAction(record, { unit: null, copy: false }, at)).toBe('clear')
     expect(recordAction({ ...record, by: 'them' }, read, at)).toBe('other')
     expect(recordAction({ ...record, by: 'them' }, read, { ...at, now: 1000 + OTHER_MS })).toBe('ask')
+  })
+})
+
+describe('SRS-25 FR-5.11 units on another page', () => {
+  const files = [{ id: 'p1', name: 'Design system', boards: [{ id: 'kit', name: 'COMPONENTS' }] }, { id: 'p2', name: 'Screens', boards: [] }, { id: 'p3', name: 'Other', boards: [] }]
+  const at = (pageId, n, extra = {}) => Array.from({ length: n }, (_, i) => unit(`${pageId}-${i}`, { pageId, ...extra }))
+  const kit = () => home([place('p1')])
+  const make = (units, extra = {}) => buildPlan({
+    id: 'x', home: kit(), units, states: units.map((u) => state(u)), pages: files, ...extra,
+  })
+
+  it('AC-14 (FR-5.11): with T-2 failed a unit on another page is under "The plugin can\'t move these" and never among the units to move', () => {
+    const p = make([...at('p1', 1), ...at('p2', 2)])
+    expect([T2_PASSED, T3_PASSED]).toEqual([false, true])
+    expect(p.units.map((u) => u.id)).toEqual(['p1-0'])
+    expect(cantMove(p).map((u) => [u.id, u.pageName, u.topName, u.mainId])).toEqual([
+      ['p2-0', 'Screens', 'Checkout', 'p2-0'], ['p2-1', 'Screens', 'Checkout', 'p2-1'],
+    ])
+    const lines = planLines(p)
+    expect(lines.left).toEqual([])
+    expect(lines.cant.units).toHaveLength(2)
+    expect(MOVE_TEXTS.cantTitle).toBe("The plugin can't move these")
+    // the constant only hides: told otherwise, the plan would list them as movable
+    expect(make(at('p2', 1), { crossPage: true }).units).toHaveLength(1)
+  })
+
+  it('AC-14: the first way names the page with the most units, the second the page with the most units that can\'t move', () => {
+    const held = at('p1', 4, { top: 'kit' })
+    const ways = waysOut({ units: [...held, ...at('p2', 2), ...at('p3', 3)], home: kit(), pages: files })
+    // page p1 holds the most and is the home board, not the whole page: that way is another home
+    expect(ways.map((w) => [w.way, w.pageName])).toEqual([['page', 'Design system'], ['board', 'Other']])
+    expect(planLines(make([...held, ...at('p3', 1)])).cant.ways[0].label).toBe('Use page Design system as the home')
+  })
+
+  it('AC-14: ties go to the first page', () => {
+    const ways = waysOut({ units: [...at('p3', 2), ...at('p2', 2)], home: kit(), pages: files })
+    expect(ways.map((w) => w.pageId)).toEqual(['p2', 'p2'])
+  })
+
+  it('AC-14: each way counts what it leaves on other pages', () => {
+    const units = [...at('p1', 1, { top: 'kit' }), ...at('p2', 5), ...at('p3', 3)]
+    const ways = waysOut({ units, home: kit(), pages: files })
+    expect(ways.map((w) => [w.here, w.left])).toEqual([[5, 4], [5, 4]])
+    const lines = planLines(make(units)).cant.ways
+    expect(lines.map((w) => w.line)).toEqual([
+      '5 of 9 components are on this page. 4 would be outside the home.',
+      '5 of 9 components are on this page. 4 would be on other pages than the home.',
+    ])
+    expect(MOVE_TEXTS.pageLine(1, 0)).toBe('1 of 1 component is on this page. None would be outside the home.')
+  })
+
+  it('AC-14: a way that is the home of today is not offered', () => {
+    const whole = home([{ pageId: 'p2', pageName: 'Screens', boardId: null, boardName: null }], 'choice')
+    const units = [...at('p2', 3), ...at('p3', 1)]
+    expect(waysOut({ units, home: whole, pages: files }).map((w) => [w.way, w.pageId])).toEqual([['board', 'p3']])
+    expect(waysOut({ units: at('p1', 2), home: kit(), pages: files })).toEqual([])
+  })
+
+  it('AC-14: the second way names the COMPONENTS board when it exists and says when it has to be created', () => {
+    const units = at('p2', 2)
+    const missing = planLines(make(units)).cant.ways[1]
+    expect([missing.boardId, missing.label]).toEqual([null, 'Use a new COMPONENTS board on page Screens'])
+    const with2 = files.map((p) => (p.id === 'p2' ? { ...p, boards: [{ id: 'k2', name: ' components ' }] } : p))
+    const found = planLines(make(units, { pages: with2 })).cant.ways[1]
+    expect([found.boardId, found.label]).toEqual(['k2', 'Use COMPONENTS on page Screens as the home'])
+  })
+
+  it('AC-14: a plan for a board to be made lists it under "Will be created", moves the units of that page and offers no way', () => {
+    const p = make([...at('p2', 2), ...at('p3', 1)], { homeAs: { pageId: 'p2', create: 'COMPONENTS' } })
+    expect(p.create).toEqual([{ pageId: 'p2', pageName: 'Screens', name: 'COMPONENTS' }])
+    expect(p.units.map((u) => u.id)).toEqual(['p2-0', 'p2-1'])
+    expect(cantMove(p).map((u) => u.id)).toEqual(['p3-0'])
+    expect(p.ways).toEqual([])
+    expect(p.homeAs).toEqual({ pageId: 'p2', boardId: null, pageName: 'Screens', boardName: 'COMPONENTS' })
+    expect(planLines(p).created).toEqual(['Will be created: board COMPONENTS on page Screens.'])
+  })
+
+  it('AC-14 (T-3): the steps by hand name both pages and end with Plan the move; without T-3 there are none', () => {
+    const cant = cantMove(make(at('p2', 1)))
+    const steps = byHandSteps(cant)
+    expect(steps).toHaveLength(4)
+    expect(steps[0]).toBe('Open page Screens and select the component (Show selects it).')
+    expect(steps[2]).toContain('Open page Design system and paste')
+    expect(steps[3]).toBe('The component is now loose on the page. Plan the move puts it in COMPONENTS.')
+    expect(byHandSteps(cant, false)).toEqual([])
+    expect(MOVE_TEXTS.byHand('Screens', { pageId: null, pageName: 'Design system', boardName: 'COMPONENTS' })[2]).toContain('Make a page named Design system')
+    expect(MOVE_TEXTS.byHand('Screens', { pageId: 'p1', pageName: 'Kit', boardName: null })[3]).toBe('The component is now on page Kit, which is the home.')
+  })
+
+  it('AC-14 (D-3): no text of a plan offers to rebuild a component', () => {
+    const words = (v) => (typeof v === 'string' ? [v] : typeof v === 'function' ? [String(v)] : Object.values(v ?? {}).flatMap(words))
+    expect(words(MOVE_TEXTS).length).toBeGreaterThan(40)
+    for (const text of words(MOVE_TEXTS)) expect(text).not.toMatch(/rebuil|recreat/i)
+  })
+
+  it('AC-14: a plan with only units that can\'t move has its own title', () => {
+    expect(planTitle(make(at('p2', 1)))).toBe('No component can be moved by the plugin yet')
+    const locked = make(at('p1', 1), { states: at('p1', 1).map((u) => state(u, { why: 'locked' })) })
+    expect(planTitle(locked)).toBe('Nothing can be moved')
   })
 })
