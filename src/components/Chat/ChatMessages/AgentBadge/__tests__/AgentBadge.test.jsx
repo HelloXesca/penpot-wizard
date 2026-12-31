@@ -36,3 +36,10 @@ describe('AgentBadge level (SRS-7)', () => {
     expect(container.textContent).toBe('PenpotWizard')
   })
 })
+
+describe('AgentBadge fast edit (SRS-34)', () => {
+  it('SRS-34 AC-25: an answer done by code says so', () => {
+    act(() => root.render(<AgentBadge agentId="penpot-wizard" fastEdit />))
+    expect(container.textContent).toBe('PenpotWizardFast edit')
+  })
+})

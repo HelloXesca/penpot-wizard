@@ -14,6 +14,7 @@ globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () =>
 const S = await import('@/stores/settingsStore')
 const { buildOpenrouterModels } = await import('@/stores/aiSetupLogic')
 const { default: SettingsForm } = await import('../SettingsForm')
+const { setFastEditsBuilt } = await import('@/utils/fastEditSwitch')
 
 const TEXT = ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.3-sol', 'gpt-6.3-astra'].map((id) => ({ id, name: id, provider: 'openai' }))
 const IMAGES = [{ id: 'gpt-image-2.6-flare', name: 'gpt-image-2.6-flare', provider: 'openai' }]
@@ -158,6 +159,39 @@ describe('SRS-20 AC-10: Images and Decisions rows', () => {
       const chips = qa(`#provider-card-${p} span[class*="capability"]`).map((c) => c.textContent.trim())
       expect(chips).toEqual(['Text', 'Images', 'Decisions'])
     }
+  })
+})
+
+describe('SRS-34 AC-24: the Fast edits row', () => {
+  afterEach(() => { setFastEditsBuilt(false); S.$fastEditsEnabled.set(false) })
+  const help = () => q('#fast-edits-help').textContent
+
+  it('SRS-34 AC-24: not built: the Models page has no Fast edits row, also with a stored "on"', () => {
+    S.$fastEditsEnabled.set(true)
+    openSteps()
+    expect(sw('Fast edits')).toBeUndefined()
+    expect(q('#fast-edits-help')).toBeNull()
+    expect(container.textContent).not.toContain('Fast edit')
+  })
+
+  it('SRS-34 AC-24: the switch text says what is sent and to whom, off at first and on', () => {
+    setFastEditsBuilt(true)
+    openSteps()
+    expect(sw('Fast edits').checked).toBe(false)
+    const sent = 'your message and the names, texts, sizes and colours of the shapes of the board are sent to'
+    expect(help()).toContain(`${sent} OpenAI. No picture is sent.`)
+    click(sw('Fast edits'))
+    expect(S.$fastEditsEnabled.get()).toBe(true)
+    expect(help()).toContain(`${sent} OpenAI. No picture is sent.`)
+  })
+
+  it('SRS-34 AC-24: on OpenRouter the text names who gets it, per decision model', () => {
+    seedOpenrouter()
+    setFastEditsBuilt(true)
+    openSteps()
+    expect(help()).toContain('sent to OpenAI through OpenRouter.')
+    act(() => S.setDecisionModel('jev'))
+    expect(help()).toContain('sent to TypeSafe through OpenRouter.')
   })
 })
 

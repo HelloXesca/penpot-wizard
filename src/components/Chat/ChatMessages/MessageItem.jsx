@@ -33,7 +33,7 @@ const MessageItem = memo(({ message, notice, line }) => {
       <div className={`${styles.message} ${styles[message.role]}`}>
         {/* Show agent badge for assistant messages */}
         {message.role === 'assistant' && message.agentId && (
-          <AgentBadge agentId={message.agentId} level={message.level} modelId={message.modelId} costKey={message.costKey} />
+          <AgentBadge agentId={message.agentId} level={message.level} modelId={message.modelId} costKey={message.costKey} fastEdit={message.fastEdit} />
         )}
         {/* Show tool calls above the message; an AI review takes the place of its call (SRS-24) */}
         <ToolCallsWithReviews toolCalls={message.toolCalls} reviews={asked} />

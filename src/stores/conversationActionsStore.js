@@ -85,6 +85,8 @@ import {
 import { writeWithRoom, MESSAGES_PREFIX } from '@/utils/chatRoom';
 import { noteNotStarted } from './storageNoticeStore';
 
+// SRS-34 FR-11: fast edits, built and switched off. The engine is loaded only when it is built in.
+import { fastEditsBuilt } from '@/utils/fastEditSwitch';
 // SRS-34 FR-2 and FR-3: the written greeting, the block about the open page
 import { greetingFor } from '@/utils/greeting';
 import { getsPageSummary, fetchPageBlock } from '@/utils/pageSummary';
@@ -353,6 +355,17 @@ function keepSearches(turn, message) {
 }
 const keptSearches = (turn) => (turn.searchCalls?.length ? { searchCalls: turn.searchCalls.splice(0) } : {});
 
+/** SRS-34 FR-11.6: never throws; anything that goes wrong leaves the message to the agent. */
+async function tryFast(input) {
+  try {
+    const { tryFastEdit } = await import('@/utils/fastEditRun');
+    return await tryFastEdit(input);
+  } catch (error) {
+    console.error('Fast edit did not run:', error);
+    return { taken: false, why: 'error' };
+  }
+}
+
 /**
  * Internal: adds a message (user or system) and streams the assistant's response. A handoff
  * continues the same turn, on the same model (SRS-7 FR-4.2).
@@ -417,6 +430,26 @@ async function streamTurn(role, text, hidden, turn) {
     const abortController = createAbortController();
     // The user may have pressed Stop before the stream existed.
     if (isUserStopRequested()) abortCurrentStream();
+
+    // SRS-34 FR-11: before the agent, a short message of the user may be carried out by code. Nothing is awaited
+    // while fast edits are not built in.
+    if (fastEditsBuilt() && role === 'user' && !hidden && !review) {
+      const fast = await tryFast({
+        text, selection: turn.selection, signal: abortController.signal, conversationId: activeConversation.id,
+      });
+      if (fast.taken) {
+        clearAbortController();
+        resetAbortFlag(); // a Stop during the write: the write was checked to its end (FR-9.8)
+        if (finalizeStreaming()) {
+          // sent to the model in later turns, so the agent knows what was done (FR-11.5)
+          addMessageToActive({ role: 'assistant', agentId: activeAgentId, content: fast.sentence, fastEdit: true });
+          incrementMessageCount(activeConversation.id);
+        }
+        scheduleTitle(activeConversation.id, turn);
+        return 'fast';
+      }
+      if (abortController.signal.aborted) throw abortError();
+    }
 
     // SRS-34 FR-3: read for every stream (a handoff or the review sees what was drawn meanwhile), and
     // not part of turn.context, which sub-agents get as it is.
@@ -648,6 +681,12 @@ export const sendUserMessage = (text, hidden = false) => runUserTurn(text, hidde
 async function runUserTurn(text, hidden) {
   const run = await addMessageAndStreamResponse('user', text, hidden);
   if (!run?.userStarted) return run;
+  // SRS-34 FR-11.7: no agent worked, so there is no review round, no line under the reply and no health check
+  if (run.outcome === 'fast') {
+    cancelReview({ turnId: run.turnId });
+    triggerLint();
+    return run;
+  }
   const directorId = $activeAgent.get();
   const directorCanDismiss = (getAgentById(directorId)?.toolIds ?? []).includes('dismiss-suggestion');
   // SRS-26 FR-4.3: a turn that ended well and was not stopped may get the line under its reply

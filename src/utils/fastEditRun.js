@@ -17,11 +17,11 @@ const UNSAID = 'The design was changed, but the change cannot be described. To u
 // an "all" of these has no meaning code can carry out: alikeOf gives no line-up, and space "between them" is not inside each
 const notForAll = ({ op, goal }) => op === 'align' || goal === 'more-space' || goal === 'less-space';
 
-/** The settings, read once per message. The "Fast edits" setting of Models is not there yet: then it is off. */
+/** The settings, read once per message. */
 export function currentSettings() {
   const s = settingsStore;
   return {
-    enabled: s.$fastEditsEnabled?.get() === true,
+    enabled: s.$fastEditsEnabled.get(),
     judge: s.$decisionModel.get(),
     primaryProvider: s.$primaryProvider.get(),
     keys: { openai: s.$openaiApiKey.get(), openrouter: s.$openrouterApiKey.get() },
