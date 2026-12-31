@@ -140,7 +140,7 @@ Added on 31 December 2026 at the request of the product owner. Every finished pa
 - **What:** a short text for designers, with known limits and at most one picture. No SRS numbers, no private content, no picture with the "E2E panel" button. The format is in SRS-35 FR-4.
 - **Draft first:** the post stays hidden on the live site until the product owner releases the plugin.
 - **A part that is switched off or left out** gets no post until it is switched on.
-- **Where:** a branch of the website repository on this computer. It is sent to GitLab only when the product owner agrees (SRS-35 D-6), and never to the live site.
+- **Where:** the website repository, through a merge request into its `develop` branch on GitLab, as the product owner agreed on 31 December 2026 (SRS-35 D-6). Never into `main`, which is the live site.
 
 ### Extra repair round for SRS-34 phases 3 and 5
 

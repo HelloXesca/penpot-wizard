@@ -3,7 +3,7 @@
 **Document ID:** SRS-35
 **Title:** A changelog page on aipenpotwizard.app with one post for every finished part
 **Version:** 0.1
-**Status:** For review. Formal model written and checked (§9). Decisions D-1 to D-7 are proposals (§6). Not built
+**Status:** For review. Formal model written and checked (§9). D-6 is decided by the product owner; D-1 to D-5 and D-7 are proposals (§6). Not built
 **Last updated:** 2026-12-31
 **Repositories:** website `penpot-ai-wizard` (page, posts, checks), plugin `penpot-wizard` (this SRS, the formal model, the progress scripts)
 **Depends on:** SRS-22 (site structure, page texts for search engines, `checkSeo`), SRS-30 (release date)
@@ -98,7 +98,7 @@ The plugin changes often, and users cannot see what is new. This SRS adds a chan
 | A post becomes wrong because a later part changes the feature | FR-6.6, and a read of all drafts in the final retest |
 | Private content in a picture | FR-4.4, checked by the reviewer |
 
-## 6. Decisions (proposed, for the product owner)
+## 6. Decisions (proposed, except D-6)
 
 | ID | Decision | Alternative |
 |---|---|---|
@@ -107,10 +107,10 @@ The plugin changes often, and users cannot see what is new. This SRS adds a chan
 | D-3 | `sitemap.xml` and `llms.txt` list the page, so search engines can find it | Hide the page from search engines |
 | D-4 | One page with all posts | A page for each post |
 | D-5 | The 22 parts already finished also get a post | Start with the next finished part |
-| D-6 | Agents merge the page and drafts into the website's `develop`, never into `main` | Agents prepare a branch, and the product owner merges it |
+| D-6 | **Decided by the product owner on 2026-12-31.** Agents merge the page and drafts into the website's `develop`, never into `main` | Agents prepare a branch, and the product owner merges it |
 | D-7 | The heading of a release is its date, because the plugin has no version numbers | Introduce version numbers |
 
-Until D-6 is confirmed, the website work stays on a branch on this computer and nothing is sent to GitLab.
+D-6 covers the changelog page and its posts only. Each change goes in through a merge request into `develop`, after `npm run build` and `npm test` pass.
 
 ## 7. Acceptance criteria
 
