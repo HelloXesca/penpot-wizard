@@ -403,7 +403,8 @@ const lists = (ctx) =>
       const out = await tools.glob({ pattern: '/project/**' });
       if (out.payload.status === 'complete') complete += 1;
     }
-    const honest = !read.connected.length && !read.notConnected.length ? true : complete === 0;
+    // Connected libraries are searched (step 4): only one that is not connected forbids "complete".
+    const honest = !read.notConnected.length || complete === 0;
     const detail = `lists read in ${ms} ms; connected ${read.connected.length} (probe ${connected.length}), not connected ${read.notConnected.length} (probe ${notConnected}); ${complete} of 10 searches complete`;
     return { ok: same && honest, warn: same && honest && !read.connected.length, detail };
   });
