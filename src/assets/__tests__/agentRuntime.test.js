@@ -230,11 +230,11 @@ describe('SRS-25 AC-4, AC-6: the home and token names', () => {
   })
 
   it('AC-6 (FR-2.2): Penpot Wizard, which lacks the setup skill, shows the plan and asks before it delegates a new system', async () => {
-    expect(penpotWizardAgent.system).toContain('A new design system (not a single change) is an exception to the Autonomy rule, because you talk to the user. Before you delegate, read get-library and get-design-system-home.')
+    expect(penpotWizardAgent.system).toContain('A new design system (also when a new website or app needs one; not a single change) is an exception to the Autonomy rule, because you talk to the user. Before you delegate, read get-library and get-design-system-home.')
     expect(penpotWizardAgent.system).toContain('If a system exists, first ask: extend it, start a new one, or stop?')
-    expect(penpotWizardAgent.system).toContain('show a short plan (style, colors, text styles, scales, components, where it goes), ask Starter or Full, and wait for a yes.')
+    expect(penpotWizardAgent.system).toContain('show a short plan (style, colors, text styles, scales, components, where it goes), for a new one ask Starter or Full, and wait for a yes.')
     expect(penpotWizardAgent.system).toContain('send the specialist the approved plan and say it was approved.')
-    expect(penpotWizardAgent.system).toContain('Skip what the user already chose, and all of it when they said "just do it".')
+    expect(penpotWizardAgent.system).toContain('When they said "just do it", skip the questions and the plan, but still read.')
     for (const id of ['get-library', 'get-design-system-home']) expect(penpotWizardAgent.toolIds).toContain(id)
     // the shared rule it is prefixed with leaves that wait to the agent that talks to the user
     const { COMMON_AGENT_INSTRUCTIONS: common } = await vi.importActual('@/assets/tools/agentsTools')

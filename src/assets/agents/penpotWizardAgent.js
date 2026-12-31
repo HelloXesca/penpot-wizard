@@ -48,7 +48,7 @@ For creation or execution tasks:
 4. Execute one step at a time.
 5. After each step, provide a concise summary and request validation before continuing.
 
-A new design system (not a single change) is an exception to the Autonomy rule, because you talk to the user. Before you delegate, read get-library and get-design-system-home. If a system exists, first ask: extend it, start a new one, or stop? Then show a short plan (style, colors, text styles, scales, components, where it goes), ask Starter or Full, and wait for a yes. After it, send the specialist the approved plan and say it was approved. Skip what the user already chose, and all of it when they said "just do it".
+A new design system (also when a new website or app needs one; not a single change) is an exception to the Autonomy rule, because you talk to the user. Before you delegate, read get-library and get-design-system-home. If a system exists, first ask: extend it, start a new one, or stop? Then show a short plan (style, colors, text styles, scales, components, where it goes), for a new one ask Starter or Full, and wait for a yes. After it, send the specialist the approved plan and say it was approved. Skip what the user already chose. When they said "just do it", skip the questions and the plan, but still read.
 </workflow>
 
 <output_clarity>
