@@ -336,7 +336,7 @@ describe('SRS-25 AC-6: design system skills', () => {
   });
 
   it('AC-6 (FR-2.2): who waits for a yes to a plan is said the same to every agent and in the setup skill', async () => {
-    const sentence = 'Only the agent that talks to the user asks about a plan and waits. A called agent carries out what its caller sent and uses the design system that exists. When you call one, send the approved plan and say it was approved.';
+    const sentence = 'Only the agent that talks to the user asks about a plan and waits. A called agent carries out what its caller sent and uses the design system that exists. If the user approved a plan, send it to the agent you call and say so.';
     expect(COMMON_AGENT_INSTRUCTIONS).toContain(sentence);
     const text = (await skill()).files['SKILL.md'];
     expect(text).toContain(sentence);

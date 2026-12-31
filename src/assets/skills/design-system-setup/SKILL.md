@@ -20,7 +20,7 @@ Look first, show a plan and wait for a yes, then build in this order. Each layer
 - Light and dark
 - Files
 
-Only the agent that talks to the user asks about a plan and waits. A called agent carries out what its caller sent and uses the design system that exists. When you call one, send the approved plan and say it was approved.
+Only the agent that talks to the user asks about a plan and waits. A called agent carries out what its caller sent and uses the design system that exists. If the user approved a plan, send it to the agent you call and say so.
 
 ## Look first
 
