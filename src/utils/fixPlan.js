@@ -1,6 +1,9 @@
-// SRS-34 FR-9.2, FR-9.3: a finding's fix as writes and the shapes that are left alone. Pure; runs in the panel. A write names absolute target values:
+// SRS-34 FR-9.2 to FR-9.4: a finding's fix as writes, the shapes that are left alone, and the search for a plan on a
+// copy of the page. Pure; runs in the panel. A write names absolute target values:
 //   { id, x?, y?, w?, h?, fs?, fw?, r?, fill?, gap?: [row, column], pad?: [top, right, bottom, left] }
-import { indexTree } from './fixCopy';
+import { lintDesign } from '../plugin/beautyLint';
+import { analyzeLayout } from '../plugin/layoutCheck';
+import { applyWrites, better, indexTree, regionsOf, scoreRegion, sumScores } from './fixCopy';
 
 export const FIX_ACTIONS = ['move', 'align', 'inset', 'margin', 'resize', 'height', 'separate', 'spacing', 'padding', 'gap', 'radius', 'font-size', 'colour'];
 const MOVE_ACTIONS = new Set(['move', 'align', 'inset', 'margin', 'separate', 'spacing']);
@@ -153,4 +156,177 @@ export function expectsOf(tree, writes) {
     return old;
   });
   return { expects, near: [...near.values()] };
+}
+
+/**
+ * One write per shape from the start tree to the end tree, for every key the steps wrote. A shape under a written one
+ * keeps its values even when they are the start values: writing its parent moves it.
+ */
+export function mergedWrites(start, end, list) {
+  const from = indexTree(start);
+  const to = indexTree(end);
+  const keys = new Map();
+  for (const w of list) {
+    const set = keys.get(w.id) ?? keys.set(w.id, new Set()).get(w.id);
+    for (const k of Object.keys(w)) if (k !== 'id') set.add(k);
+  }
+  const underWritten = (id) => {
+    for (let p = from.get(id).parent; p; p = from.get(p.id).parent) if (keys.has(p.id)) return true;
+    return false;
+  };
+  const writes = [];
+  for (const [id, set] of keys) {
+    const w = Object.fromEntries([['id', id], ...[...set].map((k) => [k, oldValue(to.get(id).node, k)])]);
+    const out = underWritten(id) ? w : changedWrite(from.get(id).node, w);
+    if (out) writes.push(out);
+  }
+  return parentsFirst(from, writes);
+}
+
+// --------------------------------------------------------------- the search
+
+/** Regions whose score a write can change: the one that holds it, or all when it is a region root or spans regions. */
+export function affectedRegions(regions, writes) {
+  const hit = new Set();
+  for (const w of writes) {
+    const r = regions.find((region) => region.ids.has(w.id));
+    if (!r || r.id === w.id) return regions;
+    hit.add(r);
+  }
+  return hit.size > 1 ? regions : [...hit];
+}
+
+const errorsIn = (r) => r.issues.filter((i) => i.severity === 'error').length;
+
+/** The findings of a state in the order they are tried: regions with layout errors, then warnings, then by excess. */
+const orderedFindings = (state) =>
+  state.regions
+    .flatMap((r) => r.findings.map((finding, i) => ({ finding, i, errors: errorsIn(r) })))
+    .sort((a, b) =>
+      (b.errors > 0) - (a.errors > 0) ||
+      (a.finding.level === b.finding.level ? 0 : a.finding.level === 'warning' ? -1 : 1) ||
+      b.finding.excess - a.finding.excess || a.i - b.i)
+    .map((x) => x.finding);
+
+function candidates(state, locked) {
+  const idx = indexTree(state.tree);
+  const seen = new Set();
+  const out = [];
+  for (const finding of orderedFindings(state)) {
+    const { writes } = writesOfFinding(finding, idx);
+    if (!writes || writes.some((w) => protectedWhy(w, idx, locked))) continue;
+    const identity = JSON.stringify(writes);
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    out.push({ finding, writes, identity });
+  }
+  return out;
+}
+
+const fewerWrites = (a, b) => a.count - b.count;
+const byScore = (a, b) => (better(a.score, b.score) ? -1 : better(b.score, a.score) ? 1 : fewerWrites(a, b));
+
+/**
+ * FR-9.4. Up to `width` sequences side by side, `maxSteps` fixes, `budgetMs` of time; every step makes the score of
+ * the copy better. `locked`: ids the plugin would not write.
+ */
+export function planFixes(tree, {
+  lintOptions, skipKeys = new Set(), locked = new Set(), maxSteps = 20, width = 4, budgetMs = 300,
+  branch = 2, tries = 6, now = () => performance.now(), lint = lintDesign, layout = analyzeLayout,
+} = {}) {
+  const started = now();
+  let lints = 0;
+  let tried = 0;
+  const opts = { lintOptions, skipKeys, lint: (...a) => { lints += 1; return lint(...a); }, layout };
+  const regions = regionsOf(tree).map((r) => scoreRegion(tree, r.id, opts));
+  const root = { tree, regions, score: sumScores(regions), steps: [], applied: [], count: 0, dead: new Set(), unmodelled: new Set() };
+  let beam = [root];
+  let best = root;
+  let w = width;
+  let narrowest = width;
+  let depth = 0;
+  let cut = 'done';
+
+  search: for (; ;) {
+    if (depth >= maxSteps) {
+      cut = 'steps';
+      break;
+    }
+    const children = new Map();
+    for (const state of beam.slice(0, w)) {
+      let improved = 0;
+      let here = 0;
+      for (const c of candidates(state, locked)) {
+        if (state.dead.has(c.identity)) continue;
+        if (now() - started >= budgetMs) {
+          cut = 'time';
+          break;
+        }
+        tried += 1;
+        here += 1;
+        const next = applyWrites(state.tree, c.writes);
+        let child = null;
+        if (next.unmodelled) state.unmodelled.add(c.identity);
+        else {
+          const changed = new Map(affectedRegions(state.regions, c.writes).map((r) => [r.id, scoreRegion(next, r.id, opts)]));
+          const scored = state.regions.map((r) => changed.get(r.id) ?? r);
+          const score = sumScores(scored);
+          if (better(score, state.score)) {
+            const applied = [...state.applied, c.identity];
+            child = {
+              tree: next, regions: scored, score, applied, count: state.count + c.writes.length,
+              steps: [...state.steps, { key: c.finding.key, rule: c.finding.rule, action: c.finding.fix.action, writes: c.writes, score }],
+              dead: state.dead, unmodelled: state.unmodelled,
+            };
+          }
+        }
+        if (child) {
+          improved += 1;
+          const key = [...child.applied].sort().join('\n');
+          if (!children.has(key)) children.set(key, child);
+          if (byScore(child, best) < 0) best = child;
+        } else state.dead.add(c.identity);
+        // at least one step is looked for, so that "done" means that nothing helps
+        if (improved >= branch || (here >= tries && improved > 0)) break;
+      }
+      if (cut === 'time') break;
+    }
+    if (!children.size) break search;
+    depth += 1;
+    beam = [...children.values()].sort(byScore);
+    for (const c of beam) {
+      // the same objects: `best` may be one of them
+      c.dead = new Set(c.dead);
+      c.unmodelled = new Set(c.unmodelled);
+    }
+    if (cut === 'time') break;
+    // fewer sequences when the clock is short (D-5.5-4)
+    const perTry = (now() - started) / Math.max(1, tried);
+    const room = (budgetMs - (now() - started)) / ((maxSteps - depth) * 3 * perTry || 1);
+    w = Math.max(1, Math.min(width, Math.floor(room)));
+    narrowest = Math.min(narrowest, w);
+  }
+
+  const writes = mergedWrites(tree, best.tree, best.steps.flatMap((s) => s.writes));
+  const idx = indexTree(best.tree);
+  const whyOf = (finding) => {
+    const made = writesOfFinding(finding, idx);
+    if (!made.writes) return made.why === 'no-change' ? 'no-help' : made.why;
+    if (made.writes.some((x) => protectedWhy(x, idx, locked))) return 'protected';
+    const identity = JSON.stringify(made.writes);
+    if (best.unmodelled.has(identity)) return 'layout-unknown';
+    return best.dead.has(identity) ? 'no-help' : 'not-tried';
+  };
+  const brief = ({ key, rule, level, message }) => ({ key, rule, level, message });
+  return {
+    steps: best.steps,
+    writes,
+    ...expectsOf(tree, writes),
+    base: root.score,
+    score: best.score,
+    found: regions.flatMap((r) => r.findings).map(brief),
+    issues: regions.flatMap((r) => r.issues),
+    left: orderedFindings(best).map((f) => ({ ...brief(f), why: whyOf(f) })),
+    stats: { lints, depth, width: narrowest, cut },
+  };
 }
