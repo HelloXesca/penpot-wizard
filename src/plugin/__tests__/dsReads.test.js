@@ -201,6 +201,23 @@ describe('READ_DS on large files', () => {
     await s.read({ part: 'places', workMs: 1000 })
     expect(asked).toBe(1)
   })
+
+  it('NFR-1: the layers of a page and of a board are listed once, however many components stand there', async () => {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'COMPONENTS')
+    for (const name of ['A', 'B', 'C']) s.component(s.inside(board, 'board', name))
+    for (const name of ['D', 'E', 'F']) s.component(s.on(s.p1.id, 'board', name))
+    const lists = { page: 0, board: 0 }
+    const watch = (rec, key) => {
+      const ids = rec.childIds
+      Object.defineProperty(rec, 'childIds', { get: () => (lists[key] += 1, ids) })
+    }
+    watch(s.f.record(board), 'board')
+    watch(s.f.record(s.f.penpot.currentPage.root.id), 'page')
+    const r = await s.read({ part: 'places', workMs: 1000 })
+    expect(r.items).toHaveLength(6)
+    expect(lists).toEqual({ page: 1, board: 1 + 1 }) // the board once for itself and once as a child of its page
+  })
 })
 
 describe('READ_DS extras and baseline', () => {
