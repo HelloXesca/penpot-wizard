@@ -1,7 +1,7 @@
 // SRS-23 AC-1: model-based test of specs/quint/srs23_project_search.qnt. Seeded random walks drive the
 // REAL index (createProjectIndex, auto: false, so the test starts and ends each read), the real status
-// and the real glob tool over two agents' skills. The library check, the lists, the file and the
-// comments are answered by hand. A change in a library and a connect or disconnect by the user tell
+// and the real glob tool over two agents' skills. The library check, the lists, the assets, the screens
+// and the comments are answered by hand. A change in a library and a connect or disconnect by the user tell
 // the index nothing. After every step, and on every search, it checks the invariants of the model
 // against a reference kept from the fake content and the replies, not from the index:
 //   clean_means_fresh, complete_is_fresh, unsearched_flagged, unchecked_flagged, background_flagged,
@@ -9,7 +9,8 @@
 // Covers FR-2.1, FR-2.2, FR-2.4, FR-2.5 (late changes, long writes, two-instant reads), FR-2.6, FR-2.8,
 // FR-2.10, FR-2.11 (one retry), FR-2.12 (the decision), FR-3.1, FR-3.2.
 // Beyond the model: a library never read whose read is running asks before a create, one that could not
-// be read does not (D-8 cases 1 and 2). The screens are part of the file's content, as in the model.
+// be read does not (D-8 cases 1 and 2). The screens hold the same items as the assets, as in the model;
+// that they are read only while somebody needs them is not covered here (screens.read.test.js).
 // Bounds: SRS23_MODEL_RUNS runs (500) of SRS23_MODEL_STEPS steps (30), seed 23. Every witness state of
 // the model must be reached over the whole walk. A passing run is evidence, not proof.
 import { describe, it, expect } from 'vitest'
@@ -27,6 +28,7 @@ const AGENTS = ['a', 'b']
 const LIBS = ['l1', 'l2']
 const NAMES = { l1: 'Lib one', l2: 'Lib two' }
 const COMMENTS = 'project#comments'
+const SCREENS = 'project#screens'
 const WAIT_MS = 9999 // unlike every other limit, so that the test can tell the timer of a wait
 
 /** Small seeded PRNG (mulberry32), so a failure prints a seed that reproduces it. */
@@ -49,18 +51,20 @@ function world(connected) {
   const content = Object.fromEntries(['project', ...LIBS].map((k) => [k, new Set(['i1'])]))
   const comments = new Set(['i1'])
   const state = { revn: 1, writing: false }
-  const pending = { file: [], comments: [], check: [], lists: [] }
+  const pending = { file: [], screens: [], comments: [], check: [], lists: [] }
   const ask = (kind, extra) => new Promise((resolve, reject) => pending[kind].push({ ...extra, resolve, reject }))
   const named = (list) => list.map((id) => ({ id, name: NAMES[id] }))
   const assetsOf = (key, items) => assets({ colors: sorted(items).map((i) => colour(`${key}-${i}`, i)) })
   const reader = {
     refs: () => [
       { key: 'project', kind: 'file', id: '', name: '' },
+      { key: SCREENS, kind: 'file', part: 'screens', id: '', name: '' },
       { key: COMMENTS, kind: 'file', part: 'comments', id: '', name: '' },
     ],
-    read: (ref) => (ref.part
-      ? ask('comments', { items: sorted(comments) })
-      : ask('file', { items: new Set(content.project), writing: state.writing, revn: state.revn })),
+    read: (ref) => {
+      if (ref.part === 'comments') return ask('comments', { items: sorted(comments) })
+      return ask(ref.part ?? 'file', { items: new Set(content.project), writing: state.writing, revn: state.revn })
+    },
     revn: async () => state.revn,
     lists: () => ask('lists'),
     check: (known) => ask('check', { known }),
@@ -69,6 +73,10 @@ function world(connected) {
     file: (p) => p.resolve({
       key: 'project', kind: 'file', id: 'f', name: 'Checkout', revn: p.revn, assets: assetsOf('project', p.items),
       unread: [], truncated: [], ...(p.writing ? { writing: true } : {}),
+    }),
+    screens: (p) => p.resolve({
+      pages: [{ id: 'p', name: 'Home', loose: [], boards: [{ id: 'b', name: 'Board', nodes: sorted(p.items).map((i) => ({ name: i, type: 'text', depth: 1 })) }] }],
+      truncated: [], revn: p.revn, ...(p.writing ? { writing: true } : {}),
     }),
     comments: (p) => p.resolve({ comments: p.items.map((i, n) => ({ seq: n + 1, comments: [{ author: 'x', text: i }] })), truncated: [] }),
     lists: (p) => p.resolve({ connected: named(LIBS.filter((l) => connected.has(l))), notConnected: named(LIBS.filter((l) => !connected.has(l))) }),
@@ -87,7 +95,7 @@ function world(connected) {
 }
 
 const witness = Object.fromEntries([
-  'complete', 'completeWithLibrary', 'dirtyOnly', 'unconnectedOnly', 'uncheckedOnly', 'backgroundOnly',
+  'screensOnly', 'complete', 'completeWithLibrary', 'dirtyOnly', 'unconnectedOnly', 'uncheckedOnly', 'backgroundOnly',
   'publishedAfterCheck', 'userConnectedUnknown', 'cardShown', 'declined', 'skippedCard', 'bothReasons',
   'lateChange', 'readWhileWriting', 'twoInstantsKeptDirty', 'retried',
 ].map((name) => [name, 0]))
@@ -119,6 +127,7 @@ async function runOnce(seed) {
   // The reference: the file and its comments, each library's last check, the lists last asked for.
   const file = { dirty: true, touched: false, read: null }
   const notes = { dirty: true, touched: false, read: null, held: null }
+  const screens = { dirty: true, touched: false, read: null }
   const libs = { turn: 0, checked: {}, atCheck: {}, failed: new Set() }
   let lists = { phase: 'never', connected: [], notConnected: [] }
   let checkCalls = 0
@@ -139,6 +148,8 @@ async function runOnce(seed) {
   const change = () => {
     file.dirty = true
     file.touched = true
+    screens.dirty = true
+    screens.touched = true
     w.state.revn += 1
     index.markDirty()
   }
@@ -184,6 +195,21 @@ async function runOnce(seed) {
     if (file.whileWriting) witness.readWhileWriting += 1
     if (file.touched) witness.lateChange += 1
     if (file.twoInstants && file.dirty) witness.twoInstantsKeptDirty += 1
+  }
+  const screensStart = () => {
+    if (screens.read) return
+    screens.touched = false
+    index.updateStart(SCREENS)
+    screens.read = w.pending.screens.at(-1)
+  }
+  const screensFinish = async () => {
+    const p = screens.read
+    if (!p) return
+    w.pending.screens.splice(w.pending.screens.indexOf(p), 1)
+    w.answers.screens(p)
+    await flush()
+    screens.read = null
+    screens.dirty = screens.touched || p.writing
   }
   const notesStart = () => {
     if (notes.read) return
@@ -268,6 +294,7 @@ async function runOnce(seed) {
 
   // The comments cannot be searched before the file was read once.
   const notesDirty = () => notes.dirty || !file.indexed
+  const screensDirty = () => screens.dirty || !file.indexed
 
   /** The answer the index must give now. */
   const expected = () => {
@@ -276,6 +303,7 @@ async function runOnce(seed) {
     const missing = lists.connected.filter((l) => !have.includes(l))
     const dirty = [
       ...(file.dirty ? ['/project'] : []),
+      ...(screensDirty() ? ['/project/pages'] : []),
       ...(notesDirty() ? ['/project/comments'] : []),
       ...unchecked.map((l) => `/libraries/${NAMES[l]}`),
       ...(lists.phase === 'reading' ? ['library lists'] : []),
@@ -302,6 +330,12 @@ async function runOnce(seed) {
           file.twoInstants = false
         }
         await fileFinish()
+      } else if (w.pending.screens.length) {
+        if (!screens.read) {
+          screens.read = w.pending.screens.at(-1)
+          screens.touched = false
+        }
+        await screensFinish()
       } else if (w.pending.comments.length) {
         if (!notes.read) {
           notes.read = w.pending.comments.at(-1)
@@ -339,6 +373,7 @@ async function runOnce(seed) {
       expect(sorted(paths.filter((x) => x.includes('/colors/'))), `complete_is_fresh ${where()}`).toEqual(sorted(truth))
       const held = index.view().sources.find((s) => s.kind === 'file').comments.map((t) => t.comments[0].text)
       expect(held, `complete_is_fresh comments ${where()}`).toEqual(notes.held)
+      expect(layers(index.view()), `complete_is_fresh screens ${where()}`).toEqual(sorted(w.content.project))
       witness.complete += 1
       if (e.have.length) witness.completeWithLibrary += 1
       if (e.have.some((l) => sorted(w.content[l]).join() !== libs.atCheck[l].join())) witness.publishedAfterCheck += 1
@@ -351,6 +386,9 @@ async function runOnce(seed) {
     if (file.dirty) found.add('/project')
     for (const l of e.have) if (!libs.atCheck[l] && !libs.failed.has(l)) found.add(l)
 
+    if (screensDirty() && !file.dirty && !lists.notConnected.length && !e.unchecked.length && !notesDirty() && lists.phase !== 'reading') {
+      witness.screensOnly += 1
+    }
     const flags = [file.dirty, lists.notConnected.length > 0, e.unchecked.length > 0, notesDirty() || lists.phase === 'reading']
     const only = (n) => flags.every((f, i) => f === (i === n))
     if (only(0)) witness.dirtyOnly += 1
@@ -376,11 +414,15 @@ async function runOnce(seed) {
     change()
   }
 
+  const layers = (view) => view.sources.find((s) => s.kind === 'file').pages[0].boards[0].nodes.map((n) => n.name)
+
   const newTurn = () => { beginSearchTurn(chat); found.clear() }
   const settle = async () => {
     await fileFinish()
     fileStart()
     await fileFinish()
+    screensStart()
+    await screensFinish()
     await notesFinish(true)
     await listsFinish()
     while (w.pending.check.length) await checkFinish(true)
@@ -396,6 +438,7 @@ async function runOnce(seed) {
     function connectByUser() { w.connected.add(r.pick(LIBS)) },
     function disconnectByUser() { w.connected.delete(r.pick(LIBS)) },
     fileStart, fileStart, fileMid, fileFinish, fileFinish,
+    screensStart, screensStart, screensFinish, screensFinish,
     function newComment() {
       w.comments.add(r.pick(ITEMS))
       if (r.next() < 0.5) return
@@ -435,6 +478,8 @@ async function runOnce(seed) {
     expect(view.state.sources.project.dirty, `dirty flag of the file ${where()}`).toBe(file.dirty)
     expect(view.state.sources[COMMENTS].dirty, `dirty flag of the comments ${where()}`).toBe(notesDirty())
     const held = (s) => s.assets.colors.map((c) => c.name)
+    expect(view.state.sources[SCREENS].dirty, `dirty flag of the screens ${where()}`).toBe(screensDirty())
+    if (!screensDirty()) expect(layers(view), `clean_means_fresh screens ${where()}`).toEqual(sorted(w.content.project))
     if (!file.dirty) {
       expect(held(view.sources.find((s) => s.kind === 'file')), `clean_means_fresh file ${where()}`).toEqual(sorted(w.content.project))
     }

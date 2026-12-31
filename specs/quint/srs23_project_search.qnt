@@ -6,6 +6,7 @@
 //   F  content: the open file (source 0) and two libraries (1, 2) change at any time, the file by the
 //      user, by agent writes and by scripts, a library by its owner. A change of the file marks it dirty
 //      (FR-2.4). Nothing tells the plugin of a change in a library (FR-2.8).
+//      The file is read in two records: its assets and its screens, each with its own dirty flag.
 //   I  index of the file: an update has two steps. updateStart reads the file; updateFinish writes what
 //      was read into the index. Anything can happen in between, and a long read sees parts of the file
 //      at two instants (updateMid). The finish clears the dirty flag only if nothing marked the file
@@ -17,7 +18,7 @@
 //      from a check or from the lists.
 //   B  background: each turn reads the comments and the library lists again (FR-2.10). A comment of
 //      another person tells nothing; an agent's comment starts the read again.
-//   S  search: answers from the index. It is complete only when the file is clean, every library the
+//   S  search: answers from the index. It is complete only when the assets and the screens are clean, every library the
 //      plugin knows was checked in this turn, the background read is done and no library is left
 //      unconnected (FR-2.2, FR-2.3, FR-2.8, FR-2.10). Otherwise it is partial, and it names each
 //      reason in its own list (FR-2.6).
@@ -25,7 +26,7 @@
 //      between. A read made while it runs does not leave the file clean (FR-2.4).
 //   C  create: an agent creates an asset in the file. When the latest search of this turn found the file
 //      out of date, the user is asked first: create, do not create, or create and do not ask again in
-//      this chat (FR-2.12, D-8). Comments, lists and a library that was only not checked do not ask.
+//      this chat (FR-2.12, D-8). Screens, comments, lists and a library that was only not checked do not ask.
 //   K  skills: a search returns only the skills owned by the agent that asks (FR-3.1).
 //
 // The G_* vals are guards. All are true in the product model. Flipping one to false in a scratch
@@ -36,8 +37,9 @@
 // Abstractions: sources 0 (open file, always connected), 1 and 2 (libraries). The libraries connected
 // at the start are chosen once per run (none, one or both). Items 1..3 per source and for the comments.
 // Four skills, owned by agent k % 2, two agents. Skills are fixed. Notes, names, the layer tree,
-// sizes, slices, caps, the read budget and the result limits are not modelled; screens are part of the
-// file's content here (their lazy reading is not modelled). A search is one atomic step over the whole
+// sizes, slices, caps, the read budget and the result limits are not modelled; the screens hold the same
+// items as the assets, their read takes one instant, and that they are only read while somebody needs
+// them is not modelled; nor is the 10 s label of late comments. A search is one atomic step over the whole
 // project. A check reads and answers in one instant. The limits of 1 s and 10 s and the age of a check
 // are not modelled, nor is the hash that says "same". A library that was never read, and a source
 // still being indexed for the first time, are not told apart.
@@ -53,9 +55,12 @@ module srs23_project_search {
   val G_BACKGROUND   = true // FR-2.10: comments or lists still being read make the answer partial -> background_flagged
   val G_BG_NO_CARD   = true // FR-2.12: comments and lists never cause the card -> card_only_for_sources
   val G_RECHECK_ONCE = true // FR-2.11: waiting tries a library check again at most once per turn -> recheck_once
+  val G_SCREENS      = true // FR-2.3: a search with screens out of date is partial -> complete_is_fresh
+  val G_SCREENS_NO_CARD = true // FR-2.12: screens never cause the card (plan Q-3) -> card_only_for_sources
 
   pure val FILE = 0
   pure val BACKGROUND = 3 // comments and lists, in the card's set; only the mutant puts them there
+  pure val SCREENS = 4    // the screens of the file, in an answer's list of what is out of date
   pure val LIBRARIES = Set(1, 2)
   pure val SOURCES = Set(0, 1, 2)
   pure val ITEMS = Set(1, 2, 3)
@@ -84,6 +89,12 @@ module srs23_project_search {
   var atCheck: int -> Set[int]   // ghost: what each library held at that check
   var rechecked: bool            // the retry of this turn was used
   var retries: int               // ghost: retries made in this turn
+  var screensIndexed: Set[int]   // what the index holds of the screens
+  var screensDirty: bool         // the file changed since the last read of the screens
+  var screensBuilding: bool      // a read of the screens is running
+  var screensSnapshot: Set[int]  // what it has read
+  var screensTouched: bool       // the screens were marked dirty after it started
+  var screensWhileWriting: bool  // it read while a write ran
   var comments: Set[int]         // the comments of the file now
   var indexedComments: Set[int]  // what the index holds
   var atBgRead: Set[int]         // ghost: what the file held at the last read of the comments that worked
@@ -128,6 +139,12 @@ module srs23_project_search {
       atCheck' = LIBRARIES.mapBy(l => Set(1)),
       rechecked' = false,
       retries' = 0,
+      screensIndexed' = Set(1),
+      screensDirty' = false,
+      screensBuilding' = false,
+      screensSnapshot' = Set(),
+      screensTouched' = false,
+      screensWhileWriting' = false,
       comments' = Set(1),
       indexedComments' = Set(1),
       atBgRead' = Set(1),
@@ -203,10 +220,19 @@ module srs23_project_search {
   action markDirty = all {
     dirty' = true,
     touched' = true,
+    screensDirty' = true,
+    screensTouched' = true,
+  }
+  action keepScreenRead = all {
+    screensIndexed' = screensIndexed,
+    screensBuilding' = screensBuilding,
+    screensSnapshot' = screensSnapshot,
+    screensWhileWriting' = screensWhileWriting,
   }
 
   // F: changes to the file (the agent's writes, scripts, the user's edits).
   action changeFile(items: Set[int]): bool = all {
+      keepScreenRead,
     content' = content.set(FILE, items),
     markDirty,
     indexed' = indexed,
@@ -220,9 +246,12 @@ module srs23_project_search {
 
   // F: a library owner publishes a change. Only a check brings it into the index.
   action publishToLibrary(l: int, i: int): bool = all {
+      keepScreenRead,
     content' = content.set(l, content.get(l).union(Set(i))),
     dirty' = dirty,
     touched' = touched,
+    screensDirty' = screensDirty,
+    screensTouched' = screensTouched,
     indexed' = indexed,
     connected' = connected,
     writing' = writing,
@@ -232,10 +261,13 @@ module srs23_project_search {
 
   // I: an update of the file starts and reads it.
   action updateStart = all {
+      keepScreenRead,
     not(building),
     building' = true,
     snapshot' = content.get(FILE),
     touched' = false,
+    screensDirty' = screensDirty,
+    screensTouched' = screensTouched,
     readWhileWriting' = writing,
     twoInstants' = false,
     keptDirty' = keptDirty,
@@ -254,6 +286,7 @@ module srs23_project_search {
     val late = Set(2, 3)
     val reread = snapshot.exclude(late).union(content.get(FILE).intersect(late))
     all {
+      keepScreenRead,
       building,
       snapshot' = reread,
       twoInstants' = (twoInstants or reread != snapshot),
@@ -263,6 +296,8 @@ module srs23_project_search {
       twoInstantsKept' = twoInstantsKept,
       dirty' = dirty,
       touched' = touched,
+      screensDirty' = screensDirty,
+      screensTouched' = screensTouched,
       content' = content,
       indexed' = indexed,
       connected' = connected,
@@ -276,6 +311,7 @@ module srs23_project_search {
   action updateFinish = {
     val late = (G_LATE_CHANGE and touched) or (G_RUNNING and readWhileWriting)
     all {
+      keepScreenRead,
       building,
       indexed' = indexed.set(FILE, snapshot),
       dirty' = late,
@@ -284,6 +320,8 @@ module srs23_project_search {
       twoInstantsKept' = (twoInstantsKept or (twoInstants and late)),
       snapshot' = snapshot,
       touched' = touched,
+      screensDirty' = screensDirty,
+      screensTouched' = screensTouched,
       readWhileWriting' = readWhileWriting,
       twoInstants' = twoInstants,
       content' = content,
@@ -294,8 +332,48 @@ module srs23_project_search {
     }
   }
 
+  // I: the screens are read on their own.
+  action screensStart = all {
+    not(screensBuilding),
+    screensBuilding' = true,
+    screensSnapshot' = content.get(FILE),
+    screensTouched' = false,
+    screensWhileWriting' = writing,
+    screensIndexed' = screensIndexed,
+    screensDirty' = screensDirty,
+    dirty' = dirty,
+    touched' = touched,
+    content' = content,
+    indexed' = indexed,
+    connected' = connected,
+    writing' = writing,
+    comments' = comments,
+    keepFileIndex, keepLibraries, keepTurn, keepBackground, keepLast, keepCard,
+  }
+  action screensFinish = {
+    val late = (G_LATE_CHANGE and screensTouched) or (G_RUNNING and screensWhileWriting)
+    all {
+      screensBuilding,
+      screensIndexed' = screensSnapshot,
+      screensDirty' = late,
+      screensBuilding' = false,
+      screensSnapshot' = screensSnapshot,
+      screensTouched' = screensTouched,
+      screensWhileWriting' = screensWhileWriting,
+      dirty' = dirty,
+      touched' = touched,
+      content' = content,
+      indexed' = indexed,
+      connected' = connected,
+      writing' = writing,
+      comments' = comments,
+      keepFileIndex, keepLibraries, keepTurn, keepBackground, keepLast, keepCard,
+    }
+  }
+
   // W: a long write of the file. It is told when it begins and when it ends, not at each change.
   action writeMark(running: bool): bool = all {
+      keepScreenRead,
     writing' = running,
     markDirty,
     content' = content,
@@ -307,10 +385,13 @@ module srs23_project_search {
   action writeStart = all { not(writing), writeMark(true) }
   action writeEnd = all { writing, writeMark(false) }
   action writeChange(i: int): bool = all {
+      keepScreenRead,
     writing,
     content' = content.set(FILE, content.get(FILE).union(Set(i))),
     dirty' = dirty,
     touched' = touched,
+    screensDirty' = screensDirty,
+    screensTouched' = screensTouched,
     indexed' = indexed,
     connected' = connected,
     writing' = writing,
@@ -320,10 +401,13 @@ module srs23_project_search {
 
   // L: the user connects or disconnects a library in Penpot. Nothing tells the plugin.
   action setConnected(libs: Set[int]): bool = all {
+      keepScreenRead,
     connected' = libs,
     content' = content,
     dirty' = dirty,
     touched' = touched,
+    screensDirty' = screensDirty,
+    screensTouched' = screensTouched,
     indexed' = indexed,
     writing' = writing,
     comments' = comments,
@@ -334,12 +418,15 @@ module srs23_project_search {
 
   // L: the lists are read. A library that left is forgotten, with its check.
   action listsRead = all {
+      keepScreenRead,
     known' = connected,
     checkedTurn' = LIBRARIES.mapBy(l => if (connected.contains(l)) checkedTurn.get(l) else NEVER),
     atCheck' = atCheck,
     content' = content,
     dirty' = dirty,
     touched' = touched,
+    screensDirty' = screensDirty,
+    screensTouched' = screensTouched,
     indexed' = indexed,
     connected' = connected,
     writing' = writing,
@@ -349,6 +436,7 @@ module srs23_project_search {
 
   // L: a check of a connected library works. A failed or late one is this action not happening.
   action checkOk(l: int): bool = all {
+      keepScreenRead,
     connected.contains(l),
     indexed' = indexed.set(l, content.get(l)),
     atCheck' = atCheck.set(l, content.get(l)),
@@ -357,6 +445,8 @@ module srs23_project_search {
     content' = content,
     dirty' = dirty,
     touched' = touched,
+    screensDirty' = screensDirty,
+    screensTouched' = screensTouched,
     connected' = connected,
     writing' = writing,
     comments' = comments,
@@ -365,6 +455,7 @@ module srs23_project_search {
 
   // B: comments. One of another person tells nothing; an agent's starts the read again.
   action newComment(i: int, byAgent: bool): bool = all {
+      keepScreenRead,
     comments' = comments.union(Set(i)),
     bg' = if (byAgent) "reading" else bg,
     indexedComments' = indexedComments,
@@ -372,12 +463,15 @@ module srs23_project_search {
     content' = content,
     dirty' = dirty,
     touched' = touched,
+    screensDirty' = screensDirty,
+    screensTouched' = screensTouched,
     indexed' = indexed,
     connected' = connected,
     writing' = writing,
     keepFileIndex, keepLibraries, keepTurn, keepLast, keepCard,
   }
   action bgEnd(works: bool): bool = all {
+      keepScreenRead,
     bg == "reading",
     bg' = if (works) "done" else "failed",
     indexedComments' = if (works) comments else indexedComments,
@@ -386,6 +480,8 @@ module srs23_project_search {
     content' = content,
     dirty' = dirty,
     touched' = touched,
+    screensDirty' = screensDirty,
+    screensTouched' = screensTouched,
     indexed' = indexed,
     connected' = connected,
     writing' = writing,
@@ -394,23 +490,28 @@ module srs23_project_search {
 
   // S: the answer of a search by agent a, over an index that holds `idx` with these checks.
   action answer(a: int, idx: int -> Set[int], checks: int -> int, atc: int -> Set[int], seen: Set[int]): bool = {
-    val outdated = if (dirty) Set(FILE) else Set()
+    val assetsOld = if (dirty) Set(FILE) else Set()
+    val screensOld = if (screensDirty) Set(SCREENS) else Set()
+    val outdated = assetsOld.union(screensOld)
     val unchecked = seen.filter(l => checks.get(l) != turn)
     val notConnected = LIBRARIES.exclude(seen)
     val reading = bg != "done"
     val isPartial = or {
       G_DIRTY_CHECK and dirty,
+      G_SCREENS and screensDirty,
       G_UNSEARCHED and notConnected != Set(),
       G_CHECK and unchecked != Set(),
       G_BACKGROUND and reading,
     }
     val fresh = and {
       idx.get(FILE) == content.get(FILE),
+      screensIndexed == content.get(FILE),
       seen.forall(l => idx.get(l) == atc.get(l)),
       indexedComments == atBgRead,
     }
-    // The card asks for the file only: not for a library that was only not checked, comments or lists.
-    val asks = if (G_BG_NO_CARD or not(reading)) outdated else outdated.union(Set(BACKGROUND))
+    // The card asks for the assets only: not for screens, a library that was only not checked, comments or lists.
+    val forCard = if (G_SCREENS_NO_CARD) assetsOld else outdated
+    val asks = if (G_BG_NO_CARD or not(reading)) forCard else forCard.union(Set(BACKGROUND))
     all {
       AGENTS.contains(a),
       lastStatus' = if (isPartial) "partial" else "complete",
@@ -436,6 +537,7 @@ module srs23_project_search {
   }
 
   action search(a: int): bool = all {
+      keepScreenRead,
     answer(a, indexed, checkedTurn, atCheck, known),
     indexed' = indexed,
     checkedTurn' = checkedTurn,
@@ -444,6 +546,8 @@ module srs23_project_search {
     content' = content,
     dirty' = dirty,
     touched' = touched,
+    screensDirty' = screensDirty,
+    screensTouched' = screensTouched,
     connected' = connected,
     writing' = writing,
     comments' = comments,
@@ -459,6 +563,7 @@ module srs23_project_search {
     val checks = if (got) checkedTurn.set(l, turn) else checkedTurn
     val atc = if (got) atCheck.set(l, content.get(l)) else atCheck
     all {
+      keepScreenRead,
       answer(a, idx, checks, atc, known),
       indexed' = idx,
       checkedTurn' = checks,
@@ -470,6 +575,8 @@ module srs23_project_search {
       content' = content,
       dirty' = dirty,
       touched' = touched,
+      screensDirty' = screensDirty,
+      screensTouched' = screensTouched,
       connected' = connected,
       writing' = writing,
       comments' = comments,
@@ -479,6 +586,7 @@ module srs23_project_search {
 
   // C: a new turn has no search yet. Every library is unchecked, comments and lists are read again.
   action turnStart = all {
+      keepScreenRead,
     turn' = turn + 1,
     rechecked' = false,
     retries' = 0,
@@ -494,6 +602,8 @@ module srs23_project_search {
     content' = content,
     dirty' = dirty,
     touched' = touched,
+    screensDirty' = screensDirty,
+    screensTouched' = screensTouched,
     indexed' = indexed,
     connected' = connected,
     writing' = writing,
@@ -503,6 +613,7 @@ module srs23_project_search {
 
   // C: a new chat asks again.
   action newChat = all {
+      keepScreenRead,
     turnDirty' = Set(),
     noAsk' = false,
     silentCreate' = silentCreate,
@@ -512,6 +623,8 @@ module srs23_project_search {
     content' = content,
     dirty' = dirty,
     touched' = touched,
+    screensDirty' = screensDirty,
+    screensTouched' = screensTouched,
     indexed' = indexed,
     connected' = connected,
     writing' = writing,
@@ -526,6 +639,7 @@ module srs23_project_search {
     val asked = G_ASK and needed
     val creates = not(asked and reply == "decline")
     all {
+      keepScreenRead,
       cardShown' = (cardShown or asked),
       declined' = (declined or (asked and reply == "decline")),
       noAsk' = (noAsk or (asked and reply == "always")),
@@ -535,6 +649,8 @@ module srs23_project_search {
       content' = if (creates) content.set(FILE, content.get(FILE).union(Set(i))) else content,
       dirty' = if (creates) true else dirty,
       touched' = if (creates) true else touched,
+      screensDirty' = if (creates) true else screensDirty,
+      screensTouched' = if (creates) true else screensTouched,
       indexed' = indexed,
       connected' = connected,
       writing' = writing,
@@ -551,7 +667,7 @@ module srs23_project_search {
     nondet reply = oneOf(ANSWERS)
     any {
       addToFile(i), removeFromFile(i), publishToLibrary(l, i),
-      updateStart, updateMid, updateFinish,
+      updateStart, updateMid, updateFinish, screensStart, screensFinish,
       writeStart, writeChange(i), writeEnd,
       connectByUser(l), disconnectByUser(l), listsRead, checkOk(l), checkOk(l),
       newComment(i, works), bgEnd(works), bgEnd(true),
@@ -564,6 +680,7 @@ module srs23_project_search {
   // The clean file, a library checked in this turn and comments read are exactly what the index holds.
   val clean_means_fresh = and {
     dirty or indexed.get(FILE) == content.get(FILE),
+    screensDirty or screensIndexed == content.get(FILE),
     LIBRARIES.forall(l => checkedTurn.get(l) != turn or indexed.get(l) == atCheck.get(l)),
     bg != "done" or indexedComments == atBgRead,
   }
@@ -608,6 +725,7 @@ module srs23_project_search {
   val w_complete = lastStatus != "complete"
   val w_complete_with_library = not(lastStatus == "complete" and known == LIBRARIES)
   val w_dirty_only = not(lastOutdated != Set() and lastNotConnected == Set() and lastUnchecked == Set() and not(lastBg))
+  val w_screens_only = not(lastOutdated == Set(SCREENS) and lastNotConnected == Set() and lastUnchecked == Set() and not(lastBg))
   val w_unconnected_only = not(lastOutdated == Set() and lastNotConnected != Set() and lastUnchecked == Set() and not(lastBg))
   val w_unchecked_only = not(lastOutdated == Set() and lastNotConnected == Set() and lastUnchecked != Set() and not(lastBg))
   val w_background_only = not(lastOutdated == Set() and lastNotConnected == Set() and lastUnchecked == Set() and lastBg)
