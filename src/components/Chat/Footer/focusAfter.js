@@ -8,15 +8,27 @@
  */
 export function focusAfterRemoval(el, { heading = false } = {}) {
   const item = (node) => (node?.matches?.('li') ? node : null)
+  const keysOf = (node) => node?.dataset?.keys?.split(' ') ?? []
   const group = el?.parentElement?.closest('li')
   const next = item(el?.nextElementSibling)
-  const prev = heading ? group ?? el?.closest('ul')?.previousElementSibling : item(el?.previousElementSibling) ?? group
+  const prev = heading ? null : item(el?.previousElementSibling)
+  const above = heading && !group ? el?.closest('ul')?.previousElementSibling : null
   const dialog = el?.closest('[role="dialog"]')
-  const sectionHeading = el?.closest('section')?.querySelector('h3 button')
+  const section = el?.closest('section')
+  const sectionHeading = section?.querySelector('h3 button')
+  const root = dialog ?? section
+  // an item may be drawn anew meanwhile, as the place left of a group of two is: it is found again by its keys
+  const later = (node, keys = keysOf(node)) => () => (node?.isConnected ? node
+    : [...(root?.querySelectorAll('li[data-keys]') ?? [])].find((li) => keysOf(li).some((k) => keys.includes(k))))
+  const own = keysOf(el)
+  const rest = group ? later(null, keysOf(group).filter((k) => !own.includes(k))) : null
+  const order = [later(next), prev && later(prev), rest, () => group, () => above, () => sectionHeading]
   return () => requestAnimationFrame(() => {
     const kept = el?.isConnected && el.contains(document.activeElement)
     if (kept && !(heading && document.activeElement.dataset.fix !== undefined)) return
-    const to = kept ? el : [next, prev, sectionHeading].find((n) => n?.isConnected) ?? dialog?.querySelector('button, input')
+    let to = kept ? el : null
+    for (let i = 0; !to?.isConnected && i < order.length; i += 1) to = order[i]?.()
+    if (!to?.isConnected) to = dialog?.querySelector('button, input')
     if (to?.matches('li')) to.tabIndex = -1
     to?.focus()
   })

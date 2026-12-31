@@ -11,6 +11,7 @@ import { requestDraft } from '@/stores/messageDraftStore'
 import { $guardrailsV2 } from '@/stores/settingsStore'
 import { lintWanted } from '@/utils/guardrailRouting'
 import { fixRequest } from '@/utils/beautySuggestions'
+import { placesText } from '@/utils/fixActions'
 import { requestCards } from '@/utils/findingGroups'
 import { PAGE, scopeText } from '@/assets/reviewTexts'
 import { showInChat } from '@/stores/aiReviewStore'
@@ -86,7 +87,7 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
           {view.issues.length > 0 && <Section title="Issues" items={view.issues} wanted={focusKeys} />}
           {view.warnings.length > 0 && <Section title="Warnings" items={view.warnings} wanted={focusKeys} />}
           {view.hints.length > 0 && (
-            <Collapsible label={`Show ${view.hints.length} ${view.hints.length === 1 ? 'hint' : 'hints'}`} hideLabel="Hide hints" startOpen={hintAsked}>
+            <Collapsible label={`Show ${placesText(view.hints)} ${view.hints.length === 1 ? 'hint' : 'hints'}`} hideLabel="Hide hints" startOpen={hintAsked}>
               <Section title="Hints" items={view.hints} wanted={focusKeys} />
             </Collapsible>
           )}

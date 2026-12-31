@@ -314,4 +314,67 @@ describe('SRS-26 fix buttons in Page check', () => {
     setLint(Array.from({ length: 103 }, (_, i) => Ft(`k${i}`)))
     expect(byText('Use Danger / Red (Acme DS) instead for the first 100 of 103')).toBeTruthy()
   })
+
+  const named = (el) => document.getElementById(el.getAttribute('aria-labelledby'))?.textContent
+  /** Enter on what has the focus: it presses a button, and does nothing on a card or a heading. */
+  const enter = () => { if (document.activeElement.tagName === 'BUTTON') click(document.activeElement) }
+  const press = async (b) => { act(() => b.focus()); enter(); await settle() }
+  const applied = () => sent.filter((m) => m.type === T.APPLY_FIX).length
+
+  it('AC-11: a focused card, group and ignored group are named by their title', () => {
+    render()
+    setLint([Fx('k1'), Fx('k2', {}, {}), Fx('k3', { asset: { ...asset, id: 'z' } }, { asset: { ...asset, id: 'z' } })])
+    expect(named(container.querySelector('[data-testid="beauty-group"]'))).toContain('2 places')
+    expect(named(cards()[0])).toContain('Warning')
+    click(byText('Ignore on this page'))
+    click(byText('Not a problem'))
+    click(byText('Show ignored'))
+    expect(named(container.querySelector('[data-testid="ignored-group"]'))).toContain('on this page, 2 places')
+  })
+
+  it('AC-11: Enter twice on a fix, on Ignore, on Restore and on Check again changes the design once at most', async () => {
+    render()
+    const [a, b] = two()
+    setLint([a, b])
+    next = [b]
+    await press(firstButton(cards()[0]))
+    enter()
+    await settle()
+    expect(applied()).toBe(1)
+    setLint([a, b])
+    next = [a, b]
+    await press([...cards()[0].querySelectorAll('button')].find((x) => x.textContent === 'Ignore'))
+    enter() // the reason
+    await settle()
+    enter()
+    await settle()
+    expect(applied()).toBe(1)
+    click(byText('Show ignored'))
+    await press(byText('Restore'))
+    enter()
+    await settle()
+    await press(byText('Check again'))
+    enter()
+    await settle()
+    expect(applied()).toBe(1)
+  })
+
+  it('AC-11 (FR-4.8): a group of two, one place fixed: the focus is on the finding that is left', async () => {
+    render()
+    setLint([Fx('k1'), Fx('k2')])
+    next = [Fx('k2')]
+    click(byText('List the 2 places'))
+    await press(firstButton(cards()[0]))
+    expect(cards()).toHaveLength(1)
+    expect(document.activeElement).toBe(cards()[0])
+    enter()
+    await settle()
+    expect(applied()).toBe(1)
+  })
+
+  it('AC-5: "Show N hints" reads a cut count as the rest does', () => {
+    render()
+    setLint([Fx('k1', { rule: 'B-6', level: 'hint' }), Fx('k2', { rule: 'B-6', level: 'hint' })], { reuseCapped: true, dropped: 3 })
+    expect(byText('Show 2+ hints')).toBeTruthy()
+  })
 })

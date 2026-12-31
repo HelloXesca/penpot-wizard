@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import BeautyFinding from './BeautyFinding'
 import FindingGroup from './FindingGroup'
 import { focusAfterRemoval } from './focusAfter'
@@ -35,6 +35,7 @@ export function Section({ title, items, mode = 'open', grouped = true, wanted })
 
 /** SRS-26 FR-4.5: one row for each "Ignore on this page" of this page. */
 export function IgnoredGroups({ rows }) {
+  const id = useId()
   if (!rows.length) return null
   const restore = (e, key) => {
     const back = focusAfterRemoval(e.currentTarget.closest('li'))
@@ -44,8 +45,8 @@ export function IgnoredGroups({ rows }) {
   return (
     <ul className={styles.items}>
       {rows.map((r) => (
-        <li key={r.key} className={styles.finding} data-testid="ignored-group">
-          <span className={styles.findingText}>{PAGE.ignoredGroupRow(r.label, r.count)}</span>
+        <li key={r.key} className={styles.finding} data-testid="ignored-group" aria-labelledby={`${id}${r.key}`}>
+          <span id={`${id}${r.key}`} className={styles.findingText}>{PAGE.ignoredGroupRow(r.label, r.count)}</span>
           <div className={styles.actions}>
             <button type="button" className={styles.smallButton} aria-label={`${PAGE.restoreOnPage}: ${r.label}`} onClick={(e) => restore(e, r.key)}>{PAGE.restoreOnPage}</button>
           </div>

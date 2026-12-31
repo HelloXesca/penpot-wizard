@@ -61,6 +61,8 @@ describe('SRS-26 the line under a reply', () => {
     click(byText('Open Page check'))
     expect(container.querySelector('#beauty-list')).not.toBeNull()
     expect(inList()).toContain('k1')
+    // the card itself, so that a second Enter changes nothing
+    expect(document.activeElement.tagName).toBe('LI')
     // a second click, with the list open, goes to the finding again
     act(() => document.activeElement.blur())
     click(byText('Open Page check'))
@@ -82,6 +84,7 @@ describe('SRS-26 the line under a reply', () => {
     setLint([F('k0', 'B-4', 'warning'), F('k1', 'R-1', 'warning')])
     await act(async () => {})
     expect(inList()).toBe('k1')
+    expect(document.activeElement.tagName).toBe('LI')
   })
 
   it('AC-15: it also waits while there is no result yet', async () => {

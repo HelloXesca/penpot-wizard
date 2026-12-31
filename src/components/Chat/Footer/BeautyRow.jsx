@@ -68,12 +68,15 @@ function BeautyRow({ focusMessageBox }) {
       return () => document.removeEventListener('focusin', drop)
     }
     const controls = (el) => el?.querySelector('button, input')
+    // the finding itself, not its first button: that one fixes it, and a second Enter must change nothing
+    const item = (el) => { el.tabIndex = -1; el.focus() }
     const found = () => [...list.querySelectorAll('[data-keys]')]
       .find((el) => el.dataset.keys.split(' ').some((k) => wanted.keys.includes(k)))
     const now = wanted === 'first' ? list : found()
     if (now) {
       toFocus.current = null
-      controls(now)?.focus()
+      if (now === list) controls(list)?.focus()
+      else item(now)
       return undefined
     }
     controls(list)?.focus()
@@ -88,7 +91,7 @@ function BeautyRow({ focusMessageBox }) {
       const el = found()
       if (!el) return
       done()
-      controls(el)?.focus()
+      item(el)
     })
     observer.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-keys'] })
     document.addEventListener('focusin', onFocusIn)
