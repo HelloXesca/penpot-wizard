@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, readdirSync, readFileSync, statSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
+import { checkStartBundle } from '../../../scripts/checkStartBundle.js'
 
 const SENTINEL = 'sk-test-sentinel-not-a-key'
 const OR_SENTINEL = 'or-e2e-sentinel-not-a-key'
@@ -29,7 +30,7 @@ const walk = (d) =>
 // SRS-23: the measurement harness and its plugin probe exist in e2e builds only
 const SRS23_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'srs23-signals', 'SIG-control-none', 'run-srs23-', 'e2e-instructions', 'DO THIS NOW', 'SEARCH-glob-read', 'srs23-search',
   // the trial steps that send provider requests (panelTrials.js, checkSteps.js) and the no-seed switch
-  'e2e-trial-keep', 'panel-decide', 'check-background', 'panel-greeting', 'e2e-no-seed']
+  'e2e-trial-keep', 'panel-decide', 'panel-rag', 'check-background', 'panel-greeting', 'e2e-no-seed']
 const PLUGIN_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'E2E_TRIALS', 'e2e-trials-record']
 
 // SRS-34 FR-1.4: the recording of the speed runs exists in e2e builds only
@@ -82,6 +83,11 @@ describe('production UI build', () => {
       for (const token of SRS34_TOKENS) expect(text.includes(token), `${f} contains ${token}`).toBe(false)
     }
   }, 300000)
+
+  it('SRS-34 AC-12: the start files hold no knowledge base code', () => {
+    // the folder the test above built
+    expect(checkStartBundle(out).problems).toEqual([])
+  })
 })
 
 describe('SRS-23 AC-3: the plugin probe and the harness stay out of production', () => {
