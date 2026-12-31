@@ -5,6 +5,7 @@
 //
 // It writes only what an op names. Replies hold ids, counts, times and error codes.
 
+import { withNaturalOrder } from './beautyTree';
 import { runCheckedWrites } from './checkedWrite';
 import { FIX_KINDS } from './fixKinds';
 import { DS_HOME_KEY, DS_MOVE_KEY, SKILLS_NAMESPACE } from './skillHandlers';
@@ -12,7 +13,10 @@ import { handleReadDs, takeDsBaseline } from './dsReads';
 import { addSetCompat, addTokenCompat } from './drawHandlers/tokenHandlers';
 import { switchRelocation } from '../e2e/relocationOp.js';
 import { findShapeAnywhere } from './api10/common';
+import { landing } from './dsLanding';
+import { waitForLayout, savedByPenpot } from './layoutWait';
 import { configureMoveLog, row } from './moveLog';
+import { configureMoveTry, KICKS, moveTryNotes } from './moveTry';
 
 export const TRIALS_PROBE = 'E2E_TRIALS';
 export const RECORD_KEY = 'e2e-trials-record';
@@ -509,11 +513,87 @@ async function strayFixture(pp, componentsOf) {
   return units.length;
 }
 
-async function moveFixture({ plain = false, pages = false }, pp) {
+// SRS-36 section 5: one screen per shape. A grid is [rows, columns], a main or a box [row, column, spans].
+const G22 = [[1, 1], [1, 2], [2, 1]];
+export const TRY_SHAPES = {
+  g22: { grid: [2, 2], mains: G22 },
+  g22full: { grid: [2, 2], mains: G22, boxes: [[2, 2]] },
+  g13: { grid: [1, 3], mains: [[1, 1], [1, 2], [1, 3]] },
+  g33: { grid: [3, 3], mains: [[1, 1], [2, 2], [3, 1]], boxes: [[1, 3]] },
+  gspan: { grid: [2, 3], mains: [[1, 1, { columnSpan: 2 }], [1, 3], [2, 1]], boxes: [[2, 2, { columnSpan: 2 }]] },
+  flexfill: { flex: 3, fill: true },
+  flextext: { flex: 3, text: true },
+  plain: { plain: 2 },
+};
+
+async function shapesFixture(pp, shapes, componentsOf) {
+  const units = [];
+  const screens = shapes.map((shape, i) => {
+    const spec = TRY_SHAPES[shape];
+    if (!spec) throw new Error(`unknown shape ${shape}`);
+    const id = `S${String(i + 1).padStart(2, '0')}`;
+    const screen = newBoard(pp, `${id} ${shape}`, 1500, i * 400, spec.flex ? 700 : 600, spec.plain ? 200 : 300);
+    const names = [];
+    const main = (x, y) => {
+      names.push(`${id} / ${'abc'[names.length]}`);
+      const unit = newMain(pp, names.at(-1), x, y);
+      units.push(unit);
+      return unit;
+    };
+    const box = (name) => {
+      const rect = pp.createRectangle();
+      rect.name = name;
+      rect.resize(100, 24);
+      return rect;
+    };
+    if (spec.grid) {
+      const grid = screen.addGridLayout();
+      for (let n = 0; n < spec.grid[0]; n += 1) grid.addRow('flex', 1);
+      for (let n = 0; n < spec.grid[1]; n += 1) grid.addColumn('flex', 1);
+      const seat = (shaped, [r, c, spans]) => {
+        grid.appendChild(shaped, r, c);
+        if (spans) Object.assign(shaped.layoutCell, spans);
+      };
+      // in cell order, so that a span is set before the next cell is taken
+      const cells = [...spec.mains.map((cell) => ({ cell })), ...(spec.boxes ?? []).map((cell) => ({ cell, box: true }))]
+        .sort((a, b) => a.cell[0] - b.cell[0] || a.cell[1] - b.cell[1]);
+      for (const { cell, box: isBox } of cells) seat(isBox ? box('box') : main(1500, i * 400), cell);
+    } else if (spec.flex) {
+      screen.addFlexLayout().dir = 'row';
+      for (let n = 0; n < spec.flex; n += 1) {
+        const unit = main(1520 + n * 140, i * 400 + 20);
+        if (spec.text) {
+          const text = pp.createText(`Label ${n + 1}`);
+          text.growType = 'auto-width';
+          text.x = unit.x + 10;
+          text.y = unit.y + 8;
+          unit.appendChild(text);
+        }
+        screen.appendChild(unit);
+        if (spec.fill && n === 1) unit.layoutChild.horizontalSizing = 'fill';
+      }
+      if (spec.fill) {
+        const fill = box('fill');
+        screen.appendChild(fill);
+        fill.layoutChild.horizontalSizing = 'fill';
+      }
+    } else {
+      for (let n = 0; n < spec.plain; n += 1) screen.appendChild(main(1520, i * 400 + 20 + n * 70));
+    }
+    return { id: screen.id, name: screen.name, shape, mains: names };
+  });
+  const components = units.map(componentsOf);
+  await newPage(pp, 'Copies A');
+  copiesHere(components);
+  return { units: units.length, screens };
+}
+
+async function moveFixture({ plain = false, pages = false, shapes }, pp) {
   testFileOnly(pp);
   const first = pp.currentPage;
   first.name = pages ? 'Design system' : 'E2E move';
-  const home = newBoard(pp, 'COMPONENTS', -800, 0, 600, 600);
+  const size = shapes ? 1200 : 600;
+  const home = newBoard(pp, 'COMPONENTS', -800, 0, size, size);
   if (!plain) {
     const flex = home.addFlexLayout();
     flex.dir = 'row';
@@ -523,9 +603,10 @@ async function moveFixture({ plain = false, pages = false }, pp) {
   pp.currentFile.setSharedPluginData(SKILLS_NAMESPACE, DS_HOME_KEY, JSON.stringify({ v: 1, home: { pageId: first.id, boardId: home.id } }));
   // the component of a main, or of the first variant of a set: instance() places a copy of it
   const componentsOf = (main) => (main.isVariantContainer?.() ? main.variants.variantComponents()[0] : main.component());
-  const units = pages ? await pagesFixture(pp, home, componentsOf) : await strayFixture(pp, componentsOf);
+  const built = shapes ? await shapesFixture(pp, shapes, componentsOf)
+    : { units: pages ? await pagesFixture(pp, home, componentsOf) : await strayFixture(pp, componentsOf) };
   await pp.openPage(first, false);
-  return ok({ units, homeId: home.id, pageId: first.id });
+  return ok({ ...built, homeId: home.id, pageId: first.id });
 }
 
 /** The state a put-back that failed leaves: a copy beside its main, and the record. */
@@ -593,7 +674,158 @@ function moveState({ ids }, pp) {
   });
 }
 
+// ---------- SRS-36 section 5 (T-9): the reading of a screen, the variants, the kicks and the save of the lock ----------
+
+const seen = (s) => {
+  if (!s) return null;
+  const component = s.component?.();
+  return {
+    ...row(s),
+    name: component ? [component.path, component.name].filter(Boolean).join(' / ') : s.name,
+    main: !!component && !!s.isComponentMainInstance(),
+    position: s.layoutCell?.position ?? null,
+  };
+};
+
+/** A screen (by id, or by its name or the first word of it) and the home, with their children. Reads only. */
+function moveScreen({ id, name }, pp) {
+  testFileOnly(pp);
+  const { home } = JSON.parse(pp.currentFile.getSharedPluginData(SKILLS_NAMESPACE, DS_HOME_KEY));
+  const page = list(pp.currentFile.pages).find((x) => x.id === home.pageId);
+  const screen = id ? page.getShapeById(id)
+    : list(page.root.children).find((c) => c.name === name || c.name.startsWith(`${name} `));
+  if (!screen) throw new Error('screen not found');
+  const board = page.getShapeById(home.boardId);
+  return ok({
+    pageId: page.id,
+    screen: seen(screen),
+    children: list(screen.children).map(seen),
+    home: seen(board),
+    homeChildren: list(board?.children).map(seen),
+  });
+}
+
+/** The variant of the next moves. Replies what the one before it noted. */
+function moveTry({ v }, pp, now, pause, timers) {
+  testFileOnly(pp);
+  const units = moveTryNotes();
+  configureMoveTry({ v, now, setTimeout: timers.setTimeout });
+  return ok({ units });
+}
+
+/** One kick on one of the two boards after a fault; `child` is the main in the home or the copy in the screen. */
+function kickBoard(kick, parent, child, isHome, box) {
+  if (kick === 'same') {
+    const { dir } = parent.flex ?? {};
+    if (parent.flex) parent.flex.dir = dir;
+    else if (parent.grid) KICKS.track(parent);
+  } else if (kick === 'cells') {
+    if (parent.grid) KICKS.cells(parent);
+  } else if (kick === 'gap') {
+    if (parent.grid) KICKS.gap(parent);
+    else if (parent.flex) {
+      const gap = parent.flex.rowGap ?? 0;
+      parent.flex.rowGap = gap + 1;
+      parent.flex.rowGap = gap;
+    }
+  } else if (kick === 'seat') {
+    if (parent.grid) return KICKS.seat(parent);
+    if (!child) return;
+    const index = child.parentIndex;
+    parent.appendChild(child);
+    if (child.parentIndex !== index) child.setParentIndex(index);
+    if (child.parentIndex < index) child.setParentIndex(index + 1);
+  } else if (kick === 'place' && child) {
+    if (!isHome) {
+      child.x = box.x;
+      child.y = box.y;
+    } else if (!parent.flex && !parent.grid) {
+      const others = list(parent.children).filter((c) => c.id !== child.id);
+      const spot = landing(parent, others, child, new Set());
+      if (spot.grow) parent.resize(spot.grow.width, spot.grow.height);
+      child.x = spot.x;
+      child.y = spot.y;
+    }
+  }
+}
+
+/** D-B and D-C (try H): one kick on the home and on the screen, in one undo step, then the layout. */
+async function moveKick({ kick, unitId, copyId, homeId, screenId, box }, pp) {
+  testFileOnly(pp);
+  if (!['wait', 'same', 'cells', 'seat', 'place', 'gap'].includes(kick)) throw new Error('unknown kick');
+  const page = pp.currentPage;
+  const at = (id) => (id ? page.getShapeById(id) : null);
+  const errors = [];
+  withNaturalOrder(pp, () => inBlock(pp, true, () => {
+    for (const [boardId, childId, isHome] of [[homeId, unitId, true], [screenId, copyId, false]]) {
+      try {
+        const parent = at(boardId);
+        const child = at(childId);
+        if (parent) kickBoard(kick, parent, child?.parent?.id === boardId ? child : null, isHome, box);
+      } catch (e) {
+        errors.push(`${isHome ? 'home' : 'screen'}: ${String(e?.message ?? e)}`);
+      }
+    }
+  }));
+  const layout = await waitForLayout(2000, pp);
+  return ok({
+    errors,
+    layout,
+    main: seen(at(unitId)),
+    copy: seen(at(copyId)),
+    homeChildren: list(at(homeId)?.children).map(seen),
+    children: list(at(screenId)?.children).map(seen),
+  });
+}
+
+const SAVE_KEY = 'e2e.save';
+
+/** FR-1.2 (try I): how long Penpot takes to say that a lock of about 1 KB is saved. */
+async function moveSave({ n = 5 }, pp, now) {
+  testFileOnly(pp);
+  const write = (i) => pp.currentFile.setSharedPluginData(SKILLS_NAMESPACE, SAVE_KEY, `${now()}-${i}-${'x'.repeat(1000)}`);
+  const timed = async (wait) => {
+    const t = now();
+    let result = 'ok';
+    try {
+      if (typeof pp.waitForSave !== 'function') result = 'missing';
+      else await wait();
+    } catch (e) {
+      result = String(e?.code ?? e?.message ?? e).slice(0, 80);
+    }
+    return { ms: now() - t, result };
+  };
+  const raw = () => timed(() => pp.waitForSave(5000));
+  const rounds = [];
+  const layer = list(pp.currentPage.root.children)[0];
+  const name = layer?.name;
+  try {
+    for (let i = 0; i < n; i += 1) {
+      write(i);
+      rounds.push(await raw());
+    }
+    const idle = await raw();
+    let afterLayer = null;
+    if (layer) {
+      layer.name = `${name} .`;
+      afterLayer = await raw();
+      layer.name = name;
+    }
+    write(n);
+    const saved = await timed(async () => {
+      if (!await savedByPenpot(5000, pp)) throw new Error('rolled back');
+    });
+    return ok({ rounds, idle, afterLayer, saved });
+  } finally {
+    pp.currentFile.setSharedPluginData(SKILLS_NAMESPACE, SAVE_KEY, '');
+  }
+}
+
 const OPS = {
+  'ds-move-screen': moveScreen,
+  'ds-move-try': moveTry,
+  'ds-move-kick': moveKick,
+  'ds-move-save': moveSave,
   'ds-move-log': moveLog,
   'ds-move-state': moveState,
   'ds-baseline': dsBaseline,
