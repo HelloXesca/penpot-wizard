@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Finished - SRS Factory</title><link rel="icon" href="/icon.svg">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#18202b;--dim:#5a6675;--line:#dfe3e8;--run:#1a5fd0;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b2129;--ink:#e8ecf1;--dim:#9ba7b5;--line:#2c343f;--run:#7ab0ff;--bad:#ff9a92}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:32px 20px 64px}a{color:var(--run)}a:focus-visible{outline:2px solid var(--run);outline-offset:2px;border-radius:2px}
+h1{font-size:28px;line-height:1.25;margin:16px 0 4px}h2{font-size:22px;line-height:1.3;margin:48px 0 0}h3{font-size:18px;line-height:1.35;margin:0}h4{font-size:15px;margin:16px 0 4px}p,ul{margin:0}ul{padding-left:20px}.dim{color:var(--dim)}.bad{color:var(--bad)}
+#top{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px;margin-top:24px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px 24px}#top h4{margin-top:0}#top ul{list-style:none;padding:0;display:grid;gap:6px}
+article{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px 24px;margin-top:16px;scroll-margin-top:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:0 32px}article.pics{grid-template-columns:minmax(0,1fr) auto}
+.txt>p,.txt>ul{max-width:72ch}.txt>.tag{color:var(--dim);font-size:14px;margin-bottom:8px}
+table{border-collapse:collapse;margin-top:12px;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:6px 24px 6px 0;border-bottom:1px solid var(--line)}th{font-weight:600;font-size:14px}td:last-child{font-weight:600}
+.shots{display:flex;gap:16px;align-items:start}figure{margin:0;width:250px}figcaption{font-size:14px;color:var(--dim);margin-top:6px}img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px}
+@media(max-width:900px){article.pics{grid-template-columns:minmax(0,1fr)}.shots{margin-top:16px;flex-wrap:wrap}article{padding:16px}td,th{padding-right:12px}}
+</style></head><body><main><a href="/">Back to the factory</a><h1>Finished</h1><p id="sub" class="dim" role="status">Loading</p><div id="list"></div></main>
+<script>
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e},link=(t,h)=>{const a=el('a',t);a.href=h;return a}
+const list=v=>{const u=el('ul');v.forEach(x=>u.append(el('li',x)));return u}
+function card(p,repo){const A=el('article',null,p.pictures?'pics':''),T=el('div',null,'txt'),g=el('p',p.name,'tag');A.id='p'+p.id
+ for(const n of p.prs||(p.pr?[p.pr]:[]))g.append(' · ',repo?link('PR #'+n,repo+n):'PR #'+n)
+ T.append(el('h3',p.title||p.name),g,el('p',p.result||p.note||'No text has been written yet.'))
+ if(p.numbers){const t=el('table'),h=el('tr');['Measured','Before','After'].forEach(x=>h.append(el('th',x)));t.append(h);for(const r of p.numbers){const q=el('tr');r.forEach(x=>q.append(el('td',x)));t.append(q)}T.append(t)}
+ if(p.facts)T.append(el('h4','Results'),list(p.facts));if(p.try)T.append(el('h4','Try it'),el('p',p.try));if(p.limits)T.append(el('h4','Good to know'),list(p.limits))
+ A.append(T);if(p.pictures){const S=el('div',null,'shots');for(const x of p.pictures){const f=el('figure'),a=link('','/shots/'+x.image),i=el('img');i.src=a.href;i.alt=x.text||p.title;a.append(i);f.append(a,el('figcaption',x.text));S.append(f)}A.append(S)}
+ return A}
+fetch('/done-data').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{const n=d.parts.length,L=document.getElementById('list'),known=d.groups.map(g=>g.id),top=el('nav');top.id='top';top.setAttribute('aria-label','Finished parts')
+ document.getElementById('sub').textContent=n?`${n} parts are finished. Select a picture to see it in full size. The yellow “E2E panel” button exists only in the test build.`:'No part is finished yet.'
+ const G=[...d.groups,{id:null,title:'Just finished',text:'A longer text follows.'}].map(g=>[g,d.parts.filter(p=>g.id?p.group===g.id:!known.includes(p.group))]).filter(x=>x[1].length)
+ if(n)L.append(top);for(const [g,q] of G){const b=el('div'),u=el('ul');for(const p of q){const l=el('li');l.append(link(p.title||p.name,'#p'+p.id));u.append(l)}b.append(el('h4',`${g.title} (${q.length})`),u);top.append(b);L.append(el('h2',g.title),el('p',g.text,'dim'),...q.map(p=>card(p,d.repo)))}
+ const t=location.hash&&document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView()}).catch(()=>{const s=document.getElementById('sub');s.className='bad';s.textContent='The list could not be read. Reload the page to try again.'})
+</script></body></html>
