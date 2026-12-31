@@ -2,7 +2,7 @@
 // plan v2 sections 4.3 and WP-1.7; Quint model specs/quint/srs3_code_mode.qnt).
 //
 // PUBLIC API
-//   runScript({ code, onError?, agentCodeMode?, signal?, toolCallId?, deps? }) -> Promise<RunScriptResult>
+//   runScript({ code, onError?, agentCodeMode?, signal?, toolCallId?, pageId?, deps? }) -> Promise<RunScriptResult>
 //     NEVER throws (also when injected deps throw).
 //     deps (all optional, for tests and WP-1.8):
 //       sendMessageToPlugin  stub for the plugin bridge (builds a private plugin engine)
@@ -14,15 +14,17 @@
 //       apiFnNames           names for "did you mean" hints and the plugin's api filter
 //       debug                (stats) => void, dev-only log sink (default console.debug in DEV)
 //   createMutex({ waitMs? }) -> { acquire(signal?) -> Promise<release | 'busy' | 'aborted'>, pending(), locked() }
+//       without waitMs a waiter never gets 'busy': it leaves the queue by its turn or its signal
+//   withScriptQueue(fn, signal?) -> fn() in the same queue as the scripts, or { aborted: true }
 //   RunScriptResult: plan 4.3 plus `fallback?: { from, to, reason? }` (SRS-3 16.2).
 //
-// Steps: size check -> UI mutex (FIFO; wait MUTEX_WAIT_MS then Busy) -> selectEngine
+// Steps: size check -> UI mutex (FIFO, no time limit on the wait; SRS-34 FR-8.4) -> selectEngine
 // (cached probe) -> prepareScript in the engine's mode (rejections never reach the
 // engine) -> engine.run -> shape the result (truncate result/logs, code frame, hints,
 // stats, ID cap) -> dev console.debug of stats (NFR-4).
 
 import {
-  resolveCodeModeConfig, MUTEX_WAIT_MS, MAX_CREATED_IDS, RESULT_PREVIEW_CHARS, MAX_LOG_LINE_CHARS,
+  resolveCodeModeConfig, MAX_CREATED_IDS, RESULT_PREVIEW_CHARS, MAX_LOG_LINE_CHARS,
 } from './config.js';
 import { prepareScript as defaultPrepareScript, mapRuntimePosition } from './prepareScript.js';
 import { formatError } from './errorFormat.js';
@@ -41,9 +43,11 @@ try {
 
 // ---------------------------------------------------------------------------
 // UI mutex: one script at a time (Quint runningHasUndo / oneUndoPerScript: at most
-// one undo block open). FIFO queue; a waiter gives up after waitMs with 'busy'.
+// one undo block open). FIFO queue. SRS-34 FR-8.4: the
+// product's queue has no time limit, as each script ahead has its own; with a finite waitMs a waiter gives
+// up with 'busy'.
 
-export function createMutex({ waitMs = MUTEX_WAIT_MS } = {}) {
+export function createMutex({ waitMs } = {}) {
   let held = false;
   const queue = [];
 
@@ -75,7 +79,7 @@ export function createMutex({ waitMs = MUTEX_WAIT_MS } = {}) {
       };
       const entry = { grant: () => finish(once(release)) };
       const onAbort = () => finish('aborted');
-      const timer = setTimeout(() => finish('busy'), waitMs);
+      const timer = Number.isFinite(waitMs) ? setTimeout(() => finish('busy'), waitMs) : undefined;
       signal?.addEventListener?.('abort', onAbort, { once: true });
       queue.push(entry);
     });
@@ -94,6 +98,17 @@ function once(fn) {
 }
 
 const uiMutex = createMutex();
+
+/** Runs `fn` between two scripts (SRS-34 FR-8), so a plugin message never lands in the middle of one. */
+export async function withScriptQueue(fn, signal) {
+  const release = await uiMutex.acquire(signal);
+  if (release === 'aborted') return { aborted: true };
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
 
 // ---------------------------------------------------------------------------
 // result shaping
@@ -289,7 +304,15 @@ const UNEXPECTED = {
   message: 'The script runner failed unexpectedly.',
 };
 
-async function runScriptCore({ code, onError, agentCodeMode, signal, toolCallId, deps = {} } = {}) {
+// null when the signal aborts first: the queue is held, and the load of the fallback engine has no limit
+const untilAborted = (promise, signal) => (signal ? new Promise((resolve, reject) => {
+  if (signal.aborted) { resolve(null); return; }
+  const abort = () => resolve(null);
+  signal.addEventListener('abort', abort, { once: true });
+  promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+}) : promise);
+
+async function runScriptCore({ code, onError, agentCodeMode, signal, toolCallId, pageId, deps = {} } = {}) {
   let now = () => Date.now();
   let t0 = 0;
   let release = null;
@@ -339,7 +362,11 @@ async function runScriptCore({ code, onError, agentCodeMode, signal, toolCallId,
 
     // 3. engine selection (cached probe)
     const registry = resolveRegistry(deps);
-    const selected = await registry.select(config.engine);
+    const selected = await untilAborted(registry.select(config.engine), signal);
+    if (!selected) {
+      result = early({ type: 'Aborted', message: 'The script was cancelled before it started.' });
+      return result;
+    }
     if (!selected.ok) {
       result = early(selected.error);
       return result;
@@ -390,7 +417,7 @@ async function runScriptCore({ code, onError, agentCodeMode, signal, toolCallId,
         runId: typeof toolCallId === 'string' && toolCallId ? toolCallId : randomId(),
         code, prepared, limits,
         onError: onError === 'rollback' ? 'rollback' : 'keep',
-        surface, apiFnNames, toolIds: config.apiToolIds, signal,
+        surface, apiFnNames, toolIds: config.apiToolIds, pageId, signal,
       });
     } catch (err) {
       registry.invalidate?.(engine.id);

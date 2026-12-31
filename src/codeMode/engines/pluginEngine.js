@@ -111,7 +111,7 @@ export function createPluginEngine({
     }
   }
 
-  async function run({ runId, prepared, limits, onError, surface, apiFnNames, toolIds, signal } = {}) {
+  async function run({ runId, prepared, limits, onError, surface, apiFnNames, toolIds, pageId, signal } = {}) {
     const t0 = now();
     const elapsed = () => Math.max(0, now() - t0);
     try {
@@ -129,6 +129,7 @@ export function createPluginEngine({
       };
       if (Array.isArray(apiFnNames)) payload.apiFnNames = apiFnNames;
       if (Array.isArray(toolIds)) payload.toolIds = toolIds;
+      if (pageId) payload.pageId = pageId;
       const timeoutMs = limits.timeoutMs + SCRIPT_RUN_GRACE_MS;
 
       let abortTimer = null;

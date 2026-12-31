@@ -35,26 +35,35 @@ export const withPageInstructions = (common, agent) => (getsPageSummary(agent)
 const numbers = (...values) => values.every(Number.isFinite);
 const round = Math.round;
 
-/** The names are data from the file: cleaned like those of the selection (FR-3.4). '' for no data. */
-export function pageBlock(data) {
+const placeOf = (b) => {
+  const at = numbers(b.x, b.y) ? ` at ${round(b.x)}, ${round(b.y)}` : '';
+  const size = numbers(b.width, b.height) ? `, size ${round(b.width)} x ${round(b.height)}` : '';
+  return `${at}${size}`;
+};
+
+/**
+ * The names are data from the file: cleaned like those of the selection (FR-3.4). '' for no data.
+ * With `ownBoard` (a Drawer of build-screens, FR-8.9) the block names that board only, and no free place.
+ */
+export function pageBlock(data, { ownBoard } = {}) {
   if (!Array.isArray(data?.boards)) return '';
   const { boards, moreBoards = 0, free, tokenSets = [], moreTokenSets = 0 } = data;
   const lines = [
     `<penpot-page name="${safeName(data.pageName)}" id="${safeId(data.pageId)}">`,
     'The open page when this message was sent. It may have changed since: read a shape before you change it.',
   ];
-  if (boards.length) {
+  if (ownBoard) {
+    const others = boards.length + moreBoards - 1;
+    lines.push(`Your board: "${safeName(ownBoard.name) || 'Unnamed'}" (id ${safeId(ownBoard.id)})${placeOf(ownBoard)}`);
+    if (others > 0) lines.push(`${round(others)} other boards are on the page. They are not yours.`);
+  } else if (boards.length) {
     lines.push(`Top-level boards (${boards.length}${moreBoards > 0 ? ` of ${boards.length + moreBoards}` : ''}):`);
-    for (const b of boards) {
-      const at = numbers(b.x, b.y) ? ` at ${round(b.x)}, ${round(b.y)}` : '';
-      const size = numbers(b.width, b.height) ? `, size ${round(b.width)} x ${round(b.height)}` : '';
-      lines.push(`- "${safeName(b.name) || 'Unnamed'}" (id ${safeId(b.id)})${at}${size}`);
-    }
+    for (const b of boards) lines.push(`- "${safeName(b.name) || 'Unnamed'}" (id ${safeId(b.id)})${placeOf(b)}`);
     if (moreBoards > 0) lines.push(`and ${round(moreBoards)} more boards`);
   } else {
     lines.push('No boards.');
   }
-  if (numbers(free?.x, free?.y)) lines.push(`Free place for a new board: x ${round(free.x)}, y ${round(free.y)}`);
+  if (!ownBoard && numbers(free?.x, free?.y)) lines.push(`Free place for a new board: x ${round(free.x)}, y ${round(free.y)}`);
   if (tokenSets.length) {
     const names = tokenSets.map((n) => `"${safeName(n)}"`).join(', ');
     lines.push(`Active token sets: ${names}${moreTokenSets > 0 ? ` and ${round(moreTokenSets)} more` : ''}`);

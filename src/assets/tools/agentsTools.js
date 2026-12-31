@@ -52,7 +52,7 @@ export const COMMON_AGENT_INSTRUCTIONS = `
 `;
 
 /** Known agent ids (predefined and user-created) and the leaf agents among them (SRS-6). */
-function agentIds() {
+export function agentIds() {
   const data = $agentsData.get();
   const list = Array.isArray(data) && data.length ? data : agents;
   return {

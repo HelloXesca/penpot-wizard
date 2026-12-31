@@ -15,6 +15,7 @@ import { buildApiIndex, describeApi, scriptableFnNames } from '@/codeMode/apiDoc
 import { resolveCodeModeConfig } from '@/codeMode/config.js';
 import { selectApiTools, RUN_SCRIPT_ID, DESCRIBE_API_ID } from '@/codeMode/agentMode.js';
 import { takeTurnBudget } from '@/stores/turnBudget.js';
+import { PAGE_CHANGED } from '@/utils/screenBuild';
 
 const RUN_SCRIPT_DESCRIPTION = `
 Run a JavaScript function body (top-level await allowed) that does many Penpot operations in one call, as ONE undo step.
@@ -63,7 +64,10 @@ export function createCodeModeTools(agentCtx = {}) {
       const { runScript } = await import('@/codeMode/runScript.js');
       const config = engineConfig(codeMode);
       const apiFnNames = [...scriptableFnNames(selectApiTools(config)).values()];
-      return runScript({
+      // SRS-34 FR-8: a Drawer of build-screens draws only while the page of its board is open
+      const screen = options?.experimental_context?.screenPage;
+      const result = await runScript({
+        pageId: screen?.id,
         code: input?.code,
         onError: input?.onError,
         agentCodeMode: config,
@@ -71,6 +75,10 @@ export function createCodeModeTools(agentCtx = {}) {
         toolCallId: options?.toolCallId,
         deps: { apiFnNames },
       });
+      if (screen && result.error?.message.includes(PAGE_CHANGED)) {
+        result.error = { type: 'Aborted', message: screen.refused() };
+      }
+      return result;
     },
   };
 

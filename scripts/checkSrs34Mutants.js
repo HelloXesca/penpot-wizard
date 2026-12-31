@@ -1,8 +1,11 @@
 /* eslint-disable no-console */
-// Non-vacuity checks of the SRS-34 FR-4 test model (SRS-34 §9):
-//   the real code is run by src/utils/__tests__/streamUpdates.model.test.js with one rule removed at a time,
-//   one mutant for each guard of specs/quint/srs34_stream_updates.qnt. Every mutant must fail the test.
-//   The source files are not written to: the change is made while vitest loads the module.
+// Non-vacuity checks of the SRS-34 test models (SRS-34 §9): the real code is run by a model test with one rule
+// removed at a time, one mutant for each guard of the Quint model beside it. Every mutant must fail its test.
+//   FR-4: src/utils/__tests__/streamUpdates.model.test.js (specs/quint/srs34_stream_updates.qnt)
+//   FR-8: src/assets/tools/__tests__/buildScreens.model.test.js (specs/quint/srs34_parallel_build.qnt)
+// Not mutated: G_FRAMES, as the Drawers need the ids of the answer of the board message, so no single change
+// starts them before the boards exist.
+// The source files are not written to: the change is made while vitest loads the module.
 //
 // Usage: node scripts/checkSrs34Mutants.js
 // Exit 1 when the unchanged code fails, a mutant survives, or a mutant no longer matches the code.
@@ -14,6 +17,11 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '../..')
 const TEST = 'src/utils/__tests__/streamUpdates.model.test.js'
 const GATE = 'src/utils/streamUpdates.js'
 const HANDLER = 'src/utils/streamingMessageUtils.js'
+const BUILD_TEST = 'src/assets/tools/__tests__/buildScreens.model.test.js'
+const TOOL = 'src/assets/tools/buildScreensTool.js'
+const PURE = 'src/utils/screenBuild.js'
+const BOARDS = 'src/plugin/screenBoards.js'
+const QUEUE = 'src/codeMode/runScript.js'
 
 const MUTANTS = [
   { guard: 'G_GROUP', inv: 'inv_rate', file: GATE, from: 'if (timer !== null) return\n', to: '\n' },
@@ -23,7 +31,40 @@ const MUTANTS = [
   { guard: 'G_LATE', inv: 'inv_no_late', file: HANDLER, from: 'return !!current && current.id === messageId', to: 'return !!current' },
 ]
 
-async function passes(mutant) {
+const BUILD_MUTANTS = [
+  { guard: 'G_LAYOUT', inv: 'inv_apart', file: BOARDS, from: 'x + w + gap', to: 'x + w' },
+  { guard: 'G_LIMIT', inv: 'inv_limit', file: PURE, from: 'if (active < max) {', to: 'if (true) {' },
+  { guard: 'G_BUDGET', inv: 'inv_budget', file: TOOL, from: "if (takeTurnBudget('delegations')) return", to: "if (takeTurnBudget('delegations') && false) return" },
+  { guard: 'G_ONE', inv: 'inv_one_script', file: QUEUE, from: 'if (!held) {', to: 'if (true) {' },
+  { guard: 'G_NOBUSY', inv: 'inv_never_busy', file: QUEUE, from: 'createMutex({ waitMs } = {})', to: 'createMutex({ waitMs = 5000 } = {})' },
+  { guard: 'G_FIFO', inv: 'inv_fifo', file: QUEUE, from: 'const next = queue.shift();', to: 'const next = queue.pop();' },
+  { guard: 'G_RELEASE', inv: 'inv_no_ghost', file: TOOL, from: 'own.abort()\n    signal?.removeEventListener', to: 'signal?.removeEventListener' },
+  {
+    guard: 'G_ALONE', inv: 'inv_alone', file: TOOL, from: "return { status: 'failed', reason: String(error", to: "throw error\n    return { status: 'failed', reason: String(error",
+    also: [{ file: TOOL, from: 'await Promise.allSettled(', to: 'await Promise.all(' }],
+  },
+  {
+    guard: 'G_STOP', inv: 'inv_stop', file: TOOL, from: "if (isStopped()) return { status: 'stopped' }\n  const check", to: 'const check',
+    also: [
+      { file: PURE, from: "signal?.addEventListener('abort', leave, { once: true })\n", to: '\n' },
+      { file: PURE, from: 'return signal?.aborted ? SKIPPED : await fn()', to: 'return await fn()' },
+    ],
+  },
+  {
+    guard: 'G_ALL', inv: 'inv_all', file: TOOL, from: 'await Promise.allSettled(', to: 'await Promise.race(',
+    also: [{ file: TOOL, from: 'String(settled[i].reason?.message ?? settled[i].reason)', to: "String('early')" }],
+  },
+  { guard: 'G_CLEAN', inv: 'inv_clean', file: BOARDS, from: '!removeCreated(board).shapeId', to: 'false' },
+  { guard: 'G_KEEP', inv: 'inv_keep', file: BOARDS, from: '!board.children?.length && ', to: '' },
+  { guard: 'G_DRAWN', inv: 'inv_done_drawn', file: TOOL, from: 'if (layers > 0) return result', to: 'return result' },
+]
+
+const SUITES = [
+  { test: TEST, mutants: MUTANTS },
+  { test: BUILD_TEST, mutants: BUILD_MUTANTS },
+]
+
+async function passes(TEST_FILE, mutant) {
   const changes = mutant ? [mutant, ...(mutant.also ?? [])] : []
   const applied = new Set()
   const plugin = {
@@ -39,7 +80,7 @@ async function passes(mutant) {
       return out === code ? null : { code: out, map: null }
     },
   }
-  const vitest = await startVitest('test', [TEST], { root: ROOT, watch: false, reporters: [{}] }, { plugins: [plugin] })
+  const vitest = await startVitest('test', [TEST_FILE], { root: ROOT, watch: false, reporters: [{}] }, { plugins: [plugin] })
   const modules = vitest.state.getTestModules()
   const ok = modules.length === 1 && modules[0].ok() && vitest.state.getUnhandledErrors().length === 0
   await vitest.close()
@@ -48,14 +89,16 @@ async function passes(mutant) {
 }
 
 let bad = 0
-if (!(await passes(null))) {
-  console.error('The model test fails on the unchanged code.')
-  process.exit(1)
+for (const { test, mutants } of SUITES) {
+  if (!(await passes(test, null))) {
+    console.error(`${test} fails on the unchanged code.`)
+    process.exit(1)
+  }
+  for (const mutant of mutants) {
+    const survived = await passes(test, mutant)
+    if (survived) bad += 1
+    console.log(`${survived ? 'SURVIVED' : 'killed  '}  ${mutant.guard} removed -> ${mutant.inv}`)
+  }
 }
-for (const mutant of MUTANTS) {
-  const survived = await passes(mutant)
-  if (survived) bad += 1
-  console.log(`${survived ? 'SURVIVED' : 'killed  '}  ${mutant.guard} removed -> ${mutant.inv}`)
-}
-console.log(`${MUTANTS.length} mutants of the code, ${bad} problem(s).`)
+console.log(`${SUITES.reduce((n, s) => n + s.mutants.length, 0)} mutants of the code, ${bad} problem(s).`)
 process.exitCode = bad ? 1 : 0

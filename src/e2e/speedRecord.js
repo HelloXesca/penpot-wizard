@@ -3,6 +3,7 @@
 // and tools, and error types. Never a message, design content or a key.
 import { hasKnownCost } from '@/utils/usageLedger';
 import { lintLevel } from '@/utils/guardrailRouting';
+import { BUILD_SCREENS_ID, SCREEN_CALL } from '@/utils/screenBuild';
 
 const RUN_SCRIPT = 'run-script';
 const DELEGATE = 'send-query-to-agent';
@@ -21,10 +22,12 @@ const sum = (list, f) => list.reduce((n, x) => n + (f(x) || 0), 0);
 /**
  * The agent a call gave work to, or null. The tool is always send-query-to-agent with the target in its
  * input (agentsTools.js). A refused or invalid call reached no agent: its output is a failure with no
- * error text, and it has no calls of its own.
+ * error text, and it has no calls of its own. A screen of build-screens (SRS-34 FR-8) gives its work to its
+ * Drawer, unless it never ran.
  */
 function delegatedTo(call, agentIds) {
   const target = call.input?.agentId;
+  if (nameOf(call) === SCREEN_CALL) return agentIds.has(target) && (call.toolCalls?.length || call.output?.success) ? target : null;
   if (nameOf(call) !== DELEGATE || !agentIds.has(target)) return null;
   const notRun = !call.toolCalls?.length && call.output?.success === false && typeof call.output.payload !== 'string';
   return notRun ? null : target;
@@ -112,6 +115,50 @@ function scriptRows({ agentId, all, scriptTimings }) {
   }));
 }
 
+const savedOf = (call) => ([true, false, 'timeout', 'unsupported'].includes(call.output?.saved) ? call.output.saved : null);
+const createdOf = (call) => (Array.isArray(call.output?.createdShapeIds) ? call.output.createdShapeIds.length : 0);
+const flat = (calls) => (calls ?? []).flatMap((c) => [c, ...flat(c.toolCalls)]);
+
+/** One row per screen of build-screens (SRS-34 FR-8), in the order given. Times and counts only. */
+function screenRows({ all, callTimes, scriptTimings }) {
+  return all.filter(({ call }) => nameOf(call) === SCREEN_CALL).map(({ call }, index) => {
+    const under = flat(call.toolCalls);
+    const run = under.filter((c) => nameOf(c) === RUN_SCRIPT);
+    const times = callTimes?.get(idOf(call));
+    const starts = under.map((c) => callTimes?.get(idOf(c))?.start).filter(Number.isFinite);
+    const ids = new Set(run.map(idOf));
+    const mine = scriptTimings?.filter((t) => ids.has(t.toolCallId));
+    return {
+      index,
+      status: word(call.output?.payload?.status),
+      startMs: num(times?.start),
+      firstCallMs: starts.length ? Math.min(...starts) : null,
+      endMs: num(times?.end),
+      calls: under.length,
+      scripts: run.length,
+      scriptWaitMs: mine ? sum(mine, (t) => t.waitMs) : null,
+      scriptRunMs: mine ? sum(mine, (t) => t.runMs) : null,
+      codeChars: sum(run, (c) => c.input?.code?.length),
+      created: sum(run, createdOf),
+    };
+  });
+}
+
+/** The most screens that had started their work and not ended. */
+function overlap(rows) {
+  const edges = rows.filter((r) => r.firstCallMs !== null && r.endMs !== null)
+    .flatMap((r) => [[r.firstCallMs, 1], [r.endMs, -1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let now = 0;
+  return edges.reduce((max, [, d]) => Math.max(max, (now += d)), 0);
+}
+
+function buildRow(all, rows) {
+  const calls = all.filter(({ call }) => nameOf(call) === BUILD_SCREENS_ID).length;
+  if (!calls) return null;
+  const starts = rows.map((r) => r.startMs).filter((v) => v !== null);
+  return { calls, screens: rows.length, boardsMs: starts.length ? Math.min(...starts) : null, maxAtOnce: overlap(rows) };
+}
+
 /** Every call in order of its start, with counts only: shows how much of a run is spent on checks and repairs (D-10). */
 function callRows({ all, callTimes }) {
   return all.map(({ call, agentId }) => {
@@ -125,6 +172,7 @@ function callRows({ all, callTimes }) {
       ok: (call.status || call.state) === 'success' && call.output?.success !== false,
       codeChars: typeof call.input?.code === 'string' ? call.input.code.length : 0,
       created: num(call.output?.createdShapeIdsTruncated) ?? (Array.isArray(ids) ? ids.length : null),
+      saved: savedOf(call),
     };
   }).sort((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0));
 }
@@ -140,6 +188,7 @@ export function buildSpeedRecord({
   // each message's calls are its own agent's; `agentId` is the one the run started with
   const all = messages.flatMap((m) => walk(m.toolCalls, word(m.agentId) ?? top, ids));
   const scripts = scriptRows({ agentId: top, all, scriptTimings });
+  const screens = screenRows({ all, callTimes, scriptTimings });
   const toolNames = {};
   for (const { call } of all) toolNames[nameOf(call)] = (toolNames[nameOf(call)] ?? 0) + 1;
   const entries = usageEntries ?? [];
@@ -167,6 +216,8 @@ export function buildSpeedRecord({
     scriptChars: sum(scripts, (s) => s.codeChars),
     toolNames,
     calls: callRows({ all, callTimes }),
+    screens,
+    build: buildRow(all, screens),
     page: { shapesBefore: num(page?.shapesBefore), shapesAfter: num(page?.shapesAfter) },
     // phases 5 and 6 fill the times
     edit: {
