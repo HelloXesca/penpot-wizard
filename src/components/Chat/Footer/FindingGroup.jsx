@@ -2,6 +2,12 @@ import { useState, useRef, useEffect, useId } from 'react'
 import { ExclamationCircleIcon, ExclamationTriangleIcon, LightBulbIcon } from '@heroicons/react/24/outline'
 import BeautyFinding from './BeautyFinding'
 import { focusAfterRemoval } from './focusAfter'
+import FixButton from './FixButton'
+import { useStore } from '@nanostores/react'
+import { requestDraft } from '@/stores/messageDraftStore'
+import { $isStreaming } from '@/stores/streamingMessageStore'
+import { bulkAction } from '@/utils/fixActions'
+import { buildFixRequest } from '@/utils/beautySuggestions'
 import { groupView } from '@/utils/findingGroups'
 import { IMPACT_TEXT } from '@/assets/findingTexts'
 import { PAGE } from '@/assets/reviewTexts'
@@ -17,6 +23,8 @@ function FindingGroup({ group, mode = 'open' }) {
   const firstChoice = useRef(null)
   const ignoreButton = useRef(null)
   const v = groupView(group)
+  const streaming = useStore($isStreaming)
+  const bulk = mode === 'open' && v.ignoreOnPage ? bulkAction(group.findings) : null
   const [Icon, word, tone] = v.level === 'issue' ? [ExclamationCircleIcon, 'Issue', styles.warnIcon]
     : v.level === 'warning' ? [ExclamationTriangleIcon, 'Warning', styles.warnIcon]
       : [LightBulbIcon, 'Hint', styles.hintIcon]
@@ -61,9 +69,16 @@ function FindingGroup({ group, mode = 'open' }) {
       <p className={styles.note}><span className={styles.visuallyHidden}>Source: </span>{v.source}</p>
       {v.stale && <span className={styles.tag}>May be out of date</span>}
       {mode === 'ignored' && <p className={styles.note}>{v.reason === 'hide' ? 'Hidden for now' : 'Not a problem'}</p>}
+      {bulk?.unavailable && <p className={styles.note}>{bulk.unavailable}</p>}
       <div className={styles.actions}>
         {mode === 'open' && !asking && (
           <>
+            {bulk && !bulk.unavailable && <FixButton action={bulk} item={item} />}
+            {bulk?.unavailable && (
+              <button type="button" className={styles.smallButton} aria-disabled={streaming} aria-label={`Ask the agent about ${v.name}`} onClick={() => { if (!streaming) requestDraft(buildFixRequest(group.findings)) }}>
+                Ask the agent
+              </button>
+            )}
             <button type="button" className={styles.smallButton} aria-label={PAGE.showAllLabel(v.name, v.countText)} onClick={() => showFindings(group.findings)}>
               {PAGE.showAll(v.countText)}
             </button>

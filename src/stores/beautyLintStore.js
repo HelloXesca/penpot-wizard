@@ -554,7 +554,7 @@ export async function showFindings(list, { notify } = {}) {
  */
 export async function showFinding(f, { notify } = {}) {
   const tell = typeof notify === 'function' ? notify : (notice) => setLint({ notice });
-  const screen = findingShapeIds(f);
+  const screen = f.subject?.mainId ? [f.subject.mainId] : findingShapeIds(f); // SRS-26 FR-2.4
   count(f.rule, f.opinion ? 'judge' : f.level, 'opened');
   persist();
   // SRS-24 FR-6.5: the place when it is known, else the screen; a place that is gone falls back to the screen
