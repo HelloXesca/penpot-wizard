@@ -160,7 +160,8 @@ export async function runPlannedWrite({ read, plan, send = sendMessageToPlugin, 
     }
     if (stopped()) return result('stopped');
     if (attempt && next.scope?.pageId !== pageId) return result('unchanged', { why: 'page' });
-    if (isStale(next)) return result('unchanged', { why: 'layout-stale' });
+    // 'missing': a Penpot without the wait for its layout, where trying again changes nothing
+    if (isStale(next)) return result('unchanged', { why: next.layout === 'missing' ? 'layout-unavailable' : 'layout-stale' });
     page = next;
     pageId = page.scope?.pageId;
     // a part of the page cannot be compared with the page after the write

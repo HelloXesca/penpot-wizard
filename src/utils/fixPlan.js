@@ -141,6 +141,18 @@ const depthOf = (idx, id) => {
 /** Parents before their children: a write of a parent moves what is in it. */
 export const parentsFirst = (idx, writes) => [...writes].sort((a, b) => depthOf(idx, a.id) - depthOf(idx, b.id));
 
+/**
+ * True when a group and a shape inside it are both written: a group's box follows what is in it, so the put-back could
+ * not tell that from a change of the user.
+ */
+export function groupAndInside(idx, writes) {
+  const ids = new Set(writes.map((w) => w.id));
+  return writes.some((w) => {
+    for (let p = idx.get(w.id)?.parent; p; p = idx.get(p.id).parent) if (p.type === 'group' && ids.has(p.id)) return true;
+    return false;
+  });
+}
+
 const boxOfNode = (n) => ({ id: n.id, x: n.x, y: n.y, w: n.width, h: n.height });
 
 /** The values the writes start from, and the boxes of their parents (compared only). */
@@ -256,8 +268,10 @@ export function planFixes(tree, {
     for (const state of beam.slice(0, w)) {
       let improved = 0;
       let here = 0;
+      const idx = indexTree(state.tree);
+      const made = state.steps.flatMap((s) => s.writes);
       for (const c of candidates(state, locked)) {
-        if (state.dead.has(c.identity)) continue;
+        if (state.dead.has(c.identity) || groupAndInside(idx, [...made, ...c.writes])) continue;
         if (now() - started >= budgetMs) {
           cut = 'time';
           break;

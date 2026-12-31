@@ -332,6 +332,14 @@ describe('SRS-34 AC-21 a check that cannot judge', () => {
     expect(w.types()).toEqual([T.LINT_DESIGN])
   })
 
+  it('SRS-34 AC-21: a Penpot that cannot report its layout is not told to try again', async () => {
+    const w = world(goalScreen(), { readAs: () => ({ layout: 'missing' }) })
+    const result = await runAdjust({ shapeIds: ['sub1'], goal: 'bigger' }, { send: w.send })
+    expect(result).toMatchObject({ status: 'unchanged', why: 'layout-unavailable' })
+    expect(goalResultText(result)).not.toMatch(/try again/i)
+    expect(goalResultText(result)).toMatch(/layout/)
+  })
+
   it('SRS-34 AC-21: refused, then another page is read: nothing more is written', async () => {
     const w = world(messy(), { statuses: ['refused'], readAs: (n) => (n === 2 ? { scope: { pageId: 'p2' } } : {}) })
     expect(await run(w)).toMatchObject({ status: 'unchanged', why: 'page' })

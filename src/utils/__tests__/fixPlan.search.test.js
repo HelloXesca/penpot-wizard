@@ -150,3 +150,20 @@ describe('SRS-34 AC-20 the plan of fixes', () => {
     expect(several).toBeGreaterThan(0)
   })
 })
+
+describe('SRS-34 FR-9.5 groups', () => {
+  it('SRS-34 AC-20: a plan never writes a group and a shape inside it', () => {
+    const inner = rect('in', 20, 100, 40, 20)
+    const tree = scr([{ ...rect('g', 20, 100, 100, 20), type: 'group', children: [inner, rect('in2', 80, 100, 40, 20)] }])
+    const lint = (t) => {
+      const idx = indexTree(t)
+      const finding = (id, fix) => ({ key: id, rule: 'B-2', level: 'warning', excess: 1, message: id, fix: { action: 'move', shapeId: id, ...fix } })
+      return { findings: [
+        ...(idx.get('g').node.x === 40 ? [] : [finding('g', { dx: 40 - idx.get('g').node.x })]),
+        ...(idx.get('in').node.y === 200 ? [] : [finding('in', { dy: 200 - idx.get('in').node.y })]),
+      ] }
+    }
+    const got = planFixes(tree, { lintOptions: {}, lint, layout: () => ({ issues: [] }), budgetMs: 60000 })
+    expect(got.writes).toHaveLength(1)
+  })
+})

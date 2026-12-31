@@ -299,3 +299,29 @@ describe('SRS-34 AC-21 the write of a plan', () => {
     expect((await write(message([[{ id: t.id, fontWeight: '400' }, { ...box(t), fontWeight: '700' }]]))).status).toBe('written')
   })
 })
+
+describe('SRS-34 AC-21 what happens during the wait', () => {
+  it('SRS-34 AC-21: a shape the user deletes during the wait: nothing is put back, their move stays', async () => {
+    const a = shape()
+    const b = shape()
+    fake.penpot.waitForLayoutUpdate = async () => { rec(b).removed = true; rec(a).x = 200 }
+    expect((await write(message([moveX(a, 40), moveX(b, 40)]))).status).toBe('written')
+    fake.penpot.waitForLayoutUpdate = async () => {}
+    expect((await settle(false)).status).toBe('user')
+    expect(a.x).toBe(200)
+    expect(fake.history.open).toBe(0)
+  })
+
+  it('SRS-34 AC-21: another page opened during the wait: the answer says written, and settle says user', async () => {
+    const a = shape()
+    const page = fake.penpot.currentPage.id
+    const other = fake.penpot.createPage()
+    fake.penpot.waitForLayoutUpdate = async () => { await fake.penpot.openPage(other) }
+    expect((await write(message([moveX(a, 40)]))).status).toBe('written')
+    fake.penpot.waitForLayoutUpdate = async () => {}
+    expect(fake.penpot.currentPage.id).not.toBe(page)
+    expect((await settle(false)).status).toBe('user')
+    expect(fake.record(a.id).x).toBe(40)
+    expect(fake.history.open).toBe(0)
+  })
+})

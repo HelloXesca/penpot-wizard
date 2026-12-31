@@ -70,6 +70,15 @@ function leftBy({ id, width, height, ...own }, writes) {
   return { id, ...Object.fromEntries(keys.map((k) => [k, k in own && !(moved && /[XY]$/.test(k)) ? own[k] : get(shape, k)])) };
 }
 
+/** Null when the shape can no longer be read: it is gone, or another page is open. */
+const readBack = (w, writes) => {
+  try {
+    return leftBy(w, writes);
+  } catch {
+    return null;
+  }
+};
+
 /** Writes the old values, only of the keys the write names. */
 const putBack = (writes, expects) => writes.forEach((w, i) => {
   try {
@@ -87,22 +96,24 @@ async function planWrite({ runId, writes, expects }) {
   const locked = writes.filter((w) => isLocked(w)).map(idOf);
   if (changed.length || locked.length) return reply('refused', { changed, locked });
   if (!deps.begin({ runId, watchdogMs: 8000 }).undoGrouped) return reply('failed');
-  // the block stays open for PLAN_SETTLE; only a failure ends it here
+  // the user may open another page during the wait
+  const pageId = pp().currentPage.id;
+  // the block stays open for PLAN_SETTLE; only a failure of the writes ends it here
   try {
     // no compare per shape: a write of a parent moves its children, which would now look changed
     writes.forEach((w) => write(at(w), w));
     // the position and the size belong to the layout: the panel checks them on the real page (FR-9.6)
     if (!writes.every(({ parentX, parentY, boardX, boardY, width, height, ...rest }) => matches(at(rest), rest))) throw 0;
-    await waitForLayout(1000);
-    const after = writes.map((w) => leftBy(w, writes));
-    kept = { runId, pageId: pp().currentPage.id, writes, expects, after };
-    return reply('written', { changedShapeIds: writes.map(idOf) });
   } catch {
     putBack(writes, expects);
     await waitForLayout(1000);
     deps.end({ runId });
     return reply('failed');
   }
+  // from here nothing is put back without the compare of planSettle: the user may have edited meanwhile
+  await waitForLayout(1000);
+  kept = { runId, pageId, writes, expects, after: writes.map((w) => readBack(w, writes)) };
+  return reply('written', { changedShapeIds: writes.map(idOf) });
 }
 
 async function planSettle({ runId, keep }) {
@@ -112,7 +123,7 @@ async function planSettle({ runId, keep }) {
   kept = null;
   try {
     if (keep) return reply('kept');
-    if (pp().currentPage.id !== run.pageId || changedOf(run.after).length) return reply('user');
+    if (pp().currentPage.id !== run.pageId || run.after.includes(null) || changedOf(run.after).length) return reply('user');
     putBack(run.writes, run.expects);
     await waitForLayout(1000);
     return reply('back');

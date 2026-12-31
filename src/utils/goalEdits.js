@@ -5,7 +5,7 @@ import { mode } from '../plugin/beautyRules/shared';
 import { contrast, parseColour } from '../plugin/colourMath';
 import { analyzeLayout } from '../plugin/layoutCheck';
 import { applyWrites, better, indexTree, regionsOf, scoreRegion, sumScores } from './fixCopy';
-import { affectedRegions, changedWrite, expectsOf, oldValue, parentsFirst, mergedWrites, placedByLayout, protectedWhy } from './fixPlan';
+import { affectedRegions, changedWrite, expectsOf, oldValue, parentsFirst, groupAndInside, mergedWrites, placedByLayout, protectedWhy } from './fixPlan';
 
 export const GOALS = ['more-space', 'less-space', 'bigger', 'smaller', 'stronger', 'quieter', 'line-up'];
 export const AMOUNTS = { 'a-little': 1.2, clearly: 1.5, 'a-lot': 2 };
@@ -137,6 +137,8 @@ function leversOf(goal, node, idx, values, pageBackground) {
       const padOf = (n) => mean(oldValue(n, 'pad').filter((_, k) => sides[k]));
       add('pad', 'the padding', common, values.spacing, (n, i, v) =>
         (n.layout ? [{ id: n.id, pad: oldValue(n, 'pad').map((p, k) => (sides[k] ? v : p)) }] : null), padOf);
+      // a twin has the same value on every side that is written, not only the same mean
+      levers[levers.length - 1].same = (n) => oldValue(n, 'pad').every((p, k) => !sides[k] || Math.abs(p - pads[k]) <= 0.5);
     } else {
       const line = (n) => lineOf(visibleKids(n));
       const own = (node.type === 'board' || node.type === 'group') && line(node);
@@ -151,6 +153,11 @@ function leversOf(goal, node, idx, values, pageBackground) {
           const key = l.axis === 'x' ? 'w' : 'h';
           return n.type === 'board' ? [{ id: n.id, [key]: n[size] + grown }, ...moves] : moves;
         }, gapOf);
+        const gaps = gapsOfLine(own);
+        levers[levers.length - 1].same = (n) => {
+          const l = line(n);
+          return !!l && gapsOfLine(l).every((g, k) => Math.abs(g - gaps[k]) <= 0.5);
+        };
       }
     }
     return levers;
@@ -208,10 +215,14 @@ function alikeOf(idx, id) {
   return out;
 }
 
+const indexes = new WeakMap();
+/** One index for each tree that is measured: a twin edit measures the same tree many times. */
+const indexed = (tree) => indexes.get(tree) ?? indexes.set(tree, indexTree(tree)).get(tree);
+
 /** The value of each changed shape, read from a later tree; `measure` is that of the shape asked for. */
 function measuresOf(lever, id, also) {
   const measures = [id, ...also].map((shape) => (after) => {
-    const i = indexTree(after);
+    const i = indexed(after);
     return lever.measure(i.get(shape).node, i);
   });
   return { measure: measures[0], measures };
@@ -223,7 +234,7 @@ function measuresOf(lever, id, also) {
  * @returns {{ edits: object[], why: string|null, container?: string, name?: string }} at most 400 edits; `why` says
  *   why there is none
  */
-export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', alike = false }, values, { locked = new Set(), pageBackground = null } = {}) {
+export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', alike = false }, values, { locked = new Set(), pageBackground = null, exclude = new Set() } = {}) {
   const idx = indexTree(tree);
   const targets = shapeIds.map((id) => idx.get(id)).filter(Boolean);
   const edits = [];
@@ -246,6 +257,7 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
       if ((changed.x !== undefined || changed.y !== undefined) && placedByLayout(hit.node, hit.parent)) return inLayout(hit);
       writes.push(changed);
     }
+    if (groupAndInside(idx, writes)) return refuse('group');
     if (writes.length) edits.push({ ...edit, writes: parentsFirst(idx, writes) });
   };
 
@@ -312,7 +324,8 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
     const { node } = target;
     const levers = leversOf(goal, node, idx, values, pageBackground);
     if (spacing && !levers.length && target.parent && placedByLayout(node, target.parent)) inLayout(target);
-    const likes = alike ? alikeOf(idx, node.id) : [];
+    // a shape asked for has its own edit, and one already changed keeps it
+    const likes = alike ? alikeOf(idx, node.id).filter((n) => !shapeIds.includes(n.id) && !exclude.has(n.id)) : [];
     for (const lever of levers) {
       for (const v of lever.values) {
         const own = lever.writesFor(node, idx, v);
@@ -328,7 +341,7 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
           if (lever.kind === 'fill') {
             const back = behind(idx, n, pageBackground);
             if (solidOf(n) !== lever.old || !rightWay(contrastOf(v, back) / contrastOf(lever.old, back))) continue;
-          } else if (Math.abs(lever.measure(n, idx) - lever.measure(node, idx)) > 0.5) continue;
+          } else if (lever.same ? !lever.same(n) : Math.abs(lever.measure(n, idx) - lever.measure(node, idx)) > 0.5) continue;
           writes.push(...more);
           also.push(n.id);
         }
@@ -380,15 +393,31 @@ export function pickEdit(tree, request, options = {}) {
   const skipped = [];
   let copy = tree;
   let first = null;
+  let regions;
+  const skip = (id, why) => {
+    const node = idx.get(id)?.node;
+    skipped.push({ name: node ? node.name || node.type : id, why });
+  };
   for (const id of ids) {
     if (done.has(id)) continue;
-    const got = pickOne(copy, { ...request, shapeIds: [id] }, { ...options, values, budgetMs: budgetMs - (now() - started) });
-    first ??= got;
-    if (got.status !== 'ok') {
-      const node = idx.get(id)?.node;
-      skipped.push({ name: node ? node.name || node.type : id, why: got.why });
+    const left = budgetMs - (now() - started);
+    if (first && left <= 0) {
+      skip(id, 'time');
       continue;
     }
+    const got = pickOne(copy, { ...request, shapeIds: [id] },
+      { ...options, values, budgetMs: left, regions, exclude: new Set([...ids, ...done]) });
+    first ??= got;
+    regions = got.regions;
+    if (got.status !== 'ok') {
+      skip(id, got.why);
+      continue;
+    }
+    if (groupAndInside(idx, [...picks.flatMap((p) => p.writes), ...got.writes])) {
+      skip(id, 'group');
+      continue;
+    }
+    regions = got.after;
     got.edit.ids.forEach((changed) => done.add(changed));
     picks.push(got);
     copy = applyWrites(copy, got.writes);
@@ -407,13 +436,13 @@ export function pickEdit(tree, request, options = {}) {
  */
 function pickOne(tree, request, {
   lintOptions, skipKeys = new Set(), locked = new Set(), budgetMs = BUDGET_MS, now = () => performance.now(),
-  lint = lintDesign, layout = analyzeLayout, values,
+  lint = lintDesign, layout = analyzeLayout, values, regions: known, exclude,
 } = {}) {
   const started = now();
   const opts = { lintOptions, skipKeys, lint, layout };
   const design = values ?? designValues(tree, { libraryColours: lintOptions?.libraryColours, typographySizes: tree.typographySizes });
-  const { edits, why, ...rest } = possibleEdits(tree, request, design, { locked, pageBackground: lintOptions?.pageBackground });
-  const regions = regionsOf(tree).map((r) => scoreRegion(tree, r.id, opts));
+  const { edits, why, ...rest } = possibleEdits(tree, request, design, { locked, pageBackground: lintOptions?.pageBackground, exclude });
+  const regions = known ?? regionsOf(tree).map((r) => scoreRegion(tree, r.id, opts));
   const base = sumScores(regions);
   const nothing = (reason) => ({ status: 'nothing', why: reason, ...rest, writes: [], base, regions });
   if (!edits.length) return nothing(why);
@@ -434,14 +463,15 @@ function pickOne(tree, request, {
     if (next.unmodelled && edit.writes.some((w) => w.x !== undefined || w.y !== undefined)) continue;
     if (!wentRightWay(edit, request.goal, tree, next)) continue;
     const changed = new Map(affectedRegions(regions, edit.writes).map((r) => [r.id, scoreRegion(next, r.id, opts)]));
-    const score = sumScores(regions.map((r) => changed.get(r.id) ?? r));
+    const scored = regions.map((r) => changed.get(r.id) ?? r);
+    const score = sumScores(scored);
     if (score[0] > base[0] || score[1] > base[1]) continue;
     if (!found || better(score, found.score) || (!better(found.score, score) && edit.change < found.edit.change)) {
-      found = { edit, score };
+      found = { edit, score, after: scored };
     }
   }
   if (!found) return nothing('nothing-fits');
-  return { status: 'ok', edit: found.edit, writes: found.edit.writes, ...expectsOf(tree, found.edit.writes), base, score: found.score, regions };
+  return { status: 'ok', edit: found.edit, writes: found.edit.writes, ...expectsOf(tree, found.edit.writes), base, score: found.score, regions, after: found.after };
 }
 
 /** FR-10.5: the lever of every changed shape, read back on the real page, went the asked way. */
@@ -462,7 +492,7 @@ const short = (name) => (String(name).length > 60 ? `${String(name).slice(0, 59)
 const shown = (v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 
 const NOT_CHANGED = {
-  'in-layout': 'placed by auto layout', protected: 'hidden, locked or linked', 'nothing-fits': 'no value fits', time: 'time limit', gone: 'not found',
+  'in-layout': 'placed by auto layout', protected: 'hidden, locked or linked', 'nothing-fits': 'no value fits', time: 'time limit', gone: 'not found', group: 'in a group that also changes',
 };
 
 const oneEdit = (edit) => (edit.kind === 'line-up'
@@ -481,6 +511,7 @@ const NOTHING = {
   protected: 'Nothing changed: the shape is hidden, locked, in a component or linked to a token or the library.',
   page: 'Nothing changed: the open page is not the one the edit was worked out for.',
   'layout-stale': 'Nothing changed: Penpot had not finished the layout. Try again.',
+  'layout-unavailable': 'Nothing changed: this Penpot cannot say when its layout is ready, so a change could not be checked.',
 };
 
 /** FR-10.6: a status and what changed, at most 500 characters, no shape list. */

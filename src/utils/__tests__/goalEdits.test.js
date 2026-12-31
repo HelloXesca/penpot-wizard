@@ -1,6 +1,6 @@
 // SRS-34 FR-10: edits by goal.
 import { describe, it, expect } from 'vitest'
-import { board, findNode, rect, solid, text } from '../../plugin/__tests__/beautyFixtures'
+import { board, findNode, page, rect, solid, text } from '../../plugin/__tests__/beautyFixtures'
 import { applyWrites } from '../fixCopy'
 import { AMOUNTS, GOALS, designValues, goalResultText, pickEdit, possibleEdits, wentRightWay } from '../goalEdits'
 import { flex, goalScreen, mapTree, scr } from './fixFixtures'
@@ -189,5 +189,66 @@ describe('SRS-34 AC-23 shapes alike and several shapes', () => {
     expect(said).toContain('and 1 more')
     expect(said).toContain('Not changed: "body2"')
     expect(said.length).toBeLessThanOrEqual(500)
+  })
+})
+
+describe('SRS-34 AC-23 several shapes: time, twins and groups', () => {
+  const screen = (k, extra = []) => board(`s${k}`, 500 * k, 0, 400, 800, [
+    ...Array.from({ length: 6 }, (_, i) => text(`t${k}-${i}`, 500 * k + 20, 20 + 40 * i, 200, 20, { fontSize: 14 })),
+    text(`h${k}`, 500 * k + 20, 300, 200, 30, { fontSize: 18 }), ...extra,
+  ])
+
+  it('SRS-34 AC-23: when the time is up the other shapes are named without being tried', () => {
+    const tree = page(Array.from({ length: 10 }, (_, k) => screen(k)))
+    let now = 0
+    let lints = 0
+    const lint = () => { lints += 1; now += 25; return { findings: [] } }
+    const got = pick(tree, { shapeIds: ['t0-0', 't0-1', 't0-2', 't0-3', 't0-4'], goal: 'bigger' }, { lint, layout: () => ({ issues: [] }), now: () => now, budgetMs: 300 })
+    expect(got.status).toBe('ok')
+    expect(got.skipped.map((s) => s.why)).toContain('time')
+    // the regions are scored once, then only the one an edit is in
+    expect(lints).toBeLessThan(40)
+  })
+
+  it('SRS-34 AC-23: the region scores are not worked out again for each shape', () => {
+    const tree = page(Array.from({ length: 10 }, (_, k) => screen(k)))
+    let lints = 0
+    const got = pick(tree, { shapeIds: ['t0-0', 't0-1', 't0-2'], goal: 'bigger' }, { lint: () => { lints += 1; return { findings: [] } }, layout: () => ({ issues: [] }) })
+    expect(got.skipped).toEqual([])
+    expect(lints).toBeLessThan(20)
+  })
+
+  it('SRS-34 AC-23: a shape already changed or asked for is not a twin', () => {
+    const card = (id, y) => board(`w${id}`, 20, y, 200, 100, [board(id, 20, y, 200, 100, [rect(`${id}a`, 30, y + 10, 100, 20), rect(`${id}b`, 30, y + 38, 100, 20)], flex({ rowGap: 8, paddingTop: 100, paddingRight: 100, paddingBottom: 100, paddingLeft: 100 }))])
+    const tree = scr([card('c1', 20), card('c2', 140), card('c3', 260),
+      board('k', 20, 400, 200, 200, [rect('m', 30, 410, 100, 20)], flex({ rowGap: 12 })), board('l', 20, 620, 100, 100, [rect('o', 30, 630, 50, 20)], flex({ rowGap: 18 }))])
+    const got = pick(tree, { shapeIds: ['c1', 'c2'], goal: 'more-space', alike: true })
+    expect(got.status).toBe('ok')
+    const gapOf = (id) => got.writes.filter((w) => w.id === id).map((w) => w.gap)
+    expect(gapOf('c1')).toHaveLength(1)
+    expect(gapOf('c3')).toEqual(gapOf('c1'))
+    expect(got.writes.map((w) => w.id).sort()).toEqual(['c1', 'c2', 'c3'])
+    const ids = got.edit.parts.flatMap((p) => p.ids)
+    expect(ids).toEqual([...new Set(ids)])
+    expect(got.edit.also).toBe(1)
+  })
+
+  it('SRS-34 AC-23: a padding twin must have the same value on each side that is written', () => {
+    const card = (id, y, pads) => board(`w${id}`, 20, y, 200, 100, [board(id, 20, y, 200, 100, [rect(`${id}a`, 36, y + 16, 100, 20)], flex(pads))])
+    const all = (v) => ({ paddingTop: v, paddingRight: v, paddingBottom: v, paddingLeft: v })
+    const tree = scr([card('c1', 20, all(16)), card('c2', 140, { ...all(16), paddingTop: 8, paddingBottom: 24 }),
+      board('k', 20, 400, 200, 200, [rect('m', 44, 424, 100, 20)], flex(all(24)))])
+    const got = pick(tree, { shapeIds: ['c1'], goal: 'more-space', alike: true })
+    expect(got.status).toBe('ok')
+    expect(got.writes.map((w) => w.id)).toEqual(['c1'])
+  })
+
+  it('SRS-34 AC-23: a group and a shape inside it are not changed in one plan', () => {
+    const inner = text('in', 20, 340, 100, 20, { fontSize: 14 })
+    const g = { ...rect('g', 20, 340, 100, 20), type: 'group', fills: [], children: [inner] }
+    const tree = page([screen(0, [{ ...g, height: 30 }]), screen(1, [{ ...g, id: 'g2', name: 'g2', x: 520, children: [{ ...inner, id: 'in2', x: 520 }, { ...inner, id: 'in3', x: 640 }] }])])
+    const got = pick(tree, { shapeIds: ['g2', 'in2'], goal: 'bigger' })
+    const ids = got.writes.map((w) => w.id)
+    expect(ids.includes('g2') && ids.includes('in2')).toBe(false)
   })
 })

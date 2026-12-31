@@ -34,7 +34,7 @@ const FAST_EDIT_MUTANTS = [
   { guard: 'G_FRESH', inv: 'inv_fresh', file: WRITE, from: 'if (changed.length || locked.length)', to: 'if (locked.length)' },
   { guard: 'G_REAL', inv: 'inv_real', file: RUN, from: 'keep = !after.truncated && judged.helped;', to: 'keep = true;' },
   { guard: 'G_MINE', inv: 'inv_mine', file: WRITE, from: ' || changedOf(run.after).length', to: '' },
-  { guard: 'G_UNDO', inv: 'inv_undo', file: WRITE, from: '    await waitForLayout(1000);\n    const after', to: '    deps.end({ runId });\n    await waitForLayout(1000);\n    const after' },
+  { guard: 'G_UNDO', inv: 'inv_undo', file: WRITE, from: '  await waitForLayout(1000);\n  kept =', to: '  deps.end({ runId });\n  await waitForLayout(1000);\n  kept =' },
   { guard: 'G_STOP', inv: 'inv_stop', file: RUN, from: "if (stopped()) return result('stopped');\n\n    const message", to: 'const message' },
 ]
 
