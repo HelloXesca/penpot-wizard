@@ -139,6 +139,7 @@ describe('READ_DS home', () => {
       openPageId: s.p1.id,
       stored: '{"v":1,"home":"default"}',
       pages: [{ id: s.p1.id, name: 'Page 1', boards: [{ id: board, name: 'COMPONENTS' }] }, { id: s.p2.id, name: 'Page 2', boards: [] }],
+      next: null,
     })
     await s.read({ part: 'places' })
     expect(s.f.calls).toEqual([])
@@ -147,6 +148,22 @@ describe('READ_DS home', () => {
 })
 
 describe('READ_DS on large files', () => {
+  it('NFR-1: the home is read page by page, at least one in a step, and each step says where the next starts', async () => {
+    const s = setup()
+    const first = await s.read({ part: 'home', workMs: -1 })
+    expect(first.pages.map((p) => p.id)).toEqual([s.p1.id])
+    expect(first.next).toBe(1)
+    const last = await s.read({ part: 'home', from: first.next, workMs: -1 })
+    expect(last.pages.map((p) => p.id)).toEqual([s.p2.id])
+    expect(last.next).toBeNull()
+  })
+
+  it('NFR-1: the open page and the ids of the pages are given without reading any board', async () => {
+    const s = setup()
+    s.on(s.p1.id, 'board', 'COMPONENTS')
+    expect(await s.read({ part: 'open' })).toEqual({ openPageId: s.p1.id, pageIds: [s.p1.id, s.p2.id] })
+  })
+
   it('AC-3, AC-4: a file with no stored choice reads as no choice, also past 200 boards of a page', async () => {
     const s = setup()
     for (let i = 0; i < 201; i++) s.on(s.p1.id, 'board', `Screen ${i}`)

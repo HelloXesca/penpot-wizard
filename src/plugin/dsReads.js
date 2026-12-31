@@ -103,17 +103,24 @@ const boardsOf = (page, stored) => Array.from(page.root.children ?? [])
   .filter((s, i) => i < MAX_BOARDS || NAMED.test(s.name) || stored.includes(s.id))
   .map(({ id, name }) => ({ id, name }));
 
-function home() {
+// a step reads pages until its work time is used, at least one: a page is listed in one go
+function home({ from = 0, workMs = 12 }) {
   readHead(pp()); // a write after this read is told to the panel again
   const file = pp().currentFile;
   const stored = file.getSharedPluginData(SKILLS_NAMESPACE, DS_HOME_KEY) ?? ''; // Penpot: null for no key
-  return ok('', {
-    file: { id: file.id },
-    openPageId: pp().currentPage.id,
-    stored,
-    pages: pagesOf().slice(0, MAX_PAGES).map((p) => ({ id: p.id, name: p.name, boards: boardsOf(p, stored) })),
-  });
+  const all = pagesOf().slice(0, MAX_PAGES);
+  const pages = [];
+  const start = Date.now();
+  let next = from;
+  while (next < all.length && (!pages.length || Date.now() - start < workMs)) {
+    const p = all[next++];
+    pages.push({ id: p.id, name: p.name, boards: boardsOf(p, stored) });
+  }
+  return ok('', { file: { id: file.id }, openPageId: pp().currentPage.id, stored, pages, next: next < all.length ? next : null });
 }
+
+// for the way back to the user's page (FR-1.6): no board is read
+const open = () => ok('', { openPageId: pp().currentPage.id, pageIds: pagesOf().map((p) => p.id) });
 
 // FR-1.6: where new components stand, so that their creation needs no read of the whole file
 function where({ ids }) {
@@ -127,7 +134,7 @@ function where({ ids }) {
   }) });
 }
 
-const PARTS = { home, places, where };
+const PARTS = { home, open, places, where };
 
 // only the panel sends this: a missing file or component throws, and the gate answers with the error
 export const handleReadDs = (payload) => PARTS[payload.part](payload);

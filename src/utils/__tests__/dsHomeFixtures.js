@@ -48,7 +48,7 @@ export async function readFile(f) {
   globalThis.penpot = f.penpot
   try {
     const ask = async (payload) => (await dispatchClientQuery(T.READ_DS, { fromPanel: true, ...payload })).payload
-    const home = await ask({ part: 'home' })
+    const home = await ask({ part: 'home', workMs: 60000 })
     const places = await ask({ part: 'places', workMs: 60000 })
     return { stored: home.stored, pages: home.pages, tops: places.tops, items: places.items, units: unitsOf(places.items, places.tops) }
   } finally {
