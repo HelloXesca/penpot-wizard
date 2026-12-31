@@ -51,7 +51,12 @@ export function createFakePenpot10(options = {}) {
   let seq = 0;
   let clock = Date.UTC(2026, 11, 19, 10, 0, 0);
   const nextId = (p) => `${p}-${++seq}`;
-  const note = (n) => calls.push(n);
+  // `control.failOn(name)` true: that call throws, as a Penpot call that fails part way
+  const control = {};
+  const note = (n) => {
+    calls.push(n);
+    if (control.failOn?.(n)) throw new Error(`[fake] ${n} failed`);
+  };
   const user = Object.freeze({ id: 'user-me', name: 'Me', color: '#FF0000', avatarUrl: 'https://x/a.png', sessionId: 's-me' });
   const otherUser = Object.freeze({ id: 'user-other', name: 'Other', color: '#00FF00', avatarUrl: 'https://x/b.png', sessionId: 's-o' });
 
@@ -942,6 +947,7 @@ export function createFakePenpot10(options = {}) {
   return {
     penpot,
     calls,
+    control,
     history,
     messages,
     flags,

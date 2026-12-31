@@ -1,6 +1,7 @@
 // SRS-26 FR-3.5 to FR-3.9: CHECK_FIX reads, APPLY_FIX writes. Only the panel sends them. The reply holds ids and codes;
 // every sentence is in the panel.
 import { ClientQueryType } from '../types/types';
+import { fileThreads } from './api10/comments';
 import { fail, ok, pp } from './api10/common';
 import { runCheckedWrites } from './checkedWrite';
 import { FIX_KINDS } from './fixKinds';
@@ -31,6 +32,15 @@ function refusal(payload, ctx, penpot) {
   return null;
 }
 
+/** How many comment threads belong to this board, or null when they cannot be read. */
+async function commentsOn(penpot, boardId) {
+  try {
+    return (await fileThreads({ page: penpot.currentPage })).filter((t) => t.board?.id === boardId).length;
+  } catch {
+    return null;
+  }
+}
+
 async function handleFix(payload, ctx, dryRun) {
   const penpot = pp();
   const why = refusal(payload, ctx, penpot);
@@ -54,6 +64,10 @@ async function handleFix(payload, ctx, dryRun) {
     // FR-3.4: what a kind reads now for its preview; ids and values only
     if (dryRun && kind.preview) result.preview = kind.preview(penpot, { ...payload, args: checked.args });
     // inside the gate's undo block, so the layout is part of the same step (U-3)
+    // D-4.4-2: a comment on a part that is a top board loses its board with it
+    for (const [i, seen] of (result.seen ?? []).entries()) {
+      if (seen?.topBoard) seen.comments = await commentsOn(penpot, payload.targets[i].id);
+    }
     if (kind.hold && !kind.settle && !dryRun) await wait();
     return ok('Fix', result);
   } finally {

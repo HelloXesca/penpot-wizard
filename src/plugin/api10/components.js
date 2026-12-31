@@ -61,7 +61,7 @@ function findComponent(componentId, libraryId) {
 }
 
 /** FR-3.10: a component that place, swap and switch may target. */
-function liveComponent(componentId, libraryId) {
+export function liveComponent(componentId, libraryId) {
   const r = findComponent(componentId, libraryId);
   if (r.error) return r;
   if (r.deleted) {
