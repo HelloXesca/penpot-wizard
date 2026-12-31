@@ -1,6 +1,7 @@
 // Code-mode prompt block (SRS-3 FR-8.1, FR-8.2, plan v2 WP-1.8 "M1 prompt block").
 //
-// buildCodeModePrompt({ surface?, tools?, engine? }) -> string
+// buildCodeModePrompt({ surface?, tools?, engine?, singleTools? }) -> string
+//   singleTools false: the agent has no single drawing tools (SRS-34 FR-6.1)
 //   surface 'both' (default): rules + raw cheat sheet + api name list + both examples
 //   surface 'api'           : no raw penpot cheat sheet or raw example (also forced when engine is 'quickjs')
 //   surface 'penpot'        : no api list or facade example
@@ -10,6 +11,12 @@
 
 import { scriptableTools } from '@/assets/tools/scriptableTools.js';
 import { buildFunctionNames } from './naming.js';
+
+const SINGLE_TOOLS_RULE = '- Use run-script for bulk work (many shapes, loops, repeated rows); use the single tools for one-off edits.';
+// SRS-34 FR-6.1: the rules of an agent that has no single tools; its instructions still name them
+const SCRIPT_ONLY_RULES = `- Every change to the design goes through run-script, unless you have a direct tool for it; for one small edit write a script of a few lines.
+- Tools your instructions name that you cannot call directly are api functions in a script: modify-text is api.modifyText.
+- Read a shape (api.getShape) before you change it, change only what was asked, and keep its other fills, strokes and effects.`;
 
 const RULES = `<code_mode>
 You can run JavaScript with the run-script tool. Rules:
@@ -21,7 +28,7 @@ You can run JavaScript with the run-script tool. Rules:
 - If a script fails, read createdShapeIds in the result and inspect those shapes (get-shape or api.getShape) before recreating anything. Use onError: "rollback" only when partial output is useless.
 - Never write while(true). In long loops call \`await utils.yield()\`.
 - Scripts cannot use eval, Function, fetch, globalThis, constructor, import, setTimeout or other timers; use Date.now() for time and \`await utils.sleep(ms)\` to wait.
-- Use run-script for bulk work (many shapes, loops, repeated rows); use the single tools for one-off edits.
+${SINGLE_TOOLS_RULE}
 `;
 
 const CHEAT_SHEET = `<penpot_api>
@@ -77,11 +84,11 @@ export function estimatePromptTokens(text) {
   return Math.ceil(String(text ?? '').length / 4);
 }
 
-export function buildCodeModePrompt({ surface = 'both', tools = scriptableTools, engine } = {}) {
+export function buildCodeModePrompt({ surface = 'both', tools = scriptableTools, engine, singleTools = true } = {}) {
   const effective = engine === 'quickjs' ? 'api' : surface;
   const showRaw = effective !== 'api';
   const showApi = effective !== 'penpot';
-  const parts = [RULES];
+  const parts = [singleTools ? RULES : RULES.replace(SINGLE_TOOLS_RULE, SCRIPT_ONLY_RULES)];
   if (showRaw) {
     // only in-scope tools are named, like the api list below
     const names = buildFunctionNames(tools.map((t) => t.id));

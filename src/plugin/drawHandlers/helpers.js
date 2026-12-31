@@ -110,6 +110,16 @@ export function pickFontVariant(shape, params) {
 
 const INPUT_ONLY_KEYS = ['pageId', 'typographyId', 'libraryId'];
 
+// The tools call them offset-x and offset-y; Penpot reads offsetX and offsetY, and takes 4 for what
+// it does not find.
+const toPenpotShadow = (shadow) => {
+  if (!shadow || typeof shadow !== 'object') return shadow;
+  const { 'offset-x': x, 'offset-y': y, ...out } = shadow;
+  if (x !== undefined) out.offsetX = x;
+  if (y !== undefined) out.offsetY = y;
+  return out;
+};
+
 // ---------- SRS-10 FR-1.8: what Penpot did not take ----------
 // Outside a script Penpot does not throw for an unknown font or a fill it refuses: it keeps the old value.
 
@@ -176,6 +186,8 @@ export function setParamsToShape(shape, params) {
     const variantId = pickFontVariant(shape, rest);
     if (variantId) rest.fontVariantId = variantId;
   }
+
+  if (Array.isArray(rest.shadows)) rest.shadows = rest.shadows.map(toPenpotShadow);
 
   Object.keys(rest).forEach((key) => {
     shape[key] = rest[key];

@@ -8,12 +8,13 @@
 //   arm 'skill': the agent has no design-styles-rag tool for this run
 //   arm 'rag'  : the design-styles skill is switched off for this run
 //   level      : SRS-7 intelligence level, set before every message (the app resets it after each turn)
-//   speed      : 'A'..'D' (SRS-34 FR-1.2): the fixed prompt and agent of speedPrompts.js; the reply is
+//   speed      : 'A'..'D' (SRS-34 FR-1.2), or 'E2'..'E5' and 'K1'..'K5' (the gate of FR-6.3, with a
+//                checklist read from the page): the fixed prompt and agent of speedPrompts.js; the reply is
 //                { ok, speed } only, so no message or design content leaves. `clean` empties the page first.
 // Every reply has `speed`, the record of the first turn (speedRecord.js).
 
 import { isSkillToolId } from '@/skills/toolIds';
-import { SPEED_PROMPTS, SPEED_PAGE_PREFIX, searchResultsScript } from './speedPrompts.js';
+import { SPEED_PROMPTS, GATE_PROMPTS, SPEED_PAGE_PREFIX, searchResultsScript, checklistScript } from './speedPrompts.js';
 import { buildSpeedRecord } from './speedRecord.js';
 import { projectSearchOn, setProjectSearchOn } from '@/projectSearch/switch';
 
@@ -133,6 +134,7 @@ async function preparePage(deps, fixed, clean) {
   if (fixed.needs !== 'searchResults') return { text: fixed.text };
   const drawn = await attempt(() => deps.runSetupScript(searchResultsScript()));
   if (!drawn?.success) return { error: 'the screen of prompt D was not drawn' };
+  if (fixed.text) return { text: fixed.text }; // an edit of the gate: the same screen, its own words
   const text = await attempt(deps.fixRequestText);
   if (!text) return { error: 'the page check gave no text for prompt D' };
   return { text };
@@ -169,8 +171,9 @@ export function createAgentRunner(deps) {
     const started = now();
     let fixed = null;
     if (speed !== undefined) {
-      if (!Object.hasOwn(SPEED_PROMPTS, speed)) return { ok: false, wallMs: 0, error: `no speed prompt ${speed}; use A, B, C or D` };
-      fixed = SPEED_PROMPTS[speed];
+      const prompts = { ...SPEED_PROMPTS, ...GATE_PROMPTS };
+      if (!Object.hasOwn(prompts, speed)) return { ok: false, wallMs: 0, error: `no speed prompt ${speed}; use A, B, C or D` };
+      fixed = prompts[speed];
       agentId = fixed.agentId;
     }
     const original = deps.getAgents().find((a) => a.id === agentId);
@@ -249,12 +252,18 @@ export function createAgentRunner(deps) {
           edit = { findingsFixed: lintBefore.filter((k) => !left.has(k)).length, findingsLeft: left.size, doneBy: 'agent' };
         }
       }
+      let checks = null;
+      if (fixed?.checklist) {
+        const read = await attempt(() => deps.runSetupScript(checklistScript(fixed)));
+        const findings = (await attempt(deps.lintKeys))?.length ?? null;
+        if (read?.success) checks = { ...read.result, findings };
+      }
       record = buildSpeedRecord({
         prompt: fixed?.id ?? null, agentId, level: level || assistant[0]?.level || null, ok: !errorType, errorType,
         reviewed, totalMs, firstOutputMs: turn.firstOutputMs, firstShape, callTimes: turn.callTimes, messages,
         holders: holders.map((h) => ({ agentId: h.agentId ?? agentId, start: h.start })),
         agentIds: deps.getAgents().map((a) => a.id), usageEntries, scriptTimings,
-        page: { shapesBefore: turn.page.shapesBefore, shapesAfter: probe?.count }, edit,
+        page: { shapesBefore: turn.page.shapesBefore, shapesAfter: probe?.count }, edit, checks,
       });
       if (fixed) await attempt(() => deps.saveSpeedRun?.(record));
     };
