@@ -2,6 +2,7 @@
 // Non-vacuity checks of specs/quint/srs25_design_system_care.qnt (SRS-25 §10.3).
 //   1. product: all_inv must hold, with all actions and with the relocation actions only. In srs25_one_page
 //      one_page_inv must hold and v_same_moved be violated; other_page_left must be violated in the product.
+//      Each `module one_mut_* { // <invariant>` is such a mutant of the one-page module.
 //   2. mutants: each `module mut_* { // <invariant>` has one guard G_* off; that invariant must be violated.
 //   3. witnesses: each w_* value must be violated in the product model, so the state it names is reached.
 //
@@ -22,11 +23,12 @@ const source = readFileSync(SPEC, 'utf8')
 const guards = [...source.matchAll(/^ {2}const (G_\w+): bool/gm)].map((m) => m[1])
 const mutants = [...source.matchAll(/^module (mut_\w+) \{ \/\/ (\w+)\n([\s\S]*?)^\}/gm)]
   .map(([, main, inv, body]) => ({ main, inv, off: [...body.matchAll(/(G_\w+) = false/g)].map((m) => m[1]) }))
+const oneMutants = [...source.matchAll(/^module (one_mut_\w+) \{ \/\/ (\w+)$/gm)].map(([, main, inv]) => ({ main, inv }))
 const witnesses = [...source.matchAll(/^ {2}val (w_\w+) =/gm)].map((m) => m[1])
 const AUDIT = new Set(['w_complete', 'w_partial', 'no_false_health', 'old_is_marked']) // the others need only the relocation actions
 const stepFor = (name) => (AUDIT.has(name) ? 'step' : name === 'w_all_moved' ? 'stepSmooth' : 'stepReloc')
 const covered = new Set(mutants.filter((m) => m.off.length === 1).map((m) => m.off[0]))
-if (!guards.length || !witnesses.length || mutants.length !== guards.length || guards.some((g) => !covered.has(g))) {
+if (!guards.length || !witnesses.length || mutants.length !== guards.length || !oneMutants.length || guards.some((g) => !covered.has(g))) {
   console.error(`Every guard needs one mutant: ${guards.length} guards, ${mutants.length} mutants, ${witnesses.length} witnesses.`)
   process.exit(1)
 }
@@ -53,6 +55,7 @@ report(!violated(ONE_PAGE, 'one_page_inv', 'stepReloc'), 'holds   ', 'VIOLATED',
 report(violated(PRODUCT, 'other_page_left', 'stepReloc'), 'broken  ', 'HOLDS', 'other_page_left with CROSS_PAGE = true')
 report(violated(ONE_PAGE, 'v_same_moved', 'stepReloc'), 'reached ', 'NOT REACHED', `v_same_moved (${ONE_PAGE})`)
 for (const { main, inv, off } of mutants) report(violated(main, inv, stepFor(inv)), 'killed  ', 'SURVIVED', `${off[0]} = false -> ${inv}`)
+for (const { main, inv } of oneMutants) report(violated(main, inv, 'stepReloc'), 'killed  ', 'SURVIVED', `${main} -> ${inv}`)
 for (const w of witnesses) report(violated(PRODUCT, w, stepFor(w)), 'reached ', 'NOT REACHED', w)
-console.log(`${mutants.length} mutants, ${witnesses.length} witnesses, ${bad} problem(s). ${samples} samples, ${steps} steps.`)
+console.log(`${mutants.length + oneMutants.length} mutants, ${witnesses.length} witnesses, ${bad} problem(s). ${samples} samples, ${steps} steps.`)
 process.exit(bad ? 1 : 0)

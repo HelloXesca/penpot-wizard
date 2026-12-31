@@ -14,7 +14,7 @@
 // Abstractions: component 1 is in a screen on the home's page, 2 and 3 are in screens on other pages, 4 starts at
 // home. `rev` counts the user's edits of a component (at most 2). A move that Penpot applies keeps the component
 // and its links: that is what tests T-1 and T-2 have to show in Penpot, and the model does not show it.
-// The design with moves between pages (CROSS_PAGE = true) stays checked as approved; srs25_one_page is what is built.
+// The design with moves between pages (CROSS_PAGE = true, SAME = Set(1)) stays checked as approved; srs25_one_page is what is built.
 // G_KEEP_ID = false is a mover that deletes and rebuilds. That a one-page move really is one step is T-6. Variant
 // sets (which leave no copy), a main that the user deletes, a second user, undo steps, a unit that cannot be put
 // back, token moves, renames and the wording are not modelled. A report is one atomic step.
@@ -36,10 +36,10 @@ module srs25_base {
   const G_REREAD: bool // FR-4.4: a change during the audit makes its area unread
   const G_MARK_OLD: bool // FR-4.4: a change after the report marks it
   const CROSS_PAGE: bool // T-2: can the plugin write a unit on another page? Penpot 2.20.2: no (FR-5.11)
+  const SAME: Set[int] // the strays on the page of the home; what is built checks two of them
 
   pure val COMPS = Set(1, 2, 3, 4)
   pure val STRAYS = Set(1, 2, 3) // in a screen at the start
-  pure val SAME = Set(1)         // on the page of the home
   pure val AREAS = Set(0, 1, 2)
   pure val MAX_REV = 2
   pure val MAX_PLANS = 5
@@ -448,60 +448,65 @@ module srs25_base {
 
 // The product model. Run this one.
 module srs25_design_system_care {
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 
 // What is built while T-2 has failed (SRS-25 FR-5.11): the plugin writes units of the home's page only.
 module srs25_one_page {
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = false).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = false, SAME = Set(1, 2)).*
+}
+
+// one unit of each page cannot show that a run goes on after a failure there
+module one_mut_stop { // stops_on_failure
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = false, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = false, SAME = Set(1, 2)).*
 }
 
 // Mutants: one guard off. The invariant in the comment must be violated.
 module mut_approval { // writes_approved
-  import srs25_base(G_APPROVAL = false, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = false, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_plan_bound { // writes_approved
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = false, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = false, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_recheck { // writes_approved
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = false, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = false, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_copy_first { // no_hole
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = false, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = false, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_read_copy { // no_hole
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = false, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = false, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_one_step { // same_page_whole
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = false, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = false, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_record { // half_is_recorded
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = false, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = false, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_one_copy { // idempotent
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = false, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = false, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_cleanup { // no_leftover
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = false, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = false, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_stop { // stops_on_failure
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = false, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = false, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_keep_id { // none_lost
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = false, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = false, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_version { // version_first
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = false, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = false, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_turn { // no_write_in_turn
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = false, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = false, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_coverage { // no_false_health
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = false, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = false, G_REREAD = true, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_reread { // no_false_health
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = false, G_MARK_OLD = true, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = false, G_MARK_OLD = true, CROSS_PAGE = true, SAME = Set(1)).*
 }
 module mut_mark_old { // old_is_marked
-  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = false, CROSS_PAGE = true).*
+  import srs25_base(G_APPROVAL = true, G_PLAN_BOUND = true, G_RECHECK = true, G_COPY_FIRST = true, G_READ_COPY = true, G_ONE_STEP = true, G_RECORD = true, G_ONE_COPY = true, G_CLEANUP = true, G_STOP = true, G_KEEP_ID = true, G_VERSION = true, G_TURN = true, G_COVERAGE = true, G_REREAD = true, G_MARK_OLD = false, CROSS_PAGE = true, SAME = Set(1)).*
 }
