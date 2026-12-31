@@ -288,18 +288,18 @@ function recordImageCallUnsafe({ conversationId, modelId, provider, usage, repor
 }
 
 /**
- * SRS-16 FR-12.1: one decision request of the design judge, under Background. OpenRouter: the cost it
+ * SRS-16 FR-12.1: one decision request of the design judge, or of fast edits (SRS-34 FR-11.11, `label`), under Background. OpenRouter: the cost it
  * reports; OpenAI: SRS-14's estimate (OpenRouter's list, else the table). Returns the cost fields it
  * priced, also when there is no conversation (then nothing is written). Never throws.
  * @param {{ conversationId?: string|null, id: string, judge: 'jev'|'luna', route: 'openrouter'|'openai',
- *           usage: object|null, tag?: string|null }} a
+ *           usage: object|null, tag?: string|null, label?: string }} a
  * @returns {{ cost: number|null, costSource: 'provider'|'estimate'|'unknown', priceSource?: string, priceDate?: string }}
  */
 export function recordDecisionCall(a) {
   return safely(() => recordDecisionCallUnsafe(a), { cost: null, costSource: 'unknown' });
 }
 
-function recordDecisionCallUnsafe({ conversationId, id, judge, route, usage, tag }) {
+function recordDecisionCallUnsafe({ conversationId, id, judge, route, usage, tag, label }) {
   const modelId = usage?.model ?? null;
   const inputTokens = nonNeg(usage?.inputTokens);
   const outputTokens = nonNeg(usage?.outputTokens);
@@ -315,7 +315,7 @@ function recordDecisionCallUnsafe({ conversationId, id, judge, route, usage, tag
   const generationId = route === 'openrouter' && usage?.generationId ? usage.generationId : undefined;
   recordUsage(convId, {
     id, agentId: BACKGROUND_AGENT_ID, modelId, provider: route, at: Date.now(), kind: 'decision',
-    label: `Design judge (${judge === 'jev' ? 'Jev' : 'Luna'})`,
+    label: label ?? `Design judge (${judge === 'jev' ? 'Jev' : 'Luna'})`,
     inputTokens, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens, reasoningTokens: 0,
     ...priced, ...(generationId ? { generationId } : {}), ...(tag ? { tag } : {}),
   });
