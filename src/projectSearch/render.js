@@ -4,6 +4,7 @@
  */
 import { stripInvisible } from '@/skills/text';
 import { TYPE_FOLDERS } from './paths.js';
+import { longNoteLine, splitNote } from './notes.js';
 
 export const MAX_OVERVIEW_CHARS = 1000;
 export const NOT_COVERED = Object.freeze(['screens', 'comments']);
@@ -13,11 +14,24 @@ const MAX_LABEL = 60;
 export const oneLine = (value) => stripInvisible(value).replace(/[\r\n]+/g, ' ');
 const field = (name, value) => (value === undefined || value === null || value === '' ? [] : [`${name}: ${oneLine(value)}`]);
 
-/** `note:` with its further lines indented, so they cannot pass for fields. */
+/** `note:` with its further lines indented, so they cannot pass for fields. A long note is cut (D-9). */
 function noteLines(note, indent = '') {
   if (!note) return [];
-  const [first, ...rest] = stripInvisible(note).split(/\r\n|\r|\n/);
-  return [`${indent}note: ${first}`, ...rest.map((l) => `${indent}  ${l}`)];
+  const { shown, rest, length } = splitNote(stripInvisible(note));
+  const [first, ...more] = shown.split(/\r\n|\r|\n/);
+  return [`${indent}note: ${first}`, ...more.map((l) => `${indent}  ${l}`), ...(rest ? [`${indent}  ${longNoteLine(length)}`] : [])];
+}
+
+/**
+ * SRS-23 D-9: what `read` cuts from the notes of an item, one line per long note, for `grep` to search
+ * after the last line of the file.
+ */
+export function noteRests(item) {
+  const holders = item?.type === 'component set' ? item.members : item?.type === 'component' ? [item] : [];
+  return holders.flatMap((h) => {
+    const { shown, rest } = splitNote(stripInvisible(h.note ?? ''));
+    return rest ? [`note, from character ${shown.length + 1} (${oneLine(h.id)}): ${oneLine(rest)}`] : [];
+  });
 }
 
 const propsText = (props) => Object.entries(props ?? {}).map(([k, v]) => `${oneLine(k)}=${oneLine(v)}`).join(', ');

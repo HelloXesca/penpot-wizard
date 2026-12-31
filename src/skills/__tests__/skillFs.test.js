@@ -7,7 +7,7 @@ import { createWorkerRunner, literalRunner, LITERAL_NOTICE, TIMEOUT_ERROR } from
 import { createSkillFsTools, MAX_RESULT_CHARS, NOT_AVAILABLE, SKILLS_ONLY_NOTE, MISSING_FILE_NOTE, NOTHING_SEARCHED, NARROWED_NO_MATCHES, notYetMessage, callingAgent } from '../../assets/tools/skillFsTools.js';
 import { repairLegacySkillToolCall, skillCallSettings } from '../agentSkills.js';
 import { setProjectSearchOn } from '@/projectSearch/switch';
-import { assets, colour, component, sample, snapshot, source } from '@/projectSearch/__tests__/fixtures.js';
+import { assets, colour, component, member, sample, snapshot, source } from '@/projectSearch/__tests__/fixtures.js';
 import { ToolResponse, MessageSourceName } from '@/types/types';
 
 const skill = (name, files, scope = 'personal') => ({ id: `${scope}-${name}`, name, scope, files });
@@ -718,8 +718,9 @@ describe('SRS-23 AC-7 (FR-4.2): words in notes and names', () => {
 
 describe('SRS-23 AC-8 (FR-1.3): the caps hold over project sources', () => {
   const colours = Array.from({ length: 300 }, (_, i) => colour(`id-${i}`, `${String(i).padStart(3, '0')} ${'q'.repeat(150)}`));
-  const long = component('long', 'Long', '', Array.from({ length: 900 }, (_, i) => `line ${i} ${'w'.repeat(100)}`).join('\n'));
-  const [glob, read, grep] = projectTools(snapshot([source('file', 'F', { colors: colours, components: [long] })]));
+  // A set of 900 members makes a long file; one note cannot (cut at 300 characters, D-9).
+  const long = Array.from({ length: 900 }, (_, i) => member(`m${i}`, 'long', 'Long', { n: String(i) }, `line ${i} ${'w'.repeat(100)}`));
+  const [glob, read, grep] = projectTools(snapshot([source('file', 'F', { colors: colours, components: long })]));
   const fits = (r) => expect(JSON.stringify(r).length).toBeLessThanOrEqual(MAX_RESULT_CHARS);
 
   it('SRS-23 AC-8 glob: fewer than 200 when they do not fit, with the rest counted', async () => {

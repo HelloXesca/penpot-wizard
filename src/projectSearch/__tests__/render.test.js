@@ -1,6 +1,6 @@
 // SRS-23 FR-1.9 and FR-4.3: the text of an item and the overview of a source.
 import { describe, it, expect } from 'vitest'
-import { mainGroups, renderItem, renderOverview, MAX_OVERVIEW_CHARS } from '../render.js'
+import { mainGroups, renderItem, noteRests, renderOverview, MAX_OVERVIEW_CHARS } from '../render.js'
 
 const lines = (item, source = 'Acme DS') => renderItem(item, source).split('\n')
 
@@ -100,3 +100,31 @@ describe('SRS-23 AC-9 (part, FR-1.4): overview and main groups', () => {
     expect(text).toContain('Read in part only: components')
   })
 })
+
+describe('SRS-23 D-9 (FR-1.9, AC-11): long component notes', () => {
+  const item = (note) => ({ type: 'component', id: 'c', name: 'Select', path: '', note });
+  const body = (note) => renderItem(item(note), 'F').trimEnd().split('\n').slice(2);
+  const line = (n) => `note length: ${n} characters. Only the first 300 are shown. An agent cannot save this note until it is 300 or fewer: tell the user.`;
+
+  it('shows 300 characters in full with no extra line', () => {
+    expect(body('a'.repeat(300))).toEqual([`note: ${'a'.repeat(300)}`]);
+    expect(noteRests(item('a'.repeat(300)))).toEqual([]);
+  });
+
+  it('cuts 412 characters, says so and keeps the rest for grep', () => {
+    const note = `${'a'.repeat(300)}${'b'.repeat(100)}\ndropdown123`;
+    expect(body(note)).toEqual([`note: ${'a'.repeat(300)}`, `  ${line(412)}`]);
+    expect(noteRests(item(note))).toEqual([`note, from character 301 (c): ${'b'.repeat(100)} dropdown123`]);
+  });
+
+  it('cuts a long note with line breaks and keeps further lines indented', () => {
+    expect(body(`one\ntwo ${'a'.repeat(400)}`)).toEqual(['note: one', `  two ${'a'.repeat(292)}`, `  ${line(408)}`]);
+  });
+
+  it('cuts the long note of a set member', () => {
+    const set = { type: 'component set', id: 's', name: 'Button', path: '', members: [{ id: 'm1', props: {}, note: 'z'.repeat(301) }, { id: 'm2', props: {}, note: 'short' }] };
+    const text = renderItem(set, 'F');
+    expect(text).toContain(`  note: ${'z'.repeat(300)}\n    ${line(301)}\n`);
+    expect(noteRests(set)).toEqual(['note, from character 301 (m1): z']);
+  });
+});
