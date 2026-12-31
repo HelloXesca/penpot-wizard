@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""update.py PART STATUS [--pr N] [--note TEXT] [--text FILE] | update.py --spend USD | update.py --block TEXT | update.py --unblock TEXT
+"""update.py PART STATUS [--pr N] [--note TEXT] [--text FILE] [--repair PART] | update.py --spend USD | update.py --block TEXT | update.py --unblock TEXT
 STATUS: waiting, trial, planning, coding, review, checks, penpot-test, merged, done, switched-off, left-out
-FILE is the JSON text of a finished part for the page /done or /off."""
+FILE is the JSON text of a finished part for the page /done or /off.
+--repair names the part that will repair a part that is off; it then leaves the block "Off or left out"."""
 import json,sys,math,fcntl,datetime,argparse,os
 import off
 from paths import STATE as D
 S="waiting trial planning coding review checks penpot-test merged done switched-off left-out".split()
-p=argparse.ArgumentParser();p.add_argument('part',nargs='?');p.add_argument('status',nargs='?',choices=S);p.add_argument('--pr');p.add_argument('--note');p.add_argument('--spend',type=float,help='USD to ADD');p.add_argument('--block');p.add_argument('--unblock');p.add_argument('--text')
+p=argparse.ArgumentParser();p.add_argument('part',nargs='?');p.add_argument('status',nargs='?',choices=S);p.add_argument('--pr');p.add_argument('--note');p.add_argument('--spend',type=float,help='USD to ADD');p.add_argument('--block');p.add_argument('--unblock');p.add_argument('--text');p.add_argument('--repair')
 a=p.parse_args()
 if a.spend and not math.isfinite(a.spend):sys.exit('spend must be a number')
-if a.text and not a.part:sys.exit('--text needs a part')
+if (a.text or a.repair) and not a.part:sys.exit('--text and --repair need a part')
 with open(D+'/.lock','w') as l:
     fcntl.flock(l,fcntl.LOCK_EX);f=D+'/progress.json';j=json.load(open(f))
     if a.part:
@@ -18,6 +19,9 @@ with open(D+'/.lock','w') as l:
         r=r[0]
         if a.status:r['status']=a.status
         if a.pr:r['pr']=a.pr
+        if a.repair:
+            if a.repair==a.part or a.repair not in [x['id'] for x in j['parts']]:sys.exit('unknown repair part')
+            r['repair']=a.repair
         if a.note is not None:r['note']=a.note
         r['updated']=datetime.datetime.now().strftime('%Y-%m-%dT%H:%M')
         if r['status']!='waiting':r.setdefault('started',r['updated'])

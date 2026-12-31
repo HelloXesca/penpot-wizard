@@ -18,7 +18,7 @@ def parts(texts, *statuses):
     """Every part with one of these statuses, also when nobody has written a text for it yet."""
     with open(PROGRESS, encoding='utf-8') as f:
         found = json.load(f)['parts']
-    keys = ('id', 'name', 'status', 'note', 'pr')
+    keys = ('id', 'name', 'status', 'note', 'pr', 'repair')
     return [{**texts.get(p['id'], {}), **{k: p.get(k) for k in keys}} for p in found if p['status'] in statuses]
 
 
