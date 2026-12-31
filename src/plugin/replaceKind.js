@@ -123,6 +123,12 @@ function pairs(oldShape, other) {
   return from.map((o, i) => [o, alike ? to[i] : (only(from, o.name) && only(to, o.name)) || (i ? null : to[0])]);
 }
 
+/** Penpot gives a placed layer the constraints of its new parent: only others than those can be lost by the part itself. */
+const ownConstraints = (s) => {
+  const usual = s.parent.type === 'group' ? 'scale' : null;
+  return [[s.constraintsHorizontal, 'left'], [s.constraintsVertical, 'top']].some(([v, first]) => v && v !== (usual ?? first));
+};
+
 /** What has no match in the main, and which settings of the matched layers are not those of the main (FR-3.4). */
 function differences(shape, main) {
   const unmatched = { texts: [], pictures: [], layers: [] };
@@ -133,7 +139,7 @@ function differences(shape, main) {
     if (o.hidden && !n?.hidden) hidden.push(String(o.name));
     if (o.type === 'text' && n?.type !== 'text') unmatched.texts.push(String(o.characters));
     else if (!n && !o.hidden) (pictures(o) ? unmatched.pictures : unmatched.layers).push(String(o.name));
-    if (n) for (const [what, keys] of Object.entries(LOOKS)) if (values(o, keys) !== values(n, keys)) settings.push(`${what} of "${o.name}"`);
+    if (n) for (const [what, keys] of Object.entries(LOOKS)) if (values(o, keys) !== values(n, keys) && (o !== shape || what !== 'constraints' || ownConstraints(o))) settings.push(`${what} of "${o.name}"`);
   }
   return { unmatched, settings, hidden };
 }
