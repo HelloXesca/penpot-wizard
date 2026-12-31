@@ -1,6 +1,7 @@
 // SRS-25 AC-3, AC-4, NFR-2: the design system view of the Diagnosis panel.
+import { readFileSync } from 'node:fs'
 import '@/stores/__tests__/beautyMemoryStorage'
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import FileTreePanel from '../FileTreePanel'
@@ -146,7 +147,7 @@ describe('the design system view', () => {
     window.dispatchEvent(new MessageEvent('message', { data: { type: 'CONTENT_SAVE', payload: {} } }))
     await flush()
   }
-  const stored = (b) => b.f.penpot.currentFile.getSharedPluginData('penpot-ai-wizard', 'ds.home')
+  const stored = (b) => b.f.penpot.currentFile.getSharedPluginData('penpot-ai-wizard', 'ds.home') ?? ''
 
   it('AC-4: Cancel while the file is still read saves nothing', async () => {
     const b = await open(STRUCTURE)
@@ -208,10 +209,20 @@ describe('the design system view', () => {
     expect(stored(b)).toBe(storedOf('default'))
   })
 
-  it('AC-4: a long list is cut and says how many places are not shown', async () => {
-    await open([{ name: 'Page 1', boards: Array.from({ length: 120 }, (_, i) => ({ name: `S${i}` })) }])
-    await click(button('Change home'))
-    expect(qa('input[type="radio"]')).toHaveLength(100)
-    expect(q('[role="region"]').textContent).toContain('23 more places are not shown.')
+  it('AC-4 (FR-1.3): every place of a long list can be chosen, and the list scrolls to the current one', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = function () { scrolled(this.parentElement.textContent) }
+    try {
+      const boards = Array.from({ length: 120 }, (_, i) => ({ name: `S${i}`, units: i === 110 ? names('Button', 6) : [] }))
+      await open([{ name: 'Page 1', boards }])
+      await click(button('Change home'))
+      expect(qa('input[type="radio"]')).toHaveLength(123)
+      expect(q('[role="region"]').textContent).not.toContain('not shown')
+      expect(scrolled).toHaveBeenCalledWith(expect.stringContaining('S110'))
+    } finally {
+      delete Element.prototype.scrollIntoView
+    }
+    const css = readFileSync('src/components/FileTreePanel/DesignSystemView.module.css', 'utf8')
+    expect(css).toMatch(/\.choices \{[^}]*max-height:[^}]*overflow-y: auto/)
   })
 })
