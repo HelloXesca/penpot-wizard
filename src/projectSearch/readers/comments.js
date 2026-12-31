@@ -7,8 +7,10 @@
  * calls), and a record left dirty for a shape write would get no further read.
  *
  * @typedef {{ author: string, text: string, cut?: number }} Comment
- * @typedef {{ seq: number, resolved: boolean, page?: string, board?: string, total?: number, comments: Comment[] }} Thread
- *   `total` only when comments were left out: the first and the newest are given
+ * @typedef {{ seq: number, resolved: boolean, page?: string, board?: string, total?: number, old?: true,
+ *   comments: Comment[] }} Thread
+ *   `total` only when comments were left out: the first and the newest are given. `old`: the thread could
+ *   not be read this time, so its comments are those of an earlier read
  */
 export const BUILT = true;
 
@@ -49,6 +51,7 @@ export async function readComments(ask, onProgress = () => {}, previous) {
   const before = new Map((previous?.comments ?? []).map((t) => [t.seq, t]));
   const total = newest.length;
   const read = new Map();
+  let lastError = 'the comments were not read in time';
 
   /** One pass over `seqs`; gives those that could not be read. */
   async function pass(seqs, size) {
@@ -62,6 +65,7 @@ export async function readComments(ask, onProgress = () => {}, previous) {
       } catch (e) {
         // Without the permission there is nothing to retry; any other fault costs this batch only.
         if (REFUSED.test(e?.message)) throw e;
+        lastError = e?.message ?? String(e);
         failed.push(...batch);
         continue;
       }
@@ -74,7 +78,10 @@ export async function readComments(ask, onProgress = () => {}, previous) {
         const comments = reply.comments[seq];
         const count = reply.totals?.[seq];
         if (Array.isArray(comments)) read.set(seq, { comments, ...(count ? { total: count } : {}) });
-        else failed.push(seq);
+        else {
+          if (comments?.error) lastError = comments.error;
+          failed.push(seq);
+        }
       }
       onProgress({ done: read.size, total });
     }
@@ -84,13 +91,16 @@ export async function readComments(ask, onProgress = () => {}, previous) {
   onProgress({ done: 0, total });
   let missed = await pass(inOrder(newest, before).map((t) => t.seq), BATCH);
   if (missed.length && !changed) missed = await pass(missed, RETRY_BATCH);
+  // Nothing at all could be read: a failed read, so that the index keeps the old texts as out of date
+  // and tries again. "Read in part" would pass them for current.
+  if (total && !read.size && !changed) throw new Error(lastError);
   if (missed.length) inPart = true;
 
   const comments = [];
   for (const { seq, resolved, where, board } of newest) {
     // A thread that could not be read keeps what the last read had of it.
     const old = before.get(seq);
-    const got = read.get(seq) ?? (old && { comments: old.comments, ...(old.total ? { total: old.total } : {}) });
+    const got = read.get(seq) ?? (old && { comments: old.comments, ...(old.total ? { total: old.total } : {}), old: true });
     if (!got) continue;
     if (got.total || got.comments.some((c) => c.cut)) inPart = true;
     const place = where === 'here' ? { page: list.page.name, ...(board ? { board } : {}) } : {};

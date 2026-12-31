@@ -23,6 +23,7 @@ function render(thread, sourceName) {
     // D-14: the page and the board only when Penpot tells them.
     ...(thread.page === undefined ? [] : [`page: ${oneLine(thread.page)}`]),
     ...(thread.board === undefined ? [] : [`board: ${oneLine(thread.board)}`]),
+    ...(thread.old ? ['not read again in this turn: these comments are from an earlier read'] : []), // draft
     `comments: ${thread.total ?? thread.comments.length}`,
     ...(first ? commentLines(first) : []),
     ...gap,

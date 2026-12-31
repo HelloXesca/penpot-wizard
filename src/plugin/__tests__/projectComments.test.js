@@ -153,6 +153,30 @@ describe('SRS-23 FR-2.2, FR-2.10: threads that cannot be read', () => {
     expect(Object.values(out.comments).every((c) => c.error)).toBe(true)
   })
 
+  it('SRS-23 FR-2.10 a read that ends leaves no timer behind', async () => {
+    const fake = file()
+    await add(fake, 'a')
+    await threads()
+    vi.useFakeTimers()
+    await comments([1])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('SRS-23 FR-2.2 keeps the first and the newest by date, whatever order Penpot gives', async () => {
+    const newestFirst = (t) => {
+      t.comments.forEach((c, i) => { c.date = new Date(2026, 0, 1, 0, i) })
+      t.comments.reverse()
+    }
+    const fake = file({ onFindComments: newestFirst })
+    await add(fake, 'first')
+    const [thread] = await fake.penpot.currentPage.findCommentThreads({ showResolved: true })
+    for (let i = 1; i <= MAX_COMMENTS; i += 1) await thread.reply(`r${i}`)
+    await threads()
+    const texts = (await comments([1])).comments[1].map((c) => c.text)
+    expect(texts.slice(0, 2)).toEqual(['first', 'r2'])
+    expect(texts.at(-1)).toBe(`r${MAX_COMMENTS}`)
+  })
+
   it('SRS-23 FR-2.2 a thread with no comments from Penpot is a failed read', async () => {
     const fake = file({ onFindComments: (t) => { t.comments.length = 0 } })
     await add(fake, 'a')

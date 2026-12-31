@@ -86,6 +86,26 @@ describe('SRS-23 FR-2.10: the comment reader', () => {
     expect(out.comments).toHaveLength(BATCH * 2 - RETRY_BATCH)
   })
 
+  it('SRS-23 FR-2.2 when no thread at all can be read, the read fails with the last error', async () => {
+    const none = plugin(listed(2), () => ({ error: 'boom' }))
+    await expect(readComments(none.ask)).rejects.toThrow('boom')
+    const gone = plugin(listed(2))
+    await expect(readComments(async (p) => {
+      if (p.part === 'comments') throw new Error('no reply')
+      return gone.ask(p)
+    }, () => {}, { comments: [{ seq: 1, resolved: false, comments: [{ author: 'A', text: 'old' }] }] })).rejects.toThrow('no reply')
+  })
+
+  it('SRS-23 FR-2.2 a thread that keeps an earlier text says so in its file', async () => {
+    const some = plugin(listed(2), (seq) => (seq === 1 ? { error: 'x' } : [{ author: 'A', text: 'new' }]))
+    const out = await readComments(some.ask, () => {}, { comments: [{ seq: 1, resolved: false, comments: [{ author: 'A', text: 'old' }] }] })
+    expect(out.comments.map((t) => !!t.old)).toEqual([false, true])
+    const tree = buildProjectTree(snapshot([source('file', 'F', {}, { comments: out.comments })]))
+    const text = (seq) => tree.entries.find((e) => e.path === `/project/comments/${seq}.md`).text
+    expect(text(1)).toContain('not read again in this turn')
+    expect(text(2)).not.toContain('not read again')
+  })
+
   it('SRS-23 FR-2.10 a refused permission fails the read', async () => {
     const { ask } = plugin(listed(2))
     const refusal = permissionMessage(new Error('Plugin does not have permission comment:read'))
@@ -233,6 +253,39 @@ describe('SRS-23 FR-2.10, AC-17(6): the comments of a turn', () => {
     index.beginTurn()
     await tick(LIMITS.commentsHardMs)
     expect(entry()).toMatchObject({ state: WORDS.comments, failed: true })
+  })
+
+  it.each([
+    ['the first read', false],
+    ['a later turn after a good one', true],
+  ])('SRS-23 FR-2.10 %s with no thread readable is a failed read, asked again by waitForFresh', async (_name, after) => {
+    const reader = withComments()
+    let broken = !after
+    let reads = 0
+    const threads = plugin(listed(2), (seq) => (broken ? { error: 'boom' } : [{ author: 'A', text: `t${seq}` }]))
+    const file = reader.read
+    reader.read = (ref, onProgress, previous) => {
+      if (!ref.part) return file(ref)
+      reads += 1
+      return readComments(threads.ask, onProgress, previous)
+    }
+    const index = createProjectIndex({ reader })
+    index.beginTurn()
+    await tick(LIMITS.debounceMs)
+    if (after) {
+      broken = true
+      index.beginTurn()
+      await tick()
+    }
+    const state = () => index.view().state.sources['project#comments']
+    expect(state()).toMatchObject({ phase: 'failed', dirty: true, indexed: after })
+    const status = answerStatus(index.view(), { sources: [{ key: 'project#comments', root: '/project/comments', name: '' }] })
+    expect(status.dirty.find((d) => d.source === '/project/comments').state).toBe(after ? WORDS.comments : WORDS.commentsFailed)
+    broken = false
+    const before = reads
+    await expect(index.waitForFresh(100, undefined, (s) => s.part === 'comments')).resolves.toBe(true)
+    expect(reads).toBe(before + 1)
+    expect(state().dirty).toBe(false)
   })
 
   it('SRS-23 FR-2.10 a read that never succeeded says it failed, not that it is still running', async () => {
