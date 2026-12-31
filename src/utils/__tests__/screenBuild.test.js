@@ -101,7 +101,9 @@ describe('the Drawer message and the result', () => {
       success: false, message: 'Stopped by the user. 1 of 2 screens built.',
     })
     expect(summaryOf([stopped, stopped]).success).toBe(false)
-    expect(summaryOf([done], { emptyBoardsLeft: true }).payload.emptyBoardsLeft).toBe(true)
+    const left = summaryOf([done], { emptyBoardsLeft: 2 })
+    expect(left.payload.emptyBoardsLeft).toBe(2)
+    expect(left.message).toBe('1 of 1 screens built. 2 empty boards were left on the page.')
   })
 
   it('FR-8.1: only the two directors get the tool', () => {

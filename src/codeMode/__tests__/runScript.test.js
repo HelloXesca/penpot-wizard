@@ -380,6 +380,18 @@ describe('runScript: UI mutex (Quint runningHasUndo, oneUndoPerScript)', () => {
     expect(d.mutex.locked()).toBe(false)
   })
 
+  it('AC-16: a script stopped while the engine loads gives the queue back', async () => {
+    const ac = new AbortController()
+    const engine = fakeEngine('plugin', undefined, () => new Promise(() => {}))
+    const d = deps({ engines: [engine] })
+    const call = runScript({ code: 'return 1', signal: ac.signal, deps: d })
+    await new Promise((r) => setTimeout(r))
+    ac.abort()
+    expect((await call).error.type).toBe('Aborted')
+    expect(d.mutex.locked()).toBe(false)
+    expect(engine.run).not.toHaveBeenCalled()
+  })
+
   it('createMutex with waitMs still answers busy', async () => {
     vi.useFakeTimers()
     const m = createMutex({ waitMs: 5000 })

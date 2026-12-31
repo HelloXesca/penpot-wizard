@@ -297,7 +297,7 @@ How phase 4 does it:
 - **One call per screen.** Under `build-screens` each screen has its own `build-screen` call, with its Drawer's calls inside, so a failure marks only that screen.
 - **The 4 places are shared** by all `build-screens` calls of the panel.
 - **The queue rule of FR-8.4 applies to every script,** not only to those of this tool. The board message and the removal of empty boards wait in the same queue.
-- **A Drawer that drew nothing fails** ("Nothing was drawn inside its board.") and its board is removed. A screen whose stream reported an error (for example a rate limit) also fails, with that text.
+- **A Drawer that drew nothing fails** ("Nothing was drawn inside its board.") and its board is removed. When the removal is refused or gets no answer (the user opened another page), the layers of each board are read without opening its page: a board with none leaves its screen failed and is named as left on the page, and one that cannot be read leaves it failed with "Could not be checked: <why>". A screen whose stream reported an error (for example a rate limit) also fails, with that text.
 - **Each Drawer has its own abort signal,** aborted when it ends, so no script of it waits or runs on. It gets the turn's project summary, not the selection block.
 - The result's layout check is the plain plugin check of each board that stays, with counts only; after Stop there is none. The Drawer's report stays in the chat and is not in the answer to the director.
 - Stop during the board message: the boards are made, no Drawer starts, and the empty boards are removed. A board message that times out leaves its boards on the page, as the tool has no ids for them.
@@ -450,7 +450,7 @@ Also an estimate:
 - **A Drawer has no time limit of its own;** a provider that never answers holds the tool, as with `send-query-to-agent`.
 - **More calls run when the user presses Stop**, so more tokens may be lost.
 - **Undo.** Each script is its own undo step, so scripts of different screens alternate in the history.
-- **If the user changes page during a build**, writes are refused by the check of SRS-10 FR-2.6, as today.
+- **If the user changes page during a build**, writes are refused by the check of SRS-10 FR-2.6, as today. The empty boards then stay, and the result says how many.
 - **The summary can be old** when the user edits during a turn, or another agent draws.
 - **The greeting is not in the model's history**, so a reply to a question in it ("What do you need?") reaches the model without the question.
 - **The page block changes the newest message only**, so in the next turn the provider's cache ends there, as with SRS-23's summary. At its largest (20 boards and 10 token sets with 80-character names) it is about 4,500 characters, about 1,100 tokens (characters / 4), on each request of the Drawer; with short names it is far less. Not measured on real pages.
@@ -667,6 +667,7 @@ One Quint model of the **design** of a phase that is not built (fast edits), and
 - **FR-8.10:** checked by a unit test only (`srs34.pageCheckOnce.test.js`).
 - **FR-8 in the model:** two calls sharing the 4 places, the layout check of the result, the child calls of the chat and the page block of a Drawer are not in it; unit tests cover them.
 - **FR-8.2:** the free place and the vertical position. The model has one row with any of three starting points.
+- **A refused or unanswered removal of the empty boards** (FR-8.5, FR-8.8) is not a step of the model or of the model test, which always remove. `buildScreensTool.test.js` checks it, with the page changed through the real gate and with a time-out.
 - **FR-8.4:** that every wait ends. The invariants say what never happens; they do not prove progress.
 - **FR-9.4, FR-10.5, FR-11.4:** the score, the goal and the certainty of an answer are one number or a yes or no in the model. Following 4 sequences and the time limits are not modelled. How well a decision model answers is measured in S-6.
 - **NFR-5:** covered by the models of SRS-3, SRS-6 and SRS-10, not here.

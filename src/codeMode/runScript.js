@@ -304,6 +304,13 @@ const UNEXPECTED = {
   message: 'The script runner failed unexpectedly.',
 };
 
+// null when the signal aborts first: the queue is held, and the load of the fallback engine has no limit
+const untilAborted = (promise, signal) => (signal ? new Promise((resolve, reject) => {
+  const abort = () => resolve(null);
+  signal.addEventListener('abort', abort, { once: true });
+  promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+}) : promise);
+
 async function runScriptCore({ code, onError, agentCodeMode, signal, toolCallId, deps = {} } = {}) {
   let now = () => Date.now();
   let t0 = 0;
@@ -354,7 +361,11 @@ async function runScriptCore({ code, onError, agentCodeMode, signal, toolCallId,
 
     // 3. engine selection (cached probe)
     const registry = resolveRegistry(deps);
-    const selected = await registry.select(config.engine);
+    const selected = await untilAborted(registry.select(config.engine), signal);
+    if (!selected) {
+      result = early({ type: 'Aborted', message: 'The script was cancelled before it started.' });
+      return result;
+    }
     if (!selected.ok) {
       result = early(selected.error);
       return result;

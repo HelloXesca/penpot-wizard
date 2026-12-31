@@ -18,7 +18,7 @@ export const BUILD_SCREENS_INSTRUCTIONS = `<build_screens>
 - Do not draw new screens yourself with run-script, and do not send them one by one with send-query-to-agent. build-screens draws them at the same time. run-script stays yours for small changes to what is already there.
 - What the user says about how to work ("work in several run-script calls", "use SVG icons", "name the layers", "verify at the end") is meant for the Drawers: copy it into style. It is not a reason to draw yourself.
 - Write style once and keep each content short. Do not design the screens in words.
-- When it returns, leave the screens that are done as they are: they are checked. For a failed screen, send one query to drawer with its board id and what is missing. Then tell the user in a few lines which screens were built and what is left.
+- When it returns, leave the screens that are done as they are: they are checked. For a failed screen, send one query to drawer with its board id and what is missing. If its board id is null, the board is gone: give the name, size, style and content again. If the reason is that no calls are left, do not try again; tell the user. Then tell the user in a few lines which screens were built and what is left.
 - One new screen, an edit, components or tokens: work as before.
 </build_screens>`
 
@@ -69,11 +69,11 @@ export function createLimiter(max) {
 
 const DRAWER_RULES = [
   'Your board exists and is empty. Start your first script with penpot.currentPage.getShapeById(board.id) and put everything inside it. Do not create another board on the page. Do not move or rename your board and do not change its width; make it taller only if the content needs it.',
-  'Other Drawers are building the other screens on this page right now. Never read, change, check or delete anything outside your board. Do not call get-current-page.',
+  'Other Drawers are building the other screens on this page right now. Never read, change, check or delete the other screens or anything else on the page outside your board. Searching the library and placing components is fine. Do not call get-current-page.',
   'The other screens use the same layer names. Find your shapes by the ids your own scripts returned or through your board\'s children, never by name on the whole page.',
   'check-layout, render-preview and look-at: only with your board\'s id or ids inside it.',
   'Follow the style exactly, and draw the parts it says repeat exactly as described: the screens must look like one product.',
-  'Scripts of all Drawers run one after another, so a script can wait for its turn. Write few, complete scripts (2 to 4 for the screen), not many small ones.',
+  'Scripts of all Drawers run one after another, so a script can wait for its turn. Write few, complete scripts (2 to 4 for the screen), not many small ones: this replaces the rule about keeping scripts small.',
   'A picture can be slow while other scripts run. If render-preview or look-at fails, do not try again: rely on check-layout and say so.',
   'Do not ask questions. Report in under 100 words: what you built, the last check-layout result, and what is missing.',
 ]
@@ -95,7 +95,7 @@ export const screenResult = ({ name, status, boardId = null, layout = null, reas
 
 const count = (screens, status) => screens.filter((s) => s.status === status).length
 
-export function summaryOf(screens, { userStopped = false, emptyBoardsRemoved = 0, emptyBoardsLeft = false } = {}) {
+export function summaryOf(screens, { userStopped = false, emptyBoardsRemoved = 0, emptyBoardsLeft = 0 } = {}) {
   const done = count(screens, 'done')
   const failed = count(screens, 'failed')
   const stopped = count(screens, 'stopped')
@@ -105,6 +105,7 @@ export function summaryOf(screens, { userStopped = false, emptyBoardsRemoved = 0
     if (failed) parts.push(`${failed} failed.`)
     if (stopped) parts.push(`${stopped} stopped.`)
   }
+  if (emptyBoardsLeft) parts.push(`${emptyBoardsLeft} empty ${emptyBoardsLeft === 1 ? 'board was' : 'boards were'} left on the page.`)
   return {
     success: !userStopped && done > 0,
     message: parts.join(' '),

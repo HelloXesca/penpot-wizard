@@ -7,6 +7,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import '@/stores/toolsStore'
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
 import { handleScreenBoards } from '@/plugin/screenBoards'
+import { dispatchClientQuery } from '@/plugin/dispatch'
+import { beginTurn, resetTurnState } from '@/plugin/api10/turnState'
 import { buildScreens, buildScreensTool } from '../buildScreensTool'
 import { createLimiter, MAX_DRAWERS } from '@/utils/screenBuild'
 import { resetTurnBudget, takeTurnBudget, TURN_LIMITS } from '@/stores/turnBudget'
@@ -26,6 +28,7 @@ beforeEach(() => {
   globalThis.penpot = fake.penpot
   sent = []
   resetTurnBudget()
+  resetTurnState()
   resetUserStop()
   startStreaming('m1', 'penpot-wizard')
   controller = createAbortController()
@@ -323,13 +326,79 @@ describe('SRS-34 FR-8.5 to FR-8.8: failures, Stop, the result', () => {
     expect(JSON.stringify(r)).not.toContain('report')
   })
 
-  it('AC-16: when the empty boards cannot be removed the result says so', async () => {
+  // the plugin as in the panel: every message passes the real gate
+  const gated = async (type, payload) => {
+    sent.push({ type, payload })
+    if (type === ClientQueryType.CHECK_LAYOUT) return { success: false, message: 'Shape not found' }
+    return dispatchClientQuery(type, payload)
+  }
+
+  it('AC-16: when another page is opened during the build, a screen is done only if its board holds something', async () => {
+    const first = penpot.currentPage.id
+    beginTurn({ label: 'x', turnId: 1 })
+    const r = await run({ style: 's', screens: screens(3) }, {
+      send: gated,
+      runDrawer: async (args) => {
+        if (args.query.screen.name === '1 Screen') draw(args.query.board.id)
+        if (args.query.screen.name === '3 Screen') {
+          const other = penpot.createPage()
+          await penpot.openPage(other)
+          return 'I drew nothing'
+        }
+        return 'report'
+      },
+    })
+    expect(penpot.currentPage.id).not.toBe(first)
+    expect(sent.find((m) => m.payload.removeEmpty)).toBeDefined()
+    expect(r.message).toBe('1 of 3 screens built. 2 failed. 2 empty boards were left on the page.')
+    expect(r.payload.screens.map((x) => x.status)).toEqual(['done', 'failed', 'failed'])
+    expect(r.payload.screens[1]).toMatchObject({ reason: 'Nothing was drawn inside its board.', boardId: expect.any(String) })
+    expect(r.payload.emptyBoardsRemoved).toBe(0)
+  })
+
+  it('AC-16: when the removal times out and the boards cannot be read, no screen is called done', async () => {
     const r = await run({ style: 's', screens: screens(2) }, {
       runDrawer: drawing,
-      send: async (type, payload) => (payload.removeEmpty ? { success: false, message: 'other page' } : send(type, payload)),
+      send: async (type, payload) => {
+        if (payload.removeEmpty || type === ClientQueryType.GET_FILE_TREE) {
+          return { success: false, message: 'The plugin did not answer in time.' }
+        }
+        return send(type, payload)
+      },
     })
-    expect(r.payload.emptyBoardsLeft).toBe(true)
-    expect(sent.length).toBeGreaterThan(0)
+    expect(r.success).toBe(false)
+    for (const x of r.payload.screens) {
+      expect(x).toMatchObject({ status: 'failed', reason: 'Could not be checked: The plugin did not answer in time.', boardId: expect.any(String) })
+    }
+    expect(child(0).state).toBe('error')
+  })
+
+  it('AC-16: when only the removal times out, a drawn screen stays done', async () => {
+    const r = await run({ style: 's', screens: screens(2) }, {
+      runDrawer: drawing,
+      send: async (type, payload) => (payload.removeEmpty ? { success: false, message: 'timeout' } : gated(type, payload)),
+    })
+    expect(r.message).toBe('2 of 2 screens built.')
+  })
+
+  it('AC-16: a board whose layers were cut off by the time limit, or that is missing, cannot be checked', async () => {
+    const r = await run({ style: 's', screens: screens(2) }, {
+      runDrawer: drawing,
+      send: async (type, payload) => {
+        if (payload.removeEmpty) return { success: false, message: 'refused' }
+        if (type !== ClientQueryType.GET_FILE_TREE) return send(type, payload)
+        const boards = Array.from(penpot.currentPage.root.children)
+        return { success: true, payload: { pages: [{ id: penpot.currentPage.id, children: [{ id: boards[0].id, children: [], childrenTruncated: true }] }] } }
+      },
+    })
+    expect(r.payload.screens.map((x) => x.reason)).toEqual(Array(2).fill('Could not be checked: the board was not read.'))
+  })
+
+  it('AC-16: a Drawer that ends in AbortError without a Stop has failed', async () => {
+    const r = await run({ style: 's', screens: screens(2) }, {
+      runDrawer: async () => { throw Object.assign(new Error('the connection was aborted'), { name: 'AbortError' }) },
+    })
+    expect(r.payload.screens.map((x) => [x.status, x.reason])).toEqual(Array(2).fill(['failed', 'the connection was aborted']))
   })
 
   it('AC-16: the removal names the page of the boards', async () => {

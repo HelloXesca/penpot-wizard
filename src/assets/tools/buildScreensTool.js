@@ -90,12 +90,28 @@ async function drawScreen({ screen, board, childId, others, style, page, chain, 
     })
     return isStopped() ? { status: 'stopped' } : { status: 'done', report }
   } catch (error) {
-    if (isStopped() || error?.name === 'AbortError') return { status: 'stopped' }
+    if (isStopped()) return { status: 'stopped' }
     return { status: 'failed', reason: String(error?.message ?? error).slice(0, REASON_CHARS) }
   } finally {
     own.abort()
     signal?.removeEventListener('abort', abort)
   }
+}
+
+/**
+ * How many layers each of the boards holds, read without opening its page (GET_FILE_TREE, SRS-19: read only):
+ * a number, or null when it could not be read. `why` says why.
+ */
+async function countLayers(ask, pageId, ids) {
+  const reply = await ask(ClientQueryType.GET_FILE_TREE, { maxDepth: 1, maxNodes: 5000, readBudgetMs: 8000 })
+  const top = reply.success ? reply.payload?.pages?.find((p) => p.id === pageId)?.children ?? [] : []
+  const counts = ids.map((id) => {
+    const node = top.find((n) => n.id === id)
+    if (!node) return null
+    // cut off without a count: the time ran out before the board was read
+    return node.childrenTruncated ? node.childCount ?? null : node.children?.length ?? 0
+  })
+  return { counts, why: reply.success ? 'the board was not read.' : reply.message }
 }
 
 /**
@@ -170,12 +186,20 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
     pageId: page.pageId, removeEmpty: true, shapeIds: boards.map((b) => b.id),
   }))
   const removed = new Set(cleared.success ? cleared.payload?.removed : [])
+  // Not removed (another page is open, or no answer): a board still has to show that something is on it
+  const read = cleared.success
+    ? undefined
+    : await queue(() => countLayers(ask, page.pageId, boards.map((b) => b.id)))
 
   const final = []
+  let emptyBoardsLeft = 0
   for (const [i, screen] of screens.entries()) {
     const gone = removed.has(boards[i].id)
+    const layers = read?.counts[i]
     let { status, reason, report } = results[i]
-    if (gone && status === 'done') { status = 'failed'; reason = EMPTY_REASON }
+    if (layers === 0) emptyBoardsLeft += 1
+    if (status === 'done' && (gone || layers === 0)) { status = 'failed'; reason = EMPTY_REASON }
+    else if (status === 'done' && layers === null) { status = 'failed'; reason = `Could not be checked: ${read.why}` }
     let layout = null
     if (!gone && !isStopped()) {
       const checked = await ask(ClientQueryType.CHECK_LAYOUT, { shapeId: boards[i].id })
@@ -187,9 +211,7 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
     closeChild(children[i], { status, boardId, layout, reason, report })
   }
 
-  return summaryOf(final, {
-    userStopped: isStopped(), emptyBoardsRemoved: removed.size, emptyBoardsLeft: !cleared.success,
-  })
+  return summaryOf(final, { userStopped: isStopped(), emptyBoardsRemoved: removed.size, emptyBoardsLeft })
 }
 
 export const buildScreensTool = {

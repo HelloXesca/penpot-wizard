@@ -56,7 +56,7 @@ const BUILD_MUTANTS = [
   },
   { guard: 'G_CLEAN', inv: 'inv_clean', file: BOARDS, from: '!removeCreated(board).shapeId', to: 'false' },
   { guard: 'G_KEEP', inv: 'inv_keep', file: BOARDS, from: '!board.children?.length && ', to: '' },
-  { guard: 'G_DRAWN', inv: 'inv_done_drawn', file: TOOL, from: "if (gone && status === 'done')", to: 'if (false)' },
+  { guard: 'G_DRAWN', inv: 'inv_done_drawn', file: TOOL, from: "if (status === 'done' && (gone || layers === 0))", to: 'if (false)' },
 ]
 
 const SUITES = [
