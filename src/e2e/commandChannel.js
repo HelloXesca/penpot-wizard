@@ -11,6 +11,7 @@
 //     | run-srs23-lib-writer: SRS-23 measurements; run-srs23-search: project search (step 2); run-srs23-index: the index (step 3). Not part of run-all. The person checks need no reply:
 //     they show the instruction (progress.say) and watch the file. Start LIB-watch and LIB-writer with the
 //     panel buttons: every open E2E tab polls the same command, so both tabs would run it.
+//   run-srs23-comments | run-srs23-comments-person: SRS-23 step 4, the comments in Penpot
 //   run-srs23-scale args { check: 'SCALE-...', target? }: SRS-23 step 4 sizes, one check per command
 //   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level? }
 //     SRS-34 speed run: { speed: 'A'|'B'|'C'|'D', clean?: true, level?, ... }; prompt and agentId are fixed
@@ -62,6 +63,8 @@ export const GROUP_ACTIONS = {
   'run-srs23-search': ['srs23-search'],
   'run-srs23-index': ['srs23-index'],
   'run-srs23-scale': ['srs23-scale'],
+  'run-srs23-comments': ['srs23-comments'],
+  'run-srs23-comments-person': ['srs23-comments-person'],
 };
 
 const slim = (r) => ({ id: r.id, ac: r.ac, name: r.name, status: r.status, ms: r.ms, detail: r.detail });

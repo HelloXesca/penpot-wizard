@@ -202,10 +202,10 @@ describe('SRS-23 FR-2.8: library records', () => {
   })
 })
 
-describe('SRS-23: parts that are not built leave step 3 as it was', () => {
-  it('SRS-23 FR-1.10 the live reader has the file record only, and no library check', () => {
+describe('SRS-23: parts that are not built are not asked for', () => {
+  it('SRS-23 FR-1.10 the live reader has the records of the built parts, and no library check', () => {
     const reader = createLiveReader({ send: async () => ({}) })
-    expect(reader.refs().map((r) => r.key)).toEqual(['project'])
+    expect(reader.refs().map((r) => r.key)).toEqual(['project', 'project#comments'])
     expect(reader.check).toBeUndefined()
   })
 })

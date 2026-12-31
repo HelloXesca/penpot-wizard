@@ -233,6 +233,10 @@ export function createProjectIndex({
         r.building = false;
         r.tries = 0;
         r.firstBuildMs ??= now() - started;
+        if (!r.dirty) {
+          delete r.late;
+          clearTimer(r.lateTimer);
+        }
         if (r.touched) schedule(r);
         emit();
       },
@@ -355,9 +359,18 @@ export function createProjectIndex({
     start();
     refreshLists();
     // C: comments have no signal of their own, so each turn reads them again, without the debounce.
-    if (records.has(COMMENTS) && canRead()) {
+    const comments = records.get(COMMENTS);
+    if (comments) {
+      delete comments.late;
       markDirty(COMMENTS);
       updateStart(COMMENTS);
+      // FR-2.10: past the limit they count as out of date; the read goes on.
+      clearTimer(comments.lateTimer);
+      comments.lateTimer = setTimer(() => {
+        if (records.get(COMMENTS) !== comments || !comments.dirty) return;
+        comments.late = true;
+        emit();
+      }, limits.commentsMs);
     }
     // A: every library is unchecked from here; the check starts and the turn waits at most checkMs.
     return Promise.resolve();

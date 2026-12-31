@@ -333,9 +333,10 @@ describe('SRS-23 FR-3.3: an empty design folder', () => {
 
 describe('SRS-23 FR-2.4: a write that never ends', () => {
   it.each([
-    ['a tool write', TOOL_WRITE_MAX_MS, (hold) => runGated('X', {}, hold, { pageWrite: true, undo: true })],
-    ['a script run', SCRIPT_WRITE_MAX_MS, (hold) => markScriptWrite('SCRIPT_RUN', hold)],
-  ])('SRS-23 FR-2.4 %s is not counted after its longest time, and its late end still marks', async (_name, max, start) => {
+    ['a tool write', TOOL_WRITE_MAX_MS, (hold) => runGated('X', {}, hold, { pageWrite: true, undo: true }), 1],
+    // a script run also tells that comments may have changed
+    ['a script run', SCRIPT_WRITE_MAX_MS, (hold) => markScriptWrite('SCRIPT_RUN', hold), 2],
+  ])('SRS-23 FR-2.4 %s is not counted after its longest time, and its late end still marks', async (_name, max, start, messages) => {
     const { told } = fakePlugin()
     const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
     let end
@@ -348,7 +349,7 @@ describe('SRS-23 FR-2.4: a write that never ends', () => {
     told.mockClear()
     end()
     await running
-    expect(told).toHaveBeenCalledTimes(1)
+    expect(told).toHaveBeenCalledTimes(messages)
     clock.mockRestore()
   })
 

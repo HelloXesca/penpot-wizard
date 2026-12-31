@@ -40,6 +40,18 @@ export function noteProjectWrite(lists = false) {
   }
 }
 
+/**
+ * FR-2.10: a comment was written, or may have been. Every such message is sent: it marks the comments
+ * only, and has no part in the one-message rule of the file. It never throws.
+ */
+export function noteCommentWrite() {
+  try {
+    notify?.(false, true);
+  } catch {
+    // the panel cannot be told now: the next turn reads the comments again
+  }
+}
+
 /** @returns the write, to give to endProjectWrite */
 export function beginProjectWrite(maxMs = TOOL_WRITE_MAX_MS) {
   const write = { start: Date.now(), maxMs };
@@ -68,7 +80,11 @@ export async function markScriptWrite(type, handle) {
   try {
     return await handle();
   } finally {
-    if (run) endProjectWrite(write);
+    if (run) {
+      endProjectWrite(write);
+      // A script may write comments through the raw API.
+      noteCommentWrite();
+    }
     if (mark) noteProjectWrite();
   }
 }

@@ -57,7 +57,7 @@ describe('SRS-23 step 3: the live reader', () => {
       return payload.only ? { success: true, payload: { file: { revn: 7 } } } : fileReply
     })
     const reader = createLiveReader({ send })
-    expect(reader.refs()).toEqual([{ key: 'project', kind: 'file', id: '', name: '' }])
+    expect(reader.refs().map((r) => r.key)).toEqual(['project', 'project#comments'])
     expect(await reader.read(reader.refs()[0])).toMatchObject({ key: 'project', revn: 7 })
     expect(await reader.revn()).toEqual({ revn: 7, id: undefined })
     expect(await reader.lists()).toEqual({ connected: [{ id: 'a', name: 'A' }], notConnected: [{ id: 'b', name: 'B' }] })
