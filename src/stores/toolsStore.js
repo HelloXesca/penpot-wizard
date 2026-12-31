@@ -5,6 +5,7 @@ import { AGENT_TOOL_IDS } from '@/assets/tools/agentsTools';
 import { SKILL_TOOL_IDS, currentToolId } from '@/skills/toolIds';
 import { withApproval } from './approvalStore';
 import { withCreateCheck } from '@/projectSearch/createGuard';
+import { withHomeNote, withPageReturn } from './dsToolHooks';
 import { BUILD_SCREENS_ID } from '@/utils/screenBuild';
 
 let toolsInitialized = false;
@@ -50,7 +51,9 @@ const initializeTool = async (toolDef) => {
     inputSchema: toolDef.inputSchema,
     // PYA VULN-004: destructive tools wait for the user's approval in the chat.
     // SRS-23 FR-2.12: creating tools ask first after a search that was partial for indexing.
-    execute: withApproval(toolDef.id, withCreateCheck(toolDef.id, toolDef.function)),
+    // SRS-25 FR-1.6: the note about a component outside the home, and the page of the user.
+    execute: withApproval(toolDef.id, withCreateCheck(toolDef.id,
+      withPageReturn(toolDef.id, withHomeNote(toolDef.id, toolDef.function)))),
     // Optional: what the model sees (e.g. render-preview sends an image, the chat keeps the JSON).
     ...(toolDef.toModelOutput ? { toModelOutput: toolDef.toModelOutput } : {}),
     // OpenAI Responses API: an unset `strict` means strict-mode schemas, which return empty/500 responses with large tool sets.

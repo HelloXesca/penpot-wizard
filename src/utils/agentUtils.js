@@ -8,6 +8,7 @@ import { withSelectionBlock } from '@/utils/selectionContext';
 import { appendTurnContext } from '@/utils/turnContext';
 import { pageBlockFor } from '@/utils/pageSummary';
 import { UsageRecorder } from '@/utils/usageRecorder';
+import { returnToUserPage } from '@/stores/dsToolHooks';
 
 /**
  * Consumes the agent stream and returns the accumulated text.
@@ -112,14 +113,18 @@ export async function queryAgent({
 
   // SRS-14 FR-5.1: the sub-agent's calls count for the sub-agent.
   const usage = new UsageRecorder({ agentId: id, modelId });
-  if (parentToolCallId) {
-    const streamHandler = new StreamHandler(stream.fullStream, parentToolCallId, usage);
-    const text = await streamHandler.handleStream();
-    if (failOnStreamError && streamHandler.streamError) throw new Error(streamHandler.streamError);
-    return text;
+  try {
+    if (parentToolCallId) {
+      const streamHandler = new StreamHandler(stream.fullStream, parentToolCallId, usage);
+      const text = await streamHandler.handleStream();
+      if (failOnStreamError && streamHandler.streamError) throw new Error(streamHandler.streamError);
+      return text;
+    }
+    return await consumeStreamToText(stream.fullStream, usage);
+  } finally {
+    // SRS-25 FR-1.6: after a build on another page the user is back on theirs, also after Stop.
+    await returnToUserPage(id);
   }
-
-  return consumeStreamToText(stream.fullStream, usage);
 }
 
 /**

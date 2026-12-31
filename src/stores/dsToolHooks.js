@@ -1,0 +1,104 @@
+// SRS-25 FR-1.6: what the panel adds around two kinds of agent tool call. A component created outside the
+// home is told to the agent, and the user gets their page back after a build of the Component Builder.
+import { ClientQueryType, PluginMessageType } from '@/types/types';
+import { sendMessageToPlugin } from '@/utils/pluginUtils';
+import { isFromPluginHost } from '@/utils/messageSource';
+import { inHome } from '@/utils/dsHome';
+import { readHome } from './dsHomeStore';
+
+export const OUTSIDE_HOME = 'This component is outside the home. Do not move it. Tell the user.';
+export const BUILDER_ID = 'component-builder';
+const CREATES = ['create-component', 'convert-to-component'];
+
+let transport = null;
+/** The builder's run: { before, expected, own: Set, during: ?string[], moved }, or null when it opened no page. */
+let visit = null;
+
+const send = (type, payload) => (transport ?? sendMessageToPlugin)(type, { ...payload, fromPanel: true });
+const read = async (payload) => {
+  const res = await send(ClientQueryType.READ_DS, payload);
+  return res?.success && !res.payload?.pluginUnavailable ? res.payload : null;
+};
+const agentOf = (options) => options?.experimental_context?.delegationChain?.at(-1) ?? null;
+
+export function withHomeNote(toolId, fn) {
+  if (!CREATES.includes(toolId)) return fn;
+  return async (input, options) => {
+    const result = await fn(input, options);
+    if (!result?.success || result.payload?.pluginUnavailable) return result;
+    try {
+      const where = await read({ part: 'where', id: input.shapeIds[0] });
+      const state = await readHome();
+      if (!where?.pageId || state.status !== 'ready') return result;
+      if (inHome({ top: { id: where.top?.id, pageId: where.pageId } }, state.home)) return result;
+      return { ...result, message: `${result.message} ${OUTSIDE_HOME}`, payload: { ...result.payload, outsideHome: true } };
+    } catch {
+      return result; // the check never changes what the creation did
+    }
+  };
+}
+
+const opens = (toolId, input) => toolId === 'open-page' || (toolId === 'create-page' && !!input?.open);
+
+export function withPageReturn(toolId, fn) {
+  if (toolId !== 'open-page' && toolId !== 'create-page') return fn;
+  return async (input, options) => {
+    if (agentOf(options) !== BUILDER_ID || !opens(toolId, input)) return fn(input, options);
+    if (!visit) {
+      const before = (await read({ part: 'home' }).catch(() => null))?.openPageId;
+      if (before) visit = { before, expected: before, own: new Set([before]), during: null, moved: false };
+    }
+    const run = visit;
+    if (!run) return fn(input, options);
+    run.during = [];
+    if (input.pageId) run.own.add(input.pageId);
+    let result;
+    try {
+      result = await fn(input, options);
+      return result;
+    } finally {
+      const opened = result?.success ? result.payload?.pageId ?? input.pageId : null;
+      if (opened) {
+        run.expected = opened;
+        run.own.add(opened);
+      }
+      // the change of page our own call makes can arrive while it runs
+      run.moved ||= run.during.some((id) => !run.own.has(id));
+      run.during = null;
+    }
+  };
+}
+
+/** Ends the run of an agent: the Component Builder's user goes back to their page, unless they moved. */
+export async function returnToUserPage(agentId) {
+  if (agentId !== BUILDER_ID || !visit) return;
+  const { before, expected, moved } = visit;
+  visit = null;
+  if (moved || before === expected) return;
+  try {
+    const now = await read({ part: 'home' });
+    if (now?.openPageId !== expected || !now.pages.some((p) => p.id === before)) return;
+    await send(ClientQueryType.OPEN_PAGE, { pageId: before });
+  } catch {
+    // the user stays where the build ended
+  }
+}
+
+function onMessage(event) {
+  if (!visit || !isFromPluginHost(event)) return; // PYA VULN-010
+  const { type, payload } = event.data ?? {};
+  if (type !== PluginMessageType.PAGE_CHANGE) return;
+  if (visit.during) visit.during.push(payload?.pageId);
+  else if (payload?.pageId !== visit.expected) visit.moved = true;
+}
+
+if (typeof window !== 'undefined') window.addEventListener('message', onMessage);
+
+export function __setDsHooksTransport(fn) {
+  transport = fn;
+}
+
+export function resetDsToolHooksForTests() {
+  transport = null;
+  visit = null;
+}

@@ -1,0 +1,132 @@
+// SRS-25 FR-1.6: the note about a component outside the home, and the way back to the user's page.
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import {
+  withHomeNote, withPageReturn, returnToUserPage, __setDsHooksTransport, resetDsToolHooksForTests, OUTSIDE_HOME,
+} from '../dsToolHooks.js'
+import { __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
+import { dispatchClientQuery } from '../../plugin/dispatch.js'
+import { ClientQueryType as T, PluginMessageType } from '../../types/types.js'
+import { buildFile, names } from '../../utils/__tests__/dsHomeFixtures.js'
+
+let b
+let sent
+const builder = { experimental_context: { delegationChain: ['penpot-wizard', 'component-builder'] } }
+const other = { experimental_context: { delegationChain: ['penpot-wizard'] } }
+const send = async (type, payload) => { sent.push({ type, payload }); return dispatchClientQuery(type, payload) }
+const changePage = (pageId) => window.dispatchEvent(new MessageEvent('message', { data: { type: PluginMessageType.PAGE_CHANGE, payload: { pageId } } }))
+const settle = () => new Promise((r) => setTimeout(r))
+/** The open-page tool as the plugin does it: the page changes and says so while the call runs. */
+const openPage = withPageReturn('open-page', async ({ pageId }) => {
+  b.f.setActivePage(pageId)
+  changePage(pageId)
+  await settle()
+  return { success: true, message: 'open', payload: { pageId } }
+})
+const opened = () => sent.filter((s) => s.type === T.OPEN_PAGE).map((s) => s.payload.pageId)
+
+beforeEach(() => {
+  resetDsHomeStoreForTests()
+  resetDsToolHooksForTests()
+  b = buildFile([
+    { name: 'Page 1', boards: [{ name: 'Screen', units: ['Card'], other: 1 }] },
+    { name: 'Design system', boards: [{ name: 'COMPONENTS', units: names('Button', 1) }] },
+    { name: 'Third' },
+  ])
+  globalThis.penpot = b.f.penpot
+  sent = []
+  __setDsHooksTransport(send)
+  __setDsHomeTransport(send)
+})
+afterEach(() => { resetDsHomeStoreForTests(); resetDsToolHooksForTests(); delete globalThis.penpot })
+
+describe('the note about a component outside the home', () => {
+  const made = { success: true, message: 'Component created.', payload: { componentId: 'c' } }
+  const create = (toolId = 'create-component', result = made) => withHomeNote(toolId, async () => result)
+
+  it('AC-4 (FR-1.6): a component created in a screen gets the sentence, one created in the home does not', async () => {
+    for (const id of ['create-component', 'convert-to-component']) {
+      const out = await create(id)({ shapeIds: [b.ids.Card] }, other)
+      expect(out.message).toBe(`Component created. ${OUTSIDE_HOME}`)
+      expect(out.payload).toEqual({ componentId: 'c', outsideHome: true })
+    }
+    expect(OUTSIDE_HOME).toBe('This component is outside the home. Do not move it. Tell the user.')
+    expect(await create()({ shapeIds: [b.ids['Button / 1']] }, other)).toBe(made)
+  })
+
+  it('AC-4: the creation is never blocked, also when the check fails', async () => {
+    __setDsHooksTransport(async () => { throw new Error('gone') })
+    expect(await create()({ shapeIds: [b.ids.Card] })).toBe(made)
+    __setDsHooksTransport(send)
+    resetDsHomeStoreForTests()
+    __setDsHomeTransport(async () => ({ success: false }))
+    expect(await create()({ shapeIds: [b.ids.Card] })).toBe(made)
+    const failedResult = { success: false, message: 'no', payload: {} }
+    expect(await create('create-component', failedResult)({ shapeIds: ['x'] })).toBe(failedResult)
+  })
+
+  it('FR-1.6: other tools are left as they are', () => {
+    const fn = async () => made
+    expect(withHomeNote('modify-shape', fn)).toBe(fn)
+    expect(withPageReturn('modify-shape', fn)).toBe(fn)
+  })
+})
+
+describe('the way back to the user\'s page', () => {
+  const build = async (options = builder) => openPage({ pageId: b.pageIds[1] }, options)
+
+  it('AC-4: after a build on another page the user is back on their page', async () => {
+    await build()
+    await returnToUserPage('component-builder')
+    expect(opened()).toEqual([b.pageIds[0]])
+    expect(b.f.activePageId()).toBe(b.pageIds[0])
+    await returnToUserPage('component-builder')
+    expect(opened()).toHaveLength(1)
+  })
+
+  it('AC-4: a new page that is created and opened is left the same way', async () => {
+    let id
+    const createPage = withPageReturn('create-page', async () => {
+      id = b.f.penpot.createPage().id
+      b.f.setActivePage(id)
+      changePage(id)
+      await settle()
+      return { success: true, payload: { pageId: id } }
+    })
+    await createPage({ name: 'Design system', open: true }, builder)
+    await returnToUserPage('component-builder')
+    expect(opened()).toEqual([b.pageIds[0]])
+  })
+
+  it('AC-4: a user who opened a third page meanwhile is left there', async () => {
+    await build()
+    b.f.setActivePage(b.pageIds[2])
+    changePage(b.pageIds[2])
+    await settle()
+    await returnToUserPage('component-builder')
+    expect(opened()).toEqual([])
+    expect(b.f.activePageId()).toBe(b.pageIds[2])
+  })
+
+  it('AC-4: a user who changed page and came back is left alone too', async () => {
+    await build()
+    changePage(b.pageIds[2])
+    changePage(b.pageIds[1])
+    await settle()
+    await returnToUserPage('component-builder')
+    expect(opened()).toEqual([])
+  })
+
+  it('AC-4: open-page by another agent returns nobody', async () => {
+    await build(other)
+    await returnToUserPage('component-builder')
+    await returnToUserPage('penpot-wizard')
+    expect(opened()).toEqual([])
+    expect(sent).toEqual([])
+  })
+
+  it('AC-4: a build on the open page opens nothing', async () => {
+    await openPage({ pageId: b.pageIds[0] }, builder)
+    await returnToUserPage('component-builder')
+    expect(opened()).toEqual([])
+  })
+})
