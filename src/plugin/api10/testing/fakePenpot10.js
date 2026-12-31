@@ -145,7 +145,7 @@ export function createFakePenpot10(options = {}) {
       get bounds() { return { x: rec.x, y: rec.y, width: rec.width, height: rec.height }; },
       get interactions() { return rec.interactions.map((i) => interactionView(rec, i)); },
       get rulerGuides() { return [...rec.rulerGuides]; },
-      get tokens() { return {}; },
+      get tokens() { return { ...(rec.tokens ?? {}) }; },
       // a test makes a layout board with record(id).flex = {}
       get flex() { return layoutView(rec, 'flex'); },
       get grid() { return layoutView(rec, 'grid'); },

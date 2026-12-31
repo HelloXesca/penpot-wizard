@@ -23,7 +23,7 @@ describe('SRS-15 AC-1 runLint (plugin reads, panel lints)', () => {
     globalThis.penpot = fake.penpot
     const r = await runLint({ requestId: 'r1' }, { send })
     expect(Object.keys(r).sort()).toEqual([
-      'checked', 'dropped', 'findings', 'layout', 'message', 'ms', 'msRead', 'msRules', 'msWait', 'requestId', 'rules', 'scope', 'scopeLabel', 'skipped', 'truncated', 'truncatedReason', 'units',
+      'checked', 'dropped', 'findings', 'layout', 'message', 'ms', 'msRead', 'msRules', 'msWait', 'requestId', 'reuse', 'rules', 'scope', 'scopeLabel', 'skipped', 'truncated', 'truncatedReason', 'units',
     ])
     expect(r).toMatchObject({ requestId: 'r1', scopeLabel: 'On page "Page"', layout: 'ok', rules: DEFAULT_RULE_IDS })
     expect(r.message).toMatch(/^\d+ warnings? and \d+ hints? on page "Page" \(\d+ shapes checked\)\.$/)

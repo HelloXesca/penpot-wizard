@@ -229,7 +229,7 @@ describe('SRS-17 FR-1.1 registration', () => {
   })
   it('SRS-28 AC-8 FR-1.1: Q-11 and Q-12 are warnings after Q-10, on by default, and ask for strokes and shadows', () => {
     const at = (id) => RULE_IDS.indexOf(id)
-    expect([at('Q-11'), at('Q-12'), at('B-10T')]).toEqual([at('Q-10') + 1, at('Q-10') + 2, at('Q-10') + 3])
+    expect([at('Q-11'), at('Q-12'), at('B-10T')]).toEqual([at('Q-10') + 1, at('Q-10') + 2, at('Q-10') + 4])
     for (const id of ['Q-11', 'Q-12']) {
       expect(RULES.find((r) => r.id === id).levels).toEqual(['warning'])
       expect(DEFAULT_RULE_IDS).toContain(id)
@@ -268,7 +268,7 @@ describe('SRS-17 FR-1.1 registration', () => {
       const json = JSON.stringify(f)
       for (const n of f.message.replace(/"[^"]*"/g, '').match(/\d+(\.\d+)?/g) ?? []) expect(json, `${f.rule}: ${n}`).toContain(n)
     }
-    expect(Object.keys(r.skipped).sort()).toEqual(['contrastCap', 'contrastUnknown', 'depth', 'hidden', 'invalid', 'mixed', 'rotated', 'textUnknown', 'tiny', 'tooManyChildren', 'transparent'].sort())
+    expect(Object.keys(r.skipped).sort()).toEqual(['contrastCap', 'contrastUnknown', 'depth', 'hidden', 'invalid', 'mixed', 'reuseNotChecked', 'rotated', 'textUnknown', 'tiny', 'tooManyChildren', 'transparent'].sort())
   })
   it('SRS-17 FR-12.4: a Q-5 finding on a text is stale while the layout is pending', () => {
     const tree = scr([text('t1', 16, 100, 100, 20), rect('b', 16, 124, 100, 40)])
@@ -284,8 +284,8 @@ describe('SRS-17 FR-1.1 registration', () => {
   })
   it('SRS-17 FR-12.1: the rule table and the registry agree', () => {
     for (const r of BEAUTY_RULES) {
-      expect(['beauty', 'quality']).toContain(r.group)
-      expect(r.id.startsWith(r.group === 'quality' ? 'Q-' : 'B-'), r.id).toBe(true)
+      expect(['beauty', 'quality', 'reuse']).toContain(r.group)
+      expect(r.id.startsWith({ quality: 'Q-', reuse: 'R-', beauty: 'B-' }[r.group]), r.id).toBe(true)
     }
     const tableQ = BEAUTY_RULES.filter((r) => r.group === 'quality')
     expect(tableQ.map((r) => r.id)).toEqual(RULE_IDS.filter((id) => id.startsWith('Q-')))

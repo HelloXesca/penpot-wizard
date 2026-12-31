@@ -24,6 +24,8 @@ export const PluginMessageType = {
 export const ClientQueryType = {
   // SRS-10: one query type per new tool (FR-1.1)
   ...API10_QUERY_TYPES,
+  CHECK_FIX: 'CHECK_FIX', // SRS-26 FR-3: the fix buttons of the panel, never a tool
+  APPLY_FIX: 'APPLY_FIX',
   GET_USER_DATA: 'GET_USER_DATA',
   GET_CURRENT_PAGE: 'GET_CURRENT_PAGE',
   GET_SELECTED_SHAPES: 'GET_SELECTED_SHAPES',

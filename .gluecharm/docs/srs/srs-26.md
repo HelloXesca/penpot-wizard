@@ -3,7 +3,7 @@
 **Document ID:** SRS-26
 **Title:** Find designs that do not reuse what the project already has, warn the user and the agent, and fix them from the finding
 **Version:** 0.4
-**Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). Part 1 of §11 (agents, FR-6.1 to FR-6.5, and the existing route of FR-6.6) is built (pull request into `develop`, 31 December 2026); the other parts are not. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.1): colour links and replacements can have a button, with the conditions listed there. The requirements were not changed.
+**Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). Part 1 of §11 (agents, FR-6.1 to FR-6.5, and the existing route of FR-6.6) is built (pull request into `develop`, 31 December 2026), and part 3 (the fix action contract, R-1 and `link-colour`) on `feat/srs26-part3-contract`; the other parts are not. Part 3 was tried in Penpot on 31 December 2026. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.1): colour links and replacements can have a button, with the conditions listed there. What the trials showed to be wrong is corrected in FR-3.6, FR-3.8, FR-3.9 and FR-5.1 (see below). These corrections follow the trial and were made in the unattended run of 31 December 2026; the product owner has not read the new wording yet.
 **Last updated:** 2026-12-31
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (rules, finding fields, fix actions, agent instructions); website (rule pages, SRS-20 FR-13)
@@ -19,6 +19,15 @@
 **Note on the number:** this document was SRS-24 until 28 December 2026. SRS-24 is now only "Clear findings". Older commits that say "SRS-24 reuse guardrails" mean this document.
 **Used by:** SRS-25 (building and caring for the design system) uses the fix action contract, §5.1, as "SRS-26 FR-3"
 **Source:** [`docs/penpot-research/researchdesigner.md`](../../../docs/penpot-research/researchdesigner.md), Proposal 2
+
+### Changes after the trials of 30 December 2026
+
+The trials in Penpot (§7.1) showed that some of the text was not true. The requirements were corrected where they stand, marked (corrected after the trials of 30 December); their intent is the same. What they said before:
+
+- **FR-3.6** did not say which fixes wait. A colour link does not; a token link does, because it cannot be read back in the same step.
+- **FR-3.8** said a click that changes nothing adds no undo step. A kind that waits leaves one empty step.
+- **FR-3.9** did not except a grid parent with no free cell, where the order "place first, remove last" cannot be kept.
+- **FR-5.1** said a token is applied to the whole fill and that the fix is lossy only for a layer with several fills or a theme. A token is written to the first fill only, sets it to 100% opacity, is removed when applied again and cannot be read back at once, so it has no button yet.
 
 ### Changes from version 0.2
 
@@ -150,9 +159,10 @@ FR numbers are stable ids. The contract comes first because SRS-25 builds on it.
 - **FR-3.6 Check again before writing.** On the click, the plugin reads every target again and compares it with `expects`, and checks that the asset still exists with the same value. This and the write run in one go, with no waiting in between, so no other edit can slip in. A target that changed or is gone is skipped, never forced.
   - **If a kind must wait,** for example until Penpot has laid out a new instance (U-8), it checks every target, the asset and FR-3.7 again after the wait and before it removes or overwrites anything. On a mismatch it removes what it placed.
   - **For a lossless fix,** `expects` holds only the property it writes: its value, its library reference and its token. An unrelated text edit does not stop a colour link, and a link the user made in the meantime is never overwritten.
+  - Colour links need no wait (U-8). A token cannot be read back in the same step (U-7), so a token link counts as a kind that must wait. While an old part and its replacement are both in a flex parent, Penpot changes the old part's size and position (U-8), so after the wait these two are not compared with `expects`. (corrected after the trials of 30 December)
 - **FR-3.7 When a fix cannot run.** The button is unavailable, with the reason as its description, while an agent works ("Wait for the agent to finish"), another fix runs ("Another fix is running") or a design system move runs ("Wait for the move to finish", SRS-25). The plugin checks all three again itself and refuses. It also refuses when `pageId` is not the open page ("Open page Checkout to fix this"), and it never opens a page. The page check applies only when `pageId` is not null. An asset can be fixed only in the open file's own library. For others the reason is "This belongs to Acme DS. Open that file to change it."
-- **FR-3.8 One undo.** One click is one undo step in Penpot, bulk fixes included. A click that changes nothing adds none. A kind for which this is not shown to hold in Penpot (U-3 for layers, U-9 for assets) is not offered as a button.
-- **FR-3.9 A failure loses nothing.** Each target is fixed completely or left as it was. A fix that replaces a layer places and checks the new one first, and removes the original last. If any step fails, it removes the new one. Every write is read back (SRS-10 FR-1.8).
+- **FR-3.8 One undo.** One click is one undo step in Penpot, bulk fixes included. A click that changes nothing adds none, when the kind does not wait. A kind that waits keeps its undo block open until Penpot has laid out the page: closed earlier, Penpot adds the layout as a second step (U-3). Such a kind leaves one empty undo step when it changes nothing after the wait (U-8). (corrected after the trials of 30 December) A kind for which this is not shown to hold in Penpot (U-3 for layers, U-9 for assets) is not offered as a button.
+- **FR-3.9 A failure loses nothing.** Each target is fixed completely or left as it was. A fix that replaces a layer places and checks the new one first, and removes the original last. If any step fails, it removes the new one. Every write is read back (SRS-10 FR-1.8). In a grid parent with no free cell this order cannot be kept: the new instance pushes other layers to other cells and Penpot adds a column (U-2). Such a part has no button (FR-5.3). (corrected after the trials of 30 December)
 - **FR-3.10 Result.** The result counts each target once: fixed, skipped (changed since) or failed. Counts use the noun of the kind: "Linked 12 layers", "Renamed 3 components". It is announced and stays on the finding until the next check:
 
 | Result | Text |
@@ -274,7 +284,7 @@ FR numbers are stable ids. The contract comes first because SRS-25 builds on it.
 
 ### 5.5 The fixes (FR-5)
 
-- **FR-5.1 `link-colour` (R-1).** Sets the library reference, or the token, on that one fill or stroke. The colour, opacity and other fills stay. SRS-10 S-6 showed that this links, and that the layer then follows the library. That test was for a library colour. A token is applied to the whole fill or stroke property, not to one fill, so the fix is **lossy** when it uses a token and the layer has more than one fill (or stroke), or when a theme can switch the token's set. In all other cases it is **lossless**. When both a token and a library colour fit, the result offers the other one (FR-3.3).
+- **FR-5.1 `link-colour` (R-1).** Sets the library reference, or the token, on that one fill or stroke. The colour, opacity and other fills stay. SRS-10 S-6 showed that this links, and that the layer then follows the library. That test was for a library colour. A library colour is linked with `asFill()` and the old opacity: that one fill is linked, read back in the same step, and the other fills stay (U-7). It is **lossless**. Up to 100 layers are one undo step (U-3). A token is different (U-7): it is written to the first fill, whichever fill was meant; it sets that fill's opacity to 100%; applied to a layer that already has it, it removes it; and it cannot be read back in the same step. So a token link has **no button** until a fix can wait and check again (FR-3.6): the finding gives the reason and offers Ask the agent. When it gets a button it is lossy if the fill is not the first or is not opaque, or a theme can switch the token's set. When both a token and a library colour fit, the result offers the other one (FR-3.3). Strokes: the trial in Penpot (e2e step `link-stroke`) has not been run, so a stroke has no button yet; R-1 reports it, gives the reason and offers Ask the agent. (corrected after the trials of 30 December)
 - **FR-5.2 `use-text-style` (R-2, lossy) [Later].** Applies the typography to the whole text. The preview lists each value that changes and says the text may wrap differently. Content, colour, alignment and position stay.
 - **FR-5.3 `replace-with-component` (R-3, R-5, lossy).** Places an instance of the matched component or variant, carries over what the table says, checks it, then removes the drawn part. If it has to wait for the layout, FR-3.6 applies again after the wait.
 
@@ -356,10 +366,10 @@ R-5 needs a default of its own, because today a Hint is not sent to the agent by
 
 Build: e2e build of `e04ae24` plus the trial steps in `src/plugin/e2eTrialsProbe.js`, Penpot 2.20.2, Chrome on a Mac. Test files made for this: "E2E components A" (shared library), "E2E components B" (uses it), "E2E components 2000" (2,000 generated components of 4 layers each, shared). Undo was a real Cmd+Z on the Penpot canvas, first proved on a plain rectangle. The page was read before and after, layer by layer: id, parent, order, position, size, fills, text, interactions, component and layout values.
 
-- **U-3, links.** One Cmd+Z brought back 1, 3 (a board with an interaction, a text, a layer with two fills) and 100 linked layers, with nothing different. A script that wrote nothing added no undo step. Strokes were not tried.
+- **U-3, links.** One Cmd+Z brought back 1, 3 (a board with an interaction, a text, a layer with two fills) and 100 linked layers, with nothing different. A script that wrote nothing added no undo step. Strokes were tried on 31 December 2026: 1, 3 and 100 links took 7, 17 and 226 ms, each undone by one Cmd+Z, with width, dash, alignment and colour unchanged (a colour of this file, one stroke per layer; a connected library's colour and several strokes were not tried).
 - **U-3, replacements.** One Cmd+Z brought back 1, 2 and 20 replaced parts (10 in a flex list, 10 in a plain board) with their ids, texts and interactions. **Condition:** when the undo block closed at once, two Cmd+Z were needed, because Penpot adds its layout and text sizes as a second step. The block has to stay open until `waitForLayoutUpdate()` ends.
 - **U-7, library colour.** `asFill()` with the old opacity links that one fill, is read back in the same step, and leaves the second fill as it was.
-- **U-7, token.** `applyToken` works later: nothing could be read in the same step, and 100 layers took 0.7 s. It writes the **first** fill, whichever fill was meant. The other fill stays. It also sets the opacity to 100%, so a token link is lossy with one fill too, when that fill is not opaque. FR-5.1 does not say this yet. Applied to a layer that already has the token, it takes the token **off**. If the undo block closes at once, each layer is its own undo step. With the block held open, 100 layers were one.
+- **U-7, token.** `applyToken` works later: nothing could be read in the same step, and 100 layers took 0.7 s. It writes the **first** fill, whichever fill was meant. The other fill stays. It also sets the opacity to 100%, so a token link is lossy with one fill too, when that fill is not opaque. FR-5.1 says this now. Applied to a layer that already has the token, it takes the token **off**. If the undo block closes at once, each layer is its own undo step. With the block held open, 100 layers were one.
 - **U-8.** Colour links: re-check, write and read-back ran with no wait. Replacements: placing, texts, image fills, interactions and removal can run with no wait, but in a flex or grid parent the position and size are right only after the layout, so the check of the new one needs the wait. The path "place, wait, read again, remove the new one" worked. Two points for the build: while both are in a flex parent, the old part changes size (350 to 220 px), so size and position cannot be in `expects`; and this path leaves an empty undo step, although FR-3.8 says that a click that changes nothing adds none.
 - **U-5.** Longest time the Penpot tab was blocked: 309 and 262 ms for 100 links, 763 and 691 ms for 20 replacements of 3 layers. 100 tokens took about 700 ms. Larger components will take longer, so 20 leaves little room.
 - **U-1.** 2,000 mains with 8,000 layers, 6,000 fills and 2,000 paths, none unreadable. Four runs of 2.7, 1.7, 1.6 and 2.6 s in all. The longest step was 32 to 50 ms in three runs and 60 ms in the first run after connecting the library, on a single main. A component added to the library while this file is open is listed, but has no main and cannot be placed until the file is opened again: it must count as not compared (FR-4.6). `library.connected` also lists the open file itself, so it must be left out.
@@ -417,6 +427,22 @@ These follow from SRS-24 and were chosen while writing this version. The product
   - Not run: a component of a connected library placed by an agent, and a search that finds nothing.
 - **AC-15 (chat line and settings).** The FR-4.3 line has the right count, opens the list, and is absent when nothing is left, or "Show me" or Lint is off. Saved settings are unchanged after the update. The docs list the topics chosen in D-6. A detach finding (R-5) is a Hint and is sent to the agent. The registry and its tests hold the new rules. Covers FR-4.3, FR-7.1 to FR-7.4.
 
+### Results of part 3, 31 December 2026
+
+Tests with a fake Penpot. Tried in Penpot on 31 December 2026 (build 1b74d0b, a file with 13 components and a page of 3,764 layers): one link, Link all (12, and the first 100 of 240, longest freeze 258 ms), changes since the check, choices, ignoring, keyboard, strokes and one undo per click passed; a second fill with a gradient or an image stays as it was; a check took about 1.7 s with Reuse and 1.5 s without. An agent run with an unlinked library colour got 3 suggestions with their ids and linked all 3 (one run). **Found, not repaired in this part:** the list of libraries is only read again after a reload (a library connected or disconnected meanwhile keeps its old state; a click on such a button is refused and changes nothing), Enter pressed twice links two findings, the result text stays after a later edit by hand, counts over 300 read differently in three places. Repairs are planned in parts 4 and 6. Open: AC-11 with a screen reader, the rest of AC-12, AC-13, and the trial of token names.
+
+- **AC-2:** met for `link-colour` and a test asset kind. Not met: after a token and a library colour both fit, the result does not offer the other, because a token has no button. The finding offers the library colour instead.
+- **AC-3:** met for `link-colour`. An edit during a wait and the failures of a replacement wait for part 6.
+- **AC-5:** met.
+- **AC-6:** met.
+- **AC-7:** met for R-1. The other rules are not built.
+- **AC-8:** met for the B-9 row. The other rows wait for their rules.
+- **AC-10:** met in Page check. The Diagnosis panel is part 4.
+- **AC-14:** the line of a Reuse finding and the order of the request are met. The run with a model was not made.
+- **AC-15:** met for R-1 (registry, settings, docs). The chat line and R-5 are not built.
+
+**Known limit of FR-1.10 without the SRS-23 index:** the colours of the connected libraries are read once and kept. A library connected later, or a colour changed in one, is compared only after a click on **Check again** (also after a fix that found its asset gone or changed, and when another file is opened).
+
 ## 10. Formal verification
 
 Two models. **The life of a finding and its fix:** [`specs/quint/srs26_reuse_guardrails.qnt`](../../../specs/quint/srs26_reuse_guardrails.qnt) (Quint 0.33.0). A state machine with three layers, two library items that are themselves targets (one in the open file's library, one in a connected library), two assets and two libraries. Users, collaborators and the agent can change the design between any two steps of check, ignore, preview, click, wait, undo and giving findings to the agent.
@@ -468,6 +494,10 @@ Covered in part:
 
 ### 10.3 Checks
 
+**The model on the real code (part 3).** `src/stores/__tests__/reuseFix.model.test.js` follows the Quint model with seeded random walks on the real lint and R-1, fix store, fix handlers, ignore functions, agent filters and empty-state text, over a fake Penpot file of three layers and two library colours. Command: `npx vitest run src/stores/__tests__/reuseFix.model.test.js`. Result, 31 December 2026: passed with 300 walks of 30 steps (the default) and with `MODEL_RUNS=3000`; four sabotaged runs each broke their invariant. It covers FR-1.3, FR-3.3, FR-3.5 to FR-3.11, FR-4.4 to FR-4.6 and FR-6.6, as far as the invariants of §10.1 do. It does not follow `place`, `finish` and the wait (`G_RECHECK_WAIT`, `G_DELETE_LAST`, `G_CLEAN`, `no_leftover`: part 6) or `no_fix_in_move` (SRS-25; only the hook is tested). The lossy fix and the asset fix in it are kinds that the test registers. One difference for part 6: in the model the apply of a lossy fix compares with what the preview read, in the code with the `expects` of the finding, which is stricter for a change made before the preview. This is a bounded random check, not a proof.
+
+Run for part 3, 31 December 2026: `npm run test:formal:srs26` passed (typecheck, no violation in 20,000 traces of 30 steps, `lake build`), and `npm run test:formal:srs26:mutants` reported 21 mutants, 16 witnesses, 0 problems. The models did not change.
+
 ```
 npm run test:formal:srs26            # typecheck, then all_inv with 20,000 samples of 30 steps, then lake build
 npm run test:formal:srs26:mutants    # 21 mutants and 16 witnesses, same bounds
@@ -486,7 +516,7 @@ Bounds: 20,000 random traces of up to 30 steps, three layers, two library items,
 
 ## 11. Build order
 
-Part 1 is built; the other parts are not started. Each part follows the four-role pattern in `CLAUDE.md`.
+Parts 1 and 3 are built; the other parts are not started. Each part follows the four-role pattern in `CLAUDE.md`.
 
 **First version**
 
@@ -495,6 +525,7 @@ Part 1 is built; the other parts are not started. Each part follows the four-rol
    - **Left of FR-6, for part 3:** the line of a Reuse finding with asset id, library id and tool (FR-6.6, FR-5.6), the test "30 Reuse Warnings leave a B-4 Warning" (AC-14), and the Send default of R-5 (FR-7.1).
 2. **Spikes for links:** U-3, U-7, U-8 and U-5, for `link-colour`.
 3. **Contract and R-1:** the FR-3 code, `link-colour`, groups by asset, **Ignore on this page**, the registry (FR-7.4), the settings, the button in Page check. It builds on the merged code of SRS-24. This alone covers the most common case.
+   - **Built, 31 December 2026,** and tried in Penpot (see the results above). No button for a token (U-7); strokes have one since their trial (`STROKE_FIX` in `src/utils/fixActions.js`). Trial steps `link-stroke` and `tokens-of` are in the e2e build. Left for later parts: the six "no findings" texts of FR-4.6 are built but shown only with the Diagnosis panel (part 4), and the hook for a design system move always answers no (SRS-25). The Send default of R-5 comes with R-5.
 4. **Diagnosis panel** and the chat line (FR-4).
 5. **Spikes for components:** U-1, U-2 and U-6, then U-3, U-8 and U-5 again, for `replace-with-component`.
 6. **Components:** background reading, strong R-3, R-5, `replace-with-component`, and R-4 with **Ask the agent**. Then docs and rule pages.

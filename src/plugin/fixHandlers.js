@@ -1,0 +1,57 @@
+// SRS-26 FR-3.5 to FR-3.9: CHECK_FIX reads, APPLY_FIX writes. Only the panel sends them. The reply holds ids and codes;
+// every sentence is in the panel.
+import { ClientQueryType } from '../types/types';
+import { fail, ok, pp } from './api10/common';
+import { runCheckedWrites } from './checkedWrite';
+import { FIX_KINDS } from './fixKinds';
+import { waitForLayout } from './layoutWait';
+
+const MAX_TARGETS = 100;
+let running = false;
+let moveProbe = () => false; // SRS-25: a design system move
+
+export const setMoveProbe = (fn) => {
+  moveProbe = fn;
+};
+
+const refuse = (reason) => fail(reason, { reason });
+
+/** The first reason this payload may not be run, or null. The order is that of FR-3.7 and FR-3.6. */
+function refusal(payload, ctx, penpot) {
+  if (ctx.turn().active) return 'turn';
+  if (running) return 'busy';
+  if (moveProbe()) return 'move';
+  const { kind, pageId, targets, expects } = payload;
+  if (pageId !== null && pageId !== penpot.currentPage.id) return 'page';
+  const k = FIX_KINDS[kind];
+  const sane = k && Array.isArray(targets) && Array.isArray(expects) && expects.length === targets.length && targets.length <= MAX_TARGETS
+    && targets.every((t) => t?.type === k.target && typeof t.id === 'string') && new Set(targets.map((t) => t.id)).size === targets.length;
+  if (!sane) return 'bad';
+  if (targets.some((t) => t.type === 'asset' && t.libraryId !== penpot.library.local.id)) return 'foreign';
+  return null;
+}
+
+async function handleFix(payload, ctx, dryRun) {
+  const penpot = pp();
+  const why = refusal(payload, ctx, penpot);
+  if (why) return refuse(why);
+  const kind = FIX_KINDS[payload.kind];
+  const checked = kind.check(penpot, payload);
+  if (checked.reason) return refuse(checked.reason);
+  running = !dryRun;
+  try {
+    const result = await runCheckedWrites(penpot, kind, { ...payload, args: checked.args }, { dryRun });
+    // FR-3.4: what a kind reads now for its preview; ids and values only
+    if (dryRun && kind.preview) result.preview = kind.preview(penpot, { ...payload, args: checked.args });
+    // inside the gate's undo block, so the layout is part of the same step (U-3)
+    if (kind.hold && !dryRun) await waitForLayout(2000);
+    return ok('Fix', result);
+  } finally {
+    running = false;
+  }
+}
+
+export const fixHandlers = {
+  [ClientQueryType.CHECK_FIX]: { run: (p, ctx) => handleFix(p, ctx, true), gate: {} },
+  [ClientQueryType.APPLY_FIX]: { run: (p, ctx) => handleFix(p, ctx, false), gate: { undo: true } },
+};

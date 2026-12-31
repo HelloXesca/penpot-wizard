@@ -131,6 +131,12 @@ export const PAGE = {
   groupRange: (label, lo, hi) => `${label}: from ${lo} to ${hi}.`,
   groupSame: (label, value) => `${label}: ${value} in every place.`,
   groupFixDiffers: 'The fix differs per place. List the places to see it.',
+  // SRS-26 FR-4.2, FR-4.5
+  reuseWhat: (n, hex, asset) => `${n} layers use ${hex} but are not linked to ${asset}.`,
+  ignoreOnPage: 'Ignore on this page',
+  ignoreOnPageAsk: 'Why ignore these on this page? New ones will be hidden too.',
+  ignoredGroupRow: (asset, n) => `${asset} on this page, ${n} ${n === 1 ? 'place' : 'places'}`,
+  restoreOnPage: 'Restore on this page',
   someGone: 'Some of these places are no longer there. Showing the rest.',
   moreRows: (n) => `and ${n} more`,
 };

@@ -1,0 +1,175 @@
+// SRS-26 FR-3: the fix action contract as the panel sees it: fields, labels, result and preview texts. Pure.
+import { assetLabel } from './reuseIgnore';
+
+/** D-4.2-5: the button of a stroke waits for the trial in Penpot (e2e step `link-stroke`). */
+export const STROKE_FIX = true;
+
+/** D-4.2-1, D-4.2-5: why there is no button. */
+export const UNAVAILABLE = Object.freeze({
+  token: 'A token cannot be linked with one undo step yet.',
+  stroke: 'Linking a stroke is not tested yet.',
+});
+
+export const unavailableFor = (assetType, property, strokeFix = STROKE_FIX) => {
+  if (assetType === 'token') return UNAVAILABLE.token;
+  return property === 'stroke' && !strokeFix ? UNAVAILABLE.stroke : null;
+};
+
+/** FR-3.11: the most targets of one click. Replacements (20) come with part 6. */
+export const LIMITS = { 'link-colour': 100 };
+
+const UNDO = 'To undo, click the canvas and press Ctrl+Z (Cmd+Z on Mac).';
+
+export const KIND_TEXTS = {
+  'link-colour': {
+    verb: 'Link',
+    to: 'to',
+    progress: 'Linking…',
+    legend: 'Link to',
+    done: 'Linked',
+    noun: ['layer', 'layers'],
+    one: (a) => `Link to ${a.type === 'token' ? 'token ' : ''}${a.name}`,
+    all: (n) => `Link all ${n}`,
+    first: (m, n) => `Link the first ${m} of ${n}`,
+    args: (a) => ({ colorId: a.id, ...(a.libraryId ? { libraryId: a.libraryId } : {}) }),
+    // FR-3.4: changes, stays, lost
+    preview: (action, asset) => ({
+      changes: `Link: ${asset.value.color.toUpperCase()} to ${assetLabel(asset)}`,
+      stays: action.expects.flat().some((e) => e.property === 'stroke')
+        ? 'The colour, its opacity and the stroke width stay.'
+        : 'The colour, its opacity and the other fills stay.',
+      lost: 'Nothing is lost',
+    }),
+  },
+};
+
+/** For SRS-25 and test kinds. */
+export const registerKindTexts = (kind, texts) => {
+  KIND_TEXTS[kind] = texts;
+};
+
+const countOf = (kind, n) => `${n} ${KIND_TEXTS[kind].noun[n === 1 ? 0 : 1]}`;
+
+/** FR-3.2: the fields of a fix action. `expects` is parallel to `targets`. */
+export function actionFor(kind, { targets, pageId = null, asset = null, lossless, expects, unavailable = null, other = null, main = false, total }) {
+  if (new Set(targets.map((t) => t.type)).size > 1) throw new Error('One fix never mixes target types');
+  const count = total ?? targets.length;
+  return Object.freeze({
+    kind,
+    label: count > 1 ? (count > targets.length ? KIND_TEXTS[kind].first(targets.length, count) : KIND_TEXTS[kind].all(count)) : KIND_TEXTS[kind].one(asset),
+    targets,
+    pageId,
+    asset,
+    lossless,
+    expects,
+    unavailable,
+    ...(other ? { other } : {}),
+    ...(main ? { main } : {}),
+    ...(total ? { total } : {}),
+  });
+}
+
+const assetKey = (a) => (a ? `${a.type}:${a.libraryId}:${a.id}` : '');
+
+/** Tells two actions apart, for "this one is running". */
+export const actionId = (a) => `${a.kind}|${assetKey(a.asset)}|${a.targets.map((t) => t.id).join(',')}`;
+
+/**
+ * FR-3.11: one action for the findings of one rule, level and asset, in list order. A layer is one target, with every
+ * paint of it that the findings name. Findings without a button are left out; with none left the action says why.
+ */
+export function bulkAction(findings) {
+  const with_ = findings.filter((f) => f.action);
+  if (!with_.length) return null;
+  const first = with_[0];
+  if (with_.some((f) => f.rule !== first.rule || f.level !== first.level || assetKey(f.asset) !== assetKey(first.asset))) {
+    throw new Error('A bulk fix uses one rule, level and asset');
+  }
+  const usable = with_.filter((f) => !f.action.unavailable);
+  if (!usable.length) return first.action;
+  const byId = new Map();
+  for (const f of usable) {
+    f.action.targets.forEach((t, i) => {
+      const at = byId.get(t.id) ?? { target: t, expects: [], lossless: true, main: false };
+      at.expects.push(...f.action.expects[i]);
+      at.lossless = at.lossless && f.action.lossless;
+      at.main = at.main || !!f.action.main;
+      byId.set(t.id, at);
+    });
+  }
+  const all = [...byId.values()];
+  const limit = LIMITS[first.action.kind] ?? all.length;
+  const taken = all.slice(0, limit);
+  return actionFor(first.action.kind, {
+    targets: taken.map((x) => x.target),
+    expects: taken.map((x) => x.expects),
+    pageId: first.action.pageId,
+    asset: first.action.asset,
+    lossless: taken.every((x) => x.lossless),
+    main: taken.some((x) => x.main),
+    ...(all.length > 1 ? { total: all.length } : {}),
+  });
+}
+
+/** FR-3.3: a lossy fix, or one with several choices, opens the preview first. */
+export const needsPreview = (action) => !action.lossless || (action.asset?.choices?.length ?? 0) > 0;
+
+/** FR-3.13: the name includes the layer, asset or count. The words are the kind's; a kind may have no asset. */
+export function accessibleName(action, { layerName } = {}) {
+  const { verb, to } = KIND_TEXTS[action.kind];
+  let what = layerName || countOf(action.kind, action.targets.length);
+  if (action.total) {
+    what = action.total > action.targets.length
+      ? `the first ${action.targets.length} of ${countOf(action.kind, action.total)}`
+      : `all ${countOf(action.kind, action.total)}`;
+  }
+  return [verb, what, ...(action.asset ? [to, assetLabel(action.asset)] : [])].join(' ');
+}
+
+const REFUSALS = {
+  turn: () => 'Wait for the agent to finish',
+  busy: () => 'Another fix is running',
+  move: () => 'Wait for the move to finish',
+  page: ({ pageName }) => `Open page ${pageName} to fix this`,
+  foreign: ({ libraryName }) => `This belongs to ${libraryName}. Open that file to change it.`,
+};
+
+/** FR-3.7: why a fix cannot run. */
+export const refusalText = (code, names = {}) => REFUSALS[code]?.(names) ?? 'Nothing was changed. Check again.';
+
+const DIFFERENT = 'Nothing was changed. The design is different now. Check again.';
+
+const LOST = 'Penpot did not answer, so it is not known if the change was made. Check again.';
+
+/** FR-3.10: what one click did. `reply`: { fixed, skipped, failed, unknown? } or { reason }. `names.asset`: the one chosen. */
+export function resultText(action, reply, names = {}) {
+  const asset = names.asset ?? action.asset;
+  if (reply.reason === 'lost') return LOST;
+  if (reply.reason === 'asset-gone' && asset) return `Nothing was changed. ${asset.name} is no longer in ${asset.libraryName}.`;
+  if (reply.reason === 'asset-changed') return DIFFERENT;
+  if (reply.reason) return refusalText(reply.reason, names);
+  const { fixed = [], skipped = [], failed = [], unknown = [] } = reply;
+  const { done, noun } = KIND_TEXTS[action.kind];
+  const total = fixed.length + skipped.length + failed.length + unknown.length;
+  const unknownText = unknown.length ? `It is not known if the change was made to ${countOf(action.kind, unknown.length)}. Check again.` : '';
+  const failedText = failed.length
+    ? `Penpot did not apply the change to ${countOf(action.kind, failed.length)}. ${failed.length === 1 ? 'It is as it was' : 'They are as they were'}. You may not have edit access.`
+    : '';
+  const skippedText = skipped.length
+    ? `${skipped.length} changed since the check, so ${skipped.length === 1 ? 'it was' : 'they were'} left alone.`
+    : '';
+  if (!fixed.length) return [failedText, unknownText].filter(Boolean).join(' ') || DIFFERENT;
+  if (fixed.length === total) return `${done} ${countOf(action.kind, total)}. ${UNDO}`;
+  return [`${done} ${fixed.length} of ${total} ${noun[total === 1 ? 0 : 1]}.`, skippedText, failedText, unknownText].filter(Boolean).join(' ');
+}
+
+/** FR-3.4: the preview of a fresh CHECK_FIX reply, in the order it is shown. `choice` is the asset picked. */
+export function previewOf(action, check, choice = action.asset) {
+  return {
+    // `check.preview`: what the kind read now (values, losses), when it gives any
+    ...KIND_TEXTS[action.kind].preview(action, choice, check.preview),
+    usable: check.fixed?.length ?? 0,
+    count: countOf(action.kind, check.fixed?.length ?? 0),
+    effects: action.main ? 'This is a main component, so its copies change too.' : null,
+  };
+}

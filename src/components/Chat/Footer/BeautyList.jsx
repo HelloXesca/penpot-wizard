@@ -3,7 +3,11 @@ import { useStore } from '@nanostores/react'
 import BeautyFinding from './BeautyFinding'
 import FindingGroup from './FindingGroup'
 import BeautyUnitTree from './BeautyUnitTree'
-import { $beautyLint, $beautyView, $beautyPage, checkAgain } from '@/stores/beautyLintStore'
+import { $beautyLint, $beautyView, $beautyPage, checkAgain, restoreGroupOnPage } from '@/stores/beautyLintStore'
+import { focusAfterRemoval } from './focusAfter'
+import { $fix, clearFixResult } from '@/stores/fixStore'
+import { notComparedText } from '@/utils/reuseAssets'
+import { routeShow } from '@/utils/guardrailRouting'
 import { $isStreaming } from '@/stores/streamingMessageStore'
 import { requestDraft } from '@/stores/messageDraftStore'
 import { $guardrailsV2 } from '@/stores/settingsStore'
@@ -23,7 +27,7 @@ function Section({ title, items, mode = 'open', grouped = true }) {
   const rest = rows.slice(LIMIT).reduce((n, row) => n + row.findings.length, 0)
   return (
     <>
-      <h3 className={styles.heading}>{title} ({items.length})</h3>
+      <h3 className={styles.heading} tabIndex={-1}>{title} ({items.length})</h3>
       <ul className={styles.items}>
         {rows.slice(0, LIMIT).map(({ id, findings }) => {
           if (findings.length > 1) return <FindingGroup key={id} group={{ id, findings }} mode={mode} />
@@ -33,6 +37,28 @@ function Section({ title, items, mode = 'open', grouped = true }) {
       </ul>
       {rest > 0 && <p className={styles.note}>{PAGE.moreRows(rest)}</p>}
     </>
+  )
+}
+
+/** SRS-26 FR-4.5: one row for each "Ignore on this page" of this page. */
+function IgnoredGroups({ rows }) {
+  if (!rows.length) return null
+  const restore = (e, key) => {
+    const back = focusAfterRemoval(e.currentTarget.closest('li'))
+    restoreGroupOnPage(key)
+    back()
+  }
+  return (
+    <ul className={styles.items}>
+      {rows.map((r) => (
+        <li key={r.key} className={styles.finding} data-testid="ignored-group">
+          <span className={styles.findingText}>{PAGE.ignoredGroupRow(r.label, r.count)}</span>
+          <div className={styles.actions}>
+            <button type="button" className={styles.smallButton} aria-label={`${PAGE.restoreOnPage}: ${r.label}`} onClick={(e) => restore(e, r.key)}>{PAGE.restoreOnPage}</button>
+          </div>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -58,6 +84,7 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
   const v2 = useStore($guardrailsV2)
   const page = useStore($beautyPage)
   const box = useAiBox()
+  const fix = useStore($fix)
   const [unitSwitch, setByUnit] = useState(false)
   const result = lintWanted(v2) ? lint.result : null
   const byUnit = unitSwitch && !!result
@@ -86,7 +113,7 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
         <h2 className={styles.title}>{PAGE.heading(result?.scope.pageName || page.name)}</h2>
         {result && lint.old && <span className={styles.tag}>Old result</span>}
         {lintWanted(v2) && (
-          <button type="button" className={styles.smallButton} aria-disabled={checking} onClick={() => { if (!checking) checkAgain() }}>
+          <button type="button" className={styles.smallButton} aria-disabled={checking} onClick={() => { if (!checking) { clearFixResult(); checkAgain({ freshLibraries: true }) } }}>
             {checking ? 'Checking…' : PAGE.checkAgain}
           </button>
         )}
@@ -98,6 +125,12 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
       </div>
       {/* SRS-24 FR-11.3: what the list covers */}
       <p className={styles.note} data-testid="page-scope">{scopeText({ ...view.scope, hasResult: !!result })}</p>
+      {/* SRS-26 FR-4.6: a partial comparison is said */}
+      {result && notComparedText(result.reuse) && routeShow(v2, 'R-1', 'warning') && (
+        <p className={styles.note} data-testid="reuse-compared">{notComparedText(result.reuse)}</p>
+      )}
+      {/* SRS-26 FR-3.10: what the last fix did; always here so that it is announced */}
+      <div role="status" className={styles.note} data-testid="fix-result">{fix.result}</div>
       {result && truncated && <p className={styles.note}>{PAGE.cutHint}</p>}
       {lint.notice && <p className={styles.note} role="status">{lint.notice}</p>}
 
@@ -121,9 +154,10 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
           <Section title="Dismissed by the agent" items={view.dismissed} mode="dismissed" grouped={false} />
         </Collapsible>
       )}
-      {view.ignored.length > 0 && (
-        <Collapsible prefix={`${view.ignored.length} ignored`} label="Show ignored" hideLabel="Hide ignored">
-          <Section title="Ignored" items={view.ignored} mode="ignored" />
+      {view.ignored.length + view.ignoredGroups.length > 0 && (
+        <Collapsible prefix={`${view.ignored.length + view.ignoredGroups.length} ignored`} label="Show ignored" hideLabel="Hide ignored">
+          <IgnoredGroups rows={view.ignoredGroups} />
+          {view.ignored.length > 0 && <Section title="Ignored" items={view.ignored} mode="ignored" />}
         </Collapsible>
       )}
       {request.list.length > 0 && (

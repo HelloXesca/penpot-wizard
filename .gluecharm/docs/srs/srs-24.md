@@ -1083,6 +1083,7 @@ Draft texts, for the product owner to review. At most 90 characters each. Some r
 | Q-10 | Nested corner radii | The corner looks uneven, because the gap changes around the curve. |
 | Q-11 | Merged surfaces | People cannot see where one card ends and the next card or area begins. |
 | Q-12 | Text on the card's edge | The text looks cramped or cut off, so it is harder to read. |
+| R-1 | Colour not linked | When the library colour changes, this layer keeps the old one. |
 | J:proximity | Related items apart | People connect items with the wrong neighbour. |
 | J:structure | Unclear structure | People cannot see how the content is organised. |
 | J:pragnanz | Hard to read at a glance | People need longer to understand what the page offers. |

@@ -17,7 +17,7 @@ export const LEVELS = Object.freeze(['issue', 'warning', 'hint']);
 /** FR-3.1: the three switches of a rule level. */
 export const COLUMNS = Object.freeze(['show', 'send', 'end']);
 
-/** FR-1.4, D-12: six topics in table order. The id is the website anchor (FR-13.2). */
+/** FR-1.4, D-12, SRS-26 D-6: seven topics in table order. The id is the website anchor (FR-13.2). */
 export const TOPICS = deepFreeze([
   { id: 'spacing', name: 'Spacing' },
   { id: 'composition', name: 'Composition' },
@@ -25,6 +25,7 @@ export const TOPICS = deepFreeze([
   { id: 'colour', name: 'Colour' },
   { id: 'consistency', name: 'Consistency' },
   { id: 'finish', name: 'Finish' },
+  { id: 'reuse', name: 'Reuse' },
 ]);
 
 /**
@@ -59,6 +60,7 @@ const LINT_TOPIC = {
   'B-8': 'colour',
   'B-9': 'consistency', 'B-11': 'consistency', 'Q-8': 'consistency',
   'Q-6': 'finish', 'Q-7': 'finish', 'Q-10': 'finish', 'Q-11': 'finish',
+  'R-1': 'reuse',
 };
 
 // Names from Appendix A. Summaries: draft copy, to be reviewed by the product owner (SRS-20 P1).
@@ -126,7 +128,7 @@ function buildOpinion() {
 const lint = buildLint();
 const opinion = buildOpinion();
 
-/** FR-1.2, SRS-24 FR-9.9, SRS-28: 43 rules, in table order (topic, lint before opinion). */
+/** FR-1.2, SRS-24 FR-9.9, SRS-28, SRS-26: 44 rules, 25 Lint, seven topics, in table order (topic, lint before opinion). */
 export const GUARDRAIL_RULES = deepFreeze(
   TOPICS.flatMap((t) => [...lint.filter((r) => r.topic === t.id), ...opinion.filter((r) => r.topic === t.id)]),
 );

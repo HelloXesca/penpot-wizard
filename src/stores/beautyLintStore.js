@@ -34,8 +34,11 @@ import { loadFile, saveFile, loadTotals, saveTotals, clearLog, CAPS } from '@/st
 import { cleanLine, findingShapeIds } from '@/utils/beautySuggestions';
 import { PAGE } from '@/assets/reviewTexts';
 import { createBoardAnalyser } from '@/utils/boardAnalysis';
+import { forgetLibraries, reuseDeps, watchReuseIndex } from '@/stores/reuseSource';
+import { assetLabel, effectiveIgnored, groupIgnoreKey, ignoredGroupsOnPage } from '@/utils/reuseIgnore';
 
 export const BURST_MS = 800;
+export const FIX_TIMEOUT_MS = 10000;
 export const LINT_TIMEOUT_MS = 2000;
 // SRS-15 NFR-2: the row's own lint reads longer than a tool's, so that large pages are measured
 export const ROW_READ_MS = 1600;
@@ -116,10 +119,14 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
   // a result from before the Lint type was switched off is not refreshed, so it is not shown
   const result = typeOn(v2, 'lint') ? lint.result : null;
   const findings = result?.findings ?? [];
-  const visible = findings.filter((f) => isVisible(f, v2, file, opinion))
+  const pageId = result?.scope.pageId;
+  // SRS-26 FR-4.5: what a group entry of this page hides counts as ignored everywhere below
+  const hidden = { ...file, ignored: effectiveIgnored(file.ignored, [...findings, ...(result?.cut ?? [])], pageId) };
+  const visible = findings.filter((f) => isVisible(f, v2, hidden, opinion))
     .map((f) => {
+      const capped = result.reuseCapped && f.asset ? { capped: true } : {};
       const impact = impactOfKey(opinion, f.key); // SRS-24 FR-4.7, FR-4.8: only when it is known
-      return { ...f, shownLevel: shownLevelOf(f, v2, opinion), ...(opinion.confirmed[f.key] ? { confirmed: true } : {}), ...(impact ? { impact } : {}) };
+      return { ...f, ...capped, shownLevel: shownLevelOf(f, v2, opinion), ...(opinion.confirmed[f.key] ? { confirmed: true } : {}), ...(impact ? { impact } : {}) };
     });
   // SRS-24 FR-4.6: within one level the High impacts come first; the others keep their order
   const byImpact = (cards) => highFirst(cards, () => '', (c) => c.impact === 'high');
@@ -129,6 +136,7 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
   const hints = section('hint');
   // SRS-24 FR-11.1: measured findings only; what an AI review said is on its card, ignored and dismissed ones too
   const ignored = findings.filter((f) => file.ignored[f.key]).map((f) => ({ ...f, ignoredReason: file.ignored[f.key].reason }));
+  const ignoredGroups = result ? ignoredGroupsOnPage(file.ignored, findings, pageId) : [];
   const dismissed = findings.filter((f) => file.dismissed[f.key]).map((f) => ({ ...f, dismissReason: file.dismissed[f.key].reason }));
   const counts = { issues: issues.length, warnings: warnings.length, hints: hints.length };
   // FR-11.3: what the list says it covers is made from these (reviewTexts.scopeText)
@@ -138,10 +146,10 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
     pageName: result?.scope.pageName ?? '',
     truncated: result?.truncated ? (result.truncatedReason === 'cap' ? 'cap' : 'time') : null,
     // SRS-15 FR-5.1: of the cut findings, only those the list would show count
-    dropped: result?.cut ? result.cut.filter((f) => isVisible(f, v2, file, opinion)).length : result?.dropped ?? 0,
+    dropped: result?.cut ? result.cut.filter((f) => isVisible(f, v2, hidden, opinion)).length : result?.dropped ?? 0,
     selectionTotal: result?.selectionTotal ?? 0,
   };
-  if (!result) return { visible, issues, warnings, hints, ignored, dismissed, counts, scope, tree: [] };
+  if (!result) return { visible, issues, warnings, hints, ignored, ignoredGroups, dismissed, counts, scope, tree: [] };
 
   // the unit tree (FR-5.2a): owned and below recomputed over what is visible
   const byId = new Map(result.units.map((u) => [u.id, { ...u, owned: { warnings: 0, hints: 0 }, below: { warnings: 0, hints: 0 }, findings: [] }]));
@@ -155,7 +163,7 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
   }
   for (const u of byId.values()) u.findings = byImpact(u.findings);
   const tree = [...byId.values()].filter((u) => u.owned.warnings + u.owned.hints + u.below.warnings + u.below.hints > 0);
-  return { visible, issues, warnings, hints, ignored, dismissed, counts, scope, tree };
+  return { visible, issues, warnings, hints, ignored, ignoredGroups, dismissed, counts, scope, tree };
 }
 
 // The view depends on the result object only, so a status flip (checking, idle) rebuilds nothing.
@@ -220,11 +228,13 @@ function loadForFile(fileId) {
 const hiddenKeys = () => new Set([...Object.keys($beautyFile.get().ignored), ...Object.keys($beautyFile.get().dismissed)]);
 
 function updateLog(prev, next) {
-  const file = $beautyFile.get();
+  const stored = $beautyFile.get();
+  // what a group entry hides left the list by the user's choice, so it is not counted as fixed
+  const file = { ...stored, ignored: effectiveIgnored(stored.ignored, [...(prev?.findings ?? []), ...next.findings], next.scope.pageId) };
   const v2 = $guardrailsV2.get();
   const turn = turnProbe();
   const diff = diffForLog({
-    prev, next, seen, hidden: hiddenKeys(), pendingAgent: turn ? [] : pendingAgent,
+    prev, next, seen, hidden: new Set([...hiddenKeys(), ...Object.keys(file.ignored)]), pendingAgent: turn ? [] : pendingAgent,
     visible: (f) => isVisible(f, v2, file, $opinionList.get()),
   });
   for (const f of diff.shown) count(f.rule, f.level, 'shown');
@@ -336,8 +346,14 @@ function sameFindings(a, b) {
   return a.signature === b.signature;
 }
 
+/** SRS-26: what R-1 compares with; what the user's group entries hide does not use up its limit (FR-4.5, FR-1.6). */
+function lintReuse({ readLibraries = true } = {}) {
+  const deps = reuseDeps();
+  return { ...deps, needsLibraries: deps.needsLibraries && readLibraries, ignored: $beautyFile.get().ignored };
+}
+
 function signatureOf(result) {
-  return [result.scope.kind, result.scope.pageId, (result.scope.shapeIds ?? []).join(','), result.checked, result.truncated, result.findings.map((f) => f.key).join(','), (result.cut ?? []).map((f) => f.key).join(',')].join('|');
+  return [result.scope.kind, result.scope.pageId, (result.scope.shapeIds ?? []).join(','), result.checked, result.truncated, result.findings.map((f) => f.key).join(','), (result.cut ?? []).map((f) => f.key).join(','), result.reuse ? JSON.stringify(result.reuse) : ''].join('|');
 }
 
 async function run() {
@@ -350,7 +366,7 @@ async function run() {
   let reply;
   try {
     reply = await withTimeout(
-      runner({ requestId, ...scopePayload(), rules: lintRuleIds($guardrailsV2.get()), present: presentIds(), row: true, readBudgetMs: ROW_READ_MS }, { send: transport }),
+      runner({ requestId, ...scopePayload(), rules: lintRuleIds($guardrailsV2.get()), present: presentIds(), row: true, readBudgetMs: ROW_READ_MS }, { send: transport, reuse: lintReuse() }),
       ROW_TIMEOUT_MS,
     );
   } catch (err) {
@@ -385,9 +401,13 @@ async function run() {
   lastGood = $beautyLint.get().result;
 }
 
+/** SRS-26 FR-3: a message of a fix button, through the store's transport. */
+export const sendFromPanel = (type, payload) => transport(type, { ...payload, fromPanel: true }, { timeoutMs: FIX_TIMEOUT_MS });
+
 /** FR-6.3: Check again. Allowed during a turn (FR-6.2 stops only the automatic lint). */
-export async function checkAgain() {
+export async function checkAgain({ freshLibraries = false } = {}) {
   clearTimer();
+  if (freshLibraries) forgetLibraries();
   await run();
 }
 
@@ -396,10 +416,10 @@ export async function checkAgain() {
  * `withTree` (SRS-16): the reply also holds the lint tree.
  * @returns the lint payload; throws when the lint fails
  */
-export async function lintNow({ scope, shapeIds, rules, readBudgetMs, waitMs, timeoutMs = LINT_TIMEOUT_MS, present, withTree = false } = {}) {
+export async function lintNow({ scope, shapeIds, rules, readBudgetMs, waitMs, timeoutMs = LINT_TIMEOUT_MS, present, withTree = false, readLibraries = true } = {}) {
   const requestId = globalThis.crypto?.randomUUID?.() ?? `n${++seq}`;
   const reply = await withTimeout(
-    runner({ requestId, scope, shapeIds, rules: rules ?? lintRuleIds($guardrailsV2.get()), readBudgetMs, waitMs, present, ...(withTree ? { withTree: true } : {}) }, { send: transport }),
+    runner({ requestId, scope, shapeIds, rules: rules ?? lintRuleIds($guardrailsV2.get()), readBudgetMs, waitMs, present, ...(withTree ? { withTree: true } : {}) }, { send: transport, reuse: lintReuse({ readLibraries }) }),
     timeoutMs,
   );
   if (reply?.requestId !== requestId) throw new Error('The lint answered another request');
@@ -447,6 +467,7 @@ function onWindowMessage(event) {
   else if (type === PluginMessageType.FILE_CHANGE) {
     if (payload?.event === 'contentrollback' || payload?.event === 'restore') { noteEdit(); triggerLint(); }
     else if (payload?.event === 'filechange') {
+      forgetLibraries();
       forgetOpinions();
       lastGood = null;
       setLint({ result: null, old: false, status: 'idle' });
@@ -466,6 +487,7 @@ export function initBeautyLint() {
   unsubscribers = [
     $fileSkills.listen((fs) => {
       if (fs.fileId !== $beautyFile.get().fileId) {
+        forgetLibraries();
         forgetOpinions({ keepEdit: $beautyFile.get().fileId === null && $designWatch.get().epoch === 0 });
         loadForFile(fs.fileId);
         lastGood = null;
@@ -485,6 +507,8 @@ export function initBeautyLint() {
       if (sig !== prevRules) { prevRules = sig; triggerLint(); }
     }),
   ];
+  // SRS-26 FR-4.6: a library that was indexed, changed or connected is compared without waiting for an edit
+  unsubscribers.push(watchReuseIndex(() => { if (lintRuleIds($guardrailsV2.get()).includes('R-1')) triggerLint(); }));
   window.addEventListener('message', onWindowMessage);
   unsubscribers.push(() => window.removeEventListener('message', onWindowMessage));
   triggerLint();
@@ -542,7 +566,7 @@ export async function showFindings(list, { notify } = {}) {
  */
 export async function showFinding(f, { notify } = {}) {
   const tell = typeof notify === 'function' ? notify : (notice) => setLint({ notice });
-  const screen = findingShapeIds(f);
+  const screen = f.subject?.mainId ? [f.subject.mainId] : findingShapeIds(f); // SRS-26 FR-2.4
   count(f.rule, f.opinion ? 'judge' : f.level, 'opened');
   persist();
   // SRS-24 FR-6.5: the place when it is known, else the screen; a place that is gone falls back to the screen
@@ -586,6 +610,24 @@ export function ignoreFindings(list, reason) {
 }
 
 export const ignoreFinding = (f, reason) => { ignoreFindings([f], reason); };
+
+/** SRS-26 FR-4.5: one entry for the group's rule, level, asset and the page of the result. */
+export function ignoreGroupOnPage(group, reason) {
+  const [first] = group.findings;
+  const pageId = $beautyLint.get().result?.scope.pageId;
+  if (!first?.asset || !pageId) return;
+  const why = reason === 'hide' ? 'hide' : 'not-a-problem';
+  const file = $beautyFile.get();
+  const key = groupIgnoreKey({ rule: first.rule, level: first.level, asset: first.asset, pageId });
+  const entry = { rule: first.rule, level: first.level, reason: why, at: Date.now(), label: assetLabel(first.asset) };
+  $beautyFile.set({ ...file, ignored: trimMap({ ...file.ignored, [key]: entry }, CAPS.ignored) });
+  for (const f of group.findings) count(f.rule, f.level, why === 'hide' ? 'ignoredHide' : 'ignoredNotProblem');
+  persist();
+  if ($beautyLint.get().result?.reuseCapped) triggerLint(); // the freed places can be listed now
+}
+
+/** Removes the group entry only; findings ignored one by one stay ignored. */
+export const restoreGroupOnPage = (key) => restoreIgnoredMany([key]);
 
 export function restoreIgnoredMany(keys) {
   const file = $beautyFile.get();
@@ -726,6 +768,7 @@ export function __resetBeautyLint() {
   userScope = { kind: 'page' };
   showKey = null;
   lastGood = null;
+  forgetLibraries();
   fileCounts = {}; totalCounts = {}; seen = []; scores = [];
   pendingAgent = []; given = {}; givenMessage = new Set();
   forgetOpinions();

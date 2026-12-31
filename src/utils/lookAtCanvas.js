@@ -99,14 +99,17 @@ export function drawCell(ctx, plan, image, at = { x: 0, y: 0 }) {
     else if (op.op === 'marker') {
       ctx.fillStyle = op.colour;
       ctx.beginPath();
-      ctx.arc(op.x + 8, op.y + 8, 8, 0, Math.PI * 2);
+      ctx.arc(op.x + 8, op.y + 8, 9, 0, Math.PI * 2);
       ctx.fill();
-      // no halo here: a white outline on the white digit would make a blob of it
-      ctx.font = '12px monospace';
+      // a dark outline under the white digit (a white one would make a blob of it), so that 3, 5 and 6 differ
+      ctx.font = 'bold 13px monospace';
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#111111';
       ctx.fillStyle = HALO;
       // centred, so that a number of two digits stays on the circle
       ctx.textAlign = 'center';
-      ctx.fillText(String(op.n), op.x + 8, op.y + 12);
+      ctx.strokeText(String(op.n), op.x + 8, op.y + 12.5);
+      ctx.fillText(String(op.n), op.x + 8, op.y + 12.5);
       ctx.textAlign = 'start';
     } else if (op.op === 'grid') {
       ctx.globalAlpha = 0.35;

@@ -14,6 +14,7 @@ import { typeOn } from '@/utils/guardrailSettings';
 import { lintRuleIds, lintWanted, rulesOffNames } from '@/utils/guardrailRouting';
 import { checkLayoutHooks } from './functionTools';
 import { guardrailPictureFor, withPictureLine, pictureParts, guardrailToModelOutput } from '@/utils/guardrailPicture';
+import { effectiveIgnored } from '@/utils/reuseIgnore';
 
 export const BEAUTY_TOOL_IDS = ['beauty-check', 'dismiss-suggestion'];
 const OFF_TEXT = 'Lint rules are off in Settings > Guardrails.';
@@ -48,7 +49,7 @@ export async function suggestionsFor({ shapeId } = {}, options) {
     if (shapeId) findings = findings.filter((f) => inSubtree(f, shapeId, reply.units));
     const context = await getSuggestionContext({ pageId: reply.scope?.pageId ?? null });
     const file = $beautyFile.get();
-    const { eligible, leftOut } = eligibleSuggestions(findings, { v2, column: 'send', ignored: file.ignored, dismissed: file.dismissed, context });
+    const { eligible, leftOut } = eligibleSuggestions(findings, { v2, column: 'send', ignored: effectiveIgnored(file.ignored, findings, reply.scope?.pageId), dismissed: file.dismissed, context });
     const { block, given, more } = formatSuggestionsBlock(eligible, { impactOf: impactOfFinding });
     if (given.length) recordGiven(getActiveConversationId(), given, { channel: 'A', agentId: agentOf(options) });
     const note = leftOutNote(leftOut);
@@ -77,7 +78,7 @@ export async function fullCheckFor({ shapeId } = {}, options) {
     if (shapeId) findings = findings.filter((f) => inSubtree(f, shapeId, reply.units));
     const context = await getSuggestionContext({ pageId: reply.scope?.pageId ?? null });
     const file = $beautyFile.get();
-    const { findings: tagged, counts } = allFindingsForCheck(findings, { v2, ignored: file.ignored, dismissed: file.dismissed, context });
+    const { findings: tagged, counts } = allFindingsForCheck(findings, { v2, ignored: effectiveIgnored(file.ignored, findings, reply.scope?.pageId), dismissed: file.dismissed, context });
     const { block, given, listed, more } = formatCheckBlock(tagged, { scope: shapeId ? 'shape' : 'page', partial: !!reply.truncated, impactOf: impactOfFinding });
     if (given.length) recordGiven(getActiveConversationId(), given, { channel: 'C', agentId: agentOf(options) });
     const partial = partialNote(reply, shapeId);

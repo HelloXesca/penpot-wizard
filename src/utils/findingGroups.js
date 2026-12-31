@@ -4,15 +4,17 @@ import { ruleName, ruleInfo } from './beautyRulesInfo';
 import { findingShapeIds } from './beautySuggestions';
 import { variantOf, effectOf } from '../assets/findingTexts';
 import { PAGE } from '../assets/reviewTexts';
+import { assetLabel } from './reuseIgnore';
 
 // B-5's type sizes with no common ratio have the name and effect of sizes that are close, but not the same What
 const kindOf = (f) => variantOf(f) ?? (f.rule === 'B-5' && Number.isFinite(f.measured?.spread) ? 'spread' : '');
 
 /**
  * One group: the same rule, the same shown level and the same variant (a variant has its own name or effect, so no text
- * of a group is false for one of its places). Ignored places also share the reason.
+ * of a group is false for one of its places). A Reuse group also shares its asset (SRS-26 FR-4.2), so that one fix fits
+ * it. Ignored places also share the reason.
  */
-export const groupId = (f) => `${f.rule}|${f.shownLevel ?? f.level}|${kindOf(f)}${f.ignoredReason ? `|${f.ignoredReason}` : ''}`;
+export const groupId = (f) => `${f.rule}|${f.shownLevel ?? f.level}|${kindOf(f)}${f.asset ? `|${f.asset.type}:${f.asset.libraryId}:${f.asset.id}` : ''}${f.ignoredReason ? `|${f.ignoredReason}` : ''}`;
 
 /** `[{ id, findings }]`: a group stands where its first place stood, its places keep the order of the list. */
 export function groupFindings(findings) {
@@ -78,14 +80,18 @@ export function groupView({ id, findings }) {
   const name = ruleName(first);
   const fixes = findings.map((f) => f.fix?.text ?? '');
   const sameFix = fixes.every((t) => t === fixes[0]);
+  const { asset } = first;
+  const countText = `${count}${findings.some((f) => f.capped) ? '+' : ''}`;
   return {
+    ...(asset ? { asset, ignoreOnPage: true } : {}),
+    countText,
     id,
     rule: first.rule,
     level: first.shownLevel ?? first.level,
     count,
     name,
-    title: PAGE.groupTitle(name, count),
-    what: PAGE.groupWhat[`${first.rule}|${kindOf(first)}`] ?? (ruleInfo(first.rule).description || `${first.message}.`),
+    title: PAGE.groupTitle(name, countText),
+    what: asset ? PAGE.reuseWhat(countText, asset.value.color.toUpperCase(), assetLabel(asset)) : PAGE.groupWhat[`${first.rule}|${kindOf(first)}`] ?? (ruleInfo(first.rule).description || `${first.message}.`),
     range: groupRange(findings),
     effect: effectOf(first),
     impact: first.impact && findings.every((f) => f.impact === first.impact) ? first.impact : null,
