@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 // Non-vacuity checks of specs/quint/srs23_project_search.qnt (SRS-23 §10.3).
-// Guards: FR-2.2 (also the libraries that are not read), FR-2.3, FR-2.5, FR-2.6, FR-2.12, FR-3.1.
+// Guards: FR-2.2, FR-2.3, FR-2.5, FR-2.6, FR-2.8, FR-2.10, FR-2.11, FR-2.12, FR-3.1.
 //   1. mutants: each guard G_* is set to false in a scratch copy; the invariant named beside it must be violated.
 //   2. witnesses: each w_* value must be violated in the unchanged model, so the state it names is reached.
 //
