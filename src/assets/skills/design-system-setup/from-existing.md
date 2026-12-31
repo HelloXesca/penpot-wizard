@@ -33,4 +33,6 @@ Wait for a yes. Nothing changes before it. A file that already has tokens keeps 
 
 ## Report
 
+At the end, the agent that opened pages opens the page the user was on when you began.
+
 After each page, say what was linked. At the end, name the pages and boards that are left, and any step that failed. When asked again, go on from there: styles with the same path and name are reused.

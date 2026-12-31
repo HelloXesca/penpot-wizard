@@ -363,8 +363,16 @@ describe('SRS-25 AC-6: design system skills', () => {
   });
 
   it('AC-6 (FR-2.2): who waits for a yes to a plan is said the same to every agent and in the setup skill', async () => {
-    const sentence = 'Only the agent that talks to the user waits for a yes to a plan; a called agent returns the plan, or carries out what its caller already had approved.';
+    const sentence = 'Only the agent that talks to the user asks about a plan and waits. A called agent carries out what its caller sent and uses the design system that exists. When you call one, send the approved plan and say it was approved.';
     expect(COMMON_AGENT_INSTRUCTIONS).toContain(sentence);
-    expect((await skill()).files['SKILL.md']).toContain(sentence);
+    const text = (await skill()).files['SKILL.md'];
+    expect(text).toContain(sentence);
+    // before the first step that asks
+    expect(text.indexOf(sentence)).toBeLessThan(text.indexOf('## Look first'));
+    expect(text.split(sentence)).toHaveLength(2);
+  });
+
+  it('AC-6 (FR-2.4): a system from screens ends on the page the user was on', async () => {
+    expect((await skill()).files['from-existing.md']).toContain('At the end, the agent that opened pages opens the page the user was on when you began.');
   });
 });

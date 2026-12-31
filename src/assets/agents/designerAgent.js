@@ -42,10 +42,10 @@ Every complex project MUST start with you.
 </tool_mentality>
 
 <workflow>
-0. Before you create anything, read what exists: get-library, get-tokens-sets and get-design-system-home. If a system exists, say so and follow the design-system-setup skill ("Look first").
+0. Before you create anything, read what exists: get-library, get-tokens-sets and get-design-system-home. Then follow the design-system-setup skill, also in an empty file: look first, plan and size. If a system exists, say so.
 1. Call design-styles-rag for the chosen style (palettes, typography, icon-libraries, imagery).
 2. Build design system from RAG results + user considerations.
-3. Call create-tokens-set with tokens (color.*, space.*, font.*, radius.*). Activate it.
+3. Call create-design-system once, with the colors, text styles, token sets and themes of the plan; token names as the skill gives them (color.*, space.*, font.*, radius.*).
 4. Extract icon libraries and styles from RAG icon-libraries chunk.
 5. Extract imagery guidance from RAG imagery chunk.
 6. Return the full output structure (tokenSet, iconStyles, imageStyles, specialConsiderations).

@@ -19,7 +19,8 @@ const run = (pages) => {
   const b = buildFile(pages)
   globalThis.penpot = b.f.penpot
   __setDsHomeTransport(dispatchClientQuery)
-  return { ...b, call: (input = {}) => tool.function(input) }
+  const as = (...chain) => (input = {}) => tool.function(input, { experimental_context: { delegationChain: chain } })
+  return { ...b, call: as('penpot-wizard', 'component-builder'), as }
 }
 
 beforeEach(() => resetDsHomeStoreForTests())
@@ -47,6 +48,20 @@ describe('get-design-system-home', () => {
     resetDsHomeStoreForTests()
     const t = run([{ name: 'Page 1' }, { name: 'Design system' }])
     expect((await t.call()).message).toContain(`The page exists; call open-page with pageId ${t.pageIds[1]}, then create a board named COMPONENTS on it.`)
+  })
+
+  it('AC-4 (FR-1.6): only the Component Builder is told to open or create the place', async () => {
+    const other = ' The Component Builder opens or creates it when it builds.'
+    const empty = run([{ name: 'Page 1' }])
+    for (const chain of [['designer'], ['component-builder', 'designer'], []]) {
+      const { message } = await empty.as(...chain)()
+      expect(message).toBe(`Home: board COMPONENTS on page Design system (default). It does not exist yet.${other}`)
+    }
+    expect((await tool.function({})).message).toContain(other)
+    resetDsHomeStoreForTests()
+    const elsewhere = run([{ name: 'Page 1' }, { name: 'Design system', boards: [{ name: 'COMPONENTS' }] }])
+    expect((await elsewhere.as('penpot-wizard')()).message)
+      .toBe(`Home: board COMPONENTS on page Design system (default). It is on page Design system.${other}`)
   })
 
   it('AC-3 (FR-1.4): with family it names one board', async () => {

@@ -218,15 +218,17 @@ describe('dsHomeStore', () => {
     expect(text()).toBe('Home: board Forms on page Page 1 (your choice)')
   })
 
+  const builder = { experimental_context: { delegationChain: ['component-builder'] } }
+
   it('FR-1.2: the home tool answers from a new read after each write of an agent', async () => {
     const b = buildFile([{ name: 'Page 1' }])
     connect(b.f)
     setWriteNotifier((lists) => post(PluginMessageType.PROJECT_WRITE, { lists }))
     try {
       await dispatchClientQuery(T.DRAW_SHAPE, { shapeType: 'rectangle', params: { name: 'x', x: 0, y: 0, width: 9, height: 9 } })
-      expect((await runGetDesignSystemHome()).message).toContain('create page "Design system"')
+      expect((await runGetDesignSystemHome({}, builder)).message).toContain('create page "Design system"')
       await dispatchClientQuery(T.CREATE_PAGE, { name: 'Design system', open: true })
-      expect((await runGetDesignSystemHome()).message).toContain('The page exists')
+      expect((await runGetDesignSystemHome({}, builder)).message).toContain('The page exists')
     } finally {
       setWriteNotifier(null)
     }
