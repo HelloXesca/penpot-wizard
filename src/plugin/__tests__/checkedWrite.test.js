@@ -1,6 +1,6 @@
 // SRS-26 FR-3.6, FR-3.9, FR-3.10: the shared compare, write and read back.
 import { describe, it, expect } from 'vitest'
-import { runCheckedWrites } from '../checkedWrite'
+import { runCheckedWrites, sameValue } from '../checkedWrite'
 
 const world = () => ({ a: 1, b: 1, c: 1 })
 const kind = (values, { lie = [] } = {}) => ({
@@ -37,5 +37,14 @@ describe('SRS-26 checked write', () => {
     const dry = world()
     expect((await run(kind(dry), {}, { dryRun: true })).fixed).toEqual(['a', 'b', 'c'])
     expect(dry).toEqual(world())
+  })
+})
+
+describe('sameValue', () => {
+  it('an image fill is the same although its method is new on each read', () => {
+    const read = (id = 'i') => ({ fillImage: { id, width: 10, data: () => Promise.resolve() } })
+    expect(sameValue(read(), read())).toBe(true)
+    expect(sameValue(read(), { fillImage: { id: 'i', width: 10 } })).toBe(true)
+    expect(sameValue(read(), read('other'))).toBe(false)
   })
 })
