@@ -196,7 +196,7 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 - It is read anew for every stream: each user turn, each handoff, the review and each sub-agent. It is not part of the turn context that sub-agents receive. A Stop during the read ends the turn with no model call.
 - "An agent that draws" is one in code mode (`executionMode: 'code'`, its scripts can draw whatever its tool list), or one with a tool that puts something on the page: a `create-` or `modify-` tool, `clone-shape`, `place-component`, `group-shapes`, `apply-tokens`, `draw-icon`, `generate-image` or `set-image-from-url`. Of the built-in agents, all but the Planner.
 - A turned shape counts with its bounds for the free place.
-- Size: the production `plugin.js` went from 379.4 to 380.3 KB (limit 400). The E2E test build was 39 bytes under 400 KB before and is 400.9 KB now, so **its** limit was raised to 420 KB (`scripts/buildE2E.js`); it is never shipped.
+- Size: the production `plugin.js` went from 379.4 to 380.3 KB (limit 400). The E2E test build was 39 bytes under 400 KB before and is 400.9 KB now; **its** limit is 440 KB (`scripts/buildE2E.js`, set with SRS-23), and it is never shipped.
 - The Modifier's prompt also says to take ids from the selection or page block when they are enough. The block lists only top-level boards, so an edit inside a board still needs a read.
 
 **Drafts for the owner's review.** The block (model-facing, not shown to the user):
