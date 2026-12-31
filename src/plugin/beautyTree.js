@@ -2,6 +2,7 @@
 // Runs in the plugin realm (the engine itself runs in the panel): touches `penpot` shapes only through reads. Every read is a round trip (S-3), so each
 // property is read only when a rule needs it.
 import { connectedLibraries } from './api10/common';
+import { detachedOn } from './api10/detached';
 
 const OPAQUE_OPACITY = 0.9;
 const MAX_CONTEXT_CHILDREN = 300;
@@ -470,6 +471,7 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
     if (needs.has('reuse')) {
       try { reuse.localLibraryId = pp.library.local.id ?? null; } catch { reuse.localLibraryId = null; }
       try { reuse.colourTokens = colourTokens(pp); } catch { reuse.colourTokens = []; }
+      reuse.detached = detachedOn(page.id);
       if (libraries) {
         try { reuse.libraries = connectedLibraries().slice(0, MAX_LIBRARIES).map(libraryColoursOf); } catch { reuse.libraries = []; }
       }

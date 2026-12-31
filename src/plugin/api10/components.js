@@ -8,6 +8,7 @@ import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { brief, capList, connectedLibraries, fail, findShapeAnywhere, nameProblem, notApplied, ok, pp, shapeOnCurrentPage } from './common';
 import { runComposite } from './composite';
 import { placeInParent } from '../utils';
+import { forgetDetach, noteDetach } from './detached';
 import { savedByPenpot } from '../layoutWait';
 import { MAX_NOTE, longNoteKept, noteLength, tooLongMessage } from '../../projectSearch/notes';
 
@@ -485,9 +486,13 @@ export async function handleManageInstance(payload) {
   }
   switch (action) {
     case 'detach': {
+      noteDetach(s);
       s.detach();
       const after = pp().currentPage.getShapeById(shapeId);
-      if (after?.isComponentInstance?.()) return notApplied(`detaching "${s.name}"`);
+      if (after?.isComponentInstance?.()) {
+        forgetDetach(shapeId);
+        return notApplied(`detaching "${s.name}"`);
+      }
       return ok(`"${s.name}" is no longer linked to its component.`, { shapeId, action });
     }
     case 'reset-overrides':

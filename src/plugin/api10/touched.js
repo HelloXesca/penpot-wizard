@@ -7,6 +7,7 @@
 // findings may go to the agent. Dependency-free except pp(); plugin realm (SES): no forbidden
 // tokens, Date.now() only.
 import { pp } from './common';
+import { noteDetach } from './detached';
 
 const CAP = 3000; // ids per set
 const MAX_TARGETS = 100;
@@ -234,8 +235,9 @@ const NOT_PAGE = /^penpot\.(selection|viewport|flags|ui)\b/;
 /** guardedPenpot's onWrite hook: a raw `penpot` write by a script. Never throws. */
 export function noteScriptWrite(info) {
   try {
-    if (!t.active) return;
     const { owner, key, args, path } = info ?? {};
+    if (key === 'detach' && owner) noteDetach(owner);
+    if (!t.active) return;
     const mark = (shape) => {
       const id = shape?.id;
       if (typeof id !== 'string' || !id) return;

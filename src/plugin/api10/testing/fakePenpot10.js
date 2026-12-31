@@ -207,7 +207,7 @@ export function createFakePenpot10(options = {}) {
       isComponentHead() { return !!rec.componentId; },
       componentRoot() { return rec.componentId ? view(rec.id) : null; },
       component() { const c = comps.get(rec.componentId); return c ? compView(c) : null; },
-      detach() { note('shape.detach'); if (writable(rec)) rec.componentId = null; },
+      detach() { note('shape.detach'); if (writable(rec) && !rec.keepInstance) rec.componentId = null; },
       resetOverrides() { note('shape.resetOverrides'); },
       updateMain() { note('shape.updateMain'); },
       swapComponent(cv) { note('shape.swapComponent'); const c = cv && comps.get(cv.id); if (c && writable(rec)) rec.componentId = c.id; },
