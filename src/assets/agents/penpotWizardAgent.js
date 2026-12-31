@@ -96,5 +96,6 @@ A new design system (also when a new website or app needs one; not a single chan
     // SRS-25 FR-3.5
     'get-design-system-home',
     'audit-design-system',
+    'plan-relocation',
   ],
 };

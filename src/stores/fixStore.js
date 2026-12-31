@@ -18,13 +18,19 @@ export const onLayersChanged = (fn) => {
   return () => layersListeners.delete(fn);
 };
 
+/** SRS-25: true while a design system move runs; set by dsMoveStore, so that neither starts beside the other. */
+export const $moveRunning = atom(false);
+
 export const clearFixResult = () => set({ result: null });
 export const closePreview = () => set({ preview: null });
 
 /** The reason the panel itself refuses with, or null (FR-3.7). */
-export function refusalOf(action, { streaming = $isStreaming.get(), running = $fix.get().running, page = $beautyPage.get() } = {}) {
+export function refusalOf(action, {
+  streaming = $isStreaming.get(), running = $fix.get().running, page = $beautyPage.get(), moving = $moveRunning.get(),
+} = {}) {
   if (streaming) return 'turn';
   if (running) return 'busy';
+  if (moving) return 'move';
   if (action.pageId !== null && page.pageId && page.pageId !== action.pageId) return 'page';
   return null;
 }

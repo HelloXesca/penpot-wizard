@@ -15,6 +15,10 @@ import { emptyGuardrailsV2, withLevelSwitch } from '@/utils/guardrailSettings'
 import { runHealth } from '@/utils/health/rules'
 import { buildReport } from '@/utils/health/report'
 import { comp, colour, token, set, ds, plainFive } from '@/utils/health/__tests__/healthFixtures.js'
+import { setRelocationBuilt } from '@/utils/relocationSwitch'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -59,6 +63,7 @@ afterEach(() => {
   delete globalThis.penpot
 })
 
+const MIXED = 'This file holds both screens and a design system. Other files can use the system if you share this file as a library in Penpot.'
 const findingOf = (name, part = '') => qa('[data-testid="beauty-finding"]').find((li) => li.textContent.includes(name) && li.textContent.includes(part))
 const inside = (li, name) => [...li.querySelectorAll('button')].find((b) => b.textContent === name)
 
@@ -74,7 +79,7 @@ describe('SRS-25 FR-4.8 the report view', () => {
     expect(qa('[role="status"]').map((e) => e.textContent)).toContain('Reading components 400 of 2,000')
     expect(button('Stop')).toBeDefined()
     show({ status: 'failed' })
-    expect(q('[role="alert"]').textContent).toBe('Could not read the design system.')
+    expect(qa('[role="alert"]').map((e) => e.textContent).join('')).toBe('Could not read the design system.')
     expect(button('Try again')).toBeDefined()
     show({ report: reportOf(READ, false, ds({ components: [] })) })
     expect(text()).toContain('No design system in this file yet.')
@@ -306,4 +311,35 @@ describe('SRS-25 last repair', () => {
     await click(inside(findingOf('Broken token'), 'Ask the agent'))
     expect(text()).not.toContain("Couldn't show")
   })
+})
+
+describe('SRS-25 FR-5.13 a system in a file of screens', () => {
+  const pages = [{ id: 'p1', name: 'Design system', boards: [{ id: 'home', name: 'COMPONENTS' }, { id: 'screen', name: 'Checkout' }] }]
+  const only = [{ id: 'p1', name: 'Design system', boards: [{ id: 'home', name: 'COMPONENTS' }] }]
+  const tops = [
+    { id: 'home', name: 'COMPONENTS', type: 'board', pageId: 'p1', units: 5, other: 0, cut: false },
+    { id: 'screen', name: 'Checkout', type: 'board', pageId: 'p1', units: 0, other: 3, cut: false },
+  ]
+
+  it('AC-14 (FR-5.13): a file with screens and a system shows the text, and rendering it sends no message', () => {
+    const sent = []
+    __setDsAuditTransport(async (type) => { sent.push(type); return { success: false } })
+    __setDsHomeTransport(async (type) => { sent.push(type); return { success: false } })
+    __setBeautyTransport(async (type) => { sent.push(type); return { success: false } })
+    const report = reportOf(READ, false, ds({ components: plainFive(), pages, tops }))
+    sent.length = 0
+    show({ report })
+    const place = qa('li').find((li) => /^Place:/.test(li.textContent))
+    expect(place.textContent).toContain(MIXED)
+    expect(place.querySelector('button')).toBeNull()
+    expect(sent).toEqual([])
+  })
+
+  it('AC-14: a file with only a system shows no such text, and a part read says nothing', () => {
+    show({ report: reportOf(READ, false, ds({ components: plainFive(), pages: only, tops: tops.slice(0, 1) })) })
+    expect(text()).not.toContain('This file holds both screens')
+    show({ report: reportOf({ ...READ, places: { done: 3, total: 9, layers: 9 } }, false, ds({ components: plainFive(), pages, tops })) })
+    expect(text()).not.toContain('This file holds both screens')
+  })
+
 })

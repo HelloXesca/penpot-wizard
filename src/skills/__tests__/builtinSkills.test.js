@@ -19,6 +19,10 @@ import { createSkillVfs } from '../vfs.js';
 import { buildIconLibrariesSkill, parseIconList } from '../../../scripts/buildIconLibrariesSkill.js';
 import { contrastRatio, parseStyleFile } from '../../../scripts/buildDesignStylesRag.js';
 import googleFonts from '../../../scripts/__tests__/fixtures/googleFontsChecked.json';
+import { setRelocationBuilt } from '@/utils/relocationSwitch';
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true);
 
 const root = path.resolve(__dirname, '../../..');
 const catalog = JSON.parse(readFileSync(path.join(root, 'src/assets/tools/iconsToolCatalog.json'), 'utf8'));
@@ -243,7 +247,7 @@ describe('SRS-25 AC-6: design system skills', () => {
   });
 
   it('AC-6 (FR-3.4): SKILL.md is under 8,000 characters and the design system skills together under 24,000', async () => {
-    // the relocation and changes skills of FR-3.1 join this count with their parts
+    // the changes skill of FR-3.1 joins this count with its part
     const skills = builtinSkillHeaders().filter((h) => h.name.startsWith('design-system-'));
     let total = 0;
     for (const h of skills) {
@@ -256,11 +260,11 @@ describe('SRS-25 AC-6: design system skills', () => {
 
   it('AC-6 (FR-3.4): built-in skills per agent', () => {
     // FR-3.4 ends at designer 7, component-builder 6, web-projects-director 5, penpot-wizard 4 and modifier 4:
-    // design-system-relocation and design-system-changes come later
+    // design-system-changes comes later
     const per = ['designer', 'component-builder', 'web-projects-director', 'penpot-wizard', 'modifier']
       .map((id) => [id, builtinSkillHeaders().filter((h) => h.agents.includes(id)).length]);
     expect(Object.fromEntries(per))
-      .toEqual({ designer: 6, 'component-builder': 4, 'web-projects-director': 4, 'penpot-wizard': 3, modifier: 3 });
+      .toEqual({ designer: 6, 'component-builder': 5, 'web-projects-director': 5, 'penpot-wizard': 4, modifier: 3 });
   });
 
   it('AC-6 (FR-3.5): every tool a design system skill names in backticks is registered', async () => {
@@ -279,7 +283,8 @@ describe('SRS-25 AC-6: design system skills', () => {
     const text = await textOf('design-system-audit');
     const named = [...text.matchAll(/`([a-z]+(?:-[a-z]+)+)`/g)].map((m) => m[1]);
     expect(named).toContain('audit-design-system');
-    for (const tool of named) {
+    // the Designer has no plan-relocation: the skill says who has it, which the test of FR-3.5 below checks
+    for (const tool of named.filter((t) => t !== 'plan-relocation')) {
       expect(tools.map((t) => t.id)).toContain(tool);
       for (const agent of agents.filter((a) => header.agents.includes(a.id))) expect(agent.toolIds, `${agent.id} ${tool}`).toContain(tool);
     }
@@ -291,6 +296,39 @@ describe('SRS-25 AC-6: design system skills', () => {
     expect(text).toContain('never call the system healthy');
     expect(text).toContain('Move nothing');
     expect(text).toContain('under the heading "My opinion"');
+  });
+
+  it('AC-6 (FR-3.1, FR-3.5): design-system-relocation is for three agents, which hold every tool it names', async () => {
+    const header = builtinSkillHeaders().find((h) => h.name === 'design-system-relocation');
+    expect([...header.agents].sort()).toEqual(['component-builder', 'penpot-wizard', 'web-projects-director']);
+    const text = await textOf('design-system-relocation');
+    const named = [...text.matchAll(/`([a-z]+(?:-[a-z]+)+)`/g)].map((m) => m[1]);
+    expect(named).toEqual(expect.arrayContaining(['get-design-system-home', 'plan-relocation']));
+    for (const tool of named) {
+      expect(tools.map((t) => t.id)).toContain(tool);
+      for (const agent of agents.filter((a) => header.agents.includes(a.id))) expect(agent.toolIds, `${agent.id} ${tool}`).toContain(tool);
+    }
+  });
+
+  it('AC-6: the relocation skill says never to move a main by script and never to rebuild one', async () => {
+    const text = await textOf('design-system-relocation');
+    expect(text).toContain('Never move a main component yourself, by tool or by script.');
+    expect(text).toContain('Never delete a component and rebuild it in the home');
+  });
+
+  it('AC-14 (FR-5.11, D-3): the relocation skill names the ways out and the steps by hand and forbids a rebuild', async () => {
+    const text = await textOf('design-system-relocation');
+    expect(text).toContain("The plugin can't move these");
+    expect(text).toContain('up to two ways out');
+    expect(text).toContain('by hand');
+    expect(text).toContain("If you don't paste, the component is lost. To get it back, undo the cut.");
+    expect(text).toContain('the components of that page are moved into it');
+    expect(text).toContain('Never rebuild a component on another page, and never cut and paste one by script.');
+    expect(text).toContain('share this file as a library in Penpot.');
+  });
+
+  it('AC-6 (FR-3.3): design-system-audit names Plan the move', async () => {
+    expect(await textOf('design-system-audit')).toContain('**Plan the move**');
   });
 
   it('AC-6 (FR-2.3): the setup skill runs the audit after a build and reports it, for agents that hold the tool', async () => {

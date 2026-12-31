@@ -102,5 +102,6 @@ Your final message MUST be a markdown string with a list of the components creat
     'open-page',
     'get-design-system-home',
     'audit-design-system',
+    'plan-relocation',
   ],
 };

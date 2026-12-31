@@ -4,7 +4,7 @@ import { fail, ok, pp as penpotNow } from './api10/common';
 import { liveComponent } from './api10/components';
 import { hashOf, readNode, withNaturalOrder } from './beautyTree';
 import { readMain } from './reuseMains';
-import { removeCreated } from './utils';
+import { layers, removeCreated } from './utils';
 
 const NEED = ['strokes', 'radius', 'parts'];
 const TEXT = ['fontId', 'fontFamily', 'fontVariantId', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing',
@@ -14,7 +14,6 @@ const LOOKS = { opacity: ['opacity'], 'blend mode': ['blendMode'], 'text style':
 const MORE = [...Object.values(LOOKS).flat(), 'shadows', 'blur', 'exports', 'fills', 'strokes', 'hidden', 'flipX', 'flipY',
   'rotation', 'borderRadiusTopLeft', 'borderRadiusTopRight', 'borderRadiusBottomRight', 'borderRadiusBottomLeft', 'clipContent', 'tokens'];
 
-const layers = (s) => [s, ...Array.from(s.children ?? []).flatMap(layers)];
 const inside = (s, id) => {
   for (let p = s; p; p = p.parent) if (p.id === id) return true;
   return false;
@@ -28,6 +27,21 @@ const DEFAULTS = { absolute: false, horizontalSizing: 'fix', verticalSizing: 'fi
 const CHILD = Object.keys(DEFAULTS);
 const setting = (s, k) => s.layoutChild?.[k] ?? DEFAULTS[k];
 const childOf = (s) => JSON.stringify(CHILD.map((k) => setting(s, k)));
+/** How a shape sits in a flex board (also SRS-25: a move carries it to the copy). */
+export const layoutOf = (s) => Object.fromEntries(CHILD.map((k) => [k, setting(s, k)]));
+/** Writes only what differs; Penpot may refuse a value, as a null limit, and the read-back says whether it matters. */
+export function writeLayout(shape, from) {
+  for (const k of CHILD) {
+    if (setting(shape, k) === from[k]) continue;
+    try {
+      shape.layoutChild[k] = from[k];
+    } catch {
+      // read back by the caller
+    }
+  }
+}
+// Penpot may not take a size limit of the component off again: the preview of a replacement names it
+export const layoutLost = (shape, from) => CHILD.find((k) => (DEFAULTS[k] !== null || from[k] !== null) && setting(shape, k) !== from[k]);
 // images by their id: Penpot gives a written fill back with other keys and defaults
 const pictures = (l) => {
   const ids = Array.isArray(l.fills) ? l.fills.filter((f) => f.fillImage).map((f) => f.fillImage.id ?? f.fillImage.name) : [];
@@ -59,6 +73,17 @@ function print(shape) {
       geo: hashOf(JSON.stringify(boxes)),
     };
   });
+}
+
+/** A placed instance takes the settings, the position and the name of what it stands for (also SRS-25). */
+export function dressCopy(copy, parent, { settings, x, y, name }) {
+  if (settings) writeLayout(copy, settings);
+  // a layout places its own children; only an absolute one keeps a position
+  if (!(parent.flex || parent.grid) || settings?.absolute) {
+    copy.x = x;
+    copy.y = y;
+  }
+  copy.name = name;
 }
 
 const mainOf = (component) => {
@@ -180,8 +205,7 @@ function missing(pp, old, copy, made) {
   if (!copy || copy.parent.id !== old.parent.id) return 'place';
   if (copy.name !== old.name) return 'name';
   const flex = !!old.parent.flex;
-  // Penpot may not take a size limit of the component off again: the preview names it
-  const key = flex && CHILD.find((k) => (DEFAULTS[k] !== null || setting(old, k) !== null) && setting(copy, k) !== setting(old, k));
+  const key = flex && layoutLost(copy, layoutOf(old));
   if (key) return `flex ${key}`;
   if ((!flex || old.layoutChild.absolute) && Math.max(Math.abs(copy.x - old.x), Math.abs(copy.y - old.y)) > 1) return 'position';
   if (!made.texts.every(([id, text]) => at(pp, id)?.characters === text)) return 'text';
@@ -252,22 +276,7 @@ export const replaceWithComponent = {
       made.id = copy.id;
       if (copy.parent.id !== parent.id) parent.appendChild(copy);
       copy.setParentIndex(old.parentIndex); // beside the part
-      // only what differs; Penpot may refuse a value, as a null limit, and the read-back says whether it matters
-      if (parent.flex) {
-        for (const k of CHILD) {
-          if (setting(copy, k) === setting(old, k)) continue;
-          try {
-            copy.layoutChild[k] = old.layoutChild[k] ?? DEFAULTS[k];
-          } catch {
-            // read back below
-          }
-        }
-      }
-      if (!parent.flex || old.layoutChild.absolute) {
-        copy.x = old.x;
-        copy.y = old.y;
-      }
-      copy.name = old.name;
+      dressCopy(copy, parent, { settings: parent.flex ? layoutOf(old) : null, x: old.x, y: old.y, name: old.name });
       Object.assign(made, carry(old, copy));
       for (const i of aimed(old).kept) copy.addInteraction(i.trigger, i.action, i.delay);
     });

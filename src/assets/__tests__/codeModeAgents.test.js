@@ -13,6 +13,10 @@ import { buildAgentRuntime, withSkillTools } from '@/stores/agentsStore'
 import { initializeTools } from '@/stores/toolsStore'
 import { CREATE_ASSET_TOOL_IDS } from '@/projectSearch/createGuard'
 import { CODE_MODE_AGENTS, codeModeOf, getsCodeMode, FALLBACK_NOTICE } from '@/codeMode/agentMode'
+import { setRelocationBuilt } from '@/utils/relocationSwitch'
+
+// SRS-25 §9.4: built and switched off; on here, so that the agents have every tool of their definition
+setRelocationBuilt(true)
 
 const LISTED = ['modifier', 'component-builder']
 const shipped = [...CODE_MODE_AGENTS]

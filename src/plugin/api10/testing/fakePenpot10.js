@@ -16,6 +16,8 @@
 //   the OPEN page. Setting thread.resolved shows on that object at once but is saved later
 //   (options.resolveDelayMs); a re-read before then returns the old value.
 //
+// `control.ignore(name, id)` true: that move of a shape does nothing, as Penpot can ignore a write.
+//
 // createFakePenpot10(options) -> { penpot, calls, history, messages, emit(event, arg), ...helpers }
 
 const SHAPE_PROPS = [
@@ -173,11 +175,12 @@ export function createFakePenpot10(options = {}) {
       // Penpot has these only for the child of a layout board
       get layoutChild() { const p = live(rec.parentId); return rec.layoutChild ?? (p?.flex || p?.grid ? (rec.layoutChild = {}) : undefined); },
       get layoutCell() { const p = live(rec.parentId); return rec.layoutCell ?? (p?.grid ? (rec.layoutCell = {}) : undefined); },
-      resize(w, h) { note('shape.resize'); if (writable(rec)) { rec.width = w; rec.height = h; } },
+      resize(w, h) { note('shape.resize'); if (writable(rec)) { if (rec.type === 'board' && !rec.flex && !rec.grid) constrain(rec, w - rec.width, h - rec.height); rec.width = w; rec.height = h; } },
       appendChild(child) {
         note('shape.appendChild');
         const c = recordOf(child);
         if (!c) throw new Error('appendChild expects a shape');
+        if (control.ignore?.('appendChild', c.id)) return;
         // S-2: a root of another page lands on the active page
         const target = rec.root && rec.pageId !== activePageId ? live(activePage().rootId) : rec;
         // as Penpot's plugin API: childIds is bottom first; without natural ordering, or in a flex board, a
@@ -251,6 +254,8 @@ export function createFakePenpot10(options = {}) {
       makeMask() { note('group.makeMask'); if (writable(rec)) rec.mask = true; },
       removeMask() { note('group.removeMask'); if (writable(rec)) rec.mask = false; },
       // boards
+      addFlexLayout() { note('board.addFlexLayout'); rec.flex = {}; return layoutView(rec, 'flex'); },
+      addGridLayout() { note('board.addGridLayout'); rec.grid = { rows: [], columns: [] }; return layoutView(rec, 'grid'); },
       isVariantContainer() { return !!rec.variantSetId; },
       get variants() { const s = sets.get(rec.variantSetId); return s ? variantsView(s) : null; },
       addRulerGuide(orientation, value) { const g = rulerGuide(rec.rulerGuides, orientation, value, view(rec.id)); return g; },
@@ -290,6 +295,19 @@ export function createFakePenpot10(options = {}) {
     return v;
   }
 
+  // a board without layout moves or stretches its children as their constraints say when it is resized
+  function constrain(rec, dw, dh) {
+    for (const child of rec.childIds.map((id) => records.get(id))) {
+      for (const [key, at, size, far, by, was] of [['constraintsHorizontal', 'x', 'width', 'right', dw, rec.width], ['constraintsVertical', 'y', 'height', 'bottom', dh, rec.height]]) {
+        const c = child[key];
+        if (c === far) shiftTree(child, at, by);
+        else if (c === 'center') shiftTree(child, at, by / 2);
+        else if (c === 'leftright' || c === 'topbottom') child[size] += by;
+        else if (c === 'scale' && was) { shiftTree(child, at, ((child[at] - rec[at]) * by) / was); child[size] += (child[size] * by) / was; }
+      }
+    }
+  }
+
   // flex.appendChild and grid.appendChild as Penpot's proxies, without natural ordering: the child is
   // moved to the front (parentIndex), even when it is there already
   function layoutView(rec, kind) {
@@ -309,10 +327,11 @@ export function createFakePenpot10(options = {}) {
         value: (child, row, column) => {
           note(`${kind}.appendChild`);
           const c = recordOf(child);
-          if (!c) return;
+          if (!c || control.ignore?.('appendChild', c.id)) return;
           if (kind === 'grid' && !(Number.isInteger(row) && row >= 0 && Number.isInteger(column) && column >= 0)) return;
           if (kind === 'grid') gridAppend(rec, c, row, column);
           attach(c, rec, rec.childIds.length);
+          if (kind === 'grid' && !c.layoutChild?.absolute) Object.assign(c, { x: rec.x, y: rec.y });
         },
       });
     }
@@ -567,6 +586,9 @@ export function createFakePenpot10(options = {}) {
         const copy = cloneTree(main, null, { componentId: c.id, isMain: false });
         copy.pageId = activePageId;
         attach(copy, live(activePage().rootId));
+        // as in Penpot, an instance takes the constraints of where it lands, not those of the main
+        Object.assign(copy, { constraintsHorizontal: 'left', constraintsVertical: 'top' });
+        selection = [copy.id]; // and it is selected
         return view(copy.id);
       },
       duplicate() { const main = live(c.mainId); const m = cloneTree(main, live(main.parentId), {}); return compView(makeComponent(m, `${c.path ? c.path + ' / ' : ''}${c.name}`)); },

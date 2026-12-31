@@ -8,6 +8,10 @@ import { dispatchClientQuery } from '../../plugin/dispatch.js'
 import { setWriteNotifier } from '../../plugin/projectAssets.js'
 import { ClientQueryType as T, PluginMessageType } from '../../types/types.js'
 import { buildFile, names } from '../../utils/__tests__/dsHomeFixtures.js'
+import { setRelocationBuilt } from '@/utils/relocationSwitch'
+
+// SRS-25 §9.4: built and switched off; on for these tests
+setRelocationBuilt(true)
 
 let b
 let sent
@@ -55,7 +59,7 @@ describe('the note about a component outside the home', () => {
       expect(out.message).toBe(`Component created. ${OUTSIDE_HOME}`)
       expect(out.payload).toEqual({ ...made.payload, outsideHome: true })
     }
-    expect(OUTSIDE_HOME).toBe('This component is outside the home. Do not move it. Tell the user.')
+    expect(OUTSIDE_HOME).toBe('This component is outside the home. Do not move it. Tell the user to use Plan the move.')
     const inside = result('Button / 1')
     expect(await create(inside)).toBe(inside)
   })

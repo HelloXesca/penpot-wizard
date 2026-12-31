@@ -24,6 +24,7 @@ import { resolveCodeModeConfig } from '@/codeMode/config';
 import { $codeModeStatus } from '@/codeMode/status';
 import { createProbeRetry } from '@/codeMode/probeRetry';
 import { $userAgents } from '@/stores/userAgentsStore';
+import { onRelocationSwitch, relocationBuilt } from '@/utils/relocationSwitch';
 
 // Agents no longer depend on the model (SRS-7 NFR-1): they are built once, and rebuilt only when
 // the agent list or the code-mode engine changes.
@@ -46,6 +47,18 @@ $codeModeStatus.listen((status) => {
   agentsInitialized = false;
   initializeAgents();
 });
+
+// SRS-25 §9.4: the agents list, and use, `plan-relocation` only while relocation is switched on
+const $relocation = atom(relocationBuilt());
+onRelocationSwitch(() => {
+  $relocation.set(relocationBuilt());
+  if (!agentsInitialized) return;
+  agentsInitialized = false;
+  initializeAgents();
+});
+const offeredTools = (agent) => (relocationBuilt() || !agent.toolIds?.includes('plan-relocation')
+  ? agent
+  : { ...agent, toolIds: agent.toolIds.filter((id) => id !== 'plan-relocation') });
 
 // Non-blocking engine probe so $codeModeStatus.available gets populated. Never throws; in
 // standalone/test mode the probe simply reports unavailable. A failed probe is retried
@@ -115,7 +128,8 @@ export const withSkillTools = (tools) => {
   return out;
 };
 
-export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
+export const buildAgentRuntime = (definition, { engineAvailable } = {}) => {
+  const agent = offeredTools(definition);
   // Leaf agents (delegates: false) do not get the delegation tools; they only build.
   const classicIds = [
     ...(agent.delegates === false ? [] : AGENT_TOOL_IDS),
@@ -170,14 +184,14 @@ const $predefinedAgents = atom(
 
 // Computed atom that combines predefined and user-created agents (always available, no API needed)
 export const $combinedAgents = computed(
-  [$predefinedAgents, $userAgents],
+  [$predefinedAgents, $userAgents, $relocation],
   (predefinedAgents, userAgents) => {
     const markedUserAgents = userAgents.map(agent => ({
       ...agent,
       isUserCreated: true,
       icon: agent.icon || 'UserCircleIcon',
     }));
-    return [...predefinedAgents, ...markedUserAgents];
+    return [...predefinedAgents, ...markedUserAgents].map(offeredTools);
   }
 );
 

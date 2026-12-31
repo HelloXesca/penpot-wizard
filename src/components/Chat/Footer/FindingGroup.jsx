@@ -10,6 +10,9 @@ import { bulkAction } from '@/utils/fixActions'
 import { singleFixRequest } from '@/utils/beautySuggestions'
 import { asksAgent } from '@/utils/beautyRulesInfo'
 import { askHealth } from './askHealth'
+import { planTheMove } from '@/components/FileTreePanel/planTheMove'
+import { MOVE_TEXTS } from '@/assets/moveTexts'
+import { relocationBuilt } from '@/utils/relocationSwitch'
 import { ShowNotice, useOpenPageId } from './findingContext'
 import { groupView } from '@/utils/findingGroups'
 import { IMPACT_TEXT } from '@/assets/findingTexts'
@@ -82,6 +85,9 @@ function FindingGroup({ group, mode = 'open' }) {
       <div className={styles.actions}>
         {mode === 'open' && !asking && (
           <>
+            {group.findings[0].rule === 'H-1' && relocationBuilt() && (
+              <button type="button" className={styles.smallButton} aria-label={`${MOVE_TEXTS.planMove}: ${v.title}`} onClick={(e) => planTheMove(e.currentTarget)}>{MOVE_TEXTS.planMove}</button>
+            )}
             {bulk && !bulk.unavailable && <FixButton action={bulk} item={item} />}
             {bulk?.unavailable && (
               <button type="button" className={styles.smallButton} aria-disabled={streaming} aria-label={`Ask the agent about ${v.name}`} onClick={() => { if (!streaming) requestDraft(singleFixRequest(group.findings)) }}>

@@ -1,8 +1,9 @@
 // SRS-25 FR-1.1 to FR-1.4 and FR-1.7: which home counts, on one fixture per file of AC-3.
-import { describe, it, expect } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect } from 'vitest'
 import {
   decideHome, familyOf, homeChoices, homeText, inHome, mixedFile, parseStored, placeKind, storedOf, strayTarget, unitsOf,
 } from '../dsHome.js'
+import { setRelocationBuilt } from '../relocationSwitch.js'
 import { fileOf, names, readFile } from './dsHomeFixtures.js'
 
 const screen = (name, units = []) => ({ name, units, other: 2 })
@@ -202,5 +203,50 @@ describe('the stored choice and the list', () => {
   it('§4: the family is the first part of the path, else the name', () => {
     expect(familyOf('Button / Small', 'Primary')).toBe('Button')
     expect(familyOf('', 'Badge')).toBe('Badge')
+  })
+})
+
+describe('SRS-25 FR-1.1: a component is never a component board', () => {
+  beforeEach(() => setRelocationBuilt(true))
+  afterEach(() => setRelocationBuilt(false))
+  const pages = [{ id: 'p1', name: 'Design system', boards: [{ id: 'main', name: 'Components' }] }]
+  const at = (top) => ({ id: top, name: top === 'main' ? 'Components' : top, type: 'board', pageId: 'p1', units: 0, other: 1, cut: false })
+
+  it('AC-3: a main or a set named Components on the default page is not the default home', () => {
+    const units = [{ id: 'main', componentIds: ['c'], family: 'Components', top: { id: 'p1', name: 'Design system', type: 'page', pageId: 'p1' } }]
+    for (const stored of ['', storedOf('default')]) {
+      const home = decideHome({ stored, pages, units, tops: [] })
+      expect(home.places[0].boardId).toBeNull()
+      expect(home.exists).toBe(false)
+    }
+  })
+
+  it('AC-3: components inside a main named Components make no structure of it', () => {
+    const units = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, componentIds: [id], family: 'F', top: at('main') }))
+    const main = { id: 'main', componentIds: ['m'], family: 'Components', top: at('main') }
+    expect(decideHome({ stored: '', pages, units: [...units, main], tops: [at('main')] }).reason).toBe('default')
+  })
+})
+
+describe('SRS-25 FR-1.2: a chosen board that became a component', () => {
+  beforeEach(() => setRelocationBuilt(true))
+  afterEach(() => setRelocationBuilt(false))
+  const pages = [{ id: 'p1', name: 'Design system', boards: [{ id: 'kit', name: 'COMPONENTS' }, { id: 'was', name: 'Card' }] }]
+  const units = [{ id: 'was', componentIds: ['c'], family: 'Card', top: { id: 'p1', name: 'Design system', type: 'page', pageId: 'p1' } }]
+
+  it('AC-3: the next rule applies, with its own words; a board that is gone keeps the old ones', () => {
+    const home = decideHome({ stored: storedOf({ pageId: 'p1', boardId: 'was' }), pages, units, tops: [] })
+    expect(home).toMatchObject({ reason: 'default', choiceLost: 'component', places: [{ boardId: 'kit' }] })
+    expect(homeText(home)).toBe('The place you chose is now a component. Home: board COMPONENTS on page Design system (default)')
+    const gone = decideHome({ stored: storedOf({ pageId: 'p1', boardId: 'no' }), pages, units, tops: [] })
+    expect(gone.choiceLost).toBe(true)
+    expect(homeText(gone)).toBe('The place you chose no longer exists. Home: board COMPONENTS on page Design system (default)')
+  })
+  it('with relocation switched off the choice stands, as in part 2', () => {
+    setRelocationBuilt(false)
+    const home = decideHome({ stored: storedOf({ pageId: 'p1', boardId: 'was' }), pages, units, tops: [] })
+    expect(home).toMatchObject({ reason: 'choice', choiceLost: false, places: [{ boardId: 'was' }] })
+    const main = [{ ...units[0], id: 'kit' }]
+    expect(decideHome({ stored: '', pages, units: main, tops: [] })).toMatchObject({ exists: true, places: [{ boardId: 'kit' }] })
   })
 })
