@@ -8,6 +8,7 @@ import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { brief, capList, connectedLibraries, fail, findShapeAnywhere, nameProblem, notApplied, ok, pp, shapeOnCurrentPage } from './common';
 import { runComposite } from './composite';
 import { placeInParent } from '../utils';
+import { savedByPenpot } from '../layoutWait';
 import { MAX_NOTE, longNoteKept, noteLength, tooLongMessage } from '../../projectSearch/notes';
 
 // ---------- helpers ----------
@@ -472,7 +473,7 @@ export async function handlePlaceComponent(payload) {
 
 // ---------- FR-3.11 manage-instance ----------
 
-export function handleManageInstance(payload) {
+export async function handleManageInstance(payload) {
   const { shapeId, action, componentId, libraryId } = payload ?? {};
   const r = shapeOnCurrentPage(shapeId);
   if (r.error) return fail(r.error);
@@ -494,6 +495,7 @@ export function handleManageInstance(payload) {
       return ok(`Overrides of "${s.name}" reset to the main component.`, { shapeId, action });
     case 'push-to-main':
       s.updateMain();
+      if (!(await savedByPenpot())) return notApplied(`pushing "${s.name}" to its main component: it took the change back`);
       return ok(`Changes of "${s.name}" pushed to the main component "${s.component()?.name}".`, { shapeId, action, componentId: componentIdOf(s) });
     case 'swap': {
       if (isMain) return fail(`Shape "${s.name}" is the main of its component and cannot be swapped.`);

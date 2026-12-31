@@ -287,6 +287,17 @@ describe('place-component (FR-3.9, FR-3.10)', () => {
 })
 
 describe('manage-instance (FR-3.11)', () => {
+  it('push-to-main says so when Penpot takes the change back', async () => {
+    const a = await component('A')
+    const id = (await call(Q.PLACE_COMPONENT, { componentId: a.componentId })).payload.instanceId
+    fake.penpot.waitForSave = () => Promise.reject(new Error('Changes were rolled back'))
+    const out = await call(Q.MANAGE_INSTANCE, { shapeId: id, action: 'push-to-main' })
+    expect(out.success).toBe(false)
+    expect(out.message).toContain('took the change back')
+    fake.penpot.waitForSave = () => Promise.resolve()
+    expect((await call(Q.MANAGE_INSTANCE, { shapeId: id, action: 'push-to-main' })).success).toBe(true)
+  })
+
   it('detaches, swaps and refuses mains', async () => {
     const a = await component('A')
     const b = await component('B')
