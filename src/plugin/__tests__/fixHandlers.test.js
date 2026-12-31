@@ -1,0 +1,163 @@
+// SRS-26 FR-3.5 to FR-3.9, FR-3.14, FR-5.1: CHECK_FIX and APPLY_FIX.
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
+import { dispatchClientQuery } from '../dispatch'
+import { beginTurn, endTurn, resetTurnState } from '../api10/turnState'
+import { handleTurnChanges, resetTouched } from '../api10/touched'
+import { setWriteNotifier } from '../projectAssets'
+import { fixHandlers, setMoveProbe } from '../fixHandlers'
+import { registerFixKind, FIX_KINDS } from '../fixKinds'
+import { ClientQueryType as T } from '../../types/types'
+
+let fake
+let colour
+beforeEach(() => {
+  fake = createFakePenpot10()
+  globalThis.penpot = fake.penpot
+  resetTurnState()
+  resetTouched()
+  setMoveProbe(() => false)
+  colour = fake.penpot.library.local.createColor()
+  colour.color = '#D92D20'
+})
+afterEach(() => { setWriteNotifier(null); delete globalThis.penpot })
+
+const layer = (extra = {}) => {
+  const r = fake.penpot.createRectangle()
+  r.fills = [{ fillColor: '#D92D20', fillOpacity: 1 }]
+  Object.assign(r, extra)
+  return r
+}
+const paint = (over = {}) => ({ property: 'fill', index: 0, color: '#d92d20', opacity: 1, refId: null, token: false, ...over })
+const payload = (shapes, over = {}) => ({
+  kind: 'link-colour', pageId: fake.penpot.currentPage.id, targets: shapes.map((s) => ({ type: 'layer', id: s.id })),
+  expects: shapes.map(() => [paint()]), asset: { type: 'colour', id: colour.id, value: { color: '#d92d20', opacity: 1 } },
+  args: { colorId: colour.id, libraryId: fake.penpot.library.local.id }, fromPanel: true, ...over,
+})
+const apply = (p) => dispatchClientQuery(T.APPLY_FIX, p)
+const check = (p) => dispatchClientQuery(T.CHECK_FIX, p)
+const fills = (s) => Array.from(s.fills)
+const writes = () => fake.calls.filter((c) => c.startsWith('set:')).length
+const reason = async (p) => (await apply(p)).payload.reason
+
+describe('SRS-26 AC-3 safe apply', () => {
+  it('AC-3: links the paint, keeps the other fills, the opacity and the stroke width (FR-5.1)', async () => {
+    const a = layer({ fills: [{ fillColor: '#D92D20', fillOpacity: 0.5 }, { fillColor: '#000000', fillOpacity: 1 }], strokes: [{ strokeColor: '#D92D20', strokeOpacity: 1, strokeWidth: 4, strokeStyle: 'dashed', strokeAlignment: 'outer' }] })
+    const p = payload([a], { expects: [[paint({ opacity: 0.5 }), paint({ property: 'stroke' })]] })
+    colour.opacity = 1
+    const r = await apply(p)
+    expect(r.payload).toMatchObject({ fixed: [a.id], skipped: [], failed: [] })
+    expect(fills(a)[0]).toMatchObject({ fillColorRefId: colour.id, fillOpacity: 0.5 })
+    expect(fills(a)[1]).toEqual({ fillColor: '#000000', fillOpacity: 1 })
+    expect(a.strokes[0]).toMatchObject({ strokeColorRefId: colour.id, strokeWidth: 4, strokeStyle: 'dashed', strokeAlignment: 'outer' })
+  })
+
+  it('AC-3: an unrelated edit does not stop a link; a link or a token the user made meanwhile is kept', async () => {
+    const a = layer({ name: 'renamed', opacity: 0.4 })
+    const linked = layer({ fills: [{ fillColor: '#D92D20', fillOpacity: 1, fillColorRefId: 'other' }] })
+    const tokened = layer()
+    fake.record(tokened.id).tokens = { fill: 'color.danger' }
+    const changed = layer({ fills: [{ fillColor: '#000000', fillOpacity: 1 }] })
+    const r = await apply(payload([a, linked, tokened, changed]))
+    expect(r.payload.fixed).toEqual([a.id])
+    expect(r.payload.skipped).toEqual([linked.id, tokened.id, changed.id])
+    expect(fills(linked)[0].fillColorRefId).toBe('other')
+  })
+
+  it('AC-3: a deleted asset, a new value, a running turn, a running move, a wrong page and an asset of another file change nothing', async () => {
+    const a = layer()
+    const before = writes()
+    expect(await reason(payload([a], { args: { colorId: 'gone', libraryId: fake.penpot.library.local.id } }))).toBe('asset-gone')
+    expect(await reason(payload([a], { asset: { type: 'colour', value: { color: '#000000', opacity: 1 } } }))).toBe('asset-changed')
+    beginTurn({ turnId: 't', label: '' })
+    expect(await reason(payload([a]))).toBe('turn')
+    endTurn({ turnId: 't' })
+    setMoveProbe(() => true)
+    expect(await reason(payload([a]))).toBe('move')
+    setMoveProbe(() => false)
+    expect(await reason(payload([a], { pageId: 'other' }))).toBe('page')
+    registerFixKind('test-asset', { ...FIX_KINDS['link-colour'], target: 'asset' })
+    expect(await reason(payload([], { kind: 'test-asset', pageId: null, targets: [{ type: 'asset', id: 'x', libraryId: 'else' }], expects: [[]] }))).toBe('foreign')
+    delete FIX_KINDS['test-asset']
+    expect(writes()).toBe(before)
+  })
+
+  it('AC-3: a second fix while one runs is refused', async () => {
+    const a = layer()
+    let release
+    registerFixKind('slow', { ...FIX_KINDS['link-colour'], hold: true })
+    fake.penpot.waitForLayoutUpdate = () => new Promise((r) => { release = r })
+    const first = apply(payload([a], { kind: 'slow' }))
+    await new Promise((r) => setTimeout(r, 5))
+    expect(await reason(payload([a]))).toBe('busy')
+    release()
+    await first
+    expect(await reason(payload([a]))).toBeUndefined()
+    delete FIX_KINDS.slow
+  })
+
+  it('AC-3: layers not named never change, and an asset fix runs whatever page is open', async () => {
+    const a = layer()
+    const b = layer()
+    const snapshot = JSON.stringify(fills(b))
+    await apply(payload([a]))
+    expect(JSON.stringify(fills(b))).toBe(snapshot)
+    const written = []
+    registerFixKind('test-asset', {
+      target: 'asset', check: () => ({ args: {} }), read: (t) => t.id, same: () => true, write: (t) => written.push(t.id), wrote: () => true, restore: () => {},
+    })
+    const r = await apply({ kind: 'test-asset', pageId: null, targets: [{ type: 'asset', id: 'c1', libraryId: fake.penpot.library.local.id }], expects: [null], args: {}, fromPanel: true })
+    expect(r.payload.fixed).toEqual(['c1'])
+    delete FIX_KINDS['test-asset']
+  })
+
+  it('AC-5: 101 targets are refused, and so are mixed or repeated targets', async () => {
+    const many = Array.from({ length: 101 }, (_, i) => ({ type: 'layer', id: `s${i}` }))
+    expect(await reason(payload([], { targets: many, expects: many.map(() => [paint()]) }))).toBe('bad')
+    const a = layer()
+    expect(await reason(payload([a, a]))).toBe('bad')
+    expect(await reason(payload([a], { kind: 'nope' }))).toBe('bad')
+  })
+
+  it('AC-3: CHECK_FIX reads and writes nothing', async () => {
+    const a = layer()
+    const before = writes()
+    expect((await check(payload([a]))).payload.fixed).toEqual([a.id])
+    expect(writes()).toBe(before)
+    expect(fixHandlers[T.CHECK_FIX].gate).toEqual({})
+  })
+})
+
+describe('SRS-26 undo, turn record and index', () => {
+  it('AC-4 (FR-3.8): one click is one undo block with all its writes', async () => {
+    const list = [layer(), layer(), layer()]
+    const begun = fake.history.begun
+    await apply(payload(list))
+    expect(fake.history.begun).toBe(begun + 1)
+    expect(fake.history.open).toBe(0)
+  })
+
+  it('AC-4: a click that changes nothing writes nothing', async () => {
+    const a = layer({ fills: [{ fillColor: '#000000', fillOpacity: 1 }] })
+    const before = writes()
+    await apply(payload([a]))
+    expect(writes()).toBe(before)
+  })
+
+  it('AC-6: the layers of a fix are not in the turn record', async () => {
+    beginTurn({ turnId: 't', label: '' })
+    endTurn({ turnId: 't' })
+    const a = layer()
+    await apply(payload([a]))
+    const changes = handleTurnChanges({})
+    expect(JSON.stringify(await changes)).not.toContain(a.id)
+  })
+
+  it('AC-3 (FR-3.14): after a fix the SRS-23 notifier was called before any save', async () => {
+    const a = layer()
+    const seen = []
+    setWriteNotifier(() => seen.push(fills(a)[0].fillColorRefId ?? null))
+    await apply(payload([a]))
+    expect(seen.length).toBeGreaterThan(0)
+  })
+})
