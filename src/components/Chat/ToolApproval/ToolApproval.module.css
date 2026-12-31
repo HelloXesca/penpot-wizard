@@ -76,5 +76,5 @@
 }
 
 .approve:hover {
-  background: var(--accent-primary-hover);
+  background: var(--accent-tertiary);
 }

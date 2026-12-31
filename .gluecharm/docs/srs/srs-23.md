@@ -821,7 +821,8 @@ Step 1 is in progress; step 2 is done; step 3 is built, project search is switch
    How it behaves, beyond the requirements:
    - The card follows the search as it was made (FR-2.12): an index that caught up meanwhile does not take the card away, so the card's text is in the past tense. A new search of that source does.
    - A write that never ends is no longer counted after 60 s (tools) or 785 s (a script run, the largest limits and waits), so it cannot leave the file out of date for good.
-   - A `glob` or `grep` that reaches nothing has no status, does not count as a search, and names the folder probably meant (for example `/project/components` for `/components`). A `glob` of a folder that does not exist inside `/project` (for example `/project/componentz/**`) says that nothing was searched, as `grep` does, and still lists the main groups.
+   - A `glob` or `grep` that reaches nothing has no status, does not count as a search, and names the folder probably meant (for example `/project/components` for `/components`). The same holds for a folder that does not exist inside `/project` (for example `/project/componentz/**`): both tools say that nothing was searched, and `glob` still lists the main groups.
+   - The privacy text counts as shown (FR-5.4) once its end, the "Got it" button, has been in view in the notices area, which scrolls in a small panel. A new approval card is scrolled into view.
    - `grep` ignores letter case in the design file unless `ignoreCase` is false (FR-4.2). In skills it keeps case unless `ignoreCase` is true, as before.
    - A restored version is told to the panel at once, and again when the restore call returns a promise that ends.
    - The library lists are read at every turn start, without waiting. The summary is taken before that read starts, so it names the libraries of the last read; in the first turn after the panel opens it may name none.

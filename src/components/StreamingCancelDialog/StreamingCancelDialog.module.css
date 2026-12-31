@@ -83,11 +83,11 @@
 
 .continueButton {
   background: var(--accent-primary);
-  color: white;
+  color: var(--background-primary, white);
 }
 
 .continueButton:hover {
-  background: var(--accent-primary-hover);
+  background: var(--accent-tertiary);
 }
 
 .spinner {

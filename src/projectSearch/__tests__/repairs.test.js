@@ -327,7 +327,8 @@ describe('SRS-23 FR-3.3: an empty design folder', () => {
     const out = await k.grep({ pattern: 'x', path })
     expect(out.message).toContain('nothing was searched')
     expect(out.message).toContain('/project/colors')
-    expect(out.payload.status).toBe('complete')
+    expect(out.payload).not.toHaveProperty('status') // nothing was searched, so nothing is "complete"
+    expect(lastSearch()).toBeNull()
   })
 })
 
@@ -363,5 +364,23 @@ describe('SRS-23 FR-2.10: a list of connected libraries that Penpot does not giv
     Object.defineProperty(fake.penpot.library, 'connected', { get: () => null, configurable: true })
     const out = await handleGetAvailableLibraries({})
     expect(out.success).toBe(false)
+  })
+})
+
+describe('SRS-23 FR-2.12: a search of a folder that does not exist', () => {
+  it.each([
+    ['glob', { pattern: '/project/componentz/**' }],
+    ['grep', { pattern: 'x', path: '/project/componentz' }],
+  ])('SRS-23 FR-2.12 %s has no status and leaves the card of an earlier partial search due', async (tool, args) => {
+    const k = await ready()
+    k.index.markDirty()
+    await k.glob({ pattern: '/project/**' })
+    await k.index.updateStart('project')
+    const out = await k[tool](args)
+    expect(out.message).toContain('nothing was searched')
+    expect(out.message).not.toContain('Status:')
+    expect(out.payload).not.toHaveProperty('status')
+    expect(out.payload.searched).toEqual([])
+    expect(card()).toBe(true)
   })
 })

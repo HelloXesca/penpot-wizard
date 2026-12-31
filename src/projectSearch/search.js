@@ -158,9 +158,9 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
       const left = ungrouped ? ` Main groups of ${ungrouped} sources are left out. ${advice}` : '';
       const listed = groupsText(shown.map((s) => ({ label: label(s), groups: s.groups })));
       const message = `${nothing ?? `${none} in ${names}.`}${listed}${left}`;
-      return ok(`${message} ${statusText(status)}`, {
+      return ok(status ? `${message} ${statusText(status)}` : message, {
         ...payload,
-        ...statusPayload(status),
+        ...(status ? statusPayload(status) : {}),
         contentNote: CONTENT_NOTE,
         [listKey]: items,
         searched: searched ? named.map((s) => ({ source: s.root, name: shownName(s.name) })) : [],
@@ -186,7 +186,8 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
     const total = sum(totals);
     const empty = !found0.length;
     const items = mark(found0, stale, keyOf);
-    const said = ` ${statusText(status)}${items.some((x) => x.outOfDate) ? ` ${OUT_OF_DATE_NOTE}` : ''}`;
+    // no status: nothing was searched, and nothing was found
+    const said = `${status ? ` ${statusText(status)}` : ''}${items.some((x) => x.outOfDate) ? ` ${OUT_OF_DATE_NOTE}` : ''}`;
     const capped = (shown, more) =>
       `Showing ${shown} of ${total}. ${more.map((m) => `${m.count} more in ${m.label}`).join(', ')}. ${advice}${said}`;
     const plain = (more) => more.map((m) => ({ source: m.source, name: m.name, count: m.count }));
@@ -254,11 +255,12 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
     }
     const { status, stale, missing, reached } = judge(loaded, sources, (root) => canReach(absolute, root));
     if (!sources.length && !missing) return reachedNothing('paths', { pattern }, absolute);
-    if (reached.length) noteSearch(status, { sources: reached });
     // A folder that does not exist (a misspelt one) was not searched; an empty design folder was.
     const folder = namedFolder(absolute);
     const noFolder =
       !paths.length && !missing && reach !== '/' && !emptyFolder(folder) && !loaded.vfs.glob({ pattern: `${folder}/**` }).paths.length;
+    // What was not searched has no status and is not remembered for the card (FR-2.12).
+    if (reached.length && !noFolder) noteSearch(status, { sources: reached });
     return answer({
       listKey: 'paths',
       payload: { pattern },
@@ -271,7 +273,7 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
       found: (n) => (n === 1 ? ' file matches' : ' files match'),
       none: 'No files match',
       advice: 'Use a narrower pattern.',
-      status,
+      status: noFolder ? null : status,
       stale,
     });
   }
@@ -356,7 +358,8 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
     const r = await searchFiles(files, { pattern, ignoreCase, outputMode, context, limit });
     if (signal?.aborted) return fail(STOPPED, { pattern });
     if (!r.ok) return fail(r.error, { pattern });
-    if (reached.length) noteSearch(status, { sources: reached });
+    const noFolder = !files.length && !missing && !emptyFolder(p);
+    if (reached.length && !noFolder) noteSearch(status, { sources: reached });
     const groupOf = new Map(files.map((f) => [f.path, f.group]));
     const unit = outputMode === 'content' ? ['matching line', 'matching lines'] : ['result', 'results'];
     return answer({
@@ -372,11 +375,11 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
       totals: r.totals ?? {},
       keyOf: (x) => groupOf.get(x.path),
       sources,
-      nothing: files.length || emptyFolder(p) ? null : missing ? NOTHING_INDEXED : `${NOTHING_MATCHES_PATH} ${DESIGN_ROOTS}`,
+      nothing: noFolder ? `${NOTHING_MATCHES_PATH} ${DESIGN_ROOTS}` : files.length || emptyFolder(p) ? null : NOTHING_INDEXED,
       found: (n) => ` ${unit[n === 1 ? 0 : 1]}`,
       none: 'No matches',
       advice: 'Use a smaller limit, a path or a more specific pattern.',
-      status,
+      status: noFolder ? null : status,
       stale,
     });
   }

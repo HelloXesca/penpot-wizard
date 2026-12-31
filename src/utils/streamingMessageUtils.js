@@ -11,7 +11,7 @@ import { InvalidToolInputError, NoSuchToolError } from 'ai';
 import { storedToolOutput } from '@/stores/toolsStore';
 import { formatValidationErrorToPayload, formatToolOutputError } from '@/utils/validationErrorFormatter';
 
-export const STOPPED_BEFORE_CREATING = 'The user stopped the turn before answering, so nothing was created or changed.';
+export const STOPPED_BEFORE_CREATING = 'The user stopped the turn before answering, so this was not done.';
 export const STOPPED_BEFORE_RESULT = 'The user stopped the turn before this tool returned a result.';
 
 export class StreamHandler {
