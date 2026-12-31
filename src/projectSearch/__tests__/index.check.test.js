@@ -352,3 +352,31 @@ describe('SRS-23 FR-2.8: the turn-start check', () => {
     expect((await kit.grep({ pattern: 'new-file' })).payload.results).toHaveLength(1)
   })
 })
+
+describe('SRS-26 FR-4.6: reading the libraries again on request', () => {
+  it('AC-10: a change made since the last check is read, and the library counts as unchecked until it is', async () => {
+    const kit = make()
+    kit.index.refreshLists()
+    await tick(LIMITS.debounceMs)
+    await kit.turn()
+    expect(kit.lib().phase).toBe('clean')
+    kit.libs.get('l1').v = 2
+    kit.set.delay = 50
+    const done = kit.index.recheckLibraries()
+    expect(kit.lib().unchecked).toBe(true)
+    await tick(100)
+    await done
+    expect(kit.lib().unchecked).toBeUndefined()
+    expect(kit.set.calls.at(-1)).toEqual({ l1: 'h1' })
+  })
+
+  it('AC-10: a check that fails leaves the library unchecked', async () => {
+    const kit = make()
+    kit.index.refreshLists()
+    await tick(LIMITS.debounceMs)
+    await kit.turn()
+    kit.set.fail = 'no'
+    await kit.index.recheckLibraries()
+    expect(kit.lib().unchecked).toBe(true)
+  })
+})

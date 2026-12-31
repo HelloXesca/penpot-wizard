@@ -7,9 +7,6 @@ import { readMain } from './reuseMains';
 import { removeCreated } from './utils';
 
 const NEED = ['strokes', 'radius', 'parts'];
-// one list for the writes and the read-back: how a part sits in a flex board
-const CHILD = ['absolute', 'horizontalSizing', 'verticalSizing', 'alignSelf', 'zIndex', 'marginType', 'horizontalMargin',
-  'verticalMargin', 'topMargin', 'rightMargin', 'bottomMargin', 'leftMargin', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
 const TEXT = ['fontId', 'fontFamily', 'fontVariantId', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing',
   'textTransform', 'textDecoration', 'direction', 'align', 'verticalAlign', 'growType'];
 const LOOKS = { opacity: ['opacity'], 'blend mode': ['blendMode'], 'text style': TEXT, constraints: ['constraintsHorizontal', 'constraintsVertical'] };
@@ -24,8 +21,26 @@ const inside = (s, id) => {
 };
 const build = (list) => list.map((l) => l.type + (l.children?.length ?? 0)).join();
 const values = (layer, keys) => JSON.stringify(keys.map((k) => layer[k]));
-const childOf = (s) => JSON.stringify(CHILD.map((k) => s.layoutChild?.[k]));
-const pictures = (l) => (Array.isArray(l.fills) && l.fills.some((f) => f.fillImage) ? JSON.stringify(l.fills) : null);
+// how a part sits in a flex board, with what an unset setting is: one list for the writes and the read-back
+const DEFAULTS = { absolute: false, horizontalSizing: 'fix', verticalSizing: 'fix', alignSelf: 'auto', zIndex: 0,
+  marginType: 'simple', horizontalMargin: 0, verticalMargin: 0, topMargin: 0, rightMargin: 0, bottomMargin: 0, leftMargin: 0,
+  minWidth: null, maxWidth: null, minHeight: null, maxHeight: null };
+const CHILD = Object.keys(DEFAULTS);
+const setting = (s, k) => s.layoutChild?.[k] ?? DEFAULTS[k];
+const childOf = (s) => JSON.stringify(CHILD.map((k) => setting(s, k)));
+// images by their id: Penpot gives a written fill back with other keys and defaults
+const pictures = (l) => {
+  const ids = Array.isArray(l.fills) ? l.fills.filter((f) => f.fillImage).map((f) => f.fillImage.id ?? f.fillImage.name) : [];
+  return ids.length ? ids.join() : null;
+};
+/** The own interactions aimed at the part itself or a board inside it: their aim goes with the part. */
+const aimed = (shape) => {
+  const ids = new Set(layers(shape).map((l) => l.id));
+  const all = Array.from(shape.interactions ?? []);
+  const self = all.filter((i) => ids.has(i.action?.destination?.id));
+  return { self: self.length, kept: all.filter((i) => !self.includes(i)) };
+};
+const gist = ({ trigger, action: a = {} }) => JSON.stringify([trigger, a.type, a.destination?.id, a.url]);
 const act = ({ trigger, delay, action: a = {} }) => JSON.stringify([trigger, delay, a.type, a.destination?.id, a.url, a.animation,
   a.preserveScrollPosition, a.position, a.manualPositionLocation, a.relativeTo?.id, a.closeWhenClickOutside, a.addBackgroundOverlay, a.board?.id]);
 
@@ -108,12 +123,15 @@ function pairs(oldShape, other) {
 function differences(shape, main) {
   const unmatched = { texts: [], pictures: [], layers: [] };
   const settings = [];
+  const hidden = [];
   for (const [o, n] of pairs(shape, main)) {
+    for (const [prop, token] of Object.entries(o.tokens ?? {})) if (n?.tokens?.[prop] !== token) settings.push(`token on ${prop} of "${o.name}"`);
+    if (o.hidden && !n?.hidden) hidden.push(String(o.name));
     if (o.type === 'text' && n?.type !== 'text') unmatched.texts.push(String(o.characters));
-    else if (!n) (pictures(o) ? unmatched.pictures : unmatched.layers).push(String(o.name));
+    else if (!n && !o.hidden) (pictures(o) ? unmatched.pictures : unmatched.layers).push(String(o.name));
     if (n) for (const [what, keys] of Object.entries(LOOKS)) if (values(o, keys) !== values(n, keys)) settings.push(`${what} of "${o.name}"`);
   }
-  return { unmatched, settings, hidden: layers(shape).filter((l) => l.hidden).map((l) => String(l.name)) };
+  return { unmatched, settings, hidden };
 }
 
 /** Writes the texts and pictures of the part into the instance; returns what to read back. */
@@ -134,16 +152,21 @@ function carry(oldShape, copy) {
   return { texts, images };
 }
 
-/** FR-3.9: the instance holds what the part is about to take away with it. */
-function holds(pp, old, copy, made) {
-  if (!copy || copy.parent.id !== old.parent.id || copy.name !== old.name) return false;
+/**
+ * FR-3.9: what of the part the instance does not hold, or null. A flex setting the part leaves at its default may stay as
+ * the component has it (Penpot may not take a size limit off; the preview names it), but not `absolute`.
+ */
+function missing(pp, old, copy, made) {
+  if (!copy || copy.parent.id !== old.parent.id) return 'place';
+  if (copy.name !== old.name) return 'name';
   const flex = !!old.parent.flex;
-  if (flex && childOf(copy) !== childOf(old)) return false;
-  if ((!flex || old.layoutChild.absolute) && Math.max(Math.abs(copy.x - old.x), Math.abs(copy.y - old.y)) > 1) return false;
-  const own = Array.from(copy.interactions ?? [], act);
-  return made.texts.every(([id, text]) => at(pp, id)?.characters === text)
-    && made.images.every(([id, fills]) => at(pp, id) && pictures(at(pp, id)) === fills)
-    && Array.from(old.interactions ?? [], act).every((i) => own.includes(i));
+  const key = flex && CHILD.find((k) => (k === 'absolute' || setting(old, k) !== DEFAULTS[k]) && setting(copy, k) !== setting(old, k));
+  if (key) return `flex ${key}`;
+  if ((!flex || old.layoutChild.absolute) && Math.max(Math.abs(copy.x - old.x), Math.abs(copy.y - old.y)) > 1) return 'position';
+  if (!made.texts.every(([id, text]) => at(pp, id)?.characters === text)) return 'text';
+  if (!made.images.every(([id, ids]) => at(pp, id) && pictures(at(pp, id)) === ids)) return 'picture';
+  const own = Array.from(copy.interactions ?? [], gist);
+  return aimed(old).kept.every((i) => own.includes(gist(i))) ? null : 'interaction';
 }
 
 const at = (pp, id) => pp.currentPage.getShapeById(id);
@@ -185,6 +208,10 @@ export const replaceWithComponent = {
         inMain,
         name: String(shape.name),
         blocked: blocked(shape),
+        self: aimed(shape).self,
+        // limits the component sets and the part does not
+        limits: parent.flex ? CHILD.filter((k) => /^(min|max)/.test(k)).filter((k) => shape.layoutChild?.[k] == null && main.layoutChild?.[k] != null)
+          .map((k) => k.replace(/(Width|Height)/, ' $1').toLowerCase()) : [],
         own: shape.interactions?.length ?? 0,
         inner: all.slice(1).filter((l) => l.interactions?.length).length,
         fx: all.filter((l) => l.shadows?.length || l.blur || l.exports?.length).length,
@@ -204,19 +231,29 @@ export const replaceWithComponent = {
       made.id = copy.id;
       if (copy.parent.id !== parent.id) parent.appendChild(copy);
       copy.setParentIndex(old.parentIndex); // beside the part
-      // only what differs: Penpot may refuse a write of null
-      if (parent.flex) for (const k of CHILD) if (copy.layoutChild[k] !== old.layoutChild[k]) copy.layoutChild[k] = old.layoutChild[k];
+      // only what differs; Penpot may refuse a value, as a null limit, and the read-back says whether it matters
+      if (parent.flex) {
+        for (const k of CHILD) {
+          if (setting(copy, k) === setting(old, k)) continue;
+          try {
+            copy.layoutChild[k] = old.layoutChild[k] ?? DEFAULTS[k];
+          } catch {
+            // read back below
+          }
+        }
+      }
       if (!parent.flex || old.layoutChild.absolute) {
         copy.x = old.x;
         copy.y = old.y;
       }
       copy.name = old.name;
       Object.assign(made, carry(old, copy));
-      for (const i of old.interactions ?? []) copy.addInteraction(i.trigger, i.action, i.delay);
+      for (const i of aimed(old).kept) copy.addInteraction(i.trigger, i.action, i.delay);
     });
   },
   wrote(target, pp, args, expects, { shape }, made) {
-    return holds(pp, shape, at(pp, made.id), made);
+    made.why = missing(pp, shape, at(pp, made.id), made);
+    return !made.why;
   },
   /** Takes the instance away again; false when it stays. */
   restore(target, pp, before, made) {
@@ -234,7 +271,8 @@ export const replaceWithComponent = {
       const now = go && old && !args.pointed.has(target.id) && print(old);
       // FR-3.6: in a layout both are moved and sized by Penpot while they are beside each other
       if (!now || now.all !== expects.all || !(old.parent.flex || now.geo === expects.geo)) return takeBack('skipped');
-      if (!holds(pp, old, copy, made)) return takeBack('failed');
+      made.why = missing(pp, old, copy, made);
+      if (made.why) return takeBack('failed');
       // other parts were replaced and layers added since the write: beside the part again, then it takes its place
       copy.setParentIndex(old.parentIndex);
       if (Math.abs(copy.parentIndex - old.parentIndex) !== 1) return takeBack('failed');

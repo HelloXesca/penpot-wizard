@@ -106,7 +106,9 @@ async function readLibrary(source, { pause, now, asked }) {
 export function readMains({ localId = localKnown, force = false, pause = () => new Promise((r) => setTimeout(r, PAUSE_MS)), now = Date.now } = {}) {
   localKnown = localId;
   if (!deps.send || !localKnown) return Promise.resolve();
-  if (running) return running;
+  if (force) for (const [id, entry] of Object.entries($reuseMains.get().libraries)) if (entry.status === 'done') put(id, { old: true });
+  // a request during a reading reads once more after it
+  if (running) return force ? running.then(() => readMains({ force, pause, now })) : running;
   const asked = generation;
   const run = (async () => {
     for (const source of sources()) {

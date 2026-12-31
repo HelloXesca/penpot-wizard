@@ -48,6 +48,8 @@ function losses(seen) {
   if (seen.hidden?.length) out.push(`Hidden layers are not kept: ${quoted(seen.hidden)}.`);
   for (const name of seen.mixed) out.push(`Mixed styles inside the text "${name}".`);
   if (seen.fx) out.push(`Effects and export settings of ${layersText(seen.fx)}.`);
+  if (seen.self) out.push('An interaction of the part that points at the part itself is not kept.');
+  if (seen.limits?.length) out.push(`The component has a size limit that the part does not have, and it may apply to the instance: ${seen.limits.join(', ')}.`);
   if (seen.inner) out.push(`Interactions on ${layersText(seen.inner)} inside it.`);
   if (seen.topBoard && seen.comments === null) {
     out.push('Comments on this board, if any, will no longer belong to it. Undo does not bring that back.');

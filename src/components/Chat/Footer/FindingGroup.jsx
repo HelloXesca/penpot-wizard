@@ -90,9 +90,9 @@ function FindingGroup({ group, mode = 'open' }) {
         {mode === 'open' && asking && (
           <div role="group" aria-label={ask} className={styles.actions} onKeyDown={onChoiceKeyDown}>
             {v.ignoreOnPage && <p className={styles.note}>{ask}</p>}
-            <button type="button" ref={firstChoice} className={styles.choice} onClick={() => ignore('not-a-problem')}>Not a problem</button>
+            <button type="button" ref={v.ignoreOnPage ? null : firstChoice} className={styles.choice} onClick={() => ignore('not-a-problem')}>Not a problem</button>
             <button type="button" className={styles.choice} onClick={() => ignore('hide')}>Hide for now</button>
-            <button type="button" className={styles.choice} onClick={cancel}>Cancel</button>
+            <button type="button" ref={v.ignoreOnPage ? firstChoice : null} className={styles.choice} onClick={cancel}>Cancel</button>
           </div>
         )}
         {mode === 'ignored' && (

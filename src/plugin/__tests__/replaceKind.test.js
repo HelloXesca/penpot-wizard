@@ -367,7 +367,7 @@ describe('SRS-26 AC-3 what was not read before the removal', () => {
     child(part, 'Photo').name = 'Picture'
     const { seen } = await look(payload([part], c))
     expect(seen[0].unmatched).toMatchObject({ texts: [], pictures: ['Picture'] })
-    expect([...seen[0].unmatched.layers].sort()).toEqual(['Extra', 'Secret'])
+    expect(seen[0].unmatched.layers).toEqual(['Extra'])
     expect(seen[0].hidden).toEqual(['Secret'])
     expect(seen[0].settings).toEqual(expect.arrayContaining(['blend mode of "Card"', 'constraints of "Card"', 'opacity of "Label"', 'text style of "Label"']))
   })
@@ -397,5 +397,85 @@ describe('SRS-26 AC-3 what was not read before the removal', () => {
     }
     expect([...new Set(ids)]).toEqual([part.id])
     expect(steps).toBeGreaterThan(1)
+  })
+})
+
+// review round 2
+describe('SRS-26 AC-3 the read-back is not stricter than what the part holds', () => {
+  const flexCard = () => {
+    const holder = board(root(), { width: 600, height: 600 })
+    fake.record(holder.id).flex = { dir: 'row' }
+    return card(holder)
+  }
+  const after = async (part, c, change) => {
+    during(() => { change(instancesOf(c)[0]) })
+    return replace([part], c)
+  }
+
+  it('AC-3: a picture read back with its default opacity and other keys is the same picture', async () => {
+    const c = component()
+    const part = card(root())
+    child(part, 'Photo').fills = [{ fillImage: { id: 'img', name: 'p' } }]
+    const out = await after(part, c, (copy) => { child(copy, 'Photo').fills = [{ fillOpacity: 1, fillImage: { id: 'img', name: 'p', width: 10 } }] })
+    expect(out.fixed).toEqual([part.id])
+  })
+
+  it('AC-3: a flex setting that is unset and one that is the default are the same', async () => {
+    const c = component()
+    const part = flexCard()
+    const out = await after(part, c, (copy) => { Object.assign(copy.layoutChild, { horizontalSizing: 'fix', alignSelf: 'auto', zIndex: 0, leftMargin: 0, maxWidth: null }) })
+    expect(out.fixed).toEqual([part.id])
+  })
+
+  it('AC-3: a size limit of the component that Penpot does not take off does not stop it, and the preview names it', async () => {
+    const c = component()
+    const part = flexCard()
+    const main = c.mainInstance()
+    fake.record(main.id).layoutChild = { maxWidth: 300 }
+    const { seen } = await look(payload([part], c))
+    expect(seen[0].limits).toEqual(['max width'])
+    const out = await after(part, c, (copy) => { copy.layoutChild.maxWidth = 300 })
+    expect(out.fixed).toEqual([part.id])
+  })
+
+  for (const [what, own, wrong] of [['a margin the part sets', { leftMargin: 8 }, { leftMargin: 0 }], ['absolute', {}, { absolute: true }], ['a sizing the part sets', { horizontalSizing: 'fill' }, { horizontalSizing: 'auto' }]]) {
+    it(`AC-3 (FR-3.9): ${what} that does not hold leaves the part, and the result says which`, async () => {
+      const c = component()
+      const part = flexCard()
+      Object.assign(part.layoutChild, own)
+      const out = await after(part, c, (copy) => { Object.assign(copy.layoutChild, wrong) })
+      expect(out.failed).toEqual([part.id])
+      expect(out.why[part.id]).toBe(`flex ${Object.keys(wrong)[0]}`)
+    })
+  }
+
+  it('AC-3: an interaction that starts to point at the part during the wait leaves it', async () => {
+    const c = component()
+    const part = card(root())
+    const link = rect(board(root()), 'link')
+    during(() => { link.addInteraction('click', { type: 'navigate-to', destination: shape(part.id) }) })
+    expect((await replace([part], c)).skipped).toEqual([part.id])
+  })
+
+  it('AC-12 (FR-5.3): an own interaction aimed at the part itself is not copied, and the preview says so', async () => {
+    const c = component()
+    const part = card(root())
+    part.addInteraction('click', { type: 'navigate-to', destination: part })
+    const { seen } = await look(payload([part], c))
+    expect(seen[0].self).toBe(1)
+    expect((await replace([part], c)).fixed).toHaveLength(1)
+    expect(instancesOf(c)[0].interactions).toHaveLength(0)
+  })
+
+  it('AC-12 (FR-3.4): a hidden layer the component has too is not a loss; applied tokens that go are named', async () => {
+    const main = card(null, { label: 'Name', name: 'Product', x: 900 })
+    child(main, 'Photo').hidden = true
+    const c = fake.penpot.library.local.createComponent([main])
+    const part = card(root())
+    child(part, 'Photo').hidden = true
+    fake.record(child(part, 'Label').id).tokens = { fill: 'color.text' }
+    const { seen } = await look(payload([part], c))
+    expect(seen[0].hidden).toEqual([])
+    expect(seen[0].settings).toContain('token on fill of "Label"')
   })
 })

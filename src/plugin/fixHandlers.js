@@ -56,7 +56,10 @@ async function handleFix(payload, ctx, dryRun) {
     if (ctx.turn().active) return 'turn';
     if (moveProbe()) return 'move';
     if (penpot.currentPage.id !== pageId) return 'page';
-    return kind.check(penpot, payload).reason ?? null;
+    const again = kind.check(penpot, payload);
+    // what the check read now is what a kind finishes with
+    Object.assign(checked.args ?? {}, again.args);
+    return again.reason ?? null;
   };
   try {
     const wait = () => waitForLayout(2000);

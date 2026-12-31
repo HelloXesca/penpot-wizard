@@ -100,3 +100,20 @@ describe('SRS-26 reading store', () => {
     expect(libs()).toEqual({})
   })
 })
+
+describe('SRS-26 FR-4.6: Check again', () => {
+  it('AC-10: while the components are read again the old reading counts as out of date', async () => {
+    await read()
+    const run = read({ force: true })
+    expect(libs()['lib-1'].old).toBe(true)
+    await run
+    expect(libs()['lib-1'].old).toBe(false)
+  })
+
+  it('AC-10: a request during a reading reads once more after it', async () => {
+    const first = read()
+    const second = read({ force: true })
+    await Promise.all([first, second])
+    expect(calls.filter((c) => c.libraryId === 'lib-1')).toHaveLength(2)
+  })
+})

@@ -68,6 +68,7 @@ export const KIND_TEXTS = {
     noun: ['part', 'parts'],
     // said when the page changed during the wait: what was placed could not be taken back
     left: 'An extra instance may be there.',
+    failed: (n) => `The instance did not come out as the part, so ${n} ${n.startsWith('1 ') ? 'was left as it was' : 'were left as they were'}.`,
     one: (a) => `Replace with ${a.name}`,
     all: (n) => `Replace all ${n}`,
     first: (m, n) => `Replace the first ${m} of ${n}`,
@@ -226,14 +227,13 @@ export function resultText(action, reply, names = {}) {
   // after a wait a reason can come with targets whose end is not known: those are said
   if (reply.reason && !reply.unknown?.length) return refusalText(reply.reason, names);
   const { fixed = [], skipped = [], failed = [], unknown = [] } = reply;
-  const { done, noun, left } = textsOf(action);
+  const { done, noun, left, failed: notAsThePart } = textsOf(action);
   const total = fixed.length + skipped.length + failed.length + unknown.length;
   const unknownText = unknown.length
     ? [`It is not known if the change was made to ${countOf(action.kind, unknown.length)}.`, left, 'Check again.'].filter(Boolean).join(' ')
     : '';
-  const failedText = failed.length
-    ? `Penpot did not apply the change to ${countOf(action.kind, failed.length)}. ${failed.length === 1 ? 'It is as it was' : 'They are as they were'}. You may not have edit access.`
-    : '';
+  const failedText = !failed.length ? '' : notAsThePart ? notAsThePart(countOf(action.kind, failed.length))
+    : `Penpot did not apply the change to ${countOf(action.kind, failed.length)}. ${failed.length === 1 ? 'It is as it was' : 'They are as they were'}. You may not have edit access.`;
   const skippedText = skipped.length
     ? `${skipped.length} changed since the check, so ${skipped.length === 1 ? 'it was' : 'they were'} left alone.`
     : '';

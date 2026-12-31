@@ -93,6 +93,7 @@ export async function runFix(action, { choice = action.asset, fromPreview = fals
   let reply;
   try {
     reply = await ask(ClientQueryType.APPLY_FIX, applied, asset);
+    if (reply.why) console.warn('fix: did not match', reply.why);
     if (action.kind === 'replace-with-component' && reply.fixed?.length) layersListeners.forEach((fn) => fn());
     set({ preview: null });
     const stale = reply.reason === 'asset-gone' || reply.reason === 'asset-changed';

@@ -34,6 +34,8 @@ export async function runCheckedWrites(pp, kind, { targets, expects, args }, { d
   const out = { fixed: [], skipped: [], failed: [] };
   const add = (outcome, id) => (out[outcome] ??= []).push(id);
   const placed = [];
+  // what a kind says did not match, for a trial to read; the user is not shown it
+  const note = (id, made) => { if (made.why) (out.why ??= {})[id] = made.why; };
   let touched = false;
   targets.forEach((target, i) => {
     const before = attempt(() => kind.read(target, pp, expects[i]));
@@ -65,6 +67,7 @@ export async function runCheckedWrites(pp, kind, { targets, expects, args }, { d
       const clean = attempt(() => kind.restore(target, pp, before, made));
       const back = kind.settle ? clean : attempt(() => sameValue(kind.read(target, pp, expects[i]), before));
       add(back ? 'failed' : 'unknown', target.id);
+      note(target.id, made);
     }
   });
   if (!kind.settle || !touched) return out;
@@ -79,6 +82,7 @@ export async function runCheckedWrites(pp, kind, { targets, expects, args }, { d
   if (reason) out.reason = reason;
   for (const { target, i, made } of placed) {
     add(attempt(() => kind.settle(target, pp, args, expects[i], made, !reason)) || 'unknown', target.id);
+    note(target.id, made);
   }
   await wait();
   return out;

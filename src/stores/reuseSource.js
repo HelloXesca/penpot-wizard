@@ -6,6 +6,9 @@ import { WORDS } from '@/projectSearch/status';
 /** Reads which libraries are connected again: Penpot says nothing when the user connects or disconnects one. */
 export const refreshLibraryLists = () => projectIndex.refreshLists();
 
+/** SRS-26 FR-4.6: the index reads the connected libraries again. */
+export const recheckLibraries = () => projectIndex.recheckLibraries();
+
 /** The index as reuseAssets takes it, or null when the lint read must give the libraries itself. */
 export function indexForReuse() {
   if (!projectSearchOn() || !privacyShown()) return null;

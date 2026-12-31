@@ -139,3 +139,17 @@ describe('SRS-26 libraries of another file', () => {
     forgetLibraries()
   })
 })
+
+describe('SRS-26 FR-4.6 Check again with project search on', () => {
+  beforeEach(() => { store.__resetBeautyLint(); setOld(settings) })
+  afterEach(() => { store.__resetBeautyLint(); vi.restoreAllMocks() })
+
+  it('AC-10: reads the lists, then the libraries of the index, then checks', async () => {
+    const order = []
+    vi.spyOn(projectIndex, 'refreshLists').mockImplementation(async () => { order.push('lists') })
+    vi.spyOn(projectIndex, 'recheckLibraries').mockImplementation(async () => { order.push('libraries') })
+    store.__setBeautyTransport(async () => { order.push('lint'); return { success: false, payload: {} } })
+    await store.checkAgain({ freshLibraries: true })
+    expect(order).toEqual(['lists', 'libraries', 'lint'])
+  })
+})

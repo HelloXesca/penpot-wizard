@@ -158,6 +158,13 @@ describe('SRS-26 the action of a replacement', () => {
   })
 })
 
+describe('SRS-26 a replacement that did not come out as the part', () => {
+  it('AC-3: says so, not that edit access is missing', () => {
+    const a = actionFor('replace-with-component', { targets: [{ type: 'layer', id: 'a' }], expects: [[]], asset: { type: 'component', id: 'k', libraryId: 'l', libraryName: 'L', name: 'C' }, lossless: false })
+    expect(resultText(a, { fixed: [], skipped: [], failed: ['a'] })).toBe('The instance did not come out as the part, so 1 part was left as it was.')
+  })
+})
+
 describe('SRS-26 a replacement that lost its page', () => {
   it('AC-3: says that an extra instance may be there', () => {
     const a = actionFor('replace-with-component', { targets: [{ type: 'layer', id: 'a' }], expects: [[]], asset: { type: 'component', id: 'k', libraryId: 'l', libraryName: 'L', name: 'C' }, lossless: false })

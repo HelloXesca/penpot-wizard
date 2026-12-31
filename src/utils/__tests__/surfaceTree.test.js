@@ -6,7 +6,7 @@ import {
   FLAG_IDS, FLAG_LABELS, GENERIC_NAME_WORDS, boxOf, buildSurfaceView, componentCandidatesFlagged, encloses,
   filterFlagged, flagsLabel, focusIdsOf, isContainer, isGenericName, keyLt, overlaps, pickStacks, pickSurfaceParents,
   roleOf, rowFlags, stacked, summaryText, summaryParts, roleLabel, stackedLabel, iconKind, ICON_KINDS, surfaceTruncatedNote,
-  SURFACE_TRUNCATED_NOTE, mergeFlags, reuseFlags,
+  SURFACE_TRUNCATED_NOTE, mergeFlags, reuseFlags, heldFlags,
 } from '../surfaceTree'
 
 const L = (id, type, x, y, w, h, extra = {}) => ({
@@ -1023,5 +1023,16 @@ describe('SRS-26 Reuse flags', () => {
   it('AC-11 (FR-4.8): the label of a row lists the Reuse flags after the others', () => {
     const flags = mergeFlags(new Map([['a', ['hidden', 'generic-name']]]), reuseFlags([f('R-1', 'a')]))
     expect(flagsLabel(rowFlags({ id: 'a' }, flags))).toBe('Generic name; Hidden; Not linked')
+  })
+})
+
+describe('SRS-26 FR-4.1 the flags while a selection is checked', () => {
+  const f = (id) => ({ rule: 'R-1', shapes: [{ id }] })
+  const page = { pageId: 'p', findings: [f('a'), f('b')] }
+
+  it('AC-10: the flags of the page stay; the layers that were checked take the new ones', () => {
+    expect(heldFlags(page, { pageId: 'p', findings: [f('c')] }, ['b', 'c']).findings.map((x) => x.shapes[0].id)).toEqual(['a', 'c'])
+    expect(heldFlags(page, { pageId: 'q', findings: [] }, ['b']).findings).toEqual([])
+    expect(heldFlags(null, page, ['a'])).toBe(page)
   })
 })

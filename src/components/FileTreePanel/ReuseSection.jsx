@@ -9,7 +9,7 @@ import { $reuseSectionOpen } from '@/stores/fileTreeStore'
 import { $guardrailsV2 } from '@/stores/settingsStore'
 import { retryIndex } from '@/stores/projectIndexStore'
 import { indexForReuse } from '@/stores/reuseSource'
-import { $reuseMains, readMains } from '@/stores/reuseMainsStore'
+import { $reuseMains } from '@/stores/reuseMainsStore'
 import { isReuseRule } from '@/utils/beautyRulesInfo'
 import { GUARDRAIL_RULES } from '@/utils/guardrailRules'
 import { routeShow } from '@/utils/guardrailRouting'
@@ -31,7 +31,6 @@ function tryAgain(e) {
   // the button goes away with the text it belongs to, so the focus moves to Check again first
   e.currentTarget.closest('section').querySelector('[data-check]').focus()
   for (const s of indexForReuse()?.sources ?? []) if (s.state === WORDS.stale) retryIndex(`lib:${s.id}`)
-  readMains({ force: true })
   checkAgain({ freshLibraries: true })
 }
 
@@ -68,8 +67,6 @@ function ReuseSection() {
   const check = () => {
     if (checking) return
     clearFixResult()
-    // FR-1.10: without the index only this reads the components again
-    if (!indexForReuse()) readMains({ force: true })
     checkAgain({ freshLibraries: true })
   }
   const checkButton = (

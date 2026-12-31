@@ -100,3 +100,11 @@ describe('SRS-26 the preview after the review', () => {
     expect(preview(null)).toMatchObject({ blocked: 'The part is no longer there. Check again.', count: null, usable: 0 })
   })
 })
+
+describe('SRS-26 the preview, round 2', () => {
+  it('AC-12: names the size limits of the component and the interaction aimed at the part', () => {
+    const lost = preview(seen({ limits: ['max width'], self: 1 })).lost
+    expect(lost).toContain('The component has a size limit that the part does not have, and it may apply to the instance: max width.')
+    expect(lost).toContain('An interaction of the part that points at the part itself is not kept.')
+  })
+})

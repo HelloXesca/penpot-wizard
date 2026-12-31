@@ -47,7 +47,7 @@ import { THUMB_PX, previewSize, thumbSlotKind } from '@/utils/thumbnailQueue';
 import { cropLayout, fitSize, rowThumb } from '@/utils/thumbnailCrop';
 import { boxOf } from '@/utils/surfaceTree';
 import { notShownText, readAgoLabel, truncatedNote, visibleRows } from '@/utils/fileTree';
-import { flagsLabel, iconKind, roleLabel, rowFlags, stackedLabel, summaryParts, surfaceTruncatedNote } from '@/utils/surfaceTree';
+import { flagsLabel, iconKind, roleLabel, rowFlags, stackedLabel, summaryParts, surfaceTruncatedNote, heldFlags } from '@/utils/surfaceTree';
 import ReuseSection from './ReuseSection';
 import styles from './FileTreePanel.module.css';
 
@@ -289,13 +289,20 @@ function FileTreePanel({ isOpen, onClose }) {
   const cropScreenOf = (id) => plan?.screenOfRow.get(id) ?? null;
   // SRS-26 FR-4.1, FR-4.9: what Page check lists of the Reuse rules flags its rows
   const lintView = useStore($beautyView);
-  const lintPage = useStore($beautyLint).result?.scope.pageId ?? null;
-  const reuse = useMemo(
+  const lintScope = useStore($beautyLint).result?.scope ?? null;
+  const lintPage = lintScope?.pageId ?? null;
+  const checked = useMemo(
     () => (lintPage
       ? { pageId: lintPage, findings: [...lintView.warnings, ...lintView.hints].filter((f) => isReuseRule(f.rule)) }
       : null),
     [lintView, lintPage],
   );
+  // the flags of the last check of the page stay while a selection is checked; adjusted while rendering
+  const [held, setHeld] = useState({ of: null, reuse: null });
+  if (held.of !== checked) {
+    setHeld({ of: checked, reuse: checked && lintScope.kind === 'selection' ? heldFlags(held.reuse, checked, lintScope.shapeIds) : checked });
+  }
+  const { reuse } = held;
   useEffect(() => setFileTreeReuse(reuse), [reuse]);
   const shown = shownFileTree(tree, view, flagsOnly, reuse);
   const shownTree = shown.tree;

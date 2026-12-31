@@ -220,6 +220,13 @@ export function rowFlags(node, flags) {
   return FLAG_IDS.filter((id) => seen.has(id));
 }
 
+/** SRS-26 FR-4.1: while a selection is checked the other layers keep the flags of the page check. */
+export function heldFlags(held, next, checked) {
+  if (!held || held.pageId !== next.pageId) return next;
+  const ids = new Set(checked);
+  return { pageId: next.pageId, findings: [...held.findings.filter((f) => !ids.has(f.shapes?.[0]?.id)), ...next.findings] };
+}
+
 /** SRS-26 FR-4.1: layer id -> Reuse flag ids of the findings. */
 export function reuseFlags(findings) {
   const flags = new Map();

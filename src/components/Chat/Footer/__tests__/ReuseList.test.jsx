@@ -63,6 +63,8 @@ describe('SRS-26 FR-4.2, FR-4.5 Reuse groups in the list', () => {
     expect(byText('Ignore')).toBeUndefined()
     click(byText('Ignore on this page'))
     expect(container.textContent).toContain('Why ignore these on this page? New ones will be hidden too.')
+    // a second Enter must not answer a question that was not read
+    expect(document.activeElement.textContent).toBe('Cancel')
     click(byText('Not a problem'))
     await frame()
     expect(container.querySelector('[data-testid="beauty-group"]')).toBeNull()
