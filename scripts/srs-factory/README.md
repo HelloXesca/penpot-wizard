@@ -60,6 +60,8 @@ To mark places in a pair, add `points` (`n`, `text`) and `marksBefore` and `mark
 
 A text for `/done` needs `title`, `group` and `result`, and one for `/off` needs `title` and `why`. The other fields are optional. Pictures are PNG files in `shots/` in the state folder. Only pictures named in `off.json` or `done.json` are served.
 
+If a part gets a repair task, name it with `update.py PART --repair REPAIR_PART`. The part then leaves the block "Off or left out" and is listed on `/off` under "To be repaired". The repair part stands for it from then on: if the repair fails and that part is switched off, it is counted there.
+
 ## Good to know
 
 - **Estimated finish** takes the planned `hours` of the work that is left and multiplies them by the pace so far. It gets earlier when a part finishes and slowly later while none does. It is a rough guess: parts of one stage count as equally long.
