@@ -25,6 +25,19 @@ python3 scripts/srs-factory/status.py          # the same data as a table
 | `trial`, `planning`, `coding`, `review`, `checks`, `penpot-test` | In progress |
 | `merged`, `done`, `switched-off`, `left-out` | Finished |
 
+## Describe the finished parts
+
+The block "develop" and the row of each finished part link to `/done`. That page lists every part that is `merged` or `done`. Write `done.json` in the state folder to group the parts and describe them; a part without a text is listed with its note.
+
+```json
+{ "repo": "https://github.com/me/project/pull/",
+  "groups": [{ "id": "new", "title": "New for users", "text": "…" }],
+  "parts": { "3.1": {
+    "group": "new", "title": "…", "result": "…", "numbers": [["Time", "3 s", "1 s"]],
+    "facts": ["…"], "try": "…", "limits": ["…"], "prs": [12], "pictures": [{ "text": "…", "image": "a.png" }]
+} } }
+```
+
 ## Explain a part that is off
 
 The block "Off or left out" and the part's row link to `/off`. That page lists every part that is `switched-off` or `left-out`, with its note. To add an explanation and pictures, write `off.json` in the state folder:
@@ -42,7 +55,7 @@ The block "Off or left out" and the part's row link to `/off`. That page lists e
 
 To mark places in a pair, add `points` (`n`, `text`) and `marksBefore` and `marksAfter` (`n`, `good`, and `x`, `y`, `w`, `h` in percent of the picture). `how` is a line above the pictures that explains the marks.
 
-Every field is optional. Pictures are PNG files in `shots/` in the state folder. Only pictures named in `off.json` are served.
+Every field is optional. Pictures are PNG files in `shots/` in the state folder. Only pictures named in `off.json` or `done.json` are served.
 
 ## Good to know
 

@@ -110,6 +110,8 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
       expect(await get('/logs', `localhost:${port}`)).toBe(200)
       expect(await get('/off', `localhost:${port}`)).toBe(200)
       expect(await get('/off-data', `localhost:${port}`)).toBe(200)
+      expect(await get('/done', `localhost:${port}`)).toBe(200)
+      expect(await get('/done-data', `localhost:${port}`)).toBe(200)
       expect(await get('/off-data', 'evil.example')).toBe(403)
       expect(await get('/shots/../progress.json', `localhost:${port}`)).toBe(404)
       expect(await get('/progress.json', `localhost:${port}`)).toBe(404)
@@ -130,12 +132,25 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(list()).toEqual([])
   })
 
+  it('lists every finished part, with its text if there is one', () => {
+    const list = () => JSON.parse(py('-c', 'import json,off;print(json.dumps(off.finished()))'))
+    expect(list()).toMatchObject({ groups: [], parts: [] })
+    py('update.py', '0.1', 'merged', '--note', 'Ready')
+    writeFileSync(join(state, 'done.json'), JSON.stringify({ groups: [{ id: 'new' }], parts: { 0.1: { title: 'Search', group: 'new' }, 9.9: { title: 'Unknown' } } }))
+    expect(list()).toMatchObject({ groups: [{ id: 'new' }], parts: [{ id: '0.1', title: 'Search', group: 'new', note: 'Ready' }] })
+    py('update.py', '0.1', 'switched-off')
+    expect(list().parts).toEqual([])
+  })
+
   it('serves only pictures that an explanation names, from the picture folder', () => {
     mkdirSync(join(state, 'shots'))
     for (const n of ['shots/a.png', 'shots/b.png', 'secret.png', 'shots/c.txt']) writeFileSync(join(state, n), n)
     writeFileSync(join(state, 'off.json'), JSON.stringify({ 0.1: { pictures: [{ before: 'a.png' }, { image: '../secret.png' }, { image: 'c.txt' }] } }))
     const get = (n) => spawnSync('python3', ['-c', 'import sys,off;print(off.picture(sys.argv[1]).decode())', n], { cwd: DIR, env: env(), encoding: 'utf8' })
     expect(get('a.png').stdout.trim()).toBe('shots/a.png')
+    writeFileSync(join(state, 'done.json'), JSON.stringify({ parts: { 0.1: { pictures: [{ image: 'd.png' }] } } }))
+    writeFileSync(join(state, 'shots/d.png'), 'd')
+    expect(get('d.png').stdout.trim()).toBe('d')
     for (const n of ['b.png', '../secret.png', 'c.txt', 'missing.png']) expect(get(n).status).not.toBe(0)
   })
 
