@@ -381,7 +381,7 @@ describe('SRS-20 AC-19 a picture with a time limit (FR-7.6, FR-7.7)', () => {
     slow(() => 500);
     const inner = send.getMockImplementation();
     send.mockImplementation(async (type, payload) => (payload.step === 'export' && payload.exports[0].id === 'lbl'
-      ? { success: true, payload: {} }
+      ? { success: true, message: 'Exported', payload: {} }
       : inner(type, payload)));
     const r = await picture({ deadline: Date.now() + 11_500 });
     expect(r.ok).toBe(true);
@@ -403,6 +403,16 @@ describe('SRS-20 AC-19 a picture with a time limit (FR-7.6, FR-7.7)', () => {
     expect(seen.most).toBe(3);
     // lbl and btn run with the first try; the retry runs alone; then card, screen and icon2 together
     expect(starts).toEqual([0, 0, 600, 600, 600]);
+  });
+
+  it('every part fails: three at a time again only once, so few extra exports are sent', async () => {
+    slow(() => 100);
+    const inner = send.getMockImplementation();
+    send.mockImplementation(async (type, payload) => (payload.step === 'export'
+      ? (await after(100), { success: false, message: 'busy' })
+      : inner(type, payload)));
+    await picture({ deadline: Date.now() + 11_500 });
+    expect(exportsSent()).toBeLessThanOrEqual(12);
   });
 
   it('a part that does not come is not waited for past the deadline', async () => {

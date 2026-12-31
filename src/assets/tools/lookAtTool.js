@@ -50,7 +50,7 @@ const median = (list) => [...list].sort((a, b) => a - b)[(list.length - 1) >> 1]
  * `signal` is aborted (the user pressed Stop). At `deadline` the parts that have arrived are the answer; with none
  * yet, the first to arrive is waited for: the caller's own limit covers it. When an export that ran next to others
  * fails, it is tried again and every export from then on runs alone; if it fails alone too, that part is broken and
- * the rest run together again.
+ * the rest run together again, once per picture.
  * @returns {Promise<object>} the export reply; jobs without an image in it were left out for time
  */
 function exportInTime(jobs, deadline, signal) {
@@ -60,6 +60,7 @@ function exportInTime(jobs, deadline, signal) {
     const times = [];
     const failed = new Set(); // jobs that failed next to others
     let atOnce = PICTURE_EXPORTS_AT_ONCE;
+    let falls = 0; // times the exports went back to one at a time
     let running = 0;
     let done = false;
     let timer = null;
@@ -76,8 +77,9 @@ function exportInTime(jobs, deadline, signal) {
       const res = await step({ step: 'export', exports: [job] });
       running -= 1;
       if (done) return;
-      const image = (res.success && res.payload?.images?.[0]) || { ...job, error: res.message || 'Penpot returned no image' };
+      const image = (res.success && res.payload?.images?.[0]) || { ...job, error: (!res.success && res.message) || 'Penpot returned no image' };
       if (image.error && shared) {
+        if (atOnce > 1) falls += 1;
         atOnce = 1;
         failed.add(job);
         queue.push(job);
@@ -85,7 +87,7 @@ function exportInTime(jobs, deadline, signal) {
       } else {
         images.push(image);
         if (!image.error) times.push(Date.now() - t);
-        else if (failed.has(job)) atOnce = PICTURE_EXPORTS_AT_ONCE;
+        else if (failed.has(job) && falls < 2) atOnce = PICTURE_EXPORTS_AT_ONCE;
       }
       if (Date.now() >= deadline && arrived()) finish();
       else next();
