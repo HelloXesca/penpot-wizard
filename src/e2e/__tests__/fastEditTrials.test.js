@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ClientQueryType as T } from '@/types/types'
 import { sendMessageToPlugin } from '@/utils/pluginUtils.js'
-import { $openaiApiKey, $isValidatedOpenai, $primaryProvider } from '@/stores/settingsStore.js'
+import { $openaiApiKey, $isValidatedOpenai, $primaryProvider, $fastEditsEnabled } from '@/stores/settingsStore.js'
 import { fastEditsBuilt } from '@/utils/fastEditSwitch.js'
 import { solid, text } from '../../plugin/__tests__/beautyFixtures'
 import { scr } from '../../utils/__tests__/fixFixtures'
@@ -44,5 +44,17 @@ describe('SRS-34 AC-24 the trial step of a fast edit', () => {
     const out = await runPanelTrial({ op: 'panel-fastedit', text: 'grey', answers, holdMs: 200, stopAfterMs: 20 })
     expect(out).toMatchObject({ taken: false, why: 'stopped' })
     expect(writes).toEqual([])
+  })
+})
+
+describe('SRS-34 AC-24 the two switches of a trial', () => {
+  it('SRS-34 AC-24: they are set and read, and a trial step leaves "built" as it was', async () => {
+    const set = (more) => runPanelTrial({ op: 'panel-fastedit-set', ...more })
+    expect(await set({})).toEqual({ built: false, on: false })
+    expect(await set({ built: true, on: true })).toEqual({ built: true, on: true })
+    await runPanelTrial({ op: 'panel-fastedit', text: 'grey', answers })
+    expect(fastEditsBuilt()).toBe(true)
+    expect(await set({ built: false, on: false })).toEqual({ built: false, on: false })
+    expect($fastEditsEnabled.get()).toBe(false)
   })
 })

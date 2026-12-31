@@ -27,7 +27,7 @@ import { ragTrial } from './ragTrial.js'
 import { TIMING_STEPS } from './panelTimings.js'
 import { panelBuild } from './panelBuild.js'
 import { conversationTools } from './conversationTools.js'
-import { fastEditTrial } from './fastEditTrials.js'
+import { fastEditSet, fastEditTrial } from './fastEditTrials.js'
 
 const KEEP = 'e2e-trial-keep'
 const now = () => performance.now()
@@ -493,6 +493,7 @@ const OPS = {
   'panel-fix': fixTrial,
   'panel-adjust': adjustTrial,
   'panel-fastedit': ({ forceWorse, ...args }) => fastEditTrial({ ...args, send: trialSend({ forceWorse }) }),
+  'panel-fastedit-set': fastEditSet,
   'panel-rag': ragTrial,
   'panel-build': panelBuild,
   'panel-conversations': conversationTools,

@@ -3,10 +3,11 @@
 // sends the questions of S-6 for tables given by the driver (paid). Replies hold no name of the design.
 import { ASK_MS } from '@/assets/editQuestions'
 import { selectionForMessage } from '@/stores/canvasSelectionStore.js'
+import { $fastEditsEnabled, setFastEditsEnabled } from '@/stores/settingsStore.js'
 import { decide, judgeRoute } from '@/utils/decisionClient.js'
 import { editContext, questionsFor } from '@/utils/fastEdit.js'
 import { currentSettings, tryFastEdit } from '@/utils/fastEditRun.js'
-import { setFastEditsBuilt } from '@/utils/fastEditSwitch.js'
+import { fastEditsBuilt, setFastEditsBuilt } from '@/utils/fastEditSwitch.js'
 
 const slim = (answers) => Object.fromEntries(Object.entries(answers).map(([k, a]) => [k, a && (a.p !== undefined ? { p: a.p } : { value: a.value, confidence: a.confidence })]))
 
@@ -50,6 +51,7 @@ export async function fastEditTrial({ text, answers, cases, holdMs = 0, stopAfte
   const controller = new AbortController()
   const timer = stopAfterMs === undefined ? null : setTimeout(() => controller.abort(), stopAfterMs)
   const started = performance.now()
+  const was = fastEditsBuilt()
   setFastEditsBuilt(true)
   try {
     const out = await tryFastEdit(
@@ -62,6 +64,17 @@ export async function fastEditTrial({ text, answers, cases, holdMs = 0, stopAfte
     return { taken: true, ms, status, ...(why ? { why } : {}), edit, sentence: out.sentence.replace(/"[^"]*"/g, '"…"') }
   } finally {
     clearTimeout(timer)
-    setFastEditsBuilt(false)
+    setFastEditsBuilt(was)
   }
+}
+
+/**
+ * `panel-fastedit-set`: the two switches for trials in the chat (E2E build only). `built` shows the row in Models when
+ * that page is drawn next and lets the turn try a fast edit; it holds until the panel is loaded again. `on` is the
+ * user's stored switch.
+ */
+export function fastEditSet({ built, on }) {
+  if (typeof built === 'boolean') setFastEditsBuilt(built)
+  if (typeof on === 'boolean') setFastEditsEnabled(on)
+  return { built: fastEditsBuilt(), on: $fastEditsEnabled.get() }
 }
