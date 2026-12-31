@@ -55,7 +55,7 @@ The runs of 18 December are older than several fixes (Drawer in code mode, no de
 
 - **Screens.** The AI SDK already runs several tool calls of one step at the same time, but no prompt asks a director to start several Drawers together.
 - **Scripts.** One script runs at a time. A second one waits 5 s and is then refused with `Busy` (`src/codeMode/config.js:48`, `src/codeMode/runScript.js`).
-- **Text.** Every piece of streamed text redraws the whole answer (`src/utils/streamingMessageUtils.js`). A new message redraws every message (`MessageHistory.jsx`).
+- **Text.** Until FR-4, every piece of streamed text redraws the whole answer (`src/utils/streamingMessageUtils.js`); FR-4.1 to FR-4.6 now limit this. A new message redraws every message (`MessageHistory.jsx`).
 - **Knowledge base (before phase 4; FR-7 changes this).** Two searches at once load the same guide twice. Each of the two guides loads its own copy of the search model (`src/utils/ragUtils.js`). Files are unpacked with `pako`; the browser's `DecompressionStream` took 44 to 54 ms against 99 to 121 ms (Chromium in a container, 5 runs per file).
 - **Measuring.** Every `agent-run` reply of the E2E build has `speed`, one record of the first turn (`src/e2e/speedRecord.js`): the values of FR-1.1, and the number of shapes at the top of the page before and after. A speed run starts only when the page probe answers and the page's name starts with `E2E-speed`; C also needs the board "1 Dashboard", and is refused with `clean`. With `speed: 'A'` to `'D'` the reply is `{ ok, speed }` only, so it holds no message or design content, and the run is kept in the browser (last 60). `speed-summary` gives the median, every value and a line for §10; `speed-clear` empties the list. The record also lists every call in order: tool, agent, start, end, size of the script and number of shapes it made, so the share of checks and repairs can be worked out. Three trial steps in `src/e2e/panelTimings.js` measure the panel: `panel-stream` (T7), `panel-chat` (T8) and `panel-greeting`. `speed-spike` checks the probe, the script queue and D's screen without a model.
 
@@ -190,6 +190,13 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 - **FR-4.5** A timer left from a closed message draws nothing.
 - **FR-4.6** The same rule applies to the text of a sub-agent under its tool call.
 - **FR-4.7** A new message draws only itself. Messages that did not change are not formatted again.
+
+**Built (FR-4.1 to FR-4.6).** `src/utils/streamUpdates.js` holds the rule and `StreamHandler` uses it, for the answer and for the text of a sub-agent.
+
+- The time of a draw is taken from the change of the message to the next task, so it holds React's render and the scroll, not the paint. No `requestAnimationFrame` is used, because it stops in a hidden tab. A slow draw is known only after it: the interval that already runs is then made longer.
+- Waiting text is drawn before everything else the stream writes (tool call, tool result, tool error, error), not only before a tool call, and when the stream ends in any way.
+- A handler draws only into the message that was streaming when it started. When that message is dropped from outside (the cancel dialog), its waiting text is dropped with it.
+- Tested with fake timers (AC-6). Not tested: the time of a real draw and the speed in Penpot (NFR-2, AC-8), and that the chat still follows the end while an answer streams.
 
 ### FR-5: Drawing helpers for scripts
 
@@ -503,7 +510,7 @@ Test titles carry `SRS-34 AC-n`.
 | AC-3 | A new chat shows the greeting with no model call, no hidden message and no cost entry; the user can send at once; old chats open | FR-2 | Unit and component tests |
 | AC-4 | The page block has the limits, the cleaned names and the free place of FR-3; it is missing after 300 ms; it is not stored and not in the instructions | FR-3 | Unit tests |
 | AC-5 | In the runs of A after phase 1, the first tool call is not an inspection of the page | FR-3.7 | Runs in Penpot |
-| AC-6 | With fake timers: draws per interval, all text drawn at the end, after Stop, error and handoff, text before a tool call, no late draw | FR-4.1 to FR-4.6 | Unit tests |
+| AC-6 | With fake timers: draws per interval, all text drawn at the end, after Stop, error and handoff, text before a tool call, no late draw | FR-4.1 to FR-4.6 | Unit tests. **Passes:** `streamUpdates.test.js`, `streamingMessageUtils.updates.test.js`, `streamUpdates.model.test.js` |
 | AC-7 | A new message in a chat of 120 formats one message | FR-4.7 | Component test |
 | AC-8 | NFR-2 is met | NFR-2 | T7 and T8 again |
 | AC-9 | `ui` gives the same shapes in both engines; positions, icon size, errors and the frozen object are tested; the sandbox security tests pass with `ui` | FR-5 | Unit and security tests |
@@ -531,7 +538,7 @@ Test titles carry `SRS-34 AC-n`.
 | Phase | Files |
 |---|---|
 | 0 | `src/e2e/agentRun.js`, `src/e2e/E2EPanel.jsx`, `src/e2e/commandChannel.js`; new `src/e2e/speedPrompts.js`, `speedRecord.js`, `scriptTimings.js`, `panelTimings.js`, new `src/plugin/e2eSrs34Probe.js`; `src/plugin/plugin.js`, `src/codeMode/runScript.js` (both only in the E2E build) |
-| 1 | `src/stores/conversationActionsStore.js`, `StartPage.jsx`; new `src/utils/pageSummary.js` and a plugin handler; `src/utils/agentUtils.js`; `src/utils/streamingMessageUtils.js`; `MessageHistory.jsx`; `drawerAgent.js` |
+| 1 | `src/stores/conversationActionsStore.js`, `StartPage.jsx`; new `src/utils/pageSummary.js` and a plugin handler; `src/utils/agentUtils.js`; new `src/utils/streamUpdates.js`, `src/utils/streamingMessageUtils.js`; `MessageHistory.jsx`; `drawerAgent.js`; `scripts/checkSrs34Mutants.js` |
 | 2 | New `src/plugin/script/scriptUi.js`; `quickjsPrelude.js`; `src/codeMode/prompt.js`; `modifierAgent.js`, `componentBuilderAgent.js` |
 | 3 | New `src/assets/tools/buildScreensTool.js` and a plugin handler; `src/codeMode/runScript.js`; the two directors; the tool call view |
 | 4 | `src/utils/ragUtils.js`, `src/assets/tools/ragTools.js`, `src/main.jsx`; new `src/utils/searchModelCache.js`, `src/utils/ragWarmUp.js`, `scripts/checkStartBundle.js` (in `build`); new `src/e2e/ragTrial.js` (only in the E2E build); `specs/quint/srs34_search_model.qnt` |
@@ -542,7 +549,7 @@ Existing tests that will need a new expectation: the ones that expect a greeting
 
 ## 9. Formal verification
 
-Three Quint models of the **design** of phases that are not built, and one of phase 4, which is. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`); for phase 4 it is `src/utils/__tests__/ragUtils.model.test.js`.
+Two Quint models of the **design** of phases that are not built, and two of code that is: streamed text (FR-4) and phase 4. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`); for FR-4 it is `src/utils/__tests__/streamUpdates.model.test.js` and for phase 4 `src/utils/__tests__/ragUtils.model.test.js`.
 
 - [`specs/quint/srs34_parallel_build.qnt`](../../../specs/quint/srs34_parallel_build.qnt): boards, Drawers, the script queue, the budget, failure and Stop.
 - [`specs/quint/srs34_stream_updates.qnt`](../../../specs/quint/srs34_stream_updates.qnt): when streamed text is drawn.
@@ -605,7 +612,7 @@ npm run test:formal:srs34
 | Model | Bounds | Result |
 |---|---|---|
 | `srs34_parallel_build` | 3,000 random runs of up to 40 steps; 4 screens, 3 Drawers at a time (3 and not 4, so that a screen has to wait), 2 scripts per screen, budget 6 with any use before, widths 390, 768 and 1440 | No violation (about 30 s) |
-| `srs34_stream_updates` | 5,000 random runs of up to 40 steps; 3 messages, 6 pieces of text each | No violation (about 2 s) |
+| `srs34_stream_updates` (run again on 2026-12-31) | 5,000 random runs of up to 40 steps; 3 messages, 6 pieces of text each; with a message dropped from outside | No violation (about 2 s) |
 | `srs34_fast_edit` | 10,000 random runs of up to 25 steps; the three ways in, scores 0 to 6, at most 2 changes per plan and 2 changes by the user, switch on and off | No violation (about 7 s) |
 | `srs34_search_model` | 5,000 random runs of up to 30 steps; 2 guides, 4 searches | No violation (about 8 s) |
 
@@ -614,6 +621,8 @@ npm run test:formal:srs34
 **Rules broken on purpose.** Each `G_*` value was set to false in a scratch copy, 13 in the first model, 5 in the second and 12 in the third. All 30 copies violate the invariant named beside the value. In `srs34_search_model` the 5 values were set to false in the same way: all 5 copies violate theirs.
 
 **States reached.** All `w_*` values are violated, so these states occur: three Drawers at once, two scripts waiting, all screens done (with `--step=stepNoTrouble`), done and failed together, a stopped build that keeps some boards, a used-up budget; and for the text: waiting text, a third message, a message closed with all its text; and for the edits: a fix and a fast edit that stay, a change that is put back, a second plan after the user changed the page, a user's change that is kept, the agent taking over with an answer still on its way, and that answer being ignored; and for the loads: both guides searched, a new try that worked, a background load done before the first search, a search that waited on it, and one that failed.
+
+`streamUpdates.model.test.js` (2026-12-31, FR-4.1 to FR-4.5): 300 seeded walks (seeds 34000 to 34299) of up to 40 steps of the model's actions on the real `StreamHandler` and streaming store, with 3 messages and 6 pieces of text each, the pieces and the timers fired by the test, also timers that were cleared. All invariants hold after every step and `w_waiting`, `w_third_message` and `w_closed_after_wait` are reached. `npm run test:formal:srs34:mutants` (not in `test:all`) removes one rule at a time from the code, one per `G_*` value: all 5 copies fail the test. It does not cover the interval in milliseconds or the text of a sub-agent; `streamUpdates.test.js` and `streamingMessageUtils.updates.test.js` check those with fake timers.
 
 `ragUtils.model.test.js`: 200 seeded walks (seed 34) of 25 steps of the same actions on the real `ragUtils.js` and `shouldWarmUp`, with the network and the model library answered by the test. All pass. Five copies of the code with one rule removed (a failed model load kept, a failed guide load kept, a guide not shared, the model not shared, hooks added twice) each fail it.
 

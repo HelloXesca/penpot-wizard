@@ -1,6 +1,7 @@
 // SRS-34 FR-4: a streaming answer is drawn at most once per interval, and no text is lost or drawn in the wrong message.
-// Design modelled (not built yet): StreamHandler in src/utils/streamingMessageUtils.js keeps the text it received and
-// draws it when a timer fires, instead of on every piece of text.
+// Built: StreamHandler in src/utils/streamingMessageUtils.js keeps the text it received and draws it through
+// createDrawGate (src/utils/streamUpdates.js), at once or when a timer fires. The same actions are run on the real code
+// by src/utils/__tests__/streamUpdates.model.test.js.
 //
 // State: how many pieces of text the current message received and shows, the timer, and the message it was set for.
 // The G_* vals are guards; setting one to false in a scratch copy must violate the invariant named beside it. A w_* value
@@ -83,7 +84,16 @@ module srs34_stream_updates {
     msg' = msg, got' = got, draws' = draws, badTool' = badTool, late' = late,
   }
 
-  action step = any { begin, text, tick, toolCall, close }
+  // The message is dropped from outside while its stream still runs (the cancel dialog). The text that waited is
+  // thrown away with the message, and the timer is left running: G_LATE must stop it from drawing.
+  action cancel = all {
+    open,
+    open' = false,
+    got' = shown,
+    msg' = msg, shown' = shown, timer' = timer, draws' = draws, badTool' = badTool, lost' = lost, late' = late,
+  }
+
+  action step = any { begin, text, tick, toolCall, close, cancel }
 
   val inv_rate = draws <= 1
   val inv_will_show = (open and shown < got) implies timer.contains(msg)

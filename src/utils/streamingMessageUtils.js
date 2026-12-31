@@ -4,7 +4,10 @@ import {
   addToolCall,
   setStreamingError,
   updateToolCall,
+  getToolCallById,
+  $streamingMessage,
 } from '@/stores/streamingMessageStore';
+import { createDrawGate } from '@/utils/streamUpdates';
 import { InvalidToolInputError, NoSuchToolError } from 'ai';
 import { storedToolOutput } from '@/stores/toolsStore';
 import { formatValidationErrorToPayload, formatToolOutputError } from '@/utils/validationErrorFormatter';
@@ -14,13 +17,29 @@ export class StreamHandler {
    * @param {AsyncIterable} stream - the agent's fullStream
    * @param {string} [parentToolCallId] - set for a sub-agent: its parts go under that tool call
    * @param {import('./usageRecorder').UsageRecorder} [usage] - SRS-14 FR-1.1: records each step's cost
+   * @param {object} [options]
+   * @param {object} [options.timers] - tests only: the clocks of createDrawGate
    */
-  constructor(stream, parentToolCallId, usage) {
+  constructor(stream, parentToolCallId, usage, { timers } = {}) {
     this.stream = stream;
     this.parentToolCallId = parentToolCallId;
     this.usage = usage;
     this.fullResponse = '';
     this.pendingToolCalls = new Map();
+    // SRS-34 FR-4: streamed text is drawn at most once per interval, and only into the message that
+    // was streaming when this handler started (FR-4.5).
+    const messageId = $streamingMessage.get()?.id;
+    this.gate = createDrawGate({
+      ...timers,
+      draw: parentToolCallId
+        ? (text) => updateToolCall(parentToolCallId, { output: text })
+        : (text) => updateStreamingContent(text),
+      canDraw: () => {
+        const current = $streamingMessage.get();
+        return !!current && current.id === messageId
+          && (!parentToolCallId || !!getToolCallById(parentToolCallId));
+      },
+    });
   }
 
   async handleStream() {
@@ -31,6 +50,8 @@ export class StreamHandler {
       aborted = error instanceof Error && error.name === 'AbortError';
       throw error;
     } finally {
+      // SRS-34 FR-4.4: however the stream ended, text that waits is drawn before the caller closes the message.
+      this.gate.close();
       // SRS-14 FR-2.4: a step that never finished is recorded as unknown.
       this.usage?.close({ aborted });
     }
@@ -42,12 +63,9 @@ export class StreamHandler {
         this.usage?.observe(chunk);
         if (chunk.type === 'text-delta') {
           this.fullResponse += chunk.text;
-          if (this.parentToolCallId) {
-            updateToolCall(this.parentToolCallId, { output: this.fullResponse });
-          } else {
-            updateStreamingContent(this.fullResponse);
-          }
+          this.gate.push(this.fullResponse);
         } else if (chunk.type === 'tool-call') {
+          this.gate.flush(); // SRS-34 FR-4.3: the text first, then what came after it
           const newToolCall = {
             toolCallId: chunk.toolCallId,
             toolName: chunk.toolName,
@@ -63,6 +81,7 @@ export class StreamHandler {
             startedAt: Date.now()
           });
         } else if (chunk.type === 'tool-result') {
+          this.gate.flush();
           let output = chunk.result !== undefined ? chunk.result : chunk.output;
           if (output?.success === false && (output?.payload?.error || output?.error)) {
             output = formatToolOutputError(output);
@@ -78,6 +97,7 @@ export class StreamHandler {
           this.pendingToolCalls.delete(chunk.toolCallId);
 
         } else if (chunk.type === 'tool-error') {
+          this.gate.flush();
           const rawError = chunk.error instanceof Error 
             ? chunk.error.message 
             : (typeof chunk.error === 'string' ? chunk.error : 'Tool execution failed');
@@ -95,6 +115,7 @@ export class StreamHandler {
             this.pendingToolCalls.delete(chunk.toolCallId);
           }
         } else if (chunk.type === 'error') {
+          this.gate.flush();
           console.error('Error during stream:', chunk);
           
           const error = chunk.error;
@@ -174,6 +195,7 @@ export class StreamHandler {
         }
       }
       
+      this.gate.flush();
       // After stream completes, check for any tool calls that never got a result
       // This handles cases where validation fails before the tool executes
       // and the SDK doesn't emit a tool-result or error chunk with toolCallId
@@ -215,6 +237,7 @@ export class StreamHandler {
       }
       return this.fullResponse;
     } catch (error) {
+      this.gate.flush(); // before any error is set on the message or on the parent tool call
       if (error instanceof Error && error.name === 'AbortError') {
         throw error;
       }
