@@ -55,7 +55,8 @@ function slicer(now) {
       const asked = now();
       await pause();
       start = now();
-      if (start - asked > SLOW_PAUSE_MS) budget = HIDDEN_SLICE_MS;
+      // Decided after every pause: one slow pause does not make a visible tab keep long slices.
+      budget = start - asked > SLOW_PAUSE_MS ? HIDDEN_SLICE_MS : SLICE_MS;
     },
     end() {
       close();

@@ -60,6 +60,14 @@ describe('SRS-23 FR-1.9: pages and layers', () => {
     expect(out.items[0].nodes).toHaveLength(2)
   })
 
+  it('SRS-23 FR-2.2 cuts inside one layer at the character limit and says so', async () => {
+    const pp = fakeFile([{ id: 'p1', name: 'P', top: [board('b', 'B', Array.from({ length: 20 }, (_, i) => text(`t${i}`, 'x'.repeat(100))))] }])
+    const out = (await read(pp, { charLimit: 500 })).payload
+    expect(out).toMatchObject({ capped: true, next: null })
+    expect(out.items[0].nodes.length).toBeLessThan(8)
+    expect(out.chars).toBeLessThan(500 + 200)
+  })
+
   it('SRS-23 FR-1.9 cuts a long text and gives its full length', async () => {
     const pp = fakeFile([{ id: 'p1', name: 'P', top: [text('T', 'x'.repeat(MAX_TEXT + 7))] }])
     const [{ nodes: [node] }] = (await read(pp)).payload.items
@@ -101,6 +109,20 @@ describe('SRS-23 FR-1.9: pages and layers', () => {
     }
     const visible = await count(0)
     expect(await count(SLOW_PAUSE_MS * 10)).toBeLessThan(visible / 5)
+  })
+
+  it('SRS-23 NFR-1 one slow pause does not keep the slices long in a visible tab', async () => {
+    let clock = 0
+    let pauses = 0
+    const count = async (slow) => {
+      pauses = 0
+      configureLintPause({ refs: { setTimeout: (f) => { pauses += 1; if (pauses <= slow) clock += SLOW_PAUSE_MS * 10; f() } } })
+      const pp = fakeFile([{ id: 'p1', name: 'P', top: Array.from({ length: 1000 }, (_, i) => rect(`r${i}`)) }])
+      await read(pp, {}, () => (clock += 1))
+      return pauses
+    }
+    const visible = await count(0)
+    expect(await count(1)).toBeGreaterThan(visible / 2)
   })
 
   it('SRS-23 NFR-1 the longest slice counts the list of pages and the children of a page', async () => {

@@ -401,7 +401,10 @@ export function createProjectIndex({
       timer = setTimer(() => done(false), limitMs);
       waiters.add(waiter);
       // No debounce while somebody waits.
-      for (const r of wanted(wants)) if (r.dirty) updateStart(r.ref.key);
+      for (const r of wanted(wants)) {
+        r.rereads = 0;
+        if (r.dirty) updateStart(r.ref.key);
+      }
       // A: libraries that were not checked in time are checked again here, once per turn.
     });
   }

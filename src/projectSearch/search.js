@@ -14,6 +14,7 @@ import { noteSearch } from './turn.js';
 
 const SKILLS = Object.freeze({ key: 'skills', root: ROOT, name: 'your skills', unread: [], truncated: [] });
 export const NOTHING_MATCHES_PATH = 'No file matches this path or glob, so nothing was searched.';
+export const NO_OVERLAP = 'The path and the glob do not overlap, so nothing was searched.';
 export const NOTHING_INDEXED = 'Nothing in the design file could be searched yet.';
 export const LIBRARIES_REFUSED =
   '/libraries is not searched in this version. Use get-library for connected libraries. This does not mean the asset does not exist.';
@@ -402,7 +403,11 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
     }
     const { status, stale, missing, reached } = judge(loaded, scope);
     // A path and a glob that exclude each other reach nothing.
-    if (!reached.length && !sources.includes(SKILLS)) return reachedNothing('results', { pattern, outputMode }, path ?? fileGlob);
+    if (!reached.length && !sources.includes(SKILLS)) {
+      const apart = path !== undefined && globPath && !canReach(globPath, p);
+      if (apart) return ok(NO_OVERLAP, { pattern, outputMode, results: [], searched: [] });
+      return reachedNothing('results', { pattern, outputMode }, path ?? fileGlob);
+    }
     const r = await searchFiles(files, { pattern, ignoreCase, outputMode, context, limit });
     if (signal?.aborted) return fail(STOPPED, { pattern });
     if (!r.ok) return fail(r.error, { pattern });

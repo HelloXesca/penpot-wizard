@@ -315,20 +315,27 @@ const idle = writing((ctx) =>
   )
 );
 
-/** The layers the plugin gives for each page, in the order of the pages. */
+/** The layers the plugin gives for each page, in the order of the pages; `layers` null: not readable. */
 async function layersPerPage(ctx) {
+  const unread = new Set();
   const snapshot = await readScreens(async (payload) => {
     const reply = await ctx.send(ctx.ClientQueryType.READ_PROJECT_ASSETS, { ...payload, fromPanel: true });
     if (!reply?.success) throw new Error(reply?.message || 'the plugin could not read it');
+    for (const p of reply.payload.pages ?? []) if (p.error) unread.add(p.id);
+    if (reply.payload.error) unread.add(payload.pageId);
     return reply.payload;
   });
-  return snapshot.pages.map((p) => p.loose.length + p.boards.reduce((n, b) => n + b.nodes.length + 1, 0));
+  return snapshot.pages.map((p) => ({
+    id: p.id,
+    layers: unread.has(p.id) ? null : p.loose.length + p.boards.reduce((n, b) => n + b.nodes.length + 1, 0),
+  }));
 }
 
 /**
  * Does a page that was never opened give its layers, or an empty list that passes for an empty page?
  * Only a file loaded just before this check can tell: the operator reloads the Penpot tab first. Pages
- * are opened and the first one opened again; nothing is written.
+ * are opened and the first one opened again; nothing is written. It proves something only when a page
+ * other than the open one has layers.
  */
 const fresh = async (ctx) => {
   try {
@@ -337,17 +344,20 @@ const fresh = async (ctx) => {
       `const back = penpot.currentPage;
 for (const page of penpot.currentFile.pages) await penpot.openPage(page);
 await penpot.openPage(back);
-return penpot.currentFile.pages.length;`,
+return back.id;`,
       { surface: 'penpot' }
     );
     if (!opened.success) return { ok: false, detail: 'the pages could not be opened' };
     const after = await layersPerPage(ctx);
-    const differ = after.filter((n, i) => n !== before[i]).length + Math.abs(after.length - before.length);
-    return {
-      ok: !differ,
-      warn: !differ && after.length < 2,
-      detail: `${after.length} pages; layers before opening ${before.join(', ')}; after ${after.join(', ')}; pages that differ ${differ}. Valid only if the Penpot tab was reloaded just before`,
-    };
+    const differ = after.filter((p, i) => p.layers !== before[i]?.layers).length + Math.max(0, before.length - after.length);
+    const shown = (list) => list.map((p) => `${p.layers ?? 'not readable'}${p.id === opened.result ? ' (open)' : ''}`).join(', ');
+    const unread = before.filter((p) => p.layers === null).length;
+    const detail = `${after.length} pages; layers per page before opening ${shown(before)}; after ${shown(after)}; pages that differ ${differ}; not readable before opening ${unread}. Valid only if the Penpot tab was reloaded just before`;
+    if (differ) return { ok: false, detail };
+    if (!after.some((p) => p.id !== opened.result && p.layers > 0)) {
+      return { manual: true, detail: `no page other than the open one has layers, so nothing is shown. ${detail}` };
+    }
+    return { ok: true, warn: unread > 0, detail };
   } catch (e) {
     return { ok: false, detail: `threw: ${errText(e)}` };
   }

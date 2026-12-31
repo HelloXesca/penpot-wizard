@@ -219,4 +219,10 @@ describe('SRS-23 FR-5.1: the count of pages (package B of step 4)', () => {
     act(() => retry[0].click())
     expect(actions.retryIndex.mock.calls.map(([key]) => key)).toEqual(['project', 'project#screens'])
   })
+
+  it('SRS-23 FR-5.1: when only the screens failed, the text names them', () => {
+    render(<ProjectSearchBar />)
+    index(source({ key: 'project#screens', part: 'screens', phase: 'failed' }))
+    expect(text()).toContain('The screens of this file could not be indexed')
+  })
 })
