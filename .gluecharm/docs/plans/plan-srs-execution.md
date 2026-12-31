@@ -67,7 +67,7 @@ flowchart TD
     B5a --> B5b
   end
 
-  S6["Stage 6: one at a time<br/>'Later' items of SRS-26, then SRS-25"]
+  S6["Stage 6: one at a time<br/>Repair round for SRS-34 phases 3 and 5<br/>'Later' items of SRS-26, then SRS-25"]
   S7["Stage 7: ALONE<br/>Full retest of develop, final fixes, test guide"]
 
   S0 --> ST1 --> S2 --> ST3 --> A4a --> ST4 --> A5a --> ST5 --> S6 --> S7
@@ -118,6 +118,14 @@ flowchart LR
 ```
 
 An Opus orchestrator runs each part, as `CLAUDE.md` requires. The automated checks are `npm run test:all` and the matching `test:formal:*` script. Two rounds is the total for a part, from review and Penpot together. A part that still fails is merged only if it is switched off and changes nothing for users.
+
+### Extra repair round for SRS-34 phases 3 and 5
+
+Both phases were merged switched off after two rounds. On 31 December 2026 the product owner approved one more round for them, in stage 6, before the full retest.
+
+- **Phase 5, fixes by code (part 6.3):** correct the side margin rule, so that it leaves the content of a card alone. Find the cause of the two smaller faults (a label 4 px off centre, a bottom bar that ends too early). Undo a repair that pushes something to the edge of its card or off centre. Compare new pictures of the three old screens and a few new ones. Build the button and the agent tools only if no screen looks worse.
+- **Phase 3, several screens at once (part 6.4):** repair the wrong "failed" in files with more than about 5,000 layers, then run the speed and quality comparison.
+- **Switched on only if** the part passes its review and the test in Penpot, is clearly faster and looks no worse (D-7). Otherwise it stays off, and there is no further round.
 
 ## 5. Trials
 
