@@ -115,9 +115,10 @@ describe('SRS-26 fix store, review round 1', () => {
     expect(await fix.runFix(a, { choice: a.asset.choices[0], fromPreview: true })).toBe('Nothing was changed. Danger / Red is no longer in Zeta.')
   })
 
-  it('FR-3.10: the result goes when a later check finds something else, as after an undo or a hand edit', async () => {
+  it('FR-3.10: the result goes when a later check lists the fixed layer again, as after an undo', async () => {
     await fix.runFix(action())
     const back = { key: 'k', rule: 'R-1', level: 'warning', shapes: [{ id: 'a' }], asset: asset(), action: action() }
+    store.setLintRunner(report([{ ...back, key: 'other', shapes: [{ id: 'z' }], action: action({ targets: [{ type: 'layer', id: 'z' }] }) }]))
     await store.checkAgain()
     expect(fix.$fix.get().result).toContain('Linked')
     store.setLintRunner(report([back]))

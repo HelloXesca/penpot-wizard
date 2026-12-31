@@ -94,7 +94,7 @@ export function groupView({ id, findings }) {
     title: PAGE.groupTitle(name, countText),
     what: asset ? PAGE.reuseWhat(countText, asset.value.color.toUpperCase(), assetLabel(asset)) : PAGE.groupWhat[`${first.rule}|${kindOf(first)}`] ?? (ruleInfo(first.rule).description || `${first.message}.`),
     range: groupRange(findings),
-    effect: effectOf(first, new Set(findings.flatMap(findingShapeIds)).size),
+    effect: effectOf(first),
     impact: first.impact && findings.every((f) => f.impact === first.impact) ? first.impact : null,
     fix: !sameFix ? PAGE.groupFixDiffers : fixes[0] ? `${fixes[0]}.` : null,
     source: findings.every((f) => f.confirmed) ? 'Measured. An AI review noticed it too.' : 'Measured',

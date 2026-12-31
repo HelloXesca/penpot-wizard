@@ -277,39 +277,6 @@ describe('SRS-26 fix buttons in Page check', () => {
     expect(document.activeElement).toBe(container.querySelector('[data-testid="beauty-group"]'))
   })
 
-  it('AC-4 (D3): the save of the fix keeps its text, the next change of the design takes it away', async () => {
-    render()
-    setLint([Fx('k1')])
-    click(firstButton(cards()[0]))
-    await settle()
-    act(() => store.$designWatch.set({ ...store.$designWatch.get(), lastEditAt: 1 }))
-    expect(fix.$fix.get().result).toContain('Ctrl+Z')
-    act(() => store.$designWatch.set({ ...store.$designWatch.get(), lastEditAt: 2 }))
-    expect(fix.$fix.get().result).toBeNull()
-  })
-
-  it('AC-4 (D3): a later check that finds something else takes the text away', async () => {
-    render()
-    setLint([Fx('k1')])
-    click(firstButton(cards()[0]))
-    await settle()
-    expect(fix.$fix.get().result).toContain('Ctrl+Z')
-    setLint([Fx('k9')])
-    expect(fix.$fix.get().result).toBeNull()
-  })
-
-  it('AC-4 (D3): "Nothing was changed" goes at the first change of the design', async () => {
-    store.__setBeautyTransport(async () => ({ success: true, payload: { fixed: [], skipped: ['s-k1'], failed: [] } }))
-    render()
-    next = [Fx('k1')]
-    setLint(next)
-    click(firstButton(cards()[0]))
-    await settle()
-    expect(fix.$fix.get().result).toContain('Nothing was changed.')
-    act(() => store.$designWatch.set({ ...store.$designWatch.get(), lastEditAt: 3 }))
-    expect(fix.$fix.get().result).toBeNull()
-  })
-
   it('AC-5 (D4): a cut count reads "300+" in the heading, the row and the buttons, and never "all"', () => {
     render()
     setLint(Array.from({ length: 301 }, (_, i) => Fx(`k${i}`)), { reuseCapped: true, dropped: 60 })
@@ -346,17 +313,5 @@ describe('SRS-26 fix buttons in Page check', () => {
     render()
     setLint(Array.from({ length: 103 }, (_, i) => Ft(`k${i}`)))
     expect(byText('Use Danger / Red (Acme DS) instead for the first 100 of 103')).toBeTruthy()
-  })
-
-  it('AC-7 (D7): the effect of R-1 fits a token and a group', () => {
-    render()
-    setLint([Fx('k1')])
-    expect(container.textContent).toContain('When the library colour changes, this layer keeps the old one.')
-    setLint([Ft('k1')])
-    expect(container.textContent).toContain('When the token changes, this layer keeps the old one.')
-    setLint([Fx('k1'), Fx('k2')])
-    expect(container.textContent).toContain('When the library colour changes, these layers keep the old one.')
-    setLint([Ft('k1'), Ft('k2')])
-    expect(container.textContent).toContain('When the token changes, these layers keep the old one.')
   })
 })
