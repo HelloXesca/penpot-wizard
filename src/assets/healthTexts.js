@@ -93,6 +93,8 @@ export const REASONS = Object.freeze({
   pairs: 'the limit of 2,000 pairs was reached',
 });
 export const FEW_REASON = 'fewer than 5 components';
+// FR-6.6: the colours are there, the rule waits for a system of 5
+export const FEW_CONTRAST = 'needs at least 5 components';
 export const HOME_UNKNOWN = 'Home: not known, not every component was read';
 /** Said in the line of Tokens. */
 export const LEFT_OUT = (n) => some(n, 'token is in sets that are off and was not checked.', 'tokens are in sets that are off and were not checked.');
@@ -116,6 +118,9 @@ function areaLine(a) {
 }
 
 export const headlineText = (report) => (report.headline === 'complete' ? 'Complete' : `Partial. Not read in full: ${report.missing.map((m) => m.area).join(', ')}.`);
+
+// "Ask the agent" with no conversation open: the text waits for the message box
+export const NO_CONVERSATION = 'Choose an agent first. The request will be in the message box.';
 
 export const AGENT_TEXT = Object.freeze({
   title: 'Design system check: ',
