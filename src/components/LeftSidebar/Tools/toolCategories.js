@@ -107,12 +107,13 @@ const ID_CATEGORY = new Map(
     code: ['run-script', 'describe-api'],
     knowledge: ['penpot-user-guide-rag', 'design-styles-rag'],
     media: ['get-icon-list', 'draw-icon', 'render-preview', 'look-at'],
-    query: ['get-user-data', 'get-active-users', 'get-design-system-home'],
+    query: ['get-user-data', 'get-active-users'],
     comments: ['add-comment', 'list-comments', 'reply-comment', 'resolve-comment', 'delete-comment', 'comment-issues'],
-    review: ['beauty-check', 'beauty-judge', 'dismiss-suggestion', 'validate-file', 'audit-design-system', 'plan-relocation'],
+    review: ['beauty-check', 'beauty-judge', 'dismiss-suggestion', 'validate-file'],
     versions: ['list-versions', 'save-version', 'pin-version', 'restore-version'],
     view: ['open-page', 'focus-shapes', 'set-viewport', 'open-prototype'],
     export: ['export-shapes', 'generate-code'],
+    designSystem: ['get-design-system-home', 'audit-design-system', 'plan-relocation'],
   }).flatMap(([category, ids]) => ids.map((id) => [id, category]))
 );
 

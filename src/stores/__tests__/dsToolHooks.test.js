@@ -167,6 +167,59 @@ describe('the way back to the user\'s page', () => {
     expect(b.f.activePageId()).toBe(b.pageIds[2])
   })
 
+  const move = async (index) => {
+    b.f.setActivePage(b.pageIds[index])
+    changePage(b.pageIds[index])
+    await settle()
+  }
+
+  it('AC-4 (FR-1.6): a user who moved during the build is taken back to the page they chose last', async () => {
+    await build()
+    await move(2)
+    // the agent opens a page again: the user's last page is the one to go back to
+    await openPage({ pageId: b.pageIds[1] }, builder)
+    await returnToUserPage()
+    expect(opened()).toEqual([b.pageIds[2]])
+    expect(b.f.activePageId()).toBe(b.pageIds[2])
+  })
+
+  it('AC-4: of several pages the user chose, the last one counts, also when it was chosen while a page was opening', async () => {
+    await build()
+    await move(2)
+    await move(0)
+    const slow = withPageReturn('open-page', async ({ pageId }) => {
+      await move(2)
+      b.f.setActivePage(pageId)
+      changePage(pageId)
+      await settle()
+      return { success: true, payload: { pageId } }
+    })
+    await slow({ pageId: b.pageIds[1] }, builder)
+    await returnToUserPage()
+    expect(opened()).toEqual([b.pageIds[2]])
+  })
+
+  it('AC-4 (FR-1.6): a user who goes back to their first page while a page is opening is taken there', async () => {
+    await build()
+    await move(2)
+    const slow = withPageReturn('open-page', async ({ pageId }) => {
+      await move(0)
+      b.f.setActivePage(pageId)
+      changePage(pageId)
+      await settle()
+      return { success: true, payload: { pageId } }
+    })
+    await slow({ pageId: b.pageIds[1] }, builder)
+    await returnToUserPage()
+    expect(opened()).toEqual([b.pageIds[0]])
+  })
+
+  it('NFR-1: to remember and restore the page of the user no board is read', async () => {
+    await build()
+    await returnToUserPage()
+    expect(sent.filter((s) => s.type === T.READ_DS).map((s) => s.payload.part)).toEqual(['open', 'open'])
+  })
+
   it('AC-4: a user who changed page and came back is left alone too', async () => {
     await build()
     changePage(b.pageIds[2])

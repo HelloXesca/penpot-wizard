@@ -81,11 +81,39 @@ describe('SRS-25 FR-4 the audit', () => {
     expect(fast.findings.map((f) => f.rule)).toContain('H-4')
   })
 
+  it('AC-8 (NFR-1): the pages read in more than one step are all in the report', async () => {
+    const reads = []
+    around = async (type, payload, send) => {
+      if (payload?.part !== 'home') return send()
+      // no work time: one page in each step
+      const res = structuredClone(await dispatchClientQuery(type, { ...payload, workMs: 0 }))
+      reads.push(res.payload.pages.length)
+      return res
+    }
+    const [, p2] = fake.pages()
+    const view = fake.penpot.currentFile.pages[1]
+    const main = fake.shapeOn(p2.id, 'board', { name: 'Card / Far' })
+    fake.penpot.library.local.createComponent([view.getShapeById(main)])
+    const { report } = await runAudit()
+    expect(reads).toEqual([1, 1])
+    expect(report.findings.find((f) => f.rule === 'H-1').subject.mainPageName).toBe('Page 2')
+  })
+
+  it('AC-8 (NFR-1): pages that change in every read give no report', async () => {
+    let total = 10
+    around = async (type, payload, send) => {
+      if (payload?.part !== 'home') return send()
+      const res = await send()
+      return { ...res, payload: { ...res.payload, total: total++, next: payload.from ? null : 1 } }
+    }
+    expect(await runAudit()).toMatchObject({ status: 'failed', report: null })
+  })
+
   it('a second call while one runs returns the same one', async () => {
     const first = runAudit()
     expect(runAudit()).toBe(first)
     await first
-    expect(calls.filter((c) => c.payload.part === 'home')).toHaveLength(1)
+    expect(calls.filter((c) => c.payload.part === 'home' && !c.payload.from)).toHaveLength(1)
   })
 
   it('AC-8: Stop keeps a partial report', async () => {
