@@ -24,7 +24,6 @@ import { buildAgentRuntime, identityInstructions } from '../../stores/agentsStor
 import { drawerAgent } from '../agents/drawerAgent.js'
 import { modifierAgent } from '../agents/modifierAgent.js'
 import { componentBuilderAgent } from '../agents/componentBuilderAgent.js'
-import { webprojectsDirectorAgent } from '../agents/webprojectsDirectorAgent.js'
 import { readFileSync } from 'node:fs'
 import { resolveAgentToolset } from '@/codeMode/agentMode.js'
 import { scriptableTools } from '@/assets/tools/scriptableTools.js'
@@ -191,14 +190,5 @@ describe('SRS-26 AC-14: instructions of FR-6.2 and FR-6.3', () => {
     expect(common).toContain('the block lists only findings in what you created or changed in this turn')
     expect(common).toContain('dismiss the rest with `dismiss-suggestion` and a reason')
     expect(common).toContain('fix older findings only in what the user asked you to review or fix')
-  })
-})
-
-describe('SRS-34 FR-5.5: who is told about ui', () => {
-  it('SRS-34 AC-9: the Drawer and the web projects director have the text, the Modifier does not', () => {
-    for (const agent of [drawerAgent, webprojectsDirectorAgent]) {
-      expect(buildAgentRuntime(agent, { engineAvailable: true }).instructions).toContain('<ui_helpers>')
-    }
-    expect(buildAgentRuntime(modifierAgent, { engineAvailable: true }).instructions).not.toContain('<ui_helpers>')
   })
 })

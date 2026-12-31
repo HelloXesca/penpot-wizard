@@ -191,5 +191,3 @@ Made by [the AI Wizard team](https://aipenpotwizard.app/authors), for [Penpot](h
 ## License
 
 [MIT](LICENSE)
-
-The icons that scripts draw with `ui.icon` are from [Heroicons](https://github.com/tailwindlabs/heroicons) (MIT, Copyright (c) Tailwind Labs, Inc.).
