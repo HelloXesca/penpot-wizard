@@ -9,8 +9,9 @@ import { WORDS } from '@/projectSearch/status'
 import { REASONS } from '@/assets/healthTexts'
 import {
   $dsAudit, runAudit, stopAudit, checkAgain, currentOrRun, checkRevision, noteDesignSignal,
-  __setDsAuditTransport, __setDsAuditIndex, resetDsAuditStoreForTests,
+  healthAfterTurn, $healthTurn, __setDsAuditTransport, __setDsAuditIndex, resetDsAuditStoreForTests,
 } from '../dsAuditStore'
+import { takeDsBaseline } from '@/plugin/dsReads'
 import { $beautyFile, ignoreFindings, restoreIgnored } from '../beautyLintStore'
 import { $guardrailsV2 } from '../settingsStore'
 import { withTypeOn, emptyGuardrailsV2 } from '@/utils/guardrailSettings'
@@ -232,5 +233,76 @@ describe('SRS-25 FR-4 the audit', () => {
     expect(area('tokens').state).not.toBe('partial')
     expect($dsAudit.get().report.libraries.notConnected).toEqual(['Acme DS'])
     expect(calls.filter((c) => c.type === T.READ_PROJECT_ASSETS && !c.payload.only)).toEqual([])
+  })
+})
+
+describe('SRS-25 FR-6.5, FR-6.7 after a turn', () => {
+  const turn = async (write) => {
+    await dispatchClientQuery(T.TURN_BEGIN, { turnId: 1, rootTurnId: 'r1', health: true })
+    takeDsBaseline(10000)
+    write?.(fake.penpot.library.local)
+    calls = []
+    return healthAfterTurn({ turnId: 1 })
+  }
+  const another = (lib) => Object.assign(lib.createColor(), { name: 'Accent', color: '#ff0000' })
+  const duplicate = (lib) => { another(lib); another(lib) }
+  const nameOf = (f) => `${f.rule} ${f.subject.name}`
+
+  it('AC-15 (FR-6.5): after a turn that created a duplicate colour, its H-4 Warning is new', async () => {
+    const result = await turn(duplicate)
+    expect(result.fresh.filter((f) => f.level === 'warning').map(nameOf)).toEqual(['H-4 Accent'])
+    expect(result.send.map(nameOf)).toEqual(['H-4 Accent'])
+    expect($healthTurn.get()).toMatchObject({ turnId: 1, findings: result.fresh })
+  })
+
+  it('AC-15 (FR-6.7): a problem that was there before the turn is not new', async () => {
+    const result = await turn(another)
+    expect($dsAudit.get().report.findings.map(nameOf)).toContain('H-4 Primary')
+    expect(result.fresh.map(nameOf)).not.toContain('H-4 Primary')
+  })
+
+  it('AC-15: with a baseline that ran out of time nothing is new, nothing is sent and the report is marked "May be out of date"', async () => {
+    await runAudit()
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (payload.part === 'baseline') reply.payload.complete = false
+      return reply
+    }
+    const result = await turn(duplicate)
+    expect(result).toEqual({ fresh: [], send: [] })
+    expect($dsAudit.get().old).toBe(true)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('AC-15: a turn without an asset write asks for one message and runs nothing', async () => {
+    await dispatchClientQuery(T.TURN_BEGIN, { turnId: 2, rootTurnId: 'r2', health: true })
+    calls = []
+    expect(await healthAfterTurn({ turnId: 2 })).toBeNull()
+    expect(calls.map((c) => c.payload.part)).toEqual(['baseline'])
+  })
+
+  it('AC-15: with Lint off nothing runs', async () => {
+    $guardrailsV2.set(withTypeOn(emptyGuardrailsV2(), 'lint', false))
+    expect(await turn(duplicate)).toBeNull()
+    expect(calls).toEqual([])
+  })
+
+  it('AC-15: an ignored or dismissed finding is not new', async () => {
+    const first = await turn(duplicate)
+    const [found] = first.send
+    for (const where of ['ignored', 'dismissed']) {
+      $beautyFile.set({ fileId: 'f', ignored: {}, dismissed: {}, saveFailed: false, [where]: { [found.key]: { rule: 'H-4' } } })
+      expect((await healthAfterTurn({ turnId: 1 })).fresh.map((f) => f.key)).not.toContain(found.key)
+    }
+  })
+
+  it('AC-15 (D-5.2-10): a later audit drops what it no longer finds, and another file drops all', async () => {
+    const result = await turn(duplicate)
+    const lib = fake.penpot.library.local
+    lib.colors.find((c) => c.name === 'Accent').name = 'Accent 2'
+    await runAudit()
+    expect($healthTurn.get().findings.map((f) => f.key)).not.toContain(result.send[0].key)
+    noteDesignSignal({ type: M.FILE_CHANGE, payload: { event: 'filechange' } })
+    expect($healthTurn.get().findings).toEqual([])
   })
 })

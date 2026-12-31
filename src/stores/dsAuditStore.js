@@ -11,6 +11,9 @@ import { buildReport } from '@/utils/health/report';
 import { projectIndex, privacyShown } from '@/stores/projectIndexStore';
 import { projectSearchOn } from '@/projectSearch/switch';
 import { $beautyFile } from '@/stores/beautyLintStore';
+import { $guardrailsV2 } from '@/stores/settingsStore';
+import { healthRuleIds, healthSends } from '@/utils/guardrailRouting';
+import { isStandaloneMode } from '@/utils/standaloneUtils';
 import { $dsHome, WORK_MS } from '@/stores/dsHomeStore';
 
 export const MAX_LAYERS = 20000;
@@ -23,6 +26,8 @@ const NAME_PARTS = ['components', 'colors', 'typographies'];
 const INITIAL = { status: 'none', report: null, old: false, progress: null, startedAt: 0 };
 
 export const $dsAudit = atom(INITIAL);
+/** D-5.2-10: the new findings of the last turn that wrote an asset (Page check shows them apart). */
+export const $healthTurn = atom({ turnId: null, findings: [] });
 
 /** FR-6.6: names and colours from the SRS-23 index, when it may read; null: the audit reads them itself. */
 const liveIndex = async () => {
@@ -165,6 +170,7 @@ async function audit(run) {
     };
     last = { ds, findings: runHealth(ds), read, stopped: run.stop, revn };
     patch({ status: 'done', report: report(), old: false, progress: null });
+    dropSolved();
   } catch {
     if (file0 === generation) {
       last = null;
@@ -174,6 +180,54 @@ async function audit(run) {
     clearTimeout(timer);
   }
   return $dsAudit.get();
+}
+
+// an area that was not read in full says nothing about what is gone
+function dropSolved() {
+  const partial = new Set($dsAudit.get().report.areas.filter((a) => a.state === 'partial').map((a) => a.id));
+  const keys = new Set(last.findings.map((f) => f.key));
+  const turn = $healthTurn.get();
+  const findings = turn.findings.filter((f) => partial.has(f.area) || keys.has(f.key));
+  if (findings.length !== turn.findings.length) $healthTurn.set({ ...turn, findings });
+}
+
+/**
+ * FR-6.5, FR-6.7: after a turn, what the health rules find now and did not find in what the plugin kept from before the
+ * turn's first asset write. `send` is what goes to the agent. Null when nothing could be said.
+ */
+export async function healthAfterTurn({ turnId } = {}) {
+  const v2 = $guardrailsV2.get();
+  const rules = healthRuleIds(v2);
+  if (isStandaloneMode || !rules.length) return null;
+  const file0 = generation;
+  let base;
+  try {
+    base = await ask(ClientQueryType.READ_DS, { part: 'baseline' });
+  } catch {
+    return null;
+  }
+  if (!base.taken || file0 !== generation) return null;
+  let fresh = [];
+  if (!base.complete) {
+    if ($dsAudit.get().report) patch({ old: true });
+  } else {
+    // one that already runs may have read before the turn's writes
+    if (running) await running.promise;
+    await runAudit();
+    if ($dsAudit.get().status !== 'done' || file0 !== generation) return null;
+    const session = $dsHome.get().fileId === base.home.file.id ? $dsHome.get().session : null;
+    const before = toDs({
+      home: base.home, items: base.places.items, tops: base.places.tops, names: base.names, tokens: base.tokens,
+      extras: base.extras, errors: base.errors, session,
+    });
+    const known = new Set(runHealth(before, { rules }).map((f) => f.key));
+    const { ignored, dismissed } = $beautyFile.get();
+    const partial = new Set($dsAudit.get().report.areas.filter((a) => a.state === 'partial').map((a) => a.id));
+    fresh = last.findings.filter((f) => rules.includes(f.rule) && !partial.has(f.area)
+      && !known.has(f.key) && !ignored[f.key] && !dismissed[f.key]);
+  }
+  $healthTurn.set({ turnId, findings: fresh });
+  return { fresh, send: fresh.filter((f) => healthSends(v2, f.rule, f.level)) };
 }
 
 /** Starts an audit; while one runs, that one is returned. */
@@ -222,6 +276,7 @@ export function noteDesignSignal({ type, payload } = {}) {
     running = null;
     last = null;
     $dsAudit.set(INITIAL);
+    $healthTurn.set({ turnId: null, findings: [] });
     return;
   }
   changes += 1;
@@ -254,4 +309,5 @@ export function resetDsAuditStoreForTests() {
   last = null;
   generation += 1;
   $dsAudit.set(INITIAL);
+  $healthTurn.set({ turnId: null, findings: [] });
 }

@@ -1,7 +1,7 @@
 // SRS-15 FR-5.6, FR-21: pure helpers for what the beauty check says to the agent. No store
 // imports: the tools and the tests pass state in.
 import { TYPE_WORDS } from '../assets/healthTexts';
-import { isReuseRule, ruleName } from './beautyRulesInfo';
+import { HEALTH_NOT_SENT, isHealthRule, isReuseRule, ruleName } from './beautyRulesInfo';
 import { safeName } from './selectionContext';
 import { effectOf, IMPACT_TEXT } from '../assets/findingTexts';
 import { highFirst } from './judgeImpact';
@@ -318,6 +318,34 @@ export function formatSuggestionsBlock(findings, { resent = null, impactOf = () 
   return { block: body.join('\n'), given, more };
 }
 
+export const HEALTH_MAX = 15;
+export const HEALTH_MAX_CHARS = 3000;
+const HEALTH_HEADER = [
+  '<design-system-findings>',
+  'New since this turn began, about this file\'s library, not about the page. They are measured.',
+  'For each: fix it with your tools, or call dismiss-suggestion with its key and a short reason.',
+];
+const HEALTH_FOOTER = '</design-system-findings>';
+
+/** SRS-25 FR-6.5: the health findings for the review round. It refuses a rule that is never sent. */
+export function formatHealthBlock(findings) {
+  if (findings.some((f) => HEALTH_NOT_SENT.includes(f.rule))) throw new Error('This health rule is never sent to the agent');
+  const lines = [];
+  const given = [];
+  const explained = new Set();
+  let used = HEALTH_HEADER.join('\n').length + HEALTH_FOOTER.length + 2;
+  for (const f of findings) {
+    if (given.length >= HEALTH_MAX || !KEY_RE.test(f.key ?? '')) continue;
+    const line = lineOf(f, { withEffect: !explained.has(f.rule) });
+    if (used + line.length + 1 > HEALTH_MAX_CHARS) break;
+    if (line.includes(WHY)) explained.add(f.rule);
+    used += line.length + 1;
+    lines.push(line);
+    given.push(f);
+  }
+  return { block: given.length ? [...HEALTH_HEADER, ...lines, HEALTH_FOOTER].join('\n') : '', given };
+}
+
 function tagOf(t) {
   const level = LEVEL_WORD[lintLevel(t.finding)];
   if (t.closed) {
@@ -385,11 +413,15 @@ const levelOfCard = (f) => f.shownLevel ?? f.level; // SRS-24 FR-6.7: a confirme
 
 export const FIX_REQUEST_MAX = 20;
 
+// SRS-25 FR-6.5: the agent has no safe way to move a main, so H-1 is never in a request
+const askable = (f) => !f.unconfirmed && f.rule !== 'H-1';
+const classOf = (f) => (isHealthRule(f.rule) ? 2 : Number(isReuseRule(f.rule)));
+
 /** SRS-24 FR-6.5, D-16: the cards the fix request holds: Issues, then Warnings, never one that is not confirmed (FR-6.6). */
 export function fixRequestCards(cards) {
-  const open = cards.filter((f) => !f.unconfirmed);
-  // SRS-26 FR-4.1: inside a level the Reuse findings come last, so they never push out another rule's
-  const at = (level) => open.filter((f) => levelOfCard(f) === level).sort((a, b) => isReuseRule(a.rule) - isReuseRule(b.rule));
+  const open = cards.filter(askable);
+  // SRS-26 FR-4.1, SRS-25 FR-6.5: inside a level the page rules come first, then Reuse, then the design system
+  const at = (level) => open.filter((f) => levelOfCard(f) === level).sort((a, b) => classOf(a) - classOf(b));
   return [...at('issue'), ...at('warning')].slice(0, FIX_REQUEST_MAX);
 }
 
@@ -398,7 +430,7 @@ export function fixRequestCards(cards) {
  * in the request. `label` is '' when there is nothing to ask.
  */
 export function fixRequest(cards, place = 'page') {
-  const total = cards.filter((f) => !f.unconfirmed && ['issue', 'warning'].includes(levelOfCard(f))).length;
+  const total = cards.filter((f) => askable(f) && ['issue', 'warning'].includes(levelOfCard(f))).length;
   const list = fixRequestCards(cards);
   return { list, total, label: askLabel(total, list.length, FIX_REQUEST_MAX), text: buildFixRequest(cards, place) };
 }
@@ -415,6 +447,7 @@ function requestLine(f) {
     return `- ${f.name} (opinion, can be wrong), ${path}: ${words}${impact}${fix} ${at}`;
   }
   const fix = f.fix?.text ? ` Fix: ${stop(f.fix.text)}` : '';
+  if (f.subject) return `- ${ruleName(f)}: ${stop(cleanLine(f.message))}${fix}${subjectPart(f)}`;
   const impact = f.impact ? ` Impact: ${f.impact.charAt(0).toUpperCase()}${f.impact.slice(1)}.` : '';
   const shapes = [...(f.shapes ?? []), ...(f.container ? [f.container] : [])]
     .map((s) => `"${s.name}" (id ${safeId(s.id)})`)

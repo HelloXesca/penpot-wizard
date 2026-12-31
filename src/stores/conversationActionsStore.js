@@ -65,6 +65,7 @@ import { turnSummary } from '@/projectSearch/summary';
 import { appendTurnContext } from '@/utils/turnContext';
 import { isSkillToolId } from '@/skills/toolIds';
 import { resetTurnBudget } from './turnBudget';
+import { healthAfterTurn } from './dsAuditStore';
 import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, commitReview, makeReviewPicture, rootTurnIdFor } from './beautyReview';
 import { triggerLint } from './beautyLintStore';
 import { noteReuseLeft } from './reuseLineStore';
@@ -648,9 +649,12 @@ async function runUserTurn(text, hidden) {
   const run = await addMessageAndStreamResponse('user', text, hidden);
   if (!run?.userStarted) return run;
   const directorId = $activeAgent.get();
+  // SRS-25 FR-6.5: what the turn left in the design system, before the review is decided
+  const health = await healthAfterTurn({ turnId: run.turnId }).catch(() => null);
   let review = null;
   try {
     review = await endSuggestionTurn({
+      health: health?.send ?? [],
       turnId: run.turnId,
       outcome: run.outcome,
       userStopped: isUserStopRequested(),
@@ -685,6 +689,7 @@ async function runUserTurn(text, hidden) {
     });
   } finally {
     endReviewTurn({ turnId: run.turnId });
+    healthAfterTurn({ turnId: run.turnId }).catch(() => {}); // lists only: the round is used
     noteLeft(reviewRun?.outcome);
     triggerLint();
   }

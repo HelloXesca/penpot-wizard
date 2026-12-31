@@ -146,7 +146,7 @@ export function takeDsBaseline(maxMs = 300) {
     () => { b.names = readLibraryParts(pp().library.local); },
     () => { b.tokens = handleGetTokensSets().payload; },
     () => { b.extras = extras(); },
-    () => { b.errors = Array.from(pp().currentFile.validate() ?? [], ({ code, hint, shapeId, pageId }) => ({ code, hint, shapeId, pageId })); },
+    () => { b.errors = Array.from(pp().currentFile.validate() ?? [], ({ code, shapeId }) => ({ code, shapeId })); },
     () => { b.home = home().payload; },
     () => { b.places = places({ workMs: maxMs - (Date.now() - start), by: 'baseline' }).payload; },
   ];

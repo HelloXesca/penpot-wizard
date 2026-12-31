@@ -8,7 +8,7 @@ import { page, board, text, rect, button, rng } from '@/plugin/__tests__/beautyF
 import { ruleName } from '@/utils/beautyRulesInfo'
 import { effectOf } from '@/assets/findingTexts'
 import { lintFixtures } from '@/utils/guardrailExportFixtures'
-import { eligibleSuggestions, formatSuggestionsBlock, isUnitLevel, inSubtree, buildFixRequest, fixRequest, fixRequestCards, cleanLine, SUGGESTION_MAX_CHARS,
+import { eligibleSuggestions, formatSuggestionsBlock, isUnitLevel, inSubtree, formatHealthBlock, buildFixRequest, fixRequest, fixRequestCards, cleanLine, SUGGESTION_MAX_CHARS,
   turnChecks, allFindingsForCheck, formatCheckBlock, leftOutNote, CHECK_MAX_CHARS, LINE_MAX_CHARS, CHECK_MAX, SUGGESTION_MAX } from '@/utils/beautySuggestions'
 
 const V2 = v2Old(null, { judge: true }) // Opinion on, so the confirmed Warning of B-8 is routed
@@ -713,5 +713,49 @@ describe('SRS-24 AC-45 the button and its request (FR-10.10, FR-11.7)', () => {
     expect(got.text.split('\n')[0]).toBe('Fix these AI review warnings:')
     expect(fixRequest([card(4, { level: 'issue' })], 'review').text.split('\n')[0]).toBe('Fix these AI review issues and warnings:')
     expect(fixRequest([card(2, { unconfirmed: true })], 'review')).toMatchObject({ label: '', text: '', total: 0 })
+  })
+})
+
+describe('SRS-25 AC-15 (FR-6.5) health findings in the texts for the agent', () => {
+  const H = (rule, i, extra = {}) => ({
+    key: `kh${i}`, rule, level: 'warning', area: 'duplicates', shapes: [], fix: { text: 'Link them.' }, message: `Problem ${i}.`,
+    subject: { assetType: 'colour', id: `c${i}`, libraryId: 'f', libraryName: 'this file', name: `Accent ${i}`, path: 'Brand' }, ...extra,
+  })
+  const strays = [1, 2, 3, 4, 5].map((i) => H('H-1', `s${i}`))
+  const others = [1, 2, 3].map((i) => H('H-4', i))
+
+  it('AC-15: with 5 H-1 Warnings and 3 others the button says 3 and the text has 3 lines', () => {
+    const r = fixRequest([...strays, ...others])
+    expect(r.total).toBe(3)
+    expect(r.text.split('\n').slice(1)).toHaveLength(3)
+    expect(r.text).not.toMatch(/H-1|Component out of place/)
+  })
+
+  it('AC-15: with only H-1 there is no button', () => {
+    const r = fixRequest(strays)
+    expect(r).toMatchObject({ total: 0, label: '', text: '' })
+  })
+
+  it('AC-15: a line about an asset has its type, name, id and library', () => {
+    expect(fixRequest(others.slice(0, 1)).text.split('\n')[1])
+      .toBe('- Duplicate in the system: Problem 1. Fix: Link them. Colour "Brand / Accent 1" (id c1, this file).')
+  })
+
+  it('AC-15: health findings come after Reuse findings, and 30 of them leave a B-4 Warning in the request', () => {
+    const b4 = { key: 'kb4', rule: 'B-4', level: 'warning', message: 'm', owner: { path: ['P'] }, shapes: [{ id: 's', name: 'n' }] }
+    const reuse = { ...b4, key: 'kr1', rule: 'R-1' }
+    const many = Array.from({ length: 30 }, (_, i) => H('H-4', i))
+    const list = fixRequestCards([...many, reuse, b4])
+    expect(list.slice(0, 3).map((f) => f.rule)).toEqual(['B-4', 'R-1', 'H-4'])
+  })
+
+  it('AC-15: the health block never holds H-1', () => {
+    expect(() => formatHealthBlock([H('H-1', 1)])).toThrow()
+    expect(() => formatHealthBlock([H('H-3', 1)])).toThrow()
+    const { block, given } = formatHealthBlock(Array.from({ length: 40 }, (_, i) => H('H-4', i)))
+    expect(given.length).toBeLessThanOrEqual(15)
+    expect(block.length).toBeLessThanOrEqual(3000)
+    expect(block.startsWith('<design-system-findings>')).toBe(true)
+    expect(formatHealthBlock([])).toEqual({ block: '', given: [] })
   })
 })

@@ -76,6 +76,8 @@ vi.mock('@/stores/beautyReview', () => ({
   beginSuggestionTurn: (...a) => R.begin(...a), endSuggestionTurn: (...a) => R.end(...a),
   rootTurnIdFor: (id) => `s:${id}`, commitReview: (...a) => R.commit(...a), endReviewTurn: (...a) => R.endReview(...a), cancelReview: (...a) => R.cancel(...a), makeReviewPicture: (...a) => R.picture(...a),
 }))
+const health = vi.fn(async () => null)
+vi.mock('@/stores/dsAuditStore', () => ({ healthAfterTurn: (...a) => health(...a) }))
 const lint = { triggerLint: vi.fn() }
 vi.mock('@/stores/beautyLintStore', () => lint)
 let reads = true
@@ -95,6 +97,7 @@ beforeEach(() => {
   streams.length = 0; added.length = 0; aborting = []; finalMsg = null; streaming = false; userStop = false; handoffs = []; canDismiss = true; reads = true
   onStream = () => {}
   plugin.mockClear()
+  health.mockClear()
   for (const f of [...Object.values(R), lint.triggerLint]) f.mockReset()
   R.end.mockResolvedValue(null)
   R.picture.mockResolvedValue({ ok: true, base64: 'B64', mediaType: 'image/png', text: 'PIC TEXT' })
@@ -113,7 +116,7 @@ describe('SRS-15 AC-18 the review turn (FR-21.4, FR-21.9)', () => {
     finalMsg = { content: 'done', agentId: 'a', toolCalls: [] }
     await sendUserMessage('make a card')
     expect(R.begin).toHaveBeenCalledWith({ turnId: T(), conversationId: 'conv' })
-    expect(R.end).toHaveBeenCalledWith({ turnId: T(), outcome: 'done', userStopped: false, directorId: 'a', directorCanDismiss: true })
+    expect(R.end).toHaveBeenCalledWith({ turnId: T(), outcome: 'done', userStopped: false, directorId: 'a', directorCanDismiss: true, health: [] })
     expect(added.map((m) => m.role)).toEqual(['user', 'assistant', 'system', 'assistant'])
     expect(added[2]).toMatchObject({ role: 'system', content: 'REVIEW TEXT', hidden: true, beautyReview: true, reviewCount: 2 })
     expect(added[0].beautyReview).toBeUndefined()
@@ -126,6 +129,15 @@ describe('SRS-15 AC-18 the review turn (FR-21.4, FR-21.9)', () => {
     expect(R.commit).toHaveBeenCalledWith({ turnId: T() })
     expect(R.begin).toHaveBeenCalledTimes(1) // the review turn takes no baseline
     expect(R.end).toHaveBeenCalledTimes(1) // and never decides again (G_NO_CHAIN by structure)
+  })
+
+  it('SRS-25 AC-15 (FR-6.5): the new health findings are asked for before the review is decided, and once more after it', async () => {
+    health.mockResolvedValueOnce({ send: ['H'] })
+    R.end.mockResolvedValueOnce(REVIEW)
+    await sendUserMessage('make a card')
+    expect(health.mock.calls).toEqual([[{ turnId: T() }], [{ turnId: T() }]])
+    expect(R.end.mock.calls[0][0].health).toEqual(['H'])
+    expect(health.mock.invocationCallOrder[0]).toBeLessThan(R.end.mock.invocationCallOrder[0])
   })
 
   it('SRS-15 AC-18: TURN_BEGIN carries the same rootTurnId for both turns', async () => {
