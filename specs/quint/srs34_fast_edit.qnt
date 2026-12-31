@@ -28,6 +28,7 @@ module srs34_fast_edit {
   val G_UNDO    = true  // FR-9.5: all of it is one undo step, closed at the end -> inv_undo
   val G_STOP    = true  // FR-9.8, FR-11.6: after Stop nothing is written -> inv_stop
   val G_BUILT   = true  // FR-11 as built: nothing is sent while fast edits are not built in -> inv_consent
+  val G_QUIET   = true  // FR-11.6: after Stop the agent does not get the message, also after a put-back -> inv_stop_quiet
 
   pure val MAX_SCORE = 6
   pure val MAX_STEPS = 2
@@ -193,7 +194,7 @@ module srs34_fast_edit {
     all {
       phase == "checking",
       phase' = "ended",
-      outcome' = if (putBack) handOver(kind) else if (helped or not(G_REAL)) "applied" else "kept",
+      outcome' = if (putBack) (if (stopped and kind == "edit" and G_QUIET) "stopped" else handOver(kind)) else if (helped or not(G_REAL)) "applied" else "kept",
       score' = if (putBack) before else score,
       changed' = not(putBack),
       overwrote' = (overwrote or (putBack and not(mine))),
@@ -243,10 +244,11 @@ module srs34_fast_edit {
   val inv_mine = not(overwrote)
   val inv_undo = and { undoSteps <= 1, phase == "ended" implies not(undoOpen) }
   val inv_stop = not(lateWrite)
+  val inv_stop_quiet = stopped implies outcome != "agent"
 
   val all_inv = and {
     inv_consent, inv_one_request, inv_sure, inv_one_path, inv_better, inv_bounded, inv_protected, inv_fresh, inv_real,
-    inv_mine, inv_undo, inv_stop,
+    inv_mine, inv_undo, inv_stop, inv_stop_quiet,
   }
 
   // Witnesses: each must be violated.

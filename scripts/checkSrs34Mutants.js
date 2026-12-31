@@ -56,6 +56,7 @@ const DECISION_MUTANTS = [
   { guard: 'G_SURE', inv: 'inv_sure', file: EDIT, from: '(a.confidence ?? 0) >= limits[name]', to: 'true' },
   { guard: 'G_LATE', inv: 'inv_one_path', file: ASK, from: 'await Promise.race([exchange(), gone])', to: 'await exchange()' },
   { guard: 'G_STOP', inv: 'inv_stop', file: ONE, from: 'attachments, signal, conversationId }, {', to: 'attachments, conversationId, signal: unused }, {', also: [{ file: ONE, from: 'const no = (why) =>', to: 'const signal = undefined;\n  const no = (why) =>' }] },
+  { guard: 'G_QUIET', inv: 'inv_stop_quiet', file: ONE, from: "return no(result.status === 'stopped' ? 'stopped' : result.why ?? result.status);", to: 'return { taken: false, why: result.why ?? result.status };' },
 ]
 
 const BUILD_MUTANTS = [

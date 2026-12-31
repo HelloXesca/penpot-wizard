@@ -116,7 +116,7 @@ async function walk(seed, reached) {
   const fetchImpl = (url, init) => new Promise((resolve) => {
     requests += 1
     asked.push(() => {
-      const kind = pick(r, ['good', 'good', 'good', 'good', 'unsure', 'words', 'light', 'http', 'moderation'])
+      const kind = pick(r, ['good', 'good', 'good', 'unsure', 'words', 'light', 'light', 'light', 'http', 'moderation'])
       if (kind === 'http' || kind === 'moderation') {
         const message = kind === 'http' ? 'no' : 'This model requires moderation'
         resolve({ ok: false, status: kind === 'http' ? 500 : 400, text: async () => JSON.stringify({ error: { message } }) })
@@ -156,6 +156,8 @@ async function walk(seed, reached) {
     const roll = r()
     if (roll < userChance / 2) userEdits()
     else if (roll < userChance / 2 + stopChance / 3) controller.abort()
+    // Stop between the write and its check is the rarest order: tried more often
+    else if (written && stopChance && r() < 0.5 && !controller.signal.aborted) controller.abort()
     else if (asked.length && roll > 1 - lateChance) {
       // timeOut: nothing may hold the agent back after 800 ms
       await vi.advanceTimersByTimeAsync(800)
@@ -191,6 +193,9 @@ async function walk(seed, reached) {
   hold(fake.history.begun <= 1, 'inv_undo: one block')
   // inv_one_path: when the agent has the message, no fast edit is on the page
   if (!result.taken) hold(fill() === (userColour ? USERS : START), 'inv_one_path: an edit left on the page')
+  // inv_stop_quiet: after Stop the agent is not started
+  if (controller.signal.aborted && !result.taken) hold(result.why === 'stopped', 'inv_stop_quiet')
+  if (controller.signal.aborted && written && !result.taken) reached.add('stopped after the write')
   // inv_mine
   if (userAfterWrite) hold(fill() === USERS, 'inv_mine: the user\'s change was overwritten')
   // inv_real
@@ -211,6 +216,6 @@ describe('SRS-34 model srs34_fast_edit, kind "edit", on the real code', () => {
   it(`SRS-34 AC-25: the invariants of a fast edit hold on ${WALKS} seeded walks`, async () => {
     const reached = new Set()
     for (let seed = FIRST_SEED; seed < FIRST_SEED + WALKS; seed += 1) await walk(seed, reached)
-    expect([...reached].sort()).toEqual(['a user\'s change kept', 'applied', 'failed request', 'late answer', 'off', 'put back', 'stopped', 'timed out', 'unsure'])
+    expect([...reached].sort()).toEqual(['a user\'s change kept', 'applied', 'failed request', 'late answer', 'off', 'put back', 'stopped', 'stopped after the write', 'timed out', 'unsure'])
   }, 60000)
 })
