@@ -95,6 +95,10 @@ describe('agent improvements from the design runs', () => {
     const normal = buildAgentRuntime(classicAgent, { engineAvailable: true })
     expect(Object.keys(normal.tools)).toContain('send-query-to-agent')
   })
+  it('SRS-34 FR-8.9: the drawer\'s first step takes a board it is given as the view', () => {
+    expect(drawerAgent.system).toContain('When the message gives you a board (board.id), that board is the view')
+  })
+
   it('the drawer runs in code mode with 40 steps, no delegation, and no "tokens on EVERY shape" rule', () => {
     expect(drawerAgent.executionMode).toBe('code')
     expect(drawerAgent.maxSteps).toBe(40)

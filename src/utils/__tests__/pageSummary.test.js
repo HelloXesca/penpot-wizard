@@ -109,3 +109,20 @@ describe('SRS-34 AC-4: which agents get the block (FR-3.1)', () => {
     expect(await pageBlockFor({ id: 'drawer' })).toBe(pageBlock(data()))
   })
 })
+
+describe('SRS-34 FR-8.9: the block of a screen\'s Drawer', () => {
+  const own = { id: 'b-2', name: '2 Tx', x: 450, y: 0, width: 390, height: 844 }
+
+  it('names its own board only and no free place', () => {
+    const block = pageBlock(data({ moreBoards: 6 }), { ownBoard: own })
+    expect(block).toContain('Your board: "2 Tx" (id b-2) at 450, 0, size 390 x 844')
+    expect(block).toContain('6 other boards are on the page. They are not yours.')
+    expect(block).toContain('Active token sets: "Core", "Brand"')
+    expect(block).not.toContain('Dashboard')
+    expect(block).not.toContain('Free place')
+  })
+
+  it('says nothing about other boards when it is the only one', () => {
+    expect(pageBlock(data(), { ownBoard: own })).not.toContain('other boards')
+  })
+})

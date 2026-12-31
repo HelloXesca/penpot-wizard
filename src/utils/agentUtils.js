@@ -39,9 +39,10 @@ async function consumeStreamToText(fullStream, usage) {
  * taken before the wait: after it, Stop has removed it, or it is that of the next turn.
  * @throws {Error} AbortError when the turn was stopped meanwhile
  */
-async function pageForSubAgent(agent) {
-  const abortSignal = getAbortSignal();
-  const page = await pageBlockFor(agent);
+async function pageForSubAgent(agent, given = {}) {
+  const abortSignal = given.abortSignal ?? getAbortSignal();
+  // SRS-34 FR-8.3: a caller that already has the page hands its own block in
+  const page = given.page !== undefined ? given.page : await pageBlockFor(agent);
   if (abortSignal?.aborted) throw Object.assign(new Error('The turn was stopped'), { name: 'AbortError' });
   return { page, abortSignal };
 }
@@ -57,6 +58,9 @@ async function pageForSubAgent(agent) {
  * @param {string} params.id - The agent ID (e.g. 'penpot-wizard')
  * @param {object} params.query - The query object to send (will be JSON-stringified as user message)
  * @param {string} [params.parentToolCallId] - Tool call ID of the caller; when set, sub-agent tool calls are shown in UI
+ * @param {string} [params.page] - the <penpot-page> block to send instead of reading one
+ * @param {AbortSignal} [params.abortSignal] - instead of the signal of the turn
+ * @param {boolean} [params.failOnStreamError] - throw when the stream reported an error without ending in one
  * @returns {Promise<string>} The agent's text response
  * @throws {Error} If agent not found, not initialized, or execution fails
  *
@@ -68,7 +72,9 @@ async function pageForSubAgent(agent) {
  *   parentToolCallId: toolCallId,
  * });
  */
-export async function queryAgent({ id, query, parentToolCallId, delegationChain, modelId, selection, turnContext }) {
+export async function queryAgent({
+  id, query, parentToolCallId, delegationChain, modelId, selection, turnContext, page: givenPage, abortSignal: givenSignal, failOnStreamError,
+}) {
   initializeAgents();
 
   const agent = getAgentById(id);
@@ -89,7 +95,7 @@ export async function queryAgent({ id, query, parentToolCallId, delegationChain,
   const content = withSelectionBlock(json, selection);
 
   // SRS-34 FR-3.1: a new summary of the page for every call of a sub-agent that gets one.
-  const { page, abortSignal } = await pageForSubAgent(agent);
+  const { page, abortSignal } = await pageForSubAgent(agent, { page: givenPage, abortSignal: givenSignal });
   const stream = await agent.instance.stream({
     // SRS-23 FR-1.4: the sub-agent gets the turn's project summary with the query.
     messages: appendTurnContext([{ role: 'user', content }], [...(turnContext ?? []), page]),
@@ -107,7 +113,9 @@ export async function queryAgent({ id, query, parentToolCallId, delegationChain,
   const usage = new UsageRecorder({ agentId: id, modelId });
   if (parentToolCallId) {
     const streamHandler = new StreamHandler(stream.fullStream, parentToolCallId, usage);
-    return streamHandler.handleStream();
+    const text = await streamHandler.handleStream();
+    if (failOnStreamError && streamHandler.streamError) throw new Error(streamHandler.streamError);
+    return text;
   }
 
   return consumeStreamToText(stream.fullStream, usage);
