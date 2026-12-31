@@ -14,6 +14,7 @@
 | SRS-26, reuse guardrails | All parts, including the "later" items |
 | SRS-25, design system care | All parts, including the "later" items |
 | SRS-35, changelog on the website | Page, posts and the step for every finished part. Added on 31 December 2026 at the request of the product owner |
+| SRS-36, a move that survives an interruption | Spike on timing (6.10), then the double lock, the question and the repair of SRS-25 parts 3 and 4 (6.11). Added on 31 December 2026 at the request of the product owner |
 
 **Out of scope:** SRS-27 (stays a draft), releasing to `main`, the tasks of SRS-30, which need the product owner's accounts, and the website except for the changelog (SRS-35) and the pages of the new rules of SRS-26 and SRS-25 (part 6.7).
 
@@ -68,7 +69,7 @@ flowchart TD
     B5a --> B5b
   end
 
-  S6["Stage 6: one at a time<br/>SRS-25 part 3: diagnosis only<br/>Repair round for SRS-34 phases 2, 3 and 5<br/>'Later' items of SRS-26, then SRS-25<br/>Website: pages of the new rules<br/>SRS-35: changelog page, then its posts"]
+  S6["Stage 6: one at a time<br/>SRS-25 part 3: diagnosis only<br/>SRS-36: spike on timing, then the repair<br/>Repair round for SRS-34 phases 2, 3 and 5<br/>'Later' items of SRS-26, then SRS-25<br/>Website: pages of the new rules<br/>SRS-35: changelog page, then its posts"]
   S7["Stage 7: ALONE<br/>Full retest of develop, final fixes, test guide"]
 
   S0 --> ST1 --> S2 --> ST3 --> A4a --> ST4 --> A5a --> ST5 --> S6 --> S7
@@ -117,10 +118,13 @@ flowchart LR
   M --> D["Describe it on<br/>the page Finished"]
   D --> L["Draft post for<br/>the changelog"]
   R -- "still failing after 3 big repairs" --> X["Leave switched off<br/>or out, record why"]
+  X --> K["Add a spike and<br/>a repair part"]
   W -- "still failing after 3 big repairs" --> X
 ```
 
 An Opus orchestrator runs each part, as `CLAUDE.md` requires. The automated checks are `npm run test:all` and the matching `test:formal:*` script. Small repairs are unlimited, and a part gets at most 3 big ones, from review, checks and Penpot together; `CLAUDE.md`, "Repair limit", says which is which. The product owner decided this on 31 December 2026; before that the limit was 2 rounds of any size. It does not reopen parts that were already switched off, and the extra round below keeps its own limit. A part that still fails is merged only if it is switched off and changes nothing for users.
+
+**At the limit, a spike instead of a guess.** Added on 31 December 2026 at the request of the product owner. When a part reaches its limit, the orchestrator adds a spike and a repair part to this plan and to the factory page, without asking (`CLAUDE.md`, "Repair limit"). This happens once per problem; after that the product owner decides. The first case is SRS-36 (parts 6.10 and 6.11). The spike comes before anything new is built.
 
 ### Describe each finished part
 
@@ -154,7 +158,7 @@ Added on 31 December 2026 at the request of the product owner. The website's gua
 
 ### Diagnosis of SRS-25 part 3, moving components (part 6.9)
 
-Added on 31 December 2026 at the request of the product owner: the next test in Penpot must show the cause of the faults. Parts 3 and 4 of SRS-25 stay switched off. **This part repairs nothing.** The product owner decides about a repair when the results are there.
+Added on 31 December 2026 at the request of the product owner: the next test in Penpot must show the cause of the faults. Parts 3 and 4 of SRS-25 stay switched off. **This part repairs nothing.** The repair is SRS-36, parts 6.10 and 6.11.
 
 - **When:** first in stage 6, after parts 5.3, 5.4 and 5.6 are merged.
 - **Log, in the test build only.** Nothing is shown to users and nothing is sent out. For each unit that is moved:
@@ -165,6 +169,15 @@ Added on 31 December 2026 at the request of the product owner: the next test in 
 - **Test:** the third grid unit first, without the late reads, as a control. Then each fault at least 5 times on a fresh test file: the third grid unit, opening another page during a move, reloading during a move.
 - **Result:** a table of the numbers in SRS-25, and for each fault "cause shown" or "cause not shown", with the evidence.
 - **Known gap:** the fake Penpot of the unit tests resolves the wait for layout at once and has no real grid positions, so it cannot show a late layout.
+
+### Spike and repair of moving components, SRS-36 (parts 6.10 and 6.11)
+
+Added on 31 December 2026 at the request of the product owner, so that parts 5.3 and 5.4 can be finished.
+
+- **6.10, spike on timing:** right after 6.9, with its log. It tries five ways of waiting for Penpot (SRS-36 §5) in the test build. It switches nothing on. Its result is written in SRS-36 §5.
+- **6.11, repair:** right after 6.10. The lock of a move in the file and in the browser, the question **Continue** or **Ignore** after an interruption, and the way of waiting that the spike chose. The open details follow the proposals of SRS-36 §6.
+- **Switched on only if** every acceptance criterion of SRS-36 passes, those in Penpot 5 of 5. Then 5.3 and 5.4 are on together. Otherwise they stay off, with the reason on `/off`.
+- **Repair limit:** 6.11 is a new part with its own count, as in `CLAUDE.md`.
 
 ### Extra repair round for SRS-34 phases 2, 3 and 5
 
