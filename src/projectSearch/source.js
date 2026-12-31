@@ -13,12 +13,17 @@
  * @property {string[]} unread parts Penpot did not give
  * @property {string[]} [truncated] parts read in part: cut at the item cap, or with items Penpot failed to give
  * @property {true} [writing] a write was running when the plugin read it
+ * @property {string} [hash] libraries: of the content, for the next check
+ * @property {import('./readers/screens.js').Page[]} [pages] the file, once its screens are read
+ * @property {import('./readers/comments.js').Thread[]} [comments] the file, once its comments are read
  *
  * @typedef {{ sources: ProjectSource[], notRead: string[], ms?: number }} ProjectSnapshot
  * @typedef {{ load: () => Promise<ProjectSnapshot> }} ProjectSourceProvider
  */
 import { ClientQueryType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
+import * as comments from './readers/comments.js';
+import * as screens from './readers/screens.js';
 
 export const PARTS = Object.freeze(['components', 'colors', 'typographies', 'tokens']);
 export const READ_TIMEOUT_MS = 10000;
@@ -54,9 +59,26 @@ function snapshotOf(reply) {
 export function createLiveReader({ send = (...args) => sendMessageToPlugin(...args), timeoutMs = READ_TIMEOUT_MS } = {}) {
   // fromPanel: a read must not take the rollback notice of the agent's next write (gate.js).
   const ask = (type, payload = {}) => send(type, { ...payload, fromPanel: true }, { timeoutMs });
+  /** A read of one part (`payload.part`); it gives the reply's payload or throws. */
+  const askPart = async (payload) => {
+    const reply = await ask(ClientQueryType.READ_PROJECT_ASSETS, payload);
+    if (!reply?.success) throw new Error(reply?.message || 'the plugin could not read it');
+    return reply.payload;
+  };
+  const PART_READERS = { screens: screens.readScreens, comments: comments.readComments };
+  const fileRef = (key, part) => ({ key, kind: 'file', ...(part ? { part } : {}), id: '', name: '' });
   return {
-    refs: () => [{ key: 'project', kind: 'file', id: '', name: '' }],
-    read: async () => snapshotOf(await ask(ClientQueryType.READ_PROJECT_ASSETS)).sources[0],
+    // A part that is not built has no record, so nothing is said or waited about it.
+    refs: () => [
+      fileRef('project'),
+      ...(screens.BUILT ? [fileRef('project#screens', 'screens')] : []),
+      ...(comments.BUILT ? [fileRef('project#comments', 'comments')] : []),
+    ],
+    read: async (ref, onProgress, previous) =>
+      ref?.part
+        ? PART_READERS[ref.part](askPart, onProgress, previous)
+        : snapshotOf(await ask(ClientQueryType.READ_PROJECT_ASSETS)).sources[0],
+    // A: check(known) goes here; with it the index reads the connected libraries.
     revn: async () => {
       const reply = await ask(ClientQueryType.READ_PROJECT_ASSETS, { only: 'revn' });
       const { file, writing } = reply?.payload ?? {};

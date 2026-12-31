@@ -9,6 +9,9 @@ export const WORDS = Object.freeze({
   indexing: 'still being indexed',
   stale: 'may be out of date',
   reading: 'still being read',
+  comments: 'comments may be out of date',
+  unread: 'not read yet',
+  unchecked: 'not checked in this turn',
   notSearched: 'not searched in this version',
   inPart: 'read in part only',
   lists: 'library lists',
@@ -24,19 +27,39 @@ export const shownName = (name) => {
 };
 
 const FILE = 'this file';
-const labelOf = (source) => (source.key === 'project' || source.root === '/project' ? FILE : shownName(source.name));
+export const SCREENS_ROOT = '/project/pages';
+export const COMMENTS_ROOT = '/project/comments';
+const PART_LABELS = { [SCREENS_ROOT]: 'the screens of this file', [COMMENTS_ROOT]: 'the comments of this file' };
+const labelOf = (source) =>
+  PART_LABELS[source.root] ?? (source.key === 'project' || source.root === '/project' ? FILE : shownName(source.name));
 
-function dirtyOf(view, sources) {
+/** An entry about reusable assets: the file's or a library's, not the lists, screens or comments. */
+export const isAssetEntry = (entry) => entry.source !== WORDS.lists && !Object.hasOwn(PART_LABELS, entry.source);
+
+function stateWord(source, state) {
+  if (source.root === COMMENTS_ROOT) {
+    if (state.indexed && (state.late || state.phase === 'failed')) return WORDS.comments;
+    return !state.indexed && state.phase === 'waiting' ? WORDS.unread : WORDS.reading;
+  }
+  if (!state.indexed) return WORDS.indexing;
+  return state.unchecked && !state.building ? WORDS.unchecked : WORDS.stale;
+}
+
+function dirtyOf(view, sources, now) {
   const states = view.state?.sources ?? {};
   const list = [];
   for (const source of sources) {
     const state = states[source.key];
-    if (!state?.dirty) continue;
+    if (!state?.dirty && !state?.unchecked) continue;
+    // A library that was never read is "still being indexed", checked or not.
+    const unchecked = !!state.unchecked && !!state.indexed;
     list.push({
       source: source.root,
       name: labelOf(source),
-      state: state.indexed ? WORDS.stale : WORDS.indexing,
+      state: stateWord(source, state),
       ...(state.phase === 'failed' ? { failed: true } : {}),
+      ...(unchecked ? { unchecked: true } : {}),
+      ...(unchecked && state.checkedAt !== undefined ? { checked: Math.max(0, Math.floor((now - state.checkedAt) / 60000)) } : {}),
     });
   }
   if (view.state?.lists?.phase === 'reading') list.push({ source: WORDS.lists, state: WORDS.reading });
@@ -51,9 +74,9 @@ function dirtyOf(view, sources) {
  *   notConnected: string[], notConnectedTotal: number, listsUnreadable?: true, listsNotRead?: true,
  *   librariesNotReadTotal?: number, notRead: {source: string, name?: string, part: string, why?: string}[] }}
  */
-export function answerStatus(view, { sources }) {
+export function answerStatus(view, { sources, now = Date.now() }) {
   const lists = view.state?.lists ?? { phase: 'never', connected: [], notConnected: [] };
-  const dirty = dirtyOf(view, sources);
+  const dirty = dirtyOf(view, sources, now);
   // Penpot may list the open file itself among the libraries (FR-2.8): it is not one to connect.
   const own = (view.sources ?? []).find((s) => s.kind === 'file')?.id;
   const open = lists.notConnected.filter((l) => l.id !== own);
@@ -63,11 +86,12 @@ export function answerStatus(view, { sources }) {
   const listsNotRead = lists.phase === 'never';
   const notRead = [];
   for (const s of sources) {
-    for (const part of s.unread ?? []) notRead.push({ source: s.root, part });
-    for (const part of s.truncated ?? []) notRead.push({ source: s.root, part, why: WORDS.inPart });
+    for (const part of s.unread ?? []) notRead.push({ source: s.partOf ?? s.root, part });
+    for (const part of s.truncated ?? []) notRead.push({ source: s.partOf ?? s.root, part, why: WORDS.inPart });
   }
   // P-1: a connected library the plugin does not read yet. Waiting does not help, so it is not "dirty".
-  const searched = new Set((view.sources ?? []).filter((s) => s.kind === 'library').map((s) => s.id));
+  // A connected library with a record is said by its own state.
+  const searched = new Set([...(view.sources ?? []), ...(view.refs ?? [])].filter((s) => s.kind === 'library').map((s) => s.id));
   const unread = lists.connected.filter((x) => !searched.has(x.id));
   for (const l of unread.slice(0, MAX_NAMES)) {
     notRead.push({ source: '/libraries', name: shownName(l.name), part: 'all', why: WORDS.notSearched });
@@ -119,9 +143,19 @@ export function statusText({ status, dirty, notConnected, notConnectedTotal, lis
   const named = (state) => real.filter((d) => d.state === state).map((d) => d.name).join(', ');
   if (named(WORDS.indexing)) out.push(`Still being indexed: ${named(WORDS.indexing)}.`);
   if (named(WORDS.stale)) out.push(`May be out of date: ${named(WORDS.stale)}.`);
+  if (named(WORDS.comments)) out.push('The comments of this file may be out of date: they could not all be read.'); // draft
+  if (named(WORDS.unread)) out.push('The comments have not been read yet.'); // draft
   if (real.some((d) => d.failed)) out.push('The last attempt to read it failed.');
-  if (real.length) out.push('Search again with waitForFresh: true to wait for it.');
-  if (dirty.some((d) => d.source === WORDS.lists)) out.push('Still being read: the lists of libraries.');
+  if (real.some((d) => d.state !== WORDS.unchecked)) out.push('Search again with waitForFresh: true to wait for it.');
+  const unchecked = real.filter((d) => d.unchecked);
+  if (unchecked.length) {
+    const ago = (m) => (m === undefined ? '' : ` (checked ${m < 1 ? 'less than a minute' : `${m} minute${m === 1 ? '' : 's'}`} ago)`);
+    out.push(
+      `Not checked in this turn: ${unchecked.map((d) => `${d.name}${ago(d.checked)}`).join(', ')}. Waiting will not help; searching once with waitForFresh: true tries the check again.` // draft
+    );
+  }
+  const reading = [named(WORDS.reading), dirty.some((d) => d.source === WORDS.lists) ? 'the lists of libraries' : ''].filter(Boolean);
+  if (reading.length) out.push(`Still being read: ${reading.join(', ')}.`);
   const parts = partSentences(notRead);
   out.push(...parts);
   const connected = notRead.filter((n) => n.part === 'all').map((n) => n.name);
@@ -143,5 +177,8 @@ export function statusText({ status, dirty, notConnected, notConnectedTotal, lis
   return out.join(' ');
 }
 
-/** A real source is indexing, out of date or failed: the condition of the card (FR-2.12). The lists alone are not. */
-export const isIndexing = (status) => !!status?.dirty?.some((d) => d.source !== WORDS.lists);
+/**
+ * Reusable assets are being indexed, out of date or failed: the condition of the card (FR-2.12). The
+ * lists, screens, comments and a library that was only not checked are not.
+ */
+export const isIndexing = (status) => !!status?.dirty?.some((d) => isAssetEntry(d) && !d.unchecked);

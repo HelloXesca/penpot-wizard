@@ -6,7 +6,7 @@
 import { requestApproval } from '@/stores/approvalStore';
 import { getCreateWithoutAsking, setCreateWithoutAsking } from '@/stores/conversationsMetadataStore';
 import { stripInvisible } from '@/skills/text';
-import { isIndexing, WORDS } from './status.js';
+import { isAssetEntry, isIndexing, WORDS } from './status.js';
 import { lastSearch, turnConversationId } from './turn.js';
 import { CARD_TEXTS } from './uiTexts.js';
 
@@ -61,7 +61,7 @@ function question(toolId, input = {}) {
 
 /** Why a similar one may exist: the sources that are not up to date. */
 function reason(last) {
-  const sources = (last?.dirty ?? []).filter((d) => d.source !== WORDS.lists);
+  const sources = (last?.dirty ?? []).filter((d) => isAssetEntry(d) && !d.unchecked);
   return sources
     .map((d) => {
       const name = d.source === '/project' ? 'This file' : d.name;

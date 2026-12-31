@@ -175,6 +175,18 @@ const READERS = {
   tokens: allTokens,
 };
 
+/**
+ * What every reply of a content read carries: the file, its revision number (read before the content,
+ * so a change made meanwhile shows as a newer number, FR-2.9) and whether a write is running. A write
+ * after this is announced to the panel again.
+ */
+export function readHead(pp = globalThis.penpot) {
+  sent = false;
+  const file = pp?.currentFile;
+  const info = file ? { id: file.id, name: text(file.name), revn: file.revn } : { id: '', name: '', revn: null };
+  return { file: info, writing: isWriting() };
+}
+
 /** The four asset parts of one library object; with no library, four empty lists. A part that fails says why. */
 export function readLibraryParts(lib) {
   const parts = {};

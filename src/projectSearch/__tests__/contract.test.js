@@ -1,0 +1,211 @@
+// SRS-23 step 4, package P0 (FR-2.1, FR-2.4, FR-2.5, FR-2.6, FR-2.11, FR-2.12): the three records of
+// the open file, the records a search reaches, and the library records, over a fake reader.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { createSkillFsTools } from '@/assets/tools/skillFsTools.js'
+import { literalRunner } from '@/skills/grepRunner.js'
+import { createProjectIndex, LIMITS } from '../index.js'
+import { answerStatus, isIndexing, statusText, WORDS } from '../status.js'
+import { buildProjectTree } from '../tree.js'
+import { NO_LIBRARY } from '../search.js'
+import { turnSummary } from '../summary.js'
+import { createLiveReader } from '../source.js'
+import { fakeReader } from './fakeReader.js'
+import { source } from './fixtures.js'
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
+const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
+
+/** The fake reader with the two part records; `hang` holds the reads of a part. */
+function partsReader({ check = false } = {}) {
+  const reader = fakeReader()
+  const file = reader.read.bind(reader)
+  const counts = { assets: 0, screens: 0, comments: 0 }
+  const hang = new Set()
+  reader.counts = counts
+  reader.hang = hang
+  reader.refs = () => [
+    { key: 'project', kind: 'file', id: '', name: '' },
+    { key: 'project#screens', kind: 'file', part: 'screens', id: '', name: '' },
+    { key: 'project#comments', kind: 'file', part: 'comments', id: '', name: '' },
+  ]
+  reader.read = async (ref) => {
+    counts[ref.part ?? 'assets'] += 1
+    if (hang.has(ref.part ?? 'assets')) return new Promise(() => {})
+    if (ref.part === 'screens') return { pages: [], revn: await reader.revn() }
+    if (ref.part === 'comments') return { comments: [], truncated: ['comments'] }
+    return file()
+  }
+  if (check) reader.check = async () => ({ connected: [], libraries: {} })
+  return reader
+}
+
+async function built(options) {
+  const reader = partsReader(options)
+  const index = createProjectIndex({ reader })
+  index.beginTurn()
+  await tick(LIMITS.debounceMs)
+  const [glob, , grep] = createSkillFsTools({
+    getSnapshot: () => ({ perAgent: { e2e: { visible: [] } } }),
+    recordUse() {},
+    runner: literalRunner,
+    project: { isOn: () => true, provider: index },
+  })
+  const as = { experimental_context: { delegationChain: ['e2e'] } }
+  return {
+    reader,
+    index,
+    states: () => index.view().state.sources,
+    glob: async (pattern) => (await glob.function({ pattern }, as)).payload,
+    grep: (args) => grep.function(args, as),
+  }
+}
+
+describe('SRS-23 FR-2.4: three records for the open file', () => {
+  it('SRS-23 FR-2.4 a change marks assets and screens, not comments', async () => {
+    const { index, states } = await built()
+    index.markDirty()
+    expect([states().project.dirty, states()['project#screens'].dirty, states()['project#comments'].dirty]).toEqual([true, true, false])
+  })
+
+  it('SRS-23 FR-2.5 screens nobody needs stay out of date until a search reaches them', async () => {
+    const { reader, index, states, glob } = await built()
+    await tick(LIMITS.interestMs + 1)
+    index.markDirty()
+    await tick(LIMITS.maxDebounceMs)
+    expect(reader.counts).toMatchObject({ assets: 2, screens: 1 })
+    await glob('/project/components/**')
+    await tick(LIMITS.maxDebounceMs)
+    expect(reader.counts.screens).toBe(1)
+    await glob('/project/pages/**')
+    await tick(LIMITS.maxDebounceMs)
+    expect(reader.counts.screens).toBe(2)
+    expect(states()['project#screens'].dirty).toBe(false)
+    index.markDirty() // within the interest of that search: read again by itself
+    await tick(LIMITS.maxDebounceMs)
+    expect(reader.counts.screens).toBe(3)
+  })
+
+  it('SRS-23 FR-2.10 each turn reads the comments again', async () => {
+    const { reader, index } = await built()
+    index.beginTurn()
+    await tick()
+    expect(reader.counts.comments).toBe(2)
+  })
+
+  it('SRS-23 FR-2.1 the file source carries its parts, and what was cut', async () => {
+    const { index } = await built()
+    const [file] = index.view().sources
+    expect(file).toMatchObject({ pages: [], comments: [], truncated: ['comments'] })
+    expect(index.view().sources).toHaveLength(1)
+  })
+
+  it('SRS-23 FR-2.2 parts are not indexed, and dirty, while the assets are not read', async () => {
+    const reader = partsReader()
+    reader.hang.add('assets')
+    const index = createProjectIndex({ reader })
+    index.beginTurn()
+    await tick(LIMITS.debounceMs)
+    expect(index.view().state.sources['project#screens']).toMatchObject({ dirty: true, indexed: false })
+  })
+
+  it('SRS-23 FR-2.9 screens read at another revision number are read again', async () => {
+    const { reader, index, states } = await built()
+    reader.add('new')
+    index.markDirty('project#comments') // nothing marks assets or screens: only the number tells
+    await index.checkRevn()
+    expect([states().project.dirty, states()['project#screens'].dirty]).toEqual([true, true])
+  })
+})
+
+describe('SRS-23 FR-2.6, FR-2.12: a search is judged on what its path reaches', () => {
+  it('SRS-23 FR-2.11 assets are complete while screens and comments are behind', async () => {
+    const { reader, index, glob } = await built()
+    reader.hang.add('screens').add('comments')
+    index.beginTurn()
+    index.markDirty('project#screens')
+    await tick(LIMITS.debounceMs * 2)
+    expect((await glob('/project/components/**')).status).toBe('complete')
+    const all = await glob('/project/**')
+    expect(all.status).toBe('partial')
+    expect(all.dirty.map((d) => d.source)).toEqual(['/project/pages', '/project/comments'])
+    const screens = await glob('/project/pages/**')
+    expect(screens.dirty).toEqual([{ source: '/project/pages', name: 'the screens of this file', state: WORDS.stale }])
+    expect(isIndexing(all)).toBe(false)
+    expect(statusText({ ...all, notRead: [], notConnected: [] })).toContain('Still being read: the comments of this file.')
+  })
+
+  it('SRS-23 FR-2.11 waitForFresh waits only for what the path reaches', async () => {
+    const { reader, index } = await built()
+    reader.hang.add('comments')
+    index.beginTurn()
+    await tick(LIMITS.debounceMs)
+    await expect(index.waitForFresh(10, undefined, (s) => !s.part)).resolves.toBe(true)
+    const all = index.waitForFresh(10)
+    await tick(10)
+    await expect(all).resolves.toBe(false)
+  })
+
+  it('SRS-23 FR-2.2 what was cut is said of the part that was searched', async () => {
+    const { glob } = await built()
+    expect((await glob('/project/components/**')).notRead).toBeUndefined()
+    expect((await glob('/project/comments/**')).notRead).toEqual([{ source: '/project', part: 'comments', why: WORDS.inPart }])
+  })
+})
+
+describe('SRS-23 FR-2.8: library records', () => {
+  const libs = [{ id: 'b', name: 'Acme' }, { id: 'a', name: 'Acme' }]
+
+  it('SRS-23 FR-1.7 roots come from every connected library, read or not', async () => {
+    const { index } = await built({ check: true })
+    index.syncLibraries(libs)
+    const tree = buildProjectTree(index.view())
+    expect(tree.unindexed.map((s) => s.root).sort()).toEqual(['/libraries/Acme ~a', '/libraries/Acme ~b'])
+    index.syncLibraries([])
+    expect(buildProjectTree(index.view()).unindexed).toEqual([])
+    expect(index.view().refs).toHaveLength(3)
+  })
+
+  it('SRS-23 FR-2.6 a library with nothing read is still being indexed', async () => {
+    const { index, glob, grep } = await built({ check: true })
+    index.syncLibraries([libs[0]])
+    const out = await glob('/libraries/**')
+    expect(out.status).toBe('partial')
+    expect(out.dirty).toEqual([{ source: '/libraries/Acme', name: 'Acme', state: WORDS.indexing }])
+    expect((await grep({ pattern: 'x' })).payload.dirty.map((d) => d.source)).toContain('/libraries/Acme')
+    expect(turnSummary(index.view())).toContain('status="partial"')
+  })
+
+  it('SRS-23 FR-2.6 with a reader that reads libraries and none connected, the answer says so', async () => {
+    const { glob, grep } = await built({ check: true })
+    expect(await glob('/libraries/**')).toMatchObject({ paths: [], searched: [] })
+    const out = await grep({ pattern: 'x', path: '/libraries' })
+    expect(out).toMatchObject({ success: true, payload: { results: [] } })
+    expect(out.message).toContain(NO_LIBRARY)
+  })
+
+  it('SRS-23 FR-2.6 an unchecked library says how long ago it was checked, and asks no card', () => {
+    const lib = source('library', 'Acme DS')
+    const view = {
+      sources: [lib],
+      state: {
+        sources: { [lib.key]: { indexed: true, dirty: false, unchecked: true, checkedAt: 0 } },
+        lists: { phase: 'done', connected: [], notConnected: [] },
+      },
+    }
+    const status = answerStatus(view, { sources: [{ ...lib, root: '/libraries/Acme DS' }], now: 12 * 60000 })
+    expect(status.status).toBe('partial')
+    expect(status.dirty[0]).toMatchObject({ unchecked: true, checked: 12 })
+    expect(statusText(status)).toContain('Not checked in this turn: Acme DS (checked 12 minutes ago).')
+    expect(statusText(status)).not.toContain('to wait for it')
+    expect(isIndexing(status)).toBe(false)
+  })
+})
+
+describe('SRS-23: parts that are not built leave step 3 as it was', () => {
+  it('SRS-23 FR-1.10 the live reader has the file record only, and no library check', () => {
+    const reader = createLiveReader({ send: async () => ({}) })
+    expect(reader.refs().map((r) => r.key)).toEqual(['project'])
+    expect(reader.check).toBeUndefined()
+  })
+})

@@ -2,24 +2,39 @@
  * SRS-23 step 3 (FR-2): the index of the project sources, kept in the panel. No DOM, no stores.
  *
  * @typedef {import('./source.js').ProjectSource} ProjectSource
- * @typedef {{ key: string, kind: 'file'|'library', id: string, name: string }} SourceRef
+ * Step 4: the open file has up to three records, each with its own dirty flag: 'project' (assets),
+ * 'project#screens' and 'project#comments'. A connected library is one record, 'lib:<id>'.
+ * @typedef {{ key: string, kind: 'file'|'library', part?: 'screens'|'comments', id: string, name: string }} SourceRef
  *
- * @typedef {object} SourceReader step 4 adds library refs and `check`; nothing else changes
- * @property {() => SourceRef[]} refs step 3: [{ key: 'project', kind: 'file', id: '', name: '' }]
- * @property {(ref: SourceRef, onProgress?: (p: {done: number, total?: number}) => void) => Promise<ProjectSource>} read
+ * @typedef {object} SourceReader
+ * @property {() => SourceRef[]} refs the records of the open file; libraries come by syncLibraries
+ * @property {(ref: SourceRef, onProgress?: (p: {done: number, total?: number}) => void, previous?: object) => Promise<ProjectSource>} read
+ *   for a part record it gives { pages } or { comments }, with `truncated`, `writing` and `revn` when known
  * @property {() => Promise<number|{revn: number, id?: string}|null>} revn null or a rejection = cannot be read;
  *   with an id, another file than the one indexed is told apart
  * @property {() => Promise<{ connected: {id: string, name: string}[], notConnected: {id: string, name: string}[] }>} lists
- * @property {(ref: SourceRef) => Promise<'same'|'changed'>} [check] FR-2.8, step 4
+ * @property {(known: Record<string, string>) => Promise<object>} [check] FR-2.8: the library check (plan 3.2 §2);
+ *   only a reader that has it reads libraries
  *
- * @typedef {{ key: string, kind: string, name: string, phase: 'waiting'|'indexing'|'clean'|'stale'|'failed',
+ * `unchecked`, `checkedAt` (ms): a library not checked in this turn. `late`: comments past their limit.
+ * @typedef {{ key: string, kind: string, part?: string, id: string, unchecked?: true, checkedAt?: number, late?: true,
+ *   name: string, phase: 'waiting'|'indexing'|'clean'|'stale'|'failed',
  *   dirty: boolean, indexed: boolean, building: boolean, firstBuildMs?: number, error?: string, retrying?: true,
  *   progress?: {done: number, total?: number} }} SourceState
  * @typedef {{ phase: 'never'|'reading'|'done'|'failed', connected: {id: string, name: string}[],
  *   notConnected: {id: string, name: string}[] }} ListsState
  * @typedef {import('./source.js').ProjectSnapshot & { state: { sources: Record<string, SourceState>, lists: ListsState } }} ProjectView
  */
-export const LIMITS = Object.freeze({ debounceMs: 150, waitMs: 10000, listsMs: 10000, revnMs: 1000, readMs: 10000, retryMs: [1000, 4000] });
+export const LIMITS = Object.freeze({
+  debounceMs: 150, waitMs: 10000, listsMs: 10000, revnMs: 1000, readMs: 10000, retryMs: [1000, 4000],
+  checkMs: 1000, checkReadMs: 10000, commentsMs: 10000, commentsHardMs: 60000, screensReadMs: 60000, pageReadMs: 10000,
+  interestMs: 120000, maxDebounceMs: 5000,
+});
+
+const ASSETS = 'project';
+const SCREENS = 'project#screens';
+const COMMENTS = 'project#comments';
+const everything = () => true;
 
 const NO_LISTS = Object.freeze({ connected: Object.freeze([]), notConnected: Object.freeze([]) });
 const message = (e) => (e instanceof Error ? e.message : String(e));
@@ -44,7 +59,8 @@ export function createProjectIndex({
   let listsRun = 0;
   let cached = null; // the view, replaced only when something changes
   let sources = []; // the snapshots; the same array until one of them is replaced (tree.js caches on it)
-  const waiters = new Set();
+  const waiters = new Set(); // { wants, done }
+  let interestAt = -Infinity; // when a turn began or a search wanted the screens
 
   const recordOf = (ref) => ({
     ref,
@@ -63,6 +79,26 @@ export function createProjectIndex({
     sources = [];
   };
   build();
+
+  /** The file's source is its asset snapshot with the pages and comments of its part records. */
+  function withParts(snapshot) {
+    const screens = records.get(SCREENS)?.snapshot;
+    const comments = records.get(COMMENTS)?.snapshot;
+    if (!screens && !comments) return snapshot;
+    return {
+      ...snapshot,
+      ...(screens ? { pages: screens.pages } : {}),
+      ...(comments ? { comments: comments.comments } : {}),
+      truncated: [...(snapshot.truncated ?? []), ...(screens?.truncated ?? []), ...(comments?.truncated ?? [])],
+    };
+  }
+
+  /** A new list, so that the tree is built again: after a snapshot or the set of records changed. */
+  function assemble() {
+    sources = [...records.values()]
+      .filter((r) => !r.ref.part && r.snapshot)
+      .map((r) => (r.ref.kind === 'file' ? withParts(r.snapshot) : r.snapshot));
+  }
 
   /** `work` within `ms`, on the injected timers. */
   function within(work, ms, what) {
@@ -97,34 +133,46 @@ export function createProjectIndex({
     if (!r.snapshot) return 'waiting';
     return r.dirty ? 'stale' : 'clean';
   };
-  const stateOf = (r) => ({
-    key: r.ref.key,
-    kind: r.ref.kind,
-    name: r.snapshot?.name || r.ref.name,
-    phase: phaseOf(r),
-    dirty: r.dirty,
-    indexed: !!r.snapshot,
-    building: r.building,
-    ...(r.firstBuildMs === undefined ? {} : { firstBuildMs: r.firstBuildMs }),
-    ...(r.failed ? { error: r.failed } : {}),
-    ...(r.retrying ? { retrying: true } : {}),
-    ...(r.building && r.progress ? { progress: r.progress } : {}),
-  });
+  function stateOf(r) {
+    // A part cannot be searched before the file's assets are read: it then counts as not indexed.
+    const hidden = !!r.ref.part && !records.get(ASSETS)?.snapshot;
+    return {
+      key: r.ref.key,
+      kind: r.ref.kind,
+      ...(r.ref.part ? { part: r.ref.part } : {}),
+      id: r.ref.id,
+      name: r.snapshot?.name || r.ref.name,
+      phase: phaseOf(r),
+      dirty: r.dirty || hidden,
+      indexed: !!r.snapshot && !hidden,
+      building: r.building,
+      ...(r.firstBuildMs === undefined ? {} : { firstBuildMs: r.firstBuildMs }),
+      ...(r.failed ? { error: r.failed } : {}),
+      ...(r.retrying ? { retrying: true } : {}),
+      ...(r.building && r.progress ? { progress: r.progress } : {}),
+      ...(r.unchecked ? { unchecked: true } : {}),
+      ...(r.checkedAt === undefined ? {} : { checkedAt: r.checkedAt }),
+      ...(r.late ? { late: true } : {}),
+    };
+  }
 
   function view() {
     cached ??= {
       sources,
+      refs: [...records.values()].map((r) => r.ref),
       notRead: [],
+      readsLibraries: !!reader.check,
       state: { sources: Object.fromEntries([...records.values()].map((r) => [r.ref.key, stateOf(r)])), lists },
     };
     return cached;
   }
 
-  const isFresh = () => lists.phase !== 'reading' && [...records.values()].every((r) => !r.dirty && !r.building);
+  const wanted = (wants) => [...records.values()].filter((r) => wants(stateOf(r)));
+  const isFresh = (wants = everything) => lists.phase !== 'reading' && wanted(wants).every((r) => !r.dirty && !r.building && !r.unchecked);
 
   function emit() {
     cached = null;
-    if (waiters.size && isFresh()) for (const done of [...waiters]) done(true);
+    for (const waiter of [...waiters]) if (isFresh(waiter.wants)) waiter.done(true);
     const { state } = view();
     onChange({ sources: Object.values(state.sources), lists: state.lists });
   }
@@ -135,9 +183,17 @@ export function createProjectIndex({
     r.retrying = false;
   }
 
+  /** Screens cost more the larger the file: they wait twice as long as their last read took. */
+  const debounceOf = (r) =>
+    r.ref.part === 'screens' ? Math.min(limits.maxDebounceMs, Math.max(limits.debounceMs, 2 * (r.lastWorkMs ?? 0))) : limits.debounceMs;
+  const readLimit = (r) =>
+    r.ref.part === 'screens' ? limits.screensReadMs : r.ref.part === 'comments' ? limits.commentsHardMs : limits.readMs;
+
   /** An update later: never inside the write that asked for it (FR-2.5). Marks in the meantime join it. */
-  function schedule(r, ms = limits.debounceMs, retrying = false) {
+  function schedule(r, ms = debounceOf(r), retrying = false) {
     if (!auto || !canRead() || r.building || r.timer !== null) return;
+    // Screens are read again only while somebody needs them: a designer who is not chatting pays nothing.
+    if (r.ref.part === 'screens' && now() - interestAt > limits.interestMs) return;
     r.retrying = retrying;
     r.timer = setTimer(() => {
       r.timer = null;
@@ -151,6 +207,8 @@ export function createProjectIndex({
     if (!r) return Promise.resolve();
     if (r.building) return r.promise;
     if (!canRead()) return Promise.resolve();
+    // A library is read through the check only (plan 3.2 Q-4).
+    if (r.ref.kind === 'library' && reader.check) return checkLibraries();
     cancelTimer(r);
     r.building = true;
     r.touched = false;
@@ -163,11 +221,12 @@ export function createProjectIndex({
       r.progress = progress;
       emit();
     };
-    r.promise = call(() => reader.read(r.ref, onProgress), limits.readMs, 'the read').then(
+    r.promise = call(() => reader.read(r.ref, onProgress, r.snapshot ?? undefined), readLimit(r), 'the read').then(
       (snapshot) => {
         if (!current()) return;
         r.snapshot = snapshot;
-        sources = [...records.values()].map((x) => x.snapshot).filter(Boolean);
+        r.lastWorkMs = now() - started;
+        assemble();
         // FR-2.5: a change after the start keeps the source dirty. So does a write that was running
         // while the plugin read; the message at its end asks for the next read, not a timer.
         r.dirty = r.touched || !!snapshot.writing;
@@ -190,14 +249,17 @@ export function createProjectIndex({
     return r.promise;
   }
 
-  function markDirty(key = 'project') {
-    const r = records.get(key);
-    if (!r) return;
-    r.dirty = true;
-    r.touched = true;
-    r.tries = 0;
-    if (r.retrying) cancelTimer(r);
-    schedule(r);
+  /** A change of the file marks its assets and its screens; comments are marked on their own. */
+  function markDirty(key = ASSETS) {
+    const marked = (key === ASSETS ? [ASSETS, SCREENS] : [key]).map((k) => records.get(k)).filter(Boolean);
+    if (!marked.length) return;
+    for (const r of marked) {
+      r.dirty = true;
+      r.touched = true;
+      r.tries = 0;
+      if (r.retrying) cancelTimer(r);
+      schedule(r);
+    }
     emit();
   }
 
@@ -223,9 +285,40 @@ export function createProjectIndex({
       emit();
     };
     return call(() => reader.lists(), limits.listsMs, 'the library lists').then(
-      (read) => end({ phase: 'done', connected: read.connected, notConnected: read.notConnected }),
+      (read) => {
+        end({ phase: 'done', connected: read.connected, notConnected: read.notConnected });
+        if (reader.check && run === listsRun) syncLibraries(read.connected);
+      },
       () => end({ phase: 'failed', ...NO_LISTS })
     );
+  }
+
+  /** One record per connected library. Without a check in the reader nothing calls this. */
+  function syncLibraries(connected) {
+    const keys = new Set(connected.map((l) => `lib:${l.id}`));
+    let changed = false;
+    for (const [key, r] of records) {
+      if (r.ref.kind !== 'library' || keys.has(key)) continue;
+      cancelTimer(r);
+      records.delete(key);
+      changed = true;
+    }
+    for (const { id, name } of connected) {
+      const key = `lib:${id}`;
+      const r = records.get(key);
+      if (!r) records.set(key, recordOf({ key, kind: 'library', id, name }));
+      else if (r.ref.name !== name) r.ref = { ...r.ref, name };
+      else continue;
+      changed = true;
+    }
+    if (!changed) return;
+    assemble();
+    emit();
+  }
+
+  /** FR-2.8, package A: the check of the connected libraries. Nothing yet. */
+  function checkLibraries() {
+    return Promise.resolve();
   }
 
   /**
@@ -233,46 +326,70 @@ export function createProjectIndex({
    * file id drops the index.
    */
   async function checkRevn(limitMs = limits.revnMs) {
-    const r = records.get('project');
-    if (!r?.snapshot || r.building || r.dirty || !canRead()) return;
-    const { snapshot } = r;
+    if (!canRead()) return;
+    const watched = [ASSETS, SCREENS]
+      .map((key) => records.get(key))
+      .filter((r) => r?.snapshot && !r.building && !r.dirty && (!r.ref.part || r.snapshot.revn !== undefined))
+      .map((r) => ({ r, snapshot: r.snapshot }));
+    if (!watched.length) return;
     let read = null;
     try {
       read = await call(() => reader.revn(), limitMs, 'the revision number');
     } catch {
       // cannot be read
     }
-    if (records.get('project') !== r || r.snapshot !== snapshot) return;
     const { revn, id } = read && typeof read === 'object' ? read : { revn: read };
-    if (id !== undefined && snapshot.id !== undefined && id !== snapshot.id) return reset();
-    if (revn === null || revn === undefined || revn !== snapshot.revn) markDirty('project', 'revn');
+    for (const { r, snapshot } of watched) {
+      if (records.get(r.ref.key) !== r || r.snapshot !== snapshot) continue;
+      if (id !== undefined && snapshot.id !== undefined && id !== snapshot.id) return reset();
+      if (revn === null || revn === undefined || revn !== snapshot.revn) markDirty(r.ref.key, 'revn');
+    }
   }
 
+  /**
+   * The start of a turn. Resolves when the library check is done or after checkMs (package A); it never
+   * rejects.
+   */
   function beginTurn() {
+    interestAt = now();
     start();
     refreshLists();
-    // Step 4: the check of each library with reader.check, within 1 s (FR-2.8), starts here.
+    // C: comments have no signal of their own, so each turn reads them again, without the debounce.
+    if (records.has(COMMENTS) && canRead()) {
+      markDirty(COMMENTS);
+      updateStart(COMMENTS);
+    }
+    // A: every library is unchecked from here; the check starts and the turn waits at most checkMs.
+    return Promise.resolve();
   }
 
-  /** FR-2.11: true when every source is clean and the lists are read, false at the limit. */
-  function waitForFresh(limitMs = limits.waitMs, signal) {
-    if (isFresh()) return Promise.resolve(true);
+  const noteInterest = (wants) => {
+    const screens = records.get(SCREENS);
+    if (screens && wants(stateOf(screens))) interestAt = now();
+  };
+
+  /** FR-2.11: true when every wanted record is clean and the lists are read, false at the limit. */
+  function waitForFresh(limitMs = limits.waitMs, signal, wants = everything) {
+    noteInterest(wants);
+    if (isFresh(wants)) return Promise.resolve(true);
     if (!canRead() || signal?.aborted) return Promise.resolve(false);
     return new Promise((resolve) => {
       let timer = null;
       const stop = () => done(false); // the user pressed Stop
+      const waiter = { wants, done: null };
       const done = (fresh) => {
         clearTimer(timer);
-        waiters.delete(done);
+        waiters.delete(waiter);
         signal?.removeEventListener('abort', stop);
         resolve(fresh);
       };
+      waiter.done = done;
       signal?.addEventListener('abort', stop);
       timer = setTimer(() => done(false), limitMs);
-      waiters.add(done);
+      waiters.add(waiter);
       // No debounce while somebody waits.
-      for (const r of records.values()) if (r.dirty) updateStart(r.ref.key);
-      // Step 4: libraries that were not checked in time are checked again here, once per turn.
+      for (const r of wanted(wants)) if (r.dirty) updateStart(r.ref.key);
+      // A: libraries that were not checked in time are checked again here, once per turn.
     });
   }
 
@@ -295,19 +412,21 @@ export function createProjectIndex({
     if (hadLists) refreshLists();
   }
 
-  async function load({ waitForFresh: wait = false, signal } = {}) {
+  async function load({ waitForFresh: wait = false, signal, wants = everything } = {}) {
     // FR-2.11: the limit of the wait holds for all of it, the revision checks included.
     const end = now() + limits.waitMs;
     const left = () => Math.max(0, end - now());
     await checkRevn();
     if (wait && !signal?.aborted) {
-      await waitForFresh(left(), signal);
+      await waitForFresh(left(), signal, wants);
       if (!signal?.aborted) await checkRevn(Math.min(limits.revnMs, left()));
     }
     // A source nobody has asked to build yet (no turn began) is built from now on.
-    for (const r of records.values()) if (!r.snapshot && !r.failed) schedule(r);
+    // Screens left out of date for lack of interest are read again for a search that reaches them.
+    noteInterest(wants);
+    for (const r of wanted(wants)) if ((!r.snapshot || r.ref.part === 'screens') && r.dirty && !r.failed) schedule(r);
     return view();
   }
 
-  return { start, markDirty, updateStart, checkRevn, beginTurn, refreshLists, waitForFresh, retry, reset, view, load };
+  return { start, markDirty, updateStart, checkRevn, beginTurn, checkLibraries, syncLibraries, refreshLists, waitForFresh, retry, reset, view, load };
 }

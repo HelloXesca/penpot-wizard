@@ -8,7 +8,7 @@
 import { absolutePattern } from '@/skills/glob';
 import { MAX_GREP_RESULTS } from '@/skills/grep';
 import { normalizeVfsPath, rootOf, MAX_GLOB_RESULTS, NOT_YET_ROOTS, ROOT } from '@/skills/vfs';
-import { answerStatus, statusPayload, statusText, shownName } from './status.js';
+import { answerStatus, statusPayload, statusText, shownName, SCREENS_ROOT, COMMENTS_ROOT } from './status.js';
 import { buildProjectTree, createProjectVfs } from './tree.js';
 import { noteSearch } from './turn.js';
 
@@ -40,8 +40,18 @@ export function rootHint(path) {
   if (!word || !Object.hasOwn(FOLDER_WORDS, word)) return '';
   return `Did you mean ${FOLDER_WORDS[word]}? The design file is under /project; a path without a leading "/" is taken under /skills/.`;
 }
+/** The records of the file beyond its assets, each with the folder it fills. */
+const FILE_PARTS = Object.freeze([
+  { key: 'project#screens', root: SCREENS_ROOT, folder: 'pages' },
+  { key: 'project#comments', root: COMMENTS_ROOT, folder: 'comments' },
+]);
 /** A right design folder that may just be empty, as against a misspelt one. */
-const emptyFolder = (path) => Object.values(FOLDER_WORDS).includes(path.replace(/\/+$/, ''));
+const emptyFolder = (path, states) => {
+  const folder = path.replace(/\/+$/, '');
+  return Object.values(FOLDER_WORDS).includes(folder) || FILE_PARTS.some((p) => p.root === folder && states?.[p.key]);
+};
+export const NO_LIBRARY = 'No library is connected to this file.';
+export const NO_LIBRARY_YET = 'No connected library has been found yet.';
 
 export const OUT_OF_DATE_NOTE = 'Matches marked outOfDate may be out of date.';
 const CONTENT_OPEN = '<project-content>\n';
@@ -67,6 +77,32 @@ function canReach(absolute, root) {
   const fixed = wildcard < 0 ? absolute : absolute.slice(0, wildcard);
   if (fixed === '/' || fixed === root || fixed.startsWith(`${root}/`)) return true;
   return wildcard < 0 ? root.startsWith(`${fixed}/`) : root.startsWith(fixed);
+}
+
+/** Whether all a path or pattern can match lies under `root`. */
+function onlyUnder(absolute, root) {
+  const wildcard = absolute.search(/[*?{]/);
+  const fixed = wildcard < 0 ? absolute : absolute.slice(0, wildcard);
+  return fixed.startsWith(`${root}/`) || (wildcard < 0 && fixed === root);
+}
+
+/**
+ * What a request reaches in the design: under one of `paths` and matching `pattern`, when given. The
+ * file's assets, each part of the file that has a record, and libraries. `wants` picks the records the
+ * index reads or waits for.
+ */
+function scopeOf(paths, pattern) {
+  const all = [...(pattern ? [pattern] : []), ...(paths.length === 1 ? paths : [])];
+  const inRange = (root) => paths.some((p) => canReach(p, root)) && (!pattern || canReach(pattern, root));
+  const assets = (states) =>
+    inRange('/project') && !FILE_PARTS.some((part) => states?.[part.key] && all.some((p) => onlyUnder(p, part.root)));
+  const wants = (state) => {
+    if (state.kind === 'library') return inRange('/libraries') || all.some((p) => p.startsWith('/libraries/'));
+    const part = FILE_PARTS.find((x) => x.key === state.key);
+    // A part is shown only with the assets read.
+    return part ? inRange(part.root) : inRange('/project');
+  };
+  return { inRange, assets, wants };
 }
 
 const label = (source) => (source.key === 'project' ? 'this file' : shownName(source.name));
@@ -112,25 +148,44 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
     }
   }
 
-  /** The refusal while no library can be read and only libraries were asked for. */
   /** Nothing has this path: no status, so it passes neither for "complete" nor for a search of the file. */
   const reachedNothing = (listKey, payload, asked) =>
     ok(`${NOTHING_MATCHES_PATH} ${rootHint(asked) || DESIGN_ROOTS}`, { ...payload, [listKey]: [], searched: [] });
-  const noLibraries = (loaded, roots, payload) =>
-    roots.includes('/libraries') && !loaded.tree.sources.some((s) => s.kind === 'library')
-      ? fail(LIBRARIES_REFUSED, { ...payload, unavailable: '/libraries', searched: [] })
-      : null;
+  /**
+   * The answer to a request under /libraries when there is none to search, or null. A reader that reads
+   * no library refuses; one that does says that none is connected, with the status, and notes nothing.
+   */
+  function noLibraries(loaded, roots, payload, listKey) {
+    const { sources, unindexed } = loaded.tree;
+    if (!roots.includes('/libraries') || unindexed.length || sources.some((s) => s.kind === 'library')) return null;
+    if (!loaded.view.readsLibraries) return fail(LIBRARIES_REFUSED, { ...payload, unavailable: '/libraries', searched: [] });
+    const status = answerStatus(loaded.view, { sources: [] });
+    const message = `${loaded.view.state.lists.phase === 'done' ? NO_LIBRARY : NO_LIBRARY_YET} ${statusText(status)}`;
+    const said = { ...payload, ...statusPayload(status), searched: [] };
+    return listKey ? ok(message, { ...said, [listKey]: [] }) : fail(message, said);
+  }
 
   /**
-   * The status of an answer over the sources `inRange` accepts, and the matches it marks. The file is
-   * reached also when nothing of it is indexed yet.
+   * The status of an answer over the records the request reached, and the records whose matches it
+   * marks. The file is reached also when nothing of it is indexed yet.
    */
-  function judge(loaded, sources, inRange) {
-    const missing = !loaded.tree.sources.some((s) => s.key === 'project') && inRange('/project');
-    const reached = [...(missing ? [NOT_INDEXED] : []), ...sources.filter((s) => s.key !== SKILLS.key)];
-    const status = answerStatus(loaded.view, { sources: reached });
+  function judge(loaded, scope) {
     const states = loaded.view.state?.sources ?? {};
-    const stale = new Set(reached.filter((s) => states[s.key]?.dirty && states[s.key]?.indexed).map((s) => s.key));
+    const file = loaded.tree.sources.find((s) => s.key === 'project');
+    const reached = [];
+    const missing = !file && scope.inRange('/project');
+    if (scope.assets(states)) {
+      if (file) reached.push({ ...file, truncated: file.truncated.filter((f) => !FILE_PARTS.some((x) => x.folder === f)) });
+      else reached.push(NOT_INDEXED);
+    }
+    for (const part of FILE_PARTS) {
+      if (!states[part.key] || !scope.inRange(part.root)) continue;
+      const truncated = file?.truncated.filter((f) => f === part.folder) ?? [];
+      reached.push({ key: part.key, root: part.root, partOf: '/project', name: '', unread: [], truncated });
+    }
+    for (const s of [...loaded.tree.sources, ...loaded.tree.unindexed]) if (s.kind === 'library' && scope.inRange(s.root)) reached.push(s);
+    const status = answerStatus(loaded.view, { sources: reached });
+    const stale = new Set(reached.filter((s) => (states[s.key]?.dirty || states[s.key]?.unchecked) && states[s.key]?.indexed).map((s) => s.key));
     return { status, stale, missing, reached };
   }
   const mark = (items, stale, keyOf) => (stale.size ? items.map((x) => (stale.has(keyOf(x)) ? { ...x, outOfDate: true } : x)) : items);
@@ -174,10 +229,10 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
    * @param {{ listKey: string, payload: object, items: object[], totals: object, keyOf: Function, sources: object[],
    *           nothing: string|null, found: Function, none: string, advice: string, status: object, stale: Set<string> }} a
    */
-  function answer({ listKey, payload, items: found0, totals, keyOf, sources, nothing, found, none, advice, status, stale }) {
+  function answer({ listKey, payload, items: found0, totals, keyOf, recordOf, sources, nothing, found, none, advice, status, stale }) {
     const total = sum(totals);
     const empty = !found0.length;
-    const items = mark(found0, stale, keyOf);
+    const items = mark(found0, stale, recordOf);
     const said = ` ${statusText(status)}${items.some((x) => x.outOfDate) ? ` ${OUT_OF_DATE_NOTE}` : ''}`;
     const capped = (shown, more) =>
       `Showing ${shown} of ${total}. ${more.map((m) => `${m.count} more in ${m.label}`).join(', ')}. ${advice}${said}`;
@@ -226,10 +281,11 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
   async function glob({ pattern, waitForFresh, signal }, skills) {
     const absolute = lowerRoot(forRoot(pattern));
     const reach = reachOf(absolute);
-    const loaded = await load({ waitForFresh, signal });
+    const scope = scopeOf([absolute]);
+    const loaded = await load({ waitForFresh, signal, wants: scope.wants });
     if (signal?.aborted) return fail(STOPPED, { pattern });
     if (loaded.failed) return loaded.failed;
-    const refused = noLibraries(loaded, [reach], { pattern });
+    const refused = noLibraries(loaded, [reach], { pattern }, 'paths');
     if (refused) return refused;
     const wide = reach === '/';
     const project = loaded.vfs.glob({ pattern: absolute });
@@ -244,8 +300,8 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
       totals.skills = own.total;
       sources.push(SKILLS);
     }
-    const { status, stale, missing, reached } = judge(loaded, sources, (root) => canReach(absolute, root));
-    if (!sources.length && !missing) return reachedNothing('paths', { pattern }, absolute);
+    const { status, stale, missing, reached } = judge(loaded, scope);
+    if (!sources.length && !missing && !reached.length) return reachedNothing('paths', { pattern }, absolute);
     if (reached.length) noteSearch(status, { sources: reached });
     return answer({
       listKey: 'paths',
@@ -253,6 +309,7 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
       items: paths.slice(0, MAX_GLOB_RESULTS),
       totals,
       keyOf: (p) => loaded.vfs.sourceOf(p.path) ?? SKILLS.key,
+      recordOf: (p) => loaded.vfs.recordOf(p.path),
       sources,
       nothing: sources.length ? null : NOTHING_INDEXED,
       found: (n) => (n === 1 ? ' file matches' : ' files match'),
@@ -265,16 +322,16 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
 
   async function read({ path, offset, limit }) {
     const absolute = lowerRoot(normalizeVfsPath(path));
-    const loaded = await load();
+    const scope = scopeOf([absolute]);
+    const loaded = await load({ wants: scope.wants });
     if (loaded.failed) return loaded.failed;
     const refused = noLibraries(loaded, [reachOf(absolute)], { path });
     if (refused) return refused;
-    const sources = loaded.tree.sources.filter((s) => canReach(absolute, s.root));
-    const { status, stale, missing } = judge(loaded, sources, (root) => canReach(absolute, root));
+    const { status, stale, missing } = judge(loaded, scope);
     const r = loaded.vfs.read({ path: absolute, offset, limit });
     if (r.ok) {
       const result = readAnswer(r, {
-        payload: { ...statusPayload(status), ...(stale.has(loaded.vfs.sourceOf(r.path)) ? { outOfDate: true } : {}), contentNote: CONTENT_NOTE },
+        payload: { ...statusPayload(status), ...(stale.has(loaded.vfs.recordOf(r.path)) ? { outOfDate: true } : {}), contentNote: CONTENT_NOTE },
         message: ` ${statusText(status)}`,
         max: maxChars - MARKER_ROOM,
       });
@@ -321,15 +378,18 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
     const globPath = full && !inSource ? lowerRoot(forRoot(fileGlob)) : null;
     // No path: a glob with a slash says where to look, otherwise the design is searched (plan P-5).
     const p = path === undefined ? (globPath ? '/' : '/project') : lowerRoot(normalizeVfsPath(path));
-    const loaded = await load({ waitForFresh, signal });
+    // No path and no glob that says where: the file and its connected libraries (D-17).
+    const paths = path === undefined && !globPath ? ['/project', '/libraries'] : [p];
+    const scope = scopeOf(paths, globPath);
+    const loaded = await load({ waitForFresh, signal, wants: scope.wants });
     if (signal?.aborted) return fail(STOPPED, { pattern });
     if (loaded.failed) return loaded.failed;
     const reaches = [reachOf(p), ...(globPath ? [reachOf(globPath)] : [])];
-    const refused = noLibraries(loaded, reaches, { pattern, path: p });
+    const refused = noLibraries(loaded, reaches, { pattern, path: p }, 'results');
     if (refused) return refused;
-    const project = loaded.vfs.grepFiles({ path: p, glob: globPath ?? fileGlob, inSource });
+    const project = loaded.vfs.grepFiles({ paths, glob: globPath ?? fileGlob, inSource });
     if (!project.ok) return fail(project.error, { pattern });
-    const inRange = (root) => canReach(p, root) && (!globPath || canReach(globPath, root));
+    const { inRange } = scope;
     const files = [...project.files];
     const sources = loaded.tree.sources.filter((s) => inRange(s.root));
     if (inRange(ROOT)) {
@@ -338,8 +398,8 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
       files.push(...own.files.map((f) => ({ ...f, group: SKILLS.key })));
       sources.push(SKILLS);
     }
-    const { status, stale, missing, reached } = judge(loaded, sources, inRange);
-    if (!sources.length && !missing) return reachedNothing('results', { pattern, outputMode }, path ?? fileGlob);
+    const { status, stale, missing, reached } = judge(loaded, scope);
+    if (!sources.length && !missing && !reached.length) return reachedNothing('results', { pattern, outputMode }, path ?? fileGlob);
     const r = await searchFiles(files, { pattern, ignoreCase, outputMode, context, limit });
     if (signal?.aborted) return fail(STOPPED, { pattern });
     if (!r.ok) return fail(r.error, { pattern });
@@ -358,8 +418,9 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
       items: escapeHits(r.results),
       totals: r.totals ?? {},
       keyOf: (x) => groupOf.get(x.path),
+      recordOf: (x) => loaded.vfs.recordOf(x.path),
       sources,
-      nothing: files.length || emptyFolder(p) ? null : missing ? NOTHING_INDEXED : `${NOTHING_MATCHES_PATH} ${DESIGN_ROOTS}`,
+      nothing: files.length || emptyFolder(p, loaded.view.state?.sources) ? null : missing ? NOTHING_INDEXED : `${NOTHING_MATCHES_PATH} ${DESIGN_ROOTS}`,
       found: (n) => ` ${unit[n === 1 ? 0 : 1]}`,
       none: 'No matches',
       advice: 'Use a smaller limit, a path or a more specific pattern.',

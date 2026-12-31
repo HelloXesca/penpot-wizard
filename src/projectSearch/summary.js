@@ -40,7 +40,10 @@ export function turnSummary(view) {
   const tree = buildProjectTree(view);
   const file = tree.sources.find((s) => s.kind === 'file');
   const fileState = state.sources.project;
-  const status = answerStatus(view, { sources: file ? tree.sources : [UNINDEXED, ...tree.sources] });
+  // Reusable assets, libraries and lists only: screens and comments are still being read at turn start.
+  const assetsOnly = (s) => ({ ...s, truncated: s.truncated.filter((f) => f !== 'pages' && f !== 'comments') });
+  const known = [...tree.sources.map(assetsOnly), ...tree.unindexed];
+  const status = answerStatus(view, { sources: file ? known : [UNINDEXED, ...known] });
   const own = (view.sources ?? []).find((s) => s.kind === 'file')?.id;
   const read = state.lists.phase === 'done';
   const connected = read ? state.lists.connected.map((l) => l.name) : [];
