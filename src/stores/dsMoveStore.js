@@ -8,7 +8,7 @@ import { isFromPluginHost } from '@/utils/messageSource';
 import { HOME, inHome, placeKind } from '@/utils/dsHome';
 import { buildPlan, chosen, INITIAL_MOVE, recordAction, runReducer } from '@/utils/dsMove';
 import { MOVE_TEXTS } from '@/assets/moveTexts';
-import { readHome, WORK_MS } from '@/stores/dsHomeStore';
+import { $dsHomeMarks, readHome, WORK_MS } from '@/stores/dsHomeStore';
 import { $fix, $moveRunning } from '@/stores/fixStore';
 import { $isStreaming } from '@/stores/streamingMessageStore';
 
@@ -16,6 +16,7 @@ const PAUSE_MS = 30;
 const PROGRESS_AFTER_MS = 1000;
 const ROLLBACK_MS = 10000; // Penpot tells of an undone change a few seconds after the write
 const RETRY_MS = 3000; // a copy that could not be removed yet is tried again
+const CHECK_TRIES = 3;
 
 export const $dsMove = atom(INITIAL_MOVE);
 
@@ -23,13 +24,14 @@ let transport = null;
 let reading = 0; // grows when a read is no longer wanted
 let plans = 0;
 let held = []; // the units of the home read, for the families (FR-5.17)
+let planMarks = 0; // the change signals when the plan was read
 let active = null; // the run: { page, pending, userMoved }
 let locked = false; // taken at once by startRun, so that no second run starts beside it
 let ended = Promise.resolve(); // settles when the run has sent its last message
-let moved = []; // every unit the run moved, for a rollback: { unitId, copyId, homeId, name, at }
+let moved = []; // every unit the run moved, for a rollback
 let rolled = false; // Penpot told of a rollback that is not read yet
 let waiting = []; // rolled back units whose copy could not be removed yet
-let retrying = false;
+let retry = Promise.resolve(); // one round of removals at a time
 let retryTimer = null;
 
 const dispatch = (event) => $dsMove.set(runReducer($dsMove.get(), event));
@@ -61,13 +63,13 @@ async function readHomeNow(options) {
 
 const pause = () => new Promise((r) => setTimeout(r, PAUSE_MS));
 
-/** The units as they are now and the boxes of the boards of `homeIds`, read in steps. */
-async function readStates(ids, homeIds = []) {
+/** The units as they are now and the boxes of `homeIds` or of the top layers of `pageId`, read in steps. */
+async function readStates(ids, homeIds = [], pageId = undefined) {
   const states = [];
   let homes = [];
   let from = 0;
   while (from !== null) {
-    const part = await ask(T.READ_DS, { part: 'units', ids, homeIds, from, workMs: WORK_MS });
+    const part = await ask(T.READ_DS, { part: 'units', ids, homeIds, pageId, from, workMs: WORK_MS });
     states.push(...part.units);
     if (!from) homes = part.home;
     from = part.next;
@@ -76,9 +78,8 @@ async function readStates(ids, homeIds = []) {
   return { states, homes };
 }
 
-/** The units as they are now and every copy, or null when the read was stopped or a page cannot be read. */
-async function readUnits(ids, state, mine) {
-  const { states, homes } = await readStates(ids, state.home.places.map((p) => p.boardId).filter(Boolean));
+/** The last step of a read of every copy, or null when it was stopped. */
+async function scanCopies(ids, mine) {
   const started = Date.now();
   let step = await ask(T.READ_DS, { part: 'copies', start: true, units: ids, workMs: WORK_MS });
   while (mine === reading && !step.done && !step.failed) {
@@ -86,9 +87,18 @@ async function readUnits(ids, state, mine) {
     await pause();
     step = await ask(T.READ_DS, { part: 'copies', workMs: WORK_MS });
   }
-  if (mine !== reading) return null;
+  return mine === reading ? step : null;
+}
+
+const unread = (step) => ({ kind: 'read', text: MOVE_TEXTS.readFailed(step.failed.pageName) });
+
+/** The units as they are now and every copy, or null when the read was stopped or a page cannot be read. */
+async function readUnits(ids, state, mine) {
+  const { states, homes } = await readStates(ids, state.home.places.map((p) => p.boardId).filter(Boolean));
+  const step = await scanCopies(ids, mine);
+  if (!step) return null;
   if (step.failed) {
-    dispatch({ type: 'read-failed', notice: { kind: 'read', text: MOVE_TEXTS.readFailed(step.failed.pageName) } });
+    dispatch({ type: 'read-failed', notice: unread(step) });
     return null;
   }
   return { states, homes, counts: step.counts, linksTo: step.linksTo, flows: step.flows };
@@ -98,6 +108,7 @@ async function readUnits(ids, state, mine) {
 async function readPlan(only) {
   const mine = ++reading;
   dispatch({ type: 'reading' });
+  planMarks = $dsHomeMarks.get();
   try {
     const state = await readHomeNow({ force: true });
     const units = state.units.filter((u) => !only || u.id === only);
@@ -123,7 +134,7 @@ export async function makePlan() {
   if (stateIs('running') || stateIs('reading')) return;
   // a unit in flight of a stopped run is not settled yet
   await ended;
-  if (stateIs('reading') || await judgeRecord()) return;
+  if (await extraCopies() || stateIs('reading') || await judgeRecord()) return;
   await readPlan();
 }
 
@@ -152,8 +163,7 @@ async function openPage(pageId) {
 // D-5.3-5: the board of the home that does not exist yet, left of what is on its page, as the Component Builder
 // makes it. Null when the run ended meanwhile or the plugin refused.
 async function createBoard(runId, { pageId, name }) {
-  const { pages } = await readHomeNow();
-  const { homes } = await readStates([], pages.find((p) => p.id === pageId)?.boards.map((b) => b.id) ?? []);
+  const { homes } = await readStates([], [], pageId);
   if (!stateIs('running')) return null;
   const min = (key) => (homes.length ? Math.min(...homes.map((h) => h.box[key])) : 0);
   const res = await send(T.MOVE_BOARD, {
@@ -182,14 +192,18 @@ async function moveOne(runId, unit, homeId, arrived) {
     target: { id: unit.id, type: 'layer' },
     expects: { ...unit.state, homeId, mates, copyId: unit.copyId },
   });
-  const { reason, fixed, failed, unknown, copyId } = res.payload ?? {};
+  const { reason, fixed, failed, unknown, bound, copyId } = res.payload ?? {};
   // a unit that could not be put back says so, whatever else stopped the run
   if (unknown?.length) dispatch({ type: 'unit-stuck' });
   else if (fixed?.length) {
     dispatch({ type: 'unit-fixed' });
     arrived.push({ id: unit.id, family: unit.family, homeId });
-    moved.push({ unitId: unit.id, copyId, homeId, name: unit.name, at: Date.now() });
+    moved.push({
+      unitId: unit.id, copyId, homeId, name: unit.name, componentId: unit.componentIds[0],
+      pageId: unit.from.pageId, screen: unit.from.topName, at: Date.now(),
+    });
   } else if (failed?.length) dispatch({ type: 'unit-failed' });
+  else if (bound) dispatch({ type: 'unit-bound' });
   else if (res.success && !reason) dispatch({ type: 'unit-skipped' });
   if (reason === 'turn') dispatch({ type: 'turn' });
   else if (reason === 'page') dispatch({ type: 'page-changed' });
@@ -213,6 +227,8 @@ async function runUnits(runId, plan) {
     if (created && stateIs('running') && here.some((u) => !u.to.boardId)) {
       boardId = await createBoard(runId, created);
       if (!boardId) {
+        // a stop or a turn has ended the run: no unit failed
+        if (!stateIs('running')) return;
         dispatch({ type: 'unit-start', index: index + 1, name: created.name });
         dispatch({ type: 'unit-failed' });
         return;
@@ -238,6 +254,18 @@ async function runApproved(plan, finish) {
   const drop = () => { if (stateIs('approved')) dispatch({ type: 'stop' }); };
   let runId;
   try {
+    // FR-5.6: a link added after the plan. The stepped read runs again only when something changed
+    let linked = [];
+    if ($dsHomeMarks.get() !== planMarks) {
+      const step = await scanCopies(chosen(plan).map((u) => u.id), reading);
+      patch({ progress: null });
+      if (step?.failed) {
+        if (stillApproved()) dispatch({ type: 'begin-failed', notice: unread(step) });
+        return false;
+      }
+      linked = step?.linksTo ?? [];
+    }
+    const units = plan.units.map((u) => (linked.includes(u.id) ? { ...u, on: false } : u));
     const userPage = (await readHomeNow()).openPageId;
     if (!stillApproved()) {
       drop();
@@ -253,12 +281,12 @@ async function runApproved(plan, finish) {
     moved = [];
     rolled = false;
     // a stop, a turn or another choice while the version was saved has ended the approval
-    dispatch({ type: 'begin-ok', version: begun.payload.version, planId: plan.id });
+    dispatch({ type: 'begin-ok', version: begun.payload.version, planId: plan.id, linked: chosen(plan).length - chosen({ units }).length });
     if (!stateIs('running')) {
       drop();
       return true;
     }
-    await runUnits(runId, plan);
+    await runUnits(runId, { ...plan, units });
     // once more: Penpot can tell of a rollback late, or not before the answer
     await checkMoved();
     dispatch({ type: 'end' });
@@ -286,8 +314,10 @@ export async function startRun({ finish } = {}) {
   ended = new Promise((r) => { release = r; });
   $moveRunning.set(true);
   let ran = false;
+  const { plan } = $dsMove.get();
   try {
-    ran = await runApproved($dsMove.get().plan, finish);
+    if (await extraCopies()) dispatch({ type: 'begin-failed', notice: $dsMove.get().notice });
+    else ran = await runApproved(plan, finish);
   } finally {
     locked = false;
     active = null;
@@ -328,12 +358,14 @@ const interrupted = (unit, text) => {
 
 async function judgeRecord() {
   try {
-    const { action, unit } = await judge(await readRecord());
+    const read = await readRecord();
+    const { record } = read;
+    const { action, unit } = await judge(read);
     if (action === 'other') noticed({ kind: 'other', text: MOVE_TEXTS.someoneElse });
     else if (action === 'ask') noticed(interrupted(unit, (name, screen) => MOVE_TEXTS.interrupted(screen, name)));
     else {
       // no copy is named, so nothing but the record is written
-      if (action === 'clear') await send(T.MOVE_BACK, { unitId: unit?.id });
+      if (action === 'clear') await send(T.MOVE_BACK, { unitId: unit?.id, componentId: record.c });
       dropRecordNotice();
     }
     return action === 'other' || action === 'ask';
@@ -406,20 +438,45 @@ export async function restoreVersion() {
   if (res.success) dispatch({ type: 'new-plan' });
 }
 
-/** Removes the copies of rolled back units; what the plugin refuses now is tried again. */
-async function retryBacks() {
-  if (retrying || !waiting.length) return;
-  retrying = true;
+// a page that is not open takes no write: it is opened and the user's comes back
+async function backOnPage(unit) {
+  const payload = { unitId: unit.unitId, copyId: unit.copyId, componentId: unit.componentId };
+  const res = await send(T.MOVE_BACK, payload);
+  if (res.payload?.reason !== 'page' || $isStreaming.get()) return res;
+  const { openPageId } = await readHomeNow();
+  await send(T.OPEN_PAGE, { pageId: unit.pageId });
+  const again = await send(T.MOVE_BACK, payload);
+  await send(T.OPEN_PAGE, { pageId: openPageId });
+  return again;
+}
+
+async function backAll(open) {
   clearTimeout(retryTimer);
   for (const unit of [...waiting]) {
-    const res = await send(T.MOVE_BACK, { unitId: unit.unitId, copyId: unit.copyId });
-    if (res.success) waiting = waiting.filter((w) => w !== unit);
+    // another file empties the list, and nothing more is sent
+    if (!waiting.includes(unit)) break;
+    const res = await (open ? backOnPage(unit) : send(T.MOVE_BACK, { unitId: unit.unitId, copyId: unit.copyId, componentId: unit.componentId }));
+    if (!res.success || !waiting.includes(unit)) continue;
+    waiting = waiting.filter((w) => w !== unit);
+    if (res.payload?.copyLeft) noticed({ kind: 'kept', text: MOVE_TEXTS.copyKept(unit.name) });
   }
-  retrying = false;
   if (waiting.length) {
     noticed({ kind: 'rollback', text: MOVE_TEXTS.rollbackPending(waiting[0].name) });
     retryTimer = setTimeout(retryBacks, RETRY_MS);
   } else if ($dsMove.get().notice?.kind === 'rollback') noticed(null);
+}
+
+/** Removes the copies of rolled back units; what the plugin refuses now is tried again. */
+function retryBacks(open = false) {
+  retry = retry.then(() => waiting.length && backAll(open)).catch(() => {});
+  return retry;
+}
+
+/** True while a rolled back unit still has two copies: nothing new is planned or run then. */
+async function extraCopies() {
+  if (!waiting.length) return false;
+  await retryBacks(true);
+  return waiting.length > 0;
 }
 
 // FR-5.7, last sentence: Penpot undid a change after the plugin had read it back. Which one is not told in a way to
@@ -428,10 +485,16 @@ async function checkMoved() {
   rolled = false;
   if (!moved.length) return;
   let states;
-  try {
-    ({ states } = await readStates(moved.map((m) => m.unitId)));
-  } catch {
-    return;
+  for (let tries = 1; !states; tries += 1) {
+    try {
+      ({ states } = await readStates(moved.map((m) => m.unitId)));
+    } catch {
+      if (tries === CHECK_TRIES) {
+        noticed({ kind: 'unchecked', text: MOVE_TEXTS.unchecked });
+        return;
+      }
+      await pause();
+    }
   }
   for (const unit of [...moved]) {
     const now = states.find((s) => s.id === unit.unitId);
@@ -482,7 +545,7 @@ function forgetRun() {
   moved = [];
   waiting = [];
   rolled = false;
-  retrying = false;
+  retry = Promise.resolve();
   clearTimeout(retryTimer);
 }
 

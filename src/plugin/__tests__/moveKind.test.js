@@ -370,4 +370,32 @@ describe('SRS-25 moving one unit', () => {
     s.f.penpot.currentPage.createFlow('Start', s.shape(s.unit))
     expect((await run(s, s.unit, { expects })).skipped).toEqual([s.unit])
   })
+
+  it('AC-12 (FR-5.17): a main bound to the right of its screen does not stop the next one that grows the board', async () => {
+    const s = scene()
+    delete s.f.record(s.home).flex
+    const next = s.main(s.screenId, 'Other / B', { x: 40, y: 300, width: 1200, height: 900 })
+    expect((await run(s, s.unit)).fixed).toEqual([s.unit])
+    expect([s.shape(s.unit).constraintsHorizontal, s.shape(s.unit).constraintsVertical]).toEqual(['left', 'top'])
+    const x = s.shape(s.unit).x
+    expect((await run(s, next)).fixed).toEqual([next])
+    expect(s.shape(s.unit).x).toBe(x)
+  })
+
+  it('AC-13 (FR-5.7): a unit that was resized is put back at its size', async () => {
+    const s = scene('flex')
+    let n = 0
+    const out = await run(s, s.unit, { wait: async () => { if (!n++) s.f.record(s.unit).width = 560 } })
+    expect(out).toMatchObject({ failed: [s.unit], why: { [s.unit]: 'size' } })
+    expect([s.shape(s.unit).parent.id, s.shape(s.unit).width, s.record()]).toEqual([s.screenId, 120, null])
+  })
+
+  it('AC-13 (FR-5.16): a home child that the resize back does not restore keeps the record', async () => {
+    const s = scene()
+    delete s.f.record(s.home).flex
+    const held = s.inside(s.home, 'rect', { x: 1040, y: 40, width: 100, height: 700 })
+    const out = await run(s, s.unit, { wait: async () => { s.f.record(held).x = 1100 } })
+    expect(out).toMatchObject({ unknown: [s.unit], why: { [s.unit]: 'board' } })
+    expect(s.record()).not.toBeNull()
+  })
 })

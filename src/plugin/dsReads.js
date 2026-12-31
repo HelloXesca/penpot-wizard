@@ -1,7 +1,7 @@
 // SRS-25 FR-1: what the panel needs to say where the components belong. Reads only, and nothing is decided
 // here but what kind each child is: the rule of §4 runs in the panel. The components are read in short steps
 // that the panel asks for, so the plugin needs no timer.
-import { connectedLibraries, errorText, fail, findShapeAnywhere, ok, pagesOf, pp } from './api10/common';
+import { connectedLibraries, errorText, fail, findShapeAnywhere, ok, pageById, pagesOf, pp } from './api10/common';
 import { allComponents } from './api10/components';
 import { handleGetTokensSets } from './drawHandlers/tokenHandlers';
 import { readHead, readLibraryParts } from './projectAssets';
@@ -155,7 +155,6 @@ export function unitState(unit, pageId) {
     id: unit.id,
     name: set ? unit.name : comps[0].name,
     path: comps[0].path,
-    mainId: unit.id,
     componentId: comps[0].id,
     componentIds: comps.map((c) => c.id),
     all: JSON.stringify(comps.map((c) => [c.id, c.name, c.path, c.annotation ?? null, c.mainInstance().id, c.variantProps ?? null])),
@@ -184,8 +183,9 @@ const stateOf = (id) => {
   }
 };
 
-// in steps (NFR-1): the panel asks again from `next`. The boxes of `homeIds` come with the first
-function units({ ids = [], homeIds = [], from = 0, workMs = 12 }) {
+// in steps (NFR-1): the panel asks again from `next`. The boxes of `homeIds`, or of the top layers of `pageId`,
+// come with the first
+function units({ ids = [], homeIds = [], pageId, from = 0, workMs = 12 }) {
   const end = Date.now() + workMs;
   const states = [];
   let next = from;
@@ -193,7 +193,10 @@ function units({ ids = [], homeIds = [], from = 0, workMs = 12 }) {
     const state = stateOf(ids[next++]);
     if (state) states.push(state);
   }
-  const home = (from ? [] : homeIds).map((id) => findShapeAnywhere(id)?.shape).filter(Boolean).map((s) => ({
+  const boxed = () => (pageId
+    ? Array.from(pageById(pageId)?.root.children ?? [])
+    : homeIds.map((id) => findShapeAnywhere(id)?.shape).filter(Boolean));
+  const home = (from ? [] : boxed()).map((s) => ({
     id: s.id, layout: s.flex ? 'flex' : s.grid ? 'grid' : 'none', box: { x: s.x, y: s.y, width: s.width, height: s.height },
   }));
   return ok('', { units: states, home, next: next < ids.length ? next : null });

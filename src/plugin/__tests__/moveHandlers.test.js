@@ -211,5 +211,44 @@ describe('SRS-25 the run in the plugin', () => {
     await send(T.MOVE_END, { runId })
     expect(copiesOf(s.component.id).map((c) => c.id)).toEqual([other.id])
   })
-})
 
+  const plainHome = (s, extra) => {
+    delete s.f.record(s.home).flex
+    s.inside(s.home, 'rect', { x: 1040, y: 40, width: 100, height: 700, ...extra })
+  }
+
+  it.each([['constraintsVertical', 'bottom'], ['constraintsVertical', 'center'], ['constraintsVertical', 'topbottom'], ['constraintsVertical', 'scale']])(
+    'AC-12 (FR-5.17): a home that must grow and has a child with %s %s is not written, and the run goes on', async (key, value) => {
+      const s = scene()
+      plainHome(s, { [key]: value })
+      const { payload: { runId } } = await begin()
+      s.f.calls.length = 0
+      expect((await move(s, runId)).payload).toEqual({ bound: true })
+      expect(s.f.calls).toEqual([])
+      expect([s.shape(s.unit).parent.id, s.record()]).toEqual([s.screenId, null])
+      expect(moveRunning()).toBe(true)
+    })
+
+  it('AC-12 (FR-5.17): a child bound to the side that does not grow holds nothing back', async () => {
+    const s = scene()
+    plainHome(s, { constraintsHorizontal: 'right' })
+    const { payload: { runId } } = await begin()
+    expect((await move(s, runId)).payload.fixed).toEqual([s.unit])
+  })
+
+  it('AC-13 (FR-5.16): MOVE_BACK clears only the record of the component it was asked about', async () => {
+    const s = scene()
+    setRecord(s, {})
+    await send(T.MOVE_BACK, { componentId: 'another' })
+    expect(s.record()).not.toBeNull()
+    await send(T.MOVE_BACK, { componentId: s.component.id })
+    expect(s.record()).toBeNull()
+  })
+
+  it('AC-13 (FR-5.7): MOVE_BACK says when the copy still exists elsewhere', async () => {
+    const s = scene()
+    const copy = s.component.instance()
+    s.shape(s.board('Other')).appendChild(copy)
+    expect((await send(T.MOVE_BACK, { unitId: s.unit, copyId: copy.id })).payload).toEqual({ removed: false, copyLeft: true })
+  })
+})

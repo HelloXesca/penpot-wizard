@@ -9,7 +9,7 @@ import { handleDrawShape } from './drawHandlers/shapeHandlers';
 import { readRecord } from './dsReads';
 import { fixRunning, setMoveProbe } from './fixHandlers';
 import { waitForLayout } from './layoutWait';
-import { clearRecord, errorKeys, isCopyIn, moveUnit } from './moveKind';
+import { clearRecord, errorKeys, growsBound, isCopyIn, moveUnit } from './moveKind';
 
 const OTHER_MS = 120000; // FR-5.16, a placeholder
 const QUIET_MS = 30000; // a panel that died must not hold the fixes for ever; no timer, a time stamp
@@ -64,6 +64,8 @@ async function unit({ runId, target, expects }, ctx) {
   if (!penpot.currentPage.getShapeById(expects?.homeId)) return refuse('page');
   const mine = run;
   mine.at = Date.now();
+  // skipped before anything is written, with its own reason, and the run goes on
+  if (growsBound(penpot, target, expects)) return ok('Move', { bound: true });
   // Penpot selects each instance it places: the user's selection comes back
   const chosen = Array.from(penpot.selection ?? [], (s) => s.id);
   const args = { errors: mine.errors };
@@ -90,11 +92,12 @@ async function unit({ runId, target, expects }, ctx) {
  * that has left has no copy beside it: only the record is cleared. `remove` is the user's Remove the copy, which says
  * so when the copy is elsewhere. Also used after a rollback.
  */
-async function back({ unitId, copyId, remove }, ctx) {
+async function back({ unitId, copyId, componentId: named, remove }, ctx) {
   const why = busy(ctx);
   if (why) return refuse(why);
   const main = unitId ? findShapeAnywhere(unitId)?.shape : null;
-  const componentId = main?.component?.()?.id;
+  // a main that is gone is named by the panel
+  const componentId = main?.component?.()?.id ?? named;
   const copy = copyId ? findShapeAnywhere(copyId) : null;
   const half = !!main && !!copy && isCopyIn(copy.shape, main.parent.id, componentId);
   if (half) {
@@ -106,9 +109,9 @@ async function back({ unitId, copyId, remove }, ctx) {
   // the record of a unit in flight is that unit's own
   else if (inFlight) return refuse('busy');
   const record = readRecord();
-  if (record && (!main || record.c === componentId)) clearRecord(pp());
+  if (record && record.c === componentId) clearRecord(pp());
   if (half) await waitForLayout(2000);
-  return ok('Move', { removed: half });
+  return ok('Move', { removed: half, copyLeft: !half && !!copy });
 }
 
 // the copies of the plan stay until the next read: it may already run

@@ -11,7 +11,7 @@ import { DS_MOVE_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 import { appendToCell, placeInParent, putAt } from './utils';
 
 // FR-5.6: what "still as the plan showed it" compares
-const SAME = ['parentId', 'top', 'name', 'path', 'mainId', 'variants', 'w', 'h'];
+const SAME = ['parentId', 'top', 'name', 'path', 'variants', 'w', 'h'];
 
 // reads work on a page that is not open, writes do not
 const at = (pp, id, pageId) => (pageId ? pageById(pageId) : pp.currentPage)?.getShapeById(id);
@@ -67,6 +67,19 @@ function unstretch(unit) {
   if (child.alignSelf === 'stretch') child.alignSelf = 'auto';
 }
 
+const bound = (value, near) => !!value && value !== near;
+
+/** FR-5.17: a home without layout that has to grow would move or stretch a layer bound to the side that grows. */
+export function growsBound(pp, target, expects) {
+  const home = at(pp, expects.homeId);
+  const unit = at(pp, target.id);
+  if (!unit || !home || home.flex || home.grid) return false;
+  const children = Array.from(home.children);
+  const { grow } = landing(box(home), children.map(box), unit, new Set(expects.mates));
+  return !!grow && children.some((c) => (grow.width > home.width && bound(c.constraintsHorizontal, 'left'))
+    || (grow.height > home.height && bound(c.constraintsVertical, 'top')));
+}
+
 /** FR-5.17 */
 function arrive(home, unit, mates, made) {
   if (home.flex || home.grid) {
@@ -84,6 +97,8 @@ function arrive(home, unit, mates, made) {
   home.appendChild(unit);
   unit.x = spot.x;
   unit.y = spot.y;
+  // with its screen's constraints it would move when the board grows for the next unit
+  writeConstraints(unit, ['left', 'top']);
 }
 
 /** FR-5.5: the copy where the main was, at its level and with its layout settings. One that is there is used (FR-5.8). */
@@ -139,12 +154,14 @@ function shifted(pp, target, made) {
   const { page, box: old, copyId, home } = made;
   if (differs(at(pp, target.id, page), old, SIZE)) return 'size';
   if (copyId && made.own && differs(at(pp, copyId, page), old)) return 'box';
-  const moved = home?.children.some((c) => {
-    const shape = at(pp, c.id, page);
-    return shape && differs(shape, c);
-  });
-  return moved ? 'board' : null;
+  return movedIn(pp, home, page) ? 'board' : null;
 }
+
+// a child of the grown board that is not where it was; one that is gone says nothing
+const movedIn = (pp, home, page) => !!home?.children.some((c) => {
+  const shape = at(pp, c.id, page);
+  return !!shape && differs(shape, c);
+});
 
 // the record is cleared only when the main is read back as it was
 function asBefore(unit, parent, made) {
@@ -189,6 +206,8 @@ export function putBack(pp, target, made) {
       writeCells(pp, made.cells);
     } else removeCopy();
     if (unit.parentIndex !== was.index) unit.setParentIndex(was.index);
+    // before the settings: a resize can turn a sizing into 'fix'
+    if (differs(unit, old, SIZE)) unit.resize(old.width, old.height);
     if (settings) writeLayout(unit, settings);
     if (!(parent.flex || grid) || settings.absolute) {
       unit.x = old.x;
@@ -196,17 +215,8 @@ export function putBack(pp, target, made) {
     }
     writeConstraints(unit, made.constraints);
     const home = made.home && at(pp, made.home.id);
-    if (home) {
-      home.resize(made.home.width, made.home.height);
-      for (const c of made.home.children) {
-        const shape = at(pp, c.id);
-        if (!shape || !differs(shape, c)) continue;
-        shape.resize(c.width, c.height);
-        shape.x = c.x;
-        shape.y = c.y;
-      }
-    }
-    const back = !(copyId && at(pp, copyId)) && asBefore(unit, parent, made);
+    if (home) home.resize(made.home.width, made.home.height);
+    const back = !(copyId && at(pp, copyId)) && asBefore(unit, parent, made) && !movedIn(pp, made.home, made.page);
     if (back && copyId) clearRecord(pp);
     return back;
   });

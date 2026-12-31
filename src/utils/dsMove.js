@@ -137,8 +137,8 @@ export function runReducer(s, event) {
         state: 'running',
         version: event.version,
         run: {
-          total: chosen(s.plan).length, moved: 0, skipped: 0, name: null, reason: null, stuck: false,
-          links: s.plan.left.filter((u) => u.why === 'links').length,
+          total: chosen(s.plan).length - (event.linked ?? 0), moved: 0, skipped: 0, bound: 0, name: null, reason: null, stuck: false,
+          links: s.plan.left.filter((u) => u.why === 'links').length + (event.linked ?? 0),
         },
       };
     case 'begin-failed':
@@ -152,6 +152,8 @@ export function runReducer(s, event) {
       return counts(s) ? counted(s, 'moved') : s;
     case 'unit-skipped':
       return counts(s) ? counted(s, 'skipped') : s;
+    case 'unit-bound':
+      return counts(s) ? counted(s, 'bound') : s;
     case 'unit-failed':
     case 'unit-stuck':
       return inRun(s)
@@ -187,6 +189,7 @@ export function resultText({ state, run, plan }) {
   return [
     T.partly(run.moved, run.total + run.links),
     run.skipped ? T.skipped(run.skipped) : null,
+    run.bound ? T.boundLeft(run.bound) : null,
     run.links ? T.linksLeft(run.links) : null,
   ].filter(Boolean).join(' ');
 }
