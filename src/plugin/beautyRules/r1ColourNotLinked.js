@@ -1,5 +1,6 @@
 // R-1 Colour not linked (SRS-26 FR-1.2 to FR-1.4). Pure; runs in the panel. `ctx.options.reuse` holds the colours and
 // tokens to compare with, in the FR-1.4 order (utils/reuseAssets.js).
+import { actionFor, unavailableFor } from '../../utils/fixActions';
 import { safeName } from '../../utils/selectionContext';
 
 const PAINTS = [
@@ -39,10 +40,29 @@ const assetOf = (a) => ({
   type: a.type, id: a.id, libraryId: a.libraryId, libraryName: safeName(a.libraryName), name: safeName(a.name), value: { color: a.color, opacity: a.opacity },
 });
 
-function report(ctx, info, property, index, paint, pick, others) {
+// FR-3.2: a library colour is linked by one click; a token and (until tried) a stroke have the reason instead
+function actionOf(ctx, info, expects, pick, choices) {
+  const unavailable = unavailableFor(pick.type, expects.property);
+  return actionFor('link-colour', {
+    targets: [{ type: 'layer', id: info.node.id }],
+    pageId: ctx.options.reuse.pageId ?? null,
+    asset: choices.length ? { ...assetOf(pick), choices: choices.map(assetOf) } : assetOf(pick),
+    lossless: true,
+    expects: [[expects]],
+    unavailable,
+    main: info.node.component === 'main',
+  });
+}
+
+function report(ctx, info, property, index, paint, pick, others, library) {
   const color = paint.color.toLowerCase();
   const asset = assetOf(pick);
   const value = color.toUpperCase();
+  const expects = { property, index, color, opacity: paint.opacity, refId: null, token: false };
+  const choices = pick.type === 'colour' ? others : [];
+  let action = actionOf(ctx, info, expects, pick, choices);
+  // D-4.2-1: with a token pick, the library colour that also fits is offered
+  if (pick.type === 'token' && library.length) action = { ...action, other: actionOf(ctx, info, expects, library[0], library.slice(1)) };
   ctx.report({
     rule: 'R-1', variant: `${property}:${index}:${color}:${Math.round(paint.opacity * 100)}`, level: 'warning', shapes: [info], unitLevel: false,
     measured: { kind: 'colour', property, index, color, opacity: paint.opacity },
@@ -51,7 +71,8 @@ function report(ctx, info, property, index, paint, pick, others) {
     fix: { action: 'link-colour', shapeId: info.node.id, value: color, text: `Link it to ${shown(pick)}` },
     keyNumbers: {},
     message: `${value} is the same as ${shown(pick)} but is not linked to it`,
-    asset: pick.type === 'colour' && others.length ? { ...asset, choices: others.map(assetOf) } : asset,
+    asset: choices.length ? { ...asset, choices: choices.map(assetOf) } : asset,
+    action,
   });
 }
 
@@ -78,7 +99,7 @@ function run(ctx) {
         if (!lib.length && !tok.length) continue;
         const u = lib.length && tok.length ? usage(ctx) : null;
         const useToken = !lib.length || (u !== null && u.tokens > u.links);
-        report(ctx, info, kind.property, paint.i, paint, useToken ? tok[0] : lib[0], useToken ? [] : lib.slice(1));
+        report(ctx, info, kind.property, paint.i, paint, useToken ? tok[0] : lib[0], useToken ? [] : lib.slice(1), lib);
       }
     }
   }

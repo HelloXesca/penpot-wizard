@@ -38,6 +38,7 @@ import { reuseDeps } from '@/stores/reuseSource';
 import { assetLabel, effectiveIgnored, groupIgnoreKey, ignoredGroupsOnPage } from '@/utils/reuseIgnore';
 
 export const BURST_MS = 800;
+export const FIX_TIMEOUT_MS = 10000;
 export const LINT_TIMEOUT_MS = 2000;
 // SRS-15 NFR-2: the row's own lint reads longer than a tool's, so that large pages are measured
 export const ROW_READ_MS = 1600;
@@ -392,6 +393,9 @@ async function run() {
   updateLog(lastGood, current.result && sameFindings(current.result, result) ? current.result : result);
   lastGood = $beautyLint.get().result;
 }
+
+/** SRS-26 FR-3: a message of a fix button, through the store's transport. */
+export const sendFromPanel = (type, payload) => transport(type, { ...payload, fromPanel: true }, { timeoutMs: FIX_TIMEOUT_MS });
 
 /** FR-6.3: Check again. Allowed during a turn (FR-6.2 stops only the automatic lint). */
 export async function checkAgain() {

@@ -31,7 +31,7 @@ export async function runLint(request = {}, { send = sendMessageToPlugin, option
     pageBackground: p.pageBackground,
     libraryColours: p.libraryColours,
     layoutStale: p.layout !== 'ok',
-    ...(assets ? { reuse: { colours: assets.colours, tokens: assets.tokens } } : {}),
+    ...(assets ? { reuse: { colours: assets.colours, tokens: assets.tokens, pageId: p.scope?.pageId ?? null } } : {}),
   });
   const msRules = Date.now() - t0;
   const warnings = result.findings.filter((f) => f.level === 'warning').length;
