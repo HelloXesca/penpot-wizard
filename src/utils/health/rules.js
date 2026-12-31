@@ -178,11 +178,13 @@ const isOn = (name) => partsOf(name).at(-1).startsWith('on-');
 function namedBy(name, names) {
   const parts = partsOf(name);
   const x = parts.pop().slice(3);
-  const find = (path) => names.find((n) => !isOn(n) && partsOf(n).join('.') === path);
+  // a border is no background for text
+  const colours = names.filter((n) => !isOn(n) && !partsOf(n).includes('border'));
+  const find = (path) => colours.find((n) => partsOf(n).join('.') === path);
   if (!parts.includes('text')) return find([...parts, x].join('.'));
   const same = find([...parts.filter((p) => p !== 'text'), x].join('.'));
   if (same) return same;
-  const others = names.filter((n) => !isOn(n) && partsOf(n).at(-1) === x && !partsOf(n).includes('text'));
+  const others = colours.filter((n) => partsOf(n).at(-1) === x && !partsOf(n).includes('text'));
   return others.length === 1 ? others[0] : undefined;
 }
 

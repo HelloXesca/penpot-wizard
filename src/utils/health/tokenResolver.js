@@ -61,10 +61,11 @@ function stringsOf(value, out = []) {
 
 const refsOf = (raw) => [...new Set(stringsOf(raw).flatMap((s) => [...s.matchAll(REF)].map((m) => m[1].trim())))];
 
-const isEmpty = (raw) => {
-  const strings = stringsOf(raw);
-  if (typeof raw === 'number' || typeof raw === 'boolean') return false;
-  return !strings.some((s) => s.trim());
+/** A text, a number or a switch, at any depth: a composite value may hold only numbers. */
+const hasValue = (v) => {
+  if (typeof v === 'string') return !!v.trim();
+  if (v && typeof v === 'object') return Object.values(v).some(hasValue);
+  return typeof v === 'number' || typeof v === 'boolean';
 };
 
 /** The strongly connected groups of the reference graph, those without unresolved references first (Tarjan, no recursion). */
@@ -135,7 +136,7 @@ function resolveView(tokens, elsewhere) {
     const missing = refs.get(name).find((r) => !tokens.has(r));
     const broken = edges.get(name).map((r) => [r, tokens.get(r)]).find(([, t]) => t.error);
     depth.set(name, 1 + Math.max(0, ...edges.get(name).map((r) => depth.get(r) ?? 0)));
-    if (isEmpty(token.raw)) token.error = 'empty';
+    if (!hasValue(token.raw)) token.error = 'empty';
     else if (missing !== undefined) {
       if (elsewhere.has(missing)) token.error = 'formula';
       else Object.assign(token, { error: 'missing', ref: missing });

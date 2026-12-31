@@ -135,3 +135,11 @@ describe('SRS-25 repair: values that cannot be known', () => {
     expect(colourOf('hsla(0, 0%, 0%, 0.5)')).toMatchObject({ r: 0, g: 0, b: 0, a: 0.5 })
   })
 })
+
+describe('SRS-25 last repair', () => {
+  it('AC-15 (H-6): a composite value of numbers only is a value', () => {
+    const tokens = view([set('a', [token('shadow', [{ x: 0, y: 4, blur: 8 }], 'shadow'), token('none', { a: '', b: [] }, 'shadow')])])
+    expect(tokens.get('shadow').error).toBeUndefined()
+    expect(tokens.get('none').error).toBe('empty')
+  })
+})

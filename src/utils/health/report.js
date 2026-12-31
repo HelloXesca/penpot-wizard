@@ -55,6 +55,14 @@ export const outOfDateAreas = (read, stopped) => new Set(AREAS
   .filter((a) => stopped || isChanged(a, read.changed) || (a.reads.includes('names') && INDEX_WORDS[read.names]))
   .map((a) => a.id));
 
+/** The areas that cannot say what is gone: out of date, or with a read that was cut or failed. */
+export const unreadAreas = (ds, read, stopped) => {
+  const old = outOfDateAreas(read, stopped);
+  return new Set(AREAS
+    .filter((a) => old.has(a.id) || a.reads.some((s) => whySource(s, read)) || (a.id === 'contrast' && ds.coverage.contrastCut))
+    .map((a) => a.id));
+};
+
 const tokenCount = (sets) => sets.reduce((n, s) => n + s.tokens.length, 0);
 // only these are resolved, so only these are checked
 const viewedCount = (ds) => {

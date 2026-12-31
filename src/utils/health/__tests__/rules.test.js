@@ -288,3 +288,10 @@ describe('SRS-25 repair: what the rules may claim', () => {
     expect(of({ components: five(comp('x', 'Rectangle')) }, 'H-3')[0].message).toBe('"Rectangle" is a default name.')
   })
 })
+
+describe('SRS-25 last repair', () => {
+  it('AC-15 (H-8): a border colour is never the colour an on-colour names', () => {
+    const sets = [set('a', [token('color.border.accent', '#ffffff'), token('color.text.on-accent', '#ffffff'), token('color.border.on-line', '#ffffff'), token('color.border.line', '#ffffff')])]
+    expect(of({ sets }, 'H-8')).toEqual([])
+  })
+})

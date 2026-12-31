@@ -280,3 +280,21 @@ describe('SRS-25 repair: the report on screen', () => {
     expect(inside(findingOf('Broken token'), 'Ignore')).toBeDefined()
   })
 })
+
+describe('SRS-25 last repair', () => {
+  it('AC-16: when Stop had the focus and the check ends, the focus goes to the main button', () => {
+    show({ status: 'running', report: reportOf(), progress: { done: 1, total: 2 } })
+    button('Stop').focus()
+    show({ report: reportOf() })
+    expect(document.activeElement).toBe(button('Check again'))
+  })
+
+  it('AC-10: what Show could not do goes with the next click', async () => {
+    __setBeautyTransport(async () => ({ success: false }))
+    show({ report: reportOf() })
+    await click(inside(findingOf('Component out of place'), 'Show'))
+    expect(text()).toContain("Couldn't show")
+    await click(inside(findingOf('Broken token'), 'Ask the agent'))
+    expect(text()).not.toContain("Couldn't show")
+  })
+})

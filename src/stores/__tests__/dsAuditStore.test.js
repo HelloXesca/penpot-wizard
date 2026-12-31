@@ -588,3 +588,73 @@ describe('SRS-25 repair: progress and the home', () => {
     $dsHome.set(before)
   })
 })
+
+describe('SRS-25 last repair', () => {
+  const turn = async (write, extra) => {
+    await dispatchClientQuery(T.TURN_BEGIN, { turnId: 1, rootTurnId: 'r1', health: true })
+    takeDsBaseline(10000)
+    write?.(fake.penpot.library.local)
+    calls = []
+    return healthAfterTurn({ turnId: 1, ...extra })
+  }
+  const tokenSet = () => fake.penpot.library.local.tokens.sets[0] ?? fake.penpot.library.local.tokens.addSet({ name: 'core', active: true })
+  const listed = () => $healthTurn.get().findings.map((f) => `${f.rule} ${f.subject.name}`)
+  const fileChange = () => noteDesignSignal({ type: M.FILE_CHANGE, payload: { event: 'filechange' } })
+
+  it('AC-15 (D-5.2-10): a token problem solved by hand leaves the list, though another value cannot be worked out', async () => {
+    tokenSet().addToken({ type: 'color', name: 'color.named', value: 'red' })
+    await turn(() => tokenSet().addToken({ type: 'color', name: 'color.broken', value: '{c.gone}' }))
+    expect(listed()).toContain('H-6 color.broken')
+    tokenSet().tokens.find((t) => t.name === 'color.broken').value = '#000000'
+    await runAudit()
+    expect(area('tokens').state).toBe('partial')
+    expect(listed()).not.toContain('H-6 color.broken')
+  })
+
+  it('AC-8: a finding stays listed while its area was not read in full', async () => {
+    await turn((lib) => { for (let i = 0; i < 2; i++) Object.assign(lib.createColor(), { name: 'Accent', color: '#ff0000' }) })
+    for (const c of fake.penpot.library.local.colors) if (c.name === 'Accent') c.name = `Accent ${c.id}`
+    around = async (type, payload, send) => (payload.part === 'extras' ? { success: false, message: 'no' } : send())
+    await runAudit()
+    expect(listed()).toContain('H-4 Accent')
+  })
+
+  it('AC-15: Stop in the check after a turn starts no second one, also with a save', async () => {
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (isPlaces(payload)) { noteDesignSignal({ type: CONTENT_SAVE }); stopAudit() }
+      return reply
+    }
+    await turn()
+    expect(calls.filter((c) => c.payload.part === 'home')).toHaveLength(1)
+  })
+
+  it('AC-8: after another file is opened the running check asks for nothing more', async () => {
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (type === T.GET_TOKENS_SETS) fileChange()
+      return reply
+    }
+    await runAudit()
+    expect(calls.some((c) => c.payload.part === 'extras' || isPlaces(c.payload) || c.type === T.VALIDATE_FILE)).toBe(false)
+  })
+
+  it('AC-15: another file opened while the turn\'s check waits for one that runs says nothing', async () => {
+    let release
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (type === T.GET_TOKENS_SETS && !release) await new Promise((r) => { release = r })
+      return reply
+    }
+    await dispatchClientQuery(T.TURN_BEGIN, { turnId: 1, rootTurnId: 'r1', health: true })
+    takeDsBaseline(10000)
+    runAudit()
+    await sleep(20)
+    const after = healthAfterTurn({ turnId: 1 })
+    await sleep(20)
+    fileChange()
+    release()
+    expect(await after).toBeNull()
+    expect($healthTurn.get()).toEqual({ turnId: null, findings: [] })
+  })
+})

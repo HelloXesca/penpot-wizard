@@ -1,5 +1,5 @@
 // SRS-25 FR-1.3, FR-1.5, FR-4.8: the design system view of the Diagnosis panel: the home, and under it the report.
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { $dsHome, $dsHomeMarks, readHome } from '@/stores/dsHomeStore';
 import { homeText, HOME_TEXTS, isDefaultPlace } from '@/utils/dsHome';
@@ -18,6 +18,17 @@ const refresh = () => readHome().then(() => readHome());
 
 const number = (n) => n.toLocaleString('en-US');
 
+/** Goes away when the check ends; a focus it had then goes to the button that stays. */
+function StopButton({ next }) {
+  const button = useRef(null);
+  useLayoutEffect(() => {
+    const own = button.current;
+    const to = next.current;
+    return () => { if (document.activeElement === own) to?.focus(); };
+  }, [next]);
+  return <button ref={button} type="button" className={panel.textBtn} onClick={stopAudit}>Stop</button>;
+}
+
 /** SRS-25 FR-4.8: the six states of the report. */
 function Audit() {
   const { status, report, old, progress } = useStore($dsAudit);
@@ -25,6 +36,7 @@ function Audit() {
   useEffect(() => { checkRevision(); }, []);
   const action = (label, onClick) => <button type="button" className={panel.textBtn} onClick={onClick}>{label}</button>;
   const running = status === 'running';
+  const main = useRef(null);
   const failed = status === 'failed';
   const label = (running && 'Checking…') || (failed && 'Try again') || (report ? 'Check again' : 'Check design system');
 
@@ -37,8 +49,8 @@ function Audit() {
         {running && progress && <p>{`Reading components ${number(progress.done)} of ${number(progress.total)}`}</p>}
       </div>
       {/* one button in one place, so that it keeps the focus whatever the check does */}
-      <button type="button" className={panel.textBtn} aria-disabled={running} onClick={() => { if (!running) checkAgain(); }}>{label}</button>
-      {running && progress && action('Stop', stopAudit)}
+      <button ref={main} type="button" className={panel.textBtn} aria-disabled={running} onClick={() => { if (!running) checkAgain(); }}>{label}</button>
+      {running && progress && <StopButton next={main} />}
       {report && !report.empty && <HealthReport report={report} old={old} />}
       {report?.empty && (
         <>

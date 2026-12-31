@@ -7,7 +7,7 @@ import { isFromPluginHost } from '@/utils/messageSource';
 import { CONTENT_SAVE } from '@/utils/beautyEvents';
 import { toDs } from '@/utils/health/sources';
 import { runHealth } from '@/utils/health/rules';
-import { buildReport, outOfDateAreas } from '@/utils/health/report';
+import { buildReport, outOfDateAreas, unreadAreas } from '@/utils/health/report';
 import { projectIndex, privacyShown } from '@/stores/projectIndexStore';
 import { projectSearchOn } from '@/projectSearch/switch';
 import { $beautyFile } from '@/stores/beautyLintStore';
@@ -194,12 +194,12 @@ async function audit(run) {
   return $dsAudit.get();
 }
 
-// an area that was not read in full says nothing about what is gone
+// an area that was not read says nothing about what is gone; a value that cannot be worked out hides nothing else
 function dropSolved() {
-  const partial = new Set($dsAudit.get().report.areas.filter((a) => a.state === 'partial').map((a) => a.id));
+  const unread = unreadAreas(last.ds, last.read, last.stopped);
   const keys = new Set(last.findings.map((f) => f.key));
   const turn = $healthTurn.get();
-  const findings = turn.findings.filter((f) => partial.has(f.area) || keys.has(f.key));
+  const findings = turn.findings.filter((f) => unread.has(f.area) || keys.has(f.key));
   if (findings.length !== turn.findings.length) $healthTurn.set({ ...turn, findings });
 }
 
@@ -229,7 +229,7 @@ export async function healthAfterTurn({ turnId, onWait, superseded = () => false
     if (running) await running.promise;
     await runAudit();
     // Penpot saves a few seconds after the last write, which can fall into the check: once more, once
-    if (file0 === generation && last?.read.changed && !superseded()) await runAudit();
+    if (file0 === generation && last?.read.changed && !last.stopped && !superseded()) await runAudit();
     if ($dsAudit.get().status !== 'done' || file0 !== generation) return null;
     const session = $dsHome.get().fileId === base.home.file.id ? $dsHome.get().session : null;
     const before = toDs({
