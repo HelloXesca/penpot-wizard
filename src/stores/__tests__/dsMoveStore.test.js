@@ -769,7 +769,7 @@ describe('dsMoveStore: the ways out (FR-5.11)', () => {
   })
 
   it('AC-14: a choice the file does not keep stops the run before any unit, and the board is named', async () => {
-    const s = twoPages()
+    twoPages()
     const transport = async (type, payload) => {
       calls.push({ type, payload })
       if (type === T.SAVE_DS_HOME) return { success: false, message: 'no', payload: {} }
@@ -808,7 +808,7 @@ describe('dsMoveStore: the ways out (FR-5.11)', () => {
   })
 
   it('AC-14: a way out is refused while a run goes on', async () => {
-    const s = twoPages()
+    twoPages()
     await makePlan()
     const way = state().plan.ways.find(pageWay)
     let during
