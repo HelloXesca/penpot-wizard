@@ -24,6 +24,7 @@ import { buildAgentRuntime, identityInstructions } from '../../stores/agentsStor
 import { drawerAgent } from '../agents/drawerAgent.js'
 import { modifierAgent } from '../agents/modifierAgent.js'
 import { componentBuilderAgent } from '../agents/componentBuilderAgent.js'
+import { designerAgent } from '../agents/designerAgent.js'
 import { readFileSync } from 'node:fs'
 import { resolveAgentToolset } from '@/codeMode/agentMode.js'
 import { scriptableTools } from '@/assets/tools/scriptableTools.js'
@@ -190,5 +191,31 @@ describe('SRS-26 AC-14: instructions of FR-6.2 and FR-6.3', () => {
     expect(common).toContain('the block lists only findings in what you created or changed in this turn')
     expect(common).toContain('dismiss the rest with `dismiss-suggestion` and a reason')
     expect(common).toContain('fix older findings only in what the user asked you to review or fix')
+  })
+})
+
+describe('SRS-25 AC-4, AC-6: the home and token names', () => {
+  const builder = componentBuilderAgent.system
+
+  it('AC-4 (FR-1.6): the Component Builder asks for the home and no longer looks for COMPONENTS with get-current-page', () => {
+    expect(builder).toContain('1. Call get-design-system-home.')
+    expect(builder).not.toContain('Call get-current-page. Look for a board named "COMPONENTS"')
+    expect(builder).toContain('parentId: the home board')
+    expect(builder).toContain('If a result says a component is outside the home, do not move it: tell the user.')
+  })
+
+  it('AC-4: it is told to open the page first and never to make a second board', () => {
+    expect(builder).toContain('call the open-page tool (not from a script) with that pageId first')
+    expect(builder).toContain('Never create a second COMPONENTS board')
+  })
+
+  it('AC-6 (FR-2.5): every token name in the Designer prompt has the form of the setup skill', () => {
+    const skill = ['SKILL.md', 'steps.md']
+      .map((f) => readFileSync(`src/assets/skills/design-system-setup/${f}`, 'utf8')).join('')
+    const names = designerAgent.system.match(/\b(color|space|spacing|radius|font)(\.[a-z0-9]+)+/g)
+    expect(names.length).toBeGreaterThanOrEqual(5)
+    expect(names.filter((n) => !skill.includes(n))).toEqual([])
+    expect(designerAgent.system).not.toMatch(/spacing\.|font\.h\d/)
+    expect(designerAgent.system).toContain('0. Before you create anything, read what exists: get-library, get-tokens-sets and get-design-system-home.')
   })
 })
