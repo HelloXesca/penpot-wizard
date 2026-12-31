@@ -11,8 +11,9 @@ class H(http.server.BaseHTTPRequestHandler):
         elif s.path=='/':b,c,k=open(D+'/index.html','rb').read(),'text/html; charset=utf-8',200
         elif s.path=='/icon.svg':b,c,k=open(REPO+'/public/icon.svg','rb').read(),'image/svg+xml',200
         elif s.path=='/off':b,c,k=open(D+'/off.html','rb').read(),'text/html; charset=utf-8',200
-        elif s.path=='/off-data':
-            try:b,c,k=json.dumps(off.collect()).encode(),'application/json',200
+        elif s.path=='/done':b,c,k=open(D+'/done.html','rb').read(),'text/html; charset=utf-8',200
+        elif s.path in('/off-data','/done-data'):
+            try:b,c,k=json.dumps(off.finished() if s.path=='/done-data' else off.collect()).encode(),'application/json',200
             except Exception:b,c,k=b'[]','application/json',500
         elif s.path.startswith('/shots/'):
             try:b,c,k=off.picture(s.path[7:]),'image/png',200
