@@ -553,7 +553,8 @@ const CANNOT_SHOW = "Couldn't show these shapes. They may have been deleted.";
  */
 export async function showFindings(list, { notify } = {}) {
   const tell = typeof notify === 'function' ? notify : (notice) => setLint({ notice });
-  const ids = [...new Set(list.flatMap(findingShapeIds))];
+  // SRS-25: a finding about a component has no shapes; its main is shown
+  const ids = [...new Set(list.flatMap((f) => (f.subject?.mainId ? [f.subject.mainId] : findingShapeIds(f))))];
   if (!ids.length) return false;
   count(list[0].rule, list[0].level, 'opened'); // one click
   persist();

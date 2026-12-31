@@ -471,7 +471,8 @@ function requestLines(list) {
 export function singleFixRequest(findings) {
   const list = [].concat(findings).slice(0, FIX_REQUEST_MAX);
   if (!list.length) return '';
-  return `Fix this Page check finding:\n${requestLines(list)}`;
+  const about = !isHealthRule(list[0].rule) ? 'Page check finding' : `design system finding${list.length > 1 ? 's' : ''}`;
+  return `Fix ${list.length > 1 && isHealthRule(list[0].rule) ? 'these' : 'this'} ${about}:\n${requestLines(list)}`;
 }
 
 /**

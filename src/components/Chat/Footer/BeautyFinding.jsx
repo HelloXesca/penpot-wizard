@@ -11,9 +11,13 @@ import { $beautyPage } from '@/stores/beautyLintStore'
 import { $isStreaming } from '@/stores/streamingMessageStore'
 import { useStore } from '@nanostores/react'
 import { singleFixRequest } from '@/utils/beautySuggestions'
-import { isReuseRule } from '@/utils/beautyRulesInfo'
+import { asksAgent, isReuseRule } from '@/utils/beautyRulesInfo'
+import { askHealth } from './askHealth'
 import { assetLabel } from '@/utils/reuseIgnore'
 import styles from './BeautyRow.module.css'
+
+// a message of the health rules ends with a full stop already
+const bare = (s) => String(s ?? '').replace(/\.$/, '')
 
 const ALL_ACTIONS = { show: true, ignore: true, restore: true }
 
@@ -84,10 +88,10 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
         {finding.copies > 1 && <span className={styles.note}>in {finding.copies} copies</span>}
       </div>
       <div className={styles.path} title={path}><bdi>{path}</bdi></div>
-      <p className={styles.findingText}><b>What:</b> {finding.message}.{finding.also?.map((s) => ` ${s}.`).join('')}</p>
+      <p className={styles.findingText}><b>What:</b> {bare(finding.message)}.{finding.also?.map((s) => ` ${s}.`).join('')}</p>
       {effect && <p className={styles.findingText}><b>Why it matters:</b> {effect}</p>}
       {finding.impact && <p className={styles.findingText}><b>Impact:</b> {IMPACT_TEXT[finding.impact]}.</p>}
-      {finding.fix?.text && <p className={styles.findingText}><b>Try:</b> {finding.fix.text}.</p>}
+      {finding.fix?.text && <p className={styles.findingText}><b>Try:</b> {bare(finding.fix.text)}.</p>}
       {!judgement && !hideSource && <p className={styles.note}><span className={styles.visuallyHidden}>Source: </span>{source}</p>}
       {finding.stale && !hideStale && <span className={styles.tag}>May be out of date</span>}
       {finding.unconfirmed && <span className={styles.tag}>{REVIEW.unconfirmed}</span>}
@@ -100,8 +104,8 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
         {mode === 'open' && !asking && (
           <>
             {action && !action.unavailable && <FixButton action={action} item={item} layerName={layerName} />}
-            {(action?.unavailable || (!action && isReuseRule(finding.rule))) && (
-              <button type="button" className={styles.smallButton} aria-disabled={streaming} title={streaming ? 'Wait for the agent to finish' : undefined} aria-label={`Ask the agent about ${name}`} onClick={() => { if (!streaming) requestDraft(singleFixRequest(finding)) }}>
+            {(action?.unavailable || (!action && (isReuseRule(finding.rule) || asksAgent(finding)))) && (
+              <button type="button" className={styles.smallButton} aria-disabled={streaming} title={streaming ? 'Wait for the agent to finish' : undefined} aria-label={`Ask the agent about ${name}`} onClick={() => { if (streaming) return; if (asksAgent(finding)) askHealth(finding); else requestDraft(singleFixRequest(finding)) }}>
                 Ask the agent
               </button>
             )}

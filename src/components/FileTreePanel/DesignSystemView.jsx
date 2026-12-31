@@ -1,10 +1,12 @@
-// SRS-25 FR-1.3, FR-1.5: the design system view of the Diagnosis panel. In this part it names the home and
-// changes it; the report comes with the audit.
+// SRS-25 FR-1.3, FR-1.5, FR-4.8: the design system view of the Diagnosis panel: the home, and under it the report.
 import { useEffect, useId, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { $dsHome, $dsHomeMarks, readHome } from '@/stores/dsHomeStore';
 import { homeText, HOME_TEXTS, isDefaultPlace } from '@/utils/dsHome';
+import { $dsAudit, checkAgain, checkRevision, runAudit, stopAudit } from '@/stores/dsAuditStore';
+import { askDraft } from '@/components/Chat/Footer/askHealth';
 import HomePicker from './HomePicker';
+import HealthReport from './HealthReport';
 import panel from './FileTreePanel.module.css';
 import styles from './DesignSystemView.module.css';
 
@@ -13,6 +15,48 @@ export const REREAD_MS = 1000;
 
 // the second call reads again when something changed while the first one ran
 const refresh = () => readHome().then(() => readHome());
+
+const number = (n) => n.toLocaleString('en-US');
+
+/** SRS-25 FR-4.8: the six states of the report. */
+function Audit() {
+  const { status, report, old, progress } = useStore($dsAudit);
+  // an edit made in another tab sends no signal
+  useEffect(() => { checkRevision(); }, []);
+  const action = (label, onClick) => <button type="button" className={panel.textBtn} onClick={onClick}>{label}</button>;
+
+  if (status === 'none') return <><p>Not checked yet.</p>{action('Check design system', runAudit)}</>;
+  if (status === 'running') {
+    return (
+      <>
+        <div role="status">
+          <p>{progress ? `Reading components ${number(progress.done)} of ${number(progress.total)}` : 'Checking…'}</p>
+        </div>
+        {progress && action('Stop', stopAudit)}
+      </>
+    );
+  }
+  if (status === 'failed') {
+    return <><div role="alert"><p>Could not read the design system.</p></div>{action('Try again', checkAgain)}</>;
+  }
+  if (!report.empty) return <HealthReport report={report} old={old} />;
+  return (
+    <>
+      {old && <><p>May be out of date</p>{action('Check again', checkAgain)}</>}
+      {report.empty === 'library-only' ? (
+        <>
+          <p>This file has no design system of its own. It uses {report.libraries.used.join(', ')}.</p>
+          <p>Open that file and check it there.</p>
+        </>
+      ) : (
+        <>
+          <p>No design system in this file yet.</p>
+          {action('Ask the agent to design one', () => askDraft('Design a design system for this file.'))}
+        </>
+      )}
+    </>
+  );
+}
 
 export default function DesignSystemView() {
   const { status, home, notice } = useStore($dsHome);
@@ -76,6 +120,7 @@ export default function DesignSystemView() {
         </button>
       )}
       {picking && !failed && home && <HomePicker onClose={close} />}
+      <Audit />
     </section>
   );
 }
