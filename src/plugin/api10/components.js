@@ -8,6 +8,7 @@ import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { brief, capList, connectedLibraries, fail, findShapeAnywhere, nameProblem, notApplied, ok, pp, shapeOnCurrentPage } from './common';
 import { runComposite } from './composite';
 import { placeInParent } from '../utils';
+import { MAX_NOTE, longNoteKept, noteLength, tooLongMessage } from '../../projectSearch/notes';
 
 // ---------- helpers ----------
 
@@ -69,6 +70,12 @@ function liveComponent(componentId, libraryId) {
 
 /** The refusal for a component name that was given but is empty, or null. */
 const badName = (name) => (name === undefined ? null : nameProblem(name, 'Component'));
+
+/** SRS-23 FR-4.1: the refusal of a note over the limit, or null. Checked before anything changes. */
+function noteRefusal(annotation) {
+  const length = noteLength(annotation);
+  return length > MAX_NOTE ? fail(tooLongMessage(length), { noteLength: length, max: MAX_NOTE }) : null;
+}
 
 const fullName = (c) => (c.path ? `${c.path} / ${c.name}` : c.name);
 
@@ -236,6 +243,8 @@ export function handleGetLibrary(payload) {
 export function handleCreateComponent(payload) {
   const { shapeIds = [], name, path, annotation } = payload ?? {};
   if (badName(name)) return fail(badName(name));
+  const refused = noteRefusal(annotation);
+  if (refused) return refused;
   const shapes = [];
   for (const id of shapeIds) {
     const r = shapeOnCurrentPage(id);
@@ -266,6 +275,8 @@ export function handleModifyComponent(payload) {
   const { componentId, path, annotation } = payload ?? {};
   if (badName(payload?.name)) return fail(badName(payload.name));
   const name = payload?.name?.trim();
+  const refused = noteRefusal(annotation);
+  if (refused) return refused;
   const r = findComponent(componentId);
   if (r.error) return fail(r.error);
   if (r.deleted) return fail(`Component "${r.comp.name}" was deleted. Restore it with restore-component first.`);
@@ -278,7 +289,11 @@ export function handleModifyComponent(payload) {
   for (const [k, v] of [['name', name], ['path', path], ['annotation', annotation]]) {
     if (v !== undefined && (after[k] ?? null) !== (v ?? null)) return notApplied(`the component ${k} "${v}"`);
   }
-  return ok(`Component "${fullName(after)}" updated.`, componentOut(after));
+  const updated = `Component "${fullName(after)}" updated.`;
+  // An existing long note stays as it is; the user is told (D-9).
+  const kept = annotation === undefined ? noteLength(after.annotation) : 0;
+  if (kept > MAX_NOTE) return ok(`${updated} ${longNoteKept(kept)}`, { ...componentOut(after), noteTooLong: kept });
+  return ok(updated, componentOut(after));
 }
 
 export function handleDuplicateComponent(payload) {

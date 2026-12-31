@@ -387,3 +387,47 @@ describe('component names (FR-3.7)', () => {
     expect(r.message).toBe('Component "Remote" is in library "Other", not in "Local file". Pass libraryId "lib-other".')
   })
 })
+
+describe('component notes hold at most 300 characters (SRS-23 FR-4.1, AC-11, D-9)', () => {
+  const stored = (id) => fake.penpot.library.local.components.find((c) => c.id === id)
+
+  it('saves 300 characters and reads them back in full', async () => {
+    const c = await component('Select')
+    const note = 'n'.repeat(300)
+    const r = await call(Q.MODIFY_COMPONENT, { componentId: c.componentId, annotation: note })
+    expect(r.payload.annotation).toBe(note)
+    expect(r.payload.noteTooLong).toBeUndefined()
+  })
+
+  it('create-component refuses 301 and creates nothing', async () => {
+    const b = board('Select')
+    const before = fake.penpot.library.local.components.length
+    const r = await call(Q.CREATE_COMPONENT, { shapeIds: [b.id], name: 'Select', annotation: 'n'.repeat(301) })
+    expect(r.success).toBe(false)
+    expect(r.message).toContain('301 characters')
+    expect(fake.penpot.library.local.components).toHaveLength(before)
+  })
+
+  it('modify-component refuses 301 and changes no name, path or note', async () => {
+    const c = await component('Form / Select')
+    await call(Q.MODIFY_COMPONENT, { componentId: c.componentId, annotation: 'old' })
+    const r = await call(Q.MODIFY_COMPONENT, { componentId: c.componentId, name: 'New', path: 'Other', annotation: 'n'.repeat(301) })
+    expect(r.success).toBe(false)
+    expect(r.message).toContain('301 characters')
+    expect(stored(c.componentId)).toMatchObject({ name: 'Select', path: 'Form', annotation: 'old' })
+  })
+
+  // Penpot cannot store such a note; the fake can (D-9).
+  it('tells about a stored long note, lets it be shortened and refuses to save it long', async () => {
+    const c = await component('Select')
+    stored(c.componentId).annotation = 'n'.repeat(412)
+    const renamed = await call(Q.MODIFY_COMPONENT, { componentId: c.componentId, name: 'Picker' })
+    expect(renamed.success).toBe(true)
+    expect(renamed.payload.noteTooLong).toBe(412)
+    expect(renamed.message).toContain('412 characters')
+    expect((await call(Q.MODIFY_COMPONENT, { componentId: c.componentId, annotation: 'n'.repeat(301) })).success).toBe(false)
+    const shortened = await call(Q.MODIFY_COMPONENT, { componentId: c.componentId, annotation: 'n'.repeat(300) })
+    expect(shortened.success).toBe(true)
+    expect(shortened.payload.noteTooLong).toBeUndefined()
+  })
+})
