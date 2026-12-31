@@ -1045,7 +1045,7 @@ With a model, paid:
 
 | Check | Model | Result |
 |---|---|---|
-| The 50 check edits of S-6 | Luna (OpenAI) | 28 taken, 28 of 28 right; answer median 192 ms, longest 1,629 ms, 2 over 800 ms |
+| The 50 check edits of S-6 | Luna (OpenAI) | 28 taken, 28 of 28 right; answer median 192 ms, longest 1,629 ms, 2 over 800 ms. The trial step waits longer than the chat does, so in the chat up to 2 of the 28 would go to the agent |
 | The same | Jev (OpenRouter) | 24 taken, 24 of 24 right; median 174 ms, longest 615 ms, none over 800 ms |
 | 12 real edits on a dashboard of 97 shapes, once each | Luna | 7 taken, all on the right shape and in the right direction: 4 of 4 adjust, 1 of 3 colour, 2 of 3 line-up; 0.9 to 1.4 s, median 1.2 s. 5 went to the agent with nothing changed: 2 were meant to, 3 were not. "Much bigger" gave only 13 to 14 px |
 
