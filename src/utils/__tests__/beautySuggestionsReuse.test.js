@@ -1,6 +1,7 @@
 // SRS-26 part 3: what the agent is told about a Reuse finding.
 import { describe, it, expect } from 'vitest'
-import { buildFixRequest, eligibleSuggestions, fixRequestCards, formatCheckBlock, formatSuggestionsBlock, LINE_MAX_CHARS } from '../beautySuggestions'
+import { buildFixRequest, eligibleSuggestions, fixRequestCards, formatCheckBlock, formatSuggestionsBlock, LINE_MAX_CHARS, reuseLeft, singleFixRequest } from '../beautySuggestions'
+import { effectiveIgnored, groupIgnoreKey } from '../reuseIgnore'
 import { v2Old } from '@/stores/__tests__/guardrailsTestKit'
 
 const V2 = v2Old(null)
@@ -52,5 +53,58 @@ describe('SRS-26 Reuse findings for the agent', () => {
     const context = { baseline: { status: 'ok', keys: [] }, createdIds: [], touchedIds: ['s1'] }
     expect(eligibleSuggestions([reuse(1)], { v2: V2, context }).eligible).toHaveLength(1)
     expect(eligibleSuggestions([reuse(1)], { v2: V2, column: 'end', context }).eligible).toEqual([])
+  })
+})
+
+describe('SRS-26 FR-4.3 what a reply left', () => {
+  const found = (n, extra = {}) => reuse(n, extra)
+  const context = { touchedIds: ['s1', 's2', 's3', 's4', 's5'], createdIds: ['s1', 's2', 's3', 's4', 's5'], baseline: { status: 'ok', keys: ['k5'] } }
+  const count = (findings, over = {}) => reuseLeft(findings, { v2: V2, context, ...over }).map((f) => f.key)
+
+  it('AC-15 (FR-4.3): the count is of new R-1, strong R-3 and R-5 findings on layers the agent touched', () => {
+    const list = [found(1), found(2, { rule: 'R-3' }), found(3, { rule: 'R-5' }), found(4, { rule: 'R-3', level: 'hint' })]
+    expect(count(list, { shows: () => true })).toEqual(['k1', 'k2', 'k3'])
+    expect(count([found(1)])).toEqual(['k1'])
+  })
+
+  it('AC-15: a finding of the baseline, one on a layer the agent did not touch, an ignored one, one hidden by a group entry and one of another rule are not counted', () => {
+    const list = [found(1), found(2), found(5), found(9), { ...low, key: 'k3', shapes: [{ id: 's3' }] }]
+    const group = groupIgnoreKey({ rule: 'R-1', level: 'warning', asset, pageId: 'p' })
+    expect(count(list, { ignored: { k2: {} } })).toEqual(['k1'])
+    expect(count(list, { dismissed: { k1: {} } })).toEqual(['k2'])
+    expect(count(list, { ignored: effectiveIgnored({ [group]: { reason: 'hide' } }, list, 'p') })).toEqual([])
+  })
+
+  it('AC-15: with Show me off for a rule its findings are not counted', () => {
+    expect(count([found(1)], { v2: { ...V2, rules: { ...V2.rules, 'R-1': { warning: { show: false } } } } })).toEqual([])
+  })
+
+  it('AC-15: without the turn\'s context nothing is counted', () => {
+    expect(count([found(1)], { context: null })).toEqual([])
+  })
+})
+
+describe('SRS-26 component findings for the agent and the message box', () => {
+  const shapes = [{ id: 's1', name: 'Card 3' }]
+  const owner = { id: 'u', name: 'Home', path: ['Home'] }
+  const r5 = { rule: 'R-5', level: 'hint', message: 'The agent detached this from Button', shapes, owner, fix: { text: 'Link it back to Button' }, asset: { type: 'component', id: 'c1', libraryId: 'lib', name: 'Button' } }
+
+  it('AC-14 (FR-6.6): the line names the component, its id, its library id and place-component', () => {
+    expect(singleFixRequest(r5)).toContain('Asset: "Button" (id c1, library id lib). Tool: place-component.')
+  })
+
+  it('AC-12 (FR-5.6): Ask the agent on a Hint gives a request with its layers', () => {
+    const r4 = { rule: 'R-4', level: 'hint', message: 'These 3 parts are alike', shapes, owner }
+    expect(singleFixRequest(r4)).toMatch(/^Fix this Page check finding:\n- Could be a component, Home: .*"Card 3" \(id s1\)/)
+    expect(singleFixRequest([])).toBe('')
+  })
+})
+
+describe('SRS-26 one line per group in the fix request', () => {
+  it('AC-14 (FR-5.6): findings of one rule and asset share a line with all their layers; another rule keeps its own', () => {
+    const text = buildFixRequest([reuse(1), reuse(2), reuse(3), low])
+    expect(text.split('\n')).toHaveLength(3)
+    expect(text).toContain('- Colour not linked, 3 places: ')
+    for (const id of ['s1', 's2', 's3']) expect(text).toContain(`(id ${id})`)
   })
 })

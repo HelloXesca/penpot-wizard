@@ -31,6 +31,10 @@ export const TOLERANCES = Object.freeze({
   q12: Object.freeze({ pad: 16, padControl: 8, maxPad: 32, controlHeight: 80, maxTexts: 300, maxChildren: 200 }),
   // SRS-26 FR-1.2: how far the opacity of a paint may be from the asset's
   r1: Object.freeze({ opacity: 0.01 }),
+  // SRS-26 FR-1.5, FR-1.2: the px of a strong match and the most layers of a part; the parts of one size and set
+  r3: Object.freeze({ size: 1, layers: 60 }),
+  r4: Object.freeze({ size: 1, count: 3 }),
+  r5: Object.freeze({ notes: 200 }),
 });
 
 /** Per-rule shallow merge of `overrides` over TOLERANCES; the result is frozen. */

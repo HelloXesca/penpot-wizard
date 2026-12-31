@@ -154,6 +154,24 @@ describe('SRS-15 NFR-2 LINT_DESIGN reads large pages in steps', () => {
     expect(newer.success).toBe(true)
   })
 
+  it('SRS-15 NFR-2: a read "in slices" pauses, and a row request does not stop it', async () => {
+    const set = vi.fn((f) => setTimeout(f, 0))
+    configureLintPause({ refs: { setTimeout: set } })
+    const clock = slowClock(50)
+    globalThis.penpot = fakePenpot(many(100)).penpot
+    const [sliced, row] = await Promise.all([
+      handleLintDesign({ requestId: 's', sliced: true, readBudgetMs: 1600 }),
+      handleLintDesign({ requestId: 'r', row: true, readBudgetMs: 1600 }),
+    ])
+    expect(sliced.success).toBe(true)
+    expect(row.success).toBe(true)
+    set.mockClear()
+    await handleLintDesign({ requestId: 's2', sliced: true, readBudgetMs: 1600 })
+    expect(set).toHaveBeenCalled()
+    clock.mockRestore()
+    configureLintPause({ refs: {} })
+  })
+
   it('SRS-15 NFR-2: 5,200 shapes with a slow clock: more than 0 read, truncated time', async () => {
     const clock = slowClock(10)
     globalThis.penpot = fakePenpot(many(5200)).penpot

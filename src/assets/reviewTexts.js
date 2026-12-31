@@ -7,8 +7,11 @@ const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
  * the lint's limit, so the last part (the lowest kind, cut first) is "N+".
  */
 export const countsText = ({ issues = 0, warnings = 0, hints = 0 }, cut = false) =>
-  [[issues, 'issue'], [warnings, 'warning'], [hints, 'hint']].filter(([n]) => n > 0)
-    .map(([n, w], i, parts) => (cut && i === parts.length - 1 ? `${n}+ ${w}s` : count(n, w))).join(', ');
+  [[issues, 'issue'], [warnings, 'warning'], [hints, 'hint']].filter(([n]) => parseInt(n, 10) > 0)
+    .map(([n, w], i, parts) => {
+      if (String(n).endsWith('+')) return `${n} ${w}s`; // SRS-26 FR-1.6: already a cut count
+      return cut && i === parts.length - 1 ? `${n}+ ${w}s` : count(Number(n), w);
+    }).join(', ');
 
 /** "10:54 PM", with the date on another day than `now`. */
 export function timeText(at, now = Date.now()) {
@@ -78,6 +81,13 @@ export const askLabel = (total, listed, max) => {
 
 const where = (selection, pageName) => (selection ? 'your selection' : pageName || 'this page');
 
+/** SRS-26 FR-4.3: the line under a reply. The singular is a draft (D-4.3-3). */
+export const REUSE_LINE = {
+  text: (n) => (n === 1 ? 'This reply left 1 part that does not use your library.' : `This reply left ${n} parts that do not use your library.`),
+  open: 'Open Page check',
+  close: 'Dismiss',
+};
+
 export const PAGE = {
   name: 'Page check',
   row: ({ counts, selection, pageName, cut }) => (selection
@@ -104,8 +114,9 @@ export const PAGE = {
   showInChatLabel: (screen) => `Show the AI review of ${screen} in the chat`,
   // FR-11.4: groups
   groupTitle: (name, n) => `${name}, ${n} places`,
-  showAll: (n) => `Show all ${n} places`,
-  showAllLabel: (name, n) => `Show all ${n} places of ${name} in Penpot`,
+  // SRS-26 FR-1.6: a cut count is never said to be all
+  showAll: (n) => (String(n).endsWith('+') ? `Show the ${n} places` : `Show all ${n} places`),
+  showAllLabel: (name, n) => `Show ${String(n).endsWith('+') ? 'the' : 'all'} ${n} places of ${name} in Penpot`,
   listPlaces: (n) => `List the ${n} places`,
   hidePlaces: 'Hide the places',
   restoreAll: (n) => `Restore all ${n} places`,
@@ -133,6 +144,8 @@ export const PAGE = {
   groupFixDiffers: 'The fix differs per place. List the places to see it.',
   // SRS-26 FR-4.2, FR-4.5
   reuseWhat: (n, hex, asset) => `${n} layers use ${hex} but are not linked to ${asset}.`,
+  partsWhat: (n, asset) => `${n} parts look like the component ${asset} but are not linked to it.`,
+  detachedWhat: (n, asset) => `The agent detached ${n} parts from ${asset}. They no longer follow the component.`,
   ignoreOnPage: 'Ignore on this page',
   ignoreOnPageAsk: 'Why ignore these on this page? New ones will be hidden too.',
   ignoredGroupRow: (asset, n) => `${asset} on this page, ${n} ${n === 1 ? 'place' : 'places'}`,

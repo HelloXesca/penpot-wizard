@@ -118,7 +118,7 @@ export default function SkillReview({
   const summary = highlightSummary(total)
 
   return (
-    <section className={styles.review} aria-label="Review skill">
+    <section data-keeps-escape className={styles.review} aria-label="Review skill">
       <h3 ref={titleRef} tabIndex={-1} className={styles.title}>
         {approving ? `Review this file's skill \`${approveSkill.name}\`` : editingId ? 'Review your changes' : 'Review the skill'}
       </h3>

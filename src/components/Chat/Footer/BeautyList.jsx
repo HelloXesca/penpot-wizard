@@ -1,10 +1,8 @@
-import { useState, forwardRef } from 'react'
+import { useState, useEffect, forwardRef } from 'react'
 import { useStore } from '@nanostores/react'
-import BeautyFinding from './BeautyFinding'
-import FindingGroup from './FindingGroup'
 import BeautyUnitTree from './BeautyUnitTree'
-import { $beautyLint, $beautyView, $beautyPage, checkAgain, restoreGroupOnPage } from '@/stores/beautyLintStore'
-import { focusAfterRemoval } from './focusAfter'
+import { Section, IgnoredGroups, Collapsible } from './FindingSections'
+import { $beautyLint, $beautyView, $beautyPage, checkAgain } from '@/stores/beautyLintStore'
 import { $fix, clearFixResult } from '@/stores/fixStore'
 import { notComparedText } from '@/utils/reuseAssets'
 import { routeShow } from '@/utils/guardrailRouting'
@@ -13,71 +11,16 @@ import { requestDraft } from '@/stores/messageDraftStore'
 import { $guardrailsV2 } from '@/stores/settingsStore'
 import { lintWanted } from '@/utils/guardrailRouting'
 import { fixRequest } from '@/utils/beautySuggestions'
-import { groupFindings, requestCards } from '@/utils/findingGroups'
+import { placesText } from '@/utils/fixActions'
+import { requestCards } from '@/utils/findingGroups'
 import { PAGE, scopeText } from '@/assets/reviewTexts'
+import { refreshLibraryLists } from '@/stores/reuseSource'
 import { showInChat } from '@/stores/aiReviewStore'
 import { useAiBox } from './useAiBox'
 import styles from './BeautyRow.module.css'
 
-const LIMIT = 20
-
-/** SRS-24 FR-11.4: the heading counts places; the limit is one of rows, and a group is one row. */
-function Section({ title, items, mode = 'open', grouped = true }) {
-  const rows = grouped ? groupFindings(items) : items.map((f) => ({ id: f.key, findings: [f] }))
-  const rest = rows.slice(LIMIT).reduce((n, row) => n + row.findings.length, 0)
-  return (
-    <>
-      <h3 className={styles.heading} tabIndex={-1}>{title} ({items.length})</h3>
-      <ul className={styles.items}>
-        {rows.slice(0, LIMIT).map(({ id, findings }) => {
-          if (findings.length > 1) return <FindingGroup key={id} group={{ id, findings }} mode={mode} />
-          const [f] = findings
-          return <BeautyFinding key={mode === 'ignored' ? f.ignoreKey ?? f.key : f.key} finding={f} mode={mode} keepFocus />
-        })}
-      </ul>
-      {rest > 0 && <p className={styles.note}>{PAGE.moreRows(rest)}</p>}
-    </>
-  )
-}
-
-/** SRS-26 FR-4.5: one row for each "Ignore on this page" of this page. */
-function IgnoredGroups({ rows }) {
-  if (!rows.length) return null
-  const restore = (e, key) => {
-    const back = focusAfterRemoval(e.currentTarget.closest('li'))
-    restoreGroupOnPage(key)
-    back()
-  }
-  return (
-    <ul className={styles.items}>
-      {rows.map((r) => (
-        <li key={r.key} className={styles.finding} data-testid="ignored-group">
-          <span className={styles.findingText}>{PAGE.ignoredGroupRow(r.label, r.count)}</span>
-          <div className={styles.actions}>
-            <button type="button" className={styles.smallButton} aria-label={`${PAGE.restoreOnPage}: ${r.label}`} onClick={(e) => restore(e, r.key)}>{PAGE.restoreOnPage}</button>
-          </div>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-/** Collapsed until opened: a button, then the section. */
-function Collapsible({ label, hideLabel, prefix, children }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      {prefix && <span className={styles.note}>{prefix}</span>}
-      <button type="button" className={styles.linkButton} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? hideLabel : label}
-      </button>
-      {open && children}
-    </>
-  )
-}
-
 /** SRS-15 FR-5.2 to FR-5.6: the findings list above the row. */
-const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown, onAsk, onShowInChat }, ref) {
+const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown, onAsk, onShowInChat, focusKeys }, ref) {
   const lint = useStore($beautyLint)
   const view = useStore($beautyView)
   const streaming = useStore($isStreaming)
@@ -85,6 +28,8 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
   const page = useStore($beautyPage)
   const box = useAiBox()
   const fix = useStore($fix)
+  // SRS-26 FR-4.6: opening the list sees a library connected or disconnected since; a change starts a check
+  useEffect(() => { refreshLibraryLists() }, [])
   const [unitSwitch, setByUnit] = useState(false)
   const result = lintWanted(v2) ? lint.result : null
   const byUnit = unitSwitch && !!result
@@ -103,6 +48,10 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
     showInChat(id)
     onShowInChat?.()
   }
+
+  // SRS-26 FR-4.3: the hints are open when the first finding asked for is one of them
+  const wanted = (items) => !!focusKeys && items.some((f) => focusKeys.includes(f.key))
+  const hintAsked = wanted(view.hints) && !wanted(view.issues) && !wanted(view.warnings)
 
   const empty = view.issues.length + view.warnings.length + view.hints.length === 0
   const truncated = view.scope.truncated === 'cap' || view.scope.truncated === 'time'
@@ -126,7 +75,7 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
       {/* SRS-24 FR-11.3: what the list covers */}
       <p className={styles.note} data-testid="page-scope">{scopeText({ ...view.scope, hasResult: !!result })}</p>
       {/* SRS-26 FR-4.6: a partial comparison is said */}
-      {result && notComparedText(result.reuse) && routeShow(v2, 'R-1', 'warning') && (
+      {result && notComparedText(result.reuse) && (routeShow(v2, 'R-1', 'warning') || routeShow(v2, 'R-3', 'warning')) && (
         <p className={styles.note} data-testid="reuse-compared">{notComparedText(result.reuse)}</p>
       )}
       {/* SRS-26 FR-3.10: what the last fix did; always here so that it is announced */}
@@ -138,11 +87,11 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
         <BeautyUnitTree tree={view.tree} />
       ) : (
         <>
-          {view.issues.length > 0 && <Section title="Issues" items={view.issues} />}
-          {view.warnings.length > 0 && <Section title="Warnings" items={view.warnings} />}
+          {view.issues.length > 0 && <Section title="Issues" items={view.issues} wanted={focusKeys} />}
+          {view.warnings.length > 0 && <Section title="Warnings" items={view.warnings} wanted={focusKeys} />}
           {view.hints.length > 0 && (
-            <Collapsible label={`Show ${view.hints.length} ${view.hints.length === 1 ? 'hint' : 'hints'}`} hideLabel="Hide hints">
-              <Section title="Hints" items={view.hints} />
+            <Collapsible label={`Show ${placesText(view.hints)} ${view.hints.length === 1 ? 'hint' : 'hints'}`} hideLabel="Hide hints" startOpen={hintAsked}>
+              <Section title="Hints" items={view.hints} wanted={focusKeys} />
             </Collapsible>
           )}
         </>

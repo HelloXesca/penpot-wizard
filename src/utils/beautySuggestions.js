@@ -6,7 +6,7 @@ import { effectOf, IMPACT_TEXT } from '../assets/findingTexts';
 import { highFirst } from './judgeImpact';
 import { askLabel } from '../assets/reviewTexts';
 import { LEVELS } from './guardrailRules';
-import { LEVEL_WORD, lintLevel, routes, routeRequest } from './guardrailRouting';
+import { LEVEL_WORD, lintLevel, routes, routeRequest, routeShow } from './guardrailRouting';
 
 export const SUGGESTION_MAX = 15;
 export const SUGGESTION_MAX_CHARS = 5000;
@@ -60,6 +60,24 @@ export function turnChecks(f, context) {
     : notAllMade; // FR-21.2 fallback
   const isTouched = isUnitLevel(f) ? created.has(f.owner?.id) : ids.some((id) => touched.has(id));
   return { inBaseline, touched: isTouched };
+}
+
+export const REUSE_LINE_RULES = ['R-1', 'R-3', 'R-5'];
+
+/**
+ * SRS-26 FR-4.3: what a turn left that does not use the library: new findings on layers the agent touched, of the
+ * rules with "Show me" on (R-3 only when it is strong, a Warning). Without the turn's context nothing is counted.
+ * `shows` is a test option (routeShow).
+ */
+export function reuseLeft(findings, { v2, ignored = {}, dismissed = {}, context = null, shows = routeShow } = {}) {
+  if (!context) return [];
+  return findings.filter((f) => {
+    const level = lintLevel(f);
+    if (!REUSE_LINE_RULES.includes(f.rule) || (f.rule === 'R-3' && level !== 'warning')) return false;
+    if (!shows(v2, f.rule, level) || ignored[f.key] || dismissed[f.key]) return false;
+    const t = turnChecks(f, context);
+    return !t.inBaseline && t.touched;
+  });
 }
 
 /**
@@ -164,7 +182,7 @@ export function jsonOf(f, withMeasured = true) {
   return JSON.stringify(body);
 }
 
-const TOOL_OF_ASSET = { colour: 'replace-color', token: 'apply-tokens' };
+const TOOL_OF_ASSET = { colour: 'replace-color', token: 'apply-tokens', component: 'place-component' };
 
 /** SRS-26 FR-5.6, FR-6.6: the asset of a Reuse finding, its ids and the tool that links it. '' without an asset. */
 function assetPart(f) {
@@ -373,6 +391,44 @@ export function fixRequest(cards, place = 'page') {
   return { list, total, label: askLabel(total, list.length, FIX_REQUEST_MAX), text: buildFixRequest(cards, place) };
 }
 
+/** One finding as a line of a fix request. */
+function requestLine(f) {
+  const path = (f.owner?.path ?? []).join(' \u203a ');
+  if (f.opinion) {
+    // SRS-24 FR-6.5: with the cause (the message), the impact, the advice and the place
+    const words = [f.message, ...(f.also ?? [])].map(stop).join(' ');
+    const impact = f.impact ? ` Impact: ${f.impact.charAt(0).toUpperCase()}${f.impact.slice(1)}.` : '';
+    const fix = f.fix?.text ? ` Try: ${stop(f.fix.text)}` : '';
+    const at = f.place ? `Place: "${f.place.name}" (id ${safeId(f.place.id)})` : `Screen: "${f.owner.name}" (id ${safeId(f.owner.id)})`;
+    return `- ${f.name} (opinion, can be wrong), ${path}: ${words}${impact}${fix} ${at}`;
+  }
+  const fix = f.fix?.text ? ` Fix: ${stop(f.fix.text)}` : '';
+  const impact = f.impact ? ` Impact: ${f.impact.charAt(0).toUpperCase()}${f.impact.slice(1)}.` : '';
+  const shapes = [...(f.shapes ?? []), ...(f.container ? [f.container] : [])]
+    .map((s) => `"${s.name}" (id ${safeId(s.id)})`)
+    .join(', ');
+  return `- ${ruleName(f)}, ${path}: ${stop(f.message)}${fix}${impact} Shapes: ${shapes}${assetPart(f) && `.${assetPart(f)}`}`;
+}
+
+/** One line per finding; the Reuse findings about one asset share a line, with all their layers. */
+function requestLines(list) {
+  const groups = new Map();
+  for (const f of list) {
+    const key = isReuseRule(f.rule) && f.asset ? `${f.rule}|${f.asset.libraryId}|${f.asset.id}|${f.fix?.text}|${levelOfCard(f)}` : f;
+    groups.set(key, [...(groups.get(key) ?? []), f]);
+  }
+  return [...groups.values()].map((g) => requestLine(g.length === 1 ? g[0] : {
+    ...g[0], shapes: g.flatMap((f) => [...(f.shapes ?? []), ...(f.container ? [f.container] : [])]), container: null, owner: { path: [`${g.length} places`] },
+  })).join('\n');
+}
+
+/** SRS-26 FR-5.6: "Ask the agent" on findings of any level, so a Hint too. */
+export function singleFixRequest(findings) {
+  const list = [].concat(findings).slice(0, FIX_REQUEST_MAX);
+  if (!list.length) return '';
+  return `Fix this Page check finding:\n${requestLines(list)}`;
+}
+
 /**
  * The text for the message box: fixRequestCards with their shape ids. Never hints (SRS-24 FR-6.5). `place` is where the
  * button is: 'page' (Page check) or 'review' (the AI review card).
@@ -380,22 +436,5 @@ export function fixRequest(cards, place = 'page') {
 export function buildFixRequest(cards, place = 'page') {
   const list = fixRequestCards(cards);
   if (!list.length) return '';
-  const lines = list.map((f) => {
-    const path = (f.owner?.path ?? []).join(' \u203a ');
-    if (f.opinion) {
-      // SRS-24 FR-6.5: with the cause (the message), the impact, the advice and the place
-      const words = [f.message, ...(f.also ?? [])].map(stop).join(' ');
-      const impact = f.impact ? ` Impact: ${f.impact.charAt(0).toUpperCase()}${f.impact.slice(1)}.` : '';
-      const fix = f.fix?.text ? ` Try: ${stop(f.fix.text)}` : '';
-      const at = f.place ? `Place: "${f.place.name}" (id ${safeId(f.place.id)})` : `Screen: "${f.owner.name}" (id ${safeId(f.owner.id)})`;
-      return `- ${f.name} (opinion, can be wrong), ${path}: ${words}${impact}${fix} ${at}`;
-    }
-    const fix = f.fix?.text ? ` Fix: ${stop(f.fix.text)}` : '';
-    const impact = f.impact ? ` Impact: ${f.impact.charAt(0).toUpperCase()}${f.impact.slice(1)}.` : '';
-    const shapes = [...(f.shapes ?? []), ...(f.container ? [f.container] : [])]
-      .map((s) => `"${s.name}" (id ${safeId(s.id)})`)
-      .join(', ');
-    return `- ${ruleName(f)}, ${path}: ${stop(f.message)}${fix}${impact} Shapes: ${shapes}${assetPart(f) && `.${assetPart(f)}`}`;
-  });
-  return `Fix these ${place === 'review' ? 'AI review' : 'Page check'} ${levelOfCard(list[0]) === 'issue' ? 'issues and warnings' : 'warnings'}:\n${lines.join('\n')}`;
+  return `Fix these ${place === 'review' ? 'AI review' : 'Page check'} ${levelOfCard(list[0]) === 'issue' ? 'issues and warnings' : 'warnings'}:\n${requestLines(list)}`;
 }

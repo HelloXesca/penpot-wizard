@@ -20,12 +20,12 @@ const MAX_PRESENT = 500;
 const MAX_READ_BUDGET_MS = 2000;
 const MIN_SHAPES_READ = 200; // SRS-15 NFR-2: read whatever the clock says
 let rowRead = 0; // the newest request of the Page check row
-const FIELD_GROUPS = new Set(['text', 'textBounds', 'layout', 'component', 'radius', 'library', 'strokes', 'tokens', 'componentIds', 'shadows', 'reuse']);
+const FIELD_GROUPS = new Set(['text', 'textBounds', 'layout', 'component', 'radius', 'library', 'strokes', 'tokens', 'componentIds', 'shadows', 'reuse', 'parts']);
 
 export async function handleLintDesign(payload = {}) {
   const requestId = payload?.requestId;
   try {
-    const { shapeIds, need, scope, readBudgetMs, present, waitMs, row, libraries } = payload ?? {};
+    const { shapeIds, need, scope, readBudgetMs, present, waitMs, row, sliced, libraries } = payload ?? {};
     const mine = row ? ++rowRead : 0;
     if (shapeIds !== undefined && !(Array.isArray(shapeIds) && shapeIds.length <= MAX_SHAPE_IDS && shapeIds.every((s) => typeof s === 'string' && s))) {
       throw new Error(`shapeIds must be an array of at most ${MAX_SHAPE_IDS} non-empty strings`);
@@ -39,13 +39,13 @@ export async function handleLintDesign(payload = {}) {
     const msWait = Date.now() - w0;
 
     const pp = globalThis.penpot;
-    // Only the row's read pauses: a hidden tab slows timers down, and a tool's or the baseline's lint would time out.
-    // A newer row request makes the answer of an older one useless, so its read stops at the next pause.
+    // Only the row's read and one asked "in slices" pause: a hidden tab slows timers down, and a tool's or the
+    // baseline's lint would time out. A newer row request makes the answer of an older one useless, so its read stops at the next pause.
     const rest = async () => {
       await pause();
-      if (mine !== rowRead) throw new Error('A newer check replaced this one');
+      if (mine && mine !== rowRead) throw new Error('A newer check replaced this one');
     };
-    const build = await buildLintTreeSteps(pp, { shapeIds, scope, need: fields, readBudgetMs: budget, minShapes: MIN_SHAPES_READ, libraries: libraries === true }, row ? { pause: rest } : {});
+    const build = await buildLintTreeSteps(pp, { shapeIds, scope, need: fields, readBudgetMs: budget, minShapes: MIN_SHAPES_READ, libraries: libraries === true }, row || sliced ? { pause: rest } : {});
 
     // F-1: which of the ids the panel remembers still exist on this page (FR-8.1)
     let stillThere;
@@ -70,6 +70,7 @@ export async function handleLintDesign(payload = {}) {
         libraryColours: build.libraryColours,
         ...(build.colourTokens ? { colourTokens: build.colourTokens, localLibraryId: build.localLibraryId } : {}),
         ...(build.libraries ? { libraries: build.libraries } : {}),
+        ...(build.detached?.length ? { detached: build.detached } : {}),
         pageBackground: build.pageBackground,
         shapes: build.shapes,
         truncated: build.truncated,

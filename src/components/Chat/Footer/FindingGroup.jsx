@@ -7,7 +7,7 @@ import { useStore } from '@nanostores/react'
 import { requestDraft } from '@/stores/messageDraftStore'
 import { $isStreaming } from '@/stores/streamingMessageStore'
 import { bulkAction } from '@/utils/fixActions'
-import { buildFixRequest } from '@/utils/beautySuggestions'
+import { singleFixRequest } from '@/utils/beautySuggestions'
 import { groupView } from '@/utils/findingGroups'
 import { IMPACT_TEXT } from '@/assets/findingTexts'
 import { PAGE } from '@/assets/reviewTexts'
@@ -19,6 +19,7 @@ function FindingGroup({ group, mode = 'open' }) {
   const [asking, setAsking] = useState(false)
   const [open, setOpen] = useState(false) // kept while the group stays in the list, so it survives a re-check
   const listId = useId()
+  const titleId = useId()
   const item = useRef(null)
   const firstChoice = useRef(null)
   const ignoreButton = useRef(null)
@@ -56,8 +57,8 @@ function FindingGroup({ group, mode = 'open' }) {
   const ask = v.ignoreOnPage ? PAGE.ignoreOnPageAsk : PAGE.ignoreGroupAsk
 
   return (
-    <li className={styles.finding} data-testid="beauty-group" ref={item}>
-      <div className={styles.findingTop}>
+    <li className={styles.finding} data-testid="beauty-group" data-keys={group.findings.map((f) => f.key).join(' ')} aria-labelledby={titleId} ref={item}>
+      <div className={styles.findingTop} id={titleId}>
         <Icon className={`${styles.icon} ${tone}`} aria-hidden="true" />
         <span>{v.title}</span>
         <span className={styles.level}>{word}</span>
@@ -75,10 +76,11 @@ function FindingGroup({ group, mode = 'open' }) {
           <>
             {bulk && !bulk.unavailable && <FixButton action={bulk} item={item} />}
             {bulk?.unavailable && (
-              <button type="button" className={styles.smallButton} aria-disabled={streaming} aria-label={`Ask the agent about ${v.name}`} onClick={() => { if (!streaming) requestDraft(buildFixRequest(group.findings)) }}>
+              <button type="button" className={styles.smallButton} aria-disabled={streaming} aria-label={`Ask the agent about ${v.name}`} onClick={() => { if (!streaming) requestDraft(singleFixRequest(group.findings)) }}>
                 Ask the agent
               </button>
             )}
+            {bulk?.other && !bulk.other.unavailable && <FixButton action={bulk.other} item={item} label={bulk.otherLabel} />}
             <button type="button" className={styles.smallButton} aria-label={PAGE.showAllLabel(v.name, v.countText)} onClick={() => showFindings(group.findings)}>
               {PAGE.showAll(v.countText)}
             </button>
@@ -88,9 +90,9 @@ function FindingGroup({ group, mode = 'open' }) {
         {mode === 'open' && asking && (
           <div role="group" aria-label={ask} className={styles.actions} onKeyDown={onChoiceKeyDown}>
             {v.ignoreOnPage && <p className={styles.note}>{ask}</p>}
-            <button type="button" ref={firstChoice} className={styles.choice} onClick={() => ignore('not-a-problem')}>Not a problem</button>
+            <button type="button" ref={v.ignoreOnPage ? null : firstChoice} className={styles.choice} onClick={() => ignore('not-a-problem')}>Not a problem</button>
             <button type="button" className={styles.choice} onClick={() => ignore('hide')}>Hide for now</button>
-            <button type="button" className={styles.choice} onClick={cancel}>Cancel</button>
+            <button type="button" ref={v.ignoreOnPage ? firstChoice : null} className={styles.choice} onClick={cancel}>Cancel</button>
           </div>
         )}
         {mode === 'ignored' && (

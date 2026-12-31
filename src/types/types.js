@@ -42,6 +42,9 @@ export const ClientQueryType = {
   RENDER_PREVIEW: 'RENDER_PREVIEW',
   // SRS-15 FR-1.2: beauty lint (read only)
   LINT_DESIGN: 'LINT_DESIGN',
+  // SRS-26 FR-1.10: the layers of the mains of a library, one step per message (read only)
+  READ_MAINS: 'READ_MAINS',
+  READ_POINTED: 'READ_POINTED', // which parts an interaction or a flow elsewhere points at
   // SRS-15 FR-21.2: the shapes the agent changed in this turn (read only, from the panel)
   GET_TURN_CHANGES: 'GET_TURN_CHANGES',
   // SRS-15 FR-24: look-at (read only; steps inspect, tree, export)

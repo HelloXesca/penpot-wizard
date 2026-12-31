@@ -473,6 +473,18 @@ export function createProjectIndex({
   }
 
   /**
+   * SRS-26 FR-4.6: the user asked to compare again. Every library counts as unchecked until it was read; one that could
+   * not be stays so.
+   */
+  function recheckLibraries() {
+    if (!reader.check || !canRead()) return Promise.resolve();
+    for (const r of libraryRecords()) r.unchecked = true;
+    emit();
+    if (running && running.turn === turn && running.epoch === epoch) running.again = true;
+    return checkLibraries();
+  }
+
+  /**
    * FR-2.9: before every search. A number that differs or cannot be read makes the file dirty. The file
    * id is compared even when no record is watched: another file drops the index.
    */
@@ -629,5 +641,5 @@ export function createProjectIndex({
     return view();
   }
 
-  return { start, markDirty, updateStart, checkRevn, beginTurn, checkLibraries, syncLibraries, refreshLists, waitForFresh, retry, reset, view, load };
+  return { start, markDirty, updateStart, checkRevn, beginTurn, checkLibraries, recheckLibraries, syncLibraries, refreshLists, waitForFresh, retry, reset, view, load };
 }

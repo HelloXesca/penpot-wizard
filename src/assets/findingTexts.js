@@ -30,6 +30,9 @@ export const LINT_EFFECTS = {
   'Q-11': 'People cannot see where one card ends and the next card or area begins.',
   'Q-12': 'The text looks cramped or cut off, so it is harder to read.',
   'R-1': 'When the library colour changes, this layer keeps the old one.',
+  'R-3': 'When the component changes, this copy stays as it is.',
+  'R-4': 'Each change has to be made in every copy by hand, so the copies drift apart.',
+  'R-5': 'Later changes to the component do not reach it.',
 };
 
 /** Appendix A, the J: rows: the effect of an Opinion rule. */

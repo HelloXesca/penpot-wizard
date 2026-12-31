@@ -2,7 +2,7 @@
 import { atom } from 'nanostores';
 import { $beautyLint, $beautyPage, checkAgain, sendFromPanel } from '@/stores/beautyLintStore';
 import { $isStreaming } from '@/stores/streamingMessageStore';
-import { actionId, KIND_TEXTS, needsPreview, previewOf, refusalText, resultText } from '@/utils/fixActions';
+import { actionId, needsPreview, textsOf, previewOf, refusalText, resultText } from '@/utils/fixActions';
 import { ClientQueryType } from '@/types/types';
 
 /** running: the id of the action being applied; preview: { id, action, choice, parts, refusal }; result: the last text. */
@@ -10,6 +10,13 @@ export const $fix = atom({ running: null, preview: null, result: null });
 
 const set = (patch) => $fix.set({ ...$fix.get(), ...patch });
 const pageName = () => $beautyLint.get().result?.scope.pageName ?? '';
+
+const layersListeners = new Set();
+/** Called after a fix that added or removed layers; returns how to stop. */
+export const onLayersChanged = (fn) => {
+  layersListeners.add(fn);
+  return () => layersListeners.delete(fn);
+};
 
 export const clearFixResult = () => set({ result: null });
 export const closePreview = () => set({ preview: null });
@@ -32,7 +39,7 @@ const message = (action, asset) => ({
   targets: action.targets,
   expects: action.expects,
   asset,
-  args: KIND_TEXTS[action.kind].args(asset, action),
+  args: textsOf(action).args(asset, action),
 });
 
 async function ask(type, action, asset) {
@@ -76,11 +83,18 @@ export async function runFix(action, { choice = action.asset, fromPreview = fals
     await openPreview(action, choice);
     return null;
   }
+  // what the open preview read is what the click compares and applies, not what the check read
+  const open = $fix.get().preview;
+  const send = fromPreview && open?.id === actionId(action) ? open.parts?.send : null;
+  const applied = send ? { ...action, targets: send.targets, expects: send.expects } : action;
+  const asset = send ? { ...choice, value: send.value } : choice;
   // running until the list is checked again: the old button must not run twice (FR-3.7)
   set({ running: actionId(action), result: null });
   let reply;
   try {
-    reply = await ask(ClientQueryType.APPLY_FIX, action, choice);
+    reply = await ask(ClientQueryType.APPLY_FIX, applied, asset);
+    if (reply.why) console.warn('fix: did not match', reply.why);
+    if (action.kind === 'replace-with-component' && reply.fixed?.length) layersListeners.forEach((fn) => fn());
     set({ preview: null });
     const stale = reply.reason === 'asset-gone' || reply.reason === 'asset-changed';
     await checkAgain({ freshLibraries: stale });

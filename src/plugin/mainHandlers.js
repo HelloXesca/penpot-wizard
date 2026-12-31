@@ -1,4 +1,5 @@
 import { curateShapeOutput, removeCreated, placeInParent } from './utils';
+import { MAX_NOTE } from '../projectSearch/notes';
 import { findShapeAnywhere } from './api10/common';
 import { shapeKind } from './selection';
 
@@ -61,6 +62,7 @@ function extractComponentData(component) {
     libraryId: component.libraryId,
     name: component.name,
     path: component.path,
+    annotation: component.annotation?.slice(0, MAX_NOTE) ?? null,
     shapes: serializedShapes,
   };
 }
@@ -78,6 +80,7 @@ export function getCurrentPage() {
     index === self.findIndex((c) => c.id === component.id)
   );
 
+  const colors = penpot.library?.local?.colors || [];
   const flows = penpot.currentPage?.flows || [];
   const flowsData = flows.map((f) => ({
     name: f.name,
@@ -92,6 +95,8 @@ export function getCurrentPage() {
       id: penpot.currentPage?.id || '',
       shapes: serializedShapes,
       components: uniqueComponents,
+      colors: colors.slice(0, 200).map(({ id, name, path, color, opacity }) => ({ id, name, path, color, opacity })),
+      ...(colors.length > 200 && { colorsTotal: colors.length }),
       flows: flowsData,
     },
   };

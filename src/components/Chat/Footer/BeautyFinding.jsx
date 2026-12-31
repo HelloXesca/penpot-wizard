@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useId } from 'react'
 import { ExclamationCircleIcon, ExclamationTriangleIcon, LightBulbIcon, EyeIcon } from '@heroicons/react/24/outline'
 import { ruleName } from '@/utils/beautyRulesInfo'
 import { effectOf, IMPACT_TEXT } from '@/assets/findingTexts'
@@ -10,7 +10,8 @@ import { requestDraft } from '@/stores/messageDraftStore'
 import { $beautyPage } from '@/stores/beautyLintStore'
 import { $isStreaming } from '@/stores/streamingMessageStore'
 import { useStore } from '@nanostores/react'
-import { buildFixRequest } from '@/utils/beautySuggestions'
+import { singleFixRequest } from '@/utils/beautySuggestions'
+import { isReuseRule } from '@/utils/beautyRulesInfo'
 import { assetLabel } from '@/utils/reuseIgnore'
 import styles from './BeautyRow.module.css'
 
@@ -27,6 +28,7 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
   const firstChoice = useRef(null)
   const ignoreButton = useRef(null)
   const item = useRef(null)
+  const titleId = useId()
   const name = finding.name ?? ruleName(finding)
   const page = useStore($beautyPage)
   const streaming = useStore($isStreaming)
@@ -74,8 +76,8 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
   }
 
   return (
-    <li className={styles.finding} data-testid="beauty-finding" ref={item}>
-      <div className={styles.findingTop}>
+    <li className={styles.finding} data-testid="beauty-finding" data-keys={finding.key} aria-labelledby={titleId} ref={item}>
+      <div className={styles.findingTop} id={titleId}>
         <Icon className={`${styles.icon} ${tone}`} aria-hidden="true" />
         <span>{name}</span>
         <span className={styles.level}>{word}</span>
@@ -98,8 +100,8 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
         {mode === 'open' && !asking && (
           <>
             {action && !action.unavailable && <FixButton action={action} item={item} layerName={layerName} />}
-            {action?.unavailable && (
-              <button type="button" className={styles.smallButton} aria-disabled={streaming} title={streaming ? 'Wait for the agent to finish' : undefined} aria-label={`Ask the agent about ${name}`} onClick={() => { if (!streaming) requestDraft(buildFixRequest([finding])) }}>
+            {(action?.unavailable || (!action && isReuseRule(finding.rule))) && (
+              <button type="button" className={styles.smallButton} aria-disabled={streaming} title={streaming ? 'Wait for the agent to finish' : undefined} aria-label={`Ask the agent about ${name}`} onClick={() => { if (!streaming) requestDraft(singleFixRequest(finding)) }}>
                 Ask the agent
               </button>
             )}

@@ -2,6 +2,7 @@
 // Runs in the plugin realm (the engine itself runs in the panel): touches `penpot` shapes only through reads. Every read is a round trip (S-3), so each
 // property is read only when a rule needs it.
 import { connectedLibraries } from './api10/common';
+import { openDetaches } from './api10/detached';
 
 const OPAQUE_OPACITY = 0.9;
 const MAX_CONTEXT_CHILDREN = 300;
@@ -45,6 +46,26 @@ function toPaints(fills) {
     const o = Number.isFinite(f.fillOpacity) ? Math.max(0, Math.min(1, f.fillOpacity)) : 1;
     return { kind: 'solid', color: '#' + hex, opacity: o, ...(f.fillColorRefId ? { refId: String(f.fillColorRefId) } : {}) };
   });
+}
+
+/** FNV-1a, 32 bit. */
+export function hashOf(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
+const MAX_COMMANDS = 400;
+
+/** SRS-26 FR-1.5: the drawing of a path, the same wherever it sits. */
+function pathSigOf(get, x, y) {
+  const list = Array.from(get('commands', null) ?? []);
+  if (!list.length) return hashOf(String(get('d', '') ?? ''));
+  const out = list.slice(0, MAX_COMMANDS).map((c) => c.command + Object.entries(c.params ?? {}).map(([k, v]) => {
+    const n = typeof v === 'number' ? Math.round((v - (/^(c[12])?x$/.test(k) ? x : /^(c[12])?y$/.test(k) ? y : 0)) * 10) / 10 : v;
+    return `${k}${n}`;
+  }).join());
+  return hashOf(out.join(';') + list.length);
 }
 
 /** One shape -> one node, without children. Never throws. */
@@ -204,6 +225,22 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
     });
   }
   if (type === 'group') group(() => { if (typeof shape.isMask === 'function' && shape.isMask()) node.masked = true; });
+  if (needs.has('parts')) {
+    // FR-1.5: two gradients are alike only with the same stops
+    group(() => {
+      (Array.isArray(rawFills) ? rawFills : []).forEach((f, i) => {
+        const g = f?.fillColorGradient;
+        if (g && node.fills[i]) node.fills[i].grad = [g.type, ...Array.from(g.stops ?? [], (s) => [s.color, s.opacity, s.offset])];
+      });
+    });
+    if (type === 'path' || type === 'boolean' || type === 'svg-raw') group(() => { node.pathSig = pathSigOf(get, node.x, node.y); });
+    if (type === 'group' || type === 'board') {
+      group(() => {
+        if (get('blocked', false) === true) node.locked = true;
+        if (get('flipX', false) === true || get('flipY', false) === true) node.flipped = true;
+      });
+    }
+  }
   if (needs.has('radius')) group(() => { node.borderRadius = orNull(num(get('borderRadius', NaN))); });
   edges();
   if (needs.has('tokens') && type !== 'group') {
@@ -441,6 +478,7 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
     if (needs.has('reuse')) {
       try { reuse.localLibraryId = pp.library.local.id ?? null; } catch { reuse.localLibraryId = null; }
       try { reuse.colourTokens = colourTokens(pp); } catch { reuse.colourTokens = []; }
+      reuse.detached = openDetaches(page.id);
       if (libraries) {
         try { reuse.libraries = connectedLibraries().slice(0, MAX_LIBRARIES).map(libraryColoursOf); } catch { reuse.libraries = []; }
       }

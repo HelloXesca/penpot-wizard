@@ -33,18 +33,22 @@ import {
   goToNode,
   loadFileTree,
   refreshFileTree,
+  setFileTreeReuse,
   setFileTreeView,
   shownFileTree,
   toggleFileTreeFlagsOnly,
   toggleNode,
 } from '@/stores/fileTreeStore';
 import { $fileTreeThumbs, cropPlanOf, dropThumbnails, setVisibleThumbRows } from '@/stores/fileTreeThumbsStore';
+import { $beautyLint, $beautyView } from '@/stores/beautyLintStore';
+import { isReuseRule } from '@/utils/beautyRulesInfo';
 import { observeVisibleRows } from '@/utils/rowVisibility';
 import { THUMB_PX, previewSize, thumbSlotKind } from '@/utils/thumbnailQueue';
 import { cropLayout, fitSize, rowThumb } from '@/utils/thumbnailCrop';
 import { boxOf } from '@/utils/surfaceTree';
 import { notShownText, readAgoLabel, truncatedNote, visibleRows } from '@/utils/fileTree';
-import { flagsLabel, iconKind, roleLabel, rowFlags, stackedLabel, summaryParts, surfaceTruncatedNote } from '@/utils/surfaceTree';
+import { flagsLabel, iconKind, roleLabel, rowFlags, stackedLabel, summaryParts, surfaceTruncatedNote, heldFlags } from '@/utils/surfaceTree';
+import ReuseSection from './ReuseSection';
 import styles from './FileTreePanel.module.css';
 
 const KIND_ICON = {
@@ -283,7 +287,24 @@ function FileTreePanel({ isOpen, onClose }) {
 
   const plan = tree && view === 'surface' ? cropPlanOf(tree) : null;
   const cropScreenOf = (id) => plan?.screenOfRow.get(id) ?? null;
-  const shown = shownFileTree(tree, view, flagsOnly);
+  // SRS-26 FR-4.1, FR-4.9: what Page check lists of the Reuse rules flags its rows
+  const lintView = useStore($beautyView);
+  const lintScope = useStore($beautyLint).result?.scope ?? null;
+  const lintPage = lintScope?.pageId ?? null;
+  const checked = useMemo(
+    () => (lintPage
+      ? { pageId: lintPage, findings: [...lintView.warnings, ...lintView.hints].filter((f) => isReuseRule(f.rule)) }
+      : null),
+    [lintView, lintPage],
+  );
+  // the flags of the last check of the page stay while a selection is checked; adjusted while rendering
+  const [held, setHeld] = useState({ of: null, reuse: null });
+  if (held.of !== checked) {
+    setHeld({ of: checked, reuse: checked && lintScope.kind === 'selection' ? heldFlags(held.reuse, checked, lintScope.shapeIds) : checked });
+  }
+  const { reuse } = held;
+  useEffect(() => setFileTreeReuse(reuse), [reuse]);
+  const shown = shownFileTree(tree, view, flagsOnly, reuse);
   const shownTree = shown.tree;
   const rows = useMemo(() => (shownTree ? visibleRows(shownTree, expanded) : []), [shownTree, expanded]);
   const focusId = rows.some((r) => r.id === focusedId)
@@ -516,6 +537,7 @@ function FileTreePanel({ isOpen, onClose }) {
               No flagged layers. Turn off Flags only to see every layer.
             </p>
           )}
+          <ReuseSection />
           {tree && !noFlagged && (
             <ul role="tree" aria-label="Pages and layers" className={styles.tree} onKeyDown={onKeyDown} onBlur={() => setPreview(null)}>
               {shownTree.pages.map((page) => (

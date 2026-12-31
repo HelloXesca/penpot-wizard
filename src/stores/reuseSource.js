@@ -3,6 +3,12 @@ import { $projectIndex, projectIndex, privacyShown } from '@/stores/projectIndex
 import { projectSearchOn } from '@/projectSearch/switch';
 import { WORDS } from '@/projectSearch/status';
 
+/** Reads which libraries are connected again: Penpot says nothing when the user connects or disconnects one. */
+export const refreshLibraryLists = () => projectIndex.refreshLists();
+
+/** SRS-26 FR-4.6: the index reads the connected libraries again. */
+export const recheckLibraries = () => projectIndex.recheckLibraries();
+
 /** The index as reuseAssets takes it, or null when the lint read must give the libraries itself. */
 export function indexForReuse() {
   if (!projectSearchOn() || !privacyShown()) return null;
@@ -25,6 +31,7 @@ export function indexForReuse() {
 // Check again, a fix that found its asset changed, or another file. A library connected meanwhile is seen then.
 let libraries = null;
 let generation = 0; // a read under way when the libraries were forgotten is of the old file
+export const keptLibraries = () => libraries ?? [];
 export const forgetLibraries = () => { libraries = null; generation += 1; };
 
 /** What the lint client needs to compare with: the index, or the libraries kept from a read, or a new read. */

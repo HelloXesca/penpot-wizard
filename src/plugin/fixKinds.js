@@ -2,6 +2,7 @@
 // `target` ('layer' or 'asset') and `check(pp, payload)` -> { args } or { reason }.
 import { sameValue } from './checkedWrite';
 import { findLibraryColor } from './drawHandlers/helpers';
+import { replaceWithComponent } from './replaceKind';
 
 const OPACITY_EPS = 0.01 + 1e-9;
 const LISTS = {
@@ -84,7 +85,7 @@ const linkColour = {
   hold: false,
 };
 
-export const FIX_KINDS = { 'link-colour': linkColour };
+export const FIX_KINDS = { 'link-colour': linkColour, 'replace-with-component': replaceWithComponent };
 
 /** For tests and SRS-25. */
 export const registerFixKind = (name, kind) => {

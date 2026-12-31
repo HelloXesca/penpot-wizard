@@ -5,6 +5,8 @@ import { lintDesign } from '@/plugin/beautyLint'
 import { page, rect, solid } from '@/plugin/__tests__/beautyFixtures'
 import { diffForLog } from '@/stores/beautyLog'
 import { INDEX_LINT_MS, watchReuseIndex } from '@/stores/reuseSource'
+import { configureMains, readMains } from '@/stores/reuseMainsStore'
+import { projectIndex } from '@/stores/projectIndexStore'
 import { groupIgnoreKey } from '@/utils/reuseIgnore'
 
 const store = await import('@/stores/beautyLintStore')
@@ -41,6 +43,26 @@ describe('SRS-26 libraries without the index', () => {
     expect(asked).toEqual([true, false])
     await store.checkAgain({ freshLibraries: true })
     expect(asked).toEqual([true, false, true])
+  })
+
+  it('AC-10 (FR-4.6): Check again reads the lists of connected libraries before it checks, a plain check does not', async () => {
+    const order = []
+    const spy = vi.spyOn(projectIndex, 'refreshLists').mockImplementation(async () => { order.push(`lists:${asked.length}`) })
+    await store.checkAgain()
+    expect(order).toEqual([])
+    await store.checkAgain({ freshLibraries: true })
+    expect(order).toEqual(['lists:1'])
+    expect(asked).toHaveLength(2)
+    spy.mockRestore()
+  })
+
+  it('AC-10 (FR-4.6): Check again reads the components of a library that only the check itself found', async () => {
+    const read = []
+    configureMains({ send: async (type, p) => { read.push(p.libraryId); return { success: true, payload: { items: [], next: null, total: 0, capped: false } } }, done: () => {}, isTurn: () => false })
+    await readMains({ localId: 'this' })
+    expect(read).toEqual([null])
+    await store.checkAgain({ freshLibraries: true })
+    await vi.waitFor(() => expect(read).toContain('acme'))
   })
 
   it('NFR-1: the baseline of a turn does not read them', async () => {
@@ -125,5 +147,19 @@ describe('SRS-26 libraries of another file', () => {
     reuseDeps().keep([])
     expect(reuseDeps().needsLibraries).toBe(false)
     forgetLibraries()
+  })
+})
+
+describe('SRS-26 FR-4.6 Check again with project search on', () => {
+  beforeEach(() => { store.__resetBeautyLint(); setOld(settings) })
+  afterEach(() => { store.__resetBeautyLint(); vi.restoreAllMocks() })
+
+  it('AC-10: reads the lists, then the libraries of the index, then checks', async () => {
+    const order = []
+    vi.spyOn(projectIndex, 'refreshLists').mockImplementation(async () => { order.push('lists') })
+    vi.spyOn(projectIndex, 'recheckLibraries').mockImplementation(async () => { order.push('libraries') })
+    store.__setBeautyTransport(async () => { order.push('lint'); return { success: false, payload: {} } })
+    await store.checkAgain({ freshLibraries: true })
+    expect(order).toEqual(['lists', 'libraries', 'lint'])
   })
 })

@@ -108,12 +108,70 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
       await expect.poll(() => get('/', `localhost:${port}`).catch(() => 0), { timeout: 4000 }).toBe(200)
       expect(await get('/data', `localhost:${port}`)).toBe(200)
       expect(await get('/logs', `localhost:${port}`)).toBe(200)
+      expect(await get('/off', `localhost:${port}`)).toBe(200)
+      expect(await get('/off-data', `localhost:${port}`)).toBe(200)
+      expect(await get('/done', `localhost:${port}`)).toBe(200)
+      expect(await get('/done-data', `localhost:${port}`)).toBe(200)
+      expect(await get('/off-data', 'evil.example')).toBe(403)
+      expect(await get('/shots/../progress.json', `localhost:${port}`)).toBe(404)
       expect(await get('/progress.json', `localhost:${port}`)).toBe(404)
       expect(await get('/logs', 'evil.example')).toBe(403)
       expect(readFileSync(join(DIR, 'server.py'), 'utf8')).toContain("('127.0.0.1',PORT)")
     } finally {
       server.kill()
     }
+  })
+
+  it('lists every part that is off, with its explanation if there is one', () => {
+    py('update.py', '0.1', 'switched-off', '--note', 'Known fault')
+    const list = () => JSON.parse(py('-c', 'import json,off;print(json.dumps(off.collect()))'))
+    expect(list()).toMatchObject([{ id: '0.1', status: 'switched-off', note: 'Known fault' }])
+    writeFileSync(join(state, 'off.json'), JSON.stringify({ 0.1: { title: 'Faster', status: 'merged' }, 9.9: { title: 'Unknown' } }))
+    expect(list()).toMatchObject([{ id: '0.1', title: 'Faster', status: 'switched-off' }])
+    py('update.py', '0.1', 'merged')
+    expect(list()).toEqual([])
+  })
+
+  it('lists every finished part, with its text if there is one', () => {
+    const list = () => JSON.parse(py('-c', 'import json,off;print(json.dumps(off.finished()))'))
+    expect(list()).toMatchObject({ groups: [], parts: [] })
+    py('update.py', '0.1', 'merged', '--note', 'Ready')
+    writeFileSync(join(state, 'done.json'), JSON.stringify({ groups: [{ id: 'new' }], parts: { 0.1: { title: 'Search', group: 'new' }, 9.9: { title: 'Unknown' } } }))
+    expect(list()).toMatchObject({ groups: [{ id: 'new' }], parts: [{ id: '0.1', title: 'Search', group: 'new', note: 'Ready' }] })
+    py('update.py', '0.1', 'switched-off')
+    expect(list().parts).toEqual([])
+  })
+
+  it('names finished parts without a text, until a valid text is saved', () => {
+    const file = join(state, 'text.json')
+    const save = (text) => {
+      writeFileSync(file, JSON.stringify(text))
+      return spawnSync('python3', ['update.py', '0.1', '--text', file], { cwd: DIR, env: env(), encoding: 'utf8' })
+    }
+    writeFileSync(join(state, 'done.json'), JSON.stringify({ groups: [{ id: 'new' }], parts: { 9.9: { title: 'Other' } } }))
+    const text = { title: 'Search', group: 'new', result: 'Finds things' }
+    expect(save(text).stderr).toContain('not finished')
+    expect(py('update.py', '0.1', 'merged')).toContain('Not described yet: 0.1')
+    expect(py('status.py')).toContain('not described on /done or /off: 0.1')
+    const before = readFileSync(join(state, 'done.json'), 'utf8')
+    for (const wrong of [{ ...text, result: '' }, { ...text, group: 'x' }, { ...text, pictures: [{ image: 'none.png' }] }, []]) expect(save(wrong).status).not.toBe(0)
+    expect(readFileSync(join(state, 'done.json'), 'utf8')).toBe(before)
+    expect(save(text).stdout).not.toContain('Not described')
+    expect(JSON.parse(readFileSync(join(state, 'done.json'), 'utf8')).parts).toEqual({ 9.9: { title: 'Other' }, 0.1: text })
+    expect(py('update.py', '0.1', 'switched-off')).toContain('Not described yet: 0.1')
+    expect(save({ title: 'Search', why: 'Slow' }).stdout).not.toContain('Not described')
+  })
+
+  it('serves only pictures that an explanation names, from the picture folder', () => {
+    mkdirSync(join(state, 'shots'))
+    for (const n of ['shots/a.png', 'shots/b.png', 'secret.png', 'shots/c.txt']) writeFileSync(join(state, n), n)
+    writeFileSync(join(state, 'off.json'), JSON.stringify({ 0.1: { pictures: [{ before: 'a.png' }, { image: '../secret.png' }, { image: 'c.txt' }] } }))
+    const get = (n) => spawnSync('python3', ['-c', 'import sys,off;print(off.picture(sys.argv[1]).decode())', n], { cwd: DIR, env: env(), encoding: 'utf8' })
+    expect(get('a.png').stdout.trim()).toBe('shots/a.png')
+    writeFileSync(join(state, 'done.json'), JSON.stringify({ parts: { 0.1: { pictures: [{ image: 'd.png' }] } } }))
+    writeFileSync(join(state, 'shots/d.png'), 'd')
+    expect(get('d.png').stdout.trim()).toBe('d')
+    for (const n of ['b.png', '../secret.png', 'c.txt', 'missing.png']) expect(get(n).status).not.toBe(0)
   })
 
   it.each([['Orchestrate stages 0 and 1', 'orchestrator'], ['Plan part 1.1', 'plan'], ['Code part 1.2', 'code'], ['Fix review findings', 'code'], ['Review the test build', 'review'], ['Trial U-3 in Penpot', 'trial'], ['Test SRS-24 in Penpot', 'test'], ['List open Penpot checks', 'test'], ['Look around', 'other']])('puts "%s" in the %s block', (name, role) => {
