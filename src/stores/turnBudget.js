@@ -15,11 +15,17 @@ export const GUARDRAIL_PICTURES_TURN = 3; // tool blocks during the turn: at mos
 
 let used = { delegations: 0, scripts: 0, lookAts: 0, judgeRuns: 0, guardrailPictures: 0, guardrailPicturesEnd: 0 };
 
+// SRS-20 FR-7.7: a guardrail picture of this user message ran out of time, so no other one is tried
+let pictureSlow = false;
+export const markPictureSlow = () => { pictureSlow = true; };
+export const isPictureSlow = () => pictureSlow;
+
 /**
  * Called when a turn starts. `keepLookAts` (the name is kept) means the turn belongs to the same
  * user message (the review turn, SRS-15 A-10): look-at pictures and judge runs (SRS-16) carry over.
  */
 export const resetTurnBudget = ({ keepLookAts = false } = {}) => {
+  if (!keepLookAts) pictureSlow = false;
   used = {
     delegations: 0,
     scripts: 0,
