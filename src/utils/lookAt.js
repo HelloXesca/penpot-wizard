@@ -443,6 +443,18 @@ export function lintContext(tree, cells) {
 
 const sideWord = (c) => ['left', 'top', 'right', 'bottom'].filter((s) => c[s] > 0.5);
 
+/** Marks of the same spot are set side by side, so that each number can be read; at the right edge, one row down. */
+const MARK = 18;
+function freeSpot(ops, x, y, width) {
+  const taken = (at) => ops.some((o) => o.op === 'marker' && Math.abs(o.x - at.x) < MARK && Math.abs(o.y - at.y) < MARK);
+  const at = { x, y };
+  while (taken(at)) {
+    at.x += MARK;
+    if (at.x > width - MARK) { at.x = x; at.y += MARK; }
+  }
+  return at;
+}
+
 /** Notes about what was done and why, shared by the picture's plan and the text part. */
 export function cellNotes(cell) {
   const notes = [];
@@ -553,7 +565,7 @@ export function planCell(cell, { overlays = [], colours = OVERLAY_PALETTE, origi
       for (const s of [...f.shapes, ...(f.container ? [f.container] : [])].slice(0, 3)) {
         if (!s.box || !(s.box.x < crop.x + crop.width && s.box.x + s.box.width > crop.x && s.box.y < crop.y + crop.height && s.box.y + s.box.height > crop.y)) continue;
         const m = map(s.box);
-        ops.push({ op: 'marker', x: clamp(m.x, 0, width), y: clamp(m.y, 0, height), n: f.n, colour: first });
+        ops.push({ op: 'marker', ...freeSpot(ops, clamp(m.x, 0, width), clamp(m.y, 0, height), width), n: f.n, colour: first });
         break;
       }
     }

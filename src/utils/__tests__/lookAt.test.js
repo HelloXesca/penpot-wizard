@@ -302,6 +302,15 @@ describe('SRS-15 AC-22 draw plan (FR-24.4 to FR-24.6, FR-24.11)', () => {
     expect(planCell(c, { overlays: ['findings'], colours, origin: origin(c), findings, findingKeys: ['zzz'] }).ops).toEqual([]);
   });
 
+  it('SRS-15 AC-22 the marks of one spot are side by side', () => {
+    const c = mk();
+    const findings = [1, 2, 3].map((n) => ({ n, key: 'k1', shapes: [{ id: 'lbl', box: lbl.box }] }));
+    const found = planCell(c, { overlays: ['findings'], colours, origin: origin(c), findings });
+    const marks = found.ops.filter((o) => o.op === 'marker');
+    expect(marks.map((m) => m.y)).toEqual([marks[0].y, marks[0].y, marks[0].y]);
+    expect(marks.map((m) => m.x - marks[0].x)).toEqual([0, 18, 36]);
+  });
+
   it('SRS-15 AC-22 an unexplained export size turns the overlays off, even the outline, and says so', () => {
     const c = mk({}, 'unit');
     const p = planCell(c, { overlays: ['bounds', 'gaps'], colours, origin: { x: 0, y: 0, exact: false, how: 'guess' } });
