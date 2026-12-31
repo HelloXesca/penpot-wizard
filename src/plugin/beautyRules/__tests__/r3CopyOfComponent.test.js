@@ -63,3 +63,21 @@ describe('SRS-26 R-3', () => {
     expect(key(card('a', 16, 16))).not.toBe(key(card('a', 16, 16, { w: 121 })))
   })
 })
+
+describe('SRS-26 R-3 button', () => {
+  it('AC-12 (FR-3.2): the finding replaces that one layer, with a preview', () => {
+    const [f] = r3([card('a', 16, 16)])
+    expect(f.action).toMatchObject({
+      kind: 'replace-with-component', label: 'Replace with Card / Product', targets: [{ type: 'layer', id: 'a' }], lossless: false, unavailable: null,
+    })
+  })
+
+  it('AC-12 (FR-5.3): a locked, rotated or flipped part and a part in a grid have the reason and no button', () => {
+    const why = (extra) => r3([card('a', 16, 16, { extra })])[0].action.unavailable
+    expect(why({ locked: true })).toBe('This part is locked.')
+    expect(why({ flipped: true })).toBe('This part is rotated or flipped.')
+    expect(why({ rotation: 10 })).toBe('This part is rotated or flipped.')
+    const grid = board('g', 0, 0, 300, 300, [card('a', 16, 16)], { layout: 'grid' })
+    expect(r3([grid])[0].action.unavailable).toMatch(/grid layout/)
+  })
+})

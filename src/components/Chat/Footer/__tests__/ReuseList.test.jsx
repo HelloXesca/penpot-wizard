@@ -249,3 +249,46 @@ describe('SRS-26 fix buttons in Page check', () => {
     expect(cards()).toHaveLength(2)
   })
 })
+
+describe('SRS-26 replace buttons in Page check', () => {
+  const component = { type: 'component', id: 'k', libraryId: 'acme', libraryName: 'Acme DS', name: 'Card' }
+  const R3 = (over = {}) => F('r3', {
+    rule: 'R-3', asset: component, shapes: [{ id: 's', name: 'Card 3' }],
+    action: actionFor('replace-with-component', { targets: [{ type: 'layer', id: 's' }], expects: [[]], pageId: 'p', asset: component, lossless: false, ...over }),
+  })
+  let answer
+  beforeEach(() => {
+    fix.$fix.set({ running: null, preview: null, result: null })
+    store.__setBeautyTransport((type) => answer(type))
+  })
+  const card = () => container.querySelector('[data-testid="beauty-finding"]')
+
+  it('AC-12: a part with a reason has no replace button, shows the reason and offers Ask the agent', () => {
+    render()
+    setLint([R3({ unavailable: UNAVAILABLE.pointedAt })], { rules: ['R-3'] })
+    expect(card().textContent).toContain(UNAVAILABLE.pointedAt)
+    expect(byText('Replace with Card')).toBeUndefined()
+    expect(byText('Ask the agent')).toBeDefined()
+  })
+
+  it('AC-12: a preview that finds the part blocked shows the reason and Ask the agent in place of the button', async () => {
+    answer = async () => ({ success: true, payload: { fixed: ['s'], skipped: [], failed: [], seen: [{ name: 'Card 3', blocked: 'locked', mixed: [] }] } })
+    render()
+    setLint([R3()], { rules: ['R-3'] })
+    click(byText('Replace with Card'))
+    await settle()
+    const preview = container.querySelector('[data-testid="fix-preview"]')
+    expect(preview.textContent).toContain(UNAVAILABLE.locked)
+    expect([...preview.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Ask the agent', 'Cancel'])
+  })
+
+  it('NFR-2: the button says "Replacing…" while it runs', async () => {
+    answer = () => new Promise(() => {})
+    render()
+    setLint([R3()], { rules: ['R-3'] })
+    act(() => { fix.$fix.set({ running: null, preview: null, result: null }) })
+    fix.runFix(R3().action, { fromPreview: true })
+    await settle()
+    expect(card().textContent).toContain('Replacing…')
+  })
+})

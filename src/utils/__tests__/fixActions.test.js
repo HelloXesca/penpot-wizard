@@ -126,3 +126,34 @@ describe('SRS-26 FR-3.1 a kind of its own words', () => {
     expect(resultText(a, { reason: 'asset-gone' })).toBe('Nothing was changed. Check again.')
   })
 })
+
+describe('SRS-26 the action of a replacement', () => {
+  const component = { type: 'component', id: 'k', libraryId: 'acme', libraryName: 'Acme DS', name: 'Card / Product' }
+  const one = (id, over = {}) => actionFor('replace-with-component', { targets: [{ type: 'layer', id }], expects: [[]], asset: component, lossless: false, ...over })
+  const finding = (id, over) => ({ rule: 'R-3', level: 'warning', asset: component, action: one(id, over) })
+
+  it('AC-5 (FR-3.11): 45 parts of one component give the first 20', () => {
+    const bulk = bulkAction(Array.from({ length: 45 }, (_, i) => finding(`l${i}`)))
+    expect(bulk.label).toBe('Replace the first 20 of 45')
+    expect(bulk.targets).toHaveLength(20)
+  })
+
+  it('AC-5: only the choices every part has are offered for all of them', () => {
+    const x = { ...component, id: 'x' }
+    const bulk = bulkAction([finding('a', { asset: { ...component, choices: [x] } }), finding('b')])
+    expect(bulk.asset.choices).toEqual([])
+  })
+
+  it('AC-11 (FR-3.13): the names start with Replace or Link and hold the layer and the component', () => {
+    expect(accessibleName(one('a'), { layerName: 'Card 3' })).toBe('Replace Card 3 with Card / Product (Acme DS)')
+    const back = one('a', { wording: 'link-back' })
+    expect(back.label).toBe('Link back to Card / Product')
+    expect(accessibleName(back, { layerName: 'Button' })).toBe('Link Button back to Card / Product (Acme DS)')
+    expect(bulkAction([finding('a', { wording: 'link-back' }), finding('b', { wording: 'link-back' })]).label).toBe('Link back all 2')
+  })
+
+  it('AC-2 (FR-3.10): the result says how many were replaced', () => {
+    expect(resultText(one('a'), { fixed: ['a'], skipped: ['b'], failed: [] })).toBe('Replaced 1 of 2 parts. 1 changed since the check, so it was left alone.')
+    expect(resultText(one('a'), { reason: 'page', fixed: [], skipped: [], failed: [], unknown: ['a'] })).toMatch(/not known/)
+  })
+})

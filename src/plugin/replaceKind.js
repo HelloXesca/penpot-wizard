@@ -64,7 +64,11 @@ export function handleReadPointed({ ids = [] }) {
 }
 
 /** FR-5.3: a part in a grid, locked, flipped or rotated is never replaced. */
-const blocked = (s) => !s.parent || s.parent.grid || s.blocked || s.flipX || s.flipY || (s.rotation ?? 0) % 360 !== 0;
+const blocked = (s) => {
+  if (s.parent?.grid) return 'grid';
+  if (s.blocked) return 'locked';
+  return !s.parent || s.flipX || s.flipY || (s.rotation ?? 0) % 360 !== 0 ? 'rotated' : null;
+};
 
 /** Layer by layer when the two are built alike, else by a layer name only one has on each side (R-5). */
 function carry(oldShape, copy) {
@@ -128,7 +132,8 @@ export const replaceWithComponent = {
         mainHash: print(main).all,
         parent: parent.flex ? 'flex' : parent.grid ? 'grid' : null,
         inMain,
-        blocked: !!blocked(shape),
+        name: String(shape.name),
+        blocked: blocked(shape),
         own: shape.interactions?.length ?? 0,
         inner: all.slice(1).filter((l) => l.interactions?.length).length,
         fx: all.filter((l) => l.shadows?.length || l.blur || l.exports?.length).length,

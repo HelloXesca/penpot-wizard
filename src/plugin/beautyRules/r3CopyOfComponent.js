@@ -2,7 +2,8 @@
 // mains, in the FR-1.4 order.
 import { mainIndex, matchKey, partSignature, strongMatch } from '../../utils/reuseParts';
 import { cleanName } from './shared';
-import { componentAsset, insideCopy, sizeKey, variantText } from './componentParts';
+import { actionFor } from '../../utils/fixActions';
+import { blockedReason, componentAsset, insideCopy, sizeKey, variantText } from './componentParts';
 
 /** FR-1.3: a main, and a layer inside one, is not compared with its own component nor with a sibling variant. */
 function ownComponents(info, mains) {
@@ -31,6 +32,11 @@ function run(ctx) {
     const asset = assets[0];
     const variant = variantText(found[0]);
     ctx.report({
+      action: actionFor('replace-with-component', {
+        targets: [{ type: 'layer', id: n.id }], pageId: ctx.options.reuse.pageId ?? null, expects: [[]], lossless: false,
+        asset: assets.length > 1 ? { ...asset, choices: assets.slice(1) } : asset,
+        unavailable: blockedReason(info),
+      }),
       rule: 'R-3', variant: `strong:${signature.shape}`, level: 'warning', shapes: [info], unitLevel: false,
       measured: { kind: 'component', componentId: asset.id },
       limit: 0,

@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { runLint } from '../beautyLintClient'
+import { ClientQueryType } from '../../types/types'
 import { dispatchClientQuery } from '../../plugin/dispatch'
 import { noteRollback, takeRollbackNotice, resetTurnState } from '../../plugin/api10/turnState'
 import { DEFAULT_RULE_IDS } from '../../plugin/beautyLint'
@@ -106,5 +107,25 @@ describe('SRS-15 FR-5.1: runLint passes on what was cut', () => {
     expect(r.dropped).toBeGreaterThan(0)
     expect(r.cut).toHaveLength(r.dropped)
     expect(r.cut[0]).toEqual({ rule: expect.any(String), level: expect.any(String), key: expect.any(String) })
+  })
+})
+
+describe('SRS-26 FR-5.3 a part something points at', () => {
+  it('AC-12: the check asks once who points at the candidates, and that finding has the reason', async () => {
+    const asked = []
+    const note = (id) => ({ id, componentId: 'k', libraryId: 'l', libraryName: 'Acme DS', name: 'Card' })
+    const node = (id, x) => ({ id, name: id, type: 'board', x, y: 0, width: 10, height: 10, fills: [], children: [] })
+    const reply = {
+      tree: { id: 'root', name: 'Page', type: 'board', isPage: true, x: 0, y: 0, width: 100, height: 100, fills: [], children: [node('a', 0), node('b', 20)] },
+      scope: { pageId: 'p' }, scopeLabel: 'Page', msRead: 0, detached: [note('a'), note('b')],
+    }
+    const send = async (type, payload) => {
+      if (type !== ClientQueryType.READ_POINTED) return { success: true, payload: reply }
+      asked.push(payload.ids)
+      return { success: true, payload: { ids: ['b'] } }
+    }
+    const { findings } = await runLint({ rules: ['R-5'] }, { send })
+    expect(asked).toEqual([['a', 'b']])
+    expect(findings.map((f) => [f.shapes[0].id, f.action.unavailable])).toEqual([['a', null], ['b', 'An interaction elsewhere on the page points at this part.']])
   })
 })

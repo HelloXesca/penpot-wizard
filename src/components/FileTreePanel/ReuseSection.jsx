@@ -1,9 +1,10 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useStore } from '@nanostores/react'
 import { ChevronDownIcon, ChevronRightIcon } from '@heroicons/react/24/outline'
 import { Section, IgnoredGroups, Collapsible } from '@/components/Chat/Footer/FindingSections'
 import { $beautyLint, $beautyView, $beautyPage, checkAgain } from '@/stores/beautyLintStore'
-import { $fix, clearFixResult } from '@/stores/fixStore'
+import { $fix, clearFixResult, onLayersChanged } from '@/stores/fixStore'
+import { refreshFileTree } from '@/stores/fileTreeStore'
 import { $reuseSectionOpen } from '@/stores/fileTreeStore'
 import { $guardrailsV2 } from '@/stores/settingsStore'
 import { retryIndex } from '@/stores/projectIndexStore'
@@ -45,6 +46,8 @@ function ReuseSection() {
   const hints = view.hints.filter((f) => isReuseRule(f.rule))
   // open at first when it has Warnings, and not closed by itself when the last one is fixed
   const [hadWarnings, setHadWarnings] = useState(false)
+  // a replacement changes the layers this panel lists
+  useEffect(() => onLayersChanged(refreshFileTree), [])
   if (warnings.length && !hadWarnings) setHadWarnings(true)
 
   if (isStandaloneMode || !wanted(v2)) return null

@@ -1,7 +1,8 @@
 // R-5 Detached by the agent (SRS-26 FR-1.2, FR-1.9). `ctx.options.reuse.detached`: the plugin's notes of this session.
 import { partSignature } from '../../utils/reuseParts';
+import { actionFor } from '../../utils/fixActions';
 import { safeName } from '../../utils/selectionContext';
-import { componentAsset, sizeKey } from './componentParts';
+import { blockedReason, componentAsset, sizeKey } from './componentParts';
 
 function run(ctx) {
   for (const note of ctx.options.reuse?.detached ?? []) {
@@ -10,6 +11,10 @@ function run(ctx) {
     const asset = componentAsset({ id: note.componentId, libraryId: note.libraryId, libraryName: note.libraryName, name: note.name });
     const signature = partSignature(info.node);
     ctx.report({
+      action: actionFor('replace-with-component', {
+        targets: [{ type: 'layer', id: info.node.id }], pageId: ctx.options.reuse.pageId ?? null, expects: [[]], lossless: false,
+        asset, unavailable: blockedReason(info), wording: 'link-back',
+      }),
       rule: 'R-5', variant: `detached:${signature?.shape ?? ''}`, level: 'hint', shapes: [info], unitLevel: false,
       measured: { kind: 'detached', componentId: safeName(note.componentId) },
       limit: 0,

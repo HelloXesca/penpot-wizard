@@ -1,5 +1,6 @@
 // SRS-26 FR-3: the fix action contract as the panel sees it: fields, labels, result and preview texts. Pure.
 import { assetLabel } from './reuseIgnore';
+import { replacePreview } from './replacePreview';
 
 /** D-4.2-5: the button of a stroke waits for the trial in Penpot (e2e step `link-stroke`). */
 export const STROKE_FIX = false;
@@ -20,8 +21,8 @@ export const unavailableFor = (assetType, property, strokeFix = STROKE_FIX) => {
   return property === 'stroke' && !strokeFix ? UNAVAILABLE.stroke : null;
 };
 
-/** FR-3.11: the most targets of one click. Replacements (20) come with part 6. */
-export const LIMITS = { 'link-colour': 100 };
+/** FR-3.11: the most targets of one click. */
+export const LIMITS = { 'link-colour': 100, 'replace-with-component': 20 };
 
 const UNDO = 'To undo, click the canvas and press Ctrl+Z (Cmd+Z on Mac).';
 
@@ -46,7 +47,35 @@ export const KIND_TEXTS = {
       lost: 'Nothing is lost',
     }),
   },
+  'replace-with-component': {
+    verb: 'Replace',
+    to: 'with',
+    progress: 'Replacing…',
+    legend: 'Replace with',
+    done: 'Replaced',
+    noun: ['part', 'parts'],
+    one: (a) => `Replace with ${a.name}`,
+    all: (n) => `Replace all ${n}`,
+    first: (m, n) => `Replace the first ${m} of ${n}`,
+    args: () => ({}),
+    preview: (action, asset, _read, seen) => replacePreview(action, asset, seen),
+    // R-5: the same change, said as going back
+    wordings: {
+      'link-back': {
+        verb: 'Link',
+        to: 'back to',
+        progress: 'Linking…',
+        done: 'Linked back',
+        one: (a) => `Link back to ${a.name}`,
+        all: (n) => `Link back all ${n}`,
+        first: (m, n) => `Link back the first ${m} of ${n}`,
+      },
+    },
+  },
 };
+
+/** The words of an action: those of its kind, changed by its wording when it has one. */
+export const textsOf = ({ kind, wording }) => ({ ...KIND_TEXTS[kind], ...KIND_TEXTS[kind].wordings?.[wording] });
 
 /** For SRS-25 and test kinds. */
 export const registerKindTexts = (kind, texts) => {
@@ -56,12 +85,13 @@ export const registerKindTexts = (kind, texts) => {
 const countOf = (kind, n) => `${n} ${KIND_TEXTS[kind].noun[n === 1 ? 0 : 1]}`;
 
 /** FR-3.2: the fields of a fix action. `expects` is parallel to `targets`. */
-export function actionFor(kind, { targets, pageId = null, asset = null, lossless, expects, unavailable = null, other = null, main = false, total }) {
+export function actionFor(kind, { targets, pageId = null, asset = null, lossless, expects, unavailable = null, other = null, main = false, total, wording }) {
   if (new Set(targets.map((t) => t.type)).size > 1) throw new Error('One fix never mixes target types');
   const count = total ?? targets.length;
+  const texts = textsOf({ kind, wording });
   return Object.freeze({
     kind,
-    label: count > 1 ? (count > targets.length ? KIND_TEXTS[kind].first(targets.length, count) : KIND_TEXTS[kind].all(count)) : KIND_TEXTS[kind].one(asset),
+    label: count > 1 ? (count > targets.length ? texts.first(targets.length, count) : texts.all(count)) : texts.one(asset),
     targets,
     pageId,
     asset,
@@ -71,6 +101,7 @@ export function actionFor(kind, { targets, pageId = null, asset = null, lossless
     ...(other ? { other } : {}),
     ...(main ? { main } : {}),
     ...(total ? { total } : {}),
+    ...(wording ? { wording } : {}),
   });
 }
 
@@ -105,11 +136,15 @@ export function bulkAction(findings) {
   const all = [...byId.values()];
   const limit = LIMITS[first.action.kind] ?? all.length;
   const taken = all.slice(0, limit);
+  const { asset, wording } = first.action;
+  // a choice is offered for several parts only when every one of them has it
+  const shared = asset?.choices?.filter((c) => usable.every((f) => f.action.asset.choices?.some((o) => assetKey(o) === assetKey(c))));
   return actionFor(first.action.kind, {
     targets: taken.map((x) => x.target),
     expects: taken.map((x) => x.expects),
     pageId: first.action.pageId,
-    asset: first.action.asset,
+    asset: shared ? { ...asset, choices: shared } : asset,
+    wording,
     lossless: taken.every((x) => x.lossless),
     main: taken.some((x) => x.main),
     ...(all.length > 1 ? { total: all.length } : {}),
@@ -121,7 +156,7 @@ export const needsPreview = (action) => !action.lossless || (action.asset?.choic
 
 /** FR-3.13: the name includes the layer, asset or count. The words are the kind's; a kind may have no asset. */
 export function accessibleName(action, { layerName } = {}) {
-  const { verb, to } = KIND_TEXTS[action.kind];
+  const { verb, to } = textsOf(action);
   let what = layerName || countOf(action.kind, action.targets.length);
   if (action.total) {
     what = action.total > action.targets.length
@@ -152,9 +187,10 @@ export function resultText(action, reply, names = {}) {
   if (reply.reason === 'lost') return LOST;
   if (reply.reason === 'asset-gone' && asset) return `Nothing was changed. ${asset.name} is no longer in ${asset.libraryName}.`;
   if (reply.reason === 'asset-changed') return DIFFERENT;
-  if (reply.reason) return refusalText(reply.reason, names);
+  // after a wait a reason can come with targets whose end is not known: those are said
+  if (reply.reason && !reply.unknown?.length) return refusalText(reply.reason, names);
   const { fixed = [], skipped = [], failed = [], unknown = [] } = reply;
-  const { done, noun } = KIND_TEXTS[action.kind];
+  const { done, noun } = textsOf(action);
   const total = fixed.length + skipped.length + failed.length + unknown.length;
   const unknownText = unknown.length ? `It is not known if the change was made to ${countOf(action.kind, unknown.length)}. Check again.` : '';
   const failedText = failed.length
@@ -170,11 +206,13 @@ export function resultText(action, reply, names = {}) {
 
 /** FR-3.4: the preview of a fresh CHECK_FIX reply, in the order it is shown. `choice` is the asset picked. */
 export function previewOf(action, check, choice = action.asset) {
+  // `check.preview`, `check.seen`: what the kind read now; what it says of count or effects wins
+  const read = KIND_TEXTS[action.kind].preview(action, choice, check.preview, check.seen);
   return {
-    // `check.preview`: what the kind read now (values, losses), when it gives any
-    ...KIND_TEXTS[action.kind].preview(action, choice, check.preview),
+    ...read,
     usable: check.fixed?.length ?? 0,
     count: countOf(action.kind, check.fixed?.length ?? 0),
     effects: action.main ? 'This is a main component, so its copies change too.' : null,
+    ...read,
   };
 }

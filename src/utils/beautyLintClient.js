@@ -3,11 +3,25 @@
 import { DEFAULT_RULE_IDS, RULE_IDS, lintDesign, neededFields } from '../plugin/beautyLint';
 import { ClientQueryType } from '../types/types';
 import { sendMessageToPlugin } from './pluginUtils';
+import { UNAVAILABLE } from './fixActions';
 import { reuseAssets } from './reuseAssets';
 import { groupIgnoreKey } from './reuseIgnore';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** FR-5.3: a part that an interaction elsewhere points at has no replace button. The lint tree has no interactions. */
+async function dropPointedAt({ findings }, send) {
+  const candidate = (f) => f.action?.kind === 'replace-with-component' && !f.action.unavailable;
+  const ids = findings.filter(candidate).map((f) => f.action.targets[0].id);
+  if (!ids.length) return;
+  // a failed read leaves the button: its preview asks again
+  const res = await send(ClientQueryType.READ_POINTED, { ids, fromPanel: true }).catch(() => null);
+  const pointed = new Set(res?.success ? res.payload?.ids : []);
+  for (const f of findings) {
+    if (candidate(f) && pointed.has(f.action.targets[0].id)) f.action = Object.freeze({ ...f.action, unavailable: UNAVAILABLE.pointedAt });
+  }
+}
 
 /**
  * @param {{ requestId?: string, shapeIds?: string[], rules?: string[], scope?: string, present?: string[], readBudgetMs?: number, row?: boolean, withTree?: boolean }} request
@@ -45,6 +59,7 @@ export async function runLint(request = {}, { send = sendMessageToPlugin, option
     ...(assets ? { freeReuse: (f) => !!f.asset && !!hidden[groupIgnoreKey({ rule: f.rule, level: f.level, asset: f.asset, pageId })] } : {}),
   });
   const msRules = Date.now() - t0;
+  if (parts || ruleIds.includes('R-5')) await dropPointedAt(result, send);
   const warnings = result.findings.filter((f) => f.level === 'warning').length;
   const hints = result.findings.length - warnings;
   return {
