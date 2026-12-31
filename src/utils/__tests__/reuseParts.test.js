@@ -51,3 +51,10 @@ describe('SRS-26 part signatures', () => {
     expect(index.get(matchKey(signature)).map((m) => m.id)).toEqual(['own', 'lib'])
   })
 })
+
+describe('SRS-26 FR-1.5 gradients', () => {
+  it('AC-7: parts with other gradient stops are not alike', () => {
+    const node = (color) => ({ type: 'board', width: 10, height: 10, fills: [{ kind: 'gradient', grad: ['linear', [color]] }], children: [{ type: 'rectangle', fills: [] }] })
+    expect(strongMatch(partSignature(node('#000000')), partSignature(node('#ff0000')))).toBe(false)
+  })
+})

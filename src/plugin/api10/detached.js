@@ -24,4 +24,13 @@ export function noteDetach(shape) {
 
 export const forgetDetach = (id) => notes.delete(id);
 export const detachedOn = (pageId) => [...notes.values()].filter((n) => n.pageId === pageId);
+/** The notes for a check. A layer that is an instance again, as after an undo, loses its note. */
+export function openDetaches(pageId) {
+  return detachedOn(pageId).filter(({ id }) => {
+    const back = pp().currentPage.getShapeById(id)?.isComponentInstance?.();
+    if (back) notes.delete(id);
+    return !back;
+  });
+}
+
 export const __resetDetached = () => notes.clear();

@@ -1,5 +1,6 @@
 // SRS-26 R-5 "Detached by the agent".
 import { describe, it, expect } from 'vitest'
+import { board } from '../../__tests__/beautyFixtures'
 import { card, of, run } from '../../__tests__/beautyParts35'
 
 const note = (id) => ({ id, componentId: 'comp', libraryId: 'acme', libraryName: 'Acme DS', name: 'Button / Primary' })
@@ -30,5 +31,12 @@ describe('SRS-26 R-5', () => {
     const r = run([card('a', 16, 16)])
     expect(of(r, 'R-5')).toEqual([])
     expect(of(r, 'R-3')).toHaveLength(1)
+  })
+})
+
+describe('SRS-26 R-5 inside a copy', () => {
+  it('AC-9: a noted layer inside a copy of a component is not reported', () => {
+    const inCopy = board('outer', 0, 0, 300, 300, [card('a', 16, 16)], { component: 'copy' })
+    expect(of(run([inCopy], { detached }), 'R-5')).toEqual([])
   })
 })

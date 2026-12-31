@@ -4,10 +4,18 @@ import { fail, ok, pp as penpotNow } from './api10/common';
 import { liveComponent } from './api10/components';
 import { hashOf, readNode, withNaturalOrder } from './beautyTree';
 import { readMain } from './reuseMains';
-import { placeInParent, removeCreated } from './utils';
+import { removeCreated } from './utils';
 
 const NEED = ['strokes', 'radius', 'parts'];
-const CHILD = ['absolute', 'horizontalSizing', 'verticalSizing', 'alignSelf', 'zIndex'];
+// one list for the writes and the read-back: how a part sits in a flex board
+const CHILD = ['absolute', 'horizontalSizing', 'verticalSizing', 'alignSelf', 'zIndex', 'marginType', 'horizontalMargin',
+  'verticalMargin', 'topMargin', 'rightMargin', 'bottomMargin', 'leftMargin', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
+const TEXT = ['fontId', 'fontFamily', 'fontVariantId', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing',
+  'textTransform', 'textDecoration', 'direction', 'align', 'verticalAlign', 'growType'];
+const LOOKS = { opacity: ['opacity'], 'blend mode': ['blendMode'], 'text style': TEXT, constraints: ['constraintsHorizontal', 'constraintsVertical'] };
+// what the lint read does not hold, and the user can edit after the preview
+const MORE = [...Object.values(LOOKS).flat(), 'shadows', 'blur', 'exports', 'fills', 'strokes', 'hidden', 'flipX', 'flipY',
+  'rotation', 'borderRadiusTopLeft', 'borderRadiusTopRight', 'borderRadiusBottomRight', 'borderRadiusBottomLeft', 'clipContent', 'tokens'];
 
 const layers = (s) => [s, ...Array.from(s.children ?? []).flatMap(layers)];
 const inside = (s, id) => {
@@ -15,16 +23,21 @@ const inside = (s, id) => {
   return false;
 };
 const build = (list) => list.map((l) => l.type + (l.children?.length ?? 0)).join();
+const values = (layer, keys) => JSON.stringify(keys.map((k) => layer[k]));
+const childOf = (s) => JSON.stringify(CHILD.map((k) => s.layoutChild?.[k]));
+const pictures = (l) => (Array.isArray(l.fills) && l.fills.some((f) => f.fillImage) ? JSON.stringify(l.fills) : null);
+const act = ({ trigger, delay, action: a = {} }) => JSON.stringify([trigger, delay, a.type, a.destination?.id, a.url, a.animation,
+  a.preserveScrollPosition, a.position, a.manualPositionLocation, a.relativeTo?.id, a.closeWhenClickOutside, a.addBackgroundOverlay, a.board?.id]);
 
 /** What the click compares: everything but the boxes, and the boxes. A layout moves boxes by itself. */
 function print(shape) {
   const all = layers(shape).map((l) => {
     const { x, y, width, height, children, ...node } = readNode(l, { need: NEED });
-    return [node, l.characters, l.interactions?.length];
+    return [node, l.characters, values(l, MORE), Array.from(l.interactions ?? [], act)];
   });
   const boxes = layers(shape).map((l, i) => [i ? l.x - shape.x : l.x, i ? l.y - shape.y : l.y, l.width, l.height].map(Math.round));
   return {
-    all: hashOf(JSON.stringify([all, shape.parent.id, CHILD.map((k) => shape.layoutChild?.[k])])),
+    all: hashOf(JSON.stringify([all, shape.parent.id, childOf(shape)])),
     geo: hashOf(JSON.stringify(boxes)),
   };
 }
@@ -38,7 +51,7 @@ const mainOf = (component) => {
 };
 
 /** The ids of `parts` that an interaction or a flow outside them points at: replacing them would change other layers. */
-export function pointedAt(pp, parts) {
+export function pointedAt(pp, parts, shapes = pp.currentPage.findShapes()) {
   const owner = new Map();
   for (const part of parts) for (const l of layers(part)) if (l.type === 'board') owner.set(l.id, part.id);
   const out = new Set();
@@ -47,17 +60,25 @@ export function pointedAt(pp, parts) {
     const id = owner.get(boardId);
     if (id && !(from && inside(from, id))) out.add(id);
   };
-  for (const s of pp.currentPage.findShapes()) for (const i of s.interactions ?? []) note(i.action?.destination?.id, s);
+  for (const s of shapes) for (const i of s.interactions ?? []) note(i.action?.destination?.id, s);
   for (const flow of pp.currentPage.flows ?? []) note(flow.startingBoard?.id);
   return out;
 }
 
-/** READ_POINTED: the panel asks once after a check which of its candidates have no button for this (FR-5.3). */
-export function handleReadPointed({ ids = [] }) {
+const STEP = 300;
+let scan = null; // the page's layers, kept between the steps
+
+/** READ_POINTED: asked after a check, which of its candidates have no button for this (FR-5.3). A step per message. */
+export function handleReadPointed({ ids = [], from = 0 }) {
   const pp = penpotNow();
   try {
-    const parts = ids.map((id) => pp.currentPage.getShapeById(id)).filter(Boolean);
-    return ok('Pointed', { ids: [...pointedAt(pp, parts)] });
+    const page = pp.currentPage;
+    if (!from || scan?.page !== page.id) scan = { page: page.id, shapes: Array.from(page.findShapes()) };
+    const parts = ids.map((id) => page.getShapeById(id)).filter(Boolean);
+    const found = [...pointedAt(pp, parts, scan.shapes.slice(from, from + STEP))];
+    const next = from + STEP < scan.shapes.length ? from + STEP : null;
+    if (next === null) scan = null;
+    return ok('Pointed', { ids: found, next });
   } catch (e) {
     return fail(String(e?.message ?? e));
   }
@@ -71,46 +92,75 @@ const blocked = (s) => {
   return !s.parent || s.flipX || s.flipY || (s.rotation ?? 0) % 360 !== 0 ? 'rotated' : null;
 };
 
-/** Layer by layer when the two are built alike, else by a layer name only one has on each side (R-5). */
-function carry(oldShape, copy) {
+/** Each layer of the part with its match: layer by layer when the two are built alike, else by a name only one has. */
+function pairs(oldShape, other) {
   const from = layers(oldShape);
-  const to = layers(copy);
+  const to = layers(other);
   const only = (list, name) => {
     const hits = list.filter((l) => l.name === name);
     return hits.length === 1 ? hits[0] : null;
   };
   const alike = build(from) === build(to);
+  return from.map((o, i) => [o, alike ? to[i] : (only(from, o.name) && only(to, o.name)) || (i ? null : to[0])]);
+}
+
+/** What has no match in the main, and which settings of the matched layers are not those of the main (FR-3.4). */
+function differences(shape, main) {
+  const unmatched = { texts: [], pictures: [], layers: [] };
+  const settings = [];
+  for (const [o, n] of pairs(shape, main)) {
+    if (o.type === 'text' && n?.type !== 'text') unmatched.texts.push(String(o.characters));
+    else if (!n) (pictures(o) ? unmatched.pictures : unmatched.layers).push(String(o.name));
+    if (n) for (const [what, keys] of Object.entries(LOOKS)) if (values(o, keys) !== values(n, keys)) settings.push(`${what} of "${o.name}"`);
+  }
+  return { unmatched, settings, hidden: layers(shape).filter((l) => l.hidden).map((l) => String(l.name)) };
+}
+
+/** Writes the texts and pictures of the part into the instance; returns what to read back. */
+function carry(oldShape, copy) {
   const texts = [];
-  from.forEach((o, i) => {
-    const n = alike ? to[i] : o.type === 'text' && only(from, o.name) && only(to, o.name);
-    if (!n) return;
-    if (o.type === 'text' && n.type === 'text') {
+  const images = [];
+  for (const [o, n] of pairs(oldShape, copy)) {
+    if (!n) continue;
+    if (o.type === 'text') {
+      if (n.type !== 'text') continue;
       n.characters = o.characters;
       texts.push([n.id, o.characters]);
-    } else if (Array.isArray(o.fills) && o.fills.some((f) => f.fillImage)) n.fills = o.fills;
-  });
-  return texts;
+    } else if (pictures(o)) {
+      n.fills = o.fills;
+      images.push([n.id, pictures(o)]);
+    }
+  }
+  return { texts, images };
+}
+
+/** FR-3.9: the instance holds what the part is about to take away with it. */
+function holds(pp, old, copy, made) {
+  if (!copy || copy.parent.id !== old.parent.id || copy.name !== old.name) return false;
+  const flex = !!old.parent.flex;
+  if (flex && childOf(copy) !== childOf(old)) return false;
+  if ((!flex || old.layoutChild.absolute) && Math.max(Math.abs(copy.x - old.x), Math.abs(copy.y - old.y)) > 1) return false;
+  const own = Array.from(copy.interactions ?? [], act);
+  return made.texts.every(([id, text]) => at(pp, id)?.characters === text)
+    && made.images.every(([id, fills]) => at(pp, id) && pictures(at(pp, id)) === fills)
+    && Array.from(old.interactions ?? [], act).every((i) => own.includes(i));
 }
 
 const at = (pp, id) => pp.currentPage.getShapeById(id);
-
-/** Puts `shape` at `parentIndex` of its parent; placeInParent counts from the front in a flex board. */
-const putAtIndex = (parent, shape, parentIndex) => {
-  const count = parent.children.length - (shape.parent?.id === parent.id ? 1 : 0);
-  placeInParent(parent, shape, parent.flex ? count - parentIndex : parentIndex);
-};
 
 export const replaceWithComponent = {
   target: 'layer',
   max: 20,
   hold: true,
-  check(pp, { asset }) {
+  check(pp, { asset, targets = [] }) {
     const { comp } = liveComponent(asset?.id, asset?.libraryId);
     const main = comp && mainOf(comp);
     if (!main) return { reason: 'asset-gone' };
     // the preview read the main; a main changed since would place another thing than it said
     if (asset.value && asset.value !== print(main).all) return { reason: 'asset-changed' };
-    return { args: { component: comp } };
+    // one scan of the page for all the parts of this request
+    const parts = targets.map((t) => at(pp, t.id)).filter(Boolean);
+    return { args: { component: comp, pointed: pointedAt(pp, parts) } };
   },
   read(target, pp) {
     const shape = at(pp, target.id);
@@ -118,7 +168,7 @@ export const replaceWithComponent = {
   },
   same: ({ shape, print: now }, expects) => !blocked(shape) && now.all === expects.all && now.geo === expects.geo,
   // FR-3.4: what the preview shows
-  look(target, pp, { component }) {
+  look(target, pp, { component, pointed }) {
     return withNaturalOrder(pp, () => {
       const shape = at(pp, target.id);
       const main = mainOf(component);
@@ -139,7 +189,8 @@ export const replaceWithComponent = {
         inner: all.slice(1).filter((l) => l.interactions?.length).length,
         fx: all.filter((l) => l.shadows?.length || l.blur || l.exports?.length).length,
         mixed: all.filter((l) => l.type === 'text' && [l.fontSize, l.fontWeight, l.fontFamily, l.fills].includes('mixed')).map((l) => l.name),
-        pointedAt: pointedAt(pp, [shape]).has(shape.id),
+        pointedAt: pointed.has(shape.id),
+        ...differences(shape, main),
         topBoard: shape.type === 'board' && parent.id === pp.currentPage.root.id,
       };
     });
@@ -149,25 +200,23 @@ export const replaceWithComponent = {
       const old = at(pp, target.id);
       const parent = old.parent;
       made.page = pp.currentPage.id;
-      made.index = old.parentIndex;
       const copy = component.instance();
       made.id = copy.id;
-      putAtIndex(parent, copy, made.index);
-      if (parent.flex) for (const k of CHILD) copy.layoutChild[k] = old.layoutChild[k];
+      if (copy.parent.id !== parent.id) parent.appendChild(copy);
+      copy.setParentIndex(old.parentIndex); // beside the part
+      // only what differs: Penpot may refuse a write of null
+      if (parent.flex) for (const k of CHILD) if (copy.layoutChild[k] !== old.layoutChild[k]) copy.layoutChild[k] = old.layoutChild[k];
       if (!parent.flex || old.layoutChild.absolute) {
         copy.x = old.x;
         copy.y = old.y;
       }
       copy.name = old.name;
-      made.texts = carry(old, copy);
+      Object.assign(made, carry(old, copy));
       for (const i of old.interactions ?? []) copy.addInteraction(i.trigger, i.action, i.delay);
     });
   },
   wrote(target, pp, args, expects, { shape }, made) {
-    const copy = at(pp, made.id);
-    return !!copy && copy.parent.id === shape.parent.id && copy.name === shape.name
-      && made.texts.every(([id, text]) => at(pp, id)?.characters === text)
-      && (copy.interactions?.length ?? 0) >= (shape.interactions?.length ?? 0);
+    return holds(pp, shape, at(pp, made.id), made);
   },
   /** Takes the instance away again; false when it stays. */
   restore(target, pp, before, made) {
@@ -181,19 +230,20 @@ export const replaceWithComponent = {
     return withNaturalOrder(pp, () => {
       const old = at(pp, target.id);
       const copy = at(pp, made.id);
-      const now = go && old && copy && print(old);
+      const takeBack = (outcome) => (removeCreated(copy).note ? 'unknown' : outcome);
+      const now = go && old && !args.pointed.has(target.id) && print(old);
       // FR-3.6: in a layout both are moved and sized by Penpot while they are beside each other
-      if (!now || now.all !== expects.all || !(old.parent.flex || now.geo === expects.geo) || copy.parent.id !== old.parent.id) {
-        return removeCreated(copy).note ? 'unknown' : 'skipped';
-      }
+      if (!now || now.all !== expects.all || !(old.parent.flex || now.geo === expects.geo)) return takeBack('skipped');
+      if (!holds(pp, old, copy, made)) return takeBack('failed');
+      // other parts were replaced and layers added since the write: beside the part again, then it takes its place
+      copy.setParentIndex(old.parentIndex);
+      if (Math.abs(copy.parentIndex - old.parentIndex) !== 1) return takeBack('failed');
       try {
         old.remove();
       } catch {
         // the read below says whether it stayed
       }
-      if (at(pp, target.id)) return removeCreated(copy).note ? 'unknown' : 'failed';
-      if (copy.parentIndex !== made.index) putAtIndex(copy.parent, copy, made.index);
-      return 'fixed';
+      return at(pp, target.id) ? takeBack('failed') : 'fixed';
     });
   },
 };

@@ -8,6 +8,7 @@ import { resetTurnState } from '../turnState'
 import { noteScriptWrite, resetTouched } from '../touched'
 import { __resetDetached, detachedOn, noteDetach } from '../detached'
 import { API10_QUERY_TYPES as Q } from '../queryTypes'
+import { ClientQueryType as T } from '../../../types/types'
 
 let fake
 beforeEach(() => {
@@ -52,6 +53,15 @@ describe('SRS-26 AC-9 the detach record', () => {
 
   it('AC-9: a layer whose component cannot be read leaves no note, and the notes are in memory only', () => {
     noteDetach({ id: 'x', component: () => { throw new Error('no') } })
+    expect(noted()).toEqual([])
+  })
+
+  it('AC-9: a check that sees an instance again (undo) drops the note', async () => {
+    const i = instance()
+    const { componentId } = fake.record(i.id)
+    await dispatchClientQuery(Q.MANAGE_INSTANCE, { shapeId: i.id, action: 'detach' })
+    fake.record(i.id).componentId = componentId
+    await dispatchClientQuery(T.LINT_DESIGN, { fromPanel: true, need: ['reuse'] })
     expect(noted()).toEqual([])
   })
 

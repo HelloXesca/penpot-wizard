@@ -2,7 +2,7 @@
 // Runs in the plugin realm (the engine itself runs in the panel): touches `penpot` shapes only through reads. Every read is a round trip (S-3), so each
 // property is read only when a rule needs it.
 import { connectedLibraries } from './api10/common';
-import { detachedOn } from './api10/detached';
+import { openDetaches } from './api10/detached';
 
 const OPAQUE_OPACITY = 0.9;
 const MAX_CONTEXT_CHILDREN = 300;
@@ -226,6 +226,13 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
   }
   if (type === 'group') group(() => { if (typeof shape.isMask === 'function' && shape.isMask()) node.masked = true; });
   if (needs.has('parts')) {
+    // FR-1.5: two gradients are alike only with the same stops
+    group(() => {
+      (Array.isArray(rawFills) ? rawFills : []).forEach((f, i) => {
+        const g = f?.fillColorGradient;
+        if (g && node.fills[i]) node.fills[i].grad = [g.type, ...Array.from(g.stops ?? [], (s) => [s.color, s.opacity, s.offset])];
+      });
+    });
     if (type === 'path' || type === 'boolean' || type === 'svg-raw') group(() => { node.pathSig = pathSigOf(get, node.x, node.y); });
     if (type === 'group' || type === 'board') {
       group(() => {
@@ -471,7 +478,7 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
     if (needs.has('reuse')) {
       try { reuse.localLibraryId = pp.library.local.id ?? null; } catch { reuse.localLibraryId = null; }
       try { reuse.colourTokens = colourTokens(pp); } catch { reuse.colourTokens = []; }
-      reuse.detached = detachedOn(page.id);
+      reuse.detached = openDetaches(page.id);
       if (libraries) {
         try { reuse.libraries = connectedLibraries().slice(0, MAX_LIBRARIES).map(libraryColoursOf); } catch { reuse.libraries = []; }
       }

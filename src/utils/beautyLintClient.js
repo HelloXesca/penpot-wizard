@@ -16,8 +16,12 @@ async function dropPointedAt({ findings }, send) {
   const ids = findings.filter(candidate).map((f) => f.action.targets[0].id);
   if (!ids.length) return;
   // a failed read leaves the button: its preview asks again
-  const res = await send(ClientQueryType.READ_POINTED, { ids, fromPanel: true }).catch(() => null);
-  const pointed = new Set(res?.success ? res.payload?.ids : []);
+  const pointed = new Set();
+  for (let from = 0; from !== null;) {
+    const res = await send(ClientQueryType.READ_POINTED, { ids, from, fromPanel: true }).catch(() => null);
+    for (const id of res?.success ? res.payload?.ids ?? [] : []) pointed.add(id);
+    from = res?.success ? res.payload?.next ?? null : null;
+  }
   for (const f of findings) {
     if (candidate(f) && pointed.has(f.action.targets[0].id)) f.action = Object.freeze({ ...f.action, unavailable: UNAVAILABLE.pointedAt });
   }

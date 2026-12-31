@@ -459,11 +459,13 @@ Tests with a fake Penpot and a test browser (jsdom). Nothing in this list was tr
 
 Tests with a fake Penpot and a test browser (jsdom). The code of this part was not tried in Penpot, with a screen reader or with a model.
 
-- **AC-3:** met for `replace-with-component`: a part edited, deleted or (in a plain parent) moved during the wait keeps its place and the placed instance is removed; a failure at placing, position, name, text, interaction or removal leaves the part and no instance; a component changed or gone since the preview changes nothing.
+- **AC-3:** met for `replace-with-component`: a part edited, deleted or (in a plain parent) moved during the wait keeps its place and the placed instance is removed; a failure at placing, position, name, text, interaction or removal leaves the part and no instance; a component changed or gone since the preview changes nothing. Also tested: several parts of one parent keep every place in the layer order; a change after the preview of an effect, export setting, font or text style, picture, stroke or interaction leaves the part; a part goes only when its instance holds its texts, pictures, name, interactions, place or flex settings (margins and size limits included). Not seen: a style change inside a text that already has mixed styles.
 - **AC-4:** by hand, not run. With the fake, 1, 2 and 20 replacements are one undo block each.
 - **AC-7:** met for R-3 (strong), R-4 and R-5. **AC-8:** met for the rows of R-3, R-4 and R-5. **AC-9:** met by tool and by script with the fake; not after a real reload.
 - **AC-12:** by hand, not run. Tested with the fake: what is kept in a plain and a flex parent, no button for a part that is locked, flipped, rotated, in a grid, a main component itself, or pointed at from outside, and the lines of the preview.
 - **AC-13:** not measured for the background reading.
+- The preview also lists layers, texts and pictures with no match, hidden layers, and opacity, blend mode, text style and constraints that differ. When the page changes during the wait, the result says that an extra instance may be there.
+- To try in Penpot: the layer order after a bulk replacement (the rule of `setParentIndex` is taken from its code, and both readings of it are tested).
 - **AC-15:** met for R-5 (Hint, sent to the agent by default).
 - A part that is itself a main component has no button, with the reason "This part is a main component.": replacing it would take the component from its copies. The SRS does not name this case (FR-1.3 excludes only a main's own component and its siblings, and FR-5.3 does not list it); the finding is still shown.
 - A push to a main that Penpot takes back is now reported as not applied (the fault noted under AC-14).

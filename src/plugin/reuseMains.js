@@ -44,7 +44,9 @@ function itemOf(c) {
 export function handleReadMains({ libraryId, from = 0, workMs = 12 }) {
   const local = pp().library.local;
   const id = libraryId ?? local.id;
-  if (!from || !lists.has(id)) {
+  // one reading at a time: a list left by a reading that stopped half way is freed by the next one
+  if (!from) lists.clear();
+  if (!lists.has(id)) {
     const lib = id === local.id ? local : connectedLibraries().find((l) => l.id === id);
     if (!lib) return fail('library-gone', { reason: 'library-gone' });
     lists.set(id, allComponents(lib));

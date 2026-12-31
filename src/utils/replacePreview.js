@@ -4,7 +4,9 @@ import { UNAVAILABLE } from './fixActions';
 
 const list = (tree) => (tree ? [tree, ...tree.children.flatMap(list)] : []);
 const build = (layers) => layers.map((l) => l.type + l.children.length).join();
-const paints = (p) => JSON.stringify((p ?? []).map((f) => [f.color, f.opacity]));
+const paints = (p) => JSON.stringify((p ?? []).map((f) => [f.color, f.opacity, f.grad]));
+const quoted = (names) => names.map((n) => `"${n}"`).join(', ');
+const noMatch = (kind, names) => names.map((n) => `The ${kind} "${n}" has no layer of that name in the component.`);
 const parts = (n) => `${n} ${n === 1 ? 'part' : 'parts'}`;
 const layersText = (n) => `${n} ${n === 1 ? 'layer' : 'layers'}`;
 const size = (n) => `${Math.round(n.width)} x ${Math.round(n.height)}`;
@@ -27,22 +29,23 @@ function losses(seen) {
   const out = [];
   if (seen.part && seen.main) {
     const differ = [];
-    const texts = [];
     for (const [o, n] of pairs(seen.part, seen.main)) {
-      if (!n) {
-        if (o.type === 'text') texts.push(`The text "${o.characters}" has no layer of that name in the component.`);
-        continue;
-      }
+      if (!n) continue;
       const image = o.type === 'image';
       if (!image && paints(o.fills) !== paints(n.fills)) differ.push(`fill of "${o.name}"`);
       if (paints(o.strokes) !== paints(n.strokes)) differ.push(`stroke of "${o.name}"`);
       if ((o.borderRadius ?? 0) !== (n.borderRadius ?? 0)) differ.push(`corner radius of "${o.name}"`);
     }
     if (differ.length) out.push(`Colours or styles that differ from the component: ${differ.join(', ')}.`);
-    out.push(...texts);
   } else {
-    out.push('It has more than 60 layers, so its colours and texts were not compared.');
+    out.push('It has more than 60 layers, so its colours were not compared.');
   }
+  // what the plugin read with the same pairs as the write
+  if (seen.settings?.length) out.push(`Settings that differ from the component: ${seen.settings.join(', ')}.`);
+  const { texts = [], pictures = [], layers = [] } = seen.unmatched ?? {};
+  out.push(...noMatch('text', texts), ...noMatch('picture', pictures));
+  if (layers.length) out.push(`Layers with no match in the component: ${quoted(layers)}.`);
+  if (seen.hidden?.length) out.push(`Hidden layers are not kept: ${quoted(seen.hidden)}.`);
   for (const name of seen.mixed) out.push(`Mixed styles inside the text "${name}".`);
   if (seen.fx) out.push(`Effects and export settings of ${layersText(seen.fx)}.`);
   if (seen.inner) out.push(`Interactions on ${layersText(seen.inner)} inside it.`);
@@ -83,7 +86,8 @@ export function replacePreview(action, asset, seen = []) {
     flex ? 'Neighbours in the flex layout may move.' : null,
     open.some(({ s }) => s.inMain) ? 'This is a main component, so its copies change too.' : null,
   ].filter(Boolean).join(' ');
-  const blocked = out.length && !open.length ? reasons.join(' ') : null;
+  let blocked = out.length && !open.length ? reasons.join(' ') : null;
+  if (!read.length) blocked = 'The part is no longer there. Check again.';
   return {
     changes: blocked ? [] : changes,
     stays: blocked ? null : [

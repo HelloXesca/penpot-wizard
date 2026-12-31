@@ -105,3 +105,13 @@ describe('SRS-26 a kind that waits', () => {
     expect((await run(k, {}, { dryRun: true, wait })).seen).toEqual(['saw a', 'saw b', 'saw c'])
   })
 })
+
+describe('SRS-26 FR-3.6 a check after the wait that throws', () => {
+  it('AC-3: stops, and what was made is still taken back', async () => {
+    const seen = []
+    const kind = { read: () => 1, same: () => true, write: () => {}, wrote: () => true, restore: () => true, settle: (t, pp, a, e, made, go) => { seen.push(go); return 'skipped' } }
+    const out = await runCheckedWrites({}, kind, { targets: [{ id: 'a' }], expects: [[]] }, { wait: async () => {}, guard: () => { throw new Error('gone') } })
+    expect(seen).toEqual([false])
+    expect(out).toMatchObject({ skipped: ['a'], reason: 'asset-changed' })
+  })
+})

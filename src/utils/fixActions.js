@@ -66,6 +66,8 @@ export const KIND_TEXTS = {
     legend: 'Replace with',
     done: 'Replaced',
     noun: ['part', 'parts'],
+    // said when the page changed during the wait: what was placed could not be taken back
+    left: 'An extra instance may be there.',
     one: (a) => `Replace with ${a.name}`,
     all: (n) => `Replace all ${n}`,
     first: (m, n) => `Replace the first ${m} of ${n}`,
@@ -224,9 +226,11 @@ export function resultText(action, reply, names = {}) {
   // after a wait a reason can come with targets whose end is not known: those are said
   if (reply.reason && !reply.unknown?.length) return refusalText(reply.reason, names);
   const { fixed = [], skipped = [], failed = [], unknown = [] } = reply;
-  const { done, noun } = textsOf(action);
+  const { done, noun, left } = textsOf(action);
   const total = fixed.length + skipped.length + failed.length + unknown.length;
-  const unknownText = unknown.length ? `It is not known if the change was made to ${countOf(action.kind, unknown.length)}. Check again.` : '';
+  const unknownText = unknown.length
+    ? [`It is not known if the change was made to ${countOf(action.kind, unknown.length)}.`, left, 'Check again.'].filter(Boolean).join(' ')
+    : '';
   const failedText = failed.length
     ? `Penpot did not apply the change to ${countOf(action.kind, failed.length)}. ${failed.length === 1 ? 'It is as it was' : 'They are as they were'}. You may not have edit access.`
     : '';

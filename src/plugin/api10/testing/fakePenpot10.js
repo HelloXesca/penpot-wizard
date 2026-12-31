@@ -23,7 +23,7 @@ const SHAPE_PROPS = [
   'visible', 'hidden', 'blocked', 'proportionLock', 'constraintsHorizontal', 'constraintsVertical',
   'fixedWhenScrolling', 'rotation', 'flipX', 'flipY', 'borderRadius', 'parentX', 'parentY',
   'guides', 'showInViewMode', 'clipContent', 'characters', 'fontFamily', 'fontId', 'fontVariantId',
-  'fontWeight', 'fontStyle', 'fontSize', 'lineHeight', 'letterSpacing', 'textTransform', 'growType',
+  'fontWeight', 'fontStyle', 'fontSize', 'lineHeight', 'letterSpacing', 'textTransform', 'textDecoration', 'growType',
   'horizontalSizing', 'verticalSizing', 'content',
 ];
 
@@ -188,7 +188,7 @@ export function createFakePenpot10(options = {}) {
       remove() { note('shape.remove'); if (writable(rec)) removeRec(rec); },
       clone() { note('shape.clone'); return view(cloneTree(rec, live(rec.parentId)).id); },
       // strictIndexes: nothing may rely on what Penpot does with an index out of range
-      setParentIndex(i) { const p = live(rec.parentId); if (p && !(options.strictIndexes && (i < 0 || i >= p.childIds.length))) { p.childIds = p.childIds.filter((c) => c !== rec.id); p.childIds.splice(i, 0, rec.id); } },
+      setParentIndex(n) { const p = live(rec.parentId); const i = options.indexCountsSelf && p && p.childIds.indexOf(rec.id) < n ? n - 1 : n; if (p && !(options.strictIndexes && (i < 0 || i >= p.childIds.length))) { p.childIds = p.childIds.filter((c) => c !== rec.id); p.childIds.splice(i, 0, rec.id); } },
       getPluginData(k) { return rec.pluginData[k] ?? ''; },
       setPluginData(k, v) { rec.pluginData[k] = String(v); },
       addInteraction(trigger, action, delay) {

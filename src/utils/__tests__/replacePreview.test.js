@@ -51,9 +51,7 @@ describe('SRS-26 the preview of a replacement', () => {
   })
 
   it('AC-12 (R-5): texts without a match are listed', () => {
-    const main = card('m')
-    main.children.pop()
-    expect(preview(seen({ main })).lost).toContain('The text "Buy" has no layer of that name in the component.')
+    expect(preview(seen({ unmatched: { texts: ['Buy'], pictures: [], layers: [] } })).lost).toContain('The text "Buy" has no layer of that name in the component.')
   })
 
   it('AC-3 (FR-3.5): in a flex parent neighbours may move; in a main, copies change', () => {
@@ -74,5 +72,31 @@ describe('SRS-26 the preview of a replacement', () => {
     const p = preview(seen(), seen({ name: 'Card 4', fx: 1 }))
     expect(p.count).toBe('2 parts')
     expect(p.lost).toEqual(['The ids of the layers, so notes or tools that point at them no longer do.', 'Card 4: Effects and export settings of 1 layer.'])
+  })
+})
+
+describe('SRS-26 the preview after the review', () => {
+  it('AC-12: layers, pictures and settings without a match are listed as the plugin read them', () => {
+    const lost = preview(seen({ unmatched: { texts: ['Old'], pictures: ['Photo'], layers: ['A', 'B'] }, hidden: ['Secret'], settings: ['opacity of "Label"'] })).lost
+    expect(lost).toEqual(expect.arrayContaining([
+      'The text "Old" has no layer of that name in the component.',
+      'The picture "Photo" has no layer of that name in the component.',
+      'Layers with no match in the component: "A", "B".',
+      'Hidden layers are not kept: "Secret".',
+      'Settings that differ from the component: opacity of "Label".',
+    ]))
+  })
+
+  it('AC-12: gradients with other stops differ', () => {
+    const g = (color) => ({ kind: 'gradient', grad: ['linear', [color, '#ffffff']] })
+    const part = card('p')
+    const main = card('m')
+    part.fills = [g('#000000')]
+    main.fills = [g('#ff0000')]
+    expect(preview(seen({ part, main })).lost).toContain('Colours or styles that differ from the component: fill of "p".')
+  })
+
+  it('AC-12: when the part is gone it says so, not "0 parts"', () => {
+    expect(preview(null)).toMatchObject({ blocked: 'The part is no longer there. Check again.', count: null, usable: 0 })
   })
 })

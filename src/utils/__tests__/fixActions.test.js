@@ -157,3 +157,10 @@ describe('SRS-26 the action of a replacement', () => {
     expect(resultText(one('a'), { reason: 'page', fixed: [], skipped: [], failed: [], unknown: ['a'] })).toMatch(/not known/)
   })
 })
+
+describe('SRS-26 a replacement that lost its page', () => {
+  it('AC-3: says that an extra instance may be there', () => {
+    const a = actionFor('replace-with-component', { targets: [{ type: 'layer', id: 'a' }], expects: [[]], asset: { type: 'component', id: 'k', libraryId: 'l', libraryName: 'L', name: 'C' }, lossless: false })
+    expect(resultText(a, { reason: 'page', fixed: [], skipped: [], failed: [], unknown: ['a'] })).toContain('An extra instance may be there.')
+  })
+})

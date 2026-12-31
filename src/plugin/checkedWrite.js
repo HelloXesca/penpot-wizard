@@ -69,7 +69,13 @@ export async function runCheckedWrites(pp, kind, { targets, expects, args }, { d
   });
   if (!kind.settle || !touched) return out;
   await wait();
-  const reason = guard?.() ?? null;
+  let reason;
+  try {
+    reason = guard?.() ?? null;
+  } catch {
+    // a check that cannot be read is a reason to stop; what was made is still taken back
+    reason = 'asset-changed';
+  }
   if (reason) out.reason = reason;
   for (const { target, i, made } of placed) {
     add(attempt(() => kind.settle(target, pp, args, expects[i], made, !reason)) || 'unknown', target.id);

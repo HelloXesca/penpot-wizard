@@ -259,3 +259,143 @@ describe('SRS-26 what the preview and the check are told', () => {
     expect(r.payload.ids).toEqual([part.id])
   })
 })
+
+// review round 1
+const child = (s, name) => Array.from(s.children).find((c) => c.name === name)
+const names = (holder) => Array.from(holder.children).map((s) => (instanceOf(s) ? `${s.name}*` : s.name))
+const instanceOf = (s) => !!s.isComponentCopyInstance?.()
+const during = (change) => { fake.penpot.waitForLayoutUpdate = async () => { const f = change; change = () => {}; f() } }
+const rect = (holder, name) => {
+  const r = fake.penpot.createRectangle()
+  r.name = name
+  holder.appendChild(r)
+  return r
+}
+
+describe('SRS-26 AC-3 several parts keep the layer order', () => {
+  for (const [kind, flex, countsSelf, backwards] of [['plain', false, false, false], ['flex', true, false, false], ['flex, reverse targets', true, false, true], ['Penpot index rule', false, true, false], ['Penpot index rule, reverse', true, true, true]]) {
+    it(`AC-3 (FR-5.3): bulk replace keeps every place (${kind}), with a sibling added during the wait`, async () => {
+      fake = createFakePenpot10({ connected: [connected], indexCountsSelf: countsSelf })
+      globalThis.penpot = fake.penpot
+      const c = component()
+      const holder = board(root(), { name: 'Holder', width: 900, height: 900 })
+      if (flex) fake.record(holder.id).flex = { dir: 'row' }
+      const parts = []
+      for (const n of ['x3', 'C', 'x2', 'B', 'x1', 'A', 'z']) {
+        if (n.length > 1 || n === 'z') rect(holder, n)
+        else parts.push(card(holder, { name: n }))
+      }
+      const before = Array.from(holder.children).map((s) => s.name)
+      during(() => { rect(holder, 'late') })
+      expect((await replace(backwards ? parts : parts.reverse(), c)).fixed).toHaveLength(3)
+      expect(names(holder).filter((n) => n !== 'late')).toEqual(before.map((n) => (n.length === 1 && n !== 'z' ? `${n}*` : n)))
+    })
+  }
+})
+
+describe('SRS-26 AC-3 what was not read before the removal', () => {
+  const edits = {
+    shadow: (s) => { s.shadows = [{ style: 'drop-shadow', blur: 4 }] },
+    blur: (s) => { s.blur = { value: 4 } },
+    exports: (s) => { s.exports = [{ type: 'png' }] },
+    'font family': (s) => { Array.from(s.children)[0].fontFamily = 'Other' },
+    'text style': (s) => { Array.from(s.children)[0].textDecoration = 'underline' },
+    'image id': (s) => { Array.from(s.children)[1].fills = [{ fillImage: { id: 'new' } }] },
+    'stroke style': (s) => { s.strokes = [{ strokeColor: '#000000', strokeWidth: 1, strokeStyle: 'dotted' }] },
+    'interaction data': (s) => { s.removeInteraction(s.interactions[0]); s.addInteraction('click', { type: 'open-url', url: 'https://b.example' }) },
+  }
+  for (const [what, edit] of Object.entries(edits)) {
+    it(`AC-3 (FR-3.6): a change of ${what} after the preview leaves the part`, async () => {
+      const c = component()
+      const part = card(root())
+      part.addInteraction('click', { type: 'open-url', url: 'https://a.example' })
+      expect((await replace([part], c, { before: () => edit(shape(part.id)) })).fixed).toEqual([])
+      expect(shape(part.id)).not.toBeNull()
+      expect(instancesOf(c)).toEqual([])
+    })
+  }
+
+  const spoil = {
+    'is moved': (copy) => { copy.x += 40 },
+    'has another text': (copy) => { child(copy, 'Label').characters = 'Other' },
+    'has another picture': (copy) => { child(copy, 'Photo').fills = [] },
+    'is renamed': (copy) => { copy.name = 'Other' },
+    'loses an interaction': (copy) => { copy.removeInteraction(copy.interactions[0]) },
+  }
+  for (const [what, change] of Object.entries(spoil)) {
+    it(`AC-3 (FR-3.9): when the instance ${what} during the wait the part stays`, async () => {
+      const c = component()
+      const part = card(root())
+      part.addInteraction('click', { type: 'previous-screen' })
+      during(() => { change(instancesOf(c)[0]) })
+      expect((await replace([part], c)).failed).toEqual([part.id])
+      expect(shape(part.id)).not.toBeNull()
+      expect(instancesOf(c)).toEqual([])
+    })
+  }
+
+  it('AC-3 (FR-5.3): flex margins and size limits are kept, and checked', async () => {
+    const c = component()
+    const holder = board(root(), { width: 600, height: 600 })
+    fake.record(holder.id).flex = { dir: 'row' }
+    const part = card(holder)
+    const kept = { topMargin: 8, leftMargin: 4, marginType: 'multiple', minWidth: 10, maxHeight: 90 }
+    Object.assign(part.layoutChild, kept)
+    expect((await replace([part], c)).fixed).toHaveLength(1)
+    expect(instancesOf(c)[0].layoutChild).toMatchObject(kept)
+  })
+
+  it('AC-12 (R-5): a picture is carried by its unique name after a change of structure', async () => {
+    const c = component()
+    const part = card(root(), { label: 'Mine' })
+    rect(part, 'extra')
+    await replace([part], c)
+    expect(Array.from(instancesOf(c)[0].children).find((s) => s.name === 'Photo').fills[0].fillImage.name).toBe('Mine')
+  })
+
+  it('AC-12 (FR-3.4): the preview is told what has no match, what is hidden and which settings differ', async () => {
+    const c = component()
+    const part = card(root())
+    rect(part, 'Extra')
+    const hidden = rect(part, 'Secret')
+    hidden.hidden = true
+    const label = child(part, 'Label')
+    label.opacity = 0.5
+    label.fontFamily = 'Other'
+    part.blendMode = 'multiply'
+    part.constraintsHorizontal = 'right'
+    child(part, 'Photo').name = 'Picture'
+    const { seen } = await look(payload([part], c))
+    expect(seen[0].unmatched).toMatchObject({ texts: [], pictures: ['Picture'] })
+    expect([...seen[0].unmatched.layers].sort()).toEqual(['Extra', 'Secret'])
+    expect(seen[0].hidden).toEqual(['Secret'])
+    expect(seen[0].settings).toEqual(expect.arrayContaining(['blend mode of "Card"', 'constraints of "Card"', 'opacity of "Label"', 'text style of "Label"']))
+  })
+
+  it('AC-12 (FR-5.3): a link to the part made after the preview leaves it', async () => {
+    const c = component()
+    const part = card(root())
+    const link = rect(board(root()), 'link')
+    const out = await replace([part], c, { before: () => link.addInteraction('click', { type: 'navigate-to', destination: shape(part.id) }) })
+    expect(out.skipped).toEqual([part.id])
+    expect(shape(part.id)).not.toBeNull()
+  })
+
+  it('NFR-1: READ_POINTED reads a long page in steps', async () => {
+    const part = card(root())
+    for (let i = 0; i < 700; i++) rect(root(), `r${i}`)
+    const link = rect(root(), 'link')
+    link.addInteraction('click', { type: 'navigate-to', destination: part })
+    let from = 0
+    const ids = []
+    let steps = 0
+    while (from !== null && steps < 20) {
+      const { payload: p } = await dispatchClientQuery(T.READ_POINTED, { ids: [part.id], from })
+      ids.push(...p.ids)
+      from = p.next ?? null
+      steps += 1
+    }
+    expect([...new Set(ids)]).toEqual([part.id])
+    expect(steps).toBeGreaterThan(1)
+  })
+})

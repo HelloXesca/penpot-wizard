@@ -4,7 +4,7 @@
 const MAX_LAYERS = 60;
 const round = (v) => Math.round((v ?? 0) * 100) / 100;
 
-const paint = (p) => (p.kind === 'solid' ? `${p.color}@${round(p.opacity)}` : p.kind);
+const paint = (p) => (p.kind === 'solid' ? `${p.color}@${round(p.opacity)}` : p.grad ? JSON.stringify(p.grad) : p.kind);
 
 const lookOf = (n) => [
   n.hidden ? 'hidden' : '',
