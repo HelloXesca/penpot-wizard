@@ -69,6 +69,7 @@ describe('plugin size: stripToolTexts', () => {
     const stripped = stripToolTexts(source, (code) =>
       parse(code, { ecmaVersion: 'latest', allowReturnOutsideFunction: true }));
     expect(stripped.code).not.toContain('.describe(');
+    // eslint-disable-next-line no-new-func -- runs the two sources written above
     const [full, cut] = [source, stripped.code].map((code) => new Function('z', code)(z));
     const inputs = [{}, { a: 'n' }, { a: 'no' }, { a: 'ok', b: 1 }, { b: 0 }, { b: 1.5 }, { b: 7 }, { c: [{ d: 'x' }] },
       { c: [{ d: 'z' }] }, { c: [{ d: 'x' }, { d: 'y' }, { d: 'x' }] }, { e: 'abc' }, { e: 'abcd' }, null, 'text'];

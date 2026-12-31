@@ -22,6 +22,7 @@ vi.mock('@/stores/toolsStore', () => {
 
 import { buildAgentRuntime, identityInstructions } from '../../stores/agentsStore.js'
 import { drawerAgent } from '../agents/drawerAgent.js'
+import { modifierAgent } from '../agents/modifierAgent.js'
 import { resolveAgentToolset } from '@/codeMode/agentMode.js'
 import { scriptableTools } from '@/assets/tools/scriptableTools.js'
 import { setProjectSearchOn } from '@/projectSearch/switch.js'
@@ -127,5 +128,24 @@ describe('agent improvements from the design runs', () => {
     const built = (id) => buildAgentRuntime({ ...classicAgent, id, delegates: false }, { engineAvailable: true }).instructions
     expect(built('drawer')).toBe(withPageInstructions('<common/><untrusted_content>', drawerAgent) + 'SYS')
     expect(built('modifier')).toBe('<common/><untrusted_content>SYS')
+  })
+})
+
+describe('SRS-26 AC-14: tools of FR-6.2', () => {
+  it("AC-14: the Drawer's scripts get replace-color, and still not delete-page or manage-instance", () => {
+    expect(drawerAgent.codeMode.apiToolIds).toContain('replace-color')
+    expect(drawerAgent.codeMode.apiToolIds).not.toContain('delete-page')
+    expect(drawerAgent.codeMode.apiToolIds).not.toContain('manage-instance')
+  })
+  it('AC-14: without an engine the Drawer has the reuse tools and keeps clone-shape', () => {
+    const { toolIds } = resolveAgentToolset(drawerAgent, { engineAvailable: false, baseToolIds: drawerAgent.toolIds })
+    expect(toolIds).toEqual(expect.arrayContaining(['replace-color', 'get-library', 'place-component', 'switch-variant', 'clone-shape']))
+  })
+  it('AC-14: with an engine the Drawer reaches them through scripts, not as classic calls', () => {
+    const { toolIds } = resolveAgentToolset(drawerAgent, { engineAvailable: true, baseToolIds: drawerAgent.toolIds })
+    for (const id of ['replace-color', 'get-library', 'place-component', 'switch-variant']) expect(toolIds).not.toContain(id)
+  })
+  it('AC-14: the Modifier has get-library and place-component', () => {
+    expect(modifierAgent.toolIds).toEqual(expect.arrayContaining(['get-library', 'place-component']))
   })
 })

@@ -95,5 +95,8 @@ Provide a concise summary of the modifications applied. Do not invent shapes—o
     'send-backward-shape',
     'create-boolean',
     'modify-boolean',
+    // SRS-26 FR-6.2
+    'get-library',
+    'place-component',
   ],
 };

@@ -9,7 +9,7 @@ import { API10_TOOL_IDS } from '@/assets/tools/api10Tools';
  */
 import { z } from 'zod';
 
-const DRAWER_SRS10_API = ['get-pages', 'get-page', 'get-library', 'place-component', 'switch-variant', 'apply-typography'];
+const DRAWER_SRS10_API = ['get-pages', 'get-page', 'get-library', 'place-component', 'switch-variant', 'apply-typography', 'replace-color'];
 const DRAWER_API_TOOL_IDS = [
   ...scriptableTools.filter((t) => !API10_TOOL_IDS.has(t.id)).map((t) => t.id),
   ...DRAWER_SRS10_API,
@@ -31,7 +31,7 @@ export const drawerAgent = {
   maxSteps: 40,
   delegates: false,
   executionMode: 'code',
-  // SRS-10 FR-14.1: of the SRS-10 tools, scripts get only these six; the older scriptable tools stay.
+  // SRS-10 FR-14.1: of the SRS-10 tools, scripts get only these; SRS-26 FR-6.2 added replace-color.
   codeMode: { engine: 'auto', surface: 'both', apiToolIds: DRAWER_API_TOOL_IDS },
 
   inputSchema: z.object({
@@ -103,6 +103,11 @@ Your final output must be a markdown report listing the view created and its str
     'bring-to-front-shape',
     'send-to-back-shape',
     'clone-shape',
+    // SRS-26 FR-6.2: for the fallback without a script engine; with one, scripts have them.
+    'replace-color',
+    'get-library',
+    'place-component',
+    'switch-variant',
     'delete-shape',
     'convert-to-board',
     'generate-image',
