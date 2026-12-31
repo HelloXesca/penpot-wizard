@@ -49,18 +49,22 @@ function count(children) {
   return { units, other, cut: seen > MAX_CHILDREN };
 }
 
-/** The entry of a top layer, or of the page for a loose unit, added to `tops` when first seen. */
+/** The entry of a top layer, or of the page for a loose unit. A page and a top layer go to `tops` when first seen. */
 function entryOf(top, loose, tops) {
   const { entries } = reading;
-  let id = entries.get(top.id);
-  if (id) return id;
+  const known = entries.get(top.id);
+  if (known) return known;
   const { page } = findShapeAnywhere(top.id);
-  id = loose ? page.id : top.id;
-  if (!entries.has(id)) {
-    const layer = loose ? page : top;
-    tops.push({ id, name: layer.name, type: loose ? 'page' : top.type, pageId: page.id, ...count((loose ? page.root : top).children) });
-  }
-  entries.set(id, id).set(top.id, id);
+  const add = ({ id, name }, type, { children }) => {
+    if (entries.has(id)) return;
+    entries.set(id, id);
+    tops.push({ id, name, type, pageId: page.id, ...count(children) });
+  };
+  // the page too: it counts as a component place when its top level holds only units, texts and sections (§4)
+  add(page, 'page', page.root);
+  if (!loose) add(top, top.type, top);
+  const id = loose ? page.id : top.id;
+  entries.set(top.id, id);
   return id;
 }
 
@@ -104,9 +108,8 @@ const home = () => ok('', {
 /** The top-level layer of a layer (null when it is directly on its page) and its page; {} when it is not found. */
 function where({ id }) {
   const found = findShapeAnywhere(id);
-  if (!found) return ok('', {});
-  const { top } = climb(found.shape);
-  return ok('', { top: top.id === id ? null : { id: top.id, name: top.name }, pageId: found.page.id });
+  const top = found && climb(found.shape).top;
+  return ok('', found ? { top: top.id === id ? null : { id: top.id, name: top.name }, pageId: found.page.id } : {});
 }
 
 const PARTS = { home, places, where };

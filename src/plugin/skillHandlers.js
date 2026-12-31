@@ -100,7 +100,7 @@ function compareAndWrite(file, key, value, expected, what, done) {
 export function handleSaveDsHome({ fileId, value, expected = '' }, pp) {
   const file = api(pp)?.currentFile;
   if (file?.id !== fileId) return fail('A different file is open now.', { fileChanged: true });
-  if (value?.length > 300 || !value?.startsWith?.('{"v":1,')) return fail('Not a choice of home.');
+  if (value?.length > 300 || !value?.startsWith?.('{"v":1,')) return fail('Bad choice.');
   return compareAndWrite(file, DS_HOME_KEY, value, expected, 'The choice', '');
 }
 

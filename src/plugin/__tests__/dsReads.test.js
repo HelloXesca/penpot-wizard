@@ -40,7 +40,7 @@ describe('READ_DS places', () => {
     expect(topOf(r, 'D')).toMatchObject({ id: s.p1.id, type: 'page', name: 'Page 1' })
     const d = r.items.find((i) => i.name === 'D')
     expect(d.unit).toBe(d.main)
-    // each top once
+    // each top once, and the page of each
     expect(r.tops.map((t) => t.id).sort()).toEqual([board, screen, s.p1.id].sort())
   })
 
@@ -70,8 +70,19 @@ describe('READ_DS places', () => {
     s.component(s.inside(mixed, 'board', 'C'))
     s.inside(mixed, 'rect', 'line')
     const r = await s.read({ part: 'places', workMs: 1000 })
-    expect(r.tops).toEqual([expect.objectContaining({ id: board, units: 2, other: 2, cut: false })])
+    expect(r.tops).toEqual([
+      expect.objectContaining({ id: s.p1.id, type: 'page', units: 0, other: 1 }),
+      expect.objectContaining({ id: board, units: 2, other: 2, cut: false }),
+    ])
     expect(r.layers).toBeGreaterThan(0)
+  })
+
+  it('AC-3: the page of a top layer is counted too, so a page of small sections can count', async () => {
+    const s = setup()
+    for (const name of ['Buttons', 'Forms']) s.component(s.inside(s.on(s.p1.id, 'board', name), 'board', `${name} one`))
+    const r = await s.read({ part: 'places', workMs: 1000 })
+    expect(r.tops.find((t) => t.type === 'page')).toMatchObject({ id: s.p1.id, units: 2, other: 0 })
+    expect(r.tops).toHaveLength(3)
   })
 
   it('AC-3: mains on another page are read without opening it', async () => {
