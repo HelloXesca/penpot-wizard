@@ -36,7 +36,11 @@ describe('shadow offsets', () => {
   it('what a tool returns can be written back with the offsets it had', () => {
     const r = { id: 'r', type: 'rectangle', shadows: [{ style: 'drop-shadow', offsetX: 2, offsetY: 6, blur: 8 }] }
     const read = curateShapeOutput(r)
-    expect(read.shadows).toEqual([{ style: 'drop-shadow', 'offset-x': 2, 'offset-y': 6, blur: 8 }])
+    expect(read.shadows).toEqual([{ style: 'drop-shadow', offsetX: 2, offsetY: 6, 'offset-x': 2, 'offset-y': 6, blur: 8 }])
+    // as it was read, without the schema: both spellings reach Penpot as one
+    const direct = fake.penpot.createRectangle()
+    setParamsToShape(direct, { shadows: read.shadows })
+    expect(direct.shadows).toEqual([{ style: 'drop-shadow', offsetX: 2, offsetY: 6, blur: 8 }])
     const other = fake.penpot.createRectangle()
     const input = modifyRectangleSchema.parse({ shapeId: '11111111-1111-4111-8111-111111111111', propertiesToModify: { shadows: read.shadows } })
     applyModifyParamsToShape(other, { shadows: input.propertiesToModify.shadows })

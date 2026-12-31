@@ -327,10 +327,10 @@ export function curateShapeOutput(shape) {
     }
   }
 
-  // the keys of the tools' schema, so that what is read can be written back
+  // Penpot's keys and also those of the tools' schema, so that what is read can be written back
   if (Array.isArray(curated.shadows)) {
-    curated.shadows = Array.from(curated.shadows, ({ offsetX, offsetY, ...shadow }) => (
-      { ...shadow, 'offset-x': offsetX, 'offset-y': offsetY }
+    curated.shadows = Array.from(curated.shadows, (shadow) => (
+      { ...shadow, 'offset-x': shadow.offsetX, 'offset-y': shadow.offsetY }
     ));
   }
 
