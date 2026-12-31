@@ -109,6 +109,20 @@ describe('SRS-25 FR-4 the audit', () => {
     expect(await runAudit()).toMatchObject({ status: 'failed', report: null })
   })
 
+  it('AC-8: Stop while the pages are read ends after the step in flight, with a partial report', async () => {
+    let reads = 0
+    around = async (type, payload, send) => {
+      if (payload?.part !== 'home') return send()
+      const res = await send()
+      if (reads++ === 1) stopAudit()
+      return { ...res, payload: { ...res.payload, total: 60, next: reads < 60 ? reads : null } }
+    }
+    const { status, report } = await runAudit()
+    expect(reads).toBe(2)
+    expect(status).toBe('done')
+    expect(report.headline).toBe('partial')
+  })
+
   it('a second call while one runs returns the same one', async () => {
     const first = runAudit()
     expect(runAudit()).toBe(first)
