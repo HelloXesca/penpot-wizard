@@ -94,7 +94,7 @@ describe('agent-run', () => {
 
 describe('agent-run speed record (SRS-34)', () => {
   const RECORD_KEYS = ['v', 'prompt', 'agentId', 'level', 'models', 'ok', 'errorType', 'reviewed', 'firstOutputMs', 'firstShapeMs',
-    'firstShapeSource', 'totalMs', 'agents', 'tokens', 'cost', 'scripts', 'scriptChars', 'toolNames', 'calls', 'screens', 'build', 'page', 'edit']
+    'firstShapeSource', 'totalMs', 'agents', 'tokens', 'cost', 'scripts', 'scriptChars', 'uiCalls', 'helperChars', 'toolNames', 'calls', 'screens', 'build', 'page', 'checks', 'edit']
   const script = (id, extra = {}) => ({
     toolCallId: id, toolName: 'run-script', state: 'success', input: { code: 'return 1' },
     output: { success: true, createdShapeIds: ['s1'] }, ...extra,
@@ -242,6 +242,18 @@ describe('agent-run speed record (SRS-34)', () => {
     const empty = speedSetup({ probe: probeOf({ count: 0 }), extra: { runSetupScript, fixRequestText: async () => '' } })
     expect(await empty.run({ speed: 'D' })).toMatchObject({ ok: false })
     expect(empty.deps.sendUserMessage).not.toHaveBeenCalled()
+  })
+
+  it('SRS-34 AC-11: a gate run draws the fixture first, sends its own words and records the checklist', async () => {
+    const runSetupScript = vi.fn(async (code) => (code.includes('const checks') ? { success: true, result: { passed: 2, total: 3 } } : { success: true }))
+    const t = speedSetup({
+      probe: probeOf({ count: 0 }, { count: 1, firstShapeAfterMs: null }),
+      extra: { runSetupScript, fixRequestText: async () => 'not this', lintKeys: async () => ['a'] },
+    })
+    const r = await t.run({ speed: 'E2' })
+    expect(runSetupScript.mock.calls[0][0]).toContain('Search Results')
+    expect(t.deps.sendUserMessage).toHaveBeenCalledWith(expect.stringContaining('"Sort chip" to #0F766E'))
+    expect(r.speed).toMatchObject({ prompt: 'E2', checks: { passed: 2, total: 3, findings: 1 } })
   })
 
   it('SRS-34 AC-1: a page that is not a speed page is not cleaned and nothing is sent', async () => {
