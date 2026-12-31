@@ -7,7 +7,7 @@
 **Phase 1 (FR-2 to FR-4):** built. Unit and component tests, the model test of FR-4 and both builds pass. Measured in Penpot on 2026-12-31 (§10): AC-3, AC-5 and AC-8 pass. The greeting, the drawing rate, the formatting in blocks and the memo bring a clear gain (NFR-6). The page summary (FR-3) brings a gain for the Drawer and none that is clear for the Modifier; it is now sent to the Drawer only (D-15, taken by the agents, to confirm). Still open: the blind comparison of the pictures by the product owner (NFR-3) and a try with a real mouse wheel or trackpad. The new texts are drafts for the product owner (FR-2, FR-3)
 **Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Tried in Penpot on 2026-12-31: AC-13 passes and the gain is clear for the first search of a session (§10, NFR-6), so the phase is kept
 **Phase 3 (screens at the same time, FR-8):** built on 2026-12-31, **switched off** (§10: a known fault). The change of the script queue (no `Busy` after 5 s, FR-8.4) is on for all. Unit and component tests, the model test of FR-8 and both builds pass, and the parallel model was run again (§9.3). **The free trial ran in Penpot (§10); no run with a model, so it is not measured:** whether it is kept (NFR-6) is open. The new texts (the tool's description, the block of the directors, the message and rules of a Drawer, the words in the chat) are drafts for the product owner
-**Phase 5, engine (FR-9, FR-10):** built behind no button and no tool, so no user and no agent can start it. The unit tests of AC-19, AC-20, AC-21 and AC-23, the model test on the real code with its mutants and both builds pass. **Not yet tried in Penpot** (§10). The button, the tools, the prompts and the texts come with the wiring
+**Phase 5, engine (FR-9, FR-10):** built behind no button and no tool, so no user and no agent can start it. The unit tests of AC-19, AC-20, AC-21 and AC-23, the model test on the real code with its mutants and both builds pass. **Tried in Penpot on 2026-12-31 and kept switched off (D-7):** writing, checking and undo work, but on 3 of 3 screens the repaired page looks worse although its score is better (§10). The button, the tools, the prompts and the texts are not built
 **Changed in 0.8:** phase 3 as built (FR-3.1, FR-8) and the engine of phase 5 as built (§2.2, §5, §6.1, §7 to §10)
 **Changed in 0.7:** the page summary goes to the Drawer only (FR-3, D-15, §10)
 **Changed in 0.6:** phase 1 as built (§2.2, FR-2 to FR-4, §5, §7 to §10)
@@ -616,7 +616,7 @@ Test titles carry `SRS-34 AC-n`.
 | AC-24 | With the switch off nothing is sent. With it on: one request, the limits and cleaned names of FR-11.2 and FR-11.10, no picture, a cost entry | FR-11.1 to FR-11.3, FR-11.8 to FR-11.12, NFR-7 | Unit tests |
 | AC-25 | An unsure answer, two changes, new words, a deletion, an error, 800 ms or a change that was put back: the agent gets the message unchanged. A late answer does nothing. Never both | FR-11.4 to FR-11.7 | Unit tests |
 | AC-26 | On the 50 check edits of S-6, at least 95% of the edits that Fast edits carries out are right. The share it takes is recorded | FR-11.4 | S-6, product owner |
-| AC-27 | S-7 is recorded, and FR-9.6 put back every change that did not help | FR-9.6 | Runs in Penpot. Open: runs in Penpot (§10) |
+| AC-27 | S-7 is recorded, and FR-9.6 put back every change that did not help | FR-9.6 | Runs in Penpot. **Recorded** (§10): put-back works; the phase is off for the way results look |
 
 ## 8. Implementation plan
 
@@ -926,20 +926,28 @@ A quick reopening is faster in the build before because the browser's own cache 
 
 **Not run:** the build on its public address, another browser or computer, a full disk, two tabs at once, a handoff or Stop in a real chat, and the retry after a failed download. The unit tests cover a full disk, the lock between tabs, the handoff, Stop and the retry, with made-up browser parts.
 
-**Phase 5, engine, in Penpot.** Not yet run; the numbers are open. Free, no model, e2e build, with the trial steps `panel-copy`, `panel-fix` and `panel-adjust`. Plugin size: 359.7 KB of 400 KB in the production build, 388.0 KB of 440 KB in the test build.
+**Phase 5, engine, in Penpot: works, but not kept for users** (31 December 2026, build 0cd1d63, load 6 to 18, so times are rough).
+
+- **Why it stays off (D-7, NFR-3).** The score got better and the picture worse on all 3 screens that were compared: a dashboard drawn by an agent (24 to 11 warnings) with the icon of one tile 24 px off, nearly outside it, three labels 4 px off centre and a bottom bar that no longer reaches the edge; a page of 5 panels (6 to 4) with the text of 3 panels on the panel's edge; a list of cards (17 to 3) with every dot at the card's edge. Better: contrast, small text, card edges.
+- **Cause.** When a card, its icon and its text are siblings, the rule for side margins (Q-1) takes the content of the card for a part of the screen, and no rule counts the damage. The same finding goes to agents today.
+- **What it needs before it can be on:** Q-1 must leave out what lies on a card; a fix must not move content nearer to the edge of the surface under it; then a new comparison of pictures.
+- **A child of a group cannot be moved:** Penpot gives `boardX` relative to the parent when read, and takes it relative to the board when written, so the compare refuses (safe, but one such move blocks its plan).
+- After a put-back, the first Cmd+Z shows nothing (an empty step). A hand edit made in the about 0.1 s between writing and checking joins the undo step.
+
+Free, no model, e2e build, with the trial steps `panel-copy`, `panel-fix` and `panel-adjust`. Plugin size: 359.7 KB of 400 KB in the production build, 388.0 KB of 440 KB in the test build.
 
 | Check | Pass | Result |
 |---|---|---|
-| `panel-copy` on the 10 screens of S-7 and the 122-shape dashboard: shapes, before, copy, real, planning time, depth, width, lints, cut | Planning at most 300 ms plus one try on every screen; no screen worse than before | open |
-| `panel-fix` on the same screens: status, the four times, copy and real score the same or not (AC-27) | Recorded | open |
-| One undo after an applied fix with moves, with a gap in auto layout, and with a font size; one more undo | The page is as before, layer by layer; the second undo takes nothing of the fix | open |
-| `panel-fix` with `forceWorse` | `unchanged`, the page as before; whether Penpot shows an empty step | open |
-| `panel-fix` with `forceWorse` and `holdMs`, a written shape moved by hand meanwhile | `kept`, the move by hand is still there | open |
-| A shape moved between the reading and the writing | Nothing written the first time, then a new plan | open |
-| A fix in a card that its board's layout moves (gap change and a move inside the card) | The page ends as the copy said; `forceWorse` puts it back | open |
-| A resize of a fill and of a fit-content child; a radius with four different corners | Not written | open |
-| A locked shape, a shape in a locked board and a component copy among the findings | Neither is written; the others are | open |
-| `panel-adjust`, the 7 goals on a flex card, a row of 3 texts and a text | Right way, a value of the design, one undo | open |
-| Panel reloaded during `holdMs` | 8 s later the undo block is closed | open |
-| Plugin reads: padding and gap of a flex, `fontWeight` as text, `borderRadius` 0, a layer that is hidden, `parentX` and `boardX` in a board and in a group, `horizontalSizing` of a layout child | What is written compares equal when read back | open |
-| Does `penpot.currentFile.revn` rise after a hand edit before the save? | Recorded | open |
+| `panel-copy` on the 10 screens of S-7 and the 122-shape dashboard: shapes, before, copy, real, planning time, depth, width, lints, cut | Planning at most 300 ms plus one try on every screen; no screen worse than before | No screen worse by score. 2 to 58 ms, dashboard (118 shapes) 215 ms. Copy and real page scored the same on 5 of 13 |
+| `panel-fix` on the same screens: status, the four times, copy and real score the same or not (AC-27) | Recorded | 12 of 13 applied, 1 without a helpful fix. Dashboard: read 76, plan 246, write 252, check 54 ms |
+| One undo after an applied fix with moves, with a gap in auto layout, and with a font size; one more undo | The page is as before, layer by layer; the second undo takes nothing of the fix | Passes: 0 differences for font size, move, resize, radius with colour, gap with padding, group, text |
+| `panel-fix` with `forceWorse` | `unchanged`, the page as before; whether Penpot shows an empty step | Passes; an empty undo step is left |
+| `panel-fix` with `forceWorse` and `holdMs`, a written shape moved by hand meanwhile | `kept`, the move by hand is still there | Passes, also for a deleted shape and another page opened |
+| A shape moved between the reading and the writing | Nothing written the first time, then a new plan | Not tried as a real race; wrong old values are refused |
+| A fix in a card that its board's layout moves (gap change and a move inside the card) | The page ends as the copy said; `forceWorse` puts it back | Passes, exact place, no extra 8 px (sent by hand) |
+| A resize of a fill and of a fit-content child; a radius with four different corners | Not written | Passes: left alone |
+| A locked shape, a shape in a locked board and a component copy among the findings | Neither is written; the others are | Passes: left alone, the others fixed |
+| `panel-adjust`, the 7 goals on a flex card, a row of 3 texts and a text | Right way, a value of the design, one undo | Right way, 41 to 222 ms, often nothing that fits; undo not tried here |
+| Panel reloaded during `holdMs` | 8 s later the undo block is closed | **Fails:** the block was still open after 12 s and closed at 27 s, not by the plugin's own 8 s timer |
+| Plugin reads: padding and gap of a flex, `fontWeight` as text, `borderRadius` 0, a layer that is hidden, `parentX` and `boardX` in a board and in a group, `horizontalSizing` of a layout child | What is written compares equal when read back | Exact in a board; a child of a group is refused (above). Sizing reads `fill`, `fix`, `auto` |
+| Does `penpot.currentFile.revn` rise after a hand edit before the save? | Recorded | It rises about 3 s after the edit: of no use |
