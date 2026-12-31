@@ -67,6 +67,8 @@ These rules check the components, colours, text styles and tokens of the file. T
 
 With fewer than 5 components only Broken token and Broken in Penpot report.
 
+Plan the move moves a component only on the page of its home. For a component on another page, the plan shows what you can do: use another page as the home, or move it by hand.
+
 ## The first request of the decision model
 
 The first request asks about one picture of the screen in one go:
