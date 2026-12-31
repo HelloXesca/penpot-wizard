@@ -132,6 +132,15 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(list()).toEqual([])
   })
 
+  it('tells the page for parts that are off whether the repair worked', () => {
+    const list = () => JSON.parse(py('-c', 'import json,off;print(json.dumps(off.collect()))'))
+    py('update.py', '0.1', 'switched-off')
+    py('update.py', '0.1', '--repair', '1.1')
+    expect(list()).toMatchObject([{ id: '0.1', result: { ok: false, note: 'Repair in 1.1' } }])
+    py('update.py', '1.1', 'merged')
+    expect(list()).toMatchObject([{ id: '0.1', result: { ok: true, label: 'Repaired in 1.1' } }])
+  })
+
   it('links a part that is off to its repair part', () => {
     py('update.py', '0.1', 'switched-off')
     const other = JSON.parse(readFileSync(join(state, 'progress.json'), 'utf8')).parts[1].id
@@ -139,6 +148,139 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     py('update.py', '0.1', '--repair', other)
     expect(JSON.parse(py('-c', 'import json,off;print(json.dumps(off.collect()))'))).toMatchObject([{ id: '0.1', repair: other }])
     expect(status().stages[0].parts[0]).toMatchObject({ status: 'switched-off', repair: other })
+  })
+
+  it('shows a part that is off as finished but not working, until its repair works', () => {
+    py('update.py', '0.1', 'switched-off', '--pr', '7')
+    py('update.py', '0.1', '--repair', '1.1')
+    const results = () => status().stages.flatMap((s) => s.parts.map((p) => p.result))
+    const before = status()
+    expect(before).toMatchObject({ finished: 1, successful: 0, not_working: 1, stages: [{ finished: 1, not_working: 1 }, { not_working: 0 }] })
+    expect(results()).toEqual([{ ok: false, label: 'Not working', note: 'Repair in 1.1' }, null, null])
+    const text = py('status.py')
+    expect(text).toContain('Finished 1 of 3 parts: 0 successful, 1 not working.')
+    expect(text).toContain('| 1 of 1 (1 not working) |')
+    expect(text).toContain('**1 of 3 (1 not working)**')
+    expect(text).toContain('0.1 Prepare the test build: not working (switched off, repair in 1.1)')
+    py('update.py', '1.1', 'coding')
+    expect(py('status.py')).toContain('1.1 SRS-1 step 1: coding')
+    py('update.py', '1.1', 'merged')
+    expect(results()[0]).toEqual({ ok: true, label: 'Repaired in 1.1', note: '' })
+    expect(status()).toMatchObject({ finished: 2, successful: 2, not_working: 0, stages: [{ finished: 1, not_working: 0 }, { not_working: 0 }] })
+    expect(py('status.py')).toContain('Finished 2 of 3 parts, all successful.')
+    expect(py('status.py')).toContain('0.1 Prepare the test build: repaired in 1.1')
+  })
+
+  it('follows a chain of repairs, and stops at a cycle or an unknown part', () => {
+    const file = join(state, 'progress.json')
+    const run = (...parts) => {
+      const j = JSON.parse(readFileSync(join(DIR, 'progress.example.json'), 'utf8'))
+      j.parts.forEach((p, i) => Object.assign(p, { updated: '2026-01-31T10:00' }, parts[i]))
+      writeFileSync(file, JSON.stringify(j))
+      return status().stages[0].parts[0].result
+    }
+    const off = (repair) => ({ status: 'switched-off', repair })
+    expect(run(off('1.1'), off('1.2'), { status: 'done' })).toMatchObject({ ok: true, label: 'Repaired in 1.2' })
+    expect(run(off('1.1'), off('1.2'), { status: 'review' })).toMatchObject({ ok: false, note: 'Repair in 1.2' })
+    expect(run(off('1.1'), { status: 'left-out' })).toMatchObject({ ok: false, note: 'Repair 1.1 is not working either' })
+    expect(run(off('1.1'), off('0.1'))).toMatchObject({ ok: false, note: 'Repair 1.1 is not working either' })
+    expect(run(off('9.9'))).toEqual({ ok: false, label: 'Not working', note: '' })
+    expect(py('status.py')).toContain('0.1 Prepare the test build: not working (switched off)')
+  })
+
+  it('counts nothing as successful or not working before a part is finished', () => {
+    expect(status()).toMatchObject({ finished: 0, successful: 0, not_working: 0 })
+    expect(py('status.py')).toContain('Finished 0 of 3 parts.')
+  })
+
+  const progress = () => JSON.parse(readFileSync(join(state, 'progress.json'), 'utf8'))
+  const rounds = (id = '0.1') => progress().parts.find((p) => p.id === id).rounds
+
+  it('adds a repair round only when a part goes back to coding from review, checks or the Penpot test', () => {
+    py('update.py', '0.1', 'planning')
+    expect(rounds()).toBe(0)
+    py('update.py', '0.1', 'coding')
+    py('update.py', '0.1', 'coding')
+    py('update.py', '0.1', '--note', 'Still coding')
+    expect(rounds()).toBe(0)
+    for (const [i, from] of ['review', 'checks', 'penpot-test'].entries()) {
+      py('update.py', '0.1', from)
+      py('update.py', '0.1', 'coding')
+      expect(rounds()).toBe(i + 1)
+    }
+  })
+
+  it('does not guess the repair rounds of a part that nobody counted', () => {
+    py('update.py', '0.1', 'merged')
+    py('update.py', '1.1', '--note', 'Later')
+    expect([rounds('0.1'), rounds('1.1')]).toEqual([undefined, undefined])
+    const j = progress()
+    Object.assign(j.parts[1], { status: 'review', started: '2026-01-31T09:00', updated: '2026-01-31T09:00' })
+    writeFileSync(join(state, 'progress.json'), JSON.stringify(j))
+    py('update.py', '1.1', 'coding')
+    py('update.py', '1.1', 'waiting')
+    py('update.py', '1.1', 'coding')
+    expect(rounds('1.1')).toBeUndefined()
+    expect(status().stages[1].parts[0].rounds).toBeNull()
+  })
+
+  it('treats rounds that are null like rounds that are missing', () => {
+    const file = join(state, 'progress.json')
+    const j = progress()
+    Object.assign(j.parts[0], { status: 'review', started: '2026-01-31T09:00', updated: '2026-01-31T09:00', rounds: null })
+    j.parts[1].rounds = null
+    writeFileSync(file, JSON.stringify(j))
+    py('update.py', '0.1', 'coding')
+    py('update.py', '1.1', 'planning')
+    expect([rounds('0.1'), rounds('1.1')]).toEqual([null, 0])
+    expect(progress().parts[0].status).toBe('coding')
+  })
+
+  it('marks 3 repair rounds as above the limit, and not 2', () => {
+    py('update.py', '0.1', 'review', '--rounds', '2')
+    py('update.py', '1.1', 'review', '--rounds', '3')
+    const text = py('status.py')
+    expect(text).toContain('0.1 Prepare the test build: review, 2 repair rounds |')
+    expect(text).toContain('1.1 SRS-1 step 1: review, 3 repair rounds (limit 2)')
+    expect(text).toContain('More than 2 repair rounds: 1.1 (3)\n')
+  })
+
+  it('sets the repair rounds by hand, and counts on from there', () => {
+    py('update.py', '0.1', '--rounds', '4')
+    expect(rounds()).toBe(4)
+    py('update.py', '0.1', 'review')
+    py('update.py', '0.1', 'coding', '--rounds', '1')
+    expect(rounds()).toBe(1)
+    py('update.py', '0.1', 'checks')
+    py('update.py', '0.1', 'coding')
+    expect(rounds()).toBe(2)
+    const before = readFileSync(join(state, 'progress.json'), 'utf8')
+    const refused = (...args) => spawnSync('python3', ['update.py', ...args], { cwd: DIR, env: env(), encoding: 'utf8' })
+    for (const wrong of ['-1', '1.5', 'two']) expect(refused('0.1', '--rounds', wrong).stderr).toMatch(/rounds/)
+    expect(refused('--rounds', '1').stderr).toContain('need a part')
+    expect(readFileSync(join(state, 'progress.json'), 'utf8')).toBe(before)
+  })
+
+  it('shows the repair rounds, and names the parts above the limit', () => {
+    expect(py('status.py')).toContain('More than 2 repair rounds: none')
+    py('update.py', '0.1', 'coding', '--rounds', '1')
+    py('update.py', '1.1', 'review', '--rounds', '6')
+    const text = py('status.py')
+    expect(text).toContain('0.1 Prepare the test build: coding, 1 repair round |')
+    expect(text).toContain('1.1 SRS-1 step 1: review, 6 repair rounds (limit 2)')
+    expect(text).toContain('More than 2 repair rounds: 1.1 (6)\n')
+    expect(status()).toMatchObject({ rounds_limit: 2, stages: [{ parts: [{ rounds: 1 }] }, { parts: [{ rounds: 6 }, { rounds: null }] }] })
+    py('update.py', '0.1', 'switched-off')
+    expect(py('status.py')).toContain('not working (switched off), 1 repair round |')
+  })
+
+  it('loses no repair round when many parts are updated at once', async () => {
+    const ids = ['0.1', '1.1', '1.2']
+    for (const id of ids) py('update.py', id, 'review')
+    const later = (...args) => new Promise((done) => spawn('python3', ['update.py', ...args], { cwd: DIR, env: env() }).on('close', done))
+    await Promise.all([later('0.1', 'coding'), later('1.1', 'coding'), later('1.2', '--rounds', '5'), later('--spend', '0.5')])
+    expect(ids.map((id) => rounds(id))).toEqual([1, 1, 5])
+    expect(status().spent).toBe(0.5)
   })
 
   it('lists every finished part, with its text if there is one', () => {

@@ -16,12 +16,24 @@ Every implementation (code for an SRS, a feature or a fix bigger than a few line
 
 | Role | Model | Job |
 |---|---|---|
-| Orchestrator | Opus (a subagent started by the main session) | Splits the work into parts, briefs the other agents, runs the tests, decides when a part is done |
-| Planner | Fable | Writes a step-by-step plan for one part: files, functions, tests, and the requirement / AC IDs each step covers |
-| Coder | Sonnet | Implements the plan with tests; `npm run test:all` must pass |
-| Reviewer | Opus | Reviews the diff against the plan and the SRS, independently of the coder's reasoning; findings go back to the coder, at most 2 fix rounds |
+| Orchestrator | Opus 5.6 (a subagent started by the main session) | Splits the work into parts, briefs the other agents, runs the tests, decides when a part is done |
+| Planner | Fable 5.2 | Writes a step-by-step plan for one part: files, functions, tests, and the requirement / AC IDs each step covers |
+| Coder | Sonnet 5.6 | Implements the plan with tests; `npm run test:all` must pass |
+| Reviewer | Opus 5.6 | Reviews the diff against the plan and the SRS, independently of the coder's reasoning; findings go back to the coder, each marked small or big (see "Repair limit") |
 
+- Use the latest version of each model family. The versions in the table are the latest as of 2026-12-31 (`claude-opus-5-6`, `claude-fable-5-2`, `claude-sonnet-5-6`); update them when a newer one is released. Agents are started by family name (`opus`, `fable`, `sonnet`), so each agent states the exact model ID it runs on in its report, and the orchestrator flags any that is older than the table.
 - The main session starts one Opus orchestrator subagent; it starts the planner, coder and reviewer itself (subagents can start subagents) and reports back. The main session relays the result to the user.
 - Work on a feature branch, never on `main`. Stop after each part for the user to check. Commit only when the user asks.
 - A part is done only when the reviewer passes it and `npm run test:all` (plus the matching `test:formal:*` script, if any) passes.
 - Trivial changes (typos, one-line fixes, docs-only edits) may skip the pattern.
+
+### Repair limit
+
+Small repairs are unlimited. Big repairs are limited to 3 per part, counting review, automated checks and tests in Penpot together.
+
+- **A repair is small only if all of these are true:** it fixes one clear problem in a few lines; it does not change how the feature works or what the user sees, beyond fixing that problem; and it is the first time that problem is repaired.
+- **Everything else is big.** If a problem comes back after a small repair, the next repair of it is big.
+- **Who decides:** the reviewer or tester who found the problem, never the coder who repairs it. If in doubt, it is big.
+- **Count per part,** never per half of a part or per agent. The orchestrator records both numbers, and the reviewer compares them with the commits.
+- **After the third big repair,** a part that still fails is switched off or left out, with the reason recorded. Only the user can approve another big repair.
+- Every repair, small ones too, is reviewed and tested again before the part is done.

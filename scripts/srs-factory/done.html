@@ -17,7 +17,7 @@ const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;
 const list=v=>{const u=el('ul');v.forEach(x=>u.append(el('li',x)));return u}
 function card(p,repo){const A=el('article',null,p.pictures?'pics':''),T=el('div',null,'txt'),g=el('p',p.name,'tag');A.id='p'+p.id
  for(const n of p.prs||(p.pr?[p.pr]:[]))g.append(' · ',repo?link('PR #'+n,repo+n):'PR #'+n)
- T.append(el('h3',p.title||p.name),g,el('p',p.result||p.note||'No text has been written yet.'))
+ T.append(el('h3',p.id+' '+(p.title||p.name)),g,el('p',p.result||p.note||'No text has been written yet.'))
  if(p.numbers){const t=el('table'),h=el('tr');['Measured','Before','After'].forEach(x=>h.append(el('th',x)));t.append(h);for(const r of p.numbers){const q=el('tr');r.forEach(x=>q.append(el('td',x)));t.append(q)}T.append(t)}
  if(p.facts)T.append(el('h4','Results'),list(p.facts));if(p.try)T.append(el('h4','Try it'),el('p',p.try));if(p.limits)T.append(el('h4','Good to know'),list(p.limits))
  A.append(T);if(p.pictures){const S=el('div',null,'shots');for(const x of p.pictures){const f=el('figure'),a=link('','/shots/'+x.image),i=el('img');i.src=a.href;i.alt=x.text||p.title;a.append(i);f.append(a,el('figcaption',x.text));S.append(f)}A.append(S)}
@@ -25,6 +25,6 @@ function card(p,repo){const A=el('article',null,p.pictures?'pics':''),T=el('div'
 fetch('/done-data').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{const n=d.parts.length,L=document.getElementById('list'),known=d.groups.map(g=>g.id),top=el('nav');top.id='top';top.setAttribute('aria-label','Finished parts')
  document.getElementById('sub').textContent=n?`${n} parts are finished. Select a picture to see it in full size. The yellow “E2E panel” button exists only in the test build.`:'No part is finished yet.'
  const G=[...d.groups,{id:null,title:'Just finished',text:'A longer text follows.'}].map(g=>[g,d.parts.filter(p=>g.id?p.group===g.id:!known.includes(p.group))]).filter(x=>x[1].length)
- if(n)L.append(top);for(const [g,q] of G){const b=el('div'),u=el('ul');for(const p of q){const l=el('li');l.append(link(p.title||p.name,'#p'+p.id));u.append(l)}b.append(el('h4',`${g.title} (${q.length})`),u);top.append(b);L.append(el('h2',g.title),el('p',g.text,'dim'),...q.map(p=>card(p,d.repo)))}
+ if(n)L.append(top);for(const [g,q] of G){const b=el('div'),u=el('ul');for(const p of q){const l=el('li');l.append(link(p.id+' '+(p.title||p.name),'#p'+p.id));u.append(l)}b.append(el('h4',`${g.title} (${q.length})`),u);top.append(b);L.append(el('h2',g.title),el('p',g.text,'dim'),...q.map(p=>card(p,d.repo)))}
  const t=location.hash&&document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView()}).catch(()=>{const s=document.getElementById('sub');s.className='bad';s.textContent='The list could not be read. Reload the page to try again.'})
 </script></body></html>

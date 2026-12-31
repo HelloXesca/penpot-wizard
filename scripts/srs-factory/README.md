@@ -24,7 +24,14 @@ python3 scripts/srs-factory/status.py          # the same data as a table
 |---|---|
 | `waiting` | Not started |
 | `trial`, `planning`, `coding`, `review`, `checks`, `penpot-test` | In progress |
-| `merged`, `done`, `switched-off`, `left-out` | Finished |
+| `merged`, `done` | Finished |
+| `switched-off`, `left-out` | Finished, but not working |
+
+The column "ID" is the part id that `update.py` takes, and every part has its own.
+
+The column "Result" shows how a finished part turned out. "Successful": it is merged or done. "Not working": it is switched off or left out. "Repaired in X": it was off, and its repair part X is merged or done (also through a chain of repairs); this counts as successful. A dash means the part is not finished. The column "Status" shows "Merged" for a switched-off part that has a pull request: its code is in, but users do not get it, which is why "Result" says it does not work. The totals show how many finished parts are successful and how many are not working. "Finished" and the estimated finish still count the work of parts that are not working. The number not working can be higher than the one in the block "Off or left out", because that block leaves out parts with a repair part.
+
+The column "Repair rounds" counts how often a part went back to `coding` after `review`, `checks` or `penpot-test` found a problem; the first coding is not one. `update.py` counts this itself for a part that starts from `waiting`. "Not counted" means nobody counted that part, while 0 means it needed no repair. The limit is 2 rounds; a higher number is marked. `--rounds N` sets the number, for example `update.py 1.1 --rounds 3`. If a part goes back to `coding` only to switch it off, that is not a repair: use `update.py 1.1 coding --rounds N` with the number it already has.
 
 ## Describe the finished parts
 
@@ -60,7 +67,7 @@ To mark places in a pair, add `points` (`n`, `text`) and `marksBefore` and `mark
 
 A text for `/done` needs `title`, `group` and `result`, and one for `/off` needs `title` and `why`. The other fields are optional. Pictures are PNG files in `shots/` in the state folder. Only pictures named in `off.json` or `done.json` are served.
 
-If a part gets a repair task, name it with `update.py PART --repair REPAIR_PART`. The part then leaves the block "Off or left out" and is listed on `/off` under "To be repaired". The repair part stands for it from then on: if the repair fails and that part is switched off, it is counted there.
+If a part gets a repair task, name it with `update.py PART --repair REPAIR_PART`. The part then leaves the block "Off or left out" and is listed on `/off` under "To be repaired". In that block the repair part stands for it from then on: if the repair fails and that part is switched off, it is counted there. In the column "Result" the first part stays "Not working" until a repair works. Then `/off` lists it under "Repaired".
 
 ## Good to know
 
