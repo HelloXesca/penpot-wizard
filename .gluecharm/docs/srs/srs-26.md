@@ -3,8 +3,8 @@
 **Document ID:** SRS-26
 **Title:** Find designs that do not reuse what the project already has, warn the user and the agent, and fix them from the finding
 **Version:** 0.4
-**Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). No implementation yet. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.1): colour links and replacements can have a button, with the conditions listed there. The requirements were not changed.
-**Last updated:** 2026-12-30
+**Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). Part 1 of §11 (agents, FR-6.1 to FR-6.5, and the existing route of FR-6.6) is built on `feat/srs26-part1-agents`; the other parts are not. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.1): colour links and replacements can have a button, with the conditions listed there. The requirements were not changed.
+**Last updated:** 2026-12-31
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (rules, finding fields, fix actions, agent instructions); website (rule pages, SRS-20 FR-13)
 **Depends on:** SRS-10 (library and component handlers, the gate), SRS-15 (lint, findings, ignore), SRS-20 (topics, levels, switches), SRS-24 v1.2 (Page check, its groups, "Why it matters", "Ask the agent to fix these"), SRS-19 and SRS-21 (Diagnosis panel). SRS-23 (project search) improves FR-6 and is not required (FR-6.5)
@@ -477,15 +477,19 @@ Quint and Lean (`lake`) must be on `PATH`. Result, 29 December 2026:
 - Mutants: with one guard at a time set to `false`, the matching invariant was violated in all 21 cases: `G_RECHECK`, `G_RECHECK_WAIT`, `G_LINK_STATE`, `G_SCOPE`, `G_SAME_ASSET`, `G_SKIP_IGNORED`, `G_ONE_UNDO`, `G_TURN`, `G_MOVE`, `G_PAGE`, `G_OWN`, `G_ASSET_GONE`, `G_ASSET_VALUE`, `G_DELETE_LAST`, `G_CLEAN`, `G_REPORT`, `G_IGNORE`, `G_GROUP`, `G_SEND`, `G_LINKED`, `G_PARTIAL`. `lossless_loses_nothing` has no mutant of its own.
 - Witnesses: all 16 states were reached, among them one-click and previewed fixes of all three layers, a partly skipped fix, a failed target, a link applied after a text edit, a fix that went on and one that stopped after a wait, an asset fixed while another page was open, an undone fix, a group that hides a later finding, a finding given to the agent while an ignored group is held back, and both empty states.
 
+Run for part 1 (agents), 31 December 2026: `npm run test:formal:srs26` passed (`quint typecheck` with no errors, no violation in 20,000 traces of 30 steps, `lake build` completed). The models did not change. FR-6.1 to FR-6.5 stay not formalized (§10.2: instructions and model behaviour, checked by AC-14), and FR-6.6 is covered in part by `hidden_not_sent`. The mutants were not run again.
+
 Bounds: 20,000 random traces of up to 30 steps, three layers, two library items, two assets, two libraries, an undo history of six. This is a bounded random check, not an exhaustive one. It is evidence, not proof. The theorems of the Lean model are proofs, for lists of any length, about the model and not about the code.
 
 ## 11. Build order
 
-Not started. Each part follows the four-role pattern in `CLAUDE.md`.
+Part 1 is built; the other parts are not started. Each part follows the four-role pattern in `CLAUDE.md`.
 
 **First version**
 
 1. **Agents:** FR-6. It needs no spike and nothing from the other parts, so it can ship first. SRS-23, in progress on its own branch, will change the same agent files, and part 1 of SRS-25 changes the Component Builder. Do these one after the other, not at the same time.
+   - **Built, 31 December 2026:** the reuse tools of the Drawer and the Modifier (FR-6.2), the order of search, read, place and draw with and without project search (FR-6.1, FR-6.5), the agent texts and the detach rule (FR-6.2, FR-6.3), and the note on an equal component name (FR-6.4; it is not given for a component made by the raw Penpot API in a script, for a rename, or for a variant set). For FR-6.6 the route that exists applies: only this turn's findings, fixed or dismissed with a reason.
+   - **Left of FR-6, for part 3:** the line of a Reuse finding with asset id, library id and tool (FR-6.6, FR-5.6), the test "30 Reuse Warnings leave a B-4 Warning" (AC-14), and the Send default of R-5 (FR-7.1).
 2. **Spikes for links:** U-3, U-7, U-8 and U-5, for `link-colour`.
 3. **Contract and R-1:** the FR-3 code, `link-colour`, groups by asset, **Ignore on this page**, the registry (FR-7.4), the settings, the button in Page check. It builds on the merged code of SRS-24. This alone covers the most common case.
 4. **Diagnosis panel** and the chat line (FR-4).
