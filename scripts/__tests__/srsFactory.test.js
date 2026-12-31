@@ -108,12 +108,35 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
       await expect.poll(() => get('/', `localhost:${port}`).catch(() => 0), { timeout: 4000 }).toBe(200)
       expect(await get('/data', `localhost:${port}`)).toBe(200)
       expect(await get('/logs', `localhost:${port}`)).toBe(200)
+      expect(await get('/off', `localhost:${port}`)).toBe(200)
+      expect(await get('/off-data', `localhost:${port}`)).toBe(200)
+      expect(await get('/off-data', 'evil.example')).toBe(403)
+      expect(await get('/shots/../progress.json', `localhost:${port}`)).toBe(404)
       expect(await get('/progress.json', `localhost:${port}`)).toBe(404)
       expect(await get('/logs', 'evil.example')).toBe(403)
       expect(readFileSync(join(DIR, 'server.py'), 'utf8')).toContain("('127.0.0.1',PORT)")
     } finally {
       server.kill()
     }
+  })
+
+  it('lists every part that is off, with its explanation if there is one', () => {
+    py('update.py', '0.1', 'switched-off', '--note', 'Known fault')
+    const list = () => JSON.parse(py('-c', 'import json,off;print(json.dumps(off.collect()))'))
+    expect(list()).toMatchObject([{ id: '0.1', status: 'switched-off', note: 'Known fault' }])
+    writeFileSync(join(state, 'off.json'), JSON.stringify({ 0.1: { title: 'Faster', status: 'merged' }, 9.9: { title: 'Unknown' } }))
+    expect(list()).toMatchObject([{ id: '0.1', title: 'Faster', status: 'switched-off' }])
+    py('update.py', '0.1', 'merged')
+    expect(list()).toEqual([])
+  })
+
+  it('serves only pictures that an explanation names, from the picture folder', () => {
+    mkdirSync(join(state, 'shots'))
+    for (const n of ['shots/a.png', 'shots/b.png', 'secret.png', 'shots/c.txt']) writeFileSync(join(state, n), n)
+    writeFileSync(join(state, 'off.json'), JSON.stringify({ 0.1: { pictures: [{ before: 'a.png' }, { image: '../secret.png' }, { image: 'c.txt' }] } }))
+    const get = (n) => spawnSync('python3', ['-c', 'import sys,off;print(off.picture(sys.argv[1]).decode())', n], { cwd: DIR, env: env(), encoding: 'utf8' })
+    expect(get('a.png').stdout.trim()).toBe('shots/a.png')
+    for (const n of ['b.png', '../secret.png', 'c.txt', 'missing.png']) expect(get(n).status).not.toBe(0)
   })
 
   it.each([['Orchestrate stages 0 and 1', 'orchestrator'], ['Plan part 1.1', 'plan'], ['Code part 1.2', 'code'], ['Fix review findings', 'code'], ['Review the test build', 'review'], ['Trial U-3 in Penpot', 'trial'], ['Test SRS-24 in Penpot', 'test'], ['List open Penpot checks', 'test'], ['Look around', 'other']])('puts "%s" in the %s block', (name, role) => {

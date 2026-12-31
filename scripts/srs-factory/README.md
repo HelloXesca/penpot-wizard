@@ -25,6 +25,23 @@ python3 scripts/srs-factory/status.py          # the same data as a table
 | `trial`, `planning`, `coding`, `review`, `checks`, `penpot-test` | In progress |
 | `merged`, `done`, `switched-off`, `left-out` | Finished |
 
+## Explain a part that is off
+
+The block "Off or left out" and the part's row link to `/off`. That page lists every part that is `switched-off` or `left-out`, with its note. To add an explanation and pictures, write `off.json` in the state folder:
+
+```json
+{ "5.5": {
+  "title": "Fixes by code", "goal": "…", "happened": "…", "why": "…", "size": "Medium",
+  "missing": ["…"],
+  "pictures": [
+    { "title": "Dashboard", "text": "…", "before": "a.png", "after": "b.png" },
+    { "title": "How it works", "text": "…", "image": "c.png" }
+  ]
+} }
+```
+
+Every field is optional. Pictures are PNG files in `shots/` in the state folder. Only pictures named in `off.json` are served.
+
 ## Good to know
 
 - **Estimated finish** takes the planned `hours` of the work that is left and multiplies them by the pace so far. It gets earlier when a part finishes and slowly later while none does. It is a rough guess: parts of one stage count as equally long.
