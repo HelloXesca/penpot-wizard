@@ -226,14 +226,26 @@ describe('SRS-25 FR-5.11 units on another page', () => {
     expect([found.boardId, found.label]).toEqual(['k2', 'Use COMPONENTS on page Screens as the home'])
   })
 
+  it('AC-14: a main or a set named Components is never the board of a way out or of the plan', () => {
+    const named = files.map((q) => (q.id === 'p2' ? { ...q, boards: [{ id: 'main', name: 'Components' }] } : q))
+    const units = [unit('main', { pageId: 'p2', top: 'p2' }), unit('b', { pageId: 'p2' })]
+    expect(waysOut({ units, home: kit(), pages: named })[1].boardId).toBeNull()
+    const p = make(units, { pages: named, homeAs: { pageId: 'p2' } })
+    expect(p.create).toEqual([{ pageId: 'p2', pageName: 'Screens', name: 'COMPONENTS' }])
+    expect(p.units.map((u) => u.to.boardId)).toEqual([null, null])
+  })
+
   it('AC-14: a plan for a board to be made lists it under "Will be created", moves the units of that page and offers no way', () => {
-    const p = make([...at('p2', 2), ...at('p3', 1)], { homeAs: { pageId: 'p2', create: 'COMPONENTS' } })
+    const p = make([...at('p2', 2), ...at('p3', 1)], { homeAs: { pageId: 'p2' } })
     expect(p.create).toEqual([{ pageId: 'p2', pageName: 'Screens', name: 'COMPONENTS' }])
     expect(p.units.map((u) => u.id)).toEqual(['p2-0', 'p2-1'])
     expect(cantMove(p).map((u) => u.id)).toEqual(['p3-0'])
     expect(p.ways).toEqual([])
     expect(p.homeAs).toEqual({ pageId: 'p2', boardId: null, pageName: 'Screens', boardName: 'COMPONENTS' })
     expect(planLines(p).created).toEqual(['Will be created: board COMPONENTS on page Screens.'])
+    // nothing is saved yet: no "(your choice)", and no step that names a home
+    expect(planLines(p).home).toBe('Approving makes board COMPONENTS on page Screens the home.')
+    expect(planLines(p).cant.steps).toEqual([])
   })
 
   it('AC-14 (T-3): the steps by hand name both pages and end with Plan the move; without T-3 there are none', () => {

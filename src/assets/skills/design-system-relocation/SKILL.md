@@ -22,7 +22,7 @@ A variant set counts as one component.
 
 ## Ask for a plan
 
-Call `plan-relocation`. It reads every page, changes nothing and shows the plan to the user after your reply. Tell them what would move, what is left alone and why, and that they have to open the plan and approve it in the plugin. A "yes" in the chat does not approve it, and no tool of yours starts the move.
+Call `plan-relocation`. It reads every page, changes nothing and shows the plan to the user after your reply. Tell them what would move, what is left alone and why, and that they have to approve the plan in the plugin. When nothing can move, there is nothing to approve. A "yes" in the chat does not approve it, and no tool of yours starts the move.
 
 The plugin saves a version before the move. A copy stays in each screen a plain component leaves. A variant set leaves no copy, so the screen loses that block; the user can switch that unit off in the plan.
 
@@ -39,12 +39,14 @@ Say the reason the plan gives.
 
 ## A component on another page
 
-Say that the plugin can't move it. The plan lists these under "The plugin can't move these", with **Show**, and offers the user up to two ways out, which change the home and move nothing by themselves:
+Say that the plugin can't move it. The plan lists these under "The plugin can't move these", with **Show**, and offers the user up to two ways out:
 
 - use the page that holds most components as the home;
-- use a `COMPONENTS` board on the page where most of the strays are. If there is none, a plan creates it after the user approves.
+- use a `COMPONENTS` board on the page where most of the strays are.
 
-The user can also move one by hand: open its page and select it, cut it, open the page of the home, paste, and then use **Plan the move**. Its copies have no main component between the cut and the paste, so nothing else is done in between. Cutting it out of a screen leaves a gap.
+A way out that names an existing place only changes the home: nothing moves until the user approves a new plan. When that page has no `COMPONENTS` board, the way out opens a plan, and once the user approves it, the board is created, it becomes the home and the components of that page are moved into it.
+
+The user can also move one by hand. Say this before the steps: "Paste right after cutting. Until you paste, its copies have no main component. If you don't paste, the component is lost. To get it back, undo the cut." Then: open its page and select it, cut it, open the page of the home, paste, and use **Plan the move**. Cutting it out of a screen leaves a gap.
 
 ## Never
 

@@ -786,6 +786,44 @@ describe('dsMoveStore: the ways out (FR-5.11)', () => {
     expect(sent(T.MOVE_END)).toHaveLength(1)
   })
 
+  it.each([
+    ['Stop', () => stopRun(), 'Stopped. 0 of 2 moved.'],
+    ['a turn', () => $streamingMessage.set({ isStreaming: true }), 'Stopped: the agent started working. 0 of 2 moved.'],
+  ])('AC-14: %s between the board and the choice saves nothing and names the board that stays', async (_name, act, first) => {
+    for (const at of [T.MOVE_BOARD, T.READ_DS]) {
+      resetDsMoveStoreForTests()
+      resetDsHomeStoreForTests()
+      resetMove()
+      $streamingMessage.set(null)
+      calls = []
+      const s = twoPages()
+      await makePlan()
+      await takeWayOut(state().plan.ways.find(boardWay))
+      const was = stored(s)
+      let made = false
+      let done = false
+      // while the board is made, and while the home is read again for the save
+      hook = async (type) => {
+        if (type === T.MOVE_BOARD) {
+          made = true
+          // the plugin tells of its write, so the home is read again before the save
+          post(PluginMessageType.PROJECT_WRITE)
+        }
+        if (!done && made && type === at) {
+          done = true
+          act()
+        }
+      }
+      await run()
+      hook = async () => {}
+      expect(done).toBe(true)
+      expect(stored(s)).toBe(was)
+      expect(sent(T.SAVE_DS_HOME)).toEqual([])
+      expect(sent(T.MOVE_UNIT)).toEqual([])
+      expect(text()).toBe(`${first} Board COMPONENTS on page Page 2 was created and stays. The home was not changed.`)
+    }
+  })
+
   it('AC-14: a viewer\'s way out lasts for the session and says so', async () => {
     const s = twoPages()
     const viewer = async (type, payload) => (type === T.SAVE_DS_HOME

@@ -417,7 +417,7 @@ Also open:
 - A file with 1 to 4 units in a board named `COMPONENTS` beside its screens has the default home (FR-1.2 asks for 5), so the Component Builder makes a second `COMPONENTS` board on the page `Design system`.
 - FR-2.1, connected libraries: no tool lists them with their ids, so the skill says "each connected library you know by id".
 - Question for the product owner: a script can still call `create-page` with `open: true`, and the user is not taken back from that page. Refusing it from scripts would change SRS-10.
-- The view says "This is not the default place." and offers no button: **Use the default place** and **Plan the move** come with relocation.
+- The view says "This is not the default place." and offers no button: **Use the default place** and **Plan the move** come with relocation (**Plan the move** was built in part 3).
 
 ### 9.2 Results of part 2, 31 December 2026
 
@@ -436,7 +436,7 @@ Unit tests with the fake Penpot and fixtures; all pass in `dsReads`, `dsAuditSto
 
 ### 9.3 Results of part 3, 31 December 2026
 
-Unit tests with the fake Penpot and fixtures; all pass in `dsLanding`, `moveKind`, `moveHandlers`, `dsReads`, `dsMove`, `dsMoveStore`, `dsMove.model`, `MovePlan`, `MoveRun`, `MoveNotice`, `moveTrial`, `designSystemTools`, `builtinSkills`, `dsToolHooks`, `dsToolHooks.wiring` and `requestSize` (16 files, 290 tests). The trials in Penpot are the tester's and are not recorded here yet.
+Unit tests with the fake Penpot and fixtures; all pass in `dsLanding`, `moveKind`, `moveHandlers`, `dsReads`, `dsMove`, `dsMoveStore`, `dsMove.model`, `MovePlan`, `MoveRun`, `MoveNotice`, `moveTrial`, `designSystemTools`, `builtinSkills`, `dsToolHooks`, `dsToolHooks.wiring` and `requestSize` (16 files, 293 tests). The trials in Penpot are the tester's and are not recorded here yet.
 
 | AC | Result |
 |---|---|
@@ -486,7 +486,7 @@ A third model, in Lean, is the two ways out of FR-5.11: [`specs/lean/srs26/Srs26
 | FR-5.5 | `same_page_whole` | A unit on the home's page is never half done, however the run stops | A move on one page can stop half way (`G_ONE_STEP`) |
 | FR-5.11 (first sentence) | `other_page_left` | In `srs25_one_page`, a unit off the home's page is never written and has no copy or record | `CROSS_PAGE = true` breaks it |
 | FR-1.7 (W-1, W-2), FR-5.11 | `split` (Lean) | Every unit out of place is either one the plugin can move or one it can't, never both | The model test: a plan told that T-2 passed |
-| FR-5.11, FR-1.2 rule 1 | `page_home_none_left_there`, `board_home_all_movable_there` (Lean) | With a page as the home no unit on it is out of place; with a board as the home every one on its page can be moved | |
+| FR-5.11, FR-1.2 rule 1 | `page_home_none_left_there`, `board_home_all_movable_there` (Lean) | With a page as the home no unit on it is out of place; with a board as the home every one on its page can be moved. The second is wider than the code: a stray in a second `COMPONENTS` board stays | |
 | FR-5.11 | `left_counts`, `most_units_least_left` (Lean) | What a way says it leaves and what is on its page are all the units; the page with the most units leaves the fewest | The model test: the page with the fewest units |
 | FR-5.11 | `choice_moves_nothing` (Lean) | Taking a way moves no unit | |
 | FR-5.16 | `half_is_recorded` | An extra copy in a screen is always named in the file's record, and at most one unit is half done | The copy is placed without a record (`G_RECORD`) |

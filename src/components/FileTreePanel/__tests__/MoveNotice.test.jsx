@@ -142,6 +142,16 @@ describe('MoveNotice', () => {
     expect(button('Close')).toBeUndefined()
   })
 
+  it('AC-14: with the panel closed, a choice of the home that was not saved is said above the message box', async () => {
+    file()
+    await render(<MoveNotice next={() => null} />)
+    const run = { reason: 'home', moved: 0, total: 2, left: {}, created: { name: 'COMPONENTS', pageName: 'Screens' } }
+    await act(async () => { $dsMove.set({ ...$dsMove.get(), state: 'paused', run }) })
+    expect(said('alert')).toContain('Stopped: the choice of the home was not saved. Board COMPONENTS on page Screens was created. 0 of 2 moved.')
+    await act(async () => { $dsMove.set({ ...$dsMove.get(), run: { ...run, reason: 'page' } }) })
+    expect(said('alert')).not.toContain('Stopped')
+  })
+
   it('AC-13: the view says those itself, so the message box stays quiet while it is on screen', async () => {
     file()
     await render()

@@ -317,6 +317,8 @@ describe('SRS-25 AC-6: design system skills', () => {
     expect(text).toContain("The plugin can't move these");
     expect(text).toContain('up to two ways out');
     expect(text).toContain('by hand');
+    expect(text).toContain("If you don't paste, the component is lost. To get it back, undo the cut.");
+    expect(text).toContain('the components of that page are moved into it');
     expect(text).toContain('Never rebuild a component on another page, and never cut and paste one by script.');
     expect(text).toContain('share this file as a library in Penpot.');
   });

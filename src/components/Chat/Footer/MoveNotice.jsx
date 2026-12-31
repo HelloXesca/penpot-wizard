@@ -41,7 +41,9 @@ export default function MoveNotice({ next, inPanel }) {
   const away = !inPanel && !(open && view === 'system')
   const record = RECORD.includes(notice?.kind) && state !== 'running'
   const note = away && OF_A_RUN.includes(notice?.kind)
-  const failed = away && state === 'failed' && run !== closedRun
+  // a choice of the home that was not saved stops the run too, and nothing else says it while the panel is away
+  const stopped = state === 'failed' || (state === 'paused' && run.reason === 'home')
+  const failed = away && stopped && run !== closedRun
   const busy = state === 'reading' || state === 'approved'
   const interrupted = [[T.finish, inPanel ? finishMove : finishInView], [T.removeCopy, removeCopy]]
   return (

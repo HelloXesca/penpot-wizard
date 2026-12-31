@@ -204,3 +204,23 @@ describe('the stored choice and the list', () => {
     expect(familyOf('', 'Badge')).toBe('Badge')
   })
 })
+
+describe('SRS-25 FR-1.1: a component is never a component board', () => {
+  const pages = [{ id: 'p1', name: 'Design system', boards: [{ id: 'main', name: 'Components' }] }]
+  const at = (top) => ({ id: top, name: top === 'main' ? 'Components' : top, type: 'board', pageId: 'p1', units: 0, other: 1, cut: false })
+
+  it('AC-3: a main or a set named Components on the default page is not the default home', () => {
+    const units = [{ id: 'main', componentIds: ['c'], family: 'Components', top: { id: 'p1', name: 'Design system', type: 'page', pageId: 'p1' } }]
+    for (const stored of ['', storedOf('default')]) {
+      const home = decideHome({ stored, pages, units, tops: [] })
+      expect(home.places[0].boardId).toBeNull()
+      expect(home.exists).toBe(false)
+    }
+  })
+
+  it('AC-3: components inside a main named Components make no structure of it', () => {
+    const units = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, componentIds: [id], family: 'F', top: at('main') }))
+    const main = { id: 'main', componentIds: ['m'], family: 'Components', top: at('main') }
+    expect(decideHome({ stored: '', pages, units: [...units, main], tops: [at('main')] }).reason).toBe('default')
+  })
+})

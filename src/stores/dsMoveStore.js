@@ -13,6 +13,7 @@ import { $fix, $moveRunning } from '@/stores/fixStore';
 import { $isStreaming } from '@/stores/streamingMessageStore';
 import { openFileTreePanel } from '@/stores/fileTreePanelStore';
 import { setFileTreeView } from '@/stores/fileTreeStore';
+import { $openUserTurns } from '@/stores/userTurnStore';
 
 const PAUSE_MS = 30;
 const PROGRESS_AFTER_MS = 1000;
@@ -147,7 +148,7 @@ export async function makePlan({ later = false, homeAs = null } = {}) {
  * board that does not exist yet is first listed in a plan, and saved by its run (D-5.4-3). Refused as a plan is.
  */
 export async function takeWayOut(way) {
-  if (way.way === 'board' && !way.boardId) return makePlan({ homeAs: { pageId: way.pageId, create: HOME.board } });
+  if (way.way === 'board' && !way.boardId) return makePlan({ homeAs: { pageId: way.pageId } });
   if (stateIs('running') || stateIs('reading') || locked) return null;
   await ended;
   if (await extraCopies() || await judgeRecord()) return null;
@@ -155,10 +156,10 @@ export async function takeWayOut(way) {
   return chooseHome({ pageId: way.pageId, boardId: way.boardId ?? null });
 }
 
-// D-5.3-11: the plan of the agent's tool is shown when the turn ends, never during it
+// D-5.3-11: the plan of the agent's tool is shown when the turn ends, never during it or before its review round
 function showPlan() {
   const { state, plan } = $dsMove.get();
-  if (state !== 'planned' || !plan.later || $isStreaming.get() || !(plan.units.length + plan.left.length)) return;
+  if (state !== 'planned' || !plan.later || $isStreaming.get() || $openUserTurns.get() || !(plan.units.length + plan.left.length)) return;
   patch({ plan: { ...plan, later: false } });
   openFileTreePanel();
   setFileTreeView('system');
@@ -169,7 +170,7 @@ const showSoon = () => setTimeout(showPlan, SHOW_MS);
 /** FR-3.5: a plan that is not approved, for plan-relocation. */
 export async function planForAgent() {
   const plan = await makePlan({ later: true });
-  if (plan && !$isStreaming.get()) showSoon();
+  if (plan) showSoon();
   return plan;
 }
 
@@ -248,11 +249,13 @@ async function moveOne(runId, unit, homeId, arrived) {
 
 /** The home of a plan for a way out, saved once its board is there. False when the run ends for it. */
 async function saveHome(choice, created) {
-  const state = await chooseHome(choice, { cancelled: () => !stateIs('running') });
-  if (!stateIs('running')) return false;
-  if (state.session === null && state.stored === storedOf(choice)) return true;
-  dispatch({ type: 'home-failed', created });
-  return false;
+  let kept = false;
+  if (stateIs('running')) {
+    const state = await chooseHome(choice, { cancelled: () => !stateIs('running') });
+    kept = state.session === null && state.stored === storedOf(choice);
+  }
+  if (!kept) dispatch({ type: stateIs('running') ? 'home-failed' : 'board-stays', created });
+  return kept && stateIs('running');
 }
 
 async function runUnits(runId, plan) {
@@ -278,7 +281,7 @@ async function runUnits(runId, plan) {
         return;
       }
     }
-    if (plan.homeAs?.pageId === pageId && stateIs('running')) {
+    if (plan.homeAs?.pageId === pageId) {
       const choice = { pageId, boardId: boardId ?? plan.homeAs.boardId };
       if (!await saveHome(choice, boardId ? created : null)) return;
     }
@@ -637,6 +640,8 @@ $isStreaming.listen((streaming) => {
     showSoon();
   }
 });
+
+$openUserTurns.listen((open) => { if (!open) showSoon(); });
 
 export function __setDsMoveTransport(fn) {
   transport = fn;

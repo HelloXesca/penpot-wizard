@@ -2,7 +2,7 @@
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const stayed = (one, many) => (n) => `${n} ${n === 1 ? `${one} and was` : `${many} and were`} left in place.`;
 const onPage = (here, total) => `${here} of ${count(total, 'component')} ${here === 1 ? 'is' : 'are'} on this page.`;
-const paste = 'Ctrl+V, or Cmd+V on a Mac. Do nothing else between cutting and pasting: until you paste, its copies have no main component.';
+const paste = 'Ctrl+V, or Cmd+V on a Mac.';
 const where = ({ pageName, topName }) => (topName ? `board ${topName} on page ${pageName}` : `page ${pageName}`);
 
 export const MOVE_TEXTS = {
@@ -76,6 +76,8 @@ export const MOVE_TEXTS = {
   },
   nothing: 'Everything is already in place.',
   // FR-5.11: the heading, "Use page <name> as the home" and the text of FR-5.13 are those of the SRS
+  becomesHome: (board, page) => `Approving makes board ${board} on page ${page} the home.`,
+  boardStays: ({ name, pageName }) => `Board ${name} on page ${pageName} was created and stays. The home was not changed.`,
   cantTitle: "The plugin can't move these",
   cantWhy: 'They are on another page than the home, and Penpot does not let a plugin move a component to another page.',
   noneByPlugin: 'No component can be moved by the plugin yet',
@@ -94,6 +96,8 @@ export const MOVE_TEXTS = {
       ? `The component is now on page ${pageName}, which is the home.`
       : `The component is now loose on the page. Plan the move puts it in ${boardName}.`,
   ],
+  // read before the cut
+  byHandWarning: "Paste right after cutting. Until you paste, its copies have no main component. If you don't paste, the component is lost. To get it back, undo the cut.",
   byHandGap: 'Cutting a component out of a screen leaves a gap. Penpot places no copy there.',
   mixedFile: 'This file holds both screens and a design system. Other files can use the system if you share this file as a library in Penpot.',
   systemUnread: 'The design system could not be read.',

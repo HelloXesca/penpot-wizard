@@ -63,6 +63,7 @@ function CantMove({ cant, saving, onWay }) {
       {cant.steps.length > 0 && (
         <>
           <h4>{T.byHandTitle}</h4>
+          <p>{T.byHandWarning}</p>
           <ol className={styles.steps}>
             {cant.steps.map((step) => <li key={step}>{step}</li>)}
           </ol>

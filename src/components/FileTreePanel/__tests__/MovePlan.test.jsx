@@ -200,6 +200,10 @@ describe("MovePlan: what the plugin can't move (FR-5.11)", () => {
     expect(steps).toHaveLength(4)
     expect(steps[0]).toBe('Open page Screens and select the component (Show selects it).')
     expect(part().textContent).toContain('Or move one by hand')
+    const text = part().textContent
+    expect(text).toContain("If you don't paste, the component is lost. To get it back, undo the cut.")
+    // the warning is read before the step that cuts
+    expect(text.indexOf('Paste right after cutting.')).toBeLessThan(text.indexOf('Cut it:'))
   })
 
   it('AC-14: from 11 units on the list is behind "List the 11 components"', async () => {
@@ -225,6 +229,9 @@ describe("MovePlan: what the plugin can't move (FR-5.11)", () => {
     expect(dialog().textContent).toContain('Will be created: board COMPONENTS on page Screens.')
     expect(button('Move 2 components')).toBeTruthy()
     expect(button('Use page Screens as the home')).toBeUndefined()
+    expect(dialog().textContent).toContain('Approving makes board COMPONENTS on page Screens the home.')
+    expect(dialog().textContent).not.toContain('(your choice)')
+    expect(dialog().querySelector('ol')).toBeNull()
   })
 
   it('AC-14: a plan with only units that can\'t move has no Move button', async () => {

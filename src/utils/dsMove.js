@@ -1,6 +1,6 @@
 // SRS-25 FR-5: the plan of a move and the run as a state machine. Pure: it works on what the plugin read.
 import { MOVE_TEXTS as T } from '../assets/moveTexts';
-import { HOME, homeText, placeKind, strayTarget } from './dsHome';
+import { componentsBoard, HOME, homeText, placeKind, strayTarget } from './dsHome';
 
 /** A record younger than this and of another session is somebody else's move (FR-5.16, a placeholder). */
 export const OTHER_MS = 120000;
@@ -20,8 +20,6 @@ const by = (...keys) => (a, b) => {
   return 0;
 };
 
-const sameName = (a, b) => String(a ?? '').trim().toLowerCase() === b.toLowerCase();
-
 /**
  * FR-5.11: the two ways out for units on another page than the home: the page that holds the most units, and a
  * COMPONENTS board on the page that holds the most units the plugin can't move. Ties go to the first page. `here`
@@ -40,7 +38,7 @@ export function waysOut({ units, home, pages }) {
   };
   const full = most(units);
   const strays = most(stranded);
-  const board = strays.boards?.find((b) => sameName(b.name, HOME.board) && !unitIds.has(b.id));
+  const board = componentsBoard(strays, unitIds);
   const [place] = home.places;
   const isHome = (w) => home.places.length === 1 && place.pageId === w.pageId
     && (w.way === 'page' ? place.boardName === null : !!w.boardId && place.boardId === w.boardId);
@@ -48,23 +46,23 @@ export function waysOut({ units, home, pages }) {
 }
 
 /** The home a plan is made for when its board has yet to be made. */
-function homeOn({ pageId, create }, pages) {
+function homeOn({ pageId }, pages, units) {
   const page = pages.find((p) => p.id === pageId);
-  const board = page?.boards?.find((b) => sameName(b.name, create));
-  const place = { pageId, pageName: page?.name ?? '', boardId: board?.id ?? null, boardName: board?.name ?? create };
+  const board = componentsBoard(page, new Set(units.map((u) => u.id)));
+  const place = { pageId, pageName: page?.name ?? '', boardId: board?.id ?? null, boardName: board?.name ?? HOME.board };
   return { reason: 'choice', places: [place], exists: !!board, choiceLost: false };
 }
 
 /**
  * FR-5.1, FR-5.2: what would move and what is left alone. `units` are those of `unitsOf`, `states` what the plugin
  * read of the strays, `homes` the layout of the home boards. A unit that was not read is not listed. `homeAs`
- * `{ pageId, create }` makes the plan for that board in place of `home`, and `crossPage` says that T-2 passed.
+ * `{ pageId }` makes the plan for the COMPONENTS board of that page in place of `home`, and `crossPage` says that T-2 passed.
  */
 export function buildPlan({
   id, home: counted, units, states, counts = {}, linksTo = [], flows = [], homes = [], pages = [], homeAs = null,
   crossPage = T2_PASSED,
 }) {
-  const home = homeAs ? homeOn(homeAs, pages) : counted;
+  const home = homeAs ? homeOn(homeAs, pages, units) : counted;
   const stateOf = new Map(states.map((s) => [s.id, s]));
   const pageName = (pageId) => pages.find((p) => p.id === pageId)?.name ?? '';
   const create = new Map();
@@ -107,7 +105,8 @@ export function buildPlan({
   left.sort(by((u) => u.where.pageName, (u) => u.name, (u) => u.id));
   return {
     id,
-    homeText: homeText(home),
+    // nothing is saved yet for a way out: the plan says what approving it does
+    homeText: homeAs ? T.becomesHome(home.places[0].boardName, home.places[0].pageName) : homeText(home),
     create: [...create.values()],
     pages: [...new Map(moves.map((u) => [u.from.pageId, { pageId: u.from.pageId, pageName: u.from.pageName }])).values()],
     units: moves,
@@ -163,7 +162,8 @@ function cantLines(plan) {
         sentence: byUser ? T.makeBoard(w.pageName) : null,
       };
     }),
-    steps: byHandSteps(units),
+    // the home of a way out is not saved yet, so no step can name it
+    steps: plan.homeAs ? [] : byHandSteps(units),
   };
 }
 
@@ -265,6 +265,9 @@ export function runReducer(s, event) {
       return halted(s, 'page');
     case 'turn':
       return halted(s, 'turn');
+    // FR-5.11: a stop or a turn after the board of a way out was made, before its choice was saved
+    case 'board-stays':
+      return s.state === 'paused' ? { ...s, run: { ...s.run, created: event.created } } : s;
     // FR-5.11: the board of a way out is there and the file did not keep the choice
     case 'home-failed':
       return s.state === 'running' ? halted({ ...s, run: { ...s.run, created: event.created } }, 'home') : s;
@@ -284,7 +287,11 @@ export const movable = (run) => run.moved < run.total || !!run.skipped || Object
 /** FR-5.15: the sentence for where the run or the plan stands, or null. */
 export function resultText({ state, run, plan }) {
   if (state === 'planned') return plan.units.length || plan.left.length ? null : T.nothing;
-  if (state === 'paused') return T.paused[run.reason](run.moved, run.total, run.created);
+  if (state === 'paused') {
+    const paused = T.paused[run.reason](run.moved, run.total, run.created);
+    // the text of 'home' names the board itself
+    return run.reason !== 'home' && run.created ? `${paused} ${T.boardStays(run.created)}` : paused;
+  }
   if (state === 'failed') return run.stuck ? T.stuck(run.name) : T.failed(run.name, run.moved, run.total);
   if (state !== 'done') return null;
   if (!movable(run)) return T.done(run.moved);

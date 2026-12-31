@@ -6,7 +6,8 @@ SRS-25 FR-5.11, FR-1.2 rule 1 and FR-1.7 (W-1, W-2). Followed on the code by `sr
 
 A unit is on a page and may be inside a top-level component board. A home of the user's choice is a whole page or one
 board. That a plugin cannot take a unit to another page (T-2 failed) is the definition of `canMove`. Several home
-boards at once, the reasons for which a unit is left alone and the words are not modelled.
+boards at once, a second `COMPONENTS` board, the reasons for which a unit is left alone and the words are not
+modelled. So `board_home_all_movable_there` is wider than the code, which leaves a stray of a second `COMPONENTS` board.
 -/
 namespace Srs26.WaysOut
 

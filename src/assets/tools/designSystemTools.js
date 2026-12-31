@@ -107,6 +107,12 @@ function otherPage(cant, ways) {
 
 // FR-5.4: the tool only reads. The plan it leaves is not approved, and only the dialog approves
 export async function runPlanRelocation() {
+  // a new plan would drop the failed result and, with it, the way back to the saved version
+  const { state, version } = $dsMove.get();
+  if (state === 'failed' && version) {
+    const error = 'The last move failed. The user has to choose Continue or restore the version in the plugin first.';
+    return { success: false, message: error, payload: { error } };
+  }
   const plan = await planForAgent();
   if (!plan) {
     const { notice } = $dsMove.get();
@@ -123,9 +129,11 @@ export async function runPlanRelocation() {
   } else if (plan.left.length) parts.push('No component can be moved.');
   if (left.length) parts.push(`${are(left.length, 'is', 'are')} left alone. ${named(left, (u) => `${u.name}: ${u.reason}`, ' ')}`);
   if (cant.length) parts.push(otherPage(cant, plan.ways));
-  parts.push(units.length + plan.left.length
-    ? 'The plan is shown to the user after your reply. Tell them to open it and approve it there.'
-    : MOVE_TEXTS.nothing);
+  if (units.length) parts.push('The plan is shown to the user after your reply. Tell them to approve it there.');
+  else if (plan.left.length) {
+    parts.push('The list is shown to the user after your reply. There is nothing to approve.');
+    if (!left.length && plan.ways.length) parts.push('The user can choose a way out in the list.');
+  } else parts.push(MOVE_TEXTS.nothing);
   return { success: true, message: parts.join(' '), payload: { canMove: units.length, leftAlone: plan.left.length } };
 }
 
