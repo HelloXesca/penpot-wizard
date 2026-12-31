@@ -106,7 +106,7 @@ export async function runPlannedWrite({ read, plan, send = sendMessageToPlugin, 
     edit.findingsLeft = said.left.length;
     return {
       ...out,
-      steps: applied ? planned.steps.map((s) => ({ rule: s.rule, action: s.action, shapes: s.writes.map((w) => cleanName(idx.get(w.id).node)) })) : [],
+      steps: applied ? planned.steps.map((s) => ({ rule: s.rule, action: s.action, shapes: s.writes.map((w) => cleanName(idx.get(w.id).node)), ...(s.score ? { score: s.score } : {}) })) : [],
       left: said.left,
       layout: said.layout,
       before: planned.base,
@@ -208,19 +208,19 @@ export function runFix({ shapeIds, rules = DEFAULT_RULE_IDS, skipKeys = new Set(
     plan: (page, { locked }) => {
       const lintOptions = lintOptionsOf(page, rules);
       const plan = planFixes(page.tree, { lintOptions, skipKeys, locked, now, ...planOptions });
-      return { ...plan, judge: judgeOf({ lintOptions, skipKeys }, (score) => better(score, plan.base)) };
+      return { ...plan, judge: judgeOf({ ...planOptions, lintOptions, skipKeys }, (score) => better(score, plan.base)) };
     },
     send, signal, now, runId, fromPanel,
   });
 }
 
 /** FR-10: one small edit by goal. The whole page is read: the values come from the design. */
-export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, rules = DEFAULT_RULE_IDS, skipKeys = new Set(), signal, fromPanel = false }, { send = sendMessageToPlugin, now, runId } = {}) {
+export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, rules = DEFAULT_RULE_IDS, skipKeys = new Set(), signal, fromPanel = false }, { send = sendMessageToPlugin, now, runId, planOptions } = {}) {
   return runPlannedWrite({
     read: reader({ send, rules }),
     plan: (page, { locked }) => {
       const lintOptions = lintOptionsOf(page, rules);
-      const picked = pickEdit(page.tree, { shapeIds, goal, amount, alike }, { lintOptions, skipKeys, locked, now });
+      const picked = pickEdit(page.tree, { shapeIds, goal, amount, alike }, { lintOptions, skipKeys, locked, now, ...planOptions });
       const found = picked.regions.flatMap((r) => r.findings);
       const issues = picked.regions.flatMap((r) => r.issues);
       const { edit: change, name, container } = picked;
@@ -229,7 +229,7 @@ export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, r
         found, issues, left: found.map((f) => ({ ...f, why: 'not-tried' })),
         steps: change ? [{ rule: null, action: goal, writes: picked.writes }] : [],
         extra: { goal, amount, ...(change ? { change } : { name, container }) },
-        judge: judgeOf({ lintOptions, skipKeys }, (score, after) =>
+        judge: judgeOf({ ...planOptions, lintOptions, skipKeys }, (score, after) =>
           score[0] <= picked.base[0] && score[1] <= picked.base[1] && wentRightWay(change, goal, page.tree, after.tree)),
       };
     },
