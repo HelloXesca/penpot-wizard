@@ -23,6 +23,7 @@
 //     { commandId, spike: <probe reply | script times of two scripts at once | counts of the page check of D's screen> }
 //   trial args: { op, ...payload, timeoutMs? }: one step of src/plugin/e2eTrialsProbe.js (SRS-25 and SRS-26
 //     trials) -> { commandId, trial: <reply> }
+//     SRS-25 T-5, no model, on a file named E2E...: { op: 'ds-fixture' }, { op: 'ds-baseline' }, { op: 'panel-ds-audit', runs? }
 //     SRS-34 phase 3, no model, on a page named E2E-speed...: { op: 'panel-build', screens?, widths?, fail?, empty?, slowMs?, stopAfterMs?, chat? }
 //     SRS-34 phase 4, no model: { op: 'panel-rag', step: 'search'|'warm'|'stats'|'forget', tool?, query?, times?, together? }
 //     SRS-34 phase 6: { op: 'panel-fastedit', text, answers?: {operation, shape, goal, amount, colour, edge, alike},

@@ -1,0 +1,343 @@
+// SRS-25 FR-4: the audit of the open file's design system. The plugin is read in short steps, cheapest first, and
+// the rules run here. Models: startAudit, stopAudit and change of srs25_design_system_care.qnt.
+import { atom } from 'nanostores';
+import { ClientQueryType, PluginMessageType } from '@/types/types';
+import { sendMessageToPlugin } from '@/utils/pluginUtils';
+import { isFromPluginHost } from '@/utils/messageSource';
+import { CONTENT_SAVE } from '@/utils/beautyEvents';
+import { toDs } from '@/utils/health/sources';
+import { runHealth } from '@/utils/health/rules';
+import { buildReport, outOfDateAreas, unreadAreas } from '@/utils/health/report';
+import { projectIndex, privacyShown } from '@/stores/projectIndexStore';
+import { projectSearchOn } from '@/projectSearch/switch';
+import { $beautyFile } from '@/stores/beautyLintStore';
+import { $healthTurn } from '@/stores/healthTurnStore';
+import { $guardrailsV2 } from '@/stores/settingsStore';
+import { healthRuleIds, healthSends } from '@/utils/guardrailRouting';
+import { isStandaloneMode } from '@/utils/standaloneUtils';
+import { $dsHome, WORK_MS } from '@/stores/dsHomeStore';
+
+export const MAX_LAYERS = 20000;
+const PAUSE_MS = 30;
+const PROGRESS_AFTER_MS = 1000;
+const PROGRESS_EVERY_MS = 3000; // a screen reader says each change
+const INDEX_WAIT_MS = 1000;
+const MAX_ERRORS = 5000;
+const NAME_PARTS = ['components', 'colors', 'typographies'];
+
+const INITIAL = { status: 'none', report: null, old: false, progress: null, startedAt: 0 };
+
+export const $dsAudit = atom(INITIAL);
+
+/** FR-6.6: names and colours from the SRS-23 index, when it may read; null: the audit reads them itself. */
+const liveIndex = async () => {
+  if (!privacyShown() || !projectSearchOn()) return null;
+  const isProject = (s) => s.key === 'project';
+  await projectIndex.checkRevn();
+  await projectIndex.waitForFresh(INDEX_WAIT_MS, undefined, isProject);
+  const { sources, state } = projectIndex.view();
+  const source = sources.find(isProject);
+  if (!source) return null;
+  const { phase, dirty } = state.sources.project;
+  const short = [...(source.unread ?? []), ...(source.truncated ?? [])].some((p) => NAME_PARTS.includes(p));
+  return {
+    names: source.assets,
+    why: (phase === 'indexing' && 'indexing') || (dirty && 'stale') || (short && 'part') || true,
+    notConnected: state.lists.notConnected.map((l) => l.name),
+  };
+};
+
+let transport = null;
+let index = liveIndex;
+let changes = 0; // change signals seen
+let generation = 0; // grows with another file
+let running = null; // { promise, stop }
+let last = null; // what the shown report was built from
+
+const patch = (p) => $dsAudit.set({ ...$dsAudit.get(), ...p });
+
+async function ask(type, payload = {}) {
+  // fromPanel: a read must not take the rollback notice of the agent's next write (gate.js)
+  const res = await (transport ?? sendMessageToPlugin)(type, { ...payload, fromPanel: true });
+  if (!res?.success || res.payload?.pluginUnavailable) throw new Error(res?.message || 'Read failed');
+  return res.payload;
+}
+
+const revision = async () => (await ask(ClientQueryType.READ_PROJECT_ASSETS, { only: 'revn' })).file?.revn ?? null;
+
+async function readNames() {
+  const indexed = await index();
+  if (indexed) return indexed;
+  const { parts, truncated = [] } = await ask(ClientQueryType.READ_PROJECT_ASSETS);
+  const short = NAME_PARTS.some((p) => !parts[p]?.items || truncated.includes(p));
+  return { names: { parts }, why: short ? 'part' : true };
+}
+
+// each read puts what it got in `got`; `got.read` says which sources are complete
+const CHEAP = [
+  async (got) => { got.home = await ask(ClientQueryType.READ_DS, { part: 'home' }); },
+  async (got) => {
+    const { names, why, notConnected } = await readNames();
+    got.names = names;
+    got.read.names = why;
+    got.notConnected = notConnected;
+  },
+  async (got) => {
+    got.tokens = await ask(ClientQueryType.GET_TOKENS_SETS);
+    got.read.tokens = got.tokens.sets ? true : 'failed';
+  },
+  // the two that only some areas need: a failure makes those partial and keeps the report
+  async (got) => {
+    got.extras = await ask(ClientQueryType.READ_DS, { part: 'extras' }).catch(() => undefined);
+    got.read.extras = got.extras ? true : 'failed';
+  },
+  async (got) => {
+    const reply = await ask(ClientQueryType.VALIDATE_FILE, { limit: MAX_ERRORS }).catch(() => null);
+    got.errors = reply?.errors ?? [];
+    got.read.errors = !reply ? 'failed' : reply.truncated ? 'part' : true;
+  },
+];
+
+async function readPlaces(got, halted) {
+  let from = 0;
+  while (from !== null && !halted()) {
+    got.asked = true;
+    const step = await ask(ClientQueryType.READ_DS, { part: 'places', by: 'audit', from, workMs: WORK_MS, limit: MAX_LAYERS });
+    got.items.push(...step.items);
+    got.tops.push(...step.tops);
+    got.layers = step.layers;
+    from = step.next;
+    got.done = from === null;
+    got.progress();
+    // FR-4.5: the limit is a count of layers, never a time
+    if (from !== null && got.layers >= MAX_LAYERS) {
+      got.capped = true;
+      return;
+    }
+    if (from !== null && !halted()) await new Promise((r) => setTimeout(r, PAUSE_MS));
+  }
+}
+
+const componentsOf = (names) => names?.parts?.components?.items ?? names?.components ?? [];
+
+const report = () => buildReport({
+  ds: last.ds, findings: last.findings, read: last.read, stopped: last.stopped, ignored: $beautyFile.get().ignored,
+});
+
+async function audit(run) {
+  const file0 = generation;
+  const halted = () => run.stop || file0 !== generation;
+  const got = { read: {}, items: [], tops: [], layers: 0, done: false, capped: false };
+  let shown = false;
+  let said = 0;
+  got.progress = () => {
+    if (!shown || file0 !== generation || Date.now() - said < PROGRESS_EVERY_MS) return;
+    said = Date.now();
+    patch({ progress: { done: got.items.length, total: componentsOf(got.names).length } });
+  };
+  const timer = setTimeout(() => {
+    shown = true;
+    got.progress();
+  }, PROGRESS_AFTER_MS);
+  const cheap = async () => {
+    for (const step of CHEAP) if (!halted()) await step(got);
+  };
+  try {
+    const at = changes;
+    let revn = halted() ? null : await revision();
+    await cheap();
+    const beforePlaces = changes;
+    await readPlaces(got, halted);
+    let changed = false;
+    const revnAfter = halted() ? revn : await revision();
+    if (changes !== at || revnAfter !== revn) {
+      const atCheap = changes;
+      // FR-4.4: the cheap reads are made once more, the places are not
+      await cheap();
+      revn = halted() ? revnAfter : await revision();
+      if (run.stop || changes !== atCheap || revn !== revnAfter) changed = 'all';
+      // places first read after the one change are still good
+      else if (beforePlaces !== atCheap || beforePlaces === at) changed = 'places';
+    }
+    if (file0 !== generation) return $dsAudit.get();
+    const state = $dsHome.get();
+    const session = state.fileId === got.home?.file.id ? state.session : null;
+    const ds = toDs({
+      home: got.home ?? { file: { id: '' }, pages: [], stored: '' },
+      items: got.items, tops: got.tops, names: got.names, tokens: got.tokens, extras: got.extras, errors: got.errors,
+      session,
+      partialPlaces: !got.done, namesRead: got.read.names === true,
+    });
+    const total = ds.components.length;
+    const read = {
+      ...got.read,
+      places: { done: got.done ? total : got.items.length, total, layers: got.layers, capped: got.capped },
+      changed,
+      ...(got.notConnected ? { notConnected: got.notConnected } : {}),
+    };
+    last = {
+      ds, findings: runHealth(ds), read, stopped: run.stop, revn,
+      fileId: got.home?.file.id, choice: session ?? got.home?.stored,
+    };
+    patch({ status: 'done', report: report(), old: false, progress: null });
+    dropSolved();
+  } catch {
+    if (file0 === generation) {
+      last = null;
+      patch({ status: 'failed', report: null, old: false, progress: null });
+    }
+  } finally {
+    clearTimeout(timer);
+    // stopped or failed between two steps: the plugin need not keep the list
+    if (got.asked && !got.done) ask(ClientQueryType.READ_DS, { part: 'release', by: 'audit' }).catch(() => {});
+  }
+  return $dsAudit.get();
+}
+
+// an area that was not read says nothing about what is gone; a value that cannot be worked out hides nothing else
+function dropSolved() {
+  const unread = unreadAreas(last.ds, last.read, last.stopped);
+  const keys = new Set(last.findings.map((f) => f.key));
+  const turn = $healthTurn.get();
+  const findings = turn.findings.filter((f) => unread.has(f.area) || keys.has(f.key));
+  if (findings.length !== turn.findings.length) $healthTurn.set({ ...turn, findings });
+}
+
+/**
+ * FR-6.5, FR-6.7: after a turn, what the health rules find now and did not find in what the plugin kept from before the
+ * turn's first asset write. `send` is what goes to the agent. Null when nothing could be said.
+ * `onWait` is called when there is a check to wait for; `superseded` tells that a new turn has begun.
+ */
+export async function healthAfterTurn({ turnId, onWait, superseded = () => false } = {}) {
+  const v2 = $guardrailsV2.get();
+  const rules = healthRuleIds(v2);
+  if (isStandaloneMode || !rules.length) return null;
+  const file0 = generation;
+  let base;
+  try {
+    base = await ask(ClientQueryType.READ_DS, { part: 'baseline' });
+  } catch {
+    return null;
+  }
+  if (!base.taken || file0 !== generation) return null;
+  let fresh = [];
+  if (!base.complete) {
+    if ($dsAudit.get().report) patch({ old: true });
+  } else {
+    onWait?.();
+    // one that already runs may have read before the turn's writes
+    if (running) await running.promise;
+    await runAudit();
+    // Penpot saves a few seconds after the last write, which can fall into the check: once more, once
+    if (file0 === generation && last?.read.changed && !last.stopped && !superseded()) await runAudit();
+    if ($dsAudit.get().status !== 'done' || file0 !== generation) return null;
+    const session = $dsHome.get().fileId === base.home.file.id ? $dsHome.get().session : null;
+    const before = toDs({
+      home: base.home, items: base.places.items, tops: base.places.tops, names: base.names, tokens: base.tokens,
+      extras: base.extras, errors: base.errors, session,
+    });
+    // the same home and every rule, so that a turn that tips either makes no old problem new
+    const then = { ...before, home: last.ds.home, homeKnown: last.ds.homeKnown };
+    const known = new Set(runHealth(then, { rules, anySize: true }).map((f) => f.key));
+    const { ignored } = $beautyFile.get();
+    // a value that cannot be worked out, or a limit, leaves the other findings of the area true
+    const unsure = outOfDateAreas(last.read, last.stopped);
+    fresh = last.findings.filter((f) => rules.includes(f.rule) && !unsure.has(f.area)
+      && !known.has(f.key) && !ignored[f.key]);
+  }
+  // a dismissed one stays listed under "Dismissed by the agent", where it can be restored (FR-6.1)
+  $healthTurn.set({ turnId, findings: fresh });
+  const { dismissed } = $beautyFile.get();
+  fresh = fresh.filter((f) => !dismissed[f.key]);
+  return { fresh, send: fresh.filter((f) => healthSends(v2, f.rule, f.level)) };
+}
+
+/** Starts an audit; while one runs, that one is returned. */
+export function runAudit() {
+  if (running) return running.promise;
+  const run = { stop: false };
+  running = run;
+  patch({ status: 'running', progress: null, startedAt: Date.now() });
+  run.promise = audit(run).finally(() => { if (running === run) running = null; });
+  return run.promise;
+}
+
+export const checkAgain = runAudit;
+
+/** The run ends after the message in flight, with a report of what was read. */
+export function stopAudit() {
+  if (running) running.stop = true;
+}
+
+/** FR-4.4: an edit that sent no signal, as one made in another tab, shows in the revision number. */
+export async function checkRevision() {
+  const at = last;
+  if (!at || running) return;
+  try {
+    const revn = await revision();
+    if (at === last && revn !== at.revn) patch({ old: true });
+  } catch {
+    // cannot be read: the report stays as it is
+  }
+}
+
+/** The report that still holds, else that of a new run (for the agent's tool). */
+export async function currentOrRun() {
+  await checkRevision();
+  const { status, old } = $dsAudit.get();
+  return status === 'done' && !old && !last.stopped ? $dsAudit.get() : runAudit();
+}
+
+/** FR-4.4: a change signal, as the plugin or Penpot sends it. */
+export function noteDesignSignal({ type, payload } = {}) {
+  const fileChange = type === PluginMessageType.FILE_CHANGE;
+  if (!fileChange && type !== CONTENT_SAVE && !(type === PluginMessageType.PROJECT_WRITE && !payload?.comments)) return;
+  if (fileChange && payload?.event === 'filechange') {
+    // another file: the report was about the other one
+    generation += 1;
+    running = null;
+    last = null;
+    $dsAudit.set(INITIAL);
+    $healthTurn.set({ turnId: null, findings: [] });
+    return;
+  }
+  changes += 1;
+  if ($dsAudit.get().report) patch({ old: true });
+}
+
+// FR-1.3: another home, also one the file did not keep, and the report is about the old one
+const choiceOf = (s) => (s.status === 'ready' ? s.session ?? s.stored : undefined);
+$dsHome.listen((state, before) => {
+  const choice = choiceOf(state);
+  if (!last || choice === undefined || choiceOf(before) === undefined || choiceOf(before) === choice) return;
+  if (state.fileId === last.fileId && choice !== last.choice && $dsAudit.get().report) patch({ old: true });
+});
+
+// Ignore and Restore build the report again from the same findings, without a read
+$beautyFile.listen(() => {
+  if (last && $dsAudit.get().report) patch({ report: report() });
+});
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('message', (event) => {
+    if (isFromPluginHost(event)) noteDesignSignal(event.data ?? {}); // PYA VULN-010
+  });
+}
+
+export function __setDsAuditTransport(fn) {
+  transport = fn;
+}
+
+export function __setDsAuditIndex(fn) {
+  index = fn ?? liveIndex;
+}
+
+export function resetDsAuditStoreForTests() {
+  transport = null;
+  index = liveIndex;
+  running = null;
+  last = null;
+  generation += 1;
+  $dsAudit.set(INITIAL);
+  $healthTurn.set({ turnId: null, findings: [] });
+}

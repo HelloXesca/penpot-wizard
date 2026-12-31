@@ -20,7 +20,7 @@ Every shape you create gets a name. Penpot's default names ("Rectangle", "Board"
 - A screen board is named after the screen, in title case: `Home`, `Checkout`, `Settings / Notifications`.
 - Add the breakpoint when there are several: `Home - Desktop`, `Home - Mobile`.
 - A section inside a screen is named after its job: `Header`, `Hero`, `Pricing`, `Footer`.
-- The board that holds the components is named `COMPONENTS`. Keep that exact name: other agents look for it.
+- Components live in the home of the design system: by default a board named `COMPONENTS` on a page named `Design system`, but a file can have its own place. If you were not told where it is and cannot look it up, say so in your answer. Keep the name `COMPONENTS` exactly. The documentation board is named `Documentation`.
 
 ## Layers inside a board
 

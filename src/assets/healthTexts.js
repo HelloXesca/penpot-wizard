@@ -1,0 +1,127 @@
+// SRS-25 FR-4, FR-6: the words of the health rules and of the audit report. Drafts for the owner, but for the words
+// the SRS gives. Panel only: no imports.
+export const AREA_NAMES = Object.freeze({
+  place: 'Place', names: 'Names', duplicates: 'Duplicates', tokens: 'Tokens', contrast: 'Contrast', integrity: 'File integrity',
+});
+
+const count = (n) => n.toLocaleString('en-US');
+const some = (n, one, many) => `${count(n)} ${n === 1 ? one : many}`;
+const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]);
+const inTheme = (theme) => (theme ? ` in theme ${theme}` : '');
+const tokensMore = (n) => (n ? ` ${n} ${n === 1 ? 'token depends' : 'tokens depend'} on it.` : '');
+const NOUNS = { component: 'components', colour: 'colours', typography: 'text styles' }; // names used twice
+
+export const MESSAGES = Object.freeze({
+  stray: {
+    screen: (name, board, home) => `${name} is in ${board}, not in the home (${home}).`,
+    loose: (name, page, home) => `${name} is loose on page ${page}, not in the home (${home}).`,
+    page: (name, page, home) => `${name} is on page ${page}. The home is ${home}.`,
+    loosePage: (name, page, home) => `${name} is loose on page ${page}. The home is ${home}.`,
+    second: (name, board, page, home) => `${name} is in a second board ${board} on page ${page}. The home is ${home}.`,
+  },
+  defaultName: (name, part) => (part === name ? `"${name}" is a default name.` : `"${part}" in "${name}" is a default name.`),
+  invalidVariant: (error) => `Penpot calls this variant name invalid: ${error}.`,
+  emptyPart: (name) => `"${name}" has an empty part.`,
+  family: (spellings) => `The family is written ${listOf(spellings.map((s) => `"${s}"`))}.`,
+  sameName: (count, type, name) => `${count} ${NOUNS[type]} are named ${name}.`,
+  sameColour: (names, hex, percent) => `${listOf(names)} are the same colour, ${hex} at ${percent}%.`,
+  sameStyle: (names) => `${listOf(names)} are the same text style.`,
+  missing: (name, ref, theme, depends) => `${name} refers to ${ref}, which ${theme ? `theme ${theme} does not have` : 'does not exist'}.${tokensMore(depends)}`,
+  circle: (names, theme, depends) => `${listOf(names)} ${names.length > 1 ? 'refer to each other' : 'refers to itself'}${inTheme(theme)}.${tokensMore(depends)}`,
+  noValue: (name, theme, depends) => `${name} has no value${inTheme(theme)}.${tokensMore(depends)}`,
+  contrastLow: (text, surface, ratio, theme) => `${text} on ${surface} is ${ratio}:1${inTheme(theme)}. Text needs 4.5:1.`,
+  contrastLarge: (text, surface, ratio, theme) => `${text} on ${surface} is ${ratio}:1${inTheme(theme)}: large text only.`,
+  noMain: (name) => `${name} has no main component.`,
+  errorAt: (text, pageId, shapeId) => `${text} (page ${pageId}, layer ${shapeId})`,
+});
+
+/** What to do, in Penpot or by asking the agent. */
+export const WHAT_TO_DO = Object.freeze({
+  'H-1': 'Move it into the home by hand.',
+  'H-3': 'Name it <Family> / <Variant>.',
+  'H-4': 'Link the layers to one of them. Then delete the other in Assets.',
+  'H-6': 'Point it to a token that exists, or give it a value.',
+  'H-8': 'Use a darker or lighter step for one of the two.',
+  noMain: 'Restore it in Assets, or delete it.',
+});
+
+/** FR-1.6: said with a component outside the home, to the agent that made it or asked for a check. */
+export const OUTSIDE_HOME = 'This component is outside the home. Do not move it. Tell the user.';
+
+export const TYPE_WORDS = Object.freeze({ component: 'Component', colour: 'Colour', typography: 'Text style', token: 'Token' });
+const NOUN_OF = Object.freeze({
+  component: ['component', 'components'], colour: ['colour', 'colours'], typography: ['text style', 'text styles'],
+  token: ['token', 'tokens'], library: ['error', 'errors'],
+});
+/** What a group counts: the assets, or the pairs of H-8. */
+export const nounOf = (rule, assetTypes, n) => {
+  const [one, many] = rule === 'H-8' ? ['role pair', 'role pairs'] : assetTypes.size > 1 ? ['asset', 'assets'] : NOUN_OF[[...assetTypes][0]];
+  return n === 1 ? one : many;
+};
+
+/** What a group of two or more says, by rule and variant. */
+export const GROUP_WHAT = Object.freeze({
+  'H-1|W-1': (n) => `${n} components are out of place`,
+  'H-1|W-2': (n) => `${n} components are out of place`,
+  'H-3|default': (n) => `${n} components have a default name`,
+  'H-3|variant': (n) => `${n} variant names are invalid`,
+  'H-3|empty': (n) => `${n} names have an empty part`,
+  'H-3|case': (n) => `${n} families are written in two ways`,
+  'H-4|name': (n) => `${n} names are used twice`,
+  'H-4|value': (n) => `${n} colour values are used twice`,
+  'H-4|style': (n) => `${n} text styles are used twice`,
+  'H-6|missing': (n) => some(n, 'token is broken', 'tokens are broken'),
+  'H-6|circle': (n) => some(n, 'circle of tokens is broken', 'circles of tokens are broken'),
+  'H-6|empty': (n) => some(n, 'token has no value', 'tokens have no value'),
+  'H-8|contrast': (n) => some(n, 'role pair has low contrast', 'role pairs have low contrast'),
+  'H-10|no-main': (n) => `${n} components are broken in Penpot`,
+  'H-10|error': (n) => `${n} errors are reported by Penpot`,
+});
+export const listLabel = (n, noun) => `List the ${n} ${noun}`;
+
+
+/** The reasons of a partial area (FR-4.3). `indexing` and `stale` are the words of SRS-23. */
+export const REASONS = Object.freeze({
+  stopped: 'stopped',
+  failed: 'could not be read',
+  part: 'only part was read',
+  changed: 'the design changed during the check',
+  components: (done, total) => `${count(done)} of ${count(total)} components were read`,
+  layers: 'the limit of 20,000 layers was reached',
+  formula: (n) => some(n, 'value could not be worked out', 'values could not be worked out'),
+  unmeasured: (n) => `${some(n, 'pair', 'pairs')} could not be measured`,
+  pairs: 'the limit of 2,000 pairs was reached',
+});
+export const FEW_REASON = 'fewer than 5 components';
+export const HOME_UNKNOWN = 'Home: not known, not every component was read';
+/** Said in the line of Tokens. */
+export const LEFT_OUT = (n) => some(n, 'token is in sets that are off and was not checked.', 'tokens are in sets that are off and were not checked.');
+
+const STATES = Object.freeze({ healthy: 'healthy', 'needs-work': 'needs work', nothing: 'nothing to check', partial: 'partial' });
+const tally = (a) => [a.warnings && some(a.warnings, 'warning', 'warnings'), a.hints && some(a.hints, 'hint', 'hints')].filter(Boolean).join(', ');
+const sentence = (s) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
+
+/** FR-4.3: one line per area. */
+export function areaText(a) {
+  return a.note ? `${areaLine(a)} ${a.note}` : areaLine(a);
+}
+
+function areaLine(a) {
+  const ignored = a.ignored ? `${count(a.ignored)} ignored` : '';
+  const found = [tally(a), ignored].filter(Boolean).join(', ');
+  if (a.state === 'partial') return [`${a.name}: partial.`, sentence(a.why), tally(a) && `${tally(a)} so far.`, ignored && sentence(ignored)].filter(Boolean).join(' ');
+  if (a.state === 'needs-work') return `${a.name}: needs work. ${found}.`;
+  if (a.state === 'nothing') return `${a.name}: nothing to check.${a.why ? ` ${sentence(a.why)}` : ''}`;
+  return `${a.name}: ${STATES.healthy}${ignored ? `, ${ignored}` : ''}.`;
+}
+
+export const headlineText = (report) => (report.headline === 'complete' ? 'Complete' : `Partial. Not read in full: ${report.missing.map((m) => m.area).join(', ')}.`);
+
+export const AGENT_TEXT = Object.freeze({
+  title: 'Design system check: ',
+  old: 'It may be out of date.',
+  none: 'No findings.',
+  noSystem: 'No design system in this file yet.',
+  libraryOnly: (names) => `This file has no design system of its own. It uses ${names}. Open that file and check it there.`,
+  list: (shown, total) => `Findings, in the order to fix them (${shown < total ? `${shown} of ${total}; ${total - shown} left out` : shown}):`,
+});

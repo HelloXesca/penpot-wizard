@@ -50,7 +50,7 @@ const CTXS = [true, false].flatMap((d) => [true, false].map((k) => ({ decisionsE
 
 describe('SRS-20 AC-5 routing against the Quint model, exhaustive per rule (FR-5.1, FR-5.2, FR-5.3, FR-5.9, FR-6.1, FR-6.2)', () => {
   it('SRS-20 AC-5: every rule, every assignment of its live switches, 4 type combinations, 4 (Decisions, key) combinations', () => {
-    expect(GUARDRAIL_RULES.length).toBe(47)
+    expect(GUARDRAIL_RULES.length).toBe(53)
     let cases = 0
     let witnessConfirmed = 0
     const bad = []

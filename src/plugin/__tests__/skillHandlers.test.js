@@ -4,6 +4,9 @@ import { handleGetFileSkills, handleWriteFileSkill, handleDeleteFileSkill, SKILL
 import { dispatchClientQuery } from '../dispatch.js'
 import { ClientQueryType } from '../../types/types.js'
 import { createFakePenpotFile } from '../../skills/testing/fakePenpotFile.js'
+import { createFakePenpot10 } from '../api10/testing/fakePenpot10.js'
+import { createGuardedPenpot, createLedger } from '../script/guardedPenpot.js'
+import { createGuard } from '../script/guard.js'
 
 afterEach(() => { delete globalThis.penpot })
 
@@ -93,5 +96,56 @@ describe('SAVE_FILE_SKILL and DELETE_FILE_SKILL', () => {
     expect(f.get('skill.f-a')).toBe('')
     expect(f.file.getSharedPluginDataKeys(SKILLS_NAMESPACE)).toEqual(['skill.f-a'])
     expect(handleGetFileSkills({}, f.penpot).payload.entries).toEqual([])
+  })
+})
+
+describe('SAVE_DS_HOME (SRS-25 FR-1.5)', () => {
+  const value = '{"v":1,"home":"default"}'
+  const send = async (extra = {}, options) => {
+    const f = createFakePenpot10(options)
+    globalThis.penpot = f.penpot
+    const payload = { fileId: f.penpot.currentFile.id, value, expected: '', fromPanel: true, ...extra }
+    return { f, r: await dispatchClientQuery(ClientQueryType.SAVE_DS_HOME, payload) }
+  }
+  const stored = (f) => f.penpot.currentFile.getSharedPluginData(SKILLS_NAMESPACE, 'ds.home') ?? ''
+
+  it('AC-4: the choice is written and read back, as one undo step', async () => {
+    const { f, r } = await send()
+    expect(r.success).toBe(true)
+    expect(stored(f)).toBe(value)
+    expect(f.history).toMatchObject({ begun: 1, finished: 1 })
+  })
+
+  it('AC-4: a file that does not keep the write answers so', async () => {
+    const { f, r } = await send({}, { readOnly: true })
+    expect(r).toMatchObject({ success: false, payload: { readBack: true } })
+    expect(stored(f)).toBe('')
+  })
+
+  it('AC-4: a changed value since the read is a conflict', async () => {
+    const { f, r } = await send({ expected: '{"v":1,"home":{}}' })
+    expect(r).toMatchObject({ success: false, payload: { conflict: true } })
+    expect(stored(f)).toBe('')
+  })
+
+  it('AC-4: another file, a long value and a value of another shape are refused', async () => {
+    for (const extra of [{ fileId: 'other' }, { value: `{"v":1,${'x'.repeat(300)}` }, { value: '{}' }, { value: 3 }]) {
+      const { f, r } = await send(extra)
+      expect(r.success).toBe(false)
+      expect(f.calls).toEqual([])
+    }
+  })
+
+  it('AC-4: the list of file skills does not show the key', async () => {
+    await send()
+    expect((await dispatchClientQuery(ClientQueryType.GET_FILE_SKILLS, {})).payload.entries).toEqual([])
+  })
+
+  it('AC-4 (SRS-8 FR-8.7): a script cannot write ds.home', () => {
+    const f = createFakePenpot10()
+    const guarded = createGuardedPenpot(f.penpot, { guard: createGuard({ limits: {} }), ledger: createLedger() })
+    expect(() => guarded.currentFile.setSharedPluginData(SKILLS_NAMESPACE, 'ds.home', value))
+      .toThrow(expect.objectContaining({ name: 'PermissionError' }))
+    expect(f.calls).toEqual([])
   })
 })

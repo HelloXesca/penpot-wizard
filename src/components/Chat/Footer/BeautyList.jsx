@@ -8,6 +8,8 @@ import { notComparedText } from '@/utils/reuseAssets'
 import { routeShow } from '@/utils/guardrailRouting'
 import { $isStreaming } from '@/stores/streamingMessageStore'
 import { requestDraft } from '@/stores/messageDraftStore'
+import { setFileTreeView } from '@/stores/fileTreeStore'
+import { openFileTreePanel } from '@/stores/fileTreePanelStore'
 import { $guardrailsV2 } from '@/stores/settingsStore'
 import { lintWanted } from '@/utils/guardrailRouting'
 import { fixRequest } from '@/utils/beautySuggestions'
@@ -20,7 +22,7 @@ import { useAiBox } from './useAiBox'
 import styles from './BeautyRow.module.css'
 
 /** SRS-15 FR-5.2 to FR-5.6: the findings list above the row. */
-const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown, onAsk, onShowInChat, focusKeys }, ref) {
+const BeautyList = forwardRef(function BeautyList({ onClose, onKeyDown, onAsk, onShowInChat, focusKeys }, ref) {
   const lint = useStore($beautyLint)
   const view = useStore($beautyView)
   const streaming = useStore($isStreaming)
@@ -36,7 +38,15 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
   const checking = lint.status === 'checking'
 
   // SRS-24 FR-11.7: the number on the button and its text come from the same call, in the order of the grouped list
-  const request = fixRequest(requestCards(view), 'page')
+  // SRS-25 FR-6.5: the health Warnings are asked for too; fixRequest leaves H-1 out and puts them last
+  const request = fixRequest([...requestCards(view), ...view.health.warnings], 'page')
+  const health = [...view.health.warnings, ...view.health.hints]
+
+  const openReport = () => {
+    setFileTreeView('system')
+    openFileTreePanel()
+    onClose()
+  }
 
   const ask = () => {
     if (streaming) return
@@ -97,6 +107,12 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
         </>
       )}
       {result && empty && !byUnit && <p className={styles.note}>{truncated ? 'No findings in the part that was read.' : 'No findings here.'}</p>}
+
+      {health.length > 0 && (
+        <Section title={PAGE.healthHeading} items={health}>
+          <button type="button" className={styles.linkButton} onClick={openReport}>{PAGE.openReport}</button>
+        </Section>
+      )}
 
       {view.dismissed.length > 0 && (
         <Collapsible label={`Dismissed by the agent (${view.dismissed.length})`} hideLabel={`Hide dismissed by the agent (${view.dismissed.length})`}>

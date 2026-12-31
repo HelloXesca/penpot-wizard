@@ -21,12 +21,12 @@ import { getActiveConversationId } from '@/stores/activeConversationStore';
 import { $streamingMessage } from '@/stores/streamingMessageStore';
 import { $guardrailsV2 } from '@/stores/settingsStore';
 import { opinionRunsNow } from '@/stores/guardrailRoutingStore';
-import { lintWanted, lintRuleIds, endJudgeWanted, routeEnd, lintLevel } from '@/utils/guardrailRouting';
+import { lintWanted, lintRuleIds, endJudgeWanted, routeEnd, lintLevel, healthSends } from '@/utils/guardrailRouting';
 import {
   $beautyFile, lintNow, impactOfFinding, getSuggestionContext, recordGiven, givenThisMessage, resetGivenForMessage,
   setSuggestionContextProvider, setTurnProbe,
 } from '@/stores/beautyLintStore';
-import { eligibleSuggestions, formatSuggestionsBlock } from '@/utils/beautySuggestions';
+import { eligibleSuggestions, formatHealthBlock, formatSuggestionsBlock } from '@/utils/beautySuggestions';
 import { pictureParts } from '@/utils/guardrailPicture';
 import { takeTurnBudget } from '@/stores/turnBudget';
 import {
@@ -171,18 +171,23 @@ async function decide(args, { fromReviewEnd = false } = {}) {
   // FR-5.3, FR-6.5: the lint part needs a lint rule with End of turn on; the judge part needs the Opinion gate and an End switch
   const wantLint = lintWanted(v2, ['end']);
   const wantJudge = endJudgeWanted(v2) && opinionRunsNow();
-  if (standalone() || !directorCanDismiss || (!wantLint && !wantJudge)) return idle();
+  // SRS-25 FR-6.5: the new health findings the caller measured; they make a review on their own too
+  const sendable = (v, f) => healthSends(v, f.rule, f.level) && !$beautyFile.get().ignored[f.key] && !$beautyFile.get().dismissed[f.key];
+  const health = (args.health ?? []).filter((f) => sendable(v2, f));
+  if (standalone() || !directorCanDismiss || (!wantLint && !wantJudge && !health.length)) return idle();
   // G_ONE_ROUND (the model's reviewEnd has no round test: the chain guard is what stops it)
   if (guards.oneRound && !fromReviewEnd && st.reviews >= 1) return idle();
   st.phase = 'deciding';
-  let reply;
-  try {
-    // SRS-16: the tree is only asked for when the judge may run (FR-5.3: it finds the screen)
-    reply = await lintNow({ scope: 'page', rules: lintRuleIds(v2), ...(wantJudge ? { withTree: true } : {}) });
-  } catch {
-    return idle();
+  let reply = { findings: [] };
+  if (wantLint || wantJudge) {
+    try {
+      // SRS-16: the tree is only asked for when the judge may run (FR-5.3: it finds the screen)
+      reply = await lintNow({ scope: 'page', rules: lintRuleIds(v2), ...(wantJudge ? { withTree: true } : {}) });
+    } catch {
+      if (!health.length) return idle();
+    }
   }
-  const context = await getSuggestionContext({ pageId: reply.scope?.pageId ?? null });
+  const context = wantLint || wantJudge ? await getSuggestionContext({ pageId: reply.scope?.pageId ?? null }) : null;
   // the settings are read again: a switch applies from the next suggestion (FR-3.10)
   const now = $guardrailsV2.get();
   const file = $beautyFile.get();
@@ -197,12 +202,13 @@ async function decide(args, { fromReviewEnd = false } = {}) {
   if (judged && st.turnId === turnId && st.phase !== 'deciding') return null;
   // the awaits above let the user act: a newer message, another conversation, a switch
   const after = $guardrailsV2.get();
-  if (st.turnId !== turnId || st.conversationId !== getActiveConversationId() || (!lintWanted(after, ['end']) && !endJudgeWanted(after))) {
+  const wanted = health.length || lintWanted(after, ['end']) || endJudgeWanted(after);
+  if (st.turnId !== turnId || st.conversationId !== getActiveConversationId() || !wanted) {
     st.judgeAbort?.abort();
     return idle();
   }
   // the lint block cannot be rebuilt: a finding in it that is no longer marked End of turn drops the review
-  if (given.some((f) => !routeEnd(after, f.rule, lintLevel(f)))) {
+  if (given.some((f) => !routeEnd(after, f.rule, lintLevel(f))) || health.some((f) => !sendable(after, f))) {
     st.judgeAbort?.abort();
     return idle();
   }
@@ -215,7 +221,8 @@ async function decide(args, { fromReviewEnd = false } = {}) {
     if (keep.length === all.length) judgedPart = judged;
     else if (keep.length) judgedPart = { ...judged, ...judged.rebuild(keep) };
   }
-  if (!given.length && !judgedPart?.given.length) return idle();
+  const system = formatHealthBlock(health);
+  if (!given.length && !judgedPart?.given.length && !system.given.length) return idle();
   let lint = { block, given };
   if (given.length) {
     try {
@@ -225,15 +232,15 @@ async function decide(args, { fromReviewEnd = false } = {}) {
   }
   // Not counted and not recorded as given yet: the turn code may still cancel the review in the
   // gap before it starts (a message sent, another conversation). commitReview does both.
-  st.pending = { given: lint.given, directorId, judgements: judgedPart?.given ?? [] };
+  st.pending = { given: [...lint.given, ...system.given], directorId, judgements: judgedPart?.given ?? [] };
   st.phase = 'decided';
   // SRS-24 FR-9.4: with a lint block the agent is also told of an almost empty picture, when the judged part (none
   // for a picture that was not judged) does not say it. It never makes a review on its own
   const empty = lint.given.length && endJudgeWanted(after) && judged?.empty && !judgedPart?.block.includes(judged.empty) ? judged.empty : '';
   return {
-    text: reviewText([lint.block, empty, judgedPart?.block].filter(Boolean).join('\n')),
-    count: lint.given.length + (judgedPart?.given.length ?? 0),
-    keys: [...lint.given, ...(judgedPart?.given ?? []).filter((i) => !i.own)].map((f) => f.key),
+    text: reviewText([lint.block, empty, system.block, judgedPart?.block].filter(Boolean).join('\n')),
+    count: lint.given.length + system.given.length + (judgedPart?.given.length ?? 0),
+    keys: [...lint.given, ...system.given, ...(judgedPart?.given ?? []).filter((i) => !i.own)].map((f) => f.key),
     shapeIds: pictureParts([...lint.given, ...(judgedPart?.given ?? [])], PICTURE_SHAPES),
   };
 }

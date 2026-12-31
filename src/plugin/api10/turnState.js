@@ -30,7 +30,7 @@ export const resetTurnState = () => {
 
 const currentPageId = () => pp()?.currentPage?.id ?? null;
 
-export function beginTurn({ label, turnId, rootTurnId, review } = {}) {
+export function beginTurn({ label, turnId, rootTurnId, review, health } = {}) {
   state = {
     ...fresh(),
     active: true,
@@ -39,7 +39,7 @@ export function beginTurn({ label, turnId, rootTurnId, review } = {}) {
     observedPageId: currentPageId(),
   };
   // SRS-15 FR-21.2: the touched shapes of the user's turn outlive its review turn (same rootTurnId).
-  beginTouched({ turnId: turnId ?? null, rootTurnId: rootTurnId ?? null, review: review === true });
+  beginTouched({ turnId: turnId ?? null, rootTurnId: rootTurnId ?? null, review: review === true, health: health === true });
   return { observedPageId: state.observedPageId };
 }
 

@@ -13,8 +13,9 @@
 | SRS-34, a faster wizard | Phases 0 to 6. The document is still on its own branch and is merged first |
 | SRS-26, reuse guardrails | All parts, including the "later" items |
 | SRS-25, design system care | All parts, including the "later" items |
+| SRS-35, changelog on the website | Page, posts and the step for every finished part. Added on 31 December 2026 at the request of the product owner |
 
-**Out of scope:** SRS-27 (stays a draft), releasing to `main`, the tasks of SRS-30, which need the product owner's accounts, and the website. New rules of SRS-25 and SRS-26 need a page there before the release; the texts are written and listed in the test guide.
+**Out of scope:** SRS-27 (stays a draft), releasing to `main`, the tasks of SRS-30, which need the product owner's accounts, and the website except for the changelog (SRS-35). New rules of SRS-25 and SRS-26 need a page there before the release; the texts are written and listed in the test guide.
 
 ## 2. Flow
 
@@ -67,7 +68,7 @@ flowchart TD
     B5a --> B5b
   end
 
-  S6["Stage 6: one at a time<br/>Repair round for SRS-34 phases 3 and 5<br/>'Later' items of SRS-26, then SRS-25"]
+  S6["Stage 6: one at a time<br/>Repair round for SRS-34 phases 3 and 5<br/>'Later' items of SRS-26, then SRS-25<br/>SRS-35: changelog page, then its posts"]
   S7["Stage 7: ALONE<br/>Full retest of develop, final fixes, test guide"]
 
   S0 --> ST1 --> S2 --> ST3 --> A4a --> ST4 --> A5a --> ST5 --> S6 --> S7
@@ -113,11 +114,33 @@ flowchart LR
   A --> W["Test in Penpot<br/>Chrome DevTools"]
   W -- "fails" --> C
   W -- "pass" --> M["Pull request,<br/>merge to develop,<br/>update the SRS"]
+  M --> D["Describe it on<br/>the page Finished"]
+  D --> L["Draft post for<br/>the changelog"]
   R -- "still failing after 2 rounds" --> X["Leave switched off<br/>or out, record why"]
   W -- "still failing after 2 rounds" --> X
 ```
 
 An Opus orchestrator runs each part, as `CLAUDE.md` requires. The automated checks are `npm run test:all` and the matching `test:formal:*` script. Two rounds is the total for a part, from review and Penpot together. A part that still fails is merged only if it is switched off and changes nothing for users.
+
+### Describe each finished part
+
+Added on 31 December 2026 at the request of the product owner. A part is finished only when it has a card on the "Finished" page of the SRS Factory (`/done`).
+
+- **Who and when:** the orchestrator writes the card right after the merge, before it closes the part.
+- **What:** what the part does for the user, the measured results, how to try it, the known limits, and pictures from the test in Penpot if there is something to see. Plain words, and only what was really measured.
+- **How:** `update.py PART --text FILE`, see `scripts/srs-factory/README.md`. The scripts name every finished part without a card.
+- **A part that is switched off or left out** gets its explanation on the "Off or left out" page (`/off`) in the same way. If it is switched on later, it gets a card on `/done`.
+- **Never** show or name which picture is which in the blind comparison of SRS-34 phase 1.
+
+### Write a changelog post for each finished part
+
+Added on 31 December 2026 at the request of the product owner. Every finished part also gets a post in the changelog of the website (SRS-35).
+
+- **When:** right after the card on `/done`, in the same step. The page is built in stage 6 (part 6.5). Parts finished before that get their post in part 6.6.
+- **What:** a short text for designers, with known limits and at most one picture. No SRS numbers, no private content, no picture with the "E2E panel" button. The format is in SRS-35 FR-4.
+- **Draft first:** the post stays hidden on the live site until the product owner releases the plugin.
+- **A part that is switched off or left out** gets no post until it is switched on.
+- **Where:** the website repository, through a merge request into its `develop` branch on GitLab, as the product owner agreed on 31 December 2026 (SRS-35 D-6). Never into `main`, which is the live site.
 
 ### Extra repair round for SRS-34 phases 3 and 5
 
@@ -207,4 +230,6 @@ If the Penpot sign-in or a key stops working, everything that does not need it c
 - `npm run test:all` and all formal checks pass on the final `develop`.
 - The final retest in Penpot has a result for every main flow.
 - Every SRS has an up-to-date status.
+- Every finished part has a card on `/done`, and every part that is off has an explanation on `/off`.
+- Every finished part has a draft post in the changelog, and all drafts were read again in the final retest.
 - The product owner has a test guide, the list of decisions, and the list of what was not tested.

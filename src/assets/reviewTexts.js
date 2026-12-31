@@ -103,6 +103,10 @@ export const PAGE = {
   openList: (text) => `${text}, open the list`,
   checkAgain: 'Check again',
   tryAgain: 'Try again',
+  // SRS-25 FR-4.8
+  healthCount: (n) => ` \u00b7 ${n} in the design system`,
+  healthHeading: 'Design system: from the agent\'s last turn',
+  openReport: 'Open design system report',
   heading: (pageName) => (pageName ? `Page check: ${pageName}` : 'Page check'),
   nothingYet: 'Nothing is measured on this page yet.',
   cutHint: 'Select a board to check the rest.',

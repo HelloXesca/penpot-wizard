@@ -10,6 +10,7 @@ import { $openrouterApiKey, choosePrimaryProvider, checkApiKeys, setDecisionMode
 import { $activeConversationMessages } from '@/stores/activeConversationStore.js'
 import { BASELINE_READ_MS, BASELINE_TIMEOUT_MS, BASELINE_WAIT_MS, provideSuggestionContext } from '@/stores/beautyReview.js'
 import { lintNow } from '@/stores/beautyLintStore.js'
+import { __setDsAuditTransport, runAudit } from '@/stores/dsAuditStore.js'
 import { decide } from '@/utils/decisionClient.js'
 import { DEFAULT_RULE_IDS, neededFields } from '@/plugin/beautyLint'
 import { applyWrites, better, indexTree, scoreOf } from '@/utils/fixCopy.js'
@@ -436,10 +437,44 @@ async function baselineTrial({ runs = 5 }) {
   return { baseline: c && { status: c.baseline.status, keys: c.baseline.keys.length }, touched: c?.touchedIds.length, created: c?.createdIds.length, global: c?.global, tries }
 }
 
+/** SRS-25 T-5: the real audit. A step is one message to the plugin and its reply. */
+async function dsAuditTrial({ runs = 3 }) {
+  const times = []
+  const reports = []
+  let longest = 0
+  __setDsAuditTransport(async (type, payload) => {
+    const t = now()
+    try {
+      return await sendMessageToPlugin(type, payload)
+    } finally {
+      longest = Math.max(longest, ms(t))
+    }
+  })
+  try {
+    for (let i = 0; i < runs; i += 1) {
+      const t = now()
+      const { status, report } = await runAudit()
+      times.push(ms(t))
+      if (status !== 'done') return { status, times }
+      reports.push(report)
+    }
+  } finally {
+    __setDsAuditTransport(null)
+  }
+  const [first] = reports
+  const perRule = {}
+  for (const { rule } of first.findings) perRule[rule] = (perRule[rule] ?? 0) + 1
+  return {
+    status: 'done', times, longestStepMs: longest, headline: first.headline, perRule, ignored: first.ignored.length,
+    equal: reports.every((r) => JSON.stringify(r) === JSON.stringify(first)),
+  }
+}
+
 const OPS = {
   ...CHECK_STEPS,
   ...TIMING_STEPS,
   'panel-baseline': baselineTrial,
+  'panel-ds-audit': dsAuditTrial,
   'panel-replies': toolReplies,
   'panel-settings': settings,
   'panel-ui': ui,

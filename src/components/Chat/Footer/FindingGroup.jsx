@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useId } from 'react'
+import { useState, useRef, useEffect, useId, useContext } from 'react'
 import { ExclamationCircleIcon, ExclamationTriangleIcon, LightBulbIcon } from '@heroicons/react/24/outline'
 import BeautyFinding from './BeautyFinding'
 import { focusAfterRemoval } from './focusAfter'
@@ -8,6 +8,9 @@ import { requestDraft } from '@/stores/messageDraftStore'
 import { $isStreaming } from '@/stores/streamingMessageStore'
 import { bulkAction } from '@/utils/fixActions'
 import { singleFixRequest } from '@/utils/beautySuggestions'
+import { asksAgent } from '@/utils/beautyRulesInfo'
+import { askHealth } from './askHealth'
+import { ShowNotice, useOpenPageId } from './findingContext'
 import { groupView } from '@/utils/findingGroups'
 import { IMPACT_TEXT } from '@/assets/findingTexts'
 import { PAGE } from '@/assets/reviewTexts'
@@ -25,6 +28,11 @@ function FindingGroup({ group, mode = 'open' }) {
   const ignoreButton = useRef(null)
   const v = groupView(group)
   const streaming = useStore($isStreaming)
+  const openPageId = useOpenPageId()
+  const notify = useContext(ShowNotice)
+  // SRS-25 FR-6.5: a health group shows all only when every main is on the open page
+  const health = !!group.findings[0].area // it counts assets, not places
+  const showable = !health || (!!v.showPageId && v.showPageId === openPageId)
   const bulk = mode === 'open' && v.ignoreOnPage ? bulkAction(group.findings) : null
   const [Icon, word, tone] = v.level === 'issue' ? [ExclamationCircleIcon, 'Issue', styles.warnIcon]
     : v.level === 'warning' ? [ExclamationTriangleIcon, 'Warning', styles.warnIcon]
@@ -80,11 +88,18 @@ function FindingGroup({ group, mode = 'open' }) {
                 Ask the agent
               </button>
             )}
+            {asksAgent(group.findings[0]) && (
+              <button type="button" className={styles.smallButton} aria-disabled={streaming} aria-label={`Ask the agent about ${v.name}`} onClick={() => { if (!streaming) askHealth(group.findings) }}>
+                Ask the agent
+              </button>
+            )}
             {bulk?.other && !bulk.other.unavailable && <FixButton action={bulk.other} item={item} label={bulk.otherLabel} />}
-            <button type="button" className={styles.smallButton} aria-label={PAGE.showAllLabel(v.name, v.countText)} onClick={() => showFindings(group.findings)}>
-              {PAGE.showAll(v.countText)}
-            </button>
-            <button type="button" ref={ignoreButton} className={styles.smallButton} aria-label={v.ignoreOnPage ? `${PAGE.ignoreOnPage}: ${v.name}, ${v.countText} places` : PAGE.ignoreGroupLabel(v.name, v.count)} onClick={() => setAsking(true)}>{v.ignoreOnPage ? PAGE.ignoreOnPage : 'Ignore'}</button>
+            {showable && (
+              <button type="button" className={styles.smallButton} aria-label={health ? `Show all ${v.countText}: ${v.name}` : PAGE.showAllLabel(v.name, v.countText)} onClick={() => showFindings(group.findings, notify ? { notify } : undefined)}>
+                {health ? `Show all ${v.countText}` : PAGE.showAll(v.countText)}
+              </button>
+            )}
+            <button type="button" ref={ignoreButton} className={styles.smallButton} aria-label={v.ignoreOnPage ? `${PAGE.ignoreOnPage}: ${v.name}, ${v.countText} places` : health ? `Ignore ${v.title}` : PAGE.ignoreGroupLabel(v.name, v.count)} onClick={() => setAsking(true)}>{v.ignoreOnPage ? PAGE.ignoreOnPage : 'Ignore'}</button>
           </>
         )}
         {mode === 'open' && asking && (
@@ -97,11 +112,11 @@ function FindingGroup({ group, mode = 'open' }) {
         )}
         {mode === 'ignored' && (
           <button type="button" className={styles.smallButton} onClick={() => change(() => restoreIgnoredMany(group.findings.map(keyOf)))}>
-            {PAGE.restoreAll(v.count)}
+            {health ? 'Restore all' : PAGE.restoreAll(v.count)}
           </button>
         )}
         <button type="button" className={styles.linkButton} aria-expanded={open} aria-controls={open ? listId : undefined} onClick={() => setOpen(!open)}>
-          {open ? PAGE.hidePlaces : PAGE.listPlaces(v.countText)}
+          {health ? (open ? 'Hide the list' : v.listLabel) : (open ? PAGE.hidePlaces : PAGE.listPlaces(v.countText))}
         </button>
       </div>
       {open && (

@@ -105,6 +105,7 @@ const { sendUserMessage, sendSystemMessage, createNewConversation } = await impo
 const turn = await import('@/projectSearch/turn')
 const { noticesFor } = await import('@/projectSearch/notices')
 const settings = await import('@/stores/settingsStore')
+const hooks = await import('@/stores/dsToolHooks')
 const project = await import('@/stores/projectIndexStore')
 const { setProjectSearchOn } = await import('@/projectSearch/switch')
 
@@ -224,5 +225,52 @@ describe('SRS-23 FR-2.8, D-11: the turn and the check of the libraries', () => {
     expect(newest()).toContain('<project-assets status="partial">')
     checkHangs = false
     connectedLibrary = null
+  })
+})
+
+describe('SRS-25 FR-1.6: the end of a turn and the page of the user', () => {
+  const opened = []
+  const open = hooks.withPageReturn('open-page', async ({ pageId }) => ({ success: true, payload: { pageId } }))
+  let page = 'mine'
+  const visit = async () => {
+    hooks.__setDsHooksTransport(async (type, payload) => {
+      if (type === 'OPEN_PAGE') opened.push(payload.pageId)
+      return { success: true, payload: { openPageId: page, pages: [{ id: 'mine' }, { id: 'home' }] } }
+    })
+    await open({ pageId: 'home' }, { experimental_context: { delegationChain: ['component-builder'] } })
+    page = 'home'
+  }
+  const held = () => {
+    let release
+    const gate = new Promise((r) => { release = r })
+    agent.instance.stream.mockImplementationOnce(async () => { await gate; return { fullStream: (async function* () {})() } })
+    return release
+  }
+  beforeEach(() => {
+    hooks.resetDsToolHooksForTests()
+    opened.length = 0; page = 'mine'; added.length = 0; finished = []; handoff = null; aborting = []
+  })
+
+  it('AC-4: a turn that ends returns the user', async () => {
+    await visit()
+    await sendUserMessage('build')
+    await vi.waitFor(() => expect(opened).toEqual(['mine']))
+  })
+
+  it('AC-4: a turn that ends after another one started does not', async () => {
+    await visit()
+    const [releaseFirst, releaseSecond] = [held(), held()]
+    const streams = agent.instance.stream.mock.calls.length
+    const first = sendUserMessage('one')
+    await vi.waitFor(() => expect(agent.instance.stream.mock.calls.length).toBe(streams + 1))
+    const second = sendUserMessage('two')
+    await vi.waitFor(() => expect(agent.instance.stream.mock.calls.length).toBe(streams + 2))
+    releaseFirst()
+    await first
+    await new Promise((r) => setTimeout(r, 20))
+    expect(opened).toEqual([])
+    releaseSecond()
+    await second
+    await vi.waitFor(() => expect(opened).toEqual(['mine']))
   })
 })

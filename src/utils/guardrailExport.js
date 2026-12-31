@@ -6,6 +6,8 @@ import { QUESTION_SET, questionSetVersion } from '../assets/judgeQuestions';
 import { TOLERANCES } from '../plugin/beautyRules/shared';
 import { formatSuggestionsBlock } from './beautySuggestions';
 import { collectJudgements, formatJudgementsBlock } from './judgeBlock';
+import { isHealthRule } from './beautyRulesInfo';
+import { FEW_UNITS } from './health/rules';
 import { lintFixture, confirmedRun, confirmedOpts, opinionRun, SAMPLE_OPTS } from './guardrailExportFixtures';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -44,6 +46,12 @@ export function opinionSample(rule, level) {
 // B-10T reads only these keys of the b10 block (b10AlignmentLines.js, the thirds check)
 const THIRDS_KEYS = ['thirds', 'centre', 'minShare', 'maxShare'];
 
+// SRS-25 FR-6.2, FR-6.6: what the health rules measure against; they have no tolerances of the lint
+const HEALTH_THRESHOLDS = {
+  'H-1': { minUnits: FEW_UNITS }, 'H-3': { minUnits: FEW_UNITS }, 'H-4': { minUnits: FEW_UNITS },
+  'H-6': {}, 'H-8': { minUnits: FEW_UNITS, normal: 4.5, large: 3 }, 'H-10': {},
+};
+
 /** The TOLERANCES key of a lint rule: B-3 -> b3; B-10T (the thirds part of b10) -> b10. */
 function tolKey(id) {
   const key = id === 'B-10T' ? 'b10' : id.toLowerCase().replace(/-/g, '');
@@ -69,7 +77,7 @@ function ruleEntry(r) {
   const base = { id: r.id, slug: r.slug, type: r.type, topic: r.topic, name: r.name, summary: r.summary };
   if (r.type === 'lint') {
     const check = QUESTION_SET.checks.find((c) => c.rule === r.id);
-    return { ...base, thresholds: r.id === 'B-10T' ? Object.fromEntries(THIRDS_KEYS.map((k) => [k, TOLERANCES.b10[k]])) : clone(TOLERANCES[tolKey(r.id)]), ...(check ? { check: pick(check, false) } : {}), levels };
+    return { ...base, thresholds: isHealthRule(r.id) ? clone(HEALTH_THRESHOLDS[r.id]) : r.id === 'B-10T' ? Object.fromEntries(THIRDS_KEYS.map((k) => [k, TOLERANCES.b10[k]])) : clone(TOLERANCES[tolKey(r.id)]), ...(check ? { check: pick(check, false) } : {}), levels };
   }
   const q = questionsOf[r.kind].find((x) => x.id === r.question);
   return {

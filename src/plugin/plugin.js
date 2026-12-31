@@ -14,6 +14,7 @@ import { configureUndoSession, beginSession, endSession, hasSession, openSession
 import { configurePlanWrite } from './planWrite';
 import { scriptableTools } from '../assets/tools/scriptableTools';
 import { ensureCheckpoint, noteRollback } from './api10/turnState';
+import { forgetDsReads } from './dsReads';
 import { createSelectionPublisher } from './selection';
 import { readPageSummary } from './pageSummary';
 import { configureComments } from './api10/comments';
@@ -83,7 +84,10 @@ penpot.on('themechange', (newTheme) => {
 // SRS-10 FR-12: pagechange and selectionchange are forwarded too; a rollback also tells the next
 // tool result that Penpot undid changes (FR-12.3).
 const FORWARDED_EVENTS = {
-  filechange: () => ({ type: PluginMessageType.FILE_CHANGE, payload: { event: 'filechange' } }),
+  filechange: () => {
+    forgetDsReads();
+    return { type: PluginMessageType.FILE_CHANGE, payload: { event: 'filechange' } };
+  },
   contentrollback: (info) => {
     noteRollback();
     // SRS-15 FR-6.1, FR-21.2: the ids Penpot rolled back (the review round reads them)

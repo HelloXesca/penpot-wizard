@@ -2,7 +2,7 @@
 // migration from the SRS-15 / SRS-16 settings). No store imports. Mirrors specs/quint/srs20_guardrails_settings.qnt
 // (migVal, migType, migDec).
 import { RULE_TYPES, GUARDRAIL_RULES, LEVELS, COLUMNS, ruleById, isReported, isConfirmedWarning } from './guardrailRules';
-import { switchesFor } from './beautyRulesInfo';
+import { switchesFor, ruleInfo } from './beautyRulesInfo';
 
 export const GUARDRAILS_V2_KEY = 'guardrails.v2';
 
@@ -195,7 +195,9 @@ export function migrateGuardrails(old, { primaryProvider } = {}) {
         end = send && o.reviewAfterTurn && o.judgeInReview;
         show = o.showRow && s.show && (send || end);
       } else {
-        show = o.showRow && s.show && (!hint || o.showHints);
+        // SRS-25 D-5: a rule whose Hints are not shown by default keeps that, as no user chose it before the rule existed
+        const hintsHidden = ruleInfo(rule.id)?.showHint === false;
+        show = o.showRow && s.show && (!hint || (o.showHints && !hintsHidden));
         // SRS-26 FR-7.2: a hint that is sent by default did not exist before, so it keeps that default
         send = o.suggest && s.suggest && (!hint || o.includeHints || rule.defaults[level].send);
         end = send && o.reviewAfterTurn;

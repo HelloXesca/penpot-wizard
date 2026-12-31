@@ -61,13 +61,13 @@ afterEach(() => {
 })
 
 describe('SRS-21 AC-1 the view bar', () => {
-  it('SRS-21 AC-1 the toolbar has a radiogroup named "View" with two radios; Layers is checked first', async () => {
+  it('SRS-21 AC-1 the toolbar has a radiogroup named "View" with its radios; Layers is checked first', async () => {
     await render()
     const group = q('[role="radiogroup"]')
     expect(group.getAttribute('aria-label')).toBe('View')
     const radios = [...group.querySelectorAll('[role="radio"]')]
-    expect(radios.map((r) => r.textContent)).toEqual(['Layers', 'By surface'])
-    expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false'])
+    expect(radios.map((r) => r.textContent)).toEqual(['Layers', 'By surface', 'Design system']) // SRS-25 FR-4.8
+    expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false'])
     expect(radios.every((r) => r.tagName === 'BUTTON' && r.type === 'button')).toBe(true)
   })
 
@@ -100,9 +100,13 @@ describe('SRS-21 AC-1 the view bar', () => {
     expect(radio('surface').tabIndex).toBe(0)
     expect(radio('layers').tabIndex).toBe(-1)
     await key(radio('surface'), 'ArrowRight')
+    expect(radio('system').getAttribute('aria-checked')).toBe('true')
+    await key(radio('system'), 'ArrowRight')
     expect(radio('layers').getAttribute('aria-checked')).toBe('true')
     expect(document.activeElement).toBe(radio('layers'))
     await key(radio('layers'), 'ArrowLeft')
+    expect(radio('system').getAttribute('aria-checked')).toBe('true')
+    await key(radio('system'), 'ArrowUp')
     expect(radio('surface').getAttribute('aria-checked')).toBe('true')
     await key(radio('surface'), 'ArrowUp')
     expect(radio('layers').getAttribute('aria-checked')).toBe('true')

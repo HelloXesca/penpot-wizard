@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prints the hourly table. Finish times are estimates: the planned hours of the work left, at the pace so far."""
 import json,datetime as d,sys
+import off
 from paths import PROGRESS
 J="--json" in sys.argv;rows=[]
 _p=print
@@ -40,6 +41,7 @@ for s in EST:
     print(f"| {s}. {NAME[s]} | {len(done)} of {len(q)} | {run} | {eta} | {com} |")
 print(f"| **Total** | **{sum(p['status'] in fin for p in P)} of {len(P)}** | **{dur(f(j['started']),n)}** | **~{when(prev)}** | Spent ${j['spent_usd']:.2f} of ${j['budget_usd']} |")
 print('\nBlocked:',j['blocked'] or 'nothing')
+print('Finished but not described on /done or /off:',', '.join(off.missing()) or 'none')
 print('\nRunning parts (raw):')
 for p in P:
     if p['status'] not in fin|{'waiting'}:print(' ',p['id'],p['lane'],p['name'],'|',p['status'],'| running',dur(st(p),n),'| last update',p['updated'],'| PR',p['pr'])

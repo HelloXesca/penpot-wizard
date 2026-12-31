@@ -49,6 +49,7 @@ import { boxOf } from '@/utils/surfaceTree';
 import { notShownText, readAgoLabel, truncatedNote, visibleRows } from '@/utils/fileTree';
 import { flagsLabel, iconKind, roleLabel, rowFlags, stackedLabel, summaryParts, surfaceTruncatedNote, heldFlags } from '@/utils/surfaceTree';
 import ReuseSection from './ReuseSection';
+import DesignSystemView from './DesignSystemView';
 import styles from './FileTreePanel.module.css';
 
 const KIND_ICON = {
@@ -62,7 +63,7 @@ const KIND_ICON = {
   other: Square2StackIcon,
 };
 const KIND_LABEL = { page: 'Page', board: 'Board', group: 'Group', component: 'Component', text: 'Text', shape: 'Shape', image: 'Image', other: 'Layer' };
-const VIEW_LABEL = { layers: 'Layers', surface: 'By surface' };
+const VIEW_LABEL = { layers: 'Layers', surface: 'By surface', system: 'Design system' };
 
 /** FR-8.7, FR-8.9: the preview of a row; a crop row previews its cropped box (D-22). */
 function previewOf(node, rt, rect) {
@@ -305,7 +306,8 @@ function FileTreePanel({ isOpen, onClose }) {
   const { reuse } = held;
   useEffect(() => setFileTreeReuse(reuse), [reuse]);
   const shown = shownFileTree(tree, view, flagsOnly, reuse);
-  const shownTree = shown.tree;
+  const system = view === 'system';
+  const shownTree = system ? null : shown.tree;
   const rows = useMemo(() => (shownTree ? visibleRows(shownTree, expanded) : []), [shownTree, expanded]);
   const focusId = rows.some((r) => r.id === focusedId)
     ? focusedId
@@ -439,7 +441,7 @@ function FileTreePanel({ isOpen, onClose }) {
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
   const baseNote = truncatedNote(tree);
   const note = view === 'surface' ? surfaceTruncatedNote(baseNote) : baseNote;
-  const noFlagged = !!tree && flagsOnly && shownTree.pages.length === 0;
+  const noFlagged = !!shownTree && flagsOnly && shownTree.pages.length === 0;
 
   const onViewKeyDown = (e) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
@@ -476,74 +478,82 @@ function FileTreePanel({ isOpen, onClose }) {
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className={styles.toggleBtn}
-            aria-pressed={flagsOnly}
-            disabled={!tree}
-            onClick={toggleFileTreeFlagsOnly}
-          >
-            Flags only
-          </button>
+          {!system && (
+            <button
+              type="button"
+              className={styles.toggleBtn}
+              aria-pressed={flagsOnly}
+              disabled={!tree}
+              onClick={toggleFileTreeFlagsOnly}
+            >
+              Flags only
+            </button>
+          )}
         </div>
 
-        <div className={styles.toolbar}>
-          <span className={styles.readAgo}>{readAgoLabel(loadedAt, now)}</span>
-          <button type="button" className={styles.textBtn} onClick={expandAll} disabled={!tree}>
-            Expand all
-          </button>
-          <button type="button" className={styles.textBtn} onClick={collapseAll} disabled={!tree}>
-            Collapse all
-          </button>
-          <button
-            type="button"
-            className={styles.refreshBtn}
-            aria-label="Refresh"
-            title="Refresh"
-            aria-busy={loading}
-            disabled={loading}
-            onClick={refreshFileTree}
-          >
-            <ArrowPathIcon className={`${styles.goIcon} ${loading ? styles.spin : ''}`} aria-hidden="true" />
-          </button>
-        </div>
+        {!system && (
+          <div className={styles.toolbar}>
+            <span className={styles.readAgo}>{readAgoLabel(loadedAt, now)}</span>
+            <button type="button" className={styles.textBtn} onClick={expandAll} disabled={!tree}>
+              Expand all
+            </button>
+            <button type="button" className={styles.textBtn} onClick={collapseAll} disabled={!tree}>
+              Collapse all
+            </button>
+            <button
+              type="button"
+              className={styles.refreshBtn}
+              aria-label="Refresh"
+              title="Refresh"
+              aria-busy={loading}
+              disabled={loading}
+              onClick={refreshFileTree}
+            >
+              <ArrowPathIcon className={`${styles.goIcon} ${loading ? styles.spin : ''}`} aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         <div className={styles.body} ref={bodyRef} onScroll={() => setPreview(null)}>
-          {loading && !tree && (
-            <p className={styles.state} role="status">
-              <span className={styles.spinner} aria-hidden="true" />
-              Reading the file…
-            </p>
-          )}
-          {status === 'error' && (
-            <div className={styles.error} role="alert">
-              <span>Couldn&apos;t read the file. {error}</span>
-              <button type="button" className={styles.textBtn} onClick={() => loadFileTree()}>
-                Retry
-              </button>
-            </div>
-          )}
-          {notice && (
-            <div className={styles.notice} role="status">
-              <span>{notice}</span>
-              <button type="button" className={styles.dismiss} aria-label="Dismiss" onClick={dismissNotice}>
-                <XMarkIcon className={styles.goIcon} aria-hidden="true" />
-              </button>
-            </div>
-          )}
-          {note && <p className={styles.truncated}>{note}</p>}
-          {noFlagged && (
-            <p className={styles.state} role="status">
-              No flagged layers. Turn off Flags only to see every layer.
-            </p>
-          )}
-          <ReuseSection />
-          {tree && !noFlagged && (
-            <ul role="tree" aria-label="Pages and layers" className={styles.tree} onKeyDown={onKeyDown} onBlur={() => setPreview(null)}>
-              {shownTree.pages.map((page) => (
-                <TreeNode key={page.id} node={page} kind="page" level={1} ctx={ctx} pageId={page.id} />
-              ))}
-            </ul>
+          {system ? <DesignSystemView /> : (
+            <>
+              {loading && !tree && (
+                <p className={styles.state} role="status">
+                  <span className={styles.spinner} aria-hidden="true" />
+                  Reading the file…
+                </p>
+              )}
+              {status === 'error' && (
+                <div className={styles.error} role="alert">
+                  <span>Couldn&apos;t read the file. {error}</span>
+                  <button type="button" className={styles.textBtn} onClick={() => loadFileTree()}>
+                    Retry
+                  </button>
+                </div>
+              )}
+              {notice && (
+                <div className={styles.notice} role="status">
+                  <span>{notice}</span>
+                  <button type="button" className={styles.dismiss} aria-label="Dismiss" onClick={dismissNotice}>
+                    <XMarkIcon className={styles.goIcon} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+              {note && <p className={styles.truncated}>{note}</p>}
+              {noFlagged && (
+                <p className={styles.state} role="status">
+                  No flagged layers. Turn off Flags only to see every layer.
+                </p>
+              )}
+              <ReuseSection />
+              {shownTree && !noFlagged && (
+                <ul role="tree" aria-label="Pages and layers" className={styles.tree} onKeyDown={onKeyDown} onBlur={() => setPreview(null)}>
+                  {shownTree.pages.map((page) => (
+                    <TreeNode key={page.id} node={page} kind="page" level={1} ctx={ctx} pageId={page.id} />
+                  ))}
+                </ul>
+              )}
+            </>
           )}
         </div>
       </div>

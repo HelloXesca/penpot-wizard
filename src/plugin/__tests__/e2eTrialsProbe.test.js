@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { handleTrialsProbe, allComponents, RECORD_KEY } from '../e2eTrialsProbe'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
 
@@ -109,5 +109,33 @@ describe('SRS-26 trial steps for strokes and token names', () => {
     const r = fake.penpot.createRectangle()
     fake.record(r.id).tokens = { fill: 'color.danger' }
     expect((await call({ op: 'tokens-of', shapeId: r.id }, fake.penpot)).payload).toEqual({ tokens: { fill: 'color.danger' } })
+  })
+})
+
+describe('SRS-25 T-5 the steps for the design system check', () => {
+  const fixture = (name) => {
+    const f = createFakePenpot10()
+    globalThis.penpot = f.penpot
+    Object.defineProperty(f.penpot.currentFile, 'name', { value: name, configurable: true })
+    return f.penpot
+  }
+  afterEach(() => { delete globalThis.penpot })
+
+  it('SRS-25 T-5: ds-fixture makes the assets on an E2E file, and only there', async () => {
+    expect((await call({ op: 'ds-fixture' }, fixture('My design'))).success).toBe(false)
+    const pp = fixture('E2E health')
+    const out = await call({ op: 'ds-fixture' }, pp)
+    expect(out.payload).toMatchObject({ components: 7, colours: 5, textStyles: 2, tokens: 12, themes: 2, failed: [] })
+    expect(pp.library.local.components.map((c) => c.mainInstance().parent.name).filter((n) => n === 'COMPONENTS')).toHaveLength(4)
+    expect((await call({ op: 'ds-fixture' }, pp)).success).toBe(false)
+  })
+
+  it('SRS-25 T-5: ds-baseline gives the time of each part', async () => {
+    const pp = fixture('E2E health')
+    await call({ op: 'ds-fixture' }, pp)
+    const { payload } = await call({ op: 'ds-baseline' }, pp)
+    expect(Object.keys(payload.parts)).toEqual(['names', 'tokens', 'extras', 'validate', 'home', 'places'])
+    expect(payload.complete).toBe(true)
+    expect(typeof payload.within300).toBe('boolean')
   })
 })

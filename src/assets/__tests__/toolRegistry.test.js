@@ -62,4 +62,16 @@ describe('tool registry', () => {
       }
     }
   })
+
+  it('AC-4 (SRS-25 FR-1.5): no tool sends SAVE_DS_HOME', async () => {
+    const { tools } = await import('../tools/index.js')
+    const { scriptableTools } = await import('../tools/scriptableTools.js')
+    for (const t of [...tools, ...scriptableTools]) expect(String(t.function ?? '') + t.id + String(t.type ?? '')).not.toMatch(/SAVE_DS_HOME/)
+    const { readdirSync, readFileSync } = await import('node:fs')
+    for (const dir of ['src/assets/tools', 'src/codeMode']) {
+      for (const f of readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+        expect(readFileSync(`${dir}/${f}`, 'utf8'), f).not.toMatch(/SAVE_DS_HOME/)
+      }
+    }
+  })
 })

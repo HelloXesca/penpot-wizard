@@ -13,7 +13,7 @@ import { judgementBlock } from '../guardrailExport';
 import { lintFixtures, lintFixture, confirmedRun, confirmedOpts, opinionRun } from '../guardrailExportFixtures';
 import { lintDesign } from '../../plugin/beautyLint';
 
-const PINNED_VERSION = '1.11hvw7l';
+const PINNED_VERSION = '1.1bx5056';
 const exp = buildGuardrailExport();
 const byId = Object.fromEntries(exp.rules.map((r) => [r.id, r]));
 const samples = exp.rules.flatMap((r) => r.levels.map((l) => ({ rule: r, ...l })));
@@ -32,8 +32,8 @@ describe('SRS-20 AC-15 FR-13.3 version', () => {
 });
 
 describe('SRS-20 AC-15 FR-13.3 rules', () => {
-  it('SRS-20 AC-15 FR-13.3 has the 47 rules in registry order, with slug and name', () => {
-    expect(exp.rules).toHaveLength(47);
+  it('SRS-20 AC-15 FR-13.3 has the 53 rules in registry order, with slug and name', () => {
+    expect(exp.rules).toHaveLength(53);
     expect(exp.rules.map((r) => r.id)).toEqual(GUARDRAIL_RULES.map((r) => r.id));
     for (const [i, r] of exp.rules.entries()) {
       expect(r.slug).toBe(ruleSlug(r.id));
@@ -41,10 +41,10 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
     }
   });
 
-  it('SRS-20 AC-15 FR-13.3 lists exactly the reported levels: 74 samples, 36 lint, 38 opinion, 4 confirmed', () => {
+  it('SRS-20 AC-15 FR-13.3 lists exactly the reported levels: 83 samples, 45 lint, 38 opinion, 4 confirmed', () => {
     for (const rule of GUARDRAIL_RULES) expect(byId[rule.id].levels.map((l) => l.level)).toEqual(rule.reports);
-    expect(samples).toHaveLength(74);
-    expect(samples.filter((s) => s.rule.type === 'lint')).toHaveLength(36);
+    expect(samples).toHaveLength(83);
+    expect(samples.filter((s) => s.rule.type === 'lint')).toHaveLength(45);
     expect(samples.filter((s) => s.rule.type === 'opinion')).toHaveLength(38);
     expect(samples.filter((s) => s.confirmed)).toHaveLength(4);
     expect(byId['B-3'].levels.map((l) => l.level)).toEqual(['warning']);
@@ -63,7 +63,7 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
       const f = lintFixture(rule.id, confirmed ? 'hint' : level);
       expect(f.level).toBe(confirmed ? 'hint' : level);
       expect(sample).toContain(f.message.replace(/\.$/, '').slice(0, 60));
-      if (!confirmed && f.fix?.text) expect(sample).toContain(f.fix.text.replace(/\.$/, '').slice(0, 40));
+      if (!confirmed && f.fix?.text) expect(sample).toContain(f.fix.text.replace(/</g, '‹').replace(/>/g, '›').replace(/\.$/, '').slice(0, 40));
     }
   });
 
@@ -123,7 +123,8 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
 
   it('SRS-20 AC-15 FR-13.3 lint rules carry thresholds; J-3 rules carry a check', () => {
     for (const r of exp.rules.filter((x) => x.type === 'lint')) {
-      expect(Object.keys(r.thresholds).length, r.id).toBeGreaterThan(0);
+      // SRS-25: H-6 and H-10 are facts, with no threshold
+      if (r.id !== 'H-6' && r.id !== 'H-10') expect(Object.keys(r.thresholds).length, r.id).toBeGreaterThan(0);
     }
     for (const id of ['B-5', 'B-6', 'B-7', 'B-8', 'B-9', 'B-10']) expect(byId[id].check.id).toBe(QUESTION_SET.checks.find((c) => c.rule === id).id);
     expect(byId['B-3'].check).toBeUndefined();
@@ -154,7 +155,7 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
     expect(exp.types.map((t) => t.id)).toEqual(['lint', 'opinion']);
     expect(exp.types.every((t) => !('canRun' in t))).toBe(true);
     expect(exp.levels).toEqual(['issue', 'warning', 'hint']);
-    expect(exp.topics).toHaveLength(7);
+    expect(exp.topics).toHaveLength(8);
     expect(JSON.parse(JSON.stringify(exp))).toEqual(exp);
   });
 });

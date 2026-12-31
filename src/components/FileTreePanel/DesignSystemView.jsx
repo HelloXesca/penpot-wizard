@@ -1,0 +1,140 @@
+// SRS-25 FR-1.3, FR-1.5, FR-4.8: the design system view of the Diagnosis panel: the home, and under it the report.
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useStore } from '@nanostores/react';
+import { $dsHome, $dsHomeMarks, readHome } from '@/stores/dsHomeStore';
+import { homeText, HOME_TEXTS, isDefaultPlace } from '@/utils/dsHome';
+import { $dsAudit, checkAgain, checkRevision, stopAudit } from '@/stores/dsAuditStore';
+import { askDraft } from '@/components/Chat/Footer/askHealth';
+import HomePicker from './HomePicker';
+import HealthReport from './HealthReport';
+import panel from './FileTreePanel.module.css';
+import styles from './DesignSystemView.module.css';
+
+/** While the view is open, a change is read at most this often. */
+export const REREAD_MS = 1000;
+
+// the second call reads again when something changed while the first one ran
+const refresh = () => readHome().then(() => readHome());
+
+const number = (n) => n.toLocaleString('en-US');
+
+/** Goes away when the check ends; a focus it had then goes to the button that stays. */
+function StopButton({ next }) {
+  const button = useRef(null);
+  useLayoutEffect(() => {
+    const own = button.current;
+    const to = next.current;
+    return () => { if (document.activeElement === own) to?.focus(); };
+  }, [next]);
+  return <button ref={button} type="button" className={panel.textBtn} onClick={stopAudit}>Stop</button>;
+}
+
+/** SRS-25 FR-4.8: the six states of the report. */
+function Audit() {
+  const { status, report, old, progress } = useStore($dsAudit);
+  // an edit made in another tab sends no signal
+  useEffect(() => { checkRevision(); }, []);
+  const action = (label, onClick) => <button type="button" className={panel.textBtn} onClick={onClick}>{label}</button>;
+  const running = status === 'running';
+  const main = useRef(null);
+  const failed = status === 'failed';
+  const label = (running && 'Checking…') || (failed && 'Try again') || (report ? 'Check again' : 'Check design system');
+
+  // the report on screen stays while a check runs: open lists, the scroll and the focus are the user's
+  return (
+    <>
+      {status === 'none' && <p>Not checked yet.</p>}
+      {failed && <div role="alert"><p>Could not read the design system.</p></div>}
+      <div role="status">
+        {running && progress && <p>{`Reading components ${number(progress.done)} of ${number(progress.total)}`}</p>}
+      </div>
+      {/* one button in one place, so that it keeps the focus whatever the check does */}
+      <button ref={main} type="button" className={panel.textBtn} aria-disabled={running} onClick={() => { if (!running) checkAgain(); }}>{label}</button>
+      {running && progress && <StopButton next={main} />}
+      {report && !report.empty && <HealthReport report={report} old={old} />}
+      {report?.empty && (
+        <>
+          {old && <p>May be out of date</p>}
+          {report.empty === 'library-only' ? (
+            <>
+              <p>This file has no design system of its own. It uses {report.libraries.used.join(', ')}.</p>
+              <p>Open that file and check it there.</p>
+            </>
+          ) : (
+            <>
+              <p>No design system in this file yet.</p>
+              {action('Ask the agent to design one', () => askDraft('Design a design system for this file.'))}
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+export default function DesignSystemView() {
+  const { status, home, notice } = useStore($dsHome);
+  const [picking, setPicking] = useState(false);
+  const change = useRef(null);
+  const heading = useId();
+
+  useEffect(() => { readHome(); }, []);
+  const marks = useStore($dsHomeMarks);
+  const seen = useRef(marks);
+  const timer = useRef(null);
+  useEffect(() => {
+    if (marks === seen.current) return;
+    seen.current = marks;
+    timer.current ??= setTimeout(() => {
+      timer.current = null;
+      refresh();
+    }, REREAD_MS);
+  }, [marks]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  // another file was opened while the view is shown
+  useEffect(() => {
+    if (status !== 'idle') return;
+    setPicking(false);
+    readHome();
+  }, [status]);
+
+  const close = () => {
+    setPicking(false);
+    change.current?.focus();
+  };
+  const failed = status === 'error';
+
+  return (
+    <section className={styles.view} aria-labelledby={heading}>
+      <h3 id={heading} className={styles.heading}>Design system</h3>
+      <div role="status">
+        {failed && <p>Could not read the design system.</p>}
+        {!failed && !home && <p>Reading…</p>}
+        {!failed && home && (
+          <>
+            <p>{homeText(home)}</p>
+            {!home.exists && <p>{HOME_TEXTS.missing}</p>}
+            {home.reason === 'structure' && !isDefaultPlace(home) && <p>{HOME_TEXTS.notDefault}</p>}
+          </>
+        )}
+        {notice && <p>{notice}</p>}
+      </div>
+      {failed && (
+        <button type="button" className={panel.textBtn} onClick={() => readHome({ force: true })}>Try again</button>
+      )}
+      {!failed && home && (
+        <button
+          ref={change}
+          type="button"
+          className={panel.textBtn}
+          aria-expanded={picking}
+          onClick={() => setPicking(true)}
+        >
+          {HOME_TEXTS.change}
+        </button>
+      )}
+      {picking && !failed && home && <HomePicker onClose={close} />}
+      <Audit />
+    </section>
+  );
+}

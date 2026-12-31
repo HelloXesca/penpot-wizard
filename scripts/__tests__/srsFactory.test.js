@@ -142,6 +142,26 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(list().parts).toEqual([])
   })
 
+  it('names finished parts without a text, until a valid text is saved', () => {
+    const file = join(state, 'text.json')
+    const save = (text) => {
+      writeFileSync(file, JSON.stringify(text))
+      return spawnSync('python3', ['update.py', '0.1', '--text', file], { cwd: DIR, env: env(), encoding: 'utf8' })
+    }
+    writeFileSync(join(state, 'done.json'), JSON.stringify({ groups: [{ id: 'new' }], parts: { 9.9: { title: 'Other' } } }))
+    const text = { title: 'Search', group: 'new', result: 'Finds things' }
+    expect(save(text).stderr).toContain('not finished')
+    expect(py('update.py', '0.1', 'merged')).toContain('Not described yet: 0.1')
+    expect(py('status.py')).toContain('not described on /done or /off: 0.1')
+    const before = readFileSync(join(state, 'done.json'), 'utf8')
+    for (const wrong of [{ ...text, result: '' }, { ...text, group: 'x' }, { ...text, pictures: [{ image: 'none.png' }] }, []]) expect(save(wrong).status).not.toBe(0)
+    expect(readFileSync(join(state, 'done.json'), 'utf8')).toBe(before)
+    expect(save(text).stdout).not.toContain('Not described')
+    expect(JSON.parse(readFileSync(join(state, 'done.json'), 'utf8')).parts).toEqual({ 9.9: { title: 'Other' }, 0.1: text })
+    expect(py('update.py', '0.1', 'switched-off')).toContain('Not described yet: 0.1')
+    expect(save({ title: 'Search', why: 'Slow' }).stdout).not.toContain('Not described')
+  })
+
   it('serves only pictures that an explanation names, from the picture folder', () => {
     mkdirSync(join(state, 'shots'))
     for (const n of ['shots/a.png', 'shots/b.png', 'secret.png', 'shots/c.txt']) writeFileSync(join(state, n), n)

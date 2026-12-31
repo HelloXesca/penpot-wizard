@@ -6,9 +6,11 @@ import { variantOf, effectOf } from '../assets/findingTexts';
 import { PAGE } from '../assets/reviewTexts';
 import { assetLabel } from './reuseIgnore';
 import { placesText } from './fixActions';
+import { GROUP_WHAT, listLabel, nounOf } from '../assets/healthTexts';
 
 // B-5's type sizes with no common ratio have the name and effect of sizes that are close, but not the same What
-const kindOf = (f) => variantOf(f) ?? (f.rule === 'B-5' && Number.isFinite(f.measured?.spread) ? 'spread' : '');
+// a health finding (SRS-25) says its variant itself
+const kindOf = (f) => (f.area ? f.variant : variantOf(f) ?? (f.rule === 'B-5' && Number.isFinite(f.measured?.spread) ? 'spread' : ''));
 
 /**
  * One group: the same rule, the same shown level and the same variant (a variant has its own name or effect, so no text
@@ -81,8 +83,48 @@ function assetWhat(rule, countText, asset) {
   return asset.type === 'component' ? PAGE.partsWhat(countText, label) : PAGE.reuseWhat(countText, asset.value.color.toUpperCase(), label);
 }
 
+/** SRS-25 FR-6.5: a group of health findings counts assets, not places, and Ignore covers the ones it has now. */
+function healthView({ id, findings }) {
+  const first = findings[0];
+  // one token broken in three themes is one token, and one pair is one pair
+  const thing = {
+    'H-6': (f) => f.subject.name,
+    'H-8': (f) => `${f.subject.name}|${f.measured.surface}`,
+  }[first.rule];
+  const count = findings.length;
+  const things = thing ? new Set(findings.map(thing)).size : count;
+  const name = ruleName(first);
+  const noun = nounOf(first.rule, new Set(findings.map((f) => f.subject.assetType)), things);
+  const fixes = new Set(findings.map((f) => f.fix.text));
+  // Show all selects mains, so it needs one of every member, all on one page; the list compares it with the open page
+  const pages = new Set(findings.map((f) => (f.subject.mainId ? f.subject.mainPageId : null)));
+  const onePage = pages.size === 1 ? [...pages][0] : null;
+  return {
+    id,
+    rule: first.rule,
+    level: first.level,
+    count,
+    countText: String(things),
+    name,
+    title: `${name}, ${things} ${noun}`,
+    what: GROUP_WHAT[`${first.rule}|${first.variant}`](things),
+    listLabel: listLabel(things, noun),
+    ignoreOnPage: false,
+    showPageId: onePage,
+    shapeIds: onePage ? [...new Set(findings.map((f) => f.subject.mainId))] : [],
+    range: null,
+    effect: effectOf(first),
+    impact: null,
+    fix: fixes.size === 1 ? first.fix.text || null : PAGE.groupFixDiffers,
+    source: 'Measured',
+    stale: false,
+    reason: first.ignoredReason ?? null,
+  };
+}
+
 /** What a group of two or more places says. Impact, the AI review line and the stale tag only when true for all. */
 export function groupView({ id, findings }) {
+  if (findings[0].area) return healthView({ id, findings });
   const first = findings[0];
   const count = findings.length;
   const name = ruleName(first);

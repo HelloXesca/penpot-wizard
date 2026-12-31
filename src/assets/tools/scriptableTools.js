@@ -24,6 +24,7 @@ export const CREATED_SHAPE_PAYLOAD_KEYS = {
   'create-boolean': ['shape'],
   'clone-shape': ['shape'],
   'group-shapes': ['group'],
+  'import-svg': ['shape'],
 };
 
 // Query tools not useful in scripts.
