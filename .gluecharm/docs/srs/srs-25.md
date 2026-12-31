@@ -3,7 +3,7 @@
 **Document ID:** SRS-25
 **Title:** Design a design system, audit it, and move a wrongly placed one into its default place, with guardrails on the health of the system itself
 **Version:** 0.4
-**Status:** Draft. All decisions of §8 were made by the product owner on 25 December 2026: every recommendation accepted. The points of §8.1, new in version 0.3, were accepted on 29 December 2026. Part 1 of the build order (§11) is built (31 December 2026): the home, the Component Builder's lookup, one way to name tokens and the setup skill. Part 2 is built (31 December 2026): findings about assets, the six rules H-1, H-3, H-4, H-6, H-8 and H-10, the audit and its report, and the audit skill. Neither part has been tried in Penpot or with a real model (§9.1, §9.2). Parts 3 and 4 and the Later items are not built. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.2): moving on one page works, moving to another page by the plugin does not, and by hand it does. The requirements were not changed.
+**Status:** Draft. All decisions of §8 were made by the product owner on 25 December 2026: every recommendation accepted. The points of §8.1, new in version 0.3, were accepted on 29 December 2026. Part 1 of the build order (§11) is built (31 December 2026): the home, the Component Builder's lookup, one way to name tokens and the setup skill. Part 2 is built (31 December 2026): findings about assets, the six rules H-1, H-3, H-4, H-6, H-8 and H-10, the audit and its report, and the audit skill. Part 3 is built (31 December 2026): relocation on the page of the home, the message about an interrupted move, `plan-relocation` and the relocation skill. No part has been accepted in Penpot or tried with a real model (§9.1 to §9.3). Part 4 and the Later items are not built. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.2): moving on one page works, moving to another page by the plugin does not, and by hand it does. The requirements were not changed.
 **Last updated:** 2026-12-31
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (skills, audit, relocation, rules); website (rule pages, SRS-20 FR-13)
@@ -433,11 +433,31 @@ Unit tests with the fake Penpot and fixtures; all pass in `dsReads`, `dsAuditSto
 | AC-16 | Pass in part: the audit calls only the plugin, progress changes at most every 3 s, and the focus stays in the view after Ignore and Stop. **Open:** a screen reader, the keyboard through the whole view, 320 px, and the longest read step on the 2,000-component file |
 | AC-7 | **Open.** Manual, with a real model |
 
+### 9.3 Results of part 3, 31 December 2026
+
+Unit tests with the fake Penpot and fixtures; all pass in `dsLanding`, `moveKind`, `moveHandlers`, `dsReads`, `dsMove`, `dsMoveStore`, `dsMove.model`, `MovePlan`, `MoveRun`, `MoveNotice`, `moveTrial`, `designSystemTools`, `builtinSkills`, `dsToolHooks`, `dsToolHooks.wiring` and `requestSize` (16 files, 290 tests). The trials in Penpot are the tester's and are not recorded here yet.
+
+| AC | Result |
+|---|---|
+| AC-1 | Pass (§10.3): the relocation part too, with the module `srs25_one_page` and the model test on the real code. Bounded checks, and between runs only for the file (§10.3) |
+| AC-6 | Pass for parts 1 to 3: the relocation skill, the skills per agent (designer 6, component-builder 5, web-projects-director 5, penpot-wizard 4, modifier 3), the size limits, the tools that the skills name, and `plan-relocation` held by its three agents and no script. **Open:** the changes skill, and with it the numbers of FR-3.4 |
+| AC-7 | **Open.** Manual, with a real model |
+| AC-11 | Pass on fixtures: a plan writes nothing, the units of FR-5.2 are listed with their reason, approval needs every page read, and neither a tool result, a chat message nor a script approves or starts a move. `plan-relocation` shows its plan when the turn ends, not approved. **Open:** the same in Penpot |
+| AC-12 | **Open** in Penpot. On fixtures: the landing place (a seeded test), a flex, a plain and a grid home, a variant set, and the file the trial makes (12 strays, a locked and a linked one left alone). Not on fixtures: a second file's links, and whether the screens measure the same |
+| AC-13 | Pass on fixtures: a stop, an ignored write, a unit changed after the plan, a page change, an agent turn, a fix, a deleted copy, a new error of `validate()`, a record of another session, `contentrollback`, a version that cannot be saved, and the message with both its buttons after a restart. **Open:** the same in Penpot, the closed tab with it |
+| AC-16 | Pass in part: the move calls only the plugin; the dialog takes and returns the focus, cancels with Escape and keeps the focus while the version is saved; progress is polite and a failure is an alert. **Open:** a screen reader, the keyboard through a whole run, 320 px by eye, and the longest read step on the 2,000-component file |
+
+Also open:
+- A unit on another page than its home is listed as left alone (FR-5.11, first sentence). Its **Show** button in the plan and **Use page <name> as the home** are part 4; **Change home** does the choosing today.
+- A colleague's run is not seen through the record, because the record of a unit does not outlive its step: two people who move at the same time are not kept apart (FR-5.16).
+
 ## 10. Formal verification
 
 Model: [`specs/quint/srs25_design_system_care.qnt`](../../../specs/quint/srs25_design_system_care.qnt) (Quint 0.33.0). It is a state machine with two parts. **Relocation** has four components (one in a screen on the home's page, two in screens on other pages, one already home), a plan, an approval, a record in the file and a run. The run can stop between any two steps, while the user edits components and deletes copies, and agent turns start. **Audit** has three areas that are read while the design changes.
 
 A second model, in Lean 4.37.1 and shared with SRS-26, is what "Ask the agent to fix these" holds: [`specs/lean/srs26/Srs26/Request.lean`](../../../specs/lean/srs26/Srs26/Request.lean).
+
+**What is built.** A plugin cannot move a main to another page (T-2), so the constant `CROSS_PAGE` says whether a unit off the home's page can be planned and written. The module `srs25_design_system_care` and its mutants keep it `true`, so that the design of §5.5 stays checked as approved. `srs25_one_page` sets it `false` and has two strays on the page of the home, so that a run can stop between two of them; the mutant `one_mut_stop` shows that going on after a failure is seen there.
 
 ### 10.1 Requirements covered
 
@@ -447,6 +467,7 @@ A second model, in Lean 4.37.1 and shared with SRS-26, is what "Ask the agent to
 | FR-5.4, FR-5.6 | `writes_approved` | Every write of a run was approved by the user, in the state the user saw | A run starts without approval (`G_APPROVAL`). A new plan keeps the old approval (`G_PLAN_BOUND`). A changed component is moved anyway (`G_RECHECK`) |
 | FR-5.5 | `no_hole` | A main that left a screen left a copy there, unless the user deleted that copy later | The main can leave before its copy is placed (`G_COPY_FIRST`). The run trusts the record, although the user deleted the copy (`G_READ_COPY`) |
 | FR-5.5 | `same_page_whole` | A unit on the home's page is never half done, however the run stops | A move on one page can stop half way (`G_ONE_STEP`) |
+| FR-5.11 (first sentence) | `other_page_left` | In `srs25_one_page`, a unit off the home's page is never written and has no copy or record | `CROSS_PAGE = true` breaks it |
 | FR-5.16 | `half_is_recorded` | An extra copy in a screen is always named in the file's record, and at most one unit is half done | The copy is placed without a record (`G_RECORD`) |
 | FR-5.7 | `no_leftover` | When a run ends by itself, also after a failure, no unit is half done | A failed or skipped move leaves its copy (`G_CLEANUP`) |
 | FR-5.7 | `stops_on_failure` | After a failure the run moves nothing more | The run goes on after a failure (`G_STOP`) |
@@ -476,8 +497,8 @@ A second model, in Lean 4.37.1 and shared with SRS-26, is what "Ask the agent to
 ### 10.3 Checks
 
 ```
-npm run test:formal:srs25           # typecheck, then all_inv: 20,000 traces of 40 steps, then lake build
-npm run test:formal:srs25:mutants   # all_inv twice, 16 mutants, 10 witnesses: same bounds, fixed seed
+npm run test:formal:srs25           # typecheck, all_inv and one_page_inv: 20,000 traces of 40 steps each, then lake build
+npm run test:formal:srs25:mutants   # all_inv twice, one_page_inv, 17 mutants, 10 witnesses: same bounds, fixed seed
 ```
 
 Quint and Lean (`lake`) must be on `PATH`.
@@ -506,7 +527,15 @@ Result, 31 December 2026, on the code of part 2 (the models did not change):
 - `npm run test:formal:srs15`: no violation found in 5,000 traces of 25 steps (seed `0xc1b776639cf89147`); `lake build` with no errors (27 jobs). The rounds that carry the health findings to the agent.
 - `npm run test:formal:srs20`: no violation found in 5,000 traces of 25 steps (seed `0xd70d965373c6436b`); `quint test`, 5 passing. The settings of the rules.
 
-**Model tests on the code.** `npx vitest run dsAudit.model healthRequest.model`: all pass on 31 December 2026.
+Result, 31 December 2026, on the code of part 3 (the Quint model has `CROSS_PAGE`, `SAME` as a constant and `srs25_one_page`):
+
+- `npm run test:formal:srs25`: no type errors; no violation found in 20,000 traces of 40 steps of `all_inv` (seed `0x3c96283ae605a742`) and of `one_page_inv` (seed `0x4d911cea7fc1f3eb`). `lake build`: no errors (7 jobs).
+- `npm run test:formal:srs25:mutants`: 0 problems, fixed seed `0x25`. All 17 mutants broke their invariant, all 10 witnesses were reached, `other_page_left` is broken with `CROSS_PAGE = true`, and a whole move is reached in `srs25_one_page`.
+- `npm run test:formal:srs26`: no violation found in 20,000 traces of 30 steps (seed `0x5c7466b367dcf20d`); `lake build` with no errors (7 jobs).
+
+`src/stores/__tests__/dsMove.model.test.js` follows `srs25_one_page` on the real store, handlers and move of one unit (AC-1, FR-5.3 to FR-5.9, FR-5.11 first sentence). Bounds: 300 seeded walks of 40 steps (`MODEL_RUNS` for more) with one stray on the page of the home, and 300 with two; the first ones reach a stop, a turn, a page change and a closed plugin inside a run. The file is read and checked between runs only, not between the writes of a run. Not followed: the record, **Finish the move**, **Remove the copy** and a unit that cannot be put back, which the unit tests cover. Eight sabotaged runs show that it can fail.
+
+**Model tests of the audit and the request.** `npx vitest run dsAudit.model healthRequest.model`: all pass on 31 December 2026.
 
 - `src/stores/__tests__/dsAudit.model.test.js` follows the audit part of the Quint model (`no_false_health`, `old_is_marked`) on the real store, rules, report and plugin reads, over the areas Place, Names and Tokens (AC-1, FR-4.3, FR-4.4). Bounds: 300 seeded walks of 40 steps (`MODEL_RUNS` for more). Not followed: the code takes one change for a change of every area, which is stronger than the model, and the relocation part is not built.
 - `src/utils/__tests__/healthRequest.model.test.js` follows `Request.lean` and its theorems on the real `fixRequest` (AC-1, FR-6.5). Bounds: 1,000 seeded lists of up to 45 findings of the four kinds.
@@ -515,7 +544,7 @@ A passing bounded check is evidence, not proof.
 
 ## 11. Build order
 
-Parts 1 and 2 are built (31 December 2026); what is open for them is in §9.1 and §9.2. T-5 on the built code is open (§7.2). Parts 3 and 4 and the Later items are not started. Each part follows the four-role pattern in `CLAUDE.md`. Parts 1 and 2 need no test in Penpot apart from T-5, so they can start while T-1, T-6, T-2 and T-3 are run. Part 1 changes the Component Builder and the skills, as part 1 of SRS-26 and the work on SRS-23 do, so these are done one after the other.
+Parts 1 to 3 are built (31 December 2026); what is open for them is in §9.1 to §9.3. T-5 on the built code is open (§7.2). Part 4 and the Later items are not started. Each part follows the four-role pattern in `CLAUDE.md`. Parts 1 and 2 need no test in Penpot apart from T-5, so they can start while T-1, T-6, T-2 and T-3 are run. Part 1 changes the Component Builder and the skills, as part 1 of SRS-26 and the work on SRS-23 do, so these are done one after the other.
 
 **First version**
 
