@@ -89,7 +89,7 @@ function FindingGroup({ group, mode = 'open' }) {
               </button>
             )}
             {asksAgent(group.findings[0]) && (
-              <button type="button" className={styles.smallButton} aria-disabled={streaming} aria-label={`Ask the agent about ${v.name}`} onClick={() => { if (!streaming) askHealth(group.findings) }}>
+              <button type="button" className={styles.smallButton} aria-disabled={streaming} aria-label={`Ask the agent about ${v.name}`} onClick={() => { if (!streaming) askHealth(group.findings, notify) }}>
                 Ask the agent
               </button>
             )}

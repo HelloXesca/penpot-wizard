@@ -98,7 +98,8 @@ describe('SRS-25 AC-10 words and empty files', () => {
 
   it('AC-15 (FR-6.6): with fewer than 5 components four areas have nothing to check, and say why', () => {
     const r = report({ components: [comp('a', 'Rectangle')], sets: [set('a', [token('x', '#000000')])] })
-    for (const id of ['place', 'names', 'duplicates', 'contrast']) expect(area(r, id)).toMatchObject({ state: 'nothing', why: 'fewer than 5 components' })
+    for (const id of ['place', 'names', 'duplicates']) expect(area(r, id)).toMatchObject({ state: 'nothing', why: 'fewer than 5 components' })
+    expect(areaText(area(r, 'contrast'))).toBe('Contrast: nothing to check. Checked from 5 components.')
     expect(area(r, 'tokens').state).toBe('healthy')
   })
 })
