@@ -40,6 +40,9 @@ export function rootHint(path) {
   if (!word || !Object.hasOwn(FOLDER_WORDS, word)) return '';
   return `Did you mean ${FOLDER_WORDS[word]}? The design file is under /project; a path without a leading "/" is taken under /skills/.`;
 }
+/** A right design folder that may just be empty, as against a misspelt one. */
+const emptyFolder = (path) => Object.values(FOLDER_WORDS).includes(path.replace(/\/+$/, ''));
+
 export const OUT_OF_DATE_NOTE = 'Matches marked outOfDate may be out of date.';
 const CONTENT_OPEN = '<project-content>\n';
 const CONTENT_CLOSE = '\n</project-content>';
@@ -356,7 +359,7 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
       totals: r.totals ?? {},
       keyOf: (x) => groupOf.get(x.path),
       sources,
-      nothing: sources.length ? null : NOTHING_INDEXED,
+      nothing: files.length || emptyFolder(p) ? null : missing ? NOTHING_INDEXED : `${NOTHING_MATCHES_PATH} ${DESIGN_ROOTS}`,
       found: (n) => ` ${unit[n === 1 ? 0 : 1]}`,
       none: 'No matches',
       advice: 'Use a smaller limit, a path or a more specific pattern.',

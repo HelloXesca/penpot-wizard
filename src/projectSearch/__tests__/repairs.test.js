@@ -321,6 +321,14 @@ describe('SRS-23 FR-3.3: an empty design folder', () => {
     expect(card()).toBe(dirty)
     expect(lastSearch()).not.toBeNull()
   })
+
+  it.each(['/project/colours', '/project/colors/None.md'])('SRS-23 FR-3.3 a wrong path under /project says that nothing was searched: %s', async (path) => {
+    const k = await ready()
+    const out = await k.grep({ pattern: 'x', path })
+    expect(out.message).toContain('nothing was searched')
+    expect(out.message).toContain('/project/colors')
+    expect(out.payload.status).toBe('complete')
+  })
 })
 
 describe('SRS-23 FR-2.4: a write that never ends', () => {
