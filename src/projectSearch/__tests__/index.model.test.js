@@ -1,22 +1,21 @@
 // SRS-23 AC-1: model-based test of specs/quint/srs23_project_search.qnt. Seeded random walks drive the
-// REAL index (createProjectIndex, auto: false, so the test starts and ends each update), the real
-// status (answerStatus) and the real glob tool over two agents' skills. After every step it checks
-// the invariants of the model against a reference kept from the fake content, not from the index:
-//   clean_means_fresh, complete_is_fresh, unsearched_flagged, unread_flagged, reasons_exact,
-//   skills_private, no_silent_create (the card is due when the latest search of this turn that reached a
-//   source found it out of date).
-// Long writes (marked at their start and end only) run over reads.
-// Covers FR-2.1, FR-2.2, FR-2.4, FR-2.5 (late changes), FR-2.6, FR-2.12 (the decision), FR-3.1 and the
-// unconnected-library part of FR-3.2.
-// Half the runs read the file alone, as built now, and connect and disconnect two libraries. The other
-// half read all three sources, as step 4 will; there the libraries stay connected, because the index
-// has a fixed list of sources until step 4.
+// REAL index (createProjectIndex, auto: false, so the test starts and ends each read), the real status
+// and the real glob tool over two agents' skills. The library check, the lists, the file and the
+// comments are answered by hand. A change in a library and a connect or disconnect by the user tell
+// the index nothing. After every step, and on every search, it checks the invariants of the model
+// against a reference kept from the fake content and the replies, not from the index:
+//   clean_means_fresh, complete_is_fresh, unsearched_flagged, unchecked_flagged, background_flagged,
+//   card_only_for_sources, recheck_once, reasons_exact, skills_private, no_silent_create.
+// Covers FR-2.1, FR-2.2, FR-2.4, FR-2.5 (late changes, long writes, two-instant reads), FR-2.6, FR-2.8,
+// FR-2.10, FR-2.11 (one retry), FR-2.12 (the decision), FR-3.1, FR-3.2.
+// Beyond the model: a library never read whose read is running asks before a create, one that could not
+// be read does not (D-8 cases 1 and 2). The screens are part of the file's content, as in the model.
 // Bounds: SRS23_MODEL_RUNS runs (500) of SRS23_MODEL_STEPS steps (30), seed 23. Every witness state of
 // the model must be reached over the whole walk. A passing run is evidence, not proof.
 import { describe, it, expect } from 'vitest'
 import { createSkillFsTools } from '@/assets/tools/skillFsTools.js'
 import { literalRunner } from '@/skills/grepRunner.js'
-import { createProjectIndex } from '../index.js'
+import { createProjectIndex, LIMITS } from '../index.js'
 import { needsCreateCard } from '../createGuard.js'
 import { beginSearchTurn, lastSearch } from '../turn.js'
 import { assets, colour } from './fixtures.js'
@@ -26,9 +25,9 @@ const STEPS = Number(process.env.SRS23_MODEL_STEPS ?? 30)
 const ITEMS = ['i1', 'i2', 'i3']
 const AGENTS = ['a', 'b']
 const LIBS = ['l1', 'l2']
-const KEYS = ['project', ...LIBS]
-const NAMES = { project: 'Checkout', l1: 'Lib one', l2: 'Lib two' }
-const ROOTS = { project: '/project', l1: '/libraries/Lib one', l2: '/libraries/Lib two' }
+const NAMES = { l1: 'Lib one', l2: 'Lib two' }
+const COMMENTS = 'project#comments'
+const WAIT_MS = 9999 // unlike every other limit, so that the test can tell the timer of a wait
 
 /** Small seeded PRNG (mulberry32), so a failure prints a seed that reproduces it. */
 function rng(seed) {
@@ -42,186 +41,406 @@ function rng(seed) {
   return { next, pick: (arr) => arr[Math.floor(next() * arr.length)] }
 }
 
-function world(readsLibraries) {
-  const readable = readsLibraries ? KEYS : ['project']
-  const content = Object.fromEntries(KEYS.map((k) => [k, new Set(['i1'])]))
-  const connected = new Set(readsLibraries ? LIBS : ['l1'])
-  const pending = {}
-  let revn = 1
-  const write = { running: false }
-  const snapshotOf = (key) => ({
-    key,
-    kind: key === 'project' ? 'file' : 'library',
-    id: key,
-    name: NAMES[key],
-    revn,
-    assets: assets({ colors: [...content[key]].sort().map((i) => colour(`${key}-${i}`, i)) }),
-    unread: [],
-    truncated: [],
-    ...(key === 'project' && write.running ? { writing: true } : {}),
-  })
+const sorted = (list) => [...list].sort()
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+/** The design as it is, and a reader whose reads wait in `pending` until the test answers them. */
+function world(connected) {
+  const content = Object.fromEntries(['project', ...LIBS].map((k) => [k, new Set(['i1'])]))
+  const comments = new Set(['i1'])
+  const state = { revn: 1, writing: false }
+  const pending = { file: [], comments: [], check: [], lists: [] }
+  const ask = (kind, extra) => new Promise((resolve, reject) => pending[kind].push({ ...extra, resolve, reject }))
+  const named = (list) => list.map((id) => ({ id, name: NAMES[id] }))
+  const assetsOf = (key, items) => assets({ colors: sorted(items).map((i) => colour(`${key}-${i}`, i)) })
   const reader = {
-    refs: () => readable.map((key) => ({ key, kind: key === 'project' ? 'file' : 'library', id: key, name: NAMES[key] })),
-    read: (ref) => new Promise((resolve) => {
-      const captured = snapshotOf(ref.key)
-      pending[ref.key] = () => resolve(captured)
-    }),
-    revn: async () => revn,
-    lists: async () => {
-      const named = (list) => list.map((id) => ({ id, name: NAMES[id] }))
-      return { connected: named(LIBS.filter((l) => connected.has(l))), notConnected: named(LIBS.filter((l) => !connected.has(l))) }
-    },
+    refs: () => [
+      { key: 'project', kind: 'file', id: '', name: '' },
+      { key: COMMENTS, kind: 'file', part: 'comments', id: '', name: '' },
+    ],
+    read: (ref) => (ref.part
+      ? ask('comments', { items: sorted(comments) })
+      : ask('file', { items: new Set(content.project), writing: state.writing, revn: state.revn })),
+    revn: async () => state.revn,
+    lists: () => ask('lists'),
+    check: (known) => ask('check', { known }),
   }
-  return { readable, content, connected, pending, reader, write, bump: () => { revn += 1 } }
+  const answers = {
+    file: (p) => p.resolve({
+      key: 'project', kind: 'file', id: 'f', name: 'Checkout', revn: p.revn, assets: assetsOf('project', p.items),
+      unread: [], truncated: [], ...(p.writing ? { writing: true } : {}),
+    }),
+    comments: (p) => p.resolve({ comments: p.items.map((i, n) => ({ seq: n + 1, comments: [{ author: 'x', text: i }] })), truncated: [] }),
+    lists: (p) => p.resolve({ connected: named(LIBS.filter((l) => connected.has(l))), notConnected: named(LIBS.filter((l) => !connected.has(l))) }),
+    /** `failed`: the libraries that could not be read. */
+    check: (p, failed) => p.resolve({
+      connected: named(LIBS.filter((l) => connected.has(l))),
+      libraries: Object.fromEntries(LIBS.filter((l) => connected.has(l)).map((l) => {
+        const hash = sorted(content[l]).join()
+        if (failed.has(l)) return [l, { error: 'busy' }]
+        if (p.known[l] === hash) return [l, { same: true }]
+        return [l, { source: { key: `lib:${l}`, kind: 'library', id: l, name: NAMES[l], hash, assets: assetsOf(l, content[l]), unread: [], truncated: [] } }]
+      })),
+    }),
+  }
+  return { content, comments, connected, state, pending, reader, answers }
 }
 
-const witness = {
-  complete: 0, dirtyOnly: 0, unconnectedOnly: 0, unreadOnly: 0, bothReasons: 0, lateChange: 0,
-  cardShown: 0, declined: 0, skippedCard: 0, readWhileWriting: 0,
-}
+const witness = Object.fromEntries([
+  'complete', 'completeWithLibrary', 'dirtyOnly', 'unconnectedOnly', 'uncheckedOnly', 'backgroundOnly',
+  'publishedAfterCheck', 'userConnectedUnknown', 'cardShown', 'declined', 'skippedCard', 'bothReasons',
+  'lateChange', 'readWhileWriting', 'twoInstantsKeptDirty', 'retried',
+].map((name) => [name, 0]))
 
 const skillOf = (agent) => ({ id: agent, name: `skill-${agent}`, scope: 'user', files: { 'SKILL.md': agent } })
-const sorted = (list) => [...list].sort()
 
 async function runOnce(seed) {
   const r = rng(seed)
-  const w = world(seed % 2 === 0)
-  const index = createProjectIndex({ reader: w.reader, auto: false, setTimer: () => 0, clearTimer: () => {} })
+  const w = world(new Set(r.pick([[], ['l1'], LIBS, LIBS])))
+  const waitTimers = new Set()
+  const index = createProjectIndex({
+    reader: w.reader,
+    auto: false,
+    now: () => 0,
+    limits: { ...LIMITS, waitMs: WAIT_MS },
+    setTimer: (f, ms) => {
+      if (ms === WAIT_MS) waitTimers.add(f)
+      return f
+    },
+    clearTimer: (f) => waitTimers.delete(f),
+  })
   const [glob] = createSkillFsTools({
     getSnapshot: () => ({ perAgent: Object.fromEntries(AGENTS.map((a) => [a, { visible: [skillOf(a)] }])) }),
     recordUse() {},
     runner: literalRunner,
     project: { isOn: () => true, provider: index },
   })
-  await index.refreshLists()
-  // The reference of the index: what is out of date, and what changed after a running update began.
-  const ref = Object.fromEntries(KEYS.map((k) => [k, { dirty: true, touched: false, indexed: null, snapshot: null }]))
+
+  // The reference: the file and its comments, each library's last check, the lists last asked for.
+  const file = { dirty: true, touched: false, read: null }
+  const notes = { dirty: true, touched: false, read: null, held: null }
+  const libs = { turn: 0, checked: {}, atCheck: {}, failed: new Set() }
+  let lists = { phase: 'never', connected: [], notConnected: [] }
+  let checkCalls = 0
+  let listsAdded = 0
   const trail = [`seed ${seed}`]
   const where = () => trail.join(' | ')
 
-  const change = (key) => {
-    ref[key].dirty = true
-    ref[key].touched = true
-    index.markDirty(key)
-    if (key === 'project') w.bump()
-  }
-  const start = async (key) => {
-    if (!w.readable.includes(key) || ref[key].snapshot) return
-    ref[key].snapshot = sorted(w.content[key])
-    ref[key].touched = false
-    ref[key].readWhileWriting = key === 'project' && w.write.running
-    index.updateStart(key)
-  }
-  const finish = async (key) => {
-    if (!ref[key].snapshot) return
-    const running = index.updateStart(key)
-    w.pending[key]()
-    await running
-    ref[key].indexed = ref[key].snapshot
-    ref[key].snapshot = null
-    ref[key].dirty = ref[key].touched || ref[key].readWhileWriting
-    if (ref[key].readWhileWriting) witness.readWhileWriting += 1
-    if (ref[key].touched) witness.lateChange += 1
-  }
-  if (w.readable.length > 1) {
-    for (const key of w.readable) {
-      await start(key)
-      await finish(key)
+  const known = () => LIBS.filter((l) => index.view().state.sources[`lib:${l}`])
+  /** A library the plugin forgot takes its check with it. */
+  const forget = () => {
+    for (const l of LIBS) {
+      if (known().includes(l)) continue
+      delete libs.checked[l]
+      delete libs.atCheck[l]
+      libs.failed.delete(l)
     }
+  }
+  const change = () => {
+    file.dirty = true
+    file.touched = true
+    w.state.revn += 1
+    index.markDirty()
+  }
+  /** A check was asked: it reads again what was never read. */
+  const noteChecks = () => {
+    for (const p of w.pending.check) {
+      if (p.turn !== undefined) continue
+      p.turn = libs.turn
+      checkCalls += 1
+      for (const l of LIBS) if (!libs.atCheck[l]) libs.failed.delete(l)
+    }
+  }
+
+  const fileStart = () => {
+    if (file.read) return
+    file.touched = false
+    file.atStart = new Set(w.content.project)
+    index.updateStart('project')
+    file.read = w.pending.file.at(-1)
+    file.whileWriting = file.read.writing
+    file.twoInstants = false
+  }
+  /** The read comes to items 2 and 3 later, as the file is then. */
+  const fileMid = () => {
+    if (!file.read) return
+    for (const i of ['i2', 'i3']) {
+      if (file.read.items.has(i) === w.content.project.has(i)) continue
+      file.twoInstants = true
+      if (w.content.project.has(i)) file.read.items.add(i)
+      else file.read.items.delete(i)
+    }
+    if (w.state.writing) file.read.writing = file.whileWriting = true
+  }
+  const fileFinish = async () => {
+    const p = file.read
+    if (!p) return
+    w.pending.file.splice(w.pending.file.indexOf(p), 1)
+    w.answers.file(p)
+    await flush()
+    file.read = null
+    file.indexed = true
+    file.dirty = file.touched || file.whileWriting
+    if (file.whileWriting) witness.readWhileWriting += 1
+    if (file.touched) witness.lateChange += 1
+    if (file.twoInstants && file.dirty) witness.twoInstantsKeptDirty += 1
+  }
+  const notesStart = () => {
+    if (notes.read) return
+    notes.touched = false
+    index.updateStart(COMMENTS)
+    notes.read = w.pending.comments.at(-1) ?? null
+  }
+  const notesFinish = async (works) => {
+    const p = notes.read
+    if (!p) return
+    w.pending.comments.splice(w.pending.comments.indexOf(p), 1)
+    if (works) w.answers.comments(p)
+    else p.reject(new Error('no comments'))
+    await flush()
+    notes.read = null
+    if (works) {
+      notes.held = p.items
+      notes.dirty = notes.touched
+    } else notes.dirty = true // FR-2.10: comments that could not be read are out of date
+  }
+  const listsFinish = async () => {
+    // Only the answer to the latest request counts.
+    const p = w.pending.lists.pop()
+    w.pending.lists.length = 0
+    if (!p) return
+    const before = known()
+    w.answers.lists(p)
+    await flush()
+    lists = {
+      phase: 'done',
+      connected: LIBS.filter((l) => w.connected.has(l)),
+      notConnected: LIBS.filter((l) => !w.connected.has(l)).map((l) => NAMES[l]),
+    }
+    if (known().some((l) => !before.includes(l))) listsAdded += 1
+    noteChecks()
+    forget()
+  }
+  /** `works`: false fails the whole message, a Set names the libraries that fail. */
+  const checkFinish = async (works) => {
+    const p = w.pending.check.shift()
+    if (!p) return
+    const failed = works instanceof Set ? works : new Set()
+    const current = p.turn === libs.turn
+    if (works) w.answers.check(p, failed)
+    else p.reject(new Error('no check'))
+    const answered = LIBS.filter((l) => w.connected.has(l))
+    const held = Object.fromEntries(answered.map((l) => [l, sorted(w.content[l])]))
+    await flush()
+    noteChecks()
+    forget()
+    if (!current) return
+    for (const l of known()) {
+      // "same" says nothing to a record that was forgotten and made again since the check was asked.
+      const same = p.known[l] === held[l]?.join()
+      if (works && answered.includes(l) && !failed.has(l) && !(same && !libs.atCheck[l])) {
+        libs.checked[l] = libs.turn
+        libs.atCheck[l] = held[l]
+        libs.failed.delete(l)
+      } else if (!libs.atCheck[l] && (!works || failed.has(l)) && !w.pending.check.length) libs.failed.add(l)
+    }
+  }
+
+  const beginTurn = async () => {
+    libs.turn += 1
+    checkCalls = 0
+    listsAdded = 0
+    lists = { phase: 'reading', connected: [], notConnected: [] }
+    notes.dirty = true
+    notes.touched = true
+    index.beginTurn()
+    if (!notes.read) {
+      notes.touched = false
+      notes.read = w.pending.comments.at(-1)
+    }
+    noteChecks()
+    await flush()
   }
 
   let chat = 1
   let noAsk = false
-  const foundDirty = new Set()
-  const indexing = () => foundDirty.size > 0
-  beginSearchTurn(chat)
+  const found = new Set() // the sources whose latest search of the turn asks before creating
 
-  const search = async (agent) => {
-    const out = await glob.function({ pattern: '/**' }, { experimental_context: { delegationChain: [agent] } })
-    expect(out.success, where()).toBe(true)
+  // The comments cannot be searched before the file was read once.
+  const notesDirty = () => notes.dirty || !file.indexed
+
+  /** The answer the index must give now. */
+  const expected = () => {
+    const have = known()
+    const unchecked = have.filter((l) => libs.checked[l] !== libs.turn)
+    const missing = lists.connected.filter((l) => !have.includes(l))
+    const dirty = [
+      ...(file.dirty ? ['/project'] : []),
+      ...(notesDirty() ? ['/project/comments'] : []),
+      ...unchecked.map((l) => `/libraries/${NAMES[l]}`),
+      ...(lists.phase === 'reading' ? ['library lists'] : []),
+    ]
+    const partial = !!(dirty.length || lists.notConnected.length || missing.length || lists.phase !== 'done')
+    return { have, unchecked, missing, dirty, partial }
+  }
+
+  const search = async (agent, wait) => {
+    let out = null
+    const before = checkCalls
+    const works = wait && r.next() < 0.5
+    const promise = glob.function({ pattern: '/**', waitForFresh: wait }, { experimental_context: { delegationChain: [agent] } })
+    promise.then((o) => { out = o })
+    await flush()
+    // A wait ends when everything is answered, or at its limit.
+    for (let round = 0; wait && !out && round < 20; round += 1) {
+      noteChecks()
+      if (w.pending.file.length) {
+        if (!file.read) {
+          file.read = w.pending.file.at(-1)
+          file.touched = false
+          file.whileWriting = file.read.writing
+          file.twoInstants = false
+        }
+        await fileFinish()
+      } else if (w.pending.comments.length) {
+        if (!notes.read) {
+          notes.read = w.pending.comments.at(-1)
+          notes.touched = false
+        }
+        await notesFinish(true)
+      } else if (w.pending.lists.length) await listsFinish()
+      else if (w.pending.check.length) await checkFinish(works)
+      else {
+        for (const f of [...waitTimers]) f()
+        await flush()
+      }
+    }
+    await promise
+    noteChecks()
+    if (checkCalls > before) witness.retried += 1
     const p = out.payload
-    const searched = w.readable.filter((k) => k === 'project' || w.connected.has(k))
-    // the file is reached also before it is indexed; a library only once it is
-    const outdated = searched.filter((k) => ref[k].dirty && (k === 'project' || ref[k].indexed))
-    const notConnected = LIBS.filter((l) => !w.connected.has(l)).map((l) => NAMES[l])
-    const unread = LIBS.filter((l) => w.connected.has(l) && !w.readable.includes(l)).map((l) => NAMES[l])
-
+    expect(out.success, where()).toBe(true)
+    const e = expected()
     const said = (p.dirty ?? []).map((d) => d.source)
-    expect(sorted(said), `reasons_exact dirty ${where()}`).toEqual(sorted(outdated.map((k) => ROOTS[k])))
-    expect(p.notConnected ?? [], `reasons_exact not connected ${where()}`).toEqual(notConnected)
-    expect((p.notRead ?? []).filter((n) => n.part === 'all').map((n) => n.name), `reasons_exact not read ${where()}`).toEqual(unread)
-    const partial = !!(outdated.length || notConnected.length || unread.length)
-    expect(p.status, `reasons_exact status ${where()}`).toBe(partial ? 'partial' : 'complete')
-    if (notConnected.length) expect(p.status, `unsearched_flagged ${where()}`).toBe('partial')
-    if (unread.length) expect(p.status, `unread_flagged ${where()}`).toBe('partial')
+    expect(sorted(said), `reasons_exact dirty ${where()}`).toEqual(sorted(e.dirty))
+    expect(p.notConnected ?? [], `reasons_exact not connected ${where()}`).toEqual(lists.notConnected)
+    expect((p.notRead ?? []).map((n) => n.name), `reasons_exact not read ${where()}`).toEqual(e.missing.map((l) => NAMES[l]))
+    expect(p.status, `reasons_exact status ${where()}`).toBe(e.partial ? 'partial' : 'complete')
+    if (e.unchecked.length) expect(p.status, `unchecked_flagged ${where()}`).toBe('partial')
+    if (notesDirty()) expect(p.status, `background_flagged ${where()}`).toBe('partial')
 
     const paths = p.paths.map((x) => x.path)
     if (p.status === 'complete') {
-      const truth = searched.flatMap((k) => [...w.content[k]].map((i) => `${ROOTS[k]}/colors/${i}.md`))
+      expect(e.have, `unsearched_flagged ${where()}`).toEqual(LIBS)
+      const truth = [
+        ...[...w.content.project].map((i) => `/project/colors/${i}.md`),
+        ...e.have.flatMap((l) => libs.atCheck[l].map((i) => `/libraries/${NAMES[l]}/colors/${i}.md`)),
+      ]
       expect(sorted(paths.filter((x) => x.includes('/colors/'))), `complete_is_fresh ${where()}`).toEqual(sorted(truth))
+      const held = index.view().sources.find((s) => s.kind === 'file').comments.map((t) => t.comments[0].text)
+      expect(held, `complete_is_fresh comments ${where()}`).toEqual(notes.held)
       witness.complete += 1
+      if (e.have.length) witness.completeWithLibrary += 1
+      if (e.have.some((l) => sorted(w.content[l]).join() !== libs.atCheck[l].join())) witness.publishedAfterCheck += 1
     }
     expect(paths.filter((x) => x.startsWith('/skills/')), `skills_private ${where()}`).toEqual([`/skills/skill-${agent}/SKILL.md`])
 
-    for (const k of searched) {
-      if (outdated.includes(k)) foundDirty.add(k)
-      else if (k === 'project' || ref[k].indexed) foundDirty.delete(k)
-    }
-    if (outdated.length && !notConnected.length && !unread.length) witness.dirtyOnly += 1
-    if (!outdated.length && notConnected.length && !unread.length) witness.unconnectedOnly += 1
-    if (!outdated.length && !notConnected.length && unread.length) witness.unreadOnly += 1
-    if (outdated.length && notConnected.length) witness.bothReasons += 1
+    // The card: the file out of date, or a library whose first read is still running.
+    // Only a source this search reached is judged again: a library that left keeps what was last found.
+    for (const key of ['/project', ...e.have]) found.delete(key)
+    if (file.dirty) found.add('/project')
+    for (const l of e.have) if (!libs.atCheck[l] && !libs.failed.has(l)) found.add(l)
+
+    const flags = [file.dirty, lists.notConnected.length > 0, e.unchecked.length > 0, notesDirty() || lists.phase === 'reading']
+    const only = (n) => flags.every((f, i) => f === (i === n))
+    if (only(0)) witness.dirtyOnly += 1
+    if (only(1)) witness.unconnectedOnly += 1
+    if (only(2)) witness.uncheckedOnly += 1
+    if (only(3)) witness.backgroundOnly += 1
+    if (flags[0] && flags[1]) witness.bothReasons += 1
+    if (e.partial && [...w.connected].some((l) => !e.have.includes(l))) witness.userConnectedUnknown += 1
   }
 
-  const create = (item, answer) => {
-    const needed = indexing() && !noAsk
+  const create = (item, reply) => {
+    const needed = found.size > 0 && !noAsk
     const asked = needsCreateCard({ toolId: 'create-component', last: lastSearch(), noAsk })
-    expect(asked, `no_silent_create ${where()}`).toBe(needed)
-    if (indexing() && noAsk) witness.skippedCard += 1
+    expect(asked, `no_silent_create, card_only_for_sources ${where()}`).toBe(needed)
+    if (found.size > 0 && noAsk) witness.skippedCard += 1
     if (asked) witness.cardShown += 1
-    if (asked && answer === 'decline') {
+    if (asked && reply === 'decline') {
       witness.declined += 1
       return
     }
-    if (asked && answer === 'always') noAsk = true
+    if (asked && reply === 'always') noAsk = true
     w.content.project.add(item)
-    change('project')
+    change()
   }
 
+  const newTurn = () => { beginSearchTurn(chat); found.clear() }
+  const settle = async () => {
+    await fileFinish()
+    fileStart()
+    await fileFinish()
+    await notesFinish(true)
+    await listsFinish()
+    while (w.pending.check.length) await checkFinish(true)
+  }
+  const someFail = () => r.pick([true, true, false, new Set(['l1']), new Set(LIBS)])
   const actions = [
-    ['writeStart', () => { if (!w.write.running) { w.write.running = true; change('project') } }],
-    ['writeChange', () => { if (w.write.running) w.content.project.add(r.pick(ITEMS)) }],
-    ['writeEnd', () => { if (w.write.running) { w.write.running = false; change('project') } }],
-    ['addToFile', () => { const i = r.pick(ITEMS); w.content.project.add(i); change('project') }],
-    ['removeFromFile', () => { w.content.project.delete(r.pick(ITEMS)); change('project') }],
-    ['publishToLibrary', () => { const l = r.pick(LIBS); w.content[l].add(r.pick(ITEMS)); change(l) }],
-    ['updateStart', () => start(r.pick(KEYS))],
-    ['updateStart', () => start('project')],
-    ['updateFinish', () => finish(r.pick(KEYS))],
-    ['updateFinish', () => finish('project')],
-    ...(w.readable.length > 1 ? [] : [
-      ['connect', async () => { w.connected.add(r.pick(LIBS)); await index.refreshLists() }],
-      ['disconnect', async () => { w.connected.delete(r.pick(LIBS)); await index.refreshLists() }],
-    ]),
-    ['search', () => search(r.pick(AGENTS))],
-    ['search', () => search(r.pick(AGENTS))],
-    ['turnStart', () => { beginSearchTurn(chat); foundDirty.clear() }],
-    ['newChat', () => { chat += 1; beginSearchTurn(chat); noAsk = false; foundDirty.clear() }],
-    ['create', () => create(r.pick(ITEMS), r.pick(['create', 'decline', 'always']))],
-    ['create', () => create(r.pick(ITEMS), r.pick(['create', 'decline', 'always']))],
+    () => { if (!w.state.writing) { w.state.writing = true; change() } },
+    () => { if (w.state.writing) w.content.project.add(r.pick(ITEMS)) },
+    () => { if (w.state.writing) { w.state.writing = false; change() } },
+    () => { w.content.project.add(r.pick(ITEMS)); change() },
+    () => { w.content.project.delete(r.pick(ITEMS)); change() },
+    function publishToLibrary() { w.content[r.pick(LIBS)].add(r.pick(ITEMS)) },
+    function connectByUser() { w.connected.add(r.pick(LIBS)) },
+    function disconnectByUser() { w.connected.delete(r.pick(LIBS)) },
+    fileStart, fileStart, fileMid, fileFinish, fileFinish,
+    function newComment() {
+      w.comments.add(r.pick(ITEMS))
+      if (r.next() < 0.5) return
+      notes.dirty = true
+      notes.touched = true
+      index.markDirty(COMMENTS)
+    },
+    notesStart,
+    function commentsFinish() { return notesFinish(r.next() < 0.8) },
+    listsFinish, listsFinish,
+    function checkSome() { return checkFinish(someFail()) },
+    function checkAll() { return checkFinish(true) },
+    settle, settle,
+    async function turnStart() { newTurn(); await beginTurn() },
+    function newChat() { chat += 1; noAsk = false; newTurn() },
+    function searchOnce() { return search(r.pick(AGENTS), false) },
+    function searchTwice() { return search(r.pick(AGENTS), false) },
+    function searchThrice() { return search(r.pick(AGENTS), false) },
+    function searchWait() { return search(r.pick(AGENTS), true) },
+    function createOne() { return create(r.pick(ITEMS), r.pick(['create', 'decline', 'always'])) },
+    function createTwo() { return create(r.pick(ITEMS), r.pick(['create', 'decline', 'always'])) },
   ]
 
+  newTurn()
+  await beginTurn()
+  if (r.next() < 0.7) await settle()
+
   for (let step = 0; step < STEPS; step += 1) {
-    const [name, act] = r.pick(actions)
-    trail.push(name)
+    const act = r.pick(actions)
+    trail.push(act.name || String(actions.indexOf(act)))
     await act()
+    await flush()
+    noteChecks()
+    forget()
+    expect(checkCalls, `recheck_once ${where()}`).toBeLessThanOrEqual(2 + listsAdded)
     const view = index.view()
-    for (const key of w.readable) {
-      const clean = view.state.sources[key].dirty === false
-      expect(clean, `dirty flag of ${key} ${where()}`).toBe(!ref[key].dirty)
-      if (!clean || (key !== 'project' && !w.connected.has(key))) continue
-      const held = view.sources.find((s) => s.key === key).assets.colors.map((c) => c.name)
-      expect(sorted(held), `clean_means_fresh ${where()}`).toEqual(sorted(w.content[key]))
+    expect(view.state.sources.project.dirty, `dirty flag of the file ${where()}`).toBe(file.dirty)
+    expect(view.state.sources[COMMENTS].dirty, `dirty flag of the comments ${where()}`).toBe(notesDirty())
+    const held = (s) => s.assets.colors.map((c) => c.name)
+    if (!file.dirty) {
+      expect(held(view.sources.find((s) => s.kind === 'file')), `clean_means_fresh file ${where()}`).toEqual(sorted(w.content.project))
+    }
+    for (const l of known()) {
+      if (libs.checked[l] !== libs.turn) continue
+      expect(held(view.sources.find((s) => s.key === `lib:${l}`)), `clean_means_fresh ${l} ${where()}`).toEqual(libs.atCheck[l])
     }
   }
 }
