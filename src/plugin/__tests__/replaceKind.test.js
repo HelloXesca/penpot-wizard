@@ -293,6 +293,24 @@ describe('SRS-26 AC-3 several parts keep the layer order', () => {
   }
 })
 
+describe('SRS-26 NFR-2 one click', () => {
+  it('NFR-2: reads all layers of the page once, after the wait', async () => {
+    const c = component()
+    const parts = [card(root()), card(root())]
+    const p = payload(parts, c)
+    const { seen } = await look(p)
+    const holder = page()
+    const real = holder.findShapes
+    let scans = 0
+    let waited = 0
+    fake.penpot.waitForLayoutUpdate = async () => { waited ||= scans + 1 }
+    Object.defineProperty(fake.penpot, 'currentPage', { configurable: true, get: () => new Proxy(holder, { get: (t, k) => (k === 'findShapes' ? (...a) => { scans += 1; return real.apply(t, a) } : t[k]) }) })
+    const reply = await dispatchClientQuery(T.APPLY_FIX, { ...p, expects: seen.map((s) => s.expects), asset: { ...p.asset, value: seen[0].mainHash } })
+    expect(reply.payload.fixed).toHaveLength(2)
+    expect([scans, waited]).toEqual([1, 1])
+  })
+})
+
 describe('SRS-26 AC-3 what was not read before the removal', () => {
   const edits = {
     shadow: (s) => { s.shadows = [{ style: 'drop-shadow', blur: 4 }] },

@@ -51,6 +51,7 @@ describe('SRS-26 the preview of a replacement', () => {
   })
 
   it('AC-12 (R-5): texts without a match are listed', () => {
+    expect(preview(seen({ unmatched: { texts: ['Buy'], pictures: [], layers: [] } })).stays).toMatch(/^Text content and image fills that have a match in the component, position/)
     expect(preview(seen({ unmatched: { texts: ['Buy'], pictures: [], layers: [] } })).lost).toContain('The text "Buy" has no layer of that name in the component.')
   })
 
@@ -71,6 +72,9 @@ describe('SRS-26 the preview of a replacement', () => {
   it('FR-3.11: a bulk preview gives the total and names the parts that lose more than their id', () => {
     const p = preview(seen(), seen({ name: 'Card 4', fx: 1 }))
     expect(p.count).toBe('2 parts')
+    expect(p.changes).toHaveLength(1)
+    const sized = preview(seen({ main: card('m', 0, 0, { w: 124 }) }), seen({ main: card('m', 0, 0, { w: 124 }), part: card('p', 0, 0, { w: 124 }) }))
+    expect(sized.changes[1]).toBe('Size: 120 x 40 to 124 x 40 (1 part)')
     expect(p.lost).toEqual(['The ids of the layers, so notes or tools that point at them no longer do.', 'Card 4: Effects and export settings of 1 layer.'])
   })
 })

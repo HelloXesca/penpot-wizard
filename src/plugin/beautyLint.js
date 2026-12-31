@@ -116,12 +116,19 @@ export function lintDesign(root, options = {}) {
   // SRS-26 FR-1.6: the Reuse rules have a limit of their own, so they never push the others out
   let others = 0;
   let reused = 0;
+  // colours come by the hundred: they leave room for the few findings of the other Reuse rules of their level
+  const isColour = (f) => f.rule === 'R-1';
+  let room = findings.filter((f) => f.level === 'warning' && reuseIds.has(f.rule) && !isColour(f) && !options.freeReuse?.(f)).length;
   const kept = [];
   const over = [];
   for (const f of findings) {
     const isReuse = reuseIds.has(f.rule);
     if (isReuse && options.freeReuse?.(f)) { kept.push(f); continue; }
-    (isReuse ? (reused += 1) <= maxReuse : (others += 1) <= maxFindings) ? kept.push(f) : over.push(f);
+    if (isReuse) {
+      if (f.level !== 'warning') room = 0;
+      else if (!isColour(f)) room -= 1;
+      if (reused < maxReuse - (isColour(f) ? room : 0)) { reused += 1; kept.push(f); } else over.push(f);
+    } else ((others += 1) <= maxFindings ? kept : over).push(f);
   }
   const dropped = over.length;
   // SRS-15 FR-5.1: what was cut, so the panel counts only what its list would have shown
@@ -136,7 +143,7 @@ export function lintDesign(root, options = {}) {
     truncated: index.truncated || index.order.some((i) => i.node.cut === 'cap' || i.node.cut === 'time'),
     dropped,
     ...(dropped ? { cut } : {}),
-    ...(reused > maxReuse ? { reuseCapped: true } : {}),
+    ...(over.some((f) => reuseIds.has(f.rule)) ? { reuseCapped: true } : {}),
     rules: active.map((r) => r.id),
   };
 }

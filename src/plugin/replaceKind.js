@@ -186,9 +186,9 @@ export const replaceWithComponent = {
     if (!main) return { reason: 'asset-gone' };
     // the preview read the main; a main changed since would place another thing than it said
     if (asset.value && asset.value !== print(main).all) return { reason: 'asset-changed' };
-    // one scan of the page for all the parts of this request
-    const parts = targets.map((t) => at(pp, t.id)).filter(Boolean);
-    return { args: { component: comp, pointed: pointedAt(pp, parts) } };
+    // one scan of the page for all the parts of this request, and only when it is asked: a click asks after its wait
+    let found;
+    return { args: { component: comp, pointed: () => (found ??= pointedAt(pp, targets.map((t) => at(pp, t.id)).filter(Boolean))) } };
   },
   read(target, pp) {
     const shape = at(pp, target.id);
@@ -221,7 +221,7 @@ export const replaceWithComponent = {
         inner: all.slice(1).filter((l) => l.interactions?.length).length,
         fx: all.filter((l) => l.shadows?.length || l.blur || l.exports?.length).length,
         mixed: all.filter((l) => l.type === 'text' && [l.fontSize, l.fontWeight, l.fontFamily, l.fills].includes('mixed')).map((l) => l.name),
-        pointedAt: pointed.has(shape.id),
+        pointedAt: pointed().has(shape.id),
         ...differences(shape, main),
         topBoard: shape.type === 'board' && parent.id === pp.currentPage.root.id,
       };
@@ -273,7 +273,7 @@ export const replaceWithComponent = {
       const old = at(pp, target.id);
       const copy = at(pp, made.id);
       const takeBack = (outcome) => (removeCreated(copy).note ? 'unknown' : outcome);
-      const now = go && old && !args.pointed.has(target.id) && print(old);
+      const now = go && old && !args.pointed().has(target.id) && print(old);
       // FR-3.6: in a layout both are moved and sized by Penpot while they are beside each other
       if (!now || now.all !== expects.all || !(old.parent.flex || now.geo === expects.geo)) return takeBack('skipped');
       made.why = missing(pp, old, copy, made);

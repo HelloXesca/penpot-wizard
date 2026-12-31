@@ -43,6 +43,7 @@
   box-shadow: 0 0 0 2px rgba(106, 154, 132, 0.45);
 }
 .smallButton { border: 1px solid var(--background-quaternary); }
+.main { color: var(--foreground-primary); font-weight: 600; }
 .smallButton[aria-disabled='true'], .linkButton[aria-disabled='true'] { opacity: 0.5; cursor: default; }
 
 .icon { width: 14px; height: 14px; flex-shrink: 0; }

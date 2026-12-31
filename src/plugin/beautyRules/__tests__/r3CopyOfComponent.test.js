@@ -1,6 +1,7 @@
 // SRS-26 R-3 "Copy of a component".
 import { describe, it, expect } from 'vitest'
-import { board, group } from '../../__tests__/beautyFixtures'
+import { lintDesign } from '../../beautyLint'
+import { board, group, page, rect, solid } from '../../__tests__/beautyFixtures'
 import { card, mainOf, of, run } from '../../__tests__/beautyParts35'
 
 const r3 = (nodes, reuse) => of(run(nodes, reuse, ['R-3']), 'R-3')
@@ -61,6 +62,17 @@ describe('SRS-26 R-3', () => {
     const key = (node) => r3([node], { mains: [mainOf(node)] })[0].key
     expect(key(card('a', 16, 16))).toBe(key(card('a', 40, 90, { label: 'Buy' })))
     expect(key(card('a', 16, 16))).not.toBe(key(card('a', 16, 16, { w: 121 })))
+  })
+})
+
+describe('SRS-26 FR-1.6 the limit of the Reuse rules', () => {
+  it('AC-5: 400 colours do not push the copies of a component off the list', () => {
+    const colours = [{ type: 'colour', id: 'c', libraryId: 'acme', libraryName: 'Acme DS', name: 'Red', color: '#d92d20', opacity: 1 }]
+    const many = Array.from({ length: 400 }, (_, i) => rect(`r${i}`, (i % 20) * 120, 500 + Math.floor(i / 20) * 60, 100, 40, { fills: [solid('#d92d20')] }))
+    const r = lintDesign(page([card('x', 16, 16), card('y', 200, 16), ...many]), { rules: ['R-1', 'R-3'], reuse: { colours, tokens: [], mains: [mainOf(card('m'))] } })
+    expect(of(r, 'R-3').map((f) => f.shapes[0].id).sort()).toEqual(['x', 'y'])
+    expect(r.findings).toHaveLength(300)
+    expect(r.reuseCapped).toBe(true)
   })
 })
 
