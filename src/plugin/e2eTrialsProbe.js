@@ -559,7 +559,7 @@ const OPS = {
   'ds-baseline': dsBaseline,
   'ds-testfile': (p, pp) => { testFileOnly(pp); return ok({}); },
   // on for a test file only; `was` puts it back
-  'ds-move-switch': ({ on }, pp) => { testFileOnly(pp); return ok({ was: switchRelocation(on) }); },
+  'ds-move-switch': ({ on }, pp) => { if (on) testFileOnly(pp); return ok({ was: switchRelocation(on) }); },
   'ds-fixture': dsFixture,
   'ds-move-fixture': moveFixture,
   'ds-record': moveRecord,
