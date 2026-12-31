@@ -193,6 +193,21 @@ describe('SRS-23 AC-15 (FR-1.1, D-1): old tool names run the new tools', () => {
 
   beforeAll(async () => { await initializeTools() })
 
+  it('SRS-23 list-comments names grep on all comments only for an agent with grep, with project search on', () => {
+    const rt = buildAgentRuntime({ id: 'a', system: '', toolIds: ['list-comments'], delegates: false })
+    const plain = rt.tools['list-comments'].description
+    expect(plain).toContain('not of the whole file')
+    expect(plain).not.toContain('/project/comments')
+    expect(withSkillTools(rt.tools)['list-comments'].description).toBe(plain)
+    setProjectSearchOn(true)
+    try {
+      expect(withSkillTools(rt.tools)['list-comments'].description).toContain('use grep with path "/project/comments"')
+      expect(rt.tools['list-comments'].description).toBe(plain)
+    } finally {
+      setProjectSearchOn(false)
+    }
+  })
+
   it('SRS-23 AC-15 stream: skill-read gives the result of read, under the name read', async () => {
     const runs = {}
     for (const name of ['skill-read', 'read']) {

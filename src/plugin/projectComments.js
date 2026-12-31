@@ -10,8 +10,11 @@ import { fileThreads, permissionMessage, placeOf, withLimit } from './api10/comm
 import { pause } from './lintPause';
 import { readHead } from './projectAssets';
 
-/** findComments asks the backend once per thread: how many run at a time. To be set from a measurement. */
-export const COMMENT_READS = 6;
+/**
+ * findComments asks the backend once per thread: how many run at a time. Measured (SRS-23 §7.7): 600
+ * threads in 5.0 to 5.2 s at 12, against 7.7 to 7.9 s at 6, with no refusal.
+ */
+export const COMMENT_READS = 12;
 /** Threads in one request. */
 export const BATCH = 30;
 /**

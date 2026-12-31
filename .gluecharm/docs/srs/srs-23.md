@@ -608,7 +608,7 @@ Measured in Penpot with test builds made from the step 4 packages, before the fi
 | 300 | 78 ms | 6.5 to 8.8 s | 3.9 to 4.6 s | 2.3 s | 4.8 s |
 | 600 | not recorded | 15.8 to 19.9 s | 7.7 to 7.9 s | 5.1 s | 8.9 s |
 
-About 11,000 reads in all: none refused, the slowest 1.0 s. Longest freeze 0 ms and 131 ms. The limit of FR-2.10 is 10 s. The number read at once stays 6, to be kind to Penpot's server; 12 is a possible change, to confirm.
+About 11,000 reads in all: none refused, the slowest 1.0 s. Longest freeze 0 ms and 131 ms. The limit of FR-2.10 is 10 s. The number read at once was 6 for these runs of the product. It was raised to 12 afterwards (D-25).
 
 **Screens.**
 
@@ -681,7 +681,9 @@ The two repaired checks pass: `SCREENS-fresh` (after a reload, no page differs f
 2. On a page with 900 boards at the top level, one read of the page's list of children takes 137 to 162 ms (repeated 5 times). It is one call to Penpot and cannot be split, so the 50 ms limit is not met there.
 3. The agent used `list-comments`, not `grep`, in all 3 comment runs. That tool can stop at the open page, it is not a search, and so no notice says what was left out.
 4. In one run the model copied a library id wrongly, and told the user that the library was not recognised as connected. That was not true.
-5. `INDEX-wait` waits 2 s for the whole of `/project`, screens included. With the product's own limit of 10 s the answer was right 3 of 3, after 6.1 to 6.5 s, and after 0.1 to 0.3 s when only the colours were asked for. The check needs a narrower path or the 10 s limit. It has not been corrected.
+5. `INDEX-wait` waits 2 s for the whole of `/project`, screens included. With the product's own limit of 10 s the answer was right 3 of 3, after 6.1 to 6.5 s, and after 0.1 to 0.3 s when only the colours were asked for. The check needs a narrower path or the 10 s limit. The check now uses the product's 10 s; it has not been run again.
+
+Repaired after these runs, and not run in Penpot or with a model since: 12 comments are read at once (problem 1, D-25); `list-comments` says that it covers one page, and agents with `grep` are told to search all comments with it (problem 3); `INDEX-wait` waits 10 s (problem 5).
 
 **Not tried:** a second person's account, `contentrollback`, more than 10,000 layers with this build, dark theme and keyboard for the new texts, other models and levels, a real file of a customer.
 
@@ -715,7 +717,7 @@ The two repaired checks pass: `SCREENS-fresh` (after a reload, no page differs f
 | D-22 | How a library is read | **Taken by the agents, to confirm** | Only through the check, which sends the content only when it changed. A library the user connected or disconnected is learnt from it | Nothing |
 | D-23 | How "changed" is told | **Taken by the agents, to confirm** | A hash of exactly what the read would send (64 bits and the length) | A wrong "same" is possible in theory, and not expected |
 | D-24 | A check reply after the 1 s limit | **Taken by the agents, to confirm** | It still counts when it belongs to the same turn. `waitForFresh` sends a new check once per turn when a library the search reaches was not checked: the check failed, is out of date or left the library for later | Nothing |
-| D-25 | Comments past 10 s (FR-2.10) | **Taken by the agents, to confirm** | The label says they may be out of date and the read goes on, 60 s at most, instead of counting as failed. More than 1,000 threads: the newest 1,000, "read in part only" | The product owner's confirmation. The text of FR-2.10 is changed to match. Measured (§7.7): 600 threads were clean after 8.9 s, so the label past 10 s is for larger files |
+| D-25 | Comments past 10 s (FR-2.10) | **Taken by the agents, to confirm** | The label says they may be out of date and the read goes on, 60 s at most, instead of counting as failed. More than 1,000 threads: the newest 1,000, "read in part only" | The product owner's confirmation. The text of FR-2.10 is changed to match. Measured (§7.7): 600 threads were clean after 8.9 s, so the label past 10 s is for larger files. In §7.8 600 threads took 11.4 to 14.4 s with 6 comments read at once, so 12 are read now (600 threads in 5.0 to 5.2 s measured alone, against 7.7 to 7.9 s, no refusal; not yet run in the product): **taken by the agents, to confirm**. The batch of 30, the 3 s for a thread, the 8 s for a request and the stop after two batches with nothing read stay: they do not depend on the number at once |
 | D-26 | Caps | **Taken by the agents, to confirm** | 20,000 layers and 20 million characters per file, 5,000 characters per text layer, 1,000 threads, 200 comments per thread, 4,000 characters per comment. What is cut is said | 20,000 layers were read in 5.0 s and were clean 9.9 s after a change (§7.7). The other numbers are placeholders |
 | D-27 | Layer lines | **Taken by the agents, to confirm** | No ids; the board's id is in the header | Nothing |
 | D-28 | Order and default of `grep` (D-17) | **Taken by the agents, to confirm** | overview, components, colours, typography, tokens, screens, comments. With no path, `/project` and `/libraries` | The default reaches screens and comments, so it is `partial` more often early in a turn |
@@ -1009,7 +1011,7 @@ Step 1 is in progress; step 2 is done; step 3 is built, project search is switch
    - AC-17(3), changes in a connected library, is checked by hand (`docs/testing.md`), and passed (§7.8): no group does it, because a plugin can change only the library of the open file.
    - An edit or comment by a second account, `contentrollback` in Penpot, and a library changed by another person while its items are in use.
 
-   Known limits: screens of a file over 20,000 layers are always "read in part"; a file with many more than 600 comment threads may have "comments may be out of date" for the first 10 s or more of every turn (600 threads were clean after 8.9 s in §7.7, and after 11.4 to 14.4 s in §7.8).
+   Known limits: screens of a file over 20,000 layers are always "read in part"; a page with 900 boards at its top level is read with one call to Penpot of 137 to 162 ms (limit 50 ms), which we cannot split; a file with many more than 600 comment threads may have "comments may be out of date" for the first 10 s or more of every turn (600 threads were clean after 8.9 s in §7.7, and after 11.4 to 14.4 s in §7.8, before 12 comments were read at once).
 5. Annotation limit change to 300 (FR-4.1) and existing long notes (D-9).
 
    **Status, 31 December 2026, step 5 built; `NOTE-limit` passed in Penpot.** 300 characters are saved, 301 are refused, and the old note stays (5 of 5 refusals, also with accents and emoji). A note that is too long only because of an emoji passes the tool's input check and is refused by the plugin, with the right length. One run with a model: asked for a note of 608 characters, the agent asked the user for a shorter text; the recovery from a real refusal was not seen. `create-component` and `modify-component` refuse a note over 300 characters and change nothing, both in the tool's input check and in the plugin. `read` cuts a stored long note and `grep` searches all of it. Whether a note is too long, and the length stated, are those of the stored note. Penpot counts emoji as we do (UTF-16 units). A stored long note cannot be made in Penpot: the search of one was tested with unit tests and with a 543-character note put into the plugin's answer. The E2E build may hold its probes in up to 440 KB; the production limit stays 400 KB.
