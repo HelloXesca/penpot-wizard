@@ -4,7 +4,7 @@ import { ClientQueryType, PluginMessageType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { isFromPluginHost } from '@/utils/messageSource';
 import { inHome } from '@/utils/dsHome';
-import { readHome } from './dsHomeStore';
+import { $dsHomeMarks, keepHome, knownHome, readHome } from './dsHomeStore';
 
 export const OUTSIDE_HOME = 'This component is outside the home. Do not move it. Tell the user.';
 export const BUILDER_ID = 'component-builder';
@@ -29,15 +29,32 @@ async function madeUnit(componentId) {
   return found.unit ? found : find(await readHome({ force: true }));
 }
 
+/**
+ * Whether the new component is in the home. With the home known before the write only the component is asked
+ * for: a read of the whole file takes seconds in a large one.
+ */
+async function madeInHome(componentId, known) {
+  if (known) {
+    const marks = $dsHomeMarks.get();
+    const top = await read({ part: 'where', id: componentId });
+    if (top) {
+      keepHome(marks);
+      return inHome({ top }, known);
+    }
+  }
+  const { state, unit } = await madeUnit(componentId);
+  return !unit || state.status !== 'ready' || inHome(unit, state.home);
+}
+
 export function withHomeNote(toolId, fn) {
   if (!CREATES.includes(toolId)) return fn;
   return async (input, options) => {
+    const known = knownHome();
     const result = await fn(input, options);
     const componentId = result?.success ? result.payload?.componentId : null;
     if (!componentId) return result;
     try {
-      const { state, unit } = await madeUnit(componentId);
-      if (!unit || state.status !== 'ready' || inHome(unit, state.home)) return result;
+      if (await madeInHome(componentId, known)) return result;
       return { ...result, message: `${result.message} ${OUTSIDE_HOME}`, payload: { ...result.payload, outsideHome: true } };
     } catch {
       return result; // the check never changes what the creation did

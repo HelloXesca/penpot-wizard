@@ -25,6 +25,7 @@ export const $dsHomeMarks = atom(1);
 
 let transport = null;
 let readAt = 0; // the count the shown read started at
+let keptAt = 0; // the count up to which the shown home also holds for a new component
 let reading = null; // the read that runs
 let generation = 0; // grows with another file: what was asked before is about the old one
 let pageChanges = 0;
@@ -92,6 +93,17 @@ export async function readHome({ force = false } = {}) {
   return reading;
 }
 
+/** The home, when nothing changed it since it was read, or only new components did (`keepHome`); else null. */
+export function knownHome() {
+  const marks = $dsHomeMarks.get();
+  return readAt === marks || keptAt === marks ? $dsHome.get().home : null;
+}
+
+/** A component's creation moves no place: the home holds up to `marks`. The next question still reads. */
+export function keepHome(marks) {
+  keptAt = marks;
+}
+
 /**
  * FR-1.5: saves the user's choice in the file; a file that does not keep it leaves it for the session.
  * `cancelled` is asked once the file is read; `onSend` is called when the choice is on its way.
@@ -114,8 +126,12 @@ export async function chooseHome(choice, { cancelled, onSend } = {}) {
   else if (readBack) patch({ session: value, notice: HOME_TEXTS.sessionOnly });
   else {
     await readHome({ force: true });
-    patch({ notice: conflict || fileChanged ? res.message : HOME_TEXTS.notSaved });
-    return $dsHome.get();
+    // an answer that got lost: the file can have the choice all the same
+    if (fileChanged || $dsHome.get().stored !== value) {
+      patch({ notice: conflict || fileChanged ? res.message : HOME_TEXTS.notSaved });
+      return $dsHome.get();
+    }
+    patch({ session: null, notice: null });
   }
   state = $dsHome.get();
   patch({ home: decide(state) });

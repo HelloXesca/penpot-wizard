@@ -3,6 +3,7 @@
 // that the panel asks for, so the plugin needs no timer.
 import { findShapeAnywhere, ok, pagesOf, pp } from './api10/common';
 import { allComponents } from './api10/components';
+import { readHead } from './projectAssets';
 import { DS_HOME_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 
 const MAX_PAGES = 100;
@@ -102,8 +103,9 @@ const boardsOf = (page, stored) => Array.from(page.root.children ?? [])
   .map(({ id, name }) => ({ id, name }));
 
 function home() {
+  readHead(pp()); // a write after this read is told to the panel again
   const file = pp().currentFile;
-  const stored = file.getSharedPluginData(SKILLS_NAMESPACE, DS_HOME_KEY);
+  const stored = file.getSharedPluginData(SKILLS_NAMESPACE, DS_HOME_KEY) ?? ''; // Penpot: null for no key
   return ok('', {
     file: { id: file.id },
     openPageId: pp().currentPage.id,
@@ -112,5 +114,14 @@ function home() {
   });
 }
 
-// only the panel sends this: a missing file throws, and the gate answers with the error
-export const handleReadDs = (payload) => (payload.part === 'home' ? home() : places(payload));
+// FR-1.6: where one new component stands, so that its creation needs no read of the whole file
+function where({ id }) {
+  readHead(pp());
+  const { top } = climb(pp().library.local.components.find((c) => c.id === id).mainInstance());
+  return ok('', { id: top.id, pageId: findShapeAnywhere(top.id).page.id });
+}
+
+const PARTS = { home, places, where };
+
+// only the panel sends this: a missing file or component throws, and the gate answers with the error
+export const handleReadDs = (payload) => PARTS[payload.part](payload);

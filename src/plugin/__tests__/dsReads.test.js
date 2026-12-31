@@ -147,6 +147,26 @@ describe('READ_DS home', () => {
 })
 
 describe('READ_DS on large files', () => {
+  it('AC-3, AC-4: a file with no stored choice reads as no choice, also past 200 boards of a page', async () => {
+    const s = setup()
+    for (let i = 0; i < 201; i++) s.on(s.p1.id, 'board', `Screen ${i}`)
+    const r = await s.read({ part: 'home' })
+    expect(r.stored).toBe('')
+    expect(r.pages[0].boards).toHaveLength(200)
+  })
+
+  it('FR-1.6: where gives the top layer and the page of one component, without the list of them all', async () => {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'Screen')
+    const main = s.inside(board, 'board', 'A')
+    const loose = s.on(s.p2.id, 'board', 'B')
+    s.component(main)
+    s.component(loose)
+    const [a, b] = s.f.components()
+    expect(await s.read({ part: 'where', id: a.id })).toEqual({ id: board, pageId: s.p1.id })
+    expect(await s.read({ part: 'where', id: b.id })).toEqual({ id: loose, pageId: s.p2.id })
+  })
+
   it('AC-3: past 200 boards of a page, the boards of the design system and the chosen one are still sent', async () => {
     const s = setup()
     for (let i = 0; i < 200; i++) s.on(s.p1.id, 'board', `Screen ${i}`)

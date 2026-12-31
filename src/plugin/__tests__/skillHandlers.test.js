@@ -107,7 +107,7 @@ describe('SAVE_DS_HOME (SRS-25 FR-1.5)', () => {
     const payload = { fileId: f.penpot.currentFile.id, value, expected: '', fromPanel: true, ...extra }
     return { f, r: await dispatchClientQuery(ClientQueryType.SAVE_DS_HOME, payload) }
   }
-  const stored = (f) => f.penpot.currentFile.getSharedPluginData(SKILLS_NAMESPACE, 'ds.home')
+  const stored = (f) => f.penpot.currentFile.getSharedPluginData(SKILLS_NAMESPACE, 'ds.home') ?? ''
 
   it('AC-4: the choice is written and read back, as one undo step', async () => {
     const { f, r } = await send()

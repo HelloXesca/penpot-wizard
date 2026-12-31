@@ -5,6 +5,7 @@ import {
 } from '../dsToolHooks.js'
 import { readHome, __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
 import { dispatchClientQuery } from '../../plugin/dispatch.js'
+import { setWriteNotifier } from '../../plugin/projectAssets.js'
 import { ClientQueryType as T, PluginMessageType } from '../../types/types.js'
 import { buildFile, names } from '../../utils/__tests__/dsHomeFixtures.js'
 
@@ -80,6 +81,39 @@ describe('the note about a component outside the home', () => {
     const fn = async () => ({})
     expect(withHomeNote('modify-shape', fn)).toBe(fn)
     expect(withPageReturn('modify-shape', fn)).toBe(fn)
+  })
+})
+
+describe('the note in a large file', () => {
+  const create = withHomeNote('create-component', (input) => dispatchClientQuery(T.CREATE_COMPONENT, input))
+  const make = (name, board = 'Page 1/Screen') =>
+    create({ shapeIds: [b.f.childOf(b.ids[board], 'board', { name })], name }, other)
+  const full = () => sent.filter((s) => s.payload.part === 'places' && !s.payload.from).length
+
+  beforeEach(() => setWriteNotifier((lists) =>
+    window.dispatchEvent(new MessageEvent('message', { data: { type: PluginMessageType.PROJECT_WRITE, payload: { lists } } }))))
+  afterEach(() => setWriteNotifier(null))
+
+  it('AC-4 (FR-1.6): of three components in a row only the first reads the whole file', async () => {
+    for (const name of ['A', 'B', 'C']) expect((await make(name)).payload.outsideHome).toBe(true)
+    expect(full()).toBe(1)
+    // the next question reads in full
+    await readHome()
+    expect(full()).toBe(2)
+  })
+
+  it('AC-4 (FR-1.6): with the home known before, no creation reads the whole file, inside it or outside', async () => {
+    await readHome()
+    expect((await make('A')).payload.outsideHome).toBe(true)
+    expect((await make('In', 'Design system/COMPONENTS')).payload.outsideHome).toBeUndefined()
+    expect(full()).toBe(1)
+  })
+
+  it('AC-4 (FR-1.6): another write in between makes the next creation read the file again', async () => {
+    await make('A')
+    await dispatchClientQuery(T.CREATE_PAGE, { name: 'New' })
+    await make('B')
+    expect(full()).toBe(2)
   })
 })
 

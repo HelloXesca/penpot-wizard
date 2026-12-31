@@ -2,6 +2,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { $dsHome, readHome, chooseHome, __setDsHomeTransport, resetDsHomeStoreForTests, WORK_MS } from '../dsHomeStore.js'
 import { dispatchClientQuery } from '../../plugin/dispatch.js'
+import { setWriteNotifier } from '../../plugin/projectAssets.js'
+import { runGetDesignSystemHome } from '../../assets/tools/designSystemTools.js'
 import { ClientQueryType as T, PluginMessageType } from '../../types/types.js'
 import { homeText, HOME_TEXTS } from '../../utils/dsHome.js'
 import { buildFile, names } from '../../utils/__tests__/dsHomeFixtures.js'
@@ -200,6 +202,34 @@ describe('dsHomeStore', () => {
     expect($dsHome.get().notice).not.toBeNull()
     await readHome({ force: true })
     expect($dsHome.get().notice).toBeNull()
+  })
+
+  it('AC-4: a save that timed out after the file kept it is not called a failure', async () => {
+    const b = file()
+    connect(b.f)
+    __setDsHomeTransport(async (type, payload) => {
+      const res = await dispatchClientQuery(type, payload)
+      return type === T.SAVE_DS_HOME
+        ? { success: false, message: 'The plugin did not answer in time.', payload: { error: 'timeout', outcomeUnknown: true } }
+        : res
+    })
+    await chooseHome(forms(b))
+    expect($dsHome.get()).toMatchObject({ session: null, notice: null })
+    expect(text()).toBe('Home: board Forms on page Page 1 (your choice)')
+  })
+
+  it('FR-1.2: the home tool answers from a new read after each write of an agent', async () => {
+    const b = buildFile([{ name: 'Page 1' }])
+    connect(b.f)
+    setWriteNotifier((lists) => post(PluginMessageType.PROJECT_WRITE, { lists }))
+    try {
+      await dispatchClientQuery(T.DRAW_SHAPE, { shapeType: 'rectangle', params: { name: 'x', x: 0, y: 0, width: 9, height: 9 } })
+      expect((await runGetDesignSystemHome()).message).toContain('create page "Design system"')
+      await dispatchClientQuery(T.CREATE_PAGE, { name: 'Design system', open: true })
+      expect((await runGetDesignSystemHome()).message).toContain('The page exists')
+    } finally {
+      setWriteNotifier(null)
+    }
   })
 
   it('NFR-1: the places of several steps are put together', async () => {
