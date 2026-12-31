@@ -65,7 +65,8 @@
     "test:formal:srs32": "node scripts/genSrs32LeanData.js --check && cd specs/lean/srs32 && lake build",
     "test:formal:srs33": "cd specs/lean/srs33 && lake build",
     "test:formal:srs34": "quint typecheck specs/quint/srs34_parallel_build.qnt && quint test specs/quint/srs34_parallel_build.qnt --backend=typescript && quint run specs/quint/srs34_parallel_build.qnt --backend=typescript --invariant=all_inv --max-samples=3000 --max-steps=40 && quint typecheck specs/quint/srs34_stream_updates.qnt && quint run specs/quint/srs34_stream_updates.qnt --backend=typescript --invariant=all_inv --max-samples=5000 --max-steps=40 && quint typecheck specs/quint/srs34_fast_edit.qnt && quint test specs/quint/srs34_fast_edit.qnt --backend=typescript && quint run specs/quint/srs34_fast_edit.qnt --backend=typescript --invariant=all_inv --max-samples=10000 --max-steps=25 && quint typecheck specs/quint/srs34_search_model.qnt && quint run specs/quint/srs34_search_model.qnt --backend=typescript --invariant=all_inv --max-samples=5000 --max-steps=30",
-    "test:formal:srs34:mutants": "node scripts/checkSrs34Mutants.js"
+    "test:formal:srs34:mutants": "node scripts/checkSrs34Mutants.js",
+    "srs34:s6:score": "node .gluecharm/docs/plans/spike-results/srs34-s6/score.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.18",

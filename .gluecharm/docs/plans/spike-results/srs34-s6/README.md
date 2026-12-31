@@ -1,0 +1,45 @@
+# S-6: does a decision model understand edits? (SRS-34, AC-26)
+
+S-6 asked a decision model about 100 short edit messages in English and Spanish on 10 invented screens. 50 messages set the limit of each answer; the limits were then frozen and 50 other messages, on other screens, checked them (40 that Fast edits could take, 10 that it must leave to the agent).
+
+**An agent wrote the 100 messages and the labels. No person has checked them.** The messages are tidier than real ones may be.
+
+## Result so far (the 50 check edits, the built code on the stored answers)
+
+| Model and route | Taken | Right by the agent's labels |
+|---|---|---|
+| Luna, OpenAI | 28 (56%) | 28 |
+| Luna, OpenRouter | 28 (56%) | 28 |
+| Jev, OpenRouter's `v1` address | 23 (46%) | 23 |
+
+`npm run srs34:s6:score` prints this table again. It uses no network.
+
+SRS-34 §6.2.1 also reports 26 of 26 for Jev on the address the plugin uses. Those answers cannot be scored again: the later run on the `v1` address was saved under the same file name and replaced them.
+
+With 28 of 28 right, the true share is above about 90% with 95% confidence; it does not prove 95%.
+
+Not measured by S-6: the built plugin in Penpot, and a colour list made from the design (most colours without a name; S-6 had 5 named colours per screen).
+
+## What is asked of the product owner, in this order
+
+1. In `labels.md`, read the 50 rows of the check set and mark each label: yes or no, and the right label when it is no.
+2. Say whether the messages are like what users write, or give 20 of your own.
+3. D-11: may the names and texts of shapes go to the provider of the decision model? SRS-16 NFR-6 rules this out today.
+4. Questions the approved text leaves open:
+   - Does Fast edits need the Decisions switch on, or only a usable route? Built: only a usable route and its own switch.
+   - What makes a colour edit "better" (FR-9.6), and which colours are "of the design"? Built: kept when the real page has no more layout errors and warnings and the colour reads back; offered are up to 12 solid colours of the board and up to 30 named library colours.
+   - Several selected shapes: FR-11.3 has one shape question. Built: the edit runs on the selected shapes, and the shape named must be one of them.
+   - A message that starts a command (`/name`) goes to the agent. Is that right?
+
+AC-26 passes when at least 95% of the taken edits are right by **your** labels. With 28 taken, that allows 1 wrong.
+
+To count your marks, set the `owner` field of an edit in `edits.json` to `"yes"`, `"no"`, or the right label (the same form as `label`), and run the command again.
+
+## Files
+
+| File | Holds |
+|---|---|
+| `labels.md` | The edits with their labels and what Luna decided, to mark by hand; the 10 screens |
+| `edits.json` | The same screens, messages and labels as data |
+| `answers-*.json` | The stored answers for the check set: values and confidences only |
+| `score.mjs` | Scores the answers with `decisionOf` and the limits of `src/assets/editQuestions.js` |
