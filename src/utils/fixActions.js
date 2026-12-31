@@ -2,7 +2,7 @@
 import { assetLabel } from './reuseIgnore';
 
 /** D-4.2-5: the button of a stroke waits for the trial in Penpot (e2e step `link-stroke`). */
-export const STROKE_FIX = false;
+export const STROKE_FIX = true;
 
 /** D-4.2-1, D-4.2-5: why there is no button. */
 export const UNAVAILABLE = Object.freeze({
