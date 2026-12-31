@@ -1,8 +1,12 @@
 // E2E-only (trials of SRS-25 section 7.1 and SRS-26 section 7). The few steps an ad-hoc script may not
 // do: pages, plugin data, versions, building a large test library and timed reads of it. Production
-// builds drop this whole module, so it has no imports and no top-level side effects.
+// builds drop this whole module, so it has no top-level side effects. It imports only the checked write, so that
+// the stroke trial runs the code of the button.
 //
 // It writes only what an op names. Replies hold ids, counts, times and error codes.
+
+import { runCheckedWrites } from './checkedWrite';
+import { FIX_KINDS } from './fixKinds';
 
 export const TRIALS_PROBE = 'E2E_TRIALS';
 export const RECORD_KEY = 'e2e-trials-record';
@@ -238,7 +242,62 @@ async function comment({ x, y }, pp) {
   return ok({ threads: await threads(pp) });
 }
 
+/** SRS-26 U-7: the token names of one layer, by the property names Penpot uses. */
+const tokensOf = ({ shapeId }, pp) => {
+  const shape = pp.currentPage.getShapeById(shapeId);
+  if (!shape) throw new Error('layer not found');
+  return ok({ tokens: { ...(shape.tokens ?? {}) } });
+};
+
+const strokeOf = (shape) => {
+  const s = shape.strokes?.[0] ?? {};
+  return { width: s.strokeWidth, alignment: s.strokeAlignment, style: s.strokeStyle, color: s.strokeColor, ref: s.strokeColorRefId ?? null };
+};
+
+/**
+ * SRS-26 U-3: makes `count` layers with an unlinked stroke of a library colour, then links them in one undo block
+ * through the `link-colour` kind. One undo must take the links back and nothing else.
+ */
+async function linkStroke({ count = 1, colorId }, pp, now, pause) {
+  const page = pp.currentPage;
+  if (!String(page.name).startsWith('E2E')) throw new Error('open a page whose name starts with E2E');
+  let colour = list(pp.library.local.colors).find((c) => c.id === colorId);
+  if (colorId && !colour) throw new Error('library colour not found');
+  const shapes = inBlock(pp, true, () => {
+    if (!colour) {
+      colour = pp.library.local.createColor();
+      colour.name = 'E2E stroke';
+      colour.color = '#d92d20';
+    }
+    return Array.from({ length: count }, (_, i) => {
+      const r = pp.createRectangle();
+      r.name = `E2E stroke ${i}`;
+      r.x = (i % 10) * 120;
+      r.y = Math.floor(i / 10) * 80;
+      r.strokes = [{ strokeColor: colour.color, strokeOpacity: 1, strokeWidth: 4, strokeStyle: 'dashed', strokeAlignment: 'outer' }];
+      return r;
+    });
+  });
+  await pause(100);
+  const before = shapes.map(strokeOf);
+  const expects = shapes.map(() => [{ property: 'stroke', index: 0, color: colour.color, opacity: 1 }]);
+  const t0 = now();
+  const block = pp.history.undoBlockBegin();
+  let result;
+  try {
+    const targets = shapes.map((r) => ({ type: 'layer', id: r.id }));
+    result = await runCheckedWrites(pp, FIX_KINDS['link-colour'], { targets, expects, args: { colour } });
+  } finally {
+    pp.history.undoBlockFinish(block);
+  }
+  const ms = now() - t0;
+  const after = shapes.map(strokeOf);
+  return ok({ colorId: colour.id, ids: shapes.map((r) => r.id), ...result, linked: after.filter((a) => a.ref === colour.id).length, before, after, ms });
+}
+
 const OPS = {
+  'tokens-of': tokensOf,
+  'link-stroke': linkStroke,
   file: (p, pp) => ok({ fileId: pp.currentFile?.id ?? null, revn: pp.currentFile?.revn ?? null, pageId: pp.currentPage?.id ?? null }),
   pages: (p, pp) => ok({ open: pp.currentPage.id, pages: list(pp.currentFile.pages).map((x) => ({ id: x.id, name: x.name })) }),
   'create-page': (p, pp) => {

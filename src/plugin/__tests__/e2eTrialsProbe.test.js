@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { handleTrialsProbe, allComponents, RECORD_KEY } from '../e2eTrialsProbe'
+import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
 
 const timers = { setTimeout: (f, ms) => setTimeout(f, ms) }
 
@@ -74,5 +75,39 @@ describe('SRS-25 and SRS-26 trials probe', () => {
     expect((await call({ op: 'validate' }, pp)).payload).toMatchObject({ errors: 2, codes: { x: 2 } })
     expect((await call({ op: 'nope' }, pp)).success).toBe(false)
     expect((await call({ op: 'move', componentId: 'gone' }, pp)).success).toBe(false)
+  })
+})
+
+describe('SRS-26 trial steps for strokes and token names', () => {
+  const file = (pageName) => {
+    const fake = createFakePenpot10()
+    fake.penpot.currentPage.name = pageName
+    return fake
+  }
+
+  it('SRS-26 U-3: link-stroke links the strokes in one block and keeps width, alignment and style', async () => {
+    const fake = file('E2E strokes')
+    const begun = fake.history.begun
+    const out = await call({ op: 'link-stroke', count: 3 }, fake.penpot)
+    expect(out.payload).toMatchObject({ linked: 3, failed: [], skipped: [] })
+    expect(out.payload.fixed).toHaveLength(3)
+    expect(out.payload.after[0]).toMatchObject({ width: 4, alignment: 'outer', style: 'dashed', ref: out.payload.colorId })
+    expect(out.payload.before[0].ref).toBeNull()
+    expect(fake.history.begun - begun).toBe(2) // the test layers, then the links
+    expect(fake.history.open).toBe(0)
+  })
+
+  it('SRS-26 U-3: nothing is made on a page whose name does not start with "E2E"', async () => {
+    const fake = file('Home')
+    const out = await call({ op: 'link-stroke', count: 1 }, fake.penpot)
+    expect(out.success).toBe(false)
+    expect(fake.calls.filter((c) => c.startsWith('set:'))).toEqual([])
+  })
+
+  it('SRS-26 U-7: tokens-of gives the tokens of one layer', async () => {
+    const fake = file('E2E tokens')
+    const r = fake.penpot.createRectangle()
+    fake.record(r.id).tokens = { fill: 'color.danger' }
+    expect((await call({ op: 'tokens-of', shapeId: r.id }, fake.penpot)).payload).toEqual({ tokens: { fill: 'color.danger' } })
   })
 })
