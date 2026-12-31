@@ -5,6 +5,8 @@ from paths import PROGRESS, STATE
 
 SHOTS = os.path.join(STATE, 'shots')
 DONE, OFF = ('merged', 'done'), ('switched-off', 'left-out')
+# Small repairs have no limit.
+BIG_LIMIT = 3
 
 
 def read(name):
@@ -18,6 +20,13 @@ def read(name):
 def every():
     with open(PROGRESS, encoding='utf-8') as f:
         return json.load(f)['parts']
+
+
+def repairs(p):
+    """The small and big repairs of a part, and how many counted repairs have no kind (None if nobody counted)."""
+    small, big = (p[k] if isinstance(p.get(k), int) and p[k] > 0 else 0 for k in ('small', 'big'))
+    rounds = p.get('rounds')
+    return small, big, None if rounds is None else max(0, rounds - small - big)
 
 
 def parts(texts, *statuses):

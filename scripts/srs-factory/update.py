@@ -1,20 +1,31 @@
 #!/usr/bin/env python3
-"""update.py PART STATUS [--pr N] [--note TEXT] [--text FILE] [--repair PART] [--owner TEXT] [--rounds N] | update.py --spend USD | update.py --block TEXT | update.py --unblock TEXT
+"""update.py PART STATUS [--pr N] [--note TEXT] [--text FILE] [--repair PART] [--owner TEXT] [--rounds N] [--kind small|big] [--small N] [--big N] [--by reviewer|tester] | update.py --spend USD | update.py --block TEXT | update.py --unblock TEXT
 STATUS: waiting, trial, planning, coding, review, checks, penpot-test, merged, done, switched-off, left-out
 FILE is the JSON text of a finished part for the page /done or /off.
---repair names the part that will repair a part that is off; it then leaves the block "Off or left out".
+--repair names the part that will repair a part that is off; it is then counted in the block "Off or left out" as having a repair part.
 --owner says what the product owner has to decide before a part that is off can go on; '' removes it.
 --rounds sets the repair rounds of a part. A part that starts counts them itself: +1 each time it goes from review,
-checks or penpot-test back to coding."""
+checks or penpot-test back to coding.
+--kind says whether that repair is small or big: give it with the move back to coding, or later for a repair counted
+without one. --small and --big set the numbers by hand. All three need --by: the reviewer or tester who found the
+problem decides, never the coder."""
 import json,sys,math,fcntl,datetime,argparse,os
 import off
 from paths import STATE as D
 S="waiting trial planning coding review checks penpot-test merged done switched-off left-out".split()
-p=argparse.ArgumentParser();p.add_argument('part',nargs='?');p.add_argument('status',nargs='?',choices=S);p.add_argument('--pr');p.add_argument('--note');p.add_argument('--spend',type=float,help='USD to ADD');p.add_argument('--block');p.add_argument('--unblock');p.add_argument('--text');p.add_argument('--repair');p.add_argument('--owner');p.add_argument('--rounds',type=int)
+p=argparse.ArgumentParser();p.add_argument('part',nargs='?');p.add_argument('status',nargs='?',choices=S);p.add_argument('--pr');p.add_argument('--note');p.add_argument('--spend',type=float,help='USD to ADD');p.add_argument('--block');p.add_argument('--unblock');p.add_argument('--text');p.add_argument('--repair');p.add_argument('--owner');p.add_argument('--rounds',type=int);p.add_argument('--kind',choices=['small','big']);p.add_argument('--by');p.add_argument('--small',type=int);p.add_argument('--big',type=int)
 a=p.parse_args()
 if a.spend and not math.isfinite(a.spend):sys.exit('spend must be a number')
-if (a.text or a.repair or a.owner is not None or a.rounds is not None) and not a.part:sys.exit('--text, --repair, --owner and --rounds need a part')
+kinds=a.kind is not None or a.small is not None or a.big is not None
+if a.by=='coder':sys.exit('The coder never decides the kind of a repair. The reviewer or tester who found the problem decides: use --by reviewer or --by tester.')
+if a.by is not None and a.by not in ('reviewer','tester'):sys.exit('--by must be reviewer or tester')
+if kinds and a.by is None:sys.exit('--kind, --small and --big need --by reviewer or --by tester: the one who found the problem decides, never the coder')
+if a.by is not None and not kinds:sys.exit('--by needs --kind small or --kind big')
+if a.kind and (a.rounds is not None or a.small is not None or a.big is not None):sys.exit('--kind counts one repair; --rounds, --small and --big set numbers. Use separate commands')
+if (a.small or 0)<0 or (a.big or 0)<0:sys.exit('small and big must be 0 or more')
+if (a.text or a.repair or a.owner is not None or a.rounds is not None or kinds) and not a.part:sys.exit('--text, --repair, --owner, --rounds, --kind, --small and --big need a part')
 if a.rounds is not None and a.rounds<0:sys.exit('rounds must be 0 or more')
+say=[]
 with open(D+'/.lock','w') as l:
     fcntl.flock(l,fcntl.LOCK_EX);f=D+'/progress.json';j=json.load(open(f))
     if a.part:
@@ -29,9 +40,31 @@ with open(D+'/.lock','w') as l:
         if a.owner:r['owner']=a.owner
         elif a.owner=='':r.pop('owner',None)
         if a.note is not None:r['note']=a.note
+        n=lambda k:r.get(k) or 0
+        back=old in ('review','checks','penpot-test') and r['status']=='coding'
         if a.rounds is not None:r['rounds']=a.rounds
-        elif old in ('review','checks','penpot-test') and r['status']=='coding' and r.get('rounds') is not None:r['rounds']+=1
+        elif back and r.get('rounds') is not None:r['rounds']+=1
         elif old=='waiting' and r['status'] in S[1:S.index('merged')] and not r.get('started') and r.get('rounds') is None:r['rounds']=0
+        if a.small is not None:r['small']=a.small
+        if a.big is not None:r['big']=a.big
+        if a.kind:
+            if r['status']=='waiting':sys.exit(f'part {a.part} is waiting: it has no repair yet')
+            if not back and r.get('rounds') is not None and r['rounds']-n('small')-n('big')<1:sys.exit(f'part {a.part} has no repair without a kind. --kind counts a new repair only when the part goes from review, checks or penpot-test back to coding. To correct a number, use --small N or --big N.')
+            r[a.kind]=n(a.kind)+1
+        if (a.rounds is not None or kinds) and r.get('rounds') is not None and r['rounds']<n('small')+n('big'):sys.exit(f"the repairs do not add up: {n('small')} small + {n('big')} big is more than {r['rounds']} in total. Set them together, for example: update.py {a.part} --rounds N --small N --big N --by reviewer")
+        # Once per problem: a repair part that reaches the limit too gets no second spike.
+        twice=any(x.get('repair')==a.part for x in j['parts'] if x['id']!=a.part)
+        then='. This is already a repair part, so add no second spike: the product owner decides (update.py PART --owner TEXT).' if twice else ', then add a spike part and one repair part to the plan.'
+        end=' Try no further repair: switch the part off or leave it out and record the reason'+then
+        if a.kind=='small':say.append(f"{a.part}: small repair {n('small')} recorded (small repairs have no limit).")
+        elif a.kind=='big':
+            b,L=n('big'),off.BIG_LIMIT
+            if b<L:say.append(f'{a.part}: big repair {b} of {L} recorded.')
+            elif b==L:say.append(f'{a.part}: big repair {b} of {L} recorded. This is the last big repair. If the part still fails after it: switch it off or leave it out and record the reason'+then)
+            else:say.append(f'{a.part}: big repair {b} recorded. That is over the limit of {L}, and the page shows it.'+end)
+        elif back and a.rounds is None and not kinds:
+            ask=f'update.py {a.part} --kind small|big --by reviewer|tester'
+            say.append(f'{a.part}: repair counted, kind not recorded. The reviewer or tester who found the problem decides: {ask}' if r.get('rounds') is not None else f'{a.part}: this repair is not counted, because nobody counted this part. To record it: {ask}')
         r['updated']=datetime.datetime.now().strftime('%Y-%m-%dT%H:%M')
         if r['status']!='waiting':r.setdefault('started',r['updated'])
         if r['status'] in ('merged','done','switched-off','left-out'):r.setdefault('finished',r['updated'])
@@ -45,5 +78,6 @@ with open(D+'/.lock','w') as l:
     if a.unblock and a.unblock in j['blocked']:j['blocked'].remove(a.unblock)
     json.dump(j,open(f+'.tmp','w'),indent=1);os.replace(f+'.tmp',f)
 print('ok, spent',j['spent_usd'])
+for line in say:print(line)
 m=off.missing()
 if m:print('Not described yet:',', '.join(m)+'. Write the text of each and save it with: update.py PART --text FILE (see README.md)')

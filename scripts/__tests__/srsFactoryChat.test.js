@@ -617,17 +617,24 @@ describe('factory chat page', { timeout: 20000 }, () => {
     new dom.window.MutationObserver((list) => changes.push(...list))
       .observe($('.fc'), { subtree: true, childList: true, characterData: true, attributes: true })
 
+    const bubbles = [...$('.fc-log').children]
+    $('.fc-log').scrollTop = 30
     data.finished = 1
-    data.stages[0].parts[0].note = 'changed'
+    Object.assign(data.stages[0].parts[0], { status: 'coding', note: 'changed', running: '1 min' })
+    activity.agents.push({ id: 'b', name: 'Plan part 1', active: true, role: 'plan' })
     activity.events.unshift({ a: 'a', k: 'edit', x: 'second step', t: 2 })
     intervals.find((i) => i.ms === 30000).run()
     intervals.find((i) => i.ms === 5000).run()
     await soon(() => expect($('#fin').textContent).toBe('1 of 3'))
     await soon(() => expect($('#log').textContent).toContain('second step'))
-    expect($('#stages').firstElementChild).not.toBe(stages) // the page did rebuild
+    expect($('#stages').firstElementChild).toBe(stages) // the page changed in place
+    expect(stages.textContent).toContain('changed')
+    expect($('#dia').textContent).toContain('Prepare the test build')
     await poll()
 
     expect(changes).toEqual([])
+    expect([...$('.fc-log').children]).toEqual(bubbles)
+    expect($('.fc-log').scrollTop).toBe(30)
     expect([...$('.fc').querySelectorAll('*')]).toEqual(nodes)
     expect($('.fc-input')).toBe(input)
     expect(input.value).toBe('half written text')
