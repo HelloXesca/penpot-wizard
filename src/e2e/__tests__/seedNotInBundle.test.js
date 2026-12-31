@@ -34,8 +34,8 @@ const SRS23_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'srs23-signals', 'SIG-control-
   // SRS-25 section 7.3: the panel's side of the log of a move
   'e2e-move-log', 'ds-move-diag', 'E2E_MOVE_NOW',
   // SRS-36 section 5: the driver of the tries
-  'e2e-move-try', 'ds-move-try']
-const PLUGIN_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'E2E_TRIALS', 'e2e-trials-record', 'E2E_MOVE_LOG', 'ds-move-log', 'ds-move-state', 'ds-move-try', 'ds-move-kick', 'ds-move-save']
+  'e2e-move-try']
+const PLUGIN_TOKENS = ['E2E_SRS23_', 'E2E-srs23-', 'E2E_TRIALS', 'e2e-trials-record', 'E2E_MOVE_LOG', 'ds-move-log', 'ds-move-state', 'ds-move-kick', 'ds-move-save']
 
 // SRS-34 FR-1.4: the recording of the speed runs exists in e2e builds only
 // codeChars: a key of the script times. Function names are renamed by the minifier, so none is looked for

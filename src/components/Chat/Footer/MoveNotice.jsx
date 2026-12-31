@@ -14,8 +14,8 @@ import styles from './Footer.module.css'
 const OF_A_LOCK = ['interrupted', 'other']
 const OF_A_RUN = ['rollback', 'kept', 'unchecked', 'refused', 'read', 'restore', 'restored']
 
-/** A focus the message had when it goes away goes to `next`. */
-function Message({ text, why, children, onClose, next }) {
+/** A focus the message had when it goes away goes to `next`. `said`: a live region reads the text already. */
+function Message({ text, why, said, children, onClose, next }) {
   const box = useRef(null)
   useLayoutEffect(() => {
     const own = box.current
@@ -23,8 +23,8 @@ function Message({ text, why, children, onClose, next }) {
   }, [next])
   return (
     <div ref={box} className={styles.skillNotice}>
-      <span>{text}</span>
-      {why && <span>{why}</span>}
+      <span aria-hidden={said}>{text}</span>
+      {why && <span aria-hidden={said}>{why}</span>}
       {children}
       {onClose && <button type="button" className={styles.noticeButton} aria-label={T.closeMessage} onClick={onClose}>{T.close}</button>}
     </div>
@@ -62,14 +62,16 @@ export default function MoveNotice({ next, inPanel }) {
   const busy = state === 'reading' || state === 'approved'
   return (
     <>
-      <div role="status" className={locked || note ? styles.skillNotices : styles.idle}>
+      {/* one live region for both places, with the text and no button: the one above the message box (NFR-3) */}
+      {!inPanel && <div role="status" className={styles.srOnly}>{locked || note ? [notice.text, locked && notice.why].filter(Boolean).join(' ') : ''}</div>}
+      <div className={locked || note ? styles.skillNotices : styles.idle}>
         {locked && (
-          <Message text={notice.text} why={notice.why} onClose={closeNotice} next={next}>
+          <Message text={notice.text} why={notice.why} said={!inPanel} onClose={closeNotice} next={next}>
             {notice.kind === 'interrupted' && <Answers stays={notice.stays} busy={busy} next={next} inPanel={inPanel} />}
           </Message>
         )}
         {/* a copy that waits is told again until it is gone, so it has no Close */}
-        {note && <Message text={notice.text} onClose={notice.kind === 'rollback' ? null : closeNotice} next={next} />}
+        {note && <Message text={notice.text} said={!inPanel} onClose={notice.kind === 'rollback' ? null : closeNotice} next={next} />}
       </div>
       {!inPanel && (
         <div role="alert" className={failed ? styles.skillNotices : styles.idle}>

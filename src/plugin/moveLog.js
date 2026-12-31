@@ -8,7 +8,7 @@ import { layoutOf } from './replaceKind';
 
 export const MOVE_LOG = 'E2E_MOVE_LOG';
 const LATE_MS = [100, 500, 2000];
-const LAYER = { size: 'main', home: 'main', changed: 'main', box: 'copy', copy: 'copy', cells: 'copy', order: 'copy', constraints: 'copy', layout: 'copy', board: 'home' };
+const LAYER = { size: 'main', home: 'main', changed: 'main', box: 'copy', copy: 'copy', cells: 'copy', order: 'copy', constraints: 'copy', layout: 'copy', board: 'home', outside: 'main', rest: 'neighbour', tracks: 'parent' };
 
 let config = { mode: 'off' };
 let units = 0;
@@ -65,12 +65,10 @@ function safe(st, at, body) {
 
 const snap = (st, at, extra) => safe(st, at, () => emit(st, { at, ...places(st.pp, st), ...extra }));
 
-const sameCell = (shape, cell) => ['row', 'column', 'rowSpan', 'columnSpan'].every((k) => !cell[k] || shape.layoutCell?.[k] === cell[k]);
-
 /** The layer and the values of one failed check, of the kind that the layers around it do not show (LOG-3). */
 function detail(st, check) {
   const { pp, target, made } = st;
-  const { unit: was, copyId, settings, constraints, cells = [], home, copies = [] } = made;
+  const { unit: was, copyId, settings, constraints, rest, home, copies = [] } = made;
   const name = check.split(' ')[0];
   return withNaturalOrder(pp, () => {
     const page = pageOf(pp, made.page);
@@ -89,12 +87,11 @@ function detail(st, check) {
       };
     }
     if (name === 'error') return { measured: errorKeys(pp).filter((key) => !st.errors?.has(key)) };
-    if (name === 'cells') {
-      const neighbours = cells.map((c) => ({ c, shape: layerOn(page, c.id) }))
-        .filter(({ c, shape }) => shape && !sameCell(shape, c))
-        .map(({ c, shape }) => ({ id: c.id, expected: c, measured: row(shape).cell }));
-      const own = !!was?.cell && !!copy && !sameCell(copy, was.cell);
-      return { layer: own || !neighbours.length ? 'copy' : 'neighbour', expected: was?.cell, measured: copy && row(copy).cell, neighbours };
+    if (name === 'cells') return { expected: was?.cell, measured: copy && row(copy).cell };
+    // the layers of the old parent against what the lock read at rest
+    if (name === 'rest' || name === 'tracks') {
+      const parent = was && (was.parentId === page.root?.id ? page.root : layerOn(page, was.parentId));
+      return { expected: rest, measured: Array.from(parent?.children ?? [], row), grid: parent?.grid && [parent.grid.rows.length, parent.grid.columns.length] };
     }
     return null;
   });
@@ -111,7 +108,7 @@ function watchWhy(st, made) {
       why = value;
       if (!value) return;
       safe(st, 'check', () => {
-        const { box, unit, cells, home } = made;
+        const { box, unit, home } = made;
         let seen;
         try {
           seen = detail(st, String(value));
@@ -120,7 +117,7 @@ function watchWhy(st, made) {
         }
         emit(st, {
           at: 'check', phase: st.phase, check: value, layer: seen?.layer ?? LAYER[String(value).split(' ')[0]] ?? null,
-          expected: { box, index: unit?.index, cell: unit?.cell, cells, home },
+          expected: { box, index: unit?.index, cell: unit?.cell, home },
           measured: places(st.pp, st),
           detail: seen,
         });
@@ -192,6 +189,7 @@ export function logged(kind, wait, pp, target, expects) {
       st.phase = 'settle';
       st.errors = a[2]?.errors;
       const out = traced('settle', () => kind.settle(...a));
+      st.done = out !== 'again';
       // what "as before" saw
       if (out === 'failed' || out === 'unknown') snap(st, 'back');
       return out;
@@ -200,16 +198,18 @@ export function logged(kind, wait, pp, target, expects) {
 
   const loggedWait = async () => {
     const k = (st.waits += 1);
-    const mine = k === 1 ? armed() : null;
-    if (mine?.at === 'written') await act(st, mine);
+    let mine = k === 1 && armed()?.at !== 'placed' ? armed() : null;
+    // 'placed': before the layout that follows the copy, the second one in a grid
+    if (!st.placed && st.made.phase === 'placed' && armed()?.at === 'placed') [st.placed, mine] = [true, armed()];
+    if (mine?.at === 'written' || mine?.at === 'placed') await act(st, mine);
     const start = now();
     const result = await wait();
     const ms = now() - start;
     safe(st, 'wait', () => emit(st, { at: 'wait', k, result, ms, page: pp.currentPage.id }));
     if (seeing) snap(st, `wait${k}`, k === 1 ? mark('waited') : {});
     if (mine?.at === 'waited') await act(st, mine);
-    // not awaited: the move does not wait for the log
-    if (mode === 'late' && k === 2) LATE_MS.forEach((after) => config.setTimeout(() => snap(st, 'late', { after }), after));
+    // not awaited: the move does not wait for the log. After the last layout of the unit
+    if (mode === 'late' && st.done) LATE_MS.forEach((after) => config.setTimeout(() => snap(st, 'late', { after }), after));
     return result;
   };
 

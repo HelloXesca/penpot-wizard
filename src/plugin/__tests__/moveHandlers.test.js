@@ -168,6 +168,10 @@ describe('SRS-25 the run in the plugin', () => {
     const copy = s.component.instance()
     s.shape(s.screenId).appendChild(copy)
     mark(s.f.penpot, s.unit, 'moving')
+    // a copy that the lock does not name may be the user's own
+    expect((await send(T.MOVE_MEND, { runId, id: s.unit })).payload.reason).toBe('stays')
+    expect([...s.kids(s.screenId)].sort()).toEqual([s.unit, copy.id].sort())
+    mark(s.f.penpot, s.unit, 'moving', { copy: copy.id })
     await send(T.MOVE_MEND, { runId, id: s.unit })
     expect(s.kids(s.screenId)).toEqual([s.unit])
     expect(readLock(s.f.penpot).units[0].st).toBe('todo')
@@ -177,6 +181,52 @@ describe('SRS-25 the run in the plugin', () => {
     s.f.calls.length = 0
     expect((await send(T.MOVE_MEND, { runId, id: s.unit })).payload.reason).toBe('stays')
     expect(s.f.calls).toEqual([])
+  })
+
+  it('SRS-36 FR-4.2: a unit whose box is not that of the lock is skipped before anything is written', async () => {
+    const s = scene()
+    delete s.f.record(s.screenId).flex
+    const { payload: { runId } } = await begin()
+    s.f.record(s.unit).x += 40
+    s.f.calls.length = 0
+    expect((await move(s, runId)).payload.skipped).toEqual([s.unit])
+    expect(s.f.calls).toEqual([])
+  })
+
+  it('SRS-36 FR-4.5: mend with only the layout writes layout values and nothing else of the design', async () => {
+    const s = scene()
+    const { payload: { runId } } = await begin()
+    await move(s, runId)
+    // the run is over: the call comes when the page opens again
+    await send(T.MOVE_END, { runId, keep: true })
+    mark(s.f.penpot, s.unit, 'moving')
+    const was = snapshot(s)
+    s.f.calls.length = 0
+    const writes = []
+    for (const id of [s.home, s.screenId]) {
+      const record = s.f.record(id)
+      record.flex = new Proxy(record.flex, { set(target, key, value) { writes.push([id, key, value === target[key]]); target[key] = value; return true } })
+    }
+    const r = await send(T.MOVE_MEND, { runId, id: s.unit, only: 'layout' })
+    expect(r.payload).toMatchObject({ cleared: true })
+    expect(writes).toEqual([[s.home, 'dir', true], [s.screenId, 'dir', true]])
+    expect(s.f.calls.filter((c) => !c.startsWith('file.'))).toEqual([])
+    expect([snapshot(s), readLock(s.f.penpot)]).toEqual([was, null])
+  })
+
+  it('SRS-36 FR-3.2: mend leaves a grid with one more column as it is, and the unit stays in progress', async () => {
+    const s = scene()
+    const screen = s.screen('grid')
+    const unit = s.main(screen, 'Chip')
+    s.f.record(unit).layoutCell = { row: 1, column: 1, rowSpan: 1, columnSpan: 1 }
+    approved = [{ id: unit, homeId: s.home }]
+    const { payload: { runId } } = await begin()
+    await move(s, runId, unit)
+    s.f.record(screen).grid.columns.push({ type: 'flex', value: 1 })
+    mark(s.f.penpot, unit, 'moving')
+    expect((await send(T.MOVE_MEND, { runId, id: unit })).payload.reason).toBe('stays')
+    expect(readLock(s.f.penpot).units[0].st).toBe('moving')
+    expect(s.shape(screen).grid.columns).toHaveLength(3)
   })
 
   it('AC-13 (FR-5.7): MOVE_BACK takes away the copy beside its main', async () => {
@@ -196,6 +246,19 @@ describe('SRS-25 the run in the plugin', () => {
     s.f.history.begun = 0
     await move(s, runId)
     expect([openDuringWait, s.f.history.begun, s.f.history.open]).toEqual([1, 1, 0])
+  })
+
+  it('SRS-36 FR-4.6: the two steps of a grid unit are one undo block, open at every wait', async () => {
+    const s = scene()
+    const screen = s.screen('grid')
+    const unit = s.main(screen, 'Chip')
+    approved = [{ id: unit, homeId: s.home }]
+    const { payload: { runId } } = await begin()
+    const open = []
+    s.f.penpot.waitForLayoutUpdate = async () => { open.push(s.f.history.open); s.f.layout() }
+    s.f.history.begun = 0
+    expect((await move(s, runId, unit)).payload.fixed).toEqual([unit])
+    expect([open, s.f.history.begun, s.f.history.open]).toEqual([[1, 1, 1], 1, 0])
   })
 
   it('AC-13 (FR-5.6): a moved unit marks the project index dirty at once', async () => {

@@ -26,8 +26,9 @@ describe('SRS-36 FR-2.2 the verdict of one unit', () => {
     ['the copy is beside the main', {}, { main: UNTOUCHED.main }, 'half', ['extra']],
     ['the screen lost its copy', {}, { copies: [], kids: [['n', 1800, 0, 120, 40]], count: 1 }, 'half', ['missing']],
     ['the user deleted the copy of a checked unit', { st: 'checked' }, { copies: [], count: 1 }, 'finished', []],
-    ['the copy stands at 0,0 (part 6.9)', { st: 'checked' }, { copies: [copyOf({ box: [0, 0, 120, 40] })] }, 'half', ['misplaced']],
-    ['the copy is in another cell', { st: 'checked' }, { copies: [copyOf({ cell: { row: 1, column: 2 } })] }, 'half', ['misplaced']],
+    ['the copy stands at 0,0 (part 6.9)', {}, { copies: [copyOf({ box: [0, 0, 120, 40] })] }, 'half', ['misplaced']],
+    ['the copy is in another cell', {}, { copies: [copyOf({ cell: { row: 1, column: 2 } })] }, 'half', ['misplaced']],
+    ['the user moved the copy of a checked unit (finding 4)', { st: 'checked' }, { copies: [copyOf({ box: [1550, 0, 120, 40] })] }, 'whole', []],
     ['the main lies outside the board (part 6.9)', {}, { main: { parent: 'home', box: [700, 0, 120, 40] } }, 'half', ['outside']],
     ['a neighbour is 300 px off', {}, { kids: [['k', 1500, 0, 120, 40], ['n', 1500, 0, 120, 40]] }, 'half', ['shifted']],
     ['the grid got a column', {}, { g: [1, 3] }, 'half', ['tracks']],
@@ -60,10 +61,10 @@ describe('SRS-36 FR-2 the locks together', () => {
     expect(judge({})).toEqual({ action: 'none' })
   })
 
-  it('AC-2: of two locks the newer run counts; of one run the furthest state and either copy id', () => {
+  it('AC-2: of two locks the newer run counts; of one run the state of the file and either copy id', () => {
     const file = lock([unit({ st: 'todo', copy: null }), unit({ id: 'b', st: 'checked' })])
     const browser = lock([unit({ st: 'moving', copy: 'k' }), unit({ id: 'b', st: 'todo' })])
-    expect(pickLock(file, browser).units.map((u) => [u.st, u.copy])).toEqual([['moving', 'k'], ['checked', 'k']])
+    expect(pickLock(file, browser).units.map((u) => [u.st, u.copy])).toEqual([['todo', 'k'], ['checked', 'k']])
     const older = lock([], { run: 'move-99' })
     expect([pickLock(file, older).run, pickLock(older, file).run, pickLock(null, older).run]).toEqual(['move-100', 'move-100', 'move-99'])
   })
@@ -98,7 +99,24 @@ describe('SRS-36 FR-2 the locks together', () => {
   it('FR-3.2: a component is left out when its parent, name or size changed', () => {
     const state = { parentId: 's', name: 'Primary', path: 'Button', variants: 0, w: 120, h: 40 }
     const u = unit({ q: hashOf(state) })
-    expect(sameAsApproved(u, state)).toBe(true)
-    for (const changed of [{ name: 'Other' }, { parentId: 'x' }, { w: 121 }]) expect(sameAsApproved(u, { ...state, ...changed })).toBe(false)
+    expect(sameAsApproved(u, state, u.h)).toBe(true)
+    for (const changed of [{ name: 'Other' }, { parentId: 'x' }, { w: 121 }]) expect(sameAsApproved(u, { ...state, ...changed }, u.h)).toBe(false)
+    // finding 7: another home than the approved one
+    expect(sameAsApproved(u, state, 'other')).toBe(false)
+  })
+
+  it('finding 1: the browser saying checked does not excuse a main without its copy', () => {
+    const missing = { m: read({ copies: [], count: 1, kids: [] }) }
+    // the file was saved between the two steps: its state counts
+    const ahead = judge({ file: lock([unit()]), browser: lock([unit({ st: 'checked' })]) }, missing)
+    expect(ahead.summary.faults[0].faults).toContain('missing')
+    // without the lock of the file the design decides
+    expect(judge({ browser: lock([unit({ st: 'checked' })]) }, missing).action).toBe('ask')
+    expect(judge({ file: lock([unit({ st: 'checked' })]) }, missing).action).toBe('clear')
+  })
+
+  it('finding 5: a colleague who continued my run holds it', () => {
+    const file = lock([unit()], { by: 'them', at: 1000 })
+    expect(judge({ file, browser: lock([unit()]), live: false }, lost).action).toBe('other')
   })
 })

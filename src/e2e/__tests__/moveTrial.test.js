@@ -18,7 +18,7 @@ const send = async (type, payload) => (type === 'E2E_TRIALS' ? probe(payload) : 
 vi.mock('@/utils/pluginUtils.js', async (original) => ({ ...await original(), sendMessageToPlugin: (type, payload) => send(type, payload) }))
 
 function file(name = 'E2E move flex') {
-  const fake = createFakePenpot10()
+  const fake = createFakePenpot10({ realGrid: true })
   Object.defineProperty(fake.penpot.currentFile, 'name', { get: () => name })
   globalThis.penpot = fake.penpot
   __setDsHomeTransport((type, payload) => dispatchClientQuery(type, payload))

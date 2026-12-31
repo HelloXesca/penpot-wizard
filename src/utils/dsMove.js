@@ -265,6 +265,8 @@ export function runReducer(s, event) {
         : s;
     case 'stop':
       return s.state === 'reading' ? INITIAL_MOVE : halted(s, 'stop');
+    // the unit in flight is checked when its page is open again (SRS-36 FR-4.5)
+    case 'unit-later':
     case 'page-changed':
       return halted(s, 'page');
     case 'turn':

@@ -20,4 +20,9 @@ describe('SRS-36 FR-3.5 who can answer', () => {
       .sort()
     expect(importers).toEqual(['components/Chat/Footer/MoveNotice.jsx', 'components/FileTreePanel/planTheMove.js'])
   })
+
+  it('AC-4: nobody takes the whole store, which would hide an answer from the line above', () => {
+    const whole = /import \* as \w+ from '[^']*dsMoveStore|import\(\s*'[^']*dsMoveStore/
+    expect(sources(SRC).filter((f) => whole.test(readFileSync(f, 'utf8'))).map((f) => relative(SRC, f))).toEqual([])
+  })
 })

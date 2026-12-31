@@ -1,12 +1,13 @@
-// SRS-25 FR-5.3 to FR-5.7: one unit moved to its home on the same page, a kind of checkedWrite. The write is one step
-// with no wait: copy, lock and move (FR-5.5). In a grid the main leaves first, the copy takes its cell and the other
-// cells are written back (T-1). A failure puts the unit back; the lock says `moving` when that did not work (SRS-36 FR-1).
-import { pageById } from './api10/common';
+// SRS-25 FR-5.3 to FR-5.7, SRS-36 FR-4: one unit moved to its home on the same page, a kind of checkedWrite. Copy and
+// move are one write; in a grid they are two, with a layout between them (FR-4.6). After the layout every place is
+// compared with the lock's reading at rest. A failure puts the unit back; the lock says `moving` when that did not work.
+import { inside, shiftedKid } from '../utils/moveLock';
+import { findShapeAnywhere, pageById } from './api10/common';
 import { withNaturalOrder } from './beautyTree';
 import { sameValue } from './checkedWrite';
 import { landing } from './dsLanding';
-import { cellOf, copiesOf, unitState } from './dsReads';
-import { isCopyIn, mark } from './moveLockFile';
+import { copiesOf, unitState } from './dsReads';
+import { isCopyIn, mark, readLock } from './moveLockFile';
 import { dressCopy, layoutLost, layoutOf, writeLayout } from './replaceKind';
 import { appendToCell, placeInParent, putAt } from './utils';
 
@@ -23,6 +24,11 @@ export const errorKeys = (pp) => Array.from(pp.currentFile.validate() ?? [], (e)
 const points = ({ id, pageId, componentId }) => pageById(pageId)?.getShapeById(id)?.component?.()?.id === componentId;
 
 /** At this parentIndex. Penpot may count the shape itself when it moves one up, so that is tried once more. */
+function reindex(shape, index) {
+  shape.setParentIndex(index);
+  if (shape.parentIndex < index) shape.setParentIndex(index + 1);
+}
+
 function seat(parent, shape, index) {
   putAt(parent, shape, index);
   if (shape.parentIndex < index) shape.setParentIndex(index + 1);
@@ -32,12 +38,6 @@ function writeCell(shape, cell) {
   for (const [key, value] of Object.entries(cell)) if (key !== 'id' && value && shape.layoutCell[key] !== value) shape.layoutCell[key] = value;
 }
 
-// a neighbour that is gone meanwhile is left out
-const writeCells = (pp, cells) => cells.forEach((cell) => {
-  const shape = at(pp, cell.id);
-  if (shape) writeCell(shape, cell);
-});
-
 const sameCell = (shape, cell) => !!shape.layoutCell && ['row', 'column', 'rowSpan', 'columnSpan']
   .every((k) => !cell[k] || shape.layoutCell[k] === cell[k]);
 
@@ -45,10 +45,6 @@ function writeConstraints(shape, [horizontal, vertical]) {
   if (horizontal) shape.constraintsHorizontal = horizontal;
   if (vertical) shape.constraintsVertical = vertical;
 }
-
-const otherCells = (parent, ...skip) => Array.from(parent.children ?? [])
-  .filter((c) => !skip.includes(c.id) && c.layoutCell?.row && !c.layoutChild?.absolute)
-  .map((c) => ({ id: c.id, ...cellOf(c.layoutCell) }));
 
 // what a main brings from its screen would stretch it, or lay it over the others, in a home with a layout
 function unstretch(unit) {
@@ -112,8 +108,7 @@ export function placeCopy(pp, component, parent, expects, made) {
       else parent.appendChild(copy);
     }
     if (was.cell) writeCell(copy, was.cell);
-    writeCells(pp, made.cells);
-    copy.setParentIndex(was.index);
+    if (copy.parentIndex !== was.index) reindex(copy, was.index);
   } else if (made.own) seat(parent, copy, was.index);
   dressCopy(copy, parent, { settings: made.settings, x: old.x, y: old.y, name: made.layerName });
   writeConstraints(copy, made.constraints);
@@ -132,23 +127,58 @@ function unmet(pp, target, expects, made) {
   if (lost) return `layout ${lost}`;
   const [horizontal, vertical] = made.constraints;
   if ((horizontal && copy.constraintsHorizontal !== horizontal) || (vertical && copy.constraintsVertical !== vertical)) return 'constraints';
-  if (copy.parent.grid) {
-    const cells = (!was.cell || sameCell(copy, was.cell))
-      && made.cells.every((c) => {
-        const shape = at(pp, c.id, page);
-        return !shape || sameCell(shape, c);
-      });
-    if (!cells) return 'cells';
-  }
+  if (copy.parent.grid && was.cell && !sameCell(copy, was.cell)) return 'cells';
   return made.own && copy.parentIndex !== was.index ? 'order' : null;
 }
 
-/** After the layout: the main keeps its size, the copy stands as the main did, a grown board moved nothing. */
-function shifted(pp, target, made) {
+/** The copy that stands for each moved main of the lock, by the id of the main. */
+export const standInsOf = (lock) => new Map(lock.units.filter((u) => u.copy).map((u) => [u.id, u.copy]));
+
+/** True when a variant set has left the parent: the layout then places the layers around it anew. */
+export const reflowedIn = (lock, parentId) => lock.units
+  .some((u) => u.bare && u.p === parentId && findShapeAnywhere(u.id)?.shape.parent?.id !== parentId);
+
+/** SRS-36 FR-4.3: the layers of a parent against the lock's reading at rest: 'tracks', 'rest <layer>' or null. */
+export function unplaced(parent, rest, standIns, reflowed, skip = []) {
+  if (!rest) return null;
+  const { g } = rest;
+  if (g && (parent.grid?.rows.length !== g[0] || parent.grid.columns.length !== g[1])) return 'tracks';
+  const kids = Array.from(parent.children, (c) => [c.id, c.x, c.y, c.width, c.height]);
+  const off = shiftedKid(kids, { kids: rest.kids.filter(([id]) => !skip.includes(id)) }, standIns, reflowed);
+  return off ? `rest ${off}` : null;
+}
+
+const boxOf = ({ x, y, width, height }) => [x, y, width, height];
+export const lies = (shape, board) => !!shape && !!board && inside(boxOf(shape), boxOf(board));
+
+// the root of a page is not found by getShapeById everywhere
+const parentOf = (pp, made) => {
+  const page = pageById(made.page);
+  return made.unit.parentId === page.root.id ? page.root : page.getShapeById(made.unit.parentId);
+};
+
+/** The layers around the unit, its main and its copy included, stand as the lock read them. */
+function around(pp, target, made, copyId) {
+  const lock = readLock(pp);
+  if (!lock || !made.rest) return null;
+  const standIns = standInsOf(lock);
+  if (copyId) standIns.set(target.id, copyId);
+  else standIns.delete(target.id);
+  // a copy that was there before the run goes to where the main stood, and the layout closes its old place
+  const reused = !!made.copyId && !made.own;
+  const parent = parentOf(pp, made);
+  return unplaced(parent, made.rest, standIns, reused || reflowedIn(lock, parent.id), reused ? [target.id, made.copyId] : []);
+}
+
+/** After the layout: the main keeps its size and lies in its home, the copy stands as the main did, nothing moved. */
+function placed(pp, target, expects, made) {
   const { page, box: old, copyId, home } = made;
-  if (differs(at(pp, target.id, page), old, SIZE)) return 'size';
+  const unit = at(pp, target.id, page);
+  if (differs(unit, old, SIZE)) return 'size';
   if (copyId && made.own && differs(at(pp, copyId, page), old)) return 'box';
-  return movedIn(pp, home, page) ? 'board' : null;
+  if (movedIn(pp, home, page)) return 'board';
+  if (!lies(unit, at(pp, expects.homeId, page))) return 'outside';
+  return around(pp, target, made, copyId);
 }
 
 // a child of the grown board that is not where it was; one that is gone says nothing
@@ -168,53 +198,109 @@ function asBefore(unit, parent, made) {
 }
 
 /**
- * FR-5.7: the main goes back to its parent, place and cell and the copy goes. In a grid the copy goes first, or
- * Penpot gives the arriving main a new column; a main that does not come then gets a new copy in its cell. True when
- * the unit is as it was; the lock says `todo` only then.
+ * FR-5.7: the main goes back to its parent, place and cell, and the copy goes once the main is there; in a grid the
+ * copy has gone a layout earlier (SRS-36 FR-4.6).
  */
-export function putBack(pp, target, made) {
+function returnMain(pp, target, made) {
   const { unit: was, box: old, copyId, settings } = made;
-  if (!was) return true;
-  // Penpot ignores a write to a page that is not open
-  if (pp.currentPage.id !== made.page) return false;
-  return withNaturalOrder(pp, () => {
-    const unit = at(pp, target.id);
-    const { root } = pp.currentPage;
-    const parent = was.parentId === root.id ? root : at(pp, was.parentId);
-    if (!unit || !parent) return false;
-    const { grid } = parent;
-    const removeCopy = () => copyId && at(pp, copyId)?.remove();
-    if (grid) removeCopy();
-    if (unit.parent.id !== was.parentId) {
-      if (!grid) seat(parent, unit, was.index);
-      else if (was.cell) appendToCell(grid, unit, was.cell.row, was.cell.column);
-      else parent.appendChild(unit);
-    }
-    if (unit.parent.id !== was.parentId) {
-      // the screen must not keep a hole
-      if (grid && copyId) placeCopy(pp, made.component, parent, {}, made);
-      return false;
-    }
-    if (grid) {
-      if (was.cell) writeCell(unit, was.cell);
-      writeCells(pp, made.cells);
-    } else removeCopy();
-    if (unit.parentIndex !== was.index) unit.setParentIndex(was.index);
-    // before the settings: a resize can turn a sizing into 'fix'
-    if (differs(unit, old, SIZE)) unit.resize(old.width, old.height);
-    if (settings) writeLayout(unit, settings);
-    if (!(parent.flex || grid) || settings.absolute) {
-      unit.x = old.x;
-      unit.y = old.y;
-    }
-    writeConstraints(unit, made.constraints);
-    const home = made.home && at(pp, made.home.id);
-    if (home) home.resize(made.home.width, made.home.height);
-    const back = !(copyId && at(pp, copyId)) && asBefore(unit, parent, made) && !movedIn(pp, made.home, made.page);
-    if (back) mark(pp, made.lockId, 'todo');
-    return back;
-  });
+  const unit = at(pp, target.id);
+  const { root } = pp.currentPage;
+  const parent = was.parentId === root.id ? root : at(pp, was.parentId);
+  if (!unit || !parent) return;
+  const { grid } = parent;
+  if (unit.parent.id !== was.parentId) {
+    if (!grid) seat(parent, unit, was.index);
+    else if (was.cell) appendToCell(grid, unit, was.cell.row, was.cell.column);
+    else parent.appendChild(unit);
+  }
+  if (unit.parent.id !== was.parentId) return;
+  if (grid) {
+    if (was.cell) writeCell(unit, was.cell);
+  } else if (copyId) at(pp, copyId)?.remove();
+  if (unit.parentIndex !== was.index) reindex(unit, was.index);
+  // before the settings: a resize can turn a sizing into 'fix'
+  if (differs(unit, old, SIZE)) unit.resize(old.width, old.height);
+  if (settings) writeLayout(unit, settings);
+  if (!(parent.flex || grid) || settings.absolute) {
+    unit.x = old.x;
+    unit.y = old.y;
+  }
+  writeConstraints(unit, made.constraints);
+  const home = made.home && at(pp, made.home.id);
+  if (home) home.resize(made.home.width, made.home.height);
 }
+
+/** The first step of a put-back. 'later' on a page that is not open: Penpot ignores a write there. */
+function startBack(pp, target, made, outcome) {
+  made.outcome = outcome;
+  if (pp.currentPage.id !== made.page) return 'later';
+  const copy = made.copyId && at(pp, made.copyId);
+  // in a grid the copy goes first and the layout runs, else the arriving main gets a new column
+  if (made.component && copy && parentOf(pp, made).grid) {
+    copy.remove();
+    made.phase = 'back1';
+  } else {
+    returnMain(pp, target, made);
+    made.phase = 'back2';
+  }
+  return 'again';
+}
+
+/** A unit counts as back only when everything is read back as it was; the lock says `todo` only then. */
+function isBack(pp, target, made) {
+  const { unit: was, copyId, page } = made;
+  const unit = at(pp, target.id, page);
+  if (unit?.parent?.id !== was.parentId || (copyId && at(pp, copyId, page))) return false;
+  if (!asBefore(unit, parentOf(pp, made), made) || movedIn(pp, made.home, page) || around(pp, target, made, null)) return false;
+  mark(pp, made.lockId, 'todo', { copy: null });
+  return true;
+}
+
+/** What `settle` does after each layout, by what was written last (plan 6.11, section 1). */
+const PHASES = {
+  // grid only: the main has left and the grid is laid out, so the copy pushes nothing
+  left(pp, target, args, expects, made, go, waited) {
+    if (made.failed || !go || waited === 'timeout') {
+      if (waited === 'timeout') made.why ??= 'timeout';
+      return startBack(pp, target, made, made.failed || go ? 'failed' : 'skipped');
+    }
+    if (pp.currentPage.id !== made.page) return 'later';
+    made.phase = 'placed';
+    try {
+      placeCopy(pp, made.component, parentOf(pp, made), expects, made);
+      args.copyId = made.copyId;
+    } catch {
+      made.failed = true;
+      made.why = 'write';
+    }
+    return 'again';
+  },
+  placed(pp, target, { errors }, expects, made, go, waited) {
+    // the user opened another page: nothing can be written, so a unit that is home and whole is counted
+    const away = pp.currentPage.id !== made.page;
+    if (!go && !away) return startBack(pp, target, made, made.failed ? 'failed' : 'skipped');
+    if (!made.failed) {
+      const why = (waited === 'timeout' && 'timeout')
+        || unmet(pp, target, expects, made) || placed(pp, target, expects, made)
+        || (!made.copies.every(points) && 'copies')
+        || (errorKeys(pp).some((key) => !errors.has(key)) && 'error');
+      if (why) made.why = why;
+    }
+    if (made.failed || made.why) return away ? 'later' : startBack(pp, target, made, 'failed');
+    mark(pp, made.lockId, 'checked');
+    return 'fixed';
+  },
+  back1(pp, target, args, expects, made) {
+    if (pp.currentPage.id !== made.page) return 'later';
+    returnMain(pp, target, made);
+    made.phase = 'back2';
+    return 'again';
+  },
+  back2(pp, target, args, expects, made) {
+    if (isBack(pp, target, made)) return made.outcome;
+    return pp.currentPage.id !== made.page ? 'later' : 'unknown';
+  },
+};
 
 // a flow that starts in the unit can have been added after the plan; reading the links again would hold Penpot
 const startsFlow = (pp, id) => Array.from(pp.currentPage.flows ?? []).some((flow) => {
@@ -223,6 +309,8 @@ const startsFlow = (pp, id) => Array.from(pp.currentPage.flows ?? []).some((flow
 });
 
 export const moveUnit = {
+  // the longest way: main out, copy in, copy out, main back
+  rounds: 5,
   read(target, pp, expects) {
     const unit = at(pp, target.id);
     if (!unit?.parent || !at(pp, expects.homeId)) return null;
@@ -244,23 +332,18 @@ export const moveUnit = {
         component,
         settings: parent.flex || parent.grid ? layoutOf(unit) : null,
         constraints: [unit.constraintsHorizontal, unit.constraintsVertical],
-        cells: parent.grid ? otherCells(parent, unit.id, expects.copyId) : [],
         // the copies counted in the plan that are still there (FR-5.3)
         copies: state.componentIds.flatMap((id) => copiesOf(id).map((c) => ({ ...c, componentId: id }))).filter(points),
         unit: state,
         lockId: args.lock?.id,
+        rest: readLock(pp)?.rest?.[parent.id],
+        phase: parent.grid && component ? 'left' : 'placed',
       });
       // the lock says so before the first change of the unit (SRS-36 FR-1.2)
-      mark(pp, made.lockId, 'moving', { h: expects.homeId });
-      // a main loose on the page and a variant set leave no copy (FR-5.5)
-      if (!component) arrive(home, unit, expects.mates, made);
-      else if (parent.grid) {
-        arrive(home, unit, expects.mates, made);
-        placeCopy(pp, component, parent, expects, made);
-      } else {
-        placeCopy(pp, component, parent, expects, made);
-        arrive(home, unit, expects.mates, made);
-      }
+      mark(pp, made.lockId, 'moving', { h: expects.homeId, copy: null });
+      // a main loose on the page and a variant set leave no copy (FR-5.5); in a grid it comes after a layout
+      if (component && !parent.grid) placeCopy(pp, component, parent, expects, made);
+      arrive(home, unit, expects.mates, made);
       args.copyId = made.copyId;
     });
   },
@@ -268,18 +351,9 @@ export const moveUnit = {
     made.why = withNaturalOrder(pp, () => unmet(pp, target, expects, made));
     return !made.why;
   },
-  restore: (target, pp, before, made) => putBack(pp, target, made),
-  settle(target, pp, { errors }, expects, made, go) {
-    // the user opened another page: nothing can be put back, so a unit that is home and whole is counted
-    const away = pp.currentPage.id !== made.page;
-    const takeBack = (outcome) => (putBack(pp, target, made) ? outcome : 'unknown');
-    if (!go && !away) return takeBack('skipped');
-    made.why = withNaturalOrder(pp, () => unmet(pp, target, expects, made) || shifted(pp, target, made))
-      || (!made.copies.every(points) && 'copies')
-      || (errorKeys(pp).some((key) => !errors.has(key)) && 'error')
-      || null;
-    if (made.why) return away ? 'unknown' : takeBack('failed');
-    mark(pp, made.lockId, 'checked');
-    return 'fixed';
+  settle(target, pp, args, expects, made, go, waited) {
+    // the write threw before its first change
+    if (!made.unit) return 'failed';
+    return withNaturalOrder(pp, () => PHASES[made.phase](pp, target, args, expects, made, go, waited));
   },
 };

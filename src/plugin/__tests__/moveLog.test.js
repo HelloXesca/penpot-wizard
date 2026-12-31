@@ -83,7 +83,7 @@ describe('SRS-25 LOG-5: the log changes nothing', () => {
     const run = async (mode) => {
       resetMove()
       resetTouched()
-      const fake = createFakePenpot10()
+      const fake = createFakePenpot10({ realGrid: true })
       Object.defineProperty(fake.penpot.currentFile, 'name', { get: () => 'E2E diag' })
       globalThis.penpot = fake.penpot
       vi.stubEnv('MODE', mode === 'off' ? 'test' : 'e2e')
@@ -207,7 +207,7 @@ describe('SRS-25 LOG-3: the values behind a check, and a step that throws', () =
     expect(s.entries().map((e) => [e.at, e.error])).toEqual([['write', 'boom'], ['wrote', 'boom'], ['settle', 'boom']])
   })
 
-  it('LOG-3: constraints, layout, changed, board, copies, error and a neighbour cell have measured values', () => {
+  it('LOG-3: constraints, layout, changed, board, copies, error cells and rest have measured values', () => {
     const s = scene()
     const grid = s.screen('grid')
     const unit = s.main(grid, 'Avatar / Small')
@@ -218,7 +218,7 @@ describe('SRS-25 LOG-3: the values behind a check, and a step that throws', () =
     s.f.penpot.currentFile.validate = () => [{ code: 'old', shapeId: 's', pageId: 'p' }, { code: 'new', shapeId: 's', pageId: 'p' }]
     const made = {
       page: s.p1.id, copyId: s.a, unit: { all: 'was', cell: { row: 1, column: 1 } }, constraints: ['left', 'top'], settings: {},
-      home: { id: s.home, children: [{ id: s.b }] }, cells: [{ id: other, row: 2, column: 2 }],
+      home: { id: s.home, children: [{ id: s.b }] },
       copies: [{ id: s.b, pageId: s.p1.id, componentId: 'gone' }],
     }
     const [kind] = logged({ write: () => {}, settle: (t, pp, args, expects, m) => { m.why = expects.why; return 'fixed' } },
@@ -235,8 +235,10 @@ describe('SRS-25 LOG-3: the values behind a check, and a step that throws', () =
     expect(seen('board').detail.measured).toEqual([expect.objectContaining({ id: s.b, w: 120 })])
     expect(seen('copies').detail.measured).toEqual([expect.objectContaining({ id: s.b, componentId: 'gone', now: s.componentOf(s.b).id })])
     expect(seen('error').detail.measured).toEqual(['new|s|p'])
-    made.copyId = null
-    expect(seen('cells')).toMatchObject({ layer: 'neighbour', detail: { neighbours: [{ id: other, measured: { row: 1, column: 2 } }] } })
+    expect(seen('cells')).toMatchObject({ layer: 'copy', detail: { expected: { row: 1, column: 1 } } })
+    made.unit.parentId = grid
+    made.rest = { g: [2, 2], kids: [] }
+    expect(seen(`rest ${other}`)).toMatchObject({ layer: 'neighbour', detail: { expected: made.rest, grid: [2, 2] } })
   })
 })
 
@@ -251,6 +253,24 @@ describe('SRS-25 section 7.3: what a try arms', () => {
     expect(s.f.calls.filter((c) => c === 'openPage')).toHaveLength(1)
     expect(at(s.entries(), 'arm')).toEqual([expect.objectContaining({ name: 'Button / Ghost', do: 'open-page' })])
     expect(at(s.entries(), 'wait1').at(-1).page).toBe(s.p2.id)
+  })
+
+  it.each(['grid', 'flex', 'plain'])('placed pauses once, after the copy and before the layout that follows it (%s)', async (kind) => {
+    const s = scene()
+    const main = s.main(s.screen(kind), 'Button / Third')
+    const seen = []
+    vi.stubEnv('MODE', 'e2e')
+    configureMoveLog({
+      mode: 'places',
+      arm: { unit: 'Button / Third', at: 'placed', do: 'hold', ms: 5 },
+      setTimeout: (f) => { seen.push([s.f.calls.filter((c) => c === 'component.instance').length, s.entries().filter((e) => e.at === 'wait').length]); setTimeout(f, 0) },
+    })
+    s.f.layout()
+    const runId = (await dispatchClientQuery(T.MOVE_BEGIN, { fromPanel: true, label: 'before', units: [{ id: main, homeId: s.home }] })).payload.runId
+    s.f.calls.length = 0
+    expect((await s.move(runId, main)).payload.fixed).toEqual([main])
+    // in a grid one layout has run before the copy is there
+    expect(seen).toEqual([[1, kind === 'grid' ? 1 : 0]])
   })
 
   it('hold pauses only the named unit, and signal marks its entry', async () => {

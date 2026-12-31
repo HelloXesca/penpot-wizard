@@ -24,10 +24,14 @@ export function sameValue(a, b) {
  * A failed target is put back and read again: `failed` when it is as it was, `unknown` when that is not so.
  *
  * A kind with `settle` cannot finish at once (it waits for Penpot's layout): every target is written first, then `wait()`,
- * then `guard()` (a reason to stop, or null) and `settle(target, pp, args, expects, made, go)` per target, which
+ * then `guard()` (a reason to stop, or null) and `settle(target, pp, args, expects, made, go, waited)` per target, which
  * finishes it or takes back what it made and answers 'fixed', 'skipped', 'failed' or 'unknown'. It never writes to a
  * target it cannot find. `write` notes in `made` what it created, so that it can be taken back after a failure too. A
  * second `wait()` follows, so that the layout is in the same undo step, also after a failed write.
+ *
+ * A kind with `rounds` writes in steps with a layout between them: `settle` may answer 'again' ("I wrote something, wait
+ * and call me again"), at most `rounds` times in all, then the target is 'unknown'. A reason of the guard is kept once
+ * given. A failed write is not restored at once: it goes to `settle` with `made.failed`.
  * @returns {Promise<{ fixed: string[], skipped: string[], failed: string[], unknown?: string[], seen?: any[], reason?: string }>}
  */
 export async function runCheckedWrites(pp, kind, { targets, expects, args }, { dryRun = false, wait, guard } = {}) {
@@ -60,7 +64,8 @@ export async function runCheckedWrites(pp, kind, { targets, expects, args }, { d
       kind.write(target, pp, args, expects[i], made);
       return kind.wrote(target, pp, args, expects[i], before, made);
     });
-    if (done) {
+    if (!done && kind.rounds) made.failed = true;
+    if (done || kind.rounds) {
       if (kind.settle) placed.push({ target, i, made });
       else add('fixed', target.id);
     } else {
@@ -71,19 +76,25 @@ export async function runCheckedWrites(pp, kind, { targets, expects, args }, { d
     }
   });
   if (!kind.settle || !touched) return out;
-  await wait();
-  let reason;
-  try {
-    reason = guard?.() ?? null;
-  } catch {
-    // a check that cannot be read is a reason to stop; what was made is still taken back
-    reason = 'asset-changed';
+  let waited = await wait();
+  let reason = null;
+  let open = placed;
+  for (let round = 1; round === 1 || open.length; round += 1) {
+    try {
+      reason ??= guard?.() ?? null;
+    } catch {
+      // a check that cannot be read is a reason to stop; what was made is still taken back
+      reason = 'asset-changed';
+    }
+    open = open.filter(({ target, i, made }) => {
+      const outcome = attempt(() => kind.settle(target, pp, args, expects[i], made, !reason, waited));
+      if (outcome === 'again' && round < (kind.rounds ?? 1)) return true;
+      add((outcome !== 'again' && outcome) || 'unknown', target.id);
+      note(target.id, made);
+      return false;
+    });
+    waited = await wait();
   }
   if (reason) out.reason = reason;
-  for (const { target, i, made } of placed) {
-    add(attempt(() => kind.settle(target, pp, args, expects[i], made, !reason)) || 'unknown', target.id);
-    note(target.id, made);
-  }
-  await wait();
   return out;
 }

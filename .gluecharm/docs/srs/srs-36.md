@@ -132,59 +132,7 @@ Asked by the product owner on 31 December 2026. Part 6.9 records what happens; t
 | A try passes 5 of 5 in both orders | It is built; the fastest one if several pass |
 | None passes | FR-1 to FR-3 are still built. A screen with a grid is left out of the plan, with the reason, if plain and flex screens pass. Otherwise moving stays off |
 
-**Result, 31 December 2026: two steps is built (FR-4.6).** About 15 new test files, load 2 to 12.
-
-| Try | 2 by 2 with a free cell, the orders that fail today | Other grids | Median per move |
-|---|---|---|---|
-| A, as today | 0 of 4 | 1 by 3 and 3 by 3 right; full 2 by 2 and spans fail | 152 ms |
-| B0, C, D, E | 0 of 1 each. B was only run in an order that passes today; every wait said `ok`, so it is the same as A | - | 153 to 251 ms |
-| F `cells`, `track`, `gap` | 0 of 2 each | a full grid fails | 228 to 241 ms |
-| F `seat` | 2 of 2 | full and spans fail | 237 ms |
-| G `copy-first`, `park` | 0 of 2 each | 3 by 3 fails too | 139, 153 ms |
-| **Two steps** | **all 6 orders, on 5 of 5 new files** | **1 by 3, 3 by 3 with holes, 2 by 3 with spans, full: 5 of 5** | 210 ms, against 104 ms for one step by the same script |
-
-Two steps passed 95 of 95 cases (285 moves): places of every child as before the run, originals inside the board. One undo per component gave the screen back exactly (2 files), and putting back in two steps was right in 8 of 8. It was a script in the test build, not the code of the product; part 6.11 has to prove that.
-
-1. *How long?* Places are final after the first wait (median 55 to 58 ms in part 6.9), also with texts and flex rows that fill.
-2. *Does the wait end too early?* Not in a normal move. After a page change it says `ok` although no layout ran.
-3. *What cures D-A?* None of A to E. Two steps does. Today's code goes wrong in 4 of the 6 orders of a 2 by 2 grid.
-4. *A position written by the plugin* is kept in plain, flex and grid, after a page change and a reload. It is not used: it hides that no layout ran, and the original stays outside.
-5. *Is a lock enough?* Yes, with the ids of original, copy, board and screen, and the old box, parent, order and cell. After D-B (a grid, a flex and a plain screen, two files) and after D-C (once per kind) writing a value of the layout again brought the original and the copy back. In a grid moved by today's code the pushed neighbour stayed wrong; with two steps there is none.
-
-The save of a lock took 86 to 167 ms in 10 of 10 rounds, so it is waited for once per run and not per component.
-
-Limits: not tried are tracks with a fixed size or percent, gaps, grids inside grids, a page change exactly between the two steps, and a board without a layout. The first presets of the driver moved the components in an order that passes today, so the tries were compared on the orders that fail.
-
-## 6. Decisions
-
-| ID | Question | Proposal | State |
-|---|---|---|---|
-| D-0 | Lock in two places; stop and ask to continue or ignore; a spike on timing | As written | Decided by the product owner, 31 December 2026 |
-| D-1 | The browser cannot store its lock | Start with the lock in the file | Open |
-| D-2 | A lock is there, but the move was finished or never began | Remove it without a question | Open |
-| D-3 | Texts of FR-3.6 | As written | Open |
-| D-4 | A third choice, go back to the saved version | Yes, less prominent | Open |
-
-Until the product owner decides otherwise, the build follows the proposals.
-
-## 7. Formal verification
-
-A Quint model, because this is a protocol with interruptions: `specs/quint/srs36_interrupted_moves.qnt`. One run over three components, with a reload at any step, a file that comes back as Penpot last saved it, and the loss of either lock.
-
-| Requirement | Invariant | Says | Broken by (guard off) |
-|---|---|---|---|
-| FR-1.1, FR-2.2, FR-3.1 | `never_silent` | With at most one lock lost, damage is on screen as a question, or the user chose Ignore | `G_BROWSER`, `G_FILE`, `G_LOOK` |
-| FR-1.2 | `lock_first` | A change in a run has a lock behind it | none of its own |
-| FR-1.4 | `cleared_when_checked` | The locks do not go while a component is unchecked | `G_CHECKED` |
-| FR-2.3 | `no_false_alarm` | A move that finished or never began asks nothing | none of its own |
-| FR-3.1 | `no_second_move`, `question_keeps_lock` | No new move while the question waits, and the question comes back | `G_BLOCK` for the first; none of its own for the second |
-
-**Commands**
-
-- `npm run test:formal:srs36` (part of `npm run test:all`): typecheck and `all_inv`, 20,000 random traces of 30 steps.
-- `npm run test:formal:srs36:mutants`: each guard off must break its invariant, and four witnesses must be reached (a question about damage, Continue, Ignore, a lock removed without a question).
-
-**Result, 31 December 2026, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps (seed `0x7846866dda1d7b04`). Mutants: 0 problems; 5 of 5 broke their invariant and 4 of 4 witnesses were reached (seed `0x36`). A bounded random check is evidence, not proof. The model does not show that the code does the same: AC-1 asks for a test that follows it on the real code.
+**Result, 1 January 2027, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps (seed `0xbdf9aeb055311cc4`). Mutants: 0 problems; 5 of 5 broke their invariant and 5 of 5 witnesses were reached (seed `0x36`). A bounded random check is evidence, not proof. The model does not show that the code does the same: AC-1 asks for a test that follows it on the real code, `src/stores/__tests__/moveLock.model.test.js` (seeded walks, 300 by default, 3,000 run with `MODEL_RUNS=3000`, no failure).
 
 **Not covered by the model**
 

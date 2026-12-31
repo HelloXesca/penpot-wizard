@@ -43,6 +43,7 @@ let waiting = []; // rolled back units whose copy could not be removed yet
 let retry = Promise.resolve(); // one round of removals at a time
 let retryTimer = null;
 let found = null; // SRS-36 FR-2: a lock that asks for something: { action, fileId, lock, verdicts, summary }
+let keptRun = null; // the run whose locks stayed for copies that wait after a rollback
 let browserRun = null; // the lock of the run that goes on, as this browser stores it: { fileId, lock, rest }
 
 const dispatch = (event) => $dsMove.set(runReducer($dsMove.get(), event));
@@ -229,12 +230,13 @@ async function createBoard(runId, { pageId, name }) {
 }
 
 // SRS-36 FR-1.1: the browser's lock follows the run, unit by unit
-function markBrowser(id, st, copy) {
+function markBrowser(id, st, extra) {
   if (!browserRun) return;
   const { fileId, lock, rest } = browserRun;
   Object.assign(lock, { at: Date.now() });
   const unit = lock.units.find((u) => u.id === id);
-  if (unit) Object.assign(unit, { st }, copy && { copy });
+  // only what is known: an id that is not there yet keeps the one that is
+  if (unit) Object.assign(unit, { st }, Object.fromEntries(Object.entries(extra ?? {}).filter(([, v]) => v)));
   writeBrowserLock(fileId, lock, rest);
 }
 
@@ -248,15 +250,16 @@ function forgetLock(fileId, run) {
 async function moveOne(runId, unit, homeId, arrived) {
   const mates = [...held.filter((u) => u.top.id === homeId), ...arrived.filter((u) => u.homeId === homeId)]
     .filter((u) => sameFamily(u.family, unit.family)).map((u) => u.id);
-  markBrowser(unit.id, 'moving');
+  markBrowser(unit.id, 'moving', { h: homeId });
   const res = await send(T.MOVE_UNIT, {
     runId,
     target: { id: unit.id, type: 'layer' },
     expects: { ...unit.state, homeId, mates, copyId: unit.copyId },
   });
-  const { reason, fixed, failed, unknown, bound, copyId } = res.payload ?? {};
-  // a lost answer says nothing: the unit stays as being moved
-  if (fixed?.length) markBrowser(unit.id, 'checked', copyId);
+  const { reason, fixed, failed, unknown, later, bound, copyId } = res.payload ?? {};
+  // a lost answer says nothing: the unit stays as being moved, as one that is checked later
+  if (fixed?.length) markBrowser(unit.id, 'checked', { copy: copyId });
+  else if (later?.length) markBrowser(unit.id, 'moving', { copy: copyId });
   else if (!unknown?.length && reason !== 'lost' && !res.payload?.outcomeUnknown) markBrowser(unit.id, 'todo');
   // a unit that could not be put back says so, whatever else stopped the run
   if (unknown?.length) dispatch({ type: 'unit-stuck' });
@@ -268,6 +271,7 @@ async function moveOne(runId, unit, homeId, arrived) {
       pageId: unit.from.pageId, screen: unit.from.topName, at: Date.now(),
     });
   } else if (failed?.length) dispatch({ type: 'unit-failed' });
+  else if (later?.length) dispatch({ type: 'unit-later' });
   else if (bound) dispatch({ type: 'unit-bound' });
   else if (res.success && !reason) dispatch({ type: 'unit-skipped' });
   if (reason === 'turn') dispatch({ type: 'turn' });
@@ -330,7 +334,7 @@ const refused = (reason) => ({ kind: 'refused', text: MOVE_TEXTS.refused[reason]
 
 /** FR-3.2: the interrupted units are set right first, each on its page. The first that fails ends the run. */
 async function mendUnits(runId, mends) {
-  for (const { id, missing, name, screen, pageId } of mends) {
+  for (const { id, extra, missing, name, screen, pageId } of mends) {
     if (!stateIs('running')) return;
     if (!await openPage(pageId)) {
       dispatch({ type: 'page-changed' });
@@ -341,7 +345,7 @@ async function mendUnits(runId, mends) {
       dispatch({ type: 'stop' });
       return;
     }
-    markBrowser(id, missing ? 'checked' : 'todo', res.payload.copyId);
+    markBrowser(id, extra ? 'todo' : 'checked', { copy: res.payload.copyId });
     if (missing) dispatch({ type: 'mended', name, screen });
   }
 }
@@ -410,6 +414,7 @@ async function runApproved(plan, resume) {
       // a rolled back unit that still has two copies keeps the locks
       const res = await send(T.MOVE_END, { runId, keep: !!waiting.length });
       if (res.payload?.cleared && browserRun) forgetLock(browserRun.fileId, runId);
+      keptRun = waiting.length ? runId : null;
       browserRun = null;
       release?.();
     }
@@ -443,7 +448,8 @@ export async function startRun({ resume } = {}) {
   }
   if (!ran) return;
   if (rolled) await checkMoved();
-  await judgeLocks();
+  // a copy that waits is said first; the locks are judged when it is gone
+  if (!waiting.length) await judgeLocks();
 }
 
 const noticed = (notice) => patch({ notice });
@@ -462,34 +468,77 @@ async function settleLocks(fileId, run) {
   dropQuestion();
 }
 
-/** SRS-36 FR-2: true when a message waits, and no new plan or run may start. */
-async function judgeLocks() {
-  if (!relocationBuilt()) return false;
-  try {
-    let read = await ask(T.READ_DS, { part: 'lock' });
-    const browser = readBrowserLock(read.fileId);
-    const picked = pickLock(read.file, browser);
-    if (!picked) {
-      if (read.stale) await send(T.MOVE_END, { clear: true });
-      dropQuestion();
-      return false;
-    }
-    // the design is read for the units of the lock that counts
-    if (picked.run !== read.file?.run) read = await ask(T.READ_DS, { part: 'lock', lock: picked });
-    const { fileId, session } = read;
-    const judged = judgeLock({
-      file: read.file, browser, ended: endedRuns(), session, now: Date.now(), live: await tabLive(fileId),
-    }, read.reads);
-    if (judged.action === 'clear') {
-      await settleLocks(fileId, judged.lock.run);
-      return false;
-    }
-    found = { ...judged, fileId };
-    noticed(judged.action === 'other' ? { kind: 'other', text: MOVE_TEXTS.someoneElse } : question());
-    return true;
-  } catch {
+/** Reads the locks and the design, and does what they ask. True when a message waits. */
+async function judgeOnce() {
+  let read = await ask(T.READ_DS, { part: 'lock' });
+  const browser = readBrowserLock(read.fileId);
+  const picked = pickLock(read.file, browser);
+  if (!picked) {
+    if (read.stale) await send(T.MOVE_END, { clear: true });
+    dropQuestion();
     return false;
   }
+  // the design is read for the units of the lock that counts
+  if (picked.run !== read.file?.run) read = await ask(T.READ_DS, { part: 'lock', lock: picked });
+  const { fileId, session } = read;
+  const judged = judgeLock({
+    file: read.file, browser, ended: endedRuns(), session, now: Date.now(), live: await tabLive(fileId),
+  }, read.reads);
+  if (judged.action === 'clear') {
+    await settleLocks(fileId, judged.lock.run);
+    return false;
+  }
+  found = { ...judged, fileId };
+  noticed(judged.action === 'other' ? { kind: 'other', text: MOVE_TEXTS.someoneElse } : question());
+  return true;
+}
+
+/**
+ * SRS-36 FR-2: true when a message waits, and no new plan or run may start. A read that fails a few times says so and
+ * holds everything back too: what it cannot see may be half done.
+ */
+async function judgeLocks() {
+  if (!relocationBuilt()) return false;
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await judgeOnce();
+    } catch {
+      if (tries === CHECK_TRIES) {
+        found = null;
+        noticed({ kind: 'other', text: MOVE_TEXTS.lockUnread });
+        return true;
+      }
+      await pause();
+    }
+  }
+}
+
+const shownAs = () => found && JSON.stringify([found.lock.run, found.summary]);
+
+/**
+ * True when the question still stands as the user read it: it is judged again first, and when the run or what is wrong
+ * differs, the new question is shown and nothing is done.
+ */
+async function stillAsked() {
+  await ended;
+  const shown = shownAs();
+  if ($dsMove.get().notice?.kind !== 'interrupted' || !shown) return false;
+  return await judgeLocks() && found?.action === 'ask' && shownAs() === shown;
+}
+
+/**
+ * FR-4.5: the page of a unit in progress is open again: the plugin has Penpot lay it out, without a click, and reads
+ * the design anew. What is still wrong asks.
+ */
+async function pageBack(pageId) {
+  await ended;
+  if (!await judgeLocks() || found?.action !== 'ask') return;
+  const unit = found.lock.units.find((u) => u.st === 'moving' && u.pg === pageId);
+  if (!unit) return;
+  const { fileId, lock } = found;
+  const res = await send(T.MOVE_MEND, { runId: lock.run, id: unit.id, only: 'layout' });
+  if (res.payload?.cleared) forgetLock(fileId, lock.run);
+  await judgeLocks();
 }
 
 /** FR-2.1: when the plugin opens, and for another file. */
@@ -503,8 +552,7 @@ export async function checkLock() {
  * places are set right and the rest is moved. A unit that changed since the first approval is left out and named.
  */
 export async function continueMove() {
-  await ended;
-  if ($dsMove.get().notice?.kind !== 'interrupted' || !await judgeLocks() || found?.action !== 'ask') return;
+  if (!await stillAsked()) return;
   const { lock, verdicts, summary } = found;
   const half = lock.units.filter((u) => verdicts[u.id].state === 'half');
   const todo = lock.units.filter((u) => verdicts[u.id].state === 'untouched' || verdicts[u.id].faults.includes('extra'));
@@ -518,13 +566,15 @@ export async function continueMove() {
   const changed = [];
   const of = (id) => todo.find((u) => u.id === id);
   const units = plan.units.map((u) => {
-    const on = sameAsApproved(of(u.id), u.state);
+    // the home of the approval: of the unit, or the board the run made for those before it
+    const on = sameAsApproved(of(u.id), u.state, u.to.boardId, of(u.id).h ?? lock.units.find((x) => x.h)?.h);
     if (!on) changed.push(u.name);
     return { ...u, on };
   });
   changed.push(...plan.left.filter((u) => of(u.id)).map((u) => u.name));
   const mends = half.map((u) => ({
-    id: u.id, pageId: u.pg, missing: verdicts[u.id].faults.includes('missing'), ...summary.faults.find((f) => f.id === u.id),
+    id: u.id, pageId: u.pg, extra: verdicts[u.id].faults.includes('extra'), missing: verdicts[u.id].faults.includes('missing'),
+    ...summary.faults.find((f) => f.id === u.id),
   }));
   if (!mends.length && !chosen({ units }).length) {
     dispatch({ type: 'new-plan' });
@@ -549,17 +599,15 @@ export async function continueMove() {
 
 /** FR-3.3: changes nothing in the design and removes both locks. */
 export async function ignoreMove() {
-  await ended;
-  if ($dsMove.get().notice?.kind !== 'interrupted' || !found) return;
+  if (!await stillAsked()) return;
   await settleLocks(found.fileId, found.lock.run);
 }
 
 /** FR-3.4: the version from before the move. The view asks first. */
 export async function goBack() {
-  await ended;
-  if ($dsMove.get().notice?.kind !== 'interrupted' || !found) return;
+  if (!await stillAsked()) return;
   const { fileId, lock } = found;
-  const res = await send(T.RESTORE_VERSION, { createdAt: lock.ver.createdAt, label: lock.ver.label });
+  const res = await send(T.RESTORE_VERSION, { createdAt: lock.ver.createdAt, label: lock.ver.label, wait: true });
   if (!res.success) {
     noticed(question(MOVE_TEXTS.restoreFailed));
     return;
@@ -581,7 +629,7 @@ export async function restoreVersion() {
   await ended;
   const { version } = $dsMove.get();
   if (!version || stateIs('running')) return;
-  const res = await send(T.RESTORE_VERSION, { createdAt: version.createdAt, label: version.label });
+  const res = await send(T.RESTORE_VERSION, { createdAt: version.createdAt, label: version.label, wait: true });
   if (res.success) {
     dispatch({ type: 'new-plan' });
     noticed({ kind: 'restored', text: MOVE_TEXTS.restored });
@@ -613,7 +661,23 @@ async function backAll(open) {
   if (waiting.length) {
     noticed({ kind: 'rollback', text: MOVE_TEXTS.rollbackPending(waiting[0].name) });
     retryTimer = setTimeout(retryBacks, RETRY_MS);
-  } else if ($dsMove.get().notice?.kind === 'rollback') noticed(null);
+    return;
+  }
+  if ($dsMove.get().notice?.kind === 'rollback') noticed(null);
+  if (!locked) await closePutBack();
+}
+
+/** A run whose rolled back units are all back has said what happened: its locks go, unless something is still wrong. */
+async function closePutBack() {
+  const run = keptRun;
+  if (!run) return;
+  keptRun = null;
+  const { notice } = $dsMove.get();
+  if (await judgeLocks() && found?.lock.run === run && !found.summary.faults.length) {
+    await settleLocks(found.fileId, run);
+  }
+  // what the run said stays, unless it was a question that is no more
+  if (!found && !['interrupted', 'other'].includes(notice?.kind)) noticed(notice);
 }
 
 /** Removes the copies of rolled back units; what the plugin refuses now is tried again. */
@@ -683,8 +747,8 @@ function onMessage(event) {
   if (type === PluginMessageType.PAGE_CHANGE) {
     onPageChange(payload?.pageId);
     retryBacks();
-    // the page of a unit in progress may be open again (FR-4.5)
-    if (found && !locked) judgeLocks();
+    // the page of a unit in progress may be open again, also during the run that left it
+    if (locked ? active?.userMoved : found) pageBack(payload?.pageId);
   }
   else if (type !== PluginMessageType.FILE_CHANGE) return;
   else if (payload?.event === 'contentrollback') onRollback();
@@ -703,6 +767,7 @@ function forgetRun() {
   moved = [];
   waiting = [];
   rolled = false;
+  keptRun = null;
   retry = Promise.resolve();
   clearTimeout(retryTimer);
 }

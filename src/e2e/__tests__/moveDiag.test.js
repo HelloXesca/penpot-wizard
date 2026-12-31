@@ -19,7 +19,7 @@ const message = (data) => window.dispatchEvent(new MessageEvent('message', { dat
 const entry = (payload) => message({ type: 'E2E_MOVE_LOG', payload })
 
 function file(name = 'E2E diag') {
-  const fake = createFakePenpot10()
+  const fake = createFakePenpot10({ realGrid: true })
   Object.defineProperty(fake.penpot.currentFile, 'name', { get: () => name })
   // the plugin's messages reach the panel's window
   fake.penpot.ui.sendMessage = message
@@ -95,7 +95,8 @@ describe('SRS-25 section 7.3: the log in the panel', () => {
     expect(out.rounds.map((r) => r.units.length)).toEqual([1, 9])
     expect(out.rounds.flatMap((r) => r.units).map((u) => u.outcome)).toEqual(Array(10).fill('fixed'))
     expect(out.log[0]).toMatchObject({ at: 'before', name: 'Badge / New' })
-    expect(out.log.filter((e) => e.at === 'wait')).toHaveLength(20)
+    // two waits a unit, and one more for each of the three in a grid
+    expect(out.log.filter((e) => e.at === 'wait')).toHaveLength(23)
     expect(out.full).toBe(false)
   })
 

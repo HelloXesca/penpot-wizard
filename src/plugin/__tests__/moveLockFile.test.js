@@ -31,7 +31,7 @@ describe('SRS-36 the lock of the file', () => {
   it('keeps the places of the layers in a second key, written once, with the rows and columns of a grid', () => {
     const s = scene()
     expect(JSON.parse(stored(s, 'ds.move'))).not.toHaveProperty('rest')
-    expect(readLock(s.f.penpot).rest[s.screenId]).toEqual({ g: [2, 2], kids: [[s.unit, 0, 0, 120, 40]] })
+    expect(readLock(s.f.penpot).rest[s.screenId]).toEqual({ g: [2, 2], kids: [[s.unit, 300, 0, 120, 40]] })
     s.f.calls.length = 0
     mark(s.f.penpot, s.unit, 'moving', { copy: 'k' })
     expect(s.f.calls).toEqual(['file.setSharedPluginData'])

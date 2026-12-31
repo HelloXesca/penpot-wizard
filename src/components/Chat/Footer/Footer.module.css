@@ -248,6 +248,16 @@
   position: absolute;
 }
 
+/* read by a screen reader, shown by the message beside it */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .skillNotice {
   display: flex;
   flex-wrap: wrap;

@@ -47,22 +47,23 @@ describe('MoveNotice', () => {
     copyMissing(s)
     await render()
     await check()
-    expect(said('status')).toContain(MISSING)
+    expect(document.body.textContent).toContain(MISSING)
     const described = document.getElementById(button('Ignore').getAttribute('aria-describedby'))
     expect(described.textContent).toBe('Button / A stays missing in Checkout.')
     expect(button('Continue').getAttribute('aria-describedby')).toBeNull()
   })
 
-  it('SRS-36 NFR-3: one status region says it once, it takes no focus, and the answers are buttons in reading order', async () => {
+  it('SRS-36 NFR-3: with both places on screen one status region says it, without buttons; no focus is taken', async () => {
     const s = file()
     halfDone(s)
     const box = document.body.appendChild(document.createElement('textarea'))
     box.focus()
-    await render(<MoveNotice next={() => box} />)
+    await render(<><MoveNotice next={() => box} /><MoveNotice inPanel next={() => box} /></>)
     await check()
     expect(document.activeElement).toBe(box)
     expect(qa('[role="status"]').filter((n) => n.textContent.includes('interrupted'))).toHaveLength(1)
-    expect(qa('[role="status"] button').map((b) => b.textContent)).toEqual(['Continue', 'Ignore', GO_BACK, 'Close'])
+    expect(qa('[role="status"] button')).toEqual([])
+    expect(qa('button').map((b) => b.textContent)).toEqual(['Continue', 'Ignore', GO_BACK, 'Close', 'Continue', 'Ignore', GO_BACK, 'Close'])
     box.remove()
   })
 

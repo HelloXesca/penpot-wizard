@@ -18,7 +18,7 @@ import { waitForLayout, savedByPenpot } from './layoutWait';
 import { parseLock } from '../utils/moveLock';
 import { buildLock, writeLock } from './moveLockFile';
 import { configureMoveLog, row } from './moveLog';
-import { configureMoveTry, KICKS, moveTryNotes } from './moveTry';
+import { KICKS } from './moveTry';
 
 export const TRIALS_PROBE = 'E2E_TRIALS';
 export const RECORD_KEY = 'e2e-trials-record';
@@ -708,14 +708,6 @@ function moveScreen({ id, name }, pp) {
   });
 }
 
-/** The variant of the next moves. Replies what the one before it noted. */
-function moveTry({ v }, pp, now, pause, timers) {
-  testFileOnly(pp);
-  const units = moveTryNotes();
-  configureMoveTry({ v, now, setTimeout: timers.setTimeout });
-  return ok({ units });
-}
-
 /** One kick on one of the two boards after a fault; `child` is the main in the home or the copy in the screen. */
 function kickBoard(kick, parent, child, isHome, box) {
   if (kick === 'same') {
@@ -826,7 +818,6 @@ async function moveSave({ n = 5 }, pp, now) {
 
 const OPS = {
   'ds-move-screen': moveScreen,
-  'ds-move-try': moveTry,
   'ds-move-kick': moveKick,
   'ds-move-save': moveSave,
   'ds-move-log': moveLog,

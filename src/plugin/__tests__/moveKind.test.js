@@ -1,18 +1,20 @@
 // SRS-25 FR-5.3 to FR-5.8, FR-5.16: one unit moved through runCheckedWrites.
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { runCheckedWrites } from '../checkedWrite.js'
-import { moveUnit } from '../moveKind.js'
+import { moveUnit, unplaced } from '../moveKind.js'
+import { readLock } from '../moveLockFile.js'
 import { moveFile } from './moveFixtures.js'
 import { copiesOf, handleReadDs } from '../dsReads.js'
 
 afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks() })
 
-const run = (s, id, { expects = s.expectsOf(id), errors = new Set(), guard, wait = async () => {} } = {}) => {
+// each wait lays the file out, as Penpot does, before `wait` of the test says what else happens
+const run = (s, id, { expects = s.expectsOf(id), errors = new Set(), guard, wait } = {}) => {
   const calls = s.f.calls.length
   const lock = s.lockFor([id]).units[0]
   // the lock is written by MOVE_BEGIN, not by the kind
   s.f.calls.length = calls
-  return runCheckedWrites(s.f.penpot, moveUnit, { targets: [{ id, type: 'layer' }], expects: [expects], args: { errors, lock } }, { wait, guard })
+  return runCheckedWrites(s.f.penpot, moveUnit, { targets: [{ id, type: 'layer' }], expects: [expects], args: { errors, lock } }, { wait: async () => { s.f.layout(); return wait?.() }, guard })
 }
 
 const copiesIn = (s, parentId, componentId) => s.kids(parentId)
@@ -30,6 +32,7 @@ function scene(kind = 'plain', options) {
   if (kind === 'grid') {
     for (const [id, row, column] of [[before, 1, 1], [unit, 1, 2], [after, 2, 1]]) s.f.record(id).layoutCell = { row, column, rowSpan: 1, columnSpan: 1 }
   }
+  s.f.layout()
   return { ...s, screenId: screen, unit, before, after, component: s.componentOf(unit) }
 }
 const snapshot = (s) => JSON.stringify([s.screenId, s.home].map((p) => s.kids(p).map((k) => {
@@ -222,13 +225,17 @@ describe('SRS-25 moving one unit', () => {
     expect(moveUnit.wrote.constructor.name).toBe('Function')
   })
 
-  it('FR-5.7: the id of the copy is read before it is removed', async () => {
+  it('FR-5.7: the id of the copy is kept when the copy is removed', async () => {
     const s = scene()
+    const lock = s.lockFor([s.unit]).units[0]
+    const args = { errors: new Set(), lock }
     const made = {}
-    moveUnit.write({ id: s.unit }, s.f.penpot, {}, s.expectsOf(s.unit), made)
+    moveUnit.write({ id: s.unit }, s.f.penpot, args, s.expectsOf(s.unit), made)
     const id = made.copyId
     expect(id).toBeTruthy()
-    expect(moveUnit.restore({ id: s.unit }, s.f.penpot, null, made)).toBe(true)
+    expect(moveUnit.settle({ id: s.unit }, s.f.penpot, args, s.expectsOf(s.unit), made, false)).toBe('again')
+    s.f.layout()
+    expect(moveUnit.settle({ id: s.unit }, s.f.penpot, args, s.expectsOf(s.unit), made, false)).toBe('skipped')
     expect(made.copyId).toBe(id)
     expect(s.shape(id)).toBeUndefined()
   })
@@ -321,14 +328,13 @@ describe('SRS-25 moving one unit', () => {
     expect(out.fixed).toEqual([s.unit])
   })
 
-  it('AC-13 (FR-5.16): a grid unit that cannot come back gets a new copy in its cell, and the record names it', async () => {
+  it('SRS-36 FR-4.6: a grid unit that cannot come back leaves the hole, and the lock says so', async () => {
     const s = scene('grid')
     s.f.control.ignore = (name, id) => name === 'appendChild' && id === s.unit && s.shape(s.unit).parent.id === s.home
     const out = await run(s, s.unit, { guard: () => 'turn' })
     expect(out.unknown).toEqual([s.unit])
-    const [copy] = copiesIn(s, s.screenId, s.component.id)
-    expect(s.shape(copy).layoutCell).toMatchObject({ row: 1, column: 2 })
-    expect(JSON.parse(s.record()).copy).toBe(copy)
+    expect(copiesIn(s, s.screenId, s.component.id)).toEqual([])
+    expect(JSON.parse(s.record())).toMatchObject({ st: 'moving' })
   })
 
   it('AC-13: a unit that does not read back as it was keeps its record', async () => {
@@ -365,7 +371,8 @@ describe('SRS-25 moving one unit', () => {
       guard: () => 'page',
       wait: async () => { bad.f.setActivePage(bad.p2.id); bad.f.record(bad.unit).width = 999 },
     })
-    expect(other.unknown).toEqual([bad.unit])
+    // nothing can be written on a page that is not open: it is checked when the page is back
+    expect(other.later).toEqual([bad.unit])
     expect(bad.record()).not.toBeNull()
   })
 
@@ -402,5 +409,123 @@ describe('SRS-25 moving one unit', () => {
     const out = await run(s, s.unit, { wait: async () => { s.f.record(held).x = 1100 } })
     expect(out).toMatchObject({ unknown: [s.unit], why: { [s.unit]: 'board' } })
     expect(s.record()).not.toBeNull()
+  })
+})
+
+describe('SRS-36 FR-4: the steps of a move', () => {
+  // the calls of one move without the lock writes, with a mark at each layout; `during(n)` acts after the nth one
+  const traced = async (s, { during, ...options } = {}) => {
+    const locks = []
+    let n = 0
+    s.f.calls.length = 0
+    const out = await run(s, s.unit, { ...options, wait: () => {
+      n += 1
+      s.f.calls.push('wait')
+      const { st, copy } = readLock(s.f.penpot).units[0]
+      locks.push([st, !!copy])
+      return during?.(n)
+    } })
+    return { out, locks, calls: s.f.calls.filter((c) => c !== 'file.setSharedPluginData' && c !== 'file.validate') }
+  }
+  const lockUnit = (s) => readLock(s.f.penpot).units[0]
+
+  it('SRS-36 FR-4.6: in a grid the main leaves, the layout runs, then the copy takes the free cell', async () => {
+    const s = scene('grid')
+    const { out, locks, calls } = await traced(s)
+    expect(out.fixed).toEqual([s.unit])
+    const first = calls.indexOf('wait')
+    expect(calls.slice(0, first)).not.toContain('component.instance')
+    expect(calls.slice(first + 1, calls.indexOf('wait', first + 1))).toEqual(expect.arrayContaining(['component.instance', 'grid.appendChild']))
+    expect(calls.filter((c) => c === 'wait')).toHaveLength(3)
+    expect(locks).toEqual([['moving', false], ['moving', true], ['checked', true]])
+  })
+
+  it.each([
+    ['plain', ['component.instance', 'shape.appendChild', 'set:x', 'set:y', 'set:name', 'set:constraintsHorizontal', 'set:constraintsVertical', 'shape.appendChild', 'wait', 'wait']],
+    ['flex', ['component.instance', 'shape.appendChild', 'set:name', 'set:constraintsHorizontal', 'set:constraintsVertical', 'shape.appendChild', 'wait', 'wait']],
+  ])('SRS-36 FR-4.6: out of a %s screen the calls are those of the move in one step', async (kind, expected) => {
+    const { calls } = await traced(scene(kind))
+    expect(calls).toEqual(expected)
+  })
+
+  it('SRS-36 FR-4.3: copy and main in one step push a neighbour of a grid, and the check says so', async () => {
+    const s = scene('grid')
+    s.f.calls.length = 0
+    const lock = s.lockFor([s.unit]).units[0]
+    let n = 0
+    // no layout between the two steps
+    const out = await runCheckedWrites(s.f.penpot, moveUnit, { targets: [{ id: s.unit, type: 'layer' }], expects: [s.expectsOf(s.unit)], args: { errors: new Set(), lock } }, { wait: async () => { if (n++) s.f.layout() } })
+    expect(out.why).toEqual({ [s.unit]: `rest ${s.after}` })
+    expect(out.fixed).toEqual([])
+  })
+
+  it('SRS-36 FR-4.6: a grid unit is put back in two steps, and a full grid gets no third column', async () => {
+    const s = scene('grid')
+    const other = s.inside(s.screenId, 'rect', { name: 'fourth' })
+    s.f.record(other).layoutCell = { row: 2, column: 2, rowSpan: 1, columnSpan: 1 }
+    s.f.layout()
+    const { out, calls } = await traced(s, { during: (n) => { if (n === 2) s.f.record(s.unit).width = 560 } })
+    expect(out).toMatchObject({ failed: [s.unit], why: { [s.unit]: 'size' } })
+    const after = calls.slice(calls.indexOf('shape.remove'))
+    expect(after.indexOf('wait')).toBeLessThan(after.indexOf('grid.appendChild'))
+    expect(s.shape(s.screenId).grid.columns).toHaveLength(2)
+    expect(s.shape(s.unit).parent.id).toBe(s.screenId)
+    expect(lockUnit(s)).toMatchObject({ st: 'todo' })
+    expect(copiesIn(s, s.screenId, s.component.id)).toEqual([])
+  })
+
+  it('SRS-36 FR-4.6: a turn that begins between the two steps places no copy and brings the main back', async () => {
+    const s = scene('grid')
+    const was = snapshot(s)
+    const { out, calls } = await traced(s, { guard: () => 'turn' })
+    expect(out).toMatchObject({ skipped: [s.unit], reason: 'turn' })
+    expect(calls).not.toContain('component.instance')
+    expect([snapshot(s), lockUnit(s).st]).toEqual([was, 'todo'])
+  })
+
+  it('SRS-36 FR-4.5: another page between the two steps writes nothing more, and the lock says moving with no copy', async () => {
+    const s = scene('grid')
+    const { out, calls } = await traced(s, { during: (n) => { if (n === 1) s.f.setActivePage(s.p2.id) } })
+    expect(out.later).toEqual([s.unit])
+    expect(calls.slice(calls.indexOf('wait') + 1)).toEqual(['wait'])
+    expect(lockUnit(s)).toMatchObject({ st: 'moving', copy: null })
+  })
+
+  it('SRS-36 FR-4.5: another page after the second step counts a unit that reads as right', async () => {
+    const s = scene('grid')
+    const { out } = await traced(s, { during: (n) => { if (n === 2) s.f.setActivePage(s.p2.id) } })
+    expect(out.fixed).toEqual([s.unit])
+    expect(lockUnit(s).st).toBe('checked')
+  })
+
+  it.each([
+    ['rest', 'plain', (s) => { s.f.record(s.before).x += 40 }],
+    ['outside', 'plain', (s) => { s.f.record(s.unit).x -= 5000 }],
+    ['tracks', 'grid', (s) => { s.f.record(s.screenId).grid.columns.push({ type: 'flex', value: 1 }) }],
+  ])('SRS-36 FR-4.3: what the check finds off (%s) fails the unit', async (why, kind, change) => {
+    const s = scene(kind)
+    const last = kind === 'grid' ? 2 : 1
+    const { out } = await traced(s, { during: (n) => { if (n === last) change(s) } })
+    expect(out.why[s.unit].split(' ')[0]).toBe(why)
+    expect(out.fixed).toEqual([])
+  })
+
+  it.each([1, 2])('SRS-36 FR-4.4: a layout that does not come in time (wait %i) fails the unit', async (wait) => {
+    const s = scene('grid')
+    const { out } = await traced(s, { during: (n) => (n === wait ? 'timeout' : 'ok') })
+    expect(out).toMatchObject({ failed: [s.unit], why: { [s.unit]: 'timeout' } })
+    expect(s.shape(s.unit).parent.id).toBe(s.screenId)
+  })
+
+  it('SRS-36 FR-4.3: beside a variant set that left, a layer may stand elsewhere but not change size', () => {
+    const s = scene()
+    const lock = s.lockFor([s.unit])
+    const parent = s.shape(s.screenId)
+    const rest = lock.rest[s.screenId]
+    s.f.record(s.before).x += 40
+    expect(unplaced(parent, rest, new Map(), false)).toBe(`rest ${s.before}`)
+    expect(unplaced(parent, rest, new Map(), true)).toBeNull()
+    s.f.record(s.before).width += 40
+    expect(unplaced(parent, rest, new Map(), true)).toBe(`rest ${s.before}`)
   })
 })

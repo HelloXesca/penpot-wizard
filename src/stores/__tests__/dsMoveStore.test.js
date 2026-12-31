@@ -528,6 +528,174 @@ describe('dsMoveStore: the locks and the question (SRS-36)', () => {
     expect(locks(s)).toEqual([null, null])
   })
 
+  it('finding 2: a copy the user added of a component not moved yet is not taken for the run\'s', async () => {
+    const s = scene(['Button / A', 'Button / B'])
+    const lock = s.lockFor(s.units)
+    lock.units[0].st = 'checked'
+    s.shape(s.home).appendChild(s.shape(s.units[0]))
+    s.shape(s.screenId).appendChild(s.componentOf(s.units[0]).instance())
+    writeLock(s.f.penpot, lock)
+    const mine = s.componentOf(s.units[1]).instance()
+    s.shape(s.screenId).appendChild(mine)
+    await s.f.penpot.waitForLayoutUpdate()
+    await checkLock()
+    expect(state().notice.text).not.toContain('extra copy')
+    await continueMove()
+    expect(s.kids(s.screenId)).toContain(mine.id)
+  })
+
+  it.each([['Ignore', ignoreMove], ['Continue', continueMove], ['Go back', goBack]])('finding 3: %s on a question that no longer stands does nothing', async (_name, answer) => {
+    const s = scene()
+    halfDone(s)
+    await checkLock()
+    // meanwhile a colleague has a move of their own under way
+    const other = s.lockFor([s.units[1]], 'move-9999')
+    other.units[0].st = 'moving'
+    writeLock(s.f.penpot, { ...other, by: 'them' })
+    calls = []
+    await answer()
+    expect(moves()).toEqual([])
+    expect(sent(T.RESTORE_VERSION)).toEqual([])
+    expect(readLock(s.f.penpot).run).toBe('move-9999')
+    expect(state().notice.kind).toBe('other')
+    // nor does the plugin clear a lock that is not the one named
+    await dispatchClientQuery(T.MOVE_END, { runId: 'move-1', clear: true, fromPanel: true })
+    expect(readLock(s.f.penpot).run).toBe('move-9999')
+  })
+
+  it('finding 6: the browser lock keeps the home of a unit that moves', async () => {
+    const s = await planned()
+    let during
+    hook = async (type, _payload, reply) => {
+      // as when the run itself makes the board: the lock starts without it
+      if (type === T.MOVE_BEGIN) reply.payload.lock.units.forEach((u) => { u.h = null })
+      if (type === T.MOVE_UNIT) during ??= readBrowserLock(s.f.penpot.currentFile.id).units[0].h
+    }
+    await run()
+    expect(during).toBe(s.home)
+  })
+
+  it('finding 7: Continue does not move into a home that was not approved', async () => {
+    const s = scene(['Button / A', 'Button / B'])
+    const lock = s.lockFor(s.units)
+    lock.units[0].st = 'checked'
+    s.shape(s.home).appendChild(s.shape(s.units[0]))
+    s.shape(s.screenId).appendChild(s.componentOf(s.units[0]).instance())
+    writeLock(s.f.penpot, lock)
+    await s.f.penpot.waitForLayoutUpdate()
+    const other = s.board('OTHER', { x: 5000, y: 5000, width: 900, height: 900 })
+    s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', JSON.stringify({ v: 1, home: { pageId: s.p1.id, boardId: other } }))
+    await checkLock()
+    await continueMove()
+    expect(sent(T.MOVE_UNIT)).toEqual([])
+    expect(s.shape(s.units[1]).parent.id).toBe(s.screenId)
+    expect(state()).toMatchObject({ state: 'planned', approvedId: null })
+  })
+
+  it('finding 8: a restore that fails keeps the locks and is not called done', async () => {
+    const s = await copyMissing(['Button / A'])
+    const version = { label: 'v', createdAt: new Date(5), createdBy: null, isAutosave: false, restore: () => Promise.reject(new Error('no')) }
+    s.f.penpot.currentFile.findVersions = async () => [version]
+    writeLock(s.f.penpot, { ...readLock(s.f.penpot), ver: { createdAt: new Date(5).toISOString(), label: 'v' } })
+    await checkLock()
+    await goBack()
+    expect(state().notice).toMatchObject({ kind: 'interrupted', why: "The version could not be restored. Restore it in Penpot's version history." })
+    expect(endedRuns()).toEqual([])
+    expect(await checkLock()).toBe(true)
+  })
+
+  it('finding 9: a read that keeps failing says so and starts nothing; one that fails once is tried again', async () => {
+    const s = await copyMissing(['Button / A'])
+    let fail = 1
+    hook = async (type, payload) => { if (type === T.READ_DS && payload.part === 'lock' && fail-- > 0) throw new Error('x') }
+    expect(await checkLock()).toBe(true)
+    expect(state().notice.kind).toBe('interrupted')
+    closeNotice()
+    fail = 99
+    expect(await checkLock()).toBe(true)
+    expect(state().notice).toEqual({ kind: 'other', text: "The plugin couldn't check for an interrupted move, so it starts nothing." })
+    expect(await makePlan()).toBeNull()
+    expect(moves()).toEqual([])
+    expect(readLock(s.f.penpot)).not.toBeNull()
+  })
+
+  it('finding 10: a run that Penpot took back leaves no lock and no question once its copies are gone', async () => {
+    const s = scene()
+    let refusing = true
+    hook = async (type, payload, reply) => {
+      if (type === T.MOVE_BACK && refusing) Object.assign(reply, { success: false, payload: { reason: 'x' } })
+      if (type === T.MOVE_UNIT && payload.target.id === s.units[1]) await rollBack(s, s.units[0])
+    }
+    const real = dispatchClientQuery
+    __setDsMoveTransport(async (type, payload) => {
+      if (type === T.MOVE_BACK && refusing) return { success: false, payload: { reason: 'x' } }
+      calls.push({ type, payload })
+      const reply = await real(type, payload)
+      await hook(type, payload, reply)
+      return reply
+    })
+    await makePlan()
+    await run()
+    expect(readLock(s.f.penpot)).not.toBeNull()
+    refusing = false
+    await vi.waitFor(() => expect(locks(s)).toEqual([null, null]), { timeout: 5000 })
+    expect(state().notice?.kind).not.toBe('interrupted')
+  }, 10000)
+
+  /** Two mains in a grid screen; the user opens the other page at the layout after the step `at`. */
+  async function leftDuring(kind, at) {
+    const s = scene()
+    const screenId = kind === 'grid' ? s.screen('grid') : s.screenId
+    const units = kind === 'grid' ? ['Grid / A', 'Grid / B'].map((n) => s.main(screenId, n)) : s.units
+    if (kind === 'grid') units.forEach((id, i) => Object.assign(s.shape(id).layoutCell, { row: 1, column: i + 1 }))
+    s.f.layout()
+    await makePlan()
+    if (kind === 'grid') s.units.forEach(toggleUnit)
+    const real = s.f.penpot.waitForLayoutUpdate
+    let n = 0
+    s.f.penpot.waitForLayoutUpdate = async () => {
+      n += 1
+      // on another page no layout runs
+      if (n === at) {
+        s.f.setActivePage(s.p2.id)
+        post(PluginMessageType.PAGE_CHANGE, { pageId: s.p2.id })
+      }
+      if (s.f.activePageId() === s.p1.id) await real()
+    }
+    await run()
+    const back = async () => {
+      calls = []
+      s.f.setActivePage(s.p1.id)
+      post(PluginMessageType.PAGE_CHANGE, { pageId: s.p1.id })
+      await vi.waitFor(() => expect(sent(T.MOVE_MEND)).toHaveLength(1))
+      for (let i = 0; i < 10; i += 1) await tick()
+    }
+    return { ...s, screenId, units, back }
+  }
+
+  it('SRS-36 FR-4.5: a flex unit left during its move is laid out when the page is back, without a click', async () => {
+    const s = await leftDuring('flex', 1)
+    expect(text()).toBe('Paused: you opened another page. 0 of 3 moved.')
+    expect(readLock(s.f.penpot).units[0].st).toBe('moving')
+    await s.back()
+    expect(sent(T.MOVE_MEND)[0].payload).toMatchObject({ only: 'layout' })
+    expect(locks(s)).toEqual([null, null])
+    expect(state().notice).toBeNull()
+  })
+
+  it('SRS-36 FR-4.5, FR-4.6: left between the two steps of a grid the question stays, and Continue places the copy', async () => {
+    const s = await leftDuring('grid', 1)
+    expect(readLock(s.f.penpot).units[0]).toMatchObject({ st: 'moving', copy: null })
+    expect(ownCopies(s, s.units[0])).toEqual([])
+    await s.back()
+    expect(state().notice.text).toContain('Grid / A in Checkout is missing from its screen.')
+    await continueMove()
+    const [copy] = ownCopies(s, s.units[0])
+    expect(s.shape(copy).layoutCell).toMatchObject({ row: 1, column: 1 })
+    expect(s.units.map((id) => s.shape(id).parent.id)).toEqual([s.home, s.home])
+    expect(locks(s)).toEqual([null, null])
+  })
+
   it('AC-16 (NFR-3): only the plugin transport is called', async () => {
     const fetched = vi.fn()
     vi.stubGlobal('fetch', fetched)
@@ -618,7 +786,7 @@ describe('dsMoveStore: rollbacks, races and refusals', () => {
       expect(s.f.penpot.currentPage.findShapes({ name: 'COMPONENTS' })).toEqual([])
     })
 
-  it('AC-13 (FR-5.16): a grid unit that cannot be put back after a turn says so and leaves no hole', async () => {
+  it('AC-13 (FR-5.16): a grid unit that cannot be put back after a turn says so', async () => {
     const s = moveFile()
     s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', JSON.stringify({ v: 1, home: { pageId: s.p1.id, boardId: s.home } }))
     const screenId = s.screen('grid')
@@ -628,17 +796,20 @@ describe('dsMoveStore: rollbacks, races and refusals', () => {
     __setDsMoveTransport(transport)
     __setDsHomeTransport(transport)
     s.f.control.ignore = (name, id) => name === 'appendChild' && id === unit && s.shape(unit).parent.id === s.home
-    s.f.penpot.waitForLayoutUpdate = async () => { beginTurn({ label: 'x', turnId: 't' }) }
+    s.f.penpot.waitForLayoutUpdate = async () => { s.f.layout(); beginTurn({ label: 'x', turnId: 't' }) }
     await makePlan()
     await run()
     expect(text()).toBe('Stopped at Button / A. It could not be put back. Restore the version from before the move.')
-    expect(s.kids(screenId)).toHaveLength(1)
+    // the copy went first and the main did not come back: the lock keeps the unit (SRS-36 FR-4.6)
+    expect(s.kids(screenId)).toHaveLength(0)
+    expect(s.record()).not.toBeNull()
   })
 
   it('AC-13 (FR-5.10): a page change during the wait counts the unit that is home', async () => {
     const s = await planned()
     let n = 0
     s.f.penpot.waitForLayoutUpdate = async () => {
+      s.f.layout()
       if (++n !== 1) return
       s.f.setActivePage(s.p2.id)
       post(PluginMessageType.PAGE_CHANGE, { pageId: s.p2.id })
@@ -654,6 +825,7 @@ describe('dsMoveStore: rollbacks, races and refusals', () => {
     let later
     let restoring
     s.f.penpot.waitForLayoutUpdate = async () => {
+      s.f.layout()
       if (++n !== 1) return
       stopRun()
       later = makePlan()

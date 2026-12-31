@@ -120,6 +120,7 @@ export const MOVE_TEXTS = {
   andMore: (n) => `And ${n} more.`,
   leftOut: (names) => `Left out, changed since the plan: ${listed(names)}.`,
   restored: 'The version from before the move is restored.',
+  lockUnread: "The plugin couldn't check for an interrupted move, so it starts nothing.",
   answerFirst: 'A move was interrupted. The user has to answer in the plugin.',
   someoneElse: 'Someone else is moving components in this file. Wait until they finish.',
   restore: 'Restore the version from before the move',

@@ -4,7 +4,6 @@ import { dispatchClientQuery } from '@/plugin/dispatch'
 import { handleTrialsProbe } from '@/plugin/e2eTrialsProbe'
 import { resetMove } from '@/plugin/moveHandlers'
 import { resetMoveLog } from '@/plugin/moveLog'
-import { resetMoveTry } from '@/plugin/moveTry'
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
 import { resetDsHomeStoreForTests, __setDsHomeTransport } from '@/stores/dsHomeStore'
 import { resetDsMoveStoreForTests } from '@/stores/dsMoveStore'
@@ -25,7 +24,7 @@ vi.mock('@/utils/pluginUtils.js', async (original) => ({
 }))
 
 function file() {
-  const fake = createFakePenpot10()
+  const fake = createFakePenpot10({ realGrid: true })
   Object.defineProperty(fake.penpot.currentFile, 'name', { get: () => 'E2E try' })
   fake.penpot.ui.sendMessage = (data) => window.dispatchEvent(new MessageEvent('message', { data }))
   globalThis.penpot = fake.penpot
@@ -49,7 +48,6 @@ afterEach(() => {
   resetDsHomeStoreForTests()
   resetMove()
   resetMoveLog()
-  resetMoveTry()
   delete globalThis.penpot
 })
 
@@ -81,11 +79,6 @@ describe('SRS-36 T-9: the judge', () => {
     expect(verdict({ units: [{ outcome: 'unknown' }] })).toMatchObject({ p1: false, pass: false })
   })
 
-  it('an error of the variant fails the case, one that did not apply neither passes nor fails', () => {
-    expect(verdict({ errors: ['kick track: no setRow'] })).toMatchObject({ pass: false, notApplied: false })
-    expect(verdict({ na: ['park'] })).toMatchObject({ pass: null, notApplied: true })
-  })
-
   it('a screen that was touched before is void', () => {
     const dirty = { children: [rest.children[0], { ...rest.children[1], x: 1800 }] }
     expect(verdict({ before: dirty })).toMatchObject({ p0: false, void: true, pass: false })
@@ -96,17 +89,12 @@ describe('SRS-36 T-9: the presets', () => {
   const count = (set, test) => casesOf(set).filter(test).length
 
   it('give the cases of the plan, one screen each', () => {
-    expect(casesOf('map')).toHaveLength(18)
-    expect(count('map', (c) => c.order === 'each')).toBe(8)
-    expect(casesOf('cure')).toHaveLength(15)
-    expect(casesOf('cure').slice(12).map((c) => [c.screen, c.shape, c.v.place])).toEqual([['S13', 'g22', true], ['S14', 'flexfill', true], ['S15', 'plain', true]])
-    expect(casesOf('shapes', { kick: 'seat' })).toHaveLength(16)
-    expect(casesOf('confirm', { kick: 'seat' })).toHaveLength(28)
-    expect(count('confirm', (c) => Array.isArray(c.order) && c.shape === 'g22')).toBe(6)
-    expect(count('confirm', (c) => Array.isArray(c.order) && c.shape === 'g33')).toBe(3)
-    expect(new Set(casesOf('confirm').map((c) => c.screen)).size).toBe(28)
-    expect(casesOf('confirm', { kick: 'seat' }).slice(0, 3).map((c) => c.v)).toEqual([{}, {}, {}])
-    expect(casesOf('confirm', { kick: 'seat' }).at(-1).v).toEqual({ kick: 'seat' })
+    expect(casesOf('each')).toHaveLength(8)
+    expect(casesOf('shapes')).toHaveLength(16)
+    expect(casesOf('orders')).toHaveLength(30)
+    for (const shape of ['g22', 'g22full', 'gspan', 'g33']) expect(count('orders', (c) => c.shape === shape && Array.isArray(c.order))).toBe(6)
+    expect(casesOf('orders').slice(24).map((c) => c.shape)).toEqual(['flexfill', 'flexfill', 'flextext', 'flextext', 'plain', 'plain'])
+    expect(new Set(casesOf('orders').map((c) => c.screen)).size).toBe(30)
     expect(() => casesOf('other')).toThrow('set must be one of')
   })
 })
@@ -116,37 +104,41 @@ describe('SRS-36 T-9: the driver', () => {
 
   it('moves the cases of a part of a preset and replies one row each', async () => {
     file()
-    const built = await step('fixture', { set: 'cure' })
-    expect(built.screens).toHaveLength(15)
-    const out = await step('run', { set: 'cure', from: 14 })
+    const built = await step('fixture', { set: 'shapes' })
+    expect(built.screens).toHaveLength(16)
+    const out = await step('run', { set: 'shapes', v: {}, from: 14, to: 15 })
     expect(out.cases).toHaveLength(1)
     const [row1] = out.cases
-    expect(row1).toMatchObject({ screen: 'S15', shape: 'plain', v: { place: true }, p0: true, p1: true, errors: [] })
+    expect(row1).toMatchObject({ screen: 'S15', shape: 'plain', p0: true, p1: true })
     expect(row1.units.map((u) => u.name)).toEqual(['S15 / a', 'S15 / b'])
     expect(row1.units[0].waits.map((w) => w.k)).toEqual([1, 2])
     const after = await step('state', { screen: 'S15' })
     expect(after.reading.homeChildren.map((c) => c.name)).toEqual(expect.arrayContaining(['S15 / a', 'S15 / b']))
+    await expect(step('run', { set: 'shapes', v: { kick: 'seat' } })).rejects.toThrow('unknown variant')
   }, 20000)
 
-  it('runs one unit per round with a reading after each, and a permutation', async () => {
-    file()
-    await step('fixture', { set: 'map' })
-    const [each] = (await step('run', { set: 'map', to: 1 })).cases
+  it('runs one unit per round with a reading after each, and every order of a grid', async () => {
+    // the screens are built without a layout of the fake: it runs once before they are first read
+    const built = async (set) => {
+      const fake = file()
+      await step('fixture', { set })
+      fake.layout()
+    }
+    await built('each')
+    const [each] = (await step('run', { set: 'each', to: 1 })).cases
     expect(each.rounds.map((r) => r.names)).toEqual([['S01 / a'], ['S01 / b'], ['S01 / c']])
-    expect(each).toMatchObject({ p1: true, atRest: expect.any(Array) })
+    expect(each).toMatchObject({ pass: true, atRest: expect.any(Array) })
     resetDsMoveStoreForTests()
-    file()
-    await step('fixture', { set: 'confirm' })
-    const [perm] = (await step('run', { set: 'confirm', v: { kick: 'cells' }, from: 24, to: 25 })).cases
-    expect(perm.order).toEqual(['c', 'b', 'a'])
-    expect(perm.rounds.map((r) => r.names[0])).toEqual(['S25 / c', 'S25 / b', 'S25 / a'])
-    expect(perm).toMatchObject({ p1: true, errors: [] })
-  }, 60000)
+    await built('orders')
+    const { cases } = await step('run', { set: 'orders', to: 24 })
+    expect(cases.filter((c) => !c.pass).map((c) => [c.screen, c.shape, c.order.join(''), c.shifted, c.outside])).toEqual([])
+    expect(cases.at(-1).rounds.map((r) => r.names[0])).toEqual(['S24 / c', 'S24 / b', 'S24 / a'])
+  }, 120000)
 
   it('mend takes what it needs from the log that is kept', async () => {
     file()
-    await step('fixture', { set: 'cure' })
-    await moveDiag({ step: 'run', mode: 'places', rounds: [['S13 / a']] })
+    await step('fixture', { set: 'shapes' })
+    await moveDiag({ step: 'run', mode: 'places', rounds: [['S01 / a']] })
     const out = await step('mend', { kicks: ['wait'] })
     expect(out.needed).toMatchObject({ box: { w: 120, h: 40 }, cell: { row: 1, column: 1 }, index: expect.any(Number), copyId: expect.any(String) })
     expect(out.steps.map((s) => s.kick)).toEqual(['wait'])
@@ -154,14 +146,14 @@ describe('SRS-36 T-9: the driver', () => {
 
   it('a second run while a log is kept is refused', async () => {
     file()
-    await step('fixture', { set: 'cure' })
+    await step('fixture', { set: 'shapes' })
     sessionStorage.setItem('e2e-move-run', '1')
-    await expect(step('run', { set: 'cure', from: 14 })).rejects.toThrow('a log is kept')
+    await expect(step('run', { set: 'shapes', from: 14 })).rejects.toThrow('a log is kept')
   })
 
   it('away takes one unit through the ladder, mend needs a kept log', async () => {
     file()
-    await step('fixture', { set: 'cure' })
+    await step('fixture', { set: 'shapes' })
     await expect(step('mend', {})).rejects.toThrow('no log')
     const out = await step('away', { unit: 'S15 / a' })
     expect(out.steps.length).toBeGreaterThan(0)
@@ -170,7 +162,7 @@ describe('SRS-36 T-9: the driver', () => {
 
   it('waits longer for the fixture and the save', async () => {
     file()
-    await step('fixture', { set: 'cure' })
+    await step('fixture', { set: 'shapes' })
     await step('save', { n: 1 })
     const slow = options.filter(([, o]) => o).map(([op, o]) => [op, o.timeoutMs])
     expect(slow).toEqual([['ds-move-fixture', 150000], ['ds-move-save', 150000]])

@@ -24,9 +24,11 @@ export function parseLock(text) {
 }
 
 const started = (lock) => Number(lock.run.split('-')[1]) || 0;
-const STATES = ['todo', 'moving', 'checked'];
 
-/** FR-2.2: the newer run counts. Of the same run, a unit is as far as either lock says, with the copy id of either. */
+/**
+ * FR-2.2: the newer run counts. Of the same run, the state is that of the file, which is saved with the design: the
+ * browser can be ahead of it. The copy id and the home are those of either.
+ */
 export function pickLock(file, browser) {
   if (!file || !browser) return file ?? browser ?? null;
   if (file.run !== browser.run) return started(file) > started(browser) ? file : browser;
@@ -34,21 +36,25 @@ export function pickLock(file, browser) {
   const units = file.units.map((u) => {
     const b = other.get(u.id);
     if (!b) return u;
-    const st = STATES[Math.max(STATES.indexOf(u.st), STATES.indexOf(b.st))];
-    return { ...u, st, copy: u.copy ?? b.copy, h: u.h ?? b.h };
+    return { ...u, copy: u.copy ?? b.copy, h: u.h ?? b.h };
   });
   return { ...file, at: Math.max(file.at, browser.at), rest: file.rest ?? browser.rest, units };
 }
 
-/** The copy of this run among the copies of the component in the old parent: that of the lock, or one that is new. */
+/**
+ * The copy of this run among the copies of the component in the old parent: that of the lock, or one that is new. A
+ * unit that did not begin has none: every copy of it is the user's.
+ */
 export function ownCopy(u, copies, rest) {
   const named = copies.find((c) => c.id === u.copy);
   if (named) return named;
+  if (u.st === 'todo' && !u.copy) return null;
   const before = rest && new Set(rest.kids.map(([id]) => id));
   return copies.find((c) => (before ? !before.has(c.id) : sameBox(c.box, u.box))) ?? null;
 }
 
-const inside = (box, home) => box[0] >= home[0] - 0.5 && box[1] >= home[1] - 0.5
+/** True when the box [x, y, width, height] lies inside that of the home. */
+export const inside = (box, home) => box[0] >= home[0] - 0.5 && box[1] >= home[1] - 0.5
   && box[0] + box[2] <= home[0] + home[2] + 0.5 && box[1] + box[3] <= home[1] + home[3] + 0.5;
 
 const misplaced = (u, copy, read, rest, reflowed) => (!reflowed && !sameBox(copy.box, u.box))
@@ -56,13 +62,17 @@ const misplaced = (u, copy, read, rest, reflowed) => (!reflowed && !sameBox(copy
   || (rest && read.count === rest.kids.length && copy.i !== u.i)
   || (!!u.cell && !!copy.cell && ['row', 'column', 'rowSpan', 'columnSpan'].some((k) => copy.cell[k] !== u.cell[k]));
 
-/** A child of the parent that is not where it stood; the copy of the run stands for its main. */
-function shifted(read, rest, standIns, reflowed) {
-  const now = new Map(read.kids.map(([id, ...box]) => [id, box]));
-  return rest.kids.some(([id, ...was]) => {
-    const box = now.get(standIns.get(id) ?? id);
-    return !!box && !sameBox(box.slice(reflowed ? 2 : 0), was.slice(reflowed ? 2 : 0));
-  });
+/**
+ * The first child of a parent that is not where it stood, or undefined; the copy of the run stands for its main. `kids`
+ * and `rest.kids` are [id, x, y, width, height]. A child that is gone says nothing.
+ */
+export function shiftedKid(kids, rest, standIns, reflowed) {
+  const now = new Map(kids.map(([id, ...box]) => [id, box]));
+  const from = reflowed ? 2 : 0;
+  return rest.kids.find(([id, ...was]) => {
+    const box = now.get(standIns.get(id)) ?? now.get(id);
+    return !!box && !sameBox(box.slice(from), was.slice(from));
+  })?.[0];
 }
 
 /**
@@ -70,19 +80,17 @@ function shifted(read, rest, standIns, reflowed) {
  * found of the unit; `context` holds the rest of its parent, the copies that stand for mains, and whether a variant
  * block has left the parent, which moves the layers around it.
  */
-export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflowed = false } = {}) {
+export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflowed = false, saved = true } = {}) {
   const finished = { state: 'finished', faults: [] };
   if (!read?.main) return finished;
   const inParent = read.main.parent === u.p;
   const inHome = !!u.h && read.main.parent === u.h;
   if (!inParent && !inHome) return finished;
   const copy = u.bare ? null : ownCopy(u, read.copies, rest);
+  // checked in the file: all was in its place then, so what differs now is the user's doing
+  if (saved && u.st === 'checked') return inHome && (u.bare || copy) ? { state: 'whole', faults: [] } : finished;
   const faults = [];
-  if (inHome && !u.bare && !copy) {
-    // the user deleted the copy of a unit that was checked
-    if (u.st === 'checked') return finished;
-    faults.push('missing');
-  }
+  if (inHome && !u.bare && !copy) faults.push('missing');
   if (copy) {
     if (inParent) faults.push('extra');
     if (misplaced(u, copy, read, rest, reflowed)) faults.push('misplaced');
@@ -90,20 +98,21 @@ export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflow
   if (inHome && read.home && !inside(read.main.box, read.home)) faults.push('outside');
   if (u.st === 'moving' && rest) {
     if (rest.g && read.g && (rest.g[0] !== read.g[0] || rest.g[1] !== read.g[1])) faults.push('tracks');
-    else if (shifted(read, rest, standIns, reflowed)) faults.push('shifted');
+    else if (shiftedKid(read.kids, rest, standIns, reflowed)) faults.push('shifted');
   }
   if (faults.length) return { state: 'half', faults };
   return { state: inHome ? 'whole' : 'untouched', faults };
 }
 
-function verdictsOf(lock, reads) {
+// `saved` is false when the lock of the file is gone: what the browser says was checked may not be in the file
+function verdictsOf(lock, reads, saved) {
   const standIns = new Map();
   for (const u of lock.units) {
     const copy = !u.bare && reads[u.id] && ownCopy(u, reads[u.id].copies, lock.rest?.[u.p]);
     if (copy) standIns.set(u.id, copy.id);
   }
   const left = new Set(lock.units.filter((u) => u.bare && reads[u.id]?.main?.parent !== u.p).map((u) => u.p));
-  return Object.fromEntries(lock.units.map((u) => [u.id, unitVerdict(u, reads[u.id], { rest: lock.rest?.[u.p], standIns, reflowed: left.has(u.p) })]));
+  return Object.fromEntries(lock.units.map((u) => [u.id, unitVerdict(u, reads[u.id], { rest: lock.rest?.[u.p], standIns, reflowed: left.has(u.p), saved })]));
 }
 
 /** True when the question has no reason: every unit was moved and is in its place, or none was moved (FR-2.3). */
@@ -119,9 +128,10 @@ export function judgeLock({ file, browser, ended = [], session, now, live = true
   const lock = pickLock(file, browser);
   if (!lock) return { action: 'none' };
   if (ended.includes(lock.run)) return { action: 'clear', lock };
-  const mine = browser?.run === lock.run && !live;
+  // a colleague who continued the run holds its id too: the session of the file says who has it
+  const mine = browser?.run === lock.run && !live && (!file || file.by === browser.by);
   if (!mine && lock.by !== session && now - lock.at < OTHER_MS) return { action: 'other', lock };
-  const verdicts = verdictsOf(lock, reads ?? {});
+  const verdicts = verdictsOf(lock, reads ?? {}, !!file);
   if (settled(Object.values(verdicts).map((v) => v.state))) return { action: 'clear', lock };
   const summary = {
     total: lock.units.length,
@@ -132,6 +142,6 @@ export function judgeLock({ file, browser, ended = [], session, now, live = true
   return { action: 'ask', lock, verdicts, summary };
 }
 
-/** FR-3.2: a component that is not as it was when the run was approved is left out. */
-export const sameAsApproved = (u, state) => state.parentId === u.p && hashOf(state) === u.q
-  && sameBox([state.w, state.h], u.box.slice(2));
+/** FR-3.2: a component that is not as it was when the run was approved, or would go to another home, is left out. */
+export const sameAsApproved = (u, state, homeId, approved = u.h) => state.parentId === u.p && hashOf(state) === u.q
+  && sameBox([state.w, state.h], u.box.slice(2)) && (!approved || approved === homeId);

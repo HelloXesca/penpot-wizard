@@ -1,16 +1,18 @@
 // SRS-36 AC-1: the model specs/quint/srs36_interrupted_moves.qnt followed on the real store, handlers and kind, in
-// seeded walks on a fake file; MODEL_RUNS for more of them. A reload during a unit is the file as Penpot can have saved
+// seeded walks on a fake file, in a flex or a grid screen, also where the run makes the home board; MODEL_RUNS for more
+// of them. The user adds and moves copies of their own, and the browser can be ahead of the file. A reload during a unit is the file as Penpot can have saved
 // it: the unit not begun, done but unchecked, the main still in its screen, or the screen without its copy (part 6.9).
 import './beautyMemoryStorage'
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import {
-  $dsMove, approve, checkLock, continueMove, ignoreMove, makePlan, startRun, stopRun, __setDsMoveTransport, resetDsMoveStoreForTests,
+  $dsMove, approve, checkLock, continueMove, ignoreMove, makePlan, startRun, stopRun, takeWayOut, __setDsMoveTransport,
+  resetDsMoveStoreForTests,
 } from '../dsMoveStore.js'
 import { __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
 import { dispatchClientQuery } from '../../plugin/dispatch.js'
 import { resetMove } from '../../plugin/moveHandlers.js'
 import { clearLock, mark, readLock } from '../../plugin/moveLockFile.js'
-import { readBrowserLock, clearBrowserLock } from '../../utils/moveLockStorage.js'
+import { readBrowserLock, clearBrowserLock, writeBrowserLock } from '../../utils/moveLockStorage.js'
 import { ClientQueryType as T } from '../../types/types.js'
 import { moveFile } from '../../plugin/__tests__/moveFixtures.js'
 import { setRelocationBuilt } from '../../utils/relocationSwitch.js'
@@ -58,11 +60,22 @@ async function walk(seed, reached, spoil = {}) {
   const chance = (p) => next() < p
   const s = moveFile()
   const fileId = s.f.penpot.currentFile.id
-  s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home',
-    JSON.stringify({ v: 1, home: { pageId: s.p1.id, boardId: s.home } }))
-  const screen = s.screen('flex')
+  // at times there is no home yet, and the run makes its board
+  let noHome = chance(0.2)
+  if (noHome) s.shape(s.home).remove()
+  else {
+    s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home',
+      JSON.stringify({ v: 1, home: { pageId: s.p1.id, boardId: s.home } }))
+  }
+  const grid = chance(0.4)
+  if (grid) reached.add('a grid screen')
+  const screen = s.screen(grid ? 'grid' : 'flex')
   const mains = [1, 2, 3].map((n) => s.main(screen, `Button / ${n}`))
+  if (grid) mains.forEach((id, i) => Object.assign(s.shape(id).layoutCell, { row: 1 + Math.floor(i / 2), column: 1 + (i % 2) }))
+  s.f.layout()
   const components = mains.map((id) => s.componentOf(id))
+  // the copies the user placed: no run may take one away
+  const users = new Set()
   let session = 0
   Object.defineProperty(s.f.penpot, 'currentUser', { configurable: true, get: () => ({ sessionId: `s-${session}` }) })
   // the browser frees the lock of a tab that was reloaded
@@ -77,30 +90,46 @@ async function walk(seed, reached, spoil = {}) {
   vi.spyOn(Date, 'now').mockImplementation(() => now)
 
   const copies = (i) => s.kids(screen).filter((id) => id !== mains[i] && s.shape(id).component?.()?.id === components[i].id)
+  const ours = (i) => copies(i).filter((id) => !users.has(id))
   const inScreen = (i) => s.shape(mains[i]).parent.id === screen
-  const half = (i) => (inScreen(i) ? copies(i).length > 0 : copies(i).length === 0)
+  const half = (i) => (inScreen(i) ? ours(i).length > 0 : copies(i).length === 0)
   const damaged = () => mains.some((_, i) => half(i))
+  // the screen as Penpot has it after the user put something back
+  const putIn = (shape, cell) => {
+    s.f.layout()
+    if (grid) s.shape(screen).grid.appendChild(shape, cell.row, cell.column)
+    else s.shape(screen).appendChild(shape)
+    s.f.layout()
+  }
   const locked = () => !!readLock(s.f.penpot) || !!readBrowserLock(fileId)
   const oops = []
   let told = false
   let losses = 0
   let dead = false
   let before = []
+  let touched = false
 
   /** What Penpot had saved of the unit in flight when the tab was reloaded. */
-  const asSaved = (id, index) => {
+  const asSaved = (id, index, cell) => {
     const i = mains.indexOf(id)
     if (inScreen(i)) return
     const kind = ['whole', 'untouched', 'extra', 'missing'][Math.floor(next() * 4)]
+    if (kind === 'untouched' || kind === 'missing') ours(i).forEach((c) => s.shape(c).remove())
     if (kind === 'untouched' || kind === 'extra') {
-      s.shape(screen).appendChild(s.shape(id))
+      putIn(s.shape(id), cell)
       s.shape(id).setParentIndex(index)
+      // back in its screen at its old place; beside a copy it is the copy that was not laid out yet (part 6.9)
+      if (!grid) Object.assign(s.f.record(id), { x: 0, y: 0 })
     }
-    // back in its screen at its old place; beside a copy it is the copy that was not laid out yet (part 6.9)
-    if (kind === 'untouched' || kind === 'extra') Object.assign(s.f.record(id), { x: 0, y: 0 })
-    if (kind === 'untouched' || kind === 'missing') copies(i).forEach((c) => s.shape(c).remove())
-    if (kind === 'untouched') mark(s.f.penpot, id, 'todo')
+    if (kind === 'untouched') mark(s.f.penpot, id, 'todo', { copy: null })
     else mark(s.f.penpot, id, 'moving')
+    // the browser heard of the check and the file was saved before it
+    const browser = readBrowserLock(fileId)
+    if (kind === 'missing' && browser && chance(0.5)) {
+      browser.units.find((u) => u.id === id).st = 'checked'
+      writeBrowserLock(fileId, browser, browser.rest)
+      reached.add('the browser ahead of the file')
+    }
     reached.add(`reloaded with a unit ${kind}`)
   }
 
@@ -118,6 +147,8 @@ async function walk(seed, reached, spoil = {}) {
     if (type === T.MOVE_END && spoil.early) payload = { ...payload, clear: true }
     const ofRun = atEnd ? readLock(s.f.penpot)?.units.map((u) => mains.indexOf(u.id)) ?? [] : []
     const index = type === T.MOVE_UNIT ? s.shape(payload.target.id).parentIndex : 0
+    const cell = type === T.MOVE_UNIT && grid && s.shape(payload.target.id).layoutCell
+    const at = cell ? { row: cell.row, column: cell.column } : null
     const reply = await dispatchClientQuery(type, payload)
     s.f.control.ignore = null
     if (type === T.READ_DS && spoil.noCopy && reply.payload.reads) {
@@ -134,15 +165,16 @@ async function walk(seed, reached, spoil = {}) {
       before = payload.resume ? [] : mains.map((_, i) => i).filter(half)
       if (!damaged()) losses = 0
     }
-    if (reply.payload.cleared && ofRun.some((i) => half(i) && !before.includes(i))) oops.push('cleared_when_checked')
+    // as never_silent: after both locks were lost nothing can be said of what was there
+    if (reply.payload.cleared && losses <= 1 && ofRun.some((i) => half(i) && !before.includes(i))) oops.push('cleared_when_checked')
     if (type === T.MOVE_UNIT && chance(0.08)) {
-      asSaved(payload.target.id, index)
+      asSaved(payload.target.id, index, at)
       dead = true
       throw new Error('closed')
     }
     // the answer gets lost and the unit is half done: the run ends and the panel goes on
     if (type === T.MOVE_UNIT && chance(0.04)) {
-      asSaved(payload.target.id, index)
+      asSaved(payload.target.id, index, at)
       throw new Error('lost')
     }
     return reply
@@ -174,9 +206,14 @@ async function walk(seed, reached, spoil = {}) {
   for (let step = 0; step < STEPS; step += 1) {
     const at = next()
     if (at < 0.3) {
-      await makePlan()
+      if (noHome) await takeWayOut({ way: 'board', pageId: s.p1.id, boardId: null })
+      else await makePlan()
       approve()
       await startRun()
+      if (noHome && s.f.penpot.currentFile.getSharedPluginData('penpot-ai-wizard', 'ds.home')) {
+        noHome = false
+        reached.add('a home made by the run')
+      }
     } else if (at < 0.45) {
       const asked = $dsMove.get().notice?.kind === 'interrupted'
       await continueMove()
@@ -189,8 +226,8 @@ async function walk(seed, reached, spoil = {}) {
         // the user repairs by hand what was left, so that the walk goes on
         mains.forEach((id, i) => {
           if (!half(i)) return
-          if (inScreen(i)) copies(i).forEach((c) => s.shape(c).remove())
-          else s.shape(screen).appendChild(components[i].instance())
+          if (inScreen(i)) ours(i).forEach((c) => s.shape(c).remove())
+          else putIn(components[i].instance(), { row: 1 + Math.floor(i / 2), column: 1 + (i % 2) })
         })
         await s.f.penpot.waitForLayoutUpdate()
       }
@@ -209,14 +246,34 @@ async function walk(seed, reached, spoil = {}) {
     } else if (at < 0.85) {
       now += 180_000
       await checkLock()
+    } else if (at < 0.9) {
+      // the user adds a copy of a component that no run has begun, or moves a copy of one that is done
+      const i = Math.floor(next() * mains.length)
+      const units = [readLock(s.f.penpot), readBrowserLock(fileId)].map((l) => l?.units.find((u) => u.id === mains[i]))
+      if (inScreen(i) && !copies(i).length && units.every((u) => !u || (u.st === 'todo' && !u.copy))) {
+        const copy = components[i].instance()
+        s.shape(screen).appendChild(copy)
+        s.f.layout()
+        users.add(copy.id)
+        touched = true
+        reached.add('the user added a copy')
+      } else if (!inScreen(i) && !locked() && ours(i).length) {
+        s.f.record(ours(i)[0]).x += 50
+        touched = true
+        reached.add('the user moved a copy')
+      }
     }
     if (dead) await reload()
     if (oops.length) return oops[0]
+    if ([...users].some((id) => !s.shape(id))) return 'user_copy_kept'
     const kind = $dsMove.get().notice?.kind
     if (damaged() && losses <= 1 && !told && !['interrupted', 'other'].includes(kind)) return 'never_silent'
     if (kind === 'interrupted') {
       const still = mains.map((_, i) => inScreen(i))
-      if (!damaged() && (still.every(Boolean) || still.every((x) => !x))) return 'no_false_alarm'
+      // without the lock of the file, what the user added or moved cannot be told from damage
+      // the run's copy gone and only the user's left in the screen is rightly asked about
+      const onlyUsers = mains.some((_, i) => !inScreen(i) && copies(i).length && !ours(i).length)
+      if (!damaged() && !onlyUsers && !(touched && losses) && (still.every(Boolean) || still.every((x) => !x))) return 'no_false_alarm'
       if (!locked()) return 'question_keeps_lock'
     }
   }
@@ -236,8 +293,9 @@ describe('SRS-36 the model of an interrupted move, on the real code', () => {
     const reached = new Set()
     expect(await first(RUNS, {}, reached)).toBeNull()
     expect([...reached].sort()).toEqual([
-      'a question about damage', 'continued', 'ignored', 'reloaded with a unit extra', 'reloaded with a unit missing',
-      'reloaded with a unit untouched', 'reloaded with a unit whole',
+      'a grid screen', 'a home made by the run', 'a question about damage', 'continued', 'ignored', 'reloaded with a unit extra',
+      'reloaded with a unit missing', 'reloaded with a unit untouched', 'reloaded with a unit whole', 'the browser ahead of the file',
+      'the user added a copy', 'the user moved a copy',
     ])
   }, 600000)
 

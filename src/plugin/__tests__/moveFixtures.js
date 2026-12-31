@@ -4,7 +4,8 @@ import { unitState, forgetCopies } from '../dsReads.js'
 import { buildLock, readLock, writeLock } from '../moveLockFile.js'
 
 export function moveFile(options = {}) {
-  const f = createFakePenpot10(options)
+  // the same object, so that a test can change an option later
+  const f = createFakePenpot10(Object.assign(options, { realGrid: options.realGrid ?? true }))
   globalThis.penpot = f.penpot
   forgetCopies()
   const page = f.penpot.currentPage
@@ -31,21 +32,12 @@ export function moveFile(options = {}) {
     const unit = readLock(f.penpot)?.units.find((u) => u.st === 'moving')
     return unit ? JSON.stringify(unit) : null
   }
-  /** The lock of a run of these units, as MOVE_BEGIN writes it. */
+  /** The lock of a run of these units, as MOVE_BEGIN writes it: at rest, after a layout. */
   const lockFor = (ids, run = 'move-1') => {
+    f.layout()
     const lock = buildLock(f.penpot, { run, ver: { createdAt: 'then', label: 'before' }, units: ids.map((id) => ({ id, homeId: home })) })
     writeLock(f.penpot, lock)
     return lock
-  }
-  // as Penpot's layout does: a child of a flex board stands inside it after the wait
-  f.penpot.waitForLayoutUpdate = async () => {
-    for (const board of f.penpot.currentFile.pages.flatMap((p) => p.root.children).map((s) => f.record(s.id))) {
-      if (!board.flex) continue
-      for (const c of board.childIds.map((id) => f.record(id))) {
-        const out = c.x < board.x || c.y < board.y || c.x >= board.x + board.width || c.y >= board.y + board.height
-        if (out) Object.assign(c, { x: board.x, y: board.y })
-      }
-    }
   }
   const kids = (id) => Array.from(shape(id).children ?? [], (c) => c.id)
   const componentOf = (id) => shape(id).component()
