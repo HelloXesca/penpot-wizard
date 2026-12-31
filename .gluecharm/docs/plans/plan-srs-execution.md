@@ -116,11 +116,11 @@ flowchart LR
   W -- "pass" --> M["Pull request,<br/>merge to develop,<br/>update the SRS"]
   M --> D["Describe it on<br/>the page Finished"]
   D --> L["Draft post for<br/>the changelog"]
-  R -- "still failing after 2 rounds" --> X["Leave switched off<br/>or out, record why"]
-  W -- "still failing after 2 rounds" --> X
+  R -- "still failing after 3 big repairs" --> X["Leave switched off<br/>or out, record why"]
+  W -- "still failing after 3 big repairs" --> X
 ```
 
-An Opus orchestrator runs each part, as `CLAUDE.md` requires. The automated checks are `npm run test:all` and the matching `test:formal:*` script. Two rounds is the total for a part, from review and Penpot together. A part that still fails is merged only if it is switched off and changes nothing for users.
+An Opus orchestrator runs each part, as `CLAUDE.md` requires. The automated checks are `npm run test:all` and the matching `test:formal:*` script. Small repairs are unlimited, and a part gets at most 3 big ones, from review, checks and Penpot together; `CLAUDE.md`, "Repair limit", says which is which. The product owner decided this on 31 December 2026; before that the limit was 2 rounds of any size. It does not reopen parts that were already switched off, and the extra round below keeps its own limit. A part that still fails is merged only if it is switched off and changes nothing for users.
 
 ### Describe each finished part
 
