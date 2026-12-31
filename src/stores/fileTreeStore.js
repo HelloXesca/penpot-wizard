@@ -9,7 +9,8 @@ import { buildSurfaceView, filterFlagged, focusIdsOf, mergeFlags, reuseFlags } f
 /** status: 'idle' | 'loading' | 'ready' | 'error' */
 export const $fileTree = atom({ status: 'idle', tree: null, error: null, notice: null, requestId: 0, loadedAt: null });
 
-export const FILE_TREE_VIEWS = ['layers', 'surface'];
+// SRS-25 FR-4.8: 'system' is the design system view, which shows no tree
+export const FILE_TREE_VIEWS = ['layers', 'surface', 'system'];
 /** SRS-21 FR-1.3: the view. Session only, not persisted, not touched by loadFileTree. */
 export const $fileTreeView = atom('layers');
 /** SRS-21 FR-6.6: show only flagged layers and their ancestors. Session only. */
@@ -17,7 +18,8 @@ export const $fileTreeFlagsOnly = atom(false);
 /** SRS-21 FR-1.4: expanded ids, one set per view. Always replaced, never mutated. */
 export const $fileTreeExpandedByView = atom({ layers: new Set(), surface: new Set() });
 /** Ids of the expanded pages and layers of the current view (read-only). */
-export const $fileTreeExpanded = computed([$fileTreeExpandedByView, $fileTreeView], (by, view) => by[view]);
+const NO_IDS = new Set();
+export const $fileTreeExpanded = computed([$fileTreeExpandedByView, $fileTreeView], (by, view) => by[view] ?? NO_IDS);
 
 /** SRS-26 FR-4.8: the user's choice to open or close the Reuse section, for the session; null: not chosen. */
 export const $reuseSectionOpen = atom(null);
@@ -73,8 +75,8 @@ function setExpanded(view, set) {
 /** A-25: every expandable id of the shown tree opens in the current view, so flagged rows are visible. */
 function revealFlagged() {
   const shown = shownNow().tree;
-  if (!shown) return;
   const view = $fileTreeView.get();
+  if (!shown || view === 'system') return;
   setExpanded(view, new Set([...$fileTreeExpandedByView.get()[view], ...expandableIds(shown)]));
 }
 

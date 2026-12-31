@@ -92,6 +92,7 @@ import { convertMessagesForAgent } from '@/utils/messagesForAgentUtils';
 
 // Streaming utilities
 import { StreamHandler } from '@/utils/streamingMessageUtils';
+import { returnToUserPage } from '@/stores/dsToolHooks';
 
 const SUMMARY_UPDATE_INTERVAL = 5;
 
@@ -321,6 +322,8 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
   } finally {
     // A turn that ends after another one started must not clear that turn's state.
     if (currentTurn?.id === turnId) {
+      // SRS-25 FR-1.6: when the user talks to the Component Builder, its run ends with the turn.
+      returnToUserPage();
       // FR-7.3: answered, stopped, failed or handed over, the turn's skill uses become sticky.
       mergeStickySkills(conversationId, getTurnSkillUses());
       clearTurnSkills();

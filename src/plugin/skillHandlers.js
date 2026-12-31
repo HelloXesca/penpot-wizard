@@ -13,6 +13,8 @@
  */
 export const SKILLS_NAMESPACE = 'penpot-ai-wizard';
 export const SKILL_KEY_PREFIX = 'skill.';
+/** SRS-25 FR-1.5: the home of the design system, beside the file skills and not listed with them. */
+export const DS_HOME_KEY = 'ds.home';
 const KEY_RE = /^skill\.[A-Za-z0-9_-]{1,80}$/;
 
 // PYA VULN-015: the panel caps skills at 30 and 512,000 characters per file when it saves, but
@@ -72,19 +74,34 @@ export function handleWriteFileSkill(payload, pp) {
   if (typeof key !== 'string' || !KEY_RE.test(key)) return fail(`Not a skill key: ${key}`);
   if (typeof value !== 'string') return fail('The skill data must be text.');
 
-  const current = file.getSharedPluginData(SKILLS_NAMESPACE, key) ?? '';
-  if (current !== expected) return fail('The skill was changed in this file since it was read.', { conflict: true });
+  return compareAndWrite(file, key, value, expected, 'The skill',
+    value === '' ? 'Skill removed from the file' : 'Skill saved to the file');
+}
 
+/** Writes `value` only over `expected`, and reads it back: a write without edit rights changes nothing. */
+function compareAndWrite(file, key, value, expected, what, done) {
+  const read = () => file.getSharedPluginData(SKILLS_NAMESPACE, key) ?? '';
+  if (read() !== expected) return fail(`${what} was changed in this file since it was read.`, { conflict: true });
   try {
     file.setSharedPluginData(SKILLS_NAMESPACE, key, value);
   } catch (e) {
     return fail(e instanceof Error ? e.message : String(e));
   }
-  const after = file.getSharedPluginData(SKILLS_NAMESPACE, key) ?? '';
-  if (after !== value) {
+  if (read() !== value) {
     return fail("The file didn't keep the change. You may not have permission to edit this file.", { readBack: true });
   }
-  return { success: true, message: value === '' ? 'Skill removed from the file' : 'Skill saved to the file', payload: { key } };
+  return { success: true, message: done, payload: { key } };
+}
+
+/**
+ * SAVE_DS_HOME (SRS-25 FR-1.5): the user's choice of home, which only the panel sends.
+ * @param {{fileId:string, value:string, expected?:string}} payload
+ */
+export function handleSaveDsHome({ fileId, value, expected = '' }, pp) {
+  const file = api(pp)?.currentFile;
+  if (file?.id !== fileId) return fail('A different file is open now.', { fileChanged: true });
+  if (value?.length > 300 || !value?.startsWith?.('{"v":1,')) return fail('Bad choice.');
+  return compareAndWrite(file, DS_HOME_KEY, value, expected, 'The choice', '');
 }
 
 export function handleDeleteFileSkill(payload, pp) {

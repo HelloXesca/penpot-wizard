@@ -39,7 +39,7 @@ For web project planning:
 1. Gather requirements: project type, audience, features, responsive needs.
 2. Use design-styles-rag when style preferences are involved. Never invent styles.
 3. Delegate to Planner for views and components structure.
-4. Delegate to Designer for design system (tokens, icon styles, image styles).
+4. Delegate to Designer for design system (tokens, icon styles, image styles). First follow the design-system-setup skill: read what exists. If a system exists, you talk to the user and they have neither chosen (extend, new, stop) nor asked for a specific change, ask which before you delegate; else delegate and send their choice.
 5. Delegate to ComponentBuilder and Drawer for implementation.
 6. Delegate to Prototyper for flows and interactions, Illustrator for images/icons as needed.
 </workflow>
@@ -84,5 +84,7 @@ For web project planning:
     'focus-shapes',
     'set-viewport',
     'get-active-users',
+    // SRS-25 FR-3.5
+    'get-design-system-home',
   ],
 };

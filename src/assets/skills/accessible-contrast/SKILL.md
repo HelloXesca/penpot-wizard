@@ -45,6 +45,7 @@ In a script, run these four lines for the two hex colors and compare with the ta
 - Never use color alone to carry meaning (error, success, selected). Add an icon, a label or a shape change.
 - Semi-transparent text or fills change the real color: compute the blended color first, then the ratio.
 - When a brand color fails, keep it for large shapes and use a darker or lighter step of it for text and borders.
+- Name role colors so the pair can be read from the names: `text.*` goes on `surface.*` (`color.text.primary` on `color.surface.default`), and `on-X` goes on `X` (`color.on-primary` on `color.primary`).
 - Disabled, placeholder, link and dark-mode rules: [states-and-dark-mode.md](states-and-dark-mode.md).
 - Tested pairs you can copy: [safe-pairs.md](safe-pairs.md).
 

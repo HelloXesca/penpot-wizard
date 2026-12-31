@@ -3,6 +3,8 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { agents } from '../../assets/agents/agents.js';
+import { tools } from '../../assets/tools/index.js';
+import { COMMON_AGENT_INSTRUCTIONS } from '../../assets/tools/agentsTools.js';
 import {
   builtinSkillHeaders,
   brokenBuiltinSkills,
@@ -226,5 +228,129 @@ describe('SRS-8 FR-11.5, SRS-32 AC-1: design-styles', () => {
     const { files } = await loadBuiltinSkill('builtin:design-styles');
     const used = new Set(NEW_STYLES.flatMap((s) => parseStyleFile(files[`styles/${s}.md`]).families.split(', ')));
     expect([...used].sort()).toEqual(googleFonts.families);
+  });
+});
+
+describe('SRS-25 AC-6: design system skills', () => {
+  const FILES = ['steps.md', 'from-existing.md', 'documentation.md', 'atomic-design.md'];
+  const skill = () => loadBuiltinSkill('builtin:design-system-setup');
+  const textOf = async (name) => (await loadBuiltinSkill(`builtin:${name}`)).files['SKILL.md'];
+
+  it('AC-6 (FR-3.1): design-system-setup has its four files, each linked from SKILL.md', async () => {
+    const { files } = await skill();
+    expect(Object.keys(files).sort()).toEqual(['SKILL.md', ...FILES].sort());
+    for (const file of FILES) expect(files['SKILL.md']).toContain(`(${file})`);
+  });
+
+  it('AC-6 (FR-3.4): SKILL.md is under 8,000 characters and the design system skills together under 24,000', async () => {
+    // the audit, relocation and changes skills of FR-3.1 join this count with their parts
+    const skills = builtinSkillHeaders().filter((h) => h.name.startsWith('design-system-'));
+    let total = 0;
+    for (const h of skills) {
+      const { length } = await textOf(h.name);
+      expect(length, h.name).toBeLessThan(8000);
+      total += length;
+    }
+    expect(total).toBeLessThan(24000);
+  });
+
+  it('AC-6 (FR-3.4): built-in skills per agent', () => {
+    // FR-3.4 ends at designer 7, component-builder 6, web-projects-director 5, penpot-wizard 4 and modifier 4:
+    // design-system-audit comes with part 2, design-system-relocation and design-system-changes later
+    const per = ['designer', 'component-builder', 'web-projects-director', 'penpot-wizard', 'modifier']
+      .map((id) => [id, builtinSkillHeaders().filter((h) => h.agents.includes(id)).length]);
+    expect(Object.fromEntries(per))
+      .toEqual({ designer: 5, 'component-builder': 4, 'web-projects-director': 3, 'penpot-wizard': 2, modifier: 3 });
+  });
+
+  it('AC-6 (FR-3.5): every tool a design system skill names in backticks is registered', async () => {
+    const ids = new Set(tools.map((t) => t.id));
+    const { files } = await skill();
+    const named = Object.values(files).flatMap((text) => [...text.matchAll(/`([a-z]+(?:-[a-z]+)+)`/g)].map((m) => m[1]));
+    // other skills and two apply-tokens attributes, not tools
+    const notTools = new Set([...builtinSkillHeaders().map((h) => h.name), 'row-gap', 'font-size']);
+    expect(named.length).toBeGreaterThan(20);
+    expect(named.filter((n) => !notTools.has(n) && !ids.has(n))).toEqual([]);
+  });
+
+  it('AC-6 (FR-2.2): atomic design groups by boards in the home and leaves the names as they are', async () => {
+    const text = (await skill()).files['atomic-design.md'];
+    expect(text).toContain('one labelled board per level (`Atoms`, `Molecules`, `Organisms`) inside `COMPONENTS`');
+    expect(text).toContain('they stay `<Family> / <Variant>` (`Button / Primary`), without the level');
+    expect(text).not.toContain('Atoms / ');
+  });
+
+  it('AC-6 (FR-3.6): there is no skill for tokens, documentation, atomic design or governance', () => {
+    const names = builtinSkillHeaders().map((h) => h.name).join(' ');
+    expect(names).not.toMatch(/token|documentation|atomic|governance/);
+  });
+
+  it('AC-6 (FR-3.2): penpot-naming names the home and Documentation; ui-components lists the interactive families; accessible-contrast names the two pair forms', async () => {
+    const naming = await textOf('penpot-naming');
+    expect(naming).toContain('a board named `COMPONENTS` on a page named `Design system`');
+    expect(naming).toContain('The documentation board is named `Documentation`.');
+    expect(await textOf('ui-components')).toContain('Every interactive component (button, input, select, checkbox, radio, toggle, tab, link)');
+    const contrast = await textOf('accessible-contrast');
+    expect(contrast).toContain('`text.*` goes on `surface.*`');
+    expect(contrast).toContain('`on-X` goes on `X`');
+  });
+
+  it('AC-6 (FR-3.5): get-design-system-home is held by the four agents, open-page also by the Component Builder', () => {
+    const holders = (id) => agents.filter((a) => a.toolIds.includes(id)).map((a) => a.id).sort();
+    expect(holders('get-design-system-home'))
+      .toEqual(['component-builder', 'designer', 'penpot-wizard', 'web-projects-director']);
+    expect(holders('open-page')).toEqual(expect.arrayContaining(['component-builder', 'penpot-wizard', 'web-projects-director']));
+  });
+
+  it('AC-6 (FR-3.5): every tool or agent a skill names is reachable by each agent the skill is given to', async () => {
+    // a tool an agent lacks is reachable when the skill says who has it; a leaf agent can ask no one
+    const NAMED = {
+      Designer: 'designer', 'Component Builder': 'component-builder', Modifier: 'modifier', Drawer: 'drawer',
+      'Web Projects Director': 'web-projects-director', 'Penpot Wizard': 'penpot-wizard', Planner: 'planner',
+    };
+    const byId = new Map(agents.map((a) => [a.id, a]));
+    const holds = (id, tool) => [...byId.get(id).toolIds, ...(byId.get(id).codeMode?.apiToolIds ?? [])].includes(tool);
+    const ids = new Set(tools.map((t) => t.id));
+    const missing = [];
+    for (const header of builtinSkillHeaders()) {
+      const { files } = await loadBuiltinSkill(header.id);
+      const lines = Object.entries(files).filter(([f]) => f.endsWith('.md') && !f.startsWith('styles/'))
+        .flatMap(([, text]) => text.split('\n'));
+      const named = new Set(lines.flatMap((l) => [...l.matchAll(/`([a-z]+(?:-[a-z]+)+)`/g)].map((m) => m[1])).filter((n) => ids.has(n)));
+      const said = (tool) => lines.some((l) => l.includes(`\`${tool}\``)
+        && Object.entries(NAMED).some(([name, id]) => l.includes(name) && holds(id, tool)));
+      for (const agent of header.agents) {
+        for (const tool of named) if (!holds(agent, tool) && !said(tool)) missing.push(`${header.name}: ${agent} ${tool}`);
+        if (byId.get(agent).delegates === false && lines.some((l) => /\b[Aa]sk (`|the agent|another agent)/.test(l))) {
+          missing.push(`${header.name}: ${agent} is told to ask`);
+        }
+      }
+    }
+    // older than SRS-25 and left as they are
+    const OLDER = [
+      'screen-types: designer get-device-size-presets',
+      'ui-components: drawer create-component',
+      'ui-components: drawer create-variant-set',
+    ];
+    expect(missing.sort()).toEqual(OLDER);
+  });
+
+  it('AC-6 (FR-2.2): who waits for a yes to a plan is said the same to every agent and in the setup skill', async () => {
+    const sentence = 'Only the agent that talks to the user asks about a plan and waits. A called agent carries out what its caller sent and uses the design system that exists. If the user approved a plan, send it to the agent you call and say so.';
+    expect(COMMON_AGENT_INSTRUCTIONS).toContain(sentence);
+    const text = (await skill()).files['SKILL.md'];
+    expect(text).toContain(sentence);
+    // before the first step that asks
+    expect(text.indexOf(sentence)).toBeLessThan(text.indexOf('## Look first'));
+    expect(text.split(sentence)).toHaveLength(2);
+  });
+
+  it('AC-6 (FR-2.4): a system from screens ends on the page the user was on', async () => {
+    expect((await skill()).files['from-existing.md']).toContain('At the end, the agent that opened pages opens the page the user was on when you began.');
+  });
+
+  it('AC-6 (FR-2.1): with a system there, the answer ends with the three ways, unless the user chose or asked for a change', async () => {
+    const text = (await skill()).files['SKILL.md'];
+    expect(text).toContain('If you talk to the user and they have neither chosen (extend, new, stop) nor asked for a specific change ("add a success color": do it), end your answer with this question, before any plan: "Do you want to extend it, start a new one, or stop?" Do not ask again.');
   });
 });

@@ -113,6 +113,7 @@ const ID_CATEGORY = new Map(
     versions: ['list-versions', 'save-version', 'pin-version', 'restore-version'],
     view: ['open-page', 'focus-shapes', 'set-viewport', 'open-prototype'],
     export: ['export-shapes', 'generate-code'],
+    designSystem: ['get-design-system-home', 'audit-design-system', 'plan-relocation'],
   }).flatMap(([category, ids]) => ids.map((id) => [id, category]))
 );
 

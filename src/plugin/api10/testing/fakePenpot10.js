@@ -793,6 +793,7 @@ export function createFakePenpot10(options = {}) {
     }
   }
 
+  const pluginData = new Map();
   const file = {
     get id() { return localLibId; },
     get name() { return 'Test file'; },
@@ -806,9 +807,10 @@ export function createFakePenpot10(options = {}) {
       return Promise.resolve(versionView(addVersion(label)));
     },
     validate() { note('file.validate'); return options.validationErrors ?? []; },
-    getSharedPluginData() { return ''; },
-    setSharedPluginData() {},
-    getSharedPluginDataKeys() { return []; },
+    // `readOnly`: the commit is refused without edit rights, and the value stays as it was
+    getSharedPluginData(ns, k) { return pluginData.get(`${ns}/${k}`) ?? null; },
+    setSharedPluginData(ns, k, v) { note('file.setSharedPluginData'); if (!options.readOnly) pluginData.set(`${ns}/${k}`, v); },
+    getSharedPluginDataKeys(ns) { return [...pluginData.keys()].filter((k) => k.startsWith(`${ns}/`)).map((k) => k.slice(ns.length + 1)); },
   };
 
   const penpot = {
