@@ -14,7 +14,7 @@ const EXTRA = [['screens', screenEntries], ['comments', commentEntries]];
 const RANK = { assets: 0, screens: 1, comments: 2 };
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const sourceOrder = (a, b) => (a.kind === b.kind ? compare(a.name, b.name) || compare(a.id, b.id) : a.kind === 'file' ? -1 : 1);
+export const sourceOrder = (a, b) => (a.kind === b.kind ? compare(a.name, b.name) || compare(a.id, b.id) : a.kind === 'file' ? -1 : 1);
 
 /** The items of one source; variants of a set make one item, named after its first member. */
 function itemsOf(source, dropped) {

@@ -439,6 +439,7 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
 
     const reuse = {};
     if (needs.has('reuse')) {
+      try { reuse.localLibraryId = pp.library.local.id ?? null; } catch { reuse.localLibraryId = null; }
       try { reuse.colourTokens = colourTokens(pp); } catch { reuse.colourTokens = []; }
       if (libraries) {
         try { reuse.libraries = connectedLibraries().slice(0, MAX_LIBRARIES).map(libraryColoursOf); } catch { reuse.libraries = []; }

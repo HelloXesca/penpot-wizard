@@ -1,0 +1,83 @@
+// SRS-26 FR-1.4, FR-1.10, FR-4.6: what R-1 compares the page with, and the words for what was compared. Pure.
+import { WORDS } from '../projectSearch/status';
+import { sourceOrder } from '../projectSearch/tree';
+
+export const THIS_FILE = 'this file';
+const NOT_CONNECTED = 'not connected';
+const UNREAD = WORDS.commentsFailed; // "could not be read"
+
+const hexOf = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null);
+const nameOf = (c) => [c.path, c.name].map((p) => String(p ?? '').trim()).filter(Boolean).join(' / ');
+
+const colourAssets = (list, libraryId, libraryName, local) => (list ?? []).flatMap((c) => {
+  const color = hexOf(c.color);
+  if (!color || c.gradient || c.image) return [];
+  const opacity = Number.isFinite(c.opacity) ? c.opacity : 1;
+  return [{ type: 'colour', id: c.id, libraryId, libraryName, local, name: nameOf(c), color, opacity }];
+});
+
+/**
+ * @param {{ read: object, index?: { usable: boolean, sources: object[], notConnected: object[] } | null }} input
+ *   read: the lint payload (libraryColours, colourTokens, libraries, localLibraryId, scope, truncated)
+ * @returns {{ colours: object[], tokens: object[], comparison: object }}
+ */
+export function reuseAssets({ read = {}, index = null }) {
+  const localId = read.localLibraryId ?? '';
+  const usable = index?.usable === true;
+  const libraries = usable
+    ? index.sources
+    : (read.libraries ?? []).map((l) => ({ ...l, state: l.failed ? UNREAD : null }));
+  const ordered = libraries.map((l) => ({ ...l, kind: 'library' })).sort(sourceOrder);
+  const compared = [THIS_FILE];
+  const notCompared = [];
+  const colours = colourAssets(read.libraryColours, localId, THIS_FILE, true);
+  for (const lib of ordered) {
+    if (lib.state === UNREAD || lib.state === WORDS.indexing) {
+      notCompared.push({ name: lib.name, why: lib.state });
+      continue;
+    }
+    compared.push(lib.name);
+    if (lib.state === WORDS.stale) notCompared.push({ name: lib.name, why: lib.state });
+    colours.push(...colourAssets(lib.colours, lib.id, lib.name, false));
+  }
+  for (const l of (usable ? index.notConnected : [])) notCompared.push({ name: l.name, why: NOT_CONNECTED });
+  const tokens = (read.colourTokens ?? []).map((t) => ({
+    type: 'token', id: t.id, libraryId: localId, libraryName: THIS_FILE, local: true, name: t.name, color: hexOf(t.value), opacity: 1,
+  })).filter((t) => t.color);
+  const pagePartial = !!read.truncated;
+  const complete = usable && !pagePartial && (read.scope?.kind ?? 'page') === 'page' && !notCompared.length;
+  return { colours, tokens, comparison: { compared, notCompared, pagePartial, complete } };
+}
+
+const namesOf = (comparison, why) => comparison.notCompared.filter((n) => n.why === why).map((n) => n.name);
+const listed = (comparison, why) => namesOf(comparison, why).map((name) => `${name} (${why})`);
+const CHECKED = 'No reuse findings in what was checked.';
+
+/** FR-4.6: the text of a Reuse section with no findings. */
+export function reuseEmptyText(comparison, { hasAssets = true } = {}) {
+  if (comparison.complete) {
+    return hasAssets ? 'No missed reuse found on this page.' : 'This file has no library yet, so there is nothing to compare with.';
+  }
+  const unconnected = listed(comparison, NOT_CONNECTED);
+  if (unconnected.length) return `${CHECKED} Not compared: ${unconnected.join(', ')}. Connect it in Assets > Libraries to include it.`;
+  if (comparison.pagePartial) return `${CHECKED} The page is too large to check completely.`;
+  const indexing = namesOf(comparison, WORDS.indexing);
+  if (indexing.length) return `${indexing.join(', ')} is still being indexed. Findings may be added.`;
+  const stale = namesOf(comparison, WORDS.stale);
+  if (stale.length) return `${CHECKED} ${stale.join(', ')} may be out of date.`;
+  const unread = listed(comparison, UNREAD);
+  return unread.length ? `${CHECKED} Not compared: ${unread.join(', ')}.` : CHECKED;
+}
+
+/** The sentences Page check puts under its scope line, or '' (FR-4.6). */
+export function notComparedText(comparison) {
+  if (!comparison || comparison.complete) return '';
+  const out = [];
+  const missing = [...listed(comparison, NOT_CONNECTED), ...listed(comparison, UNREAD)];
+  if (missing.length) out.push(`Not compared: ${missing.join(', ')}.`);
+  const indexing = namesOf(comparison, WORDS.indexing);
+  if (indexing.length) out.push(`${indexing.join(', ')} is ${WORDS.indexing}.`);
+  const stale = namesOf(comparison, WORDS.stale);
+  if (stale.length) out.push(`${stale.join(', ')} ${WORDS.stale}.`);
+  return out.join(' ');
+}

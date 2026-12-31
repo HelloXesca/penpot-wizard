@@ -68,7 +68,7 @@ export async function handleLintDesign(payload = {}) {
         scope: build.scope,
         tree: build.root,
         libraryColours: build.libraryColours,
-        ...(build.colourTokens ? { colourTokens: build.colourTokens } : {}),
+        ...(build.colourTokens ? { colourTokens: build.colourTokens, localLibraryId: build.localLibraryId } : {}),
         ...(build.libraries ? { libraries: build.libraries } : {}),
         pageBackground: build.pageBackground,
         shapes: build.shapes,
