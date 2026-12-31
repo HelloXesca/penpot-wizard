@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10.js'
 import { dispatchClientQuery } from '../dispatch.js'
 import { ClientQueryType as T } from '../../types/types.js'
-import { takeDsBaseline, resetDsBaseline, forgetDsReads } from '../dsReads.js'
+import { takeDsBaseline, resetDsBaseline, forgetDsReads, copiesOf } from '../dsReads.js'
 
 afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks() })
 
@@ -344,5 +344,124 @@ describe('READ_DS repair', () => {
     const r = await s.read({ part: 'baseline' })
     expect(r.names.truncated).toContain('colors')
     expect(r.complete).toBe(false)
+  })
+})
+
+describe('READ_DS units and copies (SRS-25 part 3)', () => {
+  const unitsOfIds = (s, ids, extra = {}) => s.read({ part: 'units', ids, ...extra })
+  const copiesAll = async (s, units = []) => {
+    let r = await s.read({ part: 'copies', start: true, units, workMs: 1000 })
+    while (!r.done && !r.failed) r = await s.read({ part: 'copies', workMs: 1000 })
+    return r
+  }
+  const mainIn = (s, parent, name) => {
+    const id = s.inside(parent, 'board', name)
+    s.component(id)
+    return id
+  }
+
+  it('AC-11 (FR-5.2): a unit inside another component, a locked one, one in a mask, one in a boolean and one with an interaction each say why', async () => {
+    const s = setup()
+    const screen = s.on(s.p1.id, 'board', 'Checkout')
+    const outer = s.inside(screen, 'board', 'Outer')
+    const nested = mainIn(s, outer, 'Nested')
+    s.component(outer)
+    const locked = mainIn(s, screen, 'Locked')
+    s.f.record(locked).blocked = true
+    const maskGroup = s.inside(screen, 'group', 'Masked')
+    s.f.record(maskGroup).mask = true
+    const masked = mainIn(s, maskGroup, 'InMask')
+    const bool = s.inside(screen, 'boolean', 'Shape')
+    const inBool = mainIn(s, bool, 'InBool')
+    const linked = mainIn(s, screen, 'Linked')
+    s.view(s.inside(linked, 'rect', 'hit')).addInteraction('click', { type: 'previous-screen' })
+    const free = mainIn(s, screen, 'Free')
+    const r = await unitsOfIds(s, [nested, locked, masked, inBool, linked, free])
+    expect(Object.fromEntries(r.units.map((u) => [u.name, u.why]))).toEqual({
+      Nested: 'nested', Locked: 'locked', InMask: 'mask', InBool: 'mask', Linked: 'links', Free: null,
+    })
+  })
+
+  it('AC-11: a unit that another layer links to, and one that starts a flow, are named by the read of the copies', async () => {
+    const s = setup()
+    const screen = s.on(s.p1.id, 'board', 'Checkout')
+    const target = mainIn(s, screen, 'Target')
+    const starter = mainIn(s, screen, 'Starter')
+    const other = mainIn(s, screen, 'Other')
+    const button = s.on(s.p2.id, 'board', 'Button')
+    s.f.record(button).interactions.push({ trigger: 'click', action: { type: 'navigate-to', destination: s.view(target) } })
+    s.f.penpot.currentFile.pages[0].createFlow('Start', s.view(starter))
+    const r = await copiesAll(s, [target, starter, other])
+    expect(r.linksTo).toEqual([target])
+    expect(r.flows).toEqual([starter])
+  })
+
+  it('AC-11 (FR-5.1): copies are counted on every page, nested ones too, mains not', async () => {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'Kit')
+    const main = mainIn(s, board, 'Chip')
+    const component = s.f.penpot.library.local.components[0]
+    const here = component.instance()
+    s.f.setActivePage(s.p2.id)
+    const deep = s.on(s.p2.id, 'board', 'Screen')
+    const there = component.instance()
+    s.view(deep).appendChild(there)
+    s.f.setActivePage(s.p1.id)
+    const before = s.f.calls.length
+    const r = await copiesAll(s, [main])
+    expect(r.counts).toEqual({ [component.id]: 2 })
+    expect(copiesOf(component.id).sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+      [{ id: here.id, pageId: s.p1.id }, { id: there.id, pageId: s.p2.id }].sort((a, b) => a.id.localeCompare(b.id)))
+    expect(r.page).toMatchObject({ index: 2, of: 2 })
+    expect(s.f.calls.slice(before)).toEqual([])
+  })
+
+  it('AC-11: a page that cannot be read stops the read and is named', async () => {
+    const s = setup()
+    s.on(s.p1.id, 'board', 'A')
+    const bad = s.on(s.p2.id, 'board', 'Archive board')
+    Object.defineProperty(s.f.record(bad), 'interactions', { get() { throw new Error('gone') } })
+    const r = await copiesAll(s)
+    expect(r).toMatchObject({ done: false, failed: { pageName: 'Page 2' } })
+    expect((await s.read({ part: 'copies' })).error).toBe('The read was dropped.')
+  })
+
+  it('NFR-1: a step ends when its time is used and reads at least one layer', async () => {
+    const s = setup()
+    for (let i = 0; i < 5; i += 1) s.on(s.p1.id, 'rect', `r${i}`)
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 10))
+    const first = await s.read({ part: 'copies', start: true, workMs: 0 })
+    expect(first).toMatchObject({ done: false, layers: 1 })
+    const second = await s.read({ part: 'copies', workMs: 25 })
+    expect(second.layers).toBeGreaterThan(1)
+    expect(second.done).toBe(false)
+  })
+
+  it('AC-11: the reads write nothing', async () => {
+    const s = setup()
+    const screen = s.on(s.p1.id, 'board', 'Checkout')
+    const main = mainIn(s, screen, 'Free')
+    const before = s.f.calls.length
+    await unitsOfIds(s, [main], { homeIds: [screen], pageId: s.p1.id })
+    await copiesAll(s, [main])
+    expect(s.f.calls.slice(before)).toEqual([])
+    expect(s.f.history.begun).toBe(0)
+  })
+
+  it('FR-5.5: a unit in a grid gives its cell, one loose on the page says so', async () => {
+    const s = setup()
+    const screen = s.on(s.p1.id, 'board', 'Grid screen')
+    s.f.record(screen).grid = { rows: [{}], columns: [{}, {}] }
+    const inGrid = mainIn(s, screen, 'Cell')
+    s.f.record(inGrid).layoutCell = { row: 1, column: 2, rowSpan: 1, columnSpan: 1 }
+    const loose = s.on(s.p1.id, 'board', 'Loose')
+    s.component(loose)
+    const r = await unitsOfIds(s, [inGrid, loose, 'nothing'], { homeIds: [screen], pageId: s.p1.id })
+    expect(r.units).toHaveLength(2)
+    expect(r.units[0]).toMatchObject({ parent: 'grid', cell: { row: 1, column: 2 }, kind: 'plain', top: screen, topName: 'Grid screen' })
+    expect(r.units[1]).toMatchObject({ parent: 'none', cell: null, kind: 'loose', top: null })
+    expect(r.home).toEqual([{ id: screen, layout: 'grid', box: { x: 0, y: 0, width: 100, height: 100 } }])
+    expect(r.page).toEqual({ minX: 0, minY: 0 })
   })
 })

@@ -16,6 +16,8 @@
 //   the OPEN page. Setting thread.resolved shows on that object at once but is saved later
 //   (options.resolveDelayMs); a re-read before then returns the old value.
 //
+// `control.ignore(name, id)` true: that move of a shape does nothing, as Penpot can ignore a write.
+//
 // createFakePenpot10(options) -> { penpot, calls, history, messages, emit(event, arg), ...helpers }
 
 const SHAPE_PROPS = [
@@ -178,6 +180,7 @@ export function createFakePenpot10(options = {}) {
         note('shape.appendChild');
         const c = recordOf(child);
         if (!c) throw new Error('appendChild expects a shape');
+        if (control.ignore?.('appendChild', c.id)) return;
         // S-2: a root of another page lands on the active page
         const target = rec.root && rec.pageId !== activePageId ? live(activePage().rootId) : rec;
         // as Penpot's plugin API: childIds is bottom first; without natural ordering, or in a flex board, a
@@ -309,7 +312,7 @@ export function createFakePenpot10(options = {}) {
         value: (child, row, column) => {
           note(`${kind}.appendChild`);
           const c = recordOf(child);
-          if (!c) return;
+          if (!c || control.ignore?.('appendChild', c.id)) return;
           if (kind === 'grid' && !(Number.isInteger(row) && row >= 0 && Number.isInteger(column) && column >= 0)) return;
           if (kind === 'grid') gridAppend(rec, c, row, column);
           attach(c, rec, rec.childIds.length);
@@ -567,6 +570,9 @@ export function createFakePenpot10(options = {}) {
         const copy = cloneTree(main, null, { componentId: c.id, isMain: false });
         copy.pageId = activePageId;
         attach(copy, live(activePage().rootId));
+        // as in Penpot, an instance takes the constraints of where it lands, not those of the main
+        Object.assign(copy, { constraintsHorizontal: 'left', constraintsVertical: 'top' });
+        selection = [copy.id]; // and it is selected
         return view(copy.id);
       },
       duplicate() { const main = live(c.mainId); const m = cloneTree(main, live(main.parentId), {}); return compView(makeComponent(m, `${c.path ? c.path + ' / ' : ''}${c.name}`)); },

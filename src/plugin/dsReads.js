@@ -1,7 +1,7 @@
 // SRS-25 FR-1: what the panel needs to say where the components belong. Reads only, and nothing is decided
 // here but what kind each child is: the rule of §4 runs in the panel. The components are read in short steps
 // that the panel asks for, so the plugin needs no timer.
-import { connectedLibraries, findShapeAnywhere, ok, pagesOf, pp } from './api10/common';
+import { connectedLibraries, errorText, fail, findShapeAnywhere, ok, pageById, pagesOf, pp } from './api10/common';
 import { allComponents } from './api10/components';
 import { handleGetTokensSets } from './drawHandlers/tokenHandlers';
 import { readHead, readLibraryParts } from './projectAssets';
@@ -124,6 +124,163 @@ function where({ id }) {
   return ok('', { id: top.id, pageId: findShapeAnywhere(top.id).page.id });
 }
 
+// ---------- SRS-25 FR-5: what a move needs ----------
+const layers = (s) => [s, ...Array.from(s.children ?? []).flatMap(layers)];
+export const cellOf = ({ row, column, rowSpan, columnSpan }) => ({ row, column, rowSpan, columnSpan });
+
+/** FR-5.2: why a unit is left where it is, or null. */
+function whyLeft(unit) {
+  let nested = false;
+  let locked = !!unit.blocked;
+  let mask = false;
+  for (let up = unit.parent; up?.parent; up = up.parent) {
+    nested ||= !!up.isComponentHead?.();
+    locked ||= !!up.blocked;
+    mask ||= up.type === 'boolean' || (up.type === 'group' && !!up.isMask?.());
+  }
+  if (nested) return 'nested';
+  if (locked) return 'locked';
+  if (mask) return 'mask';
+  return layers(unit).some((l) => l.interactions?.length) ? 'links' : null;
+}
+
+/** A main or a variant container as it is now. `all` is what FR-5.3 says a move may not change. */
+export function unitState(unit, pageId) {
+  const set = !!unit.isVariantContainer?.();
+  const comps = set ? Array.from(unit.variants.variantComponents()) : [unit.component()];
+  const { parent } = unit;
+  const { top } = climb(unit);
+  const loose = !parent.parent;
+  return {
+    id: unit.id,
+    name: set ? unit.name : comps[0].name,
+    path: comps[0].path,
+    mainId: unit.id,
+    componentId: comps[0].id,
+    componentIds: comps.map((c) => c.id),
+    all: JSON.stringify(comps.map((c) => [c.id, c.name, c.path, c.annotation ?? null, c.mainInstance().id, c.variantProps ?? null])),
+    parentId: parent.id,
+    top: loose ? null : top.id,
+    topName: loose ? null : top.name,
+    pageId,
+    index: unit.parentIndex,
+    w: unit.width,
+    h: unit.height,
+    variants: set ? comps.length : 0,
+    kind: set ? 'set' : loose ? 'loose' : 'plain',
+    parent: parent.flex ? 'flex' : parent.grid ? 'grid' : 'none',
+    cell: parent.grid && unit.layoutCell?.row ? cellOf(unit.layoutCell) : null,
+    why: whyLeft(unit),
+  };
+}
+
+const stateOf = (id) => {
+  const found = findShapeAnywhere(id);
+  try {
+    return found && unitState(found.shape, found.page.id);
+  } catch {
+    return null; // no component any more
+  }
+};
+
+// the panel asks for 50 at most
+function units({ ids = [], homeIds = [], pageId }) {
+  const home = homeIds.map((id) => findShapeAnywhere(id)?.shape).filter(Boolean).map((s) => ({
+    id: s.id, layout: s.flex ? 'flex' : s.grid ? 'grid' : 'none', box: { x: s.x, y: s.y, width: s.width, height: s.height },
+  }));
+  const top = Array.from(pageById(pageId)?.root.children ?? []);
+  const min = (key) => (top.length ? Math.min(...top.map((s) => s[key])) : 0);
+  return ok('', { units: ids.map(stateOf).filter(Boolean), home, page: { minX: min('x'), minY: min('y') } });
+}
+
+// every layer of every page, in steps (FR-5.1: no limit of layers); the copies stay here, the panel gets counts
+let scan = null;
+let copies = new Map();
+export const copiesOf = (componentId) => copies.get(componentId) ?? [];
+export const forgetCopies = () => {
+  scan = null;
+  copies = new Map();
+};
+
+const unitAbove = (shape) => {
+  for (let s = shape; s; s = s.parent) if (scan.units.has(s.id)) return s.id;
+  return null;
+};
+
+function readLayer(s, pageId) {
+  const component = s.isComponentHead?.() && s.component?.();
+  if (component) {
+    let main = scan.mains[component.id];
+    if (main === undefined) {
+      try {
+        main = component.mainInstance()?.id ?? null;
+      } catch {
+        main = null;
+      }
+      scan.mains[component.id] = main;
+    }
+    if (s.id !== main) {
+      if (!copies.has(component.id)) copies.set(component.id, []);
+      copies.get(component.id).push({ id: s.id, pageId });
+    }
+  }
+  for (const i of s.interactions ?? []) {
+    const to = unitAbove(i.action?.destination);
+    if (to) scan.linksTo.add(to);
+  }
+}
+
+function readCopies({ start, units: ids = [], workMs = 12 }) {
+  if (start) {
+    forgetCopies();
+    scan = { pages: pagesOf(), at: 0, left: null, mains: {}, layers: 0, units: new Set(ids), linksTo: new Set(), flows: new Set() };
+  }
+  if (!scan) return fail('The read was dropped.');
+  const { pages } = scan;
+  const end = Date.now() + workMs;
+  let read = 0;
+  let failed;
+  while (scan.at < pages.length && (!read || Date.now() < end)) {
+    const page = pages[scan.at];
+    try {
+      if (!scan.left) {
+        scan.left = Array.from(page.root.children ?? []);
+        for (const flow of page.flows ?? []) {
+          const to = unitAbove(flow.startingBoard);
+          if (to) scan.flows.add(to);
+        }
+      }
+      const layer = scan.left.pop();
+      if (!layer) {
+        scan.at += 1;
+        scan.left = null;
+        continue;
+      }
+      read += 1;
+      scan.layers += 1;
+      readLayer(layer, page.id);
+      for (const child of layer.children ?? []) scan.left.push(child);
+    } catch (e) {
+      failed = { pageName: page.name, error: errorText(e) };
+      break;
+    }
+  }
+  const done = !failed && scan.at >= pages.length;
+  const at = Math.min(scan.at, pages.length - 1);
+  const out = {
+    counts: Object.fromEntries([...copies].map(([id, list]) => [id, list.length])),
+    linksTo: [...scan.linksTo],
+    flows: [...scan.flows],
+    page: { index: at + 1, of: pages.length, name: pages[at].name },
+    layers: scan.layers,
+    done,
+    ...(failed ? { failed } : {}),
+  };
+  if (failed) forgetCopies();
+  else if (done) scan = null;
+  return ok('', out);
+}
+
 // what the audit needs beyond the names (FR-6.2): variant errors, the fields of the text styles, the libraries
 function extras() {
   const lib = pp().library.local;
@@ -145,6 +302,7 @@ export const resetDsBaseline = () => { baseline = null; };
 export function forgetDsReads() {
   Object.keys(readings).forEach((by) => delete readings[by]);
   resetDsBaseline();
+  forgetCopies();
 }
 
 // Penpot's validate() reads the whole file in one call (418 ms the first time on a large one)
@@ -185,7 +343,7 @@ function release({ by }) {
   return ok('', {});
 }
 
-const PARTS = { home, places, where, release, extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
+const PARTS = { home, places, where, release, units, copies: readCopies, extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
 
 // only the panel sends this: a missing file or component throws, and the gate answers with the error
 export const handleReadDs = (payload) => PARTS[payload.part](payload);
