@@ -20,6 +20,7 @@ const SLICE_LIMIT_MS = 50;
 const CATCH_UP_LIMIT_MS = 10000; // FR-2.5
 const BUILD_LIMIT_MS = 60000;
 const POLL_MS = 25;
+const STEADY_POLL_MS = 500;
 const QUIET_MS = 4000; // a save comes 3 to 4 s after a write
 const SLOW_MS = 1500;
 const SAMPLE = 50;
@@ -229,22 +230,28 @@ const catchUp = writing((ctx) =>
   })
 );
 
+/** Scripts may not open a page (FR-4.13): the probe does. */
+const openPage = (ctx, pageId) => probe(ctx, SRS23_PROBE.SCALE, { op: 'open', pageId });
+const listPages = (ctx) => probe(ctx, SRS23_PROBE.SCALE, { op: 'screens-pages' });
+
 const otherPage = writing((ctx) =>
   built(ctx, async (kit, tools) => {
-    const onPage = (body) =>
-      ctx.run(
-        `const page = penpot.currentFile.pages.find((p) => p.id !== penpot.currentPage.id);
-if (!page) return null;
-const back = penpot.currentPage;
-await penpot.openPage(page);
-try { ${body} } finally { await penpot.openPage(back); }`,
-        { surface: 'penpot' }
-      );
+    const { current, pages } = await listPages(ctx);
+    const other = pages.find((p) => p.id !== current);
+    if (!other) return { manual: true, detail: 'the file has one page: open a file with two' };
+    /** Runs a script with the other page open, then opens the first one again. */
+    const onPage = async (script) => {
+      await openPage(ctx, other.id);
+      try {
+        return await ctx.run(script, { surface: 'penpot' });
+      } finally {
+        await openPage(ctx, current);
+      }
+    };
     kit.index.beginTurn();
     if (!(await kit.quiet())) return { ok: false, detail: 'the file did not get quiet' };
     const made = await onPage(`const s = penpot.createRectangle(); s.name = ${JSON.stringify(MARKER)}; return s.id;`);
     if (!made.success) return { ok: false, detail: 'the script failed' };
-    if (made.result === null) return { manual: true, detail: 'the file has one page: open a file with two' };
     try {
       const t0 = Date.now();
       const out = await tools.grep({ pattern: MARKER, path: '/project/pages', waitForFresh: true });
@@ -254,7 +261,7 @@ try { ${body} } finally { await penpot.openPage(back); }`,
       const ms = Date.now() - t0;
       return { ok: found && ms < CATCH_UP_LIMIT_MS, detail: `a shape on a page that is not open: found ${found} after ${ms} ms (limit ${CATCH_UP_LIMIT_MS})` };
     } finally {
-      await onPage(`page.getShapeById(${JSON.stringify(made.result)})?.remove(); return true;`);
+      await onPage(`penpot.currentPage.getShapeById(${JSON.stringify(made.result)})?.remove(); return true;`);
     }
   })
 );
@@ -340,21 +347,19 @@ async function layersPerPage(ctx) {
 const fresh = async (ctx) => {
   try {
     const before = await layersPerPage(ctx);
-    const opened = await ctx.run(
-      `const back = penpot.currentPage;
-for (const page of penpot.currentFile.pages) await penpot.openPage(page);
-await penpot.openPage(back);
-return back.id;`,
-      { surface: 'penpot' }
-    );
-    if (!opened.success) return { ok: false, detail: 'the pages could not be opened' };
+    const { current, pages } = await listPages(ctx);
+    try {
+      for (const page of pages) await openPage(ctx, page.id);
+    } finally {
+      await openPage(ctx, current);
+    }
     const after = await layersPerPage(ctx);
     const differ = after.filter((p, i) => p.layers !== before[i]?.layers).length + Math.max(0, before.length - after.length);
-    const shown = (list) => list.map((p) => `${p.layers ?? 'not readable'}${p.id === opened.result ? ' (open)' : ''}`).join(', ');
+    const shown = (list) => list.map((p) => `${p.layers ?? 'not readable'}${p.id === current ? ' (open)' : ''}`).join(', ');
     const unread = before.filter((p) => p.layers === null).length;
     const detail = `${after.length} pages; layers per page before opening ${shown(before)}; after ${shown(after)}; pages that differ ${differ}; not readable before opening ${unread}. Valid only if the Penpot tab was reloaded just before`;
     if (differ) return { ok: false, detail };
-    if (!after.some((p) => p.id !== opened.result && p.layers > 0)) {
+    if (!after.some((p) => p.id !== current && p.layers > 0)) {
       return { manual: true, detail: `no page other than the open one has layers, so nothing is shown. ${detail}` };
     }
     return { ok: true, warn: unread > 0, detail };
@@ -369,8 +374,30 @@ async function state(ctx) {
   return { revn: signals.revn, keys: JSON.stringify(keys), pageId: signals.pageId };
 }
 
+/** The save of an earlier write changes revn some seconds later: the state once revn stays the same. */
+async function steady(ctx) {
+  const quietMs = 2 * (ctx.indexQuietMs ?? QUIET_MS);
+  const end = Date.now() + BUILD_LIMIT_MS;
+  let last = await state(ctx);
+  let since = Date.now();
+  while (Date.now() - since < quietMs) {
+    if (Date.now() > end) return null;
+    await Promise.all([ctx.sleep(STEADY_POLL_MS), pause(STEADY_POLL_MS)]);
+    const now = await state(ctx);
+    if (now.revn !== last.revn) since = Date.now();
+    last = now;
+  }
+  return last;
+}
+
 async function readOnly(ctx) {
-  const before = await state(ctx);
+  let before;
+  try {
+    before = await steady(ctx);
+  } catch (e) {
+    return { ok: false, detail: `threw: ${errText(e)}` };
+  }
+  if (!before) return { ok: false, detail: 'revn did not stay the same: something else is writing to the file' };
   return built(
     ctx,
     async (kit) => {

@@ -63,8 +63,8 @@ const namedFolder = (pattern) => {
 const ASSET_FOLDERS = Object.freeze(['components', 'colors', 'typography', 'tokens']);
 /**
  * Whether a folder that holds no file is one that does not exist, such as a misspelt one, as against
- * an empty one. It is not known while a record the request reaches is out of date or not read: such a
- * search keeps its status.
+ * an empty one. It is not known while a record the request reaches is out of date or not read, or
+ * inside a part that Penpot did not give or gave in part: such a search keeps its status.
  */
 function missingFolder(path, { tree, view }, reached) {
   const folder = path.replace(/\/+$/, '');
@@ -73,7 +73,10 @@ function missingFolder(path, { tree, view }, reached) {
   // A page with no layers, and a kind of asset a library has none of, are folders all the same.
   if (tree.sources.some((s) => s.folders?.includes(folder))) return false;
   if (tree.sources.some((s) => s.kind === 'library' && ASSET_FOLDERS.some((x) => folder === `${s.root}/${x}`))) return false;
-  return !reached.some((s) => {
+  const inPart = reached.some((s) =>
+    [...s.unread, ...s.truncated].some((part) => `${folder}/`.startsWith(`${s.partOf ?? s.root}/${part}/`))
+  );
+  return !inPart && !reached.some((s) => {
     const state = states?.[s.key];
     return state && (state.dirty || state.unchecked || !state.indexed);
   });

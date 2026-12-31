@@ -836,6 +836,24 @@ describe('SRS-23 AC-9 (FR-1.5): nothing found', () => {
     }
   );
 
+  it.each([
+    ['unread', 'file', '/project/components/Form'],
+    ['truncated', 'file', '/project/components/Form'],
+    ['unread', 'library', '/libraries/Acme DS/components/Form'],
+    ['truncated', 'library', '/libraries/Acme DS/components/Form'],
+  ])('SRS-23 AC-9 a folder inside a part that is %s (%s) is partial, not a misspelt folder', async (how, kind, folder) => {
+    const of = (k, name, id) => source(k, name, sample(id), k === kind ? { assets: { ...sample(id), components: [] }, [how]: ['components'] } : {});
+    const [g, , r] = projectTools(snapshot([of('file', 'Checkout', 'f'), of('library', 'Acme DS', 'a')]));
+    for (const out of [
+      await g.function({ pattern: `${folder}/*.md` }, by('a')),
+      await r.function({ pattern: 'x', path: folder }, by('a')),
+    ]) {
+      expect(out.message).not.toContain('nothing was searched');
+      expect(out.payload.status).toBe('partial');
+      expect(out.payload.notRead).toContainEqual(expect.objectContaining({ part: 'components' }));
+    }
+  });
+
   it('SRS-23 AC-9 a kind of asset a library has none of is a folder all the same', async () => {
     const out = await grep.function({ pattern: 'zzz', path: '/libraries/Acme DS/typography' }, by('a'));
     expect(out.message).not.toContain('nothing was searched');

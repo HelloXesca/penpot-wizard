@@ -693,7 +693,9 @@ async function readScale(pp, { at = 6, first, useKept = false }, now) {
     if (now() - started > READ_BUDGET_MS) return;
     const t0 = now();
     try {
-      comments += need(await thread.findComments(), 'comments').length;
+      // Counted first: `+= await` would add to the sum as it was before the other reads ended.
+      const count = need(await thread.findComments(), 'comments').length;
+      comments += count;
       read += 1;
     } catch (e) {
       log.add(e);
