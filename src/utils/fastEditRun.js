@@ -14,7 +14,7 @@ import { recordDecisionCall } from './usageRecorder';
 const rand = () => Math.random().toString(36).slice(2, 8);
 
 /** The settings, read once per message. The "Fast edits" setting of Models is not there yet: then it is off. */
-function currentSettings() {
+export function currentSettings() {
   const s = settingsStore;
   return {
     enabled: s.$fastEditsEnabled?.get() === true,
