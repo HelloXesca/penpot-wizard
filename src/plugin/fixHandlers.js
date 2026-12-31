@@ -24,7 +24,7 @@ function refusal(payload, ctx, penpot) {
   const { kind, pageId, targets, expects } = payload;
   if (pageId !== null && pageId !== penpot.currentPage.id) return 'page';
   const k = FIX_KINDS[kind];
-  const sane = k && Array.isArray(targets) && Array.isArray(expects) && expects.length === targets.length && targets.length <= MAX_TARGETS
+  const sane = k && Array.isArray(targets) && Array.isArray(expects) && expects.length === targets.length && targets.length <= (k.max ?? MAX_TARGETS)
     && targets.every((t) => t?.type === k.target && typeof t.id === 'string') && new Set(targets.map((t) => t.id)).size === targets.length;
   if (!sane) return 'bad';
   if (targets.some((t) => t.type === 'asset' && t.libraryId !== penpot.library.local.id)) return 'foreign';
@@ -39,12 +39,22 @@ async function handleFix(payload, ctx, dryRun) {
   const checked = kind.check(penpot, payload);
   if (checked.reason) return refuse(checked.reason);
   running = !dryRun;
+  // taken before any wait: the page must be the same after it
+  const pageId = penpot.currentPage.id;
+  /** FR-3.6: what is checked again after a wait, before anything is removed. */
+  const guard = () => {
+    if (ctx.turn().active) return 'turn';
+    if (moveProbe()) return 'move';
+    if (penpot.currentPage.id !== pageId) return 'page';
+    return kind.check(penpot, payload).reason ?? null;
+  };
   try {
-    const result = await runCheckedWrites(penpot, kind, { ...payload, args: checked.args }, { dryRun });
+    const wait = () => waitForLayout(2000);
+    const result = await runCheckedWrites(penpot, kind, { ...payload, args: checked.args }, { dryRun, wait, guard });
     // FR-3.4: what a kind reads now for its preview; ids and values only
     if (dryRun && kind.preview) result.preview = kind.preview(penpot, { ...payload, args: checked.args });
     // inside the gate's undo block, so the layout is part of the same step (U-3)
-    if (kind.hold && !dryRun) await waitForLayout(2000);
+    if (kind.hold && !kind.settle && !dryRun) await wait();
     return ok('Fix', result);
   } finally {
     running = false;

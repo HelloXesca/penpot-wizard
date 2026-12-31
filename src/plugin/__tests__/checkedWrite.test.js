@@ -48,3 +48,60 @@ describe('sameValue', () => {
     expect(sameValue(read(), read('other'))).toBe(false)
   })
 })
+
+describe('SRS-26 a kind that waits', () => {
+  /** A target is "placed" first and finished after the wait; `log` keeps the order of everything. */
+  const waiting = (values, log, { lie = [], clean = true } = {}) => ({
+    read: (t) => (t.id in values ? { v: values[t.id] } : null),
+    same: (read, expects) => read.v === expects,
+    write: (t, _pp, _args, _e, made) => { made.id = t.id; log.push(`place ${t.id}`) },
+    wrote: (t) => !lie.includes(t.id),
+    restore: (t) => { log.push(`restore ${t.id}`); return clean },
+    settle: (t, _pp, _args, expects, made, go) => {
+      if (!go || values[t.id] !== expects) { log.push(`take back ${made.id}`); return 'skipped' }
+      values[t.id] = 2
+      return 'fixed'
+    },
+  })
+  const held = () => {
+    const open = []
+    return { wait: () => new Promise((resolve) => open.push(resolve)), next: async () => { open.shift()(); await new Promise((r) => setTimeout(r, 0)) } }
+  }
+
+  it('AC-3: the original is finished only after the second check, and each target is reported once', async () => {
+    const values = world()
+    const log = []
+    const w = held()
+    const done = run(waiting(values, log), {}, { wait: w.wait })
+    expect(values).toEqual(world())
+    values.b = 9 // an edit during the wait is respected
+    await w.next()
+    await w.next()
+    expect(await done).toEqual({ fixed: ['a', 'c'], skipped: ['b'], failed: [] })
+    expect(log).toContain('take back b')
+    expect(values).toEqual({ a: 2, b: 9, c: 2 })
+  })
+
+  it('AC-3: a reason to stop after the wait takes back everything that was placed', async () => {
+    const values = world()
+    const log = []
+    const out = await run(waiting(values, log), {}, { wait: async () => {}, guard: () => 'turn' })
+    expect(out).toEqual({ fixed: [], skipped: ['a', 'b', 'c'], failed: [], reason: 'turn' })
+    expect(values).toEqual(world())
+  })
+
+  it('AC-3: a failed write also waits for the layout, and what cannot be taken back is unknown', async () => {
+    let waits = 0
+    const wait = async () => { waits += 1 }
+    expect(await run(waiting(world(), [], { lie: ['a', 'b', 'c'] }), {}, { wait })).toEqual({ fixed: [], skipped: [], failed: ['a', 'b', 'c'] })
+    expect(waits).toBe(2)
+    expect((await run(waiting(world(), [], { lie: ['a'], clean: false }), {}, { wait })).unknown).toEqual(['a'])
+  })
+
+  it('AC-3: with nothing to write there is no wait, and a dry run of a kind that looks tells what it saw', async () => {
+    const wait = () => { throw new Error('no wait expected') }
+    expect((await run(waiting(world(), []), { expects: [0, 0, 0] }, { wait })).skipped).toEqual(['a', 'b', 'c'])
+    const k = { ...waiting(world(), []), look: (t) => `saw ${t.id}` }
+    expect((await run(k, {}, { dryRun: true, wait })).seen).toEqual(['saw a', 'saw b', 'saw c'])
+  })
+})

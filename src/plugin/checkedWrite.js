@@ -22,31 +22,58 @@ export function sameValue(a, b) {
 
 /**
  * A failed target is put back and read again: `failed` when it is as it was, `unknown` when that is not so.
- * @returns {Promise<{ fixed: string[], skipped: string[], failed: string[], unknown?: string[] }>} each target id once
+ *
+ * A kind with `settle` cannot finish at once (it waits for Penpot's layout): every target is written first, then `wait()`,
+ * then `guard()` (a reason to stop, or null) and `settle(target, pp, args, expects, made, go)` per target, which
+ * finishes it or takes back what it made and answers 'fixed', 'skipped', 'failed' or 'unknown'. It never writes to a
+ * target it cannot find. `write` notes in `made` what it created, so that it can be taken back after a failure too. A
+ * second `wait()` follows, so that the layout is in the same undo step, also after a failed write.
+ * @returns {Promise<{ fixed: string[], skipped: string[], failed: string[], unknown?: string[], seen?: any[], reason?: string }>}
  */
-export async function runCheckedWrites(pp, kind, { targets, expects, args }, { dryRun = false } = {}) {
+export async function runCheckedWrites(pp, kind, { targets, expects, args }, { dryRun = false, wait, guard } = {}) {
   const out = { fixed: [], skipped: [], failed: [] };
+  const add = (outcome, id) => (out[outcome] ??= []).push(id);
+  const placed = [];
+  let touched = false;
   targets.forEach((target, i) => {
     const before = attempt(() => kind.read(target, pp, expects[i]));
+    // a dry run of a kind that looks reads now what its click will compare with, so there is nothing to compare yet
+    if (dryRun && kind.look) {
+      const seen = before && attempt(() => kind.look(target, pp, args));
+      (out.seen ??= []).push(seen || null);
+      add(seen ? 'fixed' : 'skipped', target.id);
+      return;
+    }
     if (!before || !attempt(() => kind.same(before, expects[i]))) {
-      out.skipped.push(target.id);
+      add('skipped', target.id);
       return;
     }
     if (dryRun) {
-      out.fixed.push(target.id);
+      add('fixed', target.id);
       return;
     }
+    const made = {};
+    touched = true;
     const done = attempt(() => {
-      kind.write(target, pp, args, expects[i]);
-      return kind.wrote(target, pp, args, expects[i], before);
+      kind.write(target, pp, args, expects[i], made);
+      return kind.wrote(target, pp, args, expects[i], before, made);
     });
-    if (done) out.fixed.push(target.id);
-    else {
-      attempt(() => kind.restore(target, pp, before));
-      const back = attempt(() => sameValue(kind.read(target, pp, expects[i]), before));
-      if (back) out.failed.push(target.id);
-      else (out.unknown ??= []).push(target.id);
+    if (done) {
+      if (kind.settle) placed.push({ target, i, made });
+      else add('fixed', target.id);
+    } else {
+      const clean = attempt(() => kind.restore(target, pp, before, made));
+      const back = kind.settle ? clean : attempt(() => sameValue(kind.read(target, pp, expects[i]), before));
+      add(back ? 'failed' : 'unknown', target.id);
     }
   });
+  if (!kind.settle || !touched) return out;
+  await wait();
+  const reason = guard?.() ?? null;
+  if (reason) out.reason = reason;
+  for (const { target, i, made } of placed) {
+    add(attempt(() => kind.settle(target, pp, args, expects[i], made, !reason)) || 'unknown', target.id);
+  }
+  await wait();
   return out;
 }
