@@ -34,7 +34,7 @@ import { loadFile, saveFile, loadTotals, saveTotals, clearLog, CAPS } from '@/st
 import { cleanLine, findingShapeIds } from '@/utils/beautySuggestions';
 import { PAGE } from '@/assets/reviewTexts';
 import { createBoardAnalyser } from '@/utils/boardAnalysis';
-import { forgetLibraries, reuseDeps, watchReuseIndex } from '@/stores/reuseSource';
+import { forgetLibraries, refreshLibraryLists, reuseDeps, watchReuseIndex } from '@/stores/reuseSource';
 import { configureMains, mainsForReuse, readMains, resetMains } from '@/stores/reuseMainsStore';
 import { assetLabel, effectiveIgnored, groupIgnoreKey, ignoredGroupsOnPage } from '@/utils/reuseIgnore';
 
@@ -411,7 +411,13 @@ export const sendFromPanel = (type, payload) => transport(type, { ...payload, fr
 /** FR-6.3: Check again. Allowed during a turn (FR-6.2 stops only the automatic lint). */
 export async function checkAgain({ freshLibraries = false } = {}) {
   clearTimer();
-  if (freshLibraries) forgetLibraries();
+  if (freshLibraries) {
+    forgetLibraries();
+    // before the check, so that a library connected or disconnected since is seen by it
+    if (!turnProbe()) setLint({ status: 'checking' });
+    await refreshLibraryLists();
+    clearTimer(); // the index's own change asked for a lint: this one is it
+  }
   await run();
 }
 

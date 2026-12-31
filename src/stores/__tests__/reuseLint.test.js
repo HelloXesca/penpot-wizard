@@ -5,6 +5,7 @@ import { lintDesign } from '@/plugin/beautyLint'
 import { page, rect, solid } from '@/plugin/__tests__/beautyFixtures'
 import { diffForLog } from '@/stores/beautyLog'
 import { INDEX_LINT_MS, watchReuseIndex } from '@/stores/reuseSource'
+import { projectIndex } from '@/stores/projectIndexStore'
 import { groupIgnoreKey } from '@/utils/reuseIgnore'
 
 const store = await import('@/stores/beautyLintStore')
@@ -41,6 +42,17 @@ describe('SRS-26 libraries without the index', () => {
     expect(asked).toEqual([true, false])
     await store.checkAgain({ freshLibraries: true })
     expect(asked).toEqual([true, false, true])
+  })
+
+  it('AC-10 (FR-4.6): Check again reads the lists of connected libraries before it checks, a plain check does not', async () => {
+    const order = []
+    const spy = vi.spyOn(projectIndex, 'refreshLists').mockImplementation(async () => { order.push(`lists:${asked.length}`) })
+    await store.checkAgain()
+    expect(order).toEqual([])
+    await store.checkAgain({ freshLibraries: true })
+    expect(order).toEqual(['lists:1'])
+    expect(asked).toHaveLength(2)
+    spy.mockRestore()
   })
 
   it('NFR-1: the baseline of a turn does not read them', async () => {

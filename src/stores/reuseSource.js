@@ -3,6 +3,9 @@ import { $projectIndex, projectIndex, privacyShown } from '@/stores/projectIndex
 import { projectSearchOn } from '@/projectSearch/switch';
 import { WORDS } from '@/projectSearch/status';
 
+/** Reads which libraries are connected again: Penpot says nothing when the user connects or disconnects one. */
+export const refreshLibraryLists = () => projectIndex.refreshLists();
+
 /** The index as reuseAssets takes it, or null when the lint read must give the libraries itself. */
 export function indexForReuse() {
   if (!projectSearchOn() || !privacyShown()) return null;

@@ -1,4 +1,4 @@
-import { useState, forwardRef } from 'react'
+import { useState, useEffect, forwardRef } from 'react'
 import { useStore } from '@nanostores/react'
 import BeautyUnitTree from './BeautyUnitTree'
 import { Section, IgnoredGroups, Collapsible } from './FindingSections'
@@ -13,6 +13,7 @@ import { lintWanted } from '@/utils/guardrailRouting'
 import { fixRequest } from '@/utils/beautySuggestions'
 import { requestCards } from '@/utils/findingGroups'
 import { PAGE, scopeText } from '@/assets/reviewTexts'
+import { refreshLibraryLists } from '@/stores/reuseSource'
 import { showInChat } from '@/stores/aiReviewStore'
 import { useAiBox } from './useAiBox'
 import styles from './BeautyRow.module.css'
@@ -26,6 +27,8 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
   const page = useStore($beautyPage)
   const box = useAiBox()
   const fix = useStore($fix)
+  // SRS-26 FR-4.6: opening the list sees a library connected or disconnected since; a change starts a check
+  useEffect(() => { refreshLibraryLists() }, [])
   const [unitSwitch, setByUnit] = useState(false)
   const result = lintWanted(v2) ? lint.result : null
   const byUnit = unitSwitch && !!result
