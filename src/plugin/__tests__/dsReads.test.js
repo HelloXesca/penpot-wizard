@@ -138,10 +138,46 @@ describe('READ_DS home', () => {
       file: { id: s.f.penpot.currentFile.id },
       openPageId: s.p1.id,
       stored: '{"v":1,"home":"default"}',
-      pages: [{ id: s.p1.id, name: 'Page 1', boards: [{ id: board, name: 'COMPONENTS', width: 100, height: 100 }] }, { id: s.p2.id, name: 'Page 2', boards: [] }],
+      pages: [{ id: s.p1.id, name: 'Page 1', boards: [{ id: board, name: 'COMPONENTS' }] }, { id: s.p2.id, name: 'Page 2', boards: [] }],
     })
     await s.read({ part: 'places' })
     expect(s.f.calls).toEqual([])
     expect(s.f.history.begun).toBe(0)
+  })
+})
+
+describe('READ_DS on large files', () => {
+  it('AC-3: past 200 boards of a page, the boards of the design system and the chosen one are still sent', async () => {
+    const s = setup()
+    for (let i = 0; i < 200; i++) s.on(s.p1.id, 'board', `Screen ${i}`)
+    const kept = ['COMPONENTS', 'documentation', 'Design system', 'Chosen'].map((name) => s.on(s.p1.id, 'board', name))
+    s.on(s.p1.id, 'board', 'Screen 201')
+    s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', `{"v":1,"home":{"pageId":"${s.p1.id}","boardId":"${kept[3]}"}}`)
+    const [page] = (await s.read({ part: 'home' })).pages
+    expect(page.boards).toHaveLength(204)
+    expect(page.boards.slice(200).map((b) => b.id)).toEqual(kept)
+  })
+
+  it('AC-3: more than 2,000 children are cut and said so', async () => {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'Kit')
+    s.component(s.inside(board, 'board', 'A'))
+    for (let i = 0; i < 2000; i++) s.inside(board, 'text', 't')
+    const r = await s.read({ part: 'places', workMs: 1000 })
+    expect(r.tops.find((t) => t.id === board)).toMatchObject({ units: 1, cut: true })
+    expect(r.tops.find((t) => t.type === 'page')).toMatchObject({ cut: true })
+  })
+
+  it('NFR-1: the kind of a layer is asked once, also when its board and its page count it', async () => {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'COMPONENTS')
+    const main = s.inside(board, 'board', 'A')
+    const other = s.inside(board, 'board', 'B')
+    s.component(main)
+    s.component(other)
+    let asked = 0
+    Object.defineProperty(s.f.record(other), 'isMain', { get: () => (asked += 1, true) })
+    await s.read({ part: 'places', workMs: 1000 })
+    expect(asked).toBe(1)
   })
 })

@@ -3,15 +3,16 @@
 // that the panel asks for, so the plugin needs no timer.
 import { findShapeAnywhere, ok, pagesOf, pp } from './api10/common';
 import { allComponents } from './api10/components';
-import { topBoards } from './api10/pages';
 import { DS_HOME_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 
 const MAX_PAGES = 100;
 const MAX_BOARDS = 200;
 const MAX_CHILDREN = 2000;
+const NAMED = /^\s*(components|documentation|design system)\s*$/i;
 let reading = null; // the list and the top layers already sent, kept between the steps
 
-const isUnit = (s) => !!(s.isVariantContainer?.() || s.isComponentMainInstance?.());
+// asked once per layer: its board and its page both count it
+const isUnit = (s) => (reading.kinds[s.id] ??= !!(s.isVariantContainer?.() || s.isComponentMainInstance?.()));
 
 /** The unit of a layer (itself or its variant set) and its layer directly on the page. */
 function climb(shape) {
@@ -82,7 +83,7 @@ function itemOf(c, tops) {
 }
 
 function places({ from, workMs = 12 }) {
-  if (!from || !reading) reading = { all: allComponents(pp().library.local), entries: new Map(), layers: 0 };
+  if (!from || !reading) reading = { all: allComponents(pp().library.local), entries: new Map(), kinds: {}, layers: 0 };
   const { all } = reading;
   const items = [];
   const tops = [];
@@ -94,12 +95,22 @@ function places({ from, workMs = 12 }) {
   return ok('', payload);
 }
 
-const home = () => ok('', {
-  file: { id: pp().currentFile.id },
-  openPageId: pp().currentPage.id,
-  stored: pp().currentFile.getSharedPluginData(SKILLS_NAMESPACE, DS_HOME_KEY),
-  pages: pagesOf().slice(0, MAX_PAGES).map((p) => ({ id: p.id, name: p.name, boards: topBoards(p).slice(0, MAX_BOARDS) })),
-});
+// past the limit, the boards of the design system and the chosen one are still sent
+const boardsOf = (page, stored) => Array.from(page.root.children ?? [])
+  .filter((s) => s.type === 'board')
+  .filter((s, i) => i < MAX_BOARDS || NAMED.test(s.name) || stored.includes(s.id))
+  .map(({ id, name }) => ({ id, name }));
+
+function home() {
+  const file = pp().currentFile;
+  const stored = file.getSharedPluginData(SKILLS_NAMESPACE, DS_HOME_KEY);
+  return ok('', {
+    file: { id: file.id },
+    openPageId: pp().currentPage.id,
+    stored,
+    pages: pagesOf().slice(0, MAX_PAGES).map((p) => ({ id: p.id, name: p.name, boards: boardsOf(p, stored) })),
+  });
+}
 
 // only the panel sends this: a missing file throws, and the gate answers with the error
 export const handleReadDs = (payload) => (payload.part === 'home' ? home() : places(payload));
