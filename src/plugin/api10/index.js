@@ -14,6 +14,7 @@ import { shapeHandlers10 } from './shapes';
 import { prototypeHandlers } from './prototype';
 import { fixHandlers } from '../fixHandlers';
 import { planHandlers } from '../planWrite';
+import { moveHandlers } from '../moveHandlers';
 
 export const API10_HANDLERS = Object.freeze({
   ...turnHandlers,
@@ -30,4 +31,5 @@ export const API10_HANDLERS = Object.freeze({
   ...prototypeHandlers,
   ...fixHandlers,
   ...planHandlers,
+  ...moveHandlers,
 });

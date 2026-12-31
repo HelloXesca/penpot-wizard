@@ -12,6 +12,7 @@ import { getCaps } from './script/caps';
 import { configureScriptRunner, handleScriptRun, handleScriptAbort } from './script/scriptRunner';
 import { configureUndoSession, beginSession, endSession, hasSession, openSessionCount } from './script/undoSession';
 import { configurePlanWrite } from './planWrite';
+import { moveRunning } from './moveHandlers';
 import { scriptableTools } from '../assets/tools/scriptableTools';
 import { ensureCheckpoint, noteRollback } from './api10/turnState';
 import { forgetDsReads } from './dsReads';
@@ -53,7 +54,7 @@ configureScriptRunner({
 
 configureUndoSession({ refs: privateRefs, getPenpot: () => penpot });
 // SRS-34 FR-9.5: a plan's write is one undo session
-configurePlanWrite({ begin: beginSession, end: endSession, busy: openSessionCount, open: hasSession });
+configurePlanWrite({ begin: beginSession, end: endSession, busy: () => openSessionCount() || moveRunning(), open: hasSession });
 // SRS-10 FR-10.4: resolve waits for the save with the private timer
 configureComments({ refs: privateRefs });
 configureTokenHandlers({ refs: privateRefs });

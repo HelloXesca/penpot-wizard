@@ -167,6 +167,7 @@ export const moveUnit = {
     return withNaturalOrder(pp, () => unitState(unit, pp.currentPage.id));
   },
   same: (now, expects) => !now.why && SAME.every((k) => sameValue(now[k], expects[k])),
+  // `args.copyId` tells the handler which copy to take away if Penpot undoes the move later (FR-5.7)
   write(target, pp, args, expects, made) {
     withNaturalOrder(pp, () => {
       const unit = at(pp, target.id);
@@ -194,6 +195,7 @@ export const moveUnit = {
         placeCopy(pp, component, parent, expects, made);
         arrive(home, unit, expects.mates, made);
       }
+      args.copyId = made.copyId;
     });
   },
   wrote(target, pp, args, expects, before, made) {

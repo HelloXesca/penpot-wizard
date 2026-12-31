@@ -5,7 +5,7 @@ import { connectedLibraries, errorText, fail, findShapeAnywhere, ok, pageById, p
 import { allComponents } from './api10/components';
 import { handleGetTokensSets } from './drawHandlers/tokenHandlers';
 import { readHead, readLibraryParts } from './projectAssets';
-import { DS_HOME_KEY, SKILLS_NAMESPACE } from './skillHandlers';
+import { DS_HOME_KEY, DS_MOVE_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 
 const MAX_PAGES = 100;
 const MAX_BOARDS = 200;
@@ -281,6 +281,33 @@ function readCopies({ start, units: ids = [], workMs = 12 }) {
   return ok('', out);
 }
 
+/** FR-5.16: the record of a unit on its way, or null. */
+export function readRecord() {
+  try {
+    const record = JSON.parse(pp().currentFile.getSharedPluginData(SKILLS_NAMESPACE, DS_MOVE_KEY) || 'null');
+    return record?.v === 1 ? record : null;
+  } catch {
+    return null;
+  }
+}
+
+// with what the file holds now: the main of the component and the copy, never what the record says of them
+function record() {
+  const stored = readRecord();
+  const session = pp().currentUser?.sessionId ?? null;
+  if (!stored) return ok('', { record: null, session });
+  const component = pp().library.local.components.find((c) => c.id === stored.c);
+  const found = stored.copy && findShapeAnywhere(stored.copy);
+  const copy = found && found.shape.component?.()?.id === stored.c ? { id: stored.copy, pageId: found.page.id } : null;
+  let unit = null;
+  try {
+    unit = component ? stateOf(component.mainInstance().id) : null;
+  } catch {
+    // no main: nothing to move
+  }
+  return ok('', { record: stored, session, unit, copy });
+}
+
 // what the audit needs beyond the names (FR-6.2): variant errors, the fields of the text styles, the libraries
 function extras() {
   const lib = pp().library.local;
@@ -343,7 +370,7 @@ function release({ by }) {
   return ok('', {});
 }
 
-const PARTS = { home, places, where, release, units, copies: readCopies, extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
+const PARTS = { home, places, where, release, units, copies: readCopies, record, extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
 
 // only the panel sends this: a missing file or component throws, and the gate answers with the error
 export const handleReadDs = (payload) => PARTS[payload.part](payload);

@@ -14,6 +14,7 @@ let moveProbe = () => false; // SRS-25: a design system move
 export const setMoveProbe = (fn) => {
   moveProbe = fn;
 };
+export const fixRunning = () => running;
 
 const refuse = (reason) => fail(reason, { reason });
 
