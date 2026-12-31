@@ -113,6 +113,23 @@ function ChatMessages() {
   // SRS-24 FR-12.4: the note changes the height of the box. Only a reader who was at the end is taken there again
   useEffect(stayAtEnd, [noteShown])
 
+  // The End key, from inside the chat or with nothing focused (a click on a message leaves the focus on the
+  // page), unless a panel covers the chat. The browser's own scroll stops where the end was at the key press.
+  useEffect(() => {
+    const onEnd = (e) => {
+      const box = messagesContainerRef.current
+      if (e.key !== 'End' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || !box || box.closest('[inert]')) return
+      const inChat = box.contains(e.target) && !e.target.closest('input, textarea, select, [contenteditable]')
+      if (!inChat && e.target !== document.body) return
+      e.preventDefault()
+      hold.current = false
+      atEnd.current = true
+      stayAtEnd()
+    }
+    document.addEventListener('keydown', onEnd)
+    return () => document.removeEventListener('keydown', onEnd)
+  }, [])
+
   // only a scroll down to the end lets go; the jump to the card goes up
   const onScroll = (e) => {
     const { scrollTop, scrollHeight, clientHeight } = e.currentTarget
@@ -127,18 +144,10 @@ function ChatMessages() {
     lastTop.current = scrollTop
   }
 
-  // the End key scrolls smoothly to where the end was when it was pressed, which a growing answer has left
-  const onKeyDown = (e) => {
-    if (e.key !== 'End' || e.target !== e.currentTarget) return
-    e.preventDefault()
-    hold.current = false
-    atEnd.current = true
-    stayAtEnd()
-  }
-
   // A wheel or trackpad move up leaves the end before the box has moved: the next piece of the answer
   // would otherwise cancel that smooth scroll before its first step. Not one that a box inside the chat takes.
   const onWheel = (e) => {
+    if (e.ctrlKey) return // pinch or Ctrl zoom
     if (e.deltaY >= 0 || Math.abs(e.deltaX) > -e.deltaY || e.currentTarget.scrollTop <= 0) return
     for (let el = e.target; el && el !== e.currentTarget; el = el.parentElement) if (el.scrollTop > 0) return
     atEnd.current = false
@@ -148,7 +157,7 @@ function ChatMessages() {
   const waiting = pending.filter((r) => r.conversationId === conversationId && (!streamingMessage || r.auto))
 
   return (
-    <div className={styles.chatMessages} ref={messagesContainerRef} onScroll={onScroll} onKeyDown={onKeyDown} onWheel={onWheel}>
+    <div className={styles.chatMessages} ref={messagesContainerRef} onScroll={onScroll} onWheel={onWheel}>
       {/* Static message history - doesn't re-render during streaming */}
       <MessageHistory messages={messages} />
       

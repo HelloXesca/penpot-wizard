@@ -13,6 +13,7 @@ vi.mock('../AgentBadge/AgentBadge', () => ({ default: () => null }))
 const A = await import('@/stores/activeConversationStore')
 const S = await import('@/stores/streamingMessageStore')
 const P = await import('@/stores/approvalStore')
+const R = await import('@/stores/aiReviewStore')
 const { default: ChatMessages } = await import('../ChatMessages')
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -43,7 +44,7 @@ beforeEach(() => {
   A.$activeConversationId.set('c1')
   A.$activeConversationMessages.set([msg('u1', 'user'), msg('a1')])
   S.startStreaming('s1', null)
-  container = document.createElement('div')
+  container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
   act(() => root.render(<ChatMessages />))
   chat = container.firstChild
@@ -55,6 +56,8 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount())
+  container.remove()
+  R.$reviewFocus.set(null)
   S.finalizeStreaming()
   P.$pendingApprovals.set([])
   A.clearActiveConversation()
@@ -82,8 +85,8 @@ describe('SRS-34 FR-4: following the end of the chat', () => {
     expect(chat.scrollTop).toBe(where)
   })
 
-  const wheel = (target, deltaY) => act(() => {
-    target.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true }))
+  const wheel = (target, deltaY, init) => act(() => {
+    target.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, ...init }))
   })
 
   it('stops following on a wheel move up, before the box has moved', () => {
@@ -111,11 +114,67 @@ describe('SRS-34 FR-4: following the end of the chat', () => {
     inner.remove()
   })
 
-  it('goes to the end and follows on the End key', () => {
-    scrollTo(100)
-    act(() => { chat.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })) })
+  it.each([
+    ['a zoom (Ctrl or pinch)', -40, { ctrlKey: true }],
+    ['a mostly sideways move', -10, { deltaX: 40 }],
+  ])('goes on following on %s', (_, deltaY, init) => {
+    wheel(chat, deltaY, init)
     grow()
     expect(atEnd()).toBe(true)
+  })
+
+  const pressEnd = (target) => act(() => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
+  })
+
+  it.each([
+    ['the chat', () => chat],
+    ['an element inside the chat', () => chat.firstElementChild],
+    ['the page, with nothing focused', () => document.body],
+  ])('goes to the end and follows on the End key from %s', (_, target) => {
+    scrollTo(100)
+    pressEnd(target())
+    grow()
+    expect(atEnd()).toBe(true)
+  })
+
+  it.each([
+    ['a text field in the chat', () => chat.appendChild(document.createElement('textarea'))],
+    ['an element outside the chat', () => document.body.appendChild(document.createElement('button'))],
+    ['the page while a panel covers the chat', () => {
+      container.setAttribute('inert', '')
+      return document.body
+    }],
+  ])('leaves the End key alone from %s', (_, target) => {
+    scrollTo(100)
+    const element = target()
+    pressEnd(element)
+    grow()
+    expect(chat.scrollTop).toBe(100)
+    if (element !== document.body) element.remove()
+  })
+
+  it('stops listening for the End key when the chat is closed', () => {
+    const remove = vi.spyOn(document, 'removeEventListener')
+    act(() => root.render(null))
+    expect(remove).toHaveBeenCalledWith('keydown', expect.any(Function))
+    remove.mockRestore()
+  })
+
+  it('stays at the end at once, not smoothly', () => {
+    chat.scrollTo = vi.fn()
+    grow()
+    expect(chat.scrollTo).toHaveBeenCalledWith({ top: height, behavior: 'instant' })
+  })
+
+  it('lets "Show in chat" go when the user sends a message', () => {
+    act(() => R.$reviewFocus.set({ id: 'r1' }))
+    const where = chat.scrollTop
+    grow()
+    expect(chat.scrollTop).toBe(where) // held
+    act(() => A.$activeConversationMessages.set([...A.$activeConversationMessages.get(), msg('u2', 'user')]))
+    grow()
+    expect(chat.scrollTop).toBe(height) // jsdom keeps what is set: the new end was set after the growth
   })
 
   it('follows again when the reader scrolls back to the end', () => {
