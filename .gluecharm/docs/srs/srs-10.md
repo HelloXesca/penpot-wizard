@@ -255,6 +255,8 @@ This SRS adds tools for all of it, except teams, projects and files (gap analysi
 
 - **FR-14.2** All new tools appear in the user-selectable tool list for user agents.
 
+**Added by SRS-34 FR-8.1:** the Penpot Wizard and the Web Projects Director also have `build-screens`, added by `buildAgentRuntime`. It is not in the user-selectable list.
+
 ### FR-15: Manifest
 - **FR-15.1** `public/manifest.json` adds `comment:read`, `comment:write` and `allow:downloads`.
 - **FR-15.2** Spike S-3: after any manifest change (adding or removing permissions), Penpot shows "Update this plugin" the next time each user opens it, listing every permission. **Allow** opens the plugin with the new permissions. **Cancel** does not open it at all. So the release notes and the website say why the plugin asks again. Without `comment:read`, comment calls fail with "Plugin doesn't have 'comment:read' permission"; without `allow:downloads`, the iframe sandbox has no `allow-downloads` and Chrome drops downloads silently. The comment and export tools catch both and tell the user to reopen the plugin and allow the new permissions.
