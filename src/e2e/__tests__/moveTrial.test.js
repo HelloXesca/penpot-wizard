@@ -64,4 +64,11 @@ describe('SRS-25 trial steps for a move', () => {
     for (const op of ['ds-move-fixture', 'ds-record']) expect((await probe({ op })).success, op).toBe(false)
     expect(fake.calls.filter((c) => c.startsWith('set:') || c.startsWith('create'))).toEqual([])
   })
+
+  it('AC-12: the trial moves nothing in a file whose name does not start with "E2E"', async () => {
+    const fake = file('Home file')
+    await expect(moveTrial()).rejects.toThrow('only on a file whose name starts with "E2E"')
+    expect($dsMove.get().state).toBe('idle')
+    expect(fake.calls.filter((c) => c.startsWith('set:') || c.startsWith('create') || c.startsWith('saveVersion'))).toEqual([])
+  })
 })

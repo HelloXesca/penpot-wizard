@@ -556,6 +556,7 @@ function measure({ pageId }, pp) {
 
 const OPS = {
   'ds-baseline': dsBaseline,
+  'ds-testfile': (p, pp) => { testFileOnly(pp); return ok({}); },
   'ds-fixture': dsFixture,
   'ds-move-fixture': moveFixture,
   'ds-record': moveRecord,

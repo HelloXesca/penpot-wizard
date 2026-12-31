@@ -17,6 +17,8 @@ async function boxes() {
 }
 
 export async function moveTrial() {
+  // it approves a move by itself: refused on any file that is not a test file, before anything is read
+  await trial('ds-testfile')
   const sent = []
   const before = await boxes()
   __setDsMoveTransport(async (type, payload) => {
