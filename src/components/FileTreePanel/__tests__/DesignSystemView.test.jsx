@@ -75,6 +75,11 @@ describe('the design system view', () => {
     expect(sentences()).toEqual(["Home: board COMPONENTS on page Page 1 (this file's own structure)", 'This is not the default place.'])
   })
 
+  it('AC-3 (FR-1.3): a structure that is the default place is not called another one', async () => {
+    await open([{ name: 'Design system', boards: [{ name: 'COMPONENTS', units: names('Button', 6) }] }])
+    expect(sentences()).toEqual(["Home: board COMPONENTS on page Design system (this file's own structure)"])
+  })
+
   it('AC-3: the deleted choice is named', async () => {
     await open([{ name: 'Page 1' }], storedOf({ pageId: 'gone', boardId: null }))
     expect(sentences()[0]).toBe('The place you chose no longer exists. Home: board COMPONENTS on page Design system (default)')

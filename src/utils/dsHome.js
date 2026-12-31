@@ -155,6 +155,10 @@ function documentationOf(places, pages) {
   return null;
 }
 
+/** Whether the home is the one place of FR-1.1 and nothing else. */
+export const isDefaultPlace = ({ places: [place, ...more] }) => !more.length
+  && same(place.pageName, HOME.page) && same(place.boardName, HOME.board);
+
 /**
  * FR-1.2: the user's choice, else the file's own structure, else the default place.
  * @returns {{ reason: 'choice'|'structure'|'default', places: object[], exists: boolean, choiceLost: boolean, documentation: ?object }}

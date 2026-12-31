@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { $dsHome, readHome } from '@/stores/dsHomeStore';
-import { homeText, HOME_TEXTS } from '@/utils/dsHome';
+import { homeText, HOME_TEXTS, isDefaultPlace } from '@/utils/dsHome';
 import HomePicker from './HomePicker';
 import panel from './FileTreePanel.module.css';
 import styles from './DesignSystemView.module.css';
@@ -38,7 +38,7 @@ export default function DesignSystemView() {
           <>
             <p>{homeText(home)}</p>
             {!home.exists && <p>{HOME_TEXTS.missing}</p>}
-            {home.reason === 'structure' && <p>{HOME_TEXTS.notDefault}</p>}
+            {home.reason === 'structure' && !isDefaultPlace(home) && <p>{HOME_TEXTS.notDefault}</p>}
           </>
         )}
         {notice && <p>{notice}</p>}
