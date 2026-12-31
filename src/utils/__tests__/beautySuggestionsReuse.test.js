@@ -99,3 +99,12 @@ describe('SRS-26 component findings for the agent and the message box', () => {
     expect(singleFixRequest([])).toBe('')
   })
 })
+
+describe('SRS-26 one line per group in the fix request', () => {
+  it('AC-14 (FR-5.6): findings of one rule and asset share a line with all their layers; another rule keeps its own', () => {
+    const text = buildFixRequest([reuse(1), reuse(2), reuse(3), low])
+    expect(text.split('\n')).toHaveLength(3)
+    expect(text).toContain('- Colour not linked, 3 places: ')
+    for (const id of ['s1', 's2', 's3']) expect(text).toContain(`(id ${id})`)
+  })
+})

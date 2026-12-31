@@ -410,11 +410,23 @@ function requestLine(f) {
   return `- ${ruleName(f)}, ${path}: ${stop(f.message)}${fix}${impact} Shapes: ${shapes}${assetPart(f) && `.${assetPart(f)}`}`;
 }
 
+/** One line per finding; the Reuse findings about one asset share a line, with all their layers. */
+function requestLines(list) {
+  const groups = new Map();
+  for (const f of list) {
+    const key = isReuseRule(f.rule) && f.asset ? `${f.rule}|${f.asset.libraryId}|${f.asset.id}|${f.fix?.text}|${levelOfCard(f)}` : f;
+    groups.set(key, [...(groups.get(key) ?? []), f]);
+  }
+  return [...groups.values()].map((g) => requestLine(g.length === 1 ? g[0] : {
+    ...g[0], shapes: g.flatMap((f) => [...(f.shapes ?? []), ...(f.container ? [f.container] : [])]), container: null, owner: { path: [`${g.length} places`] },
+  })).join('\n');
+}
+
 /** SRS-26 FR-5.6: "Ask the agent" on findings of any level, so a Hint too. */
 export function singleFixRequest(findings) {
   const list = [].concat(findings).slice(0, FIX_REQUEST_MAX);
   if (!list.length) return '';
-  return `Fix this Page check finding:\n${list.map(requestLine).join('\n')}`;
+  return `Fix this Page check finding:\n${requestLines(list)}`;
 }
 
 /**
@@ -424,6 +436,5 @@ export function singleFixRequest(findings) {
 export function buildFixRequest(cards, place = 'page') {
   const list = fixRequestCards(cards);
   if (!list.length) return '';
-  const lines = list.map(requestLine);
-  return `Fix these ${place === 'review' ? 'AI review' : 'Page check'} ${levelOfCard(list[0]) === 'issue' ? 'issues and warnings' : 'warnings'}:\n${lines.join('\n')}`;
+  return `Fix these ${place === 'review' ? 'AI review' : 'Page check'} ${levelOfCard(list[0]) === 'issue' ? 'issues and warnings' : 'warnings'}:\n${requestLines(list)}`;
 }
