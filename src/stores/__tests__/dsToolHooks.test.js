@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import {
   withHomeNote, withPageReturn, returnToUserPage, __setDsHooksTransport, resetDsToolHooksForTests, OUTSIDE_HOME,
 } from '../dsToolHooks.js'
-import { __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
+import { readHome, __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
 import { dispatchClientQuery } from '../../plugin/dispatch.js'
 import { ClientQueryType as T, PluginMessageType } from '../../types/types.js'
 import { buildFile, names } from '../../utils/__tests__/dsHomeFixtures.js'
@@ -40,32 +40,44 @@ beforeEach(() => {
 afterEach(() => { resetDsHomeStoreForTests(); resetDsToolHooksForTests(); delete globalThis.penpot })
 
 describe('the note about a component outside the home', () => {
-  const made = { success: true, message: 'Component created.', payload: { componentId: 'c' } }
-  const create = (toolId = 'create-component', result = made) => withHomeNote(toolId, async () => result)
+  const result = (name) => ({
+    success: true,
+    message: 'Component created.',
+    payload: { componentId: b.f.components().find((c) => c.mainId === b.ids[name])?.id },
+  })
+  const create = (made, toolId = 'create-component') => withHomeNote(toolId, async () => made)({}, other)
 
   it('AC-4 (FR-1.6): a component created in a screen gets the sentence, one created in the home does not', async () => {
     for (const id of ['create-component', 'convert-to-component']) {
-      const out = await create(id)({ shapeIds: [b.ids.Card] }, other)
+      const made = result('Card')
+      const out = await create(made, id)
       expect(out.message).toBe(`Component created. ${OUTSIDE_HOME}`)
-      expect(out.payload).toEqual({ componentId: 'c', outsideHome: true })
+      expect(out.payload).toEqual({ ...made.payload, outsideHome: true })
     }
     expect(OUTSIDE_HOME).toBe('This component is outside the home. Do not move it. Tell the user.')
-    expect(await create()({ shapeIds: [b.ids['Button / 1']] }, other)).toBe(made)
+    const inside = result('Button / 1')
+    expect(await create(inside)).toBe(inside)
+  })
+
+  it('AC-4: a component made after the last read is still checked', async () => {
+    await readHome() // no change signal reaches the panel in this test
+    const screen = b.ids['Page 1/Screen']
+    const late = b.f.childOf(screen, 'board', { name: 'Late' })
+    b.f.penpot.library.local.createComponent([b.f.penpot.currentPage.getShapeById(late)])
+    b.ids.Late = late
+    expect((await create(result('Late'))).payload.outsideHome).toBe(true)
   })
 
   it('AC-4: the creation is never blocked, also when the check fails', async () => {
-    __setDsHooksTransport(async () => { throw new Error('gone') })
-    expect(await create()({ shapeIds: [b.ids.Card] })).toBe(made)
-    __setDsHooksTransport(send)
-    resetDsHomeStoreForTests()
-    __setDsHomeTransport(async () => ({ success: false }))
-    expect(await create()({ shapeIds: [b.ids.Card] })).toBe(made)
-    const failedResult = { success: false, message: 'no', payload: {} }
-    expect(await create('create-component', failedResult)({ shapeIds: ['x'] })).toBe(failedResult)
+    __setDsHomeTransport(async () => { throw new Error('gone') })
+    const made = result('Card')
+    expect(await create(made)).toBe(made)
+    const failed = { success: false, message: 'no', payload: {} }
+    expect(await create(failed)).toBe(failed)
   })
 
   it('FR-1.6: other tools are left as they are', () => {
-    const fn = async () => made
+    const fn = async () => ({})
     expect(withHomeNote('modify-shape', fn)).toBe(fn)
     expect(withPageReturn('modify-shape', fn)).toBe(fn)
   })

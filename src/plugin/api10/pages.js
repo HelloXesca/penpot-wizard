@@ -3,7 +3,7 @@ import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { brief, capList, fail, notApplied, ok, pageById, pagesOf, pp } from './common';
 import { curateShapeOutput } from '../utils';
 
-const topBoards = (page) =>
+export const topBoards = (page) =>
   Array.from(page.root?.children ?? [])
     .filter((s) => s.type === 'board')
     .map((b) => ({ id: b.id, name: b.name, width: b.width, height: b.height }));

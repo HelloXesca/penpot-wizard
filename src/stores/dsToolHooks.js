@@ -21,16 +21,22 @@ const read = async (payload) => {
 };
 const agentOf = (options) => options?.experimental_context?.delegationChain?.at(-1) ?? null;
 
+/** The home, and the unit of a component just made. The write marks the home old; it is read again if it was not. */
+async function madeUnit(componentId) {
+  const find = (state) => ({ state, unit: state.units.find((u) => u.componentIds.includes(componentId)) });
+  const found = find(await readHome());
+  return found.unit ? found : find(await readHome({ force: true }));
+}
+
 export function withHomeNote(toolId, fn) {
   if (!CREATES.includes(toolId)) return fn;
   return async (input, options) => {
     const result = await fn(input, options);
-    if (!result?.success || result.payload?.pluginUnavailable) return result;
+    const componentId = result?.success ? result.payload?.componentId : null;
+    if (!componentId) return result;
     try {
-      const where = await read({ part: 'where', id: input.shapeIds[0] });
-      const state = await readHome();
-      if (!where?.pageId || state.status !== 'ready') return result;
-      if (inHome({ top: { id: where.top?.id, pageId: where.pageId } }, state.home)) return result;
+      const { state, unit } = await madeUnit(componentId);
+      if (!unit || state.status !== 'ready' || inHome(unit, state.home)) return result;
       return { ...result, message: `${result.message} ${OUTSIDE_HOME}`, payload: { ...result.payload, outsideHome: true } };
     } catch {
       return result; // the check never changes what the creation did

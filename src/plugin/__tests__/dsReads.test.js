@@ -126,7 +126,7 @@ describe('READ_DS places', () => {
   })
 })
 
-describe('READ_DS home and where', () => {
+describe('READ_DS home', () => {
   it('FR-1.5: the read gives the stored choice and writes nothing', async () => {
     const s = setup()
     const board = s.on(s.p1.id, 'board', 'COMPONENTS')
@@ -138,20 +138,10 @@ describe('READ_DS home and where', () => {
       file: { id: s.f.penpot.currentFile.id },
       openPageId: s.p1.id,
       stored: '{"v":1,"home":"default"}',
-      pages: [{ id: s.p1.id, name: 'Page 1', boards: [{ id: board, name: 'COMPONENTS' }] }, { id: s.p2.id, name: 'Page 2', boards: [] }],
+      pages: [{ id: s.p1.id, name: 'Page 1', boards: [{ id: board, name: 'COMPONENTS', width: 100, height: 100 }] }, { id: s.p2.id, name: 'Page 2', boards: [] }],
     })
     await s.read({ part: 'places' })
     expect(s.f.calls).toEqual([])
     expect(s.f.history.begun).toBe(0)
-  })
-
-  it('FR-1.6: where names the top-level layer and page of a layer', async () => {
-    const s = setup()
-    const screen = s.on(s.p2.id, 'board', 'Screen')
-    const deep = s.inside(s.inside(screen, 'group', 'g'), 'rect', 'r')
-    const loose = s.on(s.p1.id, 'rect', 'loose')
-    expect(await s.read({ part: 'where', id: deep })).toEqual({ top: { id: screen, name: 'Screen' }, pageId: s.p2.id })
-    expect(await s.read({ part: 'where', id: loose })).toEqual({ top: null, pageId: s.p1.id })
-    expect(await s.read({ part: 'where', id: 'nothing' })).toEqual({})
   })
 })

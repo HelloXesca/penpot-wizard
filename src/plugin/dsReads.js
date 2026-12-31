@@ -3,6 +3,7 @@
 // that the panel asks for, so the plugin needs no timer.
 import { findShapeAnywhere, ok, pagesOf, pp } from './api10/common';
 import { allComponents } from './api10/components';
+import { topBoards } from './api10/pages';
 import { DS_HOME_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 
 const MAX_PAGES = 100;
@@ -93,26 +94,12 @@ function places({ from, workMs = 12 }) {
   return ok('', payload);
 }
 
-const boardsOf = (page) => Array.from(page.root.children ?? [])
-  .filter((s) => s.type === 'board')
-  .slice(0, MAX_BOARDS)
-  .map((s) => ({ id: s.id, name: s.name }));
-
 const home = () => ok('', {
   file: { id: pp().currentFile.id },
   openPageId: pp().currentPage.id,
   stored: pp().currentFile.getSharedPluginData(SKILLS_NAMESPACE, DS_HOME_KEY),
-  pages: pagesOf().slice(0, MAX_PAGES).map((p) => ({ id: p.id, name: p.name, boards: boardsOf(p) })),
+  pages: pagesOf().slice(0, MAX_PAGES).map((p) => ({ id: p.id, name: p.name, boards: topBoards(p).slice(0, MAX_BOARDS) })),
 });
 
-/** The top-level layer of a layer (null when it is directly on its page) and its page; {} when it is not found. */
-function where({ id }) {
-  const found = findShapeAnywhere(id);
-  const top = found && climb(found.shape).top;
-  return ok('', found ? { top: top.id === id ? null : { id: top.id, name: top.name }, pageId: found.page.id } : {});
-}
-
-const PARTS = { home, places, where };
-
-// only the panel sends this: a missing file or part throws, and the gate answers with the error
-export const handleReadDs = (payload) => PARTS[payload.part](payload);
+// only the panel sends this: a missing file throws, and the gate answers with the error
+export const handleReadDs = (payload) => (payload.part === 'home' ? home() : places(payload));
