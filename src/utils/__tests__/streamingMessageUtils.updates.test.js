@@ -96,13 +96,36 @@ describe('SRS-34 AC-6: StreamHandler draws at most once per interval', () => {
     startStreaming('m1', 'a')
     const contentAtError = []
     $streamingMessage.listen((m) => { if (m?.error) contentAtError.push(m.content) })
-    await run(new StreamHandler(stream(PIECES, end)))
+    // two last pieces with no pause: the second one is still waiting when the stream ends
+    await run(new StreamHandler(stream(PIECES, { ...end, then: [delta('x'), delta('y'), ...(end.then ?? [])] })))
     const message = finalizeStreaming()
-    expect(message.content).toBe(ALL)
+    expect(message.content).toBe(`${ALL}xy`)
     if (name.includes('error')) {
       expect(message.error).toMatch(/^Error: /)
-      expect(contentAtError[0]).toBe(ALL) // the text is there before the error is
+      expect(contentAtError[0]).toBe(`${ALL}xy`) // the text is there before the error is
     }
+  })
+
+  const call = { type: 'tool-call', toolCallId: 't1', toolName: 'x', input: {} }
+  const writes = {
+    'a tool result': [{ type: 'tool-result', toolCallId: 't1', toolName: 'x', output: { ok: 1 } }, (m) => m.toolCalls[0].state === 'success'],
+    'a tool error': [{ type: 'tool-error', toolCallId: 't1', toolName: 'x', error: 'boom' }, (m) => m.toolCalls[0].state === 'error'],
+    'a tool call that failed (error chunk)': [{ type: 'error', toolCallId: 't1', error: 'boom' }, (m) => m.toolCalls[0].state === 'error'],
+    'a stream error (error chunk)': [{ type: 'error', error: new Error('boom') }, (m) => Boolean(m.error)],
+  }
+  it.each(Object.entries(writes))('waiting text is drawn before %s is written', async (name, [chunk, written]) => {
+    startStreaming('m1', 'a')
+    let content
+    $streamingMessage.listen((m) => { if (content === undefined && m?.toolCalls && written(m)) content = m.content })
+    async function* parts() {
+      yield delta('a')
+      yield call
+      yield delta('b') // the timer of 'a' still runs: 'b' and 'c' wait
+      yield delta('c')
+      yield chunk
+    }
+    await new StreamHandler(parts()).handleStream()
+    expect(content).toBe('abc')
   })
 
   it('text that arrives after an error chunk is kept, as before', async () => {

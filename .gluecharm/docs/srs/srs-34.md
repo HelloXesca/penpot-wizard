@@ -194,6 +194,8 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 **Built (FR-4.1 to FR-4.6).** `src/utils/streamUpdates.js` holds the rule and `StreamHandler` uses it, for the answer and for the text of a sub-agent.
 
 - The time of a draw is taken from the change of the message to the next task, so it holds React's render and the scroll, not the paint. No `requestAnimationFrame` is used, because it stops in a hidden tab. A slow draw is known only after it: the interval that already runs is then made longer.
+- The rate is per stream: when several sub-agents answer at once, each draws at its own rate.
+- A draw made before another write of the stream starts the interval again.
 - Waiting text is drawn before everything else the stream writes (tool call, tool result, tool error, error), not only before a tool call, and when the stream ends in any way.
 - A handler draws only into the message that was streaming when it started. When that message is dropped from outside (the cancel dialog), its waiting text is dropped with it.
 - Tested with fake timers (AC-6). Not tested: the time of a real draw and the speed in Penpot (NFR-2, AC-8), and that the chat still follows the end while an answer streams.

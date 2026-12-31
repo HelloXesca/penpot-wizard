@@ -105,7 +105,9 @@ async function walk(seed, reached) {
     if (now && now.pieces < MAX_TEXT) actions.push('text', 'text', 'text')
     if (now) actions.push('toolCall', 'close', 'cancel')
     if (timed.length) actions.push('tick', 'tick')
-    if (handlers.some((h) => h.cleared())) actions.push('stale')
+    // a cleared timer of the open message never fires (clearTimeout); one of a closed message is fired on purpose
+    const stale = handlers.filter((h) => h !== now && h.cleared())
+    if (stale.length) actions.push('stale')
     if (handlers.some((h) => h.dropped)) actions.push('straggler')
     if (!actions.length) break
     const action = pick(r, actions)
@@ -130,8 +132,8 @@ async function walk(seed, reached) {
       await now.feed.send({ type: 'text-delta', text: `${now.msg}.${now.pieces} ` })
       if (shownText() !== before) draws += 1
     } else if (action === 'tick' || action === 'stale') {
-      // tick: a running timer, the model's action. stale: a timer the gate cleared fires all the same.
-      const h = pick(r, action === 'tick' ? timed : handlers.filter((x) => x.cleared()))
+      // tick: a running timer, the model's action. stale: a timer of a closed message fires all the same.
+      const h = pick(r, action === 'tick' ? timed : stale)
       const t = action === 'tick' ? h.clocks.armed()[0] : h.clocks.timers.find((x) => x.cleared && !x.fired)
       const before = $streamingMessage.get()
       t.fired = true

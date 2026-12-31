@@ -64,8 +64,14 @@ export function createDrawGate({
     })
   }
 
+  // a flush is a draw: the next one is a whole interval later
   const flush = () => {
-    if (!closed && waiting !== null) drawNow()
+    if (closed || waiting === null) return
+    drawNow()
+    if (timer !== null) {
+      clearTimer(timer)
+      startTimer()
+    }
   }
 
   return {

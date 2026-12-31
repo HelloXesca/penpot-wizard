@@ -10,6 +10,8 @@ vi.mock('react-markdown', () => ({
   defaultUrlTransform: (url) => url,
 }))
 
+vi.mock('../AiReviewCard', () => ({ default: ({ review }) => <div>card {review.id}</div> }))
+
 import MessageItem from '../MessageItem'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -42,6 +44,18 @@ describe('SRS-34 AC-7: MessageItem', () => {
     act(() => root.render(list([...answered, made(122, 'user')])))
     expect(formatted).not.toHaveBeenCalled()
     expect(container.textContent).toContain('text 122')
+  })
+
+  it('draws a message again when only its AI reviews change, without formatting its text again', () => {
+    const answer = made(1)
+    act(() => root.render(list([answer])))
+    formatted.mockClear()
+    act(() => root.render(list([{ ...answer, aiReviews: [{ id: 'r1', auto: true }] }])))
+    expect(container.textContent).toContain('card r1')
+    expect(formatted).not.toHaveBeenCalled()
+    act(() => root.render(list([{ ...answer, aiReviews: [{ id: 'r1', auto: true }, { id: 'r2', auto: true }] }])))
+    expect(container.textContent).toContain('card r2')
+    expect(formatted).not.toHaveBeenCalled()
   })
 
   it('draws a changed message again, a hidden one not at all, and the page check as one line', () => {

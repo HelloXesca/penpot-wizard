@@ -68,6 +68,19 @@ describe('SRS-34 AC-6: createDrawGate', () => {
     expect(texts()).toEqual(['a', 'ab'])
   })
 
+  it('a flush starts the interval again, so the next draw is a whole interval later', () => {
+    const { g, texts } = gate()
+    g.push('a')
+    vi.advanceTimersByTime(40)
+    g.push('ab')
+    g.flush()
+    g.push('abc')
+    vi.advanceTimersByTime(49)
+    expect(texts()).toEqual(['a', 'ab'])
+    vi.advanceTimersByTime(1)
+    expect(texts()).toEqual(['a', 'ab', 'abc'])
+  })
+
   it('close draws what waits, and nothing is drawn after it (FR-4.5)', () => {
     const callbacks = []
     const drawn = []
