@@ -1,0 +1,149 @@
+// SRS-25 part 1: the plugin's reads of where the components are (FR-1.2, FR-1.5).
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { createFakePenpot10 } from '../api10/testing/fakePenpot10.js'
+import { dispatchClientQuery } from '../dispatch.js'
+import { ClientQueryType as T } from '../../types/types.js'
+
+afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks() })
+
+function setup(options) {
+  const f = createFakePenpot10(options)
+  globalThis.penpot = f.penpot
+  const [p1, p2] = f.pages()
+  const view = (id) => f.penpot.currentFile.pages.map((p) => p.getShapeById(id)).find(Boolean)
+  const on = (pageId, type, name) => f.shapeOn(pageId, type, { name })
+  const inside = (parentId, type, name) => f.childOf(parentId, type, { name })
+  const component = (id) => f.penpot.library.local.createComponent([view(id)])
+  const read = async (payload) => (await dispatchClientQuery(T.READ_DS, { fromPanel: true, ...payload })).payload
+  return { f, p1, p2, view, on, inside, component, read }
+}
+const topOf = (r, name) => {
+  const item = r.items.find((i) => i.name === name)
+  return r.tops.find((t) => t.id === item.top)
+}
+
+describe('READ_DS places', () => {
+  it('AC-3: a main in a board, in a section of a board, deep in a screen and loose on a page each give their top', async () => {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'COMPONENTS')
+    const section = s.inside(board, 'board', 'Section')
+    const screen = s.on(s.p1.id, 'board', 'Home screen')
+    const card = s.inside(screen, 'board', 'Card area')
+    s.inside(card, 'rect', 'bg')
+    for (const [parent, name] of [[board, 'A'], [section, 'B'], [card, 'C']]) s.component(s.inside(parent, 'board', name))
+    s.component(s.on(s.p1.id, 'board', 'D'))
+    const r = await s.read({ part: 'places', workMs: 1000 })
+    expect(r.next).toBeNull()
+    expect(topOf(r, 'A')).toMatchObject({ id: board, name: 'COMPONENTS', pageId: s.p1.id, loose: false })
+    expect(topOf(r, 'B').id).toBe(board)
+    expect(topOf(r, 'C')).toMatchObject({ id: screen, loose: false })
+    expect(topOf(r, 'D')).toMatchObject({ id: s.p1.id, loose: true, type: 'page' })
+    const d = r.items.find((i) => i.name === 'D')
+    expect(d.unit).toBe(d.main)
+    // each top once
+    expect(r.tops.map((t) => t.id).sort()).toEqual([board, screen, s.p1.id].sort())
+  })
+
+  it('AC-3: a variant set is one unit, its container', async () => {
+    const s = setup()
+    const a = s.on(s.p1.id, 'board', 'Button / Primary')
+    const b = s.on(s.p1.id, 'board', 'Button / Secondary')
+    const comps = [s.component(a), s.component(b)]
+    const container = s.f.penpot.createVariantFromComponents(comps.map((c) => c.mainInstance()))
+    const r = await s.read({ part: 'places', workMs: 1000 })
+    expect(new Set(r.items.map((i) => i.unit))).toEqual(new Set([container.id]))
+    expect(r.items).toHaveLength(2)
+    expect(r.tops).toHaveLength(1)
+    expect(r.tops[0]).toMatchObject({ loose: true, units: 1 })
+  })
+
+  it('AC-3: units, texts and sections are counted apart from other layers', async () => {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'Kit')
+    s.component(s.inside(board, 'board', 'A'))
+    s.inside(board, 'text', 'Title')
+    const section = s.inside(board, 'group', 'Buttons')
+    s.component(s.inside(section, 'board', 'B'))
+    s.inside(section, 'text', 'label')
+    s.inside(board, 'rect', 'bg')
+    const mixed = s.inside(board, 'board', 'Mixed')
+    s.component(s.inside(mixed, 'board', 'C'))
+    s.inside(mixed, 'rect', 'line')
+    const r = await s.read({ part: 'places', workMs: 1000 })
+    expect(r.tops).toEqual([expect.objectContaining({ id: board, units: 2, other: 2, cut: false })])
+    expect(r.layers).toBeGreaterThan(0)
+  })
+
+  it('AC-3: mains on another page are read without opening it', async () => {
+    const s = setup()
+    const board = s.on(s.p2.id, 'board', 'COMPONENTS')
+    s.f.setActivePage(s.p2.id)
+    s.component(s.inside(board, 'board', 'A'))
+    s.f.setActivePage(s.p1.id)
+    s.f.calls.length = 0
+    const r = await s.read({ part: 'places', workMs: 1000 })
+    expect(topOf(r, 'A')).toMatchObject({ id: board, pageId: s.p2.id, pageName: 'Page 2' })
+    expect(s.f.calls).not.toContain('openPage')
+    expect(s.f.activePageId()).toBe(s.p1.id)
+  })
+
+  it('NFR-1: a step stops when its time is used and reads at least one main', async () => {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'COMPONENTS')
+    for (const name of ['A', 'B', 'C']) s.component(s.inside(board, 'board', name))
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 100))
+    const first = await s.read({ part: 'places', workMs: 12 })
+    expect(first.items).toHaveLength(1)
+    expect(first.next).toBe(1)
+    expect(first.total).toBe(3)
+    const second = await s.read({ part: 'places', from: first.next, workMs: 250 })
+    expect(second.items).toHaveLength(2)
+    expect(second.next).toBeNull()
+    // the board was sent by the first step
+    expect(second.tops).toEqual([])
+  })
+
+  it('FR-1.2: a component without a main is told so and stops nothing', async () => {
+    const s = setup()
+    const gone = s.on(s.p1.id, 'board', 'Gone')
+    s.component(gone)
+    s.component(s.on(s.p1.id, 'board', 'Here'))
+    s.f.record(gone).removed = true
+    const r = await s.read({ part: 'places', workMs: 1000 })
+    expect(r.items.find((i) => i.name === 'Gone')).toMatchObject({ noMain: true })
+    expect(r.items.find((i) => i.name === 'Here').top).toBe(s.p1.id)
+  })
+})
+
+describe('READ_DS home and where', () => {
+  it('FR-1.5: the read gives the stored choice and writes nothing', async () => {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'COMPONENTS')
+    s.on(s.p1.id, 'rect', 'loose rect')
+    s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', '{"v":1,"home":"default"}')
+    s.f.calls.length = 0
+    const r = await s.read({ part: 'home' })
+    expect(r).toEqual({
+      file: { id: s.f.penpot.currentFile.id },
+      openPageId: s.p1.id,
+      stored: '{"v":1,"home":"default"}',
+      pages: [{ id: s.p1.id, name: 'Page 1', boards: [{ id: board, name: 'COMPONENTS' }] }, { id: s.p2.id, name: 'Page 2', boards: [] }],
+    })
+    await s.read({ part: 'places' })
+    expect(s.f.calls).toEqual([])
+    expect(s.f.history.begun).toBe(0)
+  })
+
+  it('FR-1.6: where names the top-level layer and page of each id', async () => {
+    const s = setup()
+    const screen = s.on(s.p2.id, 'board', 'Screen')
+    const deep = s.inside(s.inside(screen, 'group', 'g'), 'rect', 'r')
+    const loose = s.on(s.p1.id, 'rect', 'loose')
+    const r = await s.read({ part: 'where', ids: [deep, loose, 'nothing'] })
+    expect(r.layers).toEqual([
+      { id: deep, top: { id: screen, name: 'Screen' }, pageId: s.p2.id },
+      { id: loose, top: null, pageId: s.p1.id },
+    ])
+  })
+})

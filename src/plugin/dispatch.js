@@ -57,6 +57,7 @@ import { runGated } from './api10/gate';
 import { handleTurnChanges } from './api10/touched';
 import { handleReadMains } from './reuseMains';
 import { handleReadPointed } from './replaceKind';
+import { handleReadDs } from './dsReads';
 
 // NOTE: must not import anything under ./script/ or src/codeMode/ (import cycle guard, WP-1.1).
 
@@ -213,6 +214,9 @@ async function dispatchLegacy(type, payload) {
 
     case ClientQueryType.LINT_DESIGN:
       return await handleLintDesign(payload);
+
+    case ClientQueryType.READ_DS:
+      return handleReadDs(payload);
 
     case ClientQueryType.READ_MAINS:
       return handleReadMains(payload);
