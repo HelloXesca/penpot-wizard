@@ -68,7 +68,7 @@ flowchart TD
     B5a --> B5b
   end
 
-  S6["Stage 6: one at a time<br/>Repair round for SRS-34 phases 2, 3 and 5<br/>'Later' items of SRS-26, then SRS-25<br/>Website: pages of the new rules<br/>SRS-35: changelog page, then its posts"]
+  S6["Stage 6: one at a time<br/>SRS-25 part 3: diagnosis only<br/>Repair round for SRS-34 phases 2, 3 and 5<br/>'Later' items of SRS-26, then SRS-25<br/>Website: pages of the new rules<br/>SRS-35: changelog page, then its posts"]
   S7["Stage 7: ALONE<br/>Full retest of develop, final fixes, test guide"]
 
   S0 --> ST1 --> S2 --> ST3 --> A4a --> ST4 --> A5a --> ST5 --> S6 --> S7
@@ -151,6 +151,20 @@ Added on 31 December 2026 at the request of the product owner. The website's gua
 - **Which rules:** every rule that the plugin exports and the website does not have yet. The number is known when 6.2 is finished.
 - **Done when:** `npm run build`, `npm run build:preview` and the website's tests pass with the plugin repository next to it.
 - **Limits:** its own worktree, from the website's latest `develop`. A rule page goes into `published.json` only after the product owner has approved it. The product owner agreed on 31 December 2026 to merge this work into the website's `develop` on GitLab, with every new page hidden until it is approved. Never into `main`.
+
+### Diagnosis of SRS-25 part 3, moving components (part 6.9)
+
+Added on 31 December 2026 at the request of the product owner: the next test in Penpot must show the cause of the faults. Parts 3 and 4 of SRS-25 stay switched off. **This part repairs nothing.** The product owner decides about a repair when the results are there.
+
+- **When:** first in stage 6, after parts 5.3, 5.4 and 5.6 are merged.
+- **Log, in the test build only.** Nothing is shown to users and nothing is sent out. For each unit that is moved:
+  1. Position, size and cell of the main, the copy, the parent and its other children: before the write, right after it, after each wait, and about 100, 500 and 2,000 ms later. The late reads must not delay or change the move.
+  2. Result (`ok`, `timeout` or `missing`) and duration of each wait. `runCheckedWrites` ignores the result today.
+  3. For a failed check: which check, which layer, the expected and the measured values.
+  4. The open page at each step, what the record held, and which action was chosen after a reload.
+- **Test:** the third grid unit first, without the late reads, as a control. Then each fault at least 5 times on a fresh test file: the third grid unit, opening another page during a move, reloading during a move.
+- **Result:** a table of the numbers in SRS-25, and for each fault "cause shown" or "cause not shown", with the evidence.
+- **Known gap:** the fake Penpot of the unit tests resolves the wait for layout at once and has no real grid positions, so it cannot show a late layout.
 
 ### Extra repair round for SRS-34 phases 2, 3 and 5
 
