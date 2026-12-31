@@ -860,7 +860,7 @@ Run of 31 December 2026, step 4 (version 0.14), Quint 0.33.0:
 
 - `npm run test:formal:srs23` (20,000 samples, 30 steps): typecheck passed, `all_inv` had no violation (trace length 31), `lake build` built.
 - `npm run test:formal:srs23:mutants` (20,000 samples, 30 steps), run 3 times: each run had 13 mutants killed, 17 witnesses reached, 0 problems. `G_UNREAD` and `unread_flagged` are gone with D-16.
-- `index.model.test.js` (seed 23, 500 runs of 30 steps, and once 5,000 runs): passed, and each witness state was reached.
+- `index.model.test.js` (seed 23, 500 runs of 30 steps): passed, and each witness state was reached. Also run once with 5,000 runs on the code of commit a6676f2 (with the panel fixes merged): passed.
 
 These are bounded checks: evidence, not proof.
 
