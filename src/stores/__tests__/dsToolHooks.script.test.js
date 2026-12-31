@@ -25,7 +25,7 @@ let b
 let reads
 const send = async (type, payload) => { reads.push(payload.part ?? type); return dispatchClientQuery(type, payload) }
 const full = () => reads.filter((r) => r === 'places').length
-const MANY = (n) => `${n} of these components are outside the home. Do not move them. Tell the user.`
+const MANY = (n) => `${n} of these components are outside the home. Do not move them. Tell the user to use Plan the move.`
 
 const use = (pages) => {
   b = buildFile(pages)

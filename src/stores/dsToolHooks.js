@@ -8,7 +8,7 @@ import { OUTSIDE_HOME } from '@/assets/healthTexts';
 import { $dsHome, readHome, readPages } from './dsHomeStore';
 
 export { OUTSIDE_HOME };
-export const outsideMany = (n) => `${n} of these components are outside the home. Do not move them. Tell the user.`;
+export const outsideMany = (n) => `${n} of these components are outside the home. Do not move them. Tell the user to use Plan the move.`;
 export const BUILDER_ID = 'component-builder';
 const CREATES = ['create-component', 'convert-to-component'];
 
