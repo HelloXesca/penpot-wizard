@@ -330,10 +330,10 @@ export function cancelReview({ turnId } = {}) {
 export const reviewPending = () => st.phase === 'deciding';
 
 /** FR-21.10: the picture for the review, or null. Imported late (import cycle, see the header). */
-export async function makeReviewPicture({ shapeIds, keys }) {
+export async function makeReviewPicture({ shapeIds, keys }, { deadline, signal } = {}) {
   const { makeLookAtPicture } = await import('@/assets/tools/lookAtTool');
-  const r = await makeLookAtPicture({ shapeIds, context: 'surroundings', overlays: ['findings'] }, { findingKeys: keys });
-  return r?.ok && r.base64 ? r : null;
+  const r = await makeLookAtPicture({ shapeIds, context: 'surroundings', overlays: ['findings'] }, { findingKeys: keys, deadline, signal });
+  return (r?.ok && r.base64) || r?.timedOut ? r : null;
 }
 
 // ---------------------------------------------------------------- wiring and tests
