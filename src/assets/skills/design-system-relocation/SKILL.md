@@ -22,7 +22,7 @@ A variant set counts as one component.
 
 ## Ask for a plan
 
-Call `plan-relocation`. It reads every page, changes nothing and shows the plan to the user after your reply. Tell them what would move, what is left alone and why, and that they have to open the plan and approve it in the plugin. A "yes" in the chat does not approve it, and no tool of yours starts the move.
+Call `plan-relocation`. It reads every page, changes nothing and shows the plan to the user after your reply. Tell them what would move, what is left alone and why, and that they have to approve the plan in the plugin. When nothing can move, there is nothing to approve. A "yes" in the chat does not approve it, and no tool of yours starts the move.
 
 The plugin saves a version before the move. A copy stays in each screen a plain component leaves. A variant set leaves no copy, so the screen loses that block; the user can switch that unit off in the plan.
 
@@ -35,7 +35,7 @@ The plugin leaves a component where it is when:
 - it is locked;
 - it is on another page than its home.
 
-Say the reason the plan gives. For a component on another page, say that the plugin can't move it. The report in the plugin shows where it is, and the user has two ways out: choose the page where most components are as the home with **Change home**, or add a `COMPONENTS` board on the page where the strays are.
+Say the reason the plan gives. For a component on another page, say that the plugin can't move it. The report in the plugin shows where it is, and the user has two ways out: choose the page where most components are as the home with **Change home**, or add a `COMPONENTS` board on the page where the strays are, choose it with **Change home**, then ask for a new plan.
 
 ## Never
 

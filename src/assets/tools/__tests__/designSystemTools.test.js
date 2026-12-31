@@ -14,6 +14,7 @@ import { $dsMove, approve, startRun, checkRecord, __setDsMoveTransport, resetDsM
 import { $isFileTreePanelOpen, closeFileTreePanel } from '../../../stores/fileTreePanelStore.js'
 import { $fileTreeView, setFileTreeView } from '../../../stores/fileTreeStore.js'
 import { $streamingMessage } from '../../../stores/streamingMessageStore.js'
+import { $openUserTurns } from '../../../stores/userTurnStore.js'
 import { resetMove } from '../../../plugin/moveHandlers.js'
 import { moveFile } from '../../../plugin/__tests__/moveFixtures.js'
 import { agents } from '../../agents/agents.js'
@@ -222,7 +223,7 @@ describe('plan-relocation', () => {
     closeFileTreePanel()
     setFileTreeView('layers')
   })
-  afterEach(() => { resetDsMoveStoreForTests(); $streamingMessage.set(null) })
+  afterEach(() => { resetDsMoveStoreForTests(); $streamingMessage.set(null); $openUserTurns.set(0) })
 
   it('AC-11: plan-relocation changes nothing and approves nothing', async () => {
     const m = scene()
@@ -230,7 +231,7 @@ describe('plan-relocation', () => {
     const r = await planTool.function({})
     expect(r.success).toBe(true)
     expect(r.message).toContain('1 component can be moved: Button / A. 1 is left alone. Button / B: It is locked.')
-    expect(r.message).toContain('The plan is shown to the user after your reply. Tell them to open it and approve it there.')
+    expect(r.message).toContain('The plan is shown to the user after your reply. Tell them to approve it there.')
     expect(r.payload).toEqual({ canMove: 1, leftAlone: 1 })
     expect(calls.filter((c) => /^MOVE_/.test(c.type))).toEqual([])
     expect($dsMove.get()).toMatchObject({ state: 'planned', approvedId: null })
@@ -254,6 +255,40 @@ describe('plan-relocation', () => {
     // the plan is still the one the dialog can approve
     approve()
     expect($dsMove.get().state).toBe('approved')
+  })
+
+  it('AC-11 (D-5.3-11): the plan stays hidden between the reply and the review round', async () => {
+    scene()
+    $openUserTurns.set(1)
+    $streamingMessage.set({ isStreaming: true })
+    await planTool.function({})
+    $streamingMessage.set(null)
+    await later()
+    expect($isFileTreePanelOpen.get()).toBe(false)
+    $streamingMessage.set({ isStreaming: true })
+    $streamingMessage.set(null)
+    await later()
+    expect($isFileTreePanelOpen.get()).toBe(false)
+    $openUserTurns.set(0)
+    await later()
+    expect($isFileTreePanelOpen.get()).toBe(true)
+  })
+
+  it('AC-11: with only left-alone components there is nothing to approve', async () => {
+    const m = scene(['Button / A'])
+    m.f.record(m.units[0]).blocked = true
+    const { message } = await planTool.function({})
+    expect(message).toContain('The list is shown to the user after your reply. There is nothing to approve.')
+    expect(message).not.toContain('approve it')
+  })
+
+  it('AC-13 (FR-5.9): after a failed move the tool keeps the result and its saved version', async () => {
+    scene()
+    $dsMove.set({ ...$dsMove.get(), state: 'failed', version: { label: 'v', createdAt: 'now' } })
+    const r = await planTool.function({})
+    expect(r).toMatchObject({ success: false, message: 'The last move failed. The user has to choose Continue or restore the version in the plugin first.' })
+    expect(calls).toEqual([])
+    expect($dsMove.get()).toMatchObject({ state: 'failed', version: { label: 'v' } })
   })
 
   it('AC-11: with nothing to move it says so and opens nothing', async () => {

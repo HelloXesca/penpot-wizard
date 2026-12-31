@@ -13,6 +13,7 @@ import { $fix, $moveRunning } from '@/stores/fixStore';
 import { $isStreaming } from '@/stores/streamingMessageStore';
 import { openFileTreePanel } from '@/stores/fileTreePanelStore';
 import { setFileTreeView } from '@/stores/fileTreeStore';
+import { $openUserTurns } from '@/stores/userTurnStore';
 
 const PAUSE_MS = 30;
 const PROGRESS_AFTER_MS = 1000;
@@ -141,10 +142,10 @@ export async function makePlan({ later = false } = {}) {
   return readPlan(null, later);
 }
 
-// D-5.3-11: the plan of the agent's tool is shown when the turn ends, never during it
+// D-5.3-11: the plan of the agent's tool is shown when the turn ends, never during it or before its review round
 function showPlan() {
   const { state, plan } = $dsMove.get();
-  if (state !== 'planned' || !plan.later || $isStreaming.get() || !(plan.units.length + plan.left.length)) return;
+  if (state !== 'planned' || !plan.later || $isStreaming.get() || $openUserTurns.get() || !(plan.units.length + plan.left.length)) return;
   patch({ plan: { ...plan, later: false } });
   openFileTreePanel();
   setFileTreeView('system');
@@ -155,7 +156,7 @@ const showSoon = () => setTimeout(showPlan, SHOW_MS);
 /** FR-3.5: a plan that is not approved, for plan-relocation. */
 export async function planForAgent() {
   const plan = await makePlan({ later: true });
-  if (plan && !$isStreaming.get()) showSoon();
+  if (plan) showSoon();
   return plan;
 }
 
@@ -610,6 +611,8 @@ $isStreaming.listen((streaming) => {
     showSoon();
   }
 });
+
+$openUserTurns.listen((open) => { if (!open) showSoon(); });
 
 export function __setDsMoveTransport(fn) {
   transport = fn;

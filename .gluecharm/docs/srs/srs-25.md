@@ -416,7 +416,7 @@ Also open:
 - A file with 1 to 4 units in a board named `COMPONENTS` beside its screens has the default home (FR-1.2 asks for 5), so the Component Builder makes a second `COMPONENTS` board on the page `Design system`.
 - FR-2.1, connected libraries: no tool lists them with their ids, so the skill says "each connected library you know by id".
 - Question for the product owner: a script can still call `create-page` with `open: true`, and the user is not taken back from that page. Refusing it from scripts would change SRS-10.
-- The view says "This is not the default place." and offers no button: **Use the default place** and **Plan the move** come with relocation.
+- The view says "This is not the default place." and offers no button: **Use the default place** and **Plan the move** come with relocation (**Plan the move** was built in part 3).
 
 ### 9.2 Results of part 2, 31 December 2026
 
@@ -435,7 +435,7 @@ Unit tests with the fake Penpot and fixtures; all pass in `dsReads`, `dsAuditSto
 
 ### 9.3 Results of part 3, 31 December 2026
 
-Unit tests with the fake Penpot and fixtures; all pass in `dsLanding`, `moveKind`, `moveHandlers`, `dsReads`, `dsMove`, `dsMoveStore`, `dsMove.model`, `MovePlan`, `MoveRun`, `MoveNotice`, `moveTrial`, `designSystemTools`, `builtinSkills`, `dsToolHooks`, `dsToolHooks.wiring` and `requestSize` (16 files, 290 tests). The trials in Penpot are the tester's and are not recorded here yet.
+Unit tests with the fake Penpot and fixtures; all pass in `dsLanding`, `moveKind`, `moveHandlers`, `dsReads`, `dsMove`, `dsMoveStore`, `dsMove.model`, `MovePlan`, `MoveRun`, `MoveNotice`, `moveTrial`, `designSystemTools`, `builtinSkills`, `dsToolHooks`, `dsToolHooks.wiring` and `requestSize` (16 files, 293 tests). The trials in Penpot are the tester's and are not recorded here yet.
 
 | AC | Result |
 |---|---|

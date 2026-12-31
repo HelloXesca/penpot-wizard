@@ -136,6 +136,16 @@ describe('SRS-15 AC-18 the review turn (FR-21.4, FR-21.9)', () => {
     expect(R.end).toHaveBeenCalledTimes(1) // and never decides again (G_NO_CHAIN by structure)
   })
 
+  it('SRS-25 AC-11 (D-5.3-11): the turn counts as open in the gap before the review and through the review round', async () => {
+    const { $openUserTurns } = await import('@/stores/userTurnStore')
+    const open = []
+    R.end.mockImplementationOnce(async () => { open.push($openUserTurns.get()); return REVIEW })
+    R.endReview.mockImplementationOnce(() => open.push($openUserTurns.get()))
+    await sendUserMessage('make a card')
+    expect(open).toEqual([1, 1])
+    expect($openUserTurns.get()).toBe(0)
+  })
+
   it('SRS-25 AC-15 (FR-6.5): the new health findings are asked for before the review is decided, and once more after it', async () => {
     health.mockResolvedValueOnce({ send: ['H'] })
     R.end.mockResolvedValueOnce(REVIEW)

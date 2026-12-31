@@ -7,6 +7,7 @@ import { $intelligenceLevel, getLevelModelId, resetIntelligenceLevel, diagnoseTe
 import { getStartLevel, beginLevelTurn, $guardrailsV2 } from './settingsStore';
 import { healthWanted } from '@/utils/guardrailRouting';
 import { selectionForMessage, selectionSent } from './canvasSelectionStore';
+import { $openUserTurns } from './userTurnStore';
 
 // Metadata store
 import {
@@ -646,6 +647,15 @@ export const sendUserMessage = (text, hidden = false) => runUserTurn(text, hidde
  * message, and it never starts a review of its own.
  */
 async function runUserTurn(text, hidden) {
+  $openUserTurns.set($openUserTurns.get() + 1);
+  try {
+    return await turnAndReview(text, hidden);
+  } finally {
+    $openUserTurns.set($openUserTurns.get() - 1);
+  }
+}
+
+async function turnAndReview(text, hidden) {
   const run = await addMessageAndStreamResponse('user', text, hidden);
   if (!run?.userStarted) return run;
   const directorId = $activeAgent.get();
