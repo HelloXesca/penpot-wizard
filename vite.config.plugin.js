@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import { resolve } from 'path'
 import { findForbiddenTokens } from './scripts/checkPluginBundle.js'
 import { stripToolTextsPlugin } from './scripts/stripToolTexts.js'
+import { stubJsonSchemaPlugin } from './scripts/stubJsonSchema.js'
 
 // Fail fast (also in watch mode) if the bundle has tokens SES rejects.
 function sesTokenGuard() {
@@ -31,8 +32,8 @@ export default defineConfig({
       { find: '@', replacement: resolve(__dirname, 'src') }
     ]
   },
-  // The plugin realm only checks arguments; the texts are for the model and stay in the panel build.
-  plugins: [stripToolTextsPlugin(), sesTokenGuard()],
+  // The plugin realm only checks arguments; the texts and the JSON schemas are for the model and stay in the panel build.
+  plugins: [stripToolTextsPlugin(), stubJsonSchemaPlugin(), sesTokenGuard()],
   build: {
     lib: {
       entry: resolve(__dirname, 'src/plugin/plugin.js'),
