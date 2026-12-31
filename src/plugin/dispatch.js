@@ -49,7 +49,7 @@ import { handleLibraryCheck } from './projectLibraries';
 import { handleScreensRead } from './projectScreens';
 import { handleCommentsRead } from './projectComments';
 import { handleScreenBoards } from './screenBoards';
-import { handleGetFileSkills, handleWriteFileSkill, handleDeleteFileSkill } from './skillHandlers';
+import { handleGetFileSkills, handleWriteFileSkill, handleDeleteFileSkill, handleSaveDsHome } from './skillHandlers';
 import { handleProbeLibrarySkills } from './e2eLibraryProbe';
 import { API10_HANDLERS } from './api10';
 import { LEGACY_GATE } from './api10/legacyGate';
@@ -214,6 +214,9 @@ async function dispatchLegacy(type, payload) {
 
     case ClientQueryType.LINT_DESIGN:
       return await handleLintDesign(payload);
+
+    case ClientQueryType.SAVE_DS_HOME:
+      return handleSaveDsHome(payload);
 
     case ClientQueryType.READ_DS:
       return handleReadDs(payload);

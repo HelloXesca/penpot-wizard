@@ -91,6 +91,7 @@ export const ClientQueryType = {
   DELETE_FILE_SKILL: 'DELETE_FILE_SKILL',
   // SRS-25 FR-1: where the components are and the chosen home.
   READ_DS: 'READ_DS',
+  SAVE_DS_HOME: 'SAVE_DS_HOME',
   // SRS-23 FR-1.10: the assets of the open file, for project search.
   READ_PROJECT_ASSETS: 'READ_PROJECT_ASSETS',
   // E2E build only (S-1 research): read-only probe of skill keys in connected libraries

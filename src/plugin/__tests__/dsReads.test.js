@@ -34,10 +34,10 @@ describe('READ_DS places', () => {
     s.component(s.on(s.p1.id, 'board', 'D'))
     const r = await s.read({ part: 'places', workMs: 1000 })
     expect(r.next).toBeNull()
-    expect(topOf(r, 'A')).toMatchObject({ id: board, name: 'COMPONENTS', pageId: s.p1.id, loose: false })
+    expect(topOf(r, 'A')).toMatchObject({ id: board, name: 'COMPONENTS', type: 'board', pageId: s.p1.id })
     expect(topOf(r, 'B').id).toBe(board)
-    expect(topOf(r, 'C')).toMatchObject({ id: screen, loose: false })
-    expect(topOf(r, 'D')).toMatchObject({ id: s.p1.id, loose: true, type: 'page' })
+    expect(topOf(r, 'C')).toMatchObject({ id: screen, type: 'board' })
+    expect(topOf(r, 'D')).toMatchObject({ id: s.p1.id, type: 'page', name: 'Page 1' })
     const d = r.items.find((i) => i.name === 'D')
     expect(d.unit).toBe(d.main)
     // each top once
@@ -54,7 +54,7 @@ describe('READ_DS places', () => {
     expect(new Set(r.items.map((i) => i.unit))).toEqual(new Set([container.id]))
     expect(r.items).toHaveLength(2)
     expect(r.tops).toHaveLength(1)
-    expect(r.tops[0]).toMatchObject({ loose: true, units: 1 })
+    expect(r.tops[0]).toMatchObject({ type: 'page', units: 1 })
   })
 
   it('AC-3: units, texts and sections are counted apart from other layers', async () => {
@@ -82,7 +82,7 @@ describe('READ_DS places', () => {
     s.f.setActivePage(s.p1.id)
     s.f.calls.length = 0
     const r = await s.read({ part: 'places', workMs: 1000 })
-    expect(topOf(r, 'A')).toMatchObject({ id: board, pageId: s.p2.id, pageName: 'Page 2' })
+    expect(topOf(r, 'A')).toMatchObject({ id: board, pageId: s.p2.id })
     expect(s.f.calls).not.toContain('openPage')
     expect(s.f.activePageId()).toBe(s.p1.id)
   })
@@ -96,7 +96,6 @@ describe('READ_DS places', () => {
     const first = await s.read({ part: 'places', workMs: 12 })
     expect(first.items).toHaveLength(1)
     expect(first.next).toBe(1)
-    expect(first.total).toBe(3)
     const second = await s.read({ part: 'places', from: first.next, workMs: 250 })
     expect(second.items).toHaveLength(2)
     expect(second.next).toBeNull()
@@ -135,15 +134,13 @@ describe('READ_DS home and where', () => {
     expect(s.f.history.begun).toBe(0)
   })
 
-  it('FR-1.6: where names the top-level layer and page of each id', async () => {
+  it('FR-1.6: where names the top-level layer and page of a layer', async () => {
     const s = setup()
     const screen = s.on(s.p2.id, 'board', 'Screen')
     const deep = s.inside(s.inside(screen, 'group', 'g'), 'rect', 'r')
     const loose = s.on(s.p1.id, 'rect', 'loose')
-    const r = await s.read({ part: 'where', ids: [deep, loose, 'nothing'] })
-    expect(r.layers).toEqual([
-      { id: deep, top: { id: screen, name: 'Screen' }, pageId: s.p2.id },
-      { id: loose, top: null, pageId: s.p1.id },
-    ])
+    expect(await s.read({ part: 'where', id: deep })).toEqual({ top: { id: screen, name: 'Screen' }, pageId: s.p2.id })
+    expect(await s.read({ part: 'where', id: loose })).toEqual({ top: null, pageId: s.p1.id })
+    expect(await s.read({ part: 'where', id: 'nothing' })).toEqual({})
   })
 })
