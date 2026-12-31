@@ -658,3 +658,45 @@ describe('SRS-25 last repair', () => {
     expect($healthTurn.get()).toEqual({ turnId: null, findings: [] })
   })
 })
+
+describe('SRS-25 an area that may speak of another state keeps its findings', () => {
+  const tokenSet = () => fake.penpot.library.local.tokens.sets[0] ?? fake.penpot.library.local.tokens.addSet({ name: 'core', active: true })
+  const listed = () => $healthTurn.get().findings.map((f) => f.rule).filter((r) => r === 'H-6' || r === 'H-8').sort()
+
+  /** A turn that leaves a broken token and a pair with low contrast, both then solved by hand. */
+  async function solvedByHand() {
+    await dispatchClientQuery(T.TURN_BEGIN, { turnId: 1, rootTurnId: 'r1', health: true })
+    takeDsBaseline(10000)
+    for (const [name, value] of [['color.broken', '{c.gone}'], ['color.surface', '#ffffff'], ['color.text', '#eeeeee']]) tokenSet().addToken({ type: 'color', name, value })
+    await healthAfterTurn({ turnId: 1 })
+    expect(listed()).toEqual(['H-6', 'H-8'])
+    for (const name of ['color.broken', 'color.text']) tokenSet().tokens.find((t) => t.name === name).value = '#000000'
+  }
+
+  it('AC-8 (D-5.2-10): after Stop', async () => {
+    await solvedByHand()
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (type === T.GET_TOKENS_SETS) stopAudit()
+      return reply
+    }
+    await runAudit()
+    expect($dsAudit.get().report.findings.map((f) => f.rule)).not.toContain('H-6')
+    expect(listed()).toEqual(['H-6', 'H-8'])
+    around = null
+    await runAudit()
+    expect(listed()).toEqual([])
+  })
+
+  it('AC-8 (D-5.2-10): after a second change', async () => {
+    await solvedByHand()
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (type === T.GET_TOKENS_SETS) noteDesignSignal({ type: CONTENT_SAVE })
+      return reply
+    }
+    await runAudit()
+    expect($dsAudit.get().report.findings.map((f) => f.rule)).not.toContain('H-6')
+    expect(listed()).toEqual(['H-6', 'H-8'])
+  })
+})

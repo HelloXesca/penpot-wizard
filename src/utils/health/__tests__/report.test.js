@@ -1,7 +1,7 @@
 // SRS-25 FR-4: the report, its coverage and the order of fixes.
 import { describe, it, expect } from 'vitest'
 import { runHealth } from '../rules.js'
-import { areaText, buildReport, fixOrder, headlineText, reportForAgent, FIX_FIRST } from '../report.js'
+import { areaText, buildReport, fixOrder, headlineText, reportForAgent, unreadAreas, FIX_FIRST } from '../report.js'
 import { groupFindings, groupView } from '../../findingGroups.js'
 import { comp, colour, token, set, theme, ds, plainFive } from './healthFixtures.js'
 import { OUTSIDE_HOME } from '../../../assets/healthTexts.js'
@@ -229,5 +229,18 @@ describe('SRS-25 repair: coverage that is said', () => {
     const r = report({ components: [...plainFive(), comp('x', 'A / One'), comp('y', 'A / One')], colours: [colour('a', 'B / Two'), colour('b', 'B / Two')] })
     const group = groupFindings(r.findings).find((g) => g.findings[0].rule === 'H-4')
     expect(groupView(group).title).toMatch(/, 2 assets$/)
+  })
+})
+
+describe('SRS-25 the areas that cannot say what is gone', () => {
+  it('AC-8: contrast is one when its pairs were cut at 2,000', () => {
+    const many = [...Array.from({ length: 50 }, (_, i) => token(`text.${i}`, '#000000')), ...Array.from({ length: 50 }, (_, i) => token(`surface.${i}`, '#ffffff'))]
+    const unread = (tokens) => {
+      const data = ds({ sets: [set('a', tokens)] })
+      runHealth(data)
+      return [...unreadAreas(data, FULL, false)]
+    }
+    expect(unread(many)).toEqual(['contrast'])
+    expect(unread(many.slice(0, 40))).toEqual([])
   })
 })
