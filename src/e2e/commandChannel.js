@@ -24,6 +24,9 @@
 //   trial args: { op, ...payload, timeoutMs? }: one step of src/plugin/e2eTrialsProbe.js (SRS-25 and SRS-26
 //     trials) -> { commandId, trial: <reply> }
 //     SRS-25 T-5, no model, on a file named E2E...: { op: 'ds-fixture' }, { op: 'ds-baseline' }, { op: 'panel-ds-audit', runs? }
+//     SRS-25 section 7.3, no model, on a file named E2E...: { op: 'ds-move-diag', step: 'run'|'after-reload'|'read'|'clear'|'state'|'signal',
+//       mode?: 'off'|'waits'|'places'|'late', rounds?: [[name]|null], arm?: {unit, at, do, ms, pageName, signal}, ids? }
+//       'run' is refused while a log is kept or a run did not end (a reload): 'clear' first
 //     SRS-34 phase 3, no model, on a page named E2E-speed...: { op: 'panel-build', screens?, widths?, fail?, empty?, slowMs?, stopAfterMs?, chat? }
 //     SRS-34 phase 4, no model: { op: 'panel-rag', step: 'search'|'warm'|'stats'|'forget', tool?, query?, times?, together? }
 //     SRS-34 phase 6: { op: 'panel-fastedit', text, answers?: {operation, shape, goal, amount, colour, edge, alike},
