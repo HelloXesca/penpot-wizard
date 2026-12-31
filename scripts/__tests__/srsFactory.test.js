@@ -1,10 +1,11 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { request } from 'node:http'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { JSDOM } from 'jsdom'
 
 const DIR = resolve(__dirname, '../srs-factory')
 const SECRET = 'sk-test-0123456789abcdef'
@@ -247,13 +248,16 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(progress().parts[0].status).toBe('coding')
   })
 
-  it('marks 3 repair rounds as above the limit, and not 2', () => {
-    py('update.py', '0.1', 'review', '--rounds', '2')
-    py('update.py', '1.1', 'review', '--rounds', '3')
+  const set = (id, ...args) => py('update.py', id, ...args, '--by', 'reviewer')
+  const part = (id = '0.1') => status().stages.flatMap((s) => s.parts).find((p) => p.id === id)
+
+  it('marks more than 3 big repairs as over the limit, not 3, and never small ones', () => {
+    set('0.1', 'review', '--rounds', '12', '--small', '9', '--big', '3')
+    set('1.1', 'review', '--rounds', '4', '--big', '4')
     const text = py('status.py')
-    expect(text).toContain('0.1 Prepare the test build: review, 2 repair rounds |')
-    expect(text).toContain('1.1 SRS-1 step 1: review, 3 repair rounds (limit 2)')
-    expect(text).toContain('More than 2 repair rounds: 1.1 (3)\n')
+    expect(text).toContain('0.1 Prepare the test build: review, 12 repairs (9 small, 3 big) |')
+    expect(text).toContain('1.1 SRS-1 step 1: review, 4 repairs (4 big, over the limit of 3)')
+    expect(text).toContain('More than 3 big repairs: 1.1 (4)\n')
   })
 
   it('sets the repair rounds by hand, and counts on from there', () => {
@@ -273,16 +277,19 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
   })
 
   it('shows the repair rounds, and names the parts above the limit', () => {
-    expect(py('status.py')).toContain('More than 2 repair rounds: none')
+    expect(py('status.py')).toContain('More than 3 big repairs: none')
     py('update.py', '0.1', 'coding', '--rounds', '1')
     py('update.py', '1.1', 'review', '--rounds', '6')
     const text = py('status.py')
-    expect(text).toContain('0.1 Prepare the test build: coding, 1 repair round |')
-    expect(text).toContain('1.1 SRS-1 step 1: review, 6 repair rounds (limit 2)')
-    expect(text).toContain('More than 2 repair rounds: 1.1 (6)\n')
-    expect(status()).toMatchObject({ rounds_limit: 2, stages: [{ parts: [{ rounds: 1 }] }, { parts: [{ rounds: 6 }, { rounds: null }] }] })
+    expect(text).toContain('0.1 Prepare the test build: coding, 1 repair (kind not recorded) |')
+    expect(text).toContain('1.1 SRS-1 step 1: review, 6 repairs (kind not recorded)')
+    expect(text).toContain('More than 3 big repairs: none\n')
+    expect(text).toContain('Running parts with a repair of a kind not recorded: 0.1 (1), 1.1 (6)\n')
+    expect(status()).toMatchObject({ big_limit: 3, stages: [{ parts: [{ rounds: 1, small: 0, big: 0, no_kind: 1 }] }, { parts: [{ rounds: 6, no_kind: 6 }, { rounds: null, no_kind: null }] }] })
+    expect(status()).not.toHaveProperty('rounds_limit')
     py('update.py', '0.1', 'switched-off')
-    expect(py('status.py')).toContain('not working (switched off), 1 repair round |')
+    expect(py('status.py')).toContain('not working (switched off), 1 repair (kind not recorded) |')
+    expect(py('status.py')).toContain('not recorded: 1.1 (6)\n')
   })
 
   it('loses no repair round when many parts are updated at once', async () => {
@@ -292,6 +299,133 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     await Promise.all([later('0.1', 'coding'), later('1.1', 'coding'), later('1.2', '--rounds', '5'), later('--spend', '0.5')])
     expect(ids.map((id) => rounds(id))).toEqual([1, 1, 5])
     expect(status().spent).toBe(0.5)
+  })
+
+  const run = (...args) => spawnSync('python3', ['update.py', ...args], { cwd: DIR, env: env(), encoding: 'utf8' })
+  const saved = () => readFileSync(join(state, 'progress.json'), 'utf8')
+  const back = (id, ...args) => {
+    py('update.py', id, 'review')
+    return py('update.py', id, 'coding', ...args)
+  }
+  const patch = (id, fields) => {
+    const j = progress()
+    Object.assign(j.parts.find((p) => p.id === id), fields)
+    writeFileSync(join(state, 'progress.json'), JSON.stringify(j))
+  }
+
+  it('counts a repair and its kind together when the part goes back to coding', () => {
+    py('update.py', '0.1', 'coding')
+    expect(back('0.1', '--kind', 'small', '--by', 'reviewer')).toContain('0.1: small repair 1 recorded (small repairs have no limit).')
+    expect(back('0.1', '--kind', 'big', '--by', 'tester')).toContain('0.1: big repair 1 of 3 recorded.')
+    expect(part()).toMatchObject({ rounds: 2, small: 1, big: 1, no_kind: 0 })
+  })
+
+  it('takes the kind of a repair only from the reviewer or the tester, and changes nothing otherwise', () => {
+    py('update.py', '0.1', 'coding')
+    py('update.py', '0.1', 'review')
+    const before = saved()
+    const refused = (...args) => {
+      const r = run('0.1', 'coding', ...args)
+      expect(r.status).not.toBe(0)
+      expect(saved()).toBe(before)
+      return r.stderr
+    }
+    expect(refused('--kind', 'big')).toContain('need --by reviewer or --by tester')
+    expect(refused('--big', '1')).toContain('need --by reviewer or --by tester')
+    expect(refused('--kind', 'big', '--by', 'coder')).toContain('The coder never decides the kind of a repair.')
+    expect(refused('--kind', 'big', '--by', 'me')).toContain('--by must be reviewer or tester')
+    expect(refused('--by', 'tester')).toContain('--by needs --kind')
+    expect(refused('--kind', 'huge', '--by', 'tester')).toContain('invalid choice')
+    expect(refused('--kind', 'big', '--rounds', '2', '--by', 'tester')).toContain('counts one repair')
+    expect(refused('--small', '-1', '--by', 'tester')).toContain('0 or more')
+    expect(run('--kind', 'big', '--by', 'tester').stderr).toContain('need a part')
+  })
+
+  it('gives a kind to a repair that was counted without one', () => {
+    py('update.py', '0.1', 'coding')
+    const out = back('0.1')
+    expect(out).toContain('0.1: repair counted, kind not recorded.')
+    expect(out).toContain('update.py 0.1 --kind small|big --by reviewer|tester')
+    expect(part().no_kind).toBe(1)
+    set('0.1', '--kind', 'small')
+    expect(part()).toMatchObject({ rounds: 1, small: 1, big: 0, no_kind: 0 })
+    const before = saved()
+    expect(run('0.1', '--kind', 'big', '--by', 'tester').stderr).toContain('has no repair without a kind')
+    expect(saved()).toBe(before)
+  })
+
+  it('records the kind on a part that nobody counted, without guessing its total', () => {
+    patch('0.1', { status: 'review', started: '2026-01-31T09:00', updated: '2026-01-31T09:00' })
+    expect(py('update.py', '0.1', 'coding')).toContain('0.1: this repair is not counted, because nobody counted this part.')
+    set('0.1', '--kind', 'big')
+    expect(rounds()).toBeUndefined()
+    expect(part()).toMatchObject({ big: 1, no_kind: null })
+    expect(py('status.py')).toContain(', 1 big recorded, earlier repairs not counted')
+  })
+
+  it('refuses a kind for a part that has had no repair', () => {
+    const refused = (why, ...args) => {
+      const before = saved()
+      expect(run(...args, '--kind', 'big', '--by', 'tester').stderr).toContain(why)
+      expect(saved()).toBe(before)
+    }
+    refused('is waiting: it has no repair yet', '0.1')
+    refused('has no repair without a kind', '0.1', 'coding')
+    py('update.py', '0.1', 'planning')
+    refused('has no repair without a kind', '0.1', 'coding')
+    expect(progress().parts[0].status).toBe('planning')
+  })
+
+  it('keeps the total at least as high as small plus big', () => {
+    py('update.py', '0.1', 'coding', '--rounds', '1')
+    const before = saved()
+    expect(run('0.1', '--big', '2', '--by', 'tester').stderr).toContain('do not add up')
+    expect(saved()).toBe(before)
+    set('0.1', '--rounds', '3', '--small', '1', '--big', '2')
+    expect(part()).toMatchObject({ rounds: 3, small: 1, big: 2, no_kind: 0 })
+    expect(run('0.1', '--rounds', '2').stderr).toContain('do not add up')
+    patch('0.1', { rounds: 1 })
+    expect(part().no_kind).toBe(0)
+    py('update.py', '0.1', '--note', 'Still editable')
+    expect(part().note).toBe('Still editable')
+  })
+
+  it('warns at the third big repair, and shows a fourth as over the limit', () => {
+    py('update.py', '0.1', 'coding')
+    const big = () => back('0.1', '--kind', 'big', '--by', 'reviewer')
+    big()
+    expect(big()).toContain('big repair 2 of 3 recorded.')
+    expect(big()).toContain('This is the last big repair.')
+    expect(py('status.py')).toContain('More than 3 big repairs: none')
+    expect(big()).toContain('big repair 4 recorded. That is over the limit of 3')
+    expect(part().big).toBe(4)
+    expect(py('status.py')).toContain('More than 3 big repairs: 0.1 (4)')
+  })
+
+  it('plans no second spike for a repair part at the limit', () => {
+    py('update.py', '0.1', 'switched-off', '--repair', '1.1')
+    py('update.py', '1.1', 'coding')
+    const big = () => back('1.1', '--kind', 'big', '--by', 'reviewer')
+    big()
+    big()
+    for (const out of [big(), big()]) {
+      expect(out).toContain('This is already a repair part, so add no second spike: the product owner decides (update.py PART --owner TEXT).')
+      expect(out).not.toContain('add a spike part')
+    }
+  })
+
+  it('counts the move too when a number is set on the way back to coding', () => {
+    py('update.py', '0.1', 'coding')
+    back('0.1', '--big', '2', '--small', '0', '--by', 'reviewer', '--rounds', '2')
+    back('0.1', '--big', '2', '--by', 'reviewer')
+    expect(part()).toMatchObject({ rounds: 3, big: 2 })
+  })
+
+  it('loses no kind when many repairs are recorded at once', async () => {
+    py('update.py', '0.1', 'coding', '--rounds', '6')
+    const later = (kind) => new Promise((done) => spawn('python3', ['update.py', '0.1', '--kind', kind, '--by', 'tester'], { cwd: DIR, env: env() }).on('close', done))
+    await Promise.all(['small', 'big', 'small', 'big', 'small', 'small'].map(later))
+    expect(part()).toMatchObject({ rounds: 6, small: 4, big: 2, no_kind: 0 })
   })
 
   it('lists every finished part, with its text if there is one', () => {
@@ -372,5 +506,321 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(one.pace).toBeCloseTo(1, 1)
     expect(slow.pace).toBeGreaterThan(2)
     expect(slow.eta_ms).toBeGreaterThan(one.eta_ms)
+  })
+
+  describe('SRS Factory page', () => {
+    let dom, intervals, activity, mine
+    const $ = (selector) => dom.window.document.querySelector(selector)
+    const all = (selector) => [...dom.window.document.querySelectorAll(selector)]
+    const focused = () => dom.window.document.activeElement
+    const refresh = async () => {
+      mine = status()
+      await dom.window.load()
+      await dom.window.logs()
+    }
+    const open = async () => {
+      mine = status()
+      intervals = []
+      dom = new JSDOM(readFileSync(join(DIR, 'index.html'), 'utf8'), {
+        url: 'http://localhost/',
+        runScripts: 'dangerously',
+        beforeParse(window) {
+          window.setInterval = (run) => intervals.push(run)
+          const now = Date.now()
+          window.Date.now = () => now
+          window.Date.prototype.toLocaleTimeString = () => '12:00'
+          window.Element.prototype.scrollIntoView = () => {}
+          window.fetch = async (url) => ({ ok: true, json: async () => structuredClone(url === '/data' ? mine : activity) })
+        },
+      })
+      await vi.waitFor(() => expect($('#stages').children.length).toBeGreaterThan(0))
+      await vi.waitFor(() => expect($('#log').children.length).toBeGreaterThan(0))
+    }
+    const stage = (id) => $(`#stages details[data-k="${id}"]`)
+    const row = (id) => dom.window.document.getElementById('r' + id)
+    const edit = (change) => {
+      const j = progress()
+      change(j)
+      writeFileSync(join(state, 'progress.json'), JSON.stringify(j))
+    }
+    const block = (name) => all('#dia g[data-k]').find((g) => g.getAttribute('data-k').endsWith(':' + name))
+    const items = (name) => [...block(name).querySelectorAll('li')]
+
+    beforeEach(() => {
+      activity = { agents: [{ id: 'a', name: 'Code part 1', active: true, role: 'code' }], events: [{ a: 'a', k: 'say', x: 'first step', t: 1 }] }
+    })
+    afterEach(() => dom?.window.close())
+
+    it('writes nothing when nothing changed', async () => {
+      py('update.py', '0.1', 'coding', '--note', 'Working')
+      py('update.py', '1.1', 'switched-off', '--pr', '3')
+      await open()
+      await refresh()
+      const changes = []
+      const watch = new dom.window.MutationObserver((list) => changes.push(...list))
+      for (const root of ['main', 'aside', '#flow']) watch.observe($(root), { subtree: true, childList: true, characterData: true, attributes: true })
+      await dom.window.load()
+      await dom.window.logs()
+      changes.push(...watch.takeRecords())
+      expect(changes.map((c) => [c.type, c.target.nodeName, c.attributeName])).toEqual([])
+    })
+
+    it('keeps focus, selection and scroll when the data changes', async () => {
+      py('update.py', '0.1', 'coding', '--note', 'Working')
+      py('update.py', '1.1', 'switched-off')
+      await open()
+      const link = $('#r1\\.1 a[href="/off#p1.1"]')
+      const cell = row('0.1').children[1]
+      stage('1').open = true
+      link.focus()
+      dom.window.getSelection().selectAllChildren(cell)
+      const wrap = stage('0').querySelector('.wrap')
+      wrap.scrollLeft = 120
+      $('#flow').scrollTop = 40
+      layout()
+      $('#log').scrollTop = 20
+      py('update.py', '0.1', '--note', 'Changed')
+      py('update.py', '1.1', '--note', 'Changed too')
+      activity.events.unshift({ a: 'a', k: 'edit', x: 'second step', t: 2 })
+      await refresh()
+      expect(row('0.1').textContent).toContain('Changed')
+      expect($('#log').textContent).toContain('second step')
+      expect($('#r1\\.1 a[href="/off#p1.1"]')).toBe(link)
+      expect(focused()).toBe(link)
+      expect(dom.window.getSelection().toString()).toBe('Prepare the test build')
+      expect(cell.contains(dom.window.getSelection().anchorNode)).toBe(true)
+      expect(stage('0').querySelector('.wrap')).toBe(wrap)
+      expect([wrap.scrollLeft, $('#flow').scrollTop, $('#log').scrollTop]).toEqual([120, 40, 70])
+    })
+
+    it('leaves stages as the user set them, and opens one only when it starts', async () => {
+      py('update.py', '0.1', 'coding')
+      await open()
+      expect([stage('0').open, stage('1').open]).toEqual([true, false])
+      stage('0').querySelector('summary').click()
+      stage('1').querySelector('summary').click()
+      py('update.py', '0.1', '--note', 'Changed')
+      await refresh()
+      expect([stage('0').open, stage('1').open]).toEqual([false, true])
+      py('update.py', '1.1', 'merged')
+      py('update.py', '1.2', 'merged')
+      await refresh()
+      expect(stage('1').className).toBe('finished')
+      expect(stage('1').open).toBe(true)
+    })
+
+    it('opens an untouched stage when it starts, and leaves it open when it finishes', async () => {
+      await open()
+      expect(stage('1').open).toBe(false)
+      py('update.py', '1.1', 'coding')
+      await refresh()
+      expect(stage('1').open).toBe(true)
+      py('update.py', '1.1', 'merged')
+      py('update.py', '1.2', 'merged')
+      await refresh()
+      expect(stage('1').open).toBe(true)
+    })
+
+    it('keeps the other rows when one comes or goes, and moves focus to what is left', async () => {
+      py('update.py', '1.1', 'switched-off')
+      py('update.py', '1.2', 'coding')
+      await open()
+      const [first, last] = [row('1.1'), row('1.2')]
+      edit((j) => j.parts.splice(2, 0, { ...j.parts[2], id: '1.15', name: 'Between' }))
+      await refresh()
+      expect([row('1.1'), row('1.15').previousElementSibling, row('1.2')]).toEqual([first, first, last])
+
+      row('1.1').querySelector('a[href="/off#p1.1"]').focus()
+      py('update.py', '1.1', 'coding')
+      await refresh()
+      expect(focused()).toBe(first)
+
+      row('1.15').focus()
+      edit((j) => j.parts.splice(2, 1))
+      await refresh()
+      expect(row('1.2')).toBe(last)
+      expect(focused()).toBe(stage('1').querySelector('summary'))
+    })
+
+    it('follows the plan link to the part that repairs now, not the one of an earlier refresh', async () => {
+      py('update.py', '0.1', 'switched-off', '--repair', '1.1')
+      await open()
+      py('update.py', '0.1', '--repair', '1.2')
+      await refresh()
+      stage('1').open = false
+      row('0.1').querySelector('a[href^="#r"]').click()
+      expect(focused()).toBe(row('1.2'))
+      expect(stage('1').open).toBe(true)
+    })
+
+    // jsdom has no layout: each log entry is 50 px high, one under the other.
+    const layout = () => {
+      const { window } = dom
+      window.Element.prototype.getBoundingClientRect = function () {
+        const entry = this.parentNode?.id === 'log'
+        const top = entry ? [...this.parentNode.children].indexOf(this) * 50 - this.parentNode.scrollTop : 0
+        return { top, bottom: top + (entry ? 50 : 300) }
+      }
+    }
+    const entries = (from, to) => Array.from({ length: to - from }, (_, i) => ({ a: 'a', k: 'say', x: 'step ' + (to - 1 - i), t: to - 1 - i }))
+
+    it('holds the reading position in a full activity log', async () => {
+      activity.events = entries(0, 300)
+      await open()
+      layout()
+      const log = $('#log')
+      expect(log.children).toHaveLength(250)
+      log.scrollTop = 1020
+      const reading = log.children[20]
+      activity.events = entries(0, 303)
+      await dom.window.logs()
+      expect(log.children).toHaveLength(250)
+      expect(log.children[23]).toBe(reading)
+      expect(log.scrollTop).toBe(1170)
+      log.scrollTop = 8
+      activity.events = entries(0, 306)
+      await dom.window.logs()
+      expect(log.scrollTop).toBe(8)
+      expect(all('style').map((s) => s.textContent).join('')).toContain('#log{overflow-anchor:none;')
+    })
+
+    it('leaves an open agent list alone, and brings it up to date when it opens or closes', async () => {
+      await open()
+      const who = $('#who')
+      who.value = 'a'
+      who.focus()
+      const options = [...who.options]
+      activity.agents.push({ id: 'b', name: 'Plan part 1', active: false, role: 'plan' })
+      await refresh()
+      expect([...who.options]).toEqual(options)
+      expect(who.options).toHaveLength(2)
+      const event = (name, init) => who.dispatchEvent(new dom.window[init ? 'KeyboardEvent' : 'Event'](name, init))
+      const more = async (id) => {
+        activity.agents.push({ id, name: 'Agent ' + id, active: false, role: 'plan' })
+        await dom.window.logs()
+      }
+      event('pointerdown')
+      expect(who.options).toHaveLength(3)
+      expect(who.options[1]).toBe(options[1])
+      expect(who.value).toBe('a')
+      await more('c')
+      event('keydown', { key: 'Tab' })
+      expect(who.options).toHaveLength(3)
+      for (const [i, key] of [' ', 'Enter', 'ArrowDown'].entries()) {
+        event('keydown', { key })
+        expect(who.options).toHaveLength(4 + i)
+        await more('k' + i)
+      }
+      event('change')
+      expect(who.options).toHaveLength(7)
+      await more('d')
+      expect(who.options).toHaveLength(7)
+      who.blur()
+      expect(who.options).toHaveLength(8)
+      expect(who.value).toBe('a')
+      who.focus()
+      activity.agents.shift()
+      await dom.window.logs()
+      expect(who.value).toBe('')
+      event('pointerdown')
+      expect([...who.options].map((o) => o.value)).not.toContain('a')
+    })
+
+    it('names every part in a block with its repair round, and marks only one over the limit', async () => {
+      for (const id of ['0.1', '1.1', '1.2']) py('update.py', id, 'coding')
+      set('0.1', '--rounds', '5', '--small', '1', '--big', '4')
+      py('update.py', '1.1', '--rounds', '6')
+      await open()
+      const list = items('Code')
+      expect(list.map((l) => l.querySelector('b').textContent)).toEqual(['0.1', '1.1', '1.2'])
+      expect(list.map((l) => l.textContent)).toEqual([expect.stringContaining('repair round 5'), expect.stringContaining('repair round 6'), expect.stringContaining('no repair yet')])
+      expect(list[0].querySelector('.ov svg')).not.toBeNull()
+      expect(list[0].querySelector('.ov').textContent).toBe('Over the limit: 4 big repairs, limit 3')
+      expect(list[1].querySelector('.ov')).toBeNull()
+      expect(list.map((l) => l.className)).toEqual(['over', '', ''])
+      expect(all('style').map((s) => s.textContent).join('')).toContain('#dia .bx li.over{color:var(--bad)}')
+      expect(list[2].title).toBe('SRS-2 step 1')
+      expect(Number($('#dia').getAttribute('viewBox').split(' ')[3])).toBeGreaterThan(750)
+      expect($('#dia').classList.contains('tall')).toBe(true)
+      expect(new Set(all('#dia [data-row="0"]').map((o) => o.getAttribute('height'))).size).toBe(1)
+      const node = list[1]
+      py('update.py', '0.1', '--note', 'Changed')
+      await refresh()
+      expect(items('Code')[1]).toBe(node)
+    })
+
+    it('shows the recorded kinds of a part whose earlier repairs nobody counted', async () => {
+      edit((j) => {
+        Object.assign(j.parts[0], { status: 'coding', started: '2026-01-31T09:00', updated: '2026-01-31T09:00', small: 1, big: 1 })
+        Object.assign(j.parts[1], { status: 'coding', started: '2026-01-31T09:00', updated: '2026-01-31T09:00' })
+      })
+      await open()
+      expect(items('Code').map((l) => l.textContent)).toEqual([expect.stringContaining('· repair round 2+'), expect.stringContaining('· repairs not counted')])
+    })
+
+    it('counts the parts that are not working, and those with a repair part', async () => {
+      await open()
+      expect(block('Off or left out').querySelector('a')).toBeNull()
+      py('update.py', '0.1', 'switched-off')
+      py('update.py', '1.1', 'left-out')
+      await refresh()
+      const lines = () => items('Off or left out').map((l) => l.textContent)
+      expect(lines()).toEqual(['2 parts not working', '0 of 2 have a repair part'])
+      const link = block('Off or left out').querySelector('a')
+      link.focus()
+      py('update.py', '0.1', '--repair', '1.2')
+      await refresh()
+      expect(lines()).toEqual(['2 parts not working', '1 of 2 has a repair part'])
+      expect(block('Off or left out').querySelector('a')).toBe(link)
+      expect(link.getAttribute('href')).toBe('/off')
+      py('update.py', '1.1', '--repair', '1.2')
+      py('update.py', '1.2', 'merged')
+      await refresh()
+      expect(lines()).toEqual(['0 parts not working', '2 parts repaired'])
+      expect(block('Off or left out').querySelector('a')).toBe(link)
+    })
+
+    it('shows the repairs of each part in the table, with the limit of 3 big ones', async () => {
+      edit((j) => {
+        for (const id of ['2', '3', '4', '5', '6']) j.parts.push({ ...j.parts[2], id: '1.' + (Number(id) + 1) })
+      })
+      const fields = { status: 'coding', started: '2026-01-31T09:00', updated: '2026-01-31T09:00' }
+      const given = {
+        1.1: { ...fields },
+        1.2: { ...fields, rounds: 0 },
+        1.3: { ...fields, rounds: 9, small: 2, big: 3 },
+        1.4: { ...fields, rounds: 4, big: 4 },
+        1.5: { ...fields, rounds: 2 },
+        1.6: { ...fields, big: 1 },
+        1.7: { ...fields, status: 'merged', rounds: 3, big: 3 },
+      }
+      Object.assign(given, {
+        1.1: { ...fields },
+        0.1: { repair: '1.8' },
+        1.8: { ...fields, rounds: 3, big: 3 },
+      })
+      edit((j) => {
+        for (const [id, status] of [['1.8'], ['1.9', 'switched-off'], ['1.10', 'left-out'], ['1.11', 'done']]) {
+          j.parts.push({ ...j.parts[2], id })
+          if (status) given[id] = { ...fields, status, rounds: 3, big: 3 }
+        }
+        j.parts.forEach((p) => Object.assign(p, given[p.id]))
+      })
+      await open()
+      const cell = (id) => [...row(id).children[5].childNodes].map((n) => n.textContent)
+      const spare = 'If it still fails: off or left out, then a spike part and one repair part'
+      expect(cell('0.1')).toEqual(['–'])
+      expect(cell('1.8')).toEqual(['3', '3 big, limit 3', 'If it still fails: it stays off and you decide'])
+      for (const id of ['1.9', '1.10', '1.11']) expect(cell(id)).toEqual(['3', '3 big, limit 3'])
+      expect(cell('1.1')).toEqual(['Not counted'])
+      expect(cell('1.2')).toEqual(['0'])
+      expect(cell('1.3')).toEqual(['9', '2 small', '3 big, limit 3', '4 with kind not recorded', spare])
+      expect(cell('1.4')).toEqual(['4', '4 big, over the limit of 3', spare])
+      expect(row('1.4').children[5].querySelector('.s-bad svg')).not.toBeNull()
+      expect(cell('1.5')).toEqual(['2', 'Kind not recorded'])
+      expect(cell('1.6')).toEqual(['1 big, limit 3', 'Earlier repairs not counted'])
+      expect(cell('1.7')).toEqual(['3', '3 big, limit 3'])
+      expect(dom.window.document.documentElement.outerHTML).not.toMatch(/at most 2|limit 2\b|2 rounds/)
+    })
   })
 })
