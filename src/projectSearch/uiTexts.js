@@ -22,7 +22,7 @@ export const PRIVACY_TEXTS = Object.freeze({
   button: 'Got it', // draft, owner's review
   // Settings only
   covered:
-    'In this version agents search the open file\u2019s components, colours, typographies and tokens. Connected libraries, screens and comments are not searched yet. The names of libraries connected to this file, or available to connect, are sent to your AI provider too.', // draft, owner's review
+    'Agents search the open file\u2019s components, colours, typographies, tokens, screens (layer names and the text on them) and comments, also those written by other people, and the components, colours, typographies and tokens of connected libraries. The names of libraries available to connect are sent to your AI provider too.', // draft, owner's review
 });
 
 const capital = (name) => name.charAt(0).toUpperCase() + name.slice(1);

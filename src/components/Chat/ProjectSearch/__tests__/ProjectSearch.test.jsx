@@ -21,7 +21,7 @@ const actions = await import('@/stores/projectIndexStore')
 const { default: ProjectSearchBar, PROGRESS_DELAY_MS } = await import('../ProjectSearchBar')
 const { default: SearchNotices } = await import('../SearchNotices')
 const { setProjectSearchOn } = await import('@/projectSearch/switch')
-const { PRIVACY_TEXT } = await import('@/projectSearch/uiTexts')
+const { PRIVACY_TEXT, PRIVACY_TEXTS } = await import('@/projectSearch/uiTexts')
 const { default: SettingsForm } = await import('@/components/LeftSidebar/SettingsForm/SettingsForm')
 const { readFileSync } = await import('node:fs')
 
@@ -197,9 +197,9 @@ describe('SRS-23 FR-5.4: Settings', () => {
     render(<SettingsForm />)
     const section = $('[aria-labelledby="project-search-title"]')
     expect(section.textContent).toContain(PRIVACY_TEXT)
-    expect(section.textContent).toContain('Connected libraries, screens and comments are not searched yet.')
+    expect(section.textContent).toContain(PRIVACY_TEXTS.covered)
+    expect(readFileSync('.gluecharm/docs/srs/srs-23.md', 'utf8')).toContain(`| Settings | ${PRIVACY_TEXTS.covered} |`)
     // NFR-3: what the decided text does not say
-    expect(section.textContent).toContain('The names of libraries connected to this file, or available to connect, are sent to your AI provider too.')
   })
 
   it('SRS-23 step 3: Settings has no section while project search is off', () => {

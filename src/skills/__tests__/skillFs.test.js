@@ -579,7 +579,7 @@ describe('SRS-23 step 2: with the switch off nothing changes', () => {
     expect(project.provider.load).not.toHaveBeenCalled();
   });
 
-  it('SRS-23 FR-4.3 with the switch on the descriptions name the project and what is not covered', () => {
+  it('SRS-23 FR-4.3 with the switch on the descriptions name the project, what is searched and what is not', () => {
     const texts = (tools) => tools.map((t) => t.description);
     const off = texts(toolsFor({}));
     const on = texts(projectTools(withLibrary()));
@@ -588,7 +588,10 @@ describe('SRS-23 step 2: with the switch off nothing changes', () => {
       expect(text).toContain('/project');
       expect(text.length).toBeLessThan(1100);
     }
-    for (const text of [on[0], on[2]]) expect(text).toMatch(/Not covered yet: connected libraries.*screens and comments/);
+    for (const text of [on[0], on[2]]) {
+      for (const root of ['/libraries', '/project/pages', '/project/comments']) expect(text).toContain(root);
+      expect(text).toContain('Unconnected libraries are not searched.');
+    }
   });
 
   it('SRS-23 FR-2.11 waitForFresh is in the glob and grep inputs only with the switch on', () => {

@@ -80,7 +80,7 @@ describe('SRS-23 AC-9 (part, FR-1.4): overview and main groups', () => {
     const text = renderOverview({ name: 'File' }, { components: n }, mainGroups(entries(n)))
     expect(text.length).toBeLessThanOrEqual(MAX_OVERVIEW_CHARS)
     expect(text).toContain(`components: ${n}\ncolors: 0\ntypography: 0\ntokens: 0\n`)
-    expect(text).toContain('Not covered yet: screens, comments')
+    expect(text).not.toContain('Not covered')
     expect(text).toContain('(')
   })
 
@@ -134,3 +134,12 @@ describe('SRS-23 D-9 (FR-1.9, AC-11): long component notes', () => {
     expect(renderItem(set, 'F', { whole: true })).toContain(`  note: ${'z'.repeat(301)}\n    ${line(301)}\n`);
   });
 });
+
+describe('SRS-23 FR-1.4: what the file holds beyond its assets', () => {
+  const pages = [{ boards: [{}, {}] }, { boards: [{}] }]
+
+  it('SRS-23 FR-1.4: the overview counts pages, screens and comment threads, once they are read', () => {
+    expect(renderOverview({ name: 'File', pages, comments: [{}] }, {}, [])).toContain('3 screens on 2 pages\n1 comment thread\n')
+    expect(renderOverview({ name: 'File' }, {}, [])).not.toMatch(/screen|comment/)
+  })
+})

@@ -205,7 +205,7 @@ All are in `src/projectSearch/uiTexts.js` unless another file is named. The priv
 | Privacy notice and Settings, heading | Project search |
 | Privacy notice | You can read this again in Settings. |
 | Privacy notice, button | Got it |
-| Settings | In this version agents search the open file’s components, colours, typographies and tokens. Connected libraries, screens and comments are not searched yet. The names of libraries connected to this file, or available to connect, are sent to your AI provider too. |
+| Settings | Agents search the open file’s components, colours, typographies, tokens, screens (layer names and the text on them) and comments, also those written by other people, and the components, colours, typographies and tokens of connected libraries. The names of libraries available to connect are sent to your AI provider too. |
 | Progress | Indexing {name}. You can keep working. (With a count, from step 4: Indexing {name}: {done} of {total} items. You can keep working.) {name} is "this file" for the open file |
 | Failure | {Name} could not be indexed, so searches of it are incomplete. |
 | Failure after an earlier index | {Name} could not be indexed again, so searches of it may miss recent changes. |

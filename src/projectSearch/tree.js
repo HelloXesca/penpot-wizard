@@ -86,7 +86,7 @@ function sourceEntries(source, root) {
   const folders = (parts) => [...new Set(parts.map((p) => PART_FOLDERS[p]))];
   const unread = folders(source.unread ?? []);
   const truncated = folders([...(source.truncated ?? []), ...dropped]);
-  const text = renderOverview({ name: source.name, unread, truncated }, counts, groups);
+  const text = renderOverview({ name: source.name, unread, truncated, pages: source.pages, comments: source.comments }, counts, groups);
   entries.push({ rel: 'overview.md', path: `${root}/overview.md`, text, size: text.length, sourceKey: source.key, part: 'assets', id: source.id, type: 'overview', name: source.name });
   for (const e of extra) entries.push(e);
   entries.sort((a, b) => RANK[a.part] - RANK[b.part] || compare(a.path, b.path));
