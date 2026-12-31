@@ -1,0 +1,65 @@
+// SRS-26 R-3 "Copy of a component".
+import { describe, it, expect } from 'vitest'
+import { board, group } from '../../__tests__/beautyFixtures'
+import { card, mainOf, of, run } from '../../__tests__/beautyParts35'
+
+const r3 = (nodes, reuse) => of(run(nodes, reuse, ['R-3']), 'R-3')
+
+describe('SRS-26 R-3', () => {
+  it('AC-7: a drawn part that equals a main is found, and the message names the component and its library', () => {
+    const [f] = r3([card('Card 3', 16, 16)])
+    expect(f).toMatchObject({
+      level: 'warning', shapes: [{ id: 'Card 3' }], message: 'Card 3 looks like the component Card / Product (Acme DS)',
+      asset: { type: 'component', id: 'comp', libraryId: 'acme', libraryName: 'Acme DS', name: 'Card / Product' },
+      fix: { text: 'Replace it with Card / Product (Acme DS)' },
+    })
+  })
+
+  it('AC-7: one just outside (2 px higher) is not', () => {
+    expect(r3([card('a', 16, 16, { h: 42 })])).toEqual([])
+  })
+
+  it('AC-7 (FR-1.3): a main is not compared with its own component nor with its sibling variants', () => {
+    const own = card('a', 16, 16, { extra: { component: 'main', componentRoot: true, componentId: 'comp' } })
+    expect(r3([own])).toEqual([])
+    const sibling = [mainOf(card('m'), { set: 's' }), mainOf(card('m'), { id: 'other', set: 's' })]
+    expect(r3([own], { mains: sibling })).toEqual([])
+    const unrelated = mainOf(card('m'), { id: 'x' })
+    expect(r3([own], { mains: [mainOf(card('m')), unrelated] })[0].asset.id).toBe('x')
+  })
+
+  it('AC-7: a layer inside a main of that component, an instance, a layer inside a copy and a hidden part are not reported', () => {
+    const inMain = board('outer', 0, 0, 300, 300, [card('a', 16, 16)], { component: 'main', componentRoot: true, componentId: 'comp' })
+    expect(r3([inMain])).toEqual([])
+    expect(r3([card('a', 16, 16, { extra: { component: 'copy' } })])).toEqual([])
+    expect(r3([board('outer', 0, 0, 300, 300, [card('a', 16, 16)], { component: 'copy' })])).toEqual([])
+    expect(r3([card('a', 16, 16, { extra: { hidden: true } })])).toEqual([])
+  })
+
+  it('AC-7: a group counts as a part too', () => {
+    const inside = card('a', 16, 16).children
+    const main = mainOf(group('g', card('m').children))
+    expect(r3([group('a', inside)], { mains: [main] })).toHaveLength(1)
+  })
+
+  it('AC-7: each variant is compared on its own and the finding names the variant', () => {
+    const mains = [mainOf(card('m', 0, 0, { fill: '#000000' }), { id: 'd', set: 's', props: { State: 'Default' } }),
+      mainOf(card('m'), { id: 'h', set: 's', props: { State: 'Hover' }, path: '', name: 'Button' })]
+    const [f] = r3([card('a', 16, 16)], { mains })
+    expect(f.asset.id).toBe('h')
+    expect(f.message).toBe('a looks like the component Button, variant State=Hover (Acme DS)')
+  })
+
+  it('AC-7 (FR-1.4): two components that fit: the first is the asset, the other is in choices', () => {
+    const own = mainOf(card('m'), { id: 'own', libraryName: 'this file', libraryId: 'me' })
+    const [f] = r3([card('a', 16, 16)], { mains: [own, mainOf(card('m'))] })
+    expect(f.asset.id).toBe('own')
+    expect(f.asset.choices.map((c) => c.id)).toEqual(['comp'])
+  })
+
+  it('AC-7 (FR-2.2): the key changes with the structure and with the rounded size', () => {
+    const key = (node) => r3([node], { mains: [mainOf(node)] })[0].key
+    expect(key(card('a', 16, 16))).toBe(key(card('a', 40, 90, { label: 'Buy' })))
+    expect(key(card('a', 16, 16))).not.toBe(key(card('a', 16, 16, { w: 121 })))
+  })
+})

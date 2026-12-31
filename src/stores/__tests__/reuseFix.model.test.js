@@ -190,7 +190,8 @@ async function makeWorld(sabotage) {
   })
   store.setLintRunner((req, deps) => {
     w.atCheck = snap()
-    return runLint(req, { send: deps.send, reuse: { index: w.index, needsLibraries: w.index === null } })
+    const mains = Object.fromEntries([fake.penpot.library.local.id, 'acme'].map((id) => [id, { status: 'done', mains: [] }]))
+    return runLint(req, { send: deps.send, reuse: { index: w.index, needsLibraries: w.index === null, mains } })
   })
   return w
 }

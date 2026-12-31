@@ -8,6 +8,11 @@ export const STROKE_FIX = false;
 export const UNAVAILABLE = Object.freeze({
   token: 'A token cannot be linked with one undo step yet.',
   stroke: 'Linking a stroke is not tested yet.',
+  locked: 'This part is locked.',
+  rotated: 'This part is rotated or flipped.',
+  grid: 'This part sits in a grid layout, where a replacement would move the other layers.',
+  pointedAt: 'An interaction elsewhere on the page points at this part.',
+  gone: 'The component was not found. Check again.',
 });
 
 export const unavailableFor = (assetType, property, strokeFix = STROKE_FIX) => {

@@ -1,6 +1,6 @@
 // SRS-26 part 3: what the agent is told about a Reuse finding.
 import { describe, it, expect } from 'vitest'
-import { buildFixRequest, eligibleSuggestions, fixRequestCards, formatCheckBlock, formatSuggestionsBlock, LINE_MAX_CHARS, reuseLeft } from '../beautySuggestions'
+import { buildFixRequest, eligibleSuggestions, fixRequestCards, formatCheckBlock, formatSuggestionsBlock, LINE_MAX_CHARS, reuseLeft, singleFixRequest } from '../beautySuggestions'
 import { effectiveIgnored, groupIgnoreKey } from '../reuseIgnore'
 import { v2Old } from '@/stores/__tests__/guardrailsTestKit'
 
@@ -81,5 +81,21 @@ describe('SRS-26 FR-4.3 what a reply left', () => {
 
   it('AC-15: without the turn\'s context nothing is counted', () => {
     expect(count([found(1)], { context: null })).toEqual([])
+  })
+})
+
+describe('SRS-26 component findings for the agent and the message box', () => {
+  const shapes = [{ id: 's1', name: 'Card 3' }]
+  const owner = { id: 'u', name: 'Home', path: ['Home'] }
+  const r5 = { rule: 'R-5', level: 'hint', message: 'The agent detached this from Button', shapes, owner, fix: { text: 'Link it back to Button' }, asset: { type: 'component', id: 'c1', libraryId: 'lib', name: 'Button' } }
+
+  it('AC-14 (FR-6.6): the line names the component, its id, its library id and place-component', () => {
+    expect(singleFixRequest(r5)).toContain('Asset: "Button" (id c1, library id lib). Tool: place-component.')
+  })
+
+  it('AC-12 (FR-5.6): Ask the agent on a Hint gives a request with its layers', () => {
+    const r4 = { rule: 'R-4', level: 'hint', message: 'These 3 parts are alike', shapes, owner }
+    expect(singleFixRequest(r4)).toMatch(/^Fix this Page check finding:\n- Could be a component, Home: .*"Card 3" \(id s1\)/)
+    expect(singleFixRequest([])).toBe('')
   })
 })

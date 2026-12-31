@@ -49,6 +49,7 @@ export function lintDesign(root, options = {}) {
     libraryColours: options.libraryColours ?? null,
     cache,
     report: (d) => drafts.push(d),
+    reported: (rule) => drafts.filter((d) => d.rule === rule), // what an earlier rule found
     skip: (reason, n = 1) => { skipped[reason] = (skipped[reason] ?? 0) + n; },
   };
   const order = new Map(all.map((r, i) => [r.id, i]));

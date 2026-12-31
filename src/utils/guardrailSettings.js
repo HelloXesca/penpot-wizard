@@ -196,7 +196,8 @@ export function migrateGuardrails(old, { primaryProvider } = {}) {
         show = o.showRow && s.show && (send || end);
       } else {
         show = o.showRow && s.show && (!hint || o.showHints);
-        send = o.suggest && s.suggest && (!hint || o.includeHints);
+        // SRS-26 FR-7.2: a hint that is sent by default did not exist before, so it keeps that default
+        send = o.suggest && s.suggest && (!hint || o.includeHints || rule.defaults[level].send);
         end = send && o.reviewAfterTurn;
       }
       rules[rule.id][level] = { show: !!show, send: !!send, end: !!end };

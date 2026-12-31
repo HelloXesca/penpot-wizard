@@ -43,7 +43,7 @@ describe('SRS-26 the line under a reply', () => {
     await run()
     expect($reuseLines.get()).toEqual({ a2: { count: 3, keys: ['k1', 'k2', 'k3'], closed: false } })
     expect(lints).toHaveLength(1)
-    expect(lints[0]).toMatchObject({ scope: 'page', rules: ['R-1'] })
+    expect(lints[0]).toMatchObject({ scope: 'page', rules: ['R-1', 'R-3', 'R-5'] })
   })
 
   it('AC-15: nothing left, Lint off, or Show me off for the three rules: no line and no lint', async () => {
@@ -52,7 +52,7 @@ describe('SRS-26 the line under a reply', () => {
     expect($reuseLines.get()).toEqual({})
     lints = []
     const v2 = settings.$guardrailsV2.get()
-    settings.$guardrailsV2.set({ ...v2, rules: { ...v2.rules, 'R-1': { warning: { show: false } } } })
+    settings.$guardrailsV2.set({ ...v2, rules: { ...v2.rules, 'R-1': { warning: { show: false } }, 'R-3': { warning: { show: false } }, 'R-5': { hint: { show: false } } } })
     await run()
     settings.$guardrailsV2.set({ ...v2, types: { ...v2.types, lint: { on: false } } })
     await run()

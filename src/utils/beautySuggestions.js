@@ -182,7 +182,7 @@ export function jsonOf(f, withMeasured = true) {
   return JSON.stringify(body);
 }
 
-const TOOL_OF_ASSET = { colour: 'replace-color', token: 'apply-tokens' };
+const TOOL_OF_ASSET = { colour: 'replace-color', token: 'apply-tokens', component: 'place-component' };
 
 /** SRS-26 FR-5.6, FR-6.6: the asset of a Reuse finding, its ids and the tool that links it. '' without an asset. */
 function assetPart(f) {
@@ -391,6 +391,32 @@ export function fixRequest(cards, place = 'page') {
   return { list, total, label: askLabel(total, list.length, FIX_REQUEST_MAX), text: buildFixRequest(cards, place) };
 }
 
+/** One finding as a line of a fix request. */
+function requestLine(f) {
+  const path = (f.owner?.path ?? []).join(' \u203a ');
+  if (f.opinion) {
+    // SRS-24 FR-6.5: with the cause (the message), the impact, the advice and the place
+    const words = [f.message, ...(f.also ?? [])].map(stop).join(' ');
+    const impact = f.impact ? ` Impact: ${f.impact.charAt(0).toUpperCase()}${f.impact.slice(1)}.` : '';
+    const fix = f.fix?.text ? ` Try: ${stop(f.fix.text)}` : '';
+    const at = f.place ? `Place: "${f.place.name}" (id ${safeId(f.place.id)})` : `Screen: "${f.owner.name}" (id ${safeId(f.owner.id)})`;
+    return `- ${f.name} (opinion, can be wrong), ${path}: ${words}${impact}${fix} ${at}`;
+  }
+  const fix = f.fix?.text ? ` Fix: ${stop(f.fix.text)}` : '';
+  const impact = f.impact ? ` Impact: ${f.impact.charAt(0).toUpperCase()}${f.impact.slice(1)}.` : '';
+  const shapes = [...(f.shapes ?? []), ...(f.container ? [f.container] : [])]
+    .map((s) => `"${s.name}" (id ${safeId(s.id)})`)
+    .join(', ');
+  return `- ${ruleName(f)}, ${path}: ${stop(f.message)}${fix}${impact} Shapes: ${shapes}${assetPart(f) && `.${assetPart(f)}`}`;
+}
+
+/** SRS-26 FR-5.6: "Ask the agent" on findings of any level, so a Hint too. */
+export function singleFixRequest(findings) {
+  const list = [].concat(findings).slice(0, FIX_REQUEST_MAX);
+  if (!list.length) return '';
+  return `Fix this Page check finding:\n${list.map(requestLine).join('\n')}`;
+}
+
 /**
  * The text for the message box: fixRequestCards with their shape ids. Never hints (SRS-24 FR-6.5). `place` is where the
  * button is: 'page' (Page check) or 'review' (the AI review card).
@@ -398,22 +424,6 @@ export function fixRequest(cards, place = 'page') {
 export function buildFixRequest(cards, place = 'page') {
   const list = fixRequestCards(cards);
   if (!list.length) return '';
-  const lines = list.map((f) => {
-    const path = (f.owner?.path ?? []).join(' \u203a ');
-    if (f.opinion) {
-      // SRS-24 FR-6.5: with the cause (the message), the impact, the advice and the place
-      const words = [f.message, ...(f.also ?? [])].map(stop).join(' ');
-      const impact = f.impact ? ` Impact: ${f.impact.charAt(0).toUpperCase()}${f.impact.slice(1)}.` : '';
-      const fix = f.fix?.text ? ` Try: ${stop(f.fix.text)}` : '';
-      const at = f.place ? `Place: "${f.place.name}" (id ${safeId(f.place.id)})` : `Screen: "${f.owner.name}" (id ${safeId(f.owner.id)})`;
-      return `- ${f.name} (opinion, can be wrong), ${path}: ${words}${impact}${fix} ${at}`;
-    }
-    const fix = f.fix?.text ? ` Fix: ${stop(f.fix.text)}` : '';
-    const impact = f.impact ? ` Impact: ${f.impact.charAt(0).toUpperCase()}${f.impact.slice(1)}.` : '';
-    const shapes = [...(f.shapes ?? []), ...(f.container ? [f.container] : [])]
-      .map((s) => `"${s.name}" (id ${safeId(s.id)})`)
-      .join(', ');
-    return `- ${ruleName(f)}, ${path}: ${stop(f.message)}${fix}${impact} Shapes: ${shapes}${assetPart(f) && `.${assetPart(f)}`}`;
-  });
+  const lines = list.map(requestLine);
   return `Fix these ${place === 'review' ? 'AI review' : 'Page check'} ${levelOfCard(list[0]) === 'issue' ? 'issues and warnings' : 'warnings'}:\n${lines.join('\n')}`;
 }

@@ -229,7 +229,7 @@ describe('SRS-17 FR-1.1 registration', () => {
   })
   it('SRS-28 AC-8 FR-1.1: Q-11 and Q-12 are warnings after Q-10, on by default, and ask for strokes and shadows', () => {
     const at = (id) => RULE_IDS.indexOf(id)
-    expect([at('Q-11'), at('Q-12'), at('B-10T')]).toEqual([at('Q-10') + 1, at('Q-10') + 2, at('Q-10') + 4])
+    expect([at('Q-11'), at('Q-12'), at('B-10T')]).toEqual([at('Q-10') + 1, at('Q-10') + 2, at('Q-10') + 7])
     for (const id of ['Q-11', 'Q-12']) {
       expect(RULES.find((r) => r.id === id).levels).toEqual(['warning'])
       expect(DEFAULT_RULE_IDS).toContain(id)

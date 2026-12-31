@@ -71,7 +71,7 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
       {/* SRS-24 FR-11.3: what the list covers */}
       <p className={styles.note} data-testid="page-scope">{scopeText({ ...view.scope, hasResult: !!result })}</p>
       {/* SRS-26 FR-4.6: a partial comparison is said */}
-      {result && notComparedText(result.reuse) && routeShow(v2, 'R-1', 'warning') && (
+      {result && notComparedText(result.reuse) && (routeShow(v2, 'R-1', 'warning') || routeShow(v2, 'R-3', 'warning')) && (
         <p className={styles.note} data-testid="reuse-compared">{notComparedText(result.reuse)}</p>
       )}
       {/* SRS-26 FR-3.10: what the last fix did; always here so that it is announced */}

@@ -7,7 +7,7 @@ import { useStore } from '@nanostores/react'
 import { requestDraft } from '@/stores/messageDraftStore'
 import { $isStreaming } from '@/stores/streamingMessageStore'
 import { bulkAction } from '@/utils/fixActions'
-import { buildFixRequest } from '@/utils/beautySuggestions'
+import { singleFixRequest } from '@/utils/beautySuggestions'
 import { groupView } from '@/utils/findingGroups'
 import { IMPACT_TEXT } from '@/assets/findingTexts'
 import { PAGE } from '@/assets/reviewTexts'
@@ -75,7 +75,7 @@ function FindingGroup({ group, mode = 'open' }) {
           <>
             {bulk && !bulk.unavailable && <FixButton action={bulk} item={item} />}
             {bulk?.unavailable && (
-              <button type="button" className={styles.smallButton} aria-disabled={streaming} aria-label={`Ask the agent about ${v.name}`} onClick={() => { if (!streaming) requestDraft(buildFixRequest(group.findings)) }}>
+              <button type="button" className={styles.smallButton} aria-disabled={streaming} aria-label={`Ask the agent about ${v.name}`} onClick={() => { if (!streaming) requestDraft(singleFixRequest(group.findings)) }}>
                 Ask the agent
               </button>
             )}

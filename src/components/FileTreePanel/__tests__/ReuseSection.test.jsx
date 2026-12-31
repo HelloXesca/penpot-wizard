@@ -176,7 +176,7 @@ describe('SRS-26 the Reuse section', () => {
     renderList()
     setLint([single('k1')])
     const v2 = settings.$guardrailsV2.get()
-    act(() => { settings.$guardrailsV2.set({ ...v2, rules: { ...v2.rules, 'R-1': { warning: { show: false } } } }) })
+    act(() => { settings.$guardrailsV2.set({ ...v2, rules: { ...v2.rules, 'R-1': { warning: { show: false } }, 'R-3': { warning: { show: false } }, 'R-4': { hint: { show: false } }, 'R-5': { hint: { show: false } } } }) })
     expect(panel.querySelector('section')).toBeNull()
     expect(cards(list)).toHaveLength(0)
   })

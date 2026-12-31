@@ -10,7 +10,8 @@ import { requestDraft } from '@/stores/messageDraftStore'
 import { $beautyPage } from '@/stores/beautyLintStore'
 import { $isStreaming } from '@/stores/streamingMessageStore'
 import { useStore } from '@nanostores/react'
-import { buildFixRequest } from '@/utils/beautySuggestions'
+import { singleFixRequest } from '@/utils/beautySuggestions'
+import { isReuseRule } from '@/utils/beautyRulesInfo'
 import { assetLabel } from '@/utils/reuseIgnore'
 import styles from './BeautyRow.module.css'
 
@@ -98,8 +99,8 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
         {mode === 'open' && !asking && (
           <>
             {action && !action.unavailable && <FixButton action={action} item={item} layerName={layerName} />}
-            {action?.unavailable && (
-              <button type="button" className={styles.smallButton} aria-disabled={streaming} title={streaming ? 'Wait for the agent to finish' : undefined} aria-label={`Ask the agent about ${name}`} onClick={() => { if (!streaming) requestDraft(buildFixRequest([finding])) }}>
+            {(action?.unavailable || (!action && isReuseRule(finding.rule))) && (
+              <button type="button" className={styles.smallButton} aria-disabled={streaming} title={streaming ? 'Wait for the agent to finish' : undefined} aria-label={`Ask the agent about ${name}`} onClick={() => { if (!streaming) requestDraft(singleFixRequest(finding)) }}>
                 Ask the agent
               </button>
             )}
