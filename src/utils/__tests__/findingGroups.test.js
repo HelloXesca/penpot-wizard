@@ -133,3 +133,26 @@ describe('SRS-24 FR-11.7 the order of the request', () => {
     expect(fixRequest(cards).list).toEqual(cards.slice(0, 20))
   })
 })
+
+describe('SRS-26 FR-4.2 Reuse groups', () => {
+  const asset = (id) => ({ type: 'colour', id, libraryId: 'acme', libraryName: 'Acme DS', name: 'Danger / Red', value: { color: '#d92d20', opacity: 1 } })
+  const R1 = (key, extra = {}) => ({ key, rule: 'R-1', level: 'warning', shapes: [{ id: `s-${key}`, name: 'Box' }], owner: { id: 'u', path: ['Home'] }, measured: { kind: 'colour' }, message: 'm', fix: { text: 'Link it' }, asset: asset('c'), ...extra })
+
+  it('AC-5: two assets, two levels or two rules are never one group', () => {
+    const list = [R1('a'), R1('b'), R1('c', { asset: asset('d') }), R1('d', { level: 'hint' }), R1('e', { rule: 'R-3' })]
+    expect(groupFindings(list).map((g) => g.findings.length)).toEqual([2, 1, 1, 1])
+  })
+
+  it('AC-5: the group names the asset, and with the limit reached it shows "300+"', () => {
+    const [group] = groupFindings(Array.from({ length: 300 }, (_, i) => R1(`k${i}`, { capped: true })))
+    expect(groupView(group)).toMatchObject({
+      what: '300+ layers use #D92D20 but are not linked to Danger / Red (Acme DS).', countText: '300+', title: 'Colour not linked, 300+ places', ignoreOnPage: true,
+    })
+  })
+
+  it('AC-10 (SRS-24 AC-48): a group of another rule still has no "Ignore on this page"', () => {
+    const [group] = groupFindings([R1('a', { asset: undefined, rule: 'B-1' }), R1('b', { asset: undefined, rule: 'B-1' })])
+    expect(groupView(group).ignoreOnPage).toBeUndefined()
+    expect(groupView(group).countText).toBe('2')
+  })
+})

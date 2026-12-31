@@ -12,7 +12,7 @@ import { buildIndex, ownerOf, publicUnits, rollUp } from './designUnits';
 export const RULE_IDS = RULES.map((r) => r.id);
 export { DEFAULT_RULE_IDS };
 
-const SKIP_REASONS = ['hidden', 'transparent', 'tiny', 'invalid', 'rotated', 'mixed', 'depth', 'textUnknown', 'contrastUnknown', 'contrastCap', 'tooManyChildren'];
+const SKIP_REASONS = ['hidden', 'transparent', 'tiny', 'invalid', 'rotated', 'mixed', 'depth', 'textUnknown', 'contrastUnknown', 'contrastCap', 'tooManyChildren', 'reuseNotChecked'];
 const GEOMETRY = new Set(['B-1', 'B-2', 'B-3', 'B-5', 'B-6', 'B-10', 'B-11', 'Q-1', 'Q-2', 'Q-3', 'Q-4', 'Q-5', 'Q-6', 'Q-7', 'Q-8', 'Q-11', 'Q-12']);
 
 /** Field groups the tree builder must read for these rules. */
@@ -27,6 +27,8 @@ export function lintDesign(root, options = {}) {
   const all = [...RULES, ...(options.extraRules ?? [])];
   const active = Array.isArray(options.rules) ? all.filter((r) => options.rules.includes(r.id)) : all.filter((r) => !r.optIn);
   const maxFindings = options.maxFindings ?? 300;
+  const maxReuse = options.maxReuse ?? 300;
+  const reuseIds = new Set(all.filter((r) => r.reuse).map((r) => r.id));
   const index = buildIndex(root, {
     tolerances: tol,
     summarizers: active.map((r) => r.summarizer).filter(Boolean),
@@ -76,6 +78,9 @@ export function lintDesign(root, options = {}) {
       excess: d.excess,
       fix: d.fix,
       message: d.message,
+      ...(d.asset ? { asset: d.asset } : {}),
+      ...(d.action ? { action: d.action } : {}),
+      ...(d.subject ? { subject: d.subject } : {}),
       key,
       // always a boolean (SRS-15 FR-21.2): the rule says so, else a lone shape that is the owner itself
       unitLevel: typeof d.unitLevel === 'boolean' ? d.unitLevel : d.shapes.length === 1 && !d.container && d.shapes[0].node.id === owner.id,
@@ -92,6 +97,7 @@ export function lintDesign(root, options = {}) {
   findings.sort(
     (a, b) =>
       (a.level === b.level ? 0 : a.level === 'warning' ? -1 : 1) ||
+      reuseIds.has(a.rule) - reuseIds.has(b.rule) ||
       b.excess - a.excess ||
       (order.get(a.rule) ?? 0) - (order.get(b.rule) ?? 0) ||
       (pathKey(a) < pathKey(b) ? -1 : pathKey(a) > pathKey(b) ? 1 : 0) ||
@@ -106,10 +112,20 @@ export function lintDesign(root, options = {}) {
       if (s) u.scores[rule.id] = s;
     }
   }
-  const dropped = Math.max(0, findings.length - maxFindings);
+  // SRS-26 FR-1.6: the Reuse rules have a limit of their own, so they never push the others out
+  let others = 0;
+  let reused = 0;
+  const kept = [];
+  const over = [];
+  for (const f of findings) {
+    const isReuse = reuseIds.has(f.rule);
+    if (isReuse && options.freeReuse?.(f)) { kept.push(f); continue; }
+    (isReuse ? (reused += 1) <= maxReuse : (others += 1) <= maxFindings) ? kept.push(f) : over.push(f);
+  }
+  const dropped = over.length;
   // SRS-15 FR-5.1: what was cut, so the panel counts only what its list would have shown
-  const cut = findings.slice(maxFindings).map(({ rule, level, key }) => ({ rule, level, key }));
-  if (dropped) findings = findings.slice(0, maxFindings);
+  const cut = over.map(({ rule, level, key, asset }) => ({ rule, level, key, ...(asset ? { asset } : {}) }));
+  findings = kept;
 
   return {
     checked: index.checked,
@@ -119,6 +135,7 @@ export function lintDesign(root, options = {}) {
     truncated: index.truncated || index.order.some((i) => i.node.cut === 'cap' || i.node.cut === 'time'),
     dropped,
     ...(dropped ? { cut } : {}),
+    ...(reused > maxReuse ? { reuseCapped: true } : {}),
     rules: active.map((r) => r.id),
   };
 }

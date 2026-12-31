@@ -188,7 +188,7 @@ export function fakePenpot(tree, { selection = [], background = '#E8E9EA', waitF
   };
   const currentPage = guard(pageTarget, 'page');
   const history = guard({ undoBlockBegin: () => 'blk', undoBlockFinish: () => {} }, 'history');
-  const library = guard({ local: { colors: lib.colors ?? [], typographies: lib.typographies ?? [] } }, 'library');
+  const library = guard({ local: { colors: lib.colors ?? [], typographies: lib.typographies ?? [], ...(lib.tokens ? { tokens: lib.tokens } : {}) } }, 'library');
   const target = {
     flags, currentPage, history, library,
     selection: selection.map((id) => byId.get(id)).filter(Boolean),

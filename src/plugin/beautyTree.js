@@ -1,10 +1,14 @@
 // Reads Penpot shapes into the plain node tree the beauty lint works on (SRS-15 FR-1.1, FR-1.3, FR-19.8).
 // Runs in the plugin realm (the engine itself runs in the panel): touches `penpot` shapes only through reads. Every read is a round trip (S-3), so each
 // property is read only when a rule needs it.
+import { connectedLibraries } from './api10/common';
+
 const OPAQUE_OPACITY = 0.9;
 const MAX_CONTEXT_CHILDREN = 300;
 const MAX_CHAIN_STEPS = 40;
 const SHADOW_MIN_OPACITY = 0.04;
+const MAX_LIBRARY_ITEMS = 500;
+const MAX_LIBRARIES = 10;
 const HEX = /^#?([0-9a-f]{6})$/i;
 
 /** Run `fn` with penpot.flags.naturalChildOrdering = true (children bottom first), then restore it. */
@@ -96,11 +100,16 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
     if (needs.has('strokes') && type !== 'text' && type !== 'group') {
       group(() => {
         const out = [];
-        for (const s of Array.from(get('strokes', []) ?? []).slice(0, 4)) {
+        for (const [i, s] of Array.from(get('strokes', []) ?? []).slice(0, 4).entries()) {
           const width = Number(s?.strokeWidth);
           if (!(width > 0)) continue;
           const hex = hexOf(s.strokeColor);
-          out.push({ color: hex ? '#' + hex : null, opacity: Number.isFinite(s.strokeOpacity) ? s.strokeOpacity : 1, width });
+          const link = !needs.has('reuse') ? {} : {
+            i,
+            ...(s.strokeColorRefId ? { refId: String(s.strokeColorRefId) } : {}),
+            ...(s.strokeColorGradient ? { kind: 'gradient' } : {}),
+          };
+          out.push({ color: hex ? '#' + hex : null, opacity: Number.isFinite(s.strokeOpacity) ? s.strokeOpacity : 1, width, ...link });
         }
         if (out.length) node.strokes = out;
       });
@@ -212,6 +221,35 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
 
 const isHexColour = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null);
 
+const colourOf = (c) => ({
+  id: c.id, name: String(c.name ?? ''), color: isHexColour(c.color), opacity: Number.isFinite(c.opacity) ? c.opacity : 1,
+});
+
+// SRS-26 FR-1.10: what R-1 compares with besides the open file's colours
+function colourTokens(pp) {
+  const out = [];
+  for (const set of Array.from(pp.library?.local?.tokens?.sets ?? [])) {
+    if (!set.active) continue;
+    for (const t of Array.from(set.tokens ?? [])) {
+      const hex = t.type === 'color' ? hexOf(t.resolvedValue) : null;
+      if (hex && out.length < MAX_LIBRARY_ITEMS) out.push({ id: t.id, name: String(t.name ?? ''), value: '#' + hex });
+    }
+  }
+  return out;
+}
+
+const libraryColoursOf = (lib) => {
+  try {
+    return {
+      id: lib.id,
+      name: String(lib.name ?? ''),
+      colours: Array.from(lib.colors ?? []).slice(0, MAX_LIBRARY_ITEMS).map((c) => ({ ...colourOf(c), path: String(c.path ?? '') })),
+    };
+  } catch {
+    return { id: lib.id, name: String(lib.name ?? ''), failed: true };
+  }
+};
+
 function chainOf(shape) {
   const out = [];
   let p = shape;
@@ -264,7 +302,7 @@ export async function buildLintTreeSteps(pp, opts = {}, { pause, sliceMs = 40 } 
 
 // The read as a walk that yields after each shape. The budget counts reading time only, from the moment the children
 // of the page are fetched, and it cuts nothing before `minShapes` shapes are read.
-function createRead(pp, { shapeIds, scope = 'auto', need = [], maxShapes = 4000, maxDepth = 30, readBudgetMs = 120, minShapes = 0, now = Date.now }) {
+function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false, maxShapes = 4000, maxDepth = 30, readBudgetMs = 120, minShapes = 0, now = Date.now }) {
   const page = pp?.currentPage;
   if (!page) throw new Error('No current page');
   const needs = new Set(need);
@@ -391,16 +429,25 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], maxShapes = 4000,
     if (needs.has('library')) {
       try {
         const list = pp.library?.local?.colors ?? [];
-        libraryColours = Array.from(list).slice(0, 500).map((c) => ({
-          id: c.id, name: String(c.name ?? ''), color: isHexColour(c.color), opacity: Number.isFinite(c.opacity) ? c.opacity : 1,
-        }));
+        libraryColours = Array.from(list).slice(0, MAX_LIBRARY_ITEMS)
+          .map((c) => ({ ...colourOf(c), ...(needs.has('reuse') ? { path: String(c.path ?? '') } : {}) }));
       } catch { libraryColours = []; }
       try {
         root.typographySizes = Array.from(pp.library?.local?.typographies ?? []).slice(0, 200).map((t) => num(t?.fontSize)).filter(Number.isFinite);
       } catch { root.typographySizes = []; }
     }
 
+    const reuse = {};
+    if (needs.has('reuse')) {
+      try { reuse.localLibraryId = pp.library.local.id ?? null; } catch { reuse.localLibraryId = null; }
+      try { reuse.colourTokens = colourTokens(pp); } catch { reuse.colourTokens = []; }
+      if (libraries) {
+        try { reuse.libraries = connectedLibraries().slice(0, MAX_LIBRARIES).map(libraryColoursOf); } catch { reuse.libraries = []; }
+      }
+    }
+
     return {
+      ...reuse,
       root,
       scope: { kind, pageId: page.id ?? null, pageName: String(page.name ?? ''), shapeIds: [...fullIds] },
       pageBackground,

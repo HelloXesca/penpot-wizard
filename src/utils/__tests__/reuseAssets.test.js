@@ -1,0 +1,62 @@
+// SRS-26 part 3, step 2: what R-1 compares with and what was compared.
+import { describe, it, expect } from 'vitest'
+import { reuseAssets, reuseEmptyText, notComparedText } from '../reuseAssets'
+import { WORDS } from '../../projectSearch/status'
+
+const colour = (id, name = id, extra = {}) => ({ id, name, path: '', color: '#D92D20', opacity: 1, ...extra })
+const read = (extra = {}) => ({ localLibraryId: 'me', libraryColours: [], scope: { kind: 'page' }, ...extra })
+const source = (id, name, state = null, colours = [colour(id + '-c')]) => ({ id, name, state, colours })
+const index = (sources = [], notConnected = []) => ({ usable: true, sources, notConnected })
+const run = (r, i) => reuseAssets({ read: r, index: i })
+
+describe('SRS-26 reuse assets', () => {
+  it('AC-7 (FR-1.4): this file first, then libraries by name', () => {
+    const r = run(read({ libraryColours: [colour('own', 'Red', { path: 'Danger' })] }), index([source('z', 'Zeta'), source('a', 'Acme DS')]))
+    expect(r.colours.map((c) => [c.libraryName, c.id])).toEqual([['this file', 'own'], ['Acme DS', 'a-c'], ['Zeta', 'z-c']])
+    expect(r.colours[0]).toMatchObject({ name: 'Danger / Red', color: '#d92d20', libraryId: 'me', local: true })
+  })
+
+  it('AC-10 (FR-4.6): each row of the table in its situation', () => {
+    const text = (r, i, hasAssets = true) => reuseEmptyText(run(r, i).comparison, { hasAssets })
+    expect(text(read(), index())).toBe('No missed reuse found on this page.')
+    expect(text(read(), index([], [{ name: 'Marketing Kit' }])))
+      .toBe('No reuse findings in what was checked. Not compared: Marketing Kit (not connected). Connect it in Assets > Libraries to include it.')
+    expect(text(read({ truncated: true }), index())).toBe('No reuse findings in what was checked. The page is too large to check completely.')
+    expect(text(read(), index([source('a', 'Acme DS', WORDS.indexing)]))).toBe('Acme DS is still being indexed. Findings may be added.')
+    expect(text(read(), index([source('a', 'Acme DS', WORDS.stale)]))).toBe('No reuse findings in what was checked. Acme DS may be out of date.')
+    expect(text(read(), index(), false)).toBe('This file has no library yet, so there is nothing to compare with.')
+  })
+
+  it('AC-10: "No missed reuse found on this page." never after a partial comparison', () => {
+    let seed = 7
+    const pick = (list) => { seed = (seed * 1103515245 + 12345) % 2147483648; return list[Math.floor(seed / 65536) % list.length] }
+    for (let n = 0; n < 500; n += 1) {
+      const state = pick([null, null, WORDS.indexing, WORDS.stale, WORDS.commentsFailed])
+      const truncated = pick([false, false, true])
+      const notConnected = pick([[], [], [{ name: 'K' }]])
+      const kind = pick(['page', 'page', 'selection'])
+      const usable = pick([true, true, false])
+      const full = state === null && !truncated && !notConnected.length && kind === 'page' && usable
+      const r = read({ truncated, scope: { kind } })
+      const c = run(r, usable ? index([source('a', 'A', state)], notConnected) : null).comparison
+      expect(c.complete).toBe(full)
+      expect(reuseEmptyText(c, { hasAssets: true }) === 'No missed reuse found on this page.').toBe(full)
+    }
+  })
+
+  it('AC-10: a library the index calls out of date is named so', () => {
+    const r = run(read(), index([source('a', 'Acme DS', WORDS.stale)], [{ name: 'Marketing Kit' }]))
+    expect(r.colours.map((c) => c.libraryName)).toEqual(['Acme DS'])
+    expect(notComparedText(r.comparison)).toBe('Not compared: Marketing Kit (not connected). Acme DS may be out of date.')
+    expect(notComparedText(run(read(), index()).comparison)).toBe('')
+  })
+
+  it('FR-1.10: without the index the colours of the read are used', () => {
+    const libraries = [{ id: 'l', name: 'Acme DS', colours: [colour('c')] }, { id: 'x', name: 'Broken', failed: true }]
+    const r = run(read({ libraries, colourTokens: [{ id: 't', name: 'color.danger', value: '#d92d20' }] }), null)
+    expect(r.colours.map((c) => c.id)).toEqual(['c'])
+    expect(r.tokens).toMatchObject([{ type: 'token', id: 't', color: '#d92d20', libraryId: 'me' }])
+    expect(r.comparison.complete).toBe(false)
+    expect(notComparedText(r.comparison)).toBe('Not compared: Broken (could not be read).')
+  })
+})

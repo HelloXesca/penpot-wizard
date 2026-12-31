@@ -67,6 +67,12 @@ const TREES = {
   'Q-10:hint': () => scr([board('K', 40, 100, 300, 200, [rect('in', 48, 108, 100, 60, { borderRadius: 24 }), rect('o', 200, 250, 20, 20)], { name: 'Card', fills: [solid('#f2f2f2')], borderRadius: 24 })]),
   'Q-11:warning': () => scr([board('B', 0, 100, 400, 300, [board('K', 40, 140, 200, 260, [text('kt', 56, 156, 80, 20), text('kb', 56, 188, 120, 20)], { name: 'Card' })], { name: 'Band', fills: [solid('#f2f2f2')] })]),
   'Q-12:warning': () => scr([board('K', 40, 100, 300, 160, [text('kt', 40, 116, 80, 20), text('kb', 40, 148, 120, 20)], { name: 'Card', fills: [solid('#f2f2f2')] })]),
+  'R-1:warning': () => scr([rect('btn', 16, 100, 120, 40, { fills: [solid('#d92d20')] })]),
+};
+
+// What the Reuse rules compare the fixtures with
+const OPTIONS = {
+  'R-1:warning': { reuse: { colours: [{ type: 'colour', id: 'danger', libraryId: 'acme', libraryName: 'Acme DS', local: false, name: 'Danger / Red', color: '#d92d20', opacity: 1 }], tokens: [] } },
 };
 
 // Names a sample line can show. The fixture builders name a shape by its id; these are what a designer would write.
@@ -87,6 +93,7 @@ const NAMES = {
   'Q-10:hint': { in: 'Chip', o: 'Dot' },
   'Q-11:warning': { B: 'Plans', K: 'Basic plan', kt: 'Basic', kb: 'Free' },
   'Q-12:warning': { K: 'Card', kt: 'Title', kb: 'Body' },
+  'R-1:warning': { btn: 'Delete' },
 };
 const PAGE_NAME = 'Landing';
 
@@ -107,14 +114,14 @@ export function lintFixture(rule, level) {
   if (!FOUND.has(id)) {
     const build = TREES[id];
     if (!build) return null;
-    const f = lintDesign(named(build(), NAMES[id]), { rules: [rule] }).findings.find((x) => x.rule === rule && x.level === level);
+    const f = lintDesign(named(build(), NAMES[id]), { rules: [rule], ...OPTIONS[id] }).findings.find((x) => x.rule === rule && x.level === level);
     if (!f) throw new Error(`guardrailExportFixtures: the fixture tree of ${id} no longer produces its finding`);
     FOUND.set(id, f);
   }
   return FOUND.get(id);
 }
 
-/** The 28 lint findings: one per lint rule and reported level that no judge confirms. */
+/** The 29 lint findings: one per lint rule and reported level that no judge confirms. */
 export const LINT_FIXTURE_IDS = Object.freeze(Object.keys(TREES));
 export const lintFixtures = () => LINT_FIXTURE_IDS.map((id) => lintFixture(...id.split(':')));
 

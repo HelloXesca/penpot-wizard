@@ -2,10 +2,16 @@ import { useState, useRef, useEffect, useId } from 'react'
 import { ExclamationCircleIcon, ExclamationTriangleIcon, LightBulbIcon } from '@heroicons/react/24/outline'
 import BeautyFinding from './BeautyFinding'
 import { focusAfterRemoval } from './focusAfter'
+import FixButton from './FixButton'
+import { useStore } from '@nanostores/react'
+import { requestDraft } from '@/stores/messageDraftStore'
+import { $isStreaming } from '@/stores/streamingMessageStore'
+import { bulkAction } from '@/utils/fixActions'
+import { buildFixRequest } from '@/utils/beautySuggestions'
 import { groupView } from '@/utils/findingGroups'
 import { IMPACT_TEXT } from '@/assets/findingTexts'
 import { PAGE } from '@/assets/reviewTexts'
-import { showFindings, ignoreFindings, restoreIgnoredMany } from '@/stores/beautyLintStore'
+import { showFindings, ignoreFindings, ignoreGroupOnPage, restoreIgnoredMany } from '@/stores/beautyLintStore'
 import styles from './BeautyRow.module.css'
 
 /** SRS-24 FR-11.4: two or more places of one rule as one item. mode: 'open' | 'ignored'. */
@@ -17,6 +23,8 @@ function FindingGroup({ group, mode = 'open' }) {
   const firstChoice = useRef(null)
   const ignoreButton = useRef(null)
   const v = groupView(group)
+  const streaming = useStore($isStreaming)
+  const bulk = mode === 'open' && v.ignoreOnPage ? bulkAction(group.findings) : null
   const [Icon, word, tone] = v.level === 'issue' ? [ExclamationCircleIcon, 'Issue', styles.warnIcon]
     : v.level === 'warning' ? [ExclamationTriangleIcon, 'Warning', styles.warnIcon]
       : [LightBulbIcon, 'Hint', styles.hintIcon]
@@ -44,7 +52,8 @@ function FindingGroup({ group, mode = 'open' }) {
     fn()
     back()
   }
-  const ignore = (reason) => change(() => ignoreFindings(group.findings, reason))
+  const ignore = (reason) => change(() => (v.ignoreOnPage ? ignoreGroupOnPage(group, reason) : ignoreFindings(group.findings, reason)))
+  const ask = v.ignoreOnPage ? PAGE.ignoreOnPageAsk : PAGE.ignoreGroupAsk
 
   return (
     <li className={styles.finding} data-testid="beauty-group" ref={item}>
@@ -60,17 +69,25 @@ function FindingGroup({ group, mode = 'open' }) {
       <p className={styles.note}><span className={styles.visuallyHidden}>Source: </span>{v.source}</p>
       {v.stale && <span className={styles.tag}>May be out of date</span>}
       {mode === 'ignored' && <p className={styles.note}>{v.reason === 'hide' ? 'Hidden for now' : 'Not a problem'}</p>}
+      {bulk?.unavailable && <p className={styles.note}>{bulk.unavailable}</p>}
       <div className={styles.actions}>
         {mode === 'open' && !asking && (
           <>
-            <button type="button" className={styles.smallButton} aria-label={PAGE.showAllLabel(v.name, v.count)} onClick={() => showFindings(group.findings)}>
-              {PAGE.showAll(v.count)}
+            {bulk && !bulk.unavailable && <FixButton action={bulk} item={item} />}
+            {bulk?.unavailable && (
+              <button type="button" className={styles.smallButton} aria-disabled={streaming} aria-label={`Ask the agent about ${v.name}`} onClick={() => { if (!streaming) requestDraft(buildFixRequest(group.findings)) }}>
+                Ask the agent
+              </button>
+            )}
+            <button type="button" className={styles.smallButton} aria-label={PAGE.showAllLabel(v.name, v.countText)} onClick={() => showFindings(group.findings)}>
+              {PAGE.showAll(v.countText)}
             </button>
-            <button type="button" ref={ignoreButton} className={styles.smallButton} aria-label={PAGE.ignoreGroupLabel(v.name, v.count)} onClick={() => setAsking(true)}>Ignore</button>
+            <button type="button" ref={ignoreButton} className={styles.smallButton} aria-label={v.ignoreOnPage ? `${PAGE.ignoreOnPage}: ${v.name}, ${v.countText} places` : PAGE.ignoreGroupLabel(v.name, v.count)} onClick={() => setAsking(true)}>{v.ignoreOnPage ? PAGE.ignoreOnPage : 'Ignore'}</button>
           </>
         )}
         {mode === 'open' && asking && (
-          <div role="group" aria-label={PAGE.ignoreGroupAsk} className={styles.actions} onKeyDown={onChoiceKeyDown}>
+          <div role="group" aria-label={ask} className={styles.actions} onKeyDown={onChoiceKeyDown}>
+            {v.ignoreOnPage && <p className={styles.note}>{ask}</p>}
             <button type="button" ref={firstChoice} className={styles.choice} onClick={() => ignore('not-a-problem')}>Not a problem</button>
             <button type="button" className={styles.choice} onClick={() => ignore('hide')}>Hide for now</button>
             <button type="button" className={styles.choice} onClick={cancel}>Cancel</button>
@@ -82,7 +99,7 @@ function FindingGroup({ group, mode = 'open' }) {
           </button>
         )}
         <button type="button" className={styles.linkButton} aria-expanded={open} aria-controls={open ? listId : undefined} onClick={() => setOpen(!open)}>
-          {open ? PAGE.hidePlaces : PAGE.listPlaces(v.count)}
+          {open ? PAGE.hidePlaces : PAGE.listPlaces(v.countText)}
         </button>
       </div>
       {open && (

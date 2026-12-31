@@ -36,4 +36,19 @@ describe('tool registry', () => {
     }
     expect(ids).toContain('get-shape')
   })
+
+  it('SRS-26 AC-6: no tool and no script function runs a fix', async () => {
+    const { tools } = await import('../tools/index.js')
+    const { scriptableTools } = await import('../tools/scriptableTools.js')
+    for (const t of [...tools, ...scriptableTools]) {
+      expect(String(t.function ?? '') + t.id).not.toMatch(/APPLY_FIX|CHECK_FIX|apply-?fix/i)
+    }
+    const { readdirSync, readFileSync } = await import('node:fs')
+    const dirs = ['src/assets/tools', 'src/codeMode']
+    for (const dir of dirs) {
+      for (const f of readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+        expect(readFileSync(`${dir}/${f}`, 'utf8'), f).not.toMatch(/APPLY_FIX|CHECK_FIX/)
+      }
+    }
+  })
 })

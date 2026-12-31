@@ -1,11 +1,11 @@
 /**
  * SRS-24 FR-11.4, FR-12: an item of the list that is ignored or restored goes away, with the button that had the focus.
  * Call before the change; the returned function moves the focus to the next item, else the one before, else the top of
- * the list, when the item is gone.
+ * the list, when the item is gone. `heading` (SRS-26 FR-4.8, after a fix): the next item, else the section's heading.
  */
-export function focusAfterRemoval(el) {
+export function focusAfterRemoval(el, { heading = false } = {}) {
   const next = el?.nextElementSibling?.querySelector('button')
-  const prev = el?.previousElementSibling?.querySelector('button')
+  const prev = heading ? el?.closest('ul')?.previousElementSibling : el?.previousElementSibling?.querySelector('button')
   const dialog = el?.closest('[role="dialog"]')
   return () => requestAnimationFrame(() => {
     if (el?.isConnected && el.contains(document.activeElement)) return

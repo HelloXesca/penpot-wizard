@@ -12,6 +12,7 @@
 //
 // This module must not import conversationActionsStore (it imports this one) nor lookAtTool at the
 // top (agentsStore -> tools -> beautyTools -> beautyLintStore would close a cycle).
+import { droppedOthers } from '@/utils/beautyRulesInfo';
 import { ClientQueryType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { isStandaloneMode } from '@/utils/standaloneUtils';
@@ -35,6 +36,7 @@ import { pickReviewScreen } from '@/utils/judgeScreens';
 import { formatJudgementsBlock, findNode } from '@/utils/judgeBlock';
 import { BLANK_ENDED_LINE, BLANK_SEEN_LINE } from '@/utils/judgeInventory';
 import { RUN_LIMIT_MS } from '@/utils/judgeCascade';
+import { effectiveIgnored } from '@/utils/reuseIgnore';
 
 export const BASELINE_TIMEOUT_MS = 300; // FR-21.2: the whole baseline lint, wall clock
 export const BASELINE_READ_MS = 200; // of which the plugin may spend this long reading the tree
@@ -81,10 +83,13 @@ async function takeBaseline(turnId) {
       // all rules, whatever the switches say now: a rule switched on during the turn has baseline keys
       const reply = await lintNow({
         scope: 'page', rules: RULE_IDS, readBudgetMs: BASELINE_READ_MS, waitMs: BASELINE_WAIT_MS, timeoutMs: BASELINE_TIMEOUT_MS,
+        readLibraries: false,
       });
-      if (reply.truncated || reply.dropped > 0) baseline = { status: 'truncated', keys: [], pageId: null };
+      // SRS-26 FR-1.6: Reuse findings have a limit of their own, so their cut says nothing about the other rules; the
+      // keys of what was cut are old all the same
+      if (reply.truncated || droppedOthers(reply) > 0) baseline = { status: 'truncated', keys: [], pageId: null };
       else if (reply.layout === 'timeout') baseline = { status: 'failed', keys: [], pageId: null };
-      else baseline = { status: 'ok', keys: reply.findings.map((f) => f.key), pageId: reply.scope?.pageId ?? null };
+      else baseline = { status: 'ok', keys: [...reply.findings, ...(reply.cut ?? [])].map((f) => f.key), pageId: reply.scope?.pageId ?? null, compared: reply.reuse?.compared };
     } catch {
       baseline = { status: 'failed', keys: [], pageId: null };
     }
@@ -127,7 +132,7 @@ export async function provideSuggestionContext({ pageId } = {}) {
   const b = st.baseline;
   const samePage = b.pageId != null && b.pageId === (pageId ?? p.pageId);
   const baseline = b.status === 'ok' && samePage
-    ? { status: 'ok', keys: b.keys }
+    ? { status: 'ok', keys: b.keys, ...(b.compared ? { compared: b.compared } : {}) }
     : { status: b.status === 'ok' ? 'missing' : b.status, keys: [] };
   return {
     touchedIds: [...(p.changedIds ?? []), ...(p.parentIds ?? [])],
@@ -181,7 +186,7 @@ async function decide(args, { fromReviewEnd = false } = {}) {
   // the settings are read again: a switch applies from the next suggestion (FR-3.10)
   const now = $guardrailsV2.get();
   const file = $beautyFile.get();
-  const { eligible } = eligibleSuggestions(reply.findings, { v2: now, column: 'end', ignored: file.ignored, dismissed: file.dismissed, context });
+  const { eligible } = eligibleSuggestions(reply.findings, { v2: now, column: 'end', ignored: effectiveIgnored(file.ignored, reply.findings, reply.scope?.pageId), dismissed: file.dismissed, context });
   // D-7: what channel A already gave in this message and is still open is sent again, tagged
   const gave = new Set(givenThisMessage());
   const { block, given } = formatSuggestionsBlock(eligible, { resent: gave });

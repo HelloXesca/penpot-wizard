@@ -92,7 +92,7 @@ describe('SRS-15 AC-1 lintDesign', () => {
   })
   it('reports every skip reason with a number, and checked counts visible shapes', () => {
     const r = lintDesign(page([board('S', 0, 0, 100, 100, [rect('a', 0, 0, 10, 10), rect('b', 20, 0, 10, 10), rect('h', 0, 0, 10, 10, { hidden: true })])]))
-    expect(Object.keys(r.skipped).sort()).toEqual(['contrastCap', 'contrastUnknown', 'depth', 'hidden', 'invalid', 'mixed', 'rotated', 'textUnknown', 'tiny', 'tooManyChildren', 'transparent'].sort())
+    expect(Object.keys(r.skipped).sort()).toEqual(['contrastCap', 'contrastUnknown', 'depth', 'hidden', 'invalid', 'mixed', 'reuseNotChecked', 'rotated', 'textUnknown', 'tiny', 'tooManyChildren', 'transparent'].sort())
     expect(Object.values(r.skipped).every(Number.isFinite)).toBe(true)
     expect(r.checked).toBe(3)
     expect(r.skipped.hidden).toBe(1)

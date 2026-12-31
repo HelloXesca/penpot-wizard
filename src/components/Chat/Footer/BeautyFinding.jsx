@@ -5,6 +5,13 @@ import { effectOf, IMPACT_TEXT } from '@/assets/findingTexts'
 import { REVIEW } from '@/assets/reviewTexts'
 import { showFinding, ignoreFinding, restoreIgnored, restoreDismissed } from '@/stores/beautyLintStore'
 import { focusAfterRemoval } from './focusAfter'
+import FixButton from './FixButton'
+import { requestDraft } from '@/stores/messageDraftStore'
+import { $beautyPage } from '@/stores/beautyLintStore'
+import { $isStreaming } from '@/stores/streamingMessageStore'
+import { useStore } from '@nanostores/react'
+import { buildFixRequest } from '@/utils/beautySuggestions'
+import { assetLabel } from '@/utils/reuseIgnore'
 import styles from './BeautyRow.module.css'
 
 const ALL_ACTIONS = { show: true, ignore: true, restore: true }
@@ -21,7 +28,17 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
   const ignoreButton = useRef(null)
   const item = useRef(null)
   const name = finding.name ?? ruleName(finding)
-  const path = (finding.owner?.path ?? []).join(' \u203a ')
+  const page = useStore($beautyPage)
+  const streaming = useStore($isStreaming)
+  const { subject, action } = finding
+  // SRS-26 FR-2.4: a finding about a library asset shows the library and the asset's folder, not a layer path
+  const path = subject
+    ? [subject.libraryName, ...String(subject.path ?? '').split('/').map((p) => p.trim()).filter(Boolean)].join(' \u203a ')
+    : (finding.owner?.path ?? []).join(' \u203a ')
+  const canShow = !subject || (subject.assetType === 'component' && !!subject.mainId)
+  const otherPage = subject?.mainPageId && page.pageId && subject.mainPageId !== page.pageId
+  const showReason = otherPage ? `Open page ${subject.mainPageName} to show this.` : null
+  const layerName = finding.shapes?.[0]?.name
   const level = finding.shownLevel ?? finding.level // SRS-24 FR-6.7: a confirmed hint is listed as a Warning
   const judgement = level === 'judge' // SRS-16: a dismissed judgement of the design judge
   const effect = effectOf(finding)
@@ -75,10 +92,23 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
       {finding.carried && <span className={styles.tag}>{REVIEW.carried}</span>}
       {mode === 'dismissed' && <p className={styles.note}>Reason: {finding.dismissReason}</p>}
       {mode === 'ignored' && <p className={styles.note}>{finding.ignoredReason === 'hide' ? 'Hidden for now' : 'Not a problem'}</p>}
+      {mode === 'open' && action?.unavailable && <p className={styles.note}>{action.unavailable}</p>}
+      {showReason && <p className={styles.note}>{showReason}</p>}
       <div className={styles.actions}>
         {mode === 'open' && !asking && (
           <>
-            {actions.show && <button type="button" className={styles.smallButton} aria-label={`Show ${name} in Penpot`} onClick={show}>Show</button>}
+            {action && !action.unavailable && <FixButton action={action} item={item} layerName={layerName} />}
+            {action?.unavailable && (
+              <button type="button" className={styles.smallButton} aria-disabled={streaming} title={streaming ? 'Wait for the agent to finish' : undefined} aria-label={`Ask the agent about ${name}`} onClick={() => { if (!streaming) requestDraft(buildFixRequest([finding])) }}>
+                Ask the agent
+              </button>
+            )}
+            {action?.other && !action.other.unavailable && (
+              <FixButton action={action.other} item={item} layerName={layerName} label={`Use ${assetLabel(action.other.asset)} instead`} />
+            )}
+            {actions.show && canShow && (
+              <button type="button" className={styles.smallButton} aria-label={`Show ${name} in Penpot`} aria-disabled={!!showReason} title={showReason ?? undefined} onClick={() => { if (!showReason) show() }}>Show</button>
+            )}
             {actions.ignore && <button type="button" ref={ignoreButton} className={styles.smallButton} aria-label={`Ignore ${name}`} onClick={() => setAsking(true)}>Ignore</button>}
           </>
         )}

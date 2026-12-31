@@ -29,6 +29,7 @@ export const LINT_EFFECTS = {
   'Q-10': 'The corner looks uneven, because the gap changes around the curve.',
   'Q-11': 'People cannot see where one card ends and the next card or area begins.',
   'Q-12': 'The text looks cramped or cut off, so it is harder to read.',
+  'R-1': 'When the library colour changes, this layer keeps the old one.',
 };
 
 /** Appendix A, the J: rows: the effect of an Opinion rule. */

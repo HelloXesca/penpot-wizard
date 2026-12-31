@@ -368,3 +368,39 @@ describe('SRS-15 AC-18 beauty-check and the review (FR-21.4, FR-21.11)', () => {
     expect(r.text).toContain('[k2] Off centre (Warning),')
   })
 })
+
+describe('SRS-26 FR-1.6 the baseline and cut Reuse findings', () => {
+  it('AC-14: 400 R-1 findings leave the baseline whole, so a new B-4 on an existing layer is still suggested', async () => {
+    const reuse = Array.from({ length: 400 }, (_, i) => F(`r${i}`, `s${i}`, { rule: 'R-1' }))
+    present = reuse.slice(0, 300)
+    planned = (req) => reply(req, { dropped: 100, cut: reuse.slice(300).map(({ rule, level, key }) => ({ rule, level, key })) })
+    await begin()
+    changes = { ...changes, changedIds: ['s350', 's1'] }
+    const c = await ctx()
+    expect(c.baseline.status).toBe('ok')
+    expect(c.baseline.keys).toContain('r399')
+    const { eligibleSuggestions } = await import('@/utils/beautySuggestions')
+    const fresh = F('k-new', 's1', { rule: 'B-4' })
+    const { eligible } = eligibleSuggestions([reuse[350], fresh], { v2: settings.$guardrailsV2.get(), context: c })
+    expect(eligible.map((f) => f.key)).toEqual(['k-new'])
+  })
+})
+
+describe('SRS-26 FR-6.6 the baseline and what it was compared with', () => {
+  const r1 = (key, id) => F(key, id, { rule: 'R-1', asset: { type: 'colour', id: 'b', libraryId: 'acme', libraryName: 'Acme DS', name: 'Red' } })
+  const own = F('k-own', 's1', { rule: 'R-1', asset: { type: 'colour', id: 'c', libraryId: 'me', libraryName: 'this file', name: 'Red' } })
+
+  it.each([
+    ['nothing was read before the turn', { compared: ['this file'], notCompared: [], complete: false }],
+    ['the library was still being indexed', { compared: ['this file'], notCompared: [{ name: 'Acme DS', why: 'still being indexed' }], complete: false }],
+  ])('AC-14: an old layer of a connected library is not sent as new when %s', async (_, reuse) => {
+    present = []
+    planned = (req) => reply(req, { reuse })
+    await begin()
+    changes = { ...changes, changedIds: ['s1'], createdIds: ['s2'] }
+    const c = await ctx()
+    const { eligibleSuggestions } = await import('@/utils/beautySuggestions')
+    const { eligible } = eligibleSuggestions([r1('k-old', 's1'), r1('k-made', 's2'), own], { v2: settings.$guardrailsV2.get(), context: c })
+    expect(eligible.map((f) => f.key)).toEqual(['k-made', 'k-own'])
+  })
+})
