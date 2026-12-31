@@ -9,12 +9,13 @@ import { indexChecks } from './srs23Index.js';
 import { scaleChecks } from './srs23Scale.js';
 import { libraryCheckChecks } from './srs23Libraries.js';
 import { screenChecks } from './srs23Screens.js';
+import { commentChecks } from './srs23Comments.js';
 
-export const SRS23_GROUPS = Object.freeze(['srs23-signals', 'srs23-reads', 'srs23-person-local', 'srs23-person-remote', 'srs23-lib-watch', 'srs23-lib-writer', 'srs23-search', 'srs23-index', 'srs23-scale', 'srs23-libraries', 'srs23-screens']);
+export const SRS23_GROUPS = Object.freeze(['srs23-signals', 'srs23-reads', 'srs23-person-local', 'srs23-person-remote', 'srs23-lib-watch', 'srs23-lib-writer', 'srs23-search', 'srs23-index', 'srs23-scale', 'srs23-libraries', 'srs23-screens', 'srs23-comments', 'srs23-comments-person']);
 
 export function addSrs23Checks(add) {
   const check = (group, id, ac, name, run, timeoutMs) => add(group, id, ac, name, run, { timeoutMs });
-  const [signals, reads, local, remote, watch, writer, search, index, scale, libraries, screens] = SRS23_GROUPS;
+  const [signals, reads, local, remote, watch, writer, search, index, scale, libraries, screens, comments, commentsPerson] = SRS23_GROUPS;
 
   check(signals, 'SIG-control-none', 'SRS-23 T-1', 'no change: saves and revn over 8 s', signalChecks.control, 120000);
   check(signals, 'SIG-script', 'SRS-23 T-1/T-2', 'signals after scripts: no change, create, rename, move', signalChecks.script, 300000);
@@ -80,4 +81,8 @@ export function addSrs23Checks(add) {
   check(screens, 'SCREENS-during-read', 'SRS-23 AC-3', 'a write between two messages of a read (draws and removes a marker shape)', screenChecks.duringRead, 600000);
   check(screens, 'SCREENS-idle', 'SRS-23 FR-2.5', 'no screen is read while nobody needs it (draws and removes a marker shape)', screenChecks.idle, 600000);
   check(screens, 'SCREENS-read-only', 'SRS-23 AC-8', 'reading the screens changes nothing', screenChecks.readOnly, 600000);
+  check(comments, 'COMMENTS-read', 'SRS-23 AC-2/FR-2.10', 'time until the comments are read and clean', commentChecks.read, 600000);
+  check(comments, 'COMMENTS-turn', 'SRS-23 AC-17(6)', 'slow and failing comment reads: the turn starts, the answer says so', commentChecks.turn, 600000);
+  check(comments, 'COMMENTS-agent', 'SRS-23 FR-2.10', 'a comment added by tool is dirty at once and found (adds and removes a marker thread)', commentChecks.agent, 600000);
+  check(commentsPerson, 'COMMENTS-other', 'SRS-23 AC-17(5)', 'PERSON: a comment from a second tab is found in the next turn', commentChecks.other, 600000);
 }

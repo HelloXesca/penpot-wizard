@@ -258,7 +258,11 @@ export function createProjectIndex({
         r.building = false;
         r.tries = 0;
         r.firstBuildMs ??= now() - started;
-        if (!r.dirty) r.rereads = 0;
+        if (!r.dirty) {
+          r.rereads = 0;
+          delete r.late;
+          clearTimer(r.lateTimer);
+        }
         if (r.touched) schedule(r);
         else if (r.dirty && waitedFor(r) && (r.rereads ?? 0) < WAIT_REREADS) {
           r.rereads = (r.rereads ?? 0) + 1;
@@ -492,9 +496,18 @@ export function createProjectIndex({
     start();
     refreshLists();
     // C: comments have no signal of their own, so each turn reads them again, without the debounce.
-    if (records.has(COMMENTS) && canRead()) {
+    const comments = records.get(COMMENTS);
+    if (comments) {
+      delete comments.late;
       markDirty(COMMENTS);
       updateStart(COMMENTS);
+      // FR-2.10: past the limit they count as out of date; the read goes on.
+      clearTimer(comments.lateTimer);
+      comments.lateTimer = setTimer(() => {
+        if (records.get(COMMENTS) !== comments || !comments.dirty) return;
+        comments.late = true;
+        emit();
+      }, limits.commentsMs);
     }
     if (!reader.check || !canRead()) return Promise.resolve();
     const done = checkLibraries();

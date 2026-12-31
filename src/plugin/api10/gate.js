@@ -6,6 +6,7 @@
 //                           a `pageId` in the payload is only used for the guard and removed
 //   undo?: true             one undo block per call, unless a script run's block is open (FR-1.3)
 //   destructive?: true | (payload) => boolean   checkpoint first (FR-9.4)
+//   projectComments?: true  the comments changed: the project search index is told (SRS-23 FR-2.10)
 //   pageRead?: true | (payload, result) => boolean   counts as a page read (FR-2.6)
 // }
 // Handlers get (payload, ctx) with ctx.ensureCheckpoint(op) for operations whose destructiveness
@@ -13,7 +14,7 @@
 import { errorText, fail, pp, shapeOnCurrentPage } from './common';
 import { outerUndoOpen } from './undoDepth';
 import { beforeRequest, afterRequest } from './touched';
-import { beginProjectWrite, endProjectWrite } from '../projectAssets';
+import { beginProjectWrite, endProjectWrite, noteCommentWrite } from '../projectAssets';
 import {
   checkPageWrite,
   ensureCheckpoint,
@@ -89,6 +90,8 @@ export async function runGated(type, payload, handler, meta = {}) {
     result = fail(errorText(err));
   } finally {
     if (writes) endProjectWrite(write, meta.projectLists);
+    // Also after a failure: the comment may have been written.
+    if (meta.projectComments) noteCommentWrite();
     if (grouping) {
       try {
         history.undoBlockFinish(blockId);

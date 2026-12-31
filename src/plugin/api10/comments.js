@@ -30,6 +30,20 @@ function wait(ms) {
   return new Promise((resolve) => { timer(resolve, ms); });
 }
 
+/** `work`, or a rejection after ms (SRS-23 FR-2.10: one hung read). No limit where there is no timer. */
+export function withLimit(work, ms) {
+  const set = refs.setTimeout ?? globalThis.setTimeout;
+  if (typeof set !== 'function') return Promise.resolve(work);
+  const clear = refs.clearTimeout ?? globalThis.clearTimeout;
+  return new Promise((resolve, reject) => {
+    const timer = set(() => reject(new Error(`no answer from Penpot within ${ms} ms`)), ms);
+    Promise.resolve(work).then(
+      (v) => { clear?.(timer); resolve(v); },
+      (e) => { clear?.(timer); reject(e); },
+    );
+  });
+}
+
 /** FR-15.2: a missing comment permission becomes an instruction for the user. */
 export function permissionMessage(err) {
   const msg = errorText(err);
@@ -61,15 +75,20 @@ const iso = (d) => {
 
 const isMine = (thread) => !!thread.owner && thread.owner.id === pp()?.currentUser?.id;
 
-/** Every thread of the file, once (one API call). What thread.board says depends on `page`. */
-async function fileThreads({ page = pp().currentPage, showResolved = true, onlyYours = false } = {}) {
-  const found = Array.from((await page.findCommentThreads({ onlyYours, showResolved })) ?? []);
+/**
+ * Every thread of the file, once (one API call). What thread.board says depends on `page`.
+ * With `strict` (the project index) no list from Penpot is a failed read, not an empty one.
+ */
+export async function fileThreads({ page = pp().currentPage, showResolved = true, onlyYours = false, strict = false } = {}) {
+  const given = await page.findCommentThreads({ onlyYours, showResolved });
+  if (strict && (given === null || given === undefined)) throw new Error('Penpot returned no list of comment threads');
+  const found = Array.from(given ?? []);
   const seen = new Set();
   return found.filter((t) => !seen.has(t.seqNumber) && seen.add(t.seqNumber));
 }
 
 /** Where a thread is, seen from the page it was asked from: 'here', 'unknown' or 'elsewhere'. */
-function placeOf(thread) {
+export function placeOf(thread) {
   try {
     const board = thread.board;
     const id = board?.id;
@@ -278,9 +297,9 @@ export function handleCommentIssues(payload) {
 
 export const commentHandlers = {
   [Q.LIST_COMMENTS]: { run: handleListComments, gate: {} },
-  [Q.ADD_COMMENT]: { run: handleAddComment, gate: {} },
-  [Q.REPLY_COMMENT]: { run: handleReplyComment, gate: {} },
-  [Q.RESOLVE_COMMENT]: { run: handleResolveComment, gate: {} },
-  [Q.DELETE_COMMENT]: { run: handleDeleteComment, gate: {} },
-  [Q.COMMENT_ISSUES]: { run: handleCommentIssues, gate: { pageWrite: true } },
+  [Q.ADD_COMMENT]: { run: handleAddComment, gate: { projectComments: true } },
+  [Q.REPLY_COMMENT]: { run: handleReplyComment, gate: { projectComments: true } },
+  [Q.RESOLVE_COMMENT]: { run: handleResolveComment, gate: { projectComments: true } },
+  [Q.DELETE_COMMENT]: { run: handleDeleteComment, gate: { projectComments: true } },
+  [Q.COMMENT_ISSUES]: { run: handleCommentIssues, gate: { pageWrite: true, projectComments: true } },
 };

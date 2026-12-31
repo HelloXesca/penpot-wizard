@@ -4,12 +4,14 @@
  */
 import { escapeSkillDelimiters } from '@/skills/text';
 import { oneLine } from './render.js';
+import { REFUSED } from './readers/comments.js';
 
 export const WORDS = Object.freeze({
   indexing: 'still being indexed',
   stale: 'may be out of date',
   reading: 'still being read',
   comments: 'comments may be out of date',
+  commentsFailed: 'could not be read',
   unread: 'not read yet',
   notSearched: 'not searched in this version',
   inPart: 'read in part only',
@@ -37,7 +39,8 @@ export const isAssetEntry = (entry) => entry.source !== WORDS.lists && !Object.h
 
 function stateWord(source, state) {
   if (source.root === COMMENTS_ROOT) {
-    if (state.indexed && (state.late || state.phase === 'failed')) return WORDS.comments;
+    if (state.phase === 'failed') return state.indexed ? WORDS.comments : WORDS.commentsFailed;
+    if (state.indexed && state.late) return WORDS.comments;
     return !state.indexed && state.phase === 'waiting' ? WORDS.unread : WORDS.reading;
   }
   return state.indexed ? WORDS.stale : WORDS.indexing;
@@ -58,6 +61,8 @@ function dirtyOf(view, sources, now) {
       name: labelOf(source),
       state: neverRead ? WORDS.unread : stateWord(source, state),
       ...(state.phase === 'failed' ? { failed: true } : {}),
+      // Waiting does not help without the permission: the agent gets what the user has to do.
+      ...(state.phase === 'failed' && REFUSED.test(state.error) ? { instruction: state.error } : {}),
       ...(unchecked ? { unchecked: true } : {}),
       ...(unchecked && state.checkedAt !== undefined ? { checked: Math.max(0, Math.floor((now - state.checkedAt) / 60000)) } : {}),
     });
@@ -146,10 +151,12 @@ export function statusText({ status, dirty, notConnected, notConnectedTotal, lis
   if (named(WORDS.indexing)) out.push(`Still being indexed: ${named(WORDS.indexing)}.`);
   if (named(WORDS.stale)) out.push(`May be out of date: ${named(WORDS.stale)}.`);
   if (named(WORDS.comments)) out.push('The comments of this file may be out of date: they could not all be read.'); // draft
+  if (named(WORDS.commentsFailed)) out.push('The comments of this file could not be read.'); // draft
   if (named(WORDS.unread)) out.push('The comments have not been read yet.'); // draft
   const neverRead = real.filter((d) => d.unchecked && d.state === WORDS.unread);
   if (real.some((d) => d.failed && !neverRead.includes(d))) out.push('The last attempt to read it failed.');
-  if (waitable.length) out.push('Search again with waitForFresh: true to wait for it.');
+  out.push(...real.filter((d) => d.instruction).map((d) => d.instruction));
+  if (waitable.some((d) => !d.instruction)) out.push('Search again with waitForFresh: true to wait for it.');
   if (neverRead.length) out.push(`Could not be read, so not searched: ${neverRead.map((d) => d.name).join(', ')}. Waiting will not help; searching once with waitForFresh: true tries the check again.`); // draft
   const unchecked = real.filter((d) => d.unchecked && !neverRead.includes(d));
   if (unchecked.length) {
