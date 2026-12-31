@@ -20,7 +20,7 @@ module srs36_base {
   var told: bool             // the user has seen the question about this damage and chose Ignore
   var losses: int            // locks lost by something outside: undo, cleared browser data, another browser
   var oops: { startedOver: bool, clearedEarly: bool }
-  var saw: { damageAsked: bool, continued: bool, ignored: bool, quiet: bool }
+  var saw: { damageAsked: bool, continued: bool, ignored: bool, quiet: bool, paused: bool }
 
   pure def all_are(u: int -> str, s: str): bool = UNITS.forall(c => u.get(c) == s)
   val locked = fileLock or browserLock
@@ -34,7 +34,7 @@ module srs36_base {
     saved' = { unit: UNITS.mapBy(_ => "untouched"), lock: false },
     phase' = "ready", asked' = false, told' = false, losses' = 0,
     oops' = { startedOver: false, clearedEarly: false },
-    saw' = { damageAsked: false, continued: false, ignored: false, quiet: false },
+    saw' = { damageAsked: false, continued: false, ignored: false, quiet: false, paused: false },
   }
 
   // FR-1.2: both locks, and the save of the file, before the first change
@@ -86,6 +86,15 @@ module srs36_base {
     saved' = { unit: unit, lock: false },
     phase' = "ready", unit' = unit, asked' = asked, told' = told, losses' = losses,
     oops' = oops.with("clearedEarly", oops.clearedEarly or damaged), saw' = saw,
+  }
+
+  // FR-2.1, FR-4.5: a run ends early with a unit in progress, as when another page is opened: the locks stay and are
+  // judged at once
+  action pause = all {
+    phase == "running", damaged,
+    phase' = "ready", asked' = locked,
+    unit' = unit, fileLock' = fileLock, browserLock' = browserLock, saved' = saved,
+    told' = told, losses' = losses, oops' = oops, saw' = saw.with("paused", true),
   }
 
   // a reload, a closed tab or a crash, at any moment
@@ -142,7 +151,7 @@ module srs36_base {
   action step = any {
     start,
     { nondet c = UNITS.oneOf()  any { write(c), check(c), putBack(c) } },
-    save, endRun, reload, loseFileLock, loseBrowserLock, open, continueRun, ignore,
+    save, endRun, pause, reload, loseFileLock, loseBrowserLock, open, continueRun, ignore,
   }
 
   // FR-1.1, FR-2.2: with at most one lock lost, damage is never silent once the plugin is open
@@ -165,6 +174,7 @@ module srs36_base {
   val w_continued = not(saw.continued)
   val w_ignored = not(saw.ignored)
   val w_quiet = not(saw.quiet)
+  val w_paused = not(saw.paused)
 }
 
 module srs36_interrupted_moves {

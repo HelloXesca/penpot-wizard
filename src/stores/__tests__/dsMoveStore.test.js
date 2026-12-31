@@ -1,8 +1,9 @@
 // SRS-25 part 3: the store of a move on the plugin's own handlers and a fake file.
+import './beautyMemoryStorage'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
-  $dsMove, makePlan, approve, startRun, stopRun, toggleUnit, continueMove, finishMove, removeCopy, closeNotice,
-  restoreVersion, checkRecord, takeWayOut, cancelPlan, __setDsMoveTransport, resetDsMoveStoreForTests,
+  $dsMove, makePlan, approve, startRun, stopRun, toggleUnit, continueMove, ignoreMove, goBack, closeNotice,
+  restoreVersion, checkLock, planForAgent, takeWayOut, cancelPlan, __setDsMoveTransport, resetDsMoveStoreForTests,
 } from '../dsMoveStore.js'
 import { $dsHome, readHome, __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
 import { $dsAudit, runAudit, __setDsAuditTransport, resetDsAuditStoreForTests } from '../dsAuditStore.js'
@@ -14,6 +15,8 @@ import { resetMove } from '../../plugin/moveHandlers.js'
 import { beginTurn, resetTurnState } from '../../plugin/api10/turnState.js'
 import { ClientQueryType as T, PluginMessageType } from '../../types/types.js'
 import { resultText } from '../../utils/dsMove.js'
+import { endedRuns, readBrowserLock } from '../../utils/moveLockStorage.js'
+import { mark, readLock, writeLock } from '../../plugin/moveLockFile.js'
 import { moveFile } from '../../plugin/__tests__/moveFixtures.js'
 import { setRelocationBuilt } from '../../utils/relocationSwitch.js'
 
@@ -29,6 +32,7 @@ const state = () => $dsMove.get()
 const text = () => resultText(state())
 
 beforeEach(() => {
+  localStorage.clear()
   calls = []
   hook = async () => {}
   resetDsMoveStoreForTests()
@@ -75,14 +79,15 @@ const run = async () => {
   await startRun()
 }
 const fileOf = (s) => JSON.stringify([s.screenId, s.home].map((id) => s.kids(id)))
-/** The state a put-back that failed leaves: a copy beside its main, and the record. */
-const halfDone = (s, { by = 's-me', at = Date.now() } = {}) => {
-  const [id] = s.units
+/** The state an interrupted move leaves in one step: a copy beside its main, and the lock. */
+const halfDone = (s, { by = 's-me', at = Date.now(), ids = [s.units[0]] } = {}) => {
+  const lock = s.lockFor(ids)
+  const [id] = ids
   const component = s.componentOf(id)
   const copy = component.instance()
   s.shape(s.screenId).appendChild(copy)
-  s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.move',
-    JSON.stringify({ v: 1, c: component.id, s: s.screenId, copy: copy.id, at, by }))
+  Object.assign(lock.units[0], { copy: copy.id, st: 'moving' })
+  writeLock(s.f.penpot, { ...lock, by, at })
   return { id, copy: copy.id, component }
 }
 
@@ -215,7 +220,7 @@ describe('dsMoveStore: the run', () => {
     s.f.record(s.units[1]).blocked = true
     await run()
     expect(s.inHome()).toEqual([s.units[0], s.units[2]])
-    expect(text()).toBe('2 of 3 moved. 1 changed since the plan and was skipped.')
+    expect(text()).toBe('2 of 3 moved. 1 changed since the plan and was skipped: Button / B.')
   })
 
   it('AC-13: a failure stops the run; units already moved stay moved', async () => {
@@ -266,7 +271,7 @@ describe('dsMoveStore: the run', () => {
     hook = async (type) => { if (type === T.MOVE_UNIT) stopRun() }
     await run()
     hook = async () => {}
-    await continueMove()
+    await makePlan()
     expect(state()).toMatchObject({ state: 'planned', approvedId: null })
     expect(state().plan.units.map((u) => u.id)).toEqual(s.units.slice(1))
     await startRun()
@@ -282,7 +287,7 @@ describe('dsMoveStore: the run', () => {
     await restoreVersion()
     expect(sent(T.RESTORE_VERSION)[0].payload).toMatchObject({ createdAt: version.createdAt, label: version.label })
     expect(s.f.calls).toContain('version.restore')
-    expect(state().state).toBe('idle')
+    expect(state()).toMatchObject({ state: 'idle', notice: { kind: 'restored', text: 'The version from before the move is restored.' } })
   })
 
   it('D-5.3-5: a missing home board is created on its page before the first unit', async () => {
@@ -302,84 +307,225 @@ describe('dsMoveStore: the run', () => {
   })
 })
 
-describe('dsMoveStore: the record (FR-5.16)', () => {
-  it('AC-13 (FR-5.16): with a record the notice appears before a plan can be made; Remove the copy leaves the main', async () => {
+const INTERRUPTED = 'A move was interrupted.'
+const ownCopies = (s, id) => s.kids(s.screenId).filter((k) => k !== id && s.shape(k).component?.()?.id === s.componentOf(id).id)
+const locks = (s) => [readLock(s.f.penpot), readBrowserLock(s.f.penpot.currentFile.id)]
+
+/** A run of `names` that the reload stopped after the first unit: its copy is gone, the others are as they were. */
+async function copyMissing(names) {
+  const s = await planned(names)
+  let lock
+  hook = async (type) => {
+    if (type !== T.MOVE_UNIT) return
+    lock ??= readLock(s.f.penpot)
+    stopRun()
+  }
+  await run()
+  hook = async () => {}
+  const [copy] = ownCopies(s, s.units[0])
+  s.shape(copy).remove()
+  lock.units[0].st = 'moving'
+  writeLock(s.f.penpot, lock)
+  localStorage.clear()
+  calls = []
+  return s
+}
+
+describe('dsMoveStore: the locks and the question (SRS-36)', () => {
+  it('SRS-36 FR-1.1, FR-1.4: during a run both locks are there, at its end neither is', async () => {
+    const s = await planned()
+    let during
+    hook = async (type) => { if (type === T.MOVE_UNIT) during ??= locks(s).map((l) => l.units.map((u) => u.st)) }
+    await run()
+    // read after the plugin answered and before the panel took the answer
+    expect(during).toEqual([['checked', 'todo', 'todo'], ['moving', 'todo', 'todo']])
+    expect(locks(s)).toEqual([null, null])
+    expect(endedRuns()).toHaveLength(1)
+  })
+
+  it('SRS-36 FR-3.1: the question comes before a plan, and no run starts', async () => {
     const s = scene()
-    const { id, copy } = halfDone(s)
+    halfDone(s)
     await makePlan()
     expect(state()).toMatchObject({ state: 'idle', plan: null })
-    expect(state().notice).toMatchObject({ kind: 'interrupted', text: 'A move was interrupted. Checkout has an extra copy of Button / A.' })
-    await removeCopy()
-    expect(s.shape(copy)).toBeUndefined()
-    expect(s.shape(id).parent.id).toBe(s.screenId)
-    expect(s.record()).toBeNull()
-    expect(state().notice).toBeNull()
+    expect(state().notice).toMatchObject({
+      kind: 'interrupted', stays: null, text: `${INTERRUPTED} 0 of 1 components were moved. Checkout has an extra copy of Button / A.`,
+    })
+    expect(moves()).toEqual([])
   })
 
-  it('AC-13 (FR-5.16): Finish the move saves a version, moves the main and places no second copy', async () => {
+  it('SRS-36 FR-3.1: a question that comes after the approval keeps the run from starting', async () => {
+    const s = await planned()
+    approve()
+    halfDone(s)
+    await startRun()
+    expect(sent(T.MOVE_BEGIN)).toEqual([])
+    expect(state()).toMatchObject({ state: 'planned', notice: { kind: 'interrupted' } })
+  })
+
+  it('SRS-36 FR-3.2: Continue with nothing missing saves a version, moves the main and leaves one copy', async () => {
     const s = scene()
-    const { id, copy, component } = halfDone(s)
-    await checkRecord()
+    const { id } = halfDone(s)
+    await checkLock()
     s.f.calls.length = 0
-    await finishMove()
+    await continueMove()
     expect(s.f.calls).toContain('file.saveVersion')
-    expect(s.f.calls).not.toContain('component.instance')
     expect(s.shape(id).parent.id).toBe(s.home)
-    expect(s.kids(s.screenId).filter((k) => s.shape(k).component?.()?.id === component.id)).toEqual([copy])
-    expect(s.record()).toBeNull()
+    expect(ownCopies(s, id)).toHaveLength(1)
+    expect(locks(s)).toEqual([null, null])
     expect(state().notice).toBeNull()
-    expect(sent(T.MOVE_UNIT)).toHaveLength(1)
+    expect(text()).toBe('1 of 1 components moved.')
   })
 
-  it('AC-13: a copy the user deleted is placed again by Finish the move', async () => {
+  it('SRS-36 FR-3.2: Continue places a missing copy again, moves the rest and says what is back', async () => {
+    const s = await copyMissing(['Button / A', 'Button / B'])
+    await checkLock()
+    expect(state().notice).toMatchObject({
+      text: `${INTERRUPTED} 0 of 2 components were moved. Button / A in Checkout is missing from its screen.`,
+      stays: 'Button / A stays missing in Checkout.',
+    })
+    await continueMove()
+    expect(ownCopies(s, s.units[0])).toHaveLength(1)
+    expect(s.inHome()).toEqual(s.units)
+    expect(text()).toBe('2 of 2 components moved. Button / A in Checkout is back.')
+    expect(locks(s)).toEqual([null, null])
+  })
+
+  it('SRS-36 FR-3.2: with only a copy to place, Continue runs without a unit to move', async () => {
+    const s = await copyMissing(['Button / A'])
+    await checkLock()
+    await continueMove()
+    expect(sent(T.MOVE_UNIT)).toEqual([])
+    expect(ownCopies(s, s.units[0])).toHaveLength(1)
+    expect(text()).toBe('1 of 1 components moved. Button / A in Checkout is back.')
+  })
+
+  it('SRS-36 FR-3.2: a component changed since the approval is left out and named', async () => {
+    const s = await copyMissing(['Button / A', 'Button / B', 'Chip / C'])
+    s.componentOf(s.units[1]).name = 'Other'
+    await checkLock()
+    await continueMove()
+    expect(s.inHome()).toEqual([s.units[0], s.units[2]])
+    expect(text()).toBe('2 of 3 components moved. Button / A in Checkout is back. Left out, changed since the plan: Button / Other.')
+  })
+
+  it('SRS-36 FR-3.2: when all that is left has changed, an ordinary plan with its own approval is made', async () => {
+    const s = scene(['Button / A', 'Button / B'])
+    const lock = s.lockFor(s.units)
+    lock.units[0].st = 'checked'
+    s.shape(s.home).appendChild(s.shape(s.units[0]))
+    s.shape(s.screenId).appendChild(s.componentOf(s.units[0]).instance())
+    writeLock(s.f.penpot, lock)
+    await s.f.penpot.waitForLayoutUpdate()
+    s.componentOf(s.units[1]).name = 'Other'
+    await checkLock()
+    await continueMove()
+    expect(state()).toMatchObject({ state: 'planned', approvedId: null, notice: null })
+    expect(state().plan.units.map((u) => u.id)).toEqual([s.units[1]])
+    expect(moves().map((c) => c.type)).toEqual([T.MOVE_END])
+  })
+
+  it('SRS-36 FR-3.2: a Continue that is refused keeps the question, says why and leaves no hidden plan', async () => {
     const s = scene()
-    const { id, copy, component } = halfDone(s)
-    await checkRecord()
-    s.shape(copy).remove()
-    // the main and no copy in its screen is as before the run: nothing to repair
-    await finishMove()
-    expect(s.record()).toBeNull()
-    expect(state().notice).toBeNull()
-    // with the main elsewhere than its screen the question stays, and a new copy is placed
-    const other = s.board('Other screen')
-    s.shape(halfDone(s).copy).remove()
-    s.shape(other).appendChild(s.shape(id))
-    await checkRecord()
-    expect(state().notice.kind).toBe('interrupted')
-    await finishMove()
-    expect(s.shape(id).parent.id).toBe(s.home)
-    expect(s.kids(other).filter((k) => s.shape(k).component?.()?.id === component.id)).toHaveLength(1)
+    halfDone(s)
+    await checkLock()
+    hook = async (type, _payload, reply) => {
+      if (type === T.MOVE_BEGIN) Object.assign(reply, { success: false, payload: { reason: 'save' } })
+    }
+    await continueMove()
+    expect(state()).toMatchObject({ state: 'idle', plan: null })
+    expect(state().notice).toMatchObject({ kind: 'interrupted', why: 'The move could not be made safe, so nothing was moved.' })
   })
 
-  it('AC-13: a record of another session shows "Someone else..." and starts nothing', async () => {
+  it('SRS-36 FR-3.2: a Continue that cannot read the pages keeps the question and no plan', async () => {
+    const s = scene()
+    halfDone(s)
+    await checkLock()
+    hook = async (type, payload, reply) => {
+      if (type === T.READ_DS && payload.part === 'copies') reply.payload = { ...reply.payload, failed: { pageName: 'Screens' } }
+    }
+    await continueMove()
+    expect(state()).toMatchObject({ state: 'idle', plan: null })
+    expect(state().notice).toMatchObject({ kind: 'interrupted', why: 'Could not read page Screens, so nothing can be moved yet.' })
+    expect(sent(T.MOVE_BEGIN)).toEqual([])
+  })
+
+  it.each([['nothing missing', false], ['something missing', true]])('SRS-36 FR-3.3: Ignore with %s changes nothing and removes both locks', async (_name, gone) => {
+    const s = gone ? await copyMissing(['Button / A']) : scene()
+    if (!gone) halfDone(s)
+    const lock = readLock(s.f.penpot)
+    await checkLock()
+    const was = fileOf(s)
+    await ignoreMove()
+    expect(fileOf(s)).toBe(was)
+    expect(locks(s)).toEqual([null, null])
+    expect(state().notice).toBeNull()
+    // FR-1.5: undo brings the lock back, and it goes without a question
+    writeLock(s.f.penpot, lock)
+    expect(await checkLock()).toBe(false)
+    expect(locks(s)).toEqual([null, null])
+  })
+
+  it.each([['nothing missing', false], ['something missing', true]])('SRS-36 FR-3.4: Go back with %s restores the version from before the move', async (_name, gone) => {
+    const s = gone ? await copyMissing(['Button / A']) : scene()
+    if (!gone) {
+      s.f.addVersion('before')
+      halfDone(s)
+      const lock = readLock(s.f.penpot)
+      writeLock(s.f.penpot, { ...lock, ver: { createdAt: s.f.versionsRaw[0].createdAt.toISOString(), label: 'before' } })
+    }
+    await checkLock()
+    const { ver } = readLock(s.f.penpot)
+    await goBack()
+    expect(sent(T.RESTORE_VERSION)[0].payload).toMatchObject({ createdAt: ver.createdAt, label: ver.label })
+    expect(state().notice).toMatchObject({ kind: 'restored' })
+    expect(readBrowserLock(s.f.penpot.currentFile.id)).toBeNull()
+    expect(endedRuns().length).toBeGreaterThan(0)
+  })
+
+  it('SRS-36 FR-3.5: an agent gets no plan and cannot answer', async () => {
+    const s = scene()
+    halfDone(s)
+    expect(await planForAgent()).toBeNull()
+    expect(state().notice.kind).toBe('interrupted')
+    expect(moves()).toEqual([])
+    expect(readLock(s.f.penpot)).not.toBeNull()
+  })
+
+  it('SRS-36 FR-2.4: a young lock of another session shows "Someone else..." and starts nothing', async () => {
     const s = scene()
     halfDone(s, { by: 'them' })
     await makePlan()
     expect(state()).toMatchObject({ state: 'idle', notice: { kind: 'other', text: 'Someone else is moving components in this file. Wait until they finish.' } })
-    await finishMove()
-    await removeCopy()
+    await continueMove()
+    await ignoreMove()
+    await goBack()
     expect(moves()).toEqual([])
-    expect(s.record()).not.toBeNull()
+    expect(readLock(s.f.penpot)).not.toBeNull()
   })
 
-  it('AC-13: closing the notice keeps the record, and it returns the next time', async () => {
+  it('SRS-36 FR-3.1: closing the notice keeps the lock, and it returns the next time', async () => {
     const s = scene()
     halfDone(s)
-    await checkRecord()
+    await checkLock()
     closeNotice()
     expect(state().notice).toBeNull()
     expect(s.record()).not.toBeNull()
-    await checkRecord()
+    await checkLock()
     expect(state().notice.kind).toBe('interrupted')
   })
 
-  it('AC-13 (FR-5.16): a record whose main is home is cleared with no word', async () => {
+  it('SRS-36 FR-2.3: a move that is finished, or never began, asks nothing', async () => {
     const s = scene()
     const { id } = halfDone(s)
     s.shape(s.home).appendChild(s.shape(id))
-    expect(await checkRecord()).toBe(false)
-    expect(s.record()).toBeNull()
+    await s.f.penpot.waitForLayoutUpdate()
+    expect(await checkLock()).toBe(false)
+    s.lockFor([s.units[1]], 'move-2')
+    mark(s.f.penpot, s.units[1], 'moving')
+    expect(await checkLock()).toBe(false)
     expect(state().notice).toBeNull()
+    expect(locks(s)).toEqual([null, null])
   })
 
   it('AC-16 (NFR-3): only the plugin transport is called', async () => {
@@ -510,7 +656,7 @@ describe('dsMoveStore: rollbacks, races and refusals', () => {
     s.f.penpot.waitForLayoutUpdate = async () => {
       if (++n !== 1) return
       stopRun()
-      later = continueMove()
+      later = makePlan()
       restoring = restoreVersion()
       for (let i = 0; i < 10; i += 1) await tick()
       expect(sent(T.MOVE_BACK)).toEqual([])
@@ -522,17 +668,6 @@ describe('dsMoveStore: rollbacks, races and refusals', () => {
     const types = calls.map((c) => c.type)
     expect(types.indexOf(T.MOVE_END)).toBeLessThan(types.lastIndexOf(T.READ_DS))
     expect(s.inHome()).toHaveLength(1)
-  })
-
-  it('AC-13 (FR-5.16): Remove the copy on a copy put elsewhere says so and removes nothing', async () => {
-    const s = scene()
-    const { copy } = halfDone(s)
-    s.shape(s.board('Other')).appendChild(s.shape(copy))
-    await checkRecord()
-    await removeCopy()
-    expect(state().notice.text).toBe('The copy of Button / A is no longer in Checkout, so it was not removed. To keep it, choose Finish the move: it stays where it is and a new copy is placed in Checkout. If you do not want it, delete it and choose Remove the copy.')
-    expect(s.shape(copy)).toBeTruthy()
-    expect(s.record()).not.toBeNull()
   })
 
   /** Two moved units that Penpot took back while another page is open. */
@@ -572,7 +707,7 @@ describe('dsMoveStore: rollbacks, races and refusals', () => {
     const s = await planned()
     hook = async (type) => { if (type === T.MOVE_UNIT && sent(T.MOVE_UNIT).length === 1) stopRun() }
     await run()
-    await continueMove()
+    await makePlan()
     approve()
     s.shape(s.screenId).appendChild(s.shape(s.units[0]))
     beginTurn({ label: 'x', turnId: 't' })
@@ -586,39 +721,13 @@ describe('dsMoveStore: rollbacks, races and refusals', () => {
   })
 
   it('AC-13 (FR-5.7): a closed message about a waiting copy comes back with the next plan, and shows while it is removed', async () => {
-    const s = await twoWaiting()
+    await twoWaiting()
     closeNotice()
     let during
     hook = async (type) => { if (type === T.MOVE_BACK) during ??= state().notice?.kind }
     await makePlan()
     expect(during).toBe('rollback')
     expect(state().state).toBe('planned')
-    s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.move', '')
-  })
-
-  it('AC-13 (FR-5.16): a finish that cannot read the pages keeps the message and no plan', async () => {
-    const s = scene()
-    halfDone(s)
-    await checkRecord()
-    hook = async (type, payload, reply) => {
-      if (type === T.READ_DS && payload.part === 'copies') reply.payload = { ...reply.payload, failed: { pageName: 'Screens' } }
-    }
-    await finishMove()
-    expect(state()).toMatchObject({ state: 'idle', plan: null })
-    expect(state().notice).toMatchObject({ kind: 'interrupted', why: 'Could not read page Screens, so nothing can be moved yet.' })
-    expect(sent(T.MOVE_BEGIN)).toEqual([])
-  })
-
-  it('AC-13 (FR-5.16): a finish that is refused leaves no hidden plan', async () => {
-    const s = scene()
-    halfDone(s)
-    await checkRecord()
-    hook = async (type, _payload, reply) => {
-      if (type === T.MOVE_BEGIN) Object.assign(reply, { success: false, payload: { reason: 'version' } })
-    }
-    await finishMove()
-    expect(state()).toMatchObject({ state: 'idle', plan: null })
-    expect(state().notice).toMatchObject({ kind: 'interrupted', why: 'The version could not be saved, so nothing was moved.' })
   })
 
   it('AC-11: a design system that cannot be read gives its own text', async () => {
@@ -875,7 +984,7 @@ describe('dsMoveStore: the ways out (FR-5.11)', () => {
     await makePlan()
     const way = state().plan.ways.find(pageWay)
     halfDone(s)
-    await checkRecord()
+    await checkLock()
     expect(await takeWayOut(way)).toBeNull()
     expect(sent(T.SAVE_DS_HOME)).toEqual([])
   })
@@ -890,7 +999,7 @@ describe('dsMoveStore: switched off', () => {
     setRelocationBuilt(false)
     expect(await makePlan()).toBeNull()
     expect(await takeWayOut({ way: 'page', pageId: s.p1.id })).toBeNull()
-    expect(await checkRecord()).toBe(false)
+    expect(await checkLock()).toBe(false)
     post(PluginMessageType.FILE_CHANGE, { event: 'filechange' })
     await approve()
     await startRun()

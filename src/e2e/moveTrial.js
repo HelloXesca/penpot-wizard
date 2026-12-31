@@ -1,7 +1,7 @@
 // E2E-only (SRS-25 AC-12 and NFR-1): one move of the open E2E file through the real store, with the time of
 // each message and the boxes of every page before and after. The trial approves the plan itself.
 import { sendMessageToPlugin } from '@/utils/pluginUtils.js'
-import { $dsMove, __setDsMoveTransport, approve, checkRecord, makePlan, startRun } from '@/stores/dsMoveStore.js'
+import { $dsMove, __setDsMoveTransport, approve, checkLock, makePlan, startRun } from '@/stores/dsMoveStore.js'
 import { PluginMessageType } from '@/types/types'
 import { relocationBuilt, setRelocationBuilt } from '@/utils/relocationSwitch.js'
 
@@ -52,7 +52,7 @@ export async function relocationTrial({ on = true } = {}) {
   window.removeEventListener('message', offWithFile)
   if (on) {
     window.addEventListener('message', offWithFile)
-    await checkRecord()
+    await checkLock()
   }
   return { on: relocationBuilt(), notice: $dsMove.get().notice?.kind ?? null }
 }

@@ -108,7 +108,7 @@ describe('SRS-25 section 7.3: the log in the panel', () => {
     const out = await moveDiag({ step: 'after-reload' })
     const reload = out.log.at(-1)
     expect(reload).toMatchObject({ at: 'reload', action: 'ask', copy: { id: copyId, p: screen.id, page: 'E2E move' } })
-    expect(JSON.parse(reload.record).copy).toBe(copyId)
+    expect(JSON.parse(reload.record).units[0].copy).toBe(copyId)
     expect(reload.state1.record).toBe(reload.record)
   })
 

@@ -5,7 +5,7 @@ import { handleTrialsProbe } from '@/plugin/e2eTrialsProbe'
 import { resetMove } from '@/plugin/moveHandlers'
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
 import { resetDsHomeStoreForTests, __setDsHomeTransport } from '@/stores/dsHomeStore'
-import { $dsMove, checkRecord, resetDsMoveStoreForTests } from '@/stores/dsMoveStore'
+import { $dsMove, checkLock, resetDsMoveStoreForTests } from '@/stores/dsMoveStore'
 import { moveTrial, relocationTrial } from '../moveTrial'
 import { relocationBuilt, setRelocationBuilt } from '@/utils/relocationSwitch'
 
@@ -52,14 +52,14 @@ describe('SRS-25 trial steps for a move', () => {
     expect(out.left).toEqual(Array(5).fill('other-page'))
   })
 
-  it('AC-13 (FR-5.16): ds-record leaves a copy and a record, and the message appears', async () => {
+  it('AC-13 (FR-5.16): ds-record leaves a copy and a lock, and the message appears', async () => {
     const fake = file()
     const { payload: { homeId } } = await probe({ op: 'ds-move-fixture' })
     const screen = fake.penpot.currentPage.root.children.find((c) => c.name === 'Screen plain')
     const unit = screen.children.find((c) => c.isComponentMainInstance() && !c.isVariantContainer())
     expect(homeId).not.toBe(screen.id)
     expect((await probe({ op: 'ds-record', unitId: unit.id })).success).toBe(true)
-    await checkRecord()
+    await checkLock()
     expect($dsMove.get().notice.kind).toBe('interrupted')
   })
 

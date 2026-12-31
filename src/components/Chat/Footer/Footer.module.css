@@ -278,6 +278,12 @@
   outline-offset: 2px;
 }
 
+/* SRS-36 FR-3.4: the less prominent answer */
+.noticeQuiet {
+  font-weight: 400;
+  font-size: 0.9em;
+}
+
 /* SRS-12 FR-3: the selection in Penpot, under the message box. The row keeps its height when
    empty, so the message box does not move as the selection comes and goes. */
 .selectionRow {

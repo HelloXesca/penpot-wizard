@@ -1,13 +1,13 @@
 // SRS-25 FR-5.3 to FR-5.7: one unit moved to its home on the same page, a kind of checkedWrite. The write is one step
-// with no wait: copy, record and move (FR-5.5). In a grid the main leaves first, the copy takes its cell and the other
-// cells are written back (T-1). A failure puts the unit back; the record stays only when that did not work (FR-5.16).
+// with no wait: copy, lock and move (FR-5.5). In a grid the main leaves first, the copy takes its cell and the other
+// cells are written back (T-1). A failure puts the unit back; the lock says `moving` when that did not work (SRS-36 FR-1).
 import { pageById } from './api10/common';
 import { withNaturalOrder } from './beautyTree';
 import { sameValue } from './checkedWrite';
 import { landing } from './dsLanding';
 import { cellOf, copiesOf, unitState } from './dsReads';
+import { isCopyIn, mark } from './moveLockFile';
 import { dressCopy, layoutLost, layoutOf, writeLayout } from './replaceKind';
-import { DS_MOVE_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 import { appendToCell, placeInParent, putAt } from './utils';
 
 // FR-5.6: what "still as the plan showed it" compares
@@ -18,13 +18,7 @@ const at = (pp, id, pageId) => (pageId ? pageById(pageId) : pp.currentPage)?.get
 const box = ({ id, x, y, width, height }) => ({ id, x, y, width, height });
 const differs = (shape, was, keys = ['x', 'y', 'width', 'height']) => keys.some((k) => Math.abs(shape[k] - was[k]) > 0.5);
 const SIZE = ['width', 'height'];
-const writeRecord = (pp, value) => pp.currentFile.setSharedPluginData(SKILLS_NAMESPACE, DS_MOVE_KEY, value);
-export const clearRecord = (pp) => writeRecord(pp, '');
 export const errorKeys = (pp) => Array.from(pp.currentFile.validate() ?? [], (e) => `${e.code}|${e.shapeId}|${e.pageId}`);
-
-/** A copy of the component that is a child of this parent. */
-export const isCopyIn = (shape, parentId, componentId) => !!shape && shape.parent?.id === parentId
-  && !shape.isComponentMainInstance() && shape.component?.()?.id === componentId;
 
 const points = ({ id, pageId, componentId }) => pageById(pageId)?.getShapeById(id)?.component?.()?.id === componentId;
 
@@ -102,7 +96,7 @@ function arrive(home, unit, mates, made) {
 }
 
 /** FR-5.5: the copy where the main was, at its level and with its layout settings. One that is there is used (FR-5.8). */
-function placeCopy(pp, component, parent, expects, made) {
+export function placeCopy(pp, component, parent, expects, made) {
   const { unit: was, box: old } = made;
   let copy = expects.copyId && at(pp, expects.copyId);
   if (!isCopyIn(copy, parent.id, was.componentId)) {
@@ -110,8 +104,8 @@ function placeCopy(pp, component, parent, expects, made) {
     made.own = true;
   }
   made.copyId = copy.id;
-  // before anything that can throw, so that a copy that stays is never unknown (FR-5.16)
-  writeRecord(pp, JSON.stringify({ v: 1, c: was.componentId, s: was.top, copy: made.copyId, at: Date.now(), by: pp.currentUser.sessionId }));
+  // before anything that can throw, so that a copy that stays is never unknown
+  mark(pp, made.lockId, 'moving', { copy: made.copyId });
   if (parent.grid) {
     if (copy.parent.id !== parent.id) {
       if (was.cell) appendToCell(parent.grid, copy, was.cell.row, was.cell.column);
@@ -163,7 +157,7 @@ const movedIn = (pp, home, page) => !!home?.children.some((c) => {
   return !!shape && differs(shape, c);
 });
 
-// the record is cleared only when the main is read back as it was
+// a unit counts as back only when the main is read back as it was
 function asBefore(unit, parent, made) {
   const { unit: was, box: old, settings } = made;
   return unit.parentIndex === Math.min(was.index, parent.children.length - 1)
@@ -176,7 +170,7 @@ function asBefore(unit, parent, made) {
 /**
  * FR-5.7: the main goes back to its parent, place and cell and the copy goes. In a grid the copy goes first, or
  * Penpot gives the arriving main a new column; a main that does not come then gets a new copy in its cell. True when
- * the unit is as it was; the record is cleared only then.
+ * the unit is as it was; the lock says `todo` only then.
  */
 export function putBack(pp, target, made) {
   const { unit: was, box: old, copyId, settings } = made;
@@ -217,7 +211,7 @@ export function putBack(pp, target, made) {
     const home = made.home && at(pp, made.home.id);
     if (home) home.resize(made.home.width, made.home.height);
     const back = !(copyId && at(pp, copyId)) && asBefore(unit, parent, made) && !movedIn(pp, made.home, made.page);
-    if (back && copyId) clearRecord(pp);
+    if (back) mark(pp, made.lockId, 'todo');
     return back;
   });
 }
@@ -254,7 +248,10 @@ export const moveUnit = {
         // the copies counted in the plan that are still there (FR-5.3)
         copies: state.componentIds.flatMap((id) => copiesOf(id).map((c) => ({ ...c, componentId: id }))).filter(points),
         unit: state,
+        lockId: args.lock?.id,
       });
+      // the lock says so before the first change of the unit (SRS-36 FR-1.2)
+      mark(pp, made.lockId, 'moving', { h: expects.homeId });
       // a main loose on the page and a variant set leave no copy (FR-5.5)
       if (!component) arrive(home, unit, expects.mates, made);
       else if (parent.grid) {
@@ -282,7 +279,7 @@ export const moveUnit = {
       || (errorKeys(pp).some((key) => !errors.has(key)) && 'error')
       || null;
     if (made.why) return away ? 'unknown' : takeBack('failed');
-    if (made.copyId) clearRecord(pp);
+    mark(pp, made.lockId, 'checked');
     return 'fixed';
   },
 };

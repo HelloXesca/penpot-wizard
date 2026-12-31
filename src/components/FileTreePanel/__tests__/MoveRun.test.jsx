@@ -55,7 +55,7 @@ describe('MoveRun', () => {
     await plan()
     s.f.record(s.units[1]).width = 300
     await run()
-    expect(said('status')).toContain('2 of 4 moved. 1 changed since the plan and was skipped. 1 is locked and was left in place.')
+    expect(said('status')).toMatch(/2 of 4 moved\. 1 changed since the plan and was skipped: .+\. 1 is locked and was left in place\./)
     await click(button('Continue'))
     expect(q('[role="dialog"][aria-modal]')).toBeTruthy()
   })

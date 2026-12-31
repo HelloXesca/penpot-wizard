@@ -7,8 +7,13 @@ import { copiesOf, handleReadDs } from '../dsReads.js'
 
 afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks() })
 
-const run = (s, id, { expects = s.expectsOf(id), errors = new Set(), guard, wait = async () => {} } = {}) => runCheckedWrites(
-  s.f.penpot, moveUnit, { targets: [{ id, type: 'layer' }], expects: [expects], args: { errors } }, { wait, guard })
+const run = (s, id, { expects = s.expectsOf(id), errors = new Set(), guard, wait = async () => {} } = {}) => {
+  const calls = s.f.calls.length
+  const lock = s.lockFor([id]).units[0]
+  // the lock is written by MOVE_BEGIN, not by the kind
+  s.f.calls.length = calls
+  return runCheckedWrites(s.f.penpot, moveUnit, { targets: [{ id, type: 'layer' }], expects: [expects], args: { errors, lock } }, { wait, guard })
+}
 
 const copiesIn = (s, parentId, componentId) => s.kids(parentId)
   .filter((k) => !s.shape(k).isComponentMainInstance() && s.shape(k).component()?.id === componentId)
@@ -88,7 +93,7 @@ describe('SRS-25 moving one unit', () => {
       expect((await run(s, id)).fixed).toEqual([id])
       expect(s.shape(id).parent.id).toBe(s.home)
       expect(s.f.calls).not.toContain('component.instance')
-      expect(s.f.calls).not.toContain('file.setSharedPluginData')
+      expect(s.record()).toBeNull()
     }
     expect(s.kids(screen)).toEqual([])
   })
@@ -171,7 +176,7 @@ describe('SRS-25 moving one unit', () => {
     let seen
     expect((await run(s, s.unit, { wait: async () => { seen ??= s.record() } })).fixed).toEqual([s.unit])
     const [copy] = copiesIn(s, s.screenId, s.component.id)
-    expect(JSON.parse(seen)).toMatchObject({ v: 1, c: s.component.id, s: s.screenId, copy })
+    expect(JSON.parse(seen)).toMatchObject({ c: s.component.id, s: s.screenId, copy, st: 'moving' })
     expect(JSON.parse(seen)).not.toHaveProperty('name')
     expect(s.record()).toBeNull()
   })

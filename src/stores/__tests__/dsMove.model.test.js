@@ -1,7 +1,7 @@
 // SRS-25 AC-1 (relocation on one page): the module srs25_one_page of the Quint model followed on the real store,
-// handlers and kind. Seeded walks on a fake file; MODEL_RUNS for more of them. Not followed here: the record, Finish
-// the move, Remove the copy and a unit that cannot be put back (their own tests), as the model reaches a half-done
-// unit only between pages.
+// handlers and kind. Seeded walks on a fake file; MODEL_RUNS for more of them. Not followed here: the question after an
+// interruption (moveLock.model.test.js) and a unit that cannot be put back (its own tests), as the model reaches a
+// half-done unit only between pages.
 // The walks with `ways` add one step the model has not: the user takes a way out (FR-5.11), which moves the home
 // between the two pages.
 import { describe, it, expect, afterEach, vi } from 'vitest'

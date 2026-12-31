@@ -32,7 +32,7 @@ function scene(count = 3, kind = 'grid') {
   vi.stubEnv('MODE', 'e2e')
   const send = (type, payload = {}) => dispatchClientQuery(type, { fromPanel: true, ...payload })
   const move = async (id = mains[0]) => {
-    const { runId } = (await send(T.MOVE_BEGIN, { label: 'before' })).payload
+    const { runId } = (await send(T.MOVE_BEGIN, { label: 'before', units: [{ id, homeId: s.home }] })).payload
     return (await send(T.MOVE_UNIT, { runId, target: { id, type: 'layer' }, expects: s.expectsOf(id) })).payload
   }
   const copies = () => s.kids(screenId).map(s.shape).filter((c) => c.component?.() && !c.isComponentMainInstance())

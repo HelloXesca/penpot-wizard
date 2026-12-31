@@ -96,6 +96,7 @@ export const ClientQueryType = {
   MOVE_BOARD: 'MOVE_BOARD',
   MOVE_UNIT: 'MOVE_UNIT',
   MOVE_BACK: 'MOVE_BACK',
+  MOVE_MEND: 'MOVE_MEND',
   MOVE_END: 'MOVE_END',
   // SRS-23 FR-1.10: the assets of the open file, for project search.
   READ_PROJECT_ASSETS: 'READ_PROJECT_ASSETS',

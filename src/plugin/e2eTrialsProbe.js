@@ -15,6 +15,8 @@ import { switchRelocation } from '../e2e/relocationOp.js';
 import { findShapeAnywhere } from './api10/common';
 import { landing } from './dsLanding';
 import { waitForLayout, savedByPenpot } from './layoutWait';
+import { parseLock } from '../utils/moveLock';
+import { buildLock, writeLock } from './moveLockFile';
 import { configureMoveLog, row } from './moveLog';
 import { configureMoveTry, KICKS, moveTryNotes } from './moveTry';
 
@@ -609,7 +611,7 @@ async function moveFixture({ plain = false, pages = false, shapes }, pp) {
   return ok({ ...built, homeId: home.id, pageId: first.id });
 }
 
-/** The state a put-back that failed leaves: a copy beside its main, and the record. */
+/** The state a put-back that failed leaves: a copy beside its main, and the lock. */
 function moveRecord({ unitId, other = false }, pp) {
   testFileOnly(pp);
   const main = pp.currentPage.getShapeById(unitId);
@@ -617,11 +619,11 @@ function moveRecord({ unitId, other = false }, pp) {
   if (!component) throw new Error('main not found on the open page');
   const copy = component.instance();
   main.parent.appendChild(copy);
-  let top = main;
-  while (top.parent?.parent) top = top.parent;
   const by = other ? 'someone-else' : pp.currentUser.sessionId;
-  pp.currentFile.setSharedPluginData(SKILLS_NAMESPACE, DS_MOVE_KEY,
-    JSON.stringify({ v: 1, c: component.id, s: top === main ? null : top.id, copy: copy.id, at: Date.now(), by }));
+  const lock = buildLock(pp, { run: `move-${Date.now()}`, ver: null, units: [{ id: unitId, homeId: null }] });
+  lock.by = by;
+  lock.units[0].copy = copy.id;
+  writeLock(pp, lock);
   return ok({ copyId: copy.id });
 }
 
@@ -661,7 +663,8 @@ function moveState({ ids }, pp) {
   };
   if (ids) return ok({ record, open: pp.currentPage.id, layers: ids.map((id) => ({ id, at: seen(id) })) });
   if (!record) return ok({ record, open: pp.currentPage.id });
-  const { c, copy, s } = JSON.parse(record);
+  const units = parseLock(record)?.units ?? [];
+  const { c, copy, s } = units.find((u) => u.st === 'moving') ?? units[0] ?? {};
   const main = allComponents(pp.library.local).find((x) => x.id === c)?.mainInstance();
   const screen = s ? findShapeAnywhere(s)?.shape : null;
   return ok({

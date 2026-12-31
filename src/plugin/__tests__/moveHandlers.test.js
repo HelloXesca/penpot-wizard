@@ -9,6 +9,7 @@ import { resetMove, moveRunning } from '../moveHandlers.js'
 import { enterOuterUndo, resetOuterUndo } from '../api10/undoDepth.js'
 import { copiesOf } from '../dsReads.js'
 import { moveFile } from './moveFixtures.js'
+import { mark, readLock, writeLock } from '../moveLockFile.js'
 import { setRelocationBuilt } from '../../utils/relocationSwitch.js'
 
 // SRS-25 §9.4: built and switched off; on for these tests
@@ -18,17 +19,19 @@ beforeEach(() => { resetMove(); resetTurnState(); resetTouched() })
 afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks(); setWriteNotifier(() => {}); resetOuterUndo() })
 
 const send = async (type, payload = {}) => dispatchClientQuery(type, { fromPanel: true, ...payload })
-const begin = (over) => send(T.MOVE_BEGIN, { label: 'Before moving the design system', ...over })
+let approved = []
+const begin = (over) => send(T.MOVE_BEGIN, { label: 'Before moving the design system', units: approved, ...over })
 function scene(options) {
   const s = moveFile(options)
   const screenId = s.screen('flex')
   const unit = s.main(screenId, 'Button / Primary')
+  approved = [{ id: unit, homeId: s.home }]
   return { ...s, screenId, unit, component: s.componentOf(unit) }
 }
 const move = (s, runId, id = s.unit) => send(T.MOVE_UNIT, { runId, target: { id, type: 'layer' }, expects: s.expectsOf(id) })
 const snapshot = (s) => JSON.stringify([s.screenId, s.home].map((p) => s.kids(p)))
-const setRecord = (s, value) => s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.move',
-  JSON.stringify({ v: 1, c: s.component.id, s: s.screenId, at: Date.now(), by: 'them', ...value }))
+/** A lock that another session left behind. */
+const leftLock = (s, value) => writeLock(s.f.penpot, { ...s.lockFor([s.unit]), by: 'them', ...value })
 
 describe('SRS-25 the run in the plugin', () => {
   it('AC-13 (FR-5.9): no unit is written before MOVE_BEGIN saved a version', async () => {
@@ -82,40 +85,107 @@ describe('SRS-25 the run in the plugin', () => {
     expect(r.payload.reason).toBe('page')
   })
 
-  it('AC-13 (FR-5.16): a young record of another session refuses the run with "other"; an old one with "record"', async () => {
+  it('SRS-36 FR-2.4: a young lock of another session refuses the run with "other"; an old one with "record"', async () => {
     const s = scene()
-    setRecord(s)
+    leftLock(s)
     expect((await begin()).payload.reason).toBe('other')
-    setRecord(s, { at: Date.now() - 130_000 })
+    leftLock(s, { at: Date.now() - 130_000 })
     expect((await begin()).payload.reason).toBe('record')
-    // Finish the move names the component of the record
-    expect((await begin({ finish: s.component.id })).payload.runId).toBeTruthy()
-    const r = await send(T.READ_DS, { part: 'record' })
-    expect(r.payload).toMatchObject({ record: { c: s.component.id }, session: 's-me', copy: null })
   })
 
-  it('AC-13: Remove the copy leaves the main in its screen and no copy', async () => {
+  it('SRS-36 FR-3.2: a run is continued only with the id of its lock, which keeps its version', async () => {
+    const s = scene()
+    leftLock(s, { at: Date.now() - 130_000 })
+    const lock = readLock(s.f.penpot)
+    expect((await begin({ resume: { ...lock, run: 'move-9' } })).payload.reason).toBe('record')
+    const r = await begin({ resume: lock })
+    expect(r.payload).toMatchObject({ runId: 'move-1', lock: { run: 'move-1', by: 's-me', ver: { label: 'before' } } })
+    expect(s.f.versionsRaw.map((v) => v.label)).toContain('Before moving the design system')
+  })
+
+  it('SRS-36 FR-1.2: version, lock and save come before the first write', async () => {
+    const s = scene()
+    const seen = []
+    s.f.penpot.waitForSave = async () => { seen.push(['save', readLock(s.f.penpot)?.units[0].st]) }
+    s.f.calls.length = 0
+    const { payload: { runId } } = await begin()
+    expect(s.f.calls.indexOf('file.saveVersion')).toBeLessThan(s.f.calls.indexOf('file.setSharedPluginData'))
+    expect(s.f.calls).not.toContain('component.instance')
+    await move(s, runId)
+    expect(seen).toEqual([['save', 'todo']])
+  })
+
+  it.each([
+    ['rolls back', () => Promise.reject(new Error('Change rolled back'))],
+    ['runs out of time', () => Promise.reject(new Error('Timeout'))],
+    ['fails', () => Promise.reject(new Error('no'))],
+    ['is not there', undefined],
+  ])('SRS-36 FR-1.2: when the save %s nothing starts and no lock stays', async (_name, waitForSave) => {
+    const s = scene()
+    s.f.penpot.waitForSave = waitForSave
+    expect((await begin()).payload.reason).toBe('save')
+    expect(readLock(s.f.penpot)).toBeNull()
+    expect(moveRunning()).toBe(false)
+  })
+
+  it('SRS-36 FR-1.4: the end of a run clears both keys, except with a unit in progress', async () => {
+    const s = scene()
+    const { payload: { runId } } = await begin()
+    mark(s.f.penpot, s.unit, 'moving')
+    expect((await send(T.MOVE_END, { runId })).payload.cleared).toBe(false)
+    expect(readLock(s.f.penpot)).not.toBeNull()
+    mark(s.f.penpot, s.unit, 'checked')
+    expect((await send(T.MOVE_END, { runId })).payload.cleared).toBe(true)
+    expect(['ds.move', 'ds.move.rest'].map((k) => s.f.penpot.currentFile.getSharedPluginData('penpot-ai-wizard', k))).toEqual(['', ''])
+  })
+
+  it('SRS-36 FR-3.3: Ignore clears a lock with a unit in progress', async () => {
+    const s = scene()
+    leftLock(s)
+    mark(s.f.penpot, s.unit, 'moving')
+    expect((await send(T.MOVE_END, { runId: 'move-1', clear: true })).payload.cleared).toBe(true)
+    expect(readLock(s.f.penpot)).toBeNull()
+  })
+
+  it('SRS-36 FR-3.2: mend places a missing copy where the lock says, only on its page', async () => {
+    const s = scene()
+    const { payload: { runId } } = await begin()
+    await move(s, runId)
+    const [copy] = s.kids(s.screenId)
+    s.shape(copy).remove()
+    mark(s.f.penpot, s.unit, 'moving')
+    s.f.setActivePage(s.p2.id)
+    expect((await send(T.MOVE_MEND, { runId, id: s.unit })).payload.reason).toBe('page')
+    s.f.setActivePage(s.p1.id)
+    const r = await send(T.MOVE_MEND, { runId, id: s.unit })
+    expect(s.kids(s.screenId)).toEqual([r.payload.copyId])
+    expect(readLock(s.f.penpot).units[0]).toMatchObject({ st: 'checked', copy: r.payload.copyId })
+  })
+
+  it('SRS-36 FR-3.2: mend takes away a copy beside its main, and what it cannot set right stays as it is', async () => {
+    const s = scene()
+    const { payload: { runId } } = await begin()
+    const copy = s.component.instance()
+    s.shape(s.screenId).appendChild(copy)
+    mark(s.f.penpot, s.unit, 'moving')
+    await send(T.MOVE_MEND, { runId, id: s.unit })
+    expect(s.kids(s.screenId)).toEqual([s.unit])
+    expect(readLock(s.f.penpot).units[0].st).toBe('todo')
+    s.shape(s.home).appendChild(s.shape(s.unit))
+    s.shape(s.board('Other')).appendChild(s.component.instance())
+    s.f.record(s.unit).componentId = null
+    s.f.calls.length = 0
+    expect((await send(T.MOVE_MEND, { runId, id: s.unit })).payload.reason).toBe('stays')
+    expect(s.f.calls).toEqual([])
+  })
+
+  it('AC-13 (FR-5.7): MOVE_BACK takes away the copy beside its main', async () => {
     const s = scene()
     const copy = s.component.instance()
     s.shape(s.screenId).appendChild(copy)
-    setRecord(s, { copy: copy.id })
-    expect((await send(T.READ_DS, { part: 'record' })).payload.copy).toEqual({ id: copy.id, pageId: s.p1.id })
     const r = await send(T.MOVE_BACK, { unitId: s.unit, copyId: copy.id })
     expect(r.payload).toMatchObject({ removed: true })
     expect(s.kids(s.screenId)).toEqual([s.unit])
-    expect(s.record()).toBeNull()
-  })
-
-  it('AC-13: with the main in the home only the record is cleared', async () => {
-    const s = scene()
-    const copy = s.component.instance()
-    s.shape(s.screenId).appendChild(copy)
-    s.shape(s.home).appendChild(s.shape(s.unit))
-    setRecord(s, { copy: copy.id })
-    const r = await send(T.MOVE_BACK, { unitId: s.unit, copyId: copy.id })
-    expect(r.payload).toMatchObject({ removed: false })
-    expect(s.kids(s.screenId)).toEqual([copy.id])
-    expect(s.record()).toBeNull()
   })
 
   it('AC-13 (FR-5.9): each unit is one undo block that is closed after the layout wait', async () => {
@@ -174,18 +244,6 @@ describe('SRS-25 the run in the plugin', () => {
     expect(boards()).toBe(2)
   })
 
-  it('AC-13: while a unit is in flight a MOVE_BACK that only clears the record is refused', async () => {
-    const s = scene()
-    const { payload: { runId } } = await begin()
-    let answer
-    s.f.penpot.waitForLayoutUpdate = async () => {
-      answer ??= await send(T.MOVE_BACK, {})
-      expect(s.record()).not.toBeNull()
-    }
-    await move(s, runId)
-    expect(answer.payload.reason).toBe('busy')
-  })
-
   it('AC-13: MOVE_BACK removes the copy inside its undo block and waits for the layout there', async () => {
     const s = scene()
     const copy = s.component.instance()
@@ -194,17 +252,6 @@ describe('SRS-25 the run in the plugin', () => {
     s.f.penpot.waitForLayoutUpdate = async () => { open = s.f.history.open }
     await send(T.MOVE_BACK, { unitId: s.unit, copyId: copy.id })
     expect([open, s.f.history.open]).toEqual([1, 0])
-  })
-
-  it('AC-13 (FR-5.16): Remove the copy says when the copy was put elsewhere, and keeps the record', async () => {
-    const s = scene()
-    const copy = s.component.instance()
-    s.shape(s.board('Other')).appendChild(copy)
-    setRecord(s, { copy: copy.id })
-    const r = await send(T.MOVE_BACK, { unitId: s.unit, copyId: copy.id, remove: true })
-    expect(r.payload.reason).toBe('moved')
-    expect(s.shape(copy.id)).toBeTruthy()
-    expect(s.record()).not.toBeNull()
   })
 
   it('AC-13: MOVE_END leaves a newer read of the copies alone', async () => {
@@ -240,15 +287,6 @@ describe('SRS-25 the run in the plugin', () => {
     expect((await move(s, runId)).payload.fixed).toEqual([s.unit])
   })
 
-  it('AC-13 (FR-5.16): MOVE_BACK clears only the record of the component it was asked about', async () => {
-    const s = scene()
-    setRecord(s, {})
-    await send(T.MOVE_BACK, { componentId: 'another' })
-    expect(s.record()).not.toBeNull()
-    await send(T.MOVE_BACK, { componentId: s.component.id })
-    expect(s.record()).toBeNull()
-  })
-
   it('AC-13 (FR-5.7): MOVE_BACK says when the copy still exists elsewhere', async () => {
     const s = scene()
     const copy = s.component.instance()
@@ -264,7 +302,7 @@ describe('SRS-25 the switch in the plugin', () => {
     const s = scene()
     const { payload: { runId } } = await begin()
     resetMove()
-    setRecord(s)
+    leftLock(s)
     setRelocationBuilt(false)
     s.f.calls.length = 0
     const was = snapshot(s)
@@ -273,8 +311,10 @@ describe('SRS-25 the switch in the plugin', () => {
       await move(s, runId),
       await send(T.MOVE_BOARD, { runId, pageId: s.p1.id, params: { name: 'COMPONENTS' } }),
       await send(T.MOVE_BACK, { componentId: s.component.id }),
+      await send(T.MOVE_MEND, { runId, id: s.unit }),
     ]
-    expect(sentNow.map((r) => r.payload.reason)).toEqual(['off', 'off', 'off', 'off'])
+    expect(sentNow.map((r) => r.payload.reason)).toEqual(['off', 'off', 'off', 'off', 'off'])
+    expect((await send(T.MOVE_END, { runId, clear: true })).payload.cleared).toBe(false)
     expect(moveRunning()).toBe(false)
     expect(snapshot(s)).toBe(was)
     expect(s.f.calls).toEqual([])

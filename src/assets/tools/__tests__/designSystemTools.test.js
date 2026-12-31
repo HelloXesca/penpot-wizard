@@ -10,7 +10,8 @@ import { buildFile, names } from '../../../utils/__tests__/dsHomeFixtures.js'
 import { $dsAudit, runAudit, __setDsAuditTransport, resetDsAuditStoreForTests } from '../../../stores/dsAuditStore.js'
 import { $beautyFile, dismissSuggestion } from '../../../stores/beautyLintStore.js'
 import { $activeConversationId } from '../../../stores/activeConversationStore.js'
-import { $dsMove, approve, startRun, checkRecord, __setDsMoveTransport, resetDsMoveStoreForTests } from '../../../stores/dsMoveStore.js'
+import { $dsMove, approve, startRun, checkLock, __setDsMoveTransport, resetDsMoveStoreForTests } from '../../../stores/dsMoveStore.js'
+import { writeLock } from '../../../plugin/moveLockFile.js'
 import { $isFileTreePanelOpen, closeFileTreePanel } from '../../../stores/fileTreePanelStore.js'
 import { $fileTreeView, setFileTreeView } from '../../../stores/fileTreeStore.js'
 import { $streamingMessage } from '../../../stores/streamingMessageStore.js'
@@ -321,18 +322,18 @@ describe('plan-relocation', () => {
     expect($isFileTreePanelOpen.get()).toBe(false)
   })
 
-  it('AC-13 (FR-5.16): with a record it makes no plan and says what the user has to do', async () => {
+  it('SRS-36 FR-3.5: with an interrupted move it makes no plan and says that the user has to answer', async () => {
     const m = scene()
     const component = m.componentOf(m.units[0])
+    const lock = m.lockFor([m.units[0]])
     const copy = component.instance()
     m.shape(m.screen).appendChild(copy)
-    m.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.move',
-      JSON.stringify({ v: 1, c: component.id, s: m.screen, copy: copy.id, at: Date.now(), by: 's-me' }))
-    await checkRecord()
+    Object.assign(lock.units[0], { copy: copy.id, st: 'moving' })
+    writeLock(m.f.penpot, lock)
+    await checkLock()
     const r = await planTool.function({})
     expect(r.success).toBe(false)
-    expect(r.message).toContain('A move was interrupted.')
-    expect(r.message).toContain('The user has to choose Finish the move or Remove the copy in the plugin first.')
+    expect(r.message).toBe('A move was interrupted. The user has to answer in the plugin.')
   })
 
   it('NFR-4, FR-3.5: the description is under 600 characters; three agents have the tool and no script does', () => {

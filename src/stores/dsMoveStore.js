@@ -1,13 +1,17 @@
-// SRS-25 FR-5: plan, approve, run, stop and continue a move. The plugin reads and writes one step per message; the
+// SRS-25 FR-5, SRS-36 FR-1 to FR-3: plan, approve, run, stop and continue a move. The plugin reads and writes one step per message; the
 // state is moved only by runReducer (utils/dsMove.js). Nothing is written without a call of `approve`, which only a
-// button of the plan makes (FR-5.4). Agents and scripts have no way to this store.
+// button of the plan or of the question makes (FR-5.4). Agents and scripts have no way to answer (SRS-36 FR-3.5).
 import { atom } from 'nanostores';
 import { ClientQueryType as T, PluginMessageType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { isFromPluginHost } from '@/utils/messageSource';
 import { HOME, inHome, placeKind, storedOf } from '@/utils/dsHome';
-import { buildPlan, chosen, INITIAL_MOVE, leftText, recordAction, runReducer } from '@/utils/dsMove';
-import { MOVE_TEXTS } from '@/assets/moveTexts';
+import { buildPlan, chosen, INITIAL_MOVE, runReducer } from '@/utils/dsMove';
+import { judgeLock, pickLock, sameAsApproved } from '@/utils/moveLock';
+import {
+  clearBrowserLock, endedRuns, holdTab, pushEnded, readBrowserLock, tabLive, writeBrowserLock,
+} from '@/utils/moveLockStorage';
+import { interruptedText, MOVE_TEXTS } from '@/assets/moveTexts';
 import { relocationBuilt } from '@/utils/relocationSwitch';
 import { $dsHomeMarks, chooseHome, readHome, WORK_MS } from '@/stores/dsHomeStore';
 import { $fix, $moveRunning } from '@/stores/fixStore';
@@ -38,6 +42,8 @@ let rolled = false; // Penpot told of a rollback that is not read yet
 let waiting = []; // rolled back units whose copy could not be removed yet
 let retry = Promise.resolve(); // one round of removals at a time
 let retryTimer = null;
+let found = null; // SRS-36 FR-2: a lock that asks for something: { action, fileId, lock, verdicts, summary }
+let browserRun = null; // the lock of the run that goes on, as this browser stores it: { fileId, lock, rest }
 
 const dispatch = (event) => $dsMove.set(runReducer($dsMove.get(), event));
 const patch = (p) => $dsMove.set({ ...$dsMove.get(), ...p });
@@ -57,7 +63,6 @@ async function ask(type, payload) {
   return res.payload;
 }
 
-const full = ({ path, name }) => (path ? `${path} / ${name}` : name);
 const sameFamily = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 async function readHomeNow(options) {
@@ -109,14 +114,14 @@ async function readUnits(ids, state, mine) {
   return { states, homes, counts: step.counts, linksTo: step.linksTo, flows: step.flows };
 }
 
-/** A new plan of the units `only` names, else of all that are out of place. It writes nothing. */
+/** A new plan of the units `only` holds, else of all that are out of place. It writes nothing. */
 async function readPlan(only, later = false, homeAs = null) {
   const mine = ++reading;
   dispatch({ type: 'reading' });
   planMarks = $dsHomeMarks.get();
   try {
     const state = await readHomeNow({ force: true });
-    const units = state.units.filter((u) => !only || u.id === only);
+    const units = state.units.filter((u) => !only || only.has(u.id));
     // FR-5.11: a way out is planned before its home is saved, so every unit is read
     const strays = units.filter((u) => homeAs || placeKind(u, state.home)).map((u) => u.id);
     const read = await readUnits(strays, state, mine);
@@ -125,7 +130,7 @@ async function readPlan(only, later = false, homeAs = null) {
     held = state.units.filter((u) => inHome(u, state.home));
     const all = only ? [...held, ...units.filter((u) => !inHome(u, state.home))] : state.units;
     const plan = buildPlan({ id: `plan-${++plans}`, home: state.home, units: all, pages: state.pages, homeAs, ...read });
-    // the plan of one unit is that of Finish the move: its click is the approval, and no dialog shows it
+    // a plan of named units is that of Continue: its click is the approval, and no dialog shows it
     dispatch({ type: 'planned', plan: { ...plan, quiet: !!only, later } });
     return $dsMove.get().plan;
   } catch {
@@ -134,7 +139,7 @@ async function readPlan(only, later = false, homeAs = null) {
   }
 }
 
-/** FR-5.1. Refused while a record waits: it is settled first (FR-5.16). */
+/** FR-5.1. Refused while a question waits: it is answered first (SRS-36 FR-3.1). */
 export async function makePlan({ later = false, homeAs = null } = {}) {
   // SRS-25 §9.4: nothing is read while relocation is switched off
   if (!relocationBuilt()) return null;
@@ -142,7 +147,7 @@ export async function makePlan({ later = false, homeAs = null } = {}) {
   if (stateIs('running') || stateIs('reading') || (locked && stateIs('approved'))) return null;
   // a unit in flight of a stopped run is not settled yet
   await ended;
-  if (await extraCopies() || stateIs('reading') || await judgeRecord()) return null;
+  if (await extraCopies() || stateIs('reading') || await judgeLocks()) return null;
   return readPlan(null, later, homeAs);
 }
 
@@ -155,7 +160,7 @@ export async function takeWayOut(way) {
   if (way.way === 'board' && !way.boardId) return makePlan({ homeAs: { pageId: way.pageId } });
   if (stateIs('running') || stateIs('reading') || locked) return null;
   await ended;
-  if (await extraCopies() || await judgeRecord()) return null;
+  if (await extraCopies() || await judgeLocks()) return null;
   cancelPlan();
   return chooseHome({ pageId: way.pageId, boardId: way.boardId ?? null });
 }
@@ -223,16 +228,36 @@ async function createBoard(runId, { pageId, name }) {
   return null;
 }
 
+// SRS-36 FR-1.1: the browser's lock follows the run, unit by unit
+function markBrowser(id, st, copy) {
+  if (!browserRun) return;
+  const { fileId, lock, rest } = browserRun;
+  Object.assign(lock, { at: Date.now() });
+  const unit = lock.units.find((u) => u.id === id);
+  if (unit) Object.assign(unit, { st }, copy && { copy });
+  writeBrowserLock(fileId, lock, rest);
+}
+
+/** Both locks of a run are gone: undo cannot bring its question back (FR-1.5). */
+function forgetLock(fileId, run) {
+  clearBrowserLock(fileId);
+  pushEnded(run);
+}
+
 /** One unit; a refusal of the plugin stops the run with its reason. */
 async function moveOne(runId, unit, homeId, arrived) {
   const mates = [...held.filter((u) => u.top.id === homeId), ...arrived.filter((u) => u.homeId === homeId)]
     .filter((u) => sameFamily(u.family, unit.family)).map((u) => u.id);
+  markBrowser(unit.id, 'moving');
   const res = await send(T.MOVE_UNIT, {
     runId,
     target: { id: unit.id, type: 'layer' },
     expects: { ...unit.state, homeId, mates, copyId: unit.copyId },
   });
   const { reason, fixed, failed, unknown, bound, copyId } = res.payload ?? {};
+  // a lost answer says nothing: the unit stays as being moved
+  if (fixed?.length) markBrowser(unit.id, 'checked', copyId);
+  else if (!unknown?.length && reason !== 'lost' && !res.payload?.outcomeUnknown) markBrowser(unit.id, 'todo');
   // a unit that could not be put back says so, whatever else stopped the run
   if (unknown?.length) dispatch({ type: 'unit-stuck' });
   else if (fixed?.length) {
@@ -265,7 +290,8 @@ async function saveHome(choice, created) {
 async function runUnits(runId, plan) {
   const units = chosen(plan);
   const arrived = [];
-  let index = 0;
+  // a continued run counts on from what is moved already
+  let index = $dsMove.get().run.moved;
   for (const { pageId } of plan.pages) {
     const here = units.filter((u) => u.from.pageId === pageId);
     if (!here.length || !stateIs('running')) continue;
@@ -302,12 +328,31 @@ async function runUnits(runId, plan) {
 
 const refused = (reason) => ({ kind: 'refused', text: MOVE_TEXTS.refused[reason] ?? MOVE_TEXTS.refused.lost });
 
-/** The run of exactly the plan that was approved. True when the plugin began it. */
-async function runApproved(plan, finish) {
+/** FR-3.2: the interrupted units are set right first, each on its page. The first that fails ends the run. */
+async function mendUnits(runId, mends) {
+  for (const { id, missing, name, screen, pageId } of mends) {
+    if (!stateIs('running')) return;
+    if (!await openPage(pageId)) {
+      dispatch({ type: 'page-changed' });
+      return;
+    }
+    const res = await send(T.MOVE_MEND, { runId, id });
+    if (!res.success) {
+      dispatch({ type: 'stop' });
+      return;
+    }
+    markBrowser(id, missing ? 'checked' : 'todo', res.payload.copyId);
+    if (missing) dispatch({ type: 'mended', name, screen });
+  }
+}
+
+/** The run of exactly the plan that was approved. True when the plugin began it. `resume` continues a lock. */
+async function runApproved(plan, resume) {
   const stillApproved = () => stateIs('approved') && $dsMove.get().approvedId === plan.id;
   // another approval than the one this run was started with: the user clicks again
   const drop = () => { if (stateIs('approved')) dispatch({ type: 'stop' }); };
   let runId;
+  let release;
   try {
     // FR-5.6: a link added after the plan. The stepped read runs again only when something changed
     let linked = [];
@@ -326,21 +371,31 @@ async function runApproved(plan, finish) {
       drop();
       return false;
     }
-    const begun = await send(T.MOVE_BEGIN, { label: MOVE_TEXTS.versionLabel, finish });
+    const begun = await send(T.MOVE_BEGIN, {
+      label: MOVE_TEXTS.versionLabel,
+      units: chosen({ units }).map((u) => ({ id: u.id, homeId: u.to.boardId })),
+      resume: resume?.lock,
+    });
     if (!begun.success) {
       if (stillApproved()) dispatch({ type: 'begin-failed', notice: refused(begun.payload?.reason) });
       return false;
     }
+    const { lock, rest, fileId } = begun.payload;
     runId = begun.payload.runId;
+    release = holdTab(fileId);
+    browserRun = { fileId, lock, rest };
+    writeBrowserLock(fileId, lock, rest);
     active = { page: userPage, pending: [], userMoved: false };
     moved = [];
     rolled = false;
     // a stop, a turn or another choice while the version was saved has ended the approval
-    dispatch({ type: 'begin-ok', version: begun.payload.version, planId: plan.id, linked: chosen(plan).length - chosen({ units }).length });
+    // the version of the lock is that from before the move, also when a run is continued
+    dispatch({ type: 'begin-ok', version: lock.ver, planId: plan.id, linked: chosen(plan).length - chosen({ units }).length, resume });
     if (!stateIs('running')) {
       drop();
       return true;
     }
+    if (resume) await mendUnits(runId, resume.mends);
     await runUnits(runId, { ...plan, units });
     // once more: Penpot can tell of a rollback late, or not before the answer
     await checkMoved();
@@ -351,13 +406,19 @@ async function runApproved(plan, finish) {
     dispatch({ type: 'begin-failed', notice: refused('lost') });
     dispatch({ type: 'stop' });
   } finally {
-    if (runId) await send(T.MOVE_END, { runId });
+    if (runId) {
+      // a rolled back unit that still has two copies keeps the locks
+      const res = await send(T.MOVE_END, { runId, keep: !!waiting.length });
+      if (res.payload?.cleared && browserRun) forgetLock(browserRun.fileId, runId);
+      browserRun = null;
+      release?.();
+    }
   }
   return !!runId;
 }
 
-/** Runs the approved plan; without an approval it does nothing. `finish` names the component of a record. */
-export async function startRun({ finish } = {}) {
+/** Runs the approved plan; without an approval it does nothing. `resume` comes from `continueMove`. */
+export async function startRun({ resume } = {}) {
   if (locked || !stateIs('approved')) return;
   const why = ($isStreaming.get() && 'turn') || ($fix.get().running && 'fix');
   if (why) {
@@ -372,7 +433,8 @@ export async function startRun({ finish } = {}) {
   const { plan } = $dsMove.get();
   try {
     if (await extraCopies()) dispatch({ type: 'begin-failed', notice: $dsMove.get().notice });
-    else ran = await runApproved(plan, finish);
+    else if (!resume && await judgeLocks()) dispatch({ type: 'stop' });
+    else ran = await runApproved(plan, resume);
   } finally {
     locked = false;
     active = null;
@@ -381,134 +443,138 @@ export async function startRun({ finish } = {}) {
   }
   if (!ran) return;
   if (rolled) await checkMoved();
-  await judgeRecord();
-}
-
-/** FR-5.8: settles a record first, then a new plan of what is left, which needs a new approval. */
-export async function continueMove() {
-  await makePlan();
-}
-
-const readRecord = () => ask(T.READ_DS, { part: 'record' });
-
-/** What the record asks for, from the main and the copy as the plugin reads them now (FR-5.16). */
-async function judge(read) {
-  if (!read.record) return { action: 'none', unit: null };
-  const state = await readHomeNow({ force: true });
-  const id = state.units.find((u) => u.componentIds.includes(read.record.c))?.id;
-  const unit = (id && (await readStates([id])).states[0]) || null;
-  const home = !!unit && inHome({ top: { id: unit.top ?? unit.pageId, pageId: unit.pageId } }, state.home);
-  return { unit, action: recordAction(read.record, { unit, copy: !!read.copy }, { session: read.session, now: Date.now(), inHome: home }) };
+  await judgeLocks();
 }
 
 const noticed = (notice) => patch({ notice });
-const dropRecordNotice = () => {
+const dropQuestion = () => {
+  found = null;
   if (['interrupted', 'other'].includes($dsMove.get().notice?.kind)) noticed(null);
 };
-const interrupted = (unit, text) => {
-  const name = full(unit);
-  const screen = unit.topName ?? '';
-  return { kind: 'interrupted', name, screen, text: text(name, screen) };
-};
 
-async function judgeRecord() {
+/** The message of a lock that asks: its parts are read from the design (SRS-36 FR-3.6). */
+const question = (why) => ({ kind: 'interrupted', ...interruptedText(found.summary), why });
+
+/** Removes a lock that asks nothing, or that the user answered. */
+async function settleLocks(fileId, run) {
+  await send(T.MOVE_END, { runId: run, clear: true });
+  forgetLock(fileId, run);
+  dropQuestion();
+}
+
+/** SRS-36 FR-2: true when a message waits, and no new plan or run may start. */
+async function judgeLocks() {
   if (!relocationBuilt()) return false;
   try {
-    const read = await readRecord();
-    const { record } = read;
-    const { action, unit } = await judge(read);
-    if (action === 'other') noticed({ kind: 'other', text: MOVE_TEXTS.someoneElse });
-    else if (action === 'ask') noticed(interrupted(unit, (name, screen) => MOVE_TEXTS.interrupted(screen, name)));
-    else {
-      // no copy is named, so nothing but the record is written
-      if (action === 'clear') await send(T.MOVE_BACK, { unitId: unit?.id, componentId: record.c });
-      dropRecordNotice();
+    let read = await ask(T.READ_DS, { part: 'lock' });
+    const browser = readBrowserLock(read.fileId);
+    const picked = pickLock(read.file, browser);
+    if (!picked) {
+      if (read.stale) await send(T.MOVE_END, { clear: true });
+      dropQuestion();
+      return false;
     }
-    return action === 'other' || action === 'ask';
+    // the design is read for the units of the lock that counts
+    if (picked.run !== read.file?.run) read = await ask(T.READ_DS, { part: 'lock', lock: picked });
+    const { fileId, session } = read;
+    const judged = judgeLock({
+      file: read.file, browser, ended: endedRuns(), session, now: Date.now(), live: await tabLive(fileId),
+    }, read.reads);
+    if (judged.action === 'clear') {
+      await settleLocks(fileId, judged.lock.run);
+      return false;
+    }
+    found = { ...judged, fileId };
+    noticed(judged.action === 'other' ? { kind: 'other', text: MOVE_TEXTS.someoneElse } : question());
+    return true;
   } catch {
     return false;
   }
 }
 
+/** FR-2.1: when the plugin opens, and for another file. */
+export async function checkLock() {
+  await ended;
+  return judgeLocks();
+}
+
 /**
- * FR-5.16: at the start, after a run and for another file. A record that needs nothing is cleared without a word.
- * @returns {Promise<boolean>} true when a message waits, and no new plan may start
+ * SRS-36 FR-3.2: the click approves what is left of the run that was interrupted. A version is saved, the units in two
+ * places are set right and the rest is moved. A unit that changed since the first approval is left out and named.
  */
-export async function checkRecord() {
+export async function continueMove() {
   await ended;
-  return judgeRecord();
-}
-
-/** FR-5.16: a click that approves that one unit as it is now; a version is saved first. */
-export async function finishMove() {
-  await ended;
-  if ($dsMove.get().notice?.kind !== 'interrupted') return;
-  const read = await readRecord();
-  const { action, unit: main } = await judge(read);
-  const plan = action === 'ask' ? await readPlan(main.id) : null;
-  const unit = plan?.units[0];
-  // the message of the record stays, with what stood in the way
-  const still = (why) => noticed({ ...interrupted(main, (name, screen) => MOVE_TEXTS.interrupted(screen, name)), why });
-  // the plan of a finish is never shown, so it does not stay
-  const drop = () => {
-    const { plan: left, notice } = $dsMove.get();
-    if (stateIs('planned') && left.quiet) {
-      dispatch({ type: 'new-plan' });
-      noticed(notice);
-    }
-  };
-  if (action === 'ask' && !plan) {
+  if ($dsMove.get().notice?.kind !== 'interrupted' || !await judgeLocks() || found?.action !== 'ask') return;
+  const { lock, verdicts, summary } = found;
+  const half = lock.units.filter((u) => verdicts[u.id].state === 'half');
+  const todo = lock.units.filter((u) => verdicts[u.id].state === 'untouched' || verdicts[u.id].faults.includes('extra'));
+  const plan = await readPlan(new Set(todo.map((u) => u.id)));
+  // the question stays, with what stood in the way
+  if (!plan) {
     const { notice } = $dsMove.get();
-    if (notice?.kind === 'read') still(notice.text);
-    else await judgeRecord();
+    if (found) noticed(question(notice?.text));
     return;
   }
-  if (!unit) {
-    const left = plan?.left[0];
-    if (!left) {
-      await judgeRecord();
-      return;
-    }
+  const changed = [];
+  const of = (id) => todo.find((u) => u.id === id);
+  const units = plan.units.map((u) => {
+    const on = sameAsApproved(of(u.id), u.state);
+    if (!on) changed.push(u.name);
+    return { ...u, on };
+  });
+  changed.push(...plan.left.filter((u) => of(u.id)).map((u) => u.name));
+  const mends = half.map((u) => ({
+    id: u.id, pageId: u.pg, missing: verdicts[u.id].faults.includes('missing'), ...summary.faults.find((f) => f.id === u.id),
+  }));
+  if (!mends.length && !chosen({ units }).length) {
     dispatch({ type: 'new-plan' });
-    still(MOVE_TEXTS.cannotFinish(leftText(left.why)));
+    // nothing is left to repair and something changed: an ordinary plan, with its own approval
+    if (changed.length) {
+      await settleLocks(found.fileId, lock.run);
+      await makePlan();
+    } else await judgeLocks();
     return;
   }
-  // the copy is read from Penpot; one that is gone or elsewhere is placed again
-  if (read.copy?.pageId === unit.from.pageId) unit.copyId = read.copy.id;
+  patch({ plan: { ...plan, units, resume: true } });
   approve();
-  await startRun({ finish: read.record.c });
-  drop();
-  const { notice } = $dsMove.get();
-  if (['refused', 'read'].includes(notice?.kind)) still(notice.text);
-}
-
-/** FR-5.16: the main stays in its screen and the copy goes. */
-export async function removeCopy() {
-  await ended;
-  if ($dsMove.get().notice?.kind !== 'interrupted') return;
-  try {
-    const read = await readRecord();
-    const { action, unit } = await judge(read);
-    if (action === 'ask' && read.copy) {
-      const { openPageId } = await readHomeNow();
-      const elsewhere = read.copy.pageId !== openPageId;
-      if (elsewhere) await ask(T.OPEN_PAGE, { pageId: read.copy.pageId });
-      const res = await send(T.MOVE_BACK, { unitId: unit.id, copyId: read.copy.id, remove: true });
-      if (elsewhere) await send(T.OPEN_PAGE, { pageId: openPageId });
-      // the copy was put somewhere else: it is not removed, and that is said
-      if (res.payload?.reason === 'moved') {
-        noticed(interrupted(unit, MOVE_TEXTS.copyMoved));
-        return;
-      }
-    }
-  } catch {
-    // the record stays, and it is judged again
+  await startRun({ resume: { lock: { ...lock }, mends, total: summary.total, moved: summary.moved, leftOut: changed } });
+  const { notice, state: now, plan: left } = $dsMove.get();
+  // the plan of a continue is never shown, so it does not stay
+  if ((now === 'planned' || now === 'approved') && left.quiet) {
+    dispatch({ type: 'new-plan' });
+    noticed(notice);
   }
-  await judgeRecord();
+  if (['refused', 'read'].includes(notice?.kind) && found) noticed(question(notice.text));
 }
 
-/** The record stays in the file and the message returns the next time. */
-export const closeNotice = () => noticed(null);
+/** FR-3.3: changes nothing in the design and removes both locks. */
+export async function ignoreMove() {
+  await ended;
+  if ($dsMove.get().notice?.kind !== 'interrupted' || !found) return;
+  await settleLocks(found.fileId, found.lock.run);
+}
+
+/** FR-3.4: the version from before the move. The view asks first. */
+export async function goBack() {
+  await ended;
+  if ($dsMove.get().notice?.kind !== 'interrupted' || !found) return;
+  const { fileId, lock } = found;
+  const res = await send(T.RESTORE_VERSION, { createdAt: lock.ver.createdAt, label: lock.ver.label });
+  if (!res.success) {
+    noticed(question(MOVE_TEXTS.restoreFailed));
+    return;
+  }
+  forgetLock(fileId, lock.run);
+  found = null;
+  dispatch({ type: 'new-plan' });
+  noticed({ kind: 'restored', text: MOVE_TEXTS.restored });
+}
+
+/** The locks stay and the message returns the next time. */
+export function closeNotice() {
+  found = null;
+  noticed(null);
+}
 
 /** FR-5.9: the dialog asks first. */
 export async function restoreVersion() {
@@ -516,8 +582,10 @@ export async function restoreVersion() {
   const { version } = $dsMove.get();
   if (!version || stateIs('running')) return;
   const res = await send(T.RESTORE_VERSION, { createdAt: version.createdAt, label: version.label });
-  if (res.success) dispatch({ type: 'new-plan' });
-  else noticed({ kind: 'restore', text: MOVE_TEXTS.restoreFailed });
+  if (res.success) {
+    dispatch({ type: 'new-plan' });
+    noticed({ kind: 'restored', text: MOVE_TEXTS.restored });
+  } else noticed({ kind: 'restore', text: MOVE_TEXTS.restoreFailed });
 }
 
 // a page that is not open takes no write: it is opened and the user's comes back
@@ -615,6 +683,8 @@ function onMessage(event) {
   if (type === PluginMessageType.PAGE_CHANGE) {
     onPageChange(payload?.pageId);
     retryBacks();
+    // the page of a unit in progress may be open again (FR-4.5)
+    if (found && !locked) judgeLocks();
   }
   else if (type !== PluginMessageType.FILE_CHANGE) return;
   else if (payload?.event === 'contentrollback') onRollback();
@@ -623,8 +693,9 @@ function onMessage(event) {
     reading += 1;
     forgetRun();
     held = [];
+    found = null;
     dispatch({ type: 'reload' });
-    checkRecord();
+    checkLock();
   }
 }
 
@@ -659,6 +730,8 @@ export function resetDsMoveStoreForTests() {
   active = null;
   locked = false;
   ended = Promise.resolve();
+  found = null;
+  browserRun = null;
   forgetRun();
   $moveRunning.set(false);
   $dsMove.set(INITIAL_MOVE);

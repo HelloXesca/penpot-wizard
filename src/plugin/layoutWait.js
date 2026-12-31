@@ -24,6 +24,23 @@ export async function savedByPenpot(ms = 5000, pp = globalThis.penpot) {
   }
 }
 
+/** SRS-36 FR-1.2: as `savedByPenpot`, but only 'ok' is a save. 'ok' | 'timeout' | 'rolled' | 'error' | 'missing'. */
+export async function savedRaw(ms = 5000, pp = globalThis.penpot) {
+  if (typeof pp?.waitForSave !== 'function') return 'missing';
+  const set = refs.setTimeout ?? globalThis.setTimeout;
+  const clear = refs.clearTimeout ?? globalThis.clearTimeout;
+  let timer;
+  try {
+    const timeout = new Promise((resolve) => { timer = set(() => resolve('timeout'), ms + 50); });
+    return await Promise.race([Promise.resolve(pp.waitForSave(ms)).then(() => 'ok'), timeout]);
+  } catch (e) {
+    const message = String(e?.message ?? e);
+    return (/rolled back/i.test(message) && 'rolled') || (/time/i.test(message) && 'timeout') || 'error';
+  } finally {
+    clear(timer);
+  }
+}
+
 /** FR-1.6: waits for Penpot's layout. Never throws. 'ok' | 'timeout' | 'missing'. */
 export async function waitForLayout(ms = 500, pp = globalThis.penpot) {
   if (typeof pp?.waitForLayoutUpdate !== 'function') return 'missing';

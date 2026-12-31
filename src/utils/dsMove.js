@@ -2,9 +2,6 @@
 import { MOVE_TEXTS as T } from '../assets/moveTexts';
 import { componentsBoard, HOME, homeText, placeKind, strayTarget } from './dsHome';
 
-/** A record younger than this and of another session is somebody else's move (FR-5.16, a placeholder). */
-export const OTHER_MS = 120000;
-
 // the trials of §7.2: a plugin cannot move a main to another page (T-2), by hand it can be done (T-3)
 export const T2_PASSED = false;
 export const T3_PASSED = true;
@@ -131,6 +128,8 @@ export function byHandSteps(cant, t3 = T3_PASSED) {
 }
 
 export const chosen = (plan) => (plan?.units ?? []).filter((u) => u.on);
+// a continued run may only have a copy to place again
+const approvable = (plan) => chosen(plan).length || plan.resume;
 
 // another choice of units is another plan: an approval of the old one does not hold for it
 export const toggleUnit = (plan, id) => ({ ...plan, id: `${plan.id}*`, units: plan.units.map((u) => (u.id === id ? { ...u, on: !u.on } : u)) });
@@ -220,7 +219,7 @@ export function runReducer(s, event) {
     case 'toggle':
       return s.state === 'planned' || s.state === 'approved' ? { ...unapproved(s), plan: toggleUnit(s.plan, event.id) } : s;
     case 'approve':
-      return s.state === 'planned' && chosen(s.plan).length ? { ...s, state: 'approved', approvedId: s.plan.id, notice: null } : s;
+      return s.state === 'planned' && approvable(s.plan) ? { ...s, state: 'approved', approvedId: s.plan.id, notice: null } : s;
     case 'begin-ok': {
       if (s.state !== 'approved' || s.approvedId !== s.plan.id || event.planId !== s.plan.id) return s;
       // how many of the plan stay where they are, by reason
@@ -233,7 +232,9 @@ export function runReducer(s, event) {
         version: event.version,
         run: {
           total: chosen(s.plan).length - (event.linked ?? 0), moved: 0, skipped: 0, bound: 0, name: null, reason: null, stuck: false,
-          left,
+          left, skippedNames: [],
+          // SRS-36 FR-3.2: a continued run counts from the units of the lock
+          ...(event.resume && { total: event.resume.total, moved: event.resume.moved, resumed: true, back: [], leftOut: event.resume.leftOut }),
         },
       };
     }
@@ -247,7 +248,10 @@ export function runReducer(s, event) {
     case 'unit-fixed':
       return counts(s) ? counted(s, 'moved') : s;
     case 'unit-skipped':
-      return counts(s) ? counted(s, 'skipped') : s;
+      return counts(s) ? counted({ ...s, run: { ...s.run, skippedNames: [...s.run.skippedNames, ...(s.run.name ? [s.run.name] : [])] } }, 'skipped') : s;
+    // a copy that was missing is placed again
+    case 'mended':
+      return s.state === 'running' ? counted({ ...s, run: { ...s.run, back: [...s.run.back, event] } }, 'moved') : s;
     case 'unit-bound':
       return counts(s) ? counted(s, 'bound') : s;
     case 'unit-failed':
@@ -284,6 +288,9 @@ export function runReducer(s, event) {
 /** True when the run left something of its plan where it was. */
 export const movable = (run) => run.moved < run.total || !!run.skipped || Object.keys(run.left).length > 0;
 
+/** True when a new plan may find something: a unit of the run did not move, or was skipped. */
+export const canContinue = (run) => run.moved < run.total || run.skipped > 0;
+
 /** FR-5.15: the sentence for where the run or the plan stands, or null. */
 export function resultText({ state, run, plan }) {
   if (state === 'planned') return plan.units.length || plan.left.length ? null : T.nothing;
@@ -294,24 +301,20 @@ export function resultText({ state, run, plan }) {
   }
   if (state === 'failed') return run.stuck ? T.stuck(run.name) : T.failed(run.name, run.moved, run.total);
   if (state !== 'done') return null;
+  if (run.resumed) {
+    return [
+      T.continued(run.moved, run.total),
+      ...run.back.map(({ name, screen }) => T.isBack(name, screen)),
+      run.leftOut.length ? T.leftOut(run.leftOut) : null,
+      run.skipped ? T.skipped(run.skipped, run.skippedNames) : null,
+    ].filter(Boolean).join(' ');
+  }
   if (!movable(run)) return T.done(run.moved);
   const left = Object.entries(run.left);
   return [
     T.partly(run.moved, run.total + left.reduce((n, [, count]) => n + count, 0)),
-    run.skipped ? T.skipped(run.skipped) : null,
+    run.skipped ? T.skipped(run.skipped, run.skippedNames) : null,
     run.bound ? T.boundLeft(run.bound) : null,
     ...left.map(([why, n]) => T.leftRun[why](n)),
   ].filter(Boolean).join(' ');
-}
-
-/**
- * FR-5.16: what to do with a record. `read` is what the plugin found: the main as it is, and whether the copy is there.
- * @returns {'none'|'clear'|'ask'|'other'}
- */
-export function recordAction(record, read, { session, now, inHome }) {
-  if (!record) return 'none';
-  if (record.by !== session && now - record.at < OTHER_MS) return 'other';
-  // the component is gone, the main is home, or both are as before the run: nothing to repair
-  if (!read.unit || inHome || (read.unit.top === record.s && !read.copy)) return 'clear';
-  return 'ask';
 }

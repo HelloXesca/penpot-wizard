@@ -35,7 +35,7 @@ function scene(config) {
     configureMoveLog({ setTimeout: (f, ms) => later.push({ f, ms }), ...config })
   }
   const send = (type, payload = {}) => dispatchClientQuery(type, { fromPanel: true, ...payload })
-  const start = async () => (await send(T.MOVE_BEGIN, { label: 'before' })).payload.runId
+  const start = async () => (await send(T.MOVE_BEGIN, { label: 'before', units: [a, b].map((id) => ({ id, homeId: s.home })) })).payload.runId
   const move = (runId, id = a) => send(T.MOVE_UNIT, { runId, target: { id, type: 'layer' }, expects: s.expectsOf(id) })
   const entries = () => s.f.messages.filter((m) => m.type === 'E2E_MOVE_LOG').map((m) => m.payload)
   return { ...s, screenId, a, b, later, start, move, entries }
@@ -94,10 +94,10 @@ describe('SRS-25 LOG-5: the log changes nothing', () => {
       const page = fake.penpot.currentPage
       const screen = page.root.children.find((c) => c.name === 'Screen grid')
       const send = (type, payload) => dispatchClientQuery(type, { fromPanel: true, ...payload })
-      const { runId } = (await send(T.MOVE_BEGIN, { label: 'before' })).payload
+      const mains = [...screen.children].map((c) => c.id)
+      const { runId } = (await send(T.MOVE_BEGIN, { label: 'before', units: mains.map((id) => ({ id, homeId })) })).payload
       fake.calls.length = 0
       const outs = []
-      const mains = [...screen.children].map((c) => c.id)
       for (const id of mains) {
         const state = (await send(T.READ_DS, { part: 'units', ids: [id], homeIds: [], from: 0 })).payload.units[0]
         outs.push((await send(T.MOVE_UNIT, { runId, target: { id, type: 'layer' }, expects: { ...state, homeId, mates: [] } })).payload)
@@ -105,7 +105,7 @@ describe('SRS-25 LOG-5: the log changes nothing', () => {
       later.forEach((f) => f())
       const boxes = []
       for (const p of (await probe({ op: 'pages' })).pages) boxes.push((await probe({ op: 'ds-measure', pageId: p.id })).boxes)
-      const record = fake.penpot.currentFile.getSharedPluginData('penpot-ai-wizard', 'ds.move')
+      const record = JSON.parse(fake.penpot.currentFile.getSharedPluginData('penpot-ai-wizard', 'ds.move')).units // without the ids of time
       const logs = fake.messages.filter((m) => m.type === 'E2E_MOVE_LOG').length
       return { logs, rest: { calls: fake.calls, outs, boxes, record, open: fake.penpot.currentPage.id === pageId } }
     }
