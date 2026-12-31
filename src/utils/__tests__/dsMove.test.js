@@ -103,7 +103,7 @@ describe('SRS-25 FR-5.1 the plan of a move', () => {
 describe('SRS-25 the run', () => {
   const planned = (p = plan([unit('a'), unit('b'), unit('c')])) => runReducer(runReducer(INITIAL_MOVE, { type: 'reading' }), { type: 'planned', plan: p })
   const go = (s, ...events) => events.reduce((state_, e) => runReducer(state_, typeof e === 'string' ? { type: e } : e), s)
-  const running = () => go(planned(), 'approve', { type: 'begin-ok', version: {} })
+  const running = () => go(planned(), 'approve', { type: 'begin-ok', version: {}, planId: 'plan-1' })
 
   it('AC-13 (FR-5.15): each moment has its text, with the counts', () => {
     const start = running()
@@ -111,7 +111,7 @@ describe('SRS-25 the run', () => {
     expect(resultText(go(start, 'unit-fixed', 'unit-fixed', 'unit-fixed', 'end'))).toBe(
       '3 components moved. All copies in this file are still linked. A version from before the move is saved.')
     const linked = plan([unit('a'), unit('b'), unit('c')], { linksTo: ['c'] })
-    expect(resultText(go(planned(linked), 'approve', { type: 'begin-ok' }, 'unit-fixed', 'unit-skipped', 'end'))).toBe(
+    expect(resultText(go(planned(linked), 'approve', { type: 'begin-ok', planId: 'plan-1' }, 'unit-fixed', 'unit-skipped', 'end'))).toBe(
       '1 of 3 moved. 1 changed since the plan and was skipped. 1 has prototype links and was left in place.')
     expect(resultText(go(start, 'unit-fixed', name, 'unit-failed'))).toBe(
       'Stopped at Button / a. Penpot did not apply the move, so it is back where it was. 1 of 3 moved.')

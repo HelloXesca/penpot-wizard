@@ -6,10 +6,12 @@ import { beginTurn, resetTurnState } from '../api10/turnState.js'
 import { resetTouched } from '../api10/touched.js'
 import { setWriteNotifier } from '../projectAssets.js'
 import { resetMove, moveRunning } from '../moveHandlers.js'
+import { enterOuterUndo, resetOuterUndo } from '../api10/undoDepth.js'
+import { copiesOf } from '../dsReads.js'
 import { moveFile } from './moveFixtures.js'
 
 beforeEach(() => { resetMove(); resetTurnState(); resetTouched() })
-afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks(); setWriteNotifier(() => {}) })
+afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks(); setWriteNotifier(() => {}); resetOuterUndo() })
 
 const send = async (type, payload = {}) => dispatchClientQuery(type, { fromPanel: true, ...payload })
 const begin = (over) => send(T.MOVE_BEGIN, { label: 'Before moving the design system', ...over })
@@ -33,7 +35,7 @@ describe('SRS-25 the run in the plugin', () => {
     const r = await begin()
     expect(r.payload.version.label).toBe('Before moving the design system')
     expect(s.f.versionsRaw.map((v) => v.label)).toContain('Before moving the design system')
-    expect((await move(s, r.payload.runId)).payload.status).toBe('fixed')
+    expect((await move(s, r.payload.runId)).payload.fixed).toEqual([s.unit])
     expect(s.f.calls.indexOf('file.saveVersion')).toBeLessThan(s.f.calls.indexOf('component.instance'))
   })
 
@@ -85,7 +87,7 @@ describe('SRS-25 the run in the plugin', () => {
     // Finish the move names the component of the record
     expect((await begin({ finish: s.component.id })).payload.runId).toBeTruthy()
     const r = await send(T.READ_DS, { part: 'record' })
-    expect(r.payload).toMatchObject({ record: { c: s.component.id }, session: 's-me', unit: { id: s.unit }, copy: null })
+    expect(r.payload).toMatchObject({ record: { c: s.component.id }, session: 's-me', copy: null })
   })
 
   it('AC-13: Remove the copy leaves the main in its screen and no copy', async () => {
@@ -95,7 +97,7 @@ describe('SRS-25 the run in the plugin', () => {
     setRecord(s, { copy: copy.id })
     expect((await send(T.READ_DS, { part: 'record' })).payload.copy).toEqual({ id: copy.id, pageId: s.p1.id })
     const r = await send(T.MOVE_BACK, { unitId: s.unit, copyId: copy.id })
-    expect(r.payload).toMatchObject({ removed: true, inHome: false })
+    expect(r.payload).toMatchObject({ removed: true })
     expect(s.kids(s.screenId)).toEqual([s.unit])
     expect(s.record()).toBeNull()
   })
@@ -106,8 +108,8 @@ describe('SRS-25 the run in the plugin', () => {
     s.shape(s.screenId).appendChild(copy)
     s.shape(s.home).appendChild(s.shape(s.unit))
     setRecord(s, { copy: copy.id })
-    const r = await send(T.MOVE_BACK, { unitId: s.unit, copyId: copy.id, homeId: s.home })
-    expect(r.payload).toMatchObject({ removed: false, inHome: true })
+    const r = await send(T.MOVE_BACK, { unitId: s.unit, copyId: copy.id })
+    expect(r.payload).toMatchObject({ removed: false })
     expect(s.kids(s.screenId)).toEqual([copy.id])
     expect(s.record()).toBeNull()
   })
@@ -147,4 +149,67 @@ describe('SRS-25 the run in the plugin', () => {
     expect(moveRunning()).toBe(false)
     expect((await move(s, runId)).payload.reason).toBe('gone')
   })
+
+  it('AC-13 (FR-5.9): nothing starts while a script run or a session holds an undo block', async () => {
+    scene()
+    enterOuterUndo()
+    expect((await begin()).payload.reason).toBe('script')
+  })
+
+  it('AC-13 (FR-5.8): the home board is made only for the open run, and never during a turn', async () => {
+    const s = scene()
+    const make = (runId) => send(T.MOVE_BOARD, { runId, pageId: s.p1.id, params: { name: 'COMPONENTS' } })
+    const boards = () => s.f.penpot.currentPage.findShapes({ name: 'COMPONENTS' }).length
+    expect((await make('none')).payload.reason).toBe('gone')
+    const { payload: { runId } } = await begin()
+    beginTurn({ label: 'hi', turnId: 't' })
+    expect((await make(runId)).payload.reason).toBe('turn')
+    expect(boards()).toBe(1)
+    resetTurnState()
+    expect((await make(runId)).success).toBe(true)
+    expect(boards()).toBe(2)
+  })
+
+  it('AC-13: while a unit is in flight a MOVE_BACK that only clears the record is refused', async () => {
+    const s = scene()
+    const { payload: { runId } } = await begin()
+    let answer
+    s.f.penpot.waitForLayoutUpdate = async () => {
+      answer ??= await send(T.MOVE_BACK, {})
+      expect(s.record()).not.toBeNull()
+    }
+    await move(s, runId)
+    expect(answer.payload.reason).toBe('busy')
+  })
+
+  it('AC-13: MOVE_BACK removes the copy inside its undo block and waits for the layout there', async () => {
+    const s = scene()
+    const copy = s.component.instance()
+    s.shape(s.screenId).appendChild(copy)
+    let open
+    s.f.penpot.waitForLayoutUpdate = async () => { open = s.f.history.open }
+    await send(T.MOVE_BACK, { unitId: s.unit, copyId: copy.id })
+    expect([open, s.f.history.open]).toEqual([1, 0])
+  })
+
+  it('AC-13 (FR-5.16): Remove the copy says when the copy was put elsewhere, and keeps the record', async () => {
+    const s = scene()
+    const copy = s.component.instance()
+    s.shape(s.board('Other')).appendChild(copy)
+    setRecord(s, { copy: copy.id })
+    const r = await send(T.MOVE_BACK, { unitId: s.unit, copyId: copy.id, remove: true })
+    expect(r.payload.reason).toBe('moved')
+    expect(s.shape(copy.id)).toBeTruthy()
+    expect(s.record()).not.toBeNull()
+  })
+
+  it('AC-13: MOVE_END leaves a newer read of the copies alone', async () => {
+    const s = scene()
+    const { payload: { runId } } = await begin()
+    const other = s.component.instance()
+    await send(T.READ_DS, { part: 'copies', start: true, workMs: 1000 })
+    await send(T.MOVE_END, { runId })
+    expect(copiesOf(s.component.id).map((c) => c.id)).toEqual([other.id])
+  })
 })
+

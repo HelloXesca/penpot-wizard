@@ -81,6 +81,6 @@ describe('SRS-25 move messages', () => {
   it('AC-11 (FR-5.4): no tool sends MOVE_BEGIN, MOVE_UNIT, MOVE_BACK or MOVE_END', () => {
     const sources = import.meta.glob(['../tools/*.js', '../../stores/dsToolHooks.js'], { query: '?raw', import: 'default', eager: true })
     expect(Object.keys(sources).length).toBeGreaterThan(5)
-    for (const [file, text] of Object.entries(sources)) expect(text, file).not.toMatch(/MOVE_(BEGIN|UNIT|BACK|END)/)
+    for (const [file, text] of Object.entries(sources)) expect(text, file).not.toMatch(/MOVE_(BEGIN|BOARD|UNIT|BACK|END)/)
   })
 })

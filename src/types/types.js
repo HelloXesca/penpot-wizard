@@ -93,6 +93,7 @@ export const ClientQueryType = {
   READ_DS: 'READ_DS',
   SAVE_DS_HOME: 'SAVE_DS_HOME',
   MOVE_BEGIN: 'MOVE_BEGIN', // SRS-25 FR-5: the panel's run of a move, never a tool
+  MOVE_BOARD: 'MOVE_BOARD',
   MOVE_UNIT: 'MOVE_UNIT',
   MOVE_BACK: 'MOVE_BACK',
   MOVE_END: 'MOVE_END',

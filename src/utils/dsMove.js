@@ -71,7 +71,8 @@ export function buildPlan({ id, home, units, states, counts = {}, linksTo = [], 
 
 export const chosen = (plan) => (plan?.units ?? []).filter((u) => u.on);
 
-export const toggleUnit = (plan, id) => ({ ...plan, units: plan.units.map((u) => (u.id === id ? { ...u, on: !u.on } : u)) });
+// another choice of units is another plan: an approval of the old one does not hold for it
+export const toggleUnit = (plan, id) => ({ ...plan, id: `${plan.id}*`, units: plan.units.map((u) => (u.id === id ? { ...u, on: !u.on } : u)) });
 
 export const leftText = (why) => T.left[why] ?? '';
 
@@ -130,7 +131,7 @@ export function runReducer(s, event) {
     case 'approve':
       return s.state === 'planned' && chosen(s.plan).length ? { ...s, state: 'approved', approvedId: s.plan.id, notice: null } : s;
     case 'begin-ok':
-      if (s.state !== 'approved' || s.approvedId !== s.plan.id) return s;
+      if (s.state !== 'approved' || s.approvedId !== s.plan.id || event.planId !== s.plan.id) return s;
       return {
         ...s,
         state: 'running',
@@ -157,7 +158,7 @@ export function runReducer(s, event) {
         ? { ...s, state: 'failed', approvedId: null, progress: null, run: { ...s.run, stuck: event.type === 'unit-stuck' } }
         : s;
     case 'rollback':
-      return inRun(s) || s.state === 'done'
+      return counts(s) || s.state === 'done'
         ? { ...s, state: 'failed', approvedId: null, progress: null, run: { ...s.run, moved: Math.max(0, s.run.moved - 1), name: event.name, stuck: false, rollback: true } }
         : s;
     case 'stop':

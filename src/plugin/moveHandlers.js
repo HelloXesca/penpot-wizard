@@ -2,9 +2,11 @@
 // Only the panel sends these, after the user's click. MOVE_BEGIN saves a version and gives the id that MOVE_UNIT needs.
 import { ClientQueryType as T } from '../types/types';
 import { fail, findShapeAnywhere, ok, pp } from './api10/common';
+import { outerUndoOpen } from './api10/undoDepth';
 import { handleSaveVersion } from './api10/versions';
 import { runCheckedWrites } from './checkedWrite';
-import { forgetCopies, readRecord } from './dsReads';
+import { handleDrawShape } from './drawHandlers/shapeHandlers';
+import { readRecord } from './dsReads';
 import { fixRunning, setMoveProbe } from './fixHandlers';
 import { waitForLayout } from './layoutWait';
 import { clearRecord, errorKeys, isCopyIn, moveUnit } from './moveKind';
@@ -12,15 +14,18 @@ import { clearRecord, errorKeys, isCopyIn, moveUnit } from './moveKind';
 const OTHER_MS = 120000; // FR-5.16, a placeholder
 const QUIET_MS = 30000; // a panel that died must not hold the fixes for ever; no timer, a time stamp
 let run = null; // { id, errors, at }
+let inFlight = false; // a unit is between its write and its check
 
 export const moveRunning = () => !!run && Date.now() - run.at < QUIET_MS;
 export const resetMove = () => {
   run = null;
+  inFlight = false;
 };
 setMoveProbe(moveRunning);
 
 const refuse = (reason) => fail(reason, { reason });
-const busy = (ctx) => (ctx.turn().active && 'turn') || (fixRunning() && 'fix') || null;
+// a script run or an open session would put the move into its own undo step
+const busy = (ctx) => (ctx.turn().active && 'turn') || (fixRunning() && 'fix') || (outerUndoOpen() && 'script') || null;
 
 async function begin({ label, finish }, ctx) {
   const why = busy(ctx) || (moveRunning() && 'busy');
@@ -43,6 +48,14 @@ async function begin({ label, finish }, ctx) {
   }
 }
 
+// D-5.3-5: the home board that does not exist yet, with the id of the run as every write of it
+function board({ runId, params }, ctx) {
+  const why = busy(ctx) || (run?.id !== runId && 'gone');
+  if (why) return refuse(why);
+  run.at = Date.now();
+  return handleDrawShape({ shapeType: 'board', params });
+}
+
 async function unit({ runId, target, expects }, ctx) {
   const why = busy(ctx) || (run?.id !== runId && 'gone');
   if (why) return refuse(why);
@@ -55,23 +68,29 @@ async function unit({ runId, target, expects }, ctx) {
   const chosen = Array.from(penpot.selection ?? [], (s) => s.id);
   const args = { errors: mine.errors };
   const guard = () => (ctx.turn().active && 'turn') || (penpot.currentPage.id !== pageId && 'page') || null;
-  const out = await runCheckedWrites(penpot, moveUnit, { targets: [target], expects: [expects], args },
-    { wait: () => waitForLayout(2000), guard });
+  let out;
+  inFlight = true;
+  try {
+    out = await runCheckedWrites(penpot, moveUnit, { targets: [target], expects: [expects], args },
+      { wait: () => waitForLayout(2000), guard });
+  } finally {
+    inFlight = false;
+  }
   mine.at = Date.now();
   try {
     if (args.copyId && penpot.currentPage.id === pageId) penpot.selection = chosen.map((id) => penpot.currentPage.getShapeById(id)).filter(Boolean);
   } catch {
     // the unit is moved; only the selection is another
   }
-  const status = (out.fixed.length && 'fixed') || (out.unknown && 'stuck') || (out.skipped.length && 'skipped') || 'failed';
-  return ok('Move', { status, copyId: args.copyId ?? null, why: out.why?.[target.id], reason: out.reason });
+  return ok('Move', { ...out, copyId: args.copyId ?? null });
 }
 
 /**
  * Takes away the copy that stands beside its main, so that the main stays where it is, and clears the record. A main
- * that has left has no copy beside it: only the record is cleared. Used by Remove the copy and after a rollback.
+ * that has left has no copy beside it: only the record is cleared. `remove` is the user's Remove the copy, which says
+ * so when the copy is elsewhere. Also used after a rollback.
  */
-function back({ unitId, copyId, homeId }, ctx) {
+async function back({ unitId, copyId, remove }, ctx) {
   const why = busy(ctx);
   if (why) return refuse(why);
   const main = unitId ? findShapeAnywhere(unitId)?.shape : null;
@@ -83,22 +102,24 @@ function back({ unitId, copyId, homeId }, ctx) {
     if (copy.page.id !== pp().currentPage.id) return refuse('page');
     copy.shape.remove();
     if (findShapeAnywhere(copyId)) return refuse('stays');
-  }
+  } else if (remove && copy) return refuse('moved');
+  // the record of a unit in flight is that unit's own
+  else if (inFlight) return refuse('busy');
   const record = readRecord();
   if (record && (!main || record.c === componentId)) clearRecord(pp());
-  return ok('Move', { removed: half, inHome: !!main && main.parent.id === homeId });
+  if (half) await waitForLayout(2000);
+  return ok('Move', { removed: half });
 }
 
+// the copies of the plan stay until the next read: it may already run
 function end({ runId }) {
-  if (run?.id === runId) {
-    run = null;
-    forgetCopies();
-  }
+  if (run?.id === runId) run = null;
   return ok('Move', {});
 }
 
 export const moveHandlers = {
   [T.MOVE_BEGIN]: { run: begin, gate: {} },
+  [T.MOVE_BOARD]: { run: board, gate: { pageWrite: true, undo: true } },
   [T.MOVE_UNIT]: { run: unit, gate: { undo: true } },
   [T.MOVE_BACK]: { run: back, gate: { undo: true } },
   [T.MOVE_END]: { run: end, gate: {} },

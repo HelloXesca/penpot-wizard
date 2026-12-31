@@ -438,12 +438,46 @@ describe('READ_DS units and copies (SRS-25 part 3)', () => {
     expect(second.done).toBe(false)
   })
 
+  it('NFR-1: units are read in steps, the boxes with the first', async () => {
+    const s = setup()
+    const screen = s.on(s.p1.id, 'board', 'Checkout')
+    const ids = ['A', 'B', 'C'].map((n) => mainIn(s, screen, n))
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 10))
+    const first = await unitsOfIds(s, ids, { homeIds: [screen], workMs: 0 })
+    expect(first).toMatchObject({ next: 1, units: [{ name: 'A' }], home: [{ id: screen }] })
+    const second = await unitsOfIds(s, ids, { homeIds: [screen], from: first.next, workMs: 1000 })
+    expect(second).toMatchObject({ next: null, units: [{ name: 'B' }, { name: 'C' }], home: [] })
+  })
+
+  it('NFR-1: the counts of the copies come once, with the last step', async () => {
+    const s = setup()
+    for (let i = 0; i < 3; i += 1) s.on(s.p1.id, 'rect', `r${i}`)
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 10))
+    const first = await s.read({ part: 'copies', start: true, workMs: 0 })
+    expect(first.done).toBe(false)
+    expect(first).not.toHaveProperty('counts')
+    expect(await s.read({ part: 'copies', workMs: 1000 })).toMatchObject({ done: true, counts: {}, linksTo: [], flows: [] })
+  })
+
+  it('AC-11 (FR-5.2): a variant set that is alone in a group is left, with its reason', async () => {
+    const s = setup()
+    const screen = s.on(s.p1.id, 'board', 'Checkout')
+    const set = s.f.penpot.createVariantFromComponents(['Chip / A', 'Chip / B'].map((n) => s.view(mainIn(s, screen, n))))
+    const group = s.inside(screen, 'group', 'Wrap')
+    s.view(group).appendChild(s.view(set.id))
+    expect((await unitsOfIds(s, [set.id])).units[0].why).toBe('alone')
+    s.view(group).appendChild(s.view(s.inside(screen, 'rect', 'bg')))
+    expect((await unitsOfIds(s, [set.id])).units[0].why).toBeNull()
+  })
+
   it('AC-11: the reads write nothing', async () => {
     const s = setup()
     const screen = s.on(s.p1.id, 'board', 'Checkout')
     const main = mainIn(s, screen, 'Free')
     const before = s.f.calls.length
-    await unitsOfIds(s, [main], { homeIds: [screen], pageId: s.p1.id })
+    await unitsOfIds(s, [main], { homeIds: [screen] })
     await copiesAll(s, [main])
     expect(s.f.calls.slice(before)).toEqual([])
     expect(s.f.history.begun).toBe(0)
@@ -457,11 +491,10 @@ describe('READ_DS units and copies (SRS-25 part 3)', () => {
     s.f.record(inGrid).layoutCell = { row: 1, column: 2, rowSpan: 1, columnSpan: 1 }
     const loose = s.on(s.p1.id, 'board', 'Loose')
     s.component(loose)
-    const r = await unitsOfIds(s, [inGrid, loose, 'nothing'], { homeIds: [screen], pageId: s.p1.id })
+    const r = await unitsOfIds(s, [inGrid, loose, 'nothing'], { homeIds: [screen] })
     expect(r.units).toHaveLength(2)
     expect(r.units[0]).toMatchObject({ parent: 'grid', cell: { row: 1, column: 2 }, kind: 'plain', top: screen, topName: 'Grid screen' })
     expect(r.units[1]).toMatchObject({ parent: 'none', cell: null, kind: 'loose', top: null })
     expect(r.home).toEqual([{ id: screen, layout: 'grid', box: { x: 0, y: 0, width: 100, height: 100 } }])
-    expect(r.page).toEqual({ minX: 0, minY: 0 })
   })
 })

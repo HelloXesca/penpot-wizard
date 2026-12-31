@@ -1,11 +1,12 @@
 // SRS-25 FR-1: what the panel needs to say where the components belong. Reads only, and nothing is decided
 // here but what kind each child is: the rule of §4 runs in the panel. The components are read in short steps
 // that the panel asks for, so the plugin needs no timer.
-import { connectedLibraries, errorText, fail, findShapeAnywhere, ok, pageById, pagesOf, pp } from './api10/common';
+import { connectedLibraries, errorText, fail, findShapeAnywhere, ok, pagesOf, pp } from './api10/common';
 import { allComponents } from './api10/components';
 import { handleGetTokensSets } from './drawHandlers/tokenHandlers';
 import { readHead, readLibraryParts } from './projectAssets';
 import { DS_HOME_KEY, DS_MOVE_KEY, SKILLS_NAMESPACE } from './skillHandlers';
+import { layers } from './utils';
 
 const MAX_PAGES = 100;
 const MAX_BOARDS = 200;
@@ -125,7 +126,6 @@ function where({ id }) {
 }
 
 // ---------- SRS-25 FR-5: what a move needs ----------
-const layers = (s) => [s, ...Array.from(s.children ?? []).flatMap(layers)];
 export const cellOf = ({ row, column, rowSpan, columnSpan }) => ({ row, column, rowSpan, columnSpan });
 
 /** FR-5.2: why a unit is left where it is, or null. */
@@ -170,7 +170,8 @@ export function unitState(unit, pageId) {
     kind: set ? 'set' : loose ? 'loose' : 'plain',
     parent: parent.flex ? 'flex' : parent.grid ? 'grid' : 'none',
     cell: parent.grid && unit.layoutCell?.row ? cellOf(unit.layoutCell) : null,
-    why: whyLeft(unit),
+    // Penpot may delete a group that its only child leaves, and a set leaves no copy
+    why: whyLeft(unit) || (set && parent.type === 'group' && parent.children.length === 1 ? 'alone' : null),
   };
 }
 
@@ -183,14 +184,19 @@ const stateOf = (id) => {
   }
 };
 
-// the panel asks for 50 at most
-function units({ ids = [], homeIds = [], pageId }) {
-  const home = homeIds.map((id) => findShapeAnywhere(id)?.shape).filter(Boolean).map((s) => ({
+// in steps (NFR-1): the panel asks again from `next`. The boxes of `homeIds` come with the first
+function units({ ids = [], homeIds = [], from = 0, workMs = 12 }) {
+  const end = Date.now() + workMs;
+  const states = [];
+  let next = from;
+  while (next < ids.length && (next === from || Date.now() < end)) {
+    const state = stateOf(ids[next++]);
+    if (state) states.push(state);
+  }
+  const home = (from ? [] : homeIds).map((id) => findShapeAnywhere(id)?.shape).filter(Boolean).map((s) => ({
     id: s.id, layout: s.flex ? 'flex' : s.grid ? 'grid' : 'none', box: { x: s.x, y: s.y, width: s.width, height: s.height },
   }));
-  const top = Array.from(pageById(pageId)?.root.children ?? []);
-  const min = (key) => (top.length ? Math.min(...top.map((s) => s[key])) : 0);
-  return ok('', { units: ids.map(stateOf).filter(Boolean), home, page: { minX: min('x'), minY: min('y') } });
+  return ok('', { units: states, home, next: next < ids.length ? next : null });
 }
 
 // every layer of every page, in steps (FR-5.1: no limit of layers); the copies stay here, the panel gets counts
@@ -266,18 +272,17 @@ function readCopies({ start, units: ids = [], workMs = 12 }) {
     }
   }
   const done = !failed && scan.at >= pages.length;
-  const at = Math.min(scan.at, pages.length - 1);
-  const out = {
-    counts: Object.fromEntries([...copies].map(([id, list]) => [id, list.length])),
-    linksTo: [...scan.linksTo],
-    flows: [...scan.flows],
-    page: { index: at + 1, of: pages.length, name: pages[at].name },
-    layers: scan.layers,
-    done,
-    ...(failed ? { failed } : {}),
-  };
-  if (failed) forgetCopies();
-  else if (done) scan = null;
+  // the counts and the names go once, at the end
+  const out = { page: { index: Math.min(scan.at + 1, pages.length), of: pages.length }, layers: scan.layers, done };
+  if (failed) {
+    out.failed = failed;
+    forgetCopies();
+  } else if (done) {
+    out.counts = Object.fromEntries([...copies].map(([id, list]) => [id, list.length]));
+    out.linksTo = [...scan.linksTo];
+    out.flows = [...scan.flows];
+    scan = null;
+  }
   return ok('', out);
 }
 
@@ -291,21 +296,15 @@ export function readRecord() {
   }
 }
 
-// with what the file holds now: the main of the component and the copy, never what the record says of them
+// the copy as the file holds it now, never as the record says; the panel finds the main and judges (FR-5.16)
 function record() {
   const stored = readRecord();
-  const session = pp().currentUser?.sessionId ?? null;
-  if (!stored) return ok('', { record: null, session });
-  const component = pp().library.local.components.find((c) => c.id === stored.c);
-  const found = stored.copy && findShapeAnywhere(stored.copy);
-  const copy = found && found.shape.component?.()?.id === stored.c ? { id: stored.copy, pageId: found.page.id } : null;
-  let unit = null;
-  try {
-    unit = component ? stateOf(component.mainInstance().id) : null;
-  } catch {
-    // no main: nothing to move
-  }
-  return ok('', { record: stored, session, unit, copy });
+  const found = stored?.copy && findShapeAnywhere(stored.copy);
+  return ok('', {
+    record: stored,
+    session: pp().currentUser?.sessionId ?? null,
+    copy: found && found.shape.component?.()?.id === stored.c ? { id: stored.copy, pageId: found.page.id } : null,
+  });
 }
 
 // what the audit needs beyond the names (FR-6.2): variant errors, the fields of the text styles, the libraries
