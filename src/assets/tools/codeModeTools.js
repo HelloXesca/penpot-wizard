@@ -97,9 +97,9 @@ export function createCodeModeTools(agentCtx = {}) {
       const allIds = scriptableTools.map((t) => t.id);
       const { names, group } = input || {};
       if (!(Array.isArray(names) && names.length) && !group) {
-        return { success: true, message: 'API index', payload: { index: buildApiIndex(tools, { allIds }) } };
+        return { success: true, message: 'API index', payload: { index: buildApiIndex(tools, { allIds, ui }) } };
       }
-      const { text, unknown } = describeApi(tools, { names, group, allIds });
+      const { text, unknown } = describeApi(tools, { names, group, allIds, ui });
       return {
         success: unknown.length === 0 || text.length > 0,
         message: unknown.length ? `Unknown or out-of-scope: ${unknown.join(', ')}` : 'API signatures',

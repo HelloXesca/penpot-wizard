@@ -149,6 +149,7 @@ export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
       surface: config.surface,
       engine: config.engine,
       tools: selectApiTools(config),
+      ui: getsUi(agent),
     });
   }
   // SRS-23 FR-2.7: only while project search is on.

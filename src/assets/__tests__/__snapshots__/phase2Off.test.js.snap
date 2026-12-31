@@ -1,0 +1,15 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`SRS-34 AC-9: phase 2 switched off leaves every agent as before > SRS-34 AC-9: instructions and tools of every built-in agent are unchanged 1`] = `
+{
+  "component-builder": "206801a93ab56f2a",
+  "designer": "6deb39097788db43",
+  "drawer": "21eb11626b4e5b93",
+  "illustrator": "9bfbb817a3357047",
+  "modifier": "51ca3492dac84bbc",
+  "penpot-wizard": "5fb3f22050afe7b1",
+  "planner": "4f9b938c7af0983a",
+  "prototyper": "76bade6a1bcf1cb9",
+  "web-projects-director": "dd7d6348e3602a6e",
+}
+`;

@@ -47,3 +47,16 @@ describe('SRS-10 FR-1.8: raw script rules for tokens and library colours', () =>
     expect(p).toContain('use api.createLibraryColors')
   })
 })
+
+describe('SRS-34 FR-5.5: the ui helpers in the prompt', () => {
+  it('SRS-34 AC-9: the ui text is only in the prompt of an agent on the list, after the api list', () => {
+    const off = buildCodeModePrompt({})
+    const on = buildCodeModePrompt({ ui: true })
+    expect(off).not.toContain('<ui_helpers>')
+    expect(on).toContain('<ui_helpers>')
+    expect(on.indexOf('<ui_helpers>')).toBeGreaterThan(on.indexOf('</api_functions>'))
+    expect(buildCodeModePrompt({ surface: 'penpot', ui: true })).not.toContain('<ui_helpers>')
+    expect(estimatePromptTokens(on)).toBeLessThan(3200)
+    process.stdout.write(`\nprompt tokens: ${estimatePromptTokens(off)} without ui, ${estimatePromptTokens(on)} with ui\n`)
+  })
+})
