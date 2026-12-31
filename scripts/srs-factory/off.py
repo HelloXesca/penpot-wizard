@@ -4,6 +4,7 @@ import json, os
 from paths import PROGRESS, STATE
 
 SHOTS = os.path.join(STATE, 'shots')
+DONE, OFF = ('merged', 'done'), ('switched-off', 'left-out')
 
 
 def read(name):
@@ -14,16 +15,21 @@ def read(name):
         return {}
 
 
+def every():
+    with open(PROGRESS, encoding='utf-8') as f:
+        return json.load(f)['parts']
+
+
 def parts(texts, *statuses):
     """Every part with one of these statuses, also when nobody has written a text for it yet."""
-    with open(PROGRESS, encoding='utf-8') as f:
-        found = json.load(f)['parts']
+    found = every()
     keys = ('id', 'name', 'status', 'note', 'pr', 'repair')
     return [{**texts.get(p['id'], {}), **{k: p.get(k) for k in keys}} for p in found if p['status'] in statuses]
 
 
 def collect():
-    return parts(read('off.json'), 'switched-off', 'left-out')
+    by = {p['id']: p for p in every()}
+    return [{**p, 'result': result(by[p['id']], by)} for p in parts(read('off.json'), *OFF)]
 
 
 def finished():
@@ -31,7 +37,25 @@ def finished():
     return {'repo': d.get('repo'), 'groups': d.get('groups', []), 'parts': parts(d.get('parts', {}), 'merged', 'done')}
 
 
-DONE, OFF = ('merged', 'done'), ('switched-off', 'left-out')
+def result(p, by):
+    """How a finished part turned out, for the column "Result"; None while it is unfinished. A part that is off
+    counts as successful once its repair part is, through any chain of repairs. `by` is every part by id."""
+    if p['status'] in DONE:
+        return {'ok': True, 'label': 'Successful', 'note': ''}
+    if p['status'] not in OFF:
+        return None
+    seen, repair = {p['id']}, p.get('repair')
+    r = by.get(repair)
+    while r and r['status'] in OFF and r['id'] not in seen:
+        seen.add(r['id'])
+        r = by.get(r.get('repair'))
+    if r and r['status'] in DONE:
+        return {'ok': True, 'label': f"Repaired in {r['id']}", 'note': ''}
+    if r and r['status'] not in OFF:
+        note = f"Repair in {r['id']}"
+    else:
+        note = f'Repair {repair} is not working either' if repair in by else ''
+    return {'ok': False, 'label': 'Not working', 'note': note}
 
 
 def missing():
