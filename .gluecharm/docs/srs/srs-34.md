@@ -183,7 +183,7 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 
 ### FR-3: Page summary
 
-- **FR-3.1** A message to an agent on the page summary list carries a `<penpot-page>` block, so that the agent does not have to inspect the page first. The list holds the Drawer only (D-15). This also applies when the Drawer works as a sub-agent, with a new summary each time. All other agents get no block, and their prompts say nothing about it.
+- **FR-3.1** A message to an agent on the page summary list carries a `<penpot-page>` block, so that the agent does not have to inspect the page first. The list holds the Drawer only (D-15). This also applies when the Drawer works as a sub-agent, with a new summary each time. All other agents get no block, and the prompts of the other built-in agents say nothing about it.
 - **FR-3.2** Content: page name and id; up to 20 top-level boards with name, id, position and size, and how many more there are; the free place for a new board; up to 10 active token sets by name.
 - **FR-3.3** The free place is 200 px to the right of everything at the top level of the page, at the height of the highest top-level board (of the highest shape when there is no board). On an empty page it is 0, 0.
 - **FR-3.4** Names are data. They are cleaned like the names in the selection block (SRS-12 FR-5.2), and the common instructions of the agents on the list say so.
@@ -472,7 +472,7 @@ Also an estimate:
 | D-12 | No decision model runs a whole task step by step |
 | D-13 | Fast edits uses the decision model chosen in Models (SRS-20 FR-9.3), Luna or Jev, each with its own limits |
 | D-14 | **To decide:** 4 or 5 Drawers at a time (FR-8.3), and 8 or more screens per call (FR-8.1). As written, ten screens need two calls |
-| D-15 | **Taken by the agents, to confirm.** The page summary (FR-3) is sent to the Drawer only, by the rule of NFR-6 and D-7. Drawer: first shape 12.8 s with it, 20.5 s without. Modifier: no step saved, and 3 of 6 results had a serious fault with it against 0 of 6 without. The other agents were not measured. To undo or widen it: the list in `src/utils/pageSummary.js` |
+| D-15 | **Taken by the agents, to confirm.** The page summary (FR-3) is sent to the Drawer only, by the rule of NFR-6 and D-7. Drawer: first shape 12.8 s with it, 20.5 s without. Modifier: no step saved, and 3 of 6 results had a serious fault with it against 0 of 6 without. The runs are few: the ranges of the Drawer only just miss each other (13.0 s against 13.6 s; 5 and 3 runs), and the faults of the Modifier may be chance. The other agents were not measured; the director, which draws prompt B itself, gets no summary either. To undo or widen it: the list in `src/utils/pageSummary.js` |
 
 ### 6.2 Experiments
 
