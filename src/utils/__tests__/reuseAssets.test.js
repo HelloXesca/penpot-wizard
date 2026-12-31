@@ -1,6 +1,6 @@
 // SRS-26 part 3, step 2: what R-1 compares with and what was compared.
 import { describe, it, expect } from 'vitest'
-import { reuseAssets, reuseEmptyText, notComparedText, comparedText } from '../reuseAssets'
+import { reuseAssets, reuseEmptyText, notComparedText, comparedText, componentsAgeText } from '../reuseAssets'
 import { WORDS } from '../../projectSearch/status'
 
 const colour = (id, name = id, extra = {}) => ({ id, name, path: '', color: '#D92D20', opacity: 1, ...extra })
@@ -79,5 +79,40 @@ describe('SRS-26 reuse assets', () => {
     expect(r.tokens).toMatchObject([{ type: 'token', id: 't', color: '#d92d20', libraryId: 'me' }])
     expect(r.comparison.complete).toBe(false)
     expect(notComparedText(r.comparison)).toBe('Not compared: Broken (could not be read).')
+  })
+})
+
+describe('SRS-26 what was compared of the components', () => {
+  const done = (over = {}) => ({ status: 'done', mains: [{ id: 'm' }], ...over })
+  const libs = (mains, i = index([source('a', 'Acme DS')])) => reuseAssets({ read: read(), index: i, mains })
+  const empty = (r) => reuseEmptyText(r.comparison, { hasAssets: true }).text
+
+  it('AC-10 (FR-4.6): while mains are read the library is "still being indexed" and the empty text says so', () => {
+    const r = libs({ me: done(), a: { status: 'reading', mains: [] } })
+    expect(empty(r)).toBe('Acme DS is still being indexed. Findings may be added.')
+    expect(libs({}).comparison.complete).toBe(false)
+    expect(libs({ me: done(), a: done() })).toMatchObject({ mains: [{ id: 'm' }, { id: 'm' }], comparison: { complete: true } })
+  })
+
+  it('AC-10 (U-1): a component without a main makes the comparison partial', () => {
+    expect(empty(libs({ me: done(), a: done({ noMain: 1 }) }))).toBe('No reuse findings in what was checked. Acme DS may be out of date.')
+    expect(empty(libs({ me: done(), a: done({ capped: true }) }))).toBe('No reuse findings in what was checked. Not compared: Acme DS (only the first 2,000 components).')
+    expect(empty(libs({ me: done(), a: { status: 'failed' } }))).toBe('No reuse findings in what was checked. Not compared: Acme DS (could not be read).')
+  })
+
+  it('AC-10: "No missed reuse found on this page." never while the mains of a library are missing', () => {
+    const states = [undefined, { status: 'reading' }, { status: 'failed' }, done({ noMain: 2 }), done({ capped: true }), done({ old: true })]
+    for (const a of states) for (const me of [done(), ...states]) {
+      if (a === undefined && me === undefined) continue
+      if (me?.status === 'done' && !me.noMain && !me.capped && !me.old && a?.status === 'done' && !a.noMain && !a.capped && !a.old) continue
+      expect(empty(libs({ me, a }))).not.toBe('No missed reuse found on this page.')
+    }
+  })
+
+  it('FR-1.10: "Components of Acme DS read 12 minutes ago"', () => {
+    const at = (m) => componentsAgeText({ name: 'Acme DS', readAt: 0 }, m * 60000)
+    expect(at(12)).toBe('Components of Acme DS read 12 minutes ago')
+    expect(at(1)).toBe('Components of Acme DS read 1 minute ago')
+    expect(at(0.5)).toBe('Components of Acme DS read just now')
   })
 })

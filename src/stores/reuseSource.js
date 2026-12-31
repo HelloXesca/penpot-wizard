@@ -25,6 +25,7 @@ export function indexForReuse() {
 // Check again, a fix that found its asset changed, or another file. A library connected meanwhile is seen then.
 let libraries = null;
 let generation = 0; // a read under way when the libraries were forgotten is of the old file
+export const keptLibraries = () => libraries ?? [];
 export const forgetLibraries = () => { libraries = null; generation += 1; };
 
 /** What the lint client needs to compare with: the index, or the libraries kept from a read, or a new read. */

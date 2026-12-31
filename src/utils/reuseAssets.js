@@ -5,6 +5,7 @@ import { sourceOrder } from '../projectSearch/tree';
 export const THIS_FILE = 'this file';
 const NOT_CONNECTED = 'not connected';
 const UNREAD = WORDS.commentsFailed; // "could not be read"
+export const CAPPED = 'only the first 2,000 components';
 
 const hexOf = (v) => {
   if (typeof v !== 'string') return null;
@@ -23,9 +24,10 @@ const colourAssets = (list, libraryId, libraryName, local) => (list ?? []).flatM
 /**
  * @param {{ read: object, index?: { usable: boolean, sources: object[], notConnected: object[] } | null }} input
  *   read: the lint payload (libraryColours, colourTokens, libraries, localLibraryId, scope, truncated)
- * @returns {{ colours: object[], tokens: object[], comparison: object }}
+ *   mains: the store's libraries (reuseMainsStore), when the components are compared too
+ * @returns {{ colours: object[], tokens: object[], mains: object[], comparison: object }}
  */
-export function reuseAssets({ read = {}, index = null }) {
+export function reuseAssets({ read = {}, index = null, mains = null }) {
   const localId = read.localLibraryId ?? '';
   const usable = index?.usable === true;
   const libraries = usable
@@ -48,9 +50,27 @@ export function reuseAssets({ read = {}, index = null }) {
   const tokens = (read.colourTokens ?? []).map((t) => ({
     type: 'token', id: t.id, libraryId: localId, libraryName: THIS_FILE, local: true, name: t.name, color: hexOf(t.value), opacity: 1,
   })).filter((t) => t.color);
+  const components = [];
+  if (mains) {
+    const not = (name, why) => {
+      if (!notCompared.some((n) => n.name === name && n.why === why)) notCompared.push({ name, why });
+    };
+    for (const lib of [{ id: localId, name: THIS_FILE }, ...ordered]) {
+      if (lib.state === UNREAD || lib.state === WORDS.indexing) continue; // said already
+      const state = mains[lib.id];
+      if (!state || state.status === 'reading') not(lib.name, WORDS.indexing);
+      else if (state.status === 'failed') not(lib.name, UNREAD);
+      else {
+        if (state.noMain || state.old) not(lib.name, WORDS.stale);
+        if (state.capped) not(lib.name, CAPPED);
+      }
+      components.push(...(state?.mains ?? []));
+    }
+  }
   const pagePartial = !!read.truncated;
   const complete = usable && !pagePartial && (read.scope?.kind ?? 'page') === 'page' && !notCompared.length;
-  return { colours, tokens, comparison: { compared, notCompared, pagePartial, complete, assets: colours.length + tokens.length } };
+  const assets = colours.length + tokens.length + components.length;
+  return { colours, tokens, mains: components, comparison: { compared, notCompared, pagePartial, complete, assets } };
 }
 
 const namesOf = (comparison, why) => comparison.notCompared.filter((n) => n.why === why).map((n) => n.name);
@@ -84,7 +104,7 @@ export function reuseEmptyText(comparison, { hasAssets = true } = {}) {
   if (indexing.length) return only(`${indexing.join(', ')} is still being indexed. Findings may be added.`);
   const stale = namesOf(comparison, WORDS.stale);
   if (stale.length) return only(`${CHECKED} ${stale.join(', ')} may be out of date.`, true);
-  const unread = listed(comparison, UNREAD);
+  const unread = [...listed(comparison, UNREAD), ...listed(comparison, CAPPED)];
   return only(unread.length ? `${CHECKED} Not compared: ${unread.join(', ')}.` : CHECKED);
 }
 
@@ -99,11 +119,18 @@ export function comparedText(comparison) {
 export function notComparedText(comparison) {
   if (!comparison || comparison.complete) return '';
   const out = [];
-  const missing = [...listed(comparison, NOT_CONNECTED), ...listed(comparison, UNREAD)];
+  const missing = [...listed(comparison, NOT_CONNECTED), ...listed(comparison, UNREAD), ...listed(comparison, CAPPED)];
   if (missing.length) out.push(`Not compared: ${missing.join(', ')}.`);
   const indexing = namesOf(comparison, WORDS.indexing);
   if (indexing.length) out.push(`${indexing.join(', ')} is ${WORDS.indexing}.`);
   const stale = namesOf(comparison, WORDS.stale);
   if (stale.length) out.push(`${stale.join(', ')} ${WORDS.stale}.`);
   return out.join(' ');
+}
+
+/** FR-1.10, without project search: how old the components of a library are. */
+export function componentsAgeText({ name, readAt }, now = Date.now()) {
+  const minutes = Math.floor((now - readAt) / 60000);
+  const age = minutes < 1 ? 'just now' : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`;
+  return `Components of ${name} read ${age}`;
 }

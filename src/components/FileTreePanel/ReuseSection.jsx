@@ -8,11 +8,12 @@ import { $reuseSectionOpen } from '@/stores/fileTreeStore'
 import { $guardrailsV2 } from '@/stores/settingsStore'
 import { retryIndex } from '@/stores/projectIndexStore'
 import { indexForReuse } from '@/stores/reuseSource'
+import { $reuseMains, readMains } from '@/stores/reuseMainsStore'
 import { isReuseRule } from '@/utils/beautyRulesInfo'
 import { GUARDRAIL_RULES } from '@/utils/guardrailRules'
 import { routeShow } from '@/utils/guardrailRouting'
 import { typeOn } from '@/utils/guardrailSettings'
-import { comparedText, reuseEmptyText, REUSE_TEXTS } from '@/utils/reuseAssets'
+import { comparedText, componentsAgeText, reuseEmptyText, REUSE_TEXTS } from '@/utils/reuseAssets'
 import { isStandaloneMode } from '@/utils/standaloneUtils'
 import { WORDS } from '@/projectSearch/status'
 import { countsText, PAGE, scopeText } from '@/assets/reviewTexts'
@@ -26,6 +27,7 @@ const wanted = (v2) => typeOn(v2, 'lint')
 /** FR-4.6: the libraries that may be out of date are read again, then the page is checked again. */
 function tryAgain() {
   for (const s of indexForReuse()?.sources ?? []) if (s.state === WORDS.stale) retryIndex(`lib:${s.id}`)
+  readMains({ force: true })
   checkAgain({ freshLibraries: true })
 }
 
@@ -37,6 +39,7 @@ function ReuseSection() {
   const v2 = useStore($guardrailsV2)
   const fix = useStore($fix)
   const chosen = useStore($reuseSectionOpen)
+  const mains = useStore($reuseMains)
   const headingId = useId()
   const warnings = view.warnings.filter((f) => isReuseRule(f.rule))
   const hints = view.hints.filter((f) => isReuseRule(f.rule))
@@ -59,6 +62,8 @@ function ReuseSection() {
   const check = () => {
     if (checking) return
     clearFixResult()
+    // FR-1.10: without the index only this reads the components again
+    if (!indexForReuse()) readMains({ force: true })
     checkAgain({ freshLibraries: true })
   }
   const checkButton = (
@@ -80,6 +85,9 @@ function ReuseSection() {
       {open && (
         <>
           {comparison && <p className={findingStyles.note}>{comparedText(comparison)}</p>}
+          {comparison && !indexForReuse() && Object.values(mains.libraries).filter((l) => l.status === 'done' && l.total).map((l) => (
+            <p key={l.id} className={findingStyles.note}>{componentsAgeText(l)}</p>
+          ))}
           <p className={findingStyles.note}>{REUSE_TEXTS.openPageOnly}</p>
           {result?.scope.kind === 'selection' && <p className={findingStyles.note}>{scopeText({ ...view.scope, hasResult: true })}</p>}
           {result && lint.old && <span className={findingStyles.tag}>Old result</span>}

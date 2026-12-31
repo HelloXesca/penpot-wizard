@@ -35,6 +35,7 @@ import { cleanLine, findingShapeIds } from '@/utils/beautySuggestions';
 import { PAGE } from '@/assets/reviewTexts';
 import { createBoardAnalyser } from '@/utils/boardAnalysis';
 import { forgetLibraries, reuseDeps, watchReuseIndex } from '@/stores/reuseSource';
+import { configureMains, mainsForReuse, readMains, resetMains } from '@/stores/reuseMainsStore';
 import { assetLabel, effectiveIgnored, groupIgnoreKey, ignoredGroupsOnPage } from '@/utils/reuseIgnore';
 
 export const BURST_MS = 800;
@@ -349,7 +350,7 @@ function sameFindings(a, b) {
 /** SRS-26: what R-1 compares with; what the user's group entries hide does not use up its limit (FR-4.5, FR-1.6). */
 function lintReuse({ readLibraries = true } = {}) {
   const deps = reuseDeps();
-  return { ...deps, needsLibraries: deps.needsLibraries && readLibraries, ignored: $beautyFile.get().ignored };
+  return { ...deps, needsLibraries: deps.needsLibraries && readLibraries, ignored: $beautyFile.get().ignored, mains: mainsForReuse(), startMains: (localId) => { readMains({ localId }); } };
 }
 
 function signatureOf(result) {
@@ -400,6 +401,9 @@ async function run() {
   updateLog(lastGood, current.result && sameFindings(current.result, result) ? current.result : result);
   lastGood = $beautyLint.get().result;
 }
+
+// SRS-26 FR-1.10: each library that was read is compared at once
+configureMains({ send: (type, payload) => sendFromPanel(type, payload), done: () => triggerLint(), isTurn: () => turnProbe() });
 
 /** SRS-26 FR-3: a message of a fix button, through the store's transport. */
 export const sendFromPanel = (type, payload) => transport(type, { ...payload, fromPanel: true }, { timeoutMs: FIX_TIMEOUT_MS });
@@ -468,6 +472,7 @@ function onWindowMessage(event) {
     if (payload?.event === 'contentrollback' || payload?.event === 'restore') { noteEdit(); triggerLint(); }
     else if (payload?.event === 'filechange') {
       forgetLibraries();
+      resetMains();
       forgetOpinions();
       lastGood = null;
       setLint({ result: null, old: false, status: 'idle' });
@@ -488,6 +493,7 @@ export function initBeautyLint() {
     $fileSkills.listen((fs) => {
       if (fs.fileId !== $beautyFile.get().fileId) {
         forgetLibraries();
+        resetMains();
         forgetOpinions({ keepEdit: $beautyFile.get().fileId === null && $designWatch.get().epoch === 0 });
         loadForFile(fs.fileId);
         lastGood = null;
@@ -508,7 +514,7 @@ export function initBeautyLint() {
     }),
   ];
   // SRS-26 FR-4.6: a library that was indexed, changed or connected is compared without waiting for an edit
-  unsubscribers.push(watchReuseIndex(() => { if (lintRuleIds($guardrailsV2.get()).includes('R-1')) triggerLint(); }));
+  unsubscribers.push(watchReuseIndex(() => { if (lintRuleIds($guardrailsV2.get()).some((r) => r === 'R-1' || r === 'R-3')) triggerLint(); }));
   window.addEventListener('message', onWindowMessage);
   unsubscribers.push(() => window.removeEventListener('message', onWindowMessage));
   triggerLint();
