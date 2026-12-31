@@ -243,7 +243,7 @@ describe('SRS-25 AC-6: design system skills', () => {
   });
 
   it('AC-6 (FR-3.4): SKILL.md is under 8,000 characters and the design system skills together under 24,000', async () => {
-    // the audit, relocation and changes skills of FR-3.1 join this count with their parts
+    // the relocation and changes skills of FR-3.1 join this count with their parts
     const skills = builtinSkillHeaders().filter((h) => h.name.startsWith('design-system-'));
     let total = 0;
     for (const h of skills) {
@@ -256,11 +256,11 @@ describe('SRS-25 AC-6: design system skills', () => {
 
   it('AC-6 (FR-3.4): built-in skills per agent', () => {
     // FR-3.4 ends at designer 7, component-builder 6, web-projects-director 5, penpot-wizard 4 and modifier 4:
-    // design-system-audit comes with part 2, design-system-relocation and design-system-changes later
+    // design-system-relocation and design-system-changes come later
     const per = ['designer', 'component-builder', 'web-projects-director', 'penpot-wizard', 'modifier']
       .map((id) => [id, builtinSkillHeaders().filter((h) => h.agents.includes(id)).length]);
     expect(Object.fromEntries(per))
-      .toEqual({ designer: 5, 'component-builder': 4, 'web-projects-director': 3, 'penpot-wizard': 2, modifier: 3 });
+      .toEqual({ designer: 6, 'component-builder': 4, 'web-projects-director': 4, 'penpot-wizard': 3, modifier: 3 });
   });
 
   it('AC-6 (FR-3.5): every tool a design system skill names in backticks is registered', async () => {
@@ -271,6 +271,31 @@ describe('SRS-25 AC-6: design system skills', () => {
     const notTools = new Set([...builtinSkillHeaders().map((h) => h.name), 'row-gap', 'font-size']);
     expect(named.length).toBeGreaterThan(20);
     expect(named.filter((n) => !notTools.has(n) && !ids.has(n))).toEqual([]);
+  });
+
+  it('AC-6 (FR-3.5): every tool design-system-audit names is registered and held by its three agents', async () => {
+    const header = builtinSkillHeaders().find((h) => h.name === 'design-system-audit');
+    expect([...header.agents].sort()).toEqual(['designer', 'penpot-wizard', 'web-projects-director']);
+    const text = await textOf('design-system-audit');
+    const named = [...text.matchAll(/`([a-z]+(?:-[a-z]+)+)`/g)].map((m) => m[1]);
+    expect(named).toContain('audit-design-system');
+    for (const tool of named) {
+      expect(tools.map((t) => t.id)).toContain(tool);
+      for (const agent of agents.filter((a) => header.agents.includes(a.id))) expect(agent.toolIds, `${agent.id} ${tool}`).toContain(tool);
+    }
+  });
+
+  it('AC-6 (FR-3.3): design-system-audit uses the results, never says healthy when partial, moves nothing and keeps "My opinion" apart', async () => {
+    const text = await textOf('design-system-audit');
+    expect(text).toContain('do not work them out again');
+    expect(text).toContain('never call the system healthy');
+    expect(text).toContain('Move nothing');
+    expect(text).toContain('under the heading "My opinion"');
+  });
+
+  it('AC-6 (FR-3.2): accessible-contrast says the check measures the role pairs', async () => {
+    expect(await textOf('accessible-contrast'))
+      .toContain('The design system check measures these pairs in every theme; names with `disabled` or `inverse` are left out.');
   });
 
   it('AC-6 (FR-2.2): atomic design groups by boards in the home and leaves the names as they are', async () => {
@@ -295,8 +320,10 @@ describe('SRS-25 AC-6: design system skills', () => {
     expect(contrast).toContain('`on-X` goes on `X`');
   });
 
-  it('AC-6 (FR-3.5): get-design-system-home is held by the four agents, open-page also by the Component Builder', () => {
+  it('AC-6 (FR-3.5): the design system tools are held by the four agents, open-page also by the Component Builder', () => {
     const holders = (id) => agents.filter((a) => a.toolIds.includes(id)).map((a) => a.id).sort();
+    expect(holders('audit-design-system'))
+      .toEqual(['component-builder', 'designer', 'penpot-wizard', 'web-projects-director']);
     expect(holders('get-design-system-home'))
       .toEqual(['component-builder', 'designer', 'penpot-wizard', 'web-projects-director']);
     expect(holders('open-page')).toEqual(expect.arrayContaining(['component-builder', 'penpot-wizard', 'web-projects-director']));

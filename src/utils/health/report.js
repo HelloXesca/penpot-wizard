@@ -164,6 +164,9 @@ export function reportForAgent(report, { old = false, home = report.home, max = 
   return [
     old ? `${head} ${AGENT_TEXT.old}` : head,
     `${cleanLine(home)}.`,
+    // FR-4.1: said as the panel says it
+    ...(report.empty === 'no-system' ? [AGENT_TEXT.noSystem] : []),
+    ...(report.empty === 'library-only' ? [AGENT_TEXT.libraryOnly(report.libraries.used.map(cleanLine).join(', '))] : []),
     ...report.areas.map(areaText),
     ...(shown.length ? [AGENT_TEXT.list(shown.length, findings.length), ...shown.map(lineOf)] : [AGENT_TEXT.none]),
   ].join('\n');

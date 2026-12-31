@@ -100,5 +100,6 @@ Your final message MUST be a markdown string with a list of the components creat
     // SRS-25 FR-1.6
     'open-page',
     'get-design-system-home',
+    'audit-design-system',
   ],
 };

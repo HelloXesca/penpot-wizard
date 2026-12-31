@@ -86,5 +86,6 @@ For web project planning:
     'get-active-users',
     // SRS-25 FR-3.5
     'get-design-system-home',
+    'audit-design-system',
   ],
 };

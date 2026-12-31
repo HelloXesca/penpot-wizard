@@ -121,5 +121,7 @@ export const AGENT_TEXT = Object.freeze({
   title: 'Design system check: ',
   old: 'It may be out of date.',
   none: 'No findings.',
+  noSystem: 'No design system in this file yet.',
+  libraryOnly: (names) => `This file has no design system of its own. It uses ${names}. Open that file and check it there.`,
   list: (shown, total) => `Findings, in the order to fix them (${shown < total ? `${shown} of ${total}; ${total - shown} left out` : shown}):`,
 });
