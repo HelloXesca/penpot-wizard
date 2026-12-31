@@ -66,9 +66,9 @@ describe('SRS-34 speed record', () => {
       callTimes: new Map([['d', { start: 5, end: 90 }], ['s1', { start: 10, end: 20 }], ['s2', { start: 30, end: 40 }]]),
     })
     expect(r.calls).toEqual([
-      { tool: 'send-query-to-agent', agentId: 'web-projects-director', startMs: 5, endMs: 90, ok: true, codeChars: 0, created: null },
-      { tool: 'run-script', agentId: 'drawer', startMs: 10, endMs: 20, ok: true, codeChars: 4, created: 2 },
-      { tool: 'run-script', agentId: 'drawer', startMs: 30, endMs: 40, ok: false, codeChars: 4, created: null },
+      { tool: 'send-query-to-agent', agentId: 'web-projects-director', startMs: 5, endMs: 90, ok: true, codeChars: 0, created: null, saved: null },
+      { tool: 'run-script', agentId: 'drawer', startMs: 10, endMs: 20, ok: true, codeChars: 4, created: 2, saved: null },
+      { tool: 'run-script', agentId: 'drawer', startMs: 30, endMs: 40, ok: false, codeChars: 4, created: null, saved: null },
     ])
   })
 
@@ -130,5 +130,43 @@ describe('SRS-34 speed record', () => {
     const broken = createSpeedStore({ getItem: () => '{', setItem: () => { throw new Error('full') } })
     broken.save({ i: 1 })
     expect(broken.all()).toEqual([{ i: 1 }])
+  })
+})
+
+describe('SRS-34 FR-8: a run that used build-screens', () => {
+  const screen = (i, extra = {}) => ({
+    toolCallId: `b:${i}`, toolName: 'build-screen', state: 'success', input: { agentId: 'drawer', screen: `${i}` },
+    output: { success: true, payload: { status: 'done' } },
+    toolCalls: [script(`s${i}`, { output: { success: true, createdShapeIds: ['a'], saved: true } })], ...extra,
+  })
+  const never = { toolCallId: 'b:4', toolName: 'build-screen', state: 'error', input: { agentId: 'drawer' }, output: { success: false, payload: { status: 'stopped' } } }
+  const messages = director({ toolCallId: 'b', toolName: 'build-screens', state: 'success', input: {}, toolCalls: [0, 1, 2, 3].map((i) => screen(i)).concat(never) })
+  const callTimes = new Map([
+    ...[0, 1, 2, 3].flatMap((i) => [[`b:${i}`, { start: 100, end: 900 + i }], [`s${i}`, { start: 200 + i, end: 300 }]]),
+    ['b:4', { start: 100, end: 100 }],
+  ])
+  const timings = [0, 1, 2, 3].map((i) => ({ toolCallId: `s${i}`, waitMs: i, runMs: 10, codeChars: 4, ok: true }))
+
+  it('counts the Drawers\' calls and scripts for drawer, not for the director', () => {
+    const r = buildSpeedRecord({ ...base, messages, callTimes, scriptTimings: timings })
+    expect(r.scripts.map((s) => s.agentId)).toEqual(Array(4).fill('drawer'))
+    expect(r.agents.find((a) => a.agentId === 'drawer')).toMatchObject({ runs: 4 })
+    expect(r.calls.filter((c) => c.tool === 'run-script').map((c) => c.saved)).toEqual([true, true, true, true])
+  })
+
+  it('has a row per screen and the overlap of the build', () => {
+    const r = buildSpeedRecord({ ...base, messages, callTimes, scriptTimings: timings })
+    expect(r.screens).toHaveLength(5)
+    expect(r.screens[1]).toEqual({
+      index: 1, status: 'done', startMs: 100, firstCallMs: 201, endMs: 901, calls: 1, scripts: 1,
+      scriptWaitMs: 1, scriptRunMs: 10, codeChars: 4, created: 1,
+    })
+    expect(r.build).toEqual({ calls: 1, screens: 5, boardsMs: 100, maxAtOnce: 4 })
+  })
+
+  it('a run without build-screens has no screens', () => {
+    const r = buildSpeedRecord({ ...base, messages: director(delegated) })
+    expect(r.screens).toEqual([])
+    expect(r.build).toBeNull()
   })
 })

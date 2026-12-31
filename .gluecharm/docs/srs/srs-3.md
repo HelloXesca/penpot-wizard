@@ -261,6 +261,7 @@ Three Quint models (Quint 0.33.1), each checked with its own `all_inv`:
 - [`specs/quint/srs3_code_mode.qnt`](../../../specs/quint/srs3_code_mode.qnt): run-script lifecycle (cap, undo block, ledger, fallback).
 - [`specs/quint/srs3_hardening.qnt`](../../../specs/quint/srs3_hardening.qnt): Option B hardening (start-up ordering, sticky checker and sync cap, late callbacks, deny-list and revoked proxy, undo block vs. shape creation, ledger rollback).
 - [`specs/quint/srs3_orchestration.qnt`](../../../specs/quint/srs3_orchestration.qnt): orchestration (UI mutex, FIFO queue, Busy after the wait, engine selection matrix auto/plugin/quickjs with status store, QuickJS undo session with watchdog and rollback after close, at most one SCRIPT_ABORT).
+- **Changed by SRS-34 FR-8.4:** the product's queue has no time limit, so a waiting script is not refused with `Busy`; `createMutex` still takes `waitMs`, and `srs3_orchestration.qnt` describes it with one. The model is unchanged.
 
 | Check | Command (run from repo root) | Bounds | Result (2026-12-18) |
 |---|---|---|---|

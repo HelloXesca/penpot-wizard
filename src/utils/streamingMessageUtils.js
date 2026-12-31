@@ -186,6 +186,7 @@ export class StreamHandler {
             // General stream error (not tool-specific)
             // When nested (subagent), update parent tool call instead of global state
             // to avoid unblocking the chat input while Director is still waiting
+            this.streamError = errorMessage;
             if (this.parentToolCallId) {
               updateToolCall(this.parentToolCallId, {
                 state: 'error',

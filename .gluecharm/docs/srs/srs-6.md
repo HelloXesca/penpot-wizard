@@ -84,6 +84,8 @@ The tool refuses, without handing over, and returns `success: false` with a reas
 - **FR-4.3** A delegated call's user message includes `calledBy` and `delegationChain` next to `query`.
 - **FR-4.4** Both tool descriptions state the rules and the limits.
 
+**Added by SRS-34 FR-8:** a second tool that delegates, `build-screens` (built, switched off: SRS-34 §10) (the two directors). Each screen's Drawer passes `checkDelegation` and takes one call of the turn's budget.
+
 ## 6. Non-functional requirements
 
 - **NFR-1 Termination.** With the guards, the number of agents running at once in one turn is bounded (distinct agents per chain, depth at most 3), and so is the number of handoffs per user message (2). No model behaviour can make delegation or handoffs recurse without end.

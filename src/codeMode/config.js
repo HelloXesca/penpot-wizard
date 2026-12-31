@@ -7,7 +7,7 @@
 //                                  numeric, clamped overrides; unknown keys and
 //                                  non-numbers are ignored
 //   resolveCodeModeConfig(agentCodeMode?) -> { engine, surface, apiToolIds?, apiGroups?, limits }
-//   ENGINE_PREFERENCES, SURFACES, MUTEX_WAIT_MS, SCRIPT_RUN_GRACE_MS, MAX_CREATED_IDS, ...
+//   ENGINE_PREFERENCES, SURFACES, SCRIPT_RUN_GRACE_MS, MAX_CREATED_IDS, ...
 
 export const DEFAULT_LIMITS = Object.freeze({
   timeoutMs: 60_000,
@@ -44,8 +44,6 @@ export const LIMIT_BOUNDS = Object.freeze({
 export const ENGINE_PREFERENCES = Object.freeze(['auto', 'plugin', 'quickjs']);
 export const SURFACES = Object.freeze(['both', 'api', 'penpot']);
 
-/** UI mutex: how long a run-script call waits for the previous one before `Busy`. */
-export const MUTEX_WAIT_MS = 5_000;
 /**
  * SCRIPT_RUN reply timeout = limits.timeoutMs + this (plan 4.5): layout wait 10 s, api calls still in flight 2 s,
  * layout wait after a script that wrote 3 s (SRS-3 FR-4.12), save wait 30 s, and 5 s margin.

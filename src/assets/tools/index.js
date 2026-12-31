@@ -8,6 +8,7 @@ import { judgeTools } from './judgeTools';
 import { ragTools } from './ragTools';
 import { iconsTool } from './iconsTool';
 import { agentsTools } from './agentsTools';
+import { buildScreensTools } from './buildScreensTool';
 import { codeModeTools } from './codeModeTools';
 import { skillFsTools } from './skillFsTools';
 import { api10NotScriptableTools } from './api10Tools';
@@ -34,6 +35,7 @@ export const tools = [
   ...ragTools,
   ...iconsTool,
   ...agentsTools,
+  ...buildScreensTools, // SRS-34 FR-8.1: added to the directors in buildAgentRuntime
   // Default code-mode tools (FR-1.1). Agents in hybrid/code mode get per-agent instances (agentsStore).
   ...codeModeTools,
   // SRS-8 FR-6.5: added to every agent in initializeAgents, never user-selectable.

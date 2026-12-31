@@ -21,6 +21,7 @@ import { QUESTION_SET } from '@/assets/judgeQuestions'
 import { CHECK_STEPS } from './checkSteps.js'
 import { ragTrial } from './ragTrial.js'
 import { TIMING_STEPS } from './panelTimings.js'
+import { panelBuild } from './panelBuild.js'
 
 const KEEP = 'e2e-trial-keep'
 const now = () => performance.now()
@@ -494,6 +495,7 @@ const OPS = {
   'panel-selection': ({ on }) => selectionLog(on),
   'panel-copy': copyTrial,
   'panel-rag': ragTrial,
+  'panel-build': panelBuild,
 }
 
 export const isPanelTrial = (op) => Object.hasOwn(OPS, String(op))
