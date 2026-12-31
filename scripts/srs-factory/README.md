@@ -31,6 +31,8 @@ The column "ID" is the part id that `update.py` takes, and every part has its ow
 
 The column "Result" shows how a finished part turned out. "Successful": it is merged or done. "Not working": it is switched off or left out. "Repaired in X": it was off, and its repair part X is merged or done (also through a chain of repairs); this counts as successful. A dash means the part is not finished. The column "Status" shows "Merged" for a switched-off part that has a pull request: its code is in, but users do not get it, which is why "Result" says it does not work. The totals show how many finished parts are successful and how many are not working. "Finished" and the estimated finish still count the work of parts that are not working. The number not working can be higher than the one in the block "Off or left out", because that block leaves out parts with a repair part.
 
+The column "Plan to fix" says, for a part that is not working, whether a repair is planned, running or finished, and links to the part that does it. It reads the part named with `--repair` (see below). "Needs your decision" shows what the product owner has to decide, set with `update.py PART --owner TEXT` (an empty text removes it). "No repair planned" means that neither is set. A dash means there is nothing to fix.
+
 The column "Repair rounds" counts how often a part went back to `coding` after `review`, `checks` or `penpot-test` found a problem; the first coding is not one. `update.py` counts this itself for a part that starts from `waiting`. "Not counted" means nobody counted that part, while 0 means it needed no repair. The limit is 2 rounds; a higher number is marked. `--rounds N` sets the number, for example `update.py 1.1 --rounds 3`. If a part goes back to `coding` only to switch it off, that is not a repair: use `update.py 1.1 coding --rounds N` with the number it already has.
 
 ## Describe the finished parts
@@ -77,3 +79,51 @@ If a part gets a repair task, name it with `update.py PART --repair REPAIR_PART`
 - **Only this computer** can open the page.
 - **From another worktree,** set `SRS_FACTORY_STATE` to the state folder and `SRS_FACTORY_LOGS` to the log folder, because the defaults follow the path of the checkout.
 - `SRS_FACTORY_PORT` changes the port.
+
+## Chat with the session
+
+The Chat bar, at the foot of the left column (of the window, on a narrow screen), sends what you type to a running Claude Code session, and shows its replies. Nothing extra has to be installed.
+
+**Connect a session**
+
+1. Start the server, then open the Claude Code session that runs the factory.
+2. Paste this to the session:
+
+   > Run `python3 scripts/srs-factory/chat.py watch` with the Monitor tool, with `timeout_ms` 1800000. Each time the watch expires, start it again, until I tell you to stop. If your worktree is not the one the server runs from, start every `chat.py` command (`watch`, `reply`, `show`, `status`) with `SRS_FACTORY_STATE=` and the server's state folder.
+
+   Each message arrives there as one line of JSON. A watch lasts at most 30 minutes, then ends with one notice. While none runs, the page says "No session is listening". Messages sent in that gap are kept and delivered when the watch starts again.
+3. **In that session's own window, tell it once that it may act on messages from the factory chat.** A message arrives as the output of a tool, not as something you typed to the session, so without this it should not follow it. Actions that cannot be undone or that reach outside this computer (pushing, publishing, deleting, spending) still need your confirmation there.
+
+The page says "A session is listening" while the watcher runs. Only one watcher can run at a time. Messages you send while none runs are kept and delivered when one connects.
+
+The server and every `chat.py` command (`watch`, `reply`, `show`, `status`) must use the same state folder. From another worktree, set `SRS_FACTORY_STATE` for each of them. Without it, `reply` with no `--to` writes to a different folder and still prints "Reply saved.".
+
+**Reply and read**
+
+```
+printf '%s' 'Done. The part is merged.' | python3 scripts/srs-factory/chat.py reply --to MESSAGE_ID
+python3 scripts/srs-factory/chat.py reply --file answer.txt   # a general message, answers nothing
+python3 scripts/srs-factory/chat.py show MESSAGE_ID           # the full text of a long message
+python3 scripts/srs-factory/chat.py status
+```
+
+A reply may use headings, `-` and numbered lists, `**bold**`, `` `code` ``, fenced code blocks, tables (shown as typed, in a fixed-width font) and `http(s)` links; everything else is shown as written. Your own messages are never formatted.
+
+`--to` can be given more than once. A line with `"truncated": true` holds only the start of the message, so the session has to run `show` before it acts.
+
+**What the labels mean**
+
+| Label | Meaning |
+|---|---|
+| Waiting to be delivered | Stored, not yet shown to a session |
+| Delivered | Shown to the session. It does not mean the session read it or acted on it |
+| Answered | A reply names this message |
+| May be a repeat | The message was printed, or was about to be, more than once |
+
+A repeat happens when the watcher stops after it prints a message and before it records that. The next watcher prints the message again with `"repeat": true`, so the session should check whether it already acted on it. In the other direction there is a small gap too: if the session ends at the very moment a line is printed, the message can show "Delivered" although nothing saw it. If a message gets no answer, send it again.
+
+**Limits**
+
+- Messages are up to 4,000 characters and replies up to 20,000. The page shows the last 200 entries.
+- The chat is kept in `chat.jsonl` in the state folder, readable only by you. Past 5 MB no new messages are accepted. Renaming the file drops the messages still waiting, so first check that `chat.py status` shows "Waiting: 0". Then stop the watcher and rename the file.
+- Other websites cannot send messages. Other programs on this computer can: they can ask the page for its key and then post like the page does.

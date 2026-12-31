@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Progress page, this computer only: http://localhost:5190"""
-import http.server,os,subprocess,sys,json,logs,off
+import http.server,os,subprocess,sys,json,logs,off,chat
 from paths import HERE as D,REPO
 PORT=int(os.environ.get('SRS_FACTORY_PORT') or 5190)
 HOSTS={f'localhost:{PORT}',f'127.0.0.1:{PORT}'}
 class H(http.server.BaseHTTPRequestHandler):
+    timeout=10
+    def end_headers(s):chat.guard(s);super().end_headers()
+    def do_POST(s):chat.post(s,HOSTS)
     def do_GET(s):
         # Another website must not reach this page through a name that points to this computer.
         if s.headers.get('Host') not in HOSTS:b,c,k=b'Forbidden','text/plain',403
+        elif s.path.partition('?')[0] in chat.PATHS:return chat.get(s)
         elif s.path=='/':b,c,k=open(D+'/index.html','rb').read(),'text/html; charset=utf-8',200
         elif s.path=='/icon.svg':b,c,k=open(REPO+'/public/icon.svg','rb').read(),'image/svg+xml',200
         elif s.path=='/off':b,c,k=open(D+'/off.html','rb').read(),'text/html; charset=utf-8',200
