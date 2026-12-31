@@ -59,7 +59,7 @@ export function makeUi(api, icons, sleep) {
   };
   // checked here: Penpot's own refusal of a colour names neither the helper nor the option
   const colour = (helper, option, value) => {
-    if (typeof value === 'string' && !/^#[0-9a-fA-F]{3,8}$/.test(value)) fail(helper, option, 'the colour must be "#rrggbb"');
+    if (typeof value === 'string' && !/^#([0-9a-fA-F]{3}){1,2}$/.test(value)) fail(helper, option, 'the colour must be "#rrggbb"');
   };
   const paint = (helper, o) => {
     const stroke = o.stroke === undefined ? undefined : check(helper, o.stroke, ['color', 'width'], 'stroke options');
@@ -133,6 +133,7 @@ export function makeUi(api, icons, sleep) {
     return made(r.shape, o);
   });
 
+  let measured = true;
   const text = helper('text', async (parent, words, options = {}) => {
     const o = check('text', options, OPTIONS.text, 'text options');
     const parentId = parentOf('text', parent);
@@ -147,7 +148,7 @@ export function makeUi(api, icons, sleep) {
     }));
     // Penpot measures a new text later, and says 1 until then
     let shape = r.shape;
-    for (const ms of [20, 40, 80, 160, 200]) {
+    for (const ms of measured ? [20, 40, 80, 160, 200] : []) {
       if (shape.height > 1) break;
       try {
         await sleep(ms);
@@ -156,6 +157,8 @@ export function makeUi(api, icons, sleep) {
         break; // the text is made: return what is known of it
       }
     }
+    // no use in waiting for the next texts of this script, as in a tab in the background
+    measured = shape.height > 1;
     return made(shape, o);
   });
 
@@ -169,7 +172,7 @@ export function makeUi(api, icons, sleep) {
     const color = o.color === undefined ? '#111111' : o.color;
     const p = at(o);
     if (typeof p.x !== 'number' || typeof p.y !== 'number') fail('icon', typeof p.x !== 'number' ? 'x' : 'y', 'must be a number');
-    if (!/^#[0-9a-fA-F]{3,8}$/.test(color)) fail('icon', 'color', 'must be "#rrggbb"');
+    if (!/^#([0-9a-fA-F]{3}){1,2}$/.test(color)) fail('icon', 'color', 'must be "#rrggbb"');
     // read now: the parent may have been moved, by a layout or by the script
     const origin = (await api.getShape({ shapeId: parentId })).shape;
     // the first path is invisible and keeps the 24 px box, so the size is that of the box, not of the drawing

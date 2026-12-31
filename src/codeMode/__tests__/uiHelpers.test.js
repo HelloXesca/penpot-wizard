@@ -154,6 +154,24 @@ describe('SRS-34 AC-9: the ui helpers', () => {
     expect(calls).toEqual([])
   })
 
+  it('SRS-34 AC-9: when Penpot does not measure one text, the next texts of the script do not wait', async () => {
+    const { api } = recording()
+    api.createText = vi.fn(async () => ({ shape: { id: 't', width: 1, height: 1 } }))
+    api.getShape = vi.fn(async () => ({ shape: { id: 't', width: 1, height: 1 } }))
+    const sleep = vi.fn(async () => {})
+    const ui = makeUi(api, {}, sleep)
+    await ui.text('p', 'a')
+    expect(sleep).toHaveBeenCalledTimes(5)
+    await ui.text('p', 'b')
+    expect(sleep).toHaveBeenCalledTimes(5)
+  })
+
+  it('SRS-34 AC-9: a colour with an alpha part is refused by ui, since Penpot takes 3 or 6 digits', async () => {
+    const { ui } = recording()
+    await expect(ui.box('p', { shadow: { color: '#00000014' } })).rejects.toThrow('ui.box: option "shadow"')
+    await expect(ui.box('p', { fill: '#fff' })).resolves.toBeTruthy()
+  })
+
   it('SRS-34 AC-9: an unknown icon lists the closest names', async () => {
     const { ui } = recording()
     await expect(ui.icon('p', 'hom')).rejects.toThrow(/^ui\.icon: no icon "hom"\. Closest: home, [a-z0-9-]+, [a-z0-9-]+$/)
