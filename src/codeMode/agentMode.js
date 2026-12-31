@@ -10,10 +10,14 @@
 //       fallback       true when a hybrid/code agent was downgraded because no engine is available
 //       notice         user-facing text when fallback is true, else undefined (FR-7.3)
 //   selectApiTools(config, tools?)  scriptable tools in scope of a resolved code-mode config
+//   CODE_MODE_AGENTS  built-in hybrid agents that work in code mode (SRS-34 FR-6.1). Empty: Modifier and
+//                     ComponentBuilder were measured and not kept. getsCodeMode(agent),
+//                     codeModeOf(agent) -> codeMode config
 //
 // Agents without `executionMode` (or 'tools') get `baseToolIds` / `agent.toolIds` unchanged (AC-10).
 
 import { scriptableTools } from '@/assets/tools/scriptableTools.js';
+import { CREATE_ASSET_TOOL_IDS } from '@/projectSearch/createAssetIds.js';
 
 export const RUN_SCRIPT_ID = 'run-script';
 export const DESCRIBE_API_ID = 'describe-api';
@@ -21,6 +25,23 @@ export const EXECUTION_MODES = Object.freeze(['tools', 'hybrid', 'code']);
 // Scriptable tools a code-mode agent keeps as direct tools too (SRS-20 FR-7.1): only the tool call
 // gives check-layout's beauty suggestions and picture (SRS-15 FR-21.1).
 export const CODE_MODE_DIRECT_IDS = Object.freeze(['check-layout']);
+
+export const CODE_MODE_AGENTS = [];
+export const getsCodeMode = (agent) => !agent?.isUserCreated && agent?.executionMode === 'hybrid'
+  && CODE_MODE_AGENTS.includes(agent?.id);
+
+// The tools that ask on a card before they create (SRS-23 FR-2.12) stay direct: a script has no card.
+const staysDirect = (agent, id) => getsCodeMode(agent) && CREATE_ASSET_TOOL_IDS.has(id);
+
+/**
+ * The code-mode config of an agent. An agent of CODE_MODE_AGENTS has its own scriptable tools on
+ * `api`, except those that stay direct.
+ */
+export function codeModeOf(agent) {
+  if (!getsCodeMode(agent)) return agent?.codeMode;
+  const scriptable = new Set(scriptableTools.map((t) => t.id));
+  return { ...agent.codeMode, apiToolIds: (agent.toolIds || []).filter((id) => scriptable.has(id) && !staysDirect(agent, id)) };
+}
 
 export const FALLBACK_NOTICE =
   'Code mode is unavailable (no script engine is reachable), so this agent is using the classic tools.';
@@ -36,7 +57,8 @@ export function selectApiTools(config, tools = scriptableTools) {
 
 export function resolveAgentToolset(agent, { engineAvailable = true, baseToolIds } = {}) {
   const base = Array.isArray(baseToolIds) ? baseToolIds : Array.isArray(agent?.toolIds) ? agent.toolIds : [];
-  const mode = EXECUTION_MODES.includes(agent?.executionMode) ? agent.executionMode : 'tools';
+  let mode = EXECUTION_MODES.includes(agent?.executionMode) ? agent.executionMode : 'tools';
+  if (getsCodeMode(agent)) mode = 'code';
   if (mode === 'tools') {
     return { mode, effectiveMode: 'tools', toolIds: base, codeToolsEnabled: false, fallback: false, notice: undefined };
   }
@@ -44,7 +66,9 @@ export function resolveAgentToolset(agent, { engineAvailable = true, baseToolIds
     return { mode, effectiveMode: 'tools', toolIds: base, codeToolsEnabled: false, fallback: true, notice: FALLBACK_NOTICE };
   }
   const scriptable = new Set(scriptableTools.map((t) => t.id));
-  const kept = mode === 'code' ? base.filter((id) => !scriptable.has(id) || CODE_MODE_DIRECT_IDS.includes(id)) : base;
+  const kept = mode === 'code'
+    ? base.filter((id) => !scriptable.has(id) || CODE_MODE_DIRECT_IDS.includes(id) || staysDirect(agent, id))
+    : base;
   const toolIds = unique([...kept, RUN_SCRIPT_ID, DESCRIBE_API_ID]);
   return { mode, effectiveMode: mode, toolIds, codeToolsEnabled: true, fallback: false, notice: undefined };
 }
