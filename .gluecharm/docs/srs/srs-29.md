@@ -131,3 +131,4 @@ This is a bounded random check of an abstract model. It is evidence, not proof, 
 | 0.1 | 2026-12-28 | First draft for review |
 | 0.2 | 2026-12-28 | D-1 decided: right corner. Approved for implementation |
 | 0.3 | 2026-12-29 | Implemented on `develop`. AC statuses with their tests |
+| 0.4 | 2026-12-31 | Fault fixed, not a new requirement: Escape closes Settings, as the Close settings button does, and the focus goes to that button. Escape in a text field, a list or the delete question of a skill stays theirs, and it does nothing while the setup is incomplete |

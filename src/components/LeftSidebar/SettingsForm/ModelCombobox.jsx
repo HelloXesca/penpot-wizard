@@ -57,6 +57,7 @@ export default function ModelCombobox({ id, models, value, onChange, disabled, p
       e.preventDefault();
       choose(filtered[active]);
     } else if (e.key === 'Escape') {
+      if (open) e.preventDefault(); // the list takes it, not Settings
       setOpen(false);
       setQuery('');
     }

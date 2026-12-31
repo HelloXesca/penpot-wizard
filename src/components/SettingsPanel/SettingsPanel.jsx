@@ -9,7 +9,7 @@ import Guardrails from "./Guardrails/Guardrails";
 import { $skillsTabRequest } from "@/stores/fileSkillsStore";
 import { $isConnected } from "@/stores/settingsStore";
 import { $penpotTheme } from "@/stores/penpotStore";
-import { $isSettingsPanelClosing, openSettingsPanel } from "@/stores/settingsPanelStore";
+import { $isSettingsPanelClosing, openSettingsPanel, requestCloseSettingsPanel } from "@/stores/settingsPanelStore";
 import {
   CpuChipIcon,
   UserGroupIcon,
@@ -58,6 +58,22 @@ function SettingsPanel({ isOpen, onClose }) {
     focusSkillsTab.current = false;
     skillsTabRef.current.focus();
   });
+
+  // Escape closes Settings, unless an inner control took it, text is being entered or a question is open. Not
+  // while the setup is incomplete: there is nothing to go back to.
+  useEffect(() => {
+    if (!isOpen || !isConfigComplete) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.target.closest?.('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [role="alertdialog"]')) return;
+      e.preventDefault();
+      // the header keeps this button's node when it becomes "Open settings"
+      document.querySelector('button[aria-label="Close settings"]')?.focus();
+      requestCloseSettingsPanel();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, isConfigComplete]);
 
   const handleAnimationEnd = () => {
     if (isClosing) {
