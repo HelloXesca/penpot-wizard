@@ -63,7 +63,10 @@ async function handleFix(payload, ctx, dryRun) {
   };
   try {
     const wait = () => waitForLayout(2000);
+    // Penpot selects each instance it places: the user's selection comes back, without what was replaced
+    const chosen = kind.settle && !dryRun ? Array.from(penpot.selection ?? [], (s) => s.id) : null;
     const result = await runCheckedWrites(penpot, kind, { ...payload, args: checked.args }, { dryRun, wait, guard });
+    if (chosen && penpot.currentPage.id === pageId) penpot.selection = chosen.map((id) => penpot.currentPage.getShapeById(id)).filter(Boolean);
     // FR-3.4: what a kind reads now for its preview; ids and values only
     if (dryRun && kind.preview) result.preview = kind.preview(penpot, { ...payload, args: checked.args });
     // inside the gate's undo block, so the layout is part of the same step (U-3)

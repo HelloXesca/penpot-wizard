@@ -46,15 +46,19 @@ const act = ({ trigger, delay, action: a = {} }) => JSON.stringify([trigger, del
 
 /** What the click compares: everything but the boxes, and the boxes. A layout moves boxes by itself. */
 function print(shape) {
-  const all = layers(shape).map((l) => {
-    const { x, y, width, height, children, ...node } = readNode(l, { need: NEED });
-    return [node, l.characters, values(l, MORE), Array.from(l.interactions ?? [], act)];
+  // in one order always: Penpot gives the children of a flex board top-most first, unless it is told otherwise
+  return withNaturalOrder(penpotNow(), () => {
+    const list = layers(shape);
+    const all = list.map((l) => {
+      const { x, y, width, height, children, ...node } = readNode(l, { need: NEED });
+      return [node, l.characters, values(l, MORE), Array.from(l.interactions ?? [], act)];
+    });
+    const boxes = list.map((l, i) => [i ? l.x - shape.x : l.x, i ? l.y - shape.y : l.y, l.width, l.height].map(Math.round));
+    return {
+      all: hashOf(JSON.stringify([all, shape.parent.id, childOf(shape)])),
+      geo: hashOf(JSON.stringify(boxes)),
+    };
   });
-  const boxes = layers(shape).map((l, i) => [i ? l.x - shape.x : l.x, i ? l.y - shape.y : l.y, l.width, l.height].map(Math.round));
-  return {
-    all: hashOf(JSON.stringify([all, shape.parent.id, childOf(shape)])),
-    geo: hashOf(JSON.stringify(boxes)),
-  };
 }
 
 const mainOf = (component) => {

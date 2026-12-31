@@ -420,6 +420,25 @@ describe('SRS-26 AC-3 the read-back is not stricter than what the part holds', (
     expect(out.fixed).toEqual([part.id])
   })
 
+  it('AC-3: a flex part with several children, which Penpot lists in another order without its flag, is replaced', async () => {
+    fake = createFakePenpot10({ connected: [connected], reverseChildrenWhenNotNatural: true })
+    globalThis.penpot = fake.penpot
+    const c = component()
+    const part = flexCard()
+    expect(part.children.length).toBeGreaterThan(1)
+    expect((await replace([part], c)).fixed).toEqual([part.id])
+  })
+
+  it('FR-3.6: the selection of the user comes back, without the part that was replaced', async () => {
+    const c = component()
+    const part = card(root())
+    const other = rect(root(), 'Other')
+    fake.penpot.selection = [other, part]
+    during(() => { fake.penpot.selection = instancesOf(c) })
+    expect((await replace([part], c)).fixed).toEqual([part.id])
+    expect(fake.penpot.selection.map((s) => s.id)).toEqual([other.id])
+  })
+
   it('AC-3: a flex setting that is unset and one that is the default are the same', async () => {
     const c = component()
     const part = flexCard()
