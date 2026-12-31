@@ -7,7 +7,7 @@ import { ruleName } from '../beautyRulesInfo';
 import { cleanLine, subjectPart } from '../beautySuggestions';
 import { safeName } from '../selectionContext';
 import { groupId } from '../findingGroups';
-import { homeText } from '../dsHome';
+import { homeText, mixedFile } from '../dsHome';
 import { fewUnits } from './rules';
 import { viewedSets } from './tokenResolver';
 
@@ -133,7 +133,11 @@ export function buildReport({ ds, findings, ignored = {}, read, stopped = false 
   const ordered = [...groups.values()];
   const rest = ordered.slice(FIX_FIRST).flat();
   const bare = assetCount(ds) === 0 && tokenCount(ds.sets) === 0 && sources.names === true && sources.tokens === true;
+  // FR-5.13: a component board that was not read would pass for a screen
+  const { done, total, capped } = sources.places;
+  const allPlaces = done === total && !capped && !stopped;
   return {
+    mixed: allPlaces && mixedFile(ds.home, ds.pages, ds.tops, ds.units),
     headline: missing.length ? 'partial' : 'complete',
     missing,
     areas,

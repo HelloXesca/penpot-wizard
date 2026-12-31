@@ -77,6 +77,12 @@ describe('the design system view', () => {
     expect(sentences()).toEqual(["Home: board COMPONENTS on page Page 1 (this file's own structure)", 'This is not the default place.'])
   })
 
+  it('AC-4 (FR-1.3): with T-2 failed "Use the default place" is not offered, also for a file\'s own structure', async () => {
+    await open(STRUCTURE)
+    expect(button('Use the default place')).toBeUndefined()
+    expect(button('Change home')).toBeDefined()
+  })
+
   it('AC-3 (FR-1.3): a structure that is the default place is not called another one', async () => {
     await open([{ name: 'Design system', boards: [{ name: 'COMPONENTS', units: names('Button', 6) }] }])
     expect(sentences()).toEqual(["Home: board COMPONENTS on page Design system (this file's own structure)"])

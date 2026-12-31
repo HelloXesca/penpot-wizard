@@ -6,6 +6,9 @@ import { act } from 'react'
 import BeautyFinding from '@/components/Chat/Footer/BeautyFinding'
 import FindingGroup from '@/components/Chat/Footer/FindingGroup'
 import { $dsMove, makePlan } from '@/stores/dsMoveStore'
+import { $dsHome } from '@/stores/dsHomeStore'
+import { __setBeautyTransport } from '@/stores/beautyLintStore'
+import { PluginMessageType } from '@/types/types'
 import { $isFileTreePanelOpen } from '@/stores/fileTreePanelStore'
 import { $fileTreeView, setFileTreeView } from '@/stores/fileTreeStore'
 import { planTheMove } from '../planTheMove'
@@ -145,5 +148,103 @@ describe('MovePlan', () => {
 
   it('AC-16 (NFR-2): the dialog starts under the header of the panel, which stays usable', () => {
     expect(readFileSync('src/components/FileTreePanel/MovePlan.module.css', 'utf8')).toMatch(/\.dialog \{[^}]*top: var\(--header-height\);/)
+  })
+})
+
+describe("MovePlan: what the plugin can't move (FR-5.11)", () => {
+  /** One main in a screen of the home's page, `far` of them on a second page. */
+  const twoPages = async (far = ['Card / A', 'Card / B']) => {
+    const s = file(['Button / A'])
+    const screen = s.board('Second', {}, s.p2.id)
+    s.f.penpot.currentFile.pages[1].name = 'Screens'
+    const mains = far.map((n) => s.main(screen, n))
+    await render()
+    await plan()
+    return { ...s, far: mains }
+  }
+  const part = () => q('[role="dialog"] section')
+  const shows = () => [...part().querySelectorAll('button')].filter((b) => b.textContent === 'Show')
+
+  it('AC-14: the part lists each unit with Show, and Show is unavailable with its reason for a main on another page', async () => {
+    const shown = []
+    __setBeautyTransport(async (type, payload) => { shown.push({ type, payload }); return { success: true } })
+    const s = await twoPages()
+    expect(part().querySelector('h4').textContent).toBe("The plugin can't move these")
+    expect(shows()).toHaveLength(2)
+    expect(shows()[0].getAttribute('aria-disabled')).toBe('true')
+    expect(part().textContent).toContain('Open page Screens to show this.')
+    await click(shows()[0])
+    expect(shown).toEqual([])
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { data: { type: PluginMessageType.PAGE_CHANGE, payload: { pageId: s.p2.id } } }))
+    })
+    await flush()
+    expect($dsHome.get().openPageId).toBe(s.p2.id)
+    await click(shows()[0])
+    expect(shown.map((c) => c.payload.shapeIds)).toEqual([[s.far[0]]])
+    __setBeautyTransport()
+  })
+
+  it('AC-14: both ways out are buttons with their page and their count', async () => {
+    await twoPages()
+    expect(button('Use page Screens as the home')).toBeTruthy()
+    expect(button('Use a new COMPONENTS board on page Screens')).toBeTruthy()
+    expect(part().textContent).toContain('2 of 3 components are on this page. 1 would be outside the home.')
+    expect(dialog().textContent).not.toContain('Left alone')
+    expect(button('Use page Screens as the home').getAttribute('aria-describedby')).toBeTruthy()
+  })
+
+  it('AC-14: the steps by hand are an ordered list', async () => {
+    await twoPages()
+    const steps = [...part().querySelectorAll('ol li')].map((li) => li.textContent)
+    expect(steps).toHaveLength(4)
+    expect(steps[0]).toBe('Open page Screens and select the component (Show selects it).')
+    expect(part().textContent).toContain('Or move one by hand')
+  })
+
+  it('AC-14: from 11 units on the list is behind "List the 11 components"', async () => {
+    await twoPages(Array.from({ length: 11 }, (_, i) => `Item / ${i}`))
+    expect(shows()).toHaveLength(0)
+    await click(button('List the 11 components'))
+    expect(shows()).toHaveLength(11)
+  })
+
+  it('AC-14: "Use page Screens as the home" closes the plan and the home line says it', async () => {
+    const s = await twoPages()
+    await click(button('Use page Screens as the home'))
+    await flush()
+    expect(dialog()).toBeNull()
+    expect(document.body.textContent).toContain('Home: page Screens (your choice)')
+    expect(s.units.concat(s.far).map((id) => s.shape(id).parent.id)).not.toContain(s.home)
+  })
+
+  it('AC-14: the way with a board to be made opens its plan in the dialog', async () => {
+    await twoPages()
+    await click(button('Use a new COMPONENTS board on page Screens'))
+    await flush()
+    expect(dialog().textContent).toContain('Will be created: board COMPONENTS on page Screens.')
+    expect(button('Move 2 components')).toBeTruthy()
+    expect(button('Use page Screens as the home')).toBeUndefined()
+  })
+
+  it('AC-14: a plan with only units that can\'t move has no Move button', async () => {
+    const s = file([])
+    const screen = s.board('Second', {}, s.p2.id)
+    s.main(screen, 'Card / A')
+    await render()
+    await plan()
+    expect(dialog().querySelector('h3').textContent).toBe('No component can be moved by the plugin yet')
+    expect(qa('[role="dialog"] button').map((b) => b.textContent).filter((t) => /^Move /.test(t))).toEqual([])
+  })
+
+  it('AC-16 (NFR-2): the part is reached with the keyboard, in reading order after the units', async () => {
+    await twoPages()
+    const all = [...dialog().querySelectorAll('input, button')].map((e) => (e.type === 'checkbox' ? 'unit' : e.textContent))
+    expect(all).toEqual(['unit', 'Show', 'Show', 'Use page Screens as the home', 'Use a new COMPONENTS board on page Screens', 'Move 1 component', 'Choose another place', 'Cancel'])
+    expect([...dialog().querySelectorAll('button:disabled')]).toEqual([])
+  })
+
+  it('AC-16: at 320 px the buttons wrap', () => {
+    expect(readFileSync('src/components/FileTreePanel/MovePlan.module.css', 'utf8')).toMatch(/\.way button \{[^}]*white-space: normal;/)
   })
 })
