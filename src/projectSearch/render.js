@@ -108,7 +108,7 @@ export function partCounts({ pages, comments } = {}) {
 
 /**
  * The overview.md of a source, at most 1,000 characters.
- * @param {{ name: string, unread?: string[], truncated?: string[], pages?: object[], comments?: object[] }} source
+ * @param {{ name: string, unread?: string[], truncated?: string[] }} source
  * @param {Record<string, number>} counts files per type folder
  * @param {{ label: string, count: number }[]} groups
  */
@@ -118,7 +118,6 @@ export function renderOverview(source, counts, groups) {
     'type: overview',
     ...Object.values(TYPE_FOLDERS).map((folder) => `${folder}: ${counts[folder] ?? 0}${source.unread?.includes(folder) ? ' (not read)' : ''}`),
     ...(source.truncated?.length ? [`Read in part only: ${source.truncated.join(', ')}`] : []),
-    ...partCounts(source),
     ...(groups.length ? ['main groups:'] : []),
   ];
   let text = `${lines.join('\n')}\n`;

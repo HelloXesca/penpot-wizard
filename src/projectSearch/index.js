@@ -27,7 +27,7 @@
  */
 export const LIMITS = Object.freeze({
   debounceMs: 150, waitMs: 10000, listsMs: 10000, revnMs: 1000, readMs: 10000, retryMs: [1000, 4000],
-  checkMs: 1000, checkReadMs: 10000, commentsMs: 10000, commentsHardMs: 60000, screensReadMs: 60000, pageReadMs: 10000,
+  checkMs: 1000, checkReadMs: 10000, commentsMs: 10000, commentsHardMs: 60000, screensReadMs: 60000,
   interestMs: 120000, maxDebounceMs: 5000, checkRounds: 20,
 });
 
@@ -35,6 +35,8 @@ const ASSETS = 'project';
 const SCREENS = 'project#screens';
 const COMMENTS = 'project#comments';
 const everything = () => true;
+/** Reads at once, for a waiter, of a record that ended dirty because a write was running. */
+const WAIT_REREADS = 3;
 
 const NO_LISTS = Object.freeze({ connected: Object.freeze([]), notConnected: Object.freeze([]) });
 const message = (e) => (e instanceof Error ? e.message : String(e));
@@ -176,6 +178,8 @@ export function createProjectIndex({
   }
 
   const wanted = (wants) => [...records.values()].filter((r) => wants(stateOf(r)));
+  /** Somebody waits for this record: it gets no debounce (FR-2.11). */
+  const waitedFor = (r) => [...waiters].some((w) => w.wants(stateOf(r)));
   const isFresh = (wants = everything) => lists.phase !== 'reading' && wanted(wants).every((r) => !r.dirty && !r.building && !r.unchecked);
 
   const isLibrary = (r) => r.ref.kind === 'library' && !!reader.check;
@@ -215,6 +219,7 @@ export function createProjectIndex({
     // Screens are read again only while somebody needs them: a designer who is not chatting pays nothing.
     if (r.ref.part === 'screens' && now() - interestAt > limits.interestMs) return;
     r.retrying = retrying;
+    if (!retrying && waitedFor(r)) ms = 0;
     r.timer = setTimer(() => {
       r.timer = null;
       r.retrying = false;
@@ -253,7 +258,12 @@ export function createProjectIndex({
         r.building = false;
         r.tries = 0;
         r.firstBuildMs ??= now() - started;
+        if (!r.dirty) r.rereads = 0;
         if (r.touched) schedule(r);
+        else if (r.dirty && waitedFor(r) && (r.rereads ?? 0) < WAIT_REREADS) {
+          r.rereads = (r.rereads ?? 0) + 1;
+          schedule(r, 0);
+        }
         emit();
       },
       (e) => {
@@ -277,6 +287,7 @@ export function createProjectIndex({
       r.dirty = true;
       r.touched = true;
       r.tries = 0;
+      r.rereads = 0;
       if (r.retrying) cancelTimer(r);
       schedule(r);
     }
@@ -476,6 +487,8 @@ export function createProjectIndex({
     turn += 1;
     interestAt = now();
     for (const r of libraryRecords()) if (reader.check) r.unchecked = true;
+    // A page that could not be read is tried again.
+    if (records.get(SCREENS)?.snapshot?.again) markDirty(SCREENS);
     start();
     refreshLists();
     // C: comments have no signal of their own, so each turn reads them again, without the debounce.
@@ -520,7 +533,10 @@ export function createProjectIndex({
       timer = setTimer(() => done(false), limitMs);
       waiters.add(waiter);
       // No debounce while somebody waits.
-      for (const r of wanted(wants)) if (r.dirty && !isLibrary(r)) updateStart(r.ref.key);
+      for (const r of wanted(wants)) {
+        r.rereads = 0;
+        if (r.dirty && !isLibrary(r)) updateStart(r.ref.key);
+      }
       // FR-2.11: a library check that failed or left a library unchecked is tried again, once per turn.
       if (!running && recheckedTurn !== turn && needsCheck(wants)) {
         recheckedTurn = turn;

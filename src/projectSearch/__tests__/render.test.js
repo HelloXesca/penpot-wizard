@@ -1,6 +1,6 @@
 // SRS-23 FR-1.9 and FR-4.3: the text of an item and the overview of a source.
 import { describe, it, expect } from 'vitest'
-import { mainGroups, renderItem, renderOverview, MAX_OVERVIEW_CHARS } from '../render.js'
+import { mainGroups, renderItem, partCounts, renderOverview, MAX_OVERVIEW_CHARS } from '../render.js'
 
 const lines = (item, source = 'Acme DS') => renderItem(item, source).split('\n')
 
@@ -138,8 +138,8 @@ describe('SRS-23 D-9 (FR-1.9, AC-11): long component notes', () => {
 describe('SRS-23 FR-1.4: what the file holds beyond its assets', () => {
   const pages = [{ boards: [{}, {}] }, { boards: [{}] }]
 
-  it('SRS-23 FR-1.4: the overview counts pages, screens and comment threads, once they are read', () => {
-    expect(renderOverview({ name: 'File', pages, comments: [{}] }, {}, [])).toContain('3 screens on 2 pages\n1 comment thread\n')
-    expect(renderOverview({ name: 'File' }, {}, [])).not.toMatch(/screen|comment/)
+  it('SRS-23 FR-1.4: counts screens, pages and comment threads, once they are read', () => {
+    expect(partCounts({ pages, comments: [{}] })).toEqual(['3 screens on 2 pages', '1 comment thread'])
+    expect(partCounts({})).toEqual([])
   })
 })

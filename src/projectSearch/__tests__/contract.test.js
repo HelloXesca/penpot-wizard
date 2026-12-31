@@ -6,7 +6,7 @@ import { literalRunner } from '@/skills/grepRunner.js'
 import { createProjectIndex, LIMITS } from '../index.js'
 import { answerStatus, isIndexing, statusText, WORDS } from '../status.js'
 import { buildProjectTree } from '../tree.js'
-import { NO_LIBRARY } from '../search.js'
+import { NO_LIBRARY, NO_OVERLAP, NOTHING_MATCHES_PATH } from '../search.js'
 import { turnSummary } from '../summary.js'
 import { createLiveReader } from '../source.js'
 import { fakeReader } from './fakeReader.js'
@@ -153,6 +153,92 @@ describe('SRS-23 FR-2.6, FR-2.12: a search is judged on what its path reaches', 
   })
 })
 
+describe('SRS-23 FR-2.11: a waiter and a read that ends out of date', () => {
+  it('SRS-23 FR-2.11 reads again at once after a write that ran, a few times at most', async () => {
+    const { reader, index } = await built()
+    const read = reader.read
+    let writing = 1
+    reader.read = async (ref) => {
+      const out = await read(ref)
+      return ref.part === 'screens' && writing-- > 0 ? { ...out, writing: true } : out
+    }
+    index.markDirty('project#screens')
+    const waited = index.waitForFresh(LIMITS.waitMs, undefined, (s) => s.part === 'screens')
+    await tick(1)
+    await expect(waited).resolves.toBe(true)
+    expect(reader.counts.screens).toBe(3)
+    writing = Infinity
+    index.markDirty('project#screens')
+    const never = index.waitForFresh(100, undefined, (s) => s.part === 'screens')
+    await tick(100)
+    await expect(never).resolves.toBe(false)
+    expect(reader.counts.screens).toBe(7) // one read and three more
+    const again = index.waitForFresh(100, undefined, (s) => s.part === 'screens')
+    await tick(100)
+    await expect(again).resolves.toBe(false)
+    expect(reader.counts.screens).toBe(11) // a new wait has its rereads again
+  })
+
+  it('SRS-23 FR-2.11 a mark while somebody waits is read with no debounce', async () => {
+    const { reader, index } = await built()
+    reader.hang.add('comments')
+    index.markDirty('project#comments')
+    index.waitForFresh(100) // held open by the comments
+    index.markDirty()
+    await tick(1)
+    expect(reader.counts.assets).toBe(2)
+  })
+})
+
+describe('SRS-23 FR-2.2: a path and a glob that exclude each other', () => {
+  it.each([
+    { pattern: 'x', path: '/project/components', glob: '/project/pages/**' },
+    { pattern: 'x', path: '/project/pages', glob: '/project/components/**' },
+  ])('SRS-23 FR-2.6 %o searches nothing and has no status', async (args) => {
+    const { grep } = await built()
+    const out = await grep(args)
+    expect(out.payload).toMatchObject({ results: [], searched: [] })
+    expect(out.payload.status).toBeUndefined()
+    expect(out.message).toBe(NO_OVERLAP)
+  })
+})
+
+describe('SRS-23 FR-2.5: the screens wait twice as long as their last read took', () => {
+  it('SRS-23 FR-2.5 a slow read of the screens gives a longer debounce', async () => {
+    const { reader, index } = await built()
+    const read = reader.read
+    reader.read = async (ref) => {
+      if (ref.part === 'screens') await new Promise((r) => setTimeout(r, 1000))
+      return read(ref)
+    }
+    index.markDirty('project#screens')
+    await tick(LIMITS.debounceMs + 1000)
+    const before = reader.counts.screens
+    index.markDirty('project#screens')
+    await tick(1999 + 1000)
+    expect(reader.counts.screens).toBe(before)
+    await tick(1)
+    expect(reader.counts.screens).toBe(before + 1)
+  })
+})
+
+describe('SRS-23 FR-1.8: a page with no layers', () => {
+  it('SRS-23 FR-1.8 grep on it finds nothing, and its path is not called wrong', async () => {
+    const view = { sources: [{ ...source('file', 'F'), pages: [{ id: 'p', name: 'Empty', boards: [], loose: [] }] }] }
+    const [, , grep] = createSkillFsTools({
+      getSnapshot: () => ({ perAgent: { e2e: { visible: [] } } }),
+      recordUse() {},
+      runner: literalRunner,
+      project: { isOn: () => true, provider: { load: async () => view } },
+    })
+    const as = { experimental_context: { delegationChain: ['e2e'] } }
+    const out = await grep.function({ pattern: 'x', path: '/project/pages/Empty' }, as)
+    expect(out.message).toContain('No matches')
+    expect(out.message).not.toContain(NOTHING_MATCHES_PATH)
+    expect((await grep.function({ pattern: 'x', path: '/project/pages/Nope' }, as)).message).toContain(NOTHING_MATCHES_PATH)
+  })
+})
+
 describe('SRS-23 FR-2.8: library records', () => {
   const libs = [{ id: 'b', name: 'Acme' }, { id: 'a', name: 'Acme' }]
 
@@ -202,10 +288,10 @@ describe('SRS-23 FR-2.8: library records', () => {
   })
 })
 
-describe('SRS-23: parts that are not built leave step 3 as it was', () => {
-  it('SRS-23 FR-1.10 the live reader has the file record only, and checks libraries', () => {
+describe('SRS-23: parts that are not built are not asked for', () => {
+  it('SRS-23 FR-1.10 the live reader has the records of the built parts, and checks libraries', () => {
     const reader = createLiveReader({ send: async () => ({}) })
-    expect(reader.refs().map((r) => r.key)).toEqual(['project'])
+    expect(reader.refs().map((r) => r.key)).toEqual(['project', 'project#screens'])
     expect(reader.check).toBeTypeOf('function')
   })
 })

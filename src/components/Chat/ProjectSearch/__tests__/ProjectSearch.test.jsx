@@ -210,3 +210,29 @@ describe('SRS-23 FR-5.4: Settings', () => {
     expect($('[aria-labelledby="project-search-title"]')).toBeNull()
   })
 })
+
+describe('SRS-23 FR-5.1: the count of pages (package B of step 4)', () => {
+  it('SRS-23 AC-13: one line for the file, counting pages up; a retry retries all its records', () => {
+    vi.useFakeTimers()
+    render(<ProjectSearchBar />)
+    const screens = (done) => source({ key: 'project#screens', part: 'screens', progress: { done, total: 8 } })
+    index(screens(2))
+    act(() => vi.advanceTimersByTime(PROGRESS_DELAY_MS))
+    expect(text()).toContain('Indexing this file: page 3 of 8. You can keep working.')
+    index(source(), screens(2))
+    expect(container.querySelectorAll('[role="status"] p')).toHaveLength(1)
+    expect(text()).not.toContain('page 3 of 8')
+    index(source({ phase: 'failed' }), source({ key: 'project#screens', part: 'screens', phase: 'failed' }))
+    expect(container.querySelectorAll('[role="status"] p')).toHaveLength(1)
+    const retry = [...container.querySelectorAll('button')].filter((b) => b.textContent === 'Try again')
+    expect(retry).toHaveLength(1)
+    act(() => retry[0].click())
+    expect(actions.retryIndex.mock.calls.map(([key]) => key)).toEqual(['project', 'project#screens'])
+  })
+
+  it('SRS-23 FR-5.1: when only the screens failed, the text names them', () => {
+    render(<ProjectSearchBar />)
+    index(source({ key: 'project#screens', part: 'screens', phase: 'failed' }))
+    expect(text()).toContain('The screens of this file could not be indexed')
+  })
+})
