@@ -80,6 +80,9 @@ export function pathCommandsToSvgString(commands) {
 // counts from the front (flex boards always do), so the place is set with setParentIndex (a grid is
 // different, see placeInParent).
 
+/** The shape and every layer inside it. */
+export const layers = (s) => [s, ...Array.from(s.children ?? []).flatMap(layers)];
+
 /** Puts shape in parent at this parentIndex, whatever the ordering flag says. */
 export function putAt(parent, shape, index) {
   parent.appendChild(shape);

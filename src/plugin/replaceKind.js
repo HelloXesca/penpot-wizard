@@ -4,7 +4,7 @@ import { fail, ok, pp as penpotNow } from './api10/common';
 import { liveComponent } from './api10/components';
 import { hashOf, readNode, withNaturalOrder } from './beautyTree';
 import { readMain } from './reuseMains';
-import { removeCreated } from './utils';
+import { layers, removeCreated } from './utils';
 
 const NEED = ['strokes', 'radius', 'parts'];
 const TEXT = ['fontId', 'fontFamily', 'fontVariantId', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing',
@@ -14,7 +14,6 @@ const LOOKS = { opacity: ['opacity'], 'blend mode': ['blendMode'], 'text style':
 const MORE = [...Object.values(LOOKS).flat(), 'shadows', 'blur', 'exports', 'fills', 'strokes', 'hidden', 'flipX', 'flipY',
   'rotation', 'borderRadiusTopLeft', 'borderRadiusTopRight', 'borderRadiusBottomRight', 'borderRadiusBottomLeft', 'clipContent', 'tokens'];
 
-const layers = (s) => [s, ...Array.from(s.children ?? []).flatMap(layers)];
 const inside = (s, id) => {
   for (let p = s; p; p = p.parent) if (p.id === id) return true;
   return false;
@@ -74,6 +73,17 @@ function print(shape) {
       geo: hashOf(JSON.stringify(boxes)),
     };
   });
+}
+
+/** A placed instance takes the settings, the position and the name of what it stands for (also SRS-25). */
+export function dressCopy(copy, parent, { settings, x, y, name }) {
+  if (settings) writeLayout(copy, settings);
+  // a layout places its own children; only an absolute one keeps a position
+  if (!(parent.flex || parent.grid) || settings?.absolute) {
+    copy.x = x;
+    copy.y = y;
+  }
+  copy.name = name;
 }
 
 const mainOf = (component) => {
@@ -266,12 +276,7 @@ export const replaceWithComponent = {
       made.id = copy.id;
       if (copy.parent.id !== parent.id) parent.appendChild(copy);
       copy.setParentIndex(old.parentIndex); // beside the part
-      if (parent.flex) writeLayout(copy, layoutOf(old));
-      if (!parent.flex || old.layoutChild.absolute) {
-        copy.x = old.x;
-        copy.y = old.y;
-      }
-      copy.name = old.name;
+      dressCopy(copy, parent, { settings: parent.flex ? layoutOf(old) : null, x: old.x, y: old.y, name: old.name });
       Object.assign(made, carry(old, copy));
       for (const i of aimed(old).kept) copy.addInteraction(i.trigger, i.action, i.delay);
     });

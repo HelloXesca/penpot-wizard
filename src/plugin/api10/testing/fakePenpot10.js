@@ -175,7 +175,7 @@ export function createFakePenpot10(options = {}) {
       // Penpot has these only for the child of a layout board
       get layoutChild() { const p = live(rec.parentId); return rec.layoutChild ?? (p?.flex || p?.grid ? (rec.layoutChild = {}) : undefined); },
       get layoutCell() { const p = live(rec.parentId); return rec.layoutCell ?? (p?.grid ? (rec.layoutCell = {}) : undefined); },
-      resize(w, h) { note('shape.resize'); if (writable(rec)) { rec.width = w; rec.height = h; } },
+      resize(w, h) { note('shape.resize'); if (writable(rec)) { if (rec.type === 'board' && !rec.flex && !rec.grid) constrain(rec, w - rec.width, h - rec.height); rec.width = w; rec.height = h; } },
       appendChild(child) {
         note('shape.appendChild');
         const c = recordOf(child);
@@ -292,6 +292,19 @@ export function createFakePenpot10(options = {}) {
     });
     views.set(v, rec.id);
     return v;
+  }
+
+  // a board without layout moves or stretches its children as their constraints say when it is resized
+  function constrain(rec, dw, dh) {
+    for (const child of rec.childIds.map((id) => records.get(id))) {
+      for (const [key, at, size, far, by, was] of [['constraintsHorizontal', 'x', 'width', 'right', dw, rec.width], ['constraintsVertical', 'y', 'height', 'bottom', dh, rec.height]]) {
+        const c = child[key];
+        if (c === far) shiftTree(child, at, by);
+        else if (c === 'center') shiftTree(child, at, by / 2);
+        else if (c === 'leftright' || c === 'topbottom') child[size] += by;
+        else if (c === 'scale' && was) { shiftTree(child, at, ((child[at] - rec[at]) * by) / was); child[size] += (child[size] * by) / was; }
+      }
+    }
   }
 
   // flex.appendChild and grid.appendChild as Penpot's proxies, without natural ordering: the child is

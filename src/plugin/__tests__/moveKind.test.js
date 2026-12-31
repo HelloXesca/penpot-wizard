@@ -227,4 +227,147 @@ describe('SRS-25 moving one unit', () => {
     expect(made.copyId).toBe(id)
     expect(s.shape(id)).toBeUndefined()
   })
+
+  const inHomeLayout = async (kind, set) => {
+    const s = scene(kind)
+    set(s.shape(s.unit).layoutChild)
+    let arrived
+    const out = await run(s, s.unit, { wait: async () => { arrived ??= { ...s.shape(s.unit).layoutChild } } })
+    return { s, out, arrived }
+  }
+
+  it.each([['flex'], ['grid']])('AC-13 (FR-5.3): a main that filled its screen or was absolute arrives fixed and in the flow (%s screen)', async (kind) => {
+    const { s, out, arrived } = await inHomeLayout(kind, (c) => Object.assign(c, { horizontalSizing: 'fill', verticalSizing: 'fill', absolute: true, alignSelf: 'stretch' }))
+    expect(arrived).toMatchObject({ horizontalSizing: 'fix', verticalSizing: 'fix', absolute: false, alignSelf: 'auto' })
+    expect(out.fixed).toEqual([s.unit])
+    // the copy has what the main had
+    const [copy] = copiesIn(s, s.screenId, s.component.id)
+    expect(s.shape(copy).layoutChild).toMatchObject({ horizontalSizing: 'fill', absolute: true, alignSelf: 'stretch' })
+  })
+
+  it('AC-13: a main that hugs its content keeps doing so', async () => {
+    const { arrived } = await inHomeLayout('flex', (c) => Object.assign(c, { horizontalSizing: 'auto' }))
+    expect(arrived.horizontalSizing).toBe('auto')
+  })
+
+  it.each([['plain'], ['set'], ['loose']])('AC-13: a unit that the home resizes is put back (%s)', async (kind) => {
+    const s = scene('flex')
+    let id = s.unit
+    if (kind === 'loose') {
+      id = s.board('Loose', { width: 80, height: 40 })
+      s.f.penpot.library.local.createComponent([s.shape(id)])
+    }
+    if (kind === 'set') {
+      const a = s.main(s.screenId, 'Chip / A')
+      const b = s.main(s.screenId, 'Chip / B')
+      id = s.f.penpot.createVariantFromComponents([s.shape(a), s.shape(b)]).id
+      s.shape(s.screenId).appendChild(s.shape(id))
+    }
+    const parent = s.shape(id).parent.id
+    const width = s.shape(id).width
+    const out = await run(s, id, { wait: async () => { if (s.shape(id).parent.id === s.home) s.f.record(id).width = width + 440 } })
+    expect(out.why[id]).toBe('size')
+    // the fake keeps the width written above; a real layout gives the old one back in the old parent
+    expect(s.shape(id).parent.id).toBe(parent)
+  })
+
+  it('AC-12 (FR-5.17): a board that grows and moves a main already in it is put back, boxes and all', async () => {
+    const s = scene()
+    delete s.f.record(s.home).flex
+    const held = s.inside(s.home, 'rect', { x: 1040, y: 40, width: 100, height: 700, constraintsVertical: 'scale' })
+    const right = s.inside(s.home, 'rect', { x: 1400, y: 40, width: 100, height: 40, constraintsHorizontal: 'right', constraintsVertical: 'bottom' })
+    const boxes = () => [held, right].map((id) => { const x = s.shape(id); return [x.x, x.y, x.width, x.height] })
+    const was = boxes()
+    const out = await run(s, s.unit)
+    expect(out.why[s.unit]).toBe('board')
+    expect(out.failed).toEqual([s.unit])
+    expect(boxes()).toEqual(was)
+    expect(s.shape(s.home).height).toBe(600)
+    expect(s.shape(s.unit).parent.id).toBe(s.screenId)
+  })
+
+  it('AC-12 (FR-5.5): in a grid the settings are on the copy, and a unit put back has them again', async () => {
+    const settings = { horizontalSizing: 'fill', leftMargin: 8, alignSelf: 'end' }
+    const done = scene('grid')
+    Object.assign(done.shape(done.unit).layoutChild, settings)
+    expect((await run(done, done.unit)).fixed).toEqual([done.unit])
+    expect(done.shape(copiesIn(done, done.screenId, done.component.id)[0]).layoutChild).toMatchObject(settings)
+    const s = scene('grid')
+    Object.assign(s.shape(s.unit).layoutChild, settings)
+    let lost
+    const out = await run(s, s.unit, { guard: () => 'turn', wait: async () => { lost ??= s.f.record(s.unit).layoutChild = {} } })
+    expect(out.skipped).toEqual([s.unit])
+    expect(s.shape(s.unit).layoutChild).toMatchObject(settings)
+    expect(s.record()).toBeNull()
+  })
+
+  it('AC-13 (FR-5.8): in a grid a copy that is already there is moved to the cell of the main', async () => {
+    const s = scene('grid')
+    const copy = s.component.instance()
+    s.shape(s.screenId).grid.appendChild(copy, 2, 2)
+    const out = await run(s, s.unit, { expects: s.expectsOf(s.unit, { copyId: copy.id }) })
+    expect(out.fixed).toEqual([s.unit])
+    expect(s.shape(copy.id).layoutCell).toMatchObject({ row: 1, column: 2 })
+  })
+
+  it('AC-13: a neighbour deleted during the wait is no failure', async () => {
+    const s = scene('grid')
+    const out = await run(s, s.unit, { wait: async () => { s.shape(s.after)?.remove() } })
+    expect(out.fixed).toEqual([s.unit])
+  })
+
+  it('AC-13 (FR-5.16): a grid unit that cannot come back gets a new copy in its cell, and the record names it', async () => {
+    const s = scene('grid')
+    s.f.control.ignore = (name, id) => name === 'appendChild' && id === s.unit && s.shape(s.unit).parent.id === s.home
+    const out = await run(s, s.unit, { guard: () => 'turn' })
+    expect(out.unknown).toEqual([s.unit])
+    const [copy] = copiesIn(s, s.screenId, s.component.id)
+    expect(s.shape(copy).layoutCell).toMatchObject({ row: 1, column: 2 })
+    expect(JSON.parse(s.record()).copy).toBe(copy)
+  })
+
+  it('AC-13: a unit that does not read back as it was keeps its record', async () => {
+    const s = scene('flex')
+    const real = s.f.record(s.unit)
+    const out = await run(s, s.unit, {
+      guard: () => 'turn',
+      wait: async () => Object.defineProperty(real, 'height', { get: () => 99, set: () => {} }),
+    })
+    expect(out.unknown).toEqual([s.unit])
+    expect(s.record()).not.toBeNull()
+  })
+
+  it('AC-13: the record is written before anything after the copy can throw', async () => {
+    const s = scene('grid')
+    let recordAt
+    s.f.control.failOn = (name) => {
+      if (name !== 'grid.appendChild') return false
+      recordAt = s.record()
+      return true
+    }
+    const out = await run(s, s.unit)
+    expect(out.fixed).toEqual([])
+    expect(recordAt).not.toBeNull()
+  })
+
+  it('AC-13 (FR-5.10): a page change during the wait counts the unit that is home', async () => {
+    const s = scene('flex')
+    const out = await run(s, s.unit, { guard: () => 'page', wait: async () => s.f.setActivePage(s.p2.id) })
+    expect(out).toMatchObject({ fixed: [s.unit], reason: 'page' })
+    expect(s.record()).toBeNull()
+    const bad = scene('flex')
+    const other = await run(bad, bad.unit, {
+      guard: () => 'page',
+      wait: async () => { bad.f.setActivePage(bad.p2.id); bad.f.record(bad.unit).width = 999 },
+    })
+    expect(other.unknown).toEqual([bad.unit])
+    expect(bad.record()).not.toBeNull()
+  })
+
+  it('AC-13 (FR-5.6): a flow that starts in the unit, added after the plan, skips it', async () => {
+    const s = scene()
+    const expects = s.expectsOf(s.unit)
+    s.f.penpot.currentPage.createFlow('Start', s.shape(s.unit))
+    expect((await run(s, s.unit, { expects })).skipped).toEqual([s.unit])
+  })
 })
