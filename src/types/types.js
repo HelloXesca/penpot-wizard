@@ -26,6 +26,8 @@ export const ClientQueryType = {
   ...API10_QUERY_TYPES,
   CHECK_FIX: 'CHECK_FIX', // SRS-26 FR-3: the fix buttons of the panel, never a tool
   APPLY_FIX: 'APPLY_FIX',
+  PLAN_WRITE: 'PLAN_WRITE', // SRS-34 FR-9.5: the write of a plan and its end
+  PLAN_SETTLE: 'PLAN_SETTLE',
   GET_USER_DATA: 'GET_USER_DATA',
   GET_CURRENT_PAGE: 'GET_CURRENT_PAGE',
   GET_SELECTED_SHAPES: 'GET_SELECTED_SHAPES',

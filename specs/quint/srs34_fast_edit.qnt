@@ -1,5 +1,5 @@
 // SRS-34 FR-9 to FR-11: fixes and small edits planned by code on a copy, with at most one decision request.
-// Design modelled (not built yet). Three ways in:
+// FR-9 and FR-10 are built (5.5a); FR-11 is not. Three ways in:
 //   "fix"   the user or an agent asks to fix the findings (FR-9)
 //   "goal"  an agent asks for an edit by goal (FR-10)
 //   "edit"  the user's message goes to the decision model first (FR-11)

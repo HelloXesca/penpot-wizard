@@ -51,4 +51,15 @@ describe('tool registry', () => {
       }
     }
   })
+
+  it('SRS-34 FR-9.9: no script function sends PLAN_WRITE or PLAN_SETTLE', async () => {
+    const { scriptableTools } = await import('../tools/scriptableTools.js')
+    for (const t of scriptableTools) expect(String(t.function ?? '') + t.id).not.toMatch(/PLAN_WRITE|PLAN_SETTLE/)
+    const { readdirSync, readFileSync } = await import('node:fs')
+    for (const dir of ['src/assets/tools', 'src/codeMode']) {
+      for (const f of readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+        expect(readFileSync(`${dir}/${f}`, 'utf8'), f).not.toMatch(/PLAN_WRITE|PLAN_SETTLE/)
+      }
+    }
+  })
 })

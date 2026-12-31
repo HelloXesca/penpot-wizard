@@ -1,0 +1,254 @@
+// SRS-34 FR-10: edits by goal.
+import { describe, it, expect } from 'vitest'
+import { board, findNode, page, rect, solid, text } from '../../plugin/__tests__/beautyFixtures'
+import { applyWrites } from '../fixCopy'
+import { AMOUNTS, GOALS, designValues, goalResultText, pickEdit, possibleEdits, wentRightWay } from '../goalEdits'
+import { flex, goalScreen, mapTree, scr } from './fixFixtures'
+
+const CASES = {
+  'more-space': ['card1'],
+  'less-space': ['card2'],
+  bigger: ['title1'],
+  smaller: ['title1'],
+  stronger: ['sub1'],
+  quieter: ['title1'],
+}
+const LESS = ['less-space', 'smaller', 'quieter']
+const pick = (tree, request, opts = {}) => pickEdit(tree, request, { lintOptions: {}, budgetMs: 60000, ...opts })
+const values = designValues(goalScreen())
+
+describe('SRS-34 AC-23 the goals', () => {
+  for (const [goal, shapeIds] of Object.entries(CASES)) {
+    for (const amount of Object.keys(AMOUNTS)) {
+      it(`SRS-34 AC-23: ${goal} ${amount} goes the right way`, () => {
+        const tree = goalScreen()
+        const picked = pick(tree, { shapeIds, goal, amount })
+        expect(picked.status, picked.why).toBe('ok')
+        const after = applyWrites(tree, picked.writes)
+        expect(wentRightWay(picked.edit, goal, tree, after)).toBe(true)
+        expect(LESS.includes(goal) ? picked.edit.ratio < 1 : picked.edit.ratio > 1).toBe(true)
+        expect(picked.score[0]).toBeLessThanOrEqual(picked.base[0])
+        expect(picked.score[1]).toBeLessThanOrEqual(picked.base[1])
+      })
+    }
+  }
+
+  it('SRS-34 AC-23: line-up goes the right way', () => {
+    const tree = goalScreen()
+    const picked = pick(tree, { shapeIds: ['box', 'box2', 'box3'], goal: 'line-up' })
+    expect(picked.status, picked.why).toBe('ok')
+    expect(wentRightWay(picked.edit, 'line-up', tree, tree)).toBe(false)
+    expect(wentRightWay(picked.edit, 'line-up', tree, applyWrites(tree, picked.writes))).toBe(true)
+    const one = pick(tree, { shapeIds: ['box2'], goal: 'line-up' })
+    expect(one.status, one.why).toBe('ok')
+    expect(one.writes.map((w) => w.id)).toEqual(['box2'])
+    expect(GOALS).toContain('line-up')
+  })
+
+  it('SRS-34 AC-23: a-lot changes at least as much as clearly, clearly as a-little', () => {
+    for (const [goal, shapeIds] of Object.entries(CASES)) {
+      const [little, clearly, lot] = Object.keys(AMOUNTS).map((amount) => Math.abs(Math.log(pick(goalScreen(), { shapeIds, goal, amount }).edit.ratio)))
+      expect(clearly, goal).toBeGreaterThanOrEqual(little)
+      expect(lot, goal).toBeGreaterThanOrEqual(clearly)
+    }
+  })
+
+  it('SRS-34 AC-23: every value written is a value of the design', () => {
+    const tree = goalScreen()
+    const texts = [...values.textColours, ...values.surfaceColours]
+    for (const [goal, shapeIds] of [...Object.entries(CASES), ['more-space', ['row']], ['bigger', ['box']], ['quieter', ['box']]]) {
+      const { edits } = possibleEdits(tree, { shapeIds, goal }, values)
+      expect(edits.length, goal).toBeGreaterThan(0)
+      for (const e of edits) {
+        const allowed = { gap: values.spacing, pad: values.spacing, children: values.spacing, fs: values.textSizes, fw: values.weights, fill: texts, size: values.heights.rectangle }
+        expect(allowed[e.kind], e.kind).toContain(e.value)
+      }
+    }
+    expect(values.spacing).toEqual(expect.arrayContaining([12, 16, 24]))
+  })
+
+  it('SRS-34 AC-23: an edit that adds a layout error or a warning is not taken; the next nearest is', () => {
+    const tree = goalScreen()
+    const best = pick(tree, { shapeIds: ['sub1'], goal: 'bigger', amount: 'a-lot' })
+    const { edits } = possibleEdits(tree, { shapeIds: ['sub1'], goal: 'bigger', amount: 'a-lot' }, values)
+    const nearest = [...edits].sort((a, b) => a.distance - b.distance)[0]
+    // a lint that warns as soon as the nearest size is used
+    const lint = (t) => ({ findings: findNode(t, 'sub1')?.fontSize === nearest.value ? [{ key: 'x', level: 'warning', excess: 1 }] : [] })
+    const other = pick(tree, { shapeIds: ['sub1'], goal: 'bigger', amount: 'a-lot' }, { lint })
+    expect(best.status).toBe('ok')
+    expect(other.status).toBe('ok')
+    expect(other.edit.value).not.toBe(nearest.value)
+    expect(other.edit.distance).toBeGreaterThan(nearest.distance)
+  })
+
+  it('SRS-34 AC-23: nearest amount first, then best score, then smallest change', () => {
+    const tree = goalScreen()
+    const shapeIds = ['card1']
+    const { edits } = possibleEdits(tree, { shapeIds, goal: 'more-space', amount: 'a-little' }, values)
+    const near = Math.min(...edits.map((e) => e.distance))
+    const quiet = () => ({ findings: [] })
+    const picked = pick(tree, { shapeIds, goal: 'more-space', amount: 'a-little' }, { lint: quiet, layout: () => ({ issues: [] }) })
+    const group = edits.filter((e) => e.distance - near <= 0.01)
+    expect(picked.edit.distance).toBeLessThanOrEqual(near + 0.01)
+    expect(picked.edit.change).toBe(Math.min(...group.map((e) => e.change)))
+    // with a hint on one of them, the other one of the same distance wins
+    if (group.length > 1) {
+      const hinted = (t) => ({ findings: findNode(t, 'card1')[group[0].kind === 'gap' ? 'rowGap' : 'paddingTop'] === group[0].value ? [{ key: 'h', level: 'hint' }] : [] })
+      expect(pick(tree, { shapeIds, goal: 'more-space', amount: 'a-little' }, { lint: hinted, layout: () => ({ issues: [] }) }).edit.kind).not.toBe(group[0].kind)
+    }
+  })
+
+  it('SRS-34 AC-23: alike changes the repeated parts too, and leaves a protected one out', () => {
+    const base = goalScreen()
+    const same = mapTree(base, (n) => {
+      if (n.id !== 'card2' && n.id !== 'card3') return n
+      const [first] = base.children[0].children
+      const y = n.id === 'card2' ? 240 : 480
+      const move = (node) => ({ ...node, id: node.id.replace('1', n.id.at(-1)), y: node.y - first.y + y, children: node.children.map(move) })
+      return { ...move(first), name: n.name }
+    })
+    const request = { shapeIds: ['title1'], goal: 'bigger', amount: 'a-little', alike: true }
+    const picked = pick(same, request)
+    expect(picked.writes.map((w) => w.id).sort()).toEqual(['title1', 'title2', 'title3'])
+    expect(picked.edit.also).toBe(2)
+    expect(new Set(picked.writes.map((w) => w.fs)).size).toBe(1)
+    const protectedOne = mapTree(same, (n) => (n.id === 'title3' ? { ...n, tokens: ['fontSize'] } : n))
+    expect(pick(protectedOne, request).writes.map((w) => w.id).sort()).toEqual(['title1', 'title2'])
+    expect(pick(same, { ...request, alike: false }).writes).toHaveLength(1)
+  })
+
+  it('SRS-34 AC-23: nothing fits writes nothing and says why', () => {
+    const tree = goalScreen()
+    const locked = pick(tree, { shapeIds: ['title1'], goal: 'bigger' }, { locked: new Set(['title1']) })
+    expect(locked).toMatchObject({ status: 'nothing', why: 'protected', writes: [] })
+    const inLayout = pick(tree, { shapeIds: ['title1', 'sub1'], goal: 'more-space' })
+    expect(inLayout).toMatchObject({ status: 'nothing', why: 'in-layout', container: 'Card 1', writes: [] })
+    const one = pick(tree, { shapeIds: ['sub1'], goal: 'line-up' })
+    expect(one).toMatchObject({ status: 'nothing', why: 'in-layout' })
+    const flat = scr([rect('a', 16, 20, 100, 40), rect('b', 16, 76, 100, 40)])
+    expect(pick(flat, { shapeIds: ['a', 'b'], goal: 'more-space' })).toMatchObject({ status: 'nothing', why: 'nothing-fits', writes: [] })
+    expect(pick(flat, { shapeIds: ['zz'], goal: 'bigger' })).toMatchObject({ status: 'nothing', why: 'gone' })
+    let t = 0
+    expect(pick(tree, { shapeIds: ['card1'], goal: 'more-space' }, { budgetMs: 1, now: () => (t += 10) })).toMatchObject({ status: 'nothing', why: 'time' })
+  })
+
+  it('SRS-34 AC-23: at most 400 possible edits', () => {
+    const many = scr(Array.from({ length: 150 }, (_, i) => rect(`r${i}`, 16, 20 + i * 4, 100, 10 + (i % 24), { fills: [solid(`#${(i * 4000 + 4096).toString(16).padStart(6, '0')}`)] })))
+    const { edits } = possibleEdits(many, { shapeIds: many.children[0].children.map((c) => c.id), goal: 'bigger' }, designValues(many))
+    expect(edits).toHaveLength(400)
+  })
+
+  it('SRS-34 AC-23: the result has at most 500 characters and lists no shapes', () => {
+    const name = 'A very long name of a shape that goes on and on until it has eighty characters!!'
+    const text = goalResultText({ status: 'applied', goal: 'bigger', amount: 'a-lot', change: { kind: 'fs', label: 'the font size', name, old: 16, value: 24, others: 0, also: 30 } })
+    expect(text.length).toBeLessThanOrEqual(500)
+    expect(text).toContain('16 to 24')
+    expect(text).toContain('30 alike')
+    expect(text).not.toContain(name)
+    for (const why of ['in-layout', 'protected', 'not-better', 'changed', 'nothing-fits']) {
+      const said = goalResultText({ status: 'unchanged', why, goal: 'bigger', amount: 'a-lot', name: name.repeat(9), container: name.repeat(9) })
+      expect(said.length).toBeLessThanOrEqual(500)
+      expect(said.startsWith('Nothing')).toBe(true)
+    }
+  })
+})
+
+describe('SRS-34 AC-23 shapes alike and several shapes', () => {
+  const twins = (gapB) => {
+    const card = (id, y, gap) => board(id, 20, y, 200, 100, [rect(`${id}a`, 30, y + 10, 100, 20), rect(`${id}b`, 30, y + 30 + gap, 100, 20)], flex({ rowGap: gap }))
+    const holder = (id, y, gap) => board(`w${id}`, 20, y, 200, 100, [card(id, y, gap)])
+    return scr([holder('k1', 20, 12), holder('k2', 140, gapB), board('k3', 20, 300, 200, 200, [rect('m', 30, 310, 100, 20)], flex({ rowGap: 24 })), board('k4', 20, 520, 200, 200, [rect('n', 30, 530, 100, 20)], flex({ rowGap: 16 }))])
+  }
+
+  it('SRS-34 AC-23: a twin with another old value is left alone', () => {
+    const got = pick(twins(24), { shapeIds: ['k1'], goal: 'more-space', alike: true })
+    expect(got.status).toBe('ok')
+    expect(got.writes.map((w) => w.id)).not.toContain('k2')
+    expect(pick(twins(12), { shapeIds: ['k1'], goal: 'more-space', alike: true }).writes.map((w) => w.id)).toContain('k2')
+  })
+
+  it('SRS-34 AC-23: a twin that would get weaker on its own background is left alone', () => {
+    const card = (id, y, back) => board(id, 20, y, 200, 60, [text(`${id}t`, 30, y + 10, 100, 20, { fills: [solid('#777777')] })], { fills: [solid(back)] })
+    const tree = scr([card('k1', 20, '#ffffff'), card('k2', 140, '#000000'), text('ink', 20, 300, 100, 20, { fontSize: 30, fills: [solid('#444444')] })])
+    const got = pick(tree, { shapeIds: ['k1t'], goal: 'stronger', alike: true })
+    expect(got.status).toBe('ok')
+    expect(got.writes.map((w) => w.id)).toEqual(['k1t'])
+  })
+
+  it('SRS-34 AC-23: several shapes are all changed, and one that cannot be is named', () => {
+    const tree = goalScreen()
+    findNode(tree, 'body2').component = true
+    const got = pick(tree, { shapeIds: ['sub1', 'body2', 'title3'], goal: 'bigger' })
+    expect(got.status).toBe('ok')
+    expect(got.writes.map((w) => w.id).sort()).toEqual(['sub1', 'title3'])
+    expect(got.skipped).toEqual([{ name: 'body2', why: 'protected' }])
+    const after = applyWrites(tree, got.writes)
+    expect(wentRightWay(got.edit, 'bigger', tree, after)).toBe(true)
+    expect(wentRightWay(got.edit, 'bigger', tree, applyWrites(tree, got.writes.slice(0, 1)))).toBe(false)
+    const said = goalResultText({ status: 'applied', goal: 'bigger', amount: 'clearly', change: got.edit, skipped: got.skipped })
+    expect(said).toContain('and 1 more')
+    expect(said).toContain('Not changed: "body2"')
+    expect(said.length).toBeLessThanOrEqual(500)
+  })
+})
+
+describe('SRS-34 AC-23 several shapes: time, twins and groups', () => {
+  const screen = (k, extra = []) => board(`s${k}`, 500 * k, 0, 400, 800, [
+    ...Array.from({ length: 6 }, (_, i) => text(`t${k}-${i}`, 500 * k + 20, 20 + 40 * i, 200, 20, { fontSize: 14 })),
+    text(`h${k}`, 500 * k + 20, 300, 200, 30, { fontSize: 18 }), ...extra,
+  ])
+
+  it('SRS-34 AC-23: when the time is up the other shapes are named without being tried', () => {
+    const tree = page(Array.from({ length: 10 }, (_, k) => screen(k)))
+    let now = 0
+    let lints = 0
+    const lint = () => { lints += 1; now += 25; return { findings: [] } }
+    const got = pick(tree, { shapeIds: ['t0-0', 't0-1', 't0-2', 't0-3', 't0-4'], goal: 'bigger' }, { lint, layout: () => ({ issues: [] }), now: () => now, budgetMs: 300 })
+    expect(got.status).toBe('ok')
+    expect(got.skipped.map((s) => s.why)).toContain('time')
+    // the regions are scored once, then only the one an edit is in
+    expect(lints).toBeLessThan(40)
+  })
+
+  it('SRS-34 AC-23: the region scores are not worked out again for each shape', () => {
+    const tree = page(Array.from({ length: 10 }, (_, k) => screen(k)))
+    let lints = 0
+    const got = pick(tree, { shapeIds: ['t0-0', 't0-1', 't0-2'], goal: 'bigger' }, { lint: () => { lints += 1; return { findings: [] } }, layout: () => ({ issues: [] }) })
+    expect(got.skipped).toEqual([])
+    expect(lints).toBeLessThan(20)
+  })
+
+  it('SRS-34 AC-23: a shape already changed or asked for is not a twin', () => {
+    const card = (id, y) => board(`w${id}`, 20, y, 200, 100, [board(id, 20, y, 200, 100, [rect(`${id}a`, 30, y + 10, 100, 20), rect(`${id}b`, 30, y + 38, 100, 20)], flex({ rowGap: 8, paddingTop: 100, paddingRight: 100, paddingBottom: 100, paddingLeft: 100 }))])
+    const tree = scr([card('c1', 20), card('c2', 140), card('c3', 260),
+      board('k', 20, 400, 200, 200, [rect('m', 30, 410, 100, 20)], flex({ rowGap: 12 })), board('l', 20, 620, 100, 100, [rect('o', 30, 630, 50, 20)], flex({ rowGap: 18 }))])
+    const got = pick(tree, { shapeIds: ['c1', 'c2'], goal: 'more-space', alike: true })
+    expect(got.status).toBe('ok')
+    const gapOf = (id) => got.writes.filter((w) => w.id === id).map((w) => w.gap)
+    expect(gapOf('c1')).toHaveLength(1)
+    expect(gapOf('c3')).toEqual(gapOf('c1'))
+    expect(got.writes.map((w) => w.id).sort()).toEqual(['c1', 'c2', 'c3'])
+    const ids = got.edit.parts.flatMap((p) => p.ids)
+    expect(ids).toEqual([...new Set(ids)])
+    expect(got.edit.also).toBe(1)
+  })
+
+  it('SRS-34 AC-23: a padding twin must have the same value on each side that is written', () => {
+    const card = (id, y, pads) => board(`w${id}`, 20, y, 200, 100, [board(id, 20, y, 200, 100, [rect(`${id}a`, 36, y + 16, 100, 20)], flex(pads))])
+    const all = (v) => ({ paddingTop: v, paddingRight: v, paddingBottom: v, paddingLeft: v })
+    const tree = scr([card('c1', 20, all(16)), card('c2', 140, { ...all(16), paddingTop: 8, paddingBottom: 24 }),
+      board('k', 20, 400, 200, 200, [rect('m', 44, 424, 100, 20)], flex(all(24)))])
+    const got = pick(tree, { shapeIds: ['c1'], goal: 'more-space', alike: true })
+    expect(got.status).toBe('ok')
+    expect(got.writes.map((w) => w.id)).toEqual(['c1'])
+  })
+
+  it('SRS-34 AC-23: a group and a shape inside it are not changed in one plan', () => {
+    const inner = text('in', 20, 340, 100, 20, { fontSize: 14 })
+    const g = { ...rect('g', 20, 340, 100, 20), type: 'group', fills: [], children: [inner] }
+    const tree = page([screen(0, [{ ...g, height: 30 }]), screen(1, [{ ...g, id: 'g2', name: 'g2', x: 520, children: [{ ...inner, id: 'in2', x: 520 }, { ...inner, id: 'in3', x: 640 }] }])])
+    const got = pick(tree, { shapeIds: ['g2', 'in2'], goal: 'bigger' })
+    const ids = got.writes.map((w) => w.id)
+    expect(ids.includes('g2') && ids.includes('in2')).toBe(false)
+  })
+})
