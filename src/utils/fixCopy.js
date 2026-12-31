@@ -123,7 +123,7 @@ export function reflow(node, old) {
   if (node.layout !== 'flex' || (node.dir !== 'row' && node.dir !== 'column')) return false;
   if (node.justifyContent && node.justifyContent !== 'start') return false;
   const row = node.dir === 'row';
-  const [pos, size, cross, crossSize] = row ? ['x', 'width', 'y', 'height'] : ['y', 'height', 'x', 'width'];
+  const [pos, size, , crossSize] = row ? ['x', 'width', 'y', 'height'] : ['y', 'height', 'x', 'width'];
   const [mainA, mainZ, crossA, crossZ] = row
     ? ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom']
     : ['paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight'];
