@@ -88,6 +88,7 @@ export function withCreateCheck(toolId, execute) {
     if (needsCreateCard({ toolId, last, noAsk: getCreateWithoutAsking(conversationId) })) {
       const answer = await requestApproval({
         toolId,
+        toolCallId: options?.toolCallId,
         input,
         signal: options?.abortSignal,
         title: CARD_TEXTS.title,

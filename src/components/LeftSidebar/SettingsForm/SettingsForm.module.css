@@ -95,7 +95,7 @@
   margin: 0;
   font-size: 0.8125rem;
   line-height: 1.5;
-  color: var(--foreground-secondary);
+  color: var(--foreground-primary);
 }
 
 /* Provider cards */
