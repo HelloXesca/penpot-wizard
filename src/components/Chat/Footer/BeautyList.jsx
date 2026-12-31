@@ -3,7 +3,8 @@ import { useStore } from '@nanostores/react'
 import BeautyFinding from './BeautyFinding'
 import FindingGroup from './FindingGroup'
 import BeautyUnitTree from './BeautyUnitTree'
-import { $beautyLint, $beautyView, $beautyPage, checkAgain } from '@/stores/beautyLintStore'
+import { $beautyLint, $beautyView, $beautyPage, checkAgain, restoreGroupOnPage } from '@/stores/beautyLintStore'
+import { focusAfterRemoval } from './focusAfter'
 import { $isStreaming } from '@/stores/streamingMessageStore'
 import { requestDraft } from '@/stores/messageDraftStore'
 import { $guardrailsV2 } from '@/stores/settingsStore'
@@ -33,6 +34,28 @@ function Section({ title, items, mode = 'open', grouped = true }) {
       </ul>
       {rest > 0 && <p className={styles.note}>{PAGE.moreRows(rest)}</p>}
     </>
+  )
+}
+
+/** SRS-26 FR-4.5: one row for each "Ignore on this page" of this page. */
+function IgnoredGroups({ rows }) {
+  if (!rows.length) return null
+  const restore = (e, key) => {
+    const back = focusAfterRemoval(e.currentTarget.closest('li'))
+    restoreGroupOnPage(key)
+    back()
+  }
+  return (
+    <ul className={styles.items}>
+      {rows.map((r) => (
+        <li key={r.key} className={styles.finding} data-testid="ignored-group">
+          <span className={styles.findingText}>{PAGE.ignoredGroupRow(r.label, r.count)}</span>
+          <div className={styles.actions}>
+            <button type="button" className={styles.smallButton} aria-label={`${PAGE.restoreOnPage}: ${r.label}`} onClick={(e) => restore(e, r.key)}>{PAGE.restoreOnPage}</button>
+          </div>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -121,9 +144,10 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
           <Section title="Dismissed by the agent" items={view.dismissed} mode="dismissed" grouped={false} />
         </Collapsible>
       )}
-      {view.ignored.length > 0 && (
-        <Collapsible prefix={`${view.ignored.length} ignored`} label="Show ignored" hideLabel="Hide ignored">
-          <Section title="Ignored" items={view.ignored} mode="ignored" />
+      {view.ignored.length + view.ignoredGroups.length > 0 && (
+        <Collapsible prefix={`${view.ignored.length + view.ignoredGroups.length} ignored`} label="Show ignored" hideLabel="Hide ignored">
+          <IgnoredGroups rows={view.ignoredGroups} />
+          {view.ignored.length > 0 && <Section title="Ignored" items={view.ignored} mode="ignored" />}
         </Collapsible>
       )}
       {request.list.length > 0 && (

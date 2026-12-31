@@ -35,6 +35,7 @@ import { pickReviewScreen } from '@/utils/judgeScreens';
 import { formatJudgementsBlock, findNode } from '@/utils/judgeBlock';
 import { BLANK_ENDED_LINE, BLANK_SEEN_LINE } from '@/utils/judgeInventory';
 import { RUN_LIMIT_MS } from '@/utils/judgeCascade';
+import { effectiveIgnored } from '@/utils/reuseIgnore';
 
 export const BASELINE_TIMEOUT_MS = 300; // FR-21.2: the whole baseline lint, wall clock
 export const BASELINE_READ_MS = 200; // of which the plugin may spend this long reading the tree
@@ -181,7 +182,7 @@ async function decide(args, { fromReviewEnd = false } = {}) {
   // the settings are read again: a switch applies from the next suggestion (FR-3.10)
   const now = $guardrailsV2.get();
   const file = $beautyFile.get();
-  const { eligible } = eligibleSuggestions(reply.findings, { v2: now, column: 'end', ignored: file.ignored, dismissed: file.dismissed, context });
+  const { eligible } = eligibleSuggestions(reply.findings, { v2: now, column: 'end', ignored: effectiveIgnored(file.ignored, reply.findings, reply.scope?.pageId), dismissed: file.dismissed, context });
   // D-7: what channel A already gave in this message and is still open is sent again, tagged
   const gave = new Set(givenThisMessage());
   const { block, given } = formatSuggestionsBlock(eligible, { resent: gave });

@@ -35,6 +35,7 @@ import { cleanLine, findingShapeIds } from '@/utils/beautySuggestions';
 import { PAGE } from '@/assets/reviewTexts';
 import { createBoardAnalyser } from '@/utils/boardAnalysis';
 import { reuseDeps } from '@/stores/reuseSource';
+import { assetLabel, effectiveIgnored, groupIgnoreKey, ignoredGroupsOnPage } from '@/utils/reuseIgnore';
 
 export const BURST_MS = 800;
 export const LINT_TIMEOUT_MS = 2000;
@@ -117,10 +118,14 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
   // a result from before the Lint type was switched off is not refreshed, so it is not shown
   const result = typeOn(v2, 'lint') ? lint.result : null;
   const findings = result?.findings ?? [];
-  const visible = findings.filter((f) => isVisible(f, v2, file, opinion))
+  const pageId = result?.scope.pageId;
+  // SRS-26 FR-4.5: what a group entry of this page hides counts as ignored everywhere below
+  const hidden = { ...file, ignored: effectiveIgnored(file.ignored, [...findings, ...(result?.cut ?? [])], pageId) };
+  const visible = findings.filter((f) => isVisible(f, v2, hidden, opinion))
     .map((f) => {
+      const capped = result.reuseCapped && f.asset ? { capped: true } : {};
       const impact = impactOfKey(opinion, f.key); // SRS-24 FR-4.7, FR-4.8: only when it is known
-      return { ...f, shownLevel: shownLevelOf(f, v2, opinion), ...(opinion.confirmed[f.key] ? { confirmed: true } : {}), ...(impact ? { impact } : {}) };
+      return { ...f, ...capped, shownLevel: shownLevelOf(f, v2, opinion), ...(opinion.confirmed[f.key] ? { confirmed: true } : {}), ...(impact ? { impact } : {}) };
     });
   // SRS-24 FR-4.6: within one level the High impacts come first; the others keep their order
   const byImpact = (cards) => highFirst(cards, () => '', (c) => c.impact === 'high');
@@ -130,6 +135,7 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
   const hints = section('hint');
   // SRS-24 FR-11.1: measured findings only; what an AI review said is on its card, ignored and dismissed ones too
   const ignored = findings.filter((f) => file.ignored[f.key]).map((f) => ({ ...f, ignoredReason: file.ignored[f.key].reason }));
+  const ignoredGroups = result ? ignoredGroupsOnPage(file.ignored, findings, pageId) : [];
   const dismissed = findings.filter((f) => file.dismissed[f.key]).map((f) => ({ ...f, dismissReason: file.dismissed[f.key].reason }));
   const counts = { issues: issues.length, warnings: warnings.length, hints: hints.length };
   // FR-11.3: what the list says it covers is made from these (reviewTexts.scopeText)
@@ -139,10 +145,10 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
     pageName: result?.scope.pageName ?? '',
     truncated: result?.truncated ? (result.truncatedReason === 'cap' ? 'cap' : 'time') : null,
     // SRS-15 FR-5.1: of the cut findings, only those the list would show count
-    dropped: result?.cut ? result.cut.filter((f) => isVisible(f, v2, file, opinion)).length : result?.dropped ?? 0,
+    dropped: result?.cut ? result.cut.filter((f) => isVisible(f, v2, hidden, opinion)).length : result?.dropped ?? 0,
     selectionTotal: result?.selectionTotal ?? 0,
   };
-  if (!result) return { visible, issues, warnings, hints, ignored, dismissed, counts, scope, tree: [] };
+  if (!result) return { visible, issues, warnings, hints, ignored, ignoredGroups, dismissed, counts, scope, tree: [] };
 
   // the unit tree (FR-5.2a): owned and below recomputed over what is visible
   const byId = new Map(result.units.map((u) => [u.id, { ...u, owned: { warnings: 0, hints: 0 }, below: { warnings: 0, hints: 0 }, findings: [] }]));
@@ -156,7 +162,7 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList()) {
   }
   for (const u of byId.values()) u.findings = byImpact(u.findings);
   const tree = [...byId.values()].filter((u) => u.owned.warnings + u.owned.hints + u.below.warnings + u.below.hints > 0);
-  return { visible, issues, warnings, hints, ignored, dismissed, counts, scope, tree };
+  return { visible, issues, warnings, hints, ignored, ignoredGroups, dismissed, counts, scope, tree };
 }
 
 // The view depends on the result object only, so a status flip (checking, idle) rebuilds nothing.
@@ -221,11 +227,12 @@ function loadForFile(fileId) {
 const hiddenKeys = () => new Set([...Object.keys($beautyFile.get().ignored), ...Object.keys($beautyFile.get().dismissed)]);
 
 function updateLog(prev, next) {
-  const file = $beautyFile.get();
+  const stored = $beautyFile.get();
+  const file = { ...stored, ignored: effectiveIgnored(stored.ignored, next.findings, next.scope.pageId) };
   const v2 = $guardrailsV2.get();
   const turn = turnProbe();
   const diff = diffForLog({
-    prev, next, seen, hidden: hiddenKeys(), pendingAgent: turn ? [] : pendingAgent,
+    prev, next, seen, hidden: new Set([...hiddenKeys(), ...Object.keys(file.ignored)]), pendingAgent: turn ? [] : pendingAgent,
     visible: (f) => isVisible(f, v2, file, $opinionList.get()),
   });
   for (const f of diff.shown) count(f.rule, f.level, 'shown');
@@ -587,6 +594,23 @@ export function ignoreFindings(list, reason) {
 }
 
 export const ignoreFinding = (f, reason) => { ignoreFindings([f], reason); };
+
+/** SRS-26 FR-4.5: one entry for the group's rule, level, asset and the page of the result. */
+export function ignoreGroupOnPage(group, reason) {
+  const [first] = group.findings;
+  const pageId = $beautyLint.get().result?.scope.pageId;
+  if (!first?.asset || !pageId) return;
+  const why = reason === 'hide' ? 'hide' : 'not-a-problem';
+  const file = $beautyFile.get();
+  const key = groupIgnoreKey({ rule: first.rule, level: first.level, asset: first.asset, pageId });
+  const entry = { rule: first.rule, level: first.level, reason: why, at: Date.now(), label: assetLabel(first.asset) };
+  $beautyFile.set({ ...file, ignored: trimMap({ ...file.ignored, [key]: entry }, CAPS.ignored) });
+  for (const f of group.findings) count(f.rule, f.level, why === 'hide' ? 'ignoredHide' : 'ignoredNotProblem');
+  persist();
+}
+
+/** Removes the group entry only; findings ignored one by one stay ignored. */
+export const restoreGroupOnPage = (key) => restoreIgnoredMany([key]);
 
 export function restoreIgnoredMany(keys) {
   const file = $beautyFile.get();

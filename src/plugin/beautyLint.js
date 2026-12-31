@@ -123,7 +123,7 @@ export function lintDesign(root, options = {}) {
   }
   const dropped = over.length;
   // SRS-15 FR-5.1: what was cut, so the panel counts only what its list would have shown
-  const cut = over.map(({ rule, level, key }) => ({ rule, level, key }));
+  const cut = over.map(({ rule, level, key, asset }) => ({ rule, level, key, ...(asset ? { asset } : {}) }));
   findings = kept;
 
   return {

@@ -40,7 +40,7 @@ function BeautyRow({ focusMessageBox }) {
   if (!showListEnabled(v2) || isStandaloneMode) return null
 
   const hasResult = !!lint.result
-  const anyHidden = view.ignored.length + view.dismissed.length > 0
+  const anyHidden = view.ignored.length + view.ignoredGroups.length + view.dismissed.length > 0
   const hasBox = box.lines.length > 0
   const noFindings = view.issues.length + view.warnings.length + view.hints.length === 0
   const listable = hasResult || anyHidden || hasBox

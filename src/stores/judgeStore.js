@@ -24,6 +24,7 @@ import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { makeJudgePicture } from '@/utils/judgePicture';
 import { beginReview, endReview, markPicture } from '@/stores/aiReviewStore';
 import { ClientQueryType } from '@/types/types';
+import { effectiveIgnored } from '@/utils/reuseIgnore';
 
 const judged = new Set(); // screen ids for which a run started in this message, any channel (R-10)
 const lastContext = new Map(); // conversation id -> { medium, category, mood } of the last channel A run
@@ -156,6 +157,7 @@ export async function runJudge(a) {
       }
       const v2 = $guardrailsV2.get();
       const file = $beautyFile.get();
+      const ignored = effectiveIgnored(file.ignored, lintReply?.findings ?? [], lintReply?.scope?.pageId); // SRS-26 FR-4.5
       const fingerprint = unitFingerprint(lintReply?.tree, screenId) ?? `r${nonce}`; // R-7: no tree, a per-run key
       try {
         const { fixed, closed } = fixedJudgements(open, run, { screenId, fingerprint, dismissed: file.dismissed });
@@ -167,11 +169,11 @@ export async function runJudge(a) {
       delivered = { screen, pageId: lintReply?.scope?.pageId ?? target.pageId ?? null, fingerprint };
       recordOpinionRun({ run, screen, pageId: lintReply?.scope?.pageId ?? null, fingerprint, startedAt, target });
       const { items, leftOut } = collectJudgements(run, {
-        channel, v2, ignored: file.ignored, dismissed: file.dismissed, context: suggestionContext,
+        channel, v2, ignored, dismissed: file.dismissed, context: suggestionContext,
         givenThisMessage: givenThisMessage(), screen, fingerprint,
       });
       // SRS-24 FR-4.9, FR-7.4: on request the impacts of the other lint findings follow the block, laid out with it
-      const impacts = (listed, room) => impactSection(run, { v2, ignored: file.ignored, dismissed: file.dismissed, listed, room });
+      const impacts = (listed, room) => impactSection(run, { v2, ignored, dismissed: file.dismissed, listed, room });
       const { block, given, more, absorbed = [], section = { text: '', given: [] } } = formatJudgementsBlock(items, {
         run, screenName: screen.name, channel, section: channel === 'A' ? impacts : null,
       });
