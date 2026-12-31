@@ -140,10 +140,11 @@
     padding: 12px 4px;
     font-size: 12px;
     gap: 3px;
-    min-width: 0;
+    flex: 1 1 auto;
+    white-space: nowrap;
   }
+  /* five labels fit at 320 px only without their icons */
   .tabIcon {
-    width: 14px;
-    height: 14px;
+    display: none;
   }
 }
