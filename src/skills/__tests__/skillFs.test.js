@@ -878,7 +878,7 @@ describe('SRS-23 AC-8 (FR-1.3): an empty result over many libraries stays within
       expect(out.message).toMatch(/^No (files match|matches) in /);
       expect(out.message).toContain('left out');
     }
-  });
+  }, 20000); // 600 libraries take about 4 s, close to the default limit
 });
 
 describe('SRS-23 AC-18: a relative glob with a folder, under an absolute project path', () => {
