@@ -8,10 +8,12 @@ import { agents } from '@/assets/agents/agents'
 import { buildAgentRuntime, withSkillTools } from '@/stores/agentsStore'
 import { initializeTools } from '@/stores/toolsStore'
 import { requestSize } from '@/utils/requestSize'
+import { CODE_MODE_AGENTS } from '@/codeMode/agentMode'
 
 const LIMIT = 60_000
-// FR-6.3: an agent that keeps its mode is not held to the limit
-const KEEPS_ITS_MODE = ['modifier', 'component-builder']
+// FR-6.3: Modifier and ComponentBuilder change mode only if they pass the gate; one that keeps its mode
+// (taken out of CODE_MODE_AGENTS) is not held to the limit
+const KEEPS_ITS_MODE = ['modifier', 'component-builder'].filter((id) => !CODE_MODE_AGENTS.includes(id))
 
 beforeAll(() => initializeTools())
 

@@ -1,0 +1,73 @@
+// SRS-34 FR-6.1: Modifier and ComponentBuilder in code mode, with the real tools.
+import { describe, it, expect, vi, beforeAll } from 'vitest'
+
+// the import cycle agentsStore, agentsTools, streaming, tools store does not resolve in a test
+vi.mock('@/utils/streamingMessageUtils', () => ({}))
+vi.mock('@/utils/agentUtils', () => ({ queryAgent: vi.fn() }))
+
+import { agents } from '@/assets/agents/agents'
+import { tools as registry } from '@/assets/tools'
+import { scriptableTools } from '@/assets/tools/scriptableTools'
+import { buildAgentRuntime, withSkillTools } from '@/stores/agentsStore'
+import { initializeTools } from '@/stores/toolsStore'
+import { CODE_MODE_AGENTS, codeModeOf, getsCodeMode, FALLBACK_NOTICE } from '@/codeMode/agentMode'
+
+beforeAll(() => initializeTools())
+
+const listed = () => agents.filter((a) => CODE_MODE_AGENTS.includes(a.id))
+const scriptable = new Set(scriptableTools.map((t) => t.id))
+const known = new Set(registry.map((t) => t.id))
+
+describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
+  it('SRS-34 AC-10: a listed agent loses its scriptable tools, keeps the others and has its own on api', () => {
+    expect(listed().map((a) => a.id)).toEqual(['modifier', 'component-builder'])
+    for (const agent of listed()) {
+      const { tools, toolset } = buildAgentRuntime(agent, { engineAvailable: true })
+      const ids = Object.keys(tools)
+      expect(toolset.effectiveMode).toBe('code')
+      expect(ids.filter((id) => scriptable.has(id))).toEqual(['check-layout'])
+      expect(ids).toEqual(expect.arrayContaining(['run-script', 'describe-api', ...agent.toolIds.filter((id) => !scriptable.has(id) && known.has(id))]))
+      expect(codeModeOf(agent).apiToolIds).toEqual(agent.toolIds.filter((id) => scriptable.has(id)))
+    }
+  })
+
+  it('SRS-34 AC-10: no instruction names a tool the agent cannot call, directly or on api', () => {
+    for (const agent of listed()) {
+      const { tools, instructions } = buildAgentRuntime(agent, { engineAvailable: true })
+      const can = new Set([...Object.keys(withSkillTools(tools)), ...codeModeOf(agent).apiToolIds])
+      const named = registry.map((t) => t.id).filter((id) => id.includes('-') && new RegExp(`(?<![\\w-])${id}(?![\\w-])`).test(instructions))
+      // the reuse text names tools an agent may lack, in code mode or not
+      const before = new Set([...agent.toolIds, 'run-script', 'describe-api'])
+      expect(named.filter((id) => !can.has(id) && before.has(id)), agent.id).toEqual([])
+      expect(named.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('SRS-34 AC-10: the rules say scripts make every change, not single tools', () => {
+    for (const agent of listed()) {
+      const { tools, instructions } = buildAgentRuntime(agent, { engineAvailable: true })
+      expect(instructions).toContain('Every change to the design goes through run-script')
+      expect(instructions).not.toContain('single tools for one-off edits')
+      expect(tools['run-script'].description).not.toContain('single-operation tools')
+      expect(instructions).not.toContain('<ui_helpers>')
+    }
+    expect(buildAgentRuntime(listed()[1], { engineAvailable: true }).instructions).toContain('api.convertToComponent')
+    const drawer = buildAgentRuntime(agents.find((a) => a.id === 'drawer'), { engineAvailable: true })
+    expect(drawer.instructions).toContain('single tools for one-off edits')
+  })
+
+  it('SRS-34 AC-10: without an engine they have their classic tools and the notice', () => {
+    for (const agent of listed()) {
+      const { tools, toolset } = buildAgentRuntime(agent, { engineAvailable: false })
+      expect(Object.keys(tools).sort()).toEqual(agent.toolIds.filter((id) => known.has(id)).sort())
+      expect(toolset.notice).toBe(FALLBACK_NOTICE)
+    }
+  })
+
+  it('SRS-34 AC-10: an agent off the list, or a user\'s own, keeps its mode', () => {
+    for (const agent of agents.filter((a) => !CODE_MODE_AGENTS.includes(a.id) && a.id !== 'drawer')) {
+      expect(buildAgentRuntime(agent, { engineAvailable: true }).toolset.effectiveMode).toBe('hybrid')
+    }
+    expect(getsCodeMode({ id: 'modifier', isUserCreated: true })).toBe(false)
+  })
+})

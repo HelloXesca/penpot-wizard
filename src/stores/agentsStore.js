@@ -16,7 +16,9 @@ import { SKILL_TOOL_IDS } from '@/skills/toolIds';
 import { SEARCH_COMMENTS_HINT } from '@/assets/tools/toolsComments';
 import { getToolsByIds } from '@/stores/toolsStore';
 import { createCodeModeTools } from '@/assets/tools/codeModeTools';
-import { resolveAgentToolset, selectApiTools, RUN_SCRIPT_ID, DESCRIBE_API_ID } from '@/codeMode/agentMode';
+import {
+  resolveAgentToolset, selectApiTools, getsCodeMode, codeModeOf, RUN_SCRIPT_ID, DESCRIBE_API_ID,
+} from '@/codeMode/agentMode';
 import { buildCodeModePrompt } from '@/codeMode/prompt';
 import { getsUi } from '@/codeMode/uiHelpers';
 import { resolveCodeModeConfig } from '@/codeMode/config';
@@ -135,7 +137,7 @@ export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
   if (agent.reuseFirst) instructions += '\n' + reuseInstructions({ searchOn: projectSearchOn() });
 
   if (toolset.codeToolsEnabled) {
-    for (const def of createCodeModeTools({ codeMode: agent.codeMode, ui: getsUi(agent) })) {
+    for (const def of createCodeModeTools({ codeMode: codeModeOf(agent), ui: getsUi(agent), singleTools: !getsCodeMode(agent) })) {
       if (!toolset.toolIds.includes(def.id)) continue;
       tools[def.id] = tool({
         description: def.description,
@@ -144,12 +146,14 @@ export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
         strict: false,
       });
     }
-    const config = resolveCodeModeConfig(agent.codeMode);
+    const config = resolveCodeModeConfig(codeModeOf(agent));
     instructions += '\n' + buildCodeModePrompt({
       surface: config.surface,
       engine: config.engine,
       tools: selectApiTools(config),
       ui: getsUi(agent),
+      singleTools: !getsCodeMode(agent),
+      hint: getsCodeMode(agent) ? agent.scriptHint : undefined,
     });
   }
   // SRS-23 FR-2.7: only while project search is on.

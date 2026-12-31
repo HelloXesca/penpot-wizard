@@ -12,6 +12,8 @@ export const componentBuilderAgent = {
   icon: 'CubeIcon',
   delegates: false,
   reuseFirst: true,
+  // SRS-34 FR-6.1: said only while the agent is in CODE_MODE_AGENTS
+  scriptHint: '- Build each component in one script: its board, its parts, then api.convertToComponent. Variants in a second script.',
   description:
     'Creates reusable Penpot components from the Planner specifications. Use tokens to apply styles. Output feeds the Drawer for place-component.',
 

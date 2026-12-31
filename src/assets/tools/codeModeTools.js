@@ -1,7 +1,8 @@
 // Code-mode tools: `run-script` and `describe-api` (SRS-3 FR-1.1, FR-3.1, FR-3.2, FR-4.5, AC-8).
 //
 // createCodeModeTools(agentCtx?) -> [runScriptDef, describeApiDef]   (registry-shaped definitions)
-//   agentCtx = { codeMode?: agent.codeMode config, ui?: scripts and docs have the `ui` helpers }
+//   agentCtx = { codeMode?: agent.codeMode config, ui?: scripts and docs have the `ui` helpers,
+//                singleTools?: false for an agent that has no single tools (SRS-34 FR-6.1) }
 //   execute (`function`) takes (args, options) like every tool here; `options.abortSignal` (AI SDK)
 //   is forwarded to runScript, which never throws.
 //
@@ -49,6 +50,8 @@ function engineConfig(codeMode) {
   return cfg;
 }
 
+const SINGLE_TOOLS_USE = 'use the single-operation tools for one-off edits.';
+
 export function createCodeModeTools(agentCtx = {}) {
   const codeMode = agentCtx?.codeMode;
   const ui = agentCtx?.ui === true;
@@ -56,7 +59,9 @@ export function createCodeModeTools(agentCtx = {}) {
   const runScriptTool = {
     id: RUN_SCRIPT_ID,
     name: 'RunScriptTool',
-    description: RUN_SCRIPT_DESCRIPTION,
+    description: agentCtx?.singleTools === false
+      ? RUN_SCRIPT_DESCRIPTION.replace(SINGLE_TOOLS_USE, 'a one-off edit is a script of a few lines.')
+      : RUN_SCRIPT_DESCRIPTION,
     inputSchema: runScriptSchema,
     function: async (input, options) => {
       // PYA VULN-008: a turn may run at most TURN_LIMITS.scripts scripts in total.
