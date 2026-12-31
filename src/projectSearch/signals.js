@@ -13,6 +13,8 @@ export function bindPluginSignals(index, target = window) {
     const { type, payload } = event.data ?? {};
     if (type === CONTENT_SAVE) index.markDirty('project', 'save');
     else if (type === PluginMessageType.PROJECT_WRITE) {
+      // A comment changed: nothing else did.
+      if (payload?.comments) return index.markDirty('project#comments', 'comment');
       index.markDirty('project', 'write');
       if (payload?.lists) index.refreshLists();
     } else if (type === PluginMessageType.FILE_CHANGE) {

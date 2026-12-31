@@ -234,16 +234,20 @@ const reviewPictureFor = (review, signal) => guardrailPictureFor({
  * Nothing is summarised before the privacy text has been shown, nor for the greeting. The automatic
  * review belongs to the user's turn, so it keeps what that turn searched (FR-2.12).
  */
-function beginProject(conversationId, { greeting, review }) {
-  let summary = '';
+async function beginProject(conversationId, { greeting, review }) {
   try {
-    if (!greeting && privacyShown() && projectSearchOn()) summary = turnSummary(projectIndex.view());
-    beginProjectTurn({ conversationId, keepSearches: review });
+    // The lists are read again from here; the summary keeps the last ones until the new ones arrive.
+    const before = projectIndex.view().state.lists;
+    await beginProjectTurn({ conversationId, keepSearches: review });
+    if (greeting || !privacyShown() || !projectSearchOn()) return [];
+    const view = projectIndex.view();
+    const lists = view.state.lists.phase === 'done' ? view.state.lists : before;
+    return [turnSummary({ ...view, state: { ...view.state, lists } })].filter(Boolean);
   } catch (error) {
     // project search never holds up the chat
     console.error('Project search did not start for this turn:', error);
+    return [];
   }
-  return [summary].filter(Boolean);
 }
 
 /**
@@ -293,7 +297,8 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
       sticky: conversationId ? getStickySkills(conversationId) : [],
     });
     setTurnSkills(snapshot);
-    turn.context = beginProject(conversationId, {
+    // Awaited in streamTurn, after the message is on screen: the library check takes up to 1 s.
+    turn.projectContext = beginProject(conversationId, {
       greeting: role === 'system' && text === GREETING_SYSTEM_MESSAGE,
       review: !!review,
     });
@@ -402,6 +407,12 @@ async function streamTurn(role, text, hidden, turn) {
     const abortController = createAbortController();
     // The user may have pressed Stop before the stream existed.
     if (isUserStopRequested()) abortCurrentStream();
+
+    // SRS-23 FR-2.8: the turn waits for the check of the libraries.
+    if (turn.projectContext) {
+      turn.context = await turn.projectContext;
+      if (abortController.signal.aborted) throw abortError();
+    }
 
     // 6. Prepare messages for the agent (includes toolCalls; message already in getActiveMessages)
     const currentMessages = getActiveMessages();

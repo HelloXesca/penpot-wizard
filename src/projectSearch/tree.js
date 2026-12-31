@@ -6,6 +6,12 @@ import { globToRegExp, absolutePattern } from '@/skills/glob';
 import { normalizeVfsPath, readLines } from '@/skills/vfs';
 import { naturalPath, sourceRoots, uniquePaths, PART_FOLDERS, TYPE_FOLDERS } from './paths.js';
 import { mainGroups, renderItem, renderOverview } from './render.js';
+import { commentEntries } from './commentsTree.js';
+import { screenEntries, screenFolders } from './screensTree.js';
+
+/** The files of a source beyond its assets, after them in this order (D-11: assets first). */
+const EXTRA = [['screens', screenEntries], ['comments', commentEntries]];
+const RANK = { assets: 0, screens: 1, comments: 2 };
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const sourceOrder = (a, b) => (a.kind === b.kind ? compare(a.name, b.name) || compare(a.id, b.id) : a.kind === 'file' ? -1 : 1);
@@ -63,7 +69,7 @@ function sourceEntries(source, root) {
     // D-9: `grep` searches long notes in full; `read` shows them cut.
     const whole = renderItem(x.item, source.name, { whole: true });
     const full = whole === text ? {} : { full: whole };
-    return { rel, path: `${root}/${rel}`, text, ...full, size: text.length, sourceKey: source.key, id: x.item.id, type: x.item.type, name: x.item.name };
+    return { rel, path: `${root}/${rel}`, text, ...full, size: text.length, sourceKey: source.key, part: 'assets', id: x.item.id, type: x.item.type, name: x.item.name };
   });
   const counts = {};
   for (const e of entries) {
@@ -71,14 +77,24 @@ function sourceEntries(source, root) {
     counts[folder] = (counts[folder] ?? 0) + 1;
   }
   const groups = mainGroups(entries);
+  const extra = EXTRA.flatMap(([part, make]) => make(source, root).map((e) => ({ ...e, sourceKey: source.key, part })));
+  for (const e of extra) {
+    const folder = e.rel.split('/')[0];
+    counts[folder] = (counts[folder] ?? 0) + 1;
+  }
   // From here on a part goes by the name of its folder. One with items left out is read in part.
   const folders = (parts) => [...new Set(parts.map((p) => PART_FOLDERS[p]))];
   const unread = folders(source.unread ?? []);
   const truncated = folders([...(source.truncated ?? []), ...dropped]);
-  const text = renderOverview({ name: source.name, unread, truncated }, counts, groups);
-  entries.push({ rel: 'overview.md', path: `${root}/overview.md`, text, size: text.length, sourceKey: source.key, id: source.id, type: 'overview', name: source.name });
-  entries.sort((a, b) => compare(a.path, b.path));
-  return { entries, source: { key: source.key, kind: source.kind, name: source.name, root, counts, groups, unread, truncated } };
+  // The overview is judged with the assets only: it does not speak of the screens or comments, whose
+  // read may be older. A search that reaches them does.
+  const ofAssets = truncated.filter((f) => f !== 'pages' && f !== 'comments');
+  const text = renderOverview({ name: source.name, unread, truncated: ofAssets }, counts, groups);
+  entries.push({ rel: 'overview.md', path: `${root}/overview.md`, text, size: text.length, sourceKey: source.key, part: 'assets', id: source.id, type: 'overview', name: source.name });
+  for (const e of extra) entries.push(e);
+  entries.sort((a, b) => RANK[a.part] - RANK[b.part] || compare(a.path, b.path));
+  const emptyOk = screenFolders(source, root);
+  return { entries, source: { key: source.key, kind: source.kind, name: source.name, root, counts, groups, unread, truncated, folders: emptyOk } };
 }
 
 // Keyed on the list of sources: the index gives the same list until one of them changes, so a change of
@@ -86,16 +102,24 @@ function sourceEntries(source, root) {
 const cache = new WeakMap(); // snapshot.sources → tree
 
 /**
- * @param {import('./source.js').ProjectSnapshot} snapshot
- * @returns {{ entries: object[], sources: object[] }}
+ * Roots come from every connected library, read or not (`snapshot.refs`), so a path does not change
+ * when a second library of the same name is read. `unindexed` are the libraries with nothing read yet.
+ * @param {import('./source.js').ProjectSnapshot & { refs?: object[] }} snapshot
+ * @returns {{ entries: object[], sources: object[], unindexed: object[] }}
  */
 export function buildProjectTree(snapshot) {
   let tree = cache.get(snapshot.sources);
   if (tree) return tree;
   const ordered = [...snapshot.sources].sort(sourceOrder);
-  const roots = sourceRoots(ordered);
+  const have = new Set(ordered.map((s) => s.key));
+  const waiting = (snapshot.refs ?? []).filter((r) => r.kind === 'library' && !have.has(r.key));
+  const roots = sourceRoots([...ordered, ...waiting]);
   const built = ordered.map((s) => sourceEntries(s, roots.get(s.key)));
-  tree = { entries: built.flatMap((b) => b.entries), sources: built.map((b) => b.source) };
+  tree = {
+    entries: built.flatMap((b) => b.entries),
+    sources: built.map((b) => b.source),
+    unindexed: waiting.map((r) => ({ key: r.key, kind: r.kind, name: r.name, root: roots.get(r.key), unread: [], truncated: [] })),
+  };
   cache.set(snapshot.sources, tree);
   return tree;
 }
@@ -128,10 +152,16 @@ export function createProjectVfs(tree) {
     return { ok: true, path: p, ...readLines(e.text, { offset, limit }) };
   }
 
+  /** The index record a file comes from: 'project', 'project#screens', 'lib:<id>'. */
+  const recordOf = (path) => {
+    const e = byPath.get(path);
+    return e && (e.part === 'assets' ? e.sourceKey : `${e.sourceKey}#${e.part}`);
+  };
+
   /** With `inSource`, a glob with a slash is matched against the path inside each source. */
-  function grepFiles({ path, glob: fileGlob, inSource = false }) {
-    const p = normalizeVfsPath(path);
-    let files = tree.entries.filter((e) => p === '/' || e.path === p || e.path.startsWith(`${p}/`));
+  function grepFiles({ path, paths, glob: fileGlob, inSource = false }) {
+    const under = (paths ?? [path]).map(normalizeVfsPath);
+    let files = tree.entries.filter((e) => under.some((p) => p === '/' || e.path === p || e.path.startsWith(`${p}/`)));
     if (fileGlob) {
       const full = fileGlob.includes('/');
       let re;
@@ -150,6 +180,7 @@ export function createProjectVfs(tree) {
     read,
     grepFiles,
     sourceOf: (path) => byPath.get(path)?.sourceKey,
+    recordOf,
     paths: () => tree.entries.map((e) => e.path),
   };
 }

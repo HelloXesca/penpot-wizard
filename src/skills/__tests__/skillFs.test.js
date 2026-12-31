@@ -579,7 +579,7 @@ describe('SRS-23 step 2: with the switch off nothing changes', () => {
     expect(project.provider.load).not.toHaveBeenCalled();
   });
 
-  it('SRS-23 FR-4.3 with the switch on the descriptions name the project and what is not covered', () => {
+  it('SRS-23 FR-4.3 with the switch on the descriptions name the project, what is searched and what is not', () => {
     const texts = (tools) => tools.map((t) => t.description);
     const off = texts(toolsFor({}));
     const on = texts(projectTools(withLibrary()));
@@ -588,7 +588,10 @@ describe('SRS-23 step 2: with the switch off nothing changes', () => {
       expect(text).toContain('/project');
       expect(text.length).toBeLessThan(1100);
     }
-    for (const text of [on[0], on[2]]) expect(text).toMatch(/Not covered yet: connected libraries.*screens and comments/);
+    for (const text of [on[0], on[2]]) {
+      for (const root of ['/libraries', '/project/pages', '/project/comments']) expect(text).toContain(root);
+      expect(text).toContain('Unconnected libraries are not searched.');
+    }
   });
 
   it('SRS-23 FR-2.11 waitForFresh is in the glob and grep inputs only with the switch on', () => {
@@ -725,7 +728,8 @@ describe('SRS-23 AC-18: what glob lists, read opens and grep finds', () => {
     expect(project.provider.load).not.toHaveBeenCalled();
     const design = await gr.function({ pattern: 'Primary' }, by('a'));
     // SRS-23 FR-4.2: letter case is ignored in the design, so the token "color.action.primary" matches too.
-    expect(design.payload.results.map((x) => x.path)).toEqual(['/project/colors/Brand/Primary 500.md', '/project/tokens/light/color.action.primary.md']);
+    // D-17: the file first, then the connected libraries.
+    expect(design.payload.results.map((x) => x.path)).toEqual(['/project', '/libraries/Acme DS'].flatMap((root) => [`${root}/colors/Brand/Primary 500.md`, `${root}/tokens/light/color.action.primary.md`]));
   });
 
   it('SRS-23 AC-18 a grep glob that names /project searches it when there is no path', async () => {
@@ -811,6 +815,50 @@ describe('SRS-23 AC-9 (FR-1.5): nothing found', () => {
       expect(out.payload.searched).toEqual([{ source: '/project', name: 'Checkout' }]);
     }
   );
+
+  it.each(['/libraries/Acme DZ/**', '/libraries/Acme DS/componentz/**', '/libraries/Acme DS/components/Nope/*.md'])(
+    'SRS-23 AC-9 glob of a misspelt library or library folder (%s) says nothing was searched, never "complete"',
+    async (pattern) => {
+      const out = await glob.function({ pattern }, by('a'));
+      expect(out.message).toContain('nothing was searched');
+      expect(out.payload.status).toBeUndefined();
+      expect(out.payload.searched).toEqual([]);
+    }
+  );
+
+  it.each(['/libraries/Acme DZ', '/libraries/Acme DS/componentz'])(
+    'SRS-23 AC-9 grep of a misspelt library or library folder (%s) says nothing was searched, never "complete"',
+    async (path) => {
+      const out = await grep.function({ pattern: 'x', path }, by('a'));
+      expect(out.message).toContain('nothing was searched');
+      expect(out.payload.status).toBeUndefined();
+      expect(out.payload.searched).toEqual([]);
+    }
+  );
+
+  it.each([
+    ['unread', 'file', '/project/components/Form'],
+    ['truncated', 'file', '/project/components/Form'],
+    ['unread', 'library', '/libraries/Acme DS/components/Form'],
+    ['truncated', 'library', '/libraries/Acme DS/components/Form'],
+  ])('SRS-23 AC-9 a folder inside a part that is %s (%s) is partial, not a misspelt folder', async (how, kind, folder) => {
+    const of = (k, name, id) => source(k, name, sample(id), k === kind ? { assets: { ...sample(id), components: [] }, [how]: ['components'] } : {});
+    const [g, , r] = projectTools(snapshot([of('file', 'Checkout', 'f'), of('library', 'Acme DS', 'a')]));
+    for (const out of [
+      await g.function({ pattern: `${folder}/*.md` }, by('a')),
+      await r.function({ pattern: 'x', path: folder }, by('a')),
+    ]) {
+      expect(out.message).not.toContain('nothing was searched');
+      expect(out.payload.status).toBe('partial');
+      expect(out.payload.notRead).toContainEqual(expect.objectContaining({ part: 'components' }));
+    }
+  });
+
+  it('SRS-23 AC-9 a kind of asset a library has none of is a folder all the same', async () => {
+    const out = await grep.function({ pattern: 'zzz', path: '/libraries/Acme DS/typography' }, by('a'));
+    expect(out.message).not.toContain('nothing was searched');
+    expect(out.payload.status).toBeDefined();
+  });
 
   it('SRS-23 AC-9 a path with no source says nothing was searched', async () => {
     const out = await grep.function({ pattern: 'x', path: '/libraries/Nope' }, by('a'));

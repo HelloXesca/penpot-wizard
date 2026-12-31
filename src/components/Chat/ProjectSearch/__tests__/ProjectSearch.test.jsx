@@ -21,7 +21,7 @@ const actions = await import('@/stores/projectIndexStore')
 const { default: ProjectSearchBar, PROGRESS_DELAY_MS } = await import('../ProjectSearchBar')
 const { default: SearchNotices } = await import('../SearchNotices')
 const { setProjectSearchOn } = await import('@/projectSearch/switch')
-const { PRIVACY_TEXT } = await import('@/projectSearch/uiTexts')
+const { PRIVACY_TEXT, PRIVACY_TEXTS } = await import('@/projectSearch/uiTexts')
 const { default: SettingsForm } = await import('@/components/LeftSidebar/SettingsForm/SettingsForm')
 const { readFileSync } = await import('node:fs')
 
@@ -181,6 +181,16 @@ describe('SRS-23 FR-5.2, FR-5.3: the notices', () => {
     expect(text()).toContain('Connected libraries are not searched yet: DS. Agents can still use them with the library tools.')
     expect($('button')).toBeNull()
   })
+
+  it('SRS-23 FR-5.2: the age of a library check, and a library that could not be read', () => {
+    render(<SearchNotices notice={{ partial: ['Acme DS'], checked: [{ name: 'Acme DS', minutes: 12 }], failed: ['Kit'] }} />)
+    expect(text()).toContain('This search may have missed recent changes in: Acme DS. Acme DS was last checked 12 minutes ago.')
+    expect(text()).toContain('Could not be read, so not searched: Kit.')
+    render(<SearchNotices notice={{ unreadYet: ['Icons'] }} />)
+    expect(text()).toContain('Not searched yet, still being indexed: Icons.')
+    render(<SearchNotices notice={{ partial: ['Acme DS'], checked: [{ name: 'Acme DS', minutes: 0 }] }} />)
+    expect(text()).toContain('Acme DS was last checked less than a minute ago.')
+  })
 })
 
 describe('SRS-23 FR-5.4: Settings', () => {
@@ -189,14 +199,40 @@ describe('SRS-23 FR-5.4: Settings', () => {
     render(<SettingsForm />)
     const section = $('[aria-labelledby="project-search-title"]')
     expect(section.textContent).toContain(PRIVACY_TEXT)
-    expect(section.textContent).toContain('Connected libraries, screens and comments are not searched yet.')
+    expect(section.textContent).toContain(PRIVACY_TEXTS.covered)
+    expect(readFileSync('.gluecharm/docs/srs/srs-23.md', 'utf8')).toContain(`| Settings | ${PRIVACY_TEXTS.covered} |`)
     // NFR-3: what the decided text does not say
-    expect(section.textContent).toContain('The names of libraries connected to this file, or available to connect, are sent to your AI provider too.')
   })
 
   it('SRS-23 step 3: Settings has no section while project search is off', () => {
     setProjectSearchOn(false)
     render(<SettingsForm />)
     expect($('[aria-labelledby="project-search-title"]')).toBeNull()
+  })
+})
+
+describe('SRS-23 FR-5.1: the count of pages (package B of step 4)', () => {
+  it('SRS-23 AC-13: one line for the file, counting pages up; a retry retries all its records', () => {
+    vi.useFakeTimers()
+    render(<ProjectSearchBar />)
+    const screens = (done) => source({ key: 'project#screens', part: 'screens', progress: { done, total: 8 } })
+    index(screens(2))
+    act(() => vi.advanceTimersByTime(PROGRESS_DELAY_MS))
+    expect(text()).toContain('Indexing this file: page 3 of 8. You can keep working.')
+    index(source(), screens(2))
+    expect(container.querySelectorAll('[role="status"] p')).toHaveLength(1)
+    expect(text()).not.toContain('page 3 of 8')
+    index(source({ phase: 'failed' }), source({ key: 'project#screens', part: 'screens', phase: 'failed' }))
+    expect(container.querySelectorAll('[role="status"] p')).toHaveLength(1)
+    const retry = [...container.querySelectorAll('button')].filter((b) => b.textContent === 'Try again')
+    expect(retry).toHaveLength(1)
+    act(() => retry[0].click())
+    expect(actions.retryIndex.mock.calls.map(([key]) => key)).toEqual(['project', 'project#screens'])
+  })
+
+  it('SRS-23 FR-5.1: when only the screens failed, the text names them', () => {
+    render(<ProjectSearchBar />)
+    index(source({ key: 'project#screens', part: 'screens', phase: 'failed' }))
+    expect(text()).toContain('The screens of this file could not be indexed')
   })
 })

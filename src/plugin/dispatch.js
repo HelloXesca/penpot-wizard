@@ -45,6 +45,9 @@ import { handleLintDesign } from './lintHandlers';
 import { handleLookAt } from './lookAtHandlers';
 import { handleGetFileTree } from './fileTreeHandlers';
 import { handleReadProjectAssets } from './projectAssets';
+import { handleLibraryCheck } from './projectLibraries';
+import { handleScreensRead } from './projectScreens';
+import { handleCommentsRead } from './projectComments';
 import { handleGetFileSkills, handleWriteFileSkill, handleDeleteFileSkill } from './skillHandlers';
 import { handleProbeLibrarySkills } from './e2eLibraryProbe';
 import { API10_HANDLERS } from './api10';
@@ -54,11 +57,21 @@ import { handleTurnChanges } from './api10/touched';
 
 // NOTE: must not import anything under ./script/ or src/codeMode/ (import cycle guard, WP-1.1).
 
+/** SRS-23: the reads of project search beyond the open file's assets, by `payload.part`. */
+const PROJECT_PARTS = {
+  check: handleLibraryCheck,
+  pages: handleScreensRead,
+  screens: handleScreensRead,
+  threads: handleCommentsRead,
+  comments: handleCommentsRead,
+};
+
 /**
  * Every query passes the SRS-10 gate (api10/gate.js): wrong-page guard, one undo block per write,
  * checkpoint before destructive operations, rollback notice. SRS-10 handlers come from the
  * registry; older ones from the switch below, with LEGACY_GATE metadata.
  */
+
 export async function dispatchClientQuery(type, payload) {
   const entry = API10_HANDLERS[type];
   if (entry) return runGated(type, payload, entry.run, entry.gate);
@@ -71,7 +84,7 @@ async function dispatchLegacy(type, payload) {
       return handleGetFileSkills(payload);
 
     case ClientQueryType.READ_PROJECT_ASSETS:
-      return handleReadProjectAssets(payload);
+      return (PROJECT_PARTS[payload?.part] ?? handleReadProjectAssets)(payload);
 
     case ClientQueryType.SAVE_FILE_SKILL:
       return handleWriteFileSkill(payload);

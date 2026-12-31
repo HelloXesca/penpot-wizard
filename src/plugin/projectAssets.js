@@ -40,6 +40,18 @@ export function noteProjectWrite(lists = false) {
   }
 }
 
+/**
+ * FR-2.10: a comment was written, or may have been. Every such message is sent: it marks the comments
+ * only, and has no part in the one-message rule of the file. It never throws.
+ */
+export function noteCommentWrite() {
+  try {
+    notify?.(false, true);
+  } catch {
+    // the panel cannot be told now: the next turn reads the comments again
+  }
+}
+
 /** @returns the write, to give to endProjectWrite */
 export function beginProjectWrite(maxMs = TOOL_WRITE_MAX_MS) {
   const write = { start: Date.now(), maxMs };
@@ -68,6 +80,7 @@ export async function markScriptWrite(type, handle) {
   try {
     return await handle();
   } finally {
+    // No comment mark: scripts have no comment calls (guardedPenpot.js DEFAULT_DENIED).
     if (run) endProjectWrite(write);
     if (mark) noteProjectWrite();
   }
@@ -175,22 +188,26 @@ const READERS = {
   tokens: allTokens,
 };
 
-/** With `only: 'revn'` it gives the file and its revision number, for the check before a search. */
-export function handleReadProjectAssets(payload, pp = globalThis.penpot) {
-  const started = Date.now();
+/**
+ * What every reply of a content read carries: the file, its revision number (read before the content,
+ * so a change made meanwhile shows as a newer number, FR-2.9) and whether a write is running. A write
+ * after this is announced to the panel again.
+ */
+export function readHead(pp = globalThis.penpot) {
+  sent = false;
   const file = pp?.currentFile;
-  // A write after this read is announced again (the late-change rule of FR-2.5).
-  if (payload?.only !== 'revn') sent = false;
+  const info = file ? { id: file.id, name: text(file.name), revn: file.revn } : { id: '', name: '', revn: null };
+  return { file: info, writing: isWriting() };
+}
+
+/** The four asset parts of one library object; with no library, four empty lists. A part that fails says why. */
+export function readLibraryParts(lib) {
   const parts = {};
   const truncated = [];
-  // Read before the content, so a change made meanwhile shows as a newer number (FR-2.9).
-  const info = file ? { id: file.id, name: text(file.name), revn: file.revn } : { id: '', name: '', revn: null };
-  const writing = isWriting();
-  if (payload?.only === 'revn') return { success: true, message: 'Project revision read', payload: { file: info, writing } };
   for (const [part, read] of Object.entries(READERS)) {
     try {
       const lost = { any: false };
-      const items = file ? read(pp.library.local, lost) : [];
+      const items = lib ? read(lib, lost) : [];
       const over = items.length > MAX_ITEMS_PER_PART;
       if (over) items.length = MAX_ITEMS_PER_PART;
       if (over || lost.any) truncated.push(part);
@@ -199,5 +216,19 @@ export function handleReadProjectAssets(payload, pp = globalThis.penpot) {
       parts[part] = { error: errText(e) };
     }
   }
+  return { parts, truncated };
+}
+
+/** With `only: 'revn'` it gives the file and its revision number, for the check before a search. */
+export function handleReadProjectAssets(payload, pp = globalThis.penpot) {
+  const started = Date.now();
+  const file = pp?.currentFile;
+  // A write after this read is announced again (the late-change rule of FR-2.5).
+  if (payload?.only !== 'revn') sent = false;
+  // Read before the content, so a change made meanwhile shows as a newer number (FR-2.9).
+  const info = file ? { id: file.id, name: text(file.name), revn: file.revn } : { id: '', name: '', revn: null };
+  const writing = isWriting();
+  if (payload?.only === 'revn') return { success: true, message: 'Project revision read', payload: { file: info, writing } };
+  const { parts, truncated } = readLibraryParts(file ? pp.library.local : null);
   return { success: true, message: 'Project assets read', payload: { file: info, writing, parts, truncated, ms: Date.now() - started } };
 }

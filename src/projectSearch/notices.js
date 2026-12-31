@@ -6,7 +6,7 @@
  * finds it up to date. A library that was left out is named once per chat.
  */
 import { currentToolId } from '@/skills/toolIds';
-import { createProjectSearch } from './search.js';
+import { createProjectSearch, reachedBy } from './search.js';
 import { WORDS } from './status.js';
 
 export const MAX_NOTICE_NAMES = 5;
@@ -22,12 +22,12 @@ const REACHES = {
 /** Tool calls in the order they were made, those of sub-agents included. */
 const callsOf = (toolCalls) => (toolCalls ?? []).flatMap((c) => [c, ...callsOf(c.toolCalls)]);
 
-/** The status of a search of the design, or null for any other call. */
+/** The status of a search of the design and what it reached, or null for any other call. */
 function searchStatus(call) {
   const id = currentToolId(call.toolName);
   const payload = call.output?.payload;
   if (!Object.hasOwn(REACHES, id) || !payload?.status || !REACHES[id](call.input)) return null;
-  return payload;
+  return { payload, reached: reachedBy(id, call.input) };
 }
 
 /** Names are escaped for the agent's text; the user sees them as they are (React escapes them). */
@@ -40,12 +40,12 @@ function ofReply(searches) {
   let unnamed = 0;
   let unreadMore = 0;
   let listsUnreadable = false;
-  for (const s of searches) {
+  for (const { payload: s, reached } of searches) {
     const now = (s.dirty ?? []).filter((d) => d.source !== WORDS.lists);
-    // A search that reached the design and does not name a source found it up to date. A search of a
-    // narrow path reaches only what is under it; this version has one source, the file.
-    for (const source of dirty.keys()) if (!now.some((d) => d.source === source)) dirty.delete(source);
-    for (const d of now) dirty.set(d.source, shown(d.name ?? d.source));
+    // A search that reached a source and does not name it found it up to date. A search of a narrower
+    // path says nothing about the sources outside it.
+    for (const source of dirty.keys()) if (reached(source) && !now.some((d) => d.source === source)) dirty.delete(source);
+    for (const d of now) dirty.set(d.source, { ...d, name: shown(d.name ?? d.source) });
     for (const name of s.notConnected ?? []) unconnected.add(shown(name));
     unnamed = Math.max(unnamed, (s.notConnectedTotal ?? 0) - (s.notConnected?.length ?? 0));
     const named = (s.notRead ?? []).filter((n) => n.part === 'all' && n.name);
@@ -53,12 +53,29 @@ function ofReply(searches) {
     unreadMore = Math.max(unreadMore, (s.librariesNotReadTotal ?? 0) - named.length);
     if (s.listsUnreadable) listsUnreadable = true;
   }
-  return { partial: [...dirty.values()], unconnected: [...unconnected], unnamed, unread: [...unread], unreadMore, listsUnreadable };
+  const entries = [...dirty.values()];
+  // A source that could not be read at all was not searched: it has no "recent changes" to miss.
+  const failed = entries.filter((d) => (d.unchecked && d.state === WORDS.unread) || d.state === WORDS.commentsFailed);
+  // Nor has one whose first read is still running.
+  const unreadYet = entries.filter((d) => d.state === WORDS.indexing);
+  const partial = entries.filter((d) => !failed.includes(d) && !unreadYet.includes(d));
+  return {
+    partial: partial.map((d) => d.name),
+    checked: partial.filter((d) => d.checked !== undefined).map((d) => ({ name: d.name, minutes: d.checked })),
+    failed: failed.map((d) => d.name),
+    unreadYet: unreadYet.map((d) => d.name),
+    unconnected: [...unconnected],
+    unnamed,
+    unread: [...unread],
+    unreadMore,
+    listsUnreadable,
+  };
 }
 
 /**
  * @param {Array<{ id: string, role: string, hidden?: boolean, toolCalls?: object[] }>} messages
- * @returns {Map<string, { partial?: string[], unconnected?: { names: string[], total: number },
+ * @returns {Map<string, { partial?: string[], checked?: {name: string, minutes: number}[], failed?: string[], unreadYet?: string[],
+ *   unconnected?: { names: string[], total: number },
  *   listsUnreadable?: true, unreadLibraries?: string[], unreadMore?: number }>} only the messages with a notice
  */
 export function noticesFor(messages) {
@@ -72,6 +89,9 @@ export function noticesFor(messages) {
     const found = ofReply(searches);
     const notice = {};
     if (found.partial.length) notice.partial = found.partial;
+    if (found.checked.length) notice.checked = found.checked;
+    if (found.failed.length) notice.failed = found.failed;
+    if (found.unreadYet.length) notice.unreadYet = found.unreadYet;
     const names = found.unconnected.filter((n) => !announced.unconnected.has(n));
     if (names.length) {
       notice.unconnected = { names, total: names.length + found.unnamed };

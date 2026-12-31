@@ -7,7 +7,6 @@ import { TYPE_FOLDERS } from './paths.js';
 import { MAX_NOTE, longNoteKept, longNoteLine, noteLength, splitNote } from './notes.js';
 
 export const MAX_OVERVIEW_CHARS = 1000;
-export const NOT_COVERED = Object.freeze(['screens', 'comments']);
 const MAX_LABEL = 60;
 
 /** A value on one line. */
@@ -97,19 +96,28 @@ export function mainGroups(entries, max = 10) {
 
 const cut = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** What the file holds beyond its assets, as far as it was read: "43 screens on 8 pages", "20 comment threads". */
+export function partCounts({ pages, comments } = {}) {
+  return [
+    ...(pages ? [`${count(pages.reduce((n, p) => n + p.boards.length, 0), 'screen')} on ${count(pages.length, 'page')}`] : []),
+    ...(comments ? [count(comments.length, 'comment thread')] : []),
+  ];
+}
+
 /**
  * The overview.md of a source, at most 1,000 characters.
  * @param {{ name: string, unread?: string[], truncated?: string[] }} source
  * @param {Record<string, number>} counts files per type folder
  * @param {{ label: string, count: number }[]} groups
  */
-export function renderOverview(source, counts, groups, notCovered = NOT_COVERED) {
+export function renderOverview(source, counts, groups) {
   const lines = [
     `# ${cut(oneLine(source.name), MAX_LABEL)}`,
     'type: overview',
     ...Object.values(TYPE_FOLDERS).map((folder) => `${folder}: ${counts[folder] ?? 0}${source.unread?.includes(folder) ? ' (not read)' : ''}`),
     ...(source.truncated?.length ? [`Read in part only: ${source.truncated.join(', ')}`] : []),
-    `Not covered yet: ${notCovered.join(', ')}`,
     ...(groups.length ? ['main groups:'] : []),
   ];
   let text = `${lines.join('\n')}\n`;

@@ -1,10 +1,13 @@
 // E2E-only (SRS-23 research). Plugin side of the measurement checks: change signals, timed reads,
-// marker lookup and cleanup. Production builds drop this whole module, so it has no imports and no
-// top-level side effects. Everything is read-only except CLEANUP, which removes marker items only.
+// marker lookup and cleanup. Production builds drop this whole module, so it imports only what they
+// already hold and has no top-level side effects. Read-only except CLEANUP (marker items only) and the
+// SCALE make and remove ops, which change only a file whose name starts with "E2E".
 // Comments are read once per file read: one findCommentThreads, then findComments a few at a time.
 
+import { readLibraryParts } from './projectAssets.js';
+
 export const SRS23_PROBE = Object.freeze({
-  SIGNALS: 'E2E_SRS23_SIGNALS', READ: 'E2E_SRS23_READ', MARKERS: 'E2E_SRS23_MARKERS', CLEANUP: 'E2E_SRS23_CLEANUP',
+  SIGNALS: 'E2E_SRS23_SIGNALS', READ: 'E2E_SRS23_READ', MARKERS: 'E2E_SRS23_MARKERS', CLEANUP: 'E2E_SRS23_CLEANUP', SCALE: 'E2E_SRS23_SCALE',
 });
 export const MARKER_PREFIX = 'E2E-srs23-';
 export const FIXTURE_COLOUR = 'E2E-srs23-colour';
@@ -594,11 +597,349 @@ async function cleanup(pp, payload, now, timers) {
   return okReply({ t: now(), left, errors, swept, pageId: attempt(() => pp.currentPage?.id ?? null, null) });
 }
 
+// ---------------------------------------------------------------------------
+// scale measurements (SRS-23 step 4, package M): counts and times only
+
+const SCALE_MARK = `${MARKER_PREFIX}scale`;
+const SCALE_PAGES = 4;
+const BOARD_LAYERS = 100; // the board, three nested groups and 96 leaves
+const LEAVES = BOARD_LAYERS - 4;
+const LONG_TEXT = 20000;
+const SHORT_TEXT = 40;
+const SLICE_MS = 8;
+const READ_BUDGET_MS = 300000;
+const AT_ONCE = 4;
+
+let kept = []; // thread objects of the first list call
+
+const turn = (timers) => new Promise((resolve) => { timers.setTimeout(resolve, 0); });
+
+function runMadeFile(pp) {
+  if (!String(pp.currentFile?.name ?? '').startsWith('E2E')) throw new Error('not a file made by a run: its name must start with E2E');
+}
+
+/** Runs f(item, index), `n` at a time. */
+async function pool(items, n, f) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next;
+      next += 1;
+      await f(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker));
+}
+
+/** Error texts, at most three different ones, with a flag for what looks like a rate limit. */
+function errorLog() {
+  const log = { errors: 0, errorTexts: [], rateLimit: false };
+  log.add = (e) => {
+    const text = errText(e).slice(0, 200);
+    log.errors += 1;
+    if (/429|rate.?limit|too many|throttl/i.test(text)) log.rateLimit = true;
+    if (log.errorTexts.length < 3 && !log.errorTexts.includes(text)) log.errorTexts.push(text);
+  };
+  return log;
+}
+const logged = ({ errors, errorTexts, rateLimit }) => ({ errors, errorTexts, rateLimit });
+
+async function makeThreads(pp, { from = 0, n = 20 }, now) {
+  runMadeFile(pp);
+  const page = pp.currentPage;
+  const log = errorLog();
+  let made = 0;
+  let replies = 0;
+  const started = now();
+  await pool(Array.from({ length: n }, (_, k) => from + k), AT_ONCE, async (i) => {
+    try {
+      const thread = await page.addCommentThread(`${SCALE_MARK} comment ${i}`, { x: 6000 + (i % 20) * 60, y: Math.floor(i / 20) * 60 });
+      made += 1;
+      if (i % 10 === 0) {
+        await thread.reply(`${SCALE_MARK} reply ${i}`);
+        replies += 1;
+      }
+    } catch (e) {
+      log.add(e);
+    }
+  });
+  return { made, replies, ms: now() - started, ...logged(log) };
+}
+
+async function listThreads(pp, { runs = 5, keep = false }, now) {
+  const times = [];
+  let count = 0;
+  for (let i = 0; i < runs; i += 1) {
+    const t0 = now();
+    const { threads } = await fileThreads(pp);
+    times.push(now() - t0);
+    count = threads.length;
+    if (i === 0 && keep) kept = threads;
+  }
+  return { times, count };
+}
+
+/** findComments over the threads, `at` at a time. No new read starts after the time budget. */
+async function readScale(pp, { at = 6, first, useKept = false }, now) {
+  let threads = useKept ? kept : (await fileThreads(pp)).threads;
+  if (first) threads = threads.slice(0, first);
+  const log = errorLog();
+  let read = 0;
+  let comments = 0;
+  let sum = 0;
+  let slowest = 0;
+  const started = now();
+  await pool(threads, at, async (thread) => {
+    if (now() - started > READ_BUDGET_MS) return;
+    const t0 = now();
+    try {
+      // Counted first: `+= await` would add to the sum as it was before the other reads ended.
+      const count = need(await thread.findComments(), 'comments').length;
+      comments += count;
+      read += 1;
+    } catch (e) {
+      log.add(e);
+    }
+    const ms = now() - t0;
+    sum += ms;
+    slowest = Math.max(slowest, ms);
+  });
+  const calls = read + log.errors;
+  return { at, threads: threads.length, read, comments, ms: now() - started, callMs: calls ? Math.round(sum / calls) : 0, slowestMs: slowest, ...logged(log) };
+}
+
+/** Replies to one of its own marker threads and asks the kept object of it again. */
+async function keptReply(pp) {
+  runMadeFile(pp);
+  const fresh = (await fileThreads(pp)).threads;
+  for (const old of kept.slice(0, 20)) {
+    if (!old.owner || old.owner.id !== pp.currentUser?.id) continue;
+    const before = need(await old.findComments(), 'comments');
+    if (!marked(before[0]?.content)) continue;
+    const thread = fresh.find((t) => t.seqNumber === old.seqNumber);
+    if (!thread) continue;
+    await thread.reply(`${SCALE_MARK} late reply`);
+    const after = need(await old.findComments(), 'comments').length;
+    return { tried: true, before: before.length, after };
+  }
+  return { tried: false };
+}
+
+async function removeThreads(pp, { n = 20, skip = [] }, now, timers) {
+  runMadeFile(pp);
+  const { page, threads } = await fileThreads(pp);
+  const candidates = threads.filter((t) => !skip.includes(t.seqNumber) && !!t.owner && t.owner.id === pp.currentUser?.id);
+  const log = errorLog();
+  const notOurs = [];
+  let removed = 0;
+  const started = now();
+  await pool(candidates.slice(0, n), AT_ONCE, async (thread) => {
+    try {
+      const first = need(await thread.findComments(), 'comments')[0];
+      if (!ownThread(pp, thread, first?.content)) {
+        notOurs.push(thread.seqNumber);
+        return;
+      }
+      await removeInTime(page, thread, timers);
+      removed += 1;
+    } catch (e) {
+      log.add(e);
+    }
+  });
+  return { removed, notOurs, left: Math.max(0, candidates.length - n), ms: now() - started, ...logged(log) };
+}
+
+async function openAndWait(pp, pageId, now, timers) {
+  if (pp.currentPage?.id === pageId) return;
+  const page = pageById(pp, pageId);
+  if (!page) throw new Error('page not found');
+  await pp.openPage(page);
+  const started = now();
+  while (pp.currentPage?.id !== pageId) {
+    if (now() - started > 10000) throw new Error('the page did not open');
+    await turn(timers);
+  }
+}
+
+const scaleBoards = (page) => list(page.root?.children).filter((s) => String(s.name).startsWith(`${SCALE_MARK}-board`)).length;
+
+/** One board of BOARD_LAYERS layers: groups three deep, every fifth leaf a text. */
+function makeBoard(pp, index, place) {
+  const x = (place % 10) * 500;
+  const y = Math.floor(place / 10) * 500;
+  const board = pp.createBoard();
+  board.name = `${SCALE_MARK}-board ${index}`;
+  board.x = x;
+  board.y = y;
+  board.resize(420, 420);
+  const leaves = [];
+  for (let j = 0; j < LEAVES; j += 1) {
+    let shape;
+    if (j % 5 === 0) {
+      const size = index === 0 && j === 0 ? LONG_TEXT : SHORT_TEXT;
+      shape = pp.createText('e2e scale word '.repeat(Math.ceil(size / 15)).slice(0, size));
+    } else shape = pp.createRectangle();
+    if (!shape) throw new Error('Penpot made no shape');
+    shape.name = `${SCALE_MARK} layer ${index}-${j}`;
+    shape.x = x + (j % 10) * 40;
+    shape.y = y + Math.floor(j / 10) * 40;
+    board.appendChild(shape);
+    leaves.push(shape);
+  }
+  const third = Math.ceil(LEAVES / 3);
+  let inner = null;
+  for (let k = 0; k < 3; k += 1) {
+    const members = leaves.slice(k * third, (k + 1) * third);
+    inner = pp.group(inner ? [inner, ...members] : members);
+    if (!inner) throw new Error('Penpot made no group');
+    inner.name = `${SCALE_MARK} group ${index}-${k}`;
+  }
+}
+
+/** A slice: up to `maxBoards` boards on the first of the four pages that is short of its share. */
+async function makeScreens(pp, { target = 2000, maxBoards = 2 }, now, timers) {
+  runMadeFile(pp);
+  const total = Math.ceil(target / BOARD_LAYERS);
+  const share = Math.ceil(total / SCALE_PAGES);
+  const started = now();
+  const pages = [];
+  for (let p = 0; p < SCALE_PAGES; p += 1) {
+    const name = `${SCALE_MARK} page ${p + 1}`;
+    let page = pagesOf(pp).find((x) => x.name === name);
+    if (!page) {
+      page = pp.createPage();
+      page.name = name;
+      await turn(timers);
+    }
+    pages.push(page.id);
+  }
+  let boards = 0;
+  let made = 0;
+  for (let p = 0; p < SCALE_PAGES; p += 1) {
+    const quota = Math.max(0, Math.min(share, total - p * share));
+    let have = scaleBoards(pageById(pp, pages[p]));
+    if (have < quota && made === 0) {
+      await openAndWait(pp, pages[p], now, timers);
+      while (have < quota && made < maxBoards) {
+        makeBoard(pp, p * share + have, have);
+        have += 1;
+        made += 1;
+        await turn(timers);
+      }
+    }
+    boards += have;
+  }
+  return { made, boards, total, layers: boards * BOARD_LAYERS, done: boards >= total, ms: now() - started };
+}
+
+/**
+ * The walk planned for the product (plan 3.2 B1): top-level children from `from`, depth first, a pause
+ * when a slice passes SLICE_MS, a stop after the child that passes maxNodes.
+ */
+async function walkScreens(pp, { pageId, from = 0, maxNodes = 4000 }, now, timers) {
+  const page = pageById(pp, pageId);
+  if (!page) throw new Error('page not found');
+  const started = now();
+  const top = need(page.root?.children, 'screens');
+  const items = [];
+  let nodes = 0;
+  let slices = 1;
+  let maxSliceMs = 0;
+  let workMs = 0;
+  let sliceStart = now();
+  let lost = false;
+  let i = from;
+  const endSlice = () => {
+    const ms = now() - sliceStart;
+    workMs += ms;
+    maxSliceMs = Math.max(maxSliceMs, ms);
+  };
+  for (; i < top.length && nodes < maxNodes; i += 1) {
+    const stack = [{ shape: top[i], depth: 0 }];
+    let item = null;
+    while (stack.length) {
+      if (now() - sliceStart > SLICE_MS) {
+        endSlice();
+        await turn(timers);
+        slices += 1;
+        sliceStart = now();
+      }
+      const { shape, depth } = stack.pop();
+      try {
+        const type = shape.type;
+        const node = { name: shape.name, type, depth };
+        if (type === 'text') node.text = String(shape.characters ?? '').slice(0, 5000);
+        if (depth === 0) item = { id: shape.id, name: node.name, type, board: type === 'board', nodes: [] };
+        item.nodes.push(node);
+        nodes += 1;
+        const children = list(shape.children);
+        for (let c = children.length - 1; c >= 0; c -= 1) stack.push({ shape: children[c], depth: depth + 1 });
+      } catch {
+        lost = true;
+        if (!item) break;
+      }
+    }
+    if (item) items.push(item);
+  }
+  endSlice();
+  return { items, nodes, next: i < top.length ? i : null, top: top.length, lost, slices, maxSliceMs, workMs, wallMs: now() - started };
+}
+
+/** What the turn-start check would do: the connected list, then each library read and hashed. */
+function libraryCheck(pp, { runs = 5 }, now) {
+  const connected = [];
+  const out = [];
+  for (let r = 0; r < runs; r += 1) {
+    let t0 = now();
+    const { libs } = connectedLibs(pp);
+    const names = libs.map((l) => ({ id: l.id, name: l.name }));
+    connected.push(now() - t0);
+    libs.forEach((lib, i) => {
+      t0 = now();
+      const { parts, truncated } = readLibraryParts(lib);
+      const readMs = now() - t0;
+      t0 = now();
+      const content = JSON.stringify({ name: names[i].name, parts, truncated });
+      fnv1a(content);
+      fnv1a(content, 0x01000193);
+      const hashMs = now() - t0;
+      out[i] ??= { read: [], hash: [], chars: 0, items: 0 };
+      out[i].read.push(readMs);
+      out[i].hash.push(hashMs);
+      out[i].chars = content.length;
+      out[i].items = Object.values(parts).reduce((sum, p) => sum + (p.items?.length ?? 0), 0);
+    });
+  }
+  return { connected, libraries: out };
+}
+
+async function scale(pp, payload, now, timers) {
+  const { op } = payload;
+  if (op === 'comments-count') return okReply({ count: (await fileThreads(pp)).threads.length });
+  if (op === 'comments-make') return okReply(await makeThreads(pp, payload, now));
+  if (op === 'threads-list') return okReply(await listThreads(pp, payload, now));
+  if (op === 'comments-read') return okReply(await readScale(pp, payload, now));
+  if (op === 'kept-reply') return okReply(await keptReply(pp));
+  if (op === 'comments-remove') return okReply(await removeThreads(pp, payload, now, timers));
+  if (op === 'open') {
+    await openAndWait(pp, payload.pageId, now, timers);
+    return okReply({});
+  }
+  if (op === 'screens-pages') {
+    return okReply({ current: pp.currentPage?.id ?? null, pages: pagesOf(pp).map((p) => ({ id: p.id, top: attempt(() => list(p.root.children).length, null) })) });
+  }
+  if (op === 'screens-make') return okReply(await makeScreens(pp, payload, now, timers));
+  if (op === 'screens-read') return okReply(await walkScreens(pp, payload, now, timers));
+  if (op === 'library-check') return okReply(libraryCheck(pp, payload, now));
+  return { success: false, message: `unknown scale op ${op}` };
+}
+
 /** Never throws: an unknown type or a thrown error becomes { success:false, message }. */
 export async function handleSrs23Probe(type, payload, pp, now = Date.now, timers = GLOBAL_TIMERS) {
   try {
     const input = payload ?? {};
     if (type === SRS23_PROBE.SIGNALS) return await signals(pp, input, now);
+    if (type === SRS23_PROBE.SCALE) return await scale(pp, input, now, timers);
     if (type === SRS23_PROBE.READ) return await read(pp, input, now);
     if (type === SRS23_PROBE.MARKERS) return markers(pp, input, now);
     if (type === SRS23_PROBE.CLEANUP) return await cleanup(pp, input, now, timers);

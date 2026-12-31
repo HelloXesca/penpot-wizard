@@ -10,6 +10,7 @@ import { createModelInstance } from '@/utils/modelUtils';
 import { getTurnModelId, getTurnSkills } from '@/stores/streamingMessageStore';
 import { skillCallSettings, repairLegacySkillToolCall } from '@/skills/agentSkills';
 import { SKILL_TOOL_IDS } from '@/skills/toolIds';
+import { SEARCH_COMMENTS_HINT } from '@/assets/tools/toolsComments';
 import { getToolsByIds } from '@/stores/toolsStore';
 import { createCodeModeTools } from '@/assets/tools/codeModeTools';
 import { resolveAgentToolset, selectApiTools, RUN_SCRIPT_ID, DESCRIBE_API_ID } from '@/codeMode/agentMode';
@@ -103,6 +104,9 @@ export const createAgentInstance = ({ instructions, tools, maxSteps, agentId }) 
 export const withSkillTools = (tools) => {
   const out = { ...tools };
   for (const t of getToolsByIds(SKILL_TOOL_IDS)) if (t.instance) out[t.id] = t.instance;
+  // SRS-23: with grep and project search on, list-comments says where all comments are searched.
+  const list = out['list-comments'];
+  if (projectSearchOn() && out.grep && list) out['list-comments'] = { ...list, description: `${list.description}${SEARCH_COMMENTS_HINT}` };
   return out;
 };
 

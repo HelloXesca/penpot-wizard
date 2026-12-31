@@ -68,11 +68,11 @@ outputMode: "files" (paths with match counts, default), "content" (matching line
 Narrow with path (a skill folder or file, for example "/skills/icon-libraries/names") and glob (file names, for example "*.md"). At most 100 results.`,
 });
 
-// Drafts for the owner's review (SRS-23 FR-4.3: what is not covered yet is named).
+// Drafts for the owner's review (SRS-23 FR-4.3: what the search covers, and what it leaves out).
 const WITH_PROJECT = Object.freeze({
-  glob: `List files by glob pattern, sorted by path, with sizes. /project is the open design file: one file per component, colour, typography and token (/project/components/Form/Date picker.md, /project/overview.md). /skills holds your skills. Not covered yet: connected libraries, screens and comments, so an empty result says nothing about those. A pattern that does not start with "/" is taken under /skills/. Supports *, **, ? and {a,b}. At most 200 results. Each answer has a status, complete or partial; a partial one says what was not searched.`,
-  read: `Read one file with line numbers: an asset under /project (the first lines give its name and id, to use with place-component or libraryColorId) or a skill file under /skills. Read a skill's SKILL.md when the task matches its description. A path that does not start with "/" is taken under /skills/. At most 400 lines or 24,000 characters; when there is more, use offset = nextOffset.`,
-  grep: `Search the open design file (/project) or your skills with a JavaScript regular expression. It matches any word of a name, path, note or value. Search before you build: try the name and other words for the same thing, for example "dropdown|select|picker". path defaults to the design file; "/skills" is your skills, "/" is both. Not covered yet: connected libraries (use get-library), screens and comments. outputMode: "files" (paths with match counts, default), "content" (matching lines with line numbers, with optional context lines) or "count". At most 100 results. Each answer has a status.`,
+  glob: `List files by glob pattern, sorted by path, with sizes. /project is the open design file: one file per component, colour, typography and token (/project/components/Form/Date picker.md), per screen (/project/pages/<page>/<board>.md, with its layers and their texts) and per comment thread (/project/comments/<number>.md), and /project/overview.md. Connected libraries are under /libraries/<name>/ (components, colours, typography, tokens). /skills holds your skills. Unconnected libraries are not searched. A pattern that does not start with "/" is taken under /skills/. Supports *, **, ? and {a,b}. At most 200 results. Each answer has a status, complete or partial; a partial one says what was not searched.`,
+  read: `Read one file with line numbers: an asset, screen or comment thread under /project, an asset under /libraries (the first lines give its name and id, to use with place-component, which also needs libraryId for a library's component, or with libraryColorId) or a skill file under /skills. Read a skill's SKILL.md when the task matches its description. A path that does not start with "/" is taken under /skills/. At most 400 lines or 24,000 characters; when there is more, use offset = nextOffset.`,
+  grep: `Search the open design file (/project), its connected libraries (/libraries) or your skills with a JavaScript regular expression. It matches any word of a name, path, note or value, of a layer name or a text on a screen, and of a comment. Search before you build: try the name and other words for the same thing, for example "dropdown|select|picker". path defaults to the design file and its connected libraries; "/project/pages" is the screens, "/project/comments" the comments, "/skills" your skills, "/" all of them. Unconnected libraries are not searched. outputMode: "files" (paths with match counts, default), "content" (matching lines with line numbers, with optional context lines) or "count". At most 100 results. Each answer has a status.`,
 });
 
 const waitForFresh = z
@@ -279,7 +279,7 @@ export function createSkillFsTools({ getSnapshot, recordUse, runner, project }) 
         path: z
           .string()
           .optional()
-          .describe(on ? 'Folder or file under /project or /skills. Default: the design file (/project).' : 'Folder or file under /skills to search. Default: all your skills.'),
+          .describe(on ? 'Folder or file under /project, /libraries or /skills. Default: the design file and its connected libraries.' : 'Folder or file under /skills to search. Default: all your skills.'),
         glob: z.string().optional().describe('Only files whose name matches, for example "*.md".'),
         outputMode: z.enum(['files', 'content', 'count']).optional(),
         context: z.number().int().min(0).max(5).optional().describe('Lines before and after each match (content mode).'),
