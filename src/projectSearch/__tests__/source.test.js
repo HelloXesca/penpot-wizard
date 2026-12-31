@@ -1,6 +1,6 @@
 // SRS-23 FR-1.10: the panel asks the plugin for the project content.
 import { describe, it, expect, vi } from 'vitest'
-import { createLiveProvider } from '../source.js'
+import { createLiveProvider, createLiveReader } from '../source.js'
 
 const reply = (parts = {}) => ({
   success: true,
@@ -45,5 +45,31 @@ describe('SRS-23 FR-1.10: the live provider', () => {
     const provider = createLiveProvider({ send: async () => (n++ ? reply() : { success: false, message: 'first' }) })
     await expect(provider.load()).rejects.toThrow('first')
     expect((await provider.load()).sources).toHaveLength(1)
+  })
+})
+
+describe('SRS-23 step 3: the live reader', () => {
+  const fileReply = { success: true, payload: { file: { id: 'f', name: 'F', revn: 7 }, parts: {} } }
+
+  it('SRS-23 FR-2.9, FR-2.10 reads the file, its number and the library lists', async () => {
+    const send = vi.fn(async (type, payload) => {
+      if (type === 'GET_AVAILABLE_LIBRARIES') return { success: true, payload: { libraries: [{ id: 'a', name: 'A', connected: true, colors: 3 }, { id: 'b', name: 'B', connected: false }] } }
+      return payload.only ? { success: true, payload: { file: { revn: 7 } } } : fileReply
+    })
+    const reader = createLiveReader({ send })
+    expect(reader.refs()).toEqual([{ key: 'project', kind: 'file', id: '', name: '' }])
+    expect(await reader.read(reader.refs()[0])).toMatchObject({ key: 'project', revn: 7 })
+    expect(await reader.revn()).toEqual({ revn: 7, id: undefined })
+    expect(await reader.lists()).toEqual({ connected: [{ id: 'a', name: 'A' }], notConnected: [{ id: 'b', name: 'B' }] })
+    expect(send.mock.calls.every(([, payload]) => payload.fromPanel === true)).toBe(true)
+  })
+
+  it('SRS-23 FR-2.10 a reply that fails gives no number and no lists', async () => {
+    for (const reply of [{ success: false, message: 'no' }, { success: true, payload: { pluginUnavailable: true } }]) {
+      const reader = createLiveReader({ send: async () => reply })
+      expect(await reader.revn()).toBeNull()
+      await expect(reader.lists()).rejects.toThrow()
+      await expect(reader.read(reader.refs()[0])).rejects.toThrow()
+    }
   })
 })

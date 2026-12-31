@@ -3,6 +3,8 @@ import { persistentAtom } from '@nanostores/persistent';
 import { ToolLoopAgent, tool, stepCountIs } from 'ai';
 import { agents } from '@/assets/agents/agents';
 import { AGENT_TOOL_IDS, COMMON_AGENT_INSTRUCTIONS } from '@/assets/tools/agentsTools';
+import { projectSearchInstructions } from '@/projectSearch/instructions';
+import { projectSearchOn } from '@/projectSearch/switch';
 import { $isConnected } from '@/stores/settingsStore';
 import { createModelInstance } from '@/utils/modelUtils';
 import { getTurnModelId, getTurnSkills } from '@/stores/streamingMessageStore';
@@ -135,6 +137,8 @@ export const buildAgentRuntime = (agent, { engineAvailable } = {}) => {
       tools: selectApiTools(config),
     });
   }
+  // SRS-23 FR-2.7: only while project search is on.
+  if (projectSearchOn()) instructions += '\n' + projectSearchInstructions(agent, toolset);
   return { tools, instructions, toolset };
 };
 

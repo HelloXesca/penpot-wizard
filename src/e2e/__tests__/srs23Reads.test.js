@@ -263,7 +263,7 @@ describe('SRS-23 AC-2: background read of comments and library lists', () => {
     const out = await readChecks.backgroundRead(kit.ctx)
     expect(out.ok, out.detail).toBe(true)
     for (const text of [
-      'comment threads 2 (comments 2, on the open page 0, not on the open page or on a deleted board 1, page unknown 1)', 'connected libraries 1', 'the open file was not listed', 'connectable libraries 1',
+      'comment threads 2 (comments 2, on the open page 0, not on the open page or on a deleted board 1, page unknown 1)', 'connected libraries 1', 'the open file was listed', 'connectable libraries 1',
       'per part ms: comments 0, lists 0', 'hash stable over 5 reads: yes', 'limit 10000 ms', 'FR-2.10',
     ]) expect(out.detail).toContain(text)
     expect(out.detail).not.toContain('SECRET')

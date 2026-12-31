@@ -6,6 +6,7 @@ import ToolApproval from './ToolApproval/ToolApproval'
 import StartPage from './StartPage/StartPage'
 import ChecksNote from './ChecksNote/ChecksNote'
 import StorageNotice from './StorageNotice/StorageNotice'
+import ProjectSearchBar from './ProjectSearch/ProjectSearchBar'
 import SettingsPanel from '@/components/SettingsPanel/SettingsPanel'
 import ConversationHistoryPanel from '@/components/ConversationHistoryPanel/ConversationHistoryPanel'
 import FileTreePanel from '@/components/FileTreePanel/FileTreePanel'
@@ -94,6 +95,8 @@ function Chat() {
         <StorageNotice />
         <CodeModeNotice />
         <ToolApproval />
+        {/* SRS-23 FR-5.4: without a connection Settings opens over the chat, so nothing is read yet */}
+        <ProjectSearchBar covered={panelOpen || !isConnected} />
         <Footer />
       </div>
       

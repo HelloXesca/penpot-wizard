@@ -119,6 +119,7 @@ export const sendQueryToAgentTool = {
         delegationChain: check.chain,
         modelId: experimental_context?.modelId, // SRS-7 FR-4.2
         selection: experimental_context?.selection, // SRS-12 FR-5.4
+        turnContext: experimental_context?.turnContext, // SRS-23 FR-1.4
       });
 
       return {

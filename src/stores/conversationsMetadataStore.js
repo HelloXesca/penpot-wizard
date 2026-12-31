@@ -177,3 +177,11 @@ export const mergeStickySkills = (conversationId, uses) => {
 
 /** SRS-8 FR-6.7: the conversation's sticky skills ([] for a new conversation). */
 export const getStickySkills = (conversationId) => getMetadataById(conversationId)?.stickySkills ?? [];
+
+/** SRS-23 FR-2.12: "do not ask again in this chat" before creating. It ends with the chat. */
+export const setCreateWithoutAsking = (conversationId) => {
+  if (conversationId) updateConversationMetadata(conversationId, { createWithoutAsking: true });
+};
+
+export const getCreateWithoutAsking = (conversationId) =>
+  !!conversationId && getMetadataById(conversationId)?.createWithoutAsking === true;

@@ -46,6 +46,8 @@ import {
   decisionSummaryText,
 } from "@/stores/aiSetupLogic";
 import { DECISION_MODELS } from "@/assets/judgeQuestions";
+import { projectSearchOn } from "@/projectSearch/switch";
+import { PRIVACY_TEXT, PRIVACY_TEXTS } from "@/projectSearch/uiTexts";
 import ModelCombobox from "./ModelCombobox";
 import KeyField from "./KeyField";
 import { PROVIDER_INFO, CAPABILITY_ICONS, otherProvider } from "./providerInfo";
@@ -81,6 +83,7 @@ function SettingsForm() {
     return (
       <div className={styles.settingsForm}>
         <Summary onEdit={() => setEditing(true)} editRef={editRef} />
+        <ProjectSearchInfo />
       </div>
     );
   }
@@ -144,7 +147,21 @@ function SettingsForm() {
           </button>
         </div>
       )}
+
+      <ProjectSearchInfo />
     </div>
+  );
+}
+
+/** SRS-23 FR-5.4: the privacy text, to read again. */
+function ProjectSearchInfo() {
+  if (!projectSearchOn()) return null;
+  return (
+    <section className={styles.section} aria-labelledby="project-search-title">
+      <h4 id="project-search-title" className={styles.stepTitle}>{PRIVACY_TEXTS.heading}</h4>
+      <p className={styles.sectionDescription}>{PRIVACY_TEXT}</p>
+      <p className={styles.sectionDescription}>{PRIVACY_TEXTS.covered}</p>
+    </section>
   );
 }
 

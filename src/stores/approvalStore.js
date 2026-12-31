@@ -5,7 +5,7 @@
 import { atom } from 'nanostores';
 import { needsApproval } from '@/assets/tools/approvalTools';
 
-/** Pending requests, oldest first: { id, toolId, summary, input, title?, approveLabel?, denyLabel? }. */
+/** Pending requests, oldest first: { id, toolId, summary, input, title?, approveLabel?, denyLabel?, alwaysLabel? }. */
 export const $pendingApprovals = atom([]);
 
 const resolvers = new Map();
@@ -25,20 +25,28 @@ function settle(id, approved) {
 
 /**
  * Asks the user to approve one tool call. Resolves true or false; false when the turn is
- * stopped (the abort signal fires) before the user answers.
+ * stopped (the abort signal fires) before the user answers. With `alwaysLabel` the card has a third
+ * answer, which resolves 'always'.
  */
-export function requestApproval({ toolId, summary, input, signal, title, approveLabel, denyLabel }) {
+export function requestApproval({ toolId, summary, input, signal, title, approveLabel, denyLabel, alwaysLabel }) {
   if (signal?.aborted) return Promise.resolve(false);
   const id = `approval_${++seq}`;
   return new Promise((resolve) => {
     resolvers.set(id, resolve);
-    $pendingApprovals.set([...$pendingApprovals.get(), { id, toolId, summary, input, title, approveLabel, denyLabel }]);
+    $pendingApprovals.set([...$pendingApprovals.get(), { id, toolId, summary, input, title, approveLabel, denyLabel, alwaysLabel }]);
     signal?.addEventListener('abort', () => settle(id, false), { once: true });
   });
 }
 
-/** The user's answer from the chat. */
-export const respondToApproval = (id, approved) => settle(id, Boolean(approved));
+/**
+ * The user's answer from the chat. 'always' counts only for a card that offers it, and answers the
+ * other cards that offer it too: they are of the same turn, so of the same chat (SRS-23 FR-2.12).
+ */
+export const respondToApproval = (id, answer) => {
+  const offered = $pendingApprovals.get().find((r) => r.id === id)?.alwaysLabel;
+  if (!offered || answer !== 'always') return settle(id, Boolean(answer));
+  for (const request of $pendingApprovals.get().filter((r) => r.alwaysLabel)) settle(request.id, 'always');
+};
 
 /** Declines everything still waiting (for example when the conversation changes). */
 export function declineAllApprovals() {

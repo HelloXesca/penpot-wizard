@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/assets/tools/agentsTools', () => ({
@@ -24,6 +24,10 @@ import { buildAgentRuntime, identityInstructions } from '../../stores/agentsStor
 import { drawerAgent } from '../agents/drawerAgent.js'
 import { resolveAgentToolset } from '@/codeMode/agentMode.js'
 import { scriptableTools } from '@/assets/tools/scriptableTools.js'
+import { setProjectSearchOn } from '@/projectSearch/switch.js'
+
+// The exact prompts below are those without the project search block (instructions.test.js covers it).
+beforeEach(() => setProjectSearchOn(false))
 
 const classicAgent = { id: 'c', system: 'SYS', toolIds: ['get-current-page', 'create-rectangle', 'generate-image'] }
 
