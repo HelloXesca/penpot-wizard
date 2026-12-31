@@ -113,11 +113,22 @@ flowchart LR
   A --> W["Test in Penpot<br/>Chrome DevTools"]
   W -- "fails" --> C
   W -- "pass" --> M["Pull request,<br/>merge to develop,<br/>update the SRS"]
+  M --> D["Describe it on<br/>the page Finished"]
   R -- "still failing after 2 rounds" --> X["Leave switched off<br/>or out, record why"]
   W -- "still failing after 2 rounds" --> X
 ```
 
 An Opus orchestrator runs each part, as `CLAUDE.md` requires. The automated checks are `npm run test:all` and the matching `test:formal:*` script. Two rounds is the total for a part, from review and Penpot together. A part that still fails is merged only if it is switched off and changes nothing for users.
+
+### Describe each finished part
+
+Added on 31 December 2026 at the request of the product owner. A part is finished only when it has a card on the "Finished" page of the SRS Factory (`/done`).
+
+- **Who and when:** the orchestrator writes the card right after the merge, before it closes the part.
+- **What:** what the part does for the user, the measured results, how to try it, the known limits, and pictures from the test in Penpot if there is something to see. Plain words, and only what was really measured.
+- **How:** `update.py PART --text FILE`, see `scripts/srs-factory/README.md`. The scripts name every finished part without a card.
+- **A part that is switched off or left out** gets its explanation on the "Off or left out" page (`/off`) in the same way. If it is switched on later, it gets a card on `/done`.
+- **Never** show or name which picture is which in the blind comparison of SRS-34 phase 1.
 
 ### Extra repair round for SRS-34 phases 3 and 5
 
@@ -207,4 +218,5 @@ If the Penpot sign-in or a key stops working, everything that does not need it c
 - `npm run test:all` and all formal checks pass on the final `develop`.
 - The final retest in Penpot has a result for every main flow.
 - Every SRS has an up-to-date status.
+- Every finished part has a card on `/done`, and every part that is off has an explanation on `/off`.
 - The product owner has a test guide, the list of decisions, and the list of what was not tested.

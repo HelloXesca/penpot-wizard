@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""update.py PART STATUS [--pr N] [--note TEXT] | update.py --spend USD | update.py --block TEXT | update.py --unblock TEXT
-STATUS: waiting, trial, planning, coding, review, checks, penpot-test, merged, done, switched-off, left-out"""
+"""update.py PART STATUS [--pr N] [--note TEXT] [--text FILE] | update.py --spend USD | update.py --block TEXT | update.py --unblock TEXT
+STATUS: waiting, trial, planning, coding, review, checks, penpot-test, merged, done, switched-off, left-out
+FILE is the JSON text of a finished part for the page /done or /off."""
 import json,sys,math,fcntl,datetime,argparse,os
+import off
 from paths import STATE as D
 S="waiting trial planning coding review checks penpot-test merged done switched-off left-out".split()
-p=argparse.ArgumentParser();p.add_argument('part',nargs='?');p.add_argument('status',nargs='?',choices=S);p.add_argument('--pr');p.add_argument('--note');p.add_argument('--spend',type=float,help='USD to ADD');p.add_argument('--block');p.add_argument('--unblock')
+p=argparse.ArgumentParser();p.add_argument('part',nargs='?');p.add_argument('status',nargs='?',choices=S);p.add_argument('--pr');p.add_argument('--note');p.add_argument('--spend',type=float,help='USD to ADD');p.add_argument('--block');p.add_argument('--unblock');p.add_argument('--text')
 a=p.parse_args()
+if a.spend and not math.isfinite(a.spend):sys.exit('spend must be a number')
+if a.text and not a.part:sys.exit('--text needs a part')
 with open(D+'/.lock','w') as l:
     fcntl.flock(l,fcntl.LOCK_EX);f=D+'/progress.json';j=json.load(open(f))
     if a.part:
@@ -19,9 +23,14 @@ with open(D+'/.lock','w') as l:
         if r['status']!='waiting':r.setdefault('started',r['updated'])
         if r['status'] in ('merged','done','switched-off','left-out'):r.setdefault('finished',r['updated'])
         else:r.pop('finished',None)
-    if a.spend and not math.isfinite(a.spend):sys.exit('spend must be a number')
+    if a.text:
+        try:
+            with open(a.text,encoding='utf-8') as t:off.describe(a.part,r['status'],json.load(t))
+        except (OSError,ValueError) as e:sys.exit(f'text not saved, nothing changed: {e}')
     if a.spend:j['spent_usd']=round(j['spent_usd']+a.spend,4)
     if a.block:j['blocked'].append(a.block)
     if a.unblock and a.unblock in j['blocked']:j['blocked'].remove(a.unblock)
     json.dump(j,open(f+'.tmp','w'),indent=1);os.replace(f+'.tmp',f)
 print('ok, spent',j['spent_usd'])
+m=off.missing()
+if m:print('Not described yet:',', '.join(m)+'. Write the text of each and save it with: update.py PART --text FILE (see README.md)')
