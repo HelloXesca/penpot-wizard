@@ -621,7 +621,7 @@ describe('dsMoveStore: rollbacks, races and refusals', () => {
   })
 
   it.each([[2, null], [99, 'unchecked']])('AC-13 (FR-5.7): a read after the run that fails %d times is repeated, then said', async (times, kind) => {
-    const s = await planned(['Button / A'])
+    await planned(['Button / A'])
     let failed = 0
     hook = async (type, payload) => {
       if (type === T.READ_DS && payload.part === 'units' && sent(T.MOVE_UNIT).length && failed < times) {
