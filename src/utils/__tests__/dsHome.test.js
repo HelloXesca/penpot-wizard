@@ -224,3 +224,17 @@ describe('SRS-25 FR-1.1: a component is never a component board', () => {
     expect(decideHome({ stored: '', pages, units: [...units, main], tops: [at('main')] }).reason).toBe('default')
   })
 })
+
+describe('SRS-25 FR-1.2: a chosen board that became a component', () => {
+  const pages = [{ id: 'p1', name: 'Design system', boards: [{ id: 'kit', name: 'COMPONENTS' }, { id: 'was', name: 'Card' }] }]
+  const units = [{ id: 'was', componentIds: ['c'], family: 'Card', top: { id: 'p1', name: 'Design system', type: 'page', pageId: 'p1' } }]
+
+  it('AC-3: the next rule applies, with its own words; a board that is gone keeps the old ones', () => {
+    const home = decideHome({ stored: storedOf({ pageId: 'p1', boardId: 'was' }), pages, units, tops: [] })
+    expect(home).toMatchObject({ reason: 'default', choiceLost: 'component', places: [{ boardId: 'kit' }] })
+    expect(homeText(home)).toBe('The place you chose is now a component. Home: board COMPONENTS on page Design system (default)')
+    const gone = decideHome({ stored: storedOf({ pageId: 'p1', boardId: 'no' }), pages, units, tops: [] })
+    expect(gone.choiceLost).toBe(true)
+    expect(homeText(gone)).toBe('The place you chose no longer exists. Home: board COMPONENTS on page Design system (default)')
+  })
+})

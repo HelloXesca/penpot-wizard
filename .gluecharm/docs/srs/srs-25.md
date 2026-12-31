@@ -464,6 +464,8 @@ On the fake Penpot and in jsdom. Nothing was tried in Penpot or with a real mode
 | AC-4 | **Use the default place** followed by Cancel is not testable: the button is not built |
 | AC-7 | **Open.** Manual, with a real model |
 
+After the review: a board chosen with **Change home** that has since become a component counts as a lost choice (FR-1.3), so the next rule of FR-1.2 applies and nothing is moved into a component. The home says "The place you chose is now a component." (draft, not in the SRS: FR-1.3 words only a deleted place). Tested on the plan, the home view and a deleted place, which keeps its words.
+
 **Open, by hand in Penpot:** the two ways out on a file with two pages, the steps by hand as a user reads them, and that Cmd+Z takes back the board and the saved choice step by step.
 
 ## 10. Formal verification

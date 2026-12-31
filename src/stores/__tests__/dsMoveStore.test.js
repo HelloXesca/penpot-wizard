@@ -824,6 +824,16 @@ describe('dsMoveStore: the ways out (FR-5.11)', () => {
     }
   })
 
+  it('AC-11 (FR-1.2): a chosen board that became a component is no home: the plan neither moves it nor moves into it', async () => {
+    const s = scene(['Button / A'])
+    s.f.penpot.library.local.createComponent([s.shape(s.home)])
+    await makePlan()
+    const { plan } = state()
+    expect(plan.homeText).toContain('The place you chose is now a component.')
+    expect(plan.units.concat(plan.left).map((u) => u.to?.boardId)).not.toContain(s.home)
+    expect(plan.homeText).not.toContain('(your choice)')
+  })
+
   it('AC-14: a viewer\'s way out lasts for the session and says so', async () => {
     const s = twoPages()
     const viewer = async (type, payload) => (type === T.SAVE_DS_HOME

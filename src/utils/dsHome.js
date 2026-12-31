@@ -19,6 +19,7 @@ export const HOME = {
 export const HOME_TEXTS = {
   notDefault: 'This is not the default place.',
   missing: 'It does not exist yet.',
+  nowComponent: 'The place you chose is now a component.',
   change: 'Change home',
   sessionOnly: 'You cannot edit this file, so this choice lasts until the plugin closes.',
   notSaved: 'The choice could not be saved.',
@@ -142,13 +143,16 @@ export function storedOf(choice) {
   });
 }
 
-/** The place a saved choice names, or null when its page or board is gone. */
-function chosenPlace({ pageId, boardId }, pages) {
+/** The place a saved choice names; null when its page or board is gone, 'component' when the board is one now. */
+function chosenPlace({ pageId, boardId }, pages, units) {
   const page = pages.find((p) => p.id === pageId);
   if (!page) return null;
   if (boardId === null) return { pageId, pageName: page.name, boardId: null, boardName: null };
   const board = page.boards.find((b) => b.id === boardId);
-  return board ? { pageId, pageName: page.name, boardId, boardName: board.name } : null;
+  if (!board) return null;
+  // moving into it would put components inside a component
+  if (units.some((u) => u.id === boardId)) return 'component';
+  return { pageId, pageName: page.name, boardId, boardName: board.name };
 }
 
 /** The documentation board on a page of the home, or null. */
@@ -167,7 +171,7 @@ export const isDefaultPlace = ({ places: [place, ...more] }) => !more.length
 
 /**
  * FR-1.2: the user's choice, else the file's own structure, else the default place.
- * @returns {{ reason: 'choice'|'structure'|'default', places: object[], exists: boolean, choiceLost: boolean, documentation: ?object }}
+ * @returns {{ reason: 'choice'|'structure'|'default', places: object[], exists: boolean, choiceLost: boolean|'component', documentation: ?object }}
  */
 export function decideHome({ stored, pages, units, tops }) {
   const choice = parseStored(stored);
@@ -180,9 +184,10 @@ export function decideHome({ stored, pages, units, tops }) {
     return result('choice', [place], exists);
   }
   if (choice) {
-    const place = chosenPlace(choice, pages);
-    if (place) return result('choice', [place], true);
-    lost = true;
+    const place = chosenPlace(choice, pages, units);
+    if (place && place !== 'component') return result('choice', [place], true);
+    // true, or why the place is lost
+    lost = place ?? true;
   }
   const structure = structureOf(pages, units, tops);
   if (structure) return { ...result('structure', structure, true), choiceLost: lost };
@@ -241,7 +246,8 @@ export function placesWords(places) {
 
 /** FR-1.3: the home and why it counts. */
 export function homeText(home) {
-  return `${home.choiceLost ? LOST : ''}Home: ${placesWords(home.places)} (${REASONS[home.reason]})`;
+  const lost = home.choiceLost === 'component' ? `${HOME_TEXTS.nowComponent} ` : home.choiceLost && LOST;
+  return `${lost || ''}Home: ${placesWords(home.places)} (${REASONS[home.reason]})`;
 }
 
 /** The list of Change home: the default place first, then each page and under it its boards. A main is no board to choose. */

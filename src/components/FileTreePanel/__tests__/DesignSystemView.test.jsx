@@ -9,7 +9,7 @@ import { REREAD_MS } from '../DesignSystemView'
 import { __setFileTreeTransport, resetFileTreeStoreForTests, setFileTreeView, setFileTreeFlagsOnly } from '@/stores/fileTreeStore'
 import { closeFileTreePanel } from '@/stores/fileTreePanelStore'
 import { resetFileTreeThumbsForTests } from '@/stores/fileTreeThumbsStore'
-import { __setDsHomeTransport, resetDsHomeStoreForTests } from '@/stores/dsHomeStore'
+import { readHome, __setDsHomeTransport, resetDsHomeStoreForTests } from '@/stores/dsHomeStore'
 import { dispatchClientQuery } from '@/plugin/dispatch'
 import { ClientQueryType as T } from '@/types/types'
 import { storedOf } from '@/utils/dsHome'
@@ -91,6 +91,13 @@ describe('the design system view', () => {
   it('AC-3: the deleted choice is named', async () => {
     await open([{ name: 'Page 1' }], storedOf({ pageId: 'gone', boardId: null }))
     expect(sentences()[0]).toBe('The place you chose no longer exists. Home: board COMPONENTS on page Design system (default)')
+  })
+
+  it('AC-3: a chosen board that became a component says so', async () => {
+    const b = await open([{ name: 'Page 1', loose: ['Card'] }])
+    b.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', storedOf({ pageId: b.pageIds[0], boardId: b.ids.Card }))
+    await act(async () => { await readHome({ force: true }) })
+    expect(sentences()[0]).toBe('The place you chose is now a component. Home: board COMPONENTS on page Design system (default)')
   })
 
   it('AC-4: Change home lists the default place first, then pages and boards', async () => {
