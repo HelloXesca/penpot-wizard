@@ -20,6 +20,7 @@
 //     { commandId, spike: <probe reply | script times of two scripts at once | counts of the page check of D's screen> }
 //   trial args: { op, ...payload, timeoutMs? }: one step of src/plugin/e2eTrialsProbe.js (SRS-25 and SRS-26
 //     trials) -> { commandId, trial: <reply> }
+//     SRS-34 phase 4, no model: { op: 'panel-rag', step: 'search'|'warm'|'stats'|'forget', tool?, query?, times?, together? }
 //   any command may carry `file` (a Penpot file id): only the tab with that file open runs it
 //   adhoc args: { code, engine?: 'plugin'|'quickjs', onError?: 'keep'|'rollback' }
 // POST /__e2e/results  (Content-Type: application/json)

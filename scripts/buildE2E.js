@@ -23,6 +23,7 @@ mkdirSync(OUT, { recursive: true })
 run('npx', ['vite', 'build', '-c', 'vite.config.plugin.js', '--mode', 'e2e', '--outDir', OUT], { PLUGIN_OUT_DIR: OUT })
 run('node', ['scripts/checkPluginBundle.js', `${OUT}/plugin.js`])
 run('npx', ['vite', 'build', '--mode', 'e2e', '--outDir', OUT], { VITE_E2E_BUILD_ID: buildId })
+run('node', ['scripts/checkStartBundle.js', OUT])
 
 const manifest = JSON.parse(readFileSync('public/manifest.json', 'utf8'))
 manifest.host = ORIGIN

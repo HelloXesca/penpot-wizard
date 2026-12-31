@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { initializeOramaDb, searchOramaDb } from '@/utils/ragUtils';
 import { ToolResponse } from '@/types/types';
 
 const penpotUserGuideRag = {
@@ -96,6 +95,8 @@ const penpotUserGuideRag = {
   `,
   function: async ({ query }) => {
     try {
+      // SRS-34 FR-7.6: the knowledge base code and its libraries load with the first search
+      const { initializeOramaDb, searchOramaDb } = await import('@/utils/ragUtils');
       const dbInstance = await initializeOramaDb('penpotRagToolContents.zip', 'orama');
       const results = await searchOramaDb(query, {
         dbInstance,
@@ -154,6 +155,8 @@ const designStylesRag = {
   `,
   function: async ({ query }) => {
     try {
+      // SRS-34 FR-7.6: the knowledge base code and its libraries load with the first search
+      const { initializeOramaDb, searchOramaDb } = await import('@/utils/ragUtils');
       const dbInstance = await initializeOramaDb('designRagToolContents.zip', 'orama');
       const results = await searchOramaDb(query, {
         dbInstance,
@@ -182,3 +185,4 @@ const designStylesRag = {
 };
 
 export const ragTools = [penpotUserGuideRag, designStylesRag];
+export const RAG_TOOL_IDS = ragTools.map((t) => t.id);

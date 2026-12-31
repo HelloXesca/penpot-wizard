@@ -19,6 +19,7 @@ import { impactQuestion } from '@/utils/judgeImpact.js'
 import { breakerQuestions, buildContext, mainQuestions, reverseOptions } from '@/utils/judgeCascade.js'
 import { QUESTION_SET } from '@/assets/judgeQuestions'
 import { CHECK_STEPS } from './checkSteps.js'
+import { ragTrial } from './ragTrial.js'
 import { TIMING_STEPS } from './panelTimings.js'
 
 const KEEP = 'e2e-trial-keep'
@@ -492,6 +493,7 @@ const OPS = {
   'panel-stopped': stopped,
   'panel-selection': ({ on }) => selectionLog(on),
   'panel-copy': copyTrial,
+  'panel-rag': ragTrial,
 }
 
 export const isPanelTrial = (op) => Object.hasOwn(OPS, String(op))
