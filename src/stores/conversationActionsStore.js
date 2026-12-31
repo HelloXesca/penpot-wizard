@@ -656,18 +656,19 @@ async function runUserTurn(text, hidden) {
     review = null;
   }
   // SRS-26 FR-4.3: a turn that ended well and was not stopped may get the line under its reply
-  const noteLeft = async (outcome) => {
-    if (outcome === 'done' && !isUserStopRequested()) await noteReuseLeft({ conversationId: run.conversationId });
+  // Not awaited: the turn does not wait for a read of the page
+  const noteLeft = (outcome) => {
+    if (outcome === 'done' && !isUserStopRequested()) noteReuseLeft({ conversationId: run.conversationId });
   };
   if (!review) {
-    await noteLeft(run.outcome);
+    noteLeft(run.outcome);
     triggerLint(); // the row's lint, held back by the probe while the turn and the decision ran
     return run;
   }
   // A message sent, a conversation or an agent change in the gap cancels the review (A-11).
   if (currentTurn || isStreaming() || $activeConversationId.get() !== run.conversationId || $activeAgent.get() !== directorId) {
     cancelReview({ turnId: run.turnId });
-    await noteLeft(run.outcome);
+    noteLeft(run.outcome);
     triggerLint();
     return run;
   }
@@ -679,7 +680,7 @@ async function runUserTurn(text, hidden) {
     });
   } finally {
     endReviewTurn({ turnId: run.turnId });
-    await noteLeft(reviewRun?.outcome);
+    noteLeft(reviewRun?.outcome);
     triggerLint();
   }
   return run;

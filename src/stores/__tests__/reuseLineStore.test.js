@@ -71,6 +71,15 @@ describe('SRS-26 the line under a reply', () => {
     expect($reuseLines.get()).toEqual({})
   })
 
+  it('AC-15: the line stays with its reply when another turn starts during the check', async () => {
+    store.setLintRunner(async (req) => {
+      messages.list = [...messages.list, reply('user', 'u2'), reply('assistant', 'a3')]
+      return { requestId: req.requestId, scope: { pageId: 'p' }, findings }
+    })
+    await run()
+    expect(Object.keys($reuseLines.get())).toEqual(['a2'])
+  })
+
   it('AC-15: closing it keeps it closed', async () => {
     await run()
     closeReuseLine('a2')

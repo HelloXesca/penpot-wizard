@@ -45,7 +45,9 @@ export async function noteReuseLeft({ conversationId }) {
     const rules = GUARDRAIL_RULES
       .filter((r) => REUSE_LINE_RULES.includes(r.id) && r.reports.some((level) => routeShow(v2, r.id, level)))
       .map((r) => r.id);
-    if (!rules.length) return;
+    // the reply is taken now: another turn may start while the page is read
+    const message = rules.length && $activeConversationId.get() === conversationId ? lastReply() : null;
+    if (!message) return;
     const reply = await lintNow({ scope: 'page', rules, readBudgetMs: ROW_READ_MS, timeoutMs: ROW_TIMEOUT_MS });
     const pageId = reply.scope?.pageId ?? null;
     const context = await getSuggestionContext({ pageId });
@@ -53,8 +55,7 @@ export async function noteReuseLeft({ conversationId }) {
     const left = reuseLeft(reply.findings, {
       v2: $guardrailsV2.get(), ignored: effectiveIgnored(file.ignored, reply.findings, pageId), dismissed: file.dismissed, context,
     });
-    const message = left.length && $activeConversationId.get() === conversationId ? lastReply() : null;
-    if (message) $reuseLines.set({ ...$reuseLines.get(), [message.id]: { count: left.length, keys: left.map((f) => f.key), closed: false } });
+    if (left.length && $activeConversationId.get() === conversationId) $reuseLines.set({ ...$reuseLines.get(), [message.id]: { count: left.length, keys: left.map((f) => f.key), closed: false } });
   } catch {
     // the line is a help only
   }
