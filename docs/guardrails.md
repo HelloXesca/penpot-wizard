@@ -43,7 +43,7 @@ The table groups the rules into seven topics. Some examples:
 - **Colour**: Colour harmony, Colours clash, Mismatched colours.
 - **Consistency**: Near-duplicate values, Card paddings, Inconsistent look for the same role.
 - **Finish**: Text that does not fit, Merged surfaces, Hidden content, Broken layout.
-- **Reuse**: Colour not linked. A fill or stroke has exactly the colour of a library colour or an active colour token, but is not linked to it. It is a Warning, on **Show me** and **Send to agent** by default. Layers inside a copy of a component are not reported.
+- **Reuse**: Colour not linked. A fill or stroke has exactly the colour of a library colour or an active colour token, but is not linked to it. It is a Warning, on **Show me** and **Send to agent** by default. Layers inside a copy of a component are not reported. The findings are also in the **Diagnosis** panel, in its Reuse section, and a layer with one is marked "Not linked" in the tree.
 
 Use the filter above the table to show all rules, only Lint or only Opinion.
 

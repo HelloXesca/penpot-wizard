@@ -3,7 +3,7 @@
 **Document ID:** SRS-26
 **Title:** Find designs that do not reuse what the project already has, warn the user and the agent, and fix them from the finding
 **Version:** 0.4
-**Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). Part 1 of §11 (agents, FR-6.1 to FR-6.5, and the existing route of FR-6.6) is built (pull request into `develop`, 31 December 2026), and part 3 (the fix action contract, R-1 and `link-colour`) on `feat/srs26-part3-contract`; the other parts are not. Part 3 was not yet tried in Penpot. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.1): colour links and replacements can have a button, with the conditions listed there. What the trials showed to be wrong is corrected in FR-3.6, FR-3.8, FR-3.9 and FR-5.1 (see below). These corrections follow the trial and were made in the unattended run of 31 December 2026; the product owner has not read the new wording yet.
+**Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). Part 1 of §11 (agents, FR-6.1 to FR-6.5, and the existing route of FR-6.6) is built (pull request into `develop`, 31 December 2026), part 3 (the fix action contract, R-1 and `link-colour`) on `feat/srs26-part3-contract`, and part 4 (the Diagnosis panel and the line under a reply) on `feat/srs26-part4-panel`; the other parts are not. Parts 3 and 4 were not yet tried in Penpot. Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.1): colour links and replacements can have a button, with the conditions listed there. What the trials showed to be wrong is corrected in FR-3.6, FR-3.8, FR-3.9 and FR-5.1 (see below). These corrections follow the trial and were made in the unattended run of 31 December 2026; the product owner has not read the new wording yet.
 **Last updated:** 2026-12-31
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (rules, finding fields, fix actions, agent instructions); website (rule pages, SRS-20 FR-13)
@@ -259,6 +259,7 @@ FR numbers are stable ids. The contract comes first because SRS-25 builds on it.
   - **Diagnosis panel:** a section above the tree with the heading "Reuse on page Checkout (the open page)", open when it has Warnings. Rows of the open page gain the flags "Not linked" and "Copy of a component", which also work with **Flags only**. Rows of other pages carry no Reuse flags, and the section says so: "Reuse is checked on the open page only." (D-7)
 - **FR-4.2 Groups.** Groups work as in SRS-24 FR-11.4: two or more findings are one row, a single one is a card, and counts are of places. A Reuse group shares rule, level **and asset**, so one fix fits all of it. Its text names the asset in place of the general text of the rule: "12 layers use #D92D20 but are not linked to Danger / Red (Acme DS)." Its buttons are **Link all 12**, **Show all 12 places**, **Ignore on this page** (FR-4.5) and **List the 12 places**, which opens the single findings. R-4 has no asset, so its findings are grouped and ignored exactly as SRS-24 says. In the Diagnosis panel the rows are the same.
 - **FR-4.3 After an agent's reply (D-8).** When a reply leaves new findings of R-1, R-3 (strong) or R-5 on layers the agent touched, the plugin adds a line under it: "This reply left 3 parts that do not use your library. **Open Page check**". The button opens the list and moves the focus to the first of them. It does not say "Review", because that now means an AI review, which costs money (SRS-24 FR-10). The plugin writes it, so it does not depend on the model. The user can close it. It does not appear when "Show me" is off for those rules.
+  - **Built (part 4):** the line is kept in memory only, so it is gone after a reload; its count comes from one check of the page made after the reply; it counts places, and reads "This reply left 1 part that does not use your library." for one.
 - **FR-4.4 After a fix.** The plugin checks again at once. A fixed finding is gone because the layer is now linked, not because it was hidden. If the user undoes the fix, the finding returns with the next check.
 - **FR-4.5 Ignore (D-9).** Ignore, Restore and the agent's dismissal of a single finding work as in SRS-15. An ignored finding stays hidden until its measured value changes or the user restores it. A Reuse group has **Ignore on this page** instead of Ignore:
   - It hides the findings the group has now **and later ones** of the same rule, level and asset on that page, until the user restores it. This is an exception to SRS-24 FR-11.4, where a later place is listed again. The reason: a colour used on purpose, such as plain white, comes back with every new layer. The other groups of Page check keep SRS-24's rule.
@@ -443,6 +444,16 @@ Tests with a fake Penpot. Nothing in this list was tried in Penpot yet: AC-4, AC
 
 **Known limit of FR-1.10 without the SRS-23 index:** the colours of the connected libraries are read once and kept. A library connected later, or a colour changed in one, is compared only after a click on **Check again** (also after a fix that found its asset gone or changed, and when another file is opened).
 
+### Results of part 4, 31 December 2026
+
+Tests with a fake Penpot and a test browser (jsdom). Nothing in this list was tried in Penpot, with a screen reader or at 320 px.
+
+- **What it shows before part 6:** R-1 only. No row can say "Copy of a component" until R-3 is built.
+- **AC-10:** met in both places for R-1: the same findings and buttons, a change in one shows in the other, the texts of FR-4.6 (the section says the "no library" text also without the SRS-23 index, when there is nothing at all to compare with), **Try again** for a library that may be out of date, flags on the rows of the open page only, "Show me". Not checked by hand: a dirty library of the SRS-23 index.
+- **AC-11:** the section, its fix buttons, the preview with Escape, the focus after a fix and the status region are tested. Open: the check with a screen reader.
+- **AC-15:** the line has the right count, opens Page check on the first of its findings, and is absent when nothing is left, or "Show me" or Lint is off, or the reply was stopped or failed. Not checked with a model.
+- **Limit of the line:** without the SRS-23 index the check taken before a message does not read the connected libraries, so a finding about one of their colours is counted only on a layer the agent made (FR-6.6).
+
 ## 10. Formal verification
 
 Two models. **The life of a finding and its fix:** [`specs/quint/srs26_reuse_guardrails.qnt`](../../../specs/quint/srs26_reuse_guardrails.qnt) (Quint 0.33.0). A state machine with three layers, two library items that are themselves targets (one in the open file's library, one in a connected library), two assets and two libraries. Users, collaborators and the agent can change the design between any two steps of check, ignore, preview, click, wait, undo and giving findings to the agent.
@@ -498,6 +509,8 @@ Covered in part:
 
 Run for part 3, 31 December 2026: `npm run test:formal:srs26` passed (typecheck, no violation in 20,000 traces of 30 steps, `lake build`), and `npm run test:formal:srs26:mutants` reported 21 mutants, 16 witnesses, 0 problems. The models did not change.
 
+Run for part 4, 31 December 2026: `npm run test:formal:srs26` passed (typecheck, no violation in 20,000 traces of 30 steps, `lake build`), and `npx vitest run src/stores/__tests__/reuseFix.model.test.js` passed with its default 300 walks of 30 steps. The models did not change. Of FR-4, the order of FR-4.1 stays the only part that is modelled here; FR-4.3 and FR-4.7 to FR-4.9 stay not formalized (§10.2) and are tested. The mutants were not run again.
+
 ```
 npm run test:formal:srs26            # typecheck, then all_inv with 20,000 samples of 30 steps, then lake build
 npm run test:formal:srs26:mutants    # 21 mutants and 16 witnesses, same bounds
@@ -516,7 +529,7 @@ Bounds: 20,000 random traces of up to 30 steps, three layers, two library items,
 
 ## 11. Build order
 
-Parts 1 and 3 are built; the other parts are not started. Each part follows the four-role pattern in `CLAUDE.md`.
+Parts 1, 3 and 4 are built; the other parts are not started. Each part follows the four-role pattern in `CLAUDE.md`.
 
 **First version**
 
@@ -527,6 +540,7 @@ Parts 1 and 3 are built; the other parts are not started. Each part follows the 
 3. **Contract and R-1:** the FR-3 code, `link-colour`, groups by asset, **Ignore on this page**, the registry (FR-7.4), the settings, the button in Page check. It builds on the merged code of SRS-24. This alone covers the most common case.
    - **Built, 31 December 2026,** and not yet tried in Penpot. No button for a token (U-7) or, until its trial, for a stroke (`STROKE_FIX` in `src/utils/fixActions.js`). Trial steps `link-stroke` and `tokens-of` are in the e2e build. Left for later parts: the six "no findings" texts of FR-4.6 are built but shown only with the Diagnosis panel (part 4), and the hook for a design system move always answers no (SRS-25). The Send default of R-5 comes with R-5.
 4. **Diagnosis panel** and the chat line (FR-4).
+   - **Built, 31 December 2026,** and not yet tried in Penpot: the Reuse section of the Diagnosis panel, the flags on its rows, and the line under a reply (§9, "Results of part 4").
 5. **Spikes for components:** U-1, U-2 and U-6, then U-3, U-8 and U-5 again, for `replace-with-component`.
 6. **Components:** background reading, strong R-3, R-5, `replace-with-component`, and R-4 with **Ask the agent**. Then docs and rule pages.
 
