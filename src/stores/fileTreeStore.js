@@ -19,6 +19,9 @@ export const $fileTreeExpandedByView = atom({ layers: new Set(), surface: new Se
 /** Ids of the expanded pages and layers of the current view (read-only). */
 export const $fileTreeExpanded = computed([$fileTreeExpandedByView, $fileTreeView], (by, view) => by[view]);
 
+/** SRS-26 FR-4.8: the user's choice to open or close the Reuse section, for the session; null: not chosen. */
+export const $reuseSectionOpen = atom(null);
+
 const EMPTY_SURFACE = { tree: null, flags: new Map() };
 const surfaceMemo = new WeakMap();
 const filterMemo = new WeakMap(); // base tree -> flags -> filtered tree

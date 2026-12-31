@@ -48,6 +48,7 @@ import { cropLayout, fitSize, rowThumb } from '@/utils/thumbnailCrop';
 import { boxOf } from '@/utils/surfaceTree';
 import { notShownText, readAgoLabel, truncatedNote, visibleRows } from '@/utils/fileTree';
 import { flagsLabel, iconKind, roleLabel, rowFlags, stackedLabel, summaryParts, surfaceTruncatedNote } from '@/utils/surfaceTree';
+import ReuseSection from './ReuseSection';
 import styles from './FileTreePanel.module.css';
 
 const KIND_ICON = {
@@ -529,6 +530,7 @@ function FileTreePanel({ isOpen, onClose }) {
               No flagged layers. Turn off Flags only to see every layer.
             </p>
           )}
+          <ReuseSection />
           {tree && !noFlagged && (
             <ul role="tree" aria-label="Pages and layers" className={styles.tree} onKeyDown={onKeyDown} onBlur={() => setPreview(null)}>
               {shownTree.pages.map((page) => (
