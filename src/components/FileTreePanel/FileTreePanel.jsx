@@ -33,12 +33,15 @@ import {
   goToNode,
   loadFileTree,
   refreshFileTree,
+  setFileTreeReuse,
   setFileTreeView,
   shownFileTree,
   toggleFileTreeFlagsOnly,
   toggleNode,
 } from '@/stores/fileTreeStore';
 import { $fileTreeThumbs, cropPlanOf, dropThumbnails, setVisibleThumbRows } from '@/stores/fileTreeThumbsStore';
+import { $beautyLint, $beautyView } from '@/stores/beautyLintStore';
+import { isReuseRule } from '@/utils/beautyRulesInfo';
 import { observeVisibleRows } from '@/utils/rowVisibility';
 import { THUMB_PX, previewSize, thumbSlotKind } from '@/utils/thumbnailQueue';
 import { cropLayout, fitSize, rowThumb } from '@/utils/thumbnailCrop';
@@ -283,7 +286,17 @@ function FileTreePanel({ isOpen, onClose }) {
 
   const plan = tree && view === 'surface' ? cropPlanOf(tree) : null;
   const cropScreenOf = (id) => plan?.screenOfRow.get(id) ?? null;
-  const shown = shownFileTree(tree, view, flagsOnly);
+  // SRS-26 FR-4.1, FR-4.9: what Page check lists of the Reuse rules flags its rows
+  const lintView = useStore($beautyView);
+  const lintPage = useStore($beautyLint).result?.scope.pageId ?? null;
+  const reuse = useMemo(
+    () => (lintPage
+      ? { pageId: lintPage, findings: [...lintView.warnings, ...lintView.hints].filter((f) => isReuseRule(f.rule)) }
+      : null),
+    [lintView, lintPage],
+  );
+  useEffect(() => setFileTreeReuse(reuse), [reuse]);
+  const shown = shownFileTree(tree, view, flagsOnly, reuse);
   const shownTree = shown.tree;
   const rows = useMemo(() => (shownTree ? visibleRows(shownTree, expanded) : []), [shownTree, expanded]);
   const focusId = rows.some((r) => r.id === focusedId)

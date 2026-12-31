@@ -1,6 +1,7 @@
 // SRS-21: pure helpers for the Diagnosis surface view (no React, no store, no plugin import).
 // Model: specs/lean/srs21/Srs21/Surface.lean, Stack.lean and Roles.lean. Boxes are px floats compared as they are,
 // never rounded (R-2). The input tree is the payload of GET_FILE_TREE read with { geometry: true }.
+import { findingShapeIds } from './beautySuggestions';
 
 export const SURFACE_TOLERANCE_PX = 2; // D-2
 export const BUTTON_MAX_HEIGHT_PX = 64; // Roles.lean BUTTON_MAX_H / 100
@@ -13,13 +14,17 @@ export const GENERIC_NAME_WORDS = Object.freeze([
   'Rectangle', 'Ellipse', 'Text', 'Group', 'Board', 'Path', 'Image', 'Bool', 'Union', 'Difference',
   'Intersection', 'Exclude', 'Flatten', 'Mask', 'Svg', 'Frame', 'Curve',
 ]);
-export const FLAG_IDS = Object.freeze(['generic-name', 'hidden', 'off-screen', 'could-be-component']);
+export const FLAG_IDS = Object.freeze(['generic-name', 'hidden', 'off-screen', 'could-be-component', 'not-linked', 'copy-of-component']);
 export const FLAG_LABELS = Object.freeze({
   'generic-name': 'Generic name',
   hidden: 'Hidden',
   'off-screen': 'Off screen',
   'could-be-component': 'Could be a component',
+  'not-linked': 'Not linked',
+  'copy-of-component': 'Copy of a component',
 });
+/** SRS-26 FR-4.1: the flag a layer gets from a finding of a Reuse rule. */
+export const REUSE_FLAG = Object.freeze({ 'R-1': 'not-linked', 'R-3': 'copy-of-component' });
 
 const GENERIC_NAME_RE = new RegExp('^(' + GENERIC_NAME_WORDS.join('|') + ')( \\d+)?$');
 
@@ -213,6 +218,27 @@ export function rowFlags(node, flags) {
   const seen = new Set(flags.get(node.id) ?? []);
   for (const m of node.stackMembers ?? []) for (const f of flags.get(m.id) ?? []) seen.add(f);
   return FLAG_IDS.filter((id) => seen.has(id));
+}
+
+/** SRS-26 FR-4.1: layer id -> Reuse flag ids of the findings. */
+export function reuseFlags(findings) {
+  const flags = new Map();
+  for (const f of findings) {
+    const flag = REUSE_FLAG[f.rule];
+    if (!flag) continue;
+    for (const id of findingShapeIds(f)) flags.set(id, [...new Set([...(flags.get(id) ?? []), flag])]);
+  }
+  return flags;
+}
+
+/** A new Map with both; a copy of a component is no longer a part that could become one (FR-1.7). */
+export function mergeFlags(flags, extra) {
+  const out = new Map(flags);
+  for (const [id, add] of extra) {
+    const own = (out.get(id) ?? []).filter((f) => !(f === 'could-be-component' && add.includes('copy-of-component')));
+    out.set(id, [...own, ...add]);
+  }
+  return out;
 }
 
 const sizeMatch = (a, b) =>

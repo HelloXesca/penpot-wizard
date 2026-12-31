@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
   $fileTree, $fileTreeExpanded, __setFileTreeTransport, __setFileTreeClock, resetFileTreeStoreForTests,
   loadFileTree, refreshFileTree, toggleNode, expandNode, expandAll, collapseAll, goToNode, dismissNotice,
-  $fileTreeView, $fileTreeFlagsOnly, fileTreeSend, setFileTreeView, setFileTreeFlagsOnly, shownFileTree, surfaceViewOf,
+  $fileTreeView, $fileTreeFlagsOnly, fileTreeSend, setFileTreeView, setFileTreeFlagsOnly, setFileTreeReuse, shownFileTree, surfaceViewOf,
 } from '../fileTreeStore'
 import { geoFixture, plainFixture, geoReply } from '@/components/FileTreePanel/__tests__/geoFixture'
 import { ClientQueryType as T } from '@/types/types'
@@ -494,5 +494,48 @@ describe('SRS-21 AC-12 transport', () => {
     __setFileTreeTransport(async (type, payload) => { seen.push({ type, payload }); return { success: true, payload: {} } })
     await fileTreeSend('X', { a: 1 })
     expect(seen).toEqual([{ type: 'X', payload: { a: 1 } }])
+  })
+})
+
+describe('SRS-26 Reuse flags of the shown tree', () => {
+  const finding = (id) => ({ rule: 'R-1', shapes: [{ id }] })
+  // a board named "Board" would be flagged "Generic name" by itself
+  const named = () => {
+    const tree = makeTree()
+    tree.pages[0].children[0].name = 'Home'
+    tree.pages[1].children[0].name = 'Other'
+    return tree
+  }
+
+  it('AC-10 (D-7): the findings of another page flag nothing', () => {
+    const tree = makeTree()
+    expect(shownFileTree(tree, 'layers', false, { pageId: 'p2', findings: [finding('t')] }).flags.has('t')).toBe(false)
+    expect(shownFileTree(tree, 'layers', false, { pageId: 'p1', findings: [finding('t')] }).flags.get('t')).toEqual(['not-linked'])
+  })
+
+  it('AC-10: Flags only keeps a row that has only a Reuse flag', () => {
+    const tree = named()
+    expect(shownFileTree(tree, 'layers', true).tree.pages).toEqual([])
+    const { tree: filtered } = shownFileTree(tree, 'layers', true, { pageId: 'p1', findings: [finding('t')] })
+    expect(filtered.pages.map((p) => p.id)).toEqual(['p1'])
+    expect(filtered.pages[0].children[0].children.map((n) => n.id)).toEqual(['t'])
+  })
+
+  it('AC-10: a new lint result changes the filtered tree', () => {
+    const tree = named()
+    const one = { pageId: 'p1', findings: [finding('t')] }
+    const first = shownFileTree(tree, 'layers', true, one).tree
+    expect(shownFileTree(tree, 'layers', true, one).tree).toBe(first)
+    const next = shownFileTree(tree, 'layers', true, { pageId: 'p1', findings: [] }).tree
+    expect(next).not.toBe(first)
+    expect(next.pages).toEqual([])
+  })
+
+  it('AC-10: Flags only chosen before the check arrived opens the flagged rows', async () => {
+    setTransport(() => okReply())
+    await loadFileTree({ reset: true })
+    setFileTreeFlagsOnly(true)
+    setFileTreeReuse({ pageId: 'p1', findings: [finding('t')] })
+    expect($fileTreeExpanded.get().has('b')).toBe(true)
   })
 })

@@ -9,6 +9,10 @@ import { $isFileTreePanelClosing, requestCloseFileTreePanel, closeFileTreePanel 
 import { ClientQueryType as T } from '@/types/types'
 import { makeTransport } from './geoFixture'
 import { resetFileTreeThumbsForTests } from '@/stores/fileTreeThumbsStore'
+import { $beautyLint, $beautyFile, ignoreFinding, __resetBeautyLint } from '@/stores/beautyLintStore'
+import { $guardrailsV2 } from '@/stores/settingsStore'
+import { setOld } from '@/stores/__tests__/guardrailsTestKit'
+import * as settings from '@/stores/settingsStore'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -298,5 +302,43 @@ describe('SRS-19 AC-10 states', () => {
     await render()
     click(rowOf('hero').firstElementChild)
     expect(item('hero').textContent).toContain('3 more layers not shown')
+  })
+})
+
+describe('SRS-26 Reuse flags on the rows', () => {
+  const asset = { type: 'colour', id: 'c', libraryId: 'l', libraryName: 'Acme DS', name: 'Red', value: { color: '#d92d20', opacity: 1 } }
+  const finding = (id) => ({ key: `k-${id}`, rule: 'R-1', level: 'warning', message: 'm', shapes: [{ id, name: id }], owner: { id: 'u', name: 'Work', path: [] }, asset })
+  const lint = (ids, pageId = 'p2') => act(() => {
+    $beautyLint.set({ status: 'idle', old: false, notice: null, result: { signature: String(Math.random()), scope: { kind: 'page', pageId, pageName: 'Work', shapeIds: [] }, findings: ids.map(finding), units: [], truncated: false, dropped: 0 } })
+  })
+  const flag = (id) => item(id)?.querySelector(':scope > div [data-flags]')?.getAttribute('aria-label') ?? null
+
+  beforeEach(() => { __resetBeautyLint(); setOld(settings) })
+  afterEach(() => { __resetBeautyLint() })
+
+  it('AC-10: rows of other pages have no Reuse flags', async () => {
+    await render()
+    lint(['card'])
+    expect(flag('card')).toBe('Not linked')
+    lint(['card'], 'p1')
+    expect(flag('card')).toBeNull()
+  })
+
+  it('AC-10: an ignored finding flags nothing', async () => {
+    await render()
+    lint(['card', 'hero'])
+    act(() => { ignoreFinding(finding('card'), 'not-a-problem') })
+    expect(Object.keys($beautyFile.get().ignored)).toEqual(['k-card'])
+    expect(flag('card')).toBeNull()
+    expect(flag('hero')).toBe('Not linked')
+  })
+
+  it('AC-10 (FR-4.9): with Show me off for R-1 the row has no "Not linked"', async () => {
+    await render()
+    lint(['card'])
+    const v2 = $guardrailsV2.get()
+    act(() => { $guardrailsV2.set({ ...v2, rules: { ...v2.rules, 'R-1': { ...v2.rules['R-1'], warning: { ...v2.rules['R-1']?.warning, show: false } } } }) })
+    expect(flag('card')).toBeNull()
+    act(() => { $guardrailsV2.set(v2) })
   })
 })

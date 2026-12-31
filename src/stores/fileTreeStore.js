@@ -4,7 +4,7 @@ import { atom, computed } from 'nanostores';
 import { ClientQueryType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { expandableIds, goToFailedNotice, indexTree, nextExpanded } from '@/utils/fileTree';
-import { buildSurfaceView, filterFlagged, focusIdsOf } from '@/utils/surfaceTree';
+import { buildSurfaceView, filterFlagged, focusIdsOf, mergeFlags, reuseFlags } from '@/utils/surfaceTree';
 
 /** status: 'idle' | 'loading' | 'ready' | 'error' */
 export const $fileTree = atom({ status: 'idle', tree: null, error: null, notice: null, requestId: 0, loadedAt: null });
@@ -21,7 +21,20 @@ export const $fileTreeExpanded = computed([$fileTreeExpandedByView, $fileTreeVie
 
 const EMPTY_SURFACE = { tree: null, flags: new Map() };
 const surfaceMemo = new WeakMap();
-const filterMemo = new WeakMap();
+const filterMemo = new WeakMap(); // base tree -> flags -> filtered tree
+const reuseMemo = new WeakMap(); // findings -> surface flags -> merged flags
+
+/** SRS-26 FR-4.1: `{ pageId, findings }` of the Reuse rules that the lint lists, or null. The panel sets it. */
+export const $fileTreeReuse = atom(null);
+
+function flagsWith(flags, reuse, pageId) {
+  if (!reuse || reuse.pageId !== pageId) return flags; // D-7: the open page only
+  let byFlags = reuseMemo.get(reuse.findings);
+  if (!byFlags) reuseMemo.set(reuse.findings, (byFlags = new WeakMap()));
+  let merged = byFlags.get(flags);
+  if (!merged) byFlags.set(flags, (merged = mergeFlags(flags, reuseFlags(reuse.findings))));
+  return merged;
+}
 
 /** A-27: buildSurfaceView once per tree object. */
 export function surfaceViewOf(tree) {
@@ -35,20 +48,20 @@ export function surfaceViewOf(tree) {
 }
 
 /** The tree the panel renders for a view and the flags choice, plus the flags of every layer. */
-export function shownFileTree(tree, view, flagsOnly) {
+export function shownFileTree(tree, view, flagsOnly, reuse = null) {
   if (tree == null) return { tree: null, flags: EMPTY_SURFACE.flags };
   const sv = surfaceViewOf(tree);
   const base = view === 'surface' ? sv.tree : tree;
-  if (!flagsOnly) return { tree: base, flags: sv.flags };
-  let filtered = filterMemo.get(base);
-  if (!filtered) {
-    filtered = filterFlagged(base, sv.flags);
-    filterMemo.set(base, filtered);
-  }
-  return { tree: filtered, flags: sv.flags };
+  const flags = flagsWith(sv.flags, reuse, tree.currentPageId);
+  if (!flagsOnly) return { tree: base, flags };
+  let byFlags = filterMemo.get(base);
+  if (!byFlags) filterMemo.set(base, (byFlags = new WeakMap()));
+  let filtered = byFlags.get(flags);
+  if (!filtered) byFlags.set(flags, (filtered = filterFlagged(base, flags)));
+  return { tree: filtered, flags };
 }
 
-const shownNow = () => shownFileTree($fileTree.get().tree, $fileTreeView.get(), $fileTreeFlagsOnly.get());
+const shownNow = () => shownFileTree($fileTree.get().tree, $fileTreeView.get(), $fileTreeFlagsOnly.get(), $fileTreeReuse.get());
 
 function setExpanded(view, set) {
   $fileTreeExpandedByView.set({ ...$fileTreeExpandedByView.get(), [view]: set });
@@ -67,6 +80,13 @@ export function setFileTreeFlagsOnly(on) {
   if (on) revealFlagged();
 }
 export const toggleFileTreeFlagsOnly = () => setFileTreeFlagsOnly(!$fileTreeFlagsOnly.get());
+
+export function setFileTreeReuse(reuse) {
+  const first = !$fileTreeReuse.get() && !!reuse;
+  $fileTreeReuse.set(reuse);
+  // flags that arrive after "Flags only" was chosen are shown; later checks keep what the user closed
+  if (first && $fileTreeFlagsOnly.get()) revealFlagged();
+}
 
 /** FR-1.3, D-17: switching views reads nothing; every read already carries geometry. */
 export function setFileTreeView(view) {
@@ -94,6 +114,7 @@ export function resetFileTreeStoreForTests() {
   $fileTree.set({ status: 'idle', tree: null, error: null, notice: null, requestId: 0, loadedAt: null });
   $fileTreeView.set('layers');
   $fileTreeFlagsOnly.set(false);
+  $fileTreeReuse.set(null);
   $fileTreeExpandedByView.set({ layers: new Set(), surface: new Set() });
 }
 
