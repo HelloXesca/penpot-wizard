@@ -199,7 +199,7 @@ function spread({ axis, nodes }, v) {
 
 // --------------------------------------------------------------- alike
 
-function alikeOf(idx, id) {
+export function alikeOf(idx, id) {
   const { node, parent } = idx.get(id);
   const close = (a, b) => Math.abs(a - b) <= 1;
   const at = parent?.children.indexOf(node);
@@ -234,7 +234,7 @@ function measuresOf(lever, id, also) {
  * @returns {{ edits: object[], why: string|null, container?: string, name?: string }} at most 400 edits; `why` says
  *   why there is none
  */
-export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', alike = false }, values, { locked = new Set(), pageBackground = null, exclude = new Set() } = {}) {
+export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', alike = false, line = null }, values, { locked = new Set(), pageBackground = null, exclude = new Set() } = {}) {
   const idx = indexTree(tree);
   const targets = shapeIds.map((id) => idx.get(id)).filter(Boolean);
   const edits = [];
@@ -267,7 +267,8 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
   if (goal === 'line-up') {
     const lineEdit = (label, moves, refId, keep) => {
       const px = moves.map((m) => Math.abs((m.x ?? m.y) - idx.get(m.id).node[m.x === undefined ? 'y' : 'x']));
-      if (!moves.length) return;
+      // SRS-34 FR-11.3: a named edge leaves only its own line
+      if (!moves.length || (line && label !== line)) return;
       push({
         kind: 'line-up', label, name: nameOf(idx.get(refId).node), others: keep,
         writes: moves, change: px.reduce((a, b) => a + b, 0), distance: Math.max(...px),

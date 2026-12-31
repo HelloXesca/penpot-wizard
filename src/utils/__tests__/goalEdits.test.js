@@ -252,3 +252,16 @@ describe('SRS-34 AC-23 several shapes: time, twins and groups', () => {
     expect(ids.includes('g2') && ids.includes('in2')).toBe(false)
   })
 })
+
+describe('SRS-34 FR-11.3 a named edge', () => {
+  it('SRS-34 AC-23: line-up with line left only offers the left line', () => {
+    const tree = goalScreen()
+    const all = possibleEdits(tree, { shapeIds: ['box', 'box2', 'box3'], goal: 'line-up' }, values).edits
+    expect(new Set(all.map((e) => e.label)).size).toBeGreaterThan(1)
+    const left = possibleEdits(tree, { shapeIds: ['box', 'box2', 'box3'], goal: 'line-up', line: 'left' }, values).edits
+    expect(left.length).toBeGreaterThan(0)
+    expect(new Set(left.map((e) => e.label))).toEqual(new Set(['left']))
+    const picked = pick(tree, { shapeIds: ['box', 'box2', 'box3'], goal: 'line-up', line: 'left' })
+    expect(picked.status === 'ok' ? picked.edit.label : 'none').toBe('left')
+  })
+})

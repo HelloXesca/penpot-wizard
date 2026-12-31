@@ -265,12 +265,12 @@ export function runFix({ shapeIds, rules = DEFAULT_RULE_IDS, skipKeys = new Set(
 }
 
 /** FR-10: one small edit by goal. The whole page is read: the values come from the design. */
-export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, rules = DEFAULT_RULE_IDS, skipKeys = new Set(), signal, fromPanel = false }, { send = sendMessageToPlugin, now, runId, planOptions } = {}) {
+export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, line = null, rules = DEFAULT_RULE_IDS, skipKeys = new Set(), signal, fromPanel = false }, { send = sendMessageToPlugin, now, runId, planOptions } = {}) {
   return runPlannedWrite({
     read: reader({ send, rules }),
     plan: (page, { locked }) => {
       const lintOptions = lintOptionsOf(page, rules);
-      const picked = pickEdit(page.tree, { shapeIds, goal, amount, alike }, { lintOptions, skipKeys, locked, now, ...planOptions });
+      const picked = pickEdit(page.tree, { shapeIds, goal, amount, alike, line }, { lintOptions, skipKeys, locked, now, ...planOptions });
       const found = picked.regions.flatMap((r) => r.findings);
       const issues = picked.regions.flatMap((r) => r.issues);
       const { edit: change, name, container, skipped } = picked;

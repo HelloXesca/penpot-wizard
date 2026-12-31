@@ -4,7 +4,9 @@ import {
   EDIT_CONTEXT, EDIT_QUESTIONS, MAX_DESIGN_COLOURS, MAX_LIBRARY_COLOURS, MAX_MESSAGE, MAX_SHAPES, TEXT_CHARS,
 } from '../assets/editQuestions';
 import { cleanName } from '../plugin/beautyRules/shared';
-import { indexTree } from './fixCopy';
+import { indexTree, scoreOf } from './fixCopy';
+import { expectsOf, parentsFirst, protectedWhy } from './fixPlan';
+import { alikeOf, goalResultText } from './goalEdits';
 import { safeName } from './selectionContext';
 
 /** FR-11.1: at most 300 characters, no attachment, no command. */
@@ -143,4 +145,92 @@ export function decisionOf(answers, rows, limits) {
     out[name] = value;
   }
   return out;
+}
+
+// --------------------------------------------------------------- a colour as a planned write
+
+const fillOf = (n) => solidOf(n)?.toLowerCase() ?? null;
+
+/**
+ * FR-11.5: a colour of the design on the shapes, as a plan for runPlannedWrite (FR-9.5 to FR-9.8). A shape asked for
+ * that may not be written stops the edit; one that is only alike is left out. It is kept when the real page has no more
+ * layout errors and warnings than before and each fill reads back as asked.
+ */
+export function colourPlan(page, { ids, alike = false, colour, locked = new Set(), lintOptions }) {
+  const idx = indexTree(page.tree);
+  const to = colour.toLowerCase();
+  const before = scoreOf(page.tree, { lintOptions });
+  const found = before.regions.flatMap((r) => r.findings);
+  const issues = before.regions.flatMap((r) => r.issues);
+  const plan = (writes, why) => ({
+    writes,
+    ...expectsOf(page.tree, writes),
+    why,
+    base: before.score,
+    score: before.score,
+    found,
+    issues,
+    left: found.map((f) => ({ ...f, why: 'not-tried' })),
+    steps: writes.length ? [{ rule: null, action: 'colour', writes }] : [],
+    extra: writes.length ? { colour: { old: fillOf(idx.get(writes[0].id).node), value: to } } : {},
+    judge: (after) => {
+      const real = scoreOf(after.tree, { lintOptions });
+      const now = indexTree(after.tree);
+      return {
+        score: real.score,
+        helped: real.score[0] <= before.score[0] && real.score[1] <= before.score[1]
+          && writes.every((w) => now.get(w.id)?.node.fills?.[0]?.color?.toLowerCase() === to),
+        findings: real.regions.flatMap((r) => r.findings),
+        issues: real.regions.flatMap((r) => r.issues),
+      };
+    },
+  });
+  // one solid fill only: with more, the first one is not what is seen
+  const may = (id) => {
+    const node = idx.get(id)?.node;
+    return !!node && fillOf(node) !== null && !protectedWhy({ id, fill: to }, idx, locked);
+  };
+  if (!ids.length || !ids.every(may)) return plan([], 'protected');
+  const all = new Set(ids);
+  if (alike && ids.length === 1) {
+    const same = fillOf(idx.get(ids[0]).node);
+    for (const n of alikeOf(idx, ids[0])) if (fillOf(n) === same && may(n.id)) all.add(n.id);
+  }
+  const writes = [...all].filter((id) => fillOf(idx.get(id).node) !== to).map((id) => ({ id, fill: to }));
+  return plan(parentsFirst(idx, writes), 'nothing-helps');
+}
+
+// --------------------------------------------------------------- the sentence
+
+const UNDO = ' To undo, click the canvas and press Ctrl+Z (Cmd+Z on Mac).';
+// FR-11.10: the sentence stays in the conversation, so its names are cleaned too
+const cleaned = (edit) => edit && { ...edit, name: safeName(edit.name), ...(edit.parts ? { parts: edit.parts.map(cleaned) } : {}) };
+
+function colourSentence({ status, why, unchecked, steps, colour }) {
+  const [name, ...more] = steps[0].shapes;
+  const what = `colour of "${name}"${more.length ? ` and ${more.length} more` : ''}, ${colour.old.toUpperCase()} to ${colour.value.toUpperCase()}`;
+  if (status === 'kept') {
+    return why === 'gone'
+      ? `Changed, but not checked: ${what}. The undo step was already closed, so nothing was taken back.`
+      : `Changed, but not checked: ${what}. You changed the page meanwhile, so nothing was taken back.`;
+  }
+  return unchecked ? `Changed, but not checked: ${what}.${UNDO}` : `Done: ${what}.${UNDO}`;
+}
+
+/** FR-11.5: a fixed sentence that says what changed, from the result of a taken edit. */
+export function sentenceOf(result) {
+  if (result.status === 'failed') return goalResultText(result);
+  if (result.colour) return colourSentence(result);
+  const text = goalResultText({
+    ...result,
+    change: cleaned(result.change),
+    ...(result.skipped ? { skipped: result.skipped.map((s) => ({ ...s, name: safeName(s.name) })) } : {}),
+  });
+  if (result.status !== 'applied') return text;
+  const { change } = result;
+  // the sentence of a line-up names the shape that moved, not only what it lines up with
+  const said = change.kind === 'line-up' && !change.parts && !change.others && !result.unchecked
+    ? text.replace('lined up the shape,', () => `lined up "${result.steps[0].shapes[0]}",`)
+    : text;
+  return `${said}${UNDO}`;
 }
