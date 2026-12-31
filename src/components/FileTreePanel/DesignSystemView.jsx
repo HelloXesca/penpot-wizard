@@ -111,12 +111,12 @@ export default function DesignSystemView() {
 
   return (
     <section className={styles.view} aria-labelledby={heading}>
-      <h3 id={heading} ref={title} tabIndex={-1} className={styles.heading}>Design system</h3>
+      <h3 id={heading} ref={title} data-ds-title tabIndex={-1} className={styles.heading}>Design system</h3>
       {/* FR-5.16: before any other result */}
-      <MoveNotice next={toTitle} />
+      <MoveNotice inPanel next={toTitle} />
       <MoveRun fallback={title} />
       <MovePlan fallback={title} onChooseAnother={() => setPicking(true)} />
-      <div role="status">
+      <div role="status" data-home>
         {failed && <p>Could not read the design system.</p>}
         {!failed && !home && <p>Reading…</p>}
         {!failed && home && (

@@ -86,7 +86,8 @@ export function planLines(plan, openPageId = null) {
   const on = chosen(plan);
   const targets = [...new Map(on.map((u) => [u.to.boardId ?? u.to.pageId, u.to])).values()];
   return {
-    title: targets.length === 1 ? T.title(on.length, targets[0].boardName, targets[0].pageName) : T.titleSeveral(on.length),
+    title: (!plan.units.length && T.leftOnly)
+      || (targets.length === 1 ? T.title(on.length, targets[0].boardName, targets[0].pageName) : T.titleSeveral(on.length)),
     home: plan.homeText,
     button: T.move(on.length),
     created: plan.create.map((c) => T.created(c.name, c.pageName)),

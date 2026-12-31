@@ -123,14 +123,15 @@ async function readPlan(only) {
     dispatch({ type: 'planned', plan: { ...plan, quiet: !!only } });
     return $dsMove.get().plan;
   } catch {
-    if (mine === reading) dispatch({ type: 'read-failed', notice: { kind: 'read', text: MOVE_TEXTS.refused.lost } });
+    if (mine === reading) dispatch({ type: 'read-failed', notice: { kind: 'read', text: MOVE_TEXTS.systemUnread } });
     return null;
   }
 }
 
 /** FR-5.1. Refused while a record waits: it is settled first (FR-5.16). */
 export async function makePlan() {
-  if (stateIs('running') || stateIs('reading')) return;
+  // a run that is starting keeps its plan, and so its result
+  if (stateIs('running') || stateIs('reading') || (locked && stateIs('approved'))) return;
   // a unit in flight of a stopped run is not settled yet
   await ended;
   if (await extraCopies() || stateIs('reading') || await judgeRecord()) return;
@@ -392,6 +393,20 @@ export async function finishMove() {
   const unit = plan?.units[0];
   // the message of the record stays, with what stood in the way
   const still = (why) => noticed({ ...interrupted(main, (name, screen) => MOVE_TEXTS.interrupted(screen, name)), why });
+  // the plan of a finish is never shown, so it does not stay
+  const drop = () => {
+    const { plan: left, notice } = $dsMove.get();
+    if (stateIs('planned') && left.quiet) {
+      dispatch({ type: 'new-plan' });
+      noticed(notice);
+    }
+  };
+  if (action === 'ask' && !plan) {
+    const { notice } = $dsMove.get();
+    if (notice?.kind === 'read') still(notice.text);
+    else await judgeRecord();
+    return;
+  }
   if (!unit) {
     const left = plan?.left[0];
     if (!left) {
@@ -406,8 +421,9 @@ export async function finishMove() {
   if (read.copy?.pageId === unit.from.pageId) unit.copyId = read.copy.id;
   approve();
   await startRun({ finish: read.record.c });
+  drop();
   const { notice } = $dsMove.get();
-  if (notice?.kind === 'refused') still(notice.text);
+  if (['refused', 'read'].includes(notice?.kind)) still(notice.text);
 }
 
 /** FR-5.16: the main stays in its screen and the copy goes. */
@@ -485,8 +501,13 @@ function retryBacks(open = false) {
 /** True while a rolled back unit still has two copies: nothing new is planned or run then. */
 async function extraCopies() {
   if (!waiting.length) return false;
+  const pending = () => noticed({ kind: 'rollback', text: MOVE_TEXTS.rollbackPending(waiting[0].name) });
+  // said before the wait: the copies are removed one page at a time
+  pending();
   await retryBacks(true);
-  return waiting.length > 0;
+  if (!waiting.length) return false;
+  pending();
+  return true;
 }
 
 // FR-5.7, last sentence: Penpot undid a change after the plugin had read it back. Which one is not told in a way to

@@ -74,7 +74,7 @@ describe('SRS-25 FR-4.8 the report view', () => {
     expect(qa('[role="status"]').map((e) => e.textContent)).toContain('Reading components 400 of 2,000')
     expect(button('Stop')).toBeDefined()
     show({ status: 'failed' })
-    expect(q('[role="alert"]').textContent).toBe('Could not read the design system.')
+    expect(qa('[role="alert"]').map((e) => e.textContent).join('')).toBe('Could not read the design system.')
     expect(button('Try again')).toBeDefined()
     show({ report: reportOf(READ, false, ds({ components: [] })) })
     expect(text()).toContain('No design system in this file yet.')

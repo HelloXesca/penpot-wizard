@@ -2,6 +2,7 @@
 .dialog {
   position: fixed;
   inset: 0;
+  top: var(--header-height);
   z-index: 100;
   overflow-y: auto;
   padding: 12px;

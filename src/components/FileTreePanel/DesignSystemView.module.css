@@ -17,3 +17,4 @@
 .choices { display: flex; flex-direction: column; gap: 4px; align-self: stretch; max-height: min(40vh, 320px); overflow-y: auto; padding: 2px; }
 .choice { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.idle { position: absolute; }

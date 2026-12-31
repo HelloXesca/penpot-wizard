@@ -18,6 +18,7 @@ function Dialog({ onChooseAnother, fallback }) {
   const text = planLines(plan, openPageId);
   const count = plan.units.filter((u) => u.on).length;
   const saving = state === 'approved';
+  const blocked = saving || !plan.readOk || !count;
 
   useEffect(() => { heading.current.focus(); }, []);
 
@@ -27,6 +28,7 @@ function Dialog({ onChooseAnother, fallback }) {
     (to?.isConnected ? to : fallback.current)?.focus();
   };
   const move = () => {
+    if (blocked) return;
     approve();
     startRun();
   };
@@ -55,7 +57,7 @@ function Dialog({ onChooseAnother, fallback }) {
         {text.units.map((u) => (
           <li key={u.id}>
             <label className={styles.unit}>
-              <input type="checkbox" checked={u.on} disabled={saving} aria-describedby={`${id}${u.id}`} onChange={() => toggleUnit(u.id)} />
+              <input type="checkbox" checked={u.on} aria-disabled={saving} aria-describedby={`${id}${u.id}`} onChange={() => { if (!saving) toggleUnit(u.id); }} />
               <span>{u.name}</span>
             </label>
             <div id={`${id}${u.id}`} className={styles.lines}>
@@ -73,11 +75,11 @@ function Dialog({ onChooseAnother, fallback }) {
         </>
       )}
       {text.footer.map((line) => <p key={line}>{line}</p>)}
-      <div role="status">{saving && progress && <p>{T.reading(progress.index, progress.of)}</p>}</div>
+      <div role="status">{saving && <p>{progress ? T.reading(progress.index, progress.of) : T.saving}</p>}</div>
       {notice && <p role="alert">{notice.text}</p>}
       <div className={styles.actions}>
-        <button type="button" className={panel.textBtn} disabled={saving || !plan.readOk || !count} onClick={move}>{text.button}</button>
-        <button type="button" className={panel.textBtn} disabled={saving} onClick={() => { cancelPlan(); onChooseAnother(); }}>{T.chooseAnother}</button>
+        <button type="button" className={panel.textBtn} aria-disabled={blocked} onClick={move}>{text.button}</button>
+        <button type="button" className={panel.textBtn} aria-disabled={saving} onClick={() => { if (!saving) { cancelPlan(); onChooseAnother(); } }}>{T.chooseAnother}</button>
         <button type="button" className={panel.textBtn} onClick={cancel}>{T.cancel}</button>
       </div>
     </div>

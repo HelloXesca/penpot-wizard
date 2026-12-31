@@ -1,10 +1,12 @@
 // SRS-25 FR-5.16: the message of an interrupted move, in both places.
-import { viewSetup, view, file, halfDone, render, q, button, click, flush } from './moveViewKit'
+import { viewSetup, view, file, halfDone, render, q, button, click, flush, said, qa } from './moveViewKit'
 import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import { act } from 'react'
 import MoveNotice from '@/components/Chat/Footer/MoveNotice'
-import { $dsMove, checkRecord, makePlan } from '@/stores/dsMoveStore'
+import { $isFileTreePanelOpen, closeFileTreePanel } from '@/stores/fileTreePanelStore'
+import { $fileTreeView, setFileTreeView } from '@/stores/fileTreeStore'
+import { $dsMove, checkRecord, finishMove, makePlan } from '@/stores/dsMoveStore'
 import { ClientQueryType as T } from '@/types/types'
 
 viewSetup()
@@ -34,7 +36,7 @@ describe('MoveNotice', () => {
     halfDone(s)
     await render(<MoveNotice next={() => null} />)
     await check()
-    expect(q('[role="status"]').textContent).toContain(INTERRUPTED)
+    expect(said('status')).toContain(INTERRUPTED)
     expect(read('src/components/Chat/Footer/Footer.jsx')).toMatch(/<MoveNotice next=\{messageBox\} \/>\s*<div className=\{styles.inputContainer\}>/)
     expect(read('src/main.jsx')).toMatch(/^checkRecord\(\);/m)
   })
@@ -104,5 +106,46 @@ describe('MoveNotice', () => {
     expect(shown).toBe(false)
     expect(s.shape(s.units[0]).parent.id).toBe(s.home)
     expect(s.record()).toBeNull()
+  })
+
+  it('AC-13 (FR-5.16): Finish the move above the message box opens the Diagnosis panel on Design system', async () => {
+    const s = file()
+    halfDone(s)
+    await render(<MoveNotice next={() => null} />)
+    setFileTreeView('layers')
+    closeFileTreePanel()
+    await check()
+    await click(button('Finish the move'))
+    await flush()
+    expect($isFileTreePanelOpen.get()).toBe(true)
+    expect($fileTreeView.get()).toBe('system')
+    expect(s.shape(s.units[0]).parent.id).toBe(s.home)
+  })
+
+  it('AC-13 (FR-5.15): with the panel closed, a failure and a kept copy are said above the message box', async () => {
+    const s = file()
+    halfDone(s)
+    await render(<MoveNotice next={() => null} />)
+    await check()
+    view.hook = async (type, _payload, reply) => {
+      if (type === T.MOVE_UNIT) reply.payload = { fixed: [], failed: [s.units[0]] }
+    }
+    await act(async () => { await finishMove() })
+    await flush()
+    expect(said('alert')).toContain('Stopped at Button / A.')
+    await click(qa('button').find((b) => b.closest('[role="alert"]')))
+    expect(said('alert')).toBe('')
+    for (const [kind, text] of [['kept', 'one'], ['unchecked', 'two'], ['rollback', 'three']]) {
+      await act(async () => { $dsMove.set({ ...$dsMove.get(), notice: { kind, text } }) })
+      expect(said('status')).toContain(text)
+    }
+    expect(button('Close')).toBeUndefined()
+  })
+
+  it('AC-13: the view says those itself, so the message box stays quiet while it is on screen', async () => {
+    file()
+    await render()
+    await act(async () => { $dsMove.set({ ...$dsMove.get(), notice: { kind: 'kept', text: 'kept copy' } }) })
+    expect(document.body.textContent.split('kept copy')).toHaveLength(2)
   })
 })

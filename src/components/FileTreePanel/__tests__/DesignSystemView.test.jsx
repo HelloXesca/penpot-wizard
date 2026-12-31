@@ -27,7 +27,7 @@ const click = async (el) => { await act(async () => { el.click() }); await flush
 const key = (el, k) => act(() => { el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })) })
 const button = (name) => qa('button').find((b) => b.textContent === name)
 const view = () => q('section[aria-labelledby]')
-const sentences = () => [...view().querySelector('[role="status"]').querySelectorAll('p')].map((p) => p.textContent)
+const sentences = () => [...view().querySelector('[data-home]').querySelectorAll('p')].map((p) => p.textContent)
 const render = async () => {
   await act(async () => root.render(<FileTreePanel isOpen onClose={() => {}} />))
   await flush()

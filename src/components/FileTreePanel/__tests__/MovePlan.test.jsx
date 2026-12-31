@@ -1,4 +1,5 @@
 // SRS-25 FR-4.7, FR-5.1, FR-5.2, FR-5.4, NFR-2: Plan the move and the plan as a dialog.
+import { readFileSync } from 'node:fs'
 import { viewSetup, view, file, render, q, qa, button, click, press, dialog, flush } from './moveViewKit'
 import { describe, it, expect } from 'vitest'
 import { act } from 'react'
@@ -53,7 +54,7 @@ describe('MovePlan', () => {
     await plan()
     expect(atRead).toBe(false)
     for (const box of boxes()) await click(box)
-    expect(button('Move 0 components').disabled).toBe(true)
+    expect(button('Move 0 components').getAttribute('aria-disabled')).toBe('true')
   })
 
   it('AC-16 (NFR-2): the heading has the focus, Escape cancels, the focus returns to the button that opened it', async () => {
@@ -114,5 +115,35 @@ describe('MovePlan', () => {
     expect($isFileTreePanelOpen.get()).toBe(true)
     expect($fileTreeView.get()).toBe('system')
     expect($dsMove.get().state).toBe('planned')
+  })
+
+  it('AC-16 (NFR-2): while the version is saved the dialog says so and keeps the focus, and Plan the move leaves the run alone', async () => {
+    file()
+    await render()
+    await plan()
+    let release
+    view.hook = async (type) => { if (type === T.MOVE_BEGIN) await new Promise((r) => { release = r }) }
+    const move = button('Move 3 components')
+    await click(move)
+    expect(dialog().querySelector('[role="status"]').textContent).toBe('Saving a version…')
+    expect(move.getAttribute('aria-disabled')).toBe('true')
+    expect(document.activeElement).toBe(move)
+    await act(async () => { makePlan() })
+    await act(async () => { release() })
+    await flush()
+    expect($dsMove.get().state).toBe('done')
+    expect(document.body.textContent).toContain('3 components moved')
+  })
+
+  it('AC-11: a plan with only left-alone units has its own title', async () => {
+    const s = file(['Button / A'])
+    s.f.record(s.units[0]).blocked = true
+    await render()
+    await plan()
+    expect(dialog().querySelector('h3').textContent).toBe('Nothing can be moved')
+  })
+
+  it('AC-16 (NFR-2): the dialog starts under the header of the panel, which stays usable', () => {
+    expect(readFileSync('src/components/FileTreePanel/MovePlan.module.css', 'utf8')).toMatch(/\.dialog \{[^}]*top: var\(--header-height\);/)
   })
 })

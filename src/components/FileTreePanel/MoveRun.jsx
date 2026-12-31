@@ -65,11 +65,11 @@ export default function MoveRun({ fallback }) {
   const failure = ['read', 'refused', 'restore'].includes(notice?.kind) && state !== 'planned' && state !== 'approved' ? notice.text : null;
   const note = ['rollback', 'kept', 'unchecked'].includes(notice?.kind) ? notice.text : null;
   const again = (label) => <button type="button" className={panel.textBtn} onClick={(e) => planTheMove(e.currentTarget)}>{label}</button>;
-  // nothing of a move yet: no empty regions above the home
-  if (!reading && !running && !result && !failure && !note) return null;
+  // the regions stay, so that what they get is said; while empty they take no room
+  const idle = !reading && !running && !result && !failure && !note;
 
   return (
-    <div ref={root} tabIndex={-1}>
+    <div ref={root} tabIndex={-1} className={idle ? styles.idle : undefined}>
       <div role="status">
         {reading && <p>{progress ? T.reading(progress.index, progress.of) : T.readingStart}</p>}
         {running && progress && <p>{T.moving(progress.index, progress.total, progress.name)}</p>}
