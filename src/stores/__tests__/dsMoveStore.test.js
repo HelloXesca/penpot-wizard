@@ -579,6 +579,49 @@ describe('dsMoveStore: rollbacks, races and refusals', () => {
     expect(state().notice.kind).toBe('rollback')
   })
 
+  it('AC-13 (FR-5.7): a closed message about a waiting copy comes back with the next plan, and shows while it is removed', async () => {
+    const s = await twoWaiting()
+    closeNotice()
+    let during
+    hook = async (type) => { if (type === T.MOVE_BACK) during ??= state().notice?.kind }
+    await makePlan()
+    expect(during).toBe('rollback')
+    expect(state().state).toBe('planned')
+    s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.move', '')
+  })
+
+  it('AC-13 (FR-5.16): a finish that cannot read the pages keeps the message and no plan', async () => {
+    const s = scene()
+    halfDone(s)
+    await checkRecord()
+    hook = async (type, payload, reply) => {
+      if (type === T.READ_DS && payload.part === 'copies') reply.payload = { ...reply.payload, failed: { pageName: 'Screens' } }
+    }
+    await finishMove()
+    expect(state()).toMatchObject({ state: 'idle', plan: null })
+    expect(state().notice).toMatchObject({ kind: 'interrupted', why: 'Could not read page Screens, so nothing can be moved yet.' })
+    expect(sent(T.MOVE_BEGIN)).toEqual([])
+  })
+
+  it('AC-13 (FR-5.16): a finish that is refused leaves no hidden plan', async () => {
+    const s = scene()
+    halfDone(s)
+    await checkRecord()
+    hook = async (type, _payload, reply) => {
+      if (type === T.MOVE_BEGIN) Object.assign(reply, { success: false, payload: { reason: 'version' } })
+    }
+    await finishMove()
+    expect(state()).toMatchObject({ state: 'idle', plan: null })
+    expect(state().notice).toMatchObject({ kind: 'interrupted', why: 'The version could not be saved, so nothing was moved.' })
+  })
+
+  it('AC-11: a design system that cannot be read gives its own text', async () => {
+    scene()
+    __setDsHomeTransport(async () => ({ success: false }))
+    await makePlan()
+    expect(state().notice).toEqual({ kind: 'read', text: 'The design system could not be read.' })
+  })
+
   it('AC-13: another file stops the retries', async () => {
     const s = await twoWaiting()
     calls = []
