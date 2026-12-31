@@ -100,16 +100,20 @@ export function createLiveReader({ send = (...args) => sendMessageToPlugin(...ar
     revn: async () => {
       const reply = await ask(ClientQueryType.READ_PROJECT_ASSETS, { only: 'revn' });
       const { file, writing } = reply?.payload ?? {};
-      // A write that is running counts as "cannot be read": the file is then out of date.
-      if (!reply?.success || writing || (file?.revn ?? null) === null) return null;
-      return { revn: file.revn, id: file.id };
+      // A write that is running counts as "cannot be read": the file is then out of date. Its id still counts.
+      const revn = writing ? null : file?.revn ?? null;
+      return !reply?.success || (revn === null && !file?.id) ? null : { revn, id: file?.id };
     },
     lists: async () => {
       const reply = await ask(ClientQueryType.GET_AVAILABLE_LIBRARIES, { namesOnly: true });
-      const libraries = reply?.payload?.libraries;
+      const { libraries, file } = reply?.payload ?? {};
       if (!reply?.success || !Array.isArray(libraries)) throw new Error(reply?.message || 'the library lists could not be read');
       const named = (list) => list.map(({ id, name }) => ({ id, name }));
-      return { connected: named(libraries.filter((l) => l.connected)), notConnected: named(libraries.filter((l) => !l.connected)) };
+      return {
+        ...(file ? { file: { id: file.id } } : {}),
+        connected: named(libraries.filter((l) => l.connected)),
+        notConnected: named(libraries.filter((l) => !l.connected)),
+      };
     },
   };
 }

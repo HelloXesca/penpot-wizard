@@ -36,6 +36,7 @@ describe('SRS-23 FR-2.10: the comment reader', () => {
       { seq: 2, resolved: false, where: 'elsewhere' },
     ])
     expect(await readComments(ask)).toEqual({
+      id: 'f1',
       comments: [
         { seq: 2, resolved: false, comments: [{ author: 'Ana', text: 't2' }] },
         { seq: 1, resolved: true, page: 'Checkout', board: 'Payment', comments: [{ author: 'Ana', text: 't1' }] },

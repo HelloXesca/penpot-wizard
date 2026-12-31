@@ -34,6 +34,8 @@ export async function readScreens(ask, onProgress = () => {}) {
   const total = first.pages.length;
   const revn = first.file?.revn;
   let changed = false;
+  // The id of another file, when one answered: the index then drops everything.
+  let otherId;
   let inPart = false;
   // A page Penpot did not give: the next turn reads again.
   let again = false;
@@ -42,6 +44,7 @@ export async function readScreens(ask, onProgress = () => {}) {
   // Ids of the earlier replies of the current page.
   let seen = new Set();
   const note = (reply) => {
+    if (reply.file?.id !== first.file?.id) otherId = reply.file?.id;
     if (reply.writing || reply.file?.revn !== revn || reply.file?.id !== first.file?.id) changed = true;
   };
   note(first);
@@ -113,7 +116,7 @@ export async function readScreens(ask, onProgress = () => {}) {
   note(last);
   if (listOf(last) !== listOf(first)) changed = true;
   return {
-    id: first.file?.id,
+    id: otherId || first.file?.id,
     pages,
     ...(typeof revn === 'number' ? { revn } : {}),
     ...(inPart ? { truncated: ['screens'] } : {}),

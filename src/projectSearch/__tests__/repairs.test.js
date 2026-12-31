@@ -120,7 +120,7 @@ describe('SRS-23 FR-2.4: a write that is still running', () => {
 
   it('SRS-23 FR-2.9 the live reader gives no number while a write runs', async () => {
     const reader = createLiveReader({ send: async () => ({ success: true, payload: { file: { id: 'f', revn: 7 }, writing: true, parts: {} } }) })
-    expect(await reader.revn()).toBeNull()
+    expect(await reader.revn()).toEqual({ revn: null, id: 'f' })
     expect((await reader.read(reader.refs()[0])).writing).toBe(true)
   })
 

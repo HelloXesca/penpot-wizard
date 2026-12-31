@@ -69,7 +69,7 @@ export function addSrs23Checks(add) {
   check(libraries, 'LIB-check-time', 'SRS-23 AC-2/FR-2.8', 'time of the turn-start check, 5 turns', libraryCheckChecks.checkTime, 600000);
   check(libraries, 'LIB-complete', 'SRS-23 AC-17(1)', 'complete after a check in time', libraryCheckChecks.complete, 600000);
   check(libraries, 'LIB-slow', 'SRS-23 AC-17(2)', 'a slow and a failed check: partial, labelled with the age', libraryCheckChecks.slow, 600000);
-  check(libraries, 'LIB-never', 'SRS-23 AC-17(4)', 'never checked: still being indexed', libraryCheckChecks.never, 600000);
+  check(libraries, 'LIB-never', 'SRS-23 AC-17(4)', 'every check fails: not read yet', libraryCheckChecks.never, 600000);
   check(libraries, 'LIB-own-file', 'SRS-23 FR-2.8', 'the open file is not a library', libraryCheckChecks.ownFile, 600000);
   check(libraries, 'LIB-search', 'SRS-23 AC-15/AC-18', 'every path of /libraries opens, a word is found', libraryCheckChecks.search, 900000);
   // first: it needs a file that was just loaded

@@ -40,12 +40,13 @@ function inOrder(threads, seen) {
  *   { part: 'comments', seqs }; it gives the reply's payload or throws
  * @param {(p: { done: number, total?: number }) => void} [onProgress] threads read
  * @param {{ comments: Thread[] }} [previous] what the last read gave
- * @returns {Promise<{ comments: Thread[], truncated?: ['comments'], writing?: true }>}
+ * @returns {Promise<{ id?: string, comments: Thread[], truncated?: ['comments'], writing?: true }>}
  */
 export async function readComments(ask, onProgress = () => {}, previous) {
   const started = Date.now();
   const list = await ask({ part: 'threads' });
   let changed = false;
+  let otherId;
   let inPart = list.threads.length > MAX_THREADS;
   const newest = [...list.threads].sort((a, b) => b.seq - a.seq).slice(0, MAX_THREADS);
   const before = new Map((previous?.comments ?? []).map((t) => [t.seq, t]));
@@ -75,6 +76,7 @@ export async function readComments(ask, onProgress = () => {}, previous) {
       // Another file: the numbers are not of the list any more.
       if (reply.file?.id !== list.file?.id) {
         changed = true;
+        otherId = reply.file?.id;
         return [...failed, ...seqs.slice(i)];
       }
       for (const seq of batch) {
@@ -110,7 +112,10 @@ export async function readComments(ask, onProgress = () => {}, previous) {
     const place = where === 'here' ? { page: list.page.name, ...(board ? { board } : {}) } : {};
     comments.push({ seq, resolved, ...place, ...got });
   }
+  // The id of another file, when one answered: the index then drops everything.
+  const id = otherId ?? list.file?.id;
   return {
+    ...(id ? { id } : {}),
     comments,
     ...(inPart ? { truncated: ['comments'] } : {}),
     ...(changed ? { writing: true } : {}),

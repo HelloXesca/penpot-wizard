@@ -10,11 +10,14 @@
  * @property {() => SourceRef[]} refs the records of the open file; libraries come by syncLibraries
  * @property {(ref: SourceRef, onProgress?: (p: {done: number, total?: number}) => void, previous?: object) => Promise<ProjectSource>} read
  *   for a part record it gives { pages } or { comments }, with `truncated`, `writing` and `revn` when known
- * @property {() => Promise<number|{revn: number, id?: string}|null>} revn null or a rejection = cannot be read;
- *   with an id, another file than the one indexed is told apart
+ * @property {() => Promise<number|{revn: number|null, id?: string}|null>} revn a null revn, null or a rejection =
+ *   cannot be read
  * @property {() => Promise<{ connected: {id: string, name: string}[], notConnected: {id: string, name: string}[] }>} lists
  * @property {(known: Record<string, string>) => Promise<object>} [check] FR-2.8: the library check (plan 3.2 §2);
  *   only a reader that has it reads libraries
+ *
+ * Every reply carries the id of the open file: of read() as `id`, of lists() and check() as `file.id`, of
+ * revn() as `id`. The index is of one file: a reply with another id drops everything.
  *
  * `unchecked`, `checkedAt` (ms): a library not checked in this turn. `late`: comments past their limit.
  * @typedef {{ key: string, kind: string, part?: string, id: string, unchecked?: true, checkedAt?: number, late?: true,
@@ -25,6 +28,8 @@
  *   notConnected: {id: string, name: string}[] }} ListsState
  * @typedef {import('./source.js').ProjectSnapshot & { state: { sources: Record<string, SourceState>, lists: ListsState } }} ProjectView
  */
+import { REFUSED } from './readers/comments.js';
+
 export const LIMITS = Object.freeze({
   debounceMs: 150, waitMs: 10000, listsMs: 10000, revnMs: 1000, readMs: 10000, retryMs: [1000, 4000],
   checkMs: 1000, checkReadMs: 10000, commentsMs: 10000, commentsHardMs: 60000, screensReadMs: 60000,
@@ -66,6 +71,7 @@ export function createProjectIndex({
   // FR-2.8: the library check. One run per turn at a time; `epoch` changes with the file.
   let turn = 0;
   let epoch = 0;
+  let fileId = null; // of the first reply that gave one, since the last reset
   let running = null; // { turn, epoch, again, promise }
   let recheckedTurn = -1;
   // Lists and checks both give the connected set; an answer asked before the applied one does not count.
@@ -185,10 +191,17 @@ export function createProjectIndex({
   const isLibrary = (r) => r.ref.kind === 'library' && !!reader.check;
   /** A library this request reaches was not checked, or is out of date. */
   const needsCheck = (wants) => wanted(wants).some((r) => isLibrary(r) && (r.unchecked || r.dirty));
-  /** Only libraries are left, and their check was already tried again this turn: waiting will not help. */
-  const isStuck = (wants) =>
-    !!reader.check && !running && recheckedTurn === turn && lists.phase !== 'reading' &&
-    wanted(wants).every((r) => isLibrary(r) || (!r.dirty && !r.building));
+  /** The user may not read comments: another read gives the same. */
+  const isRefused = (r) => r.ref.part === 'comments' && !r.building && !!r.failed && REFUSED.test(r.failed);
+  /**
+   * Waiting will not help: all that is left are refused comments, and libraries whose check was
+   * already tried again this turn.
+   */
+  function isStuck(wants) {
+    if (lists.phase === 'reading') return false;
+    const left = wanted(wants).filter((r) => r.dirty || r.building || r.unchecked);
+    return !!left.length && left.every((r) => isRefused(r) || (isLibrary(r) && !running && recheckedTurn === turn));
+  }
 
   function emit() {
     cached = null;
@@ -248,7 +261,7 @@ export function createProjectIndex({
     };
     r.promise = call(() => reader.read(r.ref, onProgress, r.snapshot ?? undefined), readLimit(r), 'the read').then(
       (snapshot) => {
-        if (!current()) return;
+        if (!current() || otherFile(snapshot.id)) return;
         r.snapshot = snapshot;
         r.lastWorkMs = now() - started;
         assemble();
@@ -327,7 +340,10 @@ export function createProjectIndex({
       else checkLibraries();
     };
     return call(() => reader.lists(), limits.listsMs, 'the library lists').then(
-      (read) => end({ phase: 'done', connected: read.connected, notConnected: read.notConnected }, read.connected),
+      (read) => {
+        if (run !== listsRun || otherFile(read.file?.id)) return;
+        end({ phase: 'done', connected: read.connected, notConnected: read.notConnected }, read.connected);
+      },
       () => end({ phase: 'failed', ...NO_LISTS })
     );
   }
@@ -420,9 +436,7 @@ export function createProjectIndex({
         for (const r of libraryRecords()) if (!r.snapshot) r.failed = failure;
         break;
       }
-      // FR-2.4: a reply about another file than the one indexed drops the index.
-      const mine = records.get(ASSETS)?.snapshot?.id;
-      if (mine && reply.file?.id !== undefined && reply.file.id !== mine) return reset();
+      if (otherFile(reply.file?.id)) return;
       syncFrom(seq, reply.connected);
       let later = false;
       let got = 0;
@@ -459,8 +473,8 @@ export function createProjectIndex({
   }
 
   /**
-   * FR-2.9: before every search. A number that differs or cannot be read makes the file dirty; another
-   * file id drops the index.
+   * FR-2.9: before every search. A number that differs or cannot be read makes the file dirty. The file
+   * id is compared even when no record is watched: another file drops the index.
    */
   async function checkRevn(limitMs = limits.revnMs) {
     if (!canRead()) return;
@@ -468,7 +482,9 @@ export function createProjectIndex({
       .map((key) => records.get(key))
       .filter((r) => r?.snapshot && !r.building && !r.dirty && (!r.ref.part || r.snapshot.revn !== undefined))
       .map((r) => ({ r, snapshot: r.snapshot }));
-    if (!watched.length) return;
+    // With nothing watched only the id is of use; at the end of a wait there is no time left to ask.
+    if (!watched.length && (fileId === null || limitMs <= 0)) return;
+    const at = epoch;
     let read = null;
     try {
       read = await call(() => reader.revn(), limitMs, 'the revision number');
@@ -476,9 +492,9 @@ export function createProjectIndex({
       // cannot be read
     }
     const { revn, id } = read && typeof read === 'object' ? read : { revn: read };
+    if (at !== epoch || otherFile(id)) return;
     for (const { r, snapshot } of watched) {
       if (records.get(r.ref.key) !== r || r.snapshot !== snapshot) continue;
-      if (id !== undefined && snapshot.id !== undefined && id !== snapshot.id) return reset();
       if (revn === null || revn === undefined || revn !== snapshot.revn) markDirty(r.ref.key, 'revn');
     }
   }
@@ -566,8 +582,22 @@ export function createProjectIndex({
     updateStart(key);
   }
 
+  /**
+   * Whether a reply is of another file than the index; everything is then dropped. Only a reply to a
+   * request made since the last reset gets here, so a late reply of the old file cannot reset again
+   * and again.
+   */
+  function otherFile(id) {
+    if (!id) return false;
+    fileId ??= id;
+    if (id === fileId) return false;
+    reset();
+    return true;
+  }
+
   /** Another file: everything read is dropped, then read again. */
   function reset() {
+    fileId = null;
     for (const r of records.values()) cancelTimer(r);
     build();
     epoch += 1;
