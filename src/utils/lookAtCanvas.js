@@ -101,7 +101,13 @@ export function drawCell(ctx, plan, image, at = { x: 0, y: 0 }) {
       ctx.beginPath();
       ctx.arc(op.x + 8, op.y + 8, 8, 0, Math.PI * 2);
       ctx.fill();
-      text(ctx, String(op.n), op.x + 4, op.y + 12, HALO);
+      // no halo here: a white outline on the white digit would make a blob of it
+      ctx.font = '12px monospace';
+      ctx.fillStyle = HALO;
+      // centred, so that a number of two digits stays on the circle
+      ctx.textAlign = 'center';
+      ctx.fillText(String(op.n), op.x + 8, op.y + 12);
+      ctx.textAlign = 'start';
     } else if (op.op === 'grid') {
       ctx.globalAlpha = 0.35;
       ctx.strokeStyle = op.colour;
