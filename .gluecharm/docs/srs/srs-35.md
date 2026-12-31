@@ -3,7 +3,7 @@
 **Document ID:** SRS-35
 **Title:** A changelog page on aipenpotwizard.app with one post for every finished part
 **Version:** 0.1
-**Status:** For review. Formal model written and checked (§9). D-6 is decided by the product owner; D-1 to D-5 and D-7 are proposals (§6). Not built
+**Status:** For review. Formal model written and checked (§9). D-6 is decided by the product owner; D-1 to D-5 and D-7 are proposals (§6). Part 6.5 (FR-1 to FR-5) is built and merged into the website's `develop` on 2026-12-31 (§8); FR-6 is not built
 **Last updated:** 2026-12-31
 **Repositories:** website `penpot-ai-wizard` (page, posts, checks), plugin `penpot-wizard` (this SRS, the formal model, the progress scripts)
 **Depends on:** SRS-22 (site structure, page texts for search engines, `checkSeo`), SRS-30 (release date)
@@ -136,6 +136,8 @@ D-6 covers the changelog page and its posts only. Each change goes in through a 
 |---|---|---|
 | 6.5 Page | Website | FR-1 to FR-5: page, footer, format, checks, preview, release command, tests |
 | 6.6 Posts and step | Both | FR-6: `--post` in the progress scripts, posts for all parts finished so far, pictures without the test button |
+
+**Part 6.5, result (2026-12-31):** merge request 21 of the website. `npm run build` passes; `npm test`: 124 pass, 0 fail, 1 skipped (it passes when the plugin's SRS-35 model is next to it); `npm run test:changelog`: 3 of 3. AC-1 to AC-7 and AC-10 pass. AC-12 passes at 320, 768 and 1440 px, with the keyboard and with the scripts taken out. Pictures of drafts are deleted from the live build too. Not tested: the page on Vercel, a screen reader, a real release. The live build is recognised by Vercel's variables, so a live build made by hand on a computer is not.
 
 6.5 comes before 6.6. From then on, every finished part gets its post in the same step as its card on `/done`. The final retest reads all drafts again (FR-6.6).
 

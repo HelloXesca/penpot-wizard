@@ -11,6 +11,8 @@ import { DS_HOME_KEY, DS_MOVE_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 import { handleReadDs, takeDsBaseline } from './dsReads';
 import { addSetCompat, addTokenCompat } from './drawHandlers/tokenHandlers';
 import { switchRelocation } from '../e2e/relocationOp.js';
+import { findShapeAnywhere } from './api10/common';
+import { configureMoveLog, row } from './moveLog';
 
 export const TRIALS_PROBE = 'E2E_TRIALS';
 export const RECORD_KEY = 'e2e-trials-record';
@@ -555,7 +557,45 @@ function measure({ pageId }, pp) {
   return ok({ pageId: page.id, boxes });
 }
 
+/** SRS-25 section 7.3: how the plugin logs the next moves; the page of an armed `open-page` by its name. */
+function moveLog({ mode, arm }, pp, now, pause, timers) {
+  testFileOnly(pp);
+  let armed = arm ?? null;
+  if (armed?.pageName) {
+    const page = list(pp.currentFile.pages).find((x) => x.name === armed.pageName);
+    if (!page) throw new Error('page not found');
+    armed = { ...armed, pageId: page.id };
+  }
+  configureMoveLog({ mode, arm: armed, now, setTimeout: timers.setTimeout });
+  return ok({ mode: mode ?? 'off' });
+}
+
+/** SRS-25 LOG-4: the record of a move and where its layers are, on any page. Or the layers of `ids`. Reads only. */
+function moveState({ ids }, pp) {
+  testFileOnly(pp);
+  const record = pp.currentFile.getSharedPluginData(SKILLS_NAMESPACE, DS_MOVE_KEY) || null;
+  const seen = (id) => {
+    const found = findShapeAnywhere(id);
+    return found ? { pageId: found.page.id, page: found.page.name, ...row(found.shape) } : null;
+  };
+  if (ids) return ok({ record, open: pp.currentPage.id, layers: ids.map((id) => ({ id, at: seen(id) })) });
+  if (!record) return ok({ record, open: pp.currentPage.id });
+  const { c, copy, s } = JSON.parse(record);
+  const main = allComponents(pp.library.local).find((x) => x.id === c)?.mainInstance();
+  const screen = s ? findShapeAnywhere(s)?.shape : null;
+  return ok({
+    record,
+    open: pp.currentPage.id,
+    copy: seen(copy),
+    main: main ? seen(main.id) : null,
+    screen: s ? seen(s) : null,
+    children: list(screen?.children).map((x) => seen(x.id)),
+  });
+}
+
 const OPS = {
+  'ds-move-log': moveLog,
+  'ds-move-state': moveState,
   'ds-baseline': dsBaseline,
   'ds-testfile': (p, pp) => { testFileOnly(pp); return ok({}); },
   // on for a test file only; `was` puts it back
@@ -612,7 +652,7 @@ export async function handleTrialsProbe(payload, pp, now, timers) {
   try {
     if (!Object.hasOwn(OPS, op)) return { success: false, message: `Unknown trial op ${op}` };
     const pause = (ms) => new Promise((resolve) => { timers.setTimeout(resolve, ms); });
-    return await OPS[op](args, pp, now, pause);
+    return await OPS[op](args, pp, now, pause, timers);
   } catch (e) {
     return { success: false, message: e instanceof Error ? e.message : String(e) };
   }
