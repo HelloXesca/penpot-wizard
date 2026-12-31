@@ -30,7 +30,7 @@ for s in EST:
     q=[p for p in P if p['stage']==s];act=[p for p in q if p['status']!='waiting'];done=[p for p in q if p['status'] in fin]
     h=d.timedelta(hours=EST[s])
     if q and len(done)==len(q):
-        a=min(map(st,act));b=max(f(p.get('finished') or p['updated']) for p in q);run=dur(a,b);eta='Finished '+when(b);com='; '.join(f"{p['name']}: {p['status']}" for p in q if p['status'] in('switched-off','left-out')) or 'All done'
+        a=min(map(st,act));b=max(f(p.get('finished') or p['updated']) for p in q);run=dur(a,b);eta='Finished '+when(b);com='; '.join(f"{p['name']}: "+(f"repair in {p['repair']}" if p.get('repair') else p['status']) for p in q if p['status'] in('switched-off','left-out')) or 'All done'
     else:
         if act:
             a=min(map(st,act));run=dur(a,n);e=prev+h*(1-share(s))*pace
