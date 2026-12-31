@@ -378,7 +378,7 @@ describe('READ_DS units and copies (SRS-25 part 3)', () => {
     const free = mainIn(s, screen, 'Free')
     const r = await unitsOfIds(s, [nested, locked, masked, inBool, linked, free])
     expect(Object.fromEntries(r.units.map((u) => [u.name, u.why]))).toEqual({
-      Nested: 'nested', Locked: 'locked', InMask: 'mask', InBool: 'mask', Linked: 'links', Free: null,
+      Nested: 'nested', Locked: 'locked', InMask: 'mask', InBool: 'boolean', Linked: 'links', Free: null,
     })
   })
 

@@ -132,15 +132,15 @@ export const cellOf = ({ row, column, rowSpan, columnSpan }) => ({ row, column, 
 function whyLeft(unit) {
   let nested = false;
   let locked = !!unit.blocked;
-  let mask = false;
+  let mask = null;
   for (let up = unit.parent; up?.parent; up = up.parent) {
     nested ||= !!up.isComponentHead?.();
     locked ||= !!up.blocked;
-    mask ||= up.type === 'boolean' || (up.type === 'group' && !!up.isMask?.());
+    mask ||= (up.type === 'boolean' && 'boolean') || (up.type === 'group' && up.isMask?.() && 'mask');
   }
   if (nested) return 'nested';
   if (locked) return 'locked';
-  if (mask) return 'mask';
+  if (mask) return mask;
   return layers(unit).some((l) => l.interactions?.length) ? 'links' : null;
 }
 

@@ -15,6 +15,7 @@ export const SKILLS_NAMESPACE = 'penpot-ai-wizard';
 export const SKILL_KEY_PREFIX = 'skill.';
 /** SRS-25 FR-1.5: the home of the design system, beside the file skills and not listed with them. */
 export const DS_HOME_KEY = 'ds.home';
+export const DS_MOVE_KEY = 'ds.move'; // FR-5.16: the record of a unit on its way
 const KEY_RE = /^skill\.[A-Za-z0-9_-]{1,80}$/;
 
 // PYA VULN-015: the panel caps skills at 30 and 512,000 characters per file when it saves, but

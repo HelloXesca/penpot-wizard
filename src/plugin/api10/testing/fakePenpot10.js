@@ -316,6 +316,7 @@ export function createFakePenpot10(options = {}) {
           if (kind === 'grid' && !(Number.isInteger(row) && row >= 0 && Number.isInteger(column) && column >= 0)) return;
           if (kind === 'grid') gridAppend(rec, c, row, column);
           attach(c, rec, rec.childIds.length);
+          if (kind === 'grid' && !c.layoutChild?.absolute) Object.assign(c, { x: rec.x, y: rec.y });
         },
       });
     }

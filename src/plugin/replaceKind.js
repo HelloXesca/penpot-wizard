@@ -28,6 +28,21 @@ const DEFAULTS = { absolute: false, horizontalSizing: 'fix', verticalSizing: 'fi
 const CHILD = Object.keys(DEFAULTS);
 const setting = (s, k) => s.layoutChild?.[k] ?? DEFAULTS[k];
 const childOf = (s) => JSON.stringify(CHILD.map((k) => setting(s, k)));
+/** How a shape sits in a flex board (also SRS-25: a move carries it to the copy). */
+export const layoutOf = (s) => Object.fromEntries(CHILD.map((k) => [k, setting(s, k)]));
+/** Writes only what differs; Penpot may refuse a value, as a null limit, and the read-back says whether it matters. */
+export function writeLayout(shape, from) {
+  for (const k of CHILD) {
+    if (setting(shape, k) === from[k]) continue;
+    try {
+      shape.layoutChild[k] = from[k];
+    } catch {
+      // read back by the caller
+    }
+  }
+}
+// Penpot may not take a size limit of the component off again: the preview of a replacement names it
+export const layoutLost = (shape, from) => CHILD.find((k) => (DEFAULTS[k] !== null || from[k] !== null) && setting(shape, k) !== from[k]);
 // images by their id: Penpot gives a written fill back with other keys and defaults
 const pictures = (l) => {
   const ids = Array.isArray(l.fills) ? l.fills.filter((f) => f.fillImage).map((f) => f.fillImage.id ?? f.fillImage.name) : [];
@@ -180,8 +195,7 @@ function missing(pp, old, copy, made) {
   if (!copy || copy.parent.id !== old.parent.id) return 'place';
   if (copy.name !== old.name) return 'name';
   const flex = !!old.parent.flex;
-  // Penpot may not take a size limit of the component off again: the preview names it
-  const key = flex && CHILD.find((k) => (DEFAULTS[k] !== null || setting(old, k) !== null) && setting(copy, k) !== setting(old, k));
+  const key = flex && layoutLost(copy, layoutOf(old));
   if (key) return `flex ${key}`;
   if ((!flex || old.layoutChild.absolute) && Math.max(Math.abs(copy.x - old.x), Math.abs(copy.y - old.y)) > 1) return 'position';
   if (!made.texts.every(([id, text]) => at(pp, id)?.characters === text)) return 'text';
@@ -252,17 +266,7 @@ export const replaceWithComponent = {
       made.id = copy.id;
       if (copy.parent.id !== parent.id) parent.appendChild(copy);
       copy.setParentIndex(old.parentIndex); // beside the part
-      // only what differs; Penpot may refuse a value, as a null limit, and the read-back says whether it matters
-      if (parent.flex) {
-        for (const k of CHILD) {
-          if (setting(copy, k) === setting(old, k)) continue;
-          try {
-            copy.layoutChild[k] = old.layoutChild[k] ?? DEFAULTS[k];
-          } catch {
-            // read back below
-          }
-        }
-      }
+      if (parent.flex) writeLayout(copy, layoutOf(old));
       if (!parent.flex || old.layoutChild.absolute) {
         copy.x = old.x;
         copy.y = old.y;
