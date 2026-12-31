@@ -7,7 +7,7 @@
 export const designerAgent = {
   id: 'designer',
   executionMode: 'hybrid', // classic tools plus run-script/describe-api (SRS-3 FR-7.2)
-  maxSteps: 40, // a full design system took 36 to 58 tool calls (SRS-25 §9.1); at 20 it ended without an answer
+  maxSteps: 40, // at 20 it ended a full design system without an answer (SRS-25 §9.1)
   name: 'Designer',
   icon: 'PaintBrushIcon',
   description:

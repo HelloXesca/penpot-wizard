@@ -164,22 +164,34 @@ describe('SRS-6: the reported self-delegation loop', () => {
   })
 })
 
-describe('SRS-25 AC-5: an agent that ends without a word', () => {
+describe('SRS-25 AC-5: an agent that is cut off', () => {
   // it is called by the penpot-wizard; its model only ever calls a tool, so it meets its step limit
-  const run = (text) => {
-    const model = new MockLanguageModelV3({ doStream: async () => ({ stream: text ? textStream(text) : toolCallStream('x', { agentId: 'planner', query: 'q' }) }) })
+  const run = (stream) => {
+    const model = new MockLanguageModelV3({ doStream: async () => ({ stream: stream() }) })
     const work = tool({ inputSchema: sendQueryToAgentTool.inputSchema, execute: async () => 'ok' })
     registry.set('planner', { id: 'planner', instance: new ToolLoopAgent({ model, tools: { 'send-query-to-agent': work }, stopWhen: stepCountIs(2) }) })
     return sendQueryToAgentTool.function({ agentId: 'planner', query: 'build' }, { toolCallId: 'p', experimental_context: { delegationChain: ['penpot-wizard'] } })
   }
 
+  const call = { type: 'tool-call', toolCallId: 'x', toolName: 'send-query-to-agent', input: JSON.stringify({ agentId: 'planner', query: 'q' }) }
+  const callStream = (before = []) => simulateReadableStream({ chunks: [
+    { type: 'stream-start', warnings: [] }, ...before, call, { type: 'finish', finishReason: { unified: 'tool-calls', raw: 'tool_calls' }, usage },
+  ] })
+
   it('its caller is told that the work may be unfinished', async () => {
-    const out = await run('')
-    expect(out).toMatchObject({ success: false, payload: { error: 'no-answer' } })
+    const out = await run(() => callStream())
+    expect(out.success).toBe(false)
     expect(out.message).toContain('Do not report the work as complete')
   })
 
+  it('so is the caller of one that talks between its tool calls, with what it said', async () => {
+    const said = [{ type: 'text-start', id: 't' }, { type: 'text-delta', id: 't', delta: 'Now the next part.' }, { type: 'text-end', id: 't' }]
+    const out = await run(() => callStream(said))
+    expect(out.success).toBe(false)
+    expect(out.message).toContain('It said: Now the next part.')
+  })
+
   it('an answer is passed on as before', async () => {
-    expect(await run('done')).toMatchObject({ success: true, payload: 'done' })
+    expect(await run(() => textStream('done'))).toMatchObject({ success: true, payload: 'done' })
   })
 })
