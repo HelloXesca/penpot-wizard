@@ -42,6 +42,17 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(readFileSync(join(state, 'progress.json'), 'utf8')).toBe(before)
   })
 
+  it('keeps what the owner has to decide until it is removed', () => {
+    const part = () => status().stages[0].parts[0]
+    py('update.py', '0.1', 'switched-off', '--owner', 'Check the labels')
+    expect(part()).toMatchObject({ id: '0.1', owner: 'Check the labels' })
+    py('update.py', '0.1', '--note', 'Ready')
+    expect(part().owner).toBe('Check the labels')
+    py('update.py', '0.1', '--owner', '')
+    expect(part().owner).toBeUndefined()
+    expect(() => execFileSync('python3', ['update.py', '--owner', 'x'], { cwd: DIR, env: env(), stdio: 'pipe' })).toThrow()
+  })
+
   it('shows agent steps without commands, outputs or keys', () => {
     const dir = join(state, 'logs/session/subagents')
     mkdirSync(dir, { recursive: true })
