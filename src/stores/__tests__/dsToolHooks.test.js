@@ -199,6 +199,21 @@ describe('the way back to the user\'s page', () => {
     expect(opened()).toEqual([b.pageIds[2]])
   })
 
+  it('AC-4 (FR-1.6): a user who goes back to their first page while a page is opening is taken there', async () => {
+    await build()
+    await move(2)
+    const slow = withPageReturn('open-page', async ({ pageId }) => {
+      await move(0)
+      b.f.setActivePage(pageId)
+      changePage(pageId)
+      await settle()
+      return { success: true, payload: { pageId } }
+    })
+    await slow({ pageId: b.pageIds[1] }, builder)
+    await returnToUserPage()
+    expect(opened()).toEqual([b.pageIds[0]])
+  })
+
   it('NFR-1: to remember and restore the page of the user no board is read', async () => {
     await build()
     await returnToUserPage()

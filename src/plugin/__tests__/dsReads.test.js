@@ -140,6 +140,7 @@ describe('READ_DS home', () => {
       openPageId: s.p1.id,
       stored: '{"v":1,"home":"default"}',
       pages: [{ id: s.p1.id, name: 'Page 1', boards: [{ id: board, name: 'COMPONENTS' }] }, { id: s.p2.id, name: 'Page 2', boards: [] }],
+      total: 2,
       next: null,
     })
     await s.read({ part: 'places' })

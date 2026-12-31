@@ -120,7 +120,7 @@ function home({ from = 0, workMs = 12 }) {
     const p = all[next++];
     pages.push({ id: p.id, name: p.name, boards: boardsOf(p, stored) });
   }
-  return ok('', { file: { id: file.id }, openPageId: pp().currentPage.id, stored, pages, next: next < all.length ? next : null });
+  return ok('', { file: { id: file.id }, openPageId: pp().currentPage.id, stored, pages, total: all.length, next: next < all.length ? next : null });
 }
 
 // for the way back to the user's page (FR-1.6): no board is read

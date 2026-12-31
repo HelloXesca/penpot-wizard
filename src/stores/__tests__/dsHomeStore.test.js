@@ -1,6 +1,6 @@
 // SRS-25 FR-1.2, FR-1.5, NFR-1: the panel's home of the design system, on the plugin's own handlers.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { $dsHome, readHome, chooseHome, __setDsHomeTransport, resetDsHomeStoreForTests, WORK_MS } from '../dsHomeStore.js'
+import { $dsHome, readHome, readPages, chooseHome, __setDsHomeTransport, resetDsHomeStoreForTests, WORK_MS } from '../dsHomeStore.js'
 import { dispatchClientQuery } from '../../plugin/dispatch.js'
 import { setWriteNotifier } from '../../plugin/projectAssets.js'
 import { runGetDesignSystemHome } from '../../assets/tools/designSystemTools.js'
@@ -240,6 +240,19 @@ describe('dsHomeStore', () => {
     const first = readHome()
     await Promise.all([first, readHome({ force: true }), readHome({ force: true })])
     expect(reads()).toBe(2)
+  })
+
+  it('NFR-1: a page deleted between two steps does not hide the next one: the read begins again', async () => {
+    const steps = { all: ['a', 'b', 'c'] }
+    const step = async ({ from }) => {
+      const read = { file: { id: 'f' }, total: steps.all.length, pages: [{ id: steps.all[from] }], next: from + 1 < steps.all.length ? from + 1 : null }
+      if (from === 1 && steps.all.length === 3) steps.all = ['b', 'c']
+      return read
+    }
+    // the first two steps read three pages; the third would be past the end of two
+    expect((await readPages(step)).pages.map((p) => p.id)).toEqual(['b', 'c'])
+    let n = 0
+    expect(await readPages(async ({ from }) => ({ file: { id: `f${(n += 1)}` }, total: 2, pages: [], next: from ? null : 1 }))).toBeNull()
   })
 
   it('NFR-1: the pages of several steps are put together, and a step that fails gives no home without boards', async () => {

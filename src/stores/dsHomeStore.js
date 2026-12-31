@@ -45,14 +45,18 @@ async function ask(payload) {
 
 const pause = () => new Promise((r) => setTimeout(r, PAUSE_MS));
 
-/** Part `home` in its steps, joined; `step` reads one. Null when a step gives nothing: never a part of the pages. */
-export async function readPages(step) {
+/**
+ * Part `home` in its steps, joined; `step` reads one. Null when a step gives nothing: never a part of the pages.
+ * A page deleted or another file opened between two steps would shift the pages, so it begins again, twice at most.
+ */
+export async function readPages(step, again = 2) {
   const pages = [];
   let first;
   for (let from = 0; from !== null;) {
     const read = await step({ part: 'home', from, workMs: WORK_MS });
     if (!read) return null;
     first ??= read;
+    if (read.total !== first.total || read.file.id !== first.file.id) return again ? readPages(step, again - 1) : null;
     pages.push(...read.pages);
     from = read.next;
     if (from !== null) await pause();
