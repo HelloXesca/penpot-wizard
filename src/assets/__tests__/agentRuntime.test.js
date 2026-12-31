@@ -25,6 +25,8 @@ import { drawerAgent } from '../agents/drawerAgent.js'
 import { modifierAgent } from '../agents/modifierAgent.js'
 import { componentBuilderAgent } from '../agents/componentBuilderAgent.js'
 import { designerAgent } from '../agents/designerAgent.js'
+import { webprojectsDirectorAgent } from '../agents/webprojectsDirectorAgent.js'
+import { penpotWizardAgent } from '../agents/penpotWizardAgent.js'
 import { readFileSync } from 'node:fs'
 import { resolveAgentToolset } from '@/codeMode/agentMode.js'
 import { scriptableTools } from '@/assets/tools/scriptableTools.js'
@@ -32,6 +34,8 @@ import { setProjectSearchOn } from '@/projectSearch/switch.js'
 
 // The exact prompts below are those without the project search block (instructions.test.js covers it).
 beforeEach(() => setProjectSearchOn(false))
+
+const DESIGNER_BEFORE = 2479
 
 const classicAgent = { id: 'c', system: 'SYS', toolIds: ['get-current-page', 'create-rectangle', 'generate-image'] }
 
@@ -220,8 +224,28 @@ describe('SRS-25 AC-4, AC-6: the home and token names', () => {
     expect(builder).toContain('render-preview once on the same')
   })
 
+  it('AC-6 (FR-2.1): the Designer and the Director ask about an existing system only when the user has not said', () => {
+    expect(designerAgent.system).toContain('If a system exists, you talk to the user and they have neither chosen (extend, new, stop) nor asked for a change, ask that and end your answer.')
+    expect(webprojectsDirectorAgent.system).toContain('If a system exists, you talk to the user and they have neither chosen (extend, new, stop) nor asked for a specific change, ask which before you delegate; else delegate and send their choice.')
+  })
+
+  it('AC-6 (FR-2.2): Penpot Wizard, which lacks the setup skill, shows the plan and asks before it delegates a new system', async () => {
+    expect(penpotWizardAgent.system).toContain('A new design system (also when a new website or app needs one; not a single change) is an exception to the Autonomy rule, because you talk to the user. Before you delegate, read get-library and get-design-system-home.')
+    expect(penpotWizardAgent.system).toContain('If a system exists, first ask: extend it, start a new one, or stop?')
+    expect(penpotWizardAgent.system).toContain('show a short plan (style, colors, text styles, scales, components, where it goes), for a new one ask Starter or Full, and wait for a yes.')
+    expect(penpotWizardAgent.system).toContain('send the specialist the approved plan and say it was approved.')
+    expect(penpotWizardAgent.system).toContain('When they said "just do it", skip the questions and the plan, but still read.')
+    for (const id of ['get-library', 'get-design-system-home']) expect(penpotWizardAgent.toolIds).toContain(id)
+    // the shared rule it is prefixed with leaves that wait to the agent that talks to the user
+    const { COMMON_AGENT_INSTRUCTIONS: common } = await vi.importActual('@/assets/tools/agentsTools')
+    expect(common).toContain('Only the agent that talks to the user asks about a plan and waits.')
+  })
+
+  it('AC-6 (NFR-4): the text of the Designer did not grow in the repair', () => {
+    expect(designerAgent.system.length).toBeLessThanOrEqual(DESIGNER_BEFORE - 100)
+  })
+
   it('AC-6 (FR-2.2, FR-2.3): the Designer always follows the setup skill and builds in one call', () => {
-    expect(designerAgent.system).toContain('Then follow the design-system-setup skill, also in an empty file: look first, plan and size.')
     expect(designerAgent.system).toContain('3. Call create-design-system once, with the colors, text styles, token sets and themes of the plan')
     expect(designerAgent.system).not.toContain('Call create-tokens-set with tokens')
     expect(designerAgent.toolIds).toContain('create-design-system')
@@ -234,6 +258,6 @@ describe('SRS-25 AC-4, AC-6: the home and token names', () => {
     expect(names.length).toBeGreaterThanOrEqual(5)
     expect(names.filter((n) => !skill.includes(n))).toEqual([])
     expect(designerAgent.system).not.toMatch(/spacing\.|font\.h\d/)
-    expect(designerAgent.system).toContain('0. Before you create anything, read what exists: get-library, get-tokens-sets and get-design-system-home.')
+    expect(designerAgent.system).toContain('0. First read get-library, get-tokens-sets and get-design-system-home, and follow the design-system-setup skill, also in an empty file.')
   })
 })

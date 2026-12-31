@@ -23,7 +23,7 @@ Only the agent that talks to the user asks about a plan and waits. A called agen
 
 ## Look first
 
-Before you create anything, read the file: `get-library` (this file, and each connected library you know by id), `get-tokens-sets` and `get-design-system-home`. If a system exists, say so ("This file already uses Acme DS.") and ask: extend it, start a new one, or stop. An existing file keeps the token names it has.
+Before you create anything, read the file: `get-library` (this file, and each connected library you know by id), `get-tokens-sets` and `get-design-system-home`. If a system exists, say so ("This file already uses Acme DS."). If you talk to the user and they have neither chosen (extend, new, stop) nor asked for a specific change ("add a success color": do it), end your answer with this question, before any plan: "Do you want to extend it, start a new one, or stop?" Do not ask again. An existing file keeps the token names it has.
 
 ## Plan first
 
@@ -37,8 +37,8 @@ The Designer makes colors, text styles, tokens and themes in one `create-design-
 2. **Colors.** Brand, neutral and status colors as primitives; then semantic roles (surface, text, border, action).
 3. **Typography.** Font families, sizes, weights, line heights.
 4. **Spacing scale**, then **radii**, then **elevation** (shadows), then border widths and opacity if needed.
-5. **Components.** Inside the home, grouped by family (see "The default place"): button, input, card and the others the product needs, using only the system's styles (see the `ui-components` skill if it is available).
-6. **Documentation board.** A board named `Documentation`, on the page of the home, to the right of `COMPONENTS`: [documentation.md](documentation.md).
+5. **Components.** Inside the home, grouped by family: button, input, card and the others the product needs, using only the system's styles (see the `ui-components` skill if it is available).
+6. **Documentation board.** On the page of the home: [documentation.md](documentation.md).
 7. **Report.** After a build, call `audit-design-system` and report its headline and areas. Say what was made and where. If a step failed, name it, with what was made and what was not. When asked again, go on from there: styles and components with the same path and name are reused, not made twice.
 
 ## The default place
@@ -58,14 +58,14 @@ Penpot has two kinds of shared styles, and this plugin can make both:
 - **Library colors and typographies** appear in the Assets panel. Shapes linked to them update when the style changes. Use them for colors and text styles people pick by hand.
 - **Tokens** (sets and themes) hold every value: colors, spacing, radii, shadows, typography. Use them for values that components apply, and for light and dark modes.
 
-A full system usually has both: library colors and typographies for the palette and text styles, and tokens for the rest. `create-design-system` makes both in one call. Library colors and typographies cannot be deleted by the plugin, so check names before creating them; a retry reuses the ones with the same path and name.
+A full system usually has both: library colors and typographies for the palette and text styles, and tokens for the rest. Library colors and typographies cannot be deleted by the plugin, so check names before creating them.
 
 ## Tools
 
 - `get-design-system-home`: where components belong, and why.
 - `audit-design-system` (Designer, Component Builder, Web Projects Director): after a build.
 - `open-page`: the Component Builder opens the page of the home; the user is taken back afterwards.
-- `get-library` and `get-tokens-sets` (Designer, Component Builder): read what exists first; do not duplicate.
+- `get-library` and `get-tokens-sets` (Designer, Component Builder): read what exists.
 - `create-design-system` (Designer): colors, typographies, token sets and themes in one call and one undo step. It checks the whole input first and writes nothing if anything is wrong. Give it a `name`: it becomes the folder of the library colors and typographies.
 - `extract-design-system` (Designer): read the colors, text styles, spacing and radii a page already uses. Use it before building a system for an existing design.
 - `promote-to-library` (Designer): turn colors and text styles already in use into library styles and link the shapes to them.

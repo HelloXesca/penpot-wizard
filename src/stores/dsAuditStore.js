@@ -15,7 +15,7 @@ import { $healthTurn } from '@/stores/healthTurnStore';
 import { $guardrailsV2 } from '@/stores/settingsStore';
 import { healthRuleIds, healthSends } from '@/utils/guardrailRouting';
 import { isStandaloneMode } from '@/utils/standaloneUtils';
-import { $dsHome, WORK_MS } from '@/stores/dsHomeStore';
+import { $dsHome, WORK_MS, readPages } from '@/stores/dsHomeStore';
 
 export const MAX_LAYERS = 20000;
 const PAUSE_MS = 30;
@@ -75,7 +75,7 @@ async function readNames() {
 
 // each read puts what it got in `got`; `got.read` says which sources are complete
 const CHEAP = [
-  async (got) => { got.home = await ask(ClientQueryType.READ_DS, { part: 'home' }); },
+  async (got) => { got.home = await readPages((step) => ask(ClientQueryType.READ_DS, step)); },
   async (got) => {
     const { names, why, notConnected } = await readNames();
     got.names = names;

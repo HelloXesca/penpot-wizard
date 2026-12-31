@@ -3,16 +3,20 @@
 import { ClientQueryType, PluginMessageType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { isFromPluginHost } from '@/utils/messageSource';
-import { inHome } from '@/utils/dsHome';
+import { decideHome, inHome } from '@/utils/dsHome';
 import { OUTSIDE_HOME } from '@/assets/healthTexts';
-import { $dsHome, readHome } from './dsHomeStore';
+import { $dsHome, readHome, readPages } from './dsHomeStore';
 
 export { OUTSIDE_HOME };
+export const outsideMany = (n) => `${n} of these components are outside the home. Do not move them. Tell the user.`;
 export const BUILDER_ID = 'component-builder';
 const CREATES = ['create-component', 'convert-to-component'];
 
 let transport = null;
-/** The builder's run: { before, expected, own: Set, during: ?string[], moved }, or null when it opened no page. */
+/**
+ * The builder's run: { before: the page the user chose last, expected: where they are if they stayed there,
+ * own: Set of the pages the run opens, during: ?string[] }, or null when it opened no page.
+ */
 let visit = null;
 let running = 0; // the builds of the Component Builder that have not ended; they can run side by side
 
@@ -37,11 +41,47 @@ async function madeUnit(componentId) {
 async function madeInHome(componentId) {
   const { home } = $dsHome.get();
   if (home) {
-    const top = await read({ part: 'where', id: componentId });
+    const top = (await read({ part: 'where', ids: [componentId] }))?.tops[0];
     if (top && inHome({ top }, home)) return true;
   }
   const { state, unit } = await madeUnit(componentId);
   return !unit || state.status !== 'ready' || inHome(unit, state.home);
+}
+
+/**
+ * How many of the components a script made stand outside the home. One read places them all. When some seem
+ * outside, the pages, boards and choice of the moment are tried first (a small read); if some still do, the whole
+ * file is read, once, and decides: the script can have filled the home itself.
+ */
+async function countOutside(ids) {
+  const { home } = $dsHome.get();
+  const tops = async () => (await read({ part: 'where', ids }))?.tops ?? [];
+  const missed = (list, where) => list.filter((top) => !inHome({ top }, where));
+  let outside;
+  if (home) {
+    outside = missed(await tops(), home);
+    const now = outside.length ? await readPages(read) : null;
+    if (now) {
+      const { session, units, tops: seen } = $dsHome.get();
+      outside = missed(outside, decideHome({ stored: session ?? now.stored, pages: now.pages, units, tops: seen }));
+    }
+    if (!outside.length) return 0;
+  }
+  const state = await readHome({ force: true });
+  if (state.status !== 'ready') return 0;
+  return missed(outside ?? (await tops()), state.home).length;
+}
+
+/** The result of a script, with one note when components it made are outside the home. Nothing else changes. */
+export async function noteScriptComponents(result) {
+  const ids = result?.createdComponentIds;
+  if (!ids?.length) return result;
+  try {
+    const n = await countOutside(ids);
+    return n ? { ...result, note: n === 1 ? OUTSIDE_HOME : outsideMany(n) } : result;
+  } catch {
+    return result;
+  }
 }
 
 export function withHomeNote(toolId, fn) {
@@ -66,9 +106,9 @@ export function withPageReturn(toolId, fn) {
   return async (input, options) => {
     if (agentOf(options) !== BUILDER_ID || !opens(toolId, input)) return fn(input, options);
     if (!visit) {
-      const before = (await read({ part: 'home' }).catch(() => null))?.openPageId;
+      const before = (await read({ part: 'open' }).catch(() => null))?.openPageId;
       // another build may have noted its page while this one asked
-      if (before && !visit) visit = { before, expected: before, own: new Set([before]), during: null, calls: 0, moved: false };
+      if (before && !visit) visit = { before, expected: before, own: new Set([before]), during: null, calls: 0 };
     }
     const run = visit;
     if (!run) return fn(input, options);
@@ -87,7 +127,7 @@ export function withPageReturn(toolId, fn) {
       }
       // the change of page our own call makes can arrive while it runs
       if (--run.calls === 0) {
-        run.moved ||= run.during.some((id) => !run.own.has(id));
+        run.before = run.during.findLast((id) => !run.own.has(id)) ?? run.before;
         run.during = null;
       }
     }
@@ -104,15 +144,15 @@ export function builderRun(agentId) {
   };
 }
 
-/** When no build runs any more, the user goes back to their page, unless they moved. */
+/** When no build runs any more, the user goes back to the page they chose last, unless they left the build's page. */
 export async function returnToUserPage() {
   if (running || !visit) return;
-  const { before, expected, moved } = visit;
+  const { before, expected } = visit;
   visit = null;
-  if (moved || before === expected) return;
+  if (before === expected) return;
   try {
-    const now = await read({ part: 'home' });
-    if (now?.openPageId !== expected || !now.pages.some((p) => p.id === before)) return;
+    const now = await read({ part: 'open' });
+    if (now?.openPageId !== expected || !now.pageIds.includes(before)) return;
     await send(ClientQueryType.OPEN_PAGE, { pageId: before });
   } catch {
     // the user stays where the build ended
@@ -124,7 +164,8 @@ function onMessage(event) {
   const { type, payload } = event.data ?? {};
   if (type !== PluginMessageType.PAGE_CHANGE) return;
   if (visit.during) visit.during.push(payload?.pageId);
-  else if (payload?.pageId !== visit.expected) visit.moved = true;
+  // the user moved: that is now their page
+  else if (payload?.pageId !== visit.expected) visit.before = visit.expected = payload?.pageId;
 }
 
 if (typeof window !== 'undefined') window.addEventListener('message', onMessage);

@@ -43,13 +43,30 @@ async function ask(payload) {
   return res.payload;
 }
 
+const pause = () => new Promise((r) => setTimeout(r, PAUSE_MS));
+
+/** Part `home` in its steps, joined; `step` reads one. Null when a step gives nothing: never a part of the pages. */
+export async function readPages(step) {
+  const pages = [];
+  let first;
+  for (let from = 0; from !== null;) {
+    const read = await step({ part: 'home', from, workMs: WORK_MS });
+    if (!read) return null;
+    first ??= read;
+    pages.push(...read.pages);
+    from = read.next;
+    if (from !== null) await pause();
+  }
+  return { ...first, pages };
+}
+
 async function read() {
   // a change that arrives while the read runs leaves it old (D-5.1-8)
   const at = $dsHomeMarks.get();
   const [file0, page0] = [generation, pageChanges];
   patch({ status: 'loading' });
   try {
-    const { file, openPageId, stored, pages } = await ask({ part: 'home' });
+    const { file, openPageId, stored, pages } = await readPages(ask);
     const items = [];
     const tops = [];
     let from = 0;
@@ -58,7 +75,7 @@ async function read() {
       items.push(...step.items);
       tops.push(...step.tops);
       from = step.next;
-      if (from !== null) await new Promise((r) => setTimeout(r, PAUSE_MS));
+      if (from !== null) await pause();
     }
     if (file0 !== generation) return readHome();
     const before = $dsHome.get();
@@ -83,6 +100,8 @@ async function read() {
 
 /** The home of the open file, read again when it was never read, something changed since, or `force`. */
 export async function readHome({ force = false } = {}) {
+  // a read that runs may be older than what a forced one is asked for
+  if (force && reading) await reading;
   const state = $dsHome.get();
   if (!force && !reading && state.status === 'ready' && readAt === $dsHomeMarks.get()) return state;
   if (!reading) {

@@ -234,6 +234,34 @@ describe('dsHomeStore', () => {
     }
   })
 
+  it('FR-1.2: a forced read asked while a read runs is a new one', async () => {
+    const b = file()
+    connect(b.f)
+    const first = readHome()
+    await Promise.all([first, readHome({ force: true }), readHome({ force: true })])
+    expect(reads()).toBe(2)
+  })
+
+  it('NFR-1: the pages of several steps are put together, and a step that fails gives no home without boards', async () => {
+    const b = buildFile([{ name: 'Page 1' }, { name: 'Page 2', boards: [{ name: 'COMPONENTS', units: names('Button', 6) }] }])
+    globalThis.penpot = b.f.penpot
+    let broken = false
+    __setDsHomeTransport(async (type, payload) => {
+      calls.push({ type, payload })
+      if (broken && payload.part === 'home' && payload.from) return { success: false, message: 'x' }
+      return dispatchClientQuery(type, { ...payload, workMs: -1 })
+    })
+    await readHome()
+    expect(calls.filter((c) => c.payload.part === 'home').map((c) => c.payload.from)).toEqual([0, 1])
+    expect($dsHome.get().pages.map((p) => p.name)).toEqual(['Page 1', 'Page 2'])
+    const read = text()
+    broken = true
+    await readHome({ force: true })
+    expect($dsHome.get().status).toBe('error')
+    expect($dsHome.get().pages).toHaveLength(2)
+    expect(text()).toBe(read)
+  })
+
   it('NFR-1: the places of several steps are put together', async () => {
     const b = file()
     globalThis.penpot = b.f.penpot
