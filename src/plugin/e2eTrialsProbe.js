@@ -1,13 +1,15 @@
 // E2E-only (trials of SRS-25 section 7.1 and SRS-26 section 7). The few steps an ad-hoc script may not
 // do: pages, plugin data, versions, building a large test library and timed reads of it. Production
-// builds drop this whole module, so it has no top-level side effects. It imports only the checked write, so that
-// the stroke trial runs the code of the button, and the names of the record of a move.
+// builds drop this whole module, so it has no top-level side effects. It imports the code the product runs: the
+// checked write, the token writes, the baseline of the design system check and the names of the record of a move.
 //
 // It writes only what an op names. Replies hold ids, counts, times and error codes.
 
 import { runCheckedWrites } from './checkedWrite';
 import { FIX_KINDS } from './fixKinds';
 import { DS_HOME_KEY, DS_MOVE_KEY, SKILLS_NAMESPACE } from './skillHandlers';
+import { handleReadDs, takeDsBaseline } from './dsReads';
+import { addSetCompat, addTokenCompat } from './drawHandlers/tokenHandlers';
 
 export const TRIALS_PROBE = 'E2E_TRIALS';
 export const RECORD_KEY = 'e2e-trials-record';
@@ -296,11 +298,119 @@ async function linkStroke({ count = 1, colorId }, pp, now, pause) {
   return ok({ colorId: colour.id, ids: shapes.map((r) => r.id), ...result, linked: after.filter((a) => a.ref === colour.id).length, before, after, ms });
 }
 
-// ---------- SRS-25 part 3: a file to move, the record of a half-done move, and boxes to compare ----------
+/** The trials of SRS-25 T-5 run on test files only. */
+function testFileOnly(pp) {
+  if (!String(pp.currentFile?.name ?? '').startsWith('E2E')) throw new Error('only on a file whose name starts with "E2E"');
+}
 
-const e2eFile = (pp) => {
-  if (!String(pp.currentFile.name).startsWith('E2E')) throw new Error('open a file whose name starts with E2E');
+/** SRS-25 T-5: the baseline with no time limit, by part, and whether the 300 ms of a turn would hold it. */
+function dsBaseline(p, pp) {
+  testFileOnly(pp);
+  const parts = {};
+  takeDsBaseline(Infinity, (name, ms) => { parts[name] = ms; });
+  const { ms, complete } = handleReadDs({ part: 'baseline' }).payload;
+  const beforeValidate = (parts.names ?? 0) + (parts.tokens ?? 0) + (parts.extras ?? 0);
+  // validate() does not start with less than 150 ms left of the 300
+  return ok({ parts, ms, complete: !!complete, within300: !!complete && ms <= 300 && beforeValidate <= 150 });
+}
+
+const DS_COMPONENTS = {
+  home: ['Component 1', 'button / Primary', 'Button / Secondary', 'Card / Product'],
+  screen: ['Badge / New', 'Avatar / Small'],
+  other: ['Tag / Sale'],
 };
+const DS_COLOURS = [
+  ['Brand / Primary 500', '#2563eb'], ['Brand / Primary 500', '#1d4ed8'], ['Brand / Blue', '#2563eb'],
+  ['Text / Primary', '#111827'], ['Border / Strong', '#111827'],
+];
+const DS_SETS = {
+  primitives: [
+    ['color.brand.500', '#2563eb'], ['color.grey.900', '#111111'], ['color.grey.600', '#4b5563'], ['color.white', '#ffffff'],
+    ['color.action.primary', '{color.brand.550}'], ['color.a', '{color.b}'], ['color.b', '{color.a}'],
+    ['color.formula', '{color.brand.500} * 2'],
+  ],
+  light: [['color.surface.default', '{color.white}'], ['color.text.secondary', '{color.grey.600}']],
+  // 2.4 to 1
+  dark: [['color.surface.default', '{color.grey.900}'], ['color.text.secondary', '#525252']],
+};
+
+/** SRS-25 §7 item 1: what code can make of the file "E2E health". What Penpot refuses is named, to do by hand. */
+async function dsFixture(p, pp, now, pause) {
+  testFileOnly(pp);
+  if (list(pp.library.local.components).length) throw new Error('the file already has components');
+  const made = { components: 0, colours: 0, textStyles: 0, tokens: 0, themes: 0 };
+  const failed = [];
+  const attempt = (what, body) => {
+    try {
+      return body();
+    } catch (e) {
+      failed.push(`${what}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 160));
+      return null;
+    }
+  };
+  const board = (name, x, y, width, height) => {
+    const b = pp.createBoard();
+    b.name = name;
+    b.x = x;
+    b.y = y;
+    b.resize(width, height);
+    return b;
+  };
+  const components = (parent, names) => names.forEach((name, i) => attempt(name, () => {
+    const b = board(name, parent.x + 20 + i * 100, parent.y + 20, 80, 40);
+    parent.appendChild(b);
+    pp.library.local.createComponent([b]);
+    made.components += 1;
+  }));
+
+  const first = pp.currentPage;
+  components(board('COMPONENTS', 0, 0, 440, 100), DS_COMPONENTS.home);
+  components(board('Checkout', 0, 200, 440, 300), DS_COMPONENTS.screen);
+  const other = pp.createPage();
+  other.name = 'Other';
+  await pp.openPage(other, false);
+  await pause(300);
+  components(board('Promo', 0, 0, 240, 200), DS_COMPONENTS.other);
+  await pp.openPage(first, false);
+  await pause(300);
+
+  for (const [name, color] of DS_COLOURS) {
+    attempt(name, () => {
+      Object.assign(pp.library.local.createColor(), { name, color });
+      made.colours += 1;
+    });
+  }
+  for (const name of ['Body / Regular', 'Heading / H1']) {
+    attempt(name, () => {
+      pp.library.local.createTypography().name = name;
+      made.textStyles += 1;
+    });
+  }
+  const catalog = pp.library.local.tokens;
+  const sets = {};
+  for (const [setName, tokens] of Object.entries(DS_SETS)) {
+    sets[setName] = attempt(setName, () => addSetCompat(catalog, setName, setName !== 'dark'));
+    if (!sets[setName]) continue;
+    for (const [name, value] of tokens) {
+      attempt(`${setName} ${name}`, () => {
+        addTokenCompat(sets[setName], 'color', name, value);
+        made.tokens += 1;
+      });
+    }
+  }
+  for (const name of ['light', 'dark']) {
+    attempt(`theme ${name}`, () => {
+      const theme = catalog.addTheme({ group: 'mode', name });
+      theme.addSet(sets.primitives);
+      theme.addSet(sets[name]);
+      if (name === 'light') theme.toggleActive();
+      made.themes += 1;
+    });
+  }
+  return ok({ ...made, failed, byHand: 'Delete the main of one component on the canvas and note what Penpot keeps.' });
+}
+
+// ---------- SRS-25 part 3: a file to move, the record of a half-done move, and boxes to compare ----------
 
 function newBoard(pp, name, x, y, width, height) {
   const board = pp.createBoard();
@@ -397,7 +507,7 @@ async function strayFixture(pp, componentsOf) {
 }
 
 async function moveFixture({ plain = false, pages = false }, pp) {
-  e2eFile(pp);
+  testFileOnly(pp);
   const first = pp.currentPage;
   first.name = pages ? 'Design system' : 'E2E move';
   const home = newBoard(pp, 'COMPONENTS', -800, 0, 600, 600);
@@ -417,7 +527,7 @@ async function moveFixture({ plain = false, pages = false }, pp) {
 
 /** The state a put-back that failed leaves: a copy beside its main, and the record. */
 function moveRecord({ unitId, other = false }, pp) {
-  e2eFile(pp);
+  testFileOnly(pp);
   const main = pp.currentPage.getShapeById(unitId);
   const component = main?.component?.();
   if (!component) throw new Error('main not found on the open page');
@@ -445,6 +555,8 @@ function measure({ pageId }, pp) {
 }
 
 const OPS = {
+  'ds-baseline': dsBaseline,
+  'ds-fixture': dsFixture,
   'ds-move-fixture': moveFixture,
   'ds-record': moveRecord,
   'ds-measure': measure,

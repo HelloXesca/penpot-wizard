@@ -176,6 +176,13 @@ describe('SRS-25 FR-4.9 the text for the agent', () => {
     expect(lines.find((l) => l.includes('color.gone'))).toContain('this file › a: color.gone refers to nope, which does not exist. Why: What uses this token can get a wrong value, or none. Token "color.gone" (id t-colorgone, this file).')
   })
 
+  it('AC-15 (FR-4.9): a set name is shortened like the other names', () => {
+    const long = 'a'.repeat(200)
+    const text = reportForAgent(report({ sets: [set(long, [token('x', '{gone}')])] }))
+    expect(text).toContain(`this file › ${'a'.repeat(79)}…: `)
+    expect(text).not.toContain('a'.repeat(81))
+  })
+
   it('AC-10: no findings', () => {
     expect(reportForAgent(report({ components: plainFive() }))).toContain('\nNo findings.')
   })

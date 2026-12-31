@@ -6,20 +6,12 @@
 import { requestApproval } from '@/stores/approvalStore';
 import { getCreateWithoutAsking, setCreateWithoutAsking } from '@/stores/conversationsMetadataStore';
 import { stripInvisible } from '@/skills/text';
+import { CREATE_ASSET_TOOL_IDS } from './createAssetIds.js';
 import { isAssetEntry, isIndexing, WORDS } from './status.js';
 import { lastSearch, turnConversationId } from './turn.js';
 import { CARD_TEXTS } from './uiTexts.js';
 
-export const CREATE_ASSET_TOOL_IDS = new Set([
-  'create-component',
-  'duplicate-component',
-  'create-library-colors',
-  'create-library-typographies',
-  'create-tokens-set',
-  'duplicate-tokens-set',
-  'create-design-system',
-  'promote-to-library',
-]);
+export { CREATE_ASSET_TOOL_IDS };
 
 export const needsCreateCard = ({ toolId, last, noAsk }) => CREATE_ASSET_TOOL_IDS.has(toolId) && !!last && isIndexing(last) && !noAsk;
 

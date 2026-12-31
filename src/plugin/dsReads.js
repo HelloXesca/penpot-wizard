@@ -337,26 +337,31 @@ export function forgetDsReads() {
 // Penpot's validate() reads the whole file in one call (418 ms the first time on a large one)
 const VALIDATE_REST_MS = 150;
 
-export function takeDsBaseline(maxMs = 300) {
+export function takeDsBaseline(maxMs = 300, onStep) {
   const start = Date.now();
   const b = {};
   const steps = [
-    () => { b.names = readLibraryParts(pp().library.local); },
-    () => { b.tokens = handleGetTokensSets().payload; },
-    () => { b.extras = extras(); },
+    ['names', () => { b.names = readLibraryParts(pp().library.local); }],
+    ['tokens', () => { b.tokens = handleGetTokensSets().payload; }],
+    ['extras', () => { b.extras = extras(); }],
     // it cannot be cut, so it does not start with little time left
-    () => {
+    ['validate', () => {
       if (maxMs - (Date.now() - start) < VALIDATE_REST_MS) return;
       b.errors = Array.from(pp().currentFile.validate() ?? [], ({ code, shapeId }) => ({ code, shapeId }));
-    },
-    () => { b.home = home().payload; },
-    () => {
+    }],
+    ['home', () => { b.home = home().payload; }],
+    ['places', () => {
       b.places = places({ workMs: maxMs - (Date.now() - start), by: 'baseline' }).payload;
       delete readings.baseline; // it is never continued
-    },
+    }],
   ];
   try {
-    for (const step of steps) if (Date.now() - start < maxMs) step();
+    for (const [name, step] of steps) {
+      if (Date.now() - start >= maxMs) continue;
+      const at = Date.now();
+      step();
+      onStep?.(name, Date.now() - at); // the T-5 trial of the test build
+    }
     b.complete = !!b.errors && b.places?.next === null && !b.names.truncated.length && !!b.tokens.sets
       && !Object.values(b.names.parts).some((p) => p.error);
     b.ms = Date.now() - start;
