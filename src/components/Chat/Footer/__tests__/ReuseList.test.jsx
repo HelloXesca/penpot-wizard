@@ -394,6 +394,24 @@ describe('SRS-26 replace buttons in Page check', () => {
   })
   const card = () => container.querySelector('[data-testid="beauty-finding"]')
 
+  for (const [rule, name, wording, what, button] of [
+    ['R-3', 'a component copied twice', undefined, '2 parts look like the component Card (Acme DS) but are not linked to it.', 'Replace all 2'],
+    ['R-5', 'two parts the agent detached', 'link-back', 'The agent detached 2 parts from Card (Acme DS). They no longer follow the component.', 'Link back all 2'],
+  ]) {
+    it(`FR-4.2: ${name} is one group with its text, one button and one Ignore on this page`, async () => {
+      render()
+      const part = (id) => ({ ...R3({ targets: [{ type: 'layer', id }], wording }), key: id, rule, level: rule === 'R-5' ? 'hint' : 'warning', shapes: [{ id, name: `Card ${id}` }] })
+      setLint([part('s1'), part('s2')], { rules: [rule] })
+      if (rule === 'R-5') click(byText('Show 2 hints'))
+      expect(container.querySelector('[data-testid="beauty-group"]').textContent).toContain(what)
+      expect(byText(button)).toBeDefined()
+      click(byText('Ignore on this page'))
+      click(byText('Not a problem'))
+      await frame()
+      expect(container.querySelector('[data-testid="beauty-group"]')).toBeNull()
+    })
+  }
+
   it('AC-12: a part with a reason has no replace button, shows the reason and offers Ask the agent', () => {
     render()
     setLint([R3({ unavailable: UNAVAILABLE.pointedAt })], { rules: ['R-3'] })

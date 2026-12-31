@@ -74,6 +74,13 @@ export function groupRange(findings) {
   return lo === hi ? PAGE.groupSame(first.label, lo) : PAGE.groupRange(first.label, lo, hi);
 }
 
+/** SRS-26 FR-4.2: what a Reuse group says; its text names the asset. */
+function assetWhat(rule, countText, asset) {
+  const label = assetLabel(asset);
+  if (rule === 'R-5') return PAGE.detachedWhat(countText, label);
+  return asset.type === 'component' ? PAGE.partsWhat(countText, label) : PAGE.reuseWhat(countText, asset.value.color.toUpperCase(), label);
+}
+
 /** What a group of two or more places says. Impact, the AI review line and the stale tag only when true for all. */
 export function groupView({ id, findings }) {
   const first = findings[0];
@@ -92,7 +99,7 @@ export function groupView({ id, findings }) {
     count,
     name,
     title: PAGE.groupTitle(name, countText),
-    what: asset ? PAGE.reuseWhat(countText, asset.value.color.toUpperCase(), assetLabel(asset)) : PAGE.groupWhat[`${first.rule}|${kindOf(first)}`] ?? (ruleInfo(first.rule).description || `${first.message}.`),
+    what: asset ? assetWhat(first.rule, countText, asset) : PAGE.groupWhat[`${first.rule}|${kindOf(first)}`] ?? (ruleInfo(first.rule).description || `${first.message}.`),
     range: groupRange(findings),
     effect: effectOf(first),
     impact: first.impact && findings.every((f) => f.impact === first.impact) ? first.impact : null,
