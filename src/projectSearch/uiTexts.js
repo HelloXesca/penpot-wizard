@@ -42,6 +42,9 @@ export const PROGRESS_TEXTS = Object.freeze({
 /** The notices under a reply (FR-5.2, FR-5.3). */
 export const NOTICE_TEXTS = Object.freeze({
   partial: (names) => `This search may have missed recent changes in: ${names.join(', ')}.`, // draft, owner's review
+  lastChecked: (name, minutes) =>
+    `${name} was last checked ${minutes < 1 ? 'less than a minute' : `${minutes} minute${minutes === 1 ? '' : 's'}`} ago.`, // draft, owner's review
+  notRead: (names) => `Could not be read, so not searched: ${names.join(', ')}.`, // draft, owner's review
   unconnected: (names, total) => {
     if (total > names.length) {
       return `Not searched: ${names.join(', ')} and ${total - names.length} more (${total} libraries). Connect these libraries to make them searchable.`; // draft, owner's review

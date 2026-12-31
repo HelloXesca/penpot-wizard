@@ -6,10 +6,15 @@ import styles from './SearchNotices.module.css'
 /** SRS-23 FR-5.2, FR-5.3: what the searches of one reply missed, under its text. */
 function SearchNotices({ notice }) {
   if (!notice) return null
-  const { partial, unconnected, listsUnreadable, unreadLibraries, unreadMore } = notice
+  const { partial, checked = [], failed, unconnected, listsUnreadable, unreadLibraries, unreadMore } = notice
   return (
     <div className={styles.notices}>
-      {partial && <p role="note" className={styles.notice}>{NOTICE_TEXTS.partial(partial)}</p>}
+      {partial && (
+        <p role="note" className={styles.notice}>
+          {[NOTICE_TEXTS.partial(partial), ...checked.map((c) => NOTICE_TEXTS.lastChecked(c.name, c.minutes))].join(' ')}
+        </p>
+      )}
+      {failed && <p role="note" className={styles.notice}>{NOTICE_TEXTS.notRead(failed)}</p>}
       {unconnected && <Unconnected {...unconnected} />}
       {listsUnreadable && <p role="note" className={styles.notice}>{NOTICE_TEXTS.listsUnreadable}</p>}
       {unreadLibraries && <p role="note" className={styles.notice}>{NOTICE_TEXTS.unreadLibraries(unreadLibraries, unreadMore)}</p>}

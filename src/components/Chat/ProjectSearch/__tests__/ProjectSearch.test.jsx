@@ -181,6 +181,14 @@ describe('SRS-23 FR-5.2, FR-5.3: the notices', () => {
     expect(text()).toContain('Connected libraries are not searched yet: DS. Agents can still use them with the library tools.')
     expect($('button')).toBeNull()
   })
+
+  it('SRS-23 FR-5.2: the age of a library check, and a library that could not be read', () => {
+    render(<SearchNotices notice={{ partial: ['Acme DS'], checked: [{ name: 'Acme DS', minutes: 12 }], failed: ['Kit'] }} />)
+    expect(text()).toContain('This search may have missed recent changes in: Acme DS. Acme DS was last checked 12 minutes ago.')
+    expect(text()).toContain('Could not be read, so not searched: Kit.')
+    render(<SearchNotices notice={{ partial: ['Acme DS'], checked: [{ name: 'Acme DS', minutes: 0 }] }} />)
+    expect(text()).toContain('Acme DS was last checked less than a minute ago.')
+  })
 })
 
 describe('SRS-23 FR-5.4: Settings', () => {

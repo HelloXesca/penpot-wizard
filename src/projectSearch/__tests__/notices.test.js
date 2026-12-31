@@ -82,3 +82,38 @@ describe('SRS-23 FR-5.2: handed-over replies and many libraries', () => {
     expect(of(reply('m1', partial(payload))).m1).toEqual({ unreadLibraries: ['A'], unreadMore: 23 })
   })
 })
+
+describe('SRS-23 FR-5.2: only a search that reaches a source clears it', () => {
+  const at = (root, name, more = {}) => ({ source: root, name, state: 'may be out of date', ...more })
+  const lib = at('/libraries/Acme DS', 'Acme DS', { unchecked: true, checked: 12 })
+  const screens = at('/project/pages', 'the screens of this file')
+  const comments = at('/project/comments', 'the comments of this file')
+  const all = partial({ dirty: [at('/project', 'this file'), screens, comments, lib] })
+  const left = (input, toolName = 'grep') => of(reply('m1', all, call({ status: 'complete' }, input, toolName))).m1?.partial ?? []
+  const FILE = 'this file'
+  const SCREENS = 'the screens of this file'
+  const COMMENTS = 'the comments of this file'
+  const LIB = 'Acme DS'
+
+  it.each([
+    [{ pattern: 'x' }, 'grep', []],
+    [{ pattern: 'x', path: '/project' }, 'grep', [LIB]],
+    [{ pattern: 'x', path: '/project/components' }, 'grep', [SCREENS, COMMENTS, LIB]],
+    [{ pattern: 'x', path: '/project/pages' }, 'grep', [FILE, COMMENTS, LIB]],
+    [{ pattern: 'x', path: '/project/comments' }, 'grep', [FILE, SCREENS, LIB]],
+    [{ pattern: 'x', path: '/libraries' }, 'grep', [FILE, SCREENS, COMMENTS]],
+    [{ pattern: 'x', path: '/libraries/Other' }, 'grep', [FILE, SCREENS, COMMENTS, LIB]],
+    [{ pattern: 'x', glob: '/project/comments/**' }, 'grep', [FILE, SCREENS, LIB]],
+    [{ pattern: '/libraries/Acme DS/**' }, 'glob', [FILE, SCREENS, COMMENTS]],
+    [{ path: '/project/overview.md' }, 'read', [SCREENS, COMMENTS, LIB]],
+    [{ path: '/project/pages/Home/Login.md' }, 'read', [FILE, COMMENTS, LIB]],
+  ])('%j by %s leaves %j', (input, tool, names) => {
+    expect(left(input, tool)).toEqual(names)
+  })
+
+  it('a library gives the age of its last check, and one that could not be read is named as not searched', () => {
+    expect(of(reply('m1', partial({ dirty: [lib] }))).m1).toEqual({ partial: [LIB], checked: [{ name: LIB, minutes: 12 }] })
+    const never = at('/libraries/Kit', 'Kit', { state: 'not read yet', unchecked: true, failed: true })
+    expect(of(reply('m1', partial({ dirty: [never] }))).m1).toEqual({ failed: ['Kit'] })
+  })
+})

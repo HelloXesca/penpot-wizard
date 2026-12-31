@@ -105,6 +105,38 @@ function scopeOf(paths, pattern) {
   return { inRange, assets, wants };
 }
 
+/** Where a grep looks: its normalised path, the paths of the design, and a glob that says where. */
+function grepRange({ path, glob }) {
+  const full = !!glob?.includes('/');
+  // A relative glob under an absolute path in /project or /libraries is taken inside that source.
+  const inSource = full && !glob.trim().startsWith('/') && !!path?.trim().startsWith('/') && NOT_YET_ROOTS.includes(reachOf(normalizeVfsPath(path)));
+  const globPath = full && !inSource ? lowerRoot(forRoot(glob)) : null;
+  // No path: a glob with a slash says where to look, otherwise the design is searched (plan P-5).
+  const p = path === undefined ? (globPath ? '/' : '/project') : lowerRoot(normalizeVfsPath(path));
+  // No path and no glob that says where: the file and its connected libraries (D-17).
+  const paths = path === undefined && !globPath ? ['/project', '/libraries'] : [p];
+  return { p, paths, globPath, inSource };
+}
+
+const ALL_PARTS = Object.freeze(Object.fromEntries(FILE_PARTS.map((x) => [x.key, true])));
+/**
+ * Which sources a past call reached, from its input, as `judge` decided it then (FR-5.2: only a later
+ * search that reaches a source can say it is up to date).
+ * @param {'glob'|'read'|'grep'} tool
+ * @returns {(root: string) => boolean} by a source's root: "/project", "/project/pages", "/libraries/DS"
+ */
+export function reachedBy(tool, input) {
+  let scope;
+  if (tool === 'grep') {
+    const { paths, globPath } = grepRange(input);
+    scope = scopeOf(paths, globPath);
+  } else {
+    scope = scopeOf([lowerRoot(tool === 'glob' ? forRoot(input.pattern) : normalizeVfsPath(input.path))]);
+  }
+  // The assets record is not reached by a search that stays under the screens or the comments.
+  return (root) => (root === '/project' ? scope.assets(ALL_PARTS) : scope.inRange(root));
+}
+
 const label = (source) => (source.key === 'project' ? 'this file' : shownName(source.name));
 const sum = (totals) => Object.values(totals).reduce((n, v) => n + v, 0);
 
@@ -372,14 +404,7 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
   }
 
   async function grep({ pattern, path, glob: fileGlob, outputMode, context, ignoreCase, limit, waitForFresh, signal }, skills) {
-    const full = !!fileGlob?.includes('/');
-    // A relative glob under an absolute path in /project or /libraries is taken inside that source.
-    const inSource = full && !fileGlob.trim().startsWith('/') && !!path?.trim().startsWith('/') && NOT_YET_ROOTS.includes(reachOf(normalizeVfsPath(path)));
-    const globPath = full && !inSource ? lowerRoot(forRoot(fileGlob)) : null;
-    // No path: a glob with a slash says where to look, otherwise the design is searched (plan P-5).
-    const p = path === undefined ? (globPath ? '/' : '/project') : lowerRoot(normalizeVfsPath(path));
-    // No path and no glob that says where: the file and its connected libraries (D-17).
-    const paths = path === undefined && !globPath ? ['/project', '/libraries'] : [p];
+    const { p, paths, globPath, inSource } = grepRange({ path, glob: fileGlob });
     const scope = scopeOf(paths, globPath);
     const loaded = await load({ waitForFresh, signal, wants: scope.wants });
     if (signal?.aborted) return fail(STOPPED, { pattern });
