@@ -255,7 +255,7 @@ This SRS adds tools for all of it, except teams, projects and files (gap analysi
 
 - **FR-14.2** All new tools appear in the user-selectable tool list for user agents.
 
-**Added by SRS-34 FR-8.1:** the Penpot Wizard and the Web Projects Director also have `build-screens`, added by `buildAgentRuntime`. It is not in the user-selectable list.
+**Added by SRS-34 FR-8.1:** the Penpot Wizard and the Web Projects Director also have `build-screens` (built, switched off: SRS-34 §10), added by `buildAgentRuntime`. It is not in the user-selectable list.
 
 ### FR-15: Manifest
 - **FR-15.1** `public/manifest.json` adds `comment:read`, `comment:write` and `allow:downloads`.

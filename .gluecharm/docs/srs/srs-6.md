@@ -84,7 +84,7 @@ The tool refuses, without handing over, and returns `success: false` with a reas
 - **FR-4.3** A delegated call's user message includes `calledBy` and `delegationChain` next to `query`.
 - **FR-4.4** Both tool descriptions state the rules and the limits.
 
-**Added by SRS-34 FR-8:** a second tool that delegates, `build-screens` (the two directors). Each screen's Drawer passes `checkDelegation` and takes one call of the turn's budget.
+**Added by SRS-34 FR-8:** a second tool that delegates, `build-screens` (built, switched off: SRS-34 §10) (the two directors). Each screen's Drawer passes `checkDelegation` and takes one call of the turn's budget.
 
 ## 6. Non-functional requirements
 

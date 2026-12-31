@@ -291,7 +291,7 @@ How phase 4 does it:
 - **FR-8.9** A Drawer is told to draw only inside its board and to look only at its own board. The chat shows each screen's progress under its name.
 - **FR-8.10** The page check of SRS-15 runs once, after all screens.
 
-**Built, switched off.** `BUILD_SCREENS_AGENT_IDS` (`screenBuild.js`) is empty, so no agent has the tool or its block; `web-projects-director` and `penpot-wizard` in it turn it on. The fault that keeps it off is in §10. The change of the script queue (FR-8.4) does not depend on the switch: it is on for all.
+**Built, switched off.** `BUILD_SCREENS_AGENT_IDS` (`screenBuild.js`) is empty, so no agent has the tool or its block; `web-projects-director` and `penpot-wizard` in it turn it on, after the repair in §10. Also on for all: the tool-call row keeps its focus outline inside the row and cuts long names with an ellipsis in a narrow panel. The fault that keeps it off is in §10. The change of the script queue (FR-8.4) does not depend on the switch: it is on for all.
 
 `src/assets/tools/buildScreensTool.js` (the tool), `src/utils/screenBuild.js` (the limit of 4, the message of a Drawer, the block of the directors, the result), `src/plugin/screenBoards.js` (the boards), `src/codeMode/runScript.js` (the queue without a time limit), `src/utils/agentUtils.js`, `src/utils/pageSummary.js`, and `BuildScreensProgress.jsx` in the chat.
 
