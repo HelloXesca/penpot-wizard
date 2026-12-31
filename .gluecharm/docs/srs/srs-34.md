@@ -197,6 +197,7 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 - Waiting text is drawn before everything else the stream writes (tool call, tool result, tool error, error), not only before a tool call, and when the stream ends in any way.
 - A handler draws only into the message that was streaming when it started. When that message is dropped from outside (the cancel dialog), its waiting text is dropped with it.
 - Tested with fake timers (AC-6). Not tested: the time of a real draw and the speed in Penpot (NFR-2, AC-8), and that the chat still follows the end while an answer streams.
+- While an answer streams it is formatted in blocks (`src/utils/markdownBlocks.js`): finished blocks are kept as formatted and only the last one is formatted again. The finished message is formatted whole, as before. Until the answer ends, a link or a footnote whose definition is in another block shows as plain text. This is only to meet NFR-2 and can be removed on its own. Tested: `markdownBlocks.test.js`, `StreamingMessageView.blocks.test.jsx`. Its gain has not been measured in Penpot.
 
 ### FR-5: Drawing helpers for scripts
 
@@ -596,6 +597,7 @@ Two Quint models of the **design** of phases that are not built, and two of code
 - **FR-7.3, FR-7.5, FR-7.6:** browser storage, unpacking and build output. Checked by unit tests and the build check, and FR-7.3 also in Penpot (§10). The model of phase 4 has no bytes, no Cache API, no time and one tab. A search that waits on a background load that fails, fails with it; a later search tries again.
 - **When the background load starts (FR-7.4):** not after a handoff while the next agent answers, not after Stop, not after an answer with an error, not after the greeting, and once per session. The model has only an answer that ends, of an agent that can search or not, and it allows a new try after a failure, so it allows more than the code does. Checked by `ragWarmUp.test.js` and `ragWarmUp.turn.test.js` (real turns). The **time limit** of a load is not modelled either; `ragUtils.test.js` checks it.
 - **FR-4.6, FR-4.7** and the length of the interval in FR-4.1. The model has intervals, not milliseconds.
+- **The cutting of a streaming answer into blocks** (FR-4, built for NFR-2) is not in the model. `markdownBlocks.test.js` checks on seeded random texts that no text is lost, that a block once cut stays, and that the blocks formatted one by one look like the whole formatted at once. That is a test of chosen kinds of Markdown, not of all Markdown.
 - **FR-8.1, FR-8.9, FR-8.10:** the tool's input, prompt text, the chat's view and the page check. That a Drawer stays inside its board is not guaranteed by anything.
 - **FR-8.2:** the free place and the vertical position. The model has one row with any of three starting points.
 - **FR-8.4:** that every wait ends. The invariants say what never happens; they do not prove progress.

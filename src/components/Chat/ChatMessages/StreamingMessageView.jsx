@@ -1,11 +1,26 @@
 import { useStore } from '@nanostores/react'
 import SafeMarkdown from './SafeMarkdown'
+import { splitSettled } from '@/utils/markdownBlocks'
 import { $pendingReviews } from '@/stores/aiReviewStore'
 import { $activeConversationId } from '@/stores/activeConversationStore'
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 import ToolCallsWithReviews from './MessageReviews'
 import AgentBadge from './AgentBadge/AgentBadge'
 import styles from './ChatMessages.module.css'
+
+/**
+ * SRS-34 NFR-2: while the answer streams, the finished blocks keep what was formatted (SafeMarkdown is
+ * memoised) and only the last one is formatted again. A block keeps its index, so the key is stable.
+ */
+function StreamingText({ text }) {
+  const { settled, tail } = splitSettled(text)
+  return (
+    <>
+      {settled.map((block, i) => <SafeMarkdown key={i} streaming>{block}</SafeMarkdown>)}
+      <SafeMarkdown key={settled.length} streaming>{tail}</SafeMarkdown>
+    </>
+  )
+}
 
 /**
  * StreamingMessageView Component (V2)
@@ -38,8 +53,14 @@ function StreamingMessageView({ message }) {
           </div>
         ) : (
           <>
-            <SafeMarkdown streaming={message.isStreaming}>{message.content}</SafeMarkdown>
-            {message.isStreaming && <span className={styles.cursor}>|</span>}
+            {message.isStreaming ? (
+              <>
+                <StreamingText text={message.content} />
+                <span className={styles.cursor}>|</span>
+              </>
+            ) : (
+              <SafeMarkdown>{message.content}</SafeMarkdown>
+            )}
           </>
         )}
       </div>
