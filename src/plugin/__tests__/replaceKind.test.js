@@ -416,6 +416,23 @@ describe('SRS-26 AC-3 what was not read before the removal', () => {
     expect([...new Set(ids)]).toEqual([part.id])
     expect(steps).toBeGreaterThan(1)
   })
+
+  it('NFR-1: two checks at once each read the whole page, also the layers inside boards', async () => {
+    const part = card(root())
+    const holder = board(root(), { name: 'Holder' })
+    rect(holder, 'link').addInteraction('click', { type: 'navigate-to', destination: part })
+    for (let i = 0; i < 400; i++) rect(root(), `r${i}`)
+    const reader = () => ({ from: 0, ids: [] })
+    const both = [reader(), reader()]
+    while (both.some((r) => r.from !== null)) {
+      for (const r of both.filter((x) => x.from !== null)) {
+        const { payload: p } = await dispatchClientQuery(T.READ_POINTED, { ids: [part.id], from: r.from })
+        r.ids.push(...p.ids)
+        r.from = p.next
+      }
+    }
+    expect(both.map((r) => r.ids)).toEqual([[part.id], [part.id]])
+  })
 })
 
 // review round 2

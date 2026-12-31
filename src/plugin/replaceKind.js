@@ -84,20 +84,30 @@ export function pointedAt(pp, parts, shapes = pp.currentPage.findShapes()) {
   return out;
 }
 
-const STEP = 300;
-let scan = null; // the page's layers, kept between the steps
+const STEP = 150;
+const scans = new Map(); // the layers still to read, by the number of the scan: two checks can overlap
+let scanned = 0;
 
 /** READ_POINTED: asked after a check, which of its candidates have no button for this (FR-5.3). A step per message. */
 export function handleReadPointed({ ids = [], from = 0 }) {
   const pp = penpotNow();
   try {
     const page = pp.currentPage;
-    if (!from || scan?.page !== page.id) scan = { page: page.id, shapes: Array.from(page.findShapes()) };
-    const parts = ids.map((id) => page.getShapeById(id)).filter(Boolean);
-    const found = [...pointedAt(pp, parts, scan.shapes.slice(from, from + STEP))];
-    const next = from + STEP < scan.shapes.length ? from + STEP : null;
-    if (next === null) scan = null;
-    return ok('Pointed', { ids: found, next });
+    const id = from || (scanned += 1);
+    // from board to board: asking Penpot for all layers at once holds it for half a second on a large page (NFR-1)
+    if (!from) scans.set(id, { page: page.id, left: [...page.root.children] });
+    if (scans.size > 4) scans.delete(scans.keys().next().value);
+    const { left } = scans.get(id)?.page === page.id ? scans.get(id) : { left: [] };
+    const step = [];
+    while (left.length && step.length < STEP) {
+      const layer = left.pop();
+      step.push(layer);
+      for (const child of layer.children ?? []) left.push(child);
+    }
+    const parts = ids.map((part) => page.getShapeById(part)).filter(Boolean);
+    const found = [...pointedAt(pp, parts, step)];
+    if (!left.length) scans.delete(id);
+    return ok('Pointed', { ids: found, next: left.length ? id : null });
   } catch (e) {
     return fail(String(e?.message ?? e));
   }
