@@ -2,11 +2,13 @@
 
 **Document ID:** SRS-34
 **Title:** Less waiting between the message and the finished screens
-**Version:** 0.8
+**Version:** 0.9
 **Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3)
 **Phase 1 (FR-2 to FR-4):** built. Unit and component tests, the model test of FR-4 and both builds pass. Measured in Penpot on 2026-12-31 (§10): AC-3, AC-5 and AC-8 pass. The greeting, the drawing rate, the formatting in blocks and the memo bring a clear gain (NFR-6). The page summary (FR-3) brings a gain for the Drawer and none that is clear for the Modifier; it is now sent to the Drawer only (D-15, taken by the agents, to confirm). Still open: the blind comparison of the pictures by the product owner (NFR-3) and a try with a real mouse wheel or trackpad. The new texts are drafts for the product owner (FR-2, FR-3)
+**Phase 2 (drawing helpers and smaller requests, FR-5 and FR-6):** built on 2026-12-31, **not yet measured**: nothing was run in Penpot or with a model, so AC-11, the quality gate (FR-6.3) and whether each unit is kept (NFR-6) are open. `ui` is on for the Drawer and the WebProjectsDirector (`UI_HELPER_AGENT_IDS`), code mode for Modifier and ComponentBuilder (`CODE_MODE_AGENTS`); emptying a list takes its unit out, and with both empty every agent has the instructions and tools it had before (tested). Unit, component, security and plugin tests and both builds pass. The model-facing texts (the `ui` prompt and details, the rules for code mode, the gate prompts) are drafts for the product owner
 **Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Tried in Penpot on 2026-12-31: AC-13 passes and the gain is clear for the first search of a session (§10, NFR-6), so the phase is kept
 **Phase 3 (screens at the same time, FR-8):** built on 2026-12-31, **switched off** (§10: a known fault). The change of the script queue (no `Busy` after 5 s, FR-8.4) is on for all. Unit and component tests, the model test of FR-8 and both builds pass, and the parallel model was run again (§9.3). **The free trial ran in Penpot (§10); no run with a model, so it is not measured:** whether it is kept (NFR-6) is open. The new texts (the tool's description, the block of the directors, the message and rules of a Drawer, the words in the chat) are drafts for the product owner
+**Changed in 0.9:** phase 2 as built (§8, §9.2, §9.4)
 **Changed in 0.8:** phase 3 as built (§2.2, FR-3.1, FR-8, §5 to §10)
 **Changed in 0.7:** the page summary goes to the Drawer only (FR-3, D-15, §10)
 **Changed in 0.6:** phase 1 as built (§2.2, FR-2 to FR-4, §5, §7 to §10)
@@ -608,7 +610,7 @@ Test titles carry `SRS-34 AC-n`.
 |---|---|
 | 0 | `src/e2e/agentRun.js`, `src/e2e/E2EPanel.jsx`, `src/e2e/commandChannel.js`; new `src/e2e/speedPrompts.js`, `speedRecord.js`, `scriptTimings.js`, `panelTimings.js`, new `src/plugin/e2eSrs34Probe.js`; `src/plugin/plugin.js`, `src/codeMode/runScript.js` (both only in the E2E build) |
 | 1 | `src/stores/conversationActionsStore.js`, `src/utils/messagesForAgentUtils.js`, new `src/utils/greeting.js`; new `src/plugin/pageSummary.js` and `src/utils/pageSummary.js`; `src/plugin/plugin.js`, `src/utils/agentUtils.js`; `agentsTools.js`, `drawerAgent.js`, `modifierAgent.js`; new `src/utils/streamUpdates.js` and `markdownBlocks.js`, `src/utils/streamingMessageUtils.js`; `MessageHistory.jsx`, new `MessageItem.jsx`, `SafeMarkdown.jsx`, `StreamingMessageView.jsx`; `src/e2e/panelTimings.js`; `scripts/checkSrs34Mutants.js`, `scripts/buildE2E.js` |
-| 2 | New `src/plugin/script/scriptUi.js`; `quickjsPrelude.js`; `src/codeMode/prompt.js`; `modifierAgent.js`, `componentBuilderAgent.js` |
+| 2 | New `src/codeMode/uiHelpers.js`, `agentMode.js`, `src/assets/uiIcons.js` (made by `scripts/buildUiIcons.js`), `src/utils/requestSize.js`, `scripts/checkUiBundle.js` (in `build`); `runScript.js`, `prompt.js`, `apiDocs.js`, `codeModeTools.js`, `scriptableTools.js`, `agentsStore.js`, `componentBuilderAgent.js`; `src/e2e/speedPrompts.js`, `agentRun.js`, `speedRecord.js`. `ui` is source text that the panel puts around a script, not plugin code, so `plugin.js` grows only by the entry that records imported icons (23 bytes) |
 | 3 | New `src/assets/tools/buildScreensTool.js`, `src/utils/screenBuild.js`, `src/plugin/screenBoards.js`, `BuildScreensProgress.jsx`; `src/codeMode/runScript.js`, `src/stores/agentsStore.js`, `src/utils/agentUtils.js`, `src/utils/pageSummary.js`, `ToolCallDetails.jsx`; `src/e2e/speedRecord.js`, new `src/e2e/panelBuild.js`; `specs/quint/srs34_parallel_build.qnt`, `scripts/checkSrs34Mutants.js` |
 | 4 | `src/utils/ragUtils.js`, `src/assets/tools/ragTools.js`, `src/main.jsx`; new `src/utils/searchModelCache.js`, `src/utils/ragWarmUp.js`, `scripts/checkStartBundle.js` (in `build`); new `src/e2e/ragTrial.js` (only in the E2E build); `specs/quint/srs34_search_model.qnt` |
 | 5 | New `src/utils/fixPlan.js` (pure) and `src/utils/goalEdits.js` (pure); a plugin handler that writes and puts back, with `src/plugin/script/undoSession.js`; `src/assets/tools/beautyTools.js`; the Page check list; `drawerAgent.js`, `modifierAgent.js`, `componentBuilderAgent.js` |
@@ -703,6 +705,22 @@ npm run test:formal:srs34
 `ragUtils.model.test.js`: 200 seeded walks (seed 34) of 25 steps of the same actions on the real `ragUtils.js` and `shouldWarmUp`, with the network and the model library answered by the test. All pass. Five copies of the code with one rule removed (a failed model load kept, a failed guide load kept, a guide not shared, the model not shared, hooks added twice) each fail it.
 
 `npm run check:traceability` covers only SRS-3, so it is no evidence for SRS-34.
+
+### 9.4 Phase 2 (2026-12-31)
+
+No Quint model is new. FR-5 and FR-6 are simple rules, text and limits (§9.2), checked by unit tests:
+
+| Requirement | Checked by |
+|---|---|
+| FR-5.1 to FR-5.3, AC-9 | `src/codeMode/__tests__/uiHelpers.test.js`, `uiEngines.test.js` (both engines), `src/security/__tests__/sandboxSecurity.test.js` |
+| FR-5.4 | `src/assets/__tests__/uiIcons.test.js` |
+| FR-5.5 | `src/codeMode/__tests__/prompt.test.js`, `apiDocsUi.test.js` |
+| FR-6.1 | `src/assets/__tests__/codeModeAgents.test.js`, `agentsCodeTools.test.js` |
+| FR-6.2, AC-10 | `src/assets/__tests__/requestSize.test.js` |
+| FR-6.3, AC-11 | The checklists: `src/e2e/__tests__/speedPrompts.test.js`. The gate itself is **not run** |
+
+The source that `ui` adds around a script is in none of the models; `uiEngines.test.js` and the security suite check it, and `npm run check:ui` checks it on the built bundle. Because a script now reaches the engines with that source, the SRS-3 models were run again: `srs3_code_mode` (3,000 runs of up to 20 steps), `srs3_hardening` and `srs3_orchestration` (5,000 runs of up to 25 steps each), `quint run` with `--invariant=all_inv`, no violation. `npm run test:formal:srs34` passed with the bounds of §9.3. Evidence, not proof.
+
 
 ## 10. Results
 
