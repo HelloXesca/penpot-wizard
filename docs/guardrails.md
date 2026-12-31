@@ -33,9 +33,9 @@ For each rule and level you choose where its findings go. The table in Settings 
 
 When the agent asks for a check, it gets every level of every rule that is on, whatever the switches in the table say. A rule that is off is not run, even then.
 
-## Seven topics
+## Eight topics
 
-The table groups the rules into seven topics. Some examples:
+The table groups the rules into eight topics. Some examples:
 
 - **Spacing**: Uneven spacing, Crowded neighbours, Text on the card's edge, Related items apart.
 - **Composition**: Off centre, Nearly aligned, No focal point.
@@ -48,7 +48,24 @@ The table groups the rules into seven topics. Some examples:
 - **Reuse**: Could be a component. Three or more parts of one screen are alike and none is an instance. It is a Hint, on **Show me** by default. Its button is **Ask the agent**.
 - **Reuse**: Detached by the agent. The agent detached an instance in this session, so it no longer follows its component. It is a Hint, on **Show me** and **Send to agent** by default. **Link back to** the component works as the replacement above. The notes are kept until the plugin is reloaded; a detach made by you is not reported.
 
+- **Design system**: six Lint rules about the health of the file's design system, not about the page. See [Design system](#design-system).
+
 Use the filter above the table to show all rules, only Lint or only Opinion.
+
+## Design system
+
+These rules check the components, colours, text styles and tokens of the file. They do not look at the page, and they never run while you edit by hand. **Check design system** in the Diagnosis panel runs all six and shows every finding, whatever **Show me** says. With Lint off they do not run after an agent turn, but a check still works.
+
+| Rule | Reports | Level | Default |
+|---|---|---|---|
+| Component out of place | A component that is not in the home of the design system | Warning | Show me. Never sent to the agent |
+| Unclear name | A default name, an invalid variant name (Warnings), an empty part, one family written in two ways (Hints) | Warning, Hint | Show me for Warnings. Never sent to the agent for now |
+| Duplicate in the system | Two assets with the same folder and name (Warning), equal colours in one folder or equal text styles (Hint) | Warning, Hint | Show me and Send to agent for Warnings |
+| Broken token | A reference to a missing token, a circle, or no value in a theme | Warning | Show me and Send to agent |
+| Low contrast between roles | A text colour token on a surface colour token below 3:1 (Warning) or below 4.5:1 (Hint), in each theme | Warning, Hint | Show me and Send to agent for Warnings |
+| Broken in Penpot | A component without a main, or an error of Penpot about a component or variant | Warning | Show me and Send to agent |
+
+With fewer than 5 components only Broken token and Broken in Penpot report.
 
 ## The first request of the decision model
 

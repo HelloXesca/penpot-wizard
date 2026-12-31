@@ -6,12 +6,13 @@ import {
   isConfirmedWarning, ruleSlug, ruleUrl, GUARDRAILS_INDEX_URL, PUBLISHED_RULE_SLUGS, ruleLinkUrl,
 } from '../guardrailRules';
 import * as registry from '../guardrailRules';
-import { emptyGuardrailsV2, levelSwitch, withLevelSwitch } from '../guardrailSettings';
+import { emptyGuardrailsV2, levelSwitch, withLevelSwitch, decodeGuardrailsV2 } from '../guardrailSettings';
+import { LINT_EFFECTS } from '../../assets/findingTexts';
 import { BEAUTY_RULES } from '../beautyRulesInfo';
-import { QUESTION_SET } from '../../assets/judgeQuestions';
+import { QUESTION_SET, FOLLOW_UP_SET } from '../../assets/judgeQuestions';
 import { judgeRuleId } from '../judgeBlock';
 
-// [id, slug, type, topic, name, reports, defaults]: Appendix A of SRS-20 (Q-11 and Q-12 from SRS-28), and the six rules of SRS-24 FR-9.9
+// [id, slug, type, topic, name, reports, defaults]: Appendix A of SRS-20 (Q-11 and Q-12 from SRS-28), the six rules of SRS-24 FR-9.9, and the six health rules of SRS-25 FR-6.1
 const APPENDIX_A = [
   ['B-3', 'b-3', 'lint', 'spacing', 'Uneven spacing', 'W', 'W: S A'],
   ['B-6', 'b-6', 'lint', 'spacing', 'Grouping', 'W, H', 'W: S A; H: S'],
@@ -60,6 +61,12 @@ const APPENDIX_A = [
   ['R-3', 'r-3', 'lint', 'reuse', 'Copy of a component', 'W', 'W: S A'],
   ['R-4', 'r-4', 'lint', 'reuse', 'Could be a component', 'H', 'H: S'],
   ['R-5', 'r-5', 'lint', 'reuse', 'Detached by the agent', 'H', 'H: S A'],
+  ['H-1', 'h-1', 'lint', 'design-system', 'Component out of place', 'W', 'W: S'],
+  ['H-3', 'h-3', 'lint', 'design-system', 'Unclear name', 'W, H', 'W: S; H: (none)'],
+  ['H-4', 'h-4', 'lint', 'design-system', 'Duplicate in the system', 'W, H', 'W: S A; H: (none)'],
+  ['H-6', 'h-6', 'lint', 'design-system', 'Broken token', 'W', 'W: S A'],
+  ['H-8', 'h-8', 'lint', 'design-system', 'Low contrast between roles', 'W, H', 'W: S A; H: (none)'],
+  ['H-10', 'h-10', 'lint', 'design-system', 'Broken in Penpot', 'W', 'W: S A'],
 ];
 
 const LEVEL_OF = { I: 'issue', W: 'warning', H: 'hint' };
@@ -74,9 +81,9 @@ function parseDefaults(s) {
 }
 
 describe('SRS-20 AC-1 registry', () => {
-  it('SRS-20 AC-1 FR-1.2: 47 rules, 28 Lint and 19 Opinion, in Appendix A order', () => {
-    expect(GUARDRAIL_RULES).toHaveLength(47);
-    expect(GUARDRAIL_RULES.filter((r) => r.type === 'lint')).toHaveLength(28);
+  it('SRS-20 AC-1 FR-1.2: 53 rules, 34 Lint and 19 Opinion, in Appendix A order', () => {
+    expect(GUARDRAIL_RULES).toHaveLength(53);
+    expect(GUARDRAIL_RULES.filter((r) => r.type === 'lint')).toHaveLength(34);
     expect(GUARDRAIL_RULES.filter((r) => r.type === 'opinion')).toHaveLength(19);
     expect(GUARDRAIL_RULES.map((r) => r.id)).toEqual(APPENDIX_A.map((r) => r[0]));
     for (const [id, slug, type, topic, name] of APPENDIX_A) {
@@ -167,9 +174,9 @@ describe('SRS-20 AC-1 registry', () => {
     for (const id of ['R-3', 'R-4', 'R-5']) expect(ruleById(id).topic).toBe('reuse');
   });
 
-  it('SRS-20 AC-1 FR-1.4 D-12: seven topics, Appendix A counts, table order', () => {
-    expect(TOPICS.map((t) => t.id)).toEqual(['spacing', 'composition', 'readability', 'colour', 'consistency', 'finish', 'reuse']);
-    const counts = [[8, 1], [5, 4], [3, 3], [1, 2], [3, 1], [4, 8], [4, 0]];
+  it('SRS-20 AC-1 FR-1.4 D-12: eight topics, Appendix A counts, table order', () => {
+    expect(TOPICS.map((t) => t.id)).toEqual(['spacing', 'composition', 'readability', 'colour', 'consistency', 'finish', 'reuse', 'design-system']);
+    const counts = [[8, 1], [5, 4], [3, 3], [1, 2], [3, 1], [4, 8], [4, 0], [6, 0]];
     TOPICS.forEach((t, i) => {
       const rows = GUARDRAIL_RULES.filter((r) => r.topic === t.id);
       expect([rows.filter((r) => r.type === 'lint').length, rows.filter((r) => r.type === 'opinion').length]).toEqual(counts[i]);
@@ -183,12 +190,12 @@ describe('SRS-20 AC-1 registry', () => {
     }
   });
 
-  it('SRS-20 AC-1: reported levels: 36 Lint, 38 Opinion, 20 rules with one level', () => {
+  it('SRS-20 AC-1: reported levels: 45 Lint, 38 Opinion, 23 rules with one level', () => {
     const sum = (type) => GUARDRAIL_RULES.filter((r) => r.type === type).reduce((n, r) => n + r.reports.length, 0);
-    expect(sum('lint')).toBe(36);
+    expect(sum('lint')).toBe(45);
     expect(sum('opinion')).toBe(38);
     const one = GUARDRAIL_RULES.filter((r) => r.reports.length === 1);
-    expect(one).toHaveLength(20);
+    expect(one).toHaveLength(23);
     expect(one.filter((r) => r.type !== 'lint')).toEqual([]);
     for (const r of GUARDRAIL_RULES) {
       expect(r.reports).toEqual(LEVELS.filter((l) => r.reports.includes(l)));
@@ -216,7 +223,7 @@ describe('SRS-20 AC-1 registry', () => {
         if (r.type === 'opinion') expect(r.defaults[l]).toEqual({ show: l !== 'hint', send: true, end: false });
         else if (!r.confirmed.includes(l)) {
           const b = BEAUTY_RULES.find((x) => x.id === r.id);
-          expect(r.defaults[l].show).toBe(b.show);
+          expect(r.defaults[l].show).toBe(l === 'hint' ? b.showHint ?? b.show : b.show);
           // SRS-26 FR-7.1: the one Hint that is sent by default is R-5
           expect(r.defaults[l].send).toBe((l !== 'hint' || r.id === 'R-5') && b.suggest);
         }
@@ -253,12 +260,12 @@ describe('SRS-20 AC-1 registry', () => {
   });
 
   it('SRS-20 AC-1 FR-12.3: slugs are unique', () => {
-    expect(new Set(GUARDRAIL_RULES.map((r) => r.slug)).size).toBe(47);
+    expect(new Set(GUARDRAIL_RULES.map((r) => r.slug)).size).toBe(53);
   });
 
   it('SRS-20 AC-1 FR-13.7 D-20: a published rule links to its page; an unpublished one to its topic on the index', () => {
-    // All rules with a page are listed, as in the website's published.json (SRS-20 v0.7); SRS-26 FR-7.3: the Reuse rules have none yet.
-    const published = GUARDRAIL_RULES.filter((r) => r.topic !== 'reuse');
+    // All rules with a page are listed, as in the website's published.json (SRS-20 v0.7); SRS-26 FR-7.3: the Reuse rules have none yet, nor do the health rules.
+    const published = GUARDRAIL_RULES.filter((r) => r.topic !== 'reuse' && r.topic !== 'design-system');
     expect([...PUBLISHED_RULE_SLUGS].sort()).toEqual(published.map((r) => r.slug).sort());
     for (const r of published) expect(ruleLinkUrl(r.id)).toBe(ruleUrl(r.id));
     expect(ruleLinkUrl('R-1')).toBe(`${GUARDRAILS_INDEX_URL}#reuse`);
@@ -299,6 +306,39 @@ describe('SRS-20 AC-1 registry', () => {
         expect(s.startsWith('./') || s.startsWith('../')).toBe(true);
         expect(s).not.toContain('stores');
       }
+    }
+  });
+});
+
+describe('SRS-25 AC-15 the health rules in the registry', () => {
+  const health = GUARDRAIL_RULES.filter((r) => r.topic === 'design-system');
+
+  it('AC-15: the topic Design system shows in Settings with six rules', () => {
+    expect(TOPICS.at(-1)).toEqual({ id: 'design-system', name: 'Design system' });
+    expect(health.map((r) => r.id)).toEqual(['H-1', 'H-3', 'H-4', 'H-6', 'H-8', 'H-10']);
+    for (const r of health) expect(r.reports).not.toContain('issue');
+  });
+
+  it('AC-15 (D-5): Show me is on for Warnings and off for Hints', () => {
+    for (const r of health) {
+      expect(r.defaults.warning.show, r.id).toBe(true);
+      if (r.reports.includes('hint')) expect(r.defaults.hint, r.id).toEqual({ show: false, send: false, end: false });
+    }
+  });
+
+  it('AC-15: saved settings are unchanged', () => {
+    const stored = withLevelSwitch(emptyGuardrailsV2(), 'B-1', 'warning', 'send', false);
+    expect(decodeGuardrailsV2(JSON.stringify(stored))).toEqual(stored);
+    for (const r of health) for (const l of LEVELS) for (const c of COLUMNS) {
+      expect(levelSwitch(stored, r.id, l, c), `${r.id} ${l} ${c}`).toBe(r.defaults[l][c]);
+    }
+  });
+
+  it('AC-15 (FR-6.8): each effect has at most 90 characters and no health rule is asked for its impact', () => {
+    for (const r of health) {
+      expect(LINT_EFFECTS[r.id].length, r.id).toBeGreaterThan(0);
+      expect(LINT_EFFECTS[r.id].length, r.id).toBeLessThanOrEqual(90);
+      expect(FOLLOW_UP_SET.impact.never).toContain(r.id);
     }
   });
 });

@@ -208,7 +208,9 @@ function assetPart(f) {
  */
 function lineOf(f, { tag = LEVEL_WORD[lintLevel(f)], keyed = true, brief = false, rich = true, withEffect = false, impact = null } = {}) {
   const limit = rich ? LINE_MAX_CHARS : OLD_LINE_MAX_CHARS;
-  const path = (f.owner?.path ?? []).map(cleanLine).join(' \u203a ');
+  // SRS-25: a finding about an asset has library and folder for a path, and names the asset in place of shape ids
+  const path = (f.subject ? [f.subject.libraryName, ...String(f.subject.path ?? '').split('/').filter(Boolean)] : f.owner?.path ?? [])
+    .map(cleanLine).join(' \u203a ');
   const message = stop(cleanLine(f.message));
   const fix = !brief && f.fix?.text ? ` Fix: ${stop(cleanLine(f.fix.text))}` : '';
   const effect = withEffect && !brief ? effectOf(f) : '';
@@ -216,8 +218,8 @@ function lineOf(f, { tag = LEVEL_WORD[lintLevel(f)], keyed = true, brief = false
   const imp = !brief && impact ? `${IMPACT}${IMPACT_TEXT[impact]}.` : '';
   const head = `- ${keyed ? `[${f.key}] ` : ''}${cleanLine(ruleName(f))} (${tag}), ${path}: `;
   const asset = assetPart(f);
-  const full = `${asset} ${jsonOf(f, !brief)}`.trimStart();
-  const ids = `${asset} ${jsonOf(f, false)}`.trimStart();
+  const full = f.subject ? subjectPart(f).trimStart() : `${asset} ${jsonOf(f, !brief)}`.trimStart();
+  const ids = f.subject ? full : `${asset} ${jsonOf(f, false)}`.trimStart();
   const tries = [
     `${message}${why}${imp}${fix} ${full}`, `${message}${imp}${fix} ${full}`, `${message}${imp}${fix} ${ids}`,
     ...(rich || imp ? [`${message}${imp} ${ids}`] : []),

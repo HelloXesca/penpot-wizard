@@ -133,6 +133,7 @@ describe('SRS-15 AC-18 the review turn (FR-21.4, FR-21.9)', () => {
     await sendUserMessage('make a card')
     expect(begins()).toMatchObject([{ turnId: T(), rootTurnId: `s:${T()}` }, { turnId: T() + 1, rootTurnId: `s:${T()}`, review: true }])
     expect(begins()[0].review).toBeUndefined()
+    expect(begins()[0].health).toBe(true) // SRS-25 AC-15 (FR-6.7)
   })
 
   it('SRS-15 AC-18: the review runs on the level and model of the user message, although the picker went back to Low', async () => {

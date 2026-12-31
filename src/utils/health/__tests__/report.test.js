@@ -133,7 +133,7 @@ describe('SRS-25 AC-15 (FR-6.5) groups', () => {
     expect(more).toEqual([])
     expect(groupView(group)).toMatchObject({
       count: 42, what: '42 components are out of place', listLabel: 'List the 42 components',
-      title: 'H-1, 42 components', fix: 'Move it into the home by hand.', ignoreOnPage: false, showPageId: 'p1',
+      title: 'Component out of place, 42 components', fix: 'Move it into the home by hand.', ignoreOnPage: false, showPageId: 'p1',
     })
     expect(groupView(group).shapeIds).toHaveLength(42)
   })
@@ -173,7 +173,7 @@ describe('SRS-25 FR-4.9 the text for the agent', () => {
     const lines = reportForAgent(report(messy())).split('\n')
     const stray = lines.find((l) => l.includes('is in Checkout'))
     expect(stray.endsWith(` Component "Rectangle" (id x, this file). ${OUTSIDE_HOME}`)).toBe(true)
-    expect(lines.find((l) => l.includes('color.gone'))).toContain('this file › a: color.gone refers to nope, which does not exist. Token "color.gone" (id t-colorgone, this file).')
+    expect(lines.find((l) => l.includes('color.gone'))).toContain('this file › a: color.gone refers to nope, which does not exist. Why: What uses this token can get a wrong value, or none. Token "color.gone" (id t-colorgone, this file).')
   })
 
   it('AC-10: no findings', () => {

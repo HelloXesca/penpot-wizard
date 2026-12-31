@@ -17,7 +17,7 @@ export const LEVELS = Object.freeze(['issue', 'warning', 'hint']);
 /** FR-3.1: the three switches of a rule level. */
 export const COLUMNS = Object.freeze(['show', 'send', 'end']);
 
-/** FR-1.4, D-12, SRS-26 D-6: seven topics in table order. The id is the website anchor (FR-13.2). */
+/** FR-1.4, D-12, SRS-26 D-6: eight topics in table order. The id is the website anchor (FR-13.2). */
 export const TOPICS = deepFreeze([
   { id: 'spacing', name: 'Spacing' },
   { id: 'composition', name: 'Composition' },
@@ -26,6 +26,7 @@ export const TOPICS = deepFreeze([
   { id: 'consistency', name: 'Consistency' },
   { id: 'finish', name: 'Finish' },
   { id: 'reuse', name: 'Reuse' },
+  { id: 'design-system', name: 'Design system' },
 ]);
 
 /**
@@ -61,6 +62,7 @@ const LINT_TOPIC = {
   'B-9': 'consistency', 'B-11': 'consistency', 'Q-8': 'consistency',
   'Q-6': 'finish', 'Q-7': 'finish', 'Q-10': 'finish', 'Q-11': 'finish',
   'R-1': 'reuse', 'R-3': 'reuse', 'R-4': 'reuse', 'R-5': 'reuse',
+  'H-1': 'design-system', 'H-3': 'design-system', 'H-4': 'design-system', 'H-6': 'design-system', 'H-8': 'design-system', 'H-10': 'design-system',
 };
 
 // Names from Appendix A. Summaries: draft copy, to be reviewed by the product owner (SRS-20 P1).
@@ -102,7 +104,7 @@ function buildLint() {
     // FR-11.7, FR-4.4: defaults for every level, reported or not
     const defaults = Object.fromEntries(LEVELS.map((l) => [l, confirmed.includes(l)
       ? { show: true, send: r.suggest, end: false }
-      : { show: r.show, send: (l !== 'hint' || r.sendHint === true) && r.suggest, end: false }]));
+      : { show: l === 'hint' ? r.showHint ?? r.show : r.show, send: (l !== 'hint' || r.sendHint === true) && r.suggest, end: false }]));
     return { id: r.id, type: 'lint', topic, name: r.name, summary: r.description, reports, confirmed, defaults, slug: ruleSlug(r.id) };
   });
 }
@@ -128,7 +130,7 @@ function buildOpinion() {
 const lint = buildLint();
 const opinion = buildOpinion();
 
-/** FR-1.2, SRS-24 FR-9.9, SRS-28, SRS-26: 47 rules, 28 Lint, seven topics, in table order (topic, lint before opinion). */
+/** FR-1.2, SRS-24 FR-9.9, SRS-28, SRS-26: 53 rules, 34 Lint, eight topics, in table order (topic, lint before opinion). */
 export const GUARDRAIL_RULES = deepFreeze(
   TOPICS.flatMap((t) => [...lint.filter((r) => r.topic === t.id), ...opinion.filter((r) => r.topic === t.id)]),
 );

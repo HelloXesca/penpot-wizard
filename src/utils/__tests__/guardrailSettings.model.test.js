@@ -1,7 +1,7 @@
 // SRS-20 AC-12, section 10, R-7: the JavaScript migration against the Quint model
 // specs/quint/srs20_guardrails_settings.qnt (oldEff, newEff, typeOk, inv_keepOff, ALL_OLD, migratedOk,
 // run migrationExhaustiveTest). Bounds: all 65,536 old combinations of the model (8 old globals, Show and Suggest of
-// three lint rules, one judge model, one provider), 5 rules, 3 columns, every reported level; plus all 47 rules on
+// three lint rules, one judge model, one provider), 5 rules, 3 columns, every reported level; plus all 53 rules on
 // 203 sampled old settings (3 hand-made, 200 seeded random). A passing bounded check is evidence, not proof.
 import '@/stores/__tests__/beautyMemoryStorage'; // FIRST
 import { describe, it, expect } from 'vitest';
@@ -9,7 +9,7 @@ import {
   decodeGuardrailsV2, migrateGuardrails, typeOn, levelSwitch, emptyGuardrailsV2, withLevelSwitch, newRulesFollow,
 } from '../guardrailSettings';
 import { GUARDRAIL_RULES, LEVELS, COLUMNS, ruleById } from '../guardrailRules';
-import { BEAUTY_RULES, switchesFor } from '../beautyRulesInfo';
+import { BEAUTY_RULES, switchesFor, ruleInfo } from '../beautyRulesInfo';
 import { rng } from '@/plugin/__tests__/beautyFixtures';
 
 const s = await import('@/stores/settingsStore');
@@ -58,7 +58,9 @@ function check(o, rules, ruleTable, failures) {
     for (const l of r.reports) {
       // SRS-24 FR-6.8: the old settings never showed a judged level (inv_migration leaves it out)
       if (c === 'show' && needsJudge(r, l)) continue;
-      if (newEff(v2, c, r, l) !== oldEff(o, c, r, l) && failures.length < 5) failures.push(`${JSON.stringify(o)} ${c} ${r.id} ${l}`);
+      // SRS-25 D-5: a Hint that is hidden by default stays hidden, as the old settings had no choice for it
+      const hidden = c === 'show' && l === 'hint' && ruleInfo(r.id)?.showHint === false;
+      if (newEff(v2, c, r, l) !== (!hidden && oldEff(o, c, r, l)) && failures.length < 5) failures.push(`${JSON.stringify(o)} ${c} ${r.id} ${l}`);
     }
     for (const l of LEVELS) {
       // Quint migVal for reported judged levels, and inv_keepOff: Show me is never the only switch on
@@ -106,7 +108,7 @@ describe('SRS-20 AC-12 migration against the Quint model', () => {
     expect(failures).toEqual([]);
   }, 30000);
 
-  it('SRS-20 AC-12 FR-11.2, FR-11.3: all 47 rules, on sampled old settings', () => {
+  it('SRS-20 AC-12 FR-11.2, FR-11.3: all 53 rules, on sampled old settings', () => {
     const table = GUARDRAIL_RULES.map((r) => ({ id: r.id, lint: r.type === 'lint', reports: r.reports, confirmed: r.confirmed }));
     const lintIds = BEAUTY_RULES.map((b) => b.id);
     const failures = [];

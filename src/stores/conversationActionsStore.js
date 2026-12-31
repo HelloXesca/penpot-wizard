@@ -4,7 +4,8 @@ import { classifyModelError, formatModelErrorForChat } from '@/utils/modelErrors
 import { createModelInstance } from '@/utils/modelUtils';
 import { getAgentById, $activeAgent, setActiveAgent } from './agentsStore';
 import { $intelligenceLevel, getLevelModelId, resetIntelligenceLevel, diagnoseTextModelFailure } from './settingsStore';
-import { getStartLevel, beginLevelTurn } from './settingsStore';
+import { getStartLevel, beginLevelTurn, $guardrailsV2 } from './settingsStore';
+import { healthWanted } from '@/utils/guardrailRouting';
 import { selectionForMessage, selectionSent } from './canvasSelectionStore';
 
 // Metadata store
@@ -315,7 +316,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
       rootTurnId: rootTurnIdFor(review ? review.rootTurnId : turnId),
       ...(review ? { review: true } : {}),
       label: role === 'user' ? String(text ?? '').slice(0, 60) : '',
-      health: false, // SRS-25 FR-6.7
+      health: healthWanted($guardrailsV2.get()), // SRS-25 FR-6.7: the plugin keeps a baseline before an asset write
     });
     if (snapshot?.invoked) turn.skill = snapshot.invoked.name;
     const outcome = await streamTurn(role, text, hidden, turn);
