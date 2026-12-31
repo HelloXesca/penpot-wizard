@@ -130,6 +130,10 @@ describe('SRS-25 T-5 the steps for the design system check', () => {
     expect((await call({ op: 'ds-fixture' }, pp)).success).toBe(false)
   })
 
+  it('SRS-25 T-5: ds-baseline refuses a file that is not an E2E one', async () => {
+    expect(await call({ op: 'ds-baseline' }, fixture('My design'))).toMatchObject({ success: false, message: 'only on a file whose name starts with "E2E"' })
+  })
+
   it('SRS-25 T-5: ds-baseline gives the time of each part', async () => {
     const pp = fixture('E2E health')
     await call({ op: 'ds-fixture' }, pp)

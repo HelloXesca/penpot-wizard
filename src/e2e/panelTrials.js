@@ -439,6 +439,8 @@ async function baselineTrial({ runs = 5 }) {
 
 /** SRS-25 T-5: the real audit. A step is one message to the plugin and its reply. */
 async function dsAuditTrial({ runs = 3 }) {
+  const head = await sendMessageToPlugin(ClientQueryType.READ_PROJECT_ASSETS, { only: 'revn', fromPanel: true })
+  if (!String(head?.payload?.file?.name ?? '').startsWith('E2E')) return { error: 'only on a file whose name starts with "E2E"' }
   const times = []
   const reports = []
   let longest = 0

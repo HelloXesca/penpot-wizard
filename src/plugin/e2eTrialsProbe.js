@@ -297,8 +297,14 @@ async function linkStroke({ count = 1, colorId }, pp, now, pause) {
   return ok({ colorId: colour.id, ids: shapes.map((r) => r.id), ...result, linked: after.filter((a) => a.ref === colour.id).length, before, after, ms });
 }
 
+/** The trials of SRS-25 T-5 run on test files only. */
+function testFileOnly(pp) {
+  if (!String(pp.currentFile?.name ?? '').startsWith('E2E')) throw new Error('only on a file whose name starts with "E2E"');
+}
+
 /** SRS-25 T-5: the baseline with no time limit, by part, and whether the 300 ms of a turn would hold it. */
-function dsBaseline() {
+function dsBaseline(p, pp) {
+  testFileOnly(pp);
   const parts = {};
   takeDsBaseline(Infinity, (name, ms) => { parts[name] = ms; });
   const { ms, complete } = handleReadDs({ part: 'baseline' }).payload;
@@ -329,7 +335,7 @@ const DS_SETS = {
 
 /** SRS-25 §7 item 1: what code can make of the file "E2E health". What Penpot refuses is named, to do by hand. */
 async function dsFixture(p, pp, now, pause) {
-  if (!String(pp.currentFile?.name ?? '').startsWith('E2E')) throw new Error('only on a file whose name starts with "E2E"');
+  testFileOnly(pp);
   if (list(pp.library.local.components).length) throw new Error('the file already has components');
   const made = { components: 0, colours: 0, textStyles: 0, tokens: 0, themes: 0 };
   const failed = [];
