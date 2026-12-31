@@ -5,7 +5,7 @@ import { mode } from '../plugin/beautyRules/shared';
 import { contrast, parseColour } from '../plugin/colourMath';
 import { analyzeLayout } from '../plugin/layoutCheck';
 import { applyWrites, better, indexTree, regionsOf, scoreRegion, sumScores } from './fixCopy';
-import { affectedRegions, changedWrite, expectsOf, oldValue, parentsFirst, placedByLayout, protectedWhy } from './fixPlan';
+import { affectedRegions, changedWrite, expectsOf, oldValue, parentsFirst, mergedWrites, placedByLayout, protectedWhy } from './fixPlan';
 
 export const GOALS = ['more-space', 'less-space', 'bigger', 'smaller', 'stronger', 'quieter', 'line-up'];
 export const AMOUNTS = { 'a-little': 1.2, clearly: 1.5, 'a-lot': 2 };
@@ -208,6 +208,15 @@ function alikeOf(idx, id) {
   return out;
 }
 
+/** The value of each changed shape, read from a later tree; `measure` is that of the shape asked for. */
+function measuresOf(lever, id, also) {
+  const measures = [id, ...also].map((shape) => (after) => {
+    const i = indexTree(after);
+    return lever.measure(i.get(shape).node, i);
+  });
+  return { measure: measures[0], measures };
+}
+
 // --------------------------------------------------------------- the possible edits
 
 /**
@@ -315,18 +324,20 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
           // a protected one is left out, it does not stop the edit
           if (!more || more.some((w) => protectedWhy(w, idx, locked) || ((w.x ?? w.y) !== undefined && placedByLayout(idx.get(w.id).node, idx.get(w.id).parent)))) continue;
           if (!more.some((w) => changedWrite(idx.get(w.id).node, w))) continue;
+          // only a shape that starts from the same value, and that the value takes the asked way too
+          if (lever.kind === 'fill') {
+            const back = behind(idx, n, pageBackground);
+            if (solidOf(n) !== lever.old || !rightWay(contrastOf(v, back) / contrastOf(lever.old, back))) continue;
+          } else if (Math.abs(lever.measure(n, idx) - lever.measure(node, idx)) > 0.5) continue;
           writes.push(...more);
           also.push(n.id);
         }
         const contrastNew = lever.kind === 'fill' ? contrastOf(v, lever.back) : null;
         const ratio = contrastNew === null ? v / (lever.old <= 0 ? 4 : lever.old) : contrastNew / lever.contrastOld;
         push({
-          kind: lever.kind, label: lever.label, name: nameOf(node), others: 0, also: also.length, old: lever.old, value: v, writes, ratio,
+          kind: lever.kind, label: lever.label, name: nameOf(node), others: 0, also: also.length, ids: [node.id, ...also], old: lever.old, value: v, writes, ratio,
           change: contrastNew === null ? Math.abs(v - lever.old) : Math.abs(contrastNew - lever.contrastOld),
-          measure: (after) => {
-            const i = indexTree(after);
-            return lever.measure(i.get(node.id).node, i);
-          },
+          ...measuresOf(lever, node.id, also),
         });
       }
     }
@@ -344,11 +355,57 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
 
 // --------------------------------------------------------------- the pick
 
+/** True when the shapes asked for are changed together by one edit: they are lined up, or spaced as one line. */
+function asOne(idx, { shapeIds, goal }) {
+  if (goal === 'line-up') return true;
+  if (goal !== 'more-space' && goal !== 'less-space') return false;
+  const targets = shapeIds.map((id) => idx.get(id)).filter(Boolean);
+  const parent = targets[0]?.parent;
+  return !!parent && targets.every((t) => t.parent === parent) && (!!parent.layout || !!lineOf(targets.map((t) => t.node)));
+}
+
+/**
+ * FR-10.1: every shape asked for is changed, each by the edit that fits it, one after the other on the copy. `skipped`
+ * names the shapes that could not be.
+ */
+export function pickEdit(tree, request, options = {}) {
+  const ids = [...new Set(request.shapeIds ?? [])];
+  const idx = indexTree(tree);
+  if (ids.length < 2 || asOne(idx, { ...request, shapeIds: ids })) return pickOne(tree, request, options);
+  const { budgetMs = BUDGET_MS, now = () => performance.now(), lintOptions } = options;
+  const values = options.values ?? designValues(tree, { libraryColours: lintOptions?.libraryColours, typographySizes: tree.typographySizes });
+  const started = now();
+  const done = new Set();
+  const picks = [];
+  const skipped = [];
+  let copy = tree;
+  let first = null;
+  for (const id of ids) {
+    if (done.has(id)) continue;
+    const got = pickOne(copy, { ...request, shapeIds: [id] }, { ...options, values, budgetMs: budgetMs - (now() - started) });
+    first ??= got;
+    if (got.status !== 'ok') {
+      const node = idx.get(id)?.node;
+      skipped.push({ name: node ? node.name || node.type : id, why: got.why });
+      continue;
+    }
+    got.edit.ids.forEach((changed) => done.add(changed));
+    picks.push(got);
+    copy = applyWrites(copy, got.writes);
+    delete copy.unmodelled;
+  }
+  if (!picks.length) return { ...first, skipped };
+  const parts = picks.map((p) => p.edit);
+  const writes = mergedWrites(tree, copy, parts.flatMap((p) => p.writes));
+  const edit = { ...parts[0], writes, parts, others: parts.length - 1, also: parts.reduce((n, p) => n + p.also, 0) };
+  return { status: 'ok', edit, writes, ...expectsOf(tree, writes), base: first.base, score: picks.at(-1).score, regions: first.regions, skipped };
+}
+
 /**
  * FR-10.3, FR-10.4: nearest amount, then best score, then smallest change; an edit that adds a layout error or a warning
  * is not taken. Lazy: edits are tried in groups of equal distance until one group has a survivor.
  */
-export function pickEdit(tree, request, {
+function pickOne(tree, request, {
   lintOptions, skipKeys = new Set(), locked = new Set(), budgetMs = BUDGET_MS, now = () => performance.now(),
   lint = lintDesign, layout = analyzeLayout, values,
 } = {}) {
@@ -375,6 +432,7 @@ export function pickEdit(tree, request, {
     }
     const next = applyWrites(tree, edit.writes);
     if (next.unmodelled && edit.writes.some((w) => w.x !== undefined || w.y !== undefined)) continue;
+    if (!wentRightWay(edit, request.goal, tree, next)) continue;
     const changed = new Map(affectedRegions(regions, edit.writes).map((r) => [r.id, scoreRegion(next, r.id, opts)]));
     const score = sumScores(regions.map((r) => changed.get(r.id) ?? r));
     if (score[0] > base[0] || score[1] > base[1]) continue;
@@ -386,11 +444,15 @@ export function pickEdit(tree, request, {
   return { status: 'ok', edit: found.edit, writes: found.edit.writes, ...expectsOf(tree, found.edit.writes), base, score: found.score, regions };
 }
 
-/** FR-10.5: the lever read back on the real page went the asked way. */
+/** FR-10.5: the lever of every changed shape, read back on the real page, went the asked way. */
 export function wentRightWay(edit, goal, before, after) {
-  if (edit.kind === 'line-up') return edit.measure(after) <= 0.5;
-  const d = edit.measure(after) - edit.measure(before);
-  return (LESS.has(goal) ? -d : d) > (edit.kind === 'fill' ? 0.01 : 0.5);
+  return (edit.parts ?? [edit]).every((part) => {
+    if (part.kind === 'line-up') return part.measure(after) <= 0.5;
+    return (part.measures ?? [part.measure]).every((measure) => {
+      const d = measure(after) - measure(before);
+      return (LESS.has(goal) ? -d : d) > (part.kind === 'fill' ? 0.01 : 0.5);
+    });
+  });
 }
 
 // --------------------------------------------------------------- the result text
@@ -399,22 +461,48 @@ const cut = (text) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1)}â
 const short = (name) => (String(name).length > 60 ? `${String(name).slice(0, 59)}â€¦` : String(name));
 const shown = (v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 
+const NOT_CHANGED = {
+  'in-layout': 'placed by auto layout', protected: 'hidden, locked or linked', 'nothing-fits': 'no value fits', time: 'time limit', gone: 'not found',
+};
+
+const oneEdit = (edit) => (edit.kind === 'line-up'
+  ? `lined up ${edit.others ? `${edit.others + 1} shapes` : 'the shape'}, ${edit.label} to "${short(edit.name)}"`
+  : `${edit.label} of "${short(edit.name)}"${edit.others ? ` and ${edit.others} more` : ''}, ${shown(edit.old)} to ${shown(edit.value)}`);
+
+/** Several shapes: the values are said only when they are the same for all. */
+function whatOf(edit) {
+  const same = (edit.parts ?? []).every((p) => p.label === edit.label && p.old === edit.old && p.value === edit.value);
+  return same ? oneEdit(edit) : `changed "${short(edit.name)}" and ${edit.others} more`;
+}
+
+const NOTHING = {
+  'not-better': 'Nothing changed: in Penpot the edit added a layout error or a warning, so it was taken back.',
+  changed: 'Nothing was changed. The design changed while the edit was worked out.',
+  protected: 'Nothing changed: the shape is hidden, locked, in a component or linked to a token or the library.',
+  page: 'Nothing changed: the open page is not the one the edit was worked out for.',
+  'layout-stale': 'Nothing changed: Penpot had not finished the layout. Try again.',
+};
+
 /** FR-10.6: a status and what changed, at most 500 characters, no shape list. */
 export function goalResultText(result) {
-  const { status, why, goal, amount, change: edit } = result;
+  const { status, why, goal, amount, change: edit, skipped = [] } = result;
+  const missed = skipped.length
+    ? ` Not changed: ${skipped.map((s) => `"${short(s.name)}" (${NOT_CHANGED[s.why] ?? s.why})`).join(', ')}.`
+    : '';
   if (status === 'applied' || status === 'kept') {
-    const what = edit.kind === 'line-up'
-      ? `lined up ${edit.others ? `${edit.others + 1} shapes` : 'the shape'}, ${edit.label} to "${short(edit.name)}"`
-      : `${edit.label} of "${short(edit.name)}"${edit.others ? ` and ${edit.others} more` : ''}, ${shown(edit.old)} to ${shown(edit.value)}`;
     const also = edit.also ? ` Also ${edit.also} alike.` : '';
-    if (status === 'kept') return cut(`Changed, but not checked: ${what}. You changed the page meanwhile, so nothing was taken back.`);
-    return cut(`Done: ${what}.${also}`);
+    if (why === 'user-changed') return cut(`Changed, but not checked: ${whatOf(edit)}. You changed the page meanwhile, so nothing was taken back.${missed}`);
+    if (why === 'gone') return cut(`Changed, but not checked: ${whatOf(edit)}. The undo step was already closed, so nothing was taken back.${missed}`);
+    if (result.unchecked) return cut(`Changed, but not checked: ${whatOf(edit)}.${also}${missed}`);
+    return cut(`Done: ${whatOf(edit)}.${also}${missed}`);
   }
   if (status === 'stopped') return 'Stopped. Nothing was changed.';
   if (status === 'busy') return 'Nothing changed: another fix is running.';
+  if (status === 'failed') {
+    return result.outcomeUnknown
+      ? 'It is not known whether anything was changed: Penpot did not answer in time.'
+      : 'Nothing changed: the edit could not be made.';
+  }
   if (why === 'in-layout') return cut(`Nothing changed: "${short(result.name)}" is placed by auto layout. Call adjust on its container "${short(result.container)}".`);
-  if (why === 'protected') return 'Nothing changed: the shape is hidden, locked, in a component or linked to a token or the library.';
-  if (why === 'not-better') return 'Nothing changed: in Penpot the edit added a layout error or a warning, so it was taken back.';
-  if (why === 'changed') return 'Nothing was changed. The design changed while the edit was worked out.';
-  return cut(`Nothing changed: no value of this design fits ${goal} (${amount}) here without a new layout error or warning.`);
+  return NOTHING[why] ?? cut(`Nothing changed: no value of this design fits ${goal} (${amount}) here without a new layout error or warning.`);
 }

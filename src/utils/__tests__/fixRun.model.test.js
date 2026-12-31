@@ -62,12 +62,15 @@ function makeWorld(r) {
   configurePlanWrite({ begin: beginSession, end: endSession, busy: openSessionCount, open: hasSession })
   const board = fake.penpot.createBoard()
   Object.assign(fake.record(board.id), { x: 0, y: 0, width: 400, height: 400 })
+  // a layout board with absolute children: Penpot's layout may move any of them
+  fake.record(board.id).flex = {}
   const ids = new Map()
   const off = r() < 0.15 ? [] : IDS.filter(() => r() < 0.7)
   IDS.forEach((name, i) => {
     const s = fake.penpot.createRectangle()
     Object.assign(fake.record(s.id), { x: off.includes(name) ? GOOD + 3 : GOOD, y: 10 + i * 60, width: 100, height: 40 })
     board.appendChild(s)
+    fake.record(s.id).layoutChild = { absolute: true }
     ids.set(name, s.id)
   })
   fake.record(ids.get('s5')).tokens = { x: 'a' }
@@ -79,7 +82,9 @@ async function walk(seed, reached) {
   const r = rng(seed)
   const { fake, board, ids } = makeWorld(r)
   const rec = (name) => fake.record(ids.get(name))
-  const xy = () => Object.fromEntries(IDS.map((n) => [n, [rec(n).x, rec(n).y]]))
+  // as the shape is seen from the board: a board that the user moves takes its shapes with it
+  const relative = (name) => [rec(name).x - fake.record(board).x, rec(name).y - fake.record(board).y]
+  const places = () => Object.fromEntries(IDS.map((n) => [n, relative(n)]))
   const kind = r() < 0.6 ? 'fix' : 'goal'
   const stopChance = pick(r, [0, 0, 0.15, 0.4])
   const layoutChance = pick(r, [0, 0.5, 1])
@@ -95,14 +100,12 @@ async function walk(seed, reached) {
   // fixRun catches what a message throws, so a broken invariant is noted and asserted at the end
   const broken = []
   const hold = (ok, what) => { if (!ok) broken.push(what) }
-  const kept = { s3: null, s5: null }
-  kept.s3 = xy().s3
-  kept.s5 = xy().s5
+  const kept = { s3: relative('s3'), s5: relative('s5') }
 
   fake.penpot.waitForLayoutUpdate = async () => {
     if (!writing || r() >= layoutChance) return
-    // Penpot moves something the copy does not model: a shape the plan did not write
-    const free = ['s0', 's1', 's2'].filter((n) => !written.some((w) => w.id === ids.get(n)) && !userSet.has(n))
+    // Penpot moves something the copy does not model, written by the plan or not
+    const free = ['s0', 's1', 's2'].filter((n) => !userSet.has(n))
     if (free.length) rec(pick(r, free)).x = GOOD + 7
   }
 
@@ -110,7 +113,7 @@ async function walk(seed, reached) {
     if (type === T.PLAN_WRITE) {
       const now = payload.expects.map((e) => fake.record(e.id))
       const stale = payload.expects.some((e, i) => now[i].x !== e.x || now[i].y !== e.y)
-      before = xy()
+      before = places()
       written = payload.writes
       writing = true
       const reply = await dispatchClientQuery(type, payload)
@@ -152,9 +155,11 @@ async function walk(seed, reached) {
 
   const userEdits = () => {
     const name = pick(r, ['s0', 's1', 's2', 's4', 'board'])
-    const target = name === 'board' ? fake.record(board) : rec(name)
-    target.y += 7
-    if (written && name !== 'board') userSet.set(name, target.y)
+    if (name === 'board') [fake.record(board), ...IDS.map(rec)].forEach((shape) => { shape.y += 7 })
+    else {
+      rec(name).y += 7
+      if (written) userSet.set(name, relative(name)[1])
+    }
   }
 
   for (let step = 0; step < STEPS && !result; step += 1) {
@@ -175,10 +180,10 @@ async function walk(seed, reached) {
   expect(fake.history.open, `${at}: open block`).toBe(0)
   expect(fake.history.begun, `${at}: one block`).toBeLessThanOrEqual(1)
   // inv_protected
-  expect(xy().s5, `${at}: token shape moved`).toEqual(kept.s5)
-  if (kind === 'fix') expect(xy().s3, `${at}: ignored shape moved`).toEqual(kept.s3)
+  expect(relative('s5'), `${at}: token shape moved`).toEqual(kept.s5)
+  if (kind === 'fix') expect(relative('s3'), `${at}: ignored shape moved`).toEqual(kept.s3)
   // inv_mine
-  for (const [name, y] of userSet) expect(rec(name).y, `${at}: the user's change of ${name}`).toBe(y)
+  for (const [name, y] of userSet) expect(relative(name)[1], `${at}: the user's change of ${name}`).toBe(y)
   // inv_bounded and inv_better, on the plan
   expect(result.steps.length, `${at}: steps`).toBeLessThanOrEqual(2)
   if (kind === 'fix' && result.steps.length) {
@@ -198,7 +203,8 @@ async function walk(seed, reached) {
       const name = IDS.find((n) => ids.get(n) === w.id)
       // a change the user made after the block was closed
       if (userSet.has(name)) continue
-      expect([rec(name).x, rec(name).y], `${at}: put back`).toEqual(before[name])
+      // only what the plan wrote is put back
+      for (const [i, key] of ['parentX', 'parentY'].entries()) if (w[key] !== undefined) expect(relative(name)[i], `${at}: put back`).toBe(before[name][i])
     }
   }
 

@@ -444,8 +444,10 @@ Also an estimate:
 - **The copy is not Penpot.** It does not model auto layout, text that wraps again, or constraints. FR-9.6 checks the real page, and S-7 measures how often the two differ.
 - **The copy models the simplest flex only** (as built): one line that does not wrap, children packed at the start, no margins, no fill sizes. A gap or padding fix in another layout does not improve the copy and is left to the agent.
 - **A change that is put back leaves an undo step** that changes nothing.
-- **Changes of the user that are not noticed or not apart.** A change to a shape that the plan does not write (nor its parent), made between the reading and the writing, is not noticed. The undo block is open between the write and the check, so an edit by the user in that moment joins the same step. A resize by hand during the wait for layout, of a shape that was just written, is not told apart from what the layout did.
-- **A shape with a token is left alone whole**, and so are a component's root and turned shapes.
+- **Changes of the user that are not noticed or not apart.** A change to a shape that the plan does not write (nor its parent), made between the reading and the writing, is not noticed. The undo block is open between the write and the check, so an edit by the user in that moment joins the same step. A resize by hand during the wait for layout, of a shape that was just written, is not told apart from what the layout did; the same holds for a move by hand where a layout can move that shape (it is in a flex or grid board or in a group, or a board above it was resized).
+- **A shape with a token is left alone whole**, and so are a component's root and turned shapes. Also left alone: a shape inside a locked or hidden parent, a radius where the four corners differ, and a resize of a shape whose size is fill or fit-content.
+- **A check that cannot judge keeps the write** and says that it was not checked: the second reading fails, is of another page, or Penpot had not finished the layout. Nothing is planned from such a first reading. A write that Penpot does not answer in time is reported as of unknown outcome.
+- **An edit by goal for several shapes** changes each by its own value and names those it could not change. A shape alike is changed only when it starts from the same value and the new value takes it the asked way too.
 - **Tidy is not the same as good.** The linter measures order, not taste. A fix can remove something that was meant. The user can ignore a finding or undo, and NFR-3 decides.
 - **Taking the best fix each time can get stuck** with a few warnings left (§2.4). Those go to the agent.
 - **No decision model has been tried on edits.** If S-6 fails, phase 6 is not built. FR-9 and FR-10 do not depend on it.
@@ -877,7 +879,7 @@ A quick reopening is faster in the build before because the browser's own cache 
 
 **Not run:** the build on its public address, another browser or computer, a full disk, two tabs at once, a handoff or Stop in a real chat, and the retry after a failed download. The unit tests cover a full disk, the lock between tabs, the handoff, Stop and the retry, with made-up browser parts.
 
-**Phase 5, engine, in Penpot.** Not yet run; the numbers are open. Free, no model, e2e build, with the trial steps `panel-copy`, `panel-fix` and `panel-adjust`. Plugin size: 358.4 KB of 400 KB in the production build, 386.6 KB of 440 KB in the test build.
+**Phase 5, engine, in Penpot.** Not yet run; the numbers are open. Free, no model, e2e build, with the trial steps `panel-copy`, `panel-fix` and `panel-adjust`. Plugin size: 359.7 KB of 400 KB in the production build, 388.0 KB of 440 KB in the test build.
 
 | Check | Pass | Result |
 |---|---|---|
@@ -887,8 +889,10 @@ A quick reopening is faster in the build before because the browser's own cache 
 | `panel-fix` with `forceWorse` | `unchanged`, the page as before; whether Penpot shows an empty step | open |
 | `panel-fix` with `forceWorse` and `holdMs`, a written shape moved by hand meanwhile | `kept`, the move by hand is still there | open |
 | A shape moved between the reading and the writing | Nothing written the first time, then a new plan | open |
-| A locked shape and a component copy among the findings | Neither is written; the others are | open |
+| A fix in a card that its board's layout moves (gap change and a move inside the card) | The page ends as the copy said; `forceWorse` puts it back | open |
+| A resize of a fill and of a fit-content child; a radius with four different corners | Not written | open |
+| A locked shape, a shape in a locked board and a component copy among the findings | Neither is written; the others are | open |
 | `panel-adjust`, the 7 goals on a flex card, a row of 3 texts and a text | Right way, a value of the design, one undo | open |
 | Panel reloaded during `holdMs` | 8 s later the undo block is closed | open |
-| Plugin reads: padding and gap of a flex, `fontWeight` as text, `borderRadius` 0, a layer that is hidden | What is written compares equal when read back | open |
+| Plugin reads: padding and gap of a flex, `fontWeight` as text, `borderRadius` 0, a layer that is hidden, `parentX` and `boardX` in a board and in a group, `horizontalSizing` of a layout child | What is written compares equal when read back | open |
 | Does `penpot.currentFile.revn` rise after a hand edit before the save? | Recorded | open |

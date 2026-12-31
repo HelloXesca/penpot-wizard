@@ -1,9 +1,9 @@
 // SRS-34 FR-10: edits by goal.
 import { describe, it, expect } from 'vitest'
-import { findNode, rect, solid } from '../../plugin/__tests__/beautyFixtures'
+import { board, findNode, rect, solid, text } from '../../plugin/__tests__/beautyFixtures'
 import { applyWrites } from '../fixCopy'
 import { AMOUNTS, GOALS, designValues, goalResultText, pickEdit, possibleEdits, wentRightWay } from '../goalEdits'
-import { goalScreen, mapTree, scr } from './fixFixtures'
+import { flex, goalScreen, mapTree, scr } from './fixFixtures'
 
 const CASES = {
   'more-space': ['card1'],
@@ -150,5 +150,44 @@ describe('SRS-34 AC-23 the goals', () => {
       expect(said.length).toBeLessThanOrEqual(500)
       expect(said.startsWith('Nothing')).toBe(true)
     }
+  })
+})
+
+describe('SRS-34 AC-23 shapes alike and several shapes', () => {
+  const twins = (gapB) => {
+    const card = (id, y, gap) => board(id, 20, y, 200, 100, [rect(`${id}a`, 30, y + 10, 100, 20), rect(`${id}b`, 30, y + 30 + gap, 100, 20)], flex({ rowGap: gap }))
+    const holder = (id, y, gap) => board(`w${id}`, 20, y, 200, 100, [card(id, y, gap)])
+    return scr([holder('k1', 20, 12), holder('k2', 140, gapB), board('k3', 20, 300, 200, 200, [rect('m', 30, 310, 100, 20)], flex({ rowGap: 24 })), board('k4', 20, 520, 200, 200, [rect('n', 30, 530, 100, 20)], flex({ rowGap: 16 }))])
+  }
+
+  it('SRS-34 AC-23: a twin with another old value is left alone', () => {
+    const got = pick(twins(24), { shapeIds: ['k1'], goal: 'more-space', alike: true })
+    expect(got.status).toBe('ok')
+    expect(got.writes.map((w) => w.id)).not.toContain('k2')
+    expect(pick(twins(12), { shapeIds: ['k1'], goal: 'more-space', alike: true }).writes.map((w) => w.id)).toContain('k2')
+  })
+
+  it('SRS-34 AC-23: a twin that would get weaker on its own background is left alone', () => {
+    const card = (id, y, back) => board(id, 20, y, 200, 60, [text(`${id}t`, 30, y + 10, 100, 20, { fills: [solid('#777777')] })], { fills: [solid(back)] })
+    const tree = scr([card('k1', 20, '#ffffff'), card('k2', 140, '#000000'), text('ink', 20, 300, 100, 20, { fontSize: 30, fills: [solid('#444444')] })])
+    const got = pick(tree, { shapeIds: ['k1t'], goal: 'stronger', alike: true })
+    expect(got.status).toBe('ok')
+    expect(got.writes.map((w) => w.id)).toEqual(['k1t'])
+  })
+
+  it('SRS-34 AC-23: several shapes are all changed, and one that cannot be is named', () => {
+    const tree = goalScreen()
+    findNode(tree, 'body2').component = true
+    const got = pick(tree, { shapeIds: ['sub1', 'body2', 'title3'], goal: 'bigger' })
+    expect(got.status).toBe('ok')
+    expect(got.writes.map((w) => w.id).sort()).toEqual(['sub1', 'title3'])
+    expect(got.skipped).toEqual([{ name: 'body2', why: 'protected' }])
+    const after = applyWrites(tree, got.writes)
+    expect(wentRightWay(got.edit, 'bigger', tree, after)).toBe(true)
+    expect(wentRightWay(got.edit, 'bigger', tree, applyWrites(tree, got.writes.slice(0, 1)))).toBe(false)
+    const said = goalResultText({ status: 'applied', goal: 'bigger', amount: 'clearly', change: got.edit, skipped: got.skipped })
+    expect(said).toContain('and 1 more')
+    expect(said).toContain('Not changed: "body2"')
+    expect(said.length).toBeLessThanOrEqual(500)
   })
 })

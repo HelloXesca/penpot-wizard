@@ -4,17 +4,22 @@ import { findNode, page, board, rect, solid, text } from '../../plugin/__tests__
 import { searchResults } from '../../plugin/__tests__/srs17Fixtures'
 import { ClientQueryType as T } from '../../types/types'
 import { runLint } from '../beautyLintClient'
+import { createFakePenpot10 } from '../../plugin/api10/testing/fakePenpot10'
+import { dispatchClientQuery } from '../../plugin/dispatch'
+import { configurePlanWrite } from '../../plugin/planWrite'
+import { abandonAll, beginSession, configureUndoSession, endSession, hasSession, openSessionCount } from '../../plugin/script/undoSession'
+import { indexTree } from '../fixCopy'
 import { runAdjust, runFix, pluginWrites } from '../fixRun'
 import { goalResultText } from '../goalEdits'
 import { flex, goalScreen, scr } from './fixFixtures'
 
-const KEYS = { x: 'x', y: 'y', width: 'width', height: 'height', borderRadius: 'borderRadius', rowGap: 'rowGap', columnGap: 'columnGap', topPadding: 'paddingTop', rightPadding: 'paddingRight', bottomPadding: 'paddingBottom', leftPadding: 'paddingLeft' }
+const KEYS = { width: 'width', height: 'height', borderRadius: 'borderRadius', rowGap: 'rowGap', columnGap: 'columnGap', topPadding: 'paddingTop', rightPadding: 'paddingRight', bottomPadding: 'paddingBottom', leftPadding: 'paddingLeft' }
 
 /**
  * A made-up plugin over one tree. `statuses`: what PLAN_WRITE answers in turn ('written' once they are used up).
  * `break`: changes the tree after a write, as Penpot's layout could. `settle`: what PLAN_SETTLE answers.
  */
-function world(start, { statuses = [], brk, settle, locked = [], onWrite, failSecondRead, truncated } = {}) {
+function world(start, { statuses = [], brk, settle, locked = [], onWrite, failSecondRead, truncated, readAs = () => ({}) } = {}) {
   const w = { tree: structuredClone(start), sent: [], reads: 0 }
   let before = null
   w.send = async (type, payload) => {
@@ -22,14 +27,20 @@ function world(start, { statuses = [], brk, settle, locked = [], onWrite, failSe
     if (type === T.LINT_DESIGN) {
       w.reads += 1
       if (failSecondRead && w.reads === 2) return { success: false, message: 'no' }
-      return { success: true, payload: { tree: structuredClone(w.tree), pageBackground: '#ffffff', libraryColours: [], layout: 'ok', scopeLabel: 'On this page', scope: { pageId: 'p1' }, truncated: !!truncated } }
+      return { success: true, payload: { tree: structuredClone(w.tree), pageBackground: '#ffffff', libraryColours: [], layout: 'ok', scopeLabel: 'On this page', scope: { pageId: 'p1' }, truncated: !!truncated, ...readAs(w.reads) } }
     }
     if (type === T.PLAN_WRITE) {
       const status = statuses.shift() ?? 'written'
       if (status !== 'written') return { success: true, payload: { status, locked, changed: [] } }
       before = structuredClone(w.tree)
-      for (const { id, fill, fontSize, fontWeight, growType, ...values } of payload.writes) {
+      for (const { id, fill, fontSize, fontWeight, growType, parentX, parentY, boardX, boardY, ...values } of payload.writes) {
         const node = findNode(w.tree, id)
+        const parent = indexTree(w.tree).get(id).parent
+        const origin = parent.isPage ? { x: 0, y: 0 } : parent
+        const x = parentX ?? boardX
+        const y = parentY ?? boardY
+        if (x !== undefined) shiftTree(node, 'x', origin.x + x - node.x)
+        if (y !== undefined) shiftTree(node, 'y', origin.y + y - node.y)
         for (const [k, v] of Object.entries(values)) node[KEYS[k]] = v
         if (fill) node.fills[0].color = fill
         if (fontSize) node.fontSize = Number(fontSize)
@@ -46,6 +57,11 @@ function world(start, { statuses = [], brk, settle, locked = [], onWrite, failSe
   }
   w.types = () => w.sent.map((s) => s.type)
   return w
+}
+
+const shiftTree = (node, key, d) => {
+  node[key] += d
+  for (const c of node.children ?? []) shiftTree(c, key, d)
 }
 
 const messy = () => scr([text('t', 20, 20, 100, 20, { fills: [solid('#777777')] }), rect('a', 24, 100, 100, 40), rect('b', 25, 200, 100, 40)])
@@ -235,5 +251,136 @@ describe('SRS-34 FR-10.5 a goal edit on the real page', () => {
     const made = pluginWrites(tree, { writes: [{ id: 't', w: 120 }], expects: [{ id: 't', x: 20, y: 20, w: 100, h: 20 }], near: [] })
     expect(made.writes).toEqual([{ id: 't', width: 120, height: 20, growType: 'fixed' }])
     expect(made.expects).toEqual([{ id: 't', x: 20, y: 20, width: 100, height: 20, growType: 'auto-width' }])
+  })
+})
+
+describe('SRS-34 AC-21 positions are written as seen from the parent', () => {
+  const cards = () => page([board('B', 100, 100, 400, 400, [
+    board('card1', 100, 100, 300, 40, [rect('a', 110, 110, 50, 20)]),
+    board('card2', 100, 144, 300, 40, [rect('b', 110, 154, 50, 20)]),
+  ], flex({ rowGap: 4 }))])
+
+  // the plan moves b 3 px inside its card, and the gap of 8 moves that card 4 px down on the copy
+  const plan = { writes: [{ id: 'B', gap: [8, 0] }, { id: 'b', y: 161 }], expects: [{ id: 'B', x: 100, y: 100, w: 400, h: 400, gap: [4, 0] }, { id: 'b', x: 110, y: 154, w: 50, h: 20 }], near: [] }
+
+  it('SRS-34 AC-21: the shift of the copy’s own layout is not written twice', () => {
+    const made = pluginWrites(cards(), plan)
+    expect(made.writes[1]).toEqual({ id: 'b', parentY: 13 })
+    expect(made.expects[1]).toEqual({ id: 'b', x: 110, y: 154, width: 50, height: 20, parentY: 10 })
+  })
+
+  it('SRS-34 AC-21: the page ends where the copy did when Penpot lays out after the write', async () => {
+    const fake = createFakePenpot10()
+    globalThis.penpot = fake.penpot
+    configureUndoSession({ refs: { setTimeout: () => 0, clearTimeout: () => {} }, getPenpot: () => fake.penpot })
+    configurePlanWrite({ begin: beginSession, end: endSession, busy: openSessionCount, open: hasSession })
+    const at = (s, values) => Object.assign(fake.record(s.id), values)
+    const holder = fake.penpot.createBoard()
+    at(holder, { x: 100, y: 100, width: 400, height: 400, flex: { rowGap: 4, columnGap: 0 } })
+    const [card, inner] = [fake.penpot.createBoard(), fake.penpot.createRectangle()]
+    at(card, { x: 100, y: 144, width: 300, height: 40 })
+    at(inner, { x: 110, y: 154, width: 50, height: 20 })
+    holder.appendChild(card)
+    card.appendChild(inner)
+    // Penpot's layout: the card follows the gap, with what is in it
+    fake.penpot.waitForLayoutUpdate = async () => {
+      const y = 140 + fake.record(holder.id).flex.rowGap
+      const d = y - card.y
+      at(card, { y })
+      at(inner, { y: inner.y + d })
+    }
+    const tree = page([board(holder.id, 100, 100, 400, 400, [
+      board('first', 100, 100, 300, 40),
+      board(card.id, 100, 144, 300, 40, [rect(inner.id, 110, 154, 50, 20)]),
+    ], flex({ rowGap: 4 }))])
+    const made = pluginWrites(tree, {
+      writes: [{ id: holder.id, gap: [8, 0] }, { id: inner.id, y: 161 }],
+      expects: [{ id: holder.id, x: 100, y: 100, w: 400, h: 400, gap: [4, 0] }, { id: inner.id, x: 110, y: 154, w: 50, h: 20 }],
+      near: [],
+    })
+    const message = { runId: 'r', pageId: fake.penpot.currentPage.id, shapeIds: [holder.id, inner.id], ...made, fromPanel: true }
+    expect((await dispatchClientQuery(T.PLAN_WRITE, message)).payload).toMatchObject({ status: 'written' })
+    expect(inner.y).toBe(161)
+    expect((await dispatchClientQuery(T.PLAN_SETTLE, { runId: 'r', keep: false, fromPanel: true })).payload.status).toBe('back')
+    expect([card.y, inner.y]).toEqual([144, 154])
+    abandonAll()
+    delete globalThis.penpot
+  })
+
+  it('SRS-34 AC-21: a child of a group is written as seen from the board', () => {
+    const tree = page([board('S', 100, 100, 400, 400, [{ ...rect('g', 120, 120, 80, 20), type: 'group', children: [rect('c', 120, 120, 40, 20), rect('d', 160, 120, 40, 20)] }])])
+    const made = pluginWrites(tree, { writes: [{ id: 'd', x: 170 }], expects: [{ id: 'd', x: 160, y: 120, w: 40, h: 20 }], near: [] })
+    expect(made.writes).toEqual([{ id: 'd', boardX: 70 }])
+    expect(made.expects[0]).toMatchObject({ boardX: 60 })
+  })
+})
+
+describe('SRS-34 AC-21 a check that cannot judge', () => {
+  const worse = (tree) => { tree.children[0].children.push(rect('lid', 0, 0, 400, 60)) }
+
+  it('SRS-34 AC-21: another page or an unfinished layout at the check keeps the write as not checked', async () => {
+    for (const second of [{ scope: { pageId: 'p2' } }, { layout: 'timeout' }]) {
+      const w = world(messy(), { brk: worse, readAs: (n) => (n === 2 ? second : {}) })
+      expect(await run(w), JSON.stringify(second)).toMatchObject({ status: 'applied', unchecked: true })
+      expect(settles(w)).toEqual([true])
+    }
+  })
+
+  it('SRS-34 AC-21: nothing is planned from an unfinished layout', async () => {
+    const w = world(messy(), { readAs: () => ({ layout: 'timeout' }) })
+    expect(await run(w)).toMatchObject({ status: 'unchanged', why: 'layout-stale' })
+    expect(w.types()).toEqual([T.LINT_DESIGN])
+  })
+
+  it('SRS-34 AC-21: refused, then another page is read: nothing more is written', async () => {
+    const w = world(messy(), { statuses: ['refused'], readAs: (n) => (n === 2 ? { scope: { pageId: 'p2' } } : {}) })
+    expect(await run(w)).toMatchObject({ status: 'unchanged', why: 'page' })
+    expect(w.types().filter((t) => t === T.PLAN_WRITE)).toHaveLength(1)
+  })
+
+  it('SRS-34 AC-21: refused only for locks says so', async () => {
+    const twice = world(messy(), { statuses: ['refused', 'refused'], locked: ['t'] })
+    expect(await run(twice)).toMatchObject({ status: 'unchanged', why: 'protected' })
+    const all = world(messy(), { statuses: ['refused'], locked: ['t', 'a', 'b'] })
+    expect(await run(all)).toMatchObject({ status: 'unchanged', why: 'protected' })
+  })
+
+  it('SRS-34 AC-21: a first reading that fails gives failed', async () => {
+    const result = await runFix({}, { send: async () => ({ success: false, message: 'no' }) })
+    expect(result).toMatchObject({ status: 'failed' })
+    expect(result.outcomeUnknown).toBeUndefined()
+  })
+
+  it('SRS-34 AC-21: a write that was not answered in time says that its outcome is not known', async () => {
+    const w = world(goalScreen())
+    const send = async (type, payload) => (type === T.PLAN_WRITE ? { success: false, payload: { error: 'timeout', outcomeUnknown: true } } : w.send(type, payload))
+    const result = await runAdjust({ shapeIds: ['sub1'], goal: 'bigger' }, { send })
+    expect(result).toMatchObject({ status: 'failed', outcomeUnknown: true })
+    expect(settles(w)).toEqual([true])
+    expect(goalResultText(result)).toMatch(/not known/)
+  })
+
+  it('SRS-34 FR-10.6: the text of a result says only what is known', () => {
+    const change = { kind: 'fs', label: 'the font size', name: 'T', old: 14, value: 16, others: 0 }
+    const say = (extra) => goalResultText({ goal: 'bigger', amount: 'clearly', change, ...extra })
+    expect(say({ status: 'applied', unchecked: true })).toMatch(/^Changed, but not checked:/)
+    expect(say({ status: 'kept', why: 'gone' })).not.toMatch(/you changed/i)
+    expect(say({ status: 'failed' })).toMatch(/could not/)
+    expect(say({ status: 'failed' })).not.toMatch(/no value/)
+    expect(say({ status: 'unchanged', why: 'page' })).toMatch(/page/)
+    expect(say({ status: 'unchanged', why: 'layout-stale' })).toMatch(/layout/)
+  })
+})
+
+describe('SRS-34 FR-10.1 several shapes', () => {
+  it('SRS-34 AC-23: every shape asked for is changed, and each is checked on the real page', async () => {
+    const w = world(goalScreen())
+    const result = await runAdjust({ shapeIds: ['sub1', 'body2'], goal: 'bigger' }, { send: w.send })
+    expect(result.status).toBe('applied')
+    expect(findNode(w.tree, 'sub1').fontSize).toBeGreaterThan(16)
+    expect(findNode(w.tree, 'body2').fontSize).toBeGreaterThan(14)
+    const half = world(goalScreen(), { brk: (tree) => { findNode(tree, 'body2').fontSize = 14 } })
+    expect(await runAdjust({ shapeIds: ['sub1', 'body2'], goal: 'bigger' }, { send: half.send })).toMatchObject({ status: 'unchanged', why: 'not-better' })
+    expect(half.tree).toEqual(goalScreen())
   })
 })

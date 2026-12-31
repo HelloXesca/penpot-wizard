@@ -12,12 +12,18 @@ export function configurePlanWrite(next) {
   kept = null;
 }
 
-// A write and an expectation are { id, and Penpot property names }: x, y, width, height (always both), fill (the first
+// A write and an expectation are { id, and Penpot property names }: parentX, parentY (boardX, boardY for a child of a
+// group, whose own origin moves with its children), x, y (expected only), width, height (always both), fill (the first
 // fill's colour), fontSize and fontWeight (strings), borderRadius, growType, and the gap and padding names of a flex or
 // grid layout. Numbers are numbers, strings are lower case: the panel builds them (src/utils/fixRun.js).
 const LAYOUT_KEY = /Gap|Padding/;
 const holder = (shape, k) => (LAYOUT_KEY.test(k) ? shape.flex || shape.grid : shape);
-const get = (shape, k) => (k === 'fill' ? shape.fills[0].fillColor : holder(shape, k)[k]);
+const WEIGHTS = { normal: '400', bold: '700' };
+const get = (shape, k) => {
+  if (k === 'fill') return shape.fills[0].fillColor;
+  const v = holder(shape, k)[k];
+  return k === 'fontWeight' ? WEIGHTS[v] ?? v : v;
+};
 const same = (now, want) => (typeof want === 'number' ? Math.abs(now - want) <= 0.5 : String(now).toLowerCase() === want);
 
 const matches = (shape, { id, ...values }) => shape && Object.entries(values).every(([k, v]) => same(get(shape, k), v));
@@ -37,9 +43,32 @@ const changedOf = (list) => list.filter((e) => !matches(at(e), e)).map(idOf);
 /** The keys of `like`, with the values `of` gives. */
 const keyed = (like, of) => Object.fromEntries(Object.keys(like).map((k) => [k, of(k)]));
 
-const isLocked = (w, shape = at(w)) => shape && (shape.blocked || shape.hidden || shape.isComponentInstance() ||
-  Object.keys(shape.tokens || 0)[0] || ((w.fontSize || w.fontWeight) && shape.typographyRefId) ||
-  (w.fill && shape.fills?.[0].fillColorRefId));
+const some = (shape, fn) => {
+  for (let s = shape; s; s = s.parent) if (fn(s)) return true;
+  return false;
+};
+const CORNERS = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'];
+// resize() turns a fill or fit-content size into a fixed one
+const sizesItself = (s) => s && /fill|auto/.test(s.horizontalSizing + s.verticalSizing);
+
+const isLocked = (w, shape = at(w)) => shape && (some(shape, (s) => s.blocked || s.hidden) ||
+  shape.isComponentInstance() || Object.keys(shape.tokens || 0)[0] ||
+  ((w.fontSize || w.fontWeight) && shape.typographyRefId) || (w.fill && shape.fills?.[0].fillColorRefId) ||
+  (w.borderRadius !== undefined && new Set(CORNERS.map((c) => shape[`borderRadius${c}`])).size > 1) ||
+  (w.width && (sizesItself(shape.layoutChild) || sizesItself(shape.flex || shape.grid))));
+
+/**
+ * What the put-back must find: the written styles, and the box as Penpot shows it after the wait, seen from the parent,
+ * so a parent that moves takes nothing with it. A written position is kept as written where no layout can have moved the
+ * shape, so that a change of the user during the wait is seen.
+ */
+function leftBy({ id, width, height, ...own }, writes) {
+  const shape = at({ id });
+  const from = shape.parent?.type === 'group' ? 'board' : 'parent';
+  const moved = some(shape.parent, (p) => p.flex || p.grid || p.type === 'group' || writes.some((w) => w.width && w.id === p.id));
+  const keys = [`${from}X`, `${from}Y`, 'width', 'height', ...Object.keys(own)];
+  return { id, ...Object.fromEntries(keys.map((k) => [k, k in own && !(moved && /[XY]$/.test(k)) ? own[k] : get(shape, k)])) };
+}
 
 /** Writes the old values, only of the keys the write names. */
 const putBack = (writes, expects) => writes.forEach((w, i) => {
@@ -62,15 +91,15 @@ async function planWrite({ runId, writes, expects }) {
   try {
     // no compare per shape: a write of a parent moves its children, which would now look changed
     writes.forEach((w) => write(at(w), w));
-    // x, y and the size belong to the layout: the panel checks them on the real page (FR-9.6)
-    if (!writes.every(({ x, y, width, height, ...rest }) => matches(at(rest), rest))) throw 0;
+    // the position and the size belong to the layout: the panel checks them on the real page (FR-9.6)
+    if (!writes.every(({ parentX, parentY, boardX, boardY, width, height, ...rest }) => matches(at(rest), rest))) throw 0;
     await waitForLayout(1000);
-    // what Penpot shows now, but the written position and styles, so an edit made during the wait is seen
-    const after = writes.map(({ width, height, ...own }, i) => keyed(expects[i], (k) => own[k] ?? (at(own) && get(at(own), k))));
+    const after = writes.map((w) => leftBy(w, writes));
     kept = { runId, pageId: pp().currentPage.id, writes, expects, after };
     return reply('written', { changedShapeIds: writes.map(idOf) });
   } catch {
     putBack(writes, expects);
+    await waitForLayout(1000);
     deps.end({ runId });
     return reply('failed');
   }

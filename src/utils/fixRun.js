@@ -4,7 +4,7 @@ import { DEFAULT_RULE_IDS, neededFields } from '../plugin/beautyLint';
 import { cleanName } from '../plugin/beautyRules/shared';
 import { ClientQueryType } from '../types/types';
 import { sendMessageToPlugin } from './pluginUtils';
-import { better, indexTree, scoreOf } from './fixCopy';
+import { applyWrites, better, indexTree, scoreOf } from './fixCopy';
 import { planFixes } from './fixPlan';
 import { pickEdit, wentRightWay } from './goalEdits';
 
@@ -34,16 +34,40 @@ function penpotValues(values) {
 }
 
 /**
+ * What a position is seen from: the parent, or the board for a child of a group, whose own origin moves with its
+ * children. The page is at 0, 0.
+ */
+function originOf(idx, id) {
+  let { parent } = idx.get(id);
+  const from = parent?.type === 'group' ? 'board' : 'parent';
+  while (parent?.type === 'group') parent = idx.get(parent.id).parent;
+  return { from, x: parent && !parent.isPage ? parent.x : 0, y: parent && !parent.isPage ? parent.y : 0 };
+}
+
+const round = (v) => Math.round(v * 100) / 100;
+
+/**
  * The writes and what they expect to find: `expects` holds the old values of the writes, in order, then the boxes of
- * the parents. A resize names both sides; a text that is resized also stops growing on its own, and gets that back.
+ * the parents. A position goes as seen from the parent, taken from the copy with every write made, so a shift that
+ * Penpot's own layout will make again is not written. A resize names both sides; a text that is resized also stops
+ * growing on its own, and gets that back.
  */
 export function pluginWrites(tree, { writes, expects, near }) {
   const idx = indexTree(tree);
+  const end = indexTree(applyWrites(tree, writes));
   const out = writes.map((w, i) => {
     const { node } = idx.get(w.id);
     const sized = w.w !== undefined || w.h !== undefined;
     const write = penpotValues(sized ? { ...w, w: w.w ?? node.width, h: w.h ?? node.height } : w);
     const expect = penpotValues(expects[i]);
+    const [was, will] = [originOf(idx, w.id), originOf(end, w.id)];
+    for (const axis of ['x', 'y']) {
+      if (w[axis] === undefined) continue;
+      const key = `${was.from}${axis.toUpperCase()}`;
+      delete write[axis];
+      write[key] = round(w[axis] - will[axis]);
+      expect[key] = round(node[axis] - was[axis]);
+    }
     if (sized && node.type === 'text' && node.growType) {
       write.growType = 'fixed';
       expect.growType = node.growType;
@@ -79,7 +103,8 @@ function report(plan, judged, putBack) {
 /**
  * @param read  () => the LINT_DESIGN payload of what is asked
  * @param plan  (page, { locked }) => { writes, expects, near, base, score, found, issues, left, steps, judge(after), why? }
- * @returns the result of FR-9.7; `status`: applied, unchanged, kept, stopped, failed, busy
+ * @returns the result of FR-9.7; `status`: applied, unchanged, kept, stopped, failed, busy. `unchecked`: the write stays
+ *   but the real page could not be judged; `outcomeUnknown`: the write was not answered, it may have been made
  */
 export async function runPlannedWrite({ read, plan, send = sendMessageToPlugin, signal, now = () => performance.now(), runId = `plan-${Date.now()}-${(runs += 1)}`, fromPanel = false }) {
   const edit = { readMs: 0, planMs: 0, writeMs: 0, checkMs: 0, findingsFixed: 0, findingsLeft: 0, doneBy: 'code' };
@@ -96,8 +121,16 @@ export async function runPlannedWrite({ read, plan, send = sendMessageToPlugin, 
   let planned = null;
   let page = null;
 
-  const result = (status, { why, unchecked, judged = null, putBack = false } = {}) => {
-    const out = { status, ...(why ? { why } : {}), ...(unchecked ? { unchecked: true } : {}), steps: [], left: [], layout: { errors: [], warnings: 0 }, edit };
+  // a reading of another page, or one that Penpot had not finished to lay out, is nothing to judge by
+  const isStale = (p) => p.layout !== undefined && p.layout !== 'ok';
+  let pageId;
+  let onlyLocks = false;
+
+  const result = (status, { why, unchecked, outcomeUnknown, judged = null, putBack = false } = {}) => {
+    const out = {
+      status, ...(why ? { why } : {}), ...(unchecked ? { unchecked: true } : {}), ...(outcomeUnknown ? { outcomeUnknown: true } : {}),
+      steps: [], left: [], layout: { errors: [], warnings: 0 }, edit,
+    };
     if (!planned) return out;
     const said = report(planned, judged, putBack);
     const idx = indexTree(page.tree);
@@ -119,12 +152,21 @@ export async function runPlannedWrite({ read, plan, send = sendMessageToPlugin, 
 
   for (let attempt = 0; ; attempt += 1) {
     if (stopped()) return result('stopped');
-    page = await timed('readMs', read);
+    let next;
+    try {
+      next = await timed('readMs', read);
+    } catch {
+      return result('failed');
+    }
     if (stopped()) return result('stopped');
+    if (attempt && next.scope?.pageId !== pageId) return result('unchanged', { why: 'page' });
+    if (isStale(next)) return result('unchanged', { why: 'layout-stale' });
+    page = next;
+    pageId = page.scope?.pageId;
     // a part of the page cannot be compared with the page after the write
     if (page.truncated) return result('unchanged', { why: 'too-large' });
     planned = await timed('planMs', () => plan(page, { locked }));
-    if (!planned.writes.length) return result('unchanged', { why: planned.why ?? 'nothing-helps' });
+    if (!planned.writes.length) return result('unchanged', { why: onlyLocks ? 'protected' : planned.why ?? 'nothing-helps' });
     if (planned.writes.length > MAX_WRITES) return result('unchanged', { why: 'too-large' });
     if (stopped()) return result('stopped');
 
@@ -132,18 +174,22 @@ export async function runPlannedWrite({ read, plan, send = sendMessageToPlugin, 
     let reply;
     try {
       reply = await timed('writeMs', () => send(ClientQueryType.PLAN_WRITE, {
-        runId, pageId: page.scope?.pageId, shapeIds: message.writes.map((w) => w.id), ...message, fromPanel,
+        runId, pageId, shapeIds: message.writes.map((w) => w.id), ...message, fromPanel,
       }));
     } catch {
+      reply = { payload: { outcomeUnknown: true } };
+    }
+    if (reply?.payload?.outcomeUnknown) {
       // it may have been written: close the block, the watchdog does it otherwise
       await send(ClientQueryType.PLAN_SETTLE, { runId, keep: true, fromPanel }).catch(() => {});
-      return result('failed');
+      return result('failed', { outcomeUnknown: true });
     }
     const status = reply?.payload?.status;
     if (status === 'refused') {
       for (const id of reply.payload.locked ?? []) locked.add(id);
+      onlyLocks = !reply.payload.changed?.length && !!reply.payload.locked?.length;
       if (attempt === 0) continue;
-      return result('unchanged', { why: 'changed' });
+      return result('unchanged', { why: onlyLocks ? 'protected' : 'changed' });
     }
     if (status === 'busy') return result('busy');
     if (status !== 'written') return reply?.payload?.pageGuard ? result('unchanged', { why: 'page' }) : result('failed');
@@ -157,9 +203,12 @@ export async function runPlannedWrite({ read, plan, send = sendMessageToPlugin, 
   const settled = await timed('checkMs', async () => {
     try {
       const after = await read();
-      judged = planned.judge(after);
-      // a part of the page would look better than it is
-      keep = !after.truncated && judged.helped;
+      if (after.scope?.pageId !== pageId || isStale(after)) unchecked = true;
+      else {
+        judged = planned.judge(after);
+        // a part of the page would look better than it is
+        keep = !after.truncated && judged.helped;
+      }
     } catch {
       unchecked = true;
     }
@@ -223,12 +272,12 @@ export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, r
       const picked = pickEdit(page.tree, { shapeIds, goal, amount, alike }, { lintOptions, skipKeys, locked, now, ...planOptions });
       const found = picked.regions.flatMap((r) => r.findings);
       const issues = picked.regions.flatMap((r) => r.issues);
-      const { edit: change, name, container } = picked;
+      const { edit: change, name, container, skipped } = picked;
       return {
         writes: picked.writes, expects: picked.expects, near: picked.near, why: picked.why, base: picked.base, score: picked.score,
         found, issues, left: found.map((f) => ({ ...f, why: 'not-tried' })),
         steps: change ? [{ rule: null, action: goal, writes: picked.writes }] : [],
-        extra: { goal, amount, ...(change ? { change } : { name, container }) },
+        extra: { goal, amount, ...(change ? { change } : { name, container }), ...(skipped?.length ? { skipped } : {}) },
         judge: judgeOf({ ...planOptions, lintOptions, skipKeys }, (score, after) =>
           score[0] <= picked.base[0] && score[1] <= picked.base[1] && wentRightWay(change, goal, page.tree, after.tree)),
       };

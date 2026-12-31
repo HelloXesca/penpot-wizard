@@ -29,7 +29,8 @@ const shape = (extra = {}, make = 'createRectangle') => {
 const read = (s, ...keys) => Object.fromEntries(keys.map((k) => [k, s[k]]))
 const box = (s) => ({ id: s.id, x: s.x, y: s.y, width: s.width, height: s.height })
 const rec = (s) => fake.record(s.id)
-const moveX = (s, x) => [{ id: s.id, x }, box(s)]
+/** A move as the panel sends it: seen from the parent (or from the board, for a child of a group). */
+const moveX = (s, x, key = 'parentX') => [{ id: s.id, [key]: x }, { ...box(s), [key]: s[key] }]
 /** pairs of [write, expect]; `near` entries are expectations without a write */
 const message = (pairs, near = [], over = {}) => ({
   runId: 'r1', pageId: fake.penpot.currentPage.id, shapeIds: pairs.map(([w]) => w.id), writes: pairs.map(([w]) => w),
@@ -130,7 +131,7 @@ describe('SRS-34 AC-21 the write of a plan', () => {
     for (const change of [(r) => { r.x = 200 }, (r) => { r.fills = [{ fillColor: '#123456' }] }]) {
       const a = shape()
       fake.penpot.waitForLayoutUpdate = async () => change(rec(a))
-      await write(message([[{ id: a.id, x: 40, fill: '#00ff00' }, { ...box(a), fill: '#ff0000' }]]))
+      await write(message([[{ id: a.id, parentX: 40, fill: '#00ff00' }, { ...box(a), parentX: 10, fill: '#ff0000' }]]))
       fake.penpot.waitForLayoutUpdate = async () => {}
       expect((await settle(false)).status).toBe('user')
     }
@@ -149,7 +150,7 @@ describe('SRS-34 AC-21 the write of a plan', () => {
   it('SRS-34 AC-21: a write that fails puts back what was written', async () => {
     const a = shape()
     const b = shape()
-    Object.defineProperty(rec(b), 'x', { get: () => 10, set: () => { throw new Error('no') }, enumerable: true })
+    Object.defineProperty(rec(b), 'x', { get: () => 10, set: () => { throw new Error('no') }, enumerable: true, configurable: true })
     expect((await write(message([moveX(a, 40), moveX(b, 40)]))).status).toBe('failed')
     expect(a.x).toBe(10)
     expect(fake.history).toMatchObject({ begun: 1, finished: 1, open: 0 })
@@ -212,5 +213,89 @@ describe('SRS-34 AC-21 the write of a plan', () => {
       await settle(true)
       expect(handleTurnChanges().payload.changedIds.includes(a.id)).toBe(!fromPanel)
     }
+  })
+
+  const inBoard = (boardExtra = {}, make = 'createBoard') => {
+    const holder = shape({ x: 100, y: 100, width: 300, height: 300, ...boardExtra }, make)
+    const s = shape({ x: 110, y: 120 })
+    holder.appendChild(s)
+    return [holder, s]
+  }
+
+  it('SRS-34 AC-21: a written shape that the layout moves does not look like a change of the user', async () => {
+    const [b, a] = inBoard({ flex: {} })
+    fake.penpot.waitForLayoutUpdate = async () => { rec(a).x += 8 }
+    await write(message([moveX(a, 40)]))
+    fake.penpot.waitForLayoutUpdate = async () => {}
+    expect((await settle(false)).status).toBe('back')
+    expect(a.x - b.x).toBe(10)
+  })
+
+  it('SRS-34 AC-21: a text whose box the layout changes after the wait is still put back', async () => {
+    const t = shape({ fontSize: '14', height: 20 }, 'createText')
+    fake.penpot.waitForLayoutUpdate = async () => { rec(t).height = 24 }
+    await write(message([[{ id: t.id, fontSize: '16' }, { ...box(t), fontSize: '14' }]]))
+    fake.penpot.waitForLayoutUpdate = async () => {}
+    expect((await settle(false)).status).toBe('back')
+    expect(t.fontSize).toBe('14')
+  })
+
+  it('SRS-34 AC-21: a board that moved after the write does not stop the put back of its child', async () => {
+    const [b, a] = inBoard()
+    await write(message([moveX(a, 40)]))
+    rec(b).x += 50
+    rec(a).x += 50
+    expect((await settle(false)).status).toBe('back')
+    expect(a.parentX).toBe(10)
+  })
+
+  it('SRS-34 AC-21: a child of a group is written and put back as seen from the board', async () => {
+    const [b] = inBoard()
+    const g = shape({ x: 120, y: 120 }, 'createBoard')
+    rec(g).type = 'group'
+    b.appendChild(g)
+    const a = shape({ x: 130, y: 120 })
+    g.appendChild(a)
+    await write(message([moveX(a, 40, 'boardX')]))
+    rec(g).x = 90 // a group follows its children
+    expect((await settle(false)).status).toBe('back')
+    expect(a.boardX).toBe(30)
+  })
+
+  it('SRS-34 AC-21: a failed write waits for the layout before the undo block ends', async () => {
+    const a = shape({ fontSize: '14' })
+    Object.defineProperty(rec(a), 'fontSize', { get: () => '14', set: () => {}, enumerable: true })
+    const open = []
+    fake.penpot.waitForLayoutUpdate = async () => { open.push(fake.history.open) }
+    expect((await write(message([[{ id: a.id, fontSize: '16' }, { ...box(a), fontSize: '14' }]]))).status).toBe('failed')
+    expect(open).toEqual([1])
+    expect(fake.history.open).toBe(0)
+  })
+
+  it('SRS-34 AC-21: a shape in a locked or hidden parent is not written', async () => {
+    for (const extra of [{ blocked: true }, { hidden: true }]) {
+      const [, inner] = inBoard(extra)
+      expect(await write(message([moveX(inner, 40)]))).toMatchObject({ status: 'refused', locked: [inner.id] })
+    }
+  })
+
+  it('SRS-34 AC-21: a shape whose four corners differ keeps them', async () => {
+    const a = shape({ borderRadiusTopLeft: 8, borderRadiusTopRight: 8, borderRadiusBottomRight: 0, borderRadiusBottomLeft: 0 })
+    const r = await write(message([[{ id: a.id, borderRadius: 4 }, { ...box(a), borderRadius: 0 }]]))
+    expect(r).toMatchObject({ status: 'refused', locked: [a.id] })
+  })
+
+  it('SRS-34 AC-21: a resize that would end a fill or fit-content size is refused', async () => {
+    const cases = [{ layoutChild: { horizontalSizing: 'fill' } }, { layoutChild: { verticalSizing: 'auto' } }, { flex: { horizontalSizing: 'auto' } }]
+    for (const extra of cases) {
+      const a = shape(extra, 'createBoard')
+      const r = await write(message([[{ id: a.id, width: 130, height: 40 }, box(a)]]))
+      expect(r, JSON.stringify(extra)).toMatchObject({ status: 'refused', locked: [a.id] })
+    }
+  })
+
+  it('SRS-34 AC-21: a weight read as bold is the 700 of the reading', async () => {
+    const t = shape({ fontWeight: 'bold' }, 'createText')
+    expect((await write(message([[{ id: t.id, fontWeight: '400' }, { ...box(t), fontWeight: '700' }]]))).status).toBe('written')
   })
 })

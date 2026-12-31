@@ -352,8 +352,9 @@ function trialSend({ forceWorse, holdMs }) {
 }
 
 /** A run's result without the names of the design. */
-const noNames = ({ steps, left, name, container, change, ...rest }) => ({
+const noNames = ({ steps, left, name, container, change, skipped, ...rest }) => ({
   ...rest,
+  ...(skipped ? { skipped: skipped.map((s) => s.why) } : {}),
   steps: steps.map((s) => ({ ...s, shapes: s.shapes.length })),
   left: left.map(({ rule, level, why }) => ({ rule, level, why })),
   ...(change ? { change: { kind: change.kind, old: change.old, value: change.value, writes: change.writes.length } } : {}),
