@@ -197,6 +197,7 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 - Waiting text is drawn before everything else the stream writes (tool call, tool result, tool error, error), not only before a tool call, and when the stream ends in any way.
 - A handler draws only into the message that was streaming when it started. When that message is dropped from outside (the cancel dialog), its waiting text is dropped with it.
 - Tested with fake timers (AC-6). Not tested: the time of a real draw and the speed in Penpot (NFR-2, AC-8), and that the chat still follows the end while an answer streams.
+- FR-4.7: each stored message is one memoised `MessageItem`. A reply with a search notice (SRS-23) is drawn again when the chat changes, but its text is not formatted again. Not tested: the time of a new message in Penpot (NFR-2, AC-8).
 - While an answer streams it is formatted in blocks (`src/utils/markdownBlocks.js`): finished blocks are kept as formatted and only the last one is formatted again. The finished message is formatted whole, as before. Until the answer ends, a link or a footnote whose definition is in another block shows as plain text. This is only to meet NFR-2 and can be removed on its own. Tested: `markdownBlocks.test.js`, `StreamingMessageView.blocks.test.jsx`. Its gain has not been measured in Penpot.
 
 ### FR-5: Drawing helpers for scripts
@@ -512,7 +513,7 @@ Test titles carry `SRS-34 AC-n`.
 | AC-4 | The page block has the limits, the cleaned names and the free place of FR-3; it is missing after 300 ms; it is not stored and not in the instructions | FR-3 | Unit tests |
 | AC-5 | In the runs of A after phase 1, the first tool call is not an inspection of the page | FR-3.7 | Runs in Penpot |
 | AC-6 | With fake timers: draws per interval, all text drawn at the end, after Stop, error and handoff, text before a tool call, no late draw | FR-4.1 to FR-4.6 | Unit tests. **Passes:** `streamUpdates.test.js`, `streamingMessageUtils.updates.test.js`, `streamUpdates.model.test.js` |
-| AC-7 | A new message in a chat of 120 formats one message | FR-4.7 | Component test |
+| AC-7 | A new message in a chat of 120 formats one message | FR-4.7 | Component test. **Passes:** `MessageHistory.memo.test.jsx` (also with a search notice in the chat), `MessageItem.test.jsx` |
 | AC-8 | NFR-2 is met | NFR-2 | T7 and T8 again |
 | AC-9 | `ui` gives the same shapes in both engines; positions, icon size, errors and the frozen object are tested; the sandbox security tests pass with `ui` | FR-5 | Unit and security tests |
 | AC-10 | Every built-in agent is within 60,000 characters | FR-6.2 | Unit test |

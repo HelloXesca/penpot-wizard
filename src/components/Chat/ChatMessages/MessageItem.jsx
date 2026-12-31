@@ -5,12 +5,15 @@ import AiReviewCard from './AiReviewCard'
 import AgentBadge from './AgentBadge/AgentBadge'
 import styles from './ChatMessages.module.css'
 import { selectionLabel, selectionTooltip } from '@/utils/selectionContext'
+import SearchNotices from '../ProjectSearch/SearchNotices'
 
 /**
  * One stored message of the history. SRS-34 FR-4.7: memoised, so a new message draws only itself and
  * the messages that did not change are not formatted again.
+ * `notice` is what this reply's searches missed (SRS-23 FR-5.2). It is a new object on every change of the
+ * chat, so a message with a notice is drawn again; its text is still not formatted again.
  */
-const MessageItem = memo(({ message }) => {
+const MessageItem = memo(({ message, notice }) => {
   // SRS-24 FR-10.1: a review that was asked for is in its message, one that ran by itself right after it
   const reviews = message.aiReviews ?? []
   const asked = reviews.filter((r) => !r.auto)
@@ -45,6 +48,7 @@ const MessageItem = memo(({ message }) => {
             message.content
           )}
         </div>
+        <SearchNotices notice={notice} />
         {/* SRS-12 FR-4.3: what was selected in Penpot when this message was sent */}
         {message.role === 'user' && message.selection?.shapes?.length > 0 && (
           <div
