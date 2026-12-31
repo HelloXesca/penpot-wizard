@@ -208,6 +208,35 @@ describe('SRS-26 the Reuse section', () => {
 })
 
 describe('SRS-26 the Reuse section with the keyboard', () => {
+  it('AC-11: Check again keeps the focus, also from "Not checked yet."', () => {
+    render()
+    $reuseSectionOpen.set(true)
+    act(() => store.$beautyLint.set({ status: 'idle', result: null, old: false, notice: null }))
+    const check = button(panel, 'Check again')
+    act(() => check.focus())
+    act(() => store.$beautyLint.set({ status: 'checking', result: null, old: false, notice: null }))
+    expect(document.activeElement).toBe(check)
+    setLint([])
+    expect(document.activeElement).toBe(check)
+  })
+
+  it('AC-11: Try again leaves the focus on Check again, not on the page body', async () => {
+    render()
+    $reuseSectionOpen.set(true)
+    setLint([], { reuse: comparison({ complete: false, notCompared: [{ name: 'Acme DS', why: WORDS.stale }] }) })
+    act(() => button(panel, 'Try again').focus())
+    click(button(panel, 'Try again'))
+    await settle()
+    expect(button(panel, 'Try again')).toBeUndefined()
+    expect(document.activeElement).toBe(button(panel, 'Check again'))
+  })
+
+  it('AC-10: the heading without a page name', () => {
+    render()
+    act(() => store.$beautyLint.set({ status: 'idle', result: null, old: false, notice: null }))
+    expect(heading().textContent).toBe('Reuse on the open page')
+  })
+
   it('AC-11 (FR-4.8): the section opens and closes with the keyboard; it is open at first only with Warnings', () => {
     render()
     setLint([])

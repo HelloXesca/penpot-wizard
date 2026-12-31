@@ -22,6 +22,7 @@ function BeautyRow({ focusMessageBox }) {
   const rowRef = useRef(null)
   const buttonRef = useRef(null)
   const listRef = useRef(null)
+  const toFocus = useRef(null) // 'first', or the request whose finding is not on screen yet
 
   const close = () => {
     setOpen(false)
@@ -37,32 +38,64 @@ function BeautyRow({ focusMessageBox }) {
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
-  useEffect(() => $pageCheckRequest.listen((request) => {
-    setAsked(request)
-    setOpen(true)
-  }), [])
-
-  useEffect(() => {
-    if (!open) return
-    const list = listRef.current
-    const first = asked && [...list?.querySelectorAll('[data-keys]') ?? []]
-      .find((el) => el.dataset.keys.split(' ').some((k) => asked.keys.includes(k)))
-    ;(first ?? list)?.querySelector('button, input')?.focus()
-  }, [open, asked])
-
-  // SRS-24 FR-11.1: the row needs a lint rule with Show me
-  if (!showListEnabled(v2) || isStandaloneMode) return null
-
-  const hasResult = !!lint.result
-  const anyHidden = view.ignored.length + view.ignoredGroups.length + view.dismissed.length > 0
-  const hasBox = box.lines.length > 0
-  const noFindings = view.issues.length + view.warnings.length + view.hints.length === 0
-  const listable = hasResult || anyHidden || hasBox
   const at = {
     selection: (lint.result?.scope.kind ?? lint.scope) === 'selection',
     pageName: lint.result?.scope.pageName || page.name,
     cut: view.scope.dropped > 0, // the lint keeps at most 300 findings
   }
+  const hasResult = !!lint.result
+  const anyHidden = view.ignored.length + view.ignoredGroups.length + view.dismissed.length > 0
+  const hasBox = box.lines.length > 0
+  const noFindings = view.issues.length + view.warnings.length + view.hints.length === 0
+  const listable = hasResult || anyHidden || hasBox
+  useEffect(() => $pageCheckRequest.listen((request) => {
+    toFocus.current = request
+    setAsked(request)
+    setOpen(true)
+  }), [])
+
+  // The focus goes to the first control of the list, or (SRS-26 FR-4.3) to the finding asked for. A check may draw
+  // that one later: it is awaited until the user moves the focus or closes the list.
+  useEffect(() => {
+    const list = listRef.current
+    const wanted = toFocus.current
+    if (!open || !wanted) return undefined
+    if (!list) { // no result to list yet: wait, unless the user goes elsewhere meanwhile
+      const drop = () => { toFocus.current = null }
+      document.addEventListener('focusin', drop)
+      return () => document.removeEventListener('focusin', drop)
+    }
+    const controls = (el) => el?.querySelector('button, input')
+    const found = () => [...list.querySelectorAll('[data-keys]')]
+      .find((el) => el.dataset.keys.split(' ').some((k) => wanted.keys.includes(k)))
+    const now = wanted === 'first' ? list : found()
+    if (now) {
+      toFocus.current = null
+      controls(now)?.focus()
+      return undefined
+    }
+    controls(list)?.focus()
+    const fallback = document.activeElement
+    const stop = () => {
+      observer.disconnect()
+      document.removeEventListener('focusin', onFocusIn)
+    }
+    const done = () => { toFocus.current = null; stop() }
+    const onFocusIn = (e) => { if (e.target !== fallback) done() }
+    const observer = new MutationObserver(() => {
+      const el = found()
+      if (!el) return
+      done()
+      controls(el)?.focus()
+    })
+    observer.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-keys'] })
+    document.addEventListener('focusin', onFocusIn)
+    return stop
+  }, [open, asked, listable])
+
+  // SRS-24 FR-11.1: the row needs a lint rule with Show me
+  if (!showListEnabled(v2) || isStandaloneMode) return null
+
   // SRS-24 FR-11.3: after a check that was cut off, the row says so and always opens the list
   const partial = !!view.scope.truncated
   const full = noFindings ? PAGE.none(at) : PAGE.row({ ...at, counts: view.counts })
@@ -78,7 +111,7 @@ function BeautyRow({ focusMessageBox }) {
       aria-controls="beauty-list"
       aria-label={PAGE.openList(text)}
       title={text}
-      onClick={() => { setAsked(null); setOpen(!open) }}
+      onClick={() => { toFocus.current = open ? null : 'first'; setAsked(null); setOpen(!open) }}
     >
       {text}
     </button>

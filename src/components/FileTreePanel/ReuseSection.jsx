@@ -24,7 +24,9 @@ const wanted = (v2) => typeOn(v2, 'lint')
   && GUARDRAIL_RULES.some((r) => isReuseRule(r.id) && r.reports.some((level) => routeShow(v2, r.id, level)))
 
 /** FR-4.6: the libraries that may be out of date are read again, then the page is checked again. */
-function tryAgain() {
+function tryAgain(e) {
+  // the button goes away with the text it belongs to, so the focus moves to Check again first
+  e.currentTarget.closest('section').querySelector('[data-check]').focus()
   for (const s of indexForReuse()?.sources ?? []) if (s.state === WORDS.stale) retryIndex(`lib:${s.id}`)
   checkAgain({ freshLibraries: true })
 }
@@ -62,7 +64,7 @@ function ReuseSection() {
     checkAgain({ freshLibraries: true })
   }
   const checkButton = (
-    <button type="button" className={findingStyles.smallButton} aria-disabled={checking} onClick={check}>
+    <button type="button" data-check className={findingStyles.smallButton} aria-disabled={checking} onClick={check}>
       {checking ? REUSE_TEXTS.checking : PAGE.checkAgain}
     </button>
   )
@@ -83,12 +85,11 @@ function ReuseSection() {
           <p className={findingStyles.note}>{REUSE_TEXTS.openPageOnly}</p>
           {result?.scope.kind === 'selection' && <p className={findingStyles.note}>{scopeText({ ...view.scope, hasResult: true })}</p>}
           {result && lint.old && <span className={findingStyles.tag}>Old result</span>}
-          {result && <div>{checkButton}</div>}
+          {/* one button in one place, so that it keeps the focus whatever the check does */}
+          <div>{checkButton}</div>
           {/* FR-3.10: always here so that the result of a fix is announced */}
           <div role="status" className={findingStyles.note}>{[fix.result, lint.notice].filter(Boolean).join(' ')}</div>
-          {!result && (checking
-            ? <p className={findingStyles.note}>{REUSE_TEXTS.checking}</p>
-            : <p className={findingStyles.note}>{REUSE_TEXTS.notChecked} {checkButton}</p>)}
+          {!result && !checking && <p className={findingStyles.note}>{REUSE_TEXTS.notChecked}</p>}
           {warnings.length > 0 && <Section title="Warnings" items={warnings} />}
           {hints.length > 0 && (
             <Collapsible label={`Show ${hints.length} ${hints.length === 1 ? 'hint' : 'hints'}`} hideLabel="Hide hints">

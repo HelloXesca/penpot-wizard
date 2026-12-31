@@ -43,7 +43,7 @@ describe('SRS-26 the line under a reply', () => {
     await run()
     expect($reuseLines.get()).toEqual({ a2: { count: 3, keys: ['k1', 'k2', 'k3'], closed: false } })
     expect(lints).toHaveLength(1)
-    expect(lints[0]).toMatchObject({ scope: 'page', rules: ['R-1'] })
+    expect(lints[0]).toMatchObject({ scope: 'page', rules: ['R-1'], sliced: true }) // SRS-15 NFR-2
   })
 
   it('AC-15: nothing left, Lint off, or Show me off for the three rules: no line and no lint', async () => {

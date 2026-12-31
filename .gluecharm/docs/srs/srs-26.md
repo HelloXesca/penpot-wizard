@@ -452,7 +452,8 @@ Tests with a fake Penpot and a test browser (jsdom). Nothing in this list was tr
 - **AC-10:** met in both places for R-1: the same findings and buttons, a change in one shows in the other, the texts of FR-4.6 (the section says the "no library" text also without the SRS-23 index, when there is nothing at all to compare with), **Try again** for a library that may be out of date, flags on the rows of the open page only, "Show me". Not checked by hand: a dirty library of the SRS-23 index.
 - **AC-11:** the section, its fix buttons, the preview with Escape, the focus after a fix and the status region are tested. Open: the check with a screen reader.
 - **AC-15:** the line has the right count, opens Page check on the first of its findings, and is absent when nothing is left, or "Show me" or Lint is off, or the reply was stopped or failed. Not checked with a model.
-- **Limit of the line:** without the SRS-23 index the check taken before a message does not read the connected libraries, so a finding about one of their colours is counted only on a layer the agent made (FR-6.6).
+- **Limit of the line:** without the SRS-23 index the check taken before a message does not read the connected libraries; it compares with their colours that the panel already keeps. Until the first read, or after they are forgotten (Check again, another file, a fix that found its asset changed), a finding about one of those colours is counted only on a layer the agent made (FR-6.6).
+- **Open Page check** focuses the finding when the list draws it, also from a later check and past the 20 rows of its section. While a selection is checked the finding may not be listed: the focus then stays on the first control of the list.
 
 ## 10. Formal verification
 

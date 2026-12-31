@@ -74,6 +74,62 @@ describe('SRS-26 the line under a reply', () => {
     expect(inList()).toBe('h1')
   })
 
+  it('AC-15: the focus goes to the finding when the check that lists it arrives later', async () => {
+    setLint([F('k0', 'B-4', 'warning')])
+    show({ count: 1, keys: ['k1'], closed: false })
+    click(byText('Open Page check'))
+    expect(inList()).toBeUndefined()
+    setLint([F('k0', 'B-4', 'warning'), F('k1', 'R-1', 'warning')])
+    await act(async () => {})
+    expect(inList()).toBe('k1')
+  })
+
+  it('AC-15: it also waits while there is no result yet', async () => {
+    act(() => store.$beautyLint.set({ status: 'checking', old: false, notice: null, result: null }))
+    show({ count: 1, keys: ['h1'], closed: false })
+    click(byText('Open Page check'))
+    setLint([F('h1', 'B-6', 'hint')])
+    await act(async () => {})
+    expect(inList()).toBe('h1')
+  })
+
+  it('AC-15: once the user moved the focus, a later check does not take it', async () => {
+    setLint([F('k0', 'B-4', 'warning')])
+    show({ count: 1, keys: ['k1'], closed: false })
+    click(byText('Open Page check'))
+    act(() => byText('Show').focus())
+    setLint([F('k0', 'B-4', 'warning'), F('k1', 'R-1', 'warning')])
+    await act(async () => {})
+    expect(inList()).toBe('k0')
+  })
+
+  it('AC-15: a finding past the 20 rows of its section is drawn and gets the focus', () => {
+    // one asset each, so each is a row of its own
+    const asset = (i) => ({ type: 'colour', id: `a${i}`, libraryId: 'l', libraryName: 'Acme DS', name: `Red ${i}` })
+    setLint(Array.from({ length: 25 }, (_, i) => F(`k${i}`, 'R-1', 'warning', { asset: asset(i) })))
+    show({ count: 1, keys: ['k23'], closed: false })
+    click(byText('Open Page check'))
+    expect(inList()).toBe('k23')
+    expect(container.textContent).toContain('and 4 more')
+  })
+
+  it('AC-11 (FR-4.8): Dismiss gives the focus to the message box, or to the reply while the box is off', () => {
+    const box = document.createElement('textarea')
+    box.setAttribute('data-message-box', '')
+    document.body.appendChild(box)
+    $reuseLines.set({ a: { count: 1, keys: ['k1'], closed: false } })
+    show($reuseLines.get().a)
+    click(container.querySelector('[aria-label="Dismiss"]'))
+    expect(document.activeElement).toBe(box)
+    box.disabled = true
+    box.blur()
+    show({ count: 1, keys: ['k1'], closed: false })
+    const reply = container.querySelector('[role="note"]').parentElement
+    click(container.querySelector('[aria-label="Dismiss"]'))
+    expect(document.activeElement).toBe(reply)
+    box.remove()
+  })
+
   it('AC-11: the line and both its buttons work with the keyboard', () => {
     $reuseLines.set({ a: { count: 1, keys: ['k1'], closed: false } })
     show($reuseLines.get().a)

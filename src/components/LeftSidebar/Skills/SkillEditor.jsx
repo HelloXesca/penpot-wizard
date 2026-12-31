@@ -66,7 +66,7 @@ export default function SkillEditor({ initialFiles, editing, onReview, onCancel 
   }
 
   return (
-    <section className={styles.editor} aria-label={editing ? 'Edit skill' : 'New skill'}>
+    <section data-keeps-escape className={styles.editor} aria-label={editing ? 'Edit skill' : 'New skill'}>
       <h3 ref={titleRef} tabIndex={-1} className={styles.title}>{editing ? 'Edit skill' : 'New skill'}</h3>
       {!editing && (
         <div className={styles.actions}>

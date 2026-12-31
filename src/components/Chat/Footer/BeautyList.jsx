@@ -83,11 +83,11 @@ const BeautyList = forwardRef(function BeautyList({ onClose: _onClose, onKeyDown
         <BeautyUnitTree tree={view.tree} />
       ) : (
         <>
-          {view.issues.length > 0 && <Section title="Issues" items={view.issues} />}
-          {view.warnings.length > 0 && <Section title="Warnings" items={view.warnings} />}
+          {view.issues.length > 0 && <Section title="Issues" items={view.issues} wanted={focusKeys} />}
+          {view.warnings.length > 0 && <Section title="Warnings" items={view.warnings} wanted={focusKeys} />}
           {view.hints.length > 0 && (
             <Collapsible label={`Show ${view.hints.length} ${view.hints.length === 1 ? 'hint' : 'hints'}`} hideLabel="Hide hints" startOpen={hintAsked}>
-              <Section title="Hints" items={view.hints} />
+              <Section title="Hints" items={view.hints} wanted={focusKeys} />
             </Collapsible>
           )}
         </>

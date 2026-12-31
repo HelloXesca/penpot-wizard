@@ -108,3 +108,14 @@ describe('SRS-15 FR-5.1: runLint passes on what was cut', () => {
     expect(r.cut[0]).toEqual({ rule: expect.any(String), level: expect.any(String), key: expect.any(String) })
   })
 })
+
+describe('SRS-15 NFR-2 a read in slices', () => {
+  it('passes "sliced" on to the plugin, and nothing when it is not asked for', async () => {
+    const sent = []
+    const send = async (type, payload) => { sent.push(payload); return { success: false, payload: { error: 'x' } } }
+    await expect(runLint({ sliced: true }, { send })).rejects.toThrow()
+    await expect(runLint({}, { send })).rejects.toThrow()
+    expect(sent[0].sliced).toBe(true)
+    expect(sent[1]).not.toHaveProperty('sliced')
+  })
+})

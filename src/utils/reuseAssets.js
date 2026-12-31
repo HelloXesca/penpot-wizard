@@ -60,7 +60,7 @@ const CHECKED = 'No reuse findings in what was checked.';
 const NO_LIBRARY = 'This file has no library yet, so there is nothing to compare with.';
 
 export const REUSE_TEXTS = {
-  heading: (page) => `Reuse on page ${page} (the open page)`,
+  heading: (page) => (page ? `Reuse on page ${page} (the open page)` : 'Reuse on the open page'),
   openPageOnly: 'Reuse is checked on the open page only.',
   tryAgain: 'Try again',
   checking: 'Checking\u2026',

@@ -10,17 +10,18 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /**
- * @param {{ requestId?: string, shapeIds?: string[], rules?: string[], scope?: string, present?: string[], readBudgetMs?: number, row?: boolean, withTree?: boolean }} request
+ * @param {{ requestId?: string, shapeIds?: string[], rules?: string[], scope?: string, present?: string[], readBudgetMs?: number, row?: boolean, sliced?: boolean, withTree?: boolean }} request
+ *   sliced (SRS-15 NFR-2): the read pauses between slices, and unlike `row` no newer request stops it
  *   withTree (SRS-16 FR-9.5, FR-5.2): the reply also carries the plain tree; it is not sent to the plugin
  * @param {{ send?: Function, options?: object }} [deps] options: extra lintDesign options (tolerances, maxFindings...)
  * @returns the FR-1.2 payload, plus `message`; throws when the plugin answers with an error
  */
 export async function runLint(request = {}, { send = sendMessageToPlugin, options = {}, reuse = null } = {}) {
-  const { requestId, shapeIds, rules, scope, present, readBudgetMs, waitMs, withTree, row } = request;
+  const { requestId, shapeIds, rules, scope, present, readBudgetMs, waitMs, withTree, row, sliced } = request;
   const ruleIds = rules ? rules.filter((r) => RULE_IDS.includes(r)) : DEFAULT_RULE_IDS;
   // fromPanel: the lint is for the panel, so it must not take the rollback notice that belongs to
   // the agent's next tool result (SRS-10 FR-12.3, gate.js)
-  const res = await send(ClientQueryType.LINT_DESIGN, { requestId, shapeIds, scope, present, readBudgetMs, waitMs, need: neededFields(ruleIds), fromPanel: true, ...(row ? { row } : {}), ...(reuse?.needsLibraries && ruleIds.includes('R-1') ? { libraries: true } : {}) });
+  const res = await send(ClientQueryType.LINT_DESIGN, { requestId, shapeIds, scope, present, readBudgetMs, waitMs, need: neededFields(ruleIds), fromPanel: true, ...(row ? { row } : {}), ...(sliced ? { sliced } : {}), ...(reuse?.needsLibraries && ruleIds.includes('R-1') ? { libraries: true } : {}) });
   if (!res?.success) throw new Error(res?.payload?.error ?? res?.message ?? 'The lint failed');
   const p = res.payload;
   if (!p?.tree) throw new Error(p?.pluginUnavailable ? 'The plugin is not connected' : 'The plugin sent no design tree');
