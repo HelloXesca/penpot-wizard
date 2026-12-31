@@ -10,7 +10,7 @@ import { $activeConversationMessages } from '@/stores/activeConversationStore';
 export function shouldWarmUp({ wasStreaming, streaming, error, toolIds, messages }) {
   return Boolean(wasStreaming && !streaming && !error
     && toolIds?.some((id) => RAG_TOOL_IDS.includes(id))
-    // the greeting answers a hidden message, so it does not count
+    // a hidden message is not the user writing (old chats hold the hidden request for a greeting)
     && messages?.some((m) => m.role === 'user' && !m.hidden));
 }
 

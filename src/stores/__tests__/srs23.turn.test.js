@@ -155,10 +155,11 @@ describe('SRS-23 FR-1.4: turns that do not end in the user message', () => {
     expect(sent.at(-1).at(-1)).toMatchObject({ role: 'user', content: expect.stringMatching(/^<project-assets/) })
   })
 
-  it('SRS-23 FR-1.4: the greeting has no summary', async () => {
+  it('SRS-23 FR-1.4: a new chat starts no turn and reads no summary', async () => {
+    toPlugin.length = 0
     await createNewConversation('a')
-    expect(JSON.stringify(sent.at(-1))).not.toContain('<project-assets')
-    expect(calls.at(-1)).not.toHaveProperty('turnContext')
+    expect(sent).toHaveLength(0)
+    expect(reads()).toEqual([])
   })
 
   it('SRS-23 AC-13: a handoff is one turn, keeps the searches, and its summary is in a user message', async () => {

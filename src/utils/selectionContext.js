@@ -43,7 +43,7 @@ export function safeName(value) {
   return s;
 }
 
-const safeId = (id) => String(id ?? '').replace(/[^A-Za-z0-9_-]/g, '');
+export const safeId = (id) => String(id ?? '').replace(/[^A-Za-z0-9_-]/g, '');
 
 /** FR-5.1: the block put before a user message's text for the agent. Empty for no selection. */
 export function selectionBlock(sel) {

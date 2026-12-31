@@ -9,6 +9,8 @@ vi.mock('@/stores/streamingMessageStore', () => ({
   setStreamingError: vi.fn(),
   updateToolCall: (id, change) => updates.push({ id, ...change }),
   isUserStopRequested: () => stopped,
+  getToolCallById: () => null,
+  $streamingMessage: { get: () => ({ id: 'm1' }) },
 }))
 
 const { StreamHandler, STOPPED_BEFORE_CREATING, STOPPED_BEFORE_RESULT } = await import('../streamingMessageUtils')

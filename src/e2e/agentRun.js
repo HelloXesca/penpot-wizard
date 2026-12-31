@@ -297,7 +297,7 @@ export function createAgentRunner(deps) {
         if (!turn) {
           await attempt(deps.takeScriptTimings); // empties what earlier scripts left
           const watched = await attempt(deps.probe?.watch);
-          // the greeting took a while: the page may not be the one that was checked
+          // the new chat and the checks take a moment: the page may not be the one that was checked
           if (fixed && !onSpeedPage(watched)) {
             await readProbe();
             return { ok: false, wallMs: now() - started, error: `the open page is no longer a ${SPEED_PAGE_PREFIX} page: nothing was sent` };

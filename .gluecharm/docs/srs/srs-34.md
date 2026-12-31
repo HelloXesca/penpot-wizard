@@ -2,14 +2,17 @@
 
 **Document ID:** SRS-34
 **Title:** Less waiting between the message and the finished screens
-**Version:** 0.5
+**Version:** 0.7
 **Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3)
+**Phase 1 (FR-2 to FR-4):** built. Unit and component tests, the model test of FR-4 and both builds pass. Measured in Penpot on 2026-12-31 (§10): AC-3, AC-5 and AC-8 pass. The greeting, the drawing rate, the formatting in blocks and the memo bring a clear gain (NFR-6). The page summary (FR-3) brings a gain for the Drawer and none that is clear for the Modifier; it is now sent to the Drawer only (D-15, taken by the agents, to confirm). Still open: the blind comparison of the pictures by the product owner (NFR-3) and a try with a real mouse wheel or trackpad. The new texts are drafts for the product owner (FR-2, FR-3)
 **Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Tried in Penpot on 2026-12-31: AC-13 passes and the gain is clear for the first search of a session (§10, NFR-6), so the phase is kept
+**Changed in 0.7:** the page summary goes to the Drawer only (FR-3, D-15, §10)
+**Changed in 0.6:** phase 1 as built (§2.2, FR-2 to FR-4, §5, §7 to §10)
 **Changed in 0.5:** the baseline and the answer to D-10 (§10); the record also lists the calls in order (§2.2); three free or cheap measurements of the panel (§2.2, §10)
 **Changed in 0.4:** what `agent-run` records and how the four prompts are kept (§2.2, FR-1); the order of the runs and the name of the test page (FR-1.3); columns of §10
 **Changed in 0.3:** the estimate for ten screens now covers every improvement, also workers and provider settings (§4); a test of scripts on full pages (S-9)
 **Changed in 0.2:** what other projects do with decision models and what we tried ourselves (§2.3, §2.4), fixes without the model (FR-9), edits by goal (FR-10), fast edits (FR-11), and a list of later ideas (§6.3). FR-2 to FR-8 are unchanged
-**Last updated:** 2026-12-30
+**Last updated:** 2026-12-31
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (code mode), SRS-6 (delegation), SRS-10 (pages, tool lists), SRS-12 (selection, clean names), SRS-14 (token records), SRS-15 and SRS-17 (page check and its fixes), SRS-16 and SRS-20 (decision model and its settings)
 **Will amend, when built:** SRS-3 (time limit of a waiting script), SRS-6 (a second tool that delegates), SRS-10 FR-14 (tool lists), SRS-15 FR-5.6 (a second button), SRS-16 FR-1 and NFR-6 (a request without a picture, with shape names), SRS-20 FR-9 (a new switch), SRS-33 AC-3 (the greeting)
@@ -38,7 +41,7 @@ The runs of 18 December are older than several fixes (Drawer in code mode, no de
 
 ### 2.2 What the code does today
 
-- **Greeting.** Every new chat sends a hidden message that asks the model to greet (`src/stores/conversationActionsStore.js:85`, `:152`). The user cannot send until it ends (`Footer.jsx:75`). Every built-in agent has a written `greeting`, and nothing uses it. The hidden message also stays in the history sent with later messages.
+- **Greeting.** A new chat shows the agent's written `greeting` with no model call (FR-2). Before phase 1, every new chat sent a hidden message that asked the model to greet, and the user could not send until it ended. Chats from then still hold that message and send it with later messages.
 - **Request size.** Characters of instructions and tool schemas per request, counted on 30 December with the code engine available. Tokens are characters / 4, not the provider's count.
 
 | Agent | Tools | Characters | About tokens |
@@ -55,9 +58,9 @@ The runs of 18 December are older than several fixes (Drawer in code mode, no de
 
 - **Screens.** The AI SDK already runs several tool calls of one step at the same time, but no prompt asks a director to start several Drawers together.
 - **Scripts.** One script runs at a time. A second one waits 5 s and is then refused with `Busy` (`src/codeMode/config.js:48`, `src/codeMode/runScript.js`).
-- **Text.** Every piece of streamed text redraws the whole answer (`src/utils/streamingMessageUtils.js`). A new message redraws every message (`MessageHistory.jsx`).
+- **Text.** Until FR-4, every piece of streamed text redraws the whole answer (`src/utils/streamingMessageUtils.js`); FR-4.1 to FR-4.6 now limit this. A new message redraws every message (`MessageHistory.jsx`).
 - **Knowledge base (before phase 4; FR-7 changes this).** Two searches at once load the same guide twice. Each of the two guides loads its own copy of the search model (`src/utils/ragUtils.js`). Files are unpacked with `pako`; the browser's `DecompressionStream` took 44 to 54 ms against 99 to 121 ms (Chromium in a container, 5 runs per file).
-- **Measuring.** Every `agent-run` reply of the E2E build has `speed`, one record of the first turn (`src/e2e/speedRecord.js`): the values of FR-1.1, and the number of shapes at the top of the page before and after. A speed run starts only when the page probe answers and the page's name starts with `E2E-speed`; C also needs the board "1 Dashboard", and is refused with `clean`. With `speed: 'A'` to `'D'` the reply is `{ ok, speed }` only, so it holds no message or design content, and the run is kept in the browser (last 60). `speed-summary` gives the median, every value and a line for §10; `speed-clear` empties the list. The record also lists every call in order: tool, agent, start, end, size of the script and number of shapes it made, so the share of checks and repairs can be worked out. Three trial steps in `src/e2e/panelTimings.js` measure the panel: `panel-stream` (T7), `panel-chat` (T8) and `panel-greeting`. `speed-spike` checks the probe, the script queue and D's screen without a model.
+- **Measuring.** Every `agent-run` reply of the E2E build has `speed`, one record of the first turn (`src/e2e/speedRecord.js`): the values of FR-1.1, and the number of shapes at the top of the page before and after. A speed run starts only when the page probe answers and the page's name starts with `E2E-speed`; C also needs the board "1 Dashboard", and is refused with `clean`. With `speed: 'A'` to `'D'` the reply is `{ ok, speed }` only, so it holds no message or design content, and the run is kept in the browser (last 60). `speed-summary` gives the median, every value and a line for §10; `speed-clear` empties the list. The record also lists every call in order: tool, agent, start, end, size of the script and number of shapes it made, so the share of checks and repairs can be worked out. Four trial steps in `src/e2e/panelTimings.js` measure the panel: `panel-stream` (T7, also the number of draws and the usual time between them), `panel-chat` (T8), `panel-greeting` (also the number of answers started) and `panel-summary` (the page block of FR-3: time and counts). `speed-spike` checks the probe, the script queue and D's screen without a model.
 
 ### 2.3 What other projects do with decision models
 
@@ -171,15 +174,46 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 - **FR-2.4** The greeting has no cost entry. It is saved by the same rules as any message (SRS-33).
 - **FR-2.5** Chats saved before this change open as before.
 
+**Built.** `src/utils/greeting.js` and `createNewConversation`.
+
+- The greeting is stored with `greeting: true` and is **not sent to the model**: some providers refuse a chat that starts with an assistant message, and it costs no tokens. The model therefore does not know that it greeted.
+- It counts as one message (before, the hidden request and the answer counted as two), so the title of a chat can come one message later.
+- No turn starts: no checkpoint, no skills, no project summary (SRS-23) and no usage record.
+- **Drafts for the owner's review:** the nine `greeting.en` texts in `src/assets/agents/*Agent.js`, which the user now sees as they are, and `I'm {name}. What would you like to do?`.
+
 ### FR-3: Page summary
 
-- **FR-3.1** A message to an agent that draws starts with a `<penpot-page>` block, so that the agent does not have to inspect the page first. This also applies to work given to a sub-agent, with a new summary each time.
+- **FR-3.1** A message to an agent on the page summary list carries a `<penpot-page>` block, so that the agent does not have to inspect the page first. The list holds the Drawer only (D-15). This also applies when the Drawer works as a sub-agent, with a new summary each time. All other agents get no block, and the prompts of the other built-in agents say nothing about it.
 - **FR-3.2** Content: page name and id; up to 20 top-level boards with name, id, position and size, and how many more there are; the free place for a new board; up to 10 active token sets by name.
-- **FR-3.3** The free place is 200 px to the right of everything at the top level of the page, at the height of the highest top-level board. On an empty page it is 0, 0.
-- **FR-3.4** Names are data. They are cleaned like the names in the selection block (SRS-12 FR-5.2), and the common instructions say so.
+- **FR-3.3** The free place is 200 px to the right of everything at the top level of the page, at the height of the highest top-level board (of the highest shape when there is no board). On an empty page it is 0, 0.
+- **FR-3.4** Names are data. They are cleaned like the names in the selection block (SRS-12 FR-5.2), and the common instructions of the agents on the list say so.
 - **FR-3.5** Only the top level of the open page is read. After 300 ms without an answer the message goes without a summary; it never holds up the chat.
 - **FR-3.6** The block belongs to the newest message only. It is not stored and not shown to the user. It is never put in the instructions, so the start of the request stays the same for the provider's cache.
 - **FR-3.7** The Drawer's prompt says to use the summary and not to inspect the page before building.
+
+**Built.** `src/plugin/pageSummary.js` (the read), `src/utils/pageSummary.js` (the text, the list `PAGE_SUMMARY_AGENT_IDS` and the part of the common instructions).
+
+- The block goes where SRS-23's project summary goes (`src/utils/turnContext.js`): after the text of the newest message when that is the user's, else (handoff, automatic review) in a user message of its own. Never in a system message.
+- It is read anew for every stream: each user turn, each handoff, the review and each sub-agent. It is not part of the turn context that sub-agents receive. A Stop during the read ends the turn with no model call.
+- **To add an agent:** measure it first, with and without the block, as in §10 (speed, cost and the quality of the result, at least 3 runs each). Only if the gain is clear and nothing is worse (NFR-6, D-7), add its id to the list and say in its own prompt how to use the block. The free place of FR-3.3 is also used by later phases (FR-8.2), whatever the list holds.
+- A turned shape counts with its bounds for the free place.
+- Size: the production `plugin.js` went from 379.4 to 380.3 KB (limit 400). The E2E test build was 39 bytes under 400 KB before and is 400.9 KB now; **its** limit is 440 KB (`scripts/buildE2E.js`, set with SRS-23), and it is never shipped.
+- The Modifier's prompt is as it was before this phase.
+
+**Drafts for the owner's review.** The block (model-facing, not shown to the user):
+
+```
+<penpot-page name="Home" id="…">
+The open page when this message was sent. It may have changed since: read a shape before you change it.
+Top-level boards (20 of 23):
+- "1 Dashboard" (id …) at 0, 0, size 390 x 844
+and 3 more boards
+Free place for a new board: x 1640, y 0
+Active token sets: "Core", "Brand" and 2 more
+</penpot-page>
+```
+
+With no board the list is the line `No boards.`, and with no active token set that line is left out. The prompt texts are the `<page>` part of the common instructions, added for the agents on the list (`src/utils/pageSummary.js`), and workflow step 1 of the Drawer.
 
 ### FR-4: Smooth chat
 
@@ -190,6 +224,18 @@ Each phase is one or more parts of the four-role process in `CLAUDE.md` and is c
 - **FR-4.5** A timer left from a closed message draws nothing.
 - **FR-4.6** The same rule applies to the text of a sub-agent under its tool call.
 - **FR-4.7** A new message draws only itself. Messages that did not change are not formatted again.
+
+**Built (FR-4.1 to FR-4.6).** `src/utils/streamUpdates.js` holds the rule and `StreamHandler` uses it, for the answer and for the text of a sub-agent.
+
+- The time of a draw is taken from the change of the message to the next task, so it holds React's render and the scroll, not the paint. No `requestAnimationFrame` is used, because it stops in a hidden tab. A slow draw is known only after it: the interval that already runs is then made longer.
+- The rate is per stream: when several sub-agents answer at once, each draws at its own rate.
+- A draw made before another write of the stream starts the interval again.
+- Waiting text is drawn before everything else the stream writes (tool call, tool result, tool error, error), not only before a tool call, and when the stream ends in any way.
+- A handler draws only into the message that was streaming when it started. When that message is dropped from outside (the cancel dialog), its waiting text is dropped with it.
+- Tested with fake timers (AC-6). The speed in Penpot is in §10 (AC-8).
+- FR-4.7: each stored message is one memoised `MessageItem`. A reply with a search notice (SRS-23) is drawn again when the chat changes, but its text is not formatted again. The time of a new message in Penpot is in §10 (AC-8).
+- While an answer streams, the chat follows its end only while the reader is there: a move up stops it, scrolling back to the end starts it again, and the user's own new message, another conversation, a new approval card and "Show in chat" move the chat as before. Tested with set scroll sizes (`ChatMessages.follow.test.jsx`) and in a browser with a stand-in stream, where one of ten scripted wheel notches was still pulled back; In Penpot, with a stand-in answer of 27,000 characters, a real Page Up key left the end and the view stayed there while the answer grew, and a real End key followed it again. Not tried with a real mouse wheel, trackpad or touch.
+- While an answer streams it is formatted in blocks (`src/utils/markdownBlocks.js`): finished blocks are kept as formatted and only the last one is formatted again. The finished message is formatted whole, as before. Until the answer ends, a link or a footnote whose definition is in another block shows as plain text. This is only to meet NFR-2 and can be removed on its own. Tested: `markdownBlocks.test.js`, `StreamingMessageView.blocks.test.jsx`. Its gain in Penpot is in §10: without it the target of NFR-2 is just missed.
 
 ### FR-5: Drawing helpers for scripts
 
@@ -385,7 +431,11 @@ Also an estimate:
 - **More calls run when the user presses Stop**, so more tokens may be lost.
 - **Undo.** Each script is its own undo step, so scripts of different screens alternate in the history.
 - **If the user changes page during a build**, writes are refused by the check of SRS-10 FR-2.6, as today.
-- **The summary can be old** when the user edits during a turn.
+- **The summary can be old** when the user edits during a turn, or another agent draws.
+- **The greeting is not in the model's history**, so a reply to a question in it ("What do you need?") reaches the model without the question.
+- **The page block changes the newest message only**, so in the next turn the provider's cache ends there, as with SRS-23's summary. At its largest (20 boards and 10 token sets with 80-character names) it is about 4,500 characters, about 1,100 tokens (characters / 4), on each request of the Drawer; with short names it is far less. Not measured on real pages.
+- **The block does not stop a read.** The reading tools are still there; AC-5 measures whether the model uses them.
+- **While an answer streams**, a link or footnote defined in another block shows as plain text until the answer ends (FR-4).
 - **The greeting is in English only**, and always the same text.
 - **Code mode may be worse for small edits**, because a script is longer than one tool call. FR-6.3 checks it.
 - **The copy is not Penpot.** It does not model auto layout, text that wraps again, or constraints. FR-9.6 checks the real page, and S-7 measures how often the two differ.
@@ -422,6 +472,7 @@ Also an estimate:
 | D-12 | No decision model runs a whole task step by step |
 | D-13 | Fast edits uses the decision model chosen in Models (SRS-20 FR-9.3), Luna or Jev, each with its own limits |
 | D-14 | **To decide:** 4 or 5 Drawers at a time (FR-8.3), and 8 or more screens per call (FR-8.1). As written, ten screens need two calls |
+| D-15 | **Taken by the agents, to confirm.** The page summary (FR-3) is sent to the Drawer only, by the rule of NFR-6 and D-7. Drawer: first shape 12.8 s with it, 20.5 s without. Modifier: no step saved, and 3 of 6 results had a serious fault with it against 0 of 6 without. The runs are few: the ranges of the Drawer only just miss each other (13.0 s against 13.6 s; 5 and 3 runs), and the faults of the Modifier may be chance. The other agents were not measured; the director, which draws prompt B itself, gets no summary either. To undo or widen it: the list in `src/utils/pageSummary.js` |
 
 ### 6.2 Experiments
 
@@ -500,12 +551,12 @@ Test titles carry `SRS-34 AC-n`.
 |---|---|---|---|
 | AC-1 | `agent-run` returns every value of FR-1.1, also for shapes drawn by a script; the records hold no content; a production build has no recording code | FR-1.1, FR-1.4 | Unit tests (`agentRun.test.js`, `commandChannel.test.js`, `speedRecord.test.js`, `speedPrompts.test.js`, `scriptTimings.test.js`, `e2eSrs34Probe.test.js`), search in the build (`seedNotInBundle.test.js`) |
 | AC-2 | §10 has the baseline: 4 prompts, 3 runs each. **Met on 2026-12-30** | FR-1.2, FR-1.3 | Runs in Penpot |
-| AC-3 | A new chat shows the greeting with no model call, no hidden message and no cost entry; the user can send at once; old chats open | FR-2 | Unit and component tests |
-| AC-4 | The page block has the limits, the cleaned names and the free place of FR-3; it is missing after 300 ms; it is not stored and not in the instructions | FR-3 | Unit tests |
-| AC-5 | In the runs of A after phase 1, the first tool call is not an inspection of the page | FR-3.7 | Runs in Penpot |
-| AC-6 | With fake timers: draws per interval, all text drawn at the end, after Stop, error and handoff, text before a tool call, no late draw | FR-4.1 to FR-4.6 | Unit tests |
-| AC-7 | A new message in a chat of 120 formats one message | FR-4.7 | Component test |
-| AC-8 | NFR-2 is met | NFR-2 | T7 and T8 again |
+| AC-3 | A new chat shows the greeting with no model call, no hidden message and no cost entry; the user can send at once; old chats open | FR-2 | Unit and component tests. **Passes:** `srs34.greeting.test.jsx`. Seen in Penpot (§10): the written text shows in 4 to 12 ms with no model call. That old chats open was checked only in the tests |
+| AC-4 | The page block has the limits, the cleaned names and the free place of FR-3; it goes to the agents on the list only, whose instructions alone speak of it; it is missing after 300 ms; it is not stored and not in the instructions | FR-3 | Unit tests. **Passes:** `plugin/__tests__/pageSummary.test.js`, `utils/__tests__/pageSummary.test.js`, `srs34.pageSummary.turn.test.js`, `agentRuntime.test.js` (made-up page and plugin). Read from a real page in Penpot (§10) |
+| AC-5 | In the runs of A after phase 1 (the Drawer, the one agent with the block), the first tool call is not an inspection of the page | FR-3.7 | Runs in Penpot. **Passes** (2026-12-31, §10): in 5 runs of 5 the first call reads skills, and no run inspects the page before it draws. Without the summary 5 runs of 6 did, with a script that was not the first call |
+| AC-6 | With fake timers: draws per interval, all text drawn at the end, after Stop, error and handoff, text before a tool call, no late draw | FR-4.1 to FR-4.6 | Unit tests. **Passes:** `streamUpdates.test.js`, `streamingMessageUtils.updates.test.js`, `streamUpdates.model.test.js` |
+| AC-7 | A new message in a chat of 120 formats one message | FR-4.7 | Component test. **Passes:** `MessageHistory.memo.test.jsx` (also with a search notice in the chat), `MessageItem.test.jsx` |
+| AC-8 | NFR-2 is met | NFR-2 | T7 and T8 again. **Passes** (2026-12-31, §10): 20,000 characters keep the panel busy 7% of the time (5 to 7%), a new message in a chat of 120 takes 8.4 ms (8.2 to 9.2) |
 | AC-9 | `ui` gives the same shapes in both engines; positions, icon size, errors and the frozen object are tested; the sandbox security tests pass with `ui` | FR-5 | Unit and security tests |
 | AC-10 | Every built-in agent is within 60,000 characters | FR-6.2 | Unit test |
 | AC-11 | The quality gate of Modifier and ComponentBuilder is recorded | FR-6.3 | Runs in Penpot, product owner |
@@ -531,7 +582,7 @@ Test titles carry `SRS-34 AC-n`.
 | Phase | Files |
 |---|---|
 | 0 | `src/e2e/agentRun.js`, `src/e2e/E2EPanel.jsx`, `src/e2e/commandChannel.js`; new `src/e2e/speedPrompts.js`, `speedRecord.js`, `scriptTimings.js`, `panelTimings.js`, new `src/plugin/e2eSrs34Probe.js`; `src/plugin/plugin.js`, `src/codeMode/runScript.js` (both only in the E2E build) |
-| 1 | `src/stores/conversationActionsStore.js`, `StartPage.jsx`; new `src/utils/pageSummary.js` and a plugin handler; `src/utils/agentUtils.js`; `src/utils/streamingMessageUtils.js`; `MessageHistory.jsx`; `drawerAgent.js` |
+| 1 | `src/stores/conversationActionsStore.js`, `src/utils/messagesForAgentUtils.js`, new `src/utils/greeting.js`; new `src/plugin/pageSummary.js` and `src/utils/pageSummary.js`; `src/plugin/plugin.js`, `src/utils/agentUtils.js`; `agentsTools.js`, `drawerAgent.js`, `modifierAgent.js`; new `src/utils/streamUpdates.js` and `markdownBlocks.js`, `src/utils/streamingMessageUtils.js`; `MessageHistory.jsx`, new `MessageItem.jsx`, `SafeMarkdown.jsx`, `StreamingMessageView.jsx`; `src/e2e/panelTimings.js`; `scripts/checkSrs34Mutants.js`, `scripts/buildE2E.js` |
 | 2 | New `src/plugin/script/scriptUi.js`; `quickjsPrelude.js`; `src/codeMode/prompt.js`; `modifierAgent.js`, `componentBuilderAgent.js` |
 | 3 | New `src/assets/tools/buildScreensTool.js` and a plugin handler; `src/codeMode/runScript.js`; the two directors; the tool call view |
 | 4 | `src/utils/ragUtils.js`, `src/assets/tools/ragTools.js`, `src/main.jsx`; new `src/utils/searchModelCache.js`, `src/utils/ragWarmUp.js`, `scripts/checkStartBundle.js` (in `build`); new `src/e2e/ragTrial.js` (only in the E2E build); `specs/quint/srs34_search_model.qnt` |
@@ -542,7 +593,7 @@ Existing tests that will need a new expectation: the ones that expect a greeting
 
 ## 9. Formal verification
 
-Three Quint models of the **design** of phases that are not built, and one of phase 4, which is. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`); for phase 4 it is `src/utils/__tests__/ragUtils.model.test.js`.
+Two Quint models of the **design** of phases that are not built, and two of code that is: streamed text (FR-4) and phase 4. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`); for FR-4 it is `src/utils/__tests__/streamUpdates.model.test.js` and for phase 4 `src/utils/__tests__/ragUtils.model.test.js`.
 
 - [`specs/quint/srs34_parallel_build.qnt`](../../../specs/quint/srs34_parallel_build.qnt): boards, Drawers, the script queue, the budget, failure and Stop.
 - [`specs/quint/srs34_stream_updates.qnt`](../../../specs/quint/srs34_stream_updates.qnt): when streamed text is drawn.
@@ -589,6 +640,7 @@ Three Quint models of the **design** of phases that are not built, and one of ph
 - **FR-7.3, FR-7.5, FR-7.6:** browser storage, unpacking and build output. Checked by unit tests and the build check, and FR-7.3 also in Penpot (§10). The model of phase 4 has no bytes, no Cache API, no time and one tab. A search that waits on a background load that fails, fails with it; a later search tries again.
 - **When the background load starts (FR-7.4):** not after a handoff while the next agent answers, not after Stop, not after an answer with an error, not after the greeting, and once per session. The model has only an answer that ends, of an agent that can search or not, and it allows a new try after a failure, so it allows more than the code does. Checked by `ragWarmUp.test.js` and `ragWarmUp.turn.test.js` (real turns). The **time limit** of a load is not modelled either; `ragUtils.test.js` checks it.
 - **FR-4.6, FR-4.7** and the length of the interval in FR-4.1. The model has intervals, not milliseconds.
+- **The cutting of a streaming answer into blocks** (FR-4, built for NFR-2) is not in the model. `markdownBlocks.test.js` checks on seeded random texts that no text is lost, that a block once cut stays, and that the blocks formatted one by one look like the whole formatted at once. That is a test of chosen kinds of Markdown, not of all Markdown.
 - **FR-8.1, FR-8.9, FR-8.10:** the tool's input, prompt text, the chat's view and the page check. That a Drawer stays inside its board is not guaranteed by anything.
 - **FR-8.2:** the free place and the vertical position. The model has one row with any of three starting points.
 - **FR-8.4:** that every wait ends. The invariants say what never happens; they do not prove progress.
@@ -605,7 +657,7 @@ npm run test:formal:srs34
 | Model | Bounds | Result |
 |---|---|---|
 | `srs34_parallel_build` | 3,000 random runs of up to 40 steps; 4 screens, 3 Drawers at a time (3 and not 4, so that a screen has to wait), 2 scripts per screen, budget 6 with any use before, widths 390, 768 and 1440 | No violation (about 30 s) |
-| `srs34_stream_updates` | 5,000 random runs of up to 40 steps; 3 messages, 6 pieces of text each | No violation (about 2 s) |
+| `srs34_stream_updates` (run again on 2026-12-31) | 5,000 random runs of up to 40 steps; 3 messages, 6 pieces of text each; with a message dropped from outside | No violation (about 2 s) |
 | `srs34_fast_edit` | 10,000 random runs of up to 25 steps; the three ways in, scores 0 to 6, at most 2 changes per plan and 2 changes by the user, switch on and off | No violation (about 7 s) |
 | `srs34_search_model` | 5,000 random runs of up to 30 steps; 2 guides, 4 searches | No violation (about 8 s) |
 
@@ -615,11 +667,15 @@ npm run test:formal:srs34
 
 **States reached.** All `w_*` values are violated, so these states occur: three Drawers at once, two scripts waiting, all screens done (with `--step=stepNoTrouble`), done and failed together, a stopped build that keeps some boards, a used-up budget; and for the text: waiting text, a third message, a message closed with all its text; and for the edits: a fix and a fast edit that stay, a change that is put back, a second plan after the user changed the page, a user's change that is kept, the agent taking over with an answer still on its way, and that answer being ignored; and for the loads: both guides searched, a new try that worked, a background load done before the first search, a search that waited on it, and one that failed.
 
+`streamUpdates.model.test.js` (2026-12-31, FR-4.1 to FR-4.5): 300 seeded walks (seeds 34000 to 34299) of up to 40 steps of the model's actions on the real `StreamHandler` and streaming store, with 3 messages and 6 pieces of text each, the pieces and the timers fired by the test, also timers that were cleared. All invariants hold after every step and `w_waiting`, `w_third_message` and `w_closed_after_wait` are reached. `npm run test:formal:srs34:mutants` (not in `test:all`) removes one rule at a time from the code, one per `G_*` value: all 5 copies fail the test. It does not cover the interval in milliseconds or the text of a sub-agent; `streamUpdates.test.js` and `streamingMessageUtils.updates.test.js` check those with fake timers.
+
 `ragUtils.model.test.js`: 200 seeded walks (seed 34) of 25 steps of the same actions on the real `ragUtils.js` and `shouldWarmUp`, with the network and the model library answered by the test. All pass. Five copies of the code with one rule removed (a failed model load kept, a failed guide load kept, a guide not shared, the model not shared, hooks added twice) each fail it.
 
 `npm run check:traceability` covers only SRS-3, so it is no evidence for SRS-34.
 
 ## 10. Results
+
+**After phase 1:** measured on 2026-12-31, see "Phase 1, in Penpot" below.
 
 Filled in by FR-1.3. The baseline was run on 2026-12-30; the older trial runs are at the end.
 
@@ -693,6 +749,78 @@ Measured inside Penpot with `panelTimings.js` and made-up text, so compare them 
 | A | 1.0 s | 16.8 s | 77.3 s | 11 | 210,726 / 191,671 / 7,454 | 17.7 s | 0.0080 |
 | A | 1.3 s | 21.4 s | 70.5 s | 10 | 180,515 / 162,414 / 7,445 | 11.9 s | 0.0076 |
 | C | 0.9 s | none (it edits inside a board) | 91.2 s | 13 | 1,277,816 / 1,216,470 / 6,142 | no scripts | 0.0229 |
+
+**Phase 1, in Penpot, 2026-12-31.** Before: `9e0efbc`. After: `d2a027b` (phase 1 with that same `develop` in it). E2E builds from `localhost`, Chrome on a Mac, the file and the page of the baseline, `gpt-6-luna`, level Low, no tests or builds running, load of the computer 2.4 to 5.1. The builds took turns in blocks of A, C, D (before, after, after, before, before, after). 18 runs, none failed, none repeated, $0.34 in all. The times cannot be compared with the baseline of 2026-12-30: that one lost pictures in the checks, which has been repaired since, so both builds were run again.
+
+The panel, 3 times each (median, lowest to highest):
+
+| Measure | Before | After | After, without the formatting in blocks | Target |
+|---|---|---|---|---|
+| New chat: ready to type | 1,309 ms (1,197 to 2,883) | 10 ms (4 to 12), no model call | 10 ms (one run) | Under 100 ms |
+| Answer of 20,000 characters: panel busy | 100% (100 to 100) | **7%** (5 to 7) | 42% (42 to 43) | Under 40% |
+| Answer of 20,000 characters: longest task | 60 to 72 ms | 70 to 79 ms | not noted | none |
+| Answer of 5,000 characters: panel busy | 29% (29 to 31) | 4% (4 to 6) | 16% (15 to 16) | none |
+| Add a message to a chat of 120 | 183 ms (179 to 186) | **8.4 ms** (8.2 to 9.2) | not run | Under 50 ms |
+| Open a chat of 120 | 308 ms (291 to 313) | 305 ms (288 to 311) | not run | none |
+| Read the page summary | none | 4.1 ms (3.7 to 8), a block of 337 characters | not run | none |
+
+The prompts, 3 runs each (median, lowest to highest):
+
+| Measure | A before | A after | C before | C after | D before | D after |
+|---|---|---|---|---|---|---|
+| Total time (s) | 104.6 (98.5 to 139.4) | **81.8** (75.9 to 87.8) | 106.9 (77.1 to 109.4) | 55.9 (48.5 to 96.1) | 103.3 (80.8 to 131.6) | 59.8 (46.8 to 108.7) |
+| First output (ms) | 1,752 (1,723 to 1,778) | 1,018 (964 to 1,049) | 1,069 (1,025 to 1,513) | 985 (843 to 1,242) | 812 (786 to 1,701) | 945 (759 to 1,358) |
+| First shape (s) | 20.3 (18.8 to 21.2) | **12.9** (10.1 to 13.0) | none | none | none | none |
+| Input tokens, thousands | 532 (369 to 684) | 380 (361 to 538) | 1,301 (1,112 to 1,438) | 1,029 (692 to 1,483) | 656 (343 to 717) | 428 (337 to 937) |
+| Output tokens, thousands | 11.6 (10.3 to 15.6) | 10.0 (8.4 to 11.3) | 10.2 (7.4 to 11.3) | 5.3 (4.3 to 10.0) | 11.2 (9.0 to 14.4) | 8.0 (6.4 to 14.4) |
+| Cost (USD) | 0.0169 (0.0135 to 0.0212) | 0.0132 (0.0131 to 0.0163) | 0.0258 (0.0221 to 0.0269) | 0.0212 (0.0195 to 0.0275) | 0.0194 (0.0127 to 0.0214) | 0.0132 (0.0125 to 0.0237) |
+| Checks and repairs, share of the time | 47% (41 to 66) | 53% (50 to 57) | 92% (91 to 95) | 94% (89 to 96) | 95% (82 to 96) | 96% (95 to 100) |
+| Failed tool calls | 0, 0, 0 | 0, 1, 0 | 1, 2, 2 | 1, 7, 4 | 1, 1, 1 | 0, 1, 3 |
+
+- **Only A is faster by more than the spread.** The medians of C and D are much better, but their ranges overlap.
+- **The model's text comes in faster** in A (190 to 196 output tokens per second of model time, before 147 to 152) and in D (184 to 198, before 137 to 145), hardly in C (121 to 131, before 116 to 127). This is **not** the freer panel: a build with the freer panel and without the page summary has the old rate (see FR-3 below). Why the rate differs is not known. It can lie with the provider, so part of the shorter totals may not come from phase 1.
+- **Cost (NFR-4):** no prompt costs more by the median; the limit of 10% is met.
+- **NFR-1:** the greeting meets its target. The first shape of A (under 10 s) does not yet. The targets of the total times are for all phases together.
+- **Quality (NFR-3), seen by the tester, who knew which was which:** no layout errors or warnings in any run and no asked-for part missing. A and D look about equal. For C see FR-3 below. The blind comparison by the product owner is still open.
+- **AC-3:** the greeting shows the written text of the agent. **A real search question** (SRS-23) in the new build gave the right answer.
+
+**Is the gain clear (NFR-6)?**
+
+| Part | Gain larger than the spread? |
+|---|---|
+| FR-2, greeting | **Yes.** 1.3 s to 10 ms |
+| FR-3, page summary | **Yes for the Drawer** (first shape, narrowly). **Not shown for the Modifier** |
+| FR-4.1 to FR-4.6, drawing rate | **Yes.** From 100% busy to 42%, on its own not enough for the target |
+| FR-4, formatting in blocks | **Yes.** From 42% to 7%; needed for the target |
+| FR-4.7, a new message draws only itself | **Yes.** 183 to 8.4 ms (not tested alone). Opening a chat is not faster |
+
+**FR-3 on its own.** A third build has all of phase 1 except the page summary and its prompt texts (`bb9e2fe`, only for this measurement). It ran A and C three times, in turns with new runs of the full phase 1 (A twice, C three times), 11 runs, $0.22, none failed. The numbers of the full phase 1 below hold all its runs, so A differs a little from the table above. The last C of the full phase 1 started from the same screen as the last C without the summary, put back with undo.
+
+| Measure (median, lowest to highest) | Before (3 runs) | Phase 1 without FR-3 (3 runs) | Phase 1 (A 5 runs, C 6 runs) |
+|---|---|---|---|
+| A, first shape (s) | 20.3 (18.8 to 21.2) | 20.5 (13.6 to 23.2) | **12.8** (10.1 to 13.0) |
+| A, total (s) | 104.6 (98.5 to 139.4) | 126.9 (93.3 to 155.2) | 81.8 (68.0 to 104.2) |
+| A, first output (ms) | 1,752 (1,723 to 1,778) | 1,728 (1,434 to 2,674) | 964 (915 to 1,049) |
+| A, input / output tokens, thousands | 532 / 11.6 | 715 / 13.2 | 380 / 10.0 |
+| A, cost (USD) | 0.0169 (0.0135 to 0.0212) | 0.0198 (0.0136 to 0.0238) | 0.0132 (0.0098 to 0.0193) |
+| A, output tokens per second of model time | 147 to 152 | 137 to 159 | 177 to 205 |
+| A, runs with a script that inspects the page first | 2 of 3 | 3 of 3 | **0 of 5** |
+| C, total (s) | 106.9 (77.1 to 109.4) | 104.3 (62.9 to 119.5) | 58.4 (48.5 to 96.1) |
+| C, input / output tokens, thousands | 1,301 / 10.2 | 1,286 / 9.3 | 1,022 / 6.5 |
+| C, cost (USD) | 0.0258 (0.0221 to 0.0269) | 0.0237 (0.0179 to 0.0354) | 0.0205 (0.0190 to 0.0275) |
+| C, runs that still call `get-current-page` | 3 of 3 | 3 of 3 | 6 of 6 |
+| C, gradient of the balance card kept | 3 of 3 | 3 of 3 | **4 of 6** |
+| C, circles on the balance card kept, where there were any | 3 of 3 | 1 of 1 | **2 of 5** |
+| C, a donut segment out of place | 1 of 3 | 3 of 3 | 4 of 6 |
+| C, icons that can no longer be seen | 0 of 3 | 0 of 3 | 1 of 6 (two icons in the colour of their background) |
+
+- **A, for the Drawer: the summary helps.** Without it the Drawer first reads the script guide and runs a small script that only inspects the page, and then draws. With it the first script draws. The ranges of the first shape do not overlap, but the gap is small (13.0 against 13.6 s) and the runs are few. The totals and the cost are better by the median, with ranges that overlap.
+- **C, for the Modifier: no step is saved.** The block lists only top-level boards and an edit needs what is inside, so it reads the page in every run. The time and the cost are better by the median, but the ranges overlap and no cause was found.
+- **C, quality.** 3 of the 6 results have a serious fault (the gradient lost twice, two icons lost once), against none of the 6 without the summary. That may be chance. The donut segment out of place is not caused by FR-3: it happens in every build.
+- **Decision (D-15, taken by the agents, to confirm), by NFR-6 and D-7:** the summary stays for the Drawer only (first shape 12.8 s against 20.5 s). For the Modifier it brought nothing that is clear, and its quality was worse, so the block and the new prompt texts are taken away from it. The other agents get no block until they are measured. The Drawer's prompt and block are the measured ones, and the Modifier's prompts are those from before phase 1.
+- **This mix, checked in Penpot on 2026-12-31 (`23119ed`, one run each of A and C, no timing, $0.064 with one search question): works.** In the request bodies the Drawer gets the block and its prompt text, also as a sub-agent; the Modifier, PenpotWizard and the ComponentBuilder get neither. A and C ended without a failed call and with 0 layout errors; the first drawing script of A used the free place from the block. In the picture of C the gradient is kept, but the circles on the balance card can no longer be seen and a donut segment is out of place. Greeting, streaming, Page Up, End and the search question work, and the console shows no error of the plugin. One run each says nothing about how often a fault comes; a real mouse wheel was not tried.
+
+**Not measured:** B, other models and levels, a slower computer, a page with many boards (the summary was read on a page with at most one), and a real mouse wheel or trackpad.
 
 **Phase 4, size of the start, 2026-12-30** (`npm run check:start`, production build).
 

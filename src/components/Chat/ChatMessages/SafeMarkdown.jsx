@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
@@ -84,7 +84,7 @@ const finalRehypePlugins = [[rehypeColourSwatches, { className: styles.hexColour
 const urlTransform = (url, key) => (key === 'src' && isLocalImageSrc(url) ? url : defaultUrlTransform(url))
 
 /** Chat Markdown, with GFM (tables, strikethrough, task lists, autolinks). Raw HTML is not rendered (react-markdown's default). */
-export default function SafeMarkdown({ children, streaming = false }) {
+function SafeMarkdown({ children, streaming = false }) {
   return (
     <ReactMarkdown
       remarkPlugins={remarkPlugins}
@@ -96,3 +96,6 @@ export default function SafeMarkdown({ children, streaming = false }) {
     </ReactMarkdown>
   )
 }
+
+// SRS-34 FR-4.7: the same text is not formatted again.
+export default memo(SafeMarkdown)

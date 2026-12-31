@@ -6,6 +6,7 @@ import { getAbortSignal } from '@/stores/streamingMessageStore';
 import { StreamHandler } from '@/utils/streamingMessageUtils';
 import { withSelectionBlock } from '@/utils/selectionContext';
 import { appendTurnContext } from '@/utils/turnContext';
+import { pageBlockFor } from '@/utils/pageSummary';
 import { UsageRecorder } from '@/utils/usageRecorder';
 
 /**
@@ -31,6 +32,18 @@ async function consumeStreamToText(fullStream, usage) {
     usage?.close({ aborted }); // SRS-14 FR-2.4
   }
   return fullResponse;
+}
+
+/**
+ * SRS-34 FR-3.1: the page block of a sub-agent (only the listed agents have one), and the signal of the turn that asked for it. The signal is
+ * taken before the wait: after it, Stop has removed it, or it is that of the next turn.
+ * @throws {Error} AbortError when the turn was stopped meanwhile
+ */
+async function pageForSubAgent(agent) {
+  const abortSignal = getAbortSignal();
+  const page = await pageBlockFor(agent);
+  if (abortSignal?.aborted) throw Object.assign(new Error('The turn was stopped'), { name: 'AbortError' });
+  return { page, abortSignal };
 }
 
 /**
@@ -75,10 +88,11 @@ export async function queryAgent({ id, query, parentToolCallId, delegationChain,
   // SRS-12 FR-5.4: the sub-agent gets the turn's selection block before the query.
   const content = withSelectionBlock(json, selection);
 
-  const abortSignal = getAbortSignal();
+  // SRS-34 FR-3.1: a new summary of the page for every call of a sub-agent that gets one.
+  const { page, abortSignal } = await pageForSubAgent(agent);
   const stream = await agent.instance.stream({
     // SRS-23 FR-1.4: the sub-agent gets the turn's project summary with the query.
-    messages: appendTurnContext([{ role: 'user', content }], turnContext),
+    messages: appendTurnContext([{ role: 'user', content }], [...(turnContext ?? []), page]),
     ...(abortSignal && { abortSignal }),
     // SRS-7 FR-4.2: the sub-agent runs on the caller's turn model.
     experimental_context: {
@@ -120,9 +134,9 @@ export async function streamAgentWithMessages({ id, messages, parentToolCallId, 
     throw new Error(`Agent not initialized: ${id}`);
   }
 
-  const abortSignal = getAbortSignal();
+  const { page, abortSignal } = await pageForSubAgent(agent);
   const stream = await agent.instance.stream({
-    messages,
+    messages: appendTurnContext(messages, [page]),
     ...(abortSignal && { abortSignal }),
     experimental_context: {
       delegationChain: Array.isArray(delegationChain) && delegationChain.length ? delegationChain : [id],

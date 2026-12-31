@@ -21,7 +21,7 @@ import styles from './StartPage.module.css'
  * StartPage Component
  * 1. Title: "Choose an agent"
  * 2. Full list of agents (name + description) - click to start conversation
- * 3. On agent click: create conversation, hidden system message asking it to greet and introduce itself, stream response
+ * 3. On agent click: create a conversation with the agent's written greeting (SRS-34 FR-2), no model call
  */
 function StartPage() {
   const activeAgentId = useStore($activeAgent)

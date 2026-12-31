@@ -14,6 +14,7 @@ import { configureUndoSession, beginSession, endSession } from './script/undoSes
 import { scriptableTools } from '../assets/tools/scriptableTools';
 import { ensureCheckpoint, noteRollback } from './api10/turnState';
 import { createSelectionPublisher } from './selection';
+import { readPageSummary } from './pageSummary';
 import { configureComments } from './api10/comments';
 import { configureLayoutWait } from './layoutWait';
 import { configureLintPause } from './lintPause';
@@ -181,6 +182,8 @@ penpot.ui.onMessage(async (message) => {
   const handle = async () => {
     if (type === ClientQueryType.GET_SELECTION) {
       responseMessage = { success: true, message: 'Current selection', payload: selectionPublisher.snapshot() };
+    } else if (type === ClientQueryType.PAGE_SUMMARY) {
+      responseMessage = { success: true, message: 'Page summary', payload: readPageSummary(penpot) };
     } else if (type === ClientQueryType.SCRIPT_CAPS) {
       responseMessage = { success: true, message: 'Script capabilities', payload: scriptCaps };
     } else if (type === ClientQueryType.SCRIPT_RUN) {

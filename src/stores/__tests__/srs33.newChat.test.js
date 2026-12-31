@@ -129,7 +129,7 @@ describe('SRS-33 AC-9 starting a chat in a full storage', () => {
     expect(A.$activeConversationId.get()).toBe(id)
     expect($activeAgent.get()).toBe('designer')
     expect($storageNotice.get()).toEqual({ removed: ['older'], notSaved: false, notStarted: false })
-    expect(streamed).toEqual([1])
+    expect(streamed).toEqual([]) // SRS-34 FR-2: the greeting is written, no model call
   })
 
   it('SRS-33 AC-9: an error after the open chat pointer was written puts the pointer back', async () => {
