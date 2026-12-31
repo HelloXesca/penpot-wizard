@@ -2,9 +2,10 @@
 // the index (FR-2.10, AC-17(6)). A wrong "complete" is the fault to keep out.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createProjectIndex, LIMITS } from '../index.js'
-import { readComments, BATCH, MAX_THREADS, READ_MS } from '../readers/comments.js'
+import { readComments, BATCH, MAX_THREADS, READ_MS, REFUSED, RETRY_BATCH } from '../readers/comments.js'
+import { permissionMessage } from '@/plugin/api10/comments'
 import { buildProjectTree, createProjectVfs } from '../tree.js'
-import { answerStatus, WORDS } from '../status.js'
+import { answerStatus, statusText, WORDS } from '../status.js'
 import { bindPluginSignals } from '../signals.js'
 import { PluginMessageType } from '@/types/types'
 import { fakeReader } from './fakeReader.js'
@@ -72,6 +73,29 @@ describe('SRS-23 FR-2.10: the comment reader', () => {
     expect(never.batches).toHaveLength(2)
   })
 
+  it('SRS-23 FR-2.10 a batch that fails or times out costs only itself and is asked again in smaller ones', async () => {
+    const good = plugin(listed(BATCH * 2))
+    const out = await readComments(async (p) => {
+      const reply = await good.ask(p)
+      if (p.part === 'comments' && p.seqs.includes(BATCH * 2)) throw new Error('Plugin did not respond within 10000 ms')
+      return reply
+    })
+    // newest first: the first batch holds the last thread and fails; its retries fail only in the chunk with it
+    expect(good.batches.map((b) => b.length)).toEqual([BATCH, BATCH, ...Array(BATCH / RETRY_BATCH).fill(RETRY_BATCH)])
+    expect(out.truncated).toEqual(['comments'])
+    expect(out.comments).toHaveLength(BATCH * 2 - RETRY_BATCH)
+  })
+
+  it('SRS-23 FR-2.10 a refused permission fails the read', async () => {
+    const { ask } = plugin(listed(2))
+    const refusal = permissionMessage(new Error('Plugin does not have permission comment:read'))
+    expect(refusal).toMatch(REFUSED)
+    await expect(readComments(async (p) => {
+      if (p.part === 'comments') throw new Error(refusal)
+      return ask(p)
+    })).rejects.toThrow(REFUSED)
+  })
+
   it('SRS-23 FR-2.2 before the hard limit it gives what it has, in part', async () => {
     const { ask, batches } = plugin(listed(BATCH * 3))
     const out = await readComments(async (p) => {
@@ -88,7 +112,7 @@ describe('SRS-23 FR-2.10: the comment reader', () => {
   it('SRS-23 FR-2.3 a cut text or thread is said; a write of the file is not, another file is', async () => {
     const cut = plugin(listed(1), () => [{ author: 'A', text: 'x', cut: 9000 }])
     expect((await readComments(cut.ask)).truncated).toEqual(['comments'])
-    const long = plugin(listed(1), undefined, () => ({ more: [1], writing: true }))
+    const long = plugin(listed(1), undefined, () => ({ totals: { 1: 300 }, writing: true }))
     expect(await readComments(long.ask)).toMatchObject({ truncated: ['comments'] })
     expect((await readComments(long.ask)).writing).toBeUndefined()
     const other = plugin(listed(1), undefined, () => ({ file: { id: 'f2' } }))
@@ -113,6 +137,19 @@ describe('SRS-23 AC-18, AC-15: the files under comments/', () => {
     expect(vfs.glob({ pattern: '/project/comments/*.md' }).paths).toHaveLength(2)
     expect(vfs.grepFiles({ path: '/project' }).files.filter((f) => f.text.includes('zebra'))).toHaveLength(1)
     expect(vfs.recordOf('/project/comments/3.md')).toBe('project#comments')
+  })
+
+  it('SRS-23 FR-3.3 invisible characters are removed from the text too', () => {
+    const t = buildProjectTree(snapshot([source('file', 'F', {}, { comments: [{ seq: 1, resolved: false, comments: [{ author: 'A', text: 'ze\u200Bbra\u{E0041}' }] }] })]))
+    expect(t.entries.find((e) => e.path === '/project/comments/1.md').text).toContain('- A: zebra\n')
+  })
+
+  it('SRS-23 FR-2.2 a cut thread says how many comments there are and where the gap is', () => {
+    const thread = { seq: 1, resolved: false, total: 300, comments: [{ author: 'A', text: 'first' }, { author: 'B', text: 'newest' }] }
+    const t = buildProjectTree(snapshot([source('file', 'F', {}, { comments: [thread] })]))
+    expect(t.entries.find((e) => e.path === '/project/comments/1.md').text).toContain(
+      'comments: 300\n- A: first\n    … (298 comments left out here: the first and the newest 1 are shown)\n- B: newest\n'
+    )
   })
 })
 
@@ -196,6 +233,47 @@ describe('SRS-23 FR-2.10, AC-17(6): the comments of a turn', () => {
     index.beginTurn()
     await tick(LIMITS.commentsHardMs)
     expect(entry()).toMatchObject({ state: WORDS.comments, failed: true })
+  })
+
+  it('SRS-23 FR-2.10 a read that never succeeded says it failed, not that it is still running', async () => {
+    const reader = withComments()
+    reader.commentsFail = true
+    const index = createProjectIndex({ reader })
+    index.beginTurn()
+    await tick()
+    const status = answerStatus(index.view(), { sources: [{ key: 'project#comments', root: '/project/comments', name: '' }] })
+    expect(status.dirty.find((d) => d.source === '/project/comments')).toMatchObject({ state: WORDS.commentsFailed, failed: true })
+    expect(statusText(status)).toContain('The comments of this file could not be read.')
+    expect(statusText(status)).not.toContain('Still being read: the comments')
+  })
+
+  it('SRS-23 FR-2.10 without the permission the agent gets the instruction and no advice to wait', async () => {
+    const reader = withComments()
+    const refusal = permissionMessage(new Error('Plugin does not have permission comment:read'))
+    const read = reader.read
+    reader.read = (ref) => (ref.part ? Promise.reject(new Error(refusal)) : read(ref))
+    const index = createProjectIndex({ reader })
+    index.beginTurn()
+    await tick()
+    const status = answerStatus(index.view(), { sources: [{ key: 'project#comments', root: '/project/comments', name: '' }] })
+    const said = statusText({ ...status, dirty: status.dirty.filter((d) => d.source === '/project/comments') })
+    expect(said).toContain(refusal)
+    expect(said).not.toContain('waitForFresh')
+  })
+
+  it('SRS-23 FR-2.10 the late label of a dropped record changes nothing', async () => {
+    const reader = withComments()
+    reader.hang = true
+    const onChange = vi.fn()
+    const index = createProjectIndex({ reader, onChange })
+    index.beginTurn()
+    await tick(LIMITS.debounceMs)
+    index.reset() // another file
+    await tick(LIMITS.commentsMs - LIMITS.debounceMs - 1)
+    const before = onChange.mock.calls.length
+    await tick(1)
+    expect(onChange.mock.calls.length).toBe(before)
+    reader.release()
   })
 
   it("SRS-23 FR-2.10 an agent's comment marks the comments at once and nothing else", async () => {

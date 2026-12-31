@@ -1,7 +1,8 @@
 // SRS-23 step 4, package C (plan 3.2 C1, C4): the plugin read of comment threads, and the signal of a
 // comment write, against the fake Penpot.
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { handleCommentsRead, BATCH, COMMENT_READS, MAX_COMMENTS, MAX_TEXT } from '../projectComments'
+import { handleCommentsRead, BATCH, COMMENT_READS, MAX_COMMENTS, MAX_TEXT, THREAD_MS, BATCH_MS } from '../projectComments'
+import { DEFAULT_DENIED } from '../script/guardedPenpot'
 import { setWriteNotifier, markScriptWrite } from '../projectAssets'
 import { dispatchClientQuery } from '../dispatch'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
@@ -61,7 +62,7 @@ describe('SRS-23 FR-2.10: the comment threads', () => {
     for (let i = 0; i < MAX_COMMENTS; i += 1) await first.reply('r')
     await threads()
     const out = await comments([1, 2, 99])
-    expect(out.more).toEqual([1])
+    expect(out.totals).toEqual({ 1: MAX_COMMENTS + 1 })
     expect(out.comments[1]).toHaveLength(MAX_COMMENTS)
     expect(out.comments[1][0]).toMatchObject({ cut: MAX_TEXT + 1 })
     expect(out.comments[2]).toEqual({ error: 'boom' })
@@ -106,10 +107,85 @@ describe('SRS-23 FR-2.10: a comment written by an agent is told to the panel', (
     expect(notify.mock.calls).toEqual([[false, true]])
   })
 
-  it('SRS-23 FR-2.4 a script of the plugin engine marks the comments too', async () => {
+  it('SRS-23 FR-2.4 scripts have no comment calls, so a script run does not mark the comments', async () => {
+    for (const call of ['addCommentThread', 'removeCommentThread', 'findCommentThreads']) {
+      expect(DEFAULT_DENIED.nested).toContain(call)
+    }
     const notify = vi.fn()
     setWriteNotifier(notify)
     await markScriptWrite('SCRIPT_RUN', async () => {})
-    expect(notify.mock.calls).toContainEqual([false, true])
+    expect(notify.mock.calls).toEqual([[false]])
+  })
+
+  it('SRS-23 FR-2.10 comment-issues marks the comments', async () => {
+    const fake = file()
+    const board = fake.penpot.createBoard()
+    const notify = vi.fn()
+    setWriteNotifier(notify)
+    await dispatchClientQuery(ClientQueryType.COMMENT_ISSUES, { boardId: board.id })
+    expect(notify.mock.calls.some(([, comments]) => comments)).toBe(true)
+  })
+})
+
+describe('SRS-23 FR-2.2, FR-2.10: threads that cannot be read', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('SRS-23 FR-2.10 one hung thread is given up after its time limit and costs no other', async () => {
+    const fake = file({ onFindComments: (t) => (t.seqNumber === 1 ? new Promise(() => {}) : undefined) })
+    for (let i = 0; i < BATCH; i += 1) await add(fake, `c${i}`)
+    await threads()
+    vi.useFakeTimers()
+    const running = comments(Array.from({ length: BATCH }, (_, i) => i + 1))
+    await vi.advanceTimersByTimeAsync(THREAD_MS)
+    const out = await running
+    expect(out.comments[1].error).toContain('no answer from Penpot')
+    expect(Object.values(out.comments).filter(Array.isArray)).toHaveLength(BATCH - 1)
+  })
+
+  it('SRS-23 FR-2.10 a request with many hung threads answers within its own limit', async () => {
+    const fake = file({ onFindComments: () => new Promise(() => {}) })
+    for (let i = 0; i < BATCH; i += 1) await add(fake, `c${i}`)
+    await threads()
+    vi.useFakeTimers()
+    let out = null
+    comments(Array.from({ length: BATCH }, (_, i) => i + 1)).then((o) => { out = o })
+    await vi.advanceTimersByTimeAsync(BATCH_MS)
+    expect(Object.values(out.comments).every((c) => c.error)).toBe(true)
+  })
+
+  it('SRS-23 FR-2.2 a thread with no comments from Penpot is a failed read', async () => {
+    const fake = file({ onFindComments: (t) => { t.comments.length = 0 } })
+    await add(fake, 'a')
+    await threads()
+    expect((await comments([1])).comments[1]).toEqual({ error: 'Penpot returned no comments' })
+  })
+
+  it('SRS-23 FR-2.2 no list of threads is a failed read in the index, not an empty one', async () => {
+    file()
+    const pp = { currentFile: { id: 'f' }, currentPage: { id: 'p', name: 'P', findCommentThreads: async () => null } }
+    expect(await handleCommentsRead({ part: 'threads' }, pp)).toMatchObject({ success: false, message: expect.stringContaining('no list') })
+  })
+
+  it('SRS-23 FR-2.10 a new list drops the threads of the earlier one', async () => {
+    const fake = file()
+    await add(fake, 'a')
+    await threads()
+    await dispatchClientQuery(ClientQueryType.DELETE_COMMENT, { seqNumber: 1 })
+    await threads()
+    expect((await comments([1])).comments[1]).toEqual({ error: 'the thread is not in the last list' })
+  })
+
+  it(`SRS-23 FR-2.2 over ${MAX_COMMENTS} comments the first and the newest are kept, with the total`, async () => {
+    const fake = file()
+    await add(fake, 'first')
+    const [thread] = await fake.penpot.currentPage.findCommentThreads({ showResolved: true })
+    for (let i = 1; i <= MAX_COMMENTS + 5; i += 1) await thread.reply(`r${i}`)
+    await threads()
+    const out = await comments([1])
+    const texts = out.comments[1].map((c) => c.text)
+    expect(texts).toHaveLength(MAX_COMMENTS)
+    expect(texts.slice(0, 2)).toEqual(['first', 'r7'])
+    expect(texts.at(-1)).toBe(`r${MAX_COMMENTS + 5}`)
+    expect(out.totals).toEqual({ 1: MAX_COMMENTS + 6 })
   })
 })

@@ -13,6 +13,9 @@ function commentLines({ author, text, cut }) {
 }
 
 function render(thread, sourceName) {
+  const [first, ...newest] = thread.comments;
+  const left = (thread.total ?? thread.comments.length) - thread.comments.length;
+  const gap = left > 0 ? [`    … (${left} comments left out here: the first and the newest ${newest.length} are shown)`] : [];
   return [
     `# Comment ${thread.seq}`,
     `id: ${thread.seq}   type: comment thread   source: ${oneLine(sourceName)}`,
@@ -20,8 +23,10 @@ function render(thread, sourceName) {
     // D-14: the page and the board only when Penpot tells them.
     ...(thread.page === undefined ? [] : [`page: ${oneLine(thread.page)}`]),
     ...(thread.board === undefined ? [] : [`board: ${oneLine(thread.board)}`]),
-    `comments: ${thread.comments.length}`,
-    ...thread.comments.flatMap(commentLines),
+    `comments: ${thread.total ?? thread.comments.length}`,
+    ...(first ? commentLines(first) : []),
+    ...gap,
+    ...newest.flatMap(commentLines),
   ].join('\n') + '\n';
 }
 

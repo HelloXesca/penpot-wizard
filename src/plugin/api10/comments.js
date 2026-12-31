@@ -30,6 +30,20 @@ function wait(ms) {
   return new Promise((resolve) => { timer(resolve, ms); });
 }
 
+/** `work`, or a rejection after ms (SRS-23 FR-2.10: one hung read). No limit where there is no timer. */
+export function withLimit(work, ms) {
+  const set = refs.setTimeout ?? globalThis.setTimeout;
+  if (typeof set !== 'function') return Promise.resolve(work);
+  const clear = refs.clearTimeout ?? globalThis.clearTimeout;
+  return new Promise((resolve, reject) => {
+    const timer = set(() => reject(new Error(`no answer from Penpot within ${ms} ms`)), ms);
+    Promise.resolve(work).then(
+      (v) => { clear?.(timer); resolve(v); },
+      (e) => { clear?.(timer); reject(e); },
+    );
+  });
+}
+
 /** FR-15.2: a missing comment permission becomes an instruction for the user. */
 export function permissionMessage(err) {
   const msg = errorText(err);
@@ -61,9 +75,14 @@ const iso = (d) => {
 
 const isMine = (thread) => !!thread.owner && thread.owner.id === pp()?.currentUser?.id;
 
-/** Every thread of the file, once (one API call). What thread.board says depends on `page`. */
-export async function fileThreads({ page = pp().currentPage, showResolved = true, onlyYours = false } = {}) {
-  const found = Array.from((await page.findCommentThreads({ onlyYours, showResolved })) ?? []);
+/**
+ * Every thread of the file, once (one API call). What thread.board says depends on `page`.
+ * With `strict` (the project index) no list from Penpot is a failed read, not an empty one.
+ */
+export async function fileThreads({ page = pp().currentPage, showResolved = true, onlyYours = false, strict = false } = {}) {
+  const given = await page.findCommentThreads({ onlyYours, showResolved });
+  if (strict && (given === null || given === undefined)) throw new Error('Penpot returned no list of comment threads');
+  const found = Array.from(given ?? []);
   const seen = new Set();
   return found.filter((t) => !seen.has(t.seqNumber) && seen.add(t.seqNumber));
 }

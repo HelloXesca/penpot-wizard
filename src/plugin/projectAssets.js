@@ -80,11 +80,8 @@ export async function markScriptWrite(type, handle) {
   try {
     return await handle();
   } finally {
-    if (run) {
-      endProjectWrite(write);
-      // A script may write comments through the raw API.
-      noteCommentWrite();
-    }
+    // No comment mark: scripts have no comment calls (guardedPenpot.js DEFAULT_DENIED).
+    if (run) endProjectWrite(write);
     if (mark) noteProjectWrite();
   }
 }

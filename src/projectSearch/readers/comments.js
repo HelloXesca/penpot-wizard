@@ -3,16 +3,21 @@
  * comments in batches. Nothing tells of a new reply (§7.2), so every read asks for every thread.
  *
  * A write of the file running meanwhile does not count here (`writing` of the replies): the comment
- * tools and scripts tell the panel of the comments on their own when they end (signals.js), and a
- * record left dirty for a shape write would get no further read.
+ * tools tell the panel of the comments on their own when they end (signals.js; scripts have no comment
+ * calls), and a record left dirty for a shape write would get no further read.
  *
  * @typedef {{ author: string, text: string, cut?: number }} Comment
- * @typedef {{ seq: number, resolved: boolean, page?: string, board?: string, comments: Comment[] }} Thread
+ * @typedef {{ seq: number, resolved: boolean, page?: string, board?: string, total?: number, comments: Comment[] }} Thread
+ *   `total` only when comments were left out: the first and the newest are given
  */
 export const BUILT = true;
 
 export const MAX_THREADS = 1000;
 export const BATCH = 30;
+/** Threads in one request of the second pass: one bad thread then costs fewer neighbours. */
+export const RETRY_BATCH = 6;
+/** The plugin's refusal for a missing permission (api10/comments.js permissionMessage). */
+export const REFUSED = /not allowed to use comments/i;
 /**
  * The read ends by itself before LIMITS.commentsHardMs of index.js: what it has is then given, as
  * "read in part", instead of nothing.
@@ -46,12 +51,20 @@ export async function readComments(ask, onProgress = () => {}, previous) {
   const read = new Map();
 
   /** One pass over `seqs`; gives those that could not be read. */
-  async function pass(seqs) {
+  async function pass(seqs, size) {
     const failed = [];
-    for (let i = 0; i < seqs.length; i += BATCH) {
+    for (let i = 0; i < seqs.length; i += size) {
       if (Date.now() - started >= READ_MS) return [...failed, ...seqs.slice(i)];
-      const batch = seqs.slice(i, i + BATCH);
-      const reply = await ask({ part: 'comments', seqs: batch });
+      const batch = seqs.slice(i, i + size);
+      let reply;
+      try {
+        reply = await ask({ part: 'comments', seqs: batch });
+      } catch (e) {
+        // Without the permission there is nothing to retry; any other fault costs this batch only.
+        if (REFUSED.test(e?.message)) throw e;
+        failed.push(...batch);
+        continue;
+      }
       // Another file: the numbers are not of the list any more.
       if (reply.file?.id !== list.file?.id) {
         changed = true;
@@ -59,28 +72,29 @@ export async function readComments(ask, onProgress = () => {}, previous) {
       }
       for (const seq of batch) {
         const comments = reply.comments[seq];
-        if (Array.isArray(comments)) read.set(seq, comments);
+        const count = reply.totals?.[seq];
+        if (Array.isArray(comments)) read.set(seq, { comments, ...(count ? { total: count } : {}) });
         else failed.push(seq);
       }
-      if (reply.more?.length) inPart = true;
       onProgress({ done: read.size, total });
     }
     return failed;
   }
 
   onProgress({ done: 0, total });
-  let missed = await pass(inOrder(newest, before).map((t) => t.seq));
-  if (missed.length && !changed) missed = await pass(missed);
+  let missed = await pass(inOrder(newest, before).map((t) => t.seq), BATCH);
+  if (missed.length && !changed) missed = await pass(missed, RETRY_BATCH);
   if (missed.length) inPart = true;
 
   const comments = [];
   for (const { seq, resolved, where, board } of newest) {
     // A thread that could not be read keeps what the last read had of it.
-    const text = read.get(seq) ?? before.get(seq)?.comments;
-    if (!text) continue;
-    if (text.some((c) => c.cut)) inPart = true;
+    const old = before.get(seq);
+    const got = read.get(seq) ?? (old && { comments: old.comments, ...(old.total ? { total: old.total } : {}) });
+    if (!got) continue;
+    if (got.total || got.comments.some((c) => c.cut)) inPart = true;
     const place = where === 'here' ? { page: list.page.name, ...(board ? { board } : {}) } : {};
-    comments.push({ seq, resolved, ...place, comments: text });
+    comments.push({ seq, resolved, ...place, ...got });
   }
   return {
     comments,
