@@ -1,7 +1,7 @@
 // SRS-25 FR-1.6: the note about a component outside the home, and the way back to the user's page.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import {
-  withHomeNote, withPageReturn, returnToUserPage, __setDsHooksTransport, resetDsToolHooksForTests, OUTSIDE_HOME,
+  withHomeNote, withPageReturn, returnToUserPage, builderRun, __setDsHooksTransport, resetDsToolHooksForTests, OUTSIDE_HOME,
 } from '../dsToolHooks.js'
 import { readHome, __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
 import { dispatchClientQuery } from '../../plugin/dispatch.js'
@@ -88,10 +88,10 @@ describe('the way back to the user\'s page', () => {
 
   it('AC-4: after a build on another page the user is back on their page', async () => {
     await build()
-    await returnToUserPage('component-builder')
+    await returnToUserPage()
     expect(opened()).toEqual([b.pageIds[0]])
     expect(b.f.activePageId()).toBe(b.pageIds[0])
-    await returnToUserPage('component-builder')
+    await returnToUserPage()
     expect(opened()).toHaveLength(1)
   })
 
@@ -105,7 +105,7 @@ describe('the way back to the user\'s page', () => {
       return { success: true, payload: { pageId: id } }
     })
     await createPage({ name: 'Design system', open: true }, builder)
-    await returnToUserPage('component-builder')
+    await returnToUserPage()
     expect(opened()).toEqual([b.pageIds[0]])
   })
 
@@ -114,7 +114,7 @@ describe('the way back to the user\'s page', () => {
     b.f.setActivePage(b.pageIds[2])
     changePage(b.pageIds[2])
     await settle()
-    await returnToUserPage('component-builder')
+    await returnToUserPage()
     expect(opened()).toEqual([])
     expect(b.f.activePageId()).toBe(b.pageIds[2])
   })
@@ -124,21 +124,54 @@ describe('the way back to the user\'s page', () => {
     changePage(b.pageIds[2])
     changePage(b.pageIds[1])
     await settle()
-    await returnToUserPage('component-builder')
+    await returnToUserPage()
     expect(opened()).toEqual([])
   })
 
   it('AC-4: open-page by another agent returns nobody', async () => {
     await build(other)
-    await returnToUserPage('component-builder')
-    await returnToUserPage('penpot-wizard')
+    await returnToUserPage()
+    await builderRun('penpot-wizard')()
     expect(opened()).toEqual([])
     expect(sent).toEqual([])
   })
 
   it('AC-4: a build on the open page opens nothing', async () => {
     await openPage({ pageId: b.pageIds[0] }, builder)
-    await returnToUserPage('component-builder')
+    await returnToUserPage()
+    expect(opened()).toEqual([])
+  })
+
+  it('AC-4: of two builds at once, only the end of the last one returns the user', async () => {
+    const first = builderRun('component-builder')
+    const second = builderRun('component-builder')
+    await build()
+    await build()
+    await first()
+    expect(opened()).toEqual([])
+    await returnToUserPage() // the end of a turn does not end a build that still runs
+    expect(opened()).toEqual([])
+    await second()
+    expect(opened()).toEqual([b.pageIds[0]])
+  })
+
+  it('AC-4: two open calls at once keep the page the user was on', async () => {
+    await Promise.all([build(), build()])
+    await returnToUserPage()
+    expect(opened()).toEqual([b.pageIds[0]])
+  })
+
+  it('AC-4: a page that is no longer the one the build opened is left', async () => {
+    await build()
+    b.f.setActivePage(b.pageIds[2]) // no page message has arrived yet
+    await returnToUserPage()
+    expect(opened()).toEqual([])
+  })
+
+  it('AC-4: a page of the user that was deleted during the build is not opened', async () => {
+    await build()
+    b.f.penpot.currentFile.pages[0].remove()
+    await returnToUserPage()
     expect(opened()).toEqual([])
   })
 })

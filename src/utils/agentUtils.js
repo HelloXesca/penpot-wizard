@@ -8,7 +8,7 @@ import { withSelectionBlock } from '@/utils/selectionContext';
 import { appendTurnContext } from '@/utils/turnContext';
 import { pageBlockFor } from '@/utils/pageSummary';
 import { UsageRecorder } from '@/utils/usageRecorder';
-import { returnToUserPage } from '@/stores/dsToolHooks';
+import { builderRun } from '@/stores/dsToolHooks';
 
 /**
  * Consumes the agent stream and returns the accumulated text.
@@ -95,25 +95,27 @@ export async function queryAgent({
   // SRS-12 FR-5.4: the sub-agent gets the turn's selection block before the query.
   const content = withSelectionBlock(json, selection);
 
-  // SRS-34 FR-3.1: a new summary of the page for every call of a sub-agent that gets one.
-  const { page, abortSignal } = await pageForSubAgent(agent, { page: givenPage, abortSignal: givenSignal });
-  const stream = await agent.instance.stream({
-    // SRS-23 FR-1.4: the sub-agent gets the turn's project summary with the query.
-    messages: appendTurnContext([{ role: 'user', content }], [...(turnContext ?? []), page]),
-    ...(abortSignal && { abortSignal }),
-    // SRS-7 FR-4.2: the sub-agent runs on the caller's turn model.
-    experimental_context: {
-      delegationChain: chain,
-      ...(modelId ? { modelId } : {}),
-      ...(selection ? { selection } : {}),
-      ...(turnContext?.length ? { turnContext } : {}),
-      ...(screenPage && { screenPage }),
-    },
-  });
-
-  // SRS-14 FR-5.1: the sub-agent's calls count for the sub-agent.
-  const usage = new UsageRecorder({ agentId: id, modelId });
+  // SRS-25 FR-1.6: after the last build the user is back on their page, also after Stop or a failure.
+  const endRun = builderRun(id);
   try {
+    // SRS-34 FR-3.1: a new summary of the page for every call of a sub-agent that gets one.
+    const { page, abortSignal } = await pageForSubAgent(agent, { page: givenPage, abortSignal: givenSignal });
+    const stream = await agent.instance.stream({
+      // SRS-23 FR-1.4: the sub-agent gets the turn's project summary with the query.
+      messages: appendTurnContext([{ role: 'user', content }], [...(turnContext ?? []), page]),
+      ...(abortSignal && { abortSignal }),
+      // SRS-7 FR-4.2: the sub-agent runs on the caller's turn model.
+      experimental_context: {
+        delegationChain: chain,
+        ...(modelId ? { modelId } : {}),
+        ...(selection ? { selection } : {}),
+        ...(turnContext?.length ? { turnContext } : {}),
+        ...(screenPage && { screenPage }),
+      },
+    });
+
+    // SRS-14 FR-5.1: the sub-agent's calls count for the sub-agent.
+    const usage = new UsageRecorder({ agentId: id, modelId });
     if (parentToolCallId) {
       const streamHandler = new StreamHandler(stream.fullStream, parentToolCallId, usage);
       const text = await streamHandler.handleStream();
@@ -122,8 +124,7 @@ export async function queryAgent({
     }
     return await consumeStreamToText(stream.fullStream, usage);
   } finally {
-    // SRS-25 FR-1.6: after a build on another page the user is back on theirs, also after Stop.
-    await returnToUserPage(id);
+    await endRun();
   }
 }
 

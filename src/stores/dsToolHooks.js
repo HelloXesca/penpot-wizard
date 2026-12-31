@@ -13,6 +13,7 @@ const CREATES = ['create-component', 'convert-to-component'];
 let transport = null;
 /** The builder's run: { before, expected, own: Set, during: ?string[], moved }, or null when it opened no page. */
 let visit = null;
+let running = 0; // the builds of the Component Builder that have not ended; they can run side by side
 
 const send = (type, payload) => (transport ?? sendMessageToPlugin)(type, { ...payload, fromPanel: true });
 const read = async (payload) => {
@@ -52,11 +53,13 @@ export function withPageReturn(toolId, fn) {
     if (agentOf(options) !== BUILDER_ID || !opens(toolId, input)) return fn(input, options);
     if (!visit) {
       const before = (await read({ part: 'home' }).catch(() => null))?.openPageId;
-      if (before) visit = { before, expected: before, own: new Set([before]), during: null, moved: false };
+      // another build may have noted its page while this one asked
+      if (before && !visit) visit = { before, expected: before, own: new Set([before]), during: null, calls: 0, moved: false };
     }
     const run = visit;
     if (!run) return fn(input, options);
-    run.during = [];
+    run.during ??= [];
+    run.calls += 1;
     if (input.pageId) run.own.add(input.pageId);
     let result;
     try {
@@ -69,15 +72,27 @@ export function withPageReturn(toolId, fn) {
         run.own.add(opened);
       }
       // the change of page our own call makes can arrive while it runs
-      run.moved ||= run.during.some((id) => !run.own.has(id));
-      run.during = null;
+      if (--run.calls === 0) {
+        run.moved ||= run.during.some((id) => !run.own.has(id));
+        run.during = null;
+      }
     }
   };
 }
 
-/** Ends the run of an agent: the Component Builder's user goes back to their page, unless they moved. */
-export async function returnToUserPage(agentId) {
-  if (agentId !== BUILDER_ID || !visit) return;
+/** Starts the run of an agent; call what it returns when the run ends. Only the Component Builder is counted. */
+export function builderRun(agentId) {
+  if (agentId !== BUILDER_ID) return async () => {};
+  running += 1;
+  return async () => {
+    running -= 1;
+    await returnToUserPage();
+  };
+}
+
+/** When no build runs any more, the user goes back to their page, unless they moved. */
+export async function returnToUserPage() {
+  if (running || !visit) return;
   const { before, expected, moved } = visit;
   visit = null;
   if (moved || before === expected) return;
@@ -107,4 +122,5 @@ export function __setDsHooksTransport(fn) {
 export function resetDsToolHooksForTests() {
   transport = null;
   visit = null;
+  running = 0;
 }
