@@ -5,6 +5,7 @@ import { lintDesign } from '@/plugin/beautyLint'
 import { page, rect, solid } from '@/plugin/__tests__/beautyFixtures'
 import { diffForLog } from '@/stores/beautyLog'
 import { INDEX_LINT_MS, watchReuseIndex } from '@/stores/reuseSource'
+import { configureMains, readMains } from '@/stores/reuseMainsStore'
 import { projectIndex } from '@/stores/projectIndexStore'
 import { groupIgnoreKey } from '@/utils/reuseIgnore'
 
@@ -53,6 +54,15 @@ describe('SRS-26 libraries without the index', () => {
     expect(order).toEqual(['lists:1'])
     expect(asked).toHaveLength(2)
     spy.mockRestore()
+  })
+
+  it('AC-10 (FR-4.6): Check again reads the components of a library that only the check itself found', async () => {
+    const read = []
+    configureMains({ send: async (type, p) => { read.push(p.libraryId); return { success: true, payload: { items: [], next: null, total: 0, capped: false } } }, done: () => {}, isTurn: () => false })
+    await readMains({ localId: 'this' })
+    expect(read).toEqual([null])
+    await store.checkAgain({ freshLibraries: true })
+    await vi.waitFor(() => expect(read).toContain('acme'))
   })
 
   it('NFR-1: the baseline of a turn does not read them', async () => {

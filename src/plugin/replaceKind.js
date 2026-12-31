@@ -160,7 +160,8 @@ function missing(pp, old, copy, made) {
   if (!copy || copy.parent.id !== old.parent.id) return 'place';
   if (copy.name !== old.name) return 'name';
   const flex = !!old.parent.flex;
-  const key = flex && CHILD.find((k) => (k === 'absolute' || setting(old, k) !== DEFAULTS[k]) && setting(copy, k) !== setting(old, k));
+  // Penpot may not take a size limit of the component off again: the preview names it
+  const key = flex && CHILD.find((k) => (DEFAULTS[k] !== null || setting(old, k) !== null) && setting(copy, k) !== setting(old, k));
   if (key) return `flex ${key}`;
   if ((!flex || old.layoutChild.absolute) && Math.max(Math.abs(copy.x - old.x), Math.abs(copy.y - old.y)) > 1) return 'position';
   if (!made.texts.every(([id, text]) => at(pp, id)?.characters === text)) return 'text';

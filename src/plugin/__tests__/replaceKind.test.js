@@ -438,7 +438,7 @@ describe('SRS-26 AC-3 the read-back is not stricter than what the part holds', (
     expect(out.fixed).toEqual([part.id])
   })
 
-  for (const [what, own, wrong] of [['a margin the part sets', { leftMargin: 8 }, { leftMargin: 0 }], ['absolute', {}, { absolute: true }], ['a sizing the part sets', { horizontalSizing: 'fill' }, { horizontalSizing: 'auto' }]]) {
+  for (const [what, own, wrong] of [['a margin the part sets', { leftMargin: 8 }, { leftMargin: 0 }], ['absolute', {}, { absolute: true }], ['a sizing the part sets', { horizontalSizing: 'fill' }, { horizontalSizing: 'auto' }], ['a sizing the part leaves at its default', {}, { horizontalSizing: 'fill' }]]) {
     it(`AC-3 (FR-3.9): ${what} that does not hold leaves the part, and the result says which`, async () => {
       const c = component()
       const part = flexCard()

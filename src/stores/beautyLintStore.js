@@ -34,7 +34,7 @@ import { loadFile, saveFile, loadTotals, saveTotals, clearLog, CAPS } from '@/st
 import { cleanLine, findingShapeIds } from '@/utils/beautySuggestions';
 import { PAGE } from '@/assets/reviewTexts';
 import { createBoardAnalyser } from '@/utils/boardAnalysis';
-import { forgetLibraries, refreshLibraryLists, recheckLibraries, reuseDeps, watchReuseIndex } from '@/stores/reuseSource';
+import { forgetLibraries, indexForReuse, refreshLibraryLists, recheckLibraries, reuseDeps, watchReuseIndex } from '@/stores/reuseSource';
 import { configureMains, mainsForReuse, readMains, resetMains } from '@/stores/reuseMainsStore';
 import { assetLabel, effectiveIgnored, groupIgnoreKey, ignoredGroupsOnPage } from '@/utils/reuseIgnore';
 
@@ -422,6 +422,8 @@ export async function checkAgain({ freshLibraries = false } = {}) {
     clearTimer(); // the index's own change asked for a lint: this one is it
   }
   await run();
+  // without the search index the check itself found the connected libraries: their components are read now
+  if (freshLibraries && !indexForReuse()) readMains({ force: true });
 }
 
 /**
