@@ -1,6 +1,7 @@
 // SRS-25 FR-6.2, FR-6.4, FR-6.6, FR-6.7: the six health rules.
 import { describe, it, expect } from 'vitest'
 import { runHealth, HEALTH_RULES } from '../rules.js'
+import { toDs } from '../sources.js'
 import { comp, colour, style, token, set, theme, ds, plainFive, TOPS } from './healthFixtures.js'
 import { GENERIC_NAME_WORDS } from '../../surfaceTree.js'
 import { lintDesign } from '../../../plugin/beautyLint.js'
@@ -220,5 +221,70 @@ describe('SRS-25 AC-15 (FR-6.4) no double reports', () => {
     expect(of({}, 'H-8')).toEqual([])
     expect(of({ sets: [set('a', [token('surface', '#ffffff'), token('text', '#eeeeee')])] }, 'H-8')).toHaveLength(1)
     expect(lintDesign(drawn, { rules: ['B-4'] }).findings).toEqual([])
+  })
+})
+
+describe('SRS-25 repair: what the rules may claim', () => {
+  const inScreen = () => plainFive().map((c) => ({ ...c, top: 'screen' }))
+  const chosen = JSON.stringify({ v: 1, home: { pageId: 'p1', boardId: 'home' } })
+  const sheet = (...tokens) => ({ sets: [set('a', tokens)] })
+
+  it('AC-8 (FR-4.3): with places not read in full and no choice of the user, H-1 reports nothing', () => {
+    expect(of({ components: inScreen() }, 'H-1')).toHaveLength(5)
+    expect(of({ components: inScreen(), partialPlaces: true }, 'H-1')).toEqual([])
+    expect(of({ components: inScreen(), partialPlaces: true, stored: chosen }, 'H-1')).toHaveLength(5)
+  })
+
+  it('AC-15 (FR-6.6): components that were not read do not make the file a small one', () => {
+    const data = toDs({
+      home: { file: { id: 'file' }, pages: [], stored: '' },
+      tokens: { sets: [set('a', [token('surface', '#ffffff'), token('text', '#eeeeee')])], themes: [] },
+    })
+    expect(runHealth(data, { rules: ['H-8'] })).toHaveLength(1)
+  })
+
+  it('AC-15 (H-4): one value at two opacities is not one colour', () => {
+    expect(of({ colours: [colour('a', 'A / One'), colour('b', 'A / Two', '#2563eb', { opacity: 0.5 })] }, 'H-4')).toEqual([])
+  })
+
+  it('AC-15 (H-4): gradients and images are not compared as colours', () => {
+    const gradient = { gradient: { type: 'linear', stops: [] } }
+    const colours = [colour('a', 'A / One', '#2563eb', gradient), colour('b', 'A / Two', '#2563eb', gradient),
+      colour('c', 'A / Three', '#111111', { image: true }), colour('d', 'A / Four', '#111111', { image: true })]
+    expect(of({ colours }, 'H-4')).toEqual([])
+  })
+
+  it('AC-15 (H-4): text styles whose other fields were not read are not compared', () => {
+    const data = ds({ typographies: [style('a', 'T / One'), style('b', 'T / Two')] })
+    data.typographies.forEach((t) => { t.complete = false })
+    expect(runHealth(data, { rules: ['H-4'] })).toEqual([])
+  })
+
+  it('AC-8 (H-8): a pair with a broken token was not measured', () => {
+    const data = ds(sheet(token('surface', '{gone}'), token('text', '#000000')))
+    expect(runHealth(data, { rules: ['H-8'] })).toEqual([])
+    expect(data.coverage.contrastUnknown).toBe(1)
+  })
+
+  it('AC-15 (H-8): an on-colour is paired with the colour it names and with no surface', () => {
+    const data = ds(sheet(token('color.surface.default', '#ffffff'), token('color.action.primary', '#000000'), token('color.text.on-primary', '#ffffff'), token('color.text.on-nothing', '#ffffff')))
+    expect(runHealth(data, { rules: ['H-8'] })).toEqual([])
+    expect(data.coverage).toMatchObject({ pairs: 1, contrastUnknown: 0 })
+    const low = of(sheet(token('color.primary', '#ffffff'), token('color.text.primary', '#000000'), token('color.text.on-primary', '#ffffff')), 'H-8')
+    expect(low.map((f) => f.message)).toEqual([expect.stringContaining('color.text.on-primary on color.primary is')])
+    const surfaceName = ds(sheet(token('color.surface.on-primary', '#000000'), token('color.text.body', '#000000')))
+    runHealth(surfaceName, { rules: ['H-8'] })
+    expect(surfaceName.coverage.pairs).toBe(0)
+  })
+
+  it('AC-15 (H-8): the words of a role name are read in any case', () => {
+    const found = of(sheet(token('Color.Surface', '#ffffff'), token('Color.Text', '#eeeeee'), token('color.Primary', '#ffffff'), token('color.On-primary', '#eeeeee')), 'H-8')
+    expect(found.map((f) => f.subject.name).sort()).toEqual(['Color.Text', 'color.On-primary'])
+  })
+
+  it('AC-15 (H-3): a default name says which part is the default one', () => {
+    const [f] = of({ components: five(comp('x', 'Button / Text')) }, 'H-3')
+    expect(f.message).toBe('"Text" in "Button / Text" is a default name.')
+    expect(of({ components: five(comp('x', 'Rectangle')) }, 'H-3')[0].message).toBe('"Rectangle" is a default name.')
   })
 })

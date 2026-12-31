@@ -119,3 +119,19 @@ describe('SRS-25 K-8 the token resolver', () => {
     expect(r.views[5].tokens.get('r.2499').value).toBe('#123456')
   })
 })
+
+describe('SRS-25 repair: values that cannot be known', () => {
+  it('FR-4.3: a reference to a token of a theme group with no active theme is not worked out, not missing', () => {
+    const sets = [set('core', [token('a', '{brand.x}'), token('b', '{nowhere}')]), set('brandA', [token('brand.x', '#000000')])]
+    const themes = [theme('Light', 'mode', ['core']), theme('A', 'brand', ['brandA'])]
+    const { views, notWorkedOut } = resolveThemes({ sets, themes })
+    const light = views.find((v) => v.name === 'Light')
+    expect(light.tokens.get('a').error).toBe('formula')
+    expect(light.tokens.get('b').error).toBe('missing')
+    expect(notWorkedOut).toBe(1)
+  })
+
+  it('AC-15: hsla is read', () => {
+    expect(colourOf('hsla(0, 0%, 0%, 0.5)')).toMatchObject({ r: 0, g: 0, b: 0, a: 0.5 })
+  })
+})

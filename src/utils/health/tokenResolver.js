@@ -20,7 +20,7 @@ export function themeViews({ sets, themes }) {
   });
 }
 
-/** '#rgb', '#rgba', '#rrggbb', '#rrggbbaa', rgb(), rgba() and hsl() -> { r, g, b, a }, anything else null. */
+/** '#rgb', '#rgba', '#rrggbb', '#rrggbbaa', rgb(), rgba(), hsl() and hsla() -> { r, g, b, a }, anything else null. */
 export function colourOf(value) {
   if (typeof value !== 'string') return null;
   const text = value.trim().toLowerCase();
@@ -31,14 +31,14 @@ export function colourOf(value) {
     const rgb = parseColour(hex.slice(0, 6));
     return { ...rgb, a: hex.length === 8 ? parseInt(hex.slice(6), 16) / 255 : 1 };
   }
-  const call = /^(rgba?|hsl)\(([^()]*)\)$/.exec(text);
+  const call = /^(rgba?|hsla?)\(([^()]*)\)$/.exec(text);
   if (!call) return null;
   const parts = call[2].split(/[\s,/]+/).filter(Boolean);
   if (parts.length < 3 || parts.length > 4 || !parts.every((p) => /^-?(\d+\.?\d*|\.\d+)(%|deg)?$/.test(p))) return null;
   const clamp = (v, hi) => Math.max(0, Math.min(hi, v));
   const share = (p) => clamp(parseFloat(p) / (p.endsWith('%') ? 100 : 1), 1);
   const a = parts.length === 4 ? share(parts[3]) : 1;
-  if (call[1] !== 'hsl') {
+  if (!call[1].startsWith('hsl')) {
     const [r, g, b] = parts.slice(0, 3).map((p) => clamp(p.endsWith('%') ? parseFloat(p) * 2.55 : parseFloat(p), 255));
     return { r, g, b, a };
   }
@@ -119,7 +119,7 @@ function valueOf(raw, tokens) {
   return raw.replace(REF, (_, name) => String(tokens.get(name.trim()).value));
 }
 
-function resolveView(tokens) {
+function resolveView(tokens, elsewhere) {
   const names = [...tokens.keys()];
   const refs = new Map(names.map((n) => [n, refsOf(tokens.get(n).raw)]));
   const edges = new Map(names.map((n) => [n, refs.get(n).filter((r) => tokens.has(r))]));
@@ -136,7 +136,10 @@ function resolveView(tokens) {
     const broken = edges.get(name).map((r) => [r, tokens.get(r)]).find(([, t]) => t.error);
     depth.set(name, 1 + Math.max(0, ...edges.get(name).map((r) => depth.get(r) ?? 0)));
     if (isEmpty(token.raw)) token.error = 'empty';
-    else if (missing !== undefined) Object.assign(token, { error: 'missing', ref: missing });
+    else if (missing !== undefined) {
+      if (elsewhere.has(missing)) token.error = 'formula';
+      else Object.assign(token, { error: 'missing', ref: missing });
+    }
     else if (broken) {
       const [ref, other] = broken;
       // a value that cannot be worked out is no fault of the token that uses it
@@ -155,6 +158,16 @@ function resolveView(tokens) {
   return tokens;
 }
 
+/** The token names of the theme groups that have no active theme: which of them would apply is not known. */
+function namesOfIdleGroups({ sets, themes }, view) {
+  const active = new Set(themes.filter((t) => t.active).map((t) => t.group));
+  const ids = new Set(themes.filter((t) => t.group !== view.group && !active.has(t.group)).flatMap((t) => t.setIds));
+  return new Set(sets.filter((s) => ids.has(s.setId)).flatMap((s) => s.tokens.map((t) => t.name)));
+}
+
+/** The sets that at least one view reads. */
+export const viewedSets = (tokens) => new Set(themeViews(tokens).flatMap((v) => v.setIds));
+
 /**
  * @returns {{ views: { id, name, group, tokens: Map<string, object> }[], notWorkedOut: number }} a token of a view is
  * { tokenId, setId, setName, type, raw, value } or has `error`: 'missing' | 'circle' | 'empty' | 'depends' | 'formula',
@@ -172,7 +185,7 @@ export function resolveThemes({ sets, themes }) {
     const names = [...winners.keys()].sort();
     const tokens = new Map(names.slice(0, MAX_TOKENS).map((n) => [n, winners.get(n)]));
     names.slice(MAX_TOKENS).forEach((n) => left.add(n));
-    for (const [name, token] of resolveView(tokens)) if (token.error === 'formula') left.add(name);
+    for (const [name, token] of resolveView(tokens, namesOfIdleGroups({ sets, themes }, view))) if (token.error === 'formula') left.add(name);
     return { ...view, tokens };
   });
   return { views, notWorkedOut: left.size };

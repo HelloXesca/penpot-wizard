@@ -1,13 +1,14 @@
 // SRS-25 FR-4.2, FR-4.3, FR-4.6, FR-4.9: the report of an audit, as data for the panel and as text for the agent.
 // Pure. An area that was not read in full is never healthy (model: makeReport of srs25_design_system_care.qnt).
-import { AGENT_TEXT, AREA_NAMES, FEW_REASON, OUTSIDE_HOME, REASONS, areaText, headlineText } from '../../assets/healthTexts';
+import { AGENT_TEXT, AREA_NAMES, FEW_REASON, HOME_UNKNOWN, LEFT_OUT, OUTSIDE_HOME, REASONS, areaText, headlineText } from '../../assets/healthTexts';
 import { effectOf } from '../../assets/findingTexts';
 import { WORDS } from '../../projectSearch/status';
 import { ruleName } from '../beautyRulesInfo';
 import { cleanLine, subjectPart } from '../beautySuggestions';
 import { groupId } from '../findingGroups';
-import { placesWords } from '../dsHome';
-import { FEW_UNITS, unitCount } from './rules';
+import { homeText } from '../dsHome';
+import { fewUnits } from './rules';
+import { viewedSets } from './tokenResolver';
 
 export { areaText, headlineText };
 
@@ -49,14 +50,19 @@ function why(area, ds, read) {
   return contrastUnknown ? REASONS.unmeasured(contrastUnknown) : null;
 }
 
-const tokenCount = (ds) => ds.sets.reduce((n, s) => n + s.tokens.length, 0);
+const tokenCount = (sets) => sets.reduce((n, s) => n + s.tokens.length, 0);
+// only these are resolved, so only these are checked
+const viewedCount = (ds) => {
+  const viewed = viewedSets(ds);
+  return tokenCount(ds.sets.filter((s) => viewed.has(s.setId)));
+};
 const assetCount = (ds) => ds.components.length + ds.colours.length + ds.typographies.length;
 
 function hasItems(area, ds) {
   switch (area.items) {
     case 'components': return ds.components.length > 0;
     case 'assets': return assetCount(ds) > 0;
-    case 'tokens': return tokenCount(ds) > 0;
+    case 'tokens': return viewedCount(ds) > 0;
     case 'pairs': return ds.coverage.pairs > 0;
     default: return ds.components.length > 0 || ds.errors.length > 0;
   }
@@ -95,12 +101,13 @@ export function buildReport({ ds, findings, ignored = {}, read, stopped = false 
       ignored: own(gone).length,
     };
     const partial = why(area, ds, sources);
-    const few = area.few && unitCount(ds) < FEW_UNITS;
+    const few = area.few && fewUnits(ds);
     let state = found.length ? 'needs-work' : 'healthy';
     let reason = null;
     if (partial) [state, reason] = ['partial', partial];
     else if (few || !hasItems(area, ds)) [state, reason] = ['nothing', few ? FEW_REASON : null];
-    return { id: area.id, name: area.name, state, ...counts, why: reason };
+    const left = area.id === 'tokens' && !partial ? tokenCount(ds.sets) - viewedCount(ds) : 0;
+    return { id: area.id, name: area.name, state, ...counts, why: reason, ...(left ? { note: LEFT_OUT(left) } : {}) };
   });
   const missing = areas.filter((a) => a.state === 'partial').map((a) => ({ area: a.name, why: a.why }));
 
@@ -111,7 +118,7 @@ export function buildReport({ ds, findings, ignored = {}, read, stopped = false 
   }
   const ordered = [...groups.values()];
   const rest = ordered.slice(FIX_FIRST).flat();
-  const bare = assetCount(ds) === 0 && tokenCount(ds) === 0 && sources.names === true && sources.tokens === true;
+  const bare = assetCount(ds) === 0 && tokenCount(ds.sets) === 0 && sources.names === true && sources.tokens === true;
   return {
     headline: missing.length ? 'partial' : 'complete',
     missing,
@@ -122,7 +129,7 @@ export function buildReport({ ds, findings, ignored = {}, read, stopped = false 
     rest: AREAS.map((a) => ({ id: a.id, name: a.name, findings: rest.filter((f) => a.rules.includes(f.rule)) })).filter((a) => a.findings.length),
     empty: bare ? (ds.connected.length ? 'library-only' : 'no-system') : null,
     libraries: { used: ds.connected, notConnected: (read.notConnected ?? []).map(cleanLine) },
-    home: `Home: ${placesWords(ds.home.places)}`,
+    home: ds.homeKnown ? homeText(ds.home) : HOME_UNKNOWN,
   };
 }
 

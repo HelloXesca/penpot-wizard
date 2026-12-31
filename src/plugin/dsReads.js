@@ -85,16 +85,18 @@ function itemOf(c, tops) {
   return item;
 }
 
-function places({ from, workMs = 12, by }) {
+function places({ from, workMs = 12, by, limit = Infinity }) {
   reading = (from && readings[by]) || { all: allComponents(pp().library.local), entries: new Map(), kinds: {}, layers: 0 };
   const { all } = reading;
   const items = [];
   const tops = [];
   const start = Date.now();
   let next = from || 0;
-  while (next < all.length && (!items.length || Date.now() - start < workMs)) items.push(itemOf(all[next++], tops));
+  // FR-4.5: the limit is a count of layers, tested after each component, so that no timing changes where a run ends
+  while (next < all.length && (!items.length || (reading.layers < limit && Date.now() - start < workMs))) items.push(itemOf(all[next++], tops));
   const payload = { items, tops, next: next < all.length ? next : null, layers: reading.layers };
-  readings[by] = payload.next === null ? null : reading;
+  readings[by] = payload.next === null || reading.layers >= limit ? null : reading;
+  reading = null;
   return ok('', payload);
 }
 
@@ -139,6 +141,15 @@ function extras() {
 let baseline = null;
 export const resetDsBaseline = () => { baseline = null; };
 
+/** Another file: nothing that was read says anything about it. */
+export function forgetDsReads() {
+  Object.keys(readings).forEach((by) => delete readings[by]);
+  resetDsBaseline();
+}
+
+// Penpot's validate() reads the whole file in one call (418 ms the first time on a large one)
+const VALIDATE_REST_MS = 150;
+
 export function takeDsBaseline(maxMs = 300) {
   const start = Date.now();
   const b = {};
@@ -146,13 +157,20 @@ export function takeDsBaseline(maxMs = 300) {
     () => { b.names = readLibraryParts(pp().library.local); },
     () => { b.tokens = handleGetTokensSets().payload; },
     () => { b.extras = extras(); },
-    () => { b.errors = Array.from(pp().currentFile.validate() ?? [], ({ code, shapeId }) => ({ code, shapeId })); },
+    // it cannot be cut, so it does not start with little time left
+    () => {
+      if (maxMs - (Date.now() - start) < VALIDATE_REST_MS) return;
+      b.errors = Array.from(pp().currentFile.validate() ?? [], ({ code, shapeId }) => ({ code, shapeId }));
+    },
     () => { b.home = home().payload; },
-    () => { b.places = places({ workMs: maxMs - (Date.now() - start), by: 'baseline' }).payload; },
+    () => {
+      b.places = places({ workMs: maxMs - (Date.now() - start), by: 'baseline' }).payload;
+      delete readings.baseline; // it is never continued
+    },
   ];
   try {
     for (const step of steps) if (Date.now() - start < maxMs) step();
-    b.complete = b.places?.next === null && !b.names.truncated.length && !!b.tokens.sets
+    b.complete = !!b.errors && b.places?.next === null && !b.names.truncated.length && !!b.tokens.sets
       && !Object.values(b.names.parts).some((p) => p.error);
     b.ms = Date.now() - start;
     baseline = b;
@@ -161,7 +179,13 @@ export function takeDsBaseline(maxMs = 300) {
   }
 }
 
-const PARTS = { home, places, where, extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
+// the audit was stopped between two steps
+function release({ by }) {
+  delete readings[by];
+  return ok('', {});
+}
+
+const PARTS = { home, places, where, release, extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
 
 // only the panel sends this: a missing file or component throws, and the gate answers with the error
 export const handleReadDs = (payload) => PARTS[payload.part](payload);

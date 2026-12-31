@@ -114,3 +114,15 @@ describe('SRS-25 FR-4.8 Page check, the design system part', () => {
     expect(button('Restore')).toBeDefined()
   })
 })
+
+describe('SRS-25 FR-6.5 a health group', () => {
+  it('AC-15: names what it counts, not places', async () => {
+    const inTheme = (i) => ({ ...H('H-6', i), variant: 'missing', area: 'tokens', subject: { assetType: 'token', id: 't', libraryId: 'f', libraryName: 'this file', name: 'color.a', path: '' } })
+    found([inTheme(1), inTheme(2)])
+    await openList()
+    expect(button('List the 1 token')).toBeTruthy()
+    expect(qa('button[aria-label^="Ignore Broken token, 1 token"]')).toHaveLength(1)
+    expect(list().textContent).not.toContain('places')
+  })
+})
+

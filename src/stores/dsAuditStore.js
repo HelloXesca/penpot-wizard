@@ -85,21 +85,23 @@ const CHEAP = [
     got.tokens = await ask(ClientQueryType.GET_TOKENS_SETS);
     got.read.tokens = got.tokens.sets ? true : 'failed';
   },
+  // the two that only some areas need: a failure makes those partial and keeps the report
   async (got) => {
-    got.extras = await ask(ClientQueryType.READ_DS, { part: 'extras' });
-    got.read.extras = true;
+    got.extras = await ask(ClientQueryType.READ_DS, { part: 'extras' }).catch(() => undefined);
+    got.read.extras = got.extras ? true : 'failed';
   },
   async (got) => {
-    const { errors, truncated } = await ask(ClientQueryType.VALIDATE_FILE, { limit: MAX_ERRORS });
-    got.errors = errors;
-    got.read.errors = truncated ? 'part' : true;
+    const reply = await ask(ClientQueryType.VALIDATE_FILE, { limit: MAX_ERRORS }).catch(() => null);
+    got.errors = reply?.errors ?? [];
+    got.read.errors = !reply ? 'failed' : reply.truncated ? 'part' : true;
   },
 ];
 
 async function readPlaces(got, halted) {
   let from = 0;
   while (from !== null && !halted()) {
-    const step = await ask(ClientQueryType.READ_DS, { part: 'places', by: 'audit', from, workMs: WORK_MS });
+    got.asked = true;
+    const step = await ask(ClientQueryType.READ_DS, { part: 'places', by: 'audit', from, workMs: WORK_MS, limit: MAX_LAYERS });
     got.items.push(...step.items);
     got.tops.push(...step.tops);
     got.layers = step.layers;
@@ -159,6 +161,7 @@ async function audit(run) {
       home: got.home ?? { file: { id: '' }, pages: [], stored: '' },
       items: got.items, tops: got.tops, names: got.names, tokens: got.tokens, extras: got.extras, errors: got.errors,
       session: state.fileId === got.home?.file.id ? state.session : null,
+      partialPlaces: !got.done, namesRead: got.read.names === true,
     });
     const total = ds.components.length;
     const read = {
@@ -177,6 +180,8 @@ async function audit(run) {
     }
   } finally {
     clearTimeout(timer);
+    // stopped or failed between two steps: the plugin need not keep the list
+    if (got.asked && !got.done) ask(ClientQueryType.READ_DS, { part: 'release', by: 'audit' }).catch(() => {});
   }
   return $dsAudit.get();
 }

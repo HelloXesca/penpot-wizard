@@ -13,6 +13,7 @@ import {
 } from '../dsAuditStore'
 import { $healthTurn } from '../healthTurnStore'
 import { takeDsBaseline } from '@/plugin/dsReads'
+import { $dsHome } from '../dsHomeStore'
 import { $beautyFile, ignoreFindings, restoreIgnored } from '../beautyLintStore'
 import { $guardrailsV2 } from '../settingsStore'
 import { withTypeOn, emptyGuardrailsV2 } from '@/utils/guardrailSettings'
@@ -213,7 +214,7 @@ describe('SRS-25 FR-4 the audit', () => {
   })
 
   it('FR-4.8: a failed read gives "failed"', async () => {
-    around = async (type, payload, send) => (type === T.VALIDATE_FILE ? { success: false, message: 'no' } : send())
+    around = async (type, payload, send) => (type === T.GET_TOKENS_SETS ? { success: false, message: 'no' } : send())
     await runAudit()
     expect($dsAudit.get()).toMatchObject({ status: 'failed', report: null, progress: null })
   })
@@ -305,5 +306,122 @@ describe('SRS-25 FR-6.5, FR-6.7 after a turn', () => {
     expect($healthTurn.get().findings.map((f) => f.key)).not.toContain(result.send[0].key)
     noteDesignSignal({ type: M.FILE_CHANGE, payload: { event: 'filechange' } })
     expect($healthTurn.get().findings).toEqual([])
+  })
+})
+
+describe('SRS-25 repair: what a run may claim', () => {
+  const strays = () => $dsAudit.get().report.findings.filter((f) => f.rule === 'H-1')
+  /** One component more, in a screen; the run is stopped after its first component. */
+  const stopAfterOne = () => {
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (isPlaces(payload)) {
+        Object.assign(reply.payload, { next: 1 })
+        stopAudit()
+      }
+      return reply
+    }
+  }
+
+  it('AC-8 (FR-4.3): a check stopped among the places invents no stray and names no home', async () => {
+    stopAfterOne()
+    await runAudit()
+    expect(area('place').state).toBe('partial')
+    expect(strays()).toEqual([])
+    expect($dsAudit.get().report.home).toBe('Home: not known, not every component was read')
+    expect(calls.some((c) => c.payload.part === 'release' && c.payload.by === 'audit')).toBe(true)
+  })
+
+  it('AC-9 (FR-4.5): every places message carries the layer limit', async () => {
+    await runAudit()
+    for (const c of calls.filter((x) => isPlaces(x.payload))) expect(c.payload.limit).toBe(20000)
+  })
+
+  it('AC-10 (FR-1.3): the choice the file did not keep is the home of the report', async () => {
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (payload.part === 'home') {
+        const [page] = reply.payload.pages
+        $dsHome.set({ ...$dsHome.get(), fileId: reply.payload.file.id, session: JSON.stringify({ v: 1, home: { pageId: page.id, boardId: null } }) })
+      }
+      return reply
+    }
+    const before = $dsHome.get()
+    await runAudit()
+    expect($dsAudit.get().report.home).toBe('Home: page Page 1 (your choice)')
+    $dsHome.set(before)
+  })
+
+  it('AC-8: a failed validate or extras makes its areas partial and keeps the report', async () => {
+    around = async (type, payload, send) => (type === T.VALIDATE_FILE || payload.part === 'extras' ? { success: false, message: 'no' } : send())
+    await runAudit()
+    expect($dsAudit.get().status).toBe('done')
+    for (const id of ['names', 'duplicates', 'integrity']) expect(area(id)).toMatchObject({ state: 'partial', why: REASONS.failed })
+    expect(area('tokens').state).not.toBe('partial')
+  })
+
+  it('AC-8: cut errors alone make File integrity partial', async () => {
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (type === T.VALIDATE_FILE) reply.payload.truncated = true
+      return reply
+    }
+    await runAudit()
+    expect(area('integrity')).toMatchObject({ state: 'partial', why: REASONS.part })
+  })
+
+  it('AC-8: cut names and cut errors are not a full read', async () => {
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (type === T.READ_PROJECT_ASSETS && !payload.only) reply.payload.truncated = ['colors']
+      if (type === T.VALIDATE_FILE) reply.payload.truncated = true
+      return reply
+    }
+    await runAudit()
+    for (const id of ['names', 'duplicates', 'integrity']) expect(area(id)).toMatchObject({ state: 'partial', why: REASONS.part })
+  })
+
+  it('AC-8: another file opened during a run leaves no report of the first', async () => {
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (isPlaces(payload)) noteDesignSignal({ type: M.FILE_CHANGE, payload: { event: 'filechange' } })
+      return reply
+    }
+    await runAudit()
+    expect($dsAudit.get()).toMatchObject({ status: 'none', report: null })
+  })
+
+  it('AC-8: a change before the places were read leaves them good', async () => {
+    let once = true
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (once && type === T.GET_TOKENS_SETS) { once = false; noteDesignSignal({ type: CONTENT_SAVE }) }
+      return reply
+    }
+    await runAudit()
+    expect($dsAudit.get().report.headline).toBe('complete')
+  })
+
+  it('AC-8: a revision that changes during a run is noticed without a signal', async () => {
+    let revn = 7
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (payload.only === 'revn') reply.payload.file.revn = revn
+      if (isPlaces(payload)) revn = 8
+      return reply
+    }
+    await runAudit()
+    expect(area('place')).toMatchObject({ state: 'partial', why: REASONS.changed })
+  })
+
+  it('AC-10 (FR-4.9): an old report is not given to the tool', async () => {
+    await runAudit()
+    calls = []
+    await currentOrRun()
+    expect(calls.map((c) => c.payload.only)).toEqual(['revn'])
+    noteDesignSignal({ type: CONTENT_SAVE })
+    await currentOrRun()
+    expect($dsAudit.get().old).toBe(false)
+    expect(calls.some((c) => isPlaces(c.payload))).toBe(true)
   })
 })

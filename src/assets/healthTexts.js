@@ -4,6 +4,8 @@ export const AREA_NAMES = Object.freeze({
   place: 'Place', names: 'Names', duplicates: 'Duplicates', tokens: 'Tokens', contrast: 'Contrast', integrity: 'File integrity',
 });
 
+const count = (n) => n.toLocaleString('en-US');
+const some = (n, one, many) => `${count(n)} ${n === 1 ? one : many}`;
 const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]);
 const inTheme = (theme) => (theme ? ` in theme ${theme}` : '');
 const tokensMore = (n) => (n ? ` ${n} ${n === 1 ? 'token depends' : 'tokens depend'} on it.` : '');
@@ -17,7 +19,7 @@ export const MESSAGES = Object.freeze({
     loosePage: (name, page, home) => `${name} is loose on page ${page}. The home is ${home}.`,
     second: (name, board, page, home) => `${name} is in a second board ${board} on page ${page}. The home is ${home}.`,
   },
-  defaultName: (name) => `"${name}" is a default name.`,
+  defaultName: (name, part) => (part === name ? `"${name}" is a default name.` : `"${part}" in "${name}" is a default name.`),
   invalidVariant: (error) => `Penpot calls this variant name invalid: ${error}.`,
   emptyPart: (name) => `"${name}" has an empty part.`,
   family: (spellings) => `The family is written ${listOf(spellings.map((s) => `"${s}"`))}.`,
@@ -47,9 +49,15 @@ export const WHAT_TO_DO = Object.freeze({
 export const OUTSIDE_HOME = 'This component is outside the home. Do not move it. Tell the user.';
 
 export const TYPE_WORDS = Object.freeze({ component: 'Component', colour: 'Colour', typography: 'Text style', token: 'Token' });
-const PLURALS = Object.freeze({ component: 'components', colour: 'colours', typography: 'text styles', token: 'tokens', library: 'errors' });
+const NOUN_OF = Object.freeze({
+  component: ['component', 'components'], colour: ['colour', 'colours'], typography: ['text style', 'text styles'],
+  token: ['token', 'tokens'], library: ['error', 'errors'],
+});
 /** What a group counts: the assets, or the pairs of H-8. */
-export const nounOf = (rule, assetType) => (rule === 'H-8' ? 'role pairs' : PLURALS[assetType]);
+export const nounOf = (rule, assetTypes, n) => {
+  const [one, many] = rule === 'H-8' ? ['role pair', 'role pairs'] : assetTypes.size > 1 ? ['asset', 'assets'] : NOUN_OF[[...assetTypes][0]];
+  return n === 1 ? one : many;
+};
 
 /** What a group of two or more says, by rule and variant. */
 export const GROUP_WHAT = Object.freeze({
@@ -62,17 +70,15 @@ export const GROUP_WHAT = Object.freeze({
   'H-4|name': (n) => `${n} names are used twice`,
   'H-4|value': (n) => `${n} colour values are used twice`,
   'H-4|style': (n) => `${n} text styles are used twice`,
-  'H-6|missing': (n) => `${n} tokens are broken`,
-  'H-6|circle': (n) => `${n} circles of tokens are broken`,
-  'H-6|empty': (n) => `${n} tokens have no value`,
-  'H-8|contrast': (n) => `${n} role pairs have low contrast`,
+  'H-6|missing': (n) => some(n, 'token is broken', 'tokens are broken'),
+  'H-6|circle': (n) => some(n, 'circle of tokens is broken', 'circles of tokens are broken'),
+  'H-6|empty': (n) => some(n, 'token has no value', 'tokens have no value'),
+  'H-8|contrast': (n) => some(n, 'role pair has low contrast', 'role pairs have low contrast'),
   'H-10|no-main': (n) => `${n} components are broken in Penpot`,
   'H-10|error': (n) => `${n} errors are reported by Penpot`,
 });
 export const listLabel = (n, noun) => `List the ${n} ${noun}`;
 
-const count = (n) => n.toLocaleString('en-US');
-const some = (n, one, many) => `${count(n)} ${n === 1 ? one : many}`;
 
 /** The reasons of a partial area (FR-4.3). `indexing` and `stale` are the words of SRS-23. */
 export const REASONS = Object.freeze({
@@ -82,11 +88,14 @@ export const REASONS = Object.freeze({
   changed: 'the design changed during the check',
   components: (done, total) => `${count(done)} of ${count(total)} components were read`,
   layers: 'the limit of 20,000 layers was reached',
-  formula: (n) => `${some(n, 'colour uses', 'colours use')} a formula`,
+  formula: (n) => some(n, 'value could not be worked out', 'values could not be worked out'),
   unmeasured: (n) => `${some(n, 'pair', 'pairs')} could not be measured`,
   pairs: 'the limit of 2,000 pairs was reached',
 });
 export const FEW_REASON = 'fewer than 5 components';
+export const HOME_UNKNOWN = 'Home: not known, not every component was read';
+/** Said in the line of Tokens. */
+export const LEFT_OUT = (n) => some(n, 'token is in sets that are off and was not checked.', 'tokens are in sets that are off and were not checked.');
 
 const STATES = Object.freeze({ healthy: 'healthy', 'needs-work': 'needs work', nothing: 'nothing to check', partial: 'partial' });
 const tally = (a) => [a.warnings && some(a.warnings, 'warning', 'warnings'), a.hints && some(a.hints, 'hint', 'hints')].filter(Boolean).join(', ');
@@ -94,6 +103,10 @@ const sentence = (s) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
 
 /** FR-4.3: one line per area. */
 export function areaText(a) {
+  return a.note ? `${areaLine(a)} ${a.note}` : areaLine(a);
+}
+
+function areaLine(a) {
   const ignored = a.ignored ? `${count(a.ignored)} ignored` : '';
   const found = [tally(a), ignored].filter(Boolean).join(', ');
   if (a.state === 'partial') return [`${a.name}: partial.`, sentence(a.why), tally(a) && `${tally(a)} so far.`, ignored && sentence(ignored)].filter(Boolean).join(' ');

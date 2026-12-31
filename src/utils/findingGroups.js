@@ -86,9 +86,15 @@ function assetWhat(rule, countText, asset) {
 /** SRS-25 FR-6.5: a group of health findings counts assets, not places, and Ignore covers the ones it has now. */
 function healthView({ id, findings }) {
   const first = findings[0];
+  // one token broken in three themes is one token, and one pair is one pair
+  const thing = {
+    'H-6': (f) => f.subject.name,
+    'H-8': (f) => `${f.subject.name}|${f.measured.surface}`,
+  }[first.rule];
   const count = findings.length;
+  const things = thing ? new Set(findings.map(thing)).size : count;
   const name = ruleName(first);
-  const noun = nounOf(first.rule, first.subject.assetType);
+  const noun = nounOf(first.rule, new Set(findings.map((f) => f.subject.assetType)), things);
   const fixes = new Set(findings.map((f) => f.fix.text));
   // Show all selects mains, so it needs one of every member, all on one page; the list compares it with the open page
   const pages = new Set(findings.map((f) => (f.subject.mainId ? f.subject.mainPageId : null)));
@@ -98,11 +104,11 @@ function healthView({ id, findings }) {
     rule: first.rule,
     level: first.level,
     count,
-    countText: String(count),
+    countText: String(things),
     name,
-    title: `${name}, ${count} ${noun}`,
-    what: GROUP_WHAT[`${first.rule}|${first.variant}`](count),
-    listLabel: listLabel(count, noun),
+    title: `${name}, ${things} ${noun}`,
+    what: GROUP_WHAT[`${first.rule}|${first.variant}`](things),
+    listLabel: listLabel(things, noun),
     ignoreOnPage: false,
     showPageId: onePage,
     shapeIds: onePage ? [...new Set(findings.map((f) => f.subject.mainId))] : [],

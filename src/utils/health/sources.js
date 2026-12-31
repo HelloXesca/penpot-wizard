@@ -11,16 +11,22 @@ const named = (item) => ({ ...item, path: cleanLine(item.path), name: cleanLine(
  * @param {object} reads.home the READ_DS part `home`; `session` is the choice the file did not keep
  * @param {object[]} reads.items the components of the part `places`, with their tops
  * @param {object} reads.names the parts of READ_PROJECT_ASSETS, or `{ components, colors, typographies }`
+ * @param {boolean} [reads.partialPlaces] not every component's place was read
+ * @param {boolean} [reads.namesRead] the names were read in full
  */
-export function toDs({ home, items = [], tops = [], names, tokens, extras, errors = [], session = null }) {
+export function toDs({ home, items = [], tops = [], names, tokens, extras, errors = [], session = null, partialPlaces = false, namesRead = !!names }) {
   const units = unitsOf(items, tops);
   const places = new Map(items.map((i) => [i.id, i]));
   const variantErrors = new Map((extras?.variantErrors ?? []).map((e) => [e.id, cleanLine(e.error)]));
   const fields = new Map((extras?.typographies ?? []).map((t) => [t.id, t]));
+  const decided = decideHome({ stored: session ?? home.stored, pages: home.pages, units, tops });
   return {
     file: home.file,
     pages: home.pages,
-    home: decideHome({ stored: session ?? home.stored, pages: home.pages, units, tops }),
+    home: decided,
+    // without a choice of the user the home is read from the components, so from all of them (FR-4.3)
+    homeKnown: !partialPlaces || decided.reason === 'choice',
+    namesRead,
     units,
     tops,
     components: listOf(names, 'components').map((c) => {

@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { runHealth } from '../rules.js'
 import { areaText, buildReport, fixOrder, headlineText, reportForAgent, FIX_FIRST } from '../report.js'
 import { groupFindings, groupView } from '../../findingGroups.js'
-import { comp, colour, token, set, ds, plainFive } from './healthFixtures.js'
+import { comp, colour, token, set, theme, ds, plainFive } from './healthFixtures.js'
 import { OUTSIDE_HOME } from '../../../assets/healthTexts.js'
 
 const FULL = { names: true, tokens: true, extras: true, errors: true, places: { done: 5, total: 5, layers: 40, capped: false }, changed: false }
@@ -52,7 +52,7 @@ describe('SRS-25 AC-8 coverage', () => {
 
   it('AC-8: a formula makes Tokens and Contrast partial', () => {
     const r = report({ sets: [set('a', [token('color.a', 'color-mix(in srgb, red, blue)')])] })
-    expect(area(r, 'tokens')).toMatchObject({ state: 'partial', why: '1 colour uses a formula' })
+    expect(area(r, 'tokens')).toMatchObject({ state: 'partial', why: '1 value could not be worked out' })
     expect(area(r, 'contrast').state).toBe('partial')
   })
 
@@ -158,7 +158,7 @@ describe('SRS-25 FR-4.9 the text for the agent', () => {
     const r = report(messy(), { read: { changed: 'places' } })
     const lines = reportForAgent(r, { old: true }).split('\n')
     expect(lines[0]).toBe('Design system check: Partial. Not read in full: Place (the design changed during the check), File integrity (the design changed during the check). It may be out of date.')
-    expect(lines[1]).toBe('Home: board COMPONENTS on page Design system.')
+    expect(lines[1]).toBe("Home: board COMPONENTS on page Design system (this file's own structure).")
     expect(lines.slice(2, 8)).toEqual(r.areas.map(areaText))
   })
 
@@ -178,5 +178,56 @@ describe('SRS-25 FR-4.9 the text for the agent', () => {
 
   it('AC-10: no findings', () => {
     expect(reportForAgent(report({ components: plainFive() }))).toContain('\nNo findings.')
+  })
+})
+
+describe('SRS-25 repair: coverage that is said', () => {
+  const sheet = (...tokens) => set('a', tokens)
+
+  it('AC-10 (FR-1.3): the report names the home and why, and no home when it cannot be known', () => {
+    const inScreen = plainFive().map((c) => ({ ...c, top: 'screen' }))
+    expect(report({}).home).toBe("Home: board COMPONENTS on page Design system (this file's own structure)")
+    expect(report({ components: [] }).home).toBe('Home: board COMPONENTS on page Design system (default)')
+    const r = report({ components: inScreen, partialPlaces: true }, { stopped: true })
+    expect(r.home).toBe('Home: not known, not every component was read')
+    expect(reportForAgent(r)).toContain('Home: not known, not every component was read.')
+    expect(r.findings.filter((f) => f.rule === 'H-1')).toEqual([])
+  })
+
+  it('AC-8: tokens in sets that nothing turns on are not counted as checked', () => {
+    const off = set('b', [token('y', '{gone}')], false)
+    const some = area(report({ sets: [sheet(token('x', '#000000')), off] }), 'tokens')
+    expect(some.state).toBe('healthy')
+    expect(areaText(some)).toBe('Tokens: healthy. 1 token is in sets that are off and was not checked.')
+    const none = area(report({ sets: [off, set('c', [token('z', '#000000')], false)] }), 'tokens')
+    expect(none.state).toBe('nothing')
+    expect(areaText(none)).toBe('Tokens: nothing to check. 2 tokens are in sets that are off and were not checked.')
+  })
+
+  it('AC-8: a pair with a broken token makes Contrast partial', () => {
+    const r = report({ sets: [sheet(token('surface', '{gone}'), token('text', '#000000'))] })
+    expect(area(r, 'contrast')).toMatchObject({ state: 'partial', why: '1 pair could not be measured' })
+  })
+
+  it('AC-8: pairs cut at 2,000 make Contrast partial', () => {
+    const many = [...Array.from({ length: 50 }, (_, i) => token(`text.${i}`, '#000000')), ...Array.from({ length: 50 }, (_, i) => token(`surface.${i}`, '#ffffff'))]
+    expect(area(report({ sets: [set('a', many)] }), 'contrast')).toMatchObject({ state: 'partial', why: 'the limit of 2,000 pairs was reached' })
+  })
+
+  it('AC-15 (FR-6.5): a group counts tokens and pairs, not the themes they are found in', () => {
+    const themes = ['Light', 'Dark', 'Dim'].map((n) => theme(n, ['a']))
+    const r = report({ sets: [sheet(token('color.gone', '{nope}'), token('surface', '#ffffff'), token('text', '#eeeeee'))], themes })
+    const views = groupFindings(r.findings).filter((g) => g.findings.length > 1).map(groupView)
+    const broken = views.find((v) => v.rule === 'H-6')
+    expect(broken).toMatchObject({ countText: '1', what: '1 token is broken', listLabel: 'List the 1 token', count: 3 })
+    expect(broken.title).toMatch(/, 1 token$/)
+    const low = views.find((v) => v.rule === 'H-8')
+    expect(low).toMatchObject({ countText: '1', what: '1 role pair has low contrast' })
+  })
+
+  it('AC-15 (FR-6.5): a group of several asset types counts assets', () => {
+    const r = report({ components: [...plainFive(), comp('x', 'A / One'), comp('y', 'A / One')], colours: [colour('a', 'B / Two'), colour('b', 'B / Two')] })
+    const group = groupFindings(r.findings).find((g) => g.findings[0].rule === 'H-4')
+    expect(groupView(group).title).toMatch(/, 2 assets$/)
   })
 })

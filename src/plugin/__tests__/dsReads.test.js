@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10.js'
 import { dispatchClientQuery } from '../dispatch.js'
 import { ClientQueryType as T } from '../../types/types.js'
-import { takeDsBaseline, resetDsBaseline } from '../dsReads.js'
+import { takeDsBaseline, resetDsBaseline, forgetDsReads } from '../dsReads.js'
 
 afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks() })
 
@@ -287,5 +287,62 @@ describe('READ_DS extras and baseline', () => {
     expect(r.variantErrors).toEqual([{ id: lib.components[0].id, error: 'Invalid name' }])
     expect(r.typographies).toEqual([{ id: lib.typographies[0].id, fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: null }])
     expect(r.connected).toEqual([])
+  })
+})
+
+describe('READ_DS repair', () => {
+  function two() {
+    const s = setup()
+    const board = s.on(s.p1.id, 'board', 'COMPONENTS')
+    for (const name of ['A', 'B']) s.component(s.inside(board, 'board', name))
+    return s
+  }
+
+  it('AC-9 (FR-4.5): the layer limit ends a step at the same component, however much time is left', async () => {
+    const s = two()
+    const r = await s.read({ part: 'places', from: 0, workMs: 1000, limit: 1 })
+    expect(r.items.map((i) => i.name)).toEqual(['A'])
+    expect(r.next).toBe(1)
+  })
+
+  it('NFR-1: a release, or the limit, lets go of what a run kept', async () => {
+    for (const end of [{ part: 'release', by: 'audit' }, { part: 'places', by: 'audit', from: 1, limit: 1 }]) {
+      const s = two()
+      await s.read({ part: 'places', by: 'audit', from: 0, workMs: 0 })
+      await s.read(end)
+      // a run that starts over sends the board again
+      const again = await s.read({ part: 'places', by: 'audit', from: 1, workMs: 1000 })
+      expect(again.tops.map((t) => t.name)).toContain('COMPONENTS')
+    }
+  })
+
+  it('AC-15: another file drops the baseline', async () => {
+    const s = two()
+    takeDsBaseline(10000)
+    forgetDsReads()
+    expect(await s.read({ part: 'baseline' })).toEqual({ taken: false })
+  })
+
+  it('AC-15 (FR-6.7): validate is left out when too little of the time is left, and the baseline is not complete', async () => {
+    const s = two()
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const validate = vi.spyOn(s.f.penpot.currentFile, 'validate')
+    const real = Object.getOwnPropertyDescriptor(s.f.penpot.library.local, 'components').get
+    vi.spyOn(s.f.penpot.library.local, 'components', 'get').mockImplementationOnce(function () { now += 200; return real.call(this) })
+    takeDsBaseline(300)
+    expect(validate).not.toHaveBeenCalled()
+    const r = await s.read({ part: 'baseline' })
+    expect(r).toMatchObject({ taken: true, complete: false })
+    expect(r.places.items).toHaveLength(2)
+  })
+
+  it('AC-15: a baseline with a cut list is not complete', async () => {
+    const s = two()
+    for (let i = 0; i <= 20000; i++) s.f.penpot.library.local.createColor()
+    takeDsBaseline(100000)
+    const r = await s.read({ part: 'baseline' })
+    expect(r.names.truncated).toContain('colors')
+    expect(r.complete).toBe(false)
   })
 })

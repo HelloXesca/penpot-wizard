@@ -97,7 +97,7 @@ function FindingGroup({ group, mode = 'open' }) {
                 {health ? `Show all ${v.countText}` : PAGE.showAll(v.countText)}
               </button>
             )}
-            <button type="button" ref={ignoreButton} className={styles.smallButton} aria-label={v.ignoreOnPage ? `${PAGE.ignoreOnPage}: ${v.name}, ${v.countText} places` : PAGE.ignoreGroupLabel(v.name, v.count)} onClick={() => setAsking(true)}>{v.ignoreOnPage ? PAGE.ignoreOnPage : 'Ignore'}</button>
+            <button type="button" ref={ignoreButton} className={styles.smallButton} aria-label={v.ignoreOnPage ? `${PAGE.ignoreOnPage}: ${v.name}, ${v.countText} places` : health ? `Ignore ${v.title}` : PAGE.ignoreGroupLabel(v.name, v.count)} onClick={() => setAsking(true)}>{v.ignoreOnPage ? PAGE.ignoreOnPage : 'Ignore'}</button>
           </>
         )}
         {mode === 'open' && asking && (
@@ -110,11 +110,11 @@ function FindingGroup({ group, mode = 'open' }) {
         )}
         {mode === 'ignored' && (
           <button type="button" className={styles.smallButton} onClick={() => change(() => restoreIgnoredMany(group.findings.map(keyOf)))}>
-            {PAGE.restoreAll(v.count)}
+            {health ? 'Restore all' : PAGE.restoreAll(v.count)}
           </button>
         )}
         <button type="button" className={styles.linkButton} aria-expanded={open} aria-controls={open ? listId : undefined} onClick={() => setOpen(!open)}>
-          {open ? PAGE.hidePlaces : PAGE.listPlaces(v.countText)}
+          {health ? (open ? 'Hide the list' : v.listLabel) : (open ? PAGE.hidePlaces : PAGE.listPlaces(v.countText))}
         </button>
       </div>
       {open && (

@@ -47,6 +47,7 @@ function unitGroups(ds) {
 }
 
 function outOfPlace(ds) {
+  if (!ds.homeKnown) return [];
   const words = placesWords(ds.home.places);
   const components = new Map(ds.components.map((c) => [c.id, c]));
   return ds.units.filter((u) => !inHome(u, ds.home)).map((unit) => {
@@ -75,8 +76,9 @@ function unclearNames(ds) {
     const [first] = members;
     const parts = [...(first.path ? first.path.split('/') : []), first.name].map((p) => p.trim());
     const value = labelOf(first);
-    if (parts.some((p) => DEFAULT_NAME.test(p))) {
-      out.push(draft({ variant: 'default', value: `default:${value}`, subject: component(ds, first), message: MESSAGES.defaultName(shown(first)), todo }));
+    const generic = parts.find((p) => DEFAULT_NAME.test(p));
+    if (generic !== undefined) {
+      out.push(draft({ variant: 'default', value: `default:${value}`, subject: component(ds, first), message: MESSAGES.defaultName(shown(first), safeName(generic)), todo }));
     }
     if (parts.includes('')) {
       out.push(draft({ level: 'hint', variant: 'empty', value: `empty:${value}`, subject: component(ds, first), message: MESSAGES.emptyPart(shown(first)), todo }));
@@ -165,23 +167,36 @@ function brokenTokens(ds, resolved) {
   return out;
 }
 
-const partsOf = (name) => name.split('.');
+const partsOf = (name) => name.toLowerCase().split('.');
 const OUT = /disabled|inverse/i;
+const isOn = (name) => partsOf(name).at(-1).startsWith('on-');
 
-/** The pairs of a view: each `text` token on each `surface` token, and each `on-X` on the `X` beside it. */
+/**
+ * The colour an `on-X` token names: the `X` beside it. One under `text` has no such neighbour, so it is the `X`
+ * without `text` in its path, else the only `X` that is no text colour.
+ */
+function namedBy(name, names) {
+  const parts = partsOf(name);
+  const x = parts.pop().slice(3);
+  const find = (path) => names.find((n) => !isOn(n) && partsOf(n).join('.') === path);
+  if (!parts.includes('text')) return find([...parts, x].join('.'));
+  const same = find([...parts.filter((p) => p !== 'text'), x].join('.'));
+  if (same) return same;
+  const others = names.filter((n) => !isOn(n) && partsOf(n).at(-1) === x && !partsOf(n).includes('text'));
+  return others.length === 1 ? others[0] : undefined;
+}
+
+/** The pairs of a view: each `text` token on each `surface` token, and each `on-X` on the `X` it names. */
 function pairsOf(colours) {
   const pairs = new Map();
   const add = (text, surface) => { if (text !== surface) pairs.set(`${text}|${surface}`, [text, surface]); };
   const names = [...colours.keys()].filter((n) => !OUT.test(n));
-  const surfaces = names.filter((n) => partsOf(n).includes('surface'));
+  const surfaces = names.filter((n) => partsOf(n).includes('surface') && !isOn(n));
   for (const name of names) {
-    const parts = partsOf(name);
-    const last = parts[parts.length - 1];
-    if (parts.includes('text')) surfaces.forEach((s) => add(name, s));
-    if (last.startsWith('on-')) {
-      const beside = [...parts.slice(0, -1), last.slice(3)].join('.');
-      if (names.includes(beside)) add(name, beside);
-    }
+    if (isOn(name)) {
+      const named = namedBy(name, names);
+      if (named) add(name, named);
+    } else if (partsOf(name).includes('text')) surfaces.forEach((s) => add(name, s));
   }
   return [...pairs.values()];
 }
@@ -201,8 +216,8 @@ function lowContrast(ds, resolved) {
       const fg = colourOf(text.value);
       const bg = colourOf(surface.value);
       if (!fg || !bg || bg.a < 1) {
-        // a broken token is H-6's to say; a colour that cannot be measured is not
-        if (!(text.error && text.error !== 'formula') && !(surface.error && surface.error !== 'formula')) unknown.add(`${view.id}|${textName}|${surfaceName}`);
+        // also with a broken token: H-6 says the token, and the pair was still not measured (FR-4.3)
+        unknown.add(`${view.id}|${textName}|${surfaceName}`);
         continue;
       }
       const exact = contrast(blend(fg, fg.a, bg), bg);
@@ -213,7 +228,7 @@ function lowContrast(ds, resolved) {
       out.push(draft({
         level: large ? 'hint' : 'warning', variant: 'contrast', value: `${surfaceName}:${view.id}`, ratios: [ratio],
         subject: tokenSubject(ds, textName, text), message: words(safeName(textName), safeName(surfaceName), ratio, theme),
-        todo: WHAT_TO_DO['H-8'], measured: { ratio },
+        todo: WHAT_TO_DO['H-8'], measured: { ratio, surface: surfaceName },
       }));
     }
   }
@@ -252,7 +267,10 @@ const LEVEL_RANK = { warning: 0, hint: 1 };
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The units of the names, so that a file whose places were not all read is not taken for a small one. */
-export const unitCount = (ds) => new Set(ds.components.filter((c) => !c.noMain).map((c) => c.set ?? c.id)).size;
+const unitCount = (ds) => new Set(ds.components.filter((c) => !c.noMain).map((c) => c.set ?? c.id)).size;
+
+/** A file whose names were not read is not known to be small. */
+export const fewUnits = (ds) => ds.namesRead && unitCount(ds) < FEW_UNITS;
 
 /**
  * @param {object} ds from sources.toDs; the rules write what they could not measure into `ds.coverage`
@@ -263,7 +281,7 @@ export function runHealth(ds, { rules } = {}) {
   const resolved = resolveThemes(ds);
   ds.coverage = { formula: resolved.notWorkedOut, contrastUnknown: 0, contrastCut: false, pairs: 0 };
   // FR-6.6: a first component does not bring a list of complaints
-  const few = unitCount(ds) < FEW_UNITS;
+  const few = fewUnits(ds);
   const findings = [];
   const seen = new Set();
   for (const rule of HEALTH_RULES) {
