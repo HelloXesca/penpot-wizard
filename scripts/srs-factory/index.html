@@ -34,6 +34,7 @@ body{grid-template-columns:360px minmax(0,1000px) minmax(0,1fr)}main{max-width:1
 #dia .bx{position:relative}#dia .bx footer{position:absolute;left:1px;right:1px;bottom:1px;height:30px;padding:0 10px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);color:var(--run);font-weight:600;font-variant-numeric:tabular-nums}#dia .bx footer span{display:flex;gap:5px;align-items:center}#dia .bx footer svg{width:15px;height:15px;stroke-width:1.75}#dia .bx footer .z{color:var(--dim);font-weight:400}#dia .bx div{padding:8px 10px 0}#dia .bx em{display:block;font-style:normal;color:var(--c);font-weight:600}#dia .bx p{margin:0;color:var(--dim);font-size:13px}#dia .bx ul{list-style:none;margin:6px 0 0;padding:0;color:var(--run)}#dia .bx li{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.25;margin-bottom:3px}
 @media(max-width:2600px){body{grid-template-columns:320px minmax(0,1fr)}aside{grid-row:1/3}#flow{grid-column:2;position:static;height:auto;border-left:0;border-top:1px solid var(--line)}}
 @media(max-width:1100px){body{display:block}}
+a{color:var(--run)}a:focus-visible{outline:2px solid var(--run);outline-offset:2px;border-radius:2px}#dia .why{display:inline-block;margin-top:4px;font-weight:600}
 </style></head><body><aside aria-label="Agent activity"><div class="lh"><h2>Agent activity</h2><label for="who" class="dim">Show</label><select id="who"><option value="">All agents</option></select><p id="act" class="dim"></p></div><ol id="log" tabindex="0" aria-label="Latest steps first"></ol></aside><main>
 <header><div class="brand"><img src="/icon.svg" alt=""><div><h1>SRS Factory by Xesca<span id="spin" role="img" aria-label="Running" title="Running" hidden></span></h1><p>Project: Penpot Wizard</p></div></div><div class="cd"><small>Estimated time left</small><span id="cd" role="timer">–</span><span id="upd" role="status">Loading</span></div></header>
 <dl><div><dt><span class="i0" data-i="parts" style="display:flex"></span>Finished parts</dt><dd id="fin">–</dd></div><div><dt><span class="i1" data-i="time" style="display:flex"></span>Time running</dt><dd id="run">–</dd></div><div><dt><span class="i2" data-i="eta" style="display:flex"></span>Estimated finish</dt><dd id="eta">–</dd><small id="pace" class="dim"></small></div><div><dt><span class="i3" data-i="usd" style="display:flex"></span>Spent on AI calls</dt><dd id="usd">–</dd></div></dl>
@@ -60,14 +61,14 @@ const X=[262,520,778,1036],Y=[104,436],F=[
  ['f-web','Test in Penpot','Browser agent','Uses the plugin in Chrome like a person','c2',X[1],Y[1],214,['penpot-test']],
  ['f-ok','Merge','Orchestrator','Merges the pull request and updates the SRS','c7',X[0],Y[1],214,null],
  ['f-ok','develop','Output','','c7',0,Y[1],110,null],
- ['f-off','Off or left out','Output','','c5',0,Y[1]+182,110,null]]
+ ['f-off','Off or left out','Output','','c5',0,Y[1]+182,116,null]]
 const BW=176,SN='http://www.w3.org/2000/svg',sv=(n,a,...k)=>{const e=document.createElementNS(SN,n);for(const i in a)e.setAttribute(i,a[i]);e.append(...k);return e}
 const AG={'f-trial':'trial','f-plan':'plan','f-code':'code','f-rev':'review','f-web':'test'},many=(n,w)=>`${n} ${w}${n===1?'':'s'}`
 let D0=null,G0=[],sig0=''
 function flow(d=D0){if(!d)return;D0=d;const agents=r=>G0.filter(a=>a.active&&a.role===r).length
  const sg=JSON.stringify([d.stages.flatMap(s=>s.parts.map(p=>[p.name,p.status,p.note])),['orchestrator','other',...Object.values(AG)].map(agents)]);if(sg===sig0&&$('dia'))return;sig0=sg
  const P=d.stages.flatMap(s=>s.parts),num=(...s)=>P.filter(p=>s.includes(p.status)).length,run=d.finished<d.total
- const s=sv('svg',{id:'dia',viewBox:'-2 0 1246 736',preserveAspectRatio:'xMinYMin',role:'img','aria-label':'Block diagram: the SRS and plan go to the orchestrator, which splits them into parts. Each part goes through trial, plan, code, review, automated checks and a test in Penpot, and is merged into develop. Problems go back to code. A part that still fails after 2 rounds is switched off or left out.'})
+ const s=sv('svg',{id:'dia',viewBox:'-2 0 1246 736',preserveAspectRatio:'xMinYMin',role:'group','aria-label':'Block diagram: the SRS and plan go to the orchestrator, which splits them into parts. Each part goes through trial, plan, code, review, automated checks and a test in Penpot, and is merged into develop. Problems go back to code. A part that still fails after 2 rounds is switched off or left out.'})
  for(const [id,c] of [['m','ar'],['mb','arb']])s.append(sv('defs',{},sv('marker',{id,viewBox:'0 0 8 8',refX:7,refY:4,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},sv('path',{d:'M0 0L8 4L0 8z',class:c}))))
  s.append(sv('rect',{x:244,y:8,width:998,height:684,rx:10,class:'frame'}))
  const busy=i=>(AG[i]&&agents(AG[i])>0)||F.some(b=>b[0]===i&&b[8]&&b[8][0]!=='waiting'&&num(...b[8])>0)
@@ -95,8 +96,10 @@ function flow(d=D0){if(!d)return;D0=d;const agents=r=>G0.filter(a=>a.active&&a.r
   c2.append(el('em',who));if(x)c2.append(el('p',x))
   const u=el('ul'),li=v=>{const l=el('li',v);l.title=v;u.append(l)}
   if(w)li(`${q.length} parts waiting`);else{q.slice(0,q.length>2?1:2).forEach(p=>li(p.name));if(q.length>2)li(`and ${q.length-1} more`)}
-  if(n==='develop')li(`${num('merged','done')} parts finished`);if(i==='f-off')li(`${num('switched-off','left-out')} parts, with the reason`)
-  c2.append(u);b.append(hd,c2);if(st&&!w){const ft=el('footer');ft.append(el('span',many(q.length,'part')));if(AG[i]){const s=el('span',many(na,'agent'));s.prepend(ic('f-orch'));ft.append(s)}for(const e of ft.children)if(!parseInt(e.textContent))e.className='z';b.append(ft)}G.append(fo(bx,y,BW,bh,b));s.append(G)}
+  if(n==='develop')li(`${num('merged','done')} parts finished`);if(i==='f-off')li(many(num('switched-off','left-out'),'part'))
+  c2.append(u);b.append(hd,c2);if(st&&!w){const ft=el('footer');ft.append(el('span',many(q.length,'part')));if(AG[i]){const s=el('span',many(na,'agent'));s.prepend(ic('f-orch'));ft.append(s)}for(const e of ft.children)if(!parseInt(e.textContent))e.className='z';b.append(ft)}
+  if(i==='f-off'&&num('switched-off','left-out')){const a=el('a','See why, with pictures');a.href='/off';a.className='why';c2.append(a)}
+  G.append(fo(bx,y,BW,bh,b));s.append(G)}
  $('diaw').replaceChildren(s)}
 let last=''
 async function load(){try{
@@ -110,7 +113,7 @@ async function load(){try{
   D.style.setProperty('--c',`var(--c${s.id},var(--c0))`);const box=el('span',null,'ic');box.append(ic(I[s.id]?s.id:'0'));const tx=el('div');a.className='t';a.append(box,tx);tx.append(el('b',`${s.id}. ${s.name}`),el('small',s.state==='finished'?'Finished':s.state==='waiting'?'Waiting':act.length?act.length+(act.length>1?' parts':' part')+' in progress':'Between parts'))
   const e=el('div',null,'n');e.append(el('small',s.state==='finished'?'Finished':'Estimated finish'),s.eta);const t=el('div',null,'n');t.append(el('small','Running'),s.running==='-'?'–':s.running);const c=el('div',null,'n');c.append(el('small','Parts'),`${s.finished} of ${s.total}`)
   S.append(a,c,t,e,ic('chev','chev'));const w=el('div',null,'wrap'),T=el('table'),h=el('tr');['Part','Status','Running','Comments'].forEach(x=>h.append(el('th',x)));T.append(h)
-  for(const p of s.parts){const q=el('tr');q.append(el('td',p.name),stat(p.status),el('td',p.running||'–','n'),el('td',[p.note,p.pr&&'PR #'+p.pr].filter(Boolean).join('. ')||'–'));T.append(q)}
+  for(const p of s.parts){const q=el('tr');const z=stat(p.status);if(p.status==='switched-off'||p.status==='left-out'){const a=el('a','See why');a.href='/off#p'+p.id;a.setAttribute('aria-label','See why: '+p.name);z.append(el('br'),a)}q.append(el('td',p.name),z,el('td',p.running||'–','n'),el('td',[p.note,p.pr&&'PR #'+p.pr].filter(Boolean).join('. ')||'–'));T.append(q)}
   w.append(T);D.append(S,w);return D}))
 }catch{$('spin').hidden=true;$('upd').className='bad';$('upd').textContent='Not updating. '+last}}
 let sig=''

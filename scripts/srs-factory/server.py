@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Progress page, this computer only: http://localhost:5190"""
-import http.server,os,subprocess,sys,json,logs
+import http.server,os,subprocess,sys,json,logs,off
 from paths import HERE as D,REPO
 PORT=int(os.environ.get('SRS_FACTORY_PORT') or 5190)
 HOSTS={f'localhost:{PORT}',f'127.0.0.1:{PORT}'}
@@ -10,6 +10,13 @@ class H(http.server.BaseHTTPRequestHandler):
         if s.headers.get('Host') not in HOSTS:b,c,k=b'Forbidden','text/plain',403
         elif s.path=='/':b,c,k=open(D+'/index.html','rb').read(),'text/html; charset=utf-8',200
         elif s.path=='/icon.svg':b,c,k=open(REPO+'/public/icon.svg','rb').read(),'image/svg+xml',200
+        elif s.path=='/off':b,c,k=open(D+'/off.html','rb').read(),'text/html; charset=utf-8',200
+        elif s.path=='/off-data':
+            try:b,c,k=json.dumps(off.collect()).encode(),'application/json',200
+            except Exception:b,c,k=b'[]','application/json',500
+        elif s.path.startswith('/shots/'):
+            try:b,c,k=off.picture(s.path[7:]),'image/png',200
+            except OSError:b,c,k=b'Not found','text/plain',404
         elif s.path=='/logs':
             try:b,c,k=json.dumps(logs.collect()).encode(),'application/json',200
             except Exception:b,c,k=b'{}','application/json',500
