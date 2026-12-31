@@ -113,6 +113,8 @@ const halted = (s, reason) => {
   return s.state === 'approved' ? unapproved(s) : s;
 };
 const inRun = (s) => s.state === 'running' || s.state === 'paused';
+// the unit in flight when an earlier one was rolled back still says what became of it
+const counts = (s) => inRun(s) || !!s.run?.rollback;
 
 /** The run as a pure machine: an event that does not fit the state changes nothing. */
 export function runReducer(s, event) {
@@ -146,9 +148,9 @@ export function runReducer(s, event) {
         : s;
     // the unit in flight is counted after a stop too
     case 'unit-fixed':
-      return inRun(s) ? counted(s, 'moved') : s;
+      return counts(s) ? counted(s, 'moved') : s;
     case 'unit-skipped':
-      return inRun(s) ? counted(s, 'skipped') : s;
+      return counts(s) ? counted(s, 'skipped') : s;
     case 'unit-failed':
     case 'unit-stuck':
       return inRun(s)
@@ -156,7 +158,7 @@ export function runReducer(s, event) {
         : s;
     case 'rollback':
       return inRun(s) || s.state === 'done'
-        ? { ...s, state: 'failed', approvedId: null, progress: null, run: { ...s.run, moved: Math.max(0, s.run.moved - 1), name: event.name, stuck: false } }
+        ? { ...s, state: 'failed', approvedId: null, progress: null, run: { ...s.run, moved: Math.max(0, s.run.moved - 1), name: event.name, stuck: false, rollback: true } }
         : s;
     case 'stop':
       return s.state === 'reading' ? INITIAL_MOVE : halted(s, 'stop');
