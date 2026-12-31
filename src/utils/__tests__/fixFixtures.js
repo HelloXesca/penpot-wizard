@@ -71,3 +71,35 @@ export function movedScreens(bothAxes = false) {
 }
 
 export { mapTree }
+
+/**
+ * A screen with several spacing values, text sizes, weights, heights and colours: a flex card, three texts in a row of a
+ * plain board, and a second card that repeats the first.
+ */
+export function goalScreen() {
+  const cardAt = (k, y, gap, pad) => board(`card${k}`, 40, y, 300, 2 * pad + 4 * gap + 120, [
+    ['title', 28, 24, { fontSize: 24, fontWeight: 600, fills: [solid('#111111')] }],
+    ['sub', 20, 0, { fontSize: 16, fills: [solid('#666666')] }],
+    ['body', 20, 0, { fontSize: 14, fills: [solid('#333333')] }],
+  ].reduce((list, [id, h, , extra], i) => {
+    const top = i ? list[i - 1].y + list[i - 1].height + gap : y + pad
+    return [...list, text(`${id}${k}`, 40 + pad, top, 200, h, extra)]
+  }, []), { name: `Card ${k}`, fills: [solid('#f2f2f2')], ...flex({ rowGap: gap, paddingTop: pad, paddingBottom: pad, paddingLeft: pad, paddingRight: pad }) })
+  const fit = (card) => ({ ...card, height: card.children.at(-1).y + card.children.at(-1).height + card.paddingBottom - card.y })
+  const row = board('row', 40, 700, 300, 40, [
+    text('one', 40, 700, 40, 20, { fontSize: 14 }),
+    text('two', 92, 700, 40, 20, { fontSize: 14 }),
+    text('three', 144, 700, 40, 20, { fontSize: 14 }),
+  ], { name: 'Row', fills: [solid('#ffffff')] })
+  return page([board('S', 0, 0, 390, 900, [
+    fit(cardAt(1, 40, 8, 16)),
+    fit(cardAt(2, 240, 12, 24)),
+    fit(cardAt(3, 480, 16, 16)),
+    row,
+    text('head', 40, 4, 200, 34, { fontSize: 32, fills: [solid('#000000')] }),
+    text('note', 40, 640, 200, 24, { fontSize: 20, fills: [solid('#444444')] }),
+    rect('box', 40, 780, 100, 40, { fills: [solid('#3366cc')], name: 'Box' }),
+    rect('box2', 160, 790, 100, 48, { fills: [solid('#99bbee')], name: 'Box 2' }),
+    rect('box3', 280, 800, 80, 60, { fills: [solid('#224488')], name: 'Box 3' }),
+  ], { name: 'Home' })])
+}
