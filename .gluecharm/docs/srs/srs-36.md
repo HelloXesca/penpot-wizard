@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-36
 **Title:** Double lock, question after an interruption, and a check that waits for Penpot
-**Version:** 0.1
-**Status:** For review. Formal model written and checked (§7). The product owner asked for the double lock, the question and the spike on 31 December 2026; the details marked as proposals (§6) are open. Not built
+**Version:** 0.2
+**Status:** For review. Formal model written and checked (§7). The product owner asked for the double lock, the question and the spike on 31 December 2026; the details marked as proposals (§6) are open. The spike of §5 is run (part 6.10) and its result is written there; version 0.2 corrects what §1, FR-4 and §5 presumed about D-A. The repair is not built
 **Last updated:** 2026-12-31
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-25 §5.5 (moving components, built and switched off), SRS-25 §7.3 (diagnosis, part 6.9 of [the execution plan](../plans/plan-srs-execution.md))
@@ -16,9 +16,12 @@
 
 | Fault | What the user sees | Seen | Answer in this SRS |
 |---|---|---|---|
-| **D-A** | The run stops at the third component of a screen with a grid. Nothing is damaged | 2 of 2 tries | FR-4, after the spike |
+| **D-A** | The run stops at a component of a screen with a grid, because Penpot has moved it to a wrong column | 2 of 2 tries, then 14 of 14 in part 6.9 | FR-4 |
+| **D-A2** | The same cause with another order: the run says "done", but one copy stands one column too far right for good. In a full grid, a failed move leaves an extra column behind | 3 of 3 in part 6.9; every full grid in part 6.10 | FR-4.3, FR-4.6 |
 | **D-B** | After opening another page during a move, an original lies outside the board and cannot be seen | 1 try | FR-1 to FR-4 |
 | **D-C** | After reloading the tab during a move, a screen has lost its button, and nothing says so | 1 try | FR-1 to FR-3 |
+
+**Cause of D-A (parts 6.9 and 6.10).** Not timing. The original leaves the grid and the copy is put in its cell in the same step. Penpot then pushes the other children one cell on. The plugin writes their old cells back, and they read as right, but Penpot draws them somewhere else or adds a column. Waiting does not change it.
 
 **Goal.** An interrupted move is never silent, the user decides what happens next, and a move is called done only when everything is in its place. Then moving components can be switched on.
 
@@ -73,13 +76,14 @@
 
 ### FR-4: Everything in its place
 
-The way of waiting is decided by the spike (§5). These hold in every case.
+Decided by the spike (§5).
 
-- **FR-4.1 The wait counts.** The result of the wait for Penpot's layout is used. A wait that ran out of time is not taken for a finished layout.
-- **FR-4.2 Settled first.** The place of a component is read before its move only when the layout after the component before it has settled.
-- **FR-4.3 What is checked.** After each component: the original lies inside the visible home board; the copy is in its screen, in its place, to 0.5 px; the other layers of the screen have not moved.
+- **FR-4.1 The wait counts.** The result of the wait for Penpot's layout is used. A wait that ran out of time is not taken for a finished layout. A wait that answers `ok` proves nothing by itself: after a page change it says so although no layout ran. The places decide (FR-4.3).
+- **FR-4.2 Settled first.** The places of all components of the run and of the other layers of their screens are read once, at rest, before the first move, and kept in the lock. A component that no longer stands there before its own move is not taken as it is.
+- **FR-4.3 What is checked.** After each component: the original lies inside the visible home board; the copy is in its screen, in its place, to 0.5 px; all other layers of the screen stand where they stood before the run, to 0.5 px, also the ones that are moved later in the run; and the grid has as many rows and columns as before. The places are compared, not only the cells.
 - **FR-4.4 Wrong.** If the check fails after the wait and the tries that the spike allows, the component is put back, and the run stops, as in SRS-25 FR-5.7.
-- **FR-4.5 Leaving the page.** If the user opens another page during a move, the component in progress is checked when its page is open again. Until then its lock stays.
+- **FR-4.5 Leaving the page.** If the user opens another page during a move, the component in progress is checked when its page is open again. Until then its lock stays. If something is not in its place, the plugin makes Penpot lay out the board and the screen again, by writing a value of their layout that is already there, waits and checks again.
+- **FR-4.6 Two steps in a grid.** When a component leaves a grid, Penpot lays the grid out once before the copy is put in the cell. Putting a component back works the same way: the copy goes, one layout, the original returns. The cells of the other layers are not written back. Both steps are one undo step. For about 0.1 s the screen has a hole, and the lock covers it (FR-1.3, FR-3.2). This replaces "with no wait between them" of SRS-25 FR-5.5 for grids.
 
 ### FR-5: Switching on
 
@@ -112,6 +116,9 @@ Asked by the product owner on 31 December 2026. Part 6.9 records what happens; t
 | **C** | Waits until two readings in a row, about 50 ms apart, are the same; at most 2 s |
 | **D** | As C, and also before the place of the next component is read |
 | **E** | As today, but repeats a failed check up to 3 times with short pauses |
+| **F** (added) | Makes Penpot lay the grid out again after the move, in four ways: writes the cells again (`cells`), the tracks again (`track`), puts each child into its cell again (`seat`), changes the gap and back (`gap`) |
+| **G** (added) | Another order: the copy first in a free cell (`copy-first`), or the original first moved to a free cell (`park`) |
+| **Two steps** (added during the spike) | The original leaves, one layout, then the copy goes into the cell. No cells are written back |
 
 4. If the plugin writes the position of the copy itself, does Penpot keep it in a flex and in a grid screen? Is it still there after a reload?
 5. After a reload at each step, which lock is there, and is it enough to put the copy back?
@@ -125,7 +132,28 @@ Asked by the product owner on 31 December 2026. Part 6.9 records what happens; t
 | A try passes 5 of 5 in both orders | It is built; the fastest one if several pass |
 | None passes | FR-1 to FR-3 are still built. A screen with a grid is left out of the plan, with the reason, if plain and flex screens pass. Otherwise moving stays off |
 
-**Result:** not run.
+**Result, 31 December 2026: two steps is built (FR-4.6).** About 15 new test files, load 2 to 12.
+
+| Try | 2 by 2 with a free cell, the orders that fail today | Other grids | Median per move |
+|---|---|---|---|
+| A, as today | 0 of 4 | 1 by 3 and 3 by 3 right; full 2 by 2 and spans fail | 152 ms |
+| B0, C, D, E | 0 of 1 each. B was only run in an order that passes today; every wait said `ok`, so it is the same as A | - | 153 to 251 ms |
+| F `cells`, `track`, `gap` | 0 of 2 each | a full grid fails | 228 to 241 ms |
+| F `seat` | 2 of 2 | full and spans fail | 237 ms |
+| G `copy-first`, `park` | 0 of 2 each | 3 by 3 fails too | 139, 153 ms |
+| **Two steps** | **all 6 orders, on 5 of 5 new files** | **1 by 3, 3 by 3 with holes, 2 by 3 with spans, full: 5 of 5** | 210 ms, against 104 ms for one step by the same script |
+
+Two steps passed 95 of 95 cases (285 moves): places of every child as before the run, originals inside the board. One undo per component gave the screen back exactly (2 files), and putting back in two steps was right in 8 of 8. It was a script in the test build, not the code of the product; part 6.11 has to prove that.
+
+1. *How long?* Places are final after the first wait (median 55 to 58 ms in part 6.9), also with texts and flex rows that fill.
+2. *Does the wait end too early?* Not in a normal move. After a page change it says `ok` although no layout ran.
+3. *What cures D-A?* None of A to E. Two steps does. Today's code goes wrong in 4 of the 6 orders of a 2 by 2 grid.
+4. *A position written by the plugin* is kept in plain, flex and grid, after a page change and a reload. It is not used: it hides that no layout ran, and the original stays outside.
+5. *Is a lock enough?* Yes, with the ids of original, copy, board and screen, and the old box, parent, order and cell. After D-B (a grid, a flex and a plain screen, two files) and after D-C (once per kind) writing a value of the layout again brought the original and the copy back. In a grid moved by today's code the pushed neighbour stayed wrong; with two steps there is none.
+
+The save of a lock took 86 to 167 ms in 10 of 10 rounds, so it is waited for once per run and not per component.
+
+Limits: not tried are tracks with a fixed size or percent, gaps, grids inside grids, a page change exactly between the two steps, and a board without a layout. The first presets of the driver moved the components in an order that passes today, so the tries were compared on the orders that fail.
 
 ## 6. Decisions
 
@@ -163,7 +191,7 @@ A Quint model, because this is a protocol with interruptions: `specs/quint/srs36
 - FR-1.3, FR-1.5, FR-2.4: the content of the lock, the list of ended runs and the age of a lock. AC-2, AC-3.
 - FR-3.2: that Continue really puts the copy back. The model assumes it. AC-6, in Penpot.
 - FR-3.4 to FR-3.6: version, clicks and texts. AC-4, AC-5.
-- FR-4 and NFR-1: Penpot's layout and time. T-9 and AC-6.
+- FR-4 and NFR-1: Penpot's layout and time. T-9 and AC-6. The spike added no formal check: the fake Penpot of the tests has no real places in a grid.
 - FR-5, NFR-2, NFR-3. AC-5, AC-7, AC-8.
 - The loss of both locks at once: then nothing can be said, and only the saved version helps.
 
@@ -174,10 +202,10 @@ A Quint model, because this is a protocol with interruptions: `specs/quint/srs36
 - **AC-3** Unit tests: a lock of another session, younger and older than 2 minutes. Covers FR-2.4.
 - **AC-4** Unit tests: Continue, Ignore and Go back, each with and without something missing; a component changed since the approval; a chat message, an agent and a script cannot answer. Covers FR-3.2 to FR-3.5.
 - **AC-5 (in Penpot)** The question with the keyboard alone, its announcement, and its texts in both places. Covers FR-3.1, FR-3.6, NFR-3.
-- **AC-6 (in Penpot)** Each on a new test file, 5 of 5: three and more components out of one grid; another page opened during a move; the tab reloaded during a move, then Continue; the same, then Ignore. After Continue the screens measure the same as before the move, to 0.5 px, and `validate()` finds nothing new. Covers FR-1 to FR-4.
+- **AC-6 (in Penpot)** Each on a new test file, 5 of 5: three and more components out of one grid, in every order, also a full grid, a grid with holes and one with spans; another page opened during a move; the tab reloaded during a move, then Continue; the same, then Ignore. After Continue the screens measure the same as before the move, to 0.5 px, and `validate()` finds nothing new. Covers FR-1 to FR-4.
 - **AC-7** The time per component, on the test file of SRS-25 part 3, against NFR-1.
 - **AC-8** What was open in SRS-25 for moving on one page: AC-12 and AC-13 pass in Penpot. Covers FR-5.1.
-- **AC-9** The spike of §5 is run and its result is written there before FR-4 is built.
+- **AC-9** The spike of §5 is run and its result is written there before FR-4 is built. Pass, 31 December 2026.
 
 ## 9. Order of work
 

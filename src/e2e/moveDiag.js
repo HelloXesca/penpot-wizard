@@ -13,8 +13,8 @@ const FULL = `${KEY}full`
 const RUNNING = 'e2e-move-run'
 const LATE_WAIT_MS = 2200
 
-const trial = async (op, args = {}) => {
-  const res = await sendMessageToPlugin('E2E_TRIALS', { op, ...args })
+export const trial = async (op, args = {}, options) => {
+  const res = await sendMessageToPlugin('E2E_TRIALS', { op, ...args }, options)
   if (!res?.success) throw new Error(res?.message ?? `The trial op ${op} failed.`)
   return res.payload
 }
@@ -62,7 +62,7 @@ export function startMoveLogSink() {
 }
 
 /** One run of the store per round; a round names the units it moves, null all of them. */
-async function run({ mode = 'places', rounds = [null], arm }) {
+export async function run({ mode = 'places', rounds = [null], arm }) {
   await trial('ds-testfile')
   // a panel that was reloaded can be given the same command again: it must not move twice, nor lose what is kept
   if (sessionStorage.getItem(RUNNING) || numbers().length || isFull()) throw new Error("a log is kept or a run did not end: take it, then send step 'clear'")
@@ -88,6 +88,8 @@ async function run({ mode = 'places', rounds = [null], arm }) {
       approve()
       await startRun()
       const { state, notice } = $dsMove.get()
+      const waits = readLog().filter((e) => e.at === 'wait')
+      for (const s of sent) s.waits = waits.filter((e) => e.u === s.unit).map(({ k, result, ms }) => ({ k, result, ms }))
       out.push({ state, notice: notice?.kind ?? null, units: sent })
     }
     // the late reads are timers of the plugin
@@ -101,7 +103,7 @@ async function run({ mode = 'places', rounds = [null], arm }) {
 }
 
 /** What a record kept in the browser would have known, from the entries stored before the reload. */
-function browserSide() {
+export function browserSide() {
   // a late read belongs to the unit before the one in progress
   const kept = readLog().filter((e) => e.at !== 'reload' && e.at !== 'late')
   const last = kept.at(-1) ?? null

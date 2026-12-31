@@ -12,6 +12,7 @@ import { fixRunning, setMoveProbe } from './fixHandlers';
 import { waitForLayout } from './layoutWait';
 import { clearRecord, errorKeys, growsBound, isCopyIn, moveUnit } from './moveKind';
 import { logged } from './moveLog';
+import { tried } from './moveTry';
 
 const OTHER_MS = 120000; // FR-5.16, a placeholder
 const QUIET_MS = 30000; // a panel that died must not hold the fixes for ever; no timer, a time stamp
@@ -79,7 +80,7 @@ async function unit({ runId, target, expects }, ctx) {
   let kind = moveUnit;
   let wait = () => waitForLayout(2000);
   // SRS-25 LOG-5: a test build may record around the same two; a user build has no such code
-  if (import.meta.env.MODE === 'e2e') [kind, wait] = logged(kind, wait, penpot, target, expects);
+  if (import.meta.env.MODE === 'e2e') [kind, wait] = logged(...tried(kind, wait, penpot), penpot, target, expects);
   try {
     out = await runCheckedWrites(penpot, kind, { targets: [target], expects: [expects], args }, { wait, guard });
   } finally {
