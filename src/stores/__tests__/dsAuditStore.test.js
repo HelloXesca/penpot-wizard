@@ -99,11 +99,21 @@ describe('SRS-25 FR-4 the audit', () => {
     expect(report.findings.find((f) => f.rule === 'H-1').subject.mainPageName).toBe('Page 2')
   })
 
+  it('AC-8 (NFR-1): pages that change in every read give no report', async () => {
+    let total = 10
+    around = async (type, payload, send) => {
+      if (payload?.part !== 'home') return send()
+      const res = await send()
+      return { ...res, payload: { ...res.payload, total: total++, next: payload.from ? null : 1 } }
+    }
+    expect(await runAudit()).toMatchObject({ status: 'failed', report: null })
+  })
+
   it('a second call while one runs returns the same one', async () => {
     const first = runAudit()
     expect(runAudit()).toBe(first)
     await first
-    expect(calls.filter((c) => c.payload.part === 'home')).toHaveLength(1)
+    expect(calls.filter((c) => c.payload.part === 'home' && !c.payload.from)).toHaveLength(1)
   })
 
   it('AC-8: Stop keeps a partial report', async () => {

@@ -422,7 +422,7 @@ Also open:
 
 ### 9.2 Results of part 2, 31 December 2026
 
-Unit tests with the fake Penpot and fixtures; all pass in `dsReads`, `dsAuditStore`, `dsAudit.model`, `healthRequest.model`, `report`, `rules`, `tokenResolver`, `BeautyHealth`, `HealthReport`, `DesignSystemView`, `designSystemTools`, `builtinSkills`, `e2eTrialsProbe` and `dsAuditTrial` (14 files, 270 tests). Nothing below ran in Penpot or with a model.
+Unit tests with the fake Penpot and fixtures; all pass in `dsReads`, `dsAuditStore`, `dsAudit.model`, `healthRequest.model`, `report`, `rules`, `tokenResolver`, `BeautyHealth`, `HealthReport`, `DesignSystemView`, `designSystemTools`, `builtinSkills`, `e2eTrialsProbe` and `dsAuditTrial` (14 files, 277 tests). Nothing below ran in Penpot or with a model.
 
 | AC | Result |
 |---|---|

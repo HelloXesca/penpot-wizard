@@ -75,7 +75,11 @@ async function readNames() {
 
 // each read puts what it got in `got`; `got.read` says which sources are complete
 const CHEAP = [
-  async (got) => { got.home = await readPages((step) => ask(ClientQueryType.READ_DS, step)); },
+  async (got) => {
+    got.home = await readPages((step) => ask(ClientQueryType.READ_DS, step));
+    // the pages kept changing: a report without them would name a wrong home
+    if (!got.home) throw new Error('Read failed');
+  },
   async (got) => {
     const { names, why, notConnected } = await readNames();
     got.names = names;
