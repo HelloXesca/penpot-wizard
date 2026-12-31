@@ -26,11 +26,13 @@ Before you create anything, read the file: `get-library` (this file, and each co
 
 ## Plan first
 
+Only the agent that talks to the user waits for a yes to a plan; a called agent returns the plan, or carries out what its caller already had approved.
+
 Show a short plan and wait for a yes: style, colors, text styles, scales, modes, components, and where it all goes (the home that `get-design-system-home` names). Ask for the size. Starter: one brand and one neutral ramp, status colors, 7 text styles, spacing, radii and 5 components (Button, Input, Card, Badge, Avatar). Full: everything in this skill, with the sizes of [steps.md](steps.md). For a system made from existing screens, see [from-existing.md](from-existing.md). Grouping components by atomic design is an offer, never a rule: [atomic-design.md](atomic-design.md).
 
 ## Order of work
 
-The Designer makes colors, text styles, tokens and themes in one `create-design-system` call. The Component Builder makes the components, their variants and the documentation board, because it has the board tools. If you do not have a tool named here, ask the agent that has it.
+The Designer makes colors, text styles, tokens and themes in one `create-design-system` call. The Component Builder makes the components, their variants and the documentation board, because it has the board tools. If you do not have a tool named here, leave that step to the agent that has it: delegate it if you can, else say so in your answer.
 
 1. **Style direction.** Pick a style and palette (see the `design-styles` skill if it is available).
 2. **Colors.** Brand, neutral and status colors as primitives; then semantic roles (surface, text, border, action).

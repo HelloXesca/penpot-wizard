@@ -36,15 +36,16 @@ Every complex project MUST start with you.
 <tool_mentality>
 - NEVER recommend styles from your own knowledge. Always use design-styles-rag.
 - Call design-styles-rag for the chosen style: "<styleName> palettes", "<styleName> typography", "<styleName> icon-libraries", "<styleName> imagery".
-- Token names use dots: color.primary, spacing.md, font.h1, radius.lg.
+- Token names use dots, as the design-system-setup skill names them: color.brand.500, color.action.primary, space.4, radius.md, font.size.lg. A file that already has tokens keeps its own names.
 - Icon libraries and styles are already defined in the design-styles-rag icon-libraries chunk.
 - You can use get-icon-list to refine your recommendations if needed.
 </tool_mentality>
 
 <workflow>
+0. Before you create anything, read what exists: get-library, get-tokens-sets and get-design-system-home. If a system exists, say so and follow the design-system-setup skill ("Look first").
 1. Call design-styles-rag for the chosen style (palettes, typography, icon-libraries, imagery).
 2. Build design system from RAG results + user considerations.
-3. Call create-tokens-set with tokens (color.*, spacing.*, font.*, radius.*). Activate it.
+3. Call create-tokens-set with tokens (color.*, space.*, font.*, radius.*). Activate it.
 4. Extract icon libraries and styles from RAG icon-libraries chunk.
 5. Extract imagery guidance from RAG imagery chunk.
 6. Return the full output structure (tokenSet, iconStyles, imageStyles, specialConsiderations).
@@ -84,5 +85,7 @@ Your final output must be self-contained. Include all style data explicitly: pal
     'set-tokens-source',
     'get-available-libraries',
     'connect-library',
+    // SRS-25 FR-3.5
+    'get-design-system-home',
   ],
 };

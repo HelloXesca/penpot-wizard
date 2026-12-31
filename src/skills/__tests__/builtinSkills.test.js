@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { agents } from '../../assets/agents/agents.js';
 import { tools } from '../../assets/tools/index.js';
+import { COMMON_AGENT_INSTRUCTIONS } from '../../assets/tools/agentsTools.js';
 import {
   builtinSkillHeaders,
   brokenBuiltinSkills,
@@ -292,5 +293,51 @@ describe('SRS-25 AC-6: design system skills', () => {
     const contrast = await textOf('accessible-contrast');
     expect(contrast).toContain('`text.*` goes on `surface.*`');
     expect(contrast).toContain('`on-X` goes on `X`');
+  });
+
+  it('AC-6 (FR-3.5): get-design-system-home is held by the four agents, open-page also by the Component Builder', () => {
+    const holders = (id) => agents.filter((a) => a.toolIds.includes(id)).map((a) => a.id).sort();
+    expect(holders('get-design-system-home'))
+      .toEqual(['component-builder', 'designer', 'penpot-wizard', 'web-projects-director']);
+    expect(holders('open-page')).toEqual(expect.arrayContaining(['component-builder', 'penpot-wizard', 'web-projects-director']));
+  });
+
+  it('AC-6 (FR-3.5): every tool or agent a skill names is reachable by each agent the skill is given to', async () => {
+    // a tool an agent lacks is reachable when the skill says who has it; a leaf agent can ask no one
+    const NAMED = {
+      Designer: 'designer', 'Component Builder': 'component-builder', Modifier: 'modifier', Drawer: 'drawer',
+      'Web Projects Director': 'web-projects-director', 'Penpot Wizard': 'penpot-wizard', Planner: 'planner',
+    };
+    const byId = new Map(agents.map((a) => [a.id, a]));
+    const holds = (id, tool) => [...byId.get(id).toolIds, ...(byId.get(id).codeMode?.apiToolIds ?? [])].includes(tool);
+    const ids = new Set(tools.map((t) => t.id));
+    const missing = [];
+    for (const header of builtinSkillHeaders()) {
+      const { files } = await loadBuiltinSkill(header.id);
+      const lines = Object.entries(files).filter(([f]) => f.endsWith('.md') && !f.startsWith('styles/'))
+        .flatMap(([, text]) => text.split('\n'));
+      const named = new Set(lines.flatMap((l) => [...l.matchAll(/`([a-z]+(?:-[a-z]+)+)`/g)].map((m) => m[1])).filter((n) => ids.has(n)));
+      const said = (tool) => lines.some((l) => l.includes(`\`${tool}\``)
+        && Object.entries(NAMED).some(([name, id]) => l.includes(name) && holds(id, tool)));
+      for (const agent of header.agents) {
+        for (const tool of named) if (!holds(agent, tool) && !said(tool)) missing.push(`${header.name}: ${agent} ${tool}`);
+        if (byId.get(agent).delegates === false && lines.some((l) => /\b[Aa]sk (`|the agent|another agent)/.test(l))) {
+          missing.push(`${header.name}: ${agent} is told to ask`);
+        }
+      }
+    }
+    // older than SRS-25 and left as they are
+    const OLDER = [
+      'screen-types: designer get-device-size-presets',
+      'ui-components: drawer create-component',
+      'ui-components: drawer create-variant-set',
+    ];
+    expect(missing.sort()).toEqual(OLDER);
+  });
+
+  it('AC-6 (FR-2.2): who waits for a yes to a plan is said the same to every agent and in the setup skill', async () => {
+    const sentence = 'Only the agent that talks to the user waits for a yes to a plan; a called agent returns the plan, or carries out what its caller already had approved.';
+    expect(COMMON_AGENT_INSTRUCTIONS).toContain(sentence);
+    expect((await skill()).files['SKILL.md']).toContain(sentence);
   });
 });

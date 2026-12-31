@@ -15,6 +15,7 @@ You need Python 3.9 or later. Nothing has to be installed.
 ```
 python3 scripts/srs-factory/update.py 1.1 coding --note "Writing the search index"
 python3 scripts/srs-factory/update.py 1.1 merged --pr 12
+python3 scripts/srs-factory/update.py 1.1 --text part-1.1.json   # its text on /done or /off
 python3 scripts/srs-factory/update.py --spend 0.35
 python3 scripts/srs-factory/status.py          # the same data as a table
 ```
@@ -24,6 +25,40 @@ python3 scripts/srs-factory/status.py          # the same data as a table
 | `waiting` | Not started |
 | `trial`, `planning`, `coding`, `review`, `checks`, `penpot-test` | In progress |
 | `merged`, `done`, `switched-off`, `left-out` | Finished |
+
+## Describe the finished parts
+
+**Do this every time a part finishes.** Save its text with `update.py PART --text FILE`, where the file holds only the object of that part. It checks the text and the pictures, and is safe when several agents write at once. `update.py` and `status.py` name every finished part that has no text yet. If a part that was off is merged later, it needs a new text for `/done`.
+
+The block "develop" and the row of each finished part link to `/done`. That page lists every part that is `merged` or `done`. `done.json` in the state folder holds the groups, which you write once, and the texts; a part without a text is listed with its note.
+
+```json
+{ "repo": "https://github.com/me/project/pull/",
+  "groups": [{ "id": "new", "title": "New for users", "text": "…" }],
+  "parts": { "3.1": {
+    "group": "new", "title": "…", "result": "…", "numbers": [["Time", "3 s", "1 s"]],
+    "facts": ["…"], "try": "…", "limits": ["…"], "prs": [12], "pictures": [{ "text": "…", "image": "a.png" }]
+} } }
+```
+
+## Explain a part that is off
+
+The block "Off or left out" and the part's row link to `/off`. That page lists every part that is `switched-off` or `left-out`, with its note. The explanations and pictures are in `off.json` in the state folder, and are saved in the same way:
+
+```json
+{ "5.5": {
+  "title": "Fixes by code", "goal": "…", "happened": "…", "why": "…", "size": "Medium",
+  "missing": ["…"],
+  "pictures": [
+    { "title": "Dashboard", "text": "…", "before": "a.png", "after": "b.png" },
+    { "title": "How it works", "text": "…", "image": "c.png" }
+  ]
+} }
+```
+
+To mark places in a pair, add `points` (`n`, `text`) and `marksBefore` and `marksAfter` (`n`, `good`, and `x`, `y`, `w`, `h` in percent of the picture). `how` is a line above the pictures that explains the marks.
+
+A text for `/done` needs `title`, `group` and `result`, and one for `/off` needs `title` and `why`. The other fields are optional. Pictures are PNG files in `shots/` in the state folder. Only pictures named in `off.json` or `done.json` are served.
 
 ## Good to know
 
