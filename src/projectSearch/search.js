@@ -42,6 +42,12 @@ export function rootHint(path) {
 }
 /** A right design folder that may just be empty, as against a misspelt one. */
 const emptyFolder = (path) => Object.values(FOLDER_WORDS).includes(path.replace(/\/+$/, ''));
+/** The folder a glob pattern names before its first wildcard, or before the file name. */
+const namedFolder = (pattern) => {
+  const parts = pattern.split('/').filter(Boolean);
+  const wild = parts.findIndex((x) => /[*?[{]/.test(x));
+  return `/${parts.slice(0, wild < 0 ? -1 : wild).join('/')}`;
+};
 
 export const OUT_OF_DATE_NOTE = 'Matches marked outOfDate may be out of date.';
 const CONTENT_OPEN = '<project-content>\n';
@@ -139,8 +145,9 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
    * Nothing found: the sources searched and their main groups (FR-1.5). With many libraries, groups
    * and then names are left out until the whole result fits (FR-1.3).
    */
-  function emptyAnswer({ listKey, payload, items, sources, nothing, none, advice, status }) {
-    const grouped = nothing ? [] : sources.filter((s) => s.groups);
+  function emptyAnswer({ listKey, payload, items, sources, nothing, keepGroups, none, advice, status }) {
+    const searched = !nothing;
+    const grouped = searched || keepGroups ? sources.filter((s) => s.groups) : [];
     const build = (withGroups, withNames) => {
       const named = sources.slice(0, withNames);
       const shown = grouped.slice(0, withGroups);
@@ -149,14 +156,15 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
       const cut = unnamed > 0 || ungrouped > 0;
       const names = `${named.map(label).join(', ')}${unnamed ? ` and ${unnamed} more` : ''}`;
       const left = ungrouped ? ` Main groups of ${ungrouped} sources are left out. ${advice}` : '';
-      const message = nothing ?? `${none} in ${names}.${groupsText(shown.map((s) => ({ label: label(s), groups: s.groups })))}${left}`;
-      return ok(`${message} ${statusText(status)}`, {
+      const listed = groupsText(shown.map((s) => ({ label: label(s), groups: s.groups })));
+      const message = `${nothing ?? `${none} in ${names}.`}${listed}${left}`;
+      return ok(status ? `${message} ${statusText(status)}` : message, {
         ...payload,
-        ...statusPayload(status),
+        ...(status ? statusPayload(status) : {}),
         contentNote: CONTENT_NOTE,
         [listKey]: items,
-        searched: nothing ? [] : named.map((s) => ({ source: s.root, name: shownName(s.name) })),
-        ...(nothing ? {} : { groups: shown.map((s) => ({ source: s.root, name: shownName(s.name), groups: s.groups })) }),
+        searched: searched ? named.map((s) => ({ source: s.root, name: shownName(s.name) })) : [],
+        ...(!searched && !keepGroups ? {} : { groups: shown.map((s) => ({ source: s.root, name: shownName(s.name), groups: s.groups })) }),
         ...(cut ? { truncated: true, narrow: advice } : {}),
       });
     };
@@ -174,17 +182,18 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
    * @param {{ listKey: string, payload: object, items: object[], totals: object, keyOf: Function, sources: object[],
    *           nothing: string|null, found: Function, none: string, advice: string, status: object, stale: Set<string> }} a
    */
-  function answer({ listKey, payload, items: found0, totals, keyOf, sources, nothing, found, none, advice, status, stale }) {
+  function answer({ listKey, payload, items: found0, totals, keyOf, sources, nothing, keepGroups, found, none, advice, status, stale }) {
     const total = sum(totals);
     const empty = !found0.length;
     const items = mark(found0, stale, keyOf);
-    const said = ` ${statusText(status)}${items.some((x) => x.outOfDate) ? ` ${OUT_OF_DATE_NOTE}` : ''}`;
+    // no status: nothing was searched, and nothing was found
+    const said = `${status ? ` ${statusText(status)}` : ''}${items.some((x) => x.outOfDate) ? ` ${OUT_OF_DATE_NOTE}` : ''}`;
     const capped = (shown, more) =>
       `Showing ${shown} of ${total}. ${more.map((m) => `${m.count} more in ${m.label}`).join(', ')}. ${advice}${said}`;
     const plain = (more) => more.map((m) => ({ source: m.source, name: m.name, count: m.count }));
 
     if (empty) {
-      return emptyAnswer({ listKey, payload, items, sources, nothing, none, advice, status });
+      return emptyAnswer({ listKey, payload, items, sources, nothing, keepGroups, none, advice, status });
     }
 
     // Counted as if nothing were shown, so that the fit leaves room for the final counts and message.
@@ -246,7 +255,12 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
     }
     const { status, stale, missing, reached } = judge(loaded, sources, (root) => canReach(absolute, root));
     if (!sources.length && !missing) return reachedNothing('paths', { pattern }, absolute);
-    if (reached.length) noteSearch(status, { sources: reached });
+    // A folder that does not exist (a misspelt one) was not searched; an empty design folder was.
+    const folder = namedFolder(absolute);
+    const noFolder =
+      !paths.length && !missing && reach !== '/' && !emptyFolder(folder) && !loaded.vfs.glob({ pattern: `${folder}/**` }).paths.length;
+    // What was not searched has no status and is not remembered for the card (FR-2.12).
+    if (reached.length && !noFolder) noteSearch(status, { sources: reached });
     return answer({
       listKey: 'paths',
       payload: { pattern },
@@ -254,11 +268,12 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
       totals,
       keyOf: (p) => loaded.vfs.sourceOf(p.path) ?? SKILLS.key,
       sources,
-      nothing: sources.length ? null : NOTHING_INDEXED,
+      nothing: !sources.length ? NOTHING_INDEXED : noFolder ? `${NOTHING_MATCHES_PATH} ${DESIGN_ROOTS}` : null,
+      keepGroups: noFolder,
       found: (n) => (n === 1 ? ' file matches' : ' files match'),
       none: 'No files match',
       advice: 'Use a narrower pattern.',
-      status,
+      status: noFolder ? null : status,
       stale,
     });
   }
@@ -343,7 +358,8 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
     const r = await searchFiles(files, { pattern, ignoreCase, outputMode, context, limit });
     if (signal?.aborted) return fail(STOPPED, { pattern });
     if (!r.ok) return fail(r.error, { pattern });
-    if (reached.length) noteSearch(status, { sources: reached });
+    const noFolder = !files.length && !missing && !emptyFolder(p);
+    if (reached.length && !noFolder) noteSearch(status, { sources: reached });
     const groupOf = new Map(files.map((f) => [f.path, f.group]));
     const unit = outputMode === 'content' ? ['matching line', 'matching lines'] : ['result', 'results'];
     return answer({
@@ -359,11 +375,11 @@ export function createProjectSearch({ provider, runner, maxChars, fitResult, esc
       totals: r.totals ?? {},
       keyOf: (x) => groupOf.get(x.path),
       sources,
-      nothing: files.length || emptyFolder(p) ? null : missing ? NOTHING_INDEXED : `${NOTHING_MATCHES_PATH} ${DESIGN_ROOTS}`,
+      nothing: noFolder ? `${NOTHING_MATCHES_PATH} ${DESIGN_ROOTS}` : files.length || emptyFolder(p) ? null : NOTHING_INDEXED,
       found: (n) => ` ${unit[n === 1 ? 0 : 1]}`,
       none: 'No matches',
       advice: 'Use a smaller limit, a path or a more specific pattern.',
-      status,
+      status: noFolder ? null : status,
       stale,
     });
   }

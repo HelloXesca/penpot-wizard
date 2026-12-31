@@ -5,7 +5,8 @@ import styles from './ToolApproval.module.css'
 
 /**
  * PYA VULN-004, VULN-005: actions the agent may not take on its own. Each card waits for the
- * user's answer; the agent continues once it is given. Stopping the turn declines them.
+ * user's answer; the agent continues once it is given. Stopping the turn declines them. A new card
+ * is scrolled into view, as the notices area of a small panel may hide it.
  * SRS-23 FR-2.12: a card with three answers takes the focus, on the card itself, so that no key
  * press that was meant for something else answers it.
  */
@@ -27,9 +28,10 @@ function ApprovalCard({ request }) {
   const before = useRef(null)
   const threeWay = Boolean(request.alwaysLabel)
   useEffect(() => {
+    cardRef.current?.scrollIntoView?.({ block: 'start' })
     if (!threeWay) return
     before.current = document.activeElement
-    cardRef.current?.focus()
+    cardRef.current?.focus({ preventScroll: true })
   }, [threeWay])
 
   const answer = (value) => {

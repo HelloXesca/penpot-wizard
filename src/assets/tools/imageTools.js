@@ -151,6 +151,7 @@ export const imageTools = [
         if (decision === 'ask') {
           const approved = await requestApproval({
             toolId: 'set-image-from-url',
+            toolCallId: options?.toolCallId,
             title: `Download an image from ${hostOf(imageUrl)}?`,
             summary: `Penpot will fetch ${imageUrl} and place it in the design. Only allow it if you trust this address.`,
             input: { shapeId, imageUrl },

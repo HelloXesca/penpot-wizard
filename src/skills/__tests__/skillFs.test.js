@@ -787,10 +787,30 @@ describe('SRS-23 AC-9 (FR-1.5): nothing found', () => {
     expect(out.payload.groups[0].groups).toContainEqual({ label: 'components/Form', count: 1 });
     expect(out.message).toContain('No matches in this file, Acme DS, your skills.');
     expect(out.message).toContain('Main groups of this file: ');
-    const none = await glob.function({ pattern: '/project/nope/**' }, by('a'));
+    const none = await glob.function({ pattern: '/project/components/zzz*' }, by('a'));
     expect(none.message).toContain('No files match in this file.');
     expect(none.payload.searched).toEqual([{ source: '/project', name: 'Checkout' }]);
   });
+
+  it.each(['/project/componentz/**', '/project/components/Nope/*.md', '/project/nope/x.md'])(
+    'SRS-23 AC-9 glob of a folder that does not exist (%s) says nothing was searched, and keeps the groups',
+    async (pattern) => {
+      const out = await glob.function({ pattern }, by('a'));
+      expect(out.message).toContain('nothing was searched');
+      expect(out.message).toContain('Main groups of this file: ');
+      expect(out.payload.searched).toEqual([]);
+      expect(out.payload.groups[0].groups).toContainEqual({ label: 'components/Form', count: 1 });
+    }
+  );
+
+  it.each(['/project/colors/zzz*', '/project/components/Form/zzz*', '/project/**/*.zzz'])(
+    'SRS-23 AC-9 glob that matches nothing in a folder that exists (%s) did search it',
+    async (pattern) => {
+      const out = await glob.function({ pattern }, by('a'));
+      expect(out.message).toContain('No files match in this file.');
+      expect(out.payload.searched).toEqual([{ source: '/project', name: 'Checkout' }]);
+    }
+  );
 
   it('SRS-23 AC-9 a path with no source says nothing was searched', async () => {
     const out = await grep.function({ pattern: 'x', path: '/libraries/Nope' }, by('a'));
