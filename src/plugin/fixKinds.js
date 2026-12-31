@@ -1,5 +1,6 @@
 // SRS-26 FR-3, FR-5.1: what each fix kind reads, compares and writes. A kind is one checkedWrite kind plus
 // `target` ('layer' or 'asset') and `check(pp, payload)` -> { args } or { reason }.
+import { sameValue } from './checkedWrite';
 import { findLibraryColor } from './drawHandlers/helpers';
 
 const OPACITY_EPS = 0.01 + 1e-9;
@@ -15,7 +16,10 @@ const LISTS = {
   },
 };
 
-const hex = (v) => String(v ?? '').replace('#', '').toLowerCase();
+const hex = (v) => {
+  const h = String(v ?? '').replace('#', '').toLowerCase();
+  return h.length === 3 ? [...h].map((c) => c + c).join('') : h;
+};
 const shapeOf = (target, pp) => pp.currentPage.getShapeById(target.id);
 
 function paintAt(shape, { property, index }) {
@@ -35,7 +39,8 @@ const linkColour = {
       return { reason: 'asset-gone' };
     }
     const value = asset?.value;
-    if (value && (hex(colour.color) !== hex(value.color) || Math.abs((colour.opacity ?? 1) - value.opacity) > OPACITY_EPS)) return { reason: 'asset-changed' };
+    if (!value) return { reason: 'bad' }; // without it a changed asset cannot be told (FR-3.6)
+    if (hex(colour.color) !== hex(value.color) || Math.abs((colour.opacity ?? 1) - value.opacity) > OPACITY_EPS) return { reason: 'asset-changed' };
     return { args: { colour } };
   },
   read(target, pp, expects) {
@@ -59,11 +64,17 @@ const linkColour = {
       shape[l.key] = list;
     }
   },
-  wrote(target, pp, { colour }, expects) {
+  wrote(target, pp, { colour }, expects, before) {
     const shape = shapeOf(target, pp);
-    return expects.every((e) => {
+    const linked = expects.every((e) => {
       const p = paintAt(shape, e);
-      return p?.ref === colour.id && p.color === hex(e.color);
+      return p?.ref === colour.id && p.color === hex(e.color) && Math.abs(p.opacity - e.opacity) <= OPACITY_EPS;
+    });
+    // the other paints are as they were
+    return linked && Object.entries(before.lists).every(([property, list]) => {
+      const now = Array.from(shape[LISTS[property].key]);
+      const named = new Set(expects.filter((e) => e.property === property).map((e) => e.index));
+      return now.length === list.length && list.every((paint, i) => named.has(i) || sameValue(now[i], paint));
     });
   },
   restore(target, pp, read) {

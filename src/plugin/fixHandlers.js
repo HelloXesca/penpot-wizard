@@ -41,6 +41,8 @@ async function handleFix(payload, ctx, dryRun) {
   running = !dryRun;
   try {
     const result = await runCheckedWrites(penpot, kind, { ...payload, args: checked.args }, { dryRun });
+    // FR-3.4: what a kind reads now for its preview; ids and values only
+    if (dryRun && kind.preview) result.preview = kind.preview(penpot, { ...payload, args: checked.args });
     // inside the gate's undo block, so the layout is part of the same step (U-3)
     if (kind.hold && !dryRun) await waitForLayout(2000);
     return ok('Fix', result);

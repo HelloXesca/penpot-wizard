@@ -22,6 +22,10 @@ const UNDO = 'To undo, click the canvas and press Ctrl+Z (Cmd+Z on Mac).';
 
 export const KIND_TEXTS = {
   'link-colour': {
+    verb: 'Link',
+    to: 'to',
+    progress: 'Linking…',
+    legend: 'Link to',
     done: 'Linked',
     noun: ['layer', 'layers'],
     one: (a) => `Link to ${a.type === 'token' ? 'token ' : ''}${a.name}`,
@@ -110,16 +114,16 @@ export function bulkAction(findings) {
 /** FR-3.3: a lossy fix, or one with several choices, opens the preview first. */
 export const needsPreview = (action) => !action.lossless || (action.asset?.choices?.length ?? 0) > 0;
 
-/** FR-3.13: the name includes the layer, asset or count. */
+/** FR-3.13: the name includes the layer, asset or count. The words are the kind's; a kind may have no asset. */
 export function accessibleName(action, { layerName } = {}) {
-  const asset = assetLabel(action.asset);
+  const { verb, to } = KIND_TEXTS[action.kind];
+  let what = layerName || countOf(action.kind, action.targets.length);
   if (action.total) {
-    const what = action.total > action.targets.length
+    what = action.total > action.targets.length
       ? `the first ${action.targets.length} of ${countOf(action.kind, action.total)}`
       : `all ${countOf(action.kind, action.total)}`;
-    return `Link ${what} to ${asset}`;
   }
-  return `Link ${layerName || countOf(action.kind, action.targets.length)} to ${asset}`;
+  return [verb, what, ...(action.asset ? [to, assetLabel(action.asset)] : [])].join(' ');
 }
 
 const REFUSALS = {
@@ -135,29 +139,36 @@ export const refusalText = (code, names = {}) => REFUSALS[code]?.(names) ?? 'Not
 
 const DIFFERENT = 'Nothing was changed. The design is different now. Check again.';
 
-/** FR-3.10: what one click did. `reply`: { fixed, skipped, failed } or { reason }. */
+const LOST = 'Penpot did not answer, so it is not known if the change was made. Check again.';
+
+/** FR-3.10: what one click did. `reply`: { fixed, skipped, failed, unknown? } or { reason }. `names.asset`: the one chosen. */
 export function resultText(action, reply, names = {}) {
-  if (reply.reason === 'asset-gone') return `Nothing was changed. ${action.asset.name} is no longer in ${action.asset.libraryName}.`;
+  const asset = names.asset ?? action.asset;
+  if (reply.reason === 'lost') return LOST;
+  if (reply.reason === 'asset-gone' && asset) return `Nothing was changed. ${asset.name} is no longer in ${asset.libraryName}.`;
   if (reply.reason === 'asset-changed') return DIFFERENT;
   if (reply.reason) return refusalText(reply.reason, names);
-  const { fixed = [], skipped = [], failed = [] } = reply;
+  const { fixed = [], skipped = [], failed = [], unknown = [] } = reply;
   const { done, noun } = KIND_TEXTS[action.kind];
-  const total = fixed.length + skipped.length + failed.length;
+  const total = fixed.length + skipped.length + failed.length + unknown.length;
+  const unknownText = unknown.length ? `It is not known if the change was made to ${countOf(action.kind, unknown.length)}. Check again.` : '';
   const failedText = failed.length
     ? `Penpot did not apply the change to ${countOf(action.kind, failed.length)}. ${failed.length === 1 ? 'It is as it was' : 'They are as they were'}. You may not have edit access.`
     : '';
   const skippedText = skipped.length
     ? `${skipped.length} changed since the check, so ${skipped.length === 1 ? 'it was' : 'they were'} left alone.`
     : '';
-  if (!fixed.length) return failedText || DIFFERENT;
+  if (!fixed.length) return [failedText, unknownText].filter(Boolean).join(' ') || DIFFERENT;
   if (fixed.length === total) return `${done} ${countOf(action.kind, total)}. ${UNDO}`;
-  return [`${done} ${fixed.length} of ${total} ${noun[total === 1 ? 0 : 1]}.`, skippedText, failedText].filter(Boolean).join(' ');
+  return [`${done} ${fixed.length} of ${total} ${noun[total === 1 ? 0 : 1]}.`, skippedText, failedText, unknownText].filter(Boolean).join(' ');
 }
 
 /** FR-3.4: the preview of a fresh CHECK_FIX reply, in the order it is shown. `choice` is the asset picked. */
 export function previewOf(action, check, choice = action.asset) {
   return {
-    ...KIND_TEXTS[action.kind].preview(action, choice),
+    // `check.preview`: what the kind read now (values, losses), when it gives any
+    ...KIND_TEXTS[action.kind].preview(action, choice, check.preview),
+    usable: check.fixed?.length ?? 0,
     count: countOf(action.kind, check.fixed?.length ?? 0),
     effects: action.main ? 'This is a main component, so its copies change too.' : null,
   };

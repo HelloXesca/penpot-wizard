@@ -5,7 +5,7 @@ import { focusAfterRemoval } from './focusAfter'
 import { $fix, openPreview, refusalOf, refusalOfText, runFix } from '@/stores/fixStore'
 import { $beautyPage } from '@/stores/beautyLintStore'
 import { $isStreaming } from '@/stores/streamingMessageStore'
-import { accessibleName, actionId, needsPreview } from '@/utils/fixActions'
+import { accessibleName, actionId, KIND_TEXTS, needsPreview } from '@/utils/fixActions'
 import styles from './BeautyRow.module.css'
 
 const MAX_ASSET_NAME = 32
@@ -58,7 +58,7 @@ function FixButton({ action, item, layerName, label }) {
         title={reason ?? undefined}
         onClick={click}
       >
-        {running ? 'Linking…' : visible(label ?? action.label, action.asset?.name)}
+        {running ? KIND_TEXTS[action.kind].progress : visible(label ?? action.label, action.asset?.name)}
       </button>
       {reason && <span id={reasonId} className={styles.visuallyHidden}>{reason}</span>}
       {open && (

@@ -69,6 +69,7 @@ describe('SRS-26 AC-2 the contract', () => {
       ['changes', 'Link: #D92D20 to Danger / Red (Acme DS)'],
       ['stays', 'The colour, its opacity and the other fills stay.'],
       ['lost', 'Nothing is lost'],
+      ['usable', 12],
       ['count', '12 layers'],
       ['effects', null],
     ])
@@ -106,5 +107,22 @@ describe('SRS-26 AC-2 the contract', () => {
     const [g] = lintDesign(page([node, tokened]), { rules: ['R-1'], reuse: { colours, tokens: [token], pageId: 'p' } }).findings
     expect(g.action.unavailable).toBe('A token cannot be linked with one undo step yet.')
     expect(g.action.other).toMatchObject({ asset: { id: 'c' }, unavailable: null })
+  })
+})
+
+describe('SRS-26 FR-3.1 a kind of its own words', () => {
+  it('AC-2: asset targets without an asset: label, name, preview data and result come from the kind', () => {
+    registerKindTexts('test-rename', {
+      verb: 'Rename', to: 'to', progress: 'Renaming…', legend: 'Rename to', done: 'Renamed', noun: ['component', 'components'],
+      one: () => 'Rename component', all: (n) => `Rename all ${n}`, first: (m, n) => `Rename ${m} of ${n}`, args: () => ({}),
+      preview: (action, asset, fresh) => ({ changes: `Rename: ${fresh.from}`, stays: 's', lost: fresh.lost }),
+    })
+    const a = actionFor('test-rename', { targets: [{ type: 'asset', id: 'c', libraryId: 'me' }], lossless: false, expects: [[]] })
+    expect(a.label).toBe('Rename component')
+    expect(accessibleName(a)).toBe('Rename 1 component')
+    expect(accessibleName(a, { layerName: 'Card' })).toBe('Rename Card')
+    expect(previewOf(a, { fixed: ['c'], preview: { from: 'Old', lost: 'The old name' } })).toMatchObject({ changes: 'Rename: Old', lost: 'The old name', usable: 1 })
+    expect(resultText(a, { fixed: ['c'], skipped: [], failed: [] })).toContain('Renamed 1 component.')
+    expect(resultText(a, { reason: 'asset-gone' })).toBe('Nothing was changed. Check again.')
   })
 })

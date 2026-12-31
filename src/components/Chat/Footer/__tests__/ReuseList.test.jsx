@@ -18,7 +18,7 @@ const settings = await import('@/stores/settingsStore')
 const { setOld } = await import('@/stores/__tests__/guardrailsTestKit')
 const { $streamingMessage } = await import('@/stores/streamingMessageStore')
 const fix = await import('@/stores/fixStore')
-const { actionFor, UNAVAILABLE } = await import('@/utils/fixActions')
+const { actionFor, registerKindTexts, UNAVAILABLE } = await import('@/utils/fixActions')
 const { $draftRequest } = await import('@/stores/messageDraftStore')
 const { ClientQueryType: T } = await import('@/types/types')
 const { default: BeautyList } = await import('../BeautyList')
@@ -180,6 +180,41 @@ describe('SRS-26 fix buttons in Page check', () => {
     click(byText('Use Danger / Red (Acme DS) instead'))
     await settle()
     expect(sent.map((m) => m.type)).toEqual([T.APPLY_FIX])
+  })
+
+  it('AC-2: a test kind with asset targets, no asset and no page works in the list and its preview', async () => {
+    registerKindTexts('test-rename', {
+      verb: 'Rename', to: 'to', progress: 'Renaming…', legend: 'Rename to', done: 'Renamed', noun: ['component', 'components'],
+      one: () => 'Rename component', all: (n) => `Rename all ${n}`, first: (m, n) => `Rename ${m} of ${n}`, args: () => ({}),
+      preview: () => ({ changes: 'Rename: Card', stays: 'The layers stay.', lost: 'The old name' }),
+    })
+    const rename = actionFor('test-rename', { targets: [{ type: 'asset', id: 'c', libraryId: 'me' }], lossless: false, expects: [[]] })
+    const subject = { assetType: 'component', id: 'c', libraryId: 'me', libraryName: 'this file', name: 'Card', path: 'Cards' }
+    let usable = ['c']
+    store.__setBeautyTransport(async (type, payload) => { sent.push({ type, payload }); return { success: true, payload: { fixed: usable, skipped: [], failed: [] } } })
+    render()
+    setLint([F('k1', { asset: undefined, shapes: [], action: rename, subject })])
+    expect(firstButton(cards()[0]).getAttribute('aria-label')).toBe('Rename 1 component')
+    click(firstButton(cards()[0]))
+    await settle()
+    const preview = () => container.querySelector('[data-testid="fix-preview"]')
+    expect(preview().textContent).toContain('The old name')
+    expect([...preview().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Rename component', 'Cancel'])
+    click(byText('Cancel'))
+    usable = []
+    click(firstButton(cards()[0]))
+    await settle()
+    expect([...preview().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel'])
+  })
+
+  it('AC-5: a layer the user ignored is not among the targets of "Link all"', async () => {
+    render()
+    setLint([Fx('k1'), Fx('k2'), Fx('k3')])
+    act(() => store.ignoreFinding(Fx('k2'), 'hide'))
+    await frame()
+    click(byText('Link all 2'))
+    await settle()
+    expect(sent[0].payload.targets.map((t) => t.id)).toEqual(['s-k1', 's-k3'])
   })
 
   it('AC-5: "Link the first 100 of 240" and the rest stay listed', async () => {

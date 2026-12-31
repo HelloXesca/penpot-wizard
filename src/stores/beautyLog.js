@@ -55,7 +55,8 @@ export function diffForLog({ prev, next, seen = [], hidden = new Set(), pendingA
     shown.push(f);
     seenSet.add(f.key);
   }
-  const nextKeys = new Set(next.findings.map((f) => f.key));
+  // SRS-26 FR-1.6: a finding cut by a limit is still there
+  const nextKeys = new Set([...next.findings, ...(next.cut ?? [])].map((f) => f.key));
   const nextIdentities = new Set(next.findings.map(findingIdentity));
   const canJudge = !!prev && !next.truncated && sameScope(prev.scope, next.scope);
   const gone = (f) => {
