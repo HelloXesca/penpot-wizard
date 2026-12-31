@@ -143,7 +143,7 @@ async function walk(seed, reached, { approves = true, deaf = false, two = false 
     if (chance(0.1)) user.edit()
     else if (chance(0.06)) stopRun()
     else if (chance(0.08)) user.turn()
-    else if (chance(0.06)) {
+    else if (chance(0.07)) {
       w.f.setActivePage(w.p2.id)
       post(PluginMessageType.PAGE_CHANGE, { pageId: w.p2.id })
     } else if (chance(0.04)) dead = true
