@@ -255,6 +255,7 @@ export function createFakePenpot10(options = {}) {
       removeMask() { note('group.removeMask'); if (writable(rec)) rec.mask = false; },
       // boards
       addFlexLayout() { note('board.addFlexLayout'); rec.flex = {}; return layoutView(rec, 'flex'); },
+      addGridLayout() { note('board.addGridLayout'); rec.grid = { rows: [], columns: [] }; return layoutView(rec, 'grid'); },
       isVariantContainer() { return !!rec.variantSetId; },
       get variants() { const s = sets.get(rec.variantSetId); return s ? variantsView(s) : null; },
       addRulerGuide(orientation, value) { const g = rulerGuide(rec.rulerGuides, orientation, value, view(rec.id)); return g; },

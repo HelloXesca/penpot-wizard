@@ -1,0 +1,67 @@
+// SRS-25 AC-12: the trial steps of a move, run on the fake file. In Penpot they are run by hand (test build only).
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { dispatchClientQuery } from '@/plugin/dispatch'
+import { handleTrialsProbe } from '@/plugin/e2eTrialsProbe'
+import { resetMove } from '@/plugin/moveHandlers'
+import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
+import { resetDsHomeStoreForTests, __setDsHomeTransport } from '@/stores/dsHomeStore'
+import { $dsMove, checkRecord, resetDsMoveStoreForTests } from '@/stores/dsMoveStore'
+import { moveTrial } from '../moveTrial'
+
+const timers = { setTimeout: (f, ms) => setTimeout(f, ms) }
+const probe = (payload) => handleTrialsProbe(payload, globalThis.penpot, Date.now, timers)
+const send = async (type, payload) => (type === 'E2E_TRIALS' ? probe(payload) : dispatchClientQuery(type, payload))
+vi.mock('@/utils/pluginUtils.js', async (original) => ({ ...await original(), sendMessageToPlugin: (type, payload) => send(type, payload) }))
+
+function file(name = 'E2E move flex') {
+  const fake = createFakePenpot10()
+  Object.defineProperty(fake.penpot.currentFile, 'name', { get: () => name })
+  globalThis.penpot = fake.penpot
+  __setDsHomeTransport((type, payload) => dispatchClientQuery(type, payload))
+  return fake
+}
+
+afterEach(() => {
+  resetDsMoveStoreForTests()
+  resetDsHomeStoreForTests()
+  resetMove()
+  delete globalThis.penpot
+})
+
+describe('SRS-25 trial steps for a move', () => {
+  it('AC-12: the fixture has 12 strays, and a move takes 10 and leaves the locked and the linked one', async () => {
+    file()
+    const made = await probe({ op: 'ds-move-fixture' })
+    expect(made.payload.units).toBe(12)
+    const out = await moveTrial()
+    expect(out.left.sort()).toEqual(['links', 'locked'])
+    expect(out.units.map((u) => u.outcome)).toEqual(Array(10).fill('fixed'))
+    expect(out.longest.ms).toEqual(expect.any(Number))
+    expect(Object.keys(out.before)).toEqual(expect.arrayContaining(['E2E move', 'Copies A', 'Copies B']))
+    expect(out.after['E2E move'].length).toBeGreaterThan(out.before['E2E move'].length)
+  })
+
+  it('AC-12: with pages, the units of the screens on another page are left alone', async () => {
+    file()
+    expect((await probe({ op: 'ds-move-fixture', pages: true, plain: true })).payload.units).toBe(8)
+    const out = await moveTrial()
+    expect(out.left).toEqual(Array(5).fill('other-page'))
+  })
+
+  it('AC-13 (FR-5.16): ds-record leaves a copy and a record, and the message appears', async () => {
+    const fake = file()
+    const { payload: { homeId } } = await probe({ op: 'ds-move-fixture' })
+    const screen = fake.penpot.currentPage.root.children.find((c) => c.name === 'Screen plain')
+    const unit = screen.children.find((c) => c.isComponentMainInstance() && !c.isVariantContainer())
+    expect(homeId).not.toBe(screen.id)
+    expect((await probe({ op: 'ds-record', unitId: unit.id })).success).toBe(true)
+    await checkRecord()
+    expect($dsMove.get().notice.kind).toBe('interrupted')
+  })
+
+  it('nothing is made in a file whose name does not start with "E2E"', async () => {
+    const fake = file('Home file')
+    for (const op of ['ds-move-fixture', 'ds-record']) expect((await probe({ op })).success, op).toBe(false)
+    expect(fake.calls.filter((c) => c.startsWith('set:') || c.startsWith('create'))).toEqual([])
+  })
+})
