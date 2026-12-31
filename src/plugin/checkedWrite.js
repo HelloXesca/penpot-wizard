@@ -11,9 +11,10 @@ const attempt = (fn) => {
   }
 };
 
-/** Equal as Penpot may give a value back: keys in any order, null for a missing key, numbers rounded. */
+/** Equal as Penpot may give a value back: keys in any order, null for a missing key, numbers rounded, methods ignored. */
 export function sameValue(a, b) {
-  if (a == null || b == null) return a == null && b == null;
+  const none = (v) => v == null || typeof v === 'function'; // an image fill has a method, new on each read
+  if (none(a) || none(b)) return none(a) && none(b);
   if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= 1e-3;
   if (typeof a !== 'object' || typeof b !== 'object') return a === b;
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => sameValue(a[k], b[k]));
