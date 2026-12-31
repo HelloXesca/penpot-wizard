@@ -327,6 +327,13 @@ export function curateShapeOutput(shape) {
     }
   }
 
+  // the keys of the tools' schema, so that what is read can be written back
+  if (Array.isArray(curated.shadows)) {
+    curated.shadows = Array.from(curated.shadows, ({ offsetX, offsetY, ...shadow }) => (
+      { ...shadow, 'offset-x': offsetX, 'offset-y': offsetY }
+    ));
+  }
+
   const interactions = serializeInteractions(shapeRecord);
   if (interactions.length) curated.interactions = interactions;
   if (shapeType === 'board' || shapeType === 'frame') {
