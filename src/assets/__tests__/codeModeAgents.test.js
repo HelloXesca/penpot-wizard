@@ -10,6 +10,7 @@ import { tools as registry } from '@/assets/tools'
 import { scriptableTools } from '@/assets/tools/scriptableTools'
 import { buildAgentRuntime, withSkillTools } from '@/stores/agentsStore'
 import { initializeTools } from '@/stores/toolsStore'
+import { CREATE_ASSET_TOOL_IDS } from '@/projectSearch/createGuard'
 import { CODE_MODE_AGENTS, codeModeOf, getsCodeMode, FALLBACK_NOTICE } from '@/codeMode/agentMode'
 
 beforeAll(() => initializeTools())
@@ -25,10 +26,23 @@ describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
       const { tools, toolset } = buildAgentRuntime(agent, { engineAvailable: true })
       const ids = Object.keys(tools)
       expect(toolset.effectiveMode).toBe('code')
-      expect(ids.filter((id) => scriptable.has(id))).toEqual(['check-layout'])
+      const creates = agent.toolIds.filter((id) => CREATE_ASSET_TOOL_IDS.has(id))
+      expect(ids.filter((id) => scriptable.has(id)).sort()).toEqual(['check-layout', ...creates].sort())
       expect(ids).toEqual(expect.arrayContaining(['run-script', 'describe-api', ...agent.toolIds.filter((id) => !scriptable.has(id) && known.has(id))]))
-      expect(codeModeOf(agent).apiToolIds).toEqual(agent.toolIds.filter((id) => scriptable.has(id)))
+      expect(codeModeOf(agent).apiToolIds).toEqual(agent.toolIds.filter((id) => scriptable.has(id) && !CREATE_ASSET_TOOL_IDS.has(id)))
     }
+  })
+
+  it('SRS-34 AC-10: the tools that ask before creating stay direct, so the card still shows (SRS-23 AC-19)', () => {
+    const builder = listed()[1]
+    const { tools } = buildAgentRuntime(builder, { engineAvailable: true })
+    expect(Object.keys(tools)).toEqual(expect.arrayContaining(['create-component', 'duplicate-component']))
+    expect(codeModeOf(builder).apiToolIds).not.toContain('create-component')
+  })
+
+  it('SRS-34 AC-10: the Modifier is told to return only what it needs', () => {
+    const { instructions } = buildAgentRuntime(listed()[0], { engineAvailable: true })
+    expect(instructions).toContain('16 KB')
   })
 
   it('SRS-34 AC-10: no instruction names a tool the agent cannot call, directly or on api', () => {

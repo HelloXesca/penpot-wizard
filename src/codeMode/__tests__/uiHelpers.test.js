@@ -48,11 +48,11 @@ describe('SRS-34 AC-9: the ui helpers', () => {
     expect(calls[3][1]).toMatchObject({ parentId: 'some-id', parentX: 5, parentY: 6, characters: 'Hello', width: 100, growType: 'auto-height', fontSize: 14, fills: [{ fillColor: '#111111' }] })
     expect(text.height).toBe(17)
     expect(calls[4][1]).toEqual({ parentId: inner.id, parentX: 0, parentY: 0, characters: 'Plain', growType: 'auto-width' })
-    // a nested frame is not moved by a layout: its place is known, no read
-    expect(calls[5][0]).toBe('importSvg')
-    expect(calls[5][1]).toMatchObject({ parentId: inner.id, x: 1018, y: 2099, width: 16, name: 'icon-home' })
-    expect(calls[5][1].svg).toContain('stroke="#7c3aed"')
-    expect(calls.some(([fn]) => fn === 'getShape')).toBe(false)
+    // the parent is read at the time of the icon, wherever it has been moved
+    expect(calls[5]).toEqual(['getShape', { shapeId: inner.id }])
+    expect(calls[6][0]).toBe('importSvg')
+    expect(calls[6][1]).toMatchObject({ parentId: inner.id, x: 502, y: 603, width: 16, name: 'icon-home' })
+    expect(calls[6][1].svg).toContain('stroke="#7c3aed"')
   })
 
   it('SRS-34 AC-9: an icon in a parent with a layout or not made by ui reads the parent', async () => {
@@ -63,6 +63,19 @@ describe('SRS-34 AC-9: the ui helpers', () => {
     await ui.icon('abc', 'home')
     expect(calls.filter(([fn]) => fn === 'getShape').map(([, a]) => a.shapeId)).toEqual([column.id, 'abc'])
     expect(calls.at(-1)[1]).toMatchObject({ x: 500, y: 600, width: 24 })
+  })
+
+  it('SRS-34 AC-9: only null puts a frame on the page', async () => {
+    const { ui, calls } = recording()
+    await expect(ui.frame(undefined, { width: 10 })).rejects.toThrow('ui.frame: give a parent')
+    await expect(ui.frame()).rejects.toThrow('ui.frame: give a parent')
+    expect(calls).toEqual([])
+    await ui.frame(null)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('SRS-34 AC-9: a user\'s own agent does not get ui by its id', () => {
+    expect(getsUi({ id: 'drawer', isUserCreated: true })).toBe(false)
   })
 
   it('SRS-34 AC-9: an icon has the size asked for and keeps its 24 px box', async () => {
@@ -141,7 +154,7 @@ describe('SRS-34 AC-9: the ui helpers', () => {
     expect(() => prepareScript(`const make = ${makeUi.toString()};\nreturn 1`, { maxCodeBytes: 1e6 })).not.toThrow()
     const { source } = addUi('return 1', 'ui.icon')
     expect(findSesForbiddenTokens(source)).toEqual([])
-    expect(source.split('\n')[0]).toBe('const ui=__pwUi(api);{return 1')
+    expect(source.split('\n')[0]).toBe('const ui=__pwUi(api);return (async()=>{return 1')
   })
 
   it('SRS-34 AC-9: the icons travel only with a script that may draw one', () => {

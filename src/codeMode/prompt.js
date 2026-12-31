@@ -16,7 +16,7 @@ import { UI_PROMPT } from './uiHelpers.js';
 
 const SINGLE_TOOLS_RULE = '- Use run-script for bulk work (many shapes, loops, repeated rows); use the single tools for one-off edits.';
 // SRS-34 FR-6.1: the rules of an agent that has no single tools; its instructions still name them
-const SCRIPT_ONLY_RULES = `- Every change to the design goes through run-script; for one small edit write a script of a few lines.
+const SCRIPT_ONLY_RULES = `- Every change to the design goes through run-script, unless you have a direct tool for it; for one small edit write a script of a few lines.
 - Tools your instructions name that you cannot call directly are api functions in a script: modify-text is api.modifyText.
 - Read a shape (api.getShape) before you change it, change only what was asked, and keep its other fills, strokes and effects.`;
 

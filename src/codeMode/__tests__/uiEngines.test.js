@@ -118,6 +118,26 @@ describe('SRS-34 AC-9: ui in both engines', () => {
       expect(r.error.column).toBeLessThanOrEqual(10)
     })
 
+    it(`SRS-34 AC-9: an icon goes where its frame is now (${engine})`, async () => {
+      const code = 'const f = await ui.frame(null, { width: 100, height: 100, name: "F" });\nawait api.modifyBoard({ shapeId: f.id, propertiesToModify: { x: 300, y: 400 } });\nawait ui.icon(f, "home", { x: 5, y: 6 });'
+      const { r, list } = await run(engine, code)
+      expect(r.error).toBeUndefined()
+      expect(list.filter((s) => s.name === 'icon-home').map((s) => [s.x, s.y])).toEqual([[305, 406]])
+    })
+
+    it(`SRS-34 AC-9: what a script declares does not clash with ui (${engine})`, async () => {
+      for (const [code, result] of [
+        ['var ui = 3;\nreturn ui', 3],
+        ['var row = 1;\nfunction row() {}\nreturn typeof ui + row', 'object1'],
+        ['function pick() { return ui.box }\nreturn typeof pick() // ui', 'function'],
+        ['await null;\nreturn typeof ui', 'object'],
+      ]) {
+        const { r } = await run(engine, code)
+        expect(r.error, code).toBeUndefined()
+        expect(r.result, code).toBe(result)
+      }
+    })
+
     it(`SRS-34 AC-9: a script with its own ui keeps it (${engine})`, async () => {
       const { r } = await run(engine, 'const ui = 1;\nreturn ui')
       expect(r.result).toBe(1)

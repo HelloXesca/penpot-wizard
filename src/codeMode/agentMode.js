@@ -16,6 +16,7 @@
 // Agents without `executionMode` (or 'tools') get `baseToolIds` / `agent.toolIds` unchanged (AC-10).
 
 import { scriptableTools } from '@/assets/tools/scriptableTools.js';
+import { CREATE_ASSET_TOOL_IDS } from '@/projectSearch/createAssetIds.js';
 
 export const RUN_SCRIPT_ID = 'run-script';
 export const DESCRIBE_API_ID = 'describe-api';
@@ -28,11 +29,17 @@ export const CODE_MODE_AGENTS = ['modifier', 'component-builder'];
 export const getsCodeMode = (agent) => !agent?.isUserCreated && agent?.executionMode === 'hybrid'
   && CODE_MODE_AGENTS.includes(agent?.id);
 
-/** The code-mode config of an agent. An agent of CODE_MODE_AGENTS has its own scriptable tools on `api`. */
+// The tools that ask on a card before they create (SRS-23 FR-2.12) stay direct: a script has no card.
+const staysDirect = (agent, id) => getsCodeMode(agent) && CREATE_ASSET_TOOL_IDS.has(id);
+
+/**
+ * The code-mode config of an agent. An agent of CODE_MODE_AGENTS has its own scriptable tools on
+ * `api`, except those that stay direct.
+ */
 export function codeModeOf(agent) {
   if (!getsCodeMode(agent)) return agent?.codeMode;
   const scriptable = new Set(scriptableTools.map((t) => t.id));
-  return { ...agent.codeMode, apiToolIds: (agent.toolIds || []).filter((id) => scriptable.has(id)) };
+  return { ...agent.codeMode, apiToolIds: (agent.toolIds || []).filter((id) => scriptable.has(id) && !staysDirect(agent, id)) };
 }
 
 export const FALLBACK_NOTICE =
@@ -58,7 +65,9 @@ export function resolveAgentToolset(agent, { engineAvailable = true, baseToolIds
     return { mode, effectiveMode: 'tools', toolIds: base, codeToolsEnabled: false, fallback: true, notice: FALLBACK_NOTICE };
   }
   const scriptable = new Set(scriptableTools.map((t) => t.id));
-  const kept = mode === 'code' ? base.filter((id) => !scriptable.has(id) || CODE_MODE_DIRECT_IDS.includes(id)) : base;
+  const kept = mode === 'code'
+    ? base.filter((id) => !scriptable.has(id) || CODE_MODE_DIRECT_IDS.includes(id) || staysDirect(agent, id))
+    : base;
   const toolIds = unique([...kept, RUN_SCRIPT_ID, DESCRIBE_API_ID]);
   return { mode, effectiveMode: mode, toolIds, codeToolsEnabled: true, fallback: false, notice: undefined };
 }

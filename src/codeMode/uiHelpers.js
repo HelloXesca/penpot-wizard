@@ -13,7 +13,7 @@ import { UI_ICONS } from '@/assets/uiIcons.js';
 
 export const UI_HELPER_AGENT_IDS = ['drawer', 'web-projects-director'];
 export const UI_TOOL_IDS = ['create-rectangle', 'create-text', 'create-board', 'import-svg', 'get-shape'];
-export const getsUi = (agent) => UI_HELPER_AGENT_IDS.includes(agent?.id);
+export const getsUi = (agent) => !agent?.isUserCreated && UI_HELPER_AGENT_IDS.includes(agent?.id);
 
 // makeUi runs from its own text (toString): it must not use any name from outside itself.
 export function makeUi(api, icons) {
@@ -28,9 +28,6 @@ export function makeUi(api, icons) {
     parentId: 'parent', parentX: 'x', parentY: 'y', borderRadius: 'radius', strokes: 'stroke',
     shadows: 'shadow', fills: 'fill', fontSize: 'size', fontWeight: 'weight', characters: 'text',
   };
-  // the page position of the frames of this script that no layout can move
-  const placed = new Map();
-
   const fail = (helper, option, message) => {
     throw new Error('ui.' + helper + ': option "' + option + '": ' + message);
   };
@@ -155,8 +152,8 @@ export function makeUi(api, icons) {
     const p = at(o);
     if (typeof p.x !== 'number' || typeof p.y !== 'number') fail('icon', typeof p.x !== 'number' ? 'x' : 'y', 'must be a number');
     if (!/^#[0-9a-fA-F]{3,8}$/.test(color)) fail('icon', 'color', 'must be "#rrggbb"');
-    let origin = placed.get(parentId);
-    if (!origin) origin = (await api.getShape({ shapeId: parentId })).shape;
+    // read now: the parent may have been moved, by a layout or by the script
+    const origin = (await api.getShape({ shapeId: parentId })).shape;
     // the first path is invisible and keeps the 24 px box, so the size is that of the box, not of the drawing
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">'
       + '<path d="M0 0h24v24H0z" fill="none" stroke="none"/>'
@@ -168,28 +165,28 @@ export function makeUi(api, icons) {
 
   const frame = helper('frame', async (parent, options = {}) => {
     const o = check('frame', options, OPTIONS.frame, 'frame options');
-    const parentId = parent === null || parent === undefined ? undefined : parentOf('frame', parent);
+    const parentId = parent === null ? undefined : parentOf('frame', parent); // only null is the page
     if (o.layout !== undefined && o.layout !== 'row' && o.layout !== 'column') fail('frame', 'layout', 'must be "row" or "column"');
     if (o.layout === undefined && (o.gap !== undefined || o.padding !== undefined)) fail('frame', o.gap === undefined ? 'padding' : 'gap', 'needs layout "row" or "column"');
     const flex = o.layout && clean({ dir: o.layout, rowGap: o.gap, columnGap: o.gap, verticalPadding: o.padding, horizontalPadding: o.padding });
     const p = at(o);
     const place = parentId ? { parentId, parentX: p.x, parentY: p.y } : { x: p.x, y: p.y };
     const r = await api.createBoard(clean({ ...place, ...paint('frame', o), flex }));
-    if (!flex && (!parentId || placed.has(parentId))) placed.set(r.shape.id, { x: r.shape.x, y: r.shape.y });
     return made(r.shape, o);
   });
 
   return Object.freeze({ box: Object.freeze(box), text: Object.freeze(text), icon: Object.freeze(icon), frame: Object.freeze(frame) });
 }
 
-// The head stays on the first line, so line numbers do not move; the block lets a script have its own
-// `ui`; the function is hoisted and stands after the script, where its lines do not count.
-const UI_HEAD = 'const ui=__pwUi(api);{';
+// The head stays on the first line, so line numbers do not move. The script stays the body of a
+// function, so it may declare what it likes, `ui` too; __pwUi is hoisted and stands after the script,
+// where its lines do not count.
+const UI_HEAD = 'const ui=__pwUi(api);return (async()=>{';
 
 /** The icons are added only to a script that may draw one. */
 export function addUi(source, code) {
   const icons = /icon/.test(code) ? JSON.stringify(UI_ICONS) : '{}';
-  return { source: `${UI_HEAD}${source}\n}\nfunction __pwUi(api){return (${makeUi.toString()})(api,${icons})}`, headLength: UI_HEAD.length };
+  return { source: `${UI_HEAD}${source}\n})()\nfunction __pwUi(api){return (${makeUi.toString()})(api,${icons})}`, headLength: UI_HEAD.length };
 }
 
 export const UI_PROMPT = `<ui_helpers>
