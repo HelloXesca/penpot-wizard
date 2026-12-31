@@ -20,3 +20,9 @@ export function indexForReuse() {
   });
   return { usable: true, sources, notConnected: lists.notConnected.filter((l) => l.id !== own).map(({ name }) => ({ name })) };
 }
+
+/** What the lint client needs to compare with: the index, or a read of the libraries by the plugin. */
+export function reuseDeps() {
+  const index = indexForReuse();
+  return { index, needsLibraries: index === null };
+}

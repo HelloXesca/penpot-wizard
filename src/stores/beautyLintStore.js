@@ -34,6 +34,7 @@ import { loadFile, saveFile, loadTotals, saveTotals, clearLog, CAPS } from '@/st
 import { cleanLine, findingShapeIds } from '@/utils/beautySuggestions';
 import { PAGE } from '@/assets/reviewTexts';
 import { createBoardAnalyser } from '@/utils/boardAnalysis';
+import { reuseDeps } from '@/stores/reuseSource';
 
 export const BURST_MS = 800;
 export const LINT_TIMEOUT_MS = 2000;
@@ -337,7 +338,7 @@ function sameFindings(a, b) {
 }
 
 function signatureOf(result) {
-  return [result.scope.kind, result.scope.pageId, (result.scope.shapeIds ?? []).join(','), result.checked, result.truncated, result.findings.map((f) => f.key).join(','), (result.cut ?? []).map((f) => f.key).join(',')].join('|');
+  return [result.scope.kind, result.scope.pageId, (result.scope.shapeIds ?? []).join(','), result.checked, result.truncated, result.findings.map((f) => f.key).join(','), (result.cut ?? []).map((f) => f.key).join(','), result.reuse ? JSON.stringify(result.reuse) : ''].join('|');
 }
 
 async function run() {
@@ -350,7 +351,7 @@ async function run() {
   let reply;
   try {
     reply = await withTimeout(
-      runner({ requestId, ...scopePayload(), rules: lintRuleIds($guardrailsV2.get()), present: presentIds(), row: true, readBudgetMs: ROW_READ_MS }, { send: transport }),
+      runner({ requestId, ...scopePayload(), rules: lintRuleIds($guardrailsV2.get()), present: presentIds(), row: true, readBudgetMs: ROW_READ_MS }, { send: transport, reuse: reuseDeps() }),
       ROW_TIMEOUT_MS,
     );
   } catch (err) {
@@ -399,7 +400,7 @@ export async function checkAgain() {
 export async function lintNow({ scope, shapeIds, rules, readBudgetMs, waitMs, timeoutMs = LINT_TIMEOUT_MS, present, withTree = false } = {}) {
   const requestId = globalThis.crypto?.randomUUID?.() ?? `n${++seq}`;
   const reply = await withTimeout(
-    runner({ requestId, scope, shapeIds, rules: rules ?? lintRuleIds($guardrailsV2.get()), readBudgetMs, waitMs, present, ...(withTree ? { withTree: true } : {}) }, { send: transport }),
+    runner({ requestId, scope, shapeIds, rules: rules ?? lintRuleIds($guardrailsV2.get()), readBudgetMs, waitMs, present, ...(withTree ? { withTree: true } : {}) }, { send: transport, reuse: reuseDeps() }),
     timeoutMs,
   );
   if (reply?.requestId !== requestId) throw new Error('The lint answered another request');

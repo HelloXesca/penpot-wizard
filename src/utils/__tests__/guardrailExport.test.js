@@ -13,7 +13,7 @@ import { judgementBlock } from '../guardrailExport';
 import { lintFixtures, lintFixture, confirmedRun, confirmedOpts, opinionRun } from '../guardrailExportFixtures';
 import { lintDesign } from '../../plugin/beautyLint';
 
-const PINNED_VERSION = '1.1d4y1yp';
+const PINNED_VERSION = '1.13usa9l';
 const exp = buildGuardrailExport();
 const byId = Object.fromEntries(exp.rules.map((r) => [r.id, r]));
 const samples = exp.rules.flatMap((r) => r.levels.map((l) => ({ rule: r, ...l })));
@@ -32,8 +32,8 @@ describe('SRS-20 AC-15 FR-13.3 version', () => {
 });
 
 describe('SRS-20 AC-15 FR-13.3 rules', () => {
-  it('SRS-20 AC-15 FR-13.3 has the 43 rules in registry order, with slug and name', () => {
-    expect(exp.rules).toHaveLength(43);
+  it('SRS-20 AC-15 FR-13.3 has the 44 rules in registry order, with slug and name', () => {
+    expect(exp.rules).toHaveLength(44);
     expect(exp.rules.map((r) => r.id)).toEqual(GUARDRAIL_RULES.map((r) => r.id));
     for (const [i, r] of exp.rules.entries()) {
       expect(r.slug).toBe(ruleSlug(r.id));
@@ -41,20 +41,20 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
     }
   });
 
-  it('SRS-20 AC-15 FR-13.3 lists exactly the reported levels: 70 samples, 32 lint, 38 opinion, 4 confirmed', () => {
+  it('SRS-20 AC-15 FR-13.3 lists exactly the reported levels: 71 samples, 33 lint, 38 opinion, 4 confirmed', () => {
     for (const rule of GUARDRAIL_RULES) expect(byId[rule.id].levels.map((l) => l.level)).toEqual(rule.reports);
-    expect(samples).toHaveLength(70);
-    expect(samples.filter((s) => s.rule.type === 'lint')).toHaveLength(32);
+    expect(samples).toHaveLength(71);
+    expect(samples.filter((s) => s.rule.type === 'lint')).toHaveLength(33);
     expect(samples.filter((s) => s.rule.type === 'opinion')).toHaveLength(38);
     expect(samples.filter((s) => s.confirmed)).toHaveLength(4);
     expect(byId['B-3'].levels.map((l) => l.level)).toEqual(['warning']);
     expect(byId['B-7'].levels.map((l) => [l.level, l.confirmed])).toEqual([['warning', true], ['hint', false]]);
   });
 
-  it('SRS-20 AC-15 FR-13.3 has 28 lint fixtures, one per non-confirmed lint level', () => {
+  it('SRS-20 AC-15 FR-13.3 has 29 lint fixtures, one per non-confirmed lint level', () => {
     const fixtures = lintFixtures();
-    expect(fixtures).toHaveLength(28);
-    expect(new Set(fixtures.map((f) => f.key)).size).toBe(28);
+    expect(fixtures).toHaveLength(29);
+    expect(new Set(fixtures.map((f) => f.key)).size).toBe(29);
     for (const f of fixtures) expect(f.key).toMatch(/^k[0-9a-z]{1,13}$/);
   });
 
@@ -154,7 +154,7 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
     expect(exp.types.map((t) => t.id)).toEqual(['lint', 'opinion']);
     expect(exp.types.every((t) => !('canRun' in t))).toBe(true);
     expect(exp.levels).toEqual(['issue', 'warning', 'hint']);
-    expect(exp.topics).toHaveLength(6);
+    expect(exp.topics).toHaveLength(7);
     expect(JSON.parse(JSON.stringify(exp))).toEqual(exp);
   });
 });

@@ -3,7 +3,7 @@
 //
 // show: the rule's findings appear in the list under the message box (FR-10)
 // suggest: the rule's findings may be given to the agent (FR-21.3)
-// group: 'beauty' (B rules) or 'quality' (Q rules, listed under the heading "Quality")
+// group: 'beauty' (B rules), 'quality' (Q rules, listed under the heading "Quality") or 'reuse' (R rules, SRS-26)
 export const THIRDS_ID = 'B-10T';
 
 export const BEAUTY_RULES = [
@@ -55,6 +55,8 @@ export const BEAUTY_RULES = [
     description: 'A card ends on, sticks out onto or touches an area or a card of its own colour, so an edge cannot be seen or cards look like one.' },
   { id: 'Q-12', group: 'quality', name: "Text on the card's edge", levels: ['warning'], show: true, suggest: true,
     description: 'A text starts or ends exactly on the visible edge of the card or box it sits on, with no padding.' },
+  { id: 'R-1', group: 'reuse', name: 'Colour not linked', levels: ['warning'], show: true, suggest: true,
+    description: 'A fill or stroke has exactly the colour of a library colour or an active colour token, but is not linked to it.' },
 ];
 
 const BY_ID = new Map(BEAUTY_RULES.map((r) => [r.id, r]));
@@ -65,6 +67,9 @@ export function ruleInfo(id) {
   if (typeof id === 'string' && id.startsWith('J:')) return { id, group: 'judge', name: 'Design judge', levels: ['judge'], description: '', show: true, suggest: true };
   return BY_ID.get(id) ?? { id, group: 'beauty', name: String(id), levels: [], description: '', show: true, suggest: true };
 }
+
+/** SRS-26: the Reuse rules come after the others, and name an asset. */
+export const isReuseRule = (id) => ruleInfo(id).group === 'reuse';
 
 /** FR-5.3: the name of a finding's rule. B-5 is called "Line length" when it measured characters per line. */
 export function ruleName(finding) {

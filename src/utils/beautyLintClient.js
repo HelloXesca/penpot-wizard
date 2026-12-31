@@ -3,6 +3,7 @@
 import { DEFAULT_RULE_IDS, RULE_IDS, lintDesign, neededFields } from '../plugin/beautyLint';
 import { ClientQueryType } from '../types/types';
 import { sendMessageToPlugin } from './pluginUtils';
+import { reuseAssets } from './reuseAssets';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -13,15 +14,16 @@ const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
  * @param {{ send?: Function, options?: object }} [deps] options: extra lintDesign options (tolerances, maxFindings...)
  * @returns the FR-1.2 payload, plus `message`; throws when the plugin answers with an error
  */
-export async function runLint(request = {}, { send = sendMessageToPlugin, options = {} } = {}) {
+export async function runLint(request = {}, { send = sendMessageToPlugin, options = {}, reuse = null } = {}) {
   const { requestId, shapeIds, rules, scope, present, readBudgetMs, waitMs, withTree, row } = request;
   const ruleIds = rules ? rules.filter((r) => RULE_IDS.includes(r)) : DEFAULT_RULE_IDS;
   // fromPanel: the lint is for the panel, so it must not take the rollback notice that belongs to
   // the agent's next tool result (SRS-10 FR-12.3, gate.js)
-  const res = await send(ClientQueryType.LINT_DESIGN, { requestId, shapeIds, scope, present, readBudgetMs, waitMs, need: neededFields(ruleIds), fromPanel: true, ...(row ? { row } : {}) });
+  const res = await send(ClientQueryType.LINT_DESIGN, { requestId, shapeIds, scope, present, readBudgetMs, waitMs, need: neededFields(ruleIds), fromPanel: true, ...(row ? { row } : {}), ...(reuse?.needsLibraries && ruleIds.includes('R-1') ? { libraries: true } : {}) });
   if (!res?.success) throw new Error(res?.payload?.error ?? res?.message ?? 'The lint failed');
   const p = res.payload;
   if (!p?.tree) throw new Error(p?.pluginUnavailable ? 'The plugin is not connected' : 'The plugin sent no design tree');
+  const assets = ruleIds.includes('R-1') ? reuseAssets({ read: p, index: reuse?.index ?? null }) : null;
   const t0 = Date.now();
   const result = lintDesign(p.tree, {
     ...options,
@@ -29,6 +31,7 @@ export async function runLint(request = {}, { send = sendMessageToPlugin, option
     pageBackground: p.pageBackground,
     libraryColours: p.libraryColours,
     layoutStale: p.layout !== 'ok',
+    ...(assets ? { reuse: { colours: assets.colours, tokens: assets.tokens } } : {}),
   });
   const msRules = Date.now() - t0;
   const warnings = result.findings.filter((f) => f.level === 'warning').length;
@@ -47,6 +50,8 @@ export async function runLint(request = {}, { send = sendMessageToPlugin, option
     dropped: result.dropped,
     ...(result.cut ? { cut: result.cut } : {}),
     rules: result.rules,
+    ...(assets ? { reuse: result.truncated ? { ...assets.comparison, pagePartial: true, complete: false } : assets.comparison } : {}),
+    ...(result.reuseCapped ? { reuseCapped: true } : {}),
     ms: p.msRead + msRules,
     msRead: p.msRead,
     msRules,

@@ -33,9 +33,9 @@ For each rule and level you choose where its findings go. The table in Settings 
 
 When the agent asks for a check, it gets every level of every rule that is on, whatever the switches in the table say. A rule that is off is not run, even then.
 
-## Six topics
+## Seven topics
 
-The table groups the rules into six topics. Some examples:
+The table groups the rules into seven topics. Some examples:
 
 - **Spacing**: Uneven spacing, Crowded neighbours, Text on the card's edge, Related items apart.
 - **Composition**: Off centre, Nearly aligned, No focal point.
@@ -43,6 +43,7 @@ The table groups the rules into six topics. Some examples:
 - **Colour**: Colour harmony, Colours clash, Mismatched colours.
 - **Consistency**: Near-duplicate values, Card paddings, Inconsistent look for the same role.
 - **Finish**: Text that does not fit, Merged surfaces, Hidden content, Broken layout.
+- **Reuse**: Colour not linked. A fill or stroke has exactly the colour of a library colour or an active colour token, but is not linked to it. It is a Warning, on **Show me** and **Send to agent** by default. Layers inside a copy of a component are not reported.
 
 Use the filter above the table to show all rules, only Lint or only Opinion.
 

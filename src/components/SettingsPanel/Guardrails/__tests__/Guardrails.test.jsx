@@ -79,7 +79,7 @@ describe('SRS-20 AC-2 the intro and the rule types', () => {
     expect(switches.map((s) => s.getAttribute('aria-label'))).toEqual(['Lint rules on', 'Describe what the reviewer sees', 'Opinion rules on']) // SRS-24 FR-9.14
     const [lint, opinion] = cards
     expect(lint.textContent).toContain('Lint')
-    expect(lint.textContent).toContain('24 rules')
+    expect(lint.textContent).toContain('25 rules')
     expect(lint.textContent).toContain('Measures spacing, alignment, contrast and sizes in what the agent draws.')
     expect(lint.textContent).toContain('Same answer every time · runs in the plugin · free')
     expect(lint.textContent).not.toContain('Less than 1 cent per screen')
@@ -189,32 +189,32 @@ describe('SRS-20 AC-3 the rules table', () => {
     render(<Guardrails />)
     const group = container.querySelector('[role="group"][aria-label="Filter by type"]')
     const btns = [...group.querySelectorAll('button')]
-    expect(btns.map((b) => b.textContent)).toEqual(['All · 43', 'Lint · 24', 'Opinion · 19'])
+    expect(btns.map((b) => b.textContent)).toEqual(['All · 44', 'Lint · 25', 'Opinion · 19'])
     expect(btns.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false'])
     const keys = Object.keys(localStorage).sort()
     const snapshot = JSON.stringify(V())
     click(btns[1])
-    expect(filterBtn('Lint · 24').getAttribute('aria-pressed')).toBe('true')
+    expect(filterBtn('Lint · 25').getAttribute('aria-pressed')).toBe('true')
     expect(Object.keys(localStorage).sort()).toEqual(keys)
     expect(JSON.stringify(V())).toBe(snapshot)
     act(() => root.unmount())
     root = createRoot(container)
     render(<Guardrails />)
-    expect(filterBtn('All · 43').getAttribute('aria-pressed')).toBe('true')
+    expect(filterBtn('All · 44').getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('SRS-20 AC-3 FR-3.1, FR-3.2: All shows 43 rules in six topic groups with their counts; Lint shows 24; Opinion shows 19; a topic with no row is not shown', () => {
+  it('SRS-20 AC-3 FR-3.1, FR-3.2: All shows 44 rules in seven topic groups with their counts; Lint shows 25; Opinion shows 19; a topic with no row is not shown', () => {
     render(<Guardrails />)
     const topics = () => [...document.querySelectorAll('th[scope="rowgroup"]')].map((t) => t.textContent)
     const count = () => document.querySelectorAll('tr[data-rule]:not([data-level])').length
-    expect(count()).toBe(43)
+    expect(count()).toBe(44)
     expect(topics()).toEqual([
       'Spacing · 8 lint · 1 opinion', 'Composition · 5 lint · 4 opinion', 'Readability · 3 lint · 3 opinion',
-      'Colour · 1 lint · 2 opinion', 'Consistency · 3 lint · 1 opinion', 'Finish · 4 lint · 8 opinion',
+      'Colour · 1 lint · 2 opinion', 'Consistency · 3 lint · 1 opinion', 'Finish · 4 lint · 8 opinion', 'Reuse · 1 lint',
     ])
-    click(filterBtn('Lint · 24'))
-    expect(count()).toBe(24)
-    expect(topics()).toHaveLength(6)
+    click(filterBtn('Lint · 25'))
+    expect(count()).toBe(25)
+    expect(topics()).toHaveLength(7)
     expect(topics()[0]).toBe('Spacing · 8 lint')
     click(filterBtn('Opinion · 19'))
     expect(count()).toBe(19)
@@ -226,8 +226,8 @@ describe('SRS-20 AC-3 the rules table', () => {
     expect(container.querySelector('table caption').textContent).toBe('Rules')
     const cols = [...container.querySelectorAll('thead th[scope="col"]')].map((t) => t.querySelector('span')?.textContent ?? t.textContent)
     expect(cols).toEqual(['Rule', 'Type', 'Show me', 'Send to agent', 'End of turn'])
-    expect(container.querySelectorAll('tbody th[scope="row"]')).toHaveLength(43)
-    expect(container.querySelectorAll('tbody th[scope="rowgroup"]')).toHaveLength(6)
+    expect(container.querySelectorAll('tbody th[scope="row"]')).toHaveLength(44)
+    expect(container.querySelectorAll('tbody th[scope="rowgroup"]')).toHaveLength(7)
   })
 
   it('SRS-20 AC-3 FR-3.3: each header control points at its description with aria-describedby; the texts are exact; End of turn states the cost', () => {
@@ -268,7 +268,7 @@ describe('SRS-20 AC-3 the rules table', () => {
   it('SRS-20 AC-3 FR-3.4, FR-3.7: a rule with one reported level has no expand button, a level tag and three plain switches', () => {
     render(<Guardrails />)
     const one = GUARDRAIL_RULES.filter((r) => !view.isMultiLevel(r))
-    expect(one).toHaveLength(16)
+    expect(one).toHaveLength(17)
     for (const r of one) {
       const row = rowOf(r.id)
       expect(row.querySelector('[aria-expanded]')).toBeNull()
@@ -391,7 +391,7 @@ describe('SRS-20 AC-3 the rules table', () => {
     for (const r of multi) {
       expect(childRows(r.id).map((tr) => tr.getAttribute('data-level'))).toEqual(r.reports)
     }
-    expect(container.querySelectorAll('table [role="switch"]')).toHaveLength(16 * 3 + childCount * 3)
+    expect(container.querySelectorAll('table [role="switch"]')).toHaveLength(17 * 3 + childCount * 3)
     expect(tabText()).not.toMatch(/Not reported/i)
   })
 
@@ -429,7 +429,7 @@ describe('SRS-20 AC-3 the rules table', () => {
     const inTable = ctl.filter((el) => table.contains(el))
     const names = inTable.map((el) => el.getAttribute('aria-label'))
     expect(names.slice(0, 3)).toEqual(['Show me: all rules shown', 'Send to agent: all rules shown', 'End of turn: all rules shown'])
-    expect(ctl.indexOf(filterBtn('All · 43'))).toBeLessThan(ctl.indexOf(inTable[0]))
+    expect(ctl.indexOf(filterBtn('All · 44'))).toBeLessThan(ctl.indexOf(inTable[0]))
     const order = [...table.querySelectorAll('button, a')].filter((el) => !el.closest('thead'))
     const b6 = order.findIndex((el) => el.getAttribute('aria-label') === 'Grouping levels')
     expect(order.slice(b6, b6 + 5).map((el) => el.getAttribute('aria-label'))).toEqual([
@@ -468,7 +468,7 @@ describe('SRS-24 AC-30 describing what is seen', () => {
 })
 
 describe('SRS-20 AC-13 the info link', () => {
-  it('SRS-20 AC-13 FR-12.1: each of the 43 rules has an info link with target, rel, accessible name and the summary as title', () => {
+  it('SRS-20 AC-13 FR-12.1: each of the 44 rules has an info link with target, rel, accessible name and the summary as title', () => {
     render(<Guardrails />)
     for (const r of GUARDRAIL_RULES) {
       const a = rowOf(r.id).querySelector('a')
