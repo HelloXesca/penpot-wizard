@@ -75,10 +75,12 @@ async function readNames() {
 
 // each read puts what it got in `got`; `got.read` says which sources are complete
 const CHEAP = [
-  async (got) => {
-    got.home = await readPages((step) => ask(ClientQueryType.READ_DS, step));
+  async (got, halted) => {
+    // FR-4.5: Stop ends the read after the step in flight
+    const home = await readPages(async (step) => (halted() ? null : ask(ClientQueryType.READ_DS, step)));
+    if (home) got.home = home;
     // the pages kept changing: a report without them would name a wrong home
-    if (!got.home) throw new Error('Read failed');
+    else if (!halted()) throw new Error('Read failed');
   },
   async (got) => {
     const { names, why, notConnected } = await readNames();
@@ -144,7 +146,7 @@ async function audit(run) {
     got.progress();
   }, PROGRESS_AFTER_MS);
   const cheap = async () => {
-    for (const step of CHEAP) if (!halted()) await step(got);
+    for (const step of CHEAP) if (!halted()) await step(got, halted);
   };
   try {
     const at = changes;
