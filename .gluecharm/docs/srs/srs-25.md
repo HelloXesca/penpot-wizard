@@ -363,6 +363,39 @@ Build: e2e build of `e04ae24` plus the trial steps in `src/plugin/e2eTrialsProbe
 
 **What can be built.** Moving on one page, with the grid rule above. Between pages, only the steps by hand (FR-5.11). For the baseline, the choice is open: leave H-1 out of it, read it in steps before the turn, or accept "May be out of date" on files with more than roughly 800 components.
 
+### 7.3 Diagnosis of moving a component (T-8)
+
+Added on 31 December 2026 at the request of the product owner. The test of part 3 in Penpot found three faults, and it kept too little to show their cause: for the first it kept only the name of the check that failed (`box`). The next test must record enough to show the cause **before** anybody writes a repair. It is part 6.9 of [the execution plan](../plans/plan-srs-execution.md). It repairs nothing and switches nothing on.
+
+**What was seen.** The cause of all three is presumed, not proven: Penpot had not finished its layout.
+
+| Fault | Seen | Not known |
+|---|---|---|
+| **D-A** In a new file the run stops at the third component of a screen with a grid | 2 of 2 tries | Whether the copy stands wrong, or the place of the main was read too early |
+| **D-B** Another page is opened during a move: the main lies outside the home board until the next move into it | 1 try | Whether Penpot drops the layout when the page changes |
+| **D-C** The tab is reloaded during a move: the copy stands at 0,0 of the page and the screen has lost its button | 1 try | Whether a position written by the plugin would stay in a flex or grid screen |
+
+**What is recorded,** for each unit that is moved, in the test build only:
+
+- **LOG-1 Places.** Position, size and cell of the main, the copy, the parent and the parent's other children: before the write, right after it, after each wait, and about 100, 500 and 2,000 ms later.
+- **LOG-2 Waits.** The result (`ok`, `timeout` or `missing`) and the duration of each wait for the layout. Today the result is ignored.
+- **LOG-3 Failed check.** Which check, which layer, the expected and the measured values.
+- **LOG-4 Page and record.** The open page at each step. After a reload: what the record of FR-5.16 held, whether the copy was there, where it stood, and which action was chosen.
+- **LOG-5 No effect.** The log does not delay or change the move. It is not in the build that users get, it is not shown to them, and it is sent nowhere.
+
+**The test.** First D-A without the late reads, as a control: if the fault is gone with them, the log changes the result. Then each fault at least 5 times, each time on a new test file. D-A is also run with the third unit moved first, for comparison.
+
+**The result** is a table of the numbers in this section, and for each fault one of two answers, with the evidence:
+
+- **Cause shown:** the numbers name the step where the place becomes wrong, and they are the same in every try that failed.
+- **Cause not shown:** anything else, also when the fault did not come back.
+
+The product owner decides about a repair after reading this result. Until then parts 3 and 4 stay switched off.
+
+**Known gap.** The fake Penpot of the unit tests ends the wait for the layout at once and has no real places in a grid. A passing unit test therefore says nothing about these faults.
+
+**Result:** not run.
+
 ## 8. Decisions
 
 All are **decided**. On 25 December 2026 the product owner accepted every recommendation, in writing. The last column is the option chosen.
@@ -404,6 +437,7 @@ These follow from SRS-24 and were chosen while writing this version. The product
 - **AC-14 (folders, tokens, files).** A folder change keeps the asset's id. A token move that would change a value in any theme is taken back. For [Later] items this runs when they are built. With T-2 set to "failed", the two ways out of FR-5.11 are offered. For W-6, the text of FR-5.13 is shown and nothing is shared or copied. Covers FR-5.11 to FR-5.13.
 - **AC-15 (rules).** Each rule has fixtures that must and must not report, among them roles that share a value (H-4), a token used only by another token (H-7), a pair that fails only in the dark theme (H-8), and each pair in FR-6.4. The two fix kinds pass SRS-26's contract tests and refuse tokens. The topic shows in Settings. The rules run when FR-6.5 says, 42 strays give one group, and no message to an agent contains H-1 as something to fix. With 5 H-1 Warnings and 3 others, the button says 3 and the text has 3 lines; with only H-1 there is no button. A line about an asset has its id. Ignoring a group does not hide one that comes later. Each rule has an effect of at most 90 characters and is never asked for its impact. Ignoring a finding hides it until its value changes. A problem that was there before the turn is not called new, also when the baseline ran out of time. A designer marks the H-3 and H-5 findings of three real files as right or wrong, and the rates are recorded. The cases of FR-6.6 behave as described. Rules marked [Later] are tested when they are built. Covers FR-6.1 to FR-6.8.
 - **AC-16 (quality).** Keyboard and screen reader checks of the view, the plan and a run, at 320 px. On the 2,000-component file, no read step is longer than NFR-1 allows. The audit, the rules and a move make no network request to an AI provider. Covers NFR-1 to NFR-3.
+- **AC-17 (diagnosis, by hand in Penpot).** The test of §7.3 is run as written, and its table and the answer for each fault are recorded there. LOG-1 to LOG-4 have a value for every unit moved, or the reason why not. The control run without the late reads shows the same fault. The build for users holds none of the log (LOG-5). Covers LOG-1 to LOG-5.
 
 ### 9.1 Results of part 1, 31 December 2026
 
@@ -479,6 +513,7 @@ A second model, in Lean 4.37.1 and shared with SRS-26, is what "Ask the agent to
 - FR-5.1, FR-5.2, FR-5.10 to FR-5.15, FR-5.17: plan content, pages, fallbacks, folders, tokens, other files, texts, landing place. AC-11 to AC-14.
 - FR-6.1 to FR-6.8, but for the request of FR-6.5: detection, settings, baseline, groups, texts and fix kinds. AC-15. Groups are modelled by SRS-24 (`specs/lean/srs24/Srs24/Groups.lean`). The fix action itself is modelled by SRS-26.
 - NFR-1 to NFR-4: speed, accessibility, privacy and size. AC-6, AC-16. "Nothing to check" and the layer limit are not in the model, and a report is one step.
+- LOG-1 to LOG-5 (§7.3): what a test build records about the timing of Penpot's layout, which the models do not have: they treat a move as one step. No formal test covers them. AC-17.
 
 ### 10.3 Checks
 
