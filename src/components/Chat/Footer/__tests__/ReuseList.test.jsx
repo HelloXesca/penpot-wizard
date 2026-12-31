@@ -411,6 +411,27 @@ describe('SRS-26 replace buttons in Page check', () => {
     expect([...preview.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Ask the agent', 'Cancel'])
   })
 
+  it('AC-11: after the preview button the card itself has the focus, so a second Enter changes nothing', async () => {
+    const sent = []
+    answer = async (type) => {
+      sent.push(type)
+      return type === T.CHECK_FIX
+        ? { success: true, payload: { fixed: ['s'], skipped: [], failed: [], seen: [{ name: 'Card 3', expects: {}, mainHash: 'h', mixed: [] }] } }
+        : { success: true, payload: { fixed: [], skipped: [], failed: ['s'] } }
+    }
+    store.setLintRunner(async (req) => ({ requestId: req.requestId, scope: { kind: 'page', pageId: 'p', pageName: 'Home' }, checked: 1, skipped: {}, findings: [R3()], units: [], truncated: false, dropped: 0, rules: req.rules }))
+    render()
+    setLint([R3()], { rules: ['R-3'] })
+    click(byText('Replace with Card'))
+    await settle()
+    const confirm = [...container.querySelectorAll('[data-testid="fix-preview"] button')].find((b) => b.textContent === 'Replace with Card')
+    confirm.focus()
+    click(confirm)
+    await settle()
+    expect(document.activeElement).toBe(card())
+    expect(sent.filter((t) => t === T.APPLY_FIX)).toHaveLength(1)
+  })
+
   it('NFR-2: the button says "Replacing…" while it runs', async () => {
     answer = () => new Promise(() => {})
     render()

@@ -77,6 +77,7 @@ describe('SRS-26 R-3 button', () => {
     expect(why({ locked: true })).toBe('This part is locked.')
     expect(why({ flipped: true })).toBe('This part is rotated or flipped.')
     expect(why({ rotation: 10 })).toBe('This part is rotated or flipped.')
+    expect(why({ component: 'main', componentRoot: true, componentId: 'another' })).toBe('This part is a main component.')
     const grid = board('g', 0, 0, 300, 300, [card('a', 16, 16)], { layout: 'grid' })
     expect(r3([grid])[0].action.unavailable).toMatch(/grid layout/)
   })

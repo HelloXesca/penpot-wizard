@@ -63,10 +63,11 @@ export function handleReadPointed({ ids = [] }) {
   }
 }
 
-/** FR-5.3: a part in a grid, locked, flipped or rotated is never replaced. */
+/** FR-5.3: a part in a grid, locked, flipped or rotated is never replaced, nor a main component: its copies need it. */
 const blocked = (s) => {
   if (s.parent?.grid) return 'grid';
   if (s.blocked) return 'locked';
+  if (s.isComponentMainInstance?.()) return 'main';
   return !s.parent || s.flipX || s.flipY || (s.rotation ?? 0) % 360 !== 0 ? 'rotated' : null;
 };
 
@@ -132,7 +133,6 @@ export const replaceWithComponent = {
         mainHash: print(main).all,
         parent: parent.flex ? 'flex' : parent.grid ? 'grid' : null,
         inMain,
-        isMain: !!shape.isComponentMainInstance?.(),
         name: String(shape.name),
         blocked: blocked(shape),
         own: shape.interactions?.length ?? 0,

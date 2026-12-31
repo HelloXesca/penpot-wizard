@@ -462,10 +462,10 @@ Tests with a fake Penpot and a test browser (jsdom). The code of this part was n
 - **AC-3:** met for `replace-with-component`: a part edited, deleted or (in a plain parent) moved during the wait keeps its place and the placed instance is removed; a failure at placing, position, name, text, interaction or removal leaves the part and no instance; a component changed or gone since the preview changes nothing.
 - **AC-4:** by hand, not run. With the fake, 1, 2 and 20 replacements are one undo block each.
 - **AC-7:** met for R-3 (strong), R-4 and R-5. **AC-8:** met for the rows of R-3, R-4 and R-5. **AC-9:** met by tool and by script with the fake; not after a real reload.
-- **AC-12:** by hand, not run. Tested with the fake: what is kept in a plain and a flex parent, no button for a part that is locked, flipped, rotated, in a grid, or pointed at from outside, and the lines of the preview.
+- **AC-12:** by hand, not run. Tested with the fake: what is kept in a plain and a flex parent, no button for a part that is locked, flipped, rotated, in a grid, a main component itself, or pointed at from outside, and the lines of the preview.
 - **AC-13:** not measured for the background reading.
 - **AC-15:** met for R-5 (Hint, sent to the agent by default).
-- A part that is itself a main component can be offered for replacement (FR-1.3 excludes only its own component and siblings). The preview says that its component loses it.
+- A part that is itself a main component has no button, with the reason "This part is a main component.": replacing it would take the component from its copies. The SRS does not name this case (FR-1.3 excludes only a main's own component and its siblings, and FR-5.3 does not list it); the finding is still shown.
 - A push to a main that Penpot takes back is now reported as not applied (the fault noted under AC-14).
 
 ## 10. Formal verification

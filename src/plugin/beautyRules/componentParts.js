@@ -12,6 +12,8 @@ export const insideCopy = (info) => {
 
 /** FR-5.3: why a part has no replace button, as the check already knows. */
 export function blockedReason(info) {
+  // replacing a main would take the component from its copies
+  if (info.node.component === 'main') return UNAVAILABLE.main;
   if (info.node.locked) return UNAVAILABLE.locked;
   if (info.node.flipped || (info.node.rotation ?? 0) % 360 !== 0) return UNAVAILABLE.rotated;
   return info.parent?.node.layout === 'grid' ? UNAVAILABLE.grid : null;

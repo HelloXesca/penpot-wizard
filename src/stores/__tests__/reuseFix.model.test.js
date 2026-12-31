@@ -677,7 +677,6 @@ async function replaceWalk(seed, sabotage, reached) {
       const f = pick(list)
       if (!f) return
       const action = rnd(2) ? f.action : bulkAction(list.filter((x) => x.asset.id === f.asset.id))
-      // the main of this file's component is a target too: R-3 compares it with the connected library's
       const read = new Map(Array.from(w.home.root.children, (s) => [s.id, w.under(s.id)]))
       await fix.openPreview(action)
       opened.set(fix.$fix.get().preview?.id, read)

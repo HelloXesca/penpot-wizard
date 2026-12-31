@@ -24,8 +24,10 @@ export function focusAfterRemoval(el, { heading = false } = {}) {
   const rest = group ? later(null, keysOf(group).filter((k) => !own.includes(k))) : null
   const order = [later(next), prev && later(prev), rest, () => group, () => above, () => sectionHeading]
   return () => requestAnimationFrame(() => {
-    const kept = el?.isConnected && el.contains(document.activeElement)
-    if (kept && !(heading && document.activeElement.dataset.fix !== undefined)) return
+    const active = document.activeElement
+    // after a fix the focus can be lost with the preview that held it: an item that stays takes it
+    const kept = el?.isConnected && (el.contains(active) || (heading && active === document.body))
+    if (kept && !(heading && (active === document.body || active.dataset.fix !== undefined))) return
     let to = kept ? el : null
     for (let i = 0; !to?.isConnected && i < order.length; i += 1) to = order[i]?.()
     if (!to?.isConnected) to = dialog?.querySelector('button, input')

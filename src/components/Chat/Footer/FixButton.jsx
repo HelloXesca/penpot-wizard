@@ -68,7 +68,7 @@ function FixButton({ action, item, layerName, label }) {
           preview={fix.preview}
           onApply={(choice) => apply({ choice, fromPreview: true })}
           onClose={() => requestAnimationFrame(() => button.current?.focus())}
-          disabled={!!why}
+          disabled={!!why || running}
         />
       )}
     </>

@@ -9,6 +9,7 @@ export const STROKE_FIX = true;
 export const UNAVAILABLE = Object.freeze({
   token: 'A token cannot be linked with one undo step yet.',
   stroke: 'Linking a stroke is not tested yet.',
+  main: 'This part is a main component.',
   locked: 'This part is locked.',
   rotated: 'This part is rotated or flipped.',
   grid: 'This part sits in a grid layout, where a replacement would move the other layers.',

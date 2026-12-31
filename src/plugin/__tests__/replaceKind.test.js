@@ -112,6 +112,15 @@ describe('SRS-26 AC-12 replace with a component', () => {
     expect(instancesOf(c)).toEqual([])
   })
 
+  it('AC-12: a part that is itself a main component is skipped and keeps its component', async () => {
+    const c = component()
+    const main = card(root())
+    fake.penpot.library.local.createComponent([main])
+    expect((await replace([main], c)).skipped).toEqual([main.id])
+    expect(shape(main.id)).not.toBeNull()
+    expect(instancesOf(c)).toEqual([])
+  })
+
   it('AC-12 (R-5): after a change of structure, texts are matched by unique layer name', async () => {
     const c = component()
     const part = card(root(), { label: 'Kept' })
