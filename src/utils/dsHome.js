@@ -3,6 +3,8 @@
 // A `top` is a top-level layer that holds a unit, or a page: { id, name, type, pageId, units, other, cut }.
 // A `place` is { pageId, pageName, boardId, boardName }; boardName null means the whole page.
 
+import { relocationBuilt } from './relocationSwitch';
+
 export const HOME = {
   page: 'Design system',
   board: 'COMPONENTS',
@@ -71,6 +73,9 @@ const placeOfTop = (top, pages) => (top.type === 'page'
   ? { pageId: top.id, pageName: top.name, boardId: null, boardName: null }
   : { pageId: top.pageId, pageName: pageName(pages, top.pageId), boardId: top.id, boardName: top.name });
 
+/** The units a board can turn out to be. Counted only with relocation: without it the home is found as in part 2 (SRS-25 §9.4). */
+const unitIdsOf = (units) => new Set(relocationBuilt() ? units.map((u) => u.id) : []);
+
 /** The board of a page that is named COMPONENTS. A main or a variant set of that name is a unit, not a board. */
 export const componentsBoard = (page, unitIds) => page?.boards?.find((b) => same(b.name, HOME.board) && !unitIds.has(b.id)) ?? null;
 
@@ -100,7 +105,7 @@ function inFileOrder(places, pages) {
 function structureOf(pages, units, tops) {
   if (units.length < HOME.minUnits) return null;
   const pageTops = new Map(tops.filter((t) => t.type === 'page').map((t) => [t.id, t]));
-  const unitIds = new Set(units.map((u) => u.id));
+  const unitIds = unitIdsOf(units);
   const found = units.map((u) => componentPlace(u, pages, pageTops, unitIds)).filter(Boolean);
   if (found.length < HOME.share * units.length) return null;
   const wholePages = new Set(found.filter((p) => !p.boardId).map((p) => p.pageId));
@@ -112,7 +117,7 @@ function structureOf(pages, units, tops) {
 
 /** The default place (FR-1.1), with null ids for what does not exist. Of several, the first in page order (D-5.1-3). */
 function defaultPlace(pages, units) {
-  const unitIds = new Set(units.map((u) => u.id));
+  const unitIds = unitIdsOf(units);
   const named = pages.filter((p) => same(p.name, HOME.page));
   const boardOn = (p) => componentsBoard(p, unitIds);
   const page = named.find(boardOn) ?? named[0];
@@ -151,7 +156,7 @@ function chosenPlace({ pageId, boardId }, pages, units) {
   const board = page.boards.find((b) => b.id === boardId);
   if (!board) return null;
   // moving into it would put components inside a component
-  if (units.some((u) => u.id === boardId)) return 'component';
+  if (unitIdsOf(units).has(boardId)) return 'component';
   return { pageId, pageName: page.name, boardId, boardName: board.name };
 }
 

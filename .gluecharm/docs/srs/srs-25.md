@@ -487,7 +487,7 @@ Built and switched off with part 3 (§9.3). The table is from the fake Penpot an
 | AC-4 | **Use the default place** followed by Cancel is not testable: the button is not built |
 | AC-7 | **Open.** Manual, with a real model |
 
-After the review: a board chosen with **Change home** that has since become a component counts as a lost choice (FR-1.3), so the next rule of FR-1.2 applies and nothing is moved into a component. The home says "The place you chose is now a component." (draft, not in the SRS: FR-1.3 words only a deleted place). Tested on the plan, the home view and a deleted place, which keeps its words.
+After the review: a board chosen with **Change home** that has since become a component counts as a lost choice (FR-1.3), so the next rule of FR-1.2 applies and nothing is moved into a component. The home says "The place you chose is now a component." (draft, not in the SRS: FR-1.3 words only a deleted place). Tested on the plan, the home view and a deleted place, which keeps its words. This too is off with the switch.
 
 **The trial in Penpot,** 31 December 2026, one run of each without a model:
 
