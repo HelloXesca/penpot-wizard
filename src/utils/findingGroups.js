@@ -5,6 +5,7 @@ import { findingShapeIds } from './beautySuggestions';
 import { variantOf, effectOf } from '../assets/findingTexts';
 import { PAGE } from '../assets/reviewTexts';
 import { assetLabel } from './reuseIgnore';
+import { placesText } from './fixActions';
 
 // B-5's type sizes with no common ratio have the name and effect of sizes that are close, but not the same What
 const kindOf = (f) => variantOf(f) ?? (f.rule === 'B-5' && Number.isFinite(f.measured?.spread) ? 'spread' : '');
@@ -81,7 +82,7 @@ export function groupView({ id, findings }) {
   const fixes = findings.map((f) => f.fix?.text ?? '');
   const sameFix = fixes.every((t) => t === fixes[0]);
   const { asset } = first;
-  const countText = `${count}${findings.some((f) => f.capped) ? '+' : ''}`;
+  const countText = placesText(findings);
   return {
     ...(asset ? { asset, ignoreOnPage: true } : {}),
     countText,

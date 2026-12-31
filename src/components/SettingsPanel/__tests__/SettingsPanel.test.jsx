@@ -10,7 +10,7 @@ vi.mock('@/components/LeftSidebar/SettingsForm/SettingsForm', () => ({ default: 
 vi.mock('@/components/LeftSidebar/AgentsList/AgentsList', () => ({ default: () => null }))
 vi.mock('@/components/LeftSidebar/Tools/Tools', () => ({ default: () => null }))
 vi.mock('@/components/LeftSidebar/Skills/Skills', () => ({
-  default: () => <div role="alertdialog"><button type="button">Cancel</button></div>,
+  default: () => <><div role="alertdialog"><button type="button">Cancel</button></div><div data-testid="draft-slot" /></>,
 }))
 vi.mock('../Guardrails/Guardrails', () => ({ default: () => null }))
 vi.mock('@/stores/settingsStore', async () => {
@@ -84,6 +84,14 @@ describe('SRS-29 Escape in Settings', () => {
   it('SRS-29: Escape inside the delete question closes only the question', () => {
     open()
     escape(document.body.querySelector('[role="alertdialog"] button'))
+    expect($isSettingsPanelClosing.get()).toBe(false)
+  })
+
+  it('SRS-29: Escape keeps Settings while a draft is open, from its buttons and from anywhere else', () => {
+    open()
+    const slot = document.body.querySelector('[data-testid="draft-slot"]')
+    slot.innerHTML = '<section data-keeps-escape=""><button type="button">Back</button><input type="checkbox"></section>'
+    for (const el of [...slot.querySelectorAll('button, input'), tabs()[0]]) escape(el)
     expect($isSettingsPanelClosing.get()).toBe(false)
   })
 

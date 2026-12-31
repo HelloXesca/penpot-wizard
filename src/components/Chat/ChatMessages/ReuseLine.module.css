@@ -22,6 +22,6 @@
   cursor: pointer;
 }
 .open { padding: 0; text-decoration: underline; }
-.close { display: flex; margin-left: auto; padding: 2px; }
+.close { display: flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; margin-left: auto; padding: 2px; }
 .open:focus-visible, .close:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .icon { width: 14px; height: 14px; }

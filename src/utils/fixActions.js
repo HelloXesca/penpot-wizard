@@ -3,7 +3,7 @@ import { assetLabel } from './reuseIgnore';
 import { replacePreview } from './replacePreview';
 
 /** D-4.2-5: the button of a stroke waits for the trial in Penpot (e2e step `link-stroke`). */
-export const STROKE_FIX = false;
+export const STROKE_FIX = true;
 
 /** D-4.2-1, D-4.2-5: why there is no button. */
 export const UNAVAILABLE = Object.freeze({
@@ -23,6 +23,17 @@ export const unavailableFor = (assetType, property, strokeFix = STROKE_FIX) => {
 
 /** FR-3.11: the most targets of one click. */
 export const LIMITS = { 'link-colour': 100, 'replace-with-component': 20 };
+
+/** SRS-26 FR-1.6: the Reuse findings one check lists. A count of a check that reached it is "300+" at most, never "all". */
+export const REUSE_MAX = 300;
+
+const cutNumber = (n) => `${Math.min(n, REUSE_MAX)}+`;
+
+/** The count of listed places; `capped` marks the ones of a check that was cut. */
+export function placesText(items) {
+  const capped = items.filter((f) => f.capped).length;
+  return capped ? `${items.length - Math.max(0, capped - REUSE_MAX)}+` : String(items.length);
+}
 
 const UNDO = 'To undo, click the canvas and press Ctrl+Z (Cmd+Z on Mac).';
 
@@ -85,13 +96,15 @@ export const registerKindTexts = (kind, texts) => {
 const countOf = (kind, n) => `${n} ${KIND_TEXTS[kind].noun[n === 1 ? 0 : 1]}`;
 
 /** FR-3.2: the fields of a fix action. `expects` is parallel to `targets`. */
-export function actionFor(kind, { targets, pageId = null, asset = null, lossless, expects, unavailable = null, other = null, main = false, total, wording }) {
+export function actionFor(kind, { targets, pageId = null, asset = null, lossless, expects, unavailable = null, other = null, main = false, total, cut = false, wording }) {
   if (new Set(targets.map((t) => t.type)).size > 1) throw new Error('One fix never mixes target types');
   const count = total ?? targets.length;
   const texts = textsOf({ kind, wording });
   return Object.freeze({
     kind,
-    label: count > 1 ? (count > targets.length ? texts.first(targets.length, count) : texts.all(count)) : texts.one(asset),
+    label: count > 1
+      ? (cut || count > targets.length ? texts.first(targets.length, cut ? cutNumber(count) : count) : texts.all(count))
+      : texts.one(asset),
     targets,
     pageId,
     asset,
@@ -102,6 +115,7 @@ export function actionFor(kind, { targets, pageId = null, asset = null, lossless
     ...(main ? { main } : {}),
     ...(total ? { total } : {}),
     ...(wording ? { wording } : {}),
+    ...(cut ? { cut } : {}),
   });
 }
 
@@ -122,7 +136,14 @@ export function bulkAction(findings) {
     throw new Error('A bulk fix uses one rule, level and asset');
   }
   const usable = with_.filter((f) => !f.action.unavailable);
-  if (!usable.length) return first.action;
+  if (!usable.length) {
+    // D-4.2-1: the other asset the single cards offer is offered for the group too
+    const others = with_.filter((f) => f.action.other);
+    const alike = others.filter((f) => assetKey(f.action.other.asset) === assetKey(others[0].action.other.asset));
+    if (!alike.length) return first.action;
+    const other = bulkAction(alike.map((f) => ({ ...f, action: f.action.other, asset: f.action.other.asset })));
+    return Object.freeze({ ...first.action, other, otherLabel: otherLabel(other, new Set(with_.map((f) => f.action.targets[0]?.id)).size) });
+  }
   const byId = new Map();
   for (const f of usable) {
     f.action.targets.forEach((t, i) => {
@@ -148,7 +169,17 @@ export function bulkAction(findings) {
     lossless: taken.every((x) => x.lossless),
     main: taken.some((x) => x.main),
     ...(all.length > 1 ? { total: all.length } : {}),
+    cut: all.length > 1 && with_.some((f) => f.capped),
   });
+}
+
+// FR-3.11: a button that links part of the group says how many
+function otherLabel(other, layers) {
+  const name = `Use ${assetLabel(other.asset)} instead`;
+  const n = other.targets.length;
+  if (other.cut) return `${name} for the first ${n} of ${cutNumber(other.total)}`;
+  if (other.total > n) return `${name} for the first ${n} of ${other.total}`;
+  return n < layers ? `${name} for ${n} of ${layers}` : name;
 }
 
 /** FR-3.3: a lossy fix, or one with several choices, opens the preview first. */
@@ -158,7 +189,9 @@ export const needsPreview = (action) => !action.lossless || (action.asset?.choic
 export function accessibleName(action, { layerName } = {}) {
   const { verb, to } = textsOf(action);
   let what = layerName || countOf(action.kind, action.targets.length);
-  if (action.total) {
+  if (action.cut) {
+    what = `the first ${action.targets.length} of ${cutNumber(action.total)} ${KIND_TEXTS[action.kind].noun[1]}`;
+  } else if (action.total) {
     what = action.total > action.targets.length
       ? `the first ${action.targets.length} of ${countOf(action.kind, action.total)}`
       : `all ${countOf(action.kind, action.total)}`;

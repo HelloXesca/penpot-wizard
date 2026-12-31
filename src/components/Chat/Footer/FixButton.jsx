@@ -50,6 +50,7 @@ function FixButton({ action, item, layerName, label }) {
       <button
         type="button"
         ref={button}
+        data-fix
         className={styles.smallButton}
         aria-label={label ?? accessibleName(action, { layerName })}
         aria-disabled={!!why || running}

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useId } from 'react'
 import { ExclamationCircleIcon, ExclamationTriangleIcon, LightBulbIcon, EyeIcon } from '@heroicons/react/24/outline'
 import { ruleName } from '@/utils/beautyRulesInfo'
 import { effectOf, IMPACT_TEXT } from '@/assets/findingTexts'
@@ -28,6 +28,7 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
   const firstChoice = useRef(null)
   const ignoreButton = useRef(null)
   const item = useRef(null)
+  const titleId = useId()
   const name = finding.name ?? ruleName(finding)
   const page = useStore($beautyPage)
   const streaming = useStore($isStreaming)
@@ -75,8 +76,8 @@ function BeautyFinding({ finding, mode = 'open', actions = ALL_ACTIONS, hideSour
   }
 
   return (
-    <li className={styles.finding} data-testid="beauty-finding" data-keys={finding.key} ref={item}>
-      <div className={styles.findingTop}>
+    <li className={styles.finding} data-testid="beauty-finding" data-keys={finding.key} aria-labelledby={titleId} ref={item}>
+      <div className={styles.findingTop} id={titleId}>
         <Icon className={`${styles.icon} ${tone}`} aria-hidden="true" />
         <span>{name}</span>
         <span className={styles.level}>{word}</span>

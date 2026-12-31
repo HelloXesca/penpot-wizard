@@ -89,11 +89,11 @@ describe('SRS-26 AC-2 the contract', () => {
     expect(resultText(a, { fixed: ['x'], skipped: [], failed: [] })).toContain('Renamed 1 component.')
   })
 
-  it('D-4.2-1, D-4.2-5: a token and a stroke have a reason; switching STROKE_FIX on drops the stroke one', () => {
-    expect(STROKE_FIX).toBe(false)
+  it('D-4.2-1, D-4.2-5: a token and a stroke have a reason; strokes have a button since their trial', () => {
+    expect(STROKE_FIX).toBe(true)
     expect(unavailableFor('token', 'fill')).toBe('A token cannot be linked with one undo step yet.')
-    expect(unavailableFor('colour', 'stroke')).toBe('Linking a stroke is not tested yet.')
-    expect(unavailableFor('colour', 'stroke', true)).toBeNull()
+    expect(unavailableFor('colour', 'stroke', false)).toBe('Linking a stroke is not tested yet.')
+    expect(unavailableFor('colour', 'stroke')).toBeNull()
     expect(unavailableFor('colour', 'fill')).toBeNull()
   })
 

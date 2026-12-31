@@ -426,10 +426,10 @@ export async function checkAgain({ freshLibraries = false } = {}) {
  * `withTree` (SRS-16): the reply also holds the lint tree.
  * @returns the lint payload; throws when the lint fails
  */
-export async function lintNow({ scope, shapeIds, rules, readBudgetMs, waitMs, timeoutMs = LINT_TIMEOUT_MS, present, withTree = false, readLibraries = true } = {}) {
+export async function lintNow({ scope, shapeIds, rules, readBudgetMs, waitMs, timeoutMs = LINT_TIMEOUT_MS, present, withTree = false, readLibraries = true, sliced = false } = {}) {
   const requestId = globalThis.crypto?.randomUUID?.() ?? `n${++seq}`;
   const reply = await withTimeout(
-    runner({ requestId, scope, shapeIds, rules: rules ?? lintRuleIds($guardrailsV2.get()), readBudgetMs, waitMs, present, ...(withTree ? { withTree: true } : {}) }, { send: transport, reuse: lintReuse({ readLibraries }) }),
+    runner({ requestId, scope, shapeIds, rules: rules ?? lintRuleIds($guardrailsV2.get()), readBudgetMs, waitMs, present, ...(withTree ? { withTree: true } : {}), ...(sliced ? { sliced } : {}) }, { send: transport, reuse: lintReuse({ readLibraries }) }),
     timeoutMs,
   );
   if (reply?.requestId !== requestId) throw new Error('The lint answered another request');

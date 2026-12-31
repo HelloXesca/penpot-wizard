@@ -48,7 +48,7 @@ export async function noteReuseLeft({ conversationId }) {
     // the reply is taken now: another turn may start while the page is read
     const message = rules.length && $activeConversationId.get() === conversationId ? lastReply() : null;
     if (!message) return;
-    const reply = await lintNow({ scope: 'page', rules, readBudgetMs: ROW_READ_MS, timeoutMs: ROW_TIMEOUT_MS });
+    const reply = await lintNow({ scope: 'page', rules, readBudgetMs: ROW_READ_MS, timeoutMs: ROW_TIMEOUT_MS, sliced: true }); // SRS-15 NFR-2
     const pageId = reply.scope?.pageId ?? null;
     const context = await getSuggestionContext({ pageId });
     const file = $beautyFile.get();

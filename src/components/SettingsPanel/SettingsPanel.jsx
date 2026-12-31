@@ -59,13 +59,14 @@ function SettingsPanel({ isOpen, onClose }) {
     skillsTabRef.current.focus();
   });
 
-  // Escape closes Settings, unless an inner control took it, text is being entered or a question is open. Not
-  // while the setup is incomplete: there is nothing to go back to.
+  // Escape closes Settings, unless an inner control took it, text is being entered, a question is open or a draft
+  // (data-keeps-escape, on any tab) would be lost. Not while the setup is incomplete: there is nothing to go back to.
   useEffect(() => {
     if (!isOpen || !isConfigComplete) return undefined;
     const onKeyDown = (e) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (e.target.closest?.('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [role="alertdialog"]')) return;
+      if (document.querySelector("[data-keeps-escape]")) return;
       e.preventDefault();
       // the header keeps this button's node when it becomes "Open settings"
       document.querySelector('button[aria-label="Close settings"]')?.focus();

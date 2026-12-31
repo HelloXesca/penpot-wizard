@@ -19,6 +19,7 @@ function FindingGroup({ group, mode = 'open' }) {
   const [asking, setAsking] = useState(false)
   const [open, setOpen] = useState(false) // kept while the group stays in the list, so it survives a re-check
   const listId = useId()
+  const titleId = useId()
   const item = useRef(null)
   const firstChoice = useRef(null)
   const ignoreButton = useRef(null)
@@ -56,8 +57,8 @@ function FindingGroup({ group, mode = 'open' }) {
   const ask = v.ignoreOnPage ? PAGE.ignoreOnPageAsk : PAGE.ignoreGroupAsk
 
   return (
-    <li className={styles.finding} data-testid="beauty-group" data-keys={group.findings.map((f) => f.key).join(' ')} ref={item}>
-      <div className={styles.findingTop}>
+    <li className={styles.finding} data-testid="beauty-group" data-keys={group.findings.map((f) => f.key).join(' ')} aria-labelledby={titleId} ref={item}>
+      <div className={styles.findingTop} id={titleId}>
         <Icon className={`${styles.icon} ${tone}`} aria-hidden="true" />
         <span>{v.title}</span>
         <span className={styles.level}>{word}</span>
@@ -79,6 +80,7 @@ function FindingGroup({ group, mode = 'open' }) {
                 Ask the agent
               </button>
             )}
+            {bulk?.other && !bulk.other.unavailable && <FixButton action={bulk.other} item={item} label={bulk.otherLabel} />}
             <button type="button" className={styles.smallButton} aria-label={PAGE.showAllLabel(v.name, v.countText)} onClick={() => showFindings(group.findings)}>
               {PAGE.showAll(v.countText)}
             </button>
