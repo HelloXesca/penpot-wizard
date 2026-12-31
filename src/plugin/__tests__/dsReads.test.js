@@ -155,7 +155,7 @@ describe('READ_DS on large files', () => {
     expect(r.pages[0].boards).toHaveLength(200)
   })
 
-  it('FR-1.6: where gives the top layer and the page of one component, without the list of them all', async () => {
+  it('FR-1.6: where gives the top layer and the page of each component asked for, without the list of them all', async () => {
     const s = setup()
     const board = s.on(s.p1.id, 'board', 'Screen')
     const main = s.inside(board, 'board', 'A')
@@ -163,8 +163,8 @@ describe('READ_DS on large files', () => {
     s.component(main)
     s.component(loose)
     const [a, b] = s.f.components()
-    expect(await s.read({ part: 'where', id: a.id })).toEqual({ id: board, pageId: s.p1.id })
-    expect(await s.read({ part: 'where', id: b.id })).toEqual({ id: loose, pageId: s.p2.id })
+    expect(await s.read({ part: 'where', ids: [a.id, b.id] }))
+      .toEqual({ tops: [{ id: board, pageId: s.p1.id }, { id: loose, pageId: s.p2.id }] })
   })
 
   it('AC-3: past 200 boards of a page, the boards of the design system and the chosen one are still sent', async () => {

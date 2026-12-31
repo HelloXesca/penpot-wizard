@@ -3,10 +3,11 @@
 import { ClientQueryType, PluginMessageType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { isFromPluginHost } from '@/utils/messageSource';
-import { inHome } from '@/utils/dsHome';
+import { decideHome, inHome } from '@/utils/dsHome';
 import { $dsHome, readHome } from './dsHomeStore';
 
 export const OUTSIDE_HOME = 'This component is outside the home. Do not move it. Tell the user.';
+export const outsideMany = (n) => `${n} of these components are outside the home. Do not move them. Tell the user.`;
 export const BUILDER_ID = 'component-builder';
 const CREATES = ['create-component', 'convert-to-component'];
 
@@ -36,11 +37,47 @@ async function madeUnit(componentId) {
 async function madeInHome(componentId) {
   const { home } = $dsHome.get();
   if (home) {
-    const top = await read({ part: 'where', id: componentId });
+    const top = (await read({ part: 'where', ids: [componentId] }))?.tops[0];
     if (top && inHome({ top }, home)) return true;
   }
   const { state, unit } = await madeUnit(componentId);
   return !unit || state.status !== 'ready' || inHome(unit, state.home);
+}
+
+/**
+ * How many of the components a script made stand outside the home. One read places them all. The whole file is
+ * read only when no home was read; a known one that seems to miss some is decided again with the pages, boards
+ * and choice the file has now, which is a small read.
+ */
+async function countOutside(ids) {
+  let { home } = $dsHome.get();
+  const known = !!home;
+  if (!known) {
+    const state = await readHome();
+    if (state.status !== 'ready') return 0;
+    home = state.home;
+  }
+  const tops = (await read({ part: 'where', ids }))?.tops ?? [];
+  let outside = tops.filter((top) => !inHome({ top }, home));
+  const now = known && outside.length ? await read({ part: 'home' }) : null;
+  if (now) {
+    const { session, units, tops: known0 } = $dsHome.get();
+    const fresh = decideHome({ stored: session ?? now.stored, pages: now.pages, units, tops: known0 });
+    outside = outside.filter((top) => !inHome({ top }, fresh));
+  }
+  return outside.length;
+}
+
+/** The result of a script, with one note when components it made are outside the home. Nothing else changes. */
+export async function noteScriptComponents(result) {
+  const ids = result?.createdComponentIds;
+  if (!ids?.length) return result;
+  try {
+    const n = await countOutside(ids);
+    return n ? { ...result, note: n === 1 ? OUTSIDE_HOME : outsideMany(n) } : result;
+  } catch {
+    return result;
+  }
 }
 
 export function withHomeNote(toolId, fn) {

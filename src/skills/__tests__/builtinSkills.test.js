@@ -348,4 +348,8 @@ describe('SRS-25 AC-6: design system skills', () => {
   it('AC-6 (FR-2.4): a system from screens ends on the page the user was on', async () => {
     expect((await skill()).files['from-existing.md']).toContain('At the end, the agent that opened pages opens the page the user was on when you began.');
   });
+
+  it('AC-6 (FR-2.1): with a system there, the answer ends with the three ways', async () => {
+    expect((await skill()).files['SKILL.md']).toContain('If a system exists and no plan is approved, say so ("This file already uses Acme DS.") and end your answer with this question, before any plan: "Do you want to extend it, start a new one, or stop?"');
+  });
 });

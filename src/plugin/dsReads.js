@@ -115,10 +115,14 @@ function home() {
   });
 }
 
-// FR-1.6: where one new component stands, so that its creation needs no read of the whole file
-function where({ id }) {
-  const { top } = climb(pp().library.local.components.find((c) => c.id === id).mainInstance());
-  return ok('', { id: top.id, pageId: findShapeAnywhere(top.id).page.id });
+// FR-1.6: where new components stand, so that their creation needs no read of the whole file
+function where({ ids }) {
+  readHead(pp());
+  const all = pp().library.local.components;
+  return ok('', { tops: ids.map((id) => {
+    const { top } = climb(all.find((c) => c.id === id).mainInstance());
+    return { id: top.id, pageId: findShapeAnywhere(top.id).page.id };
+  }) });
 }
 
 const PARTS = { home, places, where };

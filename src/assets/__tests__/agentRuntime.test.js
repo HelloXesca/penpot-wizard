@@ -25,6 +25,7 @@ import { drawerAgent } from '../agents/drawerAgent.js'
 import { modifierAgent } from '../agents/modifierAgent.js'
 import { componentBuilderAgent } from '../agents/componentBuilderAgent.js'
 import { designerAgent } from '../agents/designerAgent.js'
+import { webprojectsDirectorAgent } from '../agents/webprojectsDirectorAgent.js'
 import { readFileSync } from 'node:fs'
 import { resolveAgentToolset } from '@/codeMode/agentMode.js'
 import { scriptableTools } from '@/assets/tools/scriptableTools.js'
@@ -218,6 +219,11 @@ describe('SRS-25 AC-4, AC-6: the home and token names', () => {
     expect(builder).toContain('(parentId: the home board; none when the home is a whole page)')
     expect(builder).toContain('Run check-layout on the home board (on the new components when the home is a whole page)')
     expect(builder).toContain('render-preview once on the same')
+  })
+
+  it('AC-6 (FR-2.1): the Designer and the Director ask about an existing system before any plan or delegation', () => {
+    expect(designerAgent.system).toContain('If a system exists and you talk to the user, end your answer with the question of the skill (extend it, start a new one, or stop) before any plan.')
+    expect(webprojectsDirectorAgent.system).toContain('First follow the design-system-setup skill: read what exists, and if a system exists, ask whether to extend it, start a new one or stop before you delegate.')
   })
 
   it('AC-6 (FR-2.2, FR-2.3): the Designer always follows the setup skill and builds in one call', () => {
