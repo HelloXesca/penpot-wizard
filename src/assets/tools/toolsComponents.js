@@ -2,10 +2,17 @@
 import { z } from 'zod';
 import { ClientQueryType as T } from '@/types/types';
 import { pluginTool } from './pluginTool';
+import { MAX_NOTE, noteLength, tooLongMessage } from '@/projectSearch/notes';
 
 const componentId = z.string().min(1).describe('Component id from get-library.');
 const libraryId = z.string().optional().describe('Connected library id. Omit for this file\'s library.');
 const values = z.record(z.string(), z.string()).describe('Variant property name to value, e.g. {"State": "Hover"}.');
+
+/** SRS-23 FR-4.1: the refusal names the length of the note. */
+const annotation = z
+  .string()
+  .max(MAX_NOTE, { error: (issue) => tooLongMessage(noteLength(issue.input)) })
+  .optional();
 
 export const toolsComponents = [
   pluginTool({
@@ -33,7 +40,7 @@ export const toolsComponents = [
       shapeIds: z.array(z.string().min(1)).min(1).describe('Shapes to turn into the component.'),
       name: z.string().min(1).describe('Component name; "Group / Name" also sets the path.'),
       path: z.string().optional().describe('Group path, e.g. "Button". Overrides a path in the name.'),
-      annotation: z.string().max(1000).optional().describe('Note shown in the component panel.'),
+      annotation: annotation.describe(`Note shown in the component panel, at most ${MAX_NOTE} characters. Put other names for the component here, for example "Also called: dropdown".`),
       pageId: z.string().optional().describe('Only the open page can be changed.'),
     }),
   }),
@@ -41,12 +48,12 @@ export const toolsComponents = [
     id: 'modify-component',
     name: 'ModifyComponentTool',
     type: T.MODIFY_COMPONENT,
-    description: 'Renames a component, moves it to another path, or changes its annotation.',
+    description: 'Renames a component, moves it to another path, or changes its annotation. A note of more than 300 characters is refused with its length.',
     inputSchema: z.object({
       componentId,
       name: z.string().min(1).optional(),
       path: z.string().optional(),
-      annotation: z.string().max(1000).optional(),
+      annotation: annotation.describe(`Note shown in the component panel, at most ${MAX_NOTE} characters.`),
     }),
   }),
   pluginTool({
