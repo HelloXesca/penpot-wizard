@@ -5,10 +5,10 @@ import { atom } from 'nanostores';
 import { ClientQueryType as T, PluginMessageType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { isFromPluginHost } from '@/utils/messageSource';
-import { HOME, inHome, placeKind } from '@/utils/dsHome';
+import { HOME, inHome, placeKind, storedOf } from '@/utils/dsHome';
 import { buildPlan, chosen, INITIAL_MOVE, leftText, recordAction, runReducer } from '@/utils/dsMove';
 import { MOVE_TEXTS } from '@/assets/moveTexts';
-import { $dsHomeMarks, readHome, WORK_MS } from '@/stores/dsHomeStore';
+import { $dsHomeMarks, chooseHome, readHome, WORK_MS } from '@/stores/dsHomeStore';
 import { $fix, $moveRunning } from '@/stores/fixStore';
 import { $isStreaming } from '@/stores/streamingMessageStore';
 import { openFileTreePanel } from '@/stores/fileTreePanelStore';
@@ -108,20 +108,21 @@ async function readUnits(ids, state, mine) {
 }
 
 /** A new plan of the units `only` names, else of all that are out of place. It writes nothing. */
-async function readPlan(only, later = false) {
+async function readPlan(only, later = false, homeAs = null) {
   const mine = ++reading;
   dispatch({ type: 'reading' });
   planMarks = $dsHomeMarks.get();
   try {
     const state = await readHomeNow({ force: true });
     const units = state.units.filter((u) => !only || u.id === only);
-    const strays = units.filter((u) => placeKind(u, state.home)).map((u) => u.id);
+    // FR-5.11: a way out is planned before its home is saved, so every unit is read
+    const strays = units.filter((u) => homeAs || placeKind(u, state.home)).map((u) => u.id);
     const read = await readUnits(strays, state, mine);
     if (!read || mine !== reading) return null;
     // the whole home says which board holds a family (FR-1.4), also for a plan of one unit
     held = state.units.filter((u) => inHome(u, state.home));
     const all = only ? [...held, ...units.filter((u) => !inHome(u, state.home))] : state.units;
-    const plan = buildPlan({ id: `plan-${++plans}`, home: state.home, units: all, pages: state.pages, ...read });
+    const plan = buildPlan({ id: `plan-${++plans}`, home: state.home, units: all, pages: state.pages, homeAs, ...read });
     // the plan of one unit is that of Finish the move: its click is the approval, and no dialog shows it
     dispatch({ type: 'planned', plan: { ...plan, quiet: !!only, later } });
     return $dsMove.get().plan;
@@ -132,13 +133,26 @@ async function readPlan(only, later = false) {
 }
 
 /** FR-5.1. Refused while a record waits: it is settled first (FR-5.16). */
-export async function makePlan({ later = false } = {}) {
+export async function makePlan({ later = false, homeAs = null } = {}) {
   // a run that is starting keeps its plan, and so its result
   if (stateIs('running') || stateIs('reading') || (locked && stateIs('approved'))) return null;
   // a unit in flight of a stopped run is not settled yet
   await ended;
   if (await extraCopies() || stateIs('reading') || await judgeRecord()) return null;
-  return readPlan(null, later);
+  return readPlan(null, later, homeAs);
+}
+
+/**
+ * FR-5.11: a way out of "The plugin can't move these", on the user's click. The home is saved and nothing moves. A
+ * board that does not exist yet is first listed in a plan, and saved by its run (D-5.4-3). Refused as a plan is.
+ */
+export async function takeWayOut(way) {
+  if (way.way === 'board' && !way.boardId) return makePlan({ homeAs: { pageId: way.pageId, create: HOME.board } });
+  if (stateIs('running') || stateIs('reading') || locked) return null;
+  await ended;
+  if (await extraCopies() || await judgeRecord()) return null;
+  cancelPlan();
+  return chooseHome({ pageId: way.pageId, boardId: way.boardId ?? null });
 }
 
 // D-5.3-11: the plan of the agent's tool is shown when the turn ends, never during it
@@ -232,6 +246,15 @@ async function moveOne(runId, unit, homeId, arrived) {
   else if (!res.success) dispatch({ type: reason === 'lost' || res.payload?.outcomeUnknown ? 'unit-stuck' : 'unit-failed' });
 }
 
+/** The home of a plan for a way out, saved once its board is there. False when the run ends for it. */
+async function saveHome(choice, created) {
+  const state = await chooseHome(choice, { cancelled: () => !stateIs('running') });
+  if (!stateIs('running')) return false;
+  if (state.session === null && state.stored === storedOf(choice)) return true;
+  dispatch({ type: 'home-failed', created });
+  return false;
+}
+
 async function runUnits(runId, plan) {
   const units = chosen(plan);
   const arrived = [];
@@ -254,6 +277,10 @@ async function runUnits(runId, plan) {
         dispatch({ type: 'unit-failed' });
         return;
       }
+    }
+    if (plan.homeAs?.pageId === pageId && stateIs('running')) {
+      const choice = { pageId, boardId: boardId ?? plan.homeAs.boardId };
+      if (!await saveHome(choice, boardId ? created : null)) return;
     }
     for (const unit of here) {
       if (!stateIs('running')) return;

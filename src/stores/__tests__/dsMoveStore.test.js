@@ -2,9 +2,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   $dsMove, makePlan, approve, startRun, stopRun, toggleUnit, continueMove, finishMove, removeCopy, closeNotice,
-  restoreVersion, checkRecord, __setDsMoveTransport, resetDsMoveStoreForTests,
+  restoreVersion, checkRecord, takeWayOut, cancelPlan, __setDsMoveTransport, resetDsMoveStoreForTests,
 } from '../dsMoveStore.js'
-import { __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
+import { $dsHome, readHome, __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
+import { $dsAudit, runAudit, __setDsAuditTransport, resetDsAuditStoreForTests } from '../dsAuditStore.js'
+import { placeKind, storedOf } from '../../utils/dsHome.js'
 import { $fix, $moveRunning, refusalOf, runFix } from '../fixStore.js'
 import { $streamingMessage } from '../streamingMessageStore.js'
 import { dispatchClientQuery } from '../../plugin/dispatch.js'
@@ -675,5 +677,154 @@ describe('dsMoveStore: rollbacks, races and refusals', () => {
     await run()
     expect(failed).toBe(Math.min(times, 3))
     expect(state().notice?.kind ?? null).toBe(kind)
+  })
+})
+
+describe('dsMoveStore: the ways out (FR-5.11)', () => {
+  /** Home board on page 1; `far` mains in a screen of page 2 and one in a screen of page 1. */
+  const twoPages = (far = ['Card / A', 'Card / B'], { kit = false } = {}) => {
+    const s = scene(['Button / A'])
+    const screens = s.board('Second', {}, s.p2.id)
+    const units = far.map((n) => s.main(screens, n))
+    const home2 = kit ? s.board('COMPONENTS', { x: 1000, flex: { dir: 'row' } }, s.p2.id) : null
+    return { ...s, far: units, screens, home2 }
+  }
+  const stored = (s) => s.f.penpot.currentFile.getSharedPluginData('penpot-ai-wizard', 'ds.home')
+  const pageWay = (w) => w.way === 'page'
+  const boardWay = (w) => w.way === 'board'
+  const places = (s) => JSON.stringify([s.screenId, s.screens, s.home, s.home2].filter(Boolean).map((id) => s.kids(id)))
+
+  afterEach(() => resetDsAuditStoreForTests())
+
+  it('AC-14: "Use page Screens as the home" writes the choice and nothing else', async () => {
+    const s = twoPages()
+    await makePlan()
+    const way = state().plan.ways.find(pageWay)
+    expect(way.pageId).toBe(s.p2.id)
+    const was = places(s)
+    calls.length = 0
+    await takeWayOut(way)
+    expect(stored(s)).toBe(storedOf({ pageId: s.p2.id, boardId: null }))
+    expect(places(s)).toBe(was)
+    expect(moves()).toEqual([])
+    expect(sent(T.SAVE_DS_HOME)).toHaveLength(1)
+    expect(state()).toMatchObject({ state: 'idle', plan: null })
+  })
+
+  it('AC-14: afterwards the units of that page are no strays and the report is marked "May be out of date"', async () => {
+    const s = twoPages()
+    __setDsAuditTransport(dispatchClientQuery)
+    await makePlan()
+    await runAudit()
+    expect($dsAudit.get()).toMatchObject({ status: 'done', old: false })
+    await takeWayOut(state().plan.ways.find(pageWay))
+    const home = await readHome()
+    expect(home.units.filter((u) => s.far.includes(u.id)).map((u) => placeKind(u, home.home))).toEqual([null, null])
+    expect($dsAudit.get().old).toBe(true)
+  })
+
+  it('AC-14: the second way with a board that exists writes the choice, and its strays can then be planned and moved', async () => {
+    const s = twoPages(undefined, { kit: true })
+    await makePlan()
+    const way = state().plan.ways.find(boardWay)
+    expect(way.boardId).toBe(s.home2)
+    await takeWayOut(way)
+    expect(stored(s)).toBe(storedOf({ pageId: s.p2.id, boardId: s.home2 }))
+    expect(moves()).toEqual([])
+    await makePlan()
+    expect(state().plan.units.map((u) => u.id)).toEqual(s.far)
+    await run()
+    expect(s.kids(s.home2).sort()).toEqual([...s.far].sort())
+  })
+
+  it('AC-14: without a board the plan lists it under "Will be created"; Cancel writes nothing', async () => {
+    const s = twoPages()
+    await makePlan()
+    const was = [stored(s), places(s)]
+    s.f.calls.length = 0
+    await takeWayOut(state().plan.ways.find(boardWay))
+    expect(state().state).toBe('planned')
+    expect(state().plan.create).toEqual([{ pageId: s.p2.id, pageName: 'Page 2', name: 'COMPONENTS' }])
+    expect(state().plan.units.map((u) => u.id)).toEqual(s.far)
+    cancelPlan()
+    expect([stored(s), places(s)]).toEqual(was)
+    expect(s.f.calls).toEqual([])
+    expect(moves()).toEqual([])
+    expect(sent(T.SAVE_DS_HOME)).toEqual([])
+  })
+
+  it('AC-14: approved, the board is created, the choice holds its id, and the units of that page are moved', async () => {
+    const s = twoPages()
+    await makePlan()
+    await takeWayOut(state().plan.ways.find(boardWay))
+    await run()
+    const [id] = sent(T.MOVE_UNIT).map((c) => c.payload.expects.homeId)
+    expect(s.shape(id).name).toBe('COMPONENTS')
+    expect(stored(s)).toBe(storedOf({ pageId: s.p2.id, boardId: id }))
+    expect(s.kids(id).sort()).toEqual([...s.far].sort())
+    expect(calls.findIndex((c) => c.type === T.SAVE_DS_HOME)).toBeGreaterThan(calls.findIndex((c) => c.type === T.MOVE_BOARD))
+    expect(calls.findIndex((c) => c.type === T.SAVE_DS_HOME)).toBeLessThan(calls.findIndex((c) => c.type === T.MOVE_UNIT))
+    expect(state().state).toBe('done')
+    expect($dsHome.get().openPageId).toBeTruthy()
+  })
+
+  it('AC-14: a choice the file does not keep stops the run before any unit, and the board is named', async () => {
+    const s = twoPages()
+    const transport = async (type, payload) => {
+      calls.push({ type, payload })
+      if (type === T.SAVE_DS_HOME) return { success: false, message: 'no', payload: {} }
+      return dispatchClientQuery(type, payload)
+    }
+    __setDsHomeTransport(transport)
+    await makePlan()
+    await takeWayOut(state().plan.ways.find(boardWay))
+    await run()
+    expect(sent(T.MOVE_UNIT)).toEqual([])
+    expect(state()).toMatchObject({ state: 'paused', run: { reason: 'home' } })
+    expect(text()).toBe('Stopped: the choice of the home was not saved. Board COMPONENTS on page Page 2 was created. 0 of 2 moved.')
+    expect($dsHome.get().notice).toBe('The choice could not be saved.')
+    expect(sent(T.MOVE_END)).toHaveLength(1)
+  })
+
+  it('AC-14: a viewer\'s way out lasts for the session and says so', async () => {
+    const s = twoPages()
+    const viewer = async (type, payload) => (type === T.SAVE_DS_HOME
+      ? { success: false, message: 'read only', payload: { readBack: true } }
+      : dispatchClientQuery(type, payload))
+    __setDsHomeTransport(viewer)
+    await makePlan()
+    await takeWayOut(state().plan.ways.find(pageWay))
+    expect($dsHome.get().notice).toBe('You cannot edit this file, so this choice lasts until the plugin closes.')
+    expect($dsHome.get().home.places[0].pageId).toBe(s.p2.id)
+  })
+
+  it('AC-14: no message tries to write a unit on another page', async () => {
+    const s = twoPages()
+    await makePlan()
+    await run()
+    const far = sent(T.MOVE_UNIT).filter((c) => s.far.includes(c.payload.target.id))
+    expect(far).toEqual([])
+    expect(sent(T.MOVE_UNIT)).toHaveLength(1)
+  })
+
+  it('AC-14: a way out is refused while a run goes on', async () => {
+    const s = twoPages()
+    await makePlan()
+    const way = state().plan.ways.find(pageWay)
+    let during
+    hook = async (type) => { if (type === T.MOVE_UNIT) during = await takeWayOut(way) }
+    await run()
+    expect(during).toBeNull()
+    expect(sent(T.SAVE_DS_HOME)).toEqual([])
+  })
+
+  it('AC-14: a way out is refused while a record waits', async () => {
+    const s = twoPages()
+    await makePlan()
+    const way = state().plan.ways.find(pageWay)
+    halfDone(s)
+    await checkRecord()
+    expect(await takeWayOut(way)).toBeNull()
+    expect(sent(T.SAVE_DS_HOME)).toEqual([])
   })
 })

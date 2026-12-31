@@ -265,6 +265,9 @@ export function runReducer(s, event) {
       return halted(s, 'page');
     case 'turn':
       return halted(s, 'turn');
+    // FR-5.11: the board of a way out is there and the file did not keep the choice
+    case 'home-failed':
+      return s.state === 'running' ? halted({ ...s, run: { ...s.run, created: event.created } }, 'home') : s;
     case 'end':
       return s.state === 'running' ? { ...s, state: 'done', approvedId: null, progress: null } : s;
     case 'new-plan':
@@ -281,7 +284,7 @@ export const movable = (run) => run.moved < run.total || !!run.skipped || Object
 /** FR-5.15: the sentence for where the run or the plan stands, or null. */
 export function resultText({ state, run, plan }) {
   if (state === 'planned') return plan.units.length || plan.left.length ? null : T.nothing;
-  if (state === 'paused') return T.paused[run.reason](run.moved, run.total);
+  if (state === 'paused') return T.paused[run.reason](run.moved, run.total, run.created);
   if (state === 'failed') return run.stuck ? T.stuck(run.name) : T.failed(run.name, run.moved, run.total);
   if (state !== 'done') return null;
   if (!movable(run)) return T.done(run.moved);

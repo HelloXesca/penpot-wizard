@@ -72,6 +72,7 @@ export const MOVE_TEXTS = {
     page: (moved, total) => `Paused: you opened another page. ${moved} of ${total} moved.`,
     turn: (moved, total) => `Stopped: the agent started working. ${moved} of ${total} moved.`,
     stop: (moved, total) => `Stopped. ${moved} of ${total} moved.`,
+    home: (moved, total, board) => `Stopped: the choice of the home was not saved.${board ? ` Board ${board.name} on page ${board.pageName} was created.` : ''} ${moved} of ${total} moved.`,
   },
   nothing: 'Everything is already in place.',
   // FR-5.11: the heading, "Use page <name> as the home" and the text of FR-5.13 are those of the SRS
