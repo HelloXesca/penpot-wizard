@@ -393,7 +393,7 @@ async function walk(seed, sabotage, reached) {
       await store.checkAgain()
       if (shownFindings(sabotage).length || !result()?.reuse) return []
       const comparison = sabotage === 'complete' ? { ...result().reuse, complete: true } : result().reuse
-      const text = reuseEmptyText(comparison)
+      const { text } = reuseEmptyText(comparison)
       if (text === NONE) reached.none = true
       else reached.noneInChecked = true
       return text === NONE && w.mode !== 'full' ? ['no_false_none'] : []

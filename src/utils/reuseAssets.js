@@ -50,27 +50,49 @@ export function reuseAssets({ read = {}, index = null }) {
   })).filter((t) => t.color);
   const pagePartial = !!read.truncated;
   const complete = usable && !pagePartial && (read.scope?.kind ?? 'page') === 'page' && !notCompared.length;
-  return { colours, tokens, comparison: { compared, notCompared, pagePartial, complete } };
+  return { colours, tokens, comparison: { compared, notCompared, pagePartial, complete, assets: colours.length + tokens.length } };
 }
 
 const namesOf = (comparison, why) => comparison.notCompared.filter((n) => n.why === why).map((n) => n.name);
 const listed = (comparison, why) => namesOf(comparison, why).map((name) => `${name} (${why})`);
 const CHECKED = 'No reuse findings in what was checked.';
 
-/** FR-4.6: the text of a Reuse section with no findings. */
+const NO_LIBRARY = 'This file has no library yet, so there is nothing to compare with.';
+
+export const REUSE_TEXTS = {
+  heading: (page) => `Reuse on page ${page} (the open page)`,
+  openPageOnly: 'Reuse is checked on the open page only.',
+  tryAgain: 'Try again',
+  checking: 'Checking\u2026',
+  notChecked: 'Not checked yet.',
+};
+
+/**
+ * FR-4.6: the text of a Reuse section with no findings; `retry`: the row that offers Try again.
+ * "No library" needs no complete comparison when nothing could be compared with (D-4.3-6).
+ */
 export function reuseEmptyText(comparison, { hasAssets = true } = {}) {
-  if (comparison.complete) {
-    return hasAssets ? 'No missed reuse found on this page.' : 'This file has no library yet, so there is nothing to compare with.';
+  const only = (text, retry = false) => ({ text, retry });
+  const nothing = !hasAssets && comparison.compared.length === 1 && !comparison.notCompared.length && !comparison.pagePartial;
+  if (comparison.complete || nothing) {
+    return only(hasAssets ? 'No missed reuse found on this page.' : NO_LIBRARY);
   }
   const unconnected = listed(comparison, NOT_CONNECTED);
-  if (unconnected.length) return `${CHECKED} Not compared: ${unconnected.join(', ')}. Connect it in Assets > Libraries to include it.`;
-  if (comparison.pagePartial) return `${CHECKED} The page is too large to check completely.`;
+  if (unconnected.length) return only(`${CHECKED} Not compared: ${unconnected.join(', ')}. Connect it in Assets > Libraries to include it.`);
+  if (comparison.pagePartial) return only(`${CHECKED} The page is too large to check completely.`);
   const indexing = namesOf(comparison, WORDS.indexing);
-  if (indexing.length) return `${indexing.join(', ')} is still being indexed. Findings may be added.`;
+  if (indexing.length) return only(`${indexing.join(', ')} is still being indexed. Findings may be added.`);
   const stale = namesOf(comparison, WORDS.stale);
-  if (stale.length) return `${CHECKED} ${stale.join(', ')} may be out of date.`;
+  if (stale.length) return only(`${CHECKED} ${stale.join(', ')} may be out of date.`, true);
   const unread = listed(comparison, UNREAD);
-  return unread.length ? `${CHECKED} Not compared: ${unread.join(', ')}.` : CHECKED;
+  return only(unread.length ? `${CHECKED} Not compared: ${unread.join(', ')}.` : CHECKED);
+}
+
+/** FR-4.6: what the section says it compared with. */
+export function comparedText(comparison) {
+  const names = comparison.compared;
+  const list = names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return [`Compared with ${list}.`, notComparedText(comparison)].filter(Boolean).join(' ');
 }
 
 /** The sentences Page check puts under its scope line, or '' (FR-4.6). */

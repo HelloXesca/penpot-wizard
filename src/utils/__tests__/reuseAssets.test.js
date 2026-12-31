@@ -1,6 +1,6 @@
 // SRS-26 part 3, step 2: what R-1 compares with and what was compared.
 import { describe, it, expect } from 'vitest'
-import { reuseAssets, reuseEmptyText, notComparedText } from '../reuseAssets'
+import { reuseAssets, reuseEmptyText, notComparedText, comparedText } from '../reuseAssets'
 import { WORDS } from '../../projectSearch/status'
 
 const colour = (id, name = id, extra = {}) => ({ id, name, path: '', color: '#D92D20', opacity: 1, ...extra })
@@ -17,7 +17,7 @@ describe('SRS-26 reuse assets', () => {
   })
 
   it('AC-10 (FR-4.6): each row of the table in its situation', () => {
-    const text = (r, i, hasAssets = true) => reuseEmptyText(run(r, i).comparison, { hasAssets })
+    const text = (r, i, hasAssets = true) => reuseEmptyText(run(r, i).comparison, { hasAssets }).text
     expect(text(read(), index())).toBe('No missed reuse found on this page.')
     expect(text(read(), index([], [{ name: 'Marketing Kit' }])))
       .toBe('No reuse findings in what was checked. Not compared: Marketing Kit (not connected). Connect it in Assets > Libraries to include it.')
@@ -25,6 +25,27 @@ describe('SRS-26 reuse assets', () => {
     expect(text(read(), index([source('a', 'Acme DS', WORDS.indexing)]))).toBe('Acme DS is still being indexed. Findings may be added.')
     expect(text(read(), index([source('a', 'Acme DS', WORDS.stale)]))).toBe('No reuse findings in what was checked. Acme DS may be out of date.')
     expect(text(read(), index(), false)).toBe('This file has no library yet, so there is nothing to compare with.')
+    // D-4.3-6: also without the index, when there is nothing at all
+    expect(text(read(), null, false)).toBe('This file has no library yet, so there is nothing to compare with.')
+    expect(run(read(), null).comparison.assets).toBe(0)
+  })
+
+  it('AC-10 (FR-4.6): "Compared with this file and Acme DS. Not compared: Marketing Kit (not connected)."', () => {
+    const c = run(read({ libraryColours: [colour('own')] }), index([source('a', 'Acme DS')], [{ name: 'Marketing Kit' }])).comparison
+    expect(comparedText(c)).toBe('Compared with this file and Acme DS. Not compared: Marketing Kit (not connected).')
+    expect(c.assets).toBe(2)
+    expect(comparedText(run(read(), index()).comparison)).toBe('Compared with this file.')
+    expect(comparedText(run(read(), index([source('a', 'Acme DS'), source('b', 'Brand')])).comparison))
+      .toBe('Compared with this file, Acme DS and Brand.')
+  })
+
+  it('AC-10: only the "may be out of date" row asks for Try again', () => {
+    const retry = (i, r = read()) => reuseEmptyText(run(r, i).comparison).retry
+    expect(retry(index([source('a', 'A', WORDS.stale)]))).toBe(true)
+    for (const i of [index(), index([], [{ name: 'K' }]), index([source('a', 'A', WORDS.indexing)]), index([source('a', 'A', WORDS.commentsFailed)])]) {
+      expect(retry(i)).toBe(false)
+    }
+    expect(retry(index(), read({ truncated: true }))).toBe(false)
   })
 
   it('AC-10: "No missed reuse found on this page." never after a partial comparison', () => {
@@ -40,7 +61,7 @@ describe('SRS-26 reuse assets', () => {
       const r = read({ truncated, scope: { kind } })
       const c = run(r, usable ? index([source('a', 'A', state)], notConnected) : null).comparison
       expect(c.complete).toBe(full)
-      expect(reuseEmptyText(c, { hasAssets: true }) === 'No missed reuse found on this page.').toBe(full)
+      expect(reuseEmptyText(c, { hasAssets: true }).text === 'No missed reuse found on this page.').toBe(full)
     }
   })
 
