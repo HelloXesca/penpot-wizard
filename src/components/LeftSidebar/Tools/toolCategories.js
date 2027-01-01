@@ -114,6 +114,9 @@ const ID_CATEGORY = new Map(
     view: ['open-page', 'focus-shapes', 'set-viewport', 'open-prototype'],
     export: ['export-shapes', 'generate-code'],
     designSystem: ['get-design-system-home', 'audit-design-system', 'plan-relocation'],
+    pages: ['delete-page'],
+    components: ['delete-component'],
+    tokens: ['remove-tokens-set', 'delete-token-theme'],
   }).flatMap(([category, ids]) => ids.map((id) => [id, category]))
 );
 
