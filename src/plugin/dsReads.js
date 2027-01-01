@@ -107,7 +107,8 @@ function places({ from, workMs = 12, by, limit = Infinity }) {
 const boardsOf = (page, stored) => Array.from(page.root.children ?? [])
   .filter((s) => s.type === 'board')
   .filter((s, i) => i < MAX_BOARDS || NAMED.test(s.name) || stored.includes(s.id))
-  .map(({ id, name }) => ({ id, name }));
+  // a copy is marked: Change home must not offer it (SRS-37 FR-11.1)
+  .map((s) => ({ id: s.id, name: s.name, ...(s.isComponentCopyInstance?.() && { copy: true }) }));
 
 // a step reads pages until its work time is used, at least one: a page is listed in one go
 function home({ from = 0, workMs = 12 }) {

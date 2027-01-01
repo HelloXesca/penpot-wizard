@@ -15,7 +15,7 @@ const themeOut = (th) => ({
 });
 
 /** Common start: the catalog, or a refusal (no tokens API, tokens not editable). */
-function editableCatalog() {
+export function editableCatalog() {
   const c = catalog();
   if (!c) return { error: fail('Tokens API not available.') };
   const locked = tokensNotEditable();
@@ -23,11 +23,11 @@ function editableCatalog() {
   return { c };
 }
 
-function findTheme(c, themeId) {
+export function findTheme(c, themeId) {
   return c.getThemeById?.(themeId) ?? Array.from(c.themes ?? []).find((t) => t.id === themeId) ?? null;
 }
 
-const setById = (c, id) => c.getSetById?.(id) ?? Array.from(c.sets ?? []).find((s) => s.id === id) ?? null;
+export const setById = (c, id) => c.getSetById?.(id) ?? Array.from(c.sets ?? []).find((s) => s.id === id) ?? null;
 
 /**
  * FR-5.4: activating a theme turns off the other themes of its group, as Penpot's Tokens panel

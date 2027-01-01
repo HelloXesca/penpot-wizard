@@ -9,6 +9,7 @@ import { appendTurnContext } from '@/utils/turnContext';
 import { pageBlockFor } from '@/utils/pageSummary';
 import { UsageRecorder } from '@/utils/usageRecorder';
 import { builderRun } from '@/stores/dsToolHooks';
+import { withEnd } from '@/utils/streamEnd';
 
 /**
  * Consumes the agent stream and returns the accumulated text.
@@ -46,14 +47,6 @@ async function pageForSubAgent(agent, given = {}) {
   const page = given.page !== undefined ? given.page : await pageBlockFor(agent);
   if (abortSignal?.aborted) throw Object.assign(new Error('The turn was stopped'), { name: 'AbortError' });
   return { page, abortSignal };
-}
-
-/** The parts of a stream as they come; `onEnd` gets the reason the run ended with. */
-async function* withEnd(fullStream, onEnd) {
-  for await (const chunk of fullStream) {
-    if (chunk.type === 'finish') onEnd(chunk.finishReason);
-    yield chunk;
-  }
 }
 
 /** What a caller reads when an agent met its step limit, or ended without a word (SRS-25 AC-5). */

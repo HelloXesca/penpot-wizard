@@ -5,7 +5,7 @@
 // error on input it does not accept; switchVariant to an unknown value or position, or on a main or
 // plain instance, does nothing; library.components lists one component per variant set.
 import { API10_QUERY_TYPES as Q } from './queryTypes';
-import { brief, capList, connectedLibraries, fail, findShapeAnywhere, nameProblem, notApplied, ok, pp, shapeOnCurrentPage } from './common';
+import { brief, capList, connectedLibraries, errorText, fail, findShapeAnywhere, nameProblem, notApplied, ok, pp, shapeOnCurrentPage } from './common';
 import { runComposite } from './composite';
 import { placeInParent } from '../utils';
 import { forgetDetach, noteDetach } from './detached';
@@ -45,7 +45,7 @@ export function allComponents(lib) {
 }
 
 /** { comp, deleted } in the given library, or { error }. */
-function findComponent(componentId, libraryId) {
+export function findComponent(componentId, libraryId) {
   const lib = libraryById(libraryId);
   if (!lib) return { error: `Library ${libraryId} is not connected to this file.` };
   const live = allComponents(lib).find((c) => c.id === componentId);
@@ -79,7 +79,7 @@ function noteRefusal(annotation) {
   return length > MAX_NOTE ? fail(tooLongMessage(length), { noteLength: length, max: MAX_NOTE }) : null;
 }
 
-const fullName = (c) => (c.path ? `${c.path} / ${c.name}` : c.name);
+export const fullName = (c) => (c.path ? `${c.path} / ${c.name}` : c.name);
 
 /** SRS-26 FR-6.4: said when another component has this name. It never blocks or fails. */
 function sameName(comp) {
@@ -559,44 +559,50 @@ export async function handleCreateVariantSet(payload) {
     },
     run: async () => {
       let openedPage = null;
+      const from = pp().currentPage?.id;
       if (page && pp().currentPage?.id !== page.id) {
         await pp().openPage(page);
         if (pp().currentPage?.id !== page.id) throw new Error(`Penpot did not open page "${page.name}"`);
-        openedPage = { id: page.id, name: page.name };
+        openedPage = { id: page.id, name: page.name, from };
       }
-      const container = pp().createVariantFromComponents(mains.map((m) => m.main));
-      // S-4: null with no error and nothing changed on input Penpot does not accept
-      if (!container) throw new Error('Penpot did not combine the components (it returned nothing)');
-      const variants = container.variants ?? comps[0].variants;
-      if (!variants) throw new Error('Penpot did not create the variant set');
-      const want = properties.map((p) => p.name.trim());
-      while (variants.properties.length < want.length) variants.addProperty();
-      while (variants.properties.length > want.length) variants.removeProperty(variants.properties.length - 1);
-      want.forEach((n, i) => {
-        if (variants.properties[i] !== n) variants.renameProperty(i, n);
-      });
-      const members = Array.from(variants.variantComponents());
-      for (const id of componentIds) {
-        const vc = members.find((c) => c.id === id);
-        if (!vc) throw new Error(`Component ${id} is not in the new variant set`);
-        properties.forEach((p, i) => vc.setVariantProperty(i, String(p.values[id]).trim()));
+      // from here on a failure says which page it left open (SRS-37 FR-7.1)
+      try {
+        const container = pp().createVariantFromComponents(mains.map((m) => m.main));
+        // S-4: null with no error and nothing changed on input Penpot does not accept
+        if (!container) throw new Error('Penpot did not combine the components (it returned nothing)');
+        const variants = container.variants ?? comps[0].variants;
+        if (!variants) throw new Error('Penpot did not create the variant set');
+        const want = properties.map((p) => p.name.trim());
+        while (variants.properties.length < want.length) variants.addProperty();
+        while (variants.properties.length > want.length) variants.removeProperty(variants.properties.length - 1);
+        want.forEach((n, i) => {
+          if (variants.properties[i] !== n) variants.renameProperty(i, n);
+        });
+        const members = Array.from(variants.variantComponents());
+        for (const id of componentIds) {
+          const vc = members.find((c) => c.id === id);
+          if (!vc) throw new Error(`Component ${id} is not in the new variant set`);
+          properties.forEach((p, i) => vc.setVariantProperty(i, String(p.values[id]).trim()));
+        }
+        // read back
+        if (JSON.stringify(Array.from(variants.properties)) !== JSON.stringify(want)) {
+          throw new Error(`Penpot did not apply the property names (it has ${Array.from(variants.properties).join(', ')})`);
+        }
+        for (const c of Array.from(variants.variantComponents())) {
+          const exp = Object.fromEntries(properties.map((p) => [p.name.trim(), String(p.values[c.id] ?? '').trim()]));
+          if (!sameValues(c.variantProps, exp, want)) throw new Error(`Penpot did not apply the values of "${c.name}"`);
+        }
+        const out = variantSetOut(variants);
+        return ok(`Variant set with ${out.components.length} variants and properties ${want.join(', ')} created.${openedPage ? ` Opened page "${openedPage.name}" first.` : ''}`, {
+          variantSetId: variants.id,
+          containerId: container.id,
+          properties: out.properties.map((p) => ({ name: p, values: out.values[p] })),
+          components: out.components,
+          ...(openedPage ? { openedPage } : {}),
+        });
+      } catch (err) {
+        return fail(errorText(err), openedPage ? { openedPage } : {});
       }
-      // read back
-      if (JSON.stringify(Array.from(variants.properties)) !== JSON.stringify(want)) {
-        throw new Error(`Penpot did not apply the property names (it has ${Array.from(variants.properties).join(', ')})`);
-      }
-      for (const c of Array.from(variants.variantComponents())) {
-        const exp = Object.fromEntries(properties.map((p) => [p.name.trim(), String(p.values[c.id] ?? '').trim()]));
-        if (!sameValues(c.variantProps, exp, want)) throw new Error(`Penpot did not apply the values of "${c.name}"`);
-      }
-      const out = variantSetOut(variants);
-      return ok(`Variant set with ${out.components.length} variants and properties ${want.join(', ')} created.${openedPage ? ` Opened page "${openedPage.name}" first.` : ''}`, {
-        variantSetId: variants.id,
-        containerId: container.id,
-        properties: out.properties.map((p) => ({ name: p, values: out.values[p] })),
-        components: out.components,
-        ...(openedPage ? { openedPage } : {}),
-      });
     },
   });
 }

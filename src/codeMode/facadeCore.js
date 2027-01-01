@@ -67,10 +67,20 @@ export function parseToolArgs(tool, fn, args) {
     const detail = issues.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)).join('; ');
     throw apiError(`api.${fn}: invalid arguments (${detail})`, { fn, toolId: tool.id, issues });
   }
+  // SRS-10 FR-13.2: scripts cannot open pages
+  if (tool.id === 'create-page' && parsed.data.open) {
+    throw apiError(`api.${fn}: a script cannot open a page. Leave out open; to draw on the page, call the open-page tool outside the script.`, { fn, toolId: tool.id });
+  }
   return parsed.data;
 }
 
-export async function invokeTool(tool, fn, data) {
+/** Keeps in the run's ledger the page a call opened: the last one, and the page open before the first. */
+export const notePage = (ledger) => (payload) => {
+  const page = payload?.openedPage;
+  if (page) ledger.noteOpened?.(page);
+};
+
+export async function invokeTool(tool, fn, data, onPayload) {
   let response;
   try {
     response = await tool.function(data);
@@ -78,6 +88,7 @@ export async function invokeTool(tool, fn, data) {
     throw apiError(`api.${fn}: ${err instanceof Error ? err.message : String(err)}`, { fn, toolId: tool.id });
   }
 
+  onPayload?.(response?.payload);
   if (!response || response.success === false) {
     throw apiError(`api.${fn}: ${(response && response.message) || 'tool failed'}`, {
       fn,

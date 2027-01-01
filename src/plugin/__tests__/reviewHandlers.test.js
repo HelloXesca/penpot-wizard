@@ -2,6 +2,8 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { handleCheckLayout, handleRenderPreview, previewScale } from '../reviewHandlers.js'
 import { dispatchClientQuery } from '../dispatch.js'
 import { ClientQueryType } from '../../types/types.js'
+import { functionTools } from '../../assets/tools/functionTools.js'
+import { beautyTools } from '../../assets/tools/beautyTools.js'
 
 afterEach(() => { delete globalThis.penpot })
 
@@ -119,5 +121,22 @@ describe('SRS-15 FR-1.6: Penpot without waitForLayoutUpdate (before 2.18)', () =
     expect(r.message).toMatch(/whether the layout was finished is unknown/)
     expect(r.message).not.toMatch(/check again/i)
     expect(r.payload.layoutSettled).toBe('unknown')
+  })
+})
+
+// SRS-37 U-7, the spike: the page check gets the layers and never the request
+describe('SRS-37 FR-9: a screen with an asked part missing', () => {
+  it('AC-10: the layout check finds nothing and says that missing parts are not checked', async () => {
+    // the user asked for a title and a chart; only the title was drawn
+    globalThis.penpot = fakePenpot(page([view([label])]))
+    const r = await handleCheckLayout({ shapeId: 'view' })
+    expect(r.message).toMatch(/^No layout issues found in "View" \(2 shapes checked\)\. Missing parts are not checked\./)
+    expect(r.payload.counts).toEqual({ errors: 0, warnings: 0 })
+  })
+
+  it('neither check has an input that could carry what the user asked for', () => {
+    const keys = [...functionTools, ...beautyTools].filter((t) => ['check-layout', 'beauty-check'].includes(t.id))
+      .map((t) => [t.id, Object.keys(t.inputSchema.shape)])
+    expect(keys).toEqual([['check-layout', ['shapeId']], ['beauty-check', ['shapeId']]])
   })
 })

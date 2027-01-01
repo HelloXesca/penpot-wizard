@@ -4,6 +4,7 @@ import { createFakePenpot10 } from '../api10/testing/fakePenpot10.js'
 import { dispatchClientQuery } from '../dispatch.js'
 import { ClientQueryType as T } from '../../types/types.js'
 import { takeDsBaseline, resetDsBaseline, forgetDsReads, copiesOf } from '../dsReads.js'
+import { homeChoices, unitsOf } from '../../utils/dsHome.js'
 
 afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks() })
 
@@ -595,5 +596,27 @@ describe('SRS-25 H-7 READ_DS uses', () => {
     await s.read({ part: 'uses', start: true, workMs: 0 })
     await s.read({ part: 'release', by: 'uses' })
     expect((await dispatchClientQuery(T.READ_DS, { fromPanel: true, part: 'uses' })).success).toBe(false)
+  })
+})
+
+describe('SRS-37 AC-12: the list of Change home', () => {
+  it('offers the plain board and the page, and no component, copy or board inside a copy', async () => {
+    const s = setup()
+    const main = s.on(s.p1.id, 'board', 'Button')
+    s.inside(main, 'board', 'Inside')
+    const copy = s.component(main).instance()
+    copy.name = 'Button copy'
+    s.f.penpot.currentPage.root.appendChild(copy)
+    s.on(s.p1.id, 'board', 'Screen')
+    const { stored, pages } = await s.read({ part: 'home', workMs: 1000 })
+    const places = await s.read({ part: 'places', workMs: 1000 })
+    const labels = homeChoices(pages, unitsOf(places.items, places.tops)).map((c) => c.label)
+    expect(stored).toBe('')
+    expect(labels).toEqual([
+      'Default place: board COMPONENTS on page Design system',
+      'Page Page 1',
+      'Board Screen on page Page 1',
+      'Page Page 2',
+    ])
   })
 })
