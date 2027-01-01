@@ -2,15 +2,16 @@
 
 **Document ID:** SRS-34
 **Title:** Less waiting between the message and the finished screens
-**Version:** 0.16
+**Version:** 0.17
 **Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3). **Phase 6 is built, and on in develop** (below). **Phase 5, last repair round (2027-01-01):** the repair by code is built (FR-9.2 to FR-9.4, FR-9.6, FR-10.3; §10) and passes offline. It has no button and no tool. The comparison of pictures in Penpot is still open. **Third repair (2027-01-01):** code now makes only some kinds of fix (FR-9.2); AC-20's two thresholds are no longer met. **Part 6.3 is merged switched off:** no button and no tool, as only about a quarter of the findings with a fix on real trees are repaired, two marks of AC-20 are not met and one harm is left (§10).
 **Phase 1 (FR-2 to FR-4):** built. Unit and component tests, the model test of FR-4 and both builds pass. Measured in Penpot on 2026-12-31 (§10): AC-3, AC-5 and AC-8 pass. The greeting, the drawing rate, the formatting in blocks and the memo bring a clear gain (NFR-6). The page summary (FR-3) brings a gain for the Drawer and none that is clear for the Modifier; it is now sent to the Drawer only (D-15, taken by the agents, to confirm). Still open: the blind comparison of the pictures by the product owner (NFR-3) and a try with a real mouse wheel or trackpad. The new texts are drafts for the product owner (FR-2, FR-3)
-**Phase 2 (drawing helpers and smaller requests, FR-5 and FR-6):** built, measured and not kept on 2026-12-31, measured again on 2027-01-01 (part 6.8), and **on in develop since 1 January 2027 by the product owner's order** (part 6.16): scripts for ComponentBuilder, scripts for Modifier and the `ui` helpers of the Drawer and the web projects director. Each has one line in `src/utils/switches.js`; the known faults are SRS-37 §3, numbers 17, 18 and 31 (§10). The product owner decides each one again before a release to `main`
+**Phase 2 (drawing helpers and smaller requests, FR-5 and FR-6):** built, measured and not kept on 2026-12-31, measured again on 2027-01-01 (part 6.8), and **on in develop since 1 January 2027 by the product owner's order** (part 6.16): scripts for ComponentBuilder, scripts for Modifier and the `ui` helpers of the Drawer and the web projects director. Each has one line in `src/utils/switches.js`; the known faults are SRS-37 §3, numbers 17, 18 and 31 (§10). The product owner decides each one again before a release to `main`. **Spike 6.19 (1 January 2027, §10):** three smaller sets of helpers were tried, no gain was seen, and there is no proven way to make the helpers faster
 **Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Tried in Penpot on 2026-12-31: AC-13 passes and the gain is clear for the first search of a session (§10, NFR-6), so the phase is kept
 **Phase 3 (screens at the same time, FR-8):** built on 2026-12-31, repaired and tried in Penpot on 2027-01-01, merged switched off (part 6.4), and **on in develop since 1 January 2027 by the product owner's order (part 6.16), with the known faults listed in [the test guide](../../../docs/testing.md#before-a-release-to-main); the product owner decides again before a release to main**. The wrong "failed" in files with many layers is gone, and the free checks passed, except the one with another page opened, which did not count (§10). The runs with a model did not: on prompt B the screens were not clearly faster and cost 47% more (2 runs a side, §10). One more fault is to repair; its details are with the test notes until the product owner has looked at the pictures blind. The change of the script queue (no `Busy` after 5 s, FR-8.4) is on for all. Unit and component tests, the model test of FR-8, both builds and the parallel model pass (§9.3). The new texts (the tool's description, the block of the directors, the message and rules of a Drawer, the words in the chat) are drafts for the product owner. **Part 6.18:** each Drawer reviews in one round (FR-8.11); this version is not yet tried in Penpot
 **Phase 5, engine (FR-9, FR-10):** **Since 1 January 2027 the button Fix now is on in develop** by the product owner's order (part 6.16), with the known faults of SRS-37 §3, numbers 14 to 16; the tools `fix-findings` and `adjust` are still not built, and the owner decides again before a release to main. It was first built behind no button and no tool. The unit tests of AC-19, AC-20, AC-21 and AC-23, the model test on the real code with its mutants and both builds pass. **Tried in Penpot on 2026-12-31 and kept switched off (D-7):** writing, checking and undo work, but on 3 of 3 screens the repaired page looks worse although its score is better (§10). The tools and the prompts are not built; the texts of the button are drafts for the product owner
 **Phase 6 (fast edits, FR-11):** built, and **on in develop since 1 January 2027 by the product owner's order** (part 6.16): there is a row in Models, on at first, and FR-11.9 ("off at first") is set aside for develop only. The owner's check of the labels (AC-26) is still open, D-11 is provisional, and the product owner decides again before a release to main (`fastEdits` in `src/utils/switches.js`). Unit, component and turn tests, the model test with its mutants, the formal model and the production build pass (§9.3, §10). **Tried in Penpot on 2026-12-31** through the test build (§10): the normal state and the free checks pass; with a model, a good part of the messages still goes to the agent. AC-26 is not claimed. The new texts (the row in Models, the sentence in the chat, "Fast edit" over it) are drafts for the product owner
-**Changed in 0.16:** phase 2 measured again and on in develop (§4 FR-5 and FR-6, §7, §9.4, §10)
+**Changed in 0.17:** phase 2 measured again and on in develop (§4 FR-5 and FR-6, §7, §9.4, §10)
+**Changed in 0.16:** spike 6.19 on the drawing helpers (§9.2, §10)
 **Changed in 0.15:** one review round for the Drawers of build-screens (FR-8.11, AC-28, §9.2, §10)
 **Changed in 0.14:** spike 6.17 on several screens at once (§7, §9.2, §10)
 **Changed in 0.13:** spike 6.20 on fast edits (§5, §7, §9, §10)
@@ -745,6 +746,7 @@ Four Quint models: one of fast edits and the fix engine (phase 6, built and on i
 - **FR-8.4:** that every wait ends. The invariants say what never happens; they do not prove progress.
 - **FR-8.11 (one review round)** is not covered. It is a text for a model: nothing in code makes a Drawer follow it. A unit test checks the text (`screenBuild.test.js`), and the calls of the Drawers are counted in Penpot. The order of Drawers, scripts, Stop and results is unchanged, so `srs34_parallel_build` is unchanged.
 - **Spike 6.17 (§10) adds nothing to the models** and changed no code of the product, so no model was changed or run for it. What it measured (time, cost, how a Drawer reviews) is not modelled: a model checks the order of events, not how long they take or whether an agent follows a text. Its numbers come from logs and timed runs: evidence, not proof.
+- **Spike 6.19 (§10) adds nothing to the models** and changed no requirement and no code of the product, so no model was changed or run for it. Times, costs and whether an agent uses a helper are not modelled. Its numbers come from logs and timed runs: evidence, not proof.
 - **Spike 6.20 (§10) adds nothing to the models** and changes no code, so no model was changed or run for it. The limits of time and of shapes, the colours that are offered, and the kinds of harm that the plan and the check after writing count are not modelled. Its counts come from a script, tries and logs: evidence, not proof.
 - **FR-9.4, FR-10.5, FR-11.4:** the score, the goal and the certainty of an answer are one number or a yes or no in the model. Following 4 sequences and the time limits are not modelled. How well a decision model answers is measured in S-6.
 - **NFR-5:** covered by the models of SRS-3, SRS-6 and SRS-10, not here.
@@ -1108,18 +1110,59 @@ E2 misses its checklist in both builds.
 
 **Checked without a model, and passed:** positions, icons, shadows, one undo, rollback, the error texts, and both script engines alike. The helper for texts took 70 ms per text, because it waits until Penpot has measured the text. Spent on this phase: $0.79. **Not done, though the plan had it:** two more runs of B where the ranges overlapped, and a second try of the missed edit E2 in both builds; neither could change the outcome. **Not checked:** without a script engine; the request sizes from the network; a blind look at the pictures (the product owner's).
 
-**Phase 2 again, in Penpot (part 6.8, 1 January 2027, `gpt-6-luna`, Low).** Then on in develop by the product owner's order (part 6.16), whatever the marks said.
-
-- **Code mode for ComponentBuilder.** Five fixed components per set, 3 sets with scripts against 4 without. Median sum of a set 258.0 s and $0.0498 against 370.8 s and $0.0789: 30% faster and 37% cheaper. The slowest set with scripts took 315.3 s and the fastest without 321.0 s, so "clearly faster" is met only just. Checklists 15 of 15, and the user was back on their own page 15 of 15. The first round, on an earlier build, did not end with the user on their page; `create-page` stays a normal tool for that reason. The product owner's look at the pictures is open.
-- **Code mode for Modifier:** measured. Details wait until the pictures are compared.
-- **`ui` helpers, three smaller sets (only `ui.text` and `ui.icon`; also the nearest font weight; also no wait for a text without width):** all three dropped, as both runs of each were slower than the median without helpers (97.6 to 208.5 s against 90.6 s; median cost $0.0196 against $0.0121). The agent called no helper in the 6 runs, although the helpers were in its request. The set of four helpers, which is the one that is on, was slower and dearer on 31 December.
-- **Not measured:** the version that is on, together with the pages read in parts and the scripts without `await` of the joint repairs.
-
 **Faults found on the way that are older than this phase (open):**
 
 - A call without `await` in a script puts the raw shapes drawn after it at the bottom of the board, hidden.
 - The page check reports 0 errors on screens with missing charts, icons or buttons.
 - Weight 500 with "Source Sans Pro" fails and costs a script.
+
+**Spike 6.19 (1 January 2027): why the drawing helpers brought no gain.** Two parts: an analysis of the logs of the phase 2 runs above (free), then 10 runs of prompt A in Penpot with three smaller sets of helpers ($0.18).
+
+*The causes, from the phase 2 runs.* Six runs had the helpers on offer, and five of them used them.
+
+| Cause | What the logs show | Certainty |
+|---|---|---|
+| A text weight that the font does not have stops the script, which is then written again | Once in each of the 5 runs that used helpers, 11 to 29 s each time | Proven |
+| `ui.text` waits until Penpot has measured the text | 65 to 70 ms per text. All scripts together ran about 3 s longer in A and 12 s longer in B; the wait is part of that | Wait proven, its exact share not |
+| A call of `ui.text` is longer than a call of the agent's own short helper | About 110 to 120 characters against 60 to 80 | Proven |
+| `ui.icon` was never used, so icons were still written out as SVG | 0 calls in 6 runs | Proven; the reason is not known |
+| More reasoning. The largest block of extra time in A, a little under half | 7,207 tokens on average against 3,733 in A | Measured; the reason is not known |
+
+*The three sets that were tried,* each with one change more than the one before: **U1** only `ui.text` and `ui.icon`, with the icon names in the prompt; **U2** also the nearest weight the font has, instead of an error; **U3** also no wait for a text without a width.
+
+Prompt A, `gpt-6-luna`, level low, one build. Each set ran twice, between runs without helpers:
+
+| | Without helpers (4 runs) | U1 (2) | U2 (2) | U3 (2) |
+|---|---|---|---|---|
+| Total time (s) | 149.0, 69.2, 109.8, 71.4; median 90.6 | 143.3, 208.5 | 137.7, 153.5 | 97.6, 114.9 |
+| Cost (USD), median | 0.0120 | 0.0256 | 0.0209 | 0.0148 |
+| Calls of a helper | not offered | **0 and 0** | **0 and 0** | **0 and 0** |
+| Layout errors at the end | 0 | 0 | 0 | 0 |
+
+By the rule fixed before the runs (a set is dropped when both its runs are slower than the median without helpers) **all three are dropped**, and prompt B was not run.
+
+**Result: no gain seen. It is not proven that the helpers make a run slower.**
+
+- **No helper was called in the 6 runs**, although their description was in the request and they worked in a check without a model. So these runs measure a longer prompt, not the helpers. U2 and U3 were never put to the test by an agent.
+- **The times overlap:** 97.6 to 208.5 s with a set, 69.2 to 149.0 s without. Chance alone gives a difference this large about once in 15 times.
+- **Why no helper was called is not known.** Prompt A asks for icons drawn with `createShapeFromSvg`, which may explain `ui.icon` but not `ui.text`. On 31 December 5 of 6 runs did use helpers, with the same prompts A and B but a longer description with all four helpers.
+
+*Failed scripts.* 9 scripts failed in the 10 runs, all in lines that call Penpot directly: a weight the font does not have (2), `verticalAlign` "middle" (2), a colour with its opacity in the hex (1), broken SVG (1), a syntax error (1), `appendChild` on something that is not a board (1), a colour given as a weight (1). In both cases of the weight the script set the weight before the font. A change in `api.createText` would have prevented none of the 9.
+
+*Checked without a model.* `api.createText` takes "Inter" with the weights 400 and 500. It refuses "inter" in lower case. It rightly refuses "Inter" 450, but the message speaks of "Inter Tight": `pickFontVariant` takes Penpot's first partial match, not the exact name.
+
+**What follows.** The spike found no proven way to make the helpers faster, so the product owner decides about them. Two small faults of the font tools are proven and can be repaired under SRS-10 (FR-1.6, FR-6.3). The nearest weight is proven to work without a model, but not to save time.
+
+**Scripts for the Modifier:** the cause is in the test notes and comes here after the product owner has compared the pictures.
+
+**Limits.** One prompt, one model, one level, 2 runs for each set. The shares of time are worked out from the records, not measured directly. The runs of 31 December did not strictly alternate.
+
+**Phase 2 again, in Penpot (part 6.8, 1 January 2027, `gpt-6-luna`, Low).** Then on in develop by the product owner's order (part 6.16), whatever the marks said.
+
+- **Code mode for ComponentBuilder.** Five fixed components per set, 3 sets with scripts against 4 without. Median sum of a set 258.0 s and $0.0498 against 370.8 s and $0.0789: 30% faster and 37% cheaper. The slowest set with scripts took 315.3 s and the fastest without 321.0 s, so "clearly faster" is met only just. Checklists 15 of 15, and the user was back on their own page 15 of 15. The first round, on an earlier build, did not end with the user on their page; `create-page` stays a normal tool for that reason. The product owner's look at the pictures is open.
+- **Code mode for Modifier:** measured. Details wait until the pictures are compared.
+- **`ui` helpers:** the three smaller sets were dropped and no helper was called (spike 6.19, above). The set that is on has the four helpers and, from the second smaller set, the nearest font weight (FR-5.2), which is proven without a model and not shown to save time. Those four were slower and dearer on 31 December.
+- **Not measured:** the version that is on, together with the pages read in parts and the scripts without `await` of the joint repairs.
 
 **Phase 5: the button Fix now, on in develop (1 January 2027).** By the product owner's order (part 6.16) the button is built although the marks of AC-20 are not met; SRS-37 §3, numbers 14 to 16, are its known faults. It needed the repair of FR-9.3 for text styles first. The agent tools are not built. Tested on the fake Penpot only.
 

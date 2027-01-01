@@ -33,8 +33,8 @@ export const SWITCHES = Object.freeze({
   // Scripts for the Modifier (SRS-34 FR-6). Known faults: details wait until the pictures are compared.
   // SRS-37 faults: 18.
   scriptsModifier: true,
-  // Drawing helpers (SRS-34 FR-5). Known faults: requests with them were slower and dearer, and in the 6 last runs
-  // the agent called none of them.
+  // Drawing helpers (SRS-34 FR-5). Known faults: no gain seen. Requests with them were slower and dearer, and in the
+  // 6 last runs the agent called none of them (spike 6.19, SRS-34 §10).
   // SRS-37 faults: 17.
   drawingHelpers: true,
 });
