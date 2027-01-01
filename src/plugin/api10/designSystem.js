@@ -276,7 +276,8 @@ async function rewriteEntries(entries, { fill, stroke, check }, { next, wrote } 
     let touchedStrokes = false;
     const tokens = wrote ? { ...(shape.tokens ?? {}) } : null;
     const written = [];
-    const skip = (i, reason) => skipped.push({ shapeId, name: shape.name, property: i.property, ...(i.entry.color ? { color: i.entry.color } : {}), reason });
+    const of = ({ color, opacity }) => (color ? { color, opacity } : {});
+    const skip = (i, reason) => skipped.push({ shapeId, name: shape.name, property: i.property, ...of(i.entry), reason });
     for (const i of infos) {
       const paint = i.property === 'fill' ? fills?.[i.index] : i.property === 'stroke' ? strokes[i.index] : null;
       if (!paint) {
@@ -638,11 +639,16 @@ export async function handlePromoteToLibrary(payload, ctx) {
       let left = 0;
       try {
         // all colours in one pass: a shape is written once, so its tokens are asked for once
-        const byHex = new Map(plans.map((p) => [p.hex, p.color]));
+        // two colours can share a hex: each paint goes to the one with its opacity
+        const planFor = (hex, opacity) => {
+          const same = plans.filter((p) => p.hex === hex);
+          return same.find((p) => Math.abs((p.color.opacity ?? 1) - opacity) < 0.005) ?? same[0];
+        };
+        const colorFor = (e) => planFor(e.color, e.opacity).color;
         const linked = await rewriteEntries(link ? plans.flatMap((p) => p.entries) : [], {
-          fill: (f, e) => linkFill(f, byHex.get(e.color)),
-          stroke: (s, e) => linkStroke(s, byHex.get(e.color)),
-          check: (item, prop, e) => linkCheck(byHex.get(e.color))(item, prop),
+          fill: (f, e) => linkFill(f, colorFor(e)),
+          stroke: (s, e) => linkStroke(s, colorFor(e)),
+          check: (item, prop, e) => linkCheck(colorFor(e))(item, prop),
         }, {
           next: () => steps.next(),
           wrote: (shape, before, wrote) => { if (tokens.keep(shape, before, wrote)) waiting.push(shape.id); },
@@ -650,8 +656,8 @@ export async function handlePromoteToLibrary(payload, ctx) {
         left += linked.left;
         linked.changedShapeIds.forEach((id) => touched.add(id));
         const outColors = plans.map((p) => {
-          const skipped = linked.skipped.filter((s) => s.color === p.hex);
-          const shapes = new Set(linked.written.filter((w) => w.entry.color === p.hex).map((w) => w.shapeId));
+          const skipped = linked.skipped.filter((s) => s.color && planFor(s.color, s.opacity) === p);
+          const shapes = new Set(linked.written.filter((w) => planFor(w.entry.color, w.entry.opacity) === p).map((w) => w.shapeId));
           return { ...colorSummary(p.color), status: p.status, linkedShapes: shapes.size, ...(skipped.length ? { skipped } : {}) };
         });
         const outTypos = [];
@@ -684,10 +690,9 @@ export async function handlePromoteToLibrary(payload, ctx) {
             if (lost.length) damaged.push({ shapeId, lost });
           }
         }
-        const n = outColors.reduce((a, c) => a + c.linkedShapes, 0) + outTypos.reduce((a, t) => a + t.linkedTexts, 0);
         const unlinked = tokens.sentences();
         const message = [
-          `Promoted ${outColors.length} colour(s) and ${outTypos.length} typography(ies) to the library${link ? `; ${n} shape(s) now use them` : ''}.`,
+          `Promoted ${outColors.length} colour(s) and ${outTypos.length} typography(ies) to the library${link ? `; ${touched.size} shape(s) now use them` : ''}.`,
           left && `The user opened another page, so linking stopped with ${left} layer(s) to go. Open page "${page.name}" and call it again.`,
           opacitySentence(linked.skipped),
           damaged.length && `Another value was lost on ${damaged.length} shape(s) (${[...new Set(damaged.flatMap((d) => d.lost))].join(', ')}). Undo, or set it again.`,

@@ -91,7 +91,8 @@ export const toolsDesignSystem = [
     description: `Replaces a colour in a scope (default: open page). from, to: hex or library colour; a library
       target links the shapes. Hex to hex also changes gradient stops, a library colour does not. Over 50
       shapes saves a version.`,
-    inputSchema: z.object({ scope, from: colorRef, to: colorRef }),
+    // strict: a shapeIds beside scope would be dropped, and the whole page recoloured
+    inputSchema: z.strictObject({ scope, from: colorRef, to: colorRef }),
   }),
   pluginTool({
     id: 'create-design-system',

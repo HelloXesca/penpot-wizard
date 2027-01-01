@@ -136,6 +136,10 @@ fnNames.forEach(function (name) {
     if (args !== undefined) {
       try {
         assetIds(args, 0);
+      } catch (e) {
+        return reject(new TypeErrorCtor('api.' + name + ': invalid arguments (' + (e && e.message) + ')'));
+      }
+      try {
         json = stringify(args, emptyFields && args && args.propertiesToModify ? finite : undefined);
       } catch (e) {
         return reject(new TypeErrorCtor('api.' + name + ': arguments must be JSON-serialisable (' + (e && e.message) + ')'));

@@ -215,6 +215,9 @@ describe('SRS-10 FR-1.11: a misspelt or unset value is not a success', () => {
     'libraryColorId unset': [rect('{ libraryColorId: undefined }'), /libraryColorId is given and undefined/],
     'libraryColorId unset beside a colour': [rect('{ fillColor: "#111111", libraryColorId: undefined }'), /libraryColorId is given and undefined/],
     'typographyId unset': ['api.createText({ characters: "Hi", typographyId: undefined })', /typographyId is given and undefined/],
+    'override fill with a library id only': ['api.placeComponent({ componentId: "c", overrides: [{ layer: "bg", fills: [{ libraryColorId: "x" }] }] })', /needs fillColor/],
+    'override fill with a misspelt key': ['api.placeComponent({ componentId: "c", overrides: [{ layer: "bg", fills: [{ colorId: "x" }] }] })', /needs fillColor/],
+    'replace-color with shapeIds beside scope': ['api.replaceColor({ shapeIds: ["x"], from: { hex: "#111111" }, to: { hex: "#222222" } })', /shapeIds/],
     'typographyId unset in a change': ['api.modifyText({ shapeId: "x", propertiesToModify: { typographyId: undefined } })', /typographyId is given and undefined/],
   }
   for (const engine of ['plugin', 'quickjs']) {
@@ -222,6 +225,7 @@ describe('SRS-10 FR-1.11: a misspelt or unset value is not a success', () => {
       for (const [name, [call, message]] of Object.entries(CALLS)) {
         const r = await run(engine, `return await ${call};`)
         expect(r.error?.message, name).toMatch(message)
+        expect(r.error?.message, name).not.toMatch(/JSON-serialisable/)
       }
     })
 

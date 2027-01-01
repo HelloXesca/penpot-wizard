@@ -103,7 +103,8 @@ export const toolsComponents = [
         fills: z.array(z.object({
           fillColor: z.string().optional(),
           fillOpacity: z.number().min(0).max(1).optional(),
-        })).optional(),
+          // SRS-10 FR-1.11: an override takes a colour and no library id, so one without a colour would be empty
+        }).refine((f) => !!f.fillColor, { message: 'A fill of an override needs fillColor.' })).optional(),
         visible: z.boolean().optional(),
       })).max(50).optional(),
     }),

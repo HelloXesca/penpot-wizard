@@ -469,6 +469,23 @@ describe('SRS-10 FR-4.4: the opacity of a fill or stroke never changes silently'
   const promote = (payload) => runGated(Q.PROMOTE_TO_LIBRARY, payload,
     designSystemHandlers[Q.PROMOTE_TO_LIBRARY].run, designSystemHandlers[Q.PROMOTE_TO_LIBRARY].gate)
 
+  it.each([['the opaque one first', [1, 0.12]], ['the see-through one first', [0.12, 1]]])(
+    'promote-to-library with two colours of one hex links each paint to its opacity, %s', async (_, order) => {
+      const solid = rect({ fills: [{ fillColor: HEX }] })
+      const overlay = rect({ fills: [{ fillColor: HEX, fillOpacity: 0.12 }] })
+      const other = rect({ fills: [{ fillColor: HEX, fillOpacity: 0.5 }] })
+      const r = await promote({ colors: order.map((opacity) => ({ color: HEX, opacity, name: `C ${opacity}` })) })
+      expect(r.success, r.message).toBe(true)
+      const byName = Object.fromEntries(r.payload.colors.map((x) => [x.name, x]))
+      expect([byName['C 1'].linkedShapes, byName['C 0.12'].linkedShapes]).toEqual([1, 1])
+      expect(raw(solid).fills[0].fillColorRefId).toBe(byName['C 1'].id)
+      expect(raw(overlay).fills[0]).toMatchObject({ fillColorRefId: byName['C 0.12'].id, fillOpacity: 0.12 })
+      expect(raw(other).fills).toEqual([{ fillColor: HEX, fillOpacity: 0.5 }])
+      expect(r.payload.colors.flatMap((x) => x.skipped ?? []).map((s) => s.shapeId)).toEqual([other.id])
+      expect(r.payload.changedShapes).toBe(2)
+      expect(r.message).toContain('2 shape(s) now use them')
+    })
+
   it('promote-to-library gives way on many shapes and stops when another page is opened', async () => {
     let clock = 0
     vi.spyOn(Date, 'now').mockImplementation(() => (clock += 200))
