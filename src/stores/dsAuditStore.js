@@ -25,7 +25,9 @@ const INDEX_WAIT_MS = 1000;
 const MAX_ERRORS = 5000;
 const NAME_PARTS = ['components', 'colors', 'typographies'];
 
-const INITIAL = { status: 'none', report: null, old: false, progress: null, startedAt: 0, rest: false };
+const INITIAL = { status: 'none', report: null, old: false, progress: null, startedAt: 0, rest: false, library: null };
+// FR-4.1: the rules that need no layers of the other file
+const LIBRARY_RULES = ['H-3', 'H-4', 'H-5', 'H-6', 'H-8'];
 
 export const $dsAudit = atom(INITIAL);
 
@@ -341,6 +343,28 @@ export const checkAgain = runAudit;
 
 /** SRS-25 FR-4.3: reads only what the last report lacks; after a change it is a whole check. */
 export const checkRest = () => start(last && !$dsAudit.get().old && last.at === changes ? last : undefined);
+
+/** SRS-25 FR-4.1: what can be read of a connected library, kept beside the file's own report. */
+export async function checkLibrary({ id, name }) {
+  const file0 = generation;
+  const set = (more) => { if (file0 === generation) patch({ library: { id, name, ...more } }); };
+  set({ running: true });
+  try {
+    const got = await ask(ClientQueryType.READ_DS, { part: 'library', libraryId: id });
+    const ds = toDs({ home: { file: { id }, pages: [], stored: '' }, names: { parts: got.parts }, tokens: got.tokens, extras: got.extras, partialPlaces: true });
+    ds.libraryName = name;
+    // nothing of another file is changed from here: no button and no agent
+    const findings = runHealth(ds, { rules: LIBRARY_RULES }).map(({ action: _action, ...f }) => ({ ...f, ask: false }));
+    const short = got.truncated.length > 0 || NAME_PARTS.some((p) => !got.parts[p]?.items);
+    const read = {
+      names: short ? 'part' : true, tokens: got.tokens.sets ? true : 'failed', extras: true, errors: 'otherFile', uses: 'otherFile',
+      places: { done: 0, total: 0, layers: 0, other: true }, changed: false,
+    };
+    set({ report: buildReport({ ds, findings, read }), at: Date.now() });
+  } catch {
+    set({ failed: true });
+  }
+}
 
 /** The run ends after the message in flight, with a report of what was read. */
 export function stopAudit() {

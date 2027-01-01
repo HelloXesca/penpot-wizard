@@ -390,9 +390,9 @@ export async function handleApplyTokens(payload) {
   }
 }
 
-export function handleGetTokensSets() {
+export function handleGetTokensSets(library = penpot.library?.local) {
   try {
-    const tokensCatalog = penpot.library?.local?.tokens;
+    const tokensCatalog = library?.tokens;
     if (!tokensCatalog) {
       throw new Error('Tokens API not available.');
     }

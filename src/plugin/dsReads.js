@@ -353,15 +353,22 @@ function uses({ start, workMs = 12, limit = Infinity }) {
 }
 
 // what the audit needs beyond the names (FR-6.2): variant errors, the fields of the text styles, the libraries
+const extrasOf = (lib) => ({
+  variantErrors: allComponents(lib).filter((c) => c.variantError).map((c) => ({ id: c.id, error: c.variantError })),
+  typographies: Array.from(lib.typographies ?? [], (t) => ({
+    id: t.id, fontWeight: t.fontWeight, fontStyle: t.fontStyle, lineHeight: t.lineHeight, letterSpacing: t.letterSpacing, textTransform: t.textTransform,
+  })),
+});
 function extras() {
-  const lib = pp().library.local;
-  return {
-    variantErrors: allComponents(lib).filter((c) => c.variantError).map((c) => ({ id: c.id, error: c.variantError })),
-    typographies: Array.from(lib.typographies, (t) => ({
-      id: t.id, fontWeight: t.fontWeight, fontStyle: t.fontStyle, lineHeight: t.lineHeight, letterSpacing: t.letterSpacing, textTransform: t.textTransform,
-    })),
-    connected: connectedLibraries().map((l) => l.name),
-  };
+  const connected = connectedLibraries();
+  return { ...extrasOf(pp().library.local), connected: connected.map((l) => l.name), libraryIds: connected.map((l) => l.id) };
+}
+
+// FR-4.1: what can be read of a connected library (T-7); its layers and its errors cannot
+function library({ libraryId }) {
+  const lib = connectedLibraries().find((l) => l.id === libraryId);
+  if (!lib) return fail('The library is not connected.');
+  return ok('', { ...readLibraryParts(lib), extras: extrasOf(lib), tokens: handleGetTokensSets(lib).payload });
 }
 
 // FR-6.7: what the system was before the agent's first asset write. One read in one go, cheapest first, and no
@@ -419,7 +426,7 @@ function release({ by }) {
   return ok('', {});
 }
 
-const PARTS = { home, open, places, where, release, units, uses, copies: readCopies, lock: (p) => ok('', lockPart(p)), extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
+const PARTS = { home, open, places, where, release, units, uses, library, copies: readCopies, lock: (p) => ok('', lockPart(p)), extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
 
 // only the panel sends this: a missing file or component throws, and the gate answers with the error
 export const handleReadDs = (payload) => PARTS[payload.part](payload);

@@ -84,7 +84,7 @@ describe('SRS-25 FR-4.8 the report view', () => {
     show({ report: reportOf(READ, false, ds({ components: [] })) })
     expect(text()).toContain('No design system in this file yet.')
     expect(button('Ask the agent to design one')).toBeDefined()
-    show({ report: { ...reportOf(), empty: 'library-only', libraries: { used: ['Acme DS'], notConnected: [] } } })
+    show({ report: { ...reportOf(), empty: 'library-only', libraries: { used: ['Acme DS'], notConnected: [], checkable: [] } } })
     expect(text()).toContain('This file has no design system of its own. It uses Acme DS.')
     expect(text()).toContain('Open that file and check it there.')
     show({ report: reportOf() })
@@ -400,5 +400,21 @@ describe('SRS-25 FR-6.3 the buttons of the report', () => {
     await click(inside(group, 'Move all 2'))
     await click(inside(q('[data-testid="fix-preview"]'), 'Move all 2'))
     expect(assets.slice(-2).map((a) => a.path)).toEqual(['Acme / Misc', 'Acme / Old'])
+  })
+})
+
+describe('SRS-25 FR-4.1 Check of a connected library', () => {
+  it('only in the library-only state: one button per library, then the time and a report with no button on a finding', async () => {
+    const colours = ['a', 'b'].map((id) => ({ id, name: 'Blue', path: 'Brand', color: '#2563eb', opacity: 1 }))
+    const components = [1, 2, 3, 4, 5].map((n) => ({ id: `c${n}`, name: `C${n}`, path: 'Card' }))
+    const fake = createFakePenpot10({ connected: [{ id: 'acme', name: 'Acme DS', colors: colours, components, typographies: [] }] })
+    globalThis.penpot = fake.penpot
+    __setDsAuditTransport(async (type, payload) => structuredClone(await dispatchClientQuery(type, payload)))
+    await act(async () => { await runAudit() })
+    await click(button('Check Acme DS'))
+    expect(text()).toMatch(/Acme DS: checked at \d\d:\d\d\. Open that file to change it\./)
+    const group = q('[data-testid="beauty-group"], [data-testid="beauty-finding"]')
+    expect(group.textContent).toContain('Duplicate')
+    for (const name of ['Ask the agent', 'Ignore', 'Show']) expect(inside(group, name)).toBeUndefined()
   })
 })

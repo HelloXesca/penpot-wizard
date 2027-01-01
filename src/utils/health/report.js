@@ -33,6 +33,7 @@ const INDEX_WORDS = { indexing: WORDS.indexing, stale: WORDS.stale };
 /** Why a source was not read in full, or null. A source is `true`, or a reason of REASONS or of SRS-23. */
 function whySource(source, read) {
   if (source === 'places') {
+    if (read.places.other) return REASONS.otherFile;
     const { done, total, capped, failed, stopped } = read.places;
     if (failed) return REASONS.failed;
     if (capped) return REASONS.layers;
@@ -89,7 +90,8 @@ function hasItems(area, ds) {
     case 'assets': return assetCount(ds) > 0;
     case 'tokens': return viewedCount(ds) > 0;
     case 'pairs': return ds.coverage.pairs > 0;
-    case 'used': return assetCount(ds) > 0 || viewedCount(ds) > 0;
+    // which layers use a text style cannot be read, so text styles are not judged
+    case 'used': return ds.components.length + ds.colours.length > 0 || viewedCount(ds) > 0;
     case 'variants': return ds.components.some((c) => c.set || isInteractive(familyOf(c.path, c.name)));
     default: return ds.components.length > 0 || ds.errors.length > 0;
   }
@@ -148,7 +150,7 @@ export function buildReport({ ds, findings, ignored = {}, read, stopped = false 
   const bare = assetCount(ds) === 0 && tokenCount(ds.sets) === 0 && sources.names === true && sources.tokens === true;
   // FR-5.13: a component board that was not read would pass for a screen
   const { done, total, capped } = sources.places;
-  const allPlaces = done === total && !capped && !stopped;
+  const allPlaces = done === total && !capped && !stopped && !sources.places.other;
   return {
     mixed: relocationBuilt() && allPlaces && mixedFile(ds.home, ds.pages, ds.tops, ds.units),
     headline: missing.length ? 'partial' : 'complete',
@@ -159,7 +161,10 @@ export function buildReport({ ds, findings, ignored = {}, read, stopped = false 
     fixFirst: ordered.slice(0, FIX_FIRST).flat(),
     rest: AREAS.map((a) => ({ id: a.id, name: a.name, findings: rest.filter((f) => a.rules.includes(f.rule)) })).filter((a) => a.findings.length),
     empty: bare ? (ds.connected.length ? 'library-only' : 'no-system') : null,
-    libraries: { used: ds.connected, notConnected: (read.notConnected ?? []).map(cleanLine) },
+    libraries: {
+      used: ds.connected, notConnected: (read.notConnected ?? []).map(cleanLine),
+      checkable: ds.libraryIds.map((id, i) => ({ id, name: ds.connected[i] })),
+    },
     home: ds.homeKnown ? homeText(ds.home) : HOME_UNKNOWN,
   };
 }

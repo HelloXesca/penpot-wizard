@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { $dsHome, $dsHomeMarks, readHome } from '@/stores/dsHomeStore';
 import { homeText, HOME_TEXTS, isDefaultPlace } from '@/utils/dsHome';
-import { $dsAudit, checkAgain, checkRest, checkRevision, stopAudit } from '@/stores/dsAuditStore';
+import { $dsAudit, checkAgain, checkLibrary, checkRest, checkRevision, stopAudit } from '@/stores/dsAuditStore';
 import { askDraft } from '@/components/Chat/Footer/askHealth';
 import HomePicker from './HomePicker';
 import HealthReport from './HealthReport';
@@ -21,6 +21,24 @@ export const REREAD_MS = 1000;
 const refresh = () => readHome().then(() => readHome());
 
 const number = (n) => n.toLocaleString('en-US');
+const clock = (at) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+/** SRS-25 FR-4.1, FR-4.4: one button per connected library, and what the last one read. */
+function Libraries({ libraries, checked }) {
+  return (
+    <>
+      {libraries.map((l) => (
+        <button key={l.id} type="button" className={panel.textBtn} aria-disabled={!!checked?.running} onClick={() => { if (!checked?.running) checkLibrary(l); }}>Check {l.name}</button>
+      ))}
+      <div role="status">
+        {checked?.running && <p>Checking {checked.name}…</p>}
+        {checked?.failed && <p>Could not read {checked.name}.</p>}
+        {checked?.report && <p>{checked.name}: checked at {clock(checked.at)}. Open that file to change it.</p>}
+      </div>
+      {checked?.report && <HealthReport report={checked.report} mode="readonly" />}
+    </>
+  );
+}
 
 /** A button that goes away; a focus it had then goes to the button that stays. */
 function PassingButton({ next, onClick, children }) {
@@ -35,7 +53,7 @@ function PassingButton({ next, onClick, children }) {
 
 /** SRS-25 FR-4.8: the six states of the report. */
 function Audit() {
-  const { status, report, old, progress, rest } = useStore($dsAudit);
+  const { status, report, old, progress, rest, library } = useStore($dsAudit);
   // an edit made in another tab sends no signal
   useEffect(() => { checkRevision(); }, []);
   const action = (label, onClick) => <button type="button" className={panel.textBtn} onClick={onClick}>{label}</button>;
@@ -66,6 +84,7 @@ function Audit() {
             <>
               <p>This file has no design system of its own. It uses {report.libraries.used.join(', ')}.</p>
               <p>Open that file and check it there.</p>
+              <Libraries libraries={report.libraries.checkable} checked={library} />
             </>
           ) : (
             <>

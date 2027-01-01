@@ -8,7 +8,8 @@ import { MOVE_TEXTS } from '@/assets/moveTexts';
 import { $fix } from '@/stores/fixStore';
 import styles from './HealthReport.module.css';
 
-export default function HealthReport({ report, old }) {
+/** `mode` 'readonly': the report of another file, with no button on a finding. */
+export default function HealthReport({ report, old, mode }) {
   const { areas, libraries, fixFirst, rest, ignored, mixed } = report;
   // what a Show could not do, until the next click or the next report
   const [notice, setNotice] = useState(null);
@@ -34,8 +35,8 @@ export default function HealthReport({ report, old }) {
         {libraries.notConnected.length > 0 && (
           <p>{libraries.notConnected.map((name) => `Not checked: ${name} (not connected).`).join(' ')}</p>
         )}
-        {fixFirst.length > 0 && <Section title="Fix first" items={fixFirst} />}
-        {rest.map((a) => <Section key={a.id} title={a.name} items={a.findings} />)}
+        {fixFirst.length > 0 && <Section title="Fix first" items={fixFirst} mode={mode} />}
+        {rest.map((a) => <Section key={a.id} title={a.name} items={a.findings} mode={mode} />)}
         {ignored.length > 0 && (
           <Collapsible label={`Ignored (${ignored.length})`} hideLabel="Hide ignored">
             <Section title="Ignored" items={ignored} mode="ignored" />

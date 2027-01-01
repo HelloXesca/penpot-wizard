@@ -117,6 +117,7 @@ export const REASONS = Object.freeze({
   changed: 'the design changed during the check',
   components: (done, total) => `${count(done)} of ${count(total)} components were read`,
   layers: 'the limit of 20,000 layers was reached',
+  otherFile: 'cannot be read from this file',
   formula: (n) => some(n, 'value could not be worked out', 'values could not be worked out'),
   unmeasured: (n) => `${some(n, 'pair', 'pairs')} could not be measured`,
   pairs: 'the limit of 2,000 pairs was reached',

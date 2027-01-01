@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { runHealth } from '../rules.js'
 import { areaText, buildReport, fixOrder, headlineText, reportForAgent, unreadAreas, FIX_FIRST } from '../report.js'
 import { groupFindings, groupView } from '../../findingGroups.js'
-import { comp, colour, token, set, theme, ds, plainFive, PAGES } from './healthFixtures.js'
+import { comp, colour, style, token, set, theme, ds, plainFive, PAGES } from './healthFixtures.js'
 import { OUTSIDE_HOME } from '../../../assets/healthTexts.js'
 import { setRelocationBuilt } from '../../relocationSwitch.js'
 
@@ -297,5 +297,12 @@ describe('SRS-25 FR-4.3, FR-4.5 the area Use', () => {
 
   it('FR-4.4: a change after the places makes Use partial too', () => {
     expect(area(report({ uses }, { read: { changed: 'places' } }), 'use').why).toBe('the design changed during the check')
+  })
+})
+
+describe('SRS-25 AC-8 text styles and Use', () => {
+  it('a file with text styles only has nothing to check in Use: which layers use one cannot be read', () => {
+    const r = report({ components: [], typographies: [style('t', 'Text / Body')], uses: { components: [], colours: [], tokens: [] } })
+    expect(area(r, 'use').state).toBe('nothing')
   })
 })

@@ -9,7 +9,7 @@ import { WORDS } from '@/projectSearch/status'
 import { REASONS } from '@/assets/healthTexts'
 import {
   $dsAudit, runAudit, stopAudit, checkAgain, checkRest, currentOrRun, checkRevision, noteDesignSignal,
-  healthAfterTurn, __setDsAuditTransport, __setDsAuditIndex, resetDsAuditStoreForTests,
+  healthAfterTurn, checkLibrary, __setDsAuditTransport, __setDsAuditIndex, resetDsAuditStoreForTests,
 } from '../dsAuditStore'
 import { $healthTurn } from '../healthTurnStore'
 import { takeDsBaseline } from '@/plugin/dsReads'
@@ -920,5 +920,48 @@ describe('SRS-25 an area that may speak of another state keeps its findings', ()
     await runAudit()
     expect($dsAudit.get().report.findings.map((f) => f.rule)).not.toContain('H-6')
     expect(listed()).toEqual(['H-6', 'H-8'])
+  })
+})
+
+describe('SRS-25 FR-4.1 Check of a connected library', () => {
+  const acme = () => {
+    const colour = (id, name) => ({ id, name, path: 'Brand', color: '#2563eb', opacity: 1 })
+    const token = { id: 't', name: 'role', type: 'color', value: '{gone}' }
+    return {
+      id: 'acme', name: 'Acme DS', typographies: [], colors: [colour('a', 'Blue'), colour('b', 'Blue')],
+      components: [1, 2, 3, 4, 5].map((n) => ({ id: `c${n}`, name: `C${n}`, path: 'Card' })),
+      tokens: { sets: [{ id: 's', name: 'roles', active: true, tokens: [token] }], themes: [] },
+    }
+  }
+  const withLibrary = () => {
+    fake = createFakePenpot10({ connected: [acme()] })
+    globalThis.penpot = fake.penpot
+  }
+
+  it('AC-8: what can be read is checked, four areas are Partial with the reason, and nothing can be changed', async () => {
+    withLibrary()
+    await runAudit()
+    const own = $dsAudit.get().report
+    expect(own.empty).toBe('library-only')
+    expect(own.libraries.checkable).toEqual([{ id: 'acme', name: 'Acme DS' }])
+    await checkLibrary(own.libraries.checkable[0])
+    const { report, at, name } = $dsAudit.get().library
+    expect([name, typeof at, report.headline]).toEqual(['Acme DS', 'number', 'partial'])
+    expect(report.missing.map((m) => [m.area, m.why])).toEqual(['Place', 'Use', 'Documentation', 'File integrity'].map((a) => [a, REASONS.otherFile]))
+    expect(report.findings.map((f) => f.rule)).toEqual(expect.arrayContaining(['H-4', 'H-6']))
+    for (const f of report.findings) {
+      expect(f).toMatchObject({ ask: false, subject: { libraryId: 'acme', libraryName: 'Acme DS' } })
+      expect(f.action).toBeUndefined()
+    }
+    // the file's own report is as it was
+    expect($dsAudit.get().report).toBe(own)
+  })
+
+  it('a library that is gone says so, and another file drops the check', async () => {
+    withLibrary()
+    await checkLibrary({ id: 'nope', name: 'Gone' })
+    expect($dsAudit.get().library).toMatchObject({ failed: true })
+    noteDesignSignal({ type: M.FILE_CHANGE, payload: { event: 'filechange' } })
+    expect($dsAudit.get().library).toBeNull()
   })
 })

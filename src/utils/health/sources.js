@@ -40,6 +40,7 @@ export function toDs({ home, items = [], tops = [], names, tokens, extras, error
     themes: tokens?.themes ?? [],
     errors,
     connected: (extras?.connected ?? []).map(cleanLine),
+    libraryIds: extras?.libraryIds ?? [],
     // only of a read that saw every layer (H-7)
     uses, mixedTexts,
     coverage: {},

@@ -34,7 +34,7 @@ const labelOf = (asset) => (asset.path ? `${asset.path} / ${asset.name}` : asset
 const shown = (asset) => safeName(labelOf(asset));
 
 function subjectOf(ds, assetType, asset, extra = {}) {
-  return { assetType, id: asset.id, libraryId: ds.file.id, libraryName: THIS_FILE, name: asset.name, path: asset.path ?? '', ...extra };
+  return { assetType, id: asset.id, libraryId: ds.file.id, libraryName: ds.libraryName ?? THIS_FILE, name: asset.name, path: asset.path ?? '', ...extra };
 }
 const mainOf = (ds, c) => {
   const top = ds.tops.find((t) => t.id === c.top);
