@@ -127,7 +127,22 @@ An Opus orchestrator runs each part, as `CLAUDE.md` requires. The automated chec
 
 **At the limit, a spike instead of a guess.** Added on 31 December 2026 at the request of the product owner. When a part reaches its limit, the orchestrator adds a spike and a repair part to this plan and to the factory page, without asking (`CLAUDE.md`, "Repair limit"). This happens once per problem; after that the product owner decides. The first case is SRS-36 (parts 6.10 and 6.11). The spike comes before anything new is built.
 
-**A case that no SRS covers gets a new SRS.** Added on 1 January 2027 at the request of the product owner. The full rule is in `CLAUDE.md`, "A case that no SRS covers gets a new SRS". Any agent that finds such a case reports it with its steps, harm and evidence. The orchestrator has the SRS written and adds a part for it here and on the factory page, with a spike first if the cause is not known. The cases known on 1 January 2027 go into SRS-37; later ones get their own number.
+**Outside the scope or inside it.** Added on 1 January 2027 at the request of the product owner. These are two different things:
+
+- **No SRS says what must happen:** the case gets a new SRS, and then a part here and on the factory page, with a spike first if the cause is not known. The full rule is in `CLAUDE.md`, "A case that no SRS covers gets a new SRS". The cases known on 1 January 2027 go into SRS-37; later ones get their own number.
+- **An SRS covers it and the code breaks it:** no new SRS. It is repaired under its own SRS and part.
+
+**Every part that is off or left out starts a spike.** Added on 1 January 2027 at the request of the product owner, for the parts that are off today and for every later one, whatever the reason. The spike finds out why. Parts with the same cause share one. If it proves a solution, one repair part follows.
+
+| Off or left out | Its spike |
+|---|---|
+| 5.5 and 6.3, fixes by code | 6.12 |
+| 4.6 and 6.4, several screens at once | 6.17 |
+| 4.5, drawing helpers and scripts for the Modifier | 6.19 |
+| 5.6, fast edits | 6.20 |
+| 5.3, 5.4, 6.11 and 6.14, moving components | First step of 6.15: the two known faults are confirmed in Penpot with their cause. A part of its own only if the cause is another one |
+
+A part that is switched on in `develop` with known faults (6.16) keeps its spike until the faults are explained.
 
 ### Describe each finished part
 
@@ -214,6 +229,13 @@ Added on 1 January 2027 at the request of the product owner, right after 6.16. W
 - **Then it tries** the most promising ways in Penpot, smallest first, with at least three runs per side. The mark is set before the runs and includes the time to the first finished screen and the average wait, not only the total.
 - **Limit:** $1.50, inside the budget of the run.
 - **Result:** the causes with their share, what was tried, and a recommendation. A proven way becomes a repair part (6.18). If none is proven, the spike says so.
+
+### Spikes on drawing helpers and on fast edits (parts 6.19 and 6.20)
+
+Added on 1 January 2027 by the rule in section 4. Each starts with the data we have and costs at most $1.
+
+- **6.19, drawing helpers and scripts for the Modifier:** why did the helpers make scripts longer and slower, and why does the Modifier skip places and stop early? If the measurements of 4.5 and 6.8 already prove a cause, it is written down and the spike is closed.
+- **6.20, fast edits:** they work, so the questions are: why too slow above about 400 shapes, why is "much bigger" only 13 to 14 px, why did 5 of 12 tries go to the agent, and which model should be the default. The 50 test sentences become a short table that the product owner can check in a few minutes.
 
 ### Spike and repair of fixes by code, SRS-34 phase 5 (parts 6.12 and 6.13)
 
