@@ -72,6 +72,7 @@
 //     "Created" = ledger IDs plus ledger.inner (api10/ownShapes.js).
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
+import { keepUndoOpen } from '../undoKeep';
 import { removeOwn, insideOf, foreignIn, stillThere, LEFT } from '../api10/ownShapes';
 import { noteScriptWrite, noteScriptCreated } from '../api10/touched';
 import { beginRun, endRun, noteRunWrite } from '../textFit';
@@ -115,6 +116,8 @@ export const INFLIGHT_GRACE_MS = 2000;
 export const AFTER_LAYOUT_WAIT_MS = 3000;
 
 const MAX_REPORTED_IDS = 1000;
+// the waits for calls in flight and for the layout after the script's own time
+const KEEP_EXTRA_MS = 30000;
 const MAX_CHECKED_COMPONENTS = 20;
 const MAX_STACK_CHARS = 4000;
 const PREVIEW_BYTES = 1024;
@@ -588,11 +591,13 @@ export function createScriptRunner(deps = {}) {
       // 4. undo block
       let blockId;
       let undoBegun = false;
+      let release;
       try {
         const history = penpot.history;
         if (history && typeof history.undoBlockBegin === 'function') {
           blockId = history.undoBlockBegin();
           undoBegun = true;
+          release = keepUndoOpen(history, limits.timeoutMs + KEEP_EXTRA_MS);
           enterOuterUndo(); // SRS-10 FR-1.3: api.* calls inside the run do not open their own block
         }
       } catch (err) {
@@ -671,6 +676,7 @@ export function createScriptRunner(deps = {}) {
         }
         if (undoBegun) {
           leaveOuterUndo();
+          release?.();
           try {
             penpot.history.undoBlockFinish(blockId);
             grouped = true;

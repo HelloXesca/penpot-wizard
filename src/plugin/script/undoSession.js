@@ -14,6 +14,7 @@
 // comments or strings.
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
+import { keepUndoOpen } from '../undoKeep';
 import { madeBy, removeOwn, wrappersOf, stillThere, LEFT } from '../api10/ownShapes';
 
 const DEFAULT_WATCHDOG_MS = 90000;
@@ -47,6 +48,7 @@ function closeSession(runId) {
   if (!s) return false;
   sessions.delete(runId);
   cancel(s.timer);
+  s.release?.();
   leaveOuterUndo();
   try {
     deps.getPenpot().history.undoBlockFinish(s.blockId);
@@ -75,6 +77,7 @@ export function beginSession({ runId, watchdogMs } = {}) {
     // orphaned block (the UI died or never sent SCRIPT_END): close it, once
     if (sessions.get(runId) === session) closeSession(runId);
   }, ms);
+  session.release = keepUndoOpen(deps.getPenpot().history, ms);
   sessions.set(runId, session);
   enterOuterUndo(); // SRS-10 FR-1.3: tools called by the run do not open their own block
   return { undoGrouped: true };

@@ -9,6 +9,7 @@ import {
 import { dispatchClientQuery } from './dispatch';
 import { hardenRealm } from './script/hardening';
 import { getCaps } from './script/caps';
+import { configureUndoKeep } from './undoKeep';
 import { configureScriptRunner, handleScriptRun, handleScriptAbort } from './script/scriptRunner';
 import { configureUndoSession, beginSession, endSession, hasSession, openSessionCount, noteMade } from './script/undoSession';
 import { configurePlanWrite } from './planWrite';
@@ -45,6 +46,7 @@ hardenRealm(privateRefs);
 // Caps are probed with the private refs (the globals are gone now). SCRIPT_RUN is only
 // reachable through onMessage below, registered after hardening (G_GATE).
 const scriptCaps = getCaps(privateRefs);
+configureUndoKeep({ refs: privateRefs });
 configureScriptRunner({
   refs: privateRefs,
   caps: scriptCaps,
