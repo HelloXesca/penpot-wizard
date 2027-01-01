@@ -3,7 +3,9 @@
 //   { id, x?, y?, w?, h?, fs?, fw?, r?, fill?, gap?: [row, column], pad?: [top, right, bottom, left] }
 import { lintDesign } from '../plugin/beautyLint';
 import { analyzeLayout } from '../plugin/layoutCheck';
-import { applyWrites, better, indexTree, regionsOf, scoreRegion, sumScores } from './fixCopy';
+import { anchorsOf, applyWrites, better, contentBox, indexTree, painted, regionsOf, scoreRegion, sumScores, surfaceAmong } from './fixCopy';
+import { alike, damageOf, guardOf, spreadsLefts } from './fixGuard';
+import { TOLERANCES } from '../plugin/beautyRules/shared';
 
 export const FIX_ACTIONS = ['move', 'align', 'inset', 'margin', 'resize', 'height', 'separate', 'spacing', 'padding', 'gap', 'radius', 'font-size', 'colour'];
 const MOVE_ACTIONS = new Set(['move', 'align', 'inset', 'margin', 'separate', 'spacing']);
@@ -46,6 +48,114 @@ function paddingSides(finding) {
   if (rule === 'B-1') return fix.dx !== undefined ? ['left', 'right'] : fix.dy !== undefined ? ['top', 'bottom'] : [];
   return rule === 'Q-1' ? ['left', 'right'] : [];
 }
+
+const GEOMETRY = ['x', 'y', 'w', 'h'];
+const SHARE = { a: 0, b: 1, centre: 0.5, stretch: 0 };
+
+/** The same change of one axis for a shape as the anchor says, from the change of what it lies on. */
+function followed(kid, surface, d, only) {
+  const held = anchorsOf(kid, surface, { only });
+  const along = (axis, shift, grow) => {
+    const kind = held[axis];
+    return [shift + SHARE[kind] * grow, kind === 'stretch' ? grow : 0];
+  };
+  const [dx, dw] = along('x', d.dx, d.dw);
+  let [dy, dh] = along('y', d.dy, d.dh);
+  // the only label of a control ends in its middle when the control changes height, however far off it was
+  if (only && d.dh && surface.height <= TOLERANCES.q12.controlHeight) {
+    const box = contentBox(kid);
+    dy = d.dy + d.dh / 2 - ((box.y0 + box.y1) / 2 - surface.y - surface.height / 2);
+  }
+  return { dx, dy, dw, dh };
+}
+
+/**
+ * Writes for what lies on the shapes a fix moves or resizes, into `byId`: later siblings on them, and what is in a
+ * resized board without a layout. Each holds to its side, or to the middle, of what it lies on.
+ */
+function carry(idx, byId) {
+  const own = new Set(byId.keys());
+  const add = (node, key, value) => {
+    if (!byId.has(node.id)) byId.set(node.id, { id: node.id });
+    byId.get(node.id)[key] = round(value);
+  };
+  // `holder`: the resized board, which takes its children along by itself
+  const spread = (kids, moved, holder) => {
+    for (const kid of kids) {
+      if (kid.hidden || own.has(kid.id) || moved.has(kid.id)) continue;
+      const on = surfaceAmong(kids, kid)?.id ?? holder?.node.id;
+      if (!moved.has(on)) continue;
+      const only = kid.type === 'text' && kids.filter((k) => k !== idx.get(on).node && !k.hidden && (surfaceAmong(kids, k)?.id ?? holder?.node.id) === on).length === 1;
+      const d = followed(kid, idx.get(on).node, moved.get(on), only);
+      moved.set(kid.id, d);
+      const by = holder ? moved.get(holder.node.id) : { dx: 0, dy: 0 };
+      if (d.dx !== by.dx || d.dy !== by.dy) {
+        add(kid, 'x', kid.x + d.dx);
+        add(kid, 'y', kid.y + d.dy);
+      }
+      if (d.dw) add(kid, 'w', kid.width + d.dw);
+      if (d.dh) add(kid, 'h', kid.height + d.dh);
+      into(kid, d);
+    }
+  };
+  const into = (node, d) => {
+    if (node.type === 'board' && !node.layout && (d.dw || d.dh)) spread(node.children, new Map([[node.id, d]]), { node });
+  };
+  for (const id of own) {
+    const write = byId.get(id);
+    if (!GEOMETRY.some((k) => write[k] !== undefined)) continue;
+    const { node, parent } = idx.get(id);
+    const d = { dx: (write.x ?? node.x) - node.x, dy: (write.y ?? node.y) - node.y, dw: (write.w ?? node.width) - node.width, dh: (write.h ?? node.height) - node.height };
+    // a shape that covers its parent is its background: what is on it is on the parent
+    if (parent && !parent.layout && painted(node) && node.width * node.height < 0.9 * parent.width * parent.height) {
+      spread(parent.children, new Map([[id, d]]));
+    }
+    into(node, d);
+  }
+}
+
+/** Siblings alike in a row get a new size together: tabs, buttons side by side. */
+const rowOf = (node, parent) => (parent?.children ?? []).filter((k) => k !== node && !k.hidden && alike(k, node) && Math.abs(k.y - node.y) <= 0.5);
+
+/** A text's siblings of its font size, box and line: their font size is changed together or not at all. */
+const alikeTexts = (node, parent) => (node.type === 'text' ? (parent?.children ?? []).filter((k) => k !== node && !k.hidden && alike(k, node)) : []);
+
+const SIZES = { w: ['width', 'x', 'dx'], h: ['height', 'y', 'dy'] };
+
+/**
+ * What a finding resizes grows away from the side it holds to on what it lies on: a button at the foot of a card grows
+ * upwards, one in the middle both ways. On the screen itself only what sits at the foot or the right edge does.
+ */
+function growAway(idx, byId) {
+  for (const write of byId.values()) {
+    if (write.w === undefined && write.h === undefined) continue;
+    const { node, parent } = idx.get(write.id);
+    if (!parent || parent.isPage || parent.layout) continue;
+    const surface = surfaceAmong(parent.children, node) ?? parent;
+    const root = surface === parent && idx.get(parent.id).parent?.isPage;
+    const held = anchorsOf(node, surface, { loose: !root });
+    for (const [size, [dim, at]] of Object.entries(SIZES)) {
+      if (write[size] === undefined || write[at] !== undefined) continue;
+      const grow = write[size] - node[dim];
+      const kind = held[at];
+      const far = kind === 'b' && (!root || surface[dim] - (node[at] - surface[at]) - node[dim] <= 32);
+      const share = far ? 1 : kind === 'centre' && !root ? 0.5 : 0;
+      if (share && grow) write[at] = round(node[at] - share * grow);
+    }
+  }
+}
+
+/**
+ * FR-9.2: the kinds of fix code makes, as `rule action`. A kind is in only if it did no harm on the random screens and
+ * the trees read from Penpot, and was seen to repair something there (SRS-34 §10). All other findings stay for the
+ * agent (`not-by-code`): among them paddings, corner radii, colours, moving overlaps apart, and Q-9 sizes of buttons.
+ */
+export const ALLOWED_KINDS = new Set([
+  'B-1 move', 'B-2 align', 'B-5 font-size', 'B-11 font-size', 'B-11 move', 'Q-1 margin', 'Q-2 inset', 'Q-4 spacing',
+  'Q-6 resize', 'Q-9 font-size',
+]);
+const kindOf = (finding) => `${finding.rule} ${finding.fix?.action}`;
+const isFix = (finding) => FIX_ACTIONS.includes(finding.fix?.action);
 
 /** The writes that carry out a finding's fix (FR-9.2), or why none is made. */
 export function writesOfFinding(finding, idx) {
@@ -90,7 +200,10 @@ export function writesOfFinding(finding, idx) {
     const value = fix.value;
     if (value === undefined || value === null) return { why: 'no-value' };
     if (action === 'radius') write(fix.shapeId).r = value;
-    else if (action === 'font-size') write(fix.shapeId).fs = value;
+    else if (action === 'font-size') {
+      write(fix.shapeId).fs = value;
+      for (const k of alikeTexts(node, idx.get(fix.shapeId).parent)) write(k.id).fs = value;
+    }
     else if (action === 'colour') write(fix.shapeId).fill = value;
     else {
       if (!node.layout) return { why: 'no-value' };
@@ -105,8 +218,26 @@ export function writesOfFinding(finding, idx) {
       }
     }
   }
-  const writes = [...byId.values()].map((w) => changedWrite(idx.get(w.id).node, w)).filter(Boolean);
-  return writes.length ? { writes } : { why: 'no-change' };
+  // a new size is given to the ones alike beside it too
+  for (const w of [...byId.values()]) {
+    if (w.w === undefined && w.h === undefined) continue;
+    const { node, parent } = idx.get(w.id);
+    for (const k of rowOf(node, parent)) {
+      if (byId.has(k.id) || placedByLayout(k, parent)) continue;
+      if (w.w !== undefined) write(k.id).w = w.w;
+      if (w.h !== undefined) write(k.id).h = w.h;
+    }
+  }
+  growAway(idx, byId);
+  const targets = [...byId.keys()];
+  carry(idx, byId);
+  // under a written shape a value that stays is written too: writing the parent moves it
+  const under = (id) => {
+    for (let p = idx.get(id).parent; p; p = idx.get(p.id).parent) if (byId.has(p.id)) return true;
+    return false;
+  };
+  const writes = [...byId.values()].map((w) => (under(w.id) ? w : changedWrite(idx.get(w.id).node, w))).filter(Boolean);
+  return writes.length ? { writes, targets } : { why: 'no-change' };
 }
 
 /**
@@ -129,6 +260,8 @@ export function protectedWhy(write, idx, locked = new Set()) {
     if (paint?.kind !== 'solid' || paint.refId) return 'protected';
   }
   if (node.mixed && (write.fs !== undefined || write.fw !== undefined || write.fill !== undefined)) return 'protected';
+  // a position inside a group is not written yet (planWrite.js)
+  if ((write.x !== undefined || write.y !== undefined) && hit.parent?.type === 'group') return 'in-group';
   return null;
 }
 
@@ -220,17 +353,18 @@ const orderedFindings = (state) =>
       b.finding.excess - a.finding.excess || a.i - b.i)
     .map((x) => x.finding);
 
-function candidates(state, locked) {
+function candidates(state, locked, kinds) {
   const idx = indexTree(state.tree);
   const seen = new Set();
   const out = [];
   for (const finding of orderedFindings(state)) {
-    const { writes } = writesOfFinding(finding, idx);
+    if (!kinds.has(kindOf(finding))) continue;
+    const { writes, targets } = writesOfFinding(finding, idx);
     if (!writes || writes.some((w) => protectedWhy(w, idx, locked))) continue;
     const identity = JSON.stringify(writes);
     if (seen.has(identity)) continue;
     seen.add(identity);
-    out.push({ finding, writes, identity });
+    out.push({ finding, writes, targets, identity });
   }
   return out;
 }
@@ -244,14 +378,15 @@ const byScore = (a, b) => (better(a.score, b.score) ? -1 : better(b.score, a.sco
  */
 export function planFixes(tree, {
   lintOptions, skipKeys = new Set(), locked = new Set(), maxSteps = 20, width = 4, budgetMs = 300,
-  branch = 2, tries = 6, now = () => performance.now(), lint = lintDesign, layout = analyzeLayout,
+  branch = 2, tries = 6, now = () => performance.now(), lint = lintDesign, layout = analyzeLayout, kinds = ALLOWED_KINDS,
 } = {}) {
   const started = now();
   let lints = 0;
   let tried = 0;
   const opts = { lintOptions, skipKeys, lint: (...a) => { lints += 1; return lint(...a); }, layout };
   const regions = regionsOf(tree).map((r) => scoreRegion(tree, r.id, opts));
-  const root = { tree, regions, score: sumScores(regions), steps: [], applied: [], count: 0, dead: new Set(), unmodelled: new Set() };
+  const root = { tree, regions, score: sumScores(regions), steps: [], applied: [], count: 0, dead: new Set(), unmodelled: new Set(), harm: new Set(), targets: new Set() };
+  const guard = guardOf(tree);
   let beam = [root];
   let best = root;
   let w = width;
@@ -270,7 +405,7 @@ export function planFixes(tree, {
       let here = 0;
       const idx = indexTree(state.tree);
       const made = state.steps.flatMap((s) => s.writes);
-      for (const c of candidates(state, locked)) {
+      for (const c of candidates(state, locked, kinds)) {
         if (state.dead.has(c.identity) || groupAndInside(idx, [...made, ...c.writes])) continue;
         if (now() - started >= budgetMs) {
           cut = 'time';
@@ -279,8 +414,11 @@ export function planFixes(tree, {
         tried += 1;
         here += 1;
         const next = applyWrites(state.tree, c.writes);
+        const targets = new Set([...state.targets, ...c.targets]);
         let child = null;
         if (next.unmodelled) state.unmodelled.add(c.identity);
+        // FR-9.4: a veto, not a score: an error fixed could otherwise pay for it
+        else if (damageOf(tree, next, { guard, targets }).length || (c.finding.fix.action === 'margin' && spreadsLefts(state.tree, next, c.writes))) state.harm.add(c.identity);
         else {
           const changed = new Map(affectedRegions(state.regions, c.writes).map((r) => [r.id, scoreRegion(next, r.id, opts)]));
           const scored = state.regions.map((r) => changed.get(r.id) ?? r);
@@ -290,7 +428,7 @@ export function planFixes(tree, {
             child = {
               tree: next, regions: scored, score, applied, count: state.count + c.writes.length,
               steps: [...state.steps, { key: c.finding.key, rule: c.finding.rule, action: c.finding.fix.action, writes: c.writes, score }],
-              dead: state.dead, unmodelled: state.unmodelled,
+              dead: state.dead, unmodelled: state.unmodelled, harm: state.harm, targets,
             };
           }
         }
@@ -312,6 +450,7 @@ export function planFixes(tree, {
       // the same objects: `best` may be one of them
       c.dead = new Set(c.dead);
       c.unmodelled = new Set(c.unmodelled);
+      c.harm = new Set(c.harm);
     }
     if (cut === 'time') break;
     // fewer sequences when the clock is short (D-5.5-4)
@@ -324,11 +463,14 @@ export function planFixes(tree, {
   const writes = mergedWrites(tree, best.tree, best.steps.flatMap((s) => s.writes));
   const idx = indexTree(best.tree);
   const whyOf = (finding) => {
+    if (isFix(finding) && !kinds.has(kindOf(finding))) return 'not-by-code';
     const made = writesOfFinding(finding, idx);
     if (!made.writes) return made.why === 'no-change' ? 'no-help' : made.why;
-    if (made.writes.some((x) => protectedWhy(x, idx, locked))) return 'protected';
+    const kept = made.writes.map((x) => protectedWhy(x, idx, locked)).filter(Boolean);
+    if (kept.length) return kept.includes('protected') ? 'protected' : kept[0];
     const identity = JSON.stringify(made.writes);
     if (best.unmodelled.has(identity)) return 'layout-unknown';
+    if (best.harm.has(identity)) return 'harm';
     return best.dead.has(identity) ? 'no-help' : 'not-tried';
   };
   const brief = ({ key, rule, level, message }) => ({ key, rule, level, message });
@@ -338,6 +480,7 @@ export function planFixes(tree, {
     ...expectsOf(tree, writes),
     base: root.score,
     score: best.score,
+    targets: [...best.targets],
     found: regions.flatMap((r) => r.findings).map(brief),
     issues: regions.flatMap((r) => r.issues),
     left: orderedFindings(best).map((f) => ({ ...brief(f), why: whyOf(f) })),

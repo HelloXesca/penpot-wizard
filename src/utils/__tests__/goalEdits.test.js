@@ -145,7 +145,7 @@ describe('SRS-34 AC-23 the goals', () => {
     expect(text).toContain('16 to 24')
     expect(text).toContain('30 alike')
     expect(text).not.toContain(name)
-    for (const why of ['in-layout', 'protected', 'not-better', 'changed', 'nothing-fits']) {
+    for (const why of ['in-layout', 'protected', 'not-better', 'harm', 'in-group', 'changed', 'nothing-fits']) {
       const said = goalResultText({ status: 'unchanged', why, goal: 'bigger', amount: 'a-lot', name: name.repeat(9), container: name.repeat(9) })
       expect(said.length).toBeLessThanOrEqual(500)
       expect(said.startsWith('Nothing')).toBe(true)
@@ -155,7 +155,7 @@ describe('SRS-34 AC-23 the goals', () => {
 
 describe('SRS-34 AC-23 shapes alike and several shapes', () => {
   const twins = (gapB) => {
-    const card = (id, y, gap) => board(id, 20, y, 200, 100, [rect(`${id}a`, 30, y + 10, 100, 20), rect(`${id}b`, 30, y + 30 + gap, 100, 20)], flex({ rowGap: gap }))
+    const card = (id, y, gap) => board(id, 20, y, 200, 100, [rect(`${id}a`, 30, y + 10, 100, 20), rect(`${id}b`, 30, y + 30 + gap, 100, 20)], flex({ rowGap: gap, paddingTop: 10, paddingLeft: 10 }))
     const holder = (id, y, gap) => board(`w${id}`, 20, y, 200, 100, [card(id, y, gap)])
     return scr([holder('k1', 20, 12), holder('k2', 140, gapB), board('k3', 20, 300, 200, 200, [rect('m', 30, 310, 100, 20)], flex({ rowGap: 24 })), board('k4', 20, 520, 200, 200, [rect('n', 30, 530, 100, 20)], flex({ rowGap: 16 }))])
   }
@@ -219,7 +219,7 @@ describe('SRS-34 AC-23 several shapes: time, twins and groups', () => {
   })
 
   it('SRS-34 AC-23: a shape already changed or asked for is not a twin', () => {
-    const card = (id, y) => board(`w${id}`, 20, y, 200, 100, [board(id, 20, y, 200, 100, [rect(`${id}a`, 30, y + 10, 100, 20), rect(`${id}b`, 30, y + 38, 100, 20)], flex({ rowGap: 8, paddingTop: 100, paddingRight: 100, paddingBottom: 100, paddingLeft: 100 }))])
+    const card = (id, y) => board(`w${id}`, 20, y, 200, 100, [board(id, 20, y, 200, 100, [rect(`${id}a`, 30, y + 10, 100, 20), rect(`${id}b`, 30, y + 38, 100, 20)], flex({ rowGap: 8, paddingTop: 10, paddingRight: 10, paddingBottom: 10, paddingLeft: 10 }))])
     const tree = scr([card('c1', 20), card('c2', 140), card('c3', 260),
       board('k', 20, 400, 200, 200, [rect('m', 30, 410, 100, 20)], flex({ rowGap: 12 })), board('l', 20, 620, 100, 100, [rect('o', 30, 630, 50, 20)], flex({ rowGap: 18 }))])
     const got = pick(tree, { shapeIds: ['c1', 'c2'], goal: 'more-space', alike: true })
@@ -263,5 +263,13 @@ describe('SRS-34 FR-11.3 a named edge', () => {
     expect(new Set(left.map((e) => e.label))).toEqual(new Set(['left']))
     const picked = pick(tree, { shapeIds: ['box', 'box2', 'box3'], goal: 'line-up', line: 'left' })
     expect(picked.status === 'ok' ? picked.edit.label : 'none').toBe('left')
+  })
+})
+
+describe('SRS-34 FR-10.3 no edit harms a shape on its surface', () => {
+  it('SRS-34 FR-10.3: a text is not made so wide that it reaches its card edge', () => {
+    const sized = (x, w) => scr([rect('card', 40, 100, 300, 120), text('t', x, 130, w, 20, { fontSize: 16, textBounds: { x, y: 130, width: w, height: 20 } }), text('ink', 40, 400, 100, 30, { fontSize: 24 })])
+    expect(pick(sized(60, 100), { shapeIds: ['t'], goal: 'bigger' }).status).toBe('ok')
+    expect(pick(sized(60, 250), { shapeIds: ['t'], goal: 'bigger' })).toMatchObject({ status: 'nothing', writes: [] })
   })
 })

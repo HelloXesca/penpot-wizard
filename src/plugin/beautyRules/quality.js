@@ -1,6 +1,6 @@
 // Shared helpers of the quality rules Q-1 to Q-12 (SRS-17 §4, FR-1, FR-2.1, FR-2.2). Pure.
 import { textContentBox } from './containers';
-import { containsBox, GUARD, mode, overlap1d, union } from './shared';
+import { containsBox, floats, GUARD, liesOn, mode, overlap1d, union } from './shared';
 
 // ---------------------------------------------------------------- numbers (the Lean definitions)
 
@@ -162,7 +162,20 @@ export function visibleBoxes(ctx, info, levels = ctx.tol.q5.levels) {
 
 // ---------------------------------------------------------------- margins (FR-2.1, FR-2.2, FR-2.4)
 
-/** The side margins of the content parts of a unit; the ones behind another part and free text edges give none. */
+/** The height of a tab bar or tool bar at most. */
+const BAR = 120;
+
+/** One of at least three parts of one size side by side, with equal steps between them. */
+function spreadEvenly(boxes, b) {
+  const like = (a, c) => Math.abs(a - c) <= 2;
+  const row = boxes.filter((o) => like(o.y0 + o.y1, b.y0 + b.y1) && like(o.w, b.w) && like(o.h, b.h)).map((o) => o.x0).sort((a, c) => a - c);
+  return row.length >= 3 && row.every((x, i) => i < 2 || like(x - row[i - 1], row[1] - row[0]));
+}
+
+/**
+ * The side margins of the content parts of a unit; free text edges, the ones behind another part and what lies on a
+ * card give none.
+ */
 export function sideMargins(ctx, unit) {
   const key = 'q:margins:' + unit.id;
   let out = ctx.cache.get(key);
@@ -173,12 +186,25 @@ export function sideMargins(ctx, unit) {
   const eps = ctx.tol.eps;
   const U = unit.info.box;
   const W = U.w;
-  const { content } = unitParts(ctx, unit);
+  const { content, all } = unitParts(ctx, unit);
   if (W <= 0 || content.length > t.maxParts) return out;
+  // a bar: a low framed part from side to side; a page's background is none
+  const bands = all.filter((o) => o.node.type !== 'text' && framed(ctx, o) && o.box.h <= BAR && insets(o.box, U).left <= eps && insets(o.box, U).right <= eps);
   const boxes = content.map((p) => partBox(p));
+  // what covers nearly all the unit is its background (as in unitParts), never a card
+  const sheet = t.background * U.w * U.h - GUARD;
   const lim = t.anchor * W;
   content.forEach((p, i) => {
     const b = boxes[i];
+    // its place is its card's matter: an earlier framed part, no background, that it lies on and that does not span the unit
+    const onCard = all.some((o) => {
+      if (o.node === p.node || o.index > p.index || o.node.type === 'text' || areaIn(o.box, U) >= sheet || !framed(ctx, o) || !liesOn(o.box, b) || floats(p.node, b, o.box)) return false;
+      const card = insets(o.box, U);
+      return card.left > eps || card.right > eps;
+    });
+    if (onCard) return;
+    // items spread over a band (a tab bar) have their places from each other, not from the edges
+    if (bands.some((o) => o !== p && liesOn(o.box, b)) && spreadEvenly(boxes, b)) return;
     const { left: l, right: r } = insets(b, U);
     const rawL = l <= lim + GUARD;
     const rawR = r <= lim + GUARD;

@@ -57,6 +57,24 @@ describe('SRS-17 AC-3 Q-1 side margins', () => {
     expect(n([R('a', 16, 20, 48), R('b', 80, 20)])).toBe(0)
   })
 
+  it('SRS-17 FR-2.1: a background rectangle over the whole screen hides no margin', () => {
+    const rows = [0, 1, 2].map((i) => rect(`r${i}`, 16, 20 + i * 70, 358, 60))
+    const tiles = [0, 1, 2].map((i) => rect(`t${i}`, 30 + i * 114, 300, 102, 80))
+    const run = (kids) => margins(q1(page([board('S', 0, 0, 390, 800, kids, { name: 'Home' })]))).map((f) => f.message)
+    const found = run([...rows, ...tiles])
+    expect(found).toEqual(['"Home" uses 2 side margins: 16 and 30 px'])
+    expect(run([rect('bg', 0, 0, 390, 800), ...rows, ...tiles])).toEqual(found)
+  })
+
+  it('SRS-17 FR-2.1: a background a little short of the screen, or a sheet inset by 8 px, is no card', () => {
+    const rows = [0, 1, 2].map((i) => rect(`r${i}`, 16, 20 + i * 70, 358, 60))
+    const tiles = [0, 1, 2].map((i) => rect(`t${i}`, 30 + i * 114, 300, 102, 80))
+    const run = (kids) => margins(q1(page([board('S', 0, 0, 390, 800, kids, { name: 'Home' })]))).map((f) => f.message)
+    for (const bg of [rect('bg', 0, 0, 389, 799), rect('bg', 8, 8, 374, 784)]) {
+      expect(run([bg, ...rows, ...tiles])).toContain('"Home" uses 2 side margins: 16 and 30 px')
+    }
+  })
+
   it('SRS-17 AC-3 SRS-17 FR-2.4: the target is the most used margin; a tie goes to the topmost part; a wide part gets dx and width', () => {
     const t = (xs, ys) => margins(q1(scr(xs.map((x, i) => R(String.fromCharCode(97 + i), x, ys[i]))))).map((f) => f.measured.target)
     expect(t([32, 32, 16, 16], [20, 100, 200, 300])).toEqual([32])
@@ -142,5 +160,73 @@ describe('SRS-17 AC-3 Q-1 side margins', () => {
     const tree = scr(col([16, 16, 32, 64]))
     expect(q1(tree)).toEqual(q1(tree))
     expect(q1(JSON.parse(JSON.stringify(tree)))).toEqual(q1(tree))
+  })
+})
+
+describe('SRS-17 FR-2.1 what lies on a card gives no margin', () => {
+  // three rows at 16 px give the screen its margin; `more` sits below them
+  const rows = [0, 1, 2].map((i) => R(`row${i}`, 16, 20 + i * 60, 368))
+  const named = (kids) => {
+    const r = q1(scr([...rows, ...kids]))
+    return r.findings.flatMap((f) => [f.fix.shapeId, ...(f.fix.moves ?? []).map((m) => m.shapeId)]).filter(Boolean)
+  }
+  const card = (x = 40, w = 300, extra) => rect('card', x, 300, w, 120, extra)
+
+  it('SRS-17 FR-2.1: a text and an icon on a card give none; the card itself still does', () => {
+    const ids = named([card(40, 344), text('word', 64, 320, 100, 20, { align: 'right' }), rect('icon', 70, 360, 32, 32)])
+    expect(ids).toContain('card')
+    expect(ids).not.toContain('icon')
+    expect(ids).not.toContain('word')
+  })
+
+  it('SRS-17 FR-2.1: a tile at the edge of its unit with its icon and label', () => {
+    const tiles = [16, 112, 208].flatMap((x, i) => [rect(`tile${i}`, x, 300, 80, 80), rect(`ic${i}`, x + 28, 312, 24, 24), text(`l${i}`, x + 20, 350, 40, 16, { align: 'center' })])
+    expect(named(tiles).filter((id) => /^(ic|l)\d/.test(id))).toEqual([])
+  })
+
+  it('SRS-17 FR-2.1: not on a card, on a full-width band, on a text or under the shape: as before', () => {
+    expect(named([rect('loose', 70, 320, 32, 32)])).toContain('loose')
+    expect(named([rect('band', 0, 300, 400, 120), rect('onBand', 70, 320, 32, 32)])).toContain('onBand')
+    expect(named([rect('under', 70, 320, 32, 32), card(40, 344)])).toContain('under')
+    expect(named([card(40, 344, { fills: [], opaque: false }), rect('inside', 70, 320, 32, 32)])).toContain('inside')
+  })
+
+  it('SRS-17 FR-2.1: a wide text on a card is not reported as off centre; the card is', () => {
+    const wide = R('wide', 16, 320, 356)
+    const ids = (kids) => centre(q1(scr([...rows, ...kids]))).flatMap((f) => [f.fix.shapeId, ...(f.fix.moves ?? []).map((m) => m.shapeId)])
+    expect(ids([wide])).toContain('wide')
+    expect(ids([card(10, 376), wide])).not.toContain('wide')
+  })
+
+  it('SRS-17 FR-2.1: inside a card that is a board, its own children are judged', () => {
+    const kids = [16, 16, 32, 64].map((x, i) => R(`k${i}`, 40 + x, 120 + i * 60, 200))
+    const r = q1(scr([board('K', 40, 100, 320, 300, kids, { fills: [{ kind: 'solid', color: '#eeeeee', opacity: 1 }] })]))
+    expect(margins(r).map((f) => f.owner.id)).toContain('K')
+  })
+})
+
+describe('SRS-17 FR-2.1 items spread over a band', () => {
+  it('SRS-17 FR-2.1: the icons of a tab bar get no margin advice', () => {
+    const rows = [0, 1, 2].map((i) => R(`row${i}`, 16, 20 + i * 60, 358))
+    const icons = [0, 1, 2, 3].map((i) => rect(`icon${i}`, 37 + 97.5 * i, 514, 24, 24))
+    const named = (kids) => q1(scr([...rows, ...kids])).findings.flatMap((f) => [f.fix.shapeId, ...(f.fix.moves ?? []).map((m) => m.shapeId)])
+    expect(named([rect('bar', 0, 500, 390, 80), ...icons]).filter((id) => id?.startsWith('icon'))).toEqual([])
+  })
+})
+
+describe('SRS-17 FR-2.1 what hangs over a card', () => {
+  const rows = [0, 1, 2].map((i) => R(`row${i}`, 16, 20 + i * 60, 368))
+  const named = (kids) => q1(scr([...rows, ...kids])).findings.flatMap((f) => [f.fix.shapeId, ...(f.fix.moves ?? []).map((m) => m.shapeId)])
+
+  it('SRS-17 FR-2.1: a badge on a corner and letters wider than their tile give no margin', () => {
+    const ids = named([rect('tile', 40, 300, 72, 72), rect('badge', 102, 294, 16, 16), text('word', 37, 340, 78, 16, { align: 'center' })])
+    expect(ids).not.toContain('badge')
+    expect(ids).not.toContain('word')
+  })
+
+  it('SRS-17 FR-2.1: a floating button over a large panel is judged as before', () => {
+    const panel = rect('panel', 10, 220, 370, 500)
+    expect(named([panel, rect('fab', 320, 660, 56, 56, { borderRadius: 28 })])).toContain('fab')
+    expect(named([panel, rect('square', 320, 660, 56, 56)])).not.toContain('square')
   })
 })

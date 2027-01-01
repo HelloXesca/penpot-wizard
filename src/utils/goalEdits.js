@@ -5,7 +5,12 @@ import { mode } from '../plugin/beautyRules/shared';
 import { contrast, parseColour } from '../plugin/colourMath';
 import { analyzeLayout } from '../plugin/layoutCheck';
 import { applyWrites, better, indexTree, regionsOf, scoreRegion, sumScores } from './fixCopy';
+import { damageOf, guardOf } from './fixGuard';
+
 import { affectedRegions, changedWrite, expectsOf, oldValue, parentsFirst, groupAndInside, mergedWrites, placedByLayout, protectedWhy } from './fixPlan';
+
+// what a shape is to its surface; other places, sizes and gaps are what an edit is asked for
+const HARM = new Set(['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'cut']);
 
 export const GOALS = ['more-space', 'less-space', 'bigger', 'smaller', 'stronger', 'quieter', 'line-up'];
 export const AMOUNTS = { 'a-little': 1.2, clearly: 1.5, 'a-lot': 2 };
@@ -253,7 +258,8 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
       const hit = idx.get(w.id);
       const changed = changedWrite(hit.node, w);
       if (!changed) continue;
-      if (protectedWhy(changed, idx, locked)) return refuse('protected', { name: nameOf(hit.node) });
+      const kept = protectedWhy(changed, idx, locked);
+      if (kept) return refuse(kept, { name: nameOf(hit.node) });
       if ((changed.x !== undefined || changed.y !== undefined) && placedByLayout(hit.node, hit.parent)) return inLayout(hit);
       writes.push(changed);
     }
@@ -407,7 +413,7 @@ export function pickEdit(tree, request, options = {}) {
       continue;
     }
     const got = pickOne(copy, { ...request, shapeIds: [id] },
-      { ...options, values, budgetMs: left, regions, exclude: new Set([...ids, ...done]) });
+      { ...options, values, budgetMs: left, regions, base: tree, exclude: new Set([...ids, ...done]) });
     first ??= got;
     regions = got.regions;
     if (got.status !== 'ok') {
@@ -437,7 +443,7 @@ export function pickEdit(tree, request, options = {}) {
  */
 function pickOne(tree, request, {
   lintOptions, skipKeys = new Set(), locked = new Set(), budgetMs = BUDGET_MS, now = () => performance.now(),
-  lint = lintDesign, layout = analyzeLayout, values, regions: known, exclude,
+  lint = lintDesign, layout = analyzeLayout, values, regions: known, exclude, base: start = tree,
 } = {}) {
   const started = now();
   const opts = { lintOptions, skipKeys, lint, layout };
@@ -447,6 +453,7 @@ function pickOne(tree, request, {
   const base = sumScores(regions);
   const nothing = (reason) => ({ status: 'nothing', why: reason, ...rest, writes: [], base, regions });
   if (!edits.length) return nothing(why);
+  const guard = guardOf(start);
 
   const sorted = edits.map((e, i) => [e, i]).sort((a, b) => a[0].distance - b[0].distance || a[1] - b[1]).map(([e]) => e);
   let found = null;
@@ -463,6 +470,7 @@ function pickOne(tree, request, {
     const next = applyWrites(tree, edit.writes);
     if (next.unmodelled && edit.writes.some((w) => w.x !== undefined || w.y !== undefined)) continue;
     if (!wentRightWay(edit, request.goal, tree, next)) continue;
+    if (damageOf(start, next, { guard, targets: new Set(edit.writes.map((w) => w.id)) }).some((d) => HARM.has(d.kind))) continue;
     const changed = new Map(affectedRegions(regions, edit.writes).map((r) => [r.id, scoreRegion(next, r.id, opts)]));
     const scored = regions.map((r) => changed.get(r.id) ?? r);
     const score = sumScores(scored);
@@ -493,7 +501,7 @@ const short = (name) => (String(name).length > 60 ? `${String(name).slice(0, 59)
 const shown = (v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 
 const NOT_CHANGED = {
-  'in-layout': 'placed by auto layout', protected: 'hidden, locked or linked', 'nothing-fits': 'no value fits', time: 'time limit', gone: 'not found', group: 'in a group that also changes',
+  'in-layout': 'placed by auto layout', protected: 'hidden, locked or linked', 'nothing-fits': 'no value fits', time: 'time limit', gone: 'not found', group: 'in a group that also changes', 'in-group': 'inside a group', 'not-by-code': 'not done by code',
 };
 
 const oneEdit = (edit) => (edit.kind === 'line-up'
@@ -508,6 +516,9 @@ function whatOf(edit) {
 
 const NOTHING = {
   'not-better': 'Nothing changed: in Penpot the edit added a layout error or a warning, so it was taken back.',
+  harm: 'Nothing changed: in Penpot the edit moved a shape too close to an edge or off centre, so it was taken back.',
+  'in-group': 'Nothing changed: the shape is inside a group, where it cannot be moved yet.',
+  'not-by-code': 'Nothing changed: this kind of fix is not done by code. Ask the agent.',
   changed: 'Nothing was changed. The design changed while the edit was worked out.',
   protected: 'Nothing changed: the shape is hidden, locked, in a component or linked to a token or the library.',
   page: 'Nothing changed: the open page is not the one the edit was worked out for.',
