@@ -29,6 +29,7 @@
 //       'run' is refused while a log is kept or a run did not end (a reload): 'clear' first
 //     SRS-34 phase 3, no model, on a page named E2E-speed...: { op: 'panel-build', screens?, widths?, fail?, empty?, slowMs?, stopAfterMs?, chat?, blind? }
 //       { op: 'panel-build-set', on } gives the directors build-screens for trials (until the panel reloads)
+//       { op: 'panel-screens-variant', t1?: 'off'|'rules'|'tools', t2?: boolean } spike 6.17: variants of those Drawers
 //     SRS-34 phase 4, no model: { op: 'panel-rag', step: 'search'|'warm'|'stats'|'forget', tool?, query?, times?, together? }
 //     SRS-34 phase 6: { op: 'panel-fastedit', text, answers?: {operation, shape, goal, amount, colour, edge, alike},
 //       holdMs?, stopAfterMs?, forceWorse? } (no model with `answers`) or { cases: [{no, text, rows, colours}] } (paid);

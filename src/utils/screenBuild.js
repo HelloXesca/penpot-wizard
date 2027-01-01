@@ -75,7 +75,7 @@ export function createLimiter(max) {
   return { run, active: () => active, waiting: () => queue.length }
 }
 
-const DRAWER_RULES = [
+export const DRAWER_RULES = [
   'Your board exists and is empty. Start your first script with penpot.currentPage.getShapeById(board.id) and put everything inside it. Do not create another board on the page: your board is the view, so the step of your workflow that creates one does not apply. Do not move or rename your board and do not change its width; make it taller only if the content needs it.',
   'Other Drawers are building the other screens on this page right now. Never read, change, check or delete the other screens or anything else on the page outside your board. Searching the library and placing components is fine. Do not call get-current-page.',
   'The other screens use the same layer names. Find your shapes by the ids your own scripts returned or through your board\'s children, never by name on the whole page.',

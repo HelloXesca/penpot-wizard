@@ -16,6 +16,7 @@
 import { isSkillToolId } from '@/skills/toolIds';
 import { SPEED_PROMPTS, GATE_PROMPTS, SPEED_PAGE_PREFIX, searchResultsScript, checklistScript } from './speedPrompts.js';
 import { buildSpeedRecord } from './speedRecord.js';
+import { tapDrawer } from './drawerTap.js';
 import { projectSearchOn, setProjectSearchOn } from '@/projectSearch/switch';
 
 export const RAG_TOOL_ID = 'design-styles-rag';
@@ -160,7 +161,7 @@ async function turnEntries(deps, known, waitForCosts) {
  *         getSkillOn, commitSkillOn, setLevel, now, sleep?, fileToolDefs? }
  * Measuring (SRS-34), each optional: subscribeStreaming(fn) -> stop, getStreaming(), getUsageEntries(),
  *         takeScriptTimings(), probe: { watch(), read(), clear() }, runSetupScript(code), fixRequestText(),
- *         lintKeys(), saveSpeedRun(record), isUserStopRequested(). A speed run needs `probe`.
+ *         lintKeys(), saveSpeedRun(record), isUserStopRequested(), readBoards(), screenVariant(). A speed run needs `probe`.
  */
 export function createAgentRunner(deps) {
   const now = deps.now || Date.now;
@@ -181,6 +182,7 @@ export function createAgentRunner(deps) {
     let skillOnChanged = false;
     let timer;
     let stopSubscription;
+    let tap; // spike 6.17: the Drawers' model steps
     // SRS-34: what is measured of the first turn, from just before its message is sent.
     let turn = null; // { startedAt, callTimes, holders, firstOutputMs, known, page }
     let record = null;
@@ -258,7 +260,9 @@ export function createAgentRunner(deps) {
         const findings = (await attempt(deps.lintKeys))?.length ?? null;
         if (read?.success) checks = { ...read.result, findings };
       }
+      const boards = fixed ? await attempt(deps.readBoards) : null;
       record = buildSpeedRecord({
+        startedAt: turn.startedAt, streams: tap?.streams, boards, variant: await attempt(deps.screenVariant),
         prompt: fixed?.id ?? null, agentId, level: level || assistant[0]?.level || null, ok: !errorType, errorType,
         reviewed, totalMs, firstOutputMs: turn.firstOutputMs, firstShape, callTimes: turn.callTimes, messages,
         holders: holders.map((h) => ({ agentId: h.agentId ?? agentId, start: h.start })),
@@ -324,6 +328,7 @@ export function createAgentRunner(deps) {
           }
           const known = new Set((await attempt(deps.getUsageEntries))?.map((e) => e.id));
           stopSubscription = deps.subscribeStreaming?.(poll);
+          if (fixed) tap = tapDrawer(deps, now);
           turn = { startedAt: now(), callTimes: new Map(), holders: new Map(), firstOutputMs: null, known, page: { shapesBefore: watched?.count } };
         }
         const sent = await deps.sendUserMessage(p);
@@ -365,6 +370,7 @@ export function createAgentRunner(deps) {
     } finally {
       if (timer) clearInterval(timer);
       stopSubscription?.();
+      tap?.restore();
       if (turn && !probeRead) await readProbe(); // stops the plugin's timer
       if (skillOnChanged) deps.commitSkillOn(prevSkillOn);
       if (searchOff) setProjectSearchOn(searchWasOn);

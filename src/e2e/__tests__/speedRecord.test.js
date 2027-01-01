@@ -66,9 +66,9 @@ describe('SRS-34 speed record', () => {
       callTimes: new Map([['d', { start: 5, end: 90 }], ['s1', { start: 10, end: 20 }], ['s2', { start: 30, end: 40 }]]),
     })
     expect(r.calls).toEqual([
-      { tool: 'send-query-to-agent', agentId: 'web-projects-director', startMs: 5, endMs: 90, ok: true, codeChars: 0, created: null, saved: null },
-      { tool: 'run-script', agentId: 'drawer', startMs: 10, endMs: 20, ok: true, codeChars: 4, created: 2, saved: null },
-      { tool: 'run-script', agentId: 'drawer', startMs: 30, endMs: 40, ok: false, codeChars: 4, created: null, saved: null },
+      { tool: 'send-query-to-agent', agentId: 'web-projects-director', screen: null, changed: null, boards: null, startMs: 5, endMs: 90, ok: true, codeChars: 0, created: null, saved: null },
+      { tool: 'run-script', agentId: 'drawer', screen: null, changed: true, boards: null, startMs: 10, endMs: 20, ok: true, codeChars: 4, created: 2, saved: null },
+      { tool: 'run-script', agentId: 'drawer', screen: null, changed: false, boards: null, startMs: 30, endMs: 40, ok: false, codeChars: 4, created: null, saved: null },
     ])
   })
 
@@ -159,9 +159,52 @@ describe('SRS-34 FR-8: a run that used build-screens', () => {
     expect(r.screens).toHaveLength(5)
     expect(r.screens[1]).toEqual({
       index: 1, status: 'done', startMs: 100, firstCallMs: 201, endMs: 901, calls: 1, scripts: 1,
-      scriptWaitMs: 1, scriptRunMs: 10, codeChars: 4, created: 1,
+      scriptWaitMs: 1, scriptRunMs: 10, codeChars: 4, created: 1, firstContentMs: 300, drawnMs: 300, readyMs: 300,
     })
     expect(r.build).toEqual({ calls: 1, screens: 5, boardsMs: 100, maxAtOnce: 4 })
+  })
+
+  it('spike 6.17: tells drawn, ready and a change without new shapes apart', () => {
+    const code = (id, text, output = { success: true, stats: { opsSucceeded: 0 } }) => script(id, { input: { code: text }, output })
+    const toolCalls = [
+      code('draw', 'penpot.createRectangle()', { success: true, createdShapeIds: ['r1'] }),
+      { toolCallId: 'look', toolName: 'check-layout', state: 'success', input: {}, output: { success: true } },
+      code('move', 'const s = penpot.currentPage.getShapeById("r1"); s.x = 4'),
+      code('read', 'return penpot.currentPage.getShapeById("r1").x'),
+      code('undone', 'x.y = 1', { success: false, createdShapeIds: ['r2'], undo: { rolledBack: true } }),
+    ]
+    const times = new Map([['b:0', { start: 0, end: 90 }], ...['draw', 'look', 'move', 'read', 'undone'].map((id, i) => [id, { start: i * 10, end: i * 10 + 5 }])])
+    const r = buildSpeedRecord({
+      ...base, callTimes: times, boards: [['other'], ['board', 'r1']],
+      messages: director({ toolCallId: 'b', toolName: 'build-screens', state: 'success', input: {}, toolCalls: [screen(0, { toolCalls })] }),
+    })
+    expect(r.calls.filter((c) => c.tool === 'run-script').map((c) => [c.screen, c.changed, c.boards]))
+      .toEqual([[0, true, [1]], [0, true, null], [0, false, null], [0, false, []]])
+    expect(r.screens[0]).toMatchObject({ firstContentMs: 5, drawnMs: 5, readyMs: 25, endMs: 90 })
+    expect(r.boards).toEqual([{ index: 0, firstContentMs: null, lastCreateMs: null }, { index: 1, firstContentMs: 5, lastCreateMs: 5 }])
+  })
+
+  it('spike 6.17: has a row per model step, with the screen of each Drawer', () => {
+    const t0 = Date.now()
+    const drawer = `s_${(t0 + 100).toString(36)}_aaaa`
+    const boss = `s_${t0.toString(36)}_bbbb`
+    const step = (id, agentId, at, inputTokens) => entry(id, agentId, { at: t0 + at, inputTokens })
+    const r = buildSpeedRecord({
+      ...base, startedAt: t0,
+      messages: director({
+        toolCallId: 'b', toolName: 'build-screens', state: 'success', input: {},
+        toolCalls: [0, 1].map((i) => screen(i, { input: { agentId: 'drawer', boardId: `board-${i}` } })),
+      }),
+      usageEntries: [step(`${drawer}:1`, 'drawer', 900, 300), step(`${boss}:0`, 'web-projects-director', 60, 100), step(`${drawer}:0`, 'drawer', 500, 200), entry('img', 'background', { at: t0, kind: 'image' })],
+      streams: [{ boardId: 'board-1', steps: [{ startAt: t0 + 110, inputTokens: 200, outputTokens: 20 }] }],
+      variant: { on: true, t1: 'rules', t2: false },
+    })
+    expect(r.steps.map((s) => [s.agentId, s.screen, s.startMs, s.endMs, s.inputTokens, s.usd])).toEqual([
+      ['web-projects-director', null, 0, 60, 100, 0.25],
+      ['drawer', 1, 110, 500, 200, 0.25],
+      ['drawer', 1, 500, 900, 300, 0.25],
+    ])
+    expect(r.variant).toEqual({ on: true, t1: 'rules', t2: false })
   })
 
   it('a run without build-screens has no screens', () => {

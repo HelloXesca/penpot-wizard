@@ -20,6 +20,8 @@ import { searchResultsScript } from './speedPrompts.js'
 import { takeScriptTimings } from './scriptTimings.js'
 import { createSpeedStore, lintKeysOf, summarizeRuns } from './speedRecord.js'
 import { createAgentRunner, drawFixtureOnEmptySpeedPage } from './agentRun.js'
+import { readBoardIds } from './drawerTap.js'
+import { screenVariant } from './screenVariants.js'
 import { skillFsTools } from '@/assets/tools/skillFsTools.js'
 import { $streamingMessage, isUserStopRequested } from '@/stores/streamingMessageStore.js'
 import { $activeConversationMessages } from '@/stores/activeConversationStore.js'
@@ -224,6 +226,8 @@ export default function E2EPanel() {
           const view = await pageCheck()
           return view ? lintKeysOf(view) : null
         },
+        readBoards: () => readBoardIds(sendMessageToPlugin),
+        screenVariant,
         saveSpeedRun: (record) => {
           speedStore.save(record)
           setLastSpeed(record)

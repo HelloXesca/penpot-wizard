@@ -94,7 +94,7 @@ describe('agent-run', () => {
 
 describe('agent-run speed record (SRS-34)', () => {
   const RECORD_KEYS = ['v', 'prompt', 'agentId', 'level', 'models', 'ok', 'errorType', 'reviewed', 'firstOutputMs', 'firstShapeMs',
-    'firstShapeSource', 'totalMs', 'agents', 'tokens', 'cost', 'scripts', 'scriptChars', 'uiCalls', 'helperChars', 'toolNames', 'calls', 'screens', 'build', 'page', 'checks', 'edit']
+    'firstShapeSource', 'totalMs', 'agents', 'tokens', 'cost', 'scripts', 'scriptChars', 'uiCalls', 'helperChars', 'toolNames', 'calls', 'screens', 'boards', 'steps', 'variant', 'build', 'page', 'checks', 'edit']
   const script = (id, extra = {}) => ({
     toolCallId: id, toolName: 'run-script', state: 'success', input: { code: 'return 1' },
     output: { success: true, createdShapeIds: ['s1'] }, ...extra,

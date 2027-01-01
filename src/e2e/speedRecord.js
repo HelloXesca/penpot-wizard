@@ -169,6 +169,61 @@ function screenRows({ all, callTimes, scriptTimings }) {
       scriptRunMs: mine ? sum(mine, (t) => t.runMs) : null,
       codeChars: sum(run, (c) => c.input?.code?.length),
       created: sum(run, createdOf),
+      ...screenTimes(under, callTimes),
+    };
+  });
+}
+
+/** Of one screen: first content, drawn (before the first check), and its last change (ready). */
+function screenTimes(under, callTimes) {
+  const end = (c) => callTimes?.get(idOf(c))?.end;
+  const changes = under.filter((c) => changedBy(c) === true).map(end).filter(Number.isFinite);
+  const checks = under.filter((c) => nameOf(c) === 'check-layout').map(end).filter(Number.isFinite);
+  const checked = checks.length ? Math.min(...checks) : Infinity;
+  const drawn = changes.filter((t) => t <= checked);
+  return {
+    firstContentMs: changes.length ? Math.min(...changes) : null,
+    drawnMs: drawn.length ? Math.max(...drawn) : null,
+    readyMs: changes.length ? Math.max(...changes) : null,
+  };
+}
+
+/** Of each board of the page, for one agent or many: when something was first and last created in it. */
+function boardRows(boards, calls) {
+  return (boards ?? []).map((_, index) => {
+    const ends = calls.filter((c) => c.boards?.includes(index) && c.endMs !== null).map((c) => c.endMs);
+    return { index, firstContentMs: ends.length ? Math.min(...ends) : null, lastCreateMs: ends.length ? Math.max(...ends) : null };
+  });
+}
+
+/**
+ * One row per model step, from the usage entries. A step ends when its tools have ended; it starts where the one
+ * before it ended. A Drawer's screen is found by its token counts among the steps seen on its stream.
+ */
+function stepRows({ usageEntries, startedAt, streams, all }) {
+  if (!usageEntries || !Number.isFinite(startedAt)) return [];
+  const screenOfBoard = new Map(all.filter(({ call }) => nameOf(call) === SCREEN_CALL).map(({ call }, i) => [call.input?.boardId, i]));
+  const entries = usageEntries.filter((e) => !e.kind && Number.isFinite(e.at)).sort((a, b) => a.at - b.at);
+  const streamOf = (e) => String(e.id).split(':')[0];
+  const found = new Map(); // usage stream -> { screen, starts }
+  for (const e of entries) {
+    const seen = (streams ?? []).find((s) => s.steps.some((x) => x.inputTokens === e.inputTokens && x.outputTokens === e.outputTokens));
+    if (e.agentId === 'drawer' && seen && !found.has(streamOf(e))) found.set(streamOf(e), seen);
+  }
+  const last = new Map();
+  return entries.map((e) => {
+    const stream = streamOf(e);
+    const seen = found.get(stream);
+    const own = seen?.steps.find((x) => x.inputTokens === e.inputTokens && x.outputTokens === e.outputTokens);
+    const startAt = own?.startAt ?? last.get(stream) ?? parseInt(stream.split('_')[1], 36);
+    last.set(stream, e.at);
+    return {
+      agentId: word(e.agentId) ?? 'unknown-agent',
+      screen: screenOfBoard.get(seen?.boardId) ?? null,
+      startMs: num(startAt - startedAt),
+      endMs: e.at - startedAt,
+      ...Object.fromEntries(TOKEN_KEYS.map((k) => [k, num(e[k])])),
+      usd: counted(e) ? e.cost : null,
     };
   });
 }
@@ -188,14 +243,59 @@ function buildRow(all, rows) {
   return { calls, screens: rows.length, boardsMs: starts.length ? Math.min(...starts) : null, maxAtOnce: overlap(rows) };
 }
 
+// Spike 6.17: methods that write to a shape or to the page. Property writes are seen as assignments.
+const WRITERS = new Set(('resize rotate remove appendChild insertChild setParentIndex bringToFront sendToBack bringForward sendBackward '
+  + 'addFlexLayout addGridLayout applyToken applyTokens addInteraction applyToText applyCharacters switchVariant').split(' '));
+
+/** Whether the code writes something, by its text: a write to a local object counts too. */
+function writesIn(code) {
+  let ast;
+  try {
+    ast = acorn.parse(code, { ecmaVersion: 'latest', allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true });
+  } catch {
+    return false;
+  }
+  const visit = (node) => {
+    if (Array.isArray(node)) return node.some(visit);
+    if (!node || typeof node.type !== 'string') return false;
+    if (node.type === 'AssignmentExpression' && node.left.type === 'MemberExpression') return true;
+    if (node.type === 'CallExpression' && WRITERS.has(node.callee.property?.name)) return true;
+    return Object.values(node).some(visit);
+  };
+  return visit(ast);
+}
+
+/** Whether a script changed the design: null for a call that is no script. */
+function changedBy(call) {
+  if (nameOf(call) !== RUN_SCRIPT) return null;
+  const out = call.output;
+  if (!out || out.undo?.rolledBack) return false;
+  return createdOf(call) > 0 || out.stats?.opsSucceeded > 0 || (out.success === true && writesIn(String(call.input?.code ?? '')));
+}
+
+/** The screen of build-screens each call belongs to, by call id. */
+function screenOfCalls(all) {
+  const screenOf = new Map();
+  all.filter(({ call }) => nameOf(call) === SCREEN_CALL).forEach(({ call }, index) => {
+    for (const c of [call, ...flat(call.toolCalls)]) screenOf.set(idOf(c), index);
+  });
+  return screenOf;
+}
+
 /** Every call in order of its start, with counts only: shows how much of a run is spent on checks and repairs (D-10). */
-function callRows({ all, callTimes }) {
+function callRows({ all, callTimes, boards }) {
+  const screenOf = screenOfCalls(all);
   return all.map(({ call, agentId }) => {
     const times = callTimes?.get(idOf(call));
     const ids = call.output?.createdShapeIds;
+    const made = Array.isArray(ids) ? new Set(ids) : null;
     return {
       tool: nameOf(call),
       agentId,
+      screen: screenOf.get(idOf(call)) ?? null,
+      changed: changedBy(call),
+      // the boards of the page, from the left, that hold something this call created
+      boards: boards && made ? boards.flatMap((under, i) => (under.some((id) => made.has(id)) ? [i] : [])) : null,
       startMs: num(times?.start),
       endMs: num(times?.end),
       ok: (call.status || call.state) === 'success' && call.output?.success !== false,
@@ -211,6 +311,7 @@ export function buildSpeedRecord({
   prompt = null, agentId, level = null, ok, errorType = null, reviewed = false, totalMs, firstOutputMs = null,
   firstShape = null, callTimes = null, messages = [], holders = [], agentIds = [], usageEntries = null,
   scriptTimings = null, page = null, edit = null, checks = null,
+  startedAt = null, streams = null, boards = null, variant = null,
 }) {
   const ids = new Set(agentIds);
   const top = word(agentId) ?? 'unknown-agent';
@@ -221,6 +322,7 @@ export function buildSpeedRecord({
   const toolNames = {};
   for (const { call } of all) toolNames[nameOf(call)] = (toolNames[nameOf(call)] ?? 0) + 1;
   const entries = usageEntries ?? [];
+  const calls = callRows({ all, callTimes, boards });
   return {
     v: 1,
     prompt: word(prompt),
@@ -246,8 +348,12 @@ export function buildSpeedRecord({
     uiCalls: sum(codeOf(all), (code) => code.match(UI_CALL)?.length),
     helperChars: sum(codeOf(all), helperCharsOf),
     toolNames,
-    calls: callRows({ all, callTimes }),
+    calls,
     screens,
+    boards: boardRows(boards, calls),
+    steps: stepRows({ usageEntries, startedAt, streams, all }),
+    // spike 6.17: which variant of build-screens ran
+    variant: variant && { on: variant.on === true, t1: word(variant.t1), t2: variant.t2 === true },
     build: buildRow(all, screens),
     page: { shapesBefore: num(page?.shapesBefore), shapesAfter: num(page?.shapesAfter) },
     // the checklist of a run of the gate (FR-6.3): counts only
