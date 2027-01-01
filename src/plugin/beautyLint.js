@@ -5,8 +5,10 @@
 // `root` is the plain node tree of beautyTree.js (see the plan, section 1). Rules live in
 // beautyRules/; a rule is { id, name, levels, need, siblings, run(ctx), summarizer?, unitScores? }.
 import { DEFAULT_RULE_IDS, RULES } from './beautyRules';
-import { b4 } from './beautyRules/b4Contrast';
+import { blend, composite, contrast, parseColour } from './colourMath';
+import { b4, backgroundUnder, UNKNOWN } from './beautyRules/b4Contrast';
 import { mergeCopies } from './beautyRules/copies';
+import { separates } from './beautyRules/paint';
 import { cleanName, findingKey, mergeTolerances } from './beautyRules/shared';
 import { buildIndex, ownerOf, publicUnits, rollUp } from './designUnits';
 
@@ -32,6 +34,28 @@ export function textContrasts(root, pageBackground = null, { every = false } = {
   const tol = { ...all, b4: { ...all.b4, maxTexts: Infinity, ...(every ? { normal: 22, large: 22 } : {}) } };
   const out = new Map();
   b4.run({ tol, pageBackground, index: buildIndex(root, { tolerances: tol, maxNodes: Infinity, maxDepth: Infinity }), skip() {}, report: (d) => out.set(d.shapes[0].node.id, d.measured.ratio) });
+  return out;
+}
+
+/**
+ * For every shape with solid colours of its own, by id: { ratio, shown }, the contrast of its colour with what lies
+ * under its middle (as B-4 reads it, whichever board holds that), and whether a border or a shadow shows it anyway
+ * (never of a text). A shape over something that cannot be told is left out.
+ */
+export function standOuts(root, pageBackground = null) {
+  const tol = mergeTolerances();
+  const index = buildIndex(root, { tolerances: tol, maxNodes: Infinity, maxDepth: Infinity });
+  const out = new Map();
+  for (const info of index.order) {
+    const { node } = info;
+    const fills = node.fills ?? [];
+    if (!info.parent || node.type === 'group' || !fills.length || !fills.every((f) => f.kind === 'solid' && parseColour(f.color))) continue;
+    const under = backgroundUnder({ index, pageBackground }, info);
+    if (under === UNKNOWN) continue;
+    const back = composite(under.base.colour, under.layers);
+    const own = fills.reduceRight((bg, f) => blend(parseColour(f.color), (Number.isFinite(f.opacity) ? f.opacity : 1) * info.opacity, bg), back);
+    out.set(node.id, { ratio: contrast(own, back), shown: node.type !== 'text' && separates(info, back, tol.q11, { inner: false }) });
+  }
   return out;
 }
 

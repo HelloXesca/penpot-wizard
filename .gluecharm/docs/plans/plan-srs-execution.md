@@ -267,6 +267,10 @@ What a spike proves gets one repair part.
   3. On two drawn screens only 6 of 28 texts could be made bigger; 22 ended with `nothing-fits` (check of part 6.16 in Penpot, 1 January 2027, with made-up answers; its notes are kept outside the repository). **The cause is found (spike 6.20, SRS-34 §10):** the safety check and the page check refuse the bigger sizes, and the fixed text box is one of the causes. Proposed repair: the plan counts the same kinds of harm as the check after writing.
   - **Waits for the product owner, not a step of this part:** "much bigger" goes to the agent when less than 25% is possible; the rule for "clearly"; the default model; the limit of 800 ms.
 
+### Part 6.36: "quieter" and "stronger" make nothing disappear (1 January 2027)
+
+A repair under SRS-34 (FR-10.7, AC-29), with its own count of repairs. Found in Penpot: a grey card on a white board turned white. Branch `fix/srs34-quieter-floor`. The floor of 1.05 is provisional until the product owner decides it.
+
 ### Spike and repair of fixes by code, SRS-34 phase 5 (parts 6.12 and 6.13)
 
 Added on 1 January 2027 by the repair limit rule in `CLAUDE.md`: part 6.3 had three big repairs and stays switched off. No spike had been made for this problem before. The line "there is no further round" in the next section is older than this rule.

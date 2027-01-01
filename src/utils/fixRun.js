@@ -7,7 +7,7 @@ import { sendMessageToPlugin } from './pluginUtils';
 import { applyWrites, better, indexTree, scoreOf } from './fixCopy';
 import { damageOf, filled, harmful } from './fixGuard';
 import { planFixes } from './fixPlan';
-import { pickEdit, wentRightWay } from './goalEdits';
+import { pickEdit, PROMINENCE, wentRightWay } from './goalEdits';
 
 const MAX_WRITES = 200;
 const READ_BUDGET_MS = 1000;
@@ -289,7 +289,7 @@ export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, l
         steps: change && !refused ? [{ rule: null, action: goal, writes: picked.writes }] : [],
         extra: { goal, amount, ...(change ? { change } : { name, container }), ...(skipped?.length ? { skipped } : {}), ...(refusedBy ? { refusedBy } : {}) },
         judge: judgeOf(page.tree, picked.writes.map((w) => w.id), { ...planOptions, lintOptions, skipKeys }, (score, after) =>
-          score[0] <= picked.base[0] && score[1] <= picked.base[1] && wentRightWay(change, goal, page.tree, after.tree), change?.meant, filled(picked.writes)),
+          score[0] <= picked.base[0] && score[1] <= picked.base[1] && wentRightWay(change, goal, page.tree, after.tree), change?.meant, PROMINENCE.has(goal) ? undefined : filled(picked.writes)),
       };
     },
     send, signal, now, runId, fromPanel,

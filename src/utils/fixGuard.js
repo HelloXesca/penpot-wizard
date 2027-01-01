@@ -1,7 +1,7 @@
 // SRS-34 FR-9.4: the safety check of a fix. Nothing a change touches may get worse: what a shape is to the surface it
 // lies on, to its neighbours and to the screen is compared before and after. When in doubt it is harm: a fix less is
 // fine, a worse screen is not. Pure; runs in the panel.
-import { textContrasts } from '../plugin/beautyLint';
+import { standOuts, textContrasts } from '../plugin/beautyLint';
 import { linesBox } from '../plugin/beautyRules/containers';
 import { liesOn, TOLERANCES } from '../plugin/beautyRules/shared';
 import { anchorsOf, AXES, contentBox, frameBox, indexTree, insetsTo, painted, regionsOf, surfacesOf } from './fixCopy';
@@ -254,7 +254,21 @@ const depth = (a, b) => Math.min(Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), Ma
 const holds = (a, b) => b.x0 >= a.x0 - EPS && b.y0 >= a.y0 - EPS && b.x1 <= a.x1 + EPS && b.y1 <= a.y1 + EPS;
 
 /** The kinds `damageOf` returns. */
-export const DAMAGE_KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'apart', 'uneven', 'unlike', 'overlap', 'cut', 'behind', 'contrast'];
+export const DAMAGE_KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'apart', 'uneven', 'unlike', 'overlap', 'cut', 'behind', 'contrast', 'faded'];
+
+/** SRS-34 FR-10.7: a shape with less contrast than this against what is under it is not seen. Provisional. */
+export const SEEN_CONTRAST = 1.05;
+
+/**
+ * SRS-34 FR-10.7: the shapes that a change of colour makes disappear: less to be seen than in `base`, under
+ * SEEN_CONTRAST, with no border or shadow that shows them. The shapes changed, those lying on them, and any other.
+ * `was`: standOuts of `base`, when it is known.
+ */
+export function fadedOf(base, after, { pageBackground, was = standOuts(base, pageBackground) } = {}) {
+  return [...standOuts(after, pageBackground)]
+    .filter(([id, { ratio, shown }]) => !shown && ratio < SEEN_CONTRAST && ratio < was.get(id)?.ratio - 0.001)
+    .map(([id]) => ({ kind: 'faded', id, side: 'fill' }));
+}
 
 /** The ids whose colour the writes set. */
 export const filled = (writes) => new Set(writes.filter((w) => w.fill !== undefined).map((w) => w.id));
