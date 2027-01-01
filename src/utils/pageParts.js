@@ -1,5 +1,7 @@
 // SRS-37 FR-13: one result of get-current-page or get-page that goes to a model is cut to a size.
 // The cut is made here, in the panel, so that scripts still read the whole page.
+// A layer goes to the model without what can be told in one note (OMITTED) and with its layers under it,
+// so that a screen of about 100 layers fits one result.
 // Formal model: specs/quint/srs37_page_read.qnt.
 import { z } from 'zod'
 
@@ -7,12 +9,127 @@ export const PAGE_READ_LIMIT = 24000
 
 const ROOT_ID = '00000000-0000-0000-0000-000000000000'
 const HINT = 'Call again with from: <next>, or with boardId to read one board. A short entry is read in full with get-shape, or api.getShape in a script (return a long text in slices).'
+export const OMITTED = 'box is [x, y, width, height]; fill is fills [{fillColor}]; stroke "colour width" is strokes [{strokeColor, strokeWidth}]; font is "fontFamily fontWeight fontSize" (tools take the long names). "children" stand back to front in place of parentId. parentX, parentY: x, y minus the parent\'s. Not listed means the default or none: opacity 1, normal blend, rotation 0, visible, unlocked, not flipped, constraints left and top, radius 0, growType fixed, text left and top, lineHeight 1.2, letterSpacing 0, no italic, decoration or transform, fontVariantId = fontWeight, no fill, stroke, shadow or token. Path data: get-shape. Never write a value only because it is not listed.'
 const size = (x) => JSON.stringify(x).length
 const isBoard = (s) => (s?.type === 'board' || s?.type === 'frame') && s.id !== ROOT_ID
 const name80 = (name) => (typeof name === 'string' ? name.slice(0, 80) : name)
+// what a value is when it is not listed
+const DEFAULTS = {
+  opacity: 1, blendMode: 'normal', rotation: 0, visible: true, hidden: false, blocked: false, proportionLock: false,
+  fixedWhenScrolling: false, flipX: false, flipY: false, constraintsHorizontal: 'left', constraintsVertical: 'top',
+  borderRadius: 0, growType: 'fixed', align: 'left', verticalAlign: 'top', direction: 'ltr', lineHeight: '1.2',
+  letterSpacing: '0', textTransform: 'none', textDecoration: 'none', fontStyle: 'normal',
+  fillOpacity: 1, strokeOpacity: 1, strokeWidthType: 'simple',
+}
+const CORNERS = ['borderRadiusTopLeft', 'borderRadiusTopRight', 'borderRadiusBottomRight', 'borderRadiusBottomLeft']
+const SIDES = ['strokeWidthTop', 'strokeWidthRight', 'strokeWidthBottom', 'strokeWidthLeft']
+
+/** Without nulls and empty lists and objects, numbers with two decimals, defaults of fills and strokes left out. */
+function tidy(value) {
+  if (typeof value === 'number') return Math.round(value * 100) / 100
+  if (Array.isArray(value)) return value.map(tidy)
+  if (!value || typeof value !== 'object') return value
+  const out = {}
+  for (const [key, raw] of Object.entries(value)) {
+    const v = tidy(raw)
+    if (v === null || v === undefined) continue
+    if (typeof v === 'object' && !Object.keys(v).length) continue
+    if (key in DEFAULTS && v === DEFAULTS[key]) continue
+    out[key] = v
+  }
+  for (const [all, parts] of [['borderRadius', CORNERS], ['strokeWidth', SIDES]]) {
+    const same = value[all] === undefined || value[all] === null ? 0 : tidy(value[all])
+    for (const k of parts) if (out[k] === same) delete out[k]
+  }
+  // a shadow as the tools take it: offset-x, not also offsetX
+  for (const [tool, penpot] of [['offset-x', 'offsetX'], ['offset-y', 'offsetY']]) if (tool in out) delete out[penpot]
+  return out
+}
+
+const only = (x, keys) => Object.keys(x).every((k) => keys.includes(k))
+
+// the four that most layers have, in short
+function brief({ x, y, width, height, fills, strokes, fontFamily, fontWeight, fontSize, ...rest }) {
+  const out = rest
+  if (x !== undefined && width !== undefined) out.box = [x, y, width, height]
+  else Object.assign(out, tidy({ x, y, width, height }))
+  if (fills?.length === 1 && fills[0].fillColor && only(fills[0], ['fillColor'])) out.fill = fills[0].fillColor
+  else if (fills) out.fills = fills
+  const [line] = strokes ?? []
+  if (strokes?.length === 1 && line.strokeColor && only(line, ['strokeColor', 'strokeWidth'])) out.stroke = [line.strokeColor, line.strokeWidth].filter((v) => v !== undefined).join(' ')
+  else if (strokes) out.strokes = strokes
+  if (fontFamily && fontWeight && fontSize) out.font = `${fontFamily} ${fontWeight} ${fontSize}`
+  else Object.assign(out, tidy({ fontFamily, fontWeight, fontSize }))
+  return out
+}
+
+function compactLayer(layer) {
+  const out = tidy(layer)
+  delete out.parentX
+  delete out.parentY
+  delete out.content
+  if (out.fontVariantId === out.fontWeight || out.fontVariantId === 'regular') delete out.fontVariantId
+  return brief(out)
+}
+
+/** The layers of one list, each under its parent when that is in the list too. */
+function nest(layers) {
+  const byId = new Map(layers.map(({ item }) => [item.id, { ...item }]))
+  const out = []
+  const order = new Map(layers.map(({ item, at }) => [item.id, at]))
+  for (const { item } of layers) {
+    const node = byId.get(item.id)
+    // the page itself holds no "children": every layer at its top would go one level down
+    const parent = item.parentId === ROOT_ID ? undefined : byId.get(item.parentId)
+    delete node.parentIndex
+    if (!parent || parent === node) {
+      if (node.parentId === ROOT_ID) delete node.parentId
+      out.push(node)
+      continue
+    }
+    delete node.parentId
+    ;(parent.children ??= []).push(node)
+  }
+  for (const node of byId.values()) node.children?.sort((a, b) => order.get(a.id) - order.get(b.id))
+  return out
+}
+
+/** Screens first, then what is under each of them, then the loose layers; a parent stands before its children. */
+function inOrder(layers, byId) {
+  const top = layers.filter((s) => isBoard(s) && !above(byId, s).some(isBoard))
+  const under = new Map()
+  for (const s of layers) {
+    if (!under.has(s.parentId)) under.set(s.parentId, [])
+    under.get(s.parentId).push(s)
+  }
+  const back = (list) => [...list].sort((a, b) => (a.parentIndex ?? 0) - (b.parentIndex ?? 0))
+  const seen = new Set(top)
+  const out = [...top]
+  const walk = (parent) => {
+    for (const s of back(under.get(parent.id) ?? [])) {
+      if (seen.has(s)) continue
+      seen.add(s)
+      out.push(s)
+      walk(s)
+    }
+  }
+  top.forEach(walk)
+  const here = new Set(layers)
+  for (const s of layers) {
+    // loose layers, each from its highest parent that is not listed yet
+    const chain = [s, ...above(byId, s)].filter((x) => !seen.has(x) && here.has(x))
+    const root = chain.at(-1)
+    if (!root) continue
+    seen.add(root)
+    out.push(root)
+    walk(root)
+  }
+  return out
+}
+
 const short = (x) => {
   const out = { short: true }
-  for (const k of ['id', 'parentId', 'name', 'type', 'x', 'y', 'width', 'height', 'color']) if (x[k] !== undefined) out[k] = x[k]
+  for (const k of ['id', 'parentId', 'name', 'type', 'box', 'x', 'y', 'width', 'height', 'color']) if (x[k] !== undefined) out[k] = x[k]
   if (out.name !== undefined) out.name = name80(out.name)
   return out
 }
@@ -24,12 +141,11 @@ function above(byId, shape) {
   return out
 }
 
-/** The tool result for the model: unchanged when it fits, else the part that starts at entry `from`. */
-export function cutPage(result, { from = 1, boardId } = {}, limit = PAGE_READ_LIMIT) {
+/** The tool result for the model: compact, and the part that starts at entry `from` when it is too long. */
+export function cutPage(result, { from = 1, boardId, pageId } = {}, limit = PAGE_READ_LIMIT) {
   const page = result?.payload
   if (!result?.success || !Array.isArray(page?.shapes)) return result
   const first = Math.max(1, Math.floor(from) || 1)
-  if (first === 1 && !boardId && size(result) <= limit) return result
 
   const byId = new Map(page.shapes.map((s) => [s.id, s]))
   let layers = page.shapes
@@ -38,59 +154,73 @@ export function cutPage(result, { from = 1, boardId } = {}, limit = PAGE_READ_LI
     if (!layers.length) return { success: false, message: `Board ${boardId} is not on this page.`, payload: {} }
   }
   // the screens first (FR-13.3)
-  const top = new Set(layers.filter((s) => isBoard(s) && !above(byId, s).some(isBoard)))
-  const entries = [...top, ...layers.filter((s) => !top.has(s))].map((item) => ({ list: 'shapes', item }))
+  const entries = inOrder(layers, byId).map((s) => ({ list: 'shapes', item: compactLayer(s), at: s.parentIndex ?? 0 }))
   let totalLayers = boardId ? layers.length : page.total ?? layers.length
   for (const { shapes, ...c } of boardId ? [] : page.components ?? []) {
     const mainId = shapes?.[0]?.id
     const onPage = byId.has(mainId)
     const ref = { id: c.id, name: name80(c.name) }
-    entries.push({ list: 'components', ref, item: { ...c, ...(mainId ? { mainId } : {}), ...(onPage ? { onPage } : {}) } })
+    entries.push({ list: 'components', ref, item: tidy({ ...c, ...(mainId ? { mainId } : {}), ...(onPage ? { onPage } : {}) }) })
     if (onPage) continue
-    for (const item of shapes ?? []) entries.push({ list: 'layersOf', ref, item })
+    for (const s of shapes ?? []) entries.push({ list: 'layersOf', ref, item: compactLayer(s), at: s.parentIndex ?? 0 })
     totalLayers += shapes?.length ?? 0
   }
-  for (const item of boardId ? [] : page.colors ?? []) entries.push({ list: 'colors', item })
+  for (const item of boardId ? [] : page.colors ?? []) entries.push({ list: 'colors', item: tidy(item) })
   if (first > 1 && first > entries.length) {
     const message = `Nothing to read from ${first}: there are ${entries.length} entries.`
     return { success: true, message, payload: { name: page.name, id: page.id, totalEntries: entries.length } }
   }
 
   const head = { ...page, shapes: [], components: [], ...(page.colors ? { colors: [] } : {}) }
-  const message = result.message
-  const whole = () => size({ success: true, message, payload: { ...head, truncated: true, totalLayers, next: entries.length, hint: HINT } })
-  if (whole() > limit / 2) {
+  const call = (next) => `${pageId ? 'get-page' : 'get-current-page'} ${JSON.stringify({ ...(pageId ? { pageId } : {}), ...(boardId ? { boardId } : {}), from: next })}`
+
+  /** The result with the entries from `first` to before `next`; `shortened` stands for the first of them. */
+  const render = (next, shortened) => {
+    const taken = entries.slice(first - 1, next - 1)
+    if (shortened) taken[0] = { ...taken[0], item: shortened }
+    const more = next <= entries.length
+    const out = { ...head, components: [], ...(page.colors ? { colors: [] } : {}) }
+    const own = new Map() // component id -> its entry of this part, and its layers
+    for (const e of taken) {
+      if (e.list === 'colors') out.colors.push(e.item)
+      else if (e.list === 'components') out.components.push(own.set(e.ref.id, { entry: { ...e.item }, layers: [] }).get(e.ref.id).entry)
+      else if (e.list === 'layersOf') {
+        if (!own.has(e.ref.id)) out.components.push(own.set(e.ref.id, { entry: { ...e.ref, continued: true }, layers: [] }).get(e.ref.id).entry)
+        own.get(e.ref.id).layers.push(e)
+      }
+    }
+    for (const { entry, layers: its } of own.values()) if (its.length) entry.shapes = nest(its)
+    out.shapes = nest(taken.filter((e) => e.list === 'shapes'))
+    if (!more) return { success: true, message: result.message, payload: { omitted: OMITTED, ...out } }
+    // a board is not whole when a layer under it is still to come
+    const rest = entries.slice(next - 1).filter((e) => e.list === 'shapes')
+    const boards = new Map(rest.flatMap((e) => above(byId, byId.get(e.item.id)).filter(isBoard).slice(-1)).map((b) => [b.id, b]))
+    const named = [...boards.values()].slice(0, 5).map((b) => `"${name80(b.name)}" (${b.id})`)
+    const notWhole = named.length ? ` Boards with layers still to come: ${named.join(', ')}${boards.size > 5 ? ` and ${boards.size - 5} more` : ''}.` : ''
+    const cut = `CUT: this is only a part, entries ${first} to ${next - 1} of ${entries.length}.${notWhole} Read on before you rely on it: ${call(next)}`
+    return { success: true, message: cut, payload: { omitted: OMITTED, ...out, truncated: true, totalLayers, next, hint: HINT, end: `END OF THIS PART. The page goes on: ${call(next)}` } }
+  }
+
+  if (size(render(first)) > limit / 2) {
     for (const k of ['flows', 'rulerGuides']) {
       if (head[k]?.length) Object.assign(head, { [k]: [], [`${k}LeftOut`]: head[k].length, leftOutNote: 'Too many to list: read them in a script.' })
     }
   }
+  const last = entries.length + 1
+  let whole = render(last)
+  if (size(whole) <= limit) return whole
 
-  let used = whole()
-  let taken = 0
-  let open = null // the component entry of this part that takes layers
-  for (const { list, ref, item } of entries.slice(first - 1)) {
-    const wrap = list === 'layersOf' && open?.id !== ref.id ? { ...ref, continued: true, shapes: [] } : null
-    const extra = (wrap ? size(wrap) + 1 : 0) + (list === 'components' ? size({ shapes: [] }) : 0)
-    let value = item
-    let cost = size(value) + 1 + extra
-    if (used + cost > limit) {
-      if (taken) break
-      value = short(item)
-      cost = size(value) + 1 + extra
-    }
-    used += cost
-    taken += 1
-    if (list === 'components') {
-      head.components.push((open = { ...value }))
-    } else if (list === 'layersOf') {
-      if (wrap) head.components.push((open = wrap))
-      ;(open.shapes ??= []).push(value)
-    } else head[list].push(value)
+  // the most entries that fit (a part grows with each entry)
+  let low = first
+  let high = last - 1
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2)
+    if (size(render(mid)) <= limit) low = mid
+    else high = mid - 1
   }
-
-  const next = first + taken
-  const more = next <= entries.length
-  return { success: true, message, payload: { ...head, ...(more ? { truncated: true, totalLayers, next, hint: HINT } : {}) } }
+  // not even one: it is given short (FR-13.3)
+  if (low === first) return render(first + 1, short(entries[first - 1].item))
+  return render(low)
 }
 
 const NOTE = 'A long result comes in parts: call again with `from` set to `next`, or give `boardId` to read one board.'

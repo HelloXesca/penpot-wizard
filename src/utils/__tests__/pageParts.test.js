@@ -36,10 +36,12 @@ function readAll(input, args = {}, limit = PAGE_READ_LIMIT) {
   }
   throw new Error('no end')
 }
+/** The layers of a list with those under them. */
+const flat = (list = []) => list.flatMap((s) => [s, ...flat(s.children)])
 const ids = (parts) => parts.flatMap((p) => [
-  ...p.shapes.map((s) => s.id),
+  ...flat(p.shapes).map((s) => s.id),
   ...p.components.filter((c) => !c.continued).map((c) => c.id),
-  ...p.components.flatMap((c) => (c.shapes ?? []).map((s) => s.id)),
+  ...p.components.flatMap((c) => flat(c.shapes).map((s) => s.id)),
   ...(p.colors ?? []).map((c) => c.id),
 ])
 const once = (list, wanted) => {
@@ -48,9 +50,11 @@ const once = (list, wanted) => {
 }
 
 describe('cutPage', () => {
-  it('a page that fits is not touched', () => {
-    const small = result({ shapes: many(3) })
-    expect(cutPage(small)).toBe(small)
+  it('a page that fits comes whole, and nothing says that it was cut', () => {
+    const out = cutPage(result({ shapes: many(3) }))
+    expect(out.message).toBe('Current page successfully retrieved')
+    expect(flat(out.payload.shapes)).toHaveLength(3)
+    for (const key of ['truncated', 'next', 'totalLayers', 'end']) expect(out.payload).not.toHaveProperty(key)
   })
 
   it('2,000 layers: parts within the limit, each layer once, the total and the next part said', () => {
@@ -85,8 +89,8 @@ describe('cutPage', () => {
     const shapes = [layer(1), layer(2, { type: 'text', characters: 'x'.repeat(30000), name: 'n'.repeat(500) }), layer(3)]
     const parts = readAll(result({ shapes }))
     once(ids(parts), ['s1', 's2', 's3'])
-    const short = parts.flatMap((p) => p.shapes).find((s) => s.id === 's2')
-    expect(short).toMatchObject({ short: true, type: 'text', x: 2, width: 10 })
+    const short = parts.flatMap((p) => flat(p.shapes)).find((s) => s.id === 's2')
+    expect(short).toMatchObject({ short: true, type: 'text', box: [2, 0, 10, 10] })
     expect(short.name).toHaveLength(80)
     expect(parts[0].hint ?? parts.at(-1).hint).toContain('get-shape')
   })
@@ -116,7 +120,7 @@ describe('cutPage', () => {
     let seed = 7
     const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n
     for (let page = 0; page < 200; page += 1) {
-      const limit = 1200 + rnd(2000)
+      const limit = 3000 + rnd(2000) // the notes of a part alone take about 1,500
       const text = () => 'x'.repeat(rnd(10) ? rnd(200) : rnd(2 * limit))
       const shapes = many(rnd(40), (i) => (rnd(5) ? layer(i, { characters: text() }) : board(i)))
       const components = many(rnd(4), (c) => ({ id: `c${c}`, name: text().slice(0, 100), annotation: text(), shapes: many(rnd(15), (i) => layer(i, { id: `c${c}-${i}`, characters: text() })) }))
@@ -124,6 +128,78 @@ describe('cutPage', () => {
       const parts = readAll(result({ shapes, components, colors }), {}, limit)
       once(ids(parts), [...shapes, ...components, ...components.flatMap((c) => c.shapes), ...colors].map((x) => x.id))
     }
+  })
+})
+
+// the fields of a layer as the plugin gives them, from a read in Penpot
+const NOTHING = { fillColorGradient: null, fillColorRefFile: null, fillColorRefId: null, fillImage: null }
+const read = (i, type, extra = {}) => ({
+  id: `a2bfa657-513f-80b8-8009-2fcb${String(i).padStart(8, '0')}`, type, parentId: '00000000-0000-0000-0000-000000000000', name: `Recipient label ${i}`, parentIndex: i,
+  x: 1015.6666666666, y: 179, width: 56, height: 18, borderRadius: null, borderRadiusTopLeft: null, borderRadiusTopRight: null, borderRadiusBottomRight: null, borderRadiusBottomLeft: null,
+  opacity: null, blendMode: 'normal', shadows: [], blur: null, parentX: 115, parentY: 179, flipX: false, flipY: false, rotation: 0,
+  fills: [{ fillColor: '#a8b2cc', fillOpacity: 1, ...NOTHING }], strokes: [], layoutChild: null, layoutCell: null, tokens: {}, visible: true, blocked: false,
+  proportionLock: false, constraintsHorizontal: 'left', constraintsVertical: 'top', fixedWhenScrolling: false, backgroundBlur: null, exports: [],
+  ...(type === 'text' ? { characters: 'Sam Rivera', growType: 'fixed', fontFamily: 'Inter', fontSize: '11', fontWeight: '500', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none', textDecoration: 'none', direction: 'ltr', align: 'left', verticalAlign: 'top', fontVariantId: '500' } : {}),
+  ...(type === 'path' ? { content: `M${'280.6666564941406,798.25C281.5833435058594,794.5833129882812,'.repeat(3)}Z`, fills: [] } : {}),
+  ...extra,
+})
+const screenOf = (n) => {
+  const top = read(0, 'board', { name: 'Home', x: 0, y: 0, width: 390, height: 844, showInViewMode: true, clipContent: true, flex: null })
+  const cards = many(8, (i) => read(i + 1, 'board', { parentId: top.id }))
+  const rest = many(n - 9, (i) => read(i + 9, ['text', 'text', 'rectangle', 'path'][i % 4], { parentId: cards[i % 8].id }))
+  return [top, ...cards, ...rest]
+}
+
+describe('a layer as it goes to a model', () => {
+  it('a screen of 130 layers fits one result', () => {
+    const shapes = screenOf(130)
+    const out = cutPage(result({ shapes }))
+    expect(JSON.stringify(out).length).toBeLessThanOrEqual(PAGE_READ_LIMIT)
+    expect(out.payload).not.toHaveProperty('next')
+    once(flat(out.payload.shapes).map((s) => s.id), shapes.map((s) => s.id))
+  })
+
+  it('says what it leaves out, and nests each layer under its parent, back to front', () => {
+    const shapes = [read(1, 'board'), read(3, 'text', { parentId: read(1).id }), read(2, 'rectangle', { parentId: read(1).id })]
+    const { payload } = cutPage(result({ shapes }))
+    expect(payload.omitted).toContain('Never write a value only because it is not listed')
+    const [top] = payload.shapes
+    expect(top.children.map((s) => s.type)).toEqual(['rectangle', 'text'])
+    expect(top.children[1]).toEqual({ id: read(3).id, type: 'text', name: 'Recipient label 3', box: [1015.67, 179, 56, 18], fill: '#a8b2cc', characters: 'Sam Rivera', font: 'Inter 500 11' })
+  })
+
+  it('keeps every value that is not the default', () => {
+    const extra = {
+      visible: false, blocked: true, opacity: 0.5, rotation: 38, flipX: true, constraintsHorizontal: 'center', borderRadius: 0, borderRadiusTopLeft: 8,
+      fontStyle: 'italic', align: 'center', lineHeight: '1.5', letterSpacing: '0', growType: 'auto-height', fontVariantId: '500italic',
+      tokens: { fill: 'color.primary' }, layoutChild: { absolute: true, leftMargin: 0 },
+      fills: [{ fillColor: '#111111', fillOpacity: 0.4, ...NOTHING }, { fillColor: '#222222', fillColorRefId: 'lib-1', fillColorRefFile: 'file-1' }],
+      strokes: [{ strokeColor: '#333333', strokeWidth: 2, strokeAlignment: 'inner', strokeWidthTop: 4, strokeWidthLeft: 2 }],
+      shadows: [{ style: 'drop-shadow', offsetX: 0, offsetY: 4, 'offset-x': 0, 'offset-y': 4, blur: 12, color: { color: '#000000', opacity: 0.1 } }],
+    }
+    const [layer1] = cutPage(result({ shapes: [read(1, 'text', extra)] })).payload.shapes
+    expect(layer1).toMatchObject({
+      visible: false, blocked: true, opacity: 0.5, rotation: 38, flipX: true, constraintsHorizontal: 'center', borderRadiusTopLeft: 8,
+      fontStyle: 'italic', align: 'center', lineHeight: '1.5', growType: 'auto-height', fontVariantId: '500italic',
+      tokens: { fill: 'color.primary' }, layoutChild: { absolute: true, leftMargin: 0 },
+      fills: [{ fillColor: '#111111', fillOpacity: 0.4 }, { fillColor: '#222222', fillColorRefId: 'lib-1', fillColorRefFile: 'file-1' }],
+      strokes: [{ strokeColor: '#333333', strokeWidth: 2, strokeAlignment: 'inner', strokeWidthTop: 4 }],
+      shadows: [{ style: 'drop-shadow', 'offset-x': 0, 'offset-y': 4, blur: 12, color: { color: '#000000', opacity: 0.1 } }],
+    })
+    expect(layer1).not.toHaveProperty('fill')
+    expect(cutPage(result({ shapes: [read(1, 'rectangle', { strokes: [{ strokeColor: '#333333', strokeWidth: 1.8, strokeOpacity: 1 }] })] })).payload.shapes[0].stroke).toBe('#333333 1.8')
+  })
+
+  it('a cut result says so at its start and at its end, with the call for the next part', () => {
+    const shapes = screenOf(400)
+    const out = cutPage(result({ shapes }))
+    const call = `get-current-page {"from":${out.payload.next}}`
+    expect(out.message).toMatch(/^CUT: .*Boards with layers still to come: "Home"/)
+    expect(out.message).toContain(call)
+    expect(Object.keys(out.payload).at(-1)).toBe('end')
+    expect(out.payload.end).toContain(call)
+    const other = cutPage(result({ shapes }), { pageId: 'p9', boardId: shapes[0].id })
+    expect(other.payload.end).toContain(`get-page {"pageId":"p9","boardId":"${shapes[0].id}","from":${other.payload.next}}`)
   })
 })
 
@@ -173,8 +249,8 @@ describe('the wiring (toolsStore)', () => {
     let boards
     for (let from = 1; from; ) {
       const { payload } = await read(from)
-      boards ??= payload.shapes.filter((s) => s.type === 'board').length
-      seen.push(...payload.shapes.map((s) => s.id))
+      boards ??= flat(payload.shapes).filter((s) => s.type === 'board').length
+      seen.push(...flat(payload.shapes).map((s) => s.id))
       from = payload.next
     }
     delete globalThis.penpot
@@ -191,5 +267,6 @@ describe('the wiring (toolsStore)', () => {
     expect(out.payload.next).toBeGreaterThan(1)
     const script = await scriptableTools.find((t) => t.id === 'get-current-page').function({})
     expect(script.payload.shapes).toHaveLength(2000)
+    expect(script.payload.shapes[0]).toMatchObject({ x: 0, width: 10 }) // as the plugin gives it
   })
 })
