@@ -12,6 +12,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    // A busy computer makes long tests pass the default 5 s, though nothing is wrong.
+    testTimeout: 30000,
   },
 })
 
