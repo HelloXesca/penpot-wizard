@@ -233,7 +233,8 @@ Added on 1 January 2027 at the request of the product owner, right after 6.16. W
 - **Result:** the causes with their share, what was tried, and a recommendation. A proven way becomes a repair part (6.18). If none is proven, the spike says so.
 - **Result of 6.17, 1 January 2027:** side by side does not slow a screen down; each Drawer's own long round of checks and polishing does. One review round passed the marks on time and cost; the blind look is open (SRS-34 §10).
 - **6.18:** one review round for the Drawers of `build-screens` (SRS-34 FR-8.11). Built, into `develop`; the tries in Penpot and the blind look are open.
-- **6.18, repair (1 January):** 7 of 8 tries passed. With a library, one screen of 8 typed hex values: the review rules told the Drawer to leave the layout check's "not linked" suggestion, so a third rule makes that the exception (big repair 1). The rest was the model's choice. The row of a stopped screen says only "Stopped". The third rule is not yet tried in Penpot.
+- **6.18, repair (1 January):** 7 of 8 tries passed. With a library, one screen of 8 typed hex values: mostly the model's choice. The director is now asked to name the library's items in the style and the Drawers to use them as they create layers (SRS-34 FR-8.12); linking afterwards was taken out at review (big repairs: 2 of 3). The row of a stopped screen says only "Stopped". Not yet tried in Penpot.
+- **6.35 (not planned yet):** `replace-color` with a hex into a library colour writes the library colour's opacity and does not leave copies alone.
 
 ### Spikes on drawing helpers and on fast edits (parts 6.19 and 6.20)
 

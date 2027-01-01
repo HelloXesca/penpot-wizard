@@ -81,13 +81,13 @@ const DRAWER_RULES = [
   'The other screens use the same layer names. Find your shapes by the ids your own scripts returned or through your board\'s children, never by name on the whole page.',
   'check-layout, render-preview and look-at: only with your board\'s id or ids inside it.',
   'Follow the style exactly, and draw the parts it says repeat exactly as described: the screens must look like one product.',
+  // SRS-34 FR-8.12: linked at creation, nothing is recoloured afterwards
+  'When the file has library colours, text styles or components, use them as you create a layer: api.createRectangle, api.createBoard or api.createText with fills: [{ libraryColorId }] (add fillOpacity for a see-through fill), api.createText with typographyId and no font properties, api.placeComponent with componentId; add libraryId for a connected library. Type a hex only for a colour the library lacks.',
   'Scripts of all Drawers run one after another, so a script can wait for its turn. Write few, complete scripts (2 to 4 for the screen), not many small ones: this replaces the rule about keeping scripts small.',
   'A picture can be slow while other scripts run. If render-preview or look-at fails, do not try again: rely on check-layout and say so.',
   // SRS-34 FR-8.11: measured in spike 6.17 with these words in this place
   'Review in one round only; this replaces the review step of your workflow. Run check-layout on your board, look at it once with render-preview, repair what is wrong in one script, then run check-layout again.',
   'Go on after that only while check-layout reports errors. Do not call beauty-check, look-at or dismiss-suggestion, and leave the suggestions that check-layout lists as they are.',
-  // SRS-34 FR-8.11: the one suggestion to fix (SRS-26 R-1); without the scope the call changes the other screens too
-  'One exception: where check-layout says a colour is not linked to its library colour, link it in that repair script with api.replaceColor({ scope: { shapeIds: [your board id] }, from: { hex }, to: { libraryColorId } }), adding libraryId for a connected library. Never call it without that scope.',
   'Do not ask questions. Report in under 100 words: what you built, the last check-layout result, and what is missing.',
 ]
 
