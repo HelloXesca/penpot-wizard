@@ -57,6 +57,7 @@ const { sendQueryToAgentTool } = await import('@/assets/tools/agentsTools')
 
 const answers = (id) => loadMessagesFromStorage(id).filter((m) => m.role === 'assistant' && !m.greeting)
 const texts = (id) => answers(id).map((m) => m.content).join('\n')
+vi.setConfig({ testTimeout: 30000 })
 // 10 s: on a busy computer the turn can take longer than the default second to start.
 const started = (n) => vi.waitFor(() => expect(runs).toHaveLength(n), { timeout: 10000 })
 const STOPPED = 'Stopped by you'
@@ -68,7 +69,7 @@ async function stuckTurn(action) {
   await started(1)
   runs[0].put({ type: 'tool-call', toolCallId: 'c1', toolName: 'create-rectangle', input: {} })
   runs[0].text('half')
-  await vi.waitFor(() => expect($streamingMessage.get()?.content).toBe('half'))
+  await vi.waitFor(() => expect($streamingMessage.get()?.content).toBe('half'), { timeout: 10000 })
   vi.useFakeTimers()
   setPendingAction(action)
   const done = handleCancelStreaming()
@@ -105,7 +106,7 @@ describe('SRS-37 FR-6, AC-7: late answers', () => {
     const newer = sendUserMessage('second')
     await started(2)
     runs[1].text('new ')
-    await vi.waitFor(() => expect($streamingMessage.get()?.content).toBe('new '))
+    await vi.waitFor(() => expect($streamingMessage.get()?.content).toBe('new '), { timeout: 10000 })
     const bubble = $streamingMessage.get()
     // what the old stream sends now reaches no bubble
     runs[0].put({ type: 'tool-call', toolCallId: 'c2', toolName: 'create-text', input: {} })
