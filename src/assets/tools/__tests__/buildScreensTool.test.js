@@ -428,3 +428,129 @@ describe('SRS-34 FR-8.5 to FR-8.8: failures, Stop, the result', () => {
     expect(removal.payload.pageId).toBe(penpot.currentPage.id)
   })
 })
+
+// A count that cannot be read says nothing about the screen: the removal of the empty boards decides.
+describe('SRS-34 FR-8.7, FR-8.8: a board that cannot be counted', () => {
+  const page = () => penpot.currentPage.id
+  const tree = (children) => ({ success: true, payload: { pages: [{ id: page(), children }] } })
+  const notFound = () => tree([])
+  const cutOff = () => tree(Array.from(penpot.currentPage.root.children, (b) => ({ id: b.id, children: [], childrenTruncated: true })))
+  const noAnswer = () => ({ success: false, message: 'The plugin did not answer in time.' })
+  /** The plugin, with its own answer to the reading of the file and, if given, to the removal. */
+  const blind = ({ read = notFound, removal } = {}) => async (type, payload) => {
+    if (type === ClientQueryType.GET_FILE_TREE) { sent.push({ type, payload }); return read() }
+    if (removal && payload.removeEmpty) { sent.push({ type, payload }); return removal(payload) }
+    return send(type, payload)
+  }
+  const secondDrawsNothing = async (args) => (args.query.screen.name === '2 Screen' ? 'report' : drawing(args))
+  const reads = () => sent.filter((m) => m.type === ClientQueryType.GET_FILE_TREE)
+
+  it.each([
+    ['the board is not in the answer', notFound],
+    ['its layers were cut off by the time', cutOff],
+    ['the read got no answer', noAnswer],
+  ])('AC-16: %s and the removal keeps the boards: every drawn screen is done', async (_, read) => {
+    const r = await run({ style: 's', screens: screens(3) }, { runDrawer: drawing, send: blind({ read }) })
+    expect(r.message).toBe('3 of 3 screens built.')
+    expect(r.payload.screens.map((x) => x.status)).toEqual(['done', 'done', 'done'])
+    expect([0, 1, 2].map((i) => child(i).state)).toEqual(['success', 'success', 'success'])
+    expect(child(0).output.payload.report).toBe('report')
+  })
+
+  it('AC-16 FR-8.8: a board the removal took away is failed as empty', async () => {
+    const r = await run({ style: 's', screens: screens(3) }, { runDrawer: secondDrawsNothing, send: blind() })
+    expect(r.payload.screens.map((x) => x.status)).toEqual(['done', 'failed', 'done'])
+    expect(r.payload.screens[1]).toMatchObject({ reason: 'Nothing was drawn inside its board.', boardId: null })
+    expect(r.payload.emptyBoardsRemoved).toBe(1)
+    expect(names()).toEqual(['1 Screen', '3 Screen'])
+  })
+
+  it('FR-8.9: no row is closed before the removal has answered', async () => {
+    const states = () => [0, 1, 2].map((i) => child(i)?.state)
+    let atRemoval
+    const plugin = blind()
+    await run({ style: 's', screens: screens(3) }, {
+      runDrawer: secondDrawsNothing,
+      send: async (type, payload) => {
+        const reply = await plugin(type, payload)
+        if (payload.removeEmpty) { await tick(); atRemoval = states() }
+        return reply
+      },
+    })
+    expect(atRemoval).toEqual(['started', 'started', 'started'])
+    expect(states()).toEqual(['success', 'error', 'success'])
+  })
+
+  it('AC-16 FR-8.6: Stop while a screen is unchecked: it is stopped at once and its board stays', async () => {
+    const drawers = held()
+    const call = run({ style: 's', screens: screens(2) }, { runDrawer: drawers.run, send: blind() }, { abortSignal: controller.signal })
+    await until(() => drawers.open.size === 2)
+    drawers.open.get(1).end()
+    await until(() => reads().length === 1)
+    await tick()
+    expect(child(0).state).toBe('started')
+    requestUserStop()
+    expect(child(0).output.payload.status).toBe('stopped')
+    const r = await call
+    expect(r).toMatchObject({ success: false, message: 'Stopped by the user. 0 of 2 screens built.' })
+    expect(r.payload.screens.map((s) => s.status)).toEqual(['stopped', 'stopped'])
+    expect(names()).toEqual(['1 Screen'])
+  })
+
+  it('AC-16 FR-8.6: Stop while the removal runs does not call an unchecked screen done', async () => {
+    const plugin = blind()
+    const r = await run({ style: 's', screens: screens(2) }, {
+      runDrawer: drawing,
+      send: async (type, payload) => {
+        const reply = await plugin(type, payload)
+        if (payload.removeEmpty) requestUserStop()
+        return reply
+      },
+    }, { abortSignal: controller.signal })
+    expect(r.payload.screens.map((s) => s.status)).toEqual(['stopped', 'stopped'])
+    expect([0, 1].map((i) => child(i).output.payload.status)).toEqual(['stopped', 'stopped'])
+  })
+
+  it('AC-16: the removal fails and the read after it counts: that count decides', async () => {
+    let n = 0
+    const r = await run({ style: 's', screens: screens(3) }, {
+      runDrawer: secondDrawsNothing,
+      send: blind({
+        read: () => (++n === 1 ? notFound() : dispatchClientQuery(ClientQueryType.GET_FILE_TREE, { maxDepth: 1 })),
+        removal: () => ({ success: false, message: 'refused' }),
+      }),
+    })
+    expect(r.payload.screens.map((s) => s.status)).toEqual(['done', 'failed', 'done'])
+    expect(r.payload.screens[1]).toMatchObject({ reason: 'Nothing was drawn inside its board.', boardId: expect.any(String) })
+    expect(r.payload.emptyBoardsLeft).toBe(1)
+  })
+
+  it('AC-16: a removal that names the board in neither list leaves it unchecked', async () => {
+    const r = await run({ style: 's', screens: screens(2) }, {
+      runDrawer: drawing,
+      send: blind({ removal: () => ({ success: true, payload: { removed: [], kept: [] } }) }),
+    })
+    expect(r.payload.screens.map((s) => s.reason)).toEqual(Array(2).fill('Could not be checked: the board was not read.'))
+  })
+
+  it('FR-8.4: the read of one board has 3 s, and after one that cannot count there is no other', async () => {
+    const drawers = held()
+    const call = run({ style: 's', screens: screens(3) }, {
+      runDrawer: drawers.run, send: blind({ removal: () => ({ success: false, message: 'refused' }) }),
+    })
+    await until(() => drawers.open.size === 3)
+    for (const n of [1, 2, 3]) {
+      drawers.open.get(n).end()
+      await tick()
+      await tick()
+    }
+    await call
+    expect(reads().map((m) => m.payload.readBudgetMs)).toEqual([3000, 8000])
+    expect(sent.findIndex((m) => m.payload.removeEmpty)).toBeLessThan(sent.indexOf(reads()[1]))
+  })
+
+  it('FR-8.4: a count that can be read is read for every screen', async () => {
+    await run({ style: 's', screens: screens(3) }, { runDrawer: drawing })
+    expect(reads().map((m) => m.payload.readBudgetMs)).toEqual([3000, 3000, 3000])
+  })
+})

@@ -19,6 +19,9 @@ import { ClientQueryType } from '@/types/types'
 
 const DRAWER_ID = 'drawer'
 const REASON_CHARS = 300
+// SRS-34 FR-8.4: the read of one finished board holds up the scripts of the others, so it is short
+const CHECK_READ_MS = 3000
+const UNREAD_WHY = 'the board was not read.'
 const EMPTY_REASON = 'Nothing was drawn inside its board.'
 const NO_BUDGET_REASON = 'No calls to other agents are left in this message.'
 const STOPPED_ANSWER = { success: false, message: 'The user stopped this turn.' }
@@ -115,8 +118,8 @@ async function drawScreen({ screen, board, childId, others, style, page, chain, 
  * How many layers each of the boards holds, read without opening its page (GET_FILE_TREE, SRS-19: read only):
  * a number, or null when it could not be read. `why` says why.
  */
-async function countLayers(ask, pageId, ids) {
-  const reply = await ask(ClientQueryType.GET_FILE_TREE, { maxDepth: 1, maxNodes: 5000, readBudgetMs: 8000 })
+async function countLayers(ask, pageId, ids, readBudgetMs = 8000) {
+  const reply = await ask(ClientQueryType.GET_FILE_TREE, { maxDepth: 1, maxNodes: 5000, readBudgetMs })
   const top = reply.success ? reply.payload?.pages?.find((p) => p.id === pageId)?.children ?? [] : []
   const counts = ids.map((id) => {
     const node = top.find((n) => n.id === id)
@@ -124,14 +127,29 @@ async function countLayers(ask, pageId, ids) {
     // cut off without a count: the time ran out before the board was read
     return node.childrenTruncated ? node.childCount ?? null : node.children?.length ?? 0
   })
-  return { counts, why: reply.success ? 'the board was not read.' : reply.message }
+  return { counts, why: reply.success ? UNREAD_WHY : reply.message }
 }
 
-/** "Done" is said only for a board seen to hold something, so no screen is taken back later. */
+/**
+ * "Done" is said only for a board seen to hold something, so no screen is taken back later. A board that cannot be
+ * counted says nothing about the screen: `unchecked` leaves it to the removal of the empty boards.
+ */
 async function confirmDrawn(ask, pageId, boardId, result) {
-  const { counts: [layers], why } = await countLayers(ask, pageId, [boardId])
+  const { counts: [layers] } = await countLayers(ask, pageId, [boardId], CHECK_READ_MS)
   if (layers > 0) return result
-  return { ...result, status: 'failed', reason: layers === 0 ? EMPTY_REASON : `Could not be checked: ${why}` }
+  return layers === 0 ? { ...result, status: 'failed', reason: EMPTY_REASON } : { ...result, unchecked: true }
+}
+
+/**
+ * FR-8.7, FR-8.8: the result of an unchecked screen. The removal kept its board or took it away; when the removal
+ * failed, `read` is the count made instead.
+ */
+function settle({ unchecked, ...result }, id, i, cleared, read) {
+  let layers = read?.counts[i]
+  if (!read && cleared.payload?.kept?.includes(id)) layers = 1
+  if (!read && cleared.payload?.removed?.includes(id)) layers = 0
+  if (layers > 0) return result
+  return { ...result, status: 'failed', reason: layers === 0 ? EMPTY_REASON : `Could not be checked: ${read?.why ?? UNREAD_WHY}` }
 }
 
 /**
@@ -179,10 +197,14 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
   // FR-8.6: said at once, so the stored message is right also when the turn closes before the tool ends
   const ended = []
   const markStopped = () => children.forEach((childId, i) => {
-    if (!ended[i]) closeChild(childId, { status: 'stopped', boardId: boards[i].id })
+    if (ended[i] && !ended[i].unchecked) return
+    if (ended[i]) ended[i] = { status: 'stopped' }
+    closeChild(childId, { status: 'stopped', boardId: boards[i].id })
   })
   signal?.addEventListener('abort', markStopped, { once: true })
   if (isStopped()) markStopped()
+  // after one board that could not be counted, no other is read in this call: the removal will say
+  let unreadable = false
 
   const settled = await Promise.allSettled(screens.map(async (screen, i) => {
     const result = await places.run(() => drawScreen({
@@ -195,13 +217,15 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
       runDrawer,
     }), signal)
     // outside the places, so the next Drawer does not wait for this read
-    const checked = result.status === 'done' ? await confirmDrawn(ask, page.pageId, boards[i].id, result) : result
+    let checked = result
+    if (result.status === 'done') {
+      checked = unreadable ? { ...result, unchecked: true } : await confirmDrawn(ask, page.pageId, boards[i].id, result)
+      unreadable ||= !!checked.unchecked
+    }
     ended[i] = result === SKIPPED || (result.status === 'done' && isStopped()) ? { status: 'stopped' } : checked
-    closeChild(children[i], { ...ended[i], boardId: boards[i].id })
+    // an unchecked screen stays Drawing until the removal has answered
+    if (!ended[i].unchecked) closeChild(children[i], { ...ended[i], boardId: boards[i].id })
   }))
-  signal?.removeEventListener('abort', markStopped)
-  const results = screens.map((s, i) => ended[i]
-    ?? { status: 'failed', reason: String(settled[i].reason?.message ?? settled[i].reason).slice(0, REASON_CHARS) })
 
   // FR-8.8, also after Stop, so without the signal. The page id keeps it off any other page.
   const cleared = await queue(() => ask(ClientQueryType.SCREEN_BOARDS, {
@@ -212,6 +236,14 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
   const read = cleared.success
     ? undefined
     : await queue(() => countLayers(ask, page.pageId, boards.map((b) => b.id)))
+
+  // Stop until here turns an unchecked screen into a stopped one (markStopped)
+  signal?.removeEventListener('abort', markStopped)
+  const results = screens.map((s, i) => {
+    if (!ended[i]) return { status: 'failed', reason: String(settled[i].reason?.message ?? settled[i].reason).slice(0, REASON_CHARS) }
+    if (!ended[i].unchecked) return ended[i]
+    return isStopped() ? { status: 'stopped' } : settle(ended[i], boards[i].id, i, cleared, read)
+  })
 
   const final = []
   let emptyBoardsLeft = 0
