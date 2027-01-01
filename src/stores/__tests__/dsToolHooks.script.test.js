@@ -22,6 +22,8 @@ const { readHome, __setDsHomeTransport, resetDsHomeStoreForTests } = await impor
 const { __setDsHooksTransport, resetDsToolHooksForTests, OUTSIDE_HOME } = await import('@/stores/dsToolHooks')
 const { resetTurnBudget } = await import('@/stores/turnBudget')
 const { buildFile, names } = await import('@/utils/__tests__/dsHomeFixtures')
+const { CODE_MODE_AGENTS, codeModeOf } = await import('@/codeMode/agentMode')
+const { componentBuilderAgent } = await import('@/assets/agents/componentBuilderAgent')
 
 const [runScript] = createCodeModeTools({})
 const run = (code, extra) => runScript.function({ code, ...extra }, {})
@@ -150,5 +152,24 @@ describe('the note on a script that made components', () => {
     const out = await run(convert(inside('Page 1/Screen', 'Last')))
     expect(out.success).toBe(true)
     expect(out.note).toBeUndefined()
+  })
+})
+
+describe('SRS-34 plan 6.8: no script of a listed ComponentBuilder moves the user', () => {
+  it('SRS-25 AC-4: neither api.createPage nor the raw calls open a page', async () => {
+    CODE_MODE_AGENTS.push('component-builder')
+    const [script] = createCodeModeTools({ codeMode: codeModeOf(componentBuilderAgent), singleTools: false })
+    CODE_MODE_AGENTS.length = 0
+    const pages = () => globalThis.penpot.currentFile.pages.length
+    const before = [b.f.activePageId(), pages()]
+    for (const code of [
+      "await api.createPage({ name: 'x', open: true })",
+      "await api.openPage({ pageId: 'x' })",
+      'penpot.createPage()',
+      'await penpot.openPage(penpot.currentFile.pages[1])',
+    ]) {
+      expect((await script.function({ code }, {})).success, code).toBe(false)
+      expect([b.f.activePageId(), pages()], code).toEqual(before)
+    }
   })
 })

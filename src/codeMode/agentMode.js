@@ -31,7 +31,10 @@ export const getsCodeMode = (agent) => !agent?.isUserCreated && agent?.execution
   && CODE_MODE_AGENTS.includes(agent?.id);
 
 // The tools that ask on a card before they create (SRS-23 FR-2.12) stay direct: a script has no card.
-const staysDirect = (agent, id) => getsCodeMode(agent) && CREATE_ASSET_TOOL_IDS.has(id);
+// So does the ComponentBuilder's create-page: it gets the user back to their page only after a page it
+// opened by a tool call (SRS-25 FR-1.6, dsToolHooks.js).
+const staysDirect = (agent, id) => getsCodeMode(agent)
+  && (CREATE_ASSET_TOOL_IDS.has(id) || (id === 'create-page' && agent.id === 'component-builder'));
 
 /**
  * The code-mode config of an agent. An agent of CODE_MODE_AGENTS has its own scriptable tools on

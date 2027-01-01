@@ -42,10 +42,11 @@ describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
       const { tools, toolset } = buildAgentRuntime(agent, { engineAvailable: true })
       const ids = Object.keys(tools)
       expect(toolset.effectiveMode).toBe('code')
-      const creates = agent.toolIds.filter((id) => CREATE_ASSET_TOOL_IDS.has(id))
+      const direct = (id) => CREATE_ASSET_TOOL_IDS.has(id) || (id === 'create-page' && agent.id === 'component-builder')
+      const creates = agent.toolIds.filter(direct)
       expect(ids.filter((id) => scriptable.has(id)).sort()).toEqual(['check-layout', ...creates].sort())
       expect(ids).toEqual(expect.arrayContaining(['run-script', 'describe-api', ...agent.toolIds.filter((id) => !scriptable.has(id) && known.has(id))]))
-      expect(codeModeOf(agent).apiToolIds).toEqual(agent.toolIds.filter((id) => scriptable.has(id) && !CREATE_ASSET_TOOL_IDS.has(id)))
+      expect(codeModeOf(agent).apiToolIds).toEqual(agent.toolIds.filter((id) => scriptable.has(id) && !direct(id)))
     }
   })
 
@@ -54,6 +55,14 @@ describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
     const { tools } = buildAgentRuntime(builder, { engineAvailable: true })
     expect(Object.keys(tools)).toEqual(expect.arrayContaining(['create-component', 'duplicate-component']))
     expect(codeModeOf(builder).apiToolIds).not.toContain('create-component')
+  })
+
+  it('SRS-34 AC-10: a listed ComponentBuilder opens a new page by a tool call, so the user gets theirs back', () => {
+    const [modifier, builder] = listed()
+    expect(Object.keys(buildAgentRuntime(builder, { engineAvailable: true }).tools)).toContain('create-page')
+    expect(codeModeOf(builder).apiToolIds).not.toContain('create-page')
+    // no way back is known for the others, so nothing changes for them
+    expect(modifier.toolIds.filter((id) => id === 'create-page').every((id) => codeModeOf(modifier).apiToolIds.includes(id))).toBe(true)
   })
 
   it('SRS-34 AC-10: no instruction names a tool the agent cannot call, directly or on api', () => {
