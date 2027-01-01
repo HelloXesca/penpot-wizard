@@ -285,7 +285,7 @@ async function useToken({ shapeIds, tokenName, property, again = false, hold = t
   return ok(out);
 }
 
-const FONT_VALUES = ['fontFamily', 'fontStyle', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing'];
+const FONT_VALUES = ['fontFamily', 'fontStyle', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing', 'textTransform'];
 const TEXT_KEPT = ['characters', 'fills', 'align', 'verticalAlign', 'x', 'y', 'width', 'height'];
 
 /** SRS-26 TR-2: applies a library typography to texts in one held undo block, and reads them before, at once and after. */

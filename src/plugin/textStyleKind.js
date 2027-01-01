@@ -5,7 +5,8 @@ import { LIMITS } from '../utils/fixActions';
 import { STYLE_KEYS, STYLE_TOKENS, differing } from '../utils/textStyle';
 
 const shapeOf = (target, pp) => pp.currentPage.getShapeById(target.id);
-const valuesOf = (shape) => Object.fromEntries(STYLE_KEYS.map((k) => [k, shape[k] === 'mixed' ? null : shape[k]]));
+// no case reads as null or "none": one word for it, so that a restored text compares equal
+const valuesOf = (shape) => ({ ...Object.fromEntries(STYLE_KEYS.map((k) => [k, shape[k]])), textTransform: shape.textTransform ?? 'none' });
 
 export const useTextStyle = {
   target: 'layer',
@@ -27,7 +28,7 @@ export const useTextStyle = {
     return shape ? { ...valuesOf(shape), token: STYLE_TOKENS.some((a) => !!appliedTokenName(shape, a)) } : null;
   },
   // a token the user put on meanwhile is kept (FR-3.6)
-  same: (read, expects) => !read.token && Object.values(read).every((v) => v != null) && !differing(read, expects[0]).length,
+  same: (read, expects) => !read.token && !Object.values(read).includes('mixed') && !differing(read, expects[0]).length,
   write(target, pp, { typography }) {
     const shape = shapeOf(target, pp);
     if (typeof shape.applyTypography === 'function') shape.applyTypography(typography);
@@ -36,6 +37,6 @@ export const useTextStyle = {
   wrote: (target, pp, { typography }) => !differing(valuesOf(shapeOf(target, pp)), typography).length,
   restore(target, pp, before) {
     const shape = shapeOf(target, pp);
-    for (const k of STYLE_KEYS) shape[k] = before[k];
+    for (const k of differing(valuesOf(shape), before)) shape[k] = before[k];
   },
 };

@@ -118,7 +118,7 @@ describe('SRS-26 what was compared of the components', () => {
 })
 
 describe('SRS-26 R-2 text styles', () => {
-  const six = { fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0' }
+  const six = { fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
   const index = (typographies) => ({ usable: true, notConnected: [], sources: [{ id: 'L', name: 'Acme DS', state: null, colours: [], typographies }] })
 
   it('lists this file first, then the libraries, with the six values', () => {

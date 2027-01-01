@@ -162,7 +162,7 @@ const colorOf = (c) => ({
 
 export const typographyOf = (t) => ({
   id: t.id, path: text(t.path), name: text(t.name), fontFamily: text(t.fontFamily), fontSize: text(t.fontSize),
-  fontWeight: text(t.fontWeight), fontStyle: text(t.fontStyle), lineHeight: text(t.lineHeight), letterSpacing: text(t.letterSpacing),
+  fontWeight: text(t.fontWeight), fontStyle: text(t.fontStyle), lineHeight: text(t.lineHeight), letterSpacing: text(t.letterSpacing), textTransform: text(t.textTransform) || 'none',
 });
 
 function allTokens(lib, lost) {

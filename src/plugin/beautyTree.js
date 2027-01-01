@@ -192,6 +192,8 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
         node.fontFamily = one('fontFamily');
         node.fontStyle = one('fontStyle');
         node.letterSpacing = orNull(num(one('letterSpacing')));
+        const textCase = get('textTransform', null);
+        node.textTransform = textCase === 'mixed' ? null : textCase ?? 'none';
       }
     });
     if (needs.has('textBounds')) {

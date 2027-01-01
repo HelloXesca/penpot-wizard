@@ -362,7 +362,7 @@ describe('SRS-26 FR-5.5 use-token', () => {
 
 describe('SRS-26 FR-5.2 use-text-style', () => {
   let style
-  const six = { fontFamily: 'Roboto', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0' }
+  const six = { fontFamily: 'Roboto', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
   beforeEach(() => {
     style = fake.penpot.library.local.createTypography()
     style.fontSize = '16'
@@ -381,9 +381,26 @@ describe('SRS-26 FR-5.2 use-text-style', () => {
   it('AC-3: applies the style and keeps content, colour and opacity', async () => {
     const a = word()
     expect((await apply(p([a]))).payload).toMatchObject({ fixed: [a.id], skipped: [], failed: [] })
-    expect(values(a)).toEqual(six)
+    expect(values(a)).toEqual({ ...six, textTransform: null }) // the style has no case
     expect([a.characters, a.opacity]).toEqual(['Buy', 0.4])
     expect(a.fills[0].fillColor).toBe('#000000')
+  })
+
+  it('AC-3: the case is a value of the style: applied, compared and restored', async () => {
+    style.textTransform = 'uppercase'
+    const caps = { ...six, textTransform: 'uppercase' }
+    const over = { asset: { type: 'typography', id: style.id, value: caps } }
+    const edited = word({ textTransform: 'lowercase' })
+    expect((await apply(p([edited], over))).payload).toMatchObject({ fixed: [], skipped: [edited.id] })
+    const kind = FIX_KINDS['use-text-style']
+    registerFixKind('use-text-style', { ...kind, write: (...args) => { kind.write(...args); throw new Error('half done') } })
+    const a = word({ textTransform: 'none' })
+    const failed = (await apply(p([a], over))).payload
+    registerFixKind('use-text-style', kind)
+    expect(failed).toMatchObject({ failed: [a.id] })
+    expect(a.textTransform).toBe('none')
+    expect((await apply(p([a], over))).payload.fixed).toEqual([a.id])
+    expect(a.textTransform).toBe('uppercase')
   })
 
   it('AC-3: a text edited since the check, or with mixed values, is left alone', async () => {
@@ -402,7 +419,7 @@ describe('SRS-26 FR-5.2 use-text-style', () => {
     const failed = (await apply(p([a]))).payload
     registerFixKind('use-text-style', kind)
     expect(failed).toMatchObject({ fixed: [], failed: [a.id] })
-    expect(values(a)).toEqual({ ...six, fontSize: '15' })
+    expect(values(a)).toEqual({ ...six, fontSize: '15', textTransform: null }) // null is "none"
   })
 
   it('AC-3: CHECK_FIX writes nothing', async () => {
@@ -415,7 +432,7 @@ describe('SRS-26 FR-5.2 use-text-style', () => {
 describe('SRS-26 a token on the text is kept', () => {
   const text = (tokens) => {
     const t = fake.penpot.createText('Buy')
-    Object.assign(t, { fontFamily: 'Roboto', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0' })
+    Object.assign(t, { fontFamily: 'Roboto', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' })
     fake.record(t.id).tokens = tokens
     return t
   }
@@ -434,7 +451,7 @@ describe('SRS-26 a token on the text is kept', () => {
   it('AC-3: use-text-style leaves a text with a token put on since the check alone', async () => {
     const style = fake.penpot.library.local.createTypography()
     style.fontSize = '18'
-    const six = { fontFamily: 'Roboto', fontSize: '18', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0' }
+    const six = { fontFamily: 'Roboto', fontSize: '18', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
     const texts = ['typography', 'fontSize', 'fontFamilies'].map((k) => text({ [k]: 'mine' }))
     const r = await apply(payload(texts, {
       kind: 'use-text-style', expects: texts.map(() => [{ ...six, fontSize: 16 }]),

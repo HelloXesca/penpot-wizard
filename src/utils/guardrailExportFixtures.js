@@ -72,7 +72,7 @@ const TREES = {
   'Q-11:warning': () => scr([board('B', 0, 100, 400, 300, [board('K', 40, 140, 200, 260, [text('kt', 56, 156, 80, 20), text('kb', 56, 188, 120, 20)], { name: 'Card' })], { name: 'Band', fills: [solid('#f2f2f2')] })]),
   'Q-12:warning': () => scr([board('K', 40, 100, 300, 160, [text('kt', 40, 116, 80, 20), text('kb', 40, 148, 120, 20)], { name: 'Card', fills: [solid('#f2f2f2')] })]),
   'R-1:warning': () => scr([rect('btn', 16, 100, 120, 40, { fills: [solid('#d92d20')] })]),
-  'R-2:hint': () => scr([text('t', 16, 100, 120, 20, { fontFamily: 'Inter', fontStyle: 'normal', fontSize: 15, fontWeight: 400, lineHeight: 1.2, letterSpacing: 0 })]),
+  'R-2:hint': () => scr([text('t', 16, 100, 120, 20, { fontFamily: 'Inter', fontStyle: 'normal', fontSize: 15, fontWeight: 400, lineHeight: 1.2, letterSpacing: 0, textTransform: 'none' })]),
   'R-3:warning': () => scr([drawn()]),
   'R-3:hint': () => scr([drawnBig()]),
   'R-4:hint': () => scr(['a', 'b', 'c'].map((id, i) => board(id, 16, 100 + i * 60, 120, 40, [text(`${id}t`, 24, 110 + i * 60, 60, 20)]))),
@@ -87,7 +87,7 @@ const MAIN = { id: 'button', libraryId: 'acme', libraryName: 'Acme DS', name: 'B
 
 // What the Reuse rules compare the fixtures with
 const OPTIONS = {
-  'R-2:hint': { reuse: { typographies: [{ type: 'typography', id: 'body', libraryId: 'acme', libraryName: 'Acme DS', local: false, name: 'Body / Regular', value: { fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0' } }] } },
+  'R-2:hint': { reuse: { typographies: [{ type: 'typography', id: 'body', libraryId: 'acme', libraryName: 'Acme DS', local: false, name: 'Body / Regular', value: { fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' } }] } },
   'R-3:warning': { reuse: { mains: [{ ...MAIN, signature: partSignature(drawn()) }] } },
   'R-3:hint': { reuse: { mains: [{ ...MAIN, signature: partSignature(mapTree(drawnBig(), (n) => ({ ...n, fills: n.fills && [solid('#d92d20')] }))) }] } },
   'R-5:hint': { reuse: { detached: [{ id: 'btn', componentId: 'button', libraryId: 'acme', libraryName: 'Acme DS', name: 'Button' }] } },

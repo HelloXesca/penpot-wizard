@@ -2,7 +2,7 @@
 // the text styles of this file and the connected libraries, in FR-1.4 order (utils/reuseAssets.js).
 import { actionFor, textStyleUnavailable } from '../../utils/fixActions';
 import { safeName } from '../../utils/selectionContext';
-import { STYLE_KEYS, STYLE_TOKENS, differing } from '../../utils/textStyle';
+import { STYLE_FIELDS, STYLE_KEYS, STYLE_TOKENS, differing } from '../../utils/textStyle';
 import { boundTo, insideCopy } from './componentParts';
 import { fmt, labelOf } from './shared';
 
@@ -40,6 +40,10 @@ export function nearStyleTexts(ctx) {
 
 const textOf = (v) => `${safeName(v.fontFamily)} ${fmt(Number(v.fontSize))}`;
 
+/** At equal size the family and size say nothing: the values that differ. */
+const differenceText = (now, style) => (Number(style.fontSize) !== now.fontSize ? '' : `: ${differing(now, style)
+  .map((k) => `${STYLE_FIELDS[k].toLowerCase()} ${now[k]}, the style has ${style[k]}`).join('; ')}`);
+
 function run(ctx) {
   const { found, unread } = nearStyleTexts(ctx);
   if (unread) ctx.skip('reuseNotChecked', unread);
@@ -49,13 +53,13 @@ function run(ctx) {
     const n = info.node;
     const now = Object.fromEntries(STYLE_KEYS.map((k) => [k, n[k]]));
     ctx.report({
-      rule: 'R-2', variant: `style:${n.fontSize}`, level: 'hint', shapes: [info], unitLevel: false,
+      rule: 'R-2', variant: ['style', n.fontSize, n.lineHeight, n.letterSpacing, n.textTransform].join(':'), level: 'hint', shapes: [info], unitLevel: false,
       measured: { kind: 'typography', ...now },
       limit: 0,
       excess: 0,
       fix: { action: 'use-text-style', shapeId: n.id, value: pick.name, text: `Use the text style ${pick.name}` },
       keyNumbers: {},
-      message: `"${labelOf(n)}" is ${textOf(now)}. The closest library style is ${pick.name}, ${textOf(pick.value)} (${pick.libraryName})`,
+      message: `"${labelOf(n)}" is ${textOf(now)}. The closest library style is ${pick.name}, ${textOf(pick.value)} (${pick.libraryName})${differenceText(now, pick.value)}`,
       asset,
       action: actionFor('use-text-style', {
         targets: [{ type: 'layer', id: n.id }],

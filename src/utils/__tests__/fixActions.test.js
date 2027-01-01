@@ -196,7 +196,7 @@ describe('SRS-26 FR-5.5 use-token texts', () => {
 })
 
 describe('SRS-26 FR-5.2 use-text-style texts', () => {
-  const six = { fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0' }
+  const six = { fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
   const style = { type: 'typography', id: 'y', libraryId: 'acme', libraryName: 'Acme DS', name: 'Body', value: six }
   const now = { ...six, fontSize: 15, fontWeight: 400, lineHeight: 1.2, letterSpacing: 0 }
   const a = actionFor('use-text-style', { targets: [{ type: 'layer', id: 'a' }], expects: [[now]], asset: style, lossless: false })
@@ -210,5 +210,14 @@ describe('SRS-26 FR-5.2 use-text-style texts', () => {
       count: '1 text',
     })
     expect(resultText(a, { fixed: ['a'], skipped: [], failed: [] })).toContain('Changed 1 text.')
+  })
+})
+
+describe('SRS-26 FR-5.2 the preview of a case', () => {
+  it('AC-2: "Case: none to uppercase"', () => {
+    const six = { fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
+    const style = { type: 'typography', id: 'y', libraryId: 'acme', libraryName: 'Acme DS', name: 'Caps', value: { ...six, textTransform: 'uppercase' } }
+    const a = actionFor('use-text-style', { targets: [{ type: 'layer', id: 'a' }], expects: [[six]], asset: style, lossless: false })
+    expect(previewOf(a, { fixed: ['a'] }).changes).toEqual(['Case: none to uppercase'])
   })
 })

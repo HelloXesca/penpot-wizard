@@ -94,3 +94,47 @@ describe('SRS-26 weak matches', () => {
     expect(index.get(main.shape).map((m) => m.id)).toEqual(['own', 'lib'])
   })
 })
+
+describe('SRS-26 FR-1.5 weak matches of drawings', () => {
+  const clear = [{ kind: 'solid', color: '#000000', opacity: 0 }]
+  const layer = (type, name, over = {}) => ({ type, fills: solid('#000000'), name, ...over })
+  const path = (sig) => layer('path', 'p', { pathSig: sig })
+  const drawingOf = (kids, over = {}) => ({ type: 'group', width: 24, height: 24, name: 'icon', children: kids, ...over })
+  const weak = (a, b) => weakMatch(partSignature(a), partSignature({ ...b, width: 26 }))
+
+  it.each(['ellipse', 'rectangle'])('a %s and paths: only with equal paths', (type) => {
+    const icon = (sig) => drawingOf([layer(type, 'c'), path(sig), path('x'), path('y')])
+    expect(weak(icon('plus'), icon('alert'))).toBe(false)
+    expect(weak(icon('plus'), icon('plus'))).toBe(true)
+  })
+
+  it('paths only: only with equal paths', () => {
+    const icon = (sig) => drawingOf([path(sig), path('x'), path('y')])
+    expect(weak(icon('a'), icon('b'))).toBe(false)
+    expect(weak(icon('a'), icon('a'))).toBe(true)
+  })
+
+  it('no path (circles, rectangles, a chart, dots): none', () => {
+    const dots = (type) => drawingOf([1, 2, 3].map((i) => layer(type, `d${i}`)))
+    expect(weak(dots('ellipse'), dots('ellipse'))).toBe(false)
+    expect(weak(dots('rectangle'), dots('rectangle'))).toBe(false)
+  })
+
+  it('a clear bounding rectangle, a clear frame and nested groups change nothing; an svg-raw layer is not read', () => {
+    const icon = (sig) => drawingOf([layer('rectangle', 'bounds', { fills: clear }), drawingOf([path(sig), path('x')])], { type: 'board', fills: clear })
+    expect(weak(icon('a'), icon('b'))).toBe(false)
+    expect(weak(icon('a'), icon('a'))).toBe(true)
+    const raw = drawingOf([path('a'), layer('svg-raw', 's', { pathSig: 'same' }), path('x')])
+    expect(weak(raw, raw)).toBe(false)
+  })
+
+  it('an icon button with a painted background, a text, an image or a copy is no drawing', () => {
+    const icon = (sig) => drawingOf([path(sig), path('x'), path('y')])
+    const button = (sig) => drawingOf([icon(sig)], { type: 'board', fills: solid('#ffffff') })
+    expect(weak(button('a'), button('b'))).toBe(true)
+    for (const extra of [layer('text', 't', { characters: 'A', charCount: 1 }), layer('image', 'i'), layer('ellipse', 'c', { component: 'copy' })]) {
+      const mixed = (sig) => drawingOf([path(sig), path('x'), extra])
+      expect(weak(mixed('a'), mixed('b'))).toBe(true)
+    }
+  })
+})

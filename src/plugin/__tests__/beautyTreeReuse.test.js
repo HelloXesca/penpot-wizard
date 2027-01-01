@@ -86,7 +86,7 @@ describe('SRS-26 the lint read for R-6', () => {
 })
 
 describe('SRS-26 the lint read for R-2', () => {
-  const body = { id: 'y', name: 'Body', path: '', fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0' }
+  const body = { id: 'y', name: 'Body', path: '', fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
   const readText = (typographies, connected = []) => {
     const fake = fakePenpot(page([text('t', 0, 0, 10, 10)]))
     Object.assign(fake.penpot.currentPage.root.children[0], { fontFamily: 'Inter', fontStyle: 'normal', letterSpacing: '0.5' })
@@ -98,7 +98,7 @@ describe('SRS-26 the lint read for R-2', () => {
   it('reads the text styles, and the three values of a text only when there is one', () => {
     const r = readText([body])
     expect(r.typographies).toEqual([body])
-    expect(r.root.children[0]).toMatchObject({ fontFamily: 'Inter', fontStyle: 'normal', letterSpacing: 0.5 })
+    expect(r.root.children[0]).toMatchObject({ fontFamily: 'Inter', fontStyle: 'normal', letterSpacing: 0.5, textTransform: 'none' })
     expect(readText([]).root.children[0]).not.toHaveProperty('fontFamily')
   })
 
