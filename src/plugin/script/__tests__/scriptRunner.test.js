@@ -183,21 +183,15 @@ describe('handleScriptRun: success path', () => {
     expect(ev.payload.result).toEqual(['undefined', 'undefined', 'undefined', 'undefined', 'undefined'])
   })
 
-  it('reports the side-effect diff (clone children) without rolling it back', async () => {
-    const res = await runner().handleScriptRun(payloadFor('const r = penpot.createRectangle(); const c = r.clone(); return c.id'))
-    expect(res.payload.ok).toBe(true)
-    // clone is intercepted by the proxy (ledger); nothing untracked here
-    expect(res.payload.createdShapeIds).toHaveLength(2)
-    // a shape created by a facade tool with no createsShapes key shows up as untracked
+  // SRS-3 FR-5.4: what no call returned cannot be told apart from the user's own drawing
+  it('does not list a layer that no call returned', async () => {
     const tools = [...stubTools(), {
       id: 'sneaky', inputSchema: z.object({}),
       function: async () => { globalThis.penpot.createEllipse(); return { success: true, message: '', payload: {} } },
     }]
     const res2 = await createScriptRunner({ tools }).handleScriptRun(payloadFor('await api.sneaky(); throw new Error("x")', { onError: 'rollback' }))
-    expect(res2.payload.untrackedShapeIds).toHaveLength(1)
-    expect(res2.payload.createdShapeIds).toEqual(res2.payload.untrackedShapeIds)
+    expect(res2.payload.createdShapeIds).toEqual([])
     expect(res2.payload.undo.rollbackFailures).toEqual([])
-    expect(fake.shapeById(res2.payload.untrackedShapeIds[0])).not.toBeNull()
   })
 })
 

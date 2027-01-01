@@ -10,7 +10,7 @@ import { dispatchClientQuery } from './dispatch';
 import { hardenRealm } from './script/hardening';
 import { getCaps } from './script/caps';
 import { configureScriptRunner, handleScriptRun, handleScriptAbort } from './script/scriptRunner';
-import { configureUndoSession, beginSession, endSession, hasSession, openSessionCount } from './script/undoSession';
+import { configureUndoSession, beginSession, endSession, hasSession, openSessionCount, noteMade } from './script/undoSession';
 import { configurePlanWrite } from './planWrite';
 import { moveRunning } from './moveHandlers';
 import { scriptableTools } from '../assets/tools/scriptableTools';
@@ -201,6 +201,7 @@ penpot.ui.onMessage(async (message) => {
       responseMessage = { success: true, message: 'Undo session ended', payload: { ...ended, ...endRun(payload?.madeIds, waited) } };
     } else {
       responseMessage = await dispatchClientQuery(type, payload);
+      noteMade(type, responseMessage?.payload); // SRS-3 FR-5.4, for an open script session
     }
   };
 
