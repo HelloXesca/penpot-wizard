@@ -446,6 +446,24 @@ describe('SRS-25 FR-6.5, FR-6.7 after a turn', () => {
     expect(calls.filter((c) => c.payload.part === 'uses')).toEqual([])
   })
 
+  it('a change of file while a whole check waits starts no check of the new file', async () => {
+    let asked
+    let after = 0
+    around = async (type, payload, send) => {
+      if (asked) after += 1
+      if (isPlaces(payload) && !asked) {
+        asked = runAudit()
+        noteDesignSignal({ type: M.FILE_CHANGE, payload: { event: 'filechange' } })
+      }
+      return send()
+    }
+    await turn(duplicate)
+    await asked
+    expect($dsAudit.get().status).toBe('none')
+    // only the release of the list that was left
+    expect(after).toBeLessThanOrEqual(1)
+  })
+
   it('AC-15 (FR-6.5): a new H-5 Hint is not sent to the agent', async () => {
     // the switch "Show me" brings the rule into the check after a turn; Send to agent stays off
     $guardrailsV2.set(withLevelSwitch(emptyGuardrailsV2(), 'H-5', 'hint', 'show', true))

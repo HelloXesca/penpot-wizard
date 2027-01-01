@@ -179,7 +179,8 @@ function missingStates(ds) {
     // a single component has no states to compare
     if (isInteractive(family) && members.length > 1) {
       const words = new Set(members.flatMap((m) => [labelOf(m), ...Object.entries(m.props ?? {}).flatMap(([k, v]) => (SWITCHED_ON.test(v) ? [k, v] : [v]))])
-        .flatMap((text) => String(text).toLowerCase().split(/[^a-z]+/)));
+        // `isDisabled` is two words
+        .flatMap((text) => String(text).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/)));
       const missing = Object.keys(STATE_WORDS).filter((state) => !STATE_WORDS[state].some((w) => words.has(w))).sort();
       if (missing.length) {
         out.push(draft({

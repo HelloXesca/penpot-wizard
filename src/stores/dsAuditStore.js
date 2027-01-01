@@ -323,7 +323,10 @@ function start(kept, afterTurn = false) {
   if (running) {
     const first = running;
     // the check after a turn leaves the uses out: who asks for a whole check then waits and reads them
-    return !first.afterTurn || afterTurn ? first.promise : first.promise.then(() => (first.stop ? $dsAudit.get() : checkRest()));
+    if (!first.afterTurn || afterTurn) return first.promise;
+    const file = generation;
+    // stopped, or another file: nobody asked for a check of that one
+    return first.promise.then(() => (first.stop || file !== generation ? $dsAudit.get() : checkRest()));
   }
   const run = { stop: false, afterTurn };
   running = run;
