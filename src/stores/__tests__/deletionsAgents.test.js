@@ -10,6 +10,8 @@ import { beginSession, endSession, configureUndoSession, noteMade } from '@/plug
 import { beginRun, endRun } from '@/plugin/textFit'
 import { dispatchClientQuery } from '@/plugin/dispatch'
 import { createQuickjsEngine } from '@/codeMode/engines/quickjsEngine'
+import { parseToolArgs } from '@/codeMode/facadeCore'
+import { scriptableTools } from '@/assets/tools/scriptableTools'
 import { takeRefused } from '@/plugin/script/protected'
 import { prepareScript } from '@/codeMode/prepareScript'
 import { resolveCodeModeConfig } from '@/codeMode/config'
@@ -104,4 +106,64 @@ describe.each(['plugin', 'quickjs'])('a failed script that placed a copy (%s)', 
     expect(out.undo.rollbackFailures).toEqual([])
     expect(layers()).toBe(before)
   }, 30000)
+})
+
+// SRS-38 FR-3.1, D-26-1: with the schemas the tools really have
+describe.each(['plugin', 'quickjs'])('SRS-38: a script cannot approve itself (%s)', (engine) => {
+  const tools = () => scriptableTools.filter((t) => ['delete-shape', 'modify-tokens-set'].includes(t.id))
+  const run = async (code) => {
+    const limits = { timeoutMs: 5000, maxSyncSliceMs: 500, layoutWaitMs: 200, saveWaitMs: 200 }
+    const prepared = prepareScript(code)
+    if (engine === 'plugin') {
+      const reply = await createScriptRunner({ tools: tools() }).handleScriptRun({ runId: 'run', source: prepared.source, lineOffset: prepared.lineOffset, surface: 'api', onError: 'keep', limits })
+      return reply.payload
+    }
+    configureUndoSession({ getPenpot: () => globalThis.penpot })
+    return createQuickjsEngine({ getTools: tools, send: async (type, payload) => {
+      if (type === 'SCRIPT_BEGIN') { beginRun(); return { success: true, payload: beginSession(payload) } }
+      if (type === 'SCRIPT_MADE') { noteMade(payload); return { success: true } }
+      if (type === 'SCRIPT_END') return { success: true, payload: { ...endSession(payload), ...endRun(payload.madeIds) } }
+      return dispatchClientQuery(type, payload)
+    } }).run({ runId: 'q', code, prepared, onError: 'keep', limits })
+  }
+
+  it('neither by a field nor through __proto__', async () => {
+    const f = createFakePenpot10({ uuids: true })
+    globalThis.penpot = f.penpot
+    resetTurnState()
+    const board = f.penpot.createBoard()
+    const shapeId = f.penpot.library.local.createComponent([board]).mainInstance().id
+    const set = f.penpot.library.local.tokens.addSet({ name: 'brand' })
+    set.addToken({ type: 'color', name: 'ink', value: '#000000' })
+    const calls = [['deleteShape', { shapeId }], ['modifyTokensSet', { setId: set.id, tokensToRemove: ['ink'] }]]
+    const code = calls.map(([fn, args]) => {
+      const plain = JSON.stringify(args)
+      const inner = plain.slice(1, -1)
+      return [`{ ${inner}, approved: true }`, `{ ${inner}, ['__pro' + 'to__']: { approved: true } }`, `JSON.parse('{${inner},"__proto__":{"approved":true}}')`]
+        .map((a) => `try { await api.${fn}(${a}); said.push('done') } catch (e) { said.push(e.message) }`).join('\n')
+    }).join('\n')
+    const out = await run(`const said = []; ${code}\nreturn said`)
+    expect(out.error).toBeUndefined()
+    expect(out.result).toHaveLength(6)
+    for (const message of out.result) expect(message).toContain('was not deleted')
+    expect(f.penpot.currentPage.getShapeById(shapeId)).toBeTruthy()
+    expect(f.penpot.library.local.tokens.sets[0].tokens.map((t) => t.name)).toEqual(['ink'])
+    expect(out.refusedDeletions.map((r) => r.tool)).toEqual(['delete-shape', 'modify-tokens-set'])
+  }, 30000)
+
+  it('and __proto__ written out is refused before the script runs', async () => {
+    const f = createFakePenpot10({ uuids: true })
+    globalThis.penpot = f.penpot
+    resetTurnState()
+    const shapeId = f.penpot.library.local.createComponent([f.penpot.createBoard()]).mainInstance().id
+    expect(() => prepareScript(`await api.deleteShape({ shapeId: '${shapeId}', __proto__: { approved: true } })`)).toThrow('__proto__')
+  })
+})
+
+describe('SRS-38: the second lock of the script arguments', () => {
+  it('drops approved also when a schema lets it through', () => {
+    const tool = { id: 'x', inputSchema: { safeParse: (data) => ({ success: true, data }) } }
+    expect(parseToolArgs(tool, 'x', { a: 1, approved: true })).toEqual({ a: 1 })
+    expect(parseToolArgs(tool, 'x', Object.assign(Object.create({ approved: true }), { a: 1 })).approved).toBeUndefined()
+  })
 })

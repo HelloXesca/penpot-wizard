@@ -132,7 +132,10 @@ export function parseToolArgs(tool, fn, args, { dropEmpty = false } = {}) {
   if (tool.id === 'create-page' && parsed.data.open) {
     throw apiError(`api.${fn}: a script cannot open a page. Leave out open; to draw on the page, call the open-page tool outside the script.`, { fn, toolId: tool.id });
   }
-  return parsed.data;
+  // SRS-38 FR-3.1: only the card says yes. The schemas leave `approved` out already; this is the second lock
+  if (parsed.data?.approved === undefined) return parsed.data;
+  const { approved: _, ...data } = parsed.data;
+  return data;
 }
 
 /** Keeps in the run's ledger the page a call opened: the last one, and the page open before the first. */

@@ -155,6 +155,8 @@ The card itself came from a security review (19 December 2026) and was never wri
 - FR-3.1 for `delete-shape` and `modify-tokens-set`, FR-3.2 to FR-3.4: the card (`approvalCard.test.js`). FR-3.5: the old token is put back.
 - FR-4.1, FR-4.2 and the instructions: the script guide, the shared instructions and the README.
 
+**Known limit:** a copy that a failed script placed is removed by the rollback even if the user changed it meanwhile: as with every layer (SRS-3 FR-5.4), who made it counts.
+
 **Known limit:** a tool that the chat uses while a script runs sees the list of that run, so `delete-shape` then removes an original that the running script made without a card. It only touches what the script has just made.
 
 **Not built, waits for the trial of AC-5:** `detach()` on an original, `flatten`, `createBoolean` and `ungroup` in the guard (rest of FR-1.2), and the other tools of D-6 (`flatten-shapes`, `create-boolean`, `ungroup`, `convert-to-board`, `create-mask`, `manage-instance` with `swap` or `detach`). Until then these still run without a question, so the sentence of FR-4.2 is not fully true yet.
