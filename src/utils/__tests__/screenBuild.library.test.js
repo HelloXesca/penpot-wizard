@@ -1,5 +1,5 @@
 // @vitest-environment node
-// SRS-34 AC-29: the calls a Drawer's rules name make linked layers, and touch nothing else.
+// SRS-34 AC-30: the calls a Drawer's rules name make linked layers, and touch nothing else.
 // @covers SRS-34 FR-8.12
 import { describe, it, expect, vi } from 'vitest'
 import { drawerQuery } from '../screenBuild'
@@ -38,11 +38,14 @@ async function script(fake, code) {
   return out.result
 }
 
-describe('SRS-34 AC-29: a library is used while drawing', () => {
+describe('SRS-34 AC-30: a library is used while drawing', () => {
   const rule = drawerQuery({ screen: { name: 'a' }, board: {}, style: '', others: [] }).rules.find((r) => r.startsWith('When the file has library'))
 
   it('FR-8.12: the rule names the calls, and nothing is recoloured afterwards', () => {
     for (const name of ['api.createRectangle', 'api.createBoard', 'api.createText', 'libraryColorId', 'fillOpacity', 'typographyId', 'api.placeComponent', 'componentId', 'libraryId']) expect(rule).toContain(name)
+    expect(rule).toContain('unless the style asks for other colours, fonts or parts')
+    expect(rule).toContain('ui.* takes only hex values')
+    expect(rule).toContain('Check that each id you looked up was found')
     expect(drawerQuery({ screen: { name: 'a' }, board: {}, style: '', others: [] }).rules.join(' ')).not.toContain('replaceColor')
   })
 
@@ -81,5 +84,22 @@ describe('SRS-34 AC-29: a library is used while drawing', () => {
     expect(own.children).toHaveLength(6)
     expect(other.children).toHaveLength(2)
     expect(kept.map((s) => JSON.stringify(s.fills))).toEqual(before)
+  })
+
+  it('FR-8.12: a colour and a text style of a connected library are linked with its libraryId', async () => {
+    const colour = { id: 'shared-white', name: 'Card', color: '#ffffff', opacity: 1 }
+    colour.asFill = () => ({ fillColor: '#ffffff', fillOpacity: 1, fillColorRefId: colour.id, fillColorRefFile: 'lib-1' })
+    const fake = createFakePenpot10({
+      uuids: true,
+      readable: true,
+      connected: [{ id: 'lib-1', name: 'Shared', colors: [colour], typographies: [{ id: 'body', name: 'Body', fontFamily: 'Inter', fontSize: '14' }] }],
+    })
+    const own = fake.penpot.createBoard()
+    const made = await script(fake, `
+      const rect = (await api.createRectangle({ parentId: '${own.id}', width: 10, height: 10, fills: [{ libraryColorId: 'shared-white', libraryId: 'lib-1' }] })).shape;
+      const text = (await api.createText({ parentId: '${own.id}', characters: 'Balance', typographyId: 'body', libraryId: 'lib-1' })).shape;
+      return [rect.id, text.id];`)
+    expect(fake.penpot.currentPage.getShapeById(made[0]).fills[0].fillColorRefId).toBe('shared-white')
+    expect(fake.record(made[1]).typographyRefId).toBe('body')
   })
 })
