@@ -96,6 +96,8 @@ export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflow
     if (inParent && !!copy && copy.id === u.copy) return { state: 'half', faults: ['extra'] };
     return inHome && (u.bare || copy) ? { state: 'whole', faults: [] } : finished;
   }
+  // the file says the run never began this unit: who moved it home was the user (FR-2.3)
+  if (saved && u.st === 'todo' && inHome) return finished;
   const faults = [];
   if (inHome && !u.bare && !copy) faults.push('missing');
   if (copy) {
@@ -112,8 +114,8 @@ export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflow
   return { state: inHome ? 'whole' : 'untouched', faults };
 }
 
-// `saved` is false when the lock of the file is gone: what the browser says was checked may not be in the file
-function verdictsOf(lock, reads, saved) {
+/** `saved` is false when the lock of the file is gone: what the browser says was checked may not be in the file. */
+export function verdictsOf(lock, reads, saved) {
   const standIns = new Map();
   for (const u of lock.units) {
     const copy = !u.bare && reads[u.id] && ownCopy(u, reads[u.id].copies, lock.rest?.[u.p]);
@@ -127,9 +129,17 @@ function verdictsOf(lock, reads, saved) {
   })]));
 }
 
-/** True when the question has no reason: every unit was moved and is in its place, or none was moved (FR-2.3). */
-const settled = (states) => !states.includes('half')
-  && (states.every((s) => s !== 'untouched') || states.every((s) => s !== 'whole'));
+/**
+ * SRS-36 FR-1.4, FR-2.3: the one rule for locks that go without Ignore: never while a unit is broken. At the `end` of a
+ * run no unit may be in progress either. With `left` the user has continued, or a rollback is over, and what stays
+ * unmoved does not hold them. A lock that is found asks nothing when every unit was moved, or none was.
+ */
+export function mayGo(lock, verdicts, when = 'found') {
+  const states = lock.units.map((u) => verdicts[u.id].state);
+  if (states.includes('half')) return false;
+  if (when === 'end') return !lock.units.some((u) => u.st === 'moving');
+  return when === 'left' || states.every((s) => s !== 'untouched') || states.every((s) => s !== 'whole');
+}
 
 /**
  * What to do with the locks. `live` is true when a tab may still hold the run: without it a lock that this browser
@@ -144,7 +154,7 @@ export function judgeLock({ file, browser, ended = [], session, now, live = true
   const mine = browser?.run === lock.run && !live && (!file || file.by === browser.by);
   if (!mine && lock.by !== session && now - lock.at < OTHER_MS) return { action: 'other', lock };
   const verdicts = verdictsOf(lock, reads ?? {}, !!file);
-  if (settled(Object.values(verdicts).map((v) => v.state))) return { action: 'clear', lock };
+  if (mayGo(lock, verdicts)) return { action: 'clear', lock };
   const summary = {
     total: lock.units.length,
     moved: lock.units.filter((u) => verdicts[u.id].state === 'whole' || (verdicts[u.id].state === 'finished' && u.st === 'checked')).length,

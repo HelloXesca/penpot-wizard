@@ -461,10 +461,13 @@ const dropQuestion = () => {
 /** The message of a lock that asks: its parts are read from the design (SRS-36 FR-3.6). */
 const question = (why) => ({ kind: 'interrupted', ...interruptedText(found.summary), why });
 
-/** Removes a lock that asks nothing, or that the user answered. */
-async function settleLocks(fileId, run) {
-  await send(T.MOVE_END, { runId: run, clear: true });
-  forgetLock(fileId, run);
+/**
+ * Asks the plugin to remove a lock that asks nothing, or that the user answered: `how` is `{ seen }`, the lock as
+ * judged, or `{ clear }`. The plugin decides, and the browser's lock stays with the file's.
+ */
+async function settleLocks(fileId, run, how) {
+  const res = await send(T.MOVE_END, { runId: run, ...how });
+  if (res.payload?.cleared) forgetLock(fileId, run);
   dropQuestion();
 }
 
@@ -485,7 +488,8 @@ async function judgeOnce() {
     file: read.file, browser, ended: endedRuns(), session, now: Date.now(), live: await tabLive(fileId),
   }, read.reads);
   if (judged.action === 'clear') {
-    await settleLocks(fileId, judged.lock.run);
+    const { run } = judged.lock;
+    await settleLocks(fileId, run, endedRuns().includes(run) ? { clear: true } : { seen: judged.lock });
     return false;
   }
   found = { ...judged, fileId };
@@ -580,7 +584,7 @@ export async function continueMove() {
     dispatch({ type: 'new-plan' });
     // nothing is left to repair and something changed: an ordinary plan, with its own approval
     if (changed.length) {
-      await settleLocks(found.fileId, lock.run);
+      await settleLocks(found.fileId, lock.run, { seen: lock, left: true });
       await makePlan();
     } else await judgeLocks();
     return;
@@ -600,7 +604,7 @@ export async function continueMove() {
 /** FR-3.3: changes nothing in the design and removes both locks. */
 export async function ignoreMove() {
   if (!await stillAsked()) return;
-  await settleLocks(found.fileId, found.lock.run);
+  await settleLocks(found.fileId, found.lock.run, { clear: true });
 }
 
 /** FR-3.4: the version from before the move. The view asks first. */
@@ -674,7 +678,7 @@ async function closePutBack() {
   keptRun = null;
   const { notice } = $dsMove.get();
   if (await judgeLocks() && found?.lock.run === run && !found.summary.faults.length) {
-    await settleLocks(found.fileId, run);
+    await settleLocks(found.fileId, run, { seen: found.lock, left: true });
   }
   // what the run said stays, unless it was a question that is no more
   if (!found && !['interrupted', 'other'].includes(notice?.kind)) noticed(notice);

@@ -43,7 +43,7 @@ export const MOVE_TEXTS = {
   closeMessage: 'Close message',
   readingStart: 'Reading the pages…',
   otherFiles: "Other files may use these components. The plugin can't see them.",
-  undoStep: 'Each component is one undo step.',
+  undoStep: 'Each component is one undo step, with one step before and one after that change nothing you can see.',
   reading: (i, n) => `Reading page ${i} of ${n}`,
   readFailed: (page) => `Could not read page ${page}, so nothing can be moved yet.`,
   tryAgain: 'Try again',

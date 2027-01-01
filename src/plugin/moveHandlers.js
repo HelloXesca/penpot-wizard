@@ -2,7 +2,7 @@
 // Only the panel sends these, after the user's click. MOVE_BEGIN saves a version, writes the lock of the run (SRS-36
 // FR-1) and gives the id that MOVE_UNIT needs.
 import { ClientQueryType as T } from '../types/types';
-import { OTHER_MS, ownCopy, sameBox } from '../utils/moveLock';
+import { OTHER_MS, ownCopy, sameBox, mayGo, verdictsOf } from '../utils/moveLock';
 import { landing } from './dsLanding';
 import { relocationBuilt } from '../utils/relocationSwitch';
 import { fail, findShapeAnywhere, ok, pp } from './api10/common';
@@ -14,7 +14,7 @@ import { fixRunning, setMoveProbe } from './fixHandlers';
 import { savedRaw, waitForLayout } from './layoutWait';
 import { errorKeys, growsBound, lies, moveUnit, placeCopy, reflowedIn, standInsOf, unplaced } from './moveKind';
 import { relayout } from './moveLayout';
-import { buildLock, clearLock, isCopyIn, mark, readLock, writeLock } from './moveLockFile';
+import { buildLock, clearLock, isCopyIn, mark, readDesign, readLock, writeLock } from './moveLockFile';
 import { logged } from './moveLog';
 
 const QUIET_MS = 30000; // a panel that died must not hold the fixes for ever; no timer, a time stamp
@@ -34,10 +34,44 @@ const atLockBox = (shape, entry, lock) => {
 };
 
 const refuse = (reason) => fail(reason, { reason });
+
+// SRS-25 FR-5.9: a write of the lock outside a unit is one undo step, not one for each of its two keys
+function oneStep(write) {
+  const history = outerUndoOpen() ? null : pp().history;
+  const block = history?.undoBlockBegin?.();
+  try {
+    write();
+  } finally {
+    if (block !== undefined) history.undoBlockFinish(block);
+  }
+}
 // SRS-25 §9.4: while relocation is switched off nothing starts and nothing is written
 const off = () => !relocationBuilt() && 'off';
 // a script run or an open session would put the move into its own undo step
 const busy = (ctx) => (ctx.turn().active && 'turn') || (fixRunning() && 'fix') || (outerUndoOpen() && 'script') || null;
+
+// SRS-36 FR-1.4: a unit that is broken is in progress until its repair is checked, and the lock says so before the
+// save: a run that ends before the repair keeps the locks
+function resumed(lock, saved) {
+  const verdicts = verdictsOf(lock, readDesign(pp(), lock), saved);
+  return { ...lock, units: lock.units.map((u) => (verdicts[u.id].state === 'half' ? { ...u, st: 'moving' } : u)) };
+}
+
+/**
+ * FR-1.4: whether the locks of a run may go, judged on the design as it is now; a design that cannot be read keeps
+ * them. `seen` is the lock the panel judged, for a run the file may not hold.
+ */
+function mayClear(file, runId, seen, left) {
+  const saved = file?.run === runId;
+  const lock = seen ?? (saved ? file : null);
+  if (lock?.run !== runId) return false;
+  try {
+    const verdicts = verdictsOf(lock, readDesign(pp(), lock), saved);
+    return mayGo(lock, verdicts, (left && 'left') || (seen ? 'found' : 'end'));
+  } catch {
+    return false;
+  }
+}
 
 // `resume` is the lock of an interrupted run that the user chose to continue: its id is the claim (SRS-36 FR-3.2)
 async function begin({ label, units = [], resume }, ctx) {
@@ -63,13 +97,12 @@ async function begin({ label, units = [], resume }, ctx) {
   try {
     const { createdAt, label: named } = saved.payload;
     const lock = resume
-      ? { ...resume, by: pp().currentUser?.sessionId ?? null, at: Date.now() }
+      ? { ...resumed(resume, !!old), by: pp().currentUser?.sessionId ?? null, at: Date.now() }
       : buildLock(pp(), { run: mine.id, ver: { createdAt, label: named }, units });
-    writeLock(pp(), lock);
+    oneStep(() => writeLock(pp(), lock));
     if (readLock()?.run !== mine.id || await savedRaw(5000) !== 'ok') throw new Error('not saved');
   } catch {
-    if (old) writeLock(pp(), old);
-    else clearLock(pp());
+    oneStep(() => (old ? writeLock(pp(), old) : clearLock(pp())));
     run = null;
     return refuse('save');
   }
@@ -219,8 +252,8 @@ async function mend({ runId, id, only }, ctx) {
   await waitForLayout(2000);
   if (wrong(penpot, readLock(), entry, copyId) || newErrors()) return refuse('stays');
   mark(penpot, id, 'checked', copyId && { copy: copyId });
-  // the page came back: the run is over, so the lock goes when no unit is in progress
-  const cleared = !!only && !readLock().units.some((u) => u.st === 'moving');
+  // the page came back: the run is over
+  const cleared = !!only && mayClear(readLock(), runId);
   if (cleared) clearLock(penpot);
   return ok('Move', { copyId, cleared });
 }
@@ -244,15 +277,15 @@ async function back({ unitId, copyId, componentId: named }, ctx) {
   return ok('Move', { removed: half, copyLeft: !half && !!copy });
 }
 
-// SRS-36 FR-1.4: the lock goes when no unit of the run is unchecked; `clear` is Ignore, and a lock that asks nothing:
-// it removes the lock of the named run only, or a text that is no lock.
+// SRS-36 FR-1.4: the only place where the lock of a run goes at its end or when it is found. `clear` is the user's
+// Ignore, a run that had ended, or a text that is no lock; all else is judged. Only the named run's lock is removed.
 // The copies of the plan stay until the next read: it may already run
-function end({ runId, clear, keep }) {
+function end({ runId, clear, keep, seen, left }) {
   if (run?.id === runId) run = null;
   const lock = readLock();
-  const done = !!lock && lock.run === runId && !keep && !lock.units.some((u) => u.st === 'moving');
-  const cleared = !off() && !moveRunning() && (done || (!!clear && (!lock || lock.run === runId)));
-  if (cleared) clearLock(pp());
+  const named = !lock || lock.run === runId;
+  const cleared = !off() && !moveRunning() && (clear ? named : !keep && mayClear(lock, runId, seen, left));
+  if (cleared && named) oneStep(() => clearLock(pp()));
   return ok('Move', { cleared });
 }
 

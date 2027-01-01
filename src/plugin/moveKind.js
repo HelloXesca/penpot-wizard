@@ -169,7 +169,8 @@ function around(pp, target, made, copyId) {
   else standIns.delete(target.id);
   const parent = parentOf(pp, made);
   // places read for this unit hold every earlier change: only its own leaving, as a set, is not in them
-  return unplaced(parent, made.rest, standIns, made.unverified ? reflowedIn(lock, parent.id, { moving: true }) : !made.component);
+  const left = !made.component && at(pp, target.id, made.page)?.parent?.id !== made.unit.parentId;
+  return unplaced(parent, made.rest, standIns, made.unverified ? reflowedIn(lock, parent.id, { moving: true }) : left);
 }
 
 /**

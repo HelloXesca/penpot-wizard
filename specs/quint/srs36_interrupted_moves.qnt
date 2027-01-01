@@ -8,6 +8,7 @@ module srs36_base {
   const G_LOOK: bool      // FR-2.2 the design is looked at, the copy included
   const G_BLOCK: bool     // FR-3.1 no new move while the question waits
   const G_CHECKED: bool   // FR-1.4 the locks go only after every unit is checked
+  const G_REPAIR: bool    // FR-1.4 a broken unit is in progress from the start of a Continue until its repair
 
   pure val UNITS = Set(1, 2, 3)
 
@@ -20,7 +21,7 @@ module srs36_base {
   var told: bool             // the user has seen the question about this damage and chose Ignore
   var losses: int            // locks lost by something outside: undo, cleared browser data, another browser
   var oops: { startedOver: bool, clearedEarly: bool }
-  var saw: { damageAsked: bool, continued: bool, ignored: bool, quiet: bool, paused: bool }
+  var saw: { damageAsked: bool, continued: bool, ignored: bool, quiet: bool, paused: bool, stopped: bool }
 
   pure def all_are(u: int -> str, s: str): bool = UNITS.forall(c => u.get(c) == s)
   val locked = fileLock or browserLock
@@ -34,7 +35,7 @@ module srs36_base {
     saved' = { unit: UNITS.mapBy(_ => "untouched"), lock: false },
     phase' = "ready", asked' = false, told' = false, losses' = 0,
     oops' = { startedOver: false, clearedEarly: false },
-    saw' = { damageAsked: false, continued: false, ignored: false, quiet: false, paused: false },
+    saw' = { damageAsked: false, continued: false, ignored: false, quiet: false, paused: false, stopped: false },
   }
 
   // FR-1.2: both locks, and the save of the file, before the first change
@@ -140,6 +141,20 @@ module srs36_base {
     oops' = oops, saw' = saw.with("continued", true),
   }
 
+  // FR-1.4, FR-3.2: Continue is refused or stopped before its repair (an agent turn, a fix, Stop, another page). Without
+  // G_REPAIR the broken unit still counts as checked, and the end of that run removes the locks
+  action continueStopped = all {
+    phase == "ready", asked,
+    val keep = G_REPAIR or not(damaged)
+    all {
+      fileLock' = (keep and G_FILE), browserLock' = (keep and G_BROWSER), saved' = saved.with("lock", keep and G_FILE),
+      asked' = keep,
+      oops' = oops.with("clearedEarly", oops.clearedEarly or not(keep)),
+      saw' = saw.with("stopped", saw.stopped or damaged),
+    },
+    unit' = unit, phase' = phase, told' = false, losses' = 0,
+  }
+
   // FR-3.3
   action ignore = all {
     phase == "ready", asked,
@@ -151,7 +166,7 @@ module srs36_base {
   action step = any {
     start,
     { nondet c = UNITS.oneOf()  any { write(c), check(c), putBack(c) } },
-    save, endRun, pause, reload, loseFileLock, loseBrowserLock, open, continueRun, ignore,
+    save, endRun, pause, reload, loseFileLock, loseBrowserLock, open, continueRun, continueStopped, ignore,
   }
 
   // FR-1.1, FR-2.2: with at most one lock lost, damage is never silent once the plugin is open
@@ -175,23 +190,27 @@ module srs36_base {
   val w_ignored = not(saw.ignored)
   val w_quiet = not(saw.quiet)
   val w_paused = not(saw.paused)
+  val w_stopped = not(saw.stopped)
 }
 
 module srs36_interrupted_moves {
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true).*
 }
 module mut_no_browser { // never_silent
-  import srs36_base(G_BROWSER = false, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true).*
+  import srs36_base(G_BROWSER = false, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true).*
 }
 module mut_no_file { // never_silent
-  import srs36_base(G_BROWSER = true, G_FILE = false, G_LOOK = true, G_BLOCK = true, G_CHECKED = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = false, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true).*
 }
 module mut_no_look { // never_silent
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = false, G_BLOCK = true, G_CHECKED = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = false, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true).*
 }
 module mut_no_block { // no_second_move
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = false, G_CHECKED = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = false, G_CHECKED = true, G_REPAIR = true).*
 }
 module mut_clear_early { // cleared_when_checked
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = false).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = false, G_REPAIR = true).*
+}
+module mut_end_unrepaired { // cleared_when_checked
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = false).*
 }

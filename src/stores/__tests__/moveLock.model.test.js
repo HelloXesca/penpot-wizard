@@ -1,7 +1,8 @@
 // SRS-36 AC-1: the model specs/quint/srs36_interrupted_moves.qnt followed on the real store, handlers and kind, in
 // seeded walks on a fake file, in a flex or a grid screen, also where the run makes the home board; MODEL_RUNS for more
-// of them. The user adds and moves copies of their own, somebody else changes a neighbour, Penpot takes a move back and
-// the tab is reloaded while its copy waits, and the browser can be ahead of the file. A reload during a unit is the file as Penpot can have saved
+// of them. The user adds and moves copies of their own and moves a main home by hand, somebody else changes a neighbour,
+// Penpot takes a move back and the tab is reloaded while its copy waits, a Continue is refused or stopped before its
+// repair, some screens hold a variant set, and the browser can be ahead of the file. A reload during a unit is the file as Penpot can have saved
 // it: the unit not begun, done but unchecked, the main still in its screen, or the screen without its copy (part 6.9).
 import './beautyMemoryStorage'
 import { describe, it, expect, afterEach, vi } from 'vitest'
@@ -77,6 +78,20 @@ async function walk(seed, reached, spoil = {}) {
   if (grid) s.f.record(neighbour).layoutCell = { row: 2, column: 2, rowSpan: 1, columnSpan: 1 }
   s.f.layout()
   const components = mains.map((id) => s.componentOf(id))
+  // at times a variant set too, which leaves no copy
+  let set = null
+  if (!grid && chance(0.4)) {
+    const parts = ['Chip / A', 'Chip / B'].map((name) => s.main(screen, name))
+    set = s.f.penpot.createVariantFromComponents(parts.map((id) => s.shape(id))).id
+    s.shape(screen).appendChild(s.shape(set))
+    s.f.layout()
+    reached.add('a variant set')
+  }
+  // the mains the user moved home: they are finished (FR-2.3)
+  const byHand = new Set()
+  let lostFile = false
+  // a main moved home while the question stands: it is judged anew only at the next look
+  let old = false
   // the copies the user placed: no run may take one away
   const users = new Set()
   let session = 0
@@ -95,7 +110,7 @@ async function walk(seed, reached, spoil = {}) {
   const copies = (i) => s.kids(screen).filter((id) => id !== mains[i] && s.shape(id).component?.()?.id === components[i].id)
   const ours = (i) => copies(i).filter((id) => !users.has(id))
   const inScreen = (i) => s.shape(mains[i]).parent.id === screen
-  const half = (i) => (inScreen(i) ? ours(i).length > 0 : copies(i).length === 0)
+  const half = (i) => (inScreen(i) ? ours(i).length > 0 : !byHand.has(i) && copies(i).length === 0)
   const damaged = () => mains.some((_, i) => half(i))
   // the screen as Penpot has it after the user put something back
   const putIn = (shape, cell) => {
@@ -111,11 +126,12 @@ async function walk(seed, reached, spoil = {}) {
   let dead = false
   let before = []
   let touched = false
-  // somebody changed the neighbour while a unit was in progress: nobody can tell that from our doing
+  // somebody changed the neighbour while a unit was in progress or broken: nobody can tell that from our doing
   let blurred = false
   const inProgress = () => [readLock(s.f.penpot), readBrowserLock(fileId)].some((l) => l?.units.some((u) => u.st === 'moving'))
   const change = () => {
-    blurred ||= inProgress()
+    // a broken unit is written `moving` when its run is continued, so its neighbours are compared from then on
+    blurred ||= inProgress() || (damaged() && !!(readLock(s.f.penpot) || readBrowserLock(fileId)))
     s.f.record(neighbour).width += 10
     reached.add('somebody else changed a neighbour')
   }
@@ -135,6 +151,15 @@ async function walk(seed, reached, spoil = {}) {
   }
   /** What Penpot had saved of the unit in flight when the tab was reloaded. */
   const asSaved = (id, index, cell, others) => {
+    // a variant set: back in its screen, or half done
+    if (id === set) {
+      if (s.shape(set).parent.id === screen) return
+      if (chance(0.5)) {
+        goBackTo(set, index, cell, others)
+        mark(s.f.penpot, set, 'todo', { copy: null })
+      } else mark(s.f.penpot, set, 'moving')
+      return
+    }
     const i = mains.indexOf(id)
     if (inScreen(i)) return
     const kind = ['whole', 'untouched', 'extra', 'missing'][Math.floor(next() * 4)]
@@ -160,6 +185,15 @@ async function walk(seed, reached, spoil = {}) {
     if (dead) throw new Error('closed')
     // the id of a run is made of the time, so no two begin at the same one
     if (type === T.MOVE_BEGIN) now += 1
+    // a Continue that is refused or stopped before its repair
+    if ((type === T.MOVE_MEND || (type === T.MOVE_BEGIN && payload.resume)) && chance(0.15)) {
+      reached.add('a repair refused')
+      if (type === T.MOVE_MEND) return { success: false, payload: { reason: 'turn' } }
+      if (chance(0.5)) return { success: false, payload: { reason: 'fix' } }
+      const reply = await dispatchClientQuery(type, payload)
+      stopRun()
+      return reply
+    }
     if (type === T.MOVE_UNIT) {
       if (!locked()) oops.push('lock_first')
       // Penpot ignores the move of this unit, and it is put back
@@ -170,7 +204,7 @@ async function walk(seed, reached, spoil = {}) {
     const older = type === T.MOVE_UNIT && inProgress()
     const atEnd = type === T.MOVE_END && !payload.clear
     if (type === T.MOVE_END && spoil.early) payload = { ...payload, clear: true }
-    const ofRun = atEnd ? readLock(s.f.penpot)?.units.map((u) => mains.indexOf(u.id)) ?? [] : []
+    const ofRun = atEnd ? readLock(s.f.penpot)?.units.map((u) => mains.indexOf(u.id)).filter((i) => i >= 0) ?? [] : []
     const index = type === T.MOVE_UNIT ? s.shape(payload.target.id).parentIndex : 0
     const cell = type === T.MOVE_UNIT && grid && s.shape(payload.target.id).layoutCell
     const at = cell ? { row: cell.row, column: cell.column } : null
@@ -225,10 +259,13 @@ async function walk(seed, reached, spoil = {}) {
     tabs.clear()
     session += 1
     dead = false
+    old = false
     if (spoil.noFile) clearLock(s.f.penpot)
+    lostFile ||= !!spoil.noFile
     if (chance(0.25) && readLock(s.f.penpot)) {
       clearLock(s.f.penpot)
       losses += 1
+      lostFile = true
     } else if (chance(0.25) && readBrowserLock(fileId)) {
       clearBrowserLock(fileId)
       losses += 1
@@ -246,6 +283,7 @@ async function walk(seed, reached, spoil = {}) {
       await startRun()
       if (noHome && s.f.penpot.currentFile.getSharedPluginData('penpot-ai-wizard', 'ds.home')) {
         noHome = false
+        s.home = JSON.parse(s.f.penpot.currentFile.getSharedPluginData('penpot-ai-wizard', 'ds.home')).home.boardId
         reached.add('a home made by the run')
       }
     } else if (at < 0.45) {
@@ -299,17 +337,33 @@ async function walk(seed, reached, spoil = {}) {
         reached.add('the user moved a copy')
       }
     } else if (at < 0.95) change()
+    else if (!noHome) {
+      // the user moves a main home by hand that no run has begun
+      const i = Math.floor(next() * mains.length)
+      const units = [readLock(s.f.penpot), readBrowserLock(fileId)].map((l) => l?.units.find((u) => u.id === mains[i]))
+      if (inScreen(i) && !copies(i).length && units.every((u) => !u || (u.st === 'todo' && !u.copy))) {
+        s.shape(s.home).appendChild(s.shape(mains[i]))
+        s.f.layout()
+        byHand.add(i)
+        old ||= $dsMove.get().notice?.kind === 'interrupted'
+        touched = true
+        reached.add('the user moved a main home')
+      }
+    }
     if (dead) await reload()
     if (oops.length) return oops[0]
     if ([...users].some((id) => !s.shape(id))) return 'user_copy_kept'
+    // with the lock of the file never lost, no copy is added for what the user moved
+    if (!lostFile && [...byHand].some((i) => copies(i).length)) return 'no_copy_for_hand'
     const kind = $dsMove.get().notice?.kind
     if (damaged() && losses <= 1 && !told && !['interrupted', 'other'].includes(kind)) return 'never_silent'
     if (kind === 'interrupted') {
-      const still = mains.map((_, i) => inScreen(i))
+      const still = mains.map((_, i) => inScreen(i)).filter((_, i) => !byHand.has(i))
+      if (set) still.push(s.shape(set).parent.id === screen)
       // without the lock of the file, what the user added or moved cannot be told from damage
       // the run's copy gone and only the user's left in the screen is rightly asked about
-      const onlyUsers = mains.some((_, i) => !inScreen(i) && copies(i).length && !ours(i).length)
-      if (!damaged() && !onlyUsers && !blurred && !(touched && losses) && (still.every(Boolean) || still.every((x) => !x))) return 'no_false_alarm'
+      const onlyUsers = mains.some((_, i) => !inScreen(i) && !byHand.has(i) && copies(i).length && !ours(i).length)
+      if (!damaged() && !onlyUsers && !blurred && !old && !(touched && losses) && (still.every(Boolean) || still.every((x) => !x))) return 'no_false_alarm'
       if (!locked()) return 'question_keeps_lock'
     }
   }
@@ -332,8 +386,8 @@ describe('SRS-36 the model of an interrupted move, on the real code', () => {
       'a grid screen', 'a home made by the run', 'a question about damage', 'continued', 'ignored', 'reloaded while a copy waits',
       'reloaded with a unit extra', 'reloaded with a unit missing', 'reloaded with a unit untouched', 'reloaded with a unit whole',
       'somebody else changed a neighbour', 'the browser ahead of the file',
-      'the user added a copy', 'the user moved a copy',
-    ])
+      'a repair refused', 'a variant set', 'the user added a copy', 'the user moved a copy', 'the user moved a main home',
+    ].sort())
   }, 600000)
 
   it.each([

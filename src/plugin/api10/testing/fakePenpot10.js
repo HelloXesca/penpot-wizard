@@ -53,7 +53,8 @@ export function createFakePenpot10(options = {}) {
   const messages = [];
   const listeners = new Map();
   const listenerIds = new Map(); // id returned by on() to { event, cb }
-  const history = { begun: 0, finished: 0, open: 0 };
+  // `options.undo`: `stack` holds the file as it was before each undo step, and `undo()` takes one back
+  const history = { begun: 0, finished: 0, open: 0, stack: [] };
   const flags = { throwValidationErrors: false, naturalChildOrdering: false };
   let seq = 0;
   let clock = Date.UTC(2026, 11, 19, 10, 0, 0);
@@ -859,6 +860,21 @@ export function createFakePenpot10(options = {}) {
   }
 
   const pluginData = new Map();
+  // shapes and the file's plugin data; a write to a shape outside a block is not seen as a step of its own
+  function step() {
+    if (options.undo) history.stack.push({ shapes: new Map([...records].map(([id, r]) => [id, structuredClone(r)])), data: new Map(pluginData) });
+  }
+  function undo() {
+    const was = history.stack.pop();
+    if (!was) return false;
+    for (const [id, rec] of records) {
+      for (const key of Object.keys(rec)) delete rec[key];
+      Object.assign(rec, was.shapes.get(id) ?? { id, removed: true, childIds: [] });
+    }
+    pluginData.clear();
+    for (const [k, v] of was.data) pluginData.set(k, v);
+    return true;
+  }
   const file = {
     get id() { return localLibId; },
     get name() { return 'Test file'; },
@@ -875,7 +891,7 @@ export function createFakePenpot10(options = {}) {
     validate() { note('file.validate'); return options.validationErrors ?? []; },
     // `readOnly`: the commit is refused without edit rights, and the value stays as it was
     getSharedPluginData(ns, k) { return pluginData.get(`${ns}/${k}`) ?? null; },
-    setSharedPluginData(ns, k, v) { note('file.setSharedPluginData'); if (!options.readOnly) pluginData.set(`${ns}/${k}`, v); },
+    setSharedPluginData(ns, k, v) { note('file.setSharedPluginData'); if (!history.open) step(); if (!options.readOnly) pluginData.set(`${ns}/${k}`, v); },
     getSharedPluginDataKeys(ns) { return [...pluginData.keys()].filter((k) => k.startsWith(`${ns}/`)).map((k) => k.slice(ns.length + 1)); },
   };
 
@@ -892,7 +908,7 @@ export function createFakePenpot10(options = {}) {
     flags,
     theme: 'light',
     history: {
-      undoBlockBegin() { history.begun += 1; history.open += 1; return Symbol('undo'); },
+      undoBlockBegin() { if (!history.open) step(); history.begun += 1; history.open += 1; return Symbol('undo'); },
       undoBlockFinish() { history.finished += 1; history.open = Math.max(0, history.open - 1); },
     },
     library: {
@@ -1039,6 +1055,7 @@ export function createFakePenpot10(options = {}) {
     calls,
     control,
     layout,
+    undo,
     history,
     messages,
     flags,

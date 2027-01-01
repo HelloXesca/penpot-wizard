@@ -36,7 +36,7 @@ export function readLock(pp = penpotNow()) {
 
 export const writeRest = (pp, run, rest) => set(pp, DS_MOVE_REST_KEY, JSON.stringify({ run, ...rest }));
 
-// two keys: the places are written once, so that the write of each step stays small (NFR-1)
+// two keys: the places are written only before each component, so that the write of each step stays small (NFR-1)
 export function writeLock(pp, { rest = {}, ...lock }) {
   writeRest(pp, lock.run, rest);
   set(pp, DS_MOVE_KEY, JSON.stringify(lock));

@@ -1,0 +1,68 @@
+// SRS-25 FR-5.9, SRS-36 FR-1.5: after a move each component is one undo step, and a lock that undo brings back is
+// removed without a question, after any number of presses. The fake file keeps what each undo step found.
+import './beautyMemoryStorage'
+import { describe, it, expect, afterEach } from 'vitest'
+import {
+  $dsMove, approve, checkLock, makePlan, startRun, __setDsMoveTransport, resetDsMoveStoreForTests,
+} from '../dsMoveStore.js'
+import { __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
+import { dispatchClientQuery } from '../../plugin/dispatch.js'
+import { resetMove } from '../../plugin/moveHandlers.js'
+import { readLock } from '../../plugin/moveLockFile.js'
+import { moveFile } from '../../plugin/__tests__/moveFixtures.js'
+import { setRelocationBuilt } from '../../utils/relocationSwitch.js'
+
+setRelocationBuilt(true)
+
+function reset() {
+  resetDsMoveStoreForTests()
+  resetDsHomeStoreForTests()
+  resetMove()
+}
+afterEach(() => { reset(); delete globalThis.penpot })
+
+/** A move of three components out of a screen of this kind, run to its end. */
+async function moved(kind) {
+  reset()
+  localStorage.clear()
+  const s = moveFile({ undo: true })
+  s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home',
+    JSON.stringify({ v: 1, home: { pageId: s.p1.id, boardId: s.home } }))
+  const screen = s.screen(kind)
+  const units = [1, 2, 3].map((n) => s.main(screen, `Button / ${n}`, { x: 10, y: 60 * n }))
+  if (kind === 'grid') {
+    units.forEach((id, i) => { s.f.record(id).layoutCell = { row: 1 + Math.floor(i / 2), column: 1 + (i % 2), rowSpan: 1, columnSpan: 1 } })
+  }
+  s.f.layout()
+  __setDsMoveTransport((type, payload) => dispatchClientQuery(type, payload))
+  __setDsHomeTransport((type, payload) => dispatchClientQuery(type, payload))
+  const design = () => JSON.stringify([screen, s.home].map((p) => s.kids(p).map((id) => [id, s.shape(id).x, s.shape(id).y])))
+  const inHome = () => units.filter((id) => s.shape(id).parent.id === s.home).length
+  const before = design()
+  await makePlan()
+  approve()
+  s.f.history.stack.length = 0
+  await startRun()
+  return { ...s, design, before, inHome }
+}
+
+describe.each(['flex', 'plain', 'grid'])('SRS-25 FR-5.9 undo after a move out of a %s screen', (kind) => {
+  it('SRS-25 FR-5.9: each component is one step, with one step of the lock before and one after', async () => {
+    const s = await moved(kind)
+    expect([s.inHome(), s.f.history.stack.length]).toEqual([3, 5])
+    const presses = []
+    while (s.f.undo()) presses.push(s.inHome())
+    expect(presses).toEqual([3, 2, 1, 0, 0])
+    expect([s.design(), readLock(s.f.penpot)]).toEqual([s.before, null])
+  })
+
+  it.each([1, 2, 3, 4, 5])('SRS-36 FR-1.5: after %i presses of Undo no question comes, and no lock stays', async (presses) => {
+    const s = await moved(kind)
+    for (let i = 0; i < presses; i += 1) s.f.undo()
+    const design = s.design()
+    reset()
+    __setDsMoveTransport((type, payload) => dispatchClientQuery(type, payload))
+    expect(await checkLock()).toBe(false)
+    expect([$dsMove.get().notice, readLock(s.f.penpot), s.design()]).toEqual([null, null, design])
+  })
+})

@@ -169,22 +169,22 @@ Until the product owner decides otherwise, the build follows the proposals.
 
 ## 7. Formal verification
 
-A Quint model, because this is a protocol with interruptions: `specs/quint/srs36_interrupted_moves.qnt`. One run over three components, with a reload at any step, a run that pauses with a component half moved (`pause`), a file that comes back as Penpot last saved it, and the loss of either lock.
+A Quint model, because this is a protocol with interruptions: `specs/quint/srs36_interrupted_moves.qnt`. One run over three components, with a reload at any step, a run that pauses with a component half moved (`pause`), a file that comes back as Penpot last saved it, a Continue that is refused or stopped before its repair, and the loss of either lock.
 
 | Requirement | Invariant | Says | Broken by (guard off) |
 |---|---|---|---|
 | FR-1.1, FR-2.2, FR-3.1 | `never_silent` | With at most one lock lost, damage is on screen as a question, or the user chose Ignore | `G_BROWSER`, `G_FILE`, `G_LOOK` |
 | FR-1.2 | `lock_first` | A change in a run has a lock behind it | none of its own |
-| FR-1.4 | `cleared_when_checked` | The locks do not go while a component is unchecked | `G_CHECKED` |
+| FR-1.4 | `cleared_when_checked` | The locks do not go while a component is unchecked | `G_CHECKED`, `G_REPAIR` |
 | FR-2.3 | `no_false_alarm` | A move that finished or never began asks nothing | none of its own |
 | FR-3.1 | `no_second_move`, `question_keeps_lock` | No new move while the question waits, and the question comes back | `G_BLOCK` for the first; none of its own for the second |
 
 **Commands**
 
 - `npm run test:formal:srs36` (part of `npm run test:all`): typecheck and `all_inv`, 20,000 random traces of 30 steps.
-- `npm run test:formal:srs36:mutants`: each guard off must break its invariant, and five witnesses must be reached (a question about damage, Continue, Ignore, a lock removed without a question, a paused run).
+- `npm run test:formal:srs36:mutants`: each guard off must break its invariant, and six witnesses must be reached (a question about damage, Continue, Ignore, a lock removed without a question, a paused run, a Continue stopped before its repair).
 
-**Result, 1 January 2027, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps (seed `0xbdf9aeb055311cc4`). Mutants: 0 problems; 5 of 5 broke their invariant and 5 of 5 witnesses were reached (seed `0x36`). A bounded random check is evidence, not proof. The model does not show that the code does the same: AC-1 asks for a test that follows it on the real code, `src/stores/__tests__/moveLock.model.test.js` (seeded walks, 300 by default, 3,000 run with `MODEL_RUNS=3000`, no failure).
+**Result, 1 January 2027, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps (seed `0x6d3781a83a18a054`). Mutants: 0 problems; 6 of 6 broke their invariant and 6 of 6 witnesses were reached (seed `0x36`). A bounded random check is evidence, not proof. The model does not show that the code does the same: AC-1 asks for a test that follows it on the real code, `src/stores/__tests__/moveLock.model.test.js` (seeded walks, 300 by default, 3,000 run with `MODEL_RUNS=3000`, no failure). Every way a run or a repair can end, against every unit state, fault and lost lock, is tried one by one in `src/stores/__tests__/moveLock.endings.test.js` (FR-1.1, FR-1.4, FR-1.5, FR-2.3, FR-3.2), and what one undo takes back in `moveLock.undo.test.js` (FR-1.5), on the fake Penpot.
 
 **Not covered by the model**
 
