@@ -19,7 +19,7 @@ export const off = (shape, parent = shape.parent) => {
   return [shape.x - x, shape.y - y, shape.width, shape.height];
 };
 // the size, rotation and flip of a parent: when one changes, the kept places say nothing
-const frame = (p) => (p?.parent ? [p.width, p.height, p.rotation ?? 0, +!!p.flipX, +!!p.flipY] : null);
+export const frame = (p) => (p?.parent ? [p.width, p.height, p.rotation ?? 0, +!!p.flipX, +!!p.flipY] : null);
 const liesIn = (shape, parent) => !parent.parent || inside(box(shape), box(parent));
 /** The place of one unit: `in` is true when it lies inside the box of its parent. */
 export const placeOf = (shape) => ({ box: off(shape), in: liesIn(shape, shape.parent) });

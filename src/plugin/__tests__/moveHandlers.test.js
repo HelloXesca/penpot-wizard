@@ -9,7 +9,9 @@ import { resetMove, moveRunning } from '../moveHandlers.js'
 import { enterOuterUndo, resetOuterUndo } from '../api10/undoDepth.js'
 import { copiesOf } from '../dsReads.js'
 import { moveFile } from './moveFixtures.js'
-import { mark, readLock, writeLock } from '../moveLockFile.js'
+import { mark, readDesign, readLock, writeLock } from '../moveLockFile.js'
+import { verdictsOf } from '../../utils/moveLock.js'
+import { interruptedText } from '../../assets/moveTexts.js'
 import { setRelocationBuilt } from '../../utils/relocationSwitch.js'
 
 // SRS-25 §9.4: built and switched off; on for these tests
@@ -393,5 +395,267 @@ describe('SRS-25 the switch in the plugin', () => {
     expect(moveRunning()).toBe(false)
     expect(snapshot(s)).toBe(was)
     expect(s.f.calls).toEqual([])
+  })
+})
+
+// SRS-36 FR-4.7: a run left after the write of one component and before its check, then a change by hand
+describe('SRS-36 FR-4.7 changes by hand before Continue', () => {
+  const HOW = { plain: 'plain', flex: 'flex', row: 'flex', abs: 'flex', grid: 'grid' }
+  /** A screen away from the corner of the page with a main between two layers. */
+  function file(kind) {
+    const s = moveFile({ row: kind === 'row' })
+    const screenId = s.screen(HOW[kind])
+    const record = s.f.record(screenId)
+    Object.assign(record, { x: 70, y: 30 })
+    if (kind === 'row') record.flex.dir = 'row'
+    const before = s.inside(screenId, 'rect', { name: 'before', x: 90, y: 50, width: 100, height: 40 })
+    const unit = s.main(screenId, 'Button / Primary', { x: 90, y: 130 })
+    const after = s.inside(screenId, 'rect', { name: 'after', x: 90, y: 400, width: 100, height: 40 })
+    if (kind === 'grid') {
+      for (const [id, row, column] of [[before, 1, 1], [unit, 1, 2], [after, 2, 1]]) s.f.record(id).layoutCell = { row, column, rowSpan: 1, columnSpan: 1 }
+    }
+    if (kind === 'abs') s.shape(unit).layoutChild.absolute = true
+    s.f.layout()
+    approved = [{ id: unit, homeId: s.home }]
+    return { ...s, screenId, unit, before, after, component: s.componentOf(unit) }
+  }
+  async function cut(kind) {
+    const s = file(kind)
+    const { payload: { runId } } = await begin()
+    expect((await move(s, runId)).payload.fixed).toEqual([s.unit])
+    mark(s.f.penpot, s.unit, 'moving')
+    const copy = () => s.kids(s.screenId).find((id) => s.shape(id).component?.()?.id === s.component.id)
+    const rel = () => [s.shape(copy()).x - s.shape(s.screenId).x, s.shape(copy()).y - s.shape(s.screenId).y]
+    const was = rel()
+    const all = () => [s.screenId, s.before, s.after].filter((id) => s.shape(id)).map((id) => [s.shape(id).x, s.shape(id).y, s.shape(id).width, s.shape(id).height])
+    return { ...s, runId, copy, rel, was, all }
+  }
+  /** Continue of one unit: what the user changed is left, and the call log starts anew. */
+  const mend = async (s, accept) => {
+    s.f.layout()
+    const untouched = s.all()
+    s.f.calls.length = 0
+    const reply = await send(T.MOVE_MEND, { runId: s.runId, id: s.unit, accept })
+    expect(s.all()).toEqual(untouched)
+    return reply
+  }
+  const writes = (s) => s.f.calls.filter((c) => /^(set:|shape\.)/.test(c))
+  const state = (s) => readLock(s.f.penpot).units[0].st
+  const verdict = (s) => verdictsOf(readLock(s.f.penpot), readDesign(s.f.penpot, readLock(s.f.penpot)), true)[s.unit]
+  const shove = (s, id, dx = 500) => { s.shape(id).parentX += dx }
+
+  it('D-E: a plain screen that moved: nothing is written to the copy', async () => {
+    const s = await cut('plain')
+    shove(s, s.screenId)
+    expect((await mend(s)).success).toBe(true)
+    expect([writes(s), s.rel(), state(s)]).toEqual([[], s.was, 'checked'])
+  })
+
+  it('D-E: the copy gone and the screen moved: it is placed at its distance from the corner', async () => {
+    const s = await cut('plain')
+    s.shape(s.copy()).remove()
+    shove(s, s.screenId)
+    expect((await mend(s)).success).toBe(true)
+    expect([s.rel(), state(s)]).toEqual([s.was, 'checked'])
+  })
+
+  it('D-E and another layer moved: said first, then taken, and the copy stays where it is both times', async () => {
+    const s = await cut('plain')
+    shove(s, s.screenId)
+    s.shape(s.after).parentX += 50
+    expect((await mend(s)).payload.reason).toBe('stays')
+    expect([writes(s), s.rel(), state(s)]).toEqual([[], s.was, 'moving'])
+    expect((await mend(s, true)).success).toBe(true)
+    expect([writes(s), s.rel(), state(s)]).toEqual([[], s.was, 'checked'])
+  })
+
+  it('FR-4.3: a copy moved inside its screen is set back, and nothing else is written', async () => {
+    const s = await cut('plain')
+    shove(s, s.screenId)
+    s.shape(s.copy()).parentX += 40
+    expect((await mend(s)).success).toBe(true)
+    expect([writes(s), s.rel(), state(s)]).toEqual([['set:x', 'set:y'], s.was, 'checked'])
+  })
+
+  it('D-F: a layer before the component wider in a row: said, then taken; the copy is where the row puts it', async () => {
+    const s = await cut('row')
+    s.shape(s.before).resize(160, 40)
+    expect((await mend(s)).payload.reason).toBe('stays')
+    const said = interruptedText({ moved: 0, total: 1, faults: [{ id: s.unit, faults: verdict(s).faults, name: 'Button', screen: 'Checkout', layer: 'before', layers: verdict(s).layers }] })
+    expect(said.text).toContain('before and 1 more in Checkout are not where they were before the move.')
+    expect((await mend(s, true)).success).toBe(true)
+    expect([writes(s), s.rel(), state(s)]).toEqual([[], [160, 0], 'checked'])
+  })
+
+  it('a flex screen moved as a whole: checked without a click to keep anything', async () => {
+    const s = await cut('row')
+    shove(s, s.screenId)
+    expect((await mend(s)).success).toBe(true)
+    expect([writes(s), s.rel(), state(s)]).toEqual([[], s.was, 'checked'])
+  })
+
+  it.each([
+    ['deleted', (s) => s.shape(s.before).remove(), 0],
+    ['added', (s) => s.shape(s.screenId).insertChild(s.kids(s.screenId).length, s.shape(s.inside(s.screenId, 'rect', { width: 60 }))), 160],
+  ])('a flex row with a layer before %s: one click keeps what moved', async (_name, change, x) => {
+    const s = await cut('row')
+    change(s)
+    expect((await mend(s, true)).success).toBe(true)
+    expect([writes(s), s.rel()[0], state(s)]).toEqual([[], x, 'checked'])
+  })
+
+  it('a grid screen moved: checked; a copy gone too: placed in its cell', async () => {
+    const s = await cut('grid')
+    shove(s, s.screenId)
+    expect((await mend(s)).success).toBe(true)
+    expect([writes(s), state(s)]).toEqual([[], 'checked'])
+    mark(s.f.penpot, s.unit, 'moving')
+    s.shape(s.copy()).remove()
+    shove(s, s.screenId)
+    expect((await mend(s)).success).toBe(true)
+    expect(s.shape(s.copy()).layoutCell).toMatchObject({ row: 1, column: 2 })
+    expect(s.rel()).toEqual(s.was)
+  })
+
+  it('FR-3.2: a copy in another cell is said, and kept only with the click that was told', async () => {
+    const s = await cut('grid')
+    s.f.record(s.copy()).layoutCell = { row: 2, column: 2, rowSpan: 1, columnSpan: 1 }
+    expect((await mend(s)).payload.reason).toBe('stays')
+    expect([verdict(s).faults, state(s)]).toEqual([['slot'], 'moving'])
+    expect((await mend(s, true)).success).toBe(true)
+    expect(s.shape(s.copy()).layoutCell).toMatchObject({ row: 2, column: 2 })
+    expect(readLock(s.f.penpot).units[0]).toMatchObject({ st: 'checked', cell: { row: 2, column: 2 } })
+  })
+
+  it('FR-3.2: a copy in another order of its screen is kept, with its new order in the lock', async () => {
+    const s = await cut('flex')
+    s.shape(s.copy()).setParentIndex(0)
+    expect((await mend(s)).payload.reason).toBe('stays')
+    expect((await mend(s, true)).success).toBe(true)
+    expect(readLock(s.f.penpot).units[0]).toMatchObject({ st: 'checked', i: 0 })
+  })
+
+  it.each([
+    ['moved with the board around it', (s, wrap) => { s.shape(wrap).appendChild(s.shape(s.screenId)); shove(s, wrap) }],
+    ['moved into another board', (s, wrap) => { shove(s, s.screenId, 2000); s.shape(wrap).appendChild(s.shape(s.screenId)) }],
+  ])('a screen %s: checked', async (_name, change) => {
+    const s = await cut('plain')
+    change(s, s.board('Wrap', { x: 2000, width: 900, height: 900 }))
+    expect((await mend(s)).success).toBe(true)
+    expect([writes(s), s.rel(), state(s)]).toEqual([[], s.was, 'checked'])
+  })
+
+  it('a plain screen resized: a copy inside is not written; a missing one is placed at its distance', async () => {
+    const s = await cut('plain')
+    s.shape(s.screenId).resize(900, 700)
+    s.shape(s.copy()).parentX += 200
+    expect((await mend(s)).success).toBe(true)
+    expect([writes(s), s.rel(), state(s)]).toEqual([[], [s.was[0] + 200, s.was[1]], 'checked'])
+    mark(s.f.penpot, s.unit, 'moving')
+    s.shape(s.copy()).remove()
+    expect((await mend(s)).success).toBe(true)
+    expect(s.rel()).toEqual(s.was)
+  })
+
+  it('a plain screen made so small that the kept place is outside it: the copy is not written, the question stays', async () => {
+    const s = await cut('plain')
+    s.shape(s.screenId).resize(100, 600)
+    expect((await mend(s, true)).payload.reason).toBe('stays')
+    expect([writes(s), s.rel(), state(s), verdict(s).faults]).toEqual([[], s.was, 'moving', ['misplaced']])
+    // nor is it pulled to a kept place that is outside too
+    s.shape(s.copy()).parentX += 300
+    expect((await mend(s)).payload.reason).toBe('stays')
+    expect(writes(s)).toEqual([])
+  })
+
+  it('an absolute child of a flex screen: the screen moved, checked; 40 px off, set back', async () => {
+    const s = await cut('abs')
+    shove(s, s.screenId)
+    expect((await mend(s)).success).toBe(true)
+    expect([writes(s), s.rel()]).toEqual([[], s.was])
+    mark(s.f.penpot, s.unit, 'moving')
+    s.shape(s.copy()).parentX += 40
+    expect((await mend(s)).success).toBe(true)
+    expect([s.rel(), state(s)]).toEqual([s.was, 'checked'])
+  })
+
+  it('FR-2.3: a screen that was deleted: whole, and the locks go', async () => {
+    const s = await cut('plain')
+    const lock = readLock(s.f.penpot)
+    s.shape(s.screenId).remove()
+    expect(verdict(s)).toMatchObject({ state: 'whole', faults: [] })
+    expect((await send(T.MOVE_END, { runId: s.runId, seen: lock })).payload.cleared).toBe(true)
+  })
+
+  it.each([['there', false], ['gone', true]])('a page opened during the wait of a repair, the copy %s: it stays, and nothing throws', async (_name, gone) => {
+    const s = await cut('plain')
+    if (gone) s.shape(s.copy()).remove()
+    s.f.penpot.waitForLayoutUpdate = async () => s.f.setActivePage(s.p2.id)
+    s.f.calls.length = 0
+    const reply = await send(T.MOVE_MEND, { runId: s.runId, id: s.unit })
+    expect([reply.payload.reason, state(s)]).toEqual(['stays', 'moving'])
+    expect(s.f.calls).not.toContain('component.instance')
+  })
+
+  it('a copy of the user beside a main that stays in its screen is not held against the repair', async () => {
+    const s = await cut('plain')
+    const ours = s.copy()
+    s.shape(s.screenId).appendChild(s.shape(s.unit))
+    // back at its old place in the screen
+    Object.assign(s.shape(s.unit), { parentX: 20, parentY: 100 })
+    const theirs = s.component.instance()
+    s.shape(s.screenId).appendChild(theirs)
+    expect((await send(T.MOVE_MEND, { runId: s.runId, id: s.unit })).success).toBe(true)
+    expect([!!s.shape(ours), !!s.shape(theirs.id), state(s)]).toEqual([false, true, 'todo'])
+  })
+
+  it.each([
+    ['the screen moved', 'plain', (s) => shove(s, s.screenId)],
+    ['a layer before it was widened in a row', 'row', (s) => s.shape(s.before).resize(160, 40)],
+  ])('FR-4.2: after %s the next component is moved, not skipped', async (_name, kind, change) => {
+    const s = file(kind)
+    const { payload: { runId } } = await begin()
+    change(s)
+    s.f.layout()
+    expect((await move(s, runId)).payload.fixed).toEqual([s.unit])
+  })
+
+  it('FR-4.2: a plain component moved by hand inside its screen is still skipped', async () => {
+    const s = file('plain')
+    const { payload: { runId } } = await begin()
+    shove(s, s.screenId)
+    s.shape(s.unit).parentX += 40
+    expect((await move(s, runId)).payload.skipped).toEqual([s.unit])
+  })
+
+  it('FR-4.2: the lock after a write holds the distance, `in` and the cell as read just before it', async () => {
+    const s = file('grid')
+    const { payload: { runId } } = await begin()
+    Object.assign(s.f.record(s.unit).layoutCell, { row: 2, column: 2 })
+    s.f.layout()
+    await move(s, runId)
+    expect(readLock(s.f.penpot).units[0]).toMatchObject({ box: [300, 300, 120, 40], in: true, cell: { row: 2, column: 2 }, i: 1 })
+  })
+
+  it('FR-1.4: a component that was in progress and is whole is checked when its run is continued', async () => {
+    const s = await cut('row')
+    const lock = readLock(s.f.penpot)
+    expect((await begin({ resume: lock })).success).toBe(true)
+    expect(state(s)).toBe('checked')
+  })
+
+  it('FR-4.2: while another component of the screen is in progress the older place of a component stays', async () => {
+    const s = file('row')
+    const other = s.main(s.screenId, 'Chip')
+    s.f.layout()
+    approved = [{ id: s.unit, homeId: s.home }, { id: other, homeId: s.home }]
+    const { payload: { runId } } = await begin()
+    const was = readLock(s.f.penpot).units[0].box
+    mark(s.f.penpot, other, 'moving')
+    // the row pushes the component along: the place read at the start is the one its screen is compared with
+    s.shape(s.before).resize(160, 40)
+    s.f.layout()
+    await move(s, runId)
+    expect(readLock(s.f.penpot).units[0].box).toEqual(was)
   })
 })
