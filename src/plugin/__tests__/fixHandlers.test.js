@@ -257,3 +257,30 @@ describe('SRS-26 FR-3.6 a kind that waits, in the handler', () => {
     expect((await apply(p(['a', 'b', 'c']))).payload.reason).toBe('bad')
   })
 })
+
+describe('SRS-26 FR-1.7 the link of a near colour', () => {
+  const near = () => layer({ fills: [{ fillColor: '#D92D21', fillOpacity: 0.5 }, { fillColor: '#000000', fillOpacity: 1 }] })
+  const nearPaint = paint({ color: '#d92d21', opacity: 0.5 })
+  const p = (shapes, over = {}) => payload(shapes, { expects: shapes.map(() => [nearPaint]), ...over })
+
+  it('AC-3: changes the colour and links it, keeps the opacity and the other fill', async () => {
+    const a = near()
+    expect((await apply(p([a]))).payload).toMatchObject({ fixed: [a.id], skipped: [], failed: [] })
+    expect(fills(a)[0]).toMatchObject({ fillColor: '#D92D20', fillColorRefId: colour.id, fillOpacity: 0.5 })
+    expect(fills(a)[1]).toEqual({ fillColor: '#000000', fillOpacity: 1 })
+  })
+
+  it('AC-3: a layer recoloured or linked since is left alone; a changed or gone colour changes nothing', async () => {
+    const recoloured = near()
+    recoloured.fills = [{ fillColor: '#123456', fillOpacity: 0.5 }]
+    const linked = near()
+    linked.fills = [{ fillColor: '#D92D21', fillOpacity: 0.5, fillColorRefId: 'other' }]
+    const a = near()
+    expect((await apply(p([recoloured, linked, a]))).payload).toMatchObject({ fixed: [a.id], skipped: [recoloured.id, linked.id] })
+    const b = near()
+    colour.color = '#000000'
+    expect(await reason(p([b]))).toBe('asset-changed')
+    expect(await reason(p([b], { args: { colorId: 'gone', libraryId: fake.penpot.library.local.id } }))).toBe('asset-gone')
+    expect(fills(b)[0].fillColor).toBe('#D92D21')
+  })
+})

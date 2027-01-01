@@ -35,6 +35,7 @@ const RUNS = Number(process.env.MODEL_RUNS) || 300
 const STEPS = 30
 const HEX = ['#d92d20', '#0000ff', '#00ff00']
 const CHANGED = '#123456'
+const NEAR = '#d92d21' // almost the first library colour, for the B-9 button
 const NONE = 'No missed reuse found on this page.'
 
 const rngOf = (seed) => {
@@ -216,13 +217,13 @@ function checkFix(w, { action, pre, world, blocks, reply }) {
   const post = w.snap()
   const changed = w.ids.filter((id, i) => JSON.stringify(pre[i]) !== JSON.stringify(post[i]))
   const named = action.targets.map((t) => t.id)
-  const lossless = action.kind === 'link-colour'
+  const lossless = action.lossless
   for (const id of changed) {
     const i = w.ids.indexOf(id)
     const at = named.indexOf(id)
     if (at < 0) { bad.push('only_named_changed'); continue }
     const [ref] = action.expects[at]
-    if (pre[i].color !== ref.color || (!lossless && pre[i].name !== ref.name)) bad.push('applied_unchanged')
+    if (pre[i].color !== ref.color || (action.kind === 'test-lossy' && pre[i].name !== ref.name)) bad.push('applied_unchanged')
     if (pre[i].ref) bad.push('keeps_other_link')
     if (lossless && (post[i].color !== pre[i].color || post[i].name !== pre[i].name)) bad.push('lossless_loses_nothing')
     const now = w.colourOfAsset(post[i].ref)
@@ -357,6 +358,21 @@ async function walk(seed, sabotage, reached) {
       const f = pick(shownFindings(sabotage))
       if (f) await fix.openPreview(lossyOf(f))
     },
+    /** The real B-9 button, with its preview; the design may change before the click. */
+    async near() {
+      const id = pick(w.ids)
+      w.history.push(w.snap())
+      w.put(id, { color: NEAR, ref: null, name: w.snap()[w.ids.indexOf(id)].name })
+      w.lastFix = null
+      await store.checkAgain()
+      const f = store.$beautyView.get().warnings.find((x) => x.rule === 'B-9' && x.action)
+      if (!f) return []
+      await fix.openPreview(f.action)
+      if (rnd(3) === 0) await steps.edit()
+      const bad = await giveFix(f.action, { fromPreview: true })
+      if (w.lastFix && w.replies.at(-1)?.payload.fixed?.length) reached.near = true
+      return bad
+    },
     async apply() {
       const p = fix.$fix.get().preview
       if (p) return giveFix(p.action, { fromPreview: true })
@@ -437,7 +453,7 @@ describe('SRS-26 model on the real code', () => {
   it('AC-3, AC-5, AC-10: no walk breaks an invariant of the Quint model', async () => {
     const { reached, broken } = await walks(null)
     expect(broken).toEqual([])
-    expect(reached).toMatchObject({ partly: true, failed: true, afterTextEdit: true, undone: true, groupHides: true, sentBesideGroup: true, none: true, noneInChecked: true })
+    expect(reached).toMatchObject({ near: true, partly: true, failed: true, afterTextEdit: true, undone: true, groupHides: true, sentBesideGroup: true, none: true, noneInChecked: true })
   }, 120000)
 
   it.each([

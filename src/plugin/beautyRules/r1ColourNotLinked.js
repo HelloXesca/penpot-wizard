@@ -2,18 +2,7 @@
 // tokens to compare with, in the FR-1.4 order (utils/reuseAssets.js).
 import { actionFor, unavailableFor } from '../../utils/fixActions';
 import { safeName } from '../../utils/selectionContext';
-
-const PAINTS = [
-  { property: 'fill', tokens: ['fill', 'all'], list: (n) => (n.fills ?? []).map((p, i) => ({ ...p, i })) },
-  { property: 'stroke', tokens: ['strokeColor', 'all'], list: (n) => (n.strokes ?? []).map((s) => ({ ...s, kind: s.kind ?? 'solid' })) },
-];
-
-const bound = (node, names) => !!node.tokens && node.tokens.some((t) => names.includes(t));
-
-const insideCopy = (info) => {
-  for (let p = info; p; p = p.parent) if (p.node.component === 'copy') return true;
-  return false;
-};
+import { boundTo, insideCopy, PAINTS } from './componentParts';
 
 /** How the page links its colours: token-bound colour properties and library-linked paints. */
 function usage(ctx) {
@@ -23,7 +12,7 @@ function usage(ctx) {
   for (const info of ctx.index.order) {
     const n = info.node;
     for (const kind of PAINTS) {
-      if (bound(n, kind.tokens)) u.tokens += 1;
+      if (boundTo(n, kind.tokens)) u.tokens += 1;
       u.links += kind.list(n).filter((p) => p.refId).length;
     }
   }
@@ -86,7 +75,7 @@ function run(ctx) {
     if (n.isPage || !info.inScope || insideCopy(info)) continue;
     if (n.mixed && n.type === 'text') { ctx.skip('reuseNotChecked'); continue; }
     for (const kind of PAINTS) {
-      if (bound(n, kind.tokens)) continue;
+      if (boundTo(n, kind.tokens)) continue;
       for (const paint of kind.list(n)) {
         if (paint.kind !== 'solid' || !paint.color) {
           if (paint.kind === 'gradient' || paint.kind === 'image') ctx.skip('reuseNotChecked');

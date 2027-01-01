@@ -110,6 +110,17 @@ describe('SRS-26 AC-2 the contract', () => {
   })
 })
 
+describe('SRS-26 FR-1.7 the preview of a near colour', () => {
+  it('AC-2: says the change of colour and what is lost', () => {
+    const near = action('a', { lossless: false, expects: [[{ ...paint, color: '#d92d21' }]] })
+    expect(previewOf(near, { fixed: ['a'] })).toMatchObject({
+      changes: 'Colour: #D92D21 to #D92D20, linked to Danger / Red (Acme DS)',
+      stays: 'The opacity and the other fills stay.',
+      lost: 'The colour #D92D21.',
+    })
+  })
+})
+
 describe('SRS-26 FR-3.1 a kind of its own words', () => {
   it('AC-2: asset targets without an asset: label, name, preview data and result come from the kind', () => {
     registerKindTexts('test-rename', {

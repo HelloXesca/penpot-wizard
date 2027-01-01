@@ -51,13 +51,16 @@ export const KIND_TEXTS = {
     first: (m, n) => `Link the first ${m} of ${n}`,
     args: (a) => ({ colorId: a.id, ...(a.libraryId ? { libraryId: a.libraryId } : {}) }),
     // FR-3.4: changes, stays, lost
-    preview: (action, asset) => ({
-      changes: `Link: ${asset.value.color.toUpperCase()} to ${assetLabel(asset)}`,
-      stays: action.expects.flat().some((e) => e.property === 'stroke')
-        ? 'The colour, its opacity and the stroke width stay.'
-        : 'The colour, its opacity and the other fills stay.',
-      lost: 'Nothing is lost',
-    }),
+    preview: (action, asset) => {
+      const colour = asset.value.color.toUpperCase();
+      const paints = action.expects.flat();
+      const rest = paints.some((e) => e.property === 'stroke') ? 'the stroke width' : 'the other fills';
+      // B-9: the layer has another colour, which the link replaces
+      const old = paints.find((e) => e.color.toUpperCase() !== colour)?.color.toUpperCase();
+      return old
+        ? { changes: `Colour: ${old} to ${colour}, linked to ${assetLabel(asset)}`, stays: `The opacity and ${rest} stay.`, lost: `The colour ${old}.` }
+        : { changes: `Link: ${colour} to ${assetLabel(asset)}`, stays: `The colour, its opacity and ${rest} stay.`, lost: 'Nothing is lost' };
+    },
   },
   'replace-with-component': {
     verb: 'Replace',

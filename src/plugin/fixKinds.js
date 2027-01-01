@@ -69,7 +69,7 @@ const linkColour = {
     const shape = shapeOf(target, pp);
     const linked = expects.every((e) => {
       const p = paintAt(shape, e);
-      return p?.ref === colour.id && p.color === hex(e.color) && Math.abs(p.opacity - e.opacity) <= OPACITY_EPS;
+      return p?.ref === colour.id && p.color === hex(colour.color) && Math.abs(p.opacity - e.opacity) <= OPACITY_EPS;
     });
     // the other paints are as they were
     return linked && Object.entries(before.lists).every(([property, list]) => {

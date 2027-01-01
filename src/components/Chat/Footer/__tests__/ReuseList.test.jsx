@@ -478,3 +478,19 @@ describe('SRS-26 weak R-3 in the list', () => {
     expect(sent.map((m) => m.type)).toEqual([T.CHECK_FIX])
   })
 })
+
+describe('SRS-26 the B-9 button in the list', () => {
+  beforeEach(() => fix.$fix.set({ running: null, preview: null, result: null }))
+  it('AC-2: nothing is written before the button of the preview', async () => {
+    const sent = []
+    store.__setBeautyTransport(async (type, payload) => { sent.push({ type, payload }); return { success: true, payload: { fixed: ['s-n'], skipped: [], failed: [] } } })
+    store.setLintRunner(async (req) => ({ requestId: req.requestId, scope: { kind: 'page', pageId: 'p', pageName: 'Home' }, checked: 1, skipped: {}, findings: [], units: [], truncated: false, dropped: 0, rules: req.rules }))
+    const near = action('n', { lossless: false, expects: [[{ ...paint, color: '#d92d21' }]] })
+    render()
+    setLint([F('n', { rule: 'B-9', asset: undefined, action: near, message: 'two colours', measured: { colours: ['#d92d20', '#d92d21'] } })])
+    click(container.querySelector('[data-testid="beauty-finding"] button'))
+    await settle()
+    expect(sent.map((m) => m.type)).toEqual([T.CHECK_FIX])
+    expect(container.textContent).toContain('The colour #D92D21.')
+  })
+})
