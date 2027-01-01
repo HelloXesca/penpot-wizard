@@ -21,6 +21,7 @@ let transport = null;
  */
 let visit = null;
 let running = 0; // the builds of the Component Builder that have not ended; they can run side by side
+let ended = false; // the turn is over: whoever ends last, a call or a build, takes the user back
 
 const send = (type, payload) => (transport ?? sendMessageToPlugin)(type, { ...payload, fromPanel: true });
 const read = async (payload) => {
@@ -117,7 +118,7 @@ export function withPageReturn(toolId, fn) {
   return async (input, options) => {
     if (!opens(toolId, input)) return fn(input, options);
     // FR-7.2: the user asked to see it, so it is their page now
-    if (toolId === 'focus-shapes' || (toolId === 'open-page' && input.forUser)) {
+    if (toolId === 'focus-shapes' || input.forUser) {
       const result = await fn(input, options);
       const shown = openedBy(toolId, input, result);
       if (shown && visit) visit.before = visit.expected = shown;
@@ -144,13 +145,52 @@ export function withPageReturn(toolId, fn) {
         run.expected = opened;
         run.own.add(opened);
       }
-      // the change of page our own call makes can arrive while it runs
-      if (--run.calls === 0) {
-        run.before = run.during.findLast((id) => !run.own.has(id)) ?? run.before;
-        run.during = null;
-      }
+      await callEnded(run);
     }
   };
+}
+
+async function callEnded(run) {
+  // the change of page our own call makes can arrive while it runs
+  if (--run.calls) return;
+  run.before = run.during.findLast((id) => !run.own.has(id)) ?? run.before;
+  run.during = null;
+  if (ended) await returnToUserPage({ afterBuild: true });
+}
+
+/**
+ * FR-7.1: a script can open a page (create-variant-set does), and only its result says so, as `openedPage`
+ * { id, from }. Takes that note out of the result, which is for the agent.
+ */
+export async function scriptPages(options, script) {
+  const held = visit;
+  if (held) {
+    held.during ??= [];
+    held.calls += 1;
+  }
+  let page;
+  try {
+    const result = await script();
+    if (!result?.openedPage) return result;
+    const { openedPage, ...rest } = result;
+    page = openedPage;
+    return rest;
+  } finally {
+    let run = held ?? visit;
+    if (page) {
+      run ??= visit = { before: page.from, expected: page.from, own: new Set(), during: null, calls: 0 };
+      if (agentOf(options) !== BUILDER_ID) run.turnOnly = true;
+      run.expected = page.id;
+      run.own.add(page.id);
+    }
+    if (held) await callEnded(held);
+    else if (page && ended) await returnToUserPage({ afterBuild: true });
+  }
+}
+
+/** A turn begins: what the turn before left running no longer takes the user back by itself. */
+export function turnStarts() {
+  ended = false;
 }
 
 /** Starts the run of an agent; call what it returns when the run ends. Only the Component Builder is counted. */
@@ -164,11 +204,13 @@ export function builderRun(agentId) {
 }
 
 /**
- * When no build runs any more, the user goes back to the page they chose last, unless they left the page an agent
- * opened. At the end of a build that waits for the turn when another agent opened a page too: it may still draw there.
+ * When no build and no page call runs any more, the user goes back to the page they chose last, unless they left the
+ * page an agent opened. A build that ends before the turn waits for it when another agent opened a page too: it may
+ * still draw there. A turn that ends before a call or a build is remembered: the last of them takes the user back.
  */
 export async function returnToUserPage({ afterBuild = false } = {}) {
-  if (running || !visit || (afterBuild && visit.turnOnly)) return;
+  if (!afterBuild) ended = true;
+  if (!visit || running || visit.calls || (!ended && visit.turnOnly)) return;
   const { before, expected } = visit;
   visit = null;
   if (before === expected) return;
@@ -200,4 +242,5 @@ export function resetDsToolHooksForTests() {
   transport = null;
   visit = null;
   running = 0;
+  ended = false;
 }

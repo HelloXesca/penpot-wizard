@@ -3,7 +3,7 @@
 // The pure parts (argument validation, ApiError, JSON clone, created-id rules) live in
 // src/codeMode/facadeCore.js, shared with the QuickJS engine (WP-2.1).
 import { buildFunctionNames } from '@/codeMode/naming';
-import { ApiError, parseToolArgs, invokeTool, collectCreatedIds } from '@/codeMode/facadeCore';
+import { ApiError, parseToolArgs, invokeTool, collectCreatedIds, notePage } from '@/codeMode/facadeCore';
 
 export { ApiError };
 
@@ -38,7 +38,7 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
 
         if (hasFlag) flags.naturalChildOrdering = false;
 
-        const payload = await invokeTool(tool, fn, data);
+        const payload = await invokeTool(tool, fn, data, notePage(ledger));
         for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
         ok = true;
         return payload;

@@ -1,11 +1,12 @@
 // SRS-38 FR-3.3, FR-3.4 (built by part 6.21 for the chat tools): the card shows the real name read from the file.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-const plugin = vi.hoisted(() => ({ broken: false }))
+const plugin = vi.hoisted(() => ({ broken: false, reply: null }))
 vi.mock('@/utils/pluginUtils', async () => {
   const { dispatchClientQuery } = await import('@/plugin/dispatch')
   return {
     sendMessageToPlugin: async (type, payload) => {
+      if (plugin.reply) return plugin.reply
       if (plugin.broken) throw new Error('no answer from the plugin')
       return dispatchClientQuery(type, payload)
     },
@@ -20,6 +21,7 @@ let fake
 let run
 beforeEach(() => {
   plugin.broken = false
+  plugin.reply = null
   fake = createFakePenpot10()
   globalThis.penpot = fake.penpot
   resetTurnState()
@@ -102,6 +104,14 @@ describe('SRS-38 FR-3.3: the card shows the real name read from the file', () =>
     const result = await call(toolId, input)
     expect(result).toMatchObject({ success: false, payload: { error: expect.any(String) } })
     expect(result.message).toContain('Nothing was changed')
+    expect($pendingApprovals.get()).toEqual([])
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('a read the plugin does not answer in time says so, not that a change may have been applied', async () => {
+    plugin.reply = { success: false, message: 'The change may still have been applied.', payload: { outcomeUnknown: true } }
+    const result = await call('delete-page', { pageId: 'p' })
+    expect(result.message).toBe('Its name could not be read: the plugin did not answer in time. Nothing was changed.')
     expect($pendingApprovals.get()).toEqual([])
     expect(run).not.toHaveBeenCalled()
   })

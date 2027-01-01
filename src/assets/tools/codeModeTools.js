@@ -71,7 +71,9 @@ export function createCodeModeTools(agentCtx = {}) {
       const apiFnNames = [...scriptableFnNames(selectApiTools(config)).values()];
       // SRS-34 FR-8: a Drawer of build-screens draws only while the page of its board is open
       const screen = options?.experimental_context?.screenPage;
-      let result = await runScript({
+      // SRS-37 FR-7.1: a page that the script opened is noted, for the way back
+      const { noteScriptComponents, scriptPages } = await import('@/stores/dsToolHooks');
+      let result = await scriptPages(options, () => runScript({
         pageId: screen?.id,
         code: input?.code,
         onError: input?.onError,
@@ -79,13 +81,12 @@ export function createCodeModeTools(agentCtx = {}) {
         signal: options?.abortSignal,
         toolCallId: options?.toolCallId,
         deps: { apiFnNames },
-      });
+      }));
       if (screen && result.error?.message.includes(PAGE_CHANGED)) {
         result.error = { type: 'Aborted', message: screen.refused() };
       }
       // SRS-25 FR-1.6: components made outside the home are told in the result
       if (result.createdComponentIds) {
-        const { noteScriptComponents } = await import('@/stores/dsToolHooks');
         result = await noteScriptComponents(result);
       }
       return result;

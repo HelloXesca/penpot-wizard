@@ -34,6 +34,7 @@ export const toolsPages = [
     inputSchema: z.object({
       name: z.string().min(1).max(120).describe('Page name.'),
       open: z.boolean().optional().default(false).describe('Move the user to the new page.'),
+      forUser: z.boolean().optional().describe('true when the user asked to be taken there.'),
     }),
   }),
   pluginTool({

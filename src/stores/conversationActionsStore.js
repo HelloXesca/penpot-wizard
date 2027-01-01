@@ -100,7 +100,7 @@ import { convertMessagesForAgent } from '@/utils/messagesForAgentUtils';
 import { StreamHandler } from '@/utils/streamingMessageUtils';
 import { withEnd } from '@/utils/streamEnd';
 import { CUT_TEXT } from '@/assets/turnTexts';
-import { returnToUserPage } from '@/stores/dsToolHooks';
+import { returnToUserPage, turnStarts } from '@/stores/dsToolHooks';
 
 const SUMMARY_UPDATE_INTERVAL = 5;
 
@@ -316,6 +316,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
     // Awaited in streamTurn, after the message is on screen: the library check takes up to 1 s.
     turn.projectContext = beginProject(conversationId, { review: !!review });
     if (snapshot?.invoked) recordSkillUse({ ...snapshot.invoked, by: 'user' });
+    turnStarts();
     // SRS-10 FR-2.6, FR-9.4: the plugin keeps the page context and the checkpoint per turn.
     notifyPluginTurn(ClientQueryType.TURN_BEGIN, {
       turnId,

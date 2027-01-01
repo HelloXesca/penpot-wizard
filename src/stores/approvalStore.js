@@ -93,6 +93,8 @@ async function readTarget(toolId, input) {
   try {
     const res = await sendMessageToPlugin(ClientQueryType.READ_APPROVAL_TARGET, { toolId, input, fromPanel: true });
     if (res?.success && res.payload?.name !== undefined) return { payload: res.payload };
+    // the general timeout text speaks of a change that may have been applied; a read applies none
+    if (res?.payload?.outcomeUnknown) return { refusal: 'Its name could not be read: the plugin did not answer in time.' };
     return { refusal: res?.message || 'Its name could not be read.' };
   } catch (error) {
     return { refusal: `Its name could not be read: ${error.message}` };

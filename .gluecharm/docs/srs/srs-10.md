@@ -238,7 +238,7 @@ This SRS adds tools for all of it, except teams, projects and files (gap analysi
 
 ### FR-13: Code mode
 - **FR-13.1** The new tools are added to `scriptableTools` (`api.*`), in new `describe-api` groups `pages`, `library`, `components`, `designSystem` and `themes`. These are left out: `export-shapes`, `export-file`, `open-page`, `open-prototype`, `focus-shapes`, `set-viewport`, every version and comment tool, and `get-active-users`.
-- **FR-13.2** The raw `penpot` deny list does not change; it keeps the plugin data methods SRS-8 FR-8.7 added. No new `api.*` function reads or writes plugin data. Scripts create pages with `api.createPage`, which cannot open them.
+- **FR-13.2** The raw `penpot` deny list does not change; it keeps the plugin data methods SRS-8 FR-8.7 added. No new `api.*` function reads or writes plugin data. Scripts create pages with `api.createPage`, which cannot open them: `open: true` is refused with an error. A script that opens a page another way (`api.createVariantSet` with components of another page) says so in its result, for the way back (SRS-37 FR-7.1).
 - **FR-13.3** `run-script` is destructive (FR-9.4): the first run in a turn takes the checkpoint.
 
 ### FR-14: Agents

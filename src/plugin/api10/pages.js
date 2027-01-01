@@ -1,6 +1,6 @@
 // SRS-10 FR-2: pages. Quint: inv_pagesSound (delete-page refuses the last page), G_PAGE_CHECK.
 import { API10_QUERY_TYPES as Q } from './queryTypes';
-import { brief, capList, fail, notApplied, ok, pageById, pagesOf, pp } from './common';
+import { brief, capList, errorText, fail, notApplied, ok, pageById, pagesOf, pp } from './common';
 import { curateShapeOutput } from '../utils';
 
 const topBoards = (page) =>
@@ -78,8 +78,14 @@ export async function handleDeletePage(payload) {
     opened = { id: neighbour.id, name: neighbour.name };
   }
   const name = page.name;
-  page.remove();
-  if (pageById(pageId)) return notApplied(`deleting page "${name}"`);
+  // from here on a failure says which page it left open (SRS-37 FR-7.1)
+  const left = opened ? { openedPage: opened } : {};
+  try {
+    page.remove();
+  } catch (err) {
+    return fail(errorText(err), left);
+  }
+  if (pageById(pageId)) return notApplied(`deleting page "${name}"`, left);
   return ok(`Page "${name}" deleted.${opened ? ` The user is now on page "${opened.name}".` : ''}`, { pageId, name, ...(opened ? { openedPage: opened } : {}) });
 }
 

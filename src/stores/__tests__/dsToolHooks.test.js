@@ -1,7 +1,7 @@
 // SRS-25 FR-1.6: the note about a component outside the home, and the way back to the user's page.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import {
-  withHomeNote, withPageReturn, returnToUserPage, builderRun, __setDsHooksTransport, resetDsToolHooksForTests, OUTSIDE_HOME,
+  withHomeNote, withPageReturn, returnToUserPage, builderRun, scriptPages, turnStarts, __setDsHooksTransport, resetDsToolHooksForTests, OUTSIDE_HOME,
 } from '../dsToolHooks.js'
 import { readHome, __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
 import { dispatchClientQuery } from '../../plugin/dispatch.js'
@@ -338,5 +338,81 @@ describe('SRS-37 AC-8: back on the page where the turn began', () => {
     expect(b.f.activePageId()).toBe(b.pageIds[1])
     await returnToUserPage()
     expect(b.f.activePageId()).toBe(b.pageIds[0])
+  })
+})
+
+describe('SRS-37 FR-7.1: a turn that ends while something still runs', () => {
+  const cur = () => b.pageIds.indexOf(globalThis.penpot.currentPage.id)
+  const wait = async () => { for (let i = 0; i < 8; i++) await settle() }
+  const go = (i) => { b.f.setActivePage(b.pageIds[i]); changePage(b.pageIds[i]) }
+
+  it('the wizard opened a page and a build is still unwinding', async () => {
+    await openPage({ pageId: b.pageIds[1] }, other)
+    const end = builderRun('component-builder')
+    await returnToUserPage()
+    expect(cur()).toBe(1)
+    await end(); await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('Stop while open-page runs', async () => {
+    const slow = withPageReturn('open-page', async ({ pageId }) => { await wait(); go(1); return { success: true, payload: { pageId } } })
+    const call = slow({ pageId: b.pageIds[1] }, other)
+    await settle(); await returnToUserPage(); await call; await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('Stop before the call has read the open page', async () => {
+    const slow = withPageReturn('open-page', async ({ pageId }) => { await wait(); go(1); return { success: true, payload: { pageId } } })
+    const call = slow({ pageId: b.pageIds[1] }, other)
+    await returnToUserPage(); await call; await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('a new turn is not moved by what the turn before left running', async () => {
+    await openPage({ pageId: b.pageIds[1] }, other)
+    const end = builderRun('component-builder')
+    await returnToUserPage()
+    turnStarts()
+    await end(); await wait()
+    expect(cur()).toBe(1)
+    await returnToUserPage(); await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('a variant set that fails after it opened the page', async () => {
+    const f = withPageReturn('create-variant-set', async () => { go(1); return { success: false, message: 'Penpot did not combine', payload: { openedPage: { id: b.pageIds[1] } } } })
+    await f({}, builder); await returnToUserPage(); await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('FR-7.2: create-page with forUser leaves the user on the new page', async () => {
+    await openPage({ pageId: b.pageIds[1] }, other)
+    const make = withPageReturn('create-page', async () => { go(2); return { success: true, payload: { pageId: b.pageIds[2] } } })
+    await make({ name: 'X', open: true, forUser: true }, other)
+    await returnToUserPage(); await wait()
+    expect(cur()).toBe(2)
+  })
+
+  const script = (result) => scriptPages(other, async () => { go(1); await settle(); return result() })
+  const out = () => ({ success: true, openedPage: { id: b.pageIds[1], from: b.pageIds[0] } })
+
+  it('a script that opened a page: the turn goes back, and the agent does not get the note', async () => {
+    expect(await script(out)).toEqual({ success: true })
+    await returnToUserPage(); await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('a script that opens a page after open-page is not taken for a move of the user', async () => {
+    await openPage({ pageId: b.pageIds[2] }, other)
+    await script(out)
+    await returnToUserPage(); await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('Stop while the script runs', async () => {
+    const call = scriptPages(other, async () => { await wait(); go(1); return out() })
+    await returnToUserPage(); await call; await wait()
+    expect(cur()).toBe(0)
   })
 })

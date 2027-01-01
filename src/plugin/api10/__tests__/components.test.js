@@ -183,8 +183,20 @@ describe('create-variant-set (FR-3.12, Spike S-4)', () => {
       componentIds: [a.componentId, b.componentId], properties: [{ name: 'P', values: { [a.componentId]: '1', [b.componentId]: '2' } }],
     })
     expect(r.success, r.message).toBe(true)
-    expect(r.payload.openedPage).toEqual({ id: fake.pages()[0].id, name: 'Page 1' })
+    expect(r.payload.openedPage).toEqual({ id: fake.pages()[0].id, name: 'Page 1', from: fake.pages()[1].id })
     expect(r.message).toMatch(/Opened page "Page 1" first/)
+  })
+
+  it('SRS-37 FR-7.1: a failure after the page was opened says which page', async () => {
+    const a = await component('A')
+    const b = await component('B')
+    fake.setActivePage(fake.pages()[1].id)
+    fake.penpot.createVariantFromComponents = () => null
+    const r = await call(Q.CREATE_VARIANT_SET, {
+      componentIds: [a.componentId, b.componentId], properties: [{ name: 'P', values: { [a.componentId]: '1', [b.componentId]: '2' } }],
+    })
+    expect(r.success).toBe(false)
+    expect(r.payload.openedPage).toMatchObject({ id: fake.pages()[0].id, from: fake.pages()[1].id })
   })
 
   it('reports success: false when Penpot returns null', async () => {

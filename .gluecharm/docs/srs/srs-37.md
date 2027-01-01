@@ -162,8 +162,8 @@ The lines of the two for scripts and of `drawingHelpers` are read by no code unt
 
 ### FR-7: Back on the user's page (U-6)
 
-- **FR-7.1** When an agent's turn ends, also by Stop or with an error, the user is back on the page where the turn began. This holds for every built-in agent; for the Component Builder SRS-25 FR-1.6 asks for it already. If the plugin is closed during the turn, the user stays where they are.
-- **FR-7.2** Not if the user opened another page during the turn, or asked to be taken to one. Then they stay there.
+- **FR-7.1** When an agent's turn ends, also by Stop or with an error, the user is back on the page where the turn began. This holds for every built-in agent; for the Component Builder SRS-25 FR-1.6 asks for it already. If the plugin is closed during the turn, the user stays where they are. A turn that ends while a call or a build still runs is remembered: the user goes back when the last of them ends. A script cannot open a page with `api.createPage` (SRS-10 FR-13.2); a page that a script opens by another function, such as `api.createVariantSet`, is told in its result, and the user goes back from it too.
+- **FR-7.2** Not if the user opened another page during the turn, or asked to be taken to one (`open-page` and `create-page` say so with `forUser`). Then they stay there.
 
 ### FR-8: A change of colour changes only colour (U-5)
 
@@ -234,7 +234,7 @@ Three Quint models, because the rules are about the order of events. They cover 
 | FR-4.1, FR-4.3 | `main_needs_yes` | Nothing is on in `main` without its own yes | `G_GATE` |
 | FR-4.2 | `yes_is_fresh` | The yes was for this code and this list | `G_FRESH` |
 
-**`specs/quint/srs37_turn_end.qnt`:** two conversations, three turns, two pages, Stop, a late answer, a deleted conversation, and a plugin that is closed at any moment.
+**`specs/quint/srs37_turn_end.qnt`:** two conversations, three turns, two pages, Stop, a late answer, a deleted conversation, a call or build that ends after its turn, and a plugin that is closed at any moment.
 
 | Requirement | Invariant | Says | Broken by (guard off) |
 |---|---|---|---|
@@ -243,7 +243,8 @@ Three Quint models, because the rules are about the order of events. They cover 
 | FR-6.1 | `answer_is_kept` | An answer is stored, also a late one, while its conversation exists | `G_KEEP` |
 | FR-6.2 | `newer_turn_goes_on` | A late answer does not end a newer turn or change its page | `G_NEWER` |
 | FR-6.3 | `no_ghost_answer` | No answer is stored for a deleted conversation | `G_GONE` |
-| FR-7.1 | `back_on_page` | With no turn running and the plugin open, the user is on their own page | `G_BACK` |
+| FR-7.1 | `back_on_page` | With no turn, call or build running and the plugin open, the user is on their own page | `G_BACK` |
+| FR-7.1 | `back_after_last_call` | After the last call of an ended turn the user is on their own page, or on one they chose | `G_LAST` |
 | FR-7.2 | `own_move_counts` | A page that the user opened is respected | `G_MOVED` |
 
 **`specs/quint/srs37_page_read.qnt`:** a page of five entries of any size from 1 to 8, read in parts of at most 6.
@@ -258,7 +259,9 @@ Three Quint models, because the rules are about the order of events. They cover 
 **Commands**
 
 - `npm run test:formal:srs37` (part of `npm run test:all`): typecheck and `all_inv` of the three models, 20,000 random traces of 30 steps each.
-- `npm run test:formal:srs37:mutants`: each guard off must break its invariant (15, 7 and 4 mutants), and the witnesses must be reached (7, 5 and 3).
+- `npm run test:formal:srs37:mutants`: each guard off must break its invariant (15, 8 and 4 mutants), and the witnesses must be reached (7, 6 and 3).
+
+**Not yet run:** the turn-end model as changed on 1 January 2027 (`G_LAST`, `back_after_last_call`). The result below is of the model before that change.
 
 **Result, 1 January 2027, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps in any of the three models (seeds `0xb60718bced710161`, `0x39234d519fea31a1` and `0x1f0d094ae570e0f8`). Mutants: 0 problems; 26 of 26 broke their invariant and 15 of 15 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code or the people follow them. The model needs 2 tries where FR-3.2 asks for 5 or 3, so that the runs get there.
 
