@@ -9,6 +9,7 @@ import { resetTurnState } from '@/plugin/api10/turnState'
 import { createGuardedPenpot, createLedger } from '../guardedPenpot'
 
 // as in the plugin bundle: a tool's message is handled in the same realm
+// eslint-disable-next-line no-restricted-syntax -- a test, never in the bundle
 vi.mock('@/utils/pluginUtils', () => import('@/plugin/inRealmPluginUtils'))
 afterEach(() => { delete globalThis.penpot })
 
@@ -106,6 +107,7 @@ describe('SRS-37 U-8: writing children while a call holds the order flag false',
 
   it('writing back what was read changes nothing', () => {
     const { guarded, names } = boardWhileACallRuns()
+    // eslint-disable-next-line no-self-assign -- the setter is what is tested
     guarded.board.children = guarded.board.children
     expect(names()).toEqual(['a', 'b', 'c'])
   })

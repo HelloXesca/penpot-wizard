@@ -261,9 +261,9 @@ Three Quint models, because the rules are about the order of events. They cover 
 - `npm run test:formal:srs37` (part of `npm run test:all`): typecheck and `all_inv` of the three models, 20,000 random traces of 30 steps each.
 - `npm run test:formal:srs37:mutants`: each guard off must break its invariant (15, 8 and 4 mutants), and the witnesses must be reached (7, 6 and 3).
 
-**Not yet run:** the turn-end model as changed on 1 January 2027 (`G_LAST`, `back_after_last_call`). The result below is of the model before that change.
+**Result, 1 January 2027, Quint 0.33.0**, on `trial/srs37-older-faults`, with the turn-end model that has `G_LAST` and `back_after_last_call`: no violation found in 20,000 traces of 30 steps in any of the three models (seeds `0x8f7a524a67a1877f`, `0xdc950f04d2696568` and `0xb60d3f4b3feec5a9`). Mutants: 0 problems; 27 of 27 broke their invariant and 16 of 16 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code or the people follow them. The model needs 2 tries where FR-3.2 asks for 5 or 3, so that the runs get there.
 
-**Result, 1 January 2027, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps in any of the three models (seeds `0xb60718bced710161`, `0x39234d519fea31a1` and `0x1f0d094ae570e0f8`). Mutants: 0 problems; 26 of 26 broke their invariant and 15 of 15 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code or the people follow them. The model needs 2 tries where FR-3.2 asks for 5 or 3, so that the runs get there.
+The same day `npm run test:formal:srs10`, for the four deletion tools that this branch gives to the agents: no violation in 20,000 traces of 30 steps, and none in 2,000 traces of 10 steps of `srs10_modify` (seeds `0x2635474b45fa30d2` and `0x8763a6d3cff5ac07`). It does not cover the requirements of this SRS.
 
 **Not covered by the models**
 

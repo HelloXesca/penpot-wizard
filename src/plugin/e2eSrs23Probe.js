@@ -37,7 +37,7 @@ const GLOBAL_TIMERS = Object.freeze({
 
 /** A list Penpot must give. Null or undefined is a failed read, not an empty list. */
 function need(v, what) {
-  if (v === null || v === undefined) throw new Error(`Penpot returned no list for ${what}`);
+  if (v === null || v === undefined) throw new Error(`no list for ${what}`);
   return Array.from(v);
 }
 
@@ -344,7 +344,7 @@ async function readComments(pp, col) {
 function connectedLibs(pp) {
   const all = need(pp.library.connected, 'connected libraries');
   const own = pp.library.local.id;
-  if (own === null || own === undefined) throw new Error('the open file has no id: it cannot be told apart from the connected libraries');
+  if (own === null || own === undefined) throw new Error('the open file has no id');
   const libs = all.filter((l) => l.id !== own);
   return { libs, self: all.length - libs.length };
 }
@@ -615,7 +615,7 @@ let kept = []; // thread objects of the first list call
 const turn = (timers) => new Promise((resolve) => { timers.setTimeout(resolve, 0); });
 
 function runMadeFile(pp) {
-  if (!String(pp.currentFile?.name ?? '').startsWith('E2E')) throw new Error('not a file made by a run: its name must start with E2E');
+  if (!String(pp.currentFile?.name ?? '').startsWith('E2E')) throw new Error('the file name must start with E2E');
 }
 
 /** Runs f(item, index), `n` at a time. */
