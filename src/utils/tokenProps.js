@@ -12,7 +12,7 @@ export const TOKEN_PROPS = Object.freeze({
   paddingBottom: spacing('Bottom padding', 'paddingBottom'),
   paddingLeft: spacing('Left padding', 'paddingLeft'),
   fontSize: { type: 'fontSizes', label: 'Font size', attrs: ['fontSize'], also: ['typography'] },
-  strokeWidth: { type: 'borderWidth', label: 'Stroke width', attrs: ['strokeWidth'] },
+  strokeWidth: { type: 'borderWidth', label: 'Stroke width', attrs: ['strokeWidth'], also: ['strokeWidthTop', 'strokeWidthRight', 'strokeWidthBottom', 'strokeWidthLeft'] },
 });
 
 export const TOKEN_VALUE_TYPES = Object.freeze([...new Set(Object.values(TOKEN_PROPS).map((p) => p.type))]);

@@ -40,15 +40,15 @@ describe('SRS-26 R-2', () => {
     expect(f.asset.choices.map((c) => c.id)).toEqual(['B'])
   })
 
-  it('has a lossy action that expects the six values, with a button only after the trial', () => {
+  it('has a lossy action that expects the six values, with a button unless switched off', () => {
     const [off] = found([t('a', { fontSize: 15 })])
-    expect(off.action).toMatchObject({ kind: 'use-text-style', lossless: false, unavailable: UNAVAILABLE.textStyle })
+    expect(off.action).toMatchObject({ kind: 'use-text-style', lossless: false, unavailable: null })
     expect(off.action.expects).toEqual([[{ fontFamily: 'Inter', fontSize: 15, fontWeight: 400, fontStyle: 'normal', lineHeight: 1.2, letterSpacing: 0, textTransform: 'none' }]])
-    TEXT_STYLE_FIX.on = true
+    TEXT_STYLE_FIX.on = false
     try {
-      expect(found([t('a', { fontSize: 15 })])[0].action.unavailable).toBeNull()
+      expect(found([t('a', { fontSize: 15 })])[0].action.unavailable).toBe(UNAVAILABLE.textStyle)
     } finally {
-      TEXT_STYLE_FIX.on = false
+      TEXT_STYLE_FIX.on = true
     }
   })
 

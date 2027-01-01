@@ -11,7 +11,7 @@ const used = rect('used', 500, 0, 100, 40, { borderRadius: 4, tokens: ['borderRa
 const r6 = (nodes, tokens = [md]) => of(lintDesign(page([...nodes]), { rules: ['R-6'], reuse: { valueTokens: tokens, pageId: 'p' } }), 'R-6')
 const box = (over = {}) => rect('a', 0, 0, 100, 40, { borderRadius: 8, ...over })
 
-afterEach(() => { for (const k of Object.keys(TOKEN_FIX)) TOKEN_FIX[k] = false })
+afterEach(() => { for (const k of Object.keys(TOKEN_FIX)) TOKEN_FIX[k] = true })
 
 describe('SRS-26 R-6', () => {
   it('AC-7: a radius equal to a token of a type the page uses is a Hint that names it', () => {
@@ -19,10 +19,10 @@ describe('SRS-26 R-6', () => {
     expect(f).toMatchObject({
       level: 'hint', shapes: [{ id: 'a' }], message: 'Corner radius 8 has a token: radius.md',
       asset: { type: 'token', id: 'radius.md', name: 'radius.md', value: { type: 'borderRadius', value: 8 } },
-      action: { kind: 'use-token', label: 'Use token radius.md', lossless: true, expects: [[{ property: 'radius', value: 8 }]], unavailable: UNAVAILABLE.tokenValue },
+      action: { kind: 'use-token', label: 'Use token radius.md', lossless: true, expects: [[{ property: 'radius', value: 8 }]], unavailable: null },
     })
-    TOKEN_FIX.borderRadius = true
-    expect(r6([box(), used])[0].action.unavailable).toBeNull()
+    TOKEN_FIX.borderRadius = false
+    expect(r6([box(), used])[0].action.unavailable).toBe(UNAVAILABLE.tokenValue)
   })
 
   it('AC-7: off by 1, 0, unequal corners, a token on it, a copy and no token of the type in use are not reported', () => {

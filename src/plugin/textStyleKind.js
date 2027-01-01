@@ -37,6 +37,7 @@ export const useTextStyle = {
   wrote: (target, pp, { typography }) => !differing(valuesOf(shapeOf(target, pp)), typography).length,
   restore(target, pp, before) {
     const shape = shapeOf(target, pp);
-    for (const k of differing(valuesOf(shape), before)) shape[k] = before[k];
+    // a setter takes text; a line height may read as a number
+    for (const k of differing(valuesOf(shape), before)) shape[k] = String(before[k]);
   },
 };

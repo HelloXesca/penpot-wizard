@@ -13,7 +13,10 @@
 //      placed the new instances: then it checks again after the wait, and removes what it placed when it
 //      does not go on (FR-3.6). A token link is lossless and waits too: one click writes the targets that
 //      still match, and after the wait they are checked again; the token is taken off where it does not
-//      go on (FR-5.5). An undo during the wait and a page change, after which the token stays on and the
+//      go on (FR-5.5). That wait lasts until the targets show their token, or a time limit; Penpot writes
+//      it some ms after the call, and the undo block stays open meanwhile (TR-1). A target in `bad` is one
+//      whose token did not show: it is reported as failed. A token that shows after the time limit is not
+//      modelled. An undo during the wait and a page change, after which the token stays on and the
 //      target is reported as not known, are not modelled.
 //   A  what the agent is given: findings that are not hidden (FR-4.5, FR-6.6).
 //   S  library search: which libraries are connected and read; the empty-state claim (FR-4.6).
@@ -34,6 +37,7 @@ module srs26_reuse_guardrails {
   val G_SAME_ASSET   = true // FR-3.11: one fix uses one asset                              -> one_asset_per_fix
   val G_SKIP_IGNORED = true // FR-3.11: ignored findings are not part of a fix              -> no_ignored_named
   val G_ONE_UNDO     = true // FR-3.8: the whole fix is one undo step                       -> one_undo
+  val G_HOLD         = true // FR-5.5: the undo block stays open until the tokens show     -> one_undo
   val G_TURN         = true // FR-3.7: no fix while an agent turn runs                      -> no_fix_in_turn
   val G_MOVE         = true // FR-3.7: no fix while a design system move runs               -> no_fix_in_move
   val G_PAGE         = true // FR-3.7: no fix of layers on a page that is not open          -> no_fix_off_page
@@ -234,6 +238,8 @@ module srs26_reuse_guardrails {
   // X: the write. `ns` named targets, `ref` what the fix relies on, `bad` where Penpot fails, `go` false
   // when a waiting fix may no longer run, `chk` whether the targets are compared.
   action write(ns: Set[int], ref: Design, bad: Set[int], lossless: bool, waited: bool, go: bool, chk: bool): bool = {
+    // tokens that show after the block is closed are one undo step each
+    val oneStep = G_ONE_UNDO and (G_HOLD or not(lossless and waited))
     val targets = if (G_SCOPE) ns else LAYERS
     val ok = targets.filter(l => and {
       go,
@@ -258,14 +264,14 @@ module srs26_reuse_guardrails {
       design' = post,
       // The mutant opens one undo step per target.
       undoStack' = if (changed == Set()) undoStack
-        else if (G_ONE_UNDO) pushed(undoStack, design)
+        else if (oneStep) pushed(undoStack, design)
         else changed.fold(undoStack, (st, l) => pushed(st, post.set(l, design.get(l)))),
       phase' = "none", named' = Set(), seen' = seen,
       temp' = if (G_CLEAN) Set() else temp.exclude(done), waitLossless' = waitLossless,
       lastKind' = "applied",
       lastPre' = design, lastPost' = post, lastSeen' = ref, lastNamed' = ns,
       lastLossless' = lossless, lastWaited' = waited,
-      lastUndoSteps' = if (changed == Set()) 0 else if (G_ONE_UNDO) 1 else changed.size(),
+      lastUndoSteps' = if (changed == Set()) 0 else if (oneStep) 1 else changed.size(),
       lastWorld' = { turn: turn, moving: moving, onPage: onPage, assets: assetState },
       repApplied' = if (G_REPORT) done else ns,
       repSkipped' = if (G_REPORT) targets.exclude(ok) else Set(),

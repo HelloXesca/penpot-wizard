@@ -1,8 +1,14 @@
-// SRS-26 FR-3.6, FR-5.5: the `use-token` fix kind. A token cannot be read back in the step that applies it, and applying
-// it again takes it off (U-7): it writes only where there is no token, and settles after the wait.
+// SRS-26 FR-3.6, FR-5.5: the `use-token` fix kind. Penpot writes a token some ms after the call, after its layout wait
+// too (TR-1), and applying it again takes it off (U-7): it writes only where there is no token, and the undo block stays
+// open until the layers show what was written.
 import { appliedTokenName } from './drawHandlers/tokenHandlers';
+import { waitForLayout, waitUntil } from './layoutWait';
 import { LIMITS } from '../utils/fixActions';
 import { TOKEN_EPS, TOKEN_PROPS } from '../utils/tokenProps';
+
+// TR-1: 100 layers took 856 ms at most
+const WAIT_MS = 3000;
+const ALSO = Object.fromEntries(Object.values(TOKEN_PROPS).filter((p) => p.also).map((p) => [p.attrs[0], p.also]));
 
 const shapeOf = (target, pp) => pp.currentPage.getShapeById(target.id);
 const PADDING = { paddingTop: ['topPadding', 'verticalPadding'], paddingRight: ['rightPadding', 'horizontalPadding'], paddingBottom: ['bottomPadding', 'verticalPadding'], paddingLeft: ['leftPadding', 'horizontalPadding'] };
@@ -19,15 +25,17 @@ function valuesOf(shape, property) {
   return [Number(layout[key])];
 }
 
-const tokensOn = (shape, attrs) => attrs.map((a) => appliedTokenName(shape, a) ?? appliedTokenName(shape, 'all')
-  ?? (a === 'fontSize' ? appliedTokenName(shape, 'typography') : null) ?? null);
+const tokensOn = (shape, attrs) => attrs.map((a) => [a, 'all', ...(ALSO[a] ?? [])]
+  .map((k) => appliedTokenName(shape, k)).find(Boolean) ?? null);
 const holds = (shape, expects) => expects.every((e) => valuesOf(shape, e.property).every((v) => Math.abs(v - e.value) <= TOKEN_EPS));
 const attrsOf = (expects) => expects.flatMap((e) => TOKEN_PROPS[e.property].attrs);
 
-/** Takes this token off the properties that have it: applying it again does that (U-7). */
-function takeOff(shape, token, attrs) {
+/** Takes this token off the properties that have it: applying it again does that (U-7), also some ms later. */
+function takeOff(shape, token, attrs, made) {
   const mine = attrs.filter((a) => appliedTokenName(shape, a) === token.name);
-  if (mine.length) shape.applyToken(token, mine);
+  if (!mine.length) return;
+  shape.applyToken(token, mine);
+  made.done = () => mine.every((a) => appliedTokenName(shape, a) !== token.name);
 }
 
 export const useToken = {
@@ -52,27 +60,38 @@ export const useToken = {
     && expects.every((e, i) => read.values[i].every((v) => Math.abs(v - e.value) <= TOKEN_EPS)),
   write(target, pp, { token }, expects, made) {
     made.pageId = pp.currentPage.id;
-    shapeOf(target, pp).applyToken(token, attrsOf(expects));
+    // kept: it can be read when another page is open
+    const shape = shapeOf(target, pp);
+    const attrs = attrsOf(expects);
+    shape.applyToken(token, attrs);
+    made.done = () => tokensOn(shape, attrs).every(Boolean);
+  },
+  async wait(mades) {
+    const all = await waitUntil(() => mades.every((made) => {
+      try {
+        return made.done?.() ?? true;
+      } catch {
+        return true; // a layer that cannot be read has nothing to wait for
+      }
+    }), WAIT_MS);
+    await waitForLayout(2000);
+    return all ? 'ok' : 'timeout';
   },
   wrote: () => true,
   // a write that threw applied nothing: `failed` while the layer is there
   restore: (target, pp) => !!shapeOf(target, pp),
-  settle(target, pp, { token }, expects, made, go, waited) {
+  settle(target, pp, { token }, expects, made, go) {
     // Penpot ignores a write to a layer of another page, so the token could not be taken off
     if (pp.currentPage.id !== made.pageId) return 'unknown';
     const shape = shapeOf(target, pp);
     if (!shape) return 'skipped';
     const attrs = attrsOf(expects);
     // edited meanwhile: left alone, whether or not Penpot still shows the token
-    if (!holds(shape, expects)) {
-      takeOff(shape, token, attrs);
-      return 'skipped';
-    }
+    const ours = holds(shape, expects);
     const now = tokensOn(shape, attrs);
-    if (now.every((t) => !t)) return waited === 'ok' ? 'failed' : 'unknown';
-    const all = now.every((t) => t === token.name);
-    if (all && go) return 'fixed';
-    takeOff(shape, token, attrs);
-    return 'skipped';
+    if (ours && go && now.every((t) => t === token.name)) return 'fixed';
+    takeOff(shape, token, attrs, made);
+    // a layer that cannot take the property gets no token and no error
+    return !ours || !go || now.some((t) => t && t !== token.name) ? 'skipped' : 'failed';
   },
 };

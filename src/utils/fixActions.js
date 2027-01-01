@@ -7,11 +7,11 @@ import { TOKEN_PROPS } from './tokenProps';
 /** D-4.2-5: the button of a stroke waits for the trial in Penpot (e2e step `link-stroke`). */
 export const STROKE_FIX = true;
 
-/** SRS-26 P-4: the button of a token value waits for the trial in Penpot (e2e step `use-token`), one switch per type. */
-export const TOKEN_FIX = { borderRadius: false, spacing: false, fontSizes: false, borderWidth: false };
+/** SRS-26 P-4: the button of a token value, one switch per type. On since the trial in Penpot (TR-1). */
+export const TOKEN_FIX = { borderRadius: true, spacing: true, fontSizes: true, borderWidth: true };
 
-/** SRS-26 P-4: the button of a text style waits for the trial in Penpot (e2e step `text-style`). */
-export const TEXT_STYLE_FIX = { on: false };
+/** SRS-26 P-4: the button of a text style. On since the trial in Penpot (TR-2). */
+export const TEXT_STYLE_FIX = { on: true };
 
 /** D-4.2-1, D-4.2-5: why there is no button. */
 export const UNAVAILABLE = Object.freeze({
@@ -37,7 +37,7 @@ export const tokenUnavailable = (type) => (TOKEN_FIX[type] ? null : UNAVAILABLE.
 export const textStyleUnavailable = () => (TEXT_STYLE_FIX.on ? null : UNAVAILABLE.textStyle);
 
 /** FR-3.11: the most targets of one click. */
-export const LIMITS = { 'link-colour': 100, 'use-token': 100, 'use-text-style': 20, 'replace-with-component': 20 };
+export const LIMITS = { 'link-colour': 100, 'use-token': 100, 'use-text-style': 100, 'replace-with-component': 20 };
 
 /** SRS-26 FR-1.6: the Reuse findings one check lists. A count of a check that reached it is "300+" at most, never "all". */
 export const REUSE_MAX = 300;

@@ -54,7 +54,7 @@ export function createFakePenpot10(options = {}) {
   const listeners = new Map();
   const listenerIds = new Map(); // id returned by on() to { event, cb }
   // `options.undo`: `stack` holds the file as it was before each undo step, and `undo()` takes one back
-  const history = { begun: 0, finished: 0, open: 0, stack: [] };
+  const history = { begun: 0, finished: 0, open: 0, loose: 0, stack: [] };
   const flags = { throwValidationErrors: false, naturalChildOrdering: false };
   let seq = 0;
   let clock = Date.UTC(2026, 11, 19, 10, 0, 0);
@@ -177,10 +177,14 @@ export function createFakePenpot10(options = {}) {
       get interactions() { return rec.interactions.map((i) => interactionView(rec, i)); },
       get rulerGuides() { return [...rec.rulerGuides]; },
       get tokens() { return { ...(rec.tokens ?? {}) }; },
-      // as U-7: readable only after the layout wait, and applying it again takes it off. `options.tokenFails` never applies.
+      // as U-7 and TR-1: readable some ms later, whatever the layout wait says, and applying it again takes it off.
+      // `options.tokenFails` never applies.
       applyToken(token, properties) {
         note('shape.applyToken');
-        if (writable(rec) && !options.tokenFails) pendingTokens.push({ rec, name: token.name, properties: [...properties] });
+        if (!writable(rec) || options.tokenFails) return;
+        // the tokens of one run of code arrive together
+        if (!pendingTokens.length) setTimeout(settleTokens, options.tokenDelayMs ?? 20);
+        pendingTokens.push({ rec, name: token.name, properties: [...properties] });
       },
       get borderRadiusTopLeft() { return rec.corners?.[0] ?? rec.borderRadius ?? 0; },
       get borderRadiusTopRight() { return rec.corners?.[1] ?? rec.borderRadius ?? 0; },
@@ -722,10 +726,21 @@ export function createFakePenpot10(options = {}) {
 
   // ---------- tokens ----------
   const pendingTokens = [];
+  // a layer that cannot take a property never gets it, and Penpot says nothing
+  const takes = (rec, p) => (p === 'fontSize' ? rec.type === 'text'
+    : /^(padding|rowGap|columnGap)/.test(p) ? !!(rec.flex || rec.grid)
+      : !(rec.type === 'text' && p.startsWith('borderRadius')));
+  const SIDES = ['strokeWidth', 'strokeWidthTop', 'strokeWidthRight', 'strokeWidthBottom', 'strokeWidthLeft'];
   function settleTokens() {
     for (const { rec, name, properties } of pendingTokens.splice(0)) {
       const tokens = { ...(rec.tokens ?? {}) };
-      for (const p of properties) { if (tokens[p] === name) delete tokens[p]; else tokens[p] = name; }
+      for (const p of properties.filter((x) => takes(rec, x))) {
+        const off = tokens[p] === name;
+        for (const key of p === 'strokeWidth' ? SIDES : [p]) { if (off) delete tokens[key]; else tokens[key] = name; }
+        if (p === 'fontSize' && !off) delete tokens.typography;
+      }
+      // outside an undo block each layer is its own undo step
+      if (!history.open) { history.loose += 1; if (options.undo) step(); }
       rec.tokens = tokens;
     }
   }
@@ -1042,7 +1057,7 @@ export function createFakePenpot10(options = {}) {
     generateMarkup(shapes, o = {}) { note('generateMarkup'); return o.type === 'svg' ? '<svg></svg>' : shapes.map((s) => `<div class="${s.name}"></div>`).join(''); },
     generateStyle() { note('generateStyle'); return options.bigCss ? 'a{}'.repeat(20000) : '.x { color: red; }'; },
     generateFontFaces() { note('generateFontFaces'); return Promise.resolve('@font-face { font-family: Inter; }'); },
-    waitForLayoutUpdate() { settleTokens(); if (options.realGrid) layout(); return Promise.resolve(); },
+    waitForLayoutUpdate() { if (options.realGrid) layout(); return Promise.resolve(); },
     waitForSave() { return Promise.resolve(); },
     alignHorizontal() {},
     alignVertical() {},

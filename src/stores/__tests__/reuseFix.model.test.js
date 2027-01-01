@@ -11,13 +11,13 @@
 // Not followed: no_fix_in_move (SRS-25; only its hook is tested, in fixHandlers.test.js). The lossy fix and the asset fix
 // of the first walk are kinds registered by this test.
 import '@/stores/__tests__/beautyMemoryStorage'
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, afterAll } from 'vitest'
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
 import { dispatchClientQuery } from '@/plugin/dispatch'
 import { beginTurn, endTurn, resetTurnState } from '@/plugin/api10/turnState'
 import { FIX_KINDS, registerFixKind } from '@/plugin/fixKinds'
 import { runLint } from '@/utils/beautyLintClient'
-import { TOKEN_FIX, actionFor, bulkAction, needsPreview, registerKindTexts, KIND_TEXTS } from '@/utils/fixActions'
+import { actionFor, bulkAction, needsPreview, registerKindTexts, KIND_TEXTS } from '@/utils/fixActions'
 import { effectiveIgnored, parseGroupIgnoreKey } from '@/utils/reuseIgnore'
 import { eligibleSuggestions, fixRequest } from '@/utils/beautySuggestions'
 import { reuseEmptyText } from '@/utils/reuseAssets'
@@ -774,13 +774,15 @@ const CORNERS = ['borderRadiusTopLeft', 'borderRadiusTopRight', 'borderRadiusBot
 
 const TOKEN_SABOTAGE = {
   // the check after the wait always passes
-  blindCheck: { settle: (target, pp, args, expects, made, go, waited) => useToken.settle(target, pp, args, [{ property: 'radius', value: pp.currentPage.getShapeById(target.id).borderRadius }], made, true, waited) },
+  blindCheck: { settle: (target, pp, args, expects, made) => useToken.settle(target, pp, args, [{ property: 'radius', value: pp.currentPage.getShapeById(target.id).borderRadius }], made, true) },
+  // the block closes after the layout wait, before Penpot has written the tokens (TR-1)
+  noHold: { wait: () => Promise.resolve('ok') },
   // a token that is there does not stop the write, so a second apply takes it off
   onTop: { same: () => true },
 }
 
 async function makeTokens(sabotage) {
-  const fake = createFakePenpot10()
+  const fake = createFakePenpot10({ tokenDelayMs: 1 })
   globalThis.penpot = fake.penpot
   resetTurnState()
   const pp = fake.penpot
@@ -792,7 +794,20 @@ async function makeTokens(sabotage) {
   other.borderRadius = 4
   fake.record(other.id).tokens = Object.fromEntries(CORNERS.map((c) => [c, 'radius.sm']))
 
-  registerFixKind('use-token', { ...useToken, ...TOKEN_SABOTAGE[sabotage] })
+  const kind = { ...useToken, ...TOKEN_SABOTAGE[sabotage] }
+  // the walk ends the wait: what it does meanwhile happens between the click and the check after it
+  registerFixKind('use-token', {
+    ...kind,
+    wait: sabotage === 'noHold' ? kind.wait : async (mades) => {
+      if (w.hold) {
+        // Penpot writes the tokens first: what the user does now lands after them
+        await new Promise((resolve) => { setTimeout(resolve, 3) })
+        w.hold = false
+        await new Promise((resolve) => { w.release = resolve })
+      }
+      return kind.wait(mades)
+    },
+  })
   store.__resetBeautyLint()
   setOld(settings)
   $streamingMessage.set(null)
@@ -800,13 +815,6 @@ async function makeTokens(sabotage) {
   const home = pp.currentPage
   store.$beautyPage.set({ pageId: home.id, name: 'Page 1' })
   const w = { fake, pp, home, elsewhere: pp.createPage(), ids, turn: false, onPage: true, hold: false, release: null, reply: null }
-  const wait = pp.waitForLayoutUpdate
-  pp.waitForLayoutUpdate = () => {
-    const done = wait() // Penpot applies the token now; the answer comes later
-    if (!w.hold) return done
-    w.hold = false
-    return new Promise((r) => { w.release = r })
-  }
   store.__setBeautyTransport(async (type, payload) => {
     const res = await dispatchClientQuery(type, payload)
     if (type === T.APPLY_FIX) w.reply = res
@@ -841,7 +849,7 @@ async function tokenWalk(seed, sabotage, reached) {
       if (before.get(id).radius !== layer(id).borderRadius && !w.edited?.has(id)) bad.push('lossless_loses_nothing')
     }
     if (fixed.length && (w.turn || !w.onPage)) bad.push('no_fix_in_turn_or_off_page')
-    if (reply && (w.fake.history.begun - begun !== 1 || w.fake.history.open !== 0)) bad.push('one_undo')
+    if (reply && (w.fake.history.begun - begun !== 1 || w.fake.history.open !== 0 || w.fake.history.loose)) bad.push('one_undo')
     if (fixed.length) reached.wentOn = true
     if (skipped.length) reached.stopped = true
     if (failed.length) reached.failed = true
@@ -854,6 +862,7 @@ async function tokenWalk(seed, sabotage, reached) {
     const { done } = flying
     w.release?.()
     await done
+    await new Promise((resolve) => setTimeout(resolve, 3)) // what Penpot writes late arrives
     w.release = null
     const was = flying
     flying = null
@@ -916,12 +925,16 @@ async function tokenWalk(seed, sabotage, reached) {
       w.edited = new Set()
       let over = false
       const done = fix.runFix(action).then(() => { over = true })
-      for (let i = 0; i < 200 && !over && !w.release; i++) await Promise.resolve()
+      for (let i = 0; i < 200 && !over && !w.release; i++) await new Promise((resolve) => { setTimeout(resolve, 1) })
       w.hold = false
       w.fake.control.failOn = null
       const flight = { done, named: action.targets.map((t) => t.id), before, begun }
       if (w.release) flying = flight
-      else { await done; return check(flight) }
+      else {
+        await done
+        await new Promise((resolve) => { setTimeout(resolve, 3) }) // what Penpot writes late arrives
+        return check(flight)
+      }
     },
     finish,
   }
@@ -955,8 +968,7 @@ async function tokenWalks(sabotage, runs = RUNS) {
 }
 
 describe('SRS-26 model on the real code: a token link that waits', () => {
-  beforeAll(() => { TOKEN_FIX.borderRadius = true })
-  afterAll(() => { TOKEN_FIX.borderRadius = false; registerFixKind('use-token', useToken) })
+  afterAll(() => { registerFixKind('use-token', useToken) })
 
   it('AC-1, AC-3: no walk breaks an invariant while a token link waits and ends', async () => {
     const { reached, broken } = await tokenWalks(null)
@@ -967,8 +979,10 @@ describe('SRS-26 model on the real code: a token link that waits', () => {
   it.each([
     ['blindCheck', 'applied_unchanged'],
     ['onTop', 'keeps_other_link'],
+    ['noHold', 'one_undo'],
   ])('the walks are not empty: the sabotage "%s" is found', async (sabotage, expected) => {
-    const { names } = await tokenWalks(sabotage)
+    // onTop: a wait for a token it took off lasts 3 s, so fewer walks
+    const { names } = await tokenWalks(sabotage, sabotage === 'onTop' ? 15 : undefined)
     expect(names).toContain(expected)
   }, 120000)
 })

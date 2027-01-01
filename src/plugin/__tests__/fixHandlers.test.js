@@ -344,13 +344,77 @@ describe('SRS-26 FR-5.5 use-token', () => {
     expect(await reason(p([box()], { pageId: 'elsewhere' }))).toBe('page')
   })
 
-  it('AC-3: a gone or changed token changes nothing; a token Penpot does not apply is failed', async () => {
+  it('AC-3: a gone or changed token changes nothing', async () => {
     const a = box()
     expect(await reason(p([a], { args: { tokenId: 'gone' } }))).toBe('asset-gone')
     expect(await reason(p([a], { asset: { type: 'token', id: token.id, value: { type: 'borderRadius', value: 4 } } }))).toBe('asset-changed')
     expect(a.tokens).toEqual({})
-    fake.penpot.waitForLayoutUpdate = () => Promise.resolve()
-    expect((await apply(p([a]))).payload).toMatchObject({ failed: [a.id], fixed: [] })
+  })
+
+  // TR-1: waitForLayoutUpdate ends before Penpot has written a token
+  it('AC-3: holds the undo block until every layer shows its token, which comes after the layout wait', async () => {
+    const a = box()
+    const layers = [a, box(), box()]
+    await fake.penpot.waitForLayoutUpdate()
+    a.applyToken(token, corners)
+    await fake.penpot.waitForLayoutUpdate()
+    expect(a.tokens).toEqual({}) // the fake as Penpot: not there when the layout wait ends
+    await new Promise((r) => setTimeout(r, 40))
+    a.applyToken(token, corners)
+    await new Promise((r) => setTimeout(r, 40))
+    const loose = fake.history.loose
+    let atLayout
+    onWait(() => { atLayout = a.tokens })
+    expect((await apply(p(layers))).payload).toMatchObject({ fixed: layers.map((l) => l.id), failed: [] })
+    expect(atLayout).toEqual(on) // the layout is waited for again, once the tokens are there
+    expect([fake.history.loose - loose, fake.history.open]).toEqual([0, 0])
+  })
+
+  it('AC-3: a layer that cannot take the property is failed after 3 s, and the others stay', async () => {
+    const takes = box()
+    const never = box()
+    fake.record(never.id).type = 'text' // a text takes no corner radius, and Penpot gives no error
+    const started = Date.now()
+    expect((await apply(p([takes, never]))).payload).toMatchObject({ fixed: [takes.id], failed: [never.id], skipped: [] })
+    expect(Date.now() - started).toBeGreaterThanOrEqual(3000)
+    expect(takes.tokens).toEqual(on)
+    expect([fake.history.loose, fake.history.open]).toEqual([0, 0])
+  }, 10000)
+
+  it('AC-3: a turn or another page during the wait: the block closes only after what was written can be read', async () => {
+    const a = box()
+    onWait(() => beginTurn({ turnId: 't', label: '' }))
+    expect((await apply(p([a]))).payload).toMatchObject({ reason: 'turn', skipped: [a.id] })
+    expect([a.tokens, fake.history.loose, fake.history.open]).toEqual([{}, 0, 0])
+    endTurn({ turnId: 't' })
+    const b = box()
+    const home = fake.penpot.currentPage
+    const other = fake.penpot.createPage()
+    const pending = apply(p([b]))
+    fake.penpot.openPage(other)
+    expect((await pending).payload).toMatchObject({ unknown: [b.id] })
+    expect([b.tokens, fake.history.loose, fake.history.open]).toEqual([on, 0, 0])
+    await fake.penpot.openPage(home)
+  })
+
+  it('AC-3: a stroke width token shows on the four sides too, and taking it off leaves none', async () => {
+    const width = fake.penpot.library.local.tokens.sets[0].addToken({ type: 'borderWidth', name: 'border.md', value: '2' })
+    const line = () => { const r = fake.penpot.createRectangle(); r.strokes = [{ strokeColor: '#000000', strokeWidth: 2 }]; return r }
+    const pw = (r) => payload([r], {
+      kind: 'use-token', expects: [[{ property: 'strokeWidth', value: 2 }]],
+      asset: { type: 'token', id: width.id, value: { type: 'borderWidth', value: 2 } }, args: { tokenId: width.id },
+    })
+    const a = line()
+    expect((await apply(pw(a))).payload.fixed).toEqual([a.id])
+    expect(Object.keys(a.tokens).sort()).toEqual(['strokeWidth', 'strokeWidthBottom', 'strokeWidthLeft', 'strokeWidthRight', 'strokeWidthTop'])
+    const b = line()
+    onWait(() => { b.strokes = [{ strokeColor: '#000000', strokeWidth: 3 }] })
+    expect((await apply(pw(b))).payload.skipped).toEqual([b.id])
+    expect(b.tokens).toEqual({})
+    const side = line()
+    fake.record(side.id).tokens = { strokeWidthTop: 'mine' }
+    expect((await apply(pw(side))).payload.skipped).toEqual([side.id])
+    expect(side.tokens).toEqual({ strokeWidthTop: 'mine' })
   })
 
   it('AC-3: CHECK_FIX writes nothing', async () => {
