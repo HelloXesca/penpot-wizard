@@ -190,6 +190,16 @@ Added on 1 January 2027: the product owner allowed a fourth big repair for the t
 - **Switched on only if** every acceptance criterion of SRS-36 passes on the final build, those in Penpot 5 of 5, both cases of a change by hand included, and the review and `npm run test:all` pass. Then 5.3 and 5.4 are on together.
 - **When:** before stage 7.
 
+### Moving components with a smaller promise, SRS-36 (part 6.15)
+
+Part 6.14 did not pass its review: the repair after a change by hand always left another case open. On 1 January 2027 the product owner approved a smaller promise, as one big change, with higher limits for the two test bundles.
+
+- **What changes:** after an interrupted move, a screen that the user changed by hand is not repaired. The plugin names the unfinished component and offers only Go back or Ignore. Continue stays when nothing was changed by hand. If the plugin cannot be sure, the screen counts as changed.
+- **Go back** never undoes or overwrites a change of the user and never says done when it is not. If it cannot go back safely, it says so and only Ignore is left.
+- **Limits:** the two unminified test bundles go from 720 to 760 KB and from 640 to 680 KB. The limit of the file that users get (409,600 bytes) stays.
+- **Switched on only if** every acceptance criterion of SRS-36 passes on the final build, those in Penpot 5 of 5, changes by hand in real Penpot included, and the review and `npm run test:all` pass. Then 5.3 and 5.4 are on together. If it fails, it stays off and the product owner decides.
+- **When:** before stage 7.
+
 ### Spike and repair of fixes by code, SRS-34 phase 5 (parts 6.12 and 6.13)
 
 Added on 1 January 2027 by the repair limit rule in `CLAUDE.md`: part 6.3 had three big repairs and stays switched off. No spike had been made for this problem before. The line "there is no further round" in the next section is older than this rule.
