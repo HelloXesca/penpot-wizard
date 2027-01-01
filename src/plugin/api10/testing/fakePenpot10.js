@@ -202,6 +202,7 @@ export function createFakePenpot10(options = {}) {
       // Penpot has these only for the child of a layout board
       get layoutChild() { const p = live(rec.parentId); return rec.layoutChild ?? (p?.flex || p?.grid ? (rec.layoutChild = {}) : undefined); },
       get layoutCell() { const p = live(rec.parentId); return rec.layoutCell ?? (p?.grid ? (rec.layoutCell = {}) : undefined); },
+      get textBounds() { return rec.textBounds; }, // a test gives a text its lines
       resize(w, h) {
         note('shape.resize');
         if (!writable(rec)) return;

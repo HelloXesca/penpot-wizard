@@ -19,7 +19,8 @@ import { forgetDsReads } from './dsReads';
 import { createSelectionPublisher } from './selection';
 import { readPageSummary } from './pageSummary';
 import { configureComments } from './api10/comments';
-import { configureLayoutWait } from './layoutWait';
+import { configureLayoutWait, waitForLayout } from './layoutWait';
+import { SCRIPT_WAIT_MS, beginRun, endRun, turnMisfits } from './textFit';
 import { configureLintPause } from './lintPause';
 import { configureTokenHandlers } from './drawHandlers/tokenHandlers';
 import { CONTENT_SAVE } from '../utils/beautyEvents';
@@ -199,10 +200,15 @@ penpot.ui.onMessage(async (message) => {
     } else if (type === ClientQueryType.SCRIPT_ABORT) {
       responseMessage = handleScriptAbort(payload);
     } else if (type === ClientQueryType.SCRIPT_BEGIN) {
+      beginRun(); // SRS-40 FR-2
       responseMessage = (await checkpointBeforeScript())
         ?? { success: true, message: 'Undo session begun', payload: beginSession(payload || {}) };
     } else if (type === ClientQueryType.SCRIPT_END) {
-      responseMessage = { success: true, message: 'Undo session ended', payload: endSession(payload || {}) };
+      const ended = endSession(payload || {});
+      const waited = await waitForLayout(SCRIPT_WAIT_MS, penpot);
+      responseMessage = { success: true, message: 'Undo session ended', payload: { ...ended, ...endRun(payload?.madeIds, waited) } };
+    } else if (type === ClientQueryType.TEXT_FIT) {
+      responseMessage = { success: true, message: 'Texts that do not fit', payload: turnMisfits() };
     } else {
       responseMessage = await dispatchClientQuery(type, payload);
     }

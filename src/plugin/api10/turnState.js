@@ -5,6 +5,7 @@
 // Quint model: specs/quint/srs10_design_system.qnt (G_PAGE_CHECK, G_PAGE_ACTIVE, G_CHECKPOINT).
 import { errorText, pp } from './common';
 import { beginTouched, endTouched, resetTouched } from './touched';
+import { beginFitTurn } from '../textFit';
 
 export const CHECKPOINT_PREFIX = 'AI Wizard checkpoint: ';
 export const CHECKPOINTS_KEPT = 10;
@@ -38,6 +39,7 @@ export function beginTurn({ label, turnId, rootTurnId, review, health } = {}) {
     label: String(label ?? ''),
     observedPageId: currentPageId(),
   };
+  beginFitTurn(rootTurnId ?? turnId); // SRS-40 FR-3.2
   // SRS-15 FR-21.2: the touched shapes of the user's turn outlive its review turn (same rootTurnId).
   beginTouched({ turnId: turnId ?? null, rootTurnId: rootTurnId ?? null, review: review === true, health: health === true });
   return { observedPageId: state.observedPageId };

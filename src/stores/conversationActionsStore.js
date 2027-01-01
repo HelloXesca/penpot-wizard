@@ -71,6 +71,7 @@ import { healthAfterTurn } from './dsAuditStore';
 import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, commitReview, makeReviewPicture, rootTurnIdFor } from './beautyReview';
 import { triggerLint } from './beautyLintStore';
 import { closeReuseLine, noteReuseLeft } from './reuseLineStore';
+import { noteTextFit } from '@/stores/textFitLineStore';
 import { guardrailPictureFor, missingLine } from '@/utils/guardrailPicture';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { UsageRecorder, recordBackgroundTextCall } from '@/utils/usageRecorder';
@@ -719,6 +720,7 @@ async function runUserTurn(text, hidden) {
   try {
     return await turnAndReview(text, hidden, trail);
   } finally {
+    if (turnSeq === trail.last && trail.fitFor) noteTextFit(trail.fitFor); // SRS-40 FR-3.2
     // SRS-37 FR-7.1. Not when a newer turn has started (FR-6.2): that one goes back when it ends.
     if (turnSeq === trail.last) returnToUserPage();
     $openUserTurns.set($openUserTurns.get() - 1);
@@ -736,6 +738,7 @@ async function turnAndReview(text, hidden, trail) {
     triggerLint();
     return run;
   }
+  trail.fitFor = run.conversationId;
   const directorId = $activeAgent.get();
   const directorCanDismiss = (getAgentById(directorId)?.toolIds ?? []).includes('dismiss-suggestion');
   // SRS-26 FR-4.3: a turn that ended well and was not stopped may get the line under its reply

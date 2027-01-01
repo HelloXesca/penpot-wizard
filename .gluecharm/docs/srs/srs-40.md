@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-40
 **Title:** What happens to the box of a text when an agent changes its size, font or words
-**Version:** 0.3 (the trial of AC-5; the decisions of §4 taken as provisional)
-**Status:** For review. Being built (§7). The formal model passes (§6)
+**Version:** 0.4 (FR-2 and FR-3.2 built)
+**Status:** For review. FR-1 to FR-3 built with unit tests (§7); the tries in Penpot are open. The formal model passes (§6)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-5 (checks after drawing), SRS-10 (tools), SRS-15 and SRS-17 (page check, rule Q-6), SRS-34 (fast edits)
@@ -122,5 +122,7 @@ In real Penpot, without a model, on a text of one line in a box of 119 x 24 px, 
 **Not covered by the model:** real widths of letters, and what Penpot does with `resize` (AC-5; the model takes the box as fixed after it); `growType: "fixed"` asked for in a tool call (FR-1.2: AC-1); several texts, texts that a script made, tokens, the limits, the wait and a text that cannot be measured (FR-2.1 to FR-2.4: AC-2, AC-5); the guide (FR-3.1: AC-4); changes by the user during a turn (FR-3.2: AC-3); whether the agent repairs what it is told (AC-6).
 
 ## 7. Order of work
+
+**Built, 1 January 2027:** FR-1 and FR-3.1 (`modifyTextBox.test.js`, `prompt.test.js`), FR-2 (`src/plugin/textFit.js`; AC-2: `textFit.test.js`), FR-3.2 (AC-3: `textFitTurn.test.js`). Open: AC-5 on a real text and AC-6.
 
 One part, no spike: the cause of the case is proven. The trial of AC-5 comes first. FR-3.1 and FR-1 are a few lines and already prevent the case as it was seen; FR-2 and FR-3.2 catch the rest.
