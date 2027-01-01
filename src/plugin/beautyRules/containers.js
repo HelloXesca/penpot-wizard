@@ -2,13 +2,15 @@
 import { boxOf, containsBox, union } from './shared';
 
 /**
- * SRS-17 FR-7.1: the box of the lines of a text. `textBounds` is as tall as the letters (ascent plus descent), which is
- * taller than a line when the line height is small (20 px in a 24 px line has bounds of 26). So: the number of lines
- * times the line height, never more than the bounds, and centred on them. Without those two numbers, the bounds.
+ * SRS-17 FR-7.1: the box of the lines of a text. Its bounds are as tall as the letters (about 1.3 x the size), which
+ * can be more or less than a line. So: one line, and one more for each line height the bounds have beyond the letters;
+ * that many lines, never more than the bounds, and centred on them. Without size or line height, the bounds.
  */
 export function linesBox(tb, fontSize, lineHeight) {
-  const line = Number(fontSize) * Number(lineHeight);
-  const height = line > 0 ? Math.min(tb.height, Math.max(1, Math.round(tb.height / line)) * line) : tb.height;
+  const size = Number(fontSize);
+  const line = size * Number(lineHeight);
+  const count = 1 + Math.max(0, Math.round((tb.height - 1.3 * size) / line));
+  const height = line > 0 ? Math.min(tb.height, count * line) : tb.height;
   return { x: tb.x, y: tb.y + (tb.height - height) / 2, width: tb.width, height };
 }
 

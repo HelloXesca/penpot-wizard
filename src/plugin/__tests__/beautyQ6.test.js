@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { lintDesign } from '../beautyLint'
 import { collide, overflows, ov } from '../beautyRules/q6TextFit'
+import { linesBox } from '../beautyRules/containers'
 import { board, group, page, rect, solid, text } from './beautyFixtures'
 import { bare } from './beautyP4Fixtures'
 import { applyQFix, mirrorTree, shiftTree } from './srs17Fixtures'
@@ -245,5 +246,31 @@ describe('SRS-17 FR-7.1 the bounds of letters are taller than a line', () => {
     expect(msgs(scr([board('pill', 100, 104, 120, 24, [text('lb', 108, 104, 104, 24, label)], { name: 'Pill', fills: [solid('#e8f0fe')] })]))).toEqual([])
     expect(msgs(own(20, 1.2, 24, 26, { textBounds: { x: 16, y: 99, width: 140, height: 26 } }))).toEqual(['"t" is 20 px wider than its box'])
     expect(msgs(own(20, 1.2, 24, 26, { growType: 'auto-width', textBounds: { x: 16, y: 99, width: 140, height: 26 } }))).toEqual([])
+  })
+
+  it('SRS-17 FR-7.1 with sizes or line heights mixed the bounds are used: a 40 px line and five of 12 px in 60', () => {
+    expect(msgs(own(40, 1.2, 60, 118, { mixedLines: true }))).toEqual(['"t" is 58 px taller than its box'])
+  })
+
+  it('SRS-17 FR-7.1 lines are counted for letters of 1.2 to 1.5 x the size, line heights 0.8 to 3 and 1 to 12 lines', () => {
+    const wrong = []
+    for (const size of [10, 20, 28, 64]) {
+      for (const letters of [1.2, 1.3, 1.4, 1.5]) {
+        for (const lh of [0.8, 1, 1.2, 1.5, 2, 3]) {
+          for (let lines = 1; lines <= 12; lines += 1) {
+            const bounds = letters * size + (lines - 1) * lh * size
+            const got = linesBox({ x: 0, y: 0, width: 1, height: bounds }, size, lh).height
+            if (Math.abs(got - Math.min(bounds, lines * lh * size)) > 1e-9) wrong.push({ size, letters, lh, lines, got })
+          }
+        }
+      }
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it('SRS-17 FR-7.1 the cases of the review: two lines at 3 in 60 are named, one line at 0.8 or with tall letters is not', () => {
+    expect(msgs(own(20, 3, 60, 86))).toHaveLength(1)
+    expect(msgs(own(20, 0.8, 16, 26))).toEqual([])
+    expect(msgs(own(20, 1, 20, 30))).toEqual([])
   })
 })

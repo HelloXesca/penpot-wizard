@@ -184,6 +184,7 @@ describe('SRS-40 FR-2.1 fits is judged by the lines', () => {
     const out = await onPlugin(`for (const id of ${JSON.stringify(ids)}) penpot.currentPage.getShapeById(id).fontSize = "28"`)
     expect(out.textFit).toHaveLength(17)
     expect(out.textFitNote).toContain(' and 12 more')
+    expect(Math.max(...out.textFit.map((x) => x.name.length))).toBe(40)
     expect(out.textFitNote.length).toBeLessThan(450)
     const end = await dispatchClientQuery(T.TURN_END, {})
     expect(end.payload).toMatchObject({ more: 12 })

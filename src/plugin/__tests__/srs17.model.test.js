@@ -1,5 +1,5 @@
 // SRS-17 AC-9, model-based test for the quality rules Q-1, Q-2, Q-3, Q-4, Q-6, Q-9 and Q-10 (SRS-17 §10).
-// 1. Every witness `example` of specs/lean/srs17/Srs17/*.lean (35) is run on the functions the rules use, with the
+// 1. Every witness `example` of specs/lean/srs17/Srs17/*.lean (38) is run on the functions the rules use, with the
 //    model's integers (1/100 px) turned into px, and must give the model's verdict. The list is compared with the
 //    .lean files, so a changed or new example fails here.
 // 2. The same witnesses go through the REAL lintDesign on small trees.
@@ -30,7 +30,7 @@ const B = (x0, y0, x1, y1) => ({ x0: px(x0), y0: px(y0), x1: px(x1), y1: px(y1) 
 const k = (near, list) => clusters(pxs(list), px(near)).length
 
 // the height of the lines against the own box (FR-7.1), in 1/100 px
-const tooTall = (box, h, line) => linesBox({ x: 0, y: 0, width: 1, height: px(h) }, px(line), 1).height - px(box) > px(5)
+const tooTall = (box, h, size, line) => linesBox({ x: 0, y: 0, width: 1, height: px(h) }, px(size), line / size).height - px(box) > px(5)
 
 // One row per `example` of the Lean model: [the Lean text, the rule, the code's answer, the model's verdict].
 // Verdicts: Margins.Verdict and Target.Level .quiet is null in the code.
@@ -65,13 +65,16 @@ const WITNESSES = {
     ['collide 5 ⟨0, 0, 1000, 1000⟩ ⟨1000, 0, 2000, 1000⟩ = false', 'Q-6', () => collide(px(5), B(0, 0, 1000, 1000), B(1000, 0, 2000, 1000)), false],
     ['overflows 5 ⟨0, 0, 12000, 3200⟩ ⟨800, 800, 12100, 2400⟩ = true', 'Q-6', () => overflows(px(5), B(0, 0, 12000, 3200), B(800, 800, 12100, 2400)), true],
     ['overflows 5 ⟨0, 0, 12000, 3200⟩ ⟨800, 800, 11200, 2400⟩ = false', 'Q-6', () => overflows(px(5), B(0, 0, 12000, 3200), B(800, 800, 11200, 2400)), false],
-    ['tooTall 5 2400 2600 2400 = false', 'Q-6', () => tooTall(2400, 2600, 2400), false],
-    ['tooTall 5 3400 3600 3360 = false', 'Q-6', () => tooTall(3400, 3600, 3360), false],
-    ['tooTall 5 3400 6960 3360 = true', 'Q-6', () => tooTall(3400, 6960, 3360), true],
-    ['tooTall 5 2400 4600 2400 = true', 'Q-6', () => tooTall(2400, 4600, 2400), true],
-    ['tooTall 5 2000 2600 2000 = false', 'Q-6', () => tooTall(2000, 2600, 2000), false],
-    ['tooTall 5 3000 2600 3000 = false', 'Q-6', () => tooTall(3000, 2600, 3000), false],
-    ['tooTall 5 2000 4400 2000 = true', 'Q-6', () => tooTall(2000, 4400, 2000), true],
+    ['tooTall 5 2400 2600 2000 2400 = false', 'Q-6', () => tooTall(2400, 2600, 2000, 2400), false],
+    ['tooTall 5 3400 3600 2800 3360 = false', 'Q-6', () => tooTall(3400, 3600, 2800, 3360), false],
+    ['tooTall 5 3400 6960 2800 3360 = true', 'Q-6', () => tooTall(3400, 6960, 2800, 3360), true],
+    ['tooTall 5 2400 4600 2000 2400 = true', 'Q-6', () => tooTall(2400, 4600, 2000, 2400), true],
+    ['tooTall 5 2000 2600 2000 2000 = false', 'Q-6', () => tooTall(2000, 2600, 2000, 2000), false],
+    ['tooTall 5 3000 2600 2000 3000 = false', 'Q-6', () => tooTall(3000, 2600, 2000, 3000), false],
+    ['tooTall 5 2000 4400 2000 2000 = true', 'Q-6', () => tooTall(2000, 4400, 2000, 2000), true],
+    ['tooTall 5 6000 8600 2000 6000 = true', 'Q-6', () => tooTall(6000, 8600, 2000, 6000), true],
+    ['tooTall 5 1600 2600 2000 1600 = false', 'Q-6', () => tooTall(1600, 2600, 2000, 1600), false],
+    ['tooTall 5 2000 3000 2000 2000 = false', 'Q-6', () => tooTall(2000, 3000, 2000, 2000), false],
   ],
   Radius: [
     ['pinched 600 800 2400 1600 = false', 'Q-10', () => pinched(px(600), px(800), px(2400), px(1600)), false],
@@ -102,7 +105,7 @@ const witnessed = (name) => {
 }
 afterAll(() => {
   // eslint-disable-next-line no-console
-  console.log(`SRS-17 model test: 35 witnesses, seed 0x${SEED.toString(16)}, ${CASES} cases per property, fired/quiet ${JSON.stringify(stats)}`)
+  console.log(`SRS-17 model test: 38 witnesses, seed 0x${SEED.toString(16)}, ${CASES} cases per property, fired/quiet ${JSON.stringify(stats)}`)
 })
 
 describe('SRS-17 AC-9 the witnesses of the Lean model on the functions of the rules', () => {
@@ -112,9 +115,9 @@ describe('SRS-17 AC-9 the witnesses of the Lean model on the functions of the ru
       for (const [lean, rule, run, verdict] of rows) expect(run(), `${rule}: ${lean}`).toEqual(verdict)
     })
   }
-  it('SRS-17 AC-9 all 35 examples of the model are covered, for Q-1, Q-2, Q-3, Q-4, Q-6, Q-9 and Q-10', () => {
+  it('SRS-17 AC-9 all 38 examples of the model are covered, for Q-1, Q-2, Q-3, Q-4, Q-6, Q-9 and Q-10', () => {
     const rows = Object.values(WITNESSES).flat()
-    expect(rows).toHaveLength(35)
+    expect(rows).toHaveLength(38)
     expect([...new Set(rows.map((r) => r[1]))].sort()).toEqual(['Q-1', 'Q-10', 'Q-2', 'Q-3', 'Q-4', 'Q-6', 'Q-9'])
   })
 })
