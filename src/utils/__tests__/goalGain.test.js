@@ -166,6 +166,46 @@ describe('SRS-34 AC-21 AC-23 what edits by goal take', () => {
     expect(changed).toBeGreaterThanOrEqual(SEVERAL)
   })
 
+  it('SRS-34 FR-10.3: more and less space: the only damage a taken edit may do is the gap between the shapes it spaced', { timeout: 600000 }, () => {
+    let [asked, kept, gaps] = [0, 0, 0]
+    const other = []
+    const judge = (name, page, ids) => {
+      const lintOptions = optionsOf(page)
+      const idx = indexTree(page.tree)
+      for (const goal of ['more-space', 'less-space']) {
+        for (const amount of ['a-little', 'clearly', 'a-lot']) {
+          const got = pick(page.tree, lintOptions, { shapeIds: ids, goal, amount })
+          asked += 1
+          if (got.status !== 'ok') continue
+          kept += 1
+          const after = applyWrites(page.tree, got.writes)
+          // not by `harmful`: the damage as it is, against the parents of the shapes themselves
+          const spacedIn = new Set(got.writes.flatMap((w) => (w.gap ? [w.id] : w.x !== undefined || w.y !== undefined ? [idx.get(w.id).parent.id] : [])))
+          for (const d of damageOf(page.tree, after, { targets: new Set(got.writes.map((w) => w.id)) })) {
+            const between = d.kind === 'apart' && d.side.startsWith('gap ') &&
+              idx.get(d.id).parent === idx.get(d.side.slice(4)).parent && spacedIn.has(idx.get(d.id).parent.id)
+            if (between) gaps += 1
+            else other.push([name, goal, amount, ids[0], d.kind, d.id, d.side])
+          }
+        }
+      }
+    }
+    const containers = (tree) => [...indexTree(tree).values()].filter(({ node, parent }) => parent && !node.hidden && (node.children?.length ?? 0) > 1).map((h) => h.node.id)
+    for (const file of fs.readdirSync(path.join(DIR, 'fixScreens')).filter((f) => f.endsWith('.json'))) {
+      const page = load(`fixScreens/${file}`)
+      for (const id of containers(page.tree)) judge(file, page, [id])
+    }
+    for (let seed = 1; seed <= 200; seed += 1) {
+      for (const [name, drawn] of [['screen', drawScreen(seed)], ['desk', deskScreen(seed, 1)]]) {
+        const list = containers(drawn.tree)
+        if (list.length) judge(`${name} ${seed}`, { tree: drawn.tree }, [list[seed % list.length]])
+        if (list.length > 1) judge(`${name} ${seed}`, { tree: drawn.tree }, [list[seed % list.length], list[(seed + 1) % list.length]])
+      }
+    }
+    say(`== spacing: ${kept} of ${asked} requests taken, ${gaps} gaps of the spaced shapes`)
+    expect(other.slice(0, 20)).toEqual([])
+  })
+
   // one text and one shape per screen: every request on 400 screens would take many minutes
   it('SRS-34 FR-10.3: no picked edit harms a random screen', { timeout: 600000 }, () => {
     let kept = 0

@@ -234,7 +234,9 @@ const cutOff = (n) => n.type === 'text' && n.growType !== 'auto-width' && !!n.te
 export const DAMAGE_KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'apart', 'uneven', 'unlike', 'overlap', 'cut', 'behind'];
 
 // what bringing the shape asked for back to a line does to it: it leaves its place, and its space to its neighbours
-const asked = ({ kind, id, side, space }, { ids, axis, room }) => {
+const asked = ({ kind, id, side, space }, { ids, axis, room, spaced }) => {
+  // the gap asked to be changed: between the siblings that were spaced, and nothing else of them
+  if (spaced) return kind === 'apart' && side.startsWith('gap ') && spaced.some((g) => g.includes(id) && g.includes(side.slice(4)));
   if (kind === 'anchor') return ids.includes(id) && AXES[axis].includes(side);
   if (kind !== 'apart') return false;
   const [what, other] = side.split(' ');
@@ -245,7 +247,8 @@ const asked = ({ kind, id, side, space }, { ids, axis, room }) => {
 /**
  * SRS-34 FR-9.4, FR-10.3: the one rule of what counts as harm, for the plan and for the check of the real page: every
  * kind of damage does, but one. `meant`: { ids, axis, room } of a shape that is brought to the line of those alike it; its
- * `anchor` and `apart` on that axis are what was asked, while `room` stays free beside it.
+ * `anchor` and `apart` on that axis are what was asked, while `room` stays free beside it. Or { spaced }: the sets of
+ * siblings whose gap was asked to change.
  */
 export const harmful = (damage, { meant } = {}) => (meant ? damage.filter((d) => !asked(d, meant)) : damage);
 

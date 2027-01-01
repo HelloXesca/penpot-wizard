@@ -318,7 +318,7 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
       const ids = line.nodes.map((n) => n.id);
       for (const v of values.spacing) {
         push({
-          kind: 'line', label: 'the space between the shapes', name: nameOf(line.nodes[0]), others: ids.length - 1,
+          kind: 'line', label: 'the space between the shapes', name: nameOf(line.nodes[0]), others: ids.length - 1, meant: { spaced: [ids] },
           old: Math.round(old), value: v, writes: spread(line, v), ratio: v / (old <= 0 ? 4 : old), change: Math.abs(v - old),
           measure: (after) => mean(gapsOfLine({ axis: line.axis, nodes: ids.map((id) => indexTree(after).get(id).node) })),
         });
@@ -361,6 +361,7 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
           kind: lever.kind, label: lever.label, name: nameOf(node), others: 0, also: also.length, ids: [node.id, ...also], old: lever.old, value: v, writes, ratio,
           change: contrastNew === null ? Math.abs(v - lever.old) : Math.abs(contrastNew - lever.contrastOld),
           ...measuresOf(lever, node.id, also),
+          ...(lever.kind === 'gap' || lever.kind === 'children' ? { meant: { spaced: [node.id, ...also].map((id) => visibleKids(idx.get(id).node).map((c) => c.id)) } } : {}),
         });
       }
     }
@@ -429,7 +430,7 @@ export function pickEdit(tree, request, options = {}) {
       }
       const one = { ...request, shapeIds: [id] };
       // what is changed already counts as changed by this request, as it does for the check after writing
-      const how = { ...options, values, budgetMs: left, regions, base: tree, made: done, exclude: new Set([...ids, ...done]) };
+      const how = { ...options, values, budgetMs: left, regions, base: tree, made: done, spaced: picks.flatMap((p) => p.edit.meant?.spaced ?? []), exclude: new Set([...ids, ...done]) };
       // equals that are all asked for take one value, judged as they will stand together
       const together = ids.filter((other) => other !== id && !done.has(other) && twins(idx, id, other));
       let got = together.length ? pickOne(copy, one, { ...how, together }) : null;
@@ -460,7 +461,8 @@ export function pickEdit(tree, request, options = {}) {
   const writes = mergedWrites(tree, copy, parts.flatMap((p) => p.writes));
   const changed = parts.flatMap((p) => p.ids);
   const asked = changed.filter((id) => ids.includes(id)).length;
-  const edit = { ...parts[0], writes, parts, others: asked - 1, also: changed.length - asked };
+  const spaced = parts.flatMap((p) => p.meant?.spaced ?? []);
+  const edit = { ...parts[0], writes, parts, others: asked - 1, also: changed.length - asked, ...(spaced.length ? { meant: { spaced } } : {}) };
   return { status: 'ok', edit, writes, ...expectsOf(tree, writes), base: first.base, score: picks.at(-1).score, regions: first.regions, skipped };
 }
 
@@ -470,7 +472,7 @@ export function pickEdit(tree, request, options = {}) {
  */
 function pickOne(tree, request, {
   lintOptions, skipKeys = new Set(), locked = new Set(), budgetMs = BUDGET_MS, now = () => performance.now(),
-  lint = lintDesign, layout = analyzeLayout, values, regions: known, exclude, together, made = [], base: start = tree,
+  lint = lintDesign, layout = analyzeLayout, values, regions: known, exclude, together, made = [], spaced = [], base: start = tree,
 } = {}) {
   const started = now();
   const opts = { lintOptions, skipKeys, lint, layout };
@@ -499,7 +501,7 @@ function pickOne(tree, request, {
     const next = applyWrites(tree, edit.writes);
     if (next.unmodelled && edit.writes.some((w) => w.x !== undefined || w.y !== undefined)) continue;
     if (!wentRightWay(edit, request.goal, tree, next)) continue;
-    const harm = harmful(damageOf(start, next, { guard, targets: new Set([...made, ...edit.writes.map((w) => w.id)]) }), edit);
+    const harm = harmful(damageOf(start, next, { guard, targets: new Set([...made, ...edit.writes.map((w) => w.id)]) }), spaced.length ? { meant: { spaced: [...spaced, ...(edit.meant?.spaced ?? [])] } } : edit);
     if (harm.length) {
       refused([...new Set(harm.map((d) => d.kind))]);
       continue;

@@ -2,6 +2,9 @@
 import { describe, it, expect } from 'vitest'
 import { board, findNode, page, rect, solid, text } from '../../plugin/__tests__/beautyFixtures'
 import { applyWrites } from '../fixCopy'
+import { damageOf, harmful } from '../fixGuard'
+import { runAdjust } from '../fixRun'
+import { ClientQueryType as T } from '../../types/types'
 import { AMOUNTS, GOALS, designValues, goalResultText, pickEdit, possibleEdits, wentRightWay } from '../goalEdits'
 import { flex, goalScreen, mapTree, scr } from './fixFixtures'
 
@@ -155,8 +158,7 @@ describe('SRS-34 AC-23 the goals', () => {
 
 describe('SRS-34 AC-23 shapes alike and several shapes', () => {
   const twins = (gapB) => {
-    const card = (id, y, gap) => board(id, 20, y, 200, 100, [rect(`${id}a`, 20, y + 10, 200, 20), rect(`${id}b`, 20, y + 30 + gap, 200, 20)], flex({ rowGap: gap, paddingTop: 10, paddingLeft: 0 }))
-    // rows as wide as half the screen: between two small shapes the check takes a changed gap back (`apart`)
+    const card = (id, y, gap) => board(id, 20, y, 200, 100, [rect(`${id}a`, 30, y + 10, 100, 20), rect(`${id}b`, 30, y + 30 + gap, 100, 20)], flex({ rowGap: gap, paddingTop: 10, paddingLeft: 10 }))
     const holder = (id, y, gap) => board(`w${id}`, 20, y, 200, 100, [card(id, y, gap)])
     return scr([holder('k1', 20, 12), holder('k2', 140, gapB), board('k3', 20, 300, 200, 200, [rect('m', 30, 310, 100, 20)], flex({ rowGap: 24 })), board('k4', 20, 520, 200, 200, [rect('n', 30, 530, 100, 20)], flex({ rowGap: 16 }))])
   }
@@ -166,6 +168,35 @@ describe('SRS-34 AC-23 shapes alike and several shapes', () => {
     expect(got.status).toBe('ok')
     expect(got.writes.map((w) => w.id)).not.toContain('k2')
     expect(pick(twins(12), { shapeIds: ['k1'], goal: 'more-space', alike: true }).writes.map((w) => w.id)).toContain('k2')
+  })
+
+  it('SRS-34 AC-23: more space between two small shapes that lie close: the gap asked for is no harm, all else is', () => {
+    const tree = twins(12)
+    const got = pick(tree, { shapeIds: ['k1'], goal: 'more-space' })
+    expect(got.writes).toEqual([expect.objectContaining({ id: 'k1', gap: expect.any(Array) })])
+    const damage = damageOf(tree, applyWrites(tree, got.writes), { targets: new Set(['k1']) })
+    expect(damage.map((d) => `${d.kind} ${d.side}`)).toEqual(['apart gap k1b'])
+    expect(harmful(damage, got.edit)).toEqual([])
+    const other = [{ kind: 'apart', id: 'k1a', side: 'x k1b' }, { kind: 'apart', id: 'k1a', side: 'gap m' }, { kind: 'overlap', id: 'k1a', side: 'k1b' }, { kind: 'apart', id: 'k2a', side: 'gap k2b' }]
+    expect(harmful(other, got.edit)).toEqual(other)
+    // a shape outside the card, close under it, keeps its distance
+    const near = twins(12)
+    findNode(near, 'wk1').children.push(rect('below', 30, 124, 100, 10))
+    findNode(near, 'wk1').height = 120
+    const kept = pick(near, { shapeIds: ['k1'], goal: 'more-space' })
+    if (kept.status === 'ok') expect(harmful(damageOf(near, applyWrites(near, kept.writes), { targets: new Set(kept.writes.map((w) => w.id)) }), kept.edit)).toEqual([])
+  })
+
+  it('SRS-34 AC-23: the check after writing keeps that gap too', async () => {
+    let tree = twins(12)
+    let next
+    const send = async (type, payload) => {
+      if (type === T.LINT_DESIGN) return { success: true, payload: { tree, pageBackground: '#ffffff', libraryColours: [], scope: { pageId: 'p1' } } }
+      if (type === T.PLAN_WRITE) tree = next
+      return { success: true, payload: { status: type === T.PLAN_WRITE ? 'written' : payload.keep ? 'kept' : 'back' } }
+    }
+    const result = await runAdjust({ shapeIds: ['k1'], goal: 'more-space', veto: (read, picked) => { next = applyWrites(read, picked.writes); return null } }, { send })
+    expect(result.status, result.why).toBe('applied')
   })
 
   it('SRS-34 AC-23: a twin that would get weaker on its own background is left alone', () => {
