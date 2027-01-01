@@ -124,4 +124,61 @@ describe('SRS-10 FR-4.4: replace-color hex to hex writes the colour and nothing 
     expect(r.success).toBe(false)
     expect(r.message).toContain('Penpot did not apply replacing #8B6CF6 on 1 shape(s).')
   })
+
+  it('when one shape refuses, the failure names the shapes that were changed', async () => {
+    const good = shape({ fills: [{ fillColor: OLD }] })
+    const stuck = shape({ fills: [{ fillColor: OLD }] })
+    Object.defineProperty(raw(stuck), 'fills', { get: () => [{ fillColor: OLD }], set: () => {}, enumerable: true })
+    const r = await replace({ hex: NEW })
+    expect(r.success).toBe(false)
+    expect(r.message).toContain('on 1 shape(s). 1 other shape(s) were changed.')
+    expect(r.payload).toMatchObject({ changed: 1, changedShapeIds: [good.id], shapeIds: [stuck.id], skipped: [] })
+  })
+
+  it.each([
+    ['the width of a side', { strokeColor: OLD, strokeWidthTop: 4 }],
+    ['an image', { strokeColor: OLD, strokeImage: { id: 'i', width: 10 } }],
+  ])('a write that loses %s is reported as not applied', async (_what, stroke) => {
+    const s = shape({})
+    let strokes = [{ ...stroke }]
+    const drop = ({ strokeWidthTop: _w, strokeImage: _i, ...kept }) => kept
+    Object.defineProperty(raw(s), 'strokes', { get: () => strokes, set: (v) => { strokes = v.map(drop) }, enumerable: true })
+    const r = await replace({ hex: NEW })
+    expect(r.success).toBe(false)
+    expect(r.payload.shapeIds).toEqual([s.id])
+  })
+
+  it('a write that takes a token other than the colour is reported; the colour token may go', async () => {
+    const taken = (tokens) => {
+      const s = shape({})
+      let strokes = [{ strokeColor: OLD }]
+      Object.defineProperty(raw(s), 'strokes', { get: () => strokes, set: (v) => { strokes = v; raw(s).tokens = tokens }, enumerable: true })
+      raw(s).tokens = { strokeColor: 'accent', strokeWidth: 'w.2' }
+    }
+    taken({ strokeWidth: 'w.2' })
+    expect((await replace({ hex: NEW })).success).toBe(true)
+    fake.penpot.currentPage.root.children.forEach((c) => c.remove())
+    taken({})
+    expect((await replace({ hex: NEW })).success).toBe(false)
+  })
+
+  it('a text with several fills is read only when it is listed with the colour or a gradient', async () => {
+    const other = fake.penpot.createText('abcd')
+    Object.assign(raw(other), { fills: 'mixed', charFills: Array.from({ length: 4 }, () => [{ fillColor: '#000000' }]) })
+    let reads = 0
+    const chars = raw(other).charFills
+    raw(other).charFills = new Proxy(chars, { get: (target, key) => { if (key === 'slice') reads += 1; return Reflect.get(target, key) } })
+    shape({ fills: [{ fillColor: OLD }] })
+    await change()
+    expect(reads).toBe(0)
+  })
+
+  it('the result says how many shapes were changed in a gradient', async () => {
+    const stops = [{ color: OLD, offset: 0 }, { color: '#FFFFFF', offset: 1 }]
+    shape({ fills: [{ fillColorGradient: { type: 'linear', stops } }] })
+    shape({ fills: [{ fillColor: OLD }] })
+    const r = await change()
+    expect(r.payload).toMatchObject({ changed: 2, gradientShapes: 1 })
+    expect(r.message).toContain('1 of them in a gradient.')
+  })
 })

@@ -1059,6 +1059,11 @@ export function createFakePenpot10(options = {}) {
       const map = new Map();
       walk(shapes, (r) => {
         (r.charFills ? r.charFills.flat() : r.fills ?? []).forEach((f, index) => {
+          if (f.fillColorGradient) {
+            const key = JSON.stringify(f.fillColorGradient);
+            if (!map.has(key)) map.set(key, { gradient: f.fillColorGradient, opacity: f.fillOpacity ?? 1, shapesInfo: [] });
+            map.get(key).shapesInfo.push({ property: 'fill', index, shapeId: r.id });
+          }
           if (!f.fillColor) return;
           const key = `${f.fillColor.toUpperCase()}|${f.fillOpacity ?? 1}|${f.fillColorRefId ?? ''}`;
           if (!map.has(key)) map.set(key, { color: f.fillColor, opacity: f.fillOpacity ?? 1, ...(f.fillColorRefId ? { id: f.fillColorRefId, fileId: f.fillColorRefFile } : {}), shapesInfo: [] });
