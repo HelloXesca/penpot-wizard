@@ -128,13 +128,16 @@ function ToolCallDetails({ toolCall, isNested = false, hiddenCalls, defaultOpen 
       ? 'error'
       : toolCall.state
 
+  // SRS-34 FR-8.9: a stopped screen has not failed, and its row says "Stopped" once
+  const isStoppedScreen = toolCall.toolName === SCREEN_CALL && toolCall.output?.payload?.status === 'stopped'
   const stateDisplay = getStateDisplay(effectiveState)
+  const stateLabel = isStoppedScreen ? 'Stopped' : stateDisplay.label
   const StateIcon = stateDisplay.Icon
   const CallIcon = CALL_ICONS[getCallIconKey(toolCall.toolName)]
   const formattedInput = formatData(toolCall.input)
   const outputPayload = filteredOutput?.payload
   const formattedPayload = outputPayload != null ? formatData(outputPayload) : null
-  const outputMessage = filteredOutput?.message ?? filteredOutput?.error
+  const outputMessage = isStoppedScreen ? undefined : filteredOutput?.message ?? filteredOutput?.error
   const hasOutput = outputPayload != null || outputMessage != null
   // SRS-24 FR-10.1: a nested call that has an AI review card is drawn there, not here
   const nestedCalls = (toolCall.toolCalls ?? []).filter((c) => !hiddenCalls?.has(c))
@@ -180,9 +183,9 @@ function ToolCallDetails({ toolCall, isNested = false, hiddenCalls, defaultOpen 
             </span>
           )}
         </div>
-        <span className={styles.toolCallStateIcon} style={{ color: stateDisplay.color }} title={stateDisplay.label}>
+        <span className={styles.toolCallStateIcon} style={{ color: stateDisplay.color }} title={stateLabel}>
           <StateIcon className={`${styles.stateSvg} ${stateDisplay.spin ? styles.spin : ''}`} aria-hidden />
-          <span className={styles.srOnly}>{stateDisplay.label}</span>
+          <span className={styles.srOnly}>{stateLabel}</span>
         </span>
       </div>
 

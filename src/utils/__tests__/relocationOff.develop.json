@@ -17,18 +17,18 @@
     },
     "drawer": {
       "tools": "beauty-check beauty-judge check-layout describe-api dismiss-suggestion generate-image glob grep look-at read render-preview run-script set-image-from-url",
-      "size": 32721,
-      "text": "eb279502"
+      "size": 32870,
+      "text": "bf40556f"
     },
     "modifier": {
       "tools": "align-shapes apply-typography beauty-check beauty-judge bring-forward-shape bring-to-front-shape check-layout clone-shape convert-to-board convert-to-component create-board create-boolean create-ellipse create-mask create-path create-rectangle create-text delete-shape describe-api dismiss-suggestion distribute-shapes flatten-shapes get-colors get-current-page get-fonts get-library get-page get-pages get-selected-shapes get-shape glob grep group-shapes import-svg look-at manage-instance modify-board modify-boolean modify-ellipse modify-path modify-rectangle modify-text modify-text-range place-component read remove-mask render-preview replace-color rotate-shape run-script send-backward-shape send-to-back-shape set-ruler-guides switch-variant ungroup",
-      "size": 237213,
-      "text": "2e24e69c"
+      "size": 237362,
+      "text": "7ff8ef71"
     },
     "component-builder": {
       "tools": "align-shapes apply-tokens apply-typography audit-design-system beauty-check beauty-judge bring-to-front-shape check-layout convert-to-component create-board create-component create-ellipse create-page create-path create-rectangle create-text create-variant-set delete-component delete-shape describe-api dismiss-suggestion distribute-shapes duplicate-component get-current-page get-design-system-home get-fonts get-library get-pages get-tokens-sets glob grep group-shapes look-at manage-instance modify-board modify-component modify-ellipse modify-path modify-rectangle modify-text modify-text-range modify-variant-set open-page place-component read render-preview restore-component run-script send-to-back-shape switch-variant",
-      "size": 210298,
-      "text": "3c8befbe"
+      "size": 210366,
+      "text": "1ce7c8d6"
     },
     "planner": {
       "tools": "describe-api get-device-size-presets glob grep pass-conversation-to-agent read run-script send-query-to-agent",
@@ -57,7 +57,7 @@
     "prototyper": "get-current-page add-navigate-to-interaction add-close-overlay-interaction add-previous-screen-interaction add-open-url-interaction create-flow remove-flow get-pages remove-interaction modify-interaction modify-flow open-prototype add-open-overlay-interaction add-toggle-overlay-interaction",
     "illustrator": "get-current-page generate-image set-image-from-url get-icon-list draw-icon"
   },
-  "toolsList": "ea7cc13a",
+  "toolsList": "615705c6",
   "skills": [
     "accessible-contrast builtin:0f6e4d8a 7f860cd9",
     "design-styles builtin:0313bad2 e4787d98",
