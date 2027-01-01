@@ -772,10 +772,11 @@ export function createQuickjsEngine(deps = {}) {
     let rolledBack = false;
     let rollbackFailures;
     let fit = {};
+    let ungrouped;
     if (begun || rollback) {
       const payload = { runId };
       if (created.length) payload.madeIds = created; // SRS-40 FR-2.1: also the texts it made
-      if (rollback && created.length) payload.deleteShapeIds = created;
+      if (rollback) payload.deleteShapeIds = created; // also when empty: the plugin names what it leaves
       const e = await sendQuiet(ClientQueryType.SCRIPT_END, payload);
       if (e.ok) {
         const p = e.res.payload;
@@ -783,6 +784,10 @@ export function createQuickjsEngine(deps = {}) {
         if (p.textFit) fit = { textFit: p.textFit, textFitNote: p.textFitNote, textFitMore: p.textFitMore };
         if (rollback) {
           rolledBack = true;
+          for (const id of p.ungrouped ?? []) logs.note('pw', `rollback ungrouped ${id}: it holds layers the script did not create`);
+          if (p.ungrouped) ungrouped = p.ungrouped;
+          // a rollback that keeps something says what and why
+          for (const f of p.deleteFailures ?? []) if (f?.error) logs.note('pw', `${f.id}: ${f.error}`);
           rollbackFailures = Array.isArray(p.deleteFailures)
             ? p.deleteFailures.map((f) => (isObj(f) ? String(f.id) : String(f)))
             : [];
@@ -806,6 +811,7 @@ export function createQuickjsEngine(deps = {}) {
       loadMs,
     };
     if (rollbackFailures && (rolledBack || rollback)) outcome.undo.rollbackFailures = rollbackFailures;
+    if (ungrouped) outcome.undo.ungrouped = ungrouped;
     if (ledger.openedPage) outcome.openedPage = ledger.openedPage;
     if (error) outcome.error = error;
     else if (result !== undefined) outcome.result = result;
