@@ -87,7 +87,7 @@ The card itself came from a security review (19 December 2026) and was never wri
   - Every other chat tool with which the trial of AC-5 loses an original asks or refuses (D-6). The trial covers at least `flatten-shapes`, `create-boolean`, `ungroup`, `convert-to-board`, `create-mask`, and `manage-instance` with `swap` and `detach`. A tool that refuses names the component and follows FR-2.1.
   - Scripts get all these functions without the part that asks: there the call is refused.
 - **FR-3.2** One answer counts for one call. One card can hold several things, and lists them.
-- **FR-3.3** The name on the card comes from the file. For every tool that asks, the plugin reads it by the id just before the card, never from what the agent wrote. If the id is not found, or the name cannot be read, the call is refused without a card. Part 6.21 builds this for its four tools.
+- **FR-3.3** The name on the card comes from the file. For every tool that asks, the plugin reads it by the id just before the card, never from what the agent wrote. If the id is not found, or the name cannot be read, the call is refused without a card. Two tools have no name to read: `delete-comment` shows the author and the start of the comment that was found, and `restore-version` the label and the date of the version that was found. Part 6.21 builds this for its four tools.
 - **FR-3.4** For a component, the card also says that its copies stay without an original.
 - **FR-3.5** To change the value of a token the plugin deletes it and makes it again. That does not ask. If making it fails, the old token is put back, or the result says that it is gone.
 
