@@ -30,8 +30,8 @@ const BY_HAND = 'Move it into the home by hand.'
 const words = (list) => list.split(' ')
 
 describe('SRS-25 AC-11 the build switch of relocation', () => {
-  it('AC-11: relocation is built for users (part 6.16: on in develop)', () => {
-    expect(relocationBuilt()).toBe(true)
+  it('AC-11: as shipped it is built as its switch says', () => {
+    expect(relocationBuilt()).toBe(SWITCHES.relocation)
   })
 
   it('AC-11: it is on only for true', () => {

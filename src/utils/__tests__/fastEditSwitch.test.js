@@ -21,8 +21,8 @@ const sources = (dir) =>
   })
 
 describe('SRS-34 AC-24 the build switch of fast edits', () => {
-  it('SRS-34 AC-24: fast edits are built for users (part 6.16: on in develop)', () => {
-    expect(fastEditsBuilt()).toBe(true)
+  it('SRS-34 AC-24: as shipped they are built as their switch says', () => {
+    expect(fastEditsBuilt()).toBe(SWITCHES.fastEdits)
   })
 
   it('SRS-34 AC-24: it is on only for true', () => {

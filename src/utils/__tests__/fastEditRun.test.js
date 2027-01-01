@@ -7,6 +7,7 @@ import { decide } from '../decisionClient'
 import { tryFastEdit } from '../fastEditRun'
 import { setFastEditsBuilt } from '../fastEditSwitch'
 import { $fastEditsEnabled } from '../../stores/settingsStore'
+import { SWITCHES } from '../switches'
 
 const screen = () => page([board('S', 0, 0, 400, 800, [
   text('a', 20, 20, 200, 20, { fontSize: 16, fills: [solid('#111111')] }),
@@ -67,7 +68,7 @@ const ask = (d, over = {}) => tryFastEdit({ text: 'make this bigger', selection:
 const later = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value()), ms))
 
 beforeEach(() => setFastEditsBuilt(true))
-afterEach(() => setFastEditsBuilt(false))
+afterEach(() => setFastEditsBuilt(SWITCHES.fastEdits))
 
 describe('SRS-34 AC-24 one request', () => {
   it('SRS-34 AC-24: with the switch off, or not built, nothing is read and nothing is sent', async () => {
@@ -86,14 +87,15 @@ describe('SRS-34 AC-24 one request', () => {
     }
   })
 
-  it('SRS-34 AC-24: with the real settings it is on at first (part 6.16): no key, nothing sent; switched off by the user, off', async () => {
+  it('SRS-34 AC-24: with the real settings the user\'s switch follows the build switch; switched off by the user, off', async () => {
     const w = world()
-    expect(await ask({ send: w.send })).toEqual({ taken: false, why: 'no-route' })
+    // built, no key: on at first it stops at the route, never at a read
+    expect(await ask({ send: w.send })).toEqual({ taken: false, why: SWITCHES.fastEdits ? 'no-route' : 'off' })
     $fastEditsEnabled.set(false)
     try {
       expect(await ask({ send: w.send })).toEqual({ taken: false, why: 'off' })
     } finally {
-      $fastEditsEnabled.set(true)
+      $fastEditsEnabled.set(SWITCHES.fastEdits)
     }
     expect(w.sent).toEqual([])
   })

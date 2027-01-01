@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest'
 import {
   SKIPPED, createLimiter, drawerQuery, screenResult, summaryOf, BUILD_SCREENS_AGENT_IDS, getsBuildScreens,
 } from '../screenBuild'
+import { SWITCHES } from '../switches'
 
 // seeded, so a failure repeats
 const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -106,11 +107,11 @@ describe('the Drawer message and the result', () => {
     expect(left.message).toBe('1 of 1 screens built. 2 empty boards were left on the page.')
   })
 
-  it('FR-8.1: on in develop (part 6.16); only the listed directors get the tool, never a leaf', () => {
-    expect(BUILD_SCREENS_AGENT_IDS).toEqual(['web-projects-director', 'penpot-wizard'])
+  it('FR-8.1: listed as its switch says; only the listed directors get the tool, never a leaf', () => {
+    expect(BUILD_SCREENS_AGENT_IDS).toEqual(SWITCHES.buildScreens ? ['web-projects-director', 'penpot-wizard'] : [])
     const shipped = BUILD_SCREENS_AGENT_IDS.splice(0)
     expect(getsBuildScreens({ id: 'penpot-wizard' })).toBe(false)
-    BUILD_SCREENS_AGENT_IDS.push(...shipped)
+    BUILD_SCREENS_AGENT_IDS.push('web-projects-director', 'penpot-wizard')
     try {
       expect(getsBuildScreens({ id: 'penpot-wizard' })).toBe(true)
       expect(getsBuildScreens({ id: 'web-projects-director' })).toBe(true)

@@ -1,6 +1,6 @@
 // Part 6.16: fast edits the plugin refuses (a move runs, a script writes, a text with a style), through the real code.
 // @covers SRS-34 FR-9.3 FR-11.6 FR-11.7
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { dispatchClientQuery } from '../../plugin/dispatch'
 import { moveRunning, resetMove } from '../../plugin/moveHandlers'
 import { configurePlanWrite } from '../../plugin/planWrite'
@@ -10,11 +10,19 @@ import { moveFile } from '../../plugin/__tests__/moveFixtures'
 import { ClientQueryType as T } from '../../types/types'
 import { decide } from '../decisionClient'
 import { tryFastEdit } from '../fastEditRun'
+import { setFastEditsBuilt } from '../fastEditSwitch'
+import { setRelocationBuilt } from '../relocationSwitch'
+import { SWITCHES } from '../switches'
 
 const KEY = 'sk-test-0123456789'
 const DARK = '#333333'
 
-afterEach(() => { resetMove(); resetTurnState(); abandonAll(); delete globalThis.penpot })
+beforeEach(() => { setRelocationBuilt(true); setFastEditsBuilt(true) })
+afterEach(() => {
+  resetMove(); resetTurnState(); abandonAll(); delete globalThis.penpot
+  setRelocationBuilt(SWITCHES.relocation)
+  setFastEditsBuilt(SWITCHES.fastEdits)
+})
 
 function world() {
   const s = moveFile()
