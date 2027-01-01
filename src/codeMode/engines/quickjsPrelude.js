@@ -109,8 +109,11 @@ function hostCall(name, json, site) {
 }
 
 // SRS-34 FR-6.1: JSON writes NaN and Infinity as null, and where empty fields are left out of a
-// modify call they would go unnoticed: there they are sent as {}, which every check refuses
-function finite(key, v) { return typeof v === 'number' && v - v !== 0 ? {} : v; }
+// modify call they would go unnoticed: there the call is refused, naming the field
+function finite(key, v) {
+  if (typeof v === 'number' && v - v !== 0) throw new TypeErrorCtor('"' + key + '" is ' + v);
+  return v;
+}
 
 var api = {};
 fnNames.forEach(function (name) {

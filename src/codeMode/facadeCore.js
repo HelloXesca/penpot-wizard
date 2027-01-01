@@ -65,42 +65,47 @@ export function formatIssues(error) {
 // modify tools refuse. They are left out in those items only, and only for an agent that works by
 // scripts alone (`dropEmpty`). Everywhere else empty stays a wrong value: dropped from `scope`, an id
 // or a whole list, it would widen what a call does.
+// One rule: leaving a field out never lets an item pass that lost what it is about. An item without its
+// colour stays as written, and a stroke's width and a shadow's measures are never left out: the schema
+// refuses it. (A gradient and its stops need no such care: the schema requires what they are about.)
 const isRecord = (v) => {
   if (v === null || typeof v !== 'object') return false;
   const proto = Object.getPrototypeOf(v);
   return proto === null || Object.getPrototypeOf(proto) === null; // an object literal of any realm
 };
-const withoutEmpty = (v) => Object.fromEntries(Object.entries(v).filter(([, value]) => value !== null && value !== undefined));
+const isEmpty = (v) => v === null || v === undefined;
+const withoutEmpty = (v, keep = []) => Object.fromEntries(Object.entries(v).filter(([key, value]) => !isEmpty(value) || keep.includes(key)));
 const listOf = (v, clean) => (Array.isArray(v) ? v.map((item) => (isRecord(item) ? clean(item) : item)) : v);
-const has = (v, keys) => keys.some((key) => v[key] !== undefined);
+const has = (v, keys) => keys.some((key) => !isEmpty(v[key]));
 
 function cleanGradient(gradient) {
   if (!isRecord(gradient)) return gradient;
   const out = withoutEmpty(gradient);
-  if (out.stops) out.stops = listOf(out.stops, withoutEmpty);
+  if (out.stops) out.stops = listOf(out.stops, (stop) => withoutEmpty(stop));
   return out;
 }
 
-/** A fill or a stroke; one that would be left without any paint stays as it is, to be refused. */
-const cleanPaint = (gradientKey, paintKeys) => (item) => {
-  const out = withoutEmpty(item);
+/** A fill or a stroke. */
+const cleanPaint = (gradientKey, paintKeys, keep) => (item) => {
+  const out = withoutEmpty(item, keep);
   if (out[gradientKey]) out[gradientKey] = cleanGradient(out[gradientKey]);
   return has(out, paintKeys) ? out : item;
 };
 
+const SHADOW_MEASURES = ['offset-x', 'offset-y', 'blur', 'spread'];
+const SHADOW_PAINT = ['color', 'gradient', 'image', 'libraryColorId'];
+
+/** A shadow is about its colour, which is one level down. */
 function cleanShadow(item) {
-  const out = withoutEmpty(item);
-  if (isRecord(out.color)) {
-    const color = withoutEmpty(out.color);
-    if (color.gradient) color.gradient = cleanGradient(color.gradient);
-    if (has(color, ['color', 'gradient', 'image', 'libraryColorId'])) out.color = color;
-  }
-  return out;
+  if (!isRecord(item.color)) return item;
+  const color = withoutEmpty(item.color);
+  if (color.gradient) color.gradient = cleanGradient(color.gradient);
+  return has(color, SHADOW_PAINT) ? { ...withoutEmpty(item, SHADOW_MEASURES), color } : item;
 }
 
 const ITEM_CLEANERS = {
   fills: cleanPaint('fillColorGradient', ['fillColor', 'fillColorGradient', 'fillImage', 'libraryColorId']),
-  strokes: cleanPaint('strokeColorGradient', ['strokeColor', 'strokeColorGradient', 'libraryColorId']),
+  strokes: cleanPaint('strokeColorGradient', ['strokeColor', 'strokeColorGradient', 'libraryColorId'], ['strokeWidth']),
   shadows: cleanShadow,
 };
 
