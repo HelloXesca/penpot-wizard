@@ -5,6 +5,7 @@ import { pageHandlers } from './pages';
 import { exportHandlers } from './exportCode';
 import { componentHandlers } from './components';
 import { tokenThemeHandlers } from './tokenThemes';
+import { approvalHandlers } from './approvalTarget';
 import { versionHandlers } from './versions';
 import { commentHandlers } from './comments';
 import { viewportHandlers } from './viewport';
@@ -22,6 +23,7 @@ export const API10_HANDLERS = Object.freeze({
   ...exportHandlers,
   ...componentHandlers,
   ...tokenThemeHandlers,
+  ...approvalHandlers,
   ...versionHandlers,
   ...commentHandlers,
   ...viewportHandlers,

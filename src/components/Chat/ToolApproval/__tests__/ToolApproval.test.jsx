@@ -87,3 +87,12 @@ describe('a card in a scrolling area', () => {
     }
   })
 })
+
+describe('SRS-38 FR-3.3: a name from the file', () => {
+  it('markup in it is shown as text', () => {
+    const summary = 'Delete page "<img src=x onerror=alert(1)>" and everything on it.'
+    show({ toolId: 'delete-page', summary })
+    expect(document.getElementById(card().getAttribute('aria-describedby')).textContent).toBe(summary)
+    expect(container.querySelector('img')).toBeNull()
+  })
+})

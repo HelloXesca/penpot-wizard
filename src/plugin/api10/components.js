@@ -45,7 +45,7 @@ export function allComponents(lib) {
 }
 
 /** { comp, deleted } in the given library, or { error }. */
-function findComponent(componentId, libraryId) {
+export function findComponent(componentId, libraryId) {
   const lib = libraryById(libraryId);
   if (!lib) return { error: `Library ${libraryId} is not connected to this file.` };
   const live = allComponents(lib).find((c) => c.id === componentId);
@@ -79,7 +79,7 @@ function noteRefusal(annotation) {
   return length > MAX_NOTE ? fail(tooLongMessage(length), { noteLength: length, max: MAX_NOTE }) : null;
 }
 
-const fullName = (c) => (c.path ? `${c.path} / ${c.name}` : c.name);
+export const fullName = (c) => (c.path ? `${c.path} / ${c.name}` : c.name);
 
 /** SRS-26 FR-6.4: said when another component has this name. It never blocks or fails. */
 function sameName(comp) {
