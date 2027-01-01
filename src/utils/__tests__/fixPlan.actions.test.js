@@ -5,7 +5,8 @@ import { cleanDesign } from '../../plugin/__tests__/beautyP4Fixtures'
 import { searchResults, searchResultsClean } from '../../plugin/__tests__/srs17Fixtures'
 import { randomCardOnBand, randomRunInBand, randomTextCard, randomTouching } from '../../plugin/__tests__/srs28Fixtures'
 import { lintDesign, RULE_IDS } from '../../plugin/beautyLint'
-import { applyWrites, damageOf, indexTree, surfacesOf } from '../fixCopy'
+import { applyWrites, indexTree, surfacesOf } from '../fixCopy'
+import { damageOf } from '../fixGuard'
 import { FIX_ACTIONS, protectedWhy, writesOfFinding } from '../fixPlan'
 import { ACTION_CASES, flex, mapTree, movedScreens, scr } from './fixFixtures'
 
@@ -173,5 +174,26 @@ describe('SRS-34 FR-9.2 what is on a changed surface holds its side or the middl
   it('SRS-34 FR-9.2: text siblings in a row of one size get a font size together', () => {
     const tree = scr([T('a', 16, 700, 52, 16, { fontSize: 10 }), T('b', 100, 700, 52, 16, { fontSize: 10 }), T('c', 200, 700, 52, 16, { fontSize: 10 }), T('d', 16, 100, 200, 16, { fontSize: 10 })])
     expect(writes(tree, { rule: 'Q-9', fix: { action: 'font-size', shapeId: 'b', value: 12 } }).map((w) => w.id).sort()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('SRS-34 FR-9.2: the only label of a control ends in the middle, however far off it was', () => {
+    const tree = scr([rect('B', 100, 100, 120, 32, { borderRadius: 8 }), T('l', 130, 101, 60, 16, { align: 'center' })])
+    expect(writes(tree, resize('B', 120, 44))).toEqual([{ id: 'B', h: 44 }, { id: 'l', y: 114 }])
+  })
+
+  it('SRS-34 FR-9.2: a wide plain shape holds both sides of its card', () => {
+    const tree = scr([rect('card', 16, 100, 300, 100), rect('bar', 72, 150, 228, 8)])
+    const got = byId(writes(tree, resize('card', 324, 100)))
+    expect(got.bar).toEqual({ id: 'bar', w: 252 })
+  })
+
+  it('SRS-34 FR-9.2: a shape grows away from the side it holds to', () => {
+    const tree = scr([rect('card', 16, 100, 300, 120), rect('btn', 36, 168, 96, 32)])
+    expect(writes(tree, resize('btn', 96, 44))).toEqual([{ id: 'btn', h: 44, y: 156 }])
+  })
+
+  it('SRS-34 FR-9.2: tabs get one font size whatever their weight', () => {
+    const tree = scr([T('a', 16, 700, 52, 16, { fontSize: 10, fontWeight: 700 }), T('b', 100, 700, 52, 16, { fontSize: 10 })])
+    expect(writes(tree, { rule: 'Q-9', fix: { action: 'font-size', shapeId: 'b', value: 12 } }).map((w) => w.id).sort()).toEqual(['a', 'b'])
   })
 })

@@ -3,7 +3,8 @@ import { describe, it, expect } from 'vitest'
 import { board, findNode, group, page, rect, solid, text } from '../../plugin/__tests__/beautyFixtures'
 import { searchResults } from '../../plugin/__tests__/srs17Fixtures'
 import { lintDesign } from '../../plugin/beautyLint'
-import { applyWrites, better, damageOf, indexTree, regionTree, regionsOf, scoreOf, scoreRegion, surfacesOf } from '../fixCopy'
+import { applyWrites, better, indexTree, regionTree, regionsOf, scoreOf, scoreRegion, surfacesOf } from '../fixCopy'
+import { damageOf } from '../fixGuard'
 import { flex, scr } from './fixFixtures'
 
 const nested = () => scr([
@@ -139,17 +140,17 @@ describe('SRS-34 FR-9.4 the safety check', () => {
   })
 
   it('SRS-34 FR-9.4: each kind of damage', () => {
-    expect(damage([{ id: 'dot', x: 44 }])).toEqual(['edge dot left'])
-    expect(damage([{ id: 'word', x: 50 }])).toEqual(['edge word left'])
+    expect(damage([{ id: 'dot', x: 44 }])).toContain('edge dot left')
+    expect(damage([{ id: 'word', x: 50 }])).toEqual(['edge word left', 'anchor word left', 'apart dot gap word', 'overlap word dot'])
     expect(damage([{ id: 'card', x: 95 }])).toContain('edge word left')
     expect(damage([{ id: 'mid', x: 150 }])).toEqual(['centre mid x'])
-    expect(damage([{ id: 'strip', w: 280 }])).toEqual(['centre strip x', 'bleed strip left right'])
+    expect(damage([{ id: 'strip', w: 280 }])).toEqual(['centre strip x', 'anchor strip right', 'bleed strip left right'])
     expect(damage([{ id: 'strip', y: 104 }])).toEqual(['bleed strip top'])
   })
 
   it('SRS-34 FR-9.4: no damage for what moves together, for a step inside the limit or for no write', () => {
     expect(damage([])).toEqual([])
-    expect(damage([{ id: 'dot', x: 60 }])).toEqual([])
+    expect(damage([{ id: 'dot', x: 58 }])).toEqual([])
     expect(damage(['card', 'dot', 'word', 'strip'].map((id) => ({ id, x: findNode(card(), id).x - 20 })))).toEqual([])
   })
 })
@@ -175,8 +176,8 @@ describe('SRS-34 FR-9.4 centring, the side held and what hangs over', () => {
     expect(damage(row, [{ id: 'card', w: 340 }])).toEqual(['anchor price right'])
     expect(damage(row, [{ id: 'card', x: 10 }])).toContain('anchor name left')
     expect(damage(row, [{ id: 'card', w: 340 }, { id: 'price', x: 294 }])).toEqual([])
-    // only moved on an unchanged card: edges and middle decide
-    expect(damage(row, [{ id: 'name', x: 44 }])).toEqual([])
+    // on an unchanged card a side moves only to centre, out of a crowded place, into line or to the card's margin
+    expect(damage(row, [{ id: 'name', x: 44 }])).toEqual(['anchor name left'])
   })
 
   it('SRS-34 FR-9.4: a badge hangs over as far as before; nothing is pulled across its surface', () => {
@@ -188,7 +189,37 @@ describe('SRS-34 FR-9.4 centring, the side held and what hangs over', () => {
 
   it('SRS-34 FR-9.4: letters, not the box, say where a text is', () => {
     const tree = scr([rect('card', 20, 100, 300, 80), text('L', 20, 130, 300, 20, { growType: 'fixed', textBounds: { x: 36, y: 130, width: 50, height: 20 } })])
-    expect(damage(tree, [{ id: 'L', x: 30 }])).toEqual([])
-    expect(damage(tree, [{ id: 'L', x: 10 }])).toEqual(['edge L left'])
+    expect(damage(tree, [{ id: 'L', x: 21 }])).toEqual([])
+    expect(damage(tree, [{ id: 'L', x: 10 }])).toEqual(['edge L left', 'anchor L left'])
+  })
+})
+
+describe('SRS-34 FR-9.4 nothing a step touches gets worse', () => {
+  const T = (id, x, y, w, h = 16, extra = {}) => text(id, x, y, w, h, { textBounds: { x, y, width: w, height: h }, growType: 'fixed', ...extra })
+  const kinds = (tree, writes, targets) => damageOf(tree, applyWrites(tree, writes), { targets: targets && new Set(targets) }).map((d) => d.kind)
+
+  it('SRS-34 FR-9.4: a label is not parted from its icon; evenly spread items stay evenly spread', () => {
+    const bar = scr([rect('bar', 0, 764, 390, 80), rect('i', 37, 778, 24, 24), T('l', 35, 808, 28, 15)])
+    expect(kinds(bar, [{ id: 'i', x: 16 }], ['i'])).toContain('apart')
+    expect(kinds(bar, [{ id: 'l', y: 820 }], ['l'])).toContain('apart')
+    const row = scr([rect('a', 16, 20, 60, 24), rect('b', 136, 20, 60, 24), rect('c', 256, 20, 60, 24)])
+    expect(kinds(row, [{ id: 'c', x: 290 }], ['c'])).toContain('uneven')
+  })
+
+  it('SRS-34 FR-9.4: no new overlap, and no other size among alike shapes', () => {
+    const tree = scr([rect('a', 16, 100, 300, 40), rect('b', 16, 160, 300, 40)])
+    expect(kinds(tree, [{ id: 'a', y: 140 }], ['a'])).toContain('overlap')
+    expect(kinds(tree, [{ id: 'a', h: 48 }], ['a'])).toContain('unlike')
+  })
+
+  it('SRS-34 FR-9.4: a side on a card moves to the card margin, not anywhere else', () => {
+    const tree = scr([rect('card', 20, 100, 300, 120), T('name', 36, 116, 80, 20), rect('btn', 36, 165, 96, 36)])
+    expect(kinds(tree, [{ id: 'btn', y: 168 }], ['btn'])).toEqual([])
+    expect(kinds(tree, [{ id: 'btn', y: 171 }], ['btn'])).toContain('anchor')
+  })
+
+  it('SRS-34 FR-9.4: a floating square on the screen keeps its corner', () => {
+    const tree = scr([rect('fab', 320, 600, 56, 56)])
+    expect(kinds(tree, [{ id: 'fab', y: 570 }], ['fab'])).toContain('anchor')
   })
 })

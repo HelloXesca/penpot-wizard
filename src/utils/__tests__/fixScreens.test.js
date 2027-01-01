@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { DEFAULT_RULE_IDS, lintDesign } from '../../plugin/beautyLint'
-import { applyWrites, better, contentBox, damageOf, indexTree, regionsOf, surfacesOf } from '../fixCopy'
+import { applyWrites, better, contentBox, indexTree, regionsOf, surfacesOf } from '../fixCopy'
+import { damageOf } from '../fixGuard'
 import { planFixes } from '../fixPlan'
 import { treeToSvg } from './treeSvg'
 
@@ -38,8 +39,8 @@ describe('SRS-34 AC-20 whole screens', () => {
     const expected = screen.expect ?? {}
 
     it('SRS-34 FR-9.4: H1 no shape is harmed', () => {
-      const { after } = resultOf(name, screen)
-      expect(damageOf(screen.tree, after)).toEqual([])
+      const { plan, after } = resultOf(name, screen)
+      expect(damageOf(screen.tree, after, { targets: new Set(plan.targets) })).toEqual([])
     })
 
     it('SRS-34 FR-9.2: H2 what lies on a surface stays with it', () => {

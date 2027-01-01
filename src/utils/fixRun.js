@@ -4,7 +4,8 @@ import { DEFAULT_RULE_IDS, neededFields } from '../plugin/beautyLint';
 import { cleanName } from '../plugin/beautyRules/shared';
 import { ClientQueryType } from '../types/types';
 import { sendMessageToPlugin } from './pluginUtils';
-import { applyWrites, better, damageOf, indexTree, scoreOf } from './fixCopy';
+import { applyWrites, better, indexTree, scoreOf } from './fixCopy';
+import { damageOf } from './fixGuard';
 import { planFixes } from './fixPlan';
 import { pickEdit, wentRightWay } from './goalEdits';
 
@@ -247,9 +248,9 @@ export const reader = ({ send, shapeIds, rules }) => async () => {
 };
 
 // FR-9.6: the real page is better, and nothing on it is harmed
-const judgeOf = (before, opts, helped) => (after) => {
+const judgeOf = (before, targets, opts, helped) => (after) => {
   const { score, regions } = scoreOf(after.tree, opts);
-  const harm = damageOf(before, after.tree).length > 0;
+  const harm = damageOf(before, after.tree, { targets: new Set(targets) }).length > 0;
   return { score, harm, helped: !harm && helped(score, after), findings: regions.flatMap((r) => r.findings), issues: regions.flatMap((r) => r.issues) };
 };
 
@@ -260,7 +261,7 @@ export function runFix({ shapeIds, rules = DEFAULT_RULE_IDS, skipKeys = new Set(
     plan: (page, { locked }) => {
       const lintOptions = lintOptionsOf(page, rules);
       const plan = planFixes(page.tree, { lintOptions, skipKeys, locked, now, ...planOptions });
-      return { ...plan, judge: judgeOf(page.tree, { ...planOptions, lintOptions, skipKeys }, (score) => better(score, plan.base)) };
+      return { ...plan, judge: judgeOf(page.tree, plan.targets, { ...planOptions, lintOptions, skipKeys }, (score) => better(score, plan.base)) };
     },
     send, signal, now, runId, fromPanel,
   });
@@ -285,7 +286,7 @@ export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, l
         found, issues, left: found.map((f) => ({ ...f, why: 'not-tried' })),
         steps: change && !refused ? [{ rule: null, action: goal, writes: picked.writes }] : [],
         extra: { goal, amount, ...(change ? { change } : { name, container }), ...(skipped?.length ? { skipped } : {}) },
-        judge: judgeOf(page.tree, { ...planOptions, lintOptions, skipKeys }, (score, after) =>
+        judge: judgeOf(page.tree, picked.writes.map((w) => w.id), { ...planOptions, lintOptions, skipKeys }, (score, after) =>
           score[0] <= picked.base[0] && score[1] <= picked.base[1] && wentRightWay(change, goal, page.tree, after.tree)),
       };
     },

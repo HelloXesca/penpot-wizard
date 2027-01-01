@@ -65,7 +65,9 @@ const shiftTree = (node, key, d) => {
 }
 
 const messy = () => scr([text('t', 20, 20, 100, 20, { fills: [solid('#777777')] }), rect('a', 24, 100, 100, 40), rect('b', 25, 200, 100, 40)])
-const run = (w, extra = {}, deps = {}) => runFix({ ...extra }, { send: w.send, ...deps })
+// no time limit on the plan: what a test sees must not depend on the machine's load
+const planOptions = { budgetMs: Infinity }
+const run = (w, extra = {}, deps = {}) => runFix({ ...extra }, { send: w.send, planOptions, ...deps })
 const settles = (w) => w.sent.filter((s) => s.type === T.PLAN_SETTLE).map((s) => s.payload.keep)
 
 describe('SRS-34 AC-21 one run', () => {
@@ -171,7 +173,7 @@ describe('SRS-34 AC-21 one run', () => {
         return calls
       }
       if (stopAt === 'start') controller.abort()
-      const result = await runFix({ signal: controller.signal }, { send, now })
+      const result = await runFix({ signal: controller.signal }, { send, now, planOptions })
       return { result, types: w.types() }
     }
     for (const stopAt of ['start', 'read', 'plan']) {
@@ -230,7 +232,7 @@ describe('SRS-34 AC-22 the result', () => {
 })
 
 describe('SRS-34 FR-10.5 a goal edit on the real page', () => {
-  const adjust = (w, request) => runAdjust(request, { send: w.send })
+  const adjust = (w, request) => runAdjust(request, { send: w.send, planOptions })
 
   it('SRS-34 FR-10.5: an edit is written, checked and kept', async () => {
     const w = world(goalScreen())
@@ -346,7 +348,7 @@ describe('SRS-34 AC-21 a check that cannot judge', () => {
 
   it('SRS-34 AC-21: a Penpot that cannot report its layout is not told to try again', async () => {
     const w = world(goalScreen(), { readAs: () => ({ layout: 'missing' }) })
-    const result = await runAdjust({ shapeIds: ['sub1'], goal: 'bigger' }, { send: w.send })
+    const result = await runAdjust({ shapeIds: ['sub1'], goal: 'bigger' }, { send: w.send, planOptions })
     expect(result).toMatchObject({ status: 'unchanged', why: 'layout-unavailable' })
     expect(goalResultText(result)).not.toMatch(/try again/i)
     expect(goalResultText(result)).toMatch(/layout/)
@@ -374,7 +376,7 @@ describe('SRS-34 AC-21 a check that cannot judge', () => {
   it('SRS-34 AC-21: a write that was not answered in time says that its outcome is not known', async () => {
     const w = world(goalScreen())
     const send = async (type, payload) => (type === T.PLAN_WRITE ? { success: false, payload: { error: 'timeout', outcomeUnknown: true } } : w.send(type, payload))
-    const result = await runAdjust({ shapeIds: ['sub1'], goal: 'bigger' }, { send })
+    const result = await runAdjust({ shapeIds: ['sub1'], goal: 'bigger' }, { send, planOptions })
     expect(result).toMatchObject({ status: 'failed', outcomeUnknown: true })
     expect(settles(w)).toEqual([true])
     expect(goalResultText(result)).toMatch(/not known/)
@@ -395,12 +397,12 @@ describe('SRS-34 AC-21 a check that cannot judge', () => {
 describe('SRS-34 FR-10.1 several shapes', () => {
   it('SRS-34 AC-23: every shape asked for is changed, and each is checked on the real page', async () => {
     const w = world(goalScreen())
-    const result = await runAdjust({ shapeIds: ['sub1', 'body2'], goal: 'bigger' }, { send: w.send })
+    const result = await runAdjust({ shapeIds: ['sub1', 'body2'], goal: 'bigger' }, { send: w.send, planOptions })
     expect(result.status).toBe('applied')
     expect(findNode(w.tree, 'sub1').fontSize).toBeGreaterThan(16)
     expect(findNode(w.tree, 'body2').fontSize).toBeGreaterThan(14)
     const half = world(goalScreen(), { brk: (tree) => { findNode(tree, 'body2').fontSize = 14 } })
-    expect(await runAdjust({ shapeIds: ['sub1', 'body2'], goal: 'bigger' }, { send: half.send })).toMatchObject({ status: 'unchanged', why: 'not-better' })
+    expect(await runAdjust({ shapeIds: ['sub1', 'body2'], goal: 'bigger' }, { send: half.send, planOptions })).toMatchObject({ status: 'unchanged', why: 'not-better' })
     expect(half.tree).toEqual(goalScreen())
   })
 })

@@ -3,7 +3,9 @@
 //   { id, x?, y?, w?, h?, fs?, fw?, r?, fill?, gap?: [row, column], pad?: [top, right, bottom, left] }
 import { lintDesign } from '../plugin/beautyLint';
 import { analyzeLayout } from '../plugin/layoutCheck';
-import { anchorsOf, applyWrites, better, damageOf, indexTree, painted, regionsOf, scoreRegion, sumScores, surfaceAmong, surfacesOf } from './fixCopy';
+import { anchorsOf, applyWrites, better, contentBox, indexTree, painted, regionsOf, scoreRegion, sumScores, surfaceAmong } from './fixCopy';
+import { alike, damageOf, guardOf } from './fixGuard';
+import { TOLERANCES } from '../plugin/beautyRules/shared';
 
 export const FIX_ACTIONS = ['move', 'align', 'inset', 'margin', 'resize', 'height', 'separate', 'spacing', 'padding', 'gap', 'radius', 'font-size', 'colour'];
 const MOVE_ACTIONS = new Set(['move', 'align', 'inset', 'margin', 'separate', 'spacing']);
@@ -51,16 +53,19 @@ const GEOMETRY = ['x', 'y', 'w', 'h'];
 const SHARE = { a: 0, b: 1, centre: 0.5, stretch: 0 };
 
 /** The same change of one axis for a shape as the anchor says, from the change of what it lies on. */
-function followed(kid, surface, d) {
-  const held = anchorsOf(kid, surface);
-  // only a plain shape can be stretched with its surface
-  const plain = kid.type !== 'text' && kid.type !== 'group' && !kid.children?.length;
+function followed(kid, surface, d, only) {
+  const held = anchorsOf(kid, surface, { only });
   const along = (axis, shift, grow) => {
-    const kind = held[axis] === 'stretch' && !plain ? 'centre' : held[axis];
+    const kind = held[axis];
     return [shift + SHARE[kind] * grow, kind === 'stretch' ? grow : 0];
   };
   const [dx, dw] = along('x', d.dx, d.dw);
-  const [dy, dh] = along('y', d.dy, d.dh);
+  let [dy, dh] = along('y', d.dy, d.dh);
+  // the only label of a control ends in its middle when the control changes height, however far off it was
+  if (only && d.dh && surface.height <= TOLERANCES.q12.controlHeight) {
+    const box = contentBox(kid);
+    dy = d.dy + d.dh / 2 - ((box.y0 + box.y1) / 2 - surface.y - surface.height / 2);
+  }
   return { dx, dy, dw, dh };
 }
 
@@ -80,7 +85,8 @@ function carry(idx, byId) {
       if (kid.hidden || own.has(kid.id) || moved.has(kid.id)) continue;
       const on = surfaceAmong(kids, kid)?.id ?? holder?.node.id;
       if (!moved.has(on)) continue;
-      const d = followed(kid, idx.get(on).node, moved.get(on));
+      const only = kid.type === 'text' && kids.filter((k) => k !== idx.get(on).node && !k.hidden && (surfaceAmong(kids, k)?.id ?? holder?.node.id) === on).length === 1;
+      const d = followed(kid, idx.get(on).node, moved.get(on), only);
       moved.set(kid.id, d);
       const by = holder ? moved.get(holder.node.id) : { dx: 0, dy: 0 };
       if (d.dx !== by.dx || d.dy !== by.dy) {
@@ -108,12 +114,35 @@ function carry(idx, byId) {
   }
 }
 
-/** Text siblings in a row or a column, of one size and weight: their font size is changed together or not at all. */
-function alikeTexts(node, parent) {
-  if (node.type !== 'text' || !parent) return [];
-  const same = (a, b) => Math.abs(a - b) <= 0.5;
-  return parent.children.filter((k) => k !== node && k.type === 'text' && !k.hidden && k.fontSize === node.fontSize && k.fontWeight === node.fontWeight &&
-    same(k.width, node.width) && same(k.height, node.height) && (same(k.x, node.x) || same(k.y, node.y)));
+/** Siblings alike in a row get a new size together: tabs, buttons side by side. */
+const rowOf = (node, parent) => (parent?.children ?? []).filter((k) => k !== node && !k.hidden && alike(k, node) && Math.abs(k.y - node.y) <= 0.5);
+
+/** A text's siblings of its font size, box and line: their font size is changed together or not at all. */
+const alikeTexts = (node, parent) => (node.type === 'text' ? (parent?.children ?? []).filter((k) => k !== node && !k.hidden && alike(k, node)) : []);
+
+const SIZES = { w: ['width', 'x', 'dx'], h: ['height', 'y', 'dy'] };
+
+/**
+ * What a finding resizes grows away from the side it holds to on what it lies on: a button at the foot of a card grows
+ * upwards, one in the middle both ways. On the screen itself only what sits at the foot or the right edge does.
+ */
+function growAway(idx, byId) {
+  for (const write of byId.values()) {
+    if (write.w === undefined && write.h === undefined) continue;
+    const { node, parent } = idx.get(write.id);
+    if (!parent || parent.isPage || parent.layout) continue;
+    const surface = surfaceAmong(parent.children, node) ?? parent;
+    const root = surface === parent && idx.get(parent.id).parent?.isPage;
+    const held = anchorsOf(node, surface, { loose: !root });
+    for (const [size, [dim, at]] of Object.entries(SIZES)) {
+      if (write[size] === undefined || write[at] !== undefined) continue;
+      const grow = write[size] - node[dim];
+      const kind = held[at];
+      const far = kind === 'b' && (!root || surface[dim] - (node[at] - surface[at]) - node[dim] <= 32);
+      const share = far ? 1 : kind === 'centre' && !root ? 0.5 : 0;
+      if (share && grow) write[at] = round(node[at] - share * grow);
+    }
+  }
 }
 
 /** The writes that carry out a finding's fix (FR-9.2), or why none is made. */
@@ -177,6 +206,18 @@ export function writesOfFinding(finding, idx) {
       }
     }
   }
+  // a new size is given to the ones alike beside it too
+  for (const w of [...byId.values()]) {
+    if (w.w === undefined && w.h === undefined) continue;
+    const { node, parent } = idx.get(w.id);
+    for (const k of rowOf(node, parent)) {
+      if (byId.has(k.id) || placedByLayout(k, parent)) continue;
+      if (w.w !== undefined) write(k.id).w = w.w;
+      if (w.h !== undefined) write(k.id).h = w.h;
+    }
+  }
+  growAway(idx, byId);
+  const targets = [...byId.keys()];
   carry(idx, byId);
   // under a written shape a value that stays is written too: writing the parent moves it
   const under = (id) => {
@@ -184,7 +225,7 @@ export function writesOfFinding(finding, idx) {
     return false;
   };
   const writes = [...byId.values()].map((w) => (under(w.id) ? w : changedWrite(idx.get(w.id).node, w))).filter(Boolean);
-  return writes.length ? { writes } : { why: 'no-change' };
+  return writes.length ? { writes, targets } : { why: 'no-change' };
 }
 
 /**
@@ -305,12 +346,12 @@ function candidates(state, locked) {
   const seen = new Set();
   const out = [];
   for (const finding of orderedFindings(state)) {
-    const { writes } = writesOfFinding(finding, idx);
+    const { writes, targets } = writesOfFinding(finding, idx);
     if (!writes || writes.some((w) => protectedWhy(w, idx, locked))) continue;
     const identity = JSON.stringify(writes);
     if (seen.has(identity)) continue;
     seen.add(identity);
-    out.push({ finding, writes, identity });
+    out.push({ finding, writes, targets, identity });
   }
   return out;
 }
@@ -331,9 +372,8 @@ export function planFixes(tree, {
   let tried = 0;
   const opts = { lintOptions, skipKeys, lint: (...a) => { lints += 1; return lint(...a); }, layout };
   const regions = regionsOf(tree).map((r) => scoreRegion(tree, r.id, opts));
-  const root = { tree, regions, score: sumScores(regions), steps: [], applied: [], count: 0, dead: new Set(), unmodelled: new Set(), harm: new Set() };
-  const surfaces = surfacesOf(tree);
-  const start = indexTree(tree);
+  const root = { tree, regions, score: sumScores(regions), steps: [], applied: [], count: 0, dead: new Set(), unmodelled: new Set(), harm: new Set(), targets: new Set() };
+  const guard = guardOf(tree);
   let beam = [root];
   let best = root;
   let w = width;
@@ -361,10 +401,11 @@ export function planFixes(tree, {
         tried += 1;
         here += 1;
         const next = applyWrites(state.tree, c.writes);
+        const targets = new Set([...state.targets, ...c.targets]);
         let child = null;
         if (next.unmodelled) state.unmodelled.add(c.identity);
         // FR-9.4: a veto, not a score: an error fixed could otherwise pay for it
-        else if (damageOf(tree, next, surfaces, start).length) state.harm.add(c.identity);
+        else if (damageOf(tree, next, { guard, targets }).length) state.harm.add(c.identity);
         else {
           const changed = new Map(affectedRegions(state.regions, c.writes).map((r) => [r.id, scoreRegion(next, r.id, opts)]));
           const scored = state.regions.map((r) => changed.get(r.id) ?? r);
@@ -374,7 +415,7 @@ export function planFixes(tree, {
             child = {
               tree: next, regions: scored, score, applied, count: state.count + c.writes.length,
               steps: [...state.steps, { key: c.finding.key, rule: c.finding.rule, action: c.finding.fix.action, writes: c.writes, score }],
-              dead: state.dead, unmodelled: state.unmodelled, harm: state.harm,
+              dead: state.dead, unmodelled: state.unmodelled, harm: state.harm, targets,
             };
           }
         }
@@ -425,6 +466,7 @@ export function planFixes(tree, {
     ...expectsOf(tree, writes),
     base: root.score,
     score: best.score,
+    targets: [...best.targets],
     found: regions.flatMap((r) => r.findings).map(brief),
     issues: regions.flatMap((r) => r.issues),
     left: orderedFindings(best).map((f) => ({ ...brief(f), why: whyOf(f) })),

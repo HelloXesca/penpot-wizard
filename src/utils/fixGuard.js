@@ -1,0 +1,242 @@
+// SRS-34 FR-9.4: the safety check of a fix. Nothing a change touches may get worse: what a shape is to the surface it
+// lies on, to its neighbours and to the screen is compared before and after. When in doubt it is harm: a fix less is
+// fine, a worse screen is not. Pure; runs in the panel.
+import { liesOn, TOLERANCES } from '../plugin/beautyRules/shared';
+import { anchorsOf, AXES, contentBox, frameBox, indexTree, insetsTo, regionsOf, surfacesOf } from './fixCopy';
+
+/** How much a relation may change. */
+const SLACK = 2;
+/** Neighbours: no farther apart than this. */
+const CLOSE = 24;
+/** An inset that a shape may be pulled across its surface by. */
+const ACROSS = 8;
+/** How far out of line a set may be drawn. */
+const ROUGH = 16;
+const EPS = 0.5;
+
+const LINES = { x: [(b) => b.x0, (b) => (b.x0 + b.x1) / 2, (b) => b.x1], y: [(b) => b.y0, (b) => (b.y0 + b.y1) / 2, (b) => b.y1] };
+const same = (a, b) => Math.abs(a - b) <= EPS;
+const overlap = (a, b) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > EPS && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > EPS;
+const apart = (a, b) => Math.max(0, a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1);
+const boxMoved = (a, b) => ['x0', 'y0', 'x1', 'y1'].some((k) => Math.abs(a[k] - b[k]) > TOLERANCES.eps);
+const resized = (a, b) => Math.abs(a.width - b.width) > TOLERANCES.eps || Math.abs(a.height - b.height) > TOLERANCES.eps;
+const flush = (v) => Math.abs(v) <= EPS;
+const onGrid = (v) => Math.abs(v - 4 * Math.round(v / 4)) <= EPS;
+const centre = (n, axis) => n[axis] + n[axis === 'x' ? 'width' : 'height'] / 2;
+/** Of one size and roughly in one row or column: what a hand drew as a set, a few pixels off. */
+const drawnAlike = (a, b) => a.type === b.type && same(a.width, b.width) && same(a.height, b.height) &&
+  (a.type !== 'text' || a.fontSize === b.fontSize) && (Math.abs(a.x - b.x) <= ROUGH || Math.abs(a.y - b.y) <= ROUGH);
+/** A small, about square shape at the right edge of the screen: it floats there. */
+const floating = (n, screen) => n.type !== 'text' && Math.min(n.width, n.height) >= 40 && Math.max(n.width, n.height) <= 96 &&
+  Math.abs(n.width - n.height) <= 8 && screen.x + screen.width - n.x - n.width >= 0 && screen.x + screen.width - n.x - n.width <= 32;
+
+/** The visible shapes of each region, with the ids above them. */
+function shapesOf(tree) {
+  return regionsOf(tree).map((region) => {
+    const list = [];
+    const walk = (node, above) => {
+      if (node.hidden) return;
+      list.push({ node, above });
+      for (const c of node.children ?? []) walk(c, [...above, node.id]);
+    };
+    walk(region, []);
+    return list;
+  });
+}
+
+/** Siblings of one type and size (texts: of one font size) side by side or one under the other. */
+export const alike = (a, b) => a.type === b.type && same(a.width, b.width) && same(a.height, b.height) &&
+  (a.type !== 'text' || a.fontSize === b.fontSize) && (same(a.x, b.x) || same(a.y, b.y));
+
+const evenly = (places) => places.every((v, i) => i < 2 || Math.abs(v - places[i - 1] - (places[1] - places[0])) <= SLACK);
+
+/** Runs of three or more siblings of one kind in a row or a column whose middles are evenly spread. */
+function evenRuns(kids) {
+  const out = [];
+  for (const [at, cross] of [['x', 'y'], ['y', 'x']]) {
+    // one kind and height, with middles about level
+    const runs = [];
+    for (const k of [...kids].sort((a, b) => centre(a, cross) - centre(b, cross))) {
+      const run = runs.find((r) => r[0].type === k.type && Math.abs(r[0].height - k.height) <= SLACK && centre(k, cross) - centre(r.at(-1), cross) <= ROUGH / 2);
+      if (run) run.push(k);
+      else runs.push([k]);
+    }
+    for (const run of runs) {
+      if (run.length < 3) continue;
+      run.sort((a, b) => a[at] - b[at]);
+      if (evenly(run.map((k) => centre(k, at)))) out.push({ at, ids: run.map((k) => k.id) });
+    }
+  }
+  return out;
+}
+
+/** What there is to keep on the tree a plan starts from. Worked out once. */
+export function guardOf(base) {
+  const idx = indexTree(base);
+  const regions = shapesOf(base);
+  const surfaces = surfacesOf(base);
+  const pairs = [];
+  const runs = [];
+  const likes = [];
+  for (const { node, above } of regions.flat()) {
+    const region = above.length ? idx.get(above[0]).node : node;
+    const kids = (node.children ?? []).filter((c) => !c.hidden);
+    runs.push(...evenRuns(kids));
+    for (let i = 0; i < kids.length; i += 1) {
+      for (let j = i + 1; j < kids.length; j += 1) {
+        const [a, b] = [contentBox(kids[i]), contentBox(kids[j])];
+        if (drawnAlike(kids[i], kids[j])) likes.push([kids[i].id, kids[j].id]);
+        if (apart(a, b) > CLOSE || liesOn(frameBox(kids[i]), b) || liesOn(frameBox(kids[j]), a)) continue;
+        const shared = Object.fromEntries(Object.entries(LINES).map(([axis, lines]) => [axis, lines.filter((line) => Math.abs(line(a) - line(b)) <= SLACK)]));
+        if (shared.x.length || shared.y.length) pairs.push({ a: kids[i].id, b: kids[j].id, shared, gap: apart(a, b), set: alike(kids[i], kids[j]), wide: Math.max(a.x1 - a.x0, b.x1 - b.x0) >= region.width / 2 });
+      }
+    }
+  }
+  const held = new Map();
+  for (const on of surfaces.values()) held.set(on, (held.get(on) ?? 0) + 1);
+  return { base, idx, regions, surfaces, pairs, runs, likes, held, roots: new Set(regionsOf(base).map((r) => r.id)) };
+}
+
+/** How close a shape may be brought to the edge of its surface. */
+function limitOf(node, surface) {
+  const { q2, q12 } = TOLERANCES;
+  const small = surface.height <= q12.controlHeight;
+  if (node.type === 'text') return small ? q12.padControl : q12.pad;
+  return small ? q2.loControl : q2.lo;
+}
+
+/** A shape against the surface it lies on. */
+function onSurface(guard, id, on, to, targets, found) {
+  const [a, b, sa, sb] = [guard.idx.get(id).node, to.get(id)?.node, guard.idx.get(on).node, to.get(on)?.node];
+  if (!b || !sb || (!boxMoved(contentBox(a), contentBox(b)) && !boxMoved(frameBox(sa), frameBox(sb)))) return;
+  const was = insetsTo(contentBox(a), frameBox(sa));
+  const now = insetsTo(contentBox(b), frameBox(sb));
+  const limit = limitOf(a, sa);
+  const root = guard.roots.has(on);
+  const placed = !!guard.idx.get(id).parent.layout && a.absolute !== true;
+  const options = { loose: !root && !placed, only: guard.held.get(on) === 1, wide: a.type !== 'text' && a.type !== 'group' };
+  const held = anchorsOf(a, sa, { ...options, insets: was });
+  const holds = anchorsOf(a, sa, { ...options, insets: now });
+  // a shape the finding moves itself may go to another place on a surface of the same size; all else holds its place
+  const free = (targets ? targets.has(id) : !boxMoved(frameBox(sa), frameBox(sb))) && !resized(a, b) && !resized(sa, sb);
+  for (const [axis, [l, r]] of Object.entries(AXES)) {
+    const sum = now[l] + now[r] - was[l] - was[r];
+    const centring = Math.abs(sum) <= 1 && Math.min(now[l], now[r]) >= Math.min(was[l], was[r]) - EPS;
+    for (const side of [l, r]) {
+      if (!centring && now[side] < was[side] - EPS && now[side] < limit - EPS / 10) found('edge', id, side);
+      // off its surface or off the screen
+      if (now[side] < -SLACK && now[side] < was[side] - EPS) found('outside', id, side);
+      if (root && floating(a, sa) && Math.abs(now[side] - was[side]) > SLACK && !(now[side] > was[side] && was[side] < limit)) found('anchor', id, side);
+    }
+    // the screen's own margins and rows are what fixes put right; only what was exactly in the middle stays there
+    if (axis === 'y' && root) continue;
+    const kind = held[axis];
+    const more = Math.abs(now[l] - now[r]) - Math.abs(was[l] - was[r]);
+    if ((kind === 'centre' || (kind === 'stretch' && Math.abs(was[l] - was[r]) <= SLACK)) && more > SLACK) found('centre', id, axis);
+    if (root || placed) continue;
+    const other = { a: 'b', b: 'a' }[kind];
+    if (other && holds[axis] === other && Math.abs(now[l] - was[l]) > ACROSS) found('flip', id, axis);
+    const middle = kind !== 'stretch' && Math.abs(now[l] - now[r]) <= SLACK && (axis === 'y' || a.type !== 'text' || a.align === 'center');
+    for (const [side, own] of [[l, 'a'], [r, 'b']]) {
+      if ((kind !== own && kind !== 'stretch') || Math.abs(now[side] - was[side]) <= SLACK) continue;
+      const hangs = a.type !== 'text' && was[side] < -EPS;
+      // out of a crowded place is no harm, and neither is a shape brought into line with another
+      const relieved = was[side] < limit && now[side] > was[side] && now[side] <= limit + SLACK;
+      // what was flush with its surface stays flush
+      if (hangs || (!middle && !relieved && !(free && !flush(was[side]) && ((!onGrid(was[side]) && linesUp(guard, id, axis, to)) || takesMargin(guard, id, on, was[side], now[side]))))) found('anchor', id, side);
+    }
+  }
+  if (a.type === 'text') return;
+  for (const [l, r, t, u] of [['left', 'right', 'top', 'bottom'], ['top', 'bottom', 'left', 'right']]) {
+    if (!flush(was[l]) || !flush(was[r])) continue;
+    if (!flush(now[l]) || !flush(now[r])) found('bleed', id, `${l} ${r}`);
+    for (const side of [t, u]) if (flush(was[side]) && !flush(now[side])) found('bleed', id, side);
+  }
+}
+
+/** From an inset of its own to a margin on the 4 px grid that the surface has elsewhere, as the finding asks for. */
+function takesMargin(guard, id, on, old, value) {
+  const surface = frameBox(guard.idx.get(on).node);
+  const least = limitOf(guard.idx.get(id).node, guard.idx.get(on).node);
+  if (value < least - EPS || !onGrid(value)) return false;
+  const margins = [...guard.surfaces].filter(([other, under]) => under === on && other !== id)
+    .flatMap(([other]) => Object.values(insetsTo(contentBox(guard.idx.get(other).node), surface)));
+  const has = (list, x) => list.some((v) => Math.abs(v - x) <= EPS);
+  return !has(margins, old) && has([...margins, ...Object.values(insetsTo(contentBox(guard.idx.get(id).node), surface))], value);
+}
+
+/** The shape now has an edge or its middle where another shape has it; and unless `gain`, loses no line that it had. */
+function linesUp(guard, id, axis, to, gain = false) {
+  const [was, now] = [contentBox(guard.idx.get(id).node), contentBox(to.get(id).node)];
+  let [gained, lost] = [false, false];
+  for (const region of guard.regions) {
+    for (const { node, above } of region) {
+      if (node.id === id || !above.length || above.includes(id)) continue;
+      const [before, after] = [contentBox(node), contentBox(to.get(node.id).node)];
+      for (const line of LINES[axis]) {
+        const [then, is] = [Math.abs(line(was) - line(before)) <= EPS, Math.abs(line(now) - line(after)) <= EPS];
+        gained ||= is && !then;
+        lost ||= then && !is;
+      }
+    }
+  }
+  return gained && (gain || !lost);
+}
+
+/** Letters that stick out of a box that does not grow with them. */
+const cutOff = (n) => n.type === 'text' && n.growType !== 'auto-width' && !!n.textBounds &&
+  (n.textBounds.width > n.width + EPS || n.textBounds.height > n.height + EPS);
+
+/**
+ * What a change does, from `base` to `after`, that may not be done. `targets`: the ids of the shapes the findings move
+ * themselves. Kinds: `edge`, `outside`, `centre`, `anchor`, `flip`, `bleed` (to the surface); `apart` (a line shared
+ * with a neighbour), `uneven`, `unlike`, `overlap`, `cut`.
+ */
+export function damageOf(base, after, { guard = guardOf(base), targets } = {}) {
+  const to = indexTree(after);
+  const out = [];
+  const found = (kind, id, side) => out.push({ kind, id, side });
+  const box = (idx, id) => contentBox(idx.get(id).node);
+  const changed = new Set();
+  for (const { node } of guard.regions.flat()) {
+    const now = to.get(node.id)?.node;
+    if (now && (boxMoved(contentBox(node), contentBox(now)) || resized(node, now) || node.fontSize !== now.fontSize)) changed.add(node.id);
+  }
+  if (!changed.size) return out;
+  for (const [id, on] of guard.surfaces) if (changed.has(id) || changed.has(on)) onSurface(guard, id, on, to, targets, found);
+  for (const { a, b, shared, gap, wide, set } of guard.pairs) {
+    if (!changed.has(a) && !changed.has(b)) continue;
+    const [p, q] = [box(to, a), box(to, b)];
+    for (const [axis, lines] of Object.entries(shared)) {
+      if (!lines.length || lines.some((line) => Math.abs(line(p) - line(q)) <= SLACK + EPS)) continue;
+      // cards, rows and alike shapes get in line one at a time: one that joins a line elsewhere may leave the other
+      if (!(wide || set) || ![a, b].some((id) => changed.has(id) && linesUp(guard, id, axis, to, true))) found('apart', a, `${axis} ${b}`);
+    }
+    // the space between two small things is theirs; between cards and rows it is the spacing rules' matter
+    const meant = targets?.has(a) && targets?.has(b) && [a, b].every((id) => { const on = guard.surfaces.get(id); return !on || !resized(guard.idx.get(on).node, to.get(on).node); });
+    // out of a crowded place is no harm here either
+    const relieved = gap < TOLERANCES.q2.lo && apart(p, q) > gap && apart(p, q) <= 2 * TOLERANCES.q2.lo;
+    if (!wide && !meant && !relieved && Math.abs(apart(p, q) - gap) > SLACK + EPS) found('apart', a, `gap ${b}`);
+  }
+  for (const { at, ids } of guard.runs) {
+    if (!ids.some((id) => changed.has(id))) continue;
+    if (!evenly(ids.map((id) => centre(to.get(id).node, at)))) found('uneven', ids[0], at);
+  }
+  for (const [a, b] of guard.likes) {
+    if (!changed.has(a) && !changed.has(b)) continue;
+    const [p, q] = [to.get(a).node, to.get(b).node];
+    if (!same(p.width, q.width) || !same(p.height, q.height) || p.fontSize !== q.fontSize) found('unlike', a, b);
+  }
+  for (const region of guard.regions) {
+    const moved = region.filter((s) => changed.has(s.node.id));
+    for (const s of moved) {
+      const [was, will] = [contentBox(s.node), box(to, s.node.id)];
+      for (const o of region) {
+        if (o === s || s.above.includes(o.node.id) || o.above.includes(s.node.id)) continue;
+        if (overlap(will, box(to, o.node.id)) && !overlap(was, contentBox(o.node))) found('overlap', s.node.id, o.node.id);
+      }
+      if (!cutOff(s.node) && cutOff(to.get(s.node.id).node)) found('cut', s.node.id, 'box');
+    }
+  }
+  return out;
+}

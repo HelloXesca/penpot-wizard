@@ -4,8 +4,13 @@ import { lintDesign } from '../plugin/beautyLint';
 import { mode } from '../plugin/beautyRules/shared';
 import { contrast, parseColour } from '../plugin/colourMath';
 import { analyzeLayout } from '../plugin/layoutCheck';
-import { applyWrites, better, damageOf, indexTree, regionsOf, scoreRegion, sumScores, surfacesOf } from './fixCopy';
+import { applyWrites, better, indexTree, regionsOf, scoreRegion, sumScores } from './fixCopy';
+import { damageOf, guardOf } from './fixGuard';
+
 import { affectedRegions, changedWrite, expectsOf, oldValue, parentsFirst, groupAndInside, mergedWrites, placedByLayout, protectedWhy } from './fixPlan';
+
+// what a shape is to its surface; other places, sizes and gaps are what an edit is asked for
+const HARM = new Set(['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'cut']);
 
 export const GOALS = ['more-space', 'less-space', 'bigger', 'smaller', 'stronger', 'quieter', 'line-up'];
 export const AMOUNTS = { 'a-little': 1.2, clearly: 1.5, 'a-lot': 2 };
@@ -448,7 +453,7 @@ function pickOne(tree, request, {
   const base = sumScores(regions);
   const nothing = (reason) => ({ status: 'nothing', why: reason, ...rest, writes: [], base, regions });
   if (!edits.length) return nothing(why);
-  const surfaces = surfacesOf(start);
+  const guard = guardOf(start);
 
   const sorted = edits.map((e, i) => [e, i]).sort((a, b) => a[0].distance - b[0].distance || a[1] - b[1]).map(([e]) => e);
   let found = null;
@@ -465,7 +470,7 @@ function pickOne(tree, request, {
     const next = applyWrites(tree, edit.writes);
     if (next.unmodelled && edit.writes.some((w) => w.x !== undefined || w.y !== undefined)) continue;
     if (!wentRightWay(edit, request.goal, tree, next)) continue;
-    if (damageOf(start, next, surfaces).length) continue;
+    if (damageOf(start, next, { guard, targets: new Set(edit.writes.map((w) => w.id)) }).some((d) => HARM.has(d.kind))) continue;
     const changed = new Map(affectedRegions(regions, edit.writes).map((r) => [r.id, scoreRegion(next, r.id, opts)]));
     const scored = regions.map((r) => changed.get(r.id) ?? r);
     const score = sumScores(scored);

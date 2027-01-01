@@ -224,7 +224,7 @@ export function contentBox(node) {
   return { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height };
 }
 
-const frameBox = (n) => ({ x0: n.x, y0: n.y, x1: n.x + n.width, y1: n.y + n.height });
+export const frameBox = (n) => ({ x0: n.x, y0: n.y, x1: n.x + n.width, y1: n.y + n.height });
 
 /** A shape other shapes can be seen to lie on. */
 export const painted = (n) => n.type !== 'text' && n.type !== 'group' &&
@@ -242,19 +242,27 @@ export function surfaceAmong(kids, node) {
   return best;
 }
 
-const insetsTo = (b, s) => ({ left: b.x0 - s.x0, right: s.x1 - b.x1, top: b.y0 - s.y0, bottom: s.y1 - b.y1 });
+export const insetsTo = (b, s) => ({ left: b.x0 - s.x0, right: s.x1 - b.x1, top: b.y0 - s.y0, bottom: s.y1 - b.y1 });
 
-const AXES = { x: ['left', 'right', 'width'], y: ['top', 'bottom', 'height'] };
+export const AXES = { x: ['left', 'right', 'width'], y: ['top', 'bottom', 'height'] };
+
+/** A shape without content, which can be stretched with its surface. */
+export const plain = (n) => n.type !== 'text' && n.type !== 'group' && !n.children?.length;
 
 /**
  * What a shape holds to on its surface, per axis (`anchorOf`). A text that is not centred is taken as middle across
- * only when it is exactly there; `loose` false: the same for every shape.
+ * only when it is exactly there; `loose` false: the same for every shape. `only`: the only thing on its surface, which on
+ * a control is in the middle wherever it sits now.
  */
-export function anchorsOf(node, surface, loose = true, insets = insetsTo(contentBox(node), frameBox(surface))) {
+export function anchorsOf(node, surface, { loose = true, only = false, wide = plain(node), insets = insetsTo(contentBox(node), frameBox(surface)) } = {}) {
   const across = loose && (node.type !== 'text' || node.align === 'center');
-  const held = Object.fromEntries(Object.entries(AXES).map(([axis, [a, b, size]]) => [axis, anchorOf(insets[a], insets[b], surface[size], axis === 'x' ? across : loose)]));
+  const held = Object.fromEntries(Object.entries(AXES).map(([axis, [a, b, size]]) => [axis, anchorOf(insets[a], insets[b], surface[size], axis === 'x' ? across : loose, wide)]));
+  if (node.type !== 'text') return held;
+  const label = only && surface.height <= TOLERANCES.q12.controlHeight;
   // letters that do not fit are held where their alignment puts them
-  if (node.type === 'text' && (insets.left < 0 || insets.right < 0)) held.x = node.align === 'right' ? 'b' : node.align === 'center' ? 'centre' : 'a';
+  if (insets.left < 0 || insets.right < 0) held.x = node.align === 'right' ? 'b' : node.align === 'center' ? 'centre' : 'a';
+  else if (label && node.align === 'center') held.x = 'centre';
+  if (label) held.y = 'centre';
   return held;
 }
 
@@ -282,78 +290,5 @@ export function surfacesOf(tree) {
     for (const c of node.children ?? []) walk(c, next);
   };
   for (const r of regionsOf(tree)) walk(r, []);
-  return out;
-}
-
-const boxMoved = (a, b) => ['x0', 'y0', 'x1', 'y1'].some((k) => Math.abs(a[k] - b[k]) > TOLERANCES.eps);
-const flush = (v) => Math.abs(v) <= EPS;
-
-/** How close a shape may be brought to the edge of its surface. */
-function limitOf(node, surface) {
-  const { q2, q12 } = TOLERANCES;
-  const small = surface.height <= q12.controlHeight;
-  if (node.type === 'text') return small ? q12.padControl : q12.pad;
-  return small ? q2.loControl : q2.lo;
-}
-
-/** An inset that may change by this much on a surface that moved, and one that a shape may be pulled across by. */
-const HOLD = 2;
-/** The two insets of a middle shape may grow apart by this much: a text grows down when its size does. */
-const UNEVEN = 3;
-const ACROSS = 8;
-
-/**
- * What a change does to the shapes on their surfaces, from `base` to `after`:
- * `edge`, brought too close to an edge (centring is not that); `centre`, clearly more off the middle than it was;
- * `anchor`, no longer as far from the side it holds to after its surface moved; `flip`, pulled from one side to the
- * other; `bleed`, no longer reaching the edges it reached. Only what changed is looked at.
- */
-export function damageOf(base, after, surfaces = surfacesOf(base), from = indexTree(base)) {
-  const to = indexTree(after);
-  const roots = new Set(regionsOf(base).map((r) => r.id));
-  const out = [];
-  for (const [id, on] of surfaces) {
-    const [a, b, sa, sb] = [from.get(id).node, to.get(id)?.node, from.get(on).node, to.get(on)?.node];
-    if (!b || !sb) continue;
-    if (!boxMoved(frameBox(sa), frameBox(sb)) && !boxMoved(contentBox(a), contentBox(b))) continue;
-    const was = insetsTo(contentBox(a), frameBox(sa));
-    const now = insetsTo(contentBox(b), frameBox(sb));
-    const found = (kind, side) => out.push({ kind, id, on, side });
-    const limit = limitOf(a, sa);
-    // the screen's own margins are what fixes put right; on a card the place of a shape is held
-    const root = roots.has(on);
-    // what auto layout places, it places: only the exact middle and the edges count there
-    const placed = !!from.get(id).parent.layout && a.absolute !== true;
-    const held = anchorsOf(a, sa, !root && !placed, was);
-    const holds = anchorsOf(a, sa, !root && !placed, now);
-    for (const [axis, [l, r]] of Object.entries(AXES)) {
-      const centring = Math.abs(now[l] + now[r] - was[l] - was[r]) <= 1 && Math.min(now[l], now[r]) >= Math.min(was[l], was[r]) - EPS;
-      for (const side of [l, r]) if (!centring && now[side] < was[side] - EPS && now[side] < limit - EPS / 10) found('edge', side);
-      if (axis === 'y' && root) continue;
-      const kind = held[axis];
-      if ((kind === 'centre' || kind === 'stretch') && Math.abs(now[l] - now[r]) > Math.abs(was[l] - was[r]) + UNEVEN) found('centre', axis);
-      if (root || placed) continue;
-      // held to a side: on a surface that got another size, or that moved and left the shape behind
-      const [x, w] = axis === 'x' ? ['x', 'width'] : ['y', 'height'];
-      const apart = Math.abs(sb[w] - sa[w]) > TOLERANCES.eps || (Math.abs(sb[x] - sa[x]) > TOLERANCES.eps && Math.abs(b[x] - a[x]) <= TOLERANCES.eps);
-      // what ends in the middle is no harm, unless it is a text that holds to a side
-      const middle = kind !== 'stretch' && Math.abs(now[l] - now[r]) <= HOLD && (axis === 'y' || a.type !== 'text' || a.align === 'center');
-      for (const [side, own] of [[l, 'a'], [r, 'b']]) {
-        if ((kind !== own && kind !== 'stretch') || Math.abs(now[side] - was[side]) <= HOLD) continue;
-        // a shape that hangs over an edge (a badge) hangs there as far as before, also when only it is moved
-        const hangs = a.type !== 'text' && was[side] < -EPS && 4 * a.width * a.height <= sa.width * sa.height;
-        // out of a crowded place is no harm
-        if (hangs || (apart && !middle && !(was[side] < limit && now[side] > was[side]))) found('anchor', side);
-      }
-      const other = { a: 'b', b: 'a' }[kind];
-      if (other && holds[axis] === other && Math.abs(now[l] - was[l]) > ACROSS) found('flip', axis);
-    }
-    if (a.type === 'text') continue;
-    for (const [l, r, t, u] of [['left', 'right', 'top', 'bottom'], ['top', 'bottom', 'left', 'right']]) {
-      if (!flush(was[l]) || !flush(was[r])) continue;
-      if (!flush(now[l]) || !flush(now[r])) found('bleed', `${l} ${r}`);
-      for (const side of [t, u]) if (flush(was[side]) && !flush(now[side])) found('bleed', side);
-    }
-  }
   return out;
 }

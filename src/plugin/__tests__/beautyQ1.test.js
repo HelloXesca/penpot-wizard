@@ -187,6 +187,15 @@ describe('SRS-17 FR-2.1 what lies on a card gives no margin', () => {
   })
 })
 
+describe('SRS-17 FR-2.1 items spread over a band', () => {
+  it('SRS-17 FR-2.1: the icons of a tab bar get no margin advice', () => {
+    const rows = [0, 1, 2].map((i) => R(`row${i}`, 16, 20 + i * 60, 358))
+    const icons = [0, 1, 2, 3].map((i) => rect(`icon${i}`, 37 + 97.5 * i, 514, 24, 24))
+    const named = (kids) => q1(scr([...rows, ...kids])).findings.flatMap((f) => [f.fix.shapeId, ...(f.fix.moves ?? []).map((m) => m.shapeId)])
+    expect(named([rect('bar', 0, 500, 390, 80), ...icons]).filter((id) => id?.startsWith('icon'))).toEqual([])
+  })
+})
+
 describe('SRS-17 FR-2.1 what hangs over a card', () => {
   const rows = [0, 1, 2].map((i) => R(`row${i}`, 16, 20 + i * 60, 368))
   const named = (kids) => q1(scr([...rows, ...kids])).findings.flatMap((f) => [f.fix.shapeId, ...(f.fix.moves ?? []).map((m) => m.shapeId)])

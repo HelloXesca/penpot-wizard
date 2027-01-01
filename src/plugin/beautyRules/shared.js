@@ -195,10 +195,10 @@ export const centred = (a, b, loose) => Math.abs(a - b) <= 2 || (loose && a >= 0
 
 /**
  * What a shape holds to on one axis of its surface, from its insets `a` (left or top) and `b`: 'a', 'b', 'centre', or
- * 'stretch' when it spans the surface. `size` is the surface's.
+ * 'stretch' when a `plain` shape covers most of the surface's `size`, so that it holds both sides.
  */
-export function anchorOf(a, b, size, loose) {
-  if (Math.abs(a - b) <= 2 && (Math.max(Math.abs(a), Math.abs(b)) <= 0.5 || (a >= 0 && b >= 0 && a + b <= 0.25 * size))) return 'stretch';
+export function anchorOf(a, b, size, loose, plain = false) {
+  if (plain && a >= -0.5 && b >= -0.5 && a + b <= 0.5 * size) return 'stretch';
   if (centred(a, b, loose)) return 'centre';
   return a <= b ? 'a' : 'b';
 }

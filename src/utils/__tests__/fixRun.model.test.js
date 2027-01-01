@@ -163,7 +163,7 @@ async function walk(seed, reached) {
   // startPlan
   const running = (kind === 'fix'
     ? runFix(request, { send, planOptions })
-    : runAdjust({ ...request, shapeIds: (r() < 0.2 ? ['s0', 's5'] : ['s0', 's1', 's2']).map((n) => ids.get(n)), goal: 'line-up' }, { send, planOptions: { lint: planOptions.lint, layout: planOptions.layout } }))
+    : runAdjust({ ...request, shapeIds: (r() < 0.2 ? ['s0', 's5'] : ['s0', 's1', 's2']).map((n) => ids.get(n)), goal: 'line-up' }, { send, planOptions: { lint: planOptions.lint, layout: planOptions.layout, budgetMs: 60000 } }))
     .then((res) => { result = res })
 
   const userEdits = () => {

@@ -4,7 +4,7 @@ import { board, findNode, group, mapTree, page, rect, rng, solid, text } from '.
 import { cleanDesign } from '../../plugin/__tests__/beautyP4Fixtures'
 import { searchResults } from '../../plugin/__tests__/srs17Fixtures'
 import { lintDesign } from '../../plugin/beautyLint'
-import { better, indexTree, scoreOf } from '../fixCopy'
+import { better, indexTree } from '../fixCopy'
 import { planFixes, protectedWhy } from '../fixPlan'
 import { movedScreens, scr } from './fixFixtures'
 
@@ -123,15 +123,16 @@ describe('SRS-34 AC-20 the plan of fixes', () => {
     const shift = (n, dx, k) => ({ ...n, id: `${n.id}-${k}`, x: n.x + dx, children: n.children.map((c) => shift(c, dx, k)) })
     const five = Array.from({ length: 5 }, (_, k) => shift(screen, k * 390, k))
     const tree = page([board('big', 0, 0, 1950, 844, five, { name: 'Dashboard' })])
-    const t0 = performance.now()
-    const result = planFixes(tree, { lintOptions: {} })
-    const took = performance.now() - t0
-    const one = performance.now()
-    scoreOf(tree)
-    expect(took).toBeLessThanOrEqual(300 + 3 * (performance.now() - one) + 50)
+    // a clock of its own, 20 ms for each lint: the result does not depend on the machine's load
+    let clock = 0
+    let lints = 0
+    const lint = (...args) => { lints += 1; clock += 20; return lintDesign(...args) }
+    const result = planFixes(tree, { lintOptions: {}, lint, now: () => clock })
+    // one lint for the start, then no more than the budget of 300 ms and the few that were under way
+    expect(lints).toBeLessThanOrEqual(1 + 300 / 20 + 5)
     expect(findNode(tree, 'big')).toBeTruthy()
     stepsImprove(result)
-    process.stderr.write(`120 shapes: ${Math.round(took)} ms, depth ${result.stats.depth}, ${result.stats.lints} lints, ${result.stats.cut}\n`)
+    process.stderr.write(`120 shapes: depth ${result.stats.depth}, ${result.stats.lints} lints, ${result.stats.cut}\n`)
   }, 30000)
 
   it('SRS-34 FR-9.5: the expected values are those of the start tree, also after several steps on one shape', () => {
