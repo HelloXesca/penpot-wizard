@@ -14,6 +14,7 @@
 //   run-srs23-screens: SRS-23 step 4, the screens in Penpot; its write checks only on a file named "E2E ..."
 //   run-srs23-comments | run-srs23-comments-person: SRS-23 step 4, the comments in Penpot
 //   run-srs23-scale args { check: 'SCALE-...', target? }: SRS-23 step 4 sizes, one check per command
+//   adhoc args: { code, engine?, onError?, ui?: 'U0'..'U3' }; ui: the script has the `ui` helpers of that set
 //   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch?: false, phase2?: { codeMode?, ui?, uiSet? } }
 //     SRS-34 speed run: { speed: 'A'|'B'|'C'|'D', clean?: true, level?, ... }; prompt and agentId are fixed
 //     (any sent are ignored) and the reply holds no text: { commandId, agentRun: { ok, speed } }
@@ -108,7 +109,7 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
       return post(r ? { commandId: id, cleanup: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'adhoc') {
-      const r = await handlers.adhoc({ code: String(args?.code ?? ''), engine: args?.engine === 'quickjs' ? 'quickjs' : 'plugin', onError: args?.onError === 'rollback' ? 'rollback' : 'keep' });
+      const r = await handlers.adhoc({ code: String(args?.code ?? ''), engine: args?.engine === 'quickjs' ? 'quickjs' : 'plugin', onError: args?.onError === 'rollback' ? 'rollback' : 'keep', ...(args?.ui ? { ui: String(args.ui) } : {}) });
       return post(r ? { commandId: id, adhoc: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'agent-run') {

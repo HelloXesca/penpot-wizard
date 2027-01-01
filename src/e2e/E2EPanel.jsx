@@ -17,6 +17,7 @@ import { TRIALS_PROBE } from '@/plugin/e2eTrialsProbe.js'
 import { isPanelTrial, runPanelTrial } from './panelTrials.js'
 import { startMoveLogSink } from './moveDiag.js'
 import { searchResultsScript } from './speedPrompts.js'
+import { getUiSet, setUiSet } from '@/codeMode/uiHelpers'
 import { takeScriptTimings } from './scriptTimings.js'
 import { createSpeedStore, lintKeysOf, summarizeRuns } from './speedRecord.js'
 import { createAgentRunner, drawFixtureOnEmptySpeedPage } from './agentRun.js'
@@ -171,13 +172,15 @@ export default function E2EPanel() {
     }
   }, [])
 
-  const adhocRun = useCallback(async ({ code: src, engine: eng, onError }) => {
+  const adhocRun = useCallback(async ({ code: src, engine: eng, onError, ui }) => {
     if (busyRef.current) return null
     busyRef.current = true
     setRunning('adhoc')
     setAdhoc('running...')
+    const setBefore = getUiSet()
     try {
-      const result = await runScript({ code: src, onError, agentCodeMode: { engine: eng, limits: { timeoutMs: 20000 } } })
+      if (ui) setUiSet(ui) // SRS-34 plan 6.8: free checks of the helpers, no model
+      const result = await runScript({ code: src, onError, ui: !!ui, agentCodeMode: { engine: eng, limits: { timeoutMs: 20000 } } })
       setAdhoc(JSON.stringify(result, null, 2))
       return result
     } catch (e) {
@@ -185,6 +188,7 @@ export default function E2EPanel() {
       setAdhoc(msg)
       return { success: false, harnessError: msg }
     } finally {
+      setUiSet(setBefore)
       busyRef.current = false
       setRunning('')
     }
