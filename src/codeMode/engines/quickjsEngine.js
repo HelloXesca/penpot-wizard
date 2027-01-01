@@ -771,13 +771,16 @@ export function createQuickjsEngine(deps = {}) {
     const created = ledger.ids();
     let rolledBack = false;
     let rollbackFailures;
+    let fit = {};
     if (begun || rollback) {
       const payload = { runId };
+      if (created.length) payload.madeIds = created; // SRS-40 FR-2.1: also the texts it made
       if (rollback && created.length) payload.deleteShapeIds = created;
       const e = await sendQuiet(ClientQueryType.SCRIPT_END, payload);
       if (e.ok) {
         const p = e.res.payload;
         if (p.undoGrouped === false) grouped = false;
+        if (p.textFit) fit = { textFit: p.textFit, textFitNote: p.textFitNote, textFitMore: p.textFitMore };
         if (rollback) {
           rolledBack = true;
           rollbackFailures = Array.isArray(p.deleteFailures)
@@ -798,6 +801,7 @@ export function createQuickjsEngine(deps = {}) {
       opsSucceeded: ledger.opsSucceeded,
       createdShapeIds: created,
       undo: { grouped, rolledBack },
+      ...fit,
       durationMs: Math.max(0, now() - t0),
       loadMs,
     };

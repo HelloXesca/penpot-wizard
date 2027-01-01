@@ -1,6 +1,19 @@
 // Containers and text content boxes (SRS-15 FR-2.1, FR-2.2). Pure.
 import { boxOf, containsBox, union } from './shared';
 
+/**
+ * SRS-17 FR-7.1: the box of the lines of a text. Its bounds are as tall as the letters (about 1.3 x the size), which
+ * can be more or less than a line. So: one line, and one more for each line height the bounds have beyond the letters;
+ * that many lines, never more than the bounds, and centred on them. Without size or line height, the bounds.
+ */
+export function linesBox(tb, fontSize, lineHeight) {
+  const size = Number(fontSize);
+  const line = size * Number(lineHeight);
+  const count = 1 + Math.max(0, Math.round((tb.height - 1.3 * size) / line));
+  const height = line > 0 ? Math.min(tb.height, count * line) : tb.height;
+  return { x: tb.x, y: tb.y + (tb.height - height) / 2, width: tb.width, height };
+}
+
 /** FR-2.2: the interval the glyphs of a text cover, per axis. */
 export function textContentBox(node) {
   const tb = node.textBounds;
