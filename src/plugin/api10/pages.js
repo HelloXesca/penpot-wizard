@@ -1,4 +1,5 @@
 // SRS-10 FR-2: pages. Quint: inv_pagesSound (delete-page refuses the last page), G_PAGE_CHECK.
+import { openPage } from './pageWatch';
 import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { brief, capList, errorText, fail, notApplied, ok, pageById, pagesOf, pp } from './common';
 import { curateShapeOutput } from '../utils';
@@ -47,7 +48,7 @@ export async function handleCreatePage(payload) {
   const page = pp().createPage();
   if (!page) return fail('Penpot did not create the page.');
   if (name) page.name = name;
-  if (open) await pp().openPage(page);
+  if (open) await openPage(page);
   const after = pageById(page.id);
   // a failure after the page was opened says so (SRS-37 FR-7.1)
   const left = open && pp().currentPage?.id === page.id ? { openedPage: { id: page.id, name } } : {};
@@ -76,7 +77,7 @@ export async function handleDeletePage(payload) {
   let opened = null;
   if (pp().currentPage?.id === pageId) {
     const neighbour = pages[index + 1] ?? pages[index - 1];
-    await pp().openPage(neighbour);
+    await openPage(neighbour);
     opened = { id: neighbour.id, name: neighbour.name };
   }
   const name = page.name;
@@ -95,7 +96,7 @@ export async function handleOpenPage(payload) {
   const { pageId } = payload ?? {};
   const page = pageById(pageId);
   if (!page) return fail(`Page ${pageId} not found. Use get-pages to list pages.`);
-  await pp().openPage(page);
+  await openPage(page);
   if (pp().currentPage?.id !== pageId) return notApplied(`opening page "${page.name}"`);
   return ok(`Page "${page.name}" is open.`, { pageId, name: page.name, boards: topBoards(page) });
 }

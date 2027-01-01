@@ -14,6 +14,7 @@
 // comments or strings.
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
+import { watchPages, removeOwn } from '../api10/pageWatch';
 
 const DEFAULT_WATCHDOG_MS = 90000;
 
@@ -46,6 +47,7 @@ function closeSession(runId) {
   if (!s) return false;
   sessions.delete(runId);
   cancel(s.timer);
+  s.watch.stop();
   leaveOuterUndo();
   try {
     deps.getPenpot().history.undoBlockFinish(s.blockId);
@@ -69,7 +71,7 @@ export function beginSession({ runId, watchdogMs } = {}) {
     return { undoGrouped: false };
   }
   const ms = Number.isFinite(watchdogMs) && watchdogMs > 0 ? watchdogMs : DEFAULT_WATCHDOG_MS;
-  const session = { blockId, timer: null };
+  const session = { blockId, timer: null, watch: watchPages(deps.getPenpot()) };
   session.timer = schedule(() => {
     // orphaned block (the UI died or never sent SCRIPT_END): close it, once
     if (sessions.get(runId) === session) closeSession(runId);
@@ -79,22 +81,22 @@ export function beginSession({ runId, watchdogMs } = {}) {
   return { undoGrouped: true };
 }
 
-function deleteShapes(ids) {
+// SRS-3 FR-5.4, as in the plugin engine. Without the session's page lists (the watchdog closed
+// it) only the ids to delete count as the script's own.
+function deleteShapes(ids, watch) {
   const deleted = [];
   const deleteFailures = [];
-  const penpot = deps.getPenpot();
   const list = Array.isArray(ids) ? [...ids].reverse() : [];
+  if (!list.length) return { deleted, deleteFailures };
+  const own = new Set(list);
+  for (const id of watch?.made(own) ?? []) own.add(id);
+  let why;
+  const remove = removeOwn(deps.getPenpot(), own, (text) => { why = text; }, []);
   for (const id of list) {
+    why = 'shape still exists after remove()';
     try {
-      const page = penpot.currentPage;
-      const shape = page.getShapeById(id);
-      if (!shape) {
-        deleted.push(id); // already gone
-        continue;
-      }
-      shape.remove();
-      if (page.getShapeById(id)) deleteFailures.push({ id, error: 'shape still exists after remove()' });
-      else deleted.push(id);
+      if (remove(id)) deleted.push(id);
+      else deleteFailures.push({ id, error: why });
     } catch (err) {
       deleteFailures.push({ id, error: (err && err.message) || String(err) });
     }
@@ -103,10 +105,10 @@ function deleteShapes(ids) {
 }
 
 export function endSession({ runId, deleteShapeIds } = {}) {
-  const known = sessions.has(runId);
-  const undoGrouped = known ? closeSession(runId) : false;
+  const session = sessions.get(runId);
+  const undoGrouped = session ? closeSession(runId) : false;
   // rollback happens only after the block is closed
-  const { deleted, deleteFailures } = deleteShapes(deleteShapeIds);
+  const { deleted, deleteFailures } = deleteShapes(deleteShapeIds, session?.watch);
   return { deleted, deleteFailures, undoGrouped };
 }
 

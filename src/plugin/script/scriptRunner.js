@@ -37,7 +37,7 @@
 //     logs: string[],       '[level] text', capped by maxLogLines/maxLogBytes, runner notes last
 //     ops, opsSucceeded, iterations,
 //     createdShapeIds,      ledger IDs (intercepted creates + facade) then untrackedShapeIds
-//     untrackedShapeIds,    findShapes before/after diff minus the ledger (reported, never rolled back)
+//     untrackedShapeIds,    new layers on the pages the run opened, minus the ledger (reported, never rolled back)
 //     undo: { grouped, rolledBack, rollbackFailures?, ungrouped? },
 //     saved: true | false | 'timeout' | 'unsupported',
 //     durationMs }
@@ -69,9 +69,10 @@
 //     the script moved pre-existing shapes into) is NOT deleted, because deleting it would
 //     delete those shapes. A group is ungrouped instead when penpot.ungroup exists (listed in
 //     undo.ungrouped); anything else is kept and reported in rollbackFailures with a log note.
-//     "Created" = ledger IDs plus the findShapes diff.
+//     "Created" = ledger IDs plus the new layers of each page as listed when opened (pageWatch.js).
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
+import { watchPages, removeOwn } from '../api10/pageWatch';
 import { noteScriptWrite, noteScriptCreated } from '../api10/touched';
 import { createGuard } from './guard';
 import { createGuardedPenpot, createLedger, revokeGuardedPenpot, unwrapGuarded } from './guardedPenpot';
@@ -420,52 +421,6 @@ function componentIds(penpot) {
   }
 }
 
-function snapshotIds(penpot) {
-  try {
-    const page = penpot.currentPage;
-    if (!page || typeof page.findShapes !== 'function') return null;
-    const ids = new Set();
-    for (const shape of page.findShapes()) {
-      try {
-        if (shape && typeof shape.id === 'string') ids.add(shape.id);
-      } catch {
-        // skip
-      }
-    }
-    return ids;
-  } catch {
-    return null;
-  }
-}
-
-function findForeignDescendant(shape, createdSet) {
-  const queue = [];
-  const push = (s) => {
-    let kids;
-    try {
-      kids = s.children;
-    } catch {
-      kids = null;
-    }
-    if (kids && typeof kids.length === 'number') for (const k of kids) queue.push(k);
-  };
-  push(shape);
-  let visited = 0;
-  while (queue.length && visited < 10000) {
-    const s = queue.shift();
-    visited += 1;
-    let id;
-    try {
-      id = s.id;
-    } catch {
-      id = undefined;
-    }
-    if (typeof id === 'string' && !createdSet.has(id)) return id;
-    push(s);
-  }
-  return null;
-}
-
 // ---------------------------------------------------------------------------
 // runner
 
@@ -597,6 +552,7 @@ export function createScriptRunner(deps = {}) {
     const ungrouped = [];
     let untracked = [];
     let componentsBefore = null;
+    let watch;
     let wroteRaw = false; // a property set or a method that changes something, on the raw penpot
     let saved = 'unsupported';
 
@@ -613,7 +569,7 @@ export function createScriptRunner(deps = {}) {
       if (p.pageId && penpot.currentPage?.id !== p.pageId) throw makeError('Aborted', 'PW_PAGE: The user opened another page.', 'PW_ABORTED');
 
       // 2. snapshot for the side-effect diff
-      const before = snapshotIds(penpot);
+      watch = watchPages(penpot); // every page the run opens
       componentsBefore = componentIds(penpot);
 
       // 3. flags on the REAL penpot (scripts cannot touch flags: denied in the proxy)
@@ -722,35 +678,12 @@ export function createScriptRunner(deps = {}) {
       }
 
       // 5. side-effect diff (reporting only)
-      const after = before ? snapshotIds(penpot) : null;
-      if (before && after) {
-        for (const id of after) if (!before.has(id) && !ledger.has(id)) untracked.push(id);
-      }
+      untracked.push(...(watch?.made(ledger) ?? []));
 
       // 6. rollback: failed runs with onError 'rollback' only, after the undo block is closed
       if (failed && onError === 'rollback') {
         const createdSet = new Set([...ledger.ids(), ...untracked]);
-        const rb = ledger.rollback((id) => {
-          const page = penpot.currentPage;
-          const shape = page.getShapeById(id);
-          if (!shape) return true; // already gone
-          const foreign = findForeignDescendant(shape, createdSet);
-          if (foreign) {
-            if (shape.type === 'group' && typeof penpot.ungroup === 'function') {
-              penpot.ungroup(shape);
-              const gone = !page.getShapeById(id);
-              if (gone) {
-                ungrouped.push(id);
-                logs.note('pw', 'rollback ungrouped ' + id + ' instead of deleting it (it contains ' + foreign + ', which the script did not create)');
-              }
-              return gone;
-            }
-            logs.note('pw', 'rollback kept ' + id + ': it contains ' + foreign + ', which the script did not create');
-            return false;
-          }
-          shape.remove();
-          return !page.getShapeById(id);
-        });
+        const rb = ledger.rollback(removeOwn(penpot, createdSet, (text) => logs.note('pw', text), ungrouped));
         rolledBack = true;
         rollbackFailures = rb.rollbackFailures;
       }
@@ -761,6 +694,7 @@ export function createScriptRunner(deps = {}) {
         error = err;
       }
     } finally {
+      watch?.stop();
       if (savedFlags) {
         try {
           penpot.flags.throwValidationErrors = savedFlags.throwValidationErrors;

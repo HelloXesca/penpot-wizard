@@ -780,6 +780,8 @@ export function createQuickjsEngine(deps = {}) {
         if (p.undoGrouped === false) grouped = false;
         if (rollback) {
           rolledBack = true;
+          // a rollback that keeps something says what and why
+          for (const f of p.deleteFailures ?? []) if (f?.error) logs.note('pw', `${f.id}: ${f.error}`);
           rollbackFailures = Array.isArray(p.deleteFailures)
             ? p.deleteFailures.map((f) => (isObj(f) ? String(f.id) : String(f)))
             : [];

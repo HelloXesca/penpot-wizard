@@ -1,4 +1,5 @@
 // SRS-10 FR-11.2 to FR-11.4: focus shapes, viewport, active users.
+import { openPage } from './pageWatch';
 import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { fail, findShapeAnywhere, notApplied, ok, pp } from './common';
 
@@ -14,7 +15,7 @@ export async function handleFocusShapes(payload) {
   const target = found[0][1].page;
   let openedPage = null;
   if (pp().currentPage?.id !== target.id) {
-    await pp().openPage(target);
+    await openPage(target);
     if (pp().currentPage?.id !== target.id) return notApplied(`opening page "${target.name}"`);
     openedPage = { id: target.id, name: target.name };
   }

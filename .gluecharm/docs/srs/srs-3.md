@@ -173,6 +173,7 @@ Operational learnings: the installed "Penpot Wizard" on the test account loaded 
 - **FR-5.1** One script execution SHALL map to **one undo step** in Penpot, using `penpot.history.undoBlockBegin()` / `undoBlockFinish()` (present in plugin-types 1.7.0).
 - **FR-5.2** The undo block SHALL be closed also on error/abort.
 - **FR-5.3** (rollback is NOT possible via the plugin API; it means deleting shapes from the ledger of created IDs) On failure, the system SHALL support an optional **rollback** mode (undo the partial block) selectable per call (`onError: 'keep' | 'rollback'`, default `keep` with a clear report). *Feasibility of programmatic undo through the plugin API is to be confirmed; if unavailable, rollback SHALL be done by deleting shapes created in the script (the host tracks created IDs).*
+- **FR-5.4** A rollback SHALL delete only what the run made, on whatever page the run was. A layer that cannot be told to be the run's own is the user's: it SHALL NOT be deleted, nor reported as created, and a rollback that keeps a shape SHALL name it (in `rollbackFailures` and the log). Both engines.
 
 ### FR-6: Performance
 - **FR-6.1** A typical "create 50 shapes" task SHALL complete in a single agent step and SHALL be measurably faster than the one-call-per-shape baseline (target defined in AC-2).
@@ -291,6 +292,7 @@ Mutant results (guard removed, invariant that must break, observed). The unmodif
 | `G_DENY` (blocked member callable) | `denyListHolds` | violation |
 | `G_REVOKE` (proxy not revoked at run end) | `proxyRevoked` | violation |
 | `G_REPORT` (rollback failures not reported) | `rollbackSound` | violation |
+| `G_LIST` (an opened page is not listed before the run draws there, FR-5.4) | `userLayerKept` | violation |
 
 Orchestration mutants (the unmodified model passes every invariant individually, 5000 traces, 25 steps). Simulation is random: `G_SECOND` was caught in 3 of 4 runs of 5000 traces and in the 50000-trace run; `quint verify --max-steps=9` finds it deterministically (counterexample at state 7). The other mutants were caught in the 5000-trace run.
 
@@ -319,7 +321,7 @@ Orchestration mutants (the unmodified model passes every invariant individually,
 **Covered requirements:**
 
 - Lifecycle model: FR-1.4 (failure reports completed operations), FR-4.2 (call cap), FR-4.3 and FR-4.5 (timeout and cancel end the script), FR-5.1 and FR-5.2 (one undo block per script, closed on every exit path), FR-7.3 (clean fallback to classic mode), C-5 (created-ID ledger matches created shapes).
-- Hardening model: FR-4.7 (private references are kept before dangerous globals are deleted; no script starts until hardening is complete), FR-4.9 and FR-4.14 (sticky checker: once tripped or ended nothing executes, including catch-and-continue; sync-time cap; a late timer/callback after the run ends is rejected and creates no shape outside an undo block), FR-4.13 (blocked members never execute; proxy revoked when the run ends), FR-5.1 and FR-5.2 (undo block open exactly while running), FR-5.3 (after a rollback, the shapes that remain equal the reported `rollbackFailures`; zero failures means no ledger shape remains; rollback only after a failed run).
+- Hardening model: FR-4.7 (private references are kept before dangerous globals are deleted; no script starts until hardening is complete), FR-4.9 and FR-4.14 (sticky checker: once tripped or ended nothing executes, including catch-and-continue; sync-time cap; a late timer/callback after the run ends is rejected and creates no shape outside an undo block), FR-4.13 (blocked members never execute; proxy revoked when the run ends), FR-5.1 and FR-5.2 (undo block open exactly while running), FR-5.3 (after a rollback, the shapes that remain equal the reported `rollbackFailures`; zero failures means no ledger shape remains; rollback only after a failed run), FR-5.4 (`userLayerKept`: a run that opens a second page and moves a layer of the user into its own shape never loses it; mutant `G_LIST`, an opened page that is not listed).
 - Acceptance criteria at the logic level: AC-5, AC-6, AC-8, AC-9, AC-11, AC-12, AC-13, AC-15.
 - Orchestration model: FR-1.3 (one run at a time, queue, Busy only after the wait, mutex released on every end), FR-6.1 and FR-7.3 (engine selection matrix, no engine without an ok probe, explicit preference never falls back, fallback and availability recorded in the status store), FR-5.1, FR-5.2 and FR-5.3 for engine A (every SCRIPT_BEGIN has exactly one finish, never two open blocks, watchdog and second begin close an orphan once, rollback after the block is closed and newest first, only after a failed run with `onError=rollback`), at most one SCRIPT_ABORT per run (plugin engine only), at the logic level AC-5, AC-6, AC-8, AC-9.
 
@@ -429,3 +431,9 @@ Small fixes taken from the process and agent analyses of the gallery runs (artif
 - **Bounds:** 5000 random traces of 30 steps, and exhaustive symbolic check to 12 steps. A bounded check is evidence, not proof.
 - **Simplifications / not covered:** delays are abstract (the 5/15/30 s schedule is covered by the vitest fake-timer tests only); plugin readiness flips nondeterministically; the model assumes the engine stays available once it is (agentsStore probes only while unavailable); liveness ("eventually available if the plugin stays ready") is not checked as a temporal property, only reachability through the witness.
 
+### 16.11 A script that opens another page (2027-01-01, part 6.31)
+
+- **Fault (2 of 2 in Penpot):** the run listed the layers of the open page only. After `create-variant-set` opened another page, every layer there counted as made by the script, so a rollback deleted a board together with a layer of the user that the script had moved into it, and reported nothing.
+- **FR-5.4 added.** Each page a run opens is listed as it is opened (`api10/pageWatch.js`). A page the user opens by hand is not listed, so nothing on it counts as new. The QuickJS engine now uses the same rule (it deleted its ledger shapes with whatever they held).
+- **Limit:** Penpot ignores a removal on a page that is not open (SRS-10 S-2). Such a shape is now reported as kept; before, it was counted as gone.
+- **Tests:** `src/plugin/script/__tests__/pageWatch.test.js`. Model: `srs3_hardening.qnt`, `userLayerKept`. Not covered by the model: how `pageWatch.js` lists pages, the QuickJS path, more than two pages (unit tests only). Not re-tried in real Penpot.
