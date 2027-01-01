@@ -62,7 +62,8 @@ const LINT_TOPIC = {
   'B-9': 'consistency', 'B-11': 'consistency', 'Q-8': 'consistency',
   'Q-6': 'finish', 'Q-7': 'finish', 'Q-10': 'finish', 'Q-11': 'finish',
   'R-1': 'reuse', 'R-2': 'reuse', 'R-3': 'reuse', 'R-4': 'reuse', 'R-5': 'reuse', 'R-6': 'reuse',
-  'H-1': 'design-system', 'H-3': 'design-system', 'H-4': 'design-system', 'H-6': 'design-system', 'H-8': 'design-system', 'H-10': 'design-system',
+  'H-1': 'design-system', 'H-2': 'design-system', 'H-3': 'design-system', 'H-4': 'design-system', 'H-5': 'design-system',
+  'H-6': 'design-system', 'H-7': 'design-system', 'H-8': 'design-system', 'H-9': 'design-system', 'H-10': 'design-system',
 };
 
 // Names from Appendix A. Summaries: draft copy, to be reviewed by the product owner (SRS-20 P1).
@@ -130,7 +131,7 @@ function buildOpinion() {
 const lint = buildLint();
 const opinion = buildOpinion();
 
-/** FR-1.2, SRS-24 FR-9.9, SRS-28, SRS-26: 53 rules, 34 Lint, eight topics, in table order (topic, lint before opinion). */
+/** FR-1.2, SRS-24 FR-9.9, SRS-28, SRS-26: 59 rules, 40 Lint, eight topics, in table order (topic, lint before opinion). */
 export const GUARDRAIL_RULES = deepFreeze(
   TOPICS.flatMap((t) => [...lint.filter((r) => r.topic === t.id), ...opinion.filter((r) => r.topic === t.id)]),
 );

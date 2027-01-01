@@ -3,14 +3,14 @@ import { describe, it, expect } from 'vitest'
 import { runHealth } from '../rules.js'
 import { areaText, buildReport, fixOrder, headlineText, reportForAgent, unreadAreas, FIX_FIRST } from '../report.js'
 import { groupFindings, groupView } from '../../findingGroups.js'
-import { comp, colour, token, set, theme, ds, plainFive } from './healthFixtures.js'
+import { comp, colour, style, token, set, theme, ds, plainFive, PAGES } from './healthFixtures.js'
 import { OUTSIDE_HOME } from '../../../assets/healthTexts.js'
 import { setRelocationBuilt } from '../../relocationSwitch.js'
 
 // SRS-25 §9.4: built and switched off; on for these tests
 setRelocationBuilt(true)
 
-const FULL = { names: true, tokens: true, extras: true, errors: true, places: { done: 5, total: 5, layers: 40, capped: false }, changed: false }
+const FULL = { names: true, tokens: true, extras: true, errors: true, uses: true, places: { done: 5, total: 5, layers: 40, capped: false }, changed: false }
 
 function report(input, { read, ignored, stopped } = {}) {
   const data = ds(input)
@@ -32,7 +32,7 @@ describe('SRS-25 AC-8 coverage', () => {
   it('AC-8: an area that was not read in full is never healthy, with or without findings', () => {
     for (const input of [messy(), {}]) {
       const r = report(input, { read: { names: 'failed', tokens: 'failed' } })
-      expect(partialIds(r)).toEqual(['place', 'names', 'duplicates', 'tokens', 'contrast', 'integrity'])
+      expect(partialIds(r)).toEqual(['place', 'names', 'duplicates', 'variants', 'tokens', 'use', 'contrast', 'documentation', 'integrity'])
       expect(r.areas.filter((a) => a.state === 'healthy')).toEqual([])
     }
   })
@@ -40,15 +40,15 @@ describe('SRS-25 AC-8 coverage', () => {
   it('AC-8: stopped, the layer limit, a change half way and a dirty index each make their areas partial with their reason', () => {
     const places = { done: 1200, total: 2000, layers: 20000, capped: false }
     let r = report(messy(), { stopped: true, read: { places, errors: 'stopped' } })
-    expect(partialIds(r)).toEqual(['place', 'integrity'])
+    expect(partialIds(r)).toEqual(['place', 'documentation', 'integrity'])
     expect(area(r, 'place').why).toBe('1,200 of 2,000 components were read')
     expect(area(r, 'integrity').why).toBe('stopped')
     r = report(messy(), { read: { places: { ...places, capped: true } } })
     expect(area(r, 'place').why).toBe('the limit of 20,000 layers was reached')
     r = report(messy(), { read: { changed: 'places' } })
-    expect(partialIds(r)).toEqual(['place', 'integrity'])
+    expect(partialIds(r)).toEqual(['place', 'use', 'documentation', 'integrity'])
     expect(area(r, 'integrity').why).toBe('the design changed during the check')
-    expect(partialIds(report(messy(), { read: { changed: 'all' } }))).toHaveLength(6)
+    expect(partialIds(report(messy(), { read: { changed: 'all' } }))).toHaveLength(9)
     r = report(messy(), { read: { names: 'indexing' } })
     expect(area(r, 'names').why).toBe('still being indexed')
     expect(area(report(messy(), { read: { names: 'stale' } }), 'duplicates').why).toBe('may be out of date')
@@ -65,7 +65,7 @@ describe('SRS-25 AC-8 coverage', () => {
     expect(r.headline).toBe('complete')
     expect(headlineText(r)).toBe('Complete')
     const partial = report(messy(), { read: { changed: 'places' } })
-    expect(headlineText(partial)).toBe('Partial. Not read in full: Place, File integrity.')
+    expect(headlineText(partial)).toBe('Partial. Not read in full: Place, Use, Documentation, File integrity.')
   })
 })
 
@@ -86,7 +86,7 @@ describe('SRS-25 AC-10 words and empty files', () => {
     const r = report(input, { ignored: { [f.key]: { reason: 'not-a-problem' } } })
     expect(area(r, 'names')).toMatchObject({ state: 'healthy', ignored: 1 })
     expect(r.ignored[0]).toMatchObject({ key: f.key, ignoredReason: 'not-a-problem' })
-    expect(r.findings).toEqual([])
+    expect(r.findings.map((x) => x.rule)).toEqual(['H-9'])
   })
 
   it('AC-10 (FR-4.1): no assets at all, and a file that only uses a library', () => {
@@ -162,15 +162,15 @@ describe('SRS-25 FR-4.9 the text for the agent', () => {
   it('AC-8: a partial report says what is missing first', () => {
     const r = report(messy(), { read: { changed: 'places' } })
     const lines = reportForAgent(r, { old: true }).split('\n')
-    expect(lines[0]).toBe('Design system check: Partial. Not read in full: Place (the design changed during the check), File integrity (the design changed during the check). It may be out of date.')
+    expect(lines[0]).toBe('Design system check: Partial. Not read in full: Place (the design changed during the check), Use (the design changed during the check), Documentation (the design changed during the check), File integrity (the design changed during the check). It may be out of date.')
     expect(lines[1]).toBe("Home: board COMPONENTS on page Design system (this file's own structure).")
-    expect(lines.slice(2, 8)).toEqual(r.areas.map(areaText))
+    expect(lines.slice(2, 11)).toEqual(r.areas.map(areaText))
   })
 
   it('AC-10: at most 40 findings and the number left out', () => {
     const strays = Array.from({ length: 57 }, (_, i) => comp(`s${i}`, `Card / S${String(i).padStart(2, '0')}`, { top: 'screen' }))
     const text = reportForAgent(report({ components: strays }, { read: { places: { done: 57, total: 57 } } }))
-    expect(text).toContain('Findings, in the order to fix them (40 of 57; 17 left out):')
+    expect(text).toContain('Findings, in the order to fix them (40 of 58; 18 left out):')
     expect(text.split('\n').filter((l) => l.startsWith('- ['))).toHaveLength(40)
   })
 
@@ -189,7 +189,8 @@ describe('SRS-25 FR-4.9 the text for the agent', () => {
   })
 
   it('AC-10: no findings', () => {
-    expect(reportForAgent(report({ components: plainFive() }))).toContain('\nNo findings.')
+    const pages = [{ ...PAGES[0], boards: [...PAGES[0].boards, { id: 'doc', name: 'Documentation' }] }, PAGES[1]]
+    expect(reportForAgent(report({ components: plainFive(), pages }))).toContain('\nNo findings.')
   })
 })
 
@@ -254,5 +255,54 @@ describe('SRS-25 the areas that cannot say what is gone', () => {
     }
     expect(unread(many)).toEqual(['contrast'])
     expect(unread(many.slice(0, 40))).toEqual([])
+  })
+})
+
+describe('SRS-25 FR-4.2 the areas of the later rules', () => {
+  it('FR-4.2, FR-4.6: variants and documentation in their order; nothing to check without components of their kind', () => {
+    const cards = report({})
+    expect(cards.areas.map((a) => a.name)).toEqual(['Place', 'Names', 'Duplicates', 'Variants and states', 'Tokens', 'Use', 'Contrast', 'Documentation', 'File integrity'])
+    expect(area(cards, 'variants').state).toBe('nothing')
+    const r = report({ components: [...plainFive(), comp('a', 'Button / A'), comp('b', 'Button / B'), comp('s', 'Card / S', { top: 'screen' })] })
+    expect(area(r, 'variants')).toMatchObject({ state: 'needs-work', hints: 1 })
+    expect(area(r, 'documentation')).toMatchObject({ state: 'needs-work', hints: 3 })
+    const order = fixOrder(r.findings).map((f) => f.rule)
+    expect(order.indexOf('H-5')).toBeLessThan(order.indexOf('H-1'))
+    expect(order.indexOf('H-1')).toBeLessThan(order.indexOf('H-9'))
+  })
+
+  it('FR-4.3: tokens that were not read make Place partial, for the sets of H-2', () => {
+    const r = report({}, { read: { tokens: 'failed' } })
+    expect(area(r, 'place')).toMatchObject({ state: 'partial', why: 'could not be read' })
+    expect(area(r, 'documentation').state).toBe('needs-work')
+  })
+})
+
+describe('SRS-25 FR-4.3, FR-4.5 the area Use', () => {
+  const uses = { components: [], colours: [], tokens: [] }
+
+  it('AC-8: a page that was not read, the layer limit, a stop and a mixed text make Use partial, never healthy', () => {
+    const why = (value) => area(report({ uses }, { read: { uses: value } }), 'use')
+    expect(why({ missed: 3, of: 12 })).toMatchObject({ state: 'partial', why: '3 of 12 pages were not read' })
+    expect(why('layers').why).toBe('the limit of 20,000 layers was reached')
+    expect(why('stopped').why).toBe('stopped')
+    expect(why(undefined).state).toBe('partial')
+    const colours = [colour('k', 'Spare')]
+    expect(area(report({ uses, colours, mixedTexts: 4 }), 'use')).toMatchObject({ state: 'partial', why: '4 texts with mixed colours were not read' })
+    // no library colour is left without a use: the mixed texts can change nothing
+    expect(area(report({ uses, mixedTexts: 4 }), 'use').state).toBe('needs-work')
+    expect(area(report({ uses: { ...uses, colours: ['k'] }, colours, mixedTexts: 4 }), 'use').state).toBe('needs-work')
+    expect(area(report({ uses }), 'use')).toMatchObject({ state: 'needs-work', hints: 5 })
+  })
+
+  it('FR-4.4: a change after the places makes Use partial too', () => {
+    expect(area(report({ uses }, { read: { changed: 'places' } }), 'use').why).toBe('the design changed during the check')
+  })
+})
+
+describe('SRS-25 AC-8 text styles and Use', () => {
+  it('a file with text styles only has nothing to check in Use: which layers use one cannot be read', () => {
+    const r = report({ components: [], typographies: [style('t', 'Text / Body')], uses: { components: [], colours: [], tokens: [] } })
+    expect(area(r, 'use').state).toBe('nothing')
   })
 })

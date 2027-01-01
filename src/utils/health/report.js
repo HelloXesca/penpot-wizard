@@ -8,19 +8,23 @@ import { ruleName } from '../beautyRulesInfo';
 import { cleanLine, subjectPart } from '../beautySuggestions';
 import { safeName } from '../selectionContext';
 import { groupId } from '../findingGroups';
-import { homeText, mixedFile } from '../dsHome';
+import { familyOf, homeText, mixedFile } from '../dsHome';
 import { relocationBuilt } from '../relocationSwitch';
-import { fewUnits } from './rules';
+import { fewUnits, isInteractive } from './rules';
 import { viewedSets } from './tokenResolver';
 
 export { areaText, headlineText };
 
 export const AREAS = Object.freeze([
-  { id: 'place', rules: ['H-1'], reads: ['names', 'places'], items: 'components', few: true },
+  // H-2 reads the tokens for W-5
+  { id: 'place', rules: ['H-1', 'H-2'], reads: ['names', 'places', 'tokens'], items: 'components', few: true },
   { id: 'names', rules: ['H-3'], reads: ['names', 'extras'], items: 'components', few: true },
   { id: 'duplicates', rules: ['H-4'], reads: ['names', 'extras'], items: 'assets', few: true },
+  { id: 'variants', rules: ['H-5'], reads: ['names', 'extras'], items: 'variants', few: true },
   { id: 'tokens', rules: ['H-6'], reads: ['tokens'], items: 'tokens' },
+  { id: 'use', rules: ['H-7'], reads: ['names', 'tokens', 'uses'], items: 'used', few: true },
   { id: 'contrast', rules: ['H-8'], reads: ['tokens'], items: 'pairs', few: true },
+  { id: 'documentation', rules: ['H-9'], reads: ['names', 'places'], items: 'components', few: true },
   { id: 'integrity', rules: ['H-10'], reads: ['names', 'errors', 'places'], items: 'integrity' },
 ].map((a) => Object.freeze({ ...a, name: AREA_NAMES[a.id] })));
 
@@ -29,6 +33,7 @@ const INDEX_WORDS = { indexing: WORDS.indexing, stale: WORDS.stale };
 /** Why a source was not read in full, or null. A source is `true`, or a reason of REASONS or of SRS-23. */
 function whySource(source, read) {
   if (source === 'places') {
+    if (read.places.other) return REASONS.otherFile;
     const { done, total, capped, failed, stopped } = read.places;
     if (failed) return REASONS.failed;
     if (capped) return REASONS.layers;
@@ -36,11 +41,13 @@ function whySource(source, read) {
     return stopped ? REASONS.stopped : null;
   }
   const value = read[source];
+  if (value?.missed) return REASONS.pages(value.missed, value.of);
   return value === true ? null : INDEX_WORDS[value] ?? REASONS[value ?? 'stopped'];
 }
 
 // `changed`: 'places' when the cheap reads were made again but the places were not, 'all' after a second change
-const isChanged = (area, changed) => changed === 'all' || (changed === 'places' && area.reads.includes('places'));
+// the uses are read with the places, once
+const isChanged = (area, changed) => changed === 'all' || (changed === 'places' && area.reads.some((s) => s === 'places' || s === 'uses'));
 
 function why(area, ds, read) {
   if (isChanged(area, read.changed)) return REASONS.changed;
@@ -48,6 +55,9 @@ function why(area, ds, read) {
   if (own) return own;
   const { formula, contrastUnknown, contrastCut } = ds.coverage;
   if ((area.id === 'tokens' || area.id === 'contrast') && formula) return REASONS.formula(formula);
+  // a text with mixed colours matters only while a library colour has no use yet
+  const used = new Set(ds.uses?.colours);
+  if (area.id === 'use' && ds.mixedTexts && ds.colours.some((c) => !used.has(c.id))) return REASONS.mixedTexts(ds.mixedTexts);
   if (area.id !== 'contrast') return null;
   if (contrastCut) return REASONS.pairs;
   return contrastUnknown ? REASONS.unmeasured(contrastUnknown) : null;
@@ -80,16 +90,19 @@ function hasItems(area, ds) {
     case 'assets': return assetCount(ds) > 0;
     case 'tokens': return viewedCount(ds) > 0;
     case 'pairs': return ds.coverage.pairs > 0;
+    // which layers use a text style cannot be read, so text styles are not judged
+    case 'used': return ds.components.length + ds.colours.length > 0 || viewedCount(ds) > 0;
+    case 'variants': return ds.components.some((c) => c.set || isInteractive(familyOf(c.path, c.name)));
     default: return ds.components.length > 0 || ds.errors.length > 0;
   }
 }
 
 const labelOf = (s) => (s.path ? `${s.path} / ${s.name}` : s.name);
-const RANK = { 'H-6': 0, 'H-10': 0, 'H-8': 1, 'H-1': 2, 'H-3': 3, 'H-4': 3 };
+const RANK = { 'H-6': 0, 'H-10': 0, 'H-8': 1, 'H-5': 1, 'H-7': 3, 'H-1': 2, 'H-2': 2, 'H-3': 3, 'H-4': 3, 'H-9': 3 };
 const LEVEL_RANK = { warning: 0, hint: 1 };
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** FR-4.6: broken, then contrast, then place, then the rest; Warnings first; then the name (D-5.2-11). */
+/** FR-4.6: broken, then contrast and states, then place, then the rest; Warnings first; then the name (D-5.2-11). */
 export const fixOrder = (findings) => [...findings].sort((a, b) => RANK[a.rule] - RANK[b.rule]
   || LEVEL_RANK[a.level] - LEVEL_RANK[b.level]
   || compare(labelOf(a.subject), labelOf(b.subject))
@@ -137,7 +150,7 @@ export function buildReport({ ds, findings, ignored = {}, read, stopped = false 
   const bare = assetCount(ds) === 0 && tokenCount(ds.sets) === 0 && sources.names === true && sources.tokens === true;
   // FR-5.13: a component board that was not read would pass for a screen
   const { done, total, capped } = sources.places;
-  const allPlaces = done === total && !capped && !stopped;
+  const allPlaces = done === total && !capped && !stopped && !sources.places.other;
   return {
     mixed: relocationBuilt() && allPlaces && mixedFile(ds.home, ds.pages, ds.tops, ds.units),
     headline: missing.length ? 'partial' : 'complete',
@@ -148,7 +161,10 @@ export function buildReport({ ds, findings, ignored = {}, read, stopped = false 
     fixFirst: ordered.slice(0, FIX_FIRST).flat(),
     rest: AREAS.map((a) => ({ id: a.id, name: a.name, findings: rest.filter((f) => a.rules.includes(f.rule)) })).filter((a) => a.findings.length),
     empty: bare ? (ds.connected.length ? 'library-only' : 'no-system') : null,
-    libraries: { used: ds.connected, notConnected: (read.notConnected ?? []).map(cleanLine) },
+    libraries: {
+      used: ds.connected, notConnected: (read.notConnected ?? []).map(cleanLine),
+      checkable: ds.libraryIds.map((id, i) => ({ id, name: ds.connected[i] })),
+    },
     home: ds.homeKnown ? homeText(ds.home) : HOME_UNKNOWN,
   };
 }

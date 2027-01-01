@@ -8,8 +8,9 @@
 // fixStore, fix handlers and replaceKind on three drawn parts and a component of this file and of a connected library.
 // One difference from the model: it says a fix that changed nothing adds no undo step; the code leaves one empty step
 // when it placed an instance and removed it again (U-8).
-// Not followed: no_fix_in_move (SRS-25; only its hook is tested, in fixHandlers.test.js). The lossy fix and the asset fix
-// of the first walk are kinds registered by this test.
+// Not followed: no_fix_in_move (SRS-25; only its hook is tested, in fixHandlers.test.js). The lossy fix of the first walk
+// is a kind registered by this test. Its asset fix is the real `rename-asset` of SRS-25 (FR-6.3) on two colours of the
+// fake file, with the user renaming them between the check and the click.
 import '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect, afterAll } from 'vitest'
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
@@ -48,11 +49,10 @@ const rngOf = (seed) => {
 
 // ---------------------------------------------------------------- the test kinds
 const link = FIX_KINDS['link-colour']
-const assetValues = new Map()
+const rename = FIX_KINDS['rename-asset']
 let failing = new Set()
 
 registerKindTexts('test-lossy', { ...KIND_TEXTS['link-colour'], preview: () => ({ changes: 'Replace', stays: 'Place', lost: 'The name' }) })
-registerKindTexts('test-asset', { ...KIND_TEXTS['link-colour'], args: () => ({}) })
 const kinds = {
   'link-colour': { ...link, write: (t, ...rest) => { if (!failing.has(t.id)) link.write(t, ...rest) } },
   'test-lossy': {
@@ -72,21 +72,12 @@ const kinds = {
       pp.currentPage.getShapeById(target.id).name = read.name
     },
   },
-  'test-asset': {
-    target: 'asset',
-    check: () => ({ args: {} }),
-    read: (t) => assetValues.get(t.id),
-    same: () => true,
-    write: (t) => assetValues.set(t.id, 'fixed'),
-    wrote: () => true,
-    restore: () => {},
-  },
 }
 for (const [name, kind] of Object.entries(kinds)) registerFixKind(name, kind)
 afterAll(() => {
   registerFixKind('link-colour', link)
   delete FIX_KINDS['test-lossy']
-  delete FIX_KINDS['test-asset']
+  registerFixKind('rename-asset', rename)
   delete globalThis.penpot
 })
 
@@ -99,8 +90,6 @@ async function makeWorld(sabotage) {
   globalThis.penpot = fake.penpot
   resetTurnState()
   failing = new Set()
-  assetValues.clear()
-  assetValues.set('own', 'broken').set('foreign', 'broken')
 
   const local = fake.penpot.library.local
   const red = local.createColor()
@@ -109,6 +98,7 @@ async function makeWorld(sabotage) {
   const localColours = Object.getOwnPropertyDescriptor(local, 'colors').get
   Object.defineProperty(local, 'colors', { configurable: true, get: () => (redGone ? [] : localColours.call(local)) })
 
+  const named = ['ink', 'sky'].map((name) => Object.assign(local.createColor(), { name, path: 'brand', color: '#654321' }))
   const ids = [0, 1, 2].map(() => {
     const r = fake.penpot.createRectangle()
     r.name = 't0'
@@ -154,6 +144,9 @@ async function makeWorld(sabotage) {
 
   const w = {
     fake, ids, assets, setAsset, colourOfAsset, snap, put, history,
+    named,
+    namesSeen: named.map(({ name, path }) => ({ name, path })), // what the last health check read
+    acmeColour,
     blocks: () => blocks,
     index: null, // what the library search knows; null: the plugin reads the libraries
     mode: 'read',
@@ -178,6 +171,8 @@ async function makeWorld(sabotage) {
   // The read-back compares with the expected colour, so it alone would undo a write over another one. The "fresh"
   // sabotage switches it off too, or the walks would only show that the second guard holds.
   registerFixKind('link-colour', sabotage === 'fresh' ? { ...kinds['link-colour'], wrote: () => true } : kinds['link-colour'])
+  // the "unchecked" sabotage writes whatever the asset is called by now
+  registerFixKind('rename-asset', sabotage === 'unchecked' ? { ...rename, same: () => true } : rename)
   store.__resetBeautyLint()
   setOld(settings)
   $streamingMessage.set(null)
@@ -254,7 +249,7 @@ function checkState(w, sabotage) {
   if (shown.some((f) => ignored[f.key])) bad.push('ignored_hidden')
   if (shown.some(inGroup)) bad.push('group_hidden')
   if (found().some((f) => w.atCheck[w.ids.indexOf(f.shapes[0].id)].ref)) bad.push('linked_not_listed')
-  if (assetValues.get('foreign') !== 'broken') bad.push('only_own_assets')
+  if (w.acmeColour.name !== 'Blue') bad.push('only_own_assets')
   return bad
 }
 
@@ -378,12 +373,38 @@ async function walk(seed, sabotage, reached) {
       if (p) return giveFix(p.action, { fromPreview: true })
     },
     async closePreview() { fix.closePreview() },
+    async assetEdit() {
+      const c = pick(w.named)
+      c.name = pick(['ink', 'sky', 'Ink', 'Sky', 'mist'])
+    },
+    async assetCheck() { w.namesSeen = w.named.map(({ name, path }) => ({ name, path })) },
     async assetFix() {
       const own = w.fake.penpot.library.local.id
-      const [id, libraryId] = pick([['own', own], ['foreign', 'acme']])
-      const action = actionFor('test-asset', { targets: [{ type: 'asset', id, libraryId }], asset: { type: 'colour', id, libraryId, name: id }, lossless: true, expects: [[]] })
-      assetValues.set('own', 'broken')
-      await fix.runFix(action)
+      const foreign = rnd(5) === 0
+      const at = foreign ? [0] : pick([[0], [1], [0, 1]])
+      const seen = foreign ? [{ name: 'Blue', path: '' }] : at.map((i) => w.namesSeen[i])
+      const action = actionFor('rename-asset', {
+        targets: at.map((i) => ({ type: 'asset', id: foreign ? 'b' : w.named[i].id, libraryId: foreign ? 'acme' : own })),
+        // a change of case and nothing else
+        expects: seen.map((n) => [{ assetType: 'colour', ...n, field: 'name', to: n.name === n.name.toLowerCase() ? n.name.toUpperCase() : n.name.toLowerCase() }]),
+        lossless: false,
+      })
+      const world = { turn: w.turn !== false }
+      const pre = w.named.map((c) => c.name)
+      const { undoBlockBegin } = w.fake.penpot.history
+      let opened = 0
+      w.fake.penpot.history.undoBlockBegin = function begin() { opened += 1; return undoBlockBegin.call(this) }
+      await fix.runFix(action, { fromPreview: true })
+      w.fake.penpot.history.undoBlockBegin = undoBlockBegin
+      const changed = w.named.map((c, i) => i).filter((i) => w.named[i].name !== pre[i])
+      const bad = []
+      if (changed.some((i) => foreign || !at.includes(i))) bad.push('only_named_changed')
+      if (changed.some((i) => at.includes(i) && pre[i] !== w.namesSeen[i].name)) bad.push('applied_unchanged')
+      if (changed.length && opened !== 1) bad.push('one_undo')
+      if (changed.length && world.turn) bad.push('no_fix_in_turn')
+      if (changed.length) reached.renamed = true
+      else if (!foreign && !world.turn) reached.renameLeft = true
+      return bad
     },
     async undo() {
       if (!w.history.length) return []
@@ -453,11 +474,12 @@ describe('SRS-26 model on the real code', () => {
   it('AC-3, AC-5, AC-10: no walk breaks an invariant of the Quint model', async () => {
     const { reached, broken } = await walks(null)
     expect(broken).toEqual([])
-    expect(reached).toMatchObject({ near: true, partly: true, failed: true, afterTextEdit: true, undone: true, groupHides: true, sentBesideGroup: true, none: true, noneInChecked: true })
+    expect(reached).toMatchObject({ near: true, partly: true, failed: true, afterTextEdit: true, undone: true, groupHides: true, sentBesideGroup: true, none: true, noneInChecked: true, renamed: true, renameLeft: true })
   }, 120000)
 
   it.each([
     ['fresh', ['applied_unchanged']],
+    ['unchecked', ['applied_unchanged']],
     ['raw', ['group_hidden', 'hidden_not_sent']],
     ['all', ['no_ignored_named']],
     ['complete', ['no_false_none']],

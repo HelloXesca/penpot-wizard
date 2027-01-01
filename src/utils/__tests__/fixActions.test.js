@@ -231,3 +231,43 @@ describe('SRS-26 FR-5.2 the preview of a case', () => {
     expect(previewOf(a, { fixed: ['a'] }).changes).toEqual(['Case: none to uppercase'])
   })
 })
+
+describe('SRS-25 FR-6.3 the texts of the asset kinds', () => {
+  const entry = (over) => [{ assetType: 'component', name: 'Primary', path: 'button', field: 'path', to: 'Button', ...over }]
+  const action = (kind, entries) => actionFor(kind, { targets: entries.map((_, i) => ({ type: 'asset', id: `a${i}`, libraryId: 'f' })), expects: entries, lossless: false })
+
+  it('one asset is named by the button, several are counted', () => {
+    const one = action('rename-asset', [entry()])
+    expect(one.label).toBe('Rename to Button / Primary')
+    expect(accessibleName(one)).toBe('Rename to Button / Primary: button / Primary')
+    const all = action('move-asset-folder', [entry({ assetType: 'colour', path: 'Misc', to: 'Acme / Misc' }), entry({ assetType: 'colour', name: 'Red', path: '', to: 'Acme' })])
+    expect([all.label, accessibleName(all)]).toEqual(['Move all 2', 'Move all 2 assets'])
+  })
+
+  it('FR-3.5: the preview says the change, the layers that are renamed and the other files', () => {
+    const rename = previewOf(action('rename-asset', [entry({ variantSet: true })]), { fixed: ['a0'] })
+    expect(rename).toMatchObject({ changes: ['Name: button / Primary to Button / Primary'], lost: 'Nothing is lost', effects: 'Every file that uses this library gets the change.', usable: 1, count: '1 asset' })
+    expect(rename.stays.join(' ')).toMatch(/layer name.*renamed by hand keep theirs.*whole variant set/)
+    const move = previewOf(action('move-asset-folder', [entry({ assetType: 'typography', path: '', to: 'Text' })]), { fixed: [] })
+    expect(move.changes).toEqual(['Folder: none to Text'])
+    expect(move.stays).toEqual(['Ids, values and the layers that use them stay.'])
+    expect(move.blocked).toBe('It changed since the check. Check again.')
+  })
+})
+
+describe('SRS-25 FR-6.3 repairs of the asset texts', () => {
+  const colour = (i) => [{ assetType: 'colour', name: `C${i}`, path: 'Misc', field: 'path', to: 'Acme / Misc' }]
+  const action = (from, n, total) => actionFor('move-asset-folder', {
+    targets: Array.from({ length: n }, (_, i) => ({ type: 'asset', id: `a${from + i}`, libraryId: 'f' })),
+    expects: Array.from({ length: n }, (_, i) => colour(from + i)), lossless: false, ...(total ? { total } : {}),
+  })
+  const finding = (a) => ({ rule: 'H-3', level: 'hint', action: a })
+
+  it('R4: a group counts also the assets that a finding cut off', () => {
+    expect(bulkAction([finding(action(0, 20, 25)), finding(action(100, 1))]).label).toBe('Move the first 20 of 26')
+  })
+
+  it('R5: a refusal of another file never says "undefined"', () => {
+    expect(resultText(action(0, 1), { reason: 'foreign' })).toBe('This belongs to another file. Open that file to change it.')
+  })
+})
