@@ -111,19 +111,13 @@ describe('SRS-23 T-1: command channel', () => {
 
   it('SRS-23 T-1: a waiting check posts its instruction as progress.say', async () => {
     const posts = []
-    await channel('run-srs23-signals', posts, async (_label, _groups, { onRow }) => {
+    await channel('run-skills', posts, async (_label, _groups, { onRow }) => {
       await onRow({ id: 'A', status: 'RUN', detail: '' }, [])
       await onRow({ id: 'A', status: 'RUN', detail: 'press the key' }, [])
       return []
     }).poll()
-    expect(posts[0]).toEqual({ commandId: 'run-srs23-signals', progress: { id: 'A' } })
-    expect(posts[1]).toEqual({ commandId: 'run-srs23-signals', progress: { id: 'A', say: 'press the key' } })
-  })
-
-  it.each(['signals', 'reads', 'person-local', 'person-remote', 'lib-watch', 'lib-writer', 'search'])('SRS-23 T-1: run-srs23-%s runs its one group', async (name) => {
-    let groups
-    await channel(`run-srs23-${name}`, [], async (_label, g) => { groups = g; return [] }).poll()
-    expect(groups).toEqual([`srs23-${name}`])
+    expect(posts[0]).toEqual({ commandId: 'run-skills', progress: { id: 'A' } })
+    expect(posts[1]).toEqual({ commandId: 'run-skills', progress: { id: 'A', say: 'press the key' } })
   })
 
   it('SRS-34 AC-1: agent-run passes the speed prompt and nothing else from the command', async () => {

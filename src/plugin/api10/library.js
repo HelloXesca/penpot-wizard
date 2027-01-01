@@ -73,20 +73,21 @@ export function colorProblems(spec, label) {
   return out;
 }
 
-/** Finds a font by family name: exact first, then a case-insensitive name match. */
+/** Finds a font by family name: the exact name first, then the name in any case. */
 export function findFont(family) {
   const fonts = pp()?.fonts;
   if (!fonts || !family) return null;
   // Penpot's findByName matches part of the name ("Inter" finds "Inter Tight" first, seen on
-  // Penpot 2.20.1 in check V-1), so only an exact name counts.
-  const lower = String(family).trim().toLowerCase();
-  const same = (f) => f && String(f.name).toLowerCase() === lower;
-  const all = Array.from(fonts.findAllByName?.(family) ?? []);
-  const byName = all.find(same);
-  if (byName) return byName;
-  const first = fonts.findByName?.(family);
-  if (same(first)) return first;
-  return Array.from(fonts.all ?? []).find(same) ?? null;
+  // Penpot 2.20.1 in check V-1), so only a whole name counts.
+  const name = String(family).trim();
+  const exact = (f) => f?.name === name;
+  const same = (f) => !!f && String(f.name).toLowerCase() === name.toLowerCase();
+  const near = [...(fonts.findAllByName?.(name) ?? []), fonts.findByName?.(name)];
+  const hit = near.find(exact);
+  if (hit) return hit;
+  // an uploaded "INTER" can stand beside "Inter"
+  const all = Array.from(fonts.all ?? []);
+  return all.find(exact) ?? near.find(same) ?? all.find(same) ?? null;
 }
 
 export function fontNotFound(family) {

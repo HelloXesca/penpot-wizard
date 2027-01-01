@@ -151,8 +151,11 @@ export function isPermissionError(err) {
 export function createLedger() {
   const list = [];
   const seen = new Set();
+  const inner = new Set(); // SRS-3 FR-5.4: made too, never deleted by itself
+  const held = new Set(); // made out of layers the script did not create: never deleted
   let ops = 0;
   let opsSucceeded = 0;
+  let openedPage = null; // SRS-37 FR-7.1: the page left open, the one open before the first, and all that were opened
   let pendingCreates = 0;
   const ledger = {
     add(id) {
@@ -162,6 +165,14 @@ export function createLedger() {
       return true;
     },
     has: (id) => seen.has(id),
+    inside(ids) {
+      for (const id of ids) inner.add(id);
+    },
+    inner: () => [...inner].filter((id) => !seen.has(id)),
+    hold: (id) => held.add(id),
+    held,
+    wrappers: new Set(), // what tools made outside the ledger, named when a rollback leaves it
+    own: () => new Set([...list, ...inner].filter((id) => !held.has(id))),
     ids: () => list.slice(),
     get ops() {
       return ops;
@@ -171,6 +182,12 @@ export function createLedger() {
     },
     get createdCount() {
       return list.length;
+    },
+    get openedPage() {
+      return openedPage;
+    },
+    noteOpened(page) {
+      openedPage = { id: page.id, from: openedPage?.from ?? page.from, ids: [...(openedPage?.ids ?? []), page.id] };
     },
     get pendingCreates() {
       return pendingCreates;
@@ -248,6 +265,8 @@ const isPlainObject = (v) => {
 
 export function createGuardedPenpot(realPenpot, opts = {}) {
   const { guard, ledger, runToken } = opts;
+  // from the runner, to keep this module free of imports; without them a flatten counts as not the script's
+  const { insideOf = () => [], foreignIn = () => false } = opts.helpers || {};
   if (!guard || typeof guard.checkNow !== 'function') throw new TypeError('createGuardedPenpot: guard is required');
   if (!ledger || typeof ledger.add !== 'function') throw new TypeError('createGuardedPenpot: ledger is required');
   const limits = { ...DEFAULT_PENPOT_LIMITS, ...(opts.limits || {}) };
@@ -266,6 +285,19 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
   };
 
   const st = { revoked: false };
+
+  // SRS-37 FR-10.1: an api.* call sets naturalChildOrdering false until it ends. What the script does on the raw
+  // penpot meanwhile (it did not await the call) must still stack as the rest of it does.
+  const natural = (run) => {
+    const flags = realPenpot.flags;
+    if (flags?.naturalChildOrdering !== false) return run();
+    flags.naturalChildOrdering = true;
+    try {
+      return run();
+    } finally {
+      flags.naturalChildOrdering = false;
+    }
+  };
 
   const tokenActive = () => {
     if (!runToken) return true;
@@ -319,10 +351,11 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
     return makeProxy(value, path, false, ownerOf);
   }
 
-  function recordCreated(result) {
+  // group, boolean and flatten are made of layers that were there before
+  function recordCreated(result, key, hold) {
     if (result === null || typeof result !== 'object') return;
     if (Array.isArray(result)) {
-      for (const x of result) recordCreated(x);
+      for (const x of result) recordCreated(x, key, hold);
       return;
     }
     let id;
@@ -331,7 +364,10 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
     } catch {
       id = undefined;
     }
-    if (typeof id === 'string') ledger.add(id);
+    if (typeof id !== 'string') return;
+    ledger.add(id);
+    if (hold) ledger.hold(id);
+    else if (key !== 'group' && key !== 'createBoolean' && key !== 'flatten') ledger.inside(insideOf(result));
   }
 
   function wrapMethod(fn, self, path, key, ownerOf) {
@@ -349,13 +385,18 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
         done = ledger.beginOp({ creates: true });
       }
       let result;
+      let hold = false; // flatten destroys its sources: its result is the script's only if they were
       try {
         const realArgs = args.map((a) => unwrapArg(a, 0));
+        if (key === 'flatten') {
+          const own = ledger.own();
+          hold = !realArgs.flat().every((s) => own.has(s?.id) && foreignIn(s, own) === null);
+        }
         // clone and instance make a new shape and leave the source alone (SRS-15 FR-21.2)
         if (!READ_RE.test(key) && key !== 'clone' && key !== 'instance' && !path.startsWith('penpot.utils')) {
           notify(self === realPenpot ? null : (ownerOf ? ownerOf() : null), key, realArgs, path);
         }
-        result = Reflect.apply(fn, self, realArgs);
+        result = natural(() => Reflect.apply(fn, self, realArgs));
       } catch (err) {
         if (done) done(false);
         throw err;
@@ -364,7 +405,7 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
         if (isThenable(result)) {
           return handled(Promise.resolve(result).then(
             (v) => {
-              recordCreated(v);
+              recordCreated(v, key, hold);
               done(true);
               return wrap(v, label + '()', ownerOf);
             },
@@ -374,7 +415,7 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
             },
           ));
         }
-        recordCreated(result);
+        recordCreated(result, key, hold);
         done(true);
       }
       return wrap(result, label + '()', ownerOf);
@@ -428,7 +469,7 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
         }
         assertLive();
         if (isDenied(key)) throw denyError(path, key);
-        const value = Reflect.get(real, key);
+        const value = natural(() => Reflect.get(real, key));
         if (typeof value === 'function') return wrapMethod(value, real, path, key, ownerOf);
         return wrap(value, path + '.' + key, ownerOf);
       },
@@ -437,7 +478,7 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
         if (isDenied(key)) throw denyError(path, String(key));
         if (typeof key === 'symbol') throw denyError(path, 'Symbol');
         if (!path.startsWith('penpot.utils')) notify(ownerOf(), String(key), null, path);
-        return Reflect.set(real, key, unwrapArg(value, 0));
+        return natural(() => Reflect.set(real, key, unwrapArg(value, 0)));
       },
       has(_t, key) {
         if (key === 'then' || typeof key === 'symbol') return false;

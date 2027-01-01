@@ -438,8 +438,60 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(list().parts).toEqual([])
   })
 
+  it('sends a named video with its type, whole or in the part that is asked for', async () => {
+    const port = 20000 + ((process.pid + 1) % 20000)
+    mkdirSync(join(state, 'shots/done'), { recursive: true })
+    for (const n of ['shots/done/v.mp4', 'shots/a.png', 'shots/other.mp4']) writeFileSync(join(state, n), '0123456789')
+    writeFileSync(join(state, 'done.json'), JSON.stringify({ parts: { 0.1: { pictures: [{ image: 'done/v.mp4' }, { image: 'a.png' }] } } }))
+    const server = spawn('python3', ['server.py'], { cwd: DIR, env: { ...env(), SRS_FACTORY_PORT: String(port) } })
+    const get = (path, range) => new Promise((ok, no) => request({ host: '127.0.0.1', port, path, headers: { Host: `localhost:${port}`, ...(range && { Range: range }) } }, (r) => {
+      let body = ''
+      r.on('data', (d) => { body += d }).on('end', () => ok({ status: r.statusCode, body, type: r.headers['content-type'], range: r.headers['content-range'], headers: r.headers }))
+    }).on('error', no).end())
+    try {
+      await expect.poll(() => get('/').then((r) => r.status, () => 0), { timeout: 4000 }).toBe(200)
+      const whole = await get('/shots/done/v.mp4')
+      expect(whole).toMatchObject({ status: 200, body: '0123456789', type: 'video/mp4' })
+      expect(whole.headers).toMatchObject({ 'accept-ranges': 'bytes', 'content-length': '10' })
+      expect(whole.headers['content-security-policy']).toContain("media-src 'self'")
+      expect((await get('/shots/a.png')).type).toBe('image/png')
+      for (const [range, body, sent] of [['bytes=0-1', '01', '0-1'], ['bytes=7-', '789', '7-9'], ['bytes=-3', '789', '7-9'], ['bytes=8-99', '89', '8-9']]) {
+        expect(await get('/shots/done/v.mp4', range)).toMatchObject({ status: 206, body, type: 'video/mp4', range: `bytes ${sent}/10` })
+      }
+      for (const range of ['bytes=10-', 'bytes=-0']) expect(await get('/shots/done/v.mp4', range)).toMatchObject({ status: 416, body: '', range: 'bytes */10' })
+      for (const range of ['bytes=5-2', 'bytes=0-1,3-4', 'bytes=-', `bytes=${'9'.repeat(5000)}-`]) expect(await get('/shots/done/v.mp4', range)).toMatchObject({ status: 200, body: '0123456789' })
+      expect((await get('/shots/other.mp4', 'bytes=0-1')).status).toBe(404)
+    } finally {
+      server.kill()
+    }
+  })
+
+  it('sends the whole video to a reader that pauses for longer than a request may take', async () => {
+    const port = 20000 + ((process.pid + 2) % 20000)
+    const size = 32 * 1024 * 1024
+    mkdirSync(join(state, 'shots'))
+    writeFileSync(join(state, 'shots/big.mp4'), Buffer.alloc(size, 'v'))
+    writeFileSync(join(state, 'done.json'), JSON.stringify({ parts: { 0.1: { pictures: [{ image: 'big.mp4' }] } } }))
+    const server = spawn('python3', ['server.py'], { cwd: DIR, env: { ...env(), SRS_FACTORY_PORT: String(port) } })
+    const get = (path, onResponse) => new Promise((ok, no) => request({ host: '127.0.0.1', port, path, headers: { Host: `localhost:${port}` } }, (r) => onResponse(r, ok, no)).on('error', no).end())
+    try {
+      await expect.poll(() => get('/', (r, ok) => { r.resume(); ok(r.statusCode) }).catch(() => 0), { timeout: 4000 }).toBe(200)
+      const got = await get('/shots/big.mp4', (r, ok, no) => {
+        let length = 0
+        r.on('data', (d) => { length += d.length }).on('end', () => ok(length)).on('error', no).on('aborted', () => ok(length))
+        r.pause()
+        setTimeout(() => r.resume(), 12000)
+      })
+      expect(got).toBe(size)
+    } finally {
+      server.kill()
+    }
+  }, 30000)
+
   it('names finished parts without a text, until a valid text is saved', () => {
     const file = join(state, 'text.json')
+    mkdirSync(join(state, 'shots'))
+    writeFileSync(join(state, 'shots/v.mp4'), 'v')
     const save = (text) => {
       writeFileSync(file, JSON.stringify(text))
       return spawnSync('python3', ['update.py', '0.1', '--text', file], { cwd: DIR, env: env(), encoding: 'utf8' })
@@ -450,10 +502,11 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(py('update.py', '0.1', 'merged')).toContain('Not described yet: 0.1')
     expect(py('status.py')).toContain('not described on /done or /off: 0.1')
     const before = readFileSync(join(state, 'done.json'), 'utf8')
-    for (const wrong of [{ ...text, result: '' }, { ...text, group: 'x' }, { ...text, pictures: [{ image: 'none.png' }] }, []]) expect(save(wrong).status).not.toBe(0)
+    for (const wrong of [{ ...text, result: '' }, { ...text, group: 'x' }, { ...text, pictures: [{ image: 'none.png' }] }, { ...text, pictures: [{ image: 'none.mp4' }] }, { ...text, pictures: [{ before: 'v.mp4' }] }, []]) expect(save(wrong).status).not.toBe(0)
     expect(readFileSync(join(state, 'done.json'), 'utf8')).toBe(before)
     expect(save(text).stdout).not.toContain('Not described')
     expect(JSON.parse(readFileSync(join(state, 'done.json'), 'utf8')).parts).toEqual({ 9.9: { title: 'Other' }, 0.1: text })
+    expect(save({ ...text, pictures: [{ image: 'v.mp4' }] }).status).toBe(0)
     expect(py('update.py', '0.1', 'switched-off')).toContain('Not described yet: 0.1')
     expect(save({ title: 'Search', why: 'Slow' }).stdout).not.toContain('Not described')
   })
@@ -705,6 +758,21 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(doc.querySelector('#p1\\.1').textContent).toContain('No explanation has been written yet.')
     expect(doc.querySelector('#p1\\.1').textContent).not.toContain('Switched on today')
     expect(doc.querySelector('#list').textContent).toContain('No part is off or left out.')
+    dom.window.close()
+  })
+
+  it('shows /done when a picture entry has only before and after', async () => {
+    py('update.py', '0.1', 'merged')
+    writeFileSync(join(state, 'done.json'), JSON.stringify({ groups: [{ id: 'new', title: 'New' }], parts: { 0.1: { title: 'Search', group: 'new', result: 'Finds', pictures: [{ before: 'a.png', after: 'b.png' }, { text: 'Clip', image: 'v.mp4' }] } } }))
+    const data = JSON.parse(py('-c', 'import json,off;print(json.dumps(off.finished()))'))
+    const dom = new JSDOM(readFileSync(join(DIR, 'done.html'), 'utf8'), {
+      url: 'http://localhost/done',
+      runScripts: 'dangerously',
+      beforeParse(window) {
+        window.fetch = async () => ({ ok: true, json: async () => data })
+      },
+    })
+    await vi.waitFor(() => expect(dom.window.document.querySelector('video')?.getAttribute('aria-label')).toBe('Video: Clip'))
     dom.window.close()
   })
 

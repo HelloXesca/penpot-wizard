@@ -23,6 +23,8 @@ describe('plugin size: the built plugin.js', () => {
       expect(code).toContain('"place-component"');
       expect(code).not.toContain('Places a copy of a component');
       expect(code).not.toContain('Shape id to clone');
+      // the names the model knows the tools by, such as "PlaceComponentTool"
+      expect(code.match(/name:["'`]\w+Tool["'`]/g)).toBeNull();
       expect(findForbiddenTokens(code)).toEqual([]);
     } finally {
       process.env.NODE_ENV = saved.env;

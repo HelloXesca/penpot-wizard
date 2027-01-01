@@ -15,8 +15,9 @@
 //                                          an ApiError through a caught one; that copy is not registered).
 //   jsonClone(value)                       JSON round trip; ApiError when not serialisable
 //   formatIssues(zodError)                 -> [{ path: 'a.b', message }]
-//   parseToolArgs(tool, fn, args)          -> validated data (undefined args = {}); ApiError with
-//                                          issues when the input schema rejects them
+//   parseToolArgs(tool, fn, args, { dropEmpty? }) -> validated data (undefined args = {}); ApiError
+//                                          with issues when the input schema rejects them. dropEmpty:
+//                                          see dropEmptyFields
 //   invokeTool(tool, fn, data)             -> JSON clone of the tool payload; ApiError when the tool
 //                                          throws or answers success: false
 //   collectCreatedIds(tool, payload)       -> ids of newly created shapes (tool.createsShapes keys)
@@ -60,17 +61,87 @@ export function formatIssues(error) {
   }));
 }
 
-export function parseToolArgs(tool, fn, args) {
-  const parsed = tool.inputSchema.safeParse(args === undefined ? {} : args);
+// SRS-34 FR-6.1: the fills, strokes and shadows that api.getShape returns have empty fields that the
+// modify tools refuse. They are left out in those items only, and only for an agent that works by
+// scripts alone (`dropEmpty`). Everywhere else empty stays a wrong value: dropped from `scope`, an id
+// or a whole list, it would widen what a call does.
+// One rule: leaving a field out never lets an item pass that lost what it is about. An item without its
+// colour stays as written, and a stroke's width and a shadow's measures are never left out: the schema
+// refuses it. (A gradient and its stops need no such care: the schema requires what they are about.)
+const isRecord = (v) => {
+  if (v === null || typeof v !== 'object') return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === null || Object.getPrototypeOf(proto) === null; // an object literal of any realm
+};
+const isEmpty = (v) => v === null || v === undefined;
+const withoutEmpty = (v, keep = []) => Object.fromEntries(Object.entries(v).filter(([key, value]) => !isEmpty(value) || keep.includes(key)));
+const listOf = (v, clean) => (Array.isArray(v) ? v.map((item) => (isRecord(item) ? clean(item) : item)) : v);
+const has = (v, keys) => keys.some((key) => !isEmpty(v[key]));
+
+function cleanGradient(gradient) {
+  if (!isRecord(gradient)) return gradient;
+  const out = withoutEmpty(gradient);
+  if (out.stops) out.stops = listOf(out.stops, (stop) => withoutEmpty(stop));
+  return out;
+}
+
+/** A fill or a stroke. */
+const cleanPaint = (gradientKey, paintKeys, keep) => (item) => {
+  const out = withoutEmpty(item, keep);
+  if (out[gradientKey]) out[gradientKey] = cleanGradient(out[gradientKey]);
+  return has(out, paintKeys) ? out : item;
+};
+
+const SHADOW_MEASURES = ['offset-x', 'offset-y', 'blur', 'spread'];
+const SHADOW_PAINT = ['color', 'gradient', 'image', 'libraryColorId'];
+
+/** A shadow is about its colour, which is one level down. */
+function cleanShadow(item) {
+  if (!isRecord(item.color)) return item;
+  const color = withoutEmpty(item.color);
+  if (color.gradient) color.gradient = cleanGradient(color.gradient);
+  return has(color, SHADOW_PAINT) ? { ...withoutEmpty(item, SHADOW_MEASURES), color } : item;
+}
+
+const ITEM_CLEANERS = {
+  fills: cleanPaint('fillColorGradient', ['fillColor', 'fillColorGradient', 'fillImage', 'libraryColorId']),
+  strokes: cleanPaint('strokeColorGradient', ['strokeColor', 'strokeColorGradient', 'libraryColorId'], ['strokeWidth']),
+  shadows: cleanShadow,
+};
+
+/** `args` with clean items under `propertiesToModify`. The script's own objects are not changed. */
+function dropEmptyFields(args) {
+  if (!isRecord(args) || !isRecord(args.propertiesToModify)) return args;
+  const props = { ...args.propertiesToModify };
+  for (const [key, clean] of Object.entries(ITEM_CLEANERS)) {
+    if (Array.isArray(props[key])) props[key] = listOf(props[key], clean);
+  }
+  return { ...args, propertiesToModify: props };
+}
+
+export function parseToolArgs(tool, fn, args, { dropEmpty = false } = {}) {
+  let given = args === undefined ? {} : args;
+  if (dropEmpty) given = dropEmptyFields(given);
+  const parsed = tool.inputSchema.safeParse(given);
   if (!parsed.success) {
     const issues = formatIssues(parsed.error);
     const detail = issues.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)).join('; ');
     throw apiError(`api.${fn}: invalid arguments (${detail})`, { fn, toolId: tool.id, issues });
   }
+  // SRS-10 FR-13.2: scripts cannot open pages
+  if (tool.id === 'create-page' && parsed.data.open) {
+    throw apiError(`api.${fn}: a script cannot open a page. Leave out open; to draw on the page, call the open-page tool outside the script.`, { fn, toolId: tool.id });
+  }
   return parsed.data;
 }
 
-export async function invokeTool(tool, fn, data) {
+/** Keeps in the run's ledger the page a call opened: the last one, and the page open before the first. */
+export const notePage = (ledger) => (payload) => {
+  const page = payload?.openedPage;
+  if (page) ledger.noteOpened?.(page);
+};
+
+export async function invokeTool(tool, fn, data, onPayload) {
   let response;
   try {
     response = await tool.function(data);
@@ -78,6 +149,7 @@ export async function invokeTool(tool, fn, data) {
     throw apiError(`api.${fn}: ${err instanceof Error ? err.message : String(err)}`, { fn, toolId: tool.id });
   }
 
+  onPayload?.(response?.payload);
   if (!response || response.success === false) {
     throw apiError(`api.${fn}: ${(response && response.message) || 'tool failed'}`, {
       fn,

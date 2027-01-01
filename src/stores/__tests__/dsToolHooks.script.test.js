@@ -19,9 +19,11 @@ const { scriptableTools } = await import('@/assets/tools/scriptableTools')
 const { resetTurnState } = await import('@/plugin/api10/turnState')
 const { dispatchClientQuery } = await import('@/plugin/dispatch')
 const { readHome, __setDsHomeTransport, resetDsHomeStoreForTests } = await import('@/stores/dsHomeStore')
-const { __setDsHooksTransport, resetDsToolHooksForTests, OUTSIDE_HOME } = await import('@/stores/dsToolHooks')
+const { __setDsHooksTransport, resetDsToolHooksForTests, returnToUserPage, OUTSIDE_HOME } = await import('@/stores/dsToolHooks')
 const { resetTurnBudget } = await import('@/stores/turnBudget')
 const { buildFile, names } = await import('@/utils/__tests__/dsHomeFixtures')
+const { CODE_MODE_AGENTS, codeModeOf } = await import('@/codeMode/agentMode')
+const { componentBuilderAgent } = await import('@/assets/agents/componentBuilderAgent')
 
 const [runScript] = createCodeModeTools({})
 const run = (code, extra) => runScript.function({ code, ...extra }, {})
@@ -150,5 +152,42 @@ describe('the note on a script that made components', () => {
     const out = await run(convert(inside('Page 1/Screen', 'Last')))
     expect(out.success).toBe(true)
     expect(out.note).toBeUndefined()
+  })
+})
+
+describe('SRS-34 plan 6.8: no script of a listed ComponentBuilder moves the user', () => {
+  it('SRS-25 AC-4: neither api.createPage nor the raw calls open a page', async () => {
+    CODE_MODE_AGENTS.push('component-builder')
+    const [script] = createCodeModeTools({ codeMode: codeModeOf(componentBuilderAgent), singleTools: false })
+    CODE_MODE_AGENTS.length = 0
+    const pages = () => globalThis.penpot.currentFile.pages.length
+    const before = [b.f.activePageId(), pages()]
+    for (const code of [
+      "await api.createPage({ name: 'x', open: true })",
+      "await api.openPage({ pageId: 'x' })",
+      'penpot.createPage()',
+      'await penpot.openPage(penpot.currentFile.pages[1])',
+    ]) {
+      expect((await script.function({ code }, {})).success, code).toBe(false)
+      expect([b.f.activePageId(), pages()], code).toEqual(before)
+    }
+  })
+})
+
+// SRS-37 FR-7.1: through the real run-script tool
+describe('a script that opens another page', () => {
+  it('the turn goes back, and the result does not carry the note', async () => {
+    use([
+      { name: 'Page 1', boards: [{ name: 'Screen', other: 1 }] },
+      { name: 'Design system', boards: [{ name: 'COMPONENTS', units: names('Button', 2) }] },
+    ])
+    const ids = b.f.components().map((c) => c.id)
+    const values = Object.fromEntries(ids.map((id, i) => [id, String(i)]))
+    const out = await run(`await api.createVariantSet(${JSON.stringify({ componentIds: ids, properties: [{ name: 'P', values }] })}); return 1;`)
+    expect(out).toMatchObject({ success: true, result: 1 })
+    expect(out).not.toHaveProperty('openedPage')
+    expect(b.f.penpot.currentPage.id).toBe(b.pageIds[1])
+    await returnToUserPage()
+    expect(b.f.penpot.currentPage.id).toBe(b.pageIds[0])
   })
 })

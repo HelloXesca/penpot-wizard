@@ -71,6 +71,7 @@ import { healthAfterTurn } from './dsAuditStore';
 import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, commitReview, makeReviewPicture, rootTurnIdFor } from './beautyReview';
 import { triggerLint } from './beautyLintStore';
 import { closeReuseLine, noteReuseLeft } from './reuseLineStore';
+import { noteTextFit } from '@/stores/textFitLineStore';
 import { guardrailPictureFor, missingLine } from '@/utils/guardrailPicture';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { UsageRecorder, recordBackgroundTextCall } from '@/utils/usageRecorder';
@@ -98,7 +99,10 @@ import { convertMessagesForAgent } from '@/utils/messagesForAgentUtils';
 
 // Streaming utilities
 import { StreamHandler } from '@/utils/streamingMessageUtils';
-import { returnToUserPage } from '@/stores/dsToolHooks';
+import { withEnd } from '@/utils/streamEnd';
+import { CUT_TEXT } from '@/assets/turnTexts';
+import { STOPPED_LINE } from '@/utils/stopLine';
+import { returnToUserPage, turnStarts } from '@/stores/dsToolHooks';
 
 const SUMMARY_UPDATE_INTERVAL = 5;
 
@@ -226,7 +230,7 @@ export const getCurrentTurn = () => currentTurn;
 
 /** Fire and forget: a plugin that is not there must not hold up the chat. */
 function notifyPluginTurn(type, payload) {
-  Promise.resolve()
+  return Promise.resolve()
     .then(() => sendMessageToPlugin(type, payload))
     .catch(() => {});
 }
@@ -314,6 +318,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
     // Awaited in streamTurn, after the message is on screen: the library check takes up to 1 s.
     turn.projectContext = beginProject(conversationId, { review: !!review });
     if (snapshot?.invoked) recordSkillUse({ ...snapshot.invoked, by: 'user' });
+    turnStarts();
     // SRS-10 FR-2.6, FR-9.4: the plugin keeps the page context and the checkpoint per turn.
     notifyPluginTurn(ClientQueryType.TURN_BEGIN, {
       turnId,
@@ -329,12 +334,14 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
   } finally {
     // A turn that ends after another one started must not clear that turn's state.
     if (currentTurn?.id === turnId) {
-      // SRS-25 FR-1.6: when the user talks to the Component Builder, its run ends with the turn.
-      returnToUserPage();
+      // SRS-37 FR-7.1. A turn of the user goes back after its review round, which reads the page the agent drew on.
+      if (!userStarted && !review) returnToUserPage();
       // FR-7.3: answered, stopped, failed or handed over, the turn's skill uses become sticky.
       mergeStickySkills(conversationId, getTurnSkillUses());
       clearTurnSkills();
-      notifyPluginTurn(ClientQueryType.TURN_END, { turnId });
+      // SRS-40 FR-3.2: the plugin answers with the texts the turn left that do not fit
+      notifyPluginTurn(ClientQueryType.TURN_END, { turnId })
+        .then((reply) => noteTextFit(conversationId, review?.rootTurnId ?? turnId, reply?.payload));
       setTurnModelId('');
       resetIntelligenceLevel();
       currentTurn = null;
@@ -368,6 +375,14 @@ async function tryFast(input) {
   }
 }
 
+/** SRS-37 FR-6.1, FR-6.3: an answer goes to the conversation of its message, and nowhere once that one is deleted. */
+function storeAnswer(conversationId, message) {
+  const stored = $activeConversationId.get() === conversationId
+    ? addMessageToActive(message)
+    : addMessageTo(conversationId, message);
+  if (stored) incrementMessageCount(conversationId);
+}
+
 /**
  * Internal: adds a message (user or system) and streams the assistant's response. A handoff
  * continues the same turn, on the same model (SRS-7 FR-4.2).
@@ -388,6 +403,23 @@ async function streamTurn(role, text, hidden, turn) {
   // SRS-14 D-2: the answers of this stream carry a cost key, so each message can show its cost.
   const costKey = `cost_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const mark = review ? { beautyReview: true, costKey } : { costKey };
+  const conversationId = activeConversation.id;
+
+  // SRS-37 FR-6: a stopped turn that did not end in time had its bubble closed by the cancel dialog, and a newer
+  // turn may be streaming by now. That bubble, its Stop and its handoff are not this one's to touch.
+  let streamHandler;
+  const lost = () => !!turn.bubbleClosed;
+  const storeLateAnswer = () => {
+    const content = streamHandler?.fullResponse ?? '';
+    const toolCalls = streamHandler?.toolCalls ?? [];
+    if (content || toolCalls.length) {
+      storeAnswer(conversationId, {
+        role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark, ...keptSearches(turn),
+        agentId: activeAgentId, content, ...(toolCalls.length ? { toolCalls } : {}),
+      });
+    }
+    return 'stopped';
+  };
 
   try {
     // 1. Add message to active conversation
@@ -439,9 +471,8 @@ async function streamTurn(role, text, hidden, turn) {
       const fast = await tryFast({
         text, selection: turn.selection, signal: abortController.signal, conversationId: activeConversation.id,
       });
-      // A write can outlast the 5 s the cancel dialog waits: the dialog then closes this turn's answer, and another
-      // turn may be streaming by now. Its answer and its Stop are not ours to touch.
-      const ours = $streamingMessage.get()?.id === assistantMessageId;
+      // A write can outlast the 5 s the cancel dialog waits (SRS-37 FR-6).
+      const ours = !lost() && $streamingMessage.get()?.id === assistantMessageId;
       if (ours && fast.taken) {
         clearAbortController();
         resetAbortFlag(); // a Stop during the write: the write was checked to its end (FR-9.8)
@@ -511,8 +542,10 @@ async function streamTurn(role, text, hidden, turn) {
     // 8. Handle stream processing
     // SRS-14 FR-1.1: every step of the user's agent is recorded.
     const usage = new UsageRecorder({ agentId: activeAgentId, modelId: turn.modelId, conversationId: activeConversation.id });
-    const streamHandler = new StreamHandler(stream.fullStream, undefined, usage);
+    let end;
+    streamHandler = new StreamHandler(withEnd(stream.fullStream, (reason) => { end = reason; }), undefined, usage, { isCurrent: () => !lost() });
     await streamHandler.handleStream();
+    if (lost()) return storeLateAnswer();
 
     // 9. Check if stream was aborted (even if no error was thrown)
     if (isStreamAborting()) {
@@ -530,14 +563,13 @@ async function streamTurn(role, text, hidden, turn) {
       const cancelMessage = finalizeStreaming();
       if (cancelMessage) {
         const messageContent = cancelMessage.content || '';
-        addMessageToActive({
+        storeAnswer(conversationId, {
           role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark, // SRS-7: shown in the agent badge
           ...keptSearches(turn),
           agentId: cancelMessage.agentId ?? activeAgentId,
-          content: messageContent + '\n\n⚠️ _Stopped by you._',
+          content: `${messageContent}\n\n${STOPPED_LINE}`,
           toolCalls: cancelMessage.toolCalls
         });
-        incrementMessageCount(activeConversation.id);
         scheduleTitle(activeConversation.id, turn);
       }
       return 'stopped';
@@ -560,11 +592,13 @@ async function streamTurn(role, text, hidden, turn) {
           finalMessage.errorInfo = { ...finalMessage.errorInfo, type: cause.type };
         }
       }
-      const content = hasError
-        ? `${finalMessage.content ? `${finalMessage.content}\n\n` : ''}⚠️ ${finalMessage.error}`
-        : finalMessage.content;
+      // SRS-37 FR-12.1: at the limit of steps, or ended without a word
+      const cut = !hasError && (end === 'tool-calls' || (!!end && !finalMessage.content?.trim()));
+      if (cut) outcome = 'cut'; // not done: no review round and no line under the reply
+      const note = hasError ? `⚠️ ${finalMessage.error}` : cut && `⚠️ _${CUT_TEXT}_`;
+      const content = note ? [finalMessage.content, note].filter(Boolean).join('\n\n') : finalMessage.content;
 
-      addMessageToActive({
+      storeAnswer(conversationId, {
         role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark,
         ...keptSearches(turn),
         agentId: finalMessage.agentId ?? activeAgentId,
@@ -572,8 +606,6 @@ async function streamTurn(role, text, hidden, turn) {
         toolCalls: finalMessage.toolCalls,
         ...(hasError && finalMessage.errorInfo ? { errorType: finalMessage.errorInfo.type } : {})
       });
-
-      incrementMessageCount(activeConversation.id);
     }
 
     // 12. Generate/update the title and summary once per 5 messages
@@ -581,6 +613,8 @@ async function streamTurn(role, text, hidden, turn) {
     return outcome;
   } catch (error) {
     console.error('Error sending message:', error);
+
+    if (lost()) return storeLateAnswer();
 
     clearAbortController();
 
@@ -604,14 +638,13 @@ async function streamTurn(role, text, hidden, turn) {
       const cancelMessage = finalizeStreaming();
       if (cancelMessage) {
         const messageContent = cancelMessage.content || '';
-        addMessageToActive({
+        storeAnswer(conversationId, {
           role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark,
           ...keptSearches(turn),
           agentId: cancelMessage.agentId ?? activeAgentId,
-          content: messageContent + '\n\n⚠️ _Stopped by you._',
+          content: `${messageContent}\n\n${STOPPED_LINE}`,
           toolCalls: cancelMessage.toolCalls
         });
-        incrementMessageCount(activeConversation.id);
         scheduleTitle(activeConversation.id, turn);
       }
       return 'stopped';
@@ -628,6 +661,8 @@ async function streamTurn(role, text, hidden, turn) {
         formattedError = `Error: ${cause.message}`;
       }
     }
+    // the cancel dialog may have closed the bubble while the cause was asked for
+    if (lost()) return storeLateAnswer();
     setStreamingError(formattedError, errorInfo);
 
     const finalMessage = finalizeStreaming();
@@ -635,15 +670,13 @@ async function streamTurn(role, text, hidden, turn) {
       ? `${finalMessage.content}\n\n⚠️ ${formattedError}`
       : `⚠️ ${formattedError}`;
 
-    addMessageToActive({
+    storeAnswer(conversationId, {
       role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark,
       ...keptSearches(turn),
       content,
       toolCalls: finalMessage?.toolCalls,
       errorType: errorInfo.type
     });
-
-    incrementMessageCount(activeConversation.id);
     scheduleTitle(activeConversation.id, turn);
     return 'error';
   }
@@ -686,15 +719,20 @@ export const sendUserMessage = (text, hidden = false) => runUserTurn(text, hidde
  */
 async function runUserTurn(text, hidden) {
   $openUserTurns.set($openUserTurns.get() + 1);
+  const trail = {}; // the last turn this message started
   try {
-    return await turnAndReview(text, hidden);
+    return await turnAndReview(text, hidden, trail);
   } finally {
+    // SRS-37 FR-7.1. Not when a newer turn has started (FR-6.2): that one goes back when it ends.
+    if (turnSeq === trail.last) returnToUserPage();
     $openUserTurns.set($openUserTurns.get() - 1);
   }
 }
 
-async function turnAndReview(text, hidden) {
-  const run = await addMessageAndStreamResponse('user', text, hidden);
+async function turnAndReview(text, hidden, trail) {
+  const first = addMessageAndStreamResponse('user', text, hidden);
+  trail.last = turnSeq; // numbered before its first wait
+  const run = await first;
   if (!run?.userStarted) return run;
   // SRS-34 FR-11.7: no agent worked, so there is no review round, no line under the reply and no health check
   if (run.outcome === 'fast') {
@@ -747,9 +785,11 @@ async function turnAndReview(text, hidden) {
   commitReview({ turnId: run.turnId }); // from here the round is counted and its keys are given
   let reviewRun = null;
   try {
-    reviewRun = await addMessageAndStreamResponse('system', review.text, true, {
+    const second = addMessageAndStreamResponse('system', review.text, true, {
       rootTurnId: run.turnId, level: run.turn.level, modelId: run.turn.modelId, ...review,
     });
+    trail.last = turnSeq;
+    reviewRun = await second;
   } finally {
     endReviewTurn({ turnId: run.turnId });
     healthAfterTurn({ turnId: run.turnId, superseded: () => turnSeq !== reviewRun?.turnId }).catch(() => {}); // lists only: the round is used
@@ -939,11 +979,12 @@ export const handleCancelStreaming = async () => {
       const streamingMsg = $streamingMessage.get();
       const agentIdForCancel = streamingMsg?.agentId ?? $activeAgent.get();
       cancelStreamingWithMessage();
+      if (turn) turn.turn.bubbleClosed = true; // SRS-37 FR-6: what it sends from now on is a late answer
       if (currentConversationId) {
         addMessageToActive({
           role: 'assistant',
           agentId: agentIdForCancel ?? undefined,
-          content: JSON.stringify({ text: '⚠️ _Stopped by you._' }),
+          content: STOPPED_LINE,
         });
         incrementMessageCount(currentConversationId);
         if (turn) {

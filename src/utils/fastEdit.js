@@ -5,6 +5,7 @@ import {
 } from '../assets/editQuestions';
 import { cleanName } from '../plugin/beautyRules/shared';
 import { indexTree, scoreOf } from './fixCopy';
+import { contrastHarm, standingAt } from './fixGuard';
 import { expectsOf, parentsFirst, protectedWhy } from './fixPlan';
 import { alikeOf, goalResultText } from './goalEdits';
 import { safeName } from './selectionContext';
@@ -24,6 +25,12 @@ export function boardOf(tree, ids) {
   if (!ids.length) return null;
   const top = (tree.children ?? []).find((c) => holds(c, ids[0]));
   return top?.type === 'board' && ids.every((id) => holds(top, id)) ? top.id : null;
+}
+
+/** True when a reading of a selection has its board in full, so the board need not be read again. */
+export function holdsBoard(tree, boardId) {
+  const board = indexTree(tree).get(boardId)?.node;
+  return !!board && board.scope === undefined;
 }
 
 /** FR-11.1: without a selection, the only board of the page. */
@@ -71,14 +78,29 @@ export function shapeTable(tree, boardId, selectionIds = []) {
   return { rows, cut };
 }
 
-/** FR-11.3 "a colour from the design": the board's most used solid colours, then the named library colours. */
-export function colourList(tree, boardId, libraryColours) {
-  const board = indexTree(tree).get(boardId)?.node;
-  if (!board) return {};
+/**
+ * FR-11.3 "a colour from the design": those of the table, first what is in the selection's parent, then what is in that
+ * parent's siblings, then by use; then the named library colours. So a colour beside the selection can be chosen.
+ */
+export function colourList(tree, rows, libraryColours) {
+  const idx = indexTree(tree);
+  const near = new Map(); // id -> 2 in the selection's parent, 1 in a sibling of it
+  const mark = (node, rank) => {
+    near.set(node.id, Math.max(rank, near.get(node.id) ?? 0));
+    for (const c of node.children ?? []) mark(c, rank);
+  };
+  for (const row of rows.filter((r) => r.selected)) {
+    const parent = idx.get(row.id)?.parent;
+    if (!parent) continue;
+    mark(parent, 2);
+    for (const n of idx.get(parent.id).parent?.children ?? []) mark(n, 1);
+  }
   const uses = new Map();
-  for (const n of shapesOf(board, new Set())) {
-    const c = solidOf(n);
-    if (c) uses.set(c, (uses.get(c) ?? 0) + 1);
+  const rank = new Map();
+  for (const { id, colour } of rows) {
+    if (!colour) continue;
+    uses.set(colour, (uses.get(colour) ?? 0) + 1);
+    rank.set(colour, Math.max(near.get(id) ?? 0, rank.get(colour) ?? 0));
   }
   const names = new Map();
   for (const c of libraryColours ?? []) {
@@ -86,7 +108,7 @@ export function colourList(tree, boardId, libraryColours) {
     const name = safeName(c.name);
     if (hex && name && !names.has(hex)) names.set(hex, name);
   }
-  const used = [...uses].sort((a, b) => b[1] - a[1]).slice(0, MAX_DESIGN_COLOURS).map(([c]) => c);
+  const used = [...uses].sort((a, b) => rank.get(b[0]) - rank.get(a[0]) || b[1] - a[1]).slice(0, MAX_DESIGN_COLOURS).map(([c]) => c);
   const library = [...names.keys()].filter((c) => !used.includes(c)).slice(0, MAX_LIBRARY_COLOURS);
   return Object.fromEntries([...used, ...library].map((c) => [c, names.get(c) ?? null]));
 }
@@ -170,7 +192,10 @@ const LINE_AT = {
 };
 const NEAR_PX = 24; // NEIGHBOUR_PX of goalEdits.js
 
-/** True when the edge named has another line the user may as well mean: of a neighbour, or of the parent. */
+/**
+ * True when the edge named has another line the user may as well mean: of a neighbour, or of the parent. Not so when the
+ * line reached is the one most shapes alike stand on, two at least.
+ */
 function otherLine(idx, write, edge) {
   const { node, parent } = idx.get(write.id);
   const at = LINE_AT[edge];
@@ -178,7 +203,10 @@ function otherLine(idx, write, edge) {
   const far = (n) => Math.abs(at(node) - at(n));
   const lines = (parent?.children ?? []).filter((c) => c !== node && !c.hidden && far(c) > 0.5 && far(c) <= NEAR_PX);
   if (parent && !parent.isPage && far(parent) <= Math.max(NEAR_PX, Math.abs(at(node) - to))) lines.push(parent);
-  return lines.some((n) => Math.abs(at(n) - to) > 0.5);
+  const others = lines.filter((n) => Math.abs(at(n) - to) > 0.5);
+  const stand = (v) => standingAt(parent, node, at, v).length;
+  const most = stand(to);
+  return others.length > 0 && !(most >= 2 && others.every((n) => stand(at(n)) < most));
 }
 
 /**
@@ -186,8 +214,10 @@ function otherLine(idx, write, edge) {
  * nothing, as for a colour. With one shape lined up, the edge must have one line only.
  */
 export const vetoOf = ({ ids, alike, edge }) => (tree, picked, locked) => {
-  if (picked.skipped?.length) return picked.skipped[0].why;
   const idx = indexTree(tree);
+  // nothing was picked: when "all" could not have been all anyway, that is the reason
+  if (!picked.writes.length) return alike && partOfAll(idx, ids[0], new Set([ids[0], ...alikeOf(idx, ids[0]).map((n) => n.id)])) ? 'alike' : null;
+  if (picked.skipped?.length) return picked.skipped[0].why;
   if (alike && protectedMatch(idx, ids[0], picked.writes.find((w) => w.id === ids[0]), locked)) return 'protected';
   if (alike && partOfAll(idx, ids[0], new Set(picked.writes.map((w) => w.id)))) return 'alike';
   if (edge && ids.length === 1 && otherLine(idx, picked.writes[0], edge)) return 'edge';
@@ -225,7 +255,8 @@ export function colourPlan(page, { ids, alike = false, colour, locked = new Set(
       const now = indexTree(after.tree);
       return {
         score: real.score,
-        helped: real.score[0] <= before.score[0] && real.score[1] <= before.score[1]
+        helped: !contrastHarm(page.tree, after.tree, { asked: new Set(writes.map((w) => w.id)), pageBackground: lintOptions?.pageBackground }).length
+          && real.score[0] <= before.score[0] && real.score[1] <= before.score[1]
           && writes.every((w) => now.get(w.id)?.node.fills?.[0]?.color?.toLowerCase() === to),
         findings: real.regions.flatMap((r) => r.findings),
         issues: real.regions.flatMap((r) => r.issues),

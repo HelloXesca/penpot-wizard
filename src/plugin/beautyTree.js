@@ -165,6 +165,7 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
       const mixedKeys = Object.keys(raw).filter((k) => raw[k] === 'mixed');
       if (mixedKeys.length) {
         node.mixed = true;
+        if (mixedKeys.includes('fontSize') || mixedKeys.includes('lineHeight')) node.mixedLines = true;
         if (typeof shape.getRange === 'function') {
           try {
             const r = shape.getRange(0, 1);

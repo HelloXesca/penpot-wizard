@@ -1,5 +1,5 @@
 // SRS-34 FR-8: the pure parts of build-screens.
-// @covers SRS-34 FR-8.3 FR-8.6 FR-8.7
+// @covers SRS-34 FR-8.3 FR-8.6 FR-8.7 FR-8.11
 import { describe, it, expect } from 'vitest'
 import {
   SKIPPED, createLimiter, drawerQuery, screenResult, summaryOf, BUILD_SCREENS_AGENT_IDS, getsBuildScreens,
@@ -79,6 +79,29 @@ describe('the Drawer message and the result', () => {
     expect(q.style).toBe('dark, Inter')
     expect(q.otherScreens).toEqual(['1 Home', '3 Send'])
     expect(q.rules.join(' ')).toMatch(/Do not create another board/)
+  })
+
+  describe('SRS-34 AC-28: one review round', () => {
+    const rules = drawerQuery({ screen: { name: 'a' }, board, style: '', others: [] }).rules
+    const round = [
+      'Review in one round only; this replaces the review step of your workflow. Run check-layout on your board, look at it once with render-preview, repair what is wrong in one script, then run check-layout again.',
+      'Go on after that only while check-layout reports errors. Do not call beauty-check, look-at or dismiss-suggestion, and leave the suggestions that check-layout lists as they are.',
+    ]
+
+    it('FR-8.11: the two rules as measured, directly before the last rule', () => {
+      expect(rules.slice(-3, -1)).toEqual(round)
+      expect(rules.at(-1)).toMatch(/^Do not ask questions\./)
+    })
+
+    it('FR-8.11: no polishing tools, and more work only while the layout check reports errors', () => {
+      expect(rules.join(' ')).toContain('Do not call beauty-check, look-at or dismiss-suggestion')
+      expect(rules.join(' ')).toContain('only while check-layout reports errors')
+    })
+
+    it('FR-8.11: still 2 to 4 scripts for a screen, not one', () => {
+      expect(rules.filter((r) => r.includes('2 to 4 for the screen'))).toHaveLength(1)
+      expect(rules.join(' ')).not.toContain('one complete script')
+    })
   })
 
   it('FR-8.7: one entry per screen, counted in the message', () => {

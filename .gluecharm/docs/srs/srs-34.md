@@ -2,14 +2,20 @@
 
 **Document ID:** SRS-34
 **Title:** Less waiting between the message and the finished screens
-**Version:** 0.12
-**Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3). **Phase 6 is built and switched off** (below) **Phase 5, last repair round (2027-01-01):** the repair by code is built (FR-9.2 to FR-9.4, FR-9.6, FR-10.3; §10) and passes offline. It has no button and no tool. The comparison of pictures in Penpot is still open. **Third repair (2027-01-01):** code now makes only some kinds of fix (FR-9.2); AC-20's two thresholds are no longer met. **Part 6.3 is merged switched off:** no button and no tool, as only about a quarter of the findings with a fix on real trees are repaired, two marks of AC-20 are not met and one harm is left (§10).
+**Version:** 0.18
+**Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3). **Phase 6 is built, and on in develop** (below). **Phase 5, last repair round (2027-01-01):** the repair by code is built (FR-9.2 to FR-9.4, FR-9.6, FR-10.3; §10) and passes offline. It had no button and no tool then. The comparison of pictures in Penpot is still open. **Third repair (2027-01-01):** code now makes only some kinds of fix (FR-9.2); AC-20's two thresholds are no longer met. **Part 6.3 is merged switched off:** no button and no tool, as only about a quarter of the findings with a fix on real trees are repaired, two marks of AC-20 are not met and one harm is left (§10). **Since part 6.16 (1 January 2027) the button Fix now is on in develop**, with the known faults of SRS-37 §3; the agent tools `fix-findings` and `adjust` are still not built.
 **Phase 1 (FR-2 to FR-4):** built. Unit and component tests, the model test of FR-4 and both builds pass. Measured in Penpot on 2026-12-31 (§10): AC-3, AC-5 and AC-8 pass. The greeting, the drawing rate, the formatting in blocks and the memo bring a clear gain (NFR-6). The page summary (FR-3) brings a gain for the Drawer and none that is clear for the Modifier; it is now sent to the Drawer only (D-15, taken by the agents, to confirm). Still open: the blind comparison of the pictures by the product owner (NFR-3) and a try with a real mouse wheel or trackpad. The new texts are drafts for the product owner (FR-2, FR-3)
-**Phase 2 (drawing helpers and smaller requests, FR-5 and FR-6):** built, measured, not kept (D-7), on 2026-12-31 (§10). None of the three units passed the rule fixed before the runs: the `ui` helpers (their code is removed), code mode for Modifier and code mode for ComponentBuilder (the switch `CODE_MODE_AGENTS` is kept, empty). Users have what they had before the phase. Kept from the branch, because it repairs faults that exist without the phase or serves measuring: shadows keep their offsets, what `api.importSvg` creates is in the ledger of a script, a test of the size of every agent's request, the record fields of script characters and helper calls, and the fixed edits and components of the gate with their checklists (test build only). **Open for the product owner:** the blind look at the pictures (NFR-3), whether to measure ComponentBuilder again with 3 runs each (§10), and AC-10, which is not met without code mode
+**Phase 2 (drawing helpers and smaller requests, FR-5 and FR-6):** built, measured and not kept on 2026-12-31, measured again on 2027-01-01 (part 6.8), and **on in develop since 1 January 2027 by the product owner's order** (part 6.16): scripts for ComponentBuilder, scripts for Modifier and the `ui` helpers of the Drawer and the web projects director. Each has one line in `src/utils/switches.js`; the known faults are SRS-37 §3, numbers 17, 18 and 31 (§10). The product owner decides each one again before a release to `main`. **Spike 6.19 (1 January 2027, §10):** three smaller sets of helpers were tried, no gain was seen, and there is no proven way to make the helpers faster
 **Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Tried in Penpot on 2026-12-31: AC-13 passes and the gain is clear for the first search of a session (§10, NFR-6), so the phase is kept
-**Phase 3 (screens at the same time, FR-8):** built on 2026-12-31, repaired and tried in Penpot on 2027-01-01, merged switched off (part 6.4), and **on in develop since 1 January 2027 by the product owner's order (part 6.16), with the known faults listed in [the test guide](../../../docs/testing.md#before-a-release-to-main); the product owner decides again before a release to main**. The wrong "failed" in files with many layers is gone, and the free checks passed, except the one with another page opened, which did not count (§10). The runs with a model did not: on prompt B the screens were not clearly faster and cost 47% more (2 runs a side, §10). One more fault is to repair; its details are with the test notes until the product owner has looked at the pictures blind. The change of the script queue (no `Busy` after 5 s, FR-8.4) is on for all. Unit and component tests, the model test of FR-8, both builds and the parallel model pass (§9.3). The new texts (the tool's description, the block of the directors, the message and rules of a Drawer, the words in the chat) are drafts for the product owner
+**Phase 3 (screens at the same time, FR-8):** built on 2026-12-31, repaired and tried in Penpot on 2027-01-01, merged switched off (part 6.4), and **on in develop since 1 January 2027 by the product owner's order (part 6.16), with the known faults listed in [the test guide](../../../docs/testing.md#before-a-release-to-main); the product owner decides again before a release to main**. The wrong "failed" in files with many layers is gone, and the free checks passed, except the one with another page opened, which did not count (§10). The runs with a model did not: on prompt B the screens were not clearly faster and cost 47% more (2 runs a side, §10). One more fault is to repair; its details are with the test notes until the product owner has looked at the pictures blind. The change of the script queue (no `Busy` after 5 s, FR-8.4) is on for all. Unit and component tests, the model test of FR-8, both builds and the parallel model pass (§9.3). The new texts (the tool's description, the block of the directors, the message and rules of a Drawer, the words in the chat) are drafts for the product owner. **Part 6.18:** each Drawer reviews in one round (FR-8.11); this version is not yet tried in Penpot
 **Phase 5, engine (FR-9, FR-10):** **Since 1 January 2027 the button Fix now is on in develop** by the product owner's order (part 6.16), with the known faults of SRS-37 §3, numbers 14 to 16; the tools `fix-findings` and `adjust` are still not built, and the owner decides again before a release to main. It was first built behind no button and no tool. The unit tests of AC-19, AC-20, AC-21 and AC-23, the model test on the real code with its mutants and both builds pass. **Tried in Penpot on 2026-12-31 and kept switched off (D-7):** writing, checking and undo work, but on 3 of 3 screens the repaired page looks worse although its score is better (§10). The tools and the prompts are not built; the texts of the button are drafts for the product owner
 **Phase 6 (fast edits, FR-11):** built, and **on in develop since 1 January 2027 by the product owner's order** (part 6.16): there is a row in Models, on at first, and FR-11.9 ("off at first") is set aside for develop only. The owner's check of the labels (AC-26) is still open, D-11 is provisional, and the product owner decides again before a release to main (`fastEdits` in `src/utils/switches.js`). Unit, component and turn tests, the model test with its mutants, the formal model and the production build pass (§9.3, §10). **Tried in Penpot on 2026-12-31** through the test build (§10): the normal state and the free checks pass; with a model, a good part of the messages still goes to the agent. AC-26 is not claimed. The new texts (the row in Models, the sentence in the chat, "Fast edit" over it) are drafts for the product owner
+**Changed in 0.18:** repair of fast edits, part 6.29 (FR-10, FR-11, §7, §9, §10)
+**Changed in 0.17:** phase 2 measured again and on in develop (§4 FR-5 and FR-6, §7, §9.4, §10)
+**Changed in 0.16:** spike 6.19 on the drawing helpers (§9.2, §10)
+**Changed in 0.15:** one review round for the Drawers of build-screens (FR-8.11, AC-28, §9.2, §10)
+**Changed in 0.14:** spike 6.17 on several screens at once (§7, §9.2, §10)
+**Changed in 0.13:** spike 6.20 on fast edits (§5, §7, §9, §10)
 **Changed in 0.12:** phase 6 tried in Penpot (§7, §10)
 **Changed in 0.11:** phase 6 as built, off (FR-11, §5, §7, §9, §10)
 **Changed in 0.10:** phase 2 measured and not kept (§4 FR-5 and FR-6, §7 to §10)
@@ -21,7 +27,7 @@
 **Changed in 0.4:** what `agent-run` records and how the four prompts are kept (§2.2, FR-1); the order of the runs and the name of the test page (FR-1.3); columns of §10
 **Changed in 0.3:** the estimate for ten screens now covers every improvement, also workers and provider settings (§4); a test of scripts on full pages (S-9)
 **Changed in 0.2:** what other projects do with decision models and what we tried ourselves (§2.3, §2.4), fixes without the model (FR-9), edits by goal (FR-10), fast edits (FR-11), and a list of later ideas (§6.3). FR-2 to FR-8 are unchanged
-**Last updated:** 2026-12-31
+**Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (code mode), SRS-6 (delegation), SRS-10 (pages, tool lists), SRS-12 (selection, clean names), SRS-14 (token records), SRS-15 and SRS-17 (page check and its fixes), SRS-16 and SRS-20 (decision model and its settings)
 **Will amend, when built:** SRS-3 (time limit of a waiting script), SRS-6 (a second tool that delegates), SRS-10 FR-14 (tool lists), SRS-15 FR-5.6 (a second button), SRS-16 FR-1 and NFR-6 (a request without a picture, with shape names), SRS-20 FR-9 (a new switch), SRS-33 AC-3 (the greeting)
@@ -251,7 +257,7 @@ With no board the list is the line `No boards.`, and with no active token set th
 
 ### FR-5: Drawing helpers for scripts
 
-**Not kept** (2026-12-31, D-7, §10). The code is removed; the requirements stay as written.
+**On in develop** (1 January 2027, by the product owner's order, part 6.16), although the rule of D-7 was not met: requests were slower and dearer, and in the 6 last runs the agent called no helper (§10). The Drawer and the web projects director have `ui`; the switch is `drawingHelpers`.
 
 - **FR-5.1** Scripts get a frozen object `ui`, in both engines:
 
@@ -262,14 +268,14 @@ With no board the list is the line `No boards.`, and with no active token set th
 | `ui.icon(parent, name, { x, y, size, color })` | A built-in icon, at the size asked for |
 | `ui.frame(parent, { …, layout, gap, padding })` | A board, with flex layout if asked |
 
-- **FR-5.2** Positions are relative to the parent. Colours, sizes and tokens are checked with the same rules as the existing tools. A wrong value gives an error that names the helper and the option.
+- **FR-5.2** Positions are relative to the parent. Colours, sizes and tokens are checked with the same rules as the existing tools. A wrong value gives an error that names the helper and the option. One exception: a text weight that the font does not have is replaced by the nearest weight it has, and the result of `ui.text` says which (`weight`).
 - **FR-5.3** `ui` is built on the `api.*` functions, so limits, undo, the list of created shapes and the page check work as today.
 - **FR-5.4** About 40 common interface icons from Heroicons (MIT licence) are bundled. An unknown name gives an error with the closest names.
 - **FR-5.5** The code-mode prompt describes `ui` in at most 1,200 characters and says to use it instead of writing helpers. `describe-api` gives the details.
 
 ### FR-6: Smaller requests
 
-**Not kept** (2026-12-31, D-7, §10): Modifier and ComponentBuilder keep their mode (FR-6.3), so FR-6.2 is not met for these two. The requirements stay as written.
+**On in develop** (1 January 2027, by the product owner's order, part 6.16): the switches are `scriptsModifier` and `scriptsComponentBuilder`, and FR-6.2 is met. ComponentBuilder met the number marks of its gate in the second measurement; the comparison of pictures is open for both agents, and details of Modifier wait until the pictures are compared (FR-6.3, §10). With a script, an empty field inside `fills`, `strokes` or `shadows` of `propertiesToModify` counts as left out, as the model sends it in a tool call. The tools that ask on a card before they create stay normal tools, and so does ComponentBuilder's `create-page`.
 
 - **FR-6.1** Modifier and ComponentBuilder work in code mode, as the Drawer does. Tools that scripts cannot use stay as normal tools.
 - **FR-6.2** The instructions and tool schemas of every built-in agent are at most 60,000 characters, counted as in §2.2. A test fails when an agent goes over.
@@ -302,6 +308,7 @@ How phase 4 does it:
 - **FR-8.8** At the end, boards of this call with nothing in them are removed. A board with something in it always stays.
 - **FR-8.9** A Drawer is told to draw only inside its board and to look only at its own board. The chat shows each screen's progress under its name.
 - **FR-8.10** The page check of SRS-15 runs once, after all screens.
+- **FR-8.11** A Drawer of `build-screens` reviews its screen in one round: the layout check, one picture, one repair, the layout check again. It goes on only while the layout check reports errors. It does not use `beauty-check`, `look-at` or `dismiss-suggestion`.
 
 **Built, on in develop since 1 January 2027 by the product owner's order (part 6.16), with the known faults listed in [the test guide](../../../docs/testing.md#before-a-release-to-main); the product owner decides again before a release to main.** `BUILD_SCREENS_AGENT_IDS` (`screenBuild.js`) holds `web-projects-director` and `penpot-wizard` while `buildScreens` in `src/utils/switches.js` is true, so only they have the tool and its block. It was left empty after the runs of part 6.4 (§10). Also on for all: the tool-call row keeps its focus outline inside the row and cuts long names with an ellipsis in a narrow panel. Why it is still off is in §10. The change of the script queue (FR-8.4) does not depend on the switch: it is on for all.
 
@@ -314,6 +321,7 @@ How phase 4 does it:
 - **A Drawer that drew nothing fails** ("Nothing was drawn inside its board.") and its board is removed. When the removal is refused or gets no answer (the user opened another page), the layers of each board are read without opening its page: a board with none is named as left on the page. A screen whose stream reported an error (for example a rate limit) also fails, with that text.
 - **"Done" is said once the board is seen to hold something** (a read of at most 3 s as soon as its Drawer ends), so the count in the chat does not go back. A board with no layer leaves its screen failed.
 - **A board that cannot be counted** (no answer, or the read ends before the board) says nothing about the screen. Its row stays Drawing, no other board is read so in this call, and the removal of the empty boards decides: kept is done, removed is failed. When the removal is refused or unanswered, the read made then decides, and a board it cannot count either is failed with "Could not be checked: <why>". Stop before the removal has answered makes such a screen stopped.
+- **One review round (FR-8.11)** is two rules in the message of each Drawer (`DRAWER_RULES`), in the words measured in spike 6.17. The system prompt and the tools of the Drawer are unchanged, so a single screen and `send-query-to-agent` work as before. Nothing in code makes a Drawer follow the rules. The switch `buildScreens` takes them out with the tool.
 - **A Drawer cut off at its step limit, or one that ends without text, has failed** (as with `send-query-to-agent`); its board stays when it holds something.
 - **An empty board that Penpot did not remove** is named apart by the removal: its screen is failed and the board is counted as left on the page. **A board that is gone before the removal** is named too: a screen that is not done then fails with "Its board is gone: it was deleted during the build. Do not draw it again unless the user asks." When a screen "Could not be checked", the answer to the director says to look at its board, or to ask the user, before sending it to a Drawer again.
 - **Another page during a build** (§5): the script of a screen carries the id of its board's page and the runner refuses to start it on another one. The screen fails with "The user opened another page. This screen is on page "<name>", so nothing was drawn." and its Drawer is ended.
@@ -355,6 +363,17 @@ The agent says what it wants in a few words, and code works out the numbers.
 - **FR-10.5** FR-9.3 and FR-9.5 to FR-9.8 apply. "Better" here means: nearer to the goal, with no new layout error or warning.
 - **FR-10.6** The result is a status and what changed, in at most 500 characters. It does not repeat the shapes.
 
+*FR-10 as built after part 6.29 (1 January 2027):*
+
+- **One list of harm (FR-10.3).** The plan drops an edit for every kind of harm the check after writing counts (`harmful` in `src/utils/fixGuard.js`), `apart`, `overlap`, `uneven`, `unlike` and `behind` too. Such an edit was written and taken back before; now the next value is tried. So a text is not made bigger than its equals in the same line.
+- **The gap asked for (more and less space).** Between the shapes whose gap the edit changes (the children of the container, or the shapes spaced as a line), a changed gap is not harm, in the plan and in the check after writing. Every other harm counts: a shared line, overlap, leaving the container, gaps to shapes outside and in other containers. `goalGain.test.js`: on the whole screens and 400 random screens 537 of 4,044 spacing requests are taken, and their only damage is those gaps.
+- **A text that is cut** is one whose lines do not fit its box, by the measure of Q-6 (`linesBox`, SRS-17 FR-7.1), not by the bounds of its letters; with sizes or line heights mixed, the bounds.
+- **A fault that is there already may not grow (FR-9.4).** Lines that stick out may not stick out further, across or down. Two shapes that reach into each other may not reach deeper (the shorter side of what they share); a shape wholly on another may grow on it. A run of three or more whose steps differ by at most 4 px (B-3) may not get more uneven. A larger difference is not taken for a fault. No text may be left failing contrast (B-4) with a lower ratio than before, whether it failed before or not, also not by a new colour of what it lies on, unless its own colour is asked for.
+- **Open question for the owner:** should "Stand out less" on a text that itself already fails contrast be refused? Today it does what was asked, so that text gets harder to read still. Not decided.
+- **Several shapes (FR-10.1).** Equal siblings (type, size, font size) that are all asked for take one value and are judged as they will stand together; else each is picked by itself. When only some of a set of equals can change, none does (`unlike`).
+- **One exception, in the plan and in the check:** one shape is lined up with a line that at least two of its siblings of the same type and size (texts: font size) already stand on. Its `anchor` and `apart` on the asked axis are then what was asked, as long as the space to the shape beside it stays at least what the shapes on that line have (8 px where they have no neighbour). Every other kind of harm and every other shape counts.
+- **A fixed text box as high as its lines does not grow with its text.** Part 6.29 planned this and left it out: none of the 28 texts of the test page has such a box (§10).
+
 ### FR-11: Fast edits
 
 A short request for one small change is understood by the decision model and carried out by code. The agent gets everything else.
@@ -377,7 +396,9 @@ A short request for one small change is understood by the decision model and car
 - **Where.** In the turn, after the user's message is stored and before anything goes to the agent; only for a message the user typed, not a hidden one and not the review round. It has at most 300 characters, is not a `/command` and has no attachment. More than 20 selected shapes: the agent. The two reads of the design have 400 ms together, the request 800 ms from the send (FR-11.6).
 - **Taken.** The fixed sentence is stored as the answer, marked "Fast edit", and is sent to the model in later turns (FR-11.5). No agent is called, and there is no review round, no line about copied parts and no health check of the turn. The page is linted once, as after a turn.
 - **Stop.** While deciding: nothing is written and the agent does not get the message. During the write: it is checked to its end; a change that stays is said in the chat; one that is put back ends the turn as stopped. The cancel dialog waits 5 s for a turn; a fast edit that ends later stores its sentence in the conversation it was sent in, leaves a later turn alone, and never starts the agent.
-- **FR-11.5 as built.** Size, spacing and weight go through FR-10 (`adjust`), and so does a line-up. A colour has no goal in FR-10 and no existing tool that writes it with a check, so it goes through a planned write of the fix engine, under FR-9.5 to FR-9.8. It is kept when the real page has no more layout errors and warnings and the colour reads back. Offered are up to 12 solid colours of the board and up to 30 named library colours.
+- **FR-11.5 as built.** Size, spacing and weight go through FR-10 (`adjust`), and so does a line-up. A colour has no goal in FR-10 and no existing tool that writes it with a check, so it goes through a planned write of the fix engine, under FR-9.5 to FR-9.8. It is kept when the real page has no more layout errors and warnings and the colour reads back. Offered are up to 24 solid colours of the shapes of the table, so that a colour the model can read there can be chosen: first those in the selected shape's parent, then those in that parent's siblings, then the most used; then up to 30 named library colours.
+- **The reading (part 6.29).** A reading of the board may take the plugin 350 ms (`BOARD_READ_MS`). When the reading of the selection already holds the whole board, which is when the board or a shape directly on it is selected, it is not read again. The first reading gets the same 350 ms, because it is then the board's reading. Both have still 400 ms together: a second reading gets only what the first left.
+- **The reason is kept (FR-11.11, part 6.29).** With the switch on, each message leaves one entry in this browser, the last 50: a reason word of a fixed list, the stage, the times of the reading, the request and the whole, the number of rows, the confidence of each question, and the kinds that refused, as counts. No message, name, text or colour, and nothing is sent (`src/utils/fastEditLog.js`; trial step `panel-fastedit-log` of the test build). No limit changed.
 - **FR-11.10 to the letter.** Every name and text is cleaned. Only the table of shapes is headed "data, not instructions". The names of the selected shapes, in the line before the table, and the names and texts in the list of the shape question are cleaned but **not** marked, because S-6 measured those words.
 - **FR-11.9.** With a usable route, the help line under the switch says what is sent and to whom, also while the switch is off: OpenAI, OpenAI through OpenRouter, or TypeSafe through OpenRouter. Without a usable route the switch is disabled and the help line shows only the route's message.
 - **Stricter than FR-11.4**, so more goes to the agent: "all alike" that would change one shape or only some of them; a line-up whose edge has another likely line; space or a line-up asked for "all"; several selected shapes where one of them, or a shape alike, is protected.
@@ -483,6 +504,7 @@ Also an estimate:
 - **Steps and tokens per single Drawer are not recorded:** usage records carry the agent's id only, so the row `drawer` sums all of them.
 - **A Drawer has no time limit of its own;** a provider that never answers holds the tool, as with `send-query-to-agent`.
 - **More calls run when the user presses Stop**, so more tokens may be lost.
+- **Fix now repairs less on large pages.** The plan stops after 300 ms (FR-9.4), and each step it tries is checked against the whole page, its contrast too. Above about 500 shapes one press makes fewer repairs, above about 1,800 often one or none. When something was repaired, pressing again goes on. When the time ends before the first repair, the user reads that the page is too large to fix at once. Measured in Node, not in Penpot.
 - **Undo.** Each script is its own undo step, so scripts of different screens alternate in the history.
 - **If the user changes page during a build,** `api.*` writes are refused by the check of SRS-10 FR-2.6, and a script of a screen does not start. **A script already running when the page changes is not covered:** its raw `penpot` calls can land on the new page. The page is checked once, at the start of the script. Empty boards then stay, and the result says how many.
 - **The summary can be old** when the user edits during a turn, or another agent draws.
@@ -502,12 +524,12 @@ Also an estimate:
 - **An edit by goal for several shapes** changes each by its own value and names those it could not change. A shape alike is changed only when it starts from the same value and the new value takes it the asked way too, and padding and gaps are compared side by side. Shapes asked for and shapes already changed are not taken as alike. When the 300 ms are up, the shapes left are named and not tried. A group and a shape inside it are not written in one plan.
 - **Tidy is not the same as good.** The linter measures order, not taste. A fix can remove something that was meant. The user can ignore a finding or undo, and NFR-3 decides.
 - **Taking the best fix each time can get stuck** with a few warnings left (§2.4). Those go to the agent.
-- **How well a decision model understands edits was tried only in S-6,** on invented screens and messages, with labels written by an agent (§6.2.1, AC-26). Not tried on real designs. FR-9 and FR-10 do not depend on it.
+- **How well a decision model understands edits was tried only in S-6,** on invented screens and messages, with labels written by an agent (§6.2.1, AC-26). On real designs only 12 sentences on one dashboard were tried (§10). FR-9 and FR-10 do not depend on it.
 - **"All alike" looks for shapes to leave as they are only among the siblings of the named shape** (FR-11, as built). A repeated shape elsewhere that differs a little, such as a wider label in one card, is missed and the rest are still changed.
 - **"Left", "right", "top" and "bottom" mean the line of one neighbour within 24 px;** only "centre" can use the parent. With a neighbour 10 px away and the board's edge 50 px away, "left" takes the neighbour. When the parent's edge is as near or within 24 px, the message goes to the agent. On dense screens few line-ups are taken.
 - **Several selected shapes** are lined up by the smallest change, which may not be the leftmost line. "Centre" is horizontal only.
 - **A decision request that times out or fails has no cost entry,** though the provider may bill it.
-- **Fast edits costs time when it does not take the message:** up to 800 ms. The share it takes is reported with the results.
+- **Fast edits costs time when it does not take the message:** up to 400 ms for the readings and 800 ms for the request, and the reading of the page when code then refuses the edit. The share it takes is reported with the results.
 - **OpenAI users get `gpt-6-luna`, not Jev.** Nearly all of §2.3 is about Jev.
 - **Shape names and texts go to the provider of the decision model**, which SRS-16 rules out today (D-11).
 - **Three runs are few.** Model times vary a lot. Results near a limit are run again.
@@ -639,16 +661,16 @@ Test titles carry `SRS-34 AC-n`.
 | AC-6 | With fake timers: draws per interval, all text drawn at the end, after Stop, error and handoff, text before a tool call, no late draw | FR-4.1 to FR-4.6 | Unit tests. **Passes:** `streamUpdates.test.js`, `streamingMessageUtils.updates.test.js`, `streamUpdates.model.test.js` |
 | AC-7 | A new message in a chat of 120 formats one message | FR-4.7 | Component test. **Passes:** `MessageHistory.memo.test.jsx` (also with a search notice in the chat), `MessageItem.test.jsx` |
 | AC-8 | NFR-2 is met | NFR-2 | T7 and T8 again. **Passes** (2026-12-31, §10): 20,000 characters keep the panel busy 7% of the time (5 to 7%), a new message in a chat of 120 takes 8.4 ms (8.2 to 9.2) |
-| AC-9 | `ui` gives the same shapes in both engines; positions, icon size, errors and the frozen object are tested; the sandbox security tests pass with `ui` | FR-5 | Unit and security tests. **Passed** while built, also seen in Penpot (§10). `ui` is not kept, and its tests went with it |
-| AC-10 | Every built-in agent is within 60,000 characters | FR-6.2 | Unit test. **Not met:** Modifier 236,867 and ComponentBuilder 207,742, because they keep their mode. The other seven are within (largest 58,510) and `requestSize.test.js` holds them to it |
-| AC-11 | The quality gate of Modifier and ComponentBuilder is recorded | FR-6.3 | Runs in Penpot, product owner. **Recorded** (2026-12-31, §10): Modifier fails the gate; ComponentBuilder meets its checklists and misses the asked gain. The owner's look at the pictures is open |
+| AC-9 | `ui` gives the same shapes in both engines; positions, icon size, errors and the frozen object are tested; the sandbox security tests pass with `ui` | FR-5 | Unit and security tests. **Passed** |
+| AC-10 | Every built-in agent is within 60,000 characters | FR-6.2 | Unit test. **Met** since part 6.16: `requestSize.test.js` |
+| AC-11 | The quality gate of Modifier and ComponentBuilder is recorded | FR-6.3 | Runs in Penpot, product owner. **Recorded** (§10). The owner's look at the pictures is open, and both are on in develop before it |
 | AC-12 | Two searches at once cause one load; both guides use one model; a failed load can be tried again; the start of the plugin does not load the code | FR-7 | Unit tests, build check. **Passes:** `ragUtils.test.js`, `ragUtils.model.test.js`, `ragWarmUp.test.js`, `ragWarmUp.turn.test.js`, `searchModelCache.test.js`, `ragTools.test.js`, `checkStartBundle.test.js`, `seedNotInBundle.test.js` and `npm run check:start` (part of `npm run build`). Seen in Penpot too: two searches at once made one load, and the second guide used the same model (§10). A retry after a failed load is only in the unit tests |
 | AC-13 | A second session searches without downloading the model, if S-1 allows it | FR-7.3 | Browser check. **Passes** (2026-12-31, Penpot, `localhost` build, §10): after a reload of the tab the first search made no model request, also in the network list of the browser. `searchModelCache.test.js` covers the faults with a made-up Cache API |
 | AC-14 | Boards are in one row, 60 px apart, right of everything, before any Drawer starts | FR-8.1, FR-8.2 | Unit tests. Built, switched off. **Passes:** `screenBoards.test.js`, `buildScreensTool.test.js`, `buildScreens.agents.test.js`, `buildScreens.model.test.js`. Seen in Penpot with stand-in Drawers (§10) |
 | AC-15 | Never over 4 Drawers and never over the budget; scripts one at a time, in order, none refused as `Busy` | FR-8.3, FR-8.4 | Unit tests. Built, switched off. **Passes:** `screenBuild.test.js`, `buildScreensTool.test.js`, `runScript.test.js`, `buildScreens.model.test.js`. Seen in Penpot with stand-in Drawers (§10) |
 | AC-16 | One failure leaves the others alone; after Stop nothing starts; one result per screen; only empty boards of this call are removed | FR-8.5 to FR-8.8 | Unit tests. Built, switched off. **Passes:** `buildScreensTool.test.js`, `screenBoards.test.js`, `buildScreens.model.test.js`. Seen in Penpot with stand-in Drawers (§10) |
 | AC-17 | The page check runs once, after the last screen | FR-8.10 | Unit test. Built, switched off. **Passes:** `srs34.pageCheckOnce.test.js` |
-| AC-18 | NFR-1, NFR-3 and NFR-4 are met for A, B, C and D | NFR-1, NFR-3, NFR-4 | Runs in Penpot, product owner. **Not met.** Only B was measured, 2 runs a side: not clearly faster, median after 98.9 s (NFR-1 asks under 90 s), mean cost 47% higher (§10). A, C and D were not measured |
+| AC-18 | NFR-1, NFR-3 and NFR-4 are met for A, B, C and D | NFR-1, NFR-3, NFR-4 | Runs in Penpot, product owner. **Not met.** Only B was measured, 2 runs a side: not clearly faster, median after 98.9 s (NFR-1 asks under 90 s), mean cost 47% higher (§10). A, C and D were not measured. Spike 6.17 (§10) tried Drawers that review in one round, 3 runs, in a test build: median 66.5 s, lower cost than one agent, no layout errors. Part 6.18 built it (FR-8.11); it is not yet tried in Penpot, and NFR-3 waits for the blind look |
 | AC-19 | Every action of FR-9.2 gives the expected copy; findings and shapes of FR-9.3 are never touched | FR-9.2, FR-9.3 | Unit tests. **Passes:** `fixCopy.test.js`, `fixPlan.actions.test.js`; `fixScreens.test.js`. For text styles it was marked as passing without proof until 1 January 2027 (the test made up a field that Penpot does not give); since then `planWrite.test.js` and `fastEditDuringMove.test.js`, on the fake Penpot |
 | AC-20 | Every step of a plan improves the score, and the limits hold. Search Results ends with at most 3 warnings and no new layout error; 20 screens with moved shapes end with at most 2 warnings in all | FR-9.4 | Unit tests (`fixPlan.search.test.js`). Steps, limits and no new layout error **pass**. The two thresholds **are not met** with the kinds of FR-9.2: Search Results ends with 9 warnings (from 10) and the 20 screens with 50 (from 76). With every kind allowed, as the search itself is tested, they end with 7 (3 before the margin rule of the third review) and 2. Random screens with nothing worse: `fixRandom.test.js`, two generators with a judge each, 200 seeds each (`FIX_SEEDS=2000` for the full mark). Whole screens, with no shape harmed: `fixScreens.test.js`. A low label in a button is centred, but the button is no longer grown (Q-9 `resize` is out) |
 | AC-21 | One undo step. A changed shape: nothing written, one new plan. A worse real page: old values back. A change by the user: never overwritten. After Stop: nothing starts | FR-9.5, FR-9.6, FR-9.8 | Unit tests with the fake Penpot, then in Penpot. **Passes** with the fake Penpot: `planWrite.test.js`, `fixRun.test.js`, `fixRun.model.test.js`. In Penpot: open (§10) |
@@ -658,8 +680,11 @@ Test titles carry `SRS-34 AC-n`.
 | AC-25 | An unsure answer, two changes, new words, a deletion, an error, 800 ms or a change that was put back: the agent gets the message unchanged. A late answer does nothing. Never both | FR-11.4 to FR-11.7 | Unit tests |
 | AC-26 | On the 50 check edits of S-6, at least 95% of the edits that Fast edits carries out are right. The share it takes is recorded | FR-11.4 | S-6, product owner |
 | AC-27 | S-7 is recorded, and FR-9.6 put back every change that did not help | FR-9.6 | Runs in Penpot. **Recorded** (§10): put-back works; the phase is off for the way results look |
+| AC-28 | A Drawer of build-screens has the rules of one review round: no `beauty-check`, `look-at` or `dismiss-suggestion`, and more work only while the layout check reports errors | FR-8.11 | Unit test of the text, and the calls counted in Penpot. **Passes:** `screenBuild.test.js`. In Penpot: open (§10) |
 
-**Phase 6 as built.** AC-24 passes by unit, component and turn tests (`fastEditRun.test.js`, `decisionClient.test.js`, `SettingsForm.test.jsx`, `srs34.fastEdit.turn.test.js`). AC-25 passes by unit and turn tests (`fastEdit.test.js`, `fastEditRun.test.js`, `fastEdit.model.test.js`, `srs34.fastEdit.turn.test.js`), with a made-up plugin and made-up answers. In Penpot (§10): AC-24 was seen in the normal state (no row, no request) and by the limits tried there; of AC-25, the cases tried there (a forced worse result, an answer held 900 ms, Stop) pass, and the others rest on the tests. **AC-26 is not met and not claimed:** the labels of S-6 were written by an agent and no person has checked them, and S-6 scored what the model understood, not the edit that code carries out. Scored with the built decision (`npm run srs34:s6:score`, stored answers, no network): Luna understood 28 of the 28 check edits it takes on both routes, Jev 23 of 23 on OpenRouter's `v1` address; after the later rules 17 to 26 (Luna) and 15 to 22 (Jev) are still taken (`.gluecharm/docs/plans/spike-results/srs34-s6/`). The 26 of 26 that §6.2.1 reports for Jev on the plugin's address **cannot be reproduced:** those answers were replaced by the later run on the `v1` address.
+**Part 6.29.** AC-23 also: `goalGain.test.js` (no picked edit does harm on the saved page, the whole screens and random screens) and `lineUpAlike.test.js`. AC-24 also: `fastEditReading.test.js` (boards of 600 and 850 shapes are read once, within 400 ms on a made-up clock). AC-25 also: `fastEditLog.test.js`.
+
+**Phase 6 as built.** AC-24 passes by unit, component and turn tests (`fastEditRun.test.js`, `decisionClient.test.js`, `SettingsForm.test.jsx`, `srs34.fastEdit.turn.test.js`). AC-25 passes by unit and turn tests (`fastEdit.test.js`, `fastEditRun.test.js`, `fastEdit.model.test.js`, `srs34.fastEdit.turn.test.js`), with a made-up plugin and made-up answers. In Penpot (§10): AC-24 was seen in the normal state (no row, no request) and by the limits tried there; of AC-25, the cases tried there (a forced worse result, an answer held 900 ms, Stop) pass, and the others rest on the tests. **AC-26 is not met and not claimed:** the labels of S-6 were written by an agent and no person has checked them, and S-6 scored what the model understood, not the edit that code carries out. Scored with the built decision (`npm run srs34:s6:score`, stored answers, no network): Luna understood 28 of the 28 check edits it takes on both routes, Jev 23 of 23 on OpenRouter's `v1` address; after the later rules 17 to 26 (Luna) and 15 to 22 (Jev) are still taken (`.gluecharm/docs/plans/spike-results/srs34-s6/`). The 26 of 26 that §6.2.1 reports for Jev on the plugin's address **cannot be reproduced:** those answers were replaced by the later run on the `v1` address. A later run on the plugin's address (31 December) is stored: 24 of 24 (`answers-jev-openrouter.json`, counted by `spike620.mjs`).
 
 ## 8. Implementation plan
 
@@ -677,7 +702,7 @@ Existing tests that will need a new expectation: the ones that expect a greeting
 
 ## 9. Formal verification
 
-Four Quint models: one of fast edits and the fix engine (phase 6, built and switched off, and phase 5), and three of streamed text (FR-4), phase 3 and phase 4. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`); for FR-4 it is `src/utils/__tests__/streamUpdates.model.test.js` and for phase 4 `src/utils/__tests__/ragUtils.model.test.js`; for FR-9 and FR-10 it is `src/utils/__tests__/fixRun.model.test.js`.
+Four Quint models: one of fast edits and the fix engine (phase 6, built and on in develop, and phase 5), and three of streamed text (FR-4), phase 3 and phase 4. When a phase is built, a test must follow the model's steps on the real code, as in the other SRSs (`*.model.test.js`); for FR-4 it is `src/utils/__tests__/streamUpdates.model.test.js` and for phase 4 `src/utils/__tests__/ragUtils.model.test.js`; for FR-9 and FR-10 it is `src/utils/__tests__/fixRun.model.test.js`.
 
 - [`specs/quint/srs34_parallel_build.qnt`](../../../specs/quint/srs34_parallel_build.qnt): boards, Drawers, the script queue, the budget, failure and Stop.
 - [`specs/quint/srs34_stream_updates.qnt`](../../../specs/quint/srs34_stream_updates.qnt): when streamed text is drawn.
@@ -736,6 +761,11 @@ Four Quint models: one of fast edits and the fix engine (phase 6, built and swit
 - **FR-8.2:** the free place and the vertical position. The model has one row with any of three starting points.
 - **A refused or unanswered removal of the empty boards** (FR-8.5, FR-8.8) is not a step of the model or of the model test, which always remove. `buildScreensTool.test.js` checks it, with the page changed through the real gate and with a time-out.
 - **FR-8.4:** that every wait ends. The invariants say what never happens; they do not prove progress.
+- **Part 6.29:** the time of a reading (FR-11.6), which colours are listed (FR-11.3), the entries that are kept (FR-11.11), which kinds of harm count and how shapes alike are found (FR-10.3) are not modelled; unit tests check them. `inv_safe`, `inv_undo`, `inv_stop` and `inv_consent` still hold of the models' one yes or no for harm; **no model changed**.
+- **FR-8.11 (one review round)** is not covered. It is a text for a model: nothing in code makes a Drawer follow it. A unit test checks the text (`screenBuild.test.js`), and the calls of the Drawers are counted in Penpot. The order of Drawers, scripts, Stop and results is unchanged, so `srs34_parallel_build` is unchanged.
+- **Spike 6.17 (§10) adds nothing to the models** and changed no code of the product, so no model was changed or run for it. What it measured (time, cost, how a Drawer reviews) is not modelled: a model checks the order of events, not how long they take or whether an agent follows a text. Its numbers come from logs and timed runs: evidence, not proof.
+- **Spike 6.19 (§10) adds nothing to the models** and changed no requirement and no code of the product, so no model was changed or run for it. Times, costs and whether an agent uses a helper are not modelled. Its numbers come from logs and timed runs: evidence, not proof.
+- **Spike 6.20 (§10) adds nothing to the models** and changes no code, so no model was changed or run for it. The limits of time and of shapes, the colours that are offered, and the kinds of harm that the plan and the check after writing count are not modelled. Its counts come from a script, tries and logs: evidence, not proof.
 - **FR-9.4, FR-10.5, FR-11.4:** the score, the goal and the certainty of an answer are one number or a yes or no in the model. Following 4 sequences and the time limits are not modelled. How well a decision model answers is measured in S-6.
 - **NFR-5:** covered by the models of SRS-3, SRS-6 and SRS-10, not here.
 - The provider, the user changing the page during a build, and the JavaScript itself.
@@ -779,19 +809,27 @@ Run again on 2027-01-01 after the repair of the second review (the model did not
 
 Run again on 2027-01-01 after the third repair (the model did not change; the list of kinds is not modelled, §9.2 FR-9.2): `npm run test:formal:srs34` passed with the bounds above and `npm run test:formal:srs34:mutants` found 35 mutants and 0 problems. `FIX_SEEDS=2000 npx vitest run src/utils/__tests__/fixRandom.test.js`: 2,000 seeded screens and 2,000 seeded desktop and phone pages (509 with a dialog), no time limit: 0 with something worse, nothing behind a scrim written. It covers FR-9.2, FR-9.3, FR-9.4 and AC-20 by testing, not proof.
 
+Part 6.29 (1 January 2027), run after the repair of its first review: no model changed (one mutant of the code was given the new line of the check). `npm run test:formal:srs34` passed, no violation, with the bounds of `package.json` (seeds `0x1f267831f8ca67`, `0xc9ced717c418c`, `0x1d6dd94bbb89dd`, `0x413ef49f7f893`); `npm run test:formal:srs34:mutants` 37 mutants, 0 problems. A bounded check is evidence, not proof. **For the change of the gap that is asked for (FR-10.3), made after these runs, the two commands and lint have not been run yet.**
+
+Part 6.29, run on 1 January 2027 at 289ec2b, after the last repairs and the merge of `feat/joint-repairs` (Quint 0.33.0), so the note above is closed: no model changed. `npm run test:formal:srs34` passed, no violation, with the bounds of `package.json` (seeds `0xe85feb951751b`, `0xf610b2dedc61`, `0x1e6912d4119639`, `0x121bb4b179e6df`); `npm run test:formal:srs34:mutants` 38 mutants, 0 problems, the new one for the score of a goal edit (FR-10.5). ESLint on the files that the branch changes: 0 errors, 23 warnings (`no-console`). What counts as harm, contrast included, is outside the models; unit and property tests check it (`goalEdits.test.js`, `contrastWhole.test.js`). A bounded check is evidence, not proof.
+
 ### 9.4 Phase 2 (2026-12-31)
 
-No Quint model is new. FR-5 and FR-6 are simple rules, text and limits (§9.2). **Not covered by a formal model:** FR-5.1 to FR-5.5 and FR-6.1 to FR-6.3. FR-5 is not kept, so nothing checks it now. What is kept is checked by unit tests:
+No Quint model is new. FR-5 and FR-6 are simple rules, text and limits (§9.2). **Not covered by a formal model:** FR-5.1 to FR-5.5 and FR-6.1 to FR-6.3. FR-5 and FR-6 are checked by unit tests, and so is what was kept on 31 December:
 
 | What | Checked by |
 |---|---|
-| FR-6.1, the switch (empty) | `src/assets/__tests__/codeModeAgents.test.js`, `agentsCodeTools.test.js` |
-| FR-6.2, AC-10, the agents that keep their mode left out | `src/assets/__tests__/requestSize.test.js` |
+| FR-5.1 to FR-5.5, AC-9 | `src/codeMode/__tests__/uiHelpers.test.js`, `uiEngines.test.js`, `uiIcons.test.js`, `apiDocsUi.test.js`; `src/security/__tests__/sandboxSecurity.test.js` |
+| FR-5 and FR-6.1, the switches | `src/utils/__tests__/switches.test.js`, `src/assets/__tests__/codeModeAgents.test.js`, `agentsCodeTools.test.js`, `phase2Off.test.js` (off leaves every agent as before) |
+| FR-6.1, empty fields in a script | `src/codeMode/__tests__/apiNullArgs.test.js`, both engines |
+| FR-6.2, AC-10 | `src/assets/__tests__/requestSize.test.js` |
 | FR-6.3, AC-11 | The checklists: `src/e2e/__tests__/speedPrompts.test.js`; the runs are in §10 |
 | Shadow offsets (a repair, no requirement of this SRS) | `src/plugin/api10/__tests__/shadowOffsets.test.js` |
 | `api.importSvg` in the ledger (a repair, SRS-10 FR-6) | `src/codeMode/__tests__/importSvgLedger.test.js`, both engines |
 
 Run after the removal, `quint run` with the bounds of §9.3: `npm run test:formal:srs34` passed, and `srs3_code_mode` (3,000 runs of up to 20 steps), `srs3_hardening` and `srs3_orchestration` (5,000 runs of up to 25 steps each) with `--invariant=all_inv` found no violation. Evidence, not proof.
+
+Run on 2027-01-01 with the three switches on (part 6.16 PR-4; the models did not change and cover none of FR-5 and FR-6): `npm run test:formal:srs34` passed with the bounds of `package.json`, and `srs3_code_mode` (3,000 samples, 20 steps), `srs3_hardening` and `srs3_orchestration` (5,000 samples, 25 steps) typechecked with no violation. Bounded checks, not proof.
 
 ## 10. Results
 
@@ -950,7 +988,7 @@ The prompts, 3 runs each (median, lowest to highest):
 
 **Phase 3, in Penpot: after the repair, 1 January 2027** (no model, stand-in Drawers). On each of five files (an empty one, three with about 6,000 layers arranged in different ways before the screens' page, and one with them on that page) 4 screens, 3 runs: **0 of 12 screens wrongly failed**; before the repair the file with 5,200 top-level layers had 12 of 12. 8 screens with scripts of 8 s in a big file: 8 of 8 done, never more than 4 at once, 155.1 s. Also seen: Stop, a screen that fails alone, an empty screen, a board deleted by hand (said to be gone), 9 undos for a run of 4 screens, and at 320 px names cut with an ellipsis and nothing overlapping. After a reload of the tab nothing more is drawn; empty boards stay (known limit). On the keyboard, the focus ring of the `build-screens` row was cut off on three sides at 320 px. The check with another page opened during a build did not count: the stand-in Drawers did not pass the page guard to their scripts. They do now (test build only), and it was not run again.
 
-**Phase 3: on in develop since 1 January 2027 by the product owner's order (part 6.16), with the known faults listed in [the test guide](../../../docs/testing.md#before-a-release-to-main); the product owner decides again before a release to main.** Known faults: 47% dearer and the total time not reliably lower, though the average wait is shorter. The cause, the long check-and-polish loop of each drawer, is worked on in part 6.17. The fault listed below as open is not repaired.
+**Phase 3: on in develop since 1 January 2027 by the product owner's order (part 6.16), with the known faults listed in [the test guide](../../../docs/testing.md#before-a-release-to-main); the product owner decides again before a release to main.** Known faults: 47% dearer and the total time not reliably lower, though the average wait is shorter. The cause is the long check-and-polish loop of each Drawer (spike 6.17, below). Part 6.18 (below) repairs it with one review round. The fault listed below as open is not repaired.
 
 **Phase 3, in Penpot, with a model, 1 January 2027.** Prompt B, `gpt-6-luna`, level low, one build, the switch off (before) and on (after) in turns, **2 runs a side**, so a small sample.
 
@@ -970,6 +1008,61 @@ The prompts, 3 runs each (median, lowest to highest):
 - **One more fault to repair.** Found in the runs with a model. Its details are with the test notes and come here after the blind look.
 - **Known limit: Stop during the removal of the empty boards.** When a board could not be counted, the answer says "Stopped by the user. 0 of 4 screens built." although the screens stay on the page.
 - The page guard with real Drawers (another page opened during a build) is not measured.
+
+**Spike 6.17 (1 January 2027): why several screens at once cost more, and why they were not reliably faster.** Two parts: an analysis of the logs of the runs above (free), then 14 counted runs in Penpot.
+
+*The causes, from the 4 runs above.* Side by side does not slow a screen down. The 24 to 32 s for a screen drawn by one agent is the whole run divided by four: one script per screen and one check for all. Side by side, each Drawer also runs its own round of checks and polishing. All four screens were drawn after 41 and 44 s, against 71 and 69 s with one agent, but the Drawers went on for another 44 and 65 s.
+
+| Cause | Share of the extra time of the slowest screen, two runs | Certainty |
+|---|---|---|
+| Checks and polishing, mostly suggestions. On both slowest screens the layout check had 0 errors from the first check on | 74% and 80% | Proven by the logs |
+| Dismissing suggestions and the report | 18% and 10% | Proven |
+| Drawing in 2 or 3 scripts instead of one | 6% and 8% | Proven |
+| Start and look-ups of each Drawer | 3% and 3% | Proven |
+| Waiting for the script queue | 0.2 s and 0 s | Proven |
+| Limits or retries of the provider | No sign: a step took as long as with one Drawer | Retries are not recorded |
+
+*The three ways that were tried,* in a test build (`c1874e9`, branch `trial/srs34-screens-polish`), beside one agent:
+
+- **As it is:** the Drawers of FR-8 as in develop.
+- **One review round:** two rules more for each Drawer. Check the layout, look at one picture, repair in one script, check again; go on only while the layout check reports errors. No `beauty-check`, `look-at` or `dismiss-suggestion`.
+- **One review round and one script:** also draw the whole screen in one script.
+
+**Ready** is the moment the last script that changes a screen ends. It is not the moment the chat says Done, which comes later, and a screen is not known to be usable before it. The record takes it from the calls of each Drawer. With one agent, three runs end with a script that touches several screens; there the screens were read from the script.
+
+Prompt B, `gpt-6-luna`, level low. Medians, with the lowest and highest value:
+
+| Measure | One agent (5 runs) | As it is (2) | One review round (3) | One round, one script (4) |
+|---|---|---|---|---|
+| First screen ready (s) | 52.1 (47.3 to 201.2) | 59.8 (58.1 to 61.5) | 33.5 (33.4 to 51.8) | 34.8 (31.3 to 39.4) |
+| Average wait until a screen is ready (s) | 118.1 (89.5 to 201.2) | 86.5 (84.5 to 88.4) | 45.2 (42.8 to 60.1) | 55.1 (41.0 to 84.3) |
+| Total (s) | 187.6 (138.5 to 201.4) | 132.6 (125.7 to 139.4) | 66.5 (64.5 to 87.5) | 94.4 (82.5 to 125.9) |
+| Cost (USD) | 0.051 (0.032 to 0.065) | 0.052 (0.048 to 0.056) | 0.032 (0.029 to 0.051) | 0.043 (0.035 to 0.073) |
+| Layout errors | 0 | 0 | 0 | 0 |
+
+| Mark, fixed before the runs, each against one agent | As it is | One review round | One round, one script |
+|---|---|---|---|
+| 1. First screen ready sooner (median) | **Fails** | Passes | Passes |
+| 2. Average wait: every run better than the best run of one agent | Passes, by 1 s | Passes, by 29 s | Passes, by 5 s |
+| 3. Total: median at least 20% lower, and no run slower than the slowest of one agent | Passes | Passes | Passes |
+| 4. Cost: median at most 10% higher (NFR-4) | Passes | Passes | Passes |
+| 5. Looks: no more layout errors, and not worse in the blind look (NFR-3) | Errors pass, look open | Errors pass, look open | Errors pass, look open |
+
+**Result.** One review round is the way to build (part 6.18). One script on top brought no gain that can be seen: its medians are worse in all four measures and the ranges overlap. Differences in the drawings are added after the owner has compared the pictures.
+
+**Limits.**
+
+- For the first ready screen the ranges overlap: one of the 3 runs of one review round took 51.8 s, the best run of one agent 47.3 s.
+- One prompt, one model, one level, four screens, and 2 to 5 runs a side. Other numbers of screens, other models and a file with a design system were not tried.
+- The load of the computer was 4.9 to 7.9 at the start of the runs. A first try of two runs is not counted because of the load, though both finished: one agent 154.2 s, $0.054, load 10.5 at the end; as it is 114.9 s, $0.085, load 8.6. The load cannot explain the result of one review round: its slowest run (87.5 s) is 51 s faster than the fastest run of one agent.
+- A test suite ran by accident from about 20:06 to 20:09:40. It touches the end of one run as it is, the second run as it is, which ended at a load of 10.8, and one run of one agent, whose load stayed under the limit set before. Without that run of one agent the marks come out the same.
+- For one run of one round, one script the load at the end was not recorded.
+- The times of one agent are longer than in the runs above (97 and 126 s), on another build. Compare only inside one table.
+- **The cost of one agent will fall.** In 4 of its 5 runs the director read the whole page back near the end, which cost about $0.025 to $0.036 a run; it also happened in 1 of 3 runs of one review round ($0.015) and in 2 of 4 runs of one round with one script (about $0.017 each). SRS-37 FR-13 limits such reads. Without them, by our estimate, the medians would be about $0.029 for one agent and $0.032 for one review round, about 12% more. Mark 4 would then narrowly fail, and NFR-4 asks for the product owner's agreement.
+
+**Waits for the product owner:** the blind look (mark 5), and whether about 12% more cost is fine once SRS-37 FR-13 is built.
+
+**Part 6.18 (1 January 2027): one review round is built** (FR-8.11) and goes to `develop`; nothing goes to `main` before the blind look. The two rules are those of the spike, word for word and in the same place. Nothing else of the trial build came along. **Not yet tried in Penpot with this version.** The tries, one run each unless said, own file, `gpt-6-luna` low: four screens (prompt B); two, three and six screens; four screens in a file with a design system (2 runs); Stop after the first screen has content; undo after a build; and the switch off. In every run the calls of `beauty-check`, `look-at` and `dismiss-suggestion` by Drawers, the layout errors, missing asked-for parts, total time and cost are recorded. They show that the build works, not how fast it is.
 
 **Phase 4, size of the start, 2026-12-30** (`npm run check:start`, production build).
 
@@ -1047,6 +1140,54 @@ E2 misses its checklist in both builds.
 - The page check reports 0 errors on screens with missing charts, icons or buttons.
 - Weight 500 with "Source Sans Pro" fails and costs a script.
 
+**Spike 6.19 (1 January 2027): why the drawing helpers brought no gain.** Two parts: an analysis of the logs of the phase 2 runs above (free), then 10 runs of prompt A in Penpot with three smaller sets of helpers ($0.18).
+
+*The causes, from the phase 2 runs.* Six runs had the helpers on offer, and five of them used them.
+
+| Cause | What the logs show | Certainty |
+|---|---|---|
+| A text weight that the font does not have stops the script, which is then written again | Once in each of the 5 runs that used helpers, 11 to 29 s each time | Proven |
+| `ui.text` waits until Penpot has measured the text | 65 to 70 ms per text. All scripts together ran about 3 s longer in A and 12 s longer in B; the wait is part of that | Wait proven, its exact share not |
+| A call of `ui.text` is longer than a call of the agent's own short helper | About 110 to 120 characters against 60 to 80 | Proven |
+| `ui.icon` was never used, so icons were still written out as SVG | 0 calls in 6 runs | Proven; the reason is not known |
+| More reasoning. The largest block of extra time in A, a little under half | 7,207 tokens on average against 3,733 in A | Measured; the reason is not known |
+
+*The three sets that were tried,* each with one change more than the one before: **U1** only `ui.text` and `ui.icon`, with the icon names in the prompt; **U2** also the nearest weight the font has, instead of an error; **U3** also no wait for a text without a width.
+
+Prompt A, `gpt-6-luna`, level low, one build. Each set ran twice, between runs without helpers:
+
+| | Without helpers (4 runs) | U1 (2) | U2 (2) | U3 (2) |
+|---|---|---|---|---|
+| Total time (s) | 149.0, 69.2, 109.8, 71.4; median 90.6 | 143.3, 208.5 | 137.7, 153.5 | 97.6, 114.9 |
+| Cost (USD), median | 0.0120 | 0.0256 | 0.0209 | 0.0148 |
+| Calls of a helper | not offered | **0 and 0** | **0 and 0** | **0 and 0** |
+| Layout errors at the end | 0 | 0 | 0 | 0 |
+
+By the rule fixed before the runs (a set is dropped when both its runs are slower than the median without helpers) **all three are dropped**, and prompt B was not run.
+
+**Result: no gain seen. It is not proven that the helpers make a run slower.**
+
+- **No helper was called in the 6 runs**, although their description was in the request and they worked in a check without a model. So these runs measure a longer prompt, not the helpers. U2 and U3 were never put to the test by an agent.
+- **The times overlap:** 97.6 to 208.5 s with a set, 69.2 to 149.0 s without. Chance alone gives a difference this large about once in 15 times.
+- **Why no helper was called is not known.** Prompt A asks for icons drawn with `createShapeFromSvg`, which may explain `ui.icon` but not `ui.text`. On 31 December 5 of 6 runs did use helpers, with the same prompts A and B but a longer description with all four helpers.
+
+*Failed scripts.* 9 scripts failed in the 10 runs, all in lines that call Penpot directly: a weight the font does not have (2), `verticalAlign` "middle" (2), a colour with its opacity in the hex (1), broken SVG (1), a syntax error (1), `appendChild` on something that is not a board (1), a colour given as a weight (1). In both cases of the weight the script set the weight before the font. A change in `api.createText` would have prevented none of the 9.
+
+*Checked without a model.* `api.createText` takes "Inter" with the weights 400 and 500. It refuses "inter" in lower case. It rightly refuses "Inter" 450, but the message speaks of "Inter Tight": `pickFontVariant` takes Penpot's first partial match, not the exact name.
+
+**What follows.** The spike found no proven way to make the helpers faster, so the product owner decides about them. Two small faults of the font tools are proven and can be repaired under SRS-10 (FR-1.6, FR-6.3). The nearest weight is proven to work without a model, but not to save time.
+
+**Scripts for the Modifier:** the cause is in the test notes and comes here after the product owner has compared the pictures.
+
+**Limits.** One prompt, one model, one level, 2 runs for each set. The shares of time are worked out from the records, not measured directly. The runs of 31 December did not strictly alternate.
+
+**Phase 2 again, in Penpot (part 6.8, 1 January 2027, `gpt-6-luna`, Low).** Then on in develop by the product owner's order (part 6.16), whatever the marks said.
+
+- **Code mode for ComponentBuilder.** Five fixed components per set, 3 sets with scripts against 4 without. Median sum of a set 258.0 s and $0.0498 against 370.8 s and $0.0789: 30% faster and 37% cheaper. The slowest set with scripts took 315.3 s and the fastest without 321.0 s, so "clearly faster" is met only just. Checklists 15 of 15, and the user was back on their own page 15 of 15. The first round, on an earlier build, did not end with the user on their page; `create-page` stays a normal tool for that reason. The product owner's look at the pictures is open.
+- **Code mode for Modifier:** measured. Details wait until the pictures are compared.
+- **`ui` helpers:** the three smaller sets were dropped and no helper was called (spike 6.19, above). The set that is on has the four helpers and, from the second smaller set, the nearest font weight (FR-5.2), which is proven without a model and not shown to save time. Those four were slower and dearer on 31 December.
+- **Not measured:** the version that is on, together with the pages read in parts and the scripts without `await` of the joint repairs.
+
 **Phase 5: the button Fix now, on in develop (1 January 2027).** By the product owner's order (part 6.16) the button is built although the marks of AC-20 are not met; SRS-37 §3, numbers 14 to 16, are its known faults. It needed the repair of FR-9.3 for text styles first. The agent tools are not built. Tested on the fake Penpot only.
 
 **Phase 5, engine, in Penpot: works, but not kept for users** (31 December 2026, build 0cd1d63, load 6 to 18, so times are rough).
@@ -1113,22 +1254,63 @@ Free, no model, e2e build, with the trial steps `panel-copy`, `panel-fix` and `p
 
 **Phase 6, fast edits: built, switched off** (31 December 2026). Production build: phase 6 adds no plugin code (`dist/plugin.js` is byte for byte the one without it), and the engine is a file of its own that is loaded only when fast edits are built in. To turn it on: the product owner checks the labels of S-6 and says yes to D-11, the edits made on real designs are looked at (AC-26), then `fastEditsBuilt()` is changed.
 
+**Part 6.29, repair of fast edits (1 January 2027), in Node only; not tried in Penpot.** "Bigger, clearly" on the 28 texts of the saved test page (`goalGain.test.js`), as saved (boxes fixed) and with every box growing with its text:
+
+| After step | Kept, as saved | Kept, growing boxes | Taken by the plan, then refused by the check (growing) |
+|---|---|---|---|
+| Before | 6 | 13 | 4 |
+| 1 reason kept, 2 reading | 6 | 13 | 4 |
+| 3 one list of harm | 6 | 10 | 0 |
+| 4 tight boxes grow | left out: 0 boxes are as high as their lines (the mark was at least 9 kept) | | |
+| 5 colours, 6 line-up | 6 | 10 | 0 |
+
+Of the kept edits 6 of 6 (as saved) and 4 of 10 (growing) grow the text by less than 25%. On the 11 real screens the plan takes fewer edits than before (757 to 463), but more than the check would have kept of them (433), and 468 after the repair of the first review, plus 4 on `legend.json`. Several texts asked for at once (`goalGain.test.js`): 65 of 124 requests taken, 287 texts changed, none with harm, and no request refused where one size for all equal texts would be kept. On 400 random screens, one text or shape each: 280 taken before (not all would stay), 127 after. Three sentences of the spike: "use the orange of the bills swatch here" and "make it purple like the shopping swatch" now find their colour in the list and **still go to the agent**, the shape being under its limit (0.70 and 0.49, limit 0.75); a legend name 5 px off is lined up in one write that the check keeps (`lineUpAlike.test.js`, an invented copy of the legend, made-up answers).
+
+**With the lines of Q-6 as the measure of a cut text** (after part 6.28 was merged): of the 28 texts 13 are kept as saved (was 6) and 13 with growing boxes (was 10), none refused by the check; 10 and 5 of them grow by less than 25%. Whole screens: `real-agent-hotel` 118 (was 112), the others unchanged; several texts at once 70 of 124 requests, 297 texts. This is Node only, with the saved bounds; not tried in Penpot.
+
+**With faults that may not grow** (part 6.29, big repair 2): the 28 texts unchanged (13 and 13). Whole screens: `real-agent-zine` 99 (was 102), the others unchanged; the 3 are texts that would reach deeper into a shape they already touched. Several texts at once: 70 of 124 requests, 296 texts (was 297). Spacing 537 of 4044 requests and random screens 127, unchanged. Node only.
+
 **Phase 6: on in develop (1 January 2027)** by the product owner's order (part 6.16), with the user's switch on at first. The steps above are not done. Known faults: labels of S-6 not checked by the owner (AC-26); large boards often fail because a reading stops at 150 ms; "much bigger" took a text from size 13 to 14; "all alike" looks only at siblings. While a move runs or a script writes, the plugin refuses the planned write and the agent gets the message (`fastEditDuringMove.test.js`). In the model `inv_consent` is unchanged; its tests run with the switch off. Run on 1 January 2027 with the bounds of `package.json`: `npm run test:formal:srs34` found no violation and `npm run test:formal:srs34:mutants` reported 37 mutants, 0 problems.
 
 **Phase 6 in Penpot** (31 December 2026).
 
 - **Normal state:** no row in Models and no decision request, also with a stored "on".
 - **Free checks that passed** (trial steps of the test build): an adjust, a colour change and a line-up; undo after the adjust and after the colour change (**undo after the line-up was not tried**); a forced worse result changed nothing (by the trial step, not in the chat); a locked shape, a component copy, a message over 300 characters and a `/skill` message were not taken; with two boards and no selection there was no request; Stop aborts and nothing is written; an answer held 900 ms was not taken; the row in Models works by keyboard. **No screen reader was tried.**
-- **Weak: large boards.** On a board of 425 shapes the two reads took 299 to 388 ms of the 400 ms allowed, and 2 of 3 chat messages went to the agent. On a small board they took 15 to 22 ms.
+- **Weak: large boards.** On a board of 425 shapes the two reads took 299 to 388 ms of the 400 ms allowed, and 2 of 3 chat messages went to the agent (the cause is the limit of 150 ms for each reading, see spike 6.20 below). On a small board they took 15 to 22 ms.
 
 With a model, paid:
 
 | Check | Model | Result |
 |---|---|---|
-| The 50 check edits of S-6 | Luna (OpenAI) | 28 taken, 28 of 28 right; answer median 192 ms, longest 1,629 ms, 2 over 800 ms. The trial step waits longer than the chat does, so in the chat up to 2 of the 28 would go to the agent |
+| The 50 check edits of S-6 | Luna (OpenAI) | 28 taken, 28 of 28 right; answer median 192 ms, longest 1,629 ms, 2 over 800 ms. The trial step waits longer than the chat does, so in the chat 1 of the 28 would go to the agent (the other slow answer was for a message that the agent gets anyway) |
 | The same | Jev (OpenRouter) | 24 taken, 24 of 24 right; median 174 ms, longest 615 ms, none over 800 ms |
-| 12 real edits on a dashboard of 97 shapes, once each | Luna | 7 taken, all on the right shape and in the right direction: 4 of 4 adjust, 1 of 3 colour, 2 of 3 line-up; 0.9 to 1.4 s, median 1.2 s. 5 went to the agent with nothing changed: 2 were meant to, 3 were not. "Much bigger" gave only 13 to 14 px |
+| 12 real edits on a dashboard of 97 shapes, once each | Luna | 7 taken, all on the right shape and in the right direction: 4 of 4 adjust, 1 of 3 colour, 2 of 3 line-up; 0.9 to 1.4 s, median 1.2 s. 5 went to the agent with nothing changed: 2 were meant to, 3 were not. "Much bigger" took a text from size 13 to 14, so 1 px |
 
 The real edits cost about $0.022. **The labels are the agents' own and the product owner has not checked them;** "right" on the 50 means the change was understood, not that the edit on a design is good. **AC-26 is not met and not claimed.** The 12 edits are not FR-1 runs, so NFR-1 (under 2 s when Fast edits does the edit) is not shown by them, though each taken one was under 2 s. The share taken on users' own messages is not measured.
+
+**Spike 6.20 (1 January 2027): why fast edits often leave a message to the agent.** Two parts: an analysis of the code, the logs and the stored answers (free), then tries in Penpot with Luna (about $0.015). The counts marked * are repeated by `node .gluecharm/docs/plans/spike-results/srs34-s6/spike620.mjs` (no network).
+
+| Question | Cause | Evidence | Proven? |
+|---|---|---|---|
+| Large boards | Each reading of the board stops at 150 ms, once 200 shapes are read. A selected shape near the top of the layer list is read last, so it is missing and the agent gets the message. The board is also read twice when the selected shape lies directly on it | In the 2 failed chat tries of 31 December the agent was called 166 and 186 ms after the message, with no decision request, so the limit of 400 ms was not reached. The real reading code on a made-up clock loses the top shape from about 380 shapes at 0.40 ms a shape, and from 270 at 0.57 ms* | The limit and its effect: yes, by code. That it caused those 2 tries: very likely. The shape counts are estimates |
+| Large pages | After the paid request the whole page is read, within 1 s and up to 4,000 shapes. If it is cut, the agent gets the message | Code. About 1,750 to 2,500 shapes at the same speeds | The limit: yes. The counts are estimates, not tried in Penpot |
+| "Much bigger" gave 1 px | Code uses only sizes the design has, drops those that fail a check, and takes the nearest one left. No minimum is asked, so 13 to 14 counts as "a lot" | One try in Penpot, repeated on a copy of that dashboard: 14 passes, 20 and 26 do not fit the text box. Of 173 texts on 11 real screens, 89 find no size, 47 grow by less than 25% and 37 by 25% or more* | Yes, by code |
+| `nothing-fits` | The safety check and the page check refuse nearly every bigger size. **The fixed text box is one of the causes:** for 10 of the 22 refused texts it is the only one; 11 fail other checks too, and 1 already has the largest size | Two drawn screens: 6 of 28 texts can be made bigger, in Penpot and in Node. Of 164 sizes, 124 fail both checks, 17 only the safety check, 17 only the page check, 6 pass* | Yes, for these two screens |
+| Growing boxes do not help much | The plan leaves out two kinds of harm, `apart` and `overlap`, that the check after writing counts. Such an edit is written and taken back every time | With boxes that grow in height the plan accepts 13 of the 28 and Penpot takes back 7. For 3 of the 7 the real page was read: each time the only harm was `apart` | Yes for the 3, assumed for the other 4 |
+| A colour named after another shape | The colour is not offered: the list holds the 12 colours used most on the board. The shape answer is also under its limit (0.70 and 0.49, limit 0.75) | 2 sentences, 3 requests each, the same answers. With the two colours added, Luna picks the right one 4 of 4 times for each, at 0.96 or more | Yes for these 2. Adding the colours alone is not enough |
+| A line-up with the names of a legend | Luna's answer is right and sure. Code refuses the move: the safety check (`anchor`), and behind it the check after writing (`apart`) and the rule about a second line (`edge`) | 1 sentence, 3 of 3 `nothing-fits` | Yes for today's code. On 31 December the safety check did not exist, and the reason of that try was not stored |
+
+**The limit of 800 ms.** With the computer under load (7 to 18), 9 of 14 requests from the panel passed it, and the agent got the message for that reason alone. Without the limit, 14 of 14 requests of the same kind were answered in 159 to 587 ms. So it is not proven that the model is slow: the load is the likely cause. To be measured again on a quiet computer before the limit is changed.
+
+**Models.** On the 50 check edits Luna takes 28 in each of 3 runs and Jev 23 to 26 in 3 runs, all understood as our labels say. The difference is small. Luna through OpenAI costs about $0.00024 a message on the small tables of S-6 and $0.00045 on a dashboard of 97 shapes; Jev about $0.00009 on the small ones. Jev was not tried on real designs.
+
+**What the repair (part 6.29) does.** A reading may take 350 ms and is used again where possible, by our estimate enough for about 620 to 880 shapes with the top one selected. The reason is stored when the agent gets the message. The cause of `nothing-fits`, which 6.29 had to find first, is the one above. Proposed for 6.29: the plan counts the same kinds of harm as the check after writing, so that no edit is written only to be taken back. That alone makes no more texts bigger.
+
+**Waits for the product owner.**
+
+1. "Much bigger" goes to the agent when less than 25% is possible.
+2. When Luna is unsure how much and its best guess is not "a lot", code takes "clearly". On the stored answers Luna then takes 36 of 50 instead of 28 (35 through OpenRouter), all as our labels say; Jev stays at 24*. The rule was found on the sentences it was scored on, so it needs new ones first.
+3. The default model. Proposed: Luna for both companies. It is the default today, and with an OpenAI key the only one possible.
+4. The limit of 800 ms (FR-11.6): keep it until it is measured on a quiet computer, or make it longer now.
 
 **An older fault, found while building phase 6, not repaired:** the cancel dialog waits 5 s for a turn to stop. An agent's reply that arrives after that is stored in the conversation that is then open, not in the one the message was sent in, and the late turn can close the answer of a newer turn. Fast edits does not do this (FR-11, as built).

@@ -5,11 +5,12 @@
 // 'quickjs', forced with agentCodeMode.engine) against the fake Penpot host. The plugin engine goes
 // through the fake plugin bridge; the quickjs engine runs the real QuickJS build and calls the same
 // scriptable tools on the UI side (global fake penpot), with the real plugin undo session.
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest'
 import { runScript, createMutex } from '../runScript.js'
 import { createEngineRegistry } from '../engines/selectEngine.js'
 import { createPluginEngine } from '../engines/pluginEngine.js'
 import { createQuickjsEngine } from '../engines/quickjsEngine.js'
+import { z } from 'zod'
 import { createFakePenpotHost, defaultTools } from '../testing/fakePenpotHost.js'
 import { configureUndoSession, beginSession, endSession, openSessionCount } from '@/plugin/script/undoSession'
 
@@ -94,5 +95,44 @@ describe('FR-7.1: engine parity on api-only scripts (plugin vs quickjs)', () => 
     expect(r.createdShapeIds).toEqual([])
     expect(typeof r.error.type).toBe('string')
     expect(`${r.error.message} ${r.error.hint}`).toMatch(/api\./)
+  })
+})
+
+// SRS-37 FR-7.1, SRS-10 FR-13.2: what a script does with the open page
+describe('SRS-37 FR-7.1: pages and scripts on both engines', () => {
+  const tool = (id, fn) => ({ id, inputSchema: z.object({ name: z.string().optional(), open: z.boolean().optional() }), function: fn })
+  const opened = vi.fn(async () => ({ success: true, payload: { pageId: 'p3' } }))
+  const tools = () => [
+    tool('create-page', opened),
+    tool('create-variant-set', async () => ({ success: false, message: 'no', payload: { openedPage: { id: 'p2', name: 'Two', from: 'p1' } } })),
+  ]
+
+  async function run(engine, code) {
+    const other = createFakePenpotHost({ tools: tools() })
+    host.uninstall()
+    host = other
+    host.install()
+    registry = createEngineRegistry({ onProbe() {}, onFallback() {} })
+    const send = async (type, payload) => {
+      if (type === 'SCRIPT_BEGIN') return { success: true, message: 'ok', payload: beginSession(payload) }
+      if (type === 'SCRIPT_END') return { success: true, message: 'ok', payload: endSession(payload) }
+      return host.sendMessageToPlugin(type, payload)
+    }
+    registry.register(createPluginEngine({ send }))
+    registry.register(createQuickjsEngine({ send, getTools: tools }))
+    return (await runOn(engine, code)).r
+  }
+
+  it.each(['plugin', 'quickjs'])('%s: the result says which page the script left open, also when it failed', async (engine) => {
+    const r = await run(engine, 'await api.createVariantSet({});')
+    expect(r.success).toBe(false)
+    expect(r.openedPage).toEqual({ id: 'p2', from: 'p1', ids: ['p2'] })
+  })
+
+  it.each(['plugin', 'quickjs'])('%s: a script cannot open a page with create-page', async (engine) => {
+    opened.mockClear()
+    const r = await run(engine, 'await api.createPage({ name: "X", open: true });')
+    expect(r.error.message).toMatch(/a script cannot open a page/)
+    expect(opened).not.toHaveBeenCalled()
   })
 })

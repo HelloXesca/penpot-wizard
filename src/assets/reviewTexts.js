@@ -93,7 +93,8 @@ export const PAGE = {
   row: ({ counts, selection, pageName, cut }) => (selection
     ? `Page check: ${countsText(counts, cut)} in your selection only`
     : `Page check: ${countsText(counts, cut)} on ${where(false, pageName)}`),
-  none: ({ selection, pageName }) => `Page check: no findings ${selection ? 'in' : 'on'} ${where(selection, pageName)}`,
+  // SRS-37 FR-9.1: the check measures what is there, never what was asked for
+  none: ({ selection, pageName, health = '' }) => `Page check: no findings ${selection ? 'in' : 'on'} ${where(selection, pageName)}${health}. Missing parts are not checked.`,
   // SRS-15 FR-5.1: a page read in part is never said to have no findings
   partNone: ({ selection, pageName }) => `Page check: only part of ${where(selection, pageName)} was read`,
   partRow: ({ counts, selection, pageName, cut }) => `Page check: ${countsText(counts, cut)} in part of ${where(selection, pageName)}`,
@@ -209,7 +210,7 @@ export const FIX_NOW = Object.freeze({
 });
 
 const WHY = {
-  'not-better': 'notBetter', harm: 'notBetter', page: 'changed', changed: 'changed', 'too-large': 'tooLarge',
+  'not-better': 'notBetter', harm: 'notBetter', page: 'changed', changed: 'changed', 'too-large': 'tooLarge', time: 'tooLarge',
   'layout-stale': 'layoutStale', 'layout-unavailable': 'layoutUnavailable',
 };
 const findings = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;

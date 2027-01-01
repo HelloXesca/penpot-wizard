@@ -1,7 +1,7 @@
 // SRS-3 hardening model (Option B). Covers FR-4.7 (start-up ordering), FR-4.9/FR-4.14 (sticky
 // checker, sync-time cap, late callbacks), FR-4.13 (deny-list, revoked proxy), FR-5.1/5.2
 // (undo block vs. shape creation), FR-5.3 (ledger rollback with reported failures);
-// AC-11, AC-12, AC-13, AC-15 at the logic level.
+// FR-5.4 (a layer that is not the script's own is kept); AC-11, AC-12, AC-13, AC-15 at the logic level.
 // The G_* vals are guards. All are true in the product model. Flipping one to false is the
 // non-vacuity "mutant": the matching invariant must then be violated (see SRS-3 section 15).
 module srs3_hardening {
@@ -12,6 +12,7 @@ module srs3_hardening {
   val G_LATE   = true   // FR-4.9/4.7: callbacks outside a live, untripped run are rejected
   val G_DENY   = true   // FR-4.13: blocked members never execute
   val G_REVOKE = true   // FR-4.13: proxy revoked when run ends
+  val G_OWN = true      // FR-5.4: only what the run's calls made counts as the script's own
   val G_REPORT = true   // FR-5.3: failed deletions are reported as rollbackFailures
 
   val MAX_RUNS = 2
@@ -29,6 +30,7 @@ module srs3_hardening {
     ledger: int, remaining: int, shapesOutsideUndo: int,
     rollbackDone: bool, rollbackFailures: int,
     blockedExec: int, accessAfterEnd: int,
+    holdsUser: bool, userLost: bool,   // FR-5.4: a shape of the script holds content that is not its own
   }
   var s: S
 
@@ -37,6 +39,7 @@ module srs3_hardening {
     failed: false, undoOpen: false, revoked: false, calls: 0, callsAfterTrip: 0, syncTime: 0,
     pending: 0, ledger: 0, remaining: 0, shapesOutsideUndo: 0, rollbackDone: false,
     rollbackFailures: 0, blockedExec: 0, accessAfterEnd: 0,
+    holdsUser: false, userLost: false,
   }
 
   // ---- FR-4.7 start-up phases
@@ -53,7 +56,7 @@ module srs3_hardening {
     s' = { ...s, phase: "running", runs: s.runs + 1, undoOpen: true, tripped: false, failed: false,
            revoked: false, calls: 0, callsAfterTrip: 0, syncTime: 0, pending: 0, ledger: 0,
            remaining: 0, shapesOutsideUndo: 0, rollbackDone: false, rollbackFailures: 0,
-           blockedExec: 0, accessAfterEnd: 0 },
+           blockedExec: 0, accessAfterEnd: 0, holdsUser: false, userLost: false },
   }
 
   // host call: the checker runs first; sticky => nothing executes once tripped (FR-4.9/4.14)
@@ -79,6 +82,10 @@ module srs3_hardening {
     s.phase == "running", not(s.tripped), s.pending < MAX_TIMERS,
     s' = { ...s, pending: s.pending + 1 },
   }
+
+  // FR-5.4: content that is not the script's own gets into a shape it made: the user draws inside it
+  // while the script runs, or the script moves or flattens a layer of the user
+  action userContent = all { s.phase == "running", s.ledger > 0, s' = { ...s, holdsUser: true } }
 
   // every exit path: undo closed, proxy revoked (FR-5.2, FR-4.13)
   action finish(failedNow: bool): bool = all {
@@ -113,12 +120,19 @@ module srs3_hardening {
   action rollback = all {
     s.phase == "ended", s.failed, not(s.rollbackDone), s.ledger > 0,
     nondet fails = 0.to(s.remaining).oneOf()
-    s' = { ...s, rollbackDone: true, remaining: fails,
-           rollbackFailures: if (G_REPORT) fails else 0 },
+    // the shape that holds it is kept and reported, unless the layer counts as made by the script,
+    // which it does when own is not only what the run's calls made
+    val kept = s.holdsUser and G_OWN
+    all {
+      not(kept) or fails > 0,
+      s' = { ...s, rollbackDone: true, remaining: fails,
+             rollbackFailures: if (G_REPORT) fails else 0, userLost: s.holdsUser and not(kept) },
+    }
   }
 
   action step = any { keepRefs, deleteGlobals, freezeVerify, start, hostCall, trip, syncWork,
-                      yieldAwait, registerTimer, finishOk, finishFail, callback, access, rollback }
+                      yieldAwait, registerTimer, finishOk, finishFail, callback, access, rollback,
+                      userContent }
 
   val hardeningFirst   = s.phase != "idle" implies (s.stage == 3 and not(s.globalsPresent))   // FR-4.7, AC-11
   val refsBeforeDelete = not(s.globalsPresent) implies s.refs                                   // FR-4.7
@@ -129,7 +143,8 @@ module srs3_hardening {
   val denyListHolds    = s.blockedExec == 0                                                     // FR-4.13, AC-12
   val proxyRevoked     = s.accessAfterEnd == 0                                                  // FR-4.13, FR-4.14
   val rollbackSound    = s.rollbackDone implies (s.remaining == s.rollbackFailures and s.failed)  // FR-5.3
-  val all_inv = hardeningFirst and refsBeforeDelete and noWorkAfterTrip and syncCapHolds
+  val userLayerKept    = not(s.userLost)                                                        // FR-5.4
+  val all_inv = userLayerKept and hardeningFirst and refsBeforeDelete and noWorkAfterTrip and syncCapHolds
                 and noLateShapes and undoMatchesRun and denyListHolds and proxyRevoked and rollbackSound
 
   // witness runs: the guarded paths are actually reachable (liveness-style non-vacuity)

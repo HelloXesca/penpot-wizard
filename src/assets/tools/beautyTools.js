@@ -103,7 +103,7 @@ export async function runBeautyCheck({ shapeId } = {}, options) {
   const r = await fullCheckFor({ shapeId }, options);
   const c = r.counts;
   const closed = (c.dismissed ?? 0) + (c.ignored ?? 0);
-  const message = r.off ? OFF_TEXT : r.failed ? UNAVAILABLE : r.total === 0 ? r.partial ?? 'No findings.'
+  const message = r.off ? OFF_TEXT : r.failed ? UNAVAILABLE : r.total === 0 ? r.partial ?? 'No findings. Missing parts are not checked.'
     : `${r.partial ? `${r.partial} ` : ''}${plural(c.open, 'open finding')}: ${c.issues ? `${plural(c.issues, 'issue')}, ` : ''}${plural(c.warnings, 'warning')}, ${plural(c.hints, 'hint')}; ${c.notTracked ? "this turn's changes are not tracked" : `${c.new} new this turn`}.${closed ? ` ${closed} already dismissed or ignored.` : ''}${r.more ? ` ${r.more} not listed.` : ''}`;
   return {
     success: true,

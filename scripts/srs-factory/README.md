@@ -84,7 +84,7 @@ The block "Off or left out" and the part's row link to `/off`. That page lists e
 
 To mark places in a pair, add `points` (`n`, `text`) and `marksBefore` and `marksAfter` (`n`, `good`, and `x`, `y`, `w`, `h` in percent of the picture). `how` is a line above the pictures that explains the marks.
 
-A text for `/done` needs `title`, `group` and `result`, and one for `/off` needs `title` and `why`. The other fields are optional. Pictures are PNG files in `shots/` in the state folder. Only pictures named in `off.json` or `done.json` are served.
+A text for `/done` needs `title`, `group` and `result`, and one for `/off` needs `title` and `why`. The other fields are optional. Pictures are PNG files in `shots/` in the state folder; `image` may also name a short MP4 video there. Only pictures named in `off.json` or `done.json` are served.
 
 If a part gets a repair task, name it with `update.py PART --repair REPAIR_PART`. The block "Off or left out" then counts it as having a repair part, and `/off` lists it under "To be repaired". In the column "Result" the first part stays "Not working" until a repair works. Then `/off` lists it under "Repaired".
 

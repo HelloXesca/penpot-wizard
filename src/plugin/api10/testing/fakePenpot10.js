@@ -23,6 +23,8 @@
 // cell adds a column. `layout()` is what waitForLayoutUpdate does: it also gives a flex child that left and came back
 // its place again, and brings a new one inside. A saved version is laid out too.
 //
+// `options.uuids`: ids that the tools' schemas take. `options.readable`: `in` sees the properties of a shape, as get-shape needs.
+//
 // `options.realRow` (SRS-36 part 6.14): `layout()` packs the children of a flex board that are not absolute along
 // `flex.dir`, from its corner and in child order, so that a wider layer pushes the later ones.
 //
@@ -64,7 +66,7 @@ export function createFakePenpot10(options = {}) {
   const flags = { throwValidationErrors: false, naturalChildOrdering: false };
   let seq = 0;
   let clock = Date.UTC(2026, 11, 19, 10, 0, 0);
-  const nextId = (p) => `${p}-${++seq}`;
+  const nextId = (p) => (options.uuids ? `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}` : `${p}-${++seq}`);
   // `control.failOn(name)` true: that call throws, as a Penpot call that fails part way
   const control = {};
   const note = (n) => {
@@ -202,7 +204,16 @@ export function createFakePenpot10(options = {}) {
       // Penpot has these only for the child of a layout board
       get layoutChild() { const p = live(rec.parentId); return rec.layoutChild ?? (p?.flex || p?.grid ? (rec.layoutChild = {}) : undefined); },
       get layoutCell() { const p = live(rec.parentId); return rec.layoutCell ?? (p?.grid ? (rec.layoutCell = {}) : undefined); },
-      resize(w, h) { note('shape.resize'); if (writable(rec)) { if (rec.type === 'board' && !rec.flex && !rec.grid) constrain(rec, w - rec.width, h - rec.height); rec.width = w; rec.height = h; } },
+      get textBounds() { return rec.textBounds; }, // a test gives a text its lines
+      resize(w, h) {
+        note('shape.resize');
+        if (!writable(rec)) return;
+        if (rec.type === 'board' && !rec.flex && !rec.grid) constrain(rec, w - rec.width, h - rec.height);
+        // as seen in Penpot (SRS-40 AC-5): a new height fixes a text's box, a new width alone lets it grow in height only
+        if (rec.type === 'text' && h !== rec.height) rec.growType = 'fixed';
+        else if (rec.type === 'text' && w !== rec.width && rec.growType === 'auto-width') rec.growType = 'auto-height';
+        rec.width = w; rec.height = h;
+      },
       appendChild(child) {
         note('shape.appendChild');
         const c = recordOf(child);
@@ -288,7 +299,18 @@ export function createFakePenpot10(options = {}) {
       addRulerGuide(orientation, value) { const g = rulerGuide(rec.rulerGuides, orientation, value, view(rec.id)); return g; },
       removeRulerGuide(g) { rec.rulerGuides = rec.rulerGuides.filter((x) => x !== g); },
       // texts
-      getRange(start, end) { return { shape: view(rec.id), start, end, __textId: rec.id }; },
+      // `record.charFills` holds the fills of each character of a text with more than one fill (`record.fills` 'mixed')
+      getRange(start, end) {
+        return {
+          shape: view(rec.id), start, end, __textId: rec.id,
+          get fills() {
+            if (!rec.charFills) return rec.fills;
+            const part = rec.charFills.slice(start, end);
+            return part.every((x) => JSON.stringify(x) === JSON.stringify(part[0])) ? part[0].map((x) => ({ ...x })) : 'mixed';
+          },
+          set fills(next) { note('textRange.fills'); if (writable(rec)) for (let i = start; i < end; i += 1) rec.charFills[i] = next.map((x) => ({ ...x })); },
+        };
+      },
       // as real Penpot: the open file's id, also for a style of a connected library
       applyTypography(t) { note('text.applyTypography'); if (writable(rec)) applyTypo(rec, t, localLibId); },
     };
@@ -304,6 +326,8 @@ export function createFakePenpot10(options = {}) {
         }
         return undefined;
       },
+      // `'fills' in shape` is true in Penpot, and get-shape asks that way
+      ...(options.readable ? { has: (target, key) => key in target || (typeof key === 'string' && key in rec) } : {}),
       set(target, key, value) {
         if (RELATIVE[key]) {
           note(`set:${key}`);
@@ -1047,7 +1071,12 @@ export function createFakePenpot10(options = {}) {
     shapesColors(shapes) {
       const map = new Map();
       walk(shapes, (r) => {
-        (r.fills ?? []).forEach((f, index) => {
+        (r.charFills ? r.charFills.flat() : r.fills ?? []).forEach((f, index) => {
+          if (f.fillColorGradient) {
+            const key = JSON.stringify(f.fillColorGradient);
+            if (!map.has(key)) map.set(key, { gradient: f.fillColorGradient, opacity: f.fillOpacity ?? 1, shapesInfo: [] });
+            map.get(key).shapesInfo.push({ property: 'fill', index, shapeId: r.id });
+          }
           if (!f.fillColor) return;
           const key = `${f.fillColor.toUpperCase()}|${f.fillOpacity ?? 1}|${f.fillColorRefId ?? ''}`;
           if (!map.has(key)) map.set(key, { color: f.fillColor, opacity: f.fillOpacity ?? 1, ...(f.fillColorRefId ? { id: f.fillColorRefId, fileId: f.fillColorRefFile } : {}), shapesInfo: [] });

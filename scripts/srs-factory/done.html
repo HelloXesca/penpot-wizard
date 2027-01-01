@@ -9,18 +9,19 @@ h1{font-size:28px;line-height:1.25;margin:16px 0 4px}h2{font-size:22px;line-heig
 article{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px 24px;margin-top:16px;scroll-margin-top:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:0 32px}article.pics{grid-template-columns:minmax(0,1fr) auto}
 .txt>p,.txt>ul{max-width:72ch}.txt>.tag{color:var(--dim);font-size:14px;margin-bottom:8px}
 table{border-collapse:collapse;margin-top:12px;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:6px 24px 6px 0;border-bottom:1px solid var(--line)}th{font-weight:600;font-size:14px}td:last-child{font-weight:600}
-.shots{display:flex;gap:16px;align-items:start}figure{margin:0;width:250px}figcaption{font-size:14px;color:var(--dim);margin-top:6px}img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px}
+.shots{display:flex;gap:16px;align-items:start}figure{margin:0;width:250px}figure.video{width:520px;max-width:100%}video{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px}figcaption{font-size:14px;color:var(--dim);margin-top:6px}img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px}
 @media(max-width:900px){article.pics{grid-template-columns:minmax(0,1fr)}.shots{margin-top:16px;flex-wrap:wrap}article{padding:16px}td,th{padding-right:12px}}
 </style></head><body><main><a href="/">Back to the factory</a><h1>Finished</h1><p id="sub" class="dim" role="status">Loading</p><div id="list"></div></main>
 <script>
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e},link=(t,h)=>{const a=el('a',t);a.href=h;return a}
+const video=(src,label)=>{const v=el('video');v.controls=v.muted=v.playsInline=true;for(const[k,w]of[['muted',''],['playsinline',''],['preload','metadata'],['aria-label','Video: '+label],['src','/shots/'+src]])v.setAttribute(k,w);return v}
 const list=v=>{const u=el('ul');v.forEach(x=>u.append(el('li',x)));return u}
 function card(p,repo){const A=el('article',null,p.pictures?'pics':''),T=el('div',null,'txt'),g=el('p',p.name,'tag');A.id='p'+p.id
  for(const n of p.prs||(p.pr?[p.pr]:[]))g.append(' · ',repo?link('PR #'+n,repo+n):'PR #'+n)
  T.append(el('h3',p.id+' '+(p.title||p.name)),g,el('p',p.result||p.note||'No text has been written yet.'))
  if(p.numbers){const t=el('table'),h=el('tr');['Measured','Before','After'].forEach(x=>h.append(el('th',x)));t.append(h);for(const r of p.numbers){const q=el('tr');r.forEach(x=>q.append(el('td',x)));t.append(q)}T.append(t)}
  if(p.facts)T.append(el('h4','Results'),list(p.facts));if(p.try)T.append(el('h4','Try it'),el('p',p.try));if(p.limits)T.append(el('h4','Good to know'),list(p.limits))
- A.append(T);if(p.pictures){const S=el('div',null,'shots');for(const x of p.pictures){const f=el('figure'),a=link('','/shots/'+x.image),i=el('img');i.src=a.href;i.alt=x.text||p.title;a.append(i);f.append(a,el('figcaption',x.text));S.append(f)}A.append(S)}
+ A.append(T);if(p.pictures){const S=el('div',null,'shots');for(const x of p.pictures){if(x.image?.endsWith('.mp4')){const f=el('figure',null,'video');f.append(video(x.image,x.text||p.title),el('figcaption',x.text));S.append(f);continue}const f=el('figure'),a=link('','/shots/'+x.image),i=el('img');i.src=a.href;i.alt=x.text||p.title;a.append(i);f.append(a,el('figcaption',x.text));S.append(f)}A.append(S)}
  return A}
 fetch('/done-data').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{const n=d.parts.length,L=document.getElementById('list'),known=d.groups.map(g=>g.id),top=el('nav');top.id='top';top.setAttribute('aria-label','Finished parts')
  document.getElementById('sub').textContent=n?`${n} parts are finished. Select a picture to see it in full size. The yellow “E2E panel” button exists only in the test build.`:'No part is finished yet.'
