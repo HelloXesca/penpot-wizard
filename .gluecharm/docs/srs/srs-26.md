@@ -3,8 +3,8 @@
 **Document ID:** SRS-26
 **Title:** Find designs that do not reuse what the project already has, warn the user and the agent, and fix them from the finding
 **Version:** 0.4
-**Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). Part 1 of §11 (agents, FR-6.1 to FR-6.5, and the existing route of FR-6.6) is built (pull request into `develop`, 31 December 2026), part 3 (the fix action contract, R-1 and `link-colour`) on `feat/srs26-part3-contract`, part 4 (the Diagnosis panel and the line under a reply) on `feat/srs26-part4-panel`, and part 6 (the component rules and `replace-with-component`) on `feat/srs26-part6-components`; the Later items of §11 are not. Parts 3, 4 and 6 were tried in Penpot on 31 December 2026 (§9). Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.1): colour links and replacements can have a button, with the conditions listed there. What the trials showed to be wrong is corrected in FR-3.6, FR-3.8, FR-3.9 and FR-5.1 (see below). These corrections follow the trial and were made in the unattended run of 31 December 2026; the product owner has not read the new wording yet.
-**Last updated:** 2026-12-31
+**Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). Part 1 of §11 (agents, FR-6.1 to FR-6.5, and the existing route of FR-6.6) is built (pull request into `develop`, 31 December 2026), part 3 (the fix action contract, R-1 and `link-colour`) on `feat/srs26-part3-contract`, part 4 (the Diagnosis panel and the line under a reply) on `feat/srs26-part4-panel`, and part 6 (the component rules and `replace-with-component`) on `feat/srs26-part6-components`; Parts 3, 4 and 6 were tried in Penpot on 31 December 2026 (§9). Part 6.1 (R-2, weak R-3 matches, R-6 and the button on B-9 findings, with `use-text-style` and `use-token`) is built on `feat/srs26-later`; only the R-4 button of the Later items is not. The trials TR-1 and TR-2 (§7) and the checks of the four items in Penpot were done on 1 January 2027 (§9). Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.1): colour links and replacements can have a button, with the conditions listed there. What the trials showed to be wrong is corrected in FR-3.6, FR-3.8, FR-3.9 and FR-5.1 (see below). These corrections follow the trial and were made in the unattended run of 31 December 2026; the product owner has not read the new wording yet.
+**Last updated:** 2027-01-01
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (rules, finding fields, fix actions, agent instructions); website (rule pages, SRS-20 FR-13)
 **Depends on:** SRS-10 (library and component handlers, the gate), SRS-15 (lint, findings, ignore), SRS-20 (topics, levels, switches), SRS-24 v1.2 (Page check, its groups, "Why it matters", "Ask the agent to fix these"), SRS-19 and SRS-21 (Diagnosis panel). SRS-23 (project search) improves FR-6 and is not required (FR-6.5)
@@ -186,24 +186,25 @@ FR numbers are stable ids. The contract comes first because SRS-25 builds on it.
 | ID and name | Exact detection | Level | Likely false positives | Buttons |
 |---|---|---|---|---|
 | **R-1 Colour not linked** | A solid fill or stroke equals a library colour or an active colour token (same hex, opacity within 0.01) and is not linked | Warning | White and black used on purpose | **Link to <name>**, Show, Ignore |
-| **R-2 Text close to a library style** [Later] | Font family, weight and style equal those of a typography, but the size differs by 2 px or less, or only line height or letter spacing differ. No typography fits exactly, and no text token is applied | Hint | An intended in-between size | **Use <style>** (lossy), Show, Ignore |
-| **R-3 Copy of a component** | A drawn part is a look-alike of a component (FR-1.5) | Warning for a strong match. Hint for a weak one [Later] | A one-off, or a sketch that became the component | **Replace with <component>** (lossy), Show, Ignore |
+| **R-2 Text close to a library style** | Font family, weight and style equal those of a typography, but the size differs by 2 px or less, or only line height or letter spacing differ. No typography fits exactly, and no text token is applied | Hint | An intended in-between size | **Use <style>** (lossy), Show, Ignore |
+| **R-3 Copy of a component** | A drawn part is a look-alike of a component (FR-1.5) | Warning for a strong match. Hint for a weak one | A one-off, or a sketch that became the component | **Replace with <component>** (lossy), Show, Ignore |
 | **R-4 Could be a component** | The SRS-21 FR-6.5 check: three or more alike in one screen, none an instance. No look-alike of an existing component | Hint | Rows of content that will never be reused | **Ask the agent**, Show, Ignore. **Create a component from these <n>** (lossy) [Later] (D-4) |
 | **R-5 Detached by the agent** | The agent detached an instance in this session (FR-1.9), and the layer still exists and is not an instance | Hint, but sent to the agent (FR-7.1) | The user asked for it | **Link back to <component>** (lossy), Show, Ignore |
-| **R-6 Value has a token** [Later] | A corner radius, gap, padding, font size or stroke width equals an active token of that type, no token is applied to that property, and the page already uses at least one token of that type | Hint | A value that is equal by chance | **Use token <name>**, Show, Ignore |
+| **R-6 Value has a token** | A corner radius, gap, padding, font size or stroke width equals an active token of that type, no token is applied to that property, and the page already uses at least one token of that type | Hint | A value that is equal by chance | **Use token <name>**, Show, Ignore |
 
+  - **R-6 with a selection.** "The page already uses at least one token of that type" means the whole page, also when only a selection is checked. The read then looks for the missing types in the rest of the page, with the same layers left out as in a check of the page (hidden, transparent, tiny, and what is under them; layers inside copies count). It stops when every type with an active token was seen, and at the reading time of the check. A search cut by the time finds no more: a type not seen gives no finding.
 - **FR-1.3 Never reported.** Linked layers. A main, and any layer inside a main, is never compared with its own component or with a component of its own variant set. Layers inside a copy: their values come from the main, and a fix there would add an override. Hidden layers. Gradients, images, and texts with mixed styles (counted as "not checked"). R-6 does not look at width and height, where equal numbers are usually chance.
 - **FR-1.4 What it compares with.** This file's library, connected libraries, and active tokens. When several assets of the same type fit, the order is: this file first, then libraries by name (as SRS-23 D-4), and the others are `choices`. When both a colour token and a library colour fit, R-1 picks the token if the page already uses more colour tokens than library links, and the library colour if not. The two are not `choices` (FR-3.3), because `create-design-system` can make a token for every library colour with the same value (`src/plugin/api10/designSystem.js:445`), and then every fix would take two clicks.
 - **FR-1.5 Look-alikes.** Parts are groups and boards with at least one child and at most 60 layers. "Same structure" means the same layer types, nested and ordered the same way. Variants are compared one by one, and the finding names the variant.
   - **Strong:** same structure; same height within 1 px; same width within 1 px, unless the text differs; and the same colours, strokes, corner radii, font sizes and weights. Vector drawings must be equal once moved to the same origin, so two icon buttons with different icons are not a strong match.
-  - **Weak:** same structure, size within 10%, a different look, and either all layer names equal or at least four layers. Equal names catch many clones and detached copies.
+  - **Weak:** same structure, size within 10%, a different look, and either all layer names equal or at least four layers. Equal names catch many clones and detached copies. A weak match is reported only when there is no strong one, never for a main component, with at most five other choices. A drawing (no text, image, copy or painted board inside) also needs at least one path and equal paths, and a drawing with an `svg-raw` layer has no weak match.
   - Text and image content are ignored: they are what an instance changes.
 - **FR-1.6 One finding per layer and property.** Findings with the same rule and asset are shown as one group (FR-4.2), and each keeps its own identity, so ignoring one does not depend on the others. Reuse findings have their own limit of 300 per check, and come after the other rules of their level (FR-4.1), so they never push out other rules. The scope line of Page check counts how many were left out ("Covers this page: 40 more findings are not listed", as today). When the limit was reached, a group shows "300+" in place of an exact count.
 - **FR-1.7 No double reports.**
 
 | Existing | Relation |
 |---|---|
-| B-9 near-duplicate colours | B-9 keeps *almost equal*, R-1 takes *exactly equal but not linked*. [Later] When B-9 advises a library colour, its finding gains the R-1 button (lossy, since the colour changes). B-9 reports a unit, so it must first collect the ids of all layers with that colour |
+| B-9 near-duplicate colours | B-9 keeps *almost equal*, R-1 takes *exactly equal but not linked*. When B-9 advises a colour of this file's library, its finding gains the R-1 button (lossy, since the colour changes). B-9 reports a unit, so it must first collect the ids of all layers with that colour |
 | B-11 repeated parts | B-11 keeps *the repeats differ*. R-4 is held back while a B-11 finding is open on the same parts, because a component made from them would hide the differences |
 | B-5 type sizes too close | When R-2 names a text of the pair, B-5 is not shown for it: R-2 has the exact fix |
 | SRS-21 "Could be a component" flag | R-4 uses the same function (`componentCandidatesFlagged`), also in the panel, but on the layers the lint read. The flag uses the panel's own file read. The two reads have different limits (4,000 layers of the page, 2,000 of the file), so on a large file one can report a set that the other did not read. A part with an R-3 finding gets "Copy of a component" instead |
@@ -286,7 +287,7 @@ FR numbers are stable ids. The contract comes first because SRS-25 builds on it.
 ### 5.5 The fixes (FR-5)
 
 - **FR-5.1 `link-colour` (R-1).** Sets the library reference, or the token, on that one fill or stroke. The colour, opacity and other fills stay. SRS-10 S-6 showed that this links, and that the layer then follows the library. That test was for a library colour. A library colour is linked with `asFill()` and the old opacity: that one fill is linked, read back in the same step, and the other fills stay (U-7). It is **lossless**. Up to 100 layers are one undo step (U-3). A token is different (U-7): it is written to the first fill, whichever fill was meant; it sets that fill's opacity to 100%; applied to a layer that already has it, it removes it; and it cannot be read back in the same step. So a token link has **no button** until a fix can wait and check again (FR-3.6): the finding gives the reason and offers Ask the agent. When it gets a button it is lossy if the fill is not the first or is not opaque, or a theme can switch the token's set. When both a token and a library colour fit, the result offers the other one (FR-3.3). Strokes: the trial in Penpot (e2e step `link-stroke`) has not been run, so a stroke has no button yet; R-1 reports it, gives the reason and offers Ask the agent. (corrected after the trials of 30 December)
-- **FR-5.2 `use-text-style` (R-2, lossy) [Later].** Applies the typography to the whole text. The preview lists each value that changes and says the text may wrap differently. Content, colour, alignment and position stay.
+- **FR-5.2 `use-text-style` (R-2, lossy).** Applies the typography to the whole text. The preview lists each value that changes and says the text may wrap differently. Content, colour, alignment and position stay. The values can be read at once and one undo takes them all back, so no wait is needed but the layout wait, for the size of the text (TR-2). The text transform is part of the style; a failed write puts "none" back where none was set, because Penpot refuses an empty value. A text with a token on a value of the style has no finding, and a token put on meanwhile keeps the text as it is. Up to 100 texts.
 - **FR-5.3 `replace-with-component` (R-3, R-5, lossy).** Places an instance of the matched component or variant, carries over what the table says, checks it, then removes the drawn part. If it has to wait for the layout, FR-3.6 applies again after the wait.
 
 | Kept | Taken from the component | Lost, and named in the preview |
@@ -298,7 +299,7 @@ FR numbers are stable ids. The contract comes first because SRS-25 builds on it.
 
   There is no button, and `unavailable` gives the reason, when: the part is locked, rotated or flipped; it sits in a grid layout (until U-2 passes); or an interaction or flow elsewhere on the page points at it, since repairing that would change other layers. **Show** and **Ask the agent** remain. For R-5, when the structure has changed since the detach, texts are matched by unique layer name, and the preview lists those that find no match.
 - **FR-5.4 `create-component` (R-4, lossy, D-4) [Later].** The preview asks for a name, with a suggestion from the layer names, and refuses one already in the file's library. The first part becomes the main and stays where it is, and the preview says so: "The main stays in Checkout." The others are replaced as in FR-5.3. SRS-25 defines the home of the design system and would report such a main as wrongly placed, so until the button can place the main there, R-4 offers **Ask the agent**, which builds in that home once SRS-25 exists.
-- **FR-5.5 `use-token` (R-6) [Later].** Applies the token to that property. Several tokens with the same value are `choices`. It is lossless, except when a theme can switch the token's set. Then it is lossy, and the preview says the value can change with the theme.
+- **FR-5.5 `use-token` (R-6).** Applies the token to that property. Several tokens with the same value are `choices`. It is lossless, except when a theme can switch the token's set. Then it is lossy, and the preview says the value can change with the theme. Up to 100 layers. (Corrected after the trials of 1 January 2027, §7.) Penpot writes a token some ms after the call, also after its layout wait has ended, and the tokens of one call arrive together. So the fix keeps the undo block open until every layer shows its token, reading every few ms and giving the tab its turn each time, for at most 3 s (a token that has to be taken off again is waited for in the same way); all layers of one click are then one undo step. Then each layer is read again (FR-3.6) and judged alone: with the token it is fixed; without it while other layers of the click show theirs, failed, because Penpot gives no error when a layer cannot take a property (a font size on a rectangle, a gap on a board without a layout). When no layer of the click shows its token at the limit, they may only be late, and the answer is that it is not known, also when a turn started meanwhile. A token that arrives after the limit is an undo step of its own. A layer edited, given another token or on another page during the wait is not counted as fixed. A token is never put on a property that has one, because applying it again takes it off. A stroke width token also shows on the four sides, and a font size token takes a typography token off, so a text with a typography token is no finding. A change the user makes while the block is open is part of the same undo step, so the block is as short as possible.
 - **FR-5.6 Ask the agent.** A finding without a button offers **Ask the agent**, which puts a request for that finding in the message box, as **Ask the agent to fix these** does today. It is never sent by itself. In both, the line of a Reuse finding names the asset with its id and library id, besides the layers, because the agent needs them to link or place it. **Ask the agent to fix these** keeps its limit of 20 places and takes them in the order of the list, so Reuse findings fill only the room that the other rules leave. Those with a fix button are included too: the button is free and exact, but the user may want one request for everything.
 
 ### 5.6 Agents (FR-6)
@@ -362,6 +363,8 @@ R-5 needs a default of its own, because today a Hint is not sent to the agent by
 | **U-6** | What happens to comments, copied interactions and image fills after a replacement? Pass: all kept | The preview lists what is lost | **Pass, with one exception:** a comment on a part that is itself a top-level board. The fallback applies to that case |
 | **U-9** | For the asset kinds of SRS-25: is a rename, and a change of folder, of a component, a colour and a typography one Ctrl+Z, and does the asset keep its id? | That asset kind has no button | Not run. Needed before the asset kinds of SRS-25 |
 | **U-4** [Later] | Does `createComponent` on one group or board keep its place, and is it one undo together with the replacements? | R-4 stays without a button | Not run (Later) |
+| **TR-1** | Is `use-token` one undo step for corner radius, gap, padding, font size and stroke width, on 1, 3 and 100 layers, and does a second apply take the token off? | That token type has no button | **Pass, only with the undo block held until the token can be read.** With the layout wait alone it fails (§7.2) |
+| **TR-2** | Is `use-text-style` one undo step on 1, 3, 20 and 100 texts, with a style of this file and of a connected library, and are the values readable at once? | No button for a text style | **Pass** (§7.2) |
 
 ### 7.1 Results of the spikes, 30 December 2026
 
@@ -378,6 +381,16 @@ Build: e2e build of `e04ae24` plus the trial steps in `src/plugin/e2eTrialsProbe
 - **U-6.** Interactions and image fills were kept, on a component of this file. A component of a connected library was placed too. Comments stay when they belong to the screen around the part. When the part is itself a top-level board, its comment stays at the same place but no longer belongs to a board, and undo does not repair that.
 
 **What can be built.** `link-colour` with a library colour: yes, up to 100. `link-colour` with a token: only after FR-3.6 is applied with a wait and the losses above are in the preview. `replace-with-component`: yes, up to 20, except in a grid parent, with the wait inside the undo block. R-3 can compare connected libraries.
+
+### 7.2 Trials TR-1 and TR-2, 1 January 2027
+
+Penpot in Chrome, e2e build of `52ddb02` with its trial steps, undo by a real Cmd+Z, screens off.
+
+- **TR-1, the layout wait is not enough.** `waitForLayoutUpdate()` ended 4 to 7 ms after the call, before any token was written. The real fix then answered "failed", the token was there later, and 3 layers took 3 undo steps (tried with corner radius).
+- **TR-1, block held until readable.** All five types passed on 1, 3 and 100 layers: one Cmd+Z, and a second apply took the token off. With 100 layers the last token could be read after 542 to 856 ms; the longest block of the tab was 466 to 776 ms. All tokens of a call were seen together.
+- **TR-1, other facts.** A font size token takes a typography token off. A radius changed by a script takes the radius token off. `strokeWidth` also shows on the four sides. `lineHeight` reads as a number or as text. A text without a layout or a rectangle gets no gap token and no error. A move by the user while the block is open is undone with the same Cmd+Z; a Cmd+Z pressed then did not take the tokens back.
+- **TR-2.** Values can be read at once, one Cmd+Z brings the texts back, and nothing else changes. 100 texts: apply about 0.16 s, layout 0.45 to 0.83 s, longest block 0.29 s. `textTransform` accepts "none"; null, undefined and "" are refused.
+- **Not tried:** grid gaps, layers inside components, a library style with uppercase, a text with tokens that gets a style, and the real `use-text-style` fix.
 
 ## 8. Decisions
 
@@ -481,6 +494,23 @@ Tests with a fake Penpot and a test browser (jsdom), then a trial in Penpot on 3
 - A part that is itself a main component has no button, with the reason "This part is a main component.": replacing it would take the component from its copies. The SRS does not name this case (FR-1.3 excludes only a main's own component and its siblings, and FR-5.3 does not list it); the finding is still shown.
 - A push to a main that Penpot takes back is now reported as not applied (the fault noted under AC-14).
 
+### Results of part 6.1 (later items), 1 January 2027
+
+Tests with a fake Penpot and a test browser (jsdom), the trials TR-1 and TR-2 (§7.2), and the built plugin in Penpot, used with real clicks (no model). **Not tried:** a real theme, a screen reader, and a run with a model.
+
+- **Built:** R-2 with `use-text-style`, weak R-3 matches (Hint), R-6 with `use-token`, and the R-1 button on a B-9 finding that advises a colour of this file's library. Both fixes are switched on for all types after the trials, with 100 targets a click. R-2 and R-6 are Hints, shown and not sent to the agent.
+- **AC-7, AC-8:** met with the fake for R-2, R-6 and weak R-3.
+- **R-6 with a selection (FR-1.2):** built after the first trials; a selection and the page give a layer the same finding for each of the five properties (`src/plugin/__tests__/r6Selection.test.js`). In Penpot radius and font size passed with the token used only in another board, and a type that no layer uses gave no finding. Worst case, a page of 3,700 layers that never uses a token type: a check of one selected board takes 1.45 to 1.50 s instead of 0.10 to 0.12 s (5 runs each), in steps, so the tab is not held longer. On the page of 3,764 layers it stays at 0.1 s.
+- **In Penpot, R-6 and `use-token`:** radius, stroke width and font size with 1, 3 and 100 layers, gap with 1, 3 and 100, padding with 1, 3 and 60, grid gap with 1, 3 and 6: only the right token on, one undo takes all back. 100 layers take 1.2 to 1.8 s. A key pressed during the fix stays an undo step of its own.
+- **In Penpot, R-2 and `use-text-style`:** 1, 20 and 100 texts, a style with capitals, line height only, and a style of a connected library: one undo each; content, colour, alignment and place stay.
+- **In Penpot, the button on B-9:** fill, stroke and a half transparent fill; the opacity stays; one undo; a layer recoloured while the preview was open was left alone.
+- **In Penpot, weak R-3:** a strong copy is a Warning, a weak one a Hint, a part 11% wider nothing. The preview names what differs; one undo. **How often a weak match is wrong is not known:** 21 test pages had none. Of four parts built to fool the rule (same kinds of layers, size within 10%, other names) all four were named, and three were plainly no copies.
+- **AC-13, page of 3,764 layers, 3 runs:** the check reads in 1.17 to 1.20 s and the rules take 0.14 to 0.16 s, the same with and without R-2 and R-6. That page has no texts. On a page of 3,700 layers with 1,800 texts the read takes 2.0 s instead of 1.7 s, and one of three checks with the new rules was cut off at the 2 s limit of the trial.
+- **Plugin closed during the wait:** with a real click on the close button 0.16 to 0.57 s after the click on the fix, the tokens were on and one undo took them back, 12 of 12. `replace-with-component` the same, 4 of 4. Closed by a program 12 ms after the request, Penpot's undo did nothing for up to 91 s; without input it came back after 35 to 76 s, or after a reload of the tab.
+- **Large fixes hold the tab:** 1.2 s for 100 font sizes, 2.0 s for 100 radii on the page of 3,700 layers.
+- The report shows at most 300 Reuse findings. On a page with 1,800 near texts the radius findings filled it and the text style finding did not show; with one board selected it did.
+- **Known limits:** a layer that cannot take a property makes that fix wait the full 3 s before it is answered. A token that arrives after 3 s is an undo step of its own; it is answered as not known when no layer of the click showed one, and as failed when others did (the longest seen is 0.86 s). A change by the user during the wait shares the undo step of the fix. A panel closed or reloaded during the wait can leave the undo block open (above). With a selection, when the reading time cuts the search of the page for token types (FR-1.2), the token hint of such a type is missing and nothing says so.
+
 ## 10. Formal verification
 
 Two models. **The life of a finding and its fix:** [`specs/quint/srs26_reuse_guardrails.qnt`](../../../specs/quint/srs26_reuse_guardrails.qnt) (Quint 0.33.0). A state machine with three layers, two library items that are themselves targets (one in the open file's library, one in a connected library), two assets and two libraries. Users, collaborators and the agent can change the design between any two steps of check, ignore, preview, click, wait, undo and giving findings to the agent.
@@ -498,7 +528,7 @@ Two models. **The life of a finding and its fix:** [`specs/quint/srs26_reuse_gua
 | FR-3.5 | `only_named_changed` | A fix changes only targets it named |
 | FR-3.7 | `no_fix_in_turn`, `no_fix_in_move`, `no_fix_off_page` | No fix runs during an agent turn or a move, and none changes layers off the open page |
 | FR-3.7 | `only_own_assets` | An asset of another file is never changed |
-| FR-3.8 | `one_undo` | A fix that changed something is one undo step, and undoing it gives back the design. One that changed nothing adds none |
+| FR-3.8, FR-5.5 | `one_undo` | A fix that changed something is one undo step, also when what it wrote shows only after the wait (the block is held), and undoing it gives back the design. One that changed nothing adds none |
 | FR-3.9 | `failed_kept` | A target on which the fix failed still exists |
 | FR-3.6, FR-3.9 | `no_leftover` | When a fix has ended, no instance it placed for a skipped or failed target is left |
 | FR-3.10 | `report_exact` | Each named target is reported once, and "fixed" is true |
@@ -525,7 +555,7 @@ Covered in part:
 - FR-3.12: who can call a fix is a matter of wiring. AC-6.
 - FR-3.14: one call to SRS-23, whose own model covers dirty sources. AC-3.
 - FR-1.1, FR-1.2, FR-1.4 to FR-1.10, and the main and variant exclusion of FR-1.3: matching rules and their limits are functions on data, tested with fixtures. AC-7 to AC-10.
-- FR-5.1 to FR-5.5: what Penpot keeps and loses. AC-12.
+- FR-5.1 to FR-5.5: what Penpot keeps and loses (but that the undo block of `use-token` is held, above). The 3 s limit, the reading every few ms and the five token types are not modelled; they are tested with the fake file, which gives a token some ms after the layout wait. AC-12.
 - FR-6.1 to FR-6.6 (but `hidden_not_sent`): instructions and model behaviour. AC-14.
 - FR-7.1 to FR-7.4: settings, already modelled by SRS-20 for any rule, and the registry. AC-15.
 - NFR-1 to NFR-4: speed, privacy and cost. AC-13.
@@ -533,6 +563,8 @@ Covered in part:
 ### 10.3 Checks
 
 **The model on the real code (part 3).** `src/stores/__tests__/reuseFix.model.test.js` follows the Quint model with seeded random walks on the real lint and R-1, fix store, fix handlers, ignore functions, agent filters and empty-state text, over a fake Penpot file of three layers and two library colours. Command: `npx vitest run src/stores/__tests__/reuseFix.model.test.js`. Result, 31 December 2026: passed with 300 walks of 30 steps (the default) and with `MODEL_RUNS=3000`; four sabotaged runs each broke their invariant. It covers FR-1.3, FR-3.3, FR-3.5 to FR-3.11, FR-4.4 to FR-4.6 and FR-6.6, as far as the invariants of §10.1 do. As built in part 3 it did not follow `place`, `finish` and the wait (added in part 6, below) nor `no_fix_in_move` (SRS-25; only the hook is tested). The lossy fix and the asset fix in it are kinds that the test registers. One difference for part 6: in the model the apply of a lossy fix compares with what the preview read, in the code with the `expects` of the finding, which is stricter for a change made before the preview. This is a bounded random check, not a proof.
+
+**One difference for `use-token`.** In the model (`clickWait`), a layer that no longer matches at the click is left out of the report: only the written targets are named. The code counts it as skipped.
 
 Run for part 3, 31 December 2026: `npm run test:formal:srs26` passed (typecheck, no violation in 20,000 traces of 30 steps, `lake build`), and `npm run test:formal:srs26:mutants` reported 21 mutants, 16 witnesses, 0 problems. The models did not change.
 
@@ -542,9 +574,13 @@ Run for part 4, 31 December 2026: `npm run test:formal:srs26` passed (typecheck,
 
 Run for part 6, 31 December 2026: `npx vitest run src/stores/__tests__/reuseFix.model.test.js` passed (9 tests; 300 walks of 30 steps each, the default). `npm run test:formal:srs26` passed (typecheck, no violation in 20,000 traces of 30 steps, `lake build`) and `npm run test:formal:srs26:mutants` reported 21 mutants, 16 witnesses, 0 problems. The models did not change. FR-1.7 and FR-5.3 (what is kept and lost) stay not formalized (§10.2) and are tested.
 
+Run for part 6.1, 1 January 2027. The model got the guard `G_HOLD` (FR-5.5): with it off, a lossless fix that waits (a token) is not one undo step; `clickWait` and `finish` stand for the wait for the token, and a layer is judged alone, as the code does. `quint typecheck`: no errors. `quint run --invariant=all_inv --max-samples=4000 --max-steps=30`: no violation. With `G_HOLD = false` in a scratch copy `one_undo` was violated, and the states of a waited link that applied and one that stopped were both reached, at the same bounds. The mutant script and `lake build` were not run again (the Lean model did not change). `src/stores/__tests__/reuseFix.model.test.js`, which now also walks `use-token` with tokens that arrive late, passed (13 tests, default 300 walks; the sabotage that closes the block early breaks one undo). This covers FR-3.6, FR-3.8, FR-3.10 and FR-5.5 in part, as a bounded random check.
+
+Run after R-6 with a selection, 1 January 2027: `npm run test:formal:srs26` passed (typecheck, no violation in 20,000 traces of 30 steps, `lake build`). The models did not change: which layers a check reads (FR-1.2) is not formalized (§10.2) and is tested.
+
 ```
 npm run test:formal:srs26            # typecheck, then all_inv with 20,000 samples of 30 steps, then lake build
-npm run test:formal:srs26:mutants    # 21 mutants and 16 witnesses, same bounds
+npm run test:formal:srs26:mutants    # 22 mutants and 18 witnesses, same bounds
 ```
 
 Quint and Lean (`lake`) must be on `PATH`. Result, 29 December 2026:
@@ -560,7 +596,7 @@ Bounds: 20,000 random traces of up to 30 steps, three layers, two library items,
 
 ## 11. Build order
 
-Parts 1 to 6 are built; the Later items are not started. Each part follows the four-role pattern in `CLAUDE.md`.
+Parts 1 to 6 are built, and of the Later items all but the R-4 button (part 6.1). Each part follows the four-role pattern in `CLAUDE.md`.
 
 **First version**
 
@@ -576,6 +612,6 @@ Parts 1 to 6 are built; the Later items are not started. Each part follows the f
 6. **Components:** background reading, strong R-3, R-5, `replace-with-component`, and R-4 with **Ask the agent**. Then docs and rule pages.
    - **Built, 31 December 2026,** and tried in Penpot (§9, "Results of part 6"). `docs/guardrails.md` has the three rules; the rule pages of the website are not written.
 
-**Later,** each when the owner asks for it: R-2, weak R-3 matches, R-6, the button on B-9 findings, and the R-4 button (spike U-4, and the home of SRS-25).
+**Later,** each when the owner asks for it: R-2, weak R-3 matches, R-6, the button on B-9 findings, and the R-4 button (spike U-4, and the home of SRS-25). The first four are built as part 6.1 (1 January 2027, §9); the R-4 button is not.
 
 SRS-25 can build on the contract after part 3. Its asset kinds need spike U-9 first.

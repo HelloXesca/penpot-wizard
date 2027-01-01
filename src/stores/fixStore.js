@@ -122,7 +122,7 @@ export async function runFix(action, { choice = action.asset, fromPreview = fals
 let fixed = null;
 $beautyLint.listen(({ result }) => {
   if (!fixed || !result || result === fixed.seen || !$fix.get().result) return;
-  const back = result.findings.some((f) => (f.asset?.id ?? null) === fixed.asset && f.action?.targets.some((t) => fixed.ids.has(t.id)));
+  const back = result.findings.some((f) => (f.action?.asset?.id ?? null) === fixed.asset && f.action?.targets.some((t) => fixed.ids.has(t.id)));
   if (back) set({ result: null });
 });
 

@@ -10,6 +10,14 @@ export const insideCopy = (info) => {
   return false;
 };
 
+/** The two paint lists of a layer, as R-1 and the B-9 button read them; `tokens`: the token names that bind them. */
+export const PAINTS = [
+  { property: 'fill', tokens: ['fill', 'all'], list: (n) => (n.fills ?? []).map((p, i) => ({ ...p, i })) },
+  { property: 'stroke', tokens: ['strokeColor', 'all'], list: (n) => (n.strokes ?? []).map((s) => ({ ...s, kind: s.kind ?? 'solid' })) },
+];
+
+export const boundTo = (node, names) => !!node.tokens && node.tokens.some((t) => names.includes(t));
+
 /** FR-5.3: why a part has no replace button, as the check already knows. */
 export function blockedReason(info) {
   // replacing a main would take the component from its copies

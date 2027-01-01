@@ -116,3 +116,23 @@ describe('SRS-26 what was compared of the components', () => {
     expect(at(0.5)).toBe('Components of Acme DS read just now')
   })
 })
+
+describe('SRS-26 R-2 text styles', () => {
+  const six = { fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
+  const index = (typographies) => ({ usable: true, notConnected: [], sources: [{ id: 'L', name: 'Acme DS', state: null, colours: [], typographies }] })
+
+  it('lists this file first, then the libraries, with the six values', () => {
+    const r = reuseAssets({ read: { localLibraryId: 'me', typographies: [{ id: 'a', name: 'Mine', path: '', ...six }] }, index: index([{ id: 'b', name: 'Regular', path: 'Body', ...six }]) })
+    expect(r.typographies).toMatchObject([
+      { type: 'typography', id: 'a', local: true, libraryId: 'me', name: 'Mine', value: six },
+      { id: 'b', local: false, libraryName: 'Acme DS', name: 'Body / Regular' },
+    ])
+    expect(r.comparison.assets).toBe(2)
+  })
+
+  it('does not compare a style read without the six values, and says the library may be out of date', () => {
+    const r = reuseAssets({ index: index([{ id: 'b', name: 'Old', path: '', fontFamily: 'Inter', fontSize: '16' }]) })
+    expect(r.typographies).toEqual([])
+    expect(r.comparison.notCompared).toEqual([{ name: 'Acme DS', why: 'may be out of date' }])
+  })
+})

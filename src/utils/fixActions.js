@@ -1,14 +1,24 @@
 // SRS-26 FR-3: the fix action contract as the panel sees it: fields, labels, result and preview texts. Pure.
 import { assetLabel } from './reuseIgnore';
 import { replacePreview } from './replacePreview';
+import { STYLE_FIELDS, differing } from './textStyle';
+import { TOKEN_LABELS } from './tokenProps';
 
 /** D-4.2-5: the button of a stroke waits for the trial in Penpot (e2e step `link-stroke`). */
 export const STROKE_FIX = true;
+
+/** SRS-26 P-4: the button of a token value, one switch per type. On since the trial in Penpot (TR-1). */
+export const TOKEN_FIX = { borderRadius: true, spacing: true, fontSizes: true, borderWidth: true };
+
+/** SRS-26 P-4: the button of a text style. On since the trial in Penpot (TR-2). */
+export const TEXT_STYLE_FIX = { on: true };
 
 /** D-4.2-1, D-4.2-5: why there is no button. */
 export const UNAVAILABLE = Object.freeze({
   token: 'A token cannot be linked with one undo step yet.',
   stroke: 'Linking a stroke is not tested yet.',
+  tokenValue: 'Using a token here is not tested yet.',
+  textStyle: 'Changing a text style here is not tested yet.',
   main: 'This part is a main component.',
   locked: 'This part is locked.',
   rotated: 'This part is rotated or flipped.',
@@ -22,8 +32,12 @@ export const unavailableFor = (assetType, property, strokeFix = STROKE_FIX) => {
   return property === 'stroke' && !strokeFix ? UNAVAILABLE.stroke : null;
 };
 
+export const tokenUnavailable = (type) => (TOKEN_FIX[type] ? null : UNAVAILABLE.tokenValue);
+
+export const textStyleUnavailable = () => (TEXT_STYLE_FIX.on ? null : UNAVAILABLE.textStyle);
+
 /** FR-3.11: the most targets of one click. */
-export const LIMITS = { 'link-colour': 100, 'replace-with-component': 20 };
+export const LIMITS = { 'link-colour': 100, 'use-token': 100, 'use-text-style': 100, 'replace-with-component': 20 };
 
 /** SRS-26 FR-1.6: the Reuse findings one check lists. A count of a check that reached it is "300+" at most, never "all". */
 export const REUSE_MAX = 300;
@@ -35,6 +49,8 @@ export function placesText(items) {
   const capped = items.filter((f) => f.capped).length;
   return capped ? `${items.length - Math.max(0, capped - REUSE_MAX)}+` : String(items.length);
 }
+
+const listed = (items) => `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
 const UNDO = 'To undo, click the canvas and press Ctrl+Z (Cmd+Z on Mac).';
 
@@ -51,12 +67,59 @@ export const KIND_TEXTS = {
     first: (m, n) => `Link the first ${m} of ${n}`,
     args: (a) => ({ colorId: a.id, ...(a.libraryId ? { libraryId: a.libraryId } : {}) }),
     // FR-3.4: changes, stays, lost
+    preview: (action, asset) => {
+      const colour = asset.value.color.toUpperCase();
+      const paints = action.expects.flat();
+      const rest = [
+        paints.some((e) => e.property === 'stroke') && 'the stroke width',
+        paints.some((e) => e.property !== 'stroke') && 'the other fills',
+      ].filter(Boolean);
+      // B-9: the layer has another colour, which the link replaces
+      const old = paints.find((e) => e.color.toUpperCase() !== colour)?.color.toUpperCase();
+      return old
+        ? { changes: `Colour: ${old} to ${colour}, linked to ${assetLabel(asset)}`, stays: `${listed(['The opacity', ...rest])} stay.`, lost: [`The colour ${old}.`] }
+        : { changes: `Link: ${colour} to ${assetLabel(asset)}`, stays: `${listed(['The colour', 'its opacity', ...rest])} stay.`, lost: 'Nothing is lost' };
+    },
+  },
+  'use-token': {
+    verb: 'Link',
+    to: 'to',
+    progress: 'Linking…',
+    legend: 'Use token',
+    done: 'Linked',
+    noun: ['layer', 'layers'],
+    one: (a) => `Use token ${a.name}`,
+    all: (n) => `Link all ${n}`,
+    first: (m, n) => `Link the first ${m} of ${n}`,
+    args: (a) => ({ tokenId: a.id }),
+    // said when the page changed during the wait: the token could not be taken off
+    left: 'The token may be on it.',
+    preview: (action, asset) => {
+      const values = [...new Set(action.expects.flat().map((e) => `${TOKEN_LABELS[e.property].toLowerCase()} ${e.value}`))];
+      return {
+        changes: `Token ${asset.name} on ${values.join(', ')}`,
+        stays: `The value stays ${asset.value.value}.`,
+        lost: asset.themed ? 'Nothing now. The value can change when the theme changes.' : 'Nothing is lost',
+      };
+    },
+  },
+  'use-text-style': {
+    verb: 'Change',
+    to: 'to',
+    progress: 'Changing…',
+    legend: 'Text style',
+    done: 'Changed',
+    noun: ['text', 'texts'],
+    one: (a) => `Use ${a.name}`,
+    all: (n) => `Change all ${n}`,
+    first: (m, n) => `Change the first ${m} of ${n}`,
+    args: (a) => ({ typographyId: a.id, ...(a.libraryId ? { libraryId: a.libraryId } : {}) }),
     preview: (action, asset) => ({
-      changes: `Link: ${asset.value.color.toUpperCase()} to ${assetLabel(asset)}`,
-      stays: action.expects.flat().some((e) => e.property === 'stroke')
-        ? 'The colour, its opacity and the stroke width stay.'
-        : 'The colour, its opacity and the other fills stay.',
-      lost: 'Nothing is lost',
+      changes: [...new Set(action.expects.flat().flatMap((e) => differing(e, asset.value)
+        .map((k) => `${STYLE_FIELDS[k]}: ${e[k]} to ${asset.value[k]}`)))],
+      stays: 'Content, colour, alignment and position stay.',
+      // a list takes the "What is lost" heading
+      lost: ['The values above. The text may wrap differently.'],
     }),
   },
   'replace-with-component': {

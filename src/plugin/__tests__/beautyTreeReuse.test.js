@@ -1,7 +1,7 @@
 // SRS-26 part 3, step 1: what the lint read gives the rule R-1.
 import { describe, it, expect, afterEach } from 'vitest'
 import { buildLintTree } from '../beautyTree'
-import { fakePenpot, page, rect } from './beautyFixtures'
+import { fakePenpot, page, rect, text } from './beautyFixtures'
 
 const NEED = ['strokes', 'tokens', 'library', 'reuse']
 
@@ -57,5 +57,54 @@ describe('SRS-26 the lint read for R-1', () => {
     expect(Object.keys(r)).toEqual(['root', 'scope', 'pageBackground', 'libraryColours', 'shapes', 'truncated', 'truncatedReason', 'msRead'])
     expect(Object.keys(r.libraryColours[0])).toEqual(['id', 'name', 'color', 'opacity'])
     expect(Object.keys(r.root.children[0].strokes[0])).toEqual(['color', 'opacity', 'width'])
+  })
+})
+
+describe('SRS-26 the lint read for R-6', () => {
+  it('AC-7 (P-5): number tokens of active sets, themed with a second set of the name or a theme', () => {
+    const t = (name, value, type = 'borderRadius') => token(name, value, type)
+    const sets = [tokenSet(true, [t('md', 8), t('sp', 4, 'spacing'), t('op', 1, 'opacity')]), tokenSet(false, [t('md', 12)])]
+    const r = read({ library: { tokens: { sets } } })
+    expect(r.valueTokens).toEqual([
+      { id: 'md', name: 'md', type: 'borderRadius', value: 8, themed: true },
+      { id: 'sp', name: 'sp', type: 'spacing', value: 4, themed: false },
+    ])
+    expect(read({ library: { tokens: { sets, themes: [{}] } } }).valueTokens[1].themed).toBe(true)
+  })
+
+  it('P-6: marks a layer whose corners differ', () => {
+    const tokens = { sets: [tokenSet(true, [token('md', '8', 'borderRadius')])] }
+    const fake = fakePenpot(page([rect('a', 0, 0, 10, 10)]), { library: { tokens } })
+    Object.assign(fake.penpot.currentPage.root.children[0], { borderRadiusTopLeft: 8, borderRadiusTopRight: 0, borderRadiusBottomRight: 8, borderRadiusBottomLeft: 8 })
+    globalThis.penpot = { library: { local: { id: 'me' }, connected: [] } }
+    const node = () => buildLintTree(fake.penpot, { need: ['radius', 'reuse'] }).root.children[0]
+    expect(node().cornersDiffer).toBe(true)
+    // without an active radius token the corners are not read
+    tokens.sets[0].active = false
+    expect(node()).not.toHaveProperty('cornersDiffer')
+  })
+})
+
+describe('SRS-26 the lint read for R-2', () => {
+  const body = { id: 'y', name: 'Body', path: '', fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
+  const readText = (typographies, connected = []) => {
+    const fake = fakePenpot(page([text('t', 0, 0, 10, 10)]))
+    Object.assign(fake.penpot.currentPage.root.children[0], { fontFamily: 'Inter', fontStyle: 'normal', letterSpacing: '0.5' })
+    fake.penpot.library.local.typographies = typographies
+    globalThis.penpot = { library: { local: { id: 'me' }, connected } }
+    return buildLintTree(fake.penpot, { need: ['text', 'reuse', 'typo'], libraries: true })
+  }
+
+  it('reads the text styles, and the three values of a text only when there is one', () => {
+    const r = readText([body])
+    expect(r.typographies).toEqual([body])
+    expect(r.root.children[0]).toMatchObject({ fontFamily: 'Inter', fontStyle: 'normal', letterSpacing: 0.5, textTransform: 'none' })
+    expect(readText([]).root.children[0]).not.toHaveProperty('fontFamily')
+  })
+
+  it('reads them from a connected library too', () => {
+    const r = readText([], [{ id: 'L', name: 'Acme DS', colors: [], typographies: [body] }])
+    expect(r.libraries[0].typographies).toEqual([body])
+    expect(r.root.children[0].fontFamily).toBe('Inter')
   })
 })

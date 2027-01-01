@@ -55,6 +55,11 @@ describe('SRS-26 the preview of a replacement', () => {
     expect(preview(seen({ unmatched: { texts: ['Buy'], pictures: [], layers: [] } })).lost).toContain('The text "Buy" has no layer of that name in the component.')
   })
 
+  it('AC-12: a weak match names the fills that differ', () => {
+    const p = preview(seen({ main: card('m', 0, 0, { fill: '#000000' }) }))
+    expect(JSON.stringify([p.changes, p.lost])).toMatch(/[Ff]ill/)
+  })
+
   it('AC-3 (FR-3.5): in a flex parent neighbours may move; in a main, copies change', () => {
     const p = preview(seen({ parent: 'flex', inMain: true }))
     expect(p.effects).toBe('Neighbours in the flex layout may move. This is a main component, so its copies change too.')

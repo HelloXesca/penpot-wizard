@@ -50,7 +50,7 @@ describe('SRS-23 FR-1.10: the plugin read', () => {
     expect(parts.components.items[1].props).not.toBeNull()
     expect(parts.colors.items[0]).toEqual({ id: 'col-1', path: 'Brand', name: 'Primary', color: '#ff0000', opacity: 1, gradient: null, image: false })
     expect(parts.colors.items[1].gradient).toEqual({ type: 'linear', stops: [{ color: '#000000', opacity: 1, offset: 0 }] })
-    expect(parts.typographies.items).toEqual([{ id: 'typo-1', path: 'Heading', name: 'H1', fontFamily: 'Inter', fontSize: '32' }])
+    expect(parts.typographies.items).toEqual([{ id: 'typo-1', path: 'Heading', name: 'H1', fontFamily: 'Inter', fontSize: '32', fontWeight: '', fontStyle: '', lineHeight: '', letterSpacing: '', textTransform: 'none' }])
     expect(parts.tokens.items).toEqual([{ set: 'light', id: 'tok-1', name: 'color.a', type: 'color', value: '#fff' }])
     expect(truncated).toEqual([])
     expect(() => structuredClone(out)).not.toThrow()

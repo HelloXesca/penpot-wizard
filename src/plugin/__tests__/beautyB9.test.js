@@ -158,3 +158,51 @@ describe('SRS-15 AC-16 B-9 fix round: flags, owners, outliers', () => {
     expect(r.findings.map((f) => f.message)).toEqual(['Icon "d" in "Toolbar" is 23 px wide; the others are 24 px'])
   })
 })
+
+describe('SRS-26 FR-1.7 the button of B-9', () => {
+  const RED = '#d92d20'
+  const NEAR = '#d92d21'
+  const colour = { type: 'colour', id: 'c', libraryId: 'me', libraryName: 'this file', local: true, name: 'Red', color: RED, opacity: 1 }
+  const nodes = (extra = []) => screen([
+    filled('red', 0, 0, 100, 100, RED, {}),
+    filled('a', 120, 0, 100, 100, NEAR),
+    rect('b', 240, 0, 100, 100, { fills: [], strokes: [{ color: NEAR, opacity: 1, width: 2, i: 0 }] }),
+    rect('c', 360, 0, 100, 100, { fills: [{ kind: 'solid', color: NEAR, opacity: 0.5 }, { kind: 'solid', color: '#ffffff', opacity: 1 }] }),
+    ...extra,
+  ])
+  const run = (tree, reuse = { colours: [colour], pageId: 'p' }, library = [{ id: 'c', name: 'Red', color: RED }]) =>
+    b9(tree, { libraryColours: library, ...(reuse ? { reuse } : {}) }).findings.filter((f) => f.variant?.startsWith('colour') || f.measured.colours)
+
+  it('AC-2: names every layer of the near colour, with each paint, and is lossy', () => {
+    const [f] = run(nodes())
+    expect(f.action).toMatchObject({ kind: 'link-colour', label: 'Link all 3', lossless: false, unavailable: null, pageId: 'p', asset: { id: 'c', value: { color: RED, opacity: 1 } } })
+    expect(f.action.targets.map((t) => t.id)).toEqual(['a', 'b', 'c'])
+    expect(f.action.expects.flat().map((e) => [e.property, e.color, e.opacity])).toEqual([['fill', NEAR, 1], ['stroke', NEAR, 1], ['fill', NEAR, 0.5]])
+    expect(f.asset).toBeUndefined()
+    expect(f.fix).toMatchObject({ action: 'colour', value: RED })
+  })
+
+  it('AC-8: a linked, a token-bound and a copy layer are no targets', () => {
+    const [f] = run(nodes([
+      rect('linked', 480, 0, 100, 100, { fills: [{ kind: 'solid', color: NEAR, opacity: 1, refId: 'x' }] }),
+      filled('tokened', 600, 0, 100, 100, NEAR, { tokens: ['fill'] }),
+      bare('copy', 720, 0, 100, 100, [filled('in', 720, 0, 10, 10, NEAR)], { component: 'copy' }),
+    ]))
+    expect(f.action.targets.map((t) => t.id)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('AC-8: no button without a Reuse read, near a plain colour, a token or a colour of a library', () => {
+    expect(run(nodes(), null)[0].action).toBeUndefined()
+    expect(run(nodes(), { colours: [{ ...colour, local: false }] })[0].action).toBeUndefined()
+    expect(run(nodes(), { colours: [] }, [])[0].action).toBeUndefined()
+    const tokened = screen([filled('red', 0, 0, 100, 100, RED, { tokens: ['fill'] }), filled('a', 120, 0, 100, 100, NEAR)])
+    expect(run(tokened, { colours: [] }, [])[0].action).toBeUndefined()
+  })
+
+  it('AC-5: at most 100 targets, with the total', () => {
+    const many = Array.from({ length: 101 }, (_, i) => filled(`n${i}`, (i % 12) * 110, 120 + Math.floor(i / 12) * 60, 100, 40, NEAR))
+    const [f] = run(screen([filled('red', 0, 0, 100, 100, RED), ...many]))
+    expect(f.action).toMatchObject({ label: 'Link the first 100 of 101', total: 101 })
+    expect(f.action.targets).toHaveLength(100)
+  })
+})
