@@ -99,7 +99,7 @@ describe('SRS-36 FR-4.7 what the lock and the design keep of a screen', () => {
     expect(gone()).toMatchObject({ state: 'changed', back: false })
   })
 
- from the corner of the page, and gives it no shape', () => {
+  it('measures the page root from the corner of the page, and gives it no shape', () => {
     const s = moveFile()
     const unit = s.main(s.f.penpot.currentPage.root.id, 'Loose', { x: 30, y: 50 })
     const root = placesOf(s.f.penpot.currentPage.root)
