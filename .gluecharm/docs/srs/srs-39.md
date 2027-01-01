@@ -3,7 +3,7 @@
 **Document ID:** SRS-39
 **Title:** Find and repair texts whose text style was linked to the open file instead of the library
 **Version:** 0.2 (after review: two invariants and a witness of the model)
-**Status:** For review. Nothing of it is built. A spike comes first (FR-4). The formal model passes (§7)
+**Status:** For review. Only FR-1.2 is built, with unit tests; it is not yet tried in Penpot. A spike comes first for the rest (FR-4). The formal model passes (§7)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-10 (FR-3.6, FR-8.2), SRS-25 (health rules), SRS-26 (R-2, `use-text-style`), SRS-37 (rules for evidence)
@@ -135,6 +135,6 @@
 
 ## 8. Order of work
 
-1. **Stop new ones** (FR-1.2) and the release note (FR-6.1): a small part, with or right after `a0f706c`. Before the next release.
+1. **Stop new ones** (FR-1.2) and the release note (FR-6.1): a small part, with or right after `a0f706c`. Before the next release. *(1 January 2027: FR-1.2 is built: the guard of scripts sends `applyTypography` on a text or a part of one to `applyToText` or `applyToTextRange` of the style, `deletions.test.js`. Whether the link of a part is then right in Penpot is (d) and (e) of FR-4.1.)*
 2. **Spike** (FR-4).
 3. **Find and repair** (FR-2, FR-3) if the spike finds a way. If not, D-2 decides.

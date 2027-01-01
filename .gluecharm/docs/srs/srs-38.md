@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-38
 **Title:** What a script of an agent may delete, and what waits for the user
-**Version:** 0.2 (after review: every tool that can lose an original, the name on the card, what is a script's own)
-**Status:** For review. Nothing of it is built. The formal model passes (§7)
+**Version:** 0.3 (the steps that do not depend on the trial of AC-5 are built)
+**Status:** For review. Partly built, with unit tests; the steps that depend on the trial of AC-5 are not built (§8). The formal model passes (§7)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-10 (tools, versions), SRS-25 (originals of components), SRS-37 (number 33, part 6.21)
@@ -144,3 +144,12 @@ The card itself came from a security review (19 December 2026) and was never wri
 
 1. After part 6.21: **the guard and the tools** (FR-1 to FR-4) as one part. No spike: the cause is proven. The trial of AC-5 is its first step, because it decides which tools belong to FR-3.1.
 2. Before a release without that part: correct the README sentence (FR-4.2).
+
+**Built, 1 January 2027, not yet tried in Penpot.** All decisions D-1 to D-6 are taken as recommended, provisionally.
+
+- FR-1.1, FR-1.3, FR-1.4 and `remove()` of FR-1.2: `src/plugin/script/protected.js` and the guard of both script engines (`deletions.test.js`).
+- FR-2.1, FR-2.2: the error names the tool; the result lists every refused deletion.
+- FR-3.1 for `delete-shape` and `modify-tokens-set`, FR-3.2 to FR-3.4: the card (`approvalCard.test.js`). FR-3.5: the old token is put back.
+- FR-4.1, FR-4.2 and the instructions: the script guide, the shared instructions and the README.
+
+**Not built, waits for the trial of AC-5:** `detach()` on an original, `flatten`, `createBoolean` and `ungroup` in the guard (rest of FR-1.2), and the other tools of D-6 (`flatten-shapes`, `create-boolean`, `ungroup`, `convert-to-board`, `create-mask`, `manage-instance` with `swap` or `detach`). Until then these still run without a question, so the sentence of FR-4.2 is not fully true yet.
