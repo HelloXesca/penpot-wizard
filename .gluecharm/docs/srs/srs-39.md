@@ -2,7 +2,7 @@
 
 **Document ID:** SRS-39
 **Title:** Find and repair texts whose text style was linked to the open file instead of the library
-**Version:** 0.1
+**Version:** 0.2 (after review: two invariants and a witness of the model)
 **Status:** For review. Nothing of it is built. A spike comes first (FR-4). The formal model passes (§7)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
@@ -24,7 +24,7 @@
 | The fix **Use <style>** (SRS-26) in `develop`, before commit `a0f706c`. Not released | Wrong |
 | `apply-typography` | Right, read in the code: it always used `applyToText` |
 | A style of the open file itself | Right: the file is the right one |
-| New texts after `a0f706c` (on a branch, not in `develop` yet) | Right |
+| New texts after `a0f706c` (comes into `develop` with the branch `feat/develop-fix-now`) | Right |
 | **A script that calls `applyTypography` itself, on a text or a part of one** | **Still wrong after `a0f706c`.** Read in the code: the guard of scripts passes the call on. Not tried |
 
 **Cause.** Proven for whole texts: what Penpot saves for `shape.applyTypography`. Assumed: the same for a part of a text.
@@ -127,9 +127,9 @@
 **Commands**
 
 - `npm run test:formal:srs39` (part of `npm run test:all`): typecheck and `all_inv`, 20,000 random traces of 30 steps.
-- `npm run test:formal:srs39:mutants`: each of the 7 guards off must break its invariant, and 4 witnesses must be reached (two texts repaired at once; a change of look that was chosen; "not complete"; "none found").
+- `npm run test:formal:srs39:mutants`: each of the 7 guards off must break its invariant, and 4 witnesses must be reached (two texts repaired at once; a text whose look changes, repaired because it was ticked; "not complete"; "none found").
 
-**Result, 1 January 2027, Quint 0.33.0:** no violation found (seed `0xf5be04d14fc55965`). Mutants: 0 problems, 7 of 7 broke their invariant and 4 of 4 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the links can be read: that is the question of the spike.
+**Result, 1 January 2027, Quint 0.33.0:** no violation found (seed `0xe40b13e41f1b784`). Mutants: 0 problems, 7 of 7 broke their invariant and 4 of 4 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the links can be read: that is the question of the spike.
 
 **Not covered by the model:** what Penpot saves and shows (FR-1, FR-4: AC-1, AC-2); styles that are gone or in two libraries, and parts of a text (FR-2.3: AC-3); where the data go (FR-2.4: review); undo and limits (FR-3.5: AC-5); "not checked yet" (FR-3.4: AC-4); the way without links (FR-5: AC-6); the notes (FR-6: AC-7).
 

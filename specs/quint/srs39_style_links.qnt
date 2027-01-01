@@ -25,6 +25,7 @@ module srs39_base {
   var clicked: bool
   var repaired: Set[int]       // what the plugin says it repaired
   var faults: Set[str]
+  var ticked: bool             // a text whose look changes was repaired because the user ticked it
 
   def found(r: int -> Text, g: Set[int]): Set[int] =
     g.filter(i => r.get(i).link == "wrong" or (not(G_ONLY) and r.get(i).link == "none" and r.get(i).same))
@@ -35,7 +36,7 @@ module srs39_base {
     val t = TEXTS.mapBy(i => { link: l.get(i), same: s.get(i), ver: 0 })
     all {
       texts' = t, read' = t, got' = Set(), words' = "", report' = Set(), chosen' = Set(), clicked' = false,
-      repaired' = Set(), faults' = Set(),
+      repaired' = Set(), faults' = Set(), ticked' = false,
     }
   }
 
@@ -45,19 +46,19 @@ module srs39_base {
     all {
       read' = texts, got' = g, report' = f,
       words' = if (f != Set()) "some" else if (g == TEXTS or not(G_COMPLETE)) "none found" else "not complete",
-      faults' = if (f == Set() and g != TEXTS and not(G_COMPLETE)) faults.union(Set("empty promise")) else faults,
+      faults' = faults, ticked' = ticked,
       texts' = texts, chosen' = Set(), clicked' = false, repaired' = Set(),
     }
   }
 
   action choose(i: int): bool = all {
     report.contains(i), not(read.get(i).same), chosen' = chosen.union(Set(i)),
-    texts' = texts, read' = read, got' = got, words' = words, report' = report, clicked' = clicked, repaired' = repaired, faults' = faults,
+    texts' = texts, read' = read, got' = got, words' = words, report' = report, clicked' = clicked, repaired' = repaired, faults' = faults, ticked' = ticked,
   }
 
   action click = all {
     report != Set(), not(clicked), clicked' = true,
-    texts' = texts, read' = read, got' = got, words' = words, report' = report, chosen' = chosen, repaired' = repaired, faults' = faults,
+    texts' = texts, read' = read, got' = got, words' = words, report' = report, chosen' = chosen, repaired' = repaired, faults' = faults, ticked' = ticked,
   }
 
   // Penpot can ignore a write; `took` are the texts where it did not
@@ -76,6 +77,7 @@ module srs39_base {
         .union(if (clicked) Set() else Set("not asked"))
         .union(if (done.exists(i => texts.get(i).ver != read.get(i).ver)) Set("edit lost") else Set())
         .union(if (done.exists(i => not(read.get(i).same) and not(chosen.contains(i)))) Set("look changed") else Set()),
+      ticked' = (ticked or done.exists(i => chosen.contains(i) and not(read.get(i).same))),
       report' = Set(), clicked' = false, chosen' = Set(), read' = read, got' = got, words' = "",
     }
   }
@@ -85,15 +87,18 @@ module srs39_base {
     texts.get(i).ver < MAX_VER,
     texts' = texts.set(i, { link: if (unlink) "none" else texts.get(i).link, same: false, ver: texts.get(i).ver + 1 }),
     read' = read, got' = got, words' = words, report' = report, chosen' = chosen, clicked' = clicked,
-    repaired' = Set(), faults' = faults,
+    repaired' = Set(), faults' = faults, ticked' = ticked,
   }
 
   // an agent puts the library's style on a text, by a tool or by a script
-  action style(i: int): bool = all {
-    texts.get(i).ver < MAX_VER,
-    texts' = texts.set(i, { link: if (G_NEW) "right" else "wrong", same: true, ver: texts.get(i).ver + 1 }),
-    faults' = if (G_NEW) faults else faults.union(Set("new wrong link")),
-    read' = read, got' = got, words' = words, report' = report, chosen' = chosen, clicked' = clicked, repaired' = Set(),
+  action style(i: int): bool = {
+    val after = { link: if (G_NEW) "right" else "wrong", same: true, ver: texts.get(i).ver + 1 }
+    all {
+      texts.get(i).ver < MAX_VER,
+      texts' = texts.set(i, after),
+      faults' = if (after.link == "wrong") faults.union(Set("new wrong link")) else faults,
+      read' = read, got' = got, words' = words, report' = report, chosen' = chosen, clicked' = clicked, repaired' = Set(), ticked' = ticked,
+    }
   }
 
   // the library changes the style and the user takes the update: only right links follow
@@ -101,7 +106,7 @@ module srs39_base {
     texts.keys().exists(i => texts.get(i).same and texts.get(i).ver < MAX_VER and texts.get(i).link != "right"),
     texts' = texts.keys().mapBy(i => if (texts.get(i).link == "right" or texts.get(i).ver == MAX_VER) texts.get(i)
       else { link: texts.get(i).link, same: false, ver: texts.get(i).ver + 1 }),
-    read' = read, got' = got, words' = words, report' = report, chosen' = chosen, clicked' = clicked, repaired' = repaired, faults' = faults,
+    read' = read, got' = got, words' = words, report' = report, chosen' = chosen, clicked' = clicked, repaired' = repaired, faults' = faults, ticked' = ticked,
   }
 
   action step = {
@@ -115,7 +120,7 @@ module srs39_base {
   // FR-2.1
   val only_wrong_links = report.forall(i => read.get(i).link == "wrong")
   // FR-2.2
-  val no_empty_promise = not(faults.contains("empty promise"))
+  val no_empty_promise = words == "none found" implies got == TEXTS
   // FR-3.1
   val user_asked = not(faults.contains("not asked"))
   // FR-3.2
@@ -129,7 +134,7 @@ module srs39_base {
 
   // witnesses: each must be violated, which shows that the state is reached
   val w_repaired = not(repaired.size() == 2)
-  val w_chosen = not(clicked and chosen.size() > 0)
+  val w_chosen = not(ticked)
   val w_not_complete = words != "not complete"
   val w_none_found = words != "none found"
 }
