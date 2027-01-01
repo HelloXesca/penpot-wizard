@@ -58,8 +58,8 @@ An overview, not a requirement. The repair, its cause and its acceptance criteri
 | 17 | With the drawing helpers, requests were slower and dearer | SRS-34 FR-5, NFR-4, NFR-6 | 6.8, spike 6.19 |
 | 18 | Scripts for the Modifier: not decided. Details wait | SRS-34 FR-6.3, AC-11 | Spike 6.19 |
 | | **Several screens at once** | | |
-| 19 | Four screens cost 47% more | SRS-34 NFR-4, AC-18 | 6.18, after spike 6.17 |
-| 20 | Not reliably faster: 126.0 and 96.8 s without, 86.9 and 110.9 s with it | SRS-34 NFR-1, NFR-6, AC-18 | 6.18, after spike 6.17 |
+| 19 | Four screens cost 47% more. With one review round (test build, spike 6.17, 3 runs): $0.032 against $0.051 for one agent. About 12% more expected once FR-13 limits the big reads of one agent | SRS-34 NFR-4, AC-18 | Repaired in develop by 6.18, look open; not yet tried in Penpot |
+| 20 | Not reliably faster: 126.0 and 96.8 s without, 86.9 and 110.9 s with it. With one review round (test build, 3 runs): 64.5 to 87.5 s against 138.5 to 201.4 s for one agent (5 runs) | SRS-34 NFR-1, NFR-6, AC-18 | Repaired in develop by 6.18, look open; not yet tried in Penpot |
 | 21 | One more open point. Details wait | SRS-34 FR-8, §10 | No part yet |
 | 22 | Stop while the empty boards are removed can say "0 of 4 screens built" although they are there | SRS-34 FR-8.7 | No part yet |
 | 23 | A script that already runs when the user opens another page can draw on that page. The guard for scripts that start later was not tried again in Penpot | SRS-34 FR-8.9, §5, SRS-10 FR-2.6 | No part yet (known limit) |
@@ -192,7 +192,7 @@ The lines of the two for scripts and of `drawingHelpers` are read by no code unt
 
 - **FR-13.1** One result of `get-current-page` that goes to a model has at most 24,000 characters (D-9), with layers, components and colours together. The same holds for `get-page`. SRS-10 FR-1.4 limits that tool already, but by number: 200 layers if nothing is asked, up to 1,000 on request, and its list of components has no limit. A script may read the whole page; what it returns has its own limit (SRS-3 FR-1.3).
 - **FR-13.2** A result that was cut says so, gives the total number of layers, and says how to read the next part, or only the content of one board. On a page that does not change, every layer, component and colour stands in exactly one part, in full or short. Each layer of a component counts by itself; if the component's original is on the page, its layers are not given a second time. A page that fits comes in one result.
-- **FR-13.3** The boards at the top of the page come first, so that an agent finds the screens in the first part. An entry that is too large for one result by itself, such as a text of 30,000 characters, is given short: id, name (cut if needed), type, place and size. It says that it is short and how to read the rest in parts.
+- **FR-13.3** The boards at the top of the page come first, so that an agent finds the screens in the first part. An entry that is too large for one result by itself, such as a text of 30,000 characters, is given short: id, name (cut if needed), type, place and size. It says that it is short and how to read it in full (`get-shape`, or `api.getShape` in a script, which returns a long text in slices).
 
 ### What this changes in other documents
 
@@ -295,7 +295,13 @@ The same day `npm run test:formal:srs10`, for the four deletion tools that this 
 - **AC-12** A test of the list of **Change home** with a component, a copy, a board inside a copy, a plain board and a page: only the last two are offered. Covers FR-11.
 - **AC-13** Unit tests on the real turn code: an agent in the chat ends at its limit of steps, and one ends without text; the chat says so. The same for a called agent. Covers FR-12.
 - **AC-14 (in Penpot)** One plugin run that draws 10,000 layers: the longest time between drawing and saving is measured, 3 times, and the tab is reloaded while it draws. Nothing that was drawn more than 10 s before the reload is lost, 3 of 3; or the user was told not to reload. Covers FR-5.5.
-- **AC-15** Unit tests: a small page comes in one result. A page of 2,000 layers, one with a component of 2,000 layers, one with 500 colours and one with a text of 30,000 characters come in parts within the limit; every layer, component and colour stands in exactly one part, in full or short; what is short can be read in full; the boards at the top come first. The same for `get-page`, for what it returns. Then in Penpot with a model, four screens without building them at once, 3 runs: no read is over the limit, no agent ends at its limit of steps, no screen is missing or drawn twice, and the steps, the time and the cost are written here beside those of part 6.4. Covers FR-13.
+- **AC-15** Unit tests: a small page comes in one result. A page of 2,000 layers, one with a component of 2,000 layers, one with 500 colours and one with a text of 30,000 characters come in parts within the limit; every layer, component and colour stands in exactly one part, in full or short; what is short can be read in full; the boards at the top come first. The same for `get-page`, for what it returns. Then in Penpot with a model, four screens without building them at once, 3 runs: no read is over the limit, no agent ends at its limit of steps, no screen is missing or drawn twice, and the steps, the time and the cost are written here beside those of part 6.4. Also one run of the Prototyper on a large page (its instructions ask for a map of every shape name). Covers FR-13.
+
+## Results of part 6.25: a page read in parts (U-12)
+
+Built (FR-13): `src/utils/pageParts.js`, in the panel, for `get-current-page` and `get-page` as an agent calls them; scripts read the whole page as before. The limit of D-9, 24,000 characters, is provisional: one constant, `PAGE_READ_LIMIT`. The two tools take `from` and `boardId`. A short entry is read with `get-shape` or `api.getShape`; reading one very long text in parts is not built, and FR-13.3 now says so. A component or colour with a very long name has no such way. Flows that are left out are read in a script. `get-page` for an agent has no layer limit any more. Flows and ruler guides that would fill half a result are counted and left out. A page that changes between two parts can show an entry twice or miss one. The plugin still builds the whole page for every part. The plugin bundle is not changed.
+
+`src/utils/__tests__/pageParts.test.js` (15 tests, among them the pages of AC-15, 200 random ones and `get-page` on 1,505 layers with the plugin's handler) passes. **Not run yet:** `test:formal:srs37` and its mutants on this code (the model is not changed), and the part of AC-15 in Penpot with a model.
 
 ## 10. Order of work
 

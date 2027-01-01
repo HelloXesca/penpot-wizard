@@ -231,6 +231,8 @@ Added on 1 January 2027 at the request of the product owner, right after 6.16. W
 - **Then it tries** the most promising ways in Penpot, smallest first, with at least three runs per side. The mark is set before the runs and includes the time to the first finished screen and the average wait, not only the total.
 - **Limit:** $1.50, inside the budget of the run.
 - **Result:** the causes with their share, what was tried, and a recommendation. A proven way becomes a repair part (6.18). If none is proven, the spike says so.
+- **Result of 6.17, 1 January 2027:** side by side does not slow a screen down; each Drawer's own long round of checks and polishing does. One review round passed the marks on time and cost; the blind look is open (SRS-34 §10).
+- **6.18:** one review round for the Drawers of `build-screens` (SRS-34 FR-8.11). Built, into `develop`; the tries in Penpot and the blind look are open.
 
 ### Spikes on drawing helpers and on fast edits (parts 6.19 and 6.20)
 

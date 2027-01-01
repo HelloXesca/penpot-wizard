@@ -11,9 +11,9 @@ export const SWITCHES = Object.freeze({
   // can leave a component missing without a question (repaired on the branch of part 6.15, the first one not).
   // SRS-37 faults: 1-13, 36, 37.
   relocation: false,
-  // Several screens at once (SRS-34 FR-8). Known faults: 47% dearer and the total time is not reliably lower,
-  // though the average wait is shorter. The cause, the long check-and-polish loop of each drawer, is worked on in
-  // part 6.17. One small fault is kept with the test notes until the blind look. SRS-34 §10.
+  // Several screens at once (SRS-34 FR-8). Each Drawer reviews in one round (FR-8.11, part 6.18). Open: this version
+  // is not tried in Penpot, the blind look, and about 12% more cost than one agent expected once its big reads are
+  // limited (SRS-37 FR-13). One small fault is kept with the test notes until the blind look. SRS-34 §10.
   // SRS-37 faults: 19-24.
   buildScreens: true,
   // Fast edits (SRS-34 FR-11). Known faults: labels of S-6 not checked by the owner (AC-26), D-11 provisional;
