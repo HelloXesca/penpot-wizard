@@ -17,7 +17,7 @@ export function hashOf({ name, path, variants }) {
 export function parseLock(text) {
   try {
     const lock = JSON.parse(text);
-    return lock?.v === 2 && Array.isArray(lock.units) ? lock : null;
+    return lock?.v === 3 && Array.isArray(lock.units) ? lock : null;
   } catch {
     return null;
   }
@@ -57,38 +57,64 @@ export function ownCopy(u, copies, rest) {
 export const inside = (box, home) => box[0] >= home[0] - 0.5 && box[1] >= home[1] - 0.5
   && box[0] + box[2] <= home[0] + home[2] + 0.5 && box[1] + box[3] <= home[1] + home[3] + 0.5;
 
-const misplaced = (u, copy, read, rest, reflowed) => (!reflowed && !sameBox(copy.box, u.box))
+/** FR-3.2: what the user is told and what Continue then keeps. */
+export const KEEP = ['shifted', 'slot'];
+export const keepable = (faults) => faults.length > 0 && faults.every((f) => KEEP.includes(f));
+
+/** FR-4.7: a parent that changed its size, rotation or flip. Both hold `f`: [width, height, rotation, flipX, flipY]. */
+export const frameChanged = (rest, read) => !!rest?.f && !!read.f && rest.f.some((v, i) => Math.abs(v - read.f[i]) > 0.5);
+
+/**
+ * FR-4.7: what is wrong with where the copy stands, or null: the one rule for the question and for the repair. The boxes
+ * are kept inside the parent. Penpot places a child of a layout that is not absolute: only its order or cell says
+ * something, and a position that differs asks for one more layout.
+ */
+function copyFault(u, copy, read, rest, reflowed, laid) {
   // the order says something only while nothing was added to the parent or taken from it
-  || (rest && read.count === rest.kids.length && copy.i !== u.i)
-  || (!!u.cell && !!copy.cell && ['row', 'column', 'rowSpan', 'columnSpan'].some((k) => copy.cell[k] !== u.cell[k]));
+  if (rest && read.count === rest.kids.length && copy.i !== u.i) return 'slot';
+  if (u.cell && (copy.cell ? ['row', 'column', 'rowSpan', 'columnSpan'].some((k) => copy.cell[k] !== u.cell[k]) : read.g)) return 'slot';
+  const off = !reflowed && !sameBox(copy.box, u.box);
+  if (read.lay && !copy.abs) return off && !laid ? 'reflow' : null;
+  // after a resize by hand the kept place says nothing: only a copy that left its parent is wrong
+  if (frameChanged(rest, read)) return u.in && !copy.in ? 'misplaced' : null;
+  return off ? 'misplaced' : null;
+}
 
 /** True when one of the sets that left can have made the parent of `u` lay out again: its own, or one of its screen. */
 export const reflowedBy = (sets, u) => !!u && sets.some((b) => b.p === u.p || (!!b.l && !!u.s && b.s === u.s));
 
 /**
- * The first child of a parent that is not where it stood, or undefined; the copy of the run stands for its main. `kids`
- * and `rest.kids` are [id, x, y, width, height]. A child that is gone says nothing.
+ * The children of a parent that are not where they stood; the copy of the run stands for its main. `kids` and
+ * `rest.kids` are [id, dx, dy, width, height], measured from the corner of the parent. A child that is gone says nothing.
  */
-export function shiftedKid(kids, rest, standIns, reflowed) {
+export function shiftedKids(kids, rest, standIns, reflowed) {
   const now = new Map(kids.map(([id, ...box]) => [id, box]));
   const from = reflowed ? 2 : 0;
-  return rest.kids.find(([id, ...was]) => {
+  return rest.kids.filter(([id, ...was]) => {
     const box = now.get(standIns.get(id)) ?? now.get(id);
     return !!box && !sameBox(box.slice(from), was.slice(from));
-  })?.[0];
+  }).map(([id]) => id);
 }
+
+export const shiftedKid = (kids, rest, standIns, reflowed) => shiftedKids(kids, rest, standIns, reflowed)[0];
 
 /**
  * FR-2.2: 'finished' (nothing is left to do), 'untouched', 'whole' or 'half' with its faults. `read` is what the plugin
  * found of the unit; `context` holds the rest of its parent, the copies that stand for mains, and whether a variant
  * block has left, which moves the layers around it: at any time (`reflowed`), or since the places were read (`since`).
  */
-export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflowed = false, since = reflowed, saved = true } = {}) {
+export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflowed = false, since = reflowed, saved = true, laid = false } = {}) {
   const finished = { state: 'finished', faults: [] };
   if (!read?.main) return finished;
   const inParent = read.main.parent === u.p;
   const inHome = !!u.h && read.main.parent === u.h;
   if (!inParent && !inHome) return finished;
+  // FR-2.3: the screen is gone, and no copy can be in it
+  if (read.gone) {
+    if (!inHome) return finished;
+    if (read.home && !inside(read.main.box, read.home)) return { state: 'half', faults: ['outside'] };
+    return { state: 'whole', faults: [] };
+  }
   const copy = u.bare ? null : ownCopy(u, read.copies, rest);
   // checked in the file: all was in its place then, so what differs now is the user's doing
   if (saved && u.st === 'checked') {
@@ -100,27 +126,39 @@ export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflow
   if (saved && u.st === 'todo' && inHome) return finished;
   const faults = [];
   let layer;
+  let layers;
   if (inHome && !u.bare && !copy) faults.push('missing');
   if (copy) {
     if (inParent) faults.push('extra');
-    if (misplaced(u, copy, read, rest, reflowed)) faults.push('misplaced');
+    const fault = copyFault(u, copy, read, rest, reflowed, laid);
+    if (fault) faults.push(fault);
   }
   if (inHome && read.home && !inside(read.main.box, read.home)) faults.push('outside');
   if (u.st === 'moving' && rest) {
     if (rest.g && read.g && (rest.g[0] !== read.g[0] || rest.g[1] !== read.g[1])) faults.push('tracks');
     // a layout that a set has left places its children anew
     else if (!(since && u.l)) {
-      layer = shiftedKid(read.kids, rest, standIns, since);
-      if (layer) faults.push('shifted');
+      // FR-4.7: where the place of the copy says nothing, it is not one of the other layers either
+      const free = !!copy && ((read.lay && !copy.abs) || frameChanged(rest, read));
+      const others = free ? { ...rest, kids: rest.kids.filter(([id]) => id !== u.id) } : rest;
+      const moved = shiftedKids(read.kids, others, standIns, since);
+      if (moved.length) {
+        faults.push('shifted');
+        [layer] = moved;
+        layers = moved.length;
+      }
     }
   }
   // `still`: the main is in its screen yet, with no copy beside it, so the run has to move it
-  if (faults.length) return { state: 'half', faults, still: (inParent && !copy) || undefined, layer };
+  if (faults.length) return { state: 'half', faults, still: (inParent && !copy) || undefined, layer, layers };
   return { state: inHome ? 'whole' : 'untouched', faults };
 }
 
-/** `saved` is false when the lock of the file is gone: what the browser says was checked may not be in the file. */
-export function verdictsOf(lock, reads, saved) {
+/**
+ * `saved` is false when the lock of the file is gone: what the browser says was checked may not be in the file. `laid`
+ * is the id of the unit whose parent was just laid out.
+ */
+export function verdictsOf(lock, reads, saved, laid) {
   const standIns = new Map();
   for (const u of lock.units) {
     const copy = !u.bare && reads[u.id] && ownCopy(u, reads[u.id].copies, lock.rest?.[u.p]);
@@ -130,7 +168,7 @@ export function verdictsOf(lock, reads, saved) {
   // the places of a parent are read again before each of its components: only a set in progress is not in them
   const moving = left.filter((u) => u.st === 'moving');
   return Object.fromEntries(lock.units.map((u) => [u.id, unitVerdict(u, reads[u.id], {
-    rest: lock.rest?.[u.p], standIns, reflowed: reflowedBy(left, u), since: reflowedBy(moving, u), saved,
+    rest: lock.rest?.[u.p], standIns, reflowed: reflowedBy(left, u), since: reflowedBy(moving, u), saved, laid: laid === u.id,
   })]));
 }
 
@@ -166,7 +204,7 @@ export function judgeLock({ file, browser, ended = [], session, now, live = true
     faults: lock.units.flatMap((u) => verdicts[u.id].faults.length
       ? [{
         id: u.id, faults: verdicts[u.id].faults, name: reads[u.id].name, screen: reads[u.id].screen,
-        layer: reads[u.id].names?.[verdicts[u.id].layer],
+        layer: reads[u.id].names?.[verdicts[u.id].layer], layers: verdicts[u.id].layers,
       }] : []),
   };
   return { action: 'ask', lock, verdicts, summary };
