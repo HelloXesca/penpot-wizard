@@ -126,11 +126,11 @@ describe('SRS-15 FR-1.6: Penpot without waitForLayoutUpdate (before 2.18)', () =
 
 // SRS-37 U-7, the spike: the page check gets the layers and never the request
 describe('SRS-37 FR-9: a screen with an asked part missing', () => {
-  it('the layout check finds nothing and says "No layout issues found"', async () => {
+  it('AC-10: the layout check finds nothing and says that missing parts are not checked', async () => {
     // the user asked for a title and a chart; only the title was drawn
     globalThis.penpot = fakePenpot(page([view([label])]))
     const r = await handleCheckLayout({ shapeId: 'view' })
-    expect(r.message).toMatch(/^No layout issues found in "View" \(2 shapes checked\)\./)
+    expect(r.message).toMatch(/^No layout issues found in "View" \(2 shapes checked\)\. Missing parts are not checked\./)
     expect(r.payload.counts).toEqual({ errors: 0, warnings: 0 })
   })
 

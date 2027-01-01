@@ -446,3 +446,7 @@ describe('SRS-25 AC-6: design system skills', () => {
     expect(text).toContain('If you talk to the user and they have neither chosen (extend, new, stop) nor asked for a specific change ("add a success color": do it), end your answer with this question, before any plan: "Do you want to extend it, start a new one, or stop?" Do not ask again.');
   });
 });
+
+it('SRS-37 FR-9.2: every agent is told to compare a screen with the asked parts before it calls it done', () => {
+  expect(COMMON_AGENT_INSTRUCTIONS).toContain('Before you say a screen is done, check it has each part the user named, and name any missing.');
+});
