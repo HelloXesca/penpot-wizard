@@ -367,7 +367,7 @@ export function createFakePenpot10(options = {}) {
 
   // as real Penpot (2027-01-01): writing the fills or strokes takes their tokens off, also when a value stays
   function dropTokens(rec, key) {
-    const gone = { fills: ['fill'], strokes: ['strokeColor', ...SIDES] }[key];
+    const gone = { fills: ['fill'], strokes: ['strokeColor', ...SIDES], shadows: ['shadow'] }[key];
     if (gone && rec.tokens) rec.tokens = Object.fromEntries(Object.entries(rec.tokens).filter(([k]) => !gone.includes(k)));
   }
 

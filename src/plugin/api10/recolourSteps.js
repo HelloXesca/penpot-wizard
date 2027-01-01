@@ -17,12 +17,14 @@ export const TOKEN_WAIT_MS = 20000;
 export function inSlices(page) {
   let since = Date.now();
   let block;
+  // Its own undo block, nested in the caller's: a script that stops or times out closes its block while this still
+  // writes or waits for tokens, and the change has to stay one undo step. Open it before waiting for anything.
+  const hold = () => { block ??= pp().history?.undoBlockBegin?.(); };
   return {
+    hold,
     async next() {
       if (Date.now() - since >= SLICE_MS) {
-        // Its own undo block, nested in the caller's: a script that stops or times out closes its block while
-        // this still writes, and the change has to stay one undo step.
-        block ??= pp().history?.undoBlockBegin?.();
+        hold();
         await pause();
         since = Date.now();
       }
@@ -46,7 +48,7 @@ function activeTokens() {
 
 /**
  * `keep(shape, before, wrote)` after a write: asks Penpot to put back each token that is gone. The colour token of a
- * written fill or stroke stays off and is counted. True when something was asked for; `settle()` then waits for it,
+ * written fill, stroke or shadow stays off and is counted. True when something was asked for; `settle()` then waits for it,
  * and `missing(shape)` names what did not come back.
  */
 export function tokenKeeper() {
@@ -54,7 +56,7 @@ export function tokenKeeper() {
   const asked = new Map(); // shape id -> { shape, want: [[property, token name]] }
   let byName;
   const gone = ({ shape, want }) => {
-    const now = shape.tokens ?? {};
+    const now = shape.tokens ?? {}; // of a deleted shape too: the caller looks whether it is still there
     return want.filter(([prop, name]) => now[prop] !== name);
   };
   return {
@@ -62,7 +64,8 @@ export function tokenKeeper() {
       const want = gone({ shape, want: Object.entries(before) });
       const off = new Set();
       const back = want.filter(([prop, name]) => {
-        const colour = (prop === 'fill' && wrote.fills) || (prop === 'strokeColor' && wrote.strokes);
+        const colour = (prop === 'fill' && wrote.fills) || (prop === 'strokeColor' && wrote.strokes)
+          || (prop === 'shadow' && wrote.shadows); // its token would bring the old colour back
         if (colour) off.add(name);
         return !colour;
       });
@@ -71,7 +74,9 @@ export function tokenKeeper() {
       const entry = { shape, want: back, sent: false };
       asked.set(shape.id, entry);
       byName ??= activeTokens();
-      for (const name of new Set(back.map(([, n]) => n))) {
+      // the width of all sides first: applied after a side's own token it would write over it
+      const all = back.find(([p]) => p === 'strokeWidth')?.[1];
+      for (const name of [...new Set(back.map(([, n]) => n))].sort((a, b) => (b === all) - (a === all))) {
         let props = back.filter(([, n]) => n === name).map(([p]) => p);
         if (props.includes('strokeWidth')) props = props.filter((p) => !SIDES.includes(p)); // the one sets all sides
         try {

@@ -209,6 +209,25 @@ describe('SRS-10 FR-4.4: replace-color hex to hex writes the colour and nothing 
     expect(raw(s).strokes[0].strokeColor).toBe(NEW)
   })
 
+  it('a shadow token is left off and named when shadows are written', async () => {
+    const s = shape({ shadows: [{ style: 'drop-shadow', color: { color: OLD, opacity: 1 } }] })
+    raw(s).tokens = { shadow: 'sh.1' }
+    const r = await change()
+    expect(r.message).toContain('1 shape no longer follows the token sh.1.')
+    expect(raw(s).tokens).toEqual({})
+    expect(raw(s).shadows[0].color.color).toBe(NEW)
+  })
+
+  it('the width of all sides is put back before the token of one side', async () => {
+    const set = fake.penpot.library.local.tokens.addSet({ name: 'core', active: true })
+    for (const name of ['w.top', 'w.all']) set.addToken({ type: 'borderWidth', name, value: '2' })
+    const s = shape({ strokes: [{ strokeColor: OLD, strokeWidth: 2 }] })
+    const tokens = { strokeWidthTop: 'w.top', strokeWidth: 'w.all', strokeWidthRight: 'w.all', strokeWidthBottom: 'w.all', strokeWidthLeft: 'w.all' }
+    raw(s).tokens = { ...tokens }
+    await change()
+    expect(raw(s).tokens).toEqual(tokens)
+  })
+
   it('a text with several fills is read only when it is listed with the colour or a gradient', async () => {
     const other = fake.penpot.createText('abcd')
     Object.assign(raw(other), { fills: 'mixed', charFills: Array.from({ length: 4 }, () => [{ fillColor: '#000000' }]) })
@@ -307,6 +326,61 @@ describe('SRS-10 FR-4.4: a large replace-color gives way between shapes', () => 
   })
 
   // Stop and a script's time limit: a tool cannot be cancelled (SRS-3), so it finishes, still as one undo step
+  it.each([['hex', 'library colour'], ['library colour', 'hex'], ['library colour', 'library colour']])(
+    'from a %s to a %s, a colour the user changes while it runs is left', async (fromKind, toKind) => {
+      const colour = (hex) => {
+        const c = fake.penpot.library.local.createColor()
+        c.color = hex
+        return c
+      }
+      const [a, b] = [colour('#8B6CF6'), colour('#2F7D73')]
+      const list = many()
+      if (fromKind !== 'hex') for (const s of list) s.fills = [{ fillColor: '#8B6CF6', fillOpacity: 1, fillColorRefId: a.id }]
+      const last = fake.record(list[11].id)
+      onPause = () => { if (last.fills[0].fillColor === '#8B6CF6') last.fills = [{ fillColor: '#FF0000', fillOpacity: 1 }] }
+      const ref = (kind, c, hex) => (kind === 'hex' ? { hex } : { libraryColorId: c.id })
+      const r = await runGated(Q.REPLACE_COLOR, { scope: {}, from: ref(fromKind, a, '#8B6CF6'), to: ref(toKind, b, '#2F7D73') },
+        designSystemHandlers[Q.REPLACE_COLOR].run, designSystemHandlers[Q.REPLACE_COLOR].gate)
+      expect(r.success, r.message).toBe(true)
+      expect(r.payload.changed).toBe(11)
+      expect(r.payload.skipped).toMatchObject([{ reason: 'its colour was changed while the tool ran' }])
+      expect(last.fills).toEqual([{ fillColor: '#FF0000', fillOpacity: 1 }])
+    })
+
+  const soon = () => new Promise((resolve) => { setTimeout(resolve, 2) })
+  const widthTokens = () => {
+    fake.penpot.library.local.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'borderWidth', name: 'w.2', value: '2' })
+    return Array.from({ length: 2 }, () => {
+      const s = fake.penpot.createRectangle()
+      s.strokes = [{ strokeColor: '#8B6CF6', strokeWidth: 2 }]
+      fake.record(s.id).tokens = { strokeWidth: 'w.2' }
+      return s
+    })
+  }
+
+  it('a shape deleted while its tokens come back is skipped, and the call does not fail', async () => {
+    const [first, second] = widthTokens()
+    const pending = replace({ hex: '#2F7D73' })
+    await soon() // written, and waiting for the tokens
+    first.remove()
+    const r = await pending
+    expect(r.success, r.message).toBe(true)
+    expect(r.payload).toMatchObject({ changed: 1, skipped: [{ shapeId: first.id, reason: 'deleted while the tool ran' }] })
+    expect(fake.record(second.id).tokens.strokeWidth).toBe('w.2')
+  })
+
+  it('waits for the tokens inside its own block, also when the script has closed its own', async () => {
+    widthTokens()
+    beginSession({ runId: 'r2' })
+    const pending = replace({ hex: '#2F7D73' })
+    await soon()
+    endSession({ runId: 'r2' })
+    expect(fake.history.open).toBeGreaterThan(0)
+    expect((await pending).success).toBe(true)
+    expect(fake.history.open).toBe(0)
+    expect(fake.history.loose).toBe(0)
+  })
+
   it('finishes, in one undo step, when the script that called it closes its block first', async () => {
     const list = many()
     beginSession({ runId: 'r1' })

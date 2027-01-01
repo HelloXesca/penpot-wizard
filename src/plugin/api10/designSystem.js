@@ -212,6 +212,14 @@ function rawStroke(old, hex) {
   return { ...rest, strokeColor: hex, strokeOpacity: old?.strokeOpacity ?? 1 };
 }
 
+/** Whether the paint still is what the entry was read from: between two shapes the user may have changed it. */
+function stillHolds(paint, property, entry) {
+  const value = (k) => paint[`${property}${k}`];
+  return (value('ColorRefId') ?? null) === entry.libraryColorId
+    && Math.abs((value('Opacity') ?? 1) - entry.opacity) < 0.005
+    && (entry.gradient ? !!value('ColorGradient') : !value('ColorGradient') && (!entry.color || normalizeHex(value('Color')) === entry.color));
+}
+
 /**
  * Rewrites the fills and strokes named by shapesColors entries (property, index), shape by shape,
  * and reads them back. Returns { changedShapeIds, skipped, left }. Throws when Penpot did not apply it. `next` is
@@ -222,7 +230,7 @@ async function rewriteEntries(entries, { fill, stroke, check }, { next, wrote } 
   const byShape = new Map();
   for (const e of entries) for (const i of e.shapesInfo) {
     if (!byShape.has(i.shapeId)) byShape.set(i.shapeId, []);
-    byShape.get(i.shapeId).push(i);
+    byShape.get(i.shapeId).push({ ...i, entry: e });
   }
   const skipped = [];
   const changed = [];
@@ -240,23 +248,30 @@ async function rewriteEntries(entries, { fill, stroke, check }, { next, wrote } 
     let touchedFills = false;
     let touchedStrokes = false;
     const tokens = wrote ? { ...(shape.tokens ?? {}) } : null;
+    const written = [];
     for (const i of infos) {
-      if (i.property === 'fill' && fills && fills[i.index]) {
-        fills[i.index] = fill(fills[i.index]);
-        touchedFills = true;
-      } else if (i.property === 'stroke' && strokes[i.index]) {
-        strokes[i.index] = stroke(strokes[i.index]);
-        touchedStrokes = true;
-      } else {
+      const paint = i.property === 'fill' ? fills?.[i.index] : i.property === 'stroke' ? strokes[i.index] : null;
+      if (!paint) {
         skipped.push({ shapeId, name: shape.name, property: i.property, reason: 'this colour property cannot be changed by the tool' });
+      } else if (!stillHolds(paint, i.property, i.entry)) {
+        skipped.push({ shapeId, name: shape.name, property: i.property, reason: 'its colour was changed while the tool ran' });
+      } else {
+        written.push(i);
+        if (i.property === 'fill') {
+          fills[i.index] = fill(paint);
+          touchedFills = true;
+        } else {
+          strokes[i.index] = stroke(paint);
+          touchedStrokes = true;
+        }
       }
     }
     if (touchedFills) shape.fills = fills;
     if (touchedStrokes) shape.strokes = strokes;
     if (touchedFills || touchedStrokes) {
       const after = page.getShapeById(shapeId);
-      for (const i of infos) {
-        const item = i.property === 'fill' ? (Array.isArray(after.fills) ? after.fills[i.index] : null) : i.property === 'stroke' ? after.strokes?.[i.index] : undefined;
+      for (const i of written) {
+        const item = i.property === 'fill' ? (Array.isArray(after.fills) ? after.fills[i.index] : null) : after.strokes?.[i.index];
         if (item !== undefined && !check(item, i.property)) throw new Error(`Penpot did not apply the colour change to "${shape.name}"`);
       }
       changed.push(shapeId);
@@ -481,10 +496,13 @@ export async function handleReplaceColor(payload, ctx) {
       result.left = done.left;
     }
     if (waiting.length) {
+      steps.hold(); // the tokens arrive while nothing is written
       await tokens.settle();
       for (const { shapeId, done } of waiting) {
         await steps.next(); // reading only
-        judge(shapeId, [...(done?.lost(page.getShapeById(shapeId)) ?? []), ...tokens.missing(shapeId)], done?.gradient);
+        const now = page.getShapeById(shapeId);
+        if (!now) result.skipped.push({ shapeId, reason: 'deleted while the tool ran' });
+        else judge(shapeId, [...(done?.lost(now) ?? []), ...tokens.missing(shapeId)], done?.gradient);
       }
     }
 
