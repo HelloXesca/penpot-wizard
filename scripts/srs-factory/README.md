@@ -59,7 +59,7 @@ The block "develop" and the row of each finished part link to `/done`. That page
 
 ## Record the changelog post
 
-**Do this every time a part is merged or done.** Write its post as a draft on the website (`content/changelog/<slug>.json`, with the slug in `index.json`), then record it with `update.py PART --post SLUG`. It refuses a part that is not merged or done, a post that does not exist, and a post of another part. `update.py` and `status.py` name every finished part without a post. A part that is switched off or left out gets none.
+**Do this every time a part is merged or done.** Write its post as a draft on the website (`content/changelog/<slug>.json`, with the slug in `index.json`), then record it with `update.py PART --post SLUG`. It refuses a part that is not merged or done, a post that does not exist, and a post of another part. `update.py` and `status.py` name every finished part without a post. A part that is switched off or left out gets none, and `status.py` names one that still has a post.
 
 The posts are read from `../penpot-ai-wizard/content/changelog`, next to the repository. Set `SRS_FACTORY_POSTS` to use another folder, for example from a worktree.
 

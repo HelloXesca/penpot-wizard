@@ -59,6 +59,7 @@ print(f'More than {LIMIT} big repairs:',', '.join(f"{p['id']} ({off.repairs(p)[1
 print('Running parts with a repair of a kind not recorded:',', '.join(f"{p['id']} ({off.repairs(p)[2]})" for p in P if p['status'] not in fin|{'waiting'} and off.repairs(p)[2]) or 'none')
 print('Finished but not described on /done or /off:',', '.join(off.missing()) or 'none')
 print('Finished but without a changelog post:',', '.join(off.unposted()) or 'none')
+print('Off or left out, but with a post:',', '.join(p['id'] for p in P if p['status'] in off.OFF and p.get('post')) or 'none')
 print('\nRunning parts (raw):')
 for p in P:
     if p['status'] not in fin|{'waiting'}:print(' ',p['id'],p['lane'],p['name'],'|',p['status'],'| running',dur(st(p),n),'| last update',p['updated'],'| PR',p['pr'])

@@ -877,6 +877,14 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
       expect(JSON.parse(readFileSync(file(), 'utf8')).parts[3]).toMatchObject({ status: 'merged', post: 'eight' })
     })
 
+    it('names a part that is off but still has a post', () => {
+      const line = () => py('status.py').match(/^Off or left out, but with a post: (.*)$/m)[1]
+      expect(line()).toBe('none')
+      write(['seven', 'eight'])
+      py('update.py', '1', 'switched-off')
+      expect(line()).toBe('1')
+    })
+
     it('refuses a post without a part', () => {
       write(['eight'])
       expect(run('--post', 'eight').status).not.toBe(0)

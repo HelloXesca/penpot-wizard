@@ -4,7 +4,7 @@
 **Title:** A changelog page on aipenpotwizard.app with one post for every finished part
 **Version:** 0.1
 **Status:** For review. Formal model written and checked (§9). D-6 is decided by the product owner; D-1 to D-5 and D-7 are proposals (§6). Part 6.5 (FR-1 to FR-5) is built and merged into the website's `develop` on 2026-12-31 (§8). Part 6.6 (FR-6) is built on feature branches (§8)
-**Last updated:** 2026-12-31
+**Last updated:** 2027-01-01
 **Repositories:** website `penpot-ai-wizard` (page, posts, checks), plugin `penpot-wizard` (this SRS, the formal model, the progress scripts)
 **Depends on:** SRS-22 (site structure, page texts for search engines, `checkSeo`), SRS-30 (release date)
 
@@ -141,7 +141,7 @@ D-6 covers the changelog page and its posts only. Each change goes in through a 
 
 **Part 6.6 (FR-6):** the progress scripts have `--post` and name every finished part without a post. The posts of the parts finished so far are drafts on a branch of the website, five of them with a picture.
 
-**Part 6.6, result (2027-01-01):** website: the changelog check passes with 29 drafts; `node --test`: 125 pass, 0 fail; the live build shows no draft and keeps no picture of one; the preview shows all 29 under "Not released yet"; `npm run test:changelog`: 3 of 3. The builds ran without a plugin checkout beside the website, as on the deploy, because the website's `rules.json` differs from the plugin's export; that difference is not from this part. Plugin: `srsFactory.test.js`: 69 pass. Against the run's own state, read only, `status.py` names the 28 finished parts before their posts are recorded. Not done yet: recording the posts (AC-11), the browser check of the preview and the read of the texts.
+**Part 6.6, result (2027-01-01):** website: the changelog check passes with 29 drafts; `node --test`: 125 pass, 0 fail; the live build shows no draft and keeps no picture of one; the preview shows all 29 under "Not released yet"; `npm run test:changelog`: 3 of 3. The builds ran without a plugin checkout beside the website, as on the deploy, because the website's `rules.json` differs from the plugin's export; that difference is not from this part. Plugin: `srsFactory.test.js`: 70 pass. Against the run's own state, read only, `status.py` names the 28 finished parts before their posts are recorded. Not done yet: recording the posts (AC-11), the browser check of the preview and the read of the texts.
 
 6.5 comes before 6.6. From then on, every finished part gets its post in the same step as its card on `/done`. The final retest reads all drafts again (FR-6.6).
 
