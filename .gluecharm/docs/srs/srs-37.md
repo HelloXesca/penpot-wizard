@@ -172,7 +172,7 @@ The lines of the two for scripts and of `drawingHelpers` are read by no code unt
 
 ### FR-9: What the page check does not see (U-7)
 
-- **FR-9.1** A page check without findings never says or suggests that everything asked for is there (D-4).
+- **FR-9.1** A page check without findings never says or suggests that everything asked for is there (D-4). Where it says that nothing was found, to an agent or to the user, it also says that missing parts are not checked.
 - **FR-9.2** Before an agent says that a screen is done, it compares the screen with the parts that the user named, and names what is missing.
 
 ### FR-10: Scripts without `await` (U-8)
@@ -316,11 +316,11 @@ Done in Node and from the records of the runs, with no browser and no model. The
 | Fault | Result | Shown by | Repair |
 |---|---|---|---|
 | U-9 | **Proven.** The list offered every board at the top of a page, so also a copy of a component. The originals themselves were already left out | `src/plugin/__tests__/dsReads.test.js`, "SRS-37 AC-12" | Built: a copy is marked and not offered |
-| U-7 | **Proven.** The page check gets the layers and never the request. A screen with an asked part missing gets "No layout issues found" | `src/plugin/__tests__/reviewHandlers.test.js`, "SRS-37 FR-9" | Built on D-4 as provisional: the results of `check-layout` and `beauty-check` say that missing parts are not checked, and every agent compares a screen with the asked parts before it calls it done. The Page check row keeps its words: they say nothing about what was asked |
+| U-7 | **Proven.** The page check gets the layers and never the request. A screen with an asked part missing gets "No layout issues found" | `src/plugin/__tests__/reviewHandlers.test.js`, "SRS-37 FR-9" | Built on D-4 as provisional: the results of `check-layout` and `beauty-check` say that missing parts are not checked, and every agent compares a screen with the asked parts before it calls it done. The Page check row with no findings says it too: "Missing parts are not checked." |
 | U-8 | **Proven in the stand-in.** An `api.*` call sets `penpot.flags.naturalChildOrdering` to false until it ends. Without `await`, the raw `appendChild` calls that run meanwhile put their shapes behind the others. Calls that overlap, also awaited together with `Promise.all`, left the flag false for the rest of the script, or set it back while a call still ran | `src/plugin/script/__tests__/awaitOrder.test.js` | Built: raw calls, reads and writes set the flag to true while they run, and the `api.*` facade counts the open calls: the flag goes back after the last one |
 | U-5 | **Not proven** | See below | None: no repair on a guess |
 
-**U-7, the texts that an agent or the user gets with no findings** (for FR-9.1): the result of `check-layout` ("No layout issues found in ..."), of `beauty-check` ("No findings.", "No beauty findings on the current page."), of `build-screens` (`layout: { errors: 0 }`, status `done`), the Page check row ("Page check: no findings on ..."), and step 4a of the Drawer ("until it reports no errors"). None of them said "complete"; the two tool results now also say what is not checked. The brief of `build-screens` already asks the Drawer to say what is missing. No such end step was found for the Designer (FR-9.2).
+**U-7, the texts that an agent or the user gets with no findings** (for FR-9.1): the result of `check-layout` ("No layout issues found in ..."), of `beauty-check` ("No findings.", "No beauty findings on the current page."), of `build-screens` (`layout: { errors: 0 }`, status `done`), the Page check row ("Page check: no findings on ..."), and step 4a of the Drawer ("until it reports no errors"). None of them said "complete"; the two tool results and the Page check row now also say what is not checked. The brief of `build-screens` already asks the Drawer to say what is missing. No such end step was found for the Designer (FR-9.2).
 
 **U-5, what the records show.** The pictures of the 12 runs give the same count: a segment is out of place in 8 of them. It is always the segment that got the new colour. The four starting screens that were looked at have the chart in place, which suggests that the colour change moves it, not the drawing.
 
