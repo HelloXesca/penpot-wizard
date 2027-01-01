@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest'
 
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/assets/tools/agentsTools', () => ({
@@ -29,6 +29,7 @@ import { webprojectsDirectorAgent } from '../agents/webprojectsDirectorAgent.js'
 import { penpotWizardAgent } from '../agents/penpotWizardAgent.js'
 import { readFileSync } from 'node:fs'
 import { resolveAgentToolset } from '@/codeMode/agentMode.js'
+import { UI_HELPER_AGENT_IDS } from '@/codeMode/uiHelpers.js'
 import { scriptableTools } from '@/assets/tools/scriptableTools.js'
 import { setProjectSearchOn } from '@/projectSearch/switch.js'
 
@@ -262,5 +263,17 @@ describe('SRS-25 AC-4, AC-6: the home and token names', () => {
     expect(names.filter((n) => !skill.includes(n))).toEqual([])
     expect(designerAgent.system).not.toMatch(/spacing\.|font\.h\d/)
     expect(designerAgent.system).toContain('0. First read get-library, get-tokens-sets and get-design-system-home, and follow the design-system-setup skill, also in an empty file.')
+  })
+})
+
+describe('SRS-34 FR-5.5: who is told about ui', () => {
+  beforeAll(() => { UI_HELPER_AGENT_IDS.push('drawer', 'web-projects-director') })
+  afterAll(() => { UI_HELPER_AGENT_IDS.length = 0 })
+
+  it('SRS-34 AC-9: the Drawer and the web projects director have the text, the Modifier does not', () => {
+    for (const agent of [drawerAgent, webprojectsDirectorAgent]) {
+      expect(buildAgentRuntime(agent, { engineAvailable: true }).instructions).toContain('<ui_helpers>')
+    }
+    expect(buildAgentRuntime(modifierAgent, { engineAvailable: true }).instructions).not.toContain('<ui_helpers>')
   })
 })

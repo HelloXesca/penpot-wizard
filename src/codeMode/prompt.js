@@ -1,7 +1,8 @@
 // Code-mode prompt block (SRS-3 FR-8.1, FR-8.2, plan v2 WP-1.8 "M1 prompt block").
 //
-// buildCodeModePrompt({ surface?, tools?, engine?, singleTools?, hint? }) -> string
+// buildCodeModePrompt({ surface?, tools?, engine?, ui?, singleTools?, hint? }) -> string
 //   singleTools false: the agent has no single drawing tools (SRS-34 FR-6.1); hint: one more rule for it
+//   ui: the agent's scripts have the `ui` drawing helpers (SRS-34 FR-5.5)
 //   surface 'both' (default): rules + raw cheat sheet + api name list + both examples
 //   surface 'api'           : no raw penpot cheat sheet or raw example (also forced when engine is 'quickjs')
 //   surface 'penpot'        : no api list or facade example
@@ -11,6 +12,7 @@
 
 import { scriptableTools } from '@/assets/tools/scriptableTools.js';
 import { buildFunctionNames } from './naming.js';
+import { UI_PROMPT } from './uiHelpers.js';
 
 const SINGLE_TOOLS_RULE = '- Use run-script for bulk work (many shapes, loops, repeated rows); use the single tools for one-off edits.';
 // SRS-34 FR-6.1: the rules of an agent that has no single tools; its instructions still name them
@@ -84,7 +86,7 @@ export function estimatePromptTokens(text) {
   return Math.ceil(String(text ?? '').length / 4);
 }
 
-export function buildCodeModePrompt({ surface = 'both', tools = scriptableTools, engine, singleTools = true, hint } = {}) {
+export function buildCodeModePrompt({ surface = 'both', tools = scriptableTools, engine, ui = false, singleTools = true, hint } = {}) {
   const effective = engine === 'quickjs' ? 'api' : surface;
   const showRaw = effective !== 'api';
   const showApi = effective !== 'penpot';
@@ -110,6 +112,7 @@ export function buildCodeModePrompt({ surface = 'both', tools = scriptableTools,
     parts.push(
       `<api_functions>\nAsync functions on \`api\` (args are the same as the tool of that name in kebab-case; each returns the tool payload and throws on failure). Call describe-api({ names | group }) for signatures. Helpers: utils.range, chunk, clamp, lerp, hexToRgb, rgbToHex, lighten, darken, grid, sleep, yield.\n${list}\n</api_functions>\n`
     );
+    if (ui) parts.push(UI_PROMPT);
   }
   if (showRaw) parts.push(EXAMPLE_RAW);
   if (showApi) parts.push(EXAMPLE_API);

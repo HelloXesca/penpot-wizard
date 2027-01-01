@@ -25,6 +25,7 @@ run('npx', ['vite', 'build', '-c', 'vite.config.plugin.js', '--mode', 'e2e', '--
 run('node', ['scripts/checkPluginBundle.js', `${OUT}/plugin.js`, '--max-kb=440'])
 run('npx', ['vite', 'build', '--mode', 'e2e', '--outDir', OUT], { VITE_E2E_BUILD_ID: buildId })
 run('node', ['scripts/checkStartBundle.js', OUT])
+run('node', ['scripts/checkUiBundle.js', OUT])
 
 const manifest = JSON.parse(readFileSync('public/manifest.json', 'utf8'))
 manifest.host = ORIGIN
