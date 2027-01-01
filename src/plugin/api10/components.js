@@ -4,7 +4,6 @@
 // Spike S-4 facts this module defends against: createVariantFromComponents returns null without an
 // error on input it does not accept; switchVariant to an unknown value or position, or on a main or
 // plain instance, does nothing; library.components lists one component per variant set.
-import { openPage } from './pageWatch';
 import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { brief, capList, connectedLibraries, errorText, fail, findShapeAnywhere, nameProblem, notApplied, ok, pp, shapeOnCurrentPage } from './common';
 import { runComposite } from './composite';
@@ -562,7 +561,7 @@ export async function handleCreateVariantSet(payload) {
       let openedPage = null;
       const from = pp().currentPage?.id;
       if (page && pp().currentPage?.id !== page.id) {
-        await openPage(page);
+        await pp().openPage(page);
         if (pp().currentPage?.id !== page.id) throw new Error(`Penpot did not open page "${page.name}"`);
         openedPage = { id: page.id, name: page.name, from };
       }

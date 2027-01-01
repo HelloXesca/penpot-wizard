@@ -14,7 +14,7 @@
 // comments or strings.
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
-import { watchPages, removeOwn } from '../api10/pageWatch';
+import { madeBy, removeOwn } from '../api10/ownShapes';
 
 const DEFAULT_WATCHDOG_MS = 90000;
 
@@ -47,7 +47,6 @@ function closeSession(runId) {
   if (!s) return false;
   sessions.delete(runId);
   cancel(s.timer);
-  s.watch.stop();
   leaveOuterUndo();
   try {
     deps.getPenpot().history.undoBlockFinish(s.blockId);
@@ -71,7 +70,7 @@ export function beginSession({ runId, watchdogMs } = {}) {
     return { undoGrouped: false };
   }
   const ms = Number.isFinite(watchdogMs) && watchdogMs > 0 ? watchdogMs : DEFAULT_WATCHDOG_MS;
-  const session = { blockId, timer: null, watch: watchPages(deps.getPenpot()) };
+  const session = { blockId, timer: null, inner: new Set() };
   session.timer = schedule(() => {
     // orphaned block (the UI died or never sent SCRIPT_END): close it, once
     if (sessions.get(runId) === session) closeSession(runId);
@@ -81,17 +80,20 @@ export function beginSession({ runId, watchdogMs } = {}) {
   return { undoGrouped: true };
 }
 
-// SRS-3 FR-5.4, as in the plugin engine. Without the session's page lists (the watchdog closed
-// it) only the ids to delete count as the script's own.
-function deleteShapes(ids, watch) {
+/** What a tool call of an open session made besides the ids it returns as created. */
+export function noteMade(type, payload) {
+  for (const s of sessions.values()) for (const id of madeBy(type, payload)) s.inner.add(id);
+}
+
+// SRS-3 FR-5.4, as in the plugin engine. Without the session (the watchdog closed it) only the
+// ids to delete count as the script's own.
+function deleteShapes(ids, inner = []) {
   const deleted = [];
   const deleteFailures = [];
+  const ungrouped = [];
   const list = Array.isArray(ids) ? [...ids].reverse() : [];
-  if (!list.length) return { deleted, deleteFailures };
-  const own = new Set(list);
-  for (const id of watch?.made(own) ?? []) own.add(id);
   let why;
-  const remove = removeOwn(deps.getPenpot(), own, (text) => { why = text; }, []);
+  const remove = removeOwn(deps.getPenpot(), new Set([...list, ...inner]), new Set(), (text) => { why = text; }, ungrouped);
   for (const id of list) {
     why = 'shape still exists after remove()';
     try {
@@ -101,15 +103,14 @@ function deleteShapes(ids, watch) {
       deleteFailures.push({ id, error: (err && err.message) || String(err) });
     }
   }
-  return { deleted, deleteFailures };
+  return { deleted, deleteFailures, ...(ungrouped.length ? { ungrouped } : {}) };
 }
 
 export function endSession({ runId, deleteShapeIds } = {}) {
   const session = sessions.get(runId);
   const undoGrouped = session ? closeSession(runId) : false;
   // rollback happens only after the block is closed
-  const { deleted, deleteFailures } = deleteShapes(deleteShapeIds, session?.watch);
-  return { deleted, deleteFailures, undoGrouped };
+  return { ...deleteShapes(deleteShapeIds, session?.inner), undoGrouped };
 }
 
 /** Close every open block (used on teardown). */

@@ -771,6 +771,7 @@ export function createQuickjsEngine(deps = {}) {
     const created = ledger.ids();
     let rolledBack = false;
     let rollbackFailures;
+    let ungrouped;
     if (begun || rollback) {
       const payload = { runId };
       if (rollback && created.length) payload.deleteShapeIds = created;
@@ -780,6 +781,8 @@ export function createQuickjsEngine(deps = {}) {
         if (p.undoGrouped === false) grouped = false;
         if (rollback) {
           rolledBack = true;
+          for (const id of p.ungrouped ?? []) logs.note('pw', `rollback ungrouped ${id}: it holds layers the script did not create`);
+          if (p.ungrouped) ungrouped = p.ungrouped;
           // a rollback that keeps something says what and why
           for (const f of p.deleteFailures ?? []) if (f?.error) logs.note('pw', `${f.id}: ${f.error}`);
           rollbackFailures = Array.isArray(p.deleteFailures)
@@ -804,6 +807,7 @@ export function createQuickjsEngine(deps = {}) {
       loadMs,
     };
     if (rollbackFailures && (rolledBack || rollback)) outcome.undo.rollbackFailures = rollbackFailures;
+    if (ungrouped) outcome.undo.ungrouped = ungrouped;
     if (ledger.openedPage) outcome.openedPage = ledger.openedPage;
     if (error) outcome.error = error;
     else if (result !== undefined) outcome.result = result;

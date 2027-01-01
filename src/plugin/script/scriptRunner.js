@@ -37,7 +37,7 @@
 //     logs: string[],       '[level] text', capped by maxLogLines/maxLogBytes, runner notes last
 //     ops, opsSucceeded, iterations,
 //     createdShapeIds,      ledger IDs (intercepted creates + facade) then untrackedShapeIds
-//     untrackedShapeIds,    new layers on the pages the run opened, minus the ledger (reported, never rolled back)
+//     untrackedShapeIds,    made besides the ledger, as inside a clone (reported, never deleted by itself)
 //     undo: { grouped, rolledBack, rollbackFailures?, ungrouped? },
 //     saved: true | false | 'timeout' | 'unsupported',
 //     durationMs }
@@ -45,7 +45,7 @@
 // RUN WRAPPER ORDER (plan 3.1, adjusted by the Quint review)
 //   Busy check (one run at a time; set synchronously) -> payload/engine checks
 //   -> waitForLayoutUpdate (bounded by layoutWaitMs, raced; failures logged, not fatal; abortable)
-//   -> findShapes snapshot -> flags on the REAL penpot (throwValidationErrors = true,
+//   -> flags on the REAL penpot (throwValidationErrors = true,
 //   naturalChildOrdering = true; the facade forces naturalChildOrdering false per call)
 //   -> undoBlockBegin -> evaluate with endowments { penpot: guarded proxy, api, utils, console,
 //   Promise (per-run handled subclass), __pwChk, __pwAwait }, raced by guard.race (deadline + abort)
@@ -56,23 +56,23 @@
 //   step; it also makes the save wait short) -> undoBlockFinish EXACTLY once (if begun).
 //   Every api.* call counts as an op, so a script that only reads through api.* waits too. The
 //   QuickJS engine has no such wait (an older gap).
-//   -> findShapes diff -> rollback (only a failed run with onError 'rollback'; AFTER the undo
+//   -> rollback (only a failed run with onError 'rollback'; AFTER the undo
 //   block is closed, as in the Quint model, so each deletion may add its own undo entry)
 //   -> flags restored (every path) -> waitForSave (bounded by saveWaitMs, raced) -> respond.
 //
 // ROLLBACK DECISIONS
-//   - Only ledger IDs are deleted, newest first (ledger.rollback). Diff-only IDs (clone
-//     children, component instances, a collaborator's shapes) are never deleted.
+//   - Only ledger IDs are deleted, newest first (ledger.rollback). What was made inside them
+//     (ledger.inner) counts as the script's; any other layer, drawn meanwhile or older, does not.
 //   - A ledger shape that is already gone (deleted with a rolled-back parent, or by the
 //     script) counts as deleted.
 //   - A ledger shape with a descendant the script did not create (e.g. `group` or a board
 //     the script moved pre-existing shapes into) is NOT deleted, because deleting it would
 //     delete those shapes. A group is ungrouped instead when penpot.ungroup exists (listed in
 //     undo.ungrouped); anything else is kept and reported in rollbackFailures with a log note.
-//     "Created" = ledger IDs plus the new layers of each page as listed when opened (pageWatch.js).
+//     "Created" = ledger IDs plus ledger.inner (api10/ownShapes.js).
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
-import { watchPages, removeOwn } from '../api10/pageWatch';
+import { removeOwn } from '../api10/ownShapes';
 import { noteScriptWrite, noteScriptCreated } from '../api10/touched';
 import { createGuard } from './guard';
 import { createGuardedPenpot, createLedger, revokeGuardedPenpot, unwrapGuarded } from './guardedPenpot';
@@ -552,7 +552,6 @@ export function createScriptRunner(deps = {}) {
     const ungrouped = [];
     let untracked = [];
     let componentsBefore = null;
-    let watch;
     let wroteRaw = false; // a property set or a method that changes something, on the raw penpot
     let saved = 'unsupported';
 
@@ -568,8 +567,7 @@ export function createScriptRunner(deps = {}) {
       // SRS-34 FR-8: a script of one screen starts only with its page open (raw penpot is not gated)
       if (p.pageId && penpot.currentPage?.id !== p.pageId) throw makeError('Aborted', 'PW_PAGE: The user opened another page.', 'PW_ABORTED');
 
-      // 2. snapshot for the side-effect diff
-      watch = watchPages(penpot); // every page the run opens
+      // 2. the components before the run
       componentsBefore = componentIds(penpot);
 
       // 3. flags on the REAL penpot (scripts cannot touch flags: denied in the proxy)
@@ -677,13 +675,12 @@ export function createScriptRunner(deps = {}) {
         }
       }
 
-      // 5. side-effect diff (reporting only)
-      untracked.push(...(watch?.made(ledger) ?? []));
+      // 5. made besides the ledger (reporting only)
+      untracked = ledger.inner();
 
       // 6. rollback: failed runs with onError 'rollback' only, after the undo block is closed
       if (failed && onError === 'rollback') {
-        const createdSet = new Set([...ledger.ids(), ...untracked]);
-        const rb = ledger.rollback(removeOwn(penpot, createdSet, (text) => logs.note('pw', text), ungrouped));
+        const rb = ledger.rollback(removeOwn(penpot, ledger.own(), ledger.held, (text) => logs.note('pw', text), ungrouped));
         rolledBack = true;
         rollbackFailures = rb.rollbackFailures;
       }
@@ -694,7 +691,6 @@ export function createScriptRunner(deps = {}) {
         error = err;
       }
     } finally {
-      watch?.stop();
       if (savedFlags) {
         try {
           penpot.flags.throwValidationErrors = savedFlags.throwValidationErrors;

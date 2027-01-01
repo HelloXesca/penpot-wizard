@@ -5,12 +5,12 @@ import { z } from 'zod'
 import { prepareScript } from '@/codeMode/prepareScript'
 import { createFakePenpot10 } from '../../api10/testing/fakePenpot10'
 import { componentHandlers } from '../../api10/components'
-import { handleCreatePage, handleOpenPage } from '../../api10/pages'
+import { dispatchClientQuery } from '../../dispatch'
 import { runGated } from '../../api10/gate'
 import { resetTurnState } from '../../api10/turnState'
 import { API10_QUERY_TYPES as Q } from '../../api10/queryTypes'
 import { createScriptRunner } from '../scriptRunner'
-import { configureUndoSession, beginSession, endSession, abandonAll } from '../undoSession'
+import { configureUndoSession, beginSession, endSession, abandonAll, noteMade } from '../undoSession'
 
 let fake
 let pageA
@@ -49,10 +49,20 @@ afterEach(() => {
 })
 
 const tool = (id, fn) => ({ id, inputSchema: z.object({}).passthrough(), function: fn })
+const query = (id, type, createsShapes) => ({ ...tool(id, (a) => dispatchClientQuery(type, a)), createsShapes })
 const tools = () => [
-  tool('create-variant-set', (a) => call(Q.CREATE_VARIANT_SET, a)),
-  tool('open-page', handleOpenPage),
-  tool('create-page', handleCreatePage),
+  query('create-variant-set', Q.CREATE_VARIANT_SET),
+  query('open-page', Q.OPEN_PAGE),
+  query('create-page', Q.CREATE_PAGE),
+  query('clone-shape', 'CLONE_SHAPE', ['shape']),
+  query('import-svg', Q.IMPORT_SVG, ['shape']),
+  query('place-component', Q.PLACE_COMPONENT),
+  // somebody draws inside this shape while the script runs
+  tool('user-draws', async ({ inside }) => {
+    const r = fake.penpot.createRectangle()
+    fake.penpot.currentPage.getShapeById(inside).appendChild(r)
+    return { success: true, payload: { drawn: r.id } }
+  }),
   // the user opens another page by hand
   tool('user-switches', async ({ pageId }) => (fake.setActivePage(pageId), { success: true, payload: {} })),
 ]
@@ -120,7 +130,7 @@ describe('a script that opens another page', () => {
   })
 
   it('a page that did not exist before: everything made there goes', async () => {
-    const r = await run(`await api.createPage({ name: 'New', open: true }); const b = penpot.createBoard(); b.appendChild(penpot.createRectangle()); throw new Error('boom');`)
+    const r = await run(`const p = await api.createPage({ name: 'New' }); await api.openPage({ pageId: p.pageId }); const b = penpot.createBoard(); b.appendChild(penpot.createRectangle()); throw new Error('boom');`)
     expect(r.error.message).toContain('boom')
     expect(r.undo.rollbackFailures).toEqual([])
     const added = fake.pages().find((p) => p.name === 'New')
@@ -133,6 +143,67 @@ describe('a script that opens another page', () => {
     expect(alive(user)).toBe(true)
     expect(r.createdShapeIds).toHaveLength(1)
     expect(r.undo.rollbackFailures).toHaveLength(1)
+  })
+})
+
+describe('a layer somebody else draws during the run', () => {
+  it('stays, is named and is not listed as created', async () => {
+    const r = await run(`const b = penpot.createBoard(); const u = await api.userDraws({ inside: b.id }); console.log('drawn', u.drawn); throw new Error('boom');`)
+    const drawn = r.logs.join(' ').match(/drawn (\S+)/)[1]
+    expect(alive(drawn)).toBe(true)
+    expect(r.createdShapeIds).toHaveLength(1)
+    expect(r.undo.rollbackFailures).toHaveLength(1)
+    expect(r.logs.join(' ')).toContain('it contains ' + drawn)
+  })
+})
+
+describe('penpot.flatten', () => {
+  const fail = async (code) => {
+    const r = await run(`${code} throw new Error('boom');`)
+    expect(r.error.message).toContain('boom')
+    return r
+  }
+
+  it('keeps what it made out of a layer of the user, also inside a board of the script', async () => {
+    const mine = rect('user layer on a')
+    const r = await fail(`const b = penpot.createBoard(); const [p] = penpot.flatten([penpot.currentPage.getShapeById('${mine}')]); b.appendChild(p);`)
+    expect(names(pageA)).toContain('user layer on a')
+    expect(r.undo.rollbackFailures).toHaveLength(2)
+    expect(r.logs.join(' ')).toContain('made from layers the script did not create')
+  })
+
+  it('also when the user layer is inside a group of the script', async () => {
+    const mine = rect('user layer on a')
+    await fail(`const g = penpot.group([penpot.currentPage.getShapeById('${mine}')]); penpot.flatten([g]);`)
+    expect(fake.penpot.currentPage.findShapes().filter((s) => s.type === 'path')).toHaveLength(1)
+  })
+
+  it('deletes what it made out of the script\'s own', async () => {
+    const r = await fail(`penpot.flatten([penpot.createRectangle(), penpot.createEllipse()]);`)
+    expect(r.undo.rollbackFailures).toEqual([])
+    expect(names(pageA)).toEqual([])
+  })
+})
+
+describe('the ordinary path leaves nothing', () => {
+  const clean = async (code) => {
+    const before = names(pageC).length
+    fake.setActivePage(pageC)
+    const r = await run(`${code} throw new Error('boom');`)
+    expect(r.error.message).toContain('boom')
+    expect(r.undo.rollbackFailures).toEqual([])
+    expect(names(pageC)).toHaveLength(before)
+  }
+  const own = `const s = penpot.createBoard(); s.appendChild(penpot.createRectangle()); s.appendChild(penpot.createText('hi'));`
+
+  it('a clone with children, by the raw call and by the api', async () => {
+    await clean(`${own} const a = penpot.createBoard(); a.appendChild(s.clone()); await api.cloneShape({ shapeId: s.id });`)
+  })
+  it('an SVG, by both', async () => {
+    await clean(`const b = penpot.createBoard(); b.appendChild(penpot.createShapeFromSvg('<svg/>')); await api.importSvg({ name: 'i', svg: '<svg><rect width="1" height="1"/></svg>' });`)
+  })
+  it('a component copy, by the raw call and by the api, and a group', async () => {
+    await clean(`const b = penpot.createBoard(); const c = penpot.library.local.components[0]; b.appendChild(c.instance()); await api.placeComponent({ componentId: '${combine.componentIds[0]}', parentId: b.id }); b.appendChild(penpot.group([penpot.createEllipse()]));`)
   })
 })
 
@@ -157,10 +228,39 @@ describe('the QuickJS engine path (SCRIPT_BEGIN / SCRIPT_END)', () => {
     expect(out.deleteFailures).toEqual([{ id: made, error: expect.stringContaining('it contains ' + mine) }])
   })
 
+  it('a copy with children goes; a layer drawn in it meanwhile stays', async () => {
+    const source = fake.penpot.createBoard()
+    source.appendChild(fake.penpot.createRectangle())
+    const copy = async () => {
+      const res = await dispatchClientQuery('CLONE_SHAPE', { shapeId: source.id })
+      noteMade('CLONE_SHAPE', res.payload)
+      return res.payload.shape.id
+    }
+    const clean = await session(async () => [await copy()])
+    expect(clean.deleteFailures).toEqual([])
+    let drawn
+    const kept = await session(async () => {
+      const id = await copy()
+      drawn = fake.penpot.createRectangle().id
+      fake.penpot.currentPage.getShapeById(id).appendChild(fake.penpot.currentPage.getShapeById(drawn))
+      return [id]
+    })
+    expect(alive(drawn)).toBe(true)
+    expect(kept.deleteFailures).toHaveLength(1)
+  })
+
+  it('names a group it ungroups', async () => {
+    const mine = rect('user layer on a')
+    let g
+    const out = await session(async () => [(g = fake.penpot.group([fake.penpot.currentPage.getShapeById(mine)]).id)])
+    expect(alive(mine)).toBe(true)
+    expect(out.ungrouped).toEqual([g])
+  })
+
   it('keeps it on a page the run opened, and deletes the rest there', async () => {
     let made
     const out = await session(async () => {
-      await handleOpenPage({ pageId: pageC })
+      await dispatchClientQuery(Q.OPEN_PAGE, { pageId: pageC })
       const plain = fake.penpot.createRectangle().id
       return [plain, (made = boardWith(user))]
     })
@@ -173,7 +273,7 @@ describe('the QuickJS engine path (SCRIPT_BEGIN / SCRIPT_END)', () => {
     let plain
     const out = await session(async () => {
       plain = fake.penpot.createRectangle().id
-      await handleOpenPage({ pageId: pageC })
+      await dispatchClientQuery(Q.OPEN_PAGE, { pageId: pageC })
       return [plain]
     })
     expect(alive(plain)).toBe(true)
