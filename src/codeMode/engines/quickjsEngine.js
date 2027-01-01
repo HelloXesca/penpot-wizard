@@ -781,6 +781,7 @@ export function createQuickjsEngine(deps = {}) {
         const p = e.res.payload;
         if (p.undoGrouped === false) grouped = false;
         if (p.textFit) fit = { textFit: p.textFit, textFitNote: p.textFitNote, textFitMore: p.textFitMore };
+        if (p.refusedDeletions) fit.refusedDeletions = p.refusedDeletions;
         if (rollback) {
           rolledBack = true;
           rollbackFailures = Array.isArray(p.deleteFailures)

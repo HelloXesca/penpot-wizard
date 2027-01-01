@@ -2,6 +2,7 @@
 // A "seen" map is text id -> growType before the first write.
 import { pp } from './api10/common';
 import { outerUndoOpen } from './api10/undoDepth';
+import { takeRefused } from './script/protected';
 import { waitForLayout } from './layoutWait';
 
 const EPS = 0.05 + 1e-9; // SRS-17 FR-1.5
@@ -108,6 +109,7 @@ export async function afterTool(seen, result) {
 
 export function beginRun() {
   run = new Map();
+  takeRefused();
 }
 
 /** guardedPenpot's onWrite info: a raw write, called before it happens. Never throws. */
@@ -122,15 +124,17 @@ export function noteRunWrite({ owner, key, args } = {}) {
   }
 }
 
-/** The report of the run. Wait for the layout first, and give what the wait said. */
+/** The report of the run, with its refused deletions (SRS-38 FR-2.2). Wait for the layout first, and give what it said. */
 export function endRun(madeIds = [], waited = 'ok') {
   const seen = run;
   run = null;
+  const refused = takeRefused();
+  const deletions = refused.length ? { refusedDeletions: refused } : {};
   try {
     for (const id of madeIds) if (seen && !seen.has(id)) note(seen, shapeOf(id));
-    return (seen?.size && measure(seen, { waited, made: new Set(madeIds), script: true })) || {};
+    return { ...(seen?.size && measure(seen, { waited, made: new Set(madeIds), script: true })), ...deletions };
   } catch {
-    return {};
+    return deletions;
   }
 }
 

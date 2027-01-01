@@ -88,6 +88,7 @@
 //   identity-compared and `Object.isFrozen` reports false on the wrapper.
 
 import { hostError, hostErrorInfo } from './hostErrors';
+import { holds, kindOf, originalsIn, refusal } from './protected';
 
 export const PERMISSION_ERROR_CODE = 'PW_PERMISSION_DENIED';
 export const LIMIT_ERROR_CODE = 'PW_LIMIT_EXCEEDED';
@@ -354,6 +355,21 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
     if (typeof id === 'string') ledger.add(id);
   }
 
+  const own = new Set(); // SRS-38 FR-1.4: ids of the components, sets, themes and tokens this run made
+
+  // SRS-38 FR-1: refused before anything changes
+  function protect(o) {
+    const kind = kindOf(o);
+    if (kind === true || own.has(o.id)) return;
+    let why = '';
+    if (kind === 'layer') {
+      const found = originalsIn(o);
+      if (!found.over && found.list.every((c) => own.has(c.id))) return;
+      why = holds(found);
+    }
+    throw makeError('PermissionError', PERMISSION_ERROR_CODE, refusal(kind, o.name, why));
+  }
+
   function wrapMethod(fn, self, path, key, ownerOf) {
     const isCreate = createSet.has(key);
     const label = path + '.' + key;
@@ -371,11 +387,17 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
       let result;
       try {
         const realArgs = args.map((a) => unwrapArg(a, 0));
+        if (key === 'remove' && self) protect(self);
         // clone and instance make a new shape and leave the source alone (SRS-15 FR-21.2)
         if (!READ_RE.test(key) && key !== 'clone' && key !== 'instance' && !path.startsWith('penpot.utils')) {
           notify(self === realPenpot ? null : (ownerOf ? ownerOf() : null), key, realArgs, path);
         }
-        result = natural(() => Reflect.apply(fn, self, realArgs));
+        // SRS-39 FR-1.2: applyTypography of a connected library's style saves a wrong link; the style's own call does not
+        const style = key === 'applyTypography' && realArgs[0];
+        result = natural(() => (style
+          ? style['resize' in self ? 'applyToText' : 'applyToTextRange'](self)
+          : Reflect.apply(fn, self, realArgs)));
+        if (/^(createComponent|addSet|addTheme|addToken|duplicate)$/.test(key) && result?.id) own.add(result.id);
       } catch (err) {
         if (done) done(false);
         throw err;
@@ -447,6 +469,9 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
           return typeof own === 'function' ? () => own.call(real) : undefined;
         }
         assertLive();
+        if (page && key === 'remove') { // SRS-38 FR-2.1: said, with the tool that asks
+          throw makeError('PermissionError', PERMISSION_ERROR_CODE, path + '.remove is not available to scripts. ' + refusal('page', real.name));
+        }
         if (isDenied(key)) throw denyError(path, key);
         const value = natural(() => Reflect.get(real, key));
         if (typeof value === 'function') return wrapMethod(value, real, path, key, ownerOf);

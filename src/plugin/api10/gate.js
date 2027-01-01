@@ -15,6 +15,7 @@ import { errorText, fail, pp, shapeOnCurrentPage } from './common';
 import { outerUndoOpen } from './undoDepth';
 import { beforeRequest, afterRequest } from './touched';
 import { afterTool, beforeTool } from '../textFit';
+import { deletionRefusal } from '../script/protected';
 import { beginProjectWrite, endProjectWrite, noteCommentWrite } from '../projectAssets';
 import {
   checkPageWrite,
@@ -68,6 +69,9 @@ export async function runGated(type, payload, handler, meta = {}) {
     }
     input = stripPageId(payload);
   }
+
+  const kept = deletionRefusal(type, input); // SRS-38 FR-3.1
+  if (kept) return withNotice(fail(kept));
 
   if (meta.destructive && truthy(meta.destructive, payload)) {
     const ck = await ensureCheckpoint(meta.operation ?? type.toLowerCase().replace(/_/g, '-'));

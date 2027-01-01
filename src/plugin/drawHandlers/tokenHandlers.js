@@ -538,12 +538,25 @@ export function handleModifyTokensSet(payload) {
         const finalValue = value !== undefined ? value : existing.value;
         const finalName = newName || existing.name;
         const finalDescription = description !== undefined ? description : (existing.description || undefined);
+        let old;
         try {
+          const kept = { type: existing.type, name: existing.name, value: existing.value, description: existing.description || undefined };
           existing.remove();
+          old = kept;
           setDescription(addTokenCompat(targetSet, finalType, finalName, finalValue), finalDescription);
           results.modified.push(finalName);
         } catch (err) {
-          results.errors.push({ tokenName: name, action: 'modify', reason: err?.message || String(err) });
+          let reason = err?.message || String(err);
+          // SRS-38 FR-3.5: a value that cannot be set must not cost the token
+          if (old && !getTokens().some((t) => t.name === finalName)) {
+            try {
+              setDescription(addTokenCompat(targetSet, old.type, old.name, old.value), old.description);
+              reason += '. The token keeps its old value';
+            } catch {
+              reason += '. The token is gone; undo brings it back';
+            }
+          }
+          results.errors.push({ tokenName: name, action: 'modify', reason });
         }
       } else if (newName || description !== undefined) {
         try {

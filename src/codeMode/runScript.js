@@ -232,6 +232,7 @@ function shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, d
   };
   if (o.createdComponentIds?.length) out.createdComponentIds = o.createdComponentIds;
   if (o.openedPage) out.openedPage = o.openedPage;
+  if (o.refusedDeletions) out.refusedDeletions = o.refusedDeletions; // SRS-38 FR-2.2
   // SRS-40 FR-2: texts that do not fit their box after the run
   if (o.textFit) Object.assign(out, { textFit: o.textFit, textFitNote: o.textFitNote, ...(o.textFitMore && { textFitMore: o.textFitMore }) });
   if (Number.isFinite(o.iterations)) out.stats.iterations = o.iterations;

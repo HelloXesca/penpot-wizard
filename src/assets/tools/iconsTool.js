@@ -178,7 +178,7 @@ const list = [
     description: `
       Use this tool to draw a free icon in Penpot.
       Provide libraryId, iconName, styleId, position, size, and optional parentId.
-      The tool resolves the icon within the library catalog, downloads its SVG, and creates a vector group in Penpot.
+      It creates a vector group in Penpot.
       
       🚨 CRITICAL - iconName MUST come from get-icon-list:
       - ALWAYS call get-icon-list first with libraryId and styleId to get the exact list of icon names.

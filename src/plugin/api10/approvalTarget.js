@@ -6,8 +6,23 @@ import { findComponent, fullName } from './components';
 import { editableCatalog, findTheme, setById } from './tokenThemes';
 import { findVersion, versionOut } from './versions';
 import { findThread, isMine } from './comments';
+import { originalsIn } from '../script/protected';
 
 const readers = {
+  'delete-shape': ({ shapeId }) => {
+    const shape = pp().currentPage?.getShapeById(shapeId);
+    if (!shape) return { error: `Shape with ID ${shapeId} not found.` };
+    const { list, over } = originalsIn(shape);
+    return { name: shape.name, list: list.map((c) => c.name), over };
+  },
+  'modify-tokens-set': ({ setId, tokensToRemove }) => {
+    const { c, error } = editableCatalog();
+    if (error) return { error: error.message };
+    const set = setById(c, setId);
+    if (!set) return { error: `Token set ${setId} not found. Use get-tokens-sets.` };
+    const here = Array.from(set.tokens ?? []).map((t) => t.name);
+    return { name: set.name, list: tokensToRemove.filter((n) => here.includes(n)) };
+  },
   'delete-page': ({ pageId }) => {
     const page = pageById(pageId);
     return page ? { name: page.name } : { error: `Page ${pageId} not found. Use get-pages to list pages.` };
