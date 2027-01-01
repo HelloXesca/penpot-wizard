@@ -9,9 +9,9 @@ export { ApiError };
 
 /**
  * @param {{ tools: Array, ledger: { add(id): void, beginOp?({ creates }): (ok: boolean) => void, countOp(ok: boolean): void },
- *           guard: { checkNow(): void }, penpot?: { flags?: object } }} deps
+ *           guard: { checkNow(): void }, penpot?: { flags?: object }, dropEmpty?: boolean }} deps
  */
-export function createApiFacade({ tools, ledger, guard, penpot }) {
+export function createApiFacade({ tools, ledger, guard, penpot, dropEmpty = false }) {
   const names = buildFunctionNames(tools.map((t) => t.id));
   const facade = {};
 
@@ -34,7 +34,7 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
         flags = penpot && penpot.flags;
         hasFlag = !!flags && 'naturalChildOrdering' in flags;
         previous = hasFlag ? flags.naturalChildOrdering : undefined;
-        const data = parseToolArgs(tool, fn, args);
+        const data = parseToolArgs(tool, fn, args, { dropEmpty });
 
         if (hasFlag) flags.naturalChildOrdering = false;
 

@@ -4,6 +4,8 @@
 // PUBLIC API
 //   runScript({ code, onError?, agentCodeMode?, ui?, signal?, toolCallId?, pageId?, deps? }) -> Promise<RunScriptResult>
 //     ui: the script gets the `ui` drawing helpers (SRS-34 FR-5)
+//     dropEmpty: empty fields of the fills, strokes and shadows a modify call writes are left out
+//       (SRS-34 FR-6.1, facadeCore.js)
 //     NEVER throws (also when injected deps throw).
 //     deps (all optional, for tests and WP-1.8):
 //       sendMessageToPlugin  stub for the plugin bridge (builds a private plugin engine)
@@ -320,7 +322,7 @@ const untilAborted = (promise, signal) => (signal ? new Promise((resolve, reject
   promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
 }) : promise);
 
-async function runScriptCore({ code, onError, agentCodeMode, ui, signal, toolCallId, pageId, deps = {} } = {}) {
+async function runScriptCore({ code, onError, agentCodeMode, ui, dropEmpty, signal, toolCallId, pageId, deps = {} } = {}) {
   let now = () => Date.now();
   let t0 = 0;
   let release = null;
@@ -432,6 +434,7 @@ async function runScriptCore({ code, onError, agentCodeMode, ui, signal, toolCal
         code, prepared: added ? { ...prepared, source: added.source } : prepared, limits,
         onError: onError === 'rollback' ? 'rollback' : 'keep',
         surface, apiFnNames: names, toolIds, pageId, signal,
+        ...(dropEmpty === true ? { dropEmpty: true } : {}),
       });
     } catch (err) {
       registry.invalidate?.(engine.id);

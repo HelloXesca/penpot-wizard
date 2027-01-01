@@ -262,8 +262,8 @@ describe('SRS-34 plan 6.8: the smaller sets', () => {
     const waits = []
     const sleep = async (ms) => { waits.push(ms) }
     const ui = makeUi(fontApi([400]).api, {}, sleep, 'U3')
-    expect(await ui.text('p', 'One\nTwo', { size: 20 })).toMatchObject({ height: 48, width: undefined })
-    expect(await ui.text('p', 'One')).toMatchObject({ height: 17 })
+    expect(await ui.text('p', 'One\nTwo', { size: 20 })).toMatchObject({ height: 40, width: undefined })
+    expect(await ui.text('p', 'One')).toMatchObject({ height: 14 })
     expect(waits).toEqual([])
     await ui.text('p', 'Wraps', { width: 100 })
     expect(waits.length).toBeGreaterThan(0)

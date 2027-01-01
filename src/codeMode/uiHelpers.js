@@ -69,8 +69,7 @@ export function makeUi(api, icons, sleep, set) {
   };
   // checked here: Penpot's own refusal of a colour names neither the helper nor the option
   const colour = (helper, option, value) => {
-    // null too: api.* would leave an empty field out (SRS-34 FR-6.1)
-    if (value === null || (typeof value === 'string' && !/^#([0-9a-fA-F]{3}){1,2}$/.test(value))) fail(helper, option, 'the colour must be "#rrggbb"');
+    if (typeof value === 'string' && !/^#([0-9a-fA-F]{3}){1,2}$/.test(value)) fail(helper, option, 'the colour must be "#rrggbb"');
   };
   const paint = (helper, o) => {
     const stroke = o.stroke === undefined ? undefined : check(helper, o.stroke, ['color', 'width'], 'stroke options');
@@ -168,10 +167,10 @@ export function makeUi(api, icons, sleep, set) {
       args.fontWeight = have.sort((a, b) => Math.abs(a - o.weight) - Math.abs(b - o.weight) || b - a)[0];
       r = await api.createText(args);
     }
-    // U3: one line has the height of its size and line height (1.2, Penpot's own); its width is not known yet
+    // U3: create-text sends line height 1, so a line is as high as its size; its width is not known yet
     if (step >= 3 && o.width === undefined) {
       const lines = String(words).split('\n').length;
-      return { ...made(r.shape, o), width: undefined, height: Math.ceil((o.size === undefined ? 14 : o.size) * 1.2 * lines) };
+      return { ...made(r.shape, o), width: undefined, height: Math.ceil((o.size === undefined ? 14 : o.size) * lines) };
     }
     // Penpot measures a new text later, and says 1 until then
     let shape = r.shape;

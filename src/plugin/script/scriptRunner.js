@@ -22,7 +22,7 @@
 //   { runId: string, source: string (prepareScript(code).source, NOT wrapped),
 //     lineOffset?: number (prepared.lineOffset, default 2), limits?: Partial<RUNNER_DEFAULT_LIMITS>,
 //     onError?: 'keep' | 'rollback', surface?: 'penpot' | 'api' | 'both' (default 'both'),
-//     apiFnNames?: string[], toolIds?: string[],
+//     apiFnNames?: string[], toolIds?: string[], dropEmpty?: boolean,
 //     pageId?: string (refused with 'Aborted' when it is not the open page; checked at the start only) }
 //
 // EngineOutcome (plan 4.4, plus a few extra fields)
@@ -527,8 +527,8 @@ export function createScriptRunner(deps = {}) {
   // waits for it, bounded, so late shapes still land in the ledger and the undo block).
   // `api` has a null prototype: writing through Object.getPrototypeOf(api) cannot reach
   // the shared Object.prototype.
-  function buildApi(selected, { ledger, guard, penpot, limits, inflight }) {
-    const facade = createApiFacade({ tools: selected, ledger, guard, penpot });
+  function buildApi(selected, { ledger, guard, penpot, limits, inflight, dropEmpty }) {
+    const facade = createApiFacade({ tools: selected, ledger, guard, penpot, dropEmpty });
     const names = buildFunctionNames(selected.map((t) => t.id));
     const api = Object.create(null);
     for (const tool of selected) {
@@ -665,7 +665,7 @@ export function createScriptRunner(deps = {}) {
             (deps.onWrite ?? noteScriptWrite)(info); // SRS-15 FR-21.2: raw writes count as touched
           },
         });
-        const api = surface === 'penpot' ? undefined : buildApi(selectTools(p), { ledger, guard, penpot, limits, inflight });
+        const api = surface === 'penpot' ? undefined : buildApi(selectTools(p), { ledger, guard, penpot, limits, inflight, dropEmpty: p.dropEmpty === true });
         utilsCtl = createScriptUtils({ maxSleepMs: limits.maxSleepMs, schedule, cancel, isLive, tick: guard.check });
         if (run.aborted) guard.abort('the run was aborted');
 

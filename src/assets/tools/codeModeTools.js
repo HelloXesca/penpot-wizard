@@ -77,6 +77,7 @@ export function createCodeModeTools(agentCtx = {}) {
         code: input?.code,
         onError: input?.onError,
         agentCodeMode: config,
+        dropEmpty: agentCtx?.singleTools === false, // SRS-34 FR-6.1
         ui,
         signal: options?.abortSignal,
         toolCallId: options?.toolCallId,

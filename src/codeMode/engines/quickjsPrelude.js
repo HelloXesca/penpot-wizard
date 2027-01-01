@@ -25,7 +25,7 @@
 //   PRELUDE_FILENAME, SCRIPT_FILENAME     file names used in QuickJS stacks
 //   SLEEP_FN                              reserved __host name for utils.sleep
 //   PENPOT_UNAVAILABLE_MESSAGE
-//   buildPreludeSource(fnNames: string[]) -> string   (a single expression statement whose value is classify)
+//   buildPreludeSource(fnNames: string[], { dropEmpty? }) -> string   (a single expression statement whose value is classify)
 
 export const PRELUDE_FILENAME = 'prelude.js';
 export const SCRIPT_FILENAME = 'script.js';
@@ -108,9 +108,9 @@ function hostCall(name, json, site) {
     function (text) { throw toError(text, site); });
 }
 
-// JSON writes NaN and Infinity as null, and an empty field is left out of a call (SRS-34 FR-6.1):
-// they go as text, so that the check of the arguments still refuses them
-function finite(key, v) { return typeof v === 'number' && v - v !== 0 ? '' + v : v; }
+// SRS-34 FR-6.1: JSON writes NaN and Infinity as null, and where empty fields are left out of a
+// modify call they would go unnoticed: there they are sent as {}, which every check refuses
+function finite(key, v) { return typeof v === 'number' && v - v !== 0 ? {} : v; }
 
 var api = {};
 fnNames.forEach(function (name) {
@@ -119,7 +119,7 @@ fnNames.forEach(function (name) {
     var json = '';
     if (args !== undefined) {
       try {
-        json = stringify(args, finite);
+        json = stringify(args, emptyFields && args && args.propertiesToModify ? finite : undefined);
       } catch (e) {
         return reject(new TypeErrorCtor('api.' + name + ': arguments must be JSON-serialisable (' + (e && e.message) + ')'));
       }
@@ -246,7 +246,7 @@ return function classify(e) {
 `;
 
 /** Prelude source for one run; `fnNames` are the api function names (identifiers). */
-export function buildPreludeSource(fnNames) {
+export function buildPreludeSource(fnNames, { dropEmpty } = {}) {
   const names = Array.isArray(fnNames) ? fnNames.filter((n) => typeof n === 'string') : [];
-  return `(function (fnNames) {${PRELUDE_BODY}})(${JSON.stringify(names)});\n`;
+  return `(function (fnNames, emptyFields) {${PRELUDE_BODY}})(${JSON.stringify(names)}, ${dropEmpty === true});\n`;
 }

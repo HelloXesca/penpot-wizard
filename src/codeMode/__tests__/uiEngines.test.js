@@ -184,7 +184,7 @@ return { keys: Object.keys(ui), height: t.height };`
       const plugin = await run('plugin', code)
       const quick = await run('quickjs', code)
       expect(plugin.r.error).toBeUndefined()
-      expect(plugin.r.result).toEqual({ keys: ['text', 'icon'], height: 17 })
+      expect(plugin.r.result).toEqual({ keys: ['text', 'icon'], height: 14 })
       expect(quick.r.result).toEqual(plugin.r.result)
       expect(quick.list).toEqual(plugin.list)
     } finally {

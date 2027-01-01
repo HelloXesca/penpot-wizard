@@ -172,7 +172,7 @@ export default function E2EPanel() {
     }
   }, [])
 
-  const adhocRun = useCallback(async ({ code: src, engine: eng, onError, ui }) => {
+  const adhocRun = useCallback(async ({ code: src, engine: eng, onError, ui, dropEmpty }) => {
     if (busyRef.current) return null
     busyRef.current = true
     setRunning('adhoc')
@@ -180,7 +180,7 @@ export default function E2EPanel() {
     const setBefore = getUiSet()
     try {
       if (ui) setUiSet(ui) // SRS-34 plan 6.8: free checks of the helpers, no model
-      const result = await runScript({ code: src, onError, ui: !!ui, agentCodeMode: { engine: eng, limits: { timeoutMs: 20000 } } })
+      const result = await runScript({ code: src, onError, ui: !!ui, dropEmpty: !!dropEmpty, agentCodeMode: { engine: eng, limits: { timeoutMs: 20000 } } })
       setAdhoc(JSON.stringify(result, null, 2))
       return result
     } catch (e) {
