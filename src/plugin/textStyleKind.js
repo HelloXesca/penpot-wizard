@@ -1,5 +1,5 @@
 // SRS-26 FR-3.6, FR-5.2: the `use-text-style` fix kind.
-import { findLibraryTypography } from './drawHandlers/helpers';
+import { applyTextStyle, findLibraryTypography } from './drawHandlers/helpers';
 import { appliedTokenName } from './drawHandlers/tokenHandlers';
 import { LIMITS } from '../utils/fixActions';
 import { STYLE_KEYS, STYLE_TOKENS, differing } from '../utils/textStyle';
@@ -30,9 +30,7 @@ export const useTextStyle = {
   // a token the user put on meanwhile is kept (FR-3.6)
   same: (read, expects) => !read.token && !Object.values(read).includes('mixed') && !differing(read, expects[0]).length,
   write(target, pp, { typography }) {
-    const shape = shapeOf(target, pp);
-    if (typeof shape.applyTypography === 'function') shape.applyTypography(typography);
-    else typography.applyToText(shape);
+    applyTextStyle(shapeOf(target, pp), typography);
   },
   wrote: (target, pp, { typography }) => !differing(valuesOf(shapeOf(target, pp)), typography).length,
   restore(target, pp, before) {

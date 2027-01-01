@@ -85,7 +85,9 @@ describe('plugin bundle with the script runner', () => {
     // limit was 640 KB. SRS-15's lint engine (beauty linter) needs the room, so it is 720 KB
     // (approved by the product owner, 2026-12-19); the shipped, minified bundle keeps its 400 KB
     // limit in check:plugin.
-    expect(code.length).toBeLessThan(720 * 1024)
+    // 720 -> 760 KB approved by the product owner, 2027-01-01, for the move code (SRS-36); the shipped, minified
+    // bundle keeps its 400 KB limit in check:plugin.
+    expect(code.length).toBeLessThan(760 * 1024)
   })
 
   it('SRS-25 §9.4: holds the move code only while relocation is switched on; the test build always does', async () => {

@@ -108,6 +108,9 @@ const settings = await import('@/stores/settingsStore')
 const hooks = await import('@/stores/dsToolHooks')
 const project = await import('@/stores/projectIndexStore')
 const { setProjectSearchOn } = await import('@/projectSearch/switch')
+const { setFastEditsBuilt } = await import('@/utils/fastEditSwitch')
+// about the agent's turn, without the fast edit before it (srs34.fastEdit.turn.test.js has that)
+setFastEditsBuilt(false)
 
 const newest = () => sent.at(-1).at(-1).content
 const reads = () => toPlugin.filter((t) => t === 'READ_PROJECT_ASSETS' || t === 'GET_AVAILABLE_LIBRARIES')

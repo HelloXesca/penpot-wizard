@@ -156,6 +156,8 @@ export const ALLOWED_KINDS = new Set([
 ]);
 const kindOf = (finding) => `${finding.rule} ${finding.fix?.action}`;
 const isFix = (finding) => FIX_ACTIONS.includes(finding.fix?.action);
+/** Whether code makes this finding's fix (FR-9.2). */
+export const madeByCode = (finding) => isFix(finding) && ALLOWED_KINDS.has(kindOf(finding));
 
 /** The writes that carry out a finding's fix (FR-9.2), or why none is made. */
 export function writesOfFinding(finding, idx) {

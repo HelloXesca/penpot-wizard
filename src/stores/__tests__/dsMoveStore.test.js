@@ -290,6 +290,20 @@ describe('dsMoveStore: the run', () => {
     expect(state()).toMatchObject({ state: 'idle', notice: { kind: 'restored', text: 'The version from before the move is restored.' } })
   })
 
+  it('AC-13, SRS-34 FR-8.2 (part 6.16, both switches on): screens built after the approval: the move asks again', async () => {
+    const s = await planned()
+    approve()
+    expect(state().state).toBe('approved')
+    // build-screens runs inside a turn of the agent and adds its boards to the page
+    $streamingMessage.set({ isStreaming: true })
+    s.board('Login', { x: 4000, width: 390, height: 844 })
+    s.board('Home', { x: 4450, width: 390, height: 844 })
+    $streamingMessage.set(null)
+    await startRun()
+    expect(sent(T.MOVE_UNIT)).toEqual([])
+    expect(state()).toMatchObject({ state: 'planned', approvedId: null })
+  })
+
   it('D-5.3-5: a missing home board is created on its page before the first unit', async () => {
     const s = scene()
     s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', JSON.stringify({ v: 1, home: 'default' }))

@@ -91,15 +91,48 @@ describe('SRS-34 AC-21 the write of a plan', () => {
 
   it('SRS-34 AC-21: a locked, hidden, component, token or library-styled shape: nothing is written, and it is named', async () => {
     const free = shape()
-    const cases = [{ blocked: true }, { hidden: true }, { componentId: 'c' }, { tokens: { fill: 'a' } }, { typographyRefId: 'ty', fontSize: '14' }, { fills: [{ fillColor: '#FF0000', fillColorRefId: 'col' }] }]
+    const cases = [{ blocked: true }, { hidden: true }, { componentId: 'c' }, { tokens: { fill: 'a' } }, { fills: [{ fillColor: '#FF0000', fillColorRefId: 'col' }] }]
     for (const extra of cases) {
       const s = shape(extra)
-      const w = extra.typographyRefId ? [{ id: s.id, fontSize: '16' }, { ...box(s), fontSize: '14' }]
-        : extra.fills ? [{ id: s.id, fill: '#000000' }, { ...box(s), fill: '#ff0000' }] : moveX(s, 40)
+      const w = extra.fills ? [{ id: s.id, fill: '#000000' }, { ...box(s), fill: '#ff0000' }] : moveX(s, 40)
       const before = setters()
       expect(await write(message([moveX(free, 40), w])), JSON.stringify(extra)).toMatchObject({ status: 'refused', locked: [s.id], changed: [] })
       expect(setters()).toBe(before)
     }
+  })
+
+  it.each(['this file', 'a connected library'])('SRS-34 FR-9.3, AC-19: a text with the values of a text style of %s keeps its size and weight', async (where) => {
+    const { library } = fake.penpot
+    let style = library.local.createTypography()
+    style.fontSize = '18'
+    const t = shape({}, 'createText')
+    style.applyToText(t)
+    if (where === 'a connected library') {
+      // the style is only there: the open file has none
+      const values = Object.fromEntries(['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textTransform'].map((k) => [k, style[k]]))
+      Object.defineProperty(library, 'local', { value: { id: library.local.id, typographies: [] }, configurable: true })
+      Object.defineProperty(library, 'connected', { value: [{ id: 'other', typographies: [values] }], configurable: true })
+    }
+    expect(t.typographyRefId).toBeUndefined()
+    const free = shape({}, 'createText')
+    const before = setters()
+    for (const key of [{ fontSize: '20' }, { fontWeight: '700' }]) {
+      const old = Object.fromEntries(Object.keys(key).map((k) => [k, t[k]]))
+      expect(await write(message([moveX(free, 40), [{ id: t.id, ...key }, { ...box(t), ...old }]]))).toMatchObject({ status: 'refused', locked: [t.id], changed: [] })
+    }
+    expect(setters()).toBe(before)
+  })
+
+  it.each(['fontStyle', 'textTransform', 'fontFamily', 'letterSpacing', 'every property'])('SRS-34 FR-9.3: a text with "mixed" for %s cannot be told apart, so it is left alone', async (name) => {
+    const style = fake.penpot.library.local.createTypography()
+    const t = shape({}, 'createText')
+    style.applyToText(t)
+    const mixed = name === 'every property' ? ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textTransform'] : [name]
+    Object.assign(fake.record(t.id), Object.fromEntries(mixed.map((k) => [k, 'mixed'])))
+    const before = setters()
+    const old = { fontSize: t.fontSize }
+    expect(await write(message([[{ id: t.id, fontSize: '20' }, { ...box(t), ...old }]]))).toMatchObject({ status: 'refused', locked: [t.id] })
+    expect(setters()).toBe(before)
   })
 
   it('SRS-34 AC-21: put back writes the old values in the same block and waits for the layout', async () => {

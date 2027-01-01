@@ -3,6 +3,7 @@
 // block formatters. The pinned version fails on any change of the registry, a threshold, a question or a block
 // format: update it on purpose, then copy the export to the website.
 import { describe, it, expect } from 'vitest';
+import { setRelocationBuilt } from '../relocationSwitch';
 import {
   buildGuardrailExport, buildGuardrailContent, exportVersion, sampleLine, lintSample, confirmedSample, opinionSample,
 } from '../guardrailExport';
@@ -13,7 +14,9 @@ import { judgementBlock } from '../guardrailExport';
 import { lintFixtures, lintFixture, confirmedRun, confirmedOpts, opinionRun } from '../guardrailExportFixtures';
 import { lintDesign } from '../../plugin/beautyLint';
 
+// the version of main, where moving components is off, whatever the switch of develop says
 const PINNED_VERSION = '1.1h8xclh';
+setRelocationBuilt(false);
 const exp = buildGuardrailExport();
 const byId = Object.fromEntries(exp.rules.map((r) => [r.id, r]));
 const samples = exp.rules.flatMap((r) => r.levels.map((l) => ({ rule: r, ...l })));
