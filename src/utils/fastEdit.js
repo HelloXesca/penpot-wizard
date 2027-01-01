@@ -77,14 +77,29 @@ export function shapeTable(tree, boardId, selectionIds = []) {
   return { rows, cut };
 }
 
-/** FR-11.3 "a colour from the design": the board's most used solid colours, then the named library colours. */
-export function colourList(tree, boardId, libraryColours) {
-  const board = indexTree(tree).get(boardId)?.node;
-  if (!board) return {};
+/**
+ * FR-11.3 "a colour from the design": those of the table, first what is in the selection's parent, then what is in that
+ * parent's siblings, then by use; then the named library colours. So a colour beside the selection can be chosen.
+ */
+export function colourList(tree, rows, libraryColours) {
+  const idx = indexTree(tree);
+  const near = new Map(); // id -> 2 in the selection's parent, 1 in a sibling of it
+  const mark = (node, rank) => {
+    near.set(node.id, Math.max(rank, near.get(node.id) ?? 0));
+    for (const c of node.children ?? []) mark(c, rank);
+  };
+  for (const row of rows.filter((r) => r.selected)) {
+    const parent = idx.get(row.id)?.parent;
+    if (!parent) continue;
+    mark(parent, 2);
+    for (const n of idx.get(parent.id).parent?.children ?? []) mark(n, 1);
+  }
   const uses = new Map();
-  for (const n of shapesOf(board, new Set())) {
-    const c = solidOf(n);
-    if (c) uses.set(c, (uses.get(c) ?? 0) + 1);
+  const rank = new Map();
+  for (const { id, colour } of rows) {
+    if (!colour) continue;
+    uses.set(colour, (uses.get(colour) ?? 0) + 1);
+    rank.set(colour, Math.max(near.get(id) ?? 0, rank.get(colour) ?? 0));
   }
   const names = new Map();
   for (const c of libraryColours ?? []) {
@@ -92,7 +107,7 @@ export function colourList(tree, boardId, libraryColours) {
     const name = safeName(c.name);
     if (hex && name && !names.has(hex)) names.set(hex, name);
   }
-  const used = [...uses].sort((a, b) => b[1] - a[1]).slice(0, MAX_DESIGN_COLOURS).map(([c]) => c);
+  const used = [...uses].sort((a, b) => rank.get(b[0]) - rank.get(a[0]) || b[1] - a[1]).slice(0, MAX_DESIGN_COLOURS).map(([c]) => c);
   const library = [...names.keys()].filter((c) => !used.includes(c)).slice(0, MAX_LIBRARY_COLOURS);
   return Object.fromEntries([...used, ...library].map((c) => [c, names.get(c) ?? null]));
 }

@@ -84,12 +84,51 @@ describe('SRS-34 AC-24 the table and the context', () => {
   })
 
   it('SRS-34 AC-24: the colours are those of the board, most used first, then the named ones of the library', () => {
-    const colours = colourList(screen(), 'home', [{ name: 'Violet', color: '#7c3aed' }, { name: 'Mint', color: '#34d399' }, { name: '', color: '#123456' }, { name: 'Gradient', color: null }])
+    const colours = colourList(screen(), shapeTable(screen(), 'home').rows, [{ name: 'Violet', color: '#7c3aed' }, { name: 'Mint', color: '#34d399' }, { name: '', color: '#123456' }, { name: 'Gradient', color: null }])
     expect(Object.entries(colours)).toEqual([['#FFFFFF', null], ['#111111', null], ['#7C3AED', 'Violet'], ['#34D399', 'Mint']])
     const questions = questionsFor(shapeTable(screen(), 'home').rows, colours)
     expect(Object.keys(questions.colour.criteria)).toEqual(['#FFFFFF', '#111111', '#7C3AED', '#34D399', 'none'])
     expect(Object.keys(questions)).toHaveLength(Object.keys(EDIT_QUESTIONS).length)
     expect(questionsFor(shapeTable(screen(), 'home').rows, {})).not.toHaveProperty('colour')
+  })
+})
+
+describe('SRS-34 AC-24 the colours a message can name', () => {
+  const swatch = (id, y, colour) => rect(id, 10, y, 20, 20, { fills: [solid(colour)] })
+  const hex = (i) => `#0000${(i + 16).toString(16)}`
+  // 30 colours used twice each, and one used once on a swatch beside the selection
+  const many = () => page([board('b', 0, 0, 400, 2000, [
+    board('list', 0, 0, 40, 1600, Array.from({ length: 60 }, (_, i) => swatch(`r${i}`, i * 25, hex(i % 30))), { name: 'List', fills: [] }),
+    board('panel', 100, 0, 200, 400, [
+      board('legend', 100, 0, 100, 100, [swatch('dot', 0, '#f2b96d'), text('label', 120, 0, 60, 20, { fills: [] })], { name: 'Legend', fills: [solid('#222222')] }),
+      board('other', 100, 200, 100, 100, [swatch('mine', 200, '#333333')], { name: 'Other', fills: [solid('#444444')] }),
+    ], { name: 'Panel', fills: [] }),
+  ], { name: 'B' })])
+  const list = (selected) => Object.keys(colourList(many(), shapeTable(many(), 'b', selected).rows, [{ name: 'Mint', color: '#34d399' }]))
+
+  it('SRS-34 AC-24: a colour used once on a swatch beside the selection is offered', () => {
+    expect(list(['label']).slice(0, 4)).toEqual(['#222222', '#F2B96D', '#444444', '#333333'])
+  })
+
+  it('SRS-34 AC-24: then the most used, 24 of the design at most, then the library, in a stable order', () => {
+    const colours = list(['label'])
+    expect(colours).toHaveLength(25)
+    expect(colours.slice(4, 24)).toEqual(Array.from({ length: 20 }, (_, i) => hex(i).toUpperCase()))
+    expect(colours.at(-1)).toBe('#34D399')
+    expect(list(['label'])).toEqual(colours)
+    expect(list([])[0]).toBe(hex(0).toUpperCase())
+  })
+
+  it('SRS-34 AC-24: the answers of the spike: the colour is sure, the shape is not, so the agent gets both sentences', () => {
+    // Luna's first answers with the colours offered (spike 6.20), the request itself is not repeated here
+    const answer = (shape, sure, colour) => ({
+      operation: choice('colour'), shape: choice(shape, sure), colour: choice(colour), alike: noul(0), several: noul(0), words: noul(0), deletes: noul(0),
+    })
+    for (const [shape, sure, colour] of [['63', 0.7, '#F2B96D'], ['86', 0.49, '#8A70FF']]) {
+      const rows = [{ n: Number(shape), id: 'x', selected: true }]
+      expect(decisionOf(answer(shape, sure, colour), rows, EDIT_LIMITS.luna)).toEqual({ take: false, why: 'shape' })
+      expect(decisionOf(answer(shape, 0.75, colour), rows, EDIT_LIMITS.luna)).toMatchObject({ take: true, colour })
+    }
   })
 })
 

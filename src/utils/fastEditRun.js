@@ -67,7 +67,7 @@ async function readBoard(send, selection) {
   const { rows } = shapeTable(page.tree, boardId, ids);
   // every selected shape must be in the table
   if (rows.filter((r) => r.selected).length !== ids.length) return null;
-  return { rows, colours: colourList(page.tree, boardId, page.libraryColours) };
+  return { rows, colours: colourList(page.tree, rows, page.libraryColours) };
 }
 
 function carryOut(decision, { send, signal }) {
