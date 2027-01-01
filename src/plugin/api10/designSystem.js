@@ -3,6 +3,7 @@
 import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { capList, fail, findShapeAnywhere, normalizeHex, ok, pageById, pp } from './common';
 import { runComposite } from './composite';
+import { inSlices, tokenKeeper } from './recolourSteps';
 import { mergePalette, proposeColorNames } from './colorMath';
 import {
   colorProblems,
@@ -213,9 +214,10 @@ function rawStroke(old, hex) {
 
 /**
  * Rewrites the fills and strokes named by shapesColors entries (property, index), shape by shape,
- * and reads them back. Returns { changedShapeIds, skipped }. Throws when Penpot did not apply it.
+ * and reads them back. Returns { changedShapeIds, skipped, left }. Throws when Penpot did not apply it. `next` is
+ * asked before each shape (false: stop, `left` counts the rest), `wrote` is told what was written.
  */
-function rewriteEntries(entries, { fill, stroke, check }) {
+async function rewriteEntries(entries, { fill, stroke, check }, { next, wrote } = {}) {
   const page = pp().currentPage;
   const byShape = new Map();
   for (const e of entries) for (const i of e.shapesInfo) {
@@ -224,7 +226,10 @@ function rewriteEntries(entries, { fill, stroke, check }) {
   }
   const skipped = [];
   const changed = [];
+  let left = byShape.size;
   for (const [shapeId, infos] of byShape) {
+    if (next && !(await next())) break;
+    left -= 1;
     const shape = page.getShapeById(shapeId);
     if (!shape) {
       skipped.push({ shapeId, reason: 'not on the open page' });
@@ -234,6 +239,7 @@ function rewriteEntries(entries, { fill, stroke, check }) {
     const strokes = Array.from(shape.strokes ?? []).map((s) => ({ ...s }));
     let touchedFills = false;
     let touchedStrokes = false;
+    const tokens = wrote ? { ...(shape.tokens ?? {}) } : null;
     for (const i of infos) {
       if (i.property === 'fill' && fills && fills[i.index]) {
         fills[i.index] = fill(fills[i.index]);
@@ -254,9 +260,10 @@ function rewriteEntries(entries, { fill, stroke, check }) {
         if (item !== undefined && !check(item, i.property)) throw new Error(`Penpot did not apply the colour change to "${shape.name}"`);
       }
       changed.push(shapeId);
+      wrote?.(after, tokens, { fills: touchedFills, strokes: touchedStrokes });
     }
   }
-  return { changedShapeIds: changed, skipped };
+  return { changedShapeIds: changed, skipped, left };
 }
 
 const linkCheck = (libColor) => (item, prop) => (prop === 'fill' ? item.fillColorRefId : item.strokeColorRefId) === libColor.id;
@@ -332,7 +339,6 @@ function textRuns(shape) {
 }
 
 const COLOUR_KEYS = ['fillColor', 'strokeColor', 'fillColorGradient', 'strokeColorGradient'];
-const COLOUR_TOKENS = ['fill', 'strokeColor'];
 
 /**
  * The names of the values that the paint had and that are not as they were (image, width of a side ...).
@@ -348,14 +354,15 @@ const inGradient = (a, b) => gradients(a) !== gradients(b);
 
 /**
  * Null when the shape does not hold the raw colour `from`; with `to`, writes it there. Else { gradient: it is in a
- * gradient stop, lost(fresh shape): the names of other values of the written fills and strokes, and of tokens, that
- * are gone }.
+ * gradient stop, wrote: { fills, strokes }, tokens: those the shape had, lost(fresh shape): the names of other
+ * values of the written fills and strokes that are gone }.
  * The stretches of a text with several fills are read only with `stretches`: they are read one character at a time.
  */
 function recolourShape(shape, from, to, stretches) {
   let found = false;
   let gradient = false;
   const written = [];
+  const wrote = {};
   const tokens = to ? { ...(shape.tokens ?? {}) } : {};
   const put = (kind, items, write, reread) => {
     if (!Array.isArray(items)) return;
@@ -366,6 +373,7 @@ function recolourShape(shape, from, to, stretches) {
     gradient ||= next.some((p, i) => p !== list[i] && inGradient(p, list[i]));
     if (!to) return;
     write(next);
+    wrote[kind] = true;
     if (reread) written.push({ list, next, reread });
   };
   // a text with more than one fill says 'mixed': its stretches are read and written one by one
@@ -379,14 +387,11 @@ function recolourShape(shape, from, to, stretches) {
   put('strokes', shape.strokes, (next) => { shape.strokes = next; }, (s) => s.strokes);
   put('shadows', shape.shadows, (next) => { shape.shadows = next; });
   if (!found) return null;
-  const lost = (fresh) => [
-    ...written.flatMap(({ list, next, reread }) => {
-      const now = reread(fresh);
-      return list.flatMap((p, i) => lostValues(p, now?.[i], next[i] !== p));
-    }),
-    ...Object.entries(tokens).filter(([k, v]) => !COLOUR_TOKENS.includes(k) && fresh.tokens?.[k] !== v).map(([k]) => `${k} token`),
-  ];
-  return { gradient, lost };
+  const lost = (fresh) => written.flatMap(({ list, next, reread }) => {
+    const now = reread(fresh);
+    return list.flatMap((p, i) => lostValues(p, now?.[i], next[i] !== p));
+  });
+  return { gradient, wrote, tokens, lost };
 }
 
 // ---------- replace-color (FR-4.4) ----------
@@ -400,80 +405,127 @@ export async function handleReplaceColor(payload, ctx) {
   const r = resolveScope(scope, { write: true });
   if (r.error) return fail(r.error);
 
+  const page = pp().currentPage;
   const colors = colorsInScope(r.shapes);
   const entries = entriesMatching(colors, from);
-  const hexToHex = !!(from.hex && to.hex);
-  // hex to hex also changes gradient stops, which shapesColors lists as gradients and not by their colours
-  const holders = [];
-  // which texts with several fills are worth reading: those listed with the colour or with a gradient
-  const listed = new Set(uniqueShapeIds([...entries, ...colors.filter((e) => e.gradient)]));
-  if (hexToHex) walkShapes(r.shapes, (s) => { if (recolourShape(s, from.hex, null, listed.has(s.id))) holders.push(s.id); });
-  const shapeIds = [...new Set([...holders, ...uniqueShapeIds(entries)])];
   const fromLabel = from.hex ?? `library colour "${from.libColor.name}"`;
   const toLabel = to.hex ?? `library colour "${to.libColor.name}"`;
-  if (!shapeIds.length) return ok(`No shape in ${r.label} uses ${fromLabel}. Nothing changed.`, { changedShapeIds: [], changed: 0 });
+  const steps = inSlices(page);
+  const tokens = tokenKeeper();
+  try {
+    const hexToHex = !!(from.hex && to.hex);
+    // hex to hex also changes gradient stops, which shapesColors lists as gradients and not by their colours
+    const holders = [];
+    // which texts with several fills are worth reading: those listed with the colour or with a gradient
+    const listed = new Set(uniqueShapeIds([...entries, ...colors.filter((e) => e.gradient)]));
+    if (hexToHex) {
+      const all = [];
+      walkShapes(r.shapes, (s) => all.push(s));
+      // on another page the reading still works; the writing below stops
+      for (const s of all) {
+        await steps.next();
+        if (recolourShape(s, from.hex, null, listed.has(s.id))) holders.push(s.id);
+      }
+    }
+    const shapeIds = [...new Set([...holders, ...uniqueShapeIds(entries)])];
+    if (!shapeIds.length) return ok(`No shape in ${r.label} uses ${fromLabel}. Nothing changed.`, { changedShapeIds: [], changed: 0 });
 
-  const refused = await checkpointIfMany(ctx, shapeIds.length, 'replace-color');
-  if (refused) return refused;
+    const refused = await checkpointIfMany(ctx, shapeIds.length, 'replace-color');
+    if (refused) return refused;
 
-  let result;
-  if (hexToHex) {
-    const page = pp().currentPage;
-    result = { changedShapeIds: [], skipped: [], gradientShapes: 0 };
+    const result = { changedShapeIds: [], skipped: [], gradientShapes: 0, left: 0 };
     const notApplied = [];
     const damaged = []; // the colour changed, but something else is gone
-    for (const shapeId of shapeIds) {
-      const shape = page.getShapeById(shapeId);
-      if (!shape) {
-        result.skipped.push({ shapeId, reason: 'not on the open page' });
-        continue;
-      }
-      const done = recolourShape(shape, from.hex, to.hex, listed.has(shapeId));
-      if (!done) {
-        result.skipped.push({ shapeId, name: shape.name, reason: 'this colour property cannot be changed by the tool' });
-        continue;
-      }
-      const fresh = page.getShapeById(shapeId);
-      if (from.hex !== to.hex && recolourShape(fresh, from.hex, null, listed.has(shapeId))) {
-        notApplied.push(shapeId);
-        continue;
-      }
-      const lost = done.lost(fresh);
+    const waiting = []; // shapes whose tokens are on the way back
+    const judge = (shapeId, lost, gradient) => {
       if (lost.length) damaged.push({ shapeId, lost: [...new Set(lost)] });
       else {
         result.changedShapeIds.push(shapeId);
-        if (done.gradient) result.gradientShapes += 1;
+        if (gradient) result.gradientShapes += 1;
+      }
+    };
+    if (hexToHex) {
+      for (const [i, shapeId] of shapeIds.entries()) {
+        if (!(await steps.next())) {
+          result.left = shapeIds.length - i;
+          break;
+        }
+        const shape = page.getShapeById(shapeId);
+        if (!shape) {
+          result.skipped.push({ shapeId, reason: 'not on the open page' });
+          continue;
+        }
+        const done = recolourShape(shape, from.hex, to.hex, listed.has(shapeId));
+        if (!done) {
+          result.skipped.push({ shapeId, name: shape.name, reason: 'this colour property cannot be changed by the tool' });
+          continue;
+        }
+        const fresh = page.getShapeById(shapeId);
+        if (from.hex !== to.hex && recolourShape(fresh, from.hex, null, listed.has(shapeId))) notApplied.push(shapeId);
+        else if (tokens.keep(fresh, done.tokens, done.wrote)) waiting.push({ shapeId, done });
+        else judge(shapeId, done.lost(fresh), done.gradient);
+      }
+    } else {
+      // replaceColor to a library colour does nothing (S-6): link each fill or stroke instead
+      const ops = to.libColor
+        ? { fill: (f) => linkFill(f, to.libColor), stroke: (s) => linkStroke(s, to.libColor), check: linkCheck(to.libColor) }
+        : { fill: (f) => rawFill(f, to.hex), stroke: (s) => rawStroke(s, to.hex), check: rawCheck(to.hex) };
+      const done = await rewriteEntries(entries, ops, {
+        next: () => steps.next(),
+        wrote: (shape, before, wrote) => {
+          if (tokens.keep(shape, before, wrote)) waiting.push({ shapeId: shape.id });
+          else judge(shape.id, [], false);
+        },
+      });
+      result.skipped = done.skipped;
+      result.left = done.left;
+    }
+    if (waiting.length) {
+      await tokens.settle();
+      for (const { shapeId, done } of waiting) {
+        await steps.next(); // reading only
+        judge(shapeId, [...(done?.lost(page.getShapeById(shapeId)) ?? []), ...tokens.missing(shapeId)], done?.gradient);
       }
     }
-    if (notApplied.length || damaged.length) {
-      const changed = result.changedShapeIds.length;
+
+    const changed = result.changedShapeIds.length;
+    const unlinked = tokens.sentences();
+    const extra = unlinked.length ? { unlinkedTokens: tokens.unlinked } : {};
+    if (notApplied.length || damaged.length || result.left) {
       const names = [...new Set(damaged.flatMap((d) => d.lost))].join(', ');
       return fail([
-        notApplied.length && `Penpot did not apply replacing ${from.hex} on ${notApplied.length} shape(s).`,
+        result.left && `The user opened another page, so replace-color stopped: ${result.left} shape(s) were not changed. Open page "${page.name}" and call it again.`,
+        notApplied.length && `Penpot did not apply replacing ${fromLabel} on ${notApplied.length} shape(s).`,
         damaged.length && `The colour changed on ${damaged.length} shape(s), but another value was lost (${names}). Undo, or set it again.`,
-        changed && `${changed} other shape(s) were changed.`,
+        changed && `${changed} ${result.left ? '' : 'other '}shape(s) were changed.`,
+        ...unlinked,
       ].filter(Boolean).join(' '), {
         readBack: true,
         changed,
         changedShapeIds: result.changedShapeIds.slice(0, 200),
         shapeIds: [...notApplied, ...damaged.map((d) => d.shapeId)].slice(0, 200),
         ...(damaged.length ? { damaged: damaged.slice(0, 200) } : {}),
+        ...(result.left ? { notChanged: result.left } : {}),
+        ...extra,
         skipped: result.skipped,
       });
     }
-  } else if (to.libColor) {
-    // replaceColor to a library colour does nothing (S-6): link each fill or stroke instead
-    result = rewriteEntries(entries, { fill: (f) => linkFill(f, to.libColor), stroke: (s) => linkStroke(s, to.libColor), check: linkCheck(to.libColor) });
-  } else {
-    result = rewriteEntries(entries, { fill: (f) => rawFill(f, to.hex), stroke: (s) => rawStroke(s, to.hex), check: rawCheck(to.hex) });
+    const gradients = result.gradientShapes;
+    return ok([
+      `Replaced ${fromLabel} with ${toLabel} on ${changed} shape(s) in ${r.label}.`,
+      gradients && `${gradients} of them in a gradient.`,
+      result.skipped.length && `${result.skipped.length} skipped.`,
+      ...unlinked,
+    ].filter(Boolean).join(' '), {
+      changed,
+      changedShapeIds: result.changedShapeIds.slice(0, 200),
+      ...(gradients ? { gradientShapes: gradients } : {}),
+      ...extra,
+      ...(result.skipped.length ? { skipped: result.skipped } : {}),
+    });
+  } finally {
+    steps.end();
   }
-  const gradients = result.gradientShapes;
-  return ok(`Replaced ${fromLabel} with ${toLabel} on ${result.changedShapeIds.length} shape(s) in ${r.label}.${gradients ? ` ${gradients} of them in a gradient.` : ''}${result.skipped.length ? ` ${result.skipped.length} skipped.` : ''}`, {
-    changed: result.changedShapeIds.length,
-    changedShapeIds: result.changedShapeIds.slice(0, 200),
-    ...(gradients ? { gradientShapes: gradients } : {}),
-    ...(result.skipped.length ? { skipped: result.skipped } : {}),
-  });
 }
 
 // ---------- promote-to-library (FR-4.3) ----------
@@ -523,7 +575,7 @@ export async function handlePromoteToLibrary(payload, ctx) {
         if (status === 'created') ledger.add({ kind: 'library colour', id: color.id, name: p.spec.name });
         let linked = { changedShapeIds: [], skipped: [] };
         if (link && p.entries.length) {
-          linked = rewriteEntries(p.entries, { fill: (f) => linkFill(f, color), stroke: (s) => linkStroke(s, color), check: linkCheck(color) });
+          linked = await rewriteEntries(p.entries, { fill: (f) => linkFill(f, color), stroke: (s) => linkStroke(s, color), check: linkCheck(color) });
         }
         outColors.push({ ...colorSummary(color), status, linkedShapes: linked.changedShapeIds.length, ...(linked.skipped.length ? { skipped: linked.skipped } : {}) });
       }
