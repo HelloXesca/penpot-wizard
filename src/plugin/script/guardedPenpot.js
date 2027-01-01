@@ -87,7 +87,6 @@
 // - Plain data objects (fills, strokes) are wrapped too, so they cannot be
 //   identity-compared and `Object.isFrozen` reports false on the wrapper.
 
-import { insideOf, foreignIn } from '../api10/ownShapes';
 import { hostError, hostErrorInfo } from './hostErrors';
 
 export const PERMISSION_ERROR_CODE = 'PW_PERMISSION_DENIED';
@@ -172,6 +171,7 @@ export function createLedger() {
     inner: () => [...inner].filter((id) => !seen.has(id)),
     hold: (id) => held.add(id),
     held,
+    wrappers: new Set(), // mask and flatten results, named when a rollback leaves them
     own: () => new Set([...list, ...inner].filter((id) => !held.has(id))),
     ids: () => list.slice(),
     get ops() {
@@ -265,6 +265,8 @@ const isPlainObject = (v) => {
 
 export function createGuardedPenpot(realPenpot, opts = {}) {
   const { guard, ledger, runToken } = opts;
+  // from the runner, to keep this module free of imports; without them a flatten counts as not the script's
+  const { insideOf = () => [], foreignIn = () => false } = opts.helpers || {};
   if (!guard || typeof guard.checkNow !== 'function') throw new TypeError('createGuardedPenpot: guard is required');
   if (!ledger || typeof ledger.add !== 'function') throw new TypeError('createGuardedPenpot: ledger is required');
   const limits = { ...DEFAULT_PENPOT_LIMITS, ...(opts.limits || {}) };

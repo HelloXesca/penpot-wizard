@@ -774,7 +774,7 @@ export function createQuickjsEngine(deps = {}) {
     let ungrouped;
     if (begun || rollback) {
       const payload = { runId };
-      if (rollback && created.length) payload.deleteShapeIds = created;
+      if (rollback) payload.deleteShapeIds = created; // also when empty: the plugin names what it leaves
       const e = await sendQuiet(ClientQueryType.SCRIPT_END, payload);
       if (e.ok) {
         const p = e.res.payload;

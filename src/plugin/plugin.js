@@ -205,7 +205,7 @@ penpot.ui.onMessage(async (message) => {
       responseMessage = { success: true, message: 'Undo session ended', payload: endSession(payload || {}) };
     } else {
       responseMessage = await dispatchClientQuery(type, payload);
-      noteMade(type, responseMessage?.payload); // SRS-3 FR-5.4, for an open script session
+      noteMade(type, payload, responseMessage?.payload); // SRS-3 FR-5.4, for an open script session
     }
   };
 
