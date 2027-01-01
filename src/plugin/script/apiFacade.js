@@ -49,7 +49,10 @@ export function createApiFacade({ tools, ledger, guard, penpot, dropEmpty = fals
         for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
         const type = tool.id.toUpperCase().replace(/-/g, '_');
         ledger.inside?.(madeBy(type, data, payload));
-        for (const id of wrappersOf(type, data, payload)) ledger.wrappers?.add(id);
+        for (const id of wrappersOf(type, data, payload)) {
+          ledger.wrappers?.add(id);
+          if (type === 'PLACE_COMPONENT') ledger.placed?.add(id);
+        }
         ok = true;
         return payload;
       } finally {

@@ -21,6 +21,8 @@ import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
 import { beginTurn, resetTurnState } from '@/plugin/api10/turnState'
 import { buildScreens } from '../buildScreensTool'
 import { createCodeModeTools } from '../codeModeTools'
+import { scriptableTools } from '../scriptableTools'
+import { configureScriptRunner } from '@/plugin/script/scriptRunner'
 import { createLimiter } from '@/utils/screenBuild'
 import { resetTurnBudget } from '@/stores/turnBudget'
 import { startStreaming, addToolCall, getToolCallById, resetUserStop } from '@/stores/streamingMessageStore'
@@ -91,7 +93,7 @@ describe('SRS-34 FR-8.13, AC-31: a failed script of a screen', () => {
     board = penpot.createBoard()
     board.name = 'Screen 1'
   })
-  const run = (code, more = {}, screen = true) => runScriptTool.function(
+  const run = (code, more = {}, screen = true, tool = runScriptTool) => tool.function(
     { code: code.replaceAll('BOARD', JSON.stringify(board.id)), ...more },
     { toolCallId: 's', ...(screen && { experimental_context: { screenPage: { id: penpot.currentPage.id, refused: () => 'x' } } }) },
   )
@@ -105,7 +107,7 @@ describe('SRS-34 FR-8.13, AC-31: a failed script of a screen', () => {
     expect(ids(root())).toEqual([board.id])
     expect(board.children).toHaveLength(1)
     expect(reply.createdShapeIds).toEqual(ids(Array.from(board.children)))
-    expect(reply.error.hint).toMatch(/Removed what this script left loose on the page: \S+\. The rest of what it made is still there/)
+    expect(reply.error.hint).toMatch(/Removed 1 shape\(s\) this script left loose on the page \(ids: [^,)]+\)\. The rest of what it made is still there/)
     expect(reply.error.hint).not.toContain(board.children[0].id)
     expect(reply.undo.rolledBack).toBe(false)
   })
@@ -133,6 +135,36 @@ describe('SRS-34 FR-8.13, AC-31: a failed script of a screen', () => {
     expect(ids(root())).toEqual(expect.arrayContaining([board.id, mine.id, ...reply.createdShapeIds]))
     expect(reply.createdShapeIds).toHaveLength(1)
     expect(reply.error.hint).not.toContain('Removed')
+  })
+
+  it('a loose main component stays, and so does a loose board that holds one', async () => {
+    const make = 'const main = penpot.createRectangle(); penpot.library.local.createComponent([main])'
+    const alone = await run(`${make}${fail}`)
+    expect(alone.createdShapeIds).toHaveLength(1)
+    const held = await run(`const card = penpot.createBoard(); const m = penpot.createRectangle(); card.appendChild(m); penpot.library.local.createComponent([m])${fail}`)
+    expect(ids(root())).toHaveLength(3)
+    for (const reply of [alone, held]) expect(reply.error.hint).not.toContain('Removed')
+  })
+
+  it('a copy that place-component left loose goes; the one in the board and its main stay', async () => {
+    const main = penpot.createRectangle()
+    const { id: componentId } = penpot.library.local.createComponent([main])
+    const before = ids(root())
+    // the default runner of this file has no single tools, as before plugin.js configures it
+    configureScriptRunner({ tools: scriptableTools, caps: { evaluator: 'function' } })
+    const [withPlace] = createCodeModeTools({ codeMode: { apiToolIds: ['place-component'] } })
+    const reply = await run(`await api.placeComponent({ componentId: ${JSON.stringify(componentId)}, parentId: BOARD })
+await api.placeComponent({ componentId: ${JSON.stringify(componentId)} })${fail}`, {}, true, withPlace)
+    expect(ids(root())).toEqual(before)
+    expect(board.children).toHaveLength(1)
+    expect(reply.createdShapeIds[0]).toBe(board.children[0].id) // then what is inside that copy
+    expect(reply.error.hint).toMatch(/Removed 1 shape/)
+  })
+
+  it('the hint counts what was removed and names ten', async () => {
+    const reply = await run(`for (let i = 0; i < 12; i += 1) penpot.createRectangle()${fail}`)
+    expect(reply.error.hint).toContain('Removed 12 shape(s)')
+    expect(reply.error.hint.match(/first ten ids: ([^)]*)\)/)[1].split(', ')).toHaveLength(10)
   })
 
   it('is one undo step with what the script made', async () => {

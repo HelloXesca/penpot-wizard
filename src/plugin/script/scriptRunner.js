@@ -681,7 +681,8 @@ export function createScriptRunner(deps = {}) {
         // SRS-34 FR-8.13: a failed script of one screen leaves nothing loose on the page. Inside the undo block, so
         // that it stays one step. 'rollback' deletes more, below.
         if (failed && p.pageId && onError !== 'rollback') {
-          cleared = removeLoose(penpot, ledger.own(), ledger.held, ledger.ids(), (text) => logs.note('pw', text));
+          const made = [...ledger.ids(), ...ledger.placed];
+          cleared = removeLoose(penpot, ledger.own(), ledger.held, made, (text) => logs.note('pw', text));
         }
         if (undoBegun) {
           leaveOuterUndo();
@@ -762,7 +763,7 @@ export function createScriptRunner(deps = {}) {
       }
       if (rolledBack) outcome.undo.rollbackFailures = rollbackFailures;
       if (ledger.openedPage) outcome.openedPage = ledger.openedPage;
-      if (cleared.loose.length) outcome.looseRemoved = cleared.loose.slice(0, MAX_REPORTED_IDS);
+      if (cleared.loose.length) outcome.looseRemoved = cleared.loose;
       if (ungrouped.length) outcome.undo.ungrouped = ungrouped;
       if (failed) outcome.error = describeError(error, lineOffset);
       else {
