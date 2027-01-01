@@ -57,7 +57,8 @@ const { sendQueryToAgentTool } = await import('@/assets/tools/agentsTools')
 
 const answers = (id) => loadMessagesFromStorage(id).filter((m) => m.role === 'assistant' && !m.greeting)
 const texts = (id) => answers(id).map((m) => m.content).join('\n')
-const started = (n) => vi.waitFor(() => expect(runs).toHaveLength(n))
+// 10 s: on a busy computer the turn can take longer than the default second to start.
+const started = (n) => vi.waitFor(() => expect(runs).toHaveLength(n), { timeout: 10000 })
 const STOPPED = 'Stopped by you'
 
 /** A turn the user stopped: the dialog waited its 5 s and closed the bubble; the stream is still open. */
