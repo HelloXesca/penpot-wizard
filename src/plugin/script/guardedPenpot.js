@@ -89,7 +89,7 @@
 
 import { insideOf, foreignIn } from '../api10/ownShapes';
 import { hostError, hostErrorInfo } from './hostErrors';
-import { holds, kindOf, originalsIn, refusal, isOwn, watchMade } from './protected';
+import { holds, kindOf, originalsIn, refusal, isOwn, rawCall } from './protected';
 
 export const PERMISSION_ERROR_CODE = 'PW_PERMISSION_DENIED';
 export const LIMIT_ERROR_CODE = 'PW_LIMIT_EXCEEDED';
@@ -411,12 +411,11 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
         }
         // SRS-39 FR-1.2: applyTypography of a connected library's style saves a wrong link; the style's own call does not
         const style = key === 'applyTypography' && realArgs[0];
-        const made = /^(createComponent|addSet|addTheme|addToken|duplicate)$/.test(key)
-          ? watchMade(key === 'createComponent' ? [].concat(realArgs[0] ?? []) : []) : null;
+        const made = self ? rawCall(key, self, realArgs) : null;
         result = natural(() => (style
           ? style['resize' in self ? 'applyToText' : 'applyToTextRange'](self)
           : Reflect.apply(fn, self, realArgs)));
-        made?.();
+        made?.(result);
       } catch (err) {
         if (done) done(false);
         throw err;

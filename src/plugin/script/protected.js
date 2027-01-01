@@ -11,55 +11,48 @@ let own = new Set();
 
 export const isOwn = (id) => own.has(id);
 export const resetOwn = () => { own = new Set(); };
+export const addOwn = (ids) => { for (const id of ids ?? []) if (id) own.add(id); };
+/** A token made again is the run's own when the one it replaces was. */
+export const keepOwn = (before, made) => { if (own.has(before)) addOwn([made?.id]); };
 
 const localTokens = () => globalThis.penpot?.library?.local?.tokens;
 
-// [id, what else names it, or null] of everything in the library that a run can make
-function libraryItems() {
-  const items = Array.from(globalThis.penpot?.library?.local?.components ?? [], (c) => [c.id, null]);
-  for (const s of Array.from(localTokens()?.sets ?? [])) {
-    items.push([s.id, `set ${s.name}`]);
-    for (const t of Array.from(s.tokens ?? [])) items.push([t.id, `token ${s.id} ${t.name}`]);
-  }
-  for (const h of Array.from(localTokens()?.themes ?? [])) items.push([h.id, `theme ${h.group} ${h.name}`]);
-  return items;
-}
+/** Do these layers hold an original of the user? A component made from them is not the run's own. */
+export const holdsUsers = (layers) => layers.some((s) => {
+  const found = s && originalsIn(s);
+  return !!found && (found.over || found.list.some((c) => !own.has(c.id)));
+});
 
 /**
- * Call before something that may make things; the function it gives back, called after, adds what is new to the
- * run's own. Not new: a name that stood for something of the user's. A component made from `layers` that are or
- * hold an original of the user's is not own either: removing its layer would cost that original.
+ * A raw call that makes library items: call this before it, and what it gives back after it, with the result.
+ * Own is only what that result names, and nothing under a name that was there.
  */
-export function watchMade(layers = []) {
-  try {
-    const taken = layers.some((s) => {
-      const found = s && originalsIn(s);
-      return !!found && (found.over || found.list.some((c) => !own.has(c.id)));
-    });
-    const before = libraryItems();
-    const ids = new Set(before.map(([id]) => id));
-    const keys = new Map(before.filter(([, key]) => key).map(([id, key]) => [key, id]));
-    return () => {
-      try {
-        for (const [id, key] of libraryItems()) {
-          if (ids.has(id) || (key ? keys.has(key) && !own.has(keys.get(key)) : taken)) continue;
-          own.add(id);
-        }
-      } catch {
-        // what cannot be read is not own
-      }
-    };
-  } catch {
-    return () => {};
+export function rawCall(key, self, args) {
+  const named = (list, is) => Array.from(list ?? []).some(is);
+  if (key === 'createComponent') {
+    const taken = holdsUsers([].concat(args[0] ?? []));
+    return (made) => { if (!taken) addOwn([made?.id]); };
   }
+  if (key === 'addVariant') {
+    // gives nothing back: what the set has more, right after the call
+    const list = () => Array.from((self.variantComponents ? self : self.variants).variantComponents(), (c) => c.id);
+    const before = list();
+    return () => addOwn(list().filter((id) => !before.includes(id)));
+  }
+  const arg = args[0];
+  if (key === 'addSet' && named(localTokens()?.sets, (s) => s.name === (arg?.name ?? arg))) return null;
+  if (key === 'addToken' && named(self.tokens, (t) => t.name === (arg?.name ?? args[1]))) return null;
+  if (key === 'addTheme' && named(localTokens()?.themes, (h) => h.name === (arg?.name ?? args[1]) && h.group === (arg?.group ?? arg))) return null;
+  if (!/^(addSet|addTheme|addToken|duplicate)$/.test(key)) return null;
+  return (made) => addOwn([made?.id, ...Array.from(made?.tokens ?? [], (t) => t.id)]);
 }
 
 /** The components whose original is `shape` or lies under it. Past LIMIT layers it counts as holding one (D-26-2). */
-export function originalsIn(shape) {
+export function originalsIn(shape, limit = LIMIT) {
   const list = [];
   const todo = [shape];
   let n = 0;
-  while (todo.length && n < LIMIT) {
+  while (todo.length && n < limit) {
     const s = todo.pop();
     n += 1;
     if (s.isComponentHead?.()) {

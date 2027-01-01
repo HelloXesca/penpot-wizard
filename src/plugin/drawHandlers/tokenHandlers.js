@@ -1,3 +1,5 @@
+import { asMade } from '../api10/ownShapes';
+import { keepOwn } from '../script/protected';
 import { TOKEN_TYPES } from '../../types/tokensTypes';
 import { fail } from '../api10/common';
 
@@ -172,6 +174,7 @@ export function handleCreateTokensSet(payload) {
     const locked = tokensNotEditable();
     if (locked) return refuse(locked);
 
+    const nameTaken = Array.from(tokens.sets ?? []).some((s) => s.name === setName);
     // Inactive sets do not affect shapes or references, so new sets are active unless activate === false.
     const setProxy = addSetCompat(tokens, setName, payload?.activate !== false);
     const tokenErrors = [];
@@ -200,11 +203,12 @@ export function handleCreateTokensSet(payload) {
     const kept = tokens.getSetById?.(setProxy.id) ?? setProxy;
     const keptList = kept?.tokens;
     const keptCount = keptList ? Array.from(keptList).length : tokensCreated; // no list: cannot read back
+    const made = asMade(nameTaken ? [] : [setProxy.id, ...Array.from(keptList ?? [], (t) => t.id)]); // SRS-38
     if (keptCount < tokensCreated) {
       return {
         success: false,
         message: `Penpot did not apply ${tokensCreated - keptCount} of the ${tokensCreated} tokens in set "${setName}".`,
-        payload: { error: 'read-back mismatch', readBack: true, setId: setProxy.id, tokensKept: keptCount },
+        payload: { error: 'read-back mismatch', readBack: true, setId: setProxy.id, tokensKept: keptCount, ...made },
       };
     }
 
@@ -220,6 +224,7 @@ export function handleCreateTokensSet(payload) {
         setName,
         tokensCreated,
         ...(tokenErrors.length > 0 && { tokenErrors }),
+        ...made,
       },
     };
   } catch (error) {
@@ -497,6 +502,7 @@ export function handleModifyTokensSet(payload) {
 
     const getTokens = () => Array.from(targetSet.tokens);
     const results = { modified: [], removed: [], created: [], errors: [] };
+    const made = []; // SRS-38: ids of the tokens that are new under a name that was not there
 
     for (const tokenName of tokensToRemove) {
       const tokens = getTokens();
@@ -524,7 +530,10 @@ export function handleModifyTokensSet(payload) {
           continue;
         }
         try {
-          setDescription(addTokenCompat(targetSet, type, newName || name, value), description);
+          const nameTaken = tokens.some((t) => t.name === (newName || name));
+          const token = addTokenCompat(targetSet, type, newName || name, value);
+          if (!nameTaken) made.push(token?.id);
+          setDescription(token, description);
           results.created.push(newName || name);
         } catch (err) {
           results.errors.push({ tokenName: name, action: 'create', reason: err?.message || String(err) });
@@ -542,17 +551,21 @@ export function handleModifyTokensSet(payload) {
         const taken = finalName !== existing.name && tokens.some((t) => t.name === finalName);
         let old;
         try {
-          const kept = { type: existing.type, name: existing.name, value: existing.value, description: existing.description || undefined };
+          const kept = { id: existing.id, type: existing.type, name: existing.name, value: existing.value, description: existing.description || undefined };
           existing.remove();
           old = kept;
-          setDescription(addTokenCompat(targetSet, finalType, finalName, finalValue), finalDescription);
+          const token = addTokenCompat(targetSet, finalType, finalName, finalValue);
+          keepOwn(kept.id, token);
+          setDescription(token, finalDescription);
           results.modified.push(finalName);
         } catch (err) {
           let reason = err?.message || String(err);
           // SRS-38 FR-3.5: a value that cannot be set must not cost the token
           if (old && (taken || !getTokens().some((t) => t.name === finalName))) {
             try {
-              setDescription(addTokenCompat(targetSet, old.type, old.name, old.value), old.description);
+              const token = addTokenCompat(targetSet, old.type, old.name, old.value);
+              keepOwn(old.id, token);
+              setDescription(token, old.description);
               reason += '. The token keeps its old value';
             } catch {
               reason += '. The token is gone; undo brings it back';
@@ -587,6 +600,7 @@ export function handleModifyTokensSet(payload) {
         setId,
         setName: targetSet.name,
         ...results,
+        ...asMade(made.filter(Boolean)),
       },
     };
   } catch (error) {

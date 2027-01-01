@@ -1,5 +1,6 @@
 // SRS-10 FR-5.4 to FR-5.7: token themes, set duplication, tokens source.
 // Quint: G_THEME_EXCLUSIVE, inv_oneThemePerGroup, inv_activeThemesExist.
+import { asMade } from './ownShapes';
 import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { connectedLibraries, fail, notApplied, ok, pp } from './common';
 import { tokensNotEditable } from '../drawHandlers/tokenHandlers';
@@ -78,7 +79,7 @@ export function handleCreateTokenTheme(payload) {
     const m = groupMismatch(c, after);
     if (m) return notApplied(m, { theme: out });
   }
-  return ok(`Theme "${name}" created${activate ? ' and activated' : ''}.${off.length ? ` Turned off: ${off.join(', ')}.` : ''}`, { theme: out, deactivated: off });
+  return ok(`Theme "${name}" created${activate ? ' and activated' : ''}.${off.length ? ` Turned off: ${off.join(', ')}.` : ''}`, { theme: out, deactivated: off, ...asMade([theme.id]) });
 }
 
 export function handleModifyTokenTheme(payload) {
@@ -155,6 +156,7 @@ export function handleDuplicateTokensSet(payload) {
     setId: after.id,
     name: after.name,
     tokens: Array.from(after.tokens ?? []).length,
+    ...asMade([after.id, ...Array.from(after.tokens ?? [], (x) => x.id)]),
   });
 }
 

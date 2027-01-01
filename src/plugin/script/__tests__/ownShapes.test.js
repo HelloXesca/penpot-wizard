@@ -233,7 +233,7 @@ describe('the QuickJS engine path (SCRIPT_BEGIN / SCRIPT_END)', () => {
     source.appendChild(fake.penpot.createRectangle())
     const copy = async () => {
       const res = await dispatchClientQuery('CLONE_SHAPE', { shapeId: source.id })
-      noteMade('CLONE_SHAPE', res.payload)
+      noteMade({ runId: 'q', type: 'CLONE_SHAPE', payload: res.payload })
       return res.payload.shape.id
     }
     const clean = await session(async () => [await copy()])

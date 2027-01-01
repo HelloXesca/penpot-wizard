@@ -15,6 +15,7 @@
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
 import { madeBy, removeOwn } from '../api10/ownShapes';
+import { resetOwn } from './protected';
 
 const DEFAULT_WATCHDOG_MS = 90000;
 
@@ -73,16 +74,19 @@ export function beginSession({ runId, watchdogMs } = {}) {
   const session = { blockId, timer: null, inner: new Set() };
   session.timer = schedule(() => {
     // orphaned block (the UI died or never sent SCRIPT_END): close it, once
-    if (sessions.get(runId) === session) closeSession(runId);
+    if (sessions.get(runId) !== session) return;
+    closeSession(runId);
+    resetOwn(); // SRS-38 FR-1.4: no SCRIPT_END will end this run
   }, ms);
   sessions.set(runId, session);
   enterOuterUndo(); // SRS-10 FR-1.3: tools called by the run do not open their own block
   return { undoGrouped: true };
 }
 
-/** What a tool call of an open session made besides the ids it returns as created. */
-export function noteMade(type, payload) {
-  for (const s of sessions.values()) for (const id of madeBy(type, payload)) s.inner.add(id);
+/** What an api.* call of this run made besides the ids it returns as created. Only the run's own calls. */
+export function noteMade({ runId, type, payload } = {}) {
+  const session = sessions.get(runId);
+  if (session) for (const id of madeBy(type, payload)) session.inner.add(id);
 }
 
 // SRS-3 FR-5.4, as in the plugin engine. Without the session (the watchdog closed it) only the

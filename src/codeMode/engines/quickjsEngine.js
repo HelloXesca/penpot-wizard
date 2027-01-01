@@ -463,6 +463,10 @@ export function createQuickjsEngine(deps = {}) {
           }
           const data = parseToolArgs(tool, name, args);
           const payload = await invokeTool(tool, name, data, notePage(ledger));
+          // what this call made, for the plugin's record of this run: no other request counts as the script's
+          if (begun && payload && ['madeIds', 'shape', 'instanceId', 'containerId', 'mainInstanceId'].some((k) => payload[k])) {
+            await sendQuiet(ClientQueryType.SCRIPT_MADE, { runId, type: tool.id.toUpperCase().replace(/-/g, '_'), payload });
+          }
           for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
           ok = true;
           const text = payload === undefined ? '' : JSON.stringify(payload);

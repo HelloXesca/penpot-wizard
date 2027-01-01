@@ -2,6 +2,8 @@
 // the ones found inside them right after the call that made them. Every other layer is the user's,
 // whenever it appeared and on whatever page. Bundled into plugin.js (SES).
 import { pp } from './common';
+import { outerUndoOpen } from './undoDepth';
+import { addOwn, isOwn, originalsIn } from '../script/protected';
 
 const MAX = 10000;
 
@@ -32,6 +34,18 @@ export function insideOf(shape) {
 /** A layer below shape that is not in own, false when that cannot be told, null when all are. */
 export const foreignIn = (shape, own) => below(shape, (id) => (own.has(id) ? null : id));
 
+// SRS-38: why a layer stays, when it is or holds the original of a component that is not the run's own
+function usersComponent(shape) {
+  try {
+    const { list, over } = originalsIn(shape, MAX);
+    if (over) return 'its layers cannot all be checked';
+    const other = list.find((c) => !isOwn(c.id));
+    return other ? 'it holds the original of the component "' + other.name + '", which the script did not make' : null;
+  } catch {
+    return 'its components cannot be checked';
+  }
+}
+
 function find(penpot, id) {
   const open = penpot.currentPage;
   for (const page of [open, ...(penpot.currentFile?.pages ?? [])]) {
@@ -45,9 +59,16 @@ function find(penpot, id) {
 // true: what is inside is new too. A variant set holds the user's components, so it is not.
 const MADE = { CLONE_SHAPE: true, IMPORT_SVG: true, PLACE_COMPONENT: true, DUPLICATE_COMPONENT: true, CREATE_VARIANT_SET: false };
 
-/** The ids to count as made, from the payload of a request of this type. Never throws. */
+/** SRS-38 FR-1.4: for the payload of a handler: the library items this call made, told to a script only. */
+export const asMade = (ids) => (outerUndoOpen() && ids.length ? { madeIds: ids } : {});
+
+/**
+ * What a script's own call made, from its payload: the layers to count as made are given back, and the library
+ * items are noted as the run's own (SRS-38). Never throws.
+ */
 export function madeBy(type, payload) {
   try {
+    addOwn(payload?.madeIds);
     const deep = MADE[type];
     const id = deep === undefined ? null : payload?.shape?.id ?? payload?.instanceId ?? payload?.containerId ?? payload?.mainInstanceId;
     if (!id) return [];
@@ -72,6 +93,8 @@ export function removeOwn(penpot, own, held, note, ungrouped) {
       return false;
     };
     if (held.has(id)) return kept('it was made from layers the script did not create');
+    const theirs = usersComponent(shape);
+    if (theirs) return kept(theirs);
     const foreign = foreignIn(shape, own);
     if (foreign === null) {
       shape.remove();
