@@ -227,7 +227,7 @@ function watchTab(now, pause) {
 /** The open page (an "E2E" one) and its layers of these ids. */
 function trialShapes(pp, shapeIds) {
   const page = pp.currentPage;
-  if (!String(page.name).startsWith('E2E')) throw new Error('open a page whose name starts with E2E');
+  if (!String(page.name).startsWith('E2E')) throw new Error('open an E2E page');
   const shapes = shapeIds.map((id) => page.getShapeById(id)).filter(Boolean);
   if (!shapes.length || shapes.length < shapeIds.length) throw new Error('layers not found');
   return shapes;
@@ -377,7 +377,7 @@ const strokeOf = (shape) => {
  */
 async function linkStroke({ count = 1, colorId }, pp, now, pause) {
   const page = pp.currentPage;
-  if (!String(page.name).startsWith('E2E')) throw new Error('open a page whose name starts with E2E');
+  if (!String(page.name).startsWith('E2E')) throw new Error('open an E2E page');
   let colour = list(pp.library.local.colors).find((c) => c.id === colorId);
   if (colorId && !colour) throw new Error('library colour not found');
   const shapes = inBlock(pp, true, () => {

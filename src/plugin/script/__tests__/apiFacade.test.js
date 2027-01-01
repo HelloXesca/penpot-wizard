@@ -118,6 +118,26 @@ describe('createApiFacade', () => {
     expect(flags.naturalChildOrdering).toBe(true)
   })
 
+  // SRS-37 U-8: the first call to end must not give the order back while another still runs
+  it('keeps the flag false while a second call is open, and restores it after both', async () => {
+    const s = stubs()
+    const flags = { naturalChildOrdering: true }
+    const seen = []
+    let endSlow
+    const slowMayEnd = new Promise((resolve) => { endSlow = resolve })
+    const tools = mkTools()
+    tools[0].function = async () => ({ success: true, message: '', payload: {} })
+    tools[3].function = async () => { await slowMayEnd; seen.push(flags.naturalChildOrdering); return { success: true, message: '', payload: {} } }
+    const api = createApiFacade({ tools, ...s, penpot: { flags } })
+    const fast = api.createRectangle({ width: 1 })
+    const slow = api.liveTool({})
+    await fast
+    endSlow()
+    await slow
+    expect(seen).toEqual([false])
+    expect(flags.naturalChildOrdering).toBe(true)
+  })
+
   it('leaves flags alone when penpot.flags lacks the flag', async () => {
     const s = stubs()
     const flags = {}
