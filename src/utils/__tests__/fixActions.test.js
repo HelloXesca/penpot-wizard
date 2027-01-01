@@ -122,7 +122,7 @@ describe('SRS-26 FR-1.7 the preview of a near colour', () => {
 
   it('AC-2: stays names what the targets have: fills, strokes or both; a text style says what is lost under a heading', () => {
     const stroke = { ...paint, property: 'stroke' }
-    const stays = (expects, over = {}) => previewOf(action('a', { lossless: false, expects }), { fixed: ['a'] }).stays
+    const stays = (expects) => previewOf(action('a', { lossless: false, expects }), { fixed: ['a'] }).stays
     expect(stays([[paint, stroke]])).toBe('The colour, its opacity, the stroke width and the other fills stay.')
     expect(stays([[stroke]])).toBe('The colour, its opacity and the stroke width stay.')
     expect(stays([[{ ...paint, color: '#d92d21' }, { ...stroke, color: '#d92d21' }]])).toBe('The opacity, the stroke width and the other fills stay.')
@@ -216,7 +216,7 @@ describe('SRS-26 FR-5.2 use-text-style texts', () => {
     expect(previewOf(a, { fixed: ['a'] })).toMatchObject({
       changes: ['Font size: 15 to 16'],
       stays: 'Content, colour, alignment and position stay.',
-      lost: 'The values above. The text may wrap differently.',
+      lost: ['The values above. The text may wrap differently.'],
       count: '1 text',
     })
     expect(resultText(a, { fixed: ['a'], skipped: [], failed: [] })).toContain('Changed 1 text.')
