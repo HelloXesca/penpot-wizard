@@ -31,6 +31,7 @@ import { fastEditSet, fastEditTrial } from './fastEditTrials.js'
 import { moveTrial, relocationTrial } from './moveTrial.js'
 import { moveDiag } from './moveDiag.js'
 import { moveTry } from './moveTry.js'
+import { anonPayload } from './anonTree.js'
 
 const KEEP = 'e2e-trial-keep'
 const now = () => performance.now()
@@ -310,6 +311,12 @@ function selectionLog(on) {
 const treeReader = (shapeId) => reader({ send: sendMessageToPlugin, shapeIds: [shapeId], rules: DEFAULT_RULE_IDS })
 const readTree = (shapeId) => treeReader(shapeId)()
 
+/** The tree the fix engine would read, without names and texts: a test tree for src/utils/__tests__/fixScreens. */
+async function treeTrial({ shapeId }) {
+  const payload = await readTree(shapeId)
+  return { shapes: indexTree(payload.tree).size, payload: anonPayload(payload) }
+}
+
 async function copyTrial({ shapeId, cap = 20 }) {
   const read = treeReader(shapeId)
   const first = await read()
@@ -494,6 +501,7 @@ const OPS = {
   'panel-marks': marksTrial,
   'panel-stopped': stopped,
   'panel-selection': ({ on }) => selectionLog(on),
+  'panel-tree': treeTrial,
   'panel-copy': copyTrial,
   'panel-fix': fixTrial,
   'panel-adjust': adjustTrial,
