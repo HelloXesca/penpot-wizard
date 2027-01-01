@@ -49,6 +49,19 @@ describe('SRS-34 AC-30: a library is used while drawing', () => {
     expect(drawerQuery({ screen: { name: 'a' }, board: {}, style: '', others: [] }).rules.join(' ')).not.toContain('replaceColor')
   })
 
+  it.each([true, false])('FR-8.12: the rules name ui.* only with drawingHelpers on (%s)', async (on) => {
+    vi.resetModules()
+    vi.doMock('../switches', async (original) => {
+      const actual = await original()
+      return { ...actual, SWITCHES: { ...actual.SWITCHES, drawingHelpers: on } }
+    })
+    const build = await import('../screenBuild')
+    const { rules } = build.drawerQuery({ screen: {}, board: {}, style: '', others: [] })
+    expect(rules.join(' ').includes('ui.*')).toBe(on)
+    vi.doUnmock('../switches')
+    vi.resetModules()
+  })
+
   it('FR-8.12: the named calls link what they create, keep a see-through fill and change no other layer', async () => {
     const fake = createFakePenpot10({ uuids: true, readable: true })
     const pp = fake.penpot
