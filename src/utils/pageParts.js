@@ -6,7 +6,7 @@ import { z } from 'zod'
 export const PAGE_READ_LIMIT = 24000
 
 const ROOT_ID = '00000000-0000-0000-0000-000000000000'
-const HINT = 'Call again with from: <next>, or with boardId to read one board. A short entry is read in full with get-shape.'
+const HINT = 'Call again with from: <next>, or with boardId to read one board. A short entry is read in full with get-shape, or api.getShape in a script (return a long text in slices).'
 const size = (x) => JSON.stringify(x).length
 const isBoard = (s) => (s?.type === 'board' || s?.type === 'frame') && s.id !== ROOT_ID
 const name80 = (name) => (typeof name === 'string' ? name.slice(0, 80) : name)
@@ -51,13 +51,17 @@ export function cutPage(result, { from = 1, boardId } = {}, limit = PAGE_READ_LI
     totalLayers += shapes?.length ?? 0
   }
   for (const item of boardId ? [] : page.colors ?? []) entries.push({ list: 'colors', item })
+  if (first > 1 && first > entries.length) {
+    const message = `Nothing to read from ${first}: there are ${entries.length} entries.`
+    return { success: true, message, payload: { name: page.name, id: page.id, totalEntries: entries.length } }
+  }
 
   const head = { ...page, shapes: [], components: [], ...(page.colors ? { colors: [] } : {}) }
   const message = result.message
   const whole = () => size({ success: true, message, payload: { ...head, truncated: true, totalLayers, next: entries.length, hint: HINT } })
   if (whole() > limit / 2) {
     for (const k of ['flows', 'rulerGuides']) {
-      if (head[k]?.length) Object.assign(head, { [k]: [], [`${k}LeftOut`]: head[k].length })
+      if (head[k]?.length) Object.assign(head, { [k]: [], [`${k}LeftOut`]: head[k].length, leftOutNote: 'Too many to list: read them in a script.' })
     }
   }
 
@@ -92,17 +96,19 @@ export function cutPage(result, { from = 1, boardId } = {}, limit = PAGE_READ_LI
 const NOTE = 'A long result comes in parts: call again with `from` set to `next`, or give `boardId` to read one board.'
 const DESCRIPTIONS = {
   'get-current-page': `Reads the open page: name, id, layers with their ids, local components, colours and flows. ${NOTE}`,
-  'get-page': `Reads any page by id, like get-current-page: layers (up to limit), local components, flows and ruler guides. Writing there needs open-page first. ${NOTE}`,
+  'get-page': `Reads any page by id, like get-current-page: layers, local components, flows and ruler guides. Writing there needs open-page first. ${NOTE}`,
 }
 
 /** The tool an agent calls; the definition that scripts use stays as it is. */
 export function pageTool(def) {
   if (!DESCRIPTIONS[def.id]) return def
+  // get-page: the plugin gives all layers (its default is 200), the parts are the only cut
+  const byNumber = def.id === 'get-page'
+  const schema = byNumber ? def.inputSchema.omit({ limit: true }) : def.inputSchema
   return {
     ...def,
     description: DESCRIPTIONS[def.id],
-    inputSchema: def.inputSchema.extend({ from: z.number().optional(), boardId: z.string().optional() }),
-    // one board is looked for among all the layers of the page, not only the first `limit`
-    function: async (input, options) => cutPage(await def.function(input?.boardId ? { ...input, limit: 1e6 } : input, options), input),
+    inputSchema: schema.extend({ from: z.number().optional(), boardId: z.string().optional() }),
+    function: async (input, options) => cutPage(await def.function(byNumber ? { ...input, limit: 1e6 } : input, options), input),
   }
 }

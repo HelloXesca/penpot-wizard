@@ -5,6 +5,8 @@ import { cutPage, pageTool, PAGE_READ_LIMIT } from '../pageParts'
 import { initializeTools, getToolById } from '@/stores/toolsStore'
 import { scriptableTools } from '@/assets/tools/scriptableTools'
 import { sendMessageToPlugin } from '@/utils/pluginUtils'
+import { handleGetPage } from '@/plugin/api10/pages'
+import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
 
 // the import cycle agentsStore, agentsTools, streaming, tools store does not resolve in a test
 vi.mock('@/utils/streamingMessageUtils', () => ({}))
@@ -100,6 +102,14 @@ describe('cutPage', () => {
     const flows = many(600, (i) => ({ name: `flow ${i}`, startingBoardId: `board-number-${i}` }))
     const parts = readAll(result({ shapes: many(1000), flows }))
     expect(parts[0]).toMatchObject({ flows: [], flowsLeftOut: 600 })
+    expect(parts[0].leftOutNote).toContain('in a script')
+  })
+
+  it('from past the end says so, and is not an empty page', () => {
+    const out = cutPage(result({ shapes: many(3) }), { from: 9 })
+    expect(out.message).toContain('there are 3 entries')
+    expect(out.payload).toMatchObject({ totalEntries: 3 })
+    expect(out.payload.shapes).toBeUndefined()
   })
 
   it('200 random pages: never twice, nothing lost, never over', () => {
@@ -140,7 +150,8 @@ describe('get-page and the tool an agent calls', () => {
     expect(JSON.stringify(out).length).toBeLessThanOrEqual(PAGE_READ_LIMIT)
     expect((await tool.function({ pageId: 'p1', from: out.payload.next })).payload.shapes[0].id).not.toBe(out.payload.shapes[0].id)
     await tool.function({ pageId: 'p1', boardId: 'b' })
-    expect(fn).toHaveBeenLastCalledWith({ pageId: 'p1', boardId: 'b', limit: 1e6 }, undefined)
+    expect(fn).toHaveBeenLastCalledWith(id === 'get-page' ? { pageId: 'p1', boardId: 'b', limit: 1e6 } : { pageId: 'p1', boardId: 'b' }, undefined)
+    expect(Object.keys(tool.inputSchema.shape)).not.toContain('limit')
   })
 
   it('other tools are left alone', () => {
@@ -150,6 +161,28 @@ describe('get-page and the tool an agent calls', () => {
 })
 
 describe('the wiring (toolsStore)', () => {
+  it('get-page on 1,500 layers, with the plugin handler: every layer and screen in the parts', async () => {
+    const fake = createFakePenpot10()
+    globalThis.penpot = fake.penpot
+    for (let i = 0; i < 1500; i += 1) fake.penpot.createRectangle()
+    for (let i = 0; i < 5; i += 1) fake.penpot.createBoard()
+    vi.mocked(sendMessageToPlugin).mockImplementation(async (type, payload) => handleGetPage(payload))
+    await initializeTools()
+    const read = (from) => getToolById('get-page').instance.execute({ pageId: fake.penpot.currentPage.id, from }, { toolCallId: 't', messages: [] })
+    const seen = []
+    let boards
+    for (let from = 1; from; ) {
+      const { payload } = await read(from)
+      boards ??= payload.shapes.filter((s) => s.type === 'board').length
+      seen.push(...payload.shapes.map((s) => s.id))
+      from = payload.next
+    }
+    delete globalThis.penpot
+    expect(new Set(seen).size).toBe(1505)
+    expect(seen).toHaveLength(1505)
+    expect(boards).toBe(5)
+  })
+
   it('an agent gets a part; a script still reads the whole page', async () => {
     vi.mocked(sendMessageToPlugin).mockResolvedValue(result({ shapes: many(2000) }))
     await initializeTools()

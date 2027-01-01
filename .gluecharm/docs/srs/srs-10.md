@@ -148,7 +148,7 @@ This SRS adds tools for all of it, except teams, projects and files (gap analysi
 
 ### FR-2: Pages
 - **FR-2.1** `get-pages` returns every page: `{ id, name, isCurrent, shapeCount, boards: [{ id, name, width, height }] }` (top-level boards only). It counts as a page read (FR-2.6).
-- **FR-2.2** `get-page { pageId }` returns what `get-current-page` returns, for any page. `get-current-page` stays. A result of either that goes to a model is also limited by characters and comes in parts (SRS-37 FR-13).
+- **FR-2.2** `get-page { pageId }` returns what `get-current-page` returns, for any page. `get-current-page` stays. A result of either that goes to a model is limited by characters and comes in parts (SRS-37 FR-13); `get-page` as an agent calls it has no limit of layers, which replaces FR-1.4 for it (a script keeps the 200 by default).
 - **FR-2.3** `create-page { name, open = false }` returns `{ pageId }`. With `open`, the user is moved to it and it counts as a page read.
 - **FR-2.4** `modify-page { pageId, name }` renames. `delete-page { pageId }` is destructive (FR-9.4) and refuses the file's last page. Deleting the current page first opens a neighbouring page.
 - **FR-2.5** `open-page { pageId }` moves the user to the page. It counts as a page read. Its description says to use it only when the user asks to see a page or a task needs the user there.
