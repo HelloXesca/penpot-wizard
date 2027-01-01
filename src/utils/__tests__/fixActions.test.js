@@ -116,8 +116,18 @@ describe('SRS-26 FR-1.7 the preview of a near colour', () => {
     expect(previewOf(near, { fixed: ['a'] })).toMatchObject({
       changes: 'Colour: #D92D21 to #D92D20, linked to Danger / Red (Acme DS)',
       stays: 'The opacity and the other fills stay.',
-      lost: 'The colour #D92D21.',
+      lost: ['The colour #D92D21.'],
     })
+  })
+
+  it('AC-2: stays names what the targets have: fills, strokes or both; a text style says what is lost under a heading', () => {
+    const stroke = { ...paint, property: 'stroke' }
+    const stays = (expects, over = {}) => previewOf(action('a', { lossless: false, expects }), { fixed: ['a'] }).stays
+    expect(stays([[paint, stroke]])).toBe('The colour, its opacity, the stroke width and the other fills stay.')
+    expect(stays([[stroke]])).toBe('The colour, its opacity and the stroke width stay.')
+    expect(stays([[{ ...paint, color: '#d92d21' }, { ...stroke, color: '#d92d21' }]])).toBe('The opacity, the stroke width and the other fills stay.')
+    const text = actionFor('use-text-style', { targets: [{ type: 'layer', id: 't' }], asset: { type: 'typography', id: 'h', libraryName: 'this file', name: 'Body', value: {} }, expects: [[{}]], lossless: false })
+    expect(previewOf(text, { fixed: ['t'] }).lost).toEqual(['The values above. The text may wrap differently.'])
   })
 })
 

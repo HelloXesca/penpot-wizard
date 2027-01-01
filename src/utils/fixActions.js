@@ -50,6 +50,8 @@ export function placesText(items) {
   return capped ? `${items.length - Math.max(0, capped - REUSE_MAX)}+` : String(items.length);
 }
 
+const listed = (items) => `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
 const UNDO = 'To undo, click the canvas and press Ctrl+Z (Cmd+Z on Mac).';
 
 export const KIND_TEXTS = {
@@ -68,12 +70,15 @@ export const KIND_TEXTS = {
     preview: (action, asset) => {
       const colour = asset.value.color.toUpperCase();
       const paints = action.expects.flat();
-      const rest = paints.some((e) => e.property === 'stroke') ? 'the stroke width' : 'the other fills';
+      const rest = [
+        paints.some((e) => e.property === 'stroke') && 'the stroke width',
+        paints.some((e) => e.property !== 'stroke') && 'the other fills',
+      ].filter(Boolean);
       // B-9: the layer has another colour, which the link replaces
       const old = paints.find((e) => e.color.toUpperCase() !== colour)?.color.toUpperCase();
       return old
-        ? { changes: `Colour: ${old} to ${colour}, linked to ${assetLabel(asset)}`, stays: `The opacity and ${rest} stay.`, lost: `The colour ${old}.` }
-        : { changes: `Link: ${colour} to ${assetLabel(asset)}`, stays: `The colour, its opacity and ${rest} stay.`, lost: 'Nothing is lost' };
+        ? { changes: `Colour: ${old} to ${colour}, linked to ${assetLabel(asset)}`, stays: `${listed(['The opacity', ...rest])} stay.`, lost: [`The colour ${old}.`] }
+        : { changes: `Link: ${colour} to ${assetLabel(asset)}`, stays: `${listed(['The colour', 'its opacity', ...rest])} stay.`, lost: 'Nothing is lost' };
     },
   },
   'use-token': {
@@ -113,7 +118,8 @@ export const KIND_TEXTS = {
       changes: [...new Set(action.expects.flat().flatMap((e) => differing(e, asset.value)
         .map((k) => `${STYLE_FIELDS[k]}: ${e[k]} to ${asset.value[k]}`)))],
       stays: 'Content, colour, alignment and position stay.',
-      lost: 'The values above. The text may wrap differently.',
+      // a list takes the "What is lost" heading
+      lost: ['The values above. The text may wrap differently.'],
     }),
   },
   'replace-with-component': {
