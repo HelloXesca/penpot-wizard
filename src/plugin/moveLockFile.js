@@ -12,6 +12,8 @@ const set = (pp, key, value) => pp.currentFile.setSharedPluginData(SKILLS_NAMESP
 
 const box = ({ x, y, width, height }) => [x, y, width, height];
 const tracks = (shape) => (shape.grid ? [shape.grid.rows.length, shape.grid.columns.length] : null);
+/** The places of the children of a parent, as the lock keeps them. */
+export const placesOf = (parent) => ({ g: tracks(parent), kids: Array.from(parent.children, (c) => [c.id, ...box(c)]) });
 // the root of a page is not found by getShapeById everywhere
 const parentOn = (page, id) => (page.root.id === id ? page.root : page.getShapeById(id));
 
@@ -32,9 +34,11 @@ export function readLock(pp = penpotNow()) {
   return lock;
 }
 
+export const writeRest = (pp, run, rest) => set(pp, DS_MOVE_REST_KEY, JSON.stringify({ run, ...rest }));
+
 // two keys: the places are written once, so that the write of each step stays small (NFR-1)
 export function writeLock(pp, { rest = {}, ...lock }) {
-  set(pp, DS_MOVE_REST_KEY, JSON.stringify({ run: lock.run, ...rest }));
+  writeRest(pp, lock.run, rest);
   set(pp, DS_MOVE_KEY, JSON.stringify(lock));
 }
 
@@ -65,7 +69,7 @@ export function buildLock(pp, { run, ver, units }) {
       const { parent } = shape;
       // a unit loose on the page has no layers around it that a move could push
       if (state.top) {
-        rest[parent.id] ??= { g: tracks(parent), kids: Array.from(parent.children, (c) => [c.id, ...box(c)]) };
+        rest[parent.id] ??= placesOf(parent);
       }
       return [{
         id, c: state.componentId, h: homeId ?? null, s: state.top, p: parent.id, pg: page.id, i: shape.parentIndex,

@@ -229,6 +229,18 @@ describe('SRS-25 the run in the plugin', () => {
     expect(s.shape(screen).grid.columns).toHaveLength(3)
   })
 
+  it.each(['todo', 'checked'])('SRS-36 FR-3.2: mend takes a copy away although a layer was moved since, when the unit is %s', async (st) => {
+    const s = scene()
+    const other = s.inside(s.screenId, 'rect', { name: 'other' })
+    const { payload: { runId } } = await begin()
+    const copy = s.component.instance()
+    s.shape(s.screenId).appendChild(copy)
+    mark(s.f.penpot, s.unit, st, { copy: copy.id })
+    s.f.record(other).width += 60
+    expect((await send(T.MOVE_MEND, { runId, id: s.unit })).success).toBe(true)
+    expect([s.kids(s.screenId).includes(copy.id), readLock(s.f.penpot).units[0].st]).toEqual([false, 'todo'])
+  })
+
   it('AC-13 (FR-5.7): MOVE_BACK takes away the copy beside its main', async () => {
     const s = scene()
     const copy = s.component.instance()

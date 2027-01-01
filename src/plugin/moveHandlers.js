@@ -138,10 +138,13 @@ function wrong(penpot, lock, entry, copyId) {
     if (entry.cell && parent.grid && ['row', 'column', 'rowSpan', 'columnSpan']
       .some((k) => entry.cell[k] && copy.layoutCell?.[k] !== entry.cell[k])) return 'cells';
   }
+  // as the verdict does: only a unit whose write was not checked can have shifted a layer; what differs beside a unit
+  // that never began, or was checked, is someone else's
+  if (entry.st !== 'moving') return null;
   const standIns = standInsOf(lock);
   if (copyId) standIns.set(entry.id, copyId);
   else standIns.delete(entry.id);
-  return unplaced(parent, lock.rest?.[entry.p], standIns, reflowedIn(lock, entry.p));
+  return unplaced(parent, lock.rest?.[entry.p], standIns, reflowedIn(lock, entry.p, { moving: true }));
 }
 
 // a plain board places nothing itself: the plugin writes what is off
@@ -183,9 +186,11 @@ async function mend({ runId, id, only }, ctx) {
     if (copy && copy.id !== entry.copy) return refuse('stays');
     if (copy) penpot.currentPage.getShapeById(copy.id).remove();
     else relayout(parent);
-    mark(penpot, id, 'todo', { copy: null });
     await waitForLayout(2000);
-    return wrong(penpot, readLock(), entry, null) ? refuse('stays') : ok('Move', {});
+    // the lock says `todo` only once all is in its place: else the locks would go while something is off
+    if (wrong(penpot, readLock(), entry, null)) return refuse('stays');
+    mark(penpot, id, 'todo', { copy: null });
+    return ok('Move', {});
   }
   const home = main.parent;
   if (home.id !== entry.h) return refuse('stays');
@@ -203,7 +208,7 @@ async function mend({ runId, id, only }, ctx) {
       unit: { componentId: entry.c, index: entry.i, cell: entry.cell }, box: { x, y, width, height }, layerName: main.name,
       settings: entry.l, constraints: entry.k, lockId: id,
     };
-    placeCopy(penpot, component, parent, {}, made);
+    placeCopy(penpot, component, parent, made);
     copyId = made.copyId;
     reselect(penpot, entry.pg, chosen);
   } else {

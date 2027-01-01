@@ -62,6 +62,9 @@ const misplaced = (u, copy, read, rest, reflowed) => (!reflowed && !sameBox(copy
   || (rest && read.count === rest.kids.length && copy.i !== u.i)
   || (!!u.cell && !!copy.cell && ['row', 'column', 'rowSpan', 'columnSpan'].some((k) => copy.cell[k] !== u.cell[k]));
 
+/** True when one of the sets that left can have made the parent of `u` lay out again: its own, or one of its screen. */
+export const reflowedBy = (sets, u) => !!u && sets.some((b) => b.p === u.p || (!!b.l && !!u.s && b.s === u.s));
+
 /**
  * The first child of a parent that is not where it stood, or undefined; the copy of the run stands for its main. `kids`
  * and `rest.kids` are [id, x, y, width, height]. A child that is gone says nothing.
@@ -78,9 +81,9 @@ export function shiftedKid(kids, rest, standIns, reflowed) {
 /**
  * FR-2.2: 'finished' (nothing is left to do), 'untouched', 'whole' or 'half' with its faults. `read` is what the plugin
  * found of the unit; `context` holds the rest of its parent, the copies that stand for mains, and whether a variant
- * block has left the parent, which moves the layers around it.
+ * block has left, which moves the layers around it: at any time (`reflowed`), or since the places were read (`since`).
  */
-export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflowed = false, saved = true } = {}) {
+export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflowed = false, since = reflowed, saved = true } = {}) {
   const finished = { state: 'finished', faults: [] };
   if (!read?.main) return finished;
   const inParent = read.main.parent === u.p;
@@ -88,7 +91,11 @@ export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflow
   if (!inParent && !inHome) return finished;
   const copy = u.bare ? null : ownCopy(u, read.copies, rest);
   // checked in the file: all was in its place then, so what differs now is the user's doing
-  if (saved && u.st === 'checked') return inHome && (u.bare || copy) ? { state: 'whole', faults: [] } : finished;
+  if (saved && u.st === 'checked') {
+    // except that Penpot can have taken the move back and left the copy the lock names
+    if (inParent && !!copy && copy.id === u.copy) return { state: 'half', faults: ['extra'] };
+    return inHome && (u.bare || copy) ? { state: 'whole', faults: [] } : finished;
+  }
   const faults = [];
   if (inHome && !u.bare && !copy) faults.push('missing');
   if (copy) {
@@ -98,7 +105,8 @@ export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflow
   if (inHome && read.home && !inside(read.main.box, read.home)) faults.push('outside');
   if (u.st === 'moving' && rest) {
     if (rest.g && read.g && (rest.g[0] !== read.g[0] || rest.g[1] !== read.g[1])) faults.push('tracks');
-    else if (shiftedKid(read.kids, rest, standIns, reflowed)) faults.push('shifted');
+    // a layout that a set has left places its children anew
+    else if (!(since && u.l) && shiftedKid(read.kids, rest, standIns, since)) faults.push('shifted');
   }
   if (faults.length) return { state: 'half', faults };
   return { state: inHome ? 'whole' : 'untouched', faults };
@@ -111,8 +119,12 @@ function verdictsOf(lock, reads, saved) {
     const copy = !u.bare && reads[u.id] && ownCopy(u, reads[u.id].copies, lock.rest?.[u.p]);
     if (copy) standIns.set(u.id, copy.id);
   }
-  const left = new Set(lock.units.filter((u) => u.bare && reads[u.id]?.main?.parent !== u.p).map((u) => u.p));
-  return Object.fromEntries(lock.units.map((u) => [u.id, unitVerdict(u, reads[u.id], { rest: lock.rest?.[u.p], standIns, reflowed: left.has(u.p), saved })]));
+  const left = lock.units.filter((u) => u.bare && reads[u.id]?.main?.parent !== u.p);
+  // the places of a parent are read again before each of its components: only a set in progress is not in them
+  const moving = left.filter((u) => u.st === 'moving');
+  return Object.fromEntries(lock.units.map((u) => [u.id, unitVerdict(u, reads[u.id], {
+    rest: lock.rest?.[u.p], standIns, reflowed: reflowedBy(left, u), since: reflowedBy(moving, u), saved,
+  })]));
 }
 
 /** True when the question has no reason: every unit was moved and is in its place, or none was moved (FR-2.3). */

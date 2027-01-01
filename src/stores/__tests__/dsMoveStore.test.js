@@ -714,6 +714,69 @@ const rollBack = async (s, id) => {
 }
 const copiesOfUnit = (s, id) => s.copies(id).filter((k) => s.shape(k).component().id === s.componentOf(id).id).length
 
+describe('dsMoveStore: what is not ours, and what must not go silent (SRS-36 review 2)', () => {
+  const ask = () => state().notice
+  const left = (s, over) => {
+    const lock = s.lockFor(s.units, 'move-1000')
+    over(lock)
+    writeLock(s.f.penpot, { ...lock, by: 'old', at: 0 })
+  }
+
+  it('SRS-36 FR-4.3: a layer the user moved after an interruption does not fail the Continue', async () => {
+    const s = scene()
+    const other = s.inside(s.screenId, 'rect', { name: 'other' })
+    const [a] = s.units
+    left(s, (lock) => {
+      const copy = s.componentOf(a).instance()
+      s.shape(s.screenId).appendChild(copy)
+      s.shape(s.home).appendChild(s.shape(a))
+      Object.assign(lock.units[0], { copy: copy.id, st: 'checked' })
+    })
+    s.f.record(other).width += 60
+    await checkLock()
+    await continueMove()
+    expect(s.inHome()).toHaveLength(3)
+    expect([ask()?.kind, readLock(s.f.penpot)]).toEqual([undefined, null])
+  })
+
+  it('SRS-36 FR-4.3: a layer somebody else moves between two components is not ours', async () => {
+    const s = await planned()
+    const other = s.inside(s.screenId, 'rect', { name: 'other' })
+    hook = async (type) => { if (type === T.MOVE_UNIT) s.f.record(other).width += 60 }
+    await run()
+    expect(s.inHome()).toHaveLength(3)
+  })
+
+  it('SRS-36 FR-3.2: a repair that does not help keeps the lock and the question', async () => {
+    const s = scene()
+    const [, b] = s.units
+    left(s, (lock) => {
+      lock.units[0].st = 'moving'
+      lock.rest[s.screenId].kids.find(([id]) => id === b)[1] += 300
+    })
+    await checkLock()
+    await continueMove()
+    expect(readLock(s.f.penpot).units[0].st).toBe('moving')
+    expect(endedRuns()).toEqual([])
+    expect(await checkLock()).toBe(true)
+    expect(ask().kind).toBe('interrupted')
+  })
+
+  it('SRS-36 FR-2.3: a move Penpot took back, with its copy still there, is asked about after a reload', async () => {
+    const s = scene()
+    const [a] = s.units
+    left(s, (lock) => {
+      const copy = s.componentOf(a).instance()
+      s.shape(s.screenId).appendChild(copy)
+      Object.assign(lock.units[0], { copy: copy.id, st: 'checked' })
+    })
+    expect(await checkLock()).toBe(true)
+    expect(ask().kind).toBe('interrupted')
+    await continueMove()
+    expect([s.inHome().length, s.copies(a).length]).toEqual([3, 3])
+  })
+})
+
 describe('dsMoveStore: rollbacks, races and refusals', () => {
   it('AC-13 (FR-5.7): a rollback told late, of an earlier unit, removes its copy and ends "all linked"', async () => {
     const s = await planned()

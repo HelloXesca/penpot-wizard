@@ -39,7 +39,7 @@ export function places(pp, { target, expects, made = {}, t0 = 0 }) {
     const page = pageOf(pp, made.page);
     const get = (id) => layerOn(page, id);
     const main = get(target.id);
-    const copyId = made.copyId ?? expects.copyId;
+    const copyId = made.copyId;
     const parent = made.unit ? get(made.unit.parentId) : main?.parent;
     const others = Array.from(parent?.children ?? []).filter((c) => c.id !== target.id && c.id !== copyId).slice(0, 12);
     return { main: row(main), copy: row(get(copyId)), parent: row(parent), others: others.map(row), home: row(get(expects.homeId)) };

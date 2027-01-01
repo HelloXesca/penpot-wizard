@@ -1,13 +1,13 @@
 // SRS-25 FR-5.3 to FR-5.7, SRS-36 FR-4: one unit moved to its home on the same page, a kind of checkedWrite. Copy and
 // move are one write; in a grid they are two, with a layout between them (FR-4.6). After the layout every place is
 // compared with the lock's reading at rest. A failure puts the unit back; the lock says `moving` when that did not work.
-import { inside, shiftedKid } from '../utils/moveLock';
+import { inside, reflowedBy, shiftedKid } from '../utils/moveLock';
 import { findShapeAnywhere, pageById } from './api10/common';
 import { withNaturalOrder } from './beautyTree';
 import { sameValue } from './checkedWrite';
 import { landing } from './dsLanding';
 import { copiesOf, unitState } from './dsReads';
-import { isCopyIn, mark, readLock } from './moveLockFile';
+import { isCopyIn, mark, placesOf, readLock, writeRest } from './moveLockFile';
 import { dressCopy, layoutLost, layoutOf, writeLayout } from './replaceKind';
 import { appendToCell, placeInParent, putAt } from './utils';
 
@@ -91,14 +91,10 @@ function arrive(home, unit, mates, made) {
   writeConstraints(unit, ['left', 'top']);
 }
 
-/** FR-5.5: the copy where the main was, at its level and with its layout settings. One that is there is used (FR-5.8). */
-export function placeCopy(pp, component, parent, expects, made) {
+/** FR-5.5: the copy where the main was, at its level and with its layout settings. */
+export function placeCopy(pp, component, parent, made) {
   const { unit: was, box: old } = made;
-  let copy = expects.copyId && at(pp, expects.copyId);
-  if (!isCopyIn(copy, parent.id, was.componentId)) {
-    copy = component.instance();
-    made.own = true;
-  }
+  const copy = component.instance();
   made.copyId = copy.id;
   // before anything that can throw, so that a copy that stays is never unknown
   mark(pp, made.lockId, 'moving', { copy: made.copyId });
@@ -109,7 +105,7 @@ export function placeCopy(pp, component, parent, expects, made) {
     }
     if (was.cell) writeCell(copy, was.cell);
     if (copy.parentIndex !== was.index) reindex(copy, was.index);
-  } else if (made.own) seat(parent, copy, was.index);
+  } else seat(parent, copy, was.index);
   dressCopy(copy, parent, { settings: made.settings, x: old.x, y: old.y, name: made.layerName });
   writeConstraints(copy, made.constraints);
 }
@@ -128,23 +124,30 @@ function unmet(pp, target, expects, made) {
   const [horizontal, vertical] = made.constraints;
   if ((horizontal && copy.constraintsHorizontal !== horizontal) || (vertical && copy.constraintsVertical !== vertical)) return 'constraints';
   if (copy.parent.grid && was.cell && !sameCell(copy, was.cell)) return 'cells';
-  return made.own && copy.parentIndex !== was.index ? 'order' : null;
+  return copy.parentIndex !== was.index ? 'order' : null;
 }
 
 /** The copy that stands for each moved main of the lock, by the id of the main. */
 export const standInsOf = (lock) => new Map(lock.units.filter((u) => u.copy).map((u) => [u.id, u.copy]));
 
-/** True when a variant set has left the parent: the layout then places the layers around it anew. */
-export const reflowedIn = (lock, parentId) => lock.units
-  .some((u) => u.bare && u.p === parentId && findShapeAnywhere(u.id)?.shape.parent?.id !== parentId);
+/**
+ * True when a variant set has left the parent, or another parent of its screen: the layout then places the layers
+ * around it anew. With `moving`, only a set in progress counts: the others are in the places read since.
+ */
+export const reflowedIn = (lock, parentId, { moving = false } = {}) => reflowedBy(
+  lock.units.filter((u) => u.bare && (!moving || u.st === 'moving') && findShapeAnywhere(u.id)?.shape.parent?.id !== u.p),
+  lock.units.find((u) => u.p === parentId),
+);
 
 /** SRS-36 FR-4.3: the layers of a parent against the lock's reading at rest: 'tracks', 'rest <layer>' or null. */
-export function unplaced(parent, rest, standIns, reflowed, skip = []) {
+export function unplaced(parent, rest, standIns, reflowed) {
   if (!rest) return null;
   const { g } = rest;
   if (g && (parent.grid?.rows.length !== g[0] || parent.grid.columns.length !== g[1])) return 'tracks';
+  // after a set left, a layout places and sizes its children anew: there is nothing to compare them with
+  if (reflowed && (parent.flex || parent.grid)) return null;
   const kids = Array.from(parent.children, (c) => [c.id, c.x, c.y, c.width, c.height]);
-  const off = shiftedKid(kids, { kids: rest.kids.filter(([id]) => !skip.includes(id)) }, standIns, reflowed);
+  const off = shiftedKid(kids, rest, standIns, reflowed);
   return off ? `rest ${off}` : null;
 }
 
@@ -157,17 +160,32 @@ const parentOf = (pp, made) => {
   return made.unit.parentId === page.root.id ? page.root : page.getShapeById(made.unit.parentId);
 };
 
-/** The layers around the unit, its main and its copy included, stand as the lock read them. */
+/** The layers around the unit, its main and its copy included, stand as they did before its first write. */
 function around(pp, target, made, copyId) {
   const lock = readLock(pp);
   if (!lock || !made.rest) return null;
   const standIns = standInsOf(lock);
   if (copyId) standIns.set(target.id, copyId);
   else standIns.delete(target.id);
-  // a copy that was there before the run goes to where the main stood, and the layout closes its old place
-  const reused = !!made.copyId && !made.own;
   const parent = parentOf(pp, made);
-  return unplaced(parent, made.rest, standIns, reused || reflowedIn(lock, parent.id), reused ? [target.id, made.copyId] : []);
+  // places read for this unit hold every earlier change: only its own leaving, as a set, is not in them
+  return unplaced(parent, made.rest, standIns, made.unverified ? reflowedIn(lock, parent.id, { moving: true }) : !made.component);
+}
+
+/**
+ * FR-4.3: the places to compare with are read before the first write of each unit and kept in the lock, so that what
+ * others moved until now is not taken for ours. While a unit of this parent is in progress the older places stay: what
+ * is off now can be that unit's doing.
+ */
+function placesBefore(pp, parent, made) {
+  const lock = readLock(pp);
+  const old = lock?.rest?.[parent.id];
+  if (!old) return null;
+  made.unverified = lock.units.some((u) => u.p === parent.id && u.st === 'moving');
+  if (made.unverified) return old;
+  const places = placesOf(parent);
+  writeRest(pp, lock.run, { ...lock.rest, [parent.id]: places });
+  return places;
 }
 
 /** After the layout: the main keeps its size and lies in its home, the copy stands as the main did, nothing moved. */
@@ -175,7 +193,7 @@ function placed(pp, target, expects, made) {
   const { page, box: old, copyId, home } = made;
   const unit = at(pp, target.id, page);
   if (differs(unit, old, SIZE)) return 'size';
-  if (copyId && made.own && differs(at(pp, copyId, page), old)) return 'box';
+  if (copyId && differs(at(pp, copyId, page), old)) return 'box';
   if (movedIn(pp, home, page)) return 'board';
   if (!lies(unit, at(pp, expects.homeId, page))) return 'outside';
   return around(pp, target, made, copyId);
@@ -267,7 +285,7 @@ const PHASES = {
     if (pp.currentPage.id !== made.page) return 'later';
     made.phase = 'placed';
     try {
-      placeCopy(pp, made.component, parentOf(pp, made), expects, made);
+      placeCopy(pp, made.component, parentOf(pp, made), made);
       args.copyId = made.copyId;
     } catch {
       made.failed = true;
@@ -336,13 +354,13 @@ export const moveUnit = {
         copies: state.componentIds.flatMap((id) => copiesOf(id).map((c) => ({ ...c, componentId: id }))).filter(points),
         unit: state,
         lockId: args.lock?.id,
-        rest: readLock(pp)?.rest?.[parent.id],
         phase: parent.grid && component ? 'left' : 'placed',
       });
+      made.rest = placesBefore(pp, parent, made);
       // the lock says so before the first change of the unit (SRS-36 FR-1.2)
-      mark(pp, made.lockId, 'moving', { h: expects.homeId, copy: null });
+      mark(pp, made.lockId, 'moving', { h: expects.homeId, copy: null, i: unit.parentIndex });
       // a main loose on the page and a variant set leave no copy (FR-5.5); in a grid it comes after a layout
-      if (component && !parent.grid) placeCopy(pp, component, parent, expects, made);
+      if (component && !parent.grid) placeCopy(pp, component, parent, made);
       arrive(home, unit, expects.mates, made);
       args.copyId = made.copyId;
     });

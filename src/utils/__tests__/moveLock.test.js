@@ -120,3 +120,13 @@ describe('SRS-36 FR-2 the locks together', () => {
     expect(judge({ file, browser: lock([unit()]), live: false }, lost).action).toBe('other')
   })
 })
+
+describe('SRS-36 FR-2.2, a move Penpot took back', () => {
+  const back = { main: { parent: 's', box: [0, 0, 120, 40] } }
+  it('SRS-36 FR-1.4: checked, the main in its screen and the copy the lock names beside it, is extra', () => {
+    const u = unit({ st: 'checked', copy: 'k' })
+    const copy = { id: 'k', box: u.box, i: u.i, cell: u.cell }
+    expect(verdict(u, read({ ...back, copies: [copy] }))).toEqual({ state: 'half', faults: ['extra'] })
+    expect(verdict(u, read({ ...back, copies: [{ ...copy, id: 'theirs' }] })).state).toBe('finished')
+  })
+})

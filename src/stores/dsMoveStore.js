@@ -254,7 +254,7 @@ async function moveOne(runId, unit, homeId, arrived) {
   const res = await send(T.MOVE_UNIT, {
     runId,
     target: { id: unit.id, type: 'layer' },
-    expects: { ...unit.state, homeId, mates, copyId: unit.copyId },
+    expects: { ...unit.state, homeId, mates },
   });
   const { reason, fixed, failed, unknown, later, bound, copyId } = res.payload ?? {};
   // a lost answer says nothing: the unit stays as being moved, as one that is checked later

@@ -1,6 +1,7 @@
 // SRS-36 AC-1: the model specs/quint/srs36_interrupted_moves.qnt followed on the real store, handlers and kind, in
 // seeded walks on a fake file, in a flex or a grid screen, also where the run makes the home board; MODEL_RUNS for more
-// of them. The user adds and moves copies of their own, and the browser can be ahead of the file. A reload during a unit is the file as Penpot can have saved
+// of them. The user adds and moves copies of their own, somebody else changes a neighbour, Penpot takes a move back and
+// the tab is reloaded while its copy waits, and the browser can be ahead of the file. A reload during a unit is the file as Penpot can have saved
 // it: the unit not begun, done but unchecked, the main still in its screen, or the screen without its copy (part 6.9).
 import './beautyMemoryStorage'
 import { describe, it, expect, afterEach, vi } from 'vitest'
@@ -72,6 +73,8 @@ async function walk(seed, reached, spoil = {}) {
   const screen = s.screen(grid ? 'grid' : 'flex')
   const mains = [1, 2, 3].map((n) => s.main(screen, `Button / ${n}`))
   if (grid) mains.forEach((id, i) => Object.assign(s.shape(id).layoutCell, { row: 1 + Math.floor(i / 2), column: 1 + (i % 2) }))
+  const neighbour = s.inside(screen, 'rect', { name: 'neighbour' })
+  if (grid) s.f.record(neighbour).layoutCell = { row: 2, column: 2, rowSpan: 1, columnSpan: 1 }
   s.f.layout()
   const components = mains.map((id) => s.componentOf(id))
   // the copies the user placed: no run may take one away
@@ -108,16 +111,36 @@ async function walk(seed, reached, spoil = {}) {
   let dead = false
   let before = []
   let touched = false
+  // somebody changed the neighbour while a unit was in progress: nobody can tell that from our doing
+  let blurred = false
+  const inProgress = () => [readLock(s.f.penpot), readBrowserLock(fileId)].some((l) => l?.units.some((u) => u.st === 'moving'))
+  const change = () => {
+    blurred ||= inProgress()
+    s.f.record(neighbour).width += 10
+    reached.add('somebody else changed a neighbour')
+  }
 
+  const cells = () => Object.assign(s.kids(screen).map((id) => [id, { ...s.f.record(id).layoutCell }]),
+    { columns: s.f.record(screen).grid.columns.length })
+  /** The main is back in its screen, and the other layers are where they were: putting it there pushed them. */
+  const goBackTo = (id, index, cell, others) => {
+    putIn(s.shape(id), cell)
+    s.shape(id).setParentIndex(index)
+    for (const [k, was] of others.filter(([k]) => s.shape(k)?.parent?.id === screen)) {
+      Object.assign(s.f.record(k).layoutCell, was)
+      delete s.f.record(k).drawn
+    }
+    if (grid) s.f.record(screen).grid.columns.length = others.columns
+    s.f.layout()
+  }
   /** What Penpot had saved of the unit in flight when the tab was reloaded. */
-  const asSaved = (id, index, cell) => {
+  const asSaved = (id, index, cell, others) => {
     const i = mains.indexOf(id)
     if (inScreen(i)) return
     const kind = ['whole', 'untouched', 'extra', 'missing'][Math.floor(next() * 4)]
     if (kind === 'untouched' || kind === 'missing') ours(i).forEach((c) => s.shape(c).remove())
     if (kind === 'untouched' || kind === 'extra') {
-      putIn(s.shape(id), cell)
-      s.shape(id).setParentIndex(index)
+      goBackTo(id, index, cell, others)
       // back in its screen at its old place; beside a copy it is the copy that was not laid out yet (part 6.9)
       if (!grid) Object.assign(s.f.record(id), { x: 0, y: 0 })
     }
@@ -142,15 +165,26 @@ async function walk(seed, reached, spoil = {}) {
       // Penpot ignores the move of this unit, and it is put back
       s.f.control.ignore = chance(0.15) ? (name, id) => name === 'appendChild' && s.shape(id).parent.id === screen && mains.includes(id) : null
       if (chance(0.06)) stopRun()
+      if (chance(0.08)) change()
     }
+    const older = type === T.MOVE_UNIT && inProgress()
     const atEnd = type === T.MOVE_END && !payload.clear
     if (type === T.MOVE_END && spoil.early) payload = { ...payload, clear: true }
     const ofRun = atEnd ? readLock(s.f.penpot)?.units.map((u) => mains.indexOf(u.id)) ?? [] : []
     const index = type === T.MOVE_UNIT ? s.shape(payload.target.id).parentIndex : 0
     const cell = type === T.MOVE_UNIT && grid && s.shape(payload.target.id).layoutCell
     const at = cell ? { row: cell.row, column: cell.column } : null
+    const others = type === T.MOVE_UNIT && grid ? cells() : []
     const reply = await dispatchClientQuery(type, payload)
     s.f.control.ignore = null
+    if (type === T.MOVE_UNIT && !older && reply.payload.why?.[payload.target.id]?.startsWith('rest')) oops.push('not_ours')
+    // Penpot takes the move back and the copy stays; the tab is reloaded before the plugin can remove it
+    if (type === T.MOVE_UNIT && reply.payload.fixed?.length && reply.payload.copyId && chance(0.08)) {
+      goBackTo(payload.target.id, index, at, others)
+      reached.add('reloaded while a copy waits')
+      dead = true
+      throw new Error('closed')
+    }
     if (type === T.READ_DS && spoil.noCopy && reply.payload.reads) {
       for (const [id, read] of Object.entries(reply.payload.reads)) {
         const u = (payload.lock ?? reply.payload.file).units.find((x) => x.id === id)
@@ -168,13 +202,13 @@ async function walk(seed, reached, spoil = {}) {
     // as never_silent: after both locks were lost nothing can be said of what was there
     if (reply.payload.cleared && losses <= 1 && ofRun.some((i) => half(i) && !before.includes(i))) oops.push('cleared_when_checked')
     if (type === T.MOVE_UNIT && chance(0.08)) {
-      asSaved(payload.target.id, index, at)
+      asSaved(payload.target.id, index, at, others)
       dead = true
       throw new Error('closed')
     }
     // the answer gets lost and the unit is half done: the run ends and the panel goes on
     if (type === T.MOVE_UNIT && chance(0.04)) {
-      asSaved(payload.target.id, index, at)
+      asSaved(payload.target.id, index, at, others)
       throw new Error('lost')
     }
     return reply
@@ -252,6 +286,8 @@ async function walk(seed, reached, spoil = {}) {
       const units = [readLock(s.f.penpot), readBrowserLock(fileId)].map((l) => l?.units.find((u) => u.id === mains[i]))
       if (inScreen(i) && !copies(i).length && units.every((u) => !u || (u.st === 'todo' && !u.copy))) {
         const copy = components[i].instance()
+        // in a grid it pushes a layer on
+        blurred ||= inProgress()
         s.shape(screen).appendChild(copy)
         s.f.layout()
         users.add(copy.id)
@@ -262,7 +298,7 @@ async function walk(seed, reached, spoil = {}) {
         touched = true
         reached.add('the user moved a copy')
       }
-    }
+    } else if (at < 0.95) change()
     if (dead) await reload()
     if (oops.length) return oops[0]
     if ([...users].some((id) => !s.shape(id))) return 'user_copy_kept'
@@ -273,7 +309,7 @@ async function walk(seed, reached, spoil = {}) {
       // without the lock of the file, what the user added or moved cannot be told from damage
       // the run's copy gone and only the user's left in the screen is rightly asked about
       const onlyUsers = mains.some((_, i) => !inScreen(i) && copies(i).length && !ours(i).length)
-      if (!damaged() && !onlyUsers && !(touched && losses) && (still.every(Boolean) || still.every((x) => !x))) return 'no_false_alarm'
+      if (!damaged() && !onlyUsers && !blurred && !(touched && losses) && (still.every(Boolean) || still.every((x) => !x))) return 'no_false_alarm'
       if (!locked()) return 'question_keeps_lock'
     }
   }
@@ -293,8 +329,9 @@ describe('SRS-36 the model of an interrupted move, on the real code', () => {
     const reached = new Set()
     expect(await first(RUNS, {}, reached)).toBeNull()
     expect([...reached].sort()).toEqual([
-      'a grid screen', 'a home made by the run', 'a question about damage', 'continued', 'ignored', 'reloaded with a unit extra',
-      'reloaded with a unit missing', 'reloaded with a unit untouched', 'reloaded with a unit whole', 'the browser ahead of the file',
+      'a grid screen', 'a home made by the run', 'a question about damage', 'continued', 'ignored', 'reloaded while a copy waits',
+      'reloaded with a unit extra', 'reloaded with a unit missing', 'reloaded with a unit untouched', 'reloaded with a unit whole',
+      'somebody else changed a neighbour', 'the browser ahead of the file',
       'the user added a copy', 'the user moved a copy',
     ])
   }, 600000)

@@ -1,8 +1,8 @@
 // SRS-25 FR-5.3 to FR-5.8, FR-5.16: one unit moved through runCheckedWrites.
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { runCheckedWrites } from '../checkedWrite.js'
-import { moveUnit, unplaced } from '../moveKind.js'
-import { readLock } from '../moveLockFile.js'
+import { moveUnit, reflowedIn, unplaced } from '../moveKind.js'
+import { mark, readLock } from '../moveLockFile.js'
 import { moveFile } from './moveFixtures.js'
 import { copiesOf, handleReadDs } from '../dsReads.js'
 
@@ -195,17 +195,6 @@ describe('SRS-25 moving one unit', () => {
     expect(copiesIn(s, s.screenId, s.component.id)).toHaveLength(1)
   })
 
-  it('AC-13 (FR-5.8): with a copy already there no second one is placed', async () => {
-    const s = scene()
-    const copy = s.component.instance()
-    s.shape(s.screenId).appendChild(copy)
-    s.f.calls.length = 0
-    const out = await run(s, s.unit, { expects: s.expectsOf(s.unit, { copyId: copy.id }) })
-    expect(out.fixed).toEqual([s.unit])
-    expect(s.f.calls).not.toContain('component.instance')
-    expect(copiesIn(s, s.screenId, s.component.id)).toEqual([copy.id])
-  })
-
   it('AC-13: a guard after the wait puts the unit back', async () => {
     const s = scene('flex')
     const was = snapshot(s)
@@ -311,15 +300,6 @@ describe('SRS-25 moving one unit', () => {
     expect(out.skipped).toEqual([s.unit])
     expect(s.shape(s.unit).layoutChild).toMatchObject(settings)
     expect(s.record()).toBeNull()
-  })
-
-  it('AC-13 (FR-5.8): in a grid a copy that is already there is moved to the cell of the main', async () => {
-    const s = scene('grid')
-    const copy = s.component.instance()
-    s.shape(s.screenId).grid.appendChild(copy, 2, 2)
-    const out = await run(s, s.unit, { expects: s.expectsOf(s.unit, { copyId: copy.id }) })
-    expect(out.fixed).toEqual([s.unit])
-    expect(s.shape(copy.id).layoutCell).toMatchObject({ row: 1, column: 2 })
   })
 
   it('AC-13: a neighbour deleted during the wait is no failure', async () => {
@@ -508,6 +488,50 @@ describe('SRS-36 FR-4: the steps of a move', () => {
     const { out } = await traced(s, { during: (n) => { if (n === last) change(s) } })
     expect(out.why[s.unit].split(' ')[0]).toBe(why)
     expect(out.fixed).toEqual([])
+  })
+
+  it('SRS-36 FR-4.3: in a grid, what differs after the first step is not taken for the user at the second', async () => {
+    const s = scene('grid')
+    const { out } = await traced(s, { during: (n) => { if (n === 1) s.f.record(s.before).width += 40 } })
+    expect(out.why[s.unit]).toBe(`rest ${s.before}`)
+    expect(out.fixed).toEqual([])
+  })
+
+  it('SRS-36 FR-4.3: the places are read again before the first write, and kept in the lock', async () => {
+    const s = scene()
+    s.lockFor([s.unit])
+    s.f.record(s.before).x += 40
+    const lock = readLock(s.f.penpot)
+    const out = await runCheckedWrites(s.f.penpot, moveUnit, { targets: [{ id: s.unit, type: 'layer' }], expects: [s.expectsOf(s.unit)], args: { errors: new Set(), lock: lock.units[0] } }, { wait: async () => s.f.layout() })
+    expect(out.fixed).toEqual([s.unit])
+    expect(readLock(s.f.penpot).rest[s.screenId].kids.find(([id]) => id === s.before)[1]).toBe(s.shape(s.before).x)
+  })
+
+  it('SRS-36 FR-4.3: beside a unit still in progress the older places stay, so its damage is not forgotten', async () => {
+    const s = scene()
+    const next = s.main(s.screenId, 'Chip', { x: 300, y: 300 })
+    s.lockFor([s.unit, next])
+    mark(s.f.penpot, s.unit, 'moving')
+    s.f.record(s.before).x += 40
+    const lock = readLock(s.f.penpot)
+    const out = await runCheckedWrites(s.f.penpot, moveUnit, { targets: [{ id: next, type: 'layer' }], expects: [s.expectsOf(next)], args: { errors: new Set(), lock: lock.units[1] } }, { wait: async () => s.f.layout() })
+    expect(out.fixed).toEqual([])
+    expect(readLock(s.f.penpot).rest).toEqual(lock.rest)
+  })
+
+  it.each(['flex', 'grid'])('SRS-36 FR-4.3: a %s layout that a set has left is not compared', (kind) => {
+    const s = scene(kind)
+    const rest = s.lockFor([s.unit]).rest[s.screenId]
+    s.f.record(s.before).width += 200
+    expect(unplaced(s.shape(s.screenId), rest, new Map(), true)).toBeNull()
+  })
+
+  it('SRS-36 FR-4.3: a set that left reflows every parent of its screen', () => {
+    moveFile()
+    const unit = (id, p, extra) => ({ id, p, s: 'screen', l: null, bare: false, st: 'todo', ...extra })
+    const lock = { units: [unit('set', 'row', { bare: true, l: {}, st: 'checked' }), unit('one', 'column'), unit('two', 'far', { s: 'other' })] }
+    expect(['row', 'column', 'far'].map((p) => reflowedIn(lock, p))).toEqual([true, true, false])
+    expect(reflowedIn(lock, 'column', { moving: true })).toBe(false)
   })
 
   it.each([1, 2])('SRS-36 FR-4.4: a layout that does not come in time (wait %i) fails the unit', async (wait) => {
