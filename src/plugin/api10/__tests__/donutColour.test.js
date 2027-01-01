@@ -146,6 +146,26 @@ describe('SRS-10 FR-4.4: replace-color hex to hex writes the colour and nothing 
     const r = await replace({ hex: NEW })
     expect(r.success).toBe(false)
     expect(r.payload.shapeIds).toEqual([s.id])
+    const name = Object.keys(stroke)[1]
+    expect(r.payload.damaged).toEqual([{ shapeId: s.id, lost: [name] }])
+    expect(r.message).toBe(`The colour changed on 1 shape(s), but another value was lost (${name}). Undo, or set it again.`)
+    expect(strokes[0].strokeColor).toBe(NEW)
+  })
+
+  // the whole list is written back: what is beside the recoloured paint can be lost too
+  it.each([
+    ['fills', 'fillImage', { fillColor: OLD }, { fillImage: { id: 'i', width: 10 }, fillOpacity: 1 }],
+    ['strokes', 'strokeImage', { strokeColor: OLD }, { strokeImage: { id: 'i', width: 10 }, strokeWidth: 2 }],
+    ['fills', 'fillColor', { fillColor: OLD }, { fillColor: '#FFFFFF', fillOpacity: 1 }],
+  ])('a write of %s that loses the %s beside the colour is reported', async (kind, name, mine, other) => {
+    const s = shape({})
+    let paints = [mine, other]
+    const drop = (p) => (p.fillColor === NEW || p.strokeColor === NEW ? p : Object.fromEntries(Object.entries(p).filter(([k]) => k !== name)))
+    Object.defineProperty(raw(s), kind, { get: () => paints, set: (v) => { paints = v.map(drop) }, enumerable: true })
+    const r = await replace({ hex: NEW })
+    expect(r.success).toBe(false)
+    expect(r.payload.damaged).toEqual([{ shapeId: s.id, lost: [name] }])
+    expect(r.message).toContain(`another value was lost (${name})`)
   })
 
   it('a write that takes a token other than the colour is reported; the colour token may go', async () => {

@@ -332,16 +332,22 @@ function textRuns(shape) {
 const COLOUR_KEYS = ['fillColor', 'strokeColor', 'fillColorGradient', 'strokeColorGradient'];
 const COLOUR_TOKENS = ['fill', 'strokeColor'];
 
-/** True when a value that the paint had besides its colour (image, width of a side ...) is not as it was. */
-const lostValue = (before, after) => Object.entries(before)
-  .some(([k, v]) => v !== null && v !== undefined && !COLOUR_KEYS.includes(k) && JSON.stringify(after?.[k]) !== JSON.stringify(v));
+/**
+ * The names of the values that the paint had and that are not as they were (image, width of a side ...).
+ * The whole list is written back, so a paint that was not recoloured also keeps its colour and gradient.
+ */
+const lostValues = (before, after, recolouredOne) => Object.entries(before)
+  .filter(([k, v]) => v !== null && v !== undefined && !(recolouredOne && COLOUR_KEYS.includes(k))
+    && JSON.stringify(after?.[k]) !== JSON.stringify(v))
+  .map(([k]) => k);
 
 const inGradient = (a, b) => a.fillColorGradient !== b.fillColorGradient || a.strokeColorGradient !== b.strokeColorGradient
   || a.color?.gradient !== b.color?.gradient;
 
 /**
  * Null when the shape does not hold the raw colour `from`; with `to`, writes it there. Else { gradient: it is in a
- * gradient stop, lost(fresh shape): another value of a written fill or stroke, or a token of it, is gone }.
+ * gradient stop, lost(fresh shape): the names of other values of the written fills and strokes, and of tokens, that
+ * are gone }.
  * The stretches of a text with several fills are read only with `stretches`: they are read one character at a time.
  */
 function recolourShape(shape, from, to, stretches) {
@@ -371,10 +377,13 @@ function recolourShape(shape, from, to, stretches) {
   put('strokes', shape.strokes, (next) => { shape.strokes = next; }, (s) => s.strokes);
   put('shadows', shape.shadows, (next) => { shape.shadows = next; });
   if (!found) return null;
-  const lost = (fresh) => written.some(({ list, next, reread }) => {
-    const now = reread(fresh);
-    return list.some((p, i) => next[i] !== p && lostValue(p, now?.[i]));
-  }) || Object.entries(tokens).some(([k, v]) => !COLOUR_TOKENS.includes(k) && fresh.tokens?.[k] !== v);
+  const lost = (fresh) => [
+    ...written.flatMap(({ list, next, reread }) => {
+      const now = reread(fresh);
+      return list.flatMap((p, i) => lostValues(p, now?.[i], next[i] !== p));
+    }),
+    ...Object.entries(tokens).filter(([k, v]) => !COLOUR_TOKENS.includes(k) && fresh.tokens?.[k] !== v).map(([k]) => `${k} token`),
+  ];
   return { gradient, lost };
 }
 
@@ -410,6 +419,7 @@ export async function handleReplaceColor(payload, ctx) {
     const page = pp().currentPage;
     result = { changedShapeIds: [], skipped: [], gradientShapes: 0 };
     const notApplied = [];
+    const damaged = []; // the colour changed, but something else is gone
     for (const shapeId of shapeIds) {
       const shape = page.getShapeById(shapeId);
       if (!shape) {
@@ -422,19 +432,30 @@ export async function handleReplaceColor(payload, ctx) {
         continue;
       }
       const fresh = page.getShapeById(shapeId);
-      if ((from.hex !== to.hex && recolourShape(fresh, from.hex, null, listed.has(shapeId))) || done.lost(fresh)) notApplied.push(shapeId);
+      if (from.hex !== to.hex && recolourShape(fresh, from.hex, null, listed.has(shapeId))) {
+        notApplied.push(shapeId);
+        continue;
+      }
+      const lost = done.lost(fresh);
+      if (lost.length) damaged.push({ shapeId, lost: [...new Set(lost)] });
       else {
         result.changedShapeIds.push(shapeId);
         if (done.gradient) result.gradientShapes += 1;
       }
     }
-    if (notApplied.length) {
+    if (notApplied.length || damaged.length) {
       const changed = result.changedShapeIds.length;
-      return fail(`Penpot did not apply replacing ${from.hex} on ${notApplied.length} shape(s).${changed ? ` ${changed} other shape(s) were changed.` : ''}`, {
+      const names = [...new Set(damaged.flatMap((d) => d.lost))].join(', ');
+      return fail([
+        notApplied.length && `Penpot did not apply replacing ${from.hex} on ${notApplied.length} shape(s).`,
+        damaged.length && `The colour changed on ${damaged.length} shape(s), but another value was lost (${names}). Undo, or set it again.`,
+        changed && `${changed} other shape(s) were changed.`,
+      ].filter(Boolean).join(' '), {
         readBack: true,
         changed,
         changedShapeIds: result.changedShapeIds.slice(0, 200),
-        shapeIds: notApplied.slice(0, 200),
+        shapeIds: [...notApplied, ...damaged.map((d) => d.shapeId)].slice(0, 200),
+        ...(damaged.length ? { damaged: damaged.slice(0, 200) } : {}),
         skipped: result.skipped,
       });
     }
