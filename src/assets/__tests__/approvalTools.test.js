@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeAll } from 'vitest'
 // the import cycle agentsStore, agentsTools, streaming, tools store does not resolve in a test
 vi.mock('@/utils/streamingMessageUtils', () => ({}))
 vi.mock('@/utils/agentUtils', () => ({ queryAgent: vi.fn() }))
-vi.mock('@/utils/pluginUtils', () => ({ sendMessageToPlugin: vi.fn(async () => ({ success: true, message: 'done' })) }))
+vi.mock('@/utils/pluginUtils', () => ({ sendMessageToPlugin: vi.fn(async () => ({ success: true, message: 'done', payload: { name: 'Home' } })) }))
 
 const { agents } = await import('@/assets/agents/agents')
 const { tools } = await import('@/assets/tools')
@@ -56,17 +56,19 @@ describe('SRS-10 FR-14.1, AC-14: the tools of the built-in agents', () => {
 
   it.each(Object.entries(CHAT_ONLY))('AC-14: %s asks the user first', async (id, input) => {
     const { instance } = getToolById(id)
+    // the card reads the name first (SRS-38 FR-3.3)
+    const deletes = () => sendMessageToPlugin.mock.calls.filter(([type]) => type !== 'READ_APPROVAL_TARGET')
     const run = async (answer) => {
       sendMessageToPlugin.mockClear()
       const pending = instance.execute(input, {})
       await vi.waitFor(() => expect($pendingApprovals.get()).toHaveLength(1))
-      expect(sendMessageToPlugin).not.toHaveBeenCalled()
+      expect(deletes()).toEqual([])
       respondToApproval($pendingApprovals.get()[0].id, answer)
       return pending
     }
     expect((await run(false)).payload).toEqual({ declined: true })
-    expect(sendMessageToPlugin).not.toHaveBeenCalled()
+    expect(deletes()).toEqual([])
     expect((await run(true)).success).toBe(true)
-    expect(sendMessageToPlugin).toHaveBeenCalledTimes(1)
+    expect(deletes()).toHaveLength(1)
   })
 })
