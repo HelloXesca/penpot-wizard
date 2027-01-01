@@ -1,7 +1,7 @@
 // Review handlers: let agents check a design the way a person sees it.
 //   CHECK_LAYOUT   -> layer-order / clipping / overlap issues (layoutCheck.js)
 //   RENDER_PREVIEW -> PNG of a shape, exported by Penpot itself
-import { analyzeLayout, toLayoutNode } from './layoutCheck';
+import { analyzeLayout, clippedMarks, toLayoutNode } from './layoutCheck';
 import { waitForLayout } from './layoutWait';
 
 // SRS-15 FR-1.6: how long check-layout waits for Penpot's layout.
@@ -60,6 +60,11 @@ export async function handleCheckLayout(payload = {}) {
     const target = resolveTarget(payload.shapeId);
     const tree = withNaturalOrder(() => buildTree(target, { left: 4000 }));
     const result = analyzeLayout(tree, { maxIssues: 40 });
+    // SRS-41 FR-3.3: after the issues of SRS-5, which keep their 40 places
+    const marks = clippedMarks(tree, new Set(result.issues.filter((i) => i.type === 'clipped').map((i) => i.shape.id)));
+    result.issues.push(...marks.slice(0, 10));
+    result.counts.warnings += marks.length;
+    result.truncated ||= marks.length > 10;
     const { errors, warnings } = result.counts;
     const summary = errors + warnings === 0
       // SRS-37 FR-9.1: a check without findings must not sound like "all that was asked for is there"
@@ -67,7 +72,7 @@ export async function handleCheckLayout(payload = {}) {
       : `${errors} error(s) and ${warnings} warning(s) in "${target.name}". Fix the errors, then check again.`;
     return {
       success: true,
-      message: `${summary}${LAYOUT_NOTES[layout] ?? ''}`,
+      message: `${summary}${marks.length ? ' Repair each mark-clipped unless meant.' : ''}${LAYOUT_NOTES[layout] ?? ''}`,
       payload: {
         shapeId: target.id,
         name: target.name,

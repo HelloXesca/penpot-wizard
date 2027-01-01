@@ -2,7 +2,7 @@
 
 **Document ID:** SRS-37
 **Title:** Rules for features that are on with known faults, and the faults that no other SRS covers
-**Version:** 0.3 (the drawing helpers are removed: their switch is gone and fault 17 is closed)
+**Version:** 0.4 (FR-13.4 added: a layer of a page read is given short, so that a screen fits one read; the drawing helpers are removed, so their switch is gone and fault 17 is closed)
 **Status:** For review. The switch file and the release check are built (part 6.16). The product owner decided D-0, the order of D-2 and, for `develop`, D-3; D-1 and D-4 to D-8 are provisional. The three formal models pass (§8)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
@@ -193,6 +193,7 @@ The two lines for scripts are read since part 6.16 PR-4.
 - **FR-13.1** One result of `get-current-page` that goes to a model has at most 24,000 characters (D-9), with layers, components and colours together. The same holds for `get-page`. SRS-10 FR-1.4 limits that tool already, but by number: 200 layers if nothing is asked, up to 1,000 on request, and its list of components has no limit. A script may read the whole page; what it returns has its own limit (SRS-3 FR-1.3).
 - **FR-13.2** A result that was cut says so, gives the total number of layers, and says how to read the next part, or only the content of one board. On a page that does not change, every layer, component and colour stands in exactly one part, in full or short. Each layer of a component counts by itself; if the component's original is on the page, its layers are not given a second time. A page that fits comes in one result.
 - **FR-13.3** The boards at the top of the page come first, so that an agent finds the screens in the first part. An entry that is too large for one result by itself, such as a text of 30,000 characters, is given short: id, name (cut if needed), type, place and size. It says that it is short and how to read it in full (`get-shape`, or `api.getShape` in a script, which returns a long text in slices).
+- **FR-13.4** In what these two tools give a model, a layer has no value that one note in the result says: empty and default values, path data, `parentX` and `parentY`. A layer stands under its parent (`children`, back to front) in place of `parentId` where both are in the part. `box` is x, y, width and height; `fill`, `stroke` and `font` are short forms of the plain cases; numbers have two decimals. Every value that differs from its default stays, with ids, names, texts, fonts, paints, layout, library links and tokens. A screen of 130 layers comes in one read. A cut result says so at its start and at its end, names the boards with layers still to come, and gives the call for the next part. What scripts and code read does not change.
 
 ### What this changes in other documents
 
@@ -276,7 +277,7 @@ The same day `npm run test:formal:srs10`, for the four deletion tools that this 
 - FR-5.4, FR-8.2, FR-10.2: spikes. FR-5.5: how and when Penpot saves. AC-14.
 - FR-7.2: "asked to be taken to a page" is not in the model; it has only a page that the user opens. A plugin that is closed during a turn leaves the user where they are.
 - FR-7.1: the model has one call or build at a time, and each opens one page. Several calls at once and a script that opens more than one page are covered by unit tests only.
-- FR-13: the real sizes, a page that changes between two parts, the total, which boards come first, the reading of one board, and whether agents still work well with parts and stay within their steps. The model does not tell layers, components and colours apart, assumes that the short form always fits, and counts a short entry as given; that its rest can be read is not in it. AC-15, also for `get-page`.
+- FR-13: the real sizes, a page that changes between two parts, the total, which boards come first, the reading of one board, and whether agents still work well with parts and stay within their steps. The model does not tell layers, components and colours apart, assumes that the short form always fits, and counts a short entry as given; that its rest can be read is not in it. AC-15, also for `get-page`. FR-13.4 is not in the model: it is text and size, checked by unit tests.
 - FR-8.1, FR-9, FR-10.1, FR-11, FR-12: the work of a model, texts, the order of layers and a list of places. AC-9 to AC-13.
 
 ## 9. Acceptance criteria
@@ -295,13 +296,27 @@ The same day `npm run test:formal:srs10`, for the four deletion tools that this 
 - **AC-12** A test of the list of **Change home** with a component, a copy, a board inside a copy, a plain board and a page: only the last two are offered. Covers FR-11.
 - **AC-13** Unit tests on the real turn code: an agent in the chat ends at its limit of steps, and one ends without text; the chat says so. The same for a called agent. Covers FR-12.
 - **AC-14 (in Penpot)** One plugin run that draws 10,000 layers: the longest time between drawing and saving is measured, 3 times, and the tab is reloaded while it draws. Nothing that was drawn more than 10 s before the reload is lost, 3 of 3; or the user was told not to reload. Covers FR-5.5.
-- **AC-15** Unit tests: a small page comes in one result. A page of 2,000 layers, one with a component of 2,000 layers, one with 500 colours and one with a text of 30,000 characters come in parts within the limit; every layer, component and colour stands in exactly one part, in full or short; what is short can be read in full; the boards at the top come first. The same for `get-page`, for what it returns. Then in Penpot with a model, four screens without building them at once, 3 runs: no read is over the limit, no agent ends at its limit of steps, no screen is missing or drawn twice, and the steps, the time and the cost are written here beside those of part 6.4. Also one run of the Prototyper on a large page (its instructions ask for a map of every shape name). Covers FR-13.
+- **AC-15** Unit tests: a small page comes in one result. A page of 2,000 layers, one with a component of 2,000 layers, one with 500 colours and one with a text of 30,000 characters come in parts within the limit; every layer, component and colour stands in exactly one part, in full or short; what is short can be read in full; the boards at the top come first. A screen of 130 layers comes in one result. The same for `get-page`, for what it returns. Then in Penpot with a model, four screens without building them at once, 3 runs: no read is over the limit, no agent ends at its limit of steps, no screen is missing or drawn twice, and the steps, the time and the cost are written here beside those of part 6.4. Also one run of the Prototyper on a large page (its instructions ask for a map of every shape name). Covers FR-13.
 
 ## Results of part 6.25: a page read in parts (U-12)
 
 Built (FR-13): `src/utils/pageParts.js`, in the panel, for `get-current-page` and `get-page` as an agent calls them; scripts read the whole page as before. The limit of D-9, 24,000 characters, is provisional: one constant, `PAGE_READ_LIMIT`. The two tools take `from` and `boardId`. A short entry is read with `get-shape` or `api.getShape`; reading one very long text in parts is not built, and FR-13.3 now says so. A component or colour with a very long name has no such way. Flows that are left out are read in a script. `get-page` for an agent has no layer limit any more. Flows and ruler guides that would fill half a result are counted and left out. A page that changes between two parts can show an entry twice or miss one. The plugin still builds the whole page for every part. The plugin bundle is not changed.
 
-`src/utils/__tests__/pageParts.test.js` (15 tests, among them the pages of AC-15, 200 random ones and `get-page` on 1,505 layers with the plugin's handler) passes. **Not run yet:** `test:formal:srs37` and its mutants on this code (the model is not changed), and the part of AC-15 in Penpot with a model.
+**A screen in one read (1 January 2027, repair of 6.25).** Tried in Penpot, a read held about 24 layers of an ordinary screen, about 1,000 characters for each: agents read only the first part, or used up their steps reading parts. A layer is now given short (FR-13.4); the limit stays. Measured in Node on 7 reads of test files that were taken in Penpot:
+
+| Page read (layers) | Before: characters for a layer | Before: layers in one result | After: characters for a layer | After: layers in one result |
+|---|---|---|---|---|
+| 412 | 1,099 | 21 | 190 | 121 |
+| 439 | 943 | 25 | 170 | 134 |
+| 379 | 1,039 | 23 | 190 | 118 |
+| 407 | 1,051 | 22 | 179 | 123 |
+| 378 | 1,002 | 23 | 177 | 126 |
+| 332 | 999 | 24 | 192 | 117 |
+| 75 | 975 | 24 | 190 | all 75 |
+
+All 26 screens of these pages (36 to 132 layers) come whole with `boardId`; the largest takes 23,524 characters. The three real screens of 122, 124 and 132 layers, each read as a page of its own, take 23,524, 23,449 and 23,496 characters: one result (123,000 to 133,000 before). A page of four screens takes 4 parts in place of about 17 to 19. A screen with gradients, shadows, layouts or long texts takes more for a layer, so it can still need two parts.
+
+`src/utils/__tests__/pageParts.test.js` (23 tests, among them the pages of AC-15, a screen of 130 layers, 200 random pages and `get-page` on 1,505 layers with the plugin's handler) passes. Run on 2027-01-01: `npm run test:formal:srs37` and `npm run test:formal:srs37:mutants` (the model did not change). **Not run yet:** the part of AC-15 in Penpot with a model, and whether agents read and write the short forms right.
 
 ## 10. Order of work
 
