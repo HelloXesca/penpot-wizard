@@ -305,9 +305,11 @@ function recoloured(paints, from, to) {
     fills: (f) => (f.fillColorRefId ? f : solidOrGradient(f, 'fillColor', 'fillColorGradient')),
     strokes: (s) => (s.strokeColorRefId ? s : solidOrGradient(s, 'strokeColor', 'strokeColorGradient')),
     shadows: (s) => {
-      if (!s.color || s.color.id || s.color.refId) return s;
-      const color = solidOrGradient(s.color, 'color', 'gradient');
-      return color === s.color ? s : { ...s, color };
+      // Penpot hands out a new object at each read: read once, and compare with that one
+      const { color } = s;
+      if (!color || color.id || color.refId) return s;
+      const next = solidOrGradient(color, 'color', 'gradient');
+      return next === color ? s : { ...s, color: next };
     },
   };
   const list = Array.from(paints.items);
@@ -341,8 +343,8 @@ const lostValues = (before, after, recolouredOne) => Object.entries(before)
     && JSON.stringify(after?.[k]) !== JSON.stringify(v))
   .map(([k]) => k);
 
-const inGradient = (a, b) => a.fillColorGradient !== b.fillColorGradient || a.strokeColorGradient !== b.strokeColorGradient
-  || a.color?.gradient !== b.color?.gradient;
+const gradients = (p) => JSON.stringify([p.fillColorGradient, p.strokeColorGradient, p.color?.gradient]);
+const inGradient = (a, b) => gradients(a) !== gradients(b);
 
 /**
  * Null when the shape does not hold the raw colour `from`; with `to`, writes it there. Else { gradient: it is in a

@@ -193,6 +193,34 @@ describe('SRS-10 FR-4.4: replace-color hex to hex writes the colour and nothing 
     expect(reads).toBe(0)
   })
 
+  // real Penpot hands out shadow.color as a new object at each read
+  const shadow = (color) => ({ style: 'drop-shadow', blur: 4, color: { color, opacity: 0.2 } })
+
+  it('a shadow of another colour is not a use of the colour', async () => {
+    const card = shape({ shadows: [shadow('#000000')] })
+    const r = await change()
+    expect(r.message).toContain('uses #8B6CF6')
+    expect(r.payload.changed).toBe(0)
+    expect(raw(card).shadows).toStrictEqual([shadow('#000000')])
+  })
+
+  it('a shadow of another colour does not fail a shape whose fill changes', async () => {
+    const card = shape({ fills: [{ fillColor: OLD }], shadows: [shadow('#000000')] })
+    const r = await change()
+    expect(r.payload.changed).toBe(1)
+    expect(r.message).not.toContain('gradient')
+    expect(raw(card).fills).toStrictEqual([{ fillColor: NEW }])
+    expect(raw(card).shadows).toStrictEqual([shadow('#000000')])
+  })
+
+  it('a shadow of the colour changes, and is not counted as a gradient', async () => {
+    const card = shape({ shadows: [shadow(OLD)] })
+    const r = await change()
+    expect(r.payload.changed).toBe(1)
+    expect(r.message).not.toContain('gradient')
+    expect(raw(card).shadows).toStrictEqual([shadow(NEW)])
+  })
+
   it('the result says how many shapes were changed in a gradient', async () => {
     const stops = [{ color: OLD, offset: 0 }, { color: '#FFFFFF', offset: 1 }]
     shape({ fills: [{ fillColorGradient: { type: 'linear', stops } }] })
