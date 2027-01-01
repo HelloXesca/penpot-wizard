@@ -46,7 +46,11 @@ hardenRealm(privateRefs);
 // Caps are probed with the private refs (the globals are gone now). SCRIPT_RUN is only
 // reachable through onMessage below, registered after hardening (G_GATE).
 const scriptCaps = getCaps(privateRefs);
-configureUndoKeep({ refs: privateRefs });
+configureUndoKeep({
+  refs: privateRefs,
+  // SRS-3 FR-5.6: the panel warns against undo while one of our blocks is open
+  tell: (held) => penpot.ui.sendMessage({ type: PluginMessageType.UNDO_HELD, payload: { held } }),
+});
 configureScriptRunner({
   refs: privateRefs,
   caps: scriptCaps,

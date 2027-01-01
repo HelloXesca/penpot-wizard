@@ -12,7 +12,7 @@ const UNKNOWN_OUTCOME = 'The change may still have been applied: read the curren
 // SRS-3 FR-5.6: the tools that can change the file for many seconds (scripts are counted in runScript)
 const LONG_WRITES = new Set([
   'PLACE_COMPONENT', 'CREATE_VARIANT_SET', 'PROMOTE_TO_LIBRARY', 'REPLACE_COLOR', 'CREATE_DESIGN_SYSTEM',
-  'CREATE_LIBRARY_COLORS', 'CREATE_LIBRARY_TYPOGRAPHIES',
+  'CREATE_LIBRARY_COLORS', 'CREATE_LIBRARY_TYPOGRAPHIES', 'CONNECT_LIBRARY',
 ].map((name) => ClientQueryType[name]));
 
 const pluginUnavailableResponse = (err) => ({

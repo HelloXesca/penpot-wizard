@@ -212,3 +212,25 @@ describe('SRS-3 FR-5.5: where we open a block', () => {
     expect(history.open).toBe(0)
   })
 })
+
+describe('SRS-3 FR-5.6: the panel is told when a block is held and when none is', () => {
+  it('once for several blocks, and again when the last is released, expires or the history throws', async () => {
+    const said = []
+    configureUndoKeep({ tell: (held) => said.push(held) })
+    const a = keep(history, history.undoBlockBegin())
+    const b = keep(history, history.undoBlockBegin())
+    a()
+    expect(said).toEqual([true])
+    b()
+    expect(said).toEqual([true, false])
+    keep(history, history.undoBlockBegin(), 10000)
+    await pass(10)
+    expect(said).toEqual([true, false, true, false])
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    keep(history, history.undoBlockBegin())
+    vi.spyOn(history, 'undoBlockBegin').mockImplementation(() => { throw new Error('closed') })
+    await pass(BEAT_MS / 1000)
+    expect(said).toEqual([true, false, true, false, true, false])
+    vi.restoreAllMocks()
+  })
+})

@@ -18,6 +18,8 @@ export const PluginMessageType = {
   PAGE_CHANGE: 'PAGE_CHANGE',
   // SRS-12 FR-1.1: { seq, pageId, pageName, total, shapes: [{ id, name, type }] }
   SELECTION_CHANGE: 'SELECTION_CHANGE',
+  // SRS-3 FR-5.6: { held } an undo block of ours is open, or the last one is gone
+  UNDO_HELD: 'UNDO_HELD',
 };
 
 // Enum for messages sent from the Penpot app to the plugin
