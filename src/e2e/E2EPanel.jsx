@@ -47,15 +47,6 @@ const S = {
   pre: { fontSize: 11, background: '#fff', color: '#000', border: '1px solid #444', padding: 4, whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 220, overflow: 'auto' },
 }
 
-const SRS23_BUTTONS = [
-  ['srs23-signals', 'SRS-23 signals (automatic)'],
-  ['srs23-reads', 'SRS-23 reads and timings (automatic)'],
-  ['srs23-person-local', 'SRS-23 PERSON: edits in this tab'],
-  ['srs23-person-remote', 'SRS-23 PERSON: edit from a second tab or account'],
-  ['srs23-lib-watch', 'SRS-23 PERSON: library watch (run in the file that uses the library)'],
-  ['srs23-lib-writer', 'SRS-23 library writer (run in the library file)'],
-]
-
 // SRS-34: the speed runs kept for the summary, and the plugin side of measuring.
 const speedStore = createSpeedStore(window.localStorage)
 
@@ -294,9 +285,6 @@ export default function E2EPanel() {
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('skills', ['skills'])}>Run skills (S-1, V-1 to V-5)</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('research', ['research'])}>Run research (S-3, 2000 components)</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('research-s1', ['research-s1'])}>Run library read (S-1)</button>
-        {SRS23_BUTTONS.map(([group, label]) => (
-          <button key={group} style={S.btn} disabled={!!running} onClick={() => runGroups(group, [group])}>{label}</button>
-        ))}
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('persist-write', ['persist-write'])}>Write persist probe (S-1, this file)</button>
         <button style={S.btn} disabled={!!running} onClick={cleanup}>Clean up created shapes</button>
         <button style={S.btn} onClick={() => { stop.current = true }}>Stop after current</button>

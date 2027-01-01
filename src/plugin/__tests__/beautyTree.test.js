@@ -64,6 +64,7 @@ describe('SRS-15 AC-1 lint tree', () => {
     const { result } = build(page([mixed, empty, strings, bold]))
     expect(find(result.root, 'mx')).toMatchObject({ mixed: true, fontSize: 20, fills: [{ kind: 'solid', color: '#112233', opacity: 1 }] })
     expect(find(result.root, 'mx').mixedUnknown).toBeUndefined()
+    expect(find(result.root, 'mx').mixedLines).toBe(true)
     expect(find(result.root, 'em')).toMatchObject({ mixed: true, mixedUnknown: true, fontSize: null })
     expect(find(result.root, 'st')).toMatchObject({ fontSize: 24, fontWeight: 700 })
     expect(find(result.root, 'bd').fontWeight).toBe(700)

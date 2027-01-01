@@ -47,3 +47,10 @@ describe('SRS-10 FR-1.8: raw script rules for tokens and library colours', () =>
     expect(p).toContain('use api.createLibraryColors')
   })
 })
+
+describe('SRS-40 AC-4 the guide and the box of a text', () => {
+  it('says that resize can stop a text box from growing', () => {
+    const text = buildCodeModePrompt({ scriptableTools: [], mode: 'hybrid', engine: 'plugin' })
+    expect(text).toContain('New size or words need no resize; resize can stop a box growing, so set growType again after it.')
+  })
+})

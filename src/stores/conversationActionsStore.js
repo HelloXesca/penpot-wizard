@@ -71,6 +71,7 @@ import { healthAfterTurn } from './dsAuditStore';
 import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, commitReview, makeReviewPicture, rootTurnIdFor } from './beautyReview';
 import { triggerLint } from './beautyLintStore';
 import { closeReuseLine, noteReuseLeft } from './reuseLineStore';
+import { noteTextFit } from '@/stores/textFitLineStore';
 import { guardrailPictureFor, missingLine } from '@/utils/guardrailPicture';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { UsageRecorder, recordBackgroundTextCall } from '@/utils/usageRecorder';
@@ -228,7 +229,7 @@ export const getCurrentTurn = () => currentTurn;
 
 /** Fire and forget: a plugin that is not there must not hold up the chat. */
 function notifyPluginTurn(type, payload) {
-  Promise.resolve()
+  return Promise.resolve()
     .then(() => sendMessageToPlugin(type, payload))
     .catch(() => {});
 }
@@ -337,7 +338,9 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
       // FR-7.3: answered, stopped, failed or handed over, the turn's skill uses become sticky.
       mergeStickySkills(conversationId, getTurnSkillUses());
       clearTurnSkills();
-      notifyPluginTurn(ClientQueryType.TURN_END, { turnId });
+      // SRS-40 FR-3.2: the plugin answers with the texts the turn left that do not fit
+      notifyPluginTurn(ClientQueryType.TURN_END, { turnId })
+        .then((reply) => noteTextFit(conversationId, review?.rootTurnId ?? turnId, reply?.payload));
       setTurnModelId('');
       resetIntelligenceLevel();
       currentTurn = null;

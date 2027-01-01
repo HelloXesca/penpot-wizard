@@ -7,13 +7,6 @@
 //   run-research: S-3 cross-page placement and 2000 components (slow); not part of run-all
 //   run-research-s1: S-1 connected-library read (plugin side, read-only); not part of run-all
 //   run-v4: automated SRS-8 check V-4 (/name), real model turns; not part of run-all
-//   run-srs23-signals | run-srs23-reads | run-srs23-person-local | run-srs23-person-remote | run-srs23-lib-watch
-//     | run-srs23-lib-writer: SRS-23 measurements; run-srs23-search: project search (step 2); run-srs23-index: the index (step 3). Not part of run-all. The person checks need no reply:
-//     they show the instruction (progress.say) and watch the file. Start LIB-watch and LIB-writer with the
-//     panel buttons: every open E2E tab polls the same command, so both tabs would run it.
-//   run-srs23-screens: SRS-23 step 4, the screens in Penpot; its write checks only on a file named "E2E ..."
-//   run-srs23-comments | run-srs23-comments-person: SRS-23 step 4, the comments in Penpot
-//   run-srs23-scale args { check: 'SCALE-...', target? }: SRS-23 step 4 sizes, one check per command
 //   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch?: false }
 //     SRS-34 speed run: { speed: 'A'|'B'|'C'|'D', clean?: true, level?, ... }; prompt and agentId are fixed
 //     (any sent are ignored) and the reply holds no text: { commandId, agentRun: { ok, speed } }
@@ -48,7 +41,6 @@
 //   uncaught      : { error: { kind: 'error'|'unhandledrejection', message, source?, line?, column? } }
 // Nothing from seeding or settings is ever included.
 
-import { setScaleArgs } from './srs23Scale.js';
 
 export const COMMAND_URL = '/__e2e/command';
 export const RESULTS_URL = '/__e2e/results';
@@ -65,19 +57,6 @@ export const GROUP_ACTIONS = {
   'run-security': ['security'],
   'run-perf': ['perf'],
   'run-functional': ['functional'],
-  'run-srs23-signals': ['srs23-signals'],
-  'run-srs23-reads': ['srs23-reads'],
-  'run-srs23-person-local': ['srs23-person-local'],
-  'run-srs23-person-remote': ['srs23-person-remote'],
-  'run-srs23-lib-watch': ['srs23-lib-watch'],
-  'run-srs23-lib-writer': ['srs23-lib-writer'],
-  'run-srs23-search': ['srs23-search'],
-  'run-srs23-index': ['srs23-index'],
-  'run-srs23-scale': ['srs23-scale'],
-  'run-srs23-libraries': ['srs23-libraries'],
-  'run-srs23-screens': ['srs23-screens'],
-  'run-srs23-comments': ['srs23-comments'],
-  'run-srs23-comments-person': ['srs23-comments-person'],
 };
 
 const slim = (r) => ({ id: r.id, ac: r.ac, name: r.name, status: r.status, ms: r.ms, detail: r.detail });
@@ -129,12 +108,6 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
     if (action === 'run-one') {
       only = handlers.checkIdsForName(String(args?.name ?? ''));
       if (!only.length) return post({ commandId: id, error: { message: `no corpus script named ${args?.name}` } });
-    }
-    if (action === 'run-srs23-scale') {
-      // one step per command: the steps make, read and remove, and must never run all together
-      if (!String(args?.check ?? '').startsWith('SCALE-')) return post({ commandId: id, error: { message: 'args.check must name a SCALE- check' } });
-      setScaleArgs({ target: Number(args.target) || undefined });
-      only = [String(args.check)];
     }
     const groups = only ? [] : GROUP_ACTIONS[action];
     if (!groups) return post({ commandId: id, error: { message: `unknown action ${action}` } });

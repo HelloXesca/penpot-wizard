@@ -73,6 +73,7 @@
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
 import { noteScriptWrite, noteScriptCreated } from '../api10/touched';
+import { beginRun, endRun, noteRunWrite } from '../textFit';
 import { createGuard } from './guard';
 import { createGuardedPenpot, createLedger, revokeGuardedPenpot, unwrapGuarded } from './guardedPenpot';
 import { createApiFacade } from './apiFacade';
@@ -576,6 +577,7 @@ export function createScriptRunner(deps = {}) {
       for (const w of run.abortWaiters.splice(0)) w();
     };
     active = run; // set synchronously: a concurrent SCRIPT_RUN sees Busy
+    beginRun(); // SRS-40 FR-2
 
     const limits = normalizeLimits(p.limits);
     const surface = p.surface === 'api' || p.surface === 'penpot' ? p.surface : 'both';
@@ -599,6 +601,7 @@ export function createScriptRunner(deps = {}) {
     let componentsBefore = null;
     let wroteRaw = false; // a property set or a method that changes something, on the raw penpot
     let saved = 'unsupported';
+    let laidOut = 'missing'; // what the wait after the script said
 
     try {
       // 1. layout (bounded, abortable, not fatal)
@@ -662,6 +665,7 @@ export function createScriptRunner(deps = {}) {
           guard, ledger, limits: { maxOps: limits.maxOps, maxCreatedShapes: limits.maxCreatedShapes }, runToken: () => run.live,
           onWrite: (info) => {
             wroteRaw = true;
+            noteRunWrite(info);
             (deps.onWrite ?? noteScriptWrite)(info); // SRS-15 FR-21.2: raw writes count as touched
           },
         });
@@ -707,6 +711,7 @@ export function createScriptRunner(deps = {}) {
         if ((wroteRaw || ledger.ops > 0) && !run.aborted && typeof penpot.waitForLayoutUpdate === 'function') {
           const ms = Math.min(limits.layoutWaitMs, AFTER_LAYOUT_WAIT_MS);
           const r = await boundedWait(() => penpot.waitForLayoutUpdate(ms), ms, run);
+          laidOut = r.status;
           if (r.status === 'timeout') logs.note('pw', 'waitForLayoutUpdate after the script did not settle within ' + ms + ' ms');
           if (r.status === 'error') logs.note('pw', 'waitForLayoutUpdate after the script failed: ' + r.message);
         }
@@ -798,6 +803,7 @@ export function createScriptRunner(deps = {}) {
         saved,
         durationMs: 0,
       };
+      Object.assign(outcome, endRun(createdAll, laidOut));
       if (createdAll.length > MAX_REPORTED_IDS) outcome.createdShapeIdsTruncated = createdAll.length;
       if (componentsBefore && !rolledBack) {
         const had = new Set(componentsBefore);

@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-40
 **Title:** What happens to the box of a text when an agent changes its size, font or words
-**Version:** 0.2 (after review: the wait of the tools, tokens, new texts, what `resize` is known to do, the model)
-**Status:** For review. Nothing of it is built. The formal model passes (§6)
+**Version:** 0.5 (repairs of the review: what "fits" means, FR-1.2, FR-2, FR-3.2)
+**Status:** For review. FR-1 to FR-3 built with unit tests (§7); the tries in Penpot are open. The formal model passes (§6)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-5 (checks after drawing), SRS-10 (tools), SRS-15 and SRS-17 (page check, rule Q-6), SRS-34 (fast edits)
@@ -46,12 +46,12 @@
 ### FR-1: Tools
 
 - **FR-1.1** When `modify-text` changes the font, size, weight, spacing or words of a text with a growing box, the box grows with it, and grows in the same way afterwards.
-- **FR-1.2** A width or height in the same call does not make a growing box fixed. With a width, the box keeps that width and grows in height. A height is not used, and the result says so. Only `growType: "fixed"` in the call makes it fixed.
+- **FR-1.2** A width or height in the same call does not make a growing box fixed. With a width, the box keeps that width and grows in height. A height is not used, and the result says so. Only `growType: "fixed"` in the call makes it fixed. With a width, `growType: "auto-width"` cannot be kept, and the result says so. A `layoutChild` "fill" in the same call is kept.
 - **FR-1.3** The plugin never resizes a fixed box by itself. If the words no longer fit, FR-2 applies.
 
 ### FR-2: The result tells the agent
 
-- **FR-2.1** After a script, `modify-text`, `modify-text-range`, `apply-typography`, or `apply-tokens` with a token for font, size, weight, letter spacing or a whole text style, the result names each text that the call changed and whose words do not fit its own box, by how much, and what to do. A script also names texts that it made. "Fits" is that of SRS-17 FR-7.1.
+- **FR-2.1** After a script, `modify-text`, `modify-text-range`, `apply-typography`, or `apply-tokens` with a token for font, size, weight, letter spacing or a whole text style, the result names each text that the call changed and whose words do not fit its own box, by how much, and what to do. A script also names texts that it made. "Fits" is that of SRS-17 FR-7.1 (v0.3): the height is that of the lines (lines x font size x line height), not of the letters, which stick out a little above and below a line. A hidden text is not named.
   - Left out: `modify-library-typography` and `modify-tokens-set`. They can change texts on every page, also in other files, and one call cannot measure them all. The page check finds those on the open page.
   - Left out: `create-text`. Who draws a screen runs `check-layout` after it (SRS-5 FR-5.1).
 - **FR-2.2** The result of a script also names a text that was there before the script and whose growing box it made fixed, also when the words still fit. A text that the script itself made is not named for this: a drawing script would name nearly all of them. If that was the intention, the agent leaves it.
@@ -60,18 +60,18 @@
 
 ### FR-3: The agent and the user
 
-- **FR-3.1** The guide for scripts says: change the size or the words of a text and leave its box alone; `resize` stops the box from growing; to keep it growing, set `growType` again after it. The sentence is written after the trial of AC-5 and says only what was seen there.
-- **FR-3.2** If a text that the agent changed in this turn does not fit at the end, the chat adds one line with its name, whatever the agent wrote. Texts that the user changed meanwhile are not meant.
+- **FR-3.1** The guide for scripts says: new size or words need no resize; `resize` can stop a box from growing, so set `growType` again after it. "Can", because a new width alone leaves a box that grows in height growing (AC-5).
+- **FR-3.2** If a text that the agent changed in this turn does not fit at the end, the chat adds one line with its name, whatever the agent wrote. It names at most 5 texts, long names shortened to 40 characters, and says how many more there are. Texts that the user changed meanwhile (words, font, size, weight, spacing or box) or hid are not meant.
 
 ## 4. Decisions
 
 | ID | Question | Recommendation | State |
 |---|---|---|---|
-| D-1 | Should the plugin repair the box after a script by itself? | No, only say it. A script may want a fixed box, for example for a centred title, and the plugin cannot know. The agent can repair it in the same turn | Open |
-| D-2 | `modify-text` with a width and a growing box: keep the width, or refuse? | Keep the width and let the height grow (FR-1.2). The words then always fit | Open |
-| D-3 | Switch on "End of turn" for rule Q-6 instead? | No. It costs one more answer and comes after "done". FR-2 tells the agent while it works | Open |
-| D-4 | A line in the chat (FR-3.2), or nothing because Page check shows it? | The line. The user who reads "done" has no reason to open Page check | Open |
-| D-5 | How long may a tool wait for the layout? | 1 s, as `check-layout` does. A placeholder until AC-5 has measured it | Open |
+| D-1 | Should the plugin repair the box after a script by itself? | No, only say it. A script may want a fixed box, for example for a centred title, and the plugin cannot know. The agent can repair it in the same turn | Taken, provisionally |
+| D-2 | `modify-text` with a width and a growing box: keep the width, or refuse? | Keep the width and let the height grow (FR-1.2). The words then always fit | Taken, provisionally |
+| D-3 | Switch on "End of turn" for rule Q-6 instead? | No. It costs one more answer and comes after "done". FR-2 tells the agent while it works | Taken, provisionally |
+| D-4 | A line in the chat (FR-3.2), or nothing because Page check shows it? | The line. The user who reads "done" has no reason to open Page check | Taken, provisionally |
+| D-5 | How long may a tool wait for the layout? | 1 s as the limit, as `check-layout` does. The usual wait is about 0.1 s (AC-5) | Taken, provisionally |
 
 ## 5. Acceptance criteria
 
@@ -82,6 +82,21 @@
 - **AC-5 (in Penpot, no model)** First a trial, written down here: what `growType` and the box are after `resize` with only another width, only another height, and both, for a box that grows in width and for one that grows in height; whether setting `growType` again brings the old box back; and how long waiting and measuring take, after a script and after a tool, with 1 and 50 texts. Then AC-1 on a real text, 5 of 5. Covers FR-1, FR-2.3, FR-3.1.
 - **AC-6 (in Penpot, with a model)** "Make this text bigger." on a growing text with a text style, and "Change the words to …" with longer words, 3 of 3 each: one piece, still growing, one undo takes it back. The same on a fixed box that gets too small: the agent repairs it or the chat names it. Covers FR-1 to FR-3.
 - **AC-7 (formal)** The commands of §6 pass. Covers the requirements in its table.
+
+### 5.1 Result of the trial of AC-5, 1 January 2027
+
+In real Penpot, without a model, on a text of one line in a box of 119 x 24 px, once per row and kind of box. The same for `resize` in a script and for the size fields of `modify-text`.
+
+| Change | A box that grew in width becomes | A box that grew in height becomes | A fixed box |
+|---|---|---|---|
+| Only another width | grows in height | grows in height | stays fixed |
+| Only another height, or both | **fixed** | **fixed** | stays fixed |
+| The same size | unchanged | unchanged | stays fixed |
+| 28 px, then `resize(width, 34)` | **fixed, 2 lines** | **fixed, 2 lines** | fixed, 2 lines |
+| `modify-text`, size only | unchanged, 1 line | unchanged, 2 lines | fixed, 2 lines |
+
+- Setting `growType` again brings the growing back: `auto-width` gives one line again; `auto-height` grows to fit, and keeps the width it has.
+- Right after a change the measure is still the old one. One `waitForLayoutUpdate` is enough: about 70 ms after a resize, 130 ms after `growType` was set again, 120 ms for 50 texts. Reading 50 texts takes 1 ms.
 
 ## 6. Formal verification
 
@@ -104,8 +119,12 @@
 
 **Result, 1 January 2027, Quint 0.33.0:** no violation found (seed `0xe7502bf922559a3a`). Mutants: 0 problems, 8 of 8 broke their invariant and 3 of 3 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code or Penpot follows them.
 
-**Not covered by the model:** real widths of letters, and what Penpot does with `resize` (AC-5; the model takes the box as fixed after it); `growType: "fixed"` asked for in a tool call (FR-1.2: AC-1); several texts, texts that a script made, tokens, the limits, the wait and a text that cannot be measured (FR-2.1 to FR-2.4: AC-2, AC-5); the guide (FR-3.1: AC-4); changes by the user during a turn (FR-3.2: AC-3); whether the agent repairs what it is told (AC-6).
+**Result, 1 January 2027, after the repairs of the review:** `test:formal:srs40` found no violation (seed `0xfc506d4b4a14dc6a`) and the mutants 0 problems. The model did not change: it takes "fits" as given.
+
+**Not covered by the model:** what counts as fitting (line height, long names, hidden texts; unit tests), real widths of letters, and what Penpot does with `resize` (AC-5; the model takes the box as fixed after it); `growType: "fixed"` asked for in a tool call (FR-1.2: AC-1); several texts, texts that a script made, tokens, the limits, the wait and a text that cannot be measured (FR-2.1 to FR-2.4: AC-2, AC-5); the guide (FR-3.1: AC-4); changes by the user during a turn (FR-3.2: AC-3); whether the agent repairs what it is told (AC-6).
 
 ## 7. Order of work
+
+**Built, 1 January 2027:** FR-1 and FR-3.1 (`modifyTextBox.test.js`, `prompt.test.js`), FR-2 (`src/plugin/textFit.js`; AC-2: `textFit.test.js`), FR-3.2 (AC-3: `textFitTurn.test.js`). Open: AC-5 on a real text and AC-6.
 
 One part, no spike: the cause of the case is proven. The trial of AC-5 comes first. FR-3.1 and FR-1 are a few lines and already prevent the case as it was seen; FR-2 and FR-3.2 catch the rest.
