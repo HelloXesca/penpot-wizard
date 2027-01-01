@@ -1,7 +1,7 @@
 // SRS-34 FR-9.4: the safety check of a fix. Nothing a change touches may get worse: what a shape is to the surface it
 // lies on, to its neighbours and to the screen is compared before and after. When in doubt it is harm: a fix less is
 // fine, a worse screen is not. Pure; runs in the panel.
-import { standOuts, textContrasts } from '../plugin/beautyLint';
+import { SEEN_CONTRAST, standOuts, textContrasts } from '../plugin/beautyLint';
 import { linesBox } from '../plugin/beautyRules/containers';
 import { liesOn, TOLERANCES } from '../plugin/beautyRules/shared';
 import { anchorsOf, AXES, contentBox, frameBox, indexTree, insetsTo, painted, regionsOf, surfacesOf } from './fixCopy';
@@ -255,9 +255,6 @@ const holds = (a, b) => b.x0 >= a.x0 - EPS && b.y0 >= a.y0 - EPS && b.x1 <= a.x1
 
 /** The kinds `damageOf` returns. */
 export const DAMAGE_KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'apart', 'uneven', 'unlike', 'overlap', 'cut', 'behind', 'contrast', 'faded'];
-
-/** SRS-34 FR-10.7: a shape with less contrast than this against what is under it is not seen. Provisional. */
-export const SEEN_CONTRAST = 1.05;
 
 /**
  * SRS-34 FR-10.7: the shapes that a change of colour makes disappear: less to be seen than in `base`, under

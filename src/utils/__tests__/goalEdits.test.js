@@ -485,6 +485,26 @@ describe('SRS-34 FR-10.7 AC-29 quieter and stronger make nothing disappear', () 
     expect(got.writes.map((w) => w.fill)).not.toContain('#999999')
   })
 
+  it('SRS-34 AC-29: a card on a drawn path is not turned into its colour', () => {
+    const path = { ...rect('under', 0, 0, 400, 260, { fills: [solid('#ffffff')] }), type: 'path' }
+    const tree = page([board('S', 0, 0, 400, 400, [path, card('#dddddd'), ...design], { fills: [solid('#333333')] })])
+    const got = ask(tree, 'card', 'quieter')
+    expect(got.writes.map((w) => w.fill)).not.toContain('#ffffff')
+    expect(got.status).toBe('ok')
+  })
+
+  it('SRS-34 AC-29: a border or a shadow that cannot be seen shows nothing', () => {
+    const faint = ask(screen(card('#dddddd', { strokes: [{ color: '#fcfcfc', opacity: 1, width: 1 }] })), 'card', 'quieter')
+    expect(faint.writes.map((w) => w.fill)).not.toContain('#ffffff')
+    // a dark card with a shadow on a nearly black board may not take the board's colour
+    const shadows = [{ type: 'drop-shadow', opacity: 0.3 }]
+    const dark = page([board('S', 0, 0, 400, 400, [card('#333333', { shadows }), ...['#090d1c', '#999999'].map((f, i) => rect(`s${i}`, 300 + i * 30, 300, 24, 24, { fills: [solid(f)] }))], { fills: [solid('#090d1c')] })])
+    expect(ask(dark, 'card', 'quieter').writes.map((w) => w.fill)).not.toContain('#090d1c')
+    // on an off-white board the shadow shows, and the card may take a colour close to it
+    const light = page([board('S', 0, 0, 400, 400, [card('#dddddd', { shadows }), ...design], { fills: [solid('#f5f5f5')] })])
+    expect(ask(light, 'card', 'quieter').writes).toEqual([{ id: 'card', fill: '#f5f5f5' }])
+  })
+
   it('SRS-34 AC-29: a text asked for stays within the contrast rule, and one that fails is not made worse', () => {
     const others = ['#eeeeee', '#bbbbbb', '#555555'].map((f, i) => text(`x${i}`, 40, 100 + i * 30, 80, 20, { fills: [solid(f)] }))
     const of = (colour) => screen(text('t', 40, 40, 120, 20, { fills: [solid(colour)] }), ...others)
