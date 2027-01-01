@@ -1,7 +1,7 @@
 """The texts and pictures behind the pages "Finished" and "Off or left out". They come from done.json and off.json in
 the state folder, by part number."""
 import json, os
-from paths import PROGRESS, STATE
+from paths import POSTS, PROGRESS, STATE
 
 SHOTS = os.path.join(STATE, 'shots')
 DONE, OFF = ('merged', 'done'), ('switched-off', 'left-out')
@@ -29,10 +29,43 @@ def repairs(p):
     return small, big, None if rounds is None else max(0, rounds - small - big)
 
 
+def spikes(found):
+    """The ids of the spike parts: marked as one, or named by another part."""
+    return {p['id'] for p in found if p.get('is_spike')} | {p['spike'] for p in found if p.get('spike')}
+
+
+def problem(p, found):
+    """The ids of the parts of one problem: all that repair links connect to this one, in either direction."""
+    links = {x['id']: set() for x in found}
+    for x in found:
+        if x.get('repair') in links:
+            links[x['id']].add(x['repair'])
+            links[x['repair']].add(x['id'])
+    seen, todo = {p['id']}, [p['id']]
+    while todo:
+        new = links.get(todo.pop(), set()) - seen
+        seen |= new
+        todo += new
+    return seen
+
+
+def had_spike(p, found):
+    """Whether the problem of this part has its spike already: one problem gets only one."""
+    ids, known = problem(p, found), {x['id'] for x in found}
+    return p['id'] in spikes(found) or any(x['id'] in ids and x.get('spike') in known for x in found)
+
+
+def no_spike(found):
+    """The parts that are not working and have no spike. A spike that is off needs none."""
+    by, spike = {p['id']: p for p in found}, spikes(found)
+    return [p['id'] for p in found
+            if result(p, by) is not None and not result(p, by)['ok'] and by.get(p.get('spike')) is None and p['id'] not in spike]
+
+
 def parts(texts, *statuses):
     """Every part with one of these statuses, also when nobody has written a text for it yet."""
     found = every()
-    keys = ('id', 'name', 'status', 'note', 'pr', 'repair')
+    keys = ('id', 'name', 'status', 'note', 'pr', 'repair', 'spike')
     return [{**texts.get(p['id'], {}), **{k: p.get(k) for k in keys}} for p in found if p['status'] in statuses]
 
 
@@ -110,3 +143,18 @@ def picture(name):
         raise FileNotFoundError(name)
     with open(path, 'rb') as f:
         return f.read()
+
+
+def posts():
+    """The slugs of the changelog posts that exist: in index.json and with their own file."""
+    try:
+        with open(os.path.join(POSTS, 'index.json'), encoding='utf-8') as f:
+            return {s for s in json.load(f) if os.path.isfile(os.path.join(POSTS, f'{s}.json'))}
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def unposted():
+    """The finished parts without a changelog post that exists."""
+    have = posts()
+    return [p['id'] for p in every() if p['status'] in DONE and p.get('post') not in have]

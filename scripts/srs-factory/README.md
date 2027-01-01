@@ -18,6 +18,8 @@ python3 scripts/srs-factory/update.py 1.1 coding --kind big --by reviewer   # ba
 python3 scripts/srs-factory/update.py 1.1 --kind small --by tester          # gives the kind to a repair counted without one
 python3 scripts/srs-factory/update.py 1.1 merged --pr 12
 python3 scripts/srs-factory/update.py 1.1 --text part-1.1.json   # its text on /done or /off
+python3 scripts/srs-factory/update.py 1.1 --spike 1.3            # the spike that finds out why 1.1 is off, if it shares one
+python3 scripts/srs-factory/update.py 1.1 --post project-search  # its changelog post
 python3 scripts/srs-factory/update.py --spend 0.35
 python3 scripts/srs-factory/status.py          # the same data as a table
 ```
@@ -33,11 +35,13 @@ The column "ID" is the part id that `update.py` takes, and every part has its ow
 
 The column "Result" shows how a finished part turned out. "Successful": it is merged or done. "Not working": it is switched off or left out. "Repaired in X": it was off, and its repair part X is merged or done (also through a chain of repairs); this counts as successful. A dash means the part is not finished. The column "Status" shows "Merged" for a switched-off part that has a pull request: its code is in, but users do not get it, which is why "Result" says it does not work. The totals show how many finished parts are successful and how many are not working. "Finished" and the estimated finish still count the work of parts that are not working. The block "Off or left out" shows the same number of parts not working, and below it how many of them have a repair part.
 
-The column "Plan to fix" says, for a part that is not working, whether a repair is planned, running or finished, and links to the part that does it. It reads the part named with `--repair` (see below). "Needs your decision" shows what the product owner has to decide, set with `update.py PART --owner TEXT` (an empty text removes it). "No repair planned" means that neither is set. A dash means there is nothing to fix.
+The block "Spike: find out why" comes after it. Every part that is off gets a spike: a part that finds the reason and tries out solutions. The block lists each spike with its state and the parts it is for, counts how many of the parts that are off have one, and warns about those without one ("No spike yet"). A spike stays listed when its parts are repaired or are no longer off. A spike that is itself off is listed with that state and is not in the count.
+
+The column "Plan to fix" says, for a part that is not working, whether a repair is planned, running or finished, and links to the part that does it. It reads the part named with `--repair` (see below). "Needs your decision" shows what the product owner has to decide, set with `update.py PART --owner TEXT` (an empty text removes it). "No repair planned" means that neither is set. Below it is the spike of the part, or "No spike yet". A dash means there is nothing to fix.
 
 The column "Repair rounds" counts how often a part went back to `coding` after `review`, `checks` or `penpot-test` found a problem; the first coding is not one. `update.py` counts this itself for a part that starts from `waiting`. "Not counted" means nobody counted that part, while 0 means it needed no repair.
 
-Each repair is small or big. Small repairs have no limit; big repairs are limited to 3 per part. The reviewer or tester who found the problem decides the kind, never the coder, so `--kind`, `--small` and `--big` need `--by reviewer` or `--by tester`. A move back to `coding` without `--kind` is counted as "kind not recorded", and `update.py PART --kind small --by tester` gives it a kind later. Older records show "Kind not recorded" and are never marked. More than 3 big repairs is marked with an icon and words. After the third big repair, a part that still fails is switched off or left out, and then a spike part and one repair part follow. This happens once per problem: if a repair part (one named with `--repair`) reaches the limit too, it stays off and the product owner decides.
+Each repair is small or big. Small repairs have no limit; big repairs are limited to 3 per part. The reviewer or tester who found the problem decides the kind, never the coder, so `--kind`, `--small` and `--big` need `--by reviewer` or `--by tester`. A move back to `coding` without `--kind` is counted as "kind not recorded", and `update.py PART --kind small --by tester` gives it a kind later. Older records show "Kind not recorded" and are never marked. More than 3 big repairs is marked with an icon and words. After the third big repair, a part that still fails is switched off or left out. A spike and one repair part follow, as for every part that is off (see "Every part that is off gets a spike"). This happens once per problem: if the repair part reaches the limit too, it stays off and the product owner decides.
 
 `--rounds N`, `--small N` and `--big N` correct the numbers, for example `update.py 1.1 --rounds 3 --small 2 --big 1 --by reviewer`; the total cannot be lower than small plus big. When the same command moves the part back to `coding`, that repair is counted too: `update.py 1.1 coding --big 2 --by reviewer` sets big to 2 and also adds 1 to the total. If a part goes back to `coding` only to switch it off, that is not a repair: use `update.py 1.1 coding --rounds N` with the number it already has.
 
@@ -55,6 +59,12 @@ The block "develop" and the row of each finished part link to `/done`. That page
     "facts": ["…"], "try": "…", "limits": ["…"], "prs": [12], "pictures": [{ "text": "…", "image": "a.png" }]
 } } }
 ```
+
+## Record the changelog post
+
+**Do this every time a part is merged or done.** Write its post as a draft on the website (`content/changelog/<slug>.json`, with the slug in `index.json`), then record it with `update.py PART --post SLUG`. It refuses a part that is not merged or done, a post that does not exist, and a post of another part. `update.py` and `status.py` name every finished part without a post. A part that is switched off or left out gets none, and `status.py` names one that still has a post.
+
+The posts are read from `../penpot-ai-wizard/content/changelog`, next to the repository. Set `SRS_FACTORY_POSTS` to use another folder, for example from a worktree.
 
 ## Explain a part that is off
 
@@ -76,6 +86,25 @@ To mark places in a pair, add `points` (`n`, `text`) and `marksBefore` and `mark
 A text for `/done` needs `title`, `group` and `result`, and one for `/off` needs `title` and `why`. The other fields are optional. Pictures are PNG files in `shots/` in the state folder. Only pictures named in `off.json` or `done.json` are served.
 
 If a part gets a repair task, name it with `update.py PART --repair REPAIR_PART`. The block "Off or left out" then counts it as having a repair part, and `/off` lists it under "To be repaired". In the column "Result" the first part stays "Not working" until a repair works. Then `/off` lists it under "Repaired".
+
+## Every part that is off gets a spike
+
+| What it is | What happens |
+|---|---|
+| Outside the defined scope: no SRS says what must happen | A new SRS, then a part in the plan |
+| A fault inside the current scope: an SRS says what must happen, and the code does not do it | No new SRS. It is repaired under its own SRS and part. If the part ends off or left out, a spike finds out why, then one repair part follows |
+
+The diagram shows the second way. If a spike shows that a requirement is missing, that piece goes the first way.
+
+When `update.py` sets a part to `switched-off` or `left-out`, whatever the reason, it adds the spike itself (unless the repair of that part already works): a waiting part with the next free number in the same stage, linked to the part that is off. The planned hours of that stage grow by one average part. The orchestrator starts the spike next, without asking.
+
+There is one spike per problem:
+
+- Parts with the same cause share one. Name it in the same command, and no new one is added: `update.py 1.1 switched-off --spike 1.3`. `update.py 1.1 --spike 1.3` sets or changes the link later. If a spike that was added automatically and has not started is then for nobody, it is removed again, with its hours.
+- Parts linked with `--repair`, also through a chain, are one problem: they share its spike.
+- A part that goes off again keeps its spike, and a spike that ends off gets none.
+
+If the reason is only a decision the product owner has to make, say so with `--owner`; the spike then prepares what is needed to decide. `update.py` and `status.py` name every part that is off without a spike, for example one that was already off before this rule.
 
 ## Good to know
 
