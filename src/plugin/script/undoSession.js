@@ -15,7 +15,7 @@
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
 import { madeBy, removeOwn, wrappersOf, stillThere, LEFT } from '../api10/ownShapes';
-import { resetOwn } from './protected';
+import { addOwn, endOwn, ownList } from './protected';
 
 const DEFAULT_WATCHDOG_MS = 90000;
 
@@ -71,12 +71,12 @@ export function beginSession({ runId, watchdogMs } = {}) {
     return { undoGrouped: false };
   }
   const ms = Number.isFinite(watchdogMs) && watchdogMs > 0 ? watchdogMs : DEFAULT_WATCHDOG_MS;
-  const session = { blockId, timer: null, inner: new Set(), wrappers: new Set() };
+  const session = { blockId, timer: null, inner: new Set(), wrappers: new Set(), own: ownList() };
   session.timer = schedule(() => {
     // orphaned block (the UI died or never sent SCRIPT_END): close it, once
     if (sessions.get(runId) !== session) return;
     closeSession(runId);
-    resetOwn(); // SRS-38 FR-1.4: no SCRIPT_END will end this run
+    endOwn(); // SRS-38 FR-1.4: no SCRIPT_END will end this run
   }, ms);
   sessions.set(runId, session);
   enterOuterUndo(); // SRS-10 FR-1.3: tools called by the run do not open their own block
@@ -87,6 +87,7 @@ export function beginSession({ runId, watchdogMs } = {}) {
 export function noteMade({ runId, type, input, payload } = {}) {
   const session = sessions.get(runId);
   if (!session) return;
+  addOwn(payload?.madeIds, session.own);
   for (const id of madeBy(type, input, payload)) session.inner.add(id);
   for (const id of wrappersOf(type, input, payload)) session.wrappers.add(id);
 }
@@ -126,6 +127,7 @@ export function endSession({ runId, deleteShapeIds } = {}) {
 export function abandonAll() {
   let closed = 0;
   for (const id of [...sessions.keys()]) if (closeSession(id)) closed += 1;
+  endOwn();
   return { closed };
 }
 

@@ -1,5 +1,6 @@
 import { pathCommandsToSvgString, curateShapeOutput, removeCreated, checkLayoutCell } from '../utils';
 import { PenpotShapeType } from '../../types/types';
+import { asInside } from '../api10/ownShapes';
 import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape, writeReport } from './helpers';
 
 const NOT_AUTO_WIDTH = 'The box keeps the width given and grows in height, so its growType is auto-height, not auto-width.';
@@ -279,6 +280,7 @@ export function handleCloneShape(payload) {
       success: true,
       message: report.message,
       payload: {
+        ...asInside(clonedShape),
         shape: curateShapeOutput(clonedShape),
         ...report.extra,
       },

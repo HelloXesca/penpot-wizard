@@ -11,6 +11,7 @@ import { resetTurnState } from '../../api10/turnState'
 import { API10_QUERY_TYPES as Q } from '../../api10/queryTypes'
 import { createScriptRunner } from '../scriptRunner'
 import { configureUndoSession, beginSession, endSession, abandonAll, noteMade } from '../undoSession'
+import { beginRun, endRun } from '../../textFit'
 
 let fake
 let pageA
@@ -310,6 +311,7 @@ describe.each(WRAPPERS)('an ordinary failed script that used %s on its own layer
 
   it('leaves nothing (QuickJS path)', async () => {
     configureUndoSession({ getPenpot: () => fake.penpot })
+    beginRun() // as SCRIPT_BEGIN in plugin.js
     beginSession({ runId: 'q' })
     const b = fake.penpot.createBoard()
     const ids = [rect('x'), rect('y')]
@@ -319,6 +321,7 @@ describe.each(WRAPPERS)('an ordinary failed script that used %s on its own layer
     expect(res.success, res.message).toBe(true)
     noteMade({ runId: 'q', type: typeOf[id], input, payload: res.payload })
     const out = endSession({ runId: 'q', deleteShapeIds: [b.id, ...ids] })
+    endRun()
     expect(out.deleteFailures).toEqual([])
     expect(count()).toBe(0)
   })

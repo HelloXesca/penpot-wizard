@@ -6,21 +6,26 @@ const TOOLS = {
   'token theme': ['delete-token-theme', 'themeId'], token: ['modify-tokens-set', 'setId'], page: ['delete-page', 'pageId'],
 };
 let refused = [];
-// FR-1.4: the ids of what this run made, by a raw call or by api.*
-let own = new Set();
+// FR-1.4: the ids of what the live run made, by a raw call or by api.*. Outside a run there is no list.
+let own = null;
 
-export const isOwn = (id) => own.has(id);
-export const resetOwn = () => { own = new Set(); };
-export const addOwn = (ids) => { for (const id of ids ?? []) if (id) own.add(id); };
+export const isOwn = (id) => !!own?.has(id);
+export const beginOwn = () => { own = new Set(); };
+export const endOwn = () => { own = null; };
+/** Taken when a call starts: what it made is noted only while that run is still the live one. */
+export const ownList = () => own;
+export const addOwn = (ids, list = own) => {
+  if (list && list === own) for (const id of ids ?? []) if (id) list.add(id);
+};
 /** A token made again is the run's own when the one it replaces was. */
-export const keepOwn = (before, made) => { if (own.has(before)) addOwn([made?.id]); };
+export const keepOwn = (before, made) => { if (isOwn(before)) addOwn([made?.id]); };
 
 const localTokens = () => globalThis.penpot?.library?.local?.tokens;
 
 /** Do these layers hold an original of the user? A component made from them is not the run's own. */
 export const holdsUsers = (layers) => layers.some((s) => {
   const found = s && originalsIn(s);
-  return !!found && (found.over || found.list.some((c) => !own.has(c.id)));
+  return !!found && (found.over || found.list.some((c) => !isOwn(c.id)));
 });
 
 /**
@@ -29,22 +34,26 @@ export const holdsUsers = (layers) => layers.some((s) => {
  */
 export function rawCall(key, self, args) {
   const named = (list, is) => Array.from(list ?? []).some(is);
+  const mine = own;
+  const note = (ids) => addOwn(ids, mine);
   if (key === 'createComponent') {
     const taken = holdsUsers([].concat(args[0] ?? []));
-    return (made) => { if (!taken) addOwn([made?.id]); };
+    return (made) => { if (!taken) note([made?.id]); };
   }
   if (key === 'addVariant') {
     // gives nothing back: what the set has more, right after the call
-    const list = () => Array.from((self.variantComponents ? self : self.variants).variantComponents(), (c) => c.id);
+    const set = () => (self.variantComponents ? self : self.variants);
+    if (!set()) return null; // a plain component: Penpot answers for itself
+    const list = () => Array.from(set().variantComponents(), (c) => c.id);
     const before = list();
-    return () => addOwn(list().filter((id) => !before.includes(id)));
+    return () => note(list().filter((id) => !before.includes(id)));
   }
   const arg = args[0];
   if (key === 'addSet' && named(localTokens()?.sets, (s) => s.name === (arg?.name ?? arg))) return null;
   if (key === 'addToken' && named(self.tokens, (t) => t.name === (arg?.name ?? args[1]))) return null;
   if (key === 'addTheme' && named(localTokens()?.themes, (h) => h.name === (arg?.name ?? args[1]) && h.group === (arg?.group ?? arg))) return null;
   if (!/^(addSet|addTheme|addToken|duplicate)$/.test(key)) return null;
-  return (made) => addOwn([made?.id, ...Array.from(made?.tokens ?? [], (t) => t.id)]);
+  return (made) => note([made?.id, ...Array.from(made?.tokens ?? [], (t) => t.id)]);
 }
 
 /** The components whose original is `shape` or lies under it. Past LIMIT layers it counts as holding one (D-26-2). */
@@ -104,13 +113,13 @@ export function deletionRefusal(type, p) {
   if (type === 'DELETE_SHAPE') {
     const shape = globalThis.penpot?.currentPage?.getShapeById(p.shapeId);
     const found = shape && originalsIn(shape);
-    if (!found || (!found.over && found.list.every((c) => own.has(c.id)))) return null;
+    if (!found || (!found.over && found.list.every((c) => isOwn(c.id)))) return null;
     return refusal('layer', shape.id, shape.name, holds(found));
   }
   if (type === 'MODIFY_TOKENS_SET' && p?.tokensToRemove?.length) {
     // only tokens that are there; the handler says "not found" for the others
     const here = Array.from(Array.from(localTokens()?.sets ?? []).find((s) => s.id === p.setId)?.tokens ?? []);
-    const kept = p.tokensToRemove.map((name) => here.find((t) => t.name === name)).filter((t) => t && !own.has(t.id));
+    const kept = here.filter((t) => p.tokensToRemove.includes(t.name) && !isOwn(t.id));
     return kept.length ? kept.map((t) => refusal('token', t.id, t.name)).join(' ') : null;
   }
   return null;

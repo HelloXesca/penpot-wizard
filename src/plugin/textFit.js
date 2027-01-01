@@ -2,7 +2,7 @@
 // A "seen" map is text id -> growType before the first write.
 import { pp } from './api10/common';
 import { outerUndoOpen } from './api10/undoDepth';
-import { resetOwn, takeRefused } from './script/protected';
+import { beginOwn, endOwn, takeRefused } from './script/protected';
 import { waitForLayout } from './layoutWait';
 import { linesBox } from './beautyRules/containers';
 
@@ -124,7 +124,7 @@ export async function afterTool(seen, result) {
 export function beginRun() {
   run = new Map();
   takeRefused();
-  resetOwn();
+  beginOwn();
 }
 
 /** guardedPenpot's onWrite info: a raw write, called before it happens. Never throws. */
@@ -144,7 +144,7 @@ export function endRun(madeIds = [], waited = 'ok') {
   const seen = run;
   run = null;
   const refused = takeRefused();
-  resetOwn();
+  endOwn();
   const deletions = refused.length ? { refusedDeletions: refused } : {};
   try {
     for (const id of madeIds) if (seen && !seen.has(id)) note(seen, shapeOf(id));

@@ -5,6 +5,7 @@
 import { buildFunctionNames } from '@/codeMode/naming';
 import { ApiError, parseToolArgs, invokeTool, collectCreatedIds, notePage } from '@/codeMode/facadeCore';
 import { madeBy, wrappersOf } from '../api10/ownShapes';
+import { addOwn, ownList } from './protected';
 
 export { ApiError };
 
@@ -34,7 +35,10 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
       let ok = false;
       let flags;
       let counted = false;
+      let mine;
+      let answered;
       try {
+        mine = ownList();
         flags = penpot && penpot.flags;
         const data = parseToolArgs(tool, fn, args);
 
@@ -45,7 +49,11 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
           flags.naturalChildOrdering = false;
         }
 
-        const payload = await invokeTool(tool, fn, data, notePage(ledger));
+        const note = notePage(ledger);
+        const payload = await invokeTool(tool, fn, data, (p) => {
+          answered = p;
+          note?.(p);
+        });
         for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
         const type = tool.id.toUpperCase().replace(/-/g, '_');
         ledger.inside?.(madeBy(type, data, payload));
@@ -57,6 +65,8 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
           openCalls -= 1;
           if (openCalls === 0) flags.naturalChildOrdering = orderBefore;
         }
+        // SRS-38 FR-1.4: also what a failed call left behind; nothing once the run is over
+        if (!guard.state?.().ended) addOwn(answered?.madeIds, mine);
         done(ok);
         if (ok) guard.checkNow();
       }

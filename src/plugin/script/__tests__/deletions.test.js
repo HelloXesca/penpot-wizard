@@ -182,6 +182,7 @@ describe('SRS-38 AC-3: the refusals are in the result of run-script, in both eng
       configureUndoSession({ getPenpot: () => fake.penpot })
       const send = async (type, payload) => {
         if (type === 'SCRIPT_BEGIN') { beginRun(); return { success: true, payload: beginSession(payload) } }
+        if (type === 'SCRIPT_MADE') { noteMade(payload); return { success: true } }
         if (type === 'SCRIPT_END') return { success: true, payload: { ...endSession(payload), ...endRun(payload.madeIds) } }
         return dispatchClientQuery(type, payload)
       }
@@ -316,8 +317,10 @@ describe('SRS-38 FR-1.4: the own list ends with its run', () => {
   it('also when the watchdog closes the session', () => {
     vi.useFakeTimers()
     configureUndoSession({ getPenpot: () => fake.penpot })
+    beginRun()
     beginSession({ runId: 'q', watchdogMs: 10 })
     addOwn(['x'])
+    expect(isOwn('x')).toBe(true)
     vi.advanceTimersByTime(20)
     vi.useRealTimers()
     expect(isOwn('x')).toBe(false)
@@ -345,5 +348,122 @@ describe('SRS-3 FR-5.4 with SRS-38: a rollback keeps a layer that someone else m
     endRun()
     expect(out.deleteFailures).toEqual([{ id: board.id, error: expect.stringContaining('which the script did not make') }])
     expect(fake.penpot.currentPage.getShapeById(board.id)).toBeTruthy()
+  })
+})
+
+const loose = { safeParse: (data) => ({ success: true, data }) }
+const custom = (id, fn, more = {}) => ({ id, inputSchema: loose, function: fn, ...more })
+const chat = (id, type) => custom(id, (input) => dispatchClientQuery(type, input))
+
+async function runIn(engine, code, tools, onError = 'keep') {
+  const engines = {
+    plugin: () => {
+      const runner = createScriptRunner({ tools })
+      return createPluginEngine({ send: async (type, payload) => (type === 'SCRIPT_RUN' ? runner.handleScriptRun(payload) : { success: true, payload: { evaluator: 'function' } }) })
+    },
+    quickjs: () => {
+      configureUndoSession({ getPenpot: () => fake.penpot })
+      return createQuickjsEngine({ getTools: () => tools, send: async (type, payload) => {
+        if (type === 'SCRIPT_BEGIN') { beginRun(); return { success: true, payload: beginSession(payload) } }
+        if (type === 'SCRIPT_MADE') { noteMade(payload); return { success: true } }
+        if (type === 'SCRIPT_END') return { success: true, payload: { ...endSession(payload), ...endRun(payload.madeIds) } }
+        return dispatchClientQuery(type, payload)
+      } })
+    },
+  }
+  const registry = createEngineRegistry({ onProbe() {}, onFallback() {} })
+  registry.register(engines[engine]())
+  return runScript({ code, onError, agentCodeMode: { engine, onError, limits: { timeoutMs: 5000, maxSyncSliceMs: 500 } }, deps: { registry, mutex: createMutex(), debug() {} } })
+}
+
+describe.each(['plugin', 'quickjs'])('SRS-38 FR-1.4: the own list lives as long as its run (%s)', (engine) => {
+  it('a call that answers after the run adds nothing, and the chat asks before deleting the original', async () => {
+    let release
+    let done
+    const gate = new Promise((r) => { release = r })
+    const finished = new Promise((r) => { done = r })
+    let board
+    const slow = custom('slow-make', async () => {
+      const b = fake.penpot.createBoard()
+      board = b.id
+      const reply = await dispatchClientQuery(T.CREATE_COMPONENT, { shapeIds: [b.id] })
+      await gate
+      setTimeout(done, 20)
+      // a handler that answers late with what it made
+      return { ...reply, payload: { ...reply.payload, madeIds: [reply.payload.componentId] } }
+    })
+    await runIn(engine, 'api.slowMake({}); await null; return 1', [slow])
+    release()
+    await finished
+    const made = fake.penpot.library.local.components.at(-1)
+    expect(made.mainInstance().id).toBe(board)
+    expect(isOwn(made.id)).toBe(false)
+    const del = await dispatchClientQuery(T.DELETE_SHAPE, { shapeId: board })
+    expect(del.success).toBe(false)
+    takeRefused()
+  }, 30000)
+
+  it('what a call of the run made can be deleted in the same run', async () => {
+    const newBoard = custom('new-board', async () => {
+      const b = fake.penpot.createBoard()
+      return { success: true, payload: { shape: { id: b.id } } }
+    }, { createsShapes: ['shape'] })
+    const r = await runIn(engine, `const id = (await api.newBoard({})).shape.id; await api.createComponent({ shapeIds: [id] });
+      await api.deleteShape({ shapeId: id }); return 1`, [newBoard, chat('create-component', T.CREATE_COMPONENT), chat('delete-shape', T.DELETE_SHAPE)])
+    expect(r.error).toBeUndefined()
+    expect(r.refusedDeletions).toBeUndefined()
+  }, 30000)
+
+  it('what a failed call left behind is the run\'s own', async () => {
+    const half = custom('half-made', async () => {
+      const token = fake.penpot.library.local.tokens.sets[0].addToken({ type: 'color', name: 'half', value: '#111111' })
+      return { success: false, message: 'read-back mismatch', payload: { madeIds: [token.id] } }
+    })
+    const r = await runIn(engine, `try { await api.halfMade({}) } catch (e) {}
+      await api.modifyTokensSet({ setId: ${JSON.stringify(ids.set)}, tokensToRemove: ['half'] }); return 1`, [half, chat('modify-tokens-set', T.MODIFY_TOKENS_SET)])
+    expect(r.error).toBeUndefined()
+    expect(fake.penpot.library.local.tokens.sets[0].tokens.map((t) => t.name)).toEqual(['ink'])
+  }, 30000)
+})
+
+describe('SRS-38: repairs after the third review', () => {
+  it('a group the script made around an original of the user is ungrouped by the rollback', async () => {
+    const out = await run(`const g = penpot.group([${shape(ids.original)}]); console.log('group', g.id); throw new Error('boom')`, 'rollback')
+    const group = out.logs.join(' ').match(/group (\S+)/)[1]
+    expect(fake.penpot.currentPage.getShapeById(group)).toBeFalsy()
+    expect(fake.penpot.currentPage.getShapeById(ids.original)).toBeTruthy()
+    expect(out.undo.rollbackFailures).toEqual([])
+  })
+
+  it('a layer that someone else adds while the tool still waits is not taken as made', async () => {
+    let added
+    const slow = custom('place-component', async () => {
+      const b = fake.penpot.createBoard()
+      await null
+      const c = fake.penpot.createRectangle()
+      b.appendChild(c)
+      added = c.id
+      return { success: true, payload: { instanceId: b.id, shape: { id: b.id } } }
+    }, { createsShapes: ['shape'] })
+    await runIn('plugin', 'await api.placeComponent({}); throw new Error("boom")', [slow], 'rollback')
+    expect(fake.penpot.currentPage.getShapeById(added)).toBeTruthy()
+  }, 30000)
+
+  it('two tokens of one name: refused when any of them is not the run\'s own', async () => {
+    const set = fake.penpot.library.local.tokens.sets[0]
+    const other = set.addToken({ type: 'color', name: 'q', value: '#111111' })
+    other.name = 'ink'
+    beginRun()
+    addOwn([set.tokens[0].id]) // the one that is found first
+    const reply = await dispatchClientQuery(T.MODIFY_TOKENS_SET, { setId: ids.set, tokensToRemove: ['ink'] })
+    endRun()
+    expect(reply.success).toBe(false)
+    expect(set.tokens).toHaveLength(2)
+    takeRefused()
+  })
+
+  it('addVariant on a plain component is left to Penpot', async () => {
+    const out = await run(`${lib}.createComponent([penpot.createBoard()]).addVariant(); return 1`)
+    expect(out.error?.message ?? '').not.toContain('variantComponents')
   })
 })

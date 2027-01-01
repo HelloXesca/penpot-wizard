@@ -462,11 +462,24 @@ export function createQuickjsEngine(deps = {}) {
             throw apiError(`api.${name}: arguments are not valid JSON`, { fn: name, toolId: tool.id, issues: [] });
           }
           const data = parseToolArgs(tool, name, args);
-          const payload = await invokeTool(tool, name, data, notePage(ledger));
           // what this call made, for the plugin's record of this run: no other request counts as the script's
-          if (begun && payload && ['madeIds', 'shape', 'instanceId', 'containerId', 'mainInstanceId', 'board', 'groupId', 'pathIds'].some((k) => payload[k])) {
-            await sendQuiet(ClientQueryType.SCRIPT_MADE, { runId, type: tool.id.toUpperCase().replace(/-/g, '_'), input: data, payload });
+          const tell = async (made) => {
+            if (!begun || !made || !['madeIds', 'shape', 'instanceId', 'containerId', 'mainInstanceId', 'board', 'groupId', 'pathIds'].some((k) => made[k])) return;
+            await sendQuiet(ClientQueryType.SCRIPT_MADE, { runId, type: tool.id.toUpperCase().replace(/-/g, '_'), input: data, payload: made });
+          };
+          const note = notePage(ledger);
+          let answered;
+          let payload;
+          try {
+            payload = await invokeTool(tool, name, data, (p) => {
+              answered = p;
+              note?.(p);
+            });
+          } catch (err) {
+            if (answered?.madeIds) await tell({ madeIds: answered.madeIds }); // SRS-38: what it left behind
+            throw err;
           }
+          await tell(payload);
           for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
           ok = true;
           const text = payload === undefined ? '' : JSON.stringify(payload);

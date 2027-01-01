@@ -4,7 +4,7 @@
 // Spike S-4 facts this module defends against: createVariantFromComponents returns null without an
 // error on input it does not accept; switchVariant to an unknown value or position, or on a main or
 // plain instance, does nothing; library.components lists one component per variant set.
-import { asMade } from './ownShapes';
+import { asInside, asMade } from './ownShapes';
 import { holdsUsers } from '../script/protected';
 import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { brief, capList, connectedLibraries, errorText, fail, findShapeAnywhere, nameProblem, notApplied, ok, pp, shapeOnCurrentPage } from './common';
@@ -340,7 +340,7 @@ export function handleDuplicateComponent(payload) {
   if (!after) return notApplied('the duplicate component');
   if (name && after.name !== name) return notApplied(`the name "${name}"`, { componentId: copy.id });
   const same = sameName(after);
-  return ok(`Component "${fullName(after)}" created as a copy of "${fullName(r.comp)}".${same.note}`, { ...componentOut(after), ...same.ids, ...asMade([after.id]) });
+  return ok(`Component "${fullName(after)}" created as a copy of "${fullName(r.comp)}".${same.note}`, { ...componentOut(after), ...same.ids, ...asMade([after.id]), ...asInside(after.mainInstance?.()) });
 }
 
 export function handleDeleteComponent(payload) {
@@ -422,6 +422,7 @@ export async function handlePlaceComponent(payload) {
         const sw = switchTo(inst, found.comp.variants, target.target, target.props);
         if (!sw.switched) throw new Error(`Penpot did not switch the instance to "${target.target.name}"`);
       }
+      const inside = asInside(inst);
 
       const appliedOverrides = [];
       const unmatchedOverrides = [];
@@ -464,6 +465,7 @@ export async function handlePlaceComponent(payload) {
         ambiguousOverrides.length ? `Several layers named ${ambiguousOverrides.map((a) => `"${a.layer}"`).join(', ')}; not changed.` : '',
       ].filter(Boolean).join(' ');
       return ok(`Placed "${fullName(inst.component() ?? found.comp)}" as "${inst.name}".${notes ? ' ' + notes : ''}`, {
+        ...inside,
         instanceId: inst.id,
         componentId: componentIdOf(inst),
         parentId: inst.parent?.id ?? null,
