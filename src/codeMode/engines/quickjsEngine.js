@@ -49,7 +49,7 @@ import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { ClientQueryType } from '@/types/types';
 import { resolveLimits, PROBE_TIMEOUT_MS } from '../config.js';
 import { buildFunctionNames } from '../naming.js';
-import { ApiError, apiError, parseToolArgs, invokeTool, collectCreatedIds } from '../facadeCore.js';
+import { ApiError, apiError, parseToolArgs, invokeTool, collectCreatedIds, notePage } from '../facadeCore.js';
 import { createLedger } from '@/plugin/script/guardedPenpot';
 import { buildPreludeSource, PRELUDE_FILENAME, SCRIPT_FILENAME, SLEEP_FN } from './quickjsPrelude.js';
 import { registerEngine } from './selectEngine.js';
@@ -462,7 +462,7 @@ export function createQuickjsEngine(deps = {}) {
             throw apiError(`api.${name}: arguments are not valid JSON`, { fn: name, toolId: tool.id, issues: [] });
           }
           const data = parseToolArgs(tool, name, args);
-          const payload = await invokeTool(tool, name, data);
+          const payload = await invokeTool(tool, name, data, notePage(ledger));
           for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
           ok = true;
           const text = payload === undefined ? '' : JSON.stringify(payload);
@@ -802,6 +802,7 @@ export function createQuickjsEngine(deps = {}) {
       loadMs,
     };
     if (rollbackFailures && (rolledBack || rollback)) outcome.undo.rollbackFailures = rollbackFailures;
+    if (ledger.openedPage) outcome.openedPage = ledger.openedPage;
     if (error) outcome.error = error;
     else if (result !== undefined) outcome.result = result;
     return outcome;

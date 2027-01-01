@@ -18,6 +18,8 @@ const E2E_ENV = {
   VITE_E2E_OPENAI_MODEL: 'sentinel-model',
   VITE_E2E_OPENROUTER_MODEL: 'sentinel-or-model',
   VITE_E2E_DECISION_MODEL: 'sentinel-decision-model',
+  // off, whatever the shell has: only build:e2e:srs23 sets it
+  VITE_E2E_SRS23: '',
 }
 const out = mkdtempSync(join(tmpdir(), 'pw-prod-build-'))
 
@@ -49,12 +51,12 @@ const tempDir = () => {
 }
 const textOf = (d) => walk(d).filter((f) => /\.(js|css|html|json|map)$/.test(f)).map((f) => readFileSync(f, 'utf8'))
 
-const buildPlugin = (...args) => {
+const buildPlugin = (args = [], extraEnv = {}) => {
   const dir = tempDir()
   execFileSync('npx', ['vite', 'build', '-c', 'vite.config.plugin.js', ...args], {
     stdio: 'pipe',
     // as `npm run build` does: without vitest's NODE_ENV, so the output is comparable
-    env: { ...process.env, ...E2E_ENV, NODE_ENV: '', VITEST: '', PLUGIN_OUT_DIR: dir },
+    env: { ...process.env, ...E2E_ENV, NODE_ENV: '', VITEST: '', PLUGIN_OUT_DIR: dir, ...extraEnv },
   })
   return join(dir, 'plugin.js')
 }
@@ -106,13 +108,22 @@ describe('SRS-23 AC-3: the plugin probe and the harness stay out of production',
     expect(sha).toBe(process.env.PW_PLUGIN_BASELINE_SHA256)
   }, 300000)
 
-  it('SRS-23 AC-3: e2e plugin build has the probe and passes the bundle check', () => {
-    const file = buildPlugin('--mode', 'e2e')
+  const checkE2EPlugin = (file, { srs23 }) => {
     const text = readFileSync(file, 'utf8')
-    for (const token of PLUGIN_TOKENS) expect(text.includes(token), token).toBe(true)
+    for (const token of PLUGIN_TOKENS) expect(text.includes(token), token).toBe(srs23 || !/srs23/i.test(token))
+    // build:e2e:srs23 leaves the SRS-34 probe out to make room
+    expect(text.includes('E2E_SRS34_')).toBe(!srs23)
     // the plugin never needs a key
     for (const key of [SENTINEL, OR_SENTINEL]) expect(text.includes(key), key).toBe(false)
     execFileSync('node', ['scripts/checkPluginBundle.js', file, '--max-kb=440'], { stdio: 'pipe' })
+  }
+
+  it('SRS-23 AC-3: the plain e2e plugin build has no SRS-23 probe and passes the bundle check', () => {
+    checkE2EPlugin(buildPlugin(['--mode', 'e2e']), { srs23: false })
+  }, 300000)
+
+  it('SRS-23 AC-3: the build:e2e:srs23 plugin build has the probe and passes the bundle check', () => {
+    checkE2EPlugin(buildPlugin(['--mode', 'e2e'], { VITE_E2E_SRS23: '1' }), { srs23: true })
   }, 300000)
 
   it('SRS-23 AC-3: e2e UI build has the harness', () => {
@@ -133,7 +144,7 @@ describe('SRS-34 FR-1.4: the recording stays out of production', () => {
   }, 300000)
 
   it('SRS-34 AC-1: the e2e build has the recording', () => {
-    expect(readFileSync(buildPlugin('--mode', 'e2e'), 'utf8').includes('E2E_SRS34_')).toBe(true)
+    expect(readFileSync(buildPlugin(['--mode', 'e2e']), 'utf8').includes('E2E_SRS34_')).toBe(true)
     const dir = tempDir()
     execFileSync('npx', ['vite', 'build', '--mode', 'e2e', '--outDir', dir, '--emptyOutDir'], {
       stdio: 'pipe',

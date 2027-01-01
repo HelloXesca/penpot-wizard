@@ -1,19 +1,19 @@
 {
   "requests": {
     "penpot-wizard": {
-      "tools": "add-comment audit-design-system beauty-check beauty-judge comment-issues create-page delete-comment describe-api design-styles-rag dismiss-suggestion export-shapes focus-shapes generate-code get-active-users get-current-page get-design-system-home get-device-size-presets get-library get-pages get-selected-shapes glob grep list-comments list-versions modify-page open-page pass-conversation-to-agent penpot-user-guide-rag pin-version read reply-comment resolve-comment restore-version run-script save-version send-query-to-agent set-viewport validate-file",
-      "size": 48999,
-      "text": "37907d5e"
+      "tools": "add-comment audit-design-system beauty-check beauty-judge comment-issues create-page delete-comment delete-page describe-api design-styles-rag dismiss-suggestion export-shapes focus-shapes generate-code get-active-users get-current-page get-design-system-home get-device-size-presets get-library get-pages get-selected-shapes glob grep list-comments list-versions modify-page open-page pass-conversation-to-agent penpot-user-guide-rag pin-version read reply-comment resolve-comment restore-version run-script save-version send-query-to-agent set-viewport validate-file",
+      "size": 49059,
+      "text": "2532d9a8"
     },
     "web-projects-director": {
-      "tools": "add-comment audit-design-system beauty-check beauty-judge comment-issues create-page delete-comment describe-api design-styles-rag dismiss-suggestion export-shapes focus-shapes generate-code get-active-users get-current-page get-design-system-home get-device-size-presets get-library get-pages get-selected-shapes glob grep list-comments list-versions modify-page open-page pass-conversation-to-agent penpot-user-guide-rag pin-version read reply-comment resolve-comment restore-version run-script save-version send-query-to-agent set-viewport validate-file",
-      "size": 48398,
-      "text": "e5c33e91"
+      "tools": "add-comment audit-design-system beauty-check beauty-judge comment-issues create-page delete-comment delete-page describe-api design-styles-rag dismiss-suggestion export-shapes focus-shapes generate-code get-active-users get-current-page get-design-system-home get-device-size-presets get-library get-pages get-selected-shapes glob grep list-comments list-versions modify-page open-page pass-conversation-to-agent penpot-user-guide-rag pin-version read reply-comment resolve-comment restore-version run-script save-version send-query-to-agent set-viewport validate-file",
+      "size": 48458,
+      "text": "24cdec61"
     },
     "designer": {
-      "tools": "activate-token-theme activate-tokens-set apply-tokens audit-design-system connect-library create-design-system create-library-colors create-library-typographies create-token-theme create-tokens-set describe-api design-styles-rag draw-icon duplicate-tokens-set extract-design-system get-available-libraries get-current-page get-design-system-home get-fonts get-icon-list get-library get-tokens-sets glob grep modify-library-color modify-library-typography modify-token-theme modify-tokens-set pass-conversation-to-agent promote-to-library read run-script send-query-to-agent set-tokens-source",
-      "size": 59918,
-      "text": "53a663bb"
+      "tools": "activate-token-theme activate-tokens-set apply-tokens audit-design-system connect-library create-design-system create-library-colors create-library-typographies create-token-theme create-tokens-set delete-token-theme describe-api design-styles-rag draw-icon duplicate-tokens-set extract-design-system get-available-libraries get-current-page get-design-system-home get-fonts get-icon-list get-library get-tokens-sets glob grep modify-library-color modify-library-typography modify-token-theme modify-tokens-set pass-conversation-to-agent promote-to-library read remove-tokens-set run-script send-query-to-agent set-tokens-source",
+      "size": 59731,
+      "text": "6fe804ef"
     },
     "drawer": {
       "tools": "beauty-check beauty-judge check-layout describe-api dismiss-suggestion generate-image glob grep look-at read render-preview run-script set-image-from-url",
@@ -22,28 +22,28 @@
     },
     "modifier": {
       "tools": "align-shapes apply-typography beauty-check beauty-judge bring-forward-shape bring-to-front-shape check-layout clone-shape convert-to-board convert-to-component create-board create-boolean create-ellipse create-mask create-path create-rectangle create-text delete-shape describe-api dismiss-suggestion distribute-shapes flatten-shapes get-colors get-current-page get-fonts get-library get-page get-pages get-selected-shapes get-shape glob grep group-shapes import-svg look-at manage-instance modify-board modify-boolean modify-ellipse modify-path modify-rectangle modify-text modify-text-range place-component read remove-mask render-preview replace-color rotate-shape run-script send-backward-shape send-to-back-shape set-ruler-guides switch-variant ungroup",
-      "size": 237093,
-      "text": "4bf9482d"
+      "size": 237039,
+      "text": "4dcc3321"
     },
     "component-builder": {
-      "tools": "align-shapes apply-tokens apply-typography audit-design-system beauty-check beauty-judge bring-to-front-shape check-layout convert-to-component create-board create-component create-ellipse create-page create-path create-rectangle create-text create-variant-set delete-shape describe-api dismiss-suggestion distribute-shapes duplicate-component get-current-page get-design-system-home get-fonts get-library get-pages get-tokens-sets glob grep group-shapes look-at manage-instance modify-board modify-component modify-ellipse modify-path modify-rectangle modify-text modify-text-range modify-variant-set open-page place-component read render-preview restore-component run-script send-to-back-shape switch-variant",
-      "size": 209859,
-      "text": "9827d9a4"
+      "tools": "align-shapes apply-tokens apply-typography audit-design-system beauty-check beauty-judge bring-to-front-shape check-layout convert-to-component create-board create-component create-ellipse create-page create-path create-rectangle create-text create-variant-set delete-component delete-shape describe-api dismiss-suggestion distribute-shapes duplicate-component get-current-page get-design-system-home get-fonts get-library get-pages get-tokens-sets glob grep group-shapes look-at manage-instance modify-board modify-component modify-ellipse modify-path modify-rectangle modify-text modify-text-range modify-variant-set open-page place-component read render-preview restore-component run-script send-to-back-shape switch-variant",
+      "size": 210185,
+      "text": "7c4c63ff"
     },
     "planner": {
       "tools": "describe-api get-device-size-presets glob grep pass-conversation-to-agent read run-script send-query-to-agent",
-      "size": 25959,
-      "text": "4e877c1b"
+      "size": 25857,
+      "text": "abe4cf7b"
     },
     "prototyper": {
       "tools": "add-close-overlay-interaction add-navigate-to-interaction add-open-overlay-interaction add-open-url-interaction add-previous-screen-interaction add-toggle-overlay-interaction create-flow describe-api get-current-page get-pages glob grep modify-flow modify-interaction open-prototype pass-conversation-to-agent read remove-flow remove-interaction run-script send-query-to-agent",
-      "size": 42799,
-      "text": "76faf0ee"
+      "size": 42697,
+      "text": "ce8e9aca"
     },
     "illustrator": {
       "tools": "describe-api draw-icon generate-image get-current-page get-icon-list glob grep pass-conversation-to-agent read run-script send-query-to-agent set-image-from-url",
-      "size": 31592,
-      "text": "88cc1425"
+      "size": 31258,
+      "text": "c8592eab"
     }
   },
   "listed": {
@@ -57,7 +57,7 @@
     "prototyper": "get-current-page add-navigate-to-interaction add-close-overlay-interaction add-previous-screen-interaction add-open-url-interaction create-flow remove-flow get-pages remove-interaction modify-interaction modify-flow open-prototype add-open-overlay-interaction add-toggle-overlay-interaction",
     "illustrator": "get-current-page generate-image set-image-from-url get-icon-list draw-icon"
   },
-  "toolsList": "f53e7d43",
+  "toolsList": "01eb14e8",
   "skills": [
     "accessible-contrast builtin:0f6e4d8a 7f860cd9",
     "design-styles builtin:0313bad2 e4787d98",

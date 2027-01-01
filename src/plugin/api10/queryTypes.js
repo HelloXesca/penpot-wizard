@@ -5,6 +5,9 @@ export const API10_QUERY_TYPES = Object.freeze({
   TURN_BEGIN: 'TURN_BEGIN',
   TURN_END: 'TURN_END',
 
+  // SRS-38 FR-3.3: the name an approval card shows
+  READ_APPROVAL_TARGET: 'READ_APPROVAL_TARGET',
+
   // FR-2 pages
   GET_PAGES: 'GET_PAGES',
   GET_PAGE: 'GET_PAGE',

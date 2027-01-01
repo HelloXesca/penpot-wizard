@@ -16,7 +16,7 @@ const iso = (d) => {
 // The API flag wins; the label pattern is only a fallback for builds without it.
 const isAutosave = (v) => (typeof v.isAutosave === 'boolean' ? v.isAutosave : AUTOSAVE_RE.test(String(v.label ?? '')));
 
-const versionOut = (v) => ({
+export const versionOut = (v) => ({
   label: isAutosave(v) ? 'Autosave' : v.label,
   createdAt: iso(v.createdAt),
   createdBy: v.createdBy?.name ?? null,
@@ -30,7 +30,7 @@ async function allVersions() {
 }
 
 /** The version with this createdAt; the label must match too ("Autosave" matches any autosave). */
-async function findVersion(createdAt, label) {
+export async function findVersion(createdAt, label) {
   const want = iso(createdAt);
   const list = await allVersions();
   const atTime = list.filter((v) => iso(v.createdAt) === want);

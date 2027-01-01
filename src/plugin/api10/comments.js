@@ -73,7 +73,7 @@ const iso = (d) => {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
 
-const isMine = (thread) => !!thread.owner && thread.owner.id === pp()?.currentUser?.id;
+export const isMine = (thread) => !!thread.owner && thread.owner.id === pp()?.currentUser?.id;
 
 /**
  * Every thread of the file, once (one API call). What thread.board says depends on `page`.
@@ -116,7 +116,7 @@ async function mapLimit(items, limit, fn) {
 }
 
 /** One thread by number in the file. Returns { thread } or { miss: a failed result }. */
-async function findThread(seqNumber, pageId) {
+export async function findThread(seqNumber, pageId) {
   const page = pageId ? pageById(pageId) : pp().currentPage;
   if (!page) throw new Error(`Page ${pageId} not found. Use get-pages.`);
   const { name } = page;

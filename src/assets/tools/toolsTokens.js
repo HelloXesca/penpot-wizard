@@ -9,7 +9,7 @@ import {
   modifyTokensSetSchema,
 } from '@/types/tokensTypes';
 
-export const toolsTokens = [
+const list = [
   {
     id: 'get-tokens-sets',
     name: 'GetTokensSetsTool',
@@ -105,11 +105,7 @@ export const toolsTokens = [
   {
     id: 'remove-tokens-set',
     name: 'RemoveTokensSetTool',
-    description: `
-      Removes a token set by ID. All tokens in the set are deleted.
-      Use get-tokens-sets to find the setId.
-      A version of the file is saved first (checkpoint), so the user can restore it.
-    `,
+    description: 'Removes a token set and its tokens. A version is saved first.',
     inputSchema: removeTokensSetSchema,
     function: async (input) => {
       try {
@@ -191,3 +187,6 @@ export const toolsTokens = [
     },
   },
 ];
+
+// The indentation of the texts above is not sent to the model.
+export const toolsTokens = list.map((t) => ({ ...t, description: t.description.replace(/\s+/g, ' ').trim() }));
