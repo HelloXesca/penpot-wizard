@@ -100,6 +100,7 @@ import { convertMessagesForAgent } from '@/utils/messagesForAgentUtils';
 import { StreamHandler } from '@/utils/streamingMessageUtils';
 import { withEnd } from '@/utils/streamEnd';
 import { CUT_TEXT } from '@/assets/turnTexts';
+import { STOPPED_LINE } from '@/utils/stopLine';
 import { returnToUserPage, turnStarts } from '@/stores/dsToolHooks';
 
 const SUMMARY_UPDATE_INTERVAL = 5;
@@ -563,7 +564,7 @@ async function streamTurn(role, text, hidden, turn) {
           role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark, // SRS-7: shown in the agent badge
           ...keptSearches(turn),
           agentId: cancelMessage.agentId ?? activeAgentId,
-          content: messageContent + '\n\n⚠️ _Stopped by you._',
+          content: `${messageContent}\n\n${STOPPED_LINE}`,
           toolCalls: cancelMessage.toolCalls
         });
         scheduleTitle(activeConversation.id, turn);
@@ -638,7 +639,7 @@ async function streamTurn(role, text, hidden, turn) {
           role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark,
           ...keptSearches(turn),
           agentId: cancelMessage.agentId ?? activeAgentId,
-          content: messageContent + '\n\n⚠️ _Stopped by you._',
+          content: `${messageContent}\n\n${STOPPED_LINE}`,
           toolCalls: cancelMessage.toolCalls
         });
         scheduleTitle(activeConversation.id, turn);
@@ -980,7 +981,7 @@ export const handleCancelStreaming = async () => {
         addMessageToActive({
           role: 'assistant',
           agentId: agentIdForCancel ?? undefined,
-          content: JSON.stringify({ text: '⚠️ _Stopped by you._' }),
+          content: STOPPED_LINE,
         });
         incrementMessageCount(currentConversationId);
         if (turn) {
