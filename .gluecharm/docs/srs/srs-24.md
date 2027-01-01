@@ -9,7 +9,7 @@
 
 ### Counts since SRS-25 and SRS-26 (1 January 2027)
 
-- The table now has 55 rules, 36 Lint and 19 Opinion (48 reported Lint levels and 38 Opinion levels, 24 rules with one level), after the health rules of SRS-25 and the Reuse rules of SRS-26. The counts in this document are those of its own date.
+- The table now has 59 rules, 40 Lint and 19 Opinion (52 reported Lint levels and 38 Opinion levels, 28 rules with one level), after the health rules of SRS-25 and the Reuse rules of SRS-26. The counts in this document are those of its own date.
 
 ### Changes from version 1.1
 
