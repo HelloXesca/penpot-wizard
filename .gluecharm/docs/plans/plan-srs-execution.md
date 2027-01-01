@@ -180,6 +180,17 @@ Added on 31 December 2026 at the request of the product owner, so that parts 5.3
 - **Repair limit:** 6.11 is a new part with its own count, as in `CLAUDE.md`.
 - **Result, 1 January 2027:** merged switched off. After three big repairs the last review still found two big faults, both only when the user changes the screen by hand between an interruption and Continue (SRS-36 §10). 6.11 was already the repair part of this problem, so no second spike is added: the product owner decides on a further repair.
 
+### Spike and repair of fixes by code, SRS-34 phase 5 (parts 6.12 and 6.13)
+
+Added on 1 January 2027 by the repair limit rule in `CLAUDE.md`: part 6.3 had three big repairs and stays switched off. No spike had been made for this problem before. The line "there is no further round" in the next section is older than this rule.
+
+- **Why 6.3 stays off:** the engine is safe on random screens, but on 11 real screens it repairs only 70 of 298 findings (23%), and one screen gets uneven text sizes in a row (SRS-34 §10).
+- **6.12, spike:** right after the other plugin parts of stage 6. It builds nothing for users. First it sets the bar: how many of the findings that people notice must be repaired, with no screen judged worse. Then it answers:
+  1. Can code recognise what belongs together (label, field and help text; the rows of a list; a card and its content; the layer behind a dialog) and change it as one?
+  2. Do people notice the repaired findings? Blind judges compare pictures of real screens that were kept apart.
+  3. Is it better if the agent repairs, and the code only checks and undoes what makes the screen worse?
+- **6.13, repair:** builds the solution that the spike proved, with its own count of repairs. If the spike finds none, 6.13 is left out, the button stays off, and the product owner decides.
+
 ### Extra repair round for SRS-34 phases 2, 3 and 5
 
 Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken out because it was not faster. On 31 December 2026 the product owner asked to repair all three, in stage 6, before the full retest.
