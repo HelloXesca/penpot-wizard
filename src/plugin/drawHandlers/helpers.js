@@ -2,6 +2,7 @@ import { pathCommandsToSvgString, appendToCell, checkLayoutCell, placeInParent }
 import { PenpotShapeType } from '../../types/types';
 import { applyTokensToShape } from './tokenHandlers';
 import { connectedLibraries } from '../api10/common';
+import { findFont } from '../api10/library';
 
 // ---------- SRS-10 FR-3.4, FR-3.6, FR-6.3: library links and font variants ----------
 
@@ -103,9 +104,10 @@ export function pickFontVariant(shape, params) {
   const fonts = penpot.fonts;
   if (!fonts) return null;
   const family = params.fontFamily ?? shape.fontFamily;
-  const font = (params.fontFamily ? fonts.findByName?.(params.fontFamily) : null)
+  // SRS-10 FR-6.3: the whole name, as findByName also takes a part ("Inter" finds "Inter Tight")
+  const font = findFont(params.fontFamily)
     ?? (typeof shape.fontId === 'string' && shape.fontId !== 'mixed' ? fonts.findById?.(shape.fontId) : null)
-    ?? (typeof family === 'string' && family !== 'mixed' ? fonts.findByName?.(family) : null);
+    ?? (typeof family === 'string' && family !== 'mixed' ? findFont(family) : null);
   if (!font) return null;
   const weight = String(params.fontWeight ?? (shape.fontWeight !== 'mixed' ? shape.fontWeight : '400') ?? '400');
   const style = params.fontStyle ?? (shape.fontStyle === 'italic' ? 'italic' : 'normal');
@@ -139,8 +141,7 @@ function sameFont(shape, params) {
   if (typeof got !== 'string' || got === 'mixed') return true; // cannot tell
   if (fontKey(got) === fontKey(params.fontFamily)) return true;
   if (params.fontId && shape.fontId === params.fontId) return true;
-  const font = penpot.fonts?.findByName?.(params.fontFamily);
-  return !!font && fontKey(font.name) === fontKey(params.fontFamily) && shape.fontId === font.fontId;
+  return !!findFont(params.fontFamily) && shape.fontId === findFont(params.fontFamily).fontId;
 }
 
 const hexKey = (colour) => String(colour ?? '').toLowerCase().replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3');
@@ -190,6 +191,9 @@ export function setParamsToShape(shape, params, grows = false) {
   }
 
   if (shape.type === PenpotShapeType.TEXT) {
+    // Penpot takes a font by its own name only, so "inter" is written as "Inter"
+    const font = findFont(rest.fontFamily);
+    if (font) rest.fontFamily = font.name;
     const variantId = pickFontVariant(shape, rest);
     if (variantId) rest.fontVariantId = variantId;
   }
