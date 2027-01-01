@@ -8,7 +8,7 @@ _p=print
 def print(*a):
     if not J:_p(*a)
 T=d.datetime;f=T.fromisoformat
-j=json.load(open(PROGRESS));P=j['parts'];fin={'merged','done','switched-off','left-out'};LIMIT=off.BIG_LIMIT
+j=json.load(open(PROGRESS));P=j['parts'];fin={*off.DONE,*off.OFF,off.ON};LIMIT=off.BIG_LIMIT
 EST={x['id']:x['hours'] for x in j['stages']}
 NAME={x['id']:x['name'] for x in j['stages']}
 n=T.now()
@@ -19,6 +19,7 @@ def when(t):return t.strftime('%a %d %b, %H:%M')
 BY={p['id']:p for p in P};R={p['id']:off.result(p,BY) for p in P}
 def bad(q):return sum(1 for p in q if R[p['id']] and not R[p['id']]['ok'])
 def nw(q):return f' ({bad(q)} not working)' if bad(q) else ''
+def faulty(q):return sum(p['status']==off.ON for p in q)
 def outcome(p):
     r=R[p['id']];t=r['label'][0].lower()+r['label'][1:]
     if not r['ok']:t+=f" ({p['status'].replace('-',' ')}"+(f", {r['note'][0].lower()+r['note'][1:]}" if r['note'] else '')+')'
@@ -30,7 +31,9 @@ def reps(p):
     if u is None:return f", {', '.join(w)} recorded, earlier repairs not counted"
     return f", {k} repair{'s' if k>1 else ''} ({', '.join(w)})"
 F=sum(p['status'] in fin for p in P)
-print(f"Now {when(n)}. Finished {F} of {len(P)} parts"+(f": {F-bad(P)} successful, {bad(P)} not working" if bad(P) else ', all successful' if F else '')+".\n")
+ok=F-bad(P)-faulty(P)
+counts=[f'{ok} successful']+[f'{bad(P)} not working']*bool(bad(P))+[f'{faulty(P)} on in develop with known faults']*bool(faulty(P))
+print(f"Now {when(n)}. Finished {F} of {len(P)} parts"+(': '+', '.join(counts) if len(counts)>1 else ', all successful' if F else '')+".\n")
 print('| Stage | Finished | Time running | Estimated finish | Comments |\n|---|---|---|---|---|')
 over=bool(P) and all(p['status'] in fin for p in P)
 if over:n=max(f(p.get('finished') or p['updated']) for p in P)
@@ -44,7 +47,7 @@ for s in EST:
     q=[p for p in P if p['stage']==s];act=[p for p in q if p['status']!='waiting'];done=[p for p in q if p['status'] in fin]
     h=d.timedelta(hours=EST[s])
     if q and len(done)==len(q):
-        a=min(map(st,act));b=max(f(p.get('finished') or p['updated']) for p in q);run=dur(a,b);eta='Finished '+when(b);com='; '.join(outcome(p)+reps(p) for p in q if p['status'] in off.OFF) or 'All done'
+        a=min(map(st,act));b=max(f(p.get('finished') or p['updated']) for p in q);run=dur(a,b);eta='Finished '+when(b);com='; '.join(outcome(p)+reps(p) for p in q if p['status'] in (*off.OFF,off.ON)) or 'All done'
     else:
         if act:
             a=min(map(st,act));run=dur(a,n);e=prev+h*(1-share(s))*pace
@@ -64,4 +67,4 @@ print('Off or left out, but with a post:',', '.join(p['id'] for p in P if p['sta
 print('\nRunning parts (raw):')
 for p in P:
     if p['status'] not in fin|{'waiting'}:print(' ',p['id'],p['lane'],p['name'],'|',p['status'],'| running',dur(st(p),n),'| last update',p['updated'],'| PR',p['pr'])
-if J:_p(json.dumps({'now':when(T.now()),'finished':sum(p['status'] in fin for p in P),'successful':F-bad(P),'not_working':bad(P),'total':len(P),'running':dur(f(j['started']),n),'eta':when(prev),'pace':round(pace,2),'eta_ms':int(prev.timestamp()*1000),'spent':j['spent_usd'],'budget':j['budget_usd'],'blocked':j['blocked'],'no_spike':off.no_spike(P),'big_limit':LIMIT,'stages':rows}))
+if J:_p(json.dumps({'now':when(T.now()),'finished':sum(p['status'] in fin for p in P),'successful':ok,'not_working':bad(P),'with_faults':faulty(P),'total':len(P),'running':dur(f(j['started']),n),'eta':when(prev),'pace':round(pace,2),'eta_ms':int(prev.timestamp()*1000),'spent':j['spent_usd'],'budget':j['budget_usd'],'blocked':j['blocked'],'no_spike':off.no_spike(P),'big_limit':LIMIT,'stages':rows}))
