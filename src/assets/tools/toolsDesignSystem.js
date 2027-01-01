@@ -4,7 +4,8 @@ import { ClientQueryType as T } from '@/types/types';
 import { API_TOKEN_TYPES } from '@/types/tokensTypes';
 import { pluginTool } from './pluginTool';
 
-const scope = z.object({
+// strict: an unknown key must not be dropped, which would leave the whole page as the scope
+const scope = z.strictObject({
   shapeIds: z.array(z.string()).max(2000).optional().describe('These shapes and their children.'),
   pageId: z.string().optional().describe('A whole page. Writes need the open page.'),
   selection: z.boolean().optional().describe('The shapes the user selected.'),
@@ -74,7 +75,8 @@ export const toolsDesignSystem = [
     description: `Creates library colours and typographies from values used on the page and, with link: true,
       links the shapes that use those raw values to them. Equal library items are reused. Everything is checked
       first. Changing more than 50 shapes saves a version first.`,
-    inputSchema: z.object({
+    // strict, as replace-color: a shapeIds beside scope would link layers nobody named
+    inputSchema: z.strictObject({
       scope,
       colors: z.array(colorItem).max(100).optional(),
       typographies: z.array(typographyItem).max(50).optional().describe('Texts with the same family, size (and weight if given) get linked.'),
@@ -90,7 +92,8 @@ export const toolsDesignSystem = [
     description: `Replaces a colour in a scope (default: open page). from, to: hex or library colour; a library
       target links the shapes. Hex to hex also changes gradient stops, a library colour does not. Over 50
       shapes saves a version.`,
-    inputSchema: z.object({ scope, from: colorRef, to: colorRef }),
+    // strict: a shapeIds beside scope would be dropped, and the whole page recoloured
+    inputSchema: z.strictObject({ scope, from: colorRef, to: colorRef }),
   }),
   pluginTool({
     id: 'create-design-system',

@@ -230,11 +230,11 @@ export function addUi(source, code) {
 }
 
 export const UI_PROMPT = `<ui_helpers>
-Draw with ui.*; do not write your own helpers for boxes, texts, icons or frames. Always await them. x and y are relative to the parent (an id, or what a helper returned).
+Draw with ui.* (library colour or text style: api.create...), not with your own helpers. Always await them. x and y are relative to the parent (an id, or what a helper returned).
 - ui.frame(parent, { x, y, width, height, fill, radius, stroke, shadow, name, layout, gap, padding }): a board; layout "row" or "column" is flex; parent null: on the page.
 - ui.box(parent, { x, y, width, height, fill, radius, stroke, shadow, name }): a rectangle.
 - ui.text(parent, "words", { x, y, width, size, weight, color, align, name }): with width it wraps and takes its height.
-- ui.icon(parent, "home", { x, y, size, color }): a built-in icon; names in describe-api({ names: ["ui"] }).
+- ui.icon(parent, "home", { x, y, size, color }): an icon; names in describe-api({ names: ["ui"] }).
 Each returns { id, x, y, width, height }. Colours "#rrggbb". A wrong option throws.
 const card = await ui.frame(boardId, { x: 16, y: 96, width: 358, height: 120, fill: "#ffffff", radius: 16, name: "Balance" });
 const title = await ui.text(card, "Total balance", { x: 16, y: 16, size: 14, color: "#64748b" });

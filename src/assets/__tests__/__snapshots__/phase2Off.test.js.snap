@@ -2,14 +2,14 @@
 
 exports[`SRS-34 AC-9: phase 2 switched off leaves every agent as before > SRS-34 AC-9: instructions and tools of every built-in agent are unchanged 1`] = `
 {
-  "component-builder": "b7c87e5c81ab0ff5",
-  "designer": "0b8f3c4224b839e1",
-  "drawer": "509e83f68f03de36",
+  "component-builder": "69a4bc6a72de3680",
+  "designer": "74b043d620a08cf7",
+  "drawer": "c4c84e82d345523f",
   "illustrator": "3819c5f03f39bfa1",
-  "modifier": "35034679f3ad3579",
-  "penpot-wizard": "29e01697915332a3",
+  "modifier": "c3e1cfdaa0202c17",
+  "penpot-wizard": "c7142301be9eab3a",
   "planner": "8dabaca1928c13a6",
   "prototyper": "72994ade02cbf325",
-  "web-projects-director": "246998dad98dccf3",
+  "web-projects-director": "8238bcca864dd768",
 }
 `;

@@ -1,11 +1,13 @@
 // SRS-37 U-5 and SRS-10 FR-4.4: replace-color changes colours and nothing else, on the segments of a donut chart
 // and wherever else a colour is (FR-8.1).
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createFakePenpot10 } from '../testing/fakePenpot10'
 import { runGated } from '../gate'
 import { resetTurnState } from '../turnState'
 import { designSystemHandlers } from '../designSystem'
 import { API10_QUERY_TYPES as Q } from '../queryTypes'
+import { configureLintPause } from '../../lintPause'
+import { beginSession, endSession } from '../../script/undoSession'
 
 let fake
 beforeEach(() => {
@@ -25,7 +27,7 @@ beforeEach(() => {
 })
 afterEach(() => { delete globalThis.penpot })
 
-const replace = (to) => runGated(Q.REPLACE_COLOR, { scope: 'page', from: { hex: '#8B6CF6' }, to },
+const replace = (to) => runGated(Q.REPLACE_COLOR, { from: { hex: '#8B6CF6' }, to },
   designSystemHandlers[Q.REPLACE_COLOR].run, designSystemHandlers[Q.REPLACE_COLOR].gate)
 
 const STROKE = { strokeColor: '#8B6CF6', strokeOpacity: 1, strokeWidth: 16, strokeStyle: 'solid', strokeAlignment: 'center', strokeCapStart: 'round', strokeCapEnd: 'round' }
@@ -168,18 +170,62 @@ describe('SRS-10 FR-4.4: replace-color hex to hex writes the colour and nothing 
     expect(r.message).toContain(`another value was lost (${name})`)
   })
 
-  it('a write that takes a token other than the colour is reported; the colour token may go', async () => {
-    const taken = (tokens) => {
-      const s = shape({})
-      let strokes = [{ strokeColor: OLD }]
-      Object.defineProperty(raw(s), 'strokes', { get: () => strokes, set: (v) => { strokes = v; raw(s).tokens = tokens }, enumerable: true })
-      raw(s).tokens = { strokeColor: 'accent', strokeWidth: 'w.2' }
-    }
-    taken({ strokeWidth: 'w.2' })
-    expect((await replace({ hex: NEW })).success).toBe(true)
-    fake.penpot.currentPage.root.children.forEach((c) => c.remove())
-    taken({})
-    expect((await replace({ hex: NEW })).success).toBe(false)
+  // as real Penpot (2027-01-01): writing strokes takes the width token off, writing fills the colour token
+  const widthToken = () => {
+    const tokens = fake.penpot.library.local.tokens
+    tokens.addSet({ name: 'core', active: true }).addToken({ type: 'borderWidth', name: 'w.2', value: '2' })
+  }
+  const tokened = () => {
+    const s = shape({ strokes: [{ strokeColor: OLD, strokeWidth: 2 }] })
+    raw(s).tokens = { strokeColor: 'color.accent', strokeWidth: 'w.2', borderRadiusTopLeft: 'r.1' }
+    return s
+  }
+  const KEPT = { strokeWidth: 'w.2', strokeWidthTop: 'w.2', strokeWidthRight: 'w.2', strokeWidthBottom: 'w.2', strokeWidthLeft: 'w.2', borderRadiusTopLeft: 'r.1' }
+
+  it('a width token that the write takes off is put back, and the colour token is said to be gone', async () => {
+    widthToken()
+    const two = [tokened(), tokened()]
+    const r = await change()
+    for (const s of two) expect(raw(s).tokens).toEqual(KEPT)
+    expect(r.payload).toMatchObject({ changed: 2, unlinkedTokens: { 'color.accent': 2 } })
+    expect(r.message).toContain('2 shapes no longer follow the token color.accent.')
+    expect(fake.history.open).toBe(0)
+  })
+
+  it('a fill with a colour token is said to follow it no longer', async () => {
+    const s = shape({ fills: [{ fillColor: OLD }] })
+    raw(s).tokens = { fill: 'color.accent' }
+    const r = await change()
+    expect(r.message).toContain('1 shape no longer follows the token color.accent.')
+    expect(raw(s).tokens).toEqual({})
+  })
+
+  it('a width token that cannot be put back is reported as a lost value', async () => {
+    const s = tokened() // no such token in an active set
+    const r = await replace({ hex: NEW })
+    expect(r.success).toBe(false)
+    expect(r.message).toContain('another value was lost (strokeWidth token)')
+    expect(r.message).toContain('1 shape no longer follows the token color.accent.')
+    expect(raw(s).strokes[0].strokeColor).toBe(NEW)
+  })
+
+  it('a shadow token is left off and named when shadows are written', async () => {
+    const s = shape({ shadows: [{ style: 'drop-shadow', color: { color: OLD, opacity: 1 } }] })
+    raw(s).tokens = { shadow: 'sh.1' }
+    const r = await change()
+    expect(r.message).toContain('1 shape no longer follows the token sh.1.')
+    expect(raw(s).tokens).toEqual({})
+    expect(raw(s).shadows[0].color.color).toBe(NEW)
+  })
+
+  it('the width of all sides is put back before the token of one side', async () => {
+    const set = fake.penpot.library.local.tokens.addSet({ name: 'core', active: true })
+    for (const name of ['w.top', 'w.all']) set.addToken({ type: 'borderWidth', name, value: '2' })
+    const s = shape({ strokes: [{ strokeColor: OLD, strokeWidth: 2 }] })
+    const tokens = { strokeWidthTop: 'w.top', strokeWidth: 'w.all', strokeWidthRight: 'w.all', strokeWidthBottom: 'w.all', strokeWidthLeft: 'w.all' }
+    raw(s).tokens = { ...tokens }
+    await change()
+    expect(raw(s).tokens).toEqual(tokens)
   })
 
   it('a text with several fills is read only when it is listed with the colour or a gradient', async () => {
@@ -228,5 +274,250 @@ describe('SRS-10 FR-4.4: replace-color hex to hex writes the colour and nothing 
     const r = await change()
     expect(r.payload).toMatchObject({ changed: 2, gradientShapes: 1 })
     expect(r.message).toContain('1 of them in a gradient.')
+  })
+})
+
+describe('SRS-10 FR-4.4: a large replace-color gives way between shapes', () => {
+  let clock
+  let onPause
+  let pauses
+  beforeEach(() => {
+    clock = 0
+    pauses = 0
+    onPause = () => {}
+    vi.spyOn(Date, 'now').mockImplementation(() => (clock += 200)) // every third shape uses up the slice
+    configureLintPause({ refs: { setTimeout: (fn) => { pauses += 1; onPause(); return setTimeout(fn, 0) } } })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    configureLintPause({ refs: {} })
+  })
+
+  const many = () => Array.from({ length: 12 }, () => {
+    const s = fake.penpot.createRectangle()
+    s.fills = [{ fillColor: '#8B6CF6' }]
+    return s
+  })
+  const colours = (list) => list.map((s) => fake.record(s.id).fills[0].fillColor)
+
+  it('changes every shape, and all writes are inside a block that ends closed', async () => {
+    const list = many()
+    const open = []
+    onPause = () => open.push(fake.history.open)
+    const r = await replace({ hex: '#2F7D73' })
+    expect(r.success, r.message).toBe(true)
+    expect(pauses).toBeGreaterThan(2)
+    expect(open.every((n) => n > 0)).toBe(true)
+    expect(new Set(colours(list))).toEqual(new Set(['#2F7D73']))
+    expect(fake.history.open).toBe(0)
+  })
+
+  it('stops when the user opens another page, and says how many are left', async () => {
+    const list = many()
+    onPause = () => { if (colours(list).includes('#2F7D73')) fake.setActivePage(fake.pages()[1].id) }
+    const r = await replace({ hex: '#2F7D73' })
+    const left = colours(list).filter((c) => c === '#8B6CF6').length
+    expect(left).toBeGreaterThan(0)
+    expect(left).toBeLessThan(12)
+    expect(r.success).toBe(false)
+    expect(r.message).toContain(`replace-color stopped: ${left} shape(s) were not changed. Open page "Page 1"`)
+    expect(r.payload).toMatchObject({ changed: 12 - left, notChanged: left })
+    expect(fake.history.open).toBe(0)
+  })
+
+  // Stop and a script's time limit: a tool cannot be cancelled (SRS-3), so it finishes, still as one undo step
+  it.each([['hex', 'library colour'], ['library colour', 'hex'], ['library colour', 'library colour']])(
+    'from a %s to a %s, a colour the user changes while it runs is left', async (fromKind, toKind) => {
+      const colour = (hex) => {
+        const c = fake.penpot.library.local.createColor()
+        c.color = hex
+        return c
+      }
+      const [a, b] = [colour('#8B6CF6'), colour('#2F7D73')]
+      const list = many()
+      if (fromKind !== 'hex') for (const s of list) s.fills = [{ fillColor: '#8B6CF6', fillOpacity: 1, fillColorRefId: a.id }]
+      const last = fake.record(list[11].id)
+      onPause = () => { if (last.fills[0].fillColor === '#8B6CF6') last.fills = [{ fillColor: '#FF0000', fillOpacity: 1 }] }
+      const ref = (kind, c, hex) => (kind === 'hex' ? { hex } : { libraryColorId: c.id })
+      const r = await runGated(Q.REPLACE_COLOR, { from: ref(fromKind, a, '#8B6CF6'), to: ref(toKind, b, '#2F7D73') },
+        designSystemHandlers[Q.REPLACE_COLOR].run, designSystemHandlers[Q.REPLACE_COLOR].gate)
+      expect(r.success, r.message).toBe(true)
+      expect(r.payload.changed).toBe(11)
+      expect(r.payload.skipped).toMatchObject([{ reason: 'its colour was changed while the tool ran' }])
+      expect(last.fills).toEqual([{ fillColor: '#FF0000', fillOpacity: 1 }])
+    })
+
+  // both shapes are written and their tokens asked for: what follows happens during the token wait
+  const tokensAsked = async () => {
+    while (fake.calls.filter((c) => c === 'shape.applyToken').length < 2) await new Promise((resolve) => { setTimeout(resolve, 1) })
+  }
+  const widthTokens = () => {
+    fake.penpot.library.local.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'borderWidth', name: 'w.2', value: '2' })
+    return Array.from({ length: 2 }, () => {
+      const s = fake.penpot.createRectangle()
+      s.strokes = [{ strokeColor: '#8B6CF6', strokeWidth: 2 }]
+      fake.record(s.id).tokens = { strokeWidth: 'w.2' }
+      return s
+    })
+  }
+
+  it('a shape deleted while its tokens come back is skipped, and the call does not fail', async () => {
+    const [first, second] = widthTokens()
+    const pending = replace({ hex: '#2F7D73' })
+    await tokensAsked()
+    first.remove()
+    const r = await pending
+    expect(r.success, r.message).toBe(true)
+    expect(r.payload).toMatchObject({ changed: 1, skipped: [{ shapeId: first.id, reason: 'deleted while the tool ran' }] })
+    expect(fake.record(second.id).tokens.strokeWidth).toBe('w.2')
+  })
+
+  it('waits for the tokens inside its own block, also when the script has closed its own', async () => {
+    widthTokens()
+    beginSession({ runId: 'r2' })
+    const pending = replace({ hex: '#2F7D73' })
+    await tokensAsked()
+    endSession({ runId: 'r2' })
+    expect(fake.history.open).toBeGreaterThan(0)
+    expect((await pending).success).toBe(true)
+    expect(fake.history.open).toBe(0)
+    expect(fake.history.loose).toBe(0)
+  })
+
+  it('finishes, in one undo step, when the script that called it closes its block first', async () => {
+    const list = many()
+    beginSession({ runId: 'r1' })
+    let closed = false
+    onPause = () => {
+      if (closed || !colours(list).includes('#2F7D73')) return
+      closed = true
+      endSession({ runId: 'r1' })
+      expect(fake.history.open).toBeGreaterThan(0)
+    }
+    const r = await replace({ hex: '#2F7D73' })
+    expect(closed).toBe(true)
+    expect(r.success, r.message).toBe(true)
+    expect(new Set(colours(list))).toEqual(new Set(['#2F7D73']))
+    expect(fake.history.open).toBe(0)
+  })
+})
+
+describe('SRS-10 FR-4.4: the opacity of a fill or stroke never changes silently', () => {
+  const HEX = '#8B6CF6'
+  const colour = (hex, opacity = 1) => {
+    const c = fake.penpot.library.local.createColor()
+    c.color = hex
+    c.opacity = opacity
+    return c
+  }
+  const rect = (props) => Object.assign(fake.penpot.createRectangle(), props)
+  const raw = (s) => fake.record(s.id)
+  const call = (from, to) => runGated(Q.REPLACE_COLOR, { from, to },
+    designSystemHandlers[Q.REPLACE_COLOR].run, designSystemHandlers[Q.REPLACE_COLOR].gate)
+
+  it('hex to a library colour links what has its opacity and leaves and names the rest', async () => {
+    const c = colour(HEX)
+    const solid = rect({ fills: [{ fillColor: HEX }] })
+    const overlay = rect({ fills: [{ fillColor: HEX, fillOpacity: 0.12 }], strokes: [{ strokeColor: HEX, strokeOpacity: 0.5 }] })
+    const r = await call({ hex: HEX }, { libraryColorId: c.id })
+    expect(r.success, r.message).toBe(true)
+    expect(r.payload.changed).toBe(1)
+    expect(r.message).toContain('2 fill(s) or stroke(s) were not changed')
+    expect(r.message).not.toContain('skipped.')
+    expect(raw(solid).fills[0].fillColorRefId).toBe(c.id)
+    expect(raw(overlay).fills).toEqual([{ fillColor: HEX, fillOpacity: 0.12 }])
+    expect(raw(overlay).strokes).toEqual([{ strokeColor: HEX, strokeOpacity: 0.5 }])
+  })
+
+  it('a see-through library colour is linked only where the opacity is already that', async () => {
+    const c = colour(HEX, 0.12)
+    const same = rect({ fills: [{ fillColor: HEX, fillOpacity: 0.12 }] })
+    const opaque = rect({ fills: [{ fillColor: HEX, fillOpacity: 1 }] })
+    await call({ hex: HEX }, { libraryColorId: c.id })
+    expect(raw(same).fills[0].fillColorRefId).toBe(c.id)
+    expect(raw(opaque).fills).toEqual([{ fillColor: HEX, fillOpacity: 1 }])
+  })
+
+  it('promote-to-library with link leaves a see-through layer, puts width tokens back and names colour tokens', async () => {
+    fake.penpot.library.local.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'borderWidth', name: 'w.2', value: '2' })
+    const overlay = rect({ fills: [{ fillColor: HEX, fillOpacity: 0.12 }] })
+    const both = rect({ fills: [{ fillColor: HEX }], strokes: [{ strokeColor: '#101010', strokeWidth: 2 }] })
+    raw(both).tokens = { strokeWidth: 'w.2', fill: 'color.accent' }
+    const r = await promote({ colors: [{ color: HEX, name: 'Accent' }, { color: '#101010', name: 'Ink' }] })
+    expect(r.success, r.message).toBe(true)
+    expect(r.payload.colors.map((x) => x.linkedShapes)).toEqual([1, 1])
+    expect(r.payload.colors[0].skipped).toHaveLength(1)
+    expect(r.message).toContain('1 fill(s) or stroke(s) were not changed')
+    expect(r.message).toContain('1 shape no longer follows the token color.accent.')
+    expect(raw(both).tokens.strokeWidth).toBe('w.2')
+    expect(raw(overlay).fills).toEqual([{ fillColor: HEX, fillOpacity: 0.12 }])
+    expect(fake.history.open).toBe(0)
+  })
+
+  it('a place that Penpot lists twice is written once, and nothing is called skipped', async () => {
+    const c = colour(HEX)
+    const s = rect({ fills: [{ fillColor: HEX }] })
+    const listed = fake.penpot.shapesColors
+    fake.penpot.shapesColors = (shapes) => listed(shapes).map((e) => ({ ...e, shapesInfo: [...e.shapesInfo, ...e.shapesInfo] }))
+    const r = await call({ hex: HEX }, { libraryColorId: c.id })
+    expect(r.payload.changed).toBe(1)
+    expect(r.payload.skipped).toBeUndefined()
+    expect(r.message).not.toContain('skipped')
+    expect(raw(s).fills[0].fillColorRefId).toBe(c.id)
+  })
+
+  const promote = (payload) => runGated(Q.PROMOTE_TO_LIBRARY, payload,
+    designSystemHandlers[Q.PROMOTE_TO_LIBRARY].run, designSystemHandlers[Q.PROMOTE_TO_LIBRARY].gate)
+
+  it.each([['the opaque one first', [1, 0.12]], ['the see-through one first', [0.12, 1]]])(
+    'promote-to-library with two colours of one hex links each paint to its opacity, %s', async (_, order) => {
+      const solid = rect({ fills: [{ fillColor: HEX }] })
+      const overlay = rect({ fills: [{ fillColor: HEX, fillOpacity: 0.12 }] })
+      const other = rect({ fills: [{ fillColor: HEX, fillOpacity: 0.5 }] })
+      const r = await promote({ colors: order.map((opacity) => ({ color: HEX, opacity, name: `C ${opacity}` })) })
+      expect(r.success, r.message).toBe(true)
+      const byName = Object.fromEntries(r.payload.colors.map((x) => [x.name, x]))
+      expect([byName['C 1'].linkedShapes, byName['C 0.12'].linkedShapes]).toEqual([1, 1])
+      expect(raw(solid).fills[0].fillColorRefId).toBe(byName['C 1'].id)
+      expect(raw(overlay).fills[0]).toMatchObject({ fillColorRefId: byName['C 0.12'].id, fillOpacity: 0.12 })
+      expect(raw(other).fills).toEqual([{ fillColor: HEX, fillOpacity: 0.5 }])
+      expect(r.payload.colors.flatMap((x) => x.skipped ?? []).map((s) => s.shapeId)).toEqual([other.id])
+      expect(r.payload.changedShapes).toBe(2)
+      expect(r.message).toContain('2 shape(s) now use them')
+    })
+
+  it('promote-to-library gives way on many shapes and stops when another page is opened', async () => {
+    let clock = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (clock += 200))
+    configureLintPause({ refs: { setTimeout: (fn) => { fake.setActivePage(fake.pages()[1].id); return setTimeout(fn, 0) } } })
+    try {
+      for (let i = 0; i < 12; i += 1) rect({ fills: [{ fillColor: HEX }] })
+      const r = await promote({ colors: [{ color: HEX, name: 'Accent' }] })
+      expect(r.success).toBe(false)
+      expect(r.payload.notChanged).toBeGreaterThan(0)
+      expect(r.payload.changedShapes + r.payload.notChanged).toBe(12)
+      expect(r.message).toContain('Open page "Page 1"')
+      expect(fake.history.open).toBe(0)
+    } finally {
+      vi.restoreAllMocks()
+      configureLintPause({ refs: {} })
+    }
+  })
+})
+
+describe('SRS-10 FR-4.5: a scope that is given and names nothing is refused', () => {
+  it.each([[{}], [{ shapeIds: [] }], [{ selection: false }], [{ pageId: '' }], [{ ids: ['x'] }], [{ shapeIds: [], extra: 1 }]])('%j', async (scope) => {
+    const s = Object.assign(fake.penpot.createRectangle(), { fills: [{ fillColor: '#8B6CF6' }] })
+    const r = await runGated(Q.REPLACE_COLOR, { scope, from: { hex: '#8B6CF6' }, to: { hex: '#2F7D73' } },
+      designSystemHandlers[Q.REPLACE_COLOR].run, designSystemHandlers[Q.REPLACE_COLOR].gate)
+    expect(r.success).toBe(false)
+    expect(r.message).toMatch(/names nothing|Unknown scope key/)
+    expect(fake.record(s.id).fills[0].fillColor).toBe('#8B6CF6')
+  })
+
+  it('no scope still means the open page', async () => {
+    Object.assign(fake.penpot.createRectangle(), { fills: [{ fillColor: '#8B6CF6' }] })
+    const r = await replace({ hex: '#2F7D73' })
+    expect(r.payload.changed).toBe(1)
   })
 })

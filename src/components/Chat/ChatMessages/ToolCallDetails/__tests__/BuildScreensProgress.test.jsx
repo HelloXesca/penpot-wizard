@@ -62,6 +62,16 @@ describe('FR-8.9: the list of screens', () => {
     expect(html(broken)).toContain('Rate limit reached')
   })
 
+  it('the row of a stopped screen says "Stopped" once, and never "Failed"', () => {
+    const stopped = { ...screen('1 Home', 'error', { status: 'stopped' }), output: { success: false, message: 'Stopped', payload: { status: 'stopped' } } }
+    const out = renderToStaticMarkup(<ToolCallDetails toolCall={stopped} />)
+    expect(out).toContain('title="Stopped"')
+    expect(out).not.toContain('Failed')
+    expect(out).not.toContain(': Stopped')
+    const failed = screen('1 Home', 'error', { status: 'failed' })
+    expect(renderToStaticMarkup(<ToolCallDetails toolCall={failed} />)).toContain('title="Failed"')
+  })
+
   it('the row shows the list only for build-screens, and the name beside build-screen', () => {
     const list = renderToStaticMarkup(<ToolCallDetails toolCall={call([screen('1 Home', 'pending')])} />)
     expect(list).toContain('aria-label="Screens"')

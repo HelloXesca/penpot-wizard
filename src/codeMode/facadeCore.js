@@ -119,8 +119,24 @@ function dropEmptyFields(args) {
   return { ...args, propertiesToModify: props };
 }
 
+// SRS-10 FR-1.11: `{ typographyId: style?.id }` with nothing found must not succeed with no style
+const ASSET_IDS = ['libraryColorId', 'typographyId'];
+function unsetAssetId(value, depth = 0) {
+  if (!value || typeof value !== 'object' || depth > 6) return null;
+  for (const key of Object.keys(value)) {
+    if (ASSET_IDS.includes(key) && value[key] === undefined) return key;
+    const found = unsetAssetId(value[key], depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
 export function parseToolArgs(tool, fn, args, { dropEmpty = false } = {}) {
   let given = args === undefined ? {} : args;
+  const unset = unsetAssetId(given);
+  if (unset) {
+    throw apiError(`api.${fn}: invalid arguments (${unset} is given and undefined; give the id or leave the key out)`, { fn, toolId: tool.id });
+  }
   if (dropEmpty) given = dropEmptyFields(given);
   const parsed = tool.inputSchema.safeParse(given);
   if (!parsed.success) {

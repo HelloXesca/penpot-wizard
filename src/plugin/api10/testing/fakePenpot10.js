@@ -328,7 +328,7 @@ export function createFakePenpot10(options = {}) {
             const part = rec.charFills.slice(start, end);
             return part.every((x) => JSON.stringify(x) === JSON.stringify(part[0])) ? hand(part[0]) : 'mixed';
           },
-          set fills(next) { note('textRange.fills'); if (writable(rec)) for (let i = start; i < end; i += 1) rec.charFills[i] = keep(next); },
+          set fills(next) { note('textRange.fills'); if (writable(rec)) { for (let i = start; i < end; i += 1) rec.charFills[i] = keep(next); dropTokens(rec, 'fills'); } },
         };
       },
       // as real Penpot: the open file's id, also for a style of a connected library
@@ -359,11 +359,18 @@ export function createFakePenpot10(options = {}) {
         if (!writable(rec)) return true; // S-2: ignored without an error
         if (key === 'name' && typeof value !== 'string') return true;
         rec[key] = keep(value);
+        dropTokens(rec, key);
         return true;
       },
     });
     views.set(v, rec.id);
     return v;
+  }
+
+  // as real Penpot (2027-01-01): writing the fills or strokes takes their tokens off, also when a value stays
+  function dropTokens(rec, key) {
+    const gone = { fills: ['fill'], strokes: ['strokeColor', ...SIDES], shadows: ['shadow'] }[key];
+    if (gone && rec.tokens) rec.tokens = Object.fromEntries(Object.entries(rec.tokens).filter(([k]) => !gone.includes(k)));
   }
 
   // a board without layout moves or stretches its children as their constraints say when it is resized

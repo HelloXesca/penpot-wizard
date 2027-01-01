@@ -5,8 +5,10 @@
 // `root` is the plain node tree of beautyTree.js (see the plan, section 1). Rules live in
 // beautyRules/; a rule is { id, name, levels, need, siblings, run(ctx), summarizer?, unitScores? }.
 import { DEFAULT_RULE_IDS, RULES } from './beautyRules';
-import { b4 } from './beautyRules/b4Contrast';
+import { blend, composite, contrast, parseColour } from './colourMath';
+import { b4, backgroundUnder, UNKNOWN } from './beautyRules/b4Contrast';
 import { mergeCopies } from './beautyRules/copies';
+import { separates } from './beautyRules/paint';
 import { cleanName, findingKey, mergeTolerances } from './beautyRules/shared';
 import { buildIndex, ownerOf, publicUnits, rollUp } from './designUnits';
 
@@ -32,6 +34,51 @@ export function textContrasts(root, pageBackground = null, { every = false } = {
   const tol = { ...all, b4: { ...all.b4, maxTexts: Infinity, ...(every ? { normal: 22, large: 22 } : {}) } };
   const out = new Map();
   b4.run({ tol, pageBackground, index: buildIndex(root, { tolerances: tol, maxNodes: Infinity, maxDepth: Infinity }), skip() {}, report: (d) => out.set(d.shapes[0].node.id, d.measured.ratio) });
+  return out;
+}
+
+/** SRS-34 FR-10.7: a shape with less contrast than this against what is under it is not seen. Provisional. */
+export const SEEN_CONTRAST = 1.05;
+/** The tree holds no colour of a shadow: one is taken for black of this strength, which hardly shows on near black. */
+const SHADOW = 0.25;
+const BLACK = parseColour('#000000');
+/** Drawn shapes that are read as a solid box of their colour, as the pick reads them (`behind` of goalEdits.js). */
+const DRAWN = new Set(['path', 'boolean', 'svg-raw']);
+const alphaOf = (paint) => (Number.isFinite(paint.opacity) ? paint.opacity : 1);
+
+/** The shape with only the borders and shadows that can be seen on `back`. */
+function seenEdges(info, back) {
+  const seen = (colour, alpha) => contrast(blend(colour, alpha, back), back) >= SEEN_CONTRAST;
+  const strokes = (info.node.strokes ?? []).filter((s) => {
+    const colour = s.color ? parseColour(s.color) : null;
+    return !colour || seen(colour, alphaOf(s) * info.opacity);
+  });
+  const shadows = seen(BLACK, SHADOW) ? info.node.shadows : [];
+  return { ...info, node: { ...info.node, strokes, shadows } };
+}
+
+/**
+ * For every shape with solid colours of its own, by id: { ratio, shown }, the contrast of its colour with what lies
+ * under its middle (as B-4 reads it, whichever board holds that, but a drawn path counts as its box), and whether a
+ * border or a shadow that can be seen there shows it anyway (never of a text). A shape over a picture, a gradient or a
+ * turned or blended shape is left out.
+ */
+export function standOuts(root, pageBackground = null) {
+  const tol = mergeTolerances();
+  const index = buildIndex(root, { tolerances: tol, maxNodes: Infinity, maxDepth: Infinity });
+  const out = new Map();
+  // this index is ours, so a path may be read as a box for what lies on it
+  for (const info of index.order) if (DRAWN.has(info.node.type)) info.node = { ...info.node, type: 'rectangle' };
+  for (const info of index.order) {
+    const { node } = info;
+    const fills = node.fills ?? [];
+    if (!info.parent || node.type === 'group' || !fills.length || !fills.every((f) => f.kind === 'solid' && parseColour(f.color))) continue;
+    const under = backgroundUnder({ index, pageBackground }, info);
+    if (under === UNKNOWN) continue;
+    const back = composite(under.base.colour, under.layers);
+    const own = fills.reduceRight((bg, f) => blend(parseColour(f.color), (Number.isFinite(f.opacity) ? f.opacity : 1) * info.opacity, bg), back);
+    out.set(node.id, { ratio: contrast(own, back), shown: node.type !== 'text' && separates(seenEdges(info, back), back, tol.q11, { inner: false }) });
+  }
   return out;
 }
 
