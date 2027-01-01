@@ -3,8 +3,8 @@
 **Document ID:** SRS-35
 **Title:** A changelog page on aipenpotwizard.app with one post for every finished part
 **Version:** 0.1
-**Status:** For review. Formal model written and checked (§9). D-6 is decided by the product owner; D-1 to D-5 and D-7 are proposals (§6). Part 6.5 (FR-1 to FR-5) is built and merged into the website's `develop` on 2026-12-31 (§8); FR-6 is not built
-**Last updated:** 2026-12-31
+**Status:** For review. Formal model written and checked (§9). D-6 is decided by the product owner; D-1 to D-5 and D-7 are proposals (§6). Part 6.5 (FR-1 to FR-5) is built and merged into the website's `develop` on 2026-12-31 (§8). Part 6.6 (FR-6) is built on feature branches (§8)
+**Last updated:** 2027-01-01
 **Repositories:** website `penpot-ai-wizard` (page, posts, checks), plugin `penpot-wizard` (this SRS, the formal model, the progress scripts)
 **Depends on:** SRS-22 (site structure, page texts for search engines, `checkSeo`), SRS-30 (release date)
 
@@ -139,6 +139,10 @@ D-6 covers the changelog page and its posts only. Each change goes in through a 
 
 **Part 6.5, result (2026-12-31):** merge request 21 of the website. `npm run build` passes; `npm test`: 124 pass, 0 fail, 1 skipped (it passes when the plugin's SRS-35 model is next to it); `npm run test:changelog`: 3 of 3. AC-1 to AC-7 and AC-10 pass. AC-12 passes at 320, 768 and 1440 px, with the keyboard and with the scripts taken out. Pictures of drafts are deleted from the live build too. Not tested: the page on Vercel, a screen reader, a real release. The live build is recognised by Vercel's variables, so a live build made by hand on a computer is not.
 
+**Part 6.6 (FR-6):** the progress scripts have `--post` and name every finished part without a post. The posts of the parts finished so far are drafts on a branch of the website, five of them with a picture.
+
+**Part 6.6, result (2027-01-01):** website: the changelog check passes with 29 drafts; `node --test`: 125 pass, 0 fail; the live build shows no draft and keeps no picture of one; the preview shows all 29 under "Not released yet"; `npm run test:changelog`: 3 of 3. The builds ran without a plugin checkout beside the website, as on the deploy, because the website's `rules.json` differs from the plugin's export; that difference is not from this part. Plugin: `srsFactory.test.js`: 70 pass. Against the run's own state, read only, `status.py` names the 28 finished parts before their posts are recorded. Not done yet: recording the posts (AC-11), the browser check of the preview and the read of the texts.
+
 6.5 comes before 6.6. From then on, every finished part gets its post in the same step as its card on `/done`. The final retest reads all drafts again (FR-6.6).
 
 ## 9. Formal verification
@@ -162,7 +166,7 @@ npm run test:formal:srs35      # cd specs/lean/srs35 && lake build
 | `Coverage.lean` | An empty report means that every finished part has a post that exists (`missing_nil`); only finished parts are named (`missing_finished`) | FR-6.2, FR-6.4, AC-8 |
 | | Recording a post never makes two parts share one (`record_unshared`) | FR-6.1, AC-9 |
 
-These are proofs for lists of any length, so there are no bounds. They are about the model. That the JavaScript and Python code do the same is tested by the unit tests of §7, which use the examples of the model.
+These are proofs for lists of any length, so there are no bounds. They are about the model. That the JavaScript and Python code do the same is tested by the unit tests of §7, which use the examples of the model. For FR-6 these are the tests "changelog posts" in `scripts/__tests__/srsFactory.test.js`.
 
 ### 9.2 Not covered (not formalized)
 
@@ -177,3 +181,5 @@ These are proofs for lists of any length, so there are no bounds. They are about
 ### 9.3 Check
 
 2026-12-31, Lean 4.37.1: `npm run test:formal:srs35` passes, with no `sorry`. The theorems use only Lean's standard axioms.
+
+2027-01-01, Lean 4.37.1, after part 6.6: `npm run test:formal:srs35` passes (9 jobs). It covers FR-6.1, FR-6.2, FR-6.4, AC-8 and AC-9 through `Coverage.lean`.

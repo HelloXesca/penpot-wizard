@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""update.py PART STATUS [--pr N] [--note TEXT] [--text FILE] [--repair PART] [--spike PART] [--owner TEXT] [--rounds N] [--kind small|big] [--small N] [--big N] [--by reviewer|tester] | update.py --spend USD | update.py --block TEXT | update.py --unblock TEXT
+"""update.py PART STATUS [--pr N] [--note TEXT] [--text FILE] [--repair PART] [--spike PART] [--owner TEXT] [--rounds N] [--kind small|big] [--small N] [--big N] [--by reviewer|tester] [--post SLUG] | update.py --spend USD | update.py --block TEXT | update.py --unblock TEXT
 STATUS: waiting, trial, planning, coding, review, checks, penpot-test, merged, done, switched-off, left-out
 FILE is the JSON text of a finished part for the page /done or /off.
 --repair names the part that will repair a part that is off; it is then counted in the block "Off or left out" as having a repair part.
@@ -10,13 +10,16 @@ by itself: a new waiting part in its stage, unless its problem has a spike alrea
 checks or penpot-test back to coding.
 --kind says whether that repair is small or big: give it with the move back to coding, or later for a repair counted
 without one. --small and --big set the numbers by hand. All three need --by: the reviewer or tester who found the
-problem decides, never the coder."""
+problem decides, never the coder.
+--post records the changelog post of a part that is merged or done."""
 import json,sys,math,fcntl,datetime,argparse,os,re
 import off
-from paths import STATE as D
+from paths import STATE as D, POSTS
 S="waiting trial planning coding review checks penpot-test merged done switched-off left-out".split()
 p=argparse.ArgumentParser();p.add_argument('part',nargs='?');p.add_argument('status',nargs='?',choices=S);p.add_argument('--pr');p.add_argument('--note');p.add_argument('--spend',type=float,help='USD to ADD');p.add_argument('--block');p.add_argument('--unblock');p.add_argument('--text');p.add_argument('--repair');p.add_argument('--spike');p.add_argument('--owner');p.add_argument('--rounds',type=int);p.add_argument('--kind',choices=['small','big']);p.add_argument('--by');p.add_argument('--small',type=int);p.add_argument('--big',type=int)
+p.add_argument('--post')
 a=p.parse_args()
+if a.post is not None and not a.part:sys.exit('--post needs a part')
 if a.spend and not math.isfinite(a.spend):sys.exit('spend must be a number')
 kinds=a.kind is not None or a.small is not None or a.big is not None
 if a.by=='coder':sys.exit('The coder never decides the kind of a repair. The reviewer or tester who found the problem decides: use --by reviewer or --by tester.')
@@ -60,6 +63,12 @@ with open(D+'/.lock','w') as l:
         r=r[0];old=r['status']
         if a.status:r['status']=a.status
         if a.pr:r['pr']=a.pr
+        if a.post is not None:
+            if r['status'] not in off.DONE:sys.exit(f'part {a.part} is not merged or done, so it gets no changelog post')
+            if a.post not in off.posts():sys.exit(f'no changelog post {a.post} in {POSTS}')
+            other=[x['id'] for x in j['parts'] if x['id']!=a.part and x.get('post')==a.post]
+            if other:sys.exit(f'the post {a.post} already belongs to part {other[0]}')
+            r['post']=a.post
         if a.repair:
             if a.repair==a.part or a.repair not in [x['id'] for x in j['parts']]:sys.exit('unknown repair part')
             r['repair']=a.repair
@@ -119,3 +128,5 @@ m=off.no_spike(off.every())
 if m:print('Off without a spike:',', '.join(m)+'. Link one with: update.py PART --spike SPIKE_PART')
 m=off.missing()
 if m:print('Not described yet:',', '.join(m)+'. Write the text of each and save it with: update.py PART --text FILE (see README.md)')
+m=off.unposted()
+if m:print('No changelog post yet:',', '.join(m)+'. Write each as a draft on the website and record it with: update.py PART --post SLUG (see README.md)')

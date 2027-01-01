@@ -1,7 +1,7 @@
 """The texts and pictures behind the pages "Finished" and "Off or left out". They come from done.json and off.json in
 the state folder, by part number."""
 import json, os
-from paths import PROGRESS, STATE
+from paths import POSTS, PROGRESS, STATE
 
 SHOTS = os.path.join(STATE, 'shots')
 DONE, OFF = ('merged', 'done'), ('switched-off', 'left-out')
@@ -143,3 +143,18 @@ def picture(name):
         raise FileNotFoundError(name)
     with open(path, 'rb') as f:
         return f.read()
+
+
+def posts():
+    """The slugs of the changelog posts that exist: in index.json and with their own file."""
+    try:
+        with open(os.path.join(POSTS, 'index.json'), encoding='utf-8') as f:
+            return {s for s in json.load(f) if os.path.isfile(os.path.join(POSTS, f'{s}.json'))}
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def unposted():
+    """The finished parts without a changelog post that exists."""
+    have = posts()
+    return [p['id'] for p in every() if p['status'] in DONE and p.get('post') not in have]
