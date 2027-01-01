@@ -1,7 +1,7 @@
 // SRS-34 FR-9.4: the safety check of a fix. Nothing a change touches may get worse: what a shape is to the surface it
 // lies on, to its neighbours and to the screen is compared before and after. When in doubt it is harm: a fix less is
 // fine, a worse screen is not. Pure; runs in the panel.
-import { failingContrast } from '../plugin/beautyLint';
+import { textContrasts } from '../plugin/beautyLint';
 import { linesBox } from '../plugin/beautyRules/containers';
 import { liesOn, TOLERANCES } from '../plugin/beautyRules/shared';
 import { anchorsOf, AXES, contentBox, frameBox, indexTree, insetsTo, painted, regionsOf, surfacesOf } from './fixCopy';
@@ -260,13 +260,14 @@ export const DAMAGE_KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'ble
 export const filled = (writes) => new Set(writes.filter((w) => w.fill !== undefined).map((w) => w.id));
 
 /**
- * Texts that fail B-4 in `base` and are harder to read in `after`. `asked`: ids whose own colour was asked for; such a
- * text does what was asked. `was`: failingContrast of `base`, when it is known.
+ * Texts that fail B-4 in `after` and are harder to read than in `base`, failing there or not. `asked`: ids whose own
+ * colour was asked for; such a text does what was asked. `was`: the ratio of every text of `base`, when it is known.
  */
-export function contrastHarm(base, after, { asked, pageBackground, was = failingContrast(base, pageBackground) } = {}) {
+export function contrastHarm(base, after, { asked, pageBackground, was = textContrasts(base, pageBackground, { every: true }) } = {}) {
   if (!was.size) return [];
-  const now = failingContrast(after, pageBackground);
-  return [...was].filter(([id, ratio]) => !asked?.has(id) && now.get(id) < ratio).map(([id]) => ({ kind: 'contrast', id, side: 'text' }));
+  return [...textContrasts(after, pageBackground)]
+    .filter(([id, ratio]) => !asked?.has(id) && ratio < was.get(id))
+    .map(([id]) => ({ kind: 'contrast', id, side: 'text' }));
 }
 
 // what bringing the shape asked for back to a line does to it: it leaves its place, and its space to its neighbours
@@ -307,8 +308,8 @@ export function damageOf(base, after, { guard = guardOf(base), targets, asked, p
   }
   // a move or a new fill changes what a text is read on; the texts of `base` are read once for a guard
   if (changed.size || guard.regions.flat().some(({ node }) => recoloured(node, to.get(node.id)?.node))) {
-    guard.failing ??= failingContrast(base, pageBackground);
-    out.push(...contrastHarm(base, after, { asked, pageBackground, was: guard.failing }));
+    guard.ratios ??= textContrasts(base, pageBackground, { every: true });
+    out.push(...contrastHarm(base, after, { asked, pageBackground, was: guard.ratios }));
   }
   if (!changed.size) return out;
   for (const id of changed) if (guard.covered.has(id)) found('behind', id, 'covered');

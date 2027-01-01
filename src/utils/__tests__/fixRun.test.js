@@ -243,10 +243,10 @@ describe('SRS-34 FR-10.5 a goal edit on the real page', () => {
     expect(w.sent[0].payload.scope).toBe('page')
   })
 
-  it('SRS-34 FR-10.5: a goal edit that adds a warning on the real page is put back', async () => {
+  it('SRS-34 FR-10.5: a goal edit that leaves a text failing contrast on the real page is put back', async () => {
     const w = world(goalScreen(), { brk: (tree) => { findNode(tree, 'sub1').fills[0].color = '#eeeeee' } })
     const result = await adjust(w, { shapeIds: ['sub1'], goal: 'bigger' })
-    expect(result).toMatchObject({ status: 'unchanged', why: 'not-better' })
+    expect(result).toMatchObject({ status: 'unchanged', why: 'harm' })
     expect(goalResultText(result)).toMatch(/taken back/)
     expect(w.tree).toEqual(goalScreen())
   })

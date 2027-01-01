@@ -421,6 +421,10 @@ describe('SRS-34 FR-9.4 a fault that is there already may not grow', () => {
     const after = applyWrites(tree, [{ id: 't', fill: '#aaaaaa' }])
     expect(damageOf(tree, after).map((d) => d.kind)).toContain('contrast')
     expect(damageOf(tree, after, { asked: new Set(['t']) })).toEqual([])
+    // one that passes may not be made to fail, and may lose contrast while it still passes
+    const fine = screen(rect('card', 20, 20, 200, 100, { fills: [solid('#ffffff')] }), text('t', 40, 40, 100, 20, { fills: [solid('#555555')] }))
+    expect(changed(fine, recolour('card', '#999999'))).toContain('contrast')
+    expect(changed(fine, recolour('card', '#eeeeee'))).not.toContain('contrast')
   })
 
   it('SRS-34 AC-21: what lies wholly on a shape may grow on it', () => {

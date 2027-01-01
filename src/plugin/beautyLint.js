@@ -23,10 +23,13 @@ export function neededFields(ruleIds) {
   return [...set];
 }
 
-/** The ratio of every text that fails B-4, by id: each one, with no copies merged and no cap. */
-export function failingContrast(root, pageBackground = null) {
+/**
+ * The B-4 ratio of every text that fails it, by id: each one, with no copies merged and no cap. `every`: of the texts
+ * that pass too, as no ratio reaches the threshold then.
+ */
+export function textContrasts(root, pageBackground = null, { every = false } = {}) {
   const all = mergeTolerances();
-  const tol = { ...all, b4: { ...all.b4, maxTexts: Infinity } };
+  const tol = { ...all, b4: { ...all.b4, maxTexts: Infinity, ...(every ? { normal: 22, large: 22 } : {}) } };
   const out = new Map();
   b4.run({ tol, pageBackground, index: buildIndex(root, { tolerances: tol }), skip() {}, report: (d) => out.set(d.shapes[0].node.id, d.measured.ratio) });
   return out;
