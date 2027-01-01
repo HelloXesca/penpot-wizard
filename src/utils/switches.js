@@ -13,8 +13,7 @@ export const SWITCHES = Object.freeze({
   relocation: false,
   // Several screens at once (SRS-34 FR-8). Each Drawer reviews in one round (FR-8.11, part 6.18). Open: this version
   // is not tried in Penpot, the blind look, and about 12% more cost than one agent expected once its big reads are
-  // limited (SRS-37 FR-13). Suggestions of the layout check are left to the page check. One small fault is kept with
-  // the test notes until the blind look. SRS-34 §10.
+  // limited (SRS-37 FR-13). One small fault is kept with the test notes until the blind look. SRS-34 §10.
   // SRS-37 faults: 19-24.
   buildScreens: true,
   // Fast edits (SRS-34 FR-11). Known faults: labels of S-6 not checked by the owner (AC-26), D-11 provisional;

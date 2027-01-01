@@ -997,7 +997,7 @@ The prompts, 3 runs each (median, lowest to highest):
 
 - **As it is:** the Drawers of FR-8 as in develop.
 - **One review round:** two rules more for each Drawer. Check the layout, look at one picture, repair in one script, check again; go on only while the layout check reports errors. No `beauty-check`, `look-at` or `dismiss-suggestion`.
-- **One review round and one script:** also draw the whole screen in one script, with two warnings about colours and fills.
+- **One review round and one script:** also draw the whole screen in one script.
 
 **Ready** is the moment the last script that changes a screen ends. It is not the moment the chat says Done, which comes later, and a screen is not known to be usable before it. The record takes it from the calls of each Drawer. With one agent, three runs end with a script that touches several screens; there the screens were read from the script.
 
@@ -1025,15 +1025,15 @@ Prompt B, `gpt-6-luna`, level low. Medians, with the lowest and highest value:
 
 - For the first ready screen the ranges overlap: one of the 3 runs of one review round took 51.8 s, the best run of one agent 47.3 s.
 - One prompt, one model, one level, four screens, and 2 to 5 runs a side. Other numbers of screens, other models and a file with a design system were not tried.
-- The load of the computer was 4.9 to 7.9 at the start of the runs. A first try of two runs was broken off because of the load and is not counted. The load cannot explain the result of one review round: its slowest run (87.5 s) is 51 s faster than the fastest run of one agent.
-- A test suite ran by accident from about 20:06 to 20:09:40. It touches the end of one run as it is and one run of one agent, whose load stayed under the limit set before. Without that run of one agent the marks come out the same.
+- The load of the computer was 4.9 to 7.9 at the start of the runs. A first try of two runs is not counted because of the load, though both finished: one agent 154.2 s, $0.054, load 10.5 at the end; as it is 114.9 s, $0.085, load 8.6. The load cannot explain the result of one review round: its slowest run (87.5 s) is 51 s faster than the fastest run of one agent.
+- A test suite ran by accident from about 20:06 to 20:09:40. It touches the end of one run as it is, the second run as it is, which ended at a load of 10.8, and one run of one agent, whose load stayed under the limit set before. Without that run of one agent the marks come out the same.
 - For one run of one round, one script the load at the end was not recorded.
 - The times of one agent are longer than in the runs above (97 and 126 s), on another build. Compare only inside one table.
-- **The cost of one agent will fall.** In 4 of its 5 runs the director read the whole page back near the end, which cost about $0.025 to $0.036 a run; it also happened in 1 of 3 runs of one review round ($0.015). SRS-37 FR-13 limits such reads. Without them, by our estimate, the medians would be about $0.029 for one agent and $0.032 for one review round, about 12% more. Mark 4 would then narrowly fail, and NFR-4 asks for the product owner's agreement.
+- **The cost of one agent will fall.** In 4 of its 5 runs the director read the whole page back near the end, which cost about $0.025 to $0.036 a run; it also happened in 1 of 3 runs of one review round ($0.015) and in 2 of 4 runs of one round with one script (about $0.017 each). SRS-37 FR-13 limits such reads. Without them, by our estimate, the medians would be about $0.029 for one agent and $0.032 for one review round, about 12% more. Mark 4 would then narrowly fail, and NFR-4 asks for the product owner's agreement.
 
 **Waits for the product owner:** the blind look (mark 5), and whether about 12% more cost is fine once SRS-37 FR-13 is built.
 
-**Part 6.18 (1 January 2027): one review round is built** (FR-8.11) and goes to `develop`; nothing goes to `main` before the blind look. The two rules are those of the spike, word for word and in the same place. Nothing else of the trial build came along. **Not yet tried in Penpot with this version.** The tries, one run each unless said, own file, `gpt-6-luna` low: four screens (prompt B); two, three and six screens; four screens in a file with a design system (2 runs); Stop after the first screen has content; undo after a build; and the switch off. In every run the calls of `beauty-check`, `look-at` and `dismiss-suggestion` by Drawers, the layout errors, missing asked-for parts, total time and cost are recorded. They show that the build works, not how fast it is. Fewer suggestions are repaired by the Drawers; the page check after the build (FR-8.10) still lists them.
+**Part 6.18 (1 January 2027): one review round is built** (FR-8.11) and goes to `develop`; nothing goes to `main` before the blind look. The two rules are those of the spike, word for word and in the same place. Nothing else of the trial build came along. **Not yet tried in Penpot with this version.** The tries, one run each unless said, own file, `gpt-6-luna` low: four screens (prompt B); two, three and six screens; four screens in a file with a design system (2 runs); Stop after the first screen has content; undo after a build; and the switch off. In every run the calls of `beauty-check`, `look-at` and `dismiss-suggestion` by Drawers, the layout errors, missing asked-for parts, total time and cost are recorded. They show that the build works, not how fast it is.
 
 **Phase 4, size of the start, 2026-12-30** (`npm run check:start`, production build).
 
