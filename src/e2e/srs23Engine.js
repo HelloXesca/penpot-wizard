@@ -55,7 +55,7 @@ export async function probe(ctx, type, payload = {}, timeoutMs = 20000) {
     const err = new Error(`probe ${type} failed: ${why}`);
     if (/unknown command/i.test(why)) {
       err.unavailable = true;
-      err.message = `this plugin build has no SRS-23 probes: use npm run build:e2e (${why})`;
+      err.message = `this plugin build has no SRS-23 probes: use npm run build:e2e:srs23 (${why})`;
     }
     throw err;
   }
