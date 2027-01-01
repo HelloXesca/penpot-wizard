@@ -23,8 +23,9 @@ export const RUN_SCRIPT_ID = 'run-script';
 export const DESCRIBE_API_ID = 'describe-api';
 export const EXECUTION_MODES = Object.freeze(['tools', 'hybrid', 'code']);
 // Scriptable tools a code-mode agent keeps as direct tools too (SRS-20 FR-7.1): only the tool call
-// gives check-layout's beauty suggestions and picture (SRS-15 FR-21.1).
-export const CODE_MODE_DIRECT_IDS = Object.freeze(['check-layout']);
+// gives check-layout's beauty suggestions and picture (SRS-15 FR-21.1). And only a tool call can ask
+// the user before something protected is deleted: a script is refused and told to use it (SRS-38 FR-2.1).
+export const CODE_MODE_DIRECT_IDS = Object.freeze(['check-layout', 'delete-shape', 'modify-tokens-set']);
 
 export const CODE_MODE_AGENTS = [
   ...(SWITCHES.scriptsModifier ? ['modifier'] : []),

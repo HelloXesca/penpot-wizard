@@ -176,7 +176,8 @@ export function collectCreatedIds(tool, payload) {
     const entry = payload[key];
     const list = Array.isArray(entry) ? entry : [entry];
     for (const item of list) {
-      if (item && typeof item === 'object' && typeof item.id === 'string') ids.push(item.id);
+      const id = typeof item === 'string' ? item : item?.id;
+      if (typeof id === 'string') ids.push(id);
     }
   }
   return ids;

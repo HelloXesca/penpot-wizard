@@ -69,6 +69,10 @@ const expectClean = () => {
   expect(liveComponents()).toEqual([])
   expect(fake.activePageId()).toBe(page1().id)
 }
+const keepComponents = () => {
+  const send = ctx.send
+  ctx.send = async (type, payload) => (type === 'DELETE_COMPONENT' ? { success: false, message: 'refused' } : send(type, payload))
+}
 const rewrite = (match, fn) => { onRun = (p) => (p.source.includes(match) ? { ...p, source: fn(p.source) } : p) }
 
 describe('research helpers', () => {
@@ -142,8 +146,9 @@ describe('S3-cross-page', () => {
   it('shows a cleanup failure next to the original error', async () => {
     onRun = (p) => {
       if (p.source.includes('c.instance()')) return { ...p, source: p.source.replace('const c =', "throw new Error('boom'); const c =") }
-      return { ...p, source: p.source.replace('c.remove()', '0') }
+      return p
     }
+    keepComponents()
     const out = await s3Check(ctx)
     expect(out.ok).toBe(false)
     expect(out.detail).toMatch(/boom.*CLEANUP FAILED: .*2 components left/)
@@ -175,7 +180,7 @@ describe('PERF-large-components', () => {
     expectClean()
   })
   it('does not pass when components stay behind, and does not loop for ever', async () => {
-    rewrite('mine().slice', (s) => s.replace('c.remove(); removed++', 'removed++'))
+    keepComponents()
     const spy = vi.fn(ctx.run)
     ctx.run = spy
     const out = await largeCheck(ctx, small)
@@ -201,10 +206,14 @@ describe('PERF-large-components, things going wrong', () => {
   })
   it('finishes over several batches when one returns early on time', async () => {
     let calls = 0
-    rewrite('mine().slice', (s) => {
-      calls += 1
-      return s.replace('60000', '30').replace('await utils.yield();', 'await utils.sleep(20);')
-    })
+    rewrite('mine().slice', (s) => { calls += 1; return s })
+    let skew = 0
+    const send = ctx.send
+    ctx.now = () => Date.now() + skew
+    ctx.send = (type, payload) => {
+      if (type === 'DELETE_COMPONENT') skew += 30000 // two to a time slice
+      return send(type, payload)
+    }
     const out = await largeCheck(ctx, small)
     expect(calls).toBeGreaterThan(3) // the sweep plus several partial batches
     expect(out.detail).toContain('removed 12 components, left 0 components')

@@ -1,7 +1,6 @@
 // SRS-3 FR-5.4: what a rollback may delete. A run's own layers are the ones its calls returned and
 // the ones found inside them right after the call that made them. Every other layer is the user's,
 // whenever it appeared and on whatever page. Bundled into plugin.js (SES).
-import { pp } from './common';
 import { outerUndoOpen } from './undoDepth';
 import { isOwn, originalsIn } from '../script/protected';
 

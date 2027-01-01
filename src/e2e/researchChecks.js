@@ -9,7 +9,7 @@ const LARGE_PREFIX = 'E2E-large-';
 const PING_MS = 250;
 const FREEZE_WARN_MS = 1000;
 const RETRY_MS = 3000;
-const REMOVE_SLICE_MS = 60000; // a removal script returns before its 120 s timeout
+const REMOVE_SLICE_MS = 60000; // a removal batch reports after this
 
 // ---------------------------------------------------------------------------
 // pure helpers
@@ -132,12 +132,11 @@ return { id: inst.id, variantComponent: !!(c.isVariant && c.isVariant()) };`;
 const readCode = (id) => `const s = penpot.currentPage.getShapeById(${JSON.stringify(id)});
 return s ? { found: true, x: s.x, y: s.y, instance: !!s.isComponentInstance(), parent: s.parent ? s.parent.name : '' } : { found: false };`;
 
-/** Removes the components, their mains and containers from the open page; reports what is left. */
-const removeCode = (made) => `${COMPS}
+/** The components, their mains and containers on the open page. */
+const listCode = (made) => `${COMPS}
 const P = '${S3_PREFIX}';
 const compIds = new Set(${JSON.stringify(made.comps)});
-const errors = [];
-const attempt = (f) => { try { f(); } catch (e) { errors.push(e.message); } };
+const attempt = (f) => { try { f(); } catch (e) {} };
 const page = penpot.currentPage;
 const mine = () => comps().filter((c) => compIds.has(c.id) || String(c.name).startsWith(P) || String(c.path || '').startsWith(P));
 const list = mine();
@@ -152,15 +151,22 @@ for (const c of list) attempt(() => {
 });
 const ids = new Set(${JSON.stringify(made.shapes)});
 for (const s of mains.concat(containers)) ids.add(s.id);
-for (const c of list) attempt(() => c.remove());
-for (const s of mains.concat(containers)) attempt(() => { if (page.getShapeById(s.id)) s.remove(); });
-for (const id of ids) attempt(() => { const s = page.getShapeById(id); if (s) s.remove(); });
-const named = () => page.findShapes().filter((s) => String(s.name).startsWith(P));
-for (const s of named()) attempt(() => s.remove());
-for (const s of named()) ids.add(s.id);
-let leftShapes = 0;
-for (const id of ids) if (page.getShapeById(id)) leftShapes++;
-return { leftShapes, leftComponents: mine().length, errors: errors.slice(0, 5) };`;
+for (const s of page.findShapes()) if (String(s.name).startsWith(P)) ids.add(s.id);
+return { comps: list.map((c) => c.id), shapes: [...ids] };`;
+
+const leftCode = (made, shapes) => `${COMPS}
+const P = '${S3_PREFIX}';
+const compIds = new Set(${JSON.stringify(made.comps)});
+const page = penpot.currentPage;
+const ids = new Set(${JSON.stringify(shapes)});
+for (const s of page.findShapes()) if (String(s.name).startsWith(P)) ids.add(s.id);
+const leftComponents = comps().filter((c) => compIds.has(c.id) || String(c.name).startsWith(P) || String(c.path || '').startsWith(P)).length;
+return { leftShapes: [...ids].filter((id) => page.getShapeById(id)).length, leftComponents };`;
+
+// SRS-38: a script deletes only what it made itself, so what earlier scripts made goes through the tool
+// requests, as the card would send them. The checks remove only their own E2E content.
+const removeShape = (ctx, shapeId) => ctx.send(ctx.ClientQueryType.DELETE_SHAPE, { shapeId, approved: true });
+const removeComponent = (ctx, componentId) => ctx.send(ctx.ClientQueryType.DELETE_COMPONENT, { componentId });
 
 async function openPage(ctx, page) {
   await query(ctx, 'OPEN_PAGE', { pageId: page.id });
@@ -208,9 +214,17 @@ async function s3Cleanup(ctx, { origin, target }, state) {
   if (state.onTarget) {
     await step('target cleanup', async () => {
       await openPage(ctx, target);
-      const r = await script(ctx, removeCode(state.made));
+      const found = await script(ctx, listCode(state.made));
+      const errors = [];
+      const attempt = async (request) => {
+        const r = await request;
+        if (!r?.success) errors.push(r?.message);
+      };
+      for (const id of found.shapes) await attempt(removeShape(ctx, id));
+      for (const id of found.comps) await attempt(removeComponent(ctx, id));
+      const r = await script(ctx, leftCode(state.made, found.shapes));
       if (r.leftShapes || r.leftComponents) {
-        problems.push(`${r.leftShapes} shapes and ${r.leftComponents} components left on "${target.name}"${r.errors.length ? ` (${r.errors.join(', ')})` : ''}`);
+        problems.push(`${r.leftShapes} shapes and ${r.leftComponents} components left on "${target.name}"${errors.length ? ` (${errors.slice(0, 5).join(', ')})` : ''}`);
       }
     });
     await step('reopen origin', () => openPage(ctx, origin));
@@ -267,21 +281,37 @@ for (const c of penpot.library.local.components) {
 }
 return { count, others, ms: ms + Date.now() - t };`;
 
-const REMOVE_BATCH = `const mine = () => penpot.library.local.components.filter((c) => String(c.name).startsWith('${LARGE_PREFIX}'));
-let removed = 0;
-const offPage = [];
-let error = '';
-const started = Date.now();
-for (const c of mine().slice(0, ${COMPONENT_BATCH})) {
+const MINE = `const mine = () => penpot.library.local.components.filter((c) => String(c.name).startsWith('${LARGE_PREFIX}'));
+`;
+
+const REMOVE_BATCH = `${MINE}const offPage = [];
+const batch = mine().slice(0, ${COMPONENT_BATCH}).map((c) => {
+  let main = null;
   try {
     const m = c.mainInstance();
-    if (m) { if (!penpot.currentPage.getShapeById(m.id)) offPage.push(m.id); m.remove(); }
-  } catch (e) { error = e.message; }
-  try { c.remove(); removed++; } catch (e) { error = e.message; }
-  await utils.yield();
-  if (Date.now() - started >= ${REMOVE_SLICE_MS}) break;
+    if (m) { main = m.id; if (!penpot.currentPage.getShapeById(m.id)) offPage.push(m.id); }
+  } catch (e) {}
+  return { id: c.id, main };
+});
+return { batch, offPage };`;
+
+const LEFT = `${MINE}return mine().length;`;
+
+/** One batch: each main and then its component, until the time slice ends. */
+async function removeBatch(ctx) {
+  const { batch, offPage } = await script(ctx, REMOVE_BATCH, LONG);
+  const started = ctx.now();
+  let removed = 0;
+  let error = '';
+  for (const { id, main } of batch) {
+    if (main && !offPage.includes(main)) await removeShape(ctx, main);
+    const r = await removeComponent(ctx, id);
+    if (r?.success) removed += 1;
+    else error = r?.message;
+    if (ctx.now() - started >= REMOVE_SLICE_MS) break;
+  }
+  return { removed, offPage, left: await script(ctx, LEFT, LONG), error };
 }
-return { removed, offPage, left: mine().length, error };`;
 
 const LONG = { timeoutMs: 120000 };
 
@@ -295,7 +325,7 @@ async function largeCleanup(ctx) {
   // give up after 3 batches in a row without progress
   for (let stalled = 0; stalled < 3;) {
     try {
-      const r = await script(ctx, REMOVE_BATCH, LONG);
+      const r = await removeBatch(ctx);
       const progressed = left === null ? r.removed > 0 : r.left < left;
       removed += r.removed;
       for (const id of r.offPage) offPage.add(id);
