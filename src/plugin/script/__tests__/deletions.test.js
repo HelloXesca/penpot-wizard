@@ -1,16 +1,16 @@
 // @vitest-environment node
 // SRS-38 AC-1 to AC-4 (the steps that do not wait for the trial) and SRS-39 AC-1.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createFakePenpot10 } from '../../api10/testing/fakePenpot10'
 import { createScriptRunner } from '../scriptRunner'
-import { beginSession, endSession, configureUndoSession } from '../undoSession'
+import { beginSession, endSession, configureUndoSession, abandonAll, noteMade } from '../undoSession'
 import { beginRun, endRun } from '../../textFit'
 import { z } from 'zod'
 import { createQuickjsEngine } from '@/codeMode/engines/quickjsEngine'
 import { createPluginEngine } from '@/codeMode/engines/pluginEngine'
 import { runScript, createMutex } from '@/codeMode/runScript'
 import { createEngineRegistry } from '@/codeMode/engines/selectEngine'
-import { takeRefused } from '../protected'
+import { addOwn, isOwn, takeRefused } from '../protected'
 import { dispatchClientQuery } from '../../dispatch'
 import { resetTurnState } from '../../api10/turnState'
 import { prepareScript } from '@/codeMode/prepareScript'
@@ -43,13 +43,29 @@ const ask = (id, type, shape) => ({ id, inputSchema: z.object(shape), function: 
 const apiTools = () => [
   ask('create-component', T.CREATE_COMPONENT, { shapeIds: z.array(z.string()) }),
   ask('delete-shape', T.DELETE_SHAPE, { shapeId: z.string() }),
-  ask('modify-tokens-set', T.MODIFY_TOKENS_SET, { setId: z.string(), tokensToRemove: z.array(z.string()) }),
+  ask('duplicate-tokens-set', T.DUPLICATE_TOKENS_SET, { setId: z.string() }),
+  // while the call waits, someone else works: the user, and a chat tool of another agent
+  {
+    id: 'others-work',
+    inputSchema: z.object({ boardId: z.string().optional() }),
+    function: async ({ boardId }) => {
+      await null
+      const local = fake.penpot.library.local
+      if (boardId) local.createComponent([fake.penpot.currentPage.getShapeById(boardId)])
+      else {
+        local.tokens.addSet({ name: 'by a colleague' })
+        await dispatchClientQuery(T.CREATE_TOKENS_SET, { name: 'by another agent', tokens: [] })
+      }
+      return { success: true, payload: {} }
+    },
+  },
+  ask('modify-tokens-set', T.MODIFY_TOKENS_SET, { setId: z.string(), tokensToRemove: z.array(z.string()).optional(), tokensToModify: z.array(z.any()).optional() }),
 ]
 
-async function run(code) {
+async function run(code, onError = 'keep') {
   const prepared = prepareScript(code)
   const reply = await createScriptRunner({ tools: apiTools() }).handleScriptRun({
-    runId: 'run', source: prepared.source, lineOffset: prepared.lineOffset, surface: 'both', onError: 'keep',
+    runId: 'run', source: prepared.source, lineOffset: prepared.lineOffset, surface: 'both', onError,
     limits: { timeoutMs: 2000, maxSyncSliceMs: 500, layoutWaitMs: 200, saveWaitMs: 200 },
   })
   return reply.payload
@@ -235,5 +251,99 @@ describe('SRS-39 AC-1: applyTypography in a script', () => {
     const reply = await dispatchClientQuery(T.MODIFY_TOKENS_SET, { setId: ids.set, tokensToModify: [{ name: 'ink', newName: 'paper', type: 'nope' }] })
     expect(reply.payload.errors[0].reason).toContain('keeps its old value')
     expect(fake.penpot.library.local.tokens.sets[0].tokens.map((t) => t.name).sort()).toEqual(['ink', 'paper'])
+  })
+})
+
+describe('SRS-38 FR-1.4: nothing of others becomes own', () => {
+  const names = () => fake.penpot.library.local.tokens.sets.map((x) => x.name)
+  const change = (mod) => `await api.modifyTokensSet({ setId: ${JSON.stringify(ids.set)}, tokensToModify: [${JSON.stringify(mod)}] });`
+  const first = `${lib}.tokens.sets[0].tokens[0]`
+
+  it.each([
+    ['renamed and made again', { name: 'ink', newName: 'x', value: '#000000' }],
+    ['made again', { name: 'ink', value: '#010101' }],
+    ['renamed', { name: 'ink', newName: 'x' }],
+  ])('a token of the user %s by the script is still the user\'s', async (_, mod) => {
+    const out = await run(`${change(mod)} ${first}.remove()`)
+    expect(out.refusedDeletions?.[0]).toMatchObject({ kind: 'token' })
+    expect(there()[2]).toBe(1)
+  })
+
+  it('a token of the script keeps being its own when made again, and when renamed', async () => {
+    const out = await run(`const s = ${lib}.tokens.addSet({ name: 'tmp' }); s.addToken({ type: 'color', name: 'q', value: '#111111' });
+      await api.modifyTokensSet({ setId: s.id, tokensToModify: [{ name: 'q', newName: 'r', value: '#222222' }] });
+      await api.modifyTokensSet({ setId: s.id, tokensToRemove: ['r'] }); s.remove(); return 1`)
+    expect(out.error).toBeUndefined()
+    expect(out.refusedDeletions).toBeUndefined()
+  })
+
+  it('an api call that waits takes nothing of what a raw call made from the original meanwhile', async () => {
+    for (const code of [
+      `await Promise.all([api.createComponent({ shapeIds: [${JSON.stringify(ids.original)}] }), api.duplicateTokensSet({ setId: ${JSON.stringify(ids.set)} })]);`,
+      `const p = api.duplicateTokensSet({ setId: ${JSON.stringify(ids.set)} }); ${lib}.createComponent([${shape(ids.original)}]); await p;`,
+    ]) {
+      const out = await run(`${code} ${shape(ids.original)}.remove()`)
+      expect(out.refusedDeletions?.[0]).toMatchObject({ kind: 'layer', id: ids.original })
+    }
+    expect(there()[4]).toBe(true)
+  })
+
+  it('a set that the user or another agent added while a call waited stays', async () => {
+    const out = await run(`await api.othersWork({});
+      for (const s of ${lib}.tokens.sets.slice(1)) { try { s.remove() } catch (e) {} }`)
+    expect(out.refusedDeletions?.map((r) => r.name)).toEqual(['by a colleague', 'by another agent'])
+    expect(names()).toEqual(['brand', 'by a colleague', 'by another agent'])
+  })
+
+  it('a variant the script adds to its own set is its own (addVariant)', async () => {
+    const out = await run(`const c = ${lib}.createComponent([penpot.createBoard()]); c.transformInVariant(); c.variants.addVariant();
+      const all = c.variants.variantComponents(); all[all.length - 1].remove(); return all.length`)
+    expect(out.error).toBeUndefined()
+    expect(out.result).toBe(2) // refused before this repair: addVariant gives nothing back
+    expect(out.refusedDeletions).toBeUndefined()
+  })
+})
+
+describe('SRS-38 FR-1.4: the own list ends with its run', () => {
+  it('after a rollback, which may still delete the run\'s own component', async () => {
+    const out = await run(`const b = penpot.createBoard(); const c = ${lib}.createComponent([b]); console.log('own', c.id, b.id); throw new Error('boom')`, 'rollback')
+    const [, comp, board] = out.logs.join(' ').match(/own (\S+) (\S+)/)
+    expect(out.undo.rollbackFailures).toEqual([])
+    expect(fake.penpot.currentPage.getShapeById(board)).toBeFalsy()
+    expect(isOwn(comp)).toBe(false)
+  })
+
+  it('also when the watchdog closes the session', () => {
+    vi.useFakeTimers()
+    configureUndoSession({ getPenpot: () => fake.penpot })
+    beginSession({ runId: 'q', watchdogMs: 10 })
+    addOwn(['x'])
+    vi.advanceTimersByTime(20)
+    vi.useRealTimers()
+    expect(isOwn('x')).toBe(false)
+    abandonAll()
+  })
+})
+
+describe('SRS-3 FR-5.4 with SRS-38: a rollback keeps a layer that someone else made a component of', () => {
+  it('plugin engine', async () => {
+    const out = await run(`const b = penpot.createBoard(); console.log('board', b.id); await api.othersWork({ boardId: b.id }); throw new Error('boom')`, 'rollback')
+    const board = out.logs.join(' ').match(/board (\S+)/)[1]
+    expect(fake.penpot.currentPage.getShapeById(board)).toBeTruthy()
+    expect(out.undo.rollbackFailures).toEqual([board])
+    expect(out.logs.join(' ')).toContain('which the script did not make')
+  })
+
+  it('QuickJS path', () => {
+    configureUndoSession({ getPenpot: () => fake.penpot })
+    beginRun()
+    beginSession({ runId: 'q' })
+    const board = fake.penpot.createBoard()
+    noteMade({ runId: 'q', type: 'CREATE_BOARD', input: {}, payload: {} })
+    fake.penpot.library.local.createComponent([board])
+    const out = endSession({ runId: 'q', deleteShapeIds: [board.id] })
+    endRun()
+    expect(out.deleteFailures).toEqual([{ id: board.id, error: expect.stringContaining('which the script did not make') }])
+    expect(fake.penpot.currentPage.getShapeById(board.id)).toBeTruthy()
   })
 })
