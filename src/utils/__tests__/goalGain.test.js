@@ -14,10 +14,10 @@ import { screen as drawScreen } from './randomScreens'
 const KEPT = { saved: 13, grown: 13 }
 const SCREENS = {
   cards: 2, legend: 4, 'real-cards': 2, 'dashboard-rebuilt': 45, 'panels-a': 10, 'panels-b': 12, 'real-agent-hotel': 118, 'real-agent-stay': 84,
-  'real-agent-zine': 102, 'real-dashboard': 45, 'real-panels': 8, 'real-s7-1': 6, 'real-s7-3': 11, 'real-s7-6': 3, 'real-s7-8': 12, 'real-s7-9': 14,
+  'real-agent-zine': 99, 'real-dashboard': 45, 'real-panels': 8, 'real-s7-1': 6, 'real-s7-3': 11, 'real-s7-6': 3, 'real-s7-8': 12, 'real-s7-9': 14,
 }
 const RANDOM = 127
-const SEVERAL = 297
+const SEVERAL = 296
 const DIR = path.dirname(new URL(import.meta.url).pathname)
 const say = (text) => process.stdout.write(`${text}\n`)
 const find = (json) => (json?.tree ? json : find(json?.payload ?? json?.result))

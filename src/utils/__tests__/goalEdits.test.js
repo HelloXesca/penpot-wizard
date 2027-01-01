@@ -374,3 +374,55 @@ describe('SRS-34 FR-9.4 a text is cut when its lines do not fit its box (SRS-17 
     expect(bigger(screen(14, 24, 20, { mixedLines: true })).status).toBe('nothing')
   })
 })
+
+describe('SRS-34 FR-9.4 a fault that is there already may not grow', () => {
+  const t = (id, x, y, w, h, size) => text(id, x, y, w, h, {
+    fontSize: size, lineHeight: 1.2, growType: 'fixed', textBounds: { x, y, width: 60, height: Math.round(13 * size) / 10 },
+  })
+  const screen = (...shapes) => page([board('S', 0, 0, 400, 800, shapes)])
+  const changed = (tree, edit) => {
+    const after = structuredClone(tree)
+    edit((id) => findNode(after, id))
+    return damageOf(tree, after).map((d) => d.kind)
+  }
+  const size = (get, id, to) => {
+    const n = get(id)
+    Object.assign(n.textBounds, { width: (n.textBounds.width * to) / n.fontSize, height: Math.round(13 * to) / 10 })
+    n.fontSize = to
+  }
+
+  it.each([[9, 10, 12], [9, 12, 20], [20, 20, 28], [20, 28, 36]])('SRS-34 AC-21: %i px in a box of %i is not made %i', (from, height, to) => {
+    // 9 in 10: 0.8 px hangs out before, 20 in 20: 4 px; in 12 and in 28 nothing does
+    const tree = screen(t('a', 20, 20, 200, height, from), t('b', 20, 400, 200, 60, to))
+    expect(pick(tree, { shapeIds: ['a'], goal: 'bigger', amount: 'clearly' }).status).toBe('nothing')
+  })
+
+  it('SRS-34 AC-21: lines wider than their box may not get wider, and a smaller size is welcome', () => {
+    const tree = screen(t('a', 20, 20, 50, 40, 16))
+    expect(changed(tree, (get) => size(get, 'a', 20))).toContain('cut')
+    expect(changed(tree, (get) => size(get, 'a', 12))).not.toContain('cut')
+  })
+
+  it('SRS-34 AC-21: two that reach into each other may not do so further', () => {
+    const tree = screen(rect('a', 20, 20, 100, 40), rect('b', 20, 50, 100, 40))
+    expect(changed(tree, (get) => { get('a').height = 55 })).toContain('overlap')
+    expect(changed(tree, (get) => { get('a').height = 35 })).not.toContain('overlap')
+    // 10 px deep, and longer along the other is no deeper
+    const along = screen(rect('a', 20, 20, 100, 40), rect('b', 20, 50, 200, 40))
+    expect(changed(along, (get) => { get('a').width = 150 })).not.toContain('overlap')
+  })
+
+  it('SRS-34 AC-21: what lies wholly on a shape may grow on it', () => {
+    const tree = screen(rect('a', 20, 20, 300, 300), rect('b', 60, 60, 40, 40))
+    expect(changed(tree, (get) => { get('b').height = 80 })).not.toContain('overlap')
+  })
+
+  it('SRS-34 AC-21: an uneven row may not get more uneven, and may get even', () => {
+    const row = (...xs) => screen(...xs.map((x, i) => rect(`r${i}`, x, 20, 40, 40)))
+    const tree = row(20, 80, 143) // steps 60 and 63: almost even
+    expect(changed(tree, (get) => { get('r2').x = 160 })).toContain('uneven')
+    expect(changed(tree, (get) => { get('r2').x = 140 })).not.toContain('uneven')
+    // steps 60 and 90 are no fault to grow
+    expect(changed(row(20, 80, 170), (get) => { get('r2').x = 220 })).not.toContain('uneven')
+  })
+})

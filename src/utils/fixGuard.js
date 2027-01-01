@@ -68,8 +68,13 @@ export function leastRoom(parent, standing, axis) {
 }
 
 const evenly = (places) => places.every((v, i) => i < 2 || Math.abs(v - places[i - 1] - (places[1] - places[0])) <= SLACK);
+/** How much the steps between the places differ. */
+const unevenness = (places) => {
+  const steps = places.slice(1).map((v, i) => v - places[i]);
+  return Math.max(...steps) - Math.min(...steps);
+};
 
-/** Runs of three or more siblings of one kind in a row or a column whose middles are evenly spread. */
+/** Runs of three or more siblings of one kind in a row or a column, and how evenly their middles are spread. */
 function evenRuns(kids) {
   const out = [];
   for (const [at, cross] of [['x', 'y'], ['y', 'x']]) {
@@ -83,7 +88,8 @@ function evenRuns(kids) {
     for (const run of runs) {
       if (run.length < 3) continue;
       run.sort((a, b) => a[at] - b[at]);
-      if (evenly(run.map((k) => centre(k, at)))) out.push({ at, ids: run.map((k) => k.id) });
+      const places = run.map((k) => centre(k, at));
+      out.push({ at, ids: run.map((k) => k.id), even: evenly(places), by: unevenness(places) });
     }
   }
   return out;
@@ -227,12 +233,24 @@ function linesUp(guard, id, axis, to, gain = false) {
   return gained && (gain || !lost);
 }
 
-/** Lines that stick out of a box that does not grow with them: the lines of Q-6 (SRS-17 FR-7.1), not the letters' bounds. */
-const cutOff = (n) => {
-  if (n.type !== 'text' || n.growType === 'auto-width' || !n.textBounds) return false;
+/**
+ * How far, [across, down], the lines of a text stick out of a box that does not grow with them: the lines of Q-6
+ * (SRS-17 FR-7.1), not the letters' bounds.
+ */
+const overhang = (n) => {
+  if (n.type !== 'text' || n.growType === 'auto-width' || !n.textBounds) return [0, 0];
   const lines = linesBox(n.textBounds, n.mixedLines ? null : n.fontSize, n.lineHeight);
-  return lines.width > n.width + EPS || lines.height > n.height + EPS;
+  return [Math.max(0, lines.width - n.width), Math.max(0, lines.height - n.height)];
 };
+/** Lines that stick out where they fitted, or further than they did. */
+const cutMore = (was, now) => {
+  const before = overhang(was);
+  return overhang(now).some((v, i) => v > EPS && (before[i] <= EPS || v > before[i] + EPS));
+};
+
+/** How deep two boxes reach into each other: the shorter side of what they share. Growing along it is no deeper. */
+const depth = (a, b) => Math.min(Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+const holds = (a, b) => b.x0 >= a.x0 - EPS && b.y0 >= a.y0 - EPS && b.x1 <= a.x1 + EPS && b.y1 <= a.y1 + EPS;
 
 /** The kinds `damageOf` returns. */
 export const DAMAGE_KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'apart', 'uneven', 'unlike', 'overlap', 'cut', 'behind'];
@@ -288,9 +306,11 @@ export function damageOf(base, after, { guard = guardOf(base), targets } = {}) {
     const relieved = gap < TOLERANCES.q2.lo && apart(p, q) > gap && apart(p, q) <= 2 * TOLERANCES.q2.lo;
     if (!wide && !meant && !relieved && Math.abs(apart(p, q) - gap) > SLACK + EPS) found('apart', a, `gap ${b}`, apart(p, q));
   }
-  for (const { at, ids } of guard.runs) {
+  for (const { at, ids, even, by } of guard.runs) {
     if (!ids.some((id) => changed.has(id))) continue;
-    if (!evenly(ids.map((id) => centre(to.get(id).node, at)))) found('uneven', ids[0], at);
+    // an even run may not lose that, and an almost even one (B-3's least tolerance) may not get worse
+    const places = ids.map((id) => centre(to.get(id).node, at));
+    if (even ? !evenly(places) : by <= TOLERANCES.b3.minTol && unevenness(places) > by + SLACK) found('uneven', ids[0], at);
   }
   for (const [a, b] of guard.likes) {
     if (!changed.has(a) && !changed.has(b)) continue;
@@ -303,9 +323,14 @@ export function damageOf(base, after, { guard = guardOf(base), targets } = {}) {
       const [was, will] = [contentBox(s.node), box(to, s.node.id)];
       for (const o of region) {
         if (o === s || s.above.includes(o.node.id) || o.above.includes(s.node.id)) continue;
-        if (overlap(will, box(to, o.node.id)) && !overlap(was, contentBox(o.node))) found('overlap', s.node.id, o.node.id);
+        const [then, other] = [contentBox(o.node), box(to, o.node.id)];
+        if (!overlap(will, other)) continue;
+        // two that reached into each other already may not do so deeper; a shape and what it lies on are onSurface's
+        const further = !holds(was, then) && !holds(then, was) && guard.surfaces.get(s.node.id) !== o.node.id &&
+          guard.surfaces.get(o.node.id) !== s.node.id && depth(will, other) > depth(was, then) + SLACK;
+        if (!overlap(was, then) || further) found('overlap', s.node.id, o.node.id);
       }
-      if (!cutOff(s.node) && cutOff(to.get(s.node.id).node)) found('cut', s.node.id, 'box');
+      if (cutMore(s.node, to.get(s.node.id).node)) found('cut', s.node.id, 'box');
     }
   }
   return out;
