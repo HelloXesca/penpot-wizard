@@ -55,7 +55,11 @@ const sizesItself = (s) => s && /fill|auto/.test(s.horizontalSizing + s.vertical
 // FR-9.3: Penpot does not name the text style of a text, so a text with the values of one is left alone
 const textValues = (s) => ({ ...Object.fromEntries(STYLE_KEYS.map((k) => [k, s[k]])), textTransform: s.textTransform || 'none' });
 const textStyles = () => [pp().library.local, ...connectedLibraries()].flatMap((l) => Array.from(l.typographies ?? [], textValues));
-const styled = (shape, styles) => styles.some((s) => !differing(textValues(shape), s).length);
+// 'mixed' cannot be told apart from the value of a style, so it counts as equal to it
+const styled = (shape, styles) => {
+  const now = textValues(shape);
+  return styles.some((s) => differing(now, s).every((k) => now[k] === 'mixed'));
+};
 
 const isLocked = (w, styles, shape = at(w)) => shape && (some(shape, (s) => s.blocked || s.hidden) ||
   shape.isComponentInstance() || Object.keys(shape.tokens || 0)[0] ||

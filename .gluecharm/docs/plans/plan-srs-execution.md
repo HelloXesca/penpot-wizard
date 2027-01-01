@@ -258,7 +258,7 @@ Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken 
 - **Phase 3, several screens at once (part 6.4):** repair the wrong "failed" on pages with more than about 5,000 layers at the top level, then run the speed and quality comparison. **Result, 1 January 2027:** the wrong "failed" is repaired (0 of 12 on each of five files), but the runs were not clearly faster and cost 47% more, so it is merged switched off. On the same day the product owner first decided to leave it off, and later to switch it on in `develop` (part 6.16) and to have a spike (part 6.17).
 - **Phase 2, drawing helpers and scripts for two more agents (part 6.8):** start again from the code before the commits `d9becd3` and `867b42f`. Each piece is measured and decided by itself, with 3 runs before and 3 after:
   - *Component Builder:* measure script mode again. It was 18% faster and 41% cheaper with one run each, and every checklist passed; the mark is 20% faster.
-  - *Modifier:* find why it leaves places unchanged and stops at its step limit, repair that, and measure again. Every checklist must pass.
+  - *Modifier:* find why scripts for the Modifier are not good enough yet (details wait until the pictures are compared), repair that, and measure again. Every checklist must pass.
   - *Drawing helpers:* find why scripts became longer and slower (known: each text waits about 70 ms), try a smaller set, and measure again.
 - **Switched on only if** the part passes its review and the test in Penpot, is clearly faster and looks no worse (D-7). Otherwise it stays off, and there is no further round.
 
