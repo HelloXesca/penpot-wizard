@@ -146,3 +146,48 @@ describe('SRS-38 FR-3.3: the card shows the real name read from the file', () =>
     expect(run).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('SRS-38 FR-3.1: delete-shape and modify-tokens-set ask only when something protected would go', () => {
+  it('an ordinary layer is deleted without a card, and the agent cannot approve itself', async () => {
+    const rect = fake.penpot.createRectangle()
+    await call('delete-shape', { shapeId: rect.id, approved: true })
+    expect($pendingApprovals.get()).toHaveLength(0)
+    expect(run.mock.calls[0][0]).toEqual({ shapeId: rect.id })
+  })
+
+  it('a layer that holds an original asks, and only Allow adds the approval', async () => {
+    const board = fake.penpot.createBoard()
+    board.name = 'Primary'
+    const made = local().createComponent([board])
+    const holder = fake.penpot.createBoard()
+    holder.name = 'Holder'
+    holder.appendChild(made.mainInstance())
+    const input = { shapeId: holder.id, approved: true }
+    const no = call('delete-shape', input)
+    let [card] = await cards()
+    expect(card.summary).toBe('Delete layer "Holder". It holds the originals of "Primary"; their copies stay without an original.')
+    respondToApproval(card.id, false)
+    expect((await no).payload).toEqual({ declined: true })
+    expect(run).not.toHaveBeenCalled()
+    const yes = call('delete-shape', input)
+    ;[card] = await cards()
+    respondToApproval(card.id, true)
+    await yes
+    expect(run.mock.calls[0][0]).toEqual({ shapeId: holder.id, approved: true })
+  })
+
+  it('an unknown id gives no card', async () => {
+    expect((await call('delete-shape', { shapeId: 'nope' })).success).toBe(false)
+    expect($pendingApprovals.get()).toHaveLength(0)
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('tokens that go are named; a change of value asks nothing', async () => {
+    const set = local().tokens.addSet({ name: 'brand' })
+    set.addToken({ type: 'color', name: 'ink', value: '#000000' })
+    expect(await summaryOf('modify-tokens-set', { setId: set.id, tokensToRemove: ['ink'] }))
+      .toBe('Delete the tokens "ink" from set "brand".')
+    await call('modify-tokens-set', { setId: set.id, tokensToAdd: [] })
+    expect($pendingApprovals.get()).toHaveLength(0)
+  })
+})

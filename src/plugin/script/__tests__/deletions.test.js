@@ -131,5 +131,6 @@ describe('SRS-39 AC-1: applyTypography in a script', () => {
       t.applyTypography(s); t.getRange(0, 5).applyTypography(s); return 1`)
     expect(out.error).toBeUndefined()
     expect(fake.record(t.id)).toMatchObject({ fontFamily: 'Inter', fontSize: '16' })
+    expect(fake.record(t.id).rangeTypos).toEqual([{ start: 0, end: 5, id: made.payload.typographies[0].id }])
   })
 })

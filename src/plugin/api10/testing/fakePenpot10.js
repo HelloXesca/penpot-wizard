@@ -297,7 +297,8 @@ export function createFakePenpot10(options = {}) {
       addRulerGuide(orientation, value) { const g = rulerGuide(rec.rulerGuides, orientation, value, view(rec.id)); return g; },
       removeRulerGuide(g) { rec.rulerGuides = rec.rulerGuides.filter((x) => x !== g); },
       // texts
-      getRange(start, end) { return { shape: view(rec.id), start, end, __textId: rec.id }; },
+      // as real Penpot, a range has its own applyTypography, which the guard must not use
+      getRange(start, end) { return { shape: view(rec.id), start, end, __textId: rec.id, applyTypography() { throw new Error('wrong link'); } }; },
       // as real Penpot: the open file's id, also for a style of a connected library
       applyTypography(t) { note('text.applyTypography'); if (writable(rec)) applyTypo(rec, t, localLibId); },
     };
