@@ -19,7 +19,7 @@ import {
 } from "@heroicons/react/24/outline";
 import styles from "./SettingsPanel.module.css";
 
-function SettingsPanel({ isOpen, onClose }) {
+function SettingsPanel({ isOpen, onClose, bar }) {
   const penpotTheme = useStore($penpotTheme);
   const isClosing = useStore($isSettingsPanelClosing);
   const [activeTab, setActiveTab] = useState("settings");
@@ -93,6 +93,7 @@ function SettingsPanel({ isOpen, onClose }) {
           aria-label="Settings panel"
           onAnimationEnd={handleAnimationEnd}
         >
+        {bar}
         <div className={styles.tabs} role="tablist" aria-label="Settings">
           <button
             ref={modelsTabRef}

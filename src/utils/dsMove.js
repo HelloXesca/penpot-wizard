@@ -252,6 +252,9 @@ export function runReducer(s, event) {
     // a copy that was missing is placed again
     case 'mended':
       return s.state === 'running' ? counted({ ...s, run: { ...s.run, back: [...s.run.back, event] } }, 'moved') : s;
+    // SRS-36 FR-4.5: a component set right on its page after the run paused
+    case 'healed':
+      return s.state === 'paused' ? counted(s, 'moved') : s;
     case 'unit-bound':
       return counts(s) ? counted(s, 'bound') : s;
     case 'unit-failed':

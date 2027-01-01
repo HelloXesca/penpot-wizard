@@ -59,8 +59,8 @@
 
 ### FR-3: The question
 
-- **FR-3.1 Stop and ask.** If a move was interrupted, no new plan and no new move starts until the user answers. The message is in the Diagnosis panel and above the message box. The chat can be used. Closing the message keeps the locks, and it returns the next time.
-- **FR-3.2 Continue.** The plugin first saves a version. Then it sets the interrupted component right: a missing copy is placed again in the place that the lock holds, and an original outside the visible board is placed inside. Then it moves the rest. The click approves the list in the message. If a component has changed since the first approval, it is left out and named, or, if nothing else is left, a new plan is made.
+- **FR-3.1 Stop and ask.** If a move was interrupted, no new plan and no new move starts until the user answers. The message is in the Diagnosis panel and above the message box; on the start page, which has no message box, it stands in its place, and on a bar on top of Settings and the conversation history, which cover the page. It is on screen once, with one Continue and one way back. The chat can be used. Closing the message keeps the locks, and it returns the next time.
+- **FR-3.2 Continue.** The plugin first saves a version. Then it sets the interrupted component right: a missing copy is placed again in the place that the lock holds, and an original outside the visible board is placed inside. Then it moves the rest. The click approves the list in the message. If a component has changed since the first approval, it is left out and named, or, if nothing else is left, a new plan is made. When the only thing wrong is that another layer of the screen is not where it was before the move, the message says so and that Continue keeps it where it is: Continue lays out once more, and if the layer still stands elsewhere its place becomes the place to compare with. A wait that timed out, something unreadable, or a wrong main, copy, row or column is never taken this way. Continue asks again, without writing, only when the words of the message have changed.
 - **FR-3.3 Ignore.** Changes nothing in the design and removes both locks. If something is missing, the message has said what before the click.
 - **FR-3.4 Go back.** A third, less prominent choice restores the version from before the move. It asks first, with the text of SRS-25: "This also removes every change made since then, by anyone."
 - **FR-3.5 Only a click.** A chat message, an agent or a script never answers the question (SRS-25 FR-5.4).
@@ -79,7 +79,7 @@
 Decided by the spike (§5).
 
 - **FR-4.1 The wait counts.** The result of the wait for Penpot's layout is used. A wait that ran out of time is not taken for a finished layout. A wait that answers `ok` proves nothing by itself: after a page change it says so although no layout ran. The places decide (FR-4.3).
-- **FR-4.2 Settled first.** The places of all components of the run and of the other layers of their screens are read at rest before the first move, and again just before each component's own move, and kept in the lock. While a component of the same screen is still in progress, they are not read again. So what the user or a colleague moves between two moves is accepted, and what the plugin's own writes move is not. Known limit: what somebody else moves in the 0.1 to 0.2 s between a write and its check, or beside a component that is still in progress, cannot be told from the plugin's own shift. The run then stops and asks.
+- **FR-4.2 Settled first.** The places of all components of the run and of the other layers of their screens are read at rest before the first move, and again just before each component's own move, and kept in the lock. While a component of the same screen is still in progress, they are not read again. So what the user or a colleague moves between two moves is accepted, and what the plugin's own writes move is not. Known limit: what somebody else moves in the 0.1 to 0.2 s between a write and its check, or beside a component that is still in progress, cannot be told from the plugin's own shift. The run then stops and asks; Continue keeps that layer where it is, after the message has said so (FR-3.2).
 - **FR-4.3 What is checked.** After each component: the original lies inside the visible home board; the copy is in its screen, in its place, to 0.5 px; all other layers of the screen stand where they stood just before that component's move (FR-4.2), to 0.5 px, also the ones that are moved later in the run; and the grid has as many rows and columns as before. The places are compared, not only the cells. When a variant set (which leaves no copy) has left a flex or grid layout, its neighbours close up by themselves: in that layout only the rows and columns are checked.
 - **FR-4.4 Wrong.** If the check fails after the wait and the tries that the spike allows, the component is put back, and the run stops, as in SRS-25 FR-5.7.
 - **FR-4.5 Leaving the page.** If the user opens another page during a move, the component in progress is checked when its page is open again. Until then its lock stays. If something is not in its place, the plugin makes Penpot lay out the board and the screen again, by writing a value of their layout that is already there, waits and checks again.
@@ -169,7 +169,7 @@ Until the product owner decides otherwise, the build follows the proposals.
 
 ## 7. Formal verification
 
-A Quint model, because this is a protocol with interruptions: `specs/quint/srs36_interrupted_moves.qnt`. One run over three components, with a reload at any step, a run that pauses with a component half moved (`pause`), a file that comes back as Penpot last saved it, a Continue that is refused or stopped before its repair, and the loss of either lock.
+A Quint model, because this is a protocol with interruptions: `specs/quint/srs36_interrupted_moves.qnt`. One run over three components, with a reload at any step, a run that pauses with a component half moved (`pause`), a file that comes back as Penpot last saved it, a Continue that is refused or stopped before its repair, another layer moved beside a half moved component, and the loss of either lock.
 
 | Requirement | Invariant | Says | Broken by (guard off) |
 |---|---|---|---|
@@ -177,14 +177,15 @@ A Quint model, because this is a protocol with interruptions: `specs/quint/srs36
 | FR-1.2 | `lock_first` | A change in a run has a lock behind it | none of its own |
 | FR-1.4 | `cleared_when_checked` | The locks do not go while a component is unchecked | `G_CHECKED`, `G_REPAIR` |
 | FR-2.3 | `no_false_alarm` | A move that finished or never began asks nothing | none of its own |
+| FR-3.2 | `no_silent_accept` | Another layer is taken as it is only after the question has said that it moved | `G_SAID` |
 | FR-3.1 | `no_second_move`, `question_keeps_lock` | No new move while the question waits, and the question comes back | `G_BLOCK` for the first; none of its own for the second |
 
 **Commands**
 
 - `npm run test:formal:srs36` (part of `npm run test:all`): typecheck and `all_inv`, 20,000 random traces of 30 steps.
-- `npm run test:formal:srs36:mutants`: each guard off must break its invariant, and six witnesses must be reached (a question about damage, Continue, Ignore, a lock removed without a question, a paused run, a Continue stopped before its repair).
+- `npm run test:formal:srs36:mutants`: each guard off must break its invariant, and seven witnesses must be reached (a question about damage, Continue, Ignore, a lock removed without a question, a paused run, a Continue stopped before its repair, a moved layer accepted).
 
-**Result, 1 January 2027, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps (seed `0x6d3781a83a18a054`). Mutants: 0 problems; 6 of 6 broke their invariant and 6 of 6 witnesses were reached (seed `0x36`). A bounded random check is evidence, not proof. The model does not show that the code does the same: AC-1 asks for a test that follows it on the real code, `src/stores/__tests__/moveLock.model.test.js` (seeded walks, 300 by default, 3,000 run with `MODEL_RUNS=3000`, no failure). Every way a run or a repair can end, against every unit state, fault and lost lock, is tried one by one in `src/stores/__tests__/moveLock.endings.test.js` (FR-1.1, FR-1.4, FR-1.5, FR-2.3, FR-3.2), and what one undo takes back in `moveLock.undo.test.js` (FR-1.5), on the fake Penpot.
+**Result, 1 January 2027, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps (seed `0xaed69ef329b1bf87`). Mutants: 0 problems; 7 of 7 broke their invariant and 7 of 7 witnesses were reached (seed `0x36`). A bounded random check is evidence, not proof. The model does not show that the code does the same: AC-1 asks for a test that follows it on the real code, `src/stores/__tests__/moveLock.model.test.js` (seeded walks, 300 by default, 3,000 run with `MODEL_RUNS=3000`, no failure). Every way a run or a repair can end, against every unit state, fault and lost lock, is tried one by one in `src/stores/__tests__/moveLock.endings.test.js` (FR-1.1, FR-1.4, FR-1.5, FR-2.3, FR-3.2), and what one undo takes back in `moveLock.undo.test.js` (FR-1.5), on the fake Penpot.
 
 **Not covered by the model**
 

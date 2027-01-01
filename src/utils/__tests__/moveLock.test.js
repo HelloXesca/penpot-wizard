@@ -33,7 +33,7 @@ describe('SRS-36 FR-2.2 the verdict of one unit', () => {
     ['a neighbour is 300 px off', {}, { kids: [['k', 1500, 0, 120, 40], ['n', 1500, 0, 120, 40]] }, 'half', ['shifted']],
     ['the grid got a column', {}, { g: [1, 3] }, 'half', ['tracks']],
   ])('%s', (_name, u, r, state, faults) => {
-    expect(verdict(unit(u), read(r))).toEqual({ state, faults })
+    expect(verdict(unit(u), read(r))).toMatchObject({ state, faults })
   })
 
   it('takes a new instance for its copy when the lock has no id, and never one that was there before', () => {

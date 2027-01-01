@@ -116,7 +116,7 @@ export const MOVE_TEXTS = {
   outside: (name) => `${name} lies outside its board.`,
   misplaced: (name, screen) => `${name} in ${screen} is not in its place.`,
   tracks: (name, screen) => `${screen} has one more row or column than before.`,
-  shifted: (name, screen) => `A layer in ${screen} is not in its place.`,
+  shifted: (name, screen, layer) => `${layer || 'A layer'} in ${screen} is not where it was before the move. Continue keeps it where it is now.`,
   andMore: (n) => `And ${n} more.`,
   leftOut: (names) => `Left out, changed since the plan: ${listed(names)}.`,
   restored: 'The version from before the move is restored.',
@@ -141,6 +141,9 @@ export const MOVE_TEXTS = {
 
 const FAULTS = ['missing', 'extra', 'outside', 'misplaced', 'tracks', 'shifted'];
 
+/** True when the question says of this component that a layer moved and that Continue keeps it there. */
+export const saysMoved = ({ faults }, id) => faults.slice(0, NAMED).some((f) => f.id === id && f.faults.join() === 'shifted');
+
 /** SRS-36 FR-3.6: the question, and what stays missing after Ignore. One fault of each unit, three units at most. */
 export function interruptedText({ moved, total, faults }) {
   const worst = faults.map((f) => ({ ...f, fault: FAULTS.find((k) => f.faults.includes(k)) }));
@@ -148,7 +151,7 @@ export function interruptedText({ moved, total, faults }) {
     .filter(Boolean).join(' ');
   const gone = worst.filter((f) => f.fault === 'missing');
   return {
-    text: `${MOVE_TEXTS.interrupted(moved, total)} ${worst.length ? lines(worst, (f) => MOVE_TEXTS[f.fault](f.name, f.screen)) : MOVE_TEXTS.nothingMissing}`,
+    text: `${MOVE_TEXTS.interrupted(moved, total)} ${worst.length ? lines(worst, (f) => MOVE_TEXTS[f.fault](f.name, f.screen, f.layer)) : MOVE_TEXTS.nothingMissing}`,
     stays: gone.length ? lines(gone, (f) => MOVE_TEXTS.staysMissing(f.name, f.screen)) : null,
   };
 }

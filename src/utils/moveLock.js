@@ -99,6 +99,7 @@ export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflow
   // the file says the run never began this unit: who moved it home was the user (FR-2.3)
   if (saved && u.st === 'todo' && inHome) return finished;
   const faults = [];
+  let layer;
   if (inHome && !u.bare && !copy) faults.push('missing');
   if (copy) {
     if (inParent) faults.push('extra');
@@ -108,9 +109,13 @@ export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflow
   if (u.st === 'moving' && rest) {
     if (rest.g && read.g && (rest.g[0] !== read.g[0] || rest.g[1] !== read.g[1])) faults.push('tracks');
     // a layout that a set has left places its children anew
-    else if (!(since && u.l) && shiftedKid(read.kids, rest, standIns, since)) faults.push('shifted');
+    else if (!(since && u.l)) {
+      layer = shiftedKid(read.kids, rest, standIns, since);
+      if (layer) faults.push('shifted');
+    }
   }
-  if (faults.length) return { state: 'half', faults };
+  // `still`: the main is in its screen yet, with no copy beside it, so the run has to move it
+  if (faults.length) return { state: 'half', faults, still: (inParent && !copy) || undefined, layer };
   return { state: inHome ? 'whole' : 'untouched', faults };
 }
 
@@ -159,7 +164,10 @@ export function judgeLock({ file, browser, ended = [], session, now, live = true
     total: lock.units.length,
     moved: lock.units.filter((u) => verdicts[u.id].state === 'whole' || (verdicts[u.id].state === 'finished' && u.st === 'checked')).length,
     faults: lock.units.flatMap((u) => verdicts[u.id].faults.length
-      ? [{ id: u.id, faults: verdicts[u.id].faults, name: reads[u.id].name, screen: reads[u.id].screen }] : []),
+      ? [{
+        id: u.id, faults: verdicts[u.id].faults, name: reads[u.id].name, screen: reads[u.id].screen,
+        layer: reads[u.id].names?.[verdicts[u.id].layer],
+      }] : []),
   };
   return { action: 'ask', lock, verdicts, summary };
 }

@@ -37,6 +37,8 @@ export default function MoveRun({ fallback }) {
   const again = (label) => <button type="button" className={panel.textBtn} onClick={(e) => planTheMove(e.currentTarget)}>{label}</button>;
   // the regions stay, so that what they get is said; while empty they take no room
   const idle = !reading && !running && !result && !failure && !note;
+  // SRS-36 FR-3: while the question is on screen, it holds the one Continue and the one way back
+  const asked = notice?.kind === 'interrupted';
 
   return (
     <div ref={root} tabIndex={-1} className={idle ? styles.idle : undefined}>
@@ -53,8 +55,8 @@ export default function MoveRun({ fallback }) {
       <div className={styles.actions}>
         {(running || reading) && <StopButton next={next} />}
         {notice?.kind === 'read' && again(T.tryAgain)}
-        {ended && (state !== 'done' || canContinue(run)) && again(T.continue)}
-        {ended && version && <RestoreAsk label={T.restore} onRestore={restoreVersion} next={next} />}
+        {ended && !asked && (state !== 'done' || canContinue(run)) && again(T.continue)}
+        {ended && !asked && version && <RestoreAsk label={T.restore} onRestore={restoreVersion} next={next} />}
       </div>
     </div>
   );

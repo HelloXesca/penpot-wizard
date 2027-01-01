@@ -248,6 +248,17 @@
   position: absolute;
 }
 
+/* SRS-36 FR-3.1: on the start page and on top of a header panel, which have no footer; empty it takes no room */
+.startNotice > div,
+.barNotice > div {
+  margin: 6px 10px 0;
+}
+
+.startNotice > div:last-of-type,
+.barNotice > div:last-of-type {
+  margin-bottom: 6px;
+}
+
 /* read by a screen reader, shown by the message beside it */
 .srOnly {
   position: absolute;

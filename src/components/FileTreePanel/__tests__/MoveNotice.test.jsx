@@ -1,13 +1,21 @@
 // SRS-36 FR-3: the question after an interrupted move, in both places.
 import { viewSetup, view, file, halfDone, copyMissing, render, q, button, click, press, flush, said, qa } from './moveViewKit'
 import { readFileSync } from 'node:fs'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { act } from 'react'
-import MoveNotice from '@/components/Chat/Footer/MoveNotice'
+import MoveNotice, { MoveBar } from '@/components/Chat/Footer/MoveNotice'
+import { closeSettingsPanel, openSettingsPanel } from '@/stores/settingsPanelStore'
+import { closeConversationHistoryPanel, openConversationHistoryPanel } from '@/stores/conversationHistoryPanelStore'
+import { setRelocationBuilt } from '@/utils/relocationSwitch'
 import { $isFileTreePanelOpen, closeFileTreePanel } from '@/stores/fileTreePanelStore'
 import { $fileTreeView, setFileTreeView } from '@/stores/fileTreeStore'
 import { $dsMove, checkLock, continueMove, makePlan } from '@/stores/dsMoveStore'
 import { ClientQueryType as T } from '@/types/types'
+import { readLock, writeLock } from '@/plugin/moveLockFile'
+import Footer from '@/components/Chat/Footer/Footer'
+
+// sending a message brings the whole agent with it
+vi.mock('@/stores/conversationActionsStore', () => ({ sendUserMessage: vi.fn(), goToNewConversation: vi.fn() }))
 
 viewSetup()
 
@@ -182,6 +190,63 @@ describe('MoveNotice', () => {
     expect(said('alert')).toContain('Stopped: the choice of the home was not saved. Board COMPONENTS on page Screens was created. 0 of 2 moved.')
     await act(async () => { $dsMove.set({ ...$dsMove.get(), run: { ...run, reason: 'page' } }) })
     expect(said('alert')).not.toContain('Stopped')
+  })
+
+  it('SRS-36 FR-3.1: with no conversation the start page says it, with its answers', async () => {
+    const s = file()
+    halfDone(s)
+    await render(<Footer />)
+    await check()
+    expect(said('status')).toContain(INTERRUPTED)
+    expect(qa('button').map((b) => b.textContent)).toEqual(['Continue', 'Ignore', GO_BACK, 'Close'])
+  })
+
+  it.each([
+    ['Settings', openSettingsPanel, closeSettingsPanel],
+    ['the history', openConversationHistoryPanel, closeConversationHistoryPanel],
+  ])('SRS-36 FR-3.1, NFR-3: with %s over the page the question is on its bar, once', async (_name, open, close) => {
+    const s = file()
+    halfDone(s)
+    open()
+    await render(<><Footer /><MoveBar /></>)
+    await check()
+    expect(document.body.textContent.split('A move was interrupted.')).toHaveLength(3) // the text and its spoken copy
+    expect(qa('[role="status"]').filter((n) => n.textContent.includes('interrupted'))).toHaveLength(1)
+    expect(qa('button').map((b) => b.textContent)).toEqual(['Continue', 'Ignore', GO_BACK, 'Close'])
+    await act(async () => { close() })
+  })
+
+  it('SRS-36: switched off, neither the start page nor a panel shows anything of it', async () => {
+    const s = file()
+    halfDone(s)
+    setRelocationBuilt(false)
+    await render(<><Footer /><MoveBar /></>)
+    await check()
+    setRelocationBuilt(true)
+    expect(document.body.textContent).toBe('')
+    expect(qa('[role]')).toEqual([])
+    expect(read('src/components/Chat/Chat.jsx').match(/bar=\{<MoveBar \/>\}/g)).toHaveLength(2)
+    for (const panel of ['SettingsPanel/SettingsPanel', 'ConversationHistoryPanel/ConversationHistoryPanel']) {
+      expect(read(`src/components/${panel}.jsx`)).toMatch(/^ +\{bar\}$/m)
+    }
+  })
+
+  it('SRS-36 FR-3: after a Continue that failed there is one Continue and one way back', async () => {
+    const s = file()
+    halfDone(s)
+    // a copy that the lock does not name is never taken away, so this repair does not help
+    const lock = readLock(s.f.penpot)
+    lock.units[0].copy = null
+    writeLock(s.f.penpot, lock)
+    await render()
+    await check()
+    await click(button('Continue'))
+    await flush()
+    expect(view.calls.map((c) => c.type)).toContain(T.MOVE_MEND)
+    expect(document.body.textContent).toContain('Stopped. 0 of 1 moved.')
+    const names = qa('button').map((b) => b.textContent)
+    expect(names.filter((n) => n === 'Continue')).toHaveLength(1)
+    expect(names.filter((n) => /version from before/.test(n))).toEqual([GO_BACK])
   })
 
   it('AC-13: the view says those itself, so the message box stays quiet while it is on screen', async () => {

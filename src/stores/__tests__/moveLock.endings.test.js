@@ -48,7 +48,7 @@ function scene(grid, { apart = false } = {}) {
   const copies = () => s.kids(screen).filter((id) => id !== units[0] && s.shape(id).component?.()?.id === component.id)
   const width = s.shape(neighbour).width
   /** True when the first component is where it was, or moved with its copy in its place, and nothing else changed. */
-  const whole = () => s.shape(neighbour).width === width && (!grid || s.shape(screen).grid.columns.length === 2)
+  const whole = (kept) => (kept || s.shape(neighbour).width === width) && (!grid || s.shape(screen).grid.columns.length === 2)
     && (s.shape(units[0]).parent.id === screen ? !copies().length : copies().length === 1)
   const connect = (send) => {
     __setDsMoveTransport(send)
@@ -143,9 +143,17 @@ const ending = (s, name, at) => {
   }
 }
 
-async function holds(s, run) {
+/** Continue, and whether the question the user answered had said that a layer moved and stays. */
+async function answer() {
+  const said = !!$dsMove.get().notice?.text.includes('is not where it was before the move')
+  await continueMove()
+  return said
+}
+
+async function holds(s, run, kept = false) {
   await reopen(s)
-  if (s.whole()) return null
+  // what the user has read and chosen is not damage (FR-3.2)
+  if (s.whole(kept)) return null
   const asked = $dsMove.get().notice?.kind === 'interrupted' && (!!readLock(s.f.penpot) || !!readBrowserLock(s.fileId))
   return asked && !endedRuns().includes(run) ? null : 'silent'
 }
@@ -175,8 +183,8 @@ describe('SRS-36 FR-1.4 the table of endings', () => {
       const { s, run } = await left(st, fault, gone)
       s.connect(ending(s, name, (type) => type === (when === 'begin' ? T.MOVE_BEGIN : T.MOVE_MEND)))
       await checkLock()
-      await continueMove()
-      const why = await holds(s, run)
+      const kept = await answer()
+      const why = await holds(s, run, kept)
       if (why) bad.push(`${st} ${fault} lost:${gone} ${why}`)
     }
     expect(bad).toEqual([])
@@ -212,5 +220,66 @@ describe('SRS-36 FR-1.4 the table of endings', () => {
       if (why) bad.push(`${st} ${fault} lost:${gone} ${why}`)
     }
     expect(bad).toEqual([])
+  })
+})
+
+// FR-3.2: the user moved another layer of the screen. Continue finishes: once the question says so, the layer stays
+const MOVED = 'neighbor in Checkout is not where it was before the move. Continue keeps it where it is now.'
+const PARENTS = {
+  grid: {
+    move: (s, id) => { s.f.record(id).layoutCell = { row: 3, column: 2, rowSpan: 1, columnSpan: 1 } },
+    at: (s, id) => JSON.stringify(s.shape(id).layoutCell),
+  },
+  flex: { move: (s, id) => { s.f.record(id).width += 60 }, at: (s, id) => s.shape(id).width },
+  plain: { move: (s, id) => { s.f.record(id).x += 300 }, at: (s, id) => s.shape(id).x },
+}
+
+describe('SRS-36 FR-3.2 another layer was moved', () => {
+  // what stopped the first component: its copy is missing, its check did not come, or it had not moved yet
+  const cases = Object.keys(PARENTS).flatMap((kind) => [1, 2].flatMap((rest) => ['copy missing', 'unchecked', 'not moved']
+    .map((cut) => [kind, rest, cut])))
+
+  it.each(cases)('SRS-36 FR-3.2, FR-4.2: %s screen, %i left, %s: Continue finishes', async (kind, rest, cut) => {
+    reset()
+    localStorage.clear()
+    const s = moveFile()
+    s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home',
+      JSON.stringify({ v: 1, home: { pageId: s.p1.id, boardId: s.home } }))
+    const screen = s.screen(kind)
+    const units = ['Button / A', 'Button / B', 'Button / C'].slice(0, 1 + rest).map((name) => s.main(screen, name))
+    const other = s.inside(screen, 'rect', { name: 'neighbor', ...(kind === 'plain' && { y: 400 }) })
+    if (kind === 'grid') {
+      s.f.record(screen).grid.rows.push({ type: 'flex', value: 1 })
+      for (const [i, id] of [...units, other].entries()) s.f.record(id).layoutCell = { row: 1 + Math.floor(i / 2), column: 1 + (i % 2), rowSpan: 1, columnSpan: 1 }
+    }
+    s.f.layout()
+    const copies = (i) => s.kids(screen).filter((id) => id !== units[i] && s.shape(id).component?.()?.id === s.componentOf(units[i]).id)
+    const run = (await dispatchClientQuery(T.MOVE_BEGIN, { fromPanel: true, label: 'before', units: units.map((id) => ({ id, homeId: s.home })) })).payload.runId
+    const state = (await dispatchClientQuery(T.READ_DS, { part: 'units', ids: [units[0]], homeIds: [], from: 0 })).payload.units[0]
+    if (cut !== 'not moved') await dispatchClientQuery(T.MOVE_UNIT, { fromPanel: true, runId: run, target: { id: units[0], type: 'layer' }, expects: { ...state, homeId: s.home, mates: [] } })
+    resetMove()
+    const lock = readLock(s.f.penpot)
+    lock.units[0].st = 'moving'
+    writeLock(s.f.penpot, lock)
+    if (cut === 'copy missing') s.shape(copies(0)[0]).remove()
+    PARENTS[kind].move(s, other)
+    s.f.layout()
+    const stands = PARENTS[kind].at(s, other)
+    __setDsMoveTransport((type, payload) => dispatchClientQuery(type, payload))
+    __setDsHomeTransport((type, payload) => dispatchClientQuery(type, payload))
+    await checkLock()
+    let presses = 0
+    const asked = []
+    while ($dsMove.get().notice?.kind === 'interrupted' && presses < 4) {
+      asked.push($dsMove.get().notice.text)
+      presses += 1
+      await continueMove()
+    }
+    expect(presses).toBe(cut === 'copy missing' ? 2 : 1)
+    expect(asked.at(-1)).toContain(MOVED)
+    expect(units.map((id, i) => [s.shape(id).parent.id === s.home, copies(i).length])).toEqual(units.map(() => [true, 1]))
+    expect(PARENTS[kind].at(s, other)).toEqual(stands)
+    expect(readLock(s.f.penpot)).toBeNull()
+    expect(await checkLock()).toBe(false)
   })
 })

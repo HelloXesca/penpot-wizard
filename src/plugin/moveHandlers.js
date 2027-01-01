@@ -14,7 +14,7 @@ import { fixRunning, setMoveProbe } from './fixHandlers';
 import { savedRaw, waitForLayout } from './layoutWait';
 import { errorKeys, growsBound, lies, moveUnit, placeCopy, reflowedIn, standInsOf, unplaced } from './moveKind';
 import { relayout } from './moveLayout';
-import { buildLock, clearLock, isCopyIn, mark, readDesign, readLock, writeLock } from './moveLockFile';
+import { buildLock, clearLock, isCopyIn, mark, placesOf, readDesign, readLock, writeLock, writeRest } from './moveLockFile';
 import { logged } from './moveLog';
 
 const QUIET_MS = 30000; // a panel that died must not hold the fixes for ever; no timer, a time stamp
@@ -191,12 +191,28 @@ function settleByHand(main, copy, home, parent, entry) {
 }
 
 /**
+ * SRS-36 FR-3.2: the check at the end of a repair. With `accept` the user has read that another layer stands elsewhere:
+ * when that is all that is off, after a layout that did not time out, its place is now the one to compare with.
+ */
+function settled(penpot, entry, copyId, { accept, waited }) {
+  const lock = readLock();
+  const off = wrong(penpot, lock, entry, copyId);
+  if (!off) return true;
+  const main = penpot.currentPage.getShapeById(entry.id);
+  // a main that is still in its screen is not another layer
+  const moved = main.parent.id === entry.p && !atLockBox(main, entry, lock);
+  if (!accept || !off.startsWith('rest ') || waited === 'timeout' || moved) return false;
+  writeRest(penpot, lock.run, { ...lock.rest, [entry.p]: placesOf(penpot.currentPage.getShapeById(entry.p)) });
+  return true;
+}
+
+/**
  * SRS-36 FR-3.2: sets one interrupted unit right on Continue. A copy beside its main is taken away, and the run then
  * moves the unit; a copy that is missing is placed again in the place the lock holds; layers that are off are laid out
  * again. `only: 'layout'` (FR-4.5) is for a page that is open again, without a click: it writes layout values that are
  * there and nothing else of the design. What is still not right stays as it is, and `moving`.
  */
-async function mend({ runId, id, only }, ctx) {
+async function mend({ runId, id, only, accept }, ctx) {
   const why = off() || busy(ctx) || (only ? moveRunning() && 'busy' : run?.id !== runId && 'gone');
   if (why) return refuse(why);
   if (run) run.at = Date.now();
@@ -219,11 +235,11 @@ async function mend({ runId, id, only }, ctx) {
     if (copy && copy.id !== entry.copy) return refuse('stays');
     if (copy) penpot.currentPage.getShapeById(copy.id).remove();
     else relayout(parent);
-    await waitForLayout(2000);
+    const waited = await waitForLayout(2000);
     // the lock says `todo` only once all is in its place: else the locks would go while something is off
-    if (wrong(penpot, readLock(), entry, null)) return refuse('stays');
+    if (!settled(penpot, entry, null, { accept, waited })) return refuse('stays');
     mark(penpot, id, 'todo', { copy: null });
-    return ok('Move', {});
+    return ok('Move', { rest: readLock().rest });
   }
   const home = main.parent;
   if (home.id !== entry.h) return refuse('stays');
@@ -249,13 +265,13 @@ async function mend({ runId, id, only }, ctx) {
     relayout(home);
     relayout(parent);
   }
-  await waitForLayout(2000);
-  if (wrong(penpot, readLock(), entry, copyId) || newErrors()) return refuse('stays');
+  const waited = await waitForLayout(2000);
+  if (newErrors() || !settled(penpot, entry, copyId, { accept: accept && !only, waited })) return refuse('stays');
   mark(penpot, id, 'checked', copyId && { copy: copyId });
   // the page came back: the run is over
   const cleared = !!only && mayClear(readLock(), runId);
   if (cleared) clearLock(penpot);
-  return ok('Move', { copyId, cleared });
+  return ok('Move', { copyId, cleared, rest: readLock()?.rest });
 }
 
 /** Takes away the copy that stands beside its main, so that the main stays where it is: used after a rollback. */

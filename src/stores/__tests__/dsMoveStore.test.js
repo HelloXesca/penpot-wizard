@@ -679,6 +679,8 @@ describe('dsMoveStore: the locks and the question (SRS-36)', () => {
     expect(readLock(s.f.penpot).units[0].st).toBe('moving')
     await s.back()
     expect(sent(T.MOVE_MEND)[0].payload).toMatchObject({ only: 'layout' })
+    // what was set right is counted
+    expect(text()).toBe('Paused: you opened another page. 1 of 3 moved.')
     expect(locks(s)).toEqual([null, null])
     expect(state().notice).toBeNull()
   })
@@ -749,10 +751,12 @@ describe('dsMoveStore: what is not ours, and what must not go silent (SRS-36 rev
 
   it('SRS-36 FR-3.2: a repair that does not help keeps the lock and the question', async () => {
     const s = scene()
-    const [, b] = s.units
+    const [a] = s.units
+    // the main itself stands elsewhere in its screen: that is never taken as it is
     left(s, (lock) => {
       lock.units[0].st = 'moving'
-      lock.rest[s.screenId].kids.find(([id]) => id === b)[1] += 300
+      lock.units[0].box[0] += 300
+      lock.rest[s.screenId].kids.find(([id]) => id === a)[1] += 300
     })
     await checkLock()
     await continueMove()

@@ -11,7 +11,7 @@ import { judgeLock, pickLock, sameAsApproved } from '@/utils/moveLock';
 import {
   clearBrowserLock, endedRuns, holdTab, pushEnded, readBrowserLock, tabLive, writeBrowserLock,
 } from '@/utils/moveLockStorage';
-import { interruptedText, MOVE_TEXTS } from '@/assets/moveTexts';
+import { interruptedText, MOVE_TEXTS, saysMoved } from '@/assets/moveTexts';
 import { relocationBuilt } from '@/utils/relocationSwitch';
 import { $dsHomeMarks, chooseHome, readHome, WORK_MS } from '@/stores/dsHomeStore';
 import { $fix, $moveRunning } from '@/stores/fixStore';
@@ -334,18 +334,19 @@ const refused = (reason) => ({ kind: 'refused', text: MOVE_TEXTS.refused[reason]
 
 /** FR-3.2: the interrupted units are set right first, each on its page. The first that fails ends the run. */
 async function mendUnits(runId, mends) {
-  for (const { id, extra, missing, name, screen, pageId } of mends) {
+  for (const { id, still, accept, missing, name, screen, pageId } of mends) {
     if (!stateIs('running')) return;
     if (!await openPage(pageId)) {
       dispatch({ type: 'page-changed' });
       return;
     }
-    const res = await send(T.MOVE_MEND, { runId, id });
+    const res = await send(T.MOVE_MEND, { runId, id, accept });
     if (!res.success) {
       dispatch({ type: 'stop' });
       return;
     }
-    markBrowser(id, extra ? 'todo' : 'checked', { copy: res.payload.copyId });
+    if (browserRun && res.payload.rest) browserRun.rest = res.payload.rest;
+    markBrowser(id, still ? 'todo' : 'checked', { copy: res.payload.copyId });
     if (missing) dispatch({ type: 'mended', name, screen });
   }
 }
@@ -517,11 +518,11 @@ async function judgeLocks() {
   }
 }
 
-const shownAs = () => found && JSON.stringify([found.lock.run, found.summary]);
+const shownAs = () => found?.summary && JSON.stringify([found.lock.run, interruptedText(found.summary)]);
 
 /**
- * True when the question still stands as the user read it: it is judged again first, and when the run or what is wrong
- * differs, the new question is shown and nothing is done.
+ * True when the question still stands as the user read it: it is judged again first, and when the run or the words
+ * differ, the new question is shown and nothing is done.
  */
 async function stillAsked() {
   await ended;
@@ -541,6 +542,8 @@ async function pageBack(pageId) {
   if (!unit) return;
   const { fileId, lock } = found;
   const res = await send(T.MOVE_MEND, { runId: lock.run, id: unit.id, only: 'layout' });
+  // the run that paused counted without this component
+  if (res.success) dispatch({ type: 'healed' });
   if (res.payload?.cleared) forgetLock(fileId, lock.run);
   await judgeLocks();
 }
@@ -559,7 +562,9 @@ export async function continueMove() {
   if (!await stillAsked()) return;
   const { lock, verdicts, summary } = found;
   const half = lock.units.filter((u) => verdicts[u.id].state === 'half');
-  const todo = lock.units.filter((u) => verdicts[u.id].state === 'untouched' || verdicts[u.id].faults.includes('extra'));
+  // a main that is still in its screen is moved by the run, after its repair
+  const still = (u) => verdicts[u.id].still || verdicts[u.id].faults.includes('extra');
+  const todo = lock.units.filter((u) => verdicts[u.id].state === 'untouched' || still(u));
   const plan = await readPlan(new Set(todo.map((u) => u.id)));
   // the question stays, with what stood in the way
   if (!plan) {
@@ -577,7 +582,9 @@ export async function continueMove() {
   });
   changed.push(...plan.left.filter((u) => of(u.id)).map((u) => u.name));
   const mends = half.map((u) => ({
-    id: u.id, pageId: u.pg, extra: verdicts[u.id].faults.includes('extra'), missing: verdicts[u.id].faults.includes('missing'),
+    pageId: u.pg, still: still(u), missing: verdicts[u.id].faults.includes('missing'),
+    // the question has said that a layer moved: Continue keeps it there
+    accept: saysMoved(summary, u.id),
     ...summary.faults.find((f) => f.id === u.id),
   }));
   if (!mends.length && !chosen({ units }).length) {

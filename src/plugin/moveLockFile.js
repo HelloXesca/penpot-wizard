@@ -103,6 +103,8 @@ function readUnit(u) {
       .map((c) => ({ id: c.id, box: box(c), i: c.parentIndex, cell: parent.grid && c.layoutCell?.row ? cellOf(c.layoutCell) : null })),
     // the layers of the page root are not compared
     kids: u.s ? children.map((c) => [c.id, ...box(c)]) : [],
+    // for the message only: the lock keeps no name
+    names: u.s ? Object.fromEntries(children.map((c) => [c.id, c.name])) : {},
     count: children.length,
     g: parent ? tracks(parent) : null,
     name: named(main),

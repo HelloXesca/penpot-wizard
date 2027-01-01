@@ -13,7 +13,7 @@ import { trySetActiveConversation } from '@/stores/conversationActionsStore';
 import DeleteConversationButton from './DeleteConversationButton';
 import styles from './ConversationHistoryPanel.module.css';
 
-function ConversationHistoryPanel({ isOpen, onClose }) {
+function ConversationHistoryPanel({ isOpen, onClose, bar }) {
   const penpotTheme = useStore($penpotTheme);
   const isClosing = useStore($isConversationHistoryPanelClosing);
   const conversationsMetadata = useStore($conversationsMetadata);
@@ -52,6 +52,7 @@ function ConversationHistoryPanel({ isOpen, onClose }) {
         aria-label="Conversation history"
         onAnimationEnd={handleAnimationEnd}
       >
+        {bar}
         <div className={styles.list} data-list tabIndex={-1}>
           {sortedConversations.length === 0 ? (
             <p className={styles.empty}>No recent conversations</p>

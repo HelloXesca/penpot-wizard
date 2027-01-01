@@ -90,6 +90,8 @@ async function walk(seed, reached, spoil = {}) {
   // the mains the user moved home: they are finished (FR-2.3)
   const byHand = new Set()
   let lostFile = false
+  // the question the user answered with Continue
+  let read = ''
   // a main moved home while the question stands: it is judged anew only at the next look
   let old = false
   // the copies the user placed: no run may take one away
@@ -211,6 +213,11 @@ async function walk(seed, reached, spoil = {}) {
     const others = type === T.MOVE_UNIT && grid ? cells() : []
     const reply = await dispatchClientQuery(type, payload)
     s.f.control.ignore = null
+    // FR-3.2: a layer stays where it is only after the question has said so
+    if (type === T.MOVE_MEND && payload.accept) {
+      if (!read.includes('is not where it was before the move')) oops.push('accepted_unasked')
+      else if (reply.success) reached.add('a moved layer accepted')
+    }
     if (type === T.MOVE_UNIT && !older && reply.payload.why?.[payload.target.id]?.startsWith('rest')) oops.push('not_ours')
     // Penpot takes the move back and the copy stays; the tab is reloaded before the plugin can remove it
     if (type === T.MOVE_UNIT && reply.payload.fixed?.length && reply.payload.copyId && chance(0.08)) {
@@ -288,6 +295,7 @@ async function walk(seed, reached, spoil = {}) {
       }
     } else if (at < 0.45) {
       const asked = $dsMove.get().notice?.kind === 'interrupted'
+      read = asked ? $dsMove.get().notice.text : ''
       await continueMove()
       if (asked && !damaged()) reached.add('continued')
     } else if (at < 0.52) {
@@ -383,7 +391,7 @@ describe('SRS-36 the model of an interrupted move, on the real code', () => {
     const reached = new Set()
     expect(await first(RUNS, {}, reached)).toBeNull()
     expect([...reached].sort()).toEqual([
-      'a grid screen', 'a home made by the run', 'a question about damage', 'continued', 'ignored', 'reloaded while a copy waits',
+      'a grid screen', 'a home made by the run', 'a moved layer accepted', 'a question about damage', 'continued', 'ignored', 'reloaded while a copy waits',
       'reloaded with a unit extra', 'reloaded with a unit missing', 'reloaded with a unit untouched', 'reloaded with a unit whole',
       'somebody else changed a neighbour', 'the browser ahead of the file',
       'a repair refused', 'a variant set', 'the user added a copy', 'the user moved a copy', 'the user moved a main home',
