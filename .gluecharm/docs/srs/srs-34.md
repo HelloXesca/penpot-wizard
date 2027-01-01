@@ -808,6 +808,8 @@ Run again on 2027-01-01 after the third repair (the model did not change; the li
 
 Part 6.29 (1 January 2027), run after the repair of its first review: no model changed (one mutant of the code was given the new line of the check). `npm run test:formal:srs34` passed, no violation, with the bounds of `package.json` (seeds `0x1f267831f8ca67`, `0xc9ced717c418c`, `0x1d6dd94bbb89dd`, `0x413ef49f7f893`); `npm run test:formal:srs34:mutants` 37 mutants, 0 problems. A bounded check is evidence, not proof. **For the change of the gap that is asked for (FR-10.3), made after these runs, the two commands and lint have not been run yet.**
 
+Part 6.29, run on 1 January 2027 at 289ec2b, after the last repairs and the merge of `feat/joint-repairs` (Quint 0.33.0), so the note above is closed: no model changed. `npm run test:formal:srs34` passed, no violation, with the bounds of `package.json` (seeds `0xe85feb951751b`, `0xf610b2dedc61`, `0x1e6912d4119639`, `0x121bb4b179e6df`); `npm run test:formal:srs34:mutants` 38 mutants, 0 problems, the new one for the score of a goal edit (FR-10.5). ESLint on the files that the branch changes: 0 errors, 23 warnings (`no-console`). What counts as harm, contrast included, is outside the models; unit and property tests check it (`goalEdits.test.js`, `contrastWhole.test.js`). A bounded check is evidence, not proof.
+
 ### 9.4 Phase 2 (2026-12-31)
 
 No Quint model is new. FR-5 and FR-6 are simple rules, text and limits (§9.2). **Not covered by a formal model:** FR-5.1 to FR-5.5 and FR-6.1 to FR-6.3. FR-5 is not kept, so nothing checks it now. What is kept is checked by unit tests:
