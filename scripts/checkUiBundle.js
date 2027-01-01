@@ -12,13 +12,13 @@ import { findForbiddenTokens } from './checkPluginBundle.js'
 const MARK = 'ui.icon: no icon'
 const GLOBALS = ['Array', 'Error', 'Map', 'Math', 'Object', 'String']
 
-/** The smallest three-argument function of a bundle that holds the helpers, or null. */
+/** The smallest four-argument function of a bundle that holds the helpers, or null. */
 function findMakeUi(code) {
   let best = null
   const visit = (node) => {
     if (Array.isArray(node)) return node.forEach(visit)
     if (!node || typeof node.type !== 'string') return undefined
-    if (/Function/.test(node.type) && node.params.length === 3) {
+    if (/Function/.test(node.type) && node.params.length === 4) {
       const text = code.slice(node.start, node.end)
       if ([MARK, 'createRectangle', 'createText', 'createBoard', 'importSvg'].every((w) => text.includes(w))
         && (!best || text.length < best.length)) best = text

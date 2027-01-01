@@ -16,6 +16,7 @@ import { scriptableTools } from '@/assets/tools/scriptableTools'
 import { resetTurnState } from '@/plugin/api10/turnState'
 import { selectApiTools } from '../agentMode.js'
 import { buildFunctionNames } from '../naming.js'
+import { setUiSet } from '../uiHelpers.js'
 
 const LIMITS = { timeoutMs: 10000, maxSyncSliceMs: 1000, layoutWaitMs: 100, saveWaitMs: 100 }
 const DRAWER_IDS = scriptableTools.map((t) => t.id).filter((id) => id !== 'import-svg')
@@ -170,4 +171,24 @@ describe('SRS-34 AC-9: ui in both engines', () => {
       expect(svg.r.result).toBe('undefined')
     })
   }
+})
+
+describe('SRS-34 plan 6.8: the smallest set in both engines', () => {
+  it('SRS-34 AC-9: U3 draws the same texts and icons in both engines', async () => {
+    const code = `const { shape } = await api.createBoard({ name: "Card", x: 0, y: 0, width: 200, height: 100 });
+const t = await ui.text(shape.id, "Total", { x: 8, y: 8, size: 14, name: "Label" });
+await ui.icon(shape.id, "home", { x: 8, y: t.y + t.height, size: 24 });
+return { keys: Object.keys(ui), height: t.height };`
+    setUiSet('U3')
+    try {
+      const plugin = await run('plugin', code)
+      const quick = await run('quickjs', code)
+      expect(plugin.r.error).toBeUndefined()
+      expect(plugin.r.result).toEqual({ keys: ['text', 'icon'], height: 17 })
+      expect(quick.r.result).toEqual(plugin.r.result)
+      expect(quick.list).toEqual(plugin.list)
+    } finally {
+      setUiSet('U0')
+    }
+  })
 })

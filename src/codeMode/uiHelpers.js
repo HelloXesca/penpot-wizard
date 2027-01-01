@@ -5,9 +5,13 @@
 //   UI_HELPER_AGENT_IDS  the agents that get `ui`; emptying it switches the unit off
 //   UI_TOOL_IDS          the tools the helpers call, added to the scope of such a run
 //   getsUi(agent)
-//   makeUi(api, icons, sleep)  -> frozen { box, text, icon, frame }
+//   UI_SETS, getUiSet(), setUiSet(set)   which set is measured (plan 6.8), each one change on the last:
+//     U0 the four helpers; U1 only text and icon; U2 also the nearest weight the font has;
+//     U3 also no wait for a text without width
+//   makeUi(api, icons, sleep, set?)  -> frozen { box, text, icon, frame }, from U1 { text, icon }
 //   addUi(source, code)  -> { source, headLength }   the prepared script with `ui` in front of it
-//   UI_PROMPT, UI_DOCS, UI_INDEX
+//   uiTexts()  -> { prompt, docs, index } of the set
+//   UI_PROMPT, UI_DOCS, UI_INDEX (of U0)
 
 import { UI_ICONS } from '@/assets/uiIcons.js';
 
@@ -15,8 +19,14 @@ export const UI_HELPER_AGENT_IDS = [];
 export const UI_TOOL_IDS = ['create-rectangle', 'create-text', 'create-board', 'import-svg', 'get-shape'];
 export const getsUi = (agent) => !agent?.isUserCreated && UI_HELPER_AGENT_IDS.includes(agent?.id);
 
+export const UI_SETS = Object.freeze(['U0', 'U1', 'U2', 'U3']);
+let uiSet = 'U0';
+export const getUiSet = () => uiSet;
+export const setUiSet = (set) => { uiSet = UI_SETS.includes(set) ? set : 'U0'; };
+
 // makeUi runs from its own text (toString): it must not use any name from outside itself.
-export function makeUi(api, icons, sleep) {
+export function makeUi(api, icons, sleep, set) {
+  const step = Number(String(set || 'U0').slice(1));
   const PAINT = ['x', 'y', 'width', 'height', 'fill', 'radius', 'stroke', 'shadow', 'name', 'tokens'];
   const OPTIONS = {
     box: PAINT,
@@ -141,12 +151,28 @@ export function makeUi(api, icons, sleep) {
     if (typeof words !== 'string' && typeof words !== 'number') throw new Error('ui.text: the second argument is the text, a string');
     const p = at(o);
     colour('text', 'color', o.color);
-    const r = await api.createText(clean({
+    const args = clean({
       parentId, parentX: p.x, parentY: p.y, characters: String(words), width: o.width,
       growType: o.width === undefined ? 'auto-width' : 'auto-height',
       fontSize: o.size, fontWeight: o.weight, align: o.align, name: o.name, tokens: o.tokens,
       fills: o.color === undefined ? undefined : [{ fillColor: o.color }],
-    }));
+    });
+    let r;
+    try {
+      r = await api.createText(args);
+    } catch (err) {
+      // U2: the refusal names the weights the font has; the text that was refused is already removed
+      const refused = step >= 2 && o.weight !== undefined && /has no \d+ normal variant\. Available: ([^]*)/.exec(String(err && err.message));
+      const have = refused ? (refused[1].match(/\d+(?= normal)/g) || []).map(Number) : [];
+      if (!have.length) throw err;
+      args.fontWeight = have.sort((a, b) => Math.abs(a - o.weight) - Math.abs(b - o.weight) || b - a)[0];
+      r = await api.createText(args);
+    }
+    // U3: one line has the height of its size and line height (1.2, Penpot's own); its width is not known yet
+    if (step >= 3 && o.width === undefined) {
+      const lines = String(words).split('\n').length;
+      return { ...made(r.shape, o), width: undefined, height: Math.ceil((o.size === undefined ? 14 : o.size) * 1.2 * lines) };
+    }
     // Penpot measures a new text later, and says 1 until then
     let shape = r.shape;
     for (const ms of measured ? [20, 40, 80, 160, 200] : []) {
@@ -197,7 +223,8 @@ export function makeUi(api, icons, sleep) {
     return made(r.shape, o);
   });
 
-  return Object.freeze({ box: Object.freeze(box), text: Object.freeze(text), icon: Object.freeze(icon), frame: Object.freeze(frame) });
+  const small = { text: Object.freeze(text), icon: Object.freeze(icon) };
+  return Object.freeze(step >= 1 ? small : { box: Object.freeze(box), ...small, frame: Object.freeze(frame) });
 }
 
 // The head stays on the first line, so line numbers do not move. The script stays the body of a
@@ -208,7 +235,7 @@ const UI_HEAD = 'const ui=__pwUi(api,utils.sleep);return (async()=>{';
 /** The icons are added only to a script that may draw one. */
 export function addUi(source, code) {
   const icons = /icon/.test(code) ? JSON.stringify(UI_ICONS) : '{}';
-  return { source: `${UI_HEAD}${source}\n})()\nfunction __pwUi(api,sleep){return (${makeUi.toString()})(api,${icons},sleep)}`, headLength: UI_HEAD.length };
+  return { source: `${UI_HEAD}${source}\n})()\nfunction __pwUi(api,sleep){return (${makeUi.toString()})(api,${icons},sleep,${JSON.stringify(uiSet)})}`, headLength: UI_HEAD.length };
 }
 
 export const UI_PROMPT = `<ui_helpers>
@@ -241,3 +268,25 @@ ui.text(parent: Parent, text: string, options?: { x?: number; y?: number; width?
   color?: "#rrggbb"; align?: "left" | "center" | "right"; name?: string; tokens?: Paint["tokens"] }): Promise<Made>;
 ui.icon(parent: Parent, name: IconName, options?: { x?: number; y?: number; size?: number; color?: "#rrggbb" }): Promise<Made>;  // size 24, color #111111
 type IconName = ${Object.keys(UI_ICONS).map((n) => `"${n}"`).join(' | ')};`;
+
+const smallPrompt = (set) => `<ui_helpers>
+Draw texts and icons with ui.text and ui.icon, not your own helpers; boards and rectangles with api.createBoard and api.createRectangle. x, y are relative to the parent, a shape id (board.shape.id).
+- ui.text(parent, "words", { x, y, width, size, weight, color, align, name }): with width it wraps and takes its height${set === 'U3' ? '; without, one line, no width returned' : ''}.
+- ui.icon(parent, name, { x, y, size, color }): name is one of ${Object.keys(UI_ICONS).join(' ')}.
+Each returns { id, x, y, width, height }. Colours "#rrggbb". A wrong option throws.
+const { shape } = await api.createBoard({ parentId: boardId, parentX: 16, parentY: 96, width: 358, height: 120 });
+const title = await ui.text(shape.id, "Total balance", { x: 16, y: 16, size: 14 });
+await ui.icon(shape.id, "credit-card", { x: 310, y: title.y });
+</ui_helpers>
+`;
+
+const SMALL_INDEX = 'ui:\n  ui.text, ui.icon - drawing helpers (not on api); describe-api({ group: "ui" })';
+
+const SMALL_DOCS = UI_DOCS.split('\n').filter((line) => !/^ui\.frame|^ {2}shadow|^ {2}name\?|^type Paint|^ {2}stroke|^\/\/ In a frame/.test(line)).join('\n')
+  .replace('// a shape id, or what a helper returned', '// a shape id (board.shape.id), or what a helper returned')
+  .replace(/^ui\.box.*\n/m, '')
+  .replace('Paint["tokens"]', '{ tokenName: string; attr: string }[]');
+
+export const uiTexts = () => (uiSet === 'U0'
+  ? { prompt: UI_PROMPT, docs: UI_DOCS, index: UI_INDEX }
+  : { prompt: smallPrompt(uiSet), docs: SMALL_DOCS, index: SMALL_INDEX });

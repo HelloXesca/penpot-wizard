@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { makeUi, addUi, getsUi, UI_HELPER_AGENT_IDS, UI_PROMPT } from '../uiHelpers.js'
+import { makeUi, addUi, getsUi, setUiSet, uiTexts, UI_SETS, UI_HELPER_AGENT_IDS, UI_PROMPT } from '../uiHelpers.js'
 import { UI_ICONS } from '@/assets/uiIcons.js'
 import { prepareScript, findSesForbiddenTokens } from '../prepareScript.js'
 import { ApiError } from '../facadeCore.js'
@@ -212,5 +212,60 @@ describe('SRS-34 AC-9: the ui helpers', () => {
     expect(UI_PROMPT.length).toBeLessThanOrEqual(1200)
     expect(UI_HELPER_AGENT_IDS.map((id) => getsUi({ id }))).toEqual(UI_HELPER_AGENT_IDS.map(() => true))
     expect(getsUi({ id: 'modifier' })).toBe(false)
+  })
+})
+
+describe('SRS-34 plan 6.8: the smaller sets', () => {
+  const fontApi = (have) => {
+    const calls = []
+    return {
+      calls,
+      api: {
+        createText: async (args) => {
+          calls.push({ ...args })
+          if (args.fontWeight !== undefined && !have.includes(args.fontWeight)) {
+            throw new Error(`api.createText: error drawing shape text: Error: Font "Source Sans Pro" has no ${args.fontWeight} normal variant. Available: ${have.map((w) => `${w} normal, ${w} italic`).join(', ')}.`)
+          }
+          return { shape: { id: 't', width: 1, height: 1 } }
+        },
+        getShape: async () => ({ shape: { id: 't', width: 80, height: 17 } }),
+      },
+    }
+  }
+
+  it('SRS-34 AC-9: from U1 only text and icon are offered, and the prompt names the icons', () => {
+    for (const set of UI_SETS.slice(1)) {
+      expect(Object.keys(makeUi({}, {}, async () => {}, set))).toEqual(['text', 'icon'])
+      setUiSet(set)
+      const { prompt, docs, index } = uiTexts()
+      expect(prompt.length, set).toBeLessThanOrEqual(1200)
+      expect(prompt).toContain('chat-bubble-left')
+      expect(`${prompt}${docs}${index}`).not.toMatch(/ui\.(box|frame)|Paint/)
+      expect(docs).toContain('ui.text(')
+      expect(docs).toContain('ui.icon(')
+      expect(docs).toContain('type IconName')
+      expect(addUi('s', 'ui.text').source).toContain(`,"${set}")`)
+    }
+    setUiSet('nonsense')
+    expect(uiTexts().prompt).toBe(UI_PROMPT)
+  })
+
+  it('SRS-34 AC-9: U2 takes the nearest weight the font has; before it the refusal stands', async () => {
+    const u1 = fontApi([400, 700])
+    await expect(makeUi(u1.api, {}, async () => {}, 'U1').text('p', 'Hi', { weight: 500 })).rejects.toThrow(/no 500/)
+    const u2 = fontApi([400, 700])
+    await makeUi(u2.api, {}, async () => {}, 'U2').text('p', 'Hi', { weight: 500 })
+    expect(u2.calls.map((c) => c.fontWeight)).toEqual([500, 400])
+  })
+
+  it('SRS-34 AC-9: U3 does not wait for a text without width, and works out its height', async () => {
+    const waits = []
+    const sleep = async (ms) => { waits.push(ms) }
+    const ui = makeUi(fontApi([400]).api, {}, sleep, 'U3')
+    expect(await ui.text('p', 'One\nTwo', { size: 20 })).toMatchObject({ height: 48, width: undefined })
+    expect(await ui.text('p', 'One')).toMatchObject({ height: 17 })
+    expect(waits).toEqual([])
+    await ui.text('p', 'Wraps', { width: 100 })
+    expect(waits.length).toBeGreaterThan(0)
   })
 })

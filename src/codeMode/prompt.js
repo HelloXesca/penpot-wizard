@@ -12,7 +12,7 @@
 
 import { scriptableTools } from '@/assets/tools/scriptableTools.js';
 import { buildFunctionNames } from './naming.js';
-import { UI_PROMPT } from './uiHelpers.js';
+import { uiTexts } from './uiHelpers.js';
 
 const SINGLE_TOOLS_RULE = '- Use run-script for bulk work (many shapes, loops, repeated rows); use the single tools for one-off edits.';
 // SRS-34 FR-6.1: the rules of an agent that has no single tools; its instructions still name them
@@ -112,7 +112,7 @@ export function buildCodeModePrompt({ surface = 'both', tools = scriptableTools,
     parts.push(
       `<api_functions>\nAsync functions on \`api\` (args are the same as the tool of that name in kebab-case; each returns the tool payload and throws on failure). Call describe-api({ names | group }) for signatures. Helpers: utils.range, chunk, clamp, lerp, hexToRgb, rgbToHex, lighten, darken, grid, sleep, yield.\n${list}\n</api_functions>\n`
     );
-    if (ui) parts.push(UI_PROMPT);
+    if (ui) parts.push(uiTexts().prompt);
   }
   if (showRaw) parts.push(EXAMPLE_RAW);
   if (showApi) parts.push(EXAMPLE_API);
