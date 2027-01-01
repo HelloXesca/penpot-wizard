@@ -245,7 +245,7 @@ describe.skipIf(!hasPython)('factory chat server and watcher', { timeout: 40000 
       expect(Object.keys(headers).filter((h) => h.startsWith('access-control'))).toEqual([])
       expect(headers).toMatchObject({
         'x-frame-options': 'DENY',
-        'content-security-policy': "frame-ancestors 'none'",
+        'content-security-policy': "frame-ancestors 'none'; media-src 'self'",
         'x-content-type-options': 'nosniff',
         'cross-origin-resource-policy': 'same-origin',
       })
